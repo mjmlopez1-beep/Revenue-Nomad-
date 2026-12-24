@@ -21,6 +21,7 @@
  */
 import { pairsOf } from "./growCore";
 import { ActionError, countsAsAdded, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, metricsState, testAccountsOf, tableInternals as T, type Member, type Seed, type State, type TestReason } from "./table";
+import { nyWall } from "./nyTime";
 import { openedMembers } from "./funnel";
 import { activityTimes } from "./health";
 import { billingLive, planOf } from "./plan";
@@ -255,9 +256,37 @@ export function inviteLogOf(seed: Pick<Seed, "members">, state: State, tests: { 
   return rows.sort((a, b) => b.at.localeCompare(a.at)).slice(0, INVITE_LOG_MAX);
 }
 
-export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = Date.now(), o: { companies?: { revenue: string | null; fields: Record<string, boolean> }[]; podsOn?: boolean } = {}): PortalReport {
+/** Every invite sent, whatever way it went, and who it brought in. */
+export function sendsOf(s: Pick<State, "grow" | "peers" | "seatInvites">): { by: string; joined: string | null }[] {
+  const sends: { by: string; joined: string | null }[] = [];
+  for (const x of s.grow?.invites ?? []) if (!x.failed) sends.push({ by: x.by, joined: x.joined ?? null });
+  for (const x of s.peers?.invites ?? []) sends.push({ by: x.by, joined: x.joined ?? null });
+  for (const x of s.seatInvites ?? []) sends.push({ by: x.by, joined: (x as { claimedBy?: string }).claimedBy ?? null });
+  return sends;
+}
+
+type ReportFrom = { companies?: { revenue: string | null; fields: Record<string, boolean> }[]; podsOn?: boolean };
+export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = Date.now(), o: ReportFrom = {}): PortalReport {
+  const steps = reportSteps(seed, state, nowMs, o);
+  let r = steps.next();
+  while (!r.done) r = steps.next();
+  return r.value;
+}
+/** portalReport with the thread given back between its counts: a thousand members never hold a request up. */
+export async function portalReportSliced(seed: Pick<Seed, "members">, state: State, nowMs: number, o: ReportFrom, pause: (() => Promise<unknown> | unknown) | null | undefined): Promise<PortalReport> {
+  const steps = reportSteps(seed, state, nowMs, o);
+  let r = steps.next();
+  while (!r.done) {
+    await pause?.();
+    r = steps.next();
+  }
+  return r.value;
+}
+/** The report in steps: each yield is a place to give the thread back. */
+function* reportSteps(seed: Pick<Seed, "members">, state: State, nowMs: number, o: ReportFrom): Generator<void, PortalReport, void> {
   const tests = testAccountsOf(seed.members, state);
   const s = metricsState(state, seed.members);
+  yield;
   const people = countedMembers(seed.members, state, tests);
   const counted = new Set(people.map((m) => m.id));
   const joinedAt = new Map(s.members.filter((m) => counted.has(m.id)).map((m) => [m.id, m.at]));
@@ -300,22 +329,27 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
     windows[w.key] = { from, funnel: funnelOf(ids, opened, s), deals, sent, replies, meetings, advancing };
   }
 
+  yield;
   /* ---------- the north star, this week ---------- */
   const active7 = people.filter((m) => seenWithin(m.id, WEEK)).length;
   let firstEvent = Infinity;
   for (const id of counted) for (const e of entries(id)) for (const t of advanceTimes(e)) firstEvent = Math.min(firstEvent, t);
   const northStar = { advancing: windows.d7.advancing, active: active7, since: Number.isFinite(firstEvent) ? new Date(firstEvent).toISOString() : null };
 
+  yield;
   /* ---------- the gap: opened a company, never added one ---------- */
   const walledIds = new Set(s.signals.filter((x) => x.name === "wall" && counted.has(x.memberId)).map((x) => x.memberId));
   const gapIds = [...opened].filter((id) => !entries(id).length);
   const gap = { opened: opened.size, noPipeline: gapIds.length, walled: gapIds.filter((id) => walledIds.has(id)).length };
 
+  yield;
   /* ---------- weeks ---------- */
-  const thisWeek = weekStart(nowMs);
+  // New York's weeks, as the new admin counts them (lib/nyTime.ts).
+  const weekOf = (t: number) => weekStart(nyWall(t));
+  const thisWeek = weekOf(nowMs);
   let firstWeek = thisWeek;
-  for (const id of site) firstWeek = Math.min(firstWeek, weekStart(at(joinedAt.get(id))));
-  if (Number.isFinite(firstEvent)) firstWeek = Math.min(firstWeek, weekStart(firstEvent));
+  for (const id of site) firstWeek = Math.min(firstWeek, weekOf(at(joinedAt.get(id))));
+  if (Number.isFinite(firstEvent)) firstWeek = Math.min(firstWeek, weekOf(firstEvent));
   firstWeek = Math.max(firstWeek, thisWeek - 103 * WEEK);
   const weeks: WeekRow[] = [];
   const idx = new Map<number, WeekRow>();
@@ -324,7 +358,7 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
     weeks.push(row);
     idx.set(w, row);
   }
-  const rowAt = (t: number) => (Number.isFinite(t) && t <= nowMs ? idx.get(weekStart(t)) : undefined);
+  const rowAt = (t: number) => (Number.isFinite(t) && t <= nowMs ? idx.get(weekOf(t)) : undefined);
   for (const id of site) {
     const r = rowAt(at(joinedAt.get(id)));
     if (r) r.signups++;
@@ -355,9 +389,14 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
     else r.spent -= l.delta;
   }
 
+  yield;
   /* ---------- activation: the owner's first actions ---------- */
   const signedIn = people.filter((m) => joinedAt.has(m.id) || !!s.seen[m.id]);
-  const started = new Map(signedIn.map((m) => [m.id, T.startedOf(s, m.id, m.email)]));
+  const started = new Map<string, ReturnType<typeof T.startedOf>>();
+  for (const m of signedIn) {
+    started.set(m.id, T.startedOf(s, m.id, m.email));
+    if (started.size % 100 === 0) yield;
+  }
   const added = new Set<string>();
   const spentOn = new Set<string>();
   let companyUnlocks = 0;
@@ -390,8 +429,10 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
   mins.sort((a, b) => a - b);
   const firstOpen = { n: mins.length, median: mins.length ? mins[Math.floor((mins.length - 1) / 2)] : null, slowest: mins.length ? mins[mins.length - 1] : null, under10: mins.filter((m) => m < 10).length };
 
+  yield;
   /* ---------- retention ---------- */
   const times = activityTimes(s);
+  yield;
   const activeIn = (id: string, from: number, to: number) => (times.get(id) ?? []).some((t) => t >= from && t < to && t <= nowMs);
   const old14 = site.filter((id) => nowMs - at(joinedAt.get(id)) >= 14 * DAY);
   const week2 = { back: old14.filter((id) => activeIn(id, at(joinedAt.get(id)) + 7 * DAY, at(joinedAt.get(id)) + 14 * DAY)).length, of: old14.length };
@@ -430,6 +471,7 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
     invite: stayIds.filter((id) => !!started.get(id)?.invite).length,
   };
 
+  yield;
   /* ---------- revenue ---------- */
   const live = billingLive();
   const recs = s.billing?.members ?? {};
@@ -467,11 +509,9 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
     paid: site.filter((id) => startedTrial(id) && !!recs[id]?.paidSince && planOf(recs[id], nowMs) === "pro").length,
   };
 
+  yield;
   /* ---------- the network ---------- */
-  const sends: { by: string; joined: string | null }[] = [];
-  for (const x of s.grow?.invites ?? []) if (!x.failed) sends.push({ by: x.by, joined: x.joined ?? null });
-  for (const x of s.peers?.invites ?? []) sends.push({ by: x.by, joined: x.joined ?? null });
-  for (const x of s.seatInvites ?? []) sends.push({ by: x.by, joined: (x as { claimedBy?: string }).claimedBy ?? null });
+  const sends = sendsOf(s);
   const mine = sends.filter((x) => counted.has(x.by));
   const joinedFrom = new Set(mine.map((x) => x.joined).filter((x): x is string => !!x && counted.has(x)));
   const sentBy = new Set(mine.map((x) => x.by));
@@ -510,6 +550,7 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
     intros: { asked: intrAsked, made: intrMade },
   };
 
+  yield;
   /* ---------- data ---------- */
   const cos = o.companies ?? [];
   const FIELDS: [string, string][] = [
@@ -530,10 +571,13 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
     reports30: (s.reportLog ?? []).filter((r) => counted.has(r.memberId) && nowMs - at(r.at) < 30 * DAY && at(r.at) <= nowMs).length,
   };
 
+  yield;
   /* ---------- who needs a look ---------- */
   const attention: AttentionRow[] = [];
   const flags: Record<string, { opened: boolean }> = {};
+  let looked = 0;
   for (const m of people) {
+    if (++looked % 200 === 0) yield;
     const id = m.id;
     flags[T.pubId(id)] = { opened: opened.has(id) };
     if (!joinedAt.has(id) && !s.seen[id]) continue;
@@ -556,6 +600,7 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
   const RANK: Record<AttentionKind, number> = { trialEnding: 0, wall: 1, openedQuiet: 2, proQuiet: 3, nothingOpened: 4 };
   attention.sort((a, b) => RANK[a.kind] - RANK[b.kind] || (b.lastActive ?? "").localeCompare(a.lastActive ?? "") || a.name.localeCompare(b.name));
 
+  yield;
   /* ---------- test accounts, on their own ---------- */
   const testRows: TestAccountRow[] = [];
   const testSite: string[] = [];
@@ -725,8 +770,9 @@ async function reportOf(seed: Seed, s: State, nowMs: number): Promise<PortalRepo
   const p = (async () => {
     reportCounts++;
     const companies = await companyFacts(seed, s);
-    await T.pauseFor(s)?.();
-    return portalReport(seed, s, nowMs, { companies, podsOn: pods });
+    const pause = T.pauseFor(s) ?? (() => new Promise<void>((f) => setImmediate(f)));
+    await pause();
+    return portalReportSliced(seed, s, nowMs, { companies, podsOn: pods }, pause);
   })();
   if (committed) {
     const entry = { seed, env, pods, at: nowMs, p };

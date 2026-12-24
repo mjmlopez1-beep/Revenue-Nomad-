@@ -66,7 +66,7 @@ writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
 
 const LINE = {
   role: "New open role: Fractional VP Sales · In your function, at a company in your profile",
-  hire: "Just hired a fractional Marketing leader · Marketing usually comes before Sales. No fractional Sales leader on Merlin. We haven't checked their team page yet",
+  hire: "Just hired a fractional Marketing leader · Marketing usually comes before Sales. No fractional Sales leader on Merlin. Their team page is not checked yet",
   end: "A fractional Sales seat just ended · Their kind of seat opened up",
 };
 const WHY = { High: "Open now", Medium: "Fractional CMO hired 2 months ago · Sales usually follows in 4–9 months", Low: "Fractional CFO hired 8 months ago · Sales usually follows in 1–4 months" };
@@ -302,7 +302,7 @@ async function main() {
   };
   // One older than what is kept isn't Crystal Ball's to open: on the trial it opens as one of the day's 40, said as the trial's.
   const pastKeep = (await t.perform(RAE, { type: "unlock", entity: "company", id: P.j, field: "identity", from: "crystal" }, BASE)) as { message?: string };
-  check("one older than what is kept opens as one of the trial's companies today, not as Crystal Ball's", /Free in your trial\. (Emails and phone numbers are 1 credit each, where one is on file\. )?\d+ of today's 40 companies left\./.test(pastKeep.message ?? "") && (await t.buildView(RAE)).me!.credits === c0, pastKeep.message);
+  check("one older than what is kept opens as one of the trial's companies today, not as Crystal Ball's", /Free in your trial\. (Emails and phone numbers are 3 credits each, where one is on file\. )?\d+ of today's 40 companies left\./.test(pastKeep.message ?? "") && (await t.buildView(RAE)).me!.credits === c0, pastKeep.message);
   void refused;
 
   console.log("\nFree: no more than one a day, whatever the range");

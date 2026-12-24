@@ -124,12 +124,12 @@ async function main() {
   const card = src("app/post/ui3/PersonCard.tsx");
   // Owner 2026-12-05: "Instead of earn 1 credit it should just show +1 credit". The words name the action; the coin
   // (data-earn from earnMark, set from the amount) reads +1 credit; the accessible name says "plus 1 credit".
-  check("the person card: Add it, with the +1 credit coin from the amount (no 'earn' on the button, no '· +1')", /earnMark\(earnAmt\(s\.earn\), `Add \$\{first/.test(card) && /^\s*Add it$/m.test(card) && !/EARN_WORDS/.test(card) && !/· \+1/.test(card.replace(/\/\*\*[\s\S]*?\*\//g, "")));
+  check("the person card: Add it, with the +1 credit coin from the amount (no 'earn' on the button, no '· +1')", /earnMark\(earnAmt\(s\.earn, s\.field, ui\.me\), `Add \$\{first/.test(card) && /^\s*Add it$/m.test(card) && !/EARN_WORDS/.test(card) && !/· \+1/.test(card.replace(/\/\*\*[\s\S]*?\*\//g, "")));
   const ui3 = ["app/post/ui3/CompanyPeople.tsx", "app/post/ui3/Company.tsx", "app/post/rates/RatesPage.tsx", "app/post/Charge.tsx", "app/post/Benchmarks.tsx", "app/post/company/sections/WayIn.tsx"];
   const plus = ui3.filter((f) => /[">]\s*\+1 credit|· \+1 credit|Enrich \+1/.test(src(f)));
   check("no earning button reads '+1 credit' on the company page, rates or benchmarks", plus.length === 0, plus);
-  // One label for seeing an email (button audit #15): "See Dana's email · 1 credit", never Unlock.
-  check("spend labels: See Dana's email · 1 credit", /See \{first \? `\$\{first\}'s` : "their"\} \{s\.field === "email" \? "email" : "phone"\} · <span \{\.\.\.spendMark\(s\.price \?\? 1\)\}>\{creditsWord\(s\.price \?\? 1\)\}<\/span>/.test(card));
+  // One button for a locked email or phone, everywhere (owner, Dec 23, 2026; it replaced button audit #15's See).
+  check("the one button for a locked email or phone: Unlock for 3 credits", /<ContactUnlock id=\{fact\.id\} field=\{s\.field\} who=\{first\} \/>/.test(card));
   const rules = creditRules({ earnCap: 25, proOpens: false, crystal: "none" as never });
   check("How credits work: spend, earn by adding (the member's own cap), earn by confirming, ask first", rules.length === 4 && /up to 25 credits in any 24 hours/.test(rules[1].s) && /first 3 members/.test(rules[2].s) && /asks before it spends/.test(rules[3].s), rules);
   const how = src("app/post/ui3/HowCredits.tsx");
@@ -142,7 +142,7 @@ async function main() {
   check("no company: the name alone; no name: none", linkedinSearchLink("Sharad Mehta", null) === "https://www.linkedin.com/search/results/people/?keywords=Sharad%20Mehta" && linkedinSearchLink("  ", "X") === null);
   const ne = src("app/post/NoEmail.tsx");
   check("Find <first> on LinkedIn: a link in a new tab, the note copied in the tap, a line saying so", /Find \{who\} on LinkedIn/.test(ne) && /target="_blank"/.test(ne) && /rel="noopener noreferrer"/.test(ne) && /copyText\(find\.note\)/.test(ne) && /Your note is copied\. Paste it in a LinkedIn message/.test(ne));
-  check("Add their email (+1 credit coin): the record's own add-a-fact editor", /earnMark\(earnAmt\(earn\), `Add \$\{first/.test(ne) && /^\s*Add their email$/m.test(ne) && /ui\.edit\(e\.currentTarget, \{ entity: "contact", id: personId, field: "email" \}\)/.test(ne));
+  check("Add their email (its credit coin): the record's own add-a-fact editor", /earnMark\(earnAmt\(earn, "email", ui\.me\), `Add \$\{first/.test(ne) && /^\s*Add their email$/m.test(ne) && /ui\.edit\(e\.currentTarget, \{ entity: "contact", id: personId, field: "email" \}\)/.test(ne));
   // 2026-12-13 warm note: the one act allowed is the member's own free email finder on the record ({ type: "findEmail" }); it looks, it never sends.
   check("nothing is sent from it: no fetch, no act but the free find on the record", !/fetch\(/.test(ne) && (ne.match(/\.act\(/g) ?? []).length === (ne.match(/\.act\(\{ type: "findEmail", id: personId! \}\)/g) ?? []).length);
   const mn = src("app/post/MoveNote.tsx");

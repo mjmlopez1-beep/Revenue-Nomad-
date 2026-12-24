@@ -11,6 +11,7 @@
  * (Esc, a click beside it, the X and the back gesture all ask first). What is typed in the
  * seat and person forms is kept when the member switches between them.
  */
+import { CONTACT_EARN_SAY, CONTACT_SAY, earnsOf, CONTACT_EARN } from "@/lib/priceWords";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -120,12 +121,12 @@ function Chips({ options, value, onPick, label, id, err }: { options: string[]; 
   );
 }
 
-function Lbl({ text, filled, htmlFor }: { text: string; filled: boolean; htmlFor?: string }) {
+function Lbl({ text, filled, htmlFor, field = "" }: { text: string; filled: boolean; htmlFor?: string; field?: string }) {
   const ui = useUi();
   return (
     <label className="tp-lbl" htmlFor={htmlFor}>
       {text}
-      {filled && !earnNote(ui.me).capped && <span className="tp-plus1 num">+1</span>}
+      {filled && !earnNote(ui.me).capped && <span className="tp-plus1 num">+{earnsOf(field)}</span>}
     </label>
   );
 }
@@ -137,7 +138,7 @@ const useRoom = () => {
 };
 
 /** Beside the submit button: what this will earn, or why it earns nothing today. A problem with the form takes its place. */
-function EarnLine({ n, empty, err }: { n: number; empty: string; err?: FormErr }) {
+function EarnLine({ n, empty, err, credits = n }: { n: number; empty: string; err?: FormErr; /** What the answers earn (an email or phone more than one). */ credits?: number }) {
   const { me } = useUi();
   const room = useRoom();
   if (err && err.key === null)
@@ -153,11 +154,11 @@ function EarnLine({ n, empty, err }: { n: number; empty: string; err?: FormErr }
         You&apos;ve earned today&apos;s {me.earnCap} credits. This still saves, and you can earn again {atTime(me.earnResetsAt)}.
       </span>
     );
-  const earn = Math.min(n, room);
+  const earn = Math.min(credits, room);
   return (
     <span className="am-earn">
       {plural(n, "answer")}, <b>+{plural(earn, "credit")}</b>
-      {earn < n ? `. You can earn ${room} more today.` : ""}
+      {earn < credits ? `. You can earn ${room} more today.` : ""}
     </span>
   );
 }
@@ -374,7 +375,7 @@ interface Sent {
   /** The seat saved (its public id). */
   seatId?: string;
   /** What the member sent, label and value, for the last screen's table. */
-  rows?: { label: string; value: string }[];
+  rows?: { label: string; value: string; /** Credits it earns when Merlin does not have it. */ worth?: number }[];
 }
 
 /* ---------- a seat we already have ---------- */
@@ -852,7 +853,7 @@ function PersonForm({ i, onDone, draft, setDraft }: { i: CoInfo; onDone: (s: Sen
     setBusy(false);
     if (!r.ok) return fail(fromServer(r.message, "contact", PERSON_ORDER));
     setDraft((d) => ({ ...d, v: {} }));
-    onDone({ n: filled.length, before, message: r.message, capped: !!r.capped, rows: Object.entries(person).map(([k, x]) => ({ label: fieldDef("contact", k)?.label ?? k, value: x })) });
+    onDone({ n: filled.length, before, message: r.message, capped: !!r.capped, rows: Object.entries(person).map(([k, x]) => ({ label: fieldDef("contact", k)?.label ?? k, value: x, worth: earnsOf(k) })) });
   };
   const seatLabel = (e: CoInfo["engs"][number]) => {
     const fn = shown(e.cells.function);
@@ -865,7 +866,7 @@ function PersonForm({ i, onDone, draft, setDraft }: { i: CoInfo; onDone: (s: Sen
     const id = `tp-pf-${k}`;
     return (
       <div className="tp-form-row">
-        <Lbl text={f.label} filled={!!v[k]?.trim()} htmlFor={id} />
+        <Lbl text={f.label} filled={!!v[k]?.trim()} htmlFor={id} field={k} />
         <input
           id={id}
           className={`input${o.raw ? " raw" : ""}`}
@@ -899,8 +900,8 @@ function PersonForm({ i, onDone, draft, setDraft }: { i: CoInfo; onDone: (s: Sen
     >
       <p className="am-note">
         Add someone at {i.c.name} a fractional would want to know, like the person who hires or who a seat reported to.{" "}
-        {onPaidPlan(ui.me) ? "Their email and phone cost 1 credit each to see." : "Members spend 1 credit to see their name and title, then 1 for each contact detail."} If they’re on file already, your answers go on that record.
-        {earnNote(ui.me).capped ? "" : " Each answer earns 1 credit."}
+        {onPaidPlan(ui.me) ? `Their email and phone cost ${CONTACT_SAY} each to see.` : `Members spend 1 credit to see their name and title, then ${CONTACT_SAY} for an email or a phone.`} If they’re on file already, your answers go on that record.
+        {earnNote(ui.me).capped ? "" : ` An email or phone earns ${CONTACT_EARN_SAY}, any other answer 1.`}
       </p>
       <div className="tp-form-2">
         {txt("name")}
@@ -934,7 +935,7 @@ function PersonForm({ i, onDone, draft, setDraft }: { i: CoInfo; onDone: (s: Sen
         <button type="submit" className="btn btn-volt" disabled={busy || !filled.length}>
           {busy ? "Adding" : "Add this person"}
         </button>
-        <EarnLine n={filled.length} err={err} empty={earnNote(ui.me).capped ? "Start with their name." : "Start with their name. Each answer earns 1 credit."} />
+        <EarnLine n={filled.length} err={err} empty={earnNote(ui.me).capped ? "Start with their name." : "Start with their name."} credits={filled.reduce((n, k) => n + earnsOf(k), 0)} />
       </div>
     </form>
   );
@@ -1141,7 +1142,7 @@ function KnownKind({ i, onPerson }: { i: CoInfo | null; onPerson: () => void }) 
         <strong>Merlin takes a seat only from the fractional who held it.</strong> That way one seat never counts as two hires, and nobody&apos;s work goes on Merlin without them. What you can add about a seat someone else held:
       </p>
       <ul>
-        <li>Who hired for it, who it reported to, or who decides{ i ? ` at ${i.c.name}` : ""}. Each answer earns 1 credit.</li>
+        <li>Who hired for it, who it reported to, or who decides{ i ? ` at ${i.c.name}` : ""}. Each answer earns 1 credit, an email or phone {CONTACT_EARN}.</li>
         <li>The fractional who held it, invited with your link from Credits and usage. You each get {REFERRAL_BONUS} credits when they finish set-up. Joining alone earns nothing.</li>
         <li>A name on a seat that looks wrong: Verify it on the seat. It earns nothing, and keeps Merlin right.</li>
       </ul>
@@ -1593,7 +1594,7 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
   );
   const earnLine = capped
     ? `You've earned today's ${me.earnCap} credits. What you add still saves, and you can earn again ${atTime(me.earnResetsAt)}.`
-    : "You earn 1 credit for each thing you add that Merlin doesn't have yet.";
+    : `You earn 1 credit for each thing you add that Merlin doesn't have yet, ${CONTACT_EARN} for an email or phone.`;
 
   const gained = done ? me.credits - done.before : 0;
   // The seat was on file from our research, so the server claimed it for the member instead of adding it again.
@@ -1730,9 +1731,9 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
     const waits = /when confirmed|wait/i.test(d.message) && gained2 <= 0;
     let left = Math.max(0, gained2);
     return rows.map((r) => {
-      const tag = waits ? "Waits for a check" : left > 0 ? "Earned 1 credit" : d.capped ? "Saved, no credit today" : "Saved";
-      if (left > 0) left--;
-      return { ...r, tag, earned: tag === "Earned 1 credit" };
+      const got = waits ? 0 : Math.min(left, r.worth ?? 1);
+      left -= got;
+      return { ...r, tag: waits ? "Waits for a check" : got ? `Earned ${plural(got, "credit")}` : d.capped ? "Saved, no credit today" : "Saved", earned: got > 0 };
     });
   };
   const doneEl = done && i && (
@@ -1792,7 +1793,7 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
       <h3 className="am2-h">Add another</h3>
       <div className="am-next am2-next">
         {(done.what === "seat" || done.what === "claim" ? [
-          { b: "Add a person there", sp: "Who hired for the seat, or who it reported to. 1 credit for each answer.", go: () => (setDone(null), setKind("person")) },
+          { b: "Add a person there", sp: "Who hired for the seat, or who it reported to. Each answer earns credits.", go: () => (setDone(null), setKind("person")) },
           done.what === "claim"
             ? { b: "Fill in your seat", sp: capped ? "It's on Your seats now. Answer what's missing whenever you like." : "Answer what is missing on it. 1 credit each.", go: () => (onClose(), ui.openSeats(done.seatId)) }
             : { b: "Add another seat you held", sp: "At this company or a different one.", go: () => (setDone(null), setSelected(null), setQ(""), setKind("mine")) },
@@ -1920,7 +1921,7 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
             <div className="tp-modal-head am2-head">
               <div className="am2-head-t">
                 <h2 className="tp-modal-title">{title}</h2>
-                <span className="am2-sub">You earn 1 credit for each thing you add that Merlin does not have yet.</span>
+                <span className="am2-sub">You earn 1 credit for each thing you add that Merlin does not have yet, {CONTACT_EARN} for an email or phone.</span>
               </div>
               <Steps step={step} go={goStep} />
               <button type="button" className="tp-iconbtn tp-iconbtn-dark" aria-label="Done (Esc)" onClick={() => leave()}>

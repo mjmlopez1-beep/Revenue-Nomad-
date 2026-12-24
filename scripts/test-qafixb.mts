@@ -378,7 +378,8 @@ async function inBrowser() {
         await page.goto(`${BASE}/`);
         await settle(page);
         const ask = page.locator(".hm-ask-in");
-        if (await ask.count()) {
+        // Home draws its search with its first answer: give a slow machine the time to.
+        if (await ask.waitFor({ timeout: 30_000 }).then(() => true, () => false)) {
           await ask.click();
           await page.keyboard.type("Larkspur Learning", { delay: 40 });
           await page.keyboard.press("Enter");

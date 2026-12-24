@@ -17,9 +17,10 @@
  *   - no loops, except back through a "Wait for reply" with its loops bounded (at most 3);
  *   - the most one run can spend, the highest path, said before it is turned on.
  */
-import { CALL_DEFAULT, REMIND_DAYS, STEP_ORDER, TRIGGERS, WF_CAP_MAX, cleanCall, oneLineWf, sortSteps, type CallOptions, type StepPrices, type WfScope, type WfScopeKind, type WfStep, type WfStepKey, type WfTrigger, type Workflow } from "./types";
+import { CALL_DEFAULT, DETAIL_PRICE, REMIND_DAYS, STEP_ORDER, TRIGGERS, WF_CAP_MAX, cleanCall, oneLineWf, sortSteps, type CallOptions, type StepPrices, type WfScope, type WfScopeKind, type WfStep, type WfStepKey, type WfTrigger, type Workflow } from "./types";
 import { DESK_INFO, DESK_N, deskN, isDesk } from "./desk";
 import { planShow } from "../soon";
+import { CONTACT_SAY } from "../priceWords";
 import { freeId, ownOf } from "../ownKeys";
 
 export const WFV2_ENV = "RN_WORKFLOWS_V2";
@@ -95,7 +96,7 @@ export const NODES = {
   // Find and enrich.
   "find.open": { group: "find", name: "Open the company", sub: "Its name, website and open roles, at the price in the app", step: "open", paid: true, plan: "pro", company: true },
   "find.dm": { group: "find", name: "Open who decides", sub: "Their name and title. The company opens first if it is locked", step: "dm", paid: true, plan: "pro", company: true },
-  "find.email": { group: "find", name: "Find their email", sub: "The email of who decides, where a fellow fractional or Merlin's starter set added it. 1 credit on every plan", step: "email", paid: true, plan: "pro", company: true },
+  "find.email": { group: "find", name: "Find their email", sub: `The email of who decides, where a fellow fractional or Merlin's starter set added it. ${CONTACT_SAY} on every plan`, step: "email", paid: true, plan: "pro", company: true },
   "find.way": { group: "find", name: "Find my way in", sub: "Your ways in there, strongest first", step: "way", company: true },
   "find.profile": { group: "find", name: "Company profile", sub: "Industry, size, revenue, region and its About text, from Merlin's own records", company: true },
   "find.rates": { group: "find", name: "Check my rates", sub: "Rate benchmarks: what fractionals charge in your function", plan: "pro" },
@@ -134,7 +135,7 @@ export const NODES = {
   "act.pipe": { group: "act", name: "Add to my targets", sub: "Goes into your targets. A locked company waits until it is open", step: "pipe", company: true },
   "act.move": { group: "act", name: "Move the deal", sub: "To the stage you pick", company: true },
   "act.send": { group: "act", name: "Approve, then send", sub: "From your Gmail, after your tap. Nothing goes without it", sends: true, approves: ["sent"], pauses: true, branches: true, flag: "send", plan: "pro" },
-  "act.invite": { group: "act", name: "Invite to connect", sub: "Invites a fellow fractional on Merlin", sends: true },
+  "act.invite": { group: "act", name: "Invite to Merlin", sub: "Invites a fractional who isn't on Merlin yet", sends: true },
   "act.evidence": { group: "act", name: "Save to Evidence Bank", sub: "A draft case, the client's name hidden", step: "evidence", plan: "close" },
   "act.remind": { group: "act", name: "Remind me", sub: "A line in the bell on the day", step: "remind" },
   "act.follow": { group: "act", name: "Keep watching", sub: "Follow the company: its news comes to you", company: true },
@@ -471,7 +472,7 @@ export function cleanSettings(type: NodeType, raw: unknown): Record<string, unkn
     case "find.match":
       return { from: fieldName(r.from) || "Website" };
     case "find.email":
-      // Where Find their email looks: Merlin credits (a member's added email, 1 credit), or the member's own Clay (lib/clay).
+      // Where Find their email looks: Merlin credits (a member's added email, CONTACT_PRICE), or the member's own Clay (lib/clay).
       return r.source === "clay" ? { source: "clay" } : {};
     case "find.rates":
       return { fn: oneLineWf(r.fn, 40) };
@@ -639,7 +640,7 @@ function pathCredits(types: Set<NodeType>, scope: WfScope | null, p: StepPrices)
   const company = scope?.kind === "radar" && p.ballFree ? 0 : p.companyFull;
   const needsCompany = types.has("find.open") || types.has("find.dm") || types.has("find.email") || types.has("ai.draft");
   const person = types.has("find.dm") || types.has("find.email") ? p.person : 0;
-  return (needsCompany ? company : 0) + person + (types.has("find.email") ? (p.detail ?? 1) : 0);
+  return (needsCompany ? company : 0) + person + (types.has("find.email") ? (p.detail ?? DETAIL_PRICE) : 0);
 }
 
 /** The most one run can spend: the highest of its paths (at most 500 paths are walked, then every paid node counts). */

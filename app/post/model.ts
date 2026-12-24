@@ -245,7 +245,7 @@ export const AFTER_COMPANY = "Opens after the company. Open the company first.";
 export const CONTACT_FIRST_LINE = "Unlock this company first to get emails and phones.";
 /** A person's email or phone at a locked company: the quiet lock's words ("Opens after the company") and its tip. */
 export const CONTACT_AFTER_COMPANY = `Opens after the company. ${CONTACT_FIRST_LINE}`;
-/** A person's email and phone: 1 credit each on every plan, only once their company is open (lib/tableFields.ts PAID_DETAILS). */
+/** A person's email and phone: CONTACT_PRICE each on every plan, only once their company is open (lib/tableFields.ts PAID_DETAILS). */
 export const isContactDetail = (field: string) => field === "email" || field === "phone";
 /** The short words of a waiting lock ("Opens after the name"), or null for a cover that isn't one. */
 export const waitWords = (cover: string | null | undefined) => (cover && cover.startsWith("Opens after") ? cover.slice(0, cover.indexOf(".")) : null);

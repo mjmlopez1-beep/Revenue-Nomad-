@@ -49,6 +49,8 @@ export interface Parts {
   /** The seat's function on the other side (or the contact's own seat for "seat"), and whether it is still going. */
   fn?: string | null;
   active?: boolean;
+  /** seat, client: no dates on file (lib/seatNow.ts): said as past, and its holder is still a peer, never asked for an introduction. */
+  undated?: true;
   /** The year it is about ("in 2023"): the seat's own, or when the bridge happened. Null for now. */
   year?: number | null;
   /** The start year of the seat on the other side, at the company (2nd degree). */
@@ -124,11 +126,11 @@ export function actionOf(p: Parts): string {
     case "hired":
       return `Write to ${f}. They have brought in a fractional before.`;
     case "seat":
-      return p.active ? `${peerAct(f, p.who.tie !== undefined && p.who.tie !== "never")}.` : `Ask ${f} how it went and who to talk to.`;
+      return p.active || p.undated ? `${peerAct(f, p.who.tie !== undefined && p.who.tie !== "never")}.` : `Ask ${f} how it went and who to talk to.`;
     case "works":
       return `Ask ${f} who to talk to there.`;
     case "client":
-      return p.active ? `${peerAct(f, p.who.tie !== undefined && p.who.tie !== "never")}. You share a client.` : `Message ${f} on Merlin. You share a client.`;
+      return p.active || p.undated ? `${peerAct(f, p.who.tie !== undefined && p.who.tie !== "never")}. You share a client.` : `Message ${f} on Merlin. You share a client.`;
     default:
       return `Ask ${f} for an intro.`;
   }
@@ -156,7 +158,7 @@ const signed = (lines: string, first: string, me: MeWords): string => {
 /** A note to a fractional about a seat of theirs, from the one outreach engine (lib/outreachStory.ts peerNote), in the member's voice. */
 export function peerWords(x: Omit<PeerNoteIn, "me"> & { first: string; me: MeWords; voice?: VoiceStyle | null }): { subject: string; body: string } {
   const me = { ...x.me, voice: x.voice ?? x.me.voice };
-  const n = peerNote({ company: x.company, now: x.now, fn: x.fn, tie: x.tie, onMerlin: x.onMerlin, me: { first: me.name.trim().split(/\s+/)[0], as: me.as || "a fractional leader" } });
+  const n = peerNote({ company: x.company, now: x.now, undated: x.undated, fn: x.fn, tie: x.tie, onMerlin: x.onMerlin, me: { first: me.name.trim().split(/\s+/)[0], as: me.as || "a fractional leader" } });
   const tone = me.voice?.formality ?? "neutral";
   return { subject: n.subject, body: signed(n.groups.map((g) => g.map((k) => n.sentences[k][tone]).join(" ")).join("\n\n"), x.first, me) };
 }
@@ -165,7 +167,7 @@ export function peerWords(x: Omit<PeerNoteIn, "me"> & { first: string; me: MeWor
 export function noteOf(p: Parts, me: MeWords): { subject: string; body: string } {
   const t = p.target;
   // They hold or held a seat there: a peer's note, never an ask of someone at work with their own client.
-  if (p.kind === "seat" || (p.kind === "client" && p.active)) return peerWords({ company: t, now: !!p.active, fn: p.fn ?? null, tie: p.who.tie ?? (p.who.met ? "well" : "never"), onMerlin: !!p.who.onMerlin, first: p.who.first, me });
+  if (p.kind === "seat" || (p.kind === "client" && (p.active || p.undated))) return peerWords({ company: t, now: !!p.active, undated: p.undated, fn: p.fn ?? null, tie: p.who.tie ?? (p.who.met ? "well" : "never"), onMerlin: !!p.who.onMerlin, first: p.who.first, me });
   const I = `I'm ${me.as}${me.clients ? ` working with ${me.clients}` : ""}.`;
   let subject: string;
   let lines: string[];

@@ -306,7 +306,7 @@ async function main() {
     check("P2.6 a member's record and a locked record are never folded", cards.filter((r) => r.memberId).length === d.records.filter((r) => r.memberId).length && cards.filter((r) => r.locked).length === d.records.filter((r) => r.locked).length);
     const six = Array.from({ length: 6 }, (_, k) => ({ ...recOf(d, "e_pat_a")!, id: `f_six${k}`, seats: [{ id: `e_six${k}`, co: "c", now: k === 0 }], now: k === 0 ? 1 : 0, past: k === 0 ? 0 : 1 }));
     const one = FM.onePerPerson(six);
-    const cp = readFileSync(path.join(process.cwd(), "app/post/ui3/work/community/CommunityPage.tsx"), "utf8");
+    const cp = ["CommunityPage", "FractionalsView"].map((f) => readFileSync(path.join(process.cwd(), `app/post/ui3/work/community/${f}.tsx`), "utf8")).join("\n");
     check("P2.6 six seats under one name: one card, \"6 seats on file\"", one.length === 1 && one[0].seats.length === 6 && FM.seatsLine(one[0]) === "6 seats on file · 1 now" && /seatsLine\(/.test(cp) && /directoryRecords\(data\?\.records \?\? \[\]/.test(cp), FM.seatsLine(one[0]));
     // The counts come from the seats on the card, never a sum of each record's own counts (production audit 2026-12-07: every card read "3 seats on file, 3 now").
     check("P2.6 the folded card counts its own seats: 1 now, 5 past", one[0].now === 1 && one[0].past === 5, [one[0].now, one[0].past]);
@@ -728,6 +728,19 @@ async function main() {
       const seen = [fm.peekWantMember(2_000), fm.peekWantMember(3_000), fm.peekWantMember(17_000)];
       fm.doneWantMember();
       check("a thread's Profile: the card to open, read twice, gone after 15 seconds or once used", seen[0] === "m_x" && seen[1] === "m_x" && seen[2] === null && fm.peekWantMember(2_000) === null, seen);
+      // From the address (a new member's first card), the page may take longer than that to load on a slow phone: still opened, once.
+      const g = globalThis as any;
+      const [had, t0] = [g.window, Date.now()];
+      g.window = { location: { search: "?p=peers&who=m_y&first=1&fr=r_y&fs=s_y" } };
+      const am = (await import(`../app/post/fractionalsModel.ts?${"start"}=1`)) as any;
+      if (had === undefined) delete g.window;
+      else g.window = had;
+      const slow = [am.peekWantMember(t0 + 60_000), am.isFirstCard("m_y")];
+      am.doneWantMember();
+      check("a new member's first card opens on a page that took a minute to load, once", slow[0] === "m_y" && slow[1] === true && am.peekWantMember(t0 + 60_000) === null, slow);
+      const at = [am.startPlaceNow(t0 + 60_000), am.startPlaceNow(t0 + 60_000)];
+      am.doneStartPlace();
+      check("an old link's record (?fr=) and seat (?fs=) wait as long, for a page mounted twice, and are used once", at.every((x) => x.rec === "r_y" && x.seat === "s_y") && am.startPlaceNow(t0 + 60_000).rec === null, at);
     }
     check("the Open to leads cell", fm.leadsWord({ onMerlin: true, leads: "open" }) === "Open" && fm.leadsWord({ onMerlin: true, leads: "off" }) === "Not now" && fm.leadsWord({ onMerlin: false }) === "Not yet");
   }

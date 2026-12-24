@@ -6,7 +6,7 @@
  *   01 When this happens      one of today's company triggers, watching the member's Crystal Ball, a
  *                             saved list, or the companies they follow
  *   02 Merlin does this       research the company (opens it, at the app's price), find the decision
- *                             maker (opens who decides), find their email (off by default: 1 credit
+ *                             maker (opens who decides), find their email (off by default: CONTACT_PRICE
  *                             on every plan, the one step that spends on Pro and Close), find my
  *                             warmest way in, draft an introduction in my voice (always on: the
  *                             approval needs a note)
@@ -45,7 +45,7 @@ export interface SimpleCfg {
   /** 02: research the company (open it), find the decision maker, find my warmest way in. The draft is always on. */
   research: boolean;
   dm: boolean;
-  /** Find their email: who decides' email, 1 credit on every plan. Off unless the member turns it on. */
+  /** Find their email: who decides' email, DETAIL_PRICE on every plan. Off unless the member turns it on. */
   email: boolean;
   /** Where Find their email looks: Merlin credits (a member's added email, counted in the monthly limit) or My Clay (the member's own Clay, never counted). */
   emailFrom?: "merlin" | "clay";

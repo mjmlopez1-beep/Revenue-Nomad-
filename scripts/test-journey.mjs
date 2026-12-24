@@ -318,6 +318,38 @@ const hiring = (page, fn, re) =>
     const on = [...document.querySelectorAll("main .hn2-pill[aria-pressed=true]")].map((e) => e.innerText.replace(/\s+\d[\d,]*$/, "").trim());
     return on.join() === want && new RegExp(x, f).test((document.querySelector("main")?.innerText ?? "").replace(/\s+/g, " "));
   }, [fn, re.source, re.flags]);
+/**
+ * A page opened on a slow machine: `slow` (part of an address) answers seconds late. Until its data is here the page says it is
+ * loading, and never one of `wrong` (what it says with nothing saved); then `want` shows, waited for, and named when it doesn't come.
+ */
+async function slowPage(page, name, { url, slow, wrong, want, ms = 4000 }) {
+  const late = async (route) => {
+    await new Promise((r) => setTimeout(r, ms));
+    await route.continue().catch(() => {});
+  };
+  const on = (u) => u.href.includes(slow);
+  await page.route(on, late);
+  const seen = [];
+  await page.goto(`${BASE}${url}`, { waitUntil: "domcontentloaded" });
+  const until = Date.now() + 30000;
+  let shown = false;
+  while (!shown && Date.now() < until) {
+    const x = await page.evaluate((sel) => ({ wait: !!document.querySelector(sel), empty: !!document.querySelector('nav[aria-label="Pages"]') && !document.querySelector("main") && !document.querySelector(sel), text: document.querySelector("main")?.innerText ?? "" }), WAITERS).catch(() => null);
+    if (x) {
+      seen.push(x);
+      shown = want.test(x.text);
+    }
+    if (!shown) await page.waitForTimeout(100);
+  }
+  await page.unroute(on, late);
+  const before = seen.filter((x) => !want.test(x.text));
+  check(`${name}, slow: it says it is loading while it waits`, before.some((x) => x.wait), before.slice(-3));
+  const lied = before.find((x) => wrong.test(x.text));
+  check(`${name}, slow: it never says there is nothing while it waits`, !lied, lied?.text.slice(0, 300));
+  // Two looks in a row: the moment between two drawings of the page is not an empty page.
+  check(`${name}, slow: the page's place is never empty beside the menu`, !before.some((x, i) => x.empty && before[i + 1]?.empty), before.filter((x) => x.empty).length);
+  check(`${name}, slow: then it shows what is saved`, shown, seen.at(-1)?.text.slice(0, 300));
+}
 /** Click until what it should open shows (a click before the page is ready can do nothing). */
 async function clickFor(page, target, expect, tries = 4) {
   for (let i = 0; i < tries; i++) {
@@ -783,6 +815,9 @@ async function journeyD() {
   await page.getByText(seedCo(K).fields.name).first().waitFor({ timeout: 20000 }).catch(() => {});
   check("Contracts shows it in the app", (await page.getByText(seedCo(K).fields.name).count()) > 0);
   await evidence(page, "contracts with the agreement");
+  const named = new RegExp(seedCo(K).fields.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  await slowPage(page, "Contracts", { url: "/?p=contracts", slow: "/api/contracts", wrong: /Nothing sent for signature yet|0 documents/i, want: named });
+  await slowPage(page, "Contracts' code", { url: "/?p=contracts", slow: "/_next/static/chunks/", wrong: /Nothing sent for signature yet|0 documents/i, want: named, ms: 1000 });
   await page.goto(`${BASE}/?p=pipeline`);
   await settle(page);
   await evidence(page, "pipeline won");
@@ -852,8 +887,8 @@ async function journeyE() {
   lst = await wfList(who);
   const on = (lst?.workflows ?? []).find((w) => w.id === wf.id);
   check("Make live turns it on", on?.on === true, on);
-  // The monthly limit, made reachable: the same template with Find their email on (1 credit on every plan, Close included)
-  // and a limit of 1 credit, live before the event, so the first of two events spends the 1 and the second meets the limit.
+  // The monthly limit, made reachable: the same template with Find their email on (3 credits on every plan, Close included)
+  // and a limit of 3 credits, live before the event, so the first of two events spends the 3 and the second meets the limit.
   const saved0 = JSON.parse(posts.find((x) => /"op":"save"/.test(x)) ?? "null");
   let capWf = null;
   if (saved0?.version?.nodes) {
@@ -867,8 +902,8 @@ async function journeyE() {
       v.edges = v.edges.filter((e) => !(e.from === "s_dm" && e.to === "s_way"));
       v.edges.push({ id: "e_s_dm_main_s_email", from: "s_dm", out: "main", to: "s_email" }, { id: "e_s_email_main_s_way", from: "s_email", out: "main", to: "s_way" });
     }
-    const sv = await W2(who, { ...saved0, name: "Monthly limit check", cap: 1, version: v });
-    note("the limit check: the template with Find their email, a limit of 1", sv.json?.error ?? sv.json?.id);
+    const sv = await W2(who, { ...saved0, name: "Monthly limit check", cap: 3, version: v });
+    note("the limit check: the template with Find their email, a limit of 3", sv.json?.error ?? sv.json?.id);
     if (sv.status === 200) {
       const lv = await W2(who, { op: "live", id: sv.json.id });
       const onv = await W2(who, { op: "on", id: sv.json.id, on: true });
@@ -947,7 +982,7 @@ async function journeyE() {
   // The limit on a plan where a run spends: the same template saved for the Free member with a limit of 1.
   const graph = JSON.parse(posts.find((x) => /"op":"save"/.test(x)) ?? "null");
   if (capWf) {
-    // The limit check's runs: the first spends Find their email's 1 credit, the next meets the limit of 1 and waits for a yes.
+    // The limit check's runs: the first spends Find their email's 3 credits, the next meets the limit of 3 and waits for a yes.
     const capRuns = await until(async () => {
       const rs = (await wfRuns(who, capWf)).filter((r) => !r.test);
       return rs.length >= 2 ? rs : null;
@@ -955,8 +990,8 @@ async function journeyE() {
     const rs = capRuns ?? (await wfRuns(who, capWf)).filter((r) => !r.test);
     note("the limit check's runs", rs.map((r) => ({ status: r.status, waiting: r.waiting, spent: r.spent, quote: r.quote })));
     const spent = rs.reduce((n, r) => n + (r.spent ?? 0), 0);
-    check("the limit check: a run spends Find their email's 1 credit, quoted before", rs.some((r) => r.spent === 1) && rs.every((r) => (r.spent ?? 0) <= (r.quote ?? Infinity)), rs.map((r) => [r.spent, r.quote]));
-    check("cap reached makes a run wait for a yes, and the month never spends past the limit", rs.some((r) => r.status === "waiting" && r.waiting === "cap") && spent <= 1, rs.map((r) => [r.status, r.waiting, r.spent]));
+    check("the limit check: a run spends Find their email's 3 credits, quoted before", rs.some((r) => r.spent === 3) && rs.every((r) => (r.spent ?? 0) <= (r.quote ?? Infinity)), rs.map((r) => [r.spent, r.quote]));
+    check("cap reached makes a run wait for a yes, and the month never spends past the limit", rs.some((r) => r.status === "waiting" && r.waiting === "cap") && spent <= 3, rs.map((r) => [r.status, r.waiting, r.spent]));
     await W2(who, { op: "on", id: capWf, on: false });
   } else if (prices?.company > 0) check("cap reached makes a run wait for a yes", false, "not reached on this plan");
   else if (graph) {
@@ -1112,6 +1147,7 @@ async function journeyP() {
     await settle(page);
     await says(page, /4,500/);
     check("a deal's value saved, then the page reloaded: it stays ($4,500)", (await dealAt("fin", 11))[0]?.monthly === 4500 && /4,500/.test(await page.locator("main").innerText()));
+    await slowPage(page, "Pipeline", { url: "/?p=pipeline", slow: "/api/table?pipeline=1", wrong: /Board \(open\)\s*0|Open\s+\$0/i, want: /4,500/ });
     await ctx.close();
   }
 
@@ -1224,8 +1260,11 @@ async function navReachable(page, keys) {
       await page.waitForTimeout(600);
       for (const k of await drawn()) seen.add(k);
       how = "tab bar and More";
+      // More has an entry of its own on the history (tpSheet), and closing it takes that off a moment later. A page left before
+      // then is brought back to by it, so wait for the entry to be there and then gone, not a fixed time.
+      await page.waitForFunction(() => !!window.history.state?.tpSheet, null, { timeout: 20_000 });
       await page.keyboard.press("Escape");
-      await page.waitForTimeout(300);
+      await page.waitForFunction(() => !window.history.state?.tpSheet, null, { timeout: 20_000 });
     }
   }
   return { how, missing: keys.filter((k) => !seen.has(k)) };
@@ -1483,6 +1522,8 @@ async function journeyX() {
     const page = await ctx.newPage();
     for (const p of pages) {
       await openPage(page, BASE + p.href, true);
+      // The page, not its loading bars (a tall column of them has nothing to focus yet).
+      await settle(page, 30000);
       await page.addScriptTag({ content: src });
       const res = await page.evaluate(async () => {
         const r = await window.axe.run(document, { resultTypes: ["violations"] });

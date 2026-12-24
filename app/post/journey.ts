@@ -30,6 +30,7 @@
  * "a fractional you trust"), a seat you held (never "Add one thing you know"), and a note to "a
  * company you want as a client".
  */
+import { CONTACT_SAY } from "@/lib/priceWords";
 import type { Me } from "@/lib/tableTypes";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
 import { FEATURE_NAME } from "@/lib/radar/types";
@@ -239,7 +240,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       on: true,
       gets: "The decision maker's email",
       label: "Unlock the decision maker's email",
-      why: paid ? "1 credit opens it." : "1 credit opens it, once the company is open.",
+      why: paid ? `${CONTACT_SAY} open it.` : `${CONTACT_SAY} open it, once the company is open.`,
       // The one label for seeing an email (button audit #40): See, never Unlock (ui3 glossary).
       go: "See the email",
       // Only an email or phone this member spent a credit on, on every plan: a company opened free is not this step.

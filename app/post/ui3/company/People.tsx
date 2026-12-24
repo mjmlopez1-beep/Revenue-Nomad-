@@ -17,11 +17,11 @@ import { PeopleSection, RecordEnvProvider, SeatsSection, recordEnv } from "../..
 import { openSeatView } from "../../seatsPage/seatEdit";
 import { useMedia } from "../../hooks";
 import { useApp } from "../../shell/pages";
-import { Sheet, useUi } from "../../ui";
+import { ContactUnlock, Sheet, useUi } from "../../ui";
 import { ENRICH_EMAIL } from "../../clay/Clay";
 import { useAddThem } from "../AddConfirm";
 import { ConnectContacts, HolderAct, HolderBtn, SeatAsk, refOf } from "../CompanyPeople";
-import { hiringManager, picOf, hireFnOf, linkedInPeople, openRolesOf, seatWays, webLink, type CoPerson, type SeatLine, type SeatWay } from "../coIntel";
+import { hiringManager, picOf, hireFnOf, linkedInPeople, openRolesOf, seatWays, webLink, type CoPerson, type SeatLine, type SeatWay, peerLine } from "../coIntel";
 import { Ic } from "../icons";
 import { Av } from "../parts";
 import { DraftBtn, PersonBtn, addInOf, cardCo, useEmailState, type PersonRef } from "../PersonCard";
@@ -201,7 +201,7 @@ function RowAct({ i, r, pref, way, onAsk, onLocked }: { i: CoInfo; r: PageRow; p
   if (r.x && pref) return <PersonAct i={i} r={r} pref={pref} />;
   if (!way) return null;
   // Not on Merlin and no claim link: their card has the ways to reach them.
-  if (way.act === "profile" && r.name && !way.s.active)
+  if (way.act === "profile" && r.name && !peerLine(way.s))
     return (
       <HolderBtn i={i} w={way} onRecord={onLocked} className="m-btn m-btn-secondary m-btn-sm">
         Reach {first(r.name)}
@@ -217,9 +217,9 @@ function PersonAct({ i, r, pref }: { i: CoInfo; r: PageRow; pref: PersonRef }) {
   const f = r.name ? first(r.name) : null;
   if (s.k === "unlock" && s.via === "self" && p)
     return (
-      <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void ui.unlock({ entity: "contact", id: p.id, field: "email" })} title="Merlin asks before it spends, and you can undo it." data-co-email="unlock">
-        See email, {creditsWord(s.price ?? 1)}
-      </button>
+      <span data-co-email="unlock">
+        <ContactUnlock id={p.id} field="email" who={f} named />
+      </span>
     );
   if (s.k === "unlock" && s.via === "name")
     return (

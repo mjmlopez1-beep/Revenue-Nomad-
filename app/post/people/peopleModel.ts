@@ -9,6 +9,7 @@
  * record of ("own" rows: their own words, nothing to unlock). Nothing here reads a name the
  * record's cell doesn't hold.
  */
+import { CONTACT_SAY } from "@/lib/priceWords";
 import type { Cell } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { example, type Example } from "../examples";
@@ -178,8 +179,8 @@ export const EXAMPLE_PEOPLE: readonly Example<ExamplePerson>[] = [
 export function peopleStripWords(plan: "free" | "trial" | "pro" | "close" | "off", n: number): string {
   const lead = "The people at companies that hire fractionals: decision makers, who hired the seat and who you already know.";
   const all = `${n.toLocaleString("en-US")} ${n === 1 ? "person is" : "people are"} on file.`;
-  if (plan === "pro" || plan === "close") return `${lead} Every name and title is open on your plan. An email or a phone number is 1 credit each, where one is on file. ${all}`;
-  if (plan === "trial") return `${lead} A company's people open with the company, free on your trial. An email or a phone number is 1 credit each, where one is on file. ${all}`;
+  if (plan === "pro" || plan === "close") return `${lead} Every name and title is open on your plan. An email or a phone number is ${CONTACT_SAY} each, where one is on file. ${all}`;
+  if (plan === "trial") return `${lead} A company's people open with the company, free on your trial. An email or a phone number is ${CONTACT_SAY} each, where one is on file. ${all}`;
   if (plan === "off") return `${lead} Add columns, and tick rows to send them to your pipeline. ${all}`;
   return `${lead} Names and titles open with the company. Tick rows to send them to your pipeline. ${all}`;
 }

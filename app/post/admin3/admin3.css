@@ -1,0 +1,289 @@
+/* The new admin (RN_ADMIN3): one frame over the app, its own parts under .a3-. The old cards inside Controls keep admin2.css. */
+.a3 { --bg:#fbf9f4; --panel:#fff; --line:#dde2df; --line2:#86938d; --bone:#ecefed; --ink:#0b1d18; --mut:#5b6a64; --forest:#0b1d18; --wash:#e7ede8; --act:#c9f24d; --gold:#f2b63a; --goldw:#fdf3dc; --goldi:#7a540c; --moss:#2f6149; --rust:#a63c16; --rustw:#f7e2d9; --navh:#f5f7f6; --navi:#b9c7bf; --nava:#183329; --d1:#1f7a52; --d2:#6fae8f; --d3:#b9d6c7; --font: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif; position: fixed; inset: 0; z-index: 60; overflow: auto; background: var(--bg); color: var(--ink); font: 16px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+.a3, .a3 * { box-sizing: border-box; }
+:where(.a3) :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 10px; }
+.a3-nav :focus-visible { outline-color: var(--act); }
+:where(.a3) button, :where(.a3) input { font: inherit; color: inherit; }
+:where(.a3) button { cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
+:where(.a3) a { color: inherit; text-decoration: none; }
+:where(.a3) h1, :where(.a3) h2, :where(.a3) p, :where(.a3) ul, :where(.a3) ol, :where(.a3) dl, :where(.a3) dd { margin: 0; padding: 0; }
+:where(.a3) ul, :where(.a3) ol { list-style: none; }
+:where(.a3) hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
+:where(.a3) svg.a3-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.a3-flip { transform: rotate(180deg); }
+.a3-app { display: flex; min-height: 100vh; }
+.a3-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.a3-nav { width: 280px; flex: none; background: var(--forest); color: var(--navi); padding: 24px 14px 16px; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
+.a3-ni { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 0 14px; margin-bottom: 4px; border-radius: 12px; font-size: 16px; font-weight: 500; }
+.a3-ni svg { width: 22px; height: 22px; }
+.a3-ni:hover { background: rgba(246,242,232,.07); color: var(--navh); }
+.a3-ni[aria-current], .a3-ni[data-on] { background: var(--nava); color: var(--navh); font-weight: 600; }
+.a3-nf { margin-top: auto; }
+.a3-top { height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 40px; position: sticky; top: 0; background: var(--bg); z-index: 5; }
+.a3-crumbs { flex: 1; min-width: 0; display: flex; align-items: center; }
+.a3-back { display: none; }
+.a3-path { display: flex; align-items: center; gap: 6px; font-size: 14px; min-width: 0; white-space: nowrap; }
+.a3-path a { color: var(--mut); min-height: 44px; display: inline-flex; align-items: center; }
+.a3-path a:hover { color: var(--ink); text-decoration: underline; }
+.a3-path svg { width: 14px; height: 14px; color: var(--line2); }
+.a3-path b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.a3-main { width: 100%; max-width: 1160px; margin: 0 auto; padding: 16px 40px 72px; display: grid; gap: 20px; grid-template-columns: minmax(0,1fr); }
+.a3-tabs { display: none; }
+.a3-ph { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; margin-bottom: 4px; }
+:where(.a3) h1 { font-size: 40px; line-height: 1.12; font-weight: 800; letter-spacing: -.022em; text-wrap: balance; }
+:where(.a3) h1+.a3-mut { font-size: 16px; margin-top: 6px; }
+:where(.a3) h2 { font-size: 20px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; text-wrap: balance; }
+.a3-h2 { font-size: 28px; line-height: 1.15; font-weight: 800; letter-spacing: -.018em; }
+.a3-mut { color: var(--mut); font-size: 14px; font-weight: 400; }
+.a3-g { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.a3-g>b { font-weight: 600; }
+.a3-tab { justify-self: start; display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 7px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.a3-tab.a3-gold { background: var(--goldi); }
+.a3-tab.a3-moss { background: var(--moss); }
+.a3-tab.a3-rust { background: var(--rust); }
+.a3-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 24px; display: grid; gap: 14px; align-content: start; min-width: 0; }
+.a3-pad0 { padding: 8px; gap: 0; }
+.a3-pad0>h2 { padding: 16px 16px 8px; }
+.a3-c2, .a3-c3, .a3-c21, .a3-tiles { display: grid; gap: 20px; }
+.a3-c2 { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.a3-c3 { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.a3-c21 { grid-template-columns: minmax(0,1.9fr) minmax(0,1fr); }
+.a3-tiles { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.a3-t3 { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.a3-stack { display: grid; gap: 20px; align-content: start; }
+.a3-av { width: var(--s); height: var(--s); border-radius: 50%; overflow: hidden; flex: none; display: inline-block; }
+.a3-av svg { width: 100%; height: 100%; display: block; }
+.a3-faces { display: flex; }
+.a3-faces .a3-av { box-shadow: 0 0 0 2px var(--panel); }
+.a3-faces .a3-av+.a3-av { margin-left: -8px; }
+.a3-av.a3-more { display: grid; place-items: center; background: var(--bone); color: var(--ink); font-size: 12px; font-weight: 700; }
+.a3-big { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.03em; }
+.a3-num { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.a3-hero { display: grid; grid-template-columns: minmax(0,1fr) 400px; gap: 32px; background: var(--forest); color: #fff; border-radius: 20px; padding: 32px; align-items: end; }
+.a3-hero .a3-xl { font-size: 40px; color: var(--act); }
+.a3-hero h2 { color: #fff; font-size: 28px; font-weight: 700; margin: 8px 0 20px; }
+.a3-hero .a3-av { box-shadow: 0 0 0 3px var(--forest); }
+.a3-hero:hover, .a3-tile:hover { filter: brightness(1.02); }
+.a3-bars { display: grid; grid-template-columns: repeat(6,1fr); gap: 12px; align-items: end; }
+.a3-bars span { display: grid; justify-items: center; gap: 6px; }
+.a3-bars em { font-style: normal; font-size: 14px; font-weight: 600; }
+.a3-bars i { width: 24px; border-radius: 4px 4px 0 0; background: #4f6e61; }
+.a3-bars i.a3-on { background: var(--act); }
+.a3-bars small { font-size: 12px; color: var(--navi); white-space: nowrap; }
+.a3-tile { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 20px; display: grid; gap: 12px; align-content: start; }
+.a3-lbl { font-size: 16px; font-weight: 600; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; min-height: 24px; }
+.a3-tile:hover, .a3-talk:hover { border-color: var(--line2); }
+.a3-sh { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.a3-sh h2 { font-size: 28px; font-weight: 800; letter-spacing: -.018em; line-height: 1.15; }
+.a3-more { min-height: 44px; display: inline-flex; align-items: center; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.a3-av.a3-more { text-decoration: none; min-height: 0; }
+.a3-talk { grid-template-rows: auto auto auto auto 1fr; gap: 12px; }
+.a3-who { display: flex; gap: 12px; align-items: center; }
+.a3-who>div { display: grid; }
+.a3-who b { font-weight: 600; }
+.a3-acts { display: flex; gap: 10px; flex-wrap: wrap; align-self: end; margin-top: 6px; }
+.a3-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 10px; background: var(--bone); font-size: 16px; font-weight: 600; white-space: nowrap; }
+.a3-btn svg { width: 18px; height: 18px; }
+.a3-btn.a3-p { background: var(--act); }
+.a3-btn:hover { filter: brightness(.97); }
+.a3-row { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 12px; border-radius: 12px; }
+.a3-row:hover { background: #f5f7f6; }
+.a3-list li+li { border-top: 1px solid var(--line); }
+.a3-card:not(.a3-pad0) .a3-list { margin: 0 -12px -8px; }
+.a3-chev { width: 18px; height: 18px; color: var(--line2); }
+.a3-ib2 { width: 40px; height: 40px; border-radius: 11px; background: var(--wash); color: var(--moss); display: grid; place-items: center; flex: none; }
+.a3-strip { background: var(--wash); padding: 8px 20px; }
+.a3-strip:hover { background: #dfe7e1; }
+.a3-stg { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; white-space: nowrap; width: 138px; }
+.a3-pips { display: flex; gap: 3px; }
+.a3-pips i { width: 7px; height: 7px; border-radius: 50%; background: #d3dad6; }
+.a3-pips i.a3-on { background: var(--d1); }
+.a3-dots { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.a3-dots i { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid #a9b4ae; }
+.a3-dots i.a3-on { background: var(--d1); border-color: var(--d1); }
+.a3-find { display: flex; align-items: center; gap: 10px; margin: 12px; padding: 0 14px; height: 52px; border: 1px solid var(--line2); border-radius: 12px; color: var(--mut); }
+.a3-find input { border: 0; outline: 0; background: none; flex: 1; min-width: 0; color: var(--ink); }
+.a3-find:focus-within { outline: 2px solid var(--ink); }
+.a3-chips { display: flex; gap: 8px; flex-wrap: wrap; padding: 4px 12px 12px; }
+.a3-chips button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--bone); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.a3-chips b { color: var(--mut); margin-left: 4px; }
+.a3-chips [aria-pressed=true] { background: var(--ink); color: #fff; }
+.a3-chips [aria-pressed=true] b { color: var(--navi); }
+.a3-cols { display: flex; gap: 14px; padding: 8px 44px 8px 12px; font-size: 14px; color: var(--mut); border-top: 1px solid var(--line); }
+.a3-cols span:first-child { flex: 1; }
+.a3-ls { font-size: 14px; }
+.a3-none { padding: 24px 16px; color: var(--mut); }
+.a3-cnt { display: flex; align-items: baseline; gap: 10px; padding: 16px 16px 14px; font-weight: 600; }
+.a3-what { font-size: 14px; color: var(--mut); justify-self: start; }
+.a3-what summary { min-height: 44px; display: inline-flex; align-items: center; cursor: pointer; font-weight: 600; list-style: none; text-decoration: underline; text-underline-offset: 4px; }
+.a3-what summary::-webkit-details-marker { display: none; }
+.a3-pcard { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 28px; display: grid; gap: 24px; }
+.a3-ptop { display: flex; gap: 20px; align-items: center; }
+.a3-pbtn { display: flex; gap: 10px; }
+.a3-meta { display: flex; gap: 16px 48px; flex-wrap: wrap; }
+.a3-meta dt { font-size: 14px; color: var(--mut); }
+.a3-meta dd { font-weight: 600; }
+.a3-meta a { text-decoration: underline; text-underline-offset: 4px; }
+.a3-track { display: grid; grid-template-columns: repeat(5,1fr); gap: 4px; }
+.a3-track i { display: block; height: 8px; border-radius: 2px; background: var(--bone); margin-bottom: 8px; }
+.a3-track li:first-child i { border-radius: 8px 2px 2px 8px; }
+.a3-track li:last-child i { border-radius: 2px 8px 8px 2px; }
+.a3-track .a3-on i { background: var(--d1); }
+.a3-track span { font-size: 14px; color: var(--mut); }
+.a3-track .a3-at span { color: var(--ink); font-weight: 700; }
+.a3-story p { display: grid; grid-template-columns: 88px minmax(0,1fr); gap: 12px; align-items: start; }
+.a3-next { background: var(--wash); border-radius: 12px; padding: 14px 16px; display: grid; margin-top: 4px; }
+.a3-next b { font-weight: 700; }
+.a3-facts { align-content: start; }
+.a3-facts div { display: grid; gap: 4px; }
+.a3-facts div+div { border-top: 1px solid var(--line); padding-top: 14px; }
+.a3-done li { display: flex; align-items: center; gap: 12px; min-height: 36px; color: var(--mut); }
+.a3-done li span:nth-of-type(1) { flex: 1; }
+.a3-done svg { width: 18px; height: 18px; opacity: .5; }
+.a3-done .a3-y { color: var(--ink); font-weight: 500; }
+.a3-done .a3-y svg { color: var(--d1); opacity: 1; stroke-width: 2.6; }
+.a3-fr { display: grid; grid-template-columns: 200px minmax(0,1fr) 40px; gap: 16px; align-items: center; min-height: 52px; border-radius: 10px; padding: 0 8px; margin: 0 -8px; }
+.a3-fr:hover { background: #f5f7f6; }
+.a3-fl { font-weight: 600; }
+.a3-fb { height: 20px; display: block; }
+.a3-fb i { display: block; height: 100%; background: var(--d1); border-radius: 0 4px 4px 0; min-width: 2px; }
+.a3-fb i.a3-z { display: none; }
+.a3-fr .a3-num { text-align: right; }
+.a3-lad .a3-fr { min-height: 44px; grid-template-columns: 240px minmax(0,1fr) 40px; }
+.a3-c2 .a3-lad .a3-fr { grid-template-columns: 172px minmax(0,1fr) 32px; }
+.a3-cr { display: grid; grid-template-columns: 72px repeat(6,minmax(0,1fr)); gap: 8px; align-items: center; font-size: 14px; }
+.a3-cr>span { color: var(--mut); }
+.a3-ch { font-size: 14px; }
+.a3-cc { min-height: 44px; display: flex; align-items: center; padding: 0 6px; margin-left: -6px; border-radius: 8px; }
+:where(.a3) a.a3-fn:hover b { text-decoration: underline; }
+.a3-ctl { columns: 2; column-gap: 20px; }
+.a3-ctl > * { break-inside: avoid; margin-bottom: 20px; }
+.a3-ctl .a3-row { min-height: 56px; }
+.a3-talk .a3-acts { flex-wrap: nowrap; }
+.a3-talk .a3-btn { padding: 0 13px; flex: 1 1 auto; }
+.a3-pcard, .a3-card { min-width: 0; }
+.a3-more { white-space: nowrap; }
+.a3-ph { display: block; }
+.a3-ph .a3-mut { font-size: 16px; margin-top: 6px; }
+.a3-hero .a3-av { box-shadow: 0 0 0 2px var(--navh); }
+.a3-hero .a3-faces .a3-av+.a3-av { margin-left: 4px; }
+.a3-hero .a3-faces { flex-wrap: wrap; row-gap: 8px; padding: 2px; }
+.a3-nf0 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.a3-up { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--moss); }
+.a3-up svg { width: 16px; height: 16px; }
+.a3-up.a3-no { color: var(--mut); font-weight: 400; }
+.a3-sh p.a3-mut { margin-top: 4px; }
+.a3-stack { align-content: start; }
+.a3-facts { align-self: start; }
+@media(max-width:1180px) and (min-width:761px) {
+  .a3-nav { width: 88px; align-items: center; }
+  .a3-nav span { display: none; }
+  .a3-cols span:nth-child(2) { display: none; }
+}
+@media(max-width:760px) {
+  .a3-nav { display: none; }
+  .a3-top { height: 56px; padding: 0 8px 0 16px; gap: 4px; border-bottom: 1px solid var(--line); }
+  .a3-crumbs:empty { display: none; }
+  .a3-path { display: none; }
+  .a3-back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-weight: 600; max-width: 100%; margin-left: -6px; }
+  .a3-back span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .a3-back svg { width: 22px; height: 22px; }
+  .a3-main { padding: 20px 16px 104px; gap: 16px; }
+  :where(.a3) h1 { font-size: 28px; line-height: 1.15; }
+  .a3-h2, .a3-sh h2 { font-size: 20px; }
+  .a3-big { font-size: 28px; }
+  .a3-tabs { display: grid; grid-template-columns: repeat(4,1fr); position: fixed; left: 0; right: 0; bottom: 0; background: var(--forest); color: var(--navi); padding: 6px 4px 10px; z-index: 6; }
+  .a3-tabs a { display: grid; justify-items: center; gap: 3px; font-size: 12px; font-weight: 600; padding: 8px 0; border-radius: 10px; }
+  .a3-tabs a svg { width: 22px; height: 22px; }
+  .a3-tabs [aria-current] { color: var(--act); }
+  .a3-ph { flex-wrap: wrap; gap: 8px; }
+  .a3-card { padding: 20px 16px; }
+  .a3-card.a3-pad0 { padding: 4px; }
+  .a3-c2, .a3-c3, .a3-c21 { grid-template-columns: minmax(0,1fr); gap: 16px; }
+  .a3-ctl { columns: 1; }
+  .a3-tiles { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+  .a3-tile { padding: 16px; }
+  .a3-t3 { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+  .a3-t3 .a3-tile { padding: 14px 12px; }
+  .a3-t3 .a3-nf0 { flex-wrap: wrap; gap: 6px 8px; }
+  .a3-t3 .a3-lbl { font-size: 14px; align-content: start; }
+  .a3-hero { grid-template-columns: minmax(0,1fr); padding: 20px; gap: 24px; }
+  .a3-hero h2 { font-size: 20px; margin: 4px 0 16px; }
+  .a3-hero .a3-av { --s: 36px!important; }
+  .a3-bars { gap: 4px; }
+  .a3-talk .a3-acts .a3-btn { flex: 1; }
+  .a3-row { gap: 12px; }
+  .a3-cols { display: none; }
+  .a3-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .a3-chips::-webkit-scrollbar { display: none; }
+  .a3-pcard { padding: 20px 16px; gap: 18px; }
+  .a3-ptop { flex-wrap: wrap; gap: 14px; }
+  .a3-ptop .a3-av { --s: 64px!important; }
+  .a3-pbtn { width: 100%; }
+  .a3-pbtn .a3-btn { flex: 1; }
+  .a3-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .a3-track span { font-size: 12px; }
+  .a3-story p { grid-template-columns: minmax(0,1fr); gap: 4px; }
+  .a3-facts { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; padding: 16px; }
+  .a3-facts div+div { border: 0; padding: 0; }
+  .a3-facts .a3-big { font-size: 20px; }
+  .a3-facts .a3-mut { font-size: 12px; }
+  .a3-fr, .a3-lad .a3-fr, .a3-c2 .a3-lad .a3-fr { grid-template-columns: minmax(0,1fr) auto; gap: 4px 12px; padding: 8px; min-height: 56px; }
+  .a3-fr .a3-fb { grid-row: 2; grid-column: 1/3; height: 12px; }
+  .a3-cr { grid-template-columns: 50px repeat(6,minmax(0,1fr)); gap: 4px; font-size: 12px; }
+  .a3-ch span:not(:first-child) { font-size: 0; }
+  .a3-ch span:not(:first-child)::after { font-size: 12px; content: attr(data-w); }
+  .a3-cc { padding: 0; margin: 0; justify-content: flex-start; }
+  .a3-coh .a3-dots { gap: 3px; max-width: 42px; }
+  .a3-coh .a3-dots i { width: 11px; height: 11px; }
+  .a3-fb { height: 14px; }
+  .a3-hero .a3-faces .a3-av+.a3-av { margin-left: 3px; }
+  .a3-hero .a3-av { --s: 32px!important; }
+  .a3-nf0 .a3-av { --s: 28px!important; }
+  .a3-sh { align-items: flex-end; }
+  .a3-stack { gap: 16px; }
+  .a3-row .a3-faces .a3-av:nth-child(n+4) { display: none; }
+  .a3-strip { padding: 8px 14px; }
+}
+.a3-brand { padding: 0 10px; margin-bottom: 24px; display: inline-flex; min-height: 44px; align-items: center; }
+.a3-gear, .a3-pbrand { display: none; }
+.a3-fb0 { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px; border: 1px solid var(--line); background: #fff; border-radius: 12px; color: var(--mut); min-width: 220px; }
+.a3-pbw { display: grid; gap: 8px; justify-items: end; }
+.a3-ls { flex: none; width: 90px; }
+.a3-cols .a3-stg { font-weight: 400; }
+.a3-row .a3-stg, .a3-cols .a3-stg { flex: none; }
+.a3-faces .a3-more { position: relative; z-index: 1; }
+:where(.a3-old) button { text-align: center; }
+.a3-old .ap { background: none; padding: 0; min-height: 0; }
+.a3-withheld { color: var(--mut); font-size: 14px; }
+.a3 .a3-crumbs { min-height: 44px; }
+a.a3-row b, .a3-row b { font-weight: 600; }
+@media (max-width: 760px) {
+  .a3-gear { display: grid; place-items: center; width: 44px; height: 44px; }
+  .a3-pbrand { display: inline-flex; flex: 1; align-items: center; min-height: 44px; }
+  .a3-pbrand + .a3-crumbs:empty { display: none; }
+  .a3-fb0 { min-width: 44px; width: 44px; padding: 0; border: 0; background: none; justify-content: center; color: var(--ink); }
+  .a3-fb0 span { display: none; }
+  .a3-pbw { width: 100%; justify-items: stretch; }
+  .a3-role { display: none; }
+}
+.a3-word { font-family: var(--m-f-word); font-size: 28px; line-height: 1; text-transform: lowercase; }
+.a3-brand, .a3-pbrand { gap: 12px; }
+.a3-brand .m-markic svg, .a3-pbrand .m-markic svg { height: 28px; width: auto; display: block; }
+/* The old cards inside a control: the page has its own way back, and a card alone on its row fills it. */
+.a3-old .ap-back { display: none; }
+.a3-old .ap-grid > :only-child { grid-column: 1/-1; }
+.a3-sh h2 { white-space: nowrap; }
+@media (max-width: 760px) { .a3-sh .a3-mut { font-size: 12px; text-align: right; } }
+.a3-old .btn { white-space: normal; height: auto; }
+.a3-rr { display: contents; }
+/* On a phone a person's stage word sits at the right, the last visit under it; the chips fade where more wait. */
+@media (max-width: 760px) {
+  .a3-rr { display: flex; flex-direction: column-reverse; align-items: flex-end; flex: none; }
+  .a3-rr .a3-stg, .a3-rr .a3-ls { width: auto; }
+  .a3-rr .a3-ls { color: var(--mut); }
+  .a3-rr .a3-pips { display: none; }
+  .a3-chips { margin-right: -8px; padding-right: 40px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
+}
+.a3-old .ap-grid { grid-auto-flow: row dense; }
+@media (max-width: 760px) { .a3-t3 .a3-lbl { min-height: 40px; } }

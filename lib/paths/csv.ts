@@ -28,6 +28,7 @@
  * a file still reads (namesOnly: true), and Merlin places its people by their profile link alone
  * (lib/paths/index.ts contactsOf), never by a name. A file uploaded before keeps what it had.
  */
+import { tidyTitle } from "../titleTidy";
 import { ROWS_MAX, type ContactRow, type LinkedInRow } from "./types";
 
 export type CsvProblem = "zip" | "empty" | "not-connections" | "no-rows";
@@ -206,7 +207,7 @@ export function parseConnections(text: string): CsvResult {
     const row: LinkedInRow = { f, l };
     const co = clean(get(c.c), 120);
     if (co) row.c = co;
-    const p = clean(get(c.p), 160);
+    const p = tidyTitle(clean(get(c.p), 160));
     if (p) row.p = p;
     const d = connectedDay(clean(get(c.d), 30));
     if (d) row.d = d;
@@ -397,7 +398,7 @@ export function parseContacts(text: string): ContactsResult {
     if (r.every((x) => !x.trim())) continue;
     const n = (m.name !== undefined ? get(r, "name", 140) : [get(r, "first", 60), get(r, "last", 80)].filter(Boolean).join(" ")).slice(0, 140);
     const c = get(r, "company", 120);
-    const t = get(r, "title", 160);
+    const t = tidyTitle(get(r, "title", 160));
     const e0 = get(r, "email", 120).toLowerCase();
     const e = e0 && EMAIL.test(e0) ? e0 : "";
     if (!/\p{L}/u.test(n) || (!c && !e)) {

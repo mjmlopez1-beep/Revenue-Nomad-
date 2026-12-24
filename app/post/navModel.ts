@@ -75,7 +75,7 @@ export interface NavInput {
     /** ?p=<page> for each page. */
     page: (p: AppPageKey) => string;
   };
-  /** An admin, not seeing the table as a member (Me.admin with View.admin). */
+  /** An admin, not seeing the table as a member (Me.admin). */
   admin: boolean;
   /** Billing is live (Me.plan): Plan and billing is listed. */
   plan?: PlanView;
@@ -186,7 +186,7 @@ export function navMatches(text: string, items: NavItem[]): NavItem[] {
 /* ---------- the new look's rail (RN_UI2, Rail.dc.html) ---------- */
 
 /** Every page the new look draws or names: the old pages and its own (place.ts UI2_PAGES). */
-export const APP_PAGES2 = [...APP_PAGES, "find", "warm", "evidence", "alerts", "agent", "settings", "contracts", "pods"] as const;
+export const APP_PAGES2 = [...APP_PAGES, "find", "warm", "evidence", "alerts", "agent", "settings", "contracts", "pods", "referrals"] as const;
 export type AppPageKey2 = (typeof APP_PAGES2)[number];
 
 /** The rail's groups, top to bottom: the two at the top, then Data, Signals, Close, Community, Automate, Workspace. */
@@ -295,6 +295,8 @@ export function currentKey2(x: Pick<NavInput2, "page" | "recordType" | "tab" | "
     case "peers":
     case "partners":
     case "fractionals":
+    // Referrals is a tab of its own in the new design only (ui3/current.ts).
+    case "referrals":
       return "fractionals";
     case "notifications":
     case "alerts":

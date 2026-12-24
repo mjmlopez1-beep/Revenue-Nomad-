@@ -228,7 +228,7 @@ async function inProcess() {
   const ui = readFileSync("app/post/ui.tsx", "utf8");
   check("every lock on a fact says its source and month (tooltip, name and under the lock)", ui.includes("lockSource(cell)") && ui.includes("data-lock-src"));
   check("the company page says when it was checked", readFileSync("app/post/ui3/company/Cards.tsx", "utf8").includes("checkedWords(i.c.checkedAt)"));
-  check("Not for me offers a reason for every referral card", ["app/post/Peers.tsx", "app/post/HomePeers.tsx", "app/post/fractionals/FractionalsPage.tsx", "app/post/messages/cards.tsx", "app/post/ui3/work/community/CommunityPage.tsx"].every((f) => readFileSync(f, "utf8").includes("<NotForMe ")));
+  check("Not for me offers a reason for every referral card", ["app/post/Peers.tsx", "app/post/HomePeers.tsx", "app/post/fractionals/FractionalsPage.tsx", "app/post/messages/cards.tsx", "app/post/ui3/work/community/ReferralsView.tsx"].every((f) => readFileSync(f, "utf8").includes("<NotForMe ")));
   check("the reasons are one tap each and follow the copy rules", PC.DECLINE_WHYS.length === 5 && PC.DECLINE_WHYS.every((w) => PC.DECLINE_WORDS[w] && !copyBad(PC.DECLINE_WORDS[w])));
 }
 

@@ -615,6 +615,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                 <a href="https://revenuenomad.com" target="_blank" rel="noopener noreferrer">
                   revenuenomad.com
                 </a>
+                <a href="/rates">Fractional rates</a>
                 <a href="/remove">Remove my name</a>
                 <a href="/data">Where your data goes</a>
                 <a href="/privacy">Privacy</a>

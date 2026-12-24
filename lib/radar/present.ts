@@ -104,6 +104,10 @@ export function hiredWords(sig: Pick<MemberSignal, "fn" | "ym" | "addedMs" | "at
   return `hired a fractional ${fn} leader in ${when}${fresh && ago >= JUST_MONTHS ? " · newly added to Merlin" : ""}`;
 }
 
+/** What a sales build posted: "its first full-time sales roles" only at a small company that listed none before, else how many. */
+const salesRoles = (sig: Pick<RawSignal, "build">) =>
+  !sig.build || (sig.build.from === 0 && sig.build.first !== false) ? "its first full-time sales roles" : sig.build.to === 1 ? "a full-time sales role" : `${sig.build.to} full-time sales roles`;
+
 export interface CardContext {
   /** The member's table shows this company (identityHidden is false for them). */
   visible: (companyId: string) => boolean;
@@ -160,7 +164,7 @@ export function cardOf(sig: MemberSignal, ctx: CardContext): RadarCard {
       headline = `${cap(who)} ${raised(sig)}`;
       break;
     case "sales-build":
-      headline = sig.build && sig.build.from > 0 ? `${cap(who)} posted ${sig.build.to} full-time sales roles` : `${cap(who)} posted its first full-time sales roles`;
+      headline = `${cap(who)} posted ${salesRoles(sig)}`;
       break;
     case "departure":
       headline = `${cap(who)} no longer lists a ${fn} leader`;
@@ -258,7 +262,7 @@ export function signalWords(sig: MemberSignal, title: string): string {
     case "funding":
       return cap(raised(sig));
     case "sales-build":
-      return sig.build && sig.build.from > 0 ? `Posted ${sig.build.to} full-time sales roles` : "Posted its first full-time sales roles";
+      return `Posted ${salesRoles(sig)}`;
     case "departure":
       return sig.gone?.seenAt ? `No longer lists the ${fn} leader${listedOn(sig)}` : `No longer lists a ${fn} leader`;
     case "tenure":
@@ -314,7 +318,7 @@ export function viewLine(sig: MemberSignal): string {
     case "funding":
       return `${cap(raised(sig))} · Money in usually means hiring`;
     case "sales-build":
-      return `${sig.build && sig.build.from > 0 ? `Posted ${sig.build.to} full-time sales roles` : "Posted its first full-time sales roles"} · ${sig.why}`;
+      return `Posted ${salesRoles(sig)} · ${sig.why}`;
     case "departure":
       return `${sig.gone?.seenAt ? `No longer lists the ${fn} leader${listedOn(sig)}` : `No longer lists a ${fn} leader`} on its website · A seat like yours may need cover`;
     case "tenure":

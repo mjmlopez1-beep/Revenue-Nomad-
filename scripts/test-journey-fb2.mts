@@ -13,7 +13,7 @@
  *    and the path move on; after a day it asks for the file with Upload
  *  - the draft step ticks from the live pipeline (a note marked sent) with no reload, and says what changed
  *  - one goal line; each step says what it gets the member first; a done step says what changed from real counts
- *  - the invite sheet: search by name, Copy invite, Find on LinkedIn, Open in Gmail only with an address, the link,
+ *  - the invite sheet: search by name, Copy invite, Message on LinkedIn, Open in Gmail only with an address, the link,
  *    Post it on LinkedIn, Copy the message, the reward said plainly
  *  - Draft a note on a company opens the draft right away (top and bottom); Find their email lands on the people
  *  - the next-step strip sits at the page's own width (no padding of its own inside the page's gutter)
@@ -150,7 +150,7 @@ check("Pro: an email bought ticks it, and says what changed", step(J.journeyStep
   check("the invite note names their seat and the reward, with no em dash", /^Hi Sam,/.test(note) && /Your seat at Cedar and Pine is on it already/.test(note) && /we both get 10 credits/.test(note) && !/—/.test(note));
   const inv = read("app/post/ui3/JourneyInvite.tsx");
   check("search by name, the same people Team up finds", /findToInvite\(t\)/.test(inv) && /Their name/.test(inv) && /On Merlin already/.test(inv));
-  check("per person: Copy invite, Find on LinkedIn, and Open in Gmail only with an address", /Copy invite/.test(inv) && /Find \{to\.first\} on LinkedIn/.test(inv) && /\{gmail && \(/.test(inv) && /to\?\.to \? gmailLink/.test(inv));
+  check("per person: Copy invite, Message on LinkedIn, and Open in Gmail only with an address", /Copy invite/.test(inv) && /<LinkedInInvite/.test(inv) && /\{gmail && \(/.test(inv) && /to\?\.to \? gmailLink/.test(inv));
   check("your invite link: Copy link, Post it on LinkedIn (LinkedIn's share page), Copy a ready message with the link", /Your invite link/.test(inv) && /sharing\/share-offsite\/\?url=/.test(inv) && /Post it on LinkedIn/.test(inv) && /Copy a ready message with the link/.test(inv));
   check("the reward said plainly", /you both get <b>\{REFERRAL_BONUS\} credits<\/b>/.test(inv));
   check("each way used marks the step; opening the sheet does not", /type: "journeyMark", what: "invite"/.test(inv) && !/useEffect\(\(\) => \{[^}]*journeyMark/.test(inv));

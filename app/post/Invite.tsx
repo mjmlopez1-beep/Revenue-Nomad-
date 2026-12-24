@@ -16,7 +16,7 @@
  *    it is the first message of the conversation that opens when they claim the seat.
  */
 import { ConnectInvite } from "./ConnectInvite";
-import { seatSaidNow } from "@/lib/seatNow";
+import { seatGoing } from "@/lib/seatNow";
 import { shown } from "./model";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { EngagementRec } from "@/lib/tableTypes";
@@ -154,7 +154,7 @@ export function InvitePanel({ fn, code, onSent }: { fn: string | null; code: str
 export function InviteConnect({ e, name }: { e: EngagementRec; name: string; company?: string; emailTo?: string | null }) {
   const ui = useUi();
   if (!e.invite) return null;
-  // Connect (app/post/ConnectInvite.tsx): the seat's holder, found by the seat. "Connection sent" once sent, "Connected" once they join.
+  // Invite (app/post/ConnectInvite.tsx): the seat's holder, found by the seat. "Invite sent" once sent, "Connected" once they join.
   return <ConnectInvite p={{ who: `s:${e.id}`, name, fn: shown(e.cells.function) ?? null, path: e.invite.path, at: e.invite.at, n: e.invite.n, connected: e.invite.connected }} me={ui.me.name} />;
 }
 
@@ -179,7 +179,7 @@ function InviteSheet({
   const link = `${typeof window === "undefined" ? "" : window.location.origin}${e.invite!.path}`;
   const role = e.cells.role?.s === "value" ? e.cells.role.v : null;
   const fn = e.cells.function?.s === "value" ? e.cells.function.v : null;
-  const [text, setText] = useState(() => inviteNote({ first, role, fn, company, now: seatSaidNow(e), myTitle: ui.me.title, myFn: ui.me.function, icp: ui.me.icp, link }));
+  const [text, setText] = useState(() => inviteNote({ first, role, fn, company, now: seatGoing(e), myTitle: ui.me.title, myFn: ui.me.function, icp: ui.me.icp, link }));
   const kept = text.includes(link);
   // The note grows with its text (CSS caps it at half the screen), so the claim link at its end shows.
   const box = useRef<HTMLTextAreaElement>(null);
@@ -192,7 +192,7 @@ function InviteSheet({
   // Each way used records the invite (the server keeps one per member and seat, with its first date) and the note as it reads now: the conversation it opens starts with it.
   const record = () => void ui.act({ type: "invite", engagementId: e.id, note: text }, { quiet: true, silentError: true });
   return (
-    <Sheet title={`Invite ${first} to connect`} onClose={onClose} dialog className="tp-invite-sheet" restore={restore}>
+    <Sheet title={`Invite ${first}`} onClose={onClose} dialog className="tp-invite-sheet" restore={restore}>
       <div className="tp-invite">
         <p className="tp-invite-lead">
           {first} isn&apos;t on Merlin yet. Send them this note. When they claim their seat with the link in it, a conversation opens between you on Merlin.

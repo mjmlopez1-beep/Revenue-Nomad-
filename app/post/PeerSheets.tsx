@@ -21,13 +21,15 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIND_MIN, FIND_PLACEHOLDER, MORE_WORDS, PASS_DAILY, WHY_MAX, inviteText, pickLine, referWhy, type InviteIntent, type InviteTo, type PassFrom, type PeerFind, type PeerFindResult, type PeerPick, type PeerPicks, type TeamRec } from "@/lib/peersCore";
 import { gmailLink } from "@/lib/moveNote";
-import { FindOnLinkedIn, noEmailWords } from "./NoEmail";
+import { noEmailWords } from "./NoEmail";
 import { copyText } from "./hooks";
 import { IconUsers, IconX, initials, useToast } from "../ui/shared";
 import { Chip } from "../ui/system";
 import { ConnectInvite } from "./ConnectInvite";
+import { LinkedInInvite } from "./InviteOne";
+import { linkedinGo } from "@/lib/linkedinLink";
 import { Sheet, useUi } from "./ui";
-import { findPeers, loadInviteTo, loadPicks, peersAct, usePeers } from "./peersStore";
+import { findPeers, loadInviteTo, loadPicks, openPeersAt, peersAct, referralsPage, usePeers } from "./peersStore";
 import { openConversation } from "./Messages";
 import { isOpenSeat, type CoInfo } from "./model";
 import { makeBlock } from "@/lib/proposals/library";
@@ -267,14 +269,15 @@ function InviteStep({ company, who, intent, role, onBack, onDone }: { company: s
             >
               Copy invite
             </button>
-            <FindOnLinkedIn find={{ name: to.name, company: to.company, note: text, profile: to.profile }} first={to.first} btn="btn pe-invite-go" onUsed={() => void record("linkedin")} />
+            {/* Kept as sent on "I sent it", never when the page opens. */}
+            <LinkedInInvite t={{}} name={to.name} text={text} go={linkedinGo({ link: to.profile, name: to.name, company: to.company })} onSent={() => record("linkedin")} className="btn pe-invite-go" />
             {gmail && (
               <a className="btn pe-invite-go" href={gmail} target="_blank" rel="noopener noreferrer" data-open-gmail onClick={() => void record("gmail")}>
                 Open in Gmail
               </a>
             )}
           </div>
-          {!gmail && <p className="pe-muted">{noEmailWords(to.first)} Copy the invite, or find them on LinkedIn.</p>}
+          {!gmail && <p className="pe-muted">{noEmailWords(to.first)} Copy the invite, or message them on LinkedIn.</p>}
           {copied !== null && (
             <p className="pe-muted" role="status">
               {copied ? `Copied. Paste it in a message to ${to.first}.` : "It didn't copy. Select the note and copy it yourself."}
@@ -585,7 +588,7 @@ export function PeerActions({ company, role, from, compact }: { company: string;
         Refer it
       </button>
       {team ? (
-        <button type="button" className="btn btn-sm pe-teamed" onClick={() => ui.openPage("peers")}>
+        <button type="button" className="btn btn-sm pe-teamed" onClick={() => (openPeersAt({ team: team.id }), ui.openPage(referralsPage(ui.me)))}>
           <IconUsers size={13} /> {team.status === "active" ? `Teamed with ${team.with.first}` : `Asked ${team.with.first} to team up`}
         </button>
       ) : (

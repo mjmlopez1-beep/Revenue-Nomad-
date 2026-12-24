@@ -33,6 +33,7 @@
  *     never sends and writes nothing but the run itself. Fair use: 25 runs a workflow a day, 50
  *     tests, three failures in a row turn the workflow off, a loop runs at most 3 more times.
  */
+import { decidesFor, sizeOnFile } from "../decidesTitle";
 import { RATES_PRO, RATES_PRO_SAY } from "../tableFields";
 import { loadSeed, loadState, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { emailEnabled, sendEmail } from "../email";
@@ -216,11 +217,12 @@ async function clayEmailStep(cx: Cx, n: G.GNode): Promise<void> {
   if (!run.event.company) return void put(cx, n, "skipped", "Nothing to find: this isn't about a company.");
   const { memberView, forgetView } = await import("../mcp/view");
   forgetView(m.id);
-  const i = (await memberView(m)).byId.get(run.event.company);
+  const mv = await memberView(m);
+  const i = mv.byId.get(run.event.company);
   if (!i) return void put(cx, n, "skipped", "That company isn't on Merlin anymore.");
   const rank: Record<string, number> = { "Hiring for the seat": 0, "Decision maker": 1, "Reported to": 2 };
   const v = (c: unknown) => ((c as { s?: string; v?: unknown } | undefined)?.s === "value" ? String((c as { v: unknown }).v) : null);
-  const buyers = i.people.filter(({ p }) => (v(p.cells.relationship) ?? "") in rank).sort((a, b) => rank[v(a.p.cells.relationship)!] - rank[v(b.p.cells.relationship)!]);
+  const buyers = i.people.filter(({ p }) => (v(p.cells.relationship) ?? "") in rank && decidesFor(p, mv.view.me?.function, i.c.name, sizeOnFile(i.c))).sort((a, b) => rank[v(a.p.cells.relationship)!] - rank[v(b.p.cells.relationship)!]);
   const b = buyers[0]?.p;
   if (!b) return void put(cx, n, "skipped", "Nobody who decides is on file there yet.");
   const name = v(b.cells.name);
@@ -846,10 +848,10 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
     case "act.invite": {
       const to = G.fill(String(s0.to ?? ""), run.item) || String(run.item.Seat ?? "");
       if (!to) return void put(cx, n, "skipped", "Pick the seat whose holder to invite.");
-      if (cx.test) return void put(cx, n, "done", "Test: would invite them to connect on Merlin. Nothing was sent.");
+      if (cx.test) return void put(cx, n, "done", "Test: would invite them to Merlin. Nothing was sent.");
       const { perform } = await import("../table");
       await perform(m.token, { type: "invite", engagementId: to, note: G.fill(String(s0.note ?? ""), run.item) } as never);
-      return void put(cx, n, "done", "Invited them to connect on Merlin, with your note.");
+      return void put(cx, n, "done", "Invited them to Merlin, with your note.");
     }
     case "find.match": {
       // Match by website: free. A locked company is described, never named, until a step opens it.

@@ -17,6 +17,7 @@
  * Close (lib/billing/rules.ts canClose, the trial included). Nothing is stored here: the app saves
  * the fields and signers it keeps through the ordinary update (lib/documents/store.ts).
  */
+import { namesOtherCompany } from "../titleCompany";
 import { loadSeed, loadState, viewPatch, tableInternals as T } from "../table";
 import { NEUTRAL_VOICE, expandContractions, styleOf, type VoiceStyle } from "../voice";
 import { upgradeUrl } from "../plan";
@@ -293,7 +294,7 @@ async function makerOf(token: string, pub: string): Promise<{ name: string; titl
   const c = patch?.companies?.find((x) => x.id === pub);
   if (!c) return null;
   const v = (cells: Record<string, { s: string; v?: unknown }>, k: string) => (cells[k]?.s === "value" ? String(cells[k].v ?? "").trim() : "");
-  const dm = c.people.find((p) => !p.engagementId && /decision maker/i.test(v(p.cells as never, "relationship")) && v(p.cells as never, "name"));
+  const dm = c.people.find((p) => !p.engagementId && /decision maker/i.test(v(p.cells as never, "relationship")) && v(p.cells as never, "name") && !namesOtherCompany(v(p.cells as never, "title"), c.name));
   if (!dm) return null;
   const cells = dm.cells as never;
   return { name: v(cells, "name"), ...(v(cells, "title") ? { title: v(cells, "title") } : {}), ...(v(cells, "email") ? { email: v(cells, "email") } : {}) };

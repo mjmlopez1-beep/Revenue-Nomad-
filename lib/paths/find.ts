@@ -18,7 +18,7 @@
 import { runSync, STEP_EVERY } from "../radar/steps";
 import type { NetSource, Warmth } from "../google/types";
 import type { VoiceStyle } from "../voice";
-import { decidesByTitle } from "../decidesTitle";
+import { decidesByTitle, mayDecide } from "../decidesTitle";
 import { peerTieOf, type PeerTie } from "../outreachStory";
 import { tiedByRel } from "./evidence";
 import { nameCo } from "./match";
@@ -48,11 +48,17 @@ export interface WSeat {
   to: number | null;
   /** Going now by the one rule every surface reads (lib/seatNow.ts goingNow). */
   active: boolean;
+  /** No dates and no status (lib/seatNow.ts undatedSeat): past in every word, and its holder may still be there, so they are never asked for an introduction. */
+  undated?: true;
+  /** It ranks as a seat going now (lib/seatNow.ts ranksNow): going, or no dates on file. */
+  ranks: boolean;
   /** The record itself says it is going: the only "now" that proves two people were there together. */
   sure: boolean;
   /** The person (WPerson.key) who holds it. */
   person: string;
 }
+/** Its holder is a peer, and it keeps the place of a seat going now (lib/seatNow.ts ranksNow): never read as "now" in words. */
+export const peerSeat = (x: Pick<WSeat, "ranks"> | null | undefined): boolean => !!x?.ranks;
 export interface WPerson {
   key: string;
   /** The member it is, when it is one. */
@@ -80,6 +86,8 @@ export interface WCompany {
   kind: string | null;
   /** 200 people or fewer on file (lib/paths/evidence.ts): two people there at the same time would have met. Absent or false: unknown or larger. */
   small?: boolean;
+  /** Employees on file, for who decides there (lib/decidesTitle.ts). */
+  size?: string | null;
 }
 export interface World {
   nowIdx: number;
@@ -192,6 +200,8 @@ export interface Me {
    * them ranks above the same way through a plain contact. Absent in the checks' hand-built worlds: nobody is.
    */
   linked?: ReadonlySet<string>;
+  /** Whether a member has signed in: the only one said to be "on Merlin". Absent in the checks' hand-built worlds: everyone has. */
+  signed?: (memberId: string) => boolean;
   /** Members on either side of a block with the member (blockedWith in links.ts): never a way in, nor on one. */
   blocked?: ReadonlySet<string>;
 }
@@ -358,28 +368,32 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
     };
 
     const mySeats = pcs.flatMap((pc) => w.persons.get(pc)?.seats ?? []).map((id) => w.seats.get(id)!).filter(Boolean);
-    // In a seat there now: a peer at work with their own client, whatever else their entry says about that company (their title, their address there).
-    const seatNow = new Set(mySeats.filter((s) => s.active).map((s) => s.companyId));
+    // In a seat there now, or one with no dates: a peer at work with their own client, whatever else their entry says about that company (their title, their address there).
+    const seatNow = new Set(mySeats.filter(peerSeat).map((s) => s.companyId));
     /* 1st degree: where they are now, the seats they held, the seats they hired for. */
     const leaders = leadersOfContact(w, c);
     if (c.companyId && !seatNow.has(c.companyId)) {
       const dmHere = leaders.some((l) => l.companyId === c.companyId && l.rel === "Decision maker");
       // Decides there only where Merlin's own decider logic says so (lib/decidesTitle.ts, the company page's rule too): the
-      // top of the company or the head of the member's function by title, or on file as a decision maker. Anyone else they
+      // top of the company or the head of the member's function by title, or on file as a decision maker with no title that says otherwise (mayDecide). Anyone else they
       // know there (a Head of Operations, for a Sales fractional) is a way in who works there, never "who decides".
-      if (decidesByTitle(c.title, me.words.fn) || (!c.title && leaders.some((l) => l.companyId === c.companyId && decidesByTitle(l.title ?? null, me.words.fn)))) add(c.companyId, 1, BASE.leads, 1, { kind: "leads" });
-      else if (dmHere) add(c.companyId, 1, BASE.leads * 0.97, 1, { kind: "leads" });
+      // Both read the company's name and size on file, and the title on their record there where the contact has none.
+      const co = w.companies.get(c.companyId);
+      const onRecord = c.title ? [] : leaders.filter((l) => l.companyId === c.companyId && l.title).map((l) => l.title!);
+      const titles = onRecord.length ? onRecord : [c.title];
+      if (titles.some((t) => decidesByTitle(t, me.words.fn, co?.name, co?.size))) add(c.companyId, 1, BASE.leads, 1, { kind: "leads" });
+      else if (dmHere && titles.some((t) => mayDecide(t, me.words.fn, co?.name, co?.size))) add(c.companyId, 1, BASE.leads * 0.97, 1, { kind: "leads" });
       else add(c.companyId, 1, BASE.works, 1, { kind: "works" });
     }
     for (const l of leaders) {
       if (seatNow.has(l.companyId)) continue;
       if (l.seat && (l.rel === "Hiring for the seat" || l.rel === "Reported to")) {
         const s = w.seats.get(l.seat);
-        add(l.companyId, 1, BASE.hired, recency(s?.active ? 0 : yearsAgo(s?.to ?? s?.from ?? null)), { kind: "hired", fn: s?.fn ?? null, rel: l.rel, year: s?.active ? null : yearOf(s?.from ?? null), ownSeat: l.seat, active: !!s?.active, ...(l.companyId !== c.companyId ? { elsewhere: true } : {}) });
+        add(l.companyId, 1, BASE.hired, recency(s?.ranks ? 0 : yearsAgo(s?.to ?? s?.from ?? null)), { kind: "hired", fn: s?.fn ?? null, rel: l.rel, year: s?.active ? null : yearOf(s?.from ?? null), ownSeat: l.seat, active: !!s?.active, ...(l.companyId !== c.companyId ? { elsewhere: true } : {}) });
       } else if (l.rel === "Decision maker" && l.companyId !== c.companyId) add(l.companyId, 1, BASE.leads * 0.9, 0.9, { kind: "leads", elsewhere: true });
     }
     for (const s of mySeats)
-      add(s.companyId, 1, s.active ? BASE["seat-now"] : BASE["seat-past"], s.active ? 1 : recency(yearsAgo(s.to)), { kind: "seat", fn: s.fn, active: s.active, year: yearOf(s.from), ownSeat: s.id });
+      add(s.companyId, 1, s.ranks ? BASE["seat-now"] : BASE["seat-past"], s.ranks ? 1 : recency(yearsAgo(s.to)), { kind: "seat", fn: s.fn, active: s.active, ...(s.undated ? { undated: true as const } : {}), year: yearOf(s.from), ownSeat: s.id });
 
     /* 2nd degree through the seats someone else holds or held at the target. */
     const bridgeWords = (b: string) => {
@@ -404,7 +418,7 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
             const both = s.sure && x.sure;
             const end = Math.min(s.to!, x.to!);
             // As recent as the time they shared, and as the tie on the other side to the company.
-            add(t.companyId, 2, t.active ? BASE["overlap-now"] : BASE["overlap-past"], recency(both ? 0 : yearsAgo(end)) * (t.active ? 1 : recency(yearsAgo(t.to))), {
+            add(t.companyId, 2, t.ranks ? BASE["overlap-now"] : BASE["overlap-past"], recency(both ? 0 : yearsAgo(end)) * (t.ranks ? 1 : recency(yearsAgo(t.to))), {
               kind: "overlap",
               proof: "seats",
               bridge: bridgeWords(s.companyId),
@@ -430,9 +444,9 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
         if (!proof) continue;
         across(x, b, (t) => {
           if (x.active)
-            add(t.companyId, 2, t.active ? BASE["colleague-now"] : BASE["colleague-past"], t.active ? 1 : recency(yearsAgo(t.to)), { kind: "colleague", proof, bridge: bridgeWords(b), fn: t.fn, active: t.active, tYear: yearOf(t.from), otherSeat: t.id, bridgeId: b });
+            add(t.companyId, 2, t.ranks ? BASE["colleague-now"] : BASE["colleague-past"], t.ranks ? 1 : recency(yearsAgo(t.to)), { kind: "colleague", proof, bridge: bridgeWords(b), fn: t.fn, active: t.active, tYear: yearOf(t.from), otherSeat: t.id, bridgeId: b });
           else
-            add(t.companyId, 2, t.active ? BASE["prevco-now"] : BASE["prevco-past"], recency(yearsAgo(x.to)) * (t.active ? 1 : recency(yearsAgo(t.to))), { kind: "prevco", proof, bridge: bridgeWords(b), fn: t.fn, active: t.active, year: yearOf(x.from), tYear: yearOf(t.from), otherSeat: t.id, bridgeId: b });
+            add(t.companyId, 2, t.ranks ? BASE["prevco-now"] : BASE["prevco-past"], recency(yearsAgo(x.to)) * (t.ranks ? 1 : recency(yearsAgo(t.to))), { kind: "prevco", proof, bridge: bridgeWords(b), fn: t.fn, active: t.active, year: yearOf(x.from), tYear: yearOf(t.from), otherSeat: t.id, bridgeId: b });
         });
       }
     }
@@ -457,7 +471,7 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
         const t = w.seats.get(id);
         if (!t || t.companyId === s.companyId || skipTarget(t.companyId)) continue;
         const shared = me.visible(s.companyId) ? (w.companies.get(s.companyId)?.name ?? "a client") : "a client";
-        raws.push({ target: t.companyId, degree: 2, q: (t.active ? BASE["client-now"] : BASE["client-past"]) * 0.8 * (t.active ? 1 : recency(yearsAgo(t.to))), parts: { kind: "client", shared, fn: t.fn, active: t.active, year: yearOf(t.from), ownSeat: t.id, bridgeId: s.companyId }, via: { directory: d, name: d.shown } });
+        raws.push({ target: t.companyId, degree: 2, q: (t.ranks ? BASE["client-now"] : BASE["client-past"]) * 0.8 * (t.ranks ? 1 : recency(yearsAgo(t.to))), parts: { kind: "client", shared, fn: t.fn, active: t.active, ...(t.undated ? { undated: true as const } : {}), year: yearOf(t.from), ownSeat: t.id, bridgeId: s.companyId }, via: { directory: d, name: d.shown } });
       }
     }
 
@@ -519,7 +533,7 @@ export const PATH_RAW = new WeakMap<PathView, PathRaw>();
 
 /** How well the member knows a contact, for a note to a fellow fractional: from dates and sources on file alone. */
 export const tieToPeer = (c: Contact, nowMs: number): PeerTie =>
-  peerTieOf({ src: c.src, last: c.lastMet ?? c.msgLast ?? null, meetings: c.meetings, emails: c.emails, messages: c.msgCount, liMsgLast: c.liMsg?.last }, nowMs);
+  peerTieOf({ src: c.src, last: c.lastMet ?? c.msgLast ?? null, meetings: c.meetings, emails: c.emails, messages: c.msgCount, liMsgLast: c.liMsg?.last, gsrc: c.gsrc }, nowMs);
 
 function viewOf(r: Raw, target: string | null, me: Me, key: string): PathView {
   const c = "key" in r.via ? r.via : null;
@@ -528,7 +542,7 @@ function viewOf(r: Raw, target: string | null, me: Me, key: string): PathView {
   const first = c?.first ?? name.trim().split(/\s+/)[0];
   // Their title from the member's own file is their title at the company the file has them at: said only where that is the target.
   const title = r.parts.elsewhere ? null : c?.title ?? null;
-  const who: Who = { name, first, title, src: c?.src ?? ["messages"], met: c?.met ?? false, tie: c ? tieToPeer(c, me.nowMs) : "never", onMerlin: !!(c?.member || d) };
+  const who: Who = { name, first, title, src: c?.src ?? ["messages"], met: c?.met ?? false, tie: c ? tieToPeer(c, me.nowMs) : "never", onMerlin: !!d || (!!c?.member && (me.signed?.(c.member) ?? true)) };
   if (d) who.src = [];
   const parts: Parts = { ...r.parts, who, target };
   const score = scoreOf(r.degree, r.q);

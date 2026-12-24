@@ -19,6 +19,7 @@
  *     tapped is pressed), dims the list, and never swaps the page for the whole-page loader.
  *   - UX-5: a full load shows one loading look (the page in bones: app/post/states.tsx Loading), never gray rows or skeleton lines before it; the
  *     sidebar's badge is there on a reload before its own read lands; logo tiles carry their initials.
+ *   - Letters typed while the other pages' stylesheets download in the background all stay in the box (390 and 1350 px).
  *   - One layout from the first draw (owner, 2026-12-11): with Your map's and Home's tile's reads held back, My Network
  *     draws once with the map above its four cards (never the cards first and the map pushing them away), and Home's
  *     tile holds its place in bones at the tile's height until it lands.
@@ -138,6 +139,41 @@ try {
     await free();
     await whenReady(page, PAGES[1].ready, 60_000).catch(() => null);
     await api.settle(1000, 20_000);
+  }
+
+  // ---- Typing while the other pages' stylesheets download in the background (app/StyleLoad.tsx): no letter is taken back ----
+  for (const w of [390, 1350]) {
+    const own = await browser.newContext({ viewport: { width: w, height: 896 } });
+    await own.addCookies([{ name: "rn_table", value: srv.cookie, url: srv.base }]);
+    const p = await own.newPage();
+    let drawn = false;
+    let waiting = 0;
+    await p.route(/\/_next\/static\/css\//, async (route) => {
+      if (drawn) {
+        waiting++;
+        await new Promise((r) => setTimeout(r, 5000));
+        waiting--;
+      }
+      await route.continue().catch(() => {});
+    });
+    // The whole table, and the pages' code fetched after it, wait until the box is open.
+    let open = () => {};
+    const opened = new Promise<void>((r) => (open = r));
+    await p.route(/\/api\/table\?compact=2/, async (route) => (await opened, route.continue().catch(() => {})));
+    await p.goto(srv.base + "/", { waitUntil: "commit" });
+    const box = p.locator("input[role='combobox']:visible").first();
+    await p.locator("input[role='combobox']:visible, button[aria-label='Search']:visible").first().waitFor({ timeout: 60_000 });
+    if (!(await box.count())) await p.locator("button[aria-label='Search']:visible").first().click();
+    await box.click();
+    drawn = true;
+    open();
+    for (let i = 0; i < 300 && !waiting; i++) await p.waitForTimeout(100);
+    const word = "Zzqx Partners and Company";
+    const held = waiting;
+    await p.keyboard.type(word, { delay: 60 });
+    const got = await box.inputValue();
+    ok(`typing while other pages' stylesheets download keeps every letter (${w})`, held > 0 && waiting > 0 && got === word, `box says "${got}", stylesheets on their way: ${held} before, ${waiting} after`);
+    await own.close();
   }
 
   // ---- UX-17: another range keeps the page ----

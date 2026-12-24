@@ -305,7 +305,7 @@ async function main() {
   check("the company's own people: a decision maker's name, title and LinkedIn open with the company", ceo.cells.name?.s === "value" && ceo.cells.title?.s === "value" && ceo.cells.linkedin?.s !== "locked", ceo.cells);
   for (const [k, f] of (["email", "phone"] as const).entries()) {
     await unlock(FREE, "contact", ceo.id, f);
-    check(`  their ${f} is 1 credit`, (await credits(FREE)) === fp0 - 5 - k);
+    check(`  their ${f} is 3 credits`, (await credits(FREE)) === fp0 - 7 - 3 * k);
   }
   const dir = await fr.fractionalsView(FREE);
   // A seat at a company locked to the viewer goes out with no seat id (owner 2026-12-10): a record is found by its own id, from the server's full records.
@@ -315,10 +315,10 @@ async function main() {
   })();
   const recIdOf = (seatId: string) => fullRecs.find((r) => r.seats.some((x) => x.id === pub(seatId)))?.id;
   const hollyRec = dir!.records.find((r) => r.id === recIdOf("e_peer_holly"));
-  check("Fractionals names a fellow fractional, free", hollyRec?.name === "Holly Peerless" && !hollyRec.locked && (await credits(FREE)) === fp0 - 6, hollyRec);
+  check("Fractionals names a fellow fractional, free", hollyRec?.name === "Holly Peerless" && !hollyRec.locked && (await credits(FREE)) === fp0 - 10, hollyRec);
   check("and leaves out the member who said no", !recIdOf("e_peer_ines") && !dir!.records.some((r) => /^Ines\b/.test(r.name ?? "")), dir!.records.map((r) => r.name));
   const fu = await t.perform(FREE, { type: "unlockFractional", id: hollyRec!.id }, BASE);
-  check("Unlock on Fractionals spends nothing", fu.message === t.FRACTIONALS_FREE && (await credits(FREE)) === fp0 - 6, fu.message);
+  check("Unlock on Fractionals spends nothing", fu.message === t.FRACTIONALS_FREE && (await credits(FREE)) === fp0 - 10, fu.message);
 
   /* ---------- 3. no outcome pricing ---------- */
   console.log("\n3. No outcome-based price");
@@ -355,7 +355,7 @@ async function main() {
   check("Proposals and e-signature: building is Ultra's after the trial", JSON.stringify(rowOf("Proposals and e-signature")) === JSON.stringify(["Proposals and e-signature", "In your trial only", "Ultra only", "Every template, send and get signed, unlimited"]));
   check("Merlin drafting and your own contracts are Ultra's", JSON.stringify(rowOf("Merlin drafting and your own contracts")?.slice(1)) === JSON.stringify(["In your trial only", "Ultra only", "15 new proposals a month drafted from your calls, your own templates and contracts with signature fields"]));
   check("Companies, seats, rates and people", JSON.stringify(rowOf("Companies, seats, rates and people")) === JSON.stringify(["Companies, seats, rates and people", "Your first move each day, others 3 credits each with everything on it but rates", "Everything opens, no credits, no daily cap", "Everything opens, no credits, no daily cap"]));
-  check("Email and phone numbers", JSON.stringify(rowOf("Email and phone numbers")) === JSON.stringify(["Email and phone numbers", "1 credit each where one is on file, from fellow fractionals and Merlin's starter set", "1 credit each where one is on file, from fellow fractionals and Merlin's starter set", "1 credit each where one is on file, from fellow fractionals and Merlin's starter set"]));
+  check("Email and phone numbers", JSON.stringify(rowOf("Email and phone numbers")) === JSON.stringify(["Email and phone numbers", "3 credits each where one is on file, from fellow fractionals and Merlin's starter set", "3 credits each where one is on file, from fellow fractionals and Merlin's starter set", "3 credits each where one is on file, from fellow fractionals and Merlin's starter set"]));
   check("Fellow fractionals", JSON.stringify(rowOf("Fellow fractionals")) === JSON.stringify(["Fellow fractionals", "Free", "Free", "Free"]));
   check("Open roles are about alerts", JSON.stringify(rowOf("Open roles")) === JSON.stringify(["Open roles", "Alerts: weekly email", "Alerts as they open", "Alerts as they open"]));
   check("each plan has a short what-you-get line", compare.PLANS.every((p) => p.line.length > 20 && p.line.length < 130));

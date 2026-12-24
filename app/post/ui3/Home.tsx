@@ -12,7 +12,7 @@ import { greetingAt, localHour } from "@/lib/localDay";
 import { lateDeals, lateShown, memberToday } from "../pipeline/model";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DealMoves, Firsts, FreeToday, LateMoves, useDealMoves } from "./HomeMoves";
-import { HomeLoop } from "./HomeLoop";
+import { HomeLoop, Requests } from "./HomeLoop";
 import { useDay } from "./homeDayStore";
 import { awayWords, emptyDay, firstTarget } from "@/lib/dayTypes";
 import { FEATURE_NAME } from "@/lib/radar/types";
@@ -140,6 +140,8 @@ function EarlyHome() {
         ) : null}
         <LateMoves late={late} total={lateAll.length} today={localToday} pipe={pipe} />
         <InviteJoins />
+        {/* A member who wants to connect: the bell leads here. */}
+        <Requests />
         {/* A prospect who read a shared case, or a deal that moved: real events show on the first screen too. */}
         <DealMoves moves={deals} pipe={pipe} />
         <CaseOpens />

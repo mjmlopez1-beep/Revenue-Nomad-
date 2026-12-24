@@ -5,7 +5,7 @@
  */
 import * as FIELDS from "@/lib/tableFields";
 import { GROUPS, type Entity } from "@/lib/tableFields";
-import { COMPANY_SAY, CREDIT_RULES } from "@/lib/priceWords";
+import { COMPANY_SAY, CREDIT_RULES, CONTACT_SAY } from "@/lib/priceWords";
 
 /**
  * lib/tableFields SEAT_SCAN_ROLE_FREE, the owner's switch: true when the role of a seat Revenue
@@ -70,8 +70,8 @@ export function priceMatrix(scanRoleFree = SCAN_ROLE_FREE, peersFree = FIELDS.PE
     {
       entity: "contact",
       label: "A hiring contact",
-      price: "1 credit each",
-      note: "A person at the company, like the hiring exec: their name, title and profile link open with the company. Their email and phone are 1 credit each, where one is on file, once the company is open.",
+      price: `${CONTACT_SAY} each`,
+      note: `A person at the company, like the hiring exec: their name, title and profile link open with the company. Their email and phone are ${CONTACT_SAY} each, where one is on file, once the company is open.`,
     },
   ];
   return rows.map((row) => {

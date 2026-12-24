@@ -42,7 +42,7 @@ const seed = {
     { id: "mem_d", name: "Drew Doe", email: "drew@twins.example", title: "Fractional COO", token: "tok-d-000000001" },
     { id: "mem_e", name: "Drew Doe", email: "drew.e@twins.example", title: "Fractional COO", token: "tok-e-000000001" },
     { id: "mem_t", name: "Tess Trial", email: "tess@trial.example", title: "Fractional COO", token: "tok-t-000000001" },
-    // Pro: every company and who decides open free, so Find their email (1 credit) is the step that spends (acceptance F21).
+    // Pro: every company and who decides open free, so Find their email (3 credits) is the step that spends (acceptance F21).
     { id: "mem_p", name: "Pat Pro", email: "pat@pro.example", title: "Fractional COO", token: "tok-p-000000001" },
   ],
   companies: [
@@ -146,10 +146,11 @@ async function main() {
   /* ---------- the registry: each page is built and drawn ---------- */
   console.log("\nThe pages");
   const wp = readFileSync(path.join(ROOT, "app/post/ui3/work/WorkPage.tsx"), "utf8");
-  const want: Record<string, string> = { proposals: "w:proposals", contracts: "w:contracts", evidence: "w:evidence", fractionals: "w:fractionals", peers: "w:fractionals", partners: "w:fractionals", messages: "w:messages", pipeline: "w:pipeline", alerts: "w:workflows" };
+  const want: Record<string, string> = { proposals: "w:proposals", contracts: "w:contracts", evidence: "w:evidence", fractionals: "w:fractionals", peers: "w:fractionals", partners: "w:fractionals", messages: "w:messages", referrals: "w:referrals", pipeline: "w:pipeline", alerts: "w:workflows" };
   for (const [page, key] of Object.entries(want)) check(`today's "${page}" opens ${key} under RN_UI3=on`, pages.ui3WorkKey(page) === key);
   check("no other page is taken over", pages.ui3WorkKey("today") === null && pages.ui3WorkKey("table") === null && pages.ui3WorkKey("credits") === null);
-  for (const key of pages.UI3_WORK_BUILT) check(`${key} has its component`, key === "w:fractionals" ? /k === "w:fractionals"\) return <Community /.test(wp) : key === "w:messages" ? /k === "w:messages"\) return <Messages \/>/.test(wp) && /const Messages = dynamic\(\(\) => import\("\.\/community\/MessagesTab"\)/.test(wp) : wp.includes(`"${key}": dynamic(`));
+  // Changed (owner, Dec 23, 2026): Referrals is Community's fourth tab, drawn by the same component.
+  for (const key of pages.UI3_WORK_BUILT) check(`${key} has its component`, key === "w:messages" ? /k === "w:messages"\) return <Messages \/>/.test(wp) && /const Messages = dynamic\(\(\) => import\("\.\/community\/MessagesTab"\)/.test(wp) : ["w:fractionals", "w:referrals"].includes(key) ? /k === "w:fractionals" \|\| k === "w:referrals"/.test(wp) : wp.includes(`"${key}": dynamic(`));
   const head = readFileSync(path.join(ROOT, "app/post/ui3/head.ts"), "utf8");
   check("the shell's built list carries the work pages", /UI3_BUILT: readonly Ui3PageKey\[\] = \[[^\]]*\.\.\.UI3_WORK_BUILT/.test(head));
 
@@ -366,14 +367,14 @@ async function main() {
   const proCfg = { ...SM.SIMPLE_DEFAULT, scope: { kind: "list" as const, list: "al_mem_p0001" }, email: true, follow: { ...SM.SIMPLE_DEFAULT.follow, reply: false, followup: false } };
   check("Simple mode has Find their email: off by default, and a saved workflow without it reads back the same", SM.SIMPLE_DEFAULT.email === false && !SM.compileSimple(SM.SIMPLE_DEFAULT).nodes.some((x) => x.id === "s_email") && SM.parseSimple(SM.compileSimple(SM.SIMPLE_DEFAULT))?.email === false);
   check("…on, it is a real step after who decides, and reads back on", SM.compileSimple(proCfg).nodes.some((x) => x.id === "s_email" && x.type === "find.email") && SM.parseSimple(SM.compileSimple(proCfg))?.email === true);
-  const pw = await routeP("POST", { op: "save", name: "Email who decides", mode: "simple", cap: 1, version: SM.compileSimple(proCfg) });
-  check("Pro saves a Simple workflow with Find their email and a limit of 1", !!pw.id, pw);
+  const pw = await routeP("POST", { op: "save", name: "Email who decides", mode: "simple", cap: 3, version: SM.compileSimple(proCfg) });
+  check("Pro saves a Simple workflow with Find their email and a limit of 3", !!pw.id, pw);
   const plist = await routeP("GET");
   const pItem = (plist.workflows as { id: string; ceiling: number }[]).find((x) => x.id === pw.id);
   const pPrices = plist.prices as { company: number; person: number; detail?: number };
-  check("on Pro only the email costs: the company and who decides are free, the email 1 credit", pPrices.companyFull === 0 && pPrices.person === 0 && pPrices.detail === 1, pPrices);
+  check("on Pro only the email costs: the company and who decides are free, the email 3 credits", pPrices.companyFull === 0 && pPrices.person === 0 && pPrices.detail === 3, pPrices);
   const pOne = (await routeP("GET", undefined, `?id=${pw.id}`)) as { draftCheck?: { ceiling: number } };
-  check("…so the workflow's ceiling is 1 credit a run (the spending panel shows the limit)", pOne.draftCheck?.ceiling === 1 && (pItem?.ceiling ?? 0) === 0, { pOne: pOne.draftCheck, pItem });
+  check("…so the workflow's ceiling is 3 credits a run (the spending panel shows the limit)", pOne.draftCheck?.ceiling === 3 && (pItem?.ceiling ?? 0) === 0, { pOne: pOne.draftCheck, pItem });
   check("the runner is on: the page may say Live", plist.running === true);
   await routeP("POST", { op: "live", id: pw.id });
   await routeP("POST", { op: "on", id: pw.id, on: true });
@@ -383,17 +384,17 @@ async function main() {
   await W.runEvents([pEv("seat:p1", "c_ember")]);
   await settle();
   const p1 = (await pRuns())[0];
-  check("a run under the limit spends the email's 1 credit, and the email is open", !!p1 && p1.spent === 1 && p1.nodes.find((x) => x.node === "s_email")?.status === "done" && pBal0 - T.balance(await t.loadState(), "mem_p") === 1, p1?.nodes.map((x) => [x.node, x.status, x.note, x.credits]));
-  check("…the ledger line carries the workflow's name", (await t.loadState()).ledger.some((l) => l.memberId === "mem_p" && l.wf === "Email who decides" && l.delta === -1));
+  check("a run under the limit spends the email's 3 credits, and the email is open", !!p1 && p1.spent === 3 && p1.nodes.find((x) => x.node === "s_email")?.status === "done" && pBal0 - T.balance(await t.loadState(), "mem_p") === 3, p1?.nodes.map((x) => [x.node, x.status, x.note, x.credits]));
+  check("…the ledger line carries the workflow's name", (await t.loadState()).ledger.some((l) => l.memberId === "mem_p" && l.wf === "Email who decides" && l.delta === -3));
   await W.runEvents([pEv("seat:p2", "c_fjord")]);
   await settle();
   const p2 = (await pRuns())[0];
-  check("at the limit the next run spends nothing and waits for the member's yes", !!p2 && p2.id !== p1?.id && p2.status === "waiting" && p2.wait?.kind === "cap" && p2.spent === 0 && p2.nodes.find((x) => x.node === "s_email")?.status === "waiting" && pBal0 - T.balance(await t.loadState(), "mem_p") === 1, p2?.nodes.map((x) => [x.node, x.status, x.note]));
-  check("…asked in-app, with the credit a yes would spend", ((await t.loadState()).inbox?.mem_p ?? []).some((b) => b.ask?.run === p2?.id && b.ask.credits === 1));
+  check("at the limit the next run spends nothing and waits for the member's yes", !!p2 && p2.id !== p1?.id && p2.status === "waiting" && p2.wait?.kind === "cap" && p2.spent === 0 && p2.nodes.find((x) => x.node === "s_email")?.status === "waiting" && pBal0 - T.balance(await t.loadState(), "mem_p") === 3, p2?.nodes.map((x) => [x.node, x.status, x.note]));
+  check("…asked in-app, with the credits a yes would spend", ((await t.loadState()).inbox?.mem_p ?? []).some((b) => b.ask?.run === p2?.id && b.ask.credits === 3));
   const pYes = await routeP("POST", { op: "answer", run: p2!.id, yes: true });
   await settle();
   const p2b = (await pRuns()).find((r) => r.id === p2!.id);
-  check("…yes spends exactly what it asked, and the run carries on", !pYes.error && p2b?.spent === 1 && p2b.nodes.find((x) => x.node === "s_email")?.status === "done" && pBal0 - T.balance(await t.loadState(), "mem_p") === 2, { pYes, nodes: p2b?.nodes.map((x) => [x.node, x.status]) });
+  check("…yes spends exactly what it asked, and the run carries on", !pYes.error && p2b?.spent === 3 && p2b.nodes.find((x) => x.node === "s_email")?.status === "done" && pBal0 - T.balance(await t.loadState(), "mem_p") === 6, { pYes, nodes: p2b?.nodes.map((x) => [x.node, x.status]) });
   // RN_WORKFLOWS off (acceptance F2): the page is told nothing runs, so it never says Live.
   delete process.env.RN_WORKFLOWS;
   const offList = await routeP("GET");
@@ -554,6 +555,8 @@ async function main() {
   console.log("\nCopy");
   const files = [...walk(path.join(ROOT, "app/post/ui3/work")).filter((f) => /\.tsx?$/.test(f)), path.join(ROOT, "lib/workflows/simple.ts")];
   const AI = /\b(insights?|leverag\w*|seamless\w*|empower\w*|actionable|supercharge\w*|synerg\w*|unlock (your|new|more|the power))\b/i;
+  /** What the member did themselves in the invite window, never where Merlin got something. */
+  const OWN_ACT: Record<string, string> = { "app/post/ui3/work/community/InviteSheet.tsx": "Sent on LinkedIn." };
   for (const f of files) {
     const src = readFileSync(f, "utf8");
     const rel = path.relative(ROOT, f);
@@ -561,7 +564,7 @@ async function main() {
     check(`${rel}: no em or en dashes`, !/[—–]/.test(src));
     check(`${rel}: no AI words`, !words.some((w) => AI.test(w)), words.filter((w) => AI.test(w)));
     check(`${rel}: no percentages in what it says`, !words.some((w) => /\d\s*%|\bpercent\b/i.test(w)), words.filter((w) => /\d\s*%|\bpercent\b/i.test(w)));
-    check(`${rel}: never names LinkedIn`, !words.some((w) => /linkedin/i.test(w)));
+    check(`${rel}: never names LinkedIn`, !words.some((w) => /linkedin/i.test(w) && w.trim() !== OWN_ACT[rel]), words.filter((w) => /linkedin/i.test(w)));
   }
 
   console.log(`\n${passes} passed, ${failures} failed`);

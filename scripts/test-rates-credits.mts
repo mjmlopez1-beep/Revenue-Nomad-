@@ -711,7 +711,7 @@ console.log("\nWays to earn and the rules");
       // On the trial a company opens free (messaging audit 2026-12-06, P4): its spend line never prices one at 2 credits.
       !three[1].s.includes("2 credits") &&
       three[1].s.includes("40 companies a day") &&
-      three[1].s.includes("1 credit on every plan") &&
+      three[1].s.includes("3 credits on every plan") &&
       three[2].s.includes(`${EARN_CAP} credits in any 24 hours`),
   );
   check("on Free the spend line prices a company at 3 credits with everything but rates, emails and phones, in the price set (P1, P2)", /On Free, opening a company costs 3 credits, with everything on it but rates, emails and phones\. Today's first move opens free\./.test(threeLines({ earnCap: EARN_CAP } as Me, 25)[1].s));

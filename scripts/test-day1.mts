@@ -12,7 +12,7 @@
  *  2. Step 2: the best 20 of the member's own network list ticked; 5 or more distinct addresses from that list earn 10 credits
  *     once; typed addresses never count; no double award.
  *  3. Step 3: the first warm company opens for the member and has the decision maker's email on file.
- *  4. Step 5: the unlock spends 1 credit. Step 6: the note names the real tie, nothing invented. Step 7: "I sent it" ticks it.
+ *  4. Step 5: the unlock spends 3 credits. Step 6: the note names the real tie, nothing invented. Step 7: "I sent it" ticks it.
  *  5. Day 1 done: the counts are real (the snapshot from the real starter balance), and the reply line falls back unless Merlin
  *     can see a reply.
  *  6. Day 3: the pod card and its one email, through the capped sender, the member's switch and the 3-a-week cap.
@@ -177,7 +177,7 @@ async function main() {
     const v = await t.buildView("tok-mem_alex");
     check("the view says the bonus is paid (the tag goes) and counts the list invites", v.me.day1?.bonus === true && v.me.day1?.invites === 20, v.me.day1);
     check("the invite email's button: Accept Alex's invite", mails.some((m) => /Accept Alex(&#39;|'|’)s invite/.test(m.html) && /Accept Alex's invite/.test(m.text)));
-    check("nothing is sent without the member's tap: the screen sends only what is ticked", /sendInvites\(\[\.\.\.picked\]\)/.test(code("app/post/ui3/InviteKnown.tsx")) && !/sendInvites\(.*"all"/.test(code("app/post/ui3/InviteKnown.tsx")));
+    check("nothing is sent without the member's tap: the screen sends only what is ticked", /const ids = \[\.\.\.picked\]\.filter\(\(id\) => !sentTo\[id\]\);\s*const r = await sendInvites\(ids,/.test(code("app/post/ui3/InviteKnown.tsx")) && !/sendInvites\(.*"all"/.test(code("app/post/ui3/InviteKnown.tsx")));
   }
 
   /* ---------- 3. step 3: the first warm way in ---------- */
@@ -216,7 +216,7 @@ async function main() {
     const b = await bal();
     const r = await t.perform("tok-mem_alex", { type: "unlock", entity: "contact", id: T.pubId("p_ari"), field: "email" } as never);
     const v = await t.buildView("tok-mem_alex");
-    check("Unlock email: 1 credit spent, step 5 ticks", (await bal()) === b - 1 && (v.me.contactsUnlocked ?? 0) === 1, { r: r.message, b, now: await bal() });
+    check("Unlock email: 3 credits spent, step 5 ticks", (await bal()) === b - 3 && (v.me.contactsUnlocked ?? 0) === 1, { r: r.message, b, now: await bal() });
     await t.perform("tok-mem_alex", { type: "journeyMark", what: "draft" } as never);
     check("Draft a note: step 6 ticks", (await t.buildView("tok-mem_alex")).me.started?.drafted === true);
 
@@ -237,10 +237,10 @@ async function main() {
     check("an invite row never says the title twice: Title says Interim CMO is dropped, another reason stays", D.personLine("Interim CMO", "Title says Interim CMO") === "Interim CMO" && D.personLine("Fractional CFO", "Knows 3 of your targets") === "Fractional CFO · Knows 3 of your targets" && D.personLine(null, "Title says CMO") === "Title says CMO");
     {
       const ik = code("app/post/ui3/InviteKnown.tsx");
-      check("the invite rows use personLine, and the consent footer is gone (minimal text)", (ik.match(/personLine\(p\.title, p\.why\[0\]\)/g) ?? []).length === 2 && !/INVITE_CONSENT|data-consent/.test(ik));
+      check("the invite row (one, ticked or searched) uses personLine, and the consent footer is gone (minimal text)", (ik.match(/personLine\(p\.title, p\.why\[0\]\)/g) ?? []).length === 1 && !/INVITE_CONSENT|data-consent/.test(ik));
       const co = code("app/post/ui3/Company.tsx");
       check("Day 1's steps on the company page are its own next step: one card, one lime button (owner, Dec 22, 2026)", !/<Day1Company|day1On/.test(co) && /what: "draft"/.test(code("app/post/ui3/company/Top.tsx")));
-      check("Day 1's email step opens the page at its people, where the email says its price", /intent === "day1" && next === "unlock"[^\n]*\? "people"/.test(co) && /See email, \{creditsWord/.test(code("app/post/ui3/company/People.tsx")));
+      check("Day 1's email step opens the page at its people, where the email says its price", /intent === "day1" && next === "unlock"[^\n]*\? "people"/.test(co) && /<ContactUnlock id=\{p\.id\} field="email"/.test(code("app/post/ui3/company/People.tsx")));
       check("the avatars on the Day 1 cards keep their round size", /\.d1-who \.m-av \{ flex: none; \}/.test(code("app/post/ui3/day1.css")) && !/\.d1-who > span \{/.test(code("app/post/ui3/day1.css")));
     }
     check("the note is Merlin's one note for that way in (NextStepSheet), the same as every page's", /<NextStepSheet /.test(code("app/post/ui3/company/Top.tsx")) && !/day1Note\(\{/.test(code("app/post/ui3/Day1.tsx")));
@@ -263,7 +263,7 @@ async function main() {
     check("the snapshot: the real starter balance and real counts from when Day 1 began", st?.credits === 25 && st?.invited === 0 && st?.pipeline === 0 && st?.sent === 0 && st?.warm === 0, st);
     const rows = D.day1Rows(st, { warm: 6, invited: v.me.day1?.invites ?? 0, credits: v.me.credits, pipeline: 1, sent: 1 });
     const by = (l: string) => rows.find((r) => r.label === l);
-    check("the rows: before and after, from real counts", by("Fractionals invited")?.to === 20 && by("Credits")?.from === 25 && by("Credits")?.to === 34 && by("Companies in your pipeline")?.to === 1 && by("Notes sent")?.to === 1, rows);
+    check("the rows: before and after, from real counts", by("Fractionals invited")?.to === 20 && by("Credits")?.from === 25 && by("Credits")?.to === 32 && by("Companies in your pipeline")?.to === 1 && by("Notes sent")?.to === 1, rows);
     check("no snapshot: no made-up before", D.day1Rows(null, { warm: 2, invited: 1, credits: 3, pipeline: 1, sent: 1 }).every((r) => r.from === null));
     check("no reply watch without Gmail read: the line falls back", v.me.day1?.replyWatch !== true && D.replyLine(false, "Ari Patel") === "Your next 3 ways in.");
     check("with Gmail read: Merlin tells you when Ari replies", D.replyLine(true, "Ari Patel") === "Merlin tells you when Ari replies.");

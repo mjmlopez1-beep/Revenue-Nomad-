@@ -55,10 +55,12 @@ export interface InviteLike {
   queued?: boolean;
   /** The member sends it themselves: no address Merlin can count. */
   self?: boolean;
+  /** "Wrong email?": it was not this person's, so it is nobody's invite. */
+  wrong?: boolean;
 }
 /** Distinct addresses this member invited from their own network list, sent or queued. */
 export function listInvites(invites: readonly InviteLike[], memberId: string): number {
-  return new Set(invites.filter((x) => x.by === memberId && x.src === "contacts" && !x.self && (!!x.sent || !!x.queued)).map((x) => x.to)).size;
+  return new Set(invites.filter((x) => x.by === memberId && x.src === "contacts" && !x.self && !x.wrong && (!!x.sent || !!x.queued)).map((x) => x.to)).size;
 }
 /** The 10 credits are due now: 5 or more distinct list addresses, and never paid before. */
 export const inviteBonusDue = (invites: readonly InviteLike[], memberId: string, paidBefore: boolean) => !paidBefore && listInvites(invites, memberId) >= INVITE_BONUS_MIN;
@@ -109,11 +111,11 @@ export interface Tie {
  * From the warm list's row: a fractional who held a seat there (the fellow and seat sources), someone the member knows
  * who is there (nobody in between), or someone one or more steps away. Null without a named person.
  */
-export function tieOf(r: { src?: string | null; direct?: boolean; person?: { name: string } | null; route?: { catchUp?: boolean; through?: { label: string; locked: boolean } | null } | null }): Tie | null {
+export function tieOf(r: { src?: string | null; direct?: boolean; person?: { name: string } | null; route?: { catchUp?: boolean; past?: boolean; through?: { label: string; locked: boolean } | null } | null }): Tie | null {
   const name = r.person?.name ?? (r.route?.through && !r.route.through.locked ? r.route.through.label : null);
   if (!name || !r.src || r.src === "direct") return null;
-  if (r.src === "fellow" || r.src === "seat") return { kind: r.route?.catchUp ? "holds" : "held", name };
-  return { kind: r.direct ? "works" : r.route?.catchUp ? "holds" : "knows", name };
+  if (r.src === "fellow" || r.src === "seat") return { kind: r.route?.catchUp && !r.route.past ? "holds" : "held", name };
+  return { kind: r.direct ? "works" : r.route?.catchUp ? (r.route.past ? "held" : "holds") : "knows", name };
 }
 /** The tie in a short line, as the warm list says it: "Dana Kim held a seat there." */
 export function tieLine(t: Tie): string {

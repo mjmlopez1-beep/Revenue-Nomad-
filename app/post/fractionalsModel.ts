@@ -8,9 +8,9 @@
  *    Function (Any, Different from yours, Same as yours, or one function), Level, On Merlin, Region.
  *  - The line at the top: "N fractionals serve companies like yours. M are on Merlin."
  */
-import { nameForOthers } from "@/lib/memberName";
+import { NOT_CHOSEN_SEE, nameForOthers } from "@/lib/memberName";
 import { NAME_HIDDEN } from "@/lib/tableFields";
-import type { FractionalRec } from "@/lib/tableTypes";
+import type { FractionalRec, Pic } from "@/lib/tableTypes";
 import { LEVELS, levelRank, shortCountry } from "@/lib/fractionalsCore";
 import { CONTACTS_VIEW } from "@/lib/growCore";
 
@@ -32,11 +32,16 @@ export function startPlace(): { diff: boolean; rec: string | null; seat: string 
 /**
  * The same address for the new look's page (fractionals/FractionalsPage.tsx), read without using it
  * up: the shell can mount that page twice while it settles on its key (?p=partners becomes peers),
- * so the address counts for the first moments after the app loads, and no later.
+ * so the address counts until the page has its records (doneStartPlace), as long as a slow phone takes to load them, and no later.
  */
 const START_AT = Date.now();
+const START_MS = 180_000;
+let startDone = false;
+export const doneStartPlace = () => {
+  startDone = true;
+};
 export function startPlaceNow(nowMs = Date.now()): ReturnType<typeof startPlace> {
-  if (nowMs - START_AT > 15_000) return { diff: false, rec: null, seat: null, welcome: false, m: null };
+  if (startDone || nowMs - START_AT > START_MS) return { diff: false, rec: null, seat: null, welcome: false, m: null };
   const was = startUsed;
   startUsed = false;
   const out = startPlace();
@@ -63,7 +68,8 @@ export const takeWantSeat = () => {
  */
 // The app opened on a member's card (?p=peers&who=, Me.arrive): the same, from the address.
 const START_WHO = ((q) => (q.get("p") === "peers" ? q.get("who") : null))(new URLSearchParams(START));
-let wantMember: { id: string; at: number } | null = START_WHO ? { id: START_WHO, at: START_AT } : null;
+// It waits as long as a slow phone takes to load the page: past 15 seconds a new member used to land on the list instead.
+let wantMember: { id: string; at: number; ms: number } | null = START_WHO ? { id: START_WHO, at: START_AT, ms: START_MS } : null;
 /** That card is a new member's first screen: one button on it goes on to the companies. Once. */
 let firstCard = !!START_WHO && new URLSearchParams(START).get("first") === "1";
 export const isFirstCard = (memberId: string | null | undefined): boolean => firstCard && !!memberId && memberId === START_WHO;
@@ -71,9 +77,9 @@ export const doneFirstCard = () => {
   firstCard = false;
 };
 export const openFractionalFor = (memberId: string, nowMs = Date.now()) => {
-  wantMember = { id: memberId, at: nowMs };
+  wantMember = { id: memberId, at: nowMs, ms: 15_000 };
 };
-export const peekWantMember = (nowMs = Date.now()): string | null => (wantMember && nowMs - wantMember.at < 15_000 ? wantMember.id : null);
+export const peekWantMember = (nowMs = Date.now()): string | null => (wantMember && nowMs - wantMember.at < wantMember.ms ? wantMember.id : null);
 export const doneWantMember = () => {
   wantMember = null;
 };
@@ -373,7 +379,7 @@ export function fxChipCounts(records: FractionalRec[], view: FxView, f: FxFilter
 }
 
 /** The choices for the Function, Level, Region and Industry pickers, by count in this view. */
-export function fxPickers(records: FractionalRec[], view: FxView, x: FxCtx) {
+export function fxPickers(records: FractionalRec[], view: FxView, x: FxCtx, every = false) {
   const fn = new Map<string, number>();
   const level = new Map<string, number>();
   const region = new Map<string, number>();
@@ -387,7 +393,7 @@ export function fxPickers(records: FractionalRec[], view: FxView, x: FxCtx) {
     for (const v of new Set(industriesOf(r))) add(industry, v);
   }
   const sorted = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  return { fn: sorted(fn), level: LEVELS.filter((l) => level.has(l)).map((l) => [l, level.get(l)!] as [string, number]), region: sorted(region).slice(0, 12), industry: sorted(industry).slice(0, 20) };
+  return { fn: sorted(fn), level: LEVELS.filter((l) => level.has(l)).map((l) => [l, level.get(l)!] as [string, number]), region: sorted(region).slice(0, every ? undefined : 12), industry: sorted(industry).slice(0, every ? undefined : 20) };
 }
 
 /** The fill row under the headers: how much of each column the rows in view hold (a hidden value is not filled). */
@@ -456,7 +462,7 @@ export function cardName(me: { name: string; fractionals?: boolean | null; nameH
   if (me.nameHidden) return { name: NAME_HIDDEN, state: "Out of the directory, and your seats show no name." };
   if (me.fractionals === true) return { name, state: "This is what a member sees, free." };
   if (me.fractionals === false) return { name: `${name}, not listed`, state: "No member sees this card. People you already talk to can still write." };
-  return { name, state: "Until you choose, members see your first name and last initial." };
+  return { name, state: NOT_CHOSEN_SEE };
 }
 
 /* ---------- Ask Merlin, by rules (BUILD_PLAN F4): words to a view and chips, the rest said back ---------- */
@@ -674,6 +680,7 @@ export interface PeerLike {
   /** Peers says they serve the viewer's kind of client. */
   fits?: boolean;
   conversationId?: string;
+  pic?: Pic;
 }
 
 /**
@@ -707,6 +714,7 @@ export function withPeers(records: FractionalRec[], peers: PeerLike[], unlisted:
       clients: null,
       fits: !!p.fits,
       ...(p.conversationId ? { conversationId: p.conversationId } : {}),
+      ...(p.pic ? { pic: p.pic } : {}),
     });
   }
   return out;
@@ -777,11 +785,13 @@ export function onePerPerson<R extends FractionalRec>(records: readonly R[]): R[
 
 /** What the directory reads off Peers: who it suggests, who the viewer knows, and the leads and teams between them. */
 export interface PeersLike {
-  serve: { memberId?: string; name: string; first?: string; title?: string; fn: string | null; why?: string; thread?: { id: string } | null }[];
-  know: { memberId?: string; name: string; first?: string; title?: string; fn: string | null; thread?: { id: string } | null }[];
+  serve: { memberId?: string; pic?: Pic; name: string; first?: string; title?: string; fn: string | null; why?: string; thread?: { id: string } | null }[];
+  know: { memberId?: string; pic?: Pic; name: string; first?: string; title?: string; fn: string | null; thread?: { id: string } | null }[];
   inbox: { who: { id: string; name: string; first: string }; conversationId?: string }[];
   sent: { who: { id: string; name: string; first: string }; conversationId?: string }[];
   teams: { with: { id: string; name: string; first: string; title?: string; fn: string | null } }[];
+  /** Who they are connected with: the picture of someone only a referral or a team brings in. */
+  connected?: { id: string; pic?: Pic | null }[];
   unlisted?: string[];
 }
 
@@ -794,11 +804,12 @@ export interface PeersLike {
 export function directoryRecords<R extends FractionalRec>(records: readonly R[], peers: PeersLike | null): FractionalRec[] {
   const list: FractionalRec[] = onePerPerson(records);
   if (!peers) return list;
+  const picBy = new Map((peers.connected ?? []).map((p) => [p.id, p.pic ?? undefined]));
   const extra: PeerLike[] = [
     ...peers.serve.map((p) => ({ ...p, memberId: p.memberId ?? "", fits: !!p.why && /clients like yours|Crystal Ball/.test(p.why), conversationId: p.thread?.id })),
     ...peers.know.map((p) => ({ ...p, memberId: p.memberId ?? "", conversationId: p.thread?.id })),
-    ...[...peers.inbox, ...peers.sent].map((l) => ({ memberId: l.who.id, name: l.who.name, first: l.who.first, fn: null, conversationId: l.conversationId })),
-    ...peers.teams.map((t) => ({ memberId: t.with.id, name: t.with.name, first: t.with.first, title: t.with.title, fn: t.with.fn })),
+    ...[...peers.inbox, ...peers.sent].map((l) => ({ memberId: l.who.id, name: l.who.name, first: l.who.first, fn: null, conversationId: l.conversationId, pic: picBy.get(l.who.id) })),
+    ...peers.teams.map((t) => ({ memberId: t.with.id, name: t.with.name, first: t.with.first, title: t.with.title, fn: t.with.fn, pic: picBy.get(t.with.id) })),
   ];
   return withPeers(list, extra, peers.unlisted ?? []);
 }

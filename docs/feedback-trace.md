@@ -45,7 +45,7 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 4 | Mark as sent ticks the draft step from the live pipeline, no reload | fb2-jr | `scripts/test-journey-fb2.mts` | `Mark as sent ticks the draft and sent steps at once (the live pipeline, no reload)` |
 | Dec 4 | Find their email lands on the company's people, where the finder is | fb2-jr | `scripts/test-journey-fb2.mts` | `Home's draft and email steps land on the company with what to do` |
 | Dec 4 | Invite step: search by name, members and fractionals not on Merlin | fb2-jr | `scripts/test-journey-fb2.mts` | `search by name, the same people Team up finds` |
-| Dec 4 | Invite step: Copy invite, Find on LinkedIn, Open in Gmail only with an address | fb2-jr | `scripts/test-journey-fb2.mts` | `per person: Copy invite, Find on LinkedIn, and Open in Gmail only with an address` |
+| Dec 4 | Invite step: Copy invite, Message on LinkedIn, Open in Gmail only with an address | fb2-jr | `scripts/test-journey-fb2.mts` | `per person: Copy invite, Message on LinkedIn, and Open in Gmail only with an address` |
 | Dec 4 | Invite step: your link with Copy, Post it on LinkedIn, Copy the message | fb2-jr | `scripts/test-journey-fb2.mts` | `your invite link: Copy link, Post it on LinkedIn (LinkedIn's share page), Copy a ready message with the link` |
 | Dec 4 | The invite step is marked by an invite sent, never by opening the sheet | fb2-jr | `scripts/test-journey-fb2.mts` | `each way used marks the step; opening the sheet does not` |
 | Dec 4 | I asked LinkedIn for my data makes the step wait | fb2-jr | `scripts/test-journey-fb2.mts` | `asked under a day ago: the step waits, says so, and the path moves on` |
@@ -61,7 +61,7 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 4 | Outside the US and no HQ: switched off with the reason | fb2-enrich | `scripts/test-find-email.mts` | `outside the US and no HQ on file: the same, each with its reason` |
 | Dec 4 | An email in the member's own Google contacts shows on the person | fb2-enrich | `scripts/test-find-email.mts` | `Ann's own contacts: John Doe at Acme with his email, from Google, matched to his record` |
 | Dec 4 | A Google-known email is never in another member's view | fb2-enrich | `scripts/test-find-email.mts` | `never in Ben's view of the table` |
-| Dec 4 | Add it to Merlin earns 1 credit, only on that tap | fb2-enrich | `scripts/test-find-email.mts` | `Ann taps Add it to Merlin: it is added, and earns her 1 credit` |
+| Dec 4 | Add it to Merlin earns credits (3 since Dec 23), only on that tap | fb2-enrich | `scripts/test-find-email.mts` | `Ann taps Add it to Merlin: it is added, and earns her 3 credits` |
 | Dec 4 | A fellow fractional known from Google is matched by the seat they held | fb2-enrich | `scripts/test-find-email.mts` | `John Fraser: listed apart as a seat holder Ann knows, with the seat's public id and his email` |
 | Dec 4 | A seat holder at a California company is never sent to Clay | fb2-enrich | `scripts/test-find-email.mts` | `a seat holder at a California company: never sent to Clay (the server refuses it too)` |
 | Dec 4 | Connections: one big card per source, with one switch | fb2-conn | `scripts/test-conn-cards.mts` | `each card: its name, what it gives you in one line, its status, and one switch` |

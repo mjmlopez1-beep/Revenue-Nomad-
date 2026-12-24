@@ -26,7 +26,7 @@ import { networkOn } from "../google/types";
 import { passesFresh } from "../radar/signals";
 import { noOf, Room } from "../room";
 import { carriedAcross, committedVersion } from "../table";
-import { goingNow } from "../seatNow";
+import { goingNow, undatedSeat } from "../seatNow";
 import { tableInternals as T, type Member, type Seed, type State } from "../table";
 import { foundFor, hasSources, wonKey } from "./index";
 import { linksOf, type Links } from "./links";
@@ -49,6 +49,8 @@ export interface CoLayer {
   seated?: string[];
   /** Of `seated`, those in a seat there now (lib/seatNow.ts): caught up with, never asked for an introduction. */
   now?: string[];
+  /** Of `seated`, those whose seat has no dates on file (lib/seatNow.ts): said as past, and never asked for an introduction either. */
+  undated?: string[];
   /** Fractionals the member is connected with who can reach someone there and turned it on (internal ids). Never who. */
   sight: string[];
   /** When its strongest way opened (ISO), for "new this week": a link's date or the seat's, whichever is later. Null for layer 1. */
@@ -240,7 +242,8 @@ export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()
       if (!x) continue;
       if (!x.links.includes(id)) x.links.push(id);
       if (!(x.seated ??= []).includes(id)) x.seated.push(id);
-      if (goingNow(T.live(e, s, "status"), T.live(e, s, "end")) && !(x.now ??= []).includes(id)) x.now.push(id);
+      if (goingNow(T.live(e, s, "status"), T.live(e, s, "start"), T.live(e, s, "end")) && !(x.now ??= []).includes(id)) x.now.push(id);
+      if (undatedSeat(T.live(e, s, "status"), T.live(e, s, "start"), T.live(e, s, "end")) && !(x.undated ??= []).includes(id)) x.undated.push(id);
       toTwo(x, later(k.since, s.values[`${e.id}.operator`]?.at ?? null));
     }
   }

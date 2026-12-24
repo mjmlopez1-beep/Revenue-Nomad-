@@ -137,6 +137,8 @@ const CLAUDE_OK = new Set([
   "app/post/agent/kinds.ts",
   // The steps in other apps (owner, 2026-12-05): Claude's custom connector, Claude Code, shown only on the connect surfaces above.
   "lib/externalSteps.ts",
+  // Warm paths, Go deeper: the member asks their own Claude or ChatGPT who they know, and keeps the right ones (owner, 2026-12-22).
+  "app/post/ui3/warm2/Deeper.tsx",
   "app/landing/faq.ts",
   "app/landing/WorksWith.tsx",
   "app/landing/Features.tsx",

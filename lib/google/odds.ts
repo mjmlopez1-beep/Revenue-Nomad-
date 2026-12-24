@@ -16,6 +16,7 @@
  * adjacent hire alone stays under High (UNKNOWN_CAP: nobody here has read who leads the function),
  * so a company reads the same band here as on Crystal Ball's page.
  */
+import { undatedSeat } from "../seatNow";
 import { isCommittedState, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { nameKey } from "../personName";
 import { hireMonth, monthsAgo } from "../hired";
@@ -80,6 +81,7 @@ export function ownSeatTest(seed: Seed, s: State, m: Pick<Member, "id" | "name">
   };
 }
 
+const NO_SIGN = "No hiring sign on Merlin yet";
 /** Each of `ids` (internal) scored for `fn`, or an empty map without a function. `m`: the member, whose own seats never count. */
 export function oddsFor(seed: Seed, s: State, ids: Iterable<string>, fn: string | null, nowMs = Date.now(), icp: Icp | null = null, m: Pick<Member, "id" | "name"> | null = null): Map<string, HireOdds> {
   const out = new Map<string, HireOdds>();
@@ -121,7 +123,8 @@ export function oddsFor(seed: Seed, s: State, ids: Iterable<string>, fn: string 
       if (efn === mine) {
         if (ended && end && monthsAgo(end, nowMs) <= END_FRESH_MONTHS)
           take({ band: bandOf(SEAT_P), score: SEAT_P, why: `Their ${mine} seat ended ${agoWords(monthsAgo(end, nowMs))} · the seat may be open again`, saw: { kind: "seat", line: `Their fractional ${mine} seat ended` } });
-        else if (!ended) take({ band: "Low", score: HELD_SCORE, why: `Has a fractional ${mine} leader now`, saw: null });
+        // No dates at all: nothing says someone leads it now, nor that the seat ended (lib/seatNow.ts). The score stays; neither is said.
+        else if (!ended) take({ band: "Low", score: HELD_SCORE, why: undatedSeat(status, T.live(e, s, "start"), T.live(e, s, "end")) ? NO_SIGN : `Has a fractional ${mine} leader now`, saw: null });
         continue;
       }
       const ym = hireMonth(T.live(e, s, "start"));
@@ -134,7 +137,7 @@ export function oddsFor(seed: Seed, s: State, ids: Iterable<string>, fn: string 
       const score = Math.min(l.p * timing(t, l.gap), UNKNOWN_CAP);
       take({ band: bandOf(score), score, why: hireWhyNow(efn, mine, t, l), saw: { kind: "adjacent", line: `Hired a fractional ${efn} leader` } });
     }
-    out.set(id, best ?? { band: "Low", score: 0, why: "No hiring sign on Merlin yet", saw: null });
+    out.set(id, best ?? { band: "Low", score: 0, why: NO_SIGN, saw: null });
   }
   return out;
 }

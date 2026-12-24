@@ -1,0 +1,308 @@
+"use client";
+
+/**
+ * Every note Warm paths opens, in one sheet: a message or a request on Merlin, an email from the member's own Gmail (lib/send,
+ * only while RN_SEND is on), or a note they send from their own mail. Nothing goes out without their tap, and a note they send
+ * themselves counts only when they say it went.
+ */
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { askNote, catchupNote, congratsNote, connectNote, coSay, dayWords, helloNote, meetNote, offerNote, type W2Co, type W2Help, type W2Way, type W2Who } from "@/lib/paths/warm2Core";
+import { gmailLink, mailtoLink } from "@/lib/moveNote";
+import { myLink, useToast } from "../../../ui/shared";
+import { BrandLogo } from "../../../ui/BrandLogo";
+import { copyText } from "../../hooks";
+import { sendInvite } from "../../growStore";
+import { HowThis } from "../../HowThis";
+import { noEmailWords } from "../../NoEmail";
+import { draftKey, useApprove } from "../../send/Send";
+import { useSend } from "../../send/sendStore";
+import { SENT_NOT_YET, SENT_YES, SubjectBox, sentHead, useSentAsk } from "../../SentAsk";
+import { useKnown } from "../../network/usePaths";
+import { useApp } from "../../shell/pages";
+import { SameCard } from "../CompanyPeople";
+import { nameKey } from "../coIntel";
+import { useLayer } from "../../ui";
+import { keepWay, markWay } from "../askRoute";
+import { Ic } from "../icons";
+import { staleW2 } from "./data";
+
+export interface Job {
+  kind: "ask" | "peer" | "connect" | "note" | "catchup" | "invite" | "offer" | "follow";
+  who: W2Who;
+  way?: W2Way | null;
+  co?: W2Co | null;
+  help?: W2Help | null;
+  /** The company they just joined. */
+  joined?: string | null;
+}
+
+export function Sheet({ tab, title, onClose, children }: { tab: string; title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const id = useId();
+  useLayer(ref, { onEscape: onClose, tab: "trap", first: (r) => r.querySelector<HTMLElement>("h2") });
+  return (
+    <div className="m-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={ref} className="m-sheet w2-sheet" role="dialog" aria-modal="true" aria-labelledby={id}>
+        <div className="w2-sheet-h">
+          <p className="w2-tab">{tab}</p>
+          <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={onClose}>
+            Close
+          </button>
+        </div>
+        <h2 className="m-h2" id={id} tabIndex={-1}>
+          {title}
+        </h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One of the member's own contacts has exactly this person's name, and Merlin has no email for them: "Is this your contact?",
+ * the question the company page asks (lib/paths/same.ts), in place of a note with nowhere to go.
+ */
+export function useSame(who: W2Who | null): ReactNode {
+  const known = useKnown().known;
+  const ask = !who || who.email ? null : known?.asks?.find((a) => nameKey(a.name) === nameKey(who.name));
+  if (!ask || !who) return null;
+  return (
+    <div data-w2-same>
+      <SameCard ask={ask} seat={ask.seats[0]} who={who.first} onSaid={staleW2} />
+    </div>
+  );
+}
+
+/** What the member wrote, kept for the visit: closing a sheet never loses their words. */
+const drafts = new Map<string, { subject: string; body: string }>();
+const firstWord = (n: string) => n.trim().split(/\s+/)[0] ?? "";
+
+function startOf(j: Job, me: { name: string; title: string | null }): { subject: string; body: string } {
+  const f = j.who.first;
+  const sign = firstWord(me.name);
+  switch (j.kind) {
+    case "connect":
+      return { subject: "", body: j.who.rel === "new" ? meetNote(f, sign, me.title, j.help ?? null) : connectNote(f, sign) };
+    case "catchup":
+      return j.joined ? congratsNote(f, j.joined, sign) : j.who.met ? catchupNote(f, sign) : helloNote(f, sign);
+    case "invite":
+      return { subject: "Join me on Merlin", body: `Hi ${f},\n\nI use Merlin to find fractional work and warm introductions. Want to join me there?\n\n${sign}` };
+    case "offer":
+      return { subject: "", body: offerNote(f, j.help?.co?.name ?? "a company you'd like") };
+    default:
+      return j.way?.note ?? askNote(f, j.co?.name ?? "a company", sign);
+  }
+}
+
+export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => void; /** The company's other ways in. */ onOther?: () => void }) {
+  const c = useApp();
+  const toast = useToast();
+  const send = useSend();
+  const approve = useApprove();
+  const { who, way, co } = job;
+  const f = who.first;
+  const asking = (job.kind === "ask" || job.kind === "note" || job.kind === "peer") && !!co && !!way;
+  const onMerlin = !!who.member && (job.kind === "ask" || job.kind === "peer" || job.kind === "connect" || job.kind === "offer" || (job.kind === "catchup" && who.rel === "connected"));
+  const key = `${job.kind}:${who.id}:${co?.id ?? ""}`;
+  const [first] = useState(() => drafts.get(key) ?? startOf(job, { name: c.me.name ?? "", title: c.me.title ?? null }));
+  const [subject, setSubject] = useState(first.subject);
+  const [body, setBody] = useState(first.body);
+  useEffect(() => void drafts.set(key, { subject, body }), [key, subject, body]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState<{ tab: string; title: string; line: string | null } | null>(null);
+  // Someone the member asked and who has not answered: one ask at a time is kinder, and their call.
+  const open = asking && job.kind !== "peer" && who.asked && who.asked.company !== co!.id ? who.asked : null;
+  const [anyway, setAnyway] = useState(false);
+  const [permit, setPermit] = useState(false);
+  const [selfSend, setSelfSend] = useState(false);
+  const finish = (t: typeof done) => (drafts.delete(key), staleW2(), setDone(t));
+  const help = !!way && !way.decides && !way.peer && !way.hello;
+  const sentSelf = useSentAsk(async () => {
+    drafts.delete(key);
+    if (asking) await markWay(toast, co!.id, { id: way!.route, help, to: { name: who.name, role: who.title, ...(who.google ? { google: true } : {}) } }, true);
+    else if (job.kind !== "invite") toast("Good. Your note is out.");
+    staleW2();
+    onClose();
+  }, onClose);
+  // The member's link to Merlin, for an invite: added under their words.
+  const [link, setLink] = useState<string | null>(null);
+  useEffect(() => {
+    if (job.kind === "invite") void myLink().then(setLink);
+  }, [job.kind]);
+  const full = job.kind === "invite" && link ? `${body.trim()}\n\n${link}` : body;
+
+  const say = async () => {
+    if (busy) return;
+    if (body.trim().length < 2) return setErr("The note is empty.");
+    setBusy(true);
+    setErr(null);
+    const r = await c.act(who.conversation ? { type: "message.send", conversationId: who.conversation, text: body.trim() } : { type: "message.connect", memberId: who.member!, text: body.trim() }, { quiet: true, silentError: true });
+    if (!r.ok) {
+      setBusy(false);
+      return setErr(r.message || "That didn't go through. Try again.");
+    }
+    if (asking) await keepWay(co!.id, way!.route, true);
+    setBusy(false);
+    finish(
+      job.kind === "connect"
+        ? { tab: "Request sent", title: `${f} has your request.`, line: co?.name ? `You can ask about ${co.name} once you're connected.` : null }
+        : { tab: "Sent", title: `${f} has your message.`, line: null },
+    );
+  };
+  const mail = send.on && !!who.email && !selfSend && !onMerlin;
+  const goMail = async () => {
+    // Asked once: this sheet, then Google's page. A member from before Privacy 1.8 says yes here even with the permission on file; useApprove keeps it.
+    if ((!send.view?.granted || (send.view as { ask?: true }).ask) && !permit) return setPermit(true);
+    const ok = await approve.go(
+      {
+        key: draftKey(`w2:${key}`, who.email, subject, full),
+        to: who.email!,
+        toName: who.name,
+        subject,
+        body: full,
+        kind: "intro",
+        company: co?.id ?? null,
+        effect: asking ? { type: "pipeline.sent", companyId: co!.id, from: "network", channel: help ? "intro" : undefined, to: { name: who.google ? null : who.name }, ...(help ? { intro: true } : {}), week: true } as never : null,
+      },
+      () => {
+        if (asking) void keepWay(co!.id, way!.route, true).then(staleW2);
+        finish({ tab: "Sent from your Gmail", title: `Your email to ${f} is on its way.`, line: null });
+      },
+    );
+    if (!ok) setPermit(false);
+  };
+  const invited = (how: "gmail" | "copy") => job.kind === "invite" && void sendInvite({ name: who.name, ...(who.email ? { email: who.email } : {}), how });
+  const copy = async () => {
+    const ok = await copyText(!onMerlin && who.email && subject ? `${subject}\n\n${full}` : full);
+    if (!ok) return toast("That didn't copy. Select the note and copy it yourself.", true);
+    invited("copy");
+    sentSelf.ask("Copied");
+  };
+
+  if (done)
+    return (
+      <Sheet key="done" tab={done.tab} title={done.title} onClose={onClose}>
+        {done.line ? <p className="m-sub">{done.line}</p> : null}
+        <button type="button" className="m-btn m-btn-primary w2-wide" onClick={onClose}>
+          Back to Warm Paths
+        </button>
+      </Sheet>
+    );
+  if (open && !anyway)
+    return (
+      <Sheet key="open" tab="Already asked" title={`${f} is still on your last ask.`} onClose={onClose}>
+        <p className="m-sub">{`You asked about ${open.name ?? "another company"} ${dayWords(open.at, Date.now())}.`}</p>
+        <div className="w2-sheet-b">
+          <button
+            type="button"
+            className="m-btn m-btn-primary"
+            onClick={() => {
+              onClose();
+              onOther?.();
+            }}
+          >
+            See other ways
+          </button>
+          <button type="button" className="m-btn m-btn-secondary" onClick={() => setAnyway(true)}>
+            Ask anyway
+          </button>
+        </div>
+      </Sheet>
+    );
+  if (sentSelf.open)
+    return (
+      <Sheet key="asked" tab={sentSelf.said || "Opened in your email"} title={sentHead(f)} onClose={sentSelf.close}>
+        <div className="w2-sheet-b">
+          <button type="button" className="m-btn m-btn-primary" data-sent-yes onClick={sentSelf.yes}>
+            {SENT_YES}
+          </button>
+          <button type="button" className="m-btn m-btn-secondary" data-sent-notyet onClick={sentSelf.notYet}>
+            {SENT_NOT_YET}
+          </button>
+        </div>
+      </Sheet>
+    );
+  if (permit)
+    return (
+      <Sheet key="permit" tab="One time only" title="Let Merlin send from your Gmail?" onClose={onClose}>
+        <p className="m-sub">Only emails you tap Send on. Google asks once.</p>
+        {approve.err ? <p className="w2-err" role="alert">{approve.err}</p> : null}
+        <div className="w2-sheet-b">
+          <button type="button" className="m-btn m-btn-primary" disabled={approve.busy} onClick={() => void goMail()}>
+            Allow and send
+          </button>
+          <button type="button" className="m-btn m-btn-secondary" onClick={() => (setSelfSend(true), setPermit(false))}>
+            I&apos;ll send it myself
+          </button>
+        </div>
+      </Sheet>
+    );
+
+  const title =
+    job.kind === "ask" || (job.kind === "note" && help)
+      ? `${way?.decides ? "Message" : "Ask"} ${f} about ${co ? coSay(co) : "an intro"}.`
+      : job.kind === "connect"
+        ? who.rel === "new"
+          ? `Tell ${f} why you're reaching out.`
+          : `Connect with ${f}.`
+        : job.kind === "catchup" || job.kind === "peer"
+          ? job.joined
+            ? `Congratulate ${f}.`
+            : who.met
+              ? `Catch up with ${f}.`
+              : `Say hello to ${f}.`
+          : job.kind === "invite"
+            ? `Invite ${f} to Merlin.`
+            : job.kind === "offer"
+              ? `Offer ${f} an introduction.`
+              : `${onMerlin ? "Message" : "Write to"} ${f}.`;
+  const g = who.email && !onMerlin ? gmailLink(who.email, subject, full) : null;
+  const ask = () => (invited("gmail"), sentSelf.ask());
+  return (
+    <Sheet key="note" tab={job.kind === "connect" ? "Connect on Merlin" : onMerlin ? "Message on Merlin" : mail ? "From your Gmail" : g ? "From your own email" : "Copy and send"} title={title} onClose={onClose}>
+      {!onMerlin && who.email ? <p className="m-small">{`To ${who.name}, ${who.email}`}</p> : null}
+      {!onMerlin && !who.email ? <p className="m-small" data-w2-noemail>{noEmailWords(f)}</p> : null}
+      {!onMerlin && who.email ? <SubjectBox className="wp-subj" value={subject} onChange={setSubject} label="Subject" /> : null}
+      <textarea value={body} maxLength={2000} aria-label={onMerlin ? `Your message to ${f}` : `Your note to ${f}`} onChange={(e) => setBody(e.target.value)} />
+      {job.kind === "invite" && link ? <p className="m-small w2-link">{link}</p> : null}
+      {err || approve.err ? <p className="w2-err" role="alert">{err ?? approve.err}</p> : null}
+      <div className="w2-sheet-b">
+        {onMerlin ? (
+          <button type="button" className="m-btn m-btn-primary" disabled={busy} aria-busy={busy} data-w2-send="merlin" onClick={() => void say()}>
+            {busy ? "Sending" : job.kind === "connect" ? "Send request" : "Send message"}
+          </button>
+        ) : mail ? (
+          <button type="button" className="m-btn m-btn-primary" disabled={approve.busy} aria-busy={approve.busy} data-w2-send="gmail" onClick={() => void goMail()}>
+            {approve.busy ? "Sending" : "Send email"}
+          </button>
+        ) : (
+          <>
+            {g ? (
+              <a className="m-btn m-btn-primary" href={g} target="_blank" rel="noreferrer" data-w2-send="open" onClick={ask}>
+                <BrandLogo brand="gmail" size={18} named />
+                Open in Gmail
+              </a>
+            ) : null}
+            <button type="button" className={`m-btn ${g ? "m-btn-secondary" : "m-btn-primary"}`} data-w2-send="copy" onClick={() => void copy()}>
+              <Ic n="copy" />
+              Copy message
+            </button>
+            {g ? (
+              <a className="m-btn m-btn-secondary" href={mailtoLink(who.email, subject, full)} data-w2-send="mailto" onClick={ask}>
+                Other email app
+              </a>
+            ) : null}
+          </>
+        )}
+      </div>
+      <HowThis>
+        {onMerlin
+          ? `${f} reads your note in Messages on Merlin and can answer there. Only the two of you see it.`
+          : mail
+            ? "The email goes from your own Gmail address, and only when you tap Send. You have 30 seconds to undo it."
+            : `Merlin sends nothing here. You send the note yourself, then say it went, so Merlin keeps track of who you asked.`}
+      </HowThis>
+    </Sheet>
+  );
+}

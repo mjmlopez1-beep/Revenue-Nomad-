@@ -29,6 +29,7 @@
  * be turned off from the account menu (WCAG 2.1.4), for speech input and for anyone who
  * types into the page by accident.
  */
+import { CONTACT_EARN, CONTACT_PRICE, LOW_CREDITS, isContactDetail, priceOf } from "@/lib/priceWords";
 import { POD_KEYS } from "./pods/live";
 import { chipCount, hiringScoped } from "@/lib/countRules";
 import { setTargetsMode } from "./ui3/targetsMode";
@@ -119,6 +120,7 @@ import { useNetwork } from "./network/useNetwork"; // [google network]
 import { googleAdded } from "./network/googleAdded";
 import { usePaths } from "./network/usePaths";
 import "./post.css";
+import "./contactUnlock.css";
 
 /*
  * The Add form loads on its own, and so do the pages a member opens now and then (shell/pages.tsx):
@@ -299,6 +301,7 @@ const PAGE_TITLE: Record<Page, string> = {
   settings: "Settings",
   contracts: "Contracts",
   pods: "Pods",
+  referrals: "Referrals",
 };
 /**
  * The new look's names for pages that kept their old key (the browser tab, the breadcrumb, the wait):
@@ -500,7 +503,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    */
   const [deepRadar] = useState(() => place0.p === "radar" && !!place0.c && start !== "seats" && view.companies.some((c) => c.id === place0.c));
   const [page, setPageRaw] = useState<Page>(() =>
-    pageFor(start === "seats" ? "seats" : deepRadar ? "table" : place0.p === "metrics" && !view.admin ? "table" : place0.p ?? (place0.home ? "today" : "table"), !!me.ui2),
+    pageFor(start === "seats" ? "seats" : deepRadar ? "table" : place0.p === "metrics" && !me.admin ? "table" : place0.p ?? (place0.home ? "today" : "table"), !!me.ui2),
   );
   /** The new look is on (Me.ui2, RN_UI2): its shell, and old pages open their new home. */
   const ui2 = !!me.ui2;
@@ -618,7 +621,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    */
   const earnShut = !!me.earnResetsAt || me.earned24h >= me.earnCap;
   const cellKeyOfMe = [
-    me.credits > 0,
+    // Up to the dearest lock (a company, an email or phone): with fewer credits than its price a lock says what to get.
+    Math.max(0, Math.min(me.credits, LOW_CREDITS)),
+    // What an added email or phone would pay, near the day's cap (addEarns).
+    Math.min(CONTACT_EARN, me.earnCap - me.earned24h),
     me.unlocksLeft === 0,
     earnShut,
     me.earnResetsAt ?? "",
@@ -1107,7 +1113,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (waiting) return;
     const w = window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number };
     // With the new design, its pages' code too: a sidebar click then shows the page, not the loading drawing.
-    const go = () => (preloadLater(!!view.admin), preloadUi2Once(), ui3 && void import("./ui3/pages").then((m) => m.preloadUi3(), () => null));
+    const go = () => (preloadLater(!!me.admin), preloadUi2Once(), ui3 && void import("./ui3/pages").then((m) => m.preloadUi3(), () => null));
     const t = setTimeout(() => (w.requestIdleCallback ? w.requestIdleCallback(go, { timeout: 3000 }) : go()), 1200);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1194,11 +1200,21 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const flagOn = (which: "busy" | "flash", keys: string[]) => cellFlags.set((f) => ({ [which]: new Set([...f[which], ...keys]) }));
   const flagOff = (which: "busy" | "flash", keys: string[]) => cellFlags.set((f) => ({ [which]: new Set([...f[which]].filter((k) => !keys.includes(k))) }));
   /**
-   * What an unlock will likely cost, before the server says: a company COMPANY_PRICE (free while a free open is left, or from Crystal Ball), any other fact 1.
+   * What an unlock will likely cost, before the server says: a company COMPANY_PRICE (free while a free open is left, or from Crystal Ball), an email or phone CONTACT_PRICE, any other fact 1.
    * An open role's posting at a locked company buys the company (buysCompany), so it is quoted as the company.
    */
-  const costOf = (t: FactRef, from?: "crystal") => (t.field === "identity" || buysCompany(ownerOf.get(t.id), t) ? (from === "crystal" || freeCompanyNow(me) ? 0 : COMPANY_PRICE) : 1);
-  const whatOf = (t: FactRef) => spendWhat(buysCompany(ownerOf.get(t.id), t) ? { entity: "company", id: t.id, field: "identity" } : t);
+  const costOf = (t: FactRef, from?: "crystal") => (t.field === "identity" || buysCompany(ownerOf.get(t.id), t) ? (from === "crystal" || freeCompanyNow(me) ? 0 : COMPANY_PRICE) : priceOf(t.field));
+  const firstNameOf = useStable((id: string): string | null => {
+    const name = ownerOf.get(id)?.people.find((x) => x.p.id === id)?.p.cells.name;
+    return name?.s === "value" ? name.v.trim().split(/\s+/)[0] || null : null;
+  });
+  const whatOf = (t: FactRef) => {
+    const what = spendWhat(buysCompany(ownerOf.get(t.id), t) ? { entity: "company", id: t.id, field: "identity" } : t);
+    if (t.entity !== "contact" || !isContactDetail(t.field)) return what;
+    // "Dana's email", once their name shows.
+    const first = firstNameOf(t.id);
+    return first ? what.replace(/^their/, `${first}'s`) : what;
+  };
   /** Ask first when the spend calls for it (the session's first, or 2 credits or more): false when the member says Not now. */
   const confirmSpend = async (cost: number, what: string) => !needsSpendConfirm(cost) || me.credits < cost || (await askSpend({ cost, what, credits: me.credits }));
   /** After a spend: its toast says what it opened, with Undo for 10 seconds (the server's undoUnlock). */
@@ -1214,7 +1230,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (!opts?.asked && !(await confirmSpend(costOf(t, opts?.from), whatOf(t)))) return false;
     flagOn("busy", [k]);
     // The question stays up and busy until the server answers, with "Still working…" past 8 s (audit b18).
-    const r = await holdSpend(act({ type: "unlock", entity: t.entity, id: t.id, field: t.field, ...(opts?.from ? { from: opts.from } : {}) }, { quiet: true, silentError: true }));
+    const r = await holdSpend(act({ type: "unlock", contactPrice: CONTACT_PRICE, entity: t.entity, id: t.id, field: t.field, ...(opts?.from ? { from: opts.from } : {}) }, { quiet: true, silentError: true }));
     flagOff("busy", [k]);
     if (!r.ok) {
       // Out of credits on the server (the balance here was behind another tab): the zero-credits popover says what to add, not a red toast.
@@ -1223,7 +1239,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       return false;
     }
     // A plain unlock speaks through the cell. One that bought more (the company, the role, the posting and the rate) or cost nothing says so.
-    const plain = /^Unlocked [^,]+ for 1 credit\.$/.test(r.message) && !/ and /.test(r.message);
+    const plain = /^Unlocked [^,]+ for \d+ credits?\.$/.test(r.message) && !/ and /.test(r.message);
     // A member's first unlock is a moment: its toast carries the open lock (Fractions, quiet on a dark surface).
     const first = firstUnlock ? { art: <Spot name="unlocked" size={44} on="pine" ember /> } : undefined;
     // Credits spent: the toast always comes, with Undo. Day 1's card (quiet) says it in place: "1 credit used · 35 → 34".
@@ -1244,7 +1260,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     const cost = opts?.cost ?? items.reduce((n, t) => n + costOf(t), 0);
     if (!opts?.confirmed && !(await confirmSpend(cost, items.length === 1 ? whatOf(items[0]) : `these ${items.length} facts`))) return false;
     flagOn("busy", keys);
-    const r = await holdSpend(act({ type: "unlockMany", items: items.map(({ entity, id, field }) => ({ entity, id, field })) }, { quiet: true }));
+    const r = await holdSpend(act({ type: "unlockMany", contactPrice: CONTACT_PRICE, items: items.map(({ entity, id, field }) => ({ entity, id, field })) }, { quiet: true }));
     flagOff("busy", keys);
     if (r.ok && r.undo) spent(r.message, r.undo);
     else if (r.ok && r.message) toast(r.message);
@@ -1313,7 +1329,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       setTabPicked((t) => (t === "hiring" || t === "following" ? "all" : t));
       return setPage("table");
     }
-    setPage(p === "metrics" && !view.admin ? "table" : p);
+    setPage(p === "metrics" && !me.admin ? "table" : p);
   });
   // Your way into a company, from Home's move, a pipeline card or a record (network/useWays.ts openWay).
   useEffect(() => {
@@ -1737,7 +1753,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     } else if (d === depth && d === 1 && !overlayOpen) {
       // Back or Forward from one page or record to another, both above the table (the sidebar's entries).
       const x = readPlace(me);
-      const p = x.p && (x.p !== "metrics" || view.admin) ? x.p : null;
+      const p = x.p && (x.p !== "metrics" || me.admin) ? x.p : null;
       // Proposals moving between its list and Contracts (its own screens): the rail's item follows the address.
       if (p === "proposals" && page === "proposals") setAddrTick((n) => n + 1);
       if (p && (p !== page || (p === "peers" && !!x.pt !== peersAll))) {
@@ -1752,7 +1768,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     } else if (d > depth) {
       // Forward onto a record or a page.
       const x = readPlace(me);
-      if (x.p && (x.p !== "metrics" || view.admin)) {
+      if (x.p && (x.p !== "metrics" || me.admin)) {
         setDrawer(null);
         if (x.p === "radar") setSigDay(x.sig, x.range ?? null);
         if (x.p === "peers") setPeersAll(!!x.pt);
@@ -1926,8 +1942,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
 
   // Pilot metrics are for admins: without the admin block there is nothing to show.
   useEffect(() => {
-    if (page === "metrics" && !view.admin) setPage("table");
-  }, [page, view.admin]);
+    if (page === "metrics" && !me.admin) setPage("table");
+  }, [page, me.admin]);
 
   // Closing overlays that no longer fit the layout.
   useEffect(() => {
@@ -1969,6 +1985,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       me: m,
       act,
       layout,
+      firstNameOf,
       // Read when a component renders. A change re-renders the cells it concerns (useCellFlags) and this shell, never the whole table.
       get busy() {
         return cellFlags.get().busy;
@@ -2085,7 +2102,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const slotCapped = !!slotMe.earnResetsAt || slotMe.earned24h >= slotMe.earnCap;
   // The guidance slot holds one thing: credits running out, then a waiting invite bonus, then Get started, then the first-visit strip.
   const guide: "credits" | "invite" | "check" | "intro" | null =
-    slotMe.credits <= 3 || slotCapped
+    slotMe.credits <= LOW_CREDITS || slotCapped
       ? "credits"
       : slotMe.invitePending && slotMe.added === 0
         ? "invite"
@@ -2117,7 +2134,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const recordHot = recordOpen && !!drawerInfo && drawerInfo.c.friendly.open > 0;
   // A phone record covers the page: only its own chip and its own balance are on screen.
   const cardShown = !!move && onScreen === "table" && !(phone && recordOpen);
-  const lowShown = me.credits <= 3 && !cardShown;
+  const lowShown = me.credits <= LOW_CREDITS && !cardShown;
   const emberTaken = (cardShown ? 1 : 0) + (recordHot ? 1 : 0) + (lowShown ? 1 : 0);
   const seeOpenRoles = () => {
     setPage("table");
@@ -2816,7 +2833,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       following: tableHref("companies", "following"),
       page: pageHref,
     },
-    admin: !!me.admin && !!view.admin,
+    admin: !!me.admin,
     plan: me.plan,
     soon: me.soon?.keys,
     network: !!network,
@@ -2862,7 +2879,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     }
     if (k === "radar") setSigDay(null);
     if (k === "peers") setPeersAll(false);
-    if (it.page && it.page !== "table" && (it.page !== "metrics" || view.admin)) setPage(it.page);
+    if (it.page && it.page !== "table" && (it.page !== "metrics" || me.admin)) setPage(it.page);
   });
 
   /* ----- Home's pieces ----- */
@@ -3299,7 +3316,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       // A page's own address, the same from every page (the table's list, view and filters stay out of it): People, Seats and Hiring now link to Crystal Ball as Home does.
       page: (x) => (x === "proposals" ? proposalsHref(false) : pageOnlyHref(x as Page)),
     },
-    admin: !!me.admin && !!view.admin,
+    admin: !!me.admin,
     close: closeOn,
     soon: me.soon?.keys,
     closeHidden: !!me.closeHidden,
@@ -3364,7 +3381,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (k === "radar") setSigDay(null);
     if (k === "fractionals") setPeersAll(false);
     if (k === "warm") setWayCo(null);
-    if (it.page !== "table" && (it.page !== "metrics" || view.admin)) setPage(it.page as Page);
+    if (it.page !== "table" && (it.page !== "metrics" || me.admin)) setPage(it.page as Page);
   });
   /** The header's place: Home / the list / the view on screen, or Home / the page. */
   /** The top bar's search results are on screen (resultsShown, below, once the record is known). */
@@ -3385,6 +3402,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       return tab === "all" || !t ? `All ${(recordType === "people" ? "people" : TYPE_TITLE[recordType]).toLowerCase()}` : t.label;
     }
     if (onScreen === "today") return "Home";
+    if (ui3 && onScreen === "referrals") return "Referrals";
     // Plan and billing (?p=billing) and Your seats are pages of their own: their own names, not the rail item that marks them.
     if (ui3 && (onScreen === "alerts" || onScreen === "notifications")) return pageTitle(onScreen, ui2, true);
     return navOn2 && onScreen !== "seats" && onScreen !== "billing" && (onScreen !== "network" || !network) ? navOn2.label : pageTitle(onScreen, ui2, ui3);
@@ -3397,7 +3415,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
           ...(onScreen === "table" && !onResults && navOn2 && navOn2.key !== "hiring" ? [{ label: navOn2.label, href: navOn2.href, go: () => navTo2(navOn2) }] : []),
           ...((onScreen === "seats" || (onScreen === "network" && !!network)) && navOn2 ? [{ label: navOn2.label, href: navOn2.href, go: () => navTo2(navOn2) }] : []),
         ];
-  const goPeers = () => openShellPage("peers");
+  // The bell's referrals and team-ups open Referrals, their own tab in the new design.
+  const goPeers = () => openShellPage(ui3 ? "referrals" : "peers");
   const bellEl = (
     <Bell
       member={me.id}
@@ -3517,9 +3536,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /** Pages and actions the top bar's search finds ("settings", "invite"): the rail's places, in the design's own names. */
   const searchPages = useMemo(
     // My Network is part of Warm Paths in the new design (owner, 2026-12-11): search finds Warm Paths once.
-    () => nav2.filter((it) => !it.gated && (!it.admin || view.admin) && !(ui3 && it.key === "network")).map((it) => ({ key: it.key, label: ui3 && UI3_LABEL[it.key] ? UI3_LABEL[it.key] : it.label })),
+    () => nav2.filter((it) => !it.gated && (!it.admin || me.admin) && !(ui3 && it.key === "network")).map((it) => ({ key: it.key, label: ui3 && UI3_LABEL[it.key] ? UI3_LABEL[it.key] : it.label })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [nav2.map((it) => `${it.key}:${it.label}:${it.gated ? 1 : 0}`).join(","), ui3, view.admin],
+    [nav2.map((it) => `${it.key}:${it.label}:${it.gated ? 1 : 0}`).join(","), ui3, me.admin],
   );
   const openSearchPage = useStable((key: string) => {
     if (key === "act:add") return openAdd({ mode: "company" });
@@ -3667,7 +3686,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         crystal: (drawer!.returnTo === "radar" && radarList.some((r) => r.i.c.id === drawerInfo!.c.id)) || (drawer!.returnTo === "today" && todayIds.has(drawerInfo!.c.id)),
         crumbs:
           drawer!.returnTo && !drawer!.over && drawer!.returnTo !== "table"
-            ? [{ label: "Home", href: pageHref("today"), go: goHome }, { label: pageTitle(drawer!.returnTo, ui2, ui3), href: pageHref(drawer!.returnTo as AppPage), go: closeDrawer }]
+            ? [{ label: "Home", href: pageHref("today"), go: goHome }, { label: pageTitle(drawer!.returnTo, ui2, ui3), href: pageHref(drawer!.returnTo as AppPageKey), go: closeDrawer }]
             : // One crumb per name: the new design's list is Companies in both places, so it is said once.
               [...headCrumbs.filter((x) => x.label !== headTitle), { label: headTitle, href: urlRef.current.replace(/([?&])c=[^&]*&?/, "$1").replace(/[?&]$/, "") || "/", go: closeDrawer }],
       }
@@ -4239,7 +4258,7 @@ function CreditLine({ me, onShowAdd, label, inCard }: { me: Me; onShowAdd: () =>
     const held = me.held > 0 ? ` ${plural(me.held, "bonus credit is", "bonus credits are")} waiting for then.` : "";
     text = `${me.credits <= 0 ? `You're out of credits, and you've earned today's ${me.earnCap}.` : `You've earned today's ${me.earnCap} credits.`} You can earn again ${atTime(me.earnResetsAt)}.${held}`;
     action = false;
-  } else if (me.credits > 3) return null;
+  } else if (me.credits > LOW_CREDITS) return null;
   else text = `${me.credits <= 0 ? "You're out of credits." : `You have ${plural(me.credits, "credit")} left.`} Add a fact you know and you earn one${me.credits <= 0 ? " back" : ""}.`;
   if (inCard)
     return (

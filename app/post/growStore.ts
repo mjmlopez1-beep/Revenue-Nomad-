@@ -6,6 +6,7 @@
  * is the member's tap (POST grow.invite, grow.inviteMany).
  */
 import type { GrowNote, KnownInvite, MapCard, MapView } from "@/lib/grow";
+import type { MemberSeen } from "@/lib/growMine";
 import type { MapCounts } from "@/lib/growCore";
 import { errorText, post } from "../ui/shared";
 
@@ -36,6 +37,12 @@ export const mapPaths = {
   get: () => mapPathsNow,
   sub: (f: () => void) => (mapPathsSubs.add(f), () => void mapPathsSubs.delete(f)),
 };
+/** Companies to go after now as Warm paths' page last read them (RN_WARM2): the sidebar badge says the same number. */
+let warmNowN: number | null = null;
+export const warmNow = {
+  get: () => warmNowN,
+  put: (n: number) => void (warmNowN !== n && ((warmNowN = n), mapPathsSubs.forEach((f) => f()))),
+};
 export const loadGrowMap = () =>
   get<MapView>({ grow: "map" }, "Your map didn't load. Try again.").then((r) => {
     if (!("error" in r) && r.counts && mapPathsNow !== r.counts.paths) (mapPathsNow = r.counts.paths), mapPathsSubs.forEach((f) => f());
@@ -44,9 +51,11 @@ export const loadGrowMap = () =>
 export const loadGrowTile = () => get<{ counts: MapCounts; words: { head: string; why?: string; fr: string; paths: string; week: string | null; layers?: string | null; line: string }; card: MapCard }>({ grow: "tile" }, "Your map didn't load.");
 export const loadGrowOffer = () => get<{ offer: boolean; n: number }>({ grow: "offer" }, "");
 
-export const sendInvite = (a: { who?: string; email?: string; name?: string; cand?: string; kc?: string; how: "send" | "copy" | "linkedin" | "gmail"; note?: string }) =>
-  post<{ message: string; id?: string }>({ action: { type: "grow.invite", ...a } });
-export const sendInvites = (ids: string[] | "all") => post<{ message: string; sent?: number; waiting?: number; noAddress?: number; bonus?: number }>({ action: { type: "grow.inviteMany", ids } });
+export const sendInvite = (a: { who?: string; email?: string; name?: string; cand?: string; kc?: string; how: "send" | "copy" | "linkedin" | "gmail"; note?: string; share?: boolean }) =>
+  post<{ message: string; id?: string; sent?: number; waiting?: number; bonus?: number; saved?: boolean; earned?: number; /** The address was typed: "Wrong email?" can correct it. */ fix?: true; /** They are on Merlin already: nothing went, and Connect is offered. */ member?: MemberSeen }>({ action: { type: "grow.invite", ...a } });
+/** `mails`: the address the member picked for someone with several, by id. */
+export const sendInvites = (ids: string[] | "all", mails: Record<string, string> = {}) =>
+  post<{ message: string; sent?: number; waiting?: number; noAddress?: number; bonus?: number; members?: MemberSeen[] }>({ action: { type: "grow.inviteMany", ids, ...(Object.keys(mails).length ? { mails } : {}) } });
 export const offerSeen = () => post<{ message: string }>({ action: { type: "grow.offerSeen" } });
 
 /** Open Invite the fractionals you know from anywhere on the page (InviteKnownHost listens), with these people ticked (Home's "Build your network"). */
@@ -62,3 +71,9 @@ export const GROW_CHECK_EVENT = "rn:grow-check";
 export const growCheck = () => {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(GROW_CHECK_EVENT));
 };
+/** Connect with a member, on Merlin only (lib/grow.ts connectAct): a request they answer on Home. No message, and nobody is emailed. */
+export const connectMember = (id: string) => post<{ message: string; connect?: "asked" | "connected" }>({ action: { type: "grow.connect", member: id } });
+/** "Not now" on someone's request. */
+export const connectNotNow = (id: string) => post<{ message: string }>({ action: { type: "grow.connectNo", member: id } });
+/** "Wrong email?": the invite again, to the right address. */
+export const fixInvite = (id: string, email: string) => post<{ message: string; id?: string; waiting?: number; fixed?: "corrected" | "review"; member?: MemberSeen }>({ action: { type: "grow.fix", id, email } });

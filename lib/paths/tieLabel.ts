@@ -168,7 +168,7 @@ function evidenceWords(e: Evidence, nowMs: number): string | null {
   switch (e.kind) {
     case "met": {
       const parts = [e.meetings > 0 ? many(e.meetings, "meeting", "meetings") : "", e.emails > 0 ? many(e.emails, "email", "emails") : ""].filter(Boolean);
-      return parts.length ? `${parts.join(" and ")}${when(e.last)}` : null;
+      return parts.length ? `${parts.join(" and ")}${when(e.last)}` : e.said ? "You said you know them" : null;
     }
     case "messages":
       return e.count > 0 ? `${many(e.count, "message", "messages")} on Merlin${when(e.last)}` : null;
@@ -236,12 +236,17 @@ export interface TieContact {
   invited?: { out: boolean };
   connected?: string | null;
   src?: readonly string[];
+  gsrc?: readonly string[];
 }
+
+/** Saved from the member's own Claude or ChatGPT as someone they know, with no count of meetings or emails: their word, said as that. */
+export const saidKnown = (c: Pick<TieContact, "gsrc" | "meetings" | "emails">): boolean => !c.meetings && !c.emails && !!c.gsrc?.includes("claude");
 
 /** One contact's evidence, as Your way in reads it (ways.ts), from the member's own sources alone. */
 export function contactEvidence(c: TieContact): Evidence[] {
   const ev: Evidence[] = [];
   if ((c.meetings ?? 0) > 0 || (c.emails ?? 0) > 0) ev.push({ kind: "met", meetings: c.meetings ?? 0, emails: c.emails ?? 0, both: c.both, last: c.lastMet ?? null });
+  else if (saidKnown(c)) ev.push({ kind: "met", meetings: 0, emails: 0, last: null, said: true });
   else if (c.src?.includes("google") || c.src?.includes("csv")) ev.push({ kind: "contact" });
   if (c.msgCount) ev.push({ kind: "messages", count: c.msgCount, last: c.msgLast ?? null, both: !!c.msgBoth });
   if (c.liMsg) ev.push({ kind: "limsg", count: c.liMsg.sent + c.liMsg.received, both: c.liMsg.sent > 0 && c.liMsg.received > 0, last: c.liMsg.last });

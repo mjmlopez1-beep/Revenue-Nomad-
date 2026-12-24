@@ -389,11 +389,13 @@ export interface Me {
    * id. Null when there is none (always sent, so an action's Me clears it).
    */
   milestone?: { kind: "sent" | "replied" | "won"; company: string; at: string } | null;
-  /** Pro and Close, billing live: everything opens with no credit and no daily cap, except a person's email and phone (1 credit each). */
+  /** Pro and Close, billing live: everything opens with no credit and no daily cap, except a person's email and phone (CONTACT_PRICE each). */
   openAll?: true;
   /** Get started: a first note went out (a deal at Sent, an invite or a conversation), and Google or LinkedIn connections are in. */
   /** Pods are on (RN_PODS). `reach`: names pass between pod-mates (RN_POD_REACH); otherwise counts only. */
   pods?: { reach: boolean };
+  /** Warm paths starts with who to go after now (RN_WARM2, lib/paths/warm2.ts). */
+  warm2?: true;
   started?: {
     note: boolean;
     network: boolean;
@@ -1269,6 +1271,8 @@ export interface ScanSummary {
 }
 
 export interface AdminStats {
+  /** The new admin pages show (RN_ADMIN3, app/post/admin3). Left out: the portal as it was. */
+  v3?: true;
   /** Request beta access on the Coming soon pages (lib/soon.ts): members on each product's waitlist, counts only. */
   beta?: Record<import("./soon").SoonKey, number>;
   /** Who asked, per product, newest first: name, email and when (ISO). Admin only. */
@@ -1464,8 +1468,9 @@ export type Action =
    * `from: "crystal"` (a company's own unlock, field identity, from Crystal Ball or the Today card):
    * the server checks the company is in the member's Crystal Ball. Trial and Pro open it for 0
    * credits; Free opens one a UTC day in full (Me.crystal). Refused for a company not in it.
+   * `contactPrice`: what the page says an email or phone costs. One is never charged more than the page showed (lib/contactPriceSeen.ts).
    */
-  | { type: "unlock"; entity: Entity; id: string; field: string; from?: "crystal" }
+  | { type: "unlock"; entity: Entity; id: string; field: string; from?: "crystal"; contactPrice?: number }
   /**
    * The email finder, a member's private tool: show this member the email Merlin found for a person (Cell.find), free.
    * Only they ever see it (State.finds): never another member, the exchange or the connector for anyone else.
@@ -1480,7 +1485,7 @@ export type Action =
   /** A company record was opened (any company): the usage funnel's first open, written once a member (State.firstOpen). */
   | { type: "companyOpened"; companyId: string }
   /**
-   * Unlock several facts in one go (e.g. a whole engagement). Costs 1 credit each. A hidden
+   * Unlock several facts in one go (e.g. a whole engagement). Costs what each costs (lib/priceWords.ts priceOf). A hidden
    * company is one purchase with the role, posting and rate of each open role there: asking for
    * the company (`identity`), or such a role, posting or rate, buys all of them for 1 credit. At a
    * company the member can see, an open role's role, posting and rate are one purchase too.
@@ -1491,7 +1496,7 @@ export type Action =
    * `{ quote: UnlockQuote }`, worked out by the same unlock run as a dry run (lib/unlockQuote.ts),
    * in batches of UNLOCK_BATCH, naming any limit that stops part of the run.
    */
-  | { type: "unlockMany"; items: { entity: Entity; id: string; field: string }[]; from?: "crystal"; quote?: boolean }
+  | { type: "unlockMany"; items: { entity: Entity; id: string; field: string }[]; from?: "crystal"; quote?: boolean; contactPrice?: number }
   /**
    * Take back an unlock just made (`at`: the ActionResult.undo the unlock answered with). Within
    * UNLOCK_UNDO_MS only, and only while nothing came after it (another credit spent or earned, a
@@ -1629,6 +1634,8 @@ export type Action =
   | { type: "adminRemove"; entity: Entity; id: string; field: string }
   /** Admins: remove every fact this member added (`memberId` is a public id), their benchmark-only rates and the empty records left behind. */
   | { type: "adminRemoveMember"; memberId: string }
+  /** Admins: who the clean-up of company websites hid at a company (no `seat`), or put one back ("Sales", "top"). `companyId` is a public id. */
+  | { type: "adminLeaderBack"; companyId: string; seat?: string }
   /**
    * Share a rate for the benchmarks only. It counts in the medians and is never shown with the
    * member's name or the seat. Earns 1 credit (inside the daily cap). One per seat, at most 3
@@ -1735,7 +1742,7 @@ export type Action =
    *  - intro: the member asked the other member in a conversation for an intro at the seat's company.
    *    introMark: either side marks an intro made, declined or back to asked.
    */
-  | { type: "pipeline.sent"; companyId: string; channel?: Channel; to?: { name?: string | null; role?: string | null; google?: boolean }; from?: "network" | "record"; intro?: boolean; /** The member's "Mark as sent": answered "Moved to Sent." and kept for Undo (pipeline.unsent). */ mark?: boolean }
+  | { type: "pipeline.sent"; companyId: string; channel?: Channel; to?: { name?: string | null; role?: string | null; google?: boolean }; from?: "network" | "record"; intro?: boolean; /** Sent from Warm paths (RN_WARM2): follow up in a week. */ week?: boolean; /** The member's "Mark as sent": answered "Moved to Sent." and kept for Undo (pipeline.unsent). */ mark?: boolean }
   | { type: "pipeline.followed"; id: string }
   | { type: "pipeline.snooze"; id: string }
   /** Home's Late card: hide these deals' late reminders until their next move changes (Hide this, Clear all), or `undo` that. */
@@ -1818,6 +1825,11 @@ export type Action =
   | { type: "grow.invite"; who?: string; email?: string; name?: string; how?: "send" | "copy" | "linkedin" | "gmail"; note?: string }
   | { type: "grow.inviteMany"; ids: string[] | "all" }
   | { type: "grow.offerSeen" }
+  /** "Wrong email?" on an invite just sent to a typed address: `id` is that invite, `email` the right one. */
+  | { type: "grow.fix"; id: string; email: string }
+  /** Connect with a member (a public id), on Merlin only: a request they answer on Home. connectNo is their "Not now". */
+  | { type: "grow.connect"; member: string }
+  | { type: "grow.connectNo"; member: string }
   | { type: "peer.pass"; companyId: string; memberId: string; note?: string; /** PMF F4: share the member's way in. */ way?: boolean; roleId?: string | null; from?: "crystal" | "role" | "record" | "deal" | "connector" }
   | { type: "peer.answer"; id: string; take: boolean; /** "Not for me": the reason picked (lib/peersCore.ts DECLINE_WHYS). */ why?: string }
   | { type: "peer.mute"; memberId: string; on: boolean }

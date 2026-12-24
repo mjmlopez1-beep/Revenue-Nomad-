@@ -459,8 +459,8 @@ async function main() {
     // On the server: Ivy's map from the pairs above (Ann, Cy, Dee) and Quinn, who joined from her invite.
     const v = await G.growMap("tok-mem_ivy");
     const names = v!.frs.map((f) => f.name);
-    // Members see each other by first name and initial (lib/memberName.ts).
-    check("the fractionals Ivy knows: in both contacts and joined from her invite", ["Ann M.", "Cy N.", "Dee L.", "Quinn R."].every((n) => names.includes(n)) && !names.some((n) => n.startsWith("Bo")), names);
+    // Changed (owner, Dec 23, 2026: "Yes full names"): members who are connected see each other's full names (lib/paths/links.ts seesFullName).
+    check("the fractionals Ivy knows: in both contacts and joined from her invite", ["Ann Mutual", "Cy Noreason", "Dee Leaver", "Quinn Ray"].every((n) => names.includes(n)) && !names.some((n) => n.startsWith("Bo")), names);
     // Owner decision 2026-12-10 (lib/paths/opens.ts): Ivy and Dee have each other in their contacts, so the company Dee held a
     // seat at, which Ivy never paid for, is open to Ivy at no credit. Before the decision it was described and never named.
     const lock = v!.cos.find((c) => c.name === "Secretive Analytics");
@@ -488,7 +488,7 @@ async function main() {
     check("the invite screen: no consent footer (minimal text), Invite N fractionals (Day 1), Skip for now, the room line", !/INVITE_CONSENT|data-consent/.test(ik) && /inviteManyButton\(picked\.size\)/.test(ik) && /Skip for now/.test(ik) && /roomWords/.test(ik));
     // Nothing is picked unless the member asked: Home's "Build your network" opens it with the strongest ticked (owner, Dec 16, 2026).
     check("Day 1 (owner 2026-12-19): the best 20 of the member's own list ticked, or what Build your network ticked", /if \(!ticked\?\.length\) setPicked\(new Set\(preTicked\(r\.people\)\)\)/.test(ik) && /useState<ReadonlySet<string>>\(new Set\(ticked \?\? \[\]\)\)/.test(ik) && /setOpen\(\(o\) => o \?\? \{ how: "offer", ticked: \[\] \}\)/.test(ik) && /openInviteKnown\(faces\.map/.test(read("app/post/ui3/GrowTile.tsx")));
-    check("then N invites sent, with See your map", /sentWords/.test(ik) && /See your map/.test(ik));
+    check("then N invites sent, with See warm ways in", /sentWords/.test(ik) && /data-see-warm>\s*See warm ways in/.test(ik));
     check("it opens after Google or the LinkedIn file, and later from Warm Paths' network strip and Home", /growCheck\(\)/.test(read("app/post/ui3/ImportPicker.tsx")) && /openInviteKnown/.test(read("app/post/ui3/Network.tsx")) && /openInviteKnown/.test(read("app/post/ui3/GrowTile.tsx")) && /<InviteKnownHost \/>/.test(read("app/post/TradingPost.tsx")));
     const nw = read("app/post/ui3/Network.tsx");
     check("Warm Paths: the network strip, then the strongest warm paths, then People you know", nw.indexOf("<NetStrip") > 0 && nw.indexOf("<NetStrip") < nw.indexOf("<GrowMap read={map}") && nw.indexOf("<GrowMap read={map}") > 0 && nw.indexOf("<GrowMap read={map}") < nw.indexOf("data-nw-fold="));

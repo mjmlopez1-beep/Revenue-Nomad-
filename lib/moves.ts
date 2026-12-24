@@ -22,14 +22,16 @@
  *
  * Pure: no I/O and relative imports only (lib/table.ts's side and the app both load it).
  */
+import { CONTACT_PRICE, CONTACT_SAY } from "./priceWords";
 import { seatTitle, shortSeatRole } from "./seatTitle";
 import { wayInKind } from "./wayIn";
 import { peerAct } from "./paths/ties";
-import { seatGoing } from "./seatNow";
+import { seatGoing, seatPeer, seatRanksNow, seatUndated } from "./seatNow";
 import { roleAgoWords } from "./roleDates";
 import type { CompanyRec, EngagementRec, Icp, PersonRec } from "./tableTypes";
 import { FREE_LIST_MAX, type RadarBand, type RadarRow } from "./radar/types";
-import { isDecisionMaker, type NetSource, type Warmth } from "./google/types";
+import { calledDecider, decidesFor, sizeOnFile } from "./decidesTitle";
+import { type NetSource, type Warmth } from "./google/types";
 import { firstOf } from "./partners";
 import { shortName } from "./fractionalsCore";
 import { sourceLine, type WarmTie } from "./warmNote";
@@ -51,7 +53,7 @@ export interface KnowPerson {
   last: string | null;
   meetings: number;
   emails: number;
-  /** The title reads like a decision maker's (lib/google isDecisionMaker, the one flag). */
+  /** They decide for the member's function there (lib/decidesTitle.ts calledDecider). */
   dm: boolean;
   /**
    * They came from the member's Google account (Calendar, Contacts or Gmail are among their
@@ -65,7 +67,7 @@ export interface KnowPerson {
    * last, with a fractional title or a title in the seat's function) or email (a member's) matches
    * a seat holder the member can see by name (lib/google seatMatches). The seat's public id.
    */
-  seat?: { id: string; fn: string | null; now: boolean };
+  seat?: { id: string; fn: string | null; now: boolean; /** No dates on file (lib/seatNow.ts): said as past, and still a peer, never asked for an introduction. */ undated?: true };
   /** How well the member knows a seat holder, for a peer's note (lib/outreachStory.ts peerTieOf), when the page worked it out. */
   tie?: PeerTie;
   /**
@@ -187,6 +189,8 @@ export type Way =
       email: string | null;
       /** The seat is theirs now: a fellow fractional at work with their own client, never asked for an introduction. */
       now?: boolean;
+      /** Their seat has no dates on file (lib/seatNow.ts): said as past, and they are still a peer, never asked for an introduction. */
+      undated?: true;
       /** How well the member knows them (lib/outreachStory.ts peerTieOf). Left out: never met. */
       tie?: PeerTie;
       /** `email` is from the member's own contacts, not unlocked on Merlin. */
@@ -208,7 +212,7 @@ export type Way =
       /** Name and title: one purchase. Null while it is locked. */
       name: string | null;
       title: string | null;
-      /** Their email: the address once the member unlocked it, "locked" (1 credit, after the name), or null (none on file). */
+      /** Their email: the address once the member unlocked it, "locked" (CONTACT_PRICE, after the name), or null (none on file). */
       email: string | "locked" | null;
       /** What a note to them may say about the company: free facts only. */
       ctx: BuyerCtx;
@@ -361,7 +365,7 @@ function emailOnFile(people: PersonRec[], name: string): string | null {
 /** A seat still going in the member's own function: its holder is a peer whose client this is, never a way in (acceptance F4). */
 const rivalSeat = (e: EngagementRec, me: MoveMe) => {
   if (!me.function || cellV(e.cells.function) !== me.function) return false;
-  return seatGoing(e);
+  return seatPeer(e);
 };
 /**
  * A seat someone held whose holder is on file (named for the member, or locked): the fractional way in. Never the member's
@@ -379,8 +383,8 @@ function holderSeat(c: CompanyRec, me: MoveMe): EngagementRec | null {
     const op = e.cells.operator as { s: string; member?: unknown };
     // Someone they can write to today, then a name, then a lock.
     const reach = op.s === "value" ? (op.member ? 0 : 1) : 3;
-    // Someone who works there now, by name, leads (lib/wayIn.ts thereNow).
-    return (op.s === "value" && seatGoing(e) ? -10 : 0) + reach * 2 + (before.has(cellV(e.cells.function) ?? "") ? 0 : 1);
+    // Someone who works there now, by name, leads (lib/wayIn.ts leads); one with no dates keeps that place, after a seat that is going.
+    return (op.s === "value" && seatRanksNow(e) ? -10 : 0) + (seatUndated(e) ? 0.1 : 0) + reach * 2 + (before.has(cellV(e.cells.function) ?? "") ? 0 : 1);
   };
   return held
     .map((e, k) => ({ e, k }))
@@ -452,9 +456,11 @@ export function buyerAt(c: CompanyRec, name: string | null | undefined): Extract
   return p ? buyerWay({ p, e: null, rel: null }, c, { function: null } as MoveMe) : null;
 }
 
-/** The buyer to reach first: one the member can see by name, then who hired the seat, then a seat in the member's function, then a title that decides. */
+/** The buyer to reach first: one the member can see by name, then who hired the seat, then a seat in the member's function, then a title that decides. Null when only leaders of other functions are on file (decidesFor). */
 export function bestBuyer(c: Pick<CompanyRec, "people" | "engagements">, fn: string | null | undefined): BuyerOnFile | null {
-  const all = buyersOf(c, { others: true });
+  const co = (c as { name?: string | null }).name ?? null;
+  const size = sizeOnFile(c as { cells?: unknown });
+  const all = buyersOf(c, { others: true }).filter((b) => decidesFor(b.p, fn, co, size));
   if (!all.length) return null;
   const rank = (b: BuyerOnFile) =>
     (b.p.cells.name?.s === "value" ? 0 : 1000) +
@@ -462,7 +468,7 @@ export function bestBuyer(c: Pick<CompanyRec, "people" | "engagements">, fn: str
     (b.e && fn && cellV(b.e.cells.function) === fn ? 0 : 10) +
     // The title closest to the member's function: a CRO for Sales, a CFO for Finance (lib/outreachStory.ts titleFit).
     titleFit(cellV(b.p.cells.title), fn) * 3 +
-    (isDecisionMaker(cellV(b.p.cells.title)) ? 0 : 1);
+    (calledDecider(cellV(b.p.cells.title), fn, co, size) ? 0 : 1);
   return all.map((b, k) => ({ b, k })).sort((x, y) => rank(x.b) - rank(y.b) || x.k - y.k)[0].b;
 }
 
@@ -621,7 +627,7 @@ export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined
   // The one decision every page shares (lib/wayIn.ts): someone they know, then a fractional who works there now, by name,
   // then who decides, then a fractional who held a seat there, then the open role.
   const seatOp = seat?.cells.operator as { s: string; v?: string } | undefined;
-  const kind = wayInKind({ know: !!know && !c.hidden, buyer: !!buyer, holder: !!seat, thereNow: !decidesFirst && !c.hidden && !!seat && seatGoing(seat) && seatOp?.s === "value" && !!flat(seatOp.v), role: !!role });
+  const kind = wayInKind({ know: !!know && !c.hidden, buyer: !!buyer, holder: !!seat, thereNow: !decidesFirst && !c.hidden && !!seat && seatRanksNow(seat) && seatOp?.s === "value" && !!flat(seatOp.v), role: !!role });
   if (kind === "know") return { kind: "know", person: know! };
   if (kind === "buyer") return buyerWay(buyer!, c, me);
   if (kind === "holder" && seat) {
@@ -636,7 +642,7 @@ export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined
       member: !!name && !!op.member,
       invite: name && !op.member && seat.invite ? seat.invite : null,
       email: name ? emailOnFile([...seat.people, ...c.people], name) : null,
-      ...(seatGoing(seat) ? { now: true } : {}),
+      ...(seatGoing(seat) ? { now: true } : seatUndated(seat) ? { undated: true as const } : {}),
       ...(buyer ? { buyerOnFile: true as const } : {}),
     };
   }
@@ -646,7 +652,7 @@ export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined
 
 /** How well the member knows someone in their network, for a peer's note and its button: one answer for both. */
 export const knowTie = (p: KnowPerson, nowMs = Date.now()): PeerTie =>
-  p.tie ?? peerTieOf({ src: p.src ?? (p.google ? ["google"] : []), last: p.last, meetings: p.meetings, emails: p.emails }, nowMs);
+  p.tie ?? peerTieOf({ src: p.src ?? (p.google ? ["google"] : []), last: p.last, meetings: p.meetings, emails: p.emails, gsrc: p.gsrc }, nowMs);
 
 /** An open role as a way in (exported for Hiring now, which drafts to the role the member picked). */
 export function roleWay(e: EngagementRec): Extract<Way, { kind: "role" }> {
@@ -720,7 +726,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
     const first = firstOf(p.name);
     if (role) return { ...base, do: "reply", title: "Reply to the open role", line: `Apply through the posting, and let ${first} know you did.` };
     // Their own contact holds a seat here: they know how the company buys.
-    if (p.seat?.now) return { ...base, do: "message", title: peerAct(first, knowTie(p) !== "never"), line: `${knowSeatLine(p, knowTie(p) !== "never")} Ask how it is going and where you can help.` };
+    if (p.seat?.now || p.seat?.undated) return { ...base, do: "message", title: peerAct(first, knowTie(p) !== "never"), line: `${knowSeatLine(p, knowTie(p) !== "never")} Ask how it ${p.seat.now ? "is going" : "was"} and where you can help.` };
     if (p.seat) return { ...base, do: "message", title: `Message ${first}`, line: `${knowSeatLine(p)} Ask who decides${fnWord ? ` on ${fnWord}` : ""} there.` };
     // Without a title on file nobody can say they aren't the buyer: write to them.
     if (p.dm || !p.title) return { ...base, do: "message", title: `Message ${first}`, line: "A short note you can edit. You send it from your own email." };
@@ -736,7 +742,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
         ...base,
         do: "seeBuyer",
         title: `See ${who}`,
-        line: `1 credit shows their name and title${way.email === "locked" ? ", and their email is 1 more" : ""}. Your note is drafted for you then.`,
+        line: `1 credit shows their name and title${way.email === "locked" ? `, and their email is ${CONTACT_PRICE} more` : ""}. Your note is drafted for you then.`,
       };
     }
     const first = firstOf(way.name);
@@ -745,7 +751,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
     const what = `${first}${way.title ? `, ${way.title},` : ""} ${buyerWhat(way)}.`;
     const reach =
       way.email === "locked"
-        ? "Their email is 1 credit on the record. The note is ready either way."
+        ? `Their email is ${CONTACT_SAY} on the record. The note is ready either way.`
         : way.email
           ? "A short note to their email on file. You send it from your own mail."
           : "No email on file. Copy the note and send it where you reach them.";
@@ -758,9 +764,9 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
     const nobody = way.buyerOnFile ? "Who decides is on file too." : "Nobody who hired them is on file yet.";
     if (!way.name) return { ...base, do: "seeHolder", title: "See who held the seat", line: `1 credit shows who held it. ${nobody}` };
     const first = firstOf(way.name);
-    if (way.now) return { ...base, do: "holderMessage", title: peerAct(first, !!way.tie && way.tie !== "never"), line: `${first} holds ${seat} now. Ask how it is going and where you can help.` };
+    if (way.now || way.undated) return { ...base, do: "holderMessage", title: peerAct(first, !!way.tie && way.tie !== "never"), line: way.now ? `${first} holds ${seat} now. Ask how it is going and where you can help.` : `${first} held ${seat}. Ask how it was and where you can help.` };
     if (way.member) return { ...base, do: "holderMessage", title: "Message the seat holder", line: `${first} held ${seat} and is on Merlin. Ask how the work came about.` };
-    if (way.invite) return { ...base, do: "holderInvite", title: "Invite them to connect", line: `${first} held ${seat} and isn't on Merlin yet. Your note carries their claim link.` };
+    if (way.invite) return { ...base, do: "holderInvite", title: `Invite ${first}`, line: `${first} held ${seat} and isn't on Merlin yet. Your note carries their claim link.` };
     return { ...base, do: "record", title: "Open the company", line: `${first} held ${seat} and isn't on Merlin yet. ${nobody}` };
   }
   if (way.kind === "role") {
@@ -827,7 +833,7 @@ export interface PersonNoteIn {
   /** The company's story facts (lib/outreachStory.ts companyStory), from the page's own record of it. */
   story?: StoryCompany | null;
   /** A fractional seat of theirs at this company, and how well the member knows them: a peer's note (lib/outreachStory.ts peerNote). */
-  seat?: { id: string; fn: string | null; now: boolean } | null;
+  seat?: { id: string; fn: string | null; now: boolean; undated?: true } | null;
   tie?: PeerTie;
 }
 
@@ -839,9 +845,9 @@ export interface PersonNoteIn {
 export function personNoteMove(a: PersonNoteIn): { m: Move; row: RadarRow } | null {
   const { company: co, known: k, record: r, role } = a;
   if (!k && !r) return null;
-  // A fractional in a seat there now is caught up with: never asked for an introduction, never told about an open role.
+  // A fractional in a seat there now, or one with no dates, is caught up with: never asked for an introduction, never told about an open role.
   const st = a.seat ?? null;
-  if (st?.now && k) return { m: { id: co.id, name: co.name, hidden: false, facts: "", hiring: false, open: null, band: null, why: "", title: "", line: "", way: { kind: "know", person: { name: k.name, title: k.title, email: k.email || (a.email && a.email !== "locked" ? a.email : null), warmth: k.warmth ?? "Cold", last: k.last, meetings: 0, emails: 0, dm: false, google: k.google, notMet: notMetYet(k), seat: st, ...(a.tie ? { tie: a.tie } : {}), ...(!k.email && a.email && a.email !== "locked" ? { unlocked: true } : {}), ...(k.src?.length ? { src: k.src } : {}), ...(k.gsrc?.length ? { gsrc: k.gsrc } : {}), ...(k.profile ? { profile: k.profile } : {}), ...(k.record ? { record: k.record } : {}) } }, do: "message" }, row: { id: co.id, kinds: [], lines: [] } };
+  if ((st?.now || st?.undated) && k) return { m: { id: co.id, name: co.name, hidden: false, facts: "", hiring: false, open: null, band: null, why: "", title: "", line: "", way: { kind: "know", person: { name: k.name, title: k.title, email: k.email || (a.email && a.email !== "locked" ? a.email : null), warmth: k.warmth ?? "Cold", last: k.last, meetings: 0, emails: 0, dm: false, google: k.google, notMet: notMetYet(k), seat: st, ...(a.tie ? { tie: a.tie } : {}), ...(!k.email && a.email && a.email !== "locked" ? { unlocked: true } : {}), ...(k.src?.length ? { src: k.src } : {}), ...(k.gsrc?.length ? { gsrc: k.gsrc } : {}), ...(k.profile ? { profile: k.profile } : {}), ...(k.record ? { record: k.record } : {}) } }, do: "message" }, row: { id: co.id, kinds: [], lines: [] } };
   const row: RadarRow = role ? { id: co.id, kinds: ["role"], lines: [`Open role: ${role.title}`] } : { id: co.id, kinds: [], lines: [] };
   const open: Move["open"] = role ? { kind: "role", seatId: role.seatId, title: role.title, fn: null, since: null, posting: null } : null;
   const base = { id: co.id, name: co.name, hidden: false, facts: "", hiring: !!role, open, band: null, why: a.why ?? "", title: "", line: "", ...(a.signal ? { signal: a.signal } : {}), ...(a.recent ? { recent: a.recent } : {}), ...(a.story ? { story: a.story } : {}) };
@@ -995,7 +1001,7 @@ export function knowFrom(
     emails: number;
     dm: boolean;
     src: readonly string[];
-    seat?: { id: string; fn: string | null; now: boolean } | null;
+    seat?: { id: string; fn: string | null; now: boolean; undated?: true } | null;
   }[],
 ): KnowPerson | undefined {
   const named = people.filter((p) => !!p.name && !!p.name.trim());
@@ -1011,7 +1017,7 @@ export function knowFrom(
     emails: p.emails ?? 0,
     dm: !!p.dm,
     google: fromGoogle(p.src),
-    ...(p.seat ? { seat: { id: p.seat.id, fn: p.seat.fn ?? null, now: !!p.seat.now } } : {}),
+    ...(p.seat ? { seat: { id: p.seat.id, fn: p.seat.fn ?? null, now: !!p.seat.now, ...(p.seat.undated ? { undated: true as const } : {}) } } : {}),
   };
 }
 

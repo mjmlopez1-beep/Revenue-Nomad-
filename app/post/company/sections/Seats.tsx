@@ -12,7 +12,7 @@ import { openFractionalAt } from "../../fractionalsModel";
 import { VerifyName } from "../../Verify";
 import { useRef, useState } from "react";
 import type { ActionResult, EngagementRec, PersonRec } from "@/lib/tableTypes";
-import { seatGoing, seatSaidNow } from "@/lib/seatNow";
+import { seatGoing, seatUndated } from "@/lib/seatNow";
 import { SEAT_BUNDLE, NAME_HIDDEN, sourceWithDate } from "@/lib/tableFields";
 import { IconCheck, IconPlus, fmtMonth, post } from "../../../ui/shared";
 import { AFTER_COMPANY, ENG_FIELDS, OPEN_ROLE_BUNDLE, seatBundled, seatMissingCount, shown } from "../../model";
@@ -50,13 +50,13 @@ export function Reach({ e, name, member, emailTo, known = false, more = true }: 
           company={env.company}
           role={shown(e.cells.role)}
           fn={shown(e.cells.function)}
-          now={seatSaidNow(e)}
+          now={seatGoing(e)}
           // Named for this search only: the company opens first (free on a free open), then the message goes.
           unlockFirst={env.found && env.companyId ? { entity: "company", id: env.companyId, field: "identity" } : null}
         />
       ) : e.invite ? (
         <>
-          {/* Owner 2026-12-13: Connect takes the place of the "Not on Merlin yet" label. */}
+          {/* Owner 2026-12-13: Invite takes the place of the "Not on Merlin yet" label. */}
           <InviteConnect e={e} name={name} company={env.company} emailTo={emailTo} />
         </>
       ) : known && emailTo ? (
@@ -67,7 +67,7 @@ export function Reach({ e, name, member, emailTo, known = false, more = true }: 
       ) : (
         // Not on Merlin and no claim link: a way in only with an action (fresh-eyes new-cmo-warm-intro-2). Find them on
         // LinkedIn, and the ask for an introduction drafted for them to copy. Nothing is sent from here.
-        li && <IntroAsk name={name} fn={shown(e.cells.function)} now={seatGoing(e)} company={env.company} me={ui.me} />
+        li && <IntroAsk name={name} fn={shown(e.cells.function)} now={seatGoing(e)} undated={seatUndated(e)} company={env.company} me={ui.me} />
       )}
       {!member && (
         <span className="tp-reach-note">

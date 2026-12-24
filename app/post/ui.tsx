@@ -13,7 +13,7 @@
  * back to the control that opened it. The landing page's sign-in dialog is the pattern.
  */
 import { confirmHelp, confirmPrice, verifiedWords } from "@/lib/confirmWords";
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Action, Cell, Me } from "@/lib/tableTypes";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, INVITE_EARN, RATES_PRO, RATES_PRO_SAY, RN_INDUSTRIES, cleanValue, seatNameWho, fieldDef, picksJoin, picksOf, type FieldDef } from "@/lib/tableFields";
@@ -27,13 +27,15 @@ import { owedLine } from "./ledger";
 import { MonthYear } from "./MonthYear";
 import { ProOffer, sendSignal, type ProWhere } from "./ProOffer";
 import { CreditsWall, GetCredits, UpgradeNote, openPlans } from "./Billing";
-import { CAPPED_PRO, CAPPED_SHORT, PRICE_SAY } from "@/lib/priceWords";
+import { CAPPED_PRO, CAPPED_SHORT, PRICE_SAY, CONTACT_PRICE, earnsOf, isContactDetail, priceOf } from "@/lib/priceWords";
 import { InvitePanel } from "./Invite";
 import { SEAT_YIELD, tappedWhat, wallBack } from "./earnBack";
 import { companyLater, freeCompanyNow, marksConfirmed, proOpensUsed, unlockFreeWords } from "./display";
 import { useOpenSay } from "./ui3/head";
 import type { AddWho } from "./ui3/addConfirmModel";
 import { spendMark } from "./ui3/personModel";
+import { CreditButton } from "./CreditButton";
+import { HowThis } from "./HowThis";
 
 /** "company": a search found nothing, so the form opens on adding that company, its name or website filled in. */
 export type AddMode = "engagement" | "person" | "facts" | "company";
@@ -53,12 +55,14 @@ export interface AddOpts {
 }
 
 /** A page that replaces the table. */
-export type AppPage = "rates" | "credits" | "seats" | "metrics" | "messages" | "partners" | "network" | "fractionals" | "peers" | "integrations" | "notifications" | "pipeline" | "proposals" | "getin";
+export type AppPage = "rates" | "credits" | "seats" | "metrics" | "messages" | "partners" | "network" | "fractionals" | "peers" | "referrals" | "integrations" | "notifications" | "pipeline" | "proposals" | "getin";
 
 export interface Ui {
   me: Me;
   act: Act;
   layout: Layout;
+  /** A person's first name by their id, once the member can see it; null until then. */
+  firstNameOf?: (id: string) => string | null;
   /**
    * Per-cell flags, read at render time from the store below (cellFlags). They are not part of
    * the context's identity: a cell that shows one reads it with useCellFlags, so an unlock
@@ -240,14 +244,17 @@ export function earnsNow(me: Me, t: FactRef): boolean {
   return !(pickLimited(t) && me.sellEarnLeft === 0);
 }
 
+/** What adding this fact earns right now: an email or phone CONTACT_EARN, any other 1, and never more than is left of today's cap. */
+export const addEarns = (me: Me, t: { field: string }) => Math.max(0, Math.min(earnsOf(t.field), me.earnCap - me.earned24h));
+
 /** The "+ Add" button on an empty fact. Its name says what it adds and that it earns. */
-function AddBtn({ label, what, earn, onAdd }: { label: string; what: string; earn: boolean; onAdd: () => void }) {
+function AddBtn({ label, what, earn, onAdd }: { label: string; what: string; earn: number; onAdd: () => void }) {
   return (
-    <button type="button" className="add" aria-label={`Add ${what}${earn ? ", earns 1 credit" : ""}`} onClick={(e) => (e.stopPropagation(), onAdd())}>
+    <button type="button" className="add" aria-label={`Add ${what}${earn ? `, earns ${plural(earn, "credit")}` : ""}`} onClick={(e) => (e.stopPropagation(), onAdd())}>
       + {label}
-      {earn && (
+      {earn > 0 && (
         <span className="plus1" aria-hidden>
-          +1
+          +{earn}
         </span>
       )}
     </button>
@@ -265,7 +272,7 @@ export function EditPill({ fact, label, onPick }: { fact: FactRef; label?: strin
       <AddBtn
         label={label ?? (f ? shortLabel(f) : fact.field)}
         what={factWhat(fact)}
-        earn={earnsNow(ui.me, fact)}
+        earn={earnsNow(ui.me, fact) ? addEarns(ui.me, fact) : 0}
         onAdd={() => {
           if (!ref.current) return;
           onPick?.();
@@ -327,8 +334,8 @@ export const owedText = (owed: number) => owedLine(owed) ?? "";
 
 /**
  * Shown instead of spending at 0 credits (the server's "You're out of credits" refusal, never
- * the first-day unlock limit). It names the fact the member tapped and the quickest way to earn
- * a credit for it: their own seats when something is missing there, else finding a seat they
+ * the first-day unlock limit). Its title names what the member tapped and its price ("Tom's email needs 3 credits"), one line says
+ * what they have and what is missing, then the buttons. The quickest way to earn, behind "How this works": their own seats when something is missing there, else finding a seat they
  * held (the search on Your seats, up to ~12 credits a seat), then an invite with its message
  * ready to send, then facts on this company if they know it. Your seats offers the way back to
  * this fact once they have a credit (wallBack). A popover on desktop, a sheet on phones.
@@ -341,13 +348,15 @@ export function ZeroCredits({ anchor, id, onClose, need = 1 }: { anchor: HTMLEle
   const one = ui.seats.n === 1;
   const owed = ui.me.owed ?? 0;
   const phone = ui.layout === "phone";
-  const short = Math.max(1, need - Math.max(0, ui.me.credits));
-  const title = ui.me.credits > 0 && need > ui.me.credits ? `This needs ${need} credits` : "You're out of credits";
-  const aCredit = short === 1 ? (ui.me.credits > 0 ? "one more credit" : "a credit") : `${short} credits`;
+  const short = Math.max(1, need - Math.max(0, ui.me.credits) + owed);
   const [inviting, setInviting] = useState(false);
   // The lock that was tapped is its cell (a record's "Unlock company" button has none: the company).
   const [key] = useState(() => anchor.closest("[data-cell]")?.getAttribute("data-cell") ?? null);
+  // Named: "Tom's email needs 3 credits". The company, or a fact with no short name, says so.
   const what = tappedWhat(key);
+  const who = ui.firstNameOf?.(id);
+  const subject = /^their /.test(what) && who ? what.replace(/^their/, `${who}'s`) : /^(their|this) \S+( \S+)?$/.test(what) ? what : "this fact";
+  const title = `${subject[0].toUpperCase()}${subject.slice(1)} needs ${plural(need, "credit")}`;
   const toSeats = (search: boolean) => () => {
     wallBack.set({ id, key, search });
     onClose();
@@ -371,13 +380,16 @@ export function ZeroCredits({ anchor, id, onClose, need = 1 }: { anchor: HTMLEle
     );
   const held = (ui.seats.held ?? 0) > 0 ? ` ${HELD_WORDS}` : "";
   ways.push({ label: `Invite a fractional. ${INVITE_EARN}`, go: () => setInviting(true) });
-  const lead = earn.capped
-    ? `To see ${what}, you need ${aCredit}. You've earned today's ${ui.me.earnCap}, and you can earn again ${atTime(ui.me.earnResetsAt)}.`
+  const have = owed > 0 ? `You owe ${owed}.` : `You have ${Math.max(0, ui.me.credits)}.`;
+  const line = earn.capped ? `${have} You can earn again ${atTime(ui.me.earnResetsAt)}.` : `${have} Earn ${short} more to unlock it.`;
+  // How to earn them, behind "How this works" (short cards: a title, one line, the buttons).
+  const how = earn.capped
+    ? `You've earned today's ${ui.me.earnCap} credits.`
     : ui.seats.missing > 0
-      ? `To see ${what}, earn ${aCredit} first. ${plural(ui.seats.missing, "thing is", "things are")} still missing on your ${one ? "seat" : "seats"}, and each one you add earns a credit.${held}`
+      ? `${plural(ui.seats.missing, "thing is", "things are")} still missing on your ${one ? "seat" : "seats"}, and each one you add earns credits.${held}`
       : known
-        ? `To see ${what}, earn ${aCredit} first. Add a missing fact at a company you've opened: each one earns a credit now.${held}`
-        : `To see ${what}, earn ${aCredit} first. Find ${ui.seats.n > 0 ? "another seat" : "a seat"} you held and claim it. Each answer you add there earns a credit, ${SEAT_YIELD}.${held}`;
+        ? `Add a missing fact at a company you've opened. Each one earns credits now.${held}`
+        : `Find ${ui.seats.n > 0 ? "another seat" : "a seat"} you held and claim it. Each answer you add there earns credits, ${SEAT_YIELD}.${held}`;
   const pills = facts.length > 0 && !inviting && (
     <>
       <p className="tp-small muted">If you know this company, add one of these.</p>
@@ -391,8 +403,7 @@ export function ZeroCredits({ anchor, id, onClose, need = 1 }: { anchor: HTMLEle
   );
   const body = (
     <>
-      <p className="tp-zero-t">{lead}</p>
-      {owed > 0 && <p className="tp-small">{owedText(owed)}</p>}
+      <p className="tp-zero-t">{line}</p>
       {inviting ? (
         <>
           <InvitePanel fn={ui.me.function} code={ui.me.inviteCode} />
@@ -410,6 +421,10 @@ export function ZeroCredits({ anchor, id, onClose, need = 1 }: { anchor: HTMLEle
         </>
       )}
       {pills}
+      <HowThis>
+        <p>{how}</p>
+        {owed > 0 && <p>{owedText(owed)}</p>}
+      </HowThis>
     </>
   );
   if (phone)
@@ -433,8 +448,8 @@ export function ZeroCredits({ anchor, id, onClose, need = 1 }: { anchor: HTMLEle
  * is added to the label where one lock stands for more ("Unlock company"). At the day's unlock
  * limit (Me.unlocksLeft 0, credits left) it reads "Unlocks again tomorrow".
  */
-/** What a lock costs: a company is COMPANY_PRICE, any other fact 1 credit. */
-export const lockCost = (t: { field: string }) => (t.field === "identity" ? COMPANY_PRICE : 1);
+/** What a lock costs: a company is COMPANY_PRICE, an email or phone CONTACT_PRICE, any other fact 1 credit. */
+export const lockCost = (t: { field: string }) => priceOf(t.field);
 /** A lock's price: "1 credit", "2 credits", and the free company of the day "free · 1 left today". */
 const creditsSay = (n: number) => (n === 0 ? "free · 1 left today" : n === 1 ? "1 credit" : `${n} credits`);
 /** Short of a lock's price: "Get 1 credit", "Get 2 credits". It opens the three ways to get them (GetCredits). */
@@ -522,6 +537,85 @@ function Lock({
         </>
       )}
     </button>
+  );
+}
+
+/** "Added by Merlin", "Added by a fractional": where a locked email or phone came from, small under its row's label, short enough for one line beside the button (its tooltip has the month). Null for anything else. */
+export const contactSource = (t: { entity: string; field: string }, cell: Cell | undefined): string | null =>
+  cell?.s === "locked" && t.entity === "contact" && isContactDetail(t.field) ? (!cell.from ? "Added by a fractional" : cell.from === "pattern" ? lockSource(cell) : "Added by Merlin") : null;
+
+/**
+ * The one button for a locked email or phone, everywhere one is (owner, Dec 23, 2026): the list card, People, the company page, the
+ * person bubble, the note and the tables. The same component as People's "Add a person" (CreditButton): a "3 credits" pill, then
+ * "Unlock", or "Unlock email" where no label beside it says which. With too few credits it looks the same, and the tap says so and
+ * opens the ways to get more. Merlin asks before it spends.
+ */
+export function ContactUnlock({
+  id,
+  field,
+  who,
+  named,
+  at,
+  cell,
+  boxRef,
+  onTap,
+}: {
+  id: string;
+  field: "email" | "phone";
+  /** Their first name, for the button's spoken name. */
+  who?: string | null;
+  /** Nothing beside it says "Email" or "Phone": the button does ("Unlock email"). */
+  named?: boolean;
+  /** The company, where the row does not say it. */
+  at?: string;
+  cell?: Cell;
+  boxRef?: RefObject<HTMLSpanElement | null>;
+  onTap?: () => void;
+}) {
+  // In a row or cell its own Ui; the note and the ways in can render outside one.
+  const cellUi = useContext(CellUiCtx);
+  const full = useUiMaybe();
+  const ui = (cellUi ?? full)!;
+  const own = useRef<HTMLSpanElement>(null);
+  const ref = boxRef ?? own;
+  const [zero, setZero] = useState(false);
+  const k = cellKey(id, field);
+  const flags = useCellFlags(k);
+  const credits = ui.me.credits;
+  // Enough credits came in while the ways to get them were open: they close.
+  useEffect(() => {
+    if (credits >= CONTACT_PRICE) setZero(false);
+  }, [credits]);
+  const broke = credits < CONTACT_PRICE;
+  const later = !broke && ui.me.unlocksLeft === 0;
+  const price = plural(CONTACT_PRICE, "credit");
+  const first = who || ui.firstNameOf?.(id);
+  const what = first ? `${first}'s ${field}` : `this ${field}${at ? ` at ${at}` : ""}`;
+  const source = cell?.s === "locked" ? lockSource(cell) : "";
+  const say = later ? "You've used today's opens. Opens again tomorrow" : `Unlock ${what} for ${price}`;
+  const word = field === "email" ? "Unlock email" : "Unlock phone";
+  return (
+    <span className="tp-cell cu" data-cell={k} ref={ref}>
+      <CreditButton
+        cost={later ? null : CONTACT_PRICE}
+        className="cu-btn"
+        data-contact-unlock={field}
+        disabled={flags.busy}
+        aria-busy={flags.busy}
+        aria-label={flags.busy ? word : say}
+        title={`${say}.${source ? ` ${source}.` : ""}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onTap?.();
+          if (!broke) return void ui.unlock({ entity: "contact", id, field }, { onWall: () => setZero(true) });
+          sendSignal("wall", field);
+          setZero(true);
+        }}
+      >
+        {flags.busy ? "Unlocking" : later ? "Opens tomorrow" : named ? word : "Unlock"}
+      </CreditButton>
+      {zero && ref.current && <ZeroCredits anchor={ref.current} id={id} need={CONTACT_PRICE} onClose={() => setZero(false)} />}
+    </span>
   );
 }
 
@@ -627,6 +721,8 @@ export function FactCell({
         </span>
       );
     case "locked": {
+      // An email or phone: the one clean button (ContactUnlock). Where it came from sits under the row's label (contactSource).
+      if (t.entity === "contact" && isContactDetail(t.field)) return <ContactUnlock id={t.id} field={t.field as "email" | "phone"} at={at} cell={cell} boxRef={ref} onTap={() => (refocus.current = !!ref.current?.contains(document.activeElement))} />;
       // No rates on Free (owner decision, Dec 16, 2026): never a price, one short tag where the rate would be.
       if (cell.pro)
         return (
@@ -703,7 +799,7 @@ export function FactCell({
         );
       return (
         <span className={cls} data-cell={k} ref={ref}>
-          <AddBtn label={addLabel} what={at ? `${factWhat(t)} at ${at}` : factWhat(t)} earn={earnsNow(ui.me, t)} onAdd={() => ref.current && ui.edit(ref.current, t)} />
+          <AddBtn label={addLabel} what={at ? `${factWhat(t)} at ${at}` : factWhat(t)} earn={earnsNow(ui.me, t) ? addEarns(ui.me, t) : 0} onAdd={() => ref.current && ui.edit(ref.current, t)} />
         </span>
       );
     case "reported": {
@@ -1277,11 +1373,14 @@ export function holdSpend<T>(work: Promise<T>): Promise<T> {
 }
 
 /**
- * The spend button names what the question asks about (fresh-eyes trial-decider-email-3): "See email" for "their email",
- * "See phone" for a phone number, else the page's own word (Open or Unlock).
+ * The spend button names what the question asks about (fresh-eyes trial-decider-email-3): "Unlock email" for "their email",
+ * "Unlock phone" for a phone number, else the page's own word (Open or Unlock).
  */
 export const spendGo = (what: string, fallback: string) =>
-  /^(their|[\w'’.-]+'s) email$/i.test(what.trim()) ? "See email" : /^(their|[\w'’.-]+'s) phone( number)?$/i.test(what.trim()) ? "See phone" : fallback;
+  /^(their|[\w'’.-]+'s) email$/i.test(what.trim()) ? "Unlock email" : /^(their|[\w'’.-]+'s) phone( number)?$/i.test(what.trim()) ? "Unlock phone" : fallback;
+
+/** The question is about one person's email or phone ("Dana's email", "their phone number"). */
+const asksContact = (what: string) => /^Unlock (email|phone)$/.test(spendGo(what, ""));
 
 /** The question before a spend. Mount it once (the top bar does). */
 export function SpendHost() {
@@ -1360,6 +1459,16 @@ export function SpendHost() {
             {x.then ? ` ${x.then}` : null}
           </p>
         </>
+      ) : asksContact(x.what) ? (
+        <>
+          <p className="tp-spend-q" id={`tp-spend-${x.id}`}>
+            Unlock {x.what} for {plural(x.cost, "credit")}?
+          </p>
+          <p className="tp-spend-after">
+            You&apos;ll have <span className="num">{after}</span> left. You can undo for 10 seconds.
+            {x.then ? ` ${x.then}` : null}
+          </p>
+        </>
       ) : (
         <>
           <p className="tp-spend-q" id={`tp-spend-${x.id}`}>
@@ -1382,10 +1491,13 @@ export function SpendHost() {
             <>
               Open for <span className="num">{plural(x.cost, "credit")}</span>
             </>
+          ) : asksContact(x.what) ? (
+            // The question says the price.
+            (x.go ?? spendGo(x.what, say("Unlock")))
           ) : (
-            <>
+            <span>
               {x.go ?? spendGo(x.what, say("Unlock"))} · <span className="num">{plural(x.cost, "credit")}</span>
-            </>
+            </span>
           )}
         </button>
       </div>
@@ -1912,7 +2024,7 @@ export function FactEditor({
     : capped
       ? "No credit today"
       : earns
-        ? "Earns 1 credit"
+        ? `Earns ${plural(addEarns(ui.me, t), "credit")}`
         : "No credit for this one today";
   const seat = t.entity === "engagement" && t.field === "operator";
   const dirty = !saving && value.trim() !== "" && value.trim() !== (initial ?? "").trim();

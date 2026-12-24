@@ -18,6 +18,7 @@
  *   rowGives    at most two "Add, earn 1 credit" or "Confirm, earn 1 credit" chips for a list row, the
  *               most valuable first, and only where it really earns now.
  */
+import { CONTACT_PRICE, earnsOf } from "@/lib/priceWords";
 import { PROVE_HEAD } from "@/lib/confirmWords";
 import { junkContact } from "@/lib/junkContact";
 import type { Cell, Me, PersonRec } from "@/lib/tableTypes";
@@ -26,7 +27,7 @@ import { fieldDef } from "@/lib/tableFields";
 
 /** The company pick-list answers that earn 5 a day (lib/table.ts SELL_FIELDS, app/post/ui.tsx PICK_LIMITED). */
 export const PICK_FIELDS = ["sellsTo", "customerSize", "industry", "employees", "revenue", "businessModel", "motion", "dealSize", "salesCycle", "ownership"];
-/** A person's details that open after their name (1 credit each). */
+/** A person's details that open after their name. */
 export const PERSON_DETAIL_FIELDS = ["email", "phone", "linkedin"] as const;
 
 export type EarnMe = Pick<Me, "earned24h" | "earnCap" | "earnResetsAt" | "sellEarnLeft" | "waitCos">;
@@ -49,8 +50,9 @@ export interface EarnAmt {
   credits: number;
   later?: boolean;
 }
-/** The amount an earn chip pays, from the server's rule (earnOf): 1 credit, now or once it's checked. */
-export const earnAmt = (earn: Earn | null | undefined): EarnAmt | null => (earn ? { credits: 1, later: earn === "later" } : null);
+/** The amount an earn chip pays, from the server's rule (earnOf): now or once it's checked. `field`: the missing fact being added (an email or phone CONTACT_EARN); left out, a confirmation, 1. `me`: with less than that left under the day's cap, it pays what is left. */
+export const earnAmt = (earn: Earn | null | undefined, field?: string, me?: Pick<Me, "earned24h" | "earnCap">): EarnAmt | null =>
+  (earn ? { credits: Math.min(field ? earnsOf(field) : 1, earn === "credit" && me ? Math.max(1, me.earnCap - me.earned24h) : Infinity), later: earn === "later" } : null);
 /** "1 credit", "3 credits". */
 export const creditsWord = (n: number) => `${n} ${n === 1 ? "credit" : "credits"}`;
 /** The reward said aloud: "plus 1 credit", "plus 1 credit once it's checked"; "" when the tap earns nothing. */
@@ -198,8 +200,8 @@ const contactOf = (cell: Cell | undefined, named: boolean, coLocked: boolean, ea
   return { k: "none" };
 };
 
-/** An email or phone shows with no Confirm: confirming earns only blind (perform "proveContact"). */
-const noConfirm = (c: Contact): Contact => (c.k === "value" ? { k: "value", v: c.v, ...(c.vat ? { vat: c.vat } : {}) } : c);
+/** An email or phone: locked at its own price, and shown with no Confirm (confirming earns only blind, perform "proveContact"). */
+const noConfirm = (c: Contact): Contact => (c.k === "value" ? { k: "value", v: c.v, ...(c.vat ? { vat: c.vat } : {}) } : c.k === "locked" ? { ...c, price: CONTACT_PRICE } : c);
 
 /** What the shared person card shows. */
 export function cardOf(x: CardIn): Card {
@@ -455,7 +457,7 @@ export function contactSub(s: ContactState, first: string | null): string {
   if (s.k === "unlock" && s.via === "self" && s.prove) return "";
   if (s.k === "unlock")
     return s.via === "self"
-      ? `It's on Merlin. ${s.price ?? 1} credit opens it. Merlin asks before it spends.`
+      ? `It's on Merlin. ${creditsWord(s.price ?? CONTACT_PRICE)} to open it. Merlin asks before it spends.`
       : s.via === "name"
         ? `It's on Merlin and opens after ${who}'s name: 1 credit opens their name and title first.`
         : "It's on Merlin. Nothing is spent until you say yes.";
@@ -509,7 +511,7 @@ export interface WhyIn {
   /** A fractional in the member's function would report to them, and why (coIntel reportLine). */
   reportsTo?: { role: string; why: string | null } | null;
   /** A fellow fractional who held a seat there, in words ("who was their fractional CTO until 2026"). */
-  seat?: { what: string; active: boolean; member: boolean } | null;
+  seat?: { what: string; active: boolean; undated?: boolean; member: boolean } | null;
   /** A fellow member on Merlin. */
   member?: boolean;
 }
@@ -520,6 +522,8 @@ export function whyTheyMatter(x: WhyIn): string[] {
   if (x.known) out.push(`A warm path in: you know them${x.known.why ? ` (${x.known.why.replace(/\.$/, "")})` : ""}.`);
   // In the seat now: a peer, never a way to who decides (lib/paths/ties.ts).
   if (x.seat?.active) out.push(`A fellow fractional, their ${x.seat.what} now${x.seat.member ? ", and on Merlin" : ""}. You can help each other.`);
+  // No dates on their seat (lib/seatNow.ts): they may still be there, so a peer too.
+  else if (x.seat?.undated) out.push(`A fellow fractional, once their ${x.seat.what}${x.seat.member ? ", and on Merlin" : ""}. You can help each other.`);
   else if (x.seat) out.push(`A warm path in: a fellow fractional, once their ${x.seat.what}. They may know who decides and how the company buys${x.seat.member ? ", and they're on Merlin" : ""}.`);
   if (x.reportsTo) out.push(`A direct path in: a ${x.reportsTo.role} here would report to them${x.reportsTo.why ? ` (${x.reportsTo.why})` : ""}.`);
   const rel = (x.rel ?? "").toLowerCase();

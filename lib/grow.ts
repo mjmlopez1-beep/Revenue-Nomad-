@@ -9,7 +9,9 @@
  *   GET ?grow=offer                  whether that screen should open by itself (new contacts since last time)
  *   GET ?grow=map | ?grow=tile       Your map, and Home's tile
  *   POST grow.invite                 one invite: Merlin sends it ("<Inviter> via Merlin"), or the member does
+ *   POST grow.fix                    "Wrong email?": the same invite again to the right address, once per person
  *   POST grow.inviteMany             the ones the member picked on the invite screen (up to MANY_DAILY a day)
+ *   POST grow.connect, connectNo     Connect with a member, on Merlin only (lib/connectAsk.ts)
  *   POST grow.offerSeen              the screen was seen or skipped: it doesn't open by itself again until new contacts
  *   growTick                         the scheduler's look: joins, the day-5 reminders, day-8 closes, the queue,
  *                                    the mutual sweep (Flow 2) and the map's bell
@@ -23,20 +25,20 @@
 import { createHash, randomBytes } from "crypto";
 import { fitOrder, practiceFit } from "./idealClient";
 import { INVITE_BONUS, inviteBonusDue, inviteBonusRef, podHead } from "./day1";
-import { ActionError, inviteCode, loadSeed, loadState, memberByToken, normName, podFor, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { ActionError, perform, inviteCode, loadSeed, loadState, memberByToken, normName, podFor, fractionalInternals as F, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { emailEnabled, sendEmail, type SendOpts } from "./email";
 import { publicBase } from "./links";
 import { ownTitle } from "./memberName";
 import { clientKinds } from "./partners";
 import { REFERRAL_BONUS, functionOf } from "./tableFields";
-import { looksLikeTestAccount, threadOfConv } from "./peersCore";
-import type { StoredConversation } from "./messageState";
+import { looksLikeTestAccount } from "./peersCore";
 import type { FractionalRecFull } from "./tableTypes";
 import { networkOn, type MemberNetwork } from "./google/types";
 import { acceptWords, connectEmail, inviteEmail, knownEmail, podEmail, remindEmail } from "./growMail";
 import { connectAskWords, connectDraft, connectLimit, connectStage, connectSubject, connectWhy, type ConnectFrom, type ConnectStage } from "./connectCore";
 import { landingOn } from "./landing";
-import { hiddenMember, isTest, linksOf, madeUp, pairOk } from "./paths/links";
+import { connectAct, mayKnow } from "./connectAsk";
+import { blockedWith, hiddenMember, isTest, linksOf, madeUp, pairOk } from "./paths/links";
 import { warmLayersOf } from "./paths/layers";
 import { foundFor } from "./paths";
 import { tieToPeer } from "./paths/find";
@@ -44,9 +46,11 @@ import { contactEvidence, tieCmp, tieView, type TieGrade } from "./paths/tieLabe
 import type { Evidence } from "./paths/rank";
 import type { CoLayer } from "./paths/layers";
 import { worldOf } from "./paths/world";
-import { inCalifornia } from "./california";
-import { matchesQuery, mergePeople, rankCandidates, type Candidate, type Merged, type Skip } from "./growCandidates";
-import { minePeople, type KnownMember, type SourcesHave } from "./growMine";
+import { STARTER_BY } from "./starter/types";
+import { inCalifornia, nameMayShow, type PersonPlace } from "./california";
+import { matchesQuery, mergePeople, rankCandidates, type Candidate, type Merged, type OwnMail, type Skip } from "./growCandidates";
+import { linkedinGo, type LinkedInGo } from "./linkedinLink";
+import { memberOfRecord, memberSeen, minePeople, type KnownMember, type MemberSeen, type SourcesHave } from "./growMine";
 import {
   CAP_KINDS, MANY_DAILY, ONE_DAILY, REINVITE_DAYS, INVITE_OPEN_DAYS,
   MAP_FACES, MAP_FACE_POOL, MAP_FRESH_DAYS, MAP_TARGET_CHIPS, buildMap, mapRotate, mapWindow, capGive, mapCardWords, capRoom, capTake, cleanEmail, closeDue, expOf, favorWords, fnWords, growOf, initialsOf, inviteReason, inviteStage, knownReason, knownWords, lockedAbout, madeToday, mapBellLine, memberGate, remindDue, sentToday, tileWords,
@@ -167,11 +171,23 @@ export interface GrowNote {
   /** The note to copy when the member sends it themselves (their own link goes after it). */
   note: string;
   link: string;
+  /** Where "Message on LinkedIn" goes: their profile, or a people search for their name (lib/linkedinLink.ts). */
+  linkedin?: LinkedInGo;
+  /** Their addresses in the member's own sources, the most recent contact first: only when there are several, to pick from. */
+  mails?: OwnMail[];
+  /** Addresses in the member's own sources that may be theirs ("pat@" for Pat Lee): asked, never used by themselves. */
+  maybe?: string[];
+  /**
+   * No address anywhere and the member is asked for one: what happens to it. True: it goes on Merlin's record of them, where
+   * other members can unlock it, as "Add it" does, and `earns` credits are paid for it now. False: used for this invite only.
+   */
+  shares?: boolean;
+  earns?: number;
   /**
    * A typed address that belongs to someone on Merlin already (the Invite a fractional sheet): who, as this member may
    * see their name, so the sheet offers Connect instead of an invite. Never the address of anyone else.
    */
-  member?: { id: string; name: string; first: string; connected?: true; thread?: { id: string; words: string } };
+  member?: MemberSeen;
   /**
    * Connect (a fractional's card or seat, lib/connectCore.ts): this member's state with them, where the address came
    * from (never the address), Merlin asking for one when it has none, why they'd connect, and the email's subject.
@@ -191,7 +207,7 @@ export interface GrowNote {
   };
 }
 
-type Target = { name: string | null; email: string | null; path: string; fn: string | null; seatCos: string[]; tie?: string | null; key?: string; from?: ConnectFrom | null; seats?: string[]; seatId?: string };
+type Target = { name: string | null; email: string | null; /** Where the link the member sends themselves goes. */ path: string; /** Where the emailed link goes, when that is not the same (provenMail). */ mailPath?: string; fn: string | null; seatCos: string[]; tie?: string | null; key?: string; from?: ConnectFrom | null; seats?: string[]; seatId?: string; profile?: string | null; own?: OwnMail[]; maybe?: string[] };
 
 function noteOf(seed: Seed, s: State, me: Member, target: Target, nowMs: number): GrowNote {
   const f = favorFor(seed, s, me, { first: target.name, fn: target.fn, seatCos: target.seatCos });
@@ -207,6 +223,9 @@ function noteOf(seed: Seed, s: State, me: Member, target: Target, nowMs: number)
     mail: { from: w.from, subject: w.subject, title: w.title || null, line: w.line },
     note,
     link: target.path,
+    ...(target.name ? { linkedin: linkedinGo({ link: target.profile, name: target.name }) } : {}),
+    ...((target.own?.length ?? 0) > 1 ? { mails: target.own } : {}),
+    ...(target.maybe?.length ? { maybe: target.maybe } : {}),
   };
   if (target.key) {
     const st = connectStateOf(s, me.id, target.key, nowMs);
@@ -253,13 +272,39 @@ function connectReason(seed: Seed, s: State, me: Member, target: Target, forMemb
 
 const ON_MERLIN = "They're on Merlin already.";
 const OWN_EMAIL = "That's your own email.";
+/** An invite to a member who is out of view for this one: refused without saying why. */
+const NO_INVITE_THERE = "Merlin can't send an invite to that email.";
+/**
+ * An invite that reached someone who is on Merlin already (owner, Dec 23, 2026: "it should just connect them on platform
+ * and not ask for email or send email"). Nothing is sent, kept or earned; the page offers Connect with `member`.
+ */
+export class OnMerlinError extends ActionError {
+  constructor(readonly member: MemberSeen) {
+    super(`${member.name} is on Merlin already.`);
+  }
+}
+/** The member whose own address this is. */
+function memberOfEmail(seed: Seed, s: State, email: string): string | null {
+  if (!memberEmails(seed, s).has(email)) return null;
+  return [...s.members, ...seed.members].find((m) => m.email?.trim().toLowerCase() === email)?.id ?? null;
+}
+/** Every invite asks first: is this address, or this record, a member's? Then no invite, on any path (memberOfEmail, memberOfRecord). */
+function refuseMember(seed: Seed, s: State, me: Member, id: string | null, nowMs: number): void {
+  if (!id || id === me.id) return;
+  const seen = memberSeen(seed, s, me, id, nowMs);
+  if (seen) throw new OnMerlinError(seen);
+  // An account nobody has signed in to yet: said as before. One that is out of view: never given away.
+  if (!T.signedIn(s, T.memberIndex(seed, s), id) && !hiddenMember(s, id) && !blockedWith(s, me.id).has(id)) throw new ActionError(ON_MERLIN);
+  throw new ActionError(NO_INVITE_THERE);
+}
 
 /** Why Merlin won't email this address for this member, or null. */
-function refuseSend(seed: Seed, s: State, me: Member, email: string, nowMs: number, key?: string): string | null {
+function refuseSend(seed: Seed, s: State, me: Member, email: string, nowMs: number, key?: string, /** "Wrong email?": the day's wait doesn't apply, the limit of sends does. */ fix = false): string | null {
   const e = cleanEmail(email);
   if (!e) return "That doesn't look like an email yet, like pat@company.com.";
   if (e === me.email.toLowerCase()) return OWN_EMAIL;
-  if (memberEmails(seed, s).has(e)) return ON_MERLIN;
+  const member = memberOfEmail(seed, s, e);
+  if (member) return hiddenMember(s, member) || blockedWith(s, me.id).has(member) ? NO_INVITE_THERE : ON_MERLIN;
   const g = s.grow;
   const k = mailKey(e);
   if (key && g?.noInvite?.includes(key)) return "They asked not to be invited again.";
@@ -267,8 +312,8 @@ function refuseSend(seed: Seed, s: State, me: Member, email: string, nowMs: numb
   // Connect (owner 2026-12-13, in place of one invite a person in 90 days): this member sends again once every 24 hours,
   // CONNECT_MAX times in all. Said at the moment it applies.
   if (key) {
-    const lim = connectStateOf(s, me.id, key, nowMs).limit;
-    if (lim) return lim;
+    const st = connectStateOf(s, me.id, key, nowMs);
+    if (st.limit && !(fix && st.stage === "pending")) return st.limit;
   }
   if (looksLikeTestAccount({ email: e }, madeUp(seed))) return "That address can't get email.";
   if (!key && g?.invites.some((x) => x.by === me.id && x.to === k && inviteStage(x, nowMs) !== "closed" && inviteStage(x, nowMs) !== "joined" && !x.self)) return "Your invite to them is still open.";
@@ -308,7 +353,7 @@ export async function connectReach(seed: Seed, s: State, me: Member, recs: Fract
       continue;
     }
     const why = refuseSend(seed, s, me, email, nowMs, key);
-    if (why === ON_MERLIN || why === OWN_EMAIL) out.set(id, "none");
+    if (why === ON_MERLIN || why === NO_INVITE_THERE || why === OWN_EMAIL) out.set(id, "none");
     else out.set(id, why || !on ? "copy" : "send");
   }
   return out;
@@ -323,6 +368,31 @@ function memberEmails(seed: Seed, s: State): Set<string> {
   return set;
 }
 
+/**
+ * Whether an address is known to be this person's, not only by a member's word: Merlin's own record of it, one another
+ * member confirmed, or their own account's. A seat's claim link lets whoever holds it join under the seat's name and take
+ * the seats (lib/table.ts activateByToken), so it goes only to such an address, or to one in the inviter's own contacts.
+ * Any other invite opens the join page: the right person is asked "Are these yours?" there, and a stranger gets nothing.
+ */
+function provenMail(seed: Seed, s: State, email: string, seatId: string | undefined): boolean {
+  const e = email.toLowerCase();
+  const g = T.graph(seed, s);
+  const seat = seatId ? g.engagements.get(seatId) : undefined;
+  if (!seat) return false;
+  const idx = T.memberIndex(seed, s);
+  const op = T.valueOf(seat, s, "operator");
+  const holder = op ? T.seatHolder(s, idx, seat.id, op) : null;
+  if (holder?.email?.toLowerCase() === e) return true;
+  for (const p of g.contacts.values()) {
+    if (p.companyId !== seat.companyId) continue;
+    const v = T.valueOf(p, s, "email");
+    if (v?.status !== "live" || v.value.trim().toLowerCase() !== e) continue;
+    if (T.isSystem(v.by) || v.by === STARTER_BY || (s.verifications[`${p.id}.email`] ?? []).some((m) => m !== v.by)) return true;
+  }
+  return false;
+}
+const joinPath = (me: Member) => `/?ref=${inviteCode(me.id)}`;
+
 /** What `who` (a fractional from Home's search, "r:<record>"), `cand` (someone on the map not on Merlin yet) or `email` names, as the invite needs it. */
 async function targetOf(seed: Seed, s: State, me: Member, q: { who?: string | null; email?: string | null; name?: string | null; cand?: string | null; kc?: string | null }, nowMs: number): Promise<(Target & { typed?: string | null; ck?: string }) | null> {
   if (q.kc) {
@@ -331,9 +401,9 @@ async function targetOf(seed: Seed, s: State, me: Member, q: { who?: string | nu
     if (!c) return null;
     if (c.who) {
       const t = await targetOf(seed, s, me, { who: c.who, email: q.email ?? c.email }, nowMs);
-      if (t) return t;
+      if (t) return { ...t, profile: c.linkedin ?? t.profile, own: c.own, maybe: c.maybe };
     }
-    return { name: c.name, email: cleanEmail(q.email) ?? c.email, path: `/?ref=${inviteCode(me.id)}`, fn: functionOf(c.title) === "Other" ? null : functionOf(c.title), seatCos: [] as string[], ck: c.key };
+    return { profile: c.linkedin, own: c.own, maybe: c.maybe, name: c.name, email: cleanEmail(q.email) ?? c.email, path: `/?ref=${inviteCode(me.id)}`, fn: functionOf(c.title) === "Other" ? null : functionOf(c.title), seatCos: [] as string[], ck: c.key };
   }
   if (q.cand) {
     // The map's "Invite Pat to make this path stronger": resolved here, the address never left the server.
@@ -350,7 +420,8 @@ async function targetOf(seed: Seed, s: State, me: Member, q: { who?: string | nu
     const own = cleanEmail(s.grow?.own?.[me.id]?.[hit.key]);
     const email = typed || own || hit.held;
     const from: ConnectFrom | null = typed || own ? "typed" : hit.from;
-    return { name: hit.name, email: email || null, path: hit.path, fn: hit.fn, seatCos: hit.seatCos, tie: hit.tie, key: hit.key, from: email ? from : null, seats: hit.seats, seatId: hit.seatId, typed: typed || null };
+    const sure = !typed && !own && (hit.from === "contacts" || (!!email && provenMail(seed, s, email, hit.seatId)));
+    return { name: hit.name, email: email || null, path: hit.path, ...(sure ? {} : { mailPath: joinPath(me) }), fn: hit.fn, seatCos: hit.seatCos, tie: hit.tie, key: hit.key, from: email ? from : null, seats: hit.seats, seatId: hit.seatId, profile: hit.profile, typed: typed || null };
   }
   const email = cleanEmail(q.email);
   if (!email) return null;
@@ -365,22 +436,16 @@ export async function growNote(token: string | null, q: { who?: string | null; e
   const t = await targetOf(seed, s, me, q, nowMs);
   if (!t) return null;
   const out = noteOf(seed, s, me, t, nowMs);
+  // The member is asked for their address: what adding it does, tried first on a copy that is thrown away.
+  if (!t.email && t.key) Object.assign(out, await shareTry(token, seed, s, t));
   const typed = !q.who && !q.cand ? cleanEmail(q.email) : null;
   if (typed) {
-    const m = [...seed.members, ...s.members].find((x) => x.email && x.email.trim().toLowerCase() === typed && x.id !== me.id && !s.closures?.[x.id]);
-    if (m && !hiddenMember(s, m.id)) {
-      const name = T.memberNameFor(s, m, me.id);
-      // Where the member stands with them, by the directory's own rules: Connected (lib/paths/links.ts), a conversation, or neither.
-      let conv: StoredConversation | undefined;
-      for (const c of s.conversations ?? []) if ((c.a === me.id && c.b === m.id) || (c.b === me.id && c.a === m.id)) if (!conv || convAt(conv) < convAt(c)) conv = c;
-      const t = conv ? threadOfConv(conv, me.id, nowMs) : undefined;
-      out.member = { id: T.pubId(m.id), name, first: name.split(" ")[0] || name, ...(linksOf(seed, s, me).has(m.id) ? { connected: true as const } : {}), ...(t ? { thread: { id: t.id, words: t.words } } : {}) };
-    }
+    const id = memberOfEmail(seed, s, typed);
+    const seen = id ? memberSeen(seed, s, me, id, nowMs) : null;
+    if (seen) out.member = seen;
   }
   return out;
 }
-
-const convAt = (c: { messages: { at: string }[]; createdAt: string }) => c.messages[c.messages.length - 1]?.at ?? c.createdAt;
 
 /* ---------- Flow 1b: the people offered ---------- */
 
@@ -403,7 +468,7 @@ const filesPart = (stamp: string | undefined) => (stamp ? stamp.split("|").slice
 const candId = (memberId: string, key: string) => createHash("sha256").update(`rn-grow-cand:${memberId}:${key}`).digest("base64url").slice(0, 16);
 
 /** A candidate as the server keeps them: the address (the member's own, else none) and their record key stay here. */
-type HeldCandidate = Candidate & { email: string | null; key: string };
+type HeldCandidate = Candidate & { email: string | null; key: string; own: OwnMail[]; maybe: string[] };
 
 /**
  * Whether any member invited this person in the last REINVITE_DAYS (or an older invite is still open). The member's own
@@ -455,13 +520,50 @@ async function candidatesOf(
       byId.set(id, merged.find((m) => m.key === key)!);
       return id;
     },
-    invited: (m) => invited(m),
-    optedOut: (m) => (!!m.email && off.has(mailKey(m.email))) || noInvite.has(m.key),
+    // Any address of theirs that was invited, or asked not to be emailed, counts for the person.
+    invited: (m) => invited(m) || m.own.some((x) => invited({ ...m, email: x.email })),
+    optedOut: (m) => m.own.some((x) => off.has(mailKey(x.email))) || noInvite.has(m.key),
     isTest: (name, email) => looksLikeTestAccount({ name, ...(email ? { email } : {}) }, madeUp(seed)),
   });
   // Members found in their sources are offered as "On Merlin, connect" (mined.members), counted with the fractionals they know.
   const found = merged.filter((m) => !m.member).length + mined.members.length;
-  return { list: r.people.map((c) => ({ ...c, email: byId.get(c.id)?.email ?? null, key: byId.get(c.id)?.key ?? c.id })), found, skipped: r.skipped, members: mined.members, have: mined.have };
+  // An address the member typed for them before is theirs, and is used first.
+  const typed = g?.own?.[me.id] ?? {};
+  const kept = r.people.map((c): HeldCandidate => {
+    const m = byId.get(c.id);
+    const key = m?.key ?? c.id;
+    return { ...c, email: cleanEmail(typed[key]) || (m?.email ?? null), key, own: m?.own ?? [], maybe: m?.maybe ?? [] };
+  });
+  // A box only for someone an email can really go to: on Merlin's record with no address anywhere is asked for one.
+  const { heldAmong } = await import("./peers");
+  const held = heldAmong(seed, s, me, new Set(kept.filter((c) => c.who && !c.email).map((c) => c.who!)), nowMs);
+  const list = kept.map((c) => ({ ...c, reach: c.email || (c.who && held.has(c.who)) ? ("email" as const) : c.linkedin ? ("linkedin" as const) : ("none" as const) }));
+  return { list, found, skipped: r.skipped, members: mined.members, have: mined.have };
+}
+
+/**
+ * Rows of the invite list whose person is a member now, by row id: someone who joined after the list was drawn. Matched on
+ * their address, their profile link or their record in the member's own sources, never on a name.
+ */
+async function joinedAmong(seed: Seed, s: State, me: Member, ids: readonly string[], nowMs: number): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const want = new Set(ids.filter((x) => typeof x === "string").slice(0, 5000));
+  if (!want.size) return out;
+  const mined = await minePeople(seed, s, me, nowMs, { granola: true });
+  const { groups } = F.personIndex(F.viewGraph(seed, s), s);
+  const put = (key: string, member: string) => {
+    const id = candId(me.id, key);
+    if (want.has(id)) out.set(id, member);
+  };
+  const seats = new Map<string, string[]>();
+  for (const x of groups) if (x.member) seats.set(x.member, x.seats);
+  for (const x of mined.people) {
+    if (!x.member) continue;
+    if (x.email) put(`e:${x.email.trim().toLowerCase()}`, x.member);
+    if (x.slug) put(`u:${x.slug.toLowerCase()}`, x.member);
+    for (const seat of seats.get(x.member) ?? []) put(`r:${F.recordId(null, [seat])}`, x.member);
+  }
+  return out;
 }
 
 /** GET ?grow=known: Invite the fractionals you know. */
@@ -497,7 +599,7 @@ export async function knownInvite(token: string | null, nowMs = Date.now(), q: {
   const people = c.list
     .filter((x) => matchesQuery(x, x.email, text))
     .slice(0, limit)
-    .map(({ email: _e, key: _k, ...x }) => x); // eslint-disable-line @typescript-eslint/no-unused-vars
+    .map(({ email: _e, key: _k, own: _o, maybe: _m, ...x }) => x); // eslint-disable-line @typescript-eslint/no-unused-vars
   const room = Math.max(0, MANY_DAILY - madeToday(s.grow?.invites ?? [], me.id, "contacts", nowMs));
   const members = text ? c.members.filter((m) => matchesQuery({ name: m.name, title: m.title, why: [] }, null, text)) : c.members;
   return { people, room, onMerlin: linksOf(seed, s, me).size, sources: !!stampOf(s, me.id), canSend: emailEnabled(), members, have: c.have, found: c.found, skipped: c.skipped, total: c.list.length };
@@ -517,9 +619,28 @@ export async function growOffer(token: string | null, nowMs = Date.now()): Promi
 /* ---------- the actions ---------- */
 
 type GrowAction =
-  | { type: "grow.invite"; who?: string; email?: string; name?: string; cand?: string; kc?: string; how?: "send" | "copy" | "linkedin" | "gmail"; note?: string }
-  | { type: "grow.inviteMany"; ids: string[] | "all" }
+  | { type: "grow.invite"; who?: string; email?: string; name?: string; cand?: string; kc?: string; how?: "send" | "copy" | "linkedin" | "gmail"; note?: string; share?: boolean }
+  /** `mails`: the address the member picked or typed for someone, by id. `share`: add the typed one to Merlin's record (the screen said so). */
+  | { type: "grow.inviteMany"; ids: string[] | "all"; mails?: Record<string, string>; one?: boolean; share?: boolean }
+  | { type: "grow.fix"; id: string; email: string }
+  | { type: "grow.connect"; member: string }
+  | { type: "grow.connectNo"; member: string }
   | { type: "grow.offerSeen" };
+/** What a tap answers. `fix`: the address was typed, so "Wrong email?" can correct it (once). `fixed`: what became of the saved one. */
+export interface GrowDone {
+  message: string;
+  sent?: number;
+  waiting?: number;
+  id?: string;
+  noAddress?: number;
+  bonus?: number;
+  saved?: boolean;
+  earned?: number;
+  members?: MemberSeen[];
+  fix?: true;
+  fixed?: "corrected" | "review";
+  connect?: "asked" | "connected";
+}
 
 interface Outgoing {
   inv: string;
@@ -535,10 +656,56 @@ function inviteMailOf(seed: Seed, s: State, me: Member, inv: MailInvite, base: s
   return { mail: inviteEmail({ ...fav, link, stopUrl }), stop: stopUrl };
 }
 
-export async function performGrow(token: string | null, raw: { type: string } & Record<string, unknown>, origin?: string): Promise<{ message: string; sent?: number; waiting?: number; id?: string; noAddress?: number; bonus?: number }> {
+/* ---------- an address the member typed, on Merlin's record ---------- */
+
+type ShareOf = Pick<Target, "key" | "name" | "seatId">;
+/**
+ * The person on Merlin's record the member tapped (never found by their name), as the action "Add a person" takes them:
+ * their seat's company and seat, their name as it is on the seat, and the address. perform() keeps its own rules (a company the
+ * member can't open, the day's caps, an address already there); someone who took their name off, or is never named, isn't added.
+ */
+function shareAction(seed: Seed, s: State, t: ShareOf, email: string) {
+  const g = T.graph(seed, s);
+  const e = t.seatId ? g.engagements.get(t.seatId) : undefined;
+  if (!t.key || !t.name || !e || s.names?.removed?.[e.id] || T.leaderOff(s, e.companyId, t.name) || s.grow?.noInvite?.includes(t.key)) return null;
+  const op = T.valueOf(e, s, "operator");
+  if (!op || !nameMayShow(op as PersonPlace)) return null;
+  return { type: "addPerson" as const, companyId: T.pubId(e.companyId), engagementId: T.pubId(e.id), person: { name: t.name, email } };
+}
+/** What adding their address would do, without doing it. The address tried is made up and never kept. */
+async function shareTry(token: string | null, seed: Seed, s: State, t: ShareOf): Promise<{ shares: boolean; earns: number }> {
+  const act = shareAction(seed, s, t, TRY_MAIL);
+  if (!act) return { shares: false, earns: 0 };
+  try {
+    const r = await perform(token, act, undefined, { dryRun: true });
+    return { shares: true, earns: Math.max(0, -(r.spent ?? 0)) };
+  } catch {
+    return { shares: false, earns: 0 };
+  }
+}
+const TRY_MAIL = "someone@merlin-tries-this.com";
+/** Add it, after the invite went: whether it was, and the credits really paid. A refusal leaves the invite as it is. */
+async function shareMail(token: string | null, t: ShareOf, email: string, origin?: string): Promise<{ saved?: true; earned?: number }> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  const act = me && shareAction(seed, s, t, email);
+  if (!me || !act) return {};
+  const paid = (x: State) => x.ledger.reduce((n, l) => (l.memberId === me.id && l.reason === "fill" ? n + l.delta : n), 0);
+  const before = paid(s);
+  try {
+    await perform(token, act, origin);
+  } catch {
+    return {};
+  }
+  const earned = paid(await loadState()) - before;
+  return { saved: true, ...(earned > 0 ? { earned } : {}) };
+}
+
+export async function performGrow(token: string | null, raw: { type: string } & Record<string, unknown>, origin?: string): Promise<GrowDone> {
   const a = raw as unknown as GrowAction;
   const base = baseUrl(origin);
   const nowMs = Date.now();
+  if (a.type === "grow.connect" || a.type === "grow.connectNo") return connectAct(token, a.type === "grow.connect", String(a.member ?? "").slice(0, 40), nowMs);
   if (a.type === "grow.offerSeen") {
     await T.mutate((s, seed) => {
       const me = memberByToken(seed, token, s);
@@ -547,6 +714,10 @@ export async function performGrow(token: string | null, raw: { type: string } & 
     });
     return { message: "" };
   }
+  // One person from the member's network list: the same send as the ticked ones (its daily room, 90 days, opt-outs and bonus),
+  // with every refusal said at once.
+  if (a.type === "grow.invite" && a.kc && (a.how ?? "send") === "send")
+    return performGrow(token, { type: "grow.inviteMany", ids: [a.kc], one: true, share: a.share === true, ...(typeof a.email === "string" ? { mails: { [a.kc]: a.email } } : {}) }, origin);
   if (a.type === "grow.invite") {
     // The person is read outside the write (it reads the member's contacts), then the invite is kept inside it.
     const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
@@ -554,12 +725,18 @@ export async function performGrow(token: string | null, raw: { type: string } & 
     if (!me0) throw new ActionError(SIGNED_OUT);
     // Connect: an email the member typed is checked before anything else, in words they can act on.
     if (a.who && typeof a.email === "string" && a.email.trim() && !cleanEmail(a.email)) throw new ActionError("That doesn't look like an email yet, like pat@company.com.");
+    // On Merlin already, by the address typed, the record tapped, or the row of someone who joined since the list was drawn.
+    if (a.who) refuseMember(seed0, s0, me0, memberOfRecord(seed0, s0, String(a.who).slice(0, 80)), nowMs);
+    const typedTo = cleanEmail(a.email);
+    if (typedTo && !a.kc) refuseMember(seed0, s0, me0, memberOfEmail(seed0, s0, typedTo), nowMs);
+    if (a.kc) refuseMember(seed0, s0, me0, (await joinedAmong(seed0, s0, me0, [a.kc], nowMs)).get(a.kc) ?? null, nowMs);
     const t = await targetOf(seed0, s0, me0, { who: a.who ?? null, email: a.email ?? null, name: a.name ?? null, cand: a.cand ?? null, kc: a.kc ?? null }, nowMs);
     if (!t) throw new ActionError(a.cand ? "Merlin can't invite them from here now. Refresh your map." : a.kc ? "Merlin can't invite them from here now. Refresh the list." : a.who ? "That fractional can't be invited from here." : "That doesn't look like an email yet, like pat@company.com.");
+    if (!t.email || !typedTo) refuseMember(seed0, s0, me0, t.email ? memberOfEmail(seed0, s0, t.email.toLowerCase()) : null, nowMs);
     const how = a.how ?? "send";
     const fav = favorFor(seed0, s0, me0, { first: t.name, fn: t.fn, seatCos: t.seatCos });
     const reason = t.key ? connectReason(seed0, s0, me0, t, false) : null;
-    const out = await T.mutate((s, seed): { message: string; send?: Outgoing; id: string } => {
+    const out = await T.mutate((s, seed): { message: string; send?: Outgoing; id: string; fix?: true } => {
       const me = memberByToken(seed, token, s);
       if (!me) throw new ActionError(SIGNED_OUT);
       const g = growOf(s);
@@ -603,8 +780,9 @@ export async function performGrow(token: string | null, raw: { type: string } & 
         ...(t.name ? { name: t.name } : {}),
         src: "one",
         at,
-        path: t.path,
+        path: t.mailPath ?? t.path,
         ...conn,
+        ...(t.typed || t.from === "typed" ? { typed: true as const } : {}),
         ...(key && note ? { note } : {}),
       };
       if (!capTake(g, addrKey(t.email), nowMs)) throw new ActionError("Merlin has emailed them enough this week. Copy the note and link, or open your email.");
@@ -616,7 +794,7 @@ export async function performGrow(token: string | null, raw: { type: string } & 
         const link = `${base}/i/${inv.id}`;
         const stop = `${base}/api/grow/stop?i=${encodeURIComponent(inv.id)}`;
         const mail = connectEmail({ inviter: me.name, note: note || connectDraftFor(s, me, first, t.fn, t.tie), reason, link, stopUrl: stop });
-        return { message: `Sent. Merlin emailed ${first} your note.`, send: { inv: inv.id, to: inv.email!, mail, stop }, id: inv.id };
+        return { message: `Sent. Merlin emailed ${first} your note.`, send: { inv: inv.id, to: inv.email!, mail, stop }, id: inv.id, ...(inv.typed ? { fix: true as const } : {}) };
       }
       const { mail, stop } = inviteMailOf(seed, s, me, inv, base, fav);
       return { message: `Sent. Merlin emailed ${first} your invite. It is open for ${INVITE_OPEN_DAYS} days.`, send: { inv: inv.id, to: inv.email!, mail, stop }, id: inv.id };
@@ -624,9 +802,11 @@ export async function performGrow(token: string | null, raw: { type: string } & 
     if (out.send) {
       const ok = await deliver(out.send);
       if (!ok) throw new ActionError("That didn't go out. Copy the note and link, or open your email.");
+      if (a.share === true && t.typed && t.key) return { message: out.message, id: out.id, ...(out.fix ? { fix: true } : {}), ...(await shareMail(token, t, t.typed, origin)) };
     }
-    return { message: out.message, id: out.id };
+    return { message: out.message, id: out.id, ...(out.fix ? { fix: true } : {}) };
   }
+  if (a.type === "grow.fix") return fixMail(token, String(a.id ?? "").slice(0, 64), a.email, origin, nowMs);
   if (a.type === "grow.inviteMany") {
     const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
     const me0 = memberByToken(seed0, token, s0);
@@ -634,45 +814,73 @@ export async function performGrow(token: string | null, raw: { type: string } & 
     if (!emailEnabled()) throw new ActionError("Merlin can't send email right now. Try again later.");
     const all = (await candidatesOf(seed0, s0, me0, nowMs, { granola: true })).list;
     const want = a.ids === "all" ? all : all.filter((c) => (Array.isArray(a.ids) ? a.ids : []).includes(c.id));
-    if (!want.length) throw new ActionError("Tick the people to invite, or tap Invite all.");
+    // Anyone asked for who is on Merlin now is never emailed: left out of a list, or the answer itself for one person.
+    const members = new Map<string, MemberSeen>();
+    const isMember = (id: string | null) => {
+      if (!id || id === me0.id) return false;
+      if (a.one) refuseMember(seed0, s0, me0, id, nowMs);
+      const seen = memberSeen(seed0, s0, me0, id, nowMs);
+      if (seen) members.set(id, seen);
+      return true;
+    };
+    if (Array.isArray(a.ids)) for (const id of (await joinedAmong(seed0, s0, me0, a.ids.filter((x) => !all.some((c) => c.id === x)), nowMs)).values()) isMember(id);
+    if (!want.length && members.size) return { message: "", sent: 0, waiting: 0, noAddress: 0, bonus: 0, members: [...members.values()] };
+    if (!want.length) throw new ActionError(a.one ? "Merlin can't invite them from here now. Refresh the list." : "Tick the people to invite.");
+    const picked = a.mails && typeof a.mails === "object" ? a.mails : {};
     // Each one's address: their own, from the member's sources; for someone on Merlin's record with none, the address
     // Merlin holds for them (as Connect sends it, lib/peers.ts inviteeFor), and their seat's claim link with the member's code.
     const { inviteeFor } = await import("./peers");
-    const go: { c: HeldCandidate; email: string; path: string; rec: string | null }[] = [];
+    const go: { c: HeldCandidate; email: string; path: string; rec: string | null; typed: boolean; said: boolean; hit: NonNullable<ReturnType<typeof inviteeFor>> | null }[] = [];
     let noAddress = 0;
     for (const c of want) {
       let email = c.email;
       let path = `/?ref=${inviteCode(me0.id)}`;
       let rec: string | null = null;
-      if (c.who) {
-        const hit = inviteeFor(seed0, s0, me0, c.who, nowMs);
-        if (!hit) {
-          noAddress++;
-          continue;
-        }
+      const said = typeof picked[c.id] === "string" ? picked[c.id].trim() : "";
+      const first = firstOfName(c.name);
+      // An address the member picked from their own, or typed for this one person. A bad one says so at once.
+      const pick = cleanEmail(said);
+      if (said && !pick) throw new ActionError("That doesn't look like an email yet, like pat@company.com.");
+      const mine = !!pick && (c.own.some((x) => x.email === pick) || c.maybe.includes(pick) || pick === c.email);
+      if (pick && (mine || a.one)) email = pick;
+      const hit = c.who ? inviteeFor(seed0, s0, me0, c.who, nowMs) : null;
+      const theirs = !!email && c.own.some((x) => x.email === email);
+      /** Only the member's word: typed now, or typed for them before. */
+      const word = !!email && !theirs && ((!!pick && !mine) || cleanEmail(s0.grow?.own?.[me0.id]?.[c.key]) === email);
+      if (hit) {
         email ??= hit.held;
-        path = hit.path;
+        // The seat's claim link only to an address that is surely theirs (provenMail).
+        if (theirs || (!word && !!email && (hit.from === "contacts" || provenMail(seed0, s0, email, hit.seatId)))) path = hit.path;
         rec = hit.key;
       }
+      if (email && isMember(memberOfEmail(seed0, s0, email.toLowerCase()))) continue;
+      if (a.one && email) {
+        const why = refuseSend(seed0, s0, me0, email, nowMs, rec ?? undefined);
+        if (why) throw new ActionError(why);
+        if (rec && s0.grow?.noInvite?.includes(rec)) throw new ActionError(`${first} asked not to be invited again.`);
+        if (invitedTest(s0, me0, nowMs)({ email, key: c.key, name: c.name })) throw new ActionError(`${first} got an invite to Merlin lately. Message them on LinkedIn.`);
+      }
       if (!email) noAddress++;
-      else go.push({ c, email, path, rec });
+      else go.push({ c, email, path, rec, hit, typed: !!pick && !mine, said: word });
     }
-    if (!go.length) throw new ActionError(want.length === 1 ? `Merlin has no email for ${firstOfName(want[0].name)}. Invite them on LinkedIn.` : "Merlin has no email for them. Invite them on LinkedIn.");
+    if (!go.length && members.size) return { message: "", sent: 0, waiting: 0, noAddress, bonus: 0, members: [...members.values()] };
+    if (!go.length) throw new ActionError(want.length === 1 ? `Add ${firstOfName(want[0].name)}'s email and Merlin sends it for you.` : "Merlin has no email for them. Add one on each row.");
     // Their words, worked out once per person (their function from their title).
     const favs = new Map(go.map(({ c }) => [c.id, favorFor(seed0, s0, me0, { first: c.name, fn: functionOf(c.title) === "Other" ? null : functionOf(c.title), seatCos: [] })]));
-    const out = await T.mutate((s, seed): { sends: Outgoing[]; waiting: number; bonus: number } => {
+    const out = await T.mutate((s, seed): { sends: Outgoing[]; waiting: number; bonus: number; last: MailInvite | null } => {
       const me = memberByToken(seed, token, s);
       if (!me) throw new ActionError(SIGNED_OUT);
       const g = growOf(s);
       let room = Math.max(0, MANY_DAILY - madeToday(g.invites, me.id, "contacts", nowMs));
       const sends: Outgoing[] = [];
       let waiting = 0;
+      let last: MailInvite | null = null;
       const at = new Date(nowMs).toISOString();
-      for (const { c, email, path, rec } of go) {
+      for (const { c, email, path, rec, typed, said } of go) {
         const k = mailKey(email);
         // Picked twice, invited by the member since the screen was drawn, or someone's invite still open: once only.
-        if (invitedTest(s, me, nowMs)({ email, key: c.key, name: c.name }) || (rec && g.noInvite?.includes(rec)) || g.noMail.includes(k)) continue;
-        const inv: MailInvite = { id: newId(), by: me.id, to: k, email, name: c.name, src: "contacts", at, path, ...(rec ? { rec, nk: nameKeyOf(c.name) } : {}) };
+        if (memberOfEmail(seed, s, email.toLowerCase()) || invitedTest(s, me, nowMs)({ email, key: c.key, name: c.name }) || (rec && g.noInvite?.includes(rec)) || g.noMail.includes(k)) continue;
+        const inv: MailInvite = { id: newId(), by: me.id, to: k, email, name: c.name, src: "contacts", at, path, ...(rec ? { rec, nk: nameKeyOf(c.name) } : {}), ...(said ? { typed: true as const } : {}) };
         if (room > 0 && capTake(g, addrKey(email), nowMs)) {
           inv.sent = at;
           room--;
@@ -684,7 +892,9 @@ export async function performGrow(token: string | null, raw: { type: string } & 
           inv.at = at;
           waiting++;
         }
-        g.invites.push(inv);
+        g.invites.push((last = inv));
+        // A typed address stays the member's own, for this person.
+        if (typed) ((g.own ??= {})[me.id] ??= {})[c.key] = email;
       }
       growOf(s).offer[me.id] = stampOf(s, me.id);
       // Day 1's invite bonus (lib/day1.ts, owner call a): INVITE_BONUS credits once, when INVITE_BONUS_MIN or more distinct
@@ -695,11 +905,20 @@ export async function performGrow(token: string | null, raw: { type: string } & 
         s.ledger.push({ memberId: me.id, delta: INVITE_BONUS, reason: "referral", ref: inviteBonusRef(me.id), at });
         bonus = INVITE_BONUS;
       }
-      return { sends, waiting, bonus };
+      return { sends, waiting, bonus, last };
     });
     let sent = 0;
     for (const x of out.sends) if (await deliver(x)) sent++;
-    return { message: "", sent, waiting: out.waiting, ...(noAddress ? { noAddress } : {}), ...(out.bonus ? { bonus: out.bonus } : {}) };
+    if (a.one) {
+      const x = go[0];
+      const first = firstOfName(x.c.name);
+      if (!out.sends.length && !out.waiting) throw new ActionError(`${first} was invited already.`);
+      const saved = a.share === true && x.typed && x.hit ? await shareMail(token, { key: x.hit.key, name: x.hit.name, seatId: x.hit.seatId }, x.email, origin) : {};
+      // It didn't leave, or today's room is used: it waits, and the scheduler sends it.
+      const waiting = sent ? 0 : 1;
+      return { message: waiting ? `${first}'s invite goes out when there is room, by tomorrow.` : `Sent. Merlin emailed ${first} your invite.`, sent, waiting, ...(out.last ? { id: out.last.id, ...(out.last.typed ? { fix: true as const } : {}) } : {}), ...(out.bonus ? { bonus: out.bonus } : {}), ...saved };
+    }
+    return { message: "", sent, waiting: out.waiting, ...(noAddress ? { noAddress } : {}), ...(out.bonus ? { bonus: out.bonus } : {}), ...(members.size ? { members: [...members.values()] } : {}) };
   }
   throw new ActionError("That isn't something Merlin can do yet. Reload the page and try again.");
 }
@@ -710,8 +929,106 @@ export async function performGrow(token: string | null, raw: { type: string } & 
  * own link doesn't close.
  */
 function connectJoin(s: State, inv: MailInvite): (Member & { at?: string }) | null {
-  if (!inv.collab || !inv.nk) return null;
+  if (!inv.collab || !inv.nk || inv.wrong) return null;
   return s.members.find((x) => x.referredBy === inv.by && x.at >= inv.at && nameKeyOf(x.name) === inv.nk) ?? null;
+}
+
+/* ---------- "Wrong email?" ---------- */
+
+/**
+ * The same invite again, to the right address (owner, Dec 23, 2026). Once per person, only for an address the member typed
+ * and only to a different one, without the day's wait: it counts in the daily room and as one of their CONNECT_MAX sends.
+ * The first one is marked wrong: no reminder, and whoever joins from it is not this person. The fact the first one saved is
+ * corrected with no second credit; when another member unlocked or confirmed it, it goes to review instead.
+ */
+async function fixMail(token: string | null, id: string, raw: unknown, origin: string | undefined, nowMs: number): Promise<GrowDone> {
+  const base = baseUrl(origin);
+  const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
+  const me0 = memberByToken(seed0, token, s0);
+  if (!me0) throw new ActionError(SIGNED_OUT);
+  const email = cleanEmail(raw as string);
+  if (!email) throw new ActionError("That doesn't look like an email yet, like pat@company.com.");
+  /** The invite as it stands, or why its address can't be corrected. */
+  const check = (s: State): MailInvite => {
+    const inv = s.grow?.invites.find((x) => x.id === id && x.by === me0.id);
+    if (!inv || inv.self || !inv.typed) throw new ActionError("Merlin can't change that invite. Refresh the list.");
+    const first = firstOfName(inv.name ?? "");
+    if (inv.joined) throw new ActionError("Someone joined from that invite already.");
+    if (inv.fixes || s.grow!.invites.some((x) => x.by === me0.id && !!x.fixes && !x.failed && (x.fixes === inv.id || (!!inv.rec && x.rec === inv.rec)))) throw new ActionError(`You can correct ${first === "them" ? "an" : `${first}'s`} email once.`);
+    if (inviteStage(inv, nowMs) === "closed") throw new ActionError("That invite has closed. Send a new one.");
+    if (inv.to === mailKey(email)) throw new ActionError("Merlin sent it to that email already.");
+    return inv;
+  };
+  const was = { ...check(s0) };
+  refuseMember(seed0, s0, me0, memberOfEmail(seed0, s0, email), nowMs);
+  if (was.rec) refuseMember(seed0, s0, me0, memberOfRecord(seed0, s0, was.rec), nowMs);
+  if (!emailEnabled()) throw new ActionError("Merlin can't send email right now. Try again later.");
+  const { inviteeFor } = await import("./peers");
+  const hit = was.rec ? inviteeFor(seed0, s0, me0, was.rec, nowMs) : null;
+  if (was.rec && !hit) throw new ActionError("That fractional can't be invited from here.");
+  const name = was.name ?? hit?.name ?? null;
+  const first = firstOfName(name ?? "");
+  const fav = favorFor(seed0, s0, me0, { first: name, fn: was.collab ? hit?.fn ?? null : null, seatCos: hit?.seatCos ?? [] });
+  const reason = was.collab && hit ? connectReason(seed0, s0, me0, { name: hit.name, email, path: hit.path, fn: hit.fn, seatCos: hit.seatCos, tie: hit.tie, key: hit.key }, false) : null;
+  const old = was.email ?? null;
+  const send = await T.mutate((s, seed): Outgoing => {
+    const me = memberByToken(seed, token, s);
+    if (!me) throw new ActionError(SIGNED_OUT);
+    const inv = check(s);
+    const g = growOf(s);
+    const why = refuseSend(seed, s, me, email, nowMs, inv.rec, true);
+    if (why) throw new ActionError(why);
+    const max = inv.src === "contacts" ? MANY_DAILY : ONE_DAILY;
+    if (madeToday(g.invites.filter((x) => !x.self), me.id, inv.src, nowMs) >= max) throw new ActionError(`You can send ${max} invites a day this way. Send more tomorrow.`);
+    if (!capTake(g, addrKey(email), nowMs)) throw new ActionError("Merlin has emailed them enough this week. Copy the note and link, or open your email.");
+    const at = new Date(nowMs).toISOString();
+    const next: MailInvite = {
+      id: newId(), by: me.id, to: mailKey(email), email, ...(name ? { name } : {}), src: inv.src, at, sent: at, path: joinPath(me), typed: true, fixes: inv.id,
+      ...(inv.rec ? { rec: inv.rec } : {}), ...(inv.nk ? { nk: inv.nk } : {}), ...(inv.collab ? { collab: true as const } : {}), ...(inv.seats ? { seats: inv.seats } : {}), ...(inv.note ? { note: inv.note } : {}),
+    };
+    inv.wrong = true;
+    delete inv.queued;
+    delete inv.email;
+    delete inv.name;
+    g.invites.push(next);
+    // The address kept for this person is the right one from now on.
+    const own = g.own?.[me.id];
+    if (own && old) for (const [k, v] of Object.entries(own)) if (cleanEmail(v) === old && (!inv.rec || k === inv.rec || !k.startsWith("r:"))) own[k] = email;
+    if (!inv.collab) {
+      const { mail, stop } = inviteMailOf(seed, s, me, next, base, fav);
+      return { inv: next.id, to: email, mail, stop };
+    }
+    const stop = `${base}/api/grow/stop?i=${encodeURIComponent(next.id)}`;
+    return { inv: next.id, to: email, stop, mail: connectEmail({ inviter: me.name, note: next.note || connectDraftFor(s, me, first, hit?.fn ?? null, hit?.tie), reason, link: `${base}/i/${next.id}`, stopUrl: stop }) };
+  });
+  const ok = await deliver(send);
+  // Their saved address is put right even when this email didn't leave: the member said the old one is wrong.
+  const fixed = old && hit ? await fixSaved(token, hit.seatId, old, email, origin) : undefined;
+  if (!ok && was.collab) throw new ActionError("That didn't go out. Copy the note and link, or open your email.");
+  return { message: ok ? `Sent. Merlin emailed ${first} your invite.` : `${first}'s invite goes out when there is room, by tomorrow.`, sent: ok ? 1 : 0, waiting: ok ? 0 : 1, id: send.inv, ...(fixed ? { fixed } : {}) };
+}
+
+/** The address the wrong invite saved on Merlin's record, by this member: corrected, or sent to review when others rely on it. */
+async function fixSaved(token: string | null, seatId: string, old: string, email: string, origin?: string): Promise<"corrected" | "review" | undefined> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  const g = T.graph(seed, s);
+  const co = g.engagements.get(seatId)?.companyId;
+  if (!me || !co) return undefined;
+  const p = [...g.contacts.values()].find((x) => {
+    const v = x.companyId === co ? T.valueOf(x, s, "email") : null;
+    return v?.by === me.id && v.status === "live" && v.value.trim().toLowerCase() === old;
+  });
+  if (!p) return undefined;
+  const k = `${p.id}.email`;
+  const relied = [...(s.unlocks[k] ?? []), ...(s.verifications[k] ?? [])].some((m) => m !== me.id);
+  const at = { entity: "contact" as const, id: T.pubId(p.id), field: "email" };
+  try {
+    await (relied ? perform(token, { type: "report", ...at }, origin, { authorWrong: true }) : perform(token, { type: "fill", ...at, value: email }, origin));
+    return relied ? "review" : "corrected";
+  } catch {
+    return undefined;
+  }
 }
 
 /** "Abby joined Merlin and is now connected with you": the member's bell, once for each person. */
@@ -794,6 +1111,8 @@ export async function openInvite(id: string, nowMs = Date.now()): Promise<{ to: 
       const inv = growOf(s).invites.find((x) => x.id === inv0.id);
       if (inv && !inv.opened) inv.opened = new Date(nowMs).toISOString();
     });
+  // "Wrong email?": whoever got it can still join Merlin, as themselves and from nobody.
+  if (inv0.wrong) return { to: "/" };
   const to = withJoinEmail(inv0.path || "/", inv0.email);
   return { to: landingOn() ? withInviteId(to, inv0.id) : to };
 }
@@ -1060,6 +1379,7 @@ function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
       ...(hidden && x.links.length ? { viaN: x.links.length } : {}),
       seated: hidden ? [] : (x.seated ?? []).map((m) => T.pubId(m)),
       ...(!hidden && x.now?.length ? { now: x.now.map((m) => T.pubId(m)) } : {}),
+      ...(!hidden && x.undated?.length ? { undated: x.undated.map((m) => T.pubId(m)) } : {}),
       sight: x.sight.map((m) => T.pubId(m)),
       know: x.keys.length,
       since: x.since,
@@ -1070,6 +1390,8 @@ function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
   const nudges: MapNudge[] = [...nudgeTargets(seed, s, me, nowMs)].map(([cid, t]) => ({ id: cid, first: t.name.split(" ")[0], co: T.pubId(t.co) }));
   const own = new Set([...T.memberOwnCompanyIds(seed, s, me.id)].map((x) => T.pubId(x)));
   const map = buildMap(frs, cos, own, L.counts.held, nowMs, nudges);
+  // The number the network strip shows opens Fractionals' Connected list (lib/peers.ts connectedOf): the same people, so nobody hidden or blocked is counted.
+  map.counts.fractionals = [...L.links.keys()].filter((id) => pairOk(seed, s, me.id, id)).length;
   const inviteRoom = Math.max(0, ONE_DAILY - madeToday((s.grow?.invites ?? []).filter((x) => !x.self), me.id, "one", nowMs));
   return { ...map, me: { name: me.name, initials: initialsOf(me.name) }, inviteRoom, sightShare: !!s.profiles[me.id]?.sightShare, ...(L.partial ? { partial: true } : {}) };
 }
@@ -1251,13 +1573,15 @@ export async function growTick(nowMs = Date.now(), origin?: string): Promise<{ j
       const now = new Date(nowMs).toISOString();
       const reminders: { inv: MailInvite; inviter: string }[] = [];
       for (const inv of g.invites) {
-        if (!inv.joined) {
+        if (!inv.joined && !inv.wrong) {
           const m = byMail.get(inv.to);
           // Joined after the invite, by the invited address: accepted. (A join through the link with another address counts by referredBy.)
           const ref = s.members.find((x) => x.referredBy === inv.by && x.at >= inv.at && !!inv.email && x.email?.toLowerCase() === inv.email) ?? connectJoin(s, inv);
           const who = (m && ((m as { at?: string }).at ?? "") >= inv.at ? m : null) ?? ref ?? null;
           if (who && who.id !== inv.by) {
             inv.joined = who.id;
+            // An address nobody is sure of can be a stranger's: they joined from this invite, and never as the person it was for.
+            if (!inv.self && inv.nk && !inv.path.startsWith("/claim/") && nameKeyOf(who.name) !== inv.nk) inv.other = true;
             inv.joinedAt = (who as { at?: string }).at ?? now;
             delete inv.queued;
             delete inv.email;
@@ -1408,7 +1732,8 @@ export async function mapBells(nowMs = Date.now()): Promise<number> {
       // Who opened them: a fractional new to the map first (they joined), else the one with the most of them (a seat added).
       const newFr = v.frs.filter((f) => !seen.frs.includes(f.id));
       const by = [...(newFr.length ? newFr : v.frs)].sort((a, b) => fresh.filter((c) => c.via.includes(b.id)).length - fresh.filter((c) => c.via.includes(a.id)).length)[0];
-      if (!by) continue;
+      // A Connect said yes to has its own bell line (connectAct).
+      if (!by || (newFr.includes(by) && by.why === "asked")) continue;
       // Stronger: the member already knew someone there (layer 1 before), so the path was warm and is stronger now.
       const stronger = fresh.filter((c) => c.know > 0).length;
       const line = mapBellLine(by.name, fresh.length, fresh.filter((c) => c.target).length, newFr.includes(by), stronger);

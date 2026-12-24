@@ -546,17 +546,19 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           const peer = peerAt(seed, s, me.id, cid, to.name);
           const introducer = peer ? { memberId: peer.memberId } : { name: to.name ?? null, role: to.role ?? null, ...(to.google ? { google: true } : {}) };
           const { intro, entry: e, created, again } = P.askIntro(log, { introId: newId(), entryId: newId(), companyId: cid, introducer, source, nowMs, conversationId: peer?.conversationId });
+          if (a.week === true) P.weekOn(e, nowMs);
           const who = to.name ? T.firstName(to.name) : "them";
           if (a.mark) e.markUndo = { at: new Date(nowMs).toISOString(), prev: created ? null : prev, ...(again ? {} : { introId: intro.id }) };
           return `${stageWas !== e.stage ? "Moved to Sent." : "Logged."} You asked ${who}${e.stage === "sent" && e.due ? `, and Merlin reminds you on ${P.shortDay(e.due)}` : ""}.`;
         }
         const { entry: e, created } = P.openEntry(log, { id: newId(), companyId: cid, channel, to, source, via: "note", nowMs });
+        if (a.week === true) P.weekOn(e, nowMs);
         if (a.mark) {
           // The member's own "Mark as sent": kept a few minutes for Undo, and said as what happened to the deal.
           e.markUndo = { at: new Date(nowMs).toISOString(), prev: created ? null : prev };
           return created || stageWas !== e.stage ? "Moved to Sent." : e.stage === "sent" ? "Logged at Sent." : `Logged. It stays at ${P.STAGE_WORDS[e.stage]}.`;
         }
-        return created ? "In your pipeline. Merlin moves it when they reply, and nudges you to follow up in 3 business days." : "Logged in your pipeline.";
+        return created ? `In your pipeline. Merlin moves it when they reply, and nudges you to follow up in ${a.week === true ? "a week" : "3 business days"}.` : "Logged in your pipeline.";
       }
       case "pipeline.add": {
         // From a list (the workbench): each company the member can see waits at Target. A locked one is skipped and said.

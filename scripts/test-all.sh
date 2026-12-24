@@ -93,7 +93,8 @@ run() {
     status=failed
     if [ -n "${SUITE_TIMEOUT:-}" ] && [ "$rc" -eq 124 ]; then note="timed out after ${SUITE_TIMEOUT}s"; fi
     printf 'FAILED  %-12s %s\n' "$name" "$(tail -n 1 "$TMP/$name.out")${note:+ ($note)}"
-    grep -E '^FAIL' "$TMP/$name.out" | cut -c1-300
+    # Each failed check's own line, indented or not, and the line under it that says what it got.
+    awk '/^ *(FAIL|✗|not ok)/ { print; got = 1; next } got && /^ {6}/ { print } { got = 0 }' "$TMP/$name.out" | cut -c1-600 | head -n 60
   fi
   printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$kind" "$status" "$s" "$note" >> "$TMP/results.tsv"
 }
@@ -177,6 +178,8 @@ RN_MCP_TEST=1 serve mcp node scripts/test-mcp.mjs
 RN_MCP_TEST=1 RN_OPENAI_APPS_CHALLENGE=qa-openai-challenge-token serve mcp-directory npx tsx scripts/test-mcp-directory.mts
 # What members read about prices: the connector's words and unlock plans for the bundles (who held a seat with their role, contact details after the name, people after the company) on view data shaped as the server sends it, and the landing page's matrix and Questions.
 run prices npx tsx scripts/test-prices.mts
+# An email or phone costs 3 and earns 3 (Dec 23, 2026): the charge, the refusals, undo, the cap, and that no file types the number again.
+run contact-price npx tsx scripts/test-contact-price.mts
 # The messaging audit (2026-12-06): the trial cap never quotes a refused charge, one plan-aware price, one journey,
 # one Crystal Ball scale, empty states that agree, honest role dates, a footer the wordmark never covers.
 run msgfix npx tsx scripts/test-msgfix.mts
@@ -232,6 +235,8 @@ run landing env LANDING_PORT="$PORT" LANDING_PART=1/4 npx tsx scripts/test-landi
 run landing-2 env LANDING_PORT="$PORT" LANDING_PART=2/4 npx tsx scripts/test-landing.mts
 run landing-3 env LANDING_PORT="$PORT" LANDING_PART=3/4 npx tsx scripts/test-landing.mts
 run landing-4 env LANDING_PORT="$PORT" LANDING_PART=4/4 npx tsx scripts/test-landing.mts
+# Inviting a fractional the member knows, email first (scripts/test-invitenow.mts, app/post/InviteOne.tsx, lib/linkedinLink.ts): their email in the row and Merlin sends it, on Merlin's record with a credit only when one is earned, the address the member already has found (a nameless one that spells one person's full name), several to choose from, and LinkedIn second: the note to read, never its home page, sent only on I sent it. In process, then a browser at 390 and 1280.
+run invitenow env INVITENOW_PORT="$PORT" npx tsx scripts/test-invitenow.mts
 # Ask Claude or ChatGPT (scripts/test-icp-paste.mts, lib/icpPaste.ts, mockups C1 to C3): the pasted answer read onto Merlin's own picker values, hard (markdown, tables, ranges, other languages, junk, huge and hostile pastes), then the page: one copy button, plain links, one paste field, badges, nothing saved until Looks right. In process.
 run icp-paste npx tsx scripts/test-icp-paste.mts
 # The company field and set-up's companies (scripts/test-company-field.mts): suggestions as you type from a bundled directory, any website shape, and a company new to Merlin added with its website, never refused. In process.
@@ -368,6 +373,10 @@ run crystal-beta npx tsx scripts/test-crystal-beta.mts
 run viewcache npx tsx scripts/test-viewcache.mts
 # The table in parts (lib/table.ts viewerView, sharedPart, adminBlock; scripts/test-viewparts.mts): an admin's and a Pro member's table from their kept records, the same JSON as the table built whole (packed for the wire too) after each kind of action and 60 random ones; a save by a background job (the About job, the schedule, a sign-in) building no table whole; builds in slices while saves land; Pilot metrics counted once per state; nothing one member did in another's. In process, billing on with made-up keys.
 run viewparts npx tsx scripts/test-viewparts.mts
+# An admin's table from shared records (lib/table.ts partsFor, ADMIN_PARTS; scripts/test-admin-table.mts): admins on every plan, as admins and looking as a member, get the table built whole for them, whoever asked first and after 90 random things; nothing made for an admin reaches a member, and no locked name; Pilot metrics (GET /api/admin/metrics) answer admins alone, and no packed table carries them. In process, billing on with made-up keys.
+run admin-table npx tsx scripts/test-admin-table.mts
+# An admin looking as a member (lib/table.ts asPlain, perform; scripts/test-as-member.mts): admin-only actions refuse in one plain line and change nothing, a fix is a member's fix, prices and locks are that plan's, their own unlocks, follows and saves work, and the normal admin view is as before. In process, billing on with made-up keys.
+run as-member npx tsx scripts/test-as-member.mts
 # Who sees an email or a phone somebody found or paid for (lib/table.ts cellOf, fullView; scripts/test-whosees.mts): made-up members each own addresses nobody else does, and every viewer (admin, seen as a member, Pro, Close, trial, ended trial, never on one, signed out) asks the table, company page, search, connector, Clay, Home, Slack and the export, and every email Merlin sends is built and read (subject, text, HTML); nobody is sent another member's, a locked company never shows one the finder found, and the table as kept is the one built whole for every view.
 run whosees npx tsx scripts/test-whosees.mts
 # How late a member may see a change (lib/fresh.ts, scripts/test-fresh.mts): every part that gates privacy or money (a plan, an unlock, a credit, a block, a conversation, a hidden name or an opt-out, where a company or seat holder is, a row taken away) reaches the members it touches, or everyone, at once; a quiet change by somebody else (a follow, a person added) is served for under 3 seconds and never after; never once the member changed something; Warm paths and a way in carried across a change they don't read are the ones worked out anew. In process, on a made-up world.
@@ -402,6 +411,13 @@ run leaders env LEADERS_PORT="$PORT" npx tsx scripts/test-leaders.mts
 run leaders-names env LEADERS_PORT="$PORT" npx tsx scripts/test-leaders-names.mts
 # Who leads a function, read honestly (owner, Dec 17, 2026): a site builder's leadership page past 512 KB read in full and its VP of Operations found, a page with nobody readable a miss (never "none"), the addresses and nav links tried, every title phrasing for every function; one read listing nobody says exactly that with its page and day (One read, never "left", never "has no leader"); "Leader left" only from a leader seen on an earlier read of the same page, with both days; old departures and old team reads without evidence left out at compute time; the timeline draws one marker per read, an event apart from a state. A mock server on $PORT and a made-up seed.
 run leader-honest env HONEST_PORT="$PORT" npx tsx scripts/test-leader-honest.mts
+# Only people are people who decide (live audit, Dec 2026): made-up pages in many shapes (a homepage, product, pricing, customer or blog page makes nobody; a team page gives each person with their own one title), records an older reader left moved aside and never deleted, who decides on a fractional hire, a title naming another company, "their first" role, another company's job boards, "(opens in new tab)" in a name, find_clients led by the ideal client. Made-up data, no network.
+run not-people npx tsx scripts/test-not-people.mts
+# Who decides when it is the COO: up to 200 people for every function, above that or with no size RevOps and Operations only,
+# the same on every page, path, tool and email (lib/decidesTitle.ts cooDecides).
+run coo npx tsx scripts/test-coo.mts
+# A person's title has no stray comma, dash or bullet at its ends, saved or new, on every page and answer (lib/titleTidy.ts).
+run title-tidy npx tsx scripts/test-title-tidy.mts
 # Own sites (lib/ownsites, scripts/add-own-sites.mjs): the import (US only, California out, person keys only, counts only), which address is theirs (a name match with first initial forms, nicknames with the last name, their own bio page, obfuscations, a generic inbox only on a one-person site and then invites only: never on a table, the connector or the export, never another domain), robots.txt, the 5-page cap, same site only, the start-up dry run's counts-only log, the switch off and on, 1 credit after the name, Invite to connect and claim outreach, the connector, Remove my name, Undo, the job's row. A mock server on $PORT.
 run ownsites env OWNSITES_PORT="$PORT" npx tsx scripts/test-ownsites.mts
 # Starter emails (lib/starter): an admin-only run that finds verified work emails, a fake provider, made-up data.
@@ -430,6 +446,8 @@ run seatspage npx tsx scripts/test-seatspage.mts
 run partners env PARTNERS_PORT="$PORT" npx tsx scripts/test-partners.mts
 # Fractionals (lib/fractionals.ts, lib/fractionalsCore.ts, lib/table.ts personIndex, unlockFractional and activate): one record per fractional (by member, by person key, else the seat), who shows and how, every credit case (no second charge, plans, limits, refunds), invites and activating a profile with its bonuses and cap, Not mine, This isn't me, Remove my name, old claim links, Referral partners' links, the rename, and no person key in any answer. In process, billing live with made-up Stripe settings, fetch replaced.
 run fractionals npx tsx scripts/test-fractionals.mts
+# The start-up count before seats on file are asked about (scripts/test-seat-count.mts, lib/seatCount.ts, lib/warm.ts): right on a made-up world, counts only, after the start is over, and no view, directory or state changes. In process.
+run seat-count npx tsx scripts/test-seat-count.mts
 # Profile, privacy and onboarding (lib/memberName.ts, lib/rates.ts parseRate, lib/table.ts foundOf, displayName, foundSeats): one rule for how a member's name shows to others (directory, seat holders, Peers, Messages, connector, search), one profile per fractional with "Are these yours?" inside the claim rules, the self-serve display name and its guard, one rate reader everywhere a rate is typed, Google turned away (RN_GOOGLE_VERIFIED) with the LinkedIn file and a CSV first, and a new account's starting credits with nothing opened. In process.
 run profile npx tsx scripts/test-profile.mts
 # Members' pictures (scripts/test-avatars.mts, lib/avatar.ts, lib/picture.ts, lib/pictureCore.ts, app/ui/Avatar.tsx): the Nomad avatars (the same id the same one, brand tones only, hood, face and two eyes and nothing else, contrast, the detail left out below 40px, drawn in code), a headshot upload (type by its bytes, 2 MB, unreadable refused, a 256 WebP square with no metadata, kept on the volume), where it shows (Me, Fractionals, seats; never past a hidden name, the directory choice or a block; the file refused to anyone who may not see it), pick, company logo by own seat only, remove, the hourly limit, nothing sent anywhere. In process, on a made-up seed.
@@ -497,12 +515,23 @@ run paths3 npx tsx scripts/test-paths3.mts
 # Who really knows whom: evidence behind every way in, one path a person, "Is this your contact?", the catch-up with a fractional in their seat, and the answer's privacy.
 run ties npx tsx scripts/test-ties.mts
 run tieaudit npx tsx scripts/test-tieaudit.mts
+run heldtie npx tsx scripts/test-heldtie.mts
 run audit-ties npx tsx scripts/audit-ties.mts --small
 # Someone blocked, either way, is never a way in (scripts/test-blockfellow.mts): not as a fellow fractional, through a shared client, as the member's own contact, between a contact and a company, from a company's own record or in Home's moves, with no message offered on their seat; others unchanged, and back when lifted. In process, made-up data.
 run blockfellow npx tsx scripts/test-blockfellow.mts
+# The same with the new Warm paths on (RN_WARM2=1): each of its pages is, byte for byte, the one a member with no tie is given.
+run blockfellow-warm2 env RN_WARM2=1 npx tsx scripts/test-blockfellow.mts
+# Connect between two members (lib/connectAsk.ts, scripts/test-connectreq.mts): a request and a yes, nothing opens before it; "Not now" is the same as still waiting everywhere the asker can look, asking again, the limits, hiding, blocks and closing included; no email, Slack or message; the export and deletion.
+run connectreq npx tsx scripts/test-connectreq.mts
+# Community as one row of tabs (owner, Dec 23, 2026; scripts/test-commpages.mts): who can open a door and in which order, Connected and its reasons, "Not now" the same as no answer yet end to end, the badge the tabs' numbers added up, old addresses, every action kept; then the pages in Chromium at 1440, 390 and 320 on a made-up world.
+run commpages env COMMPAGES_PORT="$PORT" npx tsx scripts/test-commpages.mts
+# Whose full name a member sees (owner, Dec 23, 2026; scripts/test-fullnames.mts): members who are connected, where both took part, from both sides for every reason; never for a referral nobody took or a team-up nobody answered; ended by hiding, leaving the directory, a block or a closed account; "Not now" the same as no answer yet; one name on every page. In process.
+run fullnames npx tsx scripts/test-fullnames.mts
 # No false precision (owner, 2026-11-25): no member-facing success percentage or predicted timeline on Your way in, Warm paths, Hiring now, Crystal Ball, the workflow step and the connector's ways_in; the score stays inside and members see Warm intro, Good path or Long shot. Pure, no seed.
 run noodds npx tsx scripts/test-noodds.mts
 # Warm paths (lib/paths/ways.ts warmOf, rank.ts, app/post/network/WarmPaths.tsx): the lines placed from the data, all four quadrants, fellow fractionals as routes, the locked-match rule, the file without Google, ways_in with RN_PATHS, the page's words, no export. A made-up seed, in process.
+# Warm paths that starts with who to go after now (RN_WARM2): each standing, each source, search, locks, blocks, asks, Keep.
+run warm2 npx tsx scripts/test-warm2.mts
 run warm npx tsx scripts/test-warm.mts
 # On Free a company the member has a real warm path into is open, at no credit, and locks again when the path goes (owner decision 2026-12-10).
 run warmopen npx tsx scripts/test-warmopen.mts
@@ -673,6 +702,8 @@ run nav npx tsx scripts/test-nav.mts
 run ui3 npx tsx scripts/test-ui3.mts
 # The page layout audit (scripts/test-layout.mts, 2026-12-07): three page templates (Home, list, record), one top bar whose breadcrumbs follow the menu, one loading, empty and error state with Try again, six type sizes and 8px spacing, Find and Contracts in the menu, one main button and one credit offer per row, Watch confirms, the Step banner on Home only, one company page, Send for signature waits, Remove this seat guarded; then in Chromium at 1440 and 390 on made-up data: no sideways scroll, templates, type sizes, headings on one line, nothing over an avatar on My Network.
 run layout env LAYOUT_PORT="$PORT" npx tsx scripts/test-layout.mts
+# Warm paths 2 in a browser (RN_WARM2): every relationship and source state at 390 and 1280, the keep screen, Gmail on and off, and the flag off. Its own servers, 7541 up.
+run warm2-pages npx tsx scripts/test-warm2-pages.mts
 # A held selection never breaks a page (scripts/test-stale-select.mts, release review 2026-12-11): in Chromium on its own server and a made-up seed, Crystal Ball with a real company opened, then 7 days, Today, rapid switching and browser Back, and the same after a row picked in Table and tuning, with no render exception and the sidebar on screen; a page that breaks shows its error inside the page with the sidebar still working and Try again; Proposals' tab and Contracts' filter kept through another page and Back, from the address.
 run stale-select env STALE_PORT="$PORT" npx tsx scripts/test-stale-select.mts
 # The owner audit's app shell (scripts/test-shell-audit.mts, 2026-12-03): sidebar clicks draw in place with no table download, nav and bell counts from one source that hold still, the loading frame in the app's own look, one name per page (Companies, Workflows at ?p=workflows), breadcrumbs that drop a parent whole, the sidebar the same on every page, Coming soon under one line. In process.
@@ -681,6 +712,8 @@ run shell-audit npx tsx scripts/test-shell-audit.mts
 serve skin npx tsx scripts/test-skin.mts
 # The owner audit of 2026-12-03, homepage and sign-up (scripts/test-audit-signup.mts): the hero fills the first screen with Works with at its foot and two columns to 900px, chapter 06 is Contracts and the story names no made-up price or count, the plans' differing rows with Coming soon on one line and the trial's 40 a day beside Pro's none, one join label, a solid header button, one title, the code above the link in the emails, Welcome back for a returning email, and the waiting screen signing itself in (the laptop follows the phone only on its Yes) through the route with a fake mail API. In process.
 run audit-signup npx tsx scripts/test-audit-signup.mts
+# What search and answer engines read on the homepage (scripts/test-search.mts, lib/searchData.ts).
+run search-data npx tsx scripts/test-search.mts
 # The new design's people and give-to-get (scripts/test-ux4.mts): RN_CLAY off, 1 and optin (admins only; everyone else gets exactly what off answers, nothing sent to Clay); the shared person card's payload by plan and rule (a locked company described never named, name and title one purchase, email and phone 1 credit after the name, Find with Clay never in California, outside the US or at a company Merlin can't place, Message on Merlin or a drafted note, never sent by itself); the "Add · +1 credit" chips only where the server pays (+1, credit after it's checked at a company where the member's own seat waits, none past the cap or the pick-list limit, two a row at most); paid confirmations (a fact another member added pays its first 3 confirmers 1 credit each, then shows Verified <month year>; your own fact refused; one per member each time it is open; 12 months on it opens for one paid re-verification; the cap and the pending rule hold; Confirm · +1 chips only where it pays; the words on the credits page, FAQ, Terms, onboarding and the connector); a fact proven wrong takes back confirmation credits paid in the last 90 days (89 taken, 91 kept), never below 0, with a ledger line and a bell note, once). In process, on a made-up seed.
 run ux4 npx tsx scripts/test-ux4.mts
 # The company page's Intelligence view against its full record (scripts/test-company-intel.mts): the same people on both (Merlin's records and the member's own contacts there with no record), each person actionable (card, email, phone, public profile, Enrich, Draft a note), past fractionals as a way in ("Talk to <name>, who was their fractional CTO until 2026") by the name rules (a United States seat's public name, never a Californian, a Free member's locked company described and its holders never named, never their own seat or a current fractional in their function), who decides and who the role reports to, the no-path state's art and three steps, and the page's words. In process, on a made-up seed.
@@ -753,14 +786,13 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on \
   serve search-stress npx tsx scripts/test-search-stress.mts
 
 # The community screens against the quality bar (scripts/test-community-bar.mts, audit 2026-12-04), in Chromium at 1440 and 390 on the
-# journey's made-up seed and state: Esc with nothing open stays on the page and closes Your card and How credits work, How credits work
-# shown whole, an empty inbox with no row of zero filters and its purpose said once, Warm Paths saying who is missing with Connect your
+# journey's made-up seed and state: Esc with nothing open stays on the page and closes Your card, How credits work opens in place
+# and shows whole, an empty inbox with no row of zero filters and its purpose said once, Warm Paths saying who is missing with Connect your
 # contacts, the invite's honest credit line, and the person invited seeing who invited them on the first visit.
 SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on serve community-bar env COMMUNITY_TOKEN=tok-ci-qa60-cffh0000 npx tsx scripts/test-community-bar.mts
-# Community > Fractionals under stress (scripts/test-fractionals-page.mts, owner 2026-12-16): one search box that narrows the cards as
+# Community > Fractionals under stress (scripts/test-fractionals-page.mts, owner 2026-12-16): one search box that narrows the list as
 # you type and understands a sentence (removable chips, Enter keeps them), no total of everyone on file, never your own card, "Fractional"
-# once in a title, cards lined up with one button and the "..." menu, every chip alone and in pairs matching its count, Cards and
-# Directory, the menu, Connect, Message, Your card, How credits work, Referrals, Invite a fractional (name or email, Already on Merlin,
+# once in a title, one button a row, every filter in All filters alone and in pairs matching its count, a person's card, Connect, Message, Your card, How credits work, Referrals, Invite a fractional (name or email, Already on Merlin,
 # their email asked for, a preview, nothing before Send), a slow directory and 250 cards, for Free, Pro and the trial at 1440 and 390.
 SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on serve fractionals-page env SEED_FILE="$JSEED" npx tsx scripts/test-fractionals-page.mts
 # Fresh-eyes flow fixes (scripts/test-fresh-b.mts): Draft a note opens the note or says why with the one fix, Warm Paths before an import, the intro ask to a past fractional, the invite sheet's email field, the header HQ and the Full record's ⋯, the journey's first step on Home, the strip's hide button, Join free. In process, then in a browser at 1440 and on an iPhone 13.
@@ -944,6 +976,9 @@ run db-claims npx tsx scripts/test-db-claims.mts
 # Money given once with the order of steps forced (scripts/test-db-money.mts, lib/db/claims.ts beginMoney): one process stopped, or killed, at each
 # step while the other asks for the same credits; a slow and a cut-off holder; an older file put back.
 run db-money npx tsx scripts/test-db-money.mts
+# The new admin (scripts/test-admin3.mts, lib/admin3.ts, RN_ADMIN3): off by default, admins only, no member's pipeline, network or
+# notes by name before Merlin may record their steps, every old card and tool still reached, 1,000 members never over 50 ms at a time.
+run admin3 npx tsx scripts/test-admin3.mts
 # Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
 # killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
 # 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the

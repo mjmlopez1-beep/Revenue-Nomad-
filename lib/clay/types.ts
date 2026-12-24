@@ -3,7 +3,7 @@
  * work email for one person at a time (email only: Clay is never asked for a phone), with their own Clay credits. What Clay finds is the
  * member's private contact data until they add it (one tap, a typed fact): kept sealed per member (State.clayFound), shown only to them, used
  * by their own drafts, workflows and invites. Until the member taps Add to Merlin it is never in the exchange, a count,
- * an export or the connector (MCP); after the tap it is a fact they added, earning 1 credit (owner decision 2026-12-05).
+ * an export or the connector (MCP); after the tap it is a fact they added, earning CONTACT_EARN credits (owner decisions 2026-12-05 and 2026-12-23).
  * Merlin never charges a credit for it, and members can't export it.
  *
  * The connection is Clay's MCP server for platforms (Streamable HTTP, JSON-RPC), signed in with OAuth

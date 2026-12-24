@@ -28,6 +28,8 @@ export interface DraftFacts {
   seat?: string | null;
   /** They hold that seat now: a fellow fractional at work with their own client, caught up with and never asked for an introduction. */
   now?: boolean;
+  /** That seat has no dates on file (lib/seatNow.ts): said as past, and still never asked for an introduction. */
+  undated?: boolean;
   /** The seat's function, for that catch-up. */
   fn?: string | null;
   /** The company, only when the member can see its name; else null and the words never name it. */
@@ -56,8 +58,8 @@ function template(f: DraftFacts): { long: string[]; short: number[] } {
   switch (f.reason) {
     case "intro": {
       // The one catch-up every page writes (lib/outreachStory.ts peerNote), for a holder in their seat now.
-      if (f.now) {
-        const n = peerNote({ company: f.company ?? null, now: true, fn: f.fn ?? null, tie: "never", onMerlin: true, me: { first: flat(f.me.first), as: me } });
+      if (f.now || f.undated) {
+        const n = peerNote({ company: f.company ?? null, now: !!f.now, undated: f.undated, fn: f.fn ?? null, tie: "never", onMerlin: true, me: { first: flat(f.me.first), as: me } });
         return { long: n.sentences.map((x) => x.neutral), short: n.short };
       }
       return {

@@ -20,7 +20,7 @@ import {
 import type { AskFilters, AskKind } from "@/lib/ask";
 import { HIRED_WINDOWS } from "@/lib/hired";
 import { likeCriteria, rankLike } from "./lookalikes";
-import { TRIAL_OPENS_SAY } from "@/lib/priceWords";
+import { TRIAL_OPENS_SAY, CONTACT_SAY } from "@/lib/priceWords";
 
 export type FindKind = AskKind | "lookalikes";
 export const KIND_LABEL: Record<FindKind, string> = { companies: "Companies", people: "People", seats: "Seats", roles: "Open roles", fractionals: "Fractionals", lookalikes: "Lookalikes" };
@@ -182,7 +182,7 @@ export function filterGroups(f: Filters, fc: Facets, me: Me, sets: Sets): Filter
       filters: [
         { name: "Relationship", values: topValues("relationship", f, fc, 9, LIST_OPTIONS.relationship) },
         { name: "Seat holder on file", values: [toggleValue("fractionalNamed", f, fc)] },
-        { name: "Email on file", hint: "Shows who has an email on file, never the address. Seeing an email is 1 credit.", values: [toggleValue("emailKnown", f, fc)] },
+        { name: "Email on file", hint: `Shows who has an email on file, never the address. Seeing an email is ${CONTACT_SAY}.`, values: [toggleValue("emailKnown", f, fc)] },
         { name: "Hiring contact on file", values: [toggleValue("contactKnown", f, fc)] },
       ],
     },
@@ -507,8 +507,8 @@ export function fractionalRow(x: FractionalRec): PreviewRow {
     c2: `${seats} ${seats === 1 ? "seat" : "seats"} on file`,
     c3: x.clients?.line ?? "",
     c3muted: !x.clients,
-    // Someone not on Merlin: Connect is on their card. The column says only what has happened ("Connected", "Connection sent").
-    sig: x.onMerlin ? (x.connected ? "Connected" : "Member") : x.invite?.connected ? "Connected" : x.invite?.at ? "Connection sent" : null,
+    // Someone not on Merlin: Invite is on their card. The column says only what has happened ("Connected", "Invite sent").
+    sig: x.onMerlin ? (x.connected ? "Connected" : "Member") : x.invite?.connected ? "Connected" : x.invite?.at ? "Invite sent" : null,
   };
 }
 
@@ -534,10 +534,10 @@ export const NOTES: Record<FindKind, (first: boolean, plan?: "free" | "trial" | 
   // Pro and Close show every name, title, holder and rate with no credit; the trial opens them with the company (screen-by-screen audit, find).
   people: (_first, plan) =>
     plan === "pro" || plan === "close"
-      ? "Every name and title is open on your plan. An email or a phone number is 1 credit each, where one is on file."
+      ? `Every name and title is open on your plan. An email or a phone number is ${CONTACT_SAY} each, where one is on file.`
       : plan === "trial"
-        ? "Names and titles open with the company, free on your trial. An email or a phone number is 1 credit each, where one is on file."
-        : "A name and title open together for 1 credit, once the company is open. An email or a phone number is 1 credit each, where one is on file.",
+        ? `Names and titles open with the company, free on your trial. An email or a phone number is ${CONTACT_SAY} each, where one is on file.`
+        : `A name and title open together for 1 credit, once the company is open. An email or a phone number is ${CONTACT_SAY} each, where one is on file.`,
   seats: (_first, plan) =>
     plan === "pro" || plan === "close"
       ? "Every seat, who held it and what it paid are open on your plan."

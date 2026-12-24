@@ -6,7 +6,7 @@
  * kit (docs/google-verification.md) quotes it. What the owner or a lawyer still has to check is in
  * that kit, never on this page. Plain words, short sentences.
  */
-import { ContactLine, LegalShell, PRIVACY_VERSION, type Part } from "../legal/LegalShell";
+import { ContactLine, LegalShell, PRIVACY_UPDATED, PRIVACY_UPDATED_WORDS, PRIVACY_VERSION, type Part } from "../legal/LegalShell";
 import { NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
 
 /** Google's required sentence. Checked word for word by scripts/test-legal.mts. */
@@ -15,6 +15,9 @@ const LU_LINK = "Google API Services User Data Policy";
 const LU_AFTER = ", including the Limited Use requirements.";
 export const LIMITED_USE = LU_BEFORE + LU_LINK + LU_AFTER;
 export const GOOGLE_POLICY_URL = "https://developers.google.com/terms/api-services-user-data-policy";
+
+/** What lib/table.ts keepZone saves (State.zones), and what for. Checked against it by scripts/test-legal.mts. */
+export const ZONE_LINE = "Your time zone: the last one your browser reported, kept so your days in Merlin and in its emails follow your own day";
 
 const PROCESSORS: { who: string; gets: string }[] = [
   { who: "Railway (hosting)", gets: "Runs Merlin's server and stores its data." },
@@ -77,6 +80,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           <ul className="df-bullets">
             <li>Your account: your email address, your name, and the sign-in links and codes Merlin emails you.</li>
             <li>Your profile: your title, your function, your goal, the clients you serve and the kind of client you look for, and your choices on emails and alerts.</li>
+            <li>{ZONE_LINE}.</li>
             <li>What you add to the exchange: facts about companies, seats, people and rates. These are your contributions. See &quot;What other members see&quot; below.</li>
             <li>Your messages to other members, and the reports you make about a message.</li>
             <li>Your pipeline: the companies you reached out to, its stages, your notes and follow-ups.</li>
@@ -103,7 +107,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             <li>
               What your Clay finds, if you connect Clay: the work email your own Clay account found for a person, kept encrypted as your private contact data,
               with when. It is private to you until you add it: Merlin uses it for your own drafts, workflows and invites, and only when you tap Add to Merlin does it
-              go into the exchange, as a fact you added that earns a credit like any other. Nothing is added without your tap, and members can&apos;t export it. Your Clay access tokens are kept encrypted too, with the
+              go into the exchange, as a fact you added that earns credits like any other. Nothing is added without your tap, and members can&apos;t export it. Your Clay access tokens are kept encrypted too, with the
               masked name of your Clay workspace. Clay on Merlin stays off until Revenue Nomad switches it on.
             </li>
             <li>
@@ -405,8 +409,8 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             to every other member and to Claude, and takes you out of the Fractionals directory. Your seats and roles still count.
           </li>
           <li>
-            In the Fractionals directory, your first name and last initial until you choose. You can show your full name, seats and clients, or leave the directory, in Your
-            profile. You can also turn off Show me in Referral partners.
+            In the Fractionals directory, your first name and last initial until you choose. Members you&apos;re connected with see your full name, unless you hide it, leave the
+            directory or block them. You can show your full name, seats and clients to everyone, or leave the directory, in Your profile. You can also turn off Show me in Referral partners.
           </li>
           <li>Your messages, to the member you write to. A message you report goes to the admins on its own. They never read the rest of the conversation.</li>
           <li>Messaging on Merlin never shows your email address or phone number to the other member.</li>
@@ -507,6 +511,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
     <LegalShell
       title="Privacy Policy"
       version={PRIVACY_VERSION}
+      updated={{ day: PRIVACY_UPDATED, words: PRIVACY_UPDATED_WORDS }}
       intro={
         <p className="cl-p">
           The short version: Merlin never sells personal data, never uses data to train AI models, and never shows your Google data, your network or your pipeline to anyone

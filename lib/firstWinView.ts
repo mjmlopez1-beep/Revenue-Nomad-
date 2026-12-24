@@ -22,7 +22,7 @@ import { memberView, forgetView, type MemberView } from "./mcp/view";
 import { foundFor, pathsOn } from "./paths";
 import { warmLayersOf } from "./paths/layers";
 import { blockedWith } from "./paths/links";
-import { decidesByTitle } from "./decidesTitle";
+import { decidesByTitle, sizeOnFile } from "./decidesTitle";
 import { opportunity, seatState, oppFn, type OppWay, type Opportunity } from "./opportunity";
 import { FIRST_THREE, rankFirstThree, type F3In } from "./firstThree";
 import { movesFor } from "./movesView";
@@ -139,7 +139,7 @@ export async function firstWinInput(member: Member, nowMs = Date.now(), mv?: Mem
       if (!c.companyId || c.member === member.id || (c.member && gone.has(c.member))) continue;
       const pub = T.pubId(c.companyId);
       know.set(pub, (know.get(pub) ?? 0) + 1);
-      const dm = decidesByTitle(c.title, f);
+      const dm = decidesByTitle(c.title, f, v.byId.get(pub)?.c.name, sizeOnFile(v.byId.get(pub)?.c));
       if (dm) decide.set(pub, (decide.get(pub) ?? 0) + 1);
       const warm = c.warmth === "Hot" || c.warmth === "Warm";
       const rank = (dm ? 4 : 0) + (c.met ? 2 : 0) + (warm ? 1 : 0);

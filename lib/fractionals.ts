@@ -26,6 +26,7 @@
  *    the ids for its own sums (fractionalRecords, for Peers), and wireSeats takes them off.
  * Never a person key, a source id, an email, or a member's Google network.
  */
+import { goingNow } from "./seatNow";
 import { cardCases } from "./evidenceWire";
 import { keepsakesOn, publicShelf } from "./keepsakes/compute";
 import { repSyncOn } from "./keepsakes/reputation";
@@ -49,7 +50,7 @@ interface Base {
   on: boolean;
   seats: string[];
   current: Set<string>;
-  /** Seats known to be going now: Active, or an end of Ongoing. A seat with neither status nor end is not counted as now (the cards' counts). */
+  /** Seats going now (the cards' counts), by the one rule (lib/seatNow.ts). */
   nowKnown: Set<string>;
   fn: string | null;
   level: Level | null;
@@ -75,19 +76,8 @@ export const BASE_BLIND: ReadonlySet<string> = new Set([
 ]);
 let lastBase: { seed: Seed; g: object; ver: number; out: Base[] } | null = null;
 
-/** Going now as the record says it: Active, or an end of Ongoing (never a guess from a blank). */
-const knownNow = (s: State, e: Parameters<typeof T.live>[0]) => {
-  const status = T.live(e, s, "status");
-  if (status === "Ended") return false;
-  return status === "Active" || T.live(e, s, "end") === "Ongoing";
-};
-const isCurrent = (s: State, e: Parameters<typeof T.live>[0]) => {
-  const status = T.live(e, s, "status");
-  const end = T.live(e, s, "end");
-  if (status === "Ended") return false;
-  if (status === "Active") return true;
-  return !end || end === "Ongoing";
-};
+/** Going now by the one rule (lib/seatNow.ts): Active, Ongoing, or a start and no end. A seat with no dates at all is past. */
+const isCurrent = (s: State, e: Parameters<typeof T.live>[0]) => goingNow(T.live(e, s, "status"), T.live(e, s, "start"), T.live(e, s, "end"));
 
 export function baseOf(seed: Seed, s: State): Base[] {
   const g = F.viewGraph(seed, s);
@@ -132,7 +122,7 @@ export function baseOf(seed: Seed, s: State): Base[] {
       on: !!member && T.signedIn(s, idx, member.id),
       seats: ordered,
       current,
-      nowKnown: new Set(engs.filter((e) => knownNow(s, e)).map((e) => e.id)),
+      nowKnown: current,
       fn,
       level,
       fns,
@@ -288,7 +278,7 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now(), member
     // A member on Merlin is named the way they chose (lib/memberName.ts: full only when they show in the directory,
     // else first name and last initial), whoever looks and whatever seat of theirs the viewer sees. Their own card, in full.
     const asMember = !!b.member && b.on;
-    const name = !(full || short) ? null : asMember ? T.memberNameFor(s, b.member!, me.id) : you ? b.name : full ? b.name : shortName(b.name);
+    const name = !(full || short) ? null : asMember ? T.memberNameFor(seed, s, b.member!, me.id) : you ? b.name : full ? b.name : shortName(b.name);
     const stated = b.member && (optedIn || you || short) ? clientsFromIcp(prof?.icp) : null;
     const clients = stated ?? (b.cos.some((c) => c.industry || c.employees || c.revenue || c.country) ? b.fromSeats : null);
     // The title: a member's own (they said it), else their newest seat's role once the viewer sees it.
@@ -408,7 +398,7 @@ export async function fractionalsView(token: string | null): Promise<Fractionals
   const records = wireSeats(seed, s, me, raw, nowMs).map((r) => {
     const how = r.invite ? reach.get(r.id) : undefined;
     if (!r.invite || !how) return r;
-    // A past send keeps its state on the card ("Connection sent", "Connected"), whatever the address is now.
+    // A past send keeps its state on the card ("Invite sent", "Connected"), whatever the address is now.
     if (how === "none" && !r.invite.at && !r.invite.connected) {
       const { invite: _invite, ...rest } = r; // eslint-disable-line @typescript-eslint/no-unused-vars
       return rest;

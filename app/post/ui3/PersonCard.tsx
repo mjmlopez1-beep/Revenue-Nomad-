@@ -42,7 +42,7 @@ import { normalizeHq } from "@/lib/geo";
 import { verifiedWords } from "@/lib/confirmWords";
 import { useToast } from "../../ui/shared";
 import { useApp } from "../shell/pages";
-import { useLayer, useUi } from "../ui";
+import { ContactUnlock, useLayer, useUi } from "../ui";
 import { useKnown } from "../network/usePaths";
 import { addTargets, askSent, loadPipeline, markAsSent, pipelineAct, useAddingTargets, usePipeline } from "../pipelineStore";
 import { pipeAddedToast } from "./data";
@@ -51,7 +51,7 @@ import { ClayAdd, ClayButton, ClayFill, ClaySource, ENRICH_EMAIL, useClayFind } 
 import { clayContactId, type ClayKind } from "@/lib/clay/types";
 import { copyText } from "../hooks";
 import { usePersonDraft } from "../personDraftStore";
-import { FindOnLinkedIn, noEmailWords } from "../NoEmail";
+import { FindOnLinkedIn, heldEmailWords, noEmailWords } from "../NoEmail";
 import { SentButtons, sentHead, useSentAsk } from "../SentAsk";
 import { useRecipientEmail } from "../recipient";
 import { shown, type CoInfo } from "../model";
@@ -60,7 +60,7 @@ import { Av } from "./parts";
 import { coTitle, openRole, relOfWarmth, type RelBand } from "./model";
 import { personDraftKey } from "@/lib/personDrafts";
 import { cardOf, creditsWord, earnAmt, earnMark, spendMark, contactHead, contactState, contactSub, earnOf, tenureLine, whyTheyMatter, type Card, type CardCo, type ClayNever, type Contact, type ContactState, type Earn, type Give, type WhyIn } from "./personModel";
-import { isLeaderTitle, nameKey, seatOfName } from "./coIntel";
+import { contactDecides, isLeaderTitle, nameKey, seatOfName } from "./coIntel";
 import { useAddThem, type AddThemIn } from "./AddConfirm";
 import { addedWords } from "./addConfirmModel";
 import { CO_ACT_WORDS } from "./coActs";
@@ -168,7 +168,6 @@ export function personNote(
   rec: { name: string; title: string | null; rel: string | null } | null,
   opts: {
     intro?: boolean;
-    dm?: boolean;
     why?: string | null;
     /** An address the member's own Clay found for them (private to the member). */
     email?: string | null;
@@ -188,7 +187,7 @@ export function personNote(
     company: { id: i.c.id, name: i.c.name },
     // Someone in the member's own network: the dated tie on file and where they came from, for the warm note and its no-email line.
     known: k
-      ? { name: k.name, title: k.title, email: k.email, warmth: k.warmth, last: k.last, why: k.why, google: fromGoogle(k.src), dm: !!opts.dm, warm: tieOf(k), src: [...k.src], ...(k.gsrc?.length ? { gsrc: [...k.gsrc] } : {}), profile: k.profile, record: k.record }
+      ? { name: k.name, title: k.title, email: k.email, warmth: k.warmth, last: k.last, why: k.why, google: fromGoogle(k.src), dm: contactDecides(k.title, i, me.function), warm: tieOf(k), src: [...k.src], ...(k.gsrc?.length ? { gsrc: [...k.gsrc] } : {}), profile: k.profile, record: k.record }
       : null,
     record: !k && p && rec ? { id: p.id, engagementId: p.engagementId, name: rec.name, title: rec.title, rel: rec.rel } : null,
     email,
@@ -196,7 +195,7 @@ export function personNote(
     ctx: buyerCtx(i.c, me, null),
     intro: opts.intro,
     why: opts.why,
-    seat: held ? { id: held.id, fn: held.fn, now: held.active } : null,
+    seat: held ? { id: held.id, fn: held.fn, now: held.active, ...(held.undated ? { undated: true as const } : {}) } : null,
     tie: k ? peerTieOf(k) : undefined,
     signal: opts.signal ?? null,
     recent: opts.recent ?? null,
@@ -208,7 +207,7 @@ export function personNote(
 /** A note to them from their card: the same note as every other page's (personNote). `email`: an address the member's own Clay found. */
 function noteOf(me: Pick<Me, "function" | "proof">, card: Card, i: CoInfo | null, p: PersonRec | null, k: KnownPersonView | null, email: string | null = null): { m: Move; row: RadarRow } | null {
   if (!card.named) return null;
-  return personNote(me, i, p, k, { name: card.label, title: card.title, rel: card.rel }, { dm: !!card.rel, email });
+  return personNote(me, i, p, k, { name: card.label, title: card.title, rel: card.rel }, { email });
 }
 
 /**
@@ -536,7 +535,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
               <>
                 <span className="pc-noemail" data-noemail>
                   <Ic n="mail" />
-                  {noEmailWords(first)}
+                  {emailS.k === "unlock" ? heldEmailWords(first) : noEmailWords(first)}
                 </span>
                 {/* No email: find them on LinkedIn with the note copied (owner audit 2026-12-03). Adding their email is the email line's "Add it". */}
                 {text && card.named && (
@@ -771,11 +770,8 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
     act = (
       <>
         {s.prove ? <ProveIt id={fact.id} field={s.field} earns={s.prove === "credit"} /> : null}
-        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void ui.unlock(fact)} title="Merlin quotes the price and asks before it spends, and you can undo it.">
-          <Ic n="lock" />
-          {/* One label for seeing an email (button audit #15): "See Dana's email · 1 credit", never Unlock (ui3 glossary). */}
-          See {first ? `${first}'s` : "their"} {s.field === "email" ? "email" : "phone"} · <span {...spendMark(s.price ?? 1)}>{creditsWord(s.price ?? 1)}</span>
-        </button>
+        {/* One button for a locked email or phone everywhere (owner, Dec 23, 2026): its "3 credits" pill, then "Unlock". */}
+        <ContactUnlock id={fact.id} field={s.field} who={first} />
         {/* The other way to their email, with the member's own Clay connected (owner, Dec 18, 2026): on their Clay credits, private to them until they add it. */}
         {s.clay ? <ClayEnrich kind={s.clay.kind} id={s.clay.id} first={first} never={null} onSite={coEdit("website")} /> : null}
       </>
@@ -799,7 +795,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
     if (s.clay === "never" && s.never === "no_hq" && co) parts.push(<CoAdd key="hq" label="Add the company's HQ" earn={coEarn("hq")} onEdit={coEdit("hq")} />);
     if (s.earn !== false && fact)
       parts.push(
-        <button key="add" type="button" className="m-give" {...earnMark(earnAmt(s.earn), `Add ${first ? `${first}'s` : "their"} ${label.toLowerCase()}`)} onClick={(e) => ui.edit(e.currentTarget, fact)}>
+        <button key="add" type="button" className="m-give" {...earnMark(earnAmt(s.earn, s.field, ui.me), `Add ${first ? `${first}'s` : "their"} ${label.toLowerCase()}`)} onClick={(e) => ui.edit(e.currentTarget, fact)}>
           <Ic n="plus" />
           Add it
         </button>,
@@ -934,7 +930,7 @@ export function AddToMerlin({ fact, value, earn, first, field }: { fact: { entit
       type="button"
       className="m-give"
       data-add-to-merlin={field}
-      {...earnMark(earnAmt(earn), `Add ${first ? `${first}'s` : "their"} ${what} to Merlin`)}
+      {...earnMark(earnAmt(earn, field, ui.me), `Add ${first ? `${first}'s` : "their"} ${what} to Merlin`)}
       disabled={busy}
       aria-busy={busy}
       title="Shares it on Merlin, where other members can open it. Only when you tap."
@@ -997,7 +993,9 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
       </>
     );
   else if (v.k === "locked")
-    body = (
+    body = fact && field !== "linkedin" ? (
+      <ContactUnlock id={fact.id} field={field} who={who} />
+    ) : (
       <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => fact && void ui.unlock(fact)} title="Merlin asks before it spends, and you can undo it.">
         <Ic n="lock" />
         Open · <span {...spendMark(v.price)}>{creditsWord(v.price)}</span>
@@ -1006,7 +1004,7 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
   else if (v.k === "after") body = <small>{v.what === "name" ? "Opens after their name" : "Opens with the company"}</small>;
   else if (v.k === "add")
     body = (
-      <button ref={addRef} type="button" className="m-give" {...earnMark(earnAmt(v.earn), `Add ${who ? `${who}'s` : "their"} ${label.toLowerCase()}`)} onClick={() => fact && addRef.current && ui.edit(addRef.current, fact)}>
+      <button ref={addRef} type="button" className="m-give" {...earnMark(earnAmt(v.earn, field, ui.me), `Add ${who ? `${who}'s` : "their"} ${label.toLowerCase()}`)} onClick={() => fact && addRef.current && ui.edit(addRef.current, fact)}>
         <Ic n="plus" />
         Add it
       </button>
@@ -1106,15 +1104,17 @@ export function GiveChips({ gives, className = "" }: { gives: Give[]; className?
 function GiveChip({ g, onAdd, onConfirm }: { g: Give; onAdd: (el: HTMLElement) => void; onConfirm: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [done, setDone] = useState(false);
+  const { me } = useUi();
   const what = g.kind === "confirm" ? "Confirming" : "Adding";
+  const amt = earnAmt(g.earn, g.kind === "add" ? g.t.field : undefined, me);
   return (
     <button
       ref={ref}
       type="button"
       className={`m-give sm${g.earn === "later" ? " later" : ""}`}
-      {...earnMark(earnAmt(g.earn), `${g.label}${g.kind === "confirm" && g.v ? `: ${g.v}` : ""}`)}
+      {...earnMark(amt, `${g.label}${g.kind === "confirm" && g.v ? `: ${g.v}` : ""}`)}
       disabled={done}
-      title={`${g.kind === "confirm" && g.v ? `Is it right? ${g.v}. ` : ""}${g.earn === "later" ? `${what} this earns a credit once your seat here is checked.` : `${what} this earns 1 credit.`}`}
+      title={`${g.kind === "confirm" && g.v ? `Is it right? ${g.v}. ` : ""}${g.earn === "later" ? `${what} this earns a credit once your seat here is checked.` : `${what} this earns ${creditsWord(amt?.credits ?? 1)}.`}`}
       onClick={(e) => {
         e.stopPropagation();
         e.preventDefault();

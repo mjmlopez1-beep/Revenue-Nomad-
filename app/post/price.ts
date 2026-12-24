@@ -3,16 +3,16 @@
  * member, by the same rules the server spends by (lib/table.ts accessFor, planSees and the unlock
  * action; lib/tableFields.ts COMPANY_PRICE, TRIAL_OPENS_DAILY, PAID_DETAILS, PEERS_FREE):
  *
- *   Pro and Close  everything opens with no credit; a person's email or phone is 1 credit.
+ *   Pro and Close  everything opens with no credit; a person's email or phone is CONTACT_PRICE.
  *   The trial      a company opens free, up to TRIAL_OPENS_DAILY a UTC day, with everything on it
  *                  (its facts, people and rates); past the day's opens nothing opens and nothing
- *                  is spent ("capped": no price is ever quoted); email and phone 1 credit.
+ *                  is spent ("capped": no price is ever quoted); email and phone CONTACT_PRICE.
  *   Free           a company COMPANY_PRICE credits (the free one of the day aside), with
  *                  everything on it: its facts and people open with it, never one at a time
  *                  (owner decision, Dec 16, 2026). No rate shows at all ("Rates are on Pro",
  *                  capped: nothing to buy).
  *   Billing off    the free pilot: a company COMPANY_PRICE credits, then a fact at a time, 1 credit.
- *   Every plan     a person's email or phone is 1 credit, only once their company is open.
+ *   Every plan     a person's email or phone is CONTACT_PRICE, only once their company is open.
  *   Every plan     who held a seat is free once the company is open (PEERS_FREE).
  *
  * Rows, dialogs, Crystal Ball, People, Rates and Credits read their price here, so a member never
@@ -20,7 +20,7 @@
  */
 import { COMPANY_PRICE, PEERS_FREE, RATES_PRO } from "@/lib/tableFields";
 import type { Me } from "@/lib/tableTypes";
-import { CAPPED_SHORT } from "@/lib/priceWords";
+import { CAPPED_SHORT, CONTACT_PRICE } from "@/lib/priceWords";
 import { freeCompanyNow, planKind, proOpensUsed } from "./display";
 
 export type PriceOf = "company" | "fact" | "person" | "rate" | "holder" | "contact";
@@ -47,7 +47,7 @@ const free = (tag: string): Price => ({ credits: 0, free: true, capped: false, t
 export function planPrice(me: PriceMe, what: PriceOf, o: { companyOpen?: boolean } = {}): Price {
   const open = o.companyOpen ?? true;
   const k = planKind(me);
-  if (what === "contact") return open ? paid(1) : { ...paid(1), tag: "Unlock the company first" };
+  if (what === "contact") return open ? paid(CONTACT_PRICE) : { ...paid(CONTACT_PRICE), tag: "Unlock the company first" };
   if (what === "holder" && PEERS_FREE) return free(open ? "Free" : "Free once the company is open");
   if (k === "pro" || k === "close") return free("Free on your plan");
   if (k === "trial") {

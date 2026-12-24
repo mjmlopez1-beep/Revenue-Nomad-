@@ -40,7 +40,7 @@ const seatDetail = (c: ConversationRec) => [c.about.seat, c.about.years].filter(
 
 /** The line above the first message: why this conversation exists. */
 function contextLine(c: ConversationRec): string {
-  if (c.kind === "partners") return c.started ? `You and ${c.with.first} are peers on Merlin.` : `${c.with.first} found you in Peers and wants to connect.`;
+  if (c.kind === "partners") return c.started ? `You and ${c.with.first} are peers on Merlin.` : `${c.with.first} found you in Peers and wrote to you.`;
   if (c.kind === "team") {
     const co = c.about.company && c.about.company !== HIDDEN_COMPANY ? c.about.company : "a company";
     return c.started ? `You asked ${c.with.first} to team up on ${co}. This is your shared thread.` : `${c.with.first} asked you to team up on ${co}. This is your shared thread.`;
@@ -448,7 +448,7 @@ export function MessageButton({
   company: string;
   role: string | null;
   fn: string | null;
-  /** The record says the seat is theirs now (lib/seatNow.ts seatSaidNow). */
+  /** The record says the seat is theirs now (lib/seatNow.ts seatGoing). */
   now: boolean;
   /** What has to open before the message can go (a company named for one search only): the sheet's button unlocks it, then sends. */
   unlockFirst?: FactRef | null;
@@ -510,21 +510,21 @@ function OpenConversation({ conv, first }: { conv: ConversationRec; first: strin
 }
 
 /**
- * "Message" a member in Fractionals ("Connect" on Referral partners before it): a conversation about
+ * "Message": opens a chat with someone on Merlin, and never reads Connect or Invite (lib/connectCore.ts). A conversation about
  * no seat (message.connect), with an opener they can change (lib/partners.ts partnerOpener). One per
  * pair: once there is a conversation with them, it opens that one instead.
  */
 export function ConnectButton({
   member,
   conversationId,
-  label = "Connect",
+  label = "Message",
   className = "btn btn-sm btn-pine",
   shared,
   tie,
   over,
   opener,
 }: {
-  /** The first words, when the page knows better ones (Home: Say hello, Accept). */
+  /** The first words, when the page knows better ones (Home: someone who took the member's invite). */
   opener?: string;
   member: { id: string; first: string };
   conversationId?: string | null;
@@ -545,7 +545,7 @@ export function ConnectButton({
   if (known)
     return (
       <button type="button" className={className.replace(" btn-pine", "")} onClick={() => openConversation(ui.openPage, known)}>
-        {label === "Connect" ? "Open conversation" : label}
+        {label}
       </button>
     );
   return (

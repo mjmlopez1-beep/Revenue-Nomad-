@@ -41,7 +41,7 @@ export async function memberView(member: Member, opts: { asSeen?: boolean } = {}
   return shared(flights, `mcp:${key}`, stateVersion, async () => {
     const version = stateVersion();
     // An admin's connector answers as a member sees the table ("See it as a member" in the app): hidden companies stay hidden.
-    const view = await buildView(member.token, { asMember: !whole });
+    const view = await buildView(member.token, { asMember: !whole, metrics: false });
     const infos = deriveAll(view.companies);
     const byId = new Map<string, CoInfo>();
     const bySeat = new Map<string, CoInfo>();

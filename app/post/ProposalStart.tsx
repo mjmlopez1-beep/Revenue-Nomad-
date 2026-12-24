@@ -18,6 +18,7 @@
  * ready": what was done, the things to check (anything the call didn't settle is a labelled blank,
  * never guessed), and where each part came from.
  */
+import { namesOtherCompany } from "@/lib/titleCompany";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { dropWantCases, peekWantCases } from "./WriteProposal";
 import type { ProposalRec, ProposalsView, TemplateChoice } from "@/lib/proposals/types";
@@ -108,7 +109,7 @@ export function signerFrom(o: { withWho: string; text: string; me: string; compa
   }
   // The company's decision maker on the record, when the call named nobody.
   if (!out.name && o.company) {
-    const dm = o.company.c.people.find((p) => p.cells.relationship?.s === "value" && /decision maker/i.test(p.cells.relationship.v) && p.cells.name?.s === "value");
+    const dm = o.company.c.people.find((p) => p.cells.relationship?.s === "value" && /decision maker/i.test(p.cells.relationship.v) && p.cells.name?.s === "value" && !namesOtherCompany(p.cells.title?.s === "value" ? p.cells.title.v : null, o.company!.c.name));
     if (dm && dm.cells.name?.s === "value") {
       take(dm.cells.name.v, dm.cells.title?.s === "value" ? dm.cells.title.v : undefined);
       if (dm.cells.email?.s === "value") out.email = dm.cells.email.v;
