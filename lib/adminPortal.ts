@@ -20,10 +20,11 @@
  * through portalFor and detailFor. Member emails are in the test accounts' rows and a member's detail, for admins alone.
  */
 import { pairsOf } from "./growCore";
-import { ActionError, countsAsAdded, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, metricsState, testAccountsOf, tableInternals as T, type Member, type Seed, type State, type TestReason } from "./table";
+import { ActionError, countsAsAdded, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, metricsState, testAccountIds, testAccountsOf, tableInternals as T, type Member, type Seed, type State, type TestReason } from "./table";
 import { nyWall } from "./nyTime";
 import { openedMembers } from "./funnel";
 import { activityTimes } from "./health";
+import { freshFor, type FreshRow } from "./adminData";
 import { billingLive, planOf } from "./plan";
 import type { PipelineEntry } from "./pipeline";
 import { namedStepsOk } from "./adminPromise";
@@ -162,7 +163,7 @@ export interface PortalReport {
     intros: { asked: number; made: number };
   };
   /** Companies, revenue on file and how much of it is one figure, each fact's coverage, and wrong or outdated reports in the last 30 days. */
-  data: { companies: number; revenueOnFile: number; revenueExact: number; fields: { key: string; label: string; n: number }[]; reports30: number };
+  data: { companies: number; revenueOnFile: number; revenueExact: number; fields: { key: string; label: string; n: number }[]; reports30: number; /** The new admin's Data page (lib/adminData.ts, RN_ADMIN3): when each kind was last read, and what is new. */ fresh?: FreshRow[] };
   attention: AttentionRow[];
   /** The Revenue Nomad link (lib/rnlink): counted members looked up, found, who added their profile, and seats it added. Counts only. */
   rnLink: { on: boolean; checked: number; found: number; imported: number; seats: number };
@@ -267,7 +268,7 @@ export function sendsOf(s: Pick<State, "grow" | "peers" | "seatInvites">): { by:
   return sends;
 }
 
-type ReportFrom = { companies?: { revenue: string | null; fields: Record<string, boolean> }[]; podsOn?: boolean };
+type ReportFrom = { companies?: { revenue: string | null; fields: Record<string, boolean> }[]; podsOn?: boolean; fresh?: FreshRow[] };
 export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = Date.now(), o: ReportFrom = {}): PortalReport {
   const steps = reportSteps(seed, state, nowMs, o);
   let r = steps.next();
@@ -571,6 +572,7 @@ function* reportSteps(seed: Pick<Seed, "members">, state: State, nowMs: number, 
     revenueExact: cos.filter((c) => !!c.revenue && exactRevenue(c.revenue)).length,
     fields: FIELDS.map(([key, label]) => ({ key, label, n: cos.filter((c) => c.fields[key]).length })),
     reports30: (s.reportLog ?? []).filter((r) => counted.has(r.memberId) && nowMs - at(r.at) < 30 * DAY && at(r.at) <= nowMs).length,
+    ...(o.fresh ? { fresh: o.fresh } : {}),
   };
 
   yield;
@@ -764,7 +766,8 @@ let reportCounts = 0;
 /** For the checks: how many times the portal's report was counted. */
 export const portalReportStats = () => ({ counts: reportCounts });
 async function reportOf(seed: Seed, s: State, nowMs: number): Promise<PortalReport> {
-  const env = process.env.RN_ADMIN_EMAILS || "";
+  const v3 = process.env.RN_ADMIN3 === "1";
+  const env = `${process.env.RN_ADMIN_EMAILS || ""}${v3 ? " v3" : ""}`;
   const pods = podsOn();
   const committed = isCommittedState(s);
   const hit = committed ? reportsKept.get(s) : undefined;
@@ -774,7 +777,8 @@ async function reportOf(seed: Seed, s: State, nowMs: number): Promise<PortalRepo
     const companies = await companyFacts(seed, s);
     const pause = T.pauseFor(s) ?? (() => new Promise<void>((f) => setImmediate(f)));
     await pause();
-    return portalReportSliced(seed, s, nowMs, { companies, podsOn: pods }, pause);
+    const fresh = v3 ? await freshFor(seed, s, testAccountIds(seed.members, s), nowMs, pause) : undefined;
+    return portalReportSliced(seed, s, nowMs, { companies, podsOn: pods, fresh }, pause);
   })();
   if (committed) {
     const entry = { seed, env, pods, at: nowMs, p };

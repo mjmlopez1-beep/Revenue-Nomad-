@@ -1,5 +1,6 @@
 "use client";
 
+import { openPeersAt } from "../peersStore";
 import { HistoryFilter } from "../history/History";
 import { PageShell } from "./frames";
 import { CoLink } from "../CoLink";
@@ -381,6 +382,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
           linkedin={!!pathsNow.view?.linkedin}
           csv={!!pathsNow.view?.csv}
           onPeople={peopleN > 0 && people.length > 0 ? openFold : undefined}
+          onConnected={() => (openPeersAt({ view: "connected" }), c.openPage("peers"))}
           onConnect={(x) => (x === "google" && net?.configured && !net.podLine && (!goo || goo.status === "reconnect") ? startGoogle() : setImporting(x))}
         />
 
@@ -803,6 +805,7 @@ export function NetStrip({
   csv,
   onPeople,
   onConnect,
+  onConnected,
 }: {
   paths: number;
   week: number;
@@ -815,6 +818,8 @@ export function NetStrip({
   csv: boolean;
   onPeople?: () => void;
   onConnect: (k: SourceKey) => void;
+  /** Opens the list of them: Fractionals, Connected. */
+  onConnected?: () => void;
 }) {
   // 1.2K past 999 (lib/compactCount.ts), the exact count in the title.
   const num = (x: number) => compactCount(x);
@@ -848,9 +853,15 @@ export function NetStrip({
             <b data-n="people" title={full(people)}>{num(people)}</b> {people === 1 ? "contact or connection" : "contacts and connections"}
           </span>
         )}
-        <span>
-          <b data-n="fractionals" title={full(fractionals)}>{num(fractionals)}</b> {connectedWords(fractionals)}
-        </span>
+        {onConnected && fractionals > 0 ? (
+          <button type="button" className="ws-link" onClick={onConnected} data-strip-connected>
+            <b data-n="fractionals" title={full(fractionals)}>{num(fractionals)}</b> {connectedWords(fractionals)}
+          </button>
+        ) : (
+          <span>
+            <b data-n="fractionals" title={full(fractionals)}>{num(fractionals)}</b> {connectedWords(fractionals)}
+          </span>
+        )}
         {week > 0 && (
           <span className="gp-up">
             <b data-n="week" title={full(week)}>+{num(week)}</b> this week

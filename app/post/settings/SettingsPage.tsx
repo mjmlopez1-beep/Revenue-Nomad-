@@ -29,7 +29,7 @@ import type { IntegrationsView } from "@/lib/notify/types";
 import type { CloseInboxView } from "@/lib/close/types";
 import type { AlertsView } from "@/lib/inbox";
 import { FUNCTIONS, NAME_HIDDEN } from "@/lib/tableFields";
-import { DISPLAY_NAME_MAX, NAME_CHANGES_MAX, displayNameProblem, nameForOthers, seeLine, tidyDisplayName } from "@/lib/memberName";
+import { DISPLAY_NAME_MAX, NAME_CHANGES_MAX, NOT_CHOSEN_SEE, displayNameProblem, nameForOthers, seeLine, tidyDisplayName } from "@/lib/memberName";
 import { agentDoes, agentPlans, closeHidden, closeTierName, planName } from "@/lib/billing/rules";
 import { NEUTRAL_VOICE, chosenVoice, VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_GREETINGS, VOICE_LENGTHS, VOICE_NAMES, VOICE_OPENERS, VOICE_PHRASES_MAX, VOICE_PHRASE_CHARS, VOICE_SIGNOFFS, greetingWords, phraseProblem, styleOf, type VoiceStyle } from "@/lib/voice";
 import { IconCheck, IconChevron, IconX } from "../../ui/shared";
@@ -615,7 +615,7 @@ function ProfileSec({ draft, setDraft, say, onPrivacy }: { draft?: ProfileDraft;
               {nameErr ??
                 (changesLeft <= 0
                   ? `You changed your name ${NAME_CHANGES_MAX} times in the last 30 days. Change it again next month, or write to support.`
-                  : `On your card, your seats and under your signature. ${seeLine(nameForOthers(nameNow || me.name, me))} Letters, spaces, hyphens and apostrophes. ${changesLeft === 1 ? "1 change" : `${changesLeft} changes`} left this month.`)}
+                  : `On your card, your seats and under your signature. ${seeLine(nameForOthers(nameNow || me.name, me), me)} Letters, spaces, hyphens and apostrophes. ${changesLeft === 1 ? "1 change" : `${changesLeft} changes`} left this month.`)}
             </span>
           </label>
           {field("title", "Your title", "Fractional VP Sales", "Shown on your card and under your signature", 80)}
@@ -1259,7 +1259,7 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
         <SwitchRow
           t="Show me in the Fractionals directory"
           d="Members see your full name, title, seats and the clients you serve, free. Never your email."
-          note={me.nameHidden ? "Off while your name is hidden on your seats." : me.fractionals == null ? "Not chosen yet. Until you choose, members see your first name and last initial." : undefined}
+          note={me.nameHidden ? "Off while your name is hidden on your seats." : me.fractionals == null ? `Not chosen yet. ${NOT_CHOSEN_SEE}` : undefined}
           on={dir}
           busy={busy === "dir"}
           onFlip={() => void flip("dir", { type: "settings", fractionals: !dir })}

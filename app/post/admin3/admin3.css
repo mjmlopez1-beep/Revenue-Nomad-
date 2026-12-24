@@ -361,3 +361,27 @@ a.a3-fx:hover b { text-decoration: underline; }
   .a3-even .a3-stack { display: contents; }
   .a3-even [data-a3-uses], .a3-even [data-a3-apps], .a3-even [data-a3-links], .a3-even [data-a3-invited] { order: 1; }
 }
+/* Growth: how they signed up. Data: the jobs, and the bars that end in a percent. */
+.a3-signs { display: grid; }
+.a3-sr { display: grid; grid-template-columns: minmax(0,1fr) repeat(3,56px) 72px; align-items: center; min-height: 48px; border-top: 1px solid var(--line); }
+.a3-sr > * { min-height: 44px; display: flex; align-items: center; justify-content: flex-end; }
+.a3-sr > :first-child { justify-content: flex-start; }
+.a3-sr a { border-radius: 10px; }
+.a3-sr a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.a3-sh0 { border-top: 0; font-size: 14px; color: var(--mut); min-height: 0; }
+.a3-sh0 > * { min-height: 0; }
+.a3-st0 { font-weight: 700; }
+.a3-job { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) auto; gap: 6px 20px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.a3-job:first-child { border-top: 0; }
+.a3-job > div:not(.a3-jn):not(.tp-jobs-ask) { display: grid; }
+.a3-jn { display: flex; align-items: center; gap: 10px; }
+.a3-jn b { font-weight: 600; }
+.a3-job .tp-jobs-ask { grid-column: 1/-1; }
+.a3-job .a3-btn:disabled { opacity: .5; cursor: default; }
+.a3-pct .a3-fr, .a3-pct.a3-lad .a3-fr { grid-template-columns: 200px minmax(0,1fr) 52px; min-height: 40px; }
+@media (max-width: 760px) {
+  .a3-sr { grid-template-columns: minmax(0,1fr) repeat(3,44px) 60px; }
+  .a3-job { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .a3-jn, .a3-job .a3-btn { grid-column: 1/-1; }
+  .a3-pct.a3-lad .a3-fr { grid-template-columns: minmax(0,1fr) auto; min-height: 52px; }
+}

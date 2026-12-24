@@ -951,7 +951,7 @@ export function Admin({ view, refresh }: { view: View; refresh: () => Promise<vo
       </div>
     );
   // The new pages (RN_ADMIN3), with the portal before one tap away until every item has its home (#/old).
-  if (a?.v3 && at !== "old") return <Portal3 view={view} stats={a} slots={slots} />;
+  if (a?.v3 && at !== "old") return <Portal3 view={view} stats={a} slots={slots} refresh={both} />;
   return (
     <>
       {a?.v3 ? (

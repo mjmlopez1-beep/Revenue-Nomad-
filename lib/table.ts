@@ -121,7 +121,7 @@ import { HuntError, cleanIcp, savedViewAction, savedViewsOut } from "./hunt";
 import { pillPlace } from "../app/onboard/place";
 import { nameKey, sameName } from "./personName";
 import { chatLiveOn, noteChats } from "./chatLive";
-import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, nameAsSeenBy, nameForOthers, recentNameChanges, seeLine, tidyDisplayName, type NameChange } from "./memberName";
+import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, nameAsSeenBy, nameForOthers, nameShowOf, recentNameChanges, seeLine, tidyDisplayName, type NameChange } from "./memberName";
 import { neverAName } from "./nameWords";
 import { claimToken, seatForToken } from "./claimToken";
 import { cleanNote, connectText, notePitch } from "./partners";
@@ -184,6 +184,7 @@ import { isDue, settingOf, type ScheduleState } from "./schedule";
 // [google network] companies a member knows someone at are named for them free (lib/google/types.ts).
 import { networkKnown, networkOn, type NetworkState } from "./google/types";
 import { warmOpensOf } from "./paths/opens";
+import { seesFullName } from "./paths/links";
 import type { WarmOpenWhy } from "./paths/types";
 import type { ClaimPilotState } from "./claimMail";
 // Your three moves today, and the voice its notes are written in: each member's own (lib/moves.ts, lib/voice.ts).
@@ -3250,14 +3251,22 @@ export function holderNameHidden(s: State, node: Node | undefined, viewer?: stri
 }
 /* ---------- a member's name, as others see it ---------- */
 
-/** A member's name as `viewerId` sees it (lib/memberName.ts): their own in full, anyone else's by the member's own choice. */
-function memberNameFor(s: State, m: Pick<Member, "id" | "name">, viewerId: string | null | undefined): string {
-  return nameAsSeenBy(m.name, m.id, viewerId, s.profiles[m.id]);
+/**
+ * A member's name as `viewerId` reads it (lib/memberName.ts): their own in full, a member's they are connected with in
+ * full (lib/paths/links.ts seesFullName), anyone else's by that member's own choice. The one helper for every page,
+ * message, bell line, email and the connector. Null for `viewerId` when a member is not the one reading.
+ */
+function memberNameFor(seed: Seed, s: State, m: Pick<Member, "id" | "name">, viewerId: string | null | undefined): string {
+  const p = s.profiles[m.id];
+  const connected = !!viewerId && nameShowOf(p) === "short" && seesFullName(seed, s, viewerId, m.id);
+  return nameAsSeenBy(m.name, m.id, viewerId, p, connected);
 }
+/** Who held a seat, on the seat's row: the seat rule, the member's own choice alone, the same for every reader but them. */
+const seatHolderName = (s: State, m: Pick<Member, "id" | "name">, viewerId: string | null | undefined) => nameAsSeenBy(m.name, m.id, viewerId, s.profiles[m.id]);
 /** The same by id, or `gone` for someone no longer on Merlin. */
 function memberNameById(seed: Seed, s: State, id: string | null | undefined, viewerId: string | null | undefined, gone = "A former member"): string {
   const m = id ? memberIndex(seed, s).byId.get(id) : undefined;
-  return m ? memberNameFor(s, m, viewerId) : gone;
+  return m ? memberNameFor(seed, s, m, viewerId) : gone;
 }
 /** The member index for the state a seat's node was built in (cellOf without one). */
 function idxOfNode(s: State, node: Node | undefined): MemberIndex | null {
@@ -5433,7 +5442,7 @@ export async function searchMembers(token: string | null, q: string): Promise<{ 
     hits.push({ m, score: (exact ? 0 : 1) * 10 + (parts[0].startsWith(words[0]) ? 0 : 1) });
   }
   hits.sort((a, b) => a.score - b.score || a.m.name.localeCompare(b.m.name));
-  return hits.slice(0, 8).map(({ m }) => ({ id: pubId(m.id), name: memberNameFor(s, m, me.id), title: m.title ?? "", you: m.id === me.id }));
+  return hits.slice(0, 8).map(({ m }) => ({ id: pubId(m.id), name: memberNameFor(seed, s, m, me.id), title: m.title ?? "", you: m.id === me.id }));
 }
 
 /**
@@ -5568,10 +5577,10 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
       // in every view and the connector; a research seat that is a member (foundOf) shows as them.
       const ix = idx ?? idxOfNode(s, node);
       const m = ix ? seatHolder(s, ix, node!.id, v) : null;
-      if (m && ix && (m.id === me?.id || signedIn(s, ix, m.id))) out.v = memberNameFor(s, m, me?.id);
+      if (m && ix && (m.id === me?.id || signedIn(s, ix, m.id))) out.v = seatHolderName(s, m, me?.id);
       else if (!m && v.pub) {
         const f = foundMemberOf(s, node);
-        if (f && f.id !== me?.id) out.v = s.namesHidden?.includes(f.id) ? NAME_HIDDEN : memberNameFor(s, f, me?.id);
+        if (f && f.id !== me?.id) out.v = s.namesHidden?.includes(f.id) ? NAME_HIDDEN : seatHolderName(s, f, me?.id);
       }
     }
     if (key === "operator" && idx) {
@@ -5721,12 +5730,33 @@ function podsMe(s: State, id: string): Pick<Me, "pods"> {
  * members, so no token, sign-in or address leads to it; isAdmin knows it as this object alone.
  */
 const ADMIN_VIEWER: Member = { id: "\u0000admin", name: "\u0000", email: "", title: "", token: "\u0000admin" };
+/**
+ * An admin looking as a member ("See it as a member"): the same person without an admin's rights, so every rule that asks
+ * isAdmin answers as it does for a member on that plan. One copy an admin, never kept or written anywhere.
+ */
+const plainOf = new WeakMap<Member, Member>();
+const plainEyes = new WeakSet<Member>();
+function asPlain<M extends Member | null>(me: M, asMember: boolean | undefined): M {
+  if (!me || !asMember || !isAdmin(me)) return me;
+  let p = plainOf.get(me);
+  if (!p) {
+    plainOf.set(me, (p = { ...me }));
+    plainEyes.add(p);
+  }
+  return p as M;
+}
+/** What an admin's own action answers while they look as a member: nothing of another member's changes from that view. */
+export const AS_MEMBER_SAY = "You're seeing Merlin as a member. Switch back to the admin view first.";
+/** The actions only an admin has (each also asks isAdmin where it is done). */
+export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
+  "scanNow", "aboutNow", "leadersNow", "review", "proveCheck", "confirmSeat", "adminRemove", "adminLeaderBack", "adminRemoveMember", "names", "message.review",
+]);
 /** RN_ADMIN_EMAILS as a list, read again whenever the variable changes (a table build asks once a company or more). */
 let adminList: { env: string; emails: string[] } | null = null;
 export function isAdmin(m: Member | null): boolean {
   // The viewer an admin's shared records are built for: this very object, never one read from anywhere (ADMIN_VIEWER).
   if (m === ADMIN_VIEWER) return true;
-  if (!m?.email) return false;
+  if (!m?.email || plainEyes.has(m)) return false;
   const env = process.env.RN_ADMIN_EMAILS || "";
   if (adminList?.env !== env) adminList = { env, emails: env.toLowerCase().split(",").map((x) => x.trim()).filter(Boolean) };
   return adminList.emails.includes(m.email.toLowerCase());
@@ -8697,6 +8727,7 @@ async function fullView(
    */
   top?: "whole" | "plain" | "none",
 ): Promise<View> {
+  me = asPlain(me, asMember);
   const g = viewGraph(seed, s);
   /** The viewer is an admin and sees the admin's view (not "See it as a member"). */
   const admin = isAdmin(me) && !asMember;
@@ -9273,7 +9304,7 @@ async function fullView(
       // Let fractionals I'm connected with see where I can help (warm paths' layer 3): off until they turn it on.
       sightShare: !!prof.sightShare,
       // How other members see their name, and how many name changes are left (lib/memberName.ts).
-      shownAs: memberNameFor(s, me, null),
+      shownAs: nameForOthers(me.name, prof),
       nameChangesLeft: Math.max(0, NAME_CHANGES_MAX - recentNameChanges(prof.nameLog, nowMs)),
       // "Are these yours?": a research record under their own name (foundOf). Always sent, empty once
       // answered, so an action's Me (merged over the page's) clears it.
@@ -10579,6 +10610,8 @@ export async function perform(
   origin?: string,
   opts: { dryRun?: boolean; asMember?: boolean; claimLink?: boolean; ref?: string; workflow?: string; /** report: the member who added the fact says it is wrong (lib/grow.ts, "Wrong email?"). */ authorWrong?: boolean } = {},
 ): Promise<ActionResult & { spent?: number }> {
+  // Looking as a member, an admin has a member's rights: their own actions refuse here, and the rest go by a member's rules (asPlain).
+  if (opts.asMember && ADMIN_ACTIONS.has(String(a?.type)) && isAdmin(await memberForToken(token))) throw new AdminOnlyError(AS_MEMBER_SAY);
   if (a?.type === "scanNow") {
     if (opts.dryRun) throw new ActionError(UNKNOWN_ACTION);
     if (!isAdmin(await memberForToken(token))) throw new AdminOnlyError("Only admins can start a scan.");
@@ -10673,7 +10706,8 @@ export async function perform(
   // Suggested additions from the member's own files (lib/paths/suggest.ts): worked out again inside the change, never from the page.
   const suggestMod = a?.type === "suggestAdd" ? await import("./paths/suggest") : null;
   const out = await mutate((s, seed): ActionResult & { refused?: string; connected?: string; connectedAll?: string[] } => {
-    const me = memberByToken(seed, token, s);
+    const who = memberByToken(seed, token, s);
+    const me = asPlain(who, opts.asMember);
     if (!me) throw new ActionError("You're signed out. Sign in again to add, confirm or unlock.");
     const now = new Date().toISOString();
     const nowMs = Date.parse(now);
@@ -13006,7 +13040,7 @@ export async function perform(
           memberIndexCache = null;
           personIdxs.delete(g);
           const left = NAME_CHANGES_MAX - recentNameChanges(p.nameLog, nowMs);
-          return { message: `Saved. ${seeLine(nameForOthers(name, p))}${left === 0 ? " That was your last change for 30 days." : ` You can change it ${left === 1 ? "once more" : `${left} more times`} in 30 days.`}` };
+          return { message: `Saved. ${seeLine(nameForOthers(name, p), p)}${left === 0 ? " That was your last change for 30 days." : ` You can change it ${left === 1 ? "once more" : `${left} more times`} in 30 days.`}` };
         }
         case "notMine": {
           personIdxs.delete(g); // who holds the seat is about to change: read the fractionals again after it
@@ -13436,7 +13470,7 @@ export async function perform(
               const c = companyIndex(g).get(f.id);
               if (!c || !g.companies.has(c) || pubId(c) !== f.id) throw new ActionError("That company isn't on Merlin. Refresh the page and try again.");
             }
-            const u = ui3Setting(a, prof3, { admin: isAdmin(me), ui2: !!ui2Me(prof3).ui2 });
+            const u = ui3Setting(a, prof3, { admin: isAdmin(who), ui2: !!ui2Me(prof3).ui2 });
             if (u && "refused" in u) throw new ActionError(u.refused);
             if (u) {
               s.profiles[me.id] = u.profile;
@@ -14828,7 +14862,7 @@ function personPage(seed: Seed, s: State, g: Graph, e: EngNode, locked: boolean,
       inviter: who
         ? {
             // The inviter's name the way they chose to show (lib/memberName.ts).
-            name: memberNameFor(s, who, null),
+            name: memberNameFor(seed, s, who, null),
             title: ownTitle(prof),
             since: s.members.find((m) => m.id === who.id)?.at ?? null,
             // Their note as they wrote it, without the claim link in it.

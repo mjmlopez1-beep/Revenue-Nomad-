@@ -562,8 +562,8 @@ export function PrivacyView({ support, send = false, next = true, rec = next, rn
             to every other member and to Claude, and takes you out of the Fractionals directory. Your seats and roles still count.
           </li>
           <li>
-            In the Fractionals directory, your first name and last initial until you choose. You can show your full name, seats and clients, or leave the directory, in Your
-            profile. You can also turn off Show me in Referral partners.
+            In the Fractionals directory, your first name and last initial until you choose. Members you&apos;re connected with see your full name, unless you hide it, leave the
+            directory or block them. You can show your full name, seats and clients to everyone, or leave the directory, in Your profile. You can also turn off Show me in Referral partners.
           </li>
           {next ? <li>In a pod, who you know. {POD_SEES}</li> : null}
           <li>Your messages, to the member you write to. A message you report goes to the admins on its own. They never read the rest of the conversation.</li>

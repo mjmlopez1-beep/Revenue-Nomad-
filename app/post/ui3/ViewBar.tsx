@@ -12,6 +12,7 @@ import { compactCount, fullCount } from "@/lib/compactCount";
 import { ownClick } from "./parts";
 import { Ic } from "./icons";
 import { backOf, viewsFor } from "./navGroups";
+import { setActHost } from "./viewsAct";
 import type { U3Groups, U3Item } from "./Shell";
 
 export function ViewBar({ groups, current, onNav }: { groups: U3Groups; current: string | null; onNav: (n: NavItem2) => void }) {
@@ -44,6 +45,13 @@ export function ViewBar({ groups, current, onNav }: { groups: U3Groups; current:
       col.querySelectorAll("main > .u3-views").forEach((e) => e.remove());
     };
   }, [on]);
+  // On a narrow phone the row scrolls: the page's own tab is in view.
+  const row = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const r = row.current;
+    const at = r?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (r && at && r.scrollWidth > r.clientWidth) r.scrollLeft = at.offsetLeft - r.offsetLeft - (r.clientWidth - at.offsetWidth) / 2;
+  }, [host, current]);
   const link = (it: U3Item, label: string, cur: boolean, icon?: "back") => (
     <a
       key={it.key}
@@ -74,9 +82,13 @@ export function ViewBar({ groups, current, onNav }: { groups: U3Groups; current:
             back ? (
               <nav aria-label="Back">{link(back, back.label, false, "back")}</nav>
             ) : (
-              <nav className="u3-views-l" aria-label="Views">
+              <>
+              <nav className="u3-views-l" aria-label="Views" ref={row}>
                 {views.map((v) => link(groups.all.get(v.key)!, v.label, v.key === current))}
               </nav>
+              {/* The page's own button, at the right of its tabs (viewsAct.tsx). */}
+              <span className="u3-views-act" ref={setActHost} />
+              </>
             ),
             host,
           )

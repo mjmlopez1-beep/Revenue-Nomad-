@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The new admin (owner, Dec 23, 2026, the approved design; RN_ADMIN3): Today, People, Journey, Growth and Controls, in a frame
+ * The new admin (owner, Dec 23, 2026, the approved design; RN_ADMIN3): Today, People, Journey, Growth, Data and Controls, in a frame
  * of its own over the app. Every number opens the people behind it, and every person opens their page, when they may be named
  * (lib/admin3.ts decides, on the server). What Merlin doesn't record is left out, never drawn empty.
  *
@@ -10,12 +10,13 @@
  *   Product    what people find, try and use again, and where they get stuck (Steps3.tsx). Only once steps are on file.
  *   Journey    sign-up to paying, who came back, what the ones who stayed did, value reached.
  *   Growth     where people come from, invites, plans, who is close to paying, the Crystal Ball email.
+ *   Data       is it fresh, what to clean, the jobs and how full it is (Data3.tsx).
  *   Controls   every tool and report the portal before had, as its own page (app/post/admin2 draws them).
  *
  * Where you are is the address's hash (#/people, #/p/<id>, #/n/<number>, #/c/<control>), so Back and a copied link work.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Admin3, DoneKey, Person, PersonPage } from "@/lib/admin3";
+import type { Admin3, DoneKey, Person, PersonPage, SignKind, SignSpan } from "@/lib/admin3";
 import type { PortalReport } from "@/lib/adminPortal";
 import { FEATURES, problemWords, type Product } from "@/lib/steps/words";
 import type { AdminStats, View } from "@/lib/tableTypes";
@@ -28,7 +29,8 @@ import { AppsCard, InvitedCard, LinksCard, balanced, type Card } from "./Has3";
 import { PersonVisits, ProblemPage, ProductPage, StuckCard, TimeCard, UsesCard, VisitPage, stepsTaken, useVisits } from "./Steps3";
 import { day, nyWall, when } from "@/lib/nyTime";
 import { goTo, useHash } from "./place";
-import { DONE_WORDS, STAGES, nextFor } from "./words";
+import { Data, Reported } from "./Data3";
+import { DONE_WORDS, SIGN_WORDS, SPAN_WORDS, STAGES, nextFor } from "./words";
 import "./admin3.css";
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -148,14 +150,14 @@ function Write({ p, className = "a3-btn a3-p" }: { p: Pick<PersonPage, "name" | 
   );
 }
 /** A bar row of a ladder. */
-export function Bar({ label, n, of, href }: { label: string; n: number; of: number; href?: string }) {
+export function Bar({ label, n, of, href, unit = "" }: { label: string; n: number; of: number; href?: string; unit?: string }) {
   const inner = (
     <>
       <span className="a3-fl">{label}</span>
       <span className="a3-fb">
         <i className={n ? "" : "a3-z"} style={{ width: `${of ? Math.min(100, (n / of) * 100) : 0}%` }} />
       </span>
-      <b className="a3-num">{n.toLocaleString("en-US")}</b>
+      <b className="a3-num">{`${n.toLocaleString("en-US")}${unit}`}</b>
     </>
   );
   return href ? (
@@ -188,11 +190,20 @@ const NUMBERS: Record<string, { title: string; what: string }> = {
   st3: { title: "Made it a habit", what: "Moved a deal in 3 of the last 4 weeks." },
   st4: { title: "Paying", what: "A live paid plan." },
 };
+const SIGN_WHAT: Record<SignKind, string> = {
+  standard: "Started the free trial from the normal sign-up page or an invite.",
+  founding: "Took the founding member offer.",
+  beta: "Joined through the beta link.",
+  none: "Merlin kept nothing about how they signed up.",
+};
 function numberOf(k: string, a: Admin3): { title: string; what: string } | null {
   if (NUMBERS[k]) return NUMBERS[k];
   if (k === "moved") return { title: "Moved a deal this week", what: "Moved a deal on in their pipeline since Monday." };
   if (k.startsWith("did:")) return { title: DONE_WORDS[k.slice(4) as DoneKey] ?? "A step", what: "Everyone who took this step, at any time." };
   if (k.startsWith("src:")) return { title: a.sources.find((x) => x.key === k)?.label ?? "Where they came from", what: "How each person first reached the sign-up page." };
+  const [how, kind, span] = k.split(":") as [string, SignKind, SignSpan];
+  if (how === "sign" && SIGN_WORDS[kind] && SPAN_WORDS[span]) return { title: `${SIGN_WORDS[kind]}${span === "all" ? "" : `, ${SPAN_WORDS[span].toLowerCase()}`}`, what: SIGN_WHAT[kind] };
+  if (how === "paid" && SIGN_WORDS[kind]) return { title: `${SIGN_WORDS[kind]}, paying now`, what: `${SIGN_WHAT[kind]} A live paid plan.` };
   if (k.startsWith("by:")) return { title: `Invited by ${a.inviters.find((x) => `by:${x.id}` === k)?.name ?? "a member"}`, what: "Joined from this person's invite." };
   return null;
 }
@@ -538,6 +549,10 @@ function PersonP({ id, now, steps, by }: { id: string; now: number; steps: boole
             </div>
           ) : null}
           <div>
+            <dt>Signed up as</dt>
+            <dd>{SIGN_WORDS[p.kind]}</dd>
+          </div>
+          <div>
             <dt>Last visit</dt>
             <dd>{when(visits.list?.[0]?.from ?? p.seen, now)}</dd>
           </div>
@@ -675,6 +690,50 @@ function Journey({ a }: C) {
 
 /* ---------- Growth ---------- */
 
+/** How people signed up: each kind by week, month and in all, and how many of them pay now. Every number opens its people. */
+function Signs({ a }: { a: Admin3 }) {
+  const all = a.signs.reduce((t, s) => t + s.n.all, 0);
+  const month = a.signs.reduce((t, s) => t + s.n.month, 0);
+  const founding = a.signs.find((s) => s.kind === "founding");
+  const num = (k: string, n: number, label: string) => (n ? <a className="a3-num" href={`#/n/${k}`} aria-label={`${label}: ${n}`}>{n.toLocaleString("en-US")}</a> : <span className="a3-num a3-mut">0</span>);
+  const sum = (f: (s: Admin3["signs"][number]) => number) => <span className="a3-num">{a.signs.reduce((t, s) => t + f(s), 0).toLocaleString("en-US")}</span>;
+  return (
+    <article className="a3-card" data-a3-signs>
+      <Tab tone="moss">How they signed up</Tab>
+      <h2>{founding ? `${plural(founding.n.all, "person is a founding member", "people are founding members")}, ${founding.n.month} new this month.` : `${plural(month, "person", "people")} joined this month.`}</h2>
+      <div className="a3-signs">
+        <div className="a3-sr a3-sh0">
+          <span />
+          <span>Week</span>
+          <span>Month</span>
+          <span>All</span>
+          <span>Pay now</span>
+        </div>
+        {a.signs.map((s) => (
+          <div key={s.kind} className="a3-sr" data-a3-sign={s.kind}>
+            <a href={`#/n/sign:${s.kind}:all`}>
+              <b>{SIGN_WORDS[s.kind]}</b>
+            </a>
+            {num(`sign:${s.kind}:week`, s.n.week, `${SIGN_WORDS[s.kind]}, this week`)}
+            {num(`sign:${s.kind}:month`, s.n.month, `${SIGN_WORDS[s.kind]}, this month`)}
+            {num(`sign:${s.kind}:all`, s.n.all, `${SIGN_WORDS[s.kind]}, in all`)}
+            {num(`paid:${s.kind}`, s.paying, `${SIGN_WORDS[s.kind]}, paying now`)}
+          </div>
+        ))}
+        {all ? (
+          <div className="a3-sr a3-st0" data-a3-sign="total">
+            <span>Everyone</span>
+            {sum((s) => s.n.week)}
+            {sum((s) => s.n.month)}
+            {sum((s) => s.n.all)}
+            {sum((s) => s.paying)}
+          </div>
+        ) : null}
+      </div>
+      <What>Each person counts once. Someone who took the founding offer counts there, whichever link they came by. Not recorded means they have not finished set-up, where the trial starts, or were on the first member list.</What>
+    </article>
+  );
+}
 function Growth({ a, by, now, stats }: C) {
   const most = Math.max(1, ...a.sources.map((x) => x.n));
   const ready = whoOf("ready", a, by);
@@ -699,6 +758,7 @@ function Growth({ a, by, now, stats }: C) {
   return (
     <>
       <Head title={`${plural(a.invites.joined, "person", "people")} joined from an invite.`} />
+      <section className="a3-c2">
       <article className="a3-card" data-a3-sources>
         <Tab tone="moss">Where people come from</Tab>
         <ol className="a3-fun a3-lad">
@@ -711,6 +771,8 @@ function Growth({ a, by, now, stats }: C) {
         </ol>
         <What>Merlin keeps the invite, the beta link and its tag, and Sent with Merlin. Who saved a first company shows for a group of 5 or more, and never when it would point to one person.</What>
       </article>
+      <Signs a={a} />
+      </section>
       <section className="a3-c2">
         <article className="a3-card">
           <Tab tone="moss">Invites</Tab>
@@ -777,7 +839,7 @@ function Growth({ a, by, now, stats }: C) {
 
 /* ---------- Controls ---------- */
 
-type Old = { r: PortalReport | null; a: NonNullable<View["admin"]>; up: boolean; slots: Slots; open: (id: string) => void };
+type Old = { view?: View; r: PortalReport | null; a: NonNullable<View["admin"]>; up: boolean; slots: Slots; open: (id: string) => void };
 const slot = (k: SlotKey) => ({ slots }: Old) => slots[k] ?? <p className="a3-mut">Nothing here now.</p>;
 const noop = () => {};
 const growth = (...only: string[]) => ({ r, a }: Old) => (r ? <OldCards only={only}><OLD_PARTS.Growth r={r} a={a} slots={{}} /></OldCards> : null);
@@ -795,7 +857,7 @@ export const CONTROLS: { group: string; items: Control[] }[] = [
     group: "Waiting on you",
     items: [
       { key: "requests", icon: "seat", title: "Seats, claims and names", now: ({ a }) => { const n = (a.pendingSeats?.length ?? 0) + (a.names?.claims.length ?? 0) + (a.names?.forget?.length ?? 0); return n ? `${n} waiting` : "None waiting"; }, draw: slot("data.requests") },
-      { key: "accuracy", icon: "flag", title: "Facts reported wrong", now: ({ r }) => (r ? `${r.data.reports30} in 30 days` : ""), draw: slot("data.accuracy") },
+      { key: "accuracy", icon: "flag", title: "Facts reported wrong", now: ({ view }) => (view?.reported.length ? `${view.reported.length} waiting` : "None waiting"), draw: ({ view, slots }) => <>{view ? <Reported view={view} /> : null}{slots["data.accuracy"]}</> },
     ],
   },
   {
@@ -885,6 +947,7 @@ const TABS: { key: string; icon: IconName; label: string }[] = [
   { key: "journey", icon: "route", label: "Journey" },
   { key: "product", icon: "layers", label: "Product" },
   { key: "growth", icon: "sprout", label: "Growth" },
+  { key: "data", icon: "loop", label: "Data" },
 ];
 /** A tap on one of the admin's own links: a move inside it, never a new page load. */
 const follow = (e: React.MouseEvent) => {
@@ -895,7 +958,7 @@ const follow = (e: React.MouseEvent) => {
   goTo(href.slice(2));
 };
 
-export function Portal3({ view, stats, slots: makeSlots }: { view: View; stats: AdminStats; slots: MakeSlots }) {
+export function Portal3({ view, stats, slots: makeSlots, refresh }: { view: View; stats: AdminStats; slots: MakeSlots; refresh: () => Promise<void> }) {
   const h = useHash() || "today";
   const [page, arg = "", arg2 = ""] = h.split("/").map(decodeURIComponent);
   const [data, setData] = useState<{ all: Admin3; up: boolean; steps: string | null } | null>(null);
@@ -925,8 +988,8 @@ export function Portal3({ view, stats, slots: makeSlots }: { view: View; stats: 
   useEffect(() => void load(), [load]);
   // Product is a page only once steps are on file: before that there is nothing it could say.
   const tabs = data?.steps ? TABS : TABS.filter((t) => t.key !== "product");
-  // The old report, for the tools that read it: asked once Controls is opened.
-  const controls = page === "controls" || page === "c" || page === "account";
+  // The old report, for the tools that read it: asked once Controls or Data is opened.
+  const controls = page === "controls" || page === "c" || page === "account" || page === "data";
   useEffect(() => {
     if (controls && !report) void asked<{ report: PortalReport }>("/api/admin/portal").then((j) => setReport(j.report), (e: Error) => setError(e.message));
   }, [controls, report]);
@@ -944,7 +1007,7 @@ export function Portal3({ view, stats, slots: makeSlots }: { view: View; stats: 
   const by = useMemo(() => new Map((data?.all.people ?? []).map((p) => [p.id, p])), [data]);
   const open = useCallback((id: string) => goTo(`${by.has(id) ? "p" : "account"}/${id}`), [by]);
   const slots = useMemo(() => makeSlots(open, report?.flags), [makeSlots, open, report]);
-  const old: Old = { r: report, a: stats, up: data?.up ?? true, slots, open };
+  const old: Old = { view, r: report, a: stats, up: data?.up ?? true, slots, open };
   const nameOf = (x: string): string => {
     const [k, v = ""] = x.split("/").map(decodeURIComponent);
     if (k === "p") return by.get(v)?.name ?? "Person";
@@ -960,7 +1023,8 @@ export function Portal3({ view, stats, slots: makeSlots }: { view: View; stats: 
   let body: ReactNode = null;
   const c: C | null = data ? { a: data.all, by, now: Date.parse(data.all.at), view, stats, up: data.up } : null;
   const control = page === "c" ? controlOf(arg) : null;
-  if (page === "controls") body = <Controls old={old} />;
+  if (page === "data") body = <Data view={view} stats={stats} report={report} refresh={refresh} />;
+  else if (page === "controls") body = <Controls old={old} />;
   else if (page === "c")
     body = control ? (
       <>

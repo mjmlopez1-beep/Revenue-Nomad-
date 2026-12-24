@@ -17,9 +17,11 @@ import { avIndexOk, avatarIndex } from "./avatar";
 import { planLabel, type MemberPlan } from "./adminMembers";
 import { NOT_ADMIN_PORTAL, advanceTimes, everyInvite, portalFor, sendsOf, weekStart, type AttentionKind, type PortalReport } from "./adminPortal";
 import { namedStepsOk } from "./adminPromise";
+import { isFounding } from "./billing/founding";
 import { openedMembers } from "./funnel";
 import { nyWall } from "./nyTime";
 import { appOf } from "./mcp/oauth";
+import type { PlanRecord } from "./plan";
 import { linksFor } from "./paths/links";
 import { lastVisitAt, type Span } from "./steps/clock";
 import { newestVisits } from "./steps/read";
@@ -46,6 +48,17 @@ export type DoneKey = (typeof KEYS)[number];
 export const PRIVATE: ReadonlySet<DoneKey> = new Set(["save", "warm", "google", "linkedin", "email", "note", "reply", "meeting", "proposal", "won"]);
 const isPriv = (k: DoneKey) => PRIVATE.has(k);
 
+/**
+ * How someone signed up, from what their account keeps: the founding offer (PlanRecord.founding, from its page or its button),
+ * the beta link (their join record), or the standard trial (PlanRecord.trialStartedAt). In that order, so each person is counted
+ * once: the founding price is the promise that stays, whichever link they came by. None of them on file: not recorded.
+ */
+export type SignKind = "founding" | "beta" | "standard" | "none";
+export const signKindOf = (rec: PlanRecord | undefined, beta: unknown): SignKind => (isFounding(rec) ? "founding" : beta ? "beta" : rec?.trialStartedAt ? "standard" : "none");
+/** By week, month (New York's) and in all. */
+export const SIGN_SPANS = ["week", "month", "all"] as const;
+export type SignSpan = (typeof SIGN_SPANS)[number];
+
 export interface Person {
   /** Public id. */
   id: string;
@@ -64,6 +77,8 @@ export interface Person {
   /** Worth talking to, and why. */
   talk: { kind: AttentionKind | "new"; why: string } | null;
   src: string;
+  /** How they signed up, as their account says it. */
+  kind: SignKind;
 }
 /** An app or a file they can connect, from what Merlin has saved. `at`: when, where that is kept. */
 export interface AppOn { key: "google" | "linkedin" | "csv" | "slack" | "granola" | "clay" | "agent"; on: boolean; at: string | null; /** Was connected and has stopped working. */ broken?: true; /** Which of the two, when it is known. */ brands?: ("claude" | "chatgpt")[] }
@@ -101,7 +116,7 @@ export interface Admin3 {
   people: Person[];
   /** Test and team accounts left out. */
   hidden: number;
-  /** By key: new, here, quiet, talk, wall, nothing, invited, paying, trial, free, paused, ready, st0..st4, moved, did:<step>, src:<n>, by:<id>. */
+  /** By key: new, here, quiet, talk, wall, nothing, invited, paying, trial, free, paused, ready, st0..st4, moved, did:<step>, src:<n>, by:<id>, sign:<kind>:<span>, paid:<kind>. */
   counts: Record<string, Count>;
   week: { from: string; moved: { week: string; n: number }[]; newBefore: number; first: number; firstBefore: number };
   /** Everyone who did each thing, all time. */
@@ -111,6 +126,8 @@ export interface Admin3 {
   /** By week joined: how many, and how many came back in each week or later (by the last visit, the one Merlin keeps). Totals only. */
   cohorts: { week: string; joined: number; here: number[] }[];
   sources: { key: string; label: string; n: number; first: number | null }[];
+  /** How people signed up (counts sign:<kind>:<span>), and how many of each kind pay now (paid:<kind>). Only the kinds someone has. */
+  signs: { kind: SignKind; n: Record<SignSpan, number>; paying: number }[];
   inviters: { id: string; name: string; sent: number; joined: number }[];
   invites: { sent: number; joined: number };
   pods: number | null;
@@ -257,6 +274,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
         line: lineOf(did, open),
         talk: talk ? { kind: talk.kind, why: talk.kind === "wall" ? "Ran out of credits" : /Quiet$/.test(talk.kind) && seen ? `${talk.kind === "proQuiet" ? "Paying, but no" : "No"} visit in ${Math.floor((nowMs - at(seen)) / DAY)} days` : talk.why } : isNew ? { kind: "new", why: "Joined in the last two days" } : null,
         src: !rec ? "First member list" : rec.beta ? betaWords(rec.beta.src) : inviter ? "Invite" : rec.sentFrom ? "Sent with Merlin" : "Signed up, source not known",
+        kind: signKindOf(s.billing?.members[id], rec?.beta),
       },
     });
   }
@@ -313,6 +331,19 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     sources.push({ key, label, n: of.length, first: of.every((x) => x.open) ? n : of.some((x) => x.open) && n ? n : countFor(n, of.length) });
   }
   sources.sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+  const wall = new Date(nyWall(nowMs));
+  const spans: Record<SignSpan, number> = { week: monday, month: Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), 1), all: -Infinity };
+  const signs: Admin3["signs"] = (["standard", "founding", "beta", "none"] as const).flatMap((kind) => {
+    if (!rows.some((x) => x.p.kind === kind)) return [];
+    const n = {} as Record<SignSpan, number>;
+    for (const span of SIGN_SPANS) {
+      const c = named((x) => x.p.kind === kind && (span === "all" || since(x.joined, spans[span])));
+      counts[`sign:${kind}:${span}`] = c;
+      n[span] = c.n;
+    }
+    counts[`paid:${kind}`] = named((x) => x.p.kind === kind && x.true === 4);
+    return [{ kind, n, paying: counts[`paid:${kind}`].n }];
+  });
   for (const v of r.network.inviters) counts[`by:${v.memberId}`] = named((x) => { const by = recs.get(x.m.id)?.referredBy; return !!by && T.pubId(by) === v.memberId; });
 
   const firstSave = (x: Row) => (typeof x.did.save === "string" ? at(x.did.save) : NaN);
@@ -349,6 +380,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     stayed,
     cohorts,
     sources,
+    signs,
     inviters: r.network.inviters.map((v) => ({ id: v.memberId, name: v.name, sent: v.sent, joined: v.joined })),
     invites: { sent: r.network.invites.invited, joined: r.network.invites.accepted },
     pods: r.network.podsActive,

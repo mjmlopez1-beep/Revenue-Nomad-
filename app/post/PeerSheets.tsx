@@ -29,7 +29,7 @@ import { ConnectInvite } from "./ConnectInvite";
 import { LinkedInInvite } from "./InviteOne";
 import { linkedinGo } from "@/lib/linkedinLink";
 import { Sheet, useUi } from "./ui";
-import { findPeers, loadInviteTo, loadPicks, peersAct, usePeers } from "./peersStore";
+import { findPeers, loadInviteTo, loadPicks, openPeersAt, peersAct, referralsPage, usePeers } from "./peersStore";
 import { openConversation } from "./Messages";
 import { isOpenSeat, type CoInfo } from "./model";
 import { makeBlock } from "@/lib/proposals/library";
@@ -588,7 +588,7 @@ export function PeerActions({ company, role, from, compact }: { company: string;
         Refer it
       </button>
       {team ? (
-        <button type="button" className="btn btn-sm pe-teamed" onClick={() => ui.openPage("peers")}>
+        <button type="button" className="btn btn-sm pe-teamed" onClick={() => (openPeersAt({ team: team.id }), ui.openPage(referralsPage(ui.me)))}>
           <IconUsers size={13} /> {team.status === "active" ? `Teamed with ${team.with.first}` : `Asked ${team.with.first} to team up`}
         </button>
       ) : (

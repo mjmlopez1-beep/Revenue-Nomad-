@@ -1,5 +1,5 @@
 /** The new admin's fixed words (app/post/admin3). No server code here: lib/admin3.ts gives the keys. */
-import type { DoneKey, Stage } from "@/lib/admin3";
+import type { DoneKey, SignKind, SignSpan, Stage } from "@/lib/admin3";
 import type { AttentionKind } from "@/lib/adminPortal";
 
 export const STAGES = ["New", "Set up", "Saved a first company", "Habit", "Paying"] as const;
@@ -36,3 +36,6 @@ export const betaWords = (tag?: string | null): string => {
   const t = (tag ?? "").trim();
   return t ? `${Object.prototype.hasOwnProperty.call(TAGS, t.toLowerCase()) ? TAGS[t.toLowerCase()] : t.charAt(0).toUpperCase() + t.slice(1)} beta link` : "Beta link";
 };
+/** How someone signed up (lib/admin3.ts signKindOf). */
+export const SIGN_WORDS: Record<SignKind, string> = { standard: "Standard trial", founding: "Founding member", beta: "Beta link", none: "Not recorded" };
+export const SPAN_WORDS: Record<SignSpan, string> = { week: "This week", month: "This month", all: "In all" };
