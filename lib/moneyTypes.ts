@@ -94,6 +94,8 @@ export interface MoneyTap {
   prev?: string;
   /** What the tap made or changed. */
   made?: string;
+  /** Taken back already: asked again, the answer is the same. */
+  undone?: true;
 }
 
 /* ---------- one agreement, as a form sends it ---------- */

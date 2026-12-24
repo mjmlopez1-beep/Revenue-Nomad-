@@ -578,7 +578,10 @@ export function moneyPage(source: MoneySource): MoneyPage {
       return { id: c.id, client: true, from: "list" as const, face: faceOf(c), line: s?.line ?? null, term: s?.term ?? null, shared: s?.shared ?? false };
     });
   const paidFor = new Set(source.clients.filter((c) => c.terms.length).flatMap((c) => [`n:${c.name.toLowerCase()}`, ...(c.company ? [`c:${c.company}`] : [])]));
-  const fresh = source.suggestions.filter((s) => !used.has(s.id) && !paidFor.has(`n:${s.face.name.toLowerCase()}`) && !(s.face.company && paidFor.has(`c:${s.face.company}`))).map((s) => ({ ...s, face: { ...s.face, short: names(s.face.name) } }));
+  // A won deal is asked about until it is on a client, one they had before too. A seat, until its company has pay.
+  const onFile = new Set(source.clients.flatMap((c) => [c.dealId, ...c.terms.map((t) => t.id.replace(/^mt_/, ""))]));
+  const handled = (s: Suggestion) => (s.from === "won" ? onFile.has(s.id) : paidFor.has(`n:${s.face.name.toLowerCase()}`) || (!!s.face.company && paidFor.has(`c:${s.face.company}`)));
+  const fresh = source.suggestions.filter((s) => !used.has(s.id) && !handled(s)).map((s) => ({ ...s, face: { ...s.face, short: names(s.face.name) } }));
   const needPay = [...waiting, ...fresh];
 
   const blank = open.filter((d) => !priced.includes(d));
