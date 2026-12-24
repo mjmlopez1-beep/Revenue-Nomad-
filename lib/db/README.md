@@ -22,7 +22,7 @@ the source of truth. Reads come from memory unless `RN_DB_READS` says otherwise 
 | `RN_DB_OWN_WAIT_MS`, `RN_DB_READ_TIMEOUT_MS` | How long a read waits for the member's own last change (150), and for Postgres's answer (250), before memory answers. |
 | `RN_DB_CLAIMS` | What Postgres decides happens once (below): unset for none, `money`, `codes`, `leases`, a list, or `all`. |
 | `RN_EVENTS=1` | The steps members take (`lib/steps/store.ts`, Privacy 1.9): their own tables `steps` and `step_weeks`, their own 2 connections. Off by default. Off after it was on: nothing new is stored, and what must be deleted still is. |
-| `RN_VISITORS=1` | Companies looking at fractionals (`lib/visitors/store.ts`): their own six tables and 2 connections. `RN_VISITORS_SITES=1` lets members add their own website. Off by default. Off after it was on: nothing new is stored, and what must be deleted still is. |
+| `RN_VISITORS=1` | Companies looking at fractionals (`lib/visitors/store.ts`): their own ten tables and 2 connections. `RN_VISITORS_SITES=1` lets members add their own website. Off by default. Off after it was on: nothing new is stored, and what must be deleted still is. |
 | `RN_DB_READ_POOL` | Connections for reads (4), apart from the mirror's 5. |
 
 The mirror never runs in the worker process (`RN_ROLE=worker`) or during `next build`.
