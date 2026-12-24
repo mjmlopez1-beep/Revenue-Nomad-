@@ -31,7 +31,7 @@ import { FUNCTIONS, RN_REVENUE, RATES_PRO } from "@/lib/tableFields";
 import { IconChevron, IconLock, Num } from "../../ui/shared";
 import { useUi } from "../ui";
 import { ShareRate } from "../Benchmarks";
-import { RangeBar } from "../Charge";
+import { RangeBar, YouMark } from "../Charge";
 import { ProTag, RatesOnPro, openPlans } from "../Billing";
 import { useApp, stripGone } from "../shell/pages";
 import { useUi3Header } from "../ui3/head";
@@ -60,8 +60,10 @@ import {
   ownRates,
   per,
   pickGroup,
+  placeOn,
   readChargeAsk,
   sitsShort,
+  smallAxis,
   type Band,
   type ChargeAsk,
   type Figure,
@@ -116,16 +118,18 @@ function Need({ g, label }: { g: GroupFig; label: string }) {
   );
 }
 
-/** Where an amount sits on a figure's own scale, 2 to 98 percent: for the small bars in Your rates. */
-function pos(v: number, f: Figure): number {
-  if (f.state === "few") return 50;
-  const lo =
-    f.state === "range" ? f.p25 - (f.p75 - f.p25) * 0.6 : f.median * 0.5;
-  const hi =
-    f.state === "range" ? f.p75 + (f.p75 - f.p25) * 0.6 : f.median * 1.5;
-  return Math.max(
-    2,
-    Math.min(98, Math.round(((v - lo) / (hi - lo || 1)) * 1000) / 10),
+/** A rate of the member's on the figure it is measured against: the same picture as the big one, without its numbers. */
+function SmallRange({ own, f, kind, words }: { own: number | null; f: Exclude<Figure, { state: "few" }>; kind: RateKind; words: string }) {
+  const axis = smallAxis(f, kind);
+  const x = (v: number) => placeOn(v, axis).at;
+  return (
+    <span className="rt-mbar" role="img" aria-label={words}>
+      {f.state === "range" && (
+        <span className="rt-mbar-mid" style={{ left: `${x(f.p25)}%`, width: `${x(f.p75) - x(f.p25)}%` }} />
+      )}
+      <span className="rt-mbar-med" style={{ left: `${x(f.median)}%` }} />
+      {own !== null && <YouMark {...placeOn(own, axis)} />}
+    </span>
   );
 }
 
@@ -649,20 +653,12 @@ function RatesPageFull() {
               ask={askBand}
             />
           ) : (
-            <div
-              className="rt-medline"
-              role="img"
-              aria-label={`The median is ${money(f.median)} ${per(kind)}${ownNow ? `, and your rate is ${money(ownNow.amount)}` : ""}.`}
-            >
-              <span className="rt-medline-track" />
-              <span className="rt-medline-med" style={{ left: "50%" }} />
-              {ownNow && (
-                <span
-                  className="rt-medline-you"
-                  style={{ left: `${pos(ownNow.amount, f)}%` }}
-                />
-              )}
-            </div>
+            <SmallRange
+              own={ownNow?.amount ?? null}
+              f={f}
+              kind={kind}
+              words={`The median is ${money(f.median)} ${per(kind)}${ownNow ? `, and your rate is ${money(ownNow.amount)}` : ""}.`}
+            />
           )}
           <ul className="ch-key rt-key">
             {f.state === "range" && (
@@ -818,31 +814,7 @@ function RatesPageFull() {
                 · {r.source === "private" ? "shared privately" : "on the seat"}
               </span>
               {fig && fig.state !== "few" && (
-                <span
-                  className="rt-mbar"
-                  role="img"
-                  aria-label={
-                    words ? `Your rate is ${words}` : "No figure to compare yet"
-                  }
-                >
-                  {fig.state === "range" && (
-                    <span
-                      className="rt-mbar-mid"
-                      style={{
-                        left: `${pos(fig.p25, fig)}%`,
-                        width: `${pos(fig.p75, fig) - pos(fig.p25, fig)}%`,
-                      }}
-                    />
-                  )}
-                  <span
-                    className="rt-mbar-med"
-                    style={{ left: `${pos(fig.median, fig)}%` }}
-                  />
-                  <span
-                    className="rt-mbar-you"
-                    style={{ left: `${pos(r.amount, fig)}%` }}
-                  />
-                </span>
+                <SmallRange own={r.amount} f={fig} kind={r.kind} words={words ? `Your rate is ${words}` : "No figure to compare yet"} />
               )}
               <span className="rt-mrow-s">
                 <strong>

@@ -807,6 +807,27 @@ console.log("\nNo export, CSV or download anywhere");
   check("What should I charge with no figure says the same rule", wf.steps.some((x) => x.s.includes(floorWords())), wf.steps);
 }
 
+console.log("\nThe picture of a range (stress test, Dec 24, 2026: one rate of $140,000 squashed what 60 people were paid into a sliver)");
+{
+  const { axisOf, placeOn, smallAxis } = await import("../app/post/chargeModel");
+  type R = Extract<import("../app/post/chargeModel").Figure, { state: "range" }>;
+  const range = (p25: number, median: number, p75: number) => ({ state: "range", p25, median, p75, n: 60, min: 5 }) as unknown as R;
+  const f = range(7250, 14750, 30250);
+  const share = (a: { min: number; max: number }) => (f.p75 - f.p25) / (a.max - a.min);
+  const owns = [null, 0, 1, 500, 7250, 14750, 30250, 45000, 60000, 90000, 140000, 5_000_000];
+  check("the middle half keeps at least a fifth of the picture, whatever the member's own rate", owns.every((o) => share(axisOf(f, o, "monthly")) >= 0.2), owns.map((o) => [o, Math.round(share(axisOf(f, o, "monthly")) * 100)]));
+  check("every mark lands inside the picture", owns.every((o) => [f.p25, f.median, f.p75, o ?? f.median].every((v) => { const p = placeOn(v, axisOf(f, o, "monthly")); return p.at >= 0 && p.at <= 100; })));
+  check("a rate past the end is pinned there and says which way it lies", placeOn(140000, axisOf(f, 140000, "monthly")).off === "high" && placeOn(140000, axisOf(f, 140000, "monthly")).at === 100 && placeOn(100, { min: 1000, max: 9000, ticks: [] }).off === "low");
+  check("  one on the picture is a plain dot", placeOn(45000, axisOf(f, 45000, "monthly")).off === null && placeOn(f.median, axisOf(f, null, "monthly")).off === null);
+  check("  the order of marks is the order of amounts", owns.every((o) => { const a = axisOf(f, o, "monthly"); return placeOn(f.p25, a).at < placeOn(f.median, a).at && placeOn(f.median, a).at < placeOn(f.p75, a).at; }));
+  const shapes: [R, "monthly" | "hourly"][] = [[f, "monthly"], [range(1000, 1250, 1500), "monthly"], [range(95000, 120000, 150000), "monthly"], [range(150, 195, 250), "hourly"], [range(25, 30, 35), "hourly"], [range(400, 900, 1500), "hourly"], [range(8000, 8000, 8000), "monthly"]];
+  const ticks = shapes.flatMap(([g, k]) => [null, g.median * 3, g.median * 10].map((o) => axisOf(g, o, k).ticks));
+  check("two to seven round numbers under it, evenly spaced, each once", ticks.every((t) => t.length >= 2 && t.length <= 7 && new Set(t).size === t.length && t.every((v, i) => i < 2 || v - t[i - 1] === t[1] - t[0])), ticks);
+  check("a picture never starts below nothing", shapes.every(([g, k]) => axisOf(g, null, k).min >= 0 && axisOf(g, 0, k).min >= 0));
+  const med = { state: "median", median: 9000, n: 14, min: 5 } as unknown as Parameters<typeof smallAxis>[0];
+  check("with a median alone, the median sits in the middle", placeOn(9000, smallAxis(med, "monthly")).at === 50 && placeOn(20000, smallAxis(med, "monthly")).off === "high");
+}
+
 console.log(
   `\n${failed ? "FAILED" : "ok"}: ${passed} passed, ${failed} failed`,
 );

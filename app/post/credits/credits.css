@@ -317,6 +317,7 @@
   align-items: flex-end;
   gap: 4px;
   height: 120px;
+  border-bottom: 1px solid var(--line-strong);
 }
 .cnu-b {
   display: flex;
@@ -352,11 +353,6 @@
   color: var(--ink);
   white-space: nowrap;
 }
-.cnu-bb {
-  font-size: var(--m-fs-12);
-  color: var(--muted);
-  white-space: nowrap;
-}
 
 /* by kind */
 .cnu-kinds {
@@ -389,17 +385,24 @@
   font-size: var(--m-fs-14);
   color: var(--muted);
 }
+/* The chart's own two colors: earned, then spent, with a gap between them. */
 .cnu-kbar {
-  display: block;
-  height: 6px;
-  border-radius: 3px;
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
   background: var(--surface-2);
 }
 .cnu-kbar span {
-  display: block;
+  min-width: 4px;
   height: 100%;
-  border-radius: 3px;
-  background: #3f6b5a;
+}
+.cnu-kbar-e {
+  background: var(--volt);
+}
+.cnu-kbar-s {
+  background: var(--pine);
 }
 .cnu-ai {
   margin: 0 16px 14px;
