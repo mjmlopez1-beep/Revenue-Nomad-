@@ -311,7 +311,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
     pass: (company) => void later(() => setOver({ k: "pass", company })),
     add: () => void later(() => setSide("add")),
     list: () => void later(() => setSide("list")),
-    head: (co) => recs.get(co)?.wayIn.head ?? null,
+    head: (co) => ((w) => (w && w.kind !== "find" ? w.head : null))(recs.get(co)?.wayIn),
   };
 
   /* ---------- the page ---------- */
@@ -395,8 +395,8 @@ export function Pipe2({ view }: { view: PipelineView }) {
                   {board === "closed" && !q.trim() ? (closed.n === 1 ? "1 closed deal." : `${closed.n.toLocaleString("en-US")} closed deals.`) : head}
                 </h1>
                 <FindBox q={q} set={setQ} />
-                <button type="button" className="m-btn m-btn-secondary pn-shut" aria-pressed={board === "closed" && !q.trim()} onClick={() => (setQ(""), setStage(board === "closed" && !q.trim() ? null : "closed"))}>
-                  Closed {closed.n}
+                <button type="button" className="m-btn m-btn-secondary pn-shut" onClick={() => (setQ(""), setStage(board === "closed" && !q.trim() ? null : "closed"))}>
+                  {board === "closed" && !q.trim() ? "Back to board" : `Closed ${closed.n}`}
                 </button>
                 {money && (
                   <button type="button" className="m-btn m-btn-secondary" onClick={() => setTab("money")}>

@@ -61,7 +61,7 @@ export function Taps({ items, busy, plain }: { items: TapItem[]; busy?: boolean;
 }
 
 /** One card: its logo and color label in one row, one headline that states the fact, at most one short line, then the buttons. */
-export function CardBox({ lab, tone, mark, side, title, line, onOpen, children, taps, busy, cls, id }: { lab?: ReactNode; tone?: LabTone; mark?: ReactNode; /** At the right of the label. */ side?: ReactNode; title?: ReactNode; line?: ReactNode; /** A tap on the headline opens it too. */ onOpen?: () => void; children?: ReactNode; taps?: TapItem[]; busy?: boolean; cls?: string; id?: string }) {
+export function CardBox({ lab, tone, mark, side, end, title, line, onOpen, children, taps, busy, cls, id }: { lab?: ReactNode; tone?: LabTone; mark?: ReactNode; /** At the right of the label. */ side?: ReactNode; /** Under the buttons. */ end?: ReactNode; title?: ReactNode; line?: ReactNode; /** A tap on the headline opens it too. */ onOpen?: () => void; children?: ReactNode; taps?: TapItem[]; busy?: boolean; cls?: string; id?: string }) {
   return (
     <section className={`pn-card${cls ? ` ${cls}` : ""}`} data-card={id} aria-busy={busy || undefined}>
       {(mark || lab || side) && (
@@ -79,6 +79,7 @@ export function CardBox({ lab, tone, mark, side, title, line, onOpen, children, 
       {line && <p className="pn-line">{line}</p>}
       {children}
       {taps && <Taps items={taps} busy={busy} />}
+      {end}
     </section>
   );
 }

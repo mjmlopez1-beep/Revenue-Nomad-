@@ -8,11 +8,17 @@ import { TODAY_SHOWS, dollars, nextUp, uncountedOf, type TodayCard } from "@/lib
 import { CardBox, Taps, focusNew } from "./kit";
 import { Mark, nameOf, titleOf, useHost } from "./host";
 
-export function TaskCard({ card }: { card: TodayCard }) {
+/** `grid`: one of three side by side, too narrow for "Already did it" beside its label, so there it stands under the buttons. */
+export function TaskCard({ card, grid }: { card: TodayCard; grid?: boolean }) {
   const h = useHost();
   const { rec: r, did } = card;
   const open = r ? () => h.go({ k: "deal", id: r.id }) : undefined;
   const o = { recs: card.recs, key: card.key };
+  const done = did && (
+    <button type="button" className="pn-did" aria-label={`${did.t}: ${card.title}`} disabled={h.busy(card.key)} onClick={() => h.did(did.go, r, o)}>
+      {did.t}
+    </button>
+  );
   return (
     <CardBox
       id={card.key}
@@ -29,13 +35,8 @@ export function TaskCard({ card }: { card: TodayCard }) {
           </button>
         )
       }
-      side={
-        did && (
-          <button type="button" className="pn-did" aria-label={`${did.t}: ${card.title}`} disabled={h.busy(card.key)} onClick={() => h.did(did.go, r, o)}>
-            {did.t}
-          </button>
-        )
-      }
+      side={!grid && done}
+      end={grid && done}
       taps={card.taps.map((t) => ({ t: t.t, go: () => h.tap(t.go, r, o) }))}
     >
       {card.recs && (
@@ -66,7 +67,7 @@ export function TaskList({ cards, all, onAll, grid }: { cards: readonly TodayCar
       {next && <p className="pn-line pn-none">{next}</p>}
       <div className={grid ? "pn-todo" : undefined} data-n={shown.length}>
         {shown.map((k) => (
-          <TaskCard key={k.key} card={k} />
+          <TaskCard key={k.key} card={k} grid={grid} />
         ))}
       </div>
       {shown.length < cards.length && (
