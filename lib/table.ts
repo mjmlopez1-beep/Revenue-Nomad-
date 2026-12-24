@@ -8994,7 +8994,7 @@ async function fullView(
         // A seat from the seat scan nobody claimed (no name, or an unverified one from public profiles): its holder is not on Merlin yet, and they can claim it.
         ...(unclaimedSeat(e, s) ? { claimable: true } : {}),
         // The viewer's own "This is me" on it waits for an admin.
-        ...(me && s.names?.claims.some((c) => c.engagementId === e.id && c.memberId === me.id && c.status === "pending" && !c.blind) ? { claimWaiting: true } : {}),
+        ...(me && s.names?.claims?.some((c) => c.engagementId === e.id && c.memberId === me.id && c.status === "pending" && !c.blind) ? { claimWaiting: true } : {}),
         // The viewer's own seat at a company they added, still to be confirmed: what they add here earns once it is (ledger why "pending").
         ...(yours && me && (s.pendingSeats ?? []).some((x) => x.memberId === me.id && x.companyId === c.id) ? { pending: true as const } : {}),
         // Nobody has confirmed it yet, whoever is looking (audit b9): "Unconfirmed", never "Current".
@@ -11062,7 +11062,7 @@ export async function perform(
     /** "This isn't me": the seat stays on file as it was, and is never offered to this member again. A claim of theirs on it is withdrawn. */
     const sayNotMine = (engId: string) => {
       if (!(s.notMine[me.id] ?? []).includes(engId)) s.notMine[me.id] = [...(s.notMine[me.id] ?? []), engId];
-      if (s.names) s.names.claims = s.names.claims.filter((c) => !(c.memberId === me.id && c.engagementId === engId && c.status === "pending"));
+      if (s.names?.claims) s.names.claims = s.names.claims.filter((c) => !(c.memberId === me.id && c.engagementId === engId && c.status === "pending"));
     };
     /** They opened the claim link Merlin emailed to the address on file for this seat's person (linkProven): kept for every seat of that record under their name. */
     const proveByLink = (engId: string) => {
@@ -13188,7 +13188,7 @@ export async function perform(
                 logSeatClaim(s, { memberId: me.id, engagementId: e.id, at: now, how: how.get(e.id) ?? "email" }, nowMs);
               }
               // Asked about by name before they were proven: settled by the claim.
-              if (s.names) s.names.claims = s.names.claims.filter((c) => !(c.memberId === me.id && c.engagementId === e.id && c.status === "pending"));
+              if (s.names?.claims) s.names.claims = s.names.claims.filter((c) => !(c.memberId === me.id && c.engagementId === e.id && c.status === "pending"));
               claimed++;
             }
           } finally {
@@ -13283,7 +13283,7 @@ export async function perform(
           // The same on one named from public profiles that nobody claimed: the name is someone else's, and their claim on it (if any) is withdrawn.
           if (e && e.source === SEAT_SCAN && (!valueOf(e, s, "operator") || publicName(e, s))) {
             if (!(s.notMine[me.id] ?? []).includes(e.id)) s.notMine[me.id] = [...(s.notMine[me.id] ?? []), e.id];
-            if (s.names) s.names.claims = s.names.claims.filter((c) => !(c.memberId === me.id && c.engagementId === e.id && c.status === "pending"));
+            if (s.names?.claims) s.names.claims = s.names.claims.filter((c) => !(c.memberId === me.id && c.engagementId === e.id && c.status === "pending"));
             return { message: "Got it. That seat isn't yours, so Merlin leaves it for whoever held it.", id: pubId(e.id) };
           }
           if (!e || !linkedSeat(e.id)) throw new ActionError("That seat isn't linked to you.");

@@ -277,6 +277,11 @@ async function main() {
     check("proven, all four are on it, and nothing is theirs until Looks right", (await clients()) === 4 && nobody(await theirsAnywhere("tok-j_fake", "j_fake")), await clients());
   }
 
+  await reset();
+  await T.mutate((s) => void (s.names = { hide: false } as never));
+  check("pages open on a state whose name settings hold no claims yet", !!(await t.buildView("tok-j_fake")).me);
+  await reset();
+
   console.log("\nA seat typed by hand");
   await reset();
   const before = (await t.loadState()).engagements.length;
