@@ -112,7 +112,7 @@ const cxCarry = new Map<string, { ver: number; cx: Cx }>();
 function cxOf(seed: Seed, s: State, m: Member, nowMs: number): Cx {
   const ver = committedVersion(s);
   if (ver === null) return cxBuild(seed, s, m, nowMs);
-  const k = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}`;
+  const k = `${T.eyesOf(m)}:${new Date(nowMs).toISOString().slice(0, 10)}`;
   const hit = cxMemo.get(s, k);
   if (hit && hit.seed === seed && hit.m.id === m.id) return hit;
   const was = cxCarry.get(k);
@@ -1330,7 +1330,7 @@ export function wayInOf(seed: Seed, s: State, m: Member, id: string, nowMs = Dat
   if (ver === null) return wayInFor(cxOf(seed, s, m, nowMs), id).view;
   let per = wayMemo.get(s);
   if (!per) wayMemo.set(s, (per = new Room(null, 1000, 6)));
-  const k = `${m.id}:${id}:${new Date(nowMs).toISOString().slice(0, 10)}:${lockedMatchesHidden() ? "h" : "s"}:${networkOn() ? "g" : "-"}`;
+  const k = `${T.eyesOf(m)}:${id}:${new Date(nowMs).toISOString().slice(0, 10)}:${lockedMatchesHidden() ? "h" : "s"}:${networkOn() ? "g" : "-"}`;
   const hit = per.get(k);
   if (hit) return hit;
   const was = wayCarry.get(k);
@@ -1473,7 +1473,7 @@ const memo = new WeakMap<State, Room<GetInView>>();
 export function getInOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): GetInView {
   let per = memo.get(s);
   if (!per) memo.set(s, (per = new Room(null, 200, 8)));
-  const k = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}:${lockedMatchesHidden() ? "h" : "s"}`;
+  const k = `${T.eyesOf(m)}:${new Date(nowMs).toISOString().slice(0, 10)}:${lockedMatchesHidden() ? "h" : "s"}`;
   const hit = per.get(k);
   if (hit) return hit;
   const cx = cxOf(seed, s, m, nowMs);
@@ -1675,7 +1675,7 @@ export function warmLockedIds(layers: Pick<WarmLayers, "cos">, heldWays: Readonl
  * draws the best few of each quadrant, so the marks spread across all four; the list holds them
  * all, best first. Names follow the same rules as Your way in; a locked company is its facts.
  */
-const warmKey = (m: Member, nowMs: number) => `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}:${lockedMatchesHidden() ? "h" : "s"}:${networkOn() ? "g" : "-"}`;
+const warmKey = (m: Member, nowMs: number) => `${T.eyesOf(m)}:${new Date(nowMs).toISOString().slice(0, 10)}:${lockedMatchesHidden() ? "h" : "s"}:${networkOn() ? "g" : "-"}`;
 export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): WarmView {
   const hit = warmNow(seed, s, m, nowMs);
   if (hit) return hit;

@@ -6195,6 +6195,11 @@ function asPlain<M extends Member | null>(me: M, asMember: boolean | undefined):
   }
   return p as M;
 }
+/**
+ * Whose answer it is, for every answer kept by member that hangs on what they may see: the member's id, and apart from it
+ * what an admin reads as a member (asPlain). Kept under one id, the admin's own ways in read as locked after that view.
+ */
+export const eyesOf = (m: Member): string => (plainEyes.has(m) ? `${m.id}|m` : m.id);
 /** Who is asking, and whether they are an admin looking as a member (`me` is then the plain member they are without it). */
 function viewerFor(seed: Seed, token: string | null, s: State, askedAsMember: boolean | undefined): { me: Member | null; asMember: boolean } {
   const who = memberByToken(seed, token, s);
@@ -15541,6 +15546,7 @@ export const tableInternals = {
   leaderPersonId: (companyId: string, name: string) => leaderPersonId(companyId, name),
   wayInFor,
   googleOpened,
+  eyesOf,
   // The committed state's graph is built once and shared, as the views share it (viewGraph); a draft's is its own. Read it, never change it.
   mutate, graph: viewGraph, memberIndex, seatHolder,
   // Facts by record, then field, on a served state (byRecord): read it, never change it.
