@@ -74,7 +74,7 @@ export function centsOf(raw: unknown): Typed | "none" | "many" | "currency" | "m
 /** What it comes to for so many months: "$120,000 a year" is $10,000 for one. Null: it was said for an hour or a day. */
 const forMonths = (r: Typed, months: number): number | null => (!r.per ? r.cents : LASTS[r.per] ? Math.round((r.cents * months) / LASTS[r.per]!) : null);
 /** Why an amount can't be kept. `what`: the sentence for this field. */
-const wrongAmount = (r: string, what: string) => (r === "many" ? NO.oneAmount : r === "currency" ? NO.dollars : r === "much" ? NO.tooMuch : what);
+export const wrongAmount = (r: string, what: string) => (r === "many" ? NO.oneAmount : r === "currency" ? NO.dollars : r === "much" ? NO.tooMuch : what);
 /** One count typed with or without its word: "25", "25 hours a month", "10 hours a week". */
 function countOf(raw: unknown): { n: number; s: string } | null {
   if (typeof raw === "number") return Number.isFinite(raw) && raw >= 0 ? { n: raw, s: "" } : null;

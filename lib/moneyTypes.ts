@@ -225,7 +225,10 @@ export type MoneyOp =
   | { op: "dropDraft"; id: string }
   /** "Did Larkfield Energy sign?" The won deal becomes a client. `signed` false: said yes, not signed (all forecast). Asked again, it changes that client. */
   | { op: "wonTerms"; deal: string; signed: boolean; term?: TermInput }
-  /** "What will you ask for?" Nothing is saved and nothing is sent. `choice` left out: the three choices; with it, the note too. */
+  /**
+   * "What will you ask for?" Nothing is saved and nothing is sent. `choice` left out: the choices (lib/moneyPlan.ts works out the
+   * very same in the browser); with it, the note too. `amount`: the member's own price for that choice.
+   */
   | { op: "renewalPlan"; client: string; choice?: PlanChoice; months?: number; hours?: string | number; amount?: string | number }
   /** "Pick a day" on a move: it comes back that day. */
   | { op: "later"; move: string; day: string }
@@ -261,15 +264,18 @@ export type MoneyAnswer =
 export type PlanChoice = "same" | "raise" | "hours";
 export interface RenewalPlan {
   client: string;
-  /** "What will you ask for?" */
+  /** "What will you ask for?" After a project: "What will you offer?" */
   title: string;
+  /** The question over the price box, when the price is the member's to type: "What will the retainer cost each month?" Null: the choices have prices. */
+  ask: string | null;
+  /** Three. After a project one, with no price until `amount` is typed. */
   choices: {
     id: PlanChoice;
     /** "Same terms", "Raise your rate", "Add hours". */
     title: string;
     /** "6 more months", "10% more", "10 more a month". */
     line: string;
-    /** What a month would pay, and the same as words: "$9,350". Null for hours until the member says how many they work now. */
+    /** What they would pay each month, and the same as words: "$9,350" ("$28,050 a quarter" where they pay by the quarter). Null for hours until the member says how many they work now. */
     cents: number | null;
     amount: string | null;
     on: boolean;
