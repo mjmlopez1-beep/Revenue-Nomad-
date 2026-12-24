@@ -19,7 +19,8 @@
 import { randomBytes } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 import * as P from "./pipeline";
-import { callOf, dayNear, moreFacts, onDay, timeWords, waitsOnMember, type NextFacts } from "./dealNext";
+import { callOf, dayNear, monthLong, moreFacts, onDay, timeWords, waitsOnMember, type NextFacts } from "./dealNext";
+import { monthOf } from "./money";
 import { localDay } from "./localDay";
 import type { AskAnswer } from "./company/record";
 import type { Action, ActionResult } from "./tableTypes";
@@ -399,6 +400,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
   const answers = answersOf(seed, s, me, log);
   const own = ownDays(s, me, nowMs);
   if (own) view.pipe2 = true;
+  if (P.moneyOn()) view.money = true;
   for (const e of log.entries) {
     if (!g.companies.has(e.companyId)) continue;
     const days = own?.days(e.companyId) ?? {};
@@ -777,6 +779,14 @@ function performNew(a: PipelineAction, x: { log: P.PipelineLog; entry: (id: unkn
       for (const e of at) P.undoable(e, nowMs, () => (a.type === "pipeline.clear" ? P.clearTarget(e, nowMs) : P.wroteTo(e, nowMs)));
       if (!at.length) throw new ActionError("Those targets have moved on already. Nothing changed.");
       return a.type === "pipeline.clear" ? `Cleared ${targetsN(at.length)}. Find ${at.length === 1 ? "it" : "them"} in Closed.` : `Moved ${targetsN(at.length)} to Sent.${at[0].due ? ` Merlin reminds you ${onDay(at[0].due, today)}.` : ""}`;
+    }
+    case "pipeline.keep": {
+      const ids = new Set((Array.isArray(a.ids) ? a.ids : []).slice(0, P.PIPELINE_LIMITS.entries).map(String));
+      let n = 0;
+      for (const e of log.entries) if (ids.has(e.id) && P.undoable(e, nowMs, () => P.keepReal(e, today, nowMs))) n++;
+      if (!n) throw new ActionError("Those deals have moved on already. Nothing changed.");
+      const month = monthLong(monthOf(today), today);
+      return n === 1 ? `Still in play. Work starts in ${month} now.` : `Kept ${withCommas(n)} deals in ${month}.`;
     }
     case "pipeline.did": {
       const e = entry(a.id);

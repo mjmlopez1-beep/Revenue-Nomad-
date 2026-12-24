@@ -1,0 +1,258 @@
+"use client";
+
+/**
+ * The new Pipeline's own parts (RN_PIPE2), drawn from the pictures the owner approved on Dec 24, 2026: the tabs, the color
+ * label, a card and its buttons, the big answers of a question, a page with its way back, the panel a computer shows that page
+ * in, and the sheet from the bottom. They stand on the app's own buttons, type sizes and colors (p2.css), phone first.
+ *
+ * Money's tab is drawn with them too, so nothing here knows a deal.
+ */
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { openBackEntry } from "../../../../../ui/layer";
+import { useLayer } from "../../../../ui";
+import { WIc } from "../../icons";
+import "./p2.css";
+
+export type TabKey = "today" | "board" | "money";
+const TAB_WORDS: Record<TabKey, string> = { today: "Today", board: "Board", money: "Money" };
+
+/** Today, Board and Money (only with its own switch on), and "+ Add" at the right. */
+export function Tabs({ on, set, money, onAdd }: { on: TabKey; set: (k: TabKey) => void; money: boolean; onAdd: () => void }) {
+  const tabs: TabKey[] = money ? ["today", "board", "money"] : ["today", "board"];
+  return (
+    <div className="p2-tabs">
+      <nav aria-label="Pipeline">
+        {tabs.map((k) => (
+          <button key={k} type="button" data-tab={k} aria-current={on === k ? "page" : undefined} onClick={() => set(k)}>
+            {TAB_WORDS[k]}
+          </button>
+        ))}
+      </nav>
+      <button type="button" className="p2-add" aria-label="Add a deal" onClick={onAdd}>
+        + Add
+      </button>
+    </div>
+  );
+}
+
+/** hot: late, or waiting on the member (dark gold). due: today or next (green). quiet: nothing is late (gray). */
+export type LabTone = "hot" | "due" | "quiet";
+export const Lab = ({ tone = "due", children }: { tone?: LabTone; children: ReactNode }) => <span className={`p2-lab is-${tone}`}>{children}</span>;
+
+export interface TapItem {
+  t: string;
+  go: () => void;
+  /** Read out in place of the words, for a button that says less than it does ("Open"). */
+  label?: string;
+}
+/** A card's buttons: the first is the one to tap (lime), the rest are soft. Three or more sit two to a row. */
+export function Taps({ items, busy, plain }: { items: TapItem[]; busy?: boolean; /** None of them is the one to tap: all soft. */ plain?: boolean }) {
+  if (!items.length) return null;
+  return (
+    <div className={`p2-taps${items.length > 2 ? " is-grid" : ""}`} data-n={items.length}>
+      {items.map((x, i) => (
+        <button key={x.t} type="button" className={`m-btn ${i === 0 && !plain ? "m-btn-primary" : "m-btn-secondary"}`} aria-label={x.label} disabled={busy} onClick={x.go}>
+          {x.t}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** One card: its logo and color label in one row, one headline that states the fact, at most one short line, then the buttons. */
+export function CardBox({ lab, tone, mark, side, title, line, onOpen, children, taps, busy, cls, id }: { lab?: ReactNode; tone?: LabTone; mark?: ReactNode; /** At the right of the label. */ side?: ReactNode; title?: ReactNode; line?: ReactNode; /** A tap on the headline opens it too. */ onOpen?: () => void; children?: ReactNode; taps?: TapItem[]; busy?: boolean; cls?: string; id?: string }) {
+  return (
+    <section className={`p2-card${cls ? ` ${cls}` : ""}`} data-card={id} aria-busy={busy || undefined}>
+      {(mark || lab || side) && (
+        <div className="p2-card-h">
+          {mark}
+          {lab && <Lab tone={tone}>{lab}</Lab>}
+          {side}
+        </div>
+      )}
+      {title && (
+        <h2 className={onOpen ? "is-open" : undefined} onClick={onOpen}>
+          {title}
+        </h2>
+      )}
+      {line && <p className="p2-line">{line}</p>}
+      {children}
+      {taps && <Taps items={taps} busy={busy} />}
+    </section>
+  );
+}
+
+export interface Choice<K> {
+  k: K;
+  t: string;
+}
+/** The answers to one question, as big buttons. One is on at a time; none is until it is tapped, unless `on` says so. */
+export function Choices<K extends string | number>({ items, on, set, cols = 2, label }: { items: Choice<K>[]; on: K | null; set: (k: K) => void; cols?: 2 | 3 | 4; /** What is asked, when no headline right above says it. */ label: string }) {
+  return (
+    <div className="p2-choices" data-cols={cols} role="group" aria-label={label}>
+      {items.map((x) => (
+        <button key={x.k} type="button" data-k={x.k} aria-pressed={on === x.k} onClick={() => set(x.k)}>
+          {x.t}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Two or three words side by side in one box, one of them on: "A month | Once". */
+export function Seg<K extends string>({ items, on, set, label }: { items: Choice<K>[]; on: K; set: (k: K) => void; label: string }) {
+  return (
+    <div className="p2-seg" role="group" aria-label={label}>
+      {items.map((x) => (
+        <button key={x.k} type="button" data-k={x.k} aria-pressed={on === x.k} onClick={() => set(x.k)}>
+          {x.t}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The full-width button at the end of a question. Lime unless `soft`. */
+export function Big({ soft, danger, busy, children, onClick, type = "button" }: { soft?: boolean; danger?: boolean; busy?: boolean; children: ReactNode; onClick?: () => void; type?: "button" | "submit" }) {
+  return (
+    <button type={type} className={`m-btn p2-big ${soft || danger ? "m-btn-secondary" : "m-btn-primary"}${danger ? " is-danger" : ""}`} disabled={busy} aria-busy={busy || undefined} onClick={onClick}>
+      {children}
+    </button>
+  );
+}
+
+/** What is missing or went wrong, said where the member is looking and read out. */
+export const Say = ({ children }: { children?: ReactNode }) => (
+  <p className="p2-say" role="alert">
+    {children}
+  </p>
+);
+
+/** A row to tick: a target to clear, or one the member wrote to. The whole row is the tap. */
+export function TickRow({ mark, name, line, on, onTap }: { mark: ReactNode; name: string; line: string; on: boolean; onTap: () => void }) {
+  return (
+    <li>
+      <button type="button" className="p2-tick" role="checkbox" aria-checked={on} onClick={onTap}>
+        {mark}
+        <span className="p2-row-t">
+          <b>{name}</b>
+          <small>{line}</small>
+        </span>
+        <span className="p2-box" aria-hidden="true">
+          {on && <WIc n="check" />}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/**
+ * A page inside Pipeline: "‹ Kestrel Bio" goes back one step, then the question. Its headline takes focus when it opens, so a
+ * reader hears where they are and Tab goes on from the top.
+ */
+export function Page({ back, onBack, title, children, head }: { back: string | null; onBack: () => void; title?: ReactNode; /** In place of a plain headline (a deal's own head, whose h1 has data-page-h). */ head?: ReactNode; children?: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const h = ref.current?.querySelector<HTMLElement>("[data-page-h]");
+    h?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <div className="p2-page" ref={ref}>
+      {back !== null && (
+        <button type="button" className="p2-back" onClick={onBack}>
+          <span aria-hidden="true">‹</span> {back}
+        </button>
+      )}
+      {head ?? (
+        <h1 className="p2-h1" data-page-h tabIndex={-1}>
+          {title}
+        </h1>
+      )}
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Back (a phone's own gesture too) goes one step back inside Pipeline for as long as a page is open in it. One entry on the
+ * browser's history serves the whole stack of pages: opening the next page over this one never fights with closing it
+ * (app/ui/layer.tsx). `wait`: opened by a Back from a company's page, whose own steps on the history are still settling.
+ */
+export function BackKeeper({ onBack, wait = 0 }: { onBack: () => void; wait?: number }) {
+  const go = useRef(onBack);
+  go.current = onBack;
+  useEffect(() => {
+    let off: (() => void) | null = null;
+    const t = setTimeout(() => (off = openBackEntry(() => go.current())), wait);
+    return () => {
+      clearTimeout(t);
+      off?.();
+    };
+    // Once for the whole stack.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return null;
+}
+
+/** On a computer a page opens in this panel at the right, over the board. Escape goes one step back, a tap outside closes it all. */
+export function SidePage({ label, onStep, onClose, restore, children }: { label: string; onStep: () => void; onClose: () => void; restore?: () => HTMLElement | null; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const step = useRef(onStep);
+  step.current = onStep;
+  // Back is the BackKeeper's, as on a phone.
+  useLayer(ref, { onEscape: () => step.current(), tab: "trap", back: false, first: (root) => root.querySelector<HTMLElement>("[data-page-h]") ?? root, restore });
+  return (
+    <>
+      <div className="w-drawer-scrim" onClick={onClose} />
+      <div ref={ref} tabIndex={-1} className="w-drawer p2-side" role="dialog" aria-modal="true" aria-label={label}>
+        <button type="button" className="p2-x" aria-label="Close" onClick={onClose}>
+          <WIc n="x" />
+        </button>
+        {children}
+      </div>
+    </>
+  );
+}
+
+/**
+ * The sheet from the bottom of a phone (in the middle on a computer): one question over the page it is about. Keep one mounted
+ * while its questions change, so closing one never closes the next.
+ */
+export function Bottom({ lab, title, onClose, children }: { lab?: ReactNode; title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const close = useRef(onClose);
+  close.current = onClose;
+  useLayer(ref, { onEscape: () => close.current(), tab: "trap", first: (root) => root.querySelector<HTMLElement>("[data-autofocus]") ?? root.querySelector<HTMLElement>("h1") });
+  // The next question in the same sheet: its headline takes focus as the first one's did, and it starts at its top.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) return void (first.current = false);
+    const root = ref.current;
+    root?.scrollTo?.({ top: 0 });
+    (root?.querySelector<HTMLElement>("[data-autofocus]") ?? root?.querySelector<HTMLElement>("h1"))?.focus({ preventScroll: true });
+  }, [title]);
+  return (
+    <div className="m-scrim p2-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={ref} className="p2-bottom" role="dialog" aria-modal="true" aria-labelledby={id}>
+        <button type="button" className="p2-x" aria-label="Close" onClick={onClose}>
+          <WIc n="x" />
+        </button>
+        {lab && <Lab>{lab}</Lab>}
+        <h1 className="p2-h1" id={id} tabIndex={-1}>
+          {title}
+        </h1>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** "See 4 more": the first `n` rows, then every one of them. The rows that appear are read out by their count, and focus stays where it was. */
+export function useMore<T>(list: readonly T[], n: number, reset?: unknown): { shown: readonly T[]; left: number; more: () => void } {
+  const [all, setAll] = useState(false);
+  useEffect(() => setAll(false), [reset]);
+  // One more is a row, never a button that says "See 1 more".
+  const cut = !all && list.length > n + 1;
+  return { shown: cut ? list.slice(0, n) : list, left: cut ? list.length - n : 0, more: () => setAll(true) };
+}
