@@ -657,6 +657,10 @@ const NON_GTM_RULES: [RegExp, string][] = [
  */
 export const NOT_GTM_DESPITE_WORDS: [RegExp, string][] = [
   [/\bfund ?raising\b|\bfund[- ]raiser\b|\binvestor relations\b|\bcapital rais(?:e|ing)\b|\bdonor relations\b|\bmajor gifts\b|\bbilling\b|\brevenue cycle\b|\baccounts receivable\b/, "Finance"],
+  // Raising money at a nonprofit ("Director of Development", "Development Officer"): never Sales. The same words lead real estate
+  // or software work elsewhere, so no function is claimed. "Business Development" and "Product Development" name theirs.
+  [/^\W*(?:(?:fractional|interim|part[- ]time|senior|associate|deputy|executive|global)\s+)*(?:(?:director|head|chief|vp|svp|evp|vice president|manager)(?:,| of)?\s+(?:of\s+)?development|development (?:director|officer|manager|lead))(?: officer)?(?=\s*(?:$|[&,(|/-]|and\b))/, "Other"],
+  [/\b(?:instructor|teacher|tutor|lecturer|professor)s?\b(?=\s*(?:$|[,(|/-]|of record))/, "Other"],
   [/\brecruit(?:er|ers|ing|ment)\b|\btalent sourc(?:er|ing)\b|\bsourcer\b/, "People"],
 ];
 

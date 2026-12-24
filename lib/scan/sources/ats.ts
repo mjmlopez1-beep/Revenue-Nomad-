@@ -379,6 +379,7 @@ export function parseFeed(b: AtsBoard, body: unknown, c: AtsCompany): ScanRawJob
       for (const j of o.offers.map(obj)) {
         if (j.status && str(j.status) !== "published") continue;
         const hours = Number(j.max_hours ?? j.min_hours);
+        const from = Number(j.min_hours);
         push({
           title: str(j.title),
           url: str(j.careers_url) || str(j.url),
@@ -387,7 +388,7 @@ export function parseFeed(b: AtsBoard, body: unknown, c: AtsCompany): ScanRawJob
           location: [str(j.city), str(j.country)].filter(Boolean).join(", ") || str(j.location) || (j.remote ? "Remote" : "Unspecified"),
           functionHint: str(j.department) || undefined,
           employment: str(j.employment_type_code) || undefined,
-          ...(Number.isFinite(hours) && hours > 0 ? { hoursPerWeek: hours } : {}),
+          ...(Number.isFinite(hours) && hours > 0 ? { hoursPerWeek: hours, ...(from >= 1 && from < hours && hours <= 80 ? { hoursRange: `${Math.round(from)}-${Math.round(hours)}` } : {}) } : {}),
         });
       }
       return out;

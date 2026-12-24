@@ -28,6 +28,7 @@
  */
 import { firmKey, firmReason, firmSite } from "./firms";
 import { isFullTimeRole } from "./matchRules";
+import { evergreenTitle } from "./openings";
 
 export type OppKind = "direct" | "via" | "firm" | "network" | "staffing" | "marketplace" | "evergreen" | "fulltime" | "project";
 export type PosterKind = "client" | "firm" | "network" | "staffing" | "marketplace";
@@ -229,8 +230,8 @@ export function classifyListing(x: ListingInput): OppClass {
   const reposted = (x.functionsListed ?? 0) >= REPOST_FUNCTIONS;
   const weak = EVERGREEN_WEAK.filter(([re]) => re.test(text));
   const weakDecides = weak.length > 0 && (p.poster !== "client" || reposted || weak.some(([re]) => re.test(cueText(x.title))));
-  const evergreen = match(EVERGREEN_CUES) ?? (weakDecides ? weak[0][1] : null);
-  const poster: PosterKind = p.poster === "client" && (evergreen || reposted) ? "network" : p.poster;
+  const evergreen = (evergreenTitle(x.title) ? "posting is an open application, not a job" : null) ?? match(EVERGREEN_CUES) ?? (weakDecides ? weak[0][1] : null);
+  const poster: PosterKind = p.poster === "client" && ((evergreen && !evergreenTitle(x.title)) || reposted) ? "network" : p.poster;
   if (evergreen) return { kind: "evergreen", poster, why: evergreen };
   if (isFullTimeRole({ type: x.type ?? null, title: x.title }) || /^\s*full[\s-]?time\b/i.test(String(x.employment ?? "")))
     return { kind: "fulltime", poster, why: "a full-time opening" };
@@ -251,6 +252,7 @@ export function classifyListing(x: ListingInput): OppClass {
  * added to the hand list later changes its old listings too, with no new scan.
  */
 export function kindNow(stored: Partial<OppClass> | null | undefined, x: ListingInput): OppClass {
+  if (evergreenTitle(x.title)) return classifyListing({ ...x, text: null });
   if (stored?.kind && stored.kind !== "direct" && OPP_KINDS.includes(stored.kind)) return { kind: stored.kind, poster: stored.poster ?? "client", why: stored.why ?? "" };
   return classifyListing({ ...x, text: null });
 }

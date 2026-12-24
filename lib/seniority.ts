@@ -49,6 +49,19 @@ const OTHER_SEAT = /\s+(?:to|for|supporting|reporting to|working with)\s+(?:(?:t
 /** Creative and production directors lead a craft, not a function: not Director+ outside GTM. */
 const CREATIVE_DIRECTOR =
   /\b(?:art|creative|design|music(?:al)?|film|casting|video|animation|stage|game|photo(?:graphy)?|choir|technical theatre)\s+director\b|\bdirector of photography\b/gi;
+/**
+ * Teaching or licensing work with a grand second title ("Instructor of Record / School Director" on a contract to sign off a
+ * course): no leadership seat, whatever comes after the slash. A leader of teachers ("Head of Instructor Success") is one.
+ */
+export const TEACHING_WORK = /^(?:(?!\b(?:head|vp|vice|chief|director|of|for)\b)[\w.'-]+[ ,-]+){0,5}(?:instructor|teacher|tutor|lecturer|professor|(?:broker|instructor|agent|director|attorney|physician|pharmacist) of record)s?\b(?!\s+(?:success|experience|partnerships?|operations|relations|engagement|recruit\w*|growth|marketing|training)\b)/i;
+/** Work paid by the hour at a junior rate, under a title below Director: a "Fractional Account Manager" at $20 to $40 an hour is a contract job. */
+export const LOW_HOURLY = 50;
+export function juniorPay(title: string | null | undefined, rate: string | null | undefined): boolean {
+  const r = String(rate ?? "");
+  if (!/\/\s*(?:hr|hour)\b|\b(?:per|an?)\s+hour\b|hourly/i.test(r) || !/\$/.test(r) || isDirectorPlus(title)) return false;
+  const ns = (r.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+  return ns.length > 0 && Math.max(...ns) < LOW_HOURLY;
+}
 /** "Assistant Director", "Associate Director", "Assistant Controller", "Assistant VP": a level below. */
 const UNDER = /\b(?:assistant|associate|asst\.?|assoc\.?)\s+(?:to\s+)?(?:director|controller|comptroller|vp|vice[\s-]president|head|general counsel)\b/i;
 

@@ -112,7 +112,9 @@ export function deciderRank(title: string | null | undefined, fn: string | null 
   if (ANY_HEAD.test(t)) return null;
   // They lead a part of the function ("Head of Sales Engineering"), not the function.
   if (PART_OF[fn!] && t !== (title ?? "").replace(/\b(fractional|interim)\b/gi, "")) return null;
-  const f = functionOf(t);
+  // "Other" is a title no function holds ("Director of Development"): as if it named none.
+  const named = functionOf(t);
+  const f = named === "Other" ? null : named;
   if (f && f !== "Executive" && f !== "Other") return f === fn || FAMILY[fn!]?.includes(f) ? 20 : null;
   if (!f && LEADS_SOMETHING.test(t) && !BARE_LEADER.test(t)) return null;
   return 20;

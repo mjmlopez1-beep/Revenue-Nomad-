@@ -12,8 +12,10 @@
  *   team        "join our 6-person sales team": a team is in place (its size)
  *
  * Roles are public postings on the company's own board. A locked company's titles are free (as every open role's title
- * is), its links stay locked until the company is opened (careersView). Pure: no I/O, no imports beyond types.
+ * is), its links stay locked until the company is opened (careersView). Pure: no I/O.
  */
+
+import { evergreenTitle, postingOld } from "../openings";
 
 /** One role as the state keeps it (State.careerRoles[companyId].roles). */
 export interface CareerRole {
@@ -60,6 +62,8 @@ export interface CareerRoleView {
   dayKind: "posted" | "seen";
   /** The posting's link, or "locked" at a locked company. */
   url: string;
+  /** Listed for more than 180 days (lib/openings.ts): in the list with its day, and no sign of hiring now. */
+  old?: true;
   cues?: PostingCues;
 }
 export interface CompanyCareers {
@@ -76,7 +80,7 @@ const flat = (s: string | null | undefined) => String(s ?? "").replace(/\s+/g, "
 /* ---------- titles ---------- */
 
 /** A leader's seat by its title: Chief, CRO, SVP, VP, Head, Director, General Manager. Never a Manager or Lead below them. */
-export const LEADER_TITLE = /\b(?:chief\b|c[mrst]o\b|cco\b|cfo\b|cpo\b|svp\b|evp\b|vp\b|vice president|head of|head,|director\b|general manager)/i;
+export const LEADER_TITLE = /\b(?:chief\b|c[mrstxi]o\b|cco\b|cfo\b|cpo\b|coo\b|cgo\b|cbo\b|clo\b|ciso\b|chro\b|svp\b|evp\b|vp\b|vice president|head of|head,|director\b|general manager)/i;
 export const leaderTitle = (t: string | null | undefined) => LEADER_TITLE.test(flat(t)) && !/\b(?:assistant to|associate director|executive assistant)\b/i.test(flat(t));
 
 /**
@@ -84,6 +88,8 @@ export const leaderTitle = (t: string | null | undefined) => LEADER_TITLE.test(f
  * Partnerships), RevOps before Sales ("Sales Operations"), Enablement before Sales ("Sales Enablement Manager").
  */
 const ROLE_FN: [string, RegExp][] = [
+  // Hiring people is a People seat whatever else its title says ("Head of Talent Acquisition, Growth", "Sales Recruiter").
+  ["People", /\b(?:talent (?:acquisition|partner|sourc)|recruit)/i],
   ["RevOps", /\b(?:revops|revenue operations|sales operations|sales ops|gtm operations|crm (?:admin|manager)|salesforce admin)/i],
   ["Enablement", /\benablement\b/i],
   ["Partnerships", /\b(?:partnerships?|channel|alliances?)\b/i],
@@ -93,13 +99,13 @@ const ROLE_FN: [string, RegExp][] = [
   ["Marketing", /\b(?:marketing|marketer|demand gen|content|brand|seo\b|communications|pr manager)/i],
   [
     "Sales",
-    /\b(?:sales|account executive|\bae\b|sdr\b|bdr\b|business development|chief revenue|cro\b|vp,? (?:of )?revenue|head of revenue|revenue leader|seller|go[- ]to[- ]market lead)/i,
+    /\b(?:sales|account executive|\bae\b|sdr\b|bdr\b|business development|chief (?:revenue|commercial|business)|commercial (?:officer|director|lead)|(?:head|director|vp|vice president),? (?:of )?commercial|chief revenue|cro\b|vp,? (?:of )?revenue|head of revenue|revenue leader|seller|go[- ]to[- ]market lead)/i,
   ],
   ["Finance", /\b(?:finance|financial|accountant|controller|cfo\b|fp&a|bookkeep|payroll)/i],
-  ["People", /\b(?:people|recruit|talent|hr\b|human resources|chro\b)/i],
-  ["Product", /\b(?:product manager|product owner|head of product|vp,? (?:of )?product|cpo\b|product designer)/i],
-  ["Technology", /\b(?:engineer|developer|cto\b|devops|sre\b|architect|data scientist|machine learning|security)/i],
-  ["Operations", /\b(?:operations|coo\b|ops manager)/i],
+  ["People", /\b(?:people|talent|hr\b|human resources|chro\b)/i],
+  ["Product", /\b(?:product manager|product owner|head of product|vp,? (?:of )?product|chief product|cpo\b|product designer)/i],
+  ["Technology", /\b(?:engineer|developer|chief (?:technology|technical|information)|cto\b|devops|sre\b|architect|data scientist|machine learning|security)/i],
+  ["Operations", /\b(?:operations|chief operating|coo\b|ops manager)/i],
   ["Legal", /\b(?:counsel|legal|paralegal)/i],
 ];
 export function roleFnOf(title: string | null | undefined): string | null {
@@ -197,7 +203,8 @@ export function noteCareerRoles(prev: CareerRec | undefined, jobs: readonly RawR
   const added: CareerRole[] = [];
   for (const j of jobs) {
     const { t, u, c: cues, f, l } = readPosting(j);
-    if (!t) continue;
+    // "General Application", "Other careers in APAC": an inbox, not a job.
+    if (!t || evergreenTitle(t)) continue;
     const k = key(t, u);
     if (seen.has(k)) continue;
     seen.add(k);
@@ -216,12 +223,13 @@ const key = (t: string, u: string) => `${t.toLowerCase()}|${u.toLowerCase().repl
  * CompanyRec.careers: the roles as a member may see them. At a locked company the titles stay (an open role's title is a
  * free fact) with the company's name taken out, and each link reads "locked".
  */
-export function careersView(rec: CareerRec | undefined, hidden: boolean, companyName?: string | null): CompanyCareers | undefined {
-  if (!rec || !rec.roles.length) return undefined;
+export function careersView(rec: CareerRec | undefined, hidden: boolean, companyName?: string | null, nowMs = Date.now()): CompanyCareers | undefined {
+  const listed = rec?.roles.filter((r) => !evergreenTitle(r.t)) ?? [];
+  if (!rec || !listed.length) return undefined;
   const name = flat(companyName);
   const strip = (t: string) => (hidden && name.length >= 3 ? flat(t.replace(new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi"), "")).replace(/^[-|,:\s]+|[-|,:\s]+$/g, "") || "Open role" : t);
   return {
     at: rec.at,
-    roles: rec.roles.map((r) => ({ title: strip(r.t), fn: r.f, lead: !!r.l, day: r.p ?? r.s, dayKind: r.p ? "posted" : "seen", url: hidden ? "locked" : r.u, ...(r.c ? { cues: r.c } : {}) })),
+    roles: listed.map((r) => ({ title: strip(r.t), fn: r.f, lead: !!r.l, day: r.p ?? r.s, dayKind: r.p ? "posted" : "seen", url: hidden ? "locked" : r.u, ...(postingOld(r.p ?? r.s, nowMs) ? { old: true as const } : {}), ...(r.c ? { cues: r.c } : {}) })),
   };
 }

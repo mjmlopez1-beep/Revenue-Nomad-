@@ -165,7 +165,7 @@ const H = L.c_held;
 check("someone a member unlocked, confirmed, has in a pipeline or added by hand is left where they are", ["Sales:Data Rooms", "Marketing:Trust Center", "Finance:Cash Forecasting", "Operations:Board Reporting"].every((x) => H.functions[x.split(":")[0]]?.name === x.split(":")[1]), H);
 check("  one nobody has, beside them, is moved", !H.functions.People && H.aside?.functions?.People?.name === "Goal Setting", H.aside);
 check("a second pass changes nothing", !setAside(L.c_bad, "Acme Robotics", n) && !setAside(L.c_mix, "Brindlecove", n) && n.people === 0 && JSON.stringify(L.c_bad) === once, n);
-const fresh = { ...rec({ Sales: lead("Tool Catalog", "VP Sales", "VP", HOME) }), v: 0, by: 5 } as never;
+const fresh = { ...rec({ Sales: lead("Tool Catalog", "VP Sales", "VP", HOME) }), v: 0, by: 6 } as never;
 check("a record this reader made, marked to be read again, is not judged by the old rule", !setAside(fresh, "Acme Robotics", noAside()));
 
 console.log("\nWhat members see");

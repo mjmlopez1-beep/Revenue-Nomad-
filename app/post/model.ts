@@ -21,6 +21,7 @@ import { CRYSTAL_FREE_TODAY } from "@/lib/radar/types";
 import { raisedWithin } from "@/lib/funding/types";
 import { isFullTimeRole, onePerKey, roleKey, wantsFullTime } from "@/lib/matchRules";
 import { companyHiring, countsAsDemand, groupOf } from "@/lib/oppKind";
+import { roleExpired } from "@/lib/roleLevel";
 import { rememberLogo } from "@/app/ui/logoIds";
 import { inSlices } from "@/lib/viewWire";
 import { seatGoing } from "@/lib/seatNow";
@@ -258,13 +259,15 @@ export const ADD_AFTER_NAME = "Unlock their name and title first. Then you can a
  * open until it closes.
  */
 export const isOpenRole = (e: EngagementRec) => (e.opened ? !e.closed : isOpenSeat(e));
+/** An open role that says someone is hiring now: still seen by the last scan, listed for 180 days at most, and a job rather than an open application (lib/roleLevel.ts roleExpired). */
+export const isLiveRole = (e: EngagementRec) => isOpenRole(e) && !roleExpired(e, Date.now());
 /**
  * Active demand (lib/oppKind.ts): an open role at a direct end client, or a confirmed engagement through an intermediary
  * (labeled "Through {intermediary}"). Hiring now, its counts and the connector's lists count only these.
  */
-export const isDemandRole = (e: EngagementRec) => isOpenRole(e) && countsAsDemand(e.kind);
+export const isDemandRole = (e: EngagementRec) => isLiveRole(e) && countsAsDemand(e.kind);
 /** The company the role is filed under is hiring: a direct client's open role. A listing through an intermediary never counts for the poster. */
-export const isHiringRole = (e: EngagementRec) => isOpenRole(e) && companyHiring(e.kind);
+export const isHiringRole = (e: EngagementRec) => isLiveRole(e) && companyHiring(e.kind);
 /** An open listing from a talent network, a fractional firm, a marketplace or a staffing firm with no client named: its own group, never hiring now. */
 export const isNetworkListing = (e: EngagementRec) => isOpenRole(e) && groupOf(e.kind) === "network";
 /** A full-time job (lib/matchRules.ts isFullTimeRole): its type or its title says so. Never a fractional match. */
@@ -491,7 +494,7 @@ function infoOf(c: CompanyRec): CoInfo {
   const f = c.friendly;
   // What is on file for each function. The server sends open-role functions apart (friendly.hiring)
   // from this round on. Until then they are in friendly.functions, and a seat's own cells tell them apart.
-  const openFns = new Set(engs.filter(isOpenRole).map(fnOfSeat).filter((x): x is string => !!x));
+  const openFns = new Set(engs.filter(isLiveRole).map(fnOfSeat).filter((x): x is string => !!x));
   const heldFns = new Set(engs.filter(isHire).map(fnOfSeat).filter((x): x is string => !!x));
   const hired: string[] = [];
   for (const fn of f.functions) if (!hired.includes(fn) && (f.hiring || heldFns.has(fn) || !openFns.has(fn))) hired.push(fn);

@@ -189,6 +189,18 @@ const missingOf = (cells: Record<string, Cell>, keys: Record<string, string>, sk
 
 const fitOf = (i: CoInfo) => fitTier(i.c.friendly, i.engs.length, !!lastClosedPosting(i), seatHeldNow(i)).label;
 
+/** A fractional seat there started, ended or may still have been held in the last two years (no end on file): never "none in the last two years". */
+export function seatLately(i: CoInfo, nowMs = Date.now()): boolean {
+  const since = new Date(nowMs - 2 * 365 * 86_400_000).toISOString().slice(0, 7);
+  return i.engs.some((e) => {
+    if (isOpenRole(e) || (e.source === "Demand scan" && !shown(e.cells.operator))) return false;
+    const end = shown(e.cells.end);
+    // No month on file says the seat was over by then, and a year alone may be its December.
+    if (!end || !/^\d{4}/.test(end)) return true;
+    return (end.length === 4 ? `${end}-12` : end.slice(0, 7)) >= since;
+  });
+}
+
 /** One line on why a company sits in its tier (the app's fitTier labels), so a model can say it plainly. */
 export function fitWhy(i: CoInfo): string {
   const f = i.c.friendly;
@@ -205,7 +217,7 @@ export function fitWhy(i: CoInfo): string {
     case "Current seat":
       return "A fractional holds a seat here now.";
     case "Past seat":
-      return f.fractional || !f.services ? "A past fractional seat is on file, none in the last two years." : "A fractional firm named it as a client for a fractional service (not a leadership seat), so it has worked with fractionals before.";
+      return f.fractional || !f.services ? (seatLately(i) ? "A past fractional seat is on file." : "A past fractional seat is on file, none in the last two years.") : "A fractional firm named it as a client for a fractional service (not a leadership seat), so it has worked with fractionals before.";
     case "Posting closed":
       return "A job posting here came down with nobody named in the seat. They went looking, but no hire is on file.";
     case "Full-time only":
