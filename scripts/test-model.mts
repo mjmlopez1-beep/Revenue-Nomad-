@@ -15,7 +15,7 @@ import { COMPANY_COLUMNS } from "../app/post/workbench/columns";
 import { ledgerLine, owedLine, unlockLimitLine } from "../app/post/ledger";
 import { atTime, fieldText } from "../app/post/hooks";
 import {
-  EMPTY_FILTERS, ENG_GATED, LIST_OPTIONS, NOT_YET_ON_OPEN_ROLE, activeChips, activeCount, applyFilters, coverOf, daysListed, deriveAll, hasRoleDates, isOpenSeat, isUnheldOpenRole,
+  EMPTY_FILTERS, ENG_GATED, LIST_OPTIONS, NOT_YET_ON_OPEN_ROLE, activeChips, activeCount, applyFilters, coverOf, daysListed, deriveAll, isOpenRole, hasRoleDates, isOpenSeat, isUnheldOpenRole,
   bandRange, bestFit, countryOf, criteriaOf, icpLabel, icpMatch, icpTest, icpUnknown, industryWords, openSince, regionOf, splitByFn, viewName, withIcpSpelled, activeChips,
   cardSeat, newRolesFor, newThisWeek, rolesThisWeek, personCoverOf, personNoun, personUnseen, PERSON_NO_ADD, seatBundled, seatBothLocked, seatNoun, seatWhat, waitWords, AFTER_NAME, AFTER_COMPANY, CONTACT_AFTER_COMPANY,
   checkSteps, fitReason, fitTier, listedDays, lockedInEngagement, mySeats, namedFn, notMineLabel, placeWords, rowsFor, searchWords, seatMissingCount, sortRows, sortFor, sortsFor, SORTS, TABS, repeatHirer, tabOf, tabTest, toggleTest,
@@ -237,15 +237,15 @@ check("a value showing without a paid flag is not an unlock", !recordsName.eng &
   check("search ranks name matches first", ranked[0].i === a, ranked.map((r) => r.i.c.name));
 }
 
-/* ---------- a role the last scan did not see is still open on file: in Open now, as in Hiring now ---------- */
+/* ---------- a role the last scan did not see: open on the record, not hiring now ---------- */
 
 {
   const seen = eng({ status: val("Open role", { system: true }) }, { opened: "2026-11-03", closed: null });
   const unseen = eng({ status: val("Open role", { system: true }) }, { opened: "2026-10-03", closed: null, unseen: true });
   const i = deriveAll([co("Seen Co", [seen]), co("Unseen Co", [unseen])]);
   const open = applyFilters(rowsFor("engagements", i), { ...EMPTY_FILTERS, roleState: ["Open now"] }, "all", "", me).rows.map((r) => r.e!.id);
-  check("Open now: every role open on file, the unseen one too (the Hiring now list)", open.sort().join() === [seen.id, unseen.id].sort().join(), open);
-  check("an unseen role is still an open role (Hiring now)", tabTest("hiring", rowsFor("engagements", i).find((r) => r.e === unseen)!));
+  check("Open now: the role the last scan saw, never the one it no longer lists (fact check, Dec 2026)", open.join() === seen.id, open);
+  check("an unseen role is not hiring now, and stays on the record as an open role until it closes", !tabTest("hiring", rowsFor("engagements", i).find((r) => r.e === unseen)!) && isOpenRole(unseen));
   check("days listed from the full times", listedDays(eng({}, { opened: "2026-11-03", closed: "2026-11-05", openedAt: "2026-11-03T23:00:00Z", closedAt: "2026-11-05T01:00:00Z" })) === 1);
 }
 

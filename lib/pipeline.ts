@@ -1139,6 +1139,16 @@ export function seeSlip(e: PipelineEntry, today: string): boolean {
   e.moved = now.moved;
   return true;
 }
+/**
+ * A proposal whose month passed for the second time, or more, with no answer yet: out of Best case until "Still real", another
+ * month or a yes (owner's rule, Dec 24, 2026). After the first time it moves to this month and still counts.
+ */
+export const inDoubt = (e: Pick<PipelineEntry, "stage" | "start" | "moved">, today: string): boolean => {
+  const now = e.stage === "proposal" ? startNow(e, today) : null;
+  return !!now?.passed && now.moved >= 2;
+};
+/** A note or a call since the month passed deals with it, the first time. One in doubt still waits for its answer. */
+export const sawSlip = (e: PipelineEntry, today: string): boolean => !inDoubt(e, today) && seeSlip(e, today);
 /** Put a price, a start month or a length on a deal. Returns whether anything changed. */
 export function setTerms(e: PipelineEntry, t: DealTerms, nowMs: number, today: string): boolean {
   const was = JSON.stringify([e.value?.amount, e.once, e.start, e.months]);
@@ -1233,7 +1243,7 @@ export function logCall(e: PipelineEntry, c: { id: string; how: CallHow; text?: 
       e.saidYes = today;
     } else if (c.how !== "nocall") forward(e, "meeting", nowMs);
     else if (e.stage === "quiet") forward(e, "sent", nowMs);
-    seeSlip(e, today);
+    (c.how === "yes" ? seeSlip : sawSlip)(e, today);
     if (e.remind && !e.remind.text) delete e.remind;
     e.due = e.stage === "reach" ? null : e.meet ? e.meet.day : c.how === "proposal" ? today : c.how === "time" ? addDays(today, NEEDS_TIME_DAYS) : c.how === "nocall" ? addBusinessDays(nowMs, 1) : nextDue(e.stage, nowMs);
   }
@@ -1438,7 +1448,7 @@ export function didIt(e: PipelineEntry, what: DidWhat, o: { id: string; today: s
     return "Done.";
   }
   if (e.stage === "reach" && !e.introId) return wroteTo(e, nowMs) ? `Moved to Sent.${next()}` : null;
-  seeSlip(e, o.today);
+  sawSlip(e, o.today);
   followedUp(e, "note", nowMs, nowMs);
   return `Done.${next()}`;
 }

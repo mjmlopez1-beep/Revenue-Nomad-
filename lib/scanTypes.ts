@@ -29,6 +29,8 @@ export interface ScanRole {
   /** Rate as posted ("$150/hr", "$8k/mo"), when stated. */
   rate: string | null;
   hoursPerWeek: number | null;
+  /** The posting gives a range of hours or leaves them open: no single number is on file for it. */
+  hoursOpen?: true;
   /**
    * What kind of opportunity the posting is and who posted it (lib/oppKind.ts), from its own words
    * and the poster, with why. Absent on a result from before kinds: it reads as direct, and the

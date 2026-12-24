@@ -19,17 +19,28 @@ export interface Ask {
   back: string | null;
   onBack: () => void;
 }
-/** Running a page's own action: what it says is missing or went wrong stands above its button. */
-export function useForm() {
+/**
+ * Running a page's own action, and the one line above its button. What is missing (`needs`, in its own words) is said by the
+ * first tap on Save and goes the moment it is answered. What the server said about the `answers` goes when one of them changes.
+ */
+export function useForm(answers: readonly unknown[] = [], needs: readonly (string | false)[] = []) {
   const h = useHost();
-  const [err, setErr] = useState<string | null>(null);
+  const now = JSON.stringify(answers);
+  const [said, setSaid] = useState<{ t: string; at?: string } | null>(null);
   const run = async (a: P2Act): Promise<boolean> => {
-    setErr(null);
+    setSaid(null);
     const r = await h.act(a, { key: "page", quiet: true });
-    if (!r.ok) setErr(r.message);
+    if (!r.ok) setSaid({ t: r.message, at: now });
     return r.ok;
   };
-  return { h, err, setErr, busy: h.busy("page"), run };
+  /** Something is still missing: true, and the line says what. */
+  const lacks = (): boolean => {
+    const t = needs.find((n): n is string => !!n);
+    if (t) setSaid({ t });
+    return !!t;
+  };
+  const err = said && (said.at === undefined ? needs.includes(said.t) : said.at === now) ? said.t : null;
+  return { h, err, busy: h.busy("page"), run, lacks };
 }
 
 /** How far ahead a day can be picked: the server's own limit (lib/pipeline.ts cleanAhead). */
@@ -49,8 +60,7 @@ const dayOn = (choices: readonly DayChoice[], on: string | null, day: string) =>
 
 const LOST = LOST_WHY.map((k) => ({ k, t: LOST_WORDS[k] }));
 export function LosePage({ r, why: why0, back, onBack }: Ask & { r: PipelineRec; why?: LostWhy }) {
-  const { h, err, busy, run } = useForm();
-  const { today } = h.x;
+  const { today } = useHost().x;
   /** Closed already: this changes what was said, and nothing else. */
   const shut = r.stage === "lost" || r.stage === "notnow";
   const days = backDays(today);
@@ -58,6 +68,7 @@ export function LosePage({ r, why: why0, back, onBack }: Ask & { r: PipelineRec;
   const [why, setWhy] = useState<LostWhy | null>(why0 ?? (r.lostWhy && r.lostWhy !== "cleared" ? r.lostWhy : null));
   const [when, setWhen] = useState<string>(shut && r.never ? "never" : own.length ? "own" : (shut && days.find((d) => d.day === r.backOn)?.k) || days[days.length - 1].k);
   const all = [...own, ...days];
+  const { h, err, busy, run } = useForm([why, when]);
   const save = async () => {
     const never = when === "never";
     const ok = await run({ type: "pipeline.lose", id: r.id, ...(r.stage === "lost" ? {} : { stage: "lost" }), why, ...(never ? { never: true } : { backOn: all.find((d) => d.k === when)!.day }) });
@@ -80,16 +91,16 @@ export function LosePage({ r, why: why0, back, onBack }: Ask & { r: PipelineRec;
 
 /** Not now, with the day it comes back; or another day for one that is closed. */
 export function HoldPage({ r, back, onBack }: Ask & { r: PipelineRec }) {
-  const { h, err, setErr, busy, run } = useForm();
-  const { today } = h.x;
+  const { today } = useHost().x;
   const live = isOpen(r.stage) || r.stage === "quiet";
   const days = backDays(today, [1, 3, 6]);
   const had = !live && r.backOn && r.backOn > today ? r.backOn : null;
   const [on, setOn] = useState<string | null>(kOf(days, had) ?? (live ? days[1].k : null));
   const [day, setDay] = useState(had ?? "");
   const at = dayOn(days, on, day);
+  const { h, err, busy, run, lacks } = useForm([at], [!at && "Pick the day first."]);
   const save = async () => {
-    if (!at) return setErr("Pick the day first.");
+    if (lacks() || !at) return;
     if (await run({ type: "pipeline.lose", id: r.id, ...(live ? { stage: "notnow" } : {}), backOn: at })) live ? h.shut() : h.step();
   };
   return (
@@ -104,8 +115,7 @@ export function HoldPage({ r, back, onBack }: Ask & { r: PipelineRec }) {
 }
 
 export function RemindPage({ r, back, onBack }: Ask & { r: PipelineRec }) {
-  const { h, err, setErr, busy, run } = useForm();
-  const { today } = h.x;
+  const { today } = useHost().x;
   const days = remindDays(today);
   const had = r.remind && r.remind.day >= today ? r.remind : null;
   const [on, setOn] = useState<string | null>(kOf(days, had?.day) ?? days[0].k);
@@ -113,8 +123,9 @@ export function RemindPage({ r, back, onBack }: Ask & { r: PipelineRec }) {
   const [text, setText] = useState(r.remind?.text ?? "");
   const at = dayOn(days, on, day);
   const who = firstOf(r);
+  const { h, err, busy, run, lacks } = useForm([at, text], [!at && "Pick the day first."]);
   const save = async () => {
-    if (!at) return setErr("Pick the day first.");
+    if (lacks() || !at) return;
     if (await run({ type: "pipeline.remind", id: r.id, day: at, text: text.trim() || null })) h.step();
   };
   return (
@@ -136,12 +147,12 @@ export function RemindPage({ r, back, onBack }: Ask & { r: PipelineRec }) {
 
 const CALLS = CALL_HOW.map((k) => ({ k, t: CALL_WORDS[k] }));
 export function CallPage({ r, back, onBack }: Ask & { r: PipelineRec }) {
-  const { h, err, setErr, busy, run } = useForm();
   const [how, setHow] = useState<CallHow | null>(null);
   const [text, setText] = useState("");
+  const { h, err, busy, run, lacks } = useForm([how, text], [!how && "Pick how the call went."]);
   const who = firstOf(r) ?? r.name;
   const save = async () => {
-    if (!how) return setErr("Pick how the call went.");
+    if (lacks() || !how) return;
     const won = r.stage === "won";
     if (!(await run({ type: "pipeline.call", id: r.id, how, ...(text.trim() ? { text: text.trim() } : {}) }))) return;
     // The one thing each answer leads to: a win or its price, the next call, why it ended.
@@ -163,8 +174,7 @@ export function CallPage({ r, back, onBack }: Ask & { r: PipelineRec }) {
 }
 
 export function MeetPage({ r, next, back, onBack }: Ask & { r: PipelineRec; next?: boolean }) {
-  const { h, err, setErr, busy, run } = useForm();
-  const { today } = h.x;
+  const { today } = useHost().x;
   const days = callDays(today);
   const call = callOf(r, today);
   const had = !next && call && !call.past ? call : null;
@@ -173,8 +183,9 @@ export function MeetPage({ r, next, back, onBack }: Ask & { r: PipelineRec; next
   const [time, setTime] = useState(had?.time ?? "");
   const at = dayOn(days, on, day);
   const who = firstOf(r) ?? r.name;
+  const { h, err, busy, run, lacks } = useForm([at, time], [!at && "Pick the day of the call."]);
   const save = async () => {
-    if (!at) return setErr("Pick the day of the call.");
+    if (lacks() || !at) return;
     if (await run({ type: "pipeline.meet", id: r.id, day: at, time: time || null })) h.step();
   };
   return (
@@ -204,15 +215,15 @@ export function MeetPage({ r, next, back, onBack }: Ask & { r: PipelineRec; next
 }
 
 export function PersonPage({ r, who, back, onBack }: Ask & { r: PipelineRec; who?: string }) {
-  const { h, err, setErr, busy, run } = useForm();
   const faces = facesOf(r);
   const p = who ? faces.find((f) => f.id === who) : undefined;
   const [name, setName] = useState(p?.name ?? "");
   const [role, setRole] = useState(p?.role ?? "");
   const [decides, setDecides] = useState(!!p?.decides);
   const first = name.trim().split(/\s+/)[0];
+  const { h, err, busy, run, lacks } = useForm([name, role, decides], [!name.trim() && "Type their name."]);
   const save = async () => {
-    if (!name.trim()) return setErr("Type their name.");
+    if (lacks()) return;
     if (await run({ type: "pipeline.person", id: r.id, ...(p ? { person: p.id } : {}), name: name.trim(), role: role.trim() || null, decides })) h.step();
   };
   return (

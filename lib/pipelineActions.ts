@@ -782,10 +782,14 @@ function performNew(a: PipelineAction, x: { log: P.PipelineLog; entry: (id: unkn
     }
     case "pipeline.keep": {
       const ids = new Set((Array.isArray(a.ids) ? a.ids : []).slice(0, P.PIPELINE_LIMITS.entries).map(String));
-      let n = 0;
-      for (const e of log.entries) if (ids.has(e.id) && P.undoable(e, nowMs, () => P.keepReal(e, today, nowMs))) n++;
+      const kept: P.PipelineEntry[] = [];
+      const doubt = new Set(log.entries.filter((e) => P.inDoubt(e, today)));
+      for (const e of log.entries) if (ids.has(e.id) && P.undoable(e, nowMs, () => P.keepReal(e, today, nowMs))) kept.push(e);
+      const n = kept.length;
       if (!n) throw new ActionError("Those deals have moved on already. Nothing changed.");
       const month = monthLong(monthOf(today), today);
+      // It was out of Best case (lib/pipeline.ts inDoubt), and the Money page shows that total.
+      if (n === 1 && P.moneyOn() && doubt.has(kept[0]) && (kept[0].value || kept[0].once)) return `${x.nameOf(kept[0].companyId) ?? "The locked company"} counts again.`;
       return n === 1 ? `Still in play. Work starts in ${month} now.` : `Kept ${withCommas(n)} deals in ${month}.`;
     }
     case "pipeline.did": {
@@ -977,6 +981,8 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const prev = JSON.stringify({ ...e, markUndo: undefined });
         keep(e, () => {
           if (woke) P.reopenEntry(e, nowMs);
+          // Asked about a month that passed: the card on Today is dealt with.
+          if (p2) P.sawSlip(e, myDay());
           P.followedUp(e, "note", nowMs, nowMs);
         });
         // The member's own tap: taken back for a few minutes, as "Mark as sent" is.
@@ -1011,7 +1017,10 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       case "pipeline.done": {
         const e = entry(a.id);
         let said: string | null = null;
-        keep(e, () => (said = P.doneMove(e, nowMs)));
+        keep(e, () => {
+          if (p2) P.sawSlip(e, myDay());
+          said = P.doneMove(e, nowMs);
+        });
         if (!said) throw new ActionError("That deal has no move to mark done.");
         return said;
       }

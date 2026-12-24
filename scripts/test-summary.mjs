@@ -9,7 +9,8 @@
  * and each suite's output, <name>.out. A suite's checks are read from its last
  * "N passed, M failed" line (or "##RESULT N M"), else counted from its PASS and FAIL lines; a suite
  * that prints neither (types, load) counts as one check, passed when it exited 0. Its FAIL lines are
- * its failures and its SKIP lines its skipped checks. A suite test-all did not run (SKIP_SUITES) is
+ * its failures and its SKIP lines its skipped checks. A suite that draws at random says its seed
+ * (scripts/dice.mjs seedOf), which is kept with it. A suite test-all did not run (SKIP_SUITES) is
  * listed with its reason. Nothing here decides whether the run passed: test-all's exit code does.
  */
 import { readFileSync, existsSync } from "node:fs";
@@ -54,6 +55,8 @@ function summarize(dir, totalSeconds) {
       if (!fails.length) s.failures = [cut(s.last || "exited non-zero with no FAIL line")];
       if (reason) s.reason = reason;
     }
+    const seeds = lines.flatMap((l) => l.match(/^seed ([A-Z_]+=-?\d+)$/)?.[1] ?? []);
+    if (seeds.length) s.seed = seeds.join(" ");
     if (skips.length) s.skips = skips.slice(0, MAX_LINES).map((l) => cut(l, 240));
     suites.push(s);
   }
@@ -64,7 +67,7 @@ function summarize(dir, totalSeconds) {
     seconds: totalSeconds ?? Math.round(suites.reduce((n, s) => n + s.seconds, 0)),
     suites: { total: suites.length, ran: ran.length, passed: ran.filter((s) => s.status === "ok").length, failed: ran.filter((s) => s.status === "failed").length, skipped: suites.length - ran.length },
     checks: { passed: sum("passed"), failed: sum("failed"), skipped: sum("skipped") },
-    failures: ran.filter((s) => s.status === "failed").map((s) => ({ suite: s.name, ...(s.reason ? { reason: s.reason } : {}), lines: s.failures })),
+    failures: ran.filter((s) => s.status === "failed").map((s) => ({ suite: s.name, ...(s.reason ? { reason: s.reason } : {}), ...(s.seed ? { seed: s.seed } : {}), lines: s.failures })),
     skippedSuites: suites.filter((s) => s.status === "skipped").map((s) => ({ suite: s.name, reason: s.reason })),
     skippedChecks: ran.filter((s) => s.skips).map((s) => ({ suite: s.name, lines: s.skips })),
     results: suites,
@@ -83,7 +86,7 @@ function markdown(j) {
   if (j.failures.length) {
     o.push("### Failed");
     for (const f of j.failures) {
-      o.push(`**${md(f.suite)}**${f.reason ? ` (${md(f.reason)})` : ""}`);
+      o.push(`**${md(f.suite)}**${f.reason ? ` (${md(f.reason)})` : ""}${f.seed ? ` run again as it was with ${md(f.seed)}` : ""}`);
       o.push("```");
       o.push(...f.lines);
       o.push("```");
