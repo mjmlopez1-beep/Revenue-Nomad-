@@ -145,6 +145,12 @@ const last = <T extends { at: number }>(list: T[], at: number): T | undefined =>
 export const blockAt = (f: FileText, at: number): Block | undefined => last(f.blocks, at);
 export const pageAt = (f: FileText, at: number): number | undefined => (f.pagesKnown ? last(f.lines, at)?.page : undefined);
 
+/** One line as the page shows it (a paragraph can hold several). */
+export const lineAt = (f: FileText, at: number): string => {
+  const i = f.lines.findIndex((l, k) => l.at <= at && (f.lines[k + 1]?.at ?? Infinity) > at);
+  return i < 0 ? "" : f.text.slice(f.lines[i].at, f.lines[i + 1]?.at ?? f.text.length).trim();
+};
+
 const ABBR = /(?:\b(?:no|nos|inc|co|corp|ltd|llc|mr|mrs|ms|dr|st|vs|approx|est|dept|sec|art|para|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|e\.g|i\.e|u\.s|a\.m|p\.m|etc)|\b[A-Z]|\b\d{1,2})\.$/i;
 /** The sentence around a place: from the end of the one before to its own end, never out of its block. */
 export function sentenceAt(f: FileText, at: number): { at: number; end: number } {

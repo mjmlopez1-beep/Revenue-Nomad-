@@ -4,7 +4,7 @@
  * so many words; "net 30", a breach clause, a price notice and a valid-until date are none of these. Pure.
  */
 import { datesIn, dayOf, daysOf, monthsOf, NUMBER_WORDS, spansIn, wordsToNumber, type Day, type Span, type Written } from "./values";
-import { blockAt, isOpen, partAt, sentenceAt, type Block, type FileText } from "./text";
+import { blockAt, isOpen, lineAt, partAt, sentenceAt, type Block, type FileText } from "./text";
 
 interface Spot {
   at: number;
@@ -125,7 +125,9 @@ export function lengthsIn(f: FileText): Length[] {
 /* ---------- days ---------- */
 
 const NOT_START = /\b(?:valid|expires?|sent|sends?|return(?:ed)?|call|report(?:s|ing)?|covering|deliver(?:ed|y|able)?s?|due|last updated|since|founded|joined|born|proposal is|invoice date|offer|questions|reply|respond)\b/i;
-const START = /\b(?:start(?:s|ed|ing)?|beg[ia]n(?:s|ning)?|commenc(?:e|es|ed|ing|ement)|effective|kick(?:s|ing)?[- ]?off|first day)\b((?:[\s:|,(-]|\b(?:on|in|by|as|of|from|the|week|date|day|is|will|be|shall|work|services?|engagement|sow|agreement|term|my|your|our|here|onsite|remote|both|parties|and)\b)*)$/i;
+const START = /\b(?:start(?:s|ed|ing)?|beg[ia]n(?:s|ning)?|commenc(?:e|es|ed|ing|ement)|effective|kick(?:s|ing)?[- ]?off|first day)\b((?:[\s:|,(-]|\b(?:on|in|by|as|of|from|the|week|date|day|is|will|be|shall|work|services?|engagement|sow|agreement|term|my|your|our|here|onsite|remote|both|parties|and|in person|office|studio|shop|site|floor|with|you|team)\b)*)$/i;
+/** Where the work first happens, said another way ("I will see you on Monday, September 14"): offered, never stated. */
+const SOFT_START = /\b(?:see you|walk in(?:to)?|be (?:at|in|on)|arrive|join you|come in|meet you|onsite|on site)\b[^.;]{0,50}\b(?:on|from)\s+(?:\w+day,?\s+)?$/i;
 const START_NAME = /^(?:\W|\d|the |target |proposed |planned |estimated |anticipated |project |engagement |contract |agreement |sow |service )*(?:start(?:s|ing)?(?: date| day)?|first day(?: of work)?|effective date|commencement(?: date)?|commences?|begin(?:s|ning)?(?: date)?|kick-?off(?: date)?|date of commencement)\b/i;
 const END_NAME = /^(?:\W|\d|the |target |proposed |planned |estimated |anticipated |project |engagement |contract |agreement |sow |service |term )*(?:end(?:s|ing)?(?: date| day)?|last day|final day|expir\w+(?: date)?|completion(?: date)?|end of (?:the )?term|through)\b/i;
 const TERM_WORDS = /\b(?:term|engagement|agreement|sow|statement of work|services?|contract|retainer|work|project|runs?|months?|weeks?|start|begin|commenc\w*|effective|from|either one|both)\b/i;
@@ -145,7 +147,7 @@ export function datedOn(f: FileText): string | null {
     if (!day) continue;
     // "October 2026" on the cover, alone on its line, is a date too, when there is no better one.
     if (d.d !== undefined) days.push({ day: day.day, at: d.at });
-    else if (d.at < 1200 && f.text.slice(b.at, b.end).length < 60) months.push(day.day);
+    else if (d.at < 1200 && lineAt(f, d.at).length < 60) months.push(day.day);
   }
   return days[0]?.day ?? months[0] ?? null;
 }
@@ -229,6 +231,11 @@ export function daysIn(f: FileText, today: string): Days {
     if ((m || label) && !off && !NOT_START.test(pre.slice(-50)) && !(aside(f, d.at) && !label)) {
       const s = found(f, d, true, o);
       if (s) starts.push({ ...s, ...(/effective/i.test(m?.[0] ?? name) && !/start|begin|commenc|first day/i.test(m?.[0] ?? name) ? { effective: true as const } : {}) });
+      return;
+    }
+    if (SOFT_START.test(pre) && ["next", "sign", "other", "plan"].includes(part ?? "") && !off) {
+      const s = found(f, d, false, o);
+      if (s) starts.push(s);
       return;
     }
     // "Six months from February 2, 2026".
