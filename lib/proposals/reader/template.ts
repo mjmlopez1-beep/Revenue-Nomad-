@@ -32,6 +32,10 @@ export interface TemplatePart {
   length: number;
   /** Lines that came out because they are about the old client, in order. */
   gone: Gone[];
+  /** Written new each time, but these of their own words are free of the old client: there if they would rather keep them. */
+  spare?: string;
+  /** Too long to keep whole, so none of it is. */
+  long?: boolean;
 }
 export interface Taken {
   /** Each once, however many ways the file writes it. */
@@ -61,10 +65,13 @@ export interface TemplateRead {
   sure: boolean;
   /** The old client, for the member's own screen only. */
   client: string | null;
+  /** The firm the file says is the member's own ("Prepared by", "Why Tran Advisory"), when Merlin did not know it. */
+  maker: string | null;
   /** Not sure: the companies said most, for the member to pick from. Empty when it is sure, or when no name is likely. */
   ask: string[];
 }
-export const PART_MOST = 20_000;
+/** A long agreement is kept whole up to here; past it, the part is left out and the member is told. */
+export const PART_MOST = 60_000;
 
 const ABBREVIATED = /(?:^|[\s(])(?:Inc|Co|Corp|Ltd|No|Nos|Dr|Mr|Mrs|Ms|Mx|St|Jr|Sr|vs|etc|approx|est|e\.g|i\.e|U\.S|Prof|Art|Sec|Fig|Vol|\p{Lu})\.$/u;
 /** A paragraph's sentences. "Birchwell Inc. will" is one, and so is "3.1 The work." */
@@ -78,6 +85,8 @@ export function sentences(text: string): string[] {
   return out.filter((s) => s.trim());
 }
 
+/** What a job is numbered by, whatever it is called. */
+const STEP = /^(?:workstream|phase|step|stage|week|month|day|part|track|sprint|milestone|pillar|goal|module)s?\s+(?:\d{1,2}|one|two|three|four|five|six|[a-e])\b/i;
 interface Kept {
   body: string;
   gone: Gone[];
@@ -91,7 +100,7 @@ function clean(body: string, a: Around, count: Tally): Kept {
   const history = a.part === "person" || a.part === "about";
   const lines: { text: string; head: boolean; row: boolean }[] = [];
   const gone: Gone[] = [];
-  let [stayed, could] = [0, 0];
+  let [stayed, could, nth] = [0, 0, 0];
   for (const raw of body.split("\n")) {
     if (!raw.trim()) continue;
     const mark = raw.match(/^(?:## |- )/)?.[0] ?? "";
@@ -99,16 +108,23 @@ function clean(body: string, a: Around, count: Tally): Kept {
     const head = mark === "## ";
     const row = text.includes(" | ");
     const kept: string[] = [];
-    for (const s of head || row ? [text] : sentences(text)) {
+    // A row of figures ("90+ bookkeepers | 11 carriers served") is weighed one by one.
+    const figures = row && !head && text.split(" | ").length >= 2 && text.split(" | ").every((c) => /^\W*\d[\d,.]*\s?(?:\+|%|x|k|m)?\s+\p{L}/iu.test(c));
+    for (const s of figures ? text.split(" | ") : head || row ? [text] : sentences(text)) {
       const n = words(s).length;
       const r = weigh(s, a, count, { titled: head || (words(s).length <= 9 && isTitled(s)), history, legal });
       if (!r) continue;
       could += n;
       if ("gone" in r) {
-        // A heading is not worth a line of its own: what is under it speaks for itself.
-        if (head) kept.push(headless(r.gone.text));
-        else gone.push({ at: lines.length, ...r.gone });
+        // What stands under a heading is weighed on its own: it never goes for the heading's sake.
+        if (head) {
+          nth++;
+          const t = r.gone.why === "name" ? headless(r.gone.text) || dateless(r.gone.text) : "";
+          kept.push(/\p{L}/u.test(t) && !/\[amount\]/.test(t) ? t : text.match(STEP)?.[0] ?? `Part ${nth}`);
+          if (r.gone.why !== "name") gone.push({ at: lines.length, ...r.gone });
+        } else gone.push({ at: lines.length, ...r.gone });
       } else {
+        if (head) nth++;
         kept.push(head ? dateless(r.text) : r.text);
         stayed += n;
       }
@@ -120,7 +136,7 @@ function clean(body: string, a: Around, count: Tally): Kept {
       const first = gone.find((g) => g.at === lines.length)!;
       first.text = `${kept.pop()} ${first.text}`;
     }
-    const joined = kept.join(" ").replace(/\s{2,}/g, " ").trim();
+    const joined = kept.join(figures ? " | " : " ").replace(/\s{2,}/g, " ").trim();
     if (joined && /\p{L}|\d/u.test(joined)) lines.push({ text: `${mark}${joined}`, head, row });
     else if (head) lines.push({ text: "", head, row });
   }
@@ -306,19 +322,25 @@ export function templateOf(doc: { title: string; sections: Section[]; look: DocL
     const named = titleOf(s, s.part, a, count, small);
     let from: From = forThem[i] || (named.theirs && FROM[s.part] === "yours") ? "new" : FROM[s.part];
     let kept: Kept | null = null;
+    let spare = "";
     if (from === "yours") {
       kept = clean(s.body, a, count);
       const share = kept.could ? kept.stayed / kept.could : 0;
       // A list stands on its lines: what is left of it is still a list.
-      const listed = s.body.split("\n").filter((l) => /^- |^## | \| /.test(l)).length >= 3;
-      const strict = s.part === "other" ? 0.75 : s.part === "agreement" || s.part === "terms" || s.part === "about" ? 0 : s.part === "person" ? 0.3 : listed ? 0.34 : 0.5;
+      const listed = s.body.split("\n").filter((l) => /^- |^## | \| /.test(l)).length >= 2;
+      const strict = s.part === "other" ? 0.75 : s.part === "agreement" || s.part === "terms" || s.part === "about" ? 0 : s.part === "person" ? 0.3 : listed ? 0.15 : 0.5;
       // What stands before the work is about why: with one line of the client in it, all of it is.
       const why = s.part === "other" && work >= 0 && i < work && (kept.gone.length > 0 || /\[client/.test(kept.body));
       // Mostly about the old client, or nobody can say whose it is: written new each time.
-      if (share < strict || why || !kept.body.trim() || (kept.stayed < 5 && kept.gone.length) || (s.part === "other" && (!names.sure || n < 12))) (from = "new"), (kept = null);
+      if (share < strict || why || !kept.body.trim() || (kept.stayed < 5 && kept.gone.length) || (s.part === "other" && (!names.sure || n < 12))) {
+        from = "new";
+        if (kept.stayed >= 5) spare = kept.body;
+        kept = null;
+      }
     }
     const body = kept?.body ?? (s.part === "price" ? payRules(s.body, a, count) : "");
-    return { title: named.title, part: s.part, from, body: body.slice(0, PART_MOST), length: n, gone: (kept?.gone ?? []).slice(0, 60) };
+    const long = body.length > PART_MOST;
+    return { title: named.title, part: s.part, from: long ? "new" : from, body: long ? "" : body, length: n, gone: (kept?.gone ?? []).slice(0, 60), ...(spare && spare.length <= PART_MOST ? { spare } : {}), ...(long ? { long } : {}) };
   });
   // The client's own amounts and dates in the parts not kept are gone with them: count those too.
   known.forEach((s, i) => parts[i].from !== "yours" && blanked(s.body, { names, part: s.part }, count));
@@ -328,10 +350,10 @@ export function templateOf(doc: { title: string; sections: Section[]; look: DocL
   const still = (l: string) => old.filter((x) => (/\s/.test(x) ? l.toLowerCase().includes(x.toLowerCase()) : new RegExp(`(?<![\\p{L}\\d])${x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\d])`, "u").test(l))).concat(names.contacts.filter((c) => l.includes(c)));
   for (const p of parts) {
     if (still(p.title).length) p.title = CALLED[p.part];
-    if (!p.body) continue;
-    p.body = p.body.split("\n").filter((l) => !still(l).length).join("\n");
+    if (p.spare) p.spare = p.spare.split("\n").filter((l) => !still(l).length).join("\n");
+    if (p.body) p.body = p.body.split("\n").filter((l) => !still(l).length).join("\n");
   }
-  const kept = parts.filter((p) => p.body).map((p) => `${p.title}\n${p.body}`).join("\n");
+  const kept = parts.filter((p) => p.body || p.spare).map((p) => `${p.title}\n${p.body}\n${p.spare ?? ""}`).join("\n");
   const left = [...new Set([...parts.map((p) => p.title), ...kept.split("\n")].flatMap(still))];
   const text = known.map((s) => s.body).join("\n");
   const role = roleIn([doc.title, ...known.flatMap((s) => [s.title, s.label ?? ""]), ...(known[0]?.body ?? "").split("\n"), ...(doc.edges ?? []), (doc.file ?? "").replace(/\.\w+$/, "").replace(/[-_]+/g, " "), ...text.split("\n").slice(0, 200)].filter(Boolean), names);
@@ -347,6 +369,7 @@ export function templateOf(doc: { title: string; sections: Section[]; look: DocL
     still: namesStaying(parts.filter((p) => p.body), names).slice(0, 20),
     sure: names.sure,
     client: names.client,
+    maker: names.maker,
     ask: names.sure || client === "" ? [] : names.maybe,
   };
 }

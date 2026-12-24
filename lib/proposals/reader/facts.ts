@@ -8,7 +8,7 @@
 import { words } from "./doc";
 import { MONEY, type Part } from "./kinds";
 import { escName, plainRole, type ClientNames, type Where } from "./names";
-import { isThing } from "./vocab";
+import { isCamel, isThing } from "./vocab";
 
 /** Why a line came out. */
 export type Why = "name" | "fact" | "talk" | "quote";
@@ -36,7 +36,7 @@ const Y = "(?:19|20)\\d{2}";
 const ONE = `(?:${DAY}(?:${MONTHS})\\s+${D}(?!\\s?(?:%|hours|days|weeks|people))(?:,?\\s+${Y})?|${DAY}${D}\\s+(?:of\\s+)?(?:${MONTHS})(?:,?\\s+${Y})?|(?:${MONTHS}),?\\s+(?:of\\s+)?${Y}|\\d{1,2}/\\d{1,2}/\\d{2,4}|${Y}-\\d{2}-\\d{2}|(?:Q[1-4]|(?:first|second|third|fourth|last)\\s+(?:quarter|half))(?:\\s+(?:of\\s+)?(?:${Y}|'\\d{2}|(?:FY|fiscal(?: year)?)\\s?'?\\d{2,4}))|(?:FY|fiscal year|school year|calendar year)\\s?'?\\d{2,4}(?:\\s?[-–/]\\s?\\d{2,4})?)`;
 const RANGE = "(?:\\s*(?:[-–—]|to|through|until|and|or)\\s*)";
 /** A whole date, or two with "to" between them, the first of which may be only a month ("August to September 2026"). */
-const DATE = new RegExp(`\\b(?:(?:${MONTHS})${RANGE})?${ONE}(?:\\s*,\\s*\\d{1,2}(?![\\d,.%/]\\d|\\d|\\s*(?:days|hours|weeks|months|people)))*(?:\\s*(?:[-–—]|to|through|and|or)\\s*(?:${ONE}|${D}(?![\\d,.%/]|\\s*(?:days|hours|weeks|months|minutes|percent|people)))(?:,?\\s+${Y})?)?`, "g");
+const DATE = new RegExp(`\\b(?:(?:${MONTHS})${RANGE})?${ONE}(?:\\s*,\\s*\\d{1,2}(?![\\d,.%/]\\d|\\d|\\s*(?:days|hours|weeks|months|people)))*(?:\\s*(?:[-–—]|to|through|and|or)\\s*(?:${ONE}|${D}(?![\\d%/]|[.,]\\d|\\s*(?:days|hours|weeks|months|minutes|percent|people)))(?:,?\\s+${Y})?)?`, "g");
 /** A month alone, where the words around it say it is one. */
 const BARE = new RegExp(`\\b((?:[Bb]y|[Ii]n|[Bb]efore|[Aa]fter|[Uu]ntil|[Tt]ill|[Ss]ince|[Ff]rom|[Tt]hrough|[Dd]uring|[Ee]arly|[Mm]id|[Ll]ate|[Ee]very|[Nn]ext|[Ll]ast|[Tt]his|(?:[Tt]he )?(?:[Ee]nd|[Ss]tart|[Mm]iddle|[Bb]eginning|[Cc]lose) of|[Ss]tarting|[Ff]or)[ -])((?:early |mid[ -]|late )?(?:${MONTHS})(?:\\s*(?:,|to|and|or|through|[-–—])\\s*(?:${MONTHS}))*)(?![\\p{L}\\d])`, "gu");
 const TWO = new RegExp(`\\b(?:${MONTHS})${RANGE}(?:${MONTHS})\\b`, "g");
@@ -47,14 +47,22 @@ const YEAR = new RegExp(`(?<![\\d$€£,.#-])${Y}(?![\\d,]|\\.\\d|%|\\s*(?:hours
 const QUARTER = /\bQ[1-4]\b(?!\s*(?:review|planning|plan|goals|check))/g;
 /** Money in words: "nine thousand dollars". */
 const SPELLED = /\b(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|and)[\s-]+){1,8}dollars\b(?:\s*\(\s*\[amount\]\s*\))?/gi;
+/** A month written small where nothing else can stand: the whole of a cell, or after a dot ("Month 1 · june"). */
+const SMALL_MONTH = /(?<=^|[·|:]\s*)(?:january|february|march|april|may|june|july|august|september|october|november|december)(?=\s*(?:$|[·|:]))/g;
 /** The paper's own numbers: "RFP 2026-14", "PO #4471". */
 const REFERENCE = /\b(?:RFP|RFQ|RFI|SOW|PO|P\.O\.|contract|project|proposal|account|invoice|bid|reference|ref)\.?\s*(?:no\.?|number|#|id)?\s*:?\s*#?(?=[A-Z\d-]*\d)[A-Z\d]{2,}(?:[-/][A-Z\d]+)*\b(?!\s*(?:days|weeks|months|hours|%))/g;
 
-export const BLANK = /\[(?:client|client contact|amount|date|name|contact)\]/g;
+export const BLANK = /\[(?:client|client contact|amount|date|name|contact|your tool)\]/g;
+/** Where a name is something people work in: "Tidy the lists in HarborPost so they fit", "HarborPost for sending". */
+const TOOL_BEFORE = /\b(?:in|into|inside|on|from|through|via|using|with|to|out of|your|the)\s+$/i;
+const TOOL_AFTER = /^(?:\s+(?:for \p{Ll}+ing|accounts?|boards?|sequences?|workflows?|dashboards?|reports?|lists?|records?|forms?|setup|settings|fields?|pipelines?|automations?|integrations?|licen[sc]es?|seats?|so|and|to|by|before|after|each|every|weekly|daily|monthly|or|where|with)\b|[.,;:)]|\s*$)/iu;
+const TOOL_WORK = /\b(?:tid(?:y|ied|ying)|clean(?:s|ed|ing)?|sets? up|setting up|setup|build(?:s|ing)?|built|updat(?:e|es|ed|ing)|log(?:s|ged|ging)?|track(?:s|ed|ing)?|sync(?:s|ed|ing)?|connect(?:s|ed|ing)?|configur\p{L}+|migrat\p{L}+|automat\p{L}+|document(?:s|ed|ing)?|organi[sz]\p{L}+|enter(?:s|ed|ing)?|record(?:s|ed|ing)?|export(?:s|ed|ing)?|import(?:s|ed|ing)?|map(?:s|ped|ping)?|sort(?:s|ed|ing)?|label(?:s|ed|ing)?|merg(?:e|es|ed|ing)|fix(?:es|ed|ing)?|reports?|dashboards?|lists?|sequences?|workflows?|fields?|records)\b/iu;
 
 /* ---------- what the file put in [brackets] itself ---------- */
 
 const NOTE = /^\s*(?:note|take|use|reuse|borrow|grab|pull|same (?:\p{L}+ )?as|like (?:the|we)|todo|to[- ]do|tbd|check|ask|confirm|paste|copy|swap|remember|fix|update|change|delete|remove|see|find|verify|make sure|double[- ]check|is this|do we|should we|not sure|draft|internal)\b|\b(?:check (?:it|this|that|with|against)|to self|my (?:sum|guess|math|estimate)|our guess|ask (?:her|him|them)|do we|are we|should (?:i|we)|\?\?+)\b|\?\s*$/iu;
+/** A note that points at another paper: "from the Garden Ledgers SOW", "same as the last one", "attach the exhibit". */
+const POINTS = /\b(?:from|in|see|like|as|per|with) (?:the|our|my|last|that|this)\b[^\]]*\b(?:sows?|proposals?|contracts?|agreements?|papers?|decks?|files?|docs?|documents?|templates?|versions?|emails?|threads?|folders?|drive)\b|^\s*(?:attach|put|drop|plug|link|move|keep|cut|leave|fill)\b(?!\s+(?:in\s+)?(?:the\s+)?(?:date|name|amount|price|client)\b)|\bsame (?:\p{L}+ )*as\b/iu;
 function ownBlank(inner: string, clean: (s: string) => string | null): string | null {
   const s = inner.trim();
   if (!s || /^[xX✓✔ ]$/.test(s) || /^\d{1,3}$/.test(s)) return `[${inner}]`;
@@ -63,7 +71,7 @@ function ownBlank(inner: string, clean: (s: string) => string | null): string | 
   if (/^(?:the )?(?:client |customer |company )?(?:contact|name|first name|contact name|contact person|sponsor|recipient|full name)(?: name| here)?$/i.test(t)) return "[client contact]";
   if (/^(?:the )?(?:start |end |kick ?off |signing |today(?:'|’)?s? ?|effective |due )?(?:date|month|day|mm\/dd\/yy(?:yy)?)(?: here)?$/i.test(t)) return "[date]";
   if (/^(?:the )?(?:monthly |total |hourly |dollar |fixed )?(?:amount|price|fee|rate|total|\$\s?[x#_.,\d]*|x+|#+)(?: here)?$/i.test(t)) return "[amount]";
-  if (NOTE.test(s)) return null;
+  if (NOTE.test(s) || POINTS.test(s)) return null;
   // It names someone else: "[Same terms as Birchwell's]" was written for the maker's own eyes.
   const said = clean(s);
   if (said === null) return null;
@@ -171,12 +179,16 @@ export function blanked(text: string, a: Pick<Around, "names" | "part">, count: 
   t = t.replace(REFERENCE, (m) => (/^(?:SOW|proposal|project|contract|account)\b/.test(m) && !/[\d]{3,}|-/.test(m) ? m : m.replace(/#?(?=[A-Z\d-]*\d)[A-Z\d]{2,}(?:[-/][A-Z\d]+)*$/, "[number]")));
   const date = (m: string) => (count.dates.add(m.toLowerCase().replace(/\s+/g, " ")), "[date]");
   if (!own) {
-    t = t.replace(HOLIDAY, date).replace(DATE, date).replace(TWO, date).replace(BARE, (_m, before: string, d: string) => `${/^(?:early|mid|late)[ -]$/i.test(before) ? "" : before}${date(d)}`).replace(LONE, date).replace(YEAR, date).replace(QUARTER, date);
+    t = t.replace(HOLIDAY, date).replace(DATE, date).replace(TWO, date).replace(BARE, (_m, before: string, d: string) => `${/^(?:early|mid|late)[ -]$/i.test(before) ? "" : before}${date(d)}`).replace(LONE, date).replace(SMALL_MONTH, date).replace(YEAR, date).replace(QUARTER, date);
     t = t.replace(/\[date\](?:\s*(?:,|to|through|[-–—])\s*\[date\])+/g, "[date]").replace(/(?:early|mid|late)[ -]\[date\]/gi, "[date]").replace(/\[date\]\s+\[date\]/g, "[date]");
   }
   return t;
 }
 
+/** Something they have, have bought or are about to: "the customer you have now", "the labs bought later". */
+const HAVE = /\b(?:you|they) (?:already |just |now )?(?:have|own|run|use|sell|buy|make|serve|bought|opened|hired|lost|signed|won|started) (?:now|today|already|so far|last|this|since|at the moment)\b|\b(?:bought|acquired|opened|hired|added|signed) (?:later|next|soon|since|last|this)\b|\bas (?:it|they|each(?: one)?|the deal) (?:closes?|opens?|joins?|comes? (?:in|on))\b/i;
+/** How someone of theirs talks or is: "Marcus's favorite saying", "a loud, sporty crew". */
+const MANNER = /\[client(?: contact)?\]’s\s+(?:\p{L}+\s+){0,3}(?:sayings?|motto|words|habits?|style|temper|rule of thumb|way of|favou?rite|questions?|test|bar|advice|view|take|worry|worries|fear)\b|\bnot only \[client contact\]|\bfits? (?:in with |in to |into |with )?(?:a|an|the|your|their|this)\b[^.]*\b(?:crew|team|group|culture|office|shop|people|staff|family|bunch|floor|room|place)\b/iu;
 /** "Marcus's HQ board": a thing of theirs with a name of its own. */
 const THEIR_OWN = /\[client(?: contact)?\]’s\s+((?:\p{Lu}[\p{L}\d&-]*)(?:\s+\p{Lu}[\p{L}\d&-]*)*)/gu;
 const theirOwn = (s: string) => [...s.matchAll(THEIR_OWN)].some((m) => words(m[1]).some((w) => !plainRole(w)));
@@ -236,21 +248,28 @@ export function weigh(line: string, a: Around, count: Tally, where: Where): { te
     let x = t;
     for (const h of [...apart].sort((p, q) => q.from - p.from)) x = `${x.slice(0, h.from)}[client contact]${x.slice(h.to)}`;
     const merged = x.replace(/\[client contact\](?:(?:,| and|,? or| &)+ \[client contact\])+/g, "[client contact]");
-    const fine = merged !== x && !/\[client contact\] (?:each|both)\b/.test(merged) && (merged.match(/\[client contact\]/g) ?? []).length === 1 && (/\[client contact\](?: (?:will|can|should|must|may|to|on|in|at|for|by|each week|every|weekly|before|after)\b|[,.;:)]|$)/.test(merged));
+    // One second person where the contact is not named is just someone of theirs: "a note each Friday to Renee".
+    const fine = !/\[client contact\] (?:each|both)\b/.test(merged) && (merged.match(/\[client contact\]/g) ?? []).length === 1 && (/\[client contact\](?: (?:will|can|should|must|may|to|on|in|at|for|by|each week|every|weekly|before|after)\b|[,.;:)]|$)/.test(merged));
     if (fine) t = shown = merged;
     else {
       why = "name";
       shown = hide(t, apart);
     }
   }
-  const odd = a.names.strange(shown, where);
+  let odd = a.names.strange(shown, where);
+  // Only a tool's name in the way: the step is the member's own, whatever it was done in.
+  if (!why && odd.length && odd.every((h) => !/\s/.test(h.text) && !a.names.maybe.some((x) => x.includes(h.text)) && TOOL_BEFORE.test(shown.slice(0, h.from)) && TOOL_AFTER.test(shown.slice(h.to)) && (isCamel(h.text) || TOOL_WORK.test(shown)))) {
+    for (const h of [...odd].sort((p, q) => q.from - p.from)) shown = `${shown.slice(0, h.from).replace(/\b(?:your|the)\s+$/i, "")}[your tool]${shown.slice(h.to)}`;
+    t = shown;
+    odd = [];
+  }
   if (odd.length) {
     why = "name";
     shown = hide(shown, odd);
   }
   if (!why) {
     const s = t;
-    if (theirOwn(s)) why = "fact";
+    if (theirOwn(s) || (!legal && (HAVE.test(s) || MANNER.test(s)))) why = "fact";
     else if (!own && !legal && QUOTE.test(s)) why = "quote";
     else if (TALK.test(s)) why = "talk";
     else if ((TELLS.test(s) && !DUTY.test(s)) || BEHIND.test(s) || (!own && !legal && PLANS.test(s))) why = "fact";

@@ -236,7 +236,8 @@ export function priceOf(parts: { title: string; part: Part; body: string; label?
     if (h && out.monthly) out.hours = parseInt(h, 10);
   }
   if (share) out.share = share;
-  const roll = rows.filter((r) => r.part === "price" || r.part === "terms" || r.part === "agreement").map((r) => r.text).join("\n");
+  // Only where the deal is spoken of: a secret that "goes on for two years" renews nothing.
+  const roll = rows.filter((r) => r.part === "price" || r.part === "terms" || (r.part === "agreement" && /\b(?:term|agreement|engagement|retainer)\b/i.test(r.text))).flatMap((r) => r.text.split(/(?<=[.;])\s+/)).filter((x) => !/\b(?:secre\w*|confiden\w*|surviv\w*|warrant\w*|insurance|licen[sc]e\w*|non[- ]?(?:compete|solicit\w*)|hires?|said in|after the last day)\b/i.test(x)).join("\n");
   const again = roll.match(/\b(?:renews?|rolls? (?:on|over)|continues?|extends?|goes on)\b[^.\n]{0,40}\b(month|quarter|year)/i)?.[1];
   if (again && (out.monthly || out.share)) out.renews = again.toLowerCase() as PriceRead["renews"];
   return out.monthly || out.total || out.hourly || out.share ? out : null;

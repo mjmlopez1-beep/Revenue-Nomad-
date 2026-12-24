@@ -33,6 +33,7 @@ const HEADS: [RegExp, Part, number][] = [
   [new RegExp(`^by (?:the )?(?:end|middle|start|close) of\\b|^by (?:${MONTH}|q[1-4])\\b`), "outcomes", 7],
   [/\b(impact|benefits?|value|vision|results)\b/, "outcomes", 4],
   // The plan.
+  [/^(?:phase|stage|step|sprint|month|week|milestone)s? ?(?:\d|one\b|two\b|three\b|four\b|i{1,3}\b)/, "plan", 12],
   [/\b(time ?line|road ?map|milestones?|work ?plan|project plan|phases?|phased|month by month|week by week|transition plan)\b/, "plan", 8],
   [new RegExp(`\\bfirst ${N}(?:,? ${N})* (?:days|weeks|months)\\b|\\b${N}[- ](?:day|week|month)s?\\b.*\\b(?:steps?|jobs?|phases?|plan|sprints?|stages?|reset)\\b|\\b30.{1,3}60.{1,3}90\\b`), "plan", 9],
   [/\b(how (?:we|i)(?:'ll| will|'d| would) get there|how (?:the|this) (?:work|project|engagement) (?:unfolds|rolls out|will go|goes|runs)|fix first|(?:the|our|my|your) plan|plan of (?:work|action))\b|^plan$/, "plan", 8],
