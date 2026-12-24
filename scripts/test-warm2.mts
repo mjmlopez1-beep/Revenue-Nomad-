@@ -407,7 +407,7 @@ async function main() {
   check("...and is nowhere by name", !/Tool Catalog/.test((await auAll()) + joAll) && !(await search("au", "Tool Catalog")).people.length && !(await search("jo", "Tool Catalog")).people.length);
 
   /* ---------- nothing of it reaches a pod or a message ---------- */
-  const { readFileSync, readdirSync, statSync } = await import("node:fs");
+  const { readdirSync, statSync } = await import("node:fs");
   const files = (d: string): string[] => readdirSync(d).flatMap((f) => ((p) => (statSync(p).isDirectory() ? files(p) : [p]))(path.join(d, f)));
   const users = files("lib").concat(files("app")).filter((f) => /\.tsx?$/.test(f) && /paths\/warm2"/.test(readFileSync(f, "utf8")));
   check("only Warm paths' own route reads it: never an email, Slack, a webhook, the connector or a pod", users.join() === "app/api/paths/route.ts", users);
