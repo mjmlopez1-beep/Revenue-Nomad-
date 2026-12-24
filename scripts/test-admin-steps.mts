@@ -288,6 +288,18 @@ try {
   const pipe = U3.uses.find((x) => x.key === "pipeline")!;
   check("opened apart from used, by visit; a step that failed is no use", pipe.opened === 2 && pipe.used === 1 && U3.uses[0] === pipe && U3.uses.length === 2 && U3.uses[1].opened === 1 && !U3.uses[1].used && U3.never.length > 3 && new Set([...U3.uses.map((x) => x.title), ...U3.never]).size === U3.uses.length + U3.never.length, U3);
 
+  /* 5c. Your first reply: how many people reached each step, in counts */
+  process.env.RN_FIRST_REPLY = "1";
+  check("nobody has seen the plan: no card", !("plan" in (await product())));
+  for (const [m, steps] of [["m_ana", ["shown", "shown", "note", "sent"]], ["m_ben", ["shown"]]] as const) for (const step of steps) S.noteStep(m, { name: "first_reply", data: { step } }, { at: NOW });
+  await S.flushSteps();
+  await t.tableInternals.mutate((s) => void (s.seen.m_ana = new Date(NOW).toISOString()));
+  const plan = (await product(NOW + 90_000)).plan ?? [];
+  check("the plan's steps are counted by person, a step twice once, in the plan's order", plan.map((x) => `${x.step} ${x.n}`).join() === "shown 2,note 1,sent 1,follow 0,reply 0,call 0", plan);
+  delete process.env.RN_FIRST_REPLY;
+  await t.tableInternals.mutate((s) => void (s.seen.m_ana = new Date(NOW + 1).toISOString()));
+  check("the plan switched off: the page's answer has nothing of it", !("plan" in (await product(NOW + 180_000))));
+
   /* 6. who may ask */
   const asks = ["", `?visits=${pub("m_ana")}`, "?product=1", "?problem=search", `?id=${pub("m_ana")}`];
   const codes = (await Promise.all(asks.flatMap((q) => [get(q, "tok-m_ana"), get(q, null), get(q, "tok-admin", "; rn_as_member=1")]))).map((x) => x.status);

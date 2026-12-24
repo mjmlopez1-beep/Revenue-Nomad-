@@ -207,7 +207,9 @@ function LoopHome({ hand }: { hand: (ids: string[]) => boolean }) {
   const followed = since.filter((x) => x.key === "follows");
   const day = useDay(false).day;
   // Right after the first target the page is that company and nothing else waiting (HomeLoop.tsx FirstTarget).
-  const first = !!day && !!firstTarget(day);
+  const first = !!day && !day.reply && !!firstTarget(day);
+  // Your first reply's last days say the trial's end themselves: its card and its first-day card step back.
+  const said = day?.reply?.state === "ending";
   const network = day?.network ?? null;
   const [mapHead, setMapHead] = useState<string | null>(null);
   // From the end of set-up on, Home is the daily loop (HomeLoop.tsx): one list from the server, drawn as it came. What
@@ -226,7 +228,7 @@ function LoopHome({ hand }: { hand: (ids: string[]) => boolean }) {
           {/* The trial's end is a limit at the moment it applies. */}
           {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
           {/* Every other card waits as one quiet row and opens in place (Fold.tsx, owner Dec 22, 2026): the loop has the page. */}
-          {first ? null : (
+          {first || said ? null : (
           <Fold name="trial" title={me.plan ? endLine(me.plan) : ""}>
             <TrialSummaryCard plan={me.plan} />
           </Fold>
@@ -239,7 +241,8 @@ function LoopHome({ hand }: { hand: (ids: string[]) => boolean }) {
               <AfterTrialCard after={me.plan.afterTrial} />
               <FreeToday me={me} />
             </Fold>
-          ) : first ? null : (
+          ) : first || day?.reply ? null : (
+            // Your first reply is the guide while it is on the page: one at a time.
             <PathRow empty={!!day && emptyDay(day)} />
           )}
           {/* Day 3: the fractionals who joined from the member's invites, Build your pod (Day1.tsx PodCard). */}
@@ -248,7 +251,8 @@ function LoopHome({ hand }: { hand: (ids: string[]) => boolean }) {
             <PodCard unless={!!network?.pod} />
           </Fold>
           {/* A first: the member's first note sent, first reply or first win, marked once (lib/milestones.ts). */}
-          <Firsts me={me} pipe={pipe} />
+          {/* Your first reply says these itself while it is on the page. */}
+          {day?.reply ? null : <Firsts me={me} pipe={pipe} />}
           {/* Free: facts fellow fractionals added on companies the member knows, Yes or No (ConfirmQueue.tsx). Hidden when there is nothing. */}
           <Fold name="confirm" title="Confirm facts, earn credits">
             <ConfirmQueueCard />
@@ -258,7 +262,7 @@ function LoopHome({ hand }: { hand: (ids: string[]) => boolean }) {
           <Fold name="map" title={mapHead ?? "Your map"} act={day && !day.network ? { label: "Invite a fractional", go: () => c.start.runJourney("invite") } : { label: "See your map", go: () => c.openPage("warm") }}>
             <GrowTile onHead={setMapHead} onlyNew={!day || !!day.network} />
           </Fold>
-          {hp.trialStarted && me.plan?.name === "trial" ? (
+          {hp.trialStarted && me.plan?.name === "trial" && !said ? (
             <Fold name="trial-started" title={endLine(me.plan)}>
               <TrialStarted m founding={!!me.plan.founding} days={me.plan.trialDaysLeft} ends={endLine(me.plan)} opens={me.proOpens} crystal={newN} held={heldN} radar={hp.radar} onSeen={hp.onTrialStartSeen} />
             </Fold>

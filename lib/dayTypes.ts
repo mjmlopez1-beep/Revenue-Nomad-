@@ -14,6 +14,7 @@
  * Pure: no I/O, relative imports only (the server, the page and the checks all read it).
  */
 import { DEAL_VALUE_MAX, LINE, shortDay, type Stage } from "./pipeline";
+import type { ReplyPlan } from "./firstReply";
 
 /** A company as Home draws it. `name` null: locked for the member, described by `facts` and never named. */
 export interface DayCo {
@@ -216,6 +217,8 @@ export interface HomeDay {
   away: DayAway | null;
   /** A deal of theirs was closed or set aside before: a target added now is not their first. */
   closed?: true;
+  /** Your first reply (lib/firstReply.ts), in the trial and until it is in: it takes the place of the picks. Left out for everyone else. */
+  reply?: ReplyPlan;
 }
 
 /** Rows shown before "See all". */
@@ -415,7 +418,7 @@ export function after(d: HomeDay, a: DayTap): HomeDay {
       };
     }
     case "notNow":
-      return { ...d, picks: d.picks.filter((x) => x.co.id !== a.id) };
+      return { ...d, picks: d.picks.filter((x) => x.co.id !== a.id), ...(d.reply ? { reply: { ...d.reply, picks: d.reply.picks.filter((x) => x.co.id !== a.id) } } : {}) };
     case "sent":
       return {
         ...d,
