@@ -90,6 +90,20 @@ export function sigShown(g: Pick<RadarSigView, "kind" | "line">, fn: string | nu
   return gapWords(lead ?? null, fn).line ?? g.line;
 }
 
+/**
+ * One signal as the table and its side panel say it: its label, its line and its day. A leadership gap says what the read
+ * knows, so its label and its day never disagree: with nobody found on a team page read, "No leader found, Checked Dec 19";
+ * with nothing read, "Not checked yet" and no day beside it. Any other signal with no day says the date is not known.
+ */
+export function sigSaid(g: RadarSigView, fn: string | null, lead: LeaderStatus | null, today: string): { label: string; line: string; when: string } {
+  const unread = g.kind === "gap" && lead?.state !== "none";
+  return {
+    label: kindLabel(g.kind, fn, lead),
+    line: sigShown({ kind: g.kind, line: g.whyNow || g.line }, fn, lead),
+    when: unread ? "" : g.at ? dateWords(g.at, today) : g.ongoing ? stillWords(g.checked, today) : DATE_NOT_KNOWN[0].toUpperCase() + DATE_NOT_KNOWN.slice(1),
+  };
+}
+
 /** Where a signal's fact comes from: never LinkedIn, never a person's name. */
 export const SOURCE_OF: Record<RadarKind, string> = {
   role: "the job posting",

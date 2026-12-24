@@ -185,7 +185,21 @@ async function main() {
   // Changed (owner, 2026-12-11, taken off the table view too, 2026-12-24): the side panel's timeline of dots is gone. Each signal
   // on the panel says when it was in words, and one with no date on file says so.
   const panel = src("app/post/crystal/CrystalBall.tsx");
-  check("the side panel has no timeline of dots: each signal says its date in words, or that it is not known", !("timeline" in CM) && !/cb-tl|Signals over time/.test(panel) && /x\.at \? <span className="cb-muted">\{dateWords\(x\.at, view\.today\)\}/.test(panel) && /stillWords\(x\.checked, view\.today\)/.test(panel) && /DATE_NOT_KNOWN\[0\]\.toUpperCase\(\)/.test(panel));
+  const said = (g: object, lead: unknown = null) => CM.sigSaid(g as never, "Sales", lead as never, ago(0));
+  const { leaderOfRec } = await import("../lib/read/leaderStatus");
+  check(
+    "the side panel has no timeline of dots: each signal says its date in words, or that it is not known",
+    !("timeline" in CM) && !/cb-tl|Signals over time/.test(panel) && /sigSaid\(x, fn, read, view\.today\)/.test(panel) && /\{said\.when && <span className="cb-muted">\{said\.when\}<\/span>\}/.test(panel) &&
+      said({ kind: "departure", line: "Left", at: ago(30) }).when === CM.dateWords(ago(30), ago(0)) && said({ kind: "role", line: "Open", ongoing: true, checked: ago(5) }).when === CM.stillWords(ago(5), ago(0)) && said({ kind: "seat", line: "Ended" }).when === "Date not known",
+  );
+  // "Not checked yet, Checked Dec 19" said both at once: the label now follows the read, and the day stands only beside a real check.
+  const gap = { kind: "gap", line: "No Sales leader on their team page", ongoing: true, checked: ago(5) };
+  const nobody = leaderOfRec({ people: [], engagements: [], cells: {}, leads: { checkedAt: iso(-5 * DAY), readAt: iso(-5 * DAY), teamAt: iso(-5 * DAY), fns: [] } } as never, "Sales", t0);
+  check(
+    "a leadership gap's label and its day never disagree: nobody found on the day it was read, or not checked yet and no day",
+    nobody?.state === "none" && said(gap, nobody).label === "No leader found" && said(gap, nobody).when === CM.stillWords(ago(5), ago(0)) && said(gap, nobody).line === gap.line && said(gap).label === "Not checked yet" && said(gap).when === "" && !/No Sales leader/.test(said(gap).line),
+    [nobody?.state, said(gap, nobody), said(gap)],
+  );
   const cb = src("app/post/ui3/Crystal.tsx");
   // Changed (owner, 2026-12-11): the overview's timeline of dots is gone ("doesn't add any value"). Its intent, every signal
   // said with when it was, never placed or dated where it wasn't: each top row says why now with its date in words.
