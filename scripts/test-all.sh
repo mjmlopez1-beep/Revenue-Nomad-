@@ -76,12 +76,14 @@ run() {
     return
   fi
   t=$(date +%s%N)
+  local c0; c0=$(awk '/^cpu /{print $2+$3+$4+$7+$8+$9}' /proc/stat) # MEASURE
   if [ -n "${SUITE_TIMEOUT:-}" ]; then
     timeout --kill-after=10 "$SUITE_TIMEOUT" "$@" > "$TMP/$name.out" 2>&1 || rc=$?
   else
     "$@" > "$TMP/$name.out" 2>&1 || rc=$?
   fi
   s=$((($(date +%s%N) - t) / 1000000))
+  printf 'MEASURE\t%s\t%s\t%s\n' "$name" "$s" "$(($(awk '/^cpu /{print $2+$3+$4+$7+$8+$9}' /proc/stat) - c0))" # MEASURE
   # On GitHub a suite that passed but left something out fails, unless scripts/ci-skips.mjs lists it with a reason.
   if [ "$rc" -eq 0 ] && [ -n "${CI:-}" ]; then
     left=$(node scripts/ci-skips.mjs check "$name" "$TMP/$name.out") || { rc=1; note="left checks out"; printf '\n%s\n' "$left" >> "$TMP/$name.out"; }

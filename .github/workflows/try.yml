@@ -43,10 +43,6 @@ jobs:
           --health-retries 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
       # First, so a wrong name stops here and not after the build.
       - name: This job's suites
         id: mine
@@ -56,19 +52,9 @@ jobs:
           mine=$(node scripts/try.mjs mine "${{ matrix.job }}/${{ strategy.job-total }}" "$MESSAGE")
           echo "$mine"
           echo "suites=$mine" >> "$GITHUB_OUTPUT"
-      - run: npm ci --no-audit --no-fund
-      # The build leaves out only its type check (next.config.ts): the suite "types" is that check, for a try that asks for it.
-      - name: Build, and the browser meanwhile
-        env:
-          RN_BUILD_SKIP_TYPES: "1"
-        run: |
-          (npm i -g --no-audit --no-fund playwright@1.63.0 && playwright install --with-deps chromium) > "$RUNNER_TEMP/browser.log" 2>&1 &
-          browser=$!
-          npm run build
-          wait $browser || { cat "$RUNNER_TEMP/browser.log"; exit 1; }
-      # The server suite listens on 127.0.0.1:443 to see that nothing connects there.
-      - name: Let the checks use port 443
-        run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
+      # The build leaves out only its type check: the suite "types" is that check, for a try that asks for it.
+      - name: Packages, build and browser
+        uses: ./.github/actions/ready
       - name: Suites
         env:
           ONLY_SUITES: ${{ steps.mine.outputs.suites }}

@@ -1,16 +1,20 @@
 /**
  * CI's jobs together run every suite of scripts/test-all.sh exactly once (scripts/ci-shards.mjs), and the job "test" fails
- * when one is missing, run twice, skipped, failed or never reported. Its needs in the workflow are checked too.
+ * when one is missing, run twice, skipped, failed or never reported. The same for the flag-sensitive suites with production's
+ * flags and the job "test (production defaults)". What the workflow needs, cancels and lets off is checked too: nothing is run
+ * again only for a commit whose very files a whole green run already proved (scripts/ci-proven.mjs).
  * Then the chosen suites a builder runs on GitHub (scripts/try-suites.sh, scripts/try.mjs, .github/workflows/try.yml): what
  * is asked for is what runs, and only a run in which each of them ran once and passed is called passed.
  *
  *   node scripts/test-ci-shards.mjs
  */
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ELSEWHERE, allSuites, deal, faults } from "./ci-shards.mjs";
+import { createServer } from "node:http";
+import { WORKFLOW, find, fullRun, whyNot } from "./ci-proven.mjs";
+import { ELSEWHERE, FLAGS, allSuites, deal, faults, flagSuites } from "./ci-shards.mjs";
 import { MOST_JOBS, asked, jobsFor, named, report as tried } from "./try.mjs";
 
 let passed = 0;
@@ -32,23 +36,51 @@ const parts = [...src.matchAll(/^run landing\S* env LANDING_PORT="\$PORT" LANDIN
 const made = readFileSync("scripts/test-landing.mts", "utf8").match(/^const PARTS = \[\n([^]*?)^\];/m)?.[1].split("\n").filter(Boolean).length;
 check("every part of the landing suite is started once", made > 1 && parts.length === made && parts.every(([i, n], k) => i === k + 1 && n === made), { made, parts });
 
-const yml = readFileSync(".github/workflows/ci.yml", "utf8");
-const n = Number(yml.match(/CI_JOBS: "(\d+)"/)?.[1]);
-const matrix = yml.match(/job: \[([\d, ]+)\]/)?.[1].split(",").map(Number);
-check("the workflow starts each of its jobs", n > 1 && JSON.stringify(matrix) === JSON.stringify(Array.from({ length: n }, (_, i) => i + 1)), { n, matrix });
-const byCli = Array.from({ length: n }, (_, i) => cli("names", `${i + 1}/${n}`).stdout.trim().split(" "));
-check("the jobs' lists together are the full list, each suite once", JSON.stringify(byCli.flat().sort()) === JSON.stringify([...all].sort()), byCli.map((x) => x.length));
+const yml = readFileSync(WORKFLOW, "utf8");
+/** One job of the workflow, as it is written. */
+const jobOf = (id) => yml.split(/\n(?= {2}[\w-]+:\n)/).find((j) => j.startsWith(`  ${id}:\n`)) ?? "";
+const flagged = flagSuites();
 const times = JSON.parse(readFileSync("scripts/suite-seconds.json", "utf8"));
-const loads = deal(all, times, n).map((j) => j.seconds);
-check("no job is planned past 35 minutes of suites", Math.max(...loads) <= 35 * 60, loads);
+/** Both passes: how many jobs share its suites, and what each runs. */
+const pass = (id, env, name, suites, ...last) => {
+  const n = Number(yml.match(new RegExp(`\\n {2}${env}: "(\\d+)"`))?.[1]);
+  const matrix = jobOf(id).match(/job: \[([\d, ]+)\]/)?.[1].split(",").map(Number);
+  check(`${id}: the workflow starts each of its jobs, and says of how many`, n > 1 && JSON.stringify(matrix) === JSON.stringify(Array.from({ length: n }, (_, i) => i + 1)) && jobOf(id).includes(`name: ${name} (\${{ matrix.job }} of ${n})\n`) && jobOf(id).includes(`SHARD: \${{ matrix.job }}/\${{ env.${env} }}`), { n, matrix });
+  const byCli = Array.from({ length: n }, (_, i) => cli("names", `${i + 1}/${n}`, ...last).stdout.trim().split(" "));
+  check(`${id}: the jobs' lists together are the full list, each suite once`, suites.length > 0 && JSON.stringify(byCli.flat().sort()) === JSON.stringify([...suites].sort()), byCli.map((x) => x.length));
+  const loads = deal(suites, times, n).map((j) => j.seconds);
+  check(`${id}: no job is planned past 15 minutes of suites`, Math.max(...loads) <= 15 * 60, loads);
+  check(`${id}: a job that does not exist has no list, and says so`, cli("names", `${n + 1}/${n}`, ...last).status !== 0 && cli("names", `0/${n}`, ...last).status !== 0);
+  return { n, byCli };
+};
+const { n, byCli } = pass("suites", "CI_JOBS", "suites", all);
+const prod = pass("production", "PROD_JOBS", "production defaults", flagged, FLAGS);
+check("the two passes together start 14 jobs at most", n + prod.n <= 14, [n, prod.n]);
+check("the flag-sensitive list is suites that exist, each once", flagged.length > 30 && new Set(flagged).size === flagged.length && flagged.every((x) => all.includes(x)), flagged.filter((x) => !all.includes(x)));
+check("production's pass runs that list with production's flags", /PROD_DEFAULTS: "1"\n\s+ONLY_SUITES: flag-sensitive\n/.test(jobOf("production")) && !/PROD_DEFAULTS|ONLY_SUITES/.test(jobOf("suites")));
 check("a suite with no time yet is still dealt out", deal([...all, "made-up-suite"], times, n).filter((j) => j.suites.includes("made-up-suite")).length === 1);
-check("a job that does not exist has no list, and says so", cli("names", `${n + 1}/${n}`).status !== 0 && cli("names", `0/${n}`).status !== 0);
+{
+  // The runner's own word on a list it should not deal out.
+  const r = spawnSync("bash", ["-c", "sed '/^for f in data/,/^done/d' scripts/test-ci.sh > \"$T\" && bash \"$T\""], { encoding: "utf8", env: { ...process.env, T: path.join(tmpdir(), `test-ci-${process.pid}.sh`), SHARD: "1/2", ONLY_SUITES: "copy" } });
+  rmSync(path.join(tmpdir(), `test-ci-${process.pid}.sh`), { force: true });
+  check("a job's part is dealt out of every suite or the flag-sensitive ones, never of another list", r.status !== 0, r.stdout.slice(0, 300));
+}
 
-const last = yml.slice(yml.indexOf("\n  test:\n"));
-const job = last.slice(1, last.slice(8).search(/\n {2}\S/) + 8 || undefined);
-check("the job \"test\" runs whatever happened to the others, and passes only on their success", /needs: suites\n/.test(job) && /if: always\(\)/.test(job) && /\[ "\$\{\{ needs\.suites\.result \}\}" = "success" \]/.test(job) && /ci-shards\.mjs verify/.test(job), job);
-check("one job failing does not stop the others", /fail-fast: false/.test(yml));
-check("nothing in the workflow lets a failure pass", !/continue-on-error|\|\| true/.test(yml));
+// The two results other people wait for, by these names.
+const joins = [["test", "suites", ["proven", "types", "suites"], ""], ["test-prod-defaults", "production", ["proven", "production"], " flag-sensitive"]];
+for (const [id, of, needs, list] of joins) {
+  const j = jobOf(id);
+  check(`${id}: runs whatever happened to the others`, j.includes(`\n    needs: [${needs.join(", ")}]\n    if: always()\n`), j);
+  check(`${id}: passes only on the success of each, and on their reports put together`, needs.slice(1).every((x) => j.includes(`[ "\${{ needs.${x}.result }}" = "success" ]`)) && /name: Every job passed\n\s+if: \$\{\{ always\(\) && !needs\.proven\.outputs\.run \}\}\n/.test(j) && new RegExp(`ci-shards\\.mjs verify "\\$${of === "suites" ? "CI_JOBS" : "PROD_JOBS"}" "\\$\\{\\{ runner\\.temp \\}\\}/results"${list}\\n`).test(j) && j.includes(`pattern: ${of === "suites" ? "suite" : of}-results-*`), j);
+  check(`${id}: let off by an earlier run, it asks GitHub again and names it`, /name: An earlier run proved it\n\s+if: needs\.proven\.outputs\.run\n[^]*run: node scripts\/ci-proven\.mjs check "\$\{\{ needs\.proven\.outputs\.run \}\}"\n/.test(j), j);
+}
+check('their names are "test" and "test (production defaults)"', !/\n {4}name:/.test(jobOf("test")) && /\n {4}name: test \(production defaults\)\n/.test(jobOf("test-prod-defaults")));
+check("the types and the whole build are a job beside the suites", /run: npx tsc --noEmit -p \.\n/.test(jobOf("types")) && /\n +run: npm run build\n/.test(jobOf("types")) && !/RN_BUILD_SKIP_TYPES/.test(yml) && !/needs:[^\n]*types/.test(jobOf("suites") + jobOf("production")));
+for (const id of ["types", "suites", "production"]) check(`${id}: runs unless an earlier run proved the commit`, jobOf(id).includes("\n    needs: proven\n    if: ${{ !cancelled() && !needs.proven.outputs.run }}\n"));
+check("an agent's own branch never asks for an earlier proof, nor does a run asked for again", jobOf("proven").includes("\n    if: ${{ !startsWith(github.ref, 'refs/heads/agent-') && github.run_attempt == 1 }}\n"));
+check("a newer push cancels the older run of an agent-* branch, and of no other", yml.includes("\nconcurrency:\n  group: ci-${{ startsWith(github.ref, 'refs/heads/agent-') && github.ref || github.run_id }}\n  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/agent-') }}\n") && yml.split("concurrency:").length === 2);
+check("one job failing does not stop the others", yml.split("fail-fast: false").length === 3);
+check("nothing in the workflow lets a failure pass", !/continue-on-error|\|\| true/.test(yml + readFileSync(".github/actions/ready/action.yml", "utf8")));
 
 // The last job's check, on made-up reports.
 const report = (mine) => ({ ok: true, checks: { passed: mine.length, failed: 0, skipped: 0 }, failures: [], results: all.map((name) => (name === "types" && mine.includes(name) ? { name, status: "skipped", reason: "its own step" } : mine.includes(name) ? { name, status: "ok" } : { name, status: "skipped", reason: ELSEWHERE })) });
@@ -71,6 +103,15 @@ check("a suite missing from every report is a failure", edit((g) => g.forEach((j
 check("a job that says it is not ok is a failure", edit((g) => (g[2].ok = false)).length > 0);
 check("no suites at all is a failure", faults([], n, good()).length > 0);
 
+{
+  // Production's pass: the same rules on its own list; what runs in the other pass is not missing here.
+  const say = (mine) => ({ ok: true, checks: { passed: mine.length, failed: 0, skipped: 0 }, failures: [], results: all.map((name) => (mine.includes(name) ? { name, status: "ok" } : { name, status: "skipped", reason: ELSEWHERE })) });
+  const reports = prod.byCli.map(say);
+  check("production's pass: each of its suites run once and passed is nothing wrong", faults(flagged, prod.n, reports).length === 0, faults(flagged, prod.n, reports));
+  check("production's pass: a suite of its list that ran in no job is a failure", faults(flagged, prod.n, [say(prod.byCli[0].slice(1)), ...reports.slice(1)]).some((x) => x === `${prod.byCli[0][0]}: run by no job`));
+  check("production's pass: one job that never reported is a failure", faults(flagged, prod.n, reports.slice(1)).length > 0);
+}
+
 const dir = mkdtempSync(path.join(tmpdir(), "ci-shards-"));
 good().forEach((g, i) => (mkdirSync(path.join(dir, `j${i}`)), writeFileSync(path.join(dir, `j${i}`, "summary.json"), JSON.stringify(g))));
 check("the command passes on good reports", cli("verify", String(n), dir).status === 0, cli("verify", String(n), dir).stdout.slice(0, 400));
@@ -78,6 +119,74 @@ rmSync(path.join(dir, "j0"), { recursive: true });
 check("and exits 1 when one is missing", cli("verify", String(n), dir).status === 1);
 check("and when none came", cli("verify", String(n), path.join(dir, "nothing")).status === 1);
 rmSync(dir, { recursive: true, force: true });
+
+// An earlier run as proof (scripts/ci-proven.mjs): only a whole green run of the same commit, started by a push of it here.
+{
+  const sha = "a".repeat(40);
+  const must = fullRun(n, prod.n);
+  const at = { sha, repo: "o/r", me: 50, event: "push", must };
+  const green = { id: 40, path: `${WORKFLOW}@refs/heads/agent-x`, head_sha: sha, event: "push", status: "completed", conclusion: "success", head_repository: { full_name: "o/r" }, head_branch: "agent-x", html_url: "https://example.com/40", created_at: "2026-12-24T20:00:00Z" };
+  const jobs = must.map((name) => ({ name, conclusion: "success" }));
+  check("the jobs a proof needs are the workflow's own", must.length === n + prod.n + 3 && must.every((x) => yml.includes(`name: ${x.replace(/\(\d+ of/, "(${{ matrix.job }} of")}\n`) || x === "types" || x === "test"), must);
+  check("a whole green run of the same commit is proof", whyNot(green, jobs, at) === "");
+  const no = { "another commit's": [{ ...green, head_sha: "b".repeat(40) }, jobs], "another workflow's": [{ ...green, path: ".github/workflows/try.yml" }, jobs], "a pull request's": [{ ...green, event: "pull_request" }, jobs], "a fork's": [{ ...green, head_repository: { full_name: "x/r" } }, jobs], "a failed": [{ ...green, conclusion: "failure" }, jobs], "a cancelled": [{ ...green, conclusion: "cancelled" }, jobs], "an unfinished": [{ ...green, status: "in_progress", conclusion: null }, jobs], "a run that was let off itself is no proof, nor one with a job missing: the": [green, jobs.slice(1)] };
+  for (const [k, [r, j]] of Object.entries(no)) check(`${k} run is no proof`, whyNot(r, j, at) !== "", whyNot(r, j, at));
+  check("nor one with a job skipped", whyNot(green, jobs.map((j, i) => (i === 3 ? { ...j, conclusion: "skipped" } : j)), at) !== "" && whyNot(green, jobs, { ...at, must: [] }) !== "");
+  const world = (...pages) => {
+    let i = 0;
+    return async (q) => (q.includes("/jobs") ? { jobs: q.includes("/41/") ? jobs.map((j) => ({ ...j, conclusion: "skipped" })) : jobs } : { workflow_runs: pages[Math.min(i++, pages.length - 1)] });
+  };
+  const waits = [];
+  const how = { wait: 60_000, sleep: async (ms) => void waits.push(ms), say: () => {} };
+  const going = (id) => ({ ...green, id, status: "in_progress", conclusion: null });
+  check("the proof is found past a run that was let off itself", (await find(at, world([{ ...green, id: 41 }, green]), how))?.id === 40);
+  check("this very run is no proof of itself", (await find({ ...at, me: 40 }, world([green]), how)) === null);
+  check("a run of the same commit still going is waited for, and is proof once it is green", (await find(at, world([going(40)], [going(40)], [green]), how))?.id === 40 && waits.length === 2, waits);
+  check("one that then fails is not: everything runs", (await find(at, world([going(40)], [{ ...green, conclusion: "failure" }]), how)) === null);
+  let clock = 0;
+  check("it is not waited for past the longest wait", (await find(at, world([going(40)]), { ...how, now: () => (clock += 25_000) })) === null);
+  waits.length = 0;
+  check("two pushes never wait for each other: only for a run that began before", (await find(at, world([going(60)]), how)) === null && !waits.length);
+  check("a pull request's run waits for the push of its commit, whichever began first", (await find({ ...at, event: "pull_request" }, world([going(60)], [{ ...green, id: 60 }]), how))?.id === 60);
+
+  // The command, as the workflow runs it, in a made-up repository with a made-up GitHub.
+  const box = mkdtempSync(path.join(tmpdir(), "ci-proven-"));
+  const git = (...a) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { cwd: box, encoding: "utf8" }).stdout.trim();
+  git("init", "-q", ".");
+  writeFileSync(path.join(box, "a"), "1");
+  git("add", "-A");
+  git("commit", "-q", "-m", "one");
+  const head = git("rev-parse", "HEAD");
+  let answer = { ...green, head_sha: head };
+  let theirs = jobs;
+  const hub = createServer((q, r) => {
+    if (!answer) return void r.writeHead(500).end();
+    r.end(JSON.stringify(q.url.includes("/jobs") ? { jobs: theirs } : /runs\/40$/.test(q.url) ? answer : { workflow_runs: [answer] }));
+  });
+  await new Promise((f) => hub.listen(0, "127.0.0.1", f));
+  const cmd = (...a) => new Promise((f) => {
+    for (const x of ["out", "sum"]) writeFileSync(path.join(box, x), "");
+    execFile(process.execPath, [path.resolve("scripts/ci-proven.mjs"), ...a], { cwd: box, env: { ...process.env, GITHUB_API_URL: `http://127.0.0.1:${hub.address().port}`, GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "50", GITHUB_EVENT_NAME: "push", GITHUB_TOKEN: "", PROVE_SHA: head, PROVE_PAUSE: "1", CI_JOBS: String(n), PROD_JOBS: String(prod.n), GITHUB_OUTPUT: path.join(box, "out"), GITHUB_STEP_SUMMARY: path.join(box, "sum") } }, (e, stdout, stderr) => f({ code: e?.code ?? 0, stdout, stderr, out: readFileSync(path.join(box, "out"), "utf8"), sum: readFileSync(path.join(box, "sum"), "utf8") }));
+  });
+  const yes = await cmd("find");
+  check("find names the run that proves the commit", yes.code === 0 && yes.out === "run=40\n", yes);
+  const named40 = await cmd("check", "40");
+  check("check says in the summary which run it was", named40.code === 0 && /Nothing was run again: .*\[run 40\]\(https:\/\/example\.com\/40\).*agent-x/.test(named40.sum), named40);
+  theirs = jobs.slice(0, -1);
+  const short = [await cmd("find"), await cmd("check", "40")];
+  check("a run that did not run everything lets nothing off, and check fails", short[0].code === 0 && short[0].out === "run=\n" && short[1].code === 1 && /does not prove/.test(short[1].sum), short);
+  theirs = jobs;
+  answer = null;
+  const silent = [await cmd("find"), await cmd("check", "40")];
+  check("no answer from GitHub: everything runs, and check fails", silent[0].code === 0 && silent[0].out === "run=\n" && silent[1].code === 1, silent);
+  answer = { ...green, head_sha: head };
+  writeFileSync(path.join(box, "a"), "2");
+  git("commit", "-qam", "merged into its base, with more in it");
+  const merged = [await cmd("find"), await cmd("check", "40")];
+  check("files that are not the commit's own are never let off", merged[0].out === "run=\n" && merged[1].code === 1, merged);
+  hub.close();
+  rmSync(box, { recursive: true, force: true });
+}
 
 // Chosen suites on GitHub: which are asked for, in how many jobs, and what the workflow runs.
 const throws = (f) => {

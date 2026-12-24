@@ -64,9 +64,10 @@ check("a suite that leaves a part out says so on a line starting with SKIP", !sa
 const quiet = files.flatMap((f) => [...src[f].matchAll(/if \(!(?:pw|PLAYWRIGHT)\b[^\n]*\n?[^\n]*/g)].filter((m) => !/SKIP|throw|FAIL|check\(|fail|try/.test(m[0])).map((m) => `${f}: ${m[0]}`));
 check("none goes on without a browser and says nothing", !quiet.length, quiet);
 
-const yml = readFileSync(".github/workflows/ci.yml", "utf8");
-const jobs = yml.split(/\n  (?=[\w-]+:\n)/).filter((j) => /run: bash scripts\/test-ci\.sh/.test(j));
-check("each job on GitHub that runs suites installs Chromium and builds first", jobs.length === 2 && jobs.every((j) => ["npm run build", "playwright install --with-deps chromium", "ip_unprivileged_port_start=443"].every((x) => j.includes(x) && j.lastIndexOf(x) < j.indexOf("run: bash scripts/test-ci.sh"))));
+const ready = readFileSync(".github/actions/ready/action.yml", "utf8");
+check("what a job starts with on GitHub installs Chromium, builds, and lets the checks use port 443", ["npm run build", "playwright@", "install-deps chromium", "playwright install chromium", "wait $browser || {", "ip_unprivileged_port_start=443"].every((x) => ready.includes(x)));
+const jobs = ["ci", "try"].map((f) => readFileSync(`.github/workflows/${f}.yml`, "utf8")).flatMap((y) => y.split(/\n(?= {2}[\w-]+:\n)/)).filter((j) => /run: bash scripts\/test-ci\.sh/.test(j));
+check("each job on GitHub that runs suites starts with it", jobs.length === 3 && jobs.every((j) => j.includes("uses: ./.github/actions/ready") && j.lastIndexOf("uses: ./.github/actions/ready") < j.indexOf("run: bash scripts/test-ci.sh")), jobs.length);
 const ci = readFileSync("scripts/test-ci.sh", "utf8");
 check("scripts/test-ci.sh runs as GitHub does, wherever it runs", /^export CI=/m.test(ci) && /npm root -g/.test(ci));
 
