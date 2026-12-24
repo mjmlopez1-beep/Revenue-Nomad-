@@ -12,6 +12,7 @@ import { isDue, settingOf } from "../schedule";
 import { readPortfolio, type ReadOpts } from "./read";
 import { RUN_BATCH, firmDue, investorsEnabled, investorsProgress } from "./types";
 import { investorGraphEnabled } from "./graph";
+import { noteJobRun } from "../worker/runs";
 
 /** Pause between firms. */
 export const DELAY_MS = 500;
@@ -53,7 +54,9 @@ export async function runInvestors(o: { nowMs?: number; read?: ReadOpts; delayMs
       else res.failed++;
     }
     await noteInvestorRun(startedAt, res);
+    await noteJobRun("investors", startedAt, { done: res.read + res.failed, failed: res.failed, read: res.read, got: res.found });
   } catch (e) {
+    await noteJobRun("investors", startedAt, { done: res.read + res.failed, failed: res.failed, read: res.read, got: res.found, stopped: "error" });
     console.error("investors run failed", e instanceof Error ? e.message : "error");
   } finally {
     investorsProgress.running = false;

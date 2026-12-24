@@ -297,18 +297,32 @@ a.a3-row b, .a3-row b { font-weight: 600; }
 .a3-sh0 { border-top: 0; font-size: 14px; color: var(--mut); min-height: 0; }
 .a3-sh0 > * { min-height: 0; }
 .a3-st0 { font-weight: 700; }
-.a3-job { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) auto; gap: 6px 20px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.a3-job { position: relative; display: grid; grid-template: "n l x b" auto "n o x b" auto / minmax(0,1.1fr) minmax(0,1.7fr) minmax(0,1fr) auto; gap: 0 20px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 .a3-job:first-child { border-top: 0; }
-.a3-job > div:not(.a3-jn):not(.tp-jobs-ask) { display: grid; }
-.a3-jn { display: flex; align-items: center; gap: 10px; }
+.a3-jl, .a3-jx { display: grid; }
+.a3-jl { grid-area: l; }
+.a3-jx { grid-area: x; }
+.a3-jo { grid-area: o; margin: 0; font-size: 14px; color: var(--mut); }
+.a3-job > .a3-btn { grid-area: b; position: relative; z-index: 1; }
+/* The whole row opens the runs before; Run now stays its own button. */
+.a3-jt { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-align: left; cursor: pointer; }
+.a3-jt::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
+.a3-jt:hover { text-decoration: underline; text-underline-offset: 4px; }
+.a3-jt[aria-expanded="true"] .a3-i { transform: rotate(180deg); }
+.a3-jr { grid-column: 1/-1; position: relative; display: grid; margin-top: 12px; padding: 4px 16px; border-radius: 12px; background: var(--bone); }
+.a3-jr li { display: grid; grid-template-columns: 200px minmax(0,1fr) auto; gap: 0 20px; align-items: center; min-height: 44px; }
+.a3-jn { grid-area: n; display: flex; align-items: center; gap: 10px; }
 .a3-jn b { font-weight: 600; }
-.a3-job .tp-jobs-ask { grid-column: 1/-1; }
+.a3-job .tp-jobs-ask { grid-column: 1/-1; position: relative; z-index: 1; margin-top: 8px; }
 .a3-job .a3-btn:disabled { opacity: .5; cursor: default; }
 .a3-pct .a3-fr, .a3-pct.a3-lad .a3-fr { grid-template-columns: 200px minmax(0,1fr) 52px; min-height: 40px; }
 @media (max-width: 760px) {
   .a3-sr { grid-template-columns: minmax(0,1fr) repeat(3,44px) 60px; }
   .a3-sh0 { font-size: 12px; }
-  .a3-job { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
-  .a3-jn, .a3-job .a3-btn { grid-column: 1/-1; }
+  .a3-job { grid-template: "n n" auto "o o" auto "l x" auto "b b" auto / minmax(0,1fr) minmax(0,1fr); gap: 8px 20px; }
+  .a3-jo { margin-top: -8px; }
+  .a3-jr { margin-top: 0; padding: 4px 12px; }
+  .a3-jr li { grid-template-columns: minmax(0,1fr) auto; padding: 8px 0; }
+  .a3-jr li > :nth-child(2) { grid-area: 2/1/auto/-1; }
   .a3-pct.a3-lad .a3-fr { grid-template-columns: minmax(0,1fr) auto; min-height: 52px; }
 }

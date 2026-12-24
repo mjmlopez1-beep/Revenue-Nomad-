@@ -129,7 +129,7 @@ export function runOwnSites(o: RunOpts = {}): Promise<OwnRunSummary> {
       ownSitesProgress.running = false;
       flight.__merlinOwnSitesFlight = null;
     }
-  }, (r) => ({ done: r.tried, failed: r.unreachable }), () => ({ done: ownSitesProgress.run?.tried ?? 0, failed: ownSitesProgress.run?.unreachable ?? 0 }));
+  }, (r) => ({ done: r.tried, failed: r.unreachable, read: r.tried, got: r.accepted }), () => ({ done: ownSitesProgress.run?.tried ?? 0, failed: ownSitesProgress.run?.unreachable ?? 0 }));
   return flight.__merlinOwnSitesFlight;
 }
 

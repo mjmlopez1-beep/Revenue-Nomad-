@@ -392,6 +392,6 @@ export function runLeaders(o: RunOpts = {}): Promise<LeadersRunSummary> {
       leadersProgress.running = false;
       flight.__merlinLeadersFlight = null;
     }
-  }, (r) => ({ done: r.done, failed: r.failed }), () => ({ done: leadersProgress.run?.done ?? 0, failed: leadersProgress.run?.failed ?? 0 }));
+  }, (r) => ({ done: r.done, failed: r.failed, read: r.read, got: r.found }), () => ({ done: leadersProgress.run?.done ?? 0, failed: leadersProgress.run?.failed ?? 0 }));
   return flight.__merlinLeadersFlight;
 }

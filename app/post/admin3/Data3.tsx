@@ -18,7 +18,7 @@ import type { JobRow } from "@/lib/schedule";
 import type { AdminStats, View } from "@/lib/tableTypes";
 import { RunAsk, SENDS, nextText, useJobs, when } from "../AdminJobs";
 import { Review } from "../Credits";
-import type { IconName } from "../ui3/icons";
+import { Ic, type IconName } from "../ui3/icons";
 import { Bar, Head, Line, Tab, What } from "./Portal3";
 
 const DAY = 86_400_000;
@@ -29,7 +29,7 @@ const LATE_AFTER: Record<JobRow["every"], number> = { daily: 2, "twice-weekly": 
 /** What is wrong with a job, in a word. Null when nothing is. One that is switched off is not wrong. */
 export function jobWrong(r: JobRow, now: number): "Failed" | "Late" | null {
   if (r.running) return null;
-  if (r.lastFailed) return "Failed";
+  if (r.runs?.length ? r.runs[0].failed : r.lastFailed) return "Failed";
   if (r.off || r.every === "off" || !r.lastAt) return null;
   return now - Date.parse(r.lastAt) > LATE_AFTER[r.every] * DAY ? "Late" : null;
 }
@@ -93,20 +93,31 @@ function Clean({ view, stats }: { view: View; stats: AdminStats }) {
 
 function Job({ r, timerOn, busy, run }: { r: JobRow; timerOn: boolean; busy: boolean; run: () => void }) {
   const [ask, setAsk] = useState(false);
+  const [open, setOpen] = useState(false);
   const now = Date.now();
+  const [last, ...before] = r.runs ?? [];
+  const at = last?.at ?? r.lastAt;
   const wrong = jobWrong(r, now);
   const off = !!r.off || r.every === "off";
   return (
     <li className="a3-job" data-a3-job={r.id}>
       <div className="a3-jn">
-        <b>{r.name}</b>
+        {before.length ? (
+          <button type="button" className="a3-jt" aria-expanded={open} aria-controls={`a3-runs-${r.id}`} onClick={() => setOpen(!open)}>
+            {r.name}
+            <Ic n="down" className="a3-i" />
+          </button>
+        ) : (
+          <b>{r.name}</b>
+        )}
         {wrong ? <Tab tone="rust">{wrong}</Tab> : null}
       </div>
-      <div>
+      <div className="a3-jl">
         <span className="a3-mut">Last run</span>
-        <span>{r.lastAt ? when(r.lastAt, now) : "Not yet"}</span>
+        <span>{at ? when(at, now) : "Not yet"}</span>
       </div>
-      <div>
+      {last ? <p className="a3-jo" data-a3-said>{last.said}</p> : null}
+      <div className="a3-jx">
         <span className="a3-mut">Next run</span>
         <span>{off ? "Off" : nextText(r, timerOn, now)}</span>
       </div>
@@ -123,6 +134,17 @@ function Job({ r, timerOn, busy, run }: { r: JobRow; timerOn: boolean; busy: boo
           }}
           no={() => setAsk(false)}
         />
+      ) : null}
+      {open && before.length ? (
+        <ul className="a3-jr" id={`a3-runs-${r.id}`} aria-label={`${r.name}, runs before`}>
+          {before.map((x) => (
+            <li key={x.at}>
+              <span className="a3-mut">{when(x.at, now)}</span>
+              <span>{x.said}</span>
+              {x.failed ? <Tab tone="rust">Failed</Tab> : null}
+            </li>
+          ))}
+        </ul>
       ) : null}
     </li>
   );

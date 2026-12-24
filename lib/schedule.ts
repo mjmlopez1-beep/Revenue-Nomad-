@@ -15,6 +15,7 @@
  *     Tuesday at the hour).
  * The env switches still win: a job whose switch is off never runs on its own (envOff).
  */
+import type { RunSaid } from "./jobOutcome";
 
 export const JOBS = ["scan", "radar", "leaders", "funding", "about", "websites", "ownsites", "investors"] as const;
 export type JobId = (typeof JOBS)[number];
@@ -196,6 +197,8 @@ export interface JobRow {
   /** How the last run went, in a few words ("412 companies read"), or null. */
   lastNote: string | null;
   lastFailed: boolean;
+  /** The last few runs that ended, newest first, each with what it came to in plain words (lib/jobOutcome.ts). */
+  runs: RunSaid[];
   /** When it starts next (ISO), or null: off, or running now. */
   nextAt: string | null;
   /** Whether it has a "Dry run" (reads and checks, writes nothing), which works with its switch off too. */
