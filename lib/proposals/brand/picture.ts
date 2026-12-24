@@ -37,6 +37,8 @@ export interface Drawn {
   h: number;
   /** Main colors, biggest first, with the part of the logo each covers. */
   colors: [string, number][];
+  /** Colors that sit inside its other colors: letters cut into a badge. */
+  inner?: string[];
   /** Its own solid ground, when it has one. */
   box?: string;
   /** There are letters in it. */
@@ -84,6 +86,36 @@ function between(x: string, a: string, b: string): boolean {
   if (len < 900) return false;
   const t = q.reduce((n, v, i) => n + (p[i] - v) * d[i], 0) / len;
   return t > 0.04 && t < 0.96 && Math.hypot(...q.map((v, i) => p[i] - (v + d[i] * t))) < 14;
+}
+/** The colors of a logo that touch its other colors all round and hardly ever the open ground: they read even when the ground has their color. */
+function innerOf(p: Pixels, on: Uint8Array, colors: [string, number][]): string[] {
+  const list = colors.filter(([, s]) => s >= 0.02).slice(0, 6).map(([c]) => ({ c, v: rgbOf(c) }));
+  if (list.length < 2) return [];
+  const step = Math.max(1, Math.round(Math.sqrt((p.w * p.h) / 90_000)));
+  const label = (x: number, y: number): number => {
+    if (x < 0 || y < 0 || x >= p.w || y >= p.h || !on[y * p.w + x]) return -1;
+    const i = (y * p.w + x) * 4;
+    let best = 0;
+    let far = Infinity;
+    for (const [k, { v }] of list.entries()) {
+      const d = (v[0] - p.px[i]) ** 2 + (v[1] - p.px[i + 1]) ** 2 + (v[2] - p.px[i + 2]) ** 2;
+      if (d < far) (far = d), (best = k);
+    }
+    return best;
+  };
+  // Looked at two pixels away, past the soft edge.
+  const out = list.map(() => ({ open: 0, held: 0 }));
+  for (let y = 0; y < p.h; y += step)
+    for (let x = 0; x < p.w; x += step) {
+      const me = label(x, y);
+      if (me < 0) continue;
+      for (const [dx, dy] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) {
+        const it = label(x + dx, y + dy);
+        if (it < 0) out[me].open++;
+        else if (it !== me) out[me].held++;
+      }
+    }
+  return list.filter((_, k) => out[k].held > 12 && out[k].held >= 9 * out[k].open).map(({ c }) => c);
 }
 /** The colors a page is painted in, biggest first, with the part each covers: only one exact shade over and over counts, so a photo adds none. */
 export function flatsOf(p: Pixels, least = 0.003): [string, number][] {
@@ -163,6 +195,7 @@ export interface Measured {
   w: number;
   h: number;
   colors: [string, number][];
+  inner?: string[];
   box?: string;
   letters: boolean;
   photo?: boolean;
@@ -194,9 +227,11 @@ export function measure(p: Pixels): Measured | null {
   const letters = hasLetters(cut, w, h);
   const colors = colorsOf(p, (i) => !on[i >> 2]);
   if (!colors.length) return null;
+  const inside = innerOf(p, on, colors);
+  const inner = inside.length ? { inner: inside } : {};
   const g = ground ? hexOf(ground) : null;
   // A white ground is no box: the logo is cut to its edges and sits on the page's white strip. A colored one is part of the logo.
-  return g && lum(g) < 0.9 ? { x: 0, y: 0, w: p.w, h: p.h, colors: [[g, 0.5], ...colors.map(([c, s]): [string, number] => [c, s / 2])], box: g, letters } : { x: x0, y: y0, w, h, colors, ...(g ? { box: WHITE } : {}), letters, ...(photo ? { photo } : {}) };
+  return g && lum(g) < 0.9 ? { x: 0, y: 0, w: p.w, h: p.h, colors: [[g, 0.5], ...colors.map(([c, s]): [string, number] => [c, s / 2])], box: g, letters } : { x: x0, y: y0, w, h, colors, ...inner, ...(g ? { box: WHITE } : {}), letters, ...(photo ? { photo } : {}) };
 }
 
 const rawOf = async (sharp: SharpFn, b: Buffer, w: number, h: number): Promise<Pixels> => {
@@ -226,7 +261,7 @@ export async function drawSvg(input: string | CleanSvg): Promise<(Drawn & { text
       const png = await sharp(Buffer.from(reframe(c.svg, cut, Math.max(1, Math.round(m.w * f)), Math.max(1, Math.round(m.h * f)))), { limitInputPixels: PIXELS_MOST }).png({ compressionLevel: 9 }).toBuffer();
       src = `data:image/png;base64,${png.toString("base64")}`;
     }
-    return { src, w: Math.round(m.w), h: Math.round(m.h), colors: m.colors, ...(m.box ? { box: m.box } : {}), letters: m.letters, ...(m.photo ? { photo: true } : {}), text: c.text };
+    return { src, w: Math.round(m.w), h: Math.round(m.h), colors: m.colors, ...(m.inner ? { inner: m.inner } : {}), ...(m.box ? { box: m.box } : {}), letters: m.letters, ...(m.photo ? { photo: true } : {}), text: c.text };
   } catch {
     return null;
   }
@@ -244,7 +279,7 @@ export async function drawRaster(bytes: Uint8Array): Promise<Drawn | null> {
     let out = await img.png({ compressionLevel: 9 }).toBuffer();
     if (out.length > PNG_KEEP) out = await sharp(out).png({ palette: true, quality: 90 }).toBuffer();
     if (out.length > PNG_KEEP) out = await sharp(out).resize(KEEP_W / 2, KEEP_H / 2, { fit: "inside" }).png({ palette: true, quality: 85 }).toBuffer();
-    return { src: `data:image/png;base64,${out.toString("base64")}`, w: m.w, h: m.h, colors: m.colors, ...(m.box ? { box: m.box } : {}), letters: m.letters, ...(m.photo ? { photo: true } : {}) };
+    return { src: `data:image/png;base64,${out.toString("base64")}`, w: m.w, h: m.h, colors: m.colors, ...(m.inner ? { inner: m.inner } : {}), ...(m.box ? { box: m.box } : {}), letters: m.letters, ...(m.photo ? { photo: true } : {}) };
   } catch {
     return null;
   }
@@ -341,9 +376,13 @@ export function shareOf(p: Pixels, hex: string): number {
   return k / (p.px.length / 4);
 }
 /** Can the whole of it be made out on white, and on a dark ground? */
-export const grounds = (d: Pick<Drawn, "colors" | "box">): { onLight: boolean; onDark: boolean } => {
+export const grounds = (d: Pick<Drawn, "colors" | "box" | "inner">): { onLight: boolean; onDark: boolean } => {
   if (d.box) return lum(d.box) > 0.9 ? { onLight: true, onDark: false } : { onLight: true, onDark: true };
   const all = d.colors.reduce((n, x) => n + x[1], 0) || 1;
-  const on = (g: string) => d.colors.reduce((n, [c, s]) => n + (con(c, g) >= 2.6 ? s : 0), 0) / all >= 0.95;
+  const on = (g: string) => {
+    const seen = d.colors.filter(([c]) => con(c, g) >= 2.6);
+    const held = seen.length ? d.colors.filter(([c]) => con(c, g) < 2.6 && d.inner?.includes(c)) : [];
+    return [...seen, ...held].reduce((n, [, s]) => n + s, 0) / all >= 0.95;
+  };
   return { onLight: on(WHITE), onDark: on("#14181d") };
 };

@@ -92,26 +92,36 @@ interface Cand extends BrandColor {
   own: boolean;
   /** The site uses it for something: a button, its style sheet's main color. */
   used: boolean;
+  /** Its button's or its style sheet's main color, and not one every kit comes with. */
+  lead: boolean;
   /** The part of the logo and of the tab icon it is. */
   inLogo: number;
   inIcon: number;
 }
+/** How far two colors are as a brand sees it: shades of one hue are nearer than the eye says. */
+const far = (a: string, b: string): number => {
+  const d = apart(a, b);
+  const turn = Math.abs(hslOf(a)[0] - hslOf(b)[0]);
+  return chroma(a) > 0.15 && chroma(b) > 0.15 && Math.min(turn, 360 - turn) <= 12 ? d * 0.62 : d;
+};
 /** A logo in three colors or more (a rainbow, a set of squares): no one of them is the company's color. */
 const MANY = 3;
 function weigh(f: Facts, logo: FoundLogo | null): { cands: Cand[]; many: boolean } {
   const page = f.page;
-  const logoColors = (logo?.colors ?? []).filter(([c, s]) => strong(c) && s >= 0.015);
+  // A muted color (a sage, a plum, a dull gold) counts when it is much of the logo and the site uses it too.
+  const muted = (c: string, s: number) => chroma(c) >= 0.08 && s >= 0.25 && !!page?.colors.some((x) => x.as !== "part" && apart(x.hex, c) < 10);
+  const logoColors = (logo?.colors ?? []).filter(([c, s]) => (strong(c) && s >= 0.015) || muted(c, s));
   const iconColors = f.icon.filter(([c, s]) => strong(c) && s >= 0.05);
   // The site writes one color in several shades (its buttons, its links, its logo's file): they are one color here.
   const families: { hexes: string[]; as: Set<Ui["as"]>; from: BrandColor["from"]; first: number }[] = [];
   const add = (hex: string, from: BrandColor["from"], as?: Ui["as"]) => {
-    const near = families.map((x) => ({ x, d: Math.min(...x.hexes.map((h) => apart(h, hex))) })).sort((a, b) => a.d - b.d)[0];
+    const near = families.map((x) => ({ x, d: Math.min(...x.hexes.map((h) => far(h, hex))) })).sort((a, b) => a.d - b.d)[0];
     if (near && near.d < SAME) {
       if (!near.x.hexes.includes(hex) && near.x.hexes.length < 8) near.x.hexes.push(hex);
       if (as) near.x.as.add(as);
     } else families.push({ hexes: [hex], as: new Set(as ? [as] : []), from, first: families.length });
   };
-  for (const c of page?.colors ?? []) if (strong(c.hex)) add(c.hex, c.as === "button" ? "button" : c.as === "part" ? "page" : "site", c.as);
+  for (const c of page?.colors ?? []) if (strong(c.hex) || logoColors.some(([x]) => !strong(x) && apart(x, c.hex) < 10)) add(c.hex, c.as === "button" ? "button" : c.as === "part" ? "page" : "site", c.as);
   for (const [c] of logoColors) add(c, "logo");
   for (const [c] of iconColors) add(c, "icon");
   for (const [c, s] of f.screen ?? []) if (strong(c) && s >= SHARE_AT) add(c, "page");
@@ -120,7 +130,7 @@ function weigh(f: Facts, logo: FoundLogo | null): { cands: Cand[]; many: boolean
   const words = page?.text ?? null;
   const cands = families
     .map(({ hexes, as, from }): Cand => {
-      const partOf = (list: [string, number][]) => list.reduce((n, [c, s]) => n + (hexes.some((h) => apart(c, h) < SAME) ? s : 0), 0);
+      const partOf = (list: [string, number][]) => list.reduce((n, [c, s]) => n + (hexes.some((h) => far(c, h) < SAME) ? s : 0), 0);
       const inLogo = partOf(logoColors);
       const inIcon = partOf(iconColors);
       const shares = f.share ? hexes.map((h) => f.share!(h)) : null;
@@ -134,10 +144,15 @@ function weigh(f: Facts, logo: FoundLogo | null): { cands: Cand[]; many: boolean
       const seen = share !== undefined && share >= SHARE_AT;
       const own = !isWords && ((theirs && !(stock && !inLogo && !as.size)) || (seen && !stock));
       const role = Math.max(0, ...[...as].map((x) => ROLE[x])) + Math.min(6, 2 * Math.max(0, as.size - 1));
-      const mark = (inLogo ? 40 + 20 * Math.min(1, inLogo) : 0) + (inIcon ? 26 + 14 * Math.min(1, inIcon) : 0);
-      const score = mark * (many ? 0.25 : 1) + role + (seen ? 4 + Math.min(14, (share ?? 0) * 120) : 0) - (stock && !theirs ? 30 : 0) - (isWords ? 40 : 0);
+      // A pale color in a tab icon is as often its ground as its color.
+      const pale = !inLogo && lum(hex) > 0.42 && !as.has("button") && !as.has("primary");
+      const mark = (inLogo ? 40 + 20 * Math.min(1, inLogo) : 0) + (inIcon ? (26 + 14 * Math.min(1, inIcon)) * (pale ? 0.3 : 1) : 0);
+      // A dull gold beside a navy of the same logo: the navy is the color people name.
+      const dull = inLogo > 0 && !strong(hex) && logoColors.some(([c, s]) => strong(c) && s >= inLogo * 0.5);
+      const score = (dull ? -25 : 0) + mark * (many ? 0.25 : 1) + role + (seen ? 4 + Math.min(14, share! * 120) + Math.min(8, share! * 40) : 0) - (stock && !theirs ? 30 : 0) - (isWords ? 40 : 0);
       const used = [...as].some((x) => x !== "head" && x !== "part");
-      return { hex, from: inLogo ? "logo" : inIcon ? "icon" : from, ...(share !== undefined ? { share: Math.round(share * 10_000) / 10_000 } : {}), score, own, used, inLogo, inIcon };
+      const lead = !stock && !isWords && (as.has("button") || as.has("primary"));
+      return { hex, from: inLogo ? "logo" : inIcon ? "icon" : from, ...(share !== undefined ? { share: Math.round(share * 10_000) / 10_000 } : {}), score, own, used, lead, inLogo, inIcon };
     })
     // What passes rule 2 comes first, however loud the rest is.
     .sort((a, b) => Number(b.own) - Number(a.own) || b.score - a.score);
@@ -150,13 +165,25 @@ const another = (a: string, b: string) => {
   return d > 48 || (d > 20 && (chroma(a) <= 0.12 || chroma(b) <= 0.12 || Math.min(turn, 360 - turn) > 24));
 };
 /** How sure that a color is the company's main one. */
-function colorTrust(c: Cand | undefined, many: boolean): number {
+function colorTrust(c: Cand | undefined, many: boolean, rest: Cand[] = []): number {
   if (!c || !c.own) return 0.3;
+  // Not in the logo, and the site's buttons are another color: one of the two is the company's, unless this one paints the screen.
+  const rival = !c.inLogo && !c.lead ? rest.find((x) => x !== c && x.lead && (x.share ?? 1) >= SHARE_AT) : undefined;
+  if (rival && !((c.share ?? 0) >= 0.03 && c.share! >= 4 * (rival.share ?? 1))) return 0.55;
   // One of many in the logo: the page has to use it, or it is a guess.
   if (many) return c.used && (c.share ?? 0) >= SHARE_AT ? 0.75 : c.used && c.inLogo ? 0.7 : 0.5;
   if (c.inLogo) return c.used ? 0.95 : c.inLogo >= 0.15 ? 0.88 : c.inIcon ? 0.85 : 0.72;
   if (c.inIcon) return c.used ? 0.88 : c.inIcon >= 0.5 ? 0.76 : 0.6;
-  return c.used ? 0.72 : 0.5;
+  return c.used ? 0.72 : (c.share ?? 0) >= 0.05 ? 0.74 : 0.5;
+}
+
+/** The site's own dark grounds, the likeliest first: a navy, a forest or a slate before a plain near-black. */
+function darksOf(p: PageRead | null, logo: FoundLogo | null): string[] {
+  const list: string[] = (logo?.colors ?? []).filter(([, s]) => s >= 0.1).map(([c]) => c);
+  const as = (...k: Ui["as"][]) => (p?.colors ?? []).filter((c) => !c.stock && k.includes(c.as)).map((c) => c.hex);
+  list.push(...as("button", "primary"), ...(p?.text ? [p.text] : []), ...as("head", "link", "part", "theme", "secondary"));
+  const dark = list.filter((c, i) => con(WHITE, c) >= 8 && !list.slice(0, i).some((x) => apart(x, c) < 5));
+  return [...dark.filter((c) => chroma(c) >= 0.06), ...dark.filter((c) => chroma(c) < 0.06)].slice(0, 6);
 }
 
 /* ---------- letters and corners ---------- */
@@ -222,7 +249,7 @@ export function judge(f: Facts, at: string): BrandRead {
   for (const x of ranked) if (x.t >= 0.4 && !kept.some((y) => twins(x.l, y.l))) kept.push(x);
   const best = kept[0]?.t >= SURE_AT ? kept[0] : null;
   const wordmark = !best && !!p?.wordmark && !kept.length;
-  const toLogo = (l: FoundLogo, i: number): BrandLogo => ({ id: `l${i + 1}`, src: l.src, w: l.w, h: l.h, ...grounds(l), mark: !l.letters, from: "site", colors: l.colors.slice(0, 6), ...(l.box ? { box: l.box } : {}) });
+  const toLogo = (l: FoundLogo, i: number): BrandLogo => ({ id: `l${i + 1}`, src: l.src, w: l.w, h: l.h, ...grounds(l), mark: !l.letters, from: "site", colors: l.colors.slice(0, 6), ...(l.inner ? { inner: l.inner } : {}), ...(l.box ? { box: l.box } : {}) });
   const shown = kept.slice(0, LOGOS_SHOWN).map((x, i) => toLogo(x.l, i));
   const logo = best ? shown[0] : null;
   const logos = best ? shown.slice(1) : shown;
@@ -233,7 +260,7 @@ export function judge(f: Facts, at: string): BrandRead {
   const dressed = best && !colored(best.l) ? kept.find((x) => x !== best && x.t >= SURE_AT && colored(x.l) && !x.l.box && alike(x.l, best.l))?.l : null;
   const { cands, many } = weigh(f, dressed ?? best?.l ?? null);
   let main: string | null = null;
-  let trustColor = colorTrust(cands[0], many);
+  let trustColor = colorTrust(cands[0], many, cands);
   if (cands[0]?.own) main = cands[0].hex;
   // A company in black and white: its logo, its buttons and its first screen hold no color at all.
   const gray = !cands.some((c) => c.own || (c.used && (c.share ?? 0) >= SHARE_AT / 3)) && !!best && !colored(best.l) && !f.icon.some(([c, s]) => strong(c) && s >= 0.05);
@@ -254,9 +281,9 @@ export function judge(f: Facts, at: string): BrandRead {
   const letters = lettersFor(p);
   const radius = p?.radius ?? null;
   const shape = { letters: lettersOf(FACE[letters.face].font), head: FACE[letters.face].font, body: letters.body, face: letters.face as string, corners: cornersOf(radius ?? PLAIN_LOOK.radius), radius: radius ?? PLAIN_LOOK.radius };
-  const text = p?.text && lum(p.text) < 0.03 ? p.text : (p?.colors ?? []).find((c) => c.as === "head" && lum(c.hex) < 0.03)?.hex ?? null;
+  const darks = darksOf(p, dressed ?? best?.l ?? null);
   // Not sure of the color: the page waits in the neutral one, with their letters and corners.
-  const look: BrandLook = sure.color ? { ...dress({ main: main!, second: second?.hex, also: cands.filter((c) => c.own).slice(1, 6).map((c) => c.hex), text }), ...shape } : { ...PLAIN_LOOK, ...shape };
+  const look: BrandLook = sure.color ? { ...dress({ main: main!, second: second?.hex, also: cands.filter((c) => c.own).slice(1, 6).map((c) => c.hex), darks }), ...shape, ...(darks.length ? { darks } : {}) } : { ...PLAIN_LOOK, ...shape };
 
   const ask: BrandAsk[] = [];
   if (!sure.logo) {

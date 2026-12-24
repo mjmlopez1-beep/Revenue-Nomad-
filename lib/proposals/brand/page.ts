@@ -268,7 +268,7 @@ export function isHome(href: string | undefined, page: URL): boolean {
 
 /** What WordPress, Bootstrap, Elementor, Divi, Astra, Webflow, tab icon makers and the like come with. */
 const STOCK = new Set(
-  "#0d6efd #007bff #6610f2 #6f42c1 #e83e8c #d63384 #dc3545 #fd7e14 #ffc107 #28a745 #198754 #20c997 #17a2b8 #0dcaf0 #6c757d #6ec1e4 #54595f #7a7a7a #61ce70 #2ea3f2 #3898ec #0170b9 #046bd2 #045cb4 #1e73be #32373c #cf2e2e #ff6900 #fcb900 #7bdcb5 #00d084 #8ed1fc #0693e3 #abb8c3 #eb144c #f78da7 #9900ef #9b51e0 #0073aa #007cba #2271b1 #da532c #2b5797 #603cba #00aba9 #b91d47 #ffc40d #9f00a7 #5bbad5 #337ab7 #5cb85c #5bc0de #f0ad4e #d9534f #0274be #428bca #1abc9c #0000ee #551a8b #cc3366 #69727d #4a90e2 #116dff #1863dc #3860be #1d4ed8 #2563eb #3b82f6 #4f46e5 #6366f1".split(" "),
+  "#0d6efd #007bff #6610f2 #6f42c1 #e83e8c #d63384 #dc3545 #fd7e14 #ffc107 #28a745 #198754 #20c997 #17a2b8 #0dcaf0 #6c757d #6ec1e4 #54595f #7a7a7a #61ce70 #2ea3f2 #3898ec #0170b9 #046bd2 #045cb4 #1e73be #32373c #cf2e2e #ff6900 #fcb900 #7bdcb5 #00d084 #8ed1fc #0693e3 #abb8c3 #eb144c #f78da7 #9900ef #9b51e0 #0073aa #007cba #2271b1 #da532c #2b5797 #603cba #00aba9 #b91d47 #ffc40d #9f00a7 #5bbad5 #337ab7 #5cb85c #5bc0de #f0ad4e #d9534f #0274be #428bca #1abc9c #0000ee #551a8b #cc3366 #69727d #4a90e2 #116dff #1863dc #3860be #1d4ed8 #2563eb #3b82f6 #4f46e5 #6366f1 #005a87 #006ba1 #3858e9 #2145e6 #183ad6 #007aff #b8860b".split(" "),
 );
 export const isStock = (hex: string): boolean => STOCK.has(hex);
 
@@ -485,6 +485,8 @@ export function readPage(o: Open, sheets: string[], domain: string, html = ""): 
   const props: Record<string, string> = Object.assign(Object.create(null), top ? css.of(top) : null, css.of(bodyEl));
   for (const k in props) {
     if (!k.startsWith("--") || !/primary|brand|accent|main|theme|secondary|highlight|cta/i.test(k)) continue;
+    // A slider, a player and WordPress itself bring their own.
+    if (/^--(swiper|splide|slick|glide|flickity|plyr|vjs|pswp|wp-(admin|components|block)|fa-|toastify|iti|ot-|cc-|cky|onetrust|mapbox|fc-|fancybox)/i.test(k)) continue;
     if (/preset|text|font|border|shadow|hover|focus|active|disabled|error|success|warning|danger|info|on-|contrast|foreground|light|-(50|100|200|300|700|800|900|950)$/i.test(k)) continue;
     const v = css.fill(top ?? bodyEl, props[k])?.trim() ?? "";
     // Kits keep a color as bare numbers: "221 83% 53%" for hsl(), "12 34 56" for rgb().

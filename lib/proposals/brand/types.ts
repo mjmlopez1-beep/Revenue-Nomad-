@@ -55,6 +55,8 @@ export interface BrandLogo {
   from: "site" | "upload";
   /** Its main colors with the part of it each covers (0 to 1), so any ground can be checked. */
   colors?: [string, number][];
+  /** Colors that sit inside its other colors (letters cut into a badge): lost on their own color, they still read as holes. */
+  inner?: string[];
   /** It comes on a solid ground of its own (a JPG, a filled box): that color. */
   box?: string;
 }
@@ -95,6 +97,8 @@ export interface BrandLook {
   mark?: string;
   /** How the headings are cut (./fonts.ts FACE), when the font alone does not say (narrow or wide). */
   face?: string;
+  /** The site's own dark grounds, the likeliest first (a navy, a forest, a near-black), for a color too light to carry words. */
+  darks?: string[];
 }
 
 export interface BrandRead {
