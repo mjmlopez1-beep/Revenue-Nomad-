@@ -1,0 +1,40 @@
+name: Ready for the suites
+description: Node, the packages, a build, Playwright's Chromium and port 443. Every job that runs suites starts with this (ci.yml, try.yml).
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - name: Packages
+      shell: bash
+      run: npm ci --no-audit --no-fund
+    # Each job builds for itself. A build handed over from a job in front of the others would come about 40 seconds later, reckoned
+    # from the times of these steps (2026-12-24): that job has its own start, packages and upload to get through first.
+    # Only the type check is left out (next.config.ts): it is a job of its own in ci.yml, and the suite "types" in a try.
+    # The browser comes meanwhile, being the shorter of the two. Every suite with a browser part needs it: without it the run stops
+    # (scripts/ci-skips.mjs).
+    - name: Build, and the browser meanwhile
+      shell: bash
+      env:
+        RN_BUILD_SKIP_TYPES: "1"
+      run: |
+        browser() {
+          npm i -g --no-audit --no-fund playwright@1.63.0
+          # Its fonts come from Ubuntu's mirror, which on some days gives them at a trickle (13 minutes once). Not there in 45 seconds: ask the next mirror.
+          sudo timeout --kill-after=5 45 "$(command -v node)" "$(command -v playwright)" install-deps chromium || {
+            echo "The first mirror is too slow."
+            sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt
+            sudo dpkg --configure -a
+            sudo "$(command -v node)" "$(command -v playwright)" install-deps chromium
+          }
+          playwright install chromium
+        }
+        browser > "$RUNNER_TEMP/browser.log" 2>&1 &
+        browser=$!
+        npm run build
+        wait $browser || { cat "$RUNNER_TEMP/browser.log"; exit 1; }
+    # The server suite listens on 127.0.0.1:443 to see that nothing connects there.
+    - name: Let the checks use port 443
+      shell: bash
+      run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
