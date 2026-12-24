@@ -160,9 +160,11 @@ export function pricesIn(f: FileText): Price[] {
     if (!per && !total && !once) per = LABEL.find(([re]) => re.test(head) || re.test(label))?.[1] ?? (LATE.test(post) ? "month" : null);
 
     const part = partAt(f, a.at);
-    const fee = Math.min(near(zone, at, end, FEE), has(FEE, says) ? 25 : Infinity);
+    // "from $8,500 to $9,500 per month": the second sum has the words of the first.
+    const rose = !!all[i - 1] && /\bfrom\s*$/i.test(f.text.slice(Math.max(s.at, all[i - 1].at - 8), all[i - 1].at)) && /^[^$€£.;]{0,40}\bto\s*(?:US)?$/i.test(f.text.slice(all[i - 1].end, a.at));
+    const fee = Math.min(near(zone, at, end, FEE), has(FEE, says) ? 25 : Infinity, rose && has(FEE, whole) ? 25 : Infinity);
     const other = Math.min(near(zone, at, end, OTHER), short(label) && has(OTHER, label) && !b.cells ? 10 : Infinity);
-    const old = /\b(?:previous(?:ly)?|prior|former(?:ly)?|old|original(?:ly)?|existing|instead of|in place of|replac(?:es|ing)(?: the)?)\b[^$.;]{0,60}$/i.test(pre) || (/\bfrom\s*$/i.test(pre) && !!all[i + 1] && /^[^$€£.;]{0,40}\bto\s*(?:US)?$/i.test(f.text.slice(a.end, all[i + 1].at)));
+    const old = /\b(?:previous(?:ly)?|prior|former(?:ly)?|old|original(?:ly)?|existing|instead of|in place of|replac(?:es|ing)(?: the)?)\b[^$.;]{0,60}$/i.test(pre) || /\b(?:was|were|had been)\s*$/i.test(pre) || (/\bfrom\s*$/i.test(pre) && !!all[i + 1] && /^[^$€£.;]{0,40}\bto\s*(?:US)?$/i.test(f.text.slice(a.end, all[i + 1].at)));
     let role: Role = "loose";
     if (NEVER.test(zone) || NEVER.test(says) || (part && NOWHERE.has(part.part) && !/\b(?:my|our|the) (?:monthly |hourly |fixed )?(?:fee|retainer|rate) (?:is|of|will be)\b/i.test(whole)) || a.cents >= 1.5e8) role = "not";
     else if (other < fee && other < 60) role = "not";
@@ -181,7 +183,7 @@ export function pricesIn(f: FileText): Price[] {
       ...a,
       per,
       role,
-      strong: sums && !a.odd && !open && (fee < Infinity || (part?.part === "price" && part.named) || once),
+      strong: sums && !a.odd && !open && (fee < Infinity || (part?.part === "price" && part.named) || once || (per === "hour" && role === "fee" && /\b(?:at|for)\s*(?:a rate of\s*)?$/i.test(pre))),
       label: [label, head].map((x) => x.trim()).find(Boolean) ?? "",
       ...(per && /\b(?:estimated?|approx(?:imately)?|roughly|around|averag\w+|works out)\b[^$]{0,30}$/i.test(pre) ? { about: true as const } : {}),
       ...(open ? { open: true as const } : {}),

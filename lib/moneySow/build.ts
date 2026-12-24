@@ -58,7 +58,7 @@ const fits = (p: Price) => !["not", "old", "extra", "part"].includes(p.role) && 
 const said = (p: Price) => payWords(p.cents, p.per, p.cur);
 /** "Paid in full each year", "billed quarterly": the pay is asked for that often, not only stated so. */
 const YEARLY = /\b(?:paid|payable|billed|invoiced?|due)\b[^.;\n]{0,40}\b(?:annually|yearly|once a year|in full (?:each|every) year)\b|\bannual (?:payment|invoice)s?\b/i;
-const MONTHLY = /\b(?:paid|payable|billed|invoiced?|due|in)\b[^.;\n]{0,50}\b(?:monthly|each month|every month|equal (?:monthly )?(?:payments|installments|instalments))\b|\bmonthly (?:payments|installments|instalments|invoices)\b/i;
+const MONTHLY = /\b(?:paid|payable|billed|invoiced?|due|in)\b[^.;\n]{0,50}\b(?:monthly|each month|every month|equal monthly (?:payments|installments|instalments))\b|\bmonthly (?:payments|installments|instalments|invoices)\b/i;
 
 function payIn(f: FileText, claims: Claims | undefined): Pay {
   const none: Pay = { main: null, steps: [], once: null, ask: null };
@@ -119,8 +119,10 @@ function payIn(f: FileText, claims: Claims | undefined): Pay {
   const whole = [...totals, ...onceAll.filter((p) => !totals.some((t) => t.cents === p.cents))];
   if (whole.length === 1 || (totals.length === 1 && onceAll.every((p) => p.cents <= totals[0].cents))) {
     const p = totals[0] ?? whole[0];
-    // A total that is billed by the month is not a project.
-    return MONTHLY.test(f.text) ? ask("unit", [p], null) : { ...none, main: { cents: p.cents, kind: "project", p } };
+    // A total that is billed by the month is not a project, nor one paid in as many parts as it has months.
+    const part = pricesIn(f).filter((x) => x.role === "part").map((x) => p.cents / x.cents).find((n) => Number.isInteger(n) && n > 1);
+    const even = /\bequal (?:payments|installments|instalments)\b/i.test(f.text) && !(part && part <= 4 && !lengthsIn(f).some((l) => l.strong && monthsOf(l.span) === part));
+    return MONTHLY.test(f.text) || even ? ask("unit", [p], null) : { ...none, main: { cents: p.cents, kind: "project", p } };
   }
   return ask(whole.length > 1 ? "options" : "none", whole, "project");
 }

@@ -274,11 +274,11 @@ export function daysIn(f: FileText, today: string): Days {
 
 const AFTERS: [RegExp, After, true?][] = [
   [/\b(?:will|shall|does|do|may)\s+not\s+(?:automatically\s+)?(?:be\s+)?(?:auto(?:matically)?[- ]?)?renew(?:ed)?\b|\bno\s+(?:automatic|auto)[- ]?renewal\b|\bnot\s+(?:auto(?:matically)?[- ]?)renew\w*/gi, "ends"],
-  [/\b(?:renew\w*|exten(?:d\w*|sions?)|continue\w*)\b[^.;]{0,80}\b(?:mutual(?:ly)?(?:\s+\w+)?\s+(?:agree\w*|consent)|written agreement|by agreement|agreement (?:of|between|by) both|if both|both (?:parties|sides|of us) (?:agree|sign)|new (?:sow|statement of work|agreement)|agreed (?:in writing|by both))\b|\b(?:mutual(?:ly)?(?:\s+\w+)?\s+(?:agree\w*|consent)|by agreement|if both (?:parties |sides |of us )?agree)\b[^.;]{0,60}\b(?:renew\w*|exten\w+)/gi, "ends", true],
+  [/\b(?:renew\w*|exten(?:d\w*|sions?)|continue\w*)\b[^.;]{0,80}\b(?:mutual(?:ly)?(?:\s+\w+)?\s+(?:agree\w*|consent)|written agreement|by agreement|agreement (?:of|between|by) both|if both|both (?:parties|sides|of us) (?:agree|sign)|new (?:sow|statement of work|agreement)|agreed (?:in writing|by both))\b|\bunless\s+(?:both|the|we|all)\s+(?:parties|sides|of us|both)\s+(?:\w+\s+)?(?:sign|agree|extend|renew)\w*\b|\b(?:mutual(?:ly)?(?:\s+\w+)?\s+(?:agree\w*|consent)|by agreement|if both (?:parties |sides |of us )?agree)\b[^.;]{0,60}\b(?:renew\w*|exten\w+)/gi, "ends", true],
   [/\b(?:option|right|opportunity)\s+to\s+(?:renew|extend)\b/gi, "ends", true],
   [/\bauto(?:matic(?:ally)?)?[- ]?renew\w*|\brenew\w*\s+automatic(?:ally)?|\bautomatically\s+(?:be\s+)?(?:renew\w*|extend\w*|continue\w*)|\brenews?\s+(?:for|every|each)\b|\bsuccessive\s+(?:[\w()-]+\s+){0,4}?(?:terms?|periods?)\b/gi, "renews"],
   [/\bmonth[- ]?(?:to|by)[- ]?month\b|\bmonthly\s+(?:basis\s+)?(?:thereafter|after(?:wards)?)\b|\b(?:continues?|rolls?(?:\s+over)?|goes|moves?)\s+(?:on\s+)?(?:to\s+)?(?:a\s+)?(?:rolling\s+)?month(?:ly|-to-month)\s*(?:basis)?\b|\brolling\s+monthly\b/gi, "monthly"],
-  [/\b(?:ends?|expires?|terminates?|concludes?)\s+(?:automatically\s+)?(?:at|on|upon)\s+(?:the\s+)?(?:end|expiration|completion|conclusion|delivery)\b|\bends?\s+on\s+(?:its\s+)?(?:end|last)\s+(?:date|day)\b/gi, "ends"],
+  [/\b(?:ends?|expires?|terminates?|concludes?)\s+(?:automatically\s+)?(?:at|on|upon)\s+(?:the\s+)?(?:end|expiration|completion|conclusion|delivery)\b|\bends?\s+on\s+(?:its\s+)?(?:end|last)\s+(?:date|day)\b|\b(?:and|it|which|sow|agreement|engagement|contract)\s+(?:then|will then)\s+ends?\b|\bthen\s+(?:it\s+)?ends\b|\b(?:it|sow|agreement|engagement|contract|term)\s+(?:will\s+)?ends?\s+(?:on|at|after)\s+(?:that|this)\s+(?:date|day|time|point)\b/gi, "ends"],
   [/\b(?:continues?|remains?|stays?)\s+(?:in\s+(?:full\s+)?(?:force|effect)\s+)?(?:and\s+(?:effect|ongoing)\s+)?until\s+(?:it\s+is\s+)?(?:terminated|ended|cancell?ed|either|one of|you|we)\b|\bfor as long as it\b|\bongoing\s+(?:basis|until)\b|\bopen[- ]ended\b|\bno\s+(?:fixed\s+term|minimum(?:\s+(?:term|commitment))?|long[- ]term (?:contract|commitment))\b/gi, "monthly"],
 ];
 /** What the file says happens when its time is up. */
@@ -295,7 +295,7 @@ export function aftersIn(f: FileText): FoundAfter[] {
       const s = f.text.slice(sen.at, sen.end);
       // Insurance that renews, a licence that is extended, a client's own customers renewing.
       if (/\b(?:insurance|polic(?:y|ies)|licen[cs]es?|subscriptions?|customers?|districts?|accounts?|domain|software|certificates?|lease)\b/i.test(s) && !/\b(?:agreement|sow|statement of work|engagement|term|contract|retainer|month[- ]to[- ]month)\b/i.test(s)) continue;
-      if (then === "ends" && !agree && !/\b(?:agreement|sow|statement of work|engagement|term|contract|retainer|project|renew\w*)\b/i.test(s)) continue;
+      if (then === "ends" && !agree && !/\b(?:agreement|sow|statement of work|engagement|term|contract|retainer|project|renew\w*)\b/i.test(f.text.slice(b.at, sen.end))) continue;
       taken.push([at, end]);
       const long = then === "renews" ? spansIn(s).filter((x) => monthsOf(x) && !/^(?:'s?|s')?\s*(?:prior |advance |written )*notice/i.test(s.slice(x.end)) && /\b(?:renew\w*|successive|additional|further|for|each)\b[^.;]{0,50}$/i.test(s.slice(0, x.at))).map((x) => monthsOf(x)!) : [];
       const months = long.length && !/\b(?:like|same|equal|identical) (?:periods?|terms?|length)\b/i.test(s) ? long[long.length - 1] : undefined;
@@ -428,9 +428,11 @@ export function signingIn(f: FileText, today: string): Signing | { filled: 0; bl
     if (!/\bdated?\b|\bsigned\b/i.test(t)) return;
     const about = f.blocks.slice(Math.max(0, k - 9), k + 3).filter((x) => Math.abs(x.page - b.page) <= 1).map((x) => f.text.slice(x.at, x.end)).join("\n");
     if (!signs.test(about) || !/_{3,}|\/s\/|docusign|signature|signed|(?<!\w+ )\bby\s*:/i.test(about)) return;
-    for (const m of t.matchAll(/\b(?:date(?:d| signed)?|signed(?: on)?)\s*:?\s*([^|\n]{0,40})/gi)) {
+    for (const m of t.matchAll(/\b(?:date(?:d| signed)?|signed(?: on)?)\s*:?\s*([^|\n]{0,70})/gi)) {
       const d = datesIn(m[1])[0];
-      if (d && d.at < 14 && !d.odd) {
+      // "Date: June 1, 2026", or "Signed: Marcus Bell for Norwood Dental, June 1, 2026". "If signed by June 1" is an offer.
+      const names = d && /^signed\s*:/i.test(m[0]) && /^[\p{L}\s.,'&()/-]*$/u.test(m[1].slice(0, d.at));
+      if (d && (d.at < 14 || names) && !d.odd && !/\b(?:by|before|until|till|than|if|within)\s*$/i.test(m[1].slice(0, d.at))) {
         const day = dayOf(d, { around: today });
         if (day && day.year === "said") days.push({ day: day.day, at: b.at + m.index, end: b.at + m.index + m[0].length });
       } else if (/^date(?: signed)?\s*:/i.test(m[0]) && (/^[\s_.]*$/.test(m[1]) || /_{3,}/.test(m[1]))) blank++;
