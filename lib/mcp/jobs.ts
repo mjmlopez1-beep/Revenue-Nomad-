@@ -9,7 +9,8 @@
  *                              (templates, no model call). A locked company stays locked and says
  *                              what opening it costs; its name is never given or guessed.
  *   find_clients(filters)      hiring now in the member's function, then companies that hired
- *                              fractionals in other functions but not theirs yet, each with a reason
+ *                              fractionals in other functions but not theirs yet, the member's ideal
+ *                              client first across both (clientOrder), each with a reason
  *                              built from facts and the best way in when Merlin has one.
  *   draft_outreach(person|co)  a short note in the member's saved voice, and Gmail's compose link only
  *                              when the person's address is visible to the member and may be written
@@ -26,11 +27,13 @@ import { z } from "zod";
 import { FUNCTIONS, RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE, COMPANY_PRICE_SAY } from "../tableFields";
 import { clayPersonPlace, connectorState, loadSeed, loadState, memberOwnPubIds, voiceOf } from "../table";
 import { companyHiring } from "../oppKind";
-import { shown, isDemandRole, isOpenRole, type CoInfo } from "@/app/post/model";
+import { crystalFits, fitParts, icpIsBlank, ICP_KEYS } from "../idealClient";
+import type { Icp, IcpKey } from "../tableTypes";
+import { coFitFacts, shown, isDemandRole, isOpenRole, type CoInfo } from "@/app/post/model";
 import { recipientEmail } from "@/app/post/recipientModel";
 import { draftNote, gmailLink, noteFacts, peerDraft, type NoteFacts } from "../moveNote";
 import { companyStory, peerTieOf, pickRecipient } from "../outreachStory";
-import { seatGoing } from "../seatNow";
+import { seatGoing, seatUndated } from "../seatNow";
 import { seatTitle } from "../seatTitle";
 import { readOf } from "../read/theRead";
 import { fromGoogle, isBuyer, personNoteMove } from "../moves";
@@ -46,6 +49,7 @@ import { listProposals } from "../proposals/store";
 import { publicBase } from "../links";
 import { alertMatches, type SavedSearch } from "./alerts";
 import { memberView } from "./view";
+import { calledDecider, sizeOnFile } from "../decidesTitle";
 import { tidyLine } from "../matchRules";
 import { waysIn } from "./ways";
 import { draftCaseIds, noteDraftedFor } from "../evidence/store";
@@ -159,6 +163,21 @@ export interface FindArgs {
   limit?: number;
 }
 
+/**
+ * Where a company stands for the member's ideal client (live audit, Dec 2026: companies of 1,001+ led the list of a member
+ * whose clients have 11 to 200 people): 0 it fits, 1 nothing on file says it doesn't, 2 a fact on file does. `asked`: what
+ * the call itself filters on, which comes before the ideal client.
+ */
+export function clientOrder(icp: Icp | null | undefined, facts: Parameters<typeof fitParts>[1], asked: readonly IcpKey[] = []): 0 | 1 | 2 {
+  if (!icp) return 0;
+  const mine = { ...icp } as Icp;
+  for (const k of asked) (mine as unknown as Record<string, unknown>)[k] = [];
+  if (icpIsBlank(mine)) return 0;
+  if (crystalFits(mine, facts)) return 0;
+  const parts = fitParts(mine, facts);
+  return ICP_KEYS.some((k) => parts[k] === false) ? 2 : 1;
+}
+
 export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
   const mv = await memberView(ctx.member);
   const me = mv.view.me!;
@@ -185,17 +204,22 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
       picked.set(i.c.id, { i, bucket: "Hiring now in your function", role: T.roleOut(i, e, mv), reason: `Open ${title}${e.openedAt || e.opened ? ` listed ${day(e.openedAt ?? e.opened)}` : ""}. ${T.fitWhy(i)}` });
     }
   }
-  // 2. Hired fractionals in other functions, none in the member's yet (the usual next hire), best fit first.
-  const search = await T.searchCompanies(ctx, {
-    query: a.query,
-    industry: a.industry,
-    employees: a.employees,
-    revenue: a.revenue,
-    hq: a.hq,
-    ...(fn ? { no_function_yet: fn } : { fractional_friendly: true }),
-    limit: 25,
-  });
-  for (const c of (search.companies as T.ToolOut[]) ?? []) {
+  // 2. Hired fractionals in other functions, none in the member's yet (the usual next hire), best fit first: at companies the
+  // size and industry of the member's ideal client, where the call names neither, then at any.
+  const icp = me.icp ?? null;
+  const searchFor = (f: { industry?: string[]; employees?: string[] }) =>
+    T.searchCompanies(ctx, {
+      query: a.query,
+      industry: f.industry,
+      employees: f.employees,
+      revenue: a.revenue,
+      hq: a.hq,
+      ...(fn ? { no_function_yet: fn } : { fractional_friendly: true }),
+      limit: 25,
+    });
+  const ideal = { industry: narrow.industry ? a.industry : icp?.industries?.length ? icp.industries : undefined, employees: narrow.employees ? a.employees : icp?.employees?.length ? icp.employees : undefined };
+  const searches = [...(ideal.industry !== a.industry || ideal.employees !== a.employees ? [await searchFor(ideal)] : []), await searchFor({ industry: a.industry, employees: a.employees })];
+  for (const c of searches.flatMap((x) => (x.companies as T.ToolOut[]) ?? [])) {
     const i = mv.byId.get(String(c.id));
     if (!i || picked.has(i.c.id) || own.has(i.c.id)) continue;
     const others = i.fnState.hired.filter((f) => f !== fn);
@@ -205,7 +229,9 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
       reason: `${others.length ? `Hired fractional ${others.slice(0, 3).join(", ")}${fn ? `, no fractional ${fn} on file yet` : ""}. ` : ""}${T.fitWhy(i)}${c.no_function_yet_note ? ` ${c.no_function_yet_note}.` : ""}`,
     });
   }
-  const top = [...picked.values()].slice(0, limit);
+  // The member's ideal client first, across both: then companies with nothing on file against it, then the rest. In each, hiring now first.
+  const asked: IcpKey[] = [...(narrow.industry ? (["industries"] as const) : []), ...(narrow.employees ? (["employees"] as const) : []), ...(narrow.revenue ? (["revenue"] as const) : []), ...(a.hq ? (["countries"] as const) : [])];
+  const top = [...picked.values()].map((x) => ({ x, o: clientOrder(icp, coFitFacts(x.i.c), asked) })).sort((p, q) => p.o - q.o).slice(0, limit).map((y) => y.x);
   const out: T.ToolOut[] = [];
   for (const x of top) {
     let way: T.ToolOut | null = null;
@@ -230,7 +256,7 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
     total_found: picked.size,
     clients: out,
     ...(out.length ? {} : { note: "Nothing matched. Try fewer filters, or another function." }),
-    how_to_use: "Ranked: hiring now in the member's function first, then companies that hired fractionals in other functions but not theirs yet. Pass each reason on as it is. A locked company is described by its facts and id, never named. prep_meeting gives the full brief on any of them.",
+    how_to_use: "Ranked: companies that fit the member's ideal client first, and in each group the ones hiring now in the member's function first, then companies that hired fractionals in other functions but not theirs yet. Pass each reason on as it is. A locked company is described by its facts and id, never named. prep_meeting gives the full brief on any of them.",
   };
 }
 
@@ -288,21 +314,21 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
   const kv = p && pathsOn() ? await knownView(ctx.member.token).catch(() => null) : null;
   const k = kv && "people" in kv ? (kv.people.find((x) => x.record === p!.id && !x.away && !fromGoogle(x.src)) ?? null) : null;
   // A fractional in a seat there now, whoever asks for the note (a person_id, or a seat id from get_company): the catch-up
-  // every page writes (lib/outreachStory.ts peerNote), never an ask for an introduction and never the note to a buyer.
+  // every page writes (lib/outreachStory.ts peerNote), never an ask for an introduction and never the note to a buyer. A seat with no dates on file is the same (lib/seatNow.ts): said as past, asked for nothing.
   const nk = (v: string | null | undefined) => (v ?? "").trim().toLowerCase();
   const theirs = full ? i.engs.filter((e) => !isOpenRole(e) && !e.service && !e.yours && nk(shown(e.cells.operator)) === nk(full)) : [];
   const seatE = theirs.find(seatGoing) ?? bySeat?.e ?? theirs[0] ?? null;
-  const seat = seatE ? { id: seatE.id, fn: shown(seatE.cells.function) ?? null, now: seatGoing(seatE) } : null;
+  const seat = seatE ? { id: seatE.id, fn: shown(seatE.cells.function) ?? null, now: seatGoing(seatE), ...(seatUndated(seatE) ? { undated: true as const } : {}) } : null;
   const op = seatE?.cells.operator;
   const onMerlin = op?.s === "value" && !!op.member;
-  const peer = seat && (seat.now || !k) ? peerDraft({ name: full!, company: i.c.name, now: seat.now, fn: seat.fn, tie: peerTieOf(k), onMerlin, me: { name: me.name, title: me.title, function: me.function ?? null } }, voice) : null;
+  const peer = seat && (seat.now || seat.undated || !k) ? peerDraft({ name: full!, company: i.c.name, now: seat.now, undated: seat.undated, fn: seat.fn, tie: peerTieOf(k), onMerlin, me: { name: me.name, title: me.title, function: me.function ?? null } }, voice) : null;
   const warmNote = (() => {
     if (!k || peer) return null;
     const n = personNoteMove({
       seat,
       tie: peerTieOf(k),
       company: { id: i.c.id, name: i.c.name },
-      known: { name: k.name, title: k.title, email: k.email, warmth: k.warmth, last: k.last, why: k.why, google: false, dm: true, warm: tieOf(k), src: [...k.src], profile: k.profile, record: k.record },
+      known: { name: k.name, title: k.title, email: k.email, warmth: k.warmth, last: k.last, why: k.why, google: false, dm: calledDecider(k.title, fn, i.c.name, sizeOnFile(i.c)), warm: tieOf(k), src: [...k.src], profile: k.profile, record: k.record },
       record: null,
       email: null,
       role: open && shown(open.cells.role) ? { seatId: open.id, title: shown(open.cells.role)! } : null,
@@ -380,7 +406,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
     draft: note,
     ...(seat && peer
       ? {
-          about_them: `${full} ${seat.now ? "is" : "was"} their ${seatTitle(shown(seatE!.cells.role) ?? null, seat.fn)}${seat.now ? " now: a fellow fractional at work with their own client. Never add a request for an introduction, or for who decides, to this note" : ""}.${peerTieOf(k) === "never" ? " If the member already knows them, drop the line that introduces the member." : ""}`,
+          about_them: `${full} ${seat.now ? "is" : "was"} their ${seatTitle(shown(seatE!.cells.role) ?? null, seat.fn)}${seat.now ? " now: a fellow fractional at work with their own client. Never add a request for an introduction, or for who decides, to this note" : seat.undated ? ", with no dates on file: they may still be there, so never add a request for an introduction, or for who decides, to this note" : ""}.${peerTieOf(k) === "never" ? " If the member already knows them, drop the line that introduces the member." : ""}`,
         }
       : {}),
     ...((d.variants?.length ?? 0) > 1 ? { other_angles: d.variants!.slice(1).map((x) => ({ angle: x.label, subject: x.subject, body: x.body })) } : {}),
@@ -470,7 +496,7 @@ export function registerJobTools(server: McpServer, ctx: T.Ctx, run: Run): void 
     {
       title: "Find my next clients",
       description:
-        "Ranks companies for the member to go after: first those with an open fractional role in the member's function (last 60 days), then those that hired fractionals in other functions but none in theirs yet, each with a one-line reason built from facts on file and the best way in when Merlin has one. Filters narrow it. Read only; spends nothing. A locked company is described, never named.",
+        "Ranks companies for the member to go after, the ones that fit their ideal client first: those with an open fractional role in the member's function (last 60 days), then those that hired fractionals in other functions but none in theirs yet, each with a one-line reason built from facts on file and the best way in when Merlin has one. Filters narrow it. Read only; spends nothing. A locked company is described, never named.",
       inputSchema: {
         query: z.string().optional().describe('The member\'s own sentence ("agencies doing $4M to $10M"): the industry, size and revenue it names narrow the list. Other words match what the member can see.'),
         function: z.string().optional().describe(`The function to find work in (default: the member's own): ${list(FUNCTIONS)}`),

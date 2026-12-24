@@ -125,6 +125,17 @@ async function run(): Promise<void> {
   }
   warm.done = true;
   console.log(`warm: ${said.join(", ")}`);
+  // Counts only, once nothing waits for the start any more (lib/seatCount.ts): it changes nothing.
+  try {
+    await quiet();
+    const { seatCountLine, seatKeepCounts } = await import("./seatCount");
+    const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    const t = performance.now();
+    const k = seatKeepCounts(seed, s);
+    console.log(seatCountLine(k, performance.now() - t));
+  } catch (e) {
+    console.log(`seat claims: not counted (${e instanceof Error ? e.name : "an error"})`);
+  }
 }
 
 /** Start working out what everyone's pages share, once. Never throws, and nothing waits for it. */

@@ -406,8 +406,8 @@ export function companyStory(c: CompanyRec, row: RadarRow | null | undefined, fn
       const m = /grew from ([\d,]+) to ([\d,]+) people/i.exec(g.line);
       if (m) out.push({ id: "t:growth", kind: "growth", fn: null, day: at, from: Number(m[1].replace(/,/g, "")), to: Number(m[2].replace(/,/g, "")), from_label: "Headcount on file", field: "signal:headcount" });
     } else if (g.kind === "sales-build" && (!fn || fn === "Sales" || fn === "RevOps" || fn === "Enablement")) {
-      const m = /posted (\d+) full-time sales roles/i.exec(g.line);
-      out.push({ id: "t:salesbuild", kind: "salesBuild", fn: "Sales", day: at, to: m ? Number(m[1]) : null, from_label: "Sales roles posted", field: "signal:sales-build" });
+      const m = /posted (?:(\d+) full-time sales roles|a full-time sales role\b)/i.exec(g.line);
+      out.push({ id: "t:salesbuild", kind: "salesBuild", fn: "Sales", day: at, to: m ? Number(m[1] ?? 1) : null, from_label: "Sales roles posted", field: "signal:sales-build" });
     }
   }
   const raise = c.funding?.last ?? null;
@@ -515,7 +515,7 @@ function leadClause(t: Trigger, nowMs: number): string {
     case "growth":
       return t.from && t.to ? `With the team growing from ${t.from} to ${t.to} people` : "With the team growing";
     case "salesBuild":
-      return t.to ? `With ${t.to} full-time sales roles to fill` : "With your first full-time sales roles to fill";
+      return t.to === 1 ? "With a full-time sales role to fill" : t.to ? `With ${t.to} full-time sales roles to fill` : "With your first full-time sales roles to fill";
   }
 }
 
@@ -539,7 +539,7 @@ function plainNow(t: Trigger, nowMs: number): string {
     case "growth":
       return t.from && t.to ? `I'm writing because the team grew from ${t.from} to ${t.to} people.` : "I'm writing because the team is growing.";
     case "salesBuild":
-      return t.to ? `I'm writing because you're hiring ${t.to} full-time sales roles.` : "I'm writing because you're hiring your first full-time sales roles.";
+      return t.to === 1 ? "I'm writing because you're hiring for a full-time sales role." : t.to ? `I'm writing because you're hiring ${t.to} full-time sales roles.` : "I'm writing because you're hiring your first full-time sales roles.";
   }
 }
 
@@ -783,7 +783,7 @@ function newsLine(t: Trigger, nowMs: number): string {
     case "growth":
       return t.to ? `the team grew to ${t.to} people` : "the team grew";
     case "salesBuild":
-      return t.to ? `you opened ${t.to} full-time sales roles` : "you opened your first full-time sales roles";
+      return t.to === 1 ? "you opened a full-time sales role" : t.to ? `you opened ${t.to} full-time sales roles` : "you opened your first full-time sales roles";
     default:
       return plainNow(t, nowMs).replace(/^I'm writing because /, "").replace(/\.$/, "");
   }
@@ -878,6 +878,8 @@ export interface PeerNoteIn {
   company: string | null;
   /** The seat is theirs now. */
   now: boolean;
+  /** The seat has no dates on file (lib/seatNow.ts): said as past, and since they may still be there, the note never asks for an introduction. */
+  undated?: boolean;
   /** "fractional Marketing", or null. */
   fn: string | null;
   tie: PeerTie;
@@ -900,12 +902,16 @@ export interface PeerNote {
 
 /** Quiet: nothing between them for this many days. */
 export const QUIET_DAYS = 180;
-/** How well the member knows them, from dates and sources on file. Only what is on file: a bare LinkedIn connection has not met. */
-export function peerTieOf(k: { src: readonly string[]; last?: string | null; meetings?: number; emails?: number; messages?: number; liMsgLast?: string | null } | null | undefined, nowMs = Date.now()): PeerTie {
+/**
+ * How well the member knows them, from dates and sources on file. Only what is on file: a bare LinkedIn connection has not
+ * met, and neither has an entry in their address book with no meeting and no email (Google Contacts alone). Someone they
+ * said they know (saved from their own Claude or ChatGPT) has.
+ */
+export function peerTieOf(k: { src: readonly string[]; last?: string | null; meetings?: number; emails?: number; messages?: number; liMsgLast?: string | null; gsrc?: readonly string[] } | null | undefined, nowMs = Date.now()): PeerTie {
   if (!k) return "never";
   const last = [k.last, k.liMsgLast].filter((x): x is string => !!x).sort().pop() ?? null;
   if (last) return (nowMs - Date.parse(`${last.slice(0, 10)}T12:00:00Z`)) / 86_400_000 > QUIET_DAYS ? "quiet" : "well";
-  return (k.meetings ?? 0) > 0 || (k.emails ?? 0) > 0 || (k.messages ?? 0) > 0 || k.src.includes("google") || k.src.includes("messages") ? "well" : "never";
+  return (k.meetings ?? 0) > 0 || (k.emails ?? 0) > 0 || (k.messages ?? 0) > 0 || !!k.gsrc?.includes("claude") || k.src.includes("messages") ? "well" : "never";
 }
 
 export function peerNote(x: PeerNoteIn): PeerNote {
@@ -919,11 +925,17 @@ export function peerNote(x: PeerNoteIn): PeerNote {
     neutral: "I'm happy to help bring you in anywhere I can too.",
     formal: "I'd be glad to help bring you in anywhere I can as well.",
   };
-  const tail = x.link ? `${x.now ? "Your" : "Your past"} seat is on Merlin, where fractionals share what they know. Claim it with this link and we're connected there.\n${x.link}` : null;
-  if (x.now) {
+  const tail = x.link ? `${x.now || x.undated ? "Your" : "Your past"} seat is on Merlin, where fractionals share what they know. Claim it with this link and we're connected there.\n${x.link}` : null;
+  if (x.now || x.undated) {
     const how = x.company ? `How is it going with ${x.company}?` : "How is it going with your client?";
-    const open: PeerTone =
-      x.tie === "never"
+    const heldAt = `I saw you held ${x.fn && x.fn !== "Other" ? `a fractional ${x.fn} seat` : "a fractional seat"} ${at}. How was it working with them?`;
+    const open: PeerTone = !x.now
+      ? x.tie === "never"
+        ? one(`${intro}, and ${heldAt}`)
+        : x.tie === "quiet"
+          ? { casual: `It's been a while, and I'd love to catch up. ${heldAt}`, neutral: `It's been a while, and I'd like to catch up. ${heldAt}`, formal: `It's been some time, and I'd like to catch up. ${heldAt}` }
+          : one(heldAt)
+      : x.tie === "never"
         ? one(`${intro}, and I saw you hold ${seat} ${at}. How is it going with them?`)
         : x.tie === "quiet"
           ? { casual: `It's been a while, and I'd love to catch up. ${how}`, neutral: `It's been a while, and I'd like to catch up. ${how}`, formal: `It's been some time, and I'd like to catch up. ${how}` }
@@ -937,7 +949,7 @@ export function peerNote(x: PeerNoteIn): PeerNote {
       x.tie === "never"
         ? { casual: `Up for a quick call?${connect ? " Let's connect on Merlin too." : ""}`, neutral: `Would you be open to a short call?${connect ? " It would be good to connect on Merlin too." : ""}`, formal: `Would you be open to a short call?${connect ? " It would be good to connect on Merlin as well." : ""}` }
         : { casual: `Let's set up a call${connect ? " and connect on Merlin" : ""}.`, neutral: `Let's set up a call${connect ? " and connect on Merlin" : ""}.`, formal: `Shall we set up a call${connect ? " and connect on Merlin" : ""}?` };
-    return { subject: x.tie === "never" ? "Hello from a fellow fractional" : x.company ? `How is it going with ${x.company}?` : "Catching up", sentences: [open, help, bring, call], short: [0, 1, 3], groups: [[0], [1, 2], [3]], tail };
+    return { subject: x.tie === "never" ? "Hello from a fellow fractional" : !x.now ? (x.company ? `Your time at ${x.company}` : "Catching up") : x.company ? `How is it going with ${x.company}?` : "Catching up", sentences: [open, help, bring, call], short: [0, 1, 3], groups: [[0], [1, 2], [3]], tail };
   }
   const open: PeerTone =
     x.tie === "never"

@@ -17,7 +17,7 @@ import { metFirst, wayLine, youKnowFirst } from "@/lib/paths/ties";
 import type { RouteView } from "@/lib/paths/types";
 import { LINE, STAGE_WORDS, shortDay, type PipelineRec, type Stage } from "@/lib/pipeline";
 import type { Cell } from "@/lib/tableTypes";
-import { nameKey, seatDates, type CoPerson, type SeatLine } from "../coIntel";
+import { nameKey, seatDates, type CoPerson, type SeatLine, peerLine } from "../coIntel";
 
 /** Rows a list shows before "See all N". */
 export const PEOPLE_SHOWN = 5;
@@ -217,14 +217,14 @@ export function peopleRows(x: PeopleIn): PageRow[] {
       if (had) {
         if (!had.seat) {
           had.seat = s;
-          if (s.active) Object.assign(had, { catchUp: true, met: metOf(k) });
+          if (peerLine(s)) Object.assign(had, { catchUp: true, met: metOf(k) });
           had.why = `${had.why}, ${seatLineWords(s, 0)}`;
         }
         continue;
       }
       const more = k ? seats.filter((o) => o !== s && o.name && nameKey(o.name) === k).length : 0;
       const role = s.role || s.fn ? s.what : "fractional";
-      put({ key: `s:${s.id}`, kind: "seat", name: s.name, label: s.name ?? (s.holder === "hidden" ? "A fractional, name hidden" : `Their ${s.active ? "current" : "former"} ${role}`), why: `${known && (!s.active || metOf(k)) ? "You know them. " : ""}${cap(seatLineWords(s, more, !!s.name || s.holder === "hidden"))}`, x: null, seat: s, route: k ? routeOf.get(k)?.id ?? null : null, ...(s.active ? { catchUp: true as const, met: metOf(k) } : {}) });
+      put({ key: `s:${s.id}`, kind: "seat", name: s.name, label: s.name ?? (s.holder === "hidden" ? "A fractional, name hidden" : `Their ${s.active ? "current" : "former"} ${role}`), why: `${known && (!s.active || metOf(k)) ? "You know them. " : ""}${cap(seatLineWords(s, more, !!s.name || s.holder === "hidden"))}`, x: null, seat: s, route: k ? routeOf.get(k)?.id ?? null : null, ...(peerLine(s) ? { catchUp: true as const, met: metOf(k) } : {}) });
     }
   };
   // A seat holder the member knows themself comes before anyone who only leads to them.

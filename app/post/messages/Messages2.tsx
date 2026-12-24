@@ -15,7 +15,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { ConversationRec, FractionalRec, FractionalsView } from "@/lib/tableTypes";
 import type { PeerRec } from "@/lib/peersCore";
 import { clientKinds, seatWords } from "@/lib/partners";
-import { seatGoing } from "@/lib/seatNow";
+import { seatGoing, seatUndated } from "@/lib/seatNow";
 import { draftMessage, type DraftFacts, type DraftReason } from "@/lib/messagesDraft";
 import { HIDDEN_COMPANY } from "@/lib/tableFields";
 import { useToast, val } from "../../ui/shared";
@@ -220,13 +220,13 @@ export function Messages2() {
     const e = info?.engs.find((x) => x.id === s.engagementId) ?? null;
     const role = e ? val(e.cells.role) : null;
     const fn = e ? val(e.cells.function) : null;
-    return { info, named: !!info && !info.c.hidden, words: seatWords(role, fn), role: role ?? (fn ? `Fractional ${fn}` : null), fn, now: !!e && seatGoing(e) };
+    return { info, named: !!info && !info.c.hidden, words: seatWords(role, fn), role: role ?? (fn ? `Fractional ${fn}` : null), fn, now: !!e && seatGoing(e), undated: !!e && seatUndated(e) };
   };
   const toSeat = seatInfo(to?.seat ?? null);
   const composeReason: DraftReason = reason === "intro" || reason === "q" ? (to?.seat ? reason : "peer") : reason === "lead" ? "lead" : "peer";
   const composeFacts = (r: DraftReason, p: Pick | null): DraftFacts => {
     const si = seatInfo(p?.seat ?? null);
-    return { reason: r, to: p?.first ?? "", me: meFacts, seat: si?.words ?? null, company: si?.named ? si.info!.c.name : null, fn: si?.fn ?? null, now: !!si?.now };
+    return { reason: r, to: p?.first ?? "", me: meFacts, seat: si?.words ?? null, company: si?.named ? si.info!.c.name : null, fn: si?.fn ?? null, now: !!si?.now, undated: !!si?.undated };
   };
   const voice = me.voice ?? null;
   /** A starter: Merlin's draft for that reason, in the box, for the member to change and send. */
@@ -330,7 +330,7 @@ export function Messages2() {
       put(c);
       rememberOne(c);
       // An intro request is logged on the conversation, so a made intro and a win there are credited to it.
-      if (composeReason === "intro" && !toSeat?.now) void pipelineAct({ type: "pipeline.intro", conversationId: c.id });
+      if (composeReason === "intro" && !toSeat?.now && !toSeat?.undated) void pipelineAct({ type: "pipeline.intro", conversationId: c.id });
       setReason(null);
       openThread(c.id);
     }

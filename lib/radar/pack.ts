@@ -51,7 +51,7 @@ export class NotPlain extends Error {
 export const FIELDS: ReadonlySet<string> = new Set(
   ("detect standing fills counts byStage total companies pick byEnd endAt byStatus statusAt base at opens key kind atMs happened ongoing companyId engagementId fn title round amount fundNote history co name " +
     "industry employees revenue country region model fit hiredFns ledFullTime stage owner ym recent endReason build from to gone level seenAt lead teamAt ft how since role confirmed addedMs reopen of tenure start months mark " +
-    "ended end arrived team size standing sameAs holderId inv firmId firm day deal stake addOn sales activeFns filled w what alt short src on buyer per onlyFor notFor industries sellsTo customerSize businessModel motion dealSize salesCycle countries p gap why high keep listed").split(" "),
+    "ended end arrived team size standing sameAs holderId inv firmId firm day deal stake addOn sales activeFns filled w what alt short src on buyer per onlyFor notFor industries sellsTo customerSize businessModel motion dealSize salesCycle countries p gap why high keep listed first").split(" "),
 );
 const named = (k: string) => (FIELDS.has(k) ? k : "*");
 

@@ -91,7 +91,7 @@ const SEND_GETS =
 const SEND_WHY = " And to send the notes that member approves, from their own Gmail. Merlin sends only what the member approves.";
 const servicesFor = (send: boolean) => (send ? SERVICES.map((x) => (x.who === "Google" ? { ...x, gets: x.gets + SEND_GETS, why: x.why + SEND_WHY } : x)) : SERVICES);
 
-export function DataFlows({ send = false, pods = null }: { /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Pods are on (lib/pods/core.ts): what a pod-mate may see. */ pods?: "counts" | "names" | null } = {}) {
+export function DataFlows({ send = false, pods = null, warm2 = false }: { /** Go deeper on Warm paths is on (RN_WARM2). */ warm2?: boolean; /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Pods are on (lib/pods/core.ts): what a pod-mate may see. */ pods?: "counts" | "names" | null } = {}) {
   /** The one way another member sees anything of who a member knows. */
   const inPod = pods ? ` The one exception is a pod you said yes to: your pod-mates see ${pods === "names" ? "a name, title and company, never an email address or phone number" : "how many people you know at each company, never who"}. Turn it off at any time.` : "";
   return (
@@ -250,6 +250,13 @@ export function DataFlows({ send = false, pods = null }: { /** Approve and send 
               so the estimate gets better as members record what worked. No member, company or person is in those counts. Deleting your Google network, your connections file
               or your contacts file deletes the plans that went through them. When you close your account they stay for the 30 days you can bring it back, then all of them are deleted with your personal data.
             </p>
+            {warm2 && (
+              <p className="cl-p">
+                When you ask your own Claude or ChatGPT to look further back from Warm Paths, Merlin copies the request and keeps when you asked. What it saves in the next 24
+                hours waits for you: names, companies, titles, counts, dates and how you know each person, never what a message says. Only you see it, and nobody in it
+                counts until you tick them under Keep the right ones. The rest are deleted right then, or 30 days on if you never answer.
+              </p>
+            )}
           </section>
 
           <section className="df-sec" aria-labelledby="df-notes">

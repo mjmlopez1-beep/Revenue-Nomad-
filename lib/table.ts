@@ -86,7 +86,7 @@ import { removeScreenedOut } from "./scan/remove";
 import { isBelowLead, isEntryLevel, keepsNonGtm } from "./seniority";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
-import { atsSources, discover, fetchFeed, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
+import { GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import { careersView, noteCareerRoles, type CareerRec, type RawRole } from "./read/careers";
 import {
   ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, functionOf, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
@@ -117,7 +117,7 @@ import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, name
 import { neverAName } from "./nameWords";
 import { claimToken, seatForToken } from "./claimToken";
 import { cleanNote, connectText, notePitch } from "./partners";
-import { saidNow } from "./seatNow";
+import { goingNow } from "./seatNow";
 import type { AccuracyReport, ClientMark, Icp, IcpDropped, IcpKey, IcpLearned } from "./tableTypes";
 import { ICP_KEYS, ICP_NEW_KEYS, ICP_OPTIONS, SALES_LED, SELLS_KEYS, clientWords, criterion, crystalFits, dropValue, icpIsBlank, idealIcp, learnIcp, type ClientFacts, type FitFacts } from "./idealClient";
 import { integrationStats, type IntegrationsState } from "./notify/types";
@@ -158,9 +158,11 @@ import { ACTIVE_DAYS, CRYSTAL_DAYS, byTier, refreshDays, tiersOn, type Tier } fr
 import {
   REFRESH_DAYS as LEADERS_REFRESH_DAYS, RETRY_DAYS as LEADERS_RETRY_DAYS, KNOWN_DAYS as LEADERS_KNOWN_DAYS, DAILY_BATCH as LEADERS_DAILY_BATCH, READER_VERSION as LEADERS_READER_VERSION, leadersEnabled, leadersProgress, fnKnow, memberRoles, reportsOf, teamReadAt, teamEvidence, pageKey, leaderDepartureOk, CONFIRM_MEMBERS, type TeamMiss,
   type CompanyLeads, type LeadLine, type LeaderReport, type LeadersOutcome, type LeadersRecord, type LeadersRunSummary, type LeadersTarget,
-  LEADERS_SOURCE, LEADER_RELATIONSHIP, type LeaderFn, type LeaderHow, type LeaderTop,
+  LEADERS_SOURCE, LEADER_RELATIONSHIP, REAL_PEOPLE_VERSION, type LeaderFn, type LeaderHow, type LeaderTop,
 } from "./leaders/types";
 import { mergeFunctions, mergeTop } from "./leaders/pick";
+import { tidyTitle, tidyTitleAt } from "./titleTidy";
+import { TOP_SEAT, falseLeaders, noAside, oneTitle, pageHeading, putBack, setAside } from "./leaders/real";
 import { likelyEmail } from "./leaders/likely";
 import { companyFunding, fundingAdminStats, fundingProgress, type FundingState } from "./funding/types";
 import { raisesByCompany, raisesInState } from "./funding/raises";
@@ -222,7 +224,7 @@ import { ui3Me, ui3Setting } from "./ui3";
 import { errorHealth } from "./errorRate";
 import { inCalifornia, nameMayShow } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY, CONTACT_SEEN_SAY, PROVE_LIMIT_SAY, PROVE_MISS_SAY, PROVE_TRIES, proveNorm, proveOk, type ProveField } from "./confirmWords";
-import { displayCompanyName } from "./companyDisplayName";
+import { displayCompanyName, LINK_NOTE, tidyCompanyName, withoutLinkNote } from "./companyDisplayName";
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
 import { outOfRoom } from "./keptDir";
@@ -639,6 +641,8 @@ interface ScanState {
   boards?: Record<string, BoardHealth>;
   /** Career feeds of companies on Merlin, by website domain: the board found, or when none was (lib/scan/sources/ats.ts). */
   ats?: AtsCache;
+  /** What was read from a board that turned out to be another company's (checkGuess), by the domain it was filed under: kept, read by nothing. */
+  atsAside?: Record<string, { board: AtsBoard; at: string; roles?: CareerRec; sales?: SalesBuildRecord; team?: Record<string, SalesBuildRecord> }>;
 }
 interface StoredBenchRate {
   id: string;
@@ -1270,6 +1274,8 @@ export function loadSeed(): Promise<Seed> {
   if (seedCache && Date.now() - seedCache.at < 60_000) return Promise.resolve(seedCache.seed);
   return (seedReading ??= readSeed().finally(() => (seedReading = null)));
 }
+/** Titles tidied in the seed as it was last read, for the start-up line. */
+let seedTitles = 0;
 async function readSeed(): Promise<Seed> {
   if (seedDown && Date.now() < seedDown.until) throw seedDown.error;
   /*
@@ -1366,9 +1372,43 @@ async function readSeed(): Promise<Seed> {
       else delete r.fields[k];
     }
   }
+  // Titles without a stray comma, dash or bullet at their ends (lib/titleTidy.ts); one with nothing left is no title.
+  seedTitles = 0;
+  for (const p of out.contacts ?? []) if (tidyTitleAt(p.fields, "title")) seedTitles++;
+  for (const e of out.engagements) if (tidyTitleAt(e.fields, "role")) seedTitles++;
+  for (const m of out.members) if (tidyTitleAt(m, "title", true)) seedTitles++;
   for (const x of out.rateIndex ?? []) if (x.revenue) x.revenue = currentValue("revenue", x.revenue);
   seedCache = { seed: out, at: Date.now(), fp };
   return seedCache.seed;
+}
+
+/**
+ * Titles already in the state, tidied where they are kept (lib/titleTidy.ts): people's titles and seats' roles, members' own,
+ * the website reader's leaders, and the title column of a member's own files and Google contacts. How many changed. A
+ * saved fact with nothing left stays in the file and reads as no title (valueOf). Safe to run again: it finds none.
+ */
+function tidyTitles(s: State): number {
+  let n = 0;
+  const at = (o: object | null | undefined, key: string, keep = false) => {
+    if (tidyTitleAt(o, key, keep)) n++;
+  };
+  for (const k in s.values) if (k.endsWith(".title") || k.endsWith(".role")) at(s.values[k], "value", true);
+  for (const m of s.members) at(m, "title", true);
+  for (const p of Object.values(s.profiles)) at(p, "title");
+  for (const r of Object.values(s.leaders ?? {})) for (const l of [r.top, ...Object.values(r.functions)]) at(l, "title", true);
+  for (const r of s.peopleSeen ?? []) at(r, "title");
+  for (const p of Object.values((s as State & { paths?: Record<string, import("./paths/types").MemberPaths> }).paths ?? {})) {
+    for (const r of p.linkedin?.rows ?? []) at(r, "p");
+    for (const r of p.csv?.rows ?? []) at(r, "t");
+  }
+  // A member's Google contacts and what they saved: every person's title, wherever their source keeps it.
+  const walk = (x: unknown) => {
+    if (!x || typeof x !== "object") return;
+    if (!Array.isArray(x)) at(x, "title");
+    for (const y of Object.values(x)) if (y && typeof y === "object") walk(y);
+  };
+  walk(s.network);
+  return n;
 }
 
 const EMPTY_STATE = (): State => ({
@@ -1873,6 +1913,31 @@ export async function loadState(): Promise<State> {
       if (e instanceof Unavailable) throw e;
       console.error(`Fractional firm cleanup skipped: ${e instanceof Error ? e.message : String(e)}`);
     }
+    // What an older reader of company websites took for people (a page's heading, a list of who a product is for, someone who
+    // leads another company) is moved aside in its own record, so nothing shows or counts it (lib/leaders/real.ts). Nothing is
+    // deleted. Counts only in the log, never a name.
+    const titles = tidyTitles(s) + (seedNow ? seedTitles : 0);
+    if (seedNow && s.leaders) {
+      const n = noAside();
+      const moved = new Set<string>();
+      const kept = holdMembersLeaders(s, seedNow, (id) => stateCo.get(id) ?? seedCo.get(id)?.name);
+      for (const [id, rec] of Object.entries(s.leaders)) if (setAside(rec, stateCo.get(id) ?? seedCo.get(id)?.name, n)) moved.add(id);
+      // "A new leader" said of one of them goes aside with them: every signal reads State.leaderArrivals.
+      const falseNews = (x: { companyId: string; fn: string }) => {
+        const a = moved.has(x.companyId) ? s.leaders![x.companyId].aside : undefined;
+        return !!a && (x.fn === "Executive" ? !!a.top : !!a.functions?.[x.fn]);
+      };
+      const news = moved.size ? (s.leaderArrivals ?? []).filter(falseNews) : [];
+      if (news.length) {
+        for (const x of news) (s.leaders[x.companyId].aside!.arrivals ??= []).push(x);
+        s.leaderArrivals = s.leaderArrivals!.filter((x) => !falseNews(x));
+      }
+      // Nor were they ever "listed there before" (people moves): a heading matches nobody, and a row of one goes aside too.
+      const falseSeen = (r: { n: string; title?: string; companyId: string }) => !!s.leaders![r.companyId] && (pageHeading(r.n) || (!!r.title && !oneTitle(r.title)));
+      for (const r of (s.peopleSeen ?? []).filter(falseSeen)) ((s.leaders[r.companyId].aside ??= {}).seen ??= []).push(r);
+      if (s.peopleSeen?.some(falseSeen)) s.peopleSeen = s.peopleSeen.filter((r) => !falseSeen(r));
+      if (n.companies || kept || titles) console.log(`leaders: false people hidden ${n.people}, team reads that were not a team page ${n.teamReads}, at ${n.companies} companies, arrivals ${news.length}, left because a member has them ${kept}, titles tidied ${titles}`);
+    } else if (titles) console.log(`leaders: titles tidied ${titles}`);
     // Open roles filed as Executive or with no function, before the scan knew the functions outside GTM, take the one their title names.
     if (seedNow) {
       const remapped = remapScanFunctions(s, seedNow);
@@ -2874,7 +2939,7 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
     // A name a member typed is shown as they typed it ("TEST - delete me" stays whole, never "TEST"): only a name read
     // off a website or a scan has a tagline to drop (CLAUDE.md: when a member tells us about their own work, we take it).
     const typed = c.by !== "scan" && c.by !== "review";
-    const node: CompanyNode = { id: c.id, seedFields: { name: c.name }, name: typed ? c.name.replace(/\s+/g, " ").trim() || c.name : displayCompanyName(c.name) };
+    const node: CompanyNode = { id: c.id, seedFields: { name: c.name }, name: typed ? c.name.replace(LINK_NOTE, " ").replace(/\s+/g, " ").trim() || c.name : displayCompanyName(c.name) };
     if (c.by === "scan") researchFill(seed, s, node);
     g.companies.set(c.id, node);
   }
@@ -4390,7 +4455,7 @@ function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: s
         role: live(e, s, "role"),
         fn: fnOf(e, s),
         company: g.companies.get(e.companyId)?.name ?? "the company",
-        now: saidNow(live(e, s, "status"), live(e, s, "start"), live(e, s, "end")),
+        now: goingNow(live(e, s, "status"), live(e, s, "start"), live(e, s, "end")),
         myTitle: ip.title || inviter.title,
         myFn: ip.function ?? functionOf(ip.title || inviter.title),
         icp: ip.icp ?? null,
@@ -5041,12 +5106,18 @@ function byField<K extends Keyed>(s: State, which: K, id: string, field: string)
   if (served(s) && !readByKey && !field.includes(".")) return byRecord(s, which).get(id)?.get(field);
   return (s[which] as Record<string, State[K][string]>)[fkey(id, field)];
 }
+/** A person's title and a seat's role: read without stray punctuation at their ends (lib/titleTidy.ts). Nothing left is no title. */
+const TITLE_FIELDS: ReadonlySet<string> = new Set(["title", "role"]);
+const titleOf = (v: FieldValue): FieldValue | null => {
+  const t = tidyTitle(v.value);
+  return t === v.value ? v : t ? { ...v, value: t } : null;
+};
 /** Effective value: a runtime value wins over the seed value. */
 function valueOf(node: Node | undefined, s: State, field: string): FieldValue | null {
   if (!node) return null;
   const v = byField(s, "values", node.id, field);
-  if (v) return v.status === "removed" ? null : v;
-  const sv = node.seedFields[field];
+  if (v) return v.status === "removed" ? null : TITLE_FIELDS.has(field) ? titleOf(v) : v;
+  const sv = TITLE_FIELDS.has(field) ? tidyTitle(node.seedFields[field]) : node.seedFields[field];
   if (!sv) return null;
   // A seat holder named from public profiles says so (FieldValue.pub).
   return field === "operator" && (node as EngNode).holderFrom === PUBLIC_PROFILE ? { value: sv, by: "seed", at: "", status: "live", pub: true } : { value: sv, by: "seed", at: "", status: "live" };
@@ -5881,7 +5952,7 @@ function portfolioResolver(seed: Seed, s: State, nowIso: string): CoResolve {
       return c ? c.id : null;
     },
     create: (raw, site) => {
-      const name = tidy(raw, COMPANY_NAME_MAX);
+      const name = tidy(tidyCompanyName(tidy(raw, COMPANY_NAME_MAX)), COMPANY_NAME_MAX);
       if (name.length < 2 || !keyOfCompany(name) || placeholderName(name) || companyFirm(name)) return null;
       const id = newId("c", name);
       s.companies.push({ id, name, by: INVESTOR_BY, at: nowIso });
@@ -5986,6 +6057,8 @@ export function noteInvestorRun(at: string, last?: NonNullable<InvestorsState["l
 export const CO_MATCH_MIN = 3;
 /** At most this many companies on file a company field offers for a partial name. */
 export const CO_MATCH_MAX = 3;
+/** Each company's name as companyMatches compares it, once: every letter typed looks at all of them. */
+const foldedCo = new WeakMap<CompanyNode, { name: string; whole: string }>();
 /**
  * The company field's "is it one of these?" (GET /api/table/lookup?name=): companies on file whose name starts with
  * what the member typed, or has a word that does ("quill" meets Quill Analytics), so a past client they type is the
@@ -6007,14 +6080,17 @@ export async function companyMatches(token: string | null, text: unknown): Promi
   // 2026: the field offered to add it as new before the match came back).
   const site = /\.[a-z]{2,}(\/|$)/i.test(String(text ?? "").trim()) ? hostOf(text) : null;
   for (const c of g.companies.values()) {
-    if (!c.name || companyFirm(c.name)) continue;
+    if (!c.name) continue;
     if (site) {
-      if (hostOf(live(c, s, "website")) === site) hits.push({ c, rank: 0 });
+      if (hostOf(live(c, s, "website")) === site && !companyFirm(c.name)) hits.push({ c, rank: 0 });
       continue;
     }
-    const whole = foldName(c.name);
-    const rank = whole === q ? 0 : whole.startsWith(q) ? 1 : c.name.split(/[^\p{L}\p{N}]+/u).some((w) => foldName(w).startsWith(q)) ? 2 : -1;
-    if (rank >= 0) hits.push({ c, rank });
+    let f = foldedCo.get(c);
+    if (f?.name !== c.name) foldedCo.set(c, (f = { name: c.name, whole: foldName(c.name) }));
+    const { whole } = f;
+    // A word of the name can only start with it when the whole name has it: most names stop here.
+    const rank = whole === q ? 0 : whole.startsWith(q) ? 1 : whole.includes(q) && c.name.split(/[^\p{L}\p{N}]+/u).some((w) => foldName(w).startsWith(q)) ? 2 : -1;
+    if (rank >= 0 && !companyFirm(c.name)) hits.push({ c, rank });
   }
   hits.sort((a, b) => a.rank - b.rank || a.c.name.length - b.c.name.length || a.c.name.localeCompare(b.c.name));
   const named = matchNamesShown(s, me.id);
@@ -9181,7 +9257,7 @@ async function fullView(
       ...planCounts(s, g, idx, me.id, nowMs),
       started: startedOf(s, me.id, me.email),
       ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)),
-      ...(podsOn() ? { pods: { reach: podReachOnMe() } } : {}),
+      ...(podsOn() ? { pods: { reach: podReachOnMe() } } : {}), ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}),
       milestone: milestoneOf(s, me.id, nowMs),
       sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, pickExempt(s, me.id, ownSeatAt)).earned),
       earned24h: earned,
@@ -9234,7 +9310,7 @@ async function fullView(
             fn: fnOf(e, s),
             start: live(e, s, "start"),
             end: end && end !== "Ongoing" ? end : null,
-            now: status !== "Ended" && (status === "Active" || !end || end === "Ongoing"),
+            now: goingNow(status, live(e, s, "start"), end),
             company: identityHidden(g, s, idx, tracks, me, e.companyId) ? null : c?.name ?? null,
             facts: [live(c, s, "industry"), live(c, s, "employees"), geo.region ?? geo.country].filter(Boolean).join(" · "),
           };
@@ -11678,7 +11754,7 @@ export async function perform(
           if (a.companyId && a.operatorMemberId === "me" && !pickedCo) throw new ActionError(gone("company"));
           const typedName = pickedCo ? pickedCo.name : a.company;
           if ([...stripInvisible(String(typedName ?? "")).trim()].length > COMPANY_NAME_MAX) throw new ActionError(`Keep the company's name to ${COMPANY_NAME_MAX} characters.`);
-          const name = tidy(typedName, COMPANY_NAME_MAX);
+          const name = pickedCo ? tidy(typedName, COMPANY_NAME_MAX) : withoutLinkNote(tidy(typedName, COMPANY_NAME_MAX));
           if (name.length < 2) throw new ActionError("What's the company called?");
           if (!keyOfCompany(name)) throw new ActionError("That doesn't read as a company name. Type the name the company goes by.");
           if (name.toLowerCase() === HIDDEN_COMPANY.toLowerCase() || name.toLowerCase() === "hidden company") throw new ActionError("That's Merlin's placeholder for a company you haven't unlocked. Type the real name.");
@@ -12145,7 +12221,7 @@ export async function perform(
             p.function = a.function || undefined;
           }
           if (a.goal !== undefined) p.goal = String(a.goal).slice(0, 40) || undefined;
-          if (a.title !== undefined) p.title = stripInvisible(a.title).trim().slice(0, 80) || undefined;
+          if (a.title !== undefined) p.title = tidyTitle(stripInvisible(a.title)).slice(0, 80) || undefined;
           if (a.icp !== undefined) {
             try {
               const had = p.icp;
@@ -12605,6 +12681,19 @@ export async function perform(
           if (isSystem(cur.by)) throw new ActionError("That fact came from Merlin's records or the scan. Only a fact a member added can be removed this way.");
           removeFact(k, cur);
           return { message: REMOVED, id: outId(a.entity, node.id), cells: [changed(a.entity, node, f.key)] };
+        }
+        case "adminLeaderBack": {
+          // Someone the clean-up of company websites hid by mistake (lib/leaders/real.ts setAside): with no seat, who is hidden
+          // at the company; with one ("Sales", "top"), they go back and stay.
+          if (!isAdmin(me)) throw new AdminOnlyError("Only admins can put a leader back.");
+          const c = g.companies.get(fromPub.get(String(a.companyId)) ?? "");
+          if (!c) throw new ActionError(gone("company"));
+          const rec = s.leaders?.[c.id];
+          const hidden = [...Object.entries(rec?.aside?.functions ?? {}), ...(rec?.aside?.top ? [[TOP_SEAT, rec.aside.top] as const] : [])];
+          if (!a.seat) return { message: hidden.length ? `Hidden at ${c.name}: ${hidden.map(([k, l]) => `${k}: ${l.name ?? "no name"}, ${l.title ?? l.level}`).join("; ")}.` : `Nobody is hidden at ${c.name}.` };
+          const back = rec ? putBack(rec, String(a.seat)) : null;
+          if (!back) throw new ActionError(`Nobody is hidden in that seat at ${c.name}, or someone else holds the seat now.`);
+          return { message: `${back.name ?? "The leader"} is back at ${c.name}.` };
         }
         case "adminRemoveMember": {
           // An admin takes everything one member added off the table, with the credits it earned.
@@ -13769,7 +13858,7 @@ export async function perform(
       ...(opts.workflow ? { spent: balBefore - balance(s, me.id) } : {}),
       me: {
         ...shownBalance(balance(s, me.id)), meter: meterFor(s, me.id, nowMs), earned24h: earned, earnResetsAt: resetsAt, held: heldFor(s, me.id), pending: pendingFor(s, me.id), ...((w) => (w.length ? { waitCos: w } : {}))(waitCosFor(s, me.id)), added, unlocked, holdersUnlocked, companiesUnlocked, contactsUnlocked,
-        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)), ...(podsOn() ? { pods: { reach: podReachOnMe() } } : {}), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
+        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)), ...(podsOn() ? { pods: { reach: podReachOnMe() } } : {}), ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
       },
     };
   }, { graph: true, ownGraph: GRAPH_WRITERS.has(String(a?.type)) }).catch((e) => {
@@ -14216,7 +14305,7 @@ function memberClients(seed: Seed, s: State, memberId: string): ClientFacts[] {
     if (!e || !c) continue;
     const status = live(e, s, "status");
     const end = live(e, s, "end");
-    const current = status !== "Ended" && (status === "Active" || !end || end === "Ongoing");
+    const current = goingNow(status, live(e, s, "start"), end);
     const facts = fitFactsOf(c, s);
     // As of when they worked there: the seat's own revenue and headcount win over today's.
     const revThen = live(e, s, "revenue");
@@ -14492,6 +14581,7 @@ function conversationShown(seed: Seed, s: State, meId: string): (c: StoredConver
 }
 
 export const tableInternals = {
+  leaderPersonId: (companyId: string, name: string) => leaderPersonId(companyId, name),
   wayInFor,
   googleOpened,
   // The committed state's graph is built once and shared, as the views share it (viewGraph); a draft's is its own. Read it, never change it.
@@ -14703,7 +14793,7 @@ function personPage(seed: Seed, s: State, g: Graph, e: EngNode, locked: boolean,
           fn: fnOf(x, s),
           start: live(x, s, "start"),
           end: end && end !== "Ongoing" ? end : null,
-          now: status !== "Ended" && (status === "Active" || !end || end === "Ongoing"),
+          now: goingNow(status, live(x, s, "start"), end),
           company: x.id === e.id && !locked ? g.companies.get(x.companyId)?.name ?? null : null,
           facts: facts(x),
           link: x.id === e.id,
@@ -15049,6 +15139,9 @@ function leaderNameOff(s: State, g: Graph, companyId: string, name: string, now:
       delete rec.top;
       off = 1;
     }
+    // What was moved aside (lib/leaders/real.ts setAside) keeps no name they asked to take off either.
+    for (const [fn, l] of Object.entries(rec.aside?.functions ?? {})) if (l.name && sameName(l.name, name)) delete rec.aside!.functions![fn];
+    if (rec.aside?.top && sameName(rec.aside.top.name, name)) delete rec.aside.top;
   }
   // Their record on Merlin: what members added to it and paid for goes with it, the credit back.
   const pid = leaderPersonId(companyId, name);
@@ -15806,7 +15899,7 @@ function claimedSeatsOf(seed: Seed, s: State, g: Graph, idx: MemberIndex, tracks
         fn: fnOf(e, s),
         start: live(e, s, "start"),
         end: end && end !== "Ongoing" ? end : null,
-        now: status !== "Ended" && (status === "Active" || !end || end === "Ongoing"),
+        now: goingNow(status, live(e, s, "start"), end),
         company: named ? co.name : null,
         facts: [live(co, s, "industry"), live(co, s, "employees"), geo.region ?? geo.country].filter(Boolean).join(" · "),
         ...(yours ? {} : { checking: true as const }),
@@ -16701,6 +16794,47 @@ export function noteCareers(d: State, seed: Seed, byDomain: Map<string, RawRole[
   return added;
 }
 
+/** Let go of boards that are another company's: the domain is looked up again later, and what their feed gave moves aside. Counts only in the log. */
+function dropBoards(d: State, seed: Seed, boards: Map<string, AtsBoard>, at: string): void {
+  const ids = new Map<string, string>();
+  const g = graph(seed, d);
+  for (const c of g.companies.values()) {
+    const host = hostOf(live(c, d, "website"));
+    if (host && !ids.has(host)) ids.set(host, c.id);
+  }
+  const aside = (d.scan.atsAside ??= {});
+  let roles = 0;
+  const closed: RoleTrack[] = [];
+  for (const [domain, board] of boards) {
+    (d.scan.ats ??= {})[domain] = { at };
+    const id = ids.get(domain);
+    const [r, s, t] = id ? [d.careerRoles?.[id], d.salesBuild?.[id], d.teamBuild?.[id]] : [];
+    roles += r?.roles.length ?? 0;
+    // The open roles it listed close now, in the scan that found it out: their board is not read again, so nothing else would
+    // see them gone for weeks. One another board still lists opens again with that listing (applyScan).
+    for (const x of Object.values(d.scan.roles))
+      if (id && x.companyId === id && !x.closedAt && x.source === `careers:${board.ats}`) {
+        x.closedAt = at;
+        x.closedBy = "scan";
+        const k = fkey(x.engagementId, "status");
+        const st = live(g.engagements.get(x.engagementId), d, "status");
+        if (!st || st === "Open role") {
+          if (d.values[k]?.value !== "Closed") delete d.verifications[k];
+          d.values[k] = { value: "Closed", by: "scan", at, status: "live" };
+        }
+        closed.push(x);
+      }
+    aside[domain] = { board, at, ...(r ? { roles: r } : {}), ...(s ? { sales: s } : {}), ...(t ? { team: t } : {}) };
+    if (!id) continue;
+    if (r) delete d.careerRoles![id];
+    if (s) delete d.salesBuild![id];
+    if (t) delete d.teamBuild![id];
+  }
+  // Paid to see one: the credit comes back, as for any role that closes.
+  const back = refundClosed(d, closed, (companyId) => Object.values(d.scan.roles).some((x) => x.companyId === companyId && !x.closedAt), at);
+  console.log(`career feeds: ${boards.size} boards were another company's, hidden with ${roles} roles, ${closed.length} open roles closed, ${back} unlocks paid back`);
+}
+
 /**
  * Career-page sources for this run (lib/scan/sources/ats.ts): discovery for the companies that are
  * due, then one source per applicant tracking system over every board found so far. `save` keeps
@@ -16713,8 +16847,12 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
   const companies = careerCompanies(seed, s);
   const cache = s.scan.ats ?? {};
   const fresh = await discover(companies, cache, { fetch: opts.feed ?? fetchFeed, site: opts.site, now, max: opts.max });
-  const all = { ...cache, ...fresh };
   const byDomain = new Map(companies.map((c) => [c.domain.toLowerCase(), c]));
+  // A board guessed under an older rule is checked again before it is read: another company's is let go, with what it gave.
+  const checked = await recheckGuesses(cache, (d) => byDomain.get(d), opts.feed ?? fetchFeed);
+  const notTheirs = new Map([...checked].filter(([, ok]) => !ok).map(([d]) => [d, cache[d].board!]));
+  const all = { ...cache, ...fresh };
+  for (const d of notTheirs.keys()) all[d] = { at: new Date(now).toISOString() };
   const boards = Object.entries(all).flatMap(([d, e]) => (e.board && byDomain.has(d) ? [{ board: e.board, company: byDomain.get(d)! }] : []));
   const gone = new Set<string>();
   const sales = new Map<string, number>();
@@ -16726,7 +16864,9 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
       const at = new Date(now).toISOString();
       const ats = (d.scan.ats ??= {});
       Object.assign(ats, fresh);
+      for (const [x, ok] of checked) if (ok && ats[x]?.board) ats[x].rule = GUESS_RULE;
       for (const x of gone) ats[x] = { at };
+      if (notTheirs.size) dropBoards(d, seedD, notTheirs, at);
       if (sales.size) noteSalesHires(d, seedD, sales, at);
       if (teams.size) noteTeamHires(d, seedD, teams, at);
       if (roles.size) noteCareers(d, seedD, roles, at);
@@ -17593,6 +17733,40 @@ function leaderKey(companyId: string, name: string): string {
   const k = nameKey(name);
   return k ? createHmac("sha256", ID_KEY).update(`leader:${companyId}:${k}`).digest("base64url").slice(0, 20) : "";
 }
+/**
+ * Before the stored clean-up (setAside): someone it would move whom a member has is held where they are. Has: their record
+ * is named anywhere in what members keep (a fact added or confirmed, an unlock, a pipeline, a list, a note), or a person
+ * a member added there, or a deal, carries the same name. Read only when there is someone to move. Returns how many.
+ */
+function holdMembersLeaders(s: State, seed: Seed, nameOf: (companyId: string) => string | null | undefined): number {
+  const due = Object.entries(s.leaders ?? {}).flatMap(([cid, rec]) => falseLeaders(rec, nameOf(cid)).map(({ l }) => ({ cid, l, id: l.name && leaderKey(cid, l.name) ? leaderPersonId(cid, l.name) : null })));
+  if (!due.length) return 0;
+  const ids = due.flatMap((d) => (d.id ? [d.id, pubId(d.id)] : []));
+  const names = due.flatMap((d) => (d.l.name ? [d.l.name] : []));
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const named = new Set<string>();
+  // The website's own records aside: they name everyone the reader read, and nobody a member chose.
+  if (ids.length) {
+    const re = new RegExp(ids.map(esc).join("|"), "g");
+    for (const [k, v] of Object.entries(s)) if (!["leaders", "leaderArrivals", "leaderDepartures", "peopleSeen"].includes(k)) for (const m of (JSON.stringify(v) ?? "").matchAll(re)) named.add(m[0]);
+  }
+  const deals = JSON.stringify(s.pipeline ?? {}).toLowerCase();
+  const inDeal = new Set(names.filter((x) => deals.includes(JSON.stringify(x).slice(1, -1).toLowerCase())));
+  const byMembers = new Map<string, string[]>();
+  const seatCo = new Map([...seed.engagements, ...s.engagements].map((e) => [e.id, e.companyId]));
+  for (const c of s.contacts) {
+    const co = c.companyId ?? (c.engagementId ? seatCo.get(c.engagementId) : undefined);
+    const v = s.values[`${c.id}.name`]?.value;
+    if (co && v) byMembers.set(co, [...(byMembers.get(co) ?? []), v]);
+  }
+  let n = 0;
+  for (const { cid, l, id } of due) {
+    if (!l.name || !((id && (named.has(id) || named.has(pubId(id)))) || inDeal.has(l.name) || (byMembers.get(cid) ?? []).some((x) => sameName(x, l.name!)))) continue;
+    l.held = true;
+    n++;
+  }
+  return n;
+}
 /** The record id of a leader from the website: built from the company and the person's key, so it holds no name. */
 const leaderPersonId = (companyId: string, name: string) => `p_site_${leaderKey(companyId, name)}`;
 /** They asked to be removed at this company (Remove my name, State.leadersRemoved). */
@@ -17871,7 +18045,7 @@ function* leaderPeople(seed: Seed, s: State, g: Graph): Generator<void, void, vo
       if (g.contacts.has(id)) continue;
       const node: PersonNode = {
         id,
-        seedFields: { name: l.name, title: l.title, relationship: LEADER_RELATIONSHIP },
+        seedFields: { name: l.name, title: tidyTitle(l.title), relationship: LEADER_RELATIONSHIP },
         companyId: cid,
         engagementId: null,
         source: LEADERS_SOURCE,
@@ -18107,7 +18281,8 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         // could not read the page (cut short, drawn by script, not reached) says nothing about who is on it.
         // Kept while that sighting is what Merlin knows (KNOWN_DAYS), as any read is.
         for (const [fn, l] of Object.entries(prev?.functions ?? {}))
-          if (!functions[fn] && l.how === "team page" && !samePage(l) && nowMs - Date.parse(l.seenAt) <= LEADERS_KNOWN_DAYS * DAY_MS) functions[fn] = l;
+          if (!functions[fn] && l.held) functions[fn] = l;
+          else if (!functions[fn] && l.how === "team page" && !samePage(l) && nowMs - Date.parse(l.seenAt) <= LEADERS_KNOWN_DAYS * DAY_MS) functions[fn] = l;
         const found = Object.keys(functions).length > 0;
         // A leader on file is gone: only when the last read and this one both read the site (a failure keeps what was on
         // file), the leader was read on a team page, and that same page was read again and showed people without them.
@@ -18133,8 +18308,10 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
           const topName = (t: LeaderTop | undefined) => (t && t.rank === 0 && t.name ? t.name.toLowerCase().replace(/[^a-z]+/g, " ").trim() : "");
           if (topName(prev.top) && topName(o.top) && topName(prev.top) !== topName(o.top))
             s.leaderArrivals.push({ companyId: o.companyId, fn: "Executive", kind: o.top!.kind, level: "C-level", at: now });
+          const olderRead = (prev.by ?? 1) < REAL_PEOPLE_VERSION;
           for (const [fn, l] of Object.entries(o.functions)) {
-            if (prev.functions[fn] || !FUNCTIONS.includes(fn) || fn === "Other") continue;
+            // A seat an older reader filled with a page's heading (LeadersRecord.aside) is no first read to compare with.
+            if (prev.functions[fn] || (olderRead && prev.aside?.functions?.[fn]) || !FUNCTIONS.includes(fn) || fn === "Other") continue;
             const since = /^\d{4}(-\d{2})?$/.test(l.since ?? "") ? l.since! : undefined;
             const sinceMs = since ? Date.UTC(Number(since.slice(0, 4)), since.length > 4 ? Number(since.slice(5, 7)) - 1 : 11, 1) : NaN;
             if (Number.isFinite(sinceMs) && nowMs - sinceMs > 365 * DAY_MS) continue;
@@ -18149,12 +18326,12 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         const sameReading = !!prev && prev.hash === hash && (!!prev.teamAt || !o.team);
         const hashAt = sameReading ? prev!.hashAt ?? prev!.teamAt ?? prev!.readAt ?? prev!.checkedAt : now;
         // Names stay only where they may (a United States company, nobody who asked to be removed, a member's own choice).
-        const named: Pick<LeadersRecord, "functions" | "top"> = { functions, top: mergeTop(prev?.top, o.top) };
+        const named: Pick<LeadersRecord, "functions" | "top"> = { functions, top: mergeTop(prev?.top, o.top) ?? (prev?.top?.held ? prev.top : undefined) };
         o.named = keepNamesWhereAllowed(s, seed, g.companies.get(o.companyId), o.companyId, named, priv);
         all[o.companyId] = {
-          status: found ? "found" : "none", checkedAt: now, ok: true, v: LEADERS_READER_VERSION, hash, hashAt, functions, ...(found ? {} : { why: o.why ?? "no leaders found" }), ...counts, readAt: now, ...(teamAt ? { teamAt } : {}),
+          status: found ? "found" : "none", checkedAt: now, ok: true, v: LEADERS_READER_VERSION, by: LEADERS_READER_VERSION, hash, hashAt, functions, ...(found ? {} : { why: o.why ?? "no leaders found" }), ...counts, readAt: now, ...(teamAt ? { teamAt } : {}),
           ...(teamUrl ? { teamUrl } : {}), ...(teamMiss ? { teamMiss } : {}),
-          ...(named.top ? { top: named.top } : {}),
+          ...(named.top ? { top: named.top } : {}), ...(prev?.aside ? { aside: prev.aside } : {}),
         };
         payLeaderBack(s, o.companyId, functions, now);
       } else {
@@ -18172,9 +18349,9 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         keepNamesWhereAllowed(s, seed, g.companies.get(o.companyId), o.companyId, named, priv);
         o.named = 0;
         all[o.companyId] = {
-          status: kept ? "found" : o.status, checkedAt: now, ok: false, v: LEADERS_READER_VERSION, ...(kept && prev?.hash ? { hash: prev.hash, ...(prev.hashAt ? { hashAt: prev.hashAt } : {}) } : {}), functions, ...(o.why ? { why: o.why } : {}), ...counts,
+          status: kept ? "found" : o.status, checkedAt: now, ok: false, v: LEADERS_READER_VERSION, by: LEADERS_READER_VERSION, ...(kept && prev?.hash ? { hash: prev.hash, ...(prev.hashAt ? { hashAt: prev.hashAt } : {}) } : {}), functions, ...(o.why ? { why: o.why } : {}), ...counts,
           ...(readAt ? { readAt } : {}), ...(teamAt ? { teamAt } : {}), ...(teamAt && prev?.teamUrl ? { teamUrl: prev.teamUrl } : {}), ...(prev?.teamMiss ? { teamMiss: prev.teamMiss } : {}),
-          ...(named.top ? { top: named.top } : {}),
+          ...(named.top ? { top: named.top } : {}), ...(prev?.aside ? { aside: prev.aside } : {}),
         };
       }
       n++;

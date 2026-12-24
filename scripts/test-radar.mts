@@ -538,7 +538,7 @@ async function main() {
   const ids = (page?.rows ?? []).map((x) => x.id);
   check("the email's day lists exactly the companies the email named, open role first", ids.join() === [pub("c_beta"), pub("c_acme")].join(), { ids, want: [pub("c_beta"), pub("c_acme")] });
   check("every one of its signals is a line", (page?.rows[0]?.lines.length ?? 0) === 2 && page?.rows[1]?.lines.length === 1, page?.rows);
-  check("a line says what happened and why", page?.rows[1]?.lines[0] === "Just hired a fractional Marketing leader · Marketing usually comes before Sales. No fractional Sales leader on Merlin. We haven't checked their team page yet", page?.rows[1]?.lines);
+  check("a line says what happened and why", page?.rows[1]?.lines[0] === "Just hired a fractional Marketing leader · Marketing usually comes before Sales. No fractional Sales leader on Merlin. Their team page is not checked yet", page?.rows[1]?.lines);
   check("the view names no company and no person", !named(page).length, named(page));
   check("and carries only the public ids of the member's own signal companies", pubLeaks(page).every((x) => x === pub("c_beta") || x === pub("c_acme")), pubLeaks(page));
   // Changed (owner audit 2026-12-03): a day counts only signals that happened in the last 30 days (types.ts sigInRange).

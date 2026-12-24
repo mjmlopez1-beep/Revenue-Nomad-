@@ -60,6 +60,7 @@ import type { RouteNode } from "@/lib/paths/types";
 import { SendRetry } from "../send/SendRetry";
 import { CoLink } from "../CoLink";
 
+const Warm2 = dynamic(() => import("./warm2/Warm2").then((m) => m.Warm2), { ssr: false, loading: () => <Wait big line="Finding your warm paths" shape="list" head="Warm Paths" /> });
 const LegacyWarm = dynamic(() => import("../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading: () => <Wait line="Loading every way in" shape="table" /> });
 const LegacyWay = dynamic(() => import("../network/Ways").then((m) => m.WayInPage), { ssr: false, loading: () => <Wait line="Loading your way in" shape="list" /> });
 
@@ -73,6 +74,10 @@ export const NO_OWN_TITLE = "To get introduced, connect your network.";
 export const NO_OWN_LEDE = "Until then you can write to who decides.";
 
 export function Ui3Warm() {
+  // Warm paths that starts with who to go after now (RN_WARM2, warm2/Warm2.tsx); off, the page below exactly as it is.
+  return useApp().me.warm2 ? <Warm2 /> : <Ui3Warm1 />;
+}
+function Ui3Warm1() {
   const c = useApp();
   const me = c.me;
   const toast = useToast();
@@ -797,7 +802,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
 /** The limit at the moment it applies (CLAUDE.md): "Pick up to 12." */
 export const pickWords = (n: number) => `Pick up to ${n}.`;
 
-export function LockedWays({ ids, n, lime = true }: { ids: string[]; n: number; /** Its open button is the page's one lime (else the secondary: the page has another main action). */ lime?: boolean }) {
+export function LockedWays({ ids, n, lime = true, brief }: { ids: string[]; n: number; /** The card around it already says why they are locked (warm2). */ brief?: boolean; /** Its open button is the page's one lime (else the secondary: the page has another main action). */ lime?: boolean }) {
   const c = useApp();
   const ui = useUi();
   const [busy, setBusy] = useState(false);
@@ -845,8 +850,8 @@ export function LockedWays({ ids, n, lime = true }: { ids: string[]; n: number; 
   };
   return (
     <>
-      <span className="m-sub">Open {cos.length === 1 ? "it" : "them"} to see who is there.</span>
-      {!free && (
+      {!brief && <span className="m-sub">Open {cos.length === 1 ? "it" : "them"} to see who is there.</span>}
+      {!brief && !free && (
         <span className="m-small" data-locked-why>
           {LOCKED_WAYS_WHY}
         </span>
@@ -867,12 +872,12 @@ export function LockedWays({ ids, n, lime = true }: { ids: string[]; n: number; 
                 <label className="wp-locked-pick">
                   <input type="checkbox" checked={on} disabled={!on && take.length >= limit} onChange={(e) => toggle(i.c.id, e.target.checked)} />
                   <b>{coTitle(i)}</b>
-                  {coFacts(i) ? <span className="m-small"> · {coFacts(i)}</span> : null}
+                  {coFacts(i) ? <span className="m-small">{brief ? "" : " · "}{coFacts(i)}</span> : null}
                 </label>
               ) : (
                 <>
                   <b>{coTitle(i)}</b>
-                  {coFacts(i) ? <span className="m-small"> · {coFacts(i)}</span> : null}
+                  {coFacts(i) ? <span className="m-small">{brief ? "" : " · "}{coFacts(i)}</span> : null}
                 </>
               )}
             </li>

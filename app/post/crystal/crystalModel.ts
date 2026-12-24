@@ -274,6 +274,8 @@ export interface WayFacts {
   held: boolean;
   /** They work there now (the seat is going). */
   holderNow?: boolean;
+  /** Their seat has no dates on file (lib/seatNow.ts): past in the words, and they are said hello to, never asked. */
+  holderUndated?: boolean;
   /** The company is open to the member. */
   open: boolean;
   /** A person who decides is on file there (their first name where the member can see it, else true): a note straight to them. */
@@ -287,7 +289,7 @@ export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { mo
   const role = row.kinds[0] === "role" || row.kinds.includes("role");
   // The one decision every page shares (lib/wayIn.ts): someone they know, then a fractional who works there now, by name,
   // then who decides, then a fractional who held a seat there, then the open role. So this never says "Ask the seat holder" where the company's own page says to write to who decides.
-  const kind = wayInKind({ know: w.paths > 0 || w.knows, buyer: !!w.buyer && w.open, holder: w.held, thereNow: w.open && !!w.holder && !!w.holderNow, role });
+  const kind = wayInKind({ know: w.paths > 0 || w.knows, buyer: !!w.buyer && w.open, holder: w.held, thereNow: w.open && !!w.holder && (!!w.holderNow || !!w.holderUndated), role });
   if (kind === "know")
     return {
       move: "Ask for an introduction",
@@ -322,7 +324,7 @@ export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { mo
     };
   if (kind === "holder" && w.open && w.holder)
     return {
-      move: `Ask ${w.holder}`,
+      move: w.holderUndated ? peerAct(w.holder, false) : `Ask ${w.holder}`,
       way: "Held a seat there",
       go: "record",
       goText: "Draft a note",

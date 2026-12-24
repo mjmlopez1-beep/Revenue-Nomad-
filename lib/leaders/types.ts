@@ -30,8 +30,12 @@ export const REFRESH_DAYS = 75;
  * 3: keeps the name and title of each function's leader and of the top leader (CEO, president or founder).
  * 4: reads pages up to LEADERS_MAX_BYTES (a site builder's page puts its team after 700 KB of script), and a team page
  *    counts as read only when it shows people (TEAM_EVIDENCE_VERSION): one cut short or drawn by script is a miss.
+ * 5: a person needs a real name, their own single job title at this company and a page that lists its people; a homepage or
+ *    a product page never makes one (lib/leaders/real.ts).
  */
-export const READER_VERSION = 4;
+export const READER_VERSION = 5;
+/** From this reader on, everyone read is a real person on a page of the company's people (lib/leaders/real.ts). What an older one stored is checked as the state loads (setAside). */
+export const REAL_PEOPLE_VERSION = 5;
 /**
  * From this reader on, a record's teamAt means a team page was read and showed people. A record made by an older reader
  * set teamAt for any page at a team address, even one cut off before its first name: such a read stands for "nobody
@@ -73,6 +77,11 @@ export interface LeaderFn {
    * page rarely gives one, and the company's state is not the person's.
    */
   california?: true;
+  /**
+   * The stored clean-up (lib/leaders/real.ts setAside) leaves them alone, and a later read that doesn't find them keeps
+   * them: a member has them (added, confirmed, unlocked or in a pipeline), or an admin put them back.
+   */
+  held?: true;
 }
 /** The company's top leader: its CEO, else its president, else a founder (`rank` 0, 1, 2). Kept only with a name. */
 export interface LeaderTop extends LeaderFn {
@@ -107,6 +116,8 @@ export interface LeadersRecord {
   robots?: number;
   /** The reader version that made this record (READER_VERSION). Missing: the first reader (1). */
   v?: number;
+  /** The reader that made it, kept when `v` is set to 0 to have the site read again. Missing: one before REAL_PEOPLE_VERSION. */
+  by?: number;
   /** The last read that reached the site (found or none), kept through a later failure. */
   readAt?: string;
   /** The last read that reached a team or leadership page, kept through a later failure. "Nobody leads X" is said only from one in the last KNOWN_DAYS. */
@@ -120,6 +131,12 @@ export interface LeadersRecord {
    * names on it), when no team page was read that time: what the app says in place of "nobody leads it".
    */
   teamMiss?: TeamMiss;
+  /**
+   * What an older reader took for people and was not (a page's heading, a list of who a product is for, someone who leads
+   * another company), and a "team page" that was a homepage: moved here as the state loads (lib/leaders/real.ts setAside).
+   * Kept, never shown, never counted, and read by nothing but the next read's comparison.
+   */
+  aside?: { functions?: Record<string, LeaderFn>; top?: LeaderTop; teamAt?: string; teamUrl?: string; arrivals?: { companyId: string; fn: string; kind: string; level: string; since?: string; at: string }[]; seen?: import("../people/moves").PeopleSeenRow[] };
 }
 
 /** A team page Merlin reached and could not read people from. `why`: "too large" (cut short) or "no names" (none on the page as sent). */
@@ -462,11 +479,11 @@ export function membersSayWords(fn: string, l: { role?: string; confirmed?: bool
 
 /**
  * What a line may say about nobody leading `fn` there. Never "no Sales leader" unless a team page
- * said so: "No fractional Sales leader on Merlin. We haven't checked their team page yet" or
+ * said so: "No fractional Sales leader on Merlin. Their team page is not checked yet" or
  * "No Sales leader on their team page (checked Nov 2026)". Null when someone leads it.
  */
 export function noLeaderWords(fn: string, k: FnKnow): string | null {
-  if (k.s === "unknown") return `No fractional ${fn} leader on Merlin. We haven't checked their team page yet`;
+  if (k.s === "unknown") return `No fractional ${fn} leader on Merlin. Their team page is not checked yet`;
   if (k.s === "none") return `No ${fn} leader on their team page (checked ${monthYear(k.teamAt)})`;
   return null;
 }

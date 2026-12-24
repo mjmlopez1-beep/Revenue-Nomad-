@@ -1,0 +1,723 @@
+/**
+ * Warm paths that starts with who to go after now (RN_WARM2), in a browser at 390 and 1280 on the made-up world in
+ * scripts/warm2-world.mts: every relationship and source state, search, the notes, Gmail on and off (RN_SEND), Go deeper and
+ * Keep, the map, keyboard and focus, no sideways scroll, no page error, and the switch off leaving today's page.
+ *
+ *   npm run build && npx tsx scripts/test-warm2-pages.mts        SHOTS=<folder> also saves a picture of each state
+ *
+ * Its own servers on this machine and a fake Google on 127.0.0.1. Nothing leaves the machine.
+ */
+import { execSync, spawn, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import * as X from "./warm2-world.mts";
+
+const ROOT = path.join(import.meta.dirname, "..");
+const require = createRequire(import.meta.url);
+type PW = typeof import("playwright");
+type Page = import("playwright").Page;
+const pw = (() => {
+  try {
+    return require("playwright") as PW;
+  } catch {
+    return require(path.join(execSync("npm root -g", { encoding: "utf8" }).trim(), "playwright")) as PW;
+  }
+})();
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${JSON.stringify(detail)}`.slice(0, 700)}`);
+};
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const SHOTS = process.env.SHOTS;
+/** Only these pictures (names, comma separated); every check still runs. */
+const ONLY = (process.env.SHOT_ONLY ?? "").split(",").filter(Boolean);
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+
+/* ---------- a fake Google: a token, and Gmail that takes one note ---------- */
+const gmail: string[] = [];
+const fake = createServer(async (req, res) => {
+  let raw = "";
+  for await (const c of req) raw += c;
+  const u = new URL(req.url ?? "/", "http://x");
+  const json = (s: number, b: unknown) => void (res.writeHead(s, { "content-type": "application/json" }), res.end(JSON.stringify(b)));
+  if (u.pathname.endsWith("/messages/send")) {
+    gmail.push(Buffer.from(JSON.parse(raw).raw, "base64url").toString("utf8"));
+    return json(200, { id: "m1", threadId: "t1" });
+  }
+  if (/token/.test(u.pathname)) return json(200, { access_token: "made-up", expires_in: 3600, scope: "https://www.googleapis.com/auth/gmail.send", token_type: "Bearer" });
+  json(503, {});
+});
+await new Promise<void>((r) => fake.listen(0, "127.0.0.1", () => r()));
+const G = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
+
+const servers: ChildProcess[] = [];
+const dirs: string[] = [];
+const PORT0 = Number(process.env.WARM2_PORT ?? 7541);
+async function serve(k: number, env: Record<string, string>, change: (s: Record<string, unknown>, seed: Record<string, unknown>) => void = () => {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), "rn-w2p-"));
+  dirs.push(dir);
+  X.writeWorld(dir);
+  const s = JSON.parse(readFileSync(path.join(dir, "intel.json"), "utf8"));
+  const seed = JSON.parse(readFileSync(path.join(dir, "intel-seed.json"), "utf8"));
+  change(s, seed);
+  writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
+  writeFileSync(path.join(dir, "intel.json"), JSON.stringify(s));
+  const base: Record<string, string> = {};
+  for (const [n, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|DATABASE_URL|GOOGLE_|RESEND_|STRIPE_)/.test(n)) base[n] = v;
+  const url = `http://localhost:${PORT0 + k}`;
+  const full = { ...base, ...X.ENV, RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_SCAN_TEST: "1", RN_GOOGLE_API_TEST: G, RN_STARTER_CREDITS: "25", RN_STRICT_PASSES: "log", RN_UI2: "on", RN_UI3: "on", RN_PUBLIC_URL: url, ...env };
+  const p = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT0 + k)], { cwd: ROOT, env: full as unknown as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"] });
+  servers.push(p);
+  let log = "";
+  p.stdout!.on("data", (d) => (log += d));
+  p.stderr!.on("data", (d) => (log += d));
+  for (let i = 0; i < 240 && !(await fetch(`${url}/api/health`).then((r) => r.ok, () => false)); i++) await sleep(250);
+  return { url, dir, log: () => log, stop: () => p.kill() };
+}
+type Srv = Awaited<ReturnType<typeof serve>>;
+const post = async (s: Srv, who: string, body: unknown) => (await fetch(`${s.url}/api/paths`, { method: "POST", headers: { "content-type": "application/json", origin: s.url, cookie: `rn_table=${X.TOK(who)}` }, body: JSON.stringify(body) })).status;
+const grant = (k: string, app: string) => ({ id: `g_${k}`, memberId: `mem_${k}`, clientId: "made-up", clientName: app, scope: "merlin", resource: "", createdAt: X.ago(3), lastUsedAt: X.ago(1), access: [{ hash: createHash("sha256").update(`at-${k}`).digest("hex"), exp: X.ago(-1) }], refresh: { hash: "x", exp: X.ago(-30) } });
+
+const browser = await pw.chromium.launch();
+const problems: string[] = [];
+async function open(s: Srv, who: string, w: number, before?: (p: Page) => Promise<void>) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 900 }, reducedMotion: "reduce", deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1) });
+  await ctx.addInitScript("window.__name = (f) => f;");
+  await ctx.addCookies([{ name: "rn_table", value: X.TOK(who), url: s.url }]);
+  // Nothing outside this machine is opened by a tap here.
+  await ctx.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (r) => r.abort());
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(20_000);
+  p.on("pageerror", (e) => problems.push(`${who} ${w}: ${e.message}`));
+  await before?.(p);
+  await p.goto(`${s.url}/?p=warm`, { waitUntil: "domcontentloaded" });
+  return p;
+}
+const ready = async (p: Page, v = "home") => {
+  await p.locator(`[data-w2-view=${v}] h1`).first().waitFor();
+  await p.waitForFunction(() => !document.querySelector("[data-w2-view] [aria-busy=true], [data-w2-view] .st-load"), null, { timeout: 20_000 }).catch(() => {});
+  await sleep(400);
+};
+const h1 = (p: Page) => p.locator("[data-w2-view] h1").first().innerText();
+async function look(p: Page, name: string, w: number) {
+  const o = await p.evaluate(() => {
+    const sheet = document.querySelector(".w2-sheet");
+    const root = sheet ?? document.querySelector("[data-w2-view]")!;
+    const all = (q: string) => [...root.querySelectorAll<HTMLElement>(q)].filter((e) => e.offsetParent);
+    return {
+      over: document.documentElement.scrollWidth - innerWidth,
+      cut: all(".m-btn, h1, h2, h3").filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText.slice(0, 40)),
+      small: all(".m-btn").filter((e) => e.getBoundingClientRect().height < 36).map((e) => e.innerText.slice(0, 40)),
+      lime: all(".m-btn-primary").map((e) => e.innerText.trim()),
+      dash: /\u2014/.test(root.textContent ?? ""),
+    };
+  });
+  check(`${name} at ${w}: nothing runs off the side, no cut words, buttons big enough, one main button`, o.over <= 0 && !o.cut.length && !o.small.length && o.lime.length <= 1 && !o.dash, o);
+  if (!SHOTS || (ONLY.length && !ONLY.includes(name))) return;
+  // The phone's tab bar and the toasts stay out of a picture longer than the screen.
+  const bars = await p.addStyleTag({ content: "nav.m-tabbar, .m-tabbar, .m-toast { display: none !important; } .ui3 header { position: static !important; }" });
+  await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: !(await p.locator(".w2-sheet").count()) });
+  await bars.evaluate((e) => (e as Element).remove());
+}
+const sizes = [390, 1280];
+const finder = (p: Page) => ({
+  find: async (q: string) => {
+    await p.fill(".w2-search input", q);
+    await p.locator(".w2-hits button, .w2-hits p").first().waitFor();
+    // Settled: the same answers for 700 ms (a busy machine takes longer over the first of them).
+    for (let was = "", same = 0, k = 0; same < 7 && k < 100; k++) {
+      await sleep(100);
+      const now = await p.locator(".w2-hits").innerText().catch(() => "");
+      same = now && now !== "Looking" && now === was ? same + 1 : 0;
+      was = now;
+    }
+  },
+  home: async () => {
+    const b = p.getByRole("button", { name: "Back", exact: true });
+    while (await b.count()) await b.first().click();
+    await ready(p);
+  },
+});
+const sheet = (p: Page) => p.locator(".w2-sheet");
+
+try {
+  const main = await serve(0, { RN_WARM2: "1" }, (s) => {
+    (s.connector as { grants: unknown[] }).grants = [grant("jo", "Claude")];
+  });
+  for (const k of ["jo", "li", "free"]) check(`${k}'s LinkedIn file is in`, (await post(main, k, { op: "import", csv: X.LINKEDIN })) === 200);
+  check("csv's contacts file is in", (await post(main, "csv", { op: "importCsv", csv: X.CSV })) === 200);
+
+  for (const w of sizes) {
+    console.log(`\n${w} wide`);
+    /* the sources */
+    const src: Record<X.Viewer, string | null> = { jo: null, li: "google", go: "linkedin", csv: "google", none: "none", out: "signedout", free: "google" };
+    const names: Record<X.Viewer, string> = { jo: "home-both", li: "home-linkedin-only", go: "home-google-only", csv: "home-csv-only", none: "home-nothing", out: "home-google-signed-out", free: "home-free-locked" };
+    for (const k of X.VIEWERS) {
+      const p = await open(main, k, w);
+      await ready(p);
+      check(`${names[k]}: its headline`, (k === "none" ? /companies fit you\. See who can get you in\.$/ : /compan(y|ies) to go after now\.$/).test(await h1(p)), await h1(p));
+      const asks = await p.locator("[data-w2-src]").evaluateAll((els) => els.map((e) => e.getAttribute("data-w2-src")));
+      check(`${names[k]}: at most one ask for a source, the right one`, asks.length === (src[k] ? 1 : 0) && (asks[0] ?? null) === src[k], asks);
+      if (k === "out") check("signed out: the ask is above the answers", await p.evaluate(() => !!(document.querySelector("[data-w2-src]")!.compareDocumentPosition(document.querySelector(".w2-cards")!) & 4)));
+      if (k === "li") check("LinkedIn only: never warmest", !/warmest/i.test(await p.locator("[data-w2-view]").innerText()));
+      if (w === 1280 && src[k]) check(`${names[k]}: the connect button is a normal width`, (await p.locator("[data-w2-src] .m-btn").first().boundingBox())!.width < 340);
+      if (k === "free") check("Free: the locked company is described, never named", !(await p.locator("body").innerText()).includes("Secretqa") && (await p.locator("[data-w2-locked]").count()) === 1);
+      if (w === 1280 && k !== "none") {
+        // The menu's number is the headline's, never another count.
+        const said = Number(/^\d+/.exec(await h1(p))?.[0]);
+        const menu = async () => (await p.locator("nav a, nav button").allInnerTexts()).map((t) => /^\s*Warm Paths\s+(\d+)\s*$/i.exec(t)?.[1]).find(Boolean);
+        for (let i = 0; i < 40 && Number(await menu()) !== said; i++) await sleep(250);
+        check(`${names[k]}: the menu says the page's number`, Number(await menu()) === said, [said, await menu()]);
+      }
+      if (k === "free") check("...and its line starts with a word, not a dot", (await p.locator("[data-w2-locked] .m-small").allInnerTexts()).every((t) => !/^\s*·/.test(t)));
+      await look(p, names[k], w);
+      await p.context().close();
+    }
+
+    /* reading */
+    const tp = await open(main, "go", w);
+    await ready(tp);
+    await finder(tp).find("Theo Mars");
+    await tp.locator(".w2-hits button").first().click();
+    await ready(tp, "person");
+    await tp.locator("[data-w2-same]").waitFor();
+    check("a contact with only the same name: Is this your contact, before any note", /Is this your contact\?/.test(await tp.locator("[data-w2-same]").innerText()) && /theo\.m@home\.example/.test(await tp.locator("[data-w2-same]").innerText()));
+    await look(tp, "person-is-this-your-contact", w);
+    if (w === 1280) {
+      await tp.locator("[data-same=yes]").click();
+      await tp.locator("[data-w2-same]").waitFor({ state: "detached" });
+      await tp.getByRole("heading", { level: 1, name: "Connect with Theo first." }).waitFor();
+      check("...yes: Theo is someone they know, on the same page", true);
+    }
+    await tp.context().close();
+    const rp = await open(main, "go", w, (x) =>
+      x.route(/\/api\/paths\?w2=home/, async (r) => {
+        const j = await (await r.fetch()).json();
+        Object.assign((j.w2 ?? j).has, { google: false, reading: true, linkedin: true });
+        await r.fulfill({ json: j });
+      }),
+    );
+    await ready(rp);
+    check("reading: said once, and the page still works", (await rp.locator("[data-w2-src=reading]").count()) === 1 && (await rp.locator(".w2-card").count()) > 0);
+    await look(rp, "home-reading", w);
+    await rp.context().close();
+
+    /* search, people, companies */
+    const p = await open(main, "jo", w);
+    await ready(p);
+    const { find, home } = finder(p);
+    await find("da");
+    await look(p, "search", w);
+    await p.keyboard.press("Escape");
+    await p.locator(".w2-hits").waitFor({ state: "detached", timeout: 2000 }).catch(() => {});
+    check("Escape closes the results", (await p.locator(".w2-hits").count()) === 0);
+    await find("Dana Whit");
+    await p.keyboard.press("ArrowDown");
+    await p.keyboard.press("Enter");
+    await ready(p, "person");
+    check("search by keyboard opens the person, and the heading has the focus", /^Dana knows \d companies that fit you\.$/.test(await h1(p)) && (await p.evaluate(() => document.activeElement?.tagName)) === "H1", [await h1(p), await p.evaluate(() => document.activeElement?.tagName)]);
+    await look(p, "person-connected", w);
+    const row = (co: string) => p.locator("[data-w2-view=person] .w2-ppl li", { hasText: co }).locator(".m-btn");
+    await row("Halcyon Freight").click();
+    check("their own client now: a catch-up, never an ask", /How is it going/.test(await sheet(p).locator("textarea").inputValue()) && !/introduc/i.test(await sheet(p).locator("textarea").inputValue()));
+    await look(p, "note-catch-up-peer", w);
+    await p.keyboard.press("Escape");
+    await row("Juniper Grid").click();
+    await sheet(p).waitFor();
+    check("the ask is a message on Merlin, already written", /Message on Merlin/.test(await sheet(p).innerText()) && (await sheet(p).locator("textarea").inputValue()).length > 40);
+    // It takes the focus on the next frame, and the note closed before it must not take it back (up to 10 tries, 150 ms apart).
+    const held = () => p.evaluate(() => !!document.activeElement?.closest(".w2-sheet"));
+    const took = await p.waitForFunction(() => !!document.activeElement?.closest(".w2-sheet"), null, { timeout: 5000 }).then(() => true, () => false);
+    await p.waitForTimeout(1700);
+    check("the sheet has the focus, and keeps it", took && (await held()), [took, await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 160))]);
+    for (let i = 0; i < 12; i++) await p.keyboard.press("Tab");
+    check("...twelve tabs on, still inside", await p.evaluate(() => !!document.activeElement?.closest(".w2-sheet")));
+    await look(p, "note-ask", w);
+    await p.keyboard.press("Escape");
+    check("Escape closes the sheet", (await sheet(p).count()) === 0);
+    await home();
+    const people: [string, string, RegExp][] = [
+      ["Priya", "person-known", /^Connect with Priya first\.$/],
+      ["Theo", "person-new", /^Meet Theo before you ask\.$/],
+      ["Olga", "person-quiet", /^Catch up with Olga first\.$/],
+      ["Marcus", "person-moved", /^Say congrats to Marcus first\.$/],
+      ["Noor", "person-contact", /^Noor works at Fernhill Data\.$/],
+      ["Gus", "person-contact-fractional", /^Say hello to Gus first\.$/],
+      ["Ravi", "person-requested", /^Ravi has your request\.$/],
+    ];
+    for (const [q, name, head] of people) {
+      await find(q);
+      await p.locator(".w2-hits button").first().click();
+      await ready(p, "person");
+      check(`${name}: its headline`, head.test(await h1(p)), await h1(p));
+      const frac = name === "person-contact-fractional";
+      check(`${name}: ${frac ? "Invite to Merlin is offered" : "no invite, only fractionals outside Merlin get one"}`, (await p.locator("[data-w2-invite]").count()) === (frac ? 1 : 0));
+      await look(p, name, w);
+      if (name === "person-requested") {
+        check("requested: the picture, and one next step meanwhile through someone else", (await p.locator(".w2-fan").count()) === 1 && (await p.locator(".w2-next .w2-card").count()) === 1 && !/Ravi/.test(await p.locator(".w2-next .w2-card").innerText()), await p.locator("[data-w2-view]").innerText());
+        await p.locator(".w2-next .w2-card > .m-btn").click();
+        await sheet(p).waitFor();
+        check("...and its button opens the note", true);
+        await p.keyboard.press("Escape");
+      }
+      if (name === "person-new") {
+        await p.getByRole("button", { name: "Connect with Theo" }).click();
+        const text = await sheet(p).locator("textarea").inputValue();
+        check("the first note to someone new offers, and asks for nothing", /introduce you/i.test(text) && !/introduc\w* me/i.test(text), text);
+        await look(p, "note-connect-new", w);
+        await p.keyboard.press("Escape");
+      }
+      if (name === "person-contact") {
+        await p.locator("[data-w2-view=person] .w2-wide").first().click();
+        await sheet(p).waitFor();
+        const t = await sheet(p).innerText();
+        check("RN_SEND off: open Gmail or copy, and no button to send from Merlin", /Open in Gmail/.test(t) && /Copy message/.test(t) && (await p.locator("[data-w2-send=gmail]").count()) === 0, t);
+        await look(p, "note-own-mail", w);
+        await p.locator("[data-w2-send=mailto]").evaluate((e) => e.removeAttribute("href"));
+        await p.locator("[data-w2-send=mailto]").click();
+        await p.locator("[data-sent-yes]").waitFor();
+        await look(p, "note-did-it-go", w);
+        await p.locator("[data-sent-notyet]").click();
+        await p.keyboard.press("Escape");
+      }
+      if (frac) {
+        await p.locator("[data-w2-invite]").click();
+        await sleep(800);
+        await look(p, "note-invite", w);
+        await p.keyboard.press("Escape");
+      }
+      await sheet(p).waitFor({ state: "detached" });
+      await home();
+    }
+    const cos: [string, string, RegExp][] = [
+      ["halcyon", "company-peer-there-now", /^Dana works with Halcyon Freight now\. Catch up first\.$/],
+      ["juniper grid", "company-decider-known", /^Uma decides at Juniper Grid\.$/],
+      ["brightline", "company-no-way", /^Meet Theo, your best way into Brightline\.$/],
+      ["lumen works", "company-one-way", /Lumen Works/],
+    ];
+    for (const [q, name, head] of cos) {
+      await find(q);
+      await p.locator(".w2-hits button").last().click();
+      await ready(p, "co");
+      check(`${name}: its headline`, head.test(await h1(p)), await h1(p));
+      await look(p, name, w);
+      if (name === "company-decider-known") {
+        const go = p.locator(".w2-ppl li > .m-btn", { hasText: "Uma" });
+        const said = await go.innerText();
+        await go.click();
+        const head = await sheet(p).locator("h2").first().innerText();
+        check("someone not on Merlin who decides: a note from the member's own email, never Message or Connect", /^(Write to|Email) Uma$/.test(said) && head === "Write to Uma." && !(await sheet(p).locator("[data-w2-send=merlin]").count()), [said, head]);
+        await p.keyboard.press("Escape");
+      }
+      await home();
+    }
+    const odd = `Zzyx Unknownmade ${w}`;
+    await find(odd);
+    await look(p, "search-nobody", w);
+    await p.locator(".w2-hits button").last().click();
+    await ready(p, "nobody");
+    check("an unknown company: nobody yet, with Watch", (await h1(p)) === `Nobody you know works at ${odd} yet.`, await h1(p));
+    await look(p, "company-unknown", w);
+    await p.getByRole("button", { name: `Watch ${odd}` }).click();
+    await p.locator("[data-w2-watch=on]").waitFor();
+    check("Watch adds the company and watches it", true);
+    await look(p, "company-unknown-watched", w);
+    await home();
+
+    /* the lists */
+    for (const k of ["wait", "keep", "find", "meet"]) {
+      const r = p.locator(`[data-w2-row=${k}]`);
+      if (!(await r.count())) {
+        check(`row ${k} is there`, false);
+        continue;
+      }
+      await r.click();
+      await ready(p, "list");
+      await look(p, `list-${k}`, w);
+      await home();
+    }
+
+    /* the map */
+    await p.getByRole("button", { name: "Map", exact: true }).click();
+    await p.locator(".w2-map-d").waitFor();
+    await sleep(300);
+    const hit = await p.evaluate(() => {
+      const r = [...document.querySelectorAll(".w2-map-d .w2-node i")].map((e) => e.getBoundingClientRect());
+      let n = 0;
+      for (let a = 0; a < r.length; a++) for (let b = a + 1; b < r.length; b++) if (Math.min(r[a].right, r[b].right) - Math.max(r[a].left, r[b].left) > 6 && Math.min(r[a].bottom, r[b].bottom) - Math.max(r[a].top, r[b].top) > 6) n++;
+      return n;
+    });
+    check("map: no face or logo sits on another", hit === 0, hit);
+    if (w === 1280) {
+      const low = await p.evaluate(() => (scrollTo(0, 0), Math.max(...[...document.querySelectorAll(".w2-map-k .m-btn, .w2-map-d .w2-node")].map((e) => e.getBoundingClientRect().bottom))) / innerHeight);
+      check("map: all of it and its buttons on one screen", low <= 1, low);
+    }
+    const key = await p.locator(".w2-map-k > *").evaluateAll((els) => els.map((e) => {
+      const r = document.createRange();
+      r.selectNodeContents(e);
+      const b = e.getBoundingClientRect();
+      const t = r.getBoundingClientRect();
+      return { text: (e as HTMLElement).innerText, tall: b.height, air: Math.min(t.left - b.left, b.right - t.right), wrap: getComputedStyle(e).whiteSpace };
+    }));
+    check("map: each count reads on one line, clear of its pill's edges", key.length >= 2 && key.every((x) => x.air >= 8 && x.tall < 48 && x.wrap === "nowrap"), key);
+    const cut = await p.locator(".w2-map-d em, .w2-map-d strong").evaluateAll((els) => els.filter((e) => /…|\.\.\./.test(e.textContent ?? "") || e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 2).map((e) => e.textContent));
+    // A word broken over two lines is cut too, though all its letters show.
+    const broken = await p.locator(".w2-map-d em").evaluateAll((els) => els.flatMap((e) => {
+      const t = e.firstChild as Text;
+      return [...t.data.matchAll(/\S+/g)].filter((m) => {
+        const r = document.createRange();
+        r.setStart(t, m.index);
+        r.setEnd(t, m.index + m[0].length);
+        return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1;
+      }).map((m) => m[0]);
+    }));
+    check("map: names in whole words, none cut", !cut.length && !broken.length, [cut, broken]);
+    await look(p, "map", w);
+    const meet = p.getByRole("button", { name: "Show people to meet" });
+    if (await meet.count()) {
+      await meet.click();
+      await look(p, "map-meet", w);
+    }
+    // Priya only knows Otis at Wrenfield: a dashed last line here, and the whole way on the company's page.
+    const lines = await p.locator(".w2-map-d line").evaluateAll((els) => els.map((e) => ({ k: e.getAttribute("class") ?? "", dash: getComputedStyle(e).strokeDasharray })));
+    check("map: who only knows someone there has a dashed last line, every other company line is solid", lines.some((l) => /far/.test(l.k)) && lines.every((l) => (l.dash !== "none") === /far|first/.test(l.k)) && (await p.locator(".w2-far").innerText()).trim() === "Knows someone there", lines);
+    await p.locator(".w2-map-d button.co", { hasText: "Wrenfield" }).click();
+    await ready(p, "co");
+    const drawn = () => p.locator(".w2-fan").evaluate((f) => {
+      const box = f.getBoundingClientRect();
+      const n = [...f.querySelectorAll(".w2-node")].map((e) => ({ e, r: e.getBoundingClientRect(), i: e.querySelector("i")!.getBoundingClientRect(), t: e.querySelector("em") }));
+      const seg = [...f.querySelectorAll("line")].map((l) => ["x1", "x2"].map((a) => Number(l.getAttribute(a))));
+      return {
+        words: n.map((x) => (x.t ?? x.e.querySelector("i"))!.textContent),
+        out: n.filter((x) => (x.t ?? x.e).getBoundingClientRect().left < box.left - 0.5 || (x.t ?? x.e).getBoundingClientRect().right > box.right + 0.5).length,
+        cut: n.filter((x) => x.t && (x.t.scrollWidth > x.t.clientWidth + 1 || x.t.scrollHeight > x.t.clientHeight + 2)).length,
+        hit: n.filter((a, k) => n.slice(k + 1).some((b) => a.r.right > b.r.left + 1 && b.r.right > a.r.left + 1 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 1)).length,
+        // Straight from Priya to the company: never.
+        past: seg.filter(([a, b]) => a > 30 && a < 45 && b > 80).length,
+      };
+    });
+    const four = await drawn();
+    check("Wrenfield: You, Priya, Otis, then the company, all in whole words and clear of each other", four.words.join() === "You,Priya,Otis,Wrenfield Robotics" && !four.out && !four.cut && !four.hit && !four.past, four);
+    await look(p, "company-knows", w);
+    await p.getByRole("button", { name: "Back", exact: true }).click();
+    await p.locator(".w2-map-d").waitFor();
+    check("Back from a company opened on the map is the map again", true);
+    // Bartholomew only knows someone at Pinecrest, who hides their name, and has no company of their own on the map: the tap on them is the whole way there.
+    await p.locator(".w2-map-d button.person", { hasText: "Bartholomew" }).click();
+    await ready(p, "co");
+    const far = await drawn();
+    check("map: a tap on someone with no company of their own opens the whole way", far.words.join() === "You,Bartholomew,Someone there,Pinecrest Foods", far);
+    check("Pinecrest: who hides their name is 'Someone there', all four whole and clear of each other", !far.out && !far.cut && !far.hit && !far.past && !/Hana|Hidemade/.test(await p.locator("[data-w2-view]").innerText()), far);
+    const long = await p.locator(".w2-ppl li > .m-btn", { hasText: "Bartholomew" }).evaluate((e) => {
+      const r = document.createRange();
+      r.selectNodeContents(e);
+      const [b, t, n] = [e.getBoundingClientRect(), r.getBoundingClientRect(), e.parentElement!.querySelector("b")!];
+      const words = document.createRange();
+      // The longest word of the name beside it, on one line.
+      words.setStart(n.firstChild!, 0);
+      words.setEnd(n.firstChild!, "Bartholomew".length);
+      return { text: e.textContent, air: Math.min(t.left - b.left, b.right - t.right, t.top - b.top, b.bottom - t.bottom), off: Math.abs(t.left - b.left - (b.right - t.right)), lines: words.getClientRects().length };
+    });
+    check("a long first name stays inside its button, centred, and whole beside it", /^(Write to|Email) Bartholomew$/.test(long.text ?? "") && long.air >= 2 && long.off < 4 && long.lines === 1, long);
+    await look(p, "company-someone", w);
+    await p.getByRole("button", { name: "Back", exact: true }).click();
+    await p.locator(".w2-map-d").waitFor();
+    await p.locator(".w2-map-d button.co").first().focus();
+    await p.keyboard.press("Enter");
+    await ready(p, "co");
+    check("map: a company opens by keyboard", true);
+    await home();
+    check("Go deeper: Claude, which this member connected, and not ChatGPT", (await p.getByRole("button", { name: "Ask Claude" }).count()) === 1 && (await p.getByRole("button", { name: "Ask ChatGPT" }).count()) === 0);
+    await p.getByRole("button", { name: "Ask Claude" }).click();
+    check("what is asked reads as words, no tool's name", /Save them to Merlin/.test(await sheet(p).innerText()) && !/save_my_network/.test(await sheet(p).innerText()), await sheet(p).innerText());
+    await look(p, "claude-ask", w);
+    await p.context().close();
+  }
+  /* what an audit of real companies found */
+  console.log("\nThe audit's rules");
+  for (const w of sizes) {
+    const p = await open(main, X.AUDIT, w);
+    await ready(p);
+    const text = () => p.locator("[data-w2-view]").innerText();
+    check("home: nobody with an unanswered invite, and no page heading, is on it", !/Ruth|Theo|Tool Catalog/.test((await text()).split("More ways to look")[0]), await text());
+    check("home: ways in that hold a connection never in touch are not called the warmest, and a hello is not an ask", /Your ways in/.test(await text()) && !/warmest|You asked Noor/i.test(await text()), await text());
+    await look(p, "audit-home", w);
+    const { find, home } = finder(p);
+    await find("Tool Catalog");
+    check("a page heading saved as a person is not found", (await p.locator(".w2-hits button").count()) === 1 && /^Find a way into Tool Catalog\b/.test((await p.locator(".w2-hits button b, .w2-hits button").first().innerText()).trim()), await p.locator(".w2-hits").innerText());
+    await home();
+    await find("halcyon");
+    await p.locator(".w2-hits button").last().click();
+    await ready(p, "co");
+    check("Halcyon: Dana is the way in, and Ruth, only invited, is not", (await h1(p)) === "Dana works with Halcyon Freight now. Catch up first." && (await p.locator(".w2-ppl li").allInnerTexts()).every((x) => /Dana/.test(x)), await text());
+    await look(p, "audit-invited", w);
+    await home();
+    await find("juniper grid");
+    await p.locator(".w2-hits button").last().click();
+    await ready(p, "co");
+    check("Juniper: Dana's past seat is the member's own path, held a seat there", /held a seat there/i.test(await text()) && !/works there/i.test(await text()), await text());
+    await look(p, "audit-held-a-seat", w);
+    await home();
+    await find("saltmarsh");
+    await p.locator(".w2-hits button").last().click();
+    await ready(p, "co");
+    const veraRow = p.locator(".w2-ppl li", { hasText: "Vera" });
+    check("Saltmarsh: the COO decides at a small company, and Vera's seat with no dates is past and asked for nothing", /^Cory decides at Saltmarsh Labs/.test(await h1(p)) && /held a seat there/i.test(await veraRow.innerText()) && !/\bnow\b/i.test(await veraRow.innerText()) && /Catch up|Say hello/.test(await veraRow.locator(".m-btn").innerText()), await text());
+    await look(p, "audit-coo-and-undated", w);
+    await home();
+    await p.getByRole("button", { name: "Map", exact: true }).click();
+    await p.locator(".w2-map-d").waitFor();
+    await sleep(500);
+    check("map: Vera, the second way into Saltmarsh, is drawn there too, with a solid line", (await p.locator(".w2-map-d button.person", { hasText: "Vera" }).count()) === 1 && (await p.locator(".w2-map-d button.person", { hasText: "Cory" }).count()) === 1 && (await p.locator(".w2-map-d line.far").count()) === 0);
+    await look(p, "audit-map", w);
+    await p.getByRole("button", { name: "List", exact: true }).click();
+    if (w === 390) {
+      await find("fernhill");
+      await p.locator(".w2-hits button").last().click();
+      await ready(p, "co");
+      check("never in touch, on the company's page: the year they connected, Say hello, and no note offered to a page heading saved as who decides", !/who decides/i.test(await text()) && /Connected since 2023/.test(await text()) && (await p.getByRole("button", { name: "Say hello" }).count()) === 1 && !/you know|warm/i.test((await text()).replace(/Warm Paths/g, "")), await text());
+      await look(p, "audit-never-in-touch-company", w);
+      await home();
+    }
+    await find("Noor");
+    await p.locator(".w2-hits button").first().click();
+    await ready(p, "person");
+    if (w === 390) {
+      check("never in touch: greeted first, and not called known", /^Say hello to Noor first\.$|^Noor works at Fernhill Data\.$/.test(await h1(p)) && (await p.locator(".w2-wide").first().innerText()).trim() === "Say hello" && !/you know/i.test(await text()), await text());
+      await look(p, "audit-never-in-touch", w);
+      await p.locator("[data-w2-view=person] .w2-wide").first().click();
+      await sheet(p).waitFor();
+      const t = `${await sheet(p).innerText()} ${await sheet(p).locator("textarea").inputValue()}`;
+      check("...the note says hello and asks for nothing", /Say hello to Noor/.test(t) && !/introduc|right person/i.test(t), t);
+      await p.locator("[data-w2-send=copy]").click();
+      await p.locator("[data-sent-yes]").click();
+      await sleep(1500);
+      await p.keyboard.press("Escape");
+      const done = p.getByRole("button", { name: "Back to Warm Paths" });
+      if (await done.count()) await done.click();
+      await home();
+      await find("Noor");
+      await p.locator(".w2-hits button").first().click();
+      await ready(p, "person");
+    }
+    check("a note sent: their page says so and offers the follow-up, never a first note", /^You wrote to Noor/.test(await h1(p)) && (await p.getByRole("button", { name: "Follow up with Noor" }).count()) === 1 && !/say hello/i.test(await text()), await text());
+    await look(p, "audit-wrote", w);
+    await p.getByRole("button", { name: "Follow up with Noor" }).click();
+    await p.locator("[role=dialog]").waitFor();
+    check("...and its button opens the follow-up, which asks for no introduction", /Noor/.test(await p.locator("[role=dialog]").innerText()) && !/introduc|my ask/i.test(`${await p.locator("[role=dialog]").innerText()} ${(await p.locator("[role=dialog] textarea").evaluateAll((x) => x.map((e) => (e as HTMLTextAreaElement).value))).join(" ")}`), await p.locator("[role=dialog]").innerText());
+    await sleep(600);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `audit-follow-up-${w}.png`) });
+    await p.keyboard.press("Escape");
+    await home();
+    await find("fernhill");
+    await p.locator(".w2-hits button").last().click();
+    await ready(p, "co");
+    check("...and so does the company's page", (await p.locator("[data-w2-step=follow], .w2-still, .w2-done", { hasText: /Sent|Follow up/ }).count()) + Number(/\nSent\n/.test(await text())) >= 1 && !/say hello/i.test(await text()), await text());
+    await look(p, "audit-wrote-company", w);
+    await p.context().close();
+  }
+  main.stop();
+
+  /* people their Claude found, and Gmail on without permission yet */
+  console.log("\nFound people, and Gmail on");
+  const held = await serve(1, { RN_WARM2: "1", RN_SEND: "1" }, (s) => {
+    (s.network as Record<string, Record<string, unknown>>).mem_jo.asked = X.ago(0);
+    (s.connector as { grants: unknown[] }).grants = [grant("jo", "Claude"), grant("go", "ChatGPT")];
+  });
+  for (const k of ["jo", "go"]) await post(held, k, { op: "import", csv: X.LINKEDIN });
+  const saved = await fetch(`${held.url}/api/mcp`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: "Bearer at-jo" },
+    body: JSON.stringify({
+      jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "save_my_network", arguments: { entries: [["Kit Foundmade", "no.example", "introduced you before"], ["Lee Foundmade", "ce.example", "former client"], ["Ann Foundmade", "br.example", "peer"]].map(([person_name, company, relationship]) => ({ company, person_name, person_title: "COO", emails: 9, last_contact: X.ago(400).slice(0, 10), both_ways: true, relationship })) } },
+    }),
+  }).then((r) => r.text());
+  check("the member's own Claude saves, and is told the people wait", /Keep the right ones|wait/i.test(saved) && !/"isError":true/.test(saved), saved.slice(0, 500));
+  for (const w of sizes) {
+    const q = await open(held, "go", w);
+    await ready(q);
+    check("Go deeper: ChatGPT for the member who connected ChatGPT", (await q.getByRole("button", { name: "Ask ChatGPT" }).count()) === 1);
+    await q.getByRole("button", { name: "Ask ChatGPT" }).click();
+    await look(q, "chatgpt-ask", w);
+    await q.context().close();
+    const p = await open(held, "jo", w);
+    await ready(p);
+    check("found people wait, said once, and no other ask shows", (await p.locator("[data-w2-found]").count()) === 1 && (await p.locator("[data-w2-src], [data-w2-deeper]").count()) === 0);
+    await look(p, "claude-found", w);
+    await p.getByRole("button", { name: "Check them" }).click();
+    await p.locator(".w2-keep li").first().waitFor();
+    await look(p, "claude-keep", w);
+    if (w === 1280) {
+      await p.locator(".w2-keep input").first().click();
+      await p.waitForFunction(() => !document.querySelector<HTMLInputElement>(".w2-keep input")!.checked, null, { timeout: 3000 });
+      check("the button counts the ticks", (await p.getByRole("button", { name: "Keep 2 people" }).count()) === 1);
+      await p.getByRole("button", { name: "Keep 2 people" }).click();
+      await sheet(p).waitFor({ state: "detached" });
+      await sleep(1200);
+      check("kept: the card is gone", (await p.locator("[data-w2-found]").count()) === 0);
+    } else await p.keyboard.press("Escape");
+    const { find } = finder(p);
+    await find("Noor");
+    await p.locator(".w2-hits button").first().click();
+    await ready(p, "person");
+    await p.locator("[data-w2-view=person] .w2-wide").first().click();
+    await p.locator("[data-w2-send=gmail]").waitFor();
+    check("RN_SEND on: Send email, from their Gmail", true);
+    await look(p, "note-gmail", w);
+    await p.locator("[data-w2-send=gmail]").click();
+    await sleep(200);
+    check("the first time: one permission, in plain words", /Let Merlin send from your Gmail\?/.test(await sheet(p).innerText()) && /Only emails you tap Send on\. Google asks once\./.test(await sheet(p).innerText()));
+    await look(p, "note-gmail-permission", w);
+    await p.getByRole("button", { name: "I'll send it myself" }).click();
+    check("refused: their own mail or a copy, never a button that can't work", (await p.locator("[data-w2-send=gmail]").count()) === 0 && (await p.locator("[data-w2-send=copy]").count()) === 1);
+    await p.context().close();
+  }
+  held.stop();
+
+  /* permission given: one tap sends, and only once */
+  Object.assign(process.env, X.ENV);
+  const { seal } = await import("../lib/google/crypto.ts");
+  const granted = await serve(2, { RN_WARM2: "1", RN_SEND: "1" }, (s) => {
+    s.outbox = { mem_go: { grant: { token: seal("made-up"), email: "go@viewmade.example", scopes: ["https://www.googleapis.com/auth/gmail.send"], connectedAt: X.ago(1), status: "ok" }, items: [], sent: [] } };
+  });
+  /* permission on file from before the yes was asked for (lib/send SendView.ask): this sheet, once */
+  const yes = await open(granted, "go", 390, (x) =>
+    x.route(/\/api\/send(\?|$)/, async (r) => {
+      if (r.request().method() !== "GET") return r.continue();
+      const j = await (await r.fetch()).json();
+      if (j.view) j.view.ask = true;
+      await r.fulfill({ json: j });
+    }),
+  );
+  await ready(yes);
+  await yes.locator(".w2-card", { hasText: "Fernhill Data" }).locator("> .m-btn").click();
+  const before = gmail.length;
+  await yes.locator("[data-w2-send=gmail]").click();
+  await sleep(300);
+  check("permission on file but no yes yet: the one sheet, before anything goes", /Let Merlin send from your Gmail\?/.test(await sheet(yes).innerText()) && gmail.length === before, await sheet(yes).innerText());
+  await yes.context().close();
+  for (const w of sizes) {
+    const p = await open(granted, "go", w);
+    await ready(p);
+    const act = (co: string) => p.locator(".w2-card", { hasText: co }).locator("> .m-btn");
+    if (w === 390) {
+      await act("Fernhill Data").click();
+      await p.locator("[data-w2-send=gmail]").click();
+      await p.getByText("Your email to Noor is on its way.").waitFor();
+      check("with permission: one tap, and it's on its way", true);
+      await look(p, "note-gmail-sent", w);
+      await p.getByRole("button", { name: "Back to Warm Paths" }).click();
+      await sleep(1500);
+      await act("Juniper Grid").click();
+      await p.locator("[data-w2-send=merlin]").click();
+      await p.getByText("Dana has your message.").waitFor();
+      check("a message on Merlin goes in one tap", true);
+      await look(p, "note-merlin-sent", w);
+      await p.getByRole("button", { name: "Back to Warm Paths" }).click();
+      await sleep(1500);
+    }
+    check("both cards read Asked", (await p.locator(".w2-card .w2-still", { hasText: "Asked" }).count()) === 2, await p.locator("[data-w2-view]").innerText());
+    await look(p, "home-asked", w);
+    const { find } = finder(p);
+    await find("cedarrow");
+    await p.locator(".w2-hits button").last().click();
+    await ready(p, "co");
+    await p.locator("[data-w2-way=connected] .m-btn").first().click();
+    check("Dana has an open ask: waiting is suggested first", /still on your last ask/.test(await sheet(p).innerText()));
+    await look(p, "note-already-asked", w);
+    await p.context().close();
+  }
+  for (let i = 0; i < 60 && !gmail.length; i++) await sleep(1000);
+  check("after the 30 seconds to undo it, one note left, to Noor and nobody else", gmail.length === 1 && /^To: .*noor@fe\.example/m.test(gmail[0] ?? ""), gmail.map((x) => x.slice(0, 200)));
+  granted.stop();
+
+  /* on Merlin, connected, and decides: a message. Connected, and in a new job: a message too. Gmail is ready to send, and gets nothing. */
+  console.log("\nConnected on Merlin: messages, never an email");
+  for (const [n, w] of sizes.entries()) {
+    const joined = [["uma", "Uma Deckmade", "CEO"], ["marcus", "Marcus Hillmade", "COO"]] as const;
+    const srv = await serve(4 + n, { RN_WARM2: "1", RN_SEND: "1" }, (s, seed) => {
+      for (const [k, name, title] of joined) {
+        (seed.members as unknown[]).push({ id: `mem_${k}`, name, email: `${k}@othermade.example`, title, token: X.TOK(k) });
+        (s.seen as Record<string, string>)[`mem_${k}`] = X.ago(1);
+        (s.profiles as Record<string, unknown>)[`mem_${k}`] = { title, onboarded: true, linkedin: `https://www.linkedin.com/in/${name.toLowerCase().replace(" ", "-")}-made` };
+        (s.conversations as unknown[]).push({ id: `cv_jo_${k}`, a: "mem_jo", b: `mem_${k}`, about: { companyId: "", engagementId: "" }, kind: "partners", status: "open", createdAt: X.ago(20), readAt: {}, messages: [["mem_jo", 12, "Hello"], [`mem_${k}`, 11, "Hello back"]].map(([by, d, text], i) => ({ id: `cv_jo_${k}_${i}`, by, at: X.ago(d as number), text })) });
+      }
+      s.outbox = { mem_jo: { grant: { token: seal("made-up"), email: "jo@viewmade.example", scopes: ["https://www.googleapis.com/auth/gmail.send"], connectedAt: X.ago(1), status: "ok" }, items: [], sent: [] } };
+    });
+    // Their addresses are in Jordan's own LinkedIn file, so Merlin knows which members they are.
+    await post(srv, "jo", { op: "import", csv: X.LINKEDIN.replace("uma-deckmade-made,,", "uma-deckmade-made,uma@othermade.example,").replace("marcus-hillmade-made,,", "marcus-hillmade-made,marcus@othermade.example,") });
+    const kept = () => JSON.parse(readFileSync(path.join(srv.dir, "intel.json"), "utf8")) as { conversations: { id: string; messages: { by: string; text: string }[] }[]; outbox?: Record<string, { items: unknown[]; sent: unknown[] }> };
+    const sentTo = (k: string) => kept().conversations.find((c) => c.id === `cv_jo_${k}`)!.messages.filter((m) => m.by === "mem_jo").length;
+    const emails = () => gmail.length + (kept().outbox?.mem_jo?.items.length ?? 0) + (kept().outbox?.mem_jo?.sent.length ?? 0);
+    const mail0 = emails();
+    const p = await open(srv, "jo", w);
+    await ready(p);
+    const { find, home } = finder(p);
+    const goes = async (what: string, k: string, first: string, title: string, shot: string) => {
+      const s2 = sheet(p);
+      check(`${what}: the Merlin message opens, with no way to send it by email`, (await s2.locator("h2").first().innerText()) === title && /^Message on Merlin/i.test(await s2.innerText()) && (await s2.locator("[data-w2-send]").evaluateAll((x) => x.map((b) => b.getAttribute("data-w2-send")).join())) === "merlin", await s2.innerText());
+      await look(p, shot, w);
+      const typed = await s2.locator("textarea").inputValue();
+      await sleep(800);
+      check(`${what}: nothing goes before the tap`, sentTo(k) === 1 && emails() === mail0, [sentTo(k), emails()]);
+      await s2.locator("[data-w2-send=merlin]").click();
+      await p.getByText(`${first} has your message.`).waitFor();
+      for (let i = 0; i < 40 && sentTo(k) < 2; i++) await sleep(250);
+      const c = kept().conversations.find((x) => x.id === `cv_jo_${k}`)!;
+      check(`${what}: the tap sends one Merlin message, and no email`, sentTo(k) === 2 && c.messages.at(-1)!.text === typed.trim() && emails() === mail0, [c.messages.at(-1), emails()]);
+      await p.getByRole("button", { name: "Back to Warm Paths" }).click();
+      await sheet(p).waitFor({ state: "detached" });
+    };
+    await find("juniper grid");
+    await p.locator(".w2-hits button").last().click();
+    await ready(p, "co");
+    const uma = p.locator(".w2-ppl li > .m-btn", { hasText: "Uma" });
+    check("a connected person who decides: the button says Message", (await uma.innerText()) === "Message Uma", await p.locator("[data-w2-view]").innerText());
+    await uma.click();
+    await goes("Message Uma", "uma", "Uma", "Message Uma about Juniper Grid.", "note-message-decider");
+    await home();
+    await find("Marcus");
+    await p.locator(".w2-hits button").first().click();
+    await ready(p, "person");
+    check("a connected person in a new job", /Connected on Merlin/.test(await p.locator("[data-w2-view]").innerText()), await p.locator("[data-w2-view]").innerText());
+    await p.getByRole("button", { name: "Say congrats" }).click();
+    await goes("Say congrats", "marcus", "Marcus", "Congratulate Marcus.", "note-congrats-merlin");
+    await p.context().close();
+    srv.stop();
+  }
+
+  /* off */
+  console.log("\nOff");
+  const off = await serve(3, {});
+  for (const w of sizes) {
+    const p = await open(off, "go", w);
+    await p.locator("main h1").first().waitFor();
+    await sleep(1500);
+    check(`RN_WARM2 off at ${w}: today's page, none of the new one`, (await p.locator("[data-w2-view], .w2").count()) === 0);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `off-today-${w}.png`), fullPage: true });
+    await p.context().close();
+  }
+  off.stop();
+  check("no page error anywhere", !problems.length, problems.slice(0, 5));
+  for (const [n, s] of Object.entries({ main, held, granted, off })) check(`${n}: no pass worked out at once on the server`, !/^COLD PASS /m.test(s.log()), /^COLD PASS .*/m.exec(s.log())?.[0]);
+} catch (e) {
+  failed++;
+  console.error(e);
+  if (SHOTS) for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: path.join(SHOTS, "zz-stopped.png") }).catch(() => {});
+} finally {
+  await browser.close();
+  for (const s of servers) s.kill();
+  fake.close();
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+}
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

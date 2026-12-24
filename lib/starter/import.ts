@@ -34,6 +34,7 @@ import { createHash } from "node:crypto";
 import { neverWhy } from "../clay/rules";
 import { nameKey } from "../personName";
 import { siteKey } from "../tableFields";
+import { tidyTitle } from "../titleTidy";
 import { tableInternals as T, type State } from "../table";
 import { personKey, searchKey, seatRank } from "./store";
 import { STARTER_BY, acceptEmail, acceptProfileEmail, emptyStarter, isFreeMail, profileLink, starterPersonId, type RejectWhy } from "./types";
@@ -192,7 +193,7 @@ export function importResults(data: Record<string, unknown>, nowIso?: string): P
           if (value && !s.values[`${id}.${field}`]) s.values[`${id}.${field}`] = { value, by: STARTER_BY, at: now, status: "live" };
         };
         put("name", name);
-        put("title", str(r.title, 120) || null);
+        put("title", tidyTitle(str(r.title, 120)) || null);
         put("relationship", "Decision maker");
         put("linkedin", profileLink(r.linkedin));
         out.added.newPeople++;

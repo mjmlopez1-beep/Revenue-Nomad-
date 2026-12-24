@@ -99,10 +99,11 @@ for (const k of KINDS) {
       for (const n of r.nodes.slice(1)) {
         const st = (seatsAt.get(co) ?? []).find((e) => fold(e.operator) === fold(n.label));
         if (n.at === "holds" && (!st || st.status === "Ended")) fault("6. a seat that ended shown as held now", `${at}: ${say(r)} ${n.sub}`);
+        if (n.at === "holds" && st && !st.status && !st.start && !st.end) fault("6. a seat with no dates shown as held now", `${at}: ${say(r)} ${n.sub}`);
       }
       if (i > 0 && r.links[0].none === undefined && v.routes[i - 1].links[0].none && r.src !== "fellow" && r.src !== "direct" && v.routes[i - 1].src !== "direct" && !v.routes[i - 1].wrote) fault("D. never in touch ranked above a real tie", `${at}: ${v.routes.map(say).join(" | ")}`);
       const seat = (seatsAt.get(co) ?? []).find((e) => fold(e.operator) === n1);
-      if (seat && r.between >= 1 && r.nodes[1].at === "holds" && PEER.has(seat.function) && r.src !== "direct") {
+      if (seat && r.between >= 1 && (r.nodes[1].at === "holds" || r.nodes[1].undated) && PEER.has(seat.function) && r.src !== "direct") {
         const text = [r.title, r.why, ...r.how, r.because, ...r.steps.flatMap((q: Any) => [q.title, q.detail, q.note?.subject, q.note?.body])].filter(Boolean).join(" ");
         const bad = THREAT.exec(text);
         if (bad) fault("4. a peer in the same or a neighbouring seat asked about their own client", `${at}: "${text.slice(Math.max(0, bad.index - 90), bad.index + 60)}"`);
