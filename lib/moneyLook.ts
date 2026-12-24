@@ -137,10 +137,13 @@ export function committedDay(l: Look, today: string): string | null {
   const steady = l.e.terms.filter((t) => t.kind !== "project");
   return committedTo(steady.some((t) => l.live.some((x) => x.id === t.id)) ? { ...l.e, terms: steady } : l.e, today);
 }
-/** The day a new term would start: the day after the locked time, or the next month of theirs that has not begun. */
+/** The day a new term would start: the day after the locked time, or the next month of theirs that has not begun. Over for a while: this month. */
 export function nextStart(l: Look, today: string): string {
   const t = l.pays[0];
-  if (!t) return l.projects.length ? plusDays(l.projects.map((p) => p.until ?? today).sort().pop()!, 1) : l.over ? plusDays(l.over, 1) : today;
+  if (!t) {
+    const after = l.projects.length ? plusDays(l.projects.map((p) => p.until ?? today).sort().pop()!, 1) : l.over ? plusDays(l.over, 1) : today;
+    return monthOf(after) < monthOf(today) ? `${monthOf(today)}-01` : after;
+  }
   const lock = lockEnd(t, today);
   if (lock) return plusDays(lock, 1);
   const now = monthOf(today);

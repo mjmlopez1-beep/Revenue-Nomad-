@@ -17,6 +17,9 @@
 import { monthOf, monthsApart, plusDays, sameDay, type AfterTerm, type MoneyHead, type PayKind } from "./money";
 import type { BookTerm, PlanChoice, TermField, WantNext } from "./moneyTypes";
 
+/** What Money keeps at most. Each is said in words the moment it is met (NO, at the end). */
+export const MONEY_LIMITS = { clients: 500, terms: 40, steps: 24, name: 120, share: 120, cents: 10_000_000_000, hours: 744, notice: 365, months: 120 };
+
 /* ---------- numbers ---------- */
 
 const group = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
@@ -168,7 +171,8 @@ export function gapWords(g: GapFacts, today: string): string {
   if (g.n === 1) return `In ${monthWord(g.month, today)} ${by}`;
   if (g.whole && g.end) return `From ${monthWord(g.month, today)} ${by}`;
   if (g.whole) return `From ${monthWord(g.month, today)} to ${monthWord(g.last, today)} ${by}`;
-  return `In ${monthsWord(g.n)} ${by}`;
+  // "In 6 months" would read as half a year from now.
+  return `In ${group(g.n)} of 12 months ${by}`;
 }
 
 export interface HeadFacts {
@@ -428,7 +432,7 @@ export function goalCard(g: GapFacts, today: string): string {
   const by = `You are ${g.upTo ? "up to " : ""}${missing(g.by)} short of your goal`;
   if (g.n === 1) return `${by} in ${monthWord(g.month, today)}.`;
   if (g.whole && g.end) return `${by} from ${monthWord(g.month, today)}.`;
-  return g.whole ? `${by} from ${monthWord(g.month, today)} to ${monthWord(g.last, today)}.` : `${by} in ${monthsWord(g.n)}.`;
+  return g.whole ? `${by} from ${monthWord(g.month, today)} to ${monthWord(g.last, today)}.` : `${by} in ${group(g.n)} of 12 months.`;
 }
 
 /* ---------- drafts: an SOW that was read, or what an app sent ---------- */
@@ -469,7 +473,7 @@ export const FORM: Record<TermField, string> = {
 export const FORM_MORE = { projectEnds: "Project ends", started: "Started", notSigned: "Not yet" };
 export const noticeWords = (t: Pick<BookTerm, "notice" | "unsure">): string => (t.unsure?.includes("notice") ? "Not sure" : t.notice ? daysWord(t.notice) : "None");
 export const earlyWords = (t: Pick<BookTerm, "early" | "earlyFrom" | "unsure">, today: string): string =>
-  t.unsure?.includes("early") ? "Not sure" : t.early === undefined ? "No" : `${t.early ? `With ${noticeOf(t.early)}` : "Any day"}${t.earlyFrom && t.earlyFrom > today ? `, from ${dayLong(t.earlyFrom, today)}` : ""}`;
+  t.unsure?.includes("early") ? "Yes, notice not known" : t.early === undefined ? "No" : `${t.early ? `With ${noticeOf(t.early)}` : "Any day"}${t.earlyFrom && t.earlyFrom > today ? `, from ${dayLong(t.earlyFrom, today)}` : ""}`;
 
 /* ---------- the forms ---------- */
 
@@ -675,7 +679,7 @@ export const SAY = {
 
 export const NO = {
   name: "Type the client's name or website.",
-  nameLong: "Type a shorter name, under 120 letters.",
+  nameLong: `Type a shorter name, up to ${MONEY_LIMITS.name} letters.`,
   amount: (name: string | null): string => (name ? `Type what ${said(name)} pays you, like $8,500.` : "Type the amount, like $8,500."),
   project: "Type what the whole project pays, like $15,000.",
   hour: "Type what an hour costs, like $250.",
@@ -684,23 +688,24 @@ export const NO = {
   tooMuch: "Type an amount under $100,000,000.",
   hours: "Type the hours in a usual month, like 25.",
   minHours: (n: number): string => `Type ${num(n)} or fewer: that is a usual month.`,
-  tooManyHours: "Type 744 hours or fewer: a month has no more.",
+  tooManyHours: `Type ${MONEY_LIMITS.hours} hours or fewer: a month has no more.`,
   day: "Pick a day, like March 31.",
   month: "Pick a month.",
   until: (start: string, today: string): string => `Pick a day after ${dayLong(start, today)}, the first day of work.`,
   projectEnds: "Pick the day the project ends.",
   months: "Type how many months, like 6.",
+  monthsLong: `Type ${MONEY_LIMITS.months} months or fewer.`,
   notice: "Type the notice in days, like 30.",
-  noticeLong: "Type 365 days or fewer.",
+  noticeLong: `Type ${MONEY_LIMITS.notice} days or fewer.`,
   every: "Pick how often they pay.",
   kind: "Pick how they pay: Retainer, Project or Hourly.",
   then: "Pick what happens after that day.",
   want: "Pick what you want next.",
   steps: "Pick a month for each new price.",
-  stepsMany: "Merlin keeps up to 24 price changes for one agreement.",
+  stepsMany: `Merlin keeps up to ${MONEY_LIMITS.steps} price changes for one agreement.`,
   stepsKind: "Only a retainer has price changes. Save the new price from its month.",
-  terms: "Merlin keeps up to 12 agreements for one client.",
-  clients: "Merlin keeps up to 500 clients. Remove one to add another.",
+  terms: `Merlin keeps up to ${MONEY_LIMITS.terms} agreements for one client.`,
+  clients: `Merlin keeps up to ${MONEY_LIMITS.clients} clients. Remove one to add another.`,
   client: "That client isn't on your list anymore.",
   term: "That agreement isn't on file anymore.",
   suggestion: "That suggestion is gone. Type the client's name.",
