@@ -24,7 +24,7 @@ import { MonthlyInviteCard, ScheduledCard } from "../admin2/MonthlyInvite";
 import { OLD_PARTS, OldCards, healthy, type MakeSlots, type SlotKey, type Slots } from "../admin2/Portal";
 import { Ic, type IconName } from "../ui3/icons";
 import { MarkIcon } from "../ui3/illustrations";
-import { AppsCard, InvitedCard, LinksCard } from "./Has3";
+import { AppsCard, InvitedCard, LinksCard, balanced, type Card } from "./Has3";
 import { PersonVisits, ProblemPage, ProductPage, StuckCard, TimeCard, UsesCard, VisitPage, stepsTaken, useVisits } from "./Steps3";
 import { day, nyWall, when } from "@/lib/nyTime";
 import { goTo, useHash } from "./place";
@@ -486,6 +486,22 @@ function PersonP({ id, now, steps, by }: { id: string; now: number; steps: boole
       <span className="a3-mut">{[at ? day(at) : "", off ? "removed since" : ""].filter(Boolean).join(", ")}</span>
     </li>
   );
+  const card = (k: Card) => (k === "uses" ? <UsesCard key={k} visits={visits.list} now={now} /> : k === "apps" ? <AppsCard key={k} apps={p.apps} /> : k === "links" ? <LinksCard key={k} p={p} by={by} now={now} /> : <InvitedCard key={k} p={p} by={by} now={now} />);
+  // Someone whose steps may not show yet has little to say: their steps go under their credits, so both columns end together.
+  const stepsCard = (
+    <article className="a3-card">
+      <Tab tone="moss">Steps taken</Tab>
+      {taken.done.length ? <ul className="a3-done">{taken.done.map((d) => step(d.key, d.at, true, d.off))}</ul> : <p>{`${f} has only signed up so far.`}</p>}
+      {taken.todo.length ? (
+        <details className="a3-what">
+          <summary>{`${plural(taken.todo.length, "step")} not taken`}</summary>
+          <ul className="a3-done">{taken.todo.map((k) => step(k, null, false))}</ul>
+        </details>
+      ) : null}
+      {p.open ? null : <What>{`${f}'s apps, connections, time in Merlin, pipeline, network and notes stay out of this list until Merlin may record their steps.`}</What>}
+    </article>
+  );
+  const { left, right } = balanced(p, taken.done.length, facts.length, visits.list, now);
   return (
     <>
       <section className="a3-pcard" data-a3-page={p.id}>
@@ -535,7 +551,7 @@ function PersonP({ id, now, steps, by }: { id: string; now: number; steps: boole
           ))}
         </ol>
       </section>
-      <section className="a3-c21">
+      <section className="a3-c21 a3-even">
         <div className="a3-stack">
           <article className="a3-card a3-story">
             <Tab tone={t.tone}>{t.tag}</Tab>
@@ -545,17 +561,8 @@ function PersonP({ id, now, steps, by }: { id: string; now: number; steps: boole
               <b>{nextFor(p.talk?.kind ?? null, p.stage, f)}</b>
             </div>
           </article>
-          <article className="a3-card">
-            <Tab tone="moss">Steps taken</Tab>
-            {taken.done.length ? <ul className="a3-done">{taken.done.map((d) => step(d.key, d.at, true, d.off))}</ul> : <p>{`${f} has only signed up so far.`}</p>}
-            {taken.todo.length ? (
-              <details className="a3-what">
-                <summary>{`${plural(taken.todo.length, "step")} not taken`}</summary>
-                <ul className="a3-done">{taken.todo.map((k) => step(k, null, false))}</ul>
-              </details>
-            ) : null}
-            {p.open ? null : <What>{`${f}'s apps, connections, time in Merlin, pipeline, network and notes stay out of this list until Merlin may record their steps.`}</What>}
-          </article>
+          {p.open ? stepsCard : null}
+          {left.map(card)}
         </div>
         <div className="a3-stack">
           <article className="a3-card a3-facts">
@@ -566,19 +573,11 @@ function PersonP({ id, now, steps, by }: { id: string; now: number; steps: boole
               </div>
             ))}
           </article>
+          {p.open ? null : stepsCard}
           <TimeCard time={visits.time} />
           <StuckCard id={p.id} visits={visits.list} now={now} />
+          {right.map(card)}
         </div>
-      </section>
-      {p.apps ? (
-        <section className="a3-c2">
-          <UsesCard visits={visits.list} now={now} />
-          <AppsCard apps={p.apps} />
-        </section>
-      ) : null}
-      <section className="a3-c2">
-        <LinksCard p={p} by={by} now={now} />
-        <InvitedCard p={p} by={by} now={now} />
       </section>
       <PersonVisits id={p.id} visits={visits.list} error={visits.error} now={now} />
     </>

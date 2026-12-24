@@ -8,9 +8,11 @@
 import type { ReactNode } from "react";
 import type { AppOn, Person, PersonPage } from "@/lib/admin3";
 import { day } from "@/lib/nyTime";
+import { usesOf, type Visit } from "@/lib/steps/words";
 import { BrandLogo } from "../../ui/BrandLogo";
 import { ServiceIcon } from "../../ui/ServiceIcon";
 import { Line, PersonRow, Tab, What, plural } from "./Portal3";
+import { stuckRows } from "./Steps3";
 
 const NAMES: Record<AppOn["key"], string> = { google: "Google", linkedin: "LinkedIn", csv: "Contacts file", slack: "Slack", granola: "Granola", clay: "Clay", agent: "Claude or ChatGPT" };
 const FILES: ReadonlySet<AppOn["key"]> = new Set(["linkedin", "csv"]);
@@ -25,8 +27,8 @@ export function AppsCard({ apps }: { apps: AppOn[] | null }) {
   const list = [...apps].sort((a, b) => Number(b.on) - Number(a.on) || Number(!!b.broken) - Number(!!a.broken));
   return (
     <article className="a3-card" data-a3-apps>
-      <Tab tone="moss">Connected</Tab>
-      <h2>{`${apps.filter((x) => x.on).length} of ${apps.length} connected.`}</h2>
+      <Tab tone="moss">Accounts and files</Tab>
+      <h2>{`${apps.filter((x) => x.on).length} of ${apps.length} set up.`}</h2>
       <ul className="a3-list">
         {list.map((x) => (
           <Line key={x.key} mark={logo(x)} title={nameOf(x)} sub={says(x)} />
@@ -38,6 +40,31 @@ export function AppsCard({ apps }: { apps: AppOn[] | null }) {
 }
 
 const SHOW = 5;
+export type Card = "uses" | "apps" | "links" | "invited";
+/**
+ * Which column each of these goes in, so neither ends far above the other: the next one always goes under the shorter column.
+ * Heights are counted in rows of a list; what little is left over, the last card of the shorter column takes (admin3.css).
+ */
+export function balanced(p: PersonPage, steps: number, facts: number, visits: Visit[] | null, now: number): { left: Card[]; right: Card[] } {
+  const HEAD = 3;
+  const list = (rows: number) => HEAD + Math.min(rows, SHOW) + (rows > SHOW ? 1 : 0);
+  const uses = visits?.length ? usesOf(visits).uses.length : 0;
+  const cards: [Card, number][] = [
+    ...(uses ? [["uses", HEAD + Math.min(uses, 6) + (uses > 6 ? 1 : 0)] as [Card, number]] : []),
+    ...(p.apps ? [["apps", HEAD + p.apps.length] as [Card, number]] : []),
+    ...(p.links ? [["links", list(p.links.named.length) + (p.links.more ? 1 : 0)] as [Card, number]] : []),
+    ["invited", list(p.invites.length) - 1],
+  ];
+  const did = 2.5 + steps * 0.6;
+  const tall = { left: 3 + (p.open ? did : 0), right: facts * 1.6 + (p.open ? 0 : did) + (visits?.length ? 3 + stuckRows(visits, now) : 0) };
+  const out = { left: [] as Card[], right: [] as Card[] };
+  for (const [k, rows] of cards) {
+    const to = tall.left <= tall.right ? "left" : "right";
+    out[to].push(k);
+    tall[to] += rows;
+  }
+  return out;
+}
 /** The first few, and the rest one tap away. */
 function Few({ rows }: { rows: ReactNode[] }) {
   return (
@@ -58,8 +85,8 @@ export function LinksCard({ p, by, now }: { p: PersonPage; by: Map<string, Perso
   const rows = p.links.named.flatMap((x) => ((q) => (q ? [<PersonRow key={x.id} p={q} now={now} line={`Connected ${day(x.at)}`} right={null} />] : []))(by.get(x.id)));
   return (
     <article className="a3-card" data-a3-links>
-      <Tab tone="moss">Connected with</Tab>
-      <h2>{n ? `Connected with ${plural(n, "fractional")} on Merlin.` : "Not connected with anyone on Merlin yet."}</h2>
+      <Tab tone="moss">Fractionals on Merlin</Tab>
+      <h2>{n ? `Connected with ${plural(n, "fractional")}.` : "No connections yet."}</h2>
       {rows.length ? <Few rows={rows} /> : null}
       {p.links.more ? <p className="a3-mut">{`${p.links.more} of them can't be named yet.`}</p> : null}
       <What>Members who said yes to Connect, or joined from an invite. Google and LinkedIn contacts are never here.</What>

@@ -345,3 +345,19 @@ a.a3-fx:hover b { text-decoration: underline; }
   .a3-prob .a3-faces { display: none; }
 }
 .a3-two { display: inline-flex; gap: 2px; }
+/* Time in Merlin: three figures side by side. */
+.a3-three { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 0; }
+.a3-three div { display: grid; gap: 4px; align-content: start; }
+.a3-three dd { margin: 0; font-size: 20px; line-height: 1.15; font-weight: 800; letter-spacing: -.018em; }
+/* One person's two columns end together: the last card of the shorter one takes what is left. */
+@media (min-width: 761px) {
+  .a3-even .a3-stack { display: flex; flex-direction: column; }
+  .a3-even .a3-stack>* { align-self: stretch; }
+  .a3-even .a3-stack>:last-child { flex: 1; align-content: start; }
+}
+/* On a phone: what happened first, then what they have. */
+@media (max-width: 760px) {
+  .a3-even { gap: 16px; }
+  .a3-even .a3-stack { display: contents; }
+  .a3-even [data-a3-uses], .a3-even [data-a3-apps], .a3-even [data-a3-links], .a3-even [data-a3-invited] { order: 1; }
+}

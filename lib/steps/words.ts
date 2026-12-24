@@ -39,8 +39,8 @@ export const ACT_WORDS: Record<Act, [string, string]> = {
   add_deal: ["Saved a company to the pipeline", "Saving a company"], move_deal: ["Moved a deal", "Moving a deal"], close_deal: ["Closed a deal", "Closing a deal"], remove_deal: ["Took a deal out", "Taking a deal out"], win_deal: ["Won a client", "Marking a win"], note_deal: ["Wrote a note on a deal", "Saving a deal's note"],
   value_deal: ["Put a value on a deal", "Saving a deal's value"], mark_sent: ["Marked a note as sent", "Marking a note as sent"], send_note: ["Sent a note", "Sending a note"], ask_intro: ["Asked for an introduction", "Asking for an introduction"], follow_up: ["Followed up", "Following up"],
   invite: ["Invited a fractional", "Inviting a fractional"], message: ["Sent a message", "Sending a message"], pass_lead: ["Passed on a lead", "Passing on a lead"], team_up: ["Teamed up", "Teaming up"], join_circle: ["Joined a circle", "Joining a circle"], answer_peer: ["Answered a fractional", "Answering a fractional"],
-  do_move: ["Did a move", "Marking a move done"], snooze_move: ["Put a move off", "Putting a move off"], tune_crystal: ["Tuned Crystal Ball", "Tuning Crystal Ball"], add_suggested: ["Added a suggested company", "Adding a suggested company"], make_plan: ["Made a plan to get in", "Making a plan to get in"],
-  save_profile: ["Saved their profile", "Saving a profile"], save_voice: ["Saved how they write", "Saving how they write"], change_settings: ["Changed a setting", "Changing a setting"], make_workflow: ["Made a workflow", "Saving a workflow"], agent_call: ["Asked Merlin from Claude or ChatGPT", "Asking from Claude or ChatGPT"],
+  do_move: ["Finished a Crystal Ball move", "Finishing a Crystal Ball move"], snooze_move: ["Put off a Crystal Ball move", "Putting off a Crystal Ball move"], tune_crystal: ["Tuned Crystal Ball", "Tuning Crystal Ball"], add_suggested: ["Added a suggested company", "Adding a suggested company"], make_plan: ["Made a plan to get in", "Making a plan to get in"],
+  save_profile: ["Saved their profile", "Saving a profile"], save_voice: ["Saved how they write", "Saving how they write"], change_settings: ["Changed a setting", "Changing a setting"], make_workflow: ["Made a workflow", "Saving a workflow"], agent_call: ["Asked from Claude or ChatGPT", "Asking from Claude or ChatGPT"],
 };
 export const WHAT_WORDS: Record<string, string> = { google: "Google", linkedin: "LinkedIn", contacts_file: "A contacts file", slack: "Slack", granola: "Granola", clay: "Clay" };
 export const WHY_WORDS: Record<string, string> = { refused: "Merlin said no", signed_out: "They were signed out", too_many: "Too many tries", denied: "They said no on the other app's page", expired: "The link was too old", unavailable: "The other app didn't answer", server: "Merlin broke" };
@@ -52,7 +52,7 @@ const FROM_WORDS: Record<string, string> = { crystal: "Crystal Ball", pipeline: 
 const own = <T>(o: Record<string, T>, k: unknown): T | undefined => (typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
 export const placeWords = (p: string): string => own(PLACE_WORDS, p) ?? "";
 export const cameWords = (v: Pick<Visit, "app" | "via">): string =>
-  v.app === "connector" ? "From Claude or ChatGPT" : [v.app === "phone" ? "Phone" : v.app === "computer" ? "Computer" : "", v.via ? own(VIA_WORDS, v.via) ?? "" : ""].filter(Boolean).join(", ").replace(/^[a-z]/, (c) => c.toUpperCase());
+  v.app === "connector" ? "" : [v.app === "phone" ? "Phone" : v.app === "computer" ? "Computer" : "", v.via ? own(VIA_WORDS, v.via) ?? "" : ""].filter(Boolean).join(", ").replace(/^[a-z]/, (c) => c.toUpperCase());
 
 /** What got in the way, as a fixed key: the same key for everyone it happened to. Null: nothing did. problemSql in read.ts says the same. */
 export function problemOf(r: Pick<StepRow, "name" | "place" | "data">): string | null {
@@ -131,7 +131,7 @@ export function visitWords(v: Pick<Visit, "rows" | "app">): string {
     const after = v.rows.filter((r) => r.at > stuck.r.at && r.name !== "page").length;
     return `${problemWords(key!).title}${n > 1 ? `, ${times(n)}` : ""}${after || v.app === "connector" ? "" : ", then left"}.`;
   }
-  if (v.app === "connector") return `Asked Merlin ${real.length === 1 ? "once" : times(real.length)}.`;
+  if (v.app === "connector") return `Asked from Claude or ChatGPT, ${real.length === 1 ? "once" : times(real.length)}.`;
   if (done.length) return `${[done[0], ...done.slice(1, 3).map(lower)].length > 1 ? list([done[0], ...done.slice(1, 3).map(lower)]) : done[0]}.`;
   const empty = v.rows.filter((r) => problemOf(r) === "search").length;
   if (empty) return `Searched${empty > 1 ? ` ${times(empty)}` : ""} and found nothing.`;

@@ -11,7 +11,7 @@ import { FEATURES, NEXT_WORDS, REASON_WORDS, cameWords, fixText, placeWords, pro
 import { Ic, type IconName } from "../ui3/icons";
 import { Bar, Chev, Face, Faces, Head, Line, PersonRow, Tab, What, asked, plural } from "./Portal3";
 import type { TimeIn } from "@/lib/steps/read";
-import { aboutWords, clock, day, dayKey, dayName, daysBefore, stepsFrom, visitTime, type Spent } from "@/lib/steps/clock";
+import { aboutWords, clock, timeWords, day, dayKey, dayName, daysBefore, stepsFrom, visitTime, type Spent } from "@/lib/steps/clock";
 
 /** How long a visit was, by the same count as Time in Merlin. Nothing when it can't be told. */
 const long = (v: Visit) => ((ms) => (ms ? aboutWords(ms) : ""))(visitTime(v));
@@ -69,9 +69,8 @@ export function dayStrip(visits: Visit[], now: number): { key: string; came: boo
   const first = [...came].sort()[0] ?? "";
   return Array.from({ length: DAYS }, (_, i) => daysBefore(dayKey(now), DAYS - 1 - i)).filter((k) => first && k >= first).map((key) => ({ key, came: came.has(key) }));
 }
-/** The days they came, and what got in their way. Nothing when there is nothing. */
-export function StuckCard({ id, visits, now }: { id: string; visits: Visit[] | null; now: number }) {
-  if (!visits?.length) return null;
+/** What got in their way, the most often first. */
+function stuckOf(visits: Visit[], now: number) {
   const by = new Map<string, { n: number; first: string; last: string; visit: string }>();
   for (const v of visits)
     for (const r of [...v.rows].reverse()) {
@@ -81,7 +80,14 @@ export function StuckCard({ id, visits, now }: { id: string; visits: Visit[] | n
       if (x) (x.n++, (x.first = r.at));
       else by.set(k, { n: 1, first: r.at, last: r.at, visit: v.id });
     }
-  const top = [...by].sort((a, b) => b[1].n - a[1].n).slice(0, 4);
+  return [...by].sort((a, b) => b[1].n - a[1].n).slice(0, 4);
+}
+/** How tall StuckCard is, in rows. */
+export const stuckRows = (visits: Visit[], now: number): number => ((n) => (n ? n + 1.5 : 0))(stuckOf(visits, now).length) + (dayStrip(visits, now).length > 2 ? 2 : 0);
+/** The days they came, and what got in their way. Nothing when there is nothing. */
+export function StuckCard({ id, visits, now }: { id: string; visits: Visit[] | null; now: number }) {
+  if (!visits?.length) return null;
+  const top = stuckOf(visits, now);
   const days = dayStrip(visits, now);
   const n = days.filter((d) => d.came).length;
   return (
@@ -113,19 +119,27 @@ export function StuckCard({ id, visits, now }: { id: string; visits: Visit[] | n
 const COUNTS = "Counts the time between one step and the next, up to 5 minutes each. A tab left open adds nothing past that. A visit with one step has no length to count. Time in Claude or ChatGPT isn't counted. Days are New York's, and a visit past midnight counts on the day it started.";
 /** "About 24 minutes", or why there is no number. Never 0 minutes. */
 const spent = (ms: number | null) => (ms === null ? "No visit" : ms ? aboutWords(ms) : "Too short to tell");
-const headline = (t: Spent, who: string) => (t.week ? `${who}${aboutWords(t.week).toLowerCase()} this week.` : t.month ? `${who}${aboutWords(t.month).toLowerCase()} this month.` : null);
+const figure = (ms: number | null) => (ms === null ? "None" : ms ? timeWords(ms).replace(/ minutes?$/, " min").replace("Under a minute", "Under 1 min") : "Too short");
+/** Today, this week and this month, side by side. The card's label says "about". */
+const Three = ({ t }: { t: Spent }) => (
+  <dl className="a3-three">
+    {([["Today", t.today], ["This week", t.week], ["This month", t.month]] as const).map(([k, ms]) => (
+      <div key={k}>
+        <dt className="a3-mut">{k}</dt>
+        <dd>{figure(ms)}</dd>
+      </div>
+    ))}
+  </dl>
+);
 /** One person's time in Merlin. */
 export function TimeCard({ time }: { time: TimeIn | null }) {
   if (!time?.since) return null;
+  const more = time.all && time.all !== time.month;
   return (
     <article className="a3-card" data-a3-time>
-      <Tab tone="moss">Time in Merlin</Tab>
-      <ul className="a3-list">
-        <Line title="Today" sub={spent(time.today)} />
-        <Line title="This week" sub={spent(time.week)} />
-        <Line title="This month" sub={spent(time.month)} />
-        <Line title={`Since ${day(time.since)}`} sub={spent(time.all ?? 0)} />
-      </ul>
+      <Tab tone="moss">Time in Merlin, about</Tab>
+      <Three t={time} />
+      {more ? <p className="a3-mut">{`${aboutWords(time.all!)} since ${day(time.since)}.`}</p> : null}
       <What>{COUNTS}</What>
     </article>
   );
@@ -295,7 +309,7 @@ export function ProductPage({ by, product: d, set, now, who }: { by: Map<string,
           </div>
           <ul className="a3-list a3-people">
             {list.map((p) => (
-              <PersonRow key={p.id} p={p} now={now} line={who[0] === "time" ? spent(d.time.who.find((x) => x.id === p.id)?.ms ?? 0) : undefined} />
+              <PersonRow key={p.id} p={p} now={now} line={who[0] === "time" ? spent(d.time.who.find((x) => x.id === p.id)?.ms ?? 0) : undefined} right={who[0] === "time" ? null : undefined} />
             ))}
           </ul>
         </div>
@@ -361,13 +375,10 @@ export function ProductPage({ by, product: d, set, now, who }: { by: Map<string,
       </article>
       {d.time.month !== null ? (
         <article className="a3-card" data-a3-time>
-          <Tab tone="moss">Time in Merlin</Tab>
-          <h2>{headline(d.time, "Everyone together: ") ?? "Visits this month were too short to tell."}</h2>
-          <ul className="a3-list">
-            <Line title="Today" sub={spent(d.time.today)} />
-            <Line href={d.time.who.length ? "#/f/time/week" : undefined} title="This week" sub={`${spent(d.time.week)}${d.time.who.length ? `, ${plural(d.time.who.length, "person", "people")}` : ""}`} />
-            <Line title="This month" sub={spent(d.time.month)} />
-          </ul>
+          <Tab tone="moss">Time in Merlin, about</Tab>
+          <h2>Everyone&apos;s time together.</h2>
+          <Three t={d.time} />
+          {d.time.who.length ? <a className="a3-more" href="#/f/time/week">{`See who, this week: ${d.time.who.length}`}</a> : null}
           <What>{COUNTS}</What>
         </article>
       ) : null}
