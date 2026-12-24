@@ -126,7 +126,7 @@ async function main() {
   await act("mem_unl", { type: "unlock", ...email });
   const c2 = await credits("mem_unl");
   const cyP = await person("mem_unl");
-  check("1 Cy unlocked the email for 1 credit and sees it", c2 === c1 - 1 && cyP?.cells.email?.s === "value" && cyP.cells.email.v === EMAIL, { c1, c2, cell: cyP?.cells.email });
+  check("1 Cy unlocked the email for 3 credits and sees it", c2 === c1 - 3 && cyP?.cells.email?.s === "value" && cyP.cells.email.v === EMAIL, { c1, c2, cell: cyP?.cells.email });
   check("1 the email Cy sees carries no confirm credit", cyP?.cells.email?.s === "value" && !cyP.cells.email.pay);
   const cyRef = await refused(act("mem_unl", { type: "verify", ...email }));
   check("1 unlock then confirm is refused for an email, in words", cyRef === W.CONTACT_SEEN_SAY.email, cyRef);

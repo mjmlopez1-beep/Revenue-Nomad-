@@ -532,6 +532,8 @@ export interface PeerRec {
   /** A member's public id, or a fractional record's id for someone not on Merlin yet. */
   id: string;
   memberId?: string;
+  /** A member's picture, the same one everywhere they show. */
+  pic?: import("./avatar").Pic;
   name: string;
   first: string;
   initials: string;
@@ -694,6 +696,52 @@ export interface PeersView {
    * never lists them as a row (fractionalsModel.ts withPeers).
    */
   unlisted?: string[];
+  /** Fractionals on Merlin the member is connected with, newest first: the Connected view of Fractionals. */
+  connected?: ConnectedRec[];
+  /** Members who asked to connect and wait for this member's answer, newest first. */
+  asks?: ConnectedPerson[];
+  /** Members this one asked who haven't said yes, newest first. A "Not now" is among them and nothing here tells it apart (lib/growCore.ts asksBy). */
+  asked?: ConnectedPerson[];
+}
+
+/**
+ * How a member came to be connected with someone (lib/paths/links.ts linksOf), said the way round it happened: a
+ * referral and a team-up are read from the referral or the team itself, an invite from who sent it.
+ */
+export type ConnectedWhy = "they-referred" | "you-referred" | "they-asked-team" | "you-asked-team" | "your-invite" | "their-invite" | "contacts" | "merlin";
+export function connectedLine(why: ConnectedWhy, first: string): string {
+  switch (why) {
+    case "they-referred":
+      return `${first} referred you a company`;
+    case "you-referred":
+      return `You referred ${first} a company`;
+    case "they-asked-team":
+      return `${first} asked you to team up`;
+    case "you-asked-team":
+      return `You asked ${first} to team up`;
+    case "your-invite":
+      return "Joined from your invite";
+    case "their-invite":
+      return "You joined from their invite";
+    case "contacts":
+      return "In each other's contacts";
+    default:
+      return "Connected on Merlin";
+  }
+}
+/** Someone on Merlin in the Connected view: named as other members see them. Never their contacts, email or phone. */
+export interface ConnectedPerson {
+  /** Their public member id. */
+  id: string;
+  name: string;
+  first: string;
+  title: string;
+  fn: string | null;
+  pic?: import("./avatar").Pic;
+}
+export interface ConnectedRec extends ConnectedPerson {
+  why: ConnectedWhy;
+  conversationId?: string;
 }
 
 /** GET ?peers=home: From your peers on Home. */

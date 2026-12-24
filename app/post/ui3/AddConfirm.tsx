@@ -12,6 +12,7 @@
  *                the button's label from the same total the sheet opens with (addThemLabel), so the two never drift.
  *   AddConfirm   the sheet (TradingPost renders it for AddOpts.who).
  */
+import { earnsOf } from "@/lib/priceWords";
 import { useId, useMemo, useState } from "react";
 import { RELATIONSHIPS } from "@/lib/tableFields";
 import { clayContactId } from "@/lib/clay/types";
@@ -19,7 +20,7 @@ import { IconCheck, useToast } from "../../ui/shared";
 import { Sheet, useUi } from "../ui";
 import { clayValueOf, useClay } from "../clayClient";
 import { SRC_WORDS, addThemLabel, addWhoOf, clayQuickAdd, confirmButton, confirmRequest, confirmRows, confirmTotal, rowEarn, sentRows, type AddWho, type EarnLabel, type AddWhoIn, type ConfirmField, type ConfirmRow } from "./addConfirmModel";
-import { earnMark } from "./personModel";
+import { creditsWord, earnMark } from "./personModel";
 import "./addConfirm.css";
 
 export type AddThemIn = AddWhoIn & { knownKey?: string | null };
@@ -138,7 +139,7 @@ export function AddConfirm({ who, onClose }: { who: AddWho; onClose: () => void 
                     <label className="ac-lbl" htmlFor={r.field === "relationship" ? undefined : fid}>
                       {LABEL[r.field]}
                     </label>
-                    {earn && <span className={`ac-plus num${r.on ? "" : " off"}`}>+1 credit</span>}
+                    {earn && <span className={`ac-plus num${r.on ? "" : " off"}`}>+{creditsWord(earnsOf(r.field))}</span>}
                   </span>
                   {r.field === "relationship" ? (
                     <div className="ac-chips" role="radiogroup" aria-label={LABEL.relationship}>

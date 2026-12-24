@@ -289,11 +289,25 @@ export async function inboxFor(token: string | null): Promise<InboxView | null> 
   if (!m) return null;
   // What Merlin sees now first (a reply in Gmail, a meeting, an introducer's answer), so the bell says it at once.
   const { ask } = await import("./data/ask");
-  const lines = async (at: typeof s) => inboxOf({ inbox: { [m.id]: await ask("notifications", { memberId: m.id }, at) } }, m.id);
+  const lines = async (at: typeof s) => connectedLines(inboxOf({ inbox: { [m.id]: await ask("notifications", { memberId: m.id }, at) } }, m.id), seed, at, m.id);
   if (!s.pipeline?.[m.id]) return lines(s);
   const { pipelineViewFor } = await import("./pipelineActions");
   const pipe = await pipelineViewFor(token).catch(() => null);
   return dealLines(await lines(await loadState()), pipe);
+}
+
+/** "You and Maya L. are connected now" (lib/connectAsk.ts) is kept with the short name, and says it here as every page does today: in full while the two are connected (lib/table.ts memberNameFor). */
+async function connectedLines(v: InboxView, seed: import("./table").Seed, s: import("./table").State, viewer: string): Promise<InboxView> {
+  if (!v.items.some((x) => x.id.startsWith("connect-yes:"))) return v;
+  const { tableInternals: T } = await import("./table");
+  const byPub = new Map([...T.memberIndex(seed, s).byId.keys()].map((id) => [T.pubId(id), id]));
+  return {
+    ...v,
+    items: v.items.map((x) => {
+      const id = x.id.startsWith("connect-yes:") ? byPub.get(x.id.slice(12)) : undefined;
+      return id ? { ...x, line: `You and ${T.memberNameById(seed, s, id, viewer)} are connected now` } : x;
+    }),
+  };
 }
 
 /** The deal lines in the member's own words, from their pipeline as it is now. One whose deal is gone is left out. */

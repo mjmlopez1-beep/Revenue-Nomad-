@@ -6,7 +6,7 @@
  *
  *   EmailInvite      "Pat's email" and Send invite, in the row. Enter sends. Merlin sends the invite with the member's own
  *                    link, by the rules every invite has (lib/grow.ts). A line under it says what happens to the address:
- *                    on Merlin's record, where other members can unlock it ("+1 credit" when one is really earned), or for this
+ *                    on Merlin's record, where other members can unlock it ("+3 credits" when one is really earned), or for this
  *                    invite only. An address of a member already on Merlin sends nothing and offers MemberConnect.
  *   MemberConnect    someone on Merlin already (owner, Dec 23, 2026: "just connect them on platform"): one tap asks
  *                    them, on Merlin only ("Request sent"), and their yes on Home connects the two. No message, no email.

@@ -1,0 +1,180 @@
+/* Community's Fractionals and Referrals (owner, Dec 23, 2026): Home's type, tabs and cards (homeLoop.css), one page. */
+
+/* The page's own button, at the right of the tabs over it (ViewBar.tsx, viewsAct.tsx). On a phone the page has it instead. */
+.ui3 .u3-views:has(.u3-views-act > *) { display: flex; align-items: center; gap: 12px; }
+.ui3 .u3-views-act { margin-left: auto; flex: none; }
+@media (max-width: 760px) { .ui3 .u3-views-act { display: none; } }
+
+.tp-app.ui3 .tp-main-page.lt.cmx { display: flex; flex-direction: column; align-items: stretch; gap: 24px; }
+.ui3 .cmx > * { flex: none; }
+.ui3 .cmx > .u3-views { margin-bottom: -4px; }
+.ui3 .cmx :is(h1, h2, h3, p, ul, ol) { margin: 0; padding: 0; }
+.ui3 .cmx :is(ul, ol) { list-style: none; }
+
+/* ---------- type ---------- */
+.ui3 .cmx .cmx-h1 { font: 800 var(--m-fs-40)/1.15 var(--m-f-display); letter-spacing: -0.02em; color: var(--m-ink); text-wrap: balance; outline: 0; }
+.ui3 .cmx .cmx-h2 { font: 800 var(--m-fs-28)/1.15 var(--m-f-display); letter-spacing: -0.015em; color: var(--m-ink); text-wrap: balance; }
+.ui3 .cmx .cmx-h3 { font: 700 var(--m-fs-20)/1.25 var(--m-f-text); letter-spacing: -0.01em; color: var(--m-ink); text-wrap: balance; }
+.ui3 .cmx .cmx-tab { display: inline-flex; align-items: center; align-self: flex-start; justify-self: start; height: 26px; padding: 0 10px; border-radius: 7px; background: var(--m-forest); color: #fbf9f4; font: 600 var(--m-fs-12)/1 var(--m-f-text); white-space: nowrap; }
+.ui3 .cmx .cmx-tab.gold { background: #7a540c; }
+.ui3 .cmx .cmx-tab.moss { background: #2f6149; }
+.ui3 .cmx .cmx-mut { font-size: var(--m-fs-14); line-height: 1.45; color: var(--m-muted); }
+
+.ui3 .cmx .cmx-hd { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; }
+.ui3 .cmx .cmx-hd .cmx-h1 { flex: 1 1 420px; }
+
+/* ---------- the search and the choices ---------- */
+.ui3 .cmx .cmx-find { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 18px; border: 1px solid var(--m-line-2); border-radius: 14px; background: var(--m-panel); }
+.ui3 .cmx .cmx-find:focus-within { border-color: var(--m-ink); box-shadow: 0 0 0 3px rgba(11, 29, 24, .08); }
+.ui3 .cmx .cmx-find > svg { flex: none; width: 18px; height: 18px; }
+.ui3 .cmx .cmx-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; box-shadow: none; background: none; font: 400 var(--m-fs-16)/1.4 var(--m-f-text); color: var(--m-ink); }
+.ui3 .cmx .cmx-find input::-webkit-search-cancel-button { display: none; }
+.ui3 .cmx .cmx-find-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -12px; border-radius: 10px; color: var(--m-muted); }
+.ui3 .cmx .cmx-find-x svg { width: 16px; height: 16px; }
+.ui3 .cmx-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.ui3 .cmx > .cmx-chips { margin-top: -10px; }
+.ui3 .cmx-chips::-webkit-scrollbar { display: none; }
+.ui3 .cmx-chips button { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--m-bone); color: var(--m-ink); font: 600 var(--m-fs-14)/1.2 var(--m-f-text); white-space: nowrap; }
+.ui3 .cmx-chips button:hover { background: var(--m-quiet-hover, var(--m-line)); }
+.ui3 .cmx-chips button[aria-pressed="true"] { background: var(--m-ink); color: #fff; }
+.ui3 .cmx-chips button:disabled { color: var(--m-muted); background: transparent; box-shadow: inset 0 0 0 1px var(--m-line); cursor: default; }
+.ui3 .cmx-chips.wrap { flex-wrap: wrap; overflow: visible; }
+.ui3 .cmx-fg { display: grid; gap: 10px; }
+.ui3 .cmx-fg + .cmx-fg { margin-top: 20px; }
+.ui3 .cmx-fg h3 { margin: 0; font: 700 var(--m-fs-16)/1.35 var(--m-f-text); color: var(--m-ink); }
+.ui3 .cmx .cmx-on { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: -10px; }
+.ui3 .cmx .cmx-on-heard { display: contents; }
+.ui3 .cmx .cmx-off { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 10px; background: #e9f3c2; color: #3d4a0c; font: 600 var(--m-fs-14)/1.2 var(--m-f-text); }
+.ui3 .cmx .cmx-off svg { width: 14px; height: 14px; }
+
+/* ---------- cards ---------- */
+.ui3 .cmx .cmx-card { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 22px; border: 1px solid var(--m-line); border-radius: 16px; background: var(--m-panel); }
+.ui3 .cmx .cmx-card.warm { background: linear-gradient(160deg, #fffdf6, #fcefd9); border-color: #eedfc2; }
+.ui3 .cmx .cmx-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ui3 .cmx .cmx-acts:empty { display: none; }
+.ui3 .cmx .cmx-doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.ui3 .cmx .cmx-doors[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ui3 .cmx .cmx-doors[data-n="1"] { grid-template-columns: minmax(0, 1fr); }
+/* Referral partners, opened: one, two or three fill the row at any width. */
+.ui3 .w3.cmx .cm-partners { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+.ui3 .cmx .cmx-doors > .cmx-card { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 14px; padding: 20px; }
+.ui3 .cmx .cmx-chain { display: flex; padding: 14px 4px; border-radius: 12px; background: var(--m-bg); }
+.ui3 .cmx .warm .cmx-chain { background: rgba(255, 255, 255, .7); }
+.ui3 .cmx-chain li { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0 2px; text-align: center; }
+.ui3 .cmx-chain li + li::before { content: ""; position: absolute; top: 21px; right: calc(50% + 28px); width: calc(100% - 56px); height: 2px; background: #c9b98f; }
+.ui3 .cmx-chain b { margin-top: 3px; font: 700 var(--m-fs-14)/1.3 var(--m-f-text); color: var(--m-ink); overflow-wrap: anywhere; }
+.ui3 .cmx-chain small { font: 500 var(--m-fs-12)/1.3 var(--m-f-text); color: var(--m-muted); overflow-wrap: anywhere; }
+.ui3 .cmx-chain .cmx-chain-co { display: flex; flex-direction: column; align-items: center; gap: 3px; color: inherit; text-decoration: none; }
+.ui3 .cmx-chain .cmx-chain-co:hover b { text-decoration: underline; }
+.ui3 .cmx .cmx-waiting { display: grid; gap: 16px; }
+.ui3 .cmx .cmx-ref { display: grid; grid-template-columns: minmax(0, 1fr) min(460px, 42%); align-items: center; gap: 18px 32px; padding: 28px; }
+.ui3 .cmx .cmx-ref-t { display: grid; gap: 14px; justify-items: start; }
+.ui3 .cmx .cmx-note { font-size: var(--m-fs-16); line-height: 1.45; color: var(--m-muted); overflow-wrap: anywhere; }
+
+/* A name or a card's fact opens the fractional's card. */
+.ui3 .cmx .cmx-open { display: inline; padding: 0; margin: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; color: inherit; text-align: left; text-wrap: inherit; cursor: pointer; }
+.ui3 .cmx .cmx-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- lists ---------- */
+.ui3 .cmx .cmx-sec { display: flex; flex-direction: column; gap: 14px; }
+.ui3 .cmx .cmx-list { overflow: hidden; border: 1px solid var(--m-line); border-radius: 16px; background: var(--m-panel); }
+.ui3 .cmx .cmx-list > li { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; gap: 4px 14px; align-items: center; min-height: 73px; padding: 14px 20px; border-top: 1px solid var(--m-line); }
+.ui3 .cmx .cmx-list > li:first-child { border-top: 0; }
+.ui3 .cmx .cmx-list.conn > li { grid-template-columns: 44px minmax(0, 1fr) auto; }
+.ui3 .cmx .cmx-who { min-width: 0; }
+.ui3 .cmx .cmx-who > :is(b, .cmx-open) { display: block; font: 700 var(--m-fs-16)/1.35 var(--m-f-text); color: var(--m-ink); overflow-wrap: anywhere; }
+.ui3 .cmx .cmx-who > span { display: block; font-size: var(--m-fs-14); line-height: 1.45; color: var(--m-muted); overflow-wrap: anywhere; }
+.ui3 .cmx .cmx-dot { font-style: normal; }
+.ui3 .cmx .cmx-pill { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: 99px; background: #e9f3c2; color: #3d4a0c; font: 600 var(--m-fs-12)/1.2 var(--m-f-text); white-space: nowrap; }
+.ui3 .cmx .cmx-pill.off { background: var(--m-bone); color: #4e5c56; }
+.ui3 .cmx .cmx-go { display: flex; justify-content: flex-end; }
+.ui3 .cmx .cmx-go:empty { display: none; }
+.ui3 .cmx .cmx-list .cmx-go > :is(.m-btn, .btn, .cn-sent) { min-width: 124px; }
+.ui3 .cmx .cmx-door .cmx-go > :is(.m-btn, .btn, .cn-sent) { width: 100%; }
+/* Connect and See who (ConnectInvite.tsx, FractionalsPage.tsx) in the page's own button. */
+.ui3 .cmx .cmx-go .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; min-height: 44px; padding: 0 24px; border: 0; border-radius: 12px; background: var(--m-quiet, var(--m-bone)); color: #0b1d18; box-shadow: none; font: 600 var(--m-fs-16)/1.2 var(--m-f-text); white-space: nowrap; }
+.ui3 .cmx .cmx-go .btn:hover { background: var(--m-quiet-hover, var(--m-line)); }
+.ui3 .cmx .cmx-door.first .cmx-go .btn:not(.cn-pill) { background: var(--m-action); color: var(--m-on-action); }
+.ui3 .cmx .two { display: flex; gap: 8px; }
+.ui3 .cmx .m-btn-ghost { color: var(--m-muted); font-size: var(--m-fs-14); }
+.ui3 .cmx .m-btn-ghost:hover { color: var(--m-ink); }
+.ui3 .cmx .cmx-sent { font-size: var(--m-fs-14); color: var(--m-muted); white-space: nowrap; }
+.ui3 .cmx .cmx-conn { display: grid; gap: 28px; }
+.ui3 .cmx .cmx-ic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: #dfe8e1; color: var(--m-ink); }
+.ui3 .cmx .cmx-ic svg { width: 20px; height: 20px; }
+.ui3 .cmx .cmx-in { grid-column: 1 / -1; padding-top: 14px; min-width: 0; }
+.ui3 .cmx .cmx-more { align-self: center; }
+.ui3 .cmx .cmx-foot { display: grid; gap: 12px; justify-items: start; }
+.ui3 .cmx .cmx-foot ul { display: grid; gap: 6px; }
+.ui3 .cmx .cmx-phone { display: none; }
+.ui3 .cmx .cmx-muted .fy-extra { margin: 0; }
+
+/* ---------- quiet shapes while it loads ---------- */
+.ui3 .cmx-bone { display: block; border-radius: 10px; background: var(--m-bone); }
+.ui3 .cmx-bone-line { width: 80%; }
+.ui3 .cmx-bone-h1 { display: inline-block; width: min(560px, 100%); height: 1.15em; vertical-align: top; }
+.ui3 .cmx .cmx-wait { display: grid; gap: 28px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ui3 .cmx-bone { animation: cmx-sh 1.2s linear infinite alternate; }
+  @keyframes cmx-sh { to { opacity: .45; } }
+}
+
+/* ---------- a fractional's card (Side), in the page's own buttons and type ---------- */
+.ui3 .w3 .cm3-side .fy-card-name { font: 800 var(--m-fs-28)/1.15 var(--m-f-display); letter-spacing: -0.015em; color: var(--m-ink); text-wrap: balance; }
+.ui3 .w3 .cm3-side .fy-card-title { font: 500 var(--m-fs-16)/1.4 var(--m-f-text); color: var(--m-ink); }
+.ui3 .w3 .cm3-side :is(.fy-sub, .fy-note, .fy-k) { font-size: var(--m-fs-14); line-height: 1.45; color: var(--m-muted); }
+.ui3 .w3 .cm3-side .fy-panel-bar strong { font: 700 var(--m-fs-16)/1.35 var(--m-f-text); }
+.ui3 .w3 .cm3-side .fy-panel-bar .wb-iconbtn { width: 44px; height: 44px; border-radius: 10px; }
+.ui3 .w3 .cm3-side .fy-pill { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border: 0; border-radius: 99px; background: var(--m-bone); color: #4e5c56; font: 600 var(--m-fs-12)/1.2 var(--m-f-text); }
+.ui3 .w3 .cm3-side .fy-pill-mint { background: #e9f3c2; color: #3d4a0c; }
+.ui3 .w3 .cm3-side :is(.fy-big, .fy-card-acts .btn, .fy-btn-line) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: auto; min-height: 44px; padding: 8px 20px; border: 0; border-radius: 12px; background: var(--m-quiet, var(--m-bone)); color: #0b1d18; box-shadow: none; font: 600 var(--m-fs-16)/1.2 var(--m-f-text); }
+.ui3 .w3 .cm3-side :is(.fy-big, .fy-card-acts .btn, .fy-btn-line):hover:not(:disabled) { background: var(--m-quiet-hover, var(--m-line)); }
+.ui3 .w3 .cm3-side :is(.fy-pine, .fy-card-acts .cn-btn) { background: var(--m-action) !important; color: var(--m-on-action) !important; }
+.ui3 .w3 .cm3-side :is(.fy-pine, .fy-card-acts .cn-btn):hover:not(:disabled) { background: var(--m-action-hover) !important; }
+.ui3 .w3 .cm3-side .fy-tags .cn-connected { min-height: 26px; height: 26px; padding: 0 10px; border-radius: 99px; font: 600 var(--m-fs-12)/1.2 var(--m-f-text); }
+.ui3 .w3 .cm3-side .fy-card-more { display: flex; flex-wrap: wrap; gap: 8px; }
+.ui3 .w3 .cm3-side .fy-card-more .fy-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px 0 0; font: 600 var(--m-fs-14)/1.2 var(--m-f-text); color: var(--m-ink); text-decoration: none; }
+.ui3 .w3 .cm3-side .fy-card-more .fy-link:hover { text-decoration: underline; }
+.ui3 .w3 .cm3-side .fy-cardtabs { display: flex; gap: 4px; padding: 4px; border: 0; border-radius: 16px; background: var(--m-bone); overflow-x: auto; }
+.ui3 .w3 .cm3-side .fy-cardtabs .wb-tab { flex: 1 0 auto; min-height: 44px; margin: 0; padding: 0 14px; border: 0; border-radius: 12px; background: none; color: var(--m-muted); box-shadow: none; font: 600 var(--m-fs-14)/1.2 var(--m-f-text); white-space: nowrap; }
+.ui3 .w3 .cm3-side .fy-cardtabs .wb-tab.on { background: var(--m-panel); color: var(--m-ink); box-shadow: var(--m-sh-1); }
+.ui3 .w3 .cm3-side .fy-cardtabs .wb-tab::after { display: none; }
+
+/* A small laptop with the menu open: the choices take a second line, and a company's name keeps its words whole. */
+@media (min-width: 761px) { .ui3 .cmx > .cmx-chips { flex-wrap: wrap; } }
+@media (min-width: 1001px) and (max-width: 1240px) { .ui3 .cmx .cmx-doors .cmx-chain { padding: 14px 0; } .ui3 .cmx .cmx-doors .cmx-chain li { padding: 0; } .ui3 .cmx .cmx-doors .cmx-chain b { font-size: var(--m-fs-12); } }
+@media (max-width: 1000px) {
+  .ui3 .cmx .cmx-doors, .ui3 .cmx .cmx-doors[data-n] { grid-template-columns: minmax(0, 1fr); }
+  .ui3 .cmx .cmx-doors > .cmx-card { display: flex; }
+  .ui3 .cmx .cmx-ref { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .tp-app.ui3 .tp-main-page.lt.cmx { gap: 18px; }
+  .ui3 .cmx .cmx-h1 { font-size: var(--m-fs-28); }
+  .ui3 .cmx .cmx-h2 { font-size: var(--m-fs-20); }
+  .ui3 .cmx .cmx-hd .cmx-h1 { flex-basis: 100%; }
+  .ui3 .cmx .cmx-hd .m-btn { width: 100%; }
+  /* The choices scroll to All filters: the edge fades while there is more, and the last one stops clear of the fade. */
+  .ui3 .cmx > .cmx-chips { margin-left: -16px; margin-right: -16px; padding: 4px 40px 4px 16px; margin-block: -14px -4px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+  .ui3 .cmx .cmx-ref { padding: 20px; }
+  /* 44px to tap, on the same line as before. */
+  .ui3 .cmx .cmx-open.cmx-open { display: block; min-width: 0; padding: 11px 0; margin: -11px 0; }
+  .ui3 .cmx .cmx-list > li { grid-template-columns: 44px minmax(0, 1fr) auto; padding: 14px; }
+  .ui3 .cmx .cmx-list > li > .cmx-pill { grid-column: 2; grid-row: 2; justify-self: start; }
+  .ui3 .cmx .cmx-list > li > .cmx-nopill { display: none; }
+  .ui3 .cmx .cmx-list > li > .cmx-go { grid-column: 3; grid-row: 1 / span 2; }
+  .ui3 .cmx .cmx-list .cmx-go > :is(.m-btn, .btn, .cn-sent), .ui3 .cmx .cmx-list .cn-sent > .btn { min-width: 0; padding: 0 14px; font-size: var(--m-fs-14); }
+  .ui3 .cmx .cmx-dot { display: none; }
+  .ui3 .cmx .cmx-who > span > .cmx-why { display: block; }
+  .ui3 .cmx .cmx-wide { display: none; }
+  .ui3 .cmx .cmx-phone { display: inline-flex; }
+  /* Connect and Not now have their own row under the person. */
+  .ui3 .cmx .cmx-list > li > .two { grid-column: 1 / -1; padding-top: 8px; }
+  .ui3 .cmx .two > .m-btn { flex: 1; }
+}
+/* The narrowest phones: a row's button goes under its words, so the words keep their width. */
+@media (max-width: 360px) {
+  .ui3 .cmx .cmx-list > li, .ui3 .cmx .cmx-list.conn > li { grid-template-columns: 44px minmax(0, 1fr); }
+  .ui3 .cmx .cmx-list > li > .cmx-go { grid-column: 2; grid-row: 3; justify-content: flex-start; }
+  .ui3 .cmx .cmx-list > li > .cmx-sent { grid-column: 2; }
+}

@@ -18,7 +18,7 @@ import { SENDER_DUTY } from "../lib/proposals/types";
 import { MAIN_SCOPES, SCOPE_GMAIL } from "../lib/google/config";
 import { GOOGLE_POLICY_URL, LIMITED_USE, ZONE_LINE } from "../app/privacy/Privacy";
 import { DISPUTE_COURTS, GOVERNING_LAW, PRO_LEAVES_OUT_SAY, SIGN_LINK_DAYS } from "../app/terms/Terms";
-import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_UPDATED, PRIVACY_UPDATED_WORDS, PRIVACY_VERSION, TERMS_VERSION } from "../app/legal/LegalShell";
+import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_UPDATED, PRIVACY_UPDATED_WORDS, PRIVACY_VERSION, TERMS_EFFECTIVE, TERMS_EFFECTIVE_WORDS, TERMS_VERSION } from "../app/legal/LegalShell";
 
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/+$/, "");
 const SUPPORT = process.env.SUPPORT_EMAIL || "";
@@ -162,12 +162,13 @@ async function main() {
   const tt = textOf(t.html);
   check("/terms answers 200", t.status === 200, t.status);
   check("its title and heading", /<title>Terms of Service · Merlin<\/title>/.test(t.html) && tt.includes("Terms of Service"));
-  check("the effective date and version", tb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && tt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && tt.includes(`Version ${TERMS_VERSION}`));
+  check("the effective date and version", tb.includes(`dateTime="${TERMS_EFFECTIVE}"`) && tt.includes(`Effective ${TERMS_EFFECTIVE_WORDS}`) && tt.includes(`Version ${TERMS_VERSION}`));
   // The Terms changed again for Close (reading activity and reminders, options, sealed PDFs, the member's own signature, contracts, Merlin's drafting by Anthropic, Granola): version 1.2, effective the same day.
   // Both documents share one effective date: Privacy 1.4 (Clay) moved it to November 25, 2026; the Terms stay 1.2.
   // Terms 1.3 (December 3, 2026): agent access is on Pro and Close (none on Free), and Close counts new proposals (15 a month, 3 in a trial, a pack of 10 for $15).
   // Privacy 1.7 moved the shared effective date to December 15, 2026; the Terms stay 1.3.
-  check("the Terms are 1.3, effective with Privacy 1.7 on December 15, 2026", TERMS_VERSION === "1.3" && LEGAL_EFFECTIVE === "2026-12-15" && LEGAL_EFFECTIVE_WORDS === "December 15, 2026" && tt.includes("Version 1.3") && !tt.includes("Version 1.2"));
+  // Terms 1.4 (December 24, 2026, its own day): an email or phone costs 3 credits and one added earns 3, and a company on Free is stated at its real price.
+  check("the Terms are 1.4, effective December 24, 2026; Privacy 1.7 keeps its own day", TERMS_VERSION === "1.4" && TERMS_EFFECTIVE === "2026-12-24" && TERMS_EFFECTIVE_WORDS === "December 24, 2026" && LEGAL_EFFECTIVE === "2026-12-15" && tt.includes("Version 1.4") && !tt.includes("Version 1.3") && /email or phone number costs 3 credits/.test(tt) && /opening a company costs 3 credits/.test(tt));
   check(
     ULTRA
       ? "Terms 1.3: agent access is not on Free, and the proposal count and pack are stated"

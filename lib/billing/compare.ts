@@ -7,6 +7,7 @@
  * adds the proposal they sign. Flat prices only: no fee on what a member wins, anywhere. The Terms
  * of Service (app/terms/Terms.tsx) draw Pro and Close from these too.
  */
+import { CONTACT_EARN, CONTACT_SAY } from "../priceWords";
 import { FEATURE_NAME } from "../radar/types";
 import { COMPANY_PRICE, OPEN_LINE, RATES_PRO, TRIAL_OPENS_DAILY } from "../tableFields";
 import { CLOSE_PROPOSALS, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TIER_NAME, WORKFLOW_PLAN } from "./rules";
@@ -36,7 +37,7 @@ export const PLANS = [
 export const PLAN_ROWS: [string, string, string, string][] = [
   // The same rule as OPEN_LINE, cell-sized.
   ["Companies, seats, rates and people", `Your first move each day, others ${COMPANY_PRICE} credits each with everything on it but rates`, "Everything opens, no credits, no daily cap", "Everything opens, no credits, no daily cap"],
-  ["Email and phone numbers", "1 credit each where one is on file, from fellow fractionals and Merlin's starter set", "1 credit each where one is on file, from fellow fractionals and Merlin's starter set", "1 credit each where one is on file, from fellow fractionals and Merlin's starter set"],
+  ["Email and phone numbers", `${CONTACT_SAY} each where one is on file, from fellow fractionals and Merlin's starter set`, `${CONTACT_SAY} each where one is on file, from fellow fractionals and Merlin's starter set`, `${CONTACT_SAY} each where one is on file, from fellow fractionals and Merlin's starter set`],
   ["Fellow fractionals", "Free", "Free", "Free"],
   ["Proposals and e-signature", "In your trial only", PRO_NO, "Every template, send and get signed, unlimited"],
   ["Merlin drafting and your own contracts", "In your trial only", PRO_NO, `${CLOSE_PROPOSALS} new proposals a month drafted from your calls, your own templates and contracts with signature fields`],
@@ -277,7 +278,7 @@ export function planCards(show: PlanShow = planShow()): PlanCard[] {
       year: 0,
       soon: false,
       allowance: "Your first move each day, free",
-      items: ["1 credit for each fact you add", `${FREE_SAVED_VIEWS} saved list, with a weekly email`, `${COMPANY_PRICE} credits opens a company, rates aside`],
+      items: [`1 credit for each fact you add, ${CONTACT_EARN} for an email or phone`, `${FREE_SAVED_VIEWS} saved list, with a weekly email`, `${COMPANY_PRICE} credits opens a company, rates aside`],
     },
     {
       key: "pro",
@@ -328,9 +329,9 @@ export function featureRows(show: PlanShow = planShow()): [string, FeatureCell, 
   return [
     ["Companies, seats, people", `First move each day, others ${COMPANY_PRICE} credits`, true, true],
     ["Seat and posted rates", false, true, true],
-    ["Email and phone numbers", "1 credit each, where added", "1 credit each, where added", "1 credit each, where added"],
+    ["Email and phone numbers", `${CONTACT_SAY} each, where added`, `${CONTACT_SAY} each, where added`, `${CONTACT_SAY} each, where added`],
     ["Credits each month", false, String(PRO_CREDITS), String(PRO_CREDITS)],
-    ["1 credit for each fact you add", true, true, true],
+    [`1 credit for each fact you add, ${CONTACT_EARN} for an email or phone`, true, true, true],
     ["Saved lists", String(FREE_SAVED_VIEWS), "Unlimited", "Unlimited"],
     ["Alerts as they happen", false, true, true],
     ["Slack", "Weekly roles", "Every alert", "Every alert"],

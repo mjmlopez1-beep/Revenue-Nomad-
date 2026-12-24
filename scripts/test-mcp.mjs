@@ -699,7 +699,7 @@ async function main() {
   const pvT = await tool(at, "unlock", { entity: "person", id: gPerson?.id, field: "title" });
   check("asking for the title prices the same one purchase", pvT.out?.would_spend === 1 && pvT.out.would_open === "the person's name and title" && (await A.view()).me.credits === before, pvT.out);
   const pvP = await tool(at, "unlock", { entity: "person", id: gPerson?.id, field: "everything" });
-  check("everything about the person costs 2: the name and title, and the email", pvP.out?.would_spend === 2 && (await A.view()).me.credits === before, pvP.out);
+  check("everything about the person costs 4: the name and title, and the email", pvP.out?.would_spend === 4 && (await A.view()).me.credits === before, pvP.out);
   const pvAll = await tool(at, "unlock", { entity: "company", id: coRow?.id, field: "everything" });
   check("unlock everything without confirm prices every purchase and spends nothing", pvAll.out?.would_spend >= 3 && (await A.view()).me.credits === before, pvAll.out);
   const done = await tool(at, "unlock", { entity: "person", id: gPerson?.id, field: "name", confirm: true });
@@ -710,7 +710,7 @@ async function main() {
   check("the title came with the name", done.out?.person?.title === personTitle && /name and title for 1 credit/.test(done.out?.message ?? ""), done.out?.message);
   const twiceT = await tool(at, "unlock", { entity: "person", id: gPerson.id, field: "title", confirm: true });
   check("the title is then free: unlocking it spends nothing", twiceT.out?.spent === 0 && (await A.view()).me.credits === before - 1, twiceT.out);
-  check("the email stays locked", done.out?.person?.email === "locked, 1 credit to unlock");
+  check("the email stays locked", done.out?.person?.email === "locked, 3 credits to unlock");
   const twice = await tool(at, "unlock", { entity: "person", id: gPerson.id, field: "name", confirm: true });
   check("unlocking what is already visible spends nothing", twice.out?.spent === 0 && (await A.view()).me.credits === before - 1, twice.out);
   /*

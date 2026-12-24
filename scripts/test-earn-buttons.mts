@@ -104,7 +104,9 @@ for (const [f, n] of users) {
 // Hiring now's redesign (owner-approved mockups, Dec 21, 2026) has no earn chip: its cards are short, and adding a fact
 // lives on the company page the drawer opens.
 check("Hiring now has no earn chip and no earn word", !/hn-earn|earnMark|data-earn/.test(src("app/post/hiring/HiringNow.tsx")));
-check("People's earn chip: a +1 credit coin, Add a person", /className="ppl-earn" data-earn="1 credit" aria-label="Add a person, plus 1 credit" onClick=\{\(\) => c\.openAdd\(\{ mode: "person" \}\)\}>\s*Add a person\n/.test(src("app/post/people/People.tsx")));
+check("People's earn chip: a +1 credit coin, Add a person", /<CreditButton earn=\{1\} aria-label="Add a person, plus 1 credit" onClick=\{\(\) => c\.openAdd\(\{ mode: "person" \}\)\}>\s*Add a person\n/.test(src("app/post/people/People.tsx")) && /className=\{`ppl-earn/.test(src("app/post/CreditButton.tsx")));
+// Owner, Dec 23, 2026: an email or phone's Unlock is Add a person's own button, its pill without the plus.
+check("a locked email or phone is the same component: a pill with its cost and no plus, then Unlock", /<CreditButton\s+cost=\{later \? null : CONTACT_PRICE\}/.test(src("app/post/ui.tsx")) && /\.ppl-earn\[data-cost\]::before \{\s*content: attr\(data-cost\);/.test(css) && /\.ppl-earn\[data-cost\]::before,\s*:is\([^)]*\)\[data-earn\]::before,/.test(css) && !/background|border|box-shadow|color: var\(--(earn|volt)/.test(src("app/post/contactUnlock.css").replace(/\/\*[\s\S]*?\*\//g, "").match(/\.cu-btn \{[^}]*\}/g)?.join("") ?? "background"));
 check("the coin fits +1 credit on one line", /\.tp-plus1 \{[^}]*padding: 0 7px;[^}]*white-space: nowrap;/.test(css));
 check("the add-their-email button is the earn chip in the new design", /className=\{btn\.startsWith\("m-btn"\) \? "m-give" : btn\}/.test(src("app/post/NoEmail.tsx")));
 

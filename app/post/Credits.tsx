@@ -8,6 +8,7 @@
  * On phones a returning member comes for the history, so it follows the balance, and the
  * rules fold into one closed "How credits work".
  */
+import { LOW_CREDITS } from "@/lib/priceWords";
 import { SignatureSettings } from "./MySignature";
 import { useEffect, useRef, useState } from "react";
 import type { LedgerRow, View } from "@/lib/tableTypes";
@@ -323,8 +324,8 @@ export function MyCredits({ view, refresh, onUseInClaude, onNotifications }: { v
   const tiles = (
     <div className="stats cr-stats">
       <div className="cr-stat cr-balance">
-        <Stat n={<span className={me.credits <= 3 ? "cr-low" : undefined}>{me.credits}</span>} label={me.credits === 1 ? "Credit to spend" : "Credits to spend"} />
-        {me.credits <= 3 && !owed && <div className="cr-stat-sub">{capped ? `You can earn again ${atTime(me.earnResetsAt)}.` : "Add a fact you know and you earn one."}</div>}
+        <Stat n={<span className={me.credits <= LOW_CREDITS ? "cr-low" : undefined}>{me.credits}</span>} label={me.credits === 1 ? "Credit to spend" : "Credits to spend"} />
+        {me.credits <= LOW_CREDITS && !owed && <div className="cr-stat-sub">{capped ? `You can earn again ${atTime(me.earnResetsAt)}.` : "Add a fact you know and you earn one."}</div>}
         {freeCompanyNow(me) && <div className="cr-stat-sub">Plus {freeTodayWords(me)}: {me.proOpens ? "they open for no credits" : "unlock one company for no credits"}.</div>}
         {me.crystal === "one" && <div className="cr-stat-sub">Plus {CRYSTAL_FREE_TODAY}, with all but rates, emails and phones.</div>}
         {!!me.pending && <div className="cr-stat-sub">+{me.pending} when confirmed: facts on a seat of yours at a company new to Merlin.</div>}

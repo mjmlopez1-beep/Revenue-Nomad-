@@ -951,14 +951,15 @@ export function LockPill({
 }
 
 /**
- * A missing fact. Adding it earns 1 credit (no badge once today's earning cap is reached).
+ * A missing fact. Adding it earns 1 credit, or `earn` credits (no badge once today's earning cap is reached).
  * `what` names the fact for screen readers ("the HQ"): "Add the HQ. Earns 1 credit."
  */
-export function AddPill({ onAdd, label = "Add", earn = true, what }: { onAdd: () => void; label?: string; earn?: boolean; what?: string }) {
+export function AddPill({ onAdd, label = "Add", earn = true, what }: { onAdd: () => void; label?: string; earn?: boolean | number; what?: string }) {
+  const n = earn === true ? 1 : earn || 0;
   return (
-    <button type="button" className="add" aria-label={what ? `Add ${what}.${earn ? " Earns 1 credit." : ""}` : undefined} onClick={(e) => (e.stopPropagation(), onAdd())}>
+    <button type="button" className="add" aria-label={what ? `Add ${what}.${n ? ` Earns ${n} ${n === 1 ? "credit" : "credits"}.` : ""}` : undefined} onClick={(e) => (e.stopPropagation(), onAdd())}>
       + {label}
-      {earn && <span className="plus1">+1</span>}
+      {n > 0 && <span className="plus1">+{n}</span>}
     </button>
   );
 }
@@ -1033,4 +1034,4 @@ export const ALREADY_OPEN = "That's already unlocked for you, maybe on another d
  * unlocked elsewhere (alreadyOpen). A calm notice, never a red toast.
  */
 export const calmRefusal = (msg: string) =>
-  /^You've unlocked \d+ facts today|^You've reached today's unlock limit|^You can unlock \d+ more today/.test(msg) || alreadyOpen(msg) || msg === ALREADY_OPEN;
+  /^An email or phone is \d+ credits now|^You've unlocked \d+ facts today|^You've reached today's unlock limit|^You can unlock \d+ more today/.test(msg) || alreadyOpen(msg) || msg === ALREADY_OPEN;

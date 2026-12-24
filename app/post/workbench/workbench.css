@@ -399,6 +399,17 @@
   padding-left: 0 !important;
   padding-right: 0 !important;
 }
+/* The tick box and the row number keep their room when the columns fill the table: padding, since a col's width alone gives way. */
+.wb-th-check,
+.wb-td-check {
+  padding-left: 10px !important;
+  padding-right: 10px !important;
+}
+.wb-th-n,
+.wb-td-n {
+  padding-left: 6px !important;
+  padding-right: 6px !important;
+}
 .wb-th-add {
   padding: 0 !important;
   border-right: 0 !important;

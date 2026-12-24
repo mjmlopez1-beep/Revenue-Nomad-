@@ -19,6 +19,7 @@
  * undo. Once it went, the server does what Mark as sent does (`sendAs.effect`), and the page's
  * own follow-on runs (`sendAs.onGmailSent`). Off: the sheet is exactly as before.
  */
+import { CONTACT_SAY } from "@/lib/priceWords";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDraftedPing } from "./evidence/useDrafted";
 import type { Me } from "@/lib/tableTypes";
@@ -441,7 +442,7 @@ export function NoteSheet({
               ) : !to?.email && own && toAddr.trim().toLowerCase() === own.email.toLowerCase() ? (
                 <span className="mn-from">{RECIPIENT_WORDS[own.from]}</span>
               ) : !to?.email && buyer?.email === "locked" ? (
-                <span className="mn-from">{first}&apos;s email is on the record, 1 credit. Or type an address you have.</span>
+                <span className="mn-from">{first}&apos;s email is on the record, {CONTACT_SAY}. Or type an address you have.</span>
               ) : null}
             </>
           ) : !onMerlin || to?.email || ownEmail ? (

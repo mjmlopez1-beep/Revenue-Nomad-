@@ -8,14 +8,17 @@
 import type { ReactNode } from "react";
 import { Brand } from "../ui/shared";
 
-/** The day both documents took effect (ISO) and how it reads. Bump the versions with any change. */
+/** The day the Privacy Policy took effect (ISO) and how it reads. Bump the versions with any change. */
 export const LEGAL_EFFECTIVE = "2026-12-15";
 export const LEGAL_EFFECTIVE_WORDS = "December 15, 2026";
 export const PRIVACY_VERSION = "1.7";
 /** The day the Privacy Policy last had a line added that names something Merlin already does: shown beside its effective date. The version, what members agreed to, stays. */
 export const PRIVACY_UPDATED = "2026-12-23";
 export const PRIVACY_UPDATED_WORDS = "December 23, 2026";
-export const TERMS_VERSION = "1.3";
+/** The Terms changed on their own day: 1.4, the price of an email or phone. */
+export const TERMS_EFFECTIVE = "2026-12-24";
+export const TERMS_EFFECTIVE_WORDS = "December 24, 2026";
+export const TERMS_VERSION = "1.4";
 
 /** Where people write to Revenue Nomad: RN_SUPPORT_EMAIL, read when the page is served. Null when it isn't set. */
 export function supportAddress(): string | null {
@@ -38,7 +41,7 @@ export function ContactLine({ support, subject }: { support: string | null; subj
 
 export type Part = { id: string; title: string; body: ReactNode };
 
-export function LegalShell({ title, version, updated, intro, parts, other }: { title: string; version: string; /** The day a line was last added, after the effective date. */ updated?: { day: string; words: string }; intro: ReactNode; parts: Part[]; other: { href: string; label: string } }) {
+export function LegalShell({ title, version, effective, updated, intro, parts, other }: { title: string; version: string; /** Its own effective day; without it, the shared one. */ effective?: { day: string; words: string }; /** The day a line was last added, after the effective date. */ updated?: { day: string; words: string }; intro: ReactNode; parts: Part[]; other: { href: string; label: string } }) {
   return (
     <div className="cl">
       <header className="cl-top">
@@ -50,7 +53,7 @@ export function LegalShell({ title, version, updated, intro, parts, other }: { t
         <article className="cl-card df-card lg-card">
           <h1 className="cl-h">{title}</h1>
           <p className="lg-meta">
-            Effective <time dateTime={LEGAL_EFFECTIVE}>{LEGAL_EFFECTIVE_WORDS}</time> · Version {version}
+            Effective <time dateTime={effective?.day ?? LEGAL_EFFECTIVE}>{effective?.words ?? LEGAL_EFFECTIVE_WORDS}</time> · Version {version}
             {updated ? (
               <>
                 {" "}

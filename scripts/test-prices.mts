@@ -108,8 +108,8 @@ async function main() {
   check("the same seat with the role free (SEAT_SCAN_ROLE_FREE true) shows the role", sFoundF.role === "Fractional Head of RevOps" && sFoundF.seat_holder === "Nobody named yet", sFoundF);
   const pUnseen = T.personOut(unseen);
   check("a person's name and title read as one purchase", pUnseen.name === T.LOCKED_PERSON && pUnseen.title === T.LOCKED_PERSON && pUnseen.relationship === "Decision maker", pUnseen);
-  check("their LinkedIn and email read 'opens after the name'", pUnseen.email === T.AFTER_NAME && pUnseen.linkedin === T.AFTER_NAME && /^opens after the name/.test(T.AFTER_NAME), pUnseen);
-  check("once the name and title show, the email is 1 credit", T.personOut(seen).email === T.LOCKED, T.personOut(seen));
+  check("their LinkedIn and email read 'opens after the name'", pUnseen.email === T.afterName("email") && pUnseen.linkedin === T.afterName("linkedin") && /^opens after the name.*this is 3 credits$/.test(T.afterName("email")), pUnseen);
+  check("once the name and title show, the email is 3 credits", T.personOut(seen).email === T.LOCKED_CONTACT && /3 credits/.test(T.LOCKED_CONTACT), T.personOut(seen));
   const sPast = T.seatOut(past, il, mv);
   // Fellow fractionals are free (PEERS_FREE): at a locked company who held a seat reads "free once the company is open".
   check("at a locked company, who held a seat and its role read 'free once the company is open'", sPast.seat_holder === T.AFTER_COMPANY_SEAT && sPast.role === T.AFTER_COMPANY_SEAT && /^free once the company is open/.test(T.AFTER_COMPANY_SEAT), sPast);
@@ -157,7 +157,7 @@ async function main() {
   check("so is their LinkedIn", /^Unlock their name and title first/.test(throws(() => plan("person", "p_unseen", "linkedin")) ?? ""));
   const title = plan("person", "p_unseen", "title");
   check("asking for the title buys the name and title together", title.items.length === 1 && title.what === "the person's name and title", title);
-  check("with the name showing, the email is 1 credit on its own", JSON.stringify(plan("person", "p_seen", "email").items) === JSON.stringify([{ entity: "contact", id: "p_seen", field: "email" }]));
+  check("with the name showing, the email is 3 credits on its own", JSON.stringify(plan("person", "p_seen", "email").items) === JSON.stringify([{ entity: "contact", id: "p_seen", field: "email" }]));
   const allUnseen = plan("person", "p_unseen", "everything");
   check("everything about a person buys the name and title once, then the rest", allUnseen.items.length === 3 && allUnseen.items.filter((t) => t.field === "name" || t.field === "title").length === 1, allUnseen.items);
   check("who held a seat at a locked company is refused: unlock the company first", /^Unlock the company first/.test(throws(() => plan("seat", "s_past", "seat_holder")) ?? "") && /^Unlock the company first/.test(throws(() => plan("seat", "s_past", "role")) ?? ""));
@@ -173,7 +173,7 @@ async function main() {
   check(
     "the instructions say fellow fractionals are free, a person's name, title and LinkedIn open with the company, email and phone keep their price after it",
     /Fellow fractionals are free on every plan/.test(INSTRUCTIONS) &&
-      /A person's name, title and LinkedIn open with their company\. Their email and phone are 1 credit each, only once the company is open\./.test(INSTRUCTIONS) &&
+      /A person's name, title and LinkedIn open with their company\. Their email and phone are 3 credits each, only once the company is open\./.test(INSTRUCTIONS) &&
       /At a locked company, its people, who held its seats, and every email and phone there open only after the company/.test(INSTRUCTIONS) &&
       INSTRUCTIONS.includes("Unlock this company first to get emails and phones.") &&
       /Facts are never sold one at a time on Free|never one at a time/.test(INSTRUCTIONS) &&
@@ -212,8 +212,8 @@ async function main() {
   check("no copy says a company shows again when its role closes", !/everyone sees the company again/.test(JSON.stringify(paid)) && !faqItems(5).some((q: unknown) => /everyone sees the company again|1 credit shows the company/.test(JSON.stringify(q))));
   const contact = row(paid, "contact");
   check(
-    "a contact's name, title and profile link open with the company; email and phone are its only purchases, 1 credit each (the landing page never names LinkedIn)",
-    contact.withCompany[0] === "Name and title" && contact.withCompany.includes("Profile link") && JSON.stringify(contact.locked) === JSON.stringify(["Email", "Phone"]) && contact.price === "1 credit each" && /1 credit each, where one is on file, once the company is open/.test(contact.note ?? "") && !/linkedin/i.test(JSON.stringify(paid)),
+    "a contact's name, title and profile link open with the company; email and phone are its only purchases, 3 credits each (the landing page never names LinkedIn)",
+    contact.withCompany[0] === "Name and title" && contact.withCompany.includes("Profile link") && JSON.stringify(contact.locked) === JSON.stringify(["Email", "Phone"]) && contact.price === "3 credits each" && /3 credits each, where one is on file, once the company is open/.test(contact.note ?? "") && !/linkedin/i.test(JSON.stringify(paid)),
     contact,
   );
   check("a locked company opens with who held each seat and its people", /who held each seat, end months, job postings and its people/.test(row(paid, "company").note ?? ""));
@@ -232,7 +232,7 @@ async function main() {
   check("Questions: Fractionals never costs a credit", /It never costs a credit/.test(fq.get("What is Fractionals?") ?? "") && !/costs 1 credit to see who they are/.test(fq.get("What is Fractionals?") ?? ""));
   check("Questions: no outcome-based price anywhere", ![...fq.values()].some((a) => /succes{2} fee|% of|percent of|per placement|when you win/i.test(a)));
   check("Questions: a seat's end month is free while it is going", /end month while the seat is still going/.test(fq.get("What does a seat cost to see?") ?? ""));
-  check("Questions: name, title and profile link open with the company, email and phone 1 credit each after it", /name, title and profile link open with the company\. Their email and phone are 1 credit each, where one is on file, once the company is open/.test(fq.get("What does a hiring contact cost?") ?? ""));
+  check("Questions: name, title and profile link open with the company, email and phone 3 credits each after it", /name, title and profile link open with the company\. Their email and phone are 3 credits each, where one is on file, once the company is open/.test(fq.get("What does a hiring contact cost?") ?? ""));
   check("Questions: no rates on Free", /On Free, rates are on Pro/.test(fq.get("What does a seat cost to see?") ?? "") && /never on Free/.test(fq.get("What happens to a rate I share?") ?? "") && !/spends 1 credit to see it/.test(fq.get("What happens to a rate I share?") ?? ""));
   check("the company's website and profile link open with its name, never on the free side", !co.free.includes("Website") && !co.free.includes("LinkedIn") && co.locked[0] === "Name and website", co.free);
   check("Questions: an open role's company opens with its people and who held its seats", /open the company with everything on it but emails and phones/.test(fq.get("What does an open role cost?") ?? "") && /its people and who held its seats/.test(fq.get("What does an open role cost?") ?? ""));
@@ -367,7 +367,7 @@ async function main() {
     check("the header pill reads the trial's one line", /trialPillWords\(me\)/.test(rd("app/post/TopBar.tsx")) && /planRuleLine\(me\)/.test(rd("app/post/TopBar.tsx")));
     check("'You start with' credits is never a paying member's rule", /onPaidPlan\(me\) \? \[\]/.test(rd("app/post/Credits.tsx")) && /onPaidPlan\(me\)\s*\? \[\]/.test(rd("app/post/credits/CreditsUsage.tsx")) && /me\.openAll\s*\? \{ n: "0"/.test(rd("app/post/credits/creditsModel.ts")));
     check("Granola says 'yours on the trial' on the trial only", /onTrial \? "Ultra, yours on the trial" : "Ultra"/.test(rd("app/post/settings/Connections.tsx")));
-    check("Add a person tells a paying member only their own price", /onPaidPlan\(ui\.me\) \? "Their email and phone cost 1 credit each to see\."/.test(rd("app/post/AddModal.tsx")));
+    check("Add a person tells a paying member only their own price", /onPaidPlan\(ui\.me\) \? `Their email and phone cost \$\{CONTACT_SAY\} each to see\.`/.test(rd("app/post/AddModal.tsx")));
     check("Settings' plan footnotes are each plan's own", !/foot="On Free a company costs 2 credits to open\. Pro opens everything; your trial/.test(rd("app/post/settings/SettingsPage.tsx")) && !/foot="Pro and Ultra alerts are yours on the trial\. On Free/.test(rd("app/post/settings/SettingsPage.tsx")));
     check("the meter never says 100% beside more credits than the month's: nothing spent reads as a count", /credits, none spent yet/.test(rd("app/post/credits/Meter.tsx")));
     check("Find's first note is each plan's own", !/On Pro and Ultra everything is open; your trial opens up to 40 a day free\./.test(rd("app/post/find/findModel.ts")));

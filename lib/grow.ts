@@ -1401,6 +1401,8 @@ function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
   const nudges: MapNudge[] = [...nudgeTargets(seed, s, me, nowMs)].map(([cid, t]) => ({ id: cid, first: t.name.split(" ")[0], co: T.pubId(t.co) }));
   const own = new Set([...T.memberOwnCompanyIds(seed, s, me.id)].map((x) => T.pubId(x)));
   const map = buildMap(frs, cos, own, L.counts.held, nowMs, nudges);
+  // The number the network strip shows opens Fractionals' Connected list (lib/peers.ts connectedOf): the same people, so nobody hidden or blocked is counted.
+  map.counts.fractionals = [...L.links.keys()].filter((id) => pairOk(seed, s, me.id, id)).length;
   const inviteRoom = Math.max(0, ONE_DAILY - madeToday((s.grow?.invites ?? []).filter((x) => !x.self), me.id, "one", nowMs));
   return { ...map, me: { name: me.name, initials: initialsOf(me.name) }, inviteRoom, sightShare: !!s.profiles[me.id]?.sightShare, ...(L.partial ? { partial: true } : {}) };
 }

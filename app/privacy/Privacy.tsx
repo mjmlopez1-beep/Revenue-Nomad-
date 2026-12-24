@@ -107,7 +107,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             <li>
               What your Clay finds, if you connect Clay: the work email your own Clay account found for a person, kept encrypted as your private contact data,
               with when. It is private to you until you add it: Merlin uses it for your own drafts, workflows and invites, and only when you tap Add to Merlin does it
-              go into the exchange, as a fact you added that earns a credit like any other. Nothing is added without your tap, and members can&apos;t export it. Your Clay access tokens are kept encrypted too, with the
+              go into the exchange, as a fact you added that earns credits like any other. Nothing is added without your tap, and members can&apos;t export it. Your Clay access tokens are kept encrypted too, with the
               masked name of your Clay workspace. Clay on Merlin stays off until Revenue Nomad switches it on.
             </li>
             <li>
@@ -409,8 +409,8 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             to every other member and to Claude, and takes you out of the Fractionals directory. Your seats and roles still count.
           </li>
           <li>
-            In the Fractionals directory, your first name and last initial until you choose. You can show your full name, seats and clients, or leave the directory, in Your
-            profile. You can also turn off Show me in Referral partners.
+            In the Fractionals directory, your first name and last initial until you choose. Members you&apos;re connected with see your full name, unless you hide it, leave the
+            directory or block them. You can show your full name, seats and clients to everyone, or leave the directory, in Your profile. You can also turn off Show me in Referral partners.
           </li>
           <li>Your messages, to the member you write to. A message you report goes to the admins on its own. They never read the rest of the conversation.</li>
           <li>Messaging on Merlin never shows your email address or phone number to the other member.</li>

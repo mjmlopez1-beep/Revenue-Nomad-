@@ -246,7 +246,7 @@ async function main() {
   const triB1 = company(tri, B1);
   check("opening it costs 0 credits", (await credits(TRI)) === c0, { before: c0, after: await credits(TRI) });
   check("and it is open to her: named, its website, LinkedIn page and open role's posting", !triB1.hidden && triB1.name === "Orbweaver Analytics" && triB1.cells.website?.s === "value" && triB1.cells.linkedin?.s === "value" && triB1.engagements.find((e) => e.cells.posting?.s === "value") !== undefined, triB1.cells);
-  check("the message says it opened, that email and phone still cost a credit, and how many are left today", /^Opened Orbweaver Analytics\. Free in your trial\. Emails and phone numbers are 1 credit each, where one is on file\./.test(r1.message) && r1.message.includes(t.proOpenLine(39)), r1.message);
+  check("the message says it opened, that email and phone still cost a credit, and how many are left today", /^Opened Orbweaver Analytics\. Free in your trial\. Emails and phone numbers are 3 credits each, where one is on file\./.test(r1.message) && r1.message.includes(t.proOpenLine(39)), r1.message);
   const triLines = await ledgerOf("mem_tri");
   check("the ledger has a 0-credit company open, why plan (kept apart from paid unlocks)", triLines.length === 1 && triLines[0].delta === 0 && triLines[0].reason === "unlock" && triLines[0].why === "plan" && triLines[0].ref === "c_ball1.identity" && !!(await t.loadState()).planOpens?.mem_tri?.c_ball1 && !(await t.loadState()).unlocks["c_ball1.identity"]?.includes("mem_tri"), triLines);
   check("the credit history says so", tri.ledger.some((l) => /^Opened free in your/.test(l.reason) && l.company === "Orbweaver Analytics"), tri.ledger);
@@ -260,13 +260,13 @@ async function main() {
   check("a person's name and title there show free in the trial", ceo.cells.name?.s === "value" && ceo.cells.title?.s === "value", ceo.cells);
   const c1 = await credits(TRI);
   await unlock(TRI, "contact", ceo.id, "email");
-  check("their email is 1 credit", (await credits(TRI)) === c1 - 1);
+  check("their email is 3 credits", (await credits(TRI)) === c1 - 3);
   check("who held each seat there shows free, with the role", triB1.engagements.filter((e) => e.cells.operator?.s !== "empty").every((e) => e.cells.operator?.s === "value" && !e.cells.operator.paid), triB1.engagements.map((e) => e.cells.operator));
-  check("opening it again opens nothing and spends nothing", /Nothing here is locked/.test((await refused(open(TRI, B1))) ?? "") && (await credits(TRI)) === c1 - 1);
+  check("opening it again opens nothing and spends nothing", /Nothing here is locked/.test((await refused(open(TRI, B1))) ?? "") && (await credits(TRI)) === c1 - 3);
   // In the trial any company opens in full, in Crystal Ball or not: a "from Crystal Ball" request for another company is just a trial open.
   const outOpen = await open(TRI, OUT);
   tri = await view(TRI);
-  check("a company outside her Crystal Ball opens the same way in the trial, 0 credits", !company(tri, OUT).hidden && tri.me!.credits === c1 - 1 && outOpen.message.includes(t.proOpenLine(38)), outOpen.message);
+  check("a company outside her Crystal Ball opens the same way in the trial, 0 credits", !company(tri, OUT).hidden && tri.me!.credits === c1 - 3 && outOpen.message.includes(t.proOpenLine(38)), outOpen.message);
   const othB2 = await open(OTH, B2);
   check("Quillmark opens for Oto from his Crystal Ball, in his trial", !company(await view(OTH), B2).hidden && othB2.message.includes(t.proOpenLine(39)), othB2.message);
   const o0 = await credits(OTH);
@@ -307,7 +307,7 @@ async function main() {
   free = await view(FREE);
   const fb1 = company(free, B1);
   check("the first full open of the day costs 0", free.me!.credits === f1, { before: f1, after: free.me!.credits });
-  check("its message says what it was, and what Pro does", /Opened Orbweaver Analytics free: your first move today\./.test(full.message) && /Everything on it is open but rates, emails and phones, 1 credit each/.test(full.message) && /Pro opens all 3 moves every morning\./.test(full.message), full.message);
+  check("its message says what it was, and what Pro does", /Opened Orbweaver Analytics free: your first move today\./.test(full.message) && /Everything on it is open but rates, emails and phones, 3 credits each/.test(full.message) && /Pro opens all 3 moves every morning\./.test(full.message), full.message);
   check("the company is hers: name, website, LinkedIn page", !fb1.hidden && fb1.name === "Orbweaver Analytics" && fb1.cells.website?.s === "value" && fb1.cells.linkedin?.s === "value", fb1.cells);
   const cellsOf = (c: Company) => [...c.engagements.map((e) => e.cells), ...peopleOf(c).map((p) => p.cells)];
   // No rates on Free, and emails and phones are 1 credit each (owner decisions, Dec 16, 2026).

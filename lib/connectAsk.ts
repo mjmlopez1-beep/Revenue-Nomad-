@@ -64,7 +64,7 @@ export async function connectAct(token: string | null, ask: boolean, pub: string
       g.connects = g.connects!.filter((x) => !(x.by === me.id && x.to === id));
       dropAskBell(s, me.id, T.pubId(id));
       dropAskBell(s, id, T.pubId(me.id));
-      bell(id, { id: `connect-yes:${T.pubId(me.id)}`, line: `You and ${T.memberNameById(seed, s, me.id, id)} are connected now`, href: `/?p=network&hi=${encodeURIComponent(T.pubId(me.id))}` });
+      bell(id, { id: `connect-yes:${T.pubId(me.id)}`, line: `You and ${T.memberNameById(seed, s, me.id, null)} are connected now`, href: `/?p=network&hi=${encodeURIComponent(T.pubId(me.id))}` });
       return { message: `You and ${first} are connected.`, connect: "connected" };
     }
     if (!mine) {
@@ -78,7 +78,7 @@ export async function connectAct(token: string | null, ask: boolean, pub: string
         delete had.off;
       } else {
         g.connects.push({ by: me.id, to: id, at: now });
-        bell(id, { id: askBellId(T.pubId(me.id)), line: `${T.memberNameById(seed, s, me.id, id)} wants to connect`, href: "/" });
+        bell(id, { id: askBellId(T.pubId(me.id)), line: `${T.memberNameById(seed, s, me.id, id)} wants to connect`, href: "/?p=peers&conn=1" });
       }
     }
     return { message: `${first} sees your request on Merlin.`, connect: "asked" };

@@ -10,7 +10,7 @@ import type { Action, Cell } from "@/lib/tableTypes";
 import { cleanValue, fieldDef, fixable, type Entity } from "@/lib/tableFields";
 import { AddPill, IconCheck, IconChevron, LockPill, fmtValue, val } from "../../../ui/shared";
 import { cellKey, shown, waitWords, type FactRef } from "../../model";
-import { Anchored, FactCell, FactValue, FieldInput, QuietLock, Sheet, ZeroCredits, shortLabel, useUi, type Ui } from "../../ui";
+import { Anchored, addEarns, contactSource, FactCell, FactValue, FieldInput, QuietLock, Sheet, ZeroCredits, shortLabel, useUi, type Ui } from "../../ui";
 import { sendSignal } from "../../ProOffer";
 import { websiteSourceWords } from "@/lib/leaders/types";
 import { OWNSITE_SAY } from "@/lib/ownsites/types";
@@ -38,7 +38,7 @@ export function AddFact({ t, label }: { t: FactRef; label?: string }) {
     );
   return (
     <span ref={ref} data-cell={k} className={ui.pulse === k ? "tp-pulse" : undefined}>
-      <AddPill label={label ?? (f ? shortLabel(f) : t.field)} earn={earnsNow(ui, env, t)} onAdd={() => ref.current && ui.edit(ref.current, t)} />
+      <AddPill label={label ?? (f ? shortLabel(f) : t.field)} earn={earnsNow(ui, env, t) && addEarns(ui.me, t)} onAdd={() => ref.current && ui.edit(ref.current, t)} />
     </span>
   );
 }
@@ -589,6 +589,9 @@ export function FieldRow({
   };
   const words = cell.s === "locked" ? waitWords(waits) : null;
   const value = words && waits ? <QuietLock words={words} tip={waits} /> : <FactCell t={t} cell={cell} render={render} noun={noun} />;
+  // Where a locked email or phone came from: small, under the label.
+  const src = words ? null : contactSource(t, cell);
+  const from = src ? <small className="cu-src">{src}</small> : null;
   if (env.touch) {
     const tap = f.tappable;
     const text = cell.s === "value" ? cell.v : "";
@@ -596,7 +599,10 @@ export function FieldRow({
     const ticked = cell.s === "value" && cell.ver > 0 && marksConfirmed(cell);
     return (
       <div className={`tp-frow${tap ? " tp-frow-tap" : ""}`} ref={rowRef}>
-        <span className="tp-frow-l">{label}</span>
+        <span className="tp-frow-l">
+          {label}
+          {from}
+        </span>
         <span className="tp-frow-v">
           {value}
           {note}
@@ -651,7 +657,10 @@ export function FieldRow({
   );
   return (
     <div className={`tp-frow${step ? " tp-frow-asking" : ""}`} ref={rowRef}>
-      <span className="tp-frow-l">{label}</span>
+      <span className="tp-frow-l">
+        {label}
+        {from}
+      </span>
       <span className="tp-frow-v">
         {value}
         {note}

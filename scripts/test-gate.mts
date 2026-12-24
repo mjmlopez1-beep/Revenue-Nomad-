@@ -95,10 +95,10 @@ console.log("\n2. Pro and the trial never read '1 credit' for what their plan op
     }
   check("the trial's words: 'Free to open on your trial'", planPrice(trial, "company").tag === "Free to open on your trial" && planPrice(trial, "fact").tag === "Free to open on your trial");
   check("Pro's words: 'Free on your plan'", planPrice(pro, "fact").tag === "Free on your plan" && planPrice(pro, "rate").tag === "Free on your plan");
-  check("only email and phone cost a credit on Pro and the trial", planPrice(pro, "contact").credits === 1 && planPrice(trial, "contact").credits === 1);
+  check("only email and phone cost a credit on Pro and the trial", planPrice(pro, "contact").credits === 3 && planPrice(trial, "contact").credits === 3);
   // Owner decision, Dec 16, 2026: on Free a company is COMPANY_PRICE (3) with everything on it; no fact on its own; no rates.
   check("Free pays for the company only: a fact opens with it, never 1 credit of its own", planPrice(free, "company").credits === COMPANY_PRICE && COMPANY_PRICE === 3 && planPrice(free, "fact").free && planPrice(free, "fact").credits === 0 && planPrice(free, "person").credits === 0 && planPrice(free, "fact", { companyOpen: false }).credits === COMPANY_PRICE && /Opens with the company \(3 credits\)/.test(planPrice(free, "fact", { companyOpen: false }).tag));
-  check("Free: email and phone 1 credit, and only once the company is open", planPrice(free, "contact").credits === 1 && planPrice(free, "contact", { companyOpen: false }).tag === "Unlock the company first");
+  check("Free: email and phone 3 credits, and only once the company is open", planPrice(free, "contact").credits === 3 && planPrice(free, "contact", { companyOpen: false }).tag === "Unlock the company first");
   check("Free: a rate reads 'Rates are on Pro', nothing to buy", planPrice(free, "rate").tag === "Rates are on Pro" && planPrice(free, "rate").credits === 0 && !planPrice(free, "rate").free && planPrice(pro, "rate").free && planPrice(trial, "rate").free);
   // Hiring now's drawer (redesign, Dec 21, 2026) names who decides only by count while a company is locked, and no price.
   check("Hiring now's drawer never prices who decides in credits", !/credit/i.test(code("app/post/hiring/HiringNow.tsx").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")));

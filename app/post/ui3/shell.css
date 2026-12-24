@@ -247,7 +247,14 @@ html body:has(.tp-app.ui3) .tp-sheet-wrap:has(.ms-over) { z-index: 130 !importan
 .ui3 .u3-views-back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--m-muted); font-size: var(--m-fs-14); font-weight: 600; text-decoration: none; }
 .ui3 .u3-views-back:hover { color: var(--m-ink); }
 .ui3 .u3-views-back svg { width: 16px; height: 16px; }
-@media (max-width: 760px) { .ui3 .u3-view { padding: 0 14px; } }
+.ui3 .u3-view { flex: none; }
+.ui3 .u3-view .m-badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; display: grid; place-items: center; background: #f2b63a; color: #0b1d18; font-size: var(--m-fs-12); font-weight: 700; line-height: 1; }
+@media (max-width: 760px) {
+  .ui3 .u3-view { padding: 0 14px; }
+  /* Four views fit across a phone. */
+  .ui3 .u3-views-l:has(.u3-view:nth-child(4)) { display: flex; gap: 0; justify-content: space-between; scrollbar-width: none; }
+  .ui3 .u3-views-l:has(.u3-view:nth-child(4)) .u3-view { padding: 0 8px; gap: 5px; }
+}
 
 /* The menu's size (owner, 2026-12-23: "Side Nav feels a little small for the size of the page"; the approved mockup).
    Up to 1,100px it is as it was. A laptop gets 280px with 18px words; 1,600px and wider gets 320px with 20px words, which

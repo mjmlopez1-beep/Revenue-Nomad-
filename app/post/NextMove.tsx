@@ -22,7 +22,7 @@ import { plural, store } from "./hooks";
 import { UiCtx } from "./ui";
 import "./seats.css";
 import { withCommas } from "@/lib/withCommas";
-import { COMPANY_SAY } from "@/lib/priceWords";
+import { COMPANY_SAY, LOW_CREDITS } from "@/lib/priceWords";
 
 export type MoveKind = "seats" | "roles" | "low";
 const KINDS: MoveKind[] = ["seats", "roles", "low"];
@@ -52,7 +52,7 @@ export function pickMove(me: Me, seats: { n: number; missing: number }, newRoles
   // Filling seats is only the next move while it still earns today.
   const canFill = seats.missing > 0 && earnRoom(me) > 0;
   if (canFill && me.added < 3 && !off.has("seats")) return "seats";
-  if (canFill && me.credits <= 3 && !off.has("low")) return "low";
+  if (canFill && me.credits <= LOW_CREDITS && !off.has("low")) return "low";
   // New roles cost a credit to see. At 0 the card would send the member somewhere they can't pay for: the credit line, with its way to earn, leads instead.
   if (newRoles > 0 && me.function && me.credits > 0 && !off.has("roles")) return "roles";
   return null;

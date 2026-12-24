@@ -312,7 +312,7 @@ async function main() {
     check("P2.6 a member's record and a locked record are never folded", cards.filter((r) => r.memberId).length === d.records.filter((r) => r.memberId).length && cards.filter((r) => r.locked).length === d.records.filter((r) => r.locked).length);
     const six = Array.from({ length: 6 }, (_, k) => ({ ...recOf(d, "e_pat_a")!, id: `f_six${k}`, seats: [{ id: `e_six${k}`, co: "c", now: k === 0 }], now: k === 0 ? 1 : 0, past: k === 0 ? 0 : 1 }));
     const one = FM.onePerPerson(six);
-    const cp = readFileSync(path.join(process.cwd(), "app/post/ui3/work/community/CommunityPage.tsx"), "utf8");
+    const cp = ["CommunityPage", "FractionalsView"].map((f) => readFileSync(path.join(process.cwd(), `app/post/ui3/work/community/${f}.tsx`), "utf8")).join("\n");
     check("P2.6 six seats under one name: one card, \"6 seats on file\"", one.length === 1 && one[0].seats.length === 6 && FM.seatsLine(one[0]) === "6 seats on file · 1 now" && /seatsLine\(/.test(cp) && /directoryRecords\(data\?\.records \?\? \[\]/.test(cp), FM.seatsLine(one[0]));
     // The counts come from the seats on the card, never a sum of each record's own counts (production audit 2026-12-07: every card read "3 seats on file, 3 now").
     check("P2.6 the folded card counts its own seats: 1 now, 5 past", one[0].now === 1 && one[0].past === 5, [one[0].now, one[0].past]);

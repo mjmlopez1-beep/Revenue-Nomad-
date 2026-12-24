@@ -676,7 +676,7 @@ console.log("\n8. In Chromium, at 1440 x 900 and as an iPhone 13");
       await bp.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
       check(`${label}: at zero credits the button keeps its label`, bShown && (await credits("m_broke")) === 0);
       await bu.first().click();
-      const wall = await bp.getByText("You're out of credits").first().waitFor({ state: "visible", timeout: 5000 }).then(() => true, () => false);
+      const wall = await bp.getByText("This company needs 3 credits").first().waitFor({ state: "visible", timeout: 5000 }).then(() => true, () => false);
       check(`${label}: at zero credits a tap opens the out-of-credits wall, and nothing is spent`, wall && (await credits("m_broke")) === 0);
       await bp.waitForTimeout(900);
       const box = await bp.locator(".tp-zero").first().boundingBox().catch(() => null);
