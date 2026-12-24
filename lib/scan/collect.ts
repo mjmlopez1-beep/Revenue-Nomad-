@@ -35,6 +35,7 @@ import * as greenhouse from "../crawler/sources/greenhouse";
 import * as fractionaljobs from "./sources/fractionaljobs";
 import * as findfractionaljobs from "./sources/findfractionaljobs";
 import * as freehire from "./sources/freehire";
+import { breathe } from "../stateCopy";
 import { bestPosting, cleanCompany, cleanTitle, companyDomain, companyKey, plain, posterKindOf, roleKey, sameRoleTitle } from "./clean";
 import { isDirectorPlus, isGtmFunction, keepsNonGtm } from "../seniority";
 import { classifyListing, repostCounts, REPOST_FUNCTIONS } from "../oppKind";
@@ -470,6 +471,8 @@ export function rolesFromRaw(raws: ScanRawJob[], now = Date.now(), max = MAX_ROL
 
 /* ---------- the scan ---------- */
 
+const SCREEN_SLICE_MS = 20;
+
 function errorText(e: unknown): string {
   if (!(e instanceof Error)) return String(e).slice(0, 200);
   if (e.name === "AbortError") return "Timed out";
@@ -505,12 +508,22 @@ export async function collectOpenRoles(
 
   const kept: ScanRole[] = [];
   const screenedOut: ScanScreenedOut[] = [];
-  const results: ScanSourceResult[] = settled.map((res, i) => {
+  const results: ScanSourceResult[] = [];
+  let since = performance.now();
+  for (const [i, res] of settled.entries()) {
     const source = sources[i].name;
-    if (res.status === "rejected") return { source, fetched: 0, matched: 0, error: errorText(res.reason) };
+    if (res.status === "rejected") {
+      results.push({ source, fetched: 0, matched: 0, error: errorText(res.reason) });
+      continue;
+    }
     const raws = Array.isArray(res.value) ? res.value : [];
     let matched = 0;
     for (const raw of raws) {
+      // Thousands of postings of a few pages each: the server's thread is given back every SCREEN_SLICE_MS (held for 7.7 seconds in one piece, Dec 24, 2026).
+      if (performance.now() - since >= SCREEN_SLICE_MS) {
+        await breathe();
+        since = performance.now();
+      }
       let out: ReturnType<typeof screenJob> | null = null;
       try {
         out = screenJob(raw, now);
@@ -522,8 +535,8 @@ export async function collectOpenRoles(
         matched++;
       } else if (out.skip === "full-time" && out.key) screenedOut.push({ key: out.key, url: String(raw.url ?? ""), source: String(raw.source || source) });
     }
-    return { source, fetched: raws.length, matched };
-  });
+    results.push({ source, fetched: raws.length, matched });
+  }
 
   const all = newestFirst(markReposts(dedupeRoles(kept)));
   return { roles: all.slice(0, opts.max ?? MAX_ROLES), all, sources: results, seenKeys: all.map((r) => r.key), screenedOut };

@@ -256,18 +256,20 @@ export async function purgeDue(nowMs = Date.now()): Promise<number> {
     const s0 = await loadState();
     const due = Object.entries(s0.closures ?? {}).filter(([, c]) => !c.purgedAt && Date.parse(c.purgeAt) <= nowMs).map(([id]) => id);
     if (!due.length) return 0;
-    const done = await T.mutate((s, seed) => {
-      const out: { memberId: string; googleTokens: string[]; documentIds: string[]; sendIds: string[] }[] = [];
-      for (const id of due) {
+    let done = 0;
+    // One account a change: each goes through the whole table, and several in one change held every page.
+    for (const id of due) {
+      const one = await T.mutate((s, seed) => {
         const c = s.closures?.[id];
-        if (!c || c.purgedAt || Date.parse(c.purgeAt) > nowMs) continue;
-        out.push(T.purgeMember(s, seed, id, new Date(nowMs).toISOString()));
-      }
-      return out;
-    });
-    await afterPurge(done);
-    if (done.length) console.log(`Deleted the personal data of ${done.length} account${done.length === 1 ? "" : "s"} closed ${CLOSURE_DAYS} days ago.`);
-    return done.length;
+        if (!c || c.purgedAt || Date.parse(c.purgeAt) > nowMs) return null;
+        return T.purgeMember(s, seed, id, new Date(nowMs).toISOString());
+      });
+      if (!one) continue;
+      await afterPurge([one]);
+      done++;
+    }
+    if (done) console.log(`Deleted the personal data of ${done} account${done === 1 ? "" : "s"} closed ${CLOSURE_DAYS} days ago.`);
+    return done;
   } catch (e) {
     console.error("account purge failed", e instanceof Error ? e.message : "error");
     return 0;

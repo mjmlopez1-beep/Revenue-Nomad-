@@ -89,7 +89,7 @@ const SYSTEM_BY = new Set(["seed", "scan", "website", WEBSITE_FOUND_BY]);
 export async function websiteTargets(nowIso?: string): Promise<WebsiteTarget[]> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
-  const g = T.graph(seed, s);
+  const g = await T.graphSliced(seed, s);
   const holders = holdersByCompany(s, g);
   const firms = T.firmsInReview(seed, s);
   const addedAt = new Map<string, string>();
@@ -127,19 +127,16 @@ export type WebsiteSaved = "high" | "medium" | "kept" | "none" | "failed";
  * Every company gets its status, so a restart carries on where this stopped. `run` is the run so far.
  */
 export const saveWebsites = viaWeb("saveWebsites", saveWebsitesHere);
-function saveWebsitesHere(outcomes: WebsiteOutcome[], run: WebsitesRunSummary | null, nowIso?: string): Promise<WebsiteSaved[]> {
+async function saveWebsitesHere(outcomes: WebsiteOutcome[], run: WebsitesRunSummary | null, nowIso?: string): Promise<WebsiteSaved[]> {
+  await T.warmSiteNames();
   return T.mutate((s, seed) => {
     const now = nowIso ?? new Date().toISOString();
+    // Read before the change writes anything: every website and LinkedIn page on file. This batch's own are kept beside them.
+    const g = T.readGraph(seed, s);
+    const onFile = T.sitesAndNames(seed, s);
     const w = (s.websites ??= { companies: {}, lastRun: null });
-    const g = T.graph(seed, s);
-    const sites = new Set<string>();
-    const pages = new Set<string>();
-    for (const c of g.companies.values()) {
-      const k = siteKey(T.live(c, s, "website"));
-      if (k) sites.add(k);
-      const l = T.live(c, s, "linkedin");
-      if (l) pages.add(l.toLowerCase());
-    }
+    const newSites = new Set<string>();
+    const newPages = new Set<string>();
     const out: WebsiteSaved[] = [];
     for (const o of outcomes) {
       const node = g.companies.get(o.companyId);
@@ -159,17 +156,17 @@ function saveWebsitesHere(outcomes: WebsiteOutcome[], run: WebsitesRunSummary | 
         continue;
       }
       const key = siteKey(o.domain);
-      if (!key || sites.has(key)) {
+      if (!key || onFile.site.has(key) || newSites.has(key)) {
         w.companies[node.id] = { s: "none", at: now, why: "on file for another company", ...counts };
         out.push("none");
         continue;
       }
       s.values[fkey(node.id, "website")] = { value: o.domain, by: WEBSITE_FOUND_BY, at: now, status: "live" };
-      sites.add(key);
+      newSites.add(key);
       let linkedin: string | undefined;
-      if (o.linkedin && !hasLinkedin(s, node) && !pages.has(o.linkedin.toLowerCase())) {
+      if (o.linkedin && !hasLinkedin(s, node) && !onFile.linkedin.has(o.linkedin.toLowerCase()) && !newPages.has(o.linkedin.toLowerCase())) {
         s.values[fkey(node.id, "linkedin")] = { value: o.linkedin, by: WEBSITE_FOUND_BY, at: now, status: "live" };
-        pages.add(o.linkedin.toLowerCase());
+        newPages.add(o.linkedin.toLowerCase());
         linkedin = o.linkedin;
       }
       w.companies[node.id] = { s: "found", at: now, domain: o.domain, confidence: o.confidence, ...(linkedin ? { linkedin } : {}), ...counts };
@@ -177,7 +174,7 @@ function saveWebsitesHere(outcomes: WebsiteOutcome[], run: WebsitesRunSummary | 
     }
     if (run) w.lastRun = { ...run };
     return out;
-  });
+  }, { graph: true });
 }
 
 /* ---------- the admin's list ---------- */

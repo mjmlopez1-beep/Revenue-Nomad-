@@ -65,6 +65,7 @@ import { markOrigin, originOf } from "./db/origin";
 import { ask, shadow } from "./data/ask";
 import { claimsOn, once, unclaim } from "./db/claims";
 import { siteDiff } from "./about/stack";
+import { readySelfDescribed } from "./about/synonyms";
 import { companyStory as companyStoryOf } from "./outreachStory";
 import { photoShows, picFor } from "./pictureCore";
 import type { SetupDraft } from "./setupDraft";
@@ -83,12 +84,12 @@ import { storageReportCached } from "./storage";
 import { emailEnabled, sendEmail, setMailBlock } from "./email";
 import { renderDigest } from "./digest";
 import { MAX_ROLES, collectOpenRoles, scanSources, type ScanSource } from "./scan/collect";
-import { removeScreenedOut } from "./scan/remove";
+import { paidBack, removeScreenedOut } from "./scan/remove";
 import { isBelowLead, isEntryLevel, keepsNonGtm } from "./seniority";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
-import { careersView, noteCareerRoles, type CareerRec, type RawRole } from "./read/careers";
+import { careersView, noteCareerRoles, readPosting, type CareerRec, type RawRole } from "./read/careers";
 import {
   ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, functionOf, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
   stripInvisible, tidy, picksOf, HIDDEN_COMPANY, COMPANY_NAME_MAX, FIND_MIN, FIND_HINT, FIND_NONE, RN_REVENUE, currentValue, standardIndustries, standardList, siteKey, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE,
@@ -6323,18 +6324,27 @@ function portfolioResolver(seed: Seed, s: State, nowIso: string): CoResolve {
     },
   };
 }
-/** The first company on file with each website and with each name (keyOfCompany). */
+/** The first company on file with each website (siteKey), with each name (keyOfCompany) and at each host. */
 interface SiteNames {
   site: Map<string, string>;
   name: Map<string, string>;
+  /** By the website's own host (hostOf): a career feed's domain. */
+  host: Map<string, string>;
+  /** Every LinkedIn page on file, in lower case. */
+  linkedin: Set<string>;
 }
 const siteNamesKept = new WeakMap<State, SiteNames & { g: Graph }>();
 function* siteNamesSteps(g: Graph, s: State): Generator<void, SiteNames> {
-  const out: SiteNames = { site: new Map(), name: new Map() };
+  const out: SiteNames = { site: new Map(), name: new Map(), host: new Map(), linkedin: new Set() };
   const due = graphDue();
   for (const c of g.companies.values()) {
-    const host = siteKey(live(c, s, "website"));
-    if (host && !out.site.has(host)) out.site.set(host, c.id);
+    const website = live(c, s, "website");
+    const site = siteKey(website);
+    if (site && !out.site.has(site)) out.site.set(site, c.id);
+    const host = hostOf(website);
+    if (host && !out.host.has(host)) out.host.set(host, c.id);
+    const linkedin = live(c, s, "linkedin");
+    if (linkedin) out.linkedin.add(linkedin.toLowerCase());
     const key = keyOfCompany(c.name);
     if (key && !out.name.has(key)) out.name.set(key, c.id);
     if (due()) yield;
@@ -6354,15 +6364,17 @@ function sitesAndNames(seed: Seed, s: State): SiteNames {
   return r.value;
 }
 
+/** The graph and the companies' websites and names, worked out in steps before a change, so it only looks them up. */
+async function warmSiteNames(): Promise<void> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const g = await viewGraphSliced(seed, s, breathe);
+  const steps = siteNamesKept.get(s)?.g === g ? null : siteNamesSteps(g, s);
+  while (steps && !steps.next().done) await breathe();
+}
+
 /** Keep one read of a firm's portfolio (lib/investors/run.ts). With the investor graph on, the co-investors its cards name too (`discovered`: new firms). */
 export async function saveInvestorRead(firmId: string, read: PortfolioRead, nowIso: string): Promise<{ added: number; gone: number; discovered?: number }> {
-  if (read.ok) {
-    // The graph and the companies' websites and names, worked out in steps now, so the change only looks them up.
-    const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-    const g = await viewGraphSliced(seed, s, breathe);
-    const steps = siteNamesKept.get(s)?.g === g ? null : siteNamesSteps(g, s);
-    while (steps && !steps.next().done) await breathe();
-  }
+  if (read.ok) await warmSiteNames();
   return mutate((s, seed) => {
     const kept = savePortfolioRead(s, firmId, read, nowIso, portfolioResolver(seed, s, nowIso));
     if (!investorGraphEnabled() || !read.ok) return kept;
@@ -14775,10 +14787,11 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   s.proposals = (s.proposals ?? []).filter((p) => p.memberId !== id);
   s.documents = (s.documents ?? []).filter((d) => d.memberId !== id);
   // Their credits and what they bought: their own history only.
-  s.ledger = s.ledger.filter((l) => l.memberId !== id);
+  // Long lists are read as they are (readOf), and written only where the member is in them: a draft of every line and fact held every page.
+  s.ledger = readOf(s.ledger).filter((l) => l.memberId !== id);
   s.held = s.held.filter((h) => h.memberId !== id);
-  for (const k of Object.keys(s.unlocks)) if (s.unlocks[k].includes(id)) s.unlocks[k] = s.unlocks[k].filter((x) => x !== id);
-  for (const k of Object.keys(s.verifications)) if (s.verifications[k].includes(id)) s.verifications[k] = s.verifications[k].filter((x) => x !== id);
+  for (const [k, who] of Object.entries(readOf(s.unlocks))) if (who.includes(id)) s.unlocks[k] = who.filter((x) => x !== id);
+  for (const [k, who] of Object.entries(readOf(s.verifications))) if (who.includes(id)) s.verifications[k] = who.filter((x) => x !== id);
   for (const r of Object.values(s.confirms ?? {})) if (r.win.includes(id)) r.win = r.win.filter((x) => x !== id);
   if (s.proves) s.proves = s.proves.filter((r) => r.memberId !== id);
   s.reportLog = s.reportLog.filter((r) => r.memberId !== id);
@@ -14819,11 +14832,11 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
     del(s.peers.seen);
   }
   // Facts and records they added to companies stay, attributed to nobody.
-  for (const v of Object.values(s.values)) {
-    if (v.by === id) v.by = FORMER_MEMBER;
-    if ((v as { memberId?: string }).memberId === id) delete (v as { memberId?: string }).memberId;
+  for (const [k, v] of Object.entries(readOf(s.values))) {
+    if (v.by === id) s.values[k].by = FORMER_MEMBER;
+    if ((v as { memberId?: string }).memberId === id) delete (s.values[k] as { memberId?: string }).memberId;
   }
-  for (const list of [s.companies, s.engagements, s.contacts] as { by: string }[][]) for (const x of list) if (x.by === id) x.by = FORMER_MEMBER;
+  for (const list of [s.companies, s.engagements, s.contacts] as { by: string }[][]) readOf(list).forEach((x, n) => x.by === id && (list[n].by = FORMER_MEMBER));
   // A company record they added that was folded into the same company on file (lib/companyMerge.ts): kept, attributed to nobody.
   forgetMergeMember(s.companyMerges, id, FORMER_MEMBER);
   for (const b of s.benchRates) if (b.by === id) b.by = FORMER_MEMBER;
@@ -15278,6 +15291,8 @@ export const tableInternals = {
   byRecord: (s: State, which: Keyed) => byRecord(s, which),
   // The investor graph (lib/investors/graph.ts): the firms behind a member's own seat companies, and the companies they share a backer with.
   historyFirmsOf, sisterCompaniesOf,
+  // In a save: the graph and the companies' websites and names, made in steps before it (warmSiteNames), read before it changes anything.
+  warmSiteNames, readGraph, sitesAndNames,
   // The same graph, built with the thread given back between its steps (a committed state's; a draft's is built whole), and that pause.
   graphSliced: (seed: Seed, s: State): Graph | Promise<Graph> => {
     const pause = pauseFor(s);
@@ -16730,11 +16745,52 @@ export async function applyScan(found: ScanCollectResult, nowIso?: string, maxNe
   void import("./radar").then((r) => r.afterRadarChange()).catch((e) => console.error("radar instant failed", e));
   return res;
 }
-function storeScan(found: ScanCollectResult, nowIso: string | undefined, maxNew: number): Promise<ScanApplyResult> {
-  return mutate((s, seed): ScanApplyResult => {
+async function storeScan(found: ScanCollectResult, nowIso: string | undefined, maxNew: number): Promise<ScanApplyResult> {
+  await warmSiteNames();
+  // Each listing's links as they are kept, read in steps before the change: a scan's boards and feeds list thousands.
+  const cleaned = new Map<string, string>();
+  /** A link too long to store whole loses its query string (tracking codes) rather than its end. */
+  const cleanUrl = (u: unknown): string => {
+    const raw = String(u ?? "").trim();
+    let v = cleaned.get(raw);
+    if (v === undefined) cleaned.set(raw, (v = cleanValue(fieldDef("engagement", "posting")!, raw).value ?? ""));
+    return v;
+  };
+  const linkKeys = new Map<string, string>();
+  const keyOfLink = (u: string): string => {
+    let k = linkKeys.get(u);
+    if (k === undefined) linkKeys.set(u, (k = urlKey(cleanUrl(u))));
+    return k;
+  };
+  const due = graphDue();
+  for (const x of (Array.isArray(found?.screenedOut) ? found.screenedOut : []).slice(0, 10_000)) if ((typeof x?.url === "string" && keyOfLink(x.url), due())) await breathe();
+  // What each listing says by itself, whatever is on file.
+  const read = (raw: ScanCollectResult["roles"][number]) => {
+    const company = squeeze(raw?.company, 80);
+    const title = squeeze(raw?.title, 120);
+    // Compared by key. A name or a title with no letter or digit has an empty key, which would match every other one.
+    const coKey = keyOfCompany(company);
+    const titleKey = textKey(title);
+    if (company.length < 2 || title.length < 2 || !coKey || !titleKey || company.toLowerCase() === HIDDEN_COMPANY.toLowerCase() || placeholderName(company)) return null;
+    /** Every link this role was listed under (the same role on two boards, see dedupeRoles), the shown one first. */
+    const links = keepLinks([raw.url, ...(Array.isArray(raw.urls) ? raw.urls.slice(0, 8) : [])].map(cleanUrl));
+    // A board's link to a host many companies share (a LinkedIn page) names no company by its host.
+    const domain = siteKey(raw.domain) === hostOf(raw.domain) ? hostOf(raw.domain) : null;
+    return { raw, company, title, coKey, titleKey, links, linkKeys: links.map(urlKey), domain, firm: companyFirm(company), fn: scanFunction(title, raw.function), keeps: keepsNonGtm(title, typeof raw.function === "string" ? raw.function : null) };
+  };
+  const listings: NonNullable<ReturnType<typeof read>>[] = [];
+  for (const raw of (Array.isArray(found?.roles) ? found.roles : []).slice(0, SCAN_MAX_ROLES)) {
+    const x = read(raw);
+    if (x) listings.push(x);
+    if (due()) await breathe();
+  }
+  const res = await mutate((s, seed): ScanApplyResult => {
     const now = iso(nowIso, new Date().toISOString());
     const nowMs = Date.parse(now);
-    const g = graph(seed, s);
+    // Every record on file, before anything below changes one: a graph of its own (seats and companies are added to it), and
+    // the companies by website and by name, both worked out in steps before the change.
+    const onFile = sitesAndNames(seed, s);
+    const g = takeSpare(seed, s) ?? graph(seed, s);
     keepSeedTracks(seed, s);
     const roles = s.scan.roles;
     const okBefore = lastOkOf(s.scan);
@@ -16748,16 +16804,17 @@ function storeScan(found: ScanCollectResult, nowIso: string | undefined, maxNew:
       keyOfEng.set(r.engagementId, k);
       for (const u of [r.url, ...(r.urls ?? [])]) if (u && !keyOfUrl.has(urlKey(u))) keyOfUrl.set(urlKey(u), k);
     }
-    const byHost = new Map<string, CompanyNode>();
-    const byName = new Map<string, CompanyNode>();
-    for (const c of g.companies.values()) {
-      const h = siteKey(live(c, s, "website"));
-      if (h && !byHost.has(h)) byHost.set(h, c);
-      const nk = keyOfCompany(c.name);
-      if (nk && !byName.has(nk)) byName.set(nk, c);
-    }
+    /** The companies this scan adds, or gives a website: met again after everything on file. */
+    const newHost = new Map<string, CompanyNode>();
+    const newName = new Map<string, CompanyNode>();
+    const byHost = (h: string) => g.companies.get(onFile.site.get(h) ?? "") ?? newHost.get(h);
+    const byName = (k: string) => g.companies.get(onFile.name.get(k) ?? "") ?? newName.get(k);
     const engsAt = new Map<string, EngNode[]>();
-    for (const e of g.engagements.values()) engsAt.set(e.companyId, [...(engsAt.get(e.companyId) ?? []), e]);
+    for (const e of g.engagements.values()) {
+      const l = engsAt.get(e.companyId);
+      if (l) l.push(e);
+      else engsAt.set(e.companyId, [e]);
+    }
 
     const def = (k: string) => fieldDef("engagement", k)!;
     const put = (id: string, field: string, value: string) => {
@@ -16772,41 +16829,28 @@ function storeScan(found: ScanCollectResult, nowIso: string | undefined, maxNew:
       const status = live(e, s, "status");
       return status ? status === "Open role" : e.source === "Demand scan";
     };
-    const trusted = trustOf(seed, s);
+    const trusted = trustOf(seed, readOf(s));
     /** The seat is taken by a claim that counts: a member picked themselves, on an account that counts. */
     const claimed = (engId: string) => selfHeld(s, engId) && trusted(s.values[fkey(engId, "operator")].memberId!);
 
     const seen = new Set<string>();
-    for (const raw of (Array.isArray(found?.roles) ? found.roles : []).slice(0, SCAN_MAX_ROLES)) {
-      const company = squeeze(raw?.company, 80);
-      const title = squeeze(raw?.title, 120);
-      // Compared by key. A name or a title with no letter or digit has an empty key, which would match every other one.
-      const coKey = keyOfCompany(company);
-      const titleKey = textKey(title);
-      if (company.length < 2 || title.length < 2 || !coKey || !titleKey || company.toLowerCase() === HIDDEN_COMPANY.toLowerCase() || placeholderName(company)) continue;
-      // A link too long to store whole loses its query string (tracking codes) rather than its end.
-      const cleanUrl = (u: unknown) => cleanValue(def("posting"), String(u ?? "").trim()).value ?? "";
-      /** Every link this role was listed under (the same role on two boards, see dedupeRoles), the shown one first. */
-      const links = keepLinks([raw.url, ...(Array.isArray(raw.urls) ? raw.urls.slice(0, 8) : [])].map(cleanUrl));
+    for (const { raw, company, title, coKey, titleKey, links, linkKeys: keys, domain, firm, fn, keeps } of listings) {
       let url = links[0] ?? "";
       const source = squeeze(raw.source, 60) || "scan";
       const key = squeeze(raw.key, 200) || `${coKey}:${titleKey}`;
-      // A board's link to a host many companies share (a LinkedIn page) names no company by its host.
-      const domain = siteKey(raw.domain) === hostOf(raw.domain) ? hostOf(raw.domain) : null;
-      let co = (domain ? byHost.get(domain) : undefined) ?? byName.get(coKey);
+      let co = (domain ? byHost(domain) : undefined) ?? byName(coKey);
       // A fractional firm, agency or marketplace posting a role is not a client (lib/firms.ts). The scan keeps the listing
       // under the poster with its kind (lib/oppKind.ts posterOf reads the same lists): it is never counted as a company
       // hiring, and counts as demand only when the posting names a client engagement.
-      if (companyFirm(company)) res.firms = (res.firms ?? 0) + 1;
+      if (firm) res.firms = (res.firms ?? 0) + 1;
       // The link to show: the company's own site or ATS before a board that copied it.
       const site = domain ?? (co ? hostOf(live(co, s, "website")) : null);
       url = bestPosting(links, site) ?? url;
 
       // The same posting: by its key, by any of its links, or the same title on a followed role at that company:
       // the same once arrangement words and tails are set aside (sameRoleTitle), in the same function, an open one first.
-      let k = roles[key] ? key : links.map((u) => keyOfUrl.get(urlKey(u))).find(Boolean);
+      let k = roles[key] ? key : keys.map((u) => keyOfUrl.get(u)).find(Boolean);
       if (!k && co) {
-        const fn = scanFunction(title, raw.function);
         const followed = (engsAt.get(co.id) ?? []).filter((e) => keyOfEng.has(e.id));
         const same =
           followed.find((e) => roleSlug(e) === titleKey) ??
@@ -16862,7 +16906,7 @@ function storeScan(found: ScanCollectResult, nowIso: string | undefined, maxNew:
       }
 
       // New to us. Outside GTM, only Director and above (lib/seniority.ts): a role below that is left out.
-      if (!keepsNonGtm(title, typeof raw.function === "string" ? raw.function : null)) {
+      if (!keeps) {
         res.belowBar = (res.belowBar ?? 0) + 1;
         continue;
       }
@@ -16876,12 +16920,12 @@ function storeScan(found: ScanCollectResult, nowIso: string | undefined, maxNew:
         s.companies.push({ id, name: company, by: "scan", at: now });
         co = { id, seedFields: { name: company }, name: company };
         g.companies.set(id, co);
-        byName.set(coKey, co);
+        newName.set(coKey, co);
         res.companiesAdded++;
       }
       if (domain && !valueOf(co, s, "website")) {
         put(co.id, "website", domain);
-        if (!byHost.has(domain)) byHost.set(domain, co);
+        if (!byHost(domain)) newHost.set(domain, co);
       }
       // An open role a member already added under this title becomes the followed one. Its status is
       // the scan's from now on (below), so the member who added it can't close it by editing that.
@@ -16902,7 +16946,7 @@ function storeScan(found: ScanCollectResult, nowIso: string | undefined, maxNew:
         if (clean) put(eng.id, field, clean);
       };
       fill("role", title);
-      fill("function", scanFunction(title, raw.function));
+      fill("function", fn);
       fill("type", raw.type && ENGAGEMENT_TYPES.includes(raw.type) ? raw.type : /\binterim\b/i.test(title) ? "Interim" : /\bfractional\b/i.test(title) ? "Fractional" : null);
       if (adopted) put(eng.id, "status", "Open role");
       else fill("status", "Open role");
@@ -16924,7 +16968,7 @@ function storeScan(found: ScanCollectResult, nowIso: string | undefined, maxNew:
     // So is an open role the scan added that is outside GTM and below Director (the seniority bar).
     const { removed, belowBar, refunded: refundedOnRemove } = removeScreenedOut(s, found?.screenedOut, {
       seen,
-      keyOfUrl: (u) => keyOfUrl.get(urlKey(cleanValue(def("posting"), u.trim()).value ?? "")),
+      keyOfUrl: (u) => keyOfUrl.get(keyOfLink(u)),
       engagementCompany: g.engagements,
       contactCompany: g.contacts,
       seedCompanies: new Set(seed.companies.map((c) => c.id)),
@@ -17010,14 +17054,15 @@ function storeScan(found: ScanCollectResult, nowIso: string | undefined, maxNew:
 
     refunded += refundClosed(s, closedNow, (companyId) => (engsAt.get(companyId) ?? []).some(openNow), now);
 
-    // Two followed roles that are one role listed twice (filed before the scan matched them) become one.
-    const merge = mergeDuplicateRoles(s, seed, now);
-
     s.scan.lastRunAt = now;
     s.scan.lastOkAt = clean.size ? now : okBefore;
     s.scan.sources = sources;
-    return { ...res, overCap, refunded, removed: removed.size, removedBelowBar: belowBar, ...(merge.merged ? { merged: merge.merged, mergeRefunds: merge.refunded } : {}) };
-  });
+    return { ...res, overCap, refunded, removed: removed.size, removedBelowBar: belowBar };
+  }, { graph: true, ownGraph: true });
+  // Two followed roles that are one role listed twice (filed before the scan matched them) become one. A change of its own,
+  // so neither holds the thread long; one a stop leaves undone is done as the server starts.
+  const merge = await mutate((s, seed) => mergeDuplicateRoles(s, seed, res.at));
+  return merge.merged ? { ...res, merged: merge.merged, mergeRefunds: merge.refunded } : res;
 }
 
 /** One window of the opportunity audit: listings first seen in it, by kind and by function. Counts only. */
@@ -17102,6 +17147,9 @@ function keepLinks(urls: (string | null | undefined)[]): string[] {
  */
 function refundClosed(s: State, closedNow: RoleTrack[], companyStillOpen: (companyId: string) => boolean, now: string): number {
   if (!closedNow.length) return 0;
+  /** The latest a role of each company was listed. */
+  const listed = new Map<string, string>();
+  for (const x of Object.values(readOf(s.scan.roles))) if (!(x.lastSeen <= (listed.get(x.companyId) ?? ""))) listed.set(x.companyId, x.lastSeen);
   const since = new Map<string, string>(); // ledger ref -> unlocks later than this are paid back
   for (const r of closedNow) {
     since.set(fkey(r.engagementId, "role"), r.lastSeen);
@@ -17110,23 +17158,26 @@ function refundClosed(s: State, closedNow: RoleTrack[], companyStillOpen: (compa
     // The company too, when this left it with no open role: it was bought while it looked like it was
     // hiring, and it wasn't. All of it comes back (COMPANY_PRICE), and the member still sees the company.
     if (companyStillOpen(r.companyId)) continue;
-    const last = Object.values(s.scan.roles).filter((x) => x.companyId === r.companyId).map((x) => x.lastSeen).sort().pop();
-    since.set(fkey(r.companyId, "identity"), last ?? r.lastSeen);
+    since.set(fkey(r.companyId, "identity"), listed.get(r.companyId) ?? r.lastSeen);
   }
   // A member who had bought both listings of one role was paid one back when they merged (mergeDuplicateRoles): that purchase is settled.
   const settled = new Map<string, number>();
-  for (const x of s.ledger) if (x.reason === "refund" && x.why === "duplicate") settled.set(`${x.memberId}|${x.ref}`, (settled.get(`${x.memberId}|${x.ref}`) ?? 0) + x.delta);
+  const lines = [...readOf(s.ledger)]; // read only: every line, with no draft made for each
+  const back = paidBack(lines);
+  for (const x of lines) if (x.reason === "refund" && x.why === "duplicate") settled.set(`${x.memberId}|${x.ref}`, (settled.get(`${x.memberId}|${x.ref}`) ?? 0) + x.delta);
   let refunded = 0;
-  for (const l of [...s.ledger]) {
+  for (const l of lines) {
     const from = l.reason === "unlock" ? since.get(l.ref) : undefined;
     if (from === undefined || l.at <= from || l.delta >= 0) continue;
-    if (s.ledger.some((x) => x.reason === "refund" && x.why !== "duplicate" && x.memberId === l.memberId && x.ref === l.ref && x.at >= l.at)) continue; // already paid back
+    if (back.since(l)) continue; // already paid back
     const left = settled.get(`${l.memberId}|${l.ref}`) ?? 0;
     if (left >= -l.delta) {
       settled.set(`${l.memberId}|${l.ref}`, left + l.delta);
       continue;
     }
-    s.ledger.push({ memberId: l.memberId, delta: -l.delta, reason: "refund", ref: l.ref, at: now, why: "closed" });
+    const line: LedgerEntry = { memberId: l.memberId, delta: -l.delta, reason: "refund", ref: l.ref, at: now, why: "closed" };
+    s.ledger.push(line);
+    back.add(line);
     refunded++;
   }
   return refunded;
@@ -17151,17 +17202,19 @@ function refundClosed(s: State, closedNow: RoleTrack[], companyStillOpen: (compa
  * time. Returns how many copies it merged and how many refunds it wrote.
  */
 export function mergeDuplicateRoles(s: State, seed: Seed, now: string): { merged: number; refunded: number } {
-  const byScan = new Set(s.engagements.filter((e) => e.by === "scan").map((e) => e.id));
+  const byScan = new Set(readOf(s.engagements).filter((e) => e.by === "scan").map((e) => e.id));
   const val = (id: string, field: string) => {
     const v = s.values[fkey(id, field)];
     return v && v.status === "live" ? v.value : null;
   };
   /** A fact on the copy that a member wrote: such a copy stays as it is. */
-  const memberWrote = (id: string) => Object.entries(s.values).some(([k, v]) => k.startsWith(`${id}.`) && !isSystem(v.by));
-  const open = Object.entries(s.scan.roles).filter(([, r]) => !r.closedAt && r.source !== "seed" && byScan.has(r.engagementId) && val(r.engagementId, "role"));
+  const memberWrote = (id: string) => filed().values(id).some((k) => !isSystem(s.values[k].by));
+  let filedAt: Filed | null = null;
+  const filed = () => (filedAt ??= filedUnder(s));
+  const open = Object.entries(readOf(s.scan.roles)).filter(([, r]) => !r.closedAt && r.source !== "seed" && byScan.has(r.engagementId) && val(r.engagementId, "role"));
   if (open.length < 2) return { merged: 0, refunded: 0 };
   const seedCo = new Map(seed.companies.map((c) => [c.id, c.fields]));
-  const stateCo = new Map(s.companies.map((c) => [c.id, c.name]));
+  const stateCo = new Map(readOf(s.companies).map((c) => [c.id, c.name]));
   const sites = new Map<string, string | null>();
   const names = new Map<string, string>();
   const siteOf = (id: string) => {
@@ -17185,30 +17238,116 @@ export function mergeDuplicateRoles(s: State, seed: Seed, now: string): { merged
   };
   // Oldest first: the first one a group meets is its survivor.
   open.sort(([, a], [, b]) => a.firstSeen.localeCompare(b.firstSeen) || a.engagementId.localeCompare(b.engagementId));
-  const done = new Set<string>();
+  // Only roles that can be at one company are compared (sameCo): the same record, website or name.
+  const near = new Map<string, number[]>();
+  const nearKeys = (co: string) => [`id:${co}`, ...(siteOf(co) ? [`site:${siteOf(co)}`] : []), ...(nameKey(co) ? [`name:${nameKey(co)}`] : [])];
+  open.forEach(([, r], i) => {
+    for (const k of nearKeys(r.companyId)) {
+      const l = near.get(k);
+      if (l) l.push(i);
+      else near.set(k, [i]);
+    }
+  });
+  const done = new Map<string, string>(); // a copy -> its survivor
   const emptied = new Map<string, string>(); // a copy's company -> the survivor's, when they are two records
-  let merged = 0;
   let refunded = 0;
   for (let i = 0; i < open.length; i++) {
-    const [, surv] = open[i];
+    const [survKey, surv] = open[i];
     if (done.has(surv.engagementId)) continue;
-    for (let j = i + 1; j < open.length; j++) {
+    const later = new Set(nearKeys(surv.companyId).flatMap((k) => near.get(k)!.filter((j) => j > i)));
+    for (const j of [...later].sort((x, y) => x - y)) {
       const [dupKey, dup] = open[j];
       if (done.has(dup.engagementId) || !sameCo(surv.companyId, dup.companyId)) continue;
       const fa = val(surv.engagementId, "function");
       const fb = val(dup.engagementId, "function");
       if (fa && fb && fa !== fb) continue;
       if (!sameRoleTitle(val(surv.engagementId, "role"), val(dup.engagementId, "role")) || memberWrote(dup.engagementId)) continue;
-      done.add(dup.engagementId);
-      refunded += mergeInto(s, surv, dup, siteOf(surv.companyId), now);
+      done.set(dup.engagementId, surv.engagementId);
+      refunded += mergeInto(s, s.scan.roles[survKey], dup, siteOf(surv.companyId), now, filed());
       delete s.scan.roles[dupKey];
       if (dup.companyId !== surv.companyId) emptied.set(dup.companyId, surv.companyId);
-      merged++;
     }
   }
+  if (!done.size) return { merged: 0, refunded };
+  // The copies' records go, all at once. A person on one, a benchmark rate, a claim or "This isn't me" moves to the survivor.
+  s.engagements = s.engagements.filter((e) => !done.has(e.id));
+  for (const [i, p] of readOf(s.contacts).entries()) if (p.engagementId && done.has(p.engagementId)) s.contacts[i].engagementId = done.get(p.engagementId)!;
+  for (const [i, b] of readOf(s.benchRates).entries()) if (b.engagementId && done.has(b.engagementId)) s.benchRates[i].engagementId = done.get(b.engagementId)!;
+  for (const [i, c] of readOf(s.roleClaims ?? []).entries()) if (done.has(c.engagementId)) s.roleClaims![i].engagementId = done.get(c.engagementId)!;
+  for (const [m, ids] of Object.entries(readOf(s.notMine))) if (ids.some((x) => done.has(x))) s.notMine[m] = [...new Set(ids.map((x) => done.get(x) ?? x))];
   // A copy filed under a second record of the company: that record goes when the scan added it and nothing else is on it.
-  for (const [from, to] of emptied) refunded += foldCompany(s, seed, from, to, now);
-  return { merged, refunded };
+  if (emptied.size) refunded += foldCompanies(s, seed, emptied, now, filed());
+  return { merged: done.size, refunded };
+}
+
+/** What is filed under one id ("<id>.<field>"), found once for a whole merge: not every value and credit line again for each copy. */
+interface Filed {
+  values: (id: string) => string[];
+  unlocks: (id: string) => string[];
+  verifications: (id: string) => string[];
+  /** The credit lines whose ref is under the id, in the ledger's order. */
+  lines: (id: string) => LedgerEntry[];
+  /** A line's ref becomes `ref`. */
+  move: (l: LedgerEntry, ref: string) => void;
+  pay: (l: LedgerEntry) => void;
+  unlocked: (key: string) => void;
+}
+function filedUnder(s: State): Filed {
+  const under = (k: string) => k.slice(0, k.indexOf("."));
+  const put = <V>(m: Map<string, V[]>, id: string, v: V) => {
+    const l = m.get(id);
+    if (l) l.push(v);
+    else m.set(id, [v]);
+  };
+  const keysBy = (bag: object) => {
+    const m = new Map<string, string[]>();
+    for (const k of Reflect.ownKeys(bag) as string[]) if (k.includes(".")) put(m, under(k), k);
+    return m;
+  };
+  const [values, unlocks, verifications] = [s.values, s.unlocks, s.verifications].map(keysBy);
+  const at = new Map<string, number[]>();
+  readOf(s.ledger).forEach((l, i) => {
+    if (l.ref?.includes(".")) put(at, under(l.ref), i);
+  });
+  const where = new Map<LedgerEntry, number>();
+  return {
+    values: (id) => values.get(id) ?? [],
+    unlocks: (id) => unlocks.get(id) ?? [],
+    verifications: (id) => verifications.get(id) ?? [],
+    lines: (id) =>
+      [...(at.get(id) ?? [])]
+        .sort((a, b) => a - b)
+        .map((i) => {
+          const l = s.ledger[i];
+          where.set(l, i);
+          return l;
+        }),
+    move: (l, ref) => {
+      const i = where.get(l)!;
+      const from = under(l.ref);
+      at.set(from, at.get(from)!.filter((x) => x !== i));
+      put(at, under(ref), i);
+      l.ref = ref;
+    },
+    pay: (l) => {
+      s.ledger.push(l);
+      put(at, under(l.ref), s.ledger.length - 1);
+    },
+    unlocked: (k) => {
+      if (!unlocks.get(under(k))?.includes(k)) put(unlocks, under(k), k);
+    },
+  };
+}
+/** The purchases among one id's credit lines that no refund covers. */
+function paidLines(lines: LedgerEntry[]): LedgerEntry[] {
+  const back = paidBack(lines);
+  return lines.filter((l) => l.reason === "unlock" && l.delta < 0 && !back.since(l));
+}
+/** Every fact, unlock and confirmation filed under the id goes. */
+function dropFiled(s: State, id: string, filed: Filed): void {
+  for (const k of filed.values(id)) delete s.values[k];
+  for (const k of filed.unlocks(id)) delete s.unlocks[k];
+  for (const k of filed.verifications(id)) delete s.verifications[k];
 }
 
 /**
@@ -17217,34 +17356,42 @@ export function mergeDuplicateRoles(s: State, seed: Seed, now: string): { merged
  * company. A member who paid for both companies gets the copy's credit back (why "duplicate").
  * A record with anything else on it (a seat, a person, a fact a member wrote) stays.
  */
-function foldCompany(s: State, seed: Seed, from: string, to: string, now: string): number {
-  if (seed.companies.some((c) => c.id === from) || !s.companies.some((c) => c.id === from && c.by === "scan")) return 0;
-  if (s.engagements.some((e) => e.companyId === from) || seed.engagements.some((e) => e.companyId === from)) return 0;
-  if (s.contacts.some((p) => p.companyId === from) || (seed.contacts ?? []).some((p) => p.companyId === from)) return 0;
-  if (Object.entries(s.values).some(([k, v]) => k.startsWith(`${from}.`) && !isSystem(v.by))) return 0;
-  const F = fkey(from, "identity");
-  const T = fkey(to, "identity");
-  if (s.unlocks[F]?.length) s.unlocks[T] = [...new Set([...(s.unlocks[T] ?? []), ...s.unlocks[F]])];
-  const paid = (ref: string) => (l: LedgerEntry) =>
-    l.reason === "unlock" && l.delta < 0 && l.ref === ref && !s.ledger.some((x) => x.reason === "refund" && x.why !== "duplicate" && x.memberId === l.memberId && x.ref === l.ref && x.at >= l.at);
-  const paidTo = new Set(s.ledger.filter(paid(T)).map((l) => l.memberId));
-  const back = new Map<string, number>();
-  for (const l of s.ledger.filter(paid(F))) {
-    if (paidTo.has(l.memberId)) back.set(l.memberId, (back.get(l.memberId) ?? 0) - l.delta);
-    l.ref = T;
+function foldCompanies(s: State, seed: Seed, emptied: Map<string, string>, now: string, filed: Filed): number {
+  const held = new Set<string | null | undefined>(seed.companies.map((c) => c.id));
+  for (const list of [readOf(s.engagements), seed.engagements, readOf(s.contacts), seed.contacts ?? []]) for (const x of list) held.add(x.companyId);
+  const byScan = new Set(readOf(s.companies).filter((c) => c.by === "scan").map((c) => c.id));
+  const gone = new Set<string>();
+  let refunds = 0;
+  for (const [from, to] of emptied) {
+    if (held.has(from) || !byScan.has(from) || filed.values(from).some((k) => !isSystem(s.values[k].by))) continue;
+    const F = fkey(from, "identity");
+    const T = fkey(to, "identity");
+    if (s.unlocks[F]?.length) {
+      s.unlocks[T] = [...new Set([...(s.unlocks[T] ?? []), ...s.unlocks[F]])];
+      filed.unlocked(T);
+    }
+    const paid = (id: string, ref: string) => paidLines(filed.lines(id).filter((l) => l.ref === ref));
+    const paidTo = new Set(paid(to, T).map((l) => l.memberId));
+    const back = new Map<string, number>();
+    for (const l of paid(from, F)) {
+      if (paidTo.has(l.memberId)) back.set(l.memberId, (back.get(l.memberId) ?? 0) - l.delta);
+      filed.move(l, T);
+    }
+    for (const l of filed.lines(from)) if (l.reason === "refund" && l.ref === F) filed.move(l, T);
+    for (const [memberId, n] of back) filed.pay({ memberId, delta: n, reason: "refund", ref: T, at: now, why: "duplicate" });
+    gone.add(from);
+    dropFiled(s, from, filed);
+    mergeCompanyNotes(s.companyNotes, from, to);
+    mergeCompanyEvidence(s.evidence, from, to);
+    for (const [m, ids] of Object.entries(readOf(s.follows))) if (ids.includes(from)) s.follows[m] = [...new Set(ids.map((x) => (x === from ? to : x)))];
+    refunds += back.size;
   }
-  for (const l of s.ledger) if (l.reason === "refund" && l.ref === F) l.ref = T;
-  for (const [memberId, n] of back) s.ledger.push({ memberId, delta: n, reason: "refund", ref: T, at: now, why: "duplicate" });
-  s.companies = s.companies.filter((c) => c.id !== from);
-  for (const bag of [s.values, s.unlocks, s.verifications] as Record<string, unknown>[]) for (const k of Object.keys(bag)) if (k.startsWith(`${from}.`)) delete bag[k];
-  mergeCompanyNotes(s.companyNotes, from, to);
-  mergeCompanyEvidence(s.evidence, from, to);
-  for (const [m, ids] of Object.entries(s.follows)) if (ids.includes(from)) s.follows[m] = [...new Set(ids.map((x) => (x === from ? to : x)))];
-  return back.size;
+  if (gone.size) s.companies = s.companies.filter((c) => !gone.has(c.id));
+  return refunds;
 }
 
 /** Fold one copy of a role into its survivor (see mergeDuplicateRoles). Returns the refunds written. */
-function mergeInto(s: State, surv: RoleTrack, dup: RoleTrack, site: string | null, now: string): number {
+function mergeInto(s: State, surv: RoleTrack, dup: RoleTrack, site: string | null, now: string, filed: Filed): number {
   const S = surv.engagementId;
   const D = dup.engagementId;
   // The track: every link, the latest sighting.
@@ -17275,36 +17422,27 @@ function mergeInto(s: State, surv: RoleTrack, dup: RoleTrack, site: string | nul
     if (!s.values[fkey(S, f)] && dv && dv.status === "live") s.values[fkey(S, f)] = { ...dv };
   }
   // Unlocks: whoever unlocked either copy holds the survivor's.
-  for (const [k, ids] of Object.entries(s.unlocks)) {
-    if (!k.startsWith(`${D}.`)) continue;
+  for (const k of filed.unlocks(D)) {
     const sk = `${S}.${k.slice(D.length + 1)}`;
-    s.unlocks[sk] = [...new Set([...(s.unlocks[sk] ?? []), ...ids])];
+    s.unlocks[sk] = [...new Set([...(s.unlocks[sk] ?? []), ...s.unlocks[k]])];
   }
   // Paid unlocks of the copy count as purchases of the survivor from now on (so a later close pays them back as usual), and a
   // member who had bought both gets the copy's credits back, once. refundClosed counts that refund as settling one purchase.
-  const paid = (id: string) => (l: LedgerEntry) =>
-    l.reason === "unlock" && l.delta < 0 && l.ref.startsWith(`${id}.`) && !s.ledger.some((x) => x.reason === "refund" && x.why !== "duplicate" && x.memberId === l.memberId && x.ref === l.ref && x.at >= l.at);
-  const paidSurv = new Set(s.ledger.filter(paid(S)).map((l) => l.memberId));
+  const paidSurv = new Set(paidLines(filed.lines(S)).map((l) => l.memberId));
   const back = new Map<string, { n: number; ref: string }>();
-  for (const l of s.ledger.filter(paid(D))) {
+  for (const l of paidLines(filed.lines(D))) {
     const sref = `${S}.${l.ref.slice(D.length + 1)}`;
     if (paidSurv.has(l.memberId)) {
       const b = back.get(l.memberId) ?? { n: 0, ref: sref };
       b.n += -l.delta;
       back.set(l.memberId, b);
     }
-    l.ref = sref;
+    filed.move(l, sref);
   }
   // A refund the copy already had (a role that closed and reopened) moves with its purchase.
-  for (const l of s.ledger) if (l.reason === "refund" && l.ref.startsWith(`${D}.`)) l.ref = `${S}.${l.ref.slice(D.length + 1)}`;
-  for (const [memberId, b] of back) s.ledger.push({ memberId, delta: b.n, reason: "refund", ref: b.ref, at: now, why: "duplicate" });
-  // The copy's record and facts go. A person on it, a benchmark rate, a claim or "This isn't me" moves to the survivor.
-  s.engagements = s.engagements.filter((e) => e.id !== D);
-  for (const bag of [s.values, s.unlocks, s.verifications] as Record<string, unknown>[]) for (const k of Object.keys(bag)) if (k.startsWith(`${D}.`)) delete bag[k];
-  for (const p of s.contacts) if (p.engagementId === D) p.engagementId = S;
-  for (const b of s.benchRates) if (b.engagementId === D) b.engagementId = S;
-  for (const c of s.roleClaims ?? []) if (c.engagementId === D) c.engagementId = S;
-  for (const [m, ids] of Object.entries(s.notMine)) if (ids.includes(D)) s.notMine[m] = [...new Set(ids.map((x) => (x === D ? S : x)))];
+  for (const l of filed.lines(D)) if (l.reason === "refund") filed.move(l, `${S}.${l.ref.slice(D.length + 1)}`);
+  for (const [memberId, b] of back) filed.pay({ memberId, delta: b.n, reason: "refund", ref: b.ref, at: now, why: "duplicate" });
+  dropFiled(s, D, filed);
   return back.size;
 }
 
@@ -17332,12 +17470,15 @@ export async function checkOpenPostings(opts: { fetch: PostingFetch; now?: strin
   return mutate((d, seedD): PostingCheckResult => {
     const now = iso(opts.now, new Date().toISOString());
     const closedNow: RoleTrack[] = [];
+    // Read before the change writes a status: which seats there are, and at which company, stays as it is.
+    const g = readGraph(seedD, d);
+    const engs = new Set(readOf(d.engagements).map((e) => e.id));
     for (const o of out) {
       const r = d.scan.roles[o.key];
       // Seen again, closed or gone while the postings were fetched: what the scan knows now stands.
       if (!r || r.closedAt || r.lastSeen !== lastSeenOf.get(o.key)) continue;
       r.checkedAt = now;
-      if (o.verdict !== "closed" || !d.engagements.some((e) => e.id === r.engagementId)) continue;
+      if (o.verdict !== "closed" || !engs.has(r.engagementId)) continue;
       r.closedAt = now;
       r.closedBy = "posting-closed";
       const sk = fkey(r.engagementId, "status");
@@ -17348,21 +17489,28 @@ export async function checkOpenPostings(opts: { fetch: PostingFetch; now?: strin
       }
       closedNow.push(r);
     }
-    const g = graph(seedD, d);
-    const tracks = buildTracks(seedD, d);
-    const stillOpen = (companyId: string) => [...g.engagements.values()].some((e) => e.companyId === companyId && isOpenRole(e, d, tracks));
-    const refunded = refundClosed(d, closedNow, stillOpen, now);
+    let refunded = 0;
+    if (closedNow.length) {
+      const tracks = buildTracks(seedD, d);
+      const read = readOf(d);
+      const at = new Set(closedNow.map((r) => r.companyId));
+      const open = new Set<string>();
+      for (const e of g.engagements.values()) if (at.has(e.companyId) && isOpenRole(e, read, tracks)) open.add(e.companyId);
+      refunded = refundClosed(d, closedNow, (companyId) => open.has(companyId), now);
+    }
     return { roles: out.length, fetches, closed: closedNow.length, refunded };
-  });
+  }, { graph: true });
 }
 
 /** Companies on Merlin with a website of their own, for career feed discovery: the most seats on file first. Never a firm or a placeholder. */
-function careerCompanies(seed: Seed, s: State): AtsCompany[] {
-  const g = graph(seed, s);
+async function careerCompanies(seed: Seed, s: State): Promise<AtsCompany[]> {
+  const g = await viewGraphSliced(seed, s, breathe);
+  const due = graphDue();
   const seats = new Map<string, number>();
   for (const e of g.engagements.values()) seats.set(e.companyId, (seats.get(e.companyId) ?? 0) + 1);
   const out: { c: AtsCompany; n: number }[] = [];
   for (const c of g.companies.values()) {
+    if (due()) await breathe();
     const site = live(c, s, "website");
     const host = hostOf(site);
     // A host many companies share (a LinkedIn page) is no company's own site.
@@ -17371,6 +17519,9 @@ function careerCompanies(seed: Seed, s: State): AtsCompany[] {
   }
   return out.sort((a, b) => b.n - a.n || a.c.name.localeCompare(b.c.name)).map((x) => x.c);
 }
+
+/** The first company on file at each website's host: worked out once for a scan's save, before it changes anything. */
+const hostsOnFile = (seed: Seed, d: State): ReadonlyMap<string, string> => sitesAndNames(seed, d).host;
 
 /** Sales-build rises within this many days of each other count as one jump. */
 const SALES_JUMP_DAYS = 30;
@@ -17383,13 +17534,7 @@ const SALES_HIST_MAX = 12;
  * recorded once: from none to one or more, or two or more more than the lowest count of the last
  * 30 days. The first read of a company is its baseline, never a rise.
  */
-export function noteSalesHires(d: State, seed: Seed, byDomain: Map<string, number>, at: string): number {
-  const g = graph(seed, d);
-  const ids = new Map<string, string>();
-  for (const c of g.companies.values()) {
-    const host = hostOf(live(c, d, "website"));
-    if (host && !ids.has(host)) ids.set(host, c.id);
-  }
+export function noteSalesHires(d: State, seed: Seed, byDomain: Map<string, number>, at: string, ids = hostsOnFile(seed, d)): number {
   const all = (d.salesBuild ??= {});
   let rises = 0;
   for (const [domain, n] of byDomain) {
@@ -17437,13 +17582,7 @@ function noteHireCount(r: SalesBuildRecord | undefined, n: number, at: string, f
  * (State.teamBuild) as noteSalesHires keeps sales. A team build reads as a burst: from none to two
  * or more, or two or more more than the lowest count of the last 30 days. Counts and dates only.
  */
-export function noteTeamHires(d: State, seed: Seed, byDomain: Map<string, Record<string, number>>, at: string): number {
-  const g = graph(seed, d);
-  const ids = new Map<string, string>();
-  for (const c of g.companies.values()) {
-    const host = hostOf(live(c, d, "website"));
-    if (host && !ids.has(host)) ids.set(host, c.id);
-  }
+export function noteTeamHires(d: State, seed: Seed, byDomain: Map<string, Record<string, number>>, at: string, ids = hostsOnFile(seed, d)): number {
   const all = (d.teamBuild ??= {});
   let rises = 0;
   for (const [domain, counts] of byDomain) {
@@ -17464,19 +17603,13 @@ export function noteTeamHires(d: State, seed: Seed, byDomain: Map<string, Record
  * days and what each posting says about who leads the function. A company whose feed lists a new role in a function is
  * due for its website read again (its leaders record is marked stale), so who leads it is re-checked with the posting.
  */
-export function noteCareers(d: State, seed: Seed, byDomain: Map<string, RawRole[]>, at: string): number {
-  const g = graph(seed, d);
-  const ids = new Map<string, string>();
-  for (const c of g.companies.values()) {
-    const host = hostOf(live(c, d, "website"));
-    if (host && !ids.has(host)) ids.set(host, c.id);
-  }
+export function noteCareers(d: State, seed: Seed, byDomain: Map<string, RawRole[]>, at: string, ids = hostsOnFile(seed, d)): number {
   const all = (d.careerRoles ??= {});
   let added = 0;
   for (const [domain, jobs] of byDomain) {
     const id = ids.get(domain);
     if (!id) continue;
-    const r = noteCareerRoles(all[id], jobs, at);
+    const r = noteCareerRoles(readOf(all[id]), jobs, at);
     all[id] = r.rec;
     added += r.added.length;
     // A new role in a function: who leads it is read again with the next daily batch (READER_VERSION 0 is due at once).
@@ -17487,13 +17620,7 @@ export function noteCareers(d: State, seed: Seed, byDomain: Map<string, RawRole[
 }
 
 /** Let go of boards that are another company's: the domain is looked up again later, and what their feed gave moves aside. Counts only in the log. */
-function dropBoards(d: State, seed: Seed, boards: Map<string, AtsBoard>, at: string): void {
-  const ids = new Map<string, string>();
-  const g = graph(seed, d);
-  for (const c of g.companies.values()) {
-    const host = hostOf(live(c, d, "website"));
-    if (host && !ids.has(host)) ids.set(host, c.id);
-  }
+function dropBoards(d: State, g: Graph, boards: Map<string, AtsBoard>, at: string, ids: ReadonlyMap<string, string>): void {
   const aside = (d.scan.atsAside ??= {});
   let roles = 0;
   const closed: RoleTrack[] = [];
@@ -17504,8 +17631,9 @@ function dropBoards(d: State, seed: Seed, boards: Map<string, AtsBoard>, at: str
     roles += r?.roles.length ?? 0;
     // The open roles it listed close now, in the scan that found it out: their board is not read again, so nothing else would
     // see them gone for weeks. One another board still lists opens again with that listing (applyScan).
-    for (const x of Object.values(d.scan.roles))
-      if (id && x.companyId === id && !x.closedAt && x.source === `careers:${board.ats}`) {
+    for (const [key, was] of id ? Object.entries(readOf(d.scan.roles)) : [])
+      if (was.companyId === id && !was.closedAt && was.source === `careers:${board.ats}`) {
+        const x = d.scan.roles[key];
         x.closedAt = at;
         x.closedBy = "scan";
         const k = fkey(x.engagementId, "status");
@@ -17523,7 +17651,8 @@ function dropBoards(d: State, seed: Seed, boards: Map<string, AtsBoard>, at: str
     if (t) delete d.teamBuild![id];
   }
   // Paid to see one: the credit comes back, as for any role that closes.
-  const back = refundClosed(d, closed, (companyId) => Object.values(d.scan.roles).some((x) => x.companyId === companyId && !x.closedAt), at);
+  const open = new Set(Object.values(readOf(d.scan.roles)).flatMap((x) => (x.closedAt ? [] : [x.companyId])));
+  const back = refundClosed(d, closed, (companyId) => open.has(companyId), at);
   console.log(`career feeds: ${boards.size} boards were another company's, hidden with ${roles} roles, ${closed.length} open roles closed, ${back} unlocks paid back`);
 }
 
@@ -17536,7 +17665,7 @@ function dropBoards(d: State, seed: Seed, boards: Map<string, AtsBoard>, at: str
 export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; now?: number; max?: number } = {}): Promise<{ sources: ScanSource[]; save: () => Promise<{ found: number; tried: number; gone: number }> }> {
   const now = opts.now ?? Date.now();
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  const companies = careerCompanies(seed, s);
+  const companies = await careerCompanies(seed, s);
   const cache = s.scan.ats ?? {};
   const fresh = await discover(companies, cache, { fetch: opts.feed ?? fetchFeed, site: opts.site, now, max: opts.max });
   const byDomain = new Map(companies.map((c) => [c.domain.toLowerCase(), c]));
@@ -17551,19 +17680,26 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
   const teams = new Map<string, Record<string, number>>();
   const roles = new Map<string, RawRole[]>();
   const sources = atsSources(boards, { fetch: opts.feed ?? fetchFeed, gone: (d) => gone.add(d), salesCount: (d, n) => sales.set(d, n), teamCount: (d, c) => teams.set(d, c), roles: (d, j) => roles.set(d, j) });
-  const save = () =>
-    mutate((d, seedD) => {
+  const save = async () => {
+    // Everything read before the change: who is on file where, and what each posting says (18,000 postings of a few pages each).
+    await warmSiteNames();
+    const due = graphDue();
+    for (const jobs of roles.values()) for (const j of jobs) if ((readPosting(j), due())) await breathe();
+    return mutate((d, seedD) => {
       const at = new Date(now).toISOString();
+      const ids = hostsOnFile(seedD, d);
+      const g = notTheirs.size ? readGraph(seedD, d) : null;
       const ats = (d.scan.ats ??= {});
       Object.assign(ats, fresh);
       for (const [x, ok] of checked) if (ok && ats[x]?.board) ats[x].rule = GUESS_RULE;
       for (const x of gone) ats[x] = { at };
-      if (notTheirs.size) dropBoards(d, seedD, notTheirs, at);
-      if (sales.size) noteSalesHires(d, seedD, sales, at);
-      if (teams.size) noteTeamHires(d, seedD, teams, at);
-      if (roles.size) noteCareers(d, seedD, roles, at);
+      if (g) dropBoards(d, g, notTheirs, at, ids);
+      if (sales.size) noteSalesHires(d, seedD, sales, at, ids);
+      if (teams.size) noteTeamHires(d, seedD, teams, at, ids);
+      if (roles.size) noteCareers(d, seedD, roles, at, ids);
       return { found: Object.values(fresh).filter((e) => e.board).length, tried: Object.keys(fresh).length, gone: gone.size };
-    });
+    }, { graph: true });
+  };
   return { sources, save };
 }
 
@@ -17695,7 +17831,9 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
   const now = iso(nowIso, new Date().toISOString());
   const nowMs = Date.parse(now);
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  const g = graph(seed, s);
+  // On the state as it is now, the thread given back between its steps: every seat, then every member's own map.
+  const g = await viewGraphSliced(seed, s, breathe);
+  const due = graphDue();
   const idx = memberIndex(seed, s);
   const tracks = tracksOf(seed, s);
 
@@ -17703,6 +17841,7 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
   let closedRoles = 0;
   const missing = new Map<string, number>();
   for (const e of g.engagements.values()) {
+    if (due()) await breathe();
     const holder = seatHolder(s, idx, e.id, valueOf(e, s, "operator"));
     // Only what earns now: a seat at a company the member added, not confirmed yet, holds its credits (State.pendingSeats).
     if (holder && !(s.pendingSeats ?? []).some((x) => x.memberId === holder.id && x.companyId === e.companyId)) missing.set(holder.id, (missing.get(holder.id) ?? 0) + missingOnSeat(e, s));
@@ -17727,9 +17866,11 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
   const byFunction = [...count].map(([fn, n]) => ({ function: fn, n })).sort((a, b) => b.n - a.n || a.function.localeCompare(b.function));
   // Saved searches (the connector's alerts) match the new roles by free facts only. The HQ a member
   // matches on is the one they see: a hidden company's region.
+  const seatsAt = new Map<string, EngNode[]>(fresh.map((e) => [e.companyId, []]));
+  for (const x of g.engagements.values()) seatsAt.get(x.companyId)?.push(x);
   const roleFacts = fresh.map((e) => {
     const c = g.companies.get(e.companyId);
-    const engs = [...g.engagements.values()].filter((x) => x.companyId === e.companyId);
+    const engs = seatsAt.get(e.companyId)!;
     return {
       e,
       facts: {
@@ -17805,6 +17946,7 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
   const joined = new Set(s.members.map((m) => m.id));
   const out: { memberId: string; data: DigestData }[] = [];
   for (const m of idx.all) {
+    if (due()) await breathe();
     if (!m.email || !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(m.email)) continue;
     if (!everyone && !s.seen[m.id] && !s.profiles[m.id] && !joined.has(m.id)) continue;
     const prof = s.profiles[m.id] ?? {};
@@ -18035,7 +18177,7 @@ export async function aboutTargets(nowIso?: string): Promise<AboutTarget[]> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
   const out: AboutTarget[] = [];
-  const g = graph(seed, s);
+  const g = await viewGraphSliced(seed, s, breathe);
   const tiers = tiersOn() ? companyTiers(seed, s, g, nowMs) : null;
   for (const node of g.companies.values()) {
     const tier = tiers?.get(node.id) ?? (tiers ? 5 : undefined);
@@ -18094,7 +18236,8 @@ export type AboutSaved = "filled" | "unchanged" | "kept" | "skipped" | "failed";
  * reason and time) so a restart carries on where this stopped. `run` is the run so far.
  */
 export const saveAbout = viaWeb("saveAbout", saveAboutHere);
-function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | null, nowIso?: string): Promise<AboutSaved[]> {
+async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | null, nowIso?: string): Promise<AboutSaved[]> {
+  if (outcomes.some((o) => o.s === "filled")) await readySelfDescribed(breathe);
   return mutate((s, seed) => {
     const now = nowIso ?? new Date().toISOString();
     const about = (s.about ??= { companies: {}, lastRun: null });
@@ -18845,7 +18988,8 @@ function leadersDue(s: State, node: CompanyNode, nowMs: number, tier?: Tier): { 
 }
 
 /** Per company: an open role there now (2), and what members did there (1 each: a follow, an unlock, a fact a member added, a seat a member added). */
-function leadersWeights(seed: Seed, s: State, g: Graph): Map<string, number> {
+function* leadersWeightsSteps(seed: Seed, s: State, g: Graph): Generator<void, Map<string, number>> {
+  const due = graphDue();
   const w = new Map<string, number>();
   const bump = (id: string | undefined, n: number) => {
     if (id && g.companies.has(id)) w.set(id, (w.get(id) ?? 0) + n);
@@ -18876,6 +19020,7 @@ function leadersWeights(seed: Seed, s: State, g: Graph): Map<string, number> {
     for (const node of g.companies.values()) {
       const facts = fitFactsOf(node, s);
       if (icps.some((icp) => crystalFits(icp, facts))) bump(node.id, LEADERS_ICP_WEIGHT);
+      if (due()) yield; // every company against every member's ideal client: 3 seconds in one piece
     }
   return w;
 }
@@ -18893,8 +19038,14 @@ const LEADERS_ICP_WEIGHT = 3;
 export async function leadersTargets(nowIso?: string): Promise<LeadersTarget[]> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
-  const g = graph(seed, s);
-  const w = leadersWeights(seed, s, g);
+  const g = await viewGraphSliced(seed, s, breathe);
+  const steps = leadersWeightsSteps(seed, s, g);
+  let at = steps.next();
+  while (!at.done) {
+    await breathe();
+    at = steps.next();
+  }
+  const w = at.value;
   const tiers = tiersOn() ? companyTiers(seed, s, g, nowMs) : null;
   const out: (LeadersTarget & { w: number })[] = [];
   for (const node of g.companies.values()) {

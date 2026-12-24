@@ -297,6 +297,7 @@ async function run(opts: { fetch?: SecFetch; now?: string; dryRun?: boolean; loo
   const f0 = s.funding ?? emptyFunding();
   const raises = raisesInState(f0);
   const counts = emptyCounts(nowIso);
+  await T.graphSliced(seed, s); // kept, so the targets read it ready made
   const ctx: DaysCtx = { fetch, nowMs, nowIso, idx: fundingIndex(fundingTargets(seed, s)), raises, counts, maxDocs: MAX_DOCS_PER_RUN, via: "daily", added: [] };
   let doneDays: string[] = [];
   try {
@@ -356,6 +357,7 @@ async function backfill(opts: { fetch?: SecFetch; bytes?: SecFetchBytes; now?: s
   const b = structuredClone(f0.backfill ?? emptyBackfill());
   b.startedAt ??= nowIso;
   const raises = raisesInState(f0);
+  await T.graphSliced(seed, s);
   const idx = fundingIndex(fundingTargets(seed, s));
   const out: BackfillRun = { ...none, ran: true, raises };
   const save = async () => {
