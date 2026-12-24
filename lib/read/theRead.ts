@@ -30,6 +30,8 @@ import { leaderTitle } from "./careers";
 import { dayWords, fnWord, leadFnOf, leaderIn, leaderStatus, tenureWords, type Confidence, type LeaderStatus } from "./leaderStatus";
 import { stageOf, strategy, type Hiring, type MatrixOut, type Stage } from "./matrix";
 import { sinceWords } from "../leaders/types";
+import { evergreenTitle, postingOld } from "../openings";
+import { seatCount } from "../evidence/seatCount";
 
 export interface RoleLine {
   title: string;
@@ -46,6 +48,8 @@ export interface RoleLine {
   fractional: boolean;
   /** In the member's function, or the function whose leader they sell to. */
   mine: boolean;
+  /** Listed for more than 180 days, or an open application (lib/openings.ts): named in the list, never said as hiring now. */
+  old?: true;
   /** Where it is on file: the company's career page, or the weekly scan of job boards. */
   from: "careers" | "scan";
 }
@@ -176,7 +180,7 @@ export const readFn = (fn: string | null | undefined): string | null => (fn && f
 /* ---------- the open roles ---------- */
 
 /** Every open role on file: the career page's (full-time included) and the weekly scan's fractional ones. */
-export function rolesOf(c: ReadIn["c"], fn: string | null): RoleLine[] {
+export function rolesOf(c: ReadIn["c"], fn: string | null, now = Date.now()): RoleLine[] {
   const want = fn ? [fn, leadFnOf(fn)] : [];
   const out: RoleLine[] = [];
   const seen = new Set<string>();
@@ -193,13 +197,14 @@ export function rolesOf(c: ReadIn["c"], fn: string | null): RoleLine[] {
     // A rate never rides along in a title: the member reads a role's rate where the plan opens it.
     const t0 = cellV(e.cells.role as { s: string; v?: string });
     const t = (t0 ? t0.replace(/\s*\([^)]*(?:\$|€|£|\/(?:mo|hr|h|month|hour))[^)]*\)/gi, "").trim() : "") || (f ? `Fractional ${f} role` : "Fractional role");
+    if (evergreenTitle(t0)) continue;
     const p = e.cells.posting as { s: string; v?: string } | undefined;
-    push({ title: t, fn: f, day: e.posted ?? e.opened ?? null, dayKind: e.posted ? "posted" : "seen", url: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null, lead: leaderTitle(t), fractional: true, mine: !!f && want.includes(f), from: "scan" });
+    push({ title: t, fn: f, day: e.posted ?? e.opened ?? null, dayKind: e.posted ? "posted" : "seen", url: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null, lead: leaderTitle(t), fractional: true, mine: !!f && want.includes(f), ...(postingOld(e.posted ?? e.opened, now, e.lastSeen) ? { old: true as const } : {}), from: "scan" });
   }
   for (const r of c.careers?.roles ?? []) {
-    push({ title: r.title, fn: r.fn, day: r.day, dayKind: r.dayKind, url: r.url, lead: r.lead, fractional: FRACTIONAL.test(r.title), mine: !!r.fn && want.includes(r.fn), from: "careers" });
+    push({ title: r.title, fn: r.fn, day: r.day, dayKind: r.dayKind, url: r.url, lead: r.lead, fractional: FRACTIONAL.test(r.title), mine: !!r.fn && want.includes(r.fn), ...(r.old ? { old: true as const } : {}), from: "careers" });
   }
-  return out.sort((x, y) => Number(y.mine) - Number(x.mine) || flat(y.day).localeCompare(flat(x.day)));
+  return out.sort((x, y) => Number(!!x.old) - Number(!!y.old) || Number(y.mine) - Number(x.mine) || flat(y.day).localeCompare(flat(x.day)));
 }
 
 /** Crystal Ball's sales build at the company ("Posted its first full-time sales roles"), with its day, when it is the first. */
@@ -214,7 +219,8 @@ function salesBuildOf(row: ReadIn["row"]): { first: boolean; day: string | null;
  * The Need tooltip: the facts behind the need in one line. The newest role in the member's function by name and day, then
  * up to two more roles ("Also hiring ..."). With no titles on file, Crystal Ball's own signal and its day.
  */
-export function needTipOf(roles: readonly RoleLine[], row: ReadIn["row"], now: number): string | null {
+export function needTipOf(all: readonly RoleLine[], row: ReadIn["row"], now: number): string | null {
+  const roles = all.filter((r) => !r.old);
   const parts: string[] = [];
   const top = roles[0] ?? null;
   if (top) parts.push(`${top.dayKind === "posted" ? "Posted" : "Listed"} ${top.title}${top.day ? `, ${dayWords(top.day, now)}` : ""}.`);
@@ -233,11 +239,11 @@ export function needTipOf(roles: readonly RoleLine[], row: ReadIn["row"], now: n
 
 /** What the company is hiring in the member's function, as the matrix reads it. */
 function hiringOf(roles: readonly RoleLine[], fn: string, c: ReadIn["c"], row: ReadIn["row"]): { kind: Hiring; ics: RoleLine[]; leadRole: RoleLine | null; frac: RoleLine | null; first: boolean } {
-  const mine = roles.filter((r) => r.mine);
+  const mine = roles.filter((r) => r.mine && !r.old);
   const frac = mine.find((r) => r.fractional) ?? null;
   const leadRole = mine.find((r) => r.lead && !r.fractional && leaderIn(r.title, fn).ok) ?? null;
   const ics = mine.filter((r) => !r.lead && !r.fractional);
-  const cues = (c.careers?.roles ?? []).filter((r) => r.fn && (r.fn === fn || r.fn === leadFnOf(fn))).map((r) => r.cues ?? {});
+  const cues = (c.careers?.roles ?? []).filter((r) => !r.old && r.fn && (r.fn === fn || r.fn === leadFnOf(fn))).map((r) => r.cues ?? {});
   const sb = ["Sales", "Enablement", "RevOps", "AI GTM"].includes(fn) ? salesBuildOf(row) : null;
   // "First" is said only at a company of up to 50 people with nobody in the function on file: a company of 1,000 with one
   // open sales role is not hiring its first (live audit, Dec 2026). From 51 to 200 people only the posting's own words
@@ -272,6 +278,20 @@ function topPerson(c: ReadIn["c"], company: string | null): Person | null {
     if (name && title && isTopTitle(title) && !namesOtherCompany(title, company)) return { id: p.id, name, title };
   }
   return null;
+}
+
+const NONPROFIT = /non-?profit|religious|government|k-12|higher education/i;
+/**
+ * Whether what is on file lets a line speak of "the founder": a founder on file at a company of up to 50 people or with no
+ * size on file, or a small company with nobody else named as running it. Never a nonprofit or a public or PE-backed company.
+ */
+export function founderRuns(c: ReadIn["c"], company: string | null, stage: Stage): boolean {
+  if (stage === "growth" || stage === "scale") return false;
+  const cell = (k: string) => cellV((c.cells as Record<string, { s: string; v?: string } | undefined>)[k]) ?? "";
+  if (NONPROFIT.test(cell("industry")) || /non-?profit|public|pe-backed/i.test(cell("ownership"))) return false;
+  const titles = (c.people ?? []).map((p) => cellV(p.cells.title as { s: string; v?: string })).filter((t): t is string => !!t && !namesOtherCompany(t, company));
+  if (titles.some((t) => /\b(?:co-?)?founder\b|\bowner\b/i.test(t))) return true;
+  return stage === "early" && !titles.some((t) => isTopTitle(t));
 }
 
 /** The person on file with this name, for the note's button. */
@@ -320,9 +340,9 @@ export function angleOf(proof: MemberProof | null | undefined, kit: Pick<MatrixO
     const xs = seats.filter((s) => s.fn === f);
     if (!xs.length) continue;
     const ind = xs.filter((s) => !!co.industry && flat(s.industry).toLowerCase() === co.industry.toLowerCase());
-    const pick = ind.length ? ind : xs;
-    const size = pick.some((s) => !!co.size && s.size === co.size) ? co.size : null;
-    take({ kind: "seats", n: pick.length, fn: f, industry: ind.length ? co.industry : null, size, id: `p:seats:${f}` }, fnScore(f) + (ind.length ? 2 : 0) + (size ? 1 : 0));
+    const c = seatCount(seats, f, co)!;
+    const size = c.size;
+    take({ kind: "seats", n: c.n, fn: f, industry: c.industry, size, id: `p:seats:${f}` }, fnScore(f) + (ind.length ? 2 : 0) + (size ? 1 : 0));
   }
   return (best as { p: PickedProof; s: number } | null)?.p ?? null;
 }
@@ -349,11 +369,11 @@ export function readOf(x: ReadIn): Read | null {
   const who = x.name ?? "This company";
   const word = fnWord(leadFnOf(fn));
   const leader = leaderStatus({ fn, c: x.c, now });
-  const roles = rolesOf(x.c, fn);
+  const roles = rolesOf(x.c, fn, now);
   const needTip = needTipOf(roles, x.row, now);
   const h = hiringOf(roles, fn, x.c, x.row);
   const stage = stageOf(cellV(x.c.cells.employees as { s: string; v?: string }));
-  const st = strategy({ leader: leader.state, fractionalLeader: !!leader.person?.fractional, hiring: h.kind, stage, fn });
+  const st = strategy({ leader: leader.state, fractionalLeader: !!leader.person?.fractional, hiring: h.kind, stage, fn, noFounder: !founderRuns(x.c, x.name, stage) });
   const sb = salesBuildOf(x.row);
   const signal = h.frac ?? h.ics[0] ?? h.leadRole ?? null;
 

@@ -37,7 +37,7 @@ import * as findfractionaljobs from "./sources/findfractionaljobs";
 import * as freehire from "./sources/freehire";
 import { breathe } from "../stateCopy";
 import { bestPosting, cleanCompany, cleanTitle, companyDomain, companyKey, plain, posterKindOf, roleKey, sameRoleTitle } from "./clean";
-import { isDirectorPlus, isGtmFunction, keepsNonGtm } from "../seniority";
+import { TEACHING_WORK, isDirectorPlus, isGtmFunction, juniorPay, keepsNonGtm } from "../seniority";
 import { classifyListing, repostCounts, REPOST_FUNCTIONS } from "../oppKind";
 
 /** A raw posting, plus facts a board gives as fields of their own instead of in the text. */
@@ -49,6 +49,8 @@ export interface ScanRawJob extends RawJob {
   /** Rate as posted. */
   rate?: string;
   hoursPerWeek?: number;
+  /** The hours as the board gives them when they are a range ("16-23"): then no one number is kept. */
+  hoursRange?: string;
   /** The board's own function label for the listing ("Sales", "Marketing"). */
   functionHint?: string;
   /** The board's own employment type for the listing ("Part-time", "Contract", "freelance, part-time"). */
@@ -130,7 +132,11 @@ export function leadershipWork(raw: Pick<ScanRawJob, "title" | "employment" | "h
 export function workOf(raw: Pick<ScanRawJob, "title" | "description" | "fractionalBoard" | "hoursPerWeek" | "employment">): WorkSignal | { type: "Fractional"; where: "board" } | null {
   const title = plain(raw.title);
   const signal = workSignal(title, String(raw.description ?? ""));
-  if (signal?.where === "title") return signal;
+  if (signal?.where === "title") {
+    // An Advisor seat the board itself lists as a full-time job is a grade, not advisory work.
+    const field = plain(raw.employment ?? "");
+    return signal.type === "Advisory" && FIELD_FULL_TIME.test(field) && !FIELD_PART_TIME.test(field) && !FIELD_CONTRACT.test(field) ? null : signal;
+  }
   if (raw.fractionalBoard) return raw.hoursPerWeek != null && raw.hoursPerWeek >= 38 ? null : signal ?? { type: "Fractional", where: "board" };
   return signal ?? leadershipWork(raw);
 }
@@ -235,6 +241,21 @@ export function roleType(title: string, text: string): string {
 const MONEY = String.raw`[$€£]\s?\d{1,3}(?:,\d{3})*(?:\.\d+)?\s?k?`;
 const MONTHLY_RATE = new RegExp(`${MONEY}(?:\\s*(?:[-–—]|to)\\s*(?:${MONEY}|\\d{1,3}(?:,\\d{3})*\\s?k?))?\\s*(?:\\/\\s*|per\\s+|a\\s+)(?:month|mo)\\b`, "i");
 
+/** An hourly rate as postings write one: "$75/hour", "$75.00 per hour", "$125 to $150 an hour", "$20-40/hr". */
+const HOUR_MONEY = String.raw`[$€£]\s?\d{2,3}(?:\.\d{1,2})?`;
+const HOURLY_RATE = new RegExp(`(${HOUR_MONEY}(?:\\s*(?:[-–\\u2014]|to)\\s*[$€£]?\\s?\\d{2,3}(?:\\.\\d{1,2})?)?)\\s*\\+?\\s*(?:usd|cad|aud)?\\s*(?:\\/\\s*|per\\s+|an?\\s+)(?:hour|hr)\\b`, "gi");
+/** Money that is not this job's pay: what clients are billed, saved or charged. */
+const NOT_PAY = /\b(?:clients?|customers?|patients?|bill(?:s|ed|ing)?|charges?|charged|saves?|saving|worth|value|valued)\b[^.;$€£]{0,40}$/i;
+/**
+ * The one hourly rate the posting's words give, or "" when they give two different ones (which is this job's is a guess),
+ * or null when they give none.
+ */
+function hourlyIn(text: string): string | null {
+  const found = [...text.matchAll(HOURLY_RATE)].filter((m) => !NOT_PAY.test(text.slice(Math.max(0, m.index - 60), m.index))).map((m) => `${m[1].replace(/\s*(?:[-–\u2014]|\bto\b)\s*/i, "–").replace(/\s+/g, "").replace(/\.0+(?=\D|$)/g, "").replace(/–(?=\d)/, `–${m[1].trim()[0]}`)}/hr`);
+  const one = [...new Set(found)];
+  return !one.length ? null : one.length === 1 ? one[0] : "";
+}
+
 /** "$150 - $200 /hour" -> "$150–$200/hr". */
 function tidyRate(raw: string): string {
   const tidied = plain(raw)
@@ -249,22 +270,38 @@ function tidyRate(raw: string): string {
 export function roleRate(raw: ScanRawJob, tags: Pick<ScoredTags, "rate">, text: string): string | null {
   const stated = (v: string | undefined | null) => !!v && /[$€£]\s?\d/.test(v);
   if (stated(raw.rate)) return tidyRate(raw.rate!);
-  if (stated(tags.rate)) return tidyRate(tags.rate!);
+  const hourly = hourlyIn(text);
+  if (hourly !== null) return hourly || null;
   const monthly = text.match(MONTHLY_RATE);
   if (monthly) return tidyRate(monthly[0]);
   if (stated(raw.salary) && /\/\s*(?:hr|hour|mo|month)\b|\bper (?:hour|month)\b|\bhourly\b|\bmonthly\b/i.test(raw.salary!)) return tidyRate(raw.salary!);
   return null;
 }
 
-/** Hours a week: the board's own field, or the crawler's commitment tag ("15 hrs/wk", "10–20 hrs/wk", "2 days/wk"). */
-export function roleHours(raw: ScanRawJob, tags: Pick<ScoredTags, "commitment">): number | null {
+/** Hours the posting leaves open ("Hours: to be determined"): no number on file, whatever number the text holds elsewhere. */
+const HOURS_OPEN = /\bhours?\b[^.;\n]{0,40}\b(?:tbd|to be (?:determined|decided|agreed|discussed)|flexible)\b|\b(?:tbd|to be determined)\b[^.;\n]{0,20}\bhours?\b/i;
+/** A range of hours a week in words: "10 to 20 hours per week", "16-23 hrs/wk". */
+const HOURS_RANGE = /\b(\d{1,2})\s*(?:[-–\u2014]|to)\s*(\d{1,2})\s*\+?\s*(?:hrs?|hours?)\s*(?:\/|per|a|each|every)?\s*(?:week|wk|weekly)\b/i;
+const range = (lo: number, hi: number): number | "open" => (lo === hi && lo >= 1 && hi <= 80 ? lo : "open");
+
+/**
+ * Hours a week: the board's own field, or the posting's words ("15 hrs/wk", "2 days/wk"). A range or "to be determined" is
+ * "open", never its middle: the middle is a number nobody said.
+ */
+export function roleHours(raw: ScanRawJob, tags: Pick<ScoredTags, "commitment">): number | "open" | null {
   const ok = (n: number) => (Number.isFinite(n) && n >= 1 && n <= 80 ? Math.round(n) : null);
+  const said = /^(\d{1,2})-(\d{1,2})$/.exec(raw.hoursRange ?? "");
+  if (said) return range(Number(said[1]), Number(said[2]));
   if (raw.hoursPerWeek != null) return ok(raw.hoursPerWeek);
+  const text = plain(raw.description ?? "");
+  if (HOURS_OPEN.test(text)) return "open";
+  const words = HOURS_RANGE.exec(text);
+  if (words) return range(Number(words[1]), Number(words[2]));
   const c = tags.commitment ?? "";
   const days = c.match(/^(\d)\s*days?\/wk$/);
   if (days) return ok(Number(days[1]) * 8);
   const hrs = c.match(/^(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?\s*hrs?\/wk$/);
-  if (hrs) return ok(hrs[2] ? (Number(hrs[1]) + Number(hrs[2])) / 2 : Number(hrs[1]));
+  if (hrs) return hrs[2] ? range(Number(hrs[1]), Number(hrs[2])) : ok(Number(hrs[1]));
   return null;
 }
 
@@ -305,6 +342,8 @@ export function screenJob(
 
   const hours = roleHours(raw, tags);
   const rate = roleRate(raw, tags, text);
+  // A course to sign off, or work at $20 to $40 an hour below Director: no leadership seat, whatever its title borrows.
+  if (TEACHING_WORK.test(rawTitle) || juniorPay(rawTitle, rate)) return { skip: "seniority" };
 
   let postedAt: string | null = null;
   const t = raw.postedAt ? new Date(raw.postedAt).getTime() : NaN;
@@ -339,7 +378,8 @@ export function screenJob(
       source: raw.source,
       postedAt,
       rate,
-      hoursPerWeek: hours,
+      hoursPerWeek: typeof hours === "number" ? hours : null,
+      ...(hours === "open" ? { hoursOpen: true as const } : {}),
       ...(opp.kind !== "direct" ? { kind: opp.kind, poster: opp.poster, kindWhy: opp.why } : {}),
     },
   };
@@ -422,7 +462,9 @@ export function dedupeRoles(roles: ScanRole[]): ScanRole[] {
     for (const other of rest) {
       merged.domain ??= other.domain;
       merged.rate ??= other.rate;
-      merged.hoursPerWeek ??= other.hoursPerWeek;
+      // Hours one copy gives as a range stay unsaid, whatever single number another copy shows.
+      if (merged.hoursOpen || other.hoursOpen) (merged.hoursPerWeek = null), (merged.hoursOpen = true);
+      else merged.hoursPerWeek ??= other.hoursPerWeek;
       merged.postedAt ??= other.postedAt;
       merged.function ??= other.function;
       // One listing's words can say what the others don't (an evergreen call, a named client): the role takes its kind.
