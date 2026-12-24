@@ -71,7 +71,7 @@ const bases = new WeakMap<object, Base[]>();
  * ever came. scripts/test-home-loop.mts reads what it reads and fails when one of these is.
  */
 export const BASE_BLIND: ReadonlySet<string> = new Set([
-  "pipeline", "routes", "routeStats", "moves", "ledger", "follows", "signals", "inbox", "personDrafts", "companyNotes",
+  "pipeline", "routes", "routeStats", "moves", "ledger", "follows", "signals", "inbox", "personDrafts", "companyNotes", "money",
   "visitDays", "zones", "firstOpen", "inviteJoins", "sentLinks", "signins", "jobRuns",
 ]);
 let lastBase: { seed: Seed; g: object; ver: number; out: Base[] } | null = null;

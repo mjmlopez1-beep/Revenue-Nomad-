@@ -105,7 +105,7 @@ A document jsonb cannot hold as it is (a NUL, or a lone surrogate) is stored as 
 | `profiles`, `follows`, `pipeline`, `moves` | same name | one per member (id = member id) | primary key |
 | `conversations` | `conversations` | one per conversation (`id`) | `member_a`, `member_b` |
 | `signals` | `signals` | one per signal (content id) | `member_id` |
-| 64 smaller collections (`seen`, `held`, `confirms`, `leaders`, `found`, `proposals`, `documents`, ...; list in `collections.ts`) | `state_rows` | one per record, keyed (`collection`, `id`) | (`collection`, `member_id`), (`collection`, `company_id`) |
+| 67 smaller collections (`seen`, `held`, `confirms`, `leaders`, `found`, `proposals`, `documents`, ...; list in `collections.ts`) | `state_rows` | one per record, keyed (`collection`, `id`) | (`collection`, `member_id`), (`collection`, `company_id`) |
 | singletons and any key not listed (`flags`, `scan`, `digest`, `billing`, `connector`, `radar`, `funding`, ...) | `state_kv` | one per top-level key | primary key |
 | (mirror bookkeeping) | `mirror_meta` | `mirror`: rows and last write | |
 

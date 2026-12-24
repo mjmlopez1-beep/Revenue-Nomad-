@@ -5,7 +5,7 @@
  * how many there are, then what the money can't count yet. The same cards stand over the board on a computer.
  */
 import { TODAY_SHOWS, dollars, nextUp, uncountedOf, type TodayCard } from "@/lib/pipeToday";
-import { CardBox, Taps } from "./kit";
+import { CardBox, Taps, focusNew } from "./kit";
 import { Mark, nameOf, titleOf, useHost } from "./host";
 
 export function TaskCard({ card }: { card: TodayCard }) {
@@ -73,7 +73,7 @@ export function TaskList({ cards, all, onAll, grid }: { cards: readonly TodayCar
           <span>
             {shown.length} of {cards.length}
           </span>
-          <button type="button" className="p2-link" onClick={onAll}>
+          <button type="button" className="p2-link" onClick={(e) => (focusNew(e.currentTarget), onAll())}>
             See all
           </button>
         </div>

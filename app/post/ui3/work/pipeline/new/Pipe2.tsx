@@ -27,7 +27,7 @@ import { DEAL_FOCUS_EVENT, doneDealFocus, donePipelineFilter, peekDealFocus, pee
 import { openDealPaper } from "../../../dealPaper";
 import { RECORDS_MAX, useRecord, useRecords } from "../../../recordStore";
 import { WorkMain } from "../../parts";
-import { BackKeeper, SidePage, Tabs, whenSettled, type TabKey } from "./kit";
+import { BackKeeper, SidePage, Tabs, headline, whenSettled, type TabKey } from "./kit";
 import { HostCtx, nameOf, titleOf, type Host, type Pg, type Sh } from "./host";
 import { MoneyTab, type MoneyTabProps } from "./moneySlot";
 import { FirstDeal, TaskList } from "./Today";
@@ -78,6 +78,13 @@ function useToday(): string {
   }, []);
   return today;
 }
+
+/** A card that is done goes away with the button that was tapped: focus goes to the headline, which says what is left. */
+const STEADY_MS = 80;
+const steady = () => {
+  const a = document.activeElement;
+  if (!a || a === document.body) headline()?.focus({ preventScroll: true });
+};
 
 const samePage = (a: Pg, b: Pg) => a.k === b.k && ("id" in a ? a.id : "") === ("id" in b ? b.id : "");
 const withClosed = (deals: readonly PipelineRec[]) => new Map(deals.filter((r) => isOpen(r.stage) || r.stage === "won").map((r) => [r.company, STAGE_WORDS[r.stage]]));
@@ -210,6 +217,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
     } finally {
       going.current.delete(key);
       setSaving([...going.current]);
+      setTimeout(steady, STEADY_MS);
     }
   };
   const openCo = async (r: PipelineRec) => {

@@ -32,7 +32,7 @@ const FIRM = /\b(?:inc|llc|llp|l\.l\.c|ltd|corp|co|company|group|partners|partne
 const PERSON = /^(?:(?:Mr|Ms|Mrs|Mx|Dr)\.?\s+)?[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}]\.?)?(?:\s+[\p{Lu}][\p{L}'-]+){1,2}$/u;
 /** Words that stand where a name should and are not one: a template's own, a heading, a role. */
 const NOBODY = new Set(
-  "the a an our your my this that these those we i you it us me client customer company consultant contractor provider advisor vendor firm party parties name names organization business employer statement work sow agreement proposal services service scope fees fee term terms date effective project engagement fractional interim part-time full-time chief executive officer finance financial marketing sales revenue operations technology people product growth security cfo cmo cro coo cto chro ciso cpo monthly retainer hours signature signed title page version confidential attention from to tbd tba n/a na january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday what how when who why where yes no month week day year overview summary background investment pricing deliverables timeline next steps approach goals about included not is state laws law united states exhibit schedule section appendix attachment amendment order form master renewal invoice number address email phone website".split(" "),
+  "the a an our your my this that these those we i you it us me client customer company consultant contractor provider advisor vendor firm party parties name names organization business employer statement work sow agreement proposal services service scope fees fee term terms date effective project engagement fractional interim part-time full-time chief executive officer finance financial marketing sales revenue operations technology people product growth security cfo cmo cro coo cto chro ciso cpo monthly retainer hours signature signed title page version confidential attention from to tbd tba n/a na january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday what how when who why where yes no month week day year overview summary background investment pricing deliverables timeline next steps approach goals about included not is state laws law united states exhibit schedule section appendix attachment amendment order form master renewal invoice number address email phone website by between among and with dear hi hello consulting advisory contract letter amended restated its print printed signatory authorized accepted agreed whereas re subject note paid pay payment billing notice after either each both all any if then there here only also at on or of".split(" "),
 );
 /** Tools and big names a proposal mentions often. Never the client on frequency alone. */
 const TOOLS = new Set("hubspot salesforce stripe slack google meta facebook instagram linkedin quickbooks netsuite excel notion asana jira shopify klaviyo zoom microsoft amazon aws azure github zapier gong outreach apollo figma soc hipaa gdpr crm erp arr mrr kpi kpis okr okrs roi seo ads ceo cfo cmo cro coo cto ai api irs gst vat hr it usd us uk eu q1 q2 q3 q4 granola claude chatgpt merlin docusign".split(" "));
@@ -42,13 +42,16 @@ const nobody = (s: string) => words(s).every((w) => NOBODY.has(w) || w.length < 
 const same = nearName;
 const mine = (name: string, own: Own) => [...own.people, ...own.firms].some((o) => o.trim().length > 1 && same(name, o));
 
+/** A capital that only starts the sentence: "Between Norwood Dental, LLC". */
+const STARTS = /^(?:Between|By|With|For|This|Dear|And|To|From|At|On|If|Then|When|While|As|In|Our|Your|My|Hi|Hello)\s+(?=[\p{Lu}\d])/u;
 /** The company in what a label holds: "Marcus Bell, COO, Larkfield Energy" is Larkfield Energy. */
 function firmOf(raw: string): { name: string; from: number } | null {
   const bits = [...raw.matchAll(/[^,|(]+(?:,\s*(?:inc|llc|l\.l\.c|ltd|limited|corp|co|company|plc|llp|pllc|gmbh)\b\.?)?/gi)].map((m) => ({ t: m[0], at: m.index }));
   const ok = bits
     .map((b) => {
       const m = b.t.match(new RegExp(`(?<![\\p{L}\\d])${NAME}`, "u"));
-      return m ? { name: saidName(m[0]), whole: m[0], from: b.at + m.index! } : null;
+      const skip = m?.[0].match(STARTS)?.[0].length ?? 0;
+      return m ? { name: saidName(m[0].slice(skip)), whole: m[0].slice(skip), from: b.at + m.index! + skip } : null;
     })
     .filter((b): b is { name: string; whole: string; from: number } => !!b && b.name.length > 1 && b.name.length <= 70 && !nobody(b.name) && !(TITLE.test(b.name) && !FIRM.test(b.whole)));
   const firms = ok.filter((b) => FIRM.test(b.whole));
@@ -63,7 +66,7 @@ const INLINE = new RegExp(
 );
 /** 'Norwood Dental, LLC, a Delaware company ("Client")', "(the 'Customer')", "(hereinafter Client)". */
 const DEFINED = new RegExp(`(${NAME})((?:,|\\s)[^()"\\n]{0,160}?)?\\s*\\(\\s*(?:hereinafter|hereafter|referred to as|collectively|the|\\W)*(client|customer|company|consultant|contractor|provider|service provider|advisor|adviser|vendor|supplier|freelancer|firm)\\b[^)]{0,40}\\)`, "giu");
-const BETWEEN = new RegExp(`\\b(?:between|by and between|among)\\s*:?\\s+(?:the\\s+)?(${NAME})[^\\n]{0,200}?\\s+and\\s+(?:the\\s+)?(${NAME})`, "gu");
+const BETWEEN = new RegExp(`\\b(?:[Bb]etween|BETWEEN|[Bb]y and between|[Aa]mong)\\s*:?\\s+(?:the\\s+)?(${NAME})[^\\n]{0,200}?\\s+and\\s+(?:the\\s+)?(${NAME})`, "gu");
 const THEIRS = /^(?:client|customer)$/i;
 const OURS = /^(?:consultant|contractor|provider|service provider|advisor|adviser|vendor|supplier|freelancer|firm)$/i;
 
@@ -82,7 +85,7 @@ export function clientIn(f: FileText, own: Own): Client {
     if (![...ours].some((o) => same(o, n.name))) (PERSON.test(n.name) && !FIRM.test(raw) ? maybe : list).push(n);
   };
   const defined = [...f.text.matchAll(DEFINED)].filter((m) => !blockAt(f, m.index)?.order);
-  for (const m of defined) if (OURS.test(m[3])) ours.add(saidName(m[1]));
+  for (const m of defined) if (OURS.test(m[3])) ours.add(saidName(m[1].replace(STARTS, "")));
   for (const m of defined) if (THEIRS.test(m[3]) || (/^company$/i.test(m[3]) && !defined.some((x) => THEIRS.test(x[3])))) put(sure, m[1], m.index);
   f.blocks.forEach((b, k) => {
     if (b.order) return;
@@ -146,4 +149,18 @@ export function clientIn(f: FileText, own: Own): Client {
   const seen: FoundName[] = [];
   for (const n of [...best, ...maybe]) if (!seen.some((x) => same(x.name, n.name))) seen.push({ name: n.name, at: n.at, end: n.end });
   return { sure: best.length === 1 ? seen[0] : null, maybe: seen.slice(0, 3) };
+}
+
+/**
+ * "norwooddental.com", when the file has an address there: the client's logo beside their name. Only a site that carries the
+ * name itself ("dana@norwooddental.com" for Norwood Dental), never the writer's own or a mailbox anyone can have.
+ */
+export function siteIn(text: string, name: string): string | undefined {
+  const w = saidName(name).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  for (const m of text.matchAll(/(?:@|\bwww\.|\bhttps?:\/\/(?:www\.)?)((?:[a-z0-9-]+\.)+[a-z]{2,})\b/gi)) {
+    const host = m[1].toLowerCase();
+    const label = host.split(".").slice(-2, -1)[0].replace(/-/g, "");
+    if (label.length >= 4 && w.some((_, i) => w.slice(0, i + 1).join("") === label)) return host;
+  }
+  return undefined;
 }

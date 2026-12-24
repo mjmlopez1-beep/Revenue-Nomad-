@@ -57,6 +57,7 @@
 
 /* The deals on one card (their month passed together). */
 .ui3 .p2 .p2-group { margin-top: 10px; }
+.ui3 .p2 .p2-group > li { border-top: 1px solid var(--m-line); }
 .ui3 .p2 .p2-group button { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; width: 100%; min-height: 46px; padding: 0; font: 700 var(--m-fs-16)/1.25 var(--m-f-text); color: var(--m-ink); text-align: left; }
 
 /* "3 of 20" and See all; what isn't counted; what comes next */

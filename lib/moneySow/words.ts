@@ -97,7 +97,7 @@ export const MISSING = {
   name: "Type the client's name or website.",
 };
 
-export type Refusal = "agree" | "picture" | "locked" | "old" | "empty" | "big" | "long" | "type" | "invoice" | "none" | "many" | "wait" | "off" | "signin" | "full";
+export type Refusal = "agree" | "picture" | "locked" | "old" | "empty" | "big" | "long" | "type" | "broken" | "invoice" | "none" | "wait" | "off" | "signin" | "full";
 /** Why a file was not used, and what to do about it. */
 export const REFUSED: Record<Refusal, string> = {
   agree: "Say yes once and Merlin reads your SOWs.",
@@ -108,14 +108,17 @@ export const REFUSED: Record<Refusal, string> = {
   big: "This file is over 25 MB. Export it as a smaller PDF and upload that.",
   long: "This file is over 60 pages. Upload the SOW on its own.",
   type: "Upload the SOW as a PDF or a Word file.",
+  broken: "This file did not open. Save it again, then upload the new copy.",
   invoice: "This file is an invoice. Upload the SOW or agreement it is for.",
   none: "This file has no client or pay in it. Upload the SOW, or type the terms in.",
-  many: "You have read all your SOWs for this month. Type the terms in, or ask Claude or ChatGPT.",
   wait: "That is a lot of files at once. Wait a few minutes, then add the rest.",
   off: "Reading SOWs isn't open yet.",
   signin: "Sign in to add your SOWs.",
   full: "You have 60 clients waiting to be checked. Check a few, then add more.",
 };
+
+/** Said once with a draft when the month's readings are used: Merlin read it alone, so more of it is a question. */
+export const USED_UP = (of: number, day: string): string => `Your ${of} readings for this month are used, so Merlin asks you more. New ones start ${day}.`;
 
 /** Asked once, before the first file is read. */
 export const AGREE = {

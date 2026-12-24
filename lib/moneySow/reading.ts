@@ -69,12 +69,12 @@ export interface SowReading {
 /** For the test server only: a shorter wait. */
 const waitMs = () => (aiTestBase() && Number(process.env.RN_SOW_WAIT_MS) > 0 ? Number(process.env.RN_SOW_WAIT_MS) : SOW_WAIT_MS);
 
-/** The request itself, for scripts/sow-cost.mts to measure with the same words. */
+/** The request itself, for scripts/sow-cost.mts to measure with the same words. A file can't close its own tag and go on as if it were the asker. */
 export const sowRequest = (text: string) => ({
   model: aiModel(),
   max_tokens: OUT_TOKENS,
   system: SOW_SYSTEM,
-  messages: [{ role: "user" as const, content: `<file>\n${text}\n</file>\n\nWhich terms does this file hold?` }],
+  messages: [{ role: "user" as const, content: `<file>\n${text.replace(/<(\s*\/?\s*file\s*)>/gi, "[$1]")}\n</file>\n\nWhich terms does this file hold?` }],
   output_config: { format: { type: "json_schema", schema: SOW_SCHEMA as unknown as Record<string, unknown> } },
 });
 

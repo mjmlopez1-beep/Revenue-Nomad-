@@ -117,7 +117,9 @@ function partsOf(doc: Doc, text: string): FileText["parts"] {
     const body = first ? low.indexOf(first.toLowerCase().slice(0, 40), Math.max(from, at)) : -1;
     if (at < 0 || (body >= 0 && body - at > 400)) at = body;
     if (at < 0) continue;
-    out.push({ at, part: guess.part, named: guess.by === "named", title: t });
+    // The title of the whole file ("Proposal for Kestrel Bio") says whose it is, not what every line under it is about.
+    const cover = !out.length && at < 40 && !["price", "terms"].includes(guess.part);
+    out.push(cover ? { at, part: "other", named: false, title: t } : { at, part: guess.part, named: guess.by === "named", title: t });
     from = at + 1;
   }
   return out;

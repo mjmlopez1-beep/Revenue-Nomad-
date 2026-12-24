@@ -143,7 +143,7 @@ export function CallPage({ r, back, onBack }: Ask & { r: PipelineRec }) {
   const save = async () => {
     if (!how) return setErr("Pick how the call went.");
     const won = r.stage === "won";
-    if (!(await run({ type: "pipeline.call", id: r.id, how, text: text.trim() || null }))) return;
+    if (!(await run({ type: "pipeline.call", id: r.id, how, ...(text.trim() ? { text: text.trim() } : {}) }))) return;
     // The one thing each answer leads to: a win or its price, the next call, why it ended.
     if (won || how === "proposal" || how === "time") h.step();
     else if (how === "yes") h.step(), h.sheet({ k: "yes", id: r.id });

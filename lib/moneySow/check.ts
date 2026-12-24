@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { Claims } from "./build";
 import type { Said } from "./settle";
 import { datedOn } from "./term";
+import { saidName } from "./same";
 import { find, isOpen, sentenceAt, type FileText } from "./text";
 import { amountsIn, dayOf, daysOf, datesIn, monthsOf, NUMBER_WORDS, spansIn, wordsToNumber } from "./values";
 
@@ -68,8 +69,9 @@ export function check(f: FileText, r: Reading, today: string): Claims {
   };
   const out: Claims = {};
   if (r.client) {
-    const name = r.client.name.trim();
-    out.client = name.length > 1 && !/^\W|^(?:the )?(?:client|customer|company)$/i.test(name) ? at(r.client.quote, name, (t) => { const i = t.toLowerCase().indexOf(name.toLowerCase()); return i < 0 ? null : { at: i, end: i + name.length }; }) : undefined;
+    const name = saidName(r.client.name);
+    // A blank ("[Client name]") is nobody.
+    out.client = name.length > 1 && /^[\p{L}\d]/u.test(name) && !/^(?:client|customer|company)(?: name)?$/i.test(name) ? at(r.client.quote, name, (t) => { const i = t.toLowerCase().indexOf(name.toLowerCase()); return i < 0 ? null : { at: i, end: i + name.length }; }) : undefined;
   }
   const prices: NonNullable<Claims["prices"]> = [];
   for (const p of r.prices) {

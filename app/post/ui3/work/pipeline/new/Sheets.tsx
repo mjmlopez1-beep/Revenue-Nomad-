@@ -474,7 +474,7 @@ function MoreBody({ r }: { r: PipelineRec }) {
   );
 }
 /** What Merlin saw and got wrong, taken back in one tap. */
-const FIXES = { notReply: "They didn't reply", notMeeting: "That meeting isn't theirs", notWon: "We didn't win yet" } as const;
+const FIXES = { notReply: "They didn't reply", notMeeting: "That meeting isn't theirs", notWon: "Not won yet" } as const;
 
 function Remove({ r }: { r: PipelineRec }) {
   const { h, err, busy, run } = useForm();
