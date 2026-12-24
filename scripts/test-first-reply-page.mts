@@ -145,6 +145,8 @@ const said = (p: any) => p.evaluate(() => [...document.querySelectorAll<HTMLElem
 /** Until Home's plan reads this way, or its time is up: how it reads then. */
 async function until(p: any, ok: (v: Look) => boolean, ms = 15_000): Promise<Look> {
   const end = Date.now() + ms;
+  // Off whatever was tapped: the button that takes its place would show its hover color.
+  await p.mouse.move(1, 1);
   let v = await look(p);
   while (!ok(v) && Date.now() < end) (await p.waitForTimeout(150), (v = await look(p)));
   return v;
