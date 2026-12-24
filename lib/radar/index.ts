@@ -68,7 +68,7 @@ import { timed } from "../slow";
 import { crystalFromView, shadowCrystal, viewsServe, viewsShadow } from "../views/web";
 import { crystalBucket } from "./bucket";
 import { handBack, inTurn, runSliced } from "./steps";
-import { pick, runSync, STEP_EVERY, type Steps } from "../stepping";
+import { pick, runSync, STEP_EVERY, together, type Steps } from "../stepping";
 import { createHmac, timingSafeEqual } from "crypto";
 import { carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, peopleCarry, servedBaseBlind, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { publicBase } from "../links";
@@ -584,18 +584,19 @@ export function dayRowsKept(seed: Seed, s: State, m: Member, nowMs: number): Day
 }
 /** Each seat by its public id, once per graph (a graph never changes): every member's Crystal Ball read it. */
 const seatsByPubKept = new WeakMap<object, Map<string, ReturnType<typeof T.graph>["engagements"] extends Map<string, infer E> ? E : never>>();
-function* seatsByPub(g: ReturnType<typeof T.graph>) {
-  let m = seatsByPubKept.get(g);
-  if (!m) {
-    m = new Map();
+type SeatsByPub = NonNullable<ReturnType<typeof seatsByPubKept.get>>;
+const seatsByPubGoing = new WeakMap<object, Steps<SeatsByPub>>();
+function* seatsByPub(g: ReturnType<typeof T.graph>): Steps<SeatsByPub> {
+  return yield* together(seatsByPubGoing, g, () => seatsByPubKept.get(g), function* () {
+    const m: SeatsByPub = new Map();
     let n = 0;
     for (const e of g.engagements.values()) {
       m.set(T.pubId(e.id), e);
       if ((++n & STEP_EVERY) === 0) yield;
     }
     seatsByPubKept.set(g, m);
-  }
-  return m;
+    return m;
+  });
 }
 const dayRowsOf = (c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): DayRows => runSync(dayRowsSteps(c, m, wanted, opts));
 function* dayRowsSteps(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): Steps<DayRows> {

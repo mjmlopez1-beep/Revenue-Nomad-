@@ -3133,14 +3133,19 @@ const recordId = (member: string | null, seats: string[]) => {
   return id;
 };
 const personIndex = (g: Graph, s: State): PersonIdx => personIdxs.get(g)?.get(servedBase(s, GRAPH_READS) ?? s) ?? runSync(personIndexSteps(g, s));
-const indexing = new WeakMap<Graph, WeakMap<State, Steps<PersonIdx>>>();
+/** What is being worked out in steps from a graph on a state (stepping.ts together). */
+type Going<T> = WeakMap<Graph, WeakMap<State, Steps<T>>>;
+function goingOn<T>(of: Going<T>, g: Graph): WeakMap<State, Steps<T>> {
+  let x = of.get(g);
+  if (!x) of.set(g, (x = new WeakMap()));
+  return x;
+}
+const indexing: Going<PersonIdx> = new WeakMap();
 /** personIndex in steps (lib/stepping.ts), one run for every caller waiting on the same state. */
 function* personIndexSteps(g: Graph, s: State): Steps<PersonIdx> {
   // It reads only parts the graph reads too: a draft that changed none of them reads as the served state (its index kept).
   const on = servedBase(s, GRAPH_READS) ?? s;
-  let going = indexing.get(g);
-  if (!going) indexing.set(g, (going = new WeakMap()));
-  return yield* together(going, on, () => personIdxs.get(g)?.get(on), () => makePersonIndex(g, on));
+  return yield* together(goingOn(indexing, g), on, () => personIdxs.get(g)?.get(on), () => makePersonIndex(g, on));
 }
 function* makePersonIndex(g: Graph, s: State): Steps<PersonIdx> {
   let at = 0;
@@ -6878,22 +6883,24 @@ const exactSeats = new WeakMap<State, { graph: Graph; index: MemberIndex; byHold
 const exactSeatCompanies = (g: Graph, s: State, idx: MemberIndex, id: string) => runSync(exactSeatsSteps(g, s, idx)).get(id);
 /** Every holder's companies, kept for the state: worked out in steps by a table that is (fullView). */
 function* exactSeatsSteps(g: Graph, s: State, idx: MemberIndex): Steps<Map<string, Set<string>>> {
-  let entry = exactSeats.get(s);
-  if (entry?.graph !== g || entry.index !== idx) {
-    const byHolder = new Map<string, Set<string>>();
-    let n = 0;
-    for (const e of g.engagements.values()) {
-      if ((++n & STEP_EVERY) === 0) yield;
-      const holder = seatHolder(s, idx, e.id, valueOf(e, s, "operator"));
-      if (!holder) continue;
-      let companies = byHolder.get(holder.id);
-      if (!companies) byHolder.set(holder.id, (companies = new Set()));
-      companies.add(e.companyId);
-    }
-    entry = { graph: g, index: idx, byHolder };
-    exactSeats.set(s, entry);
+  const kept = () => ((x) => (x?.graph === g && x.index === idx ? x.byHolder : undefined))(exactSeats.get(s));
+  // A served state's is one run for every table waiting on it. A draft's is its own.
+  return kept() ?? (yield* served(s) ? together(goingOn(exactGoing, g), s, kept, () => makeExactSeats(g, s, idx)) : makeExactSeats(g, s, idx));
+}
+const exactGoing: Going<Map<string, Set<string>>> = new WeakMap();
+function* makeExactSeats(g: Graph, s: State, idx: MemberIndex): Steps<Map<string, Set<string>>> {
+  const byHolder = new Map<string, Set<string>>();
+  let n = 0;
+  for (const e of g.engagements.values()) {
+    if ((++n & STEP_EVERY) === 0) yield;
+    const holder = seatHolder(s, idx, e.id, valueOf(e, s, "operator"));
+    if (!holder) continue;
+    let companies = byHolder.get(holder.id);
+    if (!companies) byHolder.set(holder.id, (companies = new Set()));
+    companies.add(e.companyId);
   }
-  return entry.byHolder;
+  exactSeats.set(s, { graph: g, index: idx, byHolder });
+  return byHolder;
 }
 
 /** knownCompanies for the committed state, by member (a new state starts a new map). */
@@ -7379,6 +7386,8 @@ interface PartStore {
   label: string;
   cur: SharedEntry | null;
   whole: SharedEntry | null;
+  /** The builds under way, by the state each is of, though a save has moved on from it: everyone who asks for that state waits for the one. */
+  building: WeakMap<State, SharedEntry>;
   /** The records of the part last in use (never the part: it names its state), kept where a whole build reads the same. */
   last?: Promise<ReadonlyMap<string, CompanyRec>>;
   refreshing: boolean;
@@ -7386,7 +7395,7 @@ interface PartStore {
   patches: number;
 }
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-const NOBODY_PARTS: PartStore = { viewer: NOBODY, label: "shared", cur: null, whole: null, refreshing: false, builds: 0, patches: 0 };
+const NOBODY_PARTS: PartStore = { viewer: NOBODY, label: "shared", cur: null, whole: null, building: new WeakMap(), refreshing: false, builds: 0, patches: 0 };
 /** For the checks: how many times the shared part was built whole, and from the one before. */
 export const sharedViewStats = () => ({ builds: NOBODY_PARTS.builds, patches: NOBODY_PARTS.patches });
 /**
@@ -7399,7 +7408,7 @@ export const sharedViewStats = () => ({ builds: NOBODY_PARTS.builds, patches: NO
 const OPEN_VIEWER: Member = { id: "\u0000open", name: "\u0000", email: "", title: "", token: "\u0000open" };
 /** Open's plan: Pro for ever. planRec answers it for Open alone; nothing is ever saved under its id. */
 const OPEN_PLAN: PlanRecord = { tier: "pro", proUntil: "9999-12-31T00:00:00.000Z" };
-const OPEN_PARTS: PartStore = { viewer: OPEN_VIEWER, label: "open", cur: null, whole: null, refreshing: false, builds: 0, patches: 0 };
+const OPEN_PARTS: PartStore = { viewer: OPEN_VIEWER, label: "open", cur: null, whole: null, building: new WeakMap(), refreshing: false, builds: 0, patches: 0 };
 /** For the checks: how many times the open part was built whole, and from the one before. */
 export const openViewStats = () => ({ builds: OPEN_PARTS.builds, patches: OPEN_PARTS.patches });
 /** The open part is used (RN_OPEN_PART=0 builds each member's records alone, as viewerPart did for everyone), with billing live only. */
@@ -7411,7 +7420,7 @@ const openPartsOn = () => process.env.RN_OPEN_PART !== "0" && billingLive();
  * (partsFor). An admin on Pro, on Close or in the trial reads as any member on those plans does: Open's records, which are built for Open
  * and never for them. Nothing built for an admin is ever kept in Open's part or Nobody's.
  */
-const ADMIN_PARTS: PartStore = { viewer: ADMIN_VIEWER, label: "admin", cur: null, whole: null, refreshing: false, builds: 0, patches: 0 };
+const ADMIN_PARTS: PartStore = { viewer: ADMIN_VIEWER, label: "admin", cur: null, whole: null, building: new WeakMap(), refreshing: false, builds: 0, patches: 0 };
 /** For the checks: how many times the admins' part was built whole, and from the one before. */
 export const adminViewStats = () => ({ builds: ADMIN_PARTS.builds, patches: ADMIN_PARTS.patches });
 /** The part `me`'s table is put together from, when it is Open's or the admins'; null for Nobody's, or with RN_OPEN_PART=0. */
@@ -7961,6 +7970,12 @@ export async function rebuildParts(): Promise<void> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   for (const st of [NOBODY_PARTS, OPEN_PARTS, ADMIN_PARTS]) if (st.cur) st.cur = await sharedPart(seed, s, true, st).then(() => st.whole);
 }
+/** For the checks: Nobody's records as the shared part gives them for each of these committed states, asked for in the same moment, and as built whole. */
+export async function partsAt(states: readonly State[]): Promise<{ kept: CompanyRec[]; whole: CompanyRec[] }[]> {
+  const seed = await loadSeed();
+  const kept = await Promise.all(states.map((s) => sharedPart(seed, s)));
+  return Promise.all(states.map(async (s, i) => ({ kept: [...kept[i].recs.values()], whole: (await fullView(seed, s, NOBODY, false, null, false)).companies })));
+}
 /** The shared parts' records in a table's order, once warmTables has built them: what lib/warm.ts compresses before the first member asks. */
 export async function warmedRecords(uses?: ReadonlySet<Access>): Promise<CompanyRec[][]> {
   const out: CompanyRec[][] = [];
@@ -7995,6 +8010,8 @@ function sharedPart(seed: Seed, s: State, whole = false, st: PartStore = NOBODY_
   // A part built whole in the background since (refreshShared), once it is done: newer than the one in use.
   const newer = fresh(st.whole) && st.whole.ready && (!fresh(st.cur) || st.whole.at > st.cur.at) ? st.whole : null;
   if (!whole && !newer && fresh(st.cur) && st.cur.s === s) return st.cur.p;
+  const going = whole || newer ? undefined : st.building.get(s);
+  if (going && fresh(going)) return going.p;
   // The one before, still fresh by the clock: build only the companies a change reached (nobodyChanges).
   const before = whole ? null : (newer ?? (fresh(st.cur) ? st.cur : null));
   if (before && before.s === s) {
@@ -8002,6 +8019,10 @@ function sharedPart(seed: Seed, s: State, whole = false, st: PartStore = NOBODY_
     return before.p;
   }
   const who = st.viewer;
+  const done = (x: SharedEntry) => {
+    const off = () => void (st.building.get(s) === x && st.building.delete(s));
+    x.p.then(off, off);
+  };
   const p = (async (): Promise<SharedPart> => {
     await prepare(seed, s);
     const g = viewGraph(seed, s);
@@ -8049,14 +8070,18 @@ function sharedPart(seed: Seed, s: State, whole = false, st: PartStore = NOBODY_
     }
     return { seed, s, at: nowMs, day, recs, stats: v.stats };
   })();
-  // Only the committed state is kept (a draft inside mutate() changes in place), and a build that failed is not.
-  if (s === stateCache) {
+  // Only a committed state is kept (a draft inside mutate() changes in place), and a build that failed is not. One a save has
+  // already moved on from is kept while there is no other: right after a start each member's visit is a save, and by the time
+  // the first tables asked for a part theirs was a state before, so each built the whole of it, side by side (Dec 24, 2026:
+  // six whole builds where two do). The next state's is made from it, only the companies a change reached.
+  if (s === stateCache || (served(s) && !whole && !fresh(st.cur))) {
     // Built from the one before, it is as old as that one was (SharedPart.at) once it is done.
     const entry: SharedEntry = { seed, s, at: before ? before.at : nowMs, day, p, ready: false, cls };
     // Built whole in the background while the one in use is still fresh: the tables go on with that one until this is done.
     if (st.cur?.ready) st.last = st.cur.p.then((x) => x.recs);
     if (!whole || !fresh(st.cur)) st.cur = entry;
     if (!before) st.whole = entry;
+    if (!whole) st.building.set(s, entry);
     p.then(
       (part) => {
         entry.ready = true;
@@ -8067,6 +8092,11 @@ function sharedPart(seed: Seed, s: State, whole = false, st: PartStore = NOBODY_
         if (st.whole === entry) st.whole = null;
       },
     );
+    done(entry);
+  } else if (served(s) && !whole) {
+    const entry: SharedEntry = { seed, s, at: before ? before.at : nowMs, day, p, ready: false, cls };
+    st.building.set(s, entry);
+    done(entry);
   }
   return p;
 }
@@ -10073,19 +10103,23 @@ const fnOf = (e: Node, s: State) => live(e, s, "function") ?? functionOf(live(e,
 
 // Share only aggregate counts from immutable, committed snapshots. The
 // earliest rolling-window boundary invalidates every function together.
-const scanCounts = new WeakMap<State, {
+type ScanCounts = {
   g: Graph; tracks: Tracks; at: number; until: number; byFn: Map<string, number>;
   openNow: number; opened7: number; closed30: number;
-}>();
+};
+const scanCounts = new WeakMap<State, ScanCounts>();
+const scanGoing: Going<ScanCounts> = new WeakMap();
 const scanSummary = (g: Graph, s: State, tracks: Tracks, nowMs: number, myFunction: string | null): ScanSummary => runSync(scanSteps(g, s, tracks, nowMs, myFunction));
 function* scanSteps(g: Graph, s: State, tracks: Tracks, nowMs: number, myFunction: string | null): Steps<ScanSummary> {
   const reuse = served(s) && process.env.RN_HIRING_SCREEN !== "off";
-  const cached = reuse ? scanCounts.get(s) : undefined;
-  const common = { lastRunAt: s.scan.lastRunAt, lastOkAt: lastOkOf(s.scan) };
-  if (cached && cached.g === g && cached.tracks === tracks && cached.at <= nowMs && nowMs < cached.until) {
-    const { openNow, opened7, closed30, byFn } = cached;
-    return { ...common, openNow, opened7, closed30, mine7: myFunction ? byFn.get(myFunction) ?? 0 : 0, digest: digestOn() };
-  }
+  const good = (x: ScanCounts | undefined) => (x && x.g === g && x.tracks === tracks && x.at <= nowMs && nowMs < x.until ? x : undefined);
+  const kept = () => (reuse ? good(scanCounts.get(s)) : undefined);
+  // One count for every table waiting on a served state's, unless the clock says theirs is another.
+  const cached = kept() ?? (reuse ? good(yield* together(goingOn(scanGoing, g), s, kept, () => countScan(g, s, tracks, nowMs))) : undefined);
+  const { openNow, opened7, closed30, byFn } = cached ?? (yield* countScan(g, s, tracks, nowMs));
+  return { lastRunAt: s.scan.lastRunAt, lastOkAt: lastOkOf(s.scan), openNow, opened7, closed30, mine7: myFunction ? byFn.get(myFunction) ?? 0 : 0, digest: digestOn() };
+}
+function* countScan(g: Graph, s: State, tracks: Tracks, nowMs: number): Steps<ScanCounts> {
   let until = Infinity;
   const byFn = new Map<string, number>();
   let openNow = 0;
@@ -10117,8 +10151,9 @@ function* scanSteps(g: Graph, s: State, tracks: Tracks, nowMs: number, myFunctio
       if (Number.isFinite(posted)) until = Math.min(until, posted + NEW_POSTED_WITHIN + 1);
     }
   }
-  if (reuse) scanCounts.set(s, { g, tracks, at: nowMs, until, byFn, openNow, opened7, closed30 });
-  return { ...common, openNow, opened7, closed30, mine7: myFunction ? byFn.get(myFunction) ?? 0 : 0, digest: digestOn() };
+  const out = { g, tracks, at: nowMs, until, byFn, openNow, opened7, closed30 };
+  if (served(s) && process.env.RN_HIRING_SCREEN !== "off") scanCounts.set(s, out);
+  return out;
 }
 
 /** A board read cleanly on a run when it answered with listings and some of them matched (the rule before baselines were kept). */

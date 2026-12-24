@@ -57,7 +57,7 @@ import {
 import { LEADER_LEVELS, fullTimeWords, noLeaderWords, roleLabel, type FnKnow, type LeaderHow, type LeaderLevel } from "../leaders/types";
 import { hireMonth, monthsAgo } from "../hired";
 import type { Warmth } from "../google/types"; // [google network]
-import { each, runSync, sortSteps, STEP_EVERY, type Steps } from "../stepping";
+import { each, runSync, sortSteps, STEP_EVERY, together, type Steps } from "../stepping";
 import { cleanTune, tuneMultiplier, type RadarTune } from "./tune";
 import { isOut, wantsAnyway, type RadarOutEntry } from "./out";
 import { withCommas } from "../withCommas";
@@ -747,45 +747,49 @@ let infosLast = new WeakMap<State, CoInfo[]>();
 export const beforeSuggested = (seed: Seed, s: State, fn: string | null): string[] => runSync(beforeSteps(seed, s, fn));
 /** beforeSuggested in steps (lib/stepping.ts): run first, the read after it takes it from the memo. */
 export function* beforeSteps(seed: Seed, s: State, fn: string | null): Steps<string[]> {
-  let at = 0;
   let m = suggestedMemo.get(s);
   if (!m) suggestedMemo.set(s, (m = new Map()));
   const k = fn ?? "";
   const hit = m.get(k);
   if (hit) return hit;
-  let infos = infosLast.get(s);
-  if (!infos) {
-    const g = T.graph(seed, s);
-    const tracks = T.tracksOf(seed, s);
-    const firms = T.firmsInReview(seed, s);
-    const byCo = new Map<string, EngagementRec[]>();
-    for (const e of g.engagements.values()) {
-      if ((++at & STEP_EVERY) === 0) yield;
-      if (firms.has(e.companyId) || !isLeaderRaw(e, s, tracks)) continue;
-      const cell = (v: string | null) => (v ? { s: "value" as const, v, ver: 0 } : { s: "empty" as const });
-      // Only leadership hires go in, so the row reads as one (no open role, not below Lead).
-      const rec = {
-        id: e.id,
-        source: "radar",
-        verified: false,
-        cells: { function: cell(T.fnOf(e, s)), start: cell(T.live(e, s, "start")), type: cell(T.live(e, s, "type")), operator: { s: "locked" as const, ver: 0 } },
-        people: [],
-        updatedAt: null,
-        yours: false,
-        opened: null,
-        closed: null,
-      } as EngagementRec;
-      const l = byCo.get(e.companyId) ?? [];
-      l.push(rec);
-      byCo.set(e.companyId, l);
-    }
-    infos = [...byCo.values()].map((engs) => ({ c: {} as CompanyRec, engs }) as unknown as CoInfo);
-    infosLast = new WeakMap([[s, infos]]);
-    yield;
-  }
+  // One run for everyone waiting on the same state, whatever their function.
+  const infos = yield* together(infosGoing, s, () => infosLast.get(s), () => makeInfos(seed, s));
+  const made = m.get(k);
+  if (made) return made;
   const out = beforeOrder(infos, fn).suggested;
   m.set(k, out);
   return out;
+}
+const infosGoing = new WeakMap<State, Steps<CoInfo[]>>();
+function* makeInfos(seed: Seed, s: State): Steps<CoInfo[]> {
+  let at = 0;
+  const g = T.graph(seed, s);
+  const tracks = T.tracksOf(seed, s);
+  const firms = T.firmsInReview(seed, s);
+  const byCo = new Map<string, EngagementRec[]>();
+  for (const e of g.engagements.values()) {
+    if ((++at & STEP_EVERY) === 0) yield;
+    if (firms.has(e.companyId) || !isLeaderRaw(e, s, tracks)) continue;
+    const cell = (v: string | null) => (v ? { s: "value" as const, v, ver: 0 } : { s: "empty" as const });
+    // Only leadership hires go in, so the row reads as one (no open role, not below Lead).
+    const rec = {
+      id: e.id,
+      source: "radar",
+      verified: false,
+      cells: { function: cell(T.fnOf(e, s)), start: cell(T.live(e, s, "start")), type: cell(T.live(e, s, "type")), operator: { s: "locked" as const, ver: 0 } },
+      people: [],
+      updatedAt: null,
+      yours: false,
+      opened: null,
+      closed: null,
+    } as EngagementRec;
+    const l = byCo.get(e.companyId) ?? [];
+    l.push(rec);
+    byCo.set(e.companyId, l);
+  }
+  const infos = [...byCo.values()].map((engs) => ({ c: {} as CompanyRec, engs }) as unknown as CoInfo);
+  infosLast = new WeakMap([[s, infos]]);
+  return infos;
 }
 
 /** The member's radar profile: function, Ideal Fractional Profile, and the functions before theirs. */

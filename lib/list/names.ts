@@ -51,14 +51,35 @@ function add(x: string): boolean {
   known.set(x, p);
   return true;
 }
+/** The sort under way: one at a time, for every list that needs it. */
+let sorting: Steps<void> | null = null;
 export const rankOf = (rows: readonly { name: string }[]): Float64Array => runSync(rankSteps(rows));
 /** rankOf in steps (lib/stepping.ts). */
 export function* rankSteps(rows: readonly { name: string }[]): Steps<Float64Array> {
-  const fresh = new Set<string>();
-  for (const r of rows) if (!known.has(r.name)) fresh.add(r.name);
-  // Many at once (the first list), or a table grown past its use: sorted whole.
-  if (fresh.size > 200 || known.size > MAX) yield* rebuild(known.size > MAX ? rows.map((r) => r.name) : [...known.keys(), ...fresh]);
-  else for (const x of fresh) if (!add(x)) yield* rebuild([...known.keys(), ...fresh]);
+  let cut = false;
+  for (;;) {
+    // Being sorted for another member's list, which holds nearly the same names: pushed on together, and asked again.
+    if (sorting) {
+      const run = sorting;
+      if (run.next().done) {
+        if (sorting === run) sorting = null;
+      } else {
+        yield;
+        continue;
+      }
+    }
+    const fresh = new Set<string>();
+    for (const r of rows) if (!known.has(r.name)) fresh.add(r.name);
+    // Many at once (the first list), or a table grown past its use: sorted whole.
+    if (known.size > MAX && !cut) {
+      cut = true;
+      sorting = rebuild(rows.map((r) => r.name));
+      continue;
+    }
+    if (fresh.size <= 200) for (const x of fresh) if (add(x)) fresh.delete(x);
+    if (!fresh.size) break;
+    sorting = rebuild([...known.keys(), ...fresh]);
+  }
   const out = new Float64Array(rows.length);
   for (let i = 0; i < rows.length; i++) out[i] = known.get(rows[i].name)!;
   return out;
