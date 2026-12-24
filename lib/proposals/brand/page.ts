@@ -277,9 +277,11 @@ export const isStock = (hex: string): boolean => STOCK.has(hex);
 const LOGOISH = /logo|brand|wordmark|site-?title|site-?identity|masthead/i;
 export const NOT_LOGO = /favicon|touch-?icon|webclip|(^|[^a-z])(icon|ico|home|house|arrow|chevron|menu|hamburger|burger|search|close|cart|bag|phone|tel|mail|email|flag|play|star|check|bullet|globe|user|account|login|caret|dropdown|toggle|spinner|loader|loading|sprite|avatar|share|pin|map|calendar|clock|quote)s?([^a-z]|$)/i;
 export const OTHERS = /partner|client|customer|award|badge|certif|accredit|member(ship)?s?\b|trusted|trust-|as-?seen|featured-?in|press|payment|visa|mastercard|amex|paypal|review|rating|testimonial|google|facebook|linkedin|instagram|twitter|youtube|tiktok|app-?store|play-?store|bbb|sponsor|integration|insurance|carrier|marquee|logo-?(wall|cloud|grid|strip|carousel|slider|list|ticker|garden|farm)|logos/i;
-const CONSENT = /cookie|consent|gdpr|onetrust|\bot-|cky-|cmp|osano|termly|iubenda|hs-eu|truste|cc-window|chat|intercom|drift/i;
+const CONSENT = /cookie|consent|gdpr|onetrust|\bot-|\bcky-|\bcmp\b|osano|termly|iubenda|hs-eu|truste|cc-window|\bchat\b|live-?chat|chat-?(widget|box|bot)|intercom|\bdrift-/i;
 const TOP_BAR = /(^|[\s_-])(site-?header|page-?header|header|navbar|nav-?bar|top-?bar|masthead|navigation|topnav|w-nav)([\s_-]|$)/i;
 const nameish = (e: El) => `${e.at.class ?? ""} ${e.at.id ?? ""}`;
+/** Inside a cookie notice or a chat box. The page itself may carry such a word ("cookies-not-set") and is not one. */
+const inNotice = (e: El) => !!above(e, (x) => x.tag !== "body" && x.tag !== "html" && CONSENT.test(nameish(x)));
 
 /** The file's own name in an address, with what a picture service wraps round it taken off. */
 export function fileOf(src: string): string {
@@ -399,6 +401,12 @@ export function readPage(o: Open, sheets: string[], domain: string, html = ""): 
     // A link elsewhere is somebody else's logo, unless it carries the name.
     if (link && !home && !named) return;
     const key = src ?? svg!.svg;
+    // The same drawing again (the phone's menu, then the header): the best reason it has anywhere is its reason.
+    const was = have.has(key) ? leads.find((l) => (l.src ?? l.svg!.svg) === key) : null;
+    if (was) {
+      if (!other) (was.home ||= home), (was.named ||= named), (was.header ||= header), (was.logoish ||= logoish), (was.other = false), (was.icon &&= icon);
+      return;
+    }
     if (have.has(key) || leads.length >= 14) return;
     have.add(key);
     leads.push({ ...(src ? { src } : { svg: svg! }), home, named, org: false, header, logoish, icon, other, order });
@@ -496,7 +504,7 @@ export function readPage(o: Open, sheets: string[], domain: string, html = ""): 
     looked++;
     const early = e.i < count * 0.45 ? 2 : 1;
     const g = isButton || isPart || e.at.class ? css.ground(e) : null;
-    if (!g || above(e, (x) => CONSENT.test(nameish(x)))) continue;
+    if (!g || inNotice(e)) continue;
     if (isPart) {
       if (chroma(g) > 0.12 || lum(g) < 0.05) note(g, "part", 0.5 * early);
       continue;
@@ -512,7 +520,7 @@ export function readPage(o: Open, sheets: string[], domain: string, html = ""): 
       radii.set(at, (radii.get(at) ?? 0) + w * (chroma(g) > 0.2 ? 2 : 1));
     }
   }
-  const heads = all.filter((e) => /^h[1-3]$/.test(e.tag) && words(e, 40).length > 2 && !above(e, (x) => CONSENT.test(nameish(x))));
+  const heads = all.filter((e) => /^h[1-3]$/.test(e.tag) && words(e, 40).length > 2 && !inNotice(e));
   for (const e of heads.slice(0, 12)) note(css.color(e), "head", 0.4);
   const link = all.find((e) => e.tag === "a" && !e.at.class && !!above(e, (x) => x.tag === "p" || x.tag === "main") && !!css.own_(e, "color"));
   note(link ? css.color(link) : null, "link", 1);
