@@ -10,17 +10,25 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 const RELEASE = "658ed6ff0837b7fc08f7a2b69526fc2957d7e2ce";
-const MINE = process.cwd(), REL = path.join(tmpdir(), "fr-release"), W = MINE;
+const MINE = process.cwd(), REL = path.join(process.env.RUNNER_TEMP ?? tmpdir(), "fr-release"), W = MINE;
 const sh = (cmd: string, args: string[], cwd = MINE) => {
   const r = spawnSync(cmd, args, { cwd, encoding: "utf8", env: { ...process.env, RN_BUILD_SKIP_TYPES: "1" }, maxBuffer: 1 << 28 });
   if (r.status) throw new Error(`${cmd} ${args.join(" ")}: ${(r.stderr || r.stdout).slice(-600)}`);
 };
-if (!existsSync(`${REL}/.next/BUILD_ID`)) {
-  sh("git", ["fetch", "--quiet", "--depth", "1", "origin", RELEASE]);
-  sh("git", ["worktree", "add", "--quiet", "--detach", REL, RELEASE]);
-  symlinkSync(path.join(MINE, "node_modules"), path.join(REL, "node_modules"));
-  sh("npm", ["run", "build"], REL);
+// Two suites run side by side on GitHub: one builds the release, the other waits for it.
+for (let i = 0; ; i++) {
+  try { mkdirSync(`${REL}.lock`); break; } catch (e) { if (i > 900) throw e; await new Promise((r) => setTimeout(r, 1000)); }
 }
+try {
+  if (!existsSync(`${REL}/.next/BUILD_ID`)) {
+    if (!existsSync(REL)) {
+      sh("git", ["fetch", "--quiet", "--depth", "1", "origin", RELEASE]);
+      sh("git", ["worktree", "add", "--quiet", "--detach", REL, RELEASE]);
+      symlinkSync(path.join(MINE, "node_modules"), path.join(REL, "node_modules"));
+    }
+    sh("npm", ["run", "build"], REL);
+  }
+} finally { rmSync(`${REL}.lock`, { recursive: true, force: true }); }
 const { worldEnv } = await import(W + "/scripts/homeLoopWorld.mts");
 const { FR_TOK: TOK, writeFirstReplyWorld } = await import(W + "/scripts/firstReplyWorld.mts");
 const ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean);
@@ -42,8 +50,10 @@ process.on("exit", stop);
 for (const port of PORTS) for (let i = 0; i < 160; i++) { if (await fetch(`http://localhost:${port}/api/health`).then((r) => r.ok, () => false)) break; await new Promise((r) => setTimeout(r, 500)); }
 const { chromium } = createRequire(import.meta.url)(path.join(spawnSync("npm", ["root", "-g"], { encoding: "utf8" }).stdout.trim(), "playwright"));
 const b = await chromium.launch({ args: ["--disable-partial-raster", "--disable-skia-runtime-opts", "--disable-lcd-text"] });
-type Cap = { html: string; text: string; png: Buffer; box: string };
-let same = 0, words = 0, again = 0; const bad: string[] = [];
+type Cap = { html: string; marks: number; text: string; png: Buffer; box: string };
+let same = 0, words = 0, again = 0; const bad: string[] = [], soft: string[] = [];
+/** React's own marks around a part that may load later: comments, no element and no word. In Next's empty hidden box for the page's title they come and go with the timing. */
+const MARK = /<!--\/?\$[?!]?-->/g, TITLE_BOX = /<div hidden="">(?:<!--\/?\$[?!]?-->)*<\/div>/g;
 const T0 = Date.now();
 const secs = () => `${Math.round((Date.now() - T0) / 1000)} s`;
 const norm = (h: string) => {
@@ -71,7 +81,8 @@ async function cap(p: any): Promise<Cap> {
     const box = [...document.body.querySelectorAll<HTMLElement>("*")].filter((x) => x.offsetParent && !["SCRIPT", "STYLE"].includes(x.tagName)).map((x) => { const r = x.getBoundingClientRect(), s = getComputedStyle(x); return [x.tagName, x.className && typeof x.className === "string" ? `.${x.className}` : "", Math.round(r.left * 10), Math.round(r.top * 10), Math.round(r.width * 10), Math.round(r.height * 10), s.color, s.backgroundColor, s.font, s.padding, s.margin, s.border, s.borderRadius, s.boxShadow, s.letterSpacing, s.textDecorationLine].join(" "); }).join("\n");
     return [c.outerHTML, document.body.innerText, box];
   });
-  return { html: norm(html), text, box, png: await p.screenshot({ animations: "disabled", caret: "hide" }) };
+  const h = norm(html).replace(TITLE_BOX, '<div hidden=""></div>');
+  return { html: h.replace(MARK, ""), marks: (h.match(MARK) ?? []).length, text, box, png: await p.screenshot({ animations: "disabled", caret: "hide" }) };
 }
 /** How two pictures differ: how many pixels, by how much at most, and where. */
 const blank = await (await b.newContext()).newPage();
@@ -113,6 +124,7 @@ async function walk(k: string, w: number) {
       if (!why.length) break;
     }
     words += x.text.length;
+    if (!why.length && x.marks !== y.marks) (soft.push(`${nm} ${name}: ${x.marks} marks and ${y.marks}`), console.log(`${secs()}  MARKS ${soft.at(-1)}`));
     if (!why.length) return void same++;
     const src = x.html !== y.html ? near(x.html, y.html) : x.box !== y.box ? near(x.box, y.box) : null;
     bad.push(`${nm} ${name}: ${why.join(", ")}${why.includes("picture") ? ` (${await pixels(x.png, y.png)})` : ""}${src ? ` MINE ${src[0]} RELEASE ${src[1]}` : ""}`);
@@ -173,6 +185,7 @@ await b.close(); stop();
 rmSync(dir, { recursive: true, force: true });
 // Last, so the end of a failed log has all of it.
 console.log(`${words} characters read, ${again} looks read again, ${secs()}`);
+for (const x of soft.slice(0, 10)) console.log("MARKS (no failure) " + x);
 for (const x of bad.slice(0, 34)) console.log("DIFF " + x);
 console.log(`\n${same} passed, ${bad.length} failed`);
 process.exit(bad.length ? 1 : 0);
