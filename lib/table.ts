@@ -3304,9 +3304,8 @@ function heldMailsOf(seed: Seed, s: State, g: Graph, seats: EngNode[], not: stri
     const v = valueOf(e, s, "operator");
     if (v) names.set(e.companyId, [...(names.get(e.companyId) ?? []), v.value]);
   }
-  for (const p of g.contacts.values()) {
-    const at = names.get(p.companyId);
-    if (!at || p.own) continue;
+  for (const [companyId, at] of names) for (const p of contactsAt(g, companyId)) {
+    if (p.own) continue;
     const n = valueOf(p, s, "name");
     if (!n || n.status !== "live" || !at.some((x) => sameName(x, n.value))) continue;
     const v = valueOf(p, s, "email");
@@ -14669,19 +14668,20 @@ export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Dat
  * exactly what the app's note would. `named` false keeps the company's name out (a locked company).
  */
 /** The people on file at each company, indexed once per graph (storyCompanyFor runs for every route a page draws). */
-const contactsIdx = new WeakMap<Graph, Map<string, PersonNode[]>>();
+const contactsIdx = new WeakMap<Graph, { n: number; at: Map<string, PersonNode[]> }>();
 function contactsAt(g: Graph, companyId: string): PersonNode[] {
-  let m = contactsIdx.get(g);
-  if (!m) {
-    m = new Map();
-    for (const p of g.contacts.values()) {
-      const l = m.get(p.companyId);
-      if (l) l.push(p);
-      else m.set(p.companyId, [p]);
+  let ix = contactsIdx.get(g);
+  // An action can add someone to its own graph: indexed again then.
+  if (!ix || ix.n !== g.contacts.size) {
+    ix = { n: g.contacts.size, at: new Map() };
+    for (const c of g.contacts.values()) {
+      const l = ix.at.get(c.companyId);
+      if (l) l.push(c);
+      else ix.at.set(c.companyId, [c]);
     }
-    contactsIdx.set(g, m);
+    contactsIdx.set(g, ix);
   }
-  return m.get(companyId) ?? [];
+  return ix.at.get(companyId) ?? [];
 }
 /** The seats at each company, in the graph's order, indexed once per graph (storyCompanyFor scanned every seat per route). */
 const seatsIdx = new WeakMap<Graph, Map<string, EngNode[]>>();
