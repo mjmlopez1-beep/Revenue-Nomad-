@@ -249,7 +249,7 @@ export function LookingCard({ d }: { d: Score }) {
 }
 
 /** The companies Merlin named, for the owner alone: how each was found, and Right or Wrong, which settles it for everyone. Never whose page they read. */
-export function NamesCard({ names, mark }: { names: NamedCompany[]; mark: (website: string, to: "right" | "wrong" | null) => Promise<void> }) {
+export function NamesCard({ names, mark }: { names: NamedCompany[]; mark: (website: string, verdict: "right" | "wrong" | null) => Promise<void> }) {
   const [busy, setBusy] = useState<string | null>(null);
   const left = names.filter((x) => !x.owner).length;
   return (
@@ -283,8 +283,8 @@ function Looking() {
   const toast = useToast();
   const [d, setD] = useState<Score | null>(null);
   useEffect(() => void fetch("/api/admin/visitors", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then(setD).catch(() => {}), []);
-  const mark = async (website: string, to: "right" | "wrong" | null) => {
-    const r = await fetch("/api/admin/visitors", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ website, mark: to }) }).catch(() => null);
+  const mark = async (website: string, verdict: "right" | "wrong" | null) => {
+    const r = await fetch("/api/admin/visitors", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ website, mark: verdict }) }).catch(() => null);
     const j = (await r?.json().catch(() => null)) as (Score & { error?: string }) | null;
     if (r?.ok && j) setD(j);
     else toast(j?.error ?? "That didn't go through. Try again.", true);

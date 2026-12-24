@@ -12,13 +12,13 @@
 .u3p .lk-card:hover { border-color: var(--m-line-2); }
 .u3p .lk-card-t { flex: 1; min-width: 0; display: block; }
 .u3p .lk-card-n { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.u3p .lk-card-n b { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+.u3p .lk-card-n b { font-size: var(--m-fs-16); font-weight: 700; overflow-wrap: anywhere; }
 .u3p .lk-card-n span { flex: none; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-muted); }
 .u3p .lk-sub { display: block; margin-top: 1px; font-size: var(--m-fs-14); color: var(--m-muted); }
 .u3p .lk-sub.why { font-weight: 600; color: var(--m-ink); }
 .u3p .lk-go { flex: none; align-self: center; width: 20px; height: 20px; color: var(--m-muted); }
 .u3p .lk-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
-.u3p .lk-tags i { font-style: normal; font-weight: 700; font-size: 13px; line-height: 1.4; border-radius: 7px; padding: 4px 9px; background: #efede4; color: #4f5b56; }
+.u3p .lk-tags i { font-style: normal; font-weight: 700; font-size: var(--m-fs-14); line-height: 1.4; border-radius: 7px; padding: 3px 9px; background: #efede4; color: #4f5b56; }
 .u3p .lk-tags .again { background: #f1f6df; color: #46561a; }
 .u3p .lk-tags .hot { background: #7a4e12; color: #ffffff; }
 .u3p .lk-tags :is(.way, .client) { background: #e4efe8; color: #255c45; }
@@ -29,14 +29,14 @@
 
 .u3p .lk-detail { padding: 20px; border: 1px solid var(--m-line); border-radius: 18px; background: var(--m-panel); }
 .u3p .lk-detail small { display: block; font-size: var(--m-fs-14); color: var(--m-muted); }
-.u3p .lk-detail h2 { margin: 0; font: 700 21px/1.22 var(--m-f-display); letter-spacing: -0.01em; text-wrap: balance; }
+.u3p .lk-detail h2 { margin: 0; font: 700 var(--m-fs-20)/1.22 var(--m-f-display); letter-spacing: -0.01em; text-wrap: balance; }
 .u3p .lk-detail .m-btn:not(.m-btn-sm) { width: 100%; min-height: 50px; margin-top: 12px; font-size: var(--m-fs-16); }
 .u3p .lk-who { display: flex; align-items: center; gap: 15px; margin-bottom: 16px; }
-.u3p .lk-who b { font-size: 18px; overflow-wrap: anywhere; }
+.u3p .lk-who b { font-size: var(--m-fs-16); overflow-wrap: anywhere; }
 .u3p .lk-why { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-weight: 600; }
 .u3p .lk-why svg { flex: none; width: 20px; height: 20px; color: #255c45; }
 .u3p .lk-trail { list-style: none; margin: 18px 0 4px 6px; padding: 0 0 0 18px; border-left: 2px solid #dad7cb; }
-.u3p .lk-trail li { position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 0 0 15px; font-size: 15px; font-weight: 600; }
+.u3p .lk-trail li { position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 0 0 15px; font-size: var(--m-fs-14); font-weight: 600; }
 .u3p .lk-trail li:last-child { padding-bottom: 0; }
 .u3p .lk-trail li::before { content: ""; position: absolute; left: -24px; top: 7px; width: 10px; height: 10px; border-radius: 50%; background: #b9b6a9; }
 .u3p .lk-trail .hot::before { background: #7a4e12; box-shadow: 0 0 0 4px #f3e6d0; }
@@ -65,7 +65,7 @@
 .u3p .lk-list .lk-row { margin-bottom: 12px; }
 
 /* Above a note that starts here: its sheet is outside the page. */
-.lk-dont { margin: 0 0 14px; padding: 11px 14px; border-radius: 11px; background: #f6ecd9; color: #5b3a0c; font-size: 15px; font-weight: 600; line-height: 1.4; text-wrap: balance; }
+.lk-dont { margin: 0 0 14px; padding: 11px 14px; border-radius: 11px; background: #f6ecd9; color: #5b3a0c; font-size: var(--m-fs-16); font-weight: 600; line-height: 1.4; text-wrap: balance; }
 
 @media (max-width: 999px) {
   .u3p .lk .lk-one, .u3p .lk.picked :is(.lk-top, .lk-list) { display: none; }
