@@ -22,8 +22,8 @@ concurrency:
 env:
   # How many jobs share the suites, the same number as in the matrix below, and how many suites run side by side in each
   # (scripts/test-ci.sh LANES). scripts/test-ci-shards.mjs checks both.
-  CI_JOBS: "6"
-  LANES: "2"
+  CI_JOBS: "5"
+  LANES: "3"
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
@@ -73,15 +73,15 @@ jobs:
   # once. It is one of these jobs because a job that starts after them all must first find a machine: 5 to 12 minutes on a busy
   # evening, for 7 seconds of work. When an earlier run proved these very files it is the only one, asks GitHub again and names it.
   suites:
-    name: ${{ matrix.job == 6 && 'test' || format('suites ({0} of 6)', matrix.job) }}
+    name: ${{ matrix.job == 5 && 'test' || format('suites ({0} of 5)', matrix.job) }}
     needs: proven
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.job == 6 && 100 || 40 }}
+    timeout-minutes: ${{ matrix.job == 5 && 100 || 40 }}
     strategy:
       fail-fast: false
       matrix:
-        job: ${{ fromJSON(needs.proven.outputs.run && '[6]' || '[1, 2, 3, 4, 5, 6]') }}
+        job: ${{ fromJSON(needs.proven.outputs.run && '[5]' || '[1, 2, 3, 4, 5]') }}
     env:
       # The db-mirror suite (scripts/test-db-mirror.mts) makes and drops a database of its own on this service.
       RN_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
@@ -139,18 +139,18 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Every other job passed
-        if: ${{ matrix.job == 6 && !needs.proven.outputs.run }}
+        if: ${{ matrix.job == 5 && !needs.proven.outputs.run }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-join.mjs
       - name: Every job's results
-        if: ${{ matrix.job == 6 && !needs.proven.outputs.run }}
+        if: ${{ matrix.job == 5 && !needs.proven.outputs.run }}
         uses: actions/download-artifact@v4
         with:
           pattern: suite-results-*
           path: ${{ runner.temp }}/results
       - name: Every suite ran once and passed
-        if: ${{ matrix.job == 6 && !needs.proven.outputs.run }}
+        if: ${{ matrix.job == 5 && !needs.proven.outputs.run }}
         run: node scripts/ci-shards.mjs verify "$CI_JOBS" "${{ runner.temp }}/results"
 
   # The same checks with the feature flags production runs with: RN_ULTRA and RN_PROPOSALS unset, so

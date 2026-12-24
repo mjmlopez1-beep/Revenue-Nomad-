@@ -13,7 +13,7 @@
 # output), summary.json and summary.md. With GITHUB_STEP_SUMMARY set, summary.md is
 # added to the job summary. Exits with the number of suites that failed.
 #
-#   LANES=<n>         run n suites side by side, each lane with servers and ports of its own (default 1; GitHub's jobs: 2)
+#   LANES=<n>         run n suites side by side, each lane with servers and ports of its own (default 1; GitHub's jobs: 3)
 #   PORT              the first lane's first port (default 4600); the next lane's is a thousand on
 #   TYPES_CHECKED=1   the workflow runs npx tsc --noEmit in a job of its own: the types suite is listed as skipped
 #   SUITE_TIMEOUT     seconds before one suite is stopped (default 900)

@@ -85,7 +85,7 @@ export function faults(suites, n, summaries) {
  * How many suites run side by side on one of GitHub's machines (LANES in ci.yml and try.yml). One at a time they kept 0.7 of its
  * 4 processors busy: most of a suite is waiting for a page, a clock or an answer (measured 2026-12-24).
  */
-export const LANES = 2;
+export const LANES = 3;
 /**
  * The suites that hold Merlin to a time under 2 seconds, or to its own time without something. Beside another suite they would
  * measure that one too, so they run one by one when the job's lanes are done.
