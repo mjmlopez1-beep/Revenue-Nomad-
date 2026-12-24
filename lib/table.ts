@@ -5646,12 +5646,33 @@ function metricsCopy(s: State, ids: Set<string>): State {
  * members, so no token, sign-in or address leads to it; isAdmin knows it as this object alone.
  */
 const ADMIN_VIEWER: Member = { id: "\u0000admin", name: "\u0000", email: "", title: "", token: "\u0000admin" };
+/**
+ * An admin looking as a member ("See it as a member"): the same person without an admin's rights, so every rule that asks
+ * isAdmin answers as it does for a member on that plan. One copy an admin, never kept or written anywhere.
+ */
+const plainOf = new WeakMap<Member, Member>();
+const plainEyes = new WeakSet<Member>();
+function asPlain<M extends Member | null>(me: M, asMember: boolean | undefined): M {
+  if (!me || !asMember || !isAdmin(me)) return me;
+  let p = plainOf.get(me);
+  if (!p) {
+    plainOf.set(me, (p = { ...me }));
+    plainEyes.add(p);
+  }
+  return p as M;
+}
+/** What an admin's own action answers while they look as a member: nothing of another member's changes from that view. */
+export const AS_MEMBER_SAY = "You're seeing Merlin as a member. Switch back to the admin view first.";
+/** The actions only an admin has (each also asks isAdmin where it is done). */
+export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
+  "scanNow", "aboutNow", "leadersNow", "review", "proveCheck", "confirmSeat", "adminRemove", "adminLeaderBack", "adminRemoveMember", "names", "message.review",
+]);
 /** RN_ADMIN_EMAILS as a list, read again whenever the variable changes (a table build asks once a company or more). */
 let adminList: { env: string; emails: string[] } | null = null;
 export function isAdmin(m: Member | null): boolean {
   // The viewer an admin's shared records are built for: this very object, never one read from anywhere (ADMIN_VIEWER).
   if (m === ADMIN_VIEWER) return true;
-  if (!m?.email) return false;
+  if (!m?.email || plainEyes.has(m)) return false;
   const env = process.env.RN_ADMIN_EMAILS || "";
   if (adminList?.env !== env) adminList = { env, emails: env.toLowerCase().split(",").map((x) => x.trim()).filter(Boolean) };
   return adminList.emails.includes(m.email.toLowerCase());
@@ -8616,6 +8637,7 @@ async function fullView(
    */
   top?: "whole" | "plain" | "none",
 ): Promise<View> {
+  me = asPlain(me, asMember);
   const g = viewGraph(seed, s);
   /** The viewer is an admin and sees the admin's view (not "See it as a member"). */
   const admin = isAdmin(me) && !asMember;
@@ -10488,6 +10510,8 @@ export async function perform(
   origin?: string,
   opts: { dryRun?: boolean; asMember?: boolean; claimLink?: boolean; ref?: string; workflow?: string; /** report: the member who added the fact says it is wrong (lib/grow.ts, "Wrong email?"). */ authorWrong?: boolean } = {},
 ): Promise<ActionResult & { spent?: number }> {
+  // Looking as a member, an admin has a member's rights: their own actions refuse here, and the rest go by a member's rules (asPlain).
+  if (opts.asMember && ADMIN_ACTIONS.has(String(a?.type)) && isAdmin(await memberForToken(token))) throw new AdminOnlyError(AS_MEMBER_SAY);
   if (a?.type === "scanNow") {
     if (opts.dryRun) throw new ActionError(UNKNOWN_ACTION);
     if (!isAdmin(await memberForToken(token))) throw new AdminOnlyError("Only admins can start a scan.");
@@ -10582,7 +10606,8 @@ export async function perform(
   // Suggested additions from the member's own files (lib/paths/suggest.ts): worked out again inside the change, never from the page.
   const suggestMod = a?.type === "suggestAdd" ? await import("./paths/suggest") : null;
   const out = await mutate((s, seed): ActionResult & { refused?: string; connected?: string; connectedAll?: string[] } => {
-    const me = memberByToken(seed, token, s);
+    const who = memberByToken(seed, token, s);
+    const me = asPlain(who, opts.asMember);
     if (!me) throw new ActionError("You're signed out. Sign in again to add, confirm or unlock.");
     const now = new Date().toISOString();
     const nowMs = Date.parse(now);
@@ -13309,7 +13334,7 @@ export async function perform(
               const c = companyIndex(g).get(f.id);
               if (!c || !g.companies.has(c) || pubId(c) !== f.id) throw new ActionError("That company isn't on Merlin. Refresh the page and try again.");
             }
-            const u = ui3Setting(a, prof3, { admin: isAdmin(me), ui2: !!ui2Me(prof3).ui2 });
+            const u = ui3Setting(a, prof3, { admin: isAdmin(who), ui2: !!ui2Me(prof3).ui2 });
             if (u && "refused" in u) throw new ActionError(u.refused);
             if (u) {
               s.profiles[me.id] = u.profile;
