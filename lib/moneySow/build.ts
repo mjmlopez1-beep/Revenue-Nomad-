@@ -1,0 +1,422 @@
+/**
+ * From the words of a file to a draft a member can check: what is said outright goes on the card with its page, and what is not
+ * is a question, one at a time, in the order that makes sense to answer. Nothing is worked out that isn't in the file, except to
+ * offer it as a button ("$8,500 a month" for $102,000 a year). Pure: the file is dropped once this returns.
+ */
+import { plusDays, sameDay } from "../money";
+import type { BookTerm, SowAsk, SowChoice, SowDraft, SowRow } from "../moneyTypes";
+import { FORM } from "../moneyWords";
+import { placed, rowsOf } from "./draft";
+import { clientIn, saidName, type Own } from "./names";
+import { pricesIn, sharesIn, type Per, type Price } from "./pay";
+import { settle, uniq, type Cand, type Said, type Settled, type Why } from "./settle";
+import { aftersIn, daysIn, freeExit, hoursIn, lengthsIn, noMinimum, noticesIn, signingIn, type After, type FoundDay, type FoundNotice } from "./term";
+import { blockAt, cite, sentenceAt, type Cite, type FileText } from "./text";
+import { daysOf, lastDay, monthsOf, shortDay, spanWords, type Cur, type Span } from "./values";
+import { CHOICE, FIELD, LINE, payWords, Q, TAB } from "./words";
+
+type Length = Pick<Span, "n" | "unit" | "business">;
+/** What a second reader says a file holds, each found in the file (lib/moneySow/check.ts). */
+export interface Claims {
+  client?: Said<string>;
+  /** Who signs for the client. */
+  signer?: Said<string>;
+  prices?: { cents: number; per: Per | "once" | "total"; months?: [number, number | null]; option?: string; at: number; end: number; open?: true }[];
+  /** It named a price the file doesn't hold. */
+  badPrice?: true;
+  start?: Said<string>;
+  end?: Said<string>;
+  length?: Said<Length>;
+  after?: Said<After>;
+  notice?: Said<number>;
+  hours?: Said<number>;
+  signed?: Said<string>;
+}
+export interface OnFile {
+  id: string;
+  name: string;
+  /** Its agreements still running. */
+  terms: BookTerm[];
+}
+export interface BuildIn {
+  f: FileText;
+  own: Own;
+  /** The member's own day. */
+  today: string;
+  claims?: Claims;
+  /** Clients already in Money, to see whether this one is. */
+  clients?: OnFile[];
+}
+export type Built = { ok: true; draft: Pick<SowDraft, "name" | "term" | "also" | "rel" | "rows" | "asks" | "clientId"> } | { ok: false; code: "invoice" | "none" };
+
+const CHOICES_MOST = 3;
+const dayKey = (d: string) => d;
+const lengthKey = (s: Length) => (monthsOf(s) !== null ? `m${monthsOf(s)}` : `d${daysOf(s)}`);
+
+/* ---------- what the client pays ---------- */
+
+interface Pay {
+  main: { cents: number; kind: "retainer" | "hourly" | "project"; every?: number; p: Price } | null;
+  steps: { month?: number; from?: string; cents: number; p: Price }[];
+  once: { cents: number; months: number; p: Price } | null;
+  ask: { why: Why | "currency" | "unit" | "options"; offers: Price[]; kind: "retainer" | "hourly" | "project" | null } | null;
+}
+const fits = (p: Price) => !["not", "old", "extra", "part"].includes(p.role) && !p.about;
+const said = (p: Price) => payWords(p.cents, p.per, p.cur);
+/** "Paid in full each year", "billed quarterly": the pay is asked for that often, not only stated so. */
+const YEARLY = /\b(?:paid|payable|billed|invoiced?|due)\b[^.;\n]{0,40}\b(?:annually|yearly|once a year|in full (?:each|every) year)\b|\bannual (?:payment|invoice)s?\b/i;
+const MONTHLY = /\b(?:paid|payable|billed|invoiced?|due|in)\b[^.;\n]{0,50}\b(?:monthly|each month|every month|equal (?:monthly )?(?:payments|installments|instalments))\b|\bmonthly (?:payments|installments|instalments|invoices)\b/i;
+
+function payIn(f: FileText, claims: Claims | undefined): Pay {
+  const none: Pay = { main: null, steps: [], once: null, ask: null };
+  const all = pricesIn(f).filter(fits);
+  const ask = (why: NonNullable<Pay["ask"]>["why"], offers: Price[], kind: NonNullable<Pay["ask"]>["kind"]): Pay => {
+    const seen: Price[] = [];
+    for (const p of offers) if (!seen.some((x) => x.cents === p.cents && x.per === p.per)) seen.push(p);
+    return { ...none, ask: { why, offers: seen.sort((a, b) => Number(!!b.best) - Number(!!a.best)).slice(0, CHOICES_MOST), kind } };
+  };
+  const at = (c: { at: number; end: number }) => all.find((p) => p.at < c.end && p.end > c.at);
+  const theirs = (claims?.prices ?? []).map((c) => ({ c, p: at(c) }));
+  // What the second reader calls the pay makes a sum said less plainly count, if the rules see nothing against it.
+  const backed = new Set(theirs.filter(({ c, p }) => p && !p.odd && !p.open && !c.open && (c.per === "once" || c.per === "total" ? !p.per : p.per === c.per)).map(({ p }) => p!));
+  const ok = (p: Price) => !p.open && !p.odd && (p.strong || backed.has(p));
+  const strong = all.filter(ok);
+  const open = all.filter((p) => (p.open || p.odd) && ["fee", "total", "once", "loose"].includes(p.role));
+  const by = (per: Per) => strong.filter((p) => p.role === "fee" && p.per === per);
+  const cents = (list: Price[]) => [...new Map(list.map((p) => [p.cents, p])).values()];
+  if (!strong.length) return open.length ? ask("open", open, open[0].per === "hour" ? "hourly" : open[0].per ? "retainer" : null) : ask(claims?.badPrice ? "clash" : "none", all.filter((p) => p.role !== "loose"), null);
+  if (claims?.badPrice) return ask("clash", strong, by("month").length ? "retainer" : by("hour").length ? "hourly" : null);
+  const foreign = strong.find((p) => p.cur !== "USD");
+  if (foreign) return ask("currency", [foreign], foreign.per === "hour" ? "hourly" : foreign.per ? "retainer" : "project");
+
+  const monthly = cents(by("month"));
+  const onceAll = cents(strong.filter((p) => p.role === "once" && !p.per));
+  const totals = cents(strong.filter((p) => p.role === "total"));
+  // Something still in brackets beside a settled price of the same kind: which one holds is not settled.
+  const loose = open.filter((p) => p.per === "month" || p.role === "fee");
+  if (loose.length && monthly.length) return ask("open", [...monthly, ...loose], "retainer");
+
+  if (monthly.length) {
+    // Anthropic saw another monthly price than the rules did: which is it?
+    const more = theirs.filter(({ c, p }) => c.per === "month" && (!p || !monthly.some((m) => m.cents === c.cents)) && !monthly.some((m) => m.cents === c.cents));
+    if (more.length) return ask("two", [...monthly, ...more.map(({ c, p }) => p ?? ({ cents: c.cents, cur: "USD", at: c.at, end: c.end, words: "", per: "month", role: "fee", strong: false, label: "" } as Price))], "retainer");
+    let main = monthly[0];
+    let steps: Pay["steps"] = [];
+    if (monthly.length > 1) {
+      const plan = scheduleOf(monthly);
+      if (!plan) return ask("options", monthly, "retainer");
+      main = plan.main;
+      steps = plan.steps;
+    }
+    // "$14,500 one time in month 1, then $8,750": a fee of its own beside the retainer. One that isn't a part of the same price.
+    const one = onceAll.filter((p) => !totals.some((t) => t.cents === p.cents) && p.cents !== main.cents);
+    if (one.length > 1) return { main: { cents: main.cents, kind: "retainer", p: main }, steps, once: null, ask: null };
+    const first = main.months?.[0] ?? 1;
+    const covers = one[0]?.months?.[1] ?? (first > 1 ? first - 1 : 0);
+    return { main: { cents: main.cents, kind: "retainer", p: main }, steps, once: one[0] ? { cents: one[0].cents, months: first > 1 ? covers : 0, p: one[0] } : null, ask: null };
+  }
+  const hourly = cents(by("hour"));
+  if (hourly.length) return hourly.length > 1 ? ask("options", hourly, "hourly") : { ...none, main: { cents: hourly[0].cents, kind: "hourly", p: hourly[0] } };
+  const quarterly = cents(by("quarter"));
+  if (quarterly.length) return quarterly.length > 1 ? ask("options", quarterly, "retainer") : { ...none, main: { cents: quarterly[0].cents, kind: "retainer", every: 3, p: quarterly[0] } };
+  const yearly = cents(by("year"));
+  if (yearly.length) return yearly.length === 1 && YEARLY.test(f.text) && !MONTHLY.test(f.text) ? { ...none, main: { cents: yearly[0].cents, kind: "retainer", every: 12, p: yearly[0] } } : ask("unit", yearly, "retainer");
+  const often = cents([...by("week"), ...by("day")]);
+  if (often.length) return ask("unit", often, "retainer");
+  const whole = [...totals, ...onceAll.filter((p) => !totals.some((t) => t.cents === p.cents))];
+  if (whole.length === 1 || (totals.length === 1 && onceAll.every((p) => p.cents <= totals[0].cents))) {
+    const p = totals[0] ?? whole[0];
+    // A total that is billed by the month is not a project.
+    return MONTHLY.test(f.text) ? ask("unit", [p], null) : { ...none, main: { cents: p.cents, kind: "project", p } };
+  }
+  return ask(whole.length > 1 ? "options" : "none", whole, "project");
+}
+/** Prices that follow each other: "months 1 to 3 at $6,000, then $8,500". Null: they are options, or two prices for one thing. */
+function scheduleOf(list: Price[]): { main: Price; steps: Pay["steps"] } | null {
+  const base = list.filter((p) => !p.from && (!p.months || p.months[0] === 1));
+  const later = list.filter((p) => !base.includes(p));
+  if (base.length !== 1 || !later.length) return null;
+  const main = base[0];
+  let next = main.months?.[1] ? main.months[1] + 1 : null;
+  const steps: Pay["steps"] = [];
+  const dated = later.filter((p) => p.from);
+  for (const p of later.filter((x) => !x.from).sort((a, b) => (a.months![0] || 99) - (b.months![0] || 99))) {
+    const from: number | null = p.months![0] || next;
+    if (!from || from < 2 || (next && from !== next)) return null;
+    steps.push({ month: from, cents: p.cents, p });
+    next = p.months![1] ? p.months![1] + 1 : null;
+  }
+  for (const p of dated) {
+    const d = p.from!;
+    if (d.y === undefined) return null;
+    steps.push({ from: `${d.y}-${String(d.m).padStart(2, "0")}-${String(d.d ?? 1).padStart(2, "0")}`, cents: p.cents, p });
+  }
+  return { main, steps };
+}
+
+/* ---------- the whole draft ---------- */
+
+const INVOICE = /^\s*(?:tax )?invoice\b|\binvoice (?:no|number|#|date)\b|\bamount due\b|\bbalance due\b/im;
+const CONTRACT = /\b(?:statement of work|sow|agreement|proposal|engagement|retainer|consulting|contractor|consultant|fractional|services|scope)\b/i;
+const EXIT_LESS = /\b(?:may not (?:be )?(?:terminate|end|cancel)\w*|non-?cancell?able|no early (?:exit|termination)|cannot be (?:terminated|cancell?ed|ended) (?:before|early))\b/i;
+
+export function build(x: BuildIn): Built {
+  const { f, today } = x;
+  const C = x.claims;
+  const head = f.text.slice(0, 1500);
+  if (INVOICE.test(head) && !/\b(?:statement of work|agreement between|this agreement|scope of (?:work|services))\b/i.test(f.text) && (f.text.match(/\binvoice\b/gi)?.length ?? 0) > 1) return { ok: false, code: "invoice" };
+  const pay = payIn(f, C);
+  if (!CONTRACT.test(f.text) && !pay.main && !pay.ask?.offers.length) return { ok: false, code: "none" };
+
+  const cites = new Map<string, Cite>();
+  const seen = (k: string, c: { at: number; end: number } | null | undefined) => {
+    if (c) cites.set(k, cite(f, c.at, c.end));
+  };
+  const asks: SowAsk[] = [];
+  const choice = (label: string, set: SowChoice["set"], c?: { at: number; end: number }): SowChoice => ({ label, set, ...(c ? cite(f, c.at, c.end) : {}) });
+  const tab = (why: Why, two: string = TAB.two) => (why === "two" ? two : why === "open" ? TAB.open : why === "clash" ? TAB.check : TAB.none);
+
+  /* who */
+  const who = clientIn(f, x.own);
+  let name: string | null = who.sure?.name ?? null;
+  const known = [...(who.sure ? [who.sure] : []), ...who.maybe];
+  const same = (a: string, b: string) => saidName(a).toLowerCase() === saidName(b).toLowerCase() || (Math.min(a.length, b.length) >= 4 && (saidName(a).toLowerCase().startsWith(saidName(b).toLowerCase()) || saidName(b).toLowerCase().startsWith(saidName(a).toLowerCase())));
+  if (C?.client === "not there") name = null;
+  else if (C?.client) {
+    const v = saidName(C.client.v);
+    const own = [...x.own.people, ...x.own.firms].some((o) => same(o, v));
+    if (own) name = who.sure?.name ?? null;
+    else if (who.sure) name = same(who.sure.name, v) ? (who.sure.name.length >= v.length ? who.sure.name : v) : null;
+    else if (known.some((k) => same(k.name, v)) && !C.client.open) name = v;
+    if (!name && !own && !known.some((k) => same(k.name, v))) known.push({ name: v, at: C.client.at, end: C.client.end });
+  }
+  if (!name) asks.push({ k: "name", q: Q.name, tab: known.length > 1 && who.sure ? TAB.check : TAB.none, choices: known.slice(0, CHOICES_MOST).map((n) => choice(n.name, { name: n.name }, n)), type: "name", field: FIELD.name });
+  const N = name ?? "this client";
+
+  /* how, and how much */
+  const term: Partial<BookTerm> = {};
+  let also: Partial<BookTerm> | undefined;
+  const rel: NonNullable<SowDraft["rel"]> = {};
+  let kind: "retainer" | "hourly" | "project" | null = pay.main?.kind ?? null;
+  if (pay.main) {
+    Object.assign(term, { kind: pay.main.kind, cents: pay.main.cents, ...(pay.main.every ? { every: pay.main.every } : {}) });
+    seen("amount", pay.main.p);
+    if (pay.once) {
+      also = { kind: "project", cents: pay.once.cents };
+      if (pay.once.months) rel.once = pay.once.months;
+      seen("also", pay.once.p);
+    }
+    const byMonth = pay.steps.filter((s) => s.month);
+    if (byMonth.length) rel.steps = byMonth.map((s) => ({ month: s.month!, cents: s.cents }));
+    const dated = pay.steps.filter((s) => s.from);
+    if (dated.length) term.steps = dated.map((s) => ({ from: s.from!, cents: s.cents }));
+    pay.steps.forEach((s, i) => seen(i ? `steps${i}` : "steps", s.p));
+  } else {
+    const a = pay.ask!;
+    kind = a.kind;
+    const lens = uniq(lengthsIn(f).filter((l) => l.strong).map((l) => ({ v: l.span, key: lengthKey(l.span), at: l.at, end: l.end, strong: true })));
+    const months = lens.length === 1 ? monthsOf(lens[0].v) : null;
+    const set = (p: Price): SowChoice["set"] =>
+      p.per === "hour" ? { kind: "hourly", cents: p.cents } : p.per === "quarter" ? { kind: "retainer", every: 3, cents: p.cents } : p.per === "year" ? { kind: "retainer", every: 12, cents: p.cents } : p.per ? { kind: "retainer", cents: p.cents } : { kind: "project", cents: p.cents };
+    if (a.why === "currency") {
+      if (a.kind) term.kind = a.kind;
+      asks.push({ k: "amount", q: Q.inDollars(N, said(a.offers[0])), tab: TAB.currency, choices: [], type: "money", field: FIELD.dollars });
+    } else if (a.why === "unit") {
+      const p = a.offers[0];
+      const parts = p.per === "year" ? 12 : p.per === null ? months : null;
+      const each = parts && p.cents % parts === 0 ? p.cents / parts : null;
+      term.kind = "retainer";
+      const buttons = p.per === "week" || p.per === "day" ? [] : a.offers.flatMap((o) => [...(each ? [choice(payWords(each, "month"), { kind: "retainer", cents: each }, o)] : []), choice(o.per ? said(o) : `${said(o)} once`, set(o), o)]);
+      asks.push({ k: "amount", q: p.per === "week" || p.per === "day" ? Q.perMonth(N, said(p)) : Q.kind(N), tab: p.per === "week" || p.per === "day" ? TAB.check : TAB.two, choices: buttons.slice(0, CHOICES_MOST), type: "money", field: FIELD.month });
+    } else if (a.offers.length) {
+      if (a.kind) term.kind = a.kind;
+      const label = (p: Price) => (p.per ? said(p) : `${said(p)} once`);
+      asks.push({ k: "amount", q: a.why === "options" ? Q.which(N) : a.kind === "hourly" ? Q.hourly(N) : a.kind === "project" ? Q.project(N) : Q.monthly(N), tab: a.why === "options" ? TAB.prices : tab(a.why === "currency" || a.why === "unit" ? "clash" : (a.why as Why), TAB.prices), choices: a.offers.map((p) => choice(label(p), set(p), p)), type: "money", field: a.kind === "hourly" ? FIELD.hour : a.kind === "project" ? FIELD.project : FIELD.month });
+    } else {
+      asks.push({ k: "kind", q: Q.kind(N), tab: TAB.noPrice, choices: [choice("By the month", { kind: "retainer" }), choice("By the hour", { kind: "hourly" }), choice("For a project", { kind: "project" })] });
+      asks.push({ k: "amount", q: Q.monthly(N), tab: TAB.noPrice, choices: [], type: "money", field: FIELD.month, when: { k: "kind" } });
+    }
+  }
+  const shares = sharesIn(f);
+  if (shares.length) {
+    const s = shares[0];
+    // Never counted: the file's own words, on a line of their own.
+    term.share = shareWords(s.words);
+    seen("share", { at: s.at, end: Math.min(s.end, s.at + 1) });
+  }
+
+  /* hours */
+  const hours = settle(hoursIn(f).filter((h) => h.is !== "least").map((h) => ({ v: h.n, key: String(h.n), at: h.at, end: h.end, strong: h.strong, ...(h.open ? { open: true as const } : {}) })), C?.hours, String);
+  if (kind === "hourly") {
+    if (hours.sure) (term.hours = hours.sure.v), seen("hours", hours.sure);
+    else asks.push({ k: "hours", q: Q.hours(N), tab: tab(hours.why), choices: hours.offers.slice(0, CHOICES_MOST).map((h) => choice(`${h.v} hours`, { hours: h.v }, h)), type: "hours", field: FIELD.hours });
+    const least = hoursIn(f).filter((h) => h.is === "least" && h.strong);
+    const free = noMinimum(f);
+    if (least.length === 1 && !free) (term.minHours = least[0].n), seen("minHours", least[0]);
+    else if (free && !least.length) (term.minHours = 0), seen("minHours", free);
+    else asks.push({ k: "minHours", q: Q.minHours(N), tab: least.length ? TAB.two : TAB.none, choices: [choice(CHOICE.none, { minHours: 0 }), ...least.slice(0, 2).map((h) => choice(`${h.n} hours`, { minHours: h.n }, h))], type: "hours", field: FIELD.hours });
+  } else if (kind === "retainer" && hours.sure) (term.hours = hours.sure.v), seen("hours", hours.sure);
+
+  /* the first day */
+  const days = daysIn(f, today);
+  const dayCand = (d: FoundDay): Cand<string> => ({ v: d.day, key: d.day, at: d.at, end: d.end, strong: d.strong && !d.month, ...(d.open ? { open: true as const } : {}) });
+  const begins = days.starts.filter((s) => !s.effective);
+  const effective = days.starts.filter((s) => s.effective);
+  const firsts = begins.length ? begins : effective;
+  // A month alone ("October 2026") is its first day, unless a day of that month is named as the first.
+  const monthOnly = firsts.filter((d) => d.month && d.strong);
+  const cands = firsts.map(dayCand).map((c, i) => (firsts[i].month && firsts[i].strong && !firsts.some((d) => !d.month && d.day.slice(0, 7) === firsts[i].day.slice(0, 7)) ? { ...c, strong: true } : c)).filter((c, i) => !firsts[i].month || c.strong);
+  for (const d of firsts) if (d.or) cands.push({ v: d.or, key: d.or, at: d.at, end: d.end, strong: false });
+  const start = settle(cands, C?.start, dayKey);
+  if (start.sure) {
+    seen("start", start.sure);
+  } else {
+    asks.push({ k: "start", q: Q.start(N), tab: tab(start.why, TAB.dates), choices: start.offers.slice(0, CHOICES_MOST).map((d) => choice(longDayOf(d.v), { start: d.v }, d)), type: "date", field: FIELD.date });
+  }
+  const first = start.sure?.v ?? null;
+
+  /* until when */
+  const lens = lengthsIn(f).map((l): Cand<Length> => ({ v: l.span, key: lengthKey(l.span), at: l.at, end: l.end, strong: l.strong, ...(l.open ? { open: true as const } : {}) }));
+  const length = settle(lens, C?.length, lengthKey);
+  const end = settle(days.ends.map((d): Cand<string> => ({ v: d.day, key: d.day, at: d.at, end: d.end, strong: d.strong, ...(d.open ? { open: true as const } : {}) })), C?.end, dayKey);
+  const afters = aftersIn(f);
+  const exits = noticesIn(f);
+  const free = freeExit(f);
+  const ongoing = afters.find((a) => a.then === "monthly" && a.strong) ?? null;
+  const lastOf = (s: Length) => (first ? lastDay(first, s as Span) : null);
+  let locked: "date" | "length" | "monthly" | "ask" = "ask";
+  let until: string | null = null;
+  const untilAsk = (why: Why, choices: SowChoice[]) => {
+    const usual = [choice(CHOICE.monthly, {}), ...[3, 6, 12].map((n) => choice(CHOICE.months(n), { months: n }))];
+    asks.push({ k: "until", q: kind === "project" ? Q.ends(N) : Q.until(N), tab: tab(why, TAB.dates), choices: kind === "project" ? choices.slice(0, CHOICES_MOST) : choices.length ? [choice(CHOICE.monthly, {}), ...choices.slice(0, CHOICES_MOST)] : usual, type: "date", field: FIELD.date });
+  };
+  const lengthChoice = (c: Cand<Length>): SowChoice => (monthsOf(c.v) !== null ? choice(CHOICE.months(monthsOf(c.v)!), { months: monthsOf(c.v)! }, c) : lastOf(c.v) ? choice(longDayOf(lastOf(c.v)!), { until: lastOf(c.v)! }, c) : choice(spanWords(c.v), {}, c));
+  const twoStarts = !!effective.length && !!begins.length && start.sure && effective.some((e) => e.strong && e.day !== start.sure!.v);
+  if (end.sure) {
+    const worked = length.sure && first ? lastDay(first, length.sure.v as Span) : null;
+    if (worked && Math.abs(apart(worked, end.sure.v)) > 15) untilAsk("two", [choice(longDayOf(end.sure.v), { until: end.sure.v }, end.sure), choice(longDayOf(worked), { until: worked }, length.sure!)]);
+    else (locked = "date"), (until = end.sure.v), seen("until", end.sure);
+  } else if (end.why === "two" || end.why === "clash") untilAsk(end.why, end.offers.map((d) => choice(longDayOf(d.v), { until: d.v }, d)));
+  else if (length.sure && twoStarts) {
+    const e = effective.find((x) => x.strong)!;
+    const [a, b] = [lastDay(e.day, length.sure.v as Span), lastDay(start.sure!.v, length.sure.v as Span)];
+    untilAsk("two", [choice(longDayOf(a), { until: a }, e), choice(longDayOf(b), { until: b }, start.sure!)]);
+  } else if (length.sure) {
+    seen("until", length.sure);
+    if (first) (locked = "date"), (until = lastDay(first, length.sure.v as Span));
+    else (locked = "length"), (rel.length = { n: length.sure.v.n, unit: length.sure.v.unit });
+  } else if (!length.offers.some((o) => o.strong || o.open) && length.why !== "clash" && ongoing && kind !== "project") (locked = "monthly"), seen("until", ongoing);
+  else untilAsk(length.why, length.offers.filter((o) => o.strong || o.open || length.why === "clash").map(lengthChoice));
+
+  /* what happens after, whether they can leave before, and the notice */
+  const fixed = locked === "date" || locked === "length";
+  const over = fixed && until !== null && until < today;
+  const whenLocked = locked === "ask" ? { when: { k: "until", not: [0] } } : {};
+  const rows: { k: string; label: string; value: string }[] = [];
+  if (kind !== "project" && locked !== "monthly") {
+    const after = settle(afters.map((a): Cand<After> => ({ v: a.then, key: a.then, at: a.at, end: a.end, strong: a.strong, ...(a.open ? { open: true as const } : {}) })), C?.after, String);
+    // "for the fee after month 3": what the file says of the time after, and what a renewal lasts.
+    if (after.sure) {
+      term.then = after.sure.v;
+      seen("then", after.sure);
+      const of = afters.filter((a) => a.then === after.sure!.v);
+      if (after.sure.v === "ends" && of.some((a) => a.agree)) rows.push({ k: "then", label: FORM.then, value: LINE.agree });
+      if (after.sure.v === "renews") {
+        const long = uniq(of.filter((a) => a.months).map((a) => ({ v: a.months!, key: String(a.months), at: a.at, end: a.end, strong: true })));
+        const s = sentenceAt(f, after.sure.at);
+        const like = /\b(?:successive|like|same|equal|identical|similar)\b/i.test(f.text.slice(s.at, s.end));
+        if (long.length === 1) term.renewMonths = long[0].v;
+        else if (!like || long.length > 1) asks.push({ k: "renewMonths", q: Q.renews(N), tab: long.length > 1 ? TAB.two : TAB.none, choices: (long.length ? long.map((l) => l.v) : [3, 6, 12]).map((n) => choice(CHOICE.months(n), { renewMonths: n })), ...whenLocked });
+      }
+      if (over && after.sure.v === "ends") asks.push(endedAsk(N, until!, today));
+    } else if (over && !after.offers.length) asks.push(endedAsk(N, until!, today));
+    else asks.push({ k: "then", q: Q.after(until, today), tab: tab(after.why), choices: [choice(CHOICE.monthly, { then: "monthly" }), choice(CHOICE.renews, { then: "renews" }), choice(CHOICE.ends, { then: "ends" })].map((c, i) => ({ ...c, ...(after.offers.find((o) => o.key === ["monthly", "renews", "ends"][i]) ? cite(f, after.offers.find((o) => o.key === ["monthly", "renews", "ends"][i])!.at) : {}) })), ...whenLocked });
+  }
+
+  if (kind !== "project") {
+    const cand = (n: FoundNotice): Cand<number> => ({ v: n.days, key: String(n.days), at: n.at, end: n.end, strong: n.strong, ...(n.open ? { open: true as const } : {}) });
+    const outs = exits.filter((n) => n.is === "out");
+    const stops = exits.filter((n) => n.is === "renewal");
+    const out = settle(outs.map(cand), C?.notice !== undefined && C.notice !== "not there" && stops.some((s) => s.days === (C.notice as { v: number }).v) && !outs.some((s) => s.days === (C.notice as { v: number }).v) ? undefined : C?.notice, String);
+    const stop = settle(stops.map(cand), undefined, String);
+    const renews = term.then === "renews";
+    // At the end of a term that renews, the notice against renewing is the one that counts.
+    const end = renews && stop.sure ? stop : out;
+    const way = out.sure ? outs.find((n) => n.days === out.sure!.v && n.strong) ?? outs.find((n) => n.days === out.sure!.v)! : null;
+    if (locked !== "monthly") {
+      // Can they leave before the locked time is over?
+      const phase = afters.some((a) => a.then === "monthly" && a.strong);
+      const early = (days: number, c: { at: number; end: number }) => {
+        term.early = days;
+        seen("early", c);
+        if (!way?.after) return;
+        if (first) term.earlyFrom = shift(first, way.after);
+        else rel.earlyAfter = { n: way.after.n, unit: way.after.unit };
+      };
+      if (way && (way.after || way.anytime)) early(way.days, way);
+      else if (way && !phase && !renews && !/\b(?:initial|first|minimum) (?:term|period|commitment)\b/i.test(f.text)) early(way.days, way);
+      else if (!outs.length && free?.strong) early(0, free);
+      else if (!EXIT_LESS.test(f.text)) {
+        const offers = out.offers.length ? out.offers.slice(0, 2).map((o) => o.v) : [30, 60];
+        asks.push({ k: "early", q: Q.early(N, until, today), tab: outs.length ? TAB.check : TAB.none, choices: [choice(CHOICE.no, {}), ...offers.map((n) => choice(CHOICE.yesNotice(n), { early: n }, outs.find((o) => o.days === n))), choice(CHOICE.notSure, { unsure: ["early"] })], ...whenLocked });
+      }
+    }
+    if (end.sure) (term.notice = end.sure.v), seen("notice", end.sure);
+    else if (free?.strong && !outs.length && !stops.length) (term.notice = 0), seen("notice", free);
+    else if (term.then !== "ends") {
+      const offers = end.offers.slice(0, 2);
+      const buttons = offers.length ? offers.map((o) => choice(CHOICE.days(o.v), { notice: o.v }, o)) : [choice(CHOICE.none, { notice: 0 }), choice(CHOICE.days(30), { notice: 30 }), choice(CHOICE.days(60), { notice: 60 })];
+      const parent = asks.find((a) => a.k === "then");
+      asks.push({ k: "notice", q: Q.notice(N), tab: tab(end.why), choices: [...buttons, choice(CHOICE.notSure, { unsure: ["notice"] })], type: "days", field: FIELD.days, ...(parent && locked !== "ask" ? { when: { k: "then", not: [2] } } : {}) });
+    }
+  }
+
+  /* signed */
+  const sign = signingIn(f, today);
+  const filled = sign && "day" in sign ? sign : null;
+  const signed = settle(filled ? [{ v: filled.day, key: filled.day, at: filled.at, end: filled.end, strong: filled.strong }] : [], C?.signed, dayKey);
+  if (signed.sure && signed.sure.v <= today) (term.signed = signed.sure.v), seen("signed", signed.sure);
+  else asks.push({ k: "signed", q: Q.signed(N), tab: TAB.none, choices: [choice(CHOICE.signed, { ...(signed.offers[0] && signed.offers[0].v <= today ? { signed: signed.offers[0].v } : {}) }, signed.offers[0]), choice(CHOICE.notSigned, { unsigned: true })] });
+
+  /* the one on file */
+  let clientId: string | undefined;
+  const was = name ? x.clients?.find((c) => same(c.name, name!)) : undefined;
+  if (was) {
+    clientId = was.id;
+    if (was.terms.length) asks.push({ k: "replaces", q: Q.replaces(N), tab: TAB.onList, choices: [choice(CHOICE.replace, { replaces: was.terms[was.terms.length - 1].id }), choice(CHOICE.both, {})] });
+  }
+
+  /* put together */
+  let whole: Partial<BookTerm> = term;
+  let one = also;
+  const keep = !first && (rel.length || rel.steps || rel.earlyAfter || rel.once || also) ? rel : undefined;
+  if (first) {
+    ({ term: whole, also: one } = placed(term, also, rel, first));
+    if (until && !whole.until) whole.until = until;
+  } else if (until) whole.until = until;
+  const card = rowsOf({ term: whole, also: one, first, rel: keep }, today).map((r): SowRow => {
+    const said = rows.find((y) => y.k === r.k);
+    const c = cites.get(r.k);
+    const month = r.k === "start" && monthOnly.some((d) => d.day === first) && start.sure && blockAt(f, start.sure.at) ? monthYear(first!) : null;
+    return { ...r, ...(said ? { value: said.value } : {}), ...(month ? { value: month } : {}), ...(c?.page ? { page: c.page } : {}), ...(c?.words ? { words: c.words } : {}) };
+  });
+  if (locked === "monthly") {
+    const c = cites.get("until");
+    const at = card.findIndex((r) => ["then", "early", "notice", "signed"].includes(r.k));
+    card.splice(at < 0 ? card.length : at, 0, { k: "until", label: FORM.until, value: LINE.monthly, ...(c ?? {}) });
+  }
+  return { ok: true, draft: { name, ...(clientId ? { clientId } : {}), term: whole, ...(one ? { also: one } : {}), ...(keep ? { rel: keep } : {}), rows: card, asks } };
+}
+
+const endedAsk = (name: string, until: string, today: string): SowAsk => ({ k: "then", q: Q.ended(name), tab: TAB.ended(until, today), choices: [{ label: CHOICE.yes, set: { then: "monthly" } }, { label: CHOICE.no, set: { then: "ends" } }] });
+const apart = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86_400_000);
+const shift = (day: string, s: Length) => (monthsOf(s) !== null ? sameDay(day, monthsOf(s)!) : plusDays(day, daysOf(s)));
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const monthYear = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1]} ${day.slice(0, 4)}`;
+const longDayOf = (day: string) => `${shortDay(day)}, ${day.slice(0, 4)}`;
+/** The file's own words for a share of revenue, 120 letters at most, cut at a word. */
+export function shareWords(s: string): string {
+  const t = s.replace(/\s+/g, " ").trim().replace(/[.;,\s]+$/, "");
+  return t.length <= 120 ? t : `${t.slice(0, 117).replace(/\s+\S*$/, "")}...`;
+}
+export type { Settled, Cur };

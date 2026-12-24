@@ -562,7 +562,7 @@ export interface SowRow {
 /** A button under a question. `set` is what it puts on the agreement. */
 export interface SowChoice {
   label: string;
-  set: Partial<BookTerm> & { name?: string };
+  set: Partial<BookTerm> & { name?: string; months?: number };
   page?: number;
   words?: string;
 }
