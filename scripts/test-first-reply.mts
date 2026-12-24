@@ -918,6 +918,21 @@ async function sameBytes() {
   const [offA, onA] = await Promise.all([run("off", {}), run("on", { RN_FIRST_REPLY: "1" })]);
   const at = [...offA].findIndex((c, i) => c !== onA[i]);
   check("nothing else in anyone's day, pipeline or account changes with the switch", offA.length > 20_000 && offA === onA, [offA.length, onA.length, offA.slice(Math.max(0, at - 200), at + 200), onA.slice(Math.max(0, at - 200), at + 200)]);
+  // The terms name the free emails. Off, that page is to the last mark the one it was, not only in its words.
+  const React = (await import("react")).default;
+  (globalThis as any).React = React;
+  const { renderToString } = await import("react-dom/server");
+  const { TermsView } = await import("../app/terms/Terms");
+  const terms = (on: string) => {
+    const was = process.env.RN_FIRST_REPLY;
+    process.env.RN_FIRST_REPLY = on;
+    const html = renderToString(React.createElement(TermsView, { support: null, starter: null }));
+    if (was === undefined) delete process.env.RN_FIRST_REPLY;
+    else process.env.RN_FIRST_REPLY = was;
+    return html;
+  };
+  const [off, on] = [terms(""), terms("1")];
+  check("the terms name the free emails with the switch on, and off keep no mark of it", on.includes(` ${FW.FREE_EMAILS_SAY}`) && off === on.replace(` ${FW.FREE_EMAILS_SAY}`, "") && off.includes(", once their company is open to you. On Free, opening a company costs "), off.slice(off.indexOf("once their company is open") - 60).slice(0, 200));
 }
 
 /* ---------- what only the code can say ---------- */

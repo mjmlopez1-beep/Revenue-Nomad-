@@ -279,7 +279,8 @@ async function main() {
   const ef2 = easyFacts([fakeCo("p1", { empty: ["industry"] }), fakeCo("lk", { hidden: true, empty: ["industry"] })], ["lk", "p1"]);
   check("easy facts: a locked company is never one (nothing can be added there)", ef2.length === 1 && ef2[0].fact.id === "p1");
   const home = src("app/post/ui3/Home.tsx");
-  check("Home: the lane's card takes the journey's place once the trial ended into Free", /me\.plan\?\.afterTrial \? \([^<]*<Fold name="free"[^\n]*>\s*<AfterTrialCard after=\{me\.plan\.afterTrial\} \/>\s*<FreeToday me=\{me\} \/>\s*<\/Fold>\s*\) : first \? null : \(\s*<PathRow empty=/.test(home));
+  check("Home: the lane's card takes the journey's place once the trial ended into Free", /me\.plan\?\.afterTrial \? \([^<]*<Fold name="free"[^\n]*>\s*<AfterTrialCard after=\{me\.plan\.afterTrial\} \/>\s*<FreeToday me=\{me\} \/>\s*<\/Fold>\s*\) : first \|\| day\?\.reply \? null : \(\s*(?:\/\/[^\n]*\s*)?<PathRow empty=/.test(home));
+  check("Home: one guide at a time, the journey waits while Your first reply is on the page", home.split("<PathRow").length === 2 && /const first = !!day && !day\.reply && !!firstTarget\(day\);/.test(home));
   check("the trial-ended card and email keep their words", /Your \{TRIAL_NAME\} ended\./.test(src("app/post/Today.tsx")) && /Your \$\{TRIAL_NAME\} is over/.test(src("lib/billing/emails.ts")));
 
   /* ---------- the locked pair ---------- */
