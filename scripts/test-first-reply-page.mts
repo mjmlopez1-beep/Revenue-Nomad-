@@ -82,17 +82,20 @@ async function home(p: any) {
   await p.waitForSelector("[data-day-head]", { timeout: 40_000 });
   await p.waitForLoadState("networkidle").catch(() => {});
 }
+/** The screen as it opens, and the whole page when there is more of it below. */
 async function shot(p: any, name: string, full = true) {
   if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
   const was = p.viewportSize();
-  if (full) {
-    const h = await p.evaluate(() => Math.max(innerHeight, ...[...document.querySelectorAll<HTMLElement>("main, .m-main, body")].map((x) => x.scrollHeight + Math.max(0, x.getBoundingClientRect().top))));
-    await p.setViewportSize({ width: was.width, height: Math.min(4000, Math.ceil(h) + 8) });
-  }
   await p.waitForTimeout(700);
-  await p.screenshot({ path: path.join(SHOTS, `${name}-${was.width}.png`), fullPage: full });
-  if (full) await p.setViewportSize(was);
+  await p.screenshot({ path: path.join(SHOTS, `${name}-${was.width}.png`) });
+  if (!full) return;
+  const h = await p.evaluate(() => Math.max(innerHeight, ...[...document.querySelectorAll<HTMLElement>("main, .m-main, body")].map((x) => x.scrollHeight + Math.max(0, x.getBoundingClientRect().top))));
+  if (h <= was.height + 8) return;
+  await p.setViewportSize({ width: was.width, height: Math.min(4000, Math.ceil(h) + 8) });
+  await p.waitForTimeout(500);
+  await p.screenshot({ path: path.join(SHOTS, `${name}-${was.width}-whole.png`) });
+  await p.setViewportSize(was);
 }
 /** Home as it is drawn: the plan's own words, its buttons and where they sit. */
 const look = (p: any) =>
@@ -405,17 +408,24 @@ async function elsewhere() {
   const x = await open("CALM", PHONE);
   check("nothing real to say: today's Home", (await look(x.p)).state === null);
   await x.ctx.close();
-  // A company's own page, for a member whose Home has the plan.
+  // The same company's own page, for a member whose Home has the plan: its next note, and a follow-up.
   const y = await open("MADE", COMPUTER);
-  await y.p.click("[data-plan-next] [data-plan-see]");
-  await y.p.waitForSelector("[data-plan-note]", { timeout: 25_000 });
-  const id = (await look(y.p)).picks[0]?.id ?? (await y.p.evaluate(() => fetch("/api/table?home=1").then((r) => r.json()).then((d) => (d.reply ?? d.day?.reply).picks[0].co.id)));
-  await y.p.goto(`${BASE}/?c=${id}`, { waitUntil: "domcontentloaded" });
-  await y.p.waitForSelector("h1.cop-name", { timeout: 25_000 });
-  await y.p.locator("button", { hasText: /^(See note|Write a note|Ask for an intro|Draft the note|See the note)$/ }).first().click({ timeout: 10_000 });
-  await y.p.waitForSelector("#mn-body", { timeout: 20_000 });
-  const n = (await sheet(y.p))!;
-  fault(11, "opened from the company's own page, the sheet has nothing of the plan's: who it goes to comes first", n.plan === null && !n.noteFirst && n.note.length > 40, [n.plan, n.noteFirst, n.title, n.text.slice(0, 300)]);
+  const plan = await y.p.evaluate(() => fetch("/api/table?home=1").then((r) => r.json()).then((d) => d.reply ?? d.day?.reply));
+  const page = async (id: string, body: string) => {
+    await y.p.goto(`${BASE}/?c=${id}`, { waitUntil: "domcontentloaded" });
+    const go = y.p.locator("[data-co-go]").first();
+    await go.waitFor({ timeout: 25_000 });
+    // A company is a target before its card has the note.
+    if ((await go.getAttribute("data-co-go")) === "add") (await go.click(), await y.p.waitForSelector("[data-co-go=way]", { timeout: 15_000 }));
+    await go.click();
+    await y.p.waitForSelector(body, { timeout: 20_000 });
+    const n = (await sheet(y.p))!;
+    return [n.plan === null && !n.noteFirst && n.note.length > 40 && !/Note \d of \d|Not this one/.test(n.text), [n.title, n.plan, n.noteFirst, n.text.slice(0, 300)]] as const;
+  };
+  const note = await page(plan.picks[0].co.id, "#mn-body, .wp-ask textarea");
+  fault(11, "the same note opened from the company's own page has nothing of the plan's, and who it goes to comes first", ...note);
+  const follow = await page(plan.sent.find((r: any) => r.act === "follow").co.id, "#fu-body");
+  fault(11, "so does a follow-up", ...follow);
   await y.ctx.close();
 }
 
