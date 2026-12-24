@@ -3985,7 +3985,7 @@ export async function quietReads(): Promise<{ passes: string[]; tables: string[]
 const FRESH_QUIET = new Set([
   "follows", "signals", "seen", "ips", "digest", "schedule", "radar", "about", "websites", "lockedViews", "firstOpen", "visitDays", "zones",
   "pipeline", "companyNotes", "personDrafts", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "moves", "voice", "setupDrafts",
-  "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
+  "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates", "p3lib",
   "memberSignatures", "evidence", "caseShare", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens", "leadersRun",
   "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
@@ -7643,7 +7643,7 @@ const NOBODY_BLIND = new Set([
   // Each member's own, read for their own Me and pages only: their contacts and files (Google, LinkedIn), their routes,
   // their drafts and what AI wrote for them, their messages, proposals, documents, templates, signature, evidence and peers.
   "network", "paths", "routes", "routeStats", "setupDrafts", "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox",
-  "conversations", "blocks", "messageReports", "proposals", "documents", "myTemplates", "memberSignatures", "evidence", "caseShare", "peers", "close", "grow", "sentLinks",
+  "conversations", "blocks", "messageReports", "proposals", "documents", "myTemplates", "p3lib", "memberSignatures", "evidence", "caseShare", "peers", "close", "grow", "sentLinks",
   // Pods (lib/pods): members' own groups, sharing and threads. No record reads them.
   "pods",
   // The background jobs' run records and the month's paid calls (lib/worker/runs.ts, Data operations and the spend brakes):
@@ -14863,6 +14863,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   del(s.testMarks);
   del(s.personDrafts);
   del(s.myTemplates);
+  // Their saved blocks and templates in the rebuilt Proposals (lib/proposals/p3), and a file read and not yet kept: their own words.
+  del(s.p3lib);
   del(s.aiDrafts);
   // Their Evidence Bank (lib/evidence): every case, and their agreement for Merlin to write them.
   forgetMemberEvidence(s.evidence, id);

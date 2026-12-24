@@ -174,7 +174,7 @@ function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: Return
   const from = { name: me.name, title: PI.titleOf(s, me), email: me.email };
   return {
     proposal: recOf(p, nowMs, origin),
-    p3: structuredClone({ ...p.p3, look: undefined }),
+    p3: structuredClone(p.p3.look ? { ...p.p3, look: undefined } : p.p3),
     state,
     stateSay: STATE_SAY[state],
     steps,
@@ -198,7 +198,7 @@ function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: Return
 export async function get3(token: string | null, id: string, origin?: string, nowMs = Date.now()): Promise<View3> {
   const { seed, s, me } = await who(token);
   const p = mine3(s, me, id);
-  return viewOf(seed, s, me, p, origin, nowMs, await lookNow(s, me, p, nowMs, state3(p, nowMs).state === "draft"));
+  return viewOf(seed, s, me, p, origin, nowMs, await lookNow(s, me, p, nowMs, { read: state3(p, nowMs).state === "draft" }));
 }
 async function change(token: string | null, id: string, rev: unknown, origin: string | undefined, nowMs: number, fn: (p: P, s: State, now: string) => void, o: { evenIfFixed?: boolean } = {}): Promise<View3> {
   const { seed } = await who(token);
@@ -738,7 +738,7 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
         log(x, now, `Section removed: ${b.title}`);
       }
     }
-    if (brand) (x.brand = brand), (x.look = look?.look), (x.site = brand.domain), log(x, now, brand.source === "site" ? `Brand read from ${brand.domain}` : `Couldn't read a look from ${brand.domain}, so the page uses Merlin's neutral`);
+    if (brand) (x.brand = brand), look?.look ? (x.look = look.look) : delete x.look, (x.site = brand.domain), log(x, now, brand.source === "site" ? `Brand read from ${brand.domain}` : `Couldn't read a look from ${brand.domain}, so the page uses Merlin's neutral`);
   });
 }
 
@@ -781,7 +781,7 @@ export async function publish3(token: string | null, id: string, a: { linkDays?:
   const open0 = blocking(readyCheck(p0.p3, p0.signer, { ready: 0 }));
   if (open0.length) throw new ProposalProblem(`${NOT_READY} Settle ${open0.length === 1 ? "this" : "these"} first: ${open0.slice(0, 5).map((r) => r.label).join("; ")}${open0.length > 5 ? `; and ${open0.length - 5} more` : ""}.`, 409);
   const now = new Date(nowMs).toISOString();
-  const look = await lookNow(s, me, p0, nowMs, true);
+  const look = await lookNow(s, me, p0, nowMs, { read: true, waitMs: 8_000 });
   await T.mutate((d) => {
     const p = mine3(d, PI.memberOf(seed, d, token), id);
     if (a.rev !== undefined) PI.checkRev(p, a.rev);

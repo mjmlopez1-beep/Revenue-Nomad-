@@ -287,6 +287,23 @@ export async function drawRaster(bytes: Uint8Array): Promise<Drawn | null> {
 /** Any logo file by its bytes. */
 export const drawAny = async (bytes: Uint8Array, type: string | null): Promise<(Drawn & { text?: boolean }) | null> => (type === "image/svg+xml" ? drawSvg(Buffer.from(bytes).toString("utf8").replace(/^\uFEFF/, "")) : drawRaster(bytes));
 
+/** A logo in a finished look (./types.ts PageBrand) as a PNG, for what cannot draw an SVG (a PDF, an email). `scale` times the size it is shown at. */
+export async function logoPng(logo: { src: string; w: number; h: number } | null, scale = 2): Promise<{ png: Uint8Array; w: number; h: number } | null> {
+  const m = logo ? /^data:(image\/[a-z+.-]+);base64,/i.exec(logo.src) : null;
+  const sharp = await loadSharp();
+  if (!logo || !m || !sharp) return null;
+  try {
+    const bytes = Buffer.from(logo.src.slice(m[0].length), "base64");
+    const [w, h] = [Math.max(1, Math.round(logo.w * scale)), Math.max(1, Math.round(logo.h * scale))];
+    const svg = m[1].toLowerCase() === "image/svg+xml" ? cleanSvg(bytes.toString("utf8")) : null;
+    if (/svg/i.test(m[1]) && !svg) return null;
+    const png = await sharp(svg ? Buffer.from(reframe(svg.svg, boxOf(svg.svg), w, h)) : bytes, { limitInputPixels: PIXELS_MOST }).resize(w, h, { fit: "inside" }).png({ compressionLevel: 9 }).toBuffer();
+    return { png, w: logo.w, h: logo.h };
+  } catch {
+    return null;
+  }
+}
+
 /* ---------- tab icons and first screens ---------- */
 
 /** The largest picture in an .ico as pixels: a PNG inside it, or a 32, 24, 8 or 4 bit bitmap. */

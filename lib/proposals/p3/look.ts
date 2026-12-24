@@ -13,7 +13,7 @@
 import type { State } from "../../table";
 import { PLAIN_LOOK, inUse, older, pageBrand } from "../brand/look";
 import { brandOf, readingNow, storedBrand } from "../brand/site";
-import type { BrandAsk, BrandLogo, BrandPair, BrandPicks, BrandRead, BrandView, KeptLook, OwnBrand, PageBrand, Whose } from "../brand/types";
+import type { BrandAsk, BrandLogo, BrandPicks, BrandRead, BrandView, KeptLook, OwnBrand, PageBrand, Whose } from "../brand/types";
 import { SHARED_MAIL } from "../startCall";
 import type { StoredProposal } from "../types";
 import { domainOf, readBrand } from "./brand";
@@ -45,11 +45,12 @@ export function siteTyped(raw: unknown): string | null {
 /* ---------- whose look, and from where ---------- */
 
 const PLAIN_TRUST = { logo: 0, color: 0, second: 0, letters: 0, corners: 0 };
-const base = (domain: string, name: string | null, at: string): BrandRead => ({ v: 1, domain, name, source: "plain", logo: null, logos: [], colors: [], look: PLAIN_LOOK, sure: { logo: false, color: false }, trust: PLAIN_TRUST, at });
-/** No website yet: the clean look, and the question. */
-const noSite = (name: string, whose: Whose, at: string): BrandRead => ({ ...base("", name, at), ask: [{ what: "company", say: whose === "yours" ? "What is your firm's website?" : `What is the website of ${name || "the client"}?`, choices: [] }] });
-/** A look with no read behind it any more (a page made before this, or a store that was lost): its own colors, so it stays as it was. */
-const fromOlder = (b: Brand, name: string, at: string): BrandRead => ({ ...base(b.domain ?? "", name, at), source: "site", colors: [b.cover, b.accent].filter((h, i, a) => a.indexOf(h) === i).map((hex) => ({ hex, from: "site" as const })), main: b.cover, look: { ...PLAIN_LOOK, deep: b.cover, accent: b.accent }, sure: { logo: true, color: true } });
+/** Nothing read (yet): the clean look. */
+const unread = (domain: string, name: string | null, at: string): BrandRead => ({ v: 1, domain, name, source: "plain", logo: null, logos: [], colors: [], look: PLAIN_LOOK, sure: { logo: false, color: false }, trust: PLAIN_TRUST, at });
+/** No website on file: the clean look, and the question. */
+const noSite = (name: string, whose: Whose, at: string): BrandRead => ({ ...unread("", name, at), ask: [{ what: "company", say: whose === "yours" ? "What is your firm's website?" : `What is the website of ${name || "the client"}?`, choices: [] }] });
+/** A draft from before the switch, its website not read again yet: the colors it has. */
+const asBefore = (b: Brand, name: string, at: string): BrandRead => ({ ...unread(b.domain ?? "", name, at), source: "site", colors: [b.cover, b.accent].filter((h, i, a) => a.indexOf(h) === i).map((hex) => ({ hex, from: "site" as const })), main: b.cover, look: { ...PLAIN_LOOK, deep: b.cover, accent: b.accent }, sure: { logo: true, color: true } });
 
 /** The member's own website: the one they gave, else their email's, unless it is a mail host many people share. */
 const ownSite = (own: OwnBrand | undefined, me: Me): string | null => {
@@ -58,26 +59,34 @@ const ownSite = (own: OwnBrand | undefined, me: Me): string | null => {
   return d && !SHARED_MAIL.test(d) ? domainOf(d) : null;
 };
 /** One of the two brands of a proposal, before it is dressed. */
-interface Wearer {
+export interface Wearer {
   whose: Whose;
-  /** The name on the page when there is no logo: the client's as the proposal has it, or the member's firm. */
+  /** What the member calls them: the client's name on the proposal, or their own firm's. */
   name: string;
+  /** Written when neither the member nor the website gives a name. */
+  spare: string;
   site: string | null;
   picks: BrandPicks;
+  /** The member has said this brand is right: a client's always, their own firm's once they picked "Yours" or changed it. */
+  known: boolean;
 }
-export function wearers(s: State, me: Me, p: P): { client: Wearer; yours: Wearer & { known: boolean } } {
+export function wearers(s: State, me: Me, p: P): Record<Whose, Wearer> {
   const own = s.p3lib?.[me.id]?.own;
   return {
-    client: { whose: "client", name: p.companyName, site: domainOf(p.p3.site), picks: p.p3.look?.picks ?? {} },
-    yours: { whose: "yours", name: String(p.fields["provider.company"] ?? "").trim(), site: ownSite(own, me), picks: own?.picks ?? {}, known: !!own },
+    client: { whose: "client", name: p.companyName, spare: "", site: domainOf(p.p3.site), picks: p.p3.look?.picks ?? {}, known: true },
+    yours: { whose: "yours", name: String(p.fields["provider.company"] ?? "").trim(), spare: me.name, site: ownSite(own, me), picks: own?.picks ?? {}, known: !!own },
   };
 }
 
+/** The name to write beside a mark or alone, when the member's own words are short enough for it. */
+const nameFor = (w: Wearer, read: BrandRead): string | undefined => {
+  const n = w.name || (read.domain ? "" : w.spare);
+  return n && (n.length <= NAME_BESIDE || !read.domain) ? n : undefined;
+};
 /** A wearer's finished look. */
-export function pageOf(w: Wearer, read: BrandRead | null, at: string, spare = ""): PageBrand {
-  const r = read ?? noSite(w.name || spare, w.whose, at);
-  const name = w.name || (r.domain ? "" : spare);
-  return pageBrand(r, w.picks, name && (name.length <= NAME_BESIDE || !r.domain) ? name : undefined);
+export function pageOf(w: Wearer, read: BrandRead | null, at: string): PageBrand {
+  const r = read ?? (w.site ? unread(w.site, null, at) : noSite(w.name || w.spare, w.whose, at));
+  return pageBrand(r, w.picks, nameFor(w, r));
 }
 /** The look as the older fields say it, for code that reads those. */
 export const brandFor = (read: BrandRead | null, site: string | null, page: PageBrand, at: string): Brand => ({ domain: site, source: read?.source === "site" ? "site" : "neutral", ...older(page), logo: null, from: read?.logo ? ["logo"] : [], at });
@@ -88,7 +97,7 @@ export async function clientLook(site: string | null, nowMs: number): Promise<{ 
   const at = new Date(nowMs).toISOString();
   const domain = domainOf(site);
   const read = domain ? await brandOf(domain, { waitMs: FIRST_MS, nowMs }) : null;
-  const page = pageOf({ whose: "client", name: "", site: domain, picks: {} }, read, at);
+  const page = pageOf({ whose: "client", name: "", spare: "", site: domain, picks: {}, known: true }, read, at);
   return { brand: brandFor(read, domain, page, at), look: { whose: "client", picks: {}, page } };
 }
 
@@ -98,52 +107,61 @@ export interface LookNow {
   look: KeptLook;
   brand: Brand;
   view: BrandView;
-  pair: BrandPair;
 }
 /** Questions the member has not settled yet. */
 const asks = (r: BrandRead, picks: BrandPicks): BrandAsk[] => (r.ask ?? []).filter((q) => (q.what === "logo" ? picks.logo === undefined : q.what === "color" ? picks.main === undefined : true));
 
-/**
- * Both brands as they stand now, from the reads we keep: a read that came in since the last visit shows at once. Never waits on
- * a website. `may`: a website nobody has read yet may be read now (a draft; the read goes on in the background).
- */
-export async function lookNow(s: State, me: Me, p: P, nowMs: number, may: boolean): Promise<LookNow | null> {
+export interface NowOpts {
+  /** A website nobody has read yet may be read now, in the background (a draft). */
+  read?: boolean;
+  /** Wait this long for a website that is being read. */
+  waitMs?: number;
+}
+/** Both brands as they stand now, from the reads we keep: one that came in since the last visit shows at once. Null with the switch off. */
+export async function lookNow(s: State, me: Me, p: P, nowMs: number, o: NowOpts = {}): Promise<LookNow | null> {
   if (!p3BrandOn()) return null;
   const at = new Date(nowMs).toISOString();
   const x = p.p3;
   const whose = x.look?.whose ?? "client";
   const w = wearers(s, me, p);
-  const readOf = async (o: Wearer): Promise<BrandRead | null> => (o.site ? (await storedBrand(o.site)) ?? (may && whose === o.whose ? await brandOf(o.site, { waitMs: 0, nowMs }) : null) : null);
-  const [cRead, yRead] = await Promise.all([readOf(w.client), readOf(w.yours)]);
-  // No read of the client's site to go by: the page keeps the look it had.
-  const older3 = !cRead && !x.look && x.brand?.source === "site" ? fromOlder(x.brand, p.companyName, at) : null;
-  const client = !cRead && x.look?.whose === "client" && w.client.site ? x.look.page : pageOf(w.client, cRead ?? older3, at);
-  const yours = !yRead && x.look?.whose === "yours" && w.yours.site ? x.look.page : w.yours.known || yRead ? pageOf(w.yours, yRead, at, me.name) : null;
-  const [on, page, read] = whose === "yours" ? [w.yours, yours ?? pageOf(w.yours, null, at, me.name), yRead] : [w.client, client, cRead ?? older3];
-  const r = read ?? noSite(on.name || (whose === "yours" ? me.name : ""), whose, at);
-  const found = [on.picks.upload, r.logo, ...r.logos].filter((l): l is BrandLogo => !!l);
-  const logo = on.picks.logo === "none" ? null : on.picks.logo && found.some((l) => l.id === on.picks.logo) ? on.picks.logo : r.logo?.id ?? null;
-  const colors = r.colors.map((c) => ({ ...c }));
-  for (const hex of [on.picks.main, on.picks.second]) if (hex && !colors.some((c) => c.hex === hex)) colors.push({ hex, from: "yours" });
-  const tile = (o: Wearer, g: PageBrand | null, name: string) => ({ name, site: o.site, ready: !!o.site, logo: g?.logo?.src ?? null, deep: g?.theme.cover ?? PLAIN_LOOK.deep, strip: !!g?.strip });
-  const reading = on.site && readingNow(on.site) ? on.site : null;
+  const had: BrandRead | null = x.look || x.brand?.source !== "site" ? null : asBefore(x.brand, p.companyName, at);
+  const one = async (y: Wearer): Promise<{ w: Wearer; read: BrandRead; page: PageBrand }> => {
+    const kept = y.site ? await storedBrand(y.site) : null;
+    const now = kept ?? (y.site && o.read ? await brandOf(y.site, { waitMs: y.whose === whose ? o.waitMs ?? 0 : 0, nowMs }) : null);
+    const read = now ?? (y.site ? unread(y.site, null, at) : noSite(y.name || y.spare, y.whose, at));
+    // Never read, or lost: the page keeps the look it had.
+    if (!kept && read.source === "plain") {
+      const last = x.look && y.whose === whose ? x.look.page : x.look?.other;
+      if (last && y.site) return { w: y, read, page: { ...last, name: nameFor(y, read) ?? last.name } };
+      if (had && y.whose === "client") return { w: y, read: { ...had, ...(read.why ? { why: read.why } : {}) }, page: pageOf(y, had, at) };
+    }
+    return { w: y, read, page: pageOf(y, read, at) };
+  };
+  const [client, yours] = await Promise.all([one(w.client), one(w.yours)]);
+  const [on, by] = whose === "yours" ? [yours, client] : [client, yours];
+  const { read, page } = on;
+  const { picks, site } = on.w;
+  const found = [picks.upload, read.logo, ...read.logos].filter((l): l is BrandLogo => !!l);
+  const logo = picks.logo === "none" ? null : picks.logo && found.some((l) => l.id === picks.logo) ? picks.logo : read.logo?.id ?? null;
+  const colors = read.colors.map((c) => ({ ...c }));
+  for (const hex of [picks.main, picks.second]) if (hex && !colors.some((c) => c.hex === hex)) colors.push({ hex, from: "yours" });
+  const tile = (y: typeof on) => ({ name: y.w.name || y.page.name, site: y.w.site, ready: !!y.w.site || y.w.known, logo: y.page.logo?.src ?? null, deep: y.page.theme.cover, strip: y.page.strip });
   return {
-    look: { whose, picks: w.client.picks, page },
-    brand: brandFor(read, on.site, page, at),
-    pair: { whose, client, yours },
+    look: { whose, picks: w.client.picks, page, ...(by.w.known ? { other: by.page } : {}) },
+    brand: brandFor(read, site, page, at),
     view: {
       whose,
-      client: tile(w.client, client, w.client.name),
-      yours: tile(w.yours, yours, w.yours.name || yours?.name || ""),
+      client: tile(client),
+      yours: tile(yours),
       page,
       colors,
-      ...inUse(r, on.picks),
+      ...inUse(read, picks),
       logos: [...found].sort((a, b) => Number(b.id === logo) - Number(a.id === logo)),
       logo,
-      changed: (["main", "second", "logo", "letters", "corners"] as const).filter((k) => on.picks[k] !== undefined),
-      ask: asks(r, on.picks),
-      ...(r.why ? { why: r.why } : {}),
-      ...(reading ? { reading } : {}),
+      changed: (["main", "second", "logo", "letters", "corners"] as const).filter((k) => picks[k] !== undefined),
+      ask: asks(read, picks),
+      ...(read.why ? { why: read.why } : {}),
+      ...(site && readingNow(site) ? { reading: site } : {}),
     },
   };
 }

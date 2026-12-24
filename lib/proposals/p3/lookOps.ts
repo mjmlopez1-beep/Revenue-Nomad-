@@ -8,7 +8,7 @@
  * that the answer holds the best so far, says which site is still being read, and the editor asks again.
  */
 import { typedHex } from "../brand/color";
-import { brandOf, storedBrand } from "../brand/site";
+import { brandOf, readingNow, storedBrand } from "../brand/site";
 import { CORNERS, CORNERS_SAY, LETTERS, LETTERS_SAY, type BrandPicks, type Corners, type Letters, type Whose } from "../brand/types";
 import { LOGO_TOO_BIG, uploadedLogo } from "../brand/upload";
 import { ProposalProblem } from "../store";
@@ -83,11 +83,13 @@ async function change(token: string | null, id: string, a: { whose?: unknown; si
     const { picks, said } = next(typed && typed !== w.site ? {} : w.picks, logos);
     if (whose === "yours") ((d.p3lib ??= {})[me.id] ??= { blocks: [], templates: [] }).own = { site: site ?? "", picks, at: now };
     else if (typed) x.site = typed;
-    const page = pageOf({ ...w, site, picks }, read, at, whose === "yours" ? me.name : "");
     if (whose !== (x.look?.whose ?? "client")) I.log(x, now, whose === "yours" ? "The page wears your firm's look" : `The page wears ${p.companyName}'s look`);
-    if (typed) I.log(x, now, read?.source === "site" ? `Look read from ${typed}` : `No look found on ${typed}, so the page is plain`);
+    if (typed) I.log(x, now, read?.source === "site" ? `Look read from ${typed}` : readingNow(typed) ? `Merlin is reading ${typed} for its look` : `No look found on ${typed}, so the page is plain`);
     for (const t of said) I.log(x, now, t);
-    x.look = { whose, picks: whose === "client" ? picks : x.look?.picks ?? {}, page };
+    // The look as it is after this change. The next opening (./look.ts lookNow) makes both brands again from the same picks.
+    const page = pageOf({ ...w, site, picks, known: true }, read, at);
+    const other = x.look && x.look.whose !== whose ? x.look.page : x.look?.other;
+    x.look = { whose, picks: whose === "client" ? picks : x.look?.picks ?? {}, page, ...(other ? { other } : {}) };
     x.brand = brandFor(read, site, page, at);
   });
 }

@@ -6,9 +6,11 @@
  *   BrandRead    what a company's website gave: logo, colors, letters, corners, how sure we are, and what to ask.
  *   BrandPicks   what the member changed by hand. A pick always wins over what was read.
  *   PageBrand    the finished look: every color the page needs, the letters, the corners, the logo.
- *                `pageBrand(read, picks)` in ./look.ts makes it. That file is pure, so the editor can show a
- *                change at once, before the server answers. PageBrand is what the client's page is given and
- *                what is frozen with a send.
+ *                `pageBrand(read, picks)` in ./look.ts makes it, and that file is pure. PageBrand is what the
+ *                client's page is given and what is frozen with a send; the PDF and an email's header can wear
+ *                the same one (a logo as a PNG: logoPng in ./picture.ts).
+ *   Two brands   a proposal carries the client's and the member's own firm's, both made the same way. The page
+ *                wears one (`page`); the other goes along (`other`) once the member has said it is theirs.
  *   BrandView    everything the editor's Look panel needs, in one answer.
  *   BrandChange  what the editor sends back: POST /api/proposals3 { op: "brand", id, rev?, ...BrandChange }.
  */
@@ -260,16 +262,6 @@ export interface OwnBrand {
   picks: BrandPicks;
   at: string;
 }
-/**
- * Both brands a proposal carries, finished the same way: the client's, and the member's own firm's once Merlin knows it (null
- * before). `whose` is the one the page wears. For the page, the PDF and an email's header (a logo as a PNG: ./picture.ts pngOf).
- */
-export interface BrandPair {
-  whose: Whose;
-  client: PageBrand;
-  yours: PageBrand | null;
-}
-
 /** What a proposal keeps (StoredProposal.p3.look). The reads themselves are kept by website, once for everyone; only the picks are the member's. */
 export interface KeptLook {
   whose: Whose;
@@ -277,4 +269,9 @@ export interface KeptLook {
   picks: BrandPicks;
   /** The finished look as last made, so opening a proposal never waits on a website. */
   page: PageBrand;
+  /**
+   * The other of the two brands, finished the same way: the member's own firm's when the page wears the client's, and the
+   * client's when it wears theirs. Absent until it is known: a firm's look Merlin only guessed at never goes to a client.
+   */
+  other?: PageBrand;
 }

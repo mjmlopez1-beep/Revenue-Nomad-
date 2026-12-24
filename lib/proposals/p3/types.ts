@@ -7,7 +7,7 @@
  * `audit`, a block's `notes`, a money row's `source`, and why a case was picked. The client's
  * payload is built field by field in client.ts from an allow-list; nothing is copied whole.
  */
-import type { KeptLook, OwnBrand, PageBrand } from "../brand/types";
+import type { KeptLook, OwnBrand, PageBrand, Whose } from "../brand/types";
 import type { Cadence, Discount, Money, MoneyPick, MoneySection, QuoteColumn } from "./money";
 
 export const BLOCK_KINDS = ["cover", "summary", "heard", "outcomes", "plan", "how", "operator", "proof", "investment", "terms", "accept", "custom"] as const;
@@ -218,8 +218,11 @@ export interface Client3 {
   company: string;
   /** `email`: the member's own address, so the client can write back (the mail icon on the sender card). */
   author: { name: string; title: string; initials: string; firm: string; email?: string };
-  /** `page`: the whole finished look (RN_P3_BRAND). Absent without the switch, and on pages frozen before it. */
-  brand: Omit<Brand, "from" | "at" | "domain"> & { page?: PageBrand };
+  /**
+   * RN_P3_BRAND: `page` is the whole finished look the page wears, `whose` it is, and `other` the other of the two brands when it
+   * is known (the member's own firm's, or the client's). Absent without the switch, and on pages frozen before it.
+   */
+  brand: Omit<Brand, "from" | "at" | "domain"> & { page?: PageBrand; whose?: Whose; other?: PageBrand };
   start: string | null;
   daysAWeek: string | null;
   /** `layout` and `style` are the block's look as the member set it (fixed choices only; a picture is the member's own upload). Absent on pages frozen before they existed. */
