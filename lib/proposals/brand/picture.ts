@@ -41,6 +41,8 @@ export interface Drawn {
   box?: string;
   /** There are letters in it. */
   letters: boolean;
+  /** It fills its frame edge to edge with no one ground: a photo or a drawing, not a logo. */
+  photo?: boolean;
 }
 
 /** The colors of a set of pixels, biggest first: like shades counted together, each named by its most common one. */
@@ -72,8 +74,8 @@ export function colorsOf(p: Pixels, skip: (i: number) => boolean = () => false, 
   return out.sort((a, b) => b.n - a.n).map((x): [string, number] => [x.hex, Math.round((x.n / all) * 1000) / 1000]).filter((x) => x[1] >= least).slice(0, 8);
 }
 
-/** Its solid ground: the one color all round its edge, or null when the edge is clear or mixed. */
-function groundOf(p: Pixels): number[] | null {
+/** Its solid ground: the one color all round its edge; "mixed" when the edge is painted in many; null when it is clear. */
+function groundOf(p: Pixels): number[] | "mixed" | null {
   const at = (x: number, y: number) => (y * p.w + x) * 4;
   const edge: number[] = [];
   const sx = Math.max(1, Math.floor(p.w / 60));
@@ -90,7 +92,7 @@ function groundOf(p: Pixels): number[] | null {
   if (n < edge.length * 0.97) return null;
   const mean = c.map((x) => x / n);
   const off = edge.filter((i) => Math.max(...[0, 1, 2].map((k) => Math.abs(p.px[i + k] - mean[k]))) > 22).length;
-  return off <= edge.length * 0.03 ? mean : null;
+  return off <= edge.length * 0.03 ? mean : off > edge.length * 0.25 ? "mixed" : null;
 }
 /** Are there letters? Several separate shapes of about one height that stand on one line. */
 function hasLetters(on: Uint8Array, w: number, h: number): boolean {
@@ -137,10 +139,13 @@ export interface Measured {
   colors: [string, number][];
   box?: string;
   letters: boolean;
+  photo?: boolean;
 }
 /** Null for a picture with nothing in it. */
 export function measure(p: Pixels): Measured | null {
-  const ground = groundOf(p);
+  const edge = groundOf(p);
+  const photo = edge === "mixed";
+  const ground = edge === "mixed" ? null : edge;
   const on = new Uint8Array(p.w * p.h);
   let [x0, x1, y0, y1, n] = [p.w, -1, p.h, -1, 0];
   for (let y = 0; y < p.h; y++)
@@ -165,7 +170,7 @@ export function measure(p: Pixels): Measured | null {
   if (!colors.length) return null;
   const g = ground ? hexOf(ground) : null;
   // A white ground is no box: the logo is cut to its edges and sits on the page's white strip. A colored one is part of the logo.
-  return g && lum(g) < 0.9 ? { x: 0, y: 0, w: p.w, h: p.h, colors: [[g, 0.5], ...colors.map(([c, s]): [string, number] => [c, s / 2])], box: g, letters } : { x: x0, y: y0, w, h, colors, ...(g ? { box: WHITE } : {}), letters };
+  return g && lum(g) < 0.9 ? { x: 0, y: 0, w: p.w, h: p.h, colors: [[g, 0.5], ...colors.map(([c, s]): [string, number] => [c, s / 2])], box: g, letters } : { x: x0, y: y0, w, h, colors, ...(g ? { box: WHITE } : {}), letters, ...(photo ? { photo } : {}) };
 }
 
 const rawOf = async (sharp: SharpFn, b: Buffer, w: number, h: number): Promise<Pixels> => {
@@ -195,7 +200,7 @@ export async function drawSvg(input: string | CleanSvg): Promise<(Drawn & { text
       const png = await sharp(Buffer.from(reframe(c.svg, cut, Math.max(1, Math.round(m.w * f)), Math.max(1, Math.round(m.h * f)))), { limitInputPixels: PIXELS_MOST }).png({ compressionLevel: 9 }).toBuffer();
       src = `data:image/png;base64,${png.toString("base64")}`;
     }
-    return { src, w: Math.round(m.w), h: Math.round(m.h), colors: m.colors, ...(m.box ? { box: m.box } : {}), letters: m.letters, text: c.text };
+    return { src, w: Math.round(m.w), h: Math.round(m.h), colors: m.colors, ...(m.box ? { box: m.box } : {}), letters: m.letters, ...(m.photo ? { photo: true } : {}), text: c.text };
   } catch {
     return null;
   }
@@ -213,7 +218,7 @@ export async function drawRaster(bytes: Uint8Array): Promise<Drawn | null> {
     let out = await img.png({ compressionLevel: 9 }).toBuffer();
     if (out.length > PNG_KEEP) out = await sharp(out).png({ palette: true, quality: 90 }).toBuffer();
     if (out.length > PNG_KEEP) out = await sharp(out).resize(KEEP_W / 2, KEEP_H / 2, { fit: "inside" }).png({ palette: true, quality: 85 }).toBuffer();
-    return { src: `data:image/png;base64,${out.toString("base64")}`, w: m.w, h: m.h, colors: m.colors, ...(m.box ? { box: m.box } : {}), letters: m.letters };
+    return { src: `data:image/png;base64,${out.toString("base64")}`, w: m.w, h: m.h, colors: m.colors, ...(m.box ? { box: m.box } : {}), letters: m.letters, ...(m.photo ? { photo: true } : {}) };
   } catch {
     return null;
   }

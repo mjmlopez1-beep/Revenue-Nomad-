@@ -532,6 +532,32 @@ export async function fetchXmlAt(address: string, opts: FetchOpts = {}): Promise
 }
 
 /**
+ * A style sheet by its full address, as a home page names it (lib/proposals/brand: a site's colors and letters), under the
+ * same rules as fetchXmlAt: robots.txt first (or the caller's robotsCheck), every hop checked, the timeout, at most
+ * `maxBytes` (the rest is left unread). CSS or plain text only. It is read as text and never used as a style sheet.
+ */
+export async function fetchCssAt(address: string, opts: FetchOpts = {}): Promise<{ ok: true; url: string; css: string } | { ok: false; kind: "skipped" | "failed"; reason: string }> {
+  const o: FetchOpts = { ...opts, allow: opts.allow ?? testAllowance() };
+  let start: URL;
+  try {
+    start = new URL(address);
+  } catch {
+    return { ok: false, kind: "skipped", reason: "bad address" };
+  }
+  start.hash = "";
+  try {
+    if (!(await (o.robotsCheck ? o.robotsCheck(start) : robotsAllows(start, o)))) return { ok: false, kind: "skipped", reason: "robots.txt disallows" };
+    const { raw, url } = await follow(start, o, o.maxBytes ?? MAX_BYTES, "robots");
+    if (raw.status < 200 || raw.status >= 300) return { ok: false, kind: "failed", reason: `http ${raw.status}` };
+    if (!/text\/css|text\/plain/.test(raw.type)) return { ok: false, kind: "skipped", reason: "not a style sheet" };
+    return { ok: true, url: url.href, css: raw.body };
+  } catch (e) {
+    if (e instanceof Refused) return { ok: false, kind: "skipped", reason: e.message };
+    return { ok: false, kind: "failed", reason: netReason(e) };
+  }
+}
+
+/**
  * A small JSON file by its full address (a site's web app manifest, lib/logo.ts), under the same
  * rules as fetchXmlAt: robots.txt first (or the caller's robotsCheck), every hop checked, the
  * timeout, at most `maxBytes` (64 KB unless given). JSON, a manifest or plain text only; the body
