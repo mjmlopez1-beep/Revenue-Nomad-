@@ -1063,7 +1063,7 @@ const DETECT_WIDE_DAYS = 100;
 export const HOUR_MS = 3_600_000;
 export const asOfOf = (nowMs: number) => Math.floor(nowMs / HOUR_MS) * HOUR_MS;
 /** The last moment of an hour: a record dated by then is in the hour's pass, one dated later (a clock ahead, a future date) is not. */
-const hourEnd = (nowMs: number) => asOfOf(nowMs) + HOUR_MS - 1;
+export const hourEnd = (nowMs: number) => asOfOf(nowMs) + HOUR_MS - 1;
 /** A moment asked for in an hour gone by (a check, a backfill): its own pass at that moment, bounded by it. */
 const pastHour = (nowMs: number) => asOfOf(nowMs) < asOfOf(Date.now());
 /**

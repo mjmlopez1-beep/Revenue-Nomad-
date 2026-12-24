@@ -82,7 +82,7 @@ import { passToken, passesReady, taintState, untaintIfKept } from "./signals";
 // Registers what reads the passes kept across a restart (signals.ts useRestore).
 import "./passFile";
 import { memberMoveFindings, moveLineCleaner } from "../people/fromState";
-import { asOfOf, companyFacts, detectSignals, detectSignalsSliced, fundingCompanies, observedTransitions, observedTransitionsSliced, recentFills, recordHeadcount, signalDates, standingSignals, standingSignalsSliced, freshPasses, passesFresh, warmPasses, type RawSignal } from "./signals";
+import { asOfOf, hourEnd, companyFacts, detectSignals, detectSignalsSliced, fundingCompanies, observedTransitions, observedTransitionsSliced, recentFills, recordHeadcount, signalDates, standingSignals, standingSignalsSliced, freshPasses, passesFresh, warmPasses, type RawSignal } from "./signals";
 import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, profileOf, signalsFor, icpIsEmpty, type RadarProfile, type Scored } from "./match";
 import { OUT_MAX, isOut, type RadarOutRow } from "./out";
 import { isTuned } from "./tune";
@@ -565,7 +565,7 @@ function seatsByPub(g: ReturnType<typeof T.graph>) {
  */
 function ownMoves(seed: Seed, s: State, memberId: string, raw: RawSignal[], nowMs: number): RawSignal[] {
   if (!isAside(s)) return raw;
-  const told = new Map(memberMoveFindings(seed, s, memberId, asOfOf(nowMs), new Set()).map((f) => [f.key, f] as const));
+  const told = new Map(memberMoveFindings(seed, s, memberId, asOfOf(nowMs), new Set(), hourEnd(nowMs)).map((f) => [f.key, f] as const));
   return raw.flatMap((x) => {
     if (x.kind !== "people-move" || x.onlyFor !== memberId) return [x];
     const f = told.get(x.key);

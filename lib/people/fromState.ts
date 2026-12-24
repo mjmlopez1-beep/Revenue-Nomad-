@@ -187,7 +187,7 @@ export function* peopleMoveFindingsSteps(seed: Seed, s: State, nowMs: number, fi
   }
   return out;
 }
-/** One member's. */
+/** One member's, up to `hiMs`. */
 export function memberMoveFindings(seed: Seed, s: State, memberId: string, nowMs: number, firms: ReadonlySet<string>, hiMs = nowMs): MoveFinding[] {
   const g = T.graph(seed, s);
   const out: MoveFinding[] = [];

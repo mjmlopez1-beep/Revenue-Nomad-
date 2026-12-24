@@ -17,6 +17,9 @@ export const LEGAL_EFFECTIVE = "2026-12-15";
 export const LEGAL_EFFECTIVE_WORDS = "December 15, 2026";
 export const PRIVACY_VERSION = POLICY.version;
 export const PRIVACY_BEFORE = POLICY.before.version;
+/** The day Privacy 1.7 last had a line added that names something Merlin already does: shown beside its effective date. The version, what members agreed to, stays. */
+export const PRIVACY_UPDATED = "2026-12-23";
+export const PRIVACY_UPDATED_WORDS = "December 23, 2026";
 export const TERMS_VERSION = "1.3";
 
 /** Where people write to Revenue Nomad: RN_SUPPORT_EMAIL, read when the page is served. Null when it isn't set. */
@@ -40,7 +43,7 @@ export function ContactLine({ support, subject }: { support: string | null; subj
 
 export type Part = { id: string; title: string; body: ReactNode };
 
-export function LegalShell({ title, version, effective, note, intro, parts, other }: { title: string; version: string; /** Its day, if not LEGAL_EFFECTIVE. */ effective?: { day: string; words: string }; /** One line under the date. */ note?: ReactNode; intro: ReactNode; parts: Part[]; other: { href: string; label: string } }) {
+export function LegalShell({ title, version, effective, updated, note, intro, parts, other }: { title: string; version: string; /** Its day, if not LEGAL_EFFECTIVE. */ effective?: { day: string; words: string }; /** The day a line was last added, after the effective date. */ updated?: { day: string; words: string }; /** One line under the date. */ note?: ReactNode; intro: ReactNode; parts: Part[]; other: { href: string; label: string } }) {
   const { day, words } = effective ?? { day: LEGAL_EFFECTIVE, words: LEGAL_EFFECTIVE_WORDS };
   return (
     <div className="cl">
@@ -54,6 +57,12 @@ export function LegalShell({ title, version, effective, note, intro, parts, othe
           <h1 className="cl-h">{title}</h1>
           <p className="lg-meta">
             Effective <time dateTime={day}>{words}</time> · Version {version}
+            {updated ? (
+              <>
+                {" "}
+                · Updated <time dateTime={updated.day}>{updated.words}</time>
+              </>
+            ) : null}
           </p>
           {note ? <p className="cl-p lg-note">{note}</p> : null}
           {intro}

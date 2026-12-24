@@ -1154,7 +1154,7 @@ async function journeyP() {
     await page.reload();
     await settle(page);
     const kept = await comes(page, /4,500/);
-    check("a deal's value saved, then the page reloaded: it stays ($4,500)", kept.ok, kept.text);
+    check("a deal's value saved, then the page reloaded: it stays ($4,500)", kept.ok && (await dealAt("fin", 11))[0]?.monthly === 4500, kept.text);
     await slowPage(page, "Pipeline", { url: "/?p=pipeline", slow: "/api/table?pipeline=1", wrong: /Board \(open\)\s*0|Open\s+\$0/i, want: /4,500/ });
     await ctx.close();
   }
