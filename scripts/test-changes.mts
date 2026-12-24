@@ -118,9 +118,13 @@ try {
   check("closed on one device: gone on every one, for good, and nothing after it counts", (await card("m_ana")) === "" && (await seenOf("m_ana"))!.closed!.steps === closed && (await seenOf("m_ana"))!.shown!.steps === first && (await me("m_ana")).on);
   await say("m_bo", { changesClosed: ["steps"] });
   check("closed before the page could say it showed: that is when it showed", !!(await seenOf("m_bo"))?.shown?.steps && (await me("m_bo")).from === S.dayFor(now));
+  await t.perform("tok-m_mark", { type: "journeyMark", what: "start", warm: 3, changesShown: ["other"] } as never);
+  check("set-up's start mark with something not on their card: nothing kept about a card", !(await seenOf("m_mark")));
+  await t.perform("tok-m_mark", { type: "journeyMark", what: "start", warm: 3, changesShown: ["steps"] } as never);
+  check("set-up's start mark takes the card's with it, in one save, though its own is already kept", (await seenOf("m_mark"))?.shown?.steps === new Date(now).toISOString() && (await card("m_mark")) === "steps", await seenOf("m_mark"));
   for (const bad of [["other"], "steps", [1], { steps: 1 }]) await say("m_mark", { changesShown: bad });
   await say("m_new", { changesShown: ["steps"] });
-  check("anything not on their card is not kept", !(await seenOf("m_mark")) && !(await seenOf("m_new")));
+  check("anything not on their card is not kept", JSON.stringify(Object.keys((await seenOf("m_mark"))!.shown!)) === '["steps"]' && !(await seenOf("m_new")));
   const offSay = await say("m_eight", { steps: false });
   check("turned off in Settings first: no card, and never recorded", offSay.message === W.STEPS_SWITCH.turnedOff && (await card("m_eight")) === "" && JSON.stringify(await me("m_eight")) === '{"on":false}', offSay);
   await say("m_eight", { steps: true });

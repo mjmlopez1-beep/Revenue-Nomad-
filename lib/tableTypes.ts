@@ -1716,7 +1716,7 @@ export type Action =
   | { type: "journeyMark"; what: "invite"; who?: string }
   /** Day 1 (lib/day1.ts): step 3, a warm-path company opened; Day 1's start snapshot (the page's warm count); Day 3's pod card closed. */
   | { type: "journeyMark"; what: "explore"; companyId: string }
-  | { type: "journeyMark"; what: "start"; warm?: number | null }
+  | { type: "journeyMark"; what: "start"; warm?: number | null; /** The privacy card was on the same page (app/post/ChangesCard.tsx): one save, not two. */ changesShown?: string[] }
   | { type: "journeyMark"; what: "podNo" }
   /** Day 1's step 6: the note to the decision maker drafted (the sheet opened with it). */
   | { type: "journeyMark"; what: "draft" }

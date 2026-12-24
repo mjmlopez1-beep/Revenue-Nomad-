@@ -304,13 +304,14 @@ export function PrivacyView({ support, send = false, next = true, rec = next, rn
               <>
                 <p className="cl-p">Merlin records how you use it, so Revenue Nomad can fix what gets in your way and offer you help.</p>
                 <ul className="df-bullets">
-                  <li>What it records: the pages you open, the steps you take, such as &quot;Saved a company&quot; or &quot;Added a company to the pipeline&quot;, when, whether you were on a phone or a computer, and any error you see.</li>
+                  <li>What it records: the pages you open, the steps you take, such as &quot;Saved a company&quot; or &quot;Added a company to the pipeline&quot;, when, about how long you spend in Merlin, whether you were on a phone or a computer, and any error you see.</li>
                   <li>What it never records: anything you type, your contacts, your notes, your messages, what you search for, or which companies are in your pipeline.</li>
                   <li>Who sees it: Revenue Nomad&apos;s admins, beside your name. Never another member, and never an analytics or ad company.</li>
+                  <li>Beside that, admins see which apps you connected, such as Google or Slack, and never what is in them. Admins also see which members you connected with on Merlin.</li>
                   <li>When it starts: as you join, if you joined with this version. If you joined before this version, {STEPS_WHEN}. Until then Merlin counts how it is used as totals only.</li>
                   <li>How long Merlin keeps it: 180 days step by step, then weekly totals for up to 25 months.</li>
                   <li>
-                    How to turn it off: &quot;{STEPS_SWITCH.label}&quot;, in <a href="/?p=settings&sec=priv">Settings, under Privacy</a>. From that moment nothing is recorded, and what was recorded is deleted at once. Copies in Merlin&apos;s backups are gone within {BACKUPS_GONE_DAYS} days.
+                    How to turn it off: &quot;{STEPS_SWITCH.label}&quot;, in <a href="/?p=settings&sec=priv">Settings, under Privacy</a>. From that moment nothing is recorded, and what was recorded is deleted at once. Admins no longer see your apps or the members you connected with. Copies in Merlin&apos;s backups are gone within {BACKUPS_GONE_DAYS} days.
                   </li>
                 </ul>
                 <p className="cl-p">
@@ -335,8 +336,8 @@ export function PrivacyView({ support, send = false, next = true, rec = next, rn
           <li>To keep Merlin safe: limit abuse, review a reported message, and fix problems.</li>
           {rec ? (
             <li>
-              To see how members use Merlin, fix what gets in their way and offer help. See <a href="#steps">The steps you take in Merlin</a>. Admins never see who is in a member&apos;s network, which
-              companies are in their pipeline, or their notes.
+              To see how members use Merlin, fix what gets in their way and offer help. See <a href="#steps">The steps you take in Merlin</a>. Admins never see who is in the contacts a member
+              brings in, which companies are in their pipeline, or their notes.
             </li>
           ) : (
             <li>To count how Merlin is used, as totals only. Admins see counts for private features, never a member&apos;s network, pipeline or notes.</li>
