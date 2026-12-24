@@ -162,8 +162,12 @@ async function walk(br: any, BASE: string, w: number) {
     // A long page is taken as a screen that long, so the bars at its top and bottom stay at its edges.
     const size = p.viewportSize();
     if (full) await p.setViewportSize({ width: size.width, height: Math.max(size.height, await p.evaluate(() => document.documentElement.scrollHeight)) });
+    // The screen itself: no line about the tap before, nothing lit under a pointer.
+    const veil = await p.addStyleTag({ content: ".toast { visibility: hidden !important; }" });
+    await p.mouse.move(1, 1);
     await p.waitForTimeout(350);
     await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`) });
+    await veil.evaluate((e: Element) => e.remove());
     if (full) await p.setViewportSize(size);
   };
   const on = (n: number, name: string) => {
@@ -596,7 +600,9 @@ async function walk(br: any, BASE: string, w: number) {
       await quick(p, "Remind");
       await h1(p, "When should Merlin remind you?");
       await p.locator(".pn-in").fill("Send Priya the case study");
+      await pick(p, second.t === "Monday" ? "monday" : "week");
       await shot(p, "6-remind");
+      await pick(p, "tomorrow");
       await tap(p, "Remind me tomorrow");
       check(T("a reminder shows on the next step"), await until(p, () => /Reminder tomorrow: Send Priya the case study/.test(document.querySelector<HTMLElement>('[data-card="next"]')?.innerText ?? "")), await one(p, '[data-card="next"]'));
       await quick(p, "Remind");
@@ -618,7 +624,6 @@ async function walk(br: any, BASE: string, w: number) {
       await pick(p, "timing");
       await pick(p, "m3");
       await tidy(p, "Lost");
-      await shot(p, "3-lost");
       await tap(p, "Close deal");
       const shutSay = await says(p, /^Deal closed/);
       check(T("Close deal goes back to the list and says when Merlin asks"), (await gone(p, "[data-page-h]")) && /^Deal closed\. Merlin reminds you to check back /.test(shutSay), shutSay);
@@ -626,6 +631,23 @@ async function walk(br: any, BASE: string, w: number) {
       check(T("...kept: why, and the day three months on"), lost.stage === "lost" && lost.lostWhy === "timing" && monthsOn(lost.backOn, 3), [lost.stage, lost.lostWhy, lost.backOn]);
       await undo(p);
       check(T("...Undo opens it where it stood"), (await until(p, () => /Closed 15/.test(document.querySelector<HTMLElement>(".pn-shut")?.innerText ?? "") || !document.querySelector(".pn-shut"))) && (await dealOf("VERA", "pv_m1")).stage === "proposal");
+
+      // One that ended is opened again, and ends again for another reason: nothing about it is final.
+      await hush(p);
+      await api("VERA", { type: "pipeline.reopen", id: "pv_l1" });
+      await p.reload({ waitUntil: "domcontentloaded" });
+      await p.waitForSelector(".pn [data-tab-h]");
+      const mill = await dealOf("VERA", "pv_l1");
+      check(T("a lost deal opened again is on the board"), mill.stage !== "lost" && !mill.lostWhy && !mill.backOn, [mill.stage, mill.lostWhy, mill.backOn]);
+      await openDeal(p, mill.stage, "pv_l1");
+      await quick(p, "More");
+      await tap(p, "Deal is lost", ".pn-acts");
+      await h1(p, "Why did Millbrook AI end?");
+      await pick(p, "timing");
+      await shot(p, "3-lost");
+      await pick(p, "price");
+      await tap(p, "Close deal");
+      check(T("...and lost again, for the new reason"), (await gone(p, "[data-page-h]")) && ((e) => e.stage === "lost" && e.lostWhy === "price" && monthsOn(e.backOn, 3))(await dealOf("VERA", "pv_l1")), await dealOf("VERA", "pv_l1"));
 
       // Removed, once they say so twice.
       await hush(p);

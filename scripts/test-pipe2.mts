@@ -16,7 +16,7 @@
  * In process, on scripts/homeLoopWorld.mts, on a clock of its own (Monday Dec 28, 2026, 10 AM in New York). Every company and
  * person is made up.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DEALS, ID, TOK, WORLD_UNSET, worldEnv, writeWorld } from "./homeLoopWorld.mts";
@@ -835,6 +835,11 @@ console.log("\nThe screens' source");
   const types = [...new Set([...NEWS.matchAll(/type: "(pipeline\.[a-zA-Z]+)"/g)].map((m) => m[1]))].sort();
   const store = src("lib/pipeline.ts") + src("lib/tableTypes.ts");
   check(`every action the screens send exists (${types.length} of them)`, types.length > 10 && types.every((t) => store.includes(`type: "${t}"`)), types.filter((t) => !store.includes(`type: "${t}"`)));
+  /* New browsers answer a scroll with a promise. An effect that hands it back gives React something to call that is no function,
+     and the whole page falls. True of every page, so every page is read. */
+  const all = readdirSync(path.join(ROOT, "app"), { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f));
+  const back = all.filter((f) => /use(Layout)?Effect\(\(\) => (?!void )[^{\n]*scroll(To|By|IntoView)?\(/.test(src(path.join("app", f))));
+  check("no effect in the app hands back what a scroll answers", all.length > 300 && !back.length, [all.length, back]);
 }
 
 rmSync(dir, { recursive: true, force: true });
