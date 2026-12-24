@@ -969,10 +969,16 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       }
       case "pipeline.followed": {
         const e = entry(a.id);
-        if (!P.isOpen(e.stage)) throw new ActionError("That deal isn't open anymore.");
-        if (nowMs - Date.parse(e.lastOut) < 30 * 60_000) return "Logged.";
+        // The new Pipeline: a note to one that went quiet opens it again where it was.
+        const woke = p2 && e.stage === "quiet";
+        if (!P.isOpen(e.stage) && !woke) throw new ActionError("That deal isn't open anymore.");
+        if (!woke && nowMs - Date.parse(e.lastOut) < 30 * 60_000) return "Logged.";
+        if (woke && P.otherOpen(log, e)) throw new ActionError(TWO_OPEN);
         const prev = JSON.stringify({ ...e, markUndo: undefined });
-        keep(e, () => P.followedUp(e, "note", nowMs, nowMs));
+        keep(e, () => {
+          if (woke) P.reopenEntry(e, nowMs);
+          P.followedUp(e, "note", nowMs, nowMs);
+        });
         // The member's own tap: taken back for a few minutes, as "Mark as sent" is.
         if (!p2) e.markUndo = { at: new Date(nowMs).toISOString(), prev };
         return `Followed up. Merlin nudges you again on ${P.shortDay(e.due ?? P.dayOf(nowMs))} if they haven't replied.`;

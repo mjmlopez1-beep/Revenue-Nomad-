@@ -1,0 +1,499 @@
+"use client";
+
+/**
+ * Pipeline, part 1 (RN_PIPE2, the screens approved on Dec 24, 2026): Today, Board and one deal's own page, phone first.
+ *
+ *   A phone      three tabs (Money only with its own switch) and "+ Add". A deal, or a question about it, takes the whole page
+ *                with its way back at the top.
+ *   A computer   what is due over the five stages, in one page. A deal and its questions open in a panel at the right.
+ *
+ * This file holds what is open and what each tap does (host.tsx): the deals and what is due come from lib/pipeToday.ts, every
+ * change goes through tapDeal (pipelineStore.ts), and a note is written in the sheets the rest of the app uses.
+ */
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { closedOf, dayReader, movedCards, notStarted, todayCards, todayHead, type Ctx } from "@/lib/pipeToday";
+import { localDay } from "@/lib/localDay";
+import { OPEN_STAGES, STAGE_WORDS, isOpen, type PipelineRec, type PipelineView } from "@/lib/pipeline";
+import { useToast } from "../../../../../ui/shared";
+import { useLayer, useUi } from "../../../../ui";
+import { openConversation } from "../../../../Messages";
+import { useApp } from "../../../../shell/pages";
+import { usePlans } from "../../../../network/useWays";
+import { AddDeal, AddFromList } from "../../../../pipeline/AddDeal";
+import { PassButton } from "../../../../PeerSheets";
+import { loadPipeline, tapDeal } from "../../../../pipelineStore";
+import { DEAL_FOCUS_EVENT, doneDealFocus, donePipelineFilter, peekDealFocus, peekPipelineFilter } from "../../../dealFocus";
+import { openDealPaper } from "../../../dealPaper";
+import { RECORDS_MAX, useRecord, useRecords } from "../../../recordStore";
+import { WorkMain } from "../../parts";
+import { BackKeeper, SidePage, Tabs, whenSettled, type TabKey } from "./kit";
+import { HostCtx, nameOf, titleOf, type Host, type Pg, type Sh } from "./host";
+import { MoneyTab, type MoneyTabProps } from "./moneySlot";
+import { FirstDeal, TaskList } from "./Today";
+import { Closed, FindBox, Found, PhoneBoard, WideBoard, type BoardTab } from "./Board";
+import { DealPage } from "./Deal";
+import { CallPage, HoldPage, IntrosPage, LosePage, MeetPage, PersonPage, PickPage, RemindPage } from "./Ask";
+import { SheetHost } from "./Sheets";
+import "./p2.css";
+
+const WonSheet = dynamic(() => import("../../../../WonSheet").then((m) => m.WonSheet), { ssr: false });
+const FollowUpSheet = dynamic(() => import("../../../../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
+const NextStepSheet = dynamic(() => import("../../../NextStepSheet").then((m) => m.NextStepSheet), { ssr: false });
+const CompanyNoteSheet = dynamic(() => import("../../../CompanyPeople").then((m) => m.CompanyNoteSheet), { ssr: false });
+
+/** A sheet of the rest of the app over this page: the win's terms, a follow-up, a first note, a referral. */
+type Over = { k: "won" | "write" | "first" | "again"; id: string } | { k: "pass"; company: string };
+
+/** What was open when the member left for a company's page: there again when Back brings them here, and only then. */
+interface Kept {
+  tab: TabKey;
+  stage: BoardTab | null;
+  stack: Pg[];
+  all: boolean;
+  each: boolean;
+}
+let kept: Kept | null = null;
+let cameBackAt = 0;
+/** A page draws this soon after the Back that opened it. */
+const BACK_MS = 1500;
+if (typeof window !== "undefined") window.addEventListener("popstate", () => (cameBackAt = Date.now()), true);
+
+/** The member's own day. It turns while the page is open, and is read again when they come back to it. */
+function useToday(): string {
+  const [today, setToday] = useState(() => localDay());
+  useEffect(() => {
+    const look = () => setToday(localDay());
+    const t = setInterval(look, 60_000);
+    const seen = () => {
+      if (document.visibilityState !== "visible") return;
+      look();
+      void loadPipeline();
+    };
+    document.addEventListener("visibilitychange", seen);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", seen);
+    };
+  }, []);
+  return today;
+}
+
+const samePage = (a: Pg, b: Pg) => a.k === b.k && ("id" in a ? a.id : "") === ("id" in b ? b.id : "");
+const withClosed = (deals: readonly PipelineRec[]) => new Map(deals.filter((r) => isOpen(r.stage) || r.stage === "won").map((r) => [r.company, STAGE_WORDS[r.stage]]));
+
+export function Pipe2({ view }: { view: PipelineView }) {
+  const c = useApp();
+  const ui = useUi();
+  const toast = useToast();
+  const plans = usePlans();
+  const today = useToday();
+  const { phone } = c;
+  const deals = view.entries;
+  const money = !!view.money && !!MoneyTab;
+
+  const [was] = useState(() => (Date.now() - cameBackAt < BACK_MS ? kept : null));
+  const [tab, setTabKey] = useState<TabKey>(was?.tab ?? "today");
+  const [stage, setStage] = useState<BoardTab | null>(was?.stage ?? null);
+  const [stack, setStack] = useState<Pg[]>(was?.stack ?? []);
+  const [sheet, setSheet] = useState<Sh | null>(null);
+  const [side, setSide] = useState<"add" | "list" | null>(null);
+  const [over, setOver] = useState<Over | null>(null);
+  const [all, setAll] = useState(was?.all ?? false);
+  const [each, setEach] = useState(was?.each ?? false);
+  const [q, setQ] = useState("");
+  const [moneyAt, setMoneyAt] = useState<MoneyTabProps["at"]>(undefined);
+  useEffect(() => {
+    kept = { tab, stage, stack, all, each };
+  }, [tab, stage, stack, all, each]);
+
+  /* ---------- what every screen reads ---------- */
+  const ids = useMemo(() => {
+    const open = deals.filter((r) => isOpen(r.stage) && r.name !== null);
+    return [...open.filter(notStarted), ...open.filter((r) => !notStarted(r))].map((r) => r.company).slice(0, RECORDS_MAX);
+  }, [deals]);
+  const recs = useRecords(ids);
+  const day = useMemo(() => dayReader(), []);
+  const x = useMemo<Ctx>(() => {
+    const via = new Set((plans ?? []).filter((p) => !p.done).map((p) => p.company));
+    return { today, day, way: (co) => recs.get(co)?.wayIn.button ?? null, warm: (co) => via.has(co) || ["know", "intro"].includes(recs.get(co)?.wayIn.kind ?? "") };
+  }, [today, day, recs, plans]);
+  const cards = useMemo(() => {
+    const list = todayCards(deals, x);
+    return each ? list.flatMap((k) => (k.step === "group" ? movedCards(deals, x) : [k])) : list;
+  }, [deals, x, each]);
+  const deal = (id: string) => deals.find((r) => r.id === id);
+
+  /* ---------- what is open ---------- */
+  // A page or a sheet whose deal is gone (undone, removed in another tab) closes.
+  const pages = stack.filter((p) => !("id" in p) || !!deal(p.id));
+  const up = sheet && "id" in sheet && !deal(sheet.id) ? null : sheet;
+  const top = pages[pages.length - 1] as Pg | undefined;
+  const opened = pages.length > 0 || !!up;
+  const openedRef = useRef(opened);
+  useLayoutEffect(() => {
+    openedRef.current = opened;
+  });
+  // The next overlay of the app waits for this page's own to be off the browser's history.
+  const later = (run: () => void) => setTimeout(() => (openedRef.current ? run() : whenSettled(run)), 0);
+  const listAt = useRef(0);
+  const go = (p: Pg) => {
+    setSheet(null);
+    if (!pages.length) listAt.current = window.scrollY;
+    setStack((s) => [...s.filter((v) => !samePage(v, p)), p]);
+  };
+  const step = () => setStack((s) => s.slice(0, -1));
+  const shut = () => (setSheet(null), setStack([]));
+  const setTab = (k: TabKey) => {
+    setTabKey(k);
+    setMoneyAt(undefined);
+    window.scrollTo(0, 0);
+  };
+
+  // A phone's page starts at its top; the list comes back where it was, with focus on the deal it was opened from.
+  const topKey = top ? `${top.k}:${"id" in top ? top.id : ""}` : null;
+  const last = useRef<{ key: string | null; id: string | null }>({ key: null, id: null });
+  useLayoutEffect(() => {
+    const before = last.current;
+    last.current = { key: topKey, id: top && "id" in top ? top.id : (before.id ?? null) };
+    if (!phone || before.key === topKey) return;
+    if (topKey) return window.scrollTo(0, 0);
+    window.scrollTo(0, listAt.current);
+    const from = before.id ? document.querySelector<HTMLElement>(`[data-deal="${CSS.escape(before.id)}"]`) : null;
+    (from ?? document.querySelector<HTMLElement>("[data-tab-h]"))?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topKey, phone]);
+
+  // A deal asked for by name from another page (Home's "Follow up", the company page): its own page opens.
+  useEffect(() => {
+    const on = () => {
+      const id = peekDealFocus();
+      if (!id) return;
+      doneDealFocus();
+      if (view.entries.some((r) => r.id === id)) setStack([{ k: "deal", id }]);
+    };
+    on();
+    window.addEventListener(DEAL_FOCUS_EVENT, on);
+    return () => window.removeEventListener(DEAL_FOCUS_EVENT, on);
+  }, [view]);
+  useEffect(() => {
+    const f = peekPipelineFilter();
+    donePipelineFilter();
+    if (f === "intros") setStack([{ k: "intros" }]);
+    else if (f === "late") setAll(true);
+  }, []);
+  // A company just added: its deal's page, once the panel it was added in is off the history.
+  const fresh = useRef<string | null>(null);
+  useEffect(() => {
+    if (!fresh.current || side) return;
+    const r = deals.find((v) => v.company === fresh.current && isOpen(v.stage));
+    if (!r) return;
+    fresh.current = null;
+    go({ k: "deal", id: r.id });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deals, side]);
+
+  /* ---------- what a tap does ---------- */
+  const going = useRef(new Set<string>());
+  const line = useRef<Promise<unknown>>(Promise.resolve());
+  const [saving, setSaving] = useState<readonly string[]>([]);
+  // One after the other, in the order they were tapped; the same button twice is once.
+  const act: Host["act"] = async (a, o = {}) => {
+    const key = o.key ?? a.type;
+    if (going.current.has(key)) return { ok: false, message: "" };
+    going.current.add(key);
+    setSaving([...going.current]);
+    const mine = line.current.then(() => tapDeal(toast, a, o.quiet));
+    line.current = mine.catch(() => {});
+    try {
+      return await mine;
+    } finally {
+      going.current.delete(key);
+      setSaving([...going.current]);
+    }
+  };
+  const openCo = async (r: PipelineRec) => {
+    if (r.name !== null) return c.openCompany(r.company);
+    if (await ui.unlock({ entity: "company", id: r.company, field: "identity" })) void loadPipeline(true);
+  };
+  const first = (r: PipelineRec) => {
+    if (r.name === null) return void openCo(r);
+    later(() => setOver({ k: isOpen(r.stage) ? "first" : "again", id: r.id }));
+  };
+  const write = (r: PipelineRec) => {
+    const out = isOpen(r.stage) ? r.stage !== "reach" || r.intro?.status === "asked" : r.stage === "quiet";
+    if (r.name === null || !out) return first(r);
+    later(() => setOver({ k: "write", id: r.id }));
+  };
+  const won = (id: string) => {
+    if (money && deal(id)?.stage !== "won") return shut(), setTabKey("money"), setMoneyAt({ signed: id });
+    later(() => setOver({ k: "won", id }));
+  };
+  const tap: Host["tap"] = (what, r, o = {}) => {
+    const key = o.key ?? what;
+    if (what === "pick") return go({ k: "pick" });
+    if (what === "clear") return setSheet({ k: "clear" });
+    if (what === "each") return setEach(true), setAll(true);
+    if (what === "keep") return void act({ type: "pipeline.keep", ids: (o.recs ?? (r ? [r] : [])).map((d) => d.id) }, { key });
+    if (!r) return;
+    const { id } = r;
+    switch (what) {
+      case "write":
+        return write(r);
+      case "first":
+        return first(r);
+      case "read":
+        return r.intro?.conversation ? openConversation(c.openPage, r.intro.conversation) : write(r);
+      case "open":
+        return void openCo(r);
+      case "deal":
+        return go({ k: "deal", id });
+      case "log":
+        return go({ k: "call", id });
+      case "meet":
+        return go({ k: "meet", id });
+      case "paper":
+        return r.paper && openDealPaper(c, r.paper);
+      case "signed":
+        return setSheet({ k: "signed", id });
+      case "month":
+        return setSheet({ k: "month", id });
+      case "lose":
+        return go({ k: "lose", id });
+      case "day":
+        return go({ k: "remind", id });
+      case "backday":
+        return go({ k: "hold", id });
+      case "replied":
+        return void act({ type: "pipeline.move", id, stage: "replied" }, { key });
+      case "reopen":
+        return void act({ type: "pipeline.reopen", id }, { key });
+      case "win":
+        return won(id);
+    }
+  };
+  const did: Host["did"] = (what, r, o = {}) => {
+    const key = o.key ?? what;
+    if (what === "list") return setSheet({ k: "wrote" });
+    if (what === "keep") return tap("keep", r, { ...o, key });
+    if (!r) return;
+    const { id } = r;
+    if (what === "call") return go({ k: "call", id });
+    if (what === "terms") return setSheet({ k: "terms", id, ...(r.stage === "proposal" ? {} : { move: true as const }) });
+    if (what === "wrote") return void act({ type: "pipeline.wrote", ids: [id] }, { key });
+    void act({ type: "pipeline.did", id, what, sig: r.sig ?? "", ...(what === "sign" && r.paper?.signedAt ? { event: r.paper.signedAt } : {}) }, { key });
+  };
+  const host: Host = {
+    c,
+    view,
+    deals,
+    x,
+    phone,
+    money,
+    busy: (key) => saving.includes(key),
+    deal,
+    go,
+    swap: (p) => setStack((s) => [...s.slice(0, -1), p]),
+    step,
+    shut,
+    sheet: setSheet,
+    act,
+    tap,
+    did,
+    write,
+    won,
+    pass: (company) => void later(() => setOver({ k: "pass", company })),
+    add: () => void later(() => setSide("add")),
+    list: () => void later(() => setSide("list")),
+    head: (co) => recs.get(co)?.wayIn.head ?? null,
+  };
+
+  /* ---------- the page ---------- */
+  const under = pages[pages.length - 2];
+  const underDeal = under?.k === "deal" ? deal(under.id) : undefined;
+  const page = top && (
+    <div key={topKey}>
+      <PageOf p={top} back={underDeal ? titleOf(underDeal) : phone ? "Pipeline" : null} onBack={step} deal={deal} />
+    </div>
+  );
+  const closed = closedOf(deals, x);
+  const none = deals.length === 0;
+  const board: BoardTab = stage ?? OPEN_STAGES.find((k) => deals.some((r) => r.stage === k)) ?? "reach";
+  const tabs = <Tabs on={tab} set={setTab} money={money} onAdd={host.add} />;
+  const moneyTab = (bar: React.ReactNode) =>
+    MoneyTab && (
+      <MoneyTab
+        tabs={bar}
+        toBoard={() => setTab("board")}
+        openDeal={(id, at) => {
+          setStack(at === "lost" ? [{ k: "deal", id }, { k: "lose", id }] : [{ k: "deal", id }]);
+          if (at === "month") setSheet({ k: "month", id });
+          const r = deal(id);
+          if (at === "followUp" && r) write(r);
+        }}
+        addDeal={host.add}
+        at={moneyAt}
+      />
+    );
+  const intros = view.intros.length;
+  const introsLink = intros > 0 && (
+    <button type="button" className="p2-link" data-intros onClick={() => go({ k: "intros" })}>
+      {intros === 1 ? "See your 1 intro" : `See your ${intros} intros`}
+    </button>
+  );
+  const head = none ? "Add your first deal." : todayHead(cards.length);
+
+  return (
+    <HostCtx.Provider value={host}>
+      <WorkMain group="Work" title="Pipeline" cls="p2">
+        {phone ? (
+          <>
+            {/* The list stays drawn while a page is open over it, so it is where the member left it. */}
+            <div hidden={!!top}>
+              {tab === "money" && money ? (
+                moneyTab(tabs)
+              ) : (
+                <>
+                  {tabs}
+                  {tab === "today" ? (
+                    <>
+                      <h1 className="p2-h1" data-tab-h tabIndex={-1}>
+                        {head}
+                      </h1>
+                      {none ? <FirstDeal /> : <TaskList cards={cards} all={all} onAll={() => setAll(true)} />}
+                    </>
+                  ) : (
+                    <>
+                      <h1 className="w-sr" data-tab-h tabIndex={-1}>
+                        Your deals
+                      </h1>
+                      <PhoneBoard on={board} set={setStage} q={q} setQ={setQ} intros={introsLink} />
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+            {page}
+          </>
+        ) : tab === "money" && money ? (
+          moneyTab(
+            <button type="button" className="p2-back" onClick={() => setTab("today")}>
+              <span aria-hidden="true">‹</span> Pipeline
+            </button>,
+          )
+        ) : (
+          <>
+            <div className="p2-top">
+              <h1 className="p2-h1" data-tab-h tabIndex={-1}>
+                {board === "closed" && !q.trim() ? (closed.n === 1 ? "1 closed deal." : `${closed.n.toLocaleString("en-US")} closed deals.`) : head}
+              </h1>
+              <FindBox q={q} set={setQ} />
+              <button type="button" className="m-btn m-btn-secondary p2-shut" aria-pressed={board === "closed" && !q.trim()} onClick={() => (setQ(""), setStage(board === "closed" && !q.trim() ? null : "closed"))}>
+                Closed {closed.n}
+              </button>
+              {money && (
+                <button type="button" className="m-btn m-btn-secondary" onClick={() => setTab("money")}>
+                  Money
+                </button>
+              )}
+              <button type="button" className="m-btn m-btn-primary" onClick={host.add}>
+                + Add a deal
+              </button>
+            </div>
+            {q.trim() ? (
+              <Found q={q} />
+            ) : board === "closed" ? (
+              <Closed />
+            ) : (
+              <>
+                {none ? <FirstDeal /> : <TaskList grid cards={cards} all={all} onAll={() => setAll(true)} />}
+                <WideBoard intros={introsLink} />
+              </>
+            )}
+          </>
+        )}
+        {!phone && top && (
+          <SidePage label={labelOf(top, deal)} at={topKey!} onStep={step} onClose={shut} restore={() => (last.current.id ? document.querySelector<HTMLElement>(`[data-deal="${CSS.escape(last.current.id)}"]`) : null)}>
+            {page}
+          </SidePage>
+        )}
+        {up && <SheetHost s={up} />}
+        {opened && <BackKeeper onBack={() => (up ? setSheet(null) : step())} />}
+        {side && (
+          <AddPanel label={side === "add" ? "Add a deal" : "Add from a list"} onClose={() => setSide(null)}>
+            {side === "add" ? (
+              <AddDeal
+                stageAt={withClosed(deals)}
+                onClose={() => setSide(null)}
+                onAdded={(company) => {
+                  fresh.current = company;
+                  setSide(null);
+                }}
+              />
+            ) : (
+              <AddFromList first={none} inPipeline={new Set(withClosed(deals).keys())} onClose={() => setSide(null)} onAdded={() => {}} />
+            )}
+          </AddPanel>
+        )}
+        {over && <OverSheet o={over} deal={deal} view={view} onClose={() => setOver(null)} />}
+      </WorkMain>
+    </HostCtx.Provider>
+  );
+}
+
+const LABELS: Record<Exclude<Pg["k"], "deal">, string> = { lose: "Close the deal", hold: "Put on hold", remind: "Set a reminder", call: "Log a call", meet: "Set a call", person: "Someone on the deal", pick: "Your first notes", intros: "Your intros" };
+const labelOf = (p: Pg, deal: (id: string) => PipelineRec | undefined): string => (p.k === "deal" ? `Deal with ${((r) => (r ? nameOf(r) : "this company"))(deal(p.id))}` : LABELS[p.k]);
+
+function PageOf({ p, back, onBack, deal }: { p: Pg; back: string | null; onBack: () => void; deal: (id: string) => PipelineRec | undefined }) {
+  const o = { back, onBack };
+  if (p.k === "pick") return <PickPage {...o} ids={p.ids} />;
+  if (p.k === "intros") return <IntrosPage {...o} />;
+  const r = deal(p.id);
+  if (!r) return null;
+  switch (p.k) {
+    case "deal":
+      return <DealPage r={r} {...o} />;
+    case "lose":
+      return <LosePage r={r} why={p.why} {...o} />;
+    case "hold":
+      return <HoldPage r={r} {...o} />;
+    case "remind":
+      return <RemindPage r={r} {...o} />;
+    case "call":
+      return <CallPage r={r} {...o} />;
+    case "meet":
+      return <MeetPage r={r} next={p.next} {...o} />;
+    case "person":
+      return <PersonPage r={r} who={p.who} {...o} />;
+  }
+}
+
+/** The app's own sheets, opened over this page. */
+function OverSheet({ o, deal, view, onClose }: { o: Over; deal: (id: string) => PipelineRec | undefined; view: PipelineView; onClose: () => void }) {
+  const c = useApp();
+  const r = o.k === "pass" ? undefined : deal(o.id);
+  const record = useRecord(o.k === "first" && r?.name ? r.company : null);
+  if (o.k === "pass") return <PassButton company={o.company} from="deal" open onClose={onClose} />;
+  if (!r) return null;
+  if (o.k === "won") return <WonSheet rec={r} onClose={onClose} />;
+  if (o.k === "write") return <FollowUpSheet f={view.due.find((f) => f.id === r.id) ?? null} rec={r} me={c.me} onClose={onClose} />;
+  if (o.k === "first") return <NextStepSheet id={r.company} rec={record} onClose={onClose} />;
+  const i = c.byId.get(r.company);
+  return i && !i.c.hidden ? <CompanyNoteSheet i={i} radar={null} onClose={onClose} /> : null;
+}
+
+/** Add a deal and Add from a list, in the app's own panel from the right. */
+function AddPanel({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useLayer(ref, { onEscape: () => close.current(), tab: "trap", first: (root) => root.querySelector<HTMLElement>("[data-autofocus]") ?? root });
+  return (
+    <>
+      <div className="w-drawer-scrim" onClick={onClose} />
+      <div ref={ref} tabIndex={-1} className="w-drawer wide w3-host pl3-side" role="dialog" aria-modal="true" aria-label={label}>
+        {children}
+      </div>
+    </>
+  );
+}

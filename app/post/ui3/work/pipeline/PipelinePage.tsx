@@ -51,6 +51,8 @@ import { SendRetry } from "../../../send/SendRetry";
 import { CoLink } from "../../../CoLink";
 
 const WonSheet = dynamic(() => import("../../../WonSheet").then((m) => m.WonSheet), { ssr: false });
+// The new Pipeline (RN_PIPE2): loaded only for a member who has it.
+const Pipe2 = dynamic(() => import("./new/Pipe2").then((m) => m.Pipe2), { ssr: false, loading: () => <PipeWait /> });
 
 type View = "board" | "table" | "intros";
 type Panel = { kind: "deal"; id: string } | { kind: "add" } | { kind: "pick" } | null;
@@ -78,7 +80,20 @@ const keep = {
   },
 };
 
+/** The Pipeline page: the new one with its switch on (the pipeline's own answer says so), else today's. */
 export function Ui3Pipeline() {
+  const { view } = usePipeline();
+  return view?.pipe2 ? <Pipe2 view={view} /> : <PipelineBoard />;
+}
+function PipeWait() {
+  return (
+    <WorkMain group="Work" title="Pipeline" cls="w3-pl">
+      <Skel shape="board" line="Loading your pipeline" />
+    </WorkMain>
+  );
+}
+
+function PipelineBoard() {
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
