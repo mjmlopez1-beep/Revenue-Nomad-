@@ -150,3 +150,17 @@ export function clientIn(f: FileText, own: Own): Client {
   for (const n of [...best, ...maybe]) if (!seen.some((x) => same(x.name, n.name))) seen.push({ name: n.name, at: n.at, end: n.end });
   return { sure: best.length === 1 ? seen[0] : null, maybe: seen.slice(0, 3) };
 }
+
+/**
+ * "norwooddental.com", when the file has an address there: the client's logo beside their name. Only a site that carries the
+ * name itself ("dana@norwooddental.com" for Norwood Dental), never the writer's own or a mailbox anyone can have.
+ */
+export function siteIn(text: string, name: string): string | undefined {
+  const w = saidName(name).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  for (const m of text.matchAll(/(?:@|\bwww\.|\bhttps?:\/\/(?:www\.)?)((?:[a-z0-9-]+\.)+[a-z]{2,})\b/gi)) {
+    const host = m[1].toLowerCase();
+    const label = host.split(".").slice(-2, -1)[0].replace(/-/g, "");
+    if (label.length >= 4 && w.some((_, i) => w.slice(0, i + 1).join("") === label)) return host;
+  }
+  return undefined;
+}
