@@ -234,7 +234,7 @@ export function FitRing({ fit, lg, am, inside, cap = !lg }: { fit: FitLike; lg?:
                 </ul>
               </>
             )}
-            <p className="m-fitpop-f">{practice ? FIT_FOOT : "Fit counts traits matched from facts on file. It is not a chance of winning."}</p>
+            <p className="m-fitpop-f">{practice ? FIT_FOOT : "Fit counts traits matched from facts on file. Fit is not a chance of winning."}</p>
           </div>,
           root,
         )
