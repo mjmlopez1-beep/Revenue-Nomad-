@@ -183,35 +183,6 @@
 .u3p .wp-text-l b { font: 560 var(--m-fs-20)/1.25 var(--m-f-display); color: var(--m-ink); }
 .u3p .wp-mapwait { min-height: 220px; display: grid; place-items: center; margin-bottom: 16px; }
 @media (max-width: 1100px) { .u3p .wp-text { grid-template-columns: minmax(0, 1fr); } .u3p .wp-text-l { grid-template-columns: minmax(0, 1fr); gap: 12px; } .u3p .wp-text .m-btn { justify-self: stretch; justify-content: center; } }
-.u3p .gr-panel { position: relative; overflow: hidden; background: linear-gradient(180deg, var(--m-co-wash), var(--m-panel)); }
-.u3p .gr-wrap { padding: 8px 10px 0; }
-.u3p .gr-wrap svg { display: block; width: 100%; height: auto; overflow: visible; }
-.u3p .gr-e { fill: none; stroke: var(--m-co-soft); stroke-linecap: round; transition: opacity .2s, stroke .2s; cursor: help; }
-.u3p .gr-e.inf { stroke-dasharray: 1 9; }
-.u3p .gr-e.how { stroke-dasharray: 7 7; }
-.u3p .gr[data-act-path="0"] .gr-e.p0, .u3p .gr[data-act-path="1"] .gr-e.p1 { stroke: var(--m-cobalt); }
-.u3p .gr[data-act-path="0"] .gr-l.p1, .u3p .gr[data-act-path="1"] .gr-l.p0 { opacity: 0; }
-.u3p .gr[data-hover="0"] .gr-e.p1, .u3p .gr[data-hover="1"] .gr-e.p0 { opacity: .15; }
-.u3p .gr[data-hover="0"] .gr-e.p0, .u3p .gr[data-hover="1"] .gr-e.p1 { stroke: var(--m-cobalt); opacity: 1; }
-.u3p .gr[data-hover="0"] .gr-l.p0, .u3p .gr[data-hover="1"] .gr-l.p1 { opacity: 1; }
-.u3p .gr[data-hover="0"] .gr-l.p1, .u3p .gr[data-hover="1"] .gr-l.p0 { opacity: 0; }
-.u3p .gr-l { font: 600 var(--m-fs-12) var(--m-f-text); fill: var(--m-co-ink); transition: opacity .2s; paint-order: stroke; stroke: var(--m-co-wash); stroke-width: 5px; stroke-linejoin: round; }
-.u3p .gr-n { cursor: pointer; outline: none; }
-.u3p .gr-c { stroke: var(--m-panel); stroke-width: 3; transition: stroke .15s; }
-.u3p .gr-n:hover .gr-c, .u3p .gr-n:focus-visible .gr-c { stroke: var(--m-cobalt); }
-.u3p .gr-dm { fill: none; stroke: var(--m-gold); stroke-width: 2; stroke-dasharray: 3 4; }
-.u3p .gr-i { font: 600 var(--m-fs-14) var(--m-f-text); fill: #0b1d18; pointer-events: none; }
-.u3p .gr-i.you { fill: #fff; }
-.u3p .gr-nm { font: 650 var(--m-fs-14) var(--m-f-text); fill: var(--m-ink); paint-order: stroke; stroke: var(--m-panel); stroke-width: 6px; stroke-linejoin: round; }
-.u3p .gr-rl { font: 400 var(--m-fs-14) var(--m-f-text); fill: var(--m-muted); paint-order: stroke; stroke: var(--m-panel); stroke-width: 6px; stroke-linejoin: round; }
-.u3p .gr-alt { fill: none; stroke: var(--m-cobalt); stroke-width: 2; stroke-dasharray: 2 5; opacity: .7; transition: opacity .15s; }
-.u3p .gr-n.alt:hover .gr-alt, .u3p .gr-n.alt:focus-visible .gr-alt { opacity: 1; stroke-dasharray: none; }
-.u3p .gr-n:focus-visible .gr-c { stroke: var(--m-focus); stroke-width: 4; }
-.u3p .gr-leg { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 4px 24px 16px; font-size: var(--m-fs-14); color: var(--m-ink-2); }
-.u3p .gr-leg li { display: flex; align-items: center; gap: 8px; }
-.u3p .gr-leg i { width: 26px; border-radius: 99px; background: var(--m-cobalt); display: inline-block; }
-.u3p .gr-leg i.how { height: 3px; background: linear-gradient(90deg, var(--m-cobalt) 0 7px, transparent 7px) 0 0 / 14px 3px repeat-x; }
-.u3p .gr-leg i.inf { height: 4px; background: radial-gradient(circle, var(--m-cobalt) 0 2px, transparent 2.5px) 0 0 / 9px 4px repeat-x; }
 .u3p .wp-steps { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
 .u3p .wp-steps li { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: var(--m-r-lg); background: var(--m-panel); border: 1px solid var(--m-line); }
 .u3p .wp-steps .m-bignum { font-size: var(--m-fs-40); color: var(--m-co-ink); }
@@ -338,7 +309,6 @@
   .u3p .wp-bar { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .u3p .wp-bar .m-toolbar { flex-direction: column; align-items: stretch; }
   .u3p .wp-steps { grid-template-columns: minmax(0, 1fr); }
-  .u3p .gr-leg li.m-small { display: none; }
   .u3p .cv-h { grid-template-columns: 52px minmax(0, 1fr); gap: 16px; }
   .u3p .cv-h .m-logo { --s: 52px !important; }
   .u3p .cv-t h1 { font-size: var(--m-fs-28); }
@@ -614,7 +584,6 @@
 .u3p .cv-people .m-person b, .u3p .cv-people .m-person small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .u3p .cv-people .m-person > div { min-width: 0; }
 .u3p .tl svg { width: 100%; height: auto; overflow: visible; display: block; }
-.u3p .gr-wrap.compact { padding: 0 10px; }
 @media (max-width: 1100px) { .ui3 .u3-cvtabs { padding: 4px 32px 0; } }
 @media (max-width: 760px) { .ui3 .u3-cvtabs { padding: 8px 16px 0; } .ui3 .u3-cvtabs .u3-pos { display: none; } }
 /* a few class names here are also the current look's (the client page's .cv-acts): say every property that matters.
@@ -664,7 +633,6 @@
 .ui3 .wp-ask .wp-ask-ne { margin-top: 12px; }
 .ui3 .wp-ask .wp-ask-ne .ne { width: 100%; }
 .u3p .wp-ask a.m-btn { text-decoration: none; }
-.u3p .gr-panel .gr-wrap { padding-top: 16px; }
 @media (max-width: 760px) { .u3p .wp-menu { position: fixed !important; } }
 /* The approved phone design (owner, Dec 22, 2026): one lime button across the sheet, the others stacked below it. */
 @media (max-width: 760px) { .ui3 .wp-ask .wp-acts { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: 8px; } .ui3 .wp-ask .wp-acts .m-btn { width: 100%; min-height: 44px; justify-content: center; } }

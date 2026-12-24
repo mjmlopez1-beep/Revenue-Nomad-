@@ -11,7 +11,7 @@
  *     by its month counts from the month's end;
  *   - an email's day link still lists what went out, at the strength its age allows;
  *   - a raise under $1M is no growth signal (lib/funding/types.ts FUNDING_SIGNAL_MIN_USD), kept rows and new events alike;
- *   - the timelines leave out a dot older than their window instead of drawing it at the left edge;
+ *   - no timeline of dots, on the list or on the side panel: every signal says when it was, in words;
  *   - the page shows 20 cards, then Show more; the company page's Need reads Crystal Ball's own row;
  *   - the fit counts out of every criterion asked.
  */
@@ -182,8 +182,10 @@ async function main() {
   check("a new $50K filing makes no signal; a $4M one does", detected.length === 1 && detected[0].companyId === "c_big", detected.map((x) => [x.companyId, x.amount]));
 
   console.log("\nThe timelines");
-  const tl = CM.timeline([{ at: ago(0) }, { at: ago(400) }], ago(0));
-  check("the side panel's timeline leaves out a dot older than 12 months", tl.dots[0] !== null && tl.dots[1] === null, tl);
+  // Changed (owner, 2026-12-11, taken off the table view too, 2026-12-24): the side panel's timeline of dots is gone. Each signal
+  // on the panel says when it was in words, and one with no date on file says so.
+  const panel = src("app/post/crystal/CrystalBall.tsx");
+  check("the side panel has no timeline of dots: each signal says its date in words, or that it is not known", !("timeline" in CM) && !/cb-tl|Signals over time/.test(panel) && /x\.at \? <span className="cb-muted">\{dateWords\(x\.at, view\.today\)\}/.test(panel) && /stillWords\(x\.checked, view\.today\)/.test(panel) && /DATE_NOT_KNOWN\[0\]\.toUpperCase\(\)/.test(panel));
   const cb = src("app/post/ui3/Crystal.tsx");
   // Changed (owner, 2026-12-11): the overview's timeline of dots is gone ("doesn't add any value"). Its intent, every signal
   // said with when it was, never placed or dated where it wasn't: each top row says why now with its date in words.

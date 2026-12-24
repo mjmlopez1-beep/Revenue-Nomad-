@@ -1,9 +1,9 @@
 /**
  * Crystal Ball in the new look (CrystalBall.tsx), as pure data so scripts/test-crystal-ball.mts
  * checks it with no browser: each signal's short name and where its fact comes from, the company's
- * suggested move and way in, when a hire is likely, the fit against the ideal client in words, and
- * the timeline's positions. Never a number for how likely: the band (High, Medium, Low) and a word
- * for each signal's weight (BUILD_PLAN part 8: no numeric score).
+ * suggested move and way in, when a hire is likely, and the fit against the ideal client in words.
+ * Never a number for how likely: the band (High, Medium, Low) and a word for each signal's weight
+ * (BUILD_PLAN part 8: no numeric score).
  */
 import { peerAct } from "@/lib/paths/ties";
 import { WAY_IN_WORDS, wayInKind } from "@/lib/wayIn";
@@ -347,26 +347,6 @@ export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { mo
   if (row.band === "Low")
     return { move: "Follow it for now", way: "No warm path yet", go: "follow", goText: "Follow it", long: "Follow it for now. Merlin tells you when something new happens there.", wayLong: "None yet. Nobody you know is on file here.", hasWay: false };
   return { move: "Find a warm path", way: "No warm path yet", go: "warm", goText: "Find a warm path", long: "Find someone who knows them before writing cold.", wayLong: "None yet. Nobody you know is on file here.", hasWay: false };
-}
-
-/** Room kept at each end of the timeline, as a share of its width, so a dot today stays inside. */
-export const TL_EDGE = 0.03;
-/**
- * The timeline: the last 12 months up to today, each signal's dot as a share of the width (today at 1 - TL_EDGE). Dated
- * facts only: no window ahead. A signal from before the 12 months is no dot (null), never one at the left edge as if it
- * were 12 months ago (owner audit 2026-12-03).
- */
-export function timeline(sigs: readonly Pick<RadarSigView, "at">[], today: string): { dots: (number | null)[] } {
-  const now = Date.parse(`${today}T12:00:00Z`);
-  const MONTH = 30.44 * 86_400_000;
-  const dots = sigs.map((s) => {
-    if (!s.at) return null;
-    const ago = (now - Date.parse(`${s.at}T12:00:00Z`)) / MONTH;
-    if (!(ago <= 12)) return null;
-    const back = Math.max(0, ago);
-    return TL_EDGE + (1 - 2 * TL_EDGE) * ((12 - back) / 12);
-  });
-  return { dots };
 }
 
 /*

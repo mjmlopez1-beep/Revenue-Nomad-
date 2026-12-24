@@ -6,7 +6,7 @@
  * fractional like the member next, ranked, with High, Medium or Low (never a number, BUILD_PLAN part
  * 8), the two or three signals behind each (their real kinds, lib/radar), when a hire is likely, the
  * suggested move and the member's way in. A right panel explains the picked company signal by
- * signal, with a timeline, its fit, who leads the member's function there, and "Not for me" (Why
+ * signal, each with when it was, its fit, who leads the member's function there, and "Not for me" (Why
  * not, lib/radar/out.ts). Its Tune tab leans the ball toward the signals the member cares about
  * (lib/radar/tune.ts, Profile.radarTune), in plain words, and says how it reaches them.
  *
@@ -66,7 +66,7 @@ import { firstOf, ownOf } from "../firstVisit";
 import { plural } from "../hooks";
 import { fitCount, fitFor, fitMissing } from "../ui3/model";
 import { fitMissingWords } from "@/lib/idealClient";
-import { dateWords, sigLine, stillWords, groupCounts, kindLabel, latestAt, moveOf, movedCount, newSince, rangesNote, sinceWords, sourcesLine, timeline, TL_EDGE, whenLong, whenWords, withStep, type WayFacts } from "./crystalModel";
+import { dateWords, sigLine, stillWords, groupCounts, kindLabel, latestAt, moveOf, movedCount, newSince, rangesNote, sinceWords, sourcesLine, DATE_NOT_KNOWN, whenLong, whenWords, withStep, type WayFacts } from "./crystalModel";
 import "../workbench/workbench.css";
 import "./crystal.css";
 import { withCommas } from "@/lib/withCommas";
@@ -824,7 +824,6 @@ function WhyPanel({
   // DATA-2: the same fit, count and wording as the list's ring (ui3/model.ts fitFor, fitCount): never a second score here.
   const fit3 = fitFor(i, ui.me);
   const fitLine = fit3.client ? `${fit3.client.words}.` : [`${fitCount(fit3)}${fit3.of ? `, ${fit3.band.toLowerCase()}` : ""}.`, fit3.of ? fitMissingWords(fitMissing(fit3)) : ""].filter(Boolean).join(" ");
-  const tl = timeline(sigs, view.today);
   const lead = fn ? i.leads.find((l) => l.fn === fn) : null;
   const teamAt = i.c.leads?.teamAt;
   const leadWords = !fn
@@ -874,7 +873,7 @@ function WhyPanel({
               <span>
                 <span className="cb-p-sig-h">
                   <strong>{kindLabel(x.kind, fn)}</strong>
-                  {x.at ? <span className="cb-muted">{dateWords(x.at, view.today)}</span> : x.ongoing ? <span className="cb-muted">{stillWords(x.checked, view.today)}</span> : null}
+                  {x.at ? <span className="cb-muted">{dateWords(x.at, view.today)}</span> : x.ongoing ? <span className="cb-muted">{stillWords(x.checked, view.today)}</span> : <span className="cb-muted">{`${DATE_NOT_KNOWN[0].toUpperCase()}${DATE_NOT_KNOWN.slice(1)}`}</span>}
                   {x.weight && <span className={`cb-weight w-${x.weight.toLowerCase()}`}>{x.band ? STRENGTH_WORD[x.band] : x.weight}</span>}
                 </span>
                 <span className="cb-p-sig-l">{x.whyNow || x.line}</span>
@@ -891,32 +890,6 @@ function WhyPanel({
             <strong>Who leads {fn} there.</strong> {leadWords}
           </p>
         )}
-      </section>
-
-      <section className="cb-p-sec" aria-label="Signals over time">
-        <h3>
-          Timeline <span className="cb-muted cb-legend"><span className="cb-key sig" aria-hidden /> Signal</span>
-        </h3>
-        <div className="cb-tl" role="img" aria-label={`${plural(sigs.length, "signal")} in the last 12 months.${whenLong(row.h) ? ` ${whenLong(row.h)}.` : ""}`}>
-          <div className="cb-tl-box" style={{ height: sigs.length * 20 + 14 }}>
-            {sigs.map((_, k) => (
-              <span key={`l${k}`} className="cb-tl-lane" style={{ top: k * 20 + 8 }} />
-            ))}
-            {tl.dots.map((x, k) =>
-              x === null ? null : (
-                <span key={`d${k}`} className="cb-tl-dot" style={{ top: k * 20, left: `calc(${(x * 100).toFixed(1)}% - 9px)` }}>
-                  {k + 1}
-                </span>
-              ),
-            )}
-            <span className="cb-tl-now" style={{ left: `${((1 - TL_EDGE) * 100).toFixed(1)}%` }} />
-          </div>
-          <div className="cb-tl-axis">
-            <span>12 months ago</span>
-            <span>6 months ago</span>
-            <strong>Today</strong>
-          </div>
-        </div>
       </section>
 
       <section className="cb-p-sec" aria-label="Your move">
