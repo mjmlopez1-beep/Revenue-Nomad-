@@ -287,6 +287,15 @@ check("a place works, waits for its line, or is off", C.placeStatus(true, NOW - 
   a.location.pathname = "/about";
   a.go(4);
   check("another page of the same visit is another view", a.posts.length === 2 && JSON.parse(String(a.posts[1].init.body)).t === "about");
+  const kindOf = (path: string) => { const r = run({ path }); r.go(4); return JSON.parse(String(r.posts[0]?.init.body)).t; };
+  const kinds: Record<string, string[]> = {
+    pricing: ["/pricing", "/Pricing/", "/price.html", "/our-rates/", "/plans-and-pricing", "/services_and_pricing", "/pricing-packages"],
+    about: ["/about", "/about-me/", "/bio", "/my-story.html"],
+    home: ["/", "/index.html"],
+    other: ["/blog/how-this-generates-cash", "/corporates", "/how-she-operates", "/interest-rates", "/caprice", "/pricing-guide", "/blog/pricing", "/fractional-cfo-rates", "/business-plans", "/biotech", "/history", "/what-about-cash", "/customer-story"],
+  };
+  const misread = Object.entries(kinds).flatMap(([k, l]) => l.flatMap((x) => (kindOf(x) === k ? [] : [`${x}: ${kindOf(x)}`])));
+  check("a page is called pricing only when its name can be nothing else, so a post on rates is never read as theirs", !misread.length, misread);
   const p = run({ path: "/operators/jo-doe/", profiles: "/operators/" });
   p.go(4);
   const q = run({ path: "/blog/hiring", profiles: "/operators/" });
