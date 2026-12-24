@@ -26,6 +26,8 @@ const SEED = Number(process.env.LIST_SEED ?? Date.now() % 1_000_000);
 const rnd = dice(SEED);
 const int = (n: number) => Math.floor(rnd() * n);
 const pick = <T,>(xs: readonly T[]) => xs[int(xs.length)];
+/** A name nobody else has. */
+const r2 = (k: number) => `moved ${k}`;
 const some = <T,>(xs: readonly T[], n: number) => Array.from({ length: int(n + 1) }, () => pick(xs));
 
 const W = makeWorld({ companies: 1200, history: true });
@@ -168,7 +170,37 @@ async function change(): Promise<void> {
       }
     }
   }
-  check(`${n} asks as records change a few at a time (${quick} of 50 lists stood): the same as from nothing`, !wrong.length && quick > 5, wrong.slice(0, 3));
+  // How many stood is the dice's doing (a rename or a follow moves a company), so it is told and never judged: the next check is the one for that.
+  check(`${n} asks as records change a few at a time (${quick} of 50 lists stood): the same as from nothing`, !wrong.length, wrong.slice(0, 3));
+}
+
+/* ---------- a change that moves nothing leaves the lists as they stand, every time ---------- */
+{
+  let stood = 0;
+  let moved = 0;
+  const wrong: unknown[] = [];
+  for (const m of W.ACTIVE.slice(0, 5)) {
+    const v = await T.buildView(m.token);
+    const me = someone(v.me!, v.companies);
+    const x = ways(v.companies);
+    let list = L.memberList(v.companies, me, x, null, now);
+    L.listAsk(list, me, TM.targetsAsk({ tab: "all" }), now);
+    for (let r = 0; r < 10; r++) {
+      // Up to 30 records made again with the same facts, as any write to the table does: nothing they say to the member is other.
+      const again = new Set(Array.from({ length: 1 + int(30) }, () => int(v.companies.length)));
+      const companies = list.companies.map((c, j) => (again.has(j) ? { ...c } : c));
+      const next = L.memberList(companies, me, { ...x, inPipe: new Set(x.inPipe), open: new Set(x.open) }, list, now);
+      if (next.lists === list.lists) stood++;
+      list = next;
+      const d = differ(list, oldLists(PM.deriveAll(companies), me, x), PM.deriveAll(companies), me, asks(), now);
+      if (d) wrong.push({ member: m.id, round: r, ...d });
+    }
+    // And one that moves a company is never left standing: its name is another, so its place is.
+    const k = int(v.companies.length);
+    const renamed = L.memberList(list.companies.map((c, j) => (j === k ? { ...c, name: `Zz ${r2(k)}` } : c)), me, { ...x, inPipe: new Set(x.inPipe), open: new Set(x.open) }, list, now);
+    if (renamed.lists !== list.lists) moved++;
+  }
+  check(`records made again with the same facts leave the lists standing (${stood} of 50), and a new name never does (${moved} of 5)`, stood === 50 && moved === 5 && !wrong.length, wrong.slice(0, 3));
 }
 
 /* ---------- when a member's kept lists are served as they are, and when they are worked out again ---------- */
