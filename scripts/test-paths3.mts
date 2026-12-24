@@ -421,7 +421,8 @@ async function main() {
   const row = (id: string) => map.rows.find((r) => r.id === pub(id));
   if (process.env.SHOW) for (const r of map.rows) console.log(`  ${r.name ?? r.facts} | ${r.zone} | ${r.best} | ${r.odds} | ${r.via} | ${r.x},${r.y}`);
   check("every company that fits: her Crystal Ball and her saved view, not her own client", !!row("c_halcyon") && !!row("c_gale") && !!row("c_dune") && !!row("c_acorn") && !row("c_quarry") && !row("c_fill0"), map.rows.map((r) => r.name ?? r.facts));
-  check("Halcyon: its best route's Est. success, through Casey, her plan there, hiring now", row("c_halcyon")!.best === r1.est && row("c_halcyon")!.via === "Through Casey Morgan, then Rita Vance" && row("c_halcyon")!.plan && row("c_halcyon")!.hiringNow, row("c_halcyon"));
+  // Sam wrote to Rita above and she answered: her follow-up leads, never a first note or another ask.
+  check("Halcyon: the person already written to leads, her plan there, hiring now", row("c_halcyon")!.best === r3.est && row("c_halcyon")!.via === "Follow up with Rita Vance" && row("c_halcyon")!.plan && row("c_halcyon")!.hiringNow, row("c_halcyon"));
   check("Acorn is locked: no name and no route words, its routes open with it", row("c_acorn")!.name === null && row("c_acorn")!.via === null && row("c_acorn")!.locked && !JSON.stringify(map).includes("Acorn"));
   check("each dot sits in its zone's quadrant", map.rows.every((r) => (r.zone === "go") === (r.x > 50 && r.y > 50) && (r.zone === "find") === (r.x < 50 && r.y > 50) && (r.zone === "warm") === (r.x > 50 && r.y < 50)), map.rows.map((r) => [r.zone, r.x, r.y]));
   check("the counts by zone add up", Object.values(map.counts).reduce((a, b) => a + b, 0) === map.total);

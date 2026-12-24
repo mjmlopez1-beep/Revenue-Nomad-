@@ -6,7 +6,21 @@
  *
  *   localDay(nowMs, tz)  "YYYY-MM-DD" in that time zone (the browser's own when tz is left out)
  *   memberTimeZone()     the browser's time zone, or UTC when it can't say
+ *   realZone(raw)        a time zone someone sent, as its IANA name, or null when it is none
+ *
+ * What has no browser to ask (the morning email, Slack, the connector) reads the last zone the member's browser sent,
+ * kept in State.zones (lib/table.ts keepZone, zoneOf). UTC only when none is known.
  */
+
+/** A time zone sent from outside, as the IANA name it stands for ("US/Eastern" is "America/New_York"). Null: not one (an offset, a made-up name). */
+export function realZone(raw: unknown): string | null {
+  if (typeof raw !== "string" || !/^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/.test(raw)) return null;
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone: raw }).resolvedOptions().timeZone || null;
+  } catch {
+    return null;
+  }
+}
 
 /** The browser's IANA time zone ("America/New_York"), or "UTC" when it can't say. */
 export function memberTimeZone(): string {

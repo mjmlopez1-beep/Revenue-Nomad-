@@ -120,6 +120,8 @@ export interface SeatWords {
   role?: string | null;
   fn?: string | null;
   company: string;
+  /** The record says the seat is theirs now (lib/seatNow.ts seatSaidNow): "you hold", never "you held". */
+  now?: boolean;
   /** The member writing: their title, function and Ideal Fractional Profile. */
   myTitle?: string | null;
   myFn?: string | null;
@@ -127,13 +129,13 @@ export interface SeatWords {
 
 /** The first message to a seat holder who is on Merlin ("Message Ana"). */
 export function seatOpener(o: SeatWords): string {
-  return `Hi ${o.first}, you held ${seatWords(o.role, o.fn)} at ${o.company}. I work with similar companies as ${myWords(o.myTitle, o.myFn)}. Open to swapping notes and referrals?`;
+  return `Hi ${o.first}, you ${o.now ? "hold" : "held"} ${seatWords(o.role, o.fn)} at ${o.company}. I work with similar companies as ${myWords(o.myTitle, o.myFn)}. Open to swapping notes and referrals?`;
 }
 
 /** The note's first paragraph: their first name, the seat, the member's function and kind of clients, and the ask. */
 export function notePitch(o: SeatWords & { icp?: Icp | null }): string {
   const kinds = clientKinds(o.icp);
-  return `Hi ${o.first}, you held ${seatWords(o.role, o.fn)} at ${o.company}. I'm ${myWords(o.myTitle, o.myFn)} and I work with ${kinds ?? `companies like ${o.company}`}. Open to connecting as referral partners and swapping notes?`;
+  return `Hi ${o.first}, you ${o.now ? "hold" : "held"} ${seatWords(o.role, o.fn)} at ${o.company}. I'm ${myWords(o.myTitle, o.myFn)} and I work with ${kinds ?? `companies like ${o.company}`}. Open to connecting as referral partners and swapping notes?`;
 }
 
 /**

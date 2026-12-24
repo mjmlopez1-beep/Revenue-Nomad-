@@ -62,7 +62,7 @@ const CAP_OF: Record<SchedKind, CapKind> = { crystal: "radar", weekly: "digest",
 
 /* ---------- the member's time zone ---------- */
 
-/** The time zone the member's browser says, kept when it changed. Nothing while the switch is off, or for a member Privacy 1.8, which says so, doesn't cover: theirs come on Eastern time. */
+/** The time zone scheduled emails go by, kept when it changed (State.zones, everyone's, is what their days go by). Nothing while the switch is off, or for a member Privacy 1.8 doesn't cover: 1.7 doesn't promise the hour, so theirs come on Eastern time. */
 export async function keepTz(token: string | null, tz: string | null): Promise<void> {
   if (!cadenceOn() || !tzOk(tz)) return;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);

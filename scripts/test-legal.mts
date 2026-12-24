@@ -19,9 +19,9 @@ import { SENDER_DUTY } from "../lib/proposals/types";
 import { MAIN_SCOPES, SCOPE_GMAIL } from "../lib/google/config";
 import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GOOGLE_POLICY_URL, LIMITED_USE, PrivacyView } from "../app/privacy/Privacy";
+import { GOOGLE_POLICY_URL, LIMITED_USE, PrivacyView, ZONE_LINE } from "../app/privacy/Privacy";
 import { DISPUTE_COURTS, GOVERNING_LAW, PRO_LEAVES_OUT_SAY, SIGN_LINK_DAYS } from "../app/terms/Terms";
-import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_BEFORE, PRIVACY_VERSION, TERMS_VERSION } from "../app/legal/LegalShell";
+import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_BEFORE, PRIVACY_UPDATED, PRIVACY_UPDATED_WORDS, PRIVACY_VERSION, TERMS_VERSION } from "../app/legal/LegalShell";
 import { SCOPE_SEND, WORDS as SEND_WORDS } from "../lib/send/types";
 import { POLICY, dayWords } from "../lib/policy/core";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "../lib/policy/words";
@@ -124,11 +124,18 @@ async function main() {
   }
   check("what a 1.7 member may turn on is said above it, apart: names in pods off until they do, a count until then", ot.includes("What you can turn on yourself") && ot.includes(`It is off unless you turn it on. Then it works like this. ${POD_SEES} While it is off, a pod you said yes to sees how many people you know at each company, and where you know a fractional who worked there, never who.`) && ot.includes("Everything below is version 1.7 as it was published."));
   check(
-    "1.8 lists what changed: Google names in emails to the member alone, that Resend gets them, the time zone",
-    ["With your yes, Merlin's emails to you can name people in your Google contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Merlin asks once Google is connected. Until you say yes, its scheduled emails use nothing from your Google account, and its alert emails name nobody only that account knows. The emails go only to you and never include a contact's email address. You can change your answer in Settings at any time.", "Resend, which delivers Merlin's emails, receives those emails, so it receives those names.", "Merlin keeps the time zone your browser is in, so emails reach you at the right hour."].every((x) => nt.includes(x)) &&
+    "1.8 lists what changed: Google names in emails to the member alone, that Resend gets them, the hour emails come",
+    ["With your yes, Merlin's emails to you can name people in your Google contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Merlin asks once Google is connected. Until you say yes, its scheduled emails use nothing from your Google account, and its alert emails name nobody only that account knows. The emails go only to you and never include a contact's email address. You can change your answer in Settings at any time.", "Resend, which delivers Merlin's emails, receives those emails, so it receives those names.", "Scheduled emails reach you at the right hour where you are."].every((x) => nt.includes(x)) &&
       !ot.includes("receives those names") && ot.includes("with two exceptions you control"),
   );
   check("both versions carry the Limited Use sentence, and no em dash", ot.includes(LIMITED_USE) && !ot.includes("\u2014") && nt.includes(LIMITED_USE) && !nt.includes("\u2014"));
+  {
+    // The member's time zone: said while it is saved (lib/table.ts keepZone, called as Home and a company open), and gone when their account is.
+    const saves = /\(d\.zones \?\?= \{\}\)\[me\.id\] = tz/.test(src("lib/table.ts")) && /\bkeepZone\(token, tz\)/.test(src("app/api/table/route.ts"));
+    check("the time zone the browser reports is on the page while Merlin saves it, said once in each version", saves && ZONE_LINE.includes("the last one your browser reported") && [ot, ot8, nt].every((x) => x.split(ZONE_LINE).length === 2 && x.match(/time zone/gi)?.length === 1), { saves, says: [ot, ot8, nt].map((x) => x.match(/[^.]*time zone[^.]*/gi)) });
+    check("a closed account's time zone is deleted", /\bdel\(s\.zones\);/.test(src("lib/table.ts")));
+    check("the day a line was added shows beside the date, never one still to come; the version and its day stay", ob.includes(`dateTime="${PRIVACY_UPDATED}"`) && !pt.includes("· Updated") && ot.includes(`Updated ${PRIVACY_UPDATED_WORDS}`) && PRIVACY_UPDATED <= new Date().toISOString().slice(0, 10) && PRIVACY_BEFORE === "1.7");
+  }
   check(
     "Google's Limited Use sentence, word for word",
     LIMITED_USE === "Merlin's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements." && pt.includes(LIMITED_USE),

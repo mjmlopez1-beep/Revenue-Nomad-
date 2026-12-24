@@ -1023,6 +1023,15 @@ console.log("\nSearch first (fs)");
   eq("no log line names anyone", fsLeaks(logged.join("\n") + runLog.join("\n")), []);
 }
 
+// The second pass (mode "again") has its own made-up world, in its own process.
+{
+  const { spawnSync } = await import("node:child_process");
+  const r = spawnSync(process.execPath, [...process.execArgv, path.join(ROOT, "scripts/starter-again-cases.mts")], { encoding: "utf8", cwd: ROOT, timeout: 300_000, env: { PATH: process.env.PATH, HOME: process.env.HOME } as unknown as NodeJS.ProcessEnv });
+  process.stdout.write(r.stdout);
+  if (r.status !== 0) process.stdout.write(r.stderr);
+  check("the second pass's checks all pass (scripts/starter-again-cases.mts)", r.status === 0);
+}
+
 console.log("\nThe copy");
 const fields = await import("../lib/tableFields");
 check("OPEN_LINE: emails come from fellow fractionals and Merlin's starter set", /from fellow fractionals and Merlin's starter set/.test(fields.OPEN_LINE), fields.OPEN_LINE);
@@ -1035,7 +1044,7 @@ const vendorIn = MEMBER_FILES.filter((f) => /firecrawl|findymail|apollo/i.test(r
 eq("no vendor name in member-facing files", vendorIn, []);
 const starterWords = [fields.OPEN_LINE, types.STARTER_SAY, types.STARTER_SOURCE, types.EMAIL_SOURCES].join(" ");
 check("no em dash, no 'we'", !/—/.test(starterWords) && !/\bwe\b/i.test(starterWords));
-check("no em dash in the starter files", !["lib/starter/types.ts", "lib/starter/store.ts", "lib/starter/run.ts", "lib/starter/provider.ts", "app/post/AdminStarter.tsx", "app/api/admin/starter/route.ts"].some((f) => read(f).includes("—")));
+check("no em dash in the starter files", !["lib/starter/types.ts", "lib/starter/store.ts", "lib/starter/run.ts", "lib/starter/provider.ts", "lib/starter/again.ts", "lib/starter/profile.ts", "app/post/AdminStarter.tsx", "app/api/admin/starter/route.ts"].some((f) => read(f).includes("—")));
 
 rmSync(dir, { recursive: true, force: true });
 console.log(`\n${passed} passed, ${failed} failed`);

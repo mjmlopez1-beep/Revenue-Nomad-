@@ -75,10 +75,6 @@
 .ui3 .m-crumb b { flex: 0 1 auto; min-width: min(9em, 100%); }
 
 /* ---- Owner audit 2026-12-09 ---- */
-/* Messages: a row's kind and tag keep their own width, and the preview line takes what is left. The badge sat on
-   top of the preview before (both screens). */
-.ms2-row-mid > .ms2-kind, .ms2-row-mid > .ms2-tag { flex: none; }
-.ms2-row-mid > .ms2-row-about { flex: 1 1 0; min-width: 0; }
 /* Workflows: "Made for you" drops under a long name. It ran into the Trigger column before. */
 .ui3 .w3-wf .al-name-l { flex-wrap: wrap; row-gap: 2px; }
 .ui3 .w3-wf .al-name-l > .al-tag { flex: none; }

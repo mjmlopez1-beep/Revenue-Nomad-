@@ -168,7 +168,7 @@ async function main() {
     check("and the same layers in each", [tile!.counts, counts, warm, layers].every((c) => c?.known === map!.counts.known && c?.linked === map!.counts.linked && c?.sight === map!.counts.sight && c?.held === map!.counts.held));
     check("the layers add up to the number", map!.counts.known + map!.counts.linked + map!.counts.sight + map!.counts.held === n, map!.counts);
     const line = C.mapWeekWords({ ...counts, newWeek: Math.max(1, counts.newWeek) });
-    check("the weekly email's line says that number, and the layers", !!line && line.line.includes(`${n} warm path`) && line.line.includes(C.layerLine(counts)!), line);
+    check("the weekly email's line says that number, and the layers", !!line && line.line.includes(`${n} ${n === 1 ? "way" : "ways"} in`) && line.line.includes(C.layerLine(counts)!), line);
     check("Home's tile says the layers", tile!.words.layers === C.layerLine(map!.counts) && !!tile!.words.layers);
     check("the sidebar's Warm Paths count is the map's number (rel21)", LT.warmPathsTotal(view && "warm" in view ? view : null) === n && LT.warmPathsTotal(null) === null && LT.warmPathsTotal({}) === null, { map: n, nav: LT.warmPathsTotal(view && "warm" in view ? view : null) });
     const tb = read("lib/table.ts");
@@ -207,7 +207,7 @@ async function main() {
     const rung = await G.mapBells(now());
     const bell = await bells("mem_ann");
     check("the bell: one, and it says the path is stronger now", rung >= 1 && bell.length === 1 && /stronger now/.test(bell[0].line ?? "") && !/new warm path/.test(bell[0].line ?? ""), bell);
-    check("the bell's words", C.mapBellLine("Quin L.", 3, 1, true, 2) === "Quin L. joined Merlin. 1 new warm path opened for you. 2 of your warm paths are stronger now. 1 is on your target list." && C.mapBellLine("Ann M.", 1, 0, false, 1) === "Ann M. added a seat. 1 of your warm paths is stronger now.");
+    check("the bell's words", C.mapBellLine("Quin L.", 3, 1, true, 2) === "Quin L. joined Merlin. 1 new way in opened for you. 2 of your ways in are stronger now. 1 is on your target list." && C.mapBellLine("Ann M.", 1, 0, false, 1) === "Ann M. added a seat. 1 of your ways in is stronger now.");
   }
 
   /* ---------- 4. layer 3 ---------- */
@@ -354,7 +354,7 @@ async function main() {
     const st = read("app/post/settings/SettingsPage.tsx");
     check("the opt-in, in the owner's words, in Privacy, off by default", LT.SIGHT_SETTING === "Let fractionals I'm connected with see where I can help. They never see who I know." && /t=\{SIGHT_SETTING\}/.test(st) && /sightShare: !me\.sightShare/.test(st) && /on=\{!!me\.sightShare\}/.test(st));
     const gm = read("app/post/ui3/GrowMap.tsx");
-    check("the map: the three layers and the one line about the setting", /\{SIGHT_MAP_LINE\}/.test(gm) && /LAYER_WORDS\[l\]/.test(gm) && C.SIGHT_MAP_LINE.includes("in Settings") && C.SIGHT_MAP_LINE.split(" ").length <= 12 && LT.LAYER_WORDS[1] === "You know them" && LT.LAYER_WORDS[2] === "Connected on Merlin" && LT.LAYER_WORDS[3] === "Their line of sight");
+    check("the map: the three layers and the one line about the setting", /\{SIGHT_MAP_LINE\}/.test(gm) && /LAYER_WORDS\[l\]/.test(gm) && C.SIGHT_MAP_LINE.includes("in Settings") && C.SIGHT_MAP_LINE.split(" ").length <= 12 && LT.LAYER_WORDS[1] === "Through your contacts" && LT.LAYER_WORDS[2] === "Connected on Merlin" && LT.LAYER_WORDS[3] === "Their line of sight");
     const wl = read("app/post/company/sections/WarmLayers.tsx");
     check("Ask <First> for an intro opens a message the member edits; it sends only on Send", /data-ask-intro/.test(wl) && /data-ask-send/.test(wl) && /message\.connect/.test(wl) && !/useEffect\([^)]*message\.connect/.test(wl) && /data-ask-intro/.test(gm));
     check("the company page shows the layers on Ways in", /<WarmLayers i=\{i\} \/>/.test(read("app/post/company/CompanyPage.tsx")));
@@ -413,10 +413,10 @@ async function main() {
     const src = { google: false, linkedin: 5, csv: null };
     const t = { paths: 42, known: 20, linked: 10, sight: 7, held: 5 };
     const line = M.warmSourceLine(src, { fit: 12, locked: 3, total: t }).line;
-    check("the page's line leads with the layered total, not the fit-filtered count", line.startsWith("42 companies have a warm path") && !/\b12\b/.test(line), line);
+    check("the page's line leads with the layered total, not the fit-filtered count", line.startsWith("42 companies have a way in") && !/\b12\b/.test(line), line);
     check("the part still locked is said as part of that total", /5 of them wait until you open them\./.test(line), line);
-    check("one company, one locked: singular words", /^1 company has a warm path.* It waits until you open it\./.test(M.warmSourceLine(src, { fit: 0, total: { paths: 1, known: 0, linked: 0, sight: 0, held: 1 } }).line));
-    check("no total yet: the old line stands", M.warmSourceLine(src, { fit: 12 }).line.startsWith("12 companies that fit you have a warm path"));
+    check("one company, one locked: singular words", /^1 company has a way in.* It waits until you open it\./.test(M.warmSourceLine(src, { fit: 0, total: { paths: 1, known: 0, linked: 0, sight: 0, held: 1 } }).line));
+    check("no total yet: the old line stands", M.warmSourceLine(src, { fit: 12 }).line.startsWith("12 companies that fit you have a way in"));
     const page = read("app/post/ui3/Warm.tsx");
     // My Network is part of Warm Paths (owner, 2026-12-11): the network strip at the top says the number (Network.tsx NetStrip).
     const home = read("app/post/ui3/Network.tsx");

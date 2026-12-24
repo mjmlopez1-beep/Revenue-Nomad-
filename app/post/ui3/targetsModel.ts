@@ -33,7 +33,7 @@ export interface TRow {
   warm: WarmRow | null;
   /**
    * A way in from the member's own file waits here until the company is opened (WarmView.lockedAt): who stays hidden,
-   * but it counts as a warm way in (Companies' "Warm ways in"), and the row says to open it.
+   * but it counts as a way in (Companies' "Ways in"), and the row says to open it.
    */
   lockedWay: boolean;
   saved: boolean;
@@ -109,6 +109,8 @@ export function targetLists(rows: TRow[]) {
 }
 export type TargetLists = ReturnType<typeof targetLists>;
 
+/** The row says a way in (its own, one waiting at a locked company, or one through a contact never in touch): what the "Ways in" chip counts and lists. */
+export const hasWayIn = (r: Pick<TRow, "ways" | "warm" | "lockedWay"> | null | undefined): boolean => !!r && (!!r.ways?.n || isWarm(r.warm) || r.lockedWay);
 /**
  * What every row of a tab has, whatever chip, question or search is on (QA audit FUNC-6): a tab applies its own scope
  * first, then the filters, so no filter can put a row under a tab it does not belong to.
@@ -119,7 +121,7 @@ export type TargetLists = ReturnType<typeof targetLists>;
  *   watching  the member follows it
  */
 export const TAB_HAS: Record<TabK, (r: TRow) => boolean> = {
-  opps: (r) => !r.hidden && !r.fit.client && !r.own && (r.hire || (isGoodFit(r.fit) && (!!r.ways?.n || isWarm(r.warm) || r.lockedWay))),
+  opps: (r) => !r.hidden && !r.fit.client && !r.own && (r.hire || (isGoodFit(r.fit) && hasWayIn(r))),
   all: (r) => !r.hidden,
   saved: (r) => r.open || (r.saved && !r.own),
   watching: (r) => !!r.i.c.following,
@@ -138,7 +140,7 @@ export const QF_TESTS: { k: QF; f: (r: TRow, nowMs: number) => boolean }[] = [
   { k: "fit", f: (r) => isGoodFit(r.fit) },
   { k: "hiring", f: (r) => r.hire },
   // A way in waiting at a locked company counts too (TRow.lockedWay): who it is shows once the company is open.
-  { k: "warm", f: (r) => isWarm(r.warm) || r.lockedWay },
+  { k: "warm", f: (r) => hasWayIn(r) },
   { k: "new", f: (r) => r.hire && !!r.role?.fresh },
   // Raises from SEC filings (CompanyRec.funding): a public-source fact, free.
   { k: "raised12", f: (r, now) => raisedWithin(r.i.c.funding, 12, now) },
@@ -190,7 +192,7 @@ export function askOfKey(key: string): TargetsAsk | null {
 export const QF_WORDS: Record<QF, { l: string; is: string; are: string }> = {
   fit: { l: "Matches most of your ideal client", is: "matches most of your ideal client", are: "match most of your ideal client" },
   hiring: { l: "Hiring now", is: "is hiring now", are: "are hiring now" },
-  warm: { l: "Warm ways in", is: "has a warm way in", are: "have a warm way in" },
+  warm: { l: "Ways in", is: "has a way in", are: "have a way in" },
   new: { l: "New this week", is: "has a new role this week", are: "have a new role this week" },
   raised12: { l: "Raised in 12 months", is: "raised money in the last 12 months", are: "raised money in the last 12 months" },
   raised36: { l: "Raised in 3 years", is: "raised money in the last 3 years", are: "raised money in the last 3 years" },

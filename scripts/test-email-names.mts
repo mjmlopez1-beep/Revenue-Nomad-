@@ -205,7 +205,14 @@ async function main() {
   check("only Google and no yes: no \"fractionals to invite\" email that month", got["toinvite google unasked"] === null && got["toinvite google false"] === null);
   check("with a yes it names them", /Gretel Finmade/.test(got["toinvite google true"]?.text ?? "") && /Gustavo Opsmade/.test(got["toinvite google true"]?.text ?? ""), got["toinvite google true"]?.text);
   check("someone in both shows on the strength of the LinkedIn file, before any yes", /Gretel Finmade/.test(got["toinvite both unasked"]?.text ?? "") && !/Gustavo/.test(got["toinvite both unasked"]?.text ?? ""), got["toinvite both unasked"]?.text);
-  check("Crystal Ball: the CEO in both is known from the file, before any yes; in Google alone, only after it", /You know the CEO directly/.test(got["crystal both unasked"]?.text ?? "") && !/You know/.test(got["crystal google unasked"]?.text ?? "") && !same(got["crystal google true"], got["crystal none unasked"]), { both: got["crystal both unasked"]?.text.slice(0, 700), yes: diff(got["crystal google true"], got["crystal none unasked"]) });
+  // A connection never in touch is no one they know (lib/paths/ties.ts), so the file alone says nothing here. A thread in their own LinkedIn messages does.
+  check("Crystal Ball: the CEO they met is known only after a yes, in Google alone and in both", ["google", "both"].every((h) => /You know the CEO directly/.test(got[`crystal ${h} true`]?.text ?? "") && ["unasked", "false"].every((a) => !/You know/.test(got[`crystal ${h} ${a}`]?.text ?? ""))) && !same(got["crystal google true"], got["crystal none unasked"]), { both: got["crystal both unasked"]?.text.slice(0, 700), yes: diff(got["crystal google true"], got["crystal none unasked"]) });
+  for (const has of ["linkedin", "both"] as const) {
+    await world(has);
+    await mutate((s) => void (s.paths[ID.NEW].lix = { at: FILE.at, uses: ["warm"], warm: [{ profileSlug: "tom-made-up", sent: 6, received: 5, first: "2026-03-01", last: "2026-12-10" }] }));
+    const m = await mailOf("crystal");
+    check(`Crystal Ball, ${has === "both" ? "Google and LinkedIn" : "LinkedIn"}: the CEO they message on LinkedIn is known from their own file, before any yes`, /You know the CEO directly/.test(m?.text ?? "") && !GOOGLE_ONLY.some((n) => raw(m).includes(n)), m?.text.slice(0, 700));
+  }
   check("the weekly email's map counts a member matched in uploaded files, never one matched in Google, yes or not", same(got["weekly google true"], got["weekly none unasked"]) && !same(got["weekly linkedin unasked"], got["weekly none unasked"]), [diff(got["weekly google true"], got["weekly none unasked"]), diff(got["weekly linkedin unasked"], got["weekly none unasked"])]);
   check("each of the four was really sent to someone here", KINDS.every((k) => got[`${k} linkedin unasked`]), KINDS.filter((k) => !got[`${k} linkedin unasked`]));
 

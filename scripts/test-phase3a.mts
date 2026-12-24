@@ -151,8 +151,8 @@ try {
     check("1. the note is drafted and sent only by the member: the sheet's own buttons, then the deal is at Sent", /<NextStepSheet/.test(LOOP) && /<DraftSheet/.test(rd("app/post/ui3/NextStepSheet.tsx")) && /onSent=/.test(rd("app/post/ui3/PersonCard.tsx")) && !/fetch\(/.test(LOOP) && !/setInterval|setTimeout\([^)]*send/i.test(LOOP));
     // Changed (owner, 2026-12-16): Free sees moves 2 and 3 described, each with its unlock, and Free leads with its free move.
     check("1. a company is once on the page's picks, and Free leads with its free move", /x\.w\.id === wire\?\.free/.test(rd("app/post/ui3/marketData.ts")) && /freePlan && !added|free && !added && hidden && me\.freeMove !== w\.id/.test(rd("lib/dayList.ts")));
-    // Changed (the daily loop, owner Dec 21, 2026): Not now, and adding a pick, give way to the next ranked company; only a day whose moves were all marked done stays done.
-    check("1. an empty latest day falls back to what Crystal Ball still holds (the list onboarding showed), a day of moves done stays done", /if \(rv\.ready && !\(rv\.rows\.length && rv\.rows\.every\(\(r\) => st\.done\.has\(r\.id\)\)\)\)/.test(rd("lib/movesView.ts")) && /radarView\(token, null, new Date\(nowMs\)\.toISOString\(\), "auto"\)/.test(rd("lib/movesView.ts")));
+    // Changed (the daily loop, owner Dec 21, 2026): Not now, and adding a pick, give way to the next ranked company; only a day whose moves were all marked done stays done, until the member's own day ends (owner, 2026-12-23; the days themselves: test-local-day).
+    check("1. an empty latest day falls back to what Crystal Ball still holds (the list onboarding showed), a day of moves done stays done", /if \(rv\.ready && !\(rv\.rows\.length && rv\.rows\.every\(\(r\) => st\.done\.has\(r\.id\)\) && rv\.rows\.some\(\(r\) => st\.doneToday\.has\(r\.id\)\)\)\)/.test(rd("lib/movesView.ts")) && /radarView\(token, null, new Date\(nowMs\)\.toISOString\(\), "auto"\)/.test(rd("lib/movesView.ts")));
   }
 
   /* ---------- 2. next best moves on open deals ---------- */

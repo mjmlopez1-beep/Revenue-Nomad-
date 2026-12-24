@@ -10,7 +10,7 @@
  */
 import type { KnownPersonView, PlanLine, RouteLink, RouteNode, RouteView, WarmRow } from "@/lib/paths/types";
 import { monthWords } from "@/lib/warmNote";
-import { catchUpRoute, metFirst, peerAct } from "@/lib/paths/ties";
+import { canIntroduce, catchUpRoute, followAct, helloRoute, metFirst, peerAct } from "@/lib/paths/ties";
 
 const DAY = 86_400_000;
 
@@ -138,7 +138,7 @@ export function evidenceLines(r: Pick<RouteView, "nodes" | "links">, known: Pick
     const own = k === 0 && known ? tieSource(known, nowMs) : null;
     // A link that rests on nothing (never met) has no source to name: "People on Merlin" under "You have never met" read
     // as if Merlin knew of a tie (owner, Dec 16, 2026).
-    return { title, words: sentence(l.words), source: l.none ? null : (own?.source ?? l.from ?? null), when: l.none ? null : (own?.when ?? null) };
+    return { title, words: sentence(l.words), source: l.none && !/^connected|linkedin/i.test(l.words) ? null : (own?.source ?? l.from ?? null), when: l.none && !/^connected|linkedin/i.test(l.words) ? null : (own?.when ?? null) };
   });
 }
 
@@ -187,10 +187,12 @@ export function cooldownOf(r: Pick<RouteView, "nodes" | "short" | "between">, co
 export type PrimaryKind = "checkin" | "intro" | "direct" | "note";
 
 /** The panel's one button: a check-in while the member is giving someone room, else the ask the route needs. */
-export function primaryOf(r: Pick<RouteView, "nodes" | "between" | "src" | "type" | "links">, cool: Cooldown | null): { kind: PrimaryKind; label: string } {
+export function primaryOf(r: Pick<RouteView, "nodes" | "between" | "src" | "type" | "links" | "wrote">, cool: Cooldown | null): { kind: PrimaryKind; label: string } {
   const p1 = connectorOf(r);
   const t = targetOf(r);
   if (cool) return { kind: "checkin", label: "Draft a check-in" };
+  if (r.wrote) return { kind: "checkin", label: followAct(p1 ? (p1.locked ? "them" : firstOf(p1)) : t && !t.locked && !t.company ? firstOf(t) : "them") };
+  if (p1 && helloRoute(r) && !catchUpRoute(r)) return { kind: "direct", label: peerAct(p1.locked ? "them" : firstOf(p1), false) };
   if (p1 && catchUpRoute(r)) return { kind: "checkin", label: peerAct(p1.locked ? "them" : firstOf(p1), metFirst(r)) };
   if (r.between >= 1 && p1) return { kind: "intro", label: p1.locked ? "Ask for an intro" : `Ask ${firstOf(p1)}` };
   if (t && !t.locked && !t.company) return { kind: "direct", label: `Write to ${firstOf(t)}` };
@@ -362,6 +364,8 @@ export function wayHead(o: { routes: readonly RouteView[]; holders: readonly Hol
   if (lead === "route") {
     const best = warmRoutesOf(o.routes)[0];
     if (best.between === 0) return "Who decides is in your network";
+    // An introduction only where the first person can make one, on evidence. Else they are the way in themself.
+    if (!canIntroduce(best)) return best.nodes[1].locked ? "Someone there is your way in" : `${firstOf(best.nodes[1])} is your way in`;
     return best.between === 1 ? "One introduction gets you in" : `${nw(best.between)} introductions get you in`;
   }
   if (lead === "holder") {

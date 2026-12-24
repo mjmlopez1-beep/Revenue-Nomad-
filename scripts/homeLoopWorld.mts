@@ -56,6 +56,12 @@ export const CONNECTIONS = [
   { f: "Theo", l: "Ashby", c: "Nowhere Made Up", p: "Founder", d: "2020-02-02", u: "theo-made-up" },
 ];
 
+/** The member met Priya, Lena and Noor: a LinkedIn connection alone is never in touch, and no warm path (owner, Dec 23, 2026). */
+const metIn = (t0: number) => {
+  const met = (name: string, email: string, title?: string) => ({ domain: email.split("@")[1], meetings: 2, first: day(t0 - 90 * DAY), last: day(t0 - 60 * DAY), people: [{ key: email, email, name, ...(title ? { title } : {}), meetings: 2, months: 1, first: day(t0 - 90 * DAY), last: day(t0 - 60 * DAY), src: ["calendar"] }] });
+  return { c_lpnorthwind: met("Priya Raman", "priya@northwindlabs.example"), c_lpjunipergr: met("Lena Ortiz", "lena@junipergrid.example", "Chief Revenue Officer"), c_lpfernhill: met("Noor Salem", "noor@fernhilldata.example") };
+};
+
 const iso = (ms: number) => new Date(ms).toISOString();
 const day = (ms: number) => iso(ms).slice(0, 10);
 
@@ -149,7 +155,7 @@ export function writeWorld(dir: string, t0 = Date.now()): void {
       inviteJoins: PEERS.filter((x) => x.joined !== undefined).map((x) => ({ by: ID.LONG, invitee: x.id, at: iso(t0 - x.joined! * DAY - 3_600_000), told: iso(t0) })),
       peers: { passes: [], teams: [], invites: [], circles: [], mutes: { [ID.CALM]: [...PEERS.map((x) => x.id), "mem_loop_dana"] }, seen: {} },
       paths: Object.fromEntries(all.filter((k) => k !== "DAY1").map((k) => [ID[k], { linkedin: k === "CALM" ? { ...linkedin, rows: CONNECTIONS.slice(3) } : linkedin }])),
-      network: { [ID.CAL]: { google: { email: "casey.loop@example.com", status: "ok", scopes: ["https://www.googleapis.com/auth/calendar.events.readonly"], at: iso(t0 - 5 * DAY) }, cal: { at: iso(t0 - DAY), companies: {}, people: [] } } },
+      network: { ...Object.fromEntries(all.filter((k) => !["DAY1", "CALM", "FREE", "TRIAL"].includes(k)).map((k) => [ID[k], { found: iso(t0 - 5 * DAY), cal: { at: iso(t0 - DAY), companies: metIn(t0), unmatched: 0, real: 0 } }])), [ID.CAL]: { google: { email: "casey.loop@example.com", status: "ok", scopes: ["https://www.googleapis.com/auth/calendar.events.readonly"], at: iso(t0 - 5 * DAY) }, cal: { at: iso(t0 - DAY), companies: metIn(t0), unmatched: 0, real: 0 } } },
       billing: {
         members: {
           ...Object.fromEntries((["NEW", "LONG", "CAL", "CALM", "DAY1", "AWAY"] as Who[]).map((k) => [ID[k], { ...pro, trialStartedAt: iso(t0 - 90 * DAY), trialEndsAt: iso(t0 - 76 * DAY), notices: { trialEndedSeen: iso(t0), proWelcomeSeen: iso(t0) } }])),

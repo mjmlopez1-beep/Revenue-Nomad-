@@ -291,11 +291,11 @@ export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { mo
   if (kind === "know")
     return {
       move: "Ask for an introduction",
-      way: w.paths > 1 ? `${withCommas(w.paths)} people you know` : "You know someone",
+      way: w.paths > 1 ? `${withCommas(w.paths)} contacts and connections` : "A contact or connection",
       go: w.open ? "record" : "open",
       goText: w.open ? "See who and draft a note" : "Open it to see who",
       long: "Ask the person you know there who owns this now, and for an introduction.",
-      wayLong: w.paths > 1 ? `${w.paths} ways in through people you know. Open the company to see who and how.` : "Through someone you know. Open the company to see who and how.",
+      wayLong: w.paths > 1 ? `${w.paths} ways in through your contacts and connections. Open the company to see who and how.` : "Through a contact or connection. Open the company to see who and how.",
       hasWay: true,
     };
   if (kind === "buyer") {

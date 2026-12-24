@@ -200,14 +200,14 @@ function MarketSheet({ f, at, more, onClose }: { f: Funnel; at: FunnelKey; more?
               {more.known === 0 ? null : <li>
                 <span className="d" />
                 <button type="button" className="mkt-link" onClick={() => (onClose(), c.openPage("warm"))}>
-                  People you know
+                  Contacts and connections
                 </button>
                 <b>{more.known == null ? "·" : n(more.known)}</b>
               </li>}
               {more.warm === 0 ? null : <li>
                 <span className="d" />
                 <button type="button" className="mkt-link" onClick={() => (onClose(), c.openPage("warm"))}>
-                  Warm ways in
+                  Ways in
                 </button>
                 <b>{more.warm == null ? "·" : n(more.warm)}</b>
               </li>}

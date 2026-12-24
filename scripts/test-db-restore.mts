@@ -15,6 +15,7 @@
  *  6. The feed never on: refused as inexact, and with --accept-inexact every fact is there, in time order.
  * Without RN_TEST_DATABASE_URL it skips, except in CI (CI=true), where it fails. Counts only; everything is made up.
  */
+import { diceInt } from "./dice.mjs";
 import { spawnSync, spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -66,8 +67,7 @@ Object.assign(process.env, { DATABASE_URL: ADMIN_URL || "postgres://none", RN_DB
 console.log("1. Places");
 {
   const { places } = await import("../lib/db/exact.ts");
-  let x = 3;
-  const rnd = (n: number) => ((x = (x * 48271) % 2147483647), x % n);
+  const rnd = diceInt(3);
   let ids = Array.from({ length: 200 }, (_, i) => `r${i}`);
   let had: Map<string, number> | undefined;
   let bad = 0;

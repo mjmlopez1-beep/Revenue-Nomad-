@@ -15,6 +15,10 @@ export interface Draft {
   merlin: "template" | "ai" | null;
   /** Still as Merlin wrote it: a new name or reason drafts it again. Typing makes it the member's. */
   auto?: boolean;
+  /** The note's own id once Send was pressed (outbox.ts newCid): pressing it again for the same words is the same note. New words, new id. */
+  cid?: string;
+  /** Who and which seat that id was for: the same words to someone else are another note. */
+  cidFor?: string;
   at: number;
 }
 type Drafts = Record<string, Draft>;
@@ -69,4 +73,9 @@ const empty = () => EMPTY;
 export function useDrafts(member: string): Drafts {
   const get = useCallback(() => (typeof window === "undefined" ? EMPTY : read(member)), [member]);
   return useSyncExternalStore(sub, get, empty);
+}
+/** One draft: only the box that writes it draws again when it changes. */
+export function useDraft(member: string, key: string): Draft | null {
+  const get = useCallback(() => (typeof window === "undefined" ? null : read(member)[key] ?? null), [member, key]);
+  return useSyncExternalStore(sub, get, () => null);
 }

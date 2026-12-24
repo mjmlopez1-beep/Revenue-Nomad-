@@ -165,8 +165,8 @@ export function fwRowText(key: FwRowKey, count: number, fn: string | null, peopl
       return `${n(count)} ${count === 1 ? "company shows" : "companies show"} a live ${f ? `${f} ` : ""}need now`;
     case "know":
       return people && people !== count
-        ? `${n(people)} people you know work at ${n(count)} of them`
-        : `${n(count)} ${count === 1 ? "company has" : "companies have"} someone you know`;
+        ? `${n(people)} of your contacts and connections work at ${n(count)} of them`
+        : `${n(count)} ${count === 1 ? "company has" : "companies have"} a contact or connection of yours`;
     case "decide":
       return `${n(count)} ${count === 1 ? "company builds" : "companies build"} ${f ?? "the function"} for the first time, and you know who decides`;
     case "peers":

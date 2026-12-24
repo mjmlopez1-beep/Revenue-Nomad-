@@ -14,6 +14,7 @@
  *   npm run build && LANDING_PORT=7391 npx tsx scripts/test-landing.mts   both
  *   LANDING_SHOTS=<dir>   a picture of each step       LANDING_OFF=1   the same links with the switch off, pictures only
  *   LANDING_W=390         that width                   LANDING_ONLY=invite,lead
+ *   LANDING_PART=2/4      one of CI's four suites (PARTS below): together they run every check once
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -29,8 +30,25 @@ const PORT = Number(process.env.LANDING_PORT ?? 0);
 const SHOTS = process.env.LANDING_SHOTS ?? "";
 const OFF = process.env.LANDING_OFF === "1";
 const list = (v: string | undefined) => (v ?? "").split(",").filter(Boolean);
-const WIDTHS = list(process.env.LANDING_W).map(Number);
-const ONLY = list(process.env.LANDING_ONLY);
+/** Every scene of the browser walk, in its order. */
+const SCENES = ["kept", "invite", "demand", "peers", "looked", "gone", "wait", "several", "member", "lead", "leadelse", "leadoff", "mail"];
+/* FIRST: pages typed in before their code is up, on a slowed phone: as long as all the others together. */
+const FIRST = ["kept"];
+const REST = SCENES.filter((x) => !FIRST.includes(x));
+/** CI's suites landing, landing-2, landing-3 and landing-4 (scripts/test-all.sh): the whole file, each check in one of them. */
+const PARTS = [
+  { rules: false, w: 390, scenes: FIRST },
+  { rules: true, w: 390, scenes: REST },
+  { rules: false, w: 1280, scenes: FIRST },
+  { rules: false, w: 1280, scenes: REST },
+];
+const partOf = process.env.LANDING_PART ?? "";
+const part = partOf ? PARTS[Number(partOf.split("/")[0]) - 1] : null;
+if (partOf && (!part || partOf.split("/")[1] !== String(PARTS.length))) throw new Error(`LANDING_PART=${partOf}: there are ${PARTS.length} parts`);
+if (partOf && (process.env.LANDING_W || process.env.LANDING_ONLY)) throw new Error("LANDING_PART goes alone: it sets the width and the scenes");
+const WIDTHS = part ? [part.w] : list(process.env.LANDING_W).map(Number);
+const ONLY = part ? part.scenes : list(process.env.LANDING_ONLY);
+for (const x of ONLY) if (!SCENES.includes(x)) throw new Error(`LANDING_ONLY=${x}: no such scene`);
 const DAY = 86_400_000;
 const T0 = Date.now();
 const iso = (days: number) => new Date(T0 + days * DAY).toISOString();
@@ -398,7 +416,8 @@ async function walk(br: any, w: number) {
     waits.clear();
     p.on("request", (r: any) => waits.set(r, `${r.method()} ${r.url().replace(BASE, "")}`));
     for (const ev of ["requestfinished", "requestfailed"]) p.on(ev, (r: any) => waits.delete(r));
-    p.setDefaultTimeout(20_000);
+    // A step that never comes still fails; a busy machine gets the time it needs.
+    p.setDefaultTimeout(60_000);
     p.on("pageerror", (e: Error) => errors.push(`${u}: ${e.message}`));
     p.on("response", (r: any) => r.status() >= 500 && errors.push(`${r.status()} ${r.url()}`));
     await p.goto(BASE + u, { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -464,8 +483,11 @@ async function walk(br: any, w: number) {
     want(`${k}: set-up ends on Home, with companies to target today`, /to target today/.test(body) && !/[?&](p|c|v)=/.test(p.url()), { at: p.url(), body: body.slice(0, 700) });
     await shot(p, name);
   };
+  /** An invite's or a lead's address is put in the box once the page is up. */
+  const filled = (p: any) => p.waitForFunction(() => !!document.querySelector<HTMLInputElement>('.mk-hero input[type="email"]')?.value).catch(() => null);
   const join = async (p: any, name: string) => {
     const f = p.locator(".mk-hero");
+    await filled(p);
     await f.locator('button[type="submit"]').click();
     await f.locator('input[autocomplete="name"]').fill(name);
     await f.locator('button[type="submit"]').click();
@@ -484,7 +506,27 @@ async function walk(br: any, w: number) {
     const body = await text(p);
     want(`${k}: straight into set-up from the claim, the seat on it`, seat.test(await text(p, ".as-claimed")) && /Let's set up your Merlin/.test(body), body.slice(0, 600));
   };
+  let scene = "";
+  let began = Date.now();
+  /** Done with every page so far. Left open, each one's moving pictures slow all that comes after: a click here once waited 20 seconds behind them. */
+  const shut = () => Promise.all(br.contexts().map((c: any) => c.close()));
+  /** A scene that is over: its pages closed, and its seconds told. */
+  const over = async () => {
+    await shut();
+    if (scene) console.log(`  ${w} ${scene}: ${Math.round((Date.now() - began) / 1000)} s`);
+    scene = "";
+    began = Date.now();
+  };
   const on = (k: string) => !ONLY.length || ONLY.includes(k);
+  /** The scene is asked for: the one before it is over. */
+  const start = async (k: string) => {
+    if (!on(k)) return false;
+    await over();
+    scene = k;
+    return true;
+  };
+  /** The page's code is up: the join form answers. */
+  const ready = (p: any) => p.waitForFunction(() => { const b = document.querySelector(".mk-hero form"); return !!b && Object.keys(b).some((k) => k.startsWith("__reactProps")) && (!window.earlyTap || window.earlyTap.ready); });
 
   try {
     if (!(await boot())) return check(T("the server starts"), false, log.slice(-800));
@@ -496,7 +538,7 @@ async function walk(br: any, w: number) {
     const standard = await heroOf(plain);
     await plain.close();
     // First: its claims need their seats still free (the scenes after it claim them).
-    if (on("kept") && !OFF) {
+    if (!OFF && (await start("kept"))) {
       // Typed before the page is ready: its scripts held back, then a slow phone. The box keeps the text, and it is what is sent.
       const early = async (u: string, slow = 12) => {
         const p = await visit("/robots.txt");
@@ -528,6 +570,7 @@ async function walk(br: any, w: number) {
         await p.locator('.mk-hero button[type="submit"]').click();
         want("join: a changed email, and an empty name box", (await sees(p, /Joining as second@example\.com/)) && (await p.locator('.mk-hero input[autocomplete="name"]').inputValue()) === "", await text(p, ".mk-hero-copy"));
       }
+      await shut();
       {
         const { p, go, sent, asked } = await early("/");
         go();
@@ -538,6 +581,7 @@ async function walk(br: any, w: number) {
         await asked();
         want("sign in: the link typed is the link sent", sent[0]?.signIn === "made-up-link-0001", { sent, says: await text(p, ".lp-dialog") });
       }
+      await shut();
       {
         // Tapped before any of the page's code is there: never lost. And a tap elsewhere after it means they moved on.
         const { p, go } = await early("/");
@@ -552,6 +596,7 @@ async function walk(br: any, w: number) {
         await q.p.waitForTimeout(500);
         want("sign in: then a tap on the email box, and the box stays closed", (await q.p.locator(".lp-dialog").count()) === 0);
       }
+      await shut();
       {
         // The hero's own button, tapped before any of the page's code is there: the email step moves on once, with the email typed.
         const { p, go, sent, asked } = await early("/");
@@ -564,7 +609,7 @@ async function walk(br: any, w: number) {
         want("join: an early tap never loads the page again, nor puts the email in its address", loads === 0 && !/early\.tap/.test(p.url()), { loads, url: p.url() });
         go();
         const name = p.locator('.mk-hero input[autocomplete="name"]');
-        want("join: tapped before the page is ready, the name step opens once it is, with the email typed", (await name.waitFor().then(() => true, () => false)) && (await sees(p, /Joining as early\.tap@example\.com/)), await text(p, ".mk-hero-copy"));
+        want("join: tapped before the page is ready, the name step opens once it is, with the email typed", (await name.waitFor().then(() => true, () => false)) && (await sees(p, /Joining as early\.tap@example\.com/, 60_000)), await text(p, ".mk-hero-copy"));
         await p.waitForTimeout(500);
         want("join: tapped twice, it moves one step: nothing sent, no name asked for yet", sent.length === 0 && (await p.locator(".mk-hero .lp-join-err").count()) === 0, { sent, says: await text(p, ".mk-hero-copy") });
         await name.fill("Tapped Earlymade");
@@ -582,23 +627,25 @@ async function walk(br: any, w: number) {
         r.go();
         want("join: an early tap with no email asks for it", await r.p.locator(".mk-hero .lp-join-err", { hasText: "Type your email first." }).waitFor().then(() => true, () => false), await text(r.p, ".mk-hero-copy"));
       }
+      await shut();
       {
-        const { p, go, sent, asked } = await early(claimPath("two"));
+        const { p, go, sent } = await early(claimPath("two"));
         const box = p.locator('.cl-form input[type="email"]');
         await box.fill("early.claim@example.com");
         go();
         await p.waitForFunction(() => { const b = document.querySelector(".cl-form"); return !!b && Object.keys(b).some((k) => k.startsWith("__reactProps")); });
         await p.locator('.cl-form button[type="submit"]').click();
-        await p.waitForTimeout(500);
-        const act = async () => (await asked()).find((x) => x?.op === "activate");
+        const act = async () => { for (let i = 0; i < 100 && !sent.some((x) => x?.op === "activate"); i++) await p.waitForTimeout(200); return sent.find((x) => x?.op === "activate"); };
         want("claim, several seats: an email typed before the page is ready is the one sent", (await act())?.email === "early.claim@example.com", { sent, says: (await text(p)).slice(0, 500) });
       }
+      await shut();
       {
         const { p, go } = await early(claimPath("demand"));
         await p.getByRole("button", { name: /^Claim it, join free$/ }).click();
         go();
         want("claim: tapped before the page is ready, the form opens once it is", await p.locator('.cl-form input[type="email"]').waitFor().then(() => true, () => false), await text(p));
       }
+      await shut();
       {
         const { p, go, sent } = await early(claimPath("demand"));
         go();
@@ -618,10 +665,10 @@ async function walk(br: any, w: number) {
         want("claim: the link typed is the link sent", sent.some((x) => x?.signIn === "made-up-link-0002"), sent);
       }
     }
-    if (on("invite")) {
+    if (await start("invite")) {
       const p = await visit(`/i/${INV}`);
       await p.locator(".mk-hero h1").waitFor();
-      await p.waitForTimeout(1200);
+      await ready(p);
       const hero = await text(p, ".mk-hero-copy");
       want("invite: the join page is the homepage's hero, word for word, under Dana", /^The fractional world\. Connected\. \| Know who is likely to hire/.test(standard) && (await heroOf(p)) === standard && /^DW Dana Whitmade.*The fractional world/.test(hero) && !/wants to|Dana thinks/.test(await p.content()), { hero, standard });
       const top = await p.locator("a:visible, button:visible").evaluateAll((els: HTMLElement[]) => els.map((e) => e.innerText.trim()).filter((x) => /^Find your way in|invite/i.test(x)));
@@ -649,7 +696,6 @@ async function walk(br: any, w: number) {
       }
       if (!OFF) await p.waitForURL(/p=peers|who=/, { timeout: 20_000 }).catch(() => null);
       want("invite: after set-up, Dana's card, connected, with what Dana's companies open", await sees(p, /Dana Whitmade/), (await text(p)).slice(0, 800));
-      await p.waitForTimeout(2000);
       await shot(p, "invite-8-card");
       if (!OFF) {
         await p.getByRole("button", { name: "Show me companies" }).click();
@@ -657,7 +703,7 @@ async function walk(br: any, w: number) {
       }
     }
     for (const k of ["demand", "peers", "looked", "gone"] as const) {
-      if (!on(k)) continue;
+      if (!(await start(k))) continue;
       const p = await visit(claimPath(k));
       await p.locator(".cl-h").waitFor();
       const card = await text(p, ".cl-card");
@@ -672,10 +718,7 @@ async function walk(br: any, w: number) {
         }
       }
       await shot(p, `claim-${k}-1-page`);
-      if (k !== "demand") {
-        await p.context().close();
-        continue;
-      }
+      if (k !== "demand") continue;
       await claim(p, "demand.new@example.com", SEATS.demand[4]);
       if (OFF) {
         await shot(p, "demand-2-claimed");
@@ -696,7 +739,7 @@ async function walk(br: any, w: number) {
       const me = await p.evaluate(() => fetch("/api/table").then((r) => r.json()).then((j) => ({ plan: j.me?.plan?.name, fn: j.me?.function, claimed: j.me?.claimed ?? null })));
       want("demand: the trial started when set-up was saved, and the function is the seat's", me.plan === "trial" && me.fn === "Sales" && !me.claimed, me);
     }
-    if (on("wait") && !OFF) {
+    if (!OFF && (await start("wait"))) {
       const p = await visit(claimPath("wait"));
       await claim(p, "wait.new@example.com", "Robin Elsemade");
       await inSetup(p, "waiting", /Porthaven Soft Fractional VP Sales Being checked/);
@@ -710,7 +753,7 @@ async function walk(br: any, w: number) {
       await setUp(p, { own: /Porthaven Soft.*Being checked/, shots: "waiting" });
       await home(p, "waiting", "waiting-7-home");
     }
-    if (on("several") && !OFF) {
+    if (!OFF && (await start("several"))) {
       const p = await visit(claimPath("two"));
       await p.locator(".cl-seats").waitFor();
       await shot(p, "several-1-page");
@@ -721,7 +764,7 @@ async function walk(br: any, w: number) {
       await setUp(p, { own: /Tidewater Apps[^]*Oakhaven Pay|Oakhaven Pay[^]*Tidewater Apps/, shots: "several" });
       await home(p, "several", "several-7-home");
     }
-    if (on("member") && !OFF) {
+    if (!OFF && (await start("member"))) {
       const p = await visit(claimPath("member"), TOK.NEW);
       await p.locator(".cl-h").waitFor();
       await p.getByRole("button", { name: /mine|claim/i }).first().click();
@@ -734,7 +777,7 @@ async function walk(br: any, w: number) {
       want("a member already: their own seat, never set-up again", /p=seats/.test(p.url()) && (await p.evaluate(() => [...document.querySelectorAll<HTMLElement>("main *")].some((e) => !e.children.length && e.innerText === "Redcliff Metrics" && e.getBoundingClientRect().top > 0 && e.getBoundingClientRect().top < innerHeight * 0.75))) && !/set up your Merlin/.test(body), { at: p.url(), body: body.slice(0, 500) });
       await shot(p, "member-3-seat");
     }
-    if (on("lead")) {
+    if (await start("lead")) {
       const p = await visit(`/l/${LEAD}`);
       await p.locator("[data-accept]").waitFor();
       const page = await p.evaluate(() => {
@@ -757,10 +800,15 @@ async function walk(br: any, w: number) {
       await shot(p, "lead-1-page");
       await p.locator("[data-accept]").click();
       await p.locator(".mk-hero h1").waitFor();
-      await p.waitForTimeout(1200);
+      await ready(p);
+      await filled(p);
       const lh = await text(p, ".mk-hero-copy");
       want("lead: the join page is the homepage's hero under Dana, with See the lead", (await heroOf(p)) === standard && /^DW Dana Whitmade Fractional CFO The fractional world.*See the lead$/.test(lh) && !(await p.getByRole("button", { name: "Find your way in", exact: true }).count()) && !/Fernhill/.test(lh), lh);
-      if (!OFF) want("lead: the join field shows the whole address", await p.locator('.mk-hero input[type="email"]').evaluate((e: HTMLInputElement) => e.value.length > 5 && e.scrollWidth <= e.clientWidth));
+      if (!OFF) {
+        await p.waitForFunction(() => !!document.querySelector<HTMLInputElement>('.mk-hero input[type="email"]')?.value).catch(() => {});
+        const box = await p.locator('.mk-hero input[type="email"]').evaluate((e: HTMLInputElement) => ({ typed: e.value.length, needs: e.scrollWidth, has: e.clientWidth }));
+        want("lead: the join field shows the whole address", box.typed > 5 && box.needs <= box.has, box);
+      }
       await shot(p, "lead-2-join");
       await join(p, "Lee Novemade");
       await setUp(p, { last: "See Dana's lead", shots: "lead", lead: true });
@@ -771,7 +819,7 @@ async function walk(br: any, w: number) {
       want("lead: the company is open, for free, with nothing left to open", !/Open Fernhill Data to see|left today|Unlock/.test(body.replace(/Trial:.*?left today/g, "")) && !(await p.locator("[data-co-unlock]").count()), body.slice(0, 900));
       await shot(p, "lead-3-first");
     }
-    if (on("leadelse") && !OFF) {
+    if (!OFF && (await start("leadelse"))) {
       for (const k of ["off", "old"] as const) {
         const p = await visit(`/l/${LEADS_ELSE[k]}`);
         const body = await text(p, ".cl-card");
@@ -810,7 +858,6 @@ async function walk(br: any, w: number) {
         await p.locator("[data-accept]").click();
         const f = p.locator(".mk-hero");
         await f.locator("h1").waitFor();
-        await p.waitForTimeout(1200);
         await join(p, "Jordan Loopmade");
         want("lead to someone who is a member already: asked to sign in", await sees(p, /already belongs to a member\. Sign in/), await text(p, ".mk-hero-copy"));
         await shot(p, "else-mine");
@@ -823,9 +870,11 @@ async function walk(br: any, w: number) {
         await shot(q, "else-mine-in");
         const v = await visit(`/l/${LEADS_ELSE.mine}`, TOK.LONG);
         want("lead to a member who is signed in: the link then says it is in their pipeline", /This lead is in your pipeline/.test(await text(v)), (await text(v)).slice(0, 300));
+        // Closed before the server stops (the next part starts its own), so nothing it loads later fails.
+        for (const x of [p, q, v]) await x.context().close();
       }
     }
-    if (on("leadoff") && !OFF) {
+    if (!OFF && (await start("leadoff"))) {
       // The lead part off (the rest on), then everything off: the same lead, step by step, on two servers.
       const walks: string[][] = [];
       for (const [i, key] of LEADS_OFF.entries()) {
@@ -838,7 +887,12 @@ async function walk(br: any, w: number) {
         const out = [same(await p.locator(".cl").evaluate((e: HTMLElement) => e.outerHTML)), String(await p.locator(".ld-tag").evaluate((e: HTMLElement) => e.offsetWidth))];
         await p.locator("[data-accept]").click();
         await p.locator(".mk-hero h1").waitFor();
-        await p.waitForTimeout(1200);
+        await ready(p);
+        // The member whose link it is is asked for once the page is up, and named when the answer is in.
+        await p.waitForFunction(() => /Dana/.test(document.querySelector<HTMLElement>(".mk-hero-copy")?.innerText ?? "")).catch(() => null);
+        // The page takes the invite's code (ref) out of the address once it has kept it: read after that, however slow the machine.
+        const gone = await p.waitForFunction(() => !new URLSearchParams(window.location.search).has("ref"), undefined, { timeout: 15_000 }).then(() => true, () => false);
+        if (!gone) want(`lead part off (${i ? "everything off" : "the rest on"}): the invite's code leaves the address within 15 seconds`, false, at(p));
         out.push(at(p), await text(p, ".mk-hero-copy"), String(await p.locator(".mk-hero .lp-join-row").getAttribute("class")));
         await join(p, "Lee Offmade");
         await setUp(p, { old: true });
@@ -854,7 +908,7 @@ async function walk(br: any, w: number) {
       await stop();
       if (!(await boot())) return want("the server started again", false, log.slice(-600));
     }
-    if (on("mail") && !OFF) {
+    if (!OFF && (await start("mail"))) {
       // Email on (caught here, sent nowhere): the join goes through the emailed link, opened in another browser.
       const mails: any[] = [];
       const box = createServer((req, res) => {
@@ -917,7 +971,9 @@ async function walk(br: any, w: number) {
         box.close();
       }
     }
-    if (!OFF) check(T("no page error and no failed answer"), !errors.length, errors);
+    await over();
+    // Every part looks at its own pages. A width in two parts counts the check once, and a fault in either fails.
+    if (!OFF && (errors.length || !part || part.scenes === REST)) check(T("no page error and no failed answer"), !errors.length, errors);
   } catch (e) {
     check(T("the walk finishes"), false, `${String((e as Error).stack ?? e).slice(0, 700)} ${log.slice(-300)}`);
     if (last) console.log(`  the page: ${last.url()}\n  asked for and not answered: ${[...waits.values()].join(", ") || "nothing"}\n  it says: ${(await text(last).catch(() => "")).slice(0, 600)}`);
@@ -928,7 +984,7 @@ async function walk(br: any, w: number) {
 }
 
 try {
-  if (!OFF) await rules();
+  if (!OFF && (!part || part.rules)) await rules();
   if (PORT && existsSync(path.join(ROOT, ".next/BUILD_ID"))) {
     const { execSync } = await import("node:child_process");
     const pw = createRequire(import.meta.url)(path.join(execSync("npm root -g", { encoding: "utf8" }).trim(), "playwright"));
