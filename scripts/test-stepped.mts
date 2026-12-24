@@ -41,6 +41,8 @@ if (how) {
   const D = await import("../lib/dayList");
   const R = await import("../lib/radar");
   const Fr = await import("../lib/fractionals");
+  const Pe = await import("../lib/peers");
+  const Gr = await import("../lib/grow");
   const { targetsAsk } = await import("../app/post/ui3/targetsModel");
   const S = await import("../lib/radar/steps");
   const people = JSON.parse(process.env.STEPPED_MEMBERS!) as { id: string; token: string; name: string }[];
@@ -61,6 +63,10 @@ if (how) {
     ["who you know", () => P.knownView(t)],
     ["Crystal Ball", () => R.radarView(t, null)],
     ["Fractionals", () => Fr.fractionalsView(t)],
+    ["Fractionals' line on Home", () => Fr.fractionalsHome(t)],
+    ["Peers", () => Pe.peersView(t)],
+    ["Your map", () => Gr.growMap(t)],
+    ["Home's map card", () => Gr.growTile(t)],
     ["the whole table", () => T.buildView(t)],
   ];
   if (how === "turns") {
@@ -174,7 +180,7 @@ const steps = run("steps", "0.001");
 const names = Object.keys(whole.out);
 check(`the same ${names.length} answers were asked for`, names.length >= 200 && names.length === Object.keys(steps.out).length, [names.length, Object.keys(steps.out).length]);
 /** What a page's long work gives the thread back at least, a run: about half of what it does at this size. */
-const BACK = { first: 1, list: 1, ask: 1, warm: 1, crystal: 1, out: 1 };
+const BACK = { first: 200, list: 14, ask: 4, warm: 60, crystal: 17, out: 8, fractionals: 6, reach: 10, peers: 7, ties: 4 };
 const backs = Object.fromEntries(Object.entries(steps.stretches).map(([k, t]) => [k, Math.round((t.n - t.runs) / Math.max(1, t.runs))]));
 console.log(`     hand-backs a run: ${Object.entries(backs).map(([k, n]) => `${k} ${n}`).join(", ")}`);
 for (const [k, least] of Object.entries(BACK)) check(`work really ran in steps: ${k}`, backs[k] >= least, backs);

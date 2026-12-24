@@ -23,12 +23,13 @@
  *    ids, and the page draws it from its own table. A seat at a company locked to the viewer goes
  *    out with no seat id and no company id, only the company's free facts (SeatTags): a holder's
  *    name is never tied to a row of the viewer's table (owner decision 2026-12-10). The server keeps
- *    the ids for its own sums (fractionalRecords, for Peers), and wireSeats takes them off.
+ *    the ids for its own sums (fractionalRecords, for Peers), and wireSteps takes them off.
  * Never a person key, a source id, an email, or a member's Google network.
  */
 import { goingNow } from "./seatNow";
 import { cardCases } from "./evidenceWire";
-import { runSync, STEP_EVERY, together, type Steps } from "./stepping";
+import { each, runSync, STEP_EVERY, together, type Steps } from "./stepping";
+import { runSliced } from "./radar/steps";
 import { keepsakesOn, publicShelf } from "./keepsakes/compute";
 import { repSyncOn } from "./keepsakes/reputation";
 import { initials } from "./initials";
@@ -198,20 +199,20 @@ function ballOf(seed: Seed, s: State, me: Member, nowMs: number): Set<string> {
  * `me` sees by name (lib/table.ts seenCompanies: theirs, unlocked, opened by the trial, or every
  * one on Pro and Close).
  */
-function wireSeats(seed: Seed, s: State, me: Member, records: FractionalRecFull[], nowMs = Date.now()): FractionalRec[] {
+function* wireSteps(seed: Seed, s: State, me: Member, records: FractionalRecFull[], nowMs: number): Steps<FractionalRec[]> {
   const g = F.viewGraph(seed, s);
   const known = F.knownCompanies(g, s, T.memberIndex(seed, s), me);
   // The trial with opens left today reads every company's name already (lib/table.ts shownName): it keeps every link.
   // An admin's table names every company (lib/table.ts identityHidden), so nothing is locked to them here either.
   const namesAll = isAdmin(me) || (T.accessFor(s, me.id, nowMs) === "trial" && T.trialOpensLeft(s, me.id, nowMs) > 0);
   const seatOf = new Map<string, string>();
-  for (const b of baseOf(seed, s)) for (const id of b.seats) seatOf.set(T.pubId(id), id);
+  yield* each(yield* baseSteps(seed, s), (b) => b.seats.forEach((id) => seatOf.set(T.pubId(id), id)));
   // A Connect on a seat at a company the viewer doesn't see goes out without the seat's id (owner decision 2026-12-10).
   const seatShown = (pub: string) => {
     const e = g.engagements.get(seatOf.get(pub) ?? "");
     return !!e && (namesAll || known.has(e.companyId));
   };
-  return records.map(({ team: _team, ...r }) => ({
+  const wired = ({ team: _team, ...r }: FractionalRecFull): FractionalRec => ({
     ...r,
     ...(r.invite && r.invite.seat && !r.you && !seatShown(r.invite.seat) ? { invite: (({ seat: _seat, ...inv }) => inv)(r.invite) } : {}),
     seats: r.seats.map((st) => {
@@ -223,18 +224,27 @@ function wireSeats(seed: Seed, s: State, me: Member, records: FractionalRecFull[
       const tags: SeatTags = { industry: T.live(c, s, "industry") ?? null, employees: T.live(c, s, "employees") ?? null, revenue: T.live(c, s, "revenue") ?? null, country: geo.country ?? null, region: geo.region ?? null, fn: fn && fn !== "Other" ? fn : null };
       return { now: st.now, tags };
     }),
-    // The invite names a seat: only ever one at a company the viewer sees (recordsFor), kept as it is.
-  }));
+    // The invite names a seat: only ever one at a company the viewer sees (recordSteps), kept as it is.
+  });
+  const out: FractionalRec[] = [];
+  yield* each(records, (r) => void out.push(wired(r)));
+  return out;
 }
 
-/** Every record as `me` may see it, with every seat's ids: for the server's own sums, never sent as it is (wireSeats). */
-function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now(), membersOnly = false): FractionalRecFull[] {
+/**
+ * Every record as `me` may see it, with every seat's ids: for the server's own sums, never sent as it is (wireSteps). In steps
+ * (lib/stepping.ts): in one go they held the server's one thread 1.1 to 1.8 s at 24,000 companies. `membersOnly`: the members on
+ * Merlin alone, none of the seat holders who are not (Home): a few hundred, not thousands.
+ */
+export function* recordSteps(seed: Seed, s: State, me: Member, nowMs: number, membersOnly = false): Steps<FractionalRecFull[]> {
   const g = F.viewGraph(seed, s);
   const idx = T.memberIndex(seed, s);
-  const base = baseOf(seed, s);
+  const base = yield* baseSteps(seed, s);
   const icp = T.idealIcpOf(seed, s, me.id);
   const known = F.knownCompanies(g, s, idx, me);
+  yield;
   const ball = ballOf(seed, s, me, nowMs);
+  yield;
   const myInvites = new Map((s.seatInvites ?? []).filter((x) => x.by === me.id).map((x) => [x.engagementId, x.at] as const));
   // Connect (lib/connectCore.ts): the people who asked not to be invited again, and who the member is connected with.
   const noInvite = new Set(s.grow?.noInvite ?? []);
@@ -260,14 +270,18 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now(), member
   // they are a member's only once the member claims them (lib/table.ts foundSeatsOf). While someone shown to be that person
   // hasn't answered, the record is left out: nobody is offered to invite someone who is here (shieldsOf).
   const asked = F.shieldsOf(seed, s, g);
+  yield;
   // One that stays on the card of a member who joined before the asking began (keptOf): their card when they have no other.
   const kept = F.keptOf(seed, s, g);
+  yield;
   const ownCard = new Set(base.filter((b) => b.member).map((b) => b.member!.id));
   const out: FractionalRecFull[] = [];
   const keep = keepsakesOn();
   // The Reputation Index seal shows only once the Revenue Nomad integration is on (RN_REPUTATION_SYNC).
   const seal = repSyncOn();
+  let looked = 0;
   for (const b0 of base) {
+    if ((++looked & STEP_EVERY) === 0) yield;
     const km = !b0.member ? idx.byId.get(kept.get(b0.gi) ?? "") : undefined;
     if (!b0.member && asked.has(b0.gi) && (!km || ownCard.has(km.id))) continue;
     const b = km ? { ...b0, member: km, on: T.signedIn(s, idx, km.id), joinedAt: s.members.find((m) => m.id === km.id)?.at ?? null } : b0;
@@ -394,9 +408,6 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now(), member
   return out;
 }
 
-/** The same records for the members on Merlin alone, none of the seat holders who are not (Home, lib/peers.ts homeNetwork): a few hundred, not thousands. */
-export const memberRecords = (seed: Seed, s: State, me: Member, nowMs = Date.now()): FractionalRecFull[] => recordsFor(seed, s, me, nowMs, true);
-
 /** GET /api/table?fractionals=1 for a signed-in member (null signed out). */
 export async function fractionalsView(token: string | null): Promise<FractionalsView | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -406,11 +417,11 @@ export async function fractionalsView(token: string | null): Promise<Fractionals
   const fn = prof.function ?? functionOf(prof.title || me.title);
   const nowMs = Date.now();
   await warmCrystal(seed, s, me, nowMs).catch(() => undefined);
-  const raw = recordsFor(seed, s, me, nowMs);
+  const raw = await runSliced(recordSteps(seed, s, me, nowMs), "fractionals");
   // What one tap on each card's Connect does, by the send's own rules (lib/grow.ts connectReach): a card the send can't
   // resolve, or someone whose address is a member's own account, shows no Connect; no address opens the ask at once.
   const reach = await (await import("./grow")).connectReach(seed, s, me, raw, nowMs);
-  const records = wireSeats(seed, s, me, raw, nowMs).map((r) => {
+  const records = (await runSliced(wireSteps(seed, s, me, raw, nowMs), "fractionals")).map((r) => {
     const how = r.invite ? reach.get(r.id) : undefined;
     if (!r.invite || !how) return r;
     // A past send keeps its state on the card ("Invite sent", "Connected"), whatever the address is now.
@@ -452,7 +463,7 @@ export async function fractionalsHome(token: string | null, nowMs = Date.now()):
   await warmCrystal(seed, s, me, nowMs).catch(() => undefined);
   const icp = T.idealIcpOf(seed, s, me.id);
   if (!icp || !(icp.industries.length || icp.employees.length || icp.revenue.length || icp.countries.length)) return { n: 0, initials: [] };
-  const fresh = recordsFor(seed, s, me).filter((r) => r.onMerlin && !r.you && r.fits && r.since && nowMs - Date.parse(r.since) < WEEK);
+  const fresh = (await runSliced(recordSteps(seed, s, me, Date.now(), true), "fractionals")).filter((r) => r.onMerlin && !r.you && r.fits && r.since && nowMs - Date.parse(r.since) < WEEK);
   return { n: fresh.length, initials: fresh.filter((r) => r.initials).slice(0, 3).map((r) => r.initials!) };
 }
 
@@ -460,4 +471,4 @@ export async function fractionalsHome(token: string | null, nowMs = Date.now()):
  * The directory's records as `me` may see them, for Peers (lib/peers.ts), which builds its sections on the same locks.
  * These carry every seat's ids: Peers sums with them and sends none for a company locked to `me`.
  */
-export const fractionalRecords = (seed: Seed, s: State, me: Member, nowMs = Date.now()) => recordsFor(seed, s, me, nowMs);
+export const fractionalRecords = (seed: Seed, s: State, me: Member, nowMs = Date.now()) => runSync(recordSteps(seed, s, me, nowMs));
