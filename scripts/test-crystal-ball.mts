@@ -417,7 +417,7 @@ async function main() {
     const sys = readFileSync(new URL("../app/ui/system.tsx", import.meta.url), "utf8");
     check("P2.5 the table's chip says the same word (never Strong, Building, Early)", /LIKELIHOOD_WORD: Record<Likelihood, "High" \| "Medium" \| "Low"> = \{ High: "High", Medium: "Medium", Low: "Low" \}/.test(sys) && !/likelihood`/.test(sys));
     check("P2.5 Today: only today's signals, else the latest with the line", cm.todayOnly([{ sigs: [{ at: "2026-12-01" }] }], "2026-12-02").none && cm.todayOnly([{ sigs: [{ at: "2026-12-02" }] }, { sigs: [] }], "2026-12-02").rows.length === 1);
-    check("P2.5 rows read once: no stray period, a date once", cm.sigLine(".  Hired a fractional CFO in Jun 2026", "Jun 1") === "Hired a fractional CFO in Jun 2026" && /sigLine\(lead\?\.whyNow \|\| lead\?\.line \|\| "", when\)/.test(readFileSync(new URL("../app/post/crystal/CrystalBall.tsx", import.meta.url), "utf8")));
+    check("P2.5 rows read once: no stray period, a date once", cm.sigLine(".  Hired a fractional CFO in Jun 2026", "Jun 1") === "Hired a fractional CFO in Jun 2026" && /sigLine\(first\?\.line \?\? "", when\)/.test(readFileSync(new URL("../app/post/crystal/CrystalBall.tsx", import.meta.url), "utf8")));
   }
 }
 
