@@ -606,7 +606,15 @@ export const PICK = {
 export const PLAN: Record<PlanChoice, string> = { same: "Same terms", raise: "Raise your rate", hours: "Add hours" };
 /** "6 more months", "10% more", "10 more a month". */
 export const planLine = (choice: PlanChoice, n: number): string => (choice === "same" ? `${group(n)} more ${n === 1 ? "month" : "months"}` : choice === "raise" ? `${num(n)}% more` : `${num(n)} more a month`);
-export const PLAN_FACTS = { started: "You started at", now: "Now", yes: "If they say yes" };
+export const PLAN_FACTS = { started: "You started at", now: "Now", yes: "If they say yes", project: "This project" };
+/** After a project: one offer, at a price the member types. */
+export const OFFER = {
+  title: "What will you offer?",
+  retainer: "Monthly retainer",
+  project: "New project",
+  months: (n: number): string => `For ${monthsWord(n)}`,
+  once: "One price",
+};
 /** What a renewal note may say: each is on the member's own Money page. */
 export interface PlanNoteFacts {
   /** What is asked for. After a project: "retainer", or "project" for a new one. */
@@ -642,7 +650,7 @@ export function planNote(f: PlanNoteFacts): { subject: string; sentences: [strin
       ? `I suggest we keep the same terms: ${long}${at}, from ${from}.`
       : f.ask === "raise"
         ? `I suggest ${long}${at}, from ${from}.${f.now ? ` That is up from ${f.now}.` : ""}`
-        : `I suggest ${long} with ${hoursWord(f.moreHours ?? 0)} more a month, from ${from}.${f.pays ? ` That comes to ${f.pays}.` : ""}`;
+        : `I suggest ${long} with ${num(f.moreHours ?? 0)} more hours a month, from ${from}.${f.pays ? ` That comes to ${f.pays}.` : ""}`;
   return { subject: `Our next ${long}`, sentences: [why, ask, call] };
 }
 
