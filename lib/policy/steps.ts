@@ -31,6 +31,10 @@ const startOf = (day: string) => Date.parse(`${day}T12:00:00Z`);
 /** The day for someone the card was shown to at this moment: never less than 14 full days away. */
 export const dayFor = (shownMs: number): string => new Date(shownMs + STEPS_NOTICE_DAYS * DAY + DAY / 2).toISOString().slice(0, 10);
 
+/** That day as the member's own calendar has it: "January 18", in the time zone of the page that asks. */
+export const startWords = (day: string, year = false, timeZone?: string): string =>
+  new Date(startOf(day)).toLocaleDateString("en-US", { month: "long", day: "numeric", ...(year ? { year: "numeric" } : {}), ...(timeZone ? { timeZone } : {}) });
+
 /** Joined with a version that says it. */
 export const joinedKnowing = (s: Has, id: string): boolean => joinedWith(s, id, STEPS_SINCE);
 export const stepsOff = (s: Has, id: string): boolean => !!s.grow?.steps?.off?.[id];

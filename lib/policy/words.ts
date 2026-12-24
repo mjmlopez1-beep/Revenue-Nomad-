@@ -25,6 +25,8 @@ export const STEPS_SWITCH = {
 } as const;
 /** The card on Home for whatever is new in their settings. */
 export const CHANGES_CARD = { tab: "Privacy", head: "Your privacy settings are updated.", see: "See settings", later: "Not now", close: "Close" } as const;
+/** The same card when the recording of steps is all that is new. `day` reads "January 18"; past it, the card says it as it is. */
+export const STEPS_CARD = { head: "Merlin will start recording the steps you take.", line: (day: string) => `Starts ${day}. Turn it off any time.`, headNow: "Merlin records the steps you take.", lineNow: "Turn it off any time." } as const;
 /** Beside each Connect Google, for a member whose pods see names. */
 export const GOOGLE_POD_LINE = "Your pod sees names from Google too. Turn it off any time.";
 /** The one switch, in Settings and on the pod. */

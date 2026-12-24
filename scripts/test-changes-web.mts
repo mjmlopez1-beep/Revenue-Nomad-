@@ -1,5 +1,5 @@
 /**
- * The card "Your privacy settings are updated." in a browser (app/post/ChangesCard.tsx, lib/policy/changes.ts), on its own
+ * The privacy card on Home in a browser (app/post/ChangesCard.tsx, lib/policy/changes.ts), on its own
  * server and a made-up seed, phone and desk:
  *  - a member who opens Merlin and never reaches Home is not marked; the card below the screen is not marked until it is in view;
  *  - the first time it is really on their screen is kept, and not by an admin looking at Merlin as a member;
@@ -14,8 +14,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as W from "./homeLoopWorld.mts";
-import { dayWords } from "../lib/policy/core";
-import { dayFor } from "../lib/policy/steps";
+import { dayFor, startWords } from "../lib/policy/steps";
 
 const { chromium } = createRequire(import.meta.url)(path.join(spawnSync("npm", ["root", "-g"], { encoding: "utf8" }).stdout.trim(), "playwright"));
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -45,8 +44,8 @@ const until = async (f: () => boolean, ms = 8000) => {
 };
 const b = await chromium.launch();
 const errors: string[] = [];
-const open = async (tok: string, w: number, h: number, more: Record<string, string> = {}) => {
-  const c = await b.newContext({ viewport: { width: w, height: h }, ...(w < 500 ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
+const open = async (tok: string, w: number, h: number, more: Record<string, string> = {}, timezoneId?: string) => {
+  const c = await b.newContext({ viewport: { width: w, height: h }, ...(timezoneId ? { timezoneId } : {}), ...(w < 500 ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
   await c.addCookies([{ name: "rn_table", value: tok, url: BASE }, ...Object.entries(more).map(([name, value]) => ({ name, value, url: BASE }))]);
   const p = await c.newPage();
   p.on("pageerror", (e: Error) => errors.push(e.message));
@@ -95,7 +94,7 @@ try {
     check("on their screen: kept", await until(() => !!kept(id)?.shown?.steps), kept(id));
     const shown = kept(id)?.shown?.steps ?? "";
     const text = (await card.innerText()).split("\n").map((x: string) => x.trim()).filter(Boolean);
-    check("its words, whole", JSON.stringify(text) === JSON.stringify(["Privacy", "Your privacy settings are updated.", "New: choose if Merlin records the steps you take.", "See settings", "Not now"]), text);
+    check("its words, whole", JSON.stringify(text) === JSON.stringify(["Privacy", "Merlin will start recording the steps you take.", `Starts ${startWords(dayFor(Date.parse(shown)))}. Turn it off any time.`, "See settings", "Not now"]), text);
     const box = await card.evaluate((e: Element) => ({ over: document.documentElement.scrollWidth - innerWidth, small: [...e.querySelectorAll("button")].filter((x) => x.getBoundingClientRect().height < 44 || x.getBoundingClientRect().width < 44).length }));
     check("nothing past the edge, every button 44 or more", box.over <= 0 && !box.small, box);
     await nap(400);
@@ -115,7 +114,7 @@ try {
       await nap(900);
       check("...and opens Settings at the switch", await sw.evaluate((e: Element) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && document.activeElement === e; }));
     } else await p.goto(`${BASE}/?p=settings&sec=priv`, { waitUntil: "load" });
-    const day = `Starts ${dayWords(dayFor(Date.parse(shown)), true)}.`;
+    const day = `Starts ${startWords(dayFor(Date.parse(shown)), true)}.`;
     await p.locator("#steps").waitFor({ timeout: 30_000 });
     await nap(700);
     check("the switch is on and says their own day", (await p.locator("#steps").getAttribute("aria-checked")) === "true" && (await p.locator("body").innerText()).includes(day), day);
@@ -132,9 +131,11 @@ try {
     }
     await p.context().close();
   }
-  const x = await open(W.TOK.CALM, 390, 844);
+  const x = await open(W.TOK.CALM, 390, 844, {}, "Pacific/Auckland");
   await x.goto(`${BASE}/`, { waitUntil: "load" });
   await x.locator(CARD).waitFor({ timeout: 60_000 });
+  const far = `Starts ${startWords(dayFor(Date.now()), false, "Pacific/Auckland")}. Turn it off any time.`;
+  check("in Auckland the card says Auckland's day", (await x.locator(CARD).innerText()).includes(far), far);
   await x.locator(CARD).getByRole("button", { name: "Close" }).click();
   check("the X closes it for good", (await until(() => !!kept(W.ID.CALM)?.closed?.steps)) && !!kept(W.ID.CALM)?.shown?.steps);
   await x.reload({ waitUntil: "load" });

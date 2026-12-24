@@ -18,7 +18,7 @@
  * On a phone the page opens on its list, and a section has a way back to it.
  */
 import { CAP_WORDS } from "@/lib/cadence/core";
-import { dayWords } from "@/lib/policy/core";
+import { startWords } from "@/lib/policy/steps";
 import { NAMES_SWITCH, STEPS_SWITCH, seenBy } from "@/lib/policy/words";
 import { InvestorsCard } from "../InvestorsCard";
 import { trialEnd } from "@/lib/trialEnd";
@@ -1250,7 +1250,7 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
             id="steps"
             t={STEPS_SWITCH.label}
             d={STEPS_SWITCH.what}
-            note={!me.steps.on ? STEPS_SWITCH.off : me.steps.now ? undefined : me.steps.from ? STEPS_SWITCH.from(dayWords(me.steps.from, true)) : STEPS_SWITCH.soon}
+            note={!me.steps.on ? STEPS_SWITCH.off : me.steps.now ? undefined : me.steps.from ? STEPS_SWITCH.from(startWords(me.steps.from, true)) : STEPS_SWITCH.soon}
             on={me.steps.on}
             busy={busy === "steps"}
             onFlip={() => void flip("steps", { type: "settings", steps: !me.steps!.on })}
