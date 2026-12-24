@@ -715,18 +715,18 @@ async function walk(br: any, w: number) {
     await p.keyboard.press("Escape");
     await ls.waitFor({ state: "detached" });
     // The note doesn't load: it says so, with a button that asks again.
-    await find("");
+    await find("Kit Fairmade");
     const drop = (r: any) => r.abort();
     await p.route(isNote, drop);
+    // Their row is open still, so it asks for its note again as it comes back.
     await find("Juno");
-    await sheet.locator("[data-row-invite]").click();
     await sheet.locator("[data-invite-linkedin]").click();
     const again = ls.locator("[data-linkedin-again]");
-    const stuck = await again.waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    const offered = await again.waitFor({ timeout: 15_000 }).then(() => true, () => false);
     await p.unroute(isNote, drop);
-    if (stuck) await again.click();
+    if (offered) await again.click();
     await note.waitFor({ timeout: 30_000 });
-    check(T("LinkedIn: a note that didn't load has a Try again, and it works"), stuck);
+    check(T("LinkedIn: a note that didn't load has a Try again, and it works"), offered);
     const said = (await note.inputValue()) as string;
     check(T("LinkedIn: the note and the whole join link to read"), said.includes("Juno") && new RegExp(`${BASE}/\\S*ref=`).test(said), said);
     const a = ls.locator("[data-linkedin-open]");
