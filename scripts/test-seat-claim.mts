@@ -262,7 +262,7 @@ async function main() {
     // The review lists what is on file (audit.ts), so a name alone is asked there with the same card, and the seats join the list once proven.
     const src = readFileSync(path.join(process.cwd(), "app/onboard/AutoSetup.tsx"), "utf8");
     const review = src.slice(src.indexOf('<main className="as-review">'));
-    check("the review asks about a name-only match with the same card", /<FoundSeats me=\{\{ seatAsk: me\.seatAsk \}\}/.test(review) && review.indexOf("<FoundSeats") < review.indexOf('className="as-clients"'));
+    check("the review asks about a name-only match with the same card, and Looks right stays the one lime button", /<FoundSeats me=\{\{ seatAsk: me\.seatAsk \}\} act=\{act\} quiet /.test(review) && review.indexOf("<FoundSeats") < review.indexOf('className="as-clients"'));
     check("and not again after question 2 asked, unless a code is on its way", /!askedSeats \|\| me\.seatAsk\?\.step === "code"/.test(review));
     const { auditProposal } = await import("../app/onboard/audit");
     const { deriveAll } = await import("../app/post/model");

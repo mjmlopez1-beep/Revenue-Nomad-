@@ -696,11 +696,37 @@ async function walk(br: any, w: number) {
     await shot("6-maybe");
     // LinkedIn, second.
     await find("Juno");
-    await sheet.locator("[data-row-invite]").click();
-    await sheet.locator("[data-invite-linkedin]").click();
     const ls = p.locator("[data-linkedin-sheet]");
     const note = ls.locator("[data-linkedin-note]");
-    await note.waitFor();
+    const isNote = (x: URL) => x.searchParams.get("grow") === "note";
+    // The sheet opened before the row's note landed: the row's is used when it comes, and the sheet never waits for good.
+    let held = 0;
+    const late = async (r: any) => {
+      const k = held++;
+      await new Promise((ok) => setTimeout(ok, k ? 2500 : 1200));
+      await r.continue().catch(() => {});
+    };
+    await p.route(isNote, late);
+    await sheet.locator("[data-row-invite]").click();
+    await sheet.locator("[data-invite-linkedin]").click();
+    const came = await note.waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    check(T("LinkedIn: opened before the row's note landed, the note still comes"), came && held >= 1, { held, says: await ls.innerText().catch(() => null) });
+    await p.unroute(isNote, late);
+    await p.keyboard.press("Escape");
+    await ls.waitFor({ state: "detached" });
+    // The note doesn't load: it says so, with a button that asks again.
+    await find("");
+    const drop = (r: any) => r.abort();
+    await p.route(isNote, drop);
+    await find("Juno");
+    await sheet.locator("[data-row-invite]").click();
+    await sheet.locator("[data-invite-linkedin]").click();
+    const again = ls.locator("[data-linkedin-again]");
+    const stuck = await again.waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    await p.unroute(isNote, drop);
+    if (stuck) await again.click();
+    await note.waitFor({ timeout: 30_000 });
+    check(T("LinkedIn: a note that didn't load has a Try again, and it works"), stuck);
     const said = (await note.inputValue()) as string;
     check(T("LinkedIn: the note and the whole join link to read"), said.includes("Juno") && new RegExp(`${BASE}/\\S*ref=`).test(said), said);
     const a = ls.locator("[data-linkedin-open]");

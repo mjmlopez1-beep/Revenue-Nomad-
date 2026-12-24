@@ -78,15 +78,20 @@ async function run(): Promise<void> {
     const { blocksOf, codecs } = await import("./viewGzip");
     for (const recs of await warmedRecords()) for (const c of codecs()) await blocksOf(recs, c);
     said.push(`tables ${at()}`);
-    // "Are these yours?" (lib/table.ts seatKeepCounts): what it changes for members who joined before it. Counts only.
-    const k = seatKeepCounts(await loadSeed(), await loadState());
-    console.log(`seat claims: ${k.keep} existing members keep their seats (${k.byEmail} by the email on file); ${k.asked} members' name-only seats (${k.askedSeats} seats) go back to being asked`);
     file.startKeeping(() => !pagesNow());
   } catch (e) {
     said.push(`stopped by ${e instanceof Error ? e.name : "an error"}`);
   }
   warm.done = true;
   console.log(`warm: ${said.join(", ")}`);
+  // "Are these yours?" (lib/table.ts seatKeepCounts): what it changes for members who joined before it. Counts only, once nothing waits for the start any more.
+  try {
+    await quiet();
+    const k = seatKeepCounts(await loadSeed(), await loadState());
+    console.log(`seat claims: ${k.keep} existing members keep their seats (${k.byEmail} by the email on file); ${k.asked} members' name-only seats (${k.askedSeats} seats) go back to being asked`);
+  } catch (e) {
+    console.log(`seat claims: not counted (${e instanceof Error ? e.name : "an error"})`);
+  }
 }
 
 /** Start working out what everyone's pages share, once. Never throws, and nothing waits for it. */

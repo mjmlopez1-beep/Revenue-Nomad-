@@ -10,7 +10,8 @@
  *    answer reads the same whether or not an email is on file.
  *
  * On Your seats and in set-up (`onAdd` there goes to the company boxes under the card). Where the page lists proven seats
- * itself (set-up's review), it passes seatAsk alone, and `listed` is what it says once the code is right.
+ * itself (set-up's review), it passes seatAsk alone, and `listed` is what it says once the code is right. `quiet`: the page has
+ * its own lime button, so the card has none.
  */
 import { useId, useState } from "react";
 import type { FoundSeat, Me } from "@/lib/tableTypes";
@@ -29,7 +30,7 @@ const SECOND = "btn m-btn m-btn-secondary";
 const LINK = "fs-link";
 const seats = (n: number) => `${withCommas(n)} ${n === 1 ? "seat" : "seats"}`;
 
-type P = { me: Pick<Me, "foundSeats" | "seatAsk">; act: Act; className?: string; onAdd?: () => void; listed?: string };
+type P = { me: Pick<Me, "foundSeats" | "seatAsk">; act: Act; className?: string; onAdd?: () => void; listed?: string; quiet?: boolean };
 
 export function FoundSeats(p: P) {
   const [said, setSaid] = useState<string | null>(null);
@@ -123,8 +124,10 @@ function Claim({ list, act, cls, onAdd, onSaid }: P & { list: FoundSeat[]; cls: 
   );
 }
 
-function Ask({ ask, act, cls, onAdd, onSaid, listed }: P & { ask: NonNullable<Me["seatAsk"]>; cls: string; onSaid: (m: string | null) => void }) {
+function Ask({ ask, act, cls, onAdd, onSaid, listed, quiet }: P & { ask: NonNullable<Me["seatAsk"]>; cls: string; onSaid: (m: string | null) => void }) {
   const id = useId();
+  const main = quiet ? SECOND : PRIMARY;
+  const second = quiet ? LINK : SECOND;
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -149,7 +152,7 @@ function Ask({ ask, act, cls, onAdd, onSaid, listed }: P & { ask: NonNullable<Me
       onAdd?.();
     }
   };
-  const b = (k: "send" | "admin" | "no" | "code", label: string, kind = SECOND) => (
+  const b = (k: "send" | "admin" | "no" | "code", label: string, kind = second) => (
     <button type={k === "code" ? "submit" : "button"} className={kind} disabled={!!busy} aria-busy={busy === k} onClick={k === "code" ? undefined : () => void run(k)}>
       {label}
     </button>
@@ -169,7 +172,7 @@ function Ask({ ask, act, cls, onAdd, onSaid, listed }: P & { ask: NonNullable<Me
         <p className="fs-p">Add your other seats meanwhile.</p>
         {onAdd ? (
           <div className="fs-acts">
-            <button type="button" className={PRIMARY} onClick={onAdd}>
+            <button type="button" className={main} onClick={onAdd}>
               Add a seat
             </button>
           </div>
@@ -209,7 +212,7 @@ function Ask({ ask, act, cls, onAdd, onSaid, listed }: P & { ask: NonNullable<Me
         />
         {error}
         <div className="fs-acts">
-          {b("code", busy === "code" ? "Checking" : "Check code", PRIMARY)}
+          {b("code", busy === "code" ? "Checking" : "Check code", main)}
           {b("send", "Send again")}
           {b("admin", "I can't use that email", LINK)}
         </div>
@@ -224,7 +227,7 @@ function Ask({ ask, act, cls, onAdd, onSaid, listed }: P & { ask: NonNullable<Me
       <p className="fs-p">{ask.noMail ? "Merlin checks they are yours first." : "Get a code at the email on file to see them."}</p>
       {error}
       <div className="fs-acts">
-        {ask.noMail ? b("admin", "Ask for a check", PRIMARY) : b("send", busy === "send" ? "Sending" : "Send a code", PRIMARY)}
+        {ask.noMail ? b("admin", "Ask for a check", main) : b("send", busy === "send" ? "Sending" : "Send a code", main)}
         {ask.noMail ? null : b("admin", "I can't use that email")}
         {b("no", "Not me", LINK)}
       </div>

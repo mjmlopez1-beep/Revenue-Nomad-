@@ -74,8 +74,9 @@ import { closestCase, resultWords } from "../evidence/closest";
 import type { RadarRow } from "../radar/types";
 import { isFullTimeRole, roleKey } from "../matchRules";
 import { countsAsDemand, groupOf, kindLabel, networkGroupTitle } from "../oppKind";
-import { seatGoing, seatSaidNow } from "../seatNow";
+import { seatGoing, seatUndated } from "../seatNow";
 import { MORE_MOVES_LINE, buyerWhat, findBuyer, hiredWords, isBuyer, knowLine, moveWithoutPerson, type FindBuyer } from "../moves";
+import { decidesFor, sizeOnFile } from "../decidesTitle";
 import { draftNote, noteFacts } from "../moveNote";
 import { VOICE_FIELDS, VoiceProblem, cleanVoice, styleOf, voiceRows } from "../voice";
 import { saveSetupDraft, saveVoice, setupDone, voiceOf } from "../table";
@@ -353,7 +354,7 @@ export function reachOf(e: EngagementRec, i: CoInfo, mv: MemberView, base = publ
   const first = firstOf(h.v);
   const me = mv.view.me;
   const linkedin_search = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(h.v)}`;
-  const words = { first, role: shown(e.cells.role), fn: shown(e.cells.function), company: i.c.name, now: seatSaidNow(e), myTitle: me?.title ?? null, myFn: me?.function ?? null };
+  const words = { first, role: shown(e.cells.role), fn: shown(e.cells.function), company: i.c.name, now: seatGoing(e), myTitle: me?.title ?? null, myFn: me?.function ?? null };
   if (h.member)
     return {
       next_step: `Message ${first}`,
@@ -423,6 +424,7 @@ export function warmPaths(i: CoInfo, mv?: MemberView, base = publicBase() ?? "")
       who: `Fractional who ${seatGoing(e) ? "holds" : "held"} the ${shown(e.cells.function) ?? ""} seat${seatGoing(e) ? " now" : ""}${when ? ` (${when})` : ""}`.replace("the  seat", "a seat"),
       // The one rule every page reads (lib/seatNow.ts): a fellow fractional at work there now, or one who left.
       there_now: seatGoing(e),
+      ...(seatUndated(e) && h.s === "value" ? { note: "No dates on file for this seat, so they may still be there: a fellow fractional to say hello to. Never ask them for an introduction to this company." } : {}),
       name: read(h, seatLocked(e, hidden, "operator")),
       ...(h.s === "value" && h.unverified ? { holder_verified: false } : {}),
       seat_id: e.id,
@@ -445,7 +447,7 @@ export function warmPaths(i: CoInfo, mv?: MemberView, base = publicBase() ?? "")
       name: read(p.cells.name, personLocked(p, hidden, "name")),
       person_id: p.id,
       // A decision maker at the company, or the exec who hired or managed a fractional on a seat (lib/moves isBuyer): the buyer, as the app counts them.
-      ...(isBuyer(p, !!e) ? { decision_maker: true } : {}),
+      ...(isBuyer(p, !!e) && decidesFor(p, mv?.view.me?.function ?? null, i.c.name, sizeOnFile(i.c)) ? { decision_maker: true } : {}),
       ...(p.cells.name.s === "locked" ? (hidden ? { unlock_first: company } : { unlock: { entity: "person", id: p.id, field: "name" }, opens: "their name and title, 1 credit" }) : {}),
     });
   }
@@ -796,7 +798,7 @@ export async function searchCompanies(ctx: Ctx, a: SearchArgs): Promise<ToolOut>
         ? `${ledFullTimeWords(notYet!, led)}${led.how === "members" ? "" : " (company website)"}`
         : r.i.c.leads?.teamAt
           ? `No ${notYet} leader on their team page (checked ${monthYear(r.i.c.leads.teamAt)})`
-          : `No fractional ${notYet} leader on Merlin. We haven't checked their team page yet`;
+          : `No fractional ${notYet} leader on Merlin. Their team page is not checked yet`;
       const fit = range ? revenueFitOf(f, r.i.c) : null;
       const why = fit === "possible" ? possibleWhy(f, r.i.c) : null;
       return { ...companySummary(r.i, mv), ...(fit ? { revenue_fit: fit } : {}), ...(why ? { revenue_note: why } : {}), ...(e ? { recent_hire: recentHireOut(r.i, e) } : {}), ...(notYet ? { no_function_yet_note: note } : {}) };
@@ -1849,7 +1851,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
               }
             : way.kind === "holder"
             ? {
-                kind: way.now ? "the fractional who holds the seat now: a peer to say hello to, never asked for an introduction" : "the fractional who held a seat",
+                kind: way.now ? "the fractional who holds the seat now: a peer to say hello to, never asked for an introduction" : way.undated ? "a fractional who held the seat, with no dates on file: a peer to say hello to, never asked for an introduction" : "the fractional who held a seat",
                 seat: [way.role ? seatTitle(way.role, way.fn) : null, way.fn].filter(Boolean).join(", ") || "A fractional seat",
                 name: way.name ?? (m.hidden ? "on file, opens after the company" : LOCKED),
                 ...(way.name ? { on_merlin: way.member } : {}),
@@ -1878,6 +1880,8 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
                   : facts.kind === "knowHolder"
                     ? (way.kind === "know" && way.person.seat?.now)
                       ? "A friendly note to someone the member knows who holds a seat there now: how it is going and an offer of help, never a request for an introduction"
+                      : way.kind === "know" && way.person.seat?.undated
+                      ? "A friendly note to someone the member knows who held a seat there, with no dates on file: how it was and an offer of help, never a request for an introduction"
                       : "A note to someone the member knows who held a seat there, asking what it was like and for an introduction"
                   : facts.kind === "buyer"
                     ? "A first note to the decision maker on file, from the pattern the company fits"
@@ -1888,6 +1892,8 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
                     : facts.kind === "holderMessage"
                       ? way.kind === "holder" && way.now
                         ? "A hello to the fractional who holds the seat now (sent on Merlin, or by email): never a request for an introduction"
+                        : way.kind === "holder" && way.undated
+                        ? "A hello to a fractional who held the seat, with no dates on file (sent on Merlin, or by email): never a request for an introduction"
                         : "A first message to the fractional who held the seat (sent on Merlin, or by email)"
                       : facts.kind === "holderInvite"
                         ? "An invite to Merlin, with the seat's claim link"

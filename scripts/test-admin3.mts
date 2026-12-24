@@ -180,6 +180,22 @@ try {
   const words = src("app/post/admin3/Portal3.tsx") + src("app/post/admin3/words.ts");
   check("no em dash, and nothing that waits for the record: visits, searches, sign-in failures, Mark fixed, Copy for a fix, Give credits", !/\u2014/.test(words) && !/Mark fixed|Copy for a fix|Give credits|Latest visits|Hollow dot/i.test(words));
 
+  /* New York's days */
+  const NY = await import("../lib/nyTime");
+  const wall = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const hours = Array.from({ length: 366 * 24 * 3 }, (_, i) => Date.UTC(2026, 0, 1) + i * 3_600_000 + 30 * 60_000);
+  check("New York's clock, every hour of three years", hours.every((t) => wall.format(t).replace(", ", "T") === new Date(NY.nyWall(t)).toISOString().slice(0, 16)));
+  const eve = Date.parse("2026-12-24T01:30:00Z");
+  check("8:30 in the evening in New York is still that day", NY.when("2026-12-24T00:30:00Z", eve) === "Today" && NY.when("2026-12-23T14:00:00Z", eve) === "Today" && NY.when("2026-12-23T02:00:00Z", eve) === "Yesterday" && NY.when("2026-12-22T02:00:00Z", eve) === "Dec 21" && NY.day("2026-12-21") === "Dec 21" && NY.when(null, eve) === "Not yet");
+  const sunday = structuredClone(full) as S;
+  const [late, start] = ["2026-12-21T03:00:00Z", "2026-12-21T06:00:00Z"];
+  sunday.members = [0, 1].map((i) => ({ ...sunday.members[0], id: `mem_p${i}`, name: `Week ${i}`, token: `tok-w${i}`, email: `w${i}@merlin-people.co`, referredBy: undefined, at: [late, start][i] })) as never;
+  Object.assign(sunday, { seen: { mem_p0: late, mem_p1: start }, pipeline: Object.fromEntries([late, start].map((iso, i) => [`mem_p${i}`, { entries: [{ ...entry(`w${i}`, 1), createdAt: iso, dates: { reach: iso, sent: iso } }], intros: [] }])) });
+  const Wk = await count(sunday, eve);
+  check("Sunday at 10 PM in New York is last week, in every number on Today and in the old portal's", Wk.a.counts.here.n === 1 && Wk.a.counts.new.n === 1 && Wk.a.week.moved.at(-1)!.n === 1 && Wk.a.week.moved.at(-2)!.n === 1 && Wk.a.week.first === 1 && Wk.a.cohorts.length === 2 && P.portalReport(seedNow, sunday, eve).weeks.at(-1)!.advancing === 1 && P.portalReport(seedNow, sunday, eve).weeks.at(-1)!.signups === 1, [Wk.a.counts.here, Wk.a.counts.new, Wk.a.week, Wk.a.cohorts]);
+  const css = src("app/post/admin3/admin3.css");
+  check("a tile's faces and the number after them are everyone, on a phone too", /<Faces list=\{who\} max=\{2\} \/>/.test(src("app/post/admin3/Portal3.tsx")) && !/\.a3-t3 \.a3-faces[^{]*\{ display: none/.test(css));
+
   /* 1,000 people */
   const big = world(1000) as unknown as S;
   P.portalReport(seedNow, structuredClone(big) as S, NOW);

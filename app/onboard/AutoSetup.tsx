@@ -1077,7 +1077,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 </div>
                 {/* Only the name matches seats on file: asked here too. Once proven, the seats join the list below, checked. */}
                 {!askedSeats || me.seatAsk?.step === "code" ? (
-                  <FoundSeats me={{ seatAsk: me.seatAsk }} act={act} listed="Your seats are in the list. Take off any that aren't yours." onAdd={() => document.querySelector<HTMLInputElement>(".as-review .as-add input")?.focus()} />
+                  <FoundSeats me={{ seatAsk: me.seatAsk }} act={act} quiet listed="Your seats are in the list. Take off any that aren't yours." onAdd={() => document.querySelector<HTMLInputElement>(".as-review .as-add input")?.focus()} />
                 ) : null}
                 <ul className="as-clients">
                   {pr.clients.map((c) => {

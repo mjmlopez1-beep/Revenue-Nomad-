@@ -342,7 +342,7 @@ export function cleanEffect(v: unknown): SendEffect | null {
   const channel = e.channel === "intro" ? "intro" : "email";
   if (e.type === "move" && e.op === "sent" && typeof e.id === "string") return { type: "move", id: e.id.slice(0, 80), op: "sent", channel, to: cleanTo(e.to), ...(e.intro === true ? { intro: true } : {}) };
   if (e.type === "pipeline.sent" && typeof e.companyId === "string")
-    return { type: "pipeline.sent", companyId: e.companyId.slice(0, 80), channel, to: cleanTo(e.to), from: e.from === "network" ? "network" : "record", ...(e.intro === true ? { intro: true } : {}) };
+    return { type: "pipeline.sent", companyId: e.companyId.slice(0, 80), channel, to: cleanTo(e.to), from: e.from === "network" ? "network" : "record", ...(e.intro === true ? { intro: true } : {}), ...(e.week === true ? { week: true } : {}) };
   if (e.type === "pipeline.followed" && typeof e.id === "string") return { type: "pipeline.followed", id: e.id.slice(0, 80) };
   return null;
 }

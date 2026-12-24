@@ -394,6 +394,8 @@ export interface Me {
   /** Get started: a first note went out (a deal at Sent, an invite or a conversation), and Google or LinkedIn connections are in. */
   /** Pods are on (RN_PODS). `reach`: names pass between pod-mates (RN_POD_REACH); otherwise counts only. */
   pods?: { reach: boolean };
+  /** Warm paths starts with who to go after now (RN_WARM2, lib/paths/warm2.ts). */
+  warm2?: true;
   started?: {
     note: boolean;
     network: boolean;
@@ -1639,6 +1641,8 @@ export type Action =
   | { type: "adminRemove"; entity: Entity; id: string; field: string }
   /** Admins: remove every fact this member added (`memberId` is a public id), their benchmark-only rates and the empty records left behind. */
   | { type: "adminRemoveMember"; memberId: string }
+  /** Admins: who the clean-up of company websites hid at a company (no `seat`), or put one back ("Sales", "top"). `companyId` is a public id. */
+  | { type: "adminLeaderBack"; companyId: string; seat?: string }
   /**
    * Share a rate for the benchmarks only. It counts in the medians and is never shown with the
    * member's name or the seat. Earns 1 credit (inside the daily cap). One per seat, at most 3
@@ -1745,7 +1749,7 @@ export type Action =
    *  - intro: the member asked the other member in a conversation for an intro at the seat's company.
    *    introMark: either side marks an intro made, declined or back to asked.
    */
-  | { type: "pipeline.sent"; companyId: string; channel?: Channel; to?: { name?: string | null; role?: string | null; google?: boolean }; from?: "network" | "record"; intro?: boolean; /** The member's "Mark as sent": answered "Moved to Sent." and kept for Undo (pipeline.unsent). */ mark?: boolean }
+  | { type: "pipeline.sent"; companyId: string; channel?: Channel; to?: { name?: string | null; role?: string | null; google?: boolean }; from?: "network" | "record"; intro?: boolean; /** Sent from Warm paths (RN_WARM2): follow up in a week. */ week?: boolean; /** The member's "Mark as sent": answered "Moved to Sent." and kept for Undo (pipeline.unsent). */ mark?: boolean }
   | { type: "pipeline.followed"; id: string }
   | { type: "pipeline.snooze"; id: string }
   /** Home's Late card: hide these deals' late reminders until their next move changes (Hide this, Clear all), or `undo` that. */

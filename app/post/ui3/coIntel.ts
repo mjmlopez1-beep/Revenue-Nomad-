@@ -21,12 +21,13 @@
  *   noPathSteps   no warm path: the three next steps (the leader, the company's own pages, a note).
  */
 import { seatTitle } from "@/lib/seatTitle";
-import { goingNow } from "@/lib/seatNow";
+import { seatGoing, seatUndated } from "@/lib/seatNow";
 import { wayInKind, type WayInKind } from "@/lib/wayIn";
 import type { Cell, CompanyRec, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { CoInfo } from "../model";
 import type { KnownPersonView } from "@/lib/paths/types";
-import { FN_HEADS, decidesByTitle, deciderRank, largeCompany, smallCompany } from "@/lib/decidesTitle";
+import { FN_HEADS, calledDecider, cooDecides, decidesByTitle, deciderRank, isTopTitle, largeCompany, mayDecide, sizeOnFile, smallCompany } from "@/lib/decidesTitle";
+import { namesOtherCompany } from "@/lib/titleCompany";
 import { withCommas } from "@/lib/withCommas";
 
 /** What these read of a company (CoInfo's own fields). */
@@ -71,10 +72,16 @@ const recTitle = (x: CoPerson): string => (x.titleMine ? "" : (x.title ?? ""));
 
 /** Relationships that make someone on file a decider. */
 const DECIDES = /^(decision maker|hiring for the seat)$/i;
-/** Leadership titles (lib/google/types isDecisionMaker, kept the same). */
+/** Leadership titles: who is listed as a leader. Never who decides for the member (lib/decidesTitle.ts). */
 const LEAD_TITLE = /\b(ceo|cfo|coo|cro|cmo|cto|cpo|cio|cco|chro|chief|founder|co-?founder|owner|president|managing (director|partner)|general manager|gm|vp|svp|evp|vice president|head of|partner|principal)\b/i;
 const NOT_LEAD = /\bassistant|\bexecutive assistant|\bea to\b|\bintern\b/i;
 export const isLeaderTitle = (t: string | null | undefined) => !!t && LEAD_TITLE.test(t) && !NOT_LEAD.test(t);
+/** Whom My Network calls a decision maker while the member has no function set. */
+const DM_TITLE = /\b(ceo|cfo|cro|coo|cmo|cto|chief|founder|co-founder|president|owner|managing director|general manager|vp|vice president|head of|partner)\b/i;
+const FRACTIONAL_TITLE = /\b(fractional|interim|advisor|consultant)\b/i;
+/** My Network's "Decision makers": a contact who decides for the member's function where they work (lib/decidesTitle.ts calledDecider). */
+export const contactDecides = (title: string | null | undefined, i: CoLike | null, fn: string | null | undefined): boolean =>
+  calledDecider(title, fn, i && !i.c.hidden ? i.c.name : null, i ? sizeOnFile(i.c) : null, (t) => !!t && DM_TITLE.test(t) && !FRACTIONAL_TITLE.test(t));
 
 /**
  * Everyone at the company the member can see a row for: each record on file (in the record's order),
@@ -91,8 +98,8 @@ export function coPeople(i: CoLike, known: readonly KnownPersonView[] | null | u
     const title = val(p.cells.title) ?? (name ? k?.title ?? null : null);
     const titleMine = !val(p.cells.title) && !!title;
     const rel = val(p.cells.relationship);
-    // A leader by the record only: the member's own title for them (their import) never makes a record a decider.
-    return { key: `r:${p.id}`, p, e, k, name, title, rel, leader: (!!rel && DECIDES.test(rel)) || isLeaderTitle(val(p.cells.title)), ...(titleMine ? { titleMine: true as const } : {}) };
+    // A leader by the record only, and of this company ("CEO, Other Co" leads the other one: lib/titleCompany.ts): the member's own title for them (their import) never makes a record a decider.
+    return { key: `r:${p.id}`, p, e, k, name, title, rel, leader: ((!!rel && DECIDES.test(rel)) || isLeaderTitle(val(p.cells.title))) && !namesOtherCompany(val(p.cells.title), i.c.name), ...(titleMine ? { titleMine: true as const } : {}) };
   });
   if (i.c.hidden) return out;
   for (const k of mine) {
@@ -108,7 +115,7 @@ export function coPeople(i: CoLike, known: readonly KnownPersonView[] | null | u
 
 /** Leaders first (the top of the company first), then people the member knows, then the rest; otherwise as listed. */
 export function leadersFirst(list: CoPerson[]): CoPerson[] {
-  const rank = (x: CoPerson) => (x.leader ? (TOP.test(recTitle(x)) ? 0 : 1) : x.k ? 2 : 3) * 10 + (x.name ? 0 : 1);
+  const rank = (x: CoPerson) => (x.leader ? (isTopTitle(recTitle(x)) ? 0 : 1) : x.k ? 2 : 3) * 10 + (x.name ? 0 : 1);
   return list
     .map((x, n) => ({ x, n }))
     .sort((a, b) => rank(a.x) - rank(b.x) || a.n - b.n)
@@ -117,16 +124,17 @@ export function leadersFirst(list: CoPerson[]): CoPerson[] {
 
 /* ---------- who decides, and who the role reports to ---------- */
 
-/** The top of the company: CEO first, then president, then a founder or owner. */
-const TOP = /\b(ceo|chief executive|president|founder|co-?founder|owner|managing director)\b/i;
+/** The top of the company, best first: the CEO, then the president, then a founder or owner (isTopTitle says who is one). */
 const TOP_RANK = [/\b(ceo|chief executive)\b/i, /\bpresident\b/i, /\b(co-?founder|founder)\b/i, /\b(owner|managing director)\b/i];
 /** The best head of `fn` on file, by the one list Warm Paths' routes use (lib/decidesTitle.ts FN_HEADS) (a CMO before a VP of Marketing before a CRO, for Marketing), never the top of the company. */
 const headOf = (leaders: CoPerson[], fn: string | null): CoPerson | null => {
   const list = fn ? FN_HEADS[fn] : undefined;
   if (!list) return null;
   const rank = (x: CoPerson) => list.findIndex((r) => r.test(recTitle(x)));
-  return leaders.filter((x) => rank(x) >= 0 && !TOP.test(recTitle(x))).sort((p, q) => rank(p) - rank(q))[0] ?? null;
+  return leaders.filter((x) => rank(x) >= 0 && !isTopTitle(recTitle(x))).sort((p, q) => rank(p) - rank(q))[0] ?? null;
 };
+/** The COO, who decides for every function at a company of up to 200 people on file (lib/decidesTitle.ts cooDecides). */
+const cooOf = (leaders: CoPerson[], size: string | null): CoPerson | null => leaders.find((x) => cooDecides(recTitle(x), size)) ?? null;
 /** A C-level or top title: someone in it reports to the CEO. */
 const C_LEVEL = /\b(c[a-z]{1,2}o|chief)\b/i;
 /** Sizes where the CEO hires and manages a fractional directly: up to 50 people. */
@@ -148,7 +156,7 @@ export interface ReportLine {
 export function reportLine(list: CoPerson[], fn: string | null, title: string | null, size: string | null): ReportLine | null {
   const leaders = list.filter((x) => x.leader);
   if (!leaders.length) return null;
-  const tops = leaders.filter((x) => TOP.test(recTitle(x)));
+  const tops = leaders.filter((x) => isTopTitle(recTitle(x)));
   const topOf = (re: RegExp) => tops.find((x) => re.test(recTitle(x))) ?? null;
   const top = TOP_RANK.map(topOf).find(Boolean) ?? tops[0] ?? null;
   const head = headOf(leaders, fn);
@@ -166,7 +174,21 @@ export function reportLine(list: CoPerson[], fn: string | null, title: string | 
     to = top;
     why = `the top of the company, with no head of ${fn ?? "your function"} on file`;
   }
-  return { top: top ?? leaders.find((x) => !!x.name) ?? leaders[0], to, why };
+  // Nobody at the top on file, nor the head of the function: the COO, where the COO decides for it.
+  const coo = cooOf(leaders, size);
+  if (!to && coo) {
+    to = coo;
+    why = "the COO, at a company of up to 200 people";
+  }
+  return { top: top ?? coo ?? leaders.find((x) => !!x.name) ?? leaders[0], to, why };
+}
+
+/** Who decides at a company, from what is on file: the person the member's seat reports to, else the top. Never a leader the one rule says doesn't decide for them (lib/decidesTitle.ts). */
+export function deciderOf(i: CoInfo, fn: string | null, title: string | null): CoPerson | null {
+  const size = sizeOnFile(i.c);
+  const r = reportLine(coPeople(i, undefined), fn, title, size);
+  const p = r?.to ?? r?.top ?? null;
+  return p && p.name && (p === r?.to || mayDecide(recTitle(p) || null, fn, i.c.name, size)) ? p : null;
 }
 
 /* ---------- the fractional seats on file ---------- */
@@ -189,6 +211,8 @@ export interface SeatLine {
   holder: "named" | "locked" | "company" | "hidden" | "nobody";
   name: string | null;
   active: boolean;
+  /** No dates on file (lib/seatNow.ts): said as past, and its holder is still a peer (peerLine). */
+  undated?: true;
   start: string | null;
   end: string | null;
   /** It ended and its end month is a locked fact (the member may open it): never "not on file". */
@@ -235,9 +259,9 @@ export function seatsOf(i: CoLike, myFn: string | null): SeatLine[] {
     const status = val(e.cells.status);
     const endRaw = val(e.cells.end);
     const endLocked = e.cells.end?.s === "locked";
-    // Past only where it ended: an end month (shown or locked) or the record says Ended. A seat with no end and nothing
-    // saying it ended is going, never "Past ... from Jun 2026" (owner release gate 2026-12-04).
-    const active = goingNow(status, endRaw, endLocked);
+    // Past where it ended (an end month, shown or locked, or the record says Ended) and where no dates are on file. A start
+    // with no end is going, never "Past ... from Jun 2026" (owner, Dec 4 and Dec 23, 2026: lib/seatNow.ts).
+    const active = seatGoing(e);
     const end = endRaw && endRaw !== "Ongoing" ? endRaw : null;
     const opV = op?.s === "value" ? op.v.trim() : "";
     const you = !!e.yours || (op?.s === "value" && !!op.member?.you);
@@ -253,6 +277,7 @@ export function seatsOf(i: CoLike, myFn: string | null): SeatLine[] {
       holder: holder === "named" && !name ? "company" : holder,
       name,
       active,
+      ...(seatUndated(e) ? { undated: true as const } : {}),
       start: val(e.cells.start),
       end,
       ...(!active && !end && endLocked ? { endLocked: true } : {}),
@@ -260,7 +285,7 @@ export function seatsOf(i: CoLike, myFn: string | null): SeatLine[] {
       member: !!name && op?.s === "value" && !!op.member && !op.member.you,
       you,
       invite: name && !(op?.s === "value" && op.member) && e.invite ? e.invite : null,
-      rival: active && !!myFn && fn === myFn,
+      rival: (active || seatUndated(e)) && !!myFn && fn === myFn,
       ...(e.unconfirmed ? { unconfirmed: true as const } : {}),
     });
   }
@@ -333,6 +358,9 @@ export function picOf(i: CoInfo, name: string | null | undefined): EngagementRec
   }
   return null;
 }
+
+/** Its holder is a peer to catch up with, never asked for an introduction there: in the seat now, or no dates say they left (lib/seatNow.ts seatPeer). */
+export const peerLine = (s: Pick<SeatLine, "active" | "undated"> | null | undefined): boolean => !!s && (s.active || !!s.undated);
 
 /** The seat a name holds there now, else the latest they held: a fractional's note is a peer's (lib/outreachStory.ts peerNote). */
 export function seatOfName(i: CoInfo, name: string | null | undefined, myFn: string | null = null): SeatLine | null {
@@ -505,20 +533,23 @@ export interface HiringManager {
 export function hiringManager(list: CoPerson[], fn: string | null, size: string | null, fromRoles: boolean): HiringManager {
   const leaders = list.filter((x) => x.leader);
   const head = headOf(leaders, fn);
-  const top = TOP_RANK.map((re) => leaders.find((x) => re.test(recTitle(x)))).find(Boolean) ?? null;
+  const top = TOP_RANK.map((re) => leaders.find((x) => isTopTitle(recTitle(x)) && re.test(recTitle(x)))).find(Boolean) ?? null;
   const small = smallCo(size);
   // With no head or top of the company by title: who is on file as hiring for the seat or as a decision maker, the same
   // people Warm Paths' routes end on (lib/paths/ways.ts deciderAt), so this page never says Merlin doesn't know who hires
   // while a route there names their decision maker (owner release gate 2026-12-04).
   // Never the head of another function (a CTO marked as a decision maker, for a Marketing fractional: owner beta 2026-12-04).
-  const fits = (x: CoPerson) => deciderRank(recTitle(x) || null, fn, small, largeCompany(size)) !== null;
-  const onFile = leaders.find((x) => /^hiring for the seat$/i.test(x.rel ?? "") && fits(x)) ?? leaders.find((x) => /^decision maker$/i.test(x.rel ?? "") && fits(x)) ?? null;
+  const stand = (x: CoPerson) => deciderRank(recTitle(x) || null, fn, small, largeCompany(size), size);
+  const fits = (x: CoPerson) => stand(x) !== null;
+  // Best first, as the routes rank them (lib/decidesTitle.ts pickDecider).
+  const stands = (x: CoPerson) => stand(x) ?? 99;
+  const onFile = leaders.find((x) => /^hiring for the seat$/i.test(x.rel ?? "") && fits(x)) ?? leaders.filter((x) => /^decision maker$/i.test(x.rel ?? "") && fits(x)).sort((a, b) => stands(a) - stands(b))[0] ?? cooOf(leaders, size);
   // At a small company (up to 50 people) the CEO first: they hire and manage the fractional (lib/decidesTitle.ts deciderRank).
   // Elsewhere the head of the member's function first, then the CEO where the company is not an enterprise (owner beta
   // 2026-12-04: at a company of 1,000+, a Marketing fractional writes to the CMO, never the CEO or the CTO).
   const large = largeCompany(size);
   const person = (small ? (top ?? head) : (head ?? (large ? null : top))) ?? onFile;
-  const role = person ? (person === head ? `the head of ${fn}` : person === top ? "the top of the company" : "their decision maker on file") : fn && large ? `the head of ${fn}` : fn && !small ? `the head of ${fn}, or the CEO` : "the CEO or founder";
+  const role = person ? (person === head ? `the head of ${fn}` : person === top ? "the top of the company" : person && cooDecides(recTitle(person), size) ? "the COO" : "their decision maker on file") : fn && large ? `the head of ${fn}` : fn && !small ? `the head of ${fn}, or the CEO` : "the CEO or founder";
   const why = fn ? (fromRoles ? `Their open roles are in ${fn}.` : `You work in ${fn}.`) : null;
   return { person, role, why };
 }
@@ -562,16 +593,16 @@ export interface PathPerson {
  * Someone the member knows who also decides by Merlin's record is a warm path (tagged Decides). Someone only in the
  * member's own contacts is never tagged Decides, Top or Your role reports here. From what is on file only.
  */
-export function pathsIn(list: CoPerson[], line: ReportLine | null, ways: SeatWay[], fn: string | null = null): { warm: PathPerson[]; seats: SeatWay[]; direct: PathPerson[]; rest: CoPerson[] } {
+export function pathsIn(list: CoPerson[], line: ReportLine | null, ways: SeatWay[], fn: string | null = null, size: string | null = null): { warm: PathPerson[]; seats: SeatWay[]; direct: PathPerson[]; rest: CoPerson[] } {
   const tagsOf = (x: CoPerson): PathPerson["tags"] => {
     const t: PathPerson["tags"] = [];
     if (x.k) t.push("known");
-    if (line?.top?.key === x.key && TOP.test(recTitle(x))) t.push("top");
+    if (line?.top?.key === x.key && isTopTitle(recTitle(x))) t.push("top");
     if (/^hiring for the seat$/i.test(x.rel ?? "")) t.push("hiring");
     // Someone the member knows decides only by Merlin's own rule (lib/decidesTitle.ts, the one Warm Paths' routes use):
     // a Head of Operations they know, for a Sales fractional, is a way in, never tagged Decides.
     // Only by what Merlin's record says: someone only in the member's own contacts is "You know them", never Decides.
-    else if (x.k ? !!x.p && ((!!x.rel && DECIDES.test(x.rel)) || decidesByTitle(val(x.p.cells.title), fn)) : x.leader) t.push("decides");
+    else if (x.k ? !!x.p && ((!!x.rel && DECIDES.test(x.rel) && mayDecide(recTitle(x) || null, fn, null, size)) || decidesByTitle(val(x.p.cells.title), fn, null, size)) : x.leader && mayDecide(recTitle(x) || null, fn, null, size)) t.push("decides");
     if (line?.to?.key === x.key) t.push("reports");
     return t;
   };
