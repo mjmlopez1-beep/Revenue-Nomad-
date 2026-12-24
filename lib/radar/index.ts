@@ -1170,7 +1170,7 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
     // Each company's employee band as it changed, once a day (a crossing of 25 or 50 people, read later).
     recordHeadcount(d, seedD, nowIso);
     return { at, day };
-  });
+  }, { graph: true });
   if (!prev) return none;
   try {
     return await runDay(opts, prev, nowIso, nowMs, today);

@@ -157,7 +157,9 @@ const industryOf = (seed: Seed, s: State, id: string) => {
 /** The favor's words for one invitee: the inviter as they will read them, and the reason in the owner's order. */
 function favorFor(seed: Seed, s: State, me: Member, them: { first?: string | null; fn: string | null; seatCos: string[] }) {
   const prof = s.profiles[me.id] ?? {};
-  const mine = seatCosOf(seed, s, me.id);
+  // Read only when they have seats to share: the queue's sends have none, and the inviter's own seats, worked out again
+  // for every invite inside one change, held every page for seconds when a long queue went out.
+  const mine = them.seatCos.length ? seatCosOf(seed, s, me.id) : new Set<string>();
   const shared = them.seatCos.filter((id) => mine.has(id)).map((id) => coName(seed, s, id)).filter((n): n is string => !!n);
   const icpInd = prof.icp?.industries ?? [];
   const theirInd = new Set(them.seatCos.map((id) => industryOf(seed, s, id)).filter((v): v is string => !!v));
