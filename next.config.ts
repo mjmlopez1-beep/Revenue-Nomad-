@@ -95,6 +95,9 @@ const nextConfig: NextConfig = {
   // by the Dockerfile; plain `next build` + `next start` works everywhere else.
   output: process.env.DOCKER_BUILD ? "standalone" : undefined,
   poweredByHeader: false,
+  // On GitHub the type check is a job of its own beside the builds (.github/workflows), so a build there leaves it out.
+  // Unset everywhere else: `npm run build` and the Dockerfile check the types as they always did.
+  typescript: { ignoreBuildErrors: process.env.RN_BUILD_SKIP_TYPES === "1" },
   env: codeHashes(),
   async headers() {
     return [

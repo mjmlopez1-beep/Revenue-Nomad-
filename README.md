@@ -78,6 +78,22 @@ Without the private seed the app runs on labeled demo data (`/?k=demo`). The wee
 | `npm run test:all` | Every check, after a build (`scripts/test-all.sh`) |
 | `node scripts/test-load.mjs` | Members acting at once: p50 and p90 of table loads and actions (see the file for settings) |
 
+## Checks on GitHub
+
+Every push runs all the suites of `scripts/test-all.sh` there (`.github/workflows/ci.yml`). To run only some of them, on GitHub's machines instead of yours:
+
+```bash
+bash scripts/try-suites.sh "copy short-cards"    # "db-*" is every suite whose name fits; LIST_SUITES=1 bash scripts/test-all.sh lists the names
+```
+
+It pushes what you have committed, plus one empty commit that names the suites, to `agent-try-<your branch without "agent-">`, and your own branch stays as it is. `.github/workflows/try.yml` builds that and runs just those suites, in one to four jobs. The answer comes about 2 minutes after the push plus the time the suites take: `ok` or `FAILED` for each, what failed and the last 40 lines of its log. It exits 0 only when every one passed. A newer try from the same branch stops the older one.
+
+- If the wait is cut off, `bash scripts/try-suites.sh --run <run id>` picks it up again.
+- The build there leaves the type check out. Ask for the suite `types` to have it.
+- `PROD_DEFAULTS=1 bash scripts/try-suites.sh "plg today"` runs them with production's flags, as the job "test (production defaults)" does.
+- The repository is public: a commit that holds a private file is refused before the push.
+- A try proves only what it ran. A release still needs a green CI.
+
 ## API
 
 - `GET /api/table`, `POST /api/table`: the table as the signed-in member sees it, sign-in, joining and every action (see `app/api/table/route.ts` and `Action` in `lib/tableTypes.ts`). Signed out, `GET` answers counts only.
