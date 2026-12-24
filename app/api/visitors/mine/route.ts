@@ -7,7 +7,7 @@ import { memberForToken, type Member } from "@/lib/table";
 import { visitorsOn } from "@/lib/visitors/env";
 import { lookingCount, lookingView } from "@/lib/visitors/read";
 import { addWebsite, rightCompany, setPlace, syncProfiles, wrongCompany } from "@/lib/visitors/store";
-import { SITES_MAX } from "@/lib/visitors/core";
+import { SITES_MAX, hostOf } from "@/lib/visitors/core";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -56,7 +56,9 @@ export const POST = guarded(async (req: NextRequest) => {
         if (b.id !== "profile" || !(await setPlace(me.id, b.id, b.on))) return err(AGAIN);
       }
     } else if (b?.op === "wrong" && site) {
-      if (!(await wrongCompany(me, site))) return err(AGAIN);
+      // Only one they see by name. Any other gets the same answer, so a guess never says which company a locked one is.
+      const v = await lookingView(me, publicOrigin(req));
+      if (!v || ![...v.mine, ...v.others].some((r) => r.website === hostOf(site)) || !(await wrongCompany(me, site))) return err(AGAIN);
     } else if (b?.op === "right" && site) {
       if (!(await rightCompany(me, site))) return err(AGAIN);
     } else if (b?.op === "site") {

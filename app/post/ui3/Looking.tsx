@@ -421,7 +421,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
               Copy the line
             </button>
             <a className="m-btn m-btn-secondary" href={mail!}>
-              Email it to my web person
+              Email my web person
             </a>
           </>
         ) : view.sites && !own.length ? (

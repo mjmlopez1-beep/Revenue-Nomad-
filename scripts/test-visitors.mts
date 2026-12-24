@@ -384,7 +384,7 @@ const ago = (d: number) => new Date(NOW - d * DAY).toISOString();
 const M = (id: string, name: string, more: object = {}) => ({ id, name, email: `${id.slice(2)}@${id.slice(2)}firm-made-up.co`, title: "Fractional CFO", token: `tok-${id}`, at: ago(60), ...more });
 /** Five in Finance with a profile each, one in Marketing without, the owner (the first admin) and a second admin. */
 const PROFILES: Record<string, string> = { m_ana: "ana-asks", m_ben: "ben-books", m_cat: "cat-counts", m_eve: "eve-evens", m_gus: "gus-gains", m_own: "olive-owner" };
-const PEOPLE = [M("m_ana", "Ana Asks"), M("m_ben", "Ben Books"), M("m_cat", "Cat Counts"), M("m_eve", "Eve Evens"), M("m_gus", "Gus Gains"), M("m_dan", "Dan Deals", { title: "Fractional CMO" }), M("m_own", "Olive Owner", { email: "owner@merlin-people.co" }), M("m_adm", "Ada Admin", { email: "second@merlin-people.co", title: "Fractional COO" })];
+const PEOPLE = [M("m_ana", "Ana Asks"), M("m_ben", "Ben Books"), M("m_cat", "Cat Counts"), M("m_eve", "Eve Evens"), M("m_gus", "Gus Gains"), M("m_dan", "Dan Deals", { title: "Fractional CMO" }), M("m_own", "Olive Owner", { email: "owner@merlin-people-made-up.co" }), M("m_adm", "Ada Admin", { email: "second@merlin-people-made-up.co", title: "Fractional COO" })];
 const co = (id: string, name: string, website: string, industry = "SaaS") => ({ id, fields: { name, website, industry } });
 const seat = (id: string, companyId: string, more: object) => ({ id, companyId, verified: true, fields: { source: "Member", operator: "Ana Asks", role: "Fractional CFO", function: "Finance", type: "Fractional", start: "2025-06", ...more } });
 writeFileSync(path.join(dir, "seed.json"), JSON.stringify({
@@ -404,7 +404,7 @@ writeFileSync(path.join(dir, "intel.json"), JSON.stringify({
   integrations: { members: { m_ana: { slack: { kind: "slack", url: "https://hooks.slack.com/services/T000/B000/madeup", addedAt: ago(5) } } }, stats: { sent: {}, failed: 0, connects: 1, removes: 0 } },
 }));
 for (const k of Object.keys(process.env)) if (/^(RN_(?!TEST_DATABASE_URL)|DATABASE_URL|RESEND_|FIRECRAWL|STRIPE)/.test(k)) delete process.env[k];
-Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "owner@merlin-people.co, second@merlin-people.co", RN_JOBS: "0", RN_PUBLIC_URL: "https://merlin.example.com", RN_LOGO_LOOKUP: "off", RN_LOG_IP_HEADERS: "1", RESEND_API_KEY: "made-up", RN_EMAIL_FROM: "Merlin <alerts@merlin.example>" });
+Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "owner@merlin-people-made-up.co, second@merlin-people-made-up.co", RN_JOBS: "0", RN_PUBLIC_URL: "https://merlin.example.com", RN_LOGO_LOOKUP: "off", RN_LOG_IP_HEADERS: "1", RESEND_API_KEY: "made-up", RN_EMAIL_FROM: "Merlin <alerts@merlin.example>" });
 
 const slack: { text: string; raw: string }[] = [];
 const mails: { to: unknown; subject: string; text: string; html: string }[] = [];
@@ -698,7 +698,10 @@ try {
   await backToToday();
 
   /* Wrong company */
-  check("Wrong company is only for one that was shown", (await mine("m_ana", { op: "wrong", website: "never.example" })).status === 400);
+  const never1 = await mine("m_ana", { op: "wrong", website: "never.example" });
+  const guess = await mine("m_ana", { op: "wrong", website: "larkspur.example" });
+  check("Wrong company is only for one that was shown", never1.status === 400);
+  check("a guess at a locked company's website gets the same answer as any other, and is no vote", (await mine("m_ana")).j.mine.some((r: Any) => r.locked) && guess.status === never1.status && JSON.stringify(guess.j) === JSON.stringify(never1.j) && (await rows("SELECT 1 FROM visitor_wrong")).length === 0, [guess, never1]);
   const w = await mine("m_ana", { op: "wrong", website: "fernhill.example" });
   check("Wrong company hides it for that member, and for them alone", w.status === 200 && !by(w.j, "Fernhill Data") && !names(w.j.others).includes("Fernhill") && !!by((await mine("m_ben")).j, "Fernhill Data") && names((await mine("m_gus")).j.others).includes("Fernhill"));
   await mine("m_ana", { op: "wrong", website: "fernhill.example" });
