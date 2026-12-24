@@ -1310,20 +1310,31 @@
   color: var(--pz-ink);
   font-variant-numeric: tabular-nums;
 }
+/* The section's name and its time on one line, the bar under them: the names are read in full. */
+.pz-bars {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .pz-barrow {
   display: grid;
-  grid-template-columns: 92px minmax(0, 1fr) 56px;
-  gap: 8px;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 4px 12px;
+  align-items: baseline;
   font-size: var(--m-fs-14);
 }
-.pz-barrow > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.pz-barrow > span:nth-child(2) {
+  color: var(--pz-muted);
+}
+.pz-barrow[data-top] > span {
+  color: var(--pz-ink);
+  font-weight: 700;
 }
 .pz-barline {
-  height: 10px;
+  grid-column: 1 / -1;
+  height: 8px;
   border-radius: 4px;
   background: var(--pz-hair);
   overflow: hidden;
@@ -1331,8 +1342,9 @@
 .pz-barline > span {
   display: block;
   height: 100%;
-  background: #74a792;
-  border-radius: 4px;
+  min-width: 4px;
+  background: #6a9c88;
+  border-radius: 0 4px 4px 0;
 }
 .pz-barrow[data-top] .pz-barline > span {
   background: var(--pz-deep);

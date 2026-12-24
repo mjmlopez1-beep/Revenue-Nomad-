@@ -178,9 +178,12 @@
 /* Where they spent their time. */
 .ac-bars {
   display: grid;
-  grid-template-columns: minmax(90px, 150px) minmax(0, 1fr) 64px;
+  grid-template-columns: minmax(90px, 150px) minmax(0, 1fr) max-content;
   gap: 12px 14px;
   align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   font-size: var(--m-fs-14);
 }
 .ac-bar-row {
@@ -199,7 +202,11 @@
 .ac-bar span {
   display: block;
   height: 12px;
-  border-radius: 6px;
+  min-width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: #6a9c88;
+}
+.ac-bar-row[data-top="true"] .ac-bar span {
   background: var(--pine);
 }
 .ac-bar-v {
@@ -552,10 +559,25 @@
   .ac-side {
     max-width: none;
   }
+  /* The name and its time on one line, the bar under them: a long section name never breaks into a tall column. */
   .ac-bars {
-    grid-template-columns: 104px minmax(0, 1fr) 44px;
-    gap: 10px;
-    font-size: var(--m-fs-14);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .ac-bar-row {
+    display: grid;
+    grid-template: "name time" auto "bar bar" auto / minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    align-items: baseline;
+  }
+  .ac-bar-l {
+    grid-area: name;
+  }
+  .ac-bar-v {
+    grid-area: time;
+  }
+  .ac-bar {
+    grid-area: bar;
   }
   .ac-bar,
   .ac-bar span {
