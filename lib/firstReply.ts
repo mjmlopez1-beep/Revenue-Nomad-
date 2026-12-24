@@ -402,7 +402,8 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
   const lead = r.got.filter((e) => e.stage === "replied").sort((a, b) => b.dates.replied!.localeCompare(a.dates.replied!) || a.id.localeCompare(b.id))[0] ?? null;
   const booked = r.got.some((e) => e.stage !== "replied");
   const going = es.filter((e) => r.mine(e) && (e.stage === "sent" || e.stage === "reach" || e.stage === "replied"));
-  const rowsBut = (id: string | null) => inOrder(going.filter((e) => e.id !== id && (e.stage !== "replied" || !!r.answer(e))).flatMap((e) => rowOf(e) ?? []));
+  /** Everyone else's row. A follow-up asked about on a card of its own has no row waiting beside it. */
+  const rowsBut = (id: string | null) => inOrder(going.filter((e) => e.id !== id && (e.stage !== "replied" || !!r.answer(e))).flatMap((e) => rowOf(e) ?? []).filter((v) => !v.waits || v.entry !== asked?.entry));
 
   const endDay = local(x.trial.ends);
   const left = num(endDay) - num(x.today);
@@ -411,7 +412,8 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
     // Every conversation they have going: the answers, and the introductions and answers waiting for them.
     const talks = inOrder(es.filter((e) => (e.updatedAt >= x.trial.from || r.mine(e)) && e.stage !== "won").flatMap((e) => rowOf(e) ?? []).filter((v) => v.act && (v.act !== "follow" || !v.waits)));
     const win = es.filter((e) => e.stage === "won" && !!r.after(e, "won")).sort((a, b) => b.dates.won!.localeCompare(a.dates.won!))[0] ?? null;
-    if (talks.length || win) return { ...base, state: "ending", ...shown(1), talks, win: win ? coOf(win) : null, also: asked, ends: left <= 0 ? "today" : left === 1 ? "tomorrow" : WEEK[new Date(`${endDay}T00:00:00Z`).getUTCDay()] };
+    // Whoever still waits keeps their row under the card, with "They replied".
+    if (talks.length || win) return { ...base, state: "ending", ...shown(1), talks, sent: rowsBut(null).filter((v) => v.waits), win: win ? coOf(win) : null, also: asked, ends: left <= 0 ? "today" : left === 1 ? "tomorrow" : WEEK[new Date(`${endDay}T00:00:00Z`).getUTCDay()] };
   }
   // A call is booked: the plan did its work, and Home is their loop again.
   if (booked) return null;
@@ -441,9 +443,9 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
   return picks.length || n.notes || x.aside ? { ...base, state: "start", ...shown(PLAN_NOTES) } : null;
 }
 
-/** Who else is waiting, under a card that asks or celebrates. `asking`: the deal whose own question has the card. */
+/** Who else is waiting, under a card that asks, celebrates or has the trial's end. `asking`: the deal whose own question has the card. */
 export const restOf = (p: Pick<ReplyPlan, "state" | "sent">, asking: string | null = null): PlanSent[] =>
-  asking || (p.state !== "waiting" && p.state !== "ending") ? p.sent.filter((v) => v.entry !== asking) : [];
+  asking || p.state !== "waiting" ? p.sent.filter((v) => v.entry !== asking) : [];
 
 /**
  * The deals the plan already speaks for: Follow up leaves out their late, due, replied and intro rows. A reply asked about

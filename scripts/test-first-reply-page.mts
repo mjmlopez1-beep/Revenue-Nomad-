@@ -252,6 +252,7 @@ const looks = WANT.flatMap(([k, name, state, head, words]) =>
       fault(12, `${at}: a button for each person`, v.rows.length > 0 && v.rows.every((r: any) => r.acts.length >= 1), v.rows);
       check(`${at}: the only word on the trial's end`, !v.trial.includes("trial") && !v.trial.includes("trial-started"), v.trial);
     }
+    if (state === "ending") fault(3, `${at}: whoever still waits is under it, with They replied`, /Waiting for a reply Eli Novak Tidewater Apps · sent yesterday They replied/.test(v.text), v.text);
     if (k === "WIN") fault(13, `${at}: the win leads, and what closes is said`, v.head.startsWith("You won") && /close again on/.test(v.text), v.text);
     if (k === "PAID") fault(17, `${at}: the plan goes on, without the pay card`, !/a month|Trial ends|Keep /.test(v.text), v.text);
     if (k === "LONG") fault(3, `${at}: "They replied" on everyone waiting`, v.rows.length === 3 && v.rows.every((r: any) => r.acts.includes("They replied")), v.rows);
