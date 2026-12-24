@@ -6,10 +6,12 @@
  * Nothing is filled in for the member: a draft with one question open is not an agreement yet. Pure: no server in it.
  */
 import { isDay, plusDays, sameDay } from "../money";
-import type { BookTerm, SowAnswers, SowAsk, SowChoice, SowDone, SowDraft, SowRow } from "../moneyTypes";
-import { AFTER_WORDS, CLIENT, dayFull, dayLong, earlyWords, everyWord, FORM, FORM_MORE, hoursWord, monthWord, noticeWords } from "../moneyWords";
+import { lookAt } from "../moneyLook";
+import type { BookTerm, MoneyBook, SourceClient, SowAnswers, SowAsk, SowChoice, SowDone, SowDraft, SowRow } from "../moneyTypes";
+import { AFTER_WORDS, CLIENT, dayFull, earlyWords, everyWord, FORM, FORM_MORE, hoursWord, noticeWords, said } from "../moneyWords";
+import { sameClient } from "./same";
 import { monthsOf, type Span } from "./values";
-import { LINE, MISSING, payWords } from "./words";
+import { CHOICE, LINE, MISSING, payWords, Q, TAB } from "./words";
 
 /** A draft nobody checked goes after this long. */
 export const DRAFT_DAYS = 14;
@@ -72,6 +74,22 @@ function typed(a: SowAsk, v: string | number, set: Set): Set | null {
   return null;
 }
 
+/** The parts of an agreement each question is about: one of them changed by hand is an answer too. */
+const PARTS: Record<string, (keyof BookTerm)[]> = {
+  kind: ["kind"],
+  amount: ["cents"],
+  hours: ["hours"],
+  minHours: ["minHours"],
+  start: ["start"],
+  until: ["until"],
+  then: ["then"],
+  renewMonths: ["renewMonths"],
+  early: ["early"],
+  notice: ["notice"],
+  signed: ["signed", "unsigned"],
+  replaces: ["replaces"],
+};
+
 interface So {
   set: Set;
   also?: Partial<BookTerm>;
@@ -82,13 +100,14 @@ interface So {
   /** The first day of work, before the months a one-time fee covers are taken off. */
   first: string | null;
 }
-/** The draft with the answers so far. */
-function soFar(draft: SowDraft, answers: SowAnswers = {}): So {
+/** The draft with the answers so far, and what was changed by hand over both. */
+function soFar(draft: SowDraft, answers: SowAnswers = {}, change: { set?: Partial<BookTerm>; name?: string } = {}): So {
   let set: Set = { ...draft.term };
   let next: SowAsk | null = null;
   let say: string | null = null;
   for (const a of draft.asks) {
     if (!asked(a, answers, draft)) continue;
+    if (a.k === "name" ? change.name : PARTS[a.k]?.some((k) => change.set && k in change.set)) continue;
     const was = answers[a.k];
     let got: Set | null = null;
     if (was && "pick" in was) got = a.choices[was.pick]?.set ?? null;
@@ -102,15 +121,21 @@ function soFar(draft: SowDraft, answers: SowAnswers = {}): So {
       say = was && a.type ? MISSING[a.type] : null;
     }
   }
-  const name = set.name ?? draft.name;
+  set = { ...set, ...change.set };
+  const name = change.name?.trim() || (set.name ?? draft.name);
   const first = set.start ?? null;
   let also = draft.also;
   if (first && (draft.rel || set.months)) ({ term: set, also } = placed(set, draft.also, draft.rel, first));
   return { set, also, name, next, say, first };
 }
 
-/** The question to ask now, or null when the card is ready to check. */
-export const nextAsk = (draft: SowDraft, answers: SowAnswers = {}): SowAsk | null => soFar(draft, answers).next;
+/** The question to ask now, or null when the card is ready to check. Once the client is named, the questions after name them. */
+export function nextAsk(draft: SowDraft, answers: SowAnswers = {}): SowAsk | null {
+  const so = soFar(draft, answers);
+  return so.next && so.name && !draft.name ? { ...so.next, q: so.next.q.replace(NOBODY, said(so.name)) } : so.next;
+}
+/** What a client with no name yet is called in a question. */
+export const NOBODY = "this client";
 /** How many questions are still open, with what is answered so far. */
 export const asksLeft = (draft: SowDraft, answers: SowAnswers = {}): number =>
   draft.asks.filter((a) => {
@@ -127,10 +152,9 @@ export function rowsOf(x: { term: Set; also?: Partial<BookTerm>; first?: string 
   const t = x.term;
   const rows: SowRow[] = [];
   const put = (k: string, label: string, value: string) => rows.push({ k, label, value });
-  if (x.also?.cents) put("also", x.rel?.once === 1 || (x.also.start && x.also.until && monthsApartIs1(x.also)) ? LINE.oneTime : LINE.oneTime, payWords(x.also.cents, null));
+  if (x.also?.cents) put("also", LINE.oneTime, payWords(x.also.cents, null));
   if (t.cents && t.kind) put("amount", FORM.amount, pays(t));
   if (t.kind === "hourly" && t.minHours !== undefined) put("minHours", FORM.minHours, t.minHours ? hoursWord(t.minHours) : CLIENT.none);
-  if (t.kind === "retainer" && t.hours) put("hours", FORM.hours, hoursWord(t.hours));
   if (t.steps?.length) for (const [i, s] of t.steps.entries()) put(i ? `steps${i}` : "steps", CLIENT.facts.newPrice(s.from, today), `${payWords(s.cents, null)} ${everyWord(t.every)}`);
   else if (x.rel?.steps) for (const [i, s] of x.rel.steps.entries()) put(i ? `steps${i}` : "steps", `From month ${s.month}`, `${payWords(s.cents, null)} ${everyWord(t.every)}`);
   if (t.share) put("share", FORM.share, t.share);
@@ -143,14 +167,13 @@ export function rowsOf(x: { term: Set; also?: Partial<BookTerm>; first?: string 
     else if (x.rel?.length) put("until", FORM.until, `${x.rel.length.n} ${x.rel.length.unit}s from the first day`);
     if ((t.until || x.rel?.length) && t.then) put("then", FORM.then, t.then === "renews" ? LINE.renews(t.renewMonths) : AFTER_WORDS[t.then]);
     if (t.early !== undefined || t.unsure?.includes("early")) put("early", FORM.early, earlyWords(t, today));
-    if (t.notice !== undefined || t.unsure?.includes("notice")) put("notice", FORM.notice, noticeWords(t));
+    // A contract that ends by itself has nothing to opt out of at its end.
+    if (t.then !== "ends" && (t.notice !== undefined || t.unsure?.includes("notice"))) put("notice", FORM.notice, noticeWords(t));
   }
   if (t.signed) put("signed", FORM.signed, dayFull(t.signed));
   else if (t.unsigned) put("signed", FORM.unsigned, FORM_MORE.notSigned);
   return rows;
 }
-const monthsApartIs1 = (a: Partial<BookTerm>) => sameDay(a.start!, 1) === plusDays(a.until!, 1);
-
 /** The check card as it reads now: what was read, and what was answered. A line that was read keeps its page and its words. */
 export function rowsNow(draft: SowDraft, answers: SowAnswers = {}, today = new Date().toISOString().slice(0, 10)): SowRow[] {
   const so = soFar(draft, answers);
@@ -175,13 +198,13 @@ export function rowsNow(draft: SowDraft, answers: SowAnswers = {}, today = new D
 
 /**
  * "Looks right": the agreement, whole, or the question that is still open. `change` is what was typed over it under "Change
- * something" (its `set` is applied by the caller, the way every other form is).
+ * something", in cents and days already. A part changed by hand needs no other answer.
  */
-export function finishDraft(draft: SowDraft, answers: SowAnswers = {}, change: { name?: string; site?: string } = {}): SowDone {
-  const so = soFar(draft, answers);
+export function finishDraft(draft: SowDraft, answers: SowAnswers = {}, change: { set?: Partial<BookTerm>; name?: string; site?: string } = {}): SowDone {
+  const so = soFar(draft, answers, change);
   if (so.next) return { ok: false, say: so.say ?? so.next.q };
-  const name = change.name?.trim() || so.name;
-  if (!name) return { ok: false, say: MISSING.name };
+  const name = so.name;
+  if (!name?.trim()) return { ok: false, say: MISSING.name };
   const { name: _n, months: _m, site: _s, ...set } = so.set;
   if (!set.kind || !set.cents) return { ok: false, say: MISSING.money };
   const term = tidyTerm({ id: `${draft.id}t`, ...set } as BookTerm);
@@ -208,15 +231,35 @@ function tidyTerm(t: BookTerm): BookTerm {
   return out;
 }
 
-/** Drafts older than two weeks, or past the most one member can have waiting, left out. Returns the same list when none goes. */
-export function sweepDrafts<T extends { drafts?: SowDraft[] }>(book: T, nowMs: number): T {
-  const was = book.drafts ?? [];
-  const kept = was.filter((d) => nowMs - Date.parse(d.at) < DRAFT_DAYS * 86_400_000).slice(-SOW_DRAFTS_MAX);
-  if (kept.length === was.length) return book;
-  const next = { ...book };
-  if (kept.length) next.drafts = kept;
-  else delete next.drafts;
-  return next;
+const DAY_MS = 86_400_000;
+/** The drafts still waiting, oldest first, each beside the client on file it is for: a second agreement asks what it replaces. */
+export function freshDrafts(book: Pick<MoneyBook, "drafts"> & { clients?: readonly SourceClient[] | MoneyBook["clients"] }, nowMs: number): SowDraft[] {
+  const today = new Date(nowMs).toISOString().slice(0, 10);
+  return (book.drafts ?? []).filter((d) => !(nowMs - Date.parse(d.at) >= DRAFT_DAYS * DAY_MS)).map((d) => beside(d, (book.clients ?? []) as readonly SourceClient[], today));
 }
-/** The drafts a page shows: the ones still in time, oldest first. */
-export const freshDrafts = (book: { drafts?: SowDraft[] }, nowMs: number): SowDraft[] => sweepDrafts(book, nowMs).drafts ?? [];
+function beside(d: SowDraft, clients: readonly SourceClient[], today: string): SowDraft {
+  const c = d.name ? clients.find((x) => (d.clientId ? x.id === d.clientId : sameClient(x.name, d.name!))) : undefined;
+  const asks = d.asks.filter((a) => a.k !== "replaces");
+  if (!c) {
+    if (!d.clientId && asks.length === d.asks.length) return d;
+    const { clientId: _c, ...rest } = d;
+    return { ...rest, asks };
+  }
+  const look = lookAt(c, today);
+  const was = look.pays[0] ?? look.live[0];
+  // The same paper again is the same agreement: nothing to ask.
+  const same = c.terms.some((t) => t.cents === d.term.cents && t.start === d.term.start && t.until === d.term.until);
+  if (was && !look.over && !same) asks.push({ k: "replaces", q: Q.replaces(d.name!), tab: TAB.onList, choices: [{ label: CHOICE.replace, set: { replaces: was.id } }, { label: CHOICE.both, set: {} }] });
+  return { ...d, clientId: c.id, asks };
+}
+
+/** Takes the drafts older than two weeks out of the book, and the oldest past the most one member can have waiting. True when something went. */
+export function sweepDrafts(book: Pick<MoneyBook, "drafts">, nowMs: number): boolean {
+  const was = book.drafts;
+  if (!was) return false;
+  const kept = was.filter((d) => !(nowMs - Date.parse(d.at) >= DRAFT_DAYS * DAY_MS)).slice(-SOW_DRAFTS_MAX);
+  if (kept.length === was.length) return false;
+  if (kept.length) book.drafts = kept;
+  else delete book.drafts;
+  return true;
+}

@@ -3,6 +3,7 @@
  * "Client")', "Prepared for Norwood Dental", "Agreed for Norwood Dental"). The member and their own firm are never the client.
  * A name only used a lot is offered, never stated, and "[Client name]" is nobody. Pure.
  */
+import { nearName, saidName } from "./same";
 import { blockAt, isOpen, partAt, type FileText } from "./text";
 
 export interface Own {
@@ -26,8 +27,6 @@ const CAP = "(?:[\\p{Lu}][\\p{L}\\d&'./+-]*|\\d+[\\p{Lu}][\\p{L}\\d]*|[a-z]{1,2}
 const MID = "(?:of|the|and|for|de|la|du|von|van|&|at|\\+)";
 const LEGAL = "(?:inc(?:orporated)?|l\\.?l\\.?c|l\\.?l\\.?p|ltd|limited|corp(?:oration)?|co|company|plc|pllc|p\\.?c|gmbh|b\\.?v|pty|s\\.?a|ag|lp)";
 const NAME = `${CAP}(?:[ ]+(?:${MID}[ ]+)*${CAP}|[ ]*,[ ]*(?=${LEGAL}\\b)${LEGAL}\\.?){0,7}`;
-/** Left off a name in a sentence. "Dunmere Supply Co" keeps its "Co": that is what people call it. */
-const LEGAL_END = /[\s,]+(?:inc(?:orporated)?|l\.?l\.?c|l\.?l\.?p|ltd|limited|corp(?:oration)?|plc|pllc|p\.?c|gmbh|b\.?v|pty)\.?$/i;
 const TITLE = /\b(?:ceo|cfo|coo|cto|cro|cmo|cpo|cio|ciso|chro|chief|founder|president|partner|principal|owner|director|manager|administrator|officer|head of|vp|vice president|chair|treasurer|counsel|lead|mr|mrs|ms|dr)\b/i;
 const FIRM = /\b(?:inc|llc|llp|l\.l\.c|ltd|corp|co|company|group|partners|partnership|associates|holdings|health|labs?|systems|solutions|services|consulting|advisors|advisory|studio|schools?|district|academy|university|college|foundation|council|agency|clinic|hospital|bank|church|energy|dental|software|freight|data|bio|logistics|learning|administration|supply|capital|ventures|media|works|industries|technologies|tech|ai)\b/i;
 const PERSON = /^(?:(?:Mr|Ms|Mrs|Mx|Dr)\.?\s+)?[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}]\.?)?(?:\s+[\p{Lu}][\p{L}'-]+){1,2}$/u;
@@ -40,17 +39,7 @@ const TOOLS = new Set("hubspot salesforce stripe slack google meta facebook inst
 
 const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s/-]/gu, " ").split(/\s+/).filter(Boolean);
 const nobody = (s: string) => words(s).every((w) => NOBODY.has(w) || w.length < 2 || ["of", "and", "for", "in", "at", "de"].includes(w));
-/** "Norwood Dental, LLC" as a person says it: "Norwood Dental". */
-export function saidName(raw: string): string {
-  let s = raw.replace(/\s+/g, " ").replace(/^[\s"'(,.:;-]+|[\s"'(,:;-]+$/g, "").replace(/^the\s+(?=\p{Lu})/iu, "").trim();
-  for (let i = 0; i < 2; i++) s = s.replace(LEGAL_END, "").trim() || s;
-  return s.replace(/[.,;:]+$/, "").trim();
-}
-const same = (a: string, b: string) => {
-  const x = saidName(a).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-  const y = saidName(b).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-  return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 4 && (x.startsWith(y) || y.startsWith(x))));
-};
+const same = nearName;
 const mine = (name: string, own: Own) => [...own.people, ...own.firms].some((o) => o.trim().length > 1 && same(name, o));
 
 /** The company in what a label holds: "Marcus Bell, COO, Larkfield Energy" is Larkfield Energy. */
