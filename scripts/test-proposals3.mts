@@ -874,7 +874,9 @@ console.log("15. Block looks, the library, templates, the list, duplicate, archi
   lib = await P3.saveTemplate3(JOR, id, { name: "CRO retainer" });
   const tpl = lib.templates[0];
   check("a template keeps structure only: kinds, labels, layouts and looks", tpl.blocks.length === w.p3.blocks.length && tpl.blocks.every((t) => Object.keys(t).every((k) => ["kind", "title", "layout", "style"].includes(k))));
-  check("  no client name, words, figure or picture is in it", !/Quillfeather|Dana|ninety|18,?500|102|base64/i.test(JSON.stringify(tpl)), JSON.stringify(tpl).slice(0, 300));
+  // Its id and the moment it was saved are left out: their digits are the clock's and the dice's, and now and then they hold a "102" of their own.
+  const said = JSON.stringify({ name: tpl.name, blocks: tpl.blocks });
+  check("  no client name, words, figure or picture is in it", !/Quillfeather|Dana|ninety|18,?500|102|base64/i.test(said), said.slice(0, 300));
   const calls0 = aiCalls;
   let t = await P3.blank3(JOR, { companyName: "Ashgrove Outdoor", template: tpl.id }, O);
   check("a page from a template: the same shape, empty, manual, no AI call, nothing invented", aiCalls === calls0 && t.p3.stage === "page" && t.p3.by === "manual" && t.p3.blocks.filter((q) => !["investment", "accept"].includes(q.kind)).every((q) => q.body === "" && q.heading === "") && t.p3.money.rows.length === 0 && t.value.amount === null && t.proposal.company.name === "Ashgrove Outdoor", t.p3.blocks.map((q) => q.kind));
