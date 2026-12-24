@@ -32,6 +32,10 @@ const NOT_COMPANY = new Set(
 );
 
 const LEGAL_TAIL = /(?:\b(?:inc|incorporated|llc|ltd|limited|corp|corporation|gmbh|plc|llp)\b\.?|\.(?:com|io|ai|co|net|org|app|dev|tech))\s*\)?$/i;
+/** Kinds of organization a title names after a bar: "CXO | Marketing Collective" is someone else's, not a department. */
+const OUTFIT = /\S\s+(?:collective|agency|consultancy|consulting|associates|ventures|university|college|institute)$/i;
+/** A job of its own beside the first ("CEO | Chief Strategy Officer, Parent Group"): a company after it says where that one is. */
+const SECOND_HAT = /^(?:global |group |interim |acting )?(?:chief\s+(?!executive)[\p{L}& ]+officer|c[fmorti]o|(?:senior |executive )?vice president|[se]?vp|head of|director of|board member|chair\w*|advis[oe]r)\b/iu;
 /** An older post they held elsewhere is not a claim about today ("CEO, previously VP at Other Co"). */
 const PAST = /\b(?:former(?:ly)?|ex|previously|past|prior|retired)\b/i;
 /** Titles nobody holds of a division: what follows one is a company's name. A president or a managing director may lead a division ("President, Aerospace"). */
@@ -93,11 +97,15 @@ export function otherCompanyIn(title: string | null | undefined, company: string
   if (!TOP.test(t)) {
     // Any other title: only a tail written as a company ("VP Sales, Other Co Inc").
     const tail = /[,|(]\s*([^,|()]+(?:,\s*(?:inc|llc|ltd)\.?)?)\)?$/i.exec(t)?.[1];
-    return tail && LEGAL_TAIL.test(tail.trim()) ? other(tail) : null;
+    if (tail && LEGAL_TAIL.test(tail.trim())) return other(tail);
+    // After a bar, a kind of organization too. After a comma it may be their own department ("Director, Executive Institute").
+    const bar = /\s\|\s*([^|]+)$/.exec(t)?.[1]?.trim();
+    return bar && OUTFIT.test(bar) ? other(bar) : null;
   }
   // "CEO and co-founder, Other Co", "CEO | Other Co", "CEO - Other Co", "CEO, Other Co, an Acme company".
   for (const part of t.split(/\s*[,;|()]\s*|\s+[-–—·:]\s+/).slice(1)) {
     if (/^(?:an?|part of|now part of)\s/i.test(part)) continue;
+    if (SECOND_HAT.test(part)) break;
     const o = other(part);
     if (o) return o;
   }

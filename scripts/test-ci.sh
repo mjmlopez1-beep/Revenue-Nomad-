@@ -10,19 +10,32 @@
 # made with `git archive`).
 #
 # Writes to CI_OUT (default: a new temporary folder): test-seed.json, logs/ (every suite's
-# output), test-all.log, summary.json and summary.md. With GITHUB_STEP_SUMMARY set, summary.md is
-# added to the job summary. Exits with test-all's code: the number of suites that failed.
+# output), summary.json and summary.md. With GITHUB_STEP_SUMMARY set, summary.md is
+# added to the job summary. Exits with the number of suites that failed.
 #
-#   TYPES_CHECKED=1   the workflow ran npx tsc --noEmit in its own step: the types suite is listed as skipped
+#   LANES=<n>         run n suites side by side, each lane with servers and ports of its own (default 1; GitHub's jobs: 2)
+#   PORT              the first lane's first port (default 4600); the next lane's is a thousand on
+#   TYPES_CHECKED=1   the workflow runs npx tsc --noEmit in a job of its own: the types suite is listed as skipped
 #   SUITE_TIMEOUT     seconds before one suite is stopped (default 900)
 #   PROD_DEFAULTS=1   run with production's feature flags: RN_ULTRA and RN_PROPOSALS unset (off), as the Dockerfile
 #                     and the deployed service leave them, instead of both on as scripts/test-all.sh sets them for CI.
 #                     The flag-sensitive suites check what each value means (scripts/test-plan-matrix.mts and others).
 #   ONLY_SUITES       run only these suites (scripts/test-all.sh); the rest are listed as skipped
-#                     ONLY_SUITES=flag-sensitive runs FLAG_SUITES below (CI's "test (production defaults)" job)
-#   SHARD=<i>/<n>     run only the suites of CI's job i of n (scripts/ci-shards.mjs); the rest are listed as skipped
+#                     ONLY_SUITES=flag-sensitive runs FLAG_SUITES below (CI's "production defaults" jobs)
+#   SHARD=<i>/<n>     run only the suites of CI's job i of n (scripts/ci-shards.mjs), dealt out of all of them or, with
+#                     ONLY_SUITES=flag-sensitive, of those; the rest are listed as skipped
 set -u
 cd "$(dirname "$0")/.."
+
+# The flag-sensitive suites: those whose checks change with RN_ULTRA and RN_PROPOSALS (plans, prices, the trial's
+# name, Coming soon, Proposals, the Deal desk, the workflows that watch proposals, the pages that show them). Found by
+# running every suite both ways and comparing (2026-12-13), with each suite that reads either flag. The rest give the
+# same result either way. ONLY_SUITES=flag-sensitive runs these, and LIST_FLAG_SUITES=1 prints them and runs nothing (scripts/ci-shards.mjs).
+FLAG_SUITES="plan-matrix agentplg beta billing call-triggers close-merge company-page contracts copy dealdesk documents
+  evidence evidence-page evidence-plus case-share func buttons journey legal mcp nav overlays personas plg prices proposals proposals3 skin stale-select
+  stripe-e2e today trustfix wf3 workflows workflows2 yours-bar soon"
+if [ -n "${LIST_FLAG_SUITES:-}" ]; then printf '%s\n' $FLAG_SUITES; exit 0; fi
+case "${SHARD:+dealt}:${ONLY_SUITES:-}" in dealt: | dealt:flag-sensitive | :*) ;; *) echo "test-ci: SHARD deals out every suite, or ONLY_SUITES=flag-sensitive, and no other list" >&2; exit 2 ;; esac
 
 for f in data/intel-seed.json data/intel-seed.key; do
   if [ -e "$f" ] || [ -L "$f" ]; then
@@ -59,36 +72,60 @@ if [ "${PROD_DEFAULTS:-}" = "1" ]; then
 else
   echo "test-ci: CI's flags: RN_ULTRA=${RN_ULTRA-on} RN_PROPOSALS=${RN_PROPOSALS-on} RN_CONTRACTS_OPEN=${RN_CONTRACTS_OPEN-on}"
 fi
-# The flag-sensitive suites: those whose checks change with RN_ULTRA and RN_PROPOSALS (plans, prices, the trial's
-# name, Coming soon, Proposals, the Deal desk, the workflows that watch proposals, the pages that show them). Found by
-# running every suite both ways and comparing (2026-12-13), with each suite that reads either flag. The rest give the
-# same result either way. ONLY_SUITES=flag-sensitive runs these.
-FLAG_SUITES="plan-matrix agentplg beta billing call-triggers close-merge company-page contracts copy dealdesk documents
-  evidence evidence-page evidence-plus case-share func buttons journey legal mcp nav overlays personas plg prices proposals proposals3 skin stale-select
-  stripe-e2e today trustfix wf3 workflows workflows2 yours-bar soon"
+FROM="${ONLY_SUITES:-}"
 if [ "${ONLY_SUITES:-}" = "flag-sensitive" ]; then
   ONLY_SUITES="$(printf '%s' "$FLAG_SUITES" | tr -s ' \n' ' ')"
 fi
 if [ -n "${SHARD:-}" ]; then
-  if [ -n "${ONLY_SUITES:-}" ]; then echo "test-ci: SHARD and ONLY_SUITES do not go together" >&2; exit 2; fi
-  ONLY_SUITES="$(node scripts/ci-shards.mjs names "$SHARD")" || exit 2
+  ONLY_SUITES="$(node scripts/ci-shards.mjs names "$SHARD" $FROM)" || exit 2
   [ -n "$ONLY_SUITES" ] || exit 2
   ONLY_WHY="runs in another of CI's jobs"
   echo "test-ci: job $SHARD"
 fi
-if [ -n "${ONLY_SUITES:-}" ]; then
-  export ONLY_SUITES ONLY_WHY="${ONLY_WHY:-not flag-sensitive: it runs in the CI flags pass}"
-fi
+if [ -n "${ONLY_SUITES:-}" ]; then ONLY_WHY="${ONLY_WHY:-not flag-sensitive: it runs in the CI flags pass}"; fi
 
 SKIPS=""
 if [ "${TYPES_CHECKED:-}" = "1" ]; then
-  SKIPS="types|checked in the workflow's own Type check step (npx tsc --noEmit), before the build"
+  SKIPS="types|checked in the workflow's own job, types (npx tsc --noEmit)"
 fi
 
-SERVE_SEED="$OUT/test-seed.json" SKIP_SUITES="$SKIPS" SUITE_TIMEOUT="${SUITE_TIMEOUT:-900}" \
-  LOG_DIR="$OUT/logs" SUMMARY_JSON="$OUT/summary.json" \
-  bash scripts/test-all.sh 2>&1 | tee "$OUT/test-all.log"
-rc=${PIPESTATUS[0]}
+# The lanes: each runs its part of the suites, one after the other, with servers and fakes on ports of its own (a thousand
+# apart) and a log folder of its own. More than one: a lane's lines start with its number.
+LANES="${LANES:-1}"
+FIRST="${PORT:-4600}"
+MINE="${ONLY_SUITES:-$(LIST_SUITES=1 bash scripts/test-all.sh | tr '\n' ' ')}"
+export ONLY_WHY="${ONLY_WHY:-not in this run}"
+busy() { awk '/^cpu / { print $2 + $3 + $4 + $7 + $8 + $9, $2 + $3 + $4 + $5 + $6 + $7 + $8 + $9 }' /proc/stat 2> /dev/null || echo "0 0"; }
+B0=$(busy)
+T0=$SECONDS
+rm -rf "$OUT"/lane-*
+pids=()
+for k in $(seq "$LANES"); do
+  part="$(node scripts/ci-shards.mjs lane "$k/$LANES" "$MINE")" || exit 2
+  [ -n "$part" ] || continue
+  (
+    port=$((FIRST + (k - 1) * 1000))
+    [ "$LANES" -eq 1 ] || export MOCK_BASE=$((port + 50))
+    PORT=$port ONLY_SUITES="$part" SERVE_SEED="$OUT/test-seed.json" SKIP_SUITES="$SKIPS" SUITE_TIMEOUT="${SUITE_TIMEOUT:-900}" \
+      LOG_DIR="$OUT/lane-$k" bash scripts/test-all.sh 2>&1 | grep --line-buffered -v -e '^SUMMARY_JSON ' -e "^skip .* $ONLY_WHY\$" | sed -u "$([ "$LANES" -eq 1 ] || echo "s/^/$k| /")"
+    exit "${PIPESTATUS[0]}"
+  ) &
+  pids+=($!)
+done
+rc=0
+for p in "${pids[@]}"; do wait "$p" || rc=$((rc + $?)); done
+[ "$rc" -le 125 ] || rc=125
+
+# The lanes' logs in one folder, and their results on one list: each suite's line from the lane it ran in, and once the line of
+# one that ran in none.
+mkdir -p "$OUT/logs"
+cat "$OUT"/lane-*/results.tsv | awk -F'\t' -v why="$ONLY_WHY" '{ row[NR] = $0; name[NR] = $1; not[NR] = $3 == "skipped" && $5 == why; if (!not[NR]) had[$1] = 1 }
+  END { for (i = 1; i <= NR; i++) if (!not[i] || !had[name[i]]++) print row[i] }' > "$OUT/results.tsv"
+for d in "$OUT"/lane-*; do rm "$d/results.tsv"; mv "$d"/* "$OUT/logs/" 2> /dev/null; rmdir "$d"; done
+mv "$OUT/results.tsv" "$OUT/logs/results.tsv"
+node scripts/test-summary.mjs "$OUT/logs" "$((SECONDS - T0))" > "$OUT/summary.json"
+printf 'SUMMARY_JSON %s\n' "$(cat "$OUT/summary.json")"
+echo "$B0 $(busy)" | awk -v n="$LANES" -v s="$((SECONDS - T0))" '$4 > $2 { printf "test-ci: %d s in %d lane(s), the machine %d%% busy\n", s, n, 100 * ($3 - $1) / ($4 - $2) }'
 
 if [ -s "$OUT/summary.json" ] && node scripts/test-summary.mjs --markdown "$OUT/summary.json" > "$OUT/summary.md"; then
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"; fi
@@ -96,5 +133,7 @@ else
   echo "test-ci: no summary was written" >&2
   [ "$rc" -eq 0 ] && rc=1
 fi
+# On GitHub, each failed suite's whole log goes into the job's own log too: the uploaded files open only in a browser.
+if [ "$rc" -ne 0 ] && [ -n "${GITHUB_ACTIONS:-}" ]; then node scripts/try.mjs logs "$OUT"; fi
 echo "test-ci: logs and summary in $OUT"
 exit "$rc"

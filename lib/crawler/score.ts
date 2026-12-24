@@ -1,4 +1,5 @@
 import type { Engagement, JobFunction, RawJob } from "../types";
+import { isDirectorPlus } from "../seniority";
 
 /**
  * Scores a raw item for relevance to fractional GTM work.
@@ -38,8 +39,20 @@ export interface WorkSignal {
 const TITLE_CONTRACT =
   /\bcontract(?:or)?\b(?![\s-]*(?:manag|negotiat|admin|renewal|specialist|analyst|lifecycle|review|value|compliance|law|attorney|counsel|coordinat|desk|ops\b|operations))|\b1099\b/i;
 const TITLE_FREELANCE = /\bfreelance(?:r)?\b/i;
-/** An advisor seat: the title starts with Advisor, or a GTM word comes right before it ("GTM Advisor"). "Sales Advisor" is a store job. */
-const TITLE_ADVISOR = /^\W*advis(?:or|er|ory)\b|\b(?:gtm|go[\s-]to[\s-]market|revenue|growth|board|strategic|startup)\s+advis(?:or|er|ory)\b/i;
+/**
+ * An advisor seat: the title is Advisor and nothing more ("Advisor", "Advisor, GTM", "Advisor to the CEO"), a board's or a
+ * leader's ("Advisory Board Member", "Advisory CFO"), or a GTM word comes right before it ("GTM Advisor"). "Sales Advisor" is a
+ * store job, and "Advisory Solution Consultant", "Advisory Manager" and "Advisor Relations Manager" are grades and teams at
+ * large employers: full-time jobs (checked against the live list, Dec 24, 2026).
+ */
+const TITLE_ADVISOR =
+  /^\W*advis(?:or|er)s?\b(?=\s*(?:$|[,:;(|/&–—-]|(?:to|for|on)\b))|^\W*advisory\b(?=\s*(?:$|[,:;(|/&–—-]|(?:board|council|role|seat|position|engagement|capacity|c[a-z]{1,2}o|chief|vp|vice president|head)\b))|\b(?:gtm|go[\s-]to[\s-]market|revenue|growth|board|strategic|startup)\s+advis(?:or|er)s?\b|\b(?:gtm|go[\s-]to[\s-]market|revenue|growth|board|strategic|startup)\s+advisory\b(?=\s*(?:$|[,:;(|/&–—-]|(?:board|role|seat|position|engagement)\b))/i;
+/** An employee hired for a fixed time ("12 Month Fixed-Term Contract", "6 month FTC", "Maternity Cover"): a full-time job with an end date. */
+const TITLE_FIXED_TERM = /\bfixed[\s-]?term\b|\bftc\b|\b(?:maternity|paternity|parental)(?:\s+leave)?\s+cover\b/i;
+/** Work the title calls fractional, interim or freelance, whatever its contract. */
+const TITLE_PLAIN = /\b(?:fractional|interim|freelance(?:r)?|1099)\b/i;
+/** A full-time job for a fixed time. A leader's seat held for a while is interim work; anyone else's is a job. */
+export const fixedTermJob = (title: string) => TITLE_FIXED_TERM.test(title) && !TITLE_PLAIN.test(title) && !isDirectorPlus(title);
 
 const TITLE_WORK: [WorkType, RegExp][] = [
   ["Fractional", /\bfractional\b/i],
@@ -100,6 +113,7 @@ export function bodyWork(raw: string): WorkType | null {
 
 /** The title says the work is fractional, interim, freelance or contract, or names an advisor seat. */
 export function titleWork(title: string): WorkType | null {
+  if (TITLE_FIXED_TERM.test(title) && !TITLE_PLAIN.test(title)) return isDirectorPlus(title) ? "Interim" : null;
   for (const [type, re] of TITLE_WORK) if (re.test(title)) return type;
   return null;
 }
@@ -113,13 +127,17 @@ export const FULL_TIME_TELLS =
 
 /**
  * Whether the work itself is fractional, interim, freelance or contract, and which. The title
- * decides first. A body sentence counts only when the posting has no full-time tell. Remote,
+ * decides first, except an Advisor whose posting says full-time and a fixed-term job below Director. A body sentence counts
+ * only when the posting has no full-time tell. Remote,
  * advisor wording, consulting, part-time, hours or days a week and hourly rates never count.
  */
 export function workSignal(title: string, description: string): WorkSignal | null {
+  if (fixedTermJob(title || "")) return null;
   const fromTitle = titleWork(title || "");
-  if (fromTitle) return { type: fromTitle, where: "title" };
-  if (FULL_TIME_TELLS.test(`${title} ${stripHtml(description || "")}`)) return null;
+  const fullTime = () => FULL_TIME_TELLS.test(`${title} ${stripHtml(description || "")}`);
+  // "Advisor, Product Marketing" is a grade at some employers: with a full-time tell in the posting, it is that.
+  if (fromTitle) return fromTitle === "Advisory" && fullTime() ? null : { type: fromTitle, where: "title" };
+  if (fullTime()) return null;
   const fromBody = bodyWork(description || "");
   return fromBody ? { type: fromBody, where: "body" } : null;
 }

@@ -42,6 +42,8 @@ export interface MatrixIn {
   stage: Stage;
   /** The member's function. */
   fn: string;
+  /** Nothing says a founder runs it (a company of 51 people or more, a nonprofit, a CEO who is no founder): never "off the founder". */
+  noFounder?: boolean;
 }
 export interface Kit {
   /** The likely need, one sentence without a full stop: "A playbook, an onboarding plan and a CRM ready for the first rep". */
@@ -147,12 +149,26 @@ export function kitsFor(fn: string): Kits {
   return { ...base, ...own };
 }
 
+/**
+ * A kit's words without the founder, for a company nothing says a founder runs (fact check, Dec 2026: "take sales off the
+ * founder" said of a 300-person company, and of a nonprofit with a President & CEO).
+ */
+function withoutFounder(k: Kit): Kit {
+  return {
+    ...k,
+    need: k.need.replace(/ to take (.+?) off the founder$/, " to own $1"),
+    offer: k.offer.replace(/^founders hand (.+?) to a part-time leader/, "companies hand $1 to a part-time leader").replace(/^founders /, "companies "),
+    ask: k.ask.replace(/for taking (.+?) off your plate/, "for who owns $1"),
+    tags: k.tags.filter((t) => t !== "founder"),
+  };
+}
+
 /** The matrix's answer for one company. */
 export function strategy(x: MatrixIn): MatrixOut {
   const k = RULES.findIndex((r) => r.when(x));
   const r = RULES[k];
   const approach = typeof r.approach === "function" ? r.approach(x) : r.approach;
-  return { row: k + 1, key: r.key, approach, kit: r.kit, words: kitsFor(x.fn)[r.kit] };
+  return { row: k + 1, key: r.key, approach, kit: r.kit, words: x.noFounder || big(x.stage) ? withoutFounder(kitsFor(x.fn)[r.kit]) : kitsFor(x.fn)[r.kit] };
 }
 
 /** The company's size as the matrix reads it, from its employee band on file. */

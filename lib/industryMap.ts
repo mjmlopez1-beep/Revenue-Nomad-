@@ -554,6 +554,28 @@ export function selfSoftware(context: string): boolean {
   return !!w && !IT_SERVICE_WORDS.test(w) && selfDescribed(String(context ?? "")).length > 0;
 }
 /**
+ * What the company calls itself in its first sentence, when that is one of two plain things (fact check, Dec 2026: a web
+ * agency filed as SaaS, employee software filed under Professional Services). Read only from "<name> is a ..." or the text's
+ * own first words, up to the thing it is: a company that sells software to agencies, or an agency that uses software, says
+ * the other word later and is left alone.
+ */
+const AGENCY_VALUE = "Advertising & Media Agencies";
+/** Services values a software company is filed under by a source's label. A vertical (a school, a clinic, a bank) is never moved on these words. */
+const LOOSE_VALUES = new Set(["Professional Services", "Consulting & Advisory", "Corporate Learning & Training", "Media & Content", "IT Services"]);
+export function callsItself(context: string): "agency" | "software" | null {
+  const text = String(context ?? "").replace(/\s+/g, " ").toLowerCase();
+  // A name with a stop in it ("Harbor Pine Inc.") is not the first sentence.
+  const end = /[.!?](?:\s|$)/.exec(text.slice(25));
+  const first = end ? text.slice(0, 25 + end.index) : text;
+  const m = /(?:\bis (?:an?|the)\b|\bwe(?:'re| are) an?\b|^(?:an?\b)?)\s*((?:[a-z0-9&'/,.-]+ ){0,7}?)(agency|(?:software|saas)(?: platform| company| provider| suite| solution| tool)?)(?= (?:for|that|which|to|in|based|serving|helping|built|designed|used|focused|specializing|headquartered|with)\b|[,;:]|$)/.exec(first);
+  if (!m) return null;
+  const before = m[1];
+  if (/\b(?:for|by|to|with|of|from|and|that|which)\b/.test(before)) return null;
+  if (m[2] === "agency") return /\b(?:web|website|digital|marketing|creative|design|branding|brand|advertising|seo|media|pr|public relations|social media)\b/.test(before) && !/\b(?:software|saas|app|staffing|recruit\w*|talent|travel|insurance|real estate)\b/.test(before) ? "agency" : null;
+  return /\b(?:consult\w*|custom|bespoke|development|outsourc\w*|training|agency|reseller|services?)\b/.test(before) ? null : "software";
+}
+
+/**
  * What the company's own words make of an industry already on file, or null when they change
  * nothing. IT Services (the value every generic tech label gave) is read again through the words
  * alone (genericTech); any other value that is not software moves to SaaS, or a closer software
@@ -562,6 +584,9 @@ export function selfSoftware(context: string): boolean {
  */
 export function refineIndustry(current: string | null | undefined, context: string, sig: IndustrySignals = {}): string | null {
   const w = key(context);
+  const own = current ? callsItself(context) : null;
+  if (own === "agency" && (SOFTWARE_VALUES.has(current!) || current === "Media & Content" || current === "IT Services")) return AGENCY_VALUE;
+  if (own === "software" && LOOSE_VALUES.has(current!)) return resolve("@Software", w);
   if (current === "IT Services" || (current && GENERIC_TECH.has(key(current)))) {
     const g = genericTech("IT Services", context, sig);
     return g && g !== current ? g : null;

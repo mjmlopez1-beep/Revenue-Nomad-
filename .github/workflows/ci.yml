@@ -6,28 +6,79 @@ on:
     branches: ["**", "!agent-try-**"]
   pull_request:
 
-permissions:
-  contents: read
-
 # The repository is public: no secret is used here, and none is needed. The private seed and its
 # key are never in CI; the suites that talk to a server run on a made-up seed (scripts/test-ci.sh).
+permissions:
+  contents: read
+  # The job "proven" reads this repository's own earlier runs.
+  actions: read
+
+# A newer push to an agent-* branch takes the place of that branch's older run. No other run is ever stopped this way: a
+# release's, or a pull request's, is in a group of its own.
+concurrency:
+  group: ci-${{ startsWith(github.ref, 'refs/heads/agent-') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/agent-') }}
+
 env:
-  # How many jobs share the suites. The same number as the matrix below (scripts/test-ci-shards.mjs checks it).
-  CI_JOBS: "4"
+  # How many jobs share the suites, and how many the flag-sensitive ones with production's flags: the same numbers as the two
+  # matrices below. In each, two suites run side by side (scripts/test-ci.sh LANES). scripts/test-ci-shards.mjs checks all three.
+  CI_JOBS: "6"
+  PROD_JOBS: "1"
+  LANES: "2"
+  NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
+  # A release is a commit that already passed everything on its own branch. When a run here proved these very files, nothing is
+  # run again: "test" and "test (production defaults)" say which run it was (scripts/ci-proven.mjs, which also says what counts
+  # as proof). Not on agent-* branches, and not when someone asks for this run again: then everything runs.
+  proven:
+    name: proven before?
+    if: ${{ !startsWith(github.ref, 'refs/heads/agent-') && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: find
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PROVE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/ci-proven.mjs find
+
+  # The types, and the build whole, as `npm run build` makes it for production. Beside the suites, not in front of them: their
+  # own builds leave the type check out (.github/actions/ready).
+  types:
+    needs: proven
+    if: ${{ !cancelled() && !needs.proven.outputs.run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Type check
+        run: npx tsc --noEmit -p .
+      - name: Build
+        run: npm run build
+
   # Every suite of scripts/test-all.sh, each in exactly one of these jobs, dealt out by the time each takes
   # (scripts/ci-shards.mjs). The job "test" below is the one result.
   suites:
-    name: suites (${{ matrix.job }} of 4)
+    name: suites (${{ matrix.job }} of 6)
+    needs: proven
+    if: ${{ !cancelled() && !needs.proven.outputs.run }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        job: [1, 2, 3, 4]
+        job: [1, 2, 3, 4, 5, 6]
     env:
-      NEXT_TELEMETRY_DISABLED: "1"
       # The db-mirror suite (scripts/test-db-mirror.mts) makes and drops a database of its own on this service.
       RN_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     # Postgres 18, as production runs (Railway's "Postgres" service). Made-up data only; the password is CI's own.
@@ -45,25 +96,8 @@ jobs:
           --health-retries 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      # Once: the first job's failure fails "test".
-      - name: Type check
-        if: matrix.job == 1
-        run: npx tsc --noEmit -p .
-      - name: Build
-        run: npm run build
-      # Every suite with a browser part. Without it the run stops (scripts/ci-skips.mjs).
-      - name: Playwright and Chromium
-        run: |
-          npm i -g --no-audit --no-fund playwright@1.63.0
-          playwright install --with-deps chromium
-      # The server suite listens on 127.0.0.1:443 to see that nothing connects there.
-      - name: Let the checks use port 443
-        run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
+      - name: Packages, build and browser
+        uses: ./.github/actions/ready
       # This job's suites of scripts/test-all.sh, on a made-up seed. The job summary lists suites and
       # checks passed, failed and skipped (with why), and each suite's time. This pass turns Ultra and
       # the proposal builder on (RN_ULTRA, RN_PROPOSALS), so everything built for them is checked; the
@@ -91,68 +125,105 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # The one result of the suites: passes only when every job above passed (skipped or cancelled is a failure) and their
-  # reports, put together, show each suite of scripts/test-all.sh run exactly once.
-  test:
-    needs: suites
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: suite-results-*
-          path: ${{ runner.temp }}/results
-      - name: Every suite ran once and passed
-        run: node scripts/ci-shards.mjs verify "$CI_JOBS" "${{ runner.temp }}/results"
-      - name: Every job passed
-        if: always()
-        run: '[ "${{ needs.suites.result }}" = "success" ]'
-
   # The same checks with the feature flags production runs with: RN_ULTRA and RN_PROPOSALS unset, so
   # Ultra and Proposals are "Coming soon" (lib/soon.ts; the Dockerfile and the deployed service set
-  # neither). It runs beside "test", not after it. Only the flag-sensitive suites run here: those whose
-  # checks change with the two flags (scripts/test-ci.sh FLAG_SUITES); every other suite gives the same
-  # result either way and runs in "test".
-  test-prod-defaults:
-    name: test (production defaults)
+  # neither). Beside the suites above, not after them. Only the flag-sensitive suites run here: those whose
+  # checks change with the two flags (scripts/test-ci.sh FLAG_SUITES), each in exactly one of these jobs; every
+  # other suite gives the same result either way and runs above.
+  production:
+    name: production defaults (${{ matrix.job }} of 1)
+    needs: proven
+    if: ${{ !cancelled() && !needs.proven.outputs.run }}
     runs-on: ubuntu-latest
-    timeout-minutes: 110
-    env:
-      NEXT_TELEMETRY_DISABLED: "1"
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [1]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - name: Build
-        run: npm run build
-      # The journeys and personas walk the app in Chromium.
-      - name: Playwright and Chromium
-        run: |
-          npm i -g --no-audit --no-fund playwright@1.63.0
-          playwright install --with-deps chromium
-      # The server suite listens on 127.0.0.1:443 to see that nothing connects there.
-      - name: Let the checks use port 443
-        run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
+      - name: Packages, build and browser
+        uses: ./.github/actions/ready
       - name: Flag-sensitive suites, production's flags
         env:
           TYPES_CHECKED: "1"
           PROD_DEFAULTS: "1"
           ONLY_SUITES: flag-sensitive
+          SHARD: ${{ matrix.job }}/${{ env.PROD_JOBS }}
           CI_OUT: ${{ runner.temp }}/ci-out
         run: bash scripts/test-ci.sh
       - name: Upload the logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-logs-prod-defaults
+          name: test-logs-production-${{ matrix.job }}
           path: ${{ runner.temp }}/ci-out
           if-no-files-found: warn
           retention-days: 14
+      - name: This job's results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-results-${{ matrix.job }}
+          path: ${{ runner.temp }}/ci-out/summary.json
+          if-no-files-found: error
+          retention-days: 14
+
+  # The one result of the suites: passes only when the types and every job of the suites passed (skipped or cancelled is a
+  # failure) and their reports, put together, show each suite of scripts/test-all.sh run exactly once. Or when an earlier run
+  # of these very files did, which it asks GitHub again and names.
+  test:
+    needs: [proven, types, suites]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: An earlier run proved it
+        if: needs.proven.outputs.run
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PROVE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/ci-proven.mjs check "${{ needs.proven.outputs.run }}"
+      - uses: actions/download-artifact@v4
+        if: ${{ !needs.proven.outputs.run }}
+        with:
+          pattern: suite-results-*
+          path: ${{ runner.temp }}/results
+      - name: Every suite ran once and passed
+        if: ${{ !needs.proven.outputs.run }}
+        run: node scripts/ci-shards.mjs verify "$CI_JOBS" "${{ runner.temp }}/results"
+      - name: Every job passed
+        if: ${{ always() && !needs.proven.outputs.run }}
+        run: '[ "${{ needs.types.result }}" = "success" ] && [ "${{ needs.suites.result }}" = "success" ]'
+
+  # The one result with production's flags, the same way.
+  test-prod-defaults:
+    name: test (production defaults)
+    needs: [proven, production]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: An earlier run proved it
+        if: needs.proven.outputs.run
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PROVE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/ci-proven.mjs check "${{ needs.proven.outputs.run }}"
+      - uses: actions/download-artifact@v4
+        if: ${{ !needs.proven.outputs.run }}
+        with:
+          pattern: production-results-*
+          path: ${{ runner.temp }}/results
+      - name: Every flag-sensitive suite ran once and passed
+        if: ${{ !needs.proven.outputs.run }}
+        run: node scripts/ci-shards.mjs verify "$PROD_JOBS" "${{ runner.temp }}/results" flag-sensitive
+      - name: Every job passed
+        if: ${{ always() && !needs.proven.outputs.run }}
+        run: '[ "${{ needs.production.result }}" = "success" ]'

@@ -143,12 +143,12 @@ try {
     const l = await open();
     await l.query("BEGIN; LOCK TABLE mirror_meta IN SHARE MODE");
     const r = boot("write");
-    await until(async () => (await n("SELECT count(*) AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'INSERT INTO mirror_meta%'")) > 0);
+    await until(async () => (await n("SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE 'INSERT INTO mirror_meta%'")) > 0);
     await sleep(300);
     const said = !!r.st()?.refusing || /REFUSING/.test(r.out());
     await until(() => /SAVED/.test(r.out()));
     await r.kill();
-    await db.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'INSERT INTO mirror_meta%'");
+    await db.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE 'INSERT INTO mirror_meta%'");
     await l.query("COMMIT");
     await l.end();
     check("Postgres slow to take the hold: nothing says it is refused until it is written", !said);
