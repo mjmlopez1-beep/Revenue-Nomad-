@@ -82,11 +82,11 @@ Without the private seed the app runs on labeled demo data (`/?k=demo`). The wee
 
 Every push runs all the suites of `scripts/test-all.sh` there (`.github/workflows/ci.yml`), in 8 jobs at once:
 
-- 6 jobs share the suites. Each runs two side by side (`LANES=2 bash scripts/test-ci.sh`), dealt out by the seconds each suite took last time (`scripts/suite-seconds.json`).
-- 1 job runs the suites that depend on the feature flags once more, with production's flags.
+- 6 jobs share the suites. Each runs two side by side (`LANES=2 bash scripts/test-ci.sh`), dealt out by the seconds each suite took last time (`scripts/suite-seconds.json`). The last of them is the result `test`: after its own share it waits for the others and the types (`scripts/ci-join.mjs`), and puts all their reports together.
+- 1 job, the result `test (production defaults)`, runs the suites that depend on the feature flags once more, with production's flags.
 - 1 job checks the types and makes the whole production build.
 
-Two more results come at the end, and those are the ones to look at: `test` and `test (production defaults)`. Each fails when a suite is missing, ran twice, was skipped or cancelled.
+The two results are the ones to look at. `test` fails when any other job but production's did not pass, and when a suite is missing, ran twice, was skipped or cancelled.
 
 - A newer push to an `agent-*` branch stops that branch's older run. A release's run is never stopped.
 - A release of a commit that already passed on its own branch runs nothing again. Both results name the run that proved it (`scripts/ci-proven.mjs`).
@@ -104,7 +104,7 @@ It pushes what you have committed, plus one empty commit that names the suites, 
 - Four jobs of tries run at once, whoever asked. The next ones wait their turn ("pending"), so a full run always finds its machines.
 - If the wait is cut off, `bash scripts/try-suites.sh --run <run id>` picks it up again.
 - The build there leaves the type check out. Ask for the suite `types` to have it.
-- `PROD_DEFAULTS=1 bash scripts/try-suites.sh "plg today"` runs them with production's flags, as the job "production defaults" does.
+- `PROD_DEFAULTS=1 bash scripts/try-suites.sh "plg today"` runs them with production's flags, as the job "test (production defaults)" does.
 - The repository is public: a commit that holds a private file is refused before the push.
 - A try proves only what it ran. A release still needs a green CI.
 
