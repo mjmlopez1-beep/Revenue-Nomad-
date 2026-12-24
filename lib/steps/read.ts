@@ -14,7 +14,7 @@ import { DEFAULT_TZ } from "../cadence/core";
 import { stepsKeptFrom } from "../policy/steps";
 import { namedStepsOk } from "../adminPromise";
 import { ActionError, isCommittedState, loadSeed, loadState, testAccountIds, tableInternals as T, type Seed, type State } from "../table";
-import { PROBLEM_WEEKS, dayStart, lastVisitAt, mondayKey, stepsFrom, withSeen, type Span } from "./clock";
+import { PROBLEM_WEEKS, STRETCH_MS, dayKey, dayStart, lastVisitAt, mondayKey, monthStart, stepsFrom, withSeen, type Span, type Spent } from "./clock";
 import { VISIT_QUIET_MS } from "./spec";
 import { stepsOn } from "./env";
 import { stepsPool } from "./store";
@@ -115,6 +115,45 @@ export function visitsFrom(rows: (StepRow & { visit: string; app: string })[]): 
   }
   return out.sort((a, b) => b.from.localeCompare(a.from));
 }
+/** visitTime (clock.ts), in SQL, over the rows of `r`: each visit's start and its ms. Two tabs at once are one stretch, never two. */
+const timeSql = `g AS (SELECT member, id, at, name, at - lag(at) OVER (PARTITION BY member ORDER BY at, id) AS gap FROM r WHERE app <> 'connector'),
+  b AS (SELECT member, id, at, gap, (name = 'session_start' OR gap IS NULL OR gap > ${VISIT_QUIET_MS} * interval '1 millisecond')::int AS fresh FROM g),
+  c AS (SELECT member, at, gap, fresh, sum(fresh) OVER (PARTITION BY member ORDER BY at, id ROWS UNBOUNDED PRECEDING) AS n FROM b),
+  t AS (SELECT member, min(at) AS at, coalesce(extract(epoch FROM sum(least(gap, ${STRETCH_MS} * interval '1 millisecond')) FILTER (WHERE fresh = 0)) * 1000, 0) AS ms FROM c GROUP BY member, n)`;
+const ms = (x: unknown) => (x === null ? null : Math.round(Number(x)));
+/** Everyone's time today, this week and this month, by the day each visit started. */
+async function spentBy(who: Map<string, number>, nowMs: number): Promise<Map<string, Spent>> {
+  if (!who.size) return new Map();
+  const from = [dayStart(dayKey(nowMs)), dayStart(mondayKey(nowMs)), monthStart(nowMs)];
+  // A visit that ran past midnight belongs to the day before: read from half a day earlier, count from the day itself.
+  const r = await (await stepsPool()).query(
+    `WITH ${MINE}, ${timeSql} SELECT member, sum(ms) FILTER (WHERE at >= to_timestamp($3 / 1000.0)) AS today, sum(ms) FILTER (WHERE at >= to_timestamp($4 / 1000.0)) AS week, sum(ms) FILTER (WHERE at >= to_timestamp($5 / 1000.0)) AS month FROM t GROUP BY 1`,
+    [...args(who, Math.min(...from) - DAY / 2), ...from],
+  );
+  return new Map(r.rows.map((x) => [x.member as string, { today: ms(x.today), week: ms(x.week), month: ms(x.month) }]));
+}
+/** One person's time: those three, and all of it since the first step on file, the weekly totals of older ones included. */
+export interface TimeIn extends Spent { all: number | null; since: string | null }
+export async function timeFor(pub: string, nowMs = Date.now()): Promise<TimeIn | null> {
+  if (!stepsOn()) return null;
+  const { seed, s } = await now0();
+  const who = whoNow(seed, s, nowMs);
+  const id = [...who.keys()].find((x) => T.pubId(x) === pub);
+  if (!id) return null;
+  const one = new Map([[id, who.get(id)!]]);
+  // The pool first: a wait inside the list below would leave the other question's failure with nobody to hear it.
+  const pool = await stepsPool();
+  const [near, all] = await Promise.all([
+    spentBy(one, nowMs),
+    pool.query(
+      `WITH ${MINE}, ${timeSql}, w AS (SELECT sum(n) * 1000.0 AS ms, min(week) AS at FROM step_weeks WHERE member = ANY($1) AND name = 'time' AND week >= to_timestamp($2[1] / 1000.0))
+       SELECT (SELECT coalesce(sum(ms), 0) FROM t) + (SELECT coalesce(ms, 0) FROM w) AS ms, least((SELECT min(at) FROM r), (SELECT at FROM w)::timestamptz) AS at`,
+      args(one, 0),
+    ),
+  ]);
+  const x = all.rows[0];
+  return { ...(near.get(id) ?? { today: null, week: null, month: null }), all: Math.round(+x.ms) || null, since: x.at ? iso(x.at) : null };
+}
 /** One person's visits, by public id. Empty while their steps may not be seen: the page then says nothing about visits. */
 export async function visitsFor(pub: string, nowMs = Date.now()): Promise<Visit[]> {
   if (!stepsOn()) return [];
@@ -151,7 +190,7 @@ async function readProduct(seed: Seed, s: State, nowMs: number): Promise<Product
   const tests = testAccountIds(seed.members, s);
   const all = new Set([...seed.members.filter((m) => s.seen[m.id]), ...s.members].map((m) => m.id).filter((id) => !tests.has(id) && !s.closures?.[id])).size;
   const fixes = s.stepFixes ?? {};
-  const out: Product = { since: null, of: { recorded: 0, all }, features: FEATURES.map((f) => ({ key: f.key, found: [], tried: [], again: [] })), opened: [], problems: [], aside: [], trust: [], fixed: Object.entries(fixes).map(([key, at]) => ({ key, at })) };
+  const out: Product = { since: null, of: { recorded: 0, all }, time: { today: null, week: null, month: null, who: [] }, features: FEATURES.map((f) => ({ key: f.key, found: [], tried: [], again: [] })), opened: [], problems: [], aside: [], trust: [], fixed: Object.entries(fixes).map(([key, at]) => ({ key, at })) };
   if (!stepsOn() || !who.size) return out;
   const p = await stepsPool();
   const a = args(who, stepsFrom(nowMs));
@@ -161,6 +200,10 @@ async function readProduct(seed: Seed, s: State, nowMs: number): Promise<Product
   if (!first?.at) return out;
   out.since = iso(first.at);
   out.of.recorded = Number(first.n);
+
+  const spent = await spentBy(who, nowMs);
+  const sum = (k: keyof Spent) => [...spent.values()].reduce<number | null>((n, x) => (x[k] === null ? n : (n ?? 0) + x[k]), null);
+  out.time = { today: sum("today"), week: sum("week"), month: sum("month"), who: [...spent].filter((x) => x[1].week).map(([m, x]) => ({ id: pub(m), ms: x.week! })).sort((x, y) => y.ms - x.ms) };
 
   const map: [string, string][] = [
     ...FEATURES.flatMap((f) => [...f.pages.map((w): [string, string] => [f.key, `page_${w}`]), ...f.does.map((w): [string, string] => [f.key, w])]),

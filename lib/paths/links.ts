@@ -52,9 +52,15 @@ export function linksOf(seed: Seed, s: State, me: Pick<Member, "id">): Links {
   if (!per) memo.set(s, (per = new Room(null, 2000, 6)));
   const hit = per.get(me.id);
   if (hit) return hit;
+  const out = linksFor(seed, s, me);
+  per.set(me.id, out);
+  return out;
+}
+/** Those of `only` these reasons, or of all four. For what an admin may see (lib/admin3.ts), the uploaded files and passed leads stay out. */
+export function linksFor(seed: Seed, s: State, me: Pick<Member, "id">, only?: readonly KnowWhy[]): Links {
   const out: Links = new Map();
   const put = (id: string | undefined, why: KnowWhy, since: string | undefined, own = false) => {
-    if (!id || id === me.id || !since) return;
+    if (!id || id === me.id || !since || (only && !only.includes(why))) return;
     const had = out.get(id);
     if (!had || since < had.since) out.set(id, { why: had && since >= had.since ? had.why : why, since, ...(own && (!had || had.own) ? { own: true as const } : {}) });
     else if (!own) delete had.own;
@@ -79,6 +85,5 @@ export function linksOf(seed: Seed, s: State, me: Pick<Member, "id">): Links {
     const ok = pairOk(seed, s, me.id, id) || (out.get(id)!.why === "partner" && T.memberIndex(seed, s).byId.has(id) && !s.closures?.[id] && !isTest(seed, s, id));
     if (!ok) out.delete(id);
   }
-  per.set(me.id, out);
   return out;
 }

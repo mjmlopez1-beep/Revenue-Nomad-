@@ -241,6 +241,44 @@ try {
   const [list5, page5] = [p("connect:google", await product()), await R.problemFor("connect:google")];
   check("a problem has the same people and times on the Product page and on its own, and its weeks add up to them", list5?.times === page5.times && [...list5!.who].sort().join() === page5.who.map((x) => x.id).sort().join() && page5.weeks.reduce((n, x) => n + x.n, 0) === page5.times, [list5, page5.times, page5.weeks]);
 
+  /* 5b. time in Merlin, and what they use */
+  const WD = await import("../lib/steps/words");
+  await db.query("DELETE FROM step_weeks");
+  const one1 = await gus([[at(0, "05:01"), "1", "page", { empty: false }]], at(0, "05:01"));
+  const t1 = await R.timeFor(pub("m_gus"), Math.max(NOW, at(0, "05:02")));
+  check("one step alone has no length, and nobody reads 0 minutes", C.visitTime(one1.list[0]) === null && t1?.today === 0 && t1.all === null && !/\b0 min/.test(C.aboutWords(1)) && C.aboutWords(1) === "Under a minute", t1);
+  // Two steps 2 minutes apart, a tab left open for 25, one more step; then a connector's hour, which is no time in Merlin.
+  const D3: [number, string, string, object, string?][] = [[at(1, "17:00"), "1", "session_start", { via: "straight" }], [at(1, "17:02"), "1", "page", { empty: false }], [at(1, "17:27"), "1", "did", did("add_deal")], [at(1, "19:00"), "", "did", did("agent_call"), "connector"], [at(1, "19:20"), "", "did", did("agent_call"), "connector"]];
+  const g3 = await gus(D3, at(1, "17:00"));
+  const t3 = await R.timeFor(pub("m_gus"), NOW);
+  check("time is the stretches between steps, 5 minutes each at most; a tab left open and Claude add nothing more", t3?.all === 7 * MIN && t3.today === null && g3.list.reduce((n, v) => n + (C.visitTime(v) ?? 0), 0) === 7 * MIN && C.aboutWords(t3.all) === "About 7 minutes", t3);
+  const wrong: unknown[] = [];
+  for (let i = 0; i < 25; i++) {
+    const rows = [1, 2, 3].flatMap((v): [number, string, string, object][] => { let m = at(v * 2, "15:00") + rnd(300) * MIN; return Array.from({ length: 1 + rnd(8) }, (_, k): [number, string, string, object] => [(m += k ? rnd(29 * 60) * 1000 : 0), String(v), k ? "page" : "session_start", k ? { empty: false } : { via: "straight" }]); });
+    const x = await gus(rows, at(7, "02:00"));
+    const say = (await R.timeFor(pub("m_gus"), NOW))?.all ?? 0;
+    const sum = x.list.reduce((n, v) => n + (C.visitTime(v) ?? 0), 0);
+    if (Math.abs(say - sum) > 1) wrong.push([say, sum]);
+  }
+  check("...the same in SQL as visit by visit, for 25 made-up weeks", !wrong.length, wrong);
+  await gus([[at(60, "17:00"), "1", "page", { empty: false }], [at(60, "17:03"), "1", "page", { empty: false }], [at(1, "17:00"), "2", "page", { empty: false }], [at(1, "17:04"), "2", "page", { empty: false }]], at(1, "17:00"));
+  await t.tableInternals.mutate((s) => void (s.grow!.agreed!.m_gus = { v: "1.9", at: ago(400), how: "join" } as never));
+  const before = await R.timeFor(pub("m_gus"), NOW + 1);
+  // A clean-up that falls in the middle of the old visit, then one past it.
+  for (const m of ["17:01", "17:30"]) await S.sweepSteps(at(60, m) + 180 * DAY, 0);
+  const left = (await db.query("SELECT count(*)::int AS n FROM steps WHERE member = 'm_gus'")).rows[0].n;
+  const kept = (await db.query("SELECT sum(n)::int AS n FROM step_weeks WHERE member = 'm_gus' AND name = 'time'")).rows[0].n;
+  const after = await R.timeFor(pub("m_gus"), NOW + 2);
+  check("the time outlives the clean-up into weekly totals, a visit cut in two included", before?.all === 7 * MIN && left === 2 && kept === 180 && after?.all === 7 * MIN, { before, after, left, kept });
+  const all1 = (await product()).time;
+  check("everyone's time is the sum of theirs, and only of those whose steps may show", all1.month !== null && all1.who.every((x) => x.ms > 0) && !hidden.some((h) => JSON.stringify(all1).includes(h)) && (all1.week ?? 0) === all1.who.reduce((n, x) => n + x.ms, 0), all1);
+  await t.tableInternals.mutate((s) => void ((((s.grow!.steps ??= {}).off ??= {})).m_gus = new Date().toISOString()));
+  check("the switch off: no time and no visits", (await R.timeFor(pub("m_gus"))) === null && (await get(`?visits=${pub("m_gus")}`)).j.time === null);
+  const V3 = (rows: [string, string, string, object][]): Visit[] => [...new Set(rows.map((r) => r[0]))].map((v) => ({ id: v, from: ago(1), to: ago(1), app: "computer", via: null, rows: rows.filter((r) => r[0] === v).map((r) => ({ at: ago(1), name: r[1], place: r[2], data: r[3] })) }) as Visit);
+  const U3 = WD.usesOf(V3([["a", "page", "pipeline", {}], ["a", "page", "pipeline", {}], ["a", "did", "", did("move_deal")], ["b", "page", "pipeline", {}], ["b", "did", "", did("move_deal", false, "server")], ["b", "page", "rates", { empty: false }]]));
+  const pipe = U3.uses.find((x) => x.key === "pipeline")!;
+  check("opened apart from used, by visit; a step that failed is no use", pipe.opened === 2 && pipe.used === 1 && U3.uses[0] === pipe && U3.uses.length === 2 && U3.uses[1].opened === 1 && !U3.uses[1].used && U3.never.length > 3 && new Set([...U3.uses.map((x) => x.title), ...U3.never]).size === U3.uses.length + U3.never.length, U3);
+
   /* 6. who may ask */
   const asks = ["", `?visits=${pub("m_ana")}`, "?product=1", "?problem=search", `?id=${pub("m_ana")}`];
   const codes = (await Promise.all(asks.flatMap((q) => [get(q, "tok-m_ana"), get(q, null), get(q, "tok-admin", "; rn_as_member=1")]))).map((x) => x.status);

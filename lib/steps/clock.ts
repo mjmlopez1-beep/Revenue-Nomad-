@@ -36,6 +36,35 @@ export const mondayKey = (t: number, back = 0): string => { const k = dayKey(t);
 export const PROBLEM_WEEKS = 5;
 export const stepsFrom = (nowMs: number): number => dayStart(mondayKey(nowMs, PROBLEM_WEEKS - 1));
 
+/* ---------- time ---------- */
+
+/**
+ * TIME IN MERLIN. Nobody can see whether an open tab is being read, so only the stretches between two steps count, each up to
+ * STRETCH_MS. It is always said as "about". One step alone has no length: that is null, never 0 minutes. What was asked from
+ * Claude or ChatGPT is no time in Merlin. timeSql (read.ts) says the same over the rows; scripts/test-admin-steps.mts holds
+ * the two together.
+ */
+export const STRETCH_MS = 5 * 60_000;
+/** A visit's time, in ms, or null when it can't be told. */
+export function visitTime(v: Pick<Visit, "app" | "rows">): number | null {
+  if (v.app === "connector") return null;
+  let ms = 0;
+  for (let i = 1; i < v.rows.length; i++) ms += Math.min(STRETCH_MS, Math.max(0, Date.parse(v.rows[i].at) - Date.parse(v.rows[i - 1].at)));
+  return ms || null;
+}
+/** "Under a minute", "24 minutes", "2.5 hours". */
+export function timeWords(ms: number): string {
+  const m = Math.round(ms / 60_000);
+  if (m < 1) return "Under a minute";
+  if (m < 90) return m === 1 ? "1 minute" : `${m} minutes`;
+  return `${(Math.round(m / 30) / 2).toLocaleString("en-US")} hours`;
+}
+export const aboutWords = (ms: number): string => timeWords(ms).replace(/^(?=\d)/, "About ");
+/** When New York's month began. */
+export const monthStart = (nowMs: number): number => dayStart(`${dayKey(nowMs).slice(0, 7)}-01`);
+/** One person's time, or everyone's, in ms. Null: no visit. 0: only visits too short to tell. */
+export interface Spent { today: number | null; week: number | null; month: number | null }
+
 /* ---------- the last visit ---------- */
 
 /** A recorded visit's start and end, in ms. */

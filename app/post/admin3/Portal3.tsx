@@ -24,7 +24,8 @@ import { MonthlyInviteCard, ScheduledCard } from "../admin2/MonthlyInvite";
 import { OLD_PARTS, OldCards, healthy, type MakeSlots, type SlotKey, type Slots } from "../admin2/Portal";
 import { Ic, type IconName } from "../ui3/icons";
 import { MarkIcon } from "../ui3/illustrations";
-import { PersonVisits, ProblemPage, ProductPage, StuckCard, VisitPage, stepsTaken, useVisits } from "./Steps3";
+import { AppsCard, InvitedCard, LinksCard } from "./Has3";
+import { PersonVisits, ProblemPage, ProductPage, StuckCard, TimeCard, UsesCard, VisitPage, stepsTaken, useVisits } from "./Steps3";
 import { day, nyWall, when } from "@/lib/nyTime";
 import { goTo, useHash } from "./place";
 import { DONE_WORDS, STAGES, nextFor } from "./words";
@@ -109,12 +110,12 @@ function NumRow({ k, icon, title, sub, a }: { k: string; icon: IconName; title: 
   const c = a.counts[k];
   return <Line href={c?.who?.length ? `#/n/${k}` : undefined} icon={icon} title={title} sub={sub} n={c?.n ?? 0} />;
 }
-export function Line({ href, icon, title, sub, n }: { href?: string; icon?: IconName; title: string; sub?: string; n?: ReactNode }) {
+export function Line({ href, icon, mark, title, sub, n }: { href?: string; icon?: IconName; /** In the icon's place: a tool's real logo. */ mark?: ReactNode; title: string; sub?: string; n?: ReactNode }) {
   const inner = (
     <>
-      {icon ? (
+      {icon || mark ? (
         <span className="a3-ib2">
-          <Ic n={icon} className="a3-i" />
+          {mark ?? <Ic n={icon!} className="a3-i" />}
         </span>
       ) : null}
       <span className="a3-g">
@@ -457,7 +458,7 @@ export const asked = async <T,>(url: string): Promise<T> => {
   return j;
 };
 const mins = (n: number): [string, string] => (n < 90 ? [`${n} min`, "to opening a first company"] : n < 2880 ? [`${Math.round(n / 60)} hours`, "to opening a first company"] : [`${Math.round(n / 1440)} days`, "to opening a first company"]);
-function PersonP({ id, now, steps }: { id: string; now: number; steps: boolean }) {
+function PersonP({ id, now, steps, by }: { id: string; now: number; steps: boolean; by: Map<string, Person> }) {
   const [p, setP] = useState<PersonPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -476,7 +477,7 @@ function PersonP({ id, now, steps }: { id: string; now: number; steps: boolean }
   const f = firstOf(p.name);
   const t = p.talk ? TONE[p.talk.kind] : p.stage === 4 ? { tag: "Paying", tone: "moss" as const } : { tag: "On the way", tone: "moss" as const };
   const track = p.open ? [0, 1, 2, 3, 4] : [0, 1, 4];
-  const facts: [string, string][] = [...(p.firstOpen !== null ? [mins(p.firstOpen)] : []), [p.credits.now.toLocaleString("en-US"), `credits now, ${p.credits.spent.toLocaleString("en-US")} spent`], ...(p.facts ? [[p.facts.toLocaleString("en-US"), p.facts === 1 ? "fact added" : "facts added"] as [string, string]] : []), ...(p.invited ? [[String(p.invited.sent), `${p.invited.sent === 1 ? "invite" : "invites"} sent, ${p.invited.joined} joined`] as [string, string]] : []), ...(p.dealsMoved !== null ? [[String(p.dealsMoved), "steps in the pipeline"] as [string, string]] : [])];
+  const facts: [string, string][] = [...(p.firstOpen !== null ? [mins(p.firstOpen)] : []), [p.credits.now.toLocaleString("en-US"), `credits now, ${p.credits.spent.toLocaleString("en-US")} spent`], ...(p.facts ? [[p.facts.toLocaleString("en-US"), p.facts === 1 ? "fact added" : "facts added"] as [string, string]] : []), ...(p.dealsMoved !== null ? [[String(p.dealsMoved), "steps in the pipeline"] as [string, string]] : [])];
   const taken = stepsTaken(p, visits.list);
   const step = (k: DoneKey, at: string | null, yes: boolean, off = false) => (
     <li key={k} className={yes ? "a3-y" : ""}>
@@ -553,8 +554,9 @@ function PersonP({ id, now, steps }: { id: string; now: number; steps: boolean }
                 <ul className="a3-done">{taken.todo.map((k) => step(k, null, false))}</ul>
               </details>
             ) : null}
-            {p.open ? null : <What>{`${f}'s pipeline, network and notes stay out of this list until Merlin may record their steps.`}</What>}
+            {p.open ? null : <What>{`${f}'s apps, connections, time in Merlin, pipeline, network and notes stay out of this list until Merlin may record their steps.`}</What>}
           </article>
+          <UsesCard visits={visits.list} now={now} />
         </div>
         <div className="a3-stack">
           <article className="a3-card a3-facts">
@@ -565,8 +567,14 @@ function PersonP({ id, now, steps }: { id: string; now: number; steps: boolean }
               </div>
             ))}
           </article>
+          <TimeCard time={visits.time} />
           <StuckCard id={p.id} visits={visits.list} now={now} />
+          <AppsCard apps={p.apps} />
         </div>
+      </section>
+      <section className="a3-c2">
+        <LinksCard p={p} by={by} now={now} />
+        <InvitedCard p={p} by={by} now={now} />
       </section>
       <PersonVisits id={p.id} visits={visits.list} error={visits.error} now={now} />
     </>
@@ -969,7 +977,7 @@ export function Portal3({ view, stats, slots: makeSlots }: { view: View; stats: 
     );
   else if (!c) body = error ? <Head title="Admin didn't open." line={error} /> : <p className="a3-mut" role="status">Loading the numbers</p>;
   else if (page === "people") body = <People {...c} seg={seg} setSeg={setSeg} q={q} setQ={setQ} focus={focus} />;
-  else if (page === "p") body = <PersonP id={arg} now={c.now} steps={!!data?.steps} />;
+  else if (page === "p") body = <PersonP id={arg} now={c.now} steps={!!data?.steps} by={c.by} />;
   else if (page === "v") body = <VisitPage pub={arg} visit={arg2} p={by.get(arg) ?? null} now={c.now} />;
   else if (page === "product" && data?.steps) body = <ProductPage by={by} product={product} set={setProduct} now={c.now} />;
   else if (page === "f" && data?.steps) body = <ProductPage by={by} product={product} set={setProduct} now={c.now} who={[arg, arg2]} />;

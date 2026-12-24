@@ -344,3 +344,4 @@ a.a3-fx:hover b { text-decoration: underline; }
   .a3-wk { gap: 4px; }
   .a3-prob .a3-faces { display: none; }
 }
+.a3-two { display: inline-flex; gap: 2px; }

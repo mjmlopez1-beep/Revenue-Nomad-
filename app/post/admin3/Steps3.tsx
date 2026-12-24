@@ -7,15 +7,14 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DoneKey, Person, PersonPage } from "@/lib/admin3";
-import { FEATURES, NEXT_WORDS, REASON_WORDS, cameWords, fixText, placeWords, problemOf, problemWords, stepWords, visitWords, type Problem, type Product, type StepRow, type Visit } from "@/lib/steps/words";
+import { FEATURES, NEXT_WORDS, REASON_WORDS, cameWords, fixText, placeWords, problemOf, problemWords, stepWords, usesOf, visitWords, type Problem, type Product, type StepRow, type Visit } from "@/lib/steps/words";
 import { Ic, type IconName } from "../ui3/icons";
 import { Bar, Chev, Face, Faces, Head, Line, PersonRow, Tab, What, asked, plural } from "./Portal3";
-import { clock, day, dayKey, dayName, daysBefore, stepsFrom } from "@/lib/steps/clock";
+import type { TimeIn } from "@/lib/steps/read";
+import { aboutWords, clock, day, dayKey, dayName, daysBefore, stepsFrom, visitTime, type Spent } from "@/lib/steps/clock";
 
-const long = (v: Pick<Visit, "from" | "to">) => {
-  const m = Math.round((Date.parse(v.to) - Date.parse(v.from)) / 60_000);
-  return m < 1 ? "Under a minute" : plural(m, "minute");
-};
+/** How long a visit was, by the same count as Time in Merlin. Nothing when it can't be told. */
+const long = (v: Visit) => ((ms) => (ms ? aboutWords(ms) : ""))(visitTime(v));
 const into = (from: string, at: string) => {
   const s = Math.max(0, Math.round((Date.parse(at) - Date.parse(from)) / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -24,17 +23,17 @@ const into = (from: string, at: string) => {
 /* ---------- one person ---------- */
 
 /** A person's visits. Null: not asked, or not here yet. */
-export function useVisits(id: string | null): { list: Visit[] | null; error: string | null } {
-  const [got, setGot] = useState<{ id: string; list: Visit[] | null; error: string | null } | null>(null);
+export function useVisits(id: string | null): { list: Visit[] | null; time: TimeIn | null; error: string | null } {
+  const [got, setGot] = useState<{ id: string; list: Visit[] | null; time: TimeIn | null; error: string | null } | null>(null);
   useEffect(() => {
     if (!id) return;
     let live = true;
-    asked<{ visits: Visit[] }>(`/api/admin/people?visits=${encodeURIComponent(id)}`).then((j) => live && setGot({ id, list: j.visits, error: null }), (e: Error) => live && setGot({ id, list: null, error: e.message }));
+    asked<{ visits: Visit[]; time: TimeIn | null }>(`/api/admin/people?visits=${encodeURIComponent(id)}`).then((j) => live && setGot({ id, list: j.visits, time: j.time, error: null }), (e: Error) => live && setGot({ id, list: null, time: null, error: e.message }));
     return () => {
       live = false;
     };
   }, [id]);
-  return got && got.id === id ? got : { list: null, error: null };
+  return got && got.id === id ? got : { list: null, time: null, error: null };
 }
 /** The same step many times over, once. */
 function packed(rows: StepRow[]): (StepRow & { n: number })[] {
@@ -47,14 +46,14 @@ function packed(rows: StepRow[]): (StepRow & { n: number })[] {
   return out;
 }
 /**
- * Steps taken, with what their visits add: the day they connected Google or LinkedIn (the member's own record keeps none), and one
+ * Steps taken, with what their visits add: the first day they connected Google or LinkedIn (Merlin saves only the latest), and one
  * they connected and have since taken away, which the visit still shows.
  */
 export function stepsTaken(p: Pick<PersonPage, "done" | "todo">, visits: Visit[] | null): { done: { key: DoneKey; at: string | null; off?: true }[]; todo: DoneKey[] } {
   const on = (whats: string[]) => (visits ?? []).flatMap((v) => v.rows).filter((r) => r.name === "connect" && r.data.result === "done" && whats.includes(String(r.data.what))).map((r) => r.at).sort()[0] ?? null;
   const at: Partial<Record<DoneKey, string | null>> = { google: on(["google"]), linkedin: on(["linkedin", "contacts_file"]) };
   return {
-    done: [...p.done.map((d) => ({ ...d, at: d.at ?? at[d.key] ?? null })), ...p.todo.filter((k) => at[k]).map((k) => ({ key: k, at: at[k]!, off: true as const }))],
+    done: [...p.done.map((d) => ({ ...d, at: [d.at, at[d.key]].filter((x) => !!x).sort()[0] ?? null })), ...p.todo.filter((k) => at[k]).map((k) => ({ key: k, at: at[k]!, off: true as const }))],
     todo: p.todo.filter((k) => !at[k]),
   };
 }
@@ -110,6 +109,53 @@ export function StuckCard({ id, visits, now }: { id: string; visits: Visit[] | n
     </>
   );
 }
+/** What is and isn't time in Merlin. */
+const COUNTS = "Counts the time between one step and the next, up to 5 minutes each. A tab left open adds nothing past that. A visit with one step has no length to count. Time in Claude or ChatGPT isn't counted. Days are New York's, and a visit past midnight counts on the day it started.";
+/** "About 24 minutes", or why there is no number. Never 0 minutes. */
+const spent = (ms: number | null) => (ms === null ? "No visit" : ms ? aboutWords(ms) : "Too short to tell");
+const headline = (t: Spent, who: string) => (t.week ? `${who}${aboutWords(t.week).toLowerCase()} this week.` : t.month ? `${who}${aboutWords(t.month).toLowerCase()} this month.` : null);
+/** One person's time in Merlin. */
+export function TimeCard({ time }: { time: TimeIn | null }) {
+  if (!time?.since) return null;
+  return (
+    <article className="a3-card" data-a3-time>
+      <Tab tone="moss">Time in Merlin</Tab>
+      <ul className="a3-list">
+        <Line title="Today" sub={spent(time.today)} />
+        <Line title="This week" sub={spent(time.week)} />
+        <Line title="This month" sub={spent(time.month)} />
+        <Line title={`Since ${day(time.since)}`} sub={spent(time.all ?? 0)} />
+      </ul>
+      <What>{COUNTS}</What>
+    </article>
+  );
+}
+const visitsN = (n: number) => plural(n, "visit");
+/** The parts of Merlin they used, and the ones they only opened. */
+export function UsesCard({ visits, now }: { visits: Visit[] | null; now: number }) {
+  if (!visits?.length) return null;
+  const { uses, never } = usesOf(visits);
+  if (!uses.length) return null;
+  const used = uses.filter((u) => u.used).length;
+  const last = (iso: string) => `last ${dayName(iso, now).replace(/^(Today|Yesterday)$/, (w) => w.toLowerCase())}`;
+  const row = (u: (typeof uses)[number]) => (
+    <Line key={u.key} icon={u.icon as IconName} title={u.title} sub={`${[u.used ? `Used in ${visitsN(u.used)}` : "", u.opened ? `${u.used ? "opened" : "Only opened,"} in ${visitsN(u.opened)}` : ""].filter(Boolean).join(", ")}, ${last(u.last)}`} />
+  );
+  return (
+    <article className="a3-card" data-a3-uses>
+      <Tab tone="moss">What they use</Tab>
+      <h2>{used ? `Used ${plural(used, "part")} of Merlin, opened ${uses.filter((u) => u.opened).length}.` : `Opened ${plural(uses.length, "part")} of Merlin, used none yet.`}</h2>
+      <ul className="a3-list">{uses.slice(0, 6).map(row)}</ul>
+      {uses.length > 6 ? (
+        <details className="a3-what">
+          <summary>{`${uses.length - 6} more`}</summary>
+          <ul className="a3-list">{uses.slice(6).map(row)}</ul>
+        </details>
+      ) : null}
+      <What>{`Used: did something there, like moving a deal. Opened: looked at the page. Counts the last 180 days.${never.length ? ` Never opened: ${never.join(", ")}.` : ""}`}</What>
+    </article>
+  );
+}
 const SHOWN = 10;
 export function PersonVisits({ id, visits, error, now }: { id: string; visits: Visit[] | null; error: string | null; now: number }) {
   const [more, setMore] = useState(SHOWN);
@@ -129,7 +175,7 @@ export function PersonVisits({ id, visits, error, now }: { id: string; visits: V
                 <a className="a3-row a3-vr" href={`#/v/${id}/${v.id}`} data-a3-visit={v.id}>
                   <span>
                     <b>{`${dayName(v.from, now)}, ${clock(v.from)}`}</b>
-                    <span className="a3-mut">{v.rows.length ? long(v) : ""}</span>
+                    <span className="a3-mut">{long(v)}</span>
                   </span>
                   <span>
                     <b>{visitWords(v)}</b>
@@ -174,7 +220,7 @@ export function VisitPage({ pub, visit, p, now }: { pub: string; visit: string; 
           {p.name}
         </a>
       ) : null}
-      <Head title={visitWords(v)} line={[`${dayName(v.from, now)}, ${clock(v.from)}`, v.rows.length ? long(v) : "", cameWords(v)].filter(Boolean).join(". ") + "."} />
+      <Head title={visitWords(v)} line={[`${dayName(v.from, now)}, ${clock(v.from)}`, long(v), cameWords(v)].filter(Boolean).join(". ") + "."} />
       {rows.length ? <article className="a3-card">
         <ol className="a3-tl" data-a3-timeline>
           {rows.map((r, i) => {
@@ -216,6 +262,7 @@ const LEVELS = [["found", "Found"], ["tried", "Tried"], ["again", "Used again"]]
 const seen = (ids: string[], by: Map<string, Person>) => ids.map((x) => by.get(x)).filter((p): p is Person => !!p);
 /** The people behind one of its numbers: a feature's level, a page only opened, a fact step. */
 function behind(d: Product, [k, level]: [string, string]): { title: string; ids: string[] } | null {
+  if (k === "time") return { title: "Time in Merlin this week", ids: d.time.who.map((x) => x.id) };
   const f = d.features.find((x) => x.key === k);
   const l = LEVELS.find((x) => x[0] === level);
   if (f && l) return { title: `${l[1]} ${FEATURES.find((x) => x.key === k)!.title}`, ids: f[l[0]] };
@@ -248,7 +295,7 @@ export function ProductPage({ by, product: d, set, now, who }: { by: Map<string,
           </div>
           <ul className="a3-list a3-people">
             {list.map((p) => (
-              <PersonRow key={p.id} p={p} now={now} />
+              <PersonRow key={p.id} p={p} now={now} line={who[0] === "time" ? spent(d.time.who.find((x) => x.id === p.id)?.ms ?? 0) : undefined} />
             ))}
           </ul>
         </div>
@@ -312,6 +359,18 @@ export function ProductPage({ by, product: d, set, now, who }: { by: Map<string,
         </div>
         <What>Found: opened its page, or did something with it from another page. Tried: did something with it. Used again: did something on two or more days.</What>
       </article>
+      {d.time.month !== null ? (
+        <article className="a3-card" data-a3-time>
+          <Tab tone="moss">Time in Merlin</Tab>
+          <h2>{headline(d.time, "Everyone together: ") ?? "Visits this month were too short to tell."}</h2>
+          <ul className="a3-list">
+            <Line title="Today" sub={spent(d.time.today)} />
+            <Line href={d.time.who.length ? "#/f/time/week" : undefined} title="This week" sub={spent(d.time.week)} n={d.time.who.length || undefined} />
+            <Line title="This month" sub={spent(d.time.month)} />
+          </ul>
+          <What>{COUNTS}</What>
+        </article>
+      ) : null}
       {d.problems.length ? (
         <>
           <div className="a3-sh">

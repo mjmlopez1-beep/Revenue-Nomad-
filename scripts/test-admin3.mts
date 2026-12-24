@@ -157,6 +157,32 @@ try {
   const pid = F.a.people[0].id;
   check("one person's page, and a plain line for someone who isn't there", (await get("tok-owner", `?id=${encodeURIComponent(pid)}`)).j.person?.id === pid && (await get("tok-owner", "?id=nobody")).status === 400);
 
+  /* what one person has: apps, connections, invites */
+  const has = told([0, 1, 2]);
+  const link = (a: number, b: number) => ({ by: `mem_p${a}`, to: `mem_p${b}`, at: ago(9), yes: ago(8) });
+  Object.assign(has, {
+    signins: undefined,
+    network: { ...has.network, mem_p1: { google: { connectedAt: ago(30), status: "ok" } }, mem_p2: { google: { connectedAt: ago(30), status: "reconnect", goneAt: ago(2) } } },
+    paths: { mem_p1: { linkedin: { at: ago(12), rows: [{ name: "Private Contact" }], skipped: 0 } } },
+    integrations: { members: { mem_p1: { slack: { kind: "slack", url: "https://hooks.example.com/secret", addedAt: ago(5) }, alerts: {}, lastSent: {}, pending: {} } }, stats: { sent: {}, failed: 0, connects: 0, removes: 0 } },
+    granola: { mem_p1: { connectedAt: ago(4), badAt: ago(1) } },
+    connector: { clients: [], alerts: {}, grants: [{ id: "g1", memberId: "mem_p1", clientId: "x", clientName: "Claude", resource: null, scope: "", createdAt: ago(3), lastUsedAt: ago(1), access: [], refresh: { hash: "h", exp: ago(-9) } }, { id: "g2", memberId: "mem_p1", clientId: "y", clientName: "ChatGPT", resource: null, scope: "", createdAt: ago(80), lastUsedAt: ago(70), access: [], refresh: { hash: "h", exp: ago(9) } }] },
+    peers: { passes: [{ id: "ps", by: "mem_p1", to: "mem_p7", at: ago(3) }], invites: [], teams: [] },
+  });
+  for (const m of has.members) delete (m as { referredBy?: string }).referredBy;
+  Object.assign(has.grow!, { connects: [link(1, 2), link(5, 1), { ...link(1, 8), yes: undefined }], pairs: [{ a: "mem_p1", b: "mem_p9", at: ago(4), files: true }], invites: [{ id: "i1", by: "mem_p1", to: "hashed", name: "Rae Outside", email: "rae@merlin-people.co", src: "one", at: ago(6), path: "/", sent: ago(6) }, { id: "i2", by: "mem_p1", to: "hashed2", src: "one", at: ago(20), path: "/", joined: "mem_p6", joinedAt: ago(15) }, { id: "i3", by: "mem_p3", to: "hashed3", src: "one", at: ago(6), path: "/" }] });
+  const HAS = await count(has);
+  const pg1 = HAS.page(t.tableInternals.pubId("mem_p1"))!;
+  const pubN = (i: number) => t.tableInternals.pubId(`mem_p${i}`);
+  const app = (p: typeof pg1, k: string) => p.apps!.find((x) => x.key === k)!;
+  check("connected apps come from what is saved, with the day, and one that stopped says so", pg1.apps!.length === 7 && app(pg1, "google").on && app(pg1, "google").at === ago(30) && app(pg1, "linkedin").at === ago(12) && !app(pg1, "csv").on && app(pg1, "slack").at === ago(5) && !app(pg1, "granola").on && !!app(pg1, "granola").broken && !app(pg1, "clay").on && app(pg1, "agent").at === ago(3) && app(pg1, "agent").brands!.join() === "claude" && !!app(HAS.page(pubN(2))!, "google").broken, pg1.apps);
+  check("connected with: Connect said yes to, and joined from an invite; no contact, no passed lead, no open request; unnamed while the other may not be", pg1.links!.named.map((x) => x.id).join() === [pubN(2), pubN(6)].join() && pg1.links!.more === 1 && !JSON.stringify(pg1.links).includes(pubN(5)) && HAS.page(pubN(2))!.links!.named[0]?.id === pubN(1), pg1.links);
+  check("invited: what Every invite says, only theirs", pg1.invites.length === 2 && pg1.invites[0].to === "Rae Outside (rae@merlin-people.co)" && pg1.invites[0].status === "Sent" && pg1.invites[1].joined === pubN(6) && JSON.stringify(pg1.invites.map((x) => [x.to, x.how, x.status])) === JSON.stringify(P.inviteLogOf(seedNow, has, new Set()).filter((x) => x.byId === pubN(1)).map((x) => [x.to, x.how, x.status])), pg1.invites);
+  check("nothing from inside an app is on the page", !/Private Contact|hooks\.example|hashed|"h"/.test(JSON.stringify(pg1)));
+  const shutOf = async (more: object) => { const x = structuredClone(has) as S; Object.assign(x.grow!, more); return (await count(x)).page(pubN(1))!; };
+  const [offNow, untold] = [await shutOf({ steps: { off: { mem_p1: ago(0) } } }), await shutOf({ agreed: {} })];
+  check("their switch off, or not told yet: no apps and no connections, for them or on anyone else's page by name", [offNow, untold].every((x) => x.apps === null && x.links === null && x.invites.length === 2) && !(await count(Object.assign(structuredClone(has), { grow: { ...has.grow!, steps: { off: { mem_p1: ago(0) } } } }) as S)).page(pubN(2))!.links!.named.length);
+
   /* nothing the old portal had is lost */
   const React = await import("react");
   (globalThis as { React?: unknown }).React = React;

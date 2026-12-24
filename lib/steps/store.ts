@@ -9,6 +9,7 @@
  * WHAT. Only what lib/steps/spec.ts lists. Never in State, the mirror, the backup download or a member's page.
  * HOW. noteStep puts a row in memory and returns: no request waits for Postgres, a slow one or a dead one. Rows are written
  * together every 5 seconds or at 200. Past 5,000 waiting, or when Postgres does not answer, rows are dropped and counted.
+ * TIME. As rows become weekly totals, the time between them (lib/steps/clock.ts visitTime) becomes one too: `time`, in seconds.
  * GONE. The switch off, or the account closed, deletes that member's rows in both tables at once (wipeSteps). What Postgres
  * being away kept is deleted by the sweep (sweepSteps, the scheduler's look): it goes by the state, so no delete is ever lost,
  * and it runs with RN_EVENTS off too once anything was ever stored (the mark file).
@@ -20,6 +21,8 @@ import { DATA_DIR, loadSeed, loadState, memberForToken, testAccountIds, type Sta
 import { recordsNow, stepsKeptFrom } from "../policy/steps";
 import { inWorker } from "../worker/role";
 import { APPS, VISIT_QUIET_MS, VISIT_RE, cleanStep, weekWord, type Step } from "./spec";
+import { STRETCH_MS } from "./clock";
+import { DEFAULT_TZ } from "../cadence/core";
 import { stepsOn } from "./env";
 
 export const STEPS_FLUSH_MS = 5_000;
@@ -242,9 +245,15 @@ export async function sweepSteps(nowMs = Date.now(), everyMs = SWEEP_MS): Promis
         );
       // One statement: a step is a row or part of a total, never both and never neither.
       await p.query(
-        `WITH old AS (DELETE FROM steps WHERE at < to_timestamp($1 / 1000.0) RETURNING at, member, name, place, word)
+        // A row takes the stretch to the next one with it, that one kept or not: no stretch is counted twice or lost.
+        `WITH old AS (DELETE FROM steps WHERE at < to_timestamp($1 / 1000.0) RETURNING at, member, name, place, word),
+         g AS (SELECT member, at, lead(at) OVER w - at AS gap, lead(name) OVER w AS nxt FROM steps
+           WHERE app <> 'connector' AND at < to_timestamp($1 / 1000.0) + ${VISIT_QUIET_MS} * interval '1 millisecond' WINDOW w AS (PARTITION BY member ORDER BY at, id)),
+         spent AS (SELECT member, date_trunc('week', at AT TIME ZONE '${DEFAULT_TZ}')::date AS week, round(extract(epoch FROM sum(least(gap, ${STRETCH_MS} * interval '1 millisecond'))))::int AS n
+           FROM g WHERE at < to_timestamp($1 / 1000.0) AND nxt <> 'session_start' AND gap <= ${VISIT_QUIET_MS} * interval '1 millisecond' GROUP BY 1, 2)
          INSERT INTO step_weeks (member, week, name, place, word, n)
          SELECT member, date_trunc('week', at AT TIME ZONE 'UTC')::date, name, place, word, count(*) FROM old GROUP BY 1, 2, 3, 4, 5
+         UNION ALL SELECT member, week, 'time', '', 'seconds', n FROM spent WHERE n > 0
          ON CONFLICT (member, week, name, place, word) DO UPDATE SET n = step_weeks.n + excluded.n`,
         [nowMs - STEPS_KEEP_DAYS * DAY],
       );

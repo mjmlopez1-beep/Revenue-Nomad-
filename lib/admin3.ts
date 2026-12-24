@@ -15,10 +15,12 @@
 import { DONE_WORDS, betaWords } from "@/app/post/admin3/words";
 import { avIndexOk, avatarIndex } from "./avatar";
 import { planLabel, type MemberPlan } from "./adminMembers";
-import { NOT_ADMIN_PORTAL, advanceTimes, portalFor, sendsOf, weekStart, type AttentionKind, type PortalReport } from "./adminPortal";
+import { NOT_ADMIN_PORTAL, advanceTimes, everyInvite, portalFor, sendsOf, weekStart, type AttentionKind, type PortalReport } from "./adminPortal";
 import { namedStepsOk } from "./adminPromise";
 import { openedMembers } from "./funnel";
 import { nyWall } from "./nyTime";
+import { appOf } from "./mcp/oauth";
+import { linksFor } from "./paths/links";
 import { lastVisitAt, type Span } from "./steps/clock";
 import { newestVisits } from "./steps/read";
 import { ActionError, countsAsAdded, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, metricsState, testAccountIds, tableInternals as T, type Member, type Seed, type State } from "./table";
@@ -63,7 +65,16 @@ export interface Person {
   talk: { kind: AttentionKind | "new"; why: string } | null;
   src: string;
 }
+/** An app or a file they can connect, from what Merlin has saved. `at`: when, where that is kept. */
+export interface AppOn { key: "google" | "linkedin" | "csv" | "slack" | "granola" | "clay" | "agent"; on: boolean; at: string | null; /** Was connected and has stopped working. */ broken?: true; /** Which of the two, when it is known. */ brands?: ("claude" | "chatgpt")[] }
+/** One invite they sent: what Admin's "Every invite" says of it, nothing more. */
+export interface InviteLine { at: string; to: string; how: string; status: string; /** The member they became, when that member is counted here. */ joined: string | null }
 export interface PersonPage extends Person {
+  /** Null until their steps may show by name. */
+  apps: AppOn[] | null;
+  /** Members they are connected with on Merlin: said yes to Connect, or joined from an invite. Never a contact, never a passed lead. `more`: those not named yet. Null until their steps may show. */
+  links: { named: { id: string; at: string }[]; more: number } | null;
+  invites: InviteLine[];
   email: string | null;
   /** Who invited them, when a counted member did. */
   by: { id: string; name: string } | null;
@@ -115,6 +126,27 @@ export const countFor = (n: number, of: number): number | null => (of >= GROUP_M
 const at = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN);
 const first = (list: (string | undefined | null)[]): string | null => list.filter((x): x is string => !!x && Number.isFinite(at(x))).sort()[0] ?? null;
 
+/** What they connected, as Merlin has it saved now. Names, tokens and what is in each stay where they are. */
+export function appsOf(state: State, id: string, nowMs: number): AppOn[] {
+  const s = state as State & { paths?: Record<string, { linkedin?: { at?: string }; csv?: { at?: string } }>; granola?: Record<string, { connectedAt?: string; badAt?: string }>; clay?: Record<string, { connectedAt?: string; badAt?: string }> };
+  const row = (key: AppOn["key"], x: { at?: string; bad?: unknown } | null | undefined, more: Partial<AppOn> = {}): AppOn => ({ key, on: !!x && !x.bad, at: x?.at ?? null, ...(x?.bad ? { broken: true as const } : {}), ...more });
+  const g = [s.network?.[id]?.google, s.network?.[id]?.gmail].filter((x) => !!x);
+  const ok = g.filter((x) => x.status !== "reconnect");
+  const slack = s.integrations?.members?.[id]?.slack;
+  const [gr, cl, files] = [s.granola?.[id], s.clay?.[id], s.paths?.[id]];
+  const grants = (s.connector?.grants ?? []).filter((x) => x.memberId === id && Date.parse(x.refresh.exp) > nowMs);
+  const brands = [...new Set(grants.map((x) => appOf(x, s.connector!.clients.find((c) => c.id === x.clientId))).filter((x) => !!x))].sort().reverse();
+  return [
+    row("google", g.length ? { at: first((ok.length ? ok : g).map((x) => x.connectedAt)) ?? undefined, bad: !ok.length } : null),
+    row("linkedin", files?.linkedin),
+    row("csv", files?.csv),
+    row("slack", slack && { at: slack.addedAt, bad: slack.broken }),
+    row("granola", gr && { at: gr.connectedAt, bad: gr.badAt }),
+    row("clay", cl && { at: cl.connectedAt, bad: cl.badAt }),
+    row("agent", grants.length ? { at: first(grants.map((x) => x.createdAt)) ?? undefined } : null, brands.length ? { brands } : {}),
+  ];
+}
+
 type Did = Partial<Record<DoneKey, string | true>>;
 /** Everything a member did, with its first date when one is kept. For this file alone: what leaves it goes by isPriv. */
 function didOf(s: State, id: string, email: string | null | undefined, byMember: { fact: Map<string, string>; spent: Map<string, string>; opened: Set<string> }): Did {
@@ -129,8 +161,10 @@ function didOf(s: State, id: string, email: string | null | undefined, byMember:
   put("open", byMember.opened.has(id), s.firstOpen?.[id]);
   put("save", deals.length, first(deals.map((e) => e.createdAt)));
   put("warm", st.explored);
-  put("google", st.google);
-  put("linkedin", st.linkedin);
+  const apps = appsOf(s, id, 0);
+  const since = (...keys: AppOn["key"][]) => first(apps.filter((x) => keys.includes(x.key)).map((x) => x.at));
+  put("google", st.google, since("google"));
+  put("linkedin", st.linkedin, since("linkedin", "csv"));
   put("invite", st.invite, first([...(s.grow?.invites ?? []), ...(s.peers?.invites ?? []), ...(s.seatInvites ?? [])].filter((x) => x.by === id).map((x) => x.at)));
   put("fact", byMember.fact.has(id), byMember.fact.get(id));
   put("credits", byMember.spent.has(id), byMember.spent.get(id));
@@ -332,9 +366,15 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     const c = credit.get(x.m.id) ?? { earned: 0, spent: 0 };
     const sent = sendsOf(s).filter((v) => v.by === x.m.id);
     const o = at(s.firstOpen?.[x.m.id]) - at(x.joined);
+    const links = x.open ? [...linksFor(seed as Seed, state, x.m, ["asked", "invited"])].map(([id, l]) => ({ row: byPub.get(T.pubId(id)), l })).filter((v) => !!v.row) : [];
+    // Who joined from whose invite was always Admin's to see. Any other connection is named only when both may be.
+    const named = links.filter((v) => v.row!.open || v.l.why === "invited").map((v) => ({ id: v.row!.p.id, at: v.l.since })).sort((a, b) => b.at.localeCompare(a.at));
     return {
       ...x.p,
       email: x.m.email ?? null,
+      apps: x.open ? appsOf(state, x.m.id, nowMs) : null,
+      links: x.open ? { named, more: links.length - named.length } : null,
+      invites: everyInvite(seed, state, tests, x.m.id).map((v) => ({ at: v.at, to: v.to, how: v.how, status: v.status, joined: v.joinedId && byPub.has(v.joinedId) ? v.joinedId : null })),
       by: inviter && !s.closures?.[inviter.id] && !tests.has(inviter.id) ? { id: T.pubId(inviter.id), name: s.profiles[inviter.id]?.displayName || inviter.name } : null,
       trialEnds: x.p.plan === "Trial" ? s.billing?.members[x.m.id]?.trialEndsAt ?? null : null,
       credits: { ...c, now: c.earned - c.spent },

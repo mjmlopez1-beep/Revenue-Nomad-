@@ -156,11 +156,42 @@ export const FEATURES = [
 export const JUST_OPENED = ["evidence", "proposals", "contracts", "documents", "alerts", "signals"] as const satisfies readonly Place[];
 export type Level = "found" | "tried" | "again";
 
+/** A part of Merlin one person touched: in how many visits they opened its page, in how many they did something with it, and when last. */
+export interface Use { key: string; title: string; icon: string; opened: number; used: number; last: string }
+/** Every part, for one person's page: the features, the pages only opened, and Workflows. */
+const PARTS: readonly { key: string; title: string; icon: string; pages: readonly string[]; does: readonly string[] }[] = [
+  ...FEATURES,
+  { key: "workflows", title: "Workflows", icon: "bolt", pages: ["workflows"], does: ["make_workflow"] },
+  ...JUST_OPENED.map((p) => ({ key: p, title: PLACE_WORDS[p], icon: "eye", pages: [p], does: [] })),
+];
+/** The word a step counts under as using a part: what readProduct (read.ts) counts too. */
+const doing = (r: StepRow): string => (r.name === "did" && r.data.ok === true ? String(r.data.action) : r.name === "set_aside" ? `aside_${r.data.from}` : r.name === "connect" && r.data.result === "done" ? `connect_${r.data.what}` : "");
+/** What they use, most used first, and the parts they never opened. */
+export function usesOf(visits: readonly Visit[]): { uses: Use[]; never: string[] } {
+  const uses: Use[] = [];
+  const never: string[] = [];
+  for (const p of PARTS) {
+    const u: Use = { key: p.key, title: p.title, icon: p.icon, opened: 0, used: 0, last: "" };
+    for (const v of visits) {
+      const pages = v.rows.filter((r) => r.name === "page" && p.pages.includes(r.place));
+      const does = v.rows.filter((r) => p.does.includes(doing(r)));
+      if (pages.length) u.opened++;
+      if (does.length) u.used++;
+      for (const r of [...pages, ...does]) if (r.at > u.last) u.last = r.at;
+    }
+    if (u.last) uses.push(u);
+    else never.push(p.title);
+  }
+  return { uses: uses.sort((a, b) => b.used - a.used || b.opened - a.opened || b.last.localeCompare(a.last)), never };
+}
+
 export interface Product {
   /** The first step counted, and how many people's steps are recorded, of everyone. */
   since: string | null;
   of: { recorded: number; all: number };
   /** Public ids. */
+  /** Time in Merlin of everyone counted, and who spent it this week, most first. */
+  time: { today: number | null; week: number | null; month: number | null; who: { id: string; ms: number }[] };
   features: { key: string; found: string[]; tried: string[]; again: string[] }[];
   opened: { place: string; who: string[] }[];
   problems: { key: string; who: string[]; times: number; back: string | null }[];

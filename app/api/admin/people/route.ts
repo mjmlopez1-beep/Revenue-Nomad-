@@ -4,7 +4,7 @@ import { NOT_ADMIN_PORTAL } from "@/lib/adminPortal";
 import { admin3On, peopleFor, personFor } from "@/lib/admin3";
 import { bodyOf } from "@/lib/ownKeys";
 import { limited } from "@/lib/rateLimit";
-import { problemFor, productFor, setFixed, stepsSince, visitsFor } from "@/lib/steps/read";
+import { problemFor, productFor, setFixed, stepsSince, timeFor, visitsFor } from "@/lib/steps/read";
 import { ActionError, health, isAdmin, memberForToken } from "@/lib/table";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +39,7 @@ const steps = async <T,>(ask: Promise<T>): Promise<T> =>
  *
  * GET               everyone and every count, whether the site, saved data and the disk answer, and since when steps are on file.
  * GET ?id=<id>      one person's page.
- * GET ?visits=<id>  their visits (lib/steps/read.ts). Empty while their steps may not be seen.
+ * GET ?visits=<id>  their visits and time in Merlin (lib/steps/read.ts). Empty while their steps may not be seen.
  * GET ?product=1    the Product page.
  * GET ?problem=<k>  one problem on it.
  * POST { problem, fixed: true | false }  mark it fixed, or not.
@@ -52,7 +52,10 @@ export const GET = guarded(async (req: NextRequest) => {
     const id = q.get("id");
     if (id) return NextResponse.json({ person: await personFor(g.token, id) }, { headers: NO_STORE });
     const visits = q.get("visits");
-    if (visits) return NextResponse.json({ visits: await steps(visitsFor(visits)) }, { headers: NO_STORE });
+    if (visits) {
+      const [list, time] = await steps(Promise.all([visitsFor(visits), timeFor(visits)]));
+      return NextResponse.json({ visits: list, time }, { headers: NO_STORE });
+    }
     if (q.get("product")) return NextResponse.json({ product: await steps(productFor()) }, { headers: NO_STORE });
     const problem = q.get("problem");
     if (problem) return NextResponse.json({ problem: await steps(problemFor(problem)) }, { headers: NO_STORE });
