@@ -88,6 +88,7 @@ Every push runs all the suites of `scripts/test-all.sh` there (`.github/workflow
 
 The two results are the ones to look at. `test` fails when any other job but production's did not pass, and when a suite is missing, ran twice, was skipped or cancelled.
 
+- A push that only saves work says `[skip ci]` in its newest commit's message, and runs nothing.
 - A newer push to an `agent-*` branch stops that branch's older run. A release's run is never stopped.
 - To run a failed job again, choose "Re-run failed jobs" on GitHub, never the one job: `test` failed with it and has to look again.
 - A release of a commit that already passed on its own branch runs nothing again. Both results name the run that proved it (`scripts/ci-proven.mjs`).
