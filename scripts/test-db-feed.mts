@@ -397,8 +397,8 @@ async function feed() {
   const mid = await one("SELECT syncing, version::text AS v FROM mirror_version");
   check("half way through a full resync Postgres says it holds no version whole", mid.syncing === true && Number(mid.v) === before);
   // Killed there.
-  await until(async () => (await one(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE application_name = 'merlin-mirror' AND wait_event_type = 'Lock'`)).n > 0, 20_000);
-  await db.query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'merlin-mirror' AND wait_event_type = 'Lock'`);
+  await until(async () => (await one(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND application_name = 'merlin-mirror' AND wait_event_type = 'Lock'`)).n > 0, 20_000);
+  await db.query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND application_name = 'merlin-mirror' AND wait_event_type = 'Lock'`);
   await lock.query("ROLLBACK");
   await lock.end();
   await caughtUp();
@@ -415,7 +415,7 @@ async function feed() {
   mirror.noteState(s);
   await mirror.whenHeld(V.versionOf(s)!, 10_000);
   check("NOTIFY: another process hears the version", (await until(() => heard.includes(V.versionOf(s)!), 5000)) && connects === 1, heard);
-  await db.query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'merlin-listen'`);
+  await db.query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND application_name = 'merlin-listen'`);
   check("a dropped LISTEN connects again and says so", await until(() => connects === 2, 10_000));
   await stop();
   before = await top();
