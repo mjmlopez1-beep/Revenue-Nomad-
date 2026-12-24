@@ -7520,6 +7520,38 @@ export function warmTables(uses?: ReadonlySet<Access>): Promise<void> {
     )
     .catch(() => {});
 }
+/**
+ * The parts already built, kept from running out while nobody asks (lib/warm.ts, every KEEP_TICK_MS). refreshShared runs only when a
+ * table is asked for, so after SHARED_KEEP_MS without one, or on a new UTC day, the next member in waited for a whole build: 3 to 6
+ * seconds in production, each time someone came back (Dec 24, 2026). A part whose state has moved on is brought up to it as well.
+ * What is served is as fresh as ever: this moves the building off the visitor, never the time a part may serve. How many it built.
+ */
+export async function keepParts(): Promise<number> {
+  let did = 0;
+  for (const st of [NOBODY_PARTS, OPEN_PARTS, ADMIN_PARTS]) {
+    // Nobody's plan needed it since the start: not built for its own sake.
+    if (!st.builds || st.refreshing || (st === OPEN_PARTS && !openPartsOn())) continue;
+    st.refreshing = true;
+    try {
+      await inSlot(async () => {
+        const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+        const nowMs = Date.now();
+        const newest = Math.max(st.cur?.at ?? 0, st.whole?.at ?? 0);
+        const old = nowMs - newest >= SHARED_REFRESH_MS || (st.whole ?? st.cur)?.day !== utcDay(nowMs);
+        if (!old && st.cur?.s === s) return;
+        if (old) await sharedPart(seed, s, true, st);
+        // The one just built is taken into use, on the state now.
+        await sharedPart(seed, await loadState(), false, st);
+        did++;
+      });
+    } catch {
+      /* the next table asked for builds it */
+    } finally {
+      st.refreshing = false;
+    }
+  }
+  return did;
+}
 /** For the checks: the shared parts built whole now, as the refresh every few minutes does. */
 export async function rebuildParts(): Promise<void> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -7596,7 +7628,8 @@ function sharedPart(seed: Seed, s: State, whole = false, st: PartStore = NOBODY_
       return { seed, s, at: prev.at, day, recs, stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts } };
     }
     st.builds++;
-    const v = await timed(`table.${st.label}:all`, () => (st === NOBODY_PARTS ? fullView(seed, s, who, false, null, false) : fullView(seed, s, who, false, null, false, false, null, "none")));
+    // ".behind": built again with nobody waiting for it (refreshShared, keepParts).
+    const v = await timed(`table.${st.label}${whole ? ".behind" : ""}:all`, () => (st === NOBODY_PARTS ? fullView(seed, s, who, false, null, false) : fullView(seed, s, who, false, null, false, false, null, "none")));
     const byPub = new Map(v.companies.map((c) => [c.id, c]));
     const recs = new Map<string, CompanyRec>();
     // The part in use before, whose records are kept where they read the same: what was made from each (its bytes, its
