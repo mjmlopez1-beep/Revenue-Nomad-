@@ -23,6 +23,8 @@ import { freshDrafts, sweepDrafts } from "./moneyDrafts";
 import { lookAt } from "./moneyLook";
 import { moneyPage } from "./moneyPage";
 import { renewalPlan } from "./moneyPlan";
+import { moneySowOn } from "./moneySow/flag";
+import { sowState } from "./moneySow/reads";
 import type { BookClient, BookTerm, MoneyAnswer, MoneyBook, MoneyOp, MoneyPage, MoneySource, MoneyTap, SourceClient, SourceDeal, SowState, Suggestion, TermInput } from "./moneyTypes";
 import { LOCKED, NO, SAY, START, planNote } from "./moneyWords";
 import { plainNote } from "./moveNote";
@@ -46,8 +48,8 @@ const TWICE_MS = 60_000;
 /** Suggestions said not to be clients: the newest this many. */
 const NOT_KEPT = 500;
 
-/** What reading SOWs adds to the page (lib/moneySow/store.ts sowState, only with RN_MONEY_SOW=1). Until it is in: nothing. */
-const sowOf = (_s: State, _memberId: string, _nowMs: number): SowState | undefined => undefined;
+/** What reading SOWs adds to the page. Nothing while RN_MONEY_SOW is off. */
+const sowOf = (s: State, memberId: string, nowMs: number): SowState | undefined => (moneySowOn() ? sowState(s, memberId, nowMs) : undefined);
 
 /** The member's own record, made when they have none. Only inside a change. */
 export const bookIn = (s: State, memberId: string): MoneyBook => ((s.money ??= {})[memberId] ??= { clients: [] });

@@ -100,6 +100,9 @@ export function fileText(doc: Doc & { edges?: DocLine[]; pagesKnown?: boolean })
   const open = [...raw.matchAll(/\[[^[\]\n]{0,200}\]/g)].map((m) => ({ at: m.index, end: m.index + m[0].length }));
   return { raw, text, blocks, lines, open, parts: partsOf(doc, text), pages: doc.pages, pagesKnown: doc.pagesKnown ?? false, title: doc.title };
 }
+/** Sentences sent on their own, by the member's Claude or ChatGPT, each a paragraph: there is no file and no page to point at. */
+export const quotesText = (quotes: readonly string[]): FileText =>
+  fileText({ lines: [...new Set(quotes.map((q) => q.replace(/\s+/g, " ").trim()).filter(Boolean))].map((text) => ({ text, page: 1, size: 11, bold: false, italic: false, first: true })), pages: 1, pagesKnown: false, edges: [], look: { fills: [], faces: [] }, title: "" });
 /** Not settled in the file: inside square brackets, or with brackets in it. */
 export const isOpen = (f: FileText, at: number, end: number): boolean => f.open.some((o) => o.at < end && o.end > at);
 
