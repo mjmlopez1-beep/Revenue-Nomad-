@@ -9,7 +9,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-const RELEASE = "00b23390f0cedcc111a66e3348f1cf40022aab1a";
+const RELEASE = "658ed6ff0837b7fc08f7a2b69526fc2957d7e2ce";
 const MINE = process.cwd(), REL = path.join(tmpdir(), "fr-release"), W = MINE;
 const sh = (cmd: string, args: string[], cwd = MINE) => {
   const r = spawnSync(cmd, args, { cwd, encoding: "utf8", env: { ...process.env, RN_BUILD_SKIP_TYPES: "1" }, maxBuffer: 1 << 28 });
@@ -48,7 +48,7 @@ const T0 = Date.now();
 const secs = () => `${Math.round((Date.now() - T0) / 1000)} s`;
 const norm = (h: string) => {
   const ids = new Map<string, string>();
-  return h.replace(new RegExp(`localhost:(${PORTS.join("|")})`, "g"), "HOST").replace(/\/_next\/static\/[^"'\s)&]+/g, "ASSET").replace(/(?:«[rR][^»]*»|:[rR][0-9a-zA-Z]+:|_[rR]_[0-9a-z]+_)/g, (x) => (ids.has(x) ? ids.get(x)! : (ids.set(x, `ID${ids.size}`), ids.get(x)!)));
+  return h.replace(/\bpl[0-9a-f]{16}\b/g, (x) => (ids.has(x) ? ids.get(x)! : (ids.set(x, `DEAL${ids.size}`), ids.get(x)!))).replace(new RegExp(`localhost:(${PORTS.join("|")})`, "g"), "HOST").replace(/\/_next\/static\/[^"'\s)&]+/g, "ASSET").replace(/(?:«[rR][^»]*»|:[rR][0-9a-zA-Z]+:|_[rR]_[0-9a-z]+_)/g, (x) => (ids.has(x) ? ids.get(x)! : (ids.set(x, `ID${ids.size}`), ids.get(x)!)));
 };
 /** Nothing loading, and the page the same for half a second. */
 async function settle(p: any) {
@@ -66,6 +66,8 @@ async function cap(p: any): Promise<Cap> {
   const [html, text, box] = await p.evaluate(() => {
     const c = document.body.cloneNode(true) as HTMLElement;
     c.querySelectorAll("script, link, style, noscript, template, next-route-announcer").forEach((x) => x.remove());
+    // The order of an element's attributes says only which was set last, not what they are.
+    for (const x of [c, ...c.querySelectorAll("*")]) { const a = [...x.attributes].map((y) => [y.name, y.value] as const).sort((p, q) => (p[0] < q[0] ? -1 : 1)); a.forEach(([n]) => x.removeAttribute(n)); a.forEach(([n, v]) => x.setAttribute(n, v)); }
     const box = [...document.body.querySelectorAll<HTMLElement>("*")].filter((x) => x.offsetParent && !["SCRIPT", "STYLE"].includes(x.tagName)).map((x) => { const r = x.getBoundingClientRect(), s = getComputedStyle(x); return [x.tagName, x.className && typeof x.className === "string" ? `.${x.className}` : "", Math.round(r.left * 10), Math.round(r.top * 10), Math.round(r.width * 10), Math.round(r.height * 10), s.color, s.backgroundColor, s.font, s.padding, s.margin, s.border, s.borderRadius, s.boxShadow, s.letterSpacing, s.textDecorationLine].join(" "); }).join("\n");
     return [c.outerHTML, document.body.innerText, box];
   });
