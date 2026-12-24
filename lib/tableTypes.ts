@@ -644,6 +644,8 @@ export interface Me {
   ui3Hidden?: string[];
   /** The one-screen Proposals is on (RN_PROPOSALS2, lib/proposals/flag.ts). Left out while it is off. */
   proposals2?: true;
+  /** Who's looking in Crystal Ball (RN_VISITORS, lib/visitors). Left out while it is off. */
+  visitors?: true;
   /** Workflows v2 is on for this member (RN_WORKFLOWS_V2, lib/workflows/v2mode.ts): /api/workflows2 answers. Left out while it is off. */
   wf2?: true;
   /**

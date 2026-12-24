@@ -226,6 +226,13 @@ export async function wrongCompany(member: string, website: string, nowMs = Date
   return true;
 }
 
+/** Undo of the above: they see it again. */
+export async function rightCompany(member: string, website: string): Promise<boolean> {
+  const r = await (await visitorsPool()).query("DELETE FROM visitor_wrong WHERE member = $1 AND company = $2", [member, hostOf(website) ?? ""]);
+  st.version++;
+  return !!r.rowCount;
+}
+
 /* ---------- who ---------- */
 /** The Revenue Nomad profile a member added to Merlin themselves, or null. */
 export function profileSlug(s: State, member: string): string | null {

@@ -153,7 +153,8 @@ export interface LookingView {
   /** Members may add their own website (RN_VISITORS_SITES). */
   sites: boolean;
 }
-export const siteLine = (origin: string, key: string): string => `<script async src="${origin}/api/visitors/script" data-site="${key}"></script>`;
+/** The line a website adds. `profiles`: revenuenomad.com's, where only a fractional's own page counts. */
+export const siteLine = (origin: string, key: string, profiles = false): string => `<script async src="${origin}/api/visitors/script" data-site="${key}"${profiles ? ' data-profiles="/operators/"' : ""}></script>`;
 /** What the screen draws (app/post/ui3/Looking.tsx). "At others" is the member's own function alone, when they have one. */
 export async function lookingView(me: Member, origin: string, nowMs = Date.now()): Promise<LookingView | null> {
   const f = await visitorFacts(me, nowMs);

@@ -25,7 +25,7 @@ import { crystalView, onCrystalView, setCrystalView, type CrystalView } from "./
 import dynamic from "next/dynamic";
 import { NO_SIGNALS_TODAY, RADAR_RANGES, freeCapWords, RANGE_RULE, STRENGTH_LEGEND, sigIsNew, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type TuneGroup } from "@/lib/radar/tune";
-import { takeOpenedActNow, useApp } from "../shell/pages";
+import { takeOpenedActNow, takeOpenedLook, useApp } from "../shell/pages";
 import { useCrystalClick } from "../CrystalOpen";
 import { kindLabel, sigLine, sigParts, sigShown, sigWhen, sourcesLine, strengthOf, todayOnly } from "../crystal/crystalModel";
 import { gapWords, leaderOfRec, whoLeadsAsk } from "@/lib/read/leaderStatus";
@@ -60,6 +60,7 @@ import { HiringNow, useRoleCount } from "../hiring/HiringNow";
 import "./crystal.css";
 
 const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait line="Loading lookalikes" shape="cards" /> });
+const Looking = dynamic(() => import("./Looking").then((m) => m.Looking), { ssr: false, loading: () => <Wait line="Loading who's looking" shape="cards" /> });
 const Legacy = dynamic(() => import("../crystal/CrystalBall").then((m) => m.CrystalBallPage), { ssr: false, loading: () => <Wait line="Reading your Crystal Ball" shape="list" /> });
 
 /** Each tab in a sentence, for its tooltip: what puts a company under it, and why it matters (signalWords.ts). */
@@ -87,9 +88,13 @@ export function Ui3Crystal() {
   const me = c.me;
   const fn = view?.function ?? me.function ?? null;
   const [table, setTable] = useState(tableMode);
-  const cview = useSyncExternalStore(onCrystalView, crystalView, () => "signals" as const);
+  const cview0 = useSyncExternalStore(onCrystalView, crystalView, () => "signals" as const);
+  const cview = cview0 === "looking" && !c.me.visitors ? "signals" : cview0;
+  // The app opened from a Slack post about a company looking (?p=radar&look=…).
+  const [look] = useState(() => (c.me.visitors ? takeOpenedLook() : null));
+  useEffect(() => void (look && setCrystalView("looking")), [look]);
   const likeCrumbs = [{ label: "Crystal Ball", href: "#", go: () => setCrystalView("signals") }];
-  useUi3Head(cview === "lookalikes" ? likeCrumbs : [], cview === "lookalikes" ? "Lookalikes" : table ? "Crystal Ball · Table and tuning" : "Crystal Ball");
+  useUi3Head(cview !== "signals" ? likeCrumbs : [], cview === "looking" ? "Who's looking" : cview === "lookalikes" ? "Lookalikes" : table ? "Crystal Ball · Table and tuning" : "Crystal Ball");
   useClayBack();
   const flip = (on: boolean) => ((tableMode = on), setTable(on));
 
@@ -161,7 +166,8 @@ export function Ui3Crystal() {
   const acts = useCoActs();
 
   // Lookalikes: Crystal Ball's second view, with the switch at its top.
-  if (cview === "lookalikes") return <Lookalikes onBack={() => setCrystalView("signals")} crumbs={likeCrumbs} head={<ViewSwitch on="lookalikes" />} />;
+  if (cview === "lookalikes") return <Lookalikes onBack={() => setCrystalView("signals")} crumbs={likeCrumbs} head={<ViewSwitch on="lookalikes" looking={!!c.me.visitors} />} />;
+  if (cview === "looking") return <Looking open={look} head={<ViewSwitch on="looking" looking />} />;
 
   if (table)
     return (
@@ -218,7 +224,7 @@ export function Ui3Crystal() {
   return (
     <PageShell template="list">
       <div className="u3-wrap">
-        <ViewSwitch on="signals" />
+        <ViewSwitch on="signals" looking={!!c.me.visitors} />
         <Band
           title="Crystal Ball"
           lede={
@@ -392,18 +398,23 @@ export function Ui3Crystal() {
   );
 }
 
-/** Crystal Ball's two views: the companies showing signals, and Lookalikes (companies like a client or any company picked). */
-function ViewSwitch({ on }: { on: CrystalView }) {
+/** Crystal Ball's views: the companies showing signals, Lookalikes (companies like a client or any company picked) and, while it is on, Who's looking. */
+function ViewSwitch({ on, looking }: { on: CrystalView; looking: boolean }) {
   return (
-    <div className="m-seg cb-views" role="group" aria-label="Crystal Ball view" data-crystal-views>
+    <div className={looking ? "cb-tabs" : "m-seg cb-views"} role="group" aria-label="Crystal Ball view" data-crystal-views>
       <button type="button" aria-pressed={on === "signals"} onClick={() => setCrystalView("signals")}>
-        <Ic n="trend" />
+        {looking ? null : <Ic n="trend" />}
         Signals
       </button>
       <button type="button" aria-pressed={on === "lookalikes"} onClick={() => setCrystalView("lookalikes")} data-crystal-lookalikes>
-        <Ic n="layers" />
+        {looking ? null : <Ic n="layers" />}
         Lookalikes
       </button>
+      {looking ? (
+        <button type="button" aria-pressed={on === "looking"} onClick={() => setCrystalView("looking")} data-crystal-looking>
+          Who&apos;s looking
+        </button>
+      ) : null}
     </div>
   );
 }

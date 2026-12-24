@@ -399,6 +399,15 @@ export const takeOpenedActNow = (): boolean => {
   actNowTaken = true;
   return new URLSearchParams(openedWith).get("actnow") === "1";
 };
+/** Who's looking (RN_VISITORS): the app opened from its Slack post, ?p=radar&look=<company> (or 1), &write=1 with the note open. Read once. */
+let lookTaken = false;
+export const takeOpenedLook = (): { id: string | null; write: boolean } | null => {
+  if (lookTaken) return null;
+  lookTaken = true;
+  const q = new URLSearchParams(openedWith);
+  const v = q.get("look");
+  return v ? { id: v === "1" ? null : v, write: q.get("write") === "1" } : null;
+};
 /** Is the rebuilt Contracts on (GET /api/contracts?probe=1)? Asked once a page load; anything but a yes is the old page. */
 let contracts2Probe: Promise<boolean> | null = null;
 let contracts2Known: boolean | null = null;

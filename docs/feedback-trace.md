@@ -139,3 +139,5 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 24 | Others see a company only after 3 different fractionals, and never whose pages | Owner's visitors decision | `scripts/test-visitors.mts` | `the third one tells every fractional of that function how many, and never whose pages` |
 | Dec 24 | A Slack alert the moment a company looks, at most one a company a day | Owner's visitors decision | `scripts/test-visitors.mts` | `the same company is told once a day` |
 | Dec 24 | A scorecard to judge the 30 day test by | Owner's visitors decision | `scripts/test-visitors.mts` | `the scorecard counts visits, why one named nobody, confirmed, unconfirmed and credits` |
+| Dec 24 | Merlin's next privacy words for this are drafted, and not live | Owner's visitors decision | `scripts/test-visitors.mts` | `Privacy 1.10 is a draft until its version is set in one place` |
+| Dec 24 | Wrong company? hides it for that member | Owner's visitors decision | `scripts/test-visitors.mts` | `Wrong company hides it for that member, and for them alone` |

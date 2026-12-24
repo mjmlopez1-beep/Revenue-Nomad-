@@ -138,6 +138,15 @@ check("a place works, waits for its line, or is off", C.placeStatus(true, NOW - 
   check("the line keeps nothing in the browser", !/cookie|localStorage|sessionStorage|indexedDB|referrer[^P]|userAgent/.test(visitorsScript("https://merlin.example.com")));
 }
 
+/* ---------- the policy, drafted ---------- */
+{
+  const P = await import("../lib/policy/visitors");
+  const { POLICY } = await import("../lib/policy/core");
+  const words = [P.VISITORS_PART.intro, ...P.VISITORS_PART.lines, P.VISITORS_PART.cookies, P.VISITORS_CHANGE, ...P.VISITORS_SERVICES.map((x) => x.gets)].join(" ");
+  check("Privacy 1.10 is a draft until its version is set in one place", !P.visitorsInPolicy() && POLICY.version === "1.9" && P.visitorsInPolicy("1.10") && !P.visitorsInPolicy("1.9"));
+  check("its words say the code's own numbers", words.includes("up to 30 days") && words.includes(`after ${C.VISITORS_KEEP_DAYS} days`) && words.includes(`${C.POOL_PEOPLE} or more fractionals`) && !/\u2014|\bAI\b/.test(words), words);
+}
+
 /* ---------- the server ---------- */
 const dbName = `visitors_${process.pid}_${Math.floor(performance.now())}`;
 const admin = new pg.Client({ connectionString: base });
@@ -316,7 +325,7 @@ try {
   await visit(A(1), "ana-asks", NOW + 29 * DAY);
   const at29 = askedOf(A(1));
   await visit(A(1), "ana-asks", NOW + 31 * DAY);
-  check("an answer is used for 30 days, then asked anew", at29 === firstAsk && askedOf(A(1)) === firstAsk + 1);
+  check("an answer is used for 30 days, then asked anew", S.ASK_AGAIN_DAYS === 30 && at29 === firstAsk && askedOf(A(1)) === firstAsk + 1);
   await S.flushVisitors();
   await db.query("DELETE FROM visitor_days WHERE day > $1::date", [T0]);
   await db.query("DELETE FROM visitor_days WHERE company LIKE 'examplemaker%'");
@@ -370,6 +379,8 @@ try {
   const placeA = s1.j.places.find((p: any) => p.kind === "website"); // eslint-disable-line @typescript-eslint/no-explicit-any
   check("on, any form of the website is taken, once, with its line to paste", placeA?.website === "anaasks.example" && placeA.status === "waiting" && placeA.line === `<script async src="https://merlin.example.com/api/visitors/script" data-site="${placeA.id}"></script>` && (await mine("tok-m_ana", { op: "site", website: "anaasks.example" })).j.places.length === 2);
   check("Revenue Nomad's site is nobody's own, and the limit of 3 is said", (await mine("tok-m_ana", { op: "site", website: "revenuenomad.com" })).status === 400 && (await mine("tok-m_ana", { op: "site", website: "two.example" })).status === 200 && (await mine("tok-m_ana", { op: "site", website: "three.example" })).status === 200 && (await mine("tok-m_ana", { op: "site", website: "four.example" })).j.error === `You can add up to ${C.SITES_MAX} websites.`);
+  check("Undo brings a company back", !!by((await mine("tok-m_ana", { op: "right", website: "fernhill.example" })).j, "Fernhill Data"));
+  await mine("tok-m_ana", { op: "wrong", website: "fernhill.example" });
   check("nobody turns another member's website off", (await mine("tok-m_ben", { op: "place", id: placeA.id, on: false })).status === 400);
   const own1 = (await S.siteByKey(placeA.id))!;
   for (const [d, page] of [[4, "home"], [2, "about"], [0, "pricing"]] as const) await S.noteVisit(own1, { key: own1.key, slug: "", page, zone: EASTERN }, A(6), NOW - d * DAY);
@@ -381,6 +392,10 @@ try {
   await S.flushVisitors();
   const card = (await S.visitorCounts(30, NOW)).find((d) => d.day === T0)!;
   check("the scorecard counts visits, why one named nobody, confirmed, unconfirmed and credits", card.visits > 10 && card.confirmed > 4 && card.unconfirmed === 1 && card.ruled.california === 1 && card.ruled.peer === 1 && card.credits === 25 && card.hits === 5, card);
+  const adminRoute = await import("../app/api/admin/visitors/route");
+  const adm = async (tok: string, more = "") => { const r = await adminRoute.GET(new NextRequest("https://merlin.example.com/api/admin/visitors", { headers: { cookie: `rn_table=${tok}${more}` } }), undefined as never); return { status: r.status, text: await r.text() }; };
+  const sc = await adm("tok-m_own");
+  check("the admin's scorecard holds counts and the site's line, and no company or member", sc.status === 200 && JSON.parse(sc.text).days.length > 0 && JSON.parse(sc.text).line.includes('data-profiles="/operators/"') && !/fernhill|larkspur|m_ana/.test(sc.text) && (await adm("tok-m_ana")).status === 403 && (await adm("tok-m_own", "; rn_as_member=1")).status === 403, sc);
   said.length = 0;
   await S.sayVisitorDay(NOW + DAY);
   await S.sayVisitorDay(NOW + DAY);

@@ -760,6 +760,8 @@ console.log("\nThe API's routes");
     "api/admin/members",
     // Pilot metrics (lib/table.ts adminMetrics): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
     "api/admin/metrics",
+    // Who's looking (lib/visitors, RN_VISITORS): an admin's cookie only, never as "See it as a member"; a day's counts only, 404 while off.
+    "api/admin/visitors",
     // The new admin pages (lib/admin3.ts, RN_ADMIN3): an admin's cookie only, never as "See it as a member"; read only, 404 while off.
     "api/admin/people",
     // The admin portal's numbers (lib/adminPortal.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.

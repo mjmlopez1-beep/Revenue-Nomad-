@@ -6,7 +6,7 @@ import { bodyOf } from "@/lib/ownKeys";
 import { memberForToken, type Member } from "@/lib/table";
 import { visitorsOn } from "@/lib/visitors/env";
 import { lookingView } from "@/lib/visitors/read";
-import { addWebsite, setPlace, wrongCompany } from "@/lib/visitors/store";
+import { addWebsite, rightCompany, setPlace, wrongCompany } from "@/lib/visitors/store";
 import { SITES_MAX } from "@/lib/visitors/core";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +28,7 @@ const answer = async (req: NextRequest, me: Member) => NextResponse.json(await l
  * GET                                  the companies, and the places Merlin looks.
  * POST { op: "place", id, on }         one of their places on or off.
  * POST { op: "wrong", website }        "Wrong company?": they don't see it again.
+ * POST { op: "right", website }        Undo of that.
  * POST { op: "site", website }         their own website (RN_VISITORS_SITES).
  * Each POST answers with the view as it is now.
  */
@@ -50,6 +51,8 @@ export const POST = guarded(async (req: NextRequest) => {
       if (!(await setPlace(me.id, b.id, b.on))) return err(AGAIN);
     } else if (b?.op === "wrong" && site) {
       if (!(await wrongCompany(me.id, site))) return err(AGAIN);
+    } else if (b?.op === "right" && site) {
+      if (!(await rightCompany(me.id, site))) return err(AGAIN);
     } else if (b?.op === "site") {
       const r = await addWebsite(me.id, site);
       if (!r.ok) return err(r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : "Type your own website, like yourname.com.");

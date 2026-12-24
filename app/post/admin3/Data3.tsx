@@ -10,12 +10,15 @@
  *
  * Nothing here is new to an admin: the same numbers and tools are in Controls, each on its page. Only dates Merlin holds.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FreshRow } from "@/lib/adminData";
 import type { PortalReport } from "@/lib/adminPortal";
 import { day, when as whenDay } from "@/lib/nyTime";
 import type { JobRow } from "@/lib/schedule";
 import type { AdminStats, View } from "@/lib/tableTypes";
+import { RULED_WORDS } from "@/lib/visitors/core";
+import type { VisitorDayCounts } from "@/lib/visitors/store";
+import { copyText } from "../hooks";
 import { RunAsk, SENDS, nextText, useJobs, when } from "../AdminJobs";
 import { Review } from "../Credits";
 import { Ic, type IconName } from "../ui3/icons";
@@ -192,6 +195,42 @@ export function Full({ d }: { d: PortalReport["data"] }) {
   );
 }
 
+type Counts = { days: VisitorDayCounts[]; limits: { day: number; month: number }; line: string | null };
+/** Who's looking (RN_VISITORS): the 30 day test's scorecard, counts for everyone together (GET /api/admin/visitors). */
+export function LookingCard({ d }: { d: Counts }) {
+  const sum = (f: (x: VisitorDayCounts) => number) => d.days.reduce((t, x) => t + f(x), 0);
+  const [visits, confirmed, unconfirmed, credits] = [sum((x) => x.visits), sum((x) => x.confirmed), sum((x) => x.unconfirmed), sum((x) => x.credits)];
+  const ruled = (Object.keys(RULED_WORDS) as (keyof typeof RULED_WORDS)[]).map((k) => ({ k, n: sum((x) => x.ruled[k] ?? 0) })).filter((x) => x.n).sort((a, b) => b.n - a.n);
+  const num = (n: number) => n.toLocaleString("en-US");
+  return (
+    <article className="a3-card" data-a3-looking>
+      <Tab tone="moss">Who&apos;s looking</Tab>
+      <h2>{visits ? `${num(confirmed)} of ${plural(visits, "visit", "visits")} named a company in 30 days.` : "No visit has reached Merlin in 30 days."}</h2>
+      <ul className="a3-list">
+        <Line icon="building" title="Company confirmed" n={num(confirmed)} />
+        <Line icon="search" title="Company unconfirmed" sub="Never shown to a member" n={num(unconfirmed)} />
+        {ruled.map((x) => (
+          <Line key={x.k} icon="x" title={RULED_WORDS[x.k]} n={num(x.n)} />
+        ))}
+        <Line icon="coin" title="Firecrawl credits" sub={`Stops at ${d.limits.day} paid answers a day, ${d.limits.month} a month`} n={num(credits)} />
+      </ul>
+      {d.line ? (
+        <div className="a3-acts">
+          <button type="button" className="a3-btn" onClick={() => void copyText(d.line!)}>
+            Copy revenuenomad.com&apos;s line
+          </button>
+        </div>
+      ) : null}
+      <What>A company is confirmed when its own network, or two sources, say so. The line goes just before the end of the head on every page of revenuenomad.com.</What>
+    </article>
+  );
+}
+function Looking() {
+  const [d, setD] = useState<Counts | null>(null);
+  useEffect(() => void fetch("/api/admin/visitors", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then(setD).catch(() => {}), []);
+  return d ? <LookingCard d={d} /> : null;
+}
+
 export function Data({ view, stats, report, refresh }: { view: View; stats: AdminStats; report: PortalReport | null; refresh: () => Promise<void> }) {
   const { panel, failed, busy, run } = useJobs(refresh);
   const now = Date.now();
@@ -204,6 +243,7 @@ export function Data({ view, stats, report, refresh }: { view: View; stats: Admi
       </section>
       {panel ? <Jobs jobs={panel.jobs} timerOn={panel.timer.on} busy={busy} run={(r) => void run(r)} /> : null}
       {report ? <Full d={report.data} /> : null}
+      {view.me?.visitors ? <Looking /> : null}
     </>
   );
 }
