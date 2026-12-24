@@ -168,8 +168,9 @@ async function main() {
         const whole = flat(f.raw);
         const cites = [...b.draft.rows, ...b.draft.asks.flatMap((a) => a.choices)].filter((r) => r.words);
         check(`${name}: every line shows its words, and they are in the file`, b.draft.rows.every((r) => r.words) && cites.every((r) => whole.includes(flat(r.words!))), cites.filter((r) => !whole.includes(flat(r.words!))));
-        // A Word file has no pages of its own until it is printed, so it names none.
-        check(`${name}: ${kind === "pdf" ? "with its page" : "with no page made up"}`, kind === "pdf" ? cites.every((r) => r.page && r.page <= f.pages) : cites.every((r) => r.page === undefined), cites);
+        // A Word file has no pages until it is printed. It names one only where its writer put a page break ("---").
+        const paged = kind === "pdf" || s.text.includes("---");
+        check(`${name}: ${paged ? "with its page" : "with no page made up"}`, cites.every((r) => (paged ? r.page && r.page <= f.pages : r.page === undefined)), cites);
       }
     }
   }
@@ -484,7 +485,7 @@ async function main() {
     check("  a share of revenue is shown and never counted", b.term.share?.includes("5% of the revenue") && !b.term.cents, b.term);
     check("  what is still in brackets is asked, never stated", c.term.cents === undefined && c.asks.find((x) => x.k === "amount")!.tab === W.TAB.open, c.asks);
     check("  a question about what the app didn't send doesn't speak of an SOW Merlin never saw", book.drafts!.every((d) => d.asks.every((x) => x.tab !== W.TAB.none && x.tab !== W.TAB.noPrice)), c.asks.map((x) => x.tab));
-    check("  the answer says who, what, what is asked, and that nothing is on the list yet", r.out.drafts[0].client === "Norwood Dental" && r.out.drafts[0].reads.includes("Amount: $4,000 a month") && r.out.drafts[1].merlin_will_ask.length > 0 && /Nothing is on their list until they tap Looks right/.test(r.out.next), r.out);
+    check("  the answer says who, what, what is asked, and that nothing is on the list yet", r.out.drafts[0].client === "Norwood Dental" && r.out.drafts[0].reads.includes("Pays you: $4,000 a month") && r.out.drafts[1].merlin_will_ask.length > 0 && /Nothing is on their list until they tap Looks right/.test(r.out.next), r.out);
     const page = await sowPage(tok("mem_dana"));
     check("the page notices: \"3 clients found. Check them.\"", page!.found === "3 clients found. Check them.", page);
     const twice = await j.call({ clients: [norwood, kestrel, open] });
@@ -518,9 +519,9 @@ async function main() {
     check("a sentence that gives orders is not evidence", !JSON.stringify((await mine("mem_dana"))!.drafts!.find((x) => x.name === "Harborline Data")).includes("99,000"), told.out);
     check("none of it was sent to Anthropic", sent.length === n);
 
-    const log = JSON.stringify((await t.loadState()).connector?.log?.mem_dana ?? []);
+    const { rowsIn, setPrefs } = await import("../lib/mcp/log");
+    const log = JSON.stringify(rowsIn(await t.loadState(), "mem_dana"));
     check("the log of what Claude did names no client and no pay", log.includes("add_my_clients") && !/Norwood|Kestrel|4,000/.test(log), log);
-    const { setPrefs } = await import("../lib/mcp/log");
     await setPrefs("mem_dana", { key: "add_my_clients", on: false });
     const shut = await j.call({ clients: [open] });
     check("switched off on Agent access, it does nothing", shut.isError && !/saved_as_drafts/.test(shut.text), shut.text);

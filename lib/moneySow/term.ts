@@ -425,6 +425,13 @@ export function signingIn(f: FileText, today: string): Signing | { filled: 0; bl
   f.blocks.forEach((b, k) => {
     if (b.order || b.edge) return;
     const t = f.text.slice(b.at, b.end);
+    // "Signed by both parties on October 14, 2026": both sides, in one sentence. "Once signed by both parties" is still to come.
+    for (const m of t.matchAll(/(?<!\b(?:be|been|being|once|when|if|until|unless|after|before|not|and|or)\s+(?:fully\s+|duly\s+)?)\b(?:signed|executed)\s+by\s+(?:both|all)\s+(?:the\s+|of\s+us\s*)?(?:parties|sides)?\s*(?:on|as of)\s+/gi)) {
+      const d = datesIn(t.slice(m.index + m[0].length, m.index + m[0].length + 40))[0];
+      const day = d && d.at === 0 && !d.odd ? dayOf(d, { around: today }) : null;
+      if (day?.year === "said") for (let i = 0; i < 2; i++) days.push({ day: day.day, at: b.at + m.index, end: b.at + m.index + m[0].length + d!.end });
+    }
+    if (days.length > 1 && /\b(?:signed|executed)\s+by\s+(?:both|all)\b/i.test(t)) return;
     if (!/\bdated?\b|\bsigned\b/i.test(t)) return;
     const about = f.blocks.slice(Math.max(0, k - 9), k + 3).filter((x) => Math.abs(x.page - b.page) <= 1).map((x) => f.text.slice(x.at, x.end)).join("\n");
     if (!signs.test(about) || !/_{3,}|\/s\/|docusign|signature|signed|(?<!\w+ )\bby\s*:/i.test(about)) return;
