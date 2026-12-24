@@ -8,7 +8,7 @@
  * locked companies, blocks and hidden members, asks that wait and asks nobody can help with, the people a member's own
  * Claude found waiting for their Keep, and the switch off leaving today's answers as they are.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as X from "./warm2-world.mts";
@@ -142,6 +142,32 @@ async function main() {
     box.forEach((a, i) => box.slice(i + 1).forEach((b) => (hits += Number(Math.abs(a.x - b.x) < a.w + b.w - 4 && a.y - a.up < b.y + b.dn - 3 && b.y - b.up < a.y + a.dn - 3))));
   }
   check("a full map on a computer: no name or face sits on another", hits === 0, hits);
+  // A phone's map at every size it can have, with the names as drawn: nobody and nothing sits on anyone else, You included.
+  const CSS = readFileSync("app/post/ui3/warm2/warm2.css", "utf8");
+  const NAMES = ["Dana", "Marcus", "Renee", "Vera", "Uma", "Theo", "Priya", "Bartholomew", "Christopher", "Alexandrina", "Jo", "Bea", "Marie-Christophine", "Guadalupe"];
+  const COMPANIES = ["Alderbrook Labs", "Birchwell Software", "Coppervale Health", "Dunmere Freight", "Harborline Data", "Juniper Field", "Kestrel Bio", null, "Mapleton Regional Logistics and Distribution Partners"];
+  let sat = 0;
+  let unsaid = 0;
+  let maps = 0;
+  for (let n = 1; n <= K.W2_MAP_PEOPLE; n++)
+    for (let more = 0; more <= 3; more++)
+      for (let c = Math.min(K.W2_MAP_COS, n + more); c <= K.W2_MAP_COS; c++) {
+        const ps = [...Array.from({ length: n }, (_, i) => ({ id: `p${i}`, isNew: false, first: NAMES[(i * 5 + c) % NAMES.length] })), ...Array.from({ length: more }, (_, i) => ({ id: `n${i}`, isNew: true, first: NAMES[(i * 3 + n) % NAMES.length] }))];
+        const cs = Array.from({ length: c }, (_, i) => ({ id: `c${i}`, name: COMPANIES[(i * 2 + n) % COMPANIES.length], via: i >= c - more ? [`n${i - c + more}`] : [`p${i % n}`, ...(i % 4 === 1 && n > 1 ? [`p${(i + 1) % n}`] : [])] }));
+        const sh = ML.phoneShape({ people: ps, companies: cs } as never);
+        const l = ML.layout({ people: ps, companies: cs } as never, sh);
+        const at = (id: string) => l.at.get(id)!;
+        maps++;
+        if (l.left || l.people.length + l.fresh.length !== ps.length || l.cos.length !== c) unsaid++;
+        const you = { l: sh.W / 2 - 27, r: sh.W / 2 + 27, t: sh.H / 2 - 35, b: sh.H / 2 + 19 };
+        const box = [you, ...ps.map((p) => ML.boxOf(at(p.id), p.first, true, sh)), ...cs.map((x) => ML.boxOf(at(x.id), x.name ? K.shortCo(x.name) : "Locked", false, sh))];
+        box.forEach((a, i) => box.slice(i + 1).forEach((b) => (sat += Number(ML.hit(a, b)))));
+      }
+  check("a phone's map of every size: no name or face sits on another, or on You", maps > 250 && sat === 0, { maps, sat });
+  check("...and everyone sent is on it", unsaid === 0, unsaid);
+  check("its long drawing has the shape its styles give it", CSS.includes(`.w2-map-d { position: relative; width: 100%; aspect-ratio: ${ML.TALL.W} / ${ML.TALL.H};`) && CSS.includes(`.w2-map-d.full { aspect-ratio: ${ML.FULL.W} / ${ML.FULL.H}; }`));
+  const hub = ML.layout({ people: [{ id: "a", isNew: false, first: "Marcus" }], companies: Array.from({ length: 12 }, (_, i) => ({ id: `c${i}`, name: "Kestrel Bio", via: ["a"] })) } as never, ML.FULL);
+  check("someone with companies on both sides sits above or below You: none of their lines runs behind You", Math.abs(hub.at.get("a")!.y - (ML.FULL.H / 2 - 8)) >= 90, hub.at.get("a"));
   // Someone who is only the second way into a company: drawn beside it, or counted when the drawing is full. On a phone too.
   let lost = 0;
   let over = 0;
@@ -157,7 +183,7 @@ async function main() {
       }
   check("the second person into a company is on the map, never dropped unsaid", lost === 0, lost);
   check("...and sits on nobody and nothing", over === 0, over);
-  const full = ML.layout({ people: [{ id: "a", isNew: false }, { id: "b", isNew: false }], companies: Array.from({ length: K.W2_MAP_COS }, (_, i) => ({ id: `c${i}`, via: ["a", "b"] })) } as never, ML.TALL);
+  const full = ML.layout({ people: [{ id: "a", isNew: false }, { id: "b", isNew: false }], companies: Array.from({ length: K.W2_MAP_COS }, (_, i) => ({ id: `c${i}`, via: ["a", "b"] })) } as never, ML.WIDE);
   check("...and when the map is full they are counted in 'and N more'", full.people.length === 1 && full.left === 1, full.left);
   // One number: the sidebar's is the page's headline.
   for (const k of ["jo", "li", "go", "free"]) check(`${k}: the sidebar says the page's number`, (await W.w2Now(X.TOK(k))) === (await home(k)).now);
