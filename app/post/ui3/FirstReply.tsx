@@ -126,8 +126,8 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   const again = () => void loadDay();
 
   /* ----- answers ----- */
-  const tap = (r: { entry: string | null; seen: string; first: string; key?: string }, what: PlanDo) =>
-    once(async () => next(await planTap(toast, { id: r.entry!, do: what, seen: r.seen, ...(r.key ? { key: r.key } : {}) }, planSaid(what, r.first), again)));
+  const tap = (r: { entry: string | null; seen: string; first: string; co: DayCo; key?: string }, what: PlanDo) =>
+    once(async () => next(await planTap(toast, { id: r.entry!, do: what, seen: r.seen, ...(r.key ? { key: r.key } : {}) }, planSaid(what, r.first, r.co.name), again)));
   /** A note opened from here is kept until they say whether it went out (lib/pipeline.ts noteOpened): Home can ask on any device. */
   const opened = (companyId: string, n: UsedNote | { no: boolean; seen?: string }) => pipelineAct({ type: "pipeline.opened", companyId, ...n } as never, true);
   const sentIt = (a: PlanAsk) =>
@@ -207,7 +207,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
             <DayLogo co={x.co} s={44} />
           </CoLink>
           <span className="rp-t">
-            <b>{x.head}</b>
+            <b>{whole(x.head, x.co.name)}</b>
             {x.sub ? <small>{x.sub}</small> : null}
           </span>
           <span className="rp-do">
@@ -354,7 +354,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
       {one ? (
         <article className="rp-card" data-plan-next>
           <span className="rp-tab gold">Next note</span>
-          <h2 className="rp-h2">{one.head}.</h2>
+          <h2 className="rp-h2">{whole(one.head, one.co.name)}.</h2>
           {one.sub ? <p className="rp-p">{one.sub}.</p> : null}
           {/* Nobody to write to above: this note is the one main action. */}
           {seeBtn(one, state === "waiting" && !p.sent[0]?.act, true)}
@@ -399,6 +399,17 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
     </section>
   );
 }
+
+/** A company's name at the start of a line stays in one piece where the line wraps on a phone. */
+const whole = (line: string, co: string | null) =>
+  co && line.startsWith(`${co} `) ? (
+    <>
+      <span className="rp-co">{co}</span>
+      {line.slice(co.length)}
+    </>
+  ) : (
+    line
+  );
 
 /** The trial's last days: their own conversations, their own counts, what closes, and what keeps it. */
 function Ending({ p, children }: { p: ReplyPlan; children: ReactNode }) {

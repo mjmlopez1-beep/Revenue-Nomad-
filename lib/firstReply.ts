@@ -529,8 +529,9 @@ export const planTiles = (n: ReplyPlan["n"]): { n: number; label: string }[] =>
     { n: n.replies, label: n.replies === 1 ? "reply" : "replies" },
     { n: n.calls, label: n.calls === 1 ? "call" : "calls" },
   ].filter((v) => v.n > 0);
-/** What an answer did, on the message with its Undo. */
-export function planSaid(d: PlanDo, first: string): string {
+/** What an answer did, on the message with its Undo: who said it, or which company moved. */
+export function planSaid(d: PlanDo, first: string, co: string | null): string {
+  const deal = co ?? "This company";
   switch (d) {
     case "replied":
       return `Saved. ${cap(first)} replied.`;
@@ -539,17 +540,17 @@ export function planSaid(d: PlanDo, first: string): string {
     case "talk":
       return `Saved. ${cap(first)} wants to talk.`;
     case "notnow":
-      return "Moved to Not now.";
+      return `${deal} moved to Not now.`;
     case "no":
-      return "Moved to Lost.";
+      return `${deal} moved to Lost.`;
     case "made":
       return `Saved. ${cap(first)} introduced you.`;
     case "declined":
       return `Saved. ${cap(first)} said no.`;
     case "booked":
-      return "Moved to Meeting.";
+      return `${deal} moved to Meeting.`;
     case "notReply":
-      return "Back to Sent.";
+      return `${deal} is back at Sent.`;
     case "later":
       return `Merlin reminds you about ${first} in ${SNOOZE_FOLLOW_UP_DAYS} days.`;
   }

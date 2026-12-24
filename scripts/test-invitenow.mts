@@ -652,6 +652,8 @@ async function walk(br: any, w: number) {
     check(T("one tap: Connected, the headline says so, and still zero emails"), mails.length === sentBefore && /You and Owen are connected\./.test(await h.locator("[data-day-network]").innerText()) && !/wants? to connect/.test(await h.locator("[data-day-network]").innerText()));
     await home("4e-home-connected");
     // The bell leads to Community's Connected, where the request waits first. Not now takes it away.
+    // Leave the first member's page before the sign-in changes, so nothing it still has open cuts the next one short.
+    await h.goto("about:blank");
     await hc.addCookies([{ name: "rn_table", value: "tok-mem_abe", url: BASE }]);
     await p.request.post(`${BASE}/api/table`, { data: { action: { type: "grow.connect", member: asked.members.find((m: any) => m.first === "Abe").id } }, headers: { origin: BASE } });
     await h.goto(`${BASE}/?p=people`, { waitUntil: "domcontentloaded", timeout: 90_000 });

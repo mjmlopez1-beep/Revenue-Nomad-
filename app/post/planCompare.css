@@ -260,10 +260,13 @@
 }
 
 /* "What stays on Free": one short list, then what needs Pro. */
+/* Its rows start and end where the sheet's title and cross do. */
 .pc-free tbody th {
   width: 62%;
+  padding-left: 0;
 }
-.pc-free td {
+.pc-free tbody td {
+  padding-right: 0;
   text-align: right;
 }
 .pc-free .pc-free-h {

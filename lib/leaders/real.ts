@@ -17,6 +17,7 @@
  * name a member gives is taken as it is. Pure, no network.
  */
 import { neverAName, nameWordsOf } from "../nameWords";
+import { outsidePath } from "./outside";
 import { namesOtherCompany } from "../titleCompany";
 import { REAL_PEOPLE_VERSION, type LeaderFn, type LeadersRecord } from "./types";
 
@@ -31,9 +32,13 @@ const HEADING_ANY = new Set(
     "catalog catalogue content contents tool tools toolkit feature features resource resources platform platforms integration integrations template templates library dashboard dashboards analytics insight insights automation automations software " +
     "reports reporting planning workflow workflows pricing guides studies webinar webinars podcast podcasts event events updates questions faq faqs posts article articles topics category categories tracker trackers assistant " +
     "engine suite directory docs documentation intelligence forecasting onboarding compliance security infrastructure engineering accounting development management monitoring messaging scheduling invoicing payments budgeting modeling modelling " +
-    "ecommerce healthcare education manufacturing nonprofit nonprofits startups enterprises agencies teams industries industry categories products capabilities benefits advantages testimonials reviews partnerships integrations apis sdk demos trial signup newsletter " +
+    "ecommerce healthcare education manufacturing nonprofit nonprofits startups enterprises agencies teams industries industry categories products capabilities benefits advantages testimonials reviews partnerships integrations apis sdk trial signup newsletter " +
     "mapping headcount expense expenses learning org setting related featured recommended additional upcoming trending popular recent explore discover unlock streamline automate accelerate integrated unified interactive automated customizable collaborative everything " +
     "and with your our this these those into " +
+    // A press page's.
+    "headshots headshot interviews inquiries enquiries brochure brochures factsheet factsheets boilerplate logos downloads downloadable screenshots gallery guidelines releases relations recognition requests testimonial speakers advisory resolution disclaimer trademarks copyright " +
+    // A job in capitals is a title, never part of a name.
+    "ceo cfo cmo cro cto chro ciso " +
     // The same words on pages in other languages.
     "contenido relacionado catalogo productos producto soluciones recursos herramientas equipo nosotros precios produits ressources outils equipe solutions tarifs produkte losungen ressourcen preise unsere werkzeuge kunden risorse prodotti strumenti siamo squadra ferramentas equipa sobre"
   ).split(/\s+/),
@@ -44,9 +49,15 @@ const EITHER = new Set(
     "page price prices case cases key keys field fields story stories deal deals power data market markets account accounts risk plan plans goal goals project projects task tasks work business strategy value cost demand brand brands cloud core code test time team " +
     "smart custom advanced digital global strategic quick free best top new next first main full live open real modern simple easy better faster total high low deep rapid instant personal public private board deck room rooms center centre hub index builder guide journey map maps road roadmap score scores card cards list lists view views space workspace model models report review " +
     "client clients vendor vendors supplier buyer seller expert experts partner network community support service quality change impact trust safety policy audit asset assets budget cash spend order orders inventory supply chain capital fund funds grant grants donor contract contracts legal tax payroll benefit " +
-    "billing links demo book desk help knowledge base pool register change log office hours launch pad paths talent portal schedule meeting meetings call calls chat inbox mail form forms survey surveys search summary overview highlights spotlight corner series edition volume chapter part section scenario forecast pipeline funnel campaign campaigns segment segments audience content planner video videos image images file files folder table tables chart charts graph signal signals alert alerts agent agents skill skills use uses web mobile desktop"
+    "billing links demo book desk help knowledge base pool register change log office hours launch pad paths talent portal schedule meeting meetings call calls chat inbox mail form forms survey surveys search summary overview highlights spotlight corner series edition volume chapter part section scenario forecast pipeline funnel campaign campaigns segment segments audience content planner video videos image images file files folder table tables chart charts graph signal signals alert alerts agent agents skill skills use uses web mobile desktop " +
+    "media kit kits press fact facts sheet sheets photo photos logo logos pack packs address annual quarterly award awards interview quote quotes speaker visual visuals follow us united states kingdom state city country"
   ).split(/\s+/),
 );
+
+/** Grant and Kit are first names when one of these surnames follows it ("Grant Price"), and a page's words when anything else does ("Grant Fund", "Kit Contents"). */
+const AFTER_GRANT = new Set("price page case field story key cash brand power best day banks road hill".split(" "));
+/** Places a page names in two words. */
+const PLACES = new Set(["new york", "san francisco", "los angeles", "san diego", "san jose", "san antonio", "las vegas", "new jersey", "new mexico", "new hampshire", "new orleans", "new zealand", "north carolina", "south carolina", "north dakota", "south dakota", "west virginia", "rhode island", "salt lake city", "hong kong", "south africa", "saudi arabia", "north america", "south america", "latin america", "tel aviv", "costa rica", "puerto rico"]);
 
 /** Words a heading opens with that may still end a real name ("Ella How"). */
 const OPENS = /^(?:why|how|what|when|where|who|which|get|learn|talk|try|view|read|watch|start|build|contact)$/;
@@ -56,7 +67,41 @@ export function pageHeading(name: string): boolean {
   if (neverAName(name)) return true;
   const ws = nameWordsOf(name);
   if (!ws.length) return true;
+  if (ws.length === 2 && (ws[0] === "grant" || ws[0] === "kit") && AFTER_GRANT.has(ws[1])) return false;
+  if (PLACES.has(ws.join(" "))) return true;
   return OPENS.test(ws[0]) || ws.some((w) => HEADING_ANY.has(w)) || ws.every((w) => EITHER.has(w));
+}
+
+/** Words a company's name takes around its own ("Acme Engineering", "Team Acme", "Acme HQ"), never anyone's last name. */
+const AROUND = new Set("group labs lab robotics systems technologies technology tech software health energy ventures capital partners holdings studio studios media digital global international hq official company co inc llc ltd corp team the us usa uk ai io app consulting associates foundation university institute network collective agency services solutions sales marketing finance operations support legal hr product design engineering success department office staff".split(" "));
+/** Titles of someone a company may be named after. */
+const NAMESAKE = /\b(?:founder|co-?founder|owner|proprietor|principal|chair\w*|designer|artist|author|attorney|dr\.?)\b/i;
+/** Words of a company's name or address, compared: "https://www.acme-robotics.com" is acme robotics. */
+const companyWords = (s: string): string[] =>
+  nameWordsOf(
+    String(s ?? "")
+      .replace(/^https?:\/\//i, "")
+      .replace(/^www\./i, "")
+      .replace(/[/?#].*$/, "")
+      .replace(/\.(?:com|io|ai|co|net|org|app|dev|tech|us|uk)\b/gi, " ")
+      .replace(/[^\p{L}\p{N}\s]+/gu, " "),
+  );
+/**
+ * The name is the company's own ("Acme Engineering" as the CEO of Acme, at acme.engineering), not a person's. Someone the
+ * company is named after stays: "Jane Doe" at Jane Doe Consulting, and "Tory Vale", founder of Tory Vale.
+ */
+export function companysOwnName(name: string, company: string | null | undefined, title?: string | null, site?: string | null): boolean {
+  const n = companyWords(name);
+  if (!n.length) return false;
+  for (const from of [company, site]) {
+    const c = companyWords(from ?? "");
+    if (!c.length) continue;
+    if (n.join("") === c.join("")) return !(n.length > 1 && NAMESAKE.test(title ?? ""));
+    // The company's whole name inside it, and nothing left but a company's words.
+    const rest = [...n];
+    if (c.length < n.length && c.every((w) => { const k = rest.indexOf(w); return k >= 0 && !!rest.splice(k, 1); }) && rest.every((w) => AROUND.has(w) || HEADING_ANY.has(w))) return true;
+  }
+  return false;
 }
 
 /* ---------- 2. the title ---------- */
@@ -75,10 +120,13 @@ const WITH_ANOTHER = /\b(?:(?<!vice[\s-])president|ceo|chief executive|chair\w*|
 /** A rank with no work named ("Executive Vice President"), as in "Executive Vice President, CFO and Treasurer". */
 const BARE_RANK = /^(?:(?:senior|executive|corporate|group|first)\s+)*(?:vp|svp|evp|vice[\s-]president|managing director|director|partner)$/i;
 
+/** What a page offers about its leaders, right after their job: "Co-Founder and CEO Interviews", "Founder Headshots", "CEO Bio". */
+const ABOUT_THEM = /\b(?:ceo|cfo|coo|cro|cmo|cto|founders?|officers?|president|director|leadership|executives?|team)(?:['’]s?)?\s+(?:interviews?|headshots?|bios?|biograph(?:y|ies)|photos?|pictures?|images?|logos?|quotes?|profiles?|videos?|spotlights?|q\s?&\s?a|(?:media|press)\s+kits?)\s*$/i;
+
 /** The text is one person's own job title: "Chief Revenue Officer", "President, CEO and Chairman". Never "For: VP Strategy, Chief of Staff, COO", "CEOs" or "CEO or founder". */
 export function oneTitle(raw: string): boolean {
   const t = String(raw ?? "").replace(/\s+/g, " ").trim();
-  if (!t || AUDIENCE.test(t) || /[?!]|:\s*$|\betc\b/i.test(t)) return false;
+  if (!t || AUDIENCE.test(t) || /[?!]|:\s*$|\betc\b/i.test(t) || ABOUT_THEM.test(t)) return false;
   if (MANY.test(t) || (PLURAL.test(t) && !JOB.test(t))) return false;
   // "CEO or founder", "VP Sales or CRO": nobody's own title.
   if (/\bor\b/i.test(t) && t.split(/\s+or\s+/i).filter((p) => JOB.test(p)).length > 1) return false;
@@ -91,6 +139,13 @@ export function oneTitle(raw: string): boolean {
   return true;
 }
 
+/**
+ * What is on file as a person, read again (the seed, Merlin's own sets, a website): the name to leave out because it is a
+ * page's words or the company's own name, or the title nobody holds. Never asked of what a member typed (lib/table.ts).
+ */
+export const notAPerson = (name: string | null | undefined, title: string | null | undefined, company: string | null | undefined, site?: string | null): boolean =>
+  !!name && (pageHeading(name) || companysOwnName(name, company, title, site) || (!!title && ABOUT_THEM.test(title.trim())));
+
 /* ---------- 3. the page ---------- */
 
 /** Parts of an address where a page sells: nobody on it leads the company. */
@@ -102,7 +157,7 @@ const READS_PATH = /^(?:blog|blogs|articles?|resources?|resource-center|guides?|
 const PEOPLE_PATH =
   /^(?:(?:our|the|meet|meet-the|meet-our|executive|senior|management|leadership|founding|company|global)-?)*(?:team|leadership|leaders|leadership-?team|management|management-?team|people|board|board-of-directors|directors|founders?|executives?|staff|bios?|who-we-are|equipo|nuestro-equipo|equipe|notre-equipe|equipa|unser-team|ueber-uns-team|il-team|direccion|direction|geschaeftsfuehrung|fuehrung|ledning|directie|ledelse)(?:-?(?:members|page|\d+))?$/i;
 const ABOUT_PATH = /^(?:about|about-?us|about-.+|company|our-company|our-story|story|who-we-are|mission|nosotros|quienes-somos|sobre-nosotros|sobre|a-propos|qui-sommes-nous|ueber-uns|uber-uns|chi-siamo|over-ons|om-oss|om-os|corporate|firm|the-firm|investors?|investor-relations|governance)$/i;
-const PRESS_PATH = /^(?:press|press-?releases?|press-?room|news|newsroom|media|media-?center|announcements?|in-the-news|company-news)$/i;
+const PRESS_PATH = /^(?:(?:press|media)-?(?:kits?|assets|resources|inquiries)|press|press-?releases?|press-?room|news|newsroom|media|media-?center|announcements?|in-the-news|company-news)$/i;
 
 const partsOf = (url: string): string[] | null => {
   try {
@@ -134,6 +189,8 @@ export function pageSort(url: string): PageSort {
   if (!all) return "sells";
   const parts = all.filter((p, i) => !(i === 0 && FOLDER.test(p)) && !(i === all.length - 1 && FOLDER.test(p) && p.length > 2));
   if (!parts.length) return "home";
+  // Advisers, speakers, mentors and the like: nobody on that page works there (lib/leaders/outside.ts).
+  if (outsidePath(parts)) return "reads";
   const people = parts.findIndex((p) => PEOPLE_PATH.test(p));
   const sells = parts.findIndex((p) => SELLS_PATH.test(p));
   if (sells >= 0 && (people < 0 || sells < people)) return "sells";
@@ -185,7 +242,7 @@ export type FalseLeader = "name" | "title" | "page" | "other company";
 /** Why a stored leader is not a person who leads there, or null when they stand. */
 export function falseLeader(l: LeaderFn, company: string | null | undefined): FalseLeader | null {
   if (l.held) return null;
-  if (l.name && pageHeading(l.name)) return "name";
+  if (l.name && (pageHeading(l.name) || companysOwnName(l.name, company, l.title))) return "name";
   if (l.title && !oneTitle(l.title)) return "title";
   if (l.title && namesOtherCompany(l.title, company)) return "other company";
   // The page they were read on: `page` when it could not be `url` (it spells their name), else `url`.

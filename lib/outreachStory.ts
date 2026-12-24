@@ -24,6 +24,8 @@
 import type { CompanyRec, EngagementRec } from "./tableTypes";
 import type { RadarRow } from "./radar/types";
 import { readDraft, readOf, type ReadDraft } from "./read/theRead";
+import { roleExpired } from "./roleLevel";
+import { seatCount } from "./evidence/seatCount";
 import { closestCases } from "./evidence/closest";
 
 /* ---------- inputs ---------- */
@@ -375,7 +377,7 @@ export function companyStory(c: CompanyRec, row: RadarRow | null | undefined, fn
     const f = fnOk(cellV(e.cells.function));
     if (isOpen(e)) {
       const title = roleWords(cellV(e.cells.role));
-      if (e.unseen || RECRUITER.test(title ?? "") || !mine(f)) continue;
+      if (roleExpired(e, nowMs) || RECRUITER.test(title ?? "") || !mine(f)) continue;
       // Public only when a posting shows it (the demand scan, or a posting link on file): else a member told the exchange.
       const pub = e.source === "Demand scan" || !!cellV(e.cells.posting);
       out.push({ id: `t:role:${e.id}`, kind: "role", fn: f, title: title ?? (f ? `Fractional ${f}` : null), day: pub ? e.posted ?? null : null, hours: hoursWords(cellV(e.cells.hours)), from_label: pub ? "An open role" : "An open role a member added", field: `seat:${e.id}`, ...(pub ? {} : { private: true }) });
@@ -475,10 +477,18 @@ export function rankProof(co: Pick<StoryCompany, "industry" | "size" | "revenue"
     out.push({ p: { kind: "case", c, sameIndustry: si, sameSize: ss, id }, score: 10 + (si ? 4 : 0) + (ss ? 2 : 0) + (sr ? 1 : 0) + (fn && c.fn === fn ? 1 : 0) });
   });
   const seats = p?.seats ?? [];
-  const ind = seats.filter((s) => same(s.industry, co.industry));
-  const siz = seats.filter((s) => same(s.size, co.size));
-  if (ind.length) out.push({ p: { kind: "seats", n: ind.length, fn: fnOk(ind[0].fn) ?? fn, industry: co.industry, size: ind.some((s) => same(s.size, co.size)) ? co.size : null, id: "p:seats:industry" }, score: 5 + (ind.some((s) => same(s.size, co.size)) ? 1 : 0) });
-  else if (siz.length) out.push({ p: { kind: "seats", n: siz.length, fn: fnOk(siz[0].fn) ?? fn, industry: null, size: co.size, id: "p:seats:size" }, score: 3 });
+  // The function said is the function counted (lib/evidence/seatCount.ts, the company page's own count): the member's own when
+  // a seat like this company's is in it, else that seat's.
+  const counted = (like: (s: SeatProof) => boolean) => {
+    const near = seats.filter(like);
+    const f = near.length ? (near.some((s) => fnOk(s.fn) === fn) ? fn : fnOk(near[0].fn)) : null;
+    const c = near.length ? seatCount(seats.map((s) => ({ ...s, fn: fnOk(s.fn) })), f, { industry: co.industry ?? null, size: co.size ?? null }) : null;
+    return c ? { ...c, fn: f } : null;
+  };
+  const ind = counted((s) => same(s.industry, co.industry));
+  const siz = ind ? null : counted((s) => same(s.size, co.size));
+  if (ind) out.push({ p: { kind: "seats", n: ind.n, fn: ind.fn, industry: ind.industry, size: ind.size, id: "p:seats:industry" }, score: 5 + (ind.size ? 1 : 0) });
+  else if (siz) out.push({ p: { kind: "seats", n: siz.n, fn: siz.fn, industry: null, size: siz.size, id: "p:seats:size" }, score: 3 });
   return out.sort((x, y) => y.score - x.score).map((x) => x.p);
 }
 
@@ -586,7 +596,7 @@ function proofLine(p: PickedProof): string {
   const ind = industryWords(p.industry);
   if (ind) {
     if (p.n === 1) return `I held a ${seat} at ${a(ind)} ${ind} company${p.size ? " your size" : ""}.`;
-    return `I've held ${p.n} ${seat}s at ${ind} companies${p.size ? ", including ones your size" : ""}.`;
+    return `I've held ${p.n} ${seat}s at ${ind} companies${p.size ? ", all your size" : ""}.`;
   }
   if (!flat(p.size)) return p.n === 1 ? `I've held a ${seat} before.` : `I've held ${p.n} ${seat}s before.`;
   const size = sizeWords(p.size);

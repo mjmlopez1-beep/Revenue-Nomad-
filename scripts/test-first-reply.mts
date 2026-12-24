@@ -16,6 +16,7 @@ import { execFile } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { dice } from "./dice.mjs";
 import { WORLD_UNSET, worldEnv } from "./homeLoopWorld.mts";
 import { FAULTS, FR_ID as ID, FR_TOK as TOK, ONLY_ON_PAGE, OPENED, firstReplyEnv, writeFirstReplyWorld, type FrWho as Who } from "./firstReplyWorld.mts";
 import type { HomeDay } from "../lib/dayTypes";
@@ -527,15 +528,14 @@ async function rules() {
 
   console.log("\nThree hundred made-up trials, two weeks each");
   {
-    // The same numbers every run (mulberry32): a trial that fails is named by its seed.
-    const rng = (a: number) => () => ((a = (a + 0x6d2b79f5) | 0), ((t) => ((t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t), ((t ^ (t >>> 14)) >>> 0) / 4294967296))(Math.imul(a ^ (a >>> 15), 1 | a)));
+    // The same numbers every run: a trial that fails is named by its seed.
     const NAMES = ["Omar Haddad", "June Park", "Marisol Vega", "Eli Novak", null];
     const bad: Record<string, unknown[]> = {};
     const no = (rule: string, detail: unknown) => (bad[rule] ??= []).push(detail);
     let looked = 0;
     const states = new Set<string>();
     for (let seed = 1; seed <= 300; seed++) {
-      const r = rng(seed);
+      const r = dice(seed);
       const any = <X,>(xs: readonly X[]): X => xs[Math.floor(r() * xs.length)];
       const w = walk({ gmail: r() < 0.3, offered: r() < 0.5, paid: r() < 0.1, tz: any(["UTC", "America/New_York", "Australia/Sydney"]) });
       let [most, k] = [0, 0];
@@ -952,7 +952,8 @@ function sources() {
 
 function words() {
   console.log("\nThe words");
-  const dos = P.PLAN_DOS.flatMap((d) => [F.planSaid(d, "Omar"), F.planSaid(d, "this company"), F.planSaid(d, "the CFO")]);
+  const dos = P.PLAN_DOS.flatMap((d) => [F.planSaid(d, "Omar", "Quarry Analytics"), F.planSaid(d, "this company", null), F.planSaid(d, "the CFO", "Halcyon Freight")]);
+  check("every message says who answered, or which company moved", P.PLAN_DOS.every((d) => /Omar|Quarry Analytics/.test(F.planSaid(d, "Omar", "Quarry Analytics"))), P.PLAN_DOS.map((d) => F.planSaid(d, "Omar", "Quarry Analytics")));
   const said = [...SAID, ...dos];
   check("no em dash, no gendered word, no bare It or This, no line over 12 words", said.length > 60 && said.every((x) => !/—|\b(he|she|his|her|him)\b/i.test(x) && !/^(It|This)\b(?! company\b)/.test(x) && x.split(" ").length <= 12), said.filter((x) => /—|\b(he|she|his|her|him)\b/i.test(x) || /^(It|This)\b(?! company\b)/.test(x) || x.split(" ").length > 12));
   check("no line trips over a missing name: no \"null\", no \"the the\", no \"the introduce\", no \"with This\"", said.every((x) => !/null|undefined|\bthe the\b|\bthe (introduce|reply|want)\b|\b(with|to|did|does|about) (This|The)\b|  /.test(x)), said.filter((x) => /null|undefined|\bthe the\b|\bthe (introduce|reply|want)\b|\b(with|to|did|does|about) (This|The)\b|  /.test(x)));
