@@ -13,7 +13,7 @@
  *   2. Fellow fractionals are free: who held a seat and the role they held open free once the
  *      company is visible (before that: the company first), a member who keeps out of the
  *      directory keeps their price, Fractionals names a fellow fractional free, and contact details
- *      and a person's email and phone are 1 credit each.
+ *      and a person's email and phone are 3 credits each.
  *   3. No price tied to outcomes in any of the plans' words.
  *   4. PlanPill in the top bar: "Close trial · N days left · Upgrade", "Upgrade to Pro", nothing on Pro.
  *   5. The plan comparison's rows (Proposals and e-signature, Opening companies, Fellow fractionals,

@@ -139,11 +139,11 @@ async function main() {
     { entity: "contact" as const, id: "p1", field: "email" },
     { entity: "contact" as const, id: "p2", field: "phone" },
   ];
-  const plan = { items, cost: 7, company: true };
-  check("the trial, opens left: the company and what comes with it for 0, a person's email and phone 1 credit each", JSON.stringify(D.openAllCost(plan, { proOpens: { left: 12, of: 40 } })) === JSON.stringify({ cost: 2, blocked: false }));
+  const plan = { items, cost: 11, company: true };
+  check("the trial, opens left: the company and what comes with it for 0, a person's email and phone 3 credits each", JSON.stringify(D.openAllCost(plan, { proOpens: { left: 12, of: 40 } })) === JSON.stringify({ cost: 6, blocked: false }));
   check("the trial, no email or phone among them: free", D.openAllCost({ items: items.slice(0, 4), cost: 5, company: true }, { proOpens: { left: 1, of: 40 } }).cost === 0);
   check("the trial, none left today: blocked (the server refuses), never a credit price", D.openAllCost(plan, { proOpens: { left: 0, of: 40 } }).blocked);
-  check("Free: the plan's own count", JSON.stringify(D.openAllCost(plan, {})) === JSON.stringify({ cost: 7, blocked: false }));
+  check("Free: the plan's own count", JSON.stringify(D.openAllCost(plan, {})) === JSON.stringify({ cost: 11, blocked: false }));
   check('the record\'s Open all reads it and says "free" at 0 on the trial', /openAllCost\(plan, ui\.me\)/.test(src("app/post/company/sections/Unlock.tsx")) && /onTrial \? "free" : "no credit"/.test(src("app/post/company/sections/Unlock.tsx")));
 
   /* ---------- 4. warm paths at locked companies ---------- */

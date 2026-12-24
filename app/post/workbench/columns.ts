@@ -191,7 +191,7 @@ export const COMPANY_COLUMNS: ColumnDef[] = [
     id: "email",
     type: "companies",
     label: "Work email",
-    cost: 1,
+    cost: CONTACT_PRICE,
     needs: "Opens after the decision maker's name",
     word: "on file",
     fill: (r) => {

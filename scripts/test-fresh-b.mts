@@ -22,8 +22,15 @@
  * Every person and company is made up.
  */
 import { readFileSync } from "node:fs";
+import Module, { register } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+// The app's stylesheets are read as text below, never run.
+(Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
+  m.exports = {};
+};
+register(`data:text/javascript,${encodeURIComponent('export async function load(url, ctx, next) { return /\\.css(\\?|$)/.test(url) ? { format: "module", source: "", shortCircuit: true } : next(url, ctx); }')}`);
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const src = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
@@ -85,7 +92,14 @@ check("7. the journey has no Hide (owner: a skipped step comes back)", !/data-st
 // The relationship map (RelMap.tsx, owner 2026-12-13) draws the legend: "Other paths" only with paths to compare.
 const relmap = src("app/post/ui3/RelMap.tsx");
 check("7. the path legend only with paths to compare, and no pointing words", /shown\.length > 1 && \(/.test(relmap) && /Other paths/.test(relmap) && /<RelMap/.test(warm) && !/Point at or tap/.test(warm) && !/Point at or tap/.test(relmap));
-check("7. the spend question names the thing: See email, See phone", /"See email"/.test(ui) && /"See phone"/.test(ui));
+// The question reads "Unlock Dana's email for 3 credits?" and its button "Unlock email" (owner, Dec 23, 2026).
+{
+  const U = await import("../app/post/ui");
+  const what = (field: string) => U.spendWhat({ entity: "contact", id: "p", field } as never);
+  const named = (field: string) => what(field).replace(/^their/, "Dana's");
+  check("7. the spend question names the thing, email or phone: its words and its button", what("email") === "their email" && what("phone") === "their phone number" && U.spendGo(what("email"), "Open") === "Unlock email" && U.spendGo(what("phone"), "Open") === "Unlock phone" && U.spendGo("this company's name", "Open") === "Open" && />\s*Unlock \{x\.what\} for \{plural\(x\.cost, "credit"\)\}\?/.test(ui));
+  check("7. and whose it is, once their name shows", named("email") === "Dana's email" && U.spendGo(named("email"), "Open") === "Unlock email" && U.spendGo(named("phone"), "Open") === "Unlock phone" && /const first = firstNameOf\(t\.id\);\s*return first \? what\.replace\(\/\^their\/, `\$\{first\}'s`\) : what;/.test(src("app/post/TradingPost.tsx")) && /confirmSpend\(costOf\(t, opts\?\.from\), whatOf\(t\)\)/.test(src("app/post/TradingPost.tsx")));
+}
 for (const [f, s] of [["IntroAsk.tsx", ask], ["JourneyInvite.tsx", inv], ["Warm.tsx", warm]] as const) check(`copy: no em dash in ${f}`, !s.includes("—"));
 
 /* ---------- in Chromium ---------- */

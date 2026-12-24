@@ -10,8 +10,8 @@
  */
 import type { Cell, EngagementRec, Me } from "@/lib/tableTypes";
 import { webLink } from "@/lib/links";
-import { COMPANY_PRICE, PAID_DETAILS, TRIAL_OPENS_DAILY, trialCapped } from "@/lib/tableFields";
-import { CAPPED_SHORT } from "@/lib/priceWords";
+import { COMPANY_PRICE, TRIAL_OPENS_DAILY, trialCapped } from "@/lib/tableFields";
+import { CAPPED_SHORT, CONTACT_PRICE, isContactDetail } from "@/lib/priceWords";
 import type { LeadLine } from "@/lib/leaders/types";
 import { fnGap, isOpenRole, shown, type CoInfo, type FactRef } from "./model";
 import { withCommas } from "@/lib/withCommas";
@@ -271,7 +271,7 @@ export function freeToday(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens" |
   const trial = !me.plan?.hadTrial;
   return {
     tiles,
-    buys: `A company opens for ${COMPANY_PRICE} credits, an email or phone for 1.`,
+    buys: `A company opens for ${COMPANY_PRICE} credits, an email or phone for ${CONTACT_PRICE}.`,
     button: trial ? "Start your free trial" : "Open every company with Pro",
     tip: trial ? `The trial opens up to ${TRIAL_OPENS_DAILY} companies a day in full, free.` : "Pro opens every company. Only email and phone cost credits.",
     // The plans the button names (button audit #23): the trial, or Pro's "Every company open", never the More credits sheet.
@@ -288,5 +288,5 @@ export function freeToday(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens" |
 export function openAllCost(plan: { items: FactRef[]; cost: number; company: boolean }, me: Partial<Pick<Me, "proOpens">>): { cost: number; blocked: boolean } {
   if (!me.proOpens || !plan.company) return { cost: plan.cost, blocked: false };
   if (me.proOpens.left <= 0) return { cost: plan.cost, blocked: true };
-  return { cost: plan.items.filter((t) => t.entity === "contact" && (PAID_DETAILS as readonly string[]).includes(t.field)).length, blocked: false };
+  return { cost: plan.items.filter((t) => t.entity === "contact" && isContactDetail(t.field)).length * CONTACT_PRICE, blocked: false };
 }

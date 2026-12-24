@@ -179,7 +179,7 @@ async function main() {
   const it = (ctx: typeof ctxTrial | typeof ctxFree, id: string) => TL.toolItems("companies", ctx as never).find((x) => x.id === id);
   check("Company name and website: Free in the trial", it(ctxTrial, "en-company")?.cost === "Free" && it(ctxTrial, "en-company")?.tone === "free");
   check("…3 credits a row on Free", it(ctxFree, "en-company")?.cost === "3 credits a row");
-  check("Who held the seat is free, Decision maker, Work email and Rate paid 1 credit a row", it(ctxFree, "en-held")?.cost === "Free" && ["en-dm", "en-email", "en-rate"].every((id) => it(ctxFree, id)?.cost === "1 credit a row"));
+  check("Who held the seat is free, Decision maker and Rate paid 1 credit a row, Work email 3", it(ctxFree, "en-held")?.cost === "Free" && ["en-dm", "en-rate"].every((id) => it(ctxFree, id)?.cost === "1 credit a row") && it(ctxFree, "en-email")?.cost === "3 credits a row");
   {
     const D = await import("../app/post/display.ts");
     check("the balance is said once above the list: the trial's free companies, then the credits", JSON.stringify(D.toolsBalanceWords(ctxTrial.me)) === JSON.stringify(["15 free companies left today", "25 credits left"]) && JSON.stringify(D.toolsBalanceWords(ctxFree.me)) === JSON.stringify(["25 credits left"]));

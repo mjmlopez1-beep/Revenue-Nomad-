@@ -63,7 +63,7 @@ console.log("\n2. People: the strip per plan");
 {
   const PM = await import("../app/post/people/peopleModel.ts");
   const pro = PM.peopleStripWords("pro", 116);
-  check("Pro: every name open, contacts 1 credit, never locked", /Every name and title is open/.test(pro) && !/locked|Open a name for 1 credit/i.test(pro), pro);
+  check("Pro: every name open, contacts 3 credits, never locked", /Every name and title is open/.test(pro) && !/locked|Open a name for 1 credit/i.test(pro), pro);
   check("trial: free with the company", /free on your trial/.test(PM.peopleStripWords("trial", 3)));
   check("Free: names and titles open with the company", /Names and titles open with the company\./.test(PM.peopleStripWords("free", 3)));
   check("off: no prices", !/credit/.test(PM.peopleStripWords("off", 3)));

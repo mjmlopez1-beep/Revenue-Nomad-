@@ -9,7 +9,7 @@
  * Covered:
  *   - Trial (open data on paid plans): a company in their Crystal Ball opens in full for 0 credits
  *     like any company in the trial (TRIAL_OPENS_DAILY a day), recorded as why "plan" apart from
- *     paid unlocks; its people's names show, their email is 1 credit, who held its seats shows free;
+ *     paid unlocks; its people's names show, their email is 3 credits, who held its seats shows free;
  *   - Pro: every company is open already, nothing to open, nothing spent;
  *   - Free (trial over): Crystal Ball names nothing; the first full open of the day is free and
  *     shows every fact there (seat holders and their roles, people, their contact details, rates,
@@ -255,7 +255,7 @@ async function main() {
   const p0 = await credits(PAY);
   await unlock(PAY, "company", B1, "identity");
   check("on Free the same company is 3 credits", (await credits(PAY)) === p0 - 3);
-  // People there: names and titles open with the company in the trial; email and phone are 1 credit each.
+  // People there: names and titles open with the company in the trial; email and phone are 3 credits each.
   const ceo = peopleOf(triB1).find((p) => p.cells.relationship?.s === "value" && p.cells.relationship.v === "Decision maker")!;
   check("a person's name and title there show free in the trial", ceo.cells.name?.s === "value" && ceo.cells.title?.s === "value", ceo.cells);
   const c1 = await credits(TRI);
@@ -310,7 +310,7 @@ async function main() {
   check("its message says what it was, and what Pro does", /Opened Orbweaver Analytics free: your first move today\./.test(full.message) && /Everything on it is open but rates, emails and phones, 3 credits each/.test(full.message) && /Pro opens all 3 moves every morning\./.test(full.message), full.message);
   check("the company is hers: name, website, LinkedIn page", !fb1.hidden && fb1.name === "Orbweaver Analytics" && fb1.cells.website?.s === "value" && fb1.cells.linkedin?.s === "value", fb1.cells);
   const cellsOf = (c: Company) => [...c.engagements.map((e) => e.cells), ...peopleOf(c).map((p) => p.cells)];
-  // No rates on Free, and emails and phones are 1 credit each (owner decisions, Dec 16, 2026).
+  // No rates on Free, and emails and phones are 3 credits each (owner decisions, Dec 16, 2026).
   const NOT_FREE = ["rate", "email", "phone"];
   check("nothing on it is locked any more but rates, emails and phones", lockedOn(fb1).every((x) => NOT_FREE.includes(x.field)), lockedOn(fb1));
   const fe = (id: string) => fb1.engagements.find((e) => e.id === t.tableInternals.pubId(id))!;
@@ -319,7 +319,7 @@ async function main() {
   check("the open role's posting; its posted rate is on Pro", fe("e_b1_open").cells.posting?.s === "value" && (fe("e_b1_open").cells.rate as { pro?: true }).pro === true);
   const fp = (id: string) => peopleOf(fb1).find((p) => p.id === t.tableInternals.pubId(id))!;
   check(
-    "people's names, titles and LinkedIn; email and phone stay 1 credit each",
+    "people's names, titles and LinkedIn; email and phone stay 3 credits each",
     ["name", "title", "linkedin"].every((f) => fp("p_b1_ceo").cells[f]?.s === "value") && ["name", "title"].every((f) => fp("p_b1_hire").cells[f]?.s === "value") && ["email", "phone"].every((f) => fp("p_b1_ceo").cells[f]?.s === "locked"),
     [fp("p_b1_ceo").cells, fp("p_b1_hire").cells],
   );

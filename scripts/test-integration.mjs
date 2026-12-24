@@ -39,6 +39,8 @@ import { readFileSync } from "node:fs";
 
 const BASE = (process.env.BASE || "http://localhost:3000").replace(/\/$/, "");
 const STARTER = Number(process.env.STARTER ?? 25);
+/** What an email or phone costs and earns (lib/priceWords.ts). Its unlock sends the price its button showed. */
+const CONTACT = 3;
 const CRON_SECRET = process.env.CRON_SECRET ?? "qa-cron";
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "admin-qa@example.com";
 const ONLY = new Set((process.env.ONLY || "").split(",").map((x) => x.trim()).filter(Boolean));
@@ -242,7 +244,7 @@ function pickEmpty(view) {
   }
   throw new Error("no empty company fact left");
 }
-/** n locked facts on engagements and people at companies that are not hidden. */
+/** n locked facts that cost 1 credit each, on engagements and people at companies that are not hidden (an email or phone costs 3, so it is left out). */
 function pickLocked(view, n, skipIds = new Set()) {
   const out = [];
   for (const c of view.companies) {
@@ -258,7 +260,7 @@ function pickLocked(view, n, skipIds = new Set()) {
       people.push(...e.people);
     }
     // A person's name and title are one purchase: the title is left out when the name is locked too.
-    for (const p of people) for (const [field, cell] of Object.entries(p.cells)) if (cell.s === "locked" && out.length < n && !(field === "title" && p.cells.name?.s === "locked")) out.push({ entity: "contact", id: p.id, field });
+    for (const p of people) for (const [field, cell] of Object.entries(p.cells)) if (cell.s === "locked" && out.length < n && field !== "email" && field !== "phone" && !(field === "title" && p.cells.name?.s === "locked")) out.push({ entity: "contact", id: p.id, field });
     if (out.length >= n) break;
   }
   if (out.length < n) throw new Error(`only ${out.length} locked facts`);
@@ -285,9 +287,11 @@ const hostWithoutFound = async () => {
 /** What Unlock company costs (COMPANY_PRICE in lib/tableFields.ts). */
 const PRICE = 3;
 const unlockCo = (who, id) => who.act({ type: "unlock", entity: "company", id, field: "identity" });
+/** A person's cells but their email and phone. */
+const onePrice = (p) => Object.entries(p.cells).filter(([f]) => f !== "email" && f !== "phone").map(([, cell]) => cell);
 /** Locked facts at a company (about as pickLocked counts them once it is unlocked). */
 const lockedAt = (c) =>
-  [...c.engagements.flatMap((e) => [...Object.values(e.cells), ...e.people.flatMap((p) => Object.values(p.cells))]), ...c.people.flatMap((p) => Object.values(p.cells))].filter((x) => x.s === "locked").length;
+  [...c.engagements.flatMap((e) => [...Object.values(e.cells), ...e.people.flatMap(onePrice)]), ...c.people.flatMap(onePrice)].filter((x) => x.s === "locked").length;
 const openedIds = new Set();
 /** Unlock companies with the most locked facts (none with an open role) until pickLocked finds `need(opened)` there. Returns how many. */
 async function openForLocked(who, need, skipIds = new Set(), max = 8) {
@@ -500,7 +504,7 @@ section("owed", async () => {
   // The seed member adds one fact (26 credits) and spends all 26: the companies (every company is
   // locked for it, Wes's included), that rate and the facts it has credits left for.
   await unlockCo(D, wHost.id);
-  const k = await openForLocked(D, (n) => STARTER - PRICE - PRICE * n + 2, new Set([wEng]));
+  const k = await openForLocked(D, (n) => STARTER - PRICE - PRICE * n + 8, new Set([wEng])); // 6 of them for the email below
   const mine = await D.act({ type: "add", company: `Qa Owed Own Co ${RUN}` });
   const mineFact = { type: "fill", entity: "company", id: mine.json?.id, field: "hq", value: "Austin, TX" };
   await D.act(mineFact);
@@ -517,6 +521,20 @@ section("owed", async () => {
   check("the ledger adds up to the same", sum(dv.ledger) === -STARTER, sum(dv.ledger));
   const no = await D.act({ type: "unlock", ...more[left - 1] });
   check("at exactly 0 an unlock is refused for credits", no.status === 400 && no.json?.error === OUT, no.json);
+  // The same with an email: it earned 3, so its removal takes 3 back, and the next one pays all 3 off.
+  const pal = await D.act({ type: "addPerson", companyId: mine.json?.id, person: { name: "Olive Owed", title: "CEO" } });
+  const olive = (await D.view()).companies.find((c) => c.id === mine.json?.id)?.people.find((p) => p.cells.name?.v === "Olive Owed")?.id;
+  const c0 = (await D.view()).me.credits;
+  const mailed = await D.act({ type: "fill", entity: "contact", id: olive, field: "email", value: `olive-${RUN}@example.com` });
+  const c1 = (await D.view()).me.credits;
+  check("adding an email earns 3", pal.status === 200 && mailed.status === 200 && c1 === c0 + CONTACT, { credits: [c0, c1], says: mailed.json?.error });
+  const drain = await D.act({ type: "unlockMany", items: pickLocked(await D.view(), c1, new Set([wEng])) });
+  const rm3 = await adm.act({ type: "adminRemove", entity: "contact", id: olive, field: "email" });
+  const d3 = (await D.view()).me;
+  check("the email is removed after its 3 credits were spent: 0 credits and 3 owed", drain.status === 200 && drain.json?.me?.credits === 0 && rm3.status === 200 && d3.credits === 0 && d3.owed === CONTACT, { drain: drain.json?.error, rm: rm3.status, credits: d3.credits, owed: d3.owed });
+  const phone = await D.act({ type: "fill", entity: "contact", id: olive, field: "phone", value: "+1 555 010 0142" });
+  const d4 = (await D.view()).me;
+  check("adding their phone (3) pays off all 3 owed first", phone.status === 200 && d4.credits === 0 && d4.owed === 0, { says: phone.json?.error ?? phone.json?.message, credits: d4.credits, owed: d4.owed });
   const wv = (await W.view()).me;
   check("the member whose rate was removed keeps the credits for the four facts that stand (the seat holder too)", wv.credits === STARTER + 4 && wv.owed === 0, { credits: wv.credits, owed: wv.owed });
 });

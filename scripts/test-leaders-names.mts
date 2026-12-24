@@ -4,7 +4,7 @@
  * function's leader, nobody below; names only at a company with a United States HQ (an unknown
  * country is not); Remove my name honoured, and on every later read; a member's own privacy choice
  * kept; the leaders as decision makers in the same people model (name and title 1 credit, then
- * email 1 credit); a member-added person of the same name merged, not doubled; a likely email from
+ * email 3 credits); a member-added person of the same name merged, not doubled; a likely email from
  * the pattern of two or more emails on file (one pattern only), never shown as verified; the
  * connector; Pilot metrics. Nothing leaves the machine: the sites come from a mock server on
  * localhost, names resolve through a table here, lib/table.ts runs in this process on a made-up
@@ -270,7 +270,7 @@ let mo = await view("tok-mo");
 eq("a member adding the same name merges into the website's record, no second person", ppl(mo, "Acme Test").length, 3);
 eq("  and earns for the email they added", (await credits("tok-mo")) - mo0, 3);
 sal = await view("tok-sal");
-eq("the email is 1 credit after the name", byPid(sal, "Acme Test", sidId).cells.email.s, "locked");
+eq("the email is 3 credits after the name", byPid(sal, "Acme Test", sidId).cells.email.s, "locked");
 const c1 = await credits("tok-sal");
 await unlock("tok-sal", sidId, "email");
 sal = await view("tok-sal");
