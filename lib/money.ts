@@ -67,6 +67,8 @@ export interface MoneyTerm {
   notice?: number;
   /** The contract lets the client leave before `until`, with this many days of notice. Such a contract locks in no more than its notice. */
   early?: number;
+  /** The first day that notice may be given ("after the first three months, either of us can end it with 30 days' notice"). Absent: from the start. */
+  earlyFrom?: string;
   /** Month to month: the day a cycle starts (any one of them: the rest follow). */
   next?: string;
   /** Pay that changes on the way ("$6,000 for three months, then $8,500"): from each day on, what a cycle pays. */
@@ -179,7 +181,12 @@ export function cyclesOf(t: MoneyTerm, from: string, to: string): Cycle[] {
 
   // Locked in. The days cycles start on: from the first day of work, or counted back from the day after the locked time.
   const after = plusDays(t.until, 1);
-  const lockedOut = (start: string) => (t.early === undefined ? null : plusDays(start, -whole(t.early, 0)));
+  /** The last day to leave early before the cycle that starts on `start`. Null: the contract gives no such day. */
+  const lockedOut = (start: string) => {
+    if (t.early === undefined) return null;
+    const by = plusDays(start, -whole(t.early, 0));
+    return t.earlyFrom && by < t.earlyFrom ? null : by;
+  };
   if (t.start) {
     const begin = t.start;
     run(begin, Math.max(0, firstK(begin)), (start) => start < t.until! || start === begin, lockedOut);
@@ -202,7 +209,7 @@ export function cyclesOf(t: MoneyTerm, from: string, to: string): Cycle[] {
     const ends = plusDays(sameDay(after, (r + 1) * long), -1);
     if (monthOf(ends) < from) continue;
     const outBy = r === 0 ? firstOut : plusDays(plusDays(begins, -1), -notice);
-    run(after, (r * long) / step, (start) => start < ends || start === begins, (start) => (t.early === undefined ? outBy : later(outBy, plusDays(start, -whole(t.early, 0)))));
+    run(after, (r * long) / step, (start) => start < ends || start === begins, (start) => later(outBy, lockedOut(start) ?? outBy));
   }
   return out;
 }

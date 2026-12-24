@@ -14,7 +14,7 @@
  * The two makers are pure, with no server in them, so the browser runs the very same code the server does:
  *
  *   lib/moneyPage.ts   moneyPage(source) -> MoneyPage
- *   lib/moneyBook.ts   applyMoney(source, op, { id }) -> { ok: true, source, say, id } or { ok: false, say, field }
+ *   lib/moneyBook.ts   applyMoney(source, op, { id, at }) -> { ok: true, source, say, id } or { ok: false, say, field }
  *
  * So a save shows at once: moneyPage(applyMoney(page.source, op)), then the server's own page takes its place, or the old one
  * comes back with the server's sentence. The same two make every preview ("After they leave", "If they say yes", "Next 12 months").
@@ -30,9 +30,12 @@ export type { AfterTerm, GoalStep, MoneyDeal, MoneyHead, MoneyTerm, PayKind };
 /** How a client came in: typed by hand (a suggestion from Merlin too), an uploaded SOW, Claude or ChatGPT, or a deal that was won. */
 export type ClientFrom = "typed" | "sow" | "app" | "won";
 
+/** A project: "What do you want next?" Absent: a retainer. "nothing" shows no card. */
+export type WantNext = "retainer" | "project" | "nothing";
 /** One agreement, as kept. `unsure`: what the member answered "Not sure" to. Notice they are not sure of counts as none. */
 export interface BookTerm extends MoneyTerm {
   unsure?: TermField[];
+  want?: WantNext;
 }
 /** Time off agreed, not paid: from a month, to the last month of it. No `to`: until the member says work is back on. */
 export interface Pause {
@@ -129,6 +132,8 @@ export interface TermInput {
   signed?: string | null;
   /** "Said yes, not signed": all of it stays a forecast. */
   unsigned?: boolean;
+  /** A project: "What do you want next?" */
+  want?: WantNext;
 }
 
 /* ---------- what a page is worked out from ---------- */
@@ -176,12 +181,13 @@ export type MoneyRequest = { key?: string; dry?: true } & MoneyOp;
 
 export type MoneyOp =
   /**
-   * A client, with what they pay or without it yet. `suggestion`: tapped from page.needPay (their seat or won deal comes with
-   * it). Added before under that name: it is that client again, never a second one (`id` in the answer is the one on file).
+   * A client, with what they pay or without it yet. `company`: the public id, when it was picked from the list as they typed.
+   * `suggestion`: tapped from page.needPay (their seat or won deal comes with it). Added before under that name: it is that
+   * client again, never a second one (`id` in the answer is the one on file).
    */
-  | { op: "addClient"; name?: string; site?: string; suggestion?: string; term?: TermInput }
+  | { op: "addClient"; name?: string; site?: string; company?: string; suggestion?: string; term?: TermInput }
   /** Several at once by name, no pay yet: "Add another client, name or website". */
-  | { op: "addClients"; clients: { name?: string; site?: string; suggestion?: string }[] }
+  | { op: "addClients"; clients: { name?: string; site?: string; company?: string; suggestion?: string }[] }
   /** Change an agreement: only the parts sent. `term` left out: the client's only one, or their first when they have none. */
   | { op: "setTerm"; client: string; term?: string; set: TermInput }
   /** A second agreement. `replaces`: "Does this replace the first one?" Yes: the first ends the month this one starts. */
@@ -311,8 +317,8 @@ export interface MoneyPage {
   rows: RowView[];
   /** At most 3, soonest first. */
   moves: MoveView[];
-  /** The rest: "9 more can leave by February", or null. `count` cards were left out. */
-  more: { count: number; words: string } | null;
+  /** The rest, for "See them": "9 more clients can leave by February." Null when three cards hold them all. */
+  more: { count: number; words: string; moves: MoveView[] } | null;
   /** Everyone on the list, in the order of the drawings: who pays most first, projects after, no pay last. */
   clients: ClientView[];
   /** Clients with no pay yet: on the list already, or suggested from the member's own current seats and won deals. */
@@ -332,7 +338,7 @@ export interface MoneyPage {
   uncounted: { words: string; deals: { id: string; face: Face }[] } | null;
   /** Deals out of Best case until "Still real" (a switch, off): "1 deal left out". */
   leftOut: { words: string; deals: DealView[] } | null;
-  /** Waiting to be checked, whole, as lib/moneySow/ made them (14 days). `companyId` is left out. "3 clients found. Check them." */
+  /** Waiting to be checked, whole, as lib/moneySow/ made them (14 days), nothing internal in them. "3 clients found. Check them." */
   drafts: SowDraft[];
   draftsWords: string | null;
   /** Only with RN_MONEY_SOW=1: whether reading was agreed to, and how many are left this month. */
@@ -437,6 +443,10 @@ export interface ClientView {
   from: ClientFrom;
   /** False: no pay on file yet ("Add pay"). */
   pay: boolean;
+  /** It is over: they left, or the project ended. Shown last, for a month. */
+  over: boolean;
+  /** What they pay a month now, or a project's whole price. */
+  cents: number;
   /** "Retainer", "Monthly", "Project", "Hourly", or "Retainer and project". */
   type: string;
   /** "$8,500" and "a month"; "$15,000" and "one time". `pays`: both as one. Empty with no pay. */
@@ -544,7 +554,7 @@ export interface SowRow {
 /** A button under a question. `set` is what it puts on the agreement. */
 export interface SowChoice {
   label: string;
-  set: Partial<MoneyTerm> & { name?: string };
+  set: Partial<BookTerm> & { name?: string };
   page?: number;
   words?: string;
 }
@@ -558,6 +568,8 @@ export interface SowAsk {
   choices: SowChoice[];
   type?: "date" | "money" | "name" | "days" | "hours";
   field?: string;
+  /** Asked only once question `k` is answered, and not with one of these buttons. */
+  when?: { k: string; not?: number[] };
 }
 /** An answer to each question, by its `k`: the button's place in `choices`, or what was typed. */
 export type SowAnswers = Record<string, { pick: number } | { value: string | number }>;
@@ -573,19 +585,26 @@ export interface SowDraft {
   /** Null: the file does not say who the client is, and the first question asks. */
   name: string | null;
   site?: string;
-  /** Internal: left out of the page. */
+  /** Internal, both: left out of the page. `key`: the same file sent twice stays one draft. */
   companyId?: string;
+  key?: string;
   /** A client already in Money with this name: the agreement joins it (`term.replaces` says which it takes the place of). */
   clientId?: string;
   /** What was read and checked; whole once every question is answered. */
-  term: Partial<MoneyTerm>;
+  term: Partial<BookTerm>;
+  /** A one-time fee beside the retainer in the same file ("$14,500 in month 1, then $8,750 a month"). */
+  also?: Partial<BookTerm>;
   rows: SowRow[];
   asks: SowAsk[];
 }
+/** A draft with every question answered (lib/moneySow/draft.ts finishDraft), or what is still missing in words. */
+export type SowDone = { ok: true; name: string; site?: string; companyId?: string; clientId?: string; term: BookTerm; also?: BookTerm } | { ok: false; say: string };
 /** What the upload screen needs to know before a file is picked. */
 export interface SowState {
   /** The member agreed to have their SOWs read. */
   agreed: boolean;
-  /** Files left to read this month. */
+  /** Files left to read this month, of how many, and the day the count starts again ("January 1"). */
   left: number;
+  of: number;
+  resets: string;
 }
