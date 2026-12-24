@@ -2,25 +2,25 @@
 
 /**
  * "Who's looking", Crystal Ball's third view (RN_VISITORS, lib/visitors; owner approved the design Dec 24, 2026): the companies
- * that looked at the member's own profile or website this week, and those that looked at 3 or more others of their function.
- * One company opens with its visits, the person the member can reach there and the one next step (NextStep.tsx, the same draft as
- * everywhere). A section with nothing in it is not drawn. On a phone the list and the company are two screens; on a computer
- * they are side by side.
+ * Merlin could name that looked at the member's own profile or website, and those that looked at 3 or more others of their function.
+ * One company opens with why now, its visits, the person the member can reach there and the one next step (NextStep.tsx, the same
+ * draft as everywhere, with "Don't mention the visit" above it). A section with nothing in it is not drawn. On a phone the list, the
+ * company and "Where Merlin looks" are screens of their own, each with its own entry on the history, so Back goes to the list.
+ *
+ * The words (lib/visitors/words.ts) name the company and never the person: Merlin can't tell who it was.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CompanyLogo, coTint, companyInitials, useToast } from "../../ui/shared";
-import { ServiceIcon } from "../../ui/ServiceIcon";
-import { seatWord } from "@/lib/oppKind";
+import { openBackEntry } from "../../ui/layer";
 import type { CompanyRecord } from "@/lib/company/record";
 import type { OwnRow } from "@/lib/visitors/core";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
-import { countWords, dayWord, lookedWords, readPricing, trailOf, wayTag, whereWords } from "@/lib/visitors/words";
-import { slackLink, type IntegrationsView } from "@/lib/notify/types";
+import { countWords, dayWord, isNews, lookedWords, othersOne, othersWords, peersWord, readPricing, trailOf, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
 import { openPlans } from "../Billing";
-import { copyText } from "../hooks";
-import { fetchIntegrations } from "../integrationsView";
+import { copyText, useMedia } from "../hooks";
 import { shown, type CoInfo } from "../model";
 import { usePipeline } from "../pipelineStore";
+import { openSettings } from "../settings/at";
 import { lookOpenedDone, useApp } from "../shell/pages";
 import { useUi } from "../ui";
 import { PageShell } from "./frames";
@@ -29,13 +29,16 @@ import { Av, CoLogo, Wait } from "./parts";
 import { coFacts, coTitle } from "./model";
 import { pipeAddedToast, useCoActs } from "./data";
 import { dealOf, dealWord, stepWords } from "./dealState";
+import { setLookCount } from "./lookCount";
+import { FromVisit } from "./LookNote";
 import { useNextStep } from "./NextStep";
 import "./looking.css";
 
 const API = "/api/visitors/mine";
 type Own = LookingRow & OwnRow;
 const isOwn = (r: LookingRow): r is Own => !!r.days;
-const keyOf = (r: LookingRow) => r.id ?? r.website ?? "locked";
+/** A card's own key: its place in the list when nothing names the company. */
+const keyOf = (r: LookingRow, n: number) => r.id ?? r.website ?? `locked ${n}`;
 
 async function ask(body?: object): Promise<{ view: LookingView | null; error: string | null }> {
   try {
@@ -45,6 +48,21 @@ async function ask(body?: object): Promise<{ view: LookingView | null; error: st
   } catch {
     return { view: null, error: "That didn't go through. Try again." };
   }
+}
+/** A screen of its own while `on`: Back closes it (app/ui/layer.tsx), as it closes a sheet. */
+function useScreen(on: boolean, close: () => void) {
+  const f = useRef(close);
+  f.current = close;
+  useEffect(() => (on ? openBackEntry(() => f.current()) : undefined), [on]);
+}
+
+/** The list in its groups; a group's name shows only over companies it holds. */
+export function groupsOf(mine: readonly LookingRow[]): { name: string | null; rows: LookingRow[] }[] {
+  return [
+    { name: null, rows: mine.filter(isNews) },
+    { name: "Earlier", rows: mine.filter((r) => !r.client && !r.dayCount) },
+    { name: "Companies you've worked with", rows: mine.filter((r) => r.client) },
+  ].filter((g) => g.rows.length);
 }
 
 export function Looking({ head, open }: { head: ReactNode; /** From a Slack post: this company, with its note open. */ open: { id: string | null; write: boolean } | null }) {
@@ -58,13 +76,15 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
     setFailed(false);
     void ask().then((r) => (r.view ? setView(r.view) : setFailed(true)));
   }, []);
-  useEffect(load, [load]);
-  useEffect(() => void (view && lookOpenedDone()), [view]);
+  // Read again when the member says what they do: whose peers they are changes with it.
+  useEffect(load, [load, c.me.function]);
+  useEffect(() => void (view && (lookOpenedDone(), setLookCount(view.mine.filter(isNews).length))), [view]);
 
   const mine = view?.mine ?? [];
   const others = view?.others ?? [];
   const at = tab === "you" && !mine.length && others.length ? "others" : tab === "others" && !others.length ? "you" : tab;
-  const rows = at === "you" ? mine : others;
+  const groups = at === "you" ? groupsOf(mine) : [{ name: null, rows: others }];
+  const rows = groups.flatMap((g) => g.rows).map((r, n) => ({ r, k: keyOf(r, n) }));
   const ids = useMemo(() => [...new Set([...(view?.mine ?? []), ...(view?.others ?? [])].flatMap((r) => (r.id && !r.locked ? [r.id] : [])))], [view]);
   const step = useNextStep(ids);
   // Slack's "Write a note": the company's next step, once it is here.
@@ -74,6 +94,18 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
     setWrote(true);
     step.go(open.id);
   }, [wrote, open, ids, step]);
+  // A company with no record that the member adds: it is on file now, so the list is read again and its card opens like any other.
+  const filed = useMemo(() => {
+    const sites = new Set([...(view?.mine ?? []), ...(view?.others ?? [])].flatMap((r) => (!r.id && r.website ? [r.website] : [])));
+    return sites.size ? [...c.byId.values()].flatMap((i) => (i.domain && sites.has(i.domain) ? [i.domain] : [])).sort().join() : "";
+  }, [view, c.byId]);
+  useEffect(() => void (filed && load()), [filed, load]);
+
+  const picked = rows.find((x) => x.k === sel) ?? null;
+  const row = picked ?? rows[0] ?? null;
+  const one = useMedia("(max-width: 999px)");
+  useScreen(setup && !!row, () => setSetup(false));
+  useScreen(one && !setup && !!picked, () => setSel(null));
 
   if (!view)
     return (
@@ -94,45 +126,55 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
       </PageShell>
     );
 
-  const picked = rows.find((r) => keyOf(r) === sel) ?? null;
-  const row = picked ?? rows[0] ?? null;
-  const seat = view.fn ? seatWord(view.fn) : "fractionals";
   if (setup || !row)
     return (
       <PageShell template="list">
         <div className="u3-wrap" data-looking="setup">
           {row ? <Back onClick={() => setSetup(false)} /> : head}
-          <SetUp view={view} set={setView} quiet={!row && view.places.some((p) => p.status === "working")} />
+          <SetUp view={view} set={setView} title={row ? "Where Merlin looks" : view.places.some((p) => p.status === "working") ? countWords(0) : "See which companies look at you."} />
         </div>
       </PageShell>
     );
+  const news = mine.filter(isNews).length;
+  const peers = othersWords(others.length, view.fn);
+  const go = (t: "you" | "others") => (setTab(t), setSel(null));
   return (
     <PageShell template="list">
       <div className={`u3-wrap lk${picked ? " picked" : ""}`} data-looking="list">
         <div className="lk-top">
           {head}
-          <h1 className="lk-h1">{countWords(rows.length, at === "you" ? "you" : `other ${seat}`)}</h1>
+          <h1 className="lk-h1">{at === "you" ? countWords(news, mine.filter((r) => r.client && r.dayCount).length) : peers.head}</h1>
+          {at === "others" ? <p className="lk-line">{peers.line}</p> : null}
         </div>
         <div className="lk-cols">
           <div className="lk-list">
             {mine.length && others.length ? (
               <div className="m-seg lk-seg" role="group" aria-label="Who they looked at">
-                <button type="button" aria-pressed={at === "you"} onClick={() => (setTab("you"), setSel(null))}>
-                  At you · {mine.length}
+                <button type="button" aria-pressed={at === "you"} onClick={() => go("you")}>
+                  At you{news ? ` · ${news}` : ""}
                 </button>
-                <button type="button" aria-pressed={at === "others"} onClick={() => (setTab("others"), setSel(null))}>
-                  At other {seat} · {others.length}
+                <button type="button" aria-pressed={at === "others"} onClick={() => go("others")}>
+                  At other {peersWord(view.fn)} · {others.length}
                 </button>
               </div>
             ) : null}
-            <ul className="lk-cards">
-              {rows.map((r, n) => (
-                <li key={`${keyOf(r)} ${n}`}>
-                  <Card r={r} i={r.id ? c.byId.get(r.id) ?? null : null} rec={r.id ? step.records.get(r.id) ?? null : null} today={view.today} seat={seat} on={r === row} onClick={() => (setSel(keyOf(r)), window.scrollTo({ top: 0 }))} />
-                </li>
-              ))}
-            </ul>
-            <button type="button" className="lk-text" onClick={() => setSetup(true)}>
+            {view.fn ? null : <AskFunction />}
+            {groups.map((g, gn) => (
+              <Fragment key={g.name ?? gn}>
+                {g.name ? <h2 className="lk-group">{g.name}</h2> : null}
+                <ul className="lk-cards">
+                  {g.rows.map((r) => {
+                    const k = rows.find((x) => x.r === r)!.k;
+                    return (
+                      <li key={k}>
+                        <Card r={r} i={r.id ? c.byId.get(r.id) ?? null : null} rec={r.id ? step.records.get(r.id) ?? null : null} today={view.today} on={k === row.k} onClick={() => (setSel(k), window.scrollTo({ top: 0 }))} />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Fragment>
+            ))}
+            <button type="button" className="lk-text" onClick={() => (setSetup(true), window.scrollTo({ top: 0 }))}>
               Where Merlin looks
             </button>
           </div>
@@ -140,15 +182,28 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
             <div className="lk-phone">
               <Back onClick={() => setSel(null)} />
             </div>
-            <One key={keyOf(row)} r={row} rec={row.id ? step.records.get(row.id) ?? null : null} today={view.today} seat={seat} go={step.go} set={(v) => (setView(v), setSel(null))} />
+            <One key={row.k} r={row.r} rec={row.r.id ? step.records.get(row.r.id) ?? null : null} today={view.today} fn={view.fn} go={step.go} set={(v) => (setView(v), setSel(null))} />
           </div>
         </div>
       </div>
-      {step.sheet}
+      <FromVisit.Provider value>{step.sheet}</FromVisit.Provider>
     </PageShell>
   );
 }
 
+/** A member with no function has no peers to compare with: the sheet that asks for it. */
+const AskFunction = () => {
+  const c = useApp();
+  return (
+    <div className="lk-detail lk-row">
+      <Ic n="person" />
+      <b>What do you do?</b>
+      <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={c.openProfile}>
+        Pick your function
+      </button>
+    </div>
+  );
+};
 const Back = ({ onClick }: { onClick: () => void }) => (
   <button type="button" className="lk-back" onClick={onClick}>
     <Ic n="back" /> Who&apos;s looking
@@ -166,22 +221,41 @@ function Logo({ r, i, s }: { r: LookingRow; i: CoInfo | null; s: number }) {
   );
 }
 const nameOf = (r: LookingRow, i: CoInfo | null) => (r.locked ? (i ? coTitle(i) : "A locked company") : (r.name ?? r.website ?? "This company"));
-const peopleWords = (r: LookingRow, seat: string) => `Looked at ${r.people} ${seat} this week`;
+/** What the company is: its industry and size, its place, each a line. */
+function factsOf(r: LookingRow, i: CoInfo | null): string[] {
+  if (!i) return [];
+  if (r.locked) return [coFacts(i)].filter(Boolean);
+  const size = shown(i.c.cells.employees);
+  return [[shown(i.c.cells.industry), size ? `${size} people` : null].filter(Boolean).join(" · "), shown(i.c.cells.hq) ?? ""].filter(Boolean);
+}
+/** Why now, as the company's one record says it (lib/company/record.ts), without its name. */
+const whyOf = (r: LookingRow, rec: CompanyRecord | null) => (!r.locked && rec?.reason ? whyShort(rec.reason.line, rec.name) : null);
+const CLIENT_WORDS = { now: "Your client", past: "Past client" } as const;
 
-function Card({ r, i, rec, today, seat, on, onClick }: { r: LookingRow; i: CoInfo | null; rec: CompanyRecord | null; today: string; seat: string; on: boolean; onClick: () => void }) {
-  const way = r.locked ? null : wayTag(rec);
+/** One company in the list: its name, one line that says something new, and what stands out. */
+export function Card({ r, i, rec, today, on, onClick }: { r: LookingRow; i: CoInfo | null; rec: CompanyRecord | null; today: string; on: boolean; onClick: () => void }) {
   const own = isOwn(r);
-  const tags = [own && r.back ? ["again", "Back again"] : null, own && readPricing(r) ? ["hot", "Read pricing"] : null, way ? ["way", way] : null].filter((x): x is string[] => !!x);
-  if (!tags.length && own) tags.push(["", "First visit"]);
+  const why = whyOf(r, rec);
+  const way = r.locked || r.client ? null : wayTag(rec);
+  // An earlier one says when it looked, so why now is a tag there.
+  const late = own && !r.dayCount;
+  const line = late ? whereWords(r) : why ?? (own ? whereWords(r) : factsOf(r, i)[0] ?? null);
+  const tags = [
+    r.client ? ["client", CLIENT_WORDS[r.client]] : null,
+    own && !late && r.back ? ["again", "Back again"] : null,
+    own && !late && readPricing(r) ? ["hot", "Read pricing"] : null,
+    late && why ? ["", why] : null,
+    way ? ["way", way] : null,
+  ].filter((x): x is string[] => !!x);
   return (
     <button type="button" className={`lk-card${on ? " on" : ""}`} onClick={onClick} data-looking-row>
       <Logo r={r} i={i} s={46} />
       <span className="lk-card-t">
         <span className="lk-card-n">
           <b>{nameOf(r, i)}</b>
-          {own ? <span>{dayWord(r.latest, today)}</span> : null}
+          {own && !late ? <span>{dayWord(r.latest, today)}</span> : null}
         </span>
-        <span className="lk-sub">{own ? whereWords(r) : peopleWords(r, seat)}</span>
+        {line ? <span className={`lk-sub${line === why ? " why" : ""}`}>{line}</span> : null}
         {tags.length ? (
           <span className="lk-tags">
             {tags.map(([k, t]) => (
@@ -192,12 +266,13 @@ function Card({ r, i, rec, today, seat, on, onClick }: { r: LookingRow; i: CoInf
           </span>
         ) : null}
       </span>
+      <Ic n="right" className="lk-go" />
     </button>
   );
 }
 
-/** One company: its visits, who the member can reach there, and the next step. */
-function One({ r, rec, today, seat, go, set }: { r: LookingRow; rec: CompanyRecord | null; today: string; seat: string; go: (id: string) => void; set: (v: LookingView) => void }) {
+/** One company: why now, its visits, who the member can reach there, and the next step. */
+export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: CompanyRecord | null; today: string; fn: string | null; go: (id: string) => void; set: (v: LookingView) => void }) {
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
@@ -206,14 +281,15 @@ function One({ r, rec, today, seat, go, set }: { r: LookingRow; rec: CompanyReco
   const [busy, setBusy] = useState(false);
   const i = r.id ? c.byId.get(r.id) ?? null : null;
   const name = nameOf(r, i);
+  const said = r.locked ? "This company" : name;
   const own = isOwn(r);
   const deal = r.id ? dealOf(pipe?.entries, r.id) : null;
-  const size = i && !r.locked ? shown(i.c.cells.employees) : null;
-  const facts = i && !r.locked ? [shown(i.c.cells.industry), size ? `${size} people` : null].filter(Boolean).join(" · ") : i ? coFacts(i) : null;
-  const place = i && !r.locked ? shown(i.c.cells.hq) : null;
+  const facts = factsOf(r, i);
+  const why = whyOf(r, rec);
   const trail = own ? trailOf(r, today).slice(0, 7) : [];
-  const way = r.locked ? null : rec?.wayIn;
+  const way = r.locked || r.client ? null : rec?.wayIn;
   const who = way?.nodes.find((n) => n.role !== "you" && n.label !== "Who decides") ?? null;
+  const tie = who && way ? (who.role === "decides" ? wayTag(rec) : way.head.replace(/\.$/, "")) : null;
   const wrong = async () => {
     setBusy(true);
     const x = await ask({ op: "wrong", website: r.website });
@@ -227,12 +303,23 @@ function One({ r, rec, today, seat, go, set }: { r: LookingRow; rec: CompanyReco
       <div className="lk-who">
         <Logo r={r} i={i} s={72} />
         <div>
-          <b>{name}</b>
-          {facts ? <small>{facts}</small> : null}
-          {place ? <small>{place}</small> : null}
+          {r.locked ? <b>{name}</b> : null}
+          {facts.map((f) => (
+            <small key={f}>{f}</small>
+          ))}
+          {r.client ? (
+            <span className="lk-tags">
+              <i className="client">{CLIENT_WORDS[r.client]}</i>
+            </span>
+          ) : null}
         </div>
       </div>
-      <h2>{own ? lookedWords(r.locked ? "This company" : name, r) : `${r.locked ? "This company" : name} looked at ${r.people} ${seat} this week.`}</h2>
+      <h2>{own ? lookedWords(r.locked ? "this company" : said, r) : othersOne(said, fn)}</h2>
+      {why ? (
+        <p className="lk-why">
+          <Ic n="trend" /> {why}
+        </p>
+      ) : null}
       {trail.length ? (
         <ol className="lk-trail">
           {trail.map((t, n) => (
@@ -243,20 +330,23 @@ function One({ r, rec, today, seat, go, set }: { r: LookingRow; rec: CompanyReco
           ))}
         </ol>
       ) : null}
-      {who && way ? (
-        <div className="lk-person">
-          <Av name={who.label} s={42} />
-          <div>
-            <b>
-              {who.label}
-              {who.sub ? `, ${who.sub}` : ""}
-            </b>
-            <small>{way.head === `${who.label} decides there.` ? "Decides there" : way.head}</small>
+      {who ? (
+        <>
+          <p className="lk-role">{who.role === "decides" ? "Who decides there" : "Your way in"}</p>
+          <div className="lk-person">
+            <Av name={who.label} s={42} />
+            <div>
+              <b>
+                {who.label}
+                {who.sub ? `, ${who.sub.split(" · ")[0]}` : ""}
+              </b>
+              {tie ? <small>{tie}</small> : null}
+            </div>
           </div>
-        </div>
+        </>
       ) : null}
-      {r.locked ? (
-        <button type="button" className="m-btn m-btn-primary" onClick={() => (r.id ? c.openCompany(r.id) : openPlans("locked"))}>
+      {r.locked || r.client ? (
+        <button type="button" className={`m-btn ${r.locked ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => (r.id ? c.openCompany(r.id) : openPlans("locked"))}>
           {r.id ? "Open the company" : "See Pro"}
         </button>
       ) : r.id ? (
@@ -273,11 +363,11 @@ function One({ r, rec, today, seat, go, set }: { r: LookingRow; rec: CompanyReco
           )}
         </>
       ) : (
-        <button type="button" className="m-btn m-btn-primary" onClick={() => ui.openAdd({ query: r.website ?? "" })}>
+        <button type="button" className="m-btn m-btn-primary" onClick={() => ui.openAdd({ query: r.website ?? "", mode: "company" })}>
           Add this company
         </button>
       )}
-      {!r.locked && own ? (
+      {r.website ? (
         <button type="button" className="lk-text" disabled={busy} onClick={() => void wrong()}>
           Wrong company?
         </button>
@@ -286,14 +376,12 @@ function One({ r, rec, today, seat, go, set }: { r: LookingRow; rec: CompanyReco
   );
 }
 
-/** The places Merlin looks, on or off, and Slack. `quiet`: everything works and nobody has looked. */
-function SetUp({ view, set, quiet }: { view: LookingView; set: (v: LookingView) => void; quiet: boolean }) {
+/** The places Merlin looks, on or off, and the way to its alerts. */
+export function SetUp({ view, set, title }: { view: LookingView; set: (v: LookingView) => void; title: string }) {
   const c = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [site, setSite] = useState("");
-  const [integ, setInteg] = useState<IntegrationsView | null>(null);
-  useEffect(() => void fetchIntegrations().then(setInteg), []);
   const send = async (body: object) => {
     setBusy(true);
     const r = await ask(body);
@@ -304,24 +392,23 @@ function SetUp({ view, set, quiet }: { view: LookingView; set: (v: LookingView) 
   };
   const own = view.places.filter((p) => p.kind === "website");
   const waits = own.find((p) => p.status === "waiting") ?? null;
-  const slack = integ?.slackApp && integ.allowed && c.me.plan?.name !== "free" ? slackLink(integ) : null;
   const mail = waits?.line ? `mailto:?subject=${encodeURIComponent(`One line for ${waits.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line to every page of ${waits.website}, just before </head>:\n\n${waits.line}\n\nThank you.`)}` : null;
   return (
     <div className="lk-set">
       <article className="lk-detail">
-        <h1 className="lk-h1">{quiet ? "No company looked at you this week." : "See which companies look at you."}</h1>
+        <h1 className="lk-h1">{title}</h1>
         <ul className="lk-places">
           {view.places.map((p) => (
             <li key={p.id}>
               <i className={`lk-dot ${p.status}`} aria-hidden />
               <div>
                 <b>{p.kind === "profile" ? "Revenue Nomad profile" : p.website}</b>
-                <small>{!p.linked ? "Not on Merlin yet" : p.status === "working" ? "Working" : p.status === "off" ? "Off" : p.kind === "profile" ? "Waiting for its first visit" : "Waiting for the line"}</small>
+                <small>{p.missing ? "No profile under your sign-in email" : !p.linked ? "Not on Merlin yet" : p.status === "working" ? "Working" : p.status === "off" ? "Off" : p.kind === "profile" ? "Waiting for its first visit" : "Waiting for the line"}</small>
               </div>
               {p.linked ? (
                 <button type="button" role="switch" aria-checked={p.on} aria-label={p.kind === "profile" ? "Revenue Nomad profile" : p.website!} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />
-              ) : (
-                <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={c.openProfile}>
+              ) : p.missing ? null : (
+                <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openSettings(c.openPage, "profile", null, "rn-link")}>
                   Add it
                 </button>
               )}
@@ -349,20 +436,14 @@ function SetUp({ view, set, quiet }: { view: LookingView; set: (v: LookingView) 
           </form>
         ) : null}
       </article>
-      {slack && slack.state !== "loading" ? (
-        <article className="lk-detail lk-slack">
-          <ServiceIcon service="slack" size={26} />
-          <div>
-            <b>{slack.state === "on" ? "Slack alerts are on" : "Get alerts in Slack"}</b>
-            <small>{slack.state === "on" ? "One post a day for each company" : "The moment a company looks"}</small>
-          </div>
-          {slack.state === "on" ? null : (
-            <a className="m-btn m-btn-secondary m-btn-sm" href="/api/integrations/slack/start">
-              Connect
-            </a>
-          )}
-        </article>
-      ) : null}
+      {view.fn ? null : <AskFunction />}
+      <article className="lk-detail lk-row">
+        <Ic n="bell" />
+        <b>Hear when a company looks.</b>
+        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openSettings(c.openPage, "notif")}>
+          Choose alerts
+        </button>
+      </article>
     </div>
   );
 }

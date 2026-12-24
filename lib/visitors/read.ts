@@ -1,12 +1,19 @@
 /**
- * What a member may know of the companies looking at fractionals, as plain facts for the screen (app/api/visitors/mine), the Slack alert (tick.ts) and a Crystal Ball reason
- * (lookingReasons, which nothing ranks by yet). The rules are lib/visitors/core.ts's; here they meet the state: who is a real account, whose profile is whose,
- * and which companies are still locked for this member (no name and no website then).
+ * What a member may know of the companies looking at fractionals, as plain facts for the screen (app/api/visitors/mine) and the alerts
+ * (tick.ts). The rules are lib/visitors/core.ts's; here they meet the state: who is a real account, which companies are still locked for
+ * this member (no name and no website then), and whose client a company is.
+ *
+ *  - A member's own client is never news to them: it shows at their own profile as "Your client", never at others, and never alerts.
+ *  - While a member holds a seat at a company, no other fractional of that function is told the company looks.
+ *  - Being shown a company takes one of its SHOWN_MAX places (claimShown), locked or not.
  */
 import { loadSeed, loadState, tableInternals, type Member, type Seed, type State } from "../table";
+import { rnLinkOn } from "../rnlink/client";
+import { ranksNow } from "../seatNow";
 import { visitorSitesOn, visitorsOn } from "./env";
 import { POOL_DAYS, SITE_SETTLE_DAYS, VISITORS_KEEP_DAYS, dayOf, ownVisitors, placeStatus, pooled, type DayRow, type OwnRow, type PageKind, type PlaceStatus } from "./core";
-import { fnOf, memberFirms, profileSlug, realAccount, visitorsPool, visitorsVersion } from "./store";
+import { isNews } from "./words";
+import { claimShown, fnOf, memberFirms, profileSlug, realAccount, sees, settledWrong, visitorsPool, visitorsVersion } from "./store";
 
 const DAY = 86_400_000;
 const KEPT_MS = 60_000;
@@ -28,31 +35,34 @@ export interface VisitorPlace {
   connected: boolean;
   /** Revenue Nomad's: the member's own profile is linked to Merlin. */
   linked: boolean;
+  /** Revenue Nomad has no profile for the member's sign-in email, so there is none to add. */
+  missing: boolean;
   on: boolean;
   status: PlaceStatus;
 }
+/** The member's own client: they work there now, or did. */
+export type ClientTag = "now" | "past";
 export interface VisitorFacts {
+  /** The member's function, or null. */
+  fn: string | null;
   places: VisitorPlace[];
-  /** Companies at the member's own places this week, the latest first: which days, which kinds of page ("profile" is the Revenue Nomad one), and whether they had been before. */
-  mine: ({ company: SeenCompany } & Omit<OwnRow, "company">)[];
-  /** Companies that looked at 3 or more fractionals of one function this week. */
-  pool: { company: SeenCompany; fn: string; people: number }[];
+  /** Companies at the member's own places, the latest first, as far back as days are kept: which days, which kinds of page ("profile" is the Revenue Nomad one), and whether they had been before. */
+  mine: ({ company: SeenCompany; client: ClientTag | null } & Omit<OwnRow, "company">)[];
+  /** Companies that looked at 3 or more other fractionals of the member's function in the last 7 finished days. With no function, of any one, each company once. */
+  pool: { company: SeenCompany; fn: string }[];
 }
 
 interface Raw {
   day: string;
   company: string;
-  key: string;
-  slug: string;
   fn: string;
   page: PageKind;
-  n: number;
-  member: string;
+  person: string;
   live: boolean;
   since: Date;
   kind: string;
 }
-const RAW = `SELECT d.day::text AS day, d.company, d.key, d.slug, d.fn, d.page, d.n, s.member, s.kind, s.since, (s.live AND (d.slug = '' OR coalesce(p.live, false))) AS live
+const RAW = `SELECT d.day::text AS day, d.company, d.fn, d.page, s.kind, s.since, coalesce(p.member, s.member) AS person, (s.live AND (d.slug = '' OR coalesce(p.live, false))) AS live
      FROM visitor_days d JOIN visitor_sites s ON s.key = d.key LEFT JOIN visitor_pages p ON p.key = d.key AND p.slug = d.slug`;
 let kept: { version: number; day: string; at: number; url: string; rows: Raw[] } | null = null;
 async function weekRows(nowMs: number): Promise<Raw[]> {
@@ -60,76 +70,82 @@ async function weekRows(nowMs: number): Promise<Raw[]> {
   const day = dayOf(nowMs);
   const url = process.env.DATABASE_URL ?? "";
   if (kept && kept.version === version && kept.day === day && kept.url === url && nowMs - kept.at < KEPT_MS) return kept.rows;
-  const r = await (await visitorsPool()).query<Raw>(
-    `${RAW} WHERE d.day >= $1::date`,
-    [dayOf(nowMs, POOL_DAYS - 1)],
-  );
+  const r = await (await visitorsPool()).query<Raw>(`${RAW} WHERE d.day >= $1::date`, [dayOf(nowMs, POOL_DAYS)]);
   kept = { version, day, at: nowMs, url, rows: r.rows };
   return r.rows;
 }
+const placed = (raw: readonly Raw[], seed: Seed, s: State, nowMs: number): DayRow[] =>
+  raw.map((r) => ({ day: r.day, company: r.company, person: r.person, fn: r.fn, page: r.page, counts: r.live && (r.kind === "profiles" || nowMs - r.since.getTime() >= SITE_SETTLE_DAYS * DAY) && realAccount(seed, s, r.person) }));
 
-function placed(raw: readonly Raw[], seed: Seed, s: State, nowMs: number): DayRow[] {
-  // A profile its fractional added to Merlin is theirs: with their website it counts once. Two members on one profile: the first.
-  const owner = new Map<string, string>();
-  for (const id of Object.keys(s.rnlink ?? {})) {
-    const slug = profileSlug(s, id);
-    if (slug && !owner.has(slug) && realAccount(seed, s, id)) owner.set(slug, id);
-  }
-  return raw.map((r) => {
-    const person = r.slug ? (owner.get(r.slug) ?? `rn:${r.slug}`) : r.member;
-    const settled = r.kind === "profiles" || nowMs - r.since.getTime() >= SITE_SETTLE_DAYS * DAY;
-    return { day: r.day, company: r.company, person, fn: r.fn, page: r.page, n: r.n, counts: r.live && settled && (person.startsWith("rn:") || realAccount(seed, s, person)) };
-  });
-}
-async function both(nowMs: number) {
-  const [seed, s, raw] = await Promise.all([loadSeed(), loadState(), weekRows(nowMs)]);
-  return { seed, s, rows: placed(raw, seed, s, nowMs), never: memberFirms(seed, s) };
-}
-
-/** Everything a screen needs for this member, or null while off. */
-export async function visitorFacts(me: Member, nowMs = Date.now()): Promise<VisitorFacts | null> {
-  if (!visitorsOn()) return null;
-  const { seed, s, rows, never } = await both(nowMs);
+/** Which of these companies another member works at now, and in which function ("": not on file). A seat with no dates counts: its holder may still be there. */
+function seatsHeld(seed: Seed, s: State, but: string, ids: ReadonlySet<string>): { id: string; fn: string }[] {
   const T = tableInternals;
-  const p = await visitorsPool();
-  const sites = (await p.query<{ key: string; host: string; live: boolean; heard: Date | null }>("SELECT key, host, live, heard FROM visitor_sites WHERE member = $1 AND kind = 'website' ORDER BY since, key", [me.id])).rows;
-  const slug = profileSlug(s, me.id);
-  const page = slug ? (await p.query<{ live: boolean; heard: Date | null }>("SELECT v.live, s.heard FROM visitor_pages v JOIN visitor_sites s ON s.key = v.key AND s.kind = 'profiles' WHERE v.slug = $1 LIMIT 1", [slug])).rows[0] : undefined;
-  const own = (await p.query<Raw>(`${RAW} WHERE d.day >= $1::date AND ((s.kind = 'website' AND s.member = $2) OR (s.kind = 'profiles' AND d.slug = $3))`, [dayOf(nowMs, VISITORS_KEEP_DAYS - 1), me.id, slug ?? "-"])).rows;
-  const wrong = (await p.query<{ company: string }>("SELECT company FROM visitor_wrong WHERE member = $1", [me.id])).rows;
-  const hidden = new Set([...never, ...wrong.map((r) => r.company)]);
   const g = T.graph(seed, s);
+  const out: { id: string; fn: string }[] = [];
+  if (ids.size)
+    for (const m of T.memberIndex(seed, s).byId.values()) {
+      if (m.id === but || !sees(seed, s, m.id)) continue;
+      const seats = T.memberSeatIds(g, s, m.id).flatMap((x) => g.engagements.get(x) ?? []).filter((e) => ids.has(e.companyId));
+      for (const e of seats) if (ranksNow(T.live(e, s, "status"), T.live(e, s, "start"), T.live(e, s, "end"))) out.push({ id: e.companyId, fn: T.fnOf(e, s) ?? "" });
+      // Won in their pipeline, a case still going, or a seat nobody confirmed yet, with none on file there: in their own function.
+      const works = [
+        ...(s.pipeline?.[m.id]?.entries ?? []).filter((e) => e.stage === "won").map((e) => e.companyId),
+        ...(s.evidence?.[m.id] ?? []).filter((c) => c.end === "Ongoing").map((c) => c.companyId),
+        ...(s.pendingSeats ?? []).filter((x) => x.memberId === m.id).map((x) => x.companyId),
+      ];
+      for (const id of works) if (id && ids.has(id) && !seats.some((e) => e.companyId === id)) out.push({ id, fn: fnOf(s, m) });
+    }
+  return out;
+}
+
+/** Everything a screen needs for this member, or null while off. `pool`: what is at others too (an alert never reads it). */
+export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true): Promise<VisitorFacts | null> {
+  if (!visitorsOn()) return null;
+  const [seed, s, p, wrong] = await Promise.all([loadSeed(), loadState(), visitorsPool(), settledWrong()]);
+  const T = tableInternals;
+  const sites = (await p.query<{ key: string; host: string; live: boolean; heard: Date | null }>("SELECT key, host, live, heard FROM visitor_sites WHERE member = $1 AND kind = 'website' ORDER BY since, key", [me.id])).rows;
+  const linked = !!profileSlug(s, me.id);
+  const page = (await p.query<{ live: boolean; heard: Date | null }>("SELECT v.live, s.heard FROM visitor_pages v JOIN visitor_sites s ON s.key = v.key WHERE v.member = $1 LIMIT 1", [me.id])).rows[0];
+  const own = (await p.query<Raw>(`${RAW} WHERE d.day > $1::date AND (d.key, d.slug) IN (SELECT key, '' FROM visitor_sites WHERE member = $2 UNION ALL SELECT key, slug FROM visitor_pages WHERE member = $2)`, [dayOf(nowMs, VISITORS_KEEP_DAYS), me.id])).rows;
+  const voted = (await p.query<{ company: string }>("SELECT company FROM visitor_wrong WHERE member = $1", [me.id])).rows;
+  const never = new Set([...memberFirms(seed, s), ...wrong, ...voted.map((r) => r.company)]);
+
   const { host } = T.sitesAndNames(seed, s);
+  const idOf = (company: string) => host.get(company) ?? null;
+  const fn = fnOf(s, me);
+  const at = ownVisitors(placed(own, seed, s, nowMs), me.id, never, nowMs);
+  const around = pool ? pooled(placed(await weekRows(nowMs), seed, s, nowMs), me.id, never, nowMs).filter((r) => !fn || r.fn === fn) : [];
+  const held = seatsHeld(seed, s, me.id, new Set([...at, ...around].flatMap((r) => idOf(r.company) ?? [])));
+  const taken = (company: string, seat: string) => held.some((h) => h.id === idOf(company) && (!seat || !h.fn || h.fn === seat));
+  const work = T.memberOwnCompanyIds(seed, s, me.id);
+  const now = new Map(T.memberClients(seed, s, me.id).map((c) => [c.companyId, c.current]));
+  const client = (company: string): ClientTag | null => {
+    const id = idOf(company);
+    return !id || !work.has(id) ? null : (now.get(id) ?? true) ? "now" : "past";
+  };
+  const mine = at.filter((r) => client(r.company) || !taken(r.company, fn));
+  const others = [...new Map(around.filter((r) => !client(r.company) && !taken(r.company, r.fn)).map((r) => [r.company, r])).values()];
+  const may = await claimShown(me.id, [...mine, ...others].map((r) => r.company), nowMs);
+
+  const g = T.graph(seed, s);
   const idx = T.memberIndex(seed, s);
   const tracks = T.tracksOf(seed, s);
   const free = T.freeNow(s, me.id, nowMs);
   const seen = (company: string): SeenCompany => {
-    const id = host.get(company) ?? null;
+    const id = idOf(company);
     // Not on file, on Free: there is nothing to unlock it with, so it is not named either.
     const locked = id ? T.identityHidden(g, s, idx, tracks, me, id) : free;
     return locked ? { companyId: id, name: null, website: null, locked } : { companyId: id, name: (id && g.companies.get(id)?.name) || null, website: company, locked };
   };
   return {
+    fn: fn || null,
     places: [
-      { id: "profile", kind: "profile", website: null, linked: !!slug, connected: !!page?.heard, on: page ? page.live : !!slug, status: page ? placeStatus(page.live, page.heard?.getTime() ?? null, nowMs) : "waiting" },
-      ...sites.map((x) => ({ id: x.key, kind: "website" as const, website: x.host, linked: true, connected: !!x.heard, on: x.live, status: placeStatus(x.live, x.heard?.getTime() ?? null, nowMs) })),
+      { id: "profile", kind: "profile", website: null, linked, missing: !linked && s.rnlink?.[me.id]?.found === false, connected: !!page?.heard, on: page ? page.live : linked, status: page ? placeStatus(page.live, page.heard?.getTime() ?? null, nowMs) : "waiting" },
+      ...sites.map((x) => ({ id: x.key, kind: "website" as const, website: x.host, linked: true, missing: false, connected: !!x.heard, on: x.live, status: placeStatus(x.live, x.heard?.getTime() ?? null, nowMs) })),
     ],
-    mine: ownVisitors(placed(own, seed, s, nowMs), me.id, hidden, nowMs).map((r) => ({ ...r, company: seen(r.company) })),
-    pool: pooled(rows, hidden, nowMs).map((r) => ({ company: seen(r.company), fn: r.fn, people: r.people })),
+    mine: mine.filter((r) => may.has(r.company)).map((r) => ({ ...r, company: seen(r.company), client: client(r.company) })),
+    pool: others.filter((r) => may.has(r.company)).map((r) => ({ company: seen(r.company), fn: r.fn })),
   };
-}
-
-/** For a Crystal Ball reason, by Merlin's company id: the function and how many fractionals. The same for every member. Empty while off. */
-export async function lookingReasons(nowMs = Date.now()): Promise<Map<string, { fn: string; people: number; days: number }[]>> {
-  const out = new Map<string, { fn: string; people: number; days: number }[]>();
-  if (!visitorsOn()) return out;
-  const { seed, s, rows, never } = await both(nowMs);
-  const { host } = tableInternals.sitesAndNames(seed, s);
-  for (const r of pooled(rows, never, nowMs)) {
-    const id = host.get(r.company);
-    if (id) out.set(id, [...(out.get(id) ?? []), { fn: r.fn, people: r.people, days: POOL_DAYS }]);
-  }
-  return out;
 }
 
 /** One company on the screen. Locked: neither its name nor its website is sent; the page describes it from its free facts. */
@@ -139,8 +155,7 @@ export interface LookingRow extends Partial<Omit<OwnRow, "company">> {
   name: string | null;
   website: string | null;
   locked: boolean;
-  /** At other fractionals: how many of them. */
-  people?: number;
+  client?: ClientTag | null;
 }
 export interface LookingView {
   /** The day the server goes by (YYYY-MM-DD). */
@@ -155,18 +170,20 @@ export interface LookingView {
 }
 /** The line a website adds. `profiles`: revenuenomad.com's, where only a fractional's own page counts. */
 export const siteLine = (origin: string, key: string, profiles = false): string => `<script async src="${origin}/api/visitors/script" data-site="${key}"${profiles ? ' data-profiles="/operators/"' : ""}></script>`;
-/** What the screen draws (app/post/ui3/Looking.tsx). "At others" is the member's own function alone, when they have one. */
+/** What the screen draws (app/post/ui3/Looking.tsx). */
 export async function lookingView(me: Member, origin: string, nowMs = Date.now()): Promise<LookingView | null> {
   const f = await visitorFacts(me, nowMs);
   if (!f) return null;
-  const fn = fnOf(await loadState(), me) || null;
   const row = ({ companyId, ...c }: SeenCompany) => ({ ...c, id: companyId && tableInternals.pubId(companyId) });
   return {
     today: dayOf(nowMs),
-    fn,
+    fn: f.fn,
     mine: f.mine.map(({ company, ...r }) => ({ ...r, ...row(company) })),
-    others: f.pool.filter((r) => !fn || r.fn === fn).map((r) => ({ ...row(r.company), people: r.people })),
-    places: f.places.filter((p) => p.kind === "profile" || visitorSitesOn()).map((p) => (p.kind === "website" ? { ...p, line: siteLine(origin, p.id) } : p)),
+    others: f.pool.map((r) => row(r.company)),
+    // A profile that can't be added while the Revenue Nomad link is off is no place to offer.
+    places: f.places.filter((p) => (p.kind === "profile" ? p.linked || rnLinkOn() : visitorSitesOn())).map((p) => (p.kind === "website" ? { ...p, line: siteLine(origin, p.id) } : p)),
     sites: visitorSitesOn(),
   };
 }
+/** The number on the tab and in Monday's email, as the page's headline counts it (words.ts isNews). */
+export const lookingCount = async (me: Member, nowMs = Date.now()): Promise<number> => (await visitorFacts(me, nowMs, false))?.mine.filter(isNews).length ?? 0;

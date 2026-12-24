@@ -1,15 +1,21 @@
 /**
- * Who's looking (RN_VISITORS, lib/visitors), admins only: the 30 day test's scorecard, one row a day of counts for everyone together, and
- * the line revenuenomad.com adds. Never a company, a member or a person. 404 while it is off.
+ * Who's looking (RN_VISITORS, lib/visitors), admins only: the two tests' scorecard, one row a day of counts for everyone together, and the
+ * line revenuenomad.com adds. No member and no person, ever. The owner alone (lib/table.ts isOwner) also gets the companies Merlin
+ * named, how each was found, and says Right or Wrong. 404 while it is off.
+ *
+ * GET                                          the counts.
+ * POST { website, mark: "right" | "wrong" | null }   the owner's word on a name. It settles it for everyone.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { baseOf } from "@/lib/notify";
+import { bodyOf } from "@/lib/ownKeys";
 import { limited } from "@/lib/rateLimit";
-import { isAdmin, loadState, memberForToken } from "@/lib/table";
+import { isAdmin, isOwner, loadState, memberForToken, type Member } from "@/lib/table";
+import { hostOf } from "@/lib/visitors/core";
 import { visitorsOn } from "@/lib/visitors/env";
 import { siteLine } from "@/lib/visitors/read";
-import { paidLimits, profilesKey, visitorCounts } from "@/lib/visitors/store";
+import { markCompany, namedCompanies, paidLimits, profilesKey, visitorScore } from "@/lib/visitors/store";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -17,7 +23,7 @@ export const runtime = "nodejs";
 const NO_STORE = { "cache-control": "no-store" };
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status, headers: NO_STORE });
 
-export const GET = guarded(async (req: NextRequest) => {
+async function admin(req: NextRequest): Promise<Member | Response> {
   if (!visitorsOn()) return new NextResponse(null, { status: 404 });
   const token = req.cookies.get("rn_table")?.value ?? null;
   const me = token ? await memberForToken(token) : null;
@@ -25,6 +31,26 @@ export const GET = guarded(async (req: NextRequest) => {
   if (!isAdmin(me)) return fail("Only admins can see this.", 403);
   if (req.cookies.get("rn_as_member")?.value === "1") return fail("You're seeing Merlin as a member. Switch back to the admin view first.", 403);
   if (limited(`advisitors:${me.id}`, 240, 60 * 60_000)) return fail("That's 240 in an hour, which is the limit. Try again later.", 429);
-  const [days, key, s] = await Promise.all([visitorCounts(30), profilesKey(), loadState()]);
-  return NextResponse.json({ days, limits: paidLimits(), line: key ? siteLine(baseOf(s) || req.nextUrl.origin, key, true) : null }, { headers: NO_STORE });
+  return me;
+}
+async function answer(req: NextRequest, me: Member) {
+  const [score, key, s, names] = await Promise.all([visitorScore(30), profilesKey(), loadState(), isOwner(me) ? namedCompanies() : null]);
+  return NextResponse.json({ ...score, limits: paidLimits(), line: key ? siteLine(baseOf(s) || req.nextUrl.origin, key, true) : null, ...(names ? { names } : {}) }, { headers: NO_STORE });
+}
+
+export const GET = guarded(async (req: NextRequest) => {
+  const me = await admin(req);
+  return me instanceof Response ? me : answer(req, me);
+});
+
+export const POST = guarded(async (req: NextRequest) => {
+  const me = await admin(req);
+  if (me instanceof Response) return me;
+  if (!isOwner(me)) return fail("Only the owner can say if a name is right.", 403);
+  if (Number(req.headers.get("content-length") ?? 0) > 1_000) return fail("That didn't go through. Try again.", 413);
+  const b = (await bodyOf(req).catch(() => null)) as { website?: unknown; mark?: unknown } | null;
+  const company = hostOf(typeof b?.website === "string" ? b.website.slice(0, 300) : null);
+  const mark = b?.mark === "right" || b?.mark === "wrong" || b?.mark === null ? b.mark : undefined;
+  if (!company || mark === undefined || !(await markCompany(company, mark))) return fail("That didn't go through. Try again.", 400);
+  return answer(req, me);
 });

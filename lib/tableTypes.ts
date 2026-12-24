@@ -1813,8 +1813,8 @@ export type Action =
   | { type: "invite"; engagementId: string; note?: string }
   /** The bell's inbox (lib/inbox.ts): mark lines read (every line without `ids`). */
   | { type: "inbox.read"; ids?: string[] }
-  /** An alert that is no list (lib/inbox.ts FIXED_KEYS): Companies you follow, Someone you know changed jobs. */
-  | { type: "alerts.fixed"; key: "follows" | "known"; on?: boolean; email?: boolean; slack?: boolean; bell?: boolean }
+  /** An alert that is no list (lib/inbox.ts FIXED_NAMES): Companies you follow, Someone you know changed jobs, A company looked at you. */
+  | { type: "alerts.fixed"; key: "follows" | "known" | "looking"; on?: boolean; email?: boolean; slack?: boolean; bell?: boolean }
   /** Send a test of one alert to the bell (Alerts, "Send a test"). */
   | { type: "alerts.test"; alert: string }
   /**

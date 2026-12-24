@@ -22,6 +22,7 @@ import { useToast } from "../ui/shared";
 import { copyText } from "./hooks";
 import { Sheet } from "./ui";
 import { askedOf } from "./ui3/dealState";
+import { DontMention } from "./ui3/LookNote";
 import { loadPipeline, markFollowed } from "./pipelineStore";
 import { OtherWays, SendAsk, SendIcon, SendPromise, ToInput, WhenPick, draftKey, useApprove, whenAt, type When } from "./send/Send";
 import { useSend, whenSent } from "./send/sendStore";
@@ -232,6 +233,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
             </p>
           ) : null}
         </div>
+        <DontMention />
         <div className="mn-fields">
           <ToInput id="fu-to" value={toAddr} onChange={setTo} name={to0} from={send.on && thread && toAddr.trim().toLowerCase() === thread.to ? "Goes in the same Gmail thread as your last note" : null} />
           <div className="mn-field">

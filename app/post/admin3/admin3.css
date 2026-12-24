@@ -88,6 +88,12 @@
 .a3-btn:hover { filter: brightness(.97); }
 .a3-row { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 12px; border-radius: 12px; }
 .a3-row:hover { background: #f5f7f6; }
+/* A name Merlin gave a visit (Data3.tsx NamesCard): its two buttons under it on a phone, beside it on a computer. */
+.a3-name { flex-wrap: wrap; }
+.a3-name .a3-g { min-width: min(260px, 100%); }
+.a3-pick { display: inline-flex; gap: 8px; }
+.a3-pick .a3-btn[aria-pressed="true"] { background: var(--moss); color: #fff; }
+.a3-pick .a3-btn:disabled { opacity: .5; cursor: default; }
 .a3-list li+li { border-top: 1px solid var(--line); }
 .a3-card:not(.a3-pad0) .a3-list { margin: 0 -12px -8px; }
 .a3-chev { width: 18px; height: 18px; color: var(--line2); }

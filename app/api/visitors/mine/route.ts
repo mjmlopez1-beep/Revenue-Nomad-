@@ -5,7 +5,7 @@ import { limited } from "@/lib/rateLimit";
 import { bodyOf } from "@/lib/ownKeys";
 import { memberForToken, type Member } from "@/lib/table";
 import { visitorsOn } from "@/lib/visitors/env";
-import { lookingView } from "@/lib/visitors/read";
+import { lookingCount, lookingView } from "@/lib/visitors/read";
 import { addWebsite, rightCompany, setPlace, syncProfiles, wrongCompany } from "@/lib/visitors/store";
 import { SITES_MAX } from "@/lib/visitors/core";
 
@@ -26,8 +26,9 @@ const answer = async (req: NextRequest, me: Member) => NextResponse.json(await l
  * Crystal Ball's "Who's looking" (lib/visitors/read.ts lookingView): the signed-in member's own, and only theirs. 404 with RN_VISITORS off.
  *
  * GET                                  the companies, and the places Merlin looks.
+ * GET ?count=1                         { n }: the number on the tab.
  * POST { op: "place", id, on }         one of their places on or off.
- * POST { op: "wrong", website }        "Wrong company?": they don't see it again.
+ * POST { op: "wrong", website }        "Wrong company?": they don't see it again, and it is a vote.
  * POST { op: "right", website }        Undo of that.
  * POST { op: "site", website }         their own website (RN_VISITORS_SITES).
  * Each POST answers with the view as it is now.
@@ -36,6 +37,7 @@ export const GET = guarded(async (req: NextRequest) => {
   const me = await member(req);
   if (me instanceof Response) return me;
   if (limited(`looking:${me.id}`, 120, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
+  if (req.nextUrl.searchParams.get("count") === "1") return lookingCount(me).then((n) => NextResponse.json({ n }, { headers: NO_STORE }), () => err(AGAIN, 503));
   return answer(req, me).catch(() => err(AGAIN, 503));
 });
 
@@ -54,9 +56,9 @@ export const POST = guarded(async (req: NextRequest) => {
         if (b.id !== "profile" || !(await setPlace(me.id, b.id, b.on))) return err(AGAIN);
       }
     } else if (b?.op === "wrong" && site) {
-      if (!(await wrongCompany(me.id, site))) return err(AGAIN);
+      if (!(await wrongCompany(me, site))) return err(AGAIN);
     } else if (b?.op === "right" && site) {
-      if (!(await rightCompany(me.id, site))) return err(AGAIN);
+      if (!(await rightCompany(me, site))) return err(AGAIN);
     } else if (b?.op === "site") {
       const r = await addWebsite(me.id, site);
       if (!r.ok) return err(r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : "Type your own website, like yourname.com.");

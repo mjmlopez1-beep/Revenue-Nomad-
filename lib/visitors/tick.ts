@@ -1,18 +1,28 @@
 /**
- * The scheduler's part (lib/jobs.ts): the list of profiles, what is past its time, yesterday's counts in the log, and the Slack
- * alert the moment a company looks. An alert goes only to a member's own connected Slack, once a company a day, and only for a
- * company they can see. It never names a person: who a member knows stays in Merlin.
+ * The scheduler's part (lib/jobs.ts): the list of profiles, what is past its time, yesterday's counts in the log, and "A company looked at
+ * you", a switch in Notifications like the others (lib/inbox.ts "looking"): Slack and the bell on the day, one line in Monday's email.
+ *
+ * Slack names the company to a member who can see it, once a company a day. The bell and the email's line wait in the state file, so they say
+ * that a company looked, or how many, and never which. Nothing names a person, and a member's own client is never news.
  */
+import { FIXED_NAMES, emptyWatch, fixedPref, logAlert, pushInbox, type QueuedLine } from "../inbox";
 import { loadSeed, loadState, tableInternals, type Member } from "../table";
-import { dayOf, deservesAlert } from "./core";
+import { POOL_DAYS, dayOf, deservesAlert } from "./core";
 import { visitorsOn } from "./env";
-import { visitorFacts } from "./read";
-import { flushVisitors, profileSlug, realAccount, sayVisitorDay, sweepVisitors, syncProfiles, visitorsPool } from "./store";
-import { lookedWords, nthDay } from "./words";
+import { lookingCount, visitorFacts, type VisitorFacts } from "./read";
+import { flushVisitors, noteActed, sees, sayVisitorDay, sweepVisitors, syncProfiles, visitorsPool } from "./store";
+import { countWords, lookedWords, visitLine } from "./words";
 
-/** Alerts one member gets in a day, over all companies. */
+/** Slack posts one member gets in a day, over all companies. */
 export const LOOK_ALERTS_DAILY = 10;
+/** Monday, UTC: the line is made before the week's email goes at 13:00 (lib/notify/events.ts). */
+const WEEKLY_FROM = 10;
+const WEEKLY_TILL = 13;
+const HOUR = 3_600_000;
+const HREF = "/?p=radar&look=";
 let busy = false;
+let actedAt = 0;
+let weeklyDone = "";
 
 /** Never throws. With RN_VISITORS off only the clean-up runs, and only when something was ever kept. */
 export async function visitorsTick(nowMs = Date.now()): Promise<number> {
@@ -23,7 +33,12 @@ export async function visitorsTick(nowMs = Date.now()): Promise<number> {
     if (!visitorsOn()) return 0;
     await syncProfiles();
     await sayVisitorDay(nowMs);
-    return await tellSlack(nowMs);
+    if (Math.abs(nowMs - actedAt) >= HOUR) {
+      actedAt = nowMs;
+      await noteActed(nowMs);
+    }
+    await tellWeek(nowMs);
+    return await tellToday(nowMs);
   } catch {
     console.error("visitors: the alerts wait for the next look");
     return 0;
@@ -32,54 +47,94 @@ export async function visitorsTick(nowMs = Date.now()): Promise<number> {
   }
 }
 
-/** The members with a visit today. */
-async function lookedAt(today: string): Promise<Member[]> {
-  const rows = (await (await visitorsPool()).query<{ member: string; slug: string }>("SELECT DISTINCT s.member, d.slug FROM visitor_days d JOIN visitor_sites s ON s.key = d.key WHERE d.day = $1::date", [today])).rows;
-  if (!rows.length) return [];
+/** The members a company looked at on this day or since. */
+async function lookedAt(from: string): Promise<Member[]> {
+  const ids = (await (await visitorsPool()).query<{ id: string }>(
+    "SELECT DISTINCT coalesce(p.member, s.member) AS id FROM visitor_days d JOIN visitor_sites s ON s.key = d.key LEFT JOIN visitor_pages p ON p.key = d.key AND p.slug = d.slug WHERE d.day >= $1::date", [from],
+  )).rows.map((r) => r.id);
+  if (!ids.length) return [];
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  const slugs = new Set(rows.map((r) => r.slug).filter(Boolean));
-  const ids = new Set(rows.filter((r) => !r.slug).map((r) => r.member));
-  for (const id of Object.keys(s.rnlink ?? {})) if (slugs.has(profileSlug(s, id) ?? "")) ids.add(id);
   const byId = tableInternals.memberIndex(seed, s).byId;
-  return [...ids].filter((id) => realAccount(seed, s, id)).map((id) => byId.get(id)!);
+  return ids.filter((id) => sees(seed, s, id)).map((id) => byId.get(id)!);
 }
 
-async function tellSlack(nowMs: number): Promise<number> {
+async function tellToday(nowMs: number): Promise<number> {
   await flushVisitors();
   const today = dayOf(nowMs);
-  const members = await lookedAt(today);
-  if (!members.length) return 0;
-  const n = await import("../notify/index");
-  const p = await visitorsPool();
   let sent = 0;
-  for (const m of members) {
-    const s = await loadState();
-    const base = n.baseOf(s);
-    if (!base || tableInternals.freeNow(s, m.id, nowMs) || !n.connectedFor(s, m.id)) continue;
-    const told = new Map((await p.query<{ company: string; day: string }>("SELECT company, day::text AS day FROM visitor_told WHERE member = $1", [m.id])).rows.map((r) => [r.company, r.day]));
-    let left = LOOK_ALERTS_DAILY - [...told.values()].filter((d) => d === today).length;
-    for (const r of (await visitorFacts(m, nowMs))?.mine ?? []) {
-      const site = r.company.website;
-      if (left <= 0 || r.company.locked || !site || !deservesAlert(r, today, told.get(site) ?? null)) continue;
-      const name = r.company.name ?? site;
-      const id = r.company.companyId ? tableInternals.pubId(r.company.companyId) : null;
-      const at = `${base}/?p=radar&look=${encodeURIComponent(id ?? "1")}`;
-      const head = lookedWords(name, { ...r, days: r.days.slice(0, 1) });
-      // Told is written before the post, in one statement: two looks at once never send it twice.
-      const mine = await p.query("INSERT INTO visitor_told AS t (member, company, day) VALUES ($1, $2, $3::date) ON CONFLICT (member, company) DO UPDATE SET day = excluded.day WHERE t.day < excluded.day", [m.id, site, today]);
-      if (!mine.rowCount) continue;
-      left--;
-      // One that did not go through is not tried again: twice would be worse.
-      const ok = await n.postToKind(
-        m.id, "slack",
-        {
-          kind: "watch", count: 1, headline: head, lines: [nthDay(r)], url: at, button: "See the visits", footer: "Merlin tells you once a day for each company.",
-          entries: [{ title: name, text: nthDay(r), ...(id ? { image: { url: `${base}/api/logo/${encodeURIComponent(id)}?mail=1`, alt: name }, button: { text: "Write a note", url: `${at}&write=1` } } : {}) }],
-        },
-        [{ alert: "looking", count: 1 }],
-      );
-      if (ok) sent++;
-    }
+  for (const m of await lookedAt(today)) {
+    const pref = fixedPref(await loadState(), m.id, "looking");
+    if (!pref.on || !(pref.bell || pref.slack)) continue;
+    const rows = ((await visitorFacts(m, nowMs, false))?.mine ?? []).filter((r) => r.latest === today && !r.client);
+    if (!rows.length) continue;
+    if (pref.bell) await ring(m.id, today, nowMs);
+    if (pref.slack) sent += await post(m, rows, today, nowMs);
   }
   return sent;
+}
+
+/** The bell: one line a day, whichever company and however many. */
+async function ring(member: string, today: string, nowMs: number): Promise<void> {
+  const id = `looking:${today}`;
+  if ((await loadState()).inbox?.[member]?.some((x) => x.id === id)) return;
+  const at = new Date(nowMs).toISOString();
+  await tableInternals.mutate((d) => {
+    if (pushInbox(d, member, [{ id, at, kind: "looking", line: FIXED_NAMES.looking, href: `${HREF}1`, alert: "looking" }])) logAlert(d, member, [{ at, alert: "looking", kind: "watch", channel: "bell", count: 1 }], nowMs);
+  });
+}
+
+/** The member's own Slack: the company, what it did today, and the note as the green button. */
+async function post(m: Member, rows: VisitorFacts["mine"], today: string, nowMs: number): Promise<number> {
+  const [s, p, n] = await Promise.all([loadState(), visitorsPool(), import("../notify/index")]);
+  const base = n.baseOf(s);
+  if (!base || tableInternals.freeNow(s, m.id, nowMs) || !n.connectedFor(s, m.id)) return 0;
+  const told = new Map((await p.query<{ company: string; day: string }>("SELECT company, day::text AS day FROM visitor_told WHERE member = $1", [m.id])).rows.map((r) => [r.company, r.day]));
+  let left = LOOK_ALERTS_DAILY - [...told.values()].filter((d) => d === today).length;
+  let sent = 0;
+  for (const r of rows) {
+    const site = r.company.website;
+    if (left <= 0 || r.company.locked || !site || !deservesAlert(r, today, told.get(site) ?? null)) continue;
+    // Told is written before the post, in one statement: two looks at once never send it twice.
+    const mine = await p.query("INSERT INTO visitor_told AS t (member, company, day) VALUES ($1, $2, $3::date) ON CONFLICT (member, company) DO UPDATE SET day = excluded.day WHERE t.day < excluded.day", [m.id, site, today]);
+    if (!mine.rowCount) continue;
+    left--;
+    const name = r.company.name ?? site;
+    const id = r.company.companyId ? tableInternals.pubId(r.company.companyId) : null;
+    const at = `${base}${HREF}${encodeURIComponent(id ?? "1")}`;
+    // One that did not go through is not tried again: twice would be worse.
+    const ok = await n.postToKind(
+      m.id, "slack",
+      {
+        kind: "watch", count: 1, headline: lookedWords(name, r), lines: [visitLine(r)], footer: "Once a day for each company. Turn it off in Notifications.",
+        ...(id ? { url: `${at}&write=1`, button: "Write a note", second: { text: "See the visits", url: at } } : { url: at, button: "See the visits" }),
+        entries: [{ title: visitLine(r).replace(/\.$/, ""), ...(id ? { image: { url: `${base}/api/logo/${encodeURIComponent(id)}?mail=1`, alt: name } } : {}) }],
+      },
+      [{ alert: "looking", count: 1 }],
+    );
+    if (ok) sent++;
+  }
+  return sent;
+}
+
+/** Mondays: how many looked in the last 7 days, as one line of the week's email. Worked out that morning, so one that did not go never goes later with an old number. */
+async function tellWeek(nowMs: number): Promise<void> {
+  const at = new Date(nowMs).toISOString();
+  const day = at.slice(0, 10);
+  const hour = Number(at.slice(11, 13));
+  if (weeklyDone === day || new Date(nowMs).getUTCDay() !== 1 || hour < WEEKLY_FROM || hour >= WEEKLY_TILL) return;
+  await flushVisitors();
+  const lines = new Map<string, QueuedLine>();
+  for (const m of await lookedAt(dayOf(nowMs, POOL_DAYS - 1))) {
+    const pref = fixedPref(await loadState(), m.id, "looking");
+    const count = pref.on && pref.email ? await lookingCount(m, nowMs) : 0;
+    if (count) lines.set(m.id, { id: `looking:week:${day}`, at, kind: "looking", line: countWords(count).replace(/\.$/, ""), href: `${HREF}1`, alert: "looking", name: FIXED_NAMES.looking, email: true });
+  }
+  const old = (x: QueuedLine) => x.alert === "looking";
+  if (lines.size || Object.values((await loadState()).alertWatch?.members ?? {}).some((x) => x.weekly?.some(old)))
+    await tableInternals.mutate((d) => {
+      d.alertWatch ??= emptyWatch();
+      for (const x of Object.values(d.alertWatch.members)) if (x.weekly?.some(old)) x.weekly = x.weekly.filter((l) => !old(l));
+      for (const [id, line] of lines) ((d.alertWatch.members[id] ??= { keys: [] }).weekly ??= []).push(line);
+    });
+  weeklyDone = day;
 }

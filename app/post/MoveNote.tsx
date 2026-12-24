@@ -49,6 +49,7 @@ import { NoEmail, lockedEmailWords } from "./NoEmail";
 import { noEmailWhy } from "@/lib/warmNote";
 import { useKnown } from "./network/usePaths";
 import { useAppMaybe } from "./shell/pages";
+import { DontMention } from "./ui3/LookNote";
 import { Avatar } from "../ui/Avatar";
 import { SentButtons, SentCard, SubjectBox, sentHead, useSentAsk } from "./SentAsk";
 import { seatTitle } from "@/lib/seatTitle";
@@ -444,6 +445,7 @@ export function NoteSheet({
           )}
         </div>
 
+        <DontMention />
         <div className="mn-fields">
           {sendable ? (
             <ToInput

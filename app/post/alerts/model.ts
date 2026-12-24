@@ -37,7 +37,7 @@ export interface Chip {
   /** Said on hover and to a screen reader. */
   note: string;
 }
-export type RowKind = "list" | "starter" | "radar" | "digest" | "follows" | "known" | "message" | "peer" | "toinvite" | "podpicks" | "seat" | "proposal";
+export type RowKind = "list" | "starter" | "radar" | "digest" | "follows" | "known" | "looking" | "message" | "peer" | "toinvite" | "podpicks" | "seat" | "proposal";
 export interface Row {
   id: string;
   group: "lists" | "proposals" | "you";
@@ -285,6 +285,25 @@ export function alertGroups(x: Inputs): Group[] {
     logKey: "known",
     held: null,
   };
+  const lk = alerts?.prefs.looking ?? { on: true, email: true, slack: true, bell: true };
+  const looking: Row = {
+    id: "looking",
+    group: "you",
+    kind: "looking",
+    name: "A company looked at you",
+    watch: "Your Revenue Nomad profile",
+    tag: "New",
+    trig: "A company looks at you",
+    det: "the company, never the person",
+    triggers: null,
+    chips: [emailChip(lk.email), slackChip(lk.slack, free), chip("bell", lk.bell)],
+    every: { value: "instant", label: "That day. Email on Mondays", options: null },
+    on: lk.on,
+    canSwitch: true,
+    last: last("looking"),
+    logKey: "looking",
+    held: null,
+  };
   const msgSlack = integ?.alerts.message !== false;
   const message: Row = {
     id: "message",
@@ -416,7 +435,7 @@ export function alertGroups(x: Inputs): Group[] {
   return [
     mk("lists", "Your lists", starterRows.length && !listRows.length ? "Your starter lists are here. Turn one on." : "", [...listRows, ...starterRows, radar, ...(digest ? [digest] : []), follows]),
     ...(proposalsSoon ? [] : [mk("proposals", "Proposals and contracts", closeOpen ? "" : `Part of ${planWord}. They start with your first proposal.`, proposalRows)]),
-    mk("you", "You and your network", "", [known, message, peer, ...(me.inviteMonthly === undefined ? [] : [toinvite]), ...(me.podPicks === undefined ? [] : [podpicks]), seat]),
+    mk("you", "You and your network", "", [known, ...(me.visitors ? [looking] : []), message, peer, ...(me.inviteMonthly === undefined ? [] : [toinvite]), ...(me.podPicks === undefined ? [] : [podpicks]), seat]),
   ];
 }
 

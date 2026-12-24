@@ -22,6 +22,7 @@ import { Count } from "../loadState";
 import { BallArt } from "../ball";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { crystalView, onCrystalView, setCrystalView, type CrystalView } from "./crystalView";
+import { useLookCount } from "./lookCount";
 import dynamic from "next/dynamic";
 import { NO_SIGNALS_TODAY, RADAR_RANGES, freeCapWords, RANGE_RULE, STRENGTH_LEGEND, sigIsNew, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type TuneGroup } from "@/lib/radar/tune";
@@ -400,6 +401,7 @@ export function Ui3Crystal() {
 
 /** Crystal Ball's views: the companies showing signals, Lookalikes (companies like a client or any company picked) and, while it is on, Who's looking. */
 function ViewSwitch({ on, looking }: { on: CrystalView; looking: boolean }) {
+  const n = useLookCount(looking);
   return (
     <div className={looking ? "cb-three" : "m-seg cb-views"} role="group" aria-label="Crystal Ball view" data-crystal-views>
       <button type="button" aria-pressed={on === "signals"} onClick={() => setCrystalView("signals")}>
@@ -413,6 +415,7 @@ function ViewSwitch({ on, looking }: { on: CrystalView; looking: boolean }) {
       {looking ? (
         <button type="button" aria-pressed={on === "looking"} onClick={() => setCrystalView("looking")} data-crystal-looking>
           Who&apos;s looking
+          {n ? <span className="cb-n">{n}</span> : null}
         </button>
       ) : null}
     </div>

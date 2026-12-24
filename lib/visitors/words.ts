@@ -1,48 +1,75 @@
-/** The words for a company that looked at a member, the same on the screen (app/post/ui3/Looking.tsx) and in Slack (tick.ts). Pure. */
+/**
+ * The words for a company that looked at a member, the same on the screen (app/post/ui3/Looking.tsx) and in Slack (tick.ts). Pure.
+ * They say what is stored and no more: someone at the company, a day, a kind of page. What was read is said of the visit it was read
+ * on, the latest one, and never of an earlier day.
+ */
+import { seatWord } from "../oppKind";
 import { firstOf } from "../partners";
+import { shortDay } from "../pipeline";
 import type { CompanyRecord } from "../company/record";
-import type { OwnRow, PageKind } from "./core";
+import { POOL_PEOPLE, type OwnRow, type PageKind } from "./core";
 
 type Row = Pick<OwnRow, "days" | "dayCount" | "latest" | "back">;
 
 const PAGE_WORDS: Record<PageKind, string> = { profile: "Your Revenue Nomad profile", home: "Home page", pricing: "Pricing page", about: "About page", other: "Another page" };
 /** The page that says the most, first. */
 const ORDER: readonly PageKind[] = ["pricing", "about", "home", "other", "profile"];
+const LATELY = "in the last 7 days";
 
-/** "2026-12-24" as the member reads it: Today, Yesterday, else the weekday (these are never older than a week). */
+/** "2026-12-24" as the member reads it: Today, Yesterday, the weekday for less than a week, then the date. */
 export function dayWord(day: string, today: string): string {
   const back = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000);
-  return back <= 0 ? "Today" : back === 1 ? "Yesterday" : new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(Date.parse(day));
+  return back <= 0 ? "Today" : back === 1 ? "Yesterday" : back < 7 ? new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(Date.parse(day)) : shortDay(day);
 }
-export const readPricing = (r: Pick<Row, "days">): boolean => r.days.some((d) => d.pages.includes("pricing"));
+/** On its latest visit. */
+export const readPricing = (r: Pick<Row, "days">): boolean => !!r.days[0]?.pages.includes("pricing");
 
-/** "Fernhill Data came back and read your pricing." */
-export function lookedWords(name: string, r: Row): string {
-  const pricing = readPricing(r);
-  return r.back ? `${name} came back${pricing ? " and read your pricing" : " to look at you"}.` : `${name} ${pricing ? "read your pricing" : "looked at you"}.`;
-}
-/** "Your website, 3 days this week" */
-export function whereWords(r: Row): string {
-  const pages = new Set(r.days.flatMap((d) => d.pages));
+/** "Someone at Fernhill Data read your pricing." Merlin knows the company, never who. */
+export const lookedWords = (name: string, r: Row): string => `Someone at ${name} ${readPricing(r) ? "read your pricing" : r.back ? "looked at you again" : "looked at you"}.`;
+const where = (days: Row["days"]): string => {
+  const pages = new Set(days.flatMap((d) => d.pages));
   const profile = pages.delete("profile");
-  const where = profile ? (pages.size ? "Your website and profile" : "Your Revenue Nomad profile") : "Your website";
-  return r.dayCount > 1 ? `${where}, ${r.dayCount} days this week` : where;
+  return profile ? (pages.size ? "Your website and profile" : "Your Revenue Nomad profile") : "Your website";
+};
+/** "Your website, 3 days in the last 7". One that last looked before them: "Last looked Dec 1". */
+export function whereWords(r: Row): string {
+  if (!r.dayCount) return `Last looked ${shortDay(r.latest)}`;
+  return `${where(r.days.slice(0, r.dayCount))}${r.dayCount > 1 ? `, ${r.dayCount} days in the last 7` : ""}`;
 }
+/** Slack's one line. */
+export const visitLine = (r: Row): string => (r.dayCount > 1 ? `${r.dayCount} days in the last 7.` : r.days[1] ? `The last visit was ${shortDay(r.days[1].day)}.` : `${where(r.days)}.`);
 /** The visits, the newest day first. `hot`: pricing. */
 export const trailOf = (r: Row, today: string): { page: string; day: string; hot: boolean }[] =>
   r.days.flatMap((d) => ORDER.filter((k) => d.pages.includes(k)).map((k) => ({ page: PAGE_WORDS[k], day: dayWord(d.day, today), hot: k === "pricing" })));
 
-const NTH = ["", "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh"];
-/** Slack's one line: "Third day this week.", or that it is their first. */
-export const nthDay = (r: Row): string => !r.back ? "First visit." : `${NTH[r.dayCount] ?? `${r.dayCount} days`} day this week.`;
-/** "3 companies looked at you this week." */
-export const countWords = (n: number, at: string): string => `${n.toLocaleString("en-US")} ${n === 1 ? "company" : "companies"} looked at ${at} this week.`;
+const companies = (n: number): string => `${n.toLocaleString("en-US")} ${n === 1 ? "company" : "companies"}`;
+/** Counted in the number on the tab, the headline and Monday's email: in the last 7 days, and not the member's own client. */
+export const isNews = (r: { dayCount?: number; client?: "now" | "past" | null }): boolean => !!r.dayCount && !r.client;
+/** The headline: companies at the member in the last 7 days, or only ones they have worked with. Most visits can't be told, so none is never "nobody looked". */
+export const countWords = (n: number, clients = 0): string =>
+  n ? `${companies(n)} looked at you ${LATELY}.` : clients ? `${clients === 1 ? "A company" : companies(clients)} you've worked with looked at you ${LATELY}.` : "No company Merlin could name this week.";
+/** "CFOs", or "fractionals" for a member whose function is Other or not known. */
+export const peersWord = (fn: string | null): string => (fn && fn !== "Other" ? seatWord(fn) : "fractionals");
+/** At others: never whom, or how many. */
+export const othersWords = (n: number, fn: string | null): { head: string; line: string } => ({ head: `${companies(n)} looked at other ${peersWord(fn)}.`, line: n === 1 ? `At ${POOL_PEOPLE} or more of them ${LATELY}.` : `Each looked at ${POOL_PEOPLE} or more ${LATELY}.` });
+export const othersOne = (name: string, fn: string | null): string => `${name} looked at ${POOL_PEOPLE} or more other ${peersWord(fn)} ${LATELY}.`;
 
-/** Who the member can reach there, from the company's one record: the tag on its card. Null: nobody they know or can be introduced by. */
+/** The tie the member has there, from the company's one record: someone they know, someone who can introduce them, or a LinkedIn connection. Null: none on file. */
 export function wayTag(rec: Pick<CompanyRecord, "wayIn"> | null | undefined): string | null {
   const w = rec?.wayIn;
   if (!w) return null;
   const end = w.nodes[w.nodes.length - 1];
   if (w.kind === "know" && end?.role === "decides") return `You know ${firstOf(end.label)}`;
-  return w.kind === "intro" && / can introduce you\.$/.test(w.head) ? `${firstOf(w.nodes[1].label)} can introduce you` : null;
+  if (w.linked && end) return `You're connected with ${firstOf(end.label)}`;
+  if (w.kind !== "intro") return null;
+  return / can introduce you\.$/.test(w.head) ? `${firstOf(w.nodes[1].label)} can introduce you` : (/^You're connected with [^,.]+/.exec(w.head)?.[0] ?? null);
+}
+/** Why now, without the company's name: under its name already. "Copperleaf is hiring a CFO." is "Hiring a CFO". */
+export function whyShort(line: string, name: string | null): string {
+  const who = name ?? "This company";
+  let t = line.trim().replace(/\.$/, "");
+  if (t.startsWith(`${who}'s `)) t = t.slice(who.length + 3);
+  else if (t.startsWith(`${who} `)) t = t.slice(who.length + 1).replace(/^(is|was) /, "");
+  else if (t.endsWith(` at ${name ?? "this company"}`)) t = t.slice(0, -(name ?? "this company").length - 4);
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }

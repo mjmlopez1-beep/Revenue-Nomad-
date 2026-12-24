@@ -41,6 +41,7 @@ import { COMPANY_PRICE } from "@/lib/tableFields";
 import { freeCompanyNow, planStateWords } from "../display";
 import { useToast } from "../../ui/shared";
 import { WAY_EVENT, useWayIn } from "../network/useWays";
+import { DontMention } from "./LookNote";
 import { markRoute, routeTo } from "./askRoute";
 import { SentButtons, SentCard, SubjectBox, sentHead, useSentAsk } from "../SentAsk";
 import { useUi3Head } from "./head";
@@ -728,6 +729,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
               To {note.to}
               {note.email ? ` · ${note.email}` : `. No email yet for ${note.to.split(" ")[0]}: copy the note and send it where you reach them.`} Drafted by Merlin from what you both have on file. Change anything.
             </p>
+            <DontMention />
             <SubjectBox className="wp-subj" value={subject} onChange={(v) => change(v, body)} label="Subject" />
             <textarea value={body} maxLength={2000} onChange={(e) => change(subject, e.target.value)} aria-label="Message" />
             {ownWords && (
