@@ -13,6 +13,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createServer } from "node:http";
+import { join, others } from "./ci-join.mjs";
 import { WORKFLOW, find, fullRun, whyNot } from "./ci-proven.mjs";
 import { ELSEWHERE, FLAGS, LANES, allSuites, deal, faults, flagSuites, planOf } from "./ci-shards.mjs";
 import { MOST_JOBS, PLACES, asked, jobsFor, named, placesFor, readJob, report as tried } from "./try.mjs";
@@ -34,21 +35,40 @@ check("no two suites share a name", new Set(all).size === all.length);
 // The times are of the suites CI ran before, in both passes: one that is on no list now was dropped.
 const times = JSON.parse(readFileSync("scripts/suite-seconds.json", "utf8"));
 const gone = Object.keys(times).filter((x) => !all.includes(x));
-check("no suite CI ran before is missing (one taken out on purpose leaves scripts/suite-seconds.json too)", all.length >= 370 && Object.keys(times).length >= 370 && !gone.length, { suites: all.length, gone });
+check("no suite CI ran before is missing (one taken out on purpose leaves scripts/suite-seconds.json too)", all.length >= 372 && Object.keys(times).length >= 372 && !gone.length, { suites: all.length, gone });
 
-const parts = [...src.matchAll(/^run landing\S* env LANDING_PORT="\$PORT" LANDING_PART=(\d+)\/(\d+) /gm)].map((m) => [Number(m[1]), Number(m[2])]);
-const made = readFileSync("scripts/test-landing.mts", "utf8").match(/^const PARTS = \[\n([^]*?)^\];/m)?.[1].split("\n").filter(Boolean).length;
-check("every part of the landing suite is started once", made > 1 && parts.length === made && parts.every(([i, n], k) => i === k + 1 && n === made), { made, parts });
+// The long suites that run in parts, each part a suite of its own: PARTS in the file says what each has.
+const partsOf = (name) => readFileSync(`scripts/test-${name}.mts`, "utf8").match(/^const PARTS = \[\n([^]*?)^\];/m)?.[1] ?? "";
+for (const [name, v] of [["landing", "LANDING"], ["connected", "CONNECTED"]]) {
+  const parts = [...src.matchAll(new RegExp(`^run ${name}\\S* env ${v}_PORT="\\$PORT" ${v}_PART=(\\d+)/(\\d+) `, "gm"))].map((m) => [Number(m[1]), Number(m[2])]);
+  const made = partsOf(name).split("\n").filter(Boolean).length;
+  check(`every part of the ${name} suite is started once`, made > 1 && parts.length === made && parts.every(([i, n], k) => i === k + 1 && n === made), { made, parts });
+}
+const inParts = new Function(`return [${partsOf("connected")}]`)();
+const whole = readFileSync("scripts/test-connected.mts", "utf8").match(/^const part = .* : (\{ rules: .* \});$/m)?.[1];
+check("the parts of the connected suite are together all of it, nothing twice", JSON.stringify({ rules: inParts.filter((p) => p.rules).length === 1, members: inParts.filter((p) => p.members).length === 1, widths: inParts.flatMap((p) => p.widths) }) === JSON.stringify(new Function(`return ${whole}`)()), { inParts, whole });
 
 const yml = readFileSync(WORKFLOW, "utf8");
 /** One job of the workflow, as it is written. */
 const jobOf = (id) => yml.split(/\n(?= {2}[\w-]+:\n)/).find((j) => j.startsWith(`  ${id}:\n`)) ?? "";
+/** What GitHub makes of one of its expressions: && || ! == and these functions mean there what they mean here. */
+const worked = (x, { proven = "", job, stopped = false, message = "" } = {}) =>
+  new Function("contains", "format", "fromJSON", "always", "cancelled", "needs", "matrix", "github", `return ${x}`)((a, b) => a.includes(b), (a, ...b) => a.replace(/\{(\d)\}/g, (_, i) => b[i]), JSON.parse, () => true, () => stopped, { proven: { outputs: { run: proven } } }, { job }, { event: { head_commit: { message } } });
+/** One line of a job (`key: ${{ ... }}`), worked out. */
+const line = (id, key, about) => worked(jobOf(id).match(new RegExp(`\\n +${key}: \\$\\{\\{ (.*) \\}\\}\\n`))?.[1] ?? "undefined", about);
+/** The steps of a job that run, by name, when the one called `fails` does. A condition that doesn't ask how it went runs only while all went well. */
+const stepsRun = (id, about, fails) => {
+  let ok = true;
+  return jobOf(id).split(/\n {6}- /).slice(1).flatMap((t) => {
+    const [name, when = "true"] = [/(?:^|\n {8})name: (.*)/, /(?:^|\n {8})if: \$\{\{ (.*) \}\}/].map((r) => t.match(r)?.[1]);
+    if (!((ok || /always\(\)/.test(when)) && worked(when, about))) return [];
+    if (name && name === fails) ok = false;
+    return [name ?? t.match(/uses: (\S+)/)[1]];
+  });
+};
 const flagged = flagSuites();
 /** Both passes: how many jobs share its suites, and what each runs. */
-const pass = (id, env, name, suites, ...last) => {
-  const n = Number(yml.match(new RegExp(`\\n {2}${env}: "(\\d+)"`))?.[1]);
-  const matrix = jobOf(id).match(/job: \[([\d, ]+)\]/)?.[1].split(",").map(Number);
-  check(`${id}: the workflow starts each of its jobs, and says of how many`, n >= 1 && JSON.stringify(matrix) === JSON.stringify(Array.from({ length: n }, (_, i) => i + 1)) && jobOf(id).includes(`name: ${name} (\${{ matrix.job }} of ${n})\n`) && jobOf(id).includes(`SHARD: \${{ matrix.job }}/\${{ env.${env} }}`), { n, matrix });
+const pass = (id, n, suites, ...last) => {
   const byCli = Array.from({ length: n }, (_, i) => cli("names", `${i + 1}/${n}`, ...last).stdout.trim().split(" "));
   check(`${id}: the jobs' lists together are the full list, each suite once`, suites.length > 0 && JSON.stringify(byCli.flat().sort()) === JSON.stringify([...suites].sort()), byCli.map((x) => x.length));
   const loads = planOf(suites, times, n).map((j) => j.seconds);
@@ -56,10 +76,13 @@ const pass = (id, env, name, suites, ...last) => {
   check(`${id}: a job that does not exist has no list, and says so`, cli("names", `${n + 1}/${n}`, ...last).status !== 0 && cli("names", `0/${n}`, ...last).status !== 0);
   return { n, byCli };
 };
-const { n, byCli } = pass("suites", "CI_JOBS", "suites", all);
-const prod = pass("production", "PROD_JOBS", "production defaults", flagged, FLAGS);
+const { n, byCli } = pass("suites", Number(yml.match(/\n {2}CI_JOBS: "(\d+)"/)?.[1]), all);
+const prod = pass("production", Number(jobOf("production").match(/\n +SHARD: 1\/(\d+)\n/)?.[1]), flagged, FLAGS);
+const upTo = Array.from({ length: n }, (_, i) => i + 1);
+check("the workflow starts each job of the suites, and the last is called test", n > 1 && JSON.stringify(line("suites", "job", {})) === JSON.stringify(upTo) && JSON.stringify(["types", ...upTo.map((job) => line("suites", "name", { job })), "test (production defaults)"]) === JSON.stringify(fullRun(n)) && jobOf("suites").includes("SHARD: ${{ matrix.job }}/${{ env.CI_JOBS }}"), upTo.map((job) => line("suites", "name", { job })));
+check("production's flags have one job, which is its own result", prod.n === 1 && /\n {4}name: test \(production defaults\)\n/.test(jobOf("production")) && !/matrix/.test(jobOf("production")));
 const tryYml = readFileSync(".github/workflows/try.yml", "utf8");
-check("two full runs, with their types, and the tries' places fill the 20 machines there are, and no more", 2 * (n + prod.n + 1) + PLACES <= 20, [n, prod.n, PLACES]);
+check("two full runs and the tries' places fill the 20 machines there are, and no more", 2 * fullRun(n).length + PLACES <= 20, [fullRun(n).length, PLACES]);
 check("both workflows run as many suites side by side as the plan counts on", [yml, tryYml].every((y) => y.includes(`\n  LANES: "${LANES}"\n`) || y.includes(`\n      LANES: "${LANES}"\n`)));
 check("the flag-sensitive list is the 37 suites it was, or more, each once", flagged.length >= 37 && new Set(flagged).size === flagged.length && flagged.every((x) => all.includes(x)), flagged.filter((x) => !all.includes(x)));
 check("production's pass runs that list with production's flags", /PROD_DEFAULTS: "1"\n\s+ONLY_SUITES: flag-sensitive\n/.test(jobOf("production")) && !/PROD_DEFAULTS|ONLY_SUITES/.test(jobOf("suites")));
@@ -102,20 +125,46 @@ check("a suite with no time yet is still dealt out", deal([...all, "made-up-suit
   rmSync(box, { recursive: true, force: true });
 }
 
-// The two results other people wait for, by these names.
-const joins = [["test", "suites", ["proven", "types", "suites"], ""], ["test-prod-defaults", "production", ["proven", "production"], " flag-sensitive"]];
-for (const [id, of, needs, list] of joins) {
-  const j = jobOf(id);
-  check(`${id}: runs whatever happened to the others`, j.includes(`\n    needs: [${needs.join(", ")}]\n    if: always()\n`), j);
-  check(`${id}: passes only on the success of each, and on their reports put together`, needs.slice(1).every((x) => j.includes(`[ "\${{ needs.${x}.result }}" = "success" ]`)) && /name: Every job passed\n\s+if: \$\{\{ always\(\) && !needs\.proven\.outputs\.run \}\}\n/.test(j) && new RegExp(`ci-shards\\.mjs verify "\\$${of === "suites" ? "CI_JOBS" : "PROD_JOBS"}" "\\$\\{\\{ runner\\.temp \\}\\}/results"${list}\\n`).test(j) && j.includes(`pattern: ${of === "suites" ? "suite" : of}-results-*`), j);
-  check(`${id}: let off by an earlier run, it asks GitHub again and names it`, /name: An earlier run proved it\n\s+if: needs\.proven\.outputs\.run\n[^]*run: node scripts\/ci-proven\.mjs check "\$\{\{ needs\.proven\.outputs\.run \}\}"\n/.test(j), j);
+// The two results other people wait for, "test" and "test (production defaults)": jobs that do a share of the work and then judge the whole.
+{
+  const setUp = ["actions/checkout@v4", "Packages, build and browser"];
+  const own = [...setUp, "Suites", "Upload the logs", "This job's results"];
+  const joins = ["Every other job passed", "Every job's results", "Every suite ran once and passed"];
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  check("a job of the suites runs its share and hands in its results, also when a suite failed", upTo.slice(0, -1).every((job) => same(stepsRun("suites", { job }), own) && same(stepsRun("suites", { job }, "Suites"), own)), stepsRun("suites", { job: 1 }));
+  check('"test" does so too, and then passes only when every other job did and their reports show each suite run once', same(stepsRun("suites", { job: n }), [...own, ...joins]) && same(stepsRun("suites", { job: n }, "Suites"), own) && same(stepsRun("suites", { job: n }, joins[0]), [...own, joins[0]]) && jobOf("suites").includes("run: node scripts/ci-join.mjs\n") && jobOf("suites").includes('run: node scripts/ci-shards.mjs verify "$CI_JOBS" "${{ runner.temp }}/results"\n') && jobOf("suites").includes("pattern: suite-results-*\n"), stepsRun("suites", { job: n }));
+  check('"test (production defaults)" runs its suites and checks that each ran once', same(stepsRun("production", {}), [...setUp, "Flag-sensitive suites, production's flags", "Upload the logs", "Every flag-sensitive suite ran once and passed"]) && jobOf("production").includes('run: node scripts/ci-shards.mjs verify 1 "${{ runner.temp }}/results" flag-sensitive\n') && jobOf("production").includes("CI_OUT: ${{ runner.temp }}/results/production\n"), stepsRun("production", {}));
+  const let_off = ["actions/checkout@v4", "An earlier run proved it"];
+  check("let off by an earlier run, both results alone run, and each asks GitHub again and names it", same(line("suites", "job", { proven: "40" }), [n]) && same(stepsRun("suites", { proven: "40", job: n }), let_off) && same(stepsRun("production", { proven: "40" }), let_off) && line("types", "if", { proven: "40" }) === false && ["suites", "production"].every((id) => jobOf(id).includes('run: node scripts/ci-proven.mjs check "${{ needs.proven.outputs.run }}"\n')));
+  check("nothing starts in a run that was stopped, so the newer push that stopped it waits for nothing", ["types", "suites", "production"].every((id) => line(id, "if", { stopped: true }) === false && line(id, "if", {}) === true && jobOf(id).includes("\n    needs: proven\n")));
+  check('"test" has time to wait for a job that found its machine late', line("suites", "timeout-minutes", { job: 1 }) === 40 && line("suites", "timeout-minutes", { job: n }) >= 40 + 60);
 }
-check('their names are "test" and "test (production defaults)"', !/\n {4}name:/.test(jobOf("test")) && /\n {4}name: test \(production defaults\)\n/.test(jobOf("test-prod-defaults")));
-check("the types and the whole build are a job beside the suites", /run: npx tsc --noEmit -p \.\n/.test(jobOf("types")) && /\n +run: npm run build\n/.test(jobOf("types")) && !/RN_BUILD_SKIP_TYPES/.test(yml) && !/needs:[^\n]*types/.test(jobOf("suites") + jobOf("production")));
-for (const id of ["types", "suites", "production"]) check(`${id}: runs unless an earlier run proved the commit`, jobOf(id).includes("\n    needs: proven\n    if: ${{ !cancelled() && !needs.proven.outputs.run }}\n"));
+{
+  // Its wait (scripts/ci-join.mjs), on made-up answers.
+  const names = others(n);
+  check('"test" waits for the types and every other job of the suites', JSON.stringify(names) === JSON.stringify(["types", ...upTo.slice(0, -1).map((i) => `suites (${i} of ${n})`)]), names);
+  const job = (name, conclusion, more) => ({ id: 1, name, run_attempt: 1, status: conclusion ? "completed" : "in_progress", conclusion, ...more });
+  const green = [...names, "test (production defaults)"].map((x) => job(x, "success"));
+  const but = (i, conclusion, more) => green.map((j, k) => (k === i ? job(j.name, conclusion, more) : j));
+  const waits = [];
+  const go = async (...answers) => {
+    let i = 0;
+    let clock = 0;
+    waits.length = 0;
+    return join(names, async () => { const a = answers[Math.min(i++, answers.length - 1)]; if (!a) throw new Error("GitHub answered 500"); return { jobs: a }; }, { wait: 60_000, sleep: async (ms) => void (waits.push(ms), (clock += ms)), say: () => {}, now: () => clock });
+  };
+  check("every one of them green: it goes on", (await go(green)).length === 0 && !waits.length);
+  for (const c of ["failure", "cancelled", "skipped", "timed_out"]) check(`one that ended in ${c} fails it at once`, JSON.stringify(await go(but(2, c))) === JSON.stringify([`"${names[2]}" ended in ${c}`]) && !waits.length);
+  check("one that is not in the run fails it", JSON.stringify(await go(green.slice(1))) === '["\\"types\\" is not in this run"]');
+  check("one still going is waited for, and counts as it ends", (await go(but(1, null), but(1, null), green)).length === 0 && waits.length === 2 && (await go(but(1, null), but(1, "failure"))).length === 1);
+  check("not for ever", /That took too long/.test((await go(but(1, null)))[0]) && waits.length === 4, waits);
+  check("GitHub not answering for a moment is asked again, and never a pass", (await go(null, null, green)).length === 0 && /GitHub answered 500/.test((await go(null))[0]));
+  check("a run asked for again in part: the newest of each job counts", (await go([...but(1, "failure"), job(names[1], "success", { id: 9, run_attempt: 2 })])).length === 0 && (await go([...green, job(names[1], "failure", { id: 9, run_attempt: 2 })])).length === 1);
+}
+check("the types and the whole build are a job beside the suites", /run: npx tsc --noEmit -p \.\n/.test(jobOf("types")) && /\n +run: npm run build\n/.test(jobOf("types")) && !/RN_BUILD_SKIP_TYPES/.test(yml) && line("types", "if", {}) === true);
 check("an agent's own branch never asks for an earlier proof, nor does a run asked for again", jobOf("proven").includes("\n    if: ${{ !startsWith(github.ref, 'refs/heads/agent-') && github.run_attempt == 1 }}\n"));
 check("a newer push cancels the older run of an agent-* branch, and of no other", yml.includes("\nconcurrency:\n  group: ci-${{ startsWith(github.ref, 'refs/heads/agent-') && github.ref || github.run_id }}\n  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/agent-') }}\n") && yml.split("concurrency:").length === 2);
-check("one job failing does not stop the others", yml.split("fail-fast: false").length === 3);
+check("one job failing does not stop the others", yml.split("matrix:").length === 2 && yml.split("fail-fast: false").length === 2);
 check("nothing in the workflow lets a failure pass", !/continue-on-error|\|\| true/.test(yml + readFileSync(".github/actions/ready/action.yml", "utf8")));
 
 // The last job's check, on made-up reports.
@@ -159,11 +208,10 @@ rmSync(dir, { recursive: true, force: true });
 // An earlier run as proof (scripts/ci-proven.mjs): only a whole green run of the same commit, started by a push of it here.
 {
   const sha = "a".repeat(40);
-  const must = fullRun(n, prod.n);
+  const must = fullRun(n);
   const at = { sha, repo: "o/r", me: 50, event: "push", must };
   const green = { id: 40, path: `${WORKFLOW}@refs/heads/agent-x`, head_sha: sha, event: "push", status: "completed", conclusion: "success", head_repository: { full_name: "o/r" }, head_branch: "agent-x", html_url: "https://example.com/40", created_at: "2026-12-24T20:00:00Z" };
   const jobs = must.map((name) => ({ name, conclusion: "success" }));
-  check("the jobs a proof needs are the workflow's own", must.length === n + prod.n + 3 && must.every((x) => yml.includes(`name: ${x.replace(/\(\d+ of/, "(${{ matrix.job }} of")}\n`) || x === "types" || x === "test"), must);
   check("a whole green run of the same commit is proof", whyNot(green, jobs, at) === "");
   const no = { "another commit's": [{ ...green, head_sha: "b".repeat(40) }, jobs], "another workflow's": [{ ...green, path: ".github/workflows/try.yml" }, jobs], "a pull request's": [{ ...green, event: "pull_request" }, jobs], "a fork's": [{ ...green, head_repository: { full_name: "x/r" } }, jobs], "a failed": [{ ...green, conclusion: "failure" }, jobs], "a cancelled": [{ ...green, conclusion: "cancelled" }, jobs], "an unfinished": [{ ...green, status: "in_progress", conclusion: null }, jobs], "a run that was let off itself is no proof, nor one with a job missing: the": [green, jobs.slice(1)] };
   for (const [k, [r, j]] of Object.entries(no)) check(`${k} run is no proof`, whyNot(r, j, at) !== "", whyNot(r, j, at));
@@ -202,7 +250,7 @@ rmSync(dir, { recursive: true, force: true });
   await new Promise((f) => hub.listen(0, "127.0.0.1", f));
   const cmd = (...a) => new Promise((f) => {
     for (const x of ["out", "sum"]) writeFileSync(path.join(box, x), "");
-    execFile(process.execPath, [path.resolve("scripts/ci-proven.mjs"), ...a], { cwd: box, env: { ...process.env, GITHUB_API_URL: `http://127.0.0.1:${hub.address().port}`, GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "50", GITHUB_EVENT_NAME: "push", GITHUB_TOKEN: "", PROVE_SHA: head, PROVE_PAUSE: "1", CI_JOBS: String(n), PROD_JOBS: String(prod.n), GITHUB_OUTPUT: path.join(box, "out"), GITHUB_STEP_SUMMARY: path.join(box, "sum") } }, (e, stdout, stderr) => f({ code: e?.code ?? 0, stdout, stderr, out: readFileSync(path.join(box, "out"), "utf8"), sum: readFileSync(path.join(box, "sum"), "utf8") }));
+    execFile(process.execPath, [path.resolve(a[0] === "join" ? "scripts/ci-join.mjs" : "scripts/ci-proven.mjs"), ...a], { cwd: box, env: { ...process.env, GITHUB_API_URL: `http://127.0.0.1:${hub.address().port}`, GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "50", GITHUB_EVENT_NAME: "push", GITHUB_TOKEN: "", PROVE_SHA: head, PROVE_PAUSE: "1", CI_JOBS: String(n), GITHUB_OUTPUT: path.join(box, "out"), GITHUB_STEP_SUMMARY: path.join(box, "sum") } }, (e, stdout, stderr) => f({ code: e?.code ?? 0, stdout, stderr, out: readFileSync(path.join(box, "out"), "utf8"), sum: readFileSync(path.join(box, "sum"), "utf8") }));
   });
   const yes = await cmd("find");
   check("find names the run that proves the commit", yes.code === 0 && yes.out === "run=40\n", yes);
@@ -220,6 +268,12 @@ rmSync(dir, { recursive: true, force: true });
   git("commit", "-qam", "merged into its base, with more in it");
   const merged = [await cmd("find"), await cmd("check", "40")];
   check("files that are not the commit's own are never let off", merged[0].out === "run=\n" && merged[1].code === 1, merged);
+  // The command "test" waits with, against the same made-up GitHub.
+  theirs = must.map((name, id) => ({ id, name, run_attempt: 1, status: "completed", conclusion: name === "test" ? null : "success" }));
+  const joined = await cmd("join");
+  theirs = theirs.map((j) => (j.name === "types" ? { ...j, conclusion: "failure" } : j));
+  const apart = await cmd("join");
+  check("the command exits 0 when the other jobs passed, and 1 with the one that did not", joined.code === 0 && /Every other job passed: types, suites \(1 of/.test(joined.stdout) && apart.code === 1 && /^FAIL "types" ended in failure$/m.test(apart.stdout), [joined, apart]);
   hub.close();
   rmSync(box, { recursive: true, force: true });
 }
@@ -234,15 +288,15 @@ const throws = (f) => {
   }
 };
 const wish = (suites, more = "") => `Try chosen suites on GitHub\n\nSuites: ${suites}\n${more}\nCo-Authored-By: someone\n`;
-check("a try asks for the suites its commit names, each once, and db-* is every one that fits", JSON.stringify(asked(wish("copy, layout copy"), all)) === '["copy","layout"]' && named("db-*", all).length === all.filter((x) => x.startsWith("db-")).length && named("landing*", all).length === parts.length, named("db-*", all));
+check("a try asks for the suites its commit names, each once, and db-* is every one that fits", JSON.stringify(asked(wish("copy, layout copy"), all)) === '["copy","layout"]' && named("db-*", all).length === all.filter((x) => x.startsWith("db-")).length && JSON.stringify(named("landing*", all)) === JSON.stringify(all.filter((x) => x.startsWith("landing"))), named("db-*", all));
 check("a name that is no suite stops a try, and is said", /nosuch/.test(throws(() => asked(wish("copy nosuch"), all))) && !!throws(() => named("co.y", all)) && !!throws(() => named(" ", all)) && !!throws(() => named("*;ls", all)));
 check("so does a commit that names none, or twice", !!throws(() => asked("A fix\n", all)) && !!throws(() => asked(`${wish("copy")}Suites: layout\n`, all)));
 const secs = { a: 700, b: 20, c: 200, d: 200, e: 200, f: 200 };
 check("a second job only when it saves a minute, and never a third", jobsFor(["a", "b"], secs) === 1 && jobsFor(["c", "d"], secs) === 1 && jobsFor(["c", "d", "e", "f"], secs) === 2 && jobsFor(all, times) === MOST_JOBS && MOST_JOBS === 2);
-/** What GitHub makes of one of the workflow's own expressions: && and || and these three functions mean there what they mean here. */
+/** One of the Try workflow's lines, worked out for a commit's message. */
 const worth = (key, message, job) => {
   const [, before, x, after] = tryYml.match(new RegExp(`\\n\\s+${key}: "([^"]*?)\\$\\{\\{ (.*?) \\}\\}([^"]*)"\\n`));
-  const v = new Function("contains", "format", "fromJSON", "github", "matrix", `return ${x}`)((a, b) => a.includes(b), (a, ...b) => a.replace(/\{(\d)\}/g, (_, i) => b[i]), JSON.parse, { event: { head_commit: { message } } }, { job });
+  const v = worked(x, { message, job });
   return before || after ? `${before}${v}${after}` : v;
 };
 const planned = (suites, going) => spawnSync(process.execPath, ["scripts/try.mjs", "plan", suites, going], { encoding: "utf8" }).stdout;
@@ -282,15 +336,17 @@ check("a build that failed says so, with the end of what it said", noBuild.code 
   // A full run of CI read the same way: each job, and only what failed. The same suite may fail in both passes.
   const ci = (conclusion) => ({ ...run(conclusion), path: ".github/workflows/ci.yml", head_commit: { message: "A change" } });
   const job = (id, name, conclusion, step) => ({ id, name, conclusion, started_at: "2026-12-24T20:00:00Z", completed_at: "2026-12-24T20:12:30Z", steps: step ? [{ name: step, conclusion }] : [] });
-  const names = ["proven before?", "types", "suites (1 of 2)", "suites (2 of 2)", "production defaults (1 of 1)", "test", "test (production defaults)"];
-  const whole = (f) => names.map((x, i) => job(i + 1, x, f[x] ?? (i ? "success" : "skipped"), f[x] && "Every suite ran once and passed"));
+  const names = ["proven before?", ...fullRun(2)];
+  const whole = (f) => names.map((x, i) => job(i + 1, x, f[x] ? "failure" : i ? "success" : "skipped", f[x]));
   const said = { 3: logOf([okRow("copy")]), 4: logOf([okRow("layout")]), 5: logOf([okRow("copy")]) };
   const good = tried(ci("success"), whole({}), said);
-  check("a full run that passed: exit 0, a line for each job", good.code === 0 && good.lines.filter((l) => /^(ok|skip) /.test(l)).length === 7 && good.lines.some((l) => /suites \(1 of 2\) +1 suites +12\.5 min/.test(l)) && good.lines.at(-1).startsWith("PASSED: 3 of 3"), good);
-  const red = tried(ci("failure"), whole({ "suites (2 of 2)": "failure", "production defaults (1 of 1)": "failure", test: "failure", "test (production defaults)": "failure" }), { ...said, 4: logOf([bad], { layout: ["in one pass"] }), 5: logOf([bad], { layout: ["in the other"] }), 6: `${at}layout: failed\n` });
+  check("a full run that passed: exit 0, a line for each job", good.code === 0 && good.lines.filter((l) => /^(ok|skip) /.test(l)).length === 5 && good.lines.some((l) => /suites \(1 of 2\) +1 suites +12\.5 min/.test(l)) && good.lines.at(-1).startsWith("PASSED: 3 of 3"), good);
+  const red = tried(ci("failure"), whole({ "suites (1 of 2)": "Suites", "test (production defaults)": "Flag-sensitive suites, production's flags", test: "Every other job passed" }), { ...said, 3: logOf([bad], { layout: ["in one pass"] }), 5: logOf([bad], { layout: ["in the other"] }) });
   check("one that failed: exit 1, each failed suite of either pass with its log, and nothing said twice", red.code === 1 && JSON.stringify(red.files) === '{"layout.log":"in one pass","layout.production.log":"in the other"}' && red.lines.filter((l) => l.startsWith("===== ")).length === 4 && red.lines.at(-1).startsWith("FAILED: 1 of 3"), red);
-  const lost = tried(ci("failure"), whole({ test: "failure" }), { ...said, 6: `${at}wf3: run by no job\n` });
-  check("one that only the last job failed: exit 2, with what that job said", lost.code === 2 && lost.lines.includes("wf3: run by no job"), lost);
+  const lost = tried(ci("failure"), whole({ test: "Every suite ran once and passed" }), { ...said, 4: `${logOf([okRow("layout")]).split(`${at}Post job`)[0]}${at}wf3: run by no job\n` });
+  check("one that only the last look at it failed: exit 2, with what that said", lost.code === 2 && lost.lines.includes("wf3: run by no job"), lost);
+  const late = tried(ci("failure"), whole({ "suites (1 of 2)": "Suites", test: "Packages, build and browser" }), { ...said, 3: logOf([bad], { layout: ["in one pass"] }), 4: `${at}Failed to compile.\n` });
+  check('and when "test" broke down itself beside a failed suite, both are said', late.code === 2 && late.lines.includes("Failed to compile.") && late.lines.includes("in one pass"), late);
 }
 
 {

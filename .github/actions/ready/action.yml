@@ -9,8 +9,9 @@ runs:
     - name: Packages
       shell: bash
       run: npm ci --no-audit --no-fund
-    # Each job builds for itself. A build handed over from a job in front of the others would come about 40 seconds later, reckoned
-    # from the times of these steps (2026-12-24): that job has its own start, packages and upload to get through first.
+    # Each job builds for itself. A build handed over from a job in front of the others would come no sooner, reckoned from the times
+    # of these steps (2026-12-24): that job has its own start, packages and upload to get through first, and only then could the
+    # others line up for a machine.
     # Only the type check is left out (next.config.ts): it is a job of its own in ci.yml, and the suite "types" in a try.
     # The browser comes meanwhile, being the shorter of the two. Every suite with a browser part needs it: without it the run stops
     # (scripts/ci-skips.mjs).
