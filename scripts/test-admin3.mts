@@ -205,6 +205,7 @@ try {
   check("Today's faces and the number after them are as many as the headline says, named or not", inWeek === some.a.counts.moved.n && inWeek > some.a.counts.moved.who!.length && some.a.counts.moved.who!.length > 0 && faces(hero) === inWeek, [inWeek, some.a.counts.moved.who!.length, faces(hero)]);
   const [un, out] = [some.a.people.filter((x) => !x.open).length, inWeek - some.a.counts.moved.who!.length];
   check("...and what is left of the headline is some of a group of 5 or more, never one of them", un >= A.GROUP_MIN && out > 0 && out < un, [out, un]);
+  check("on a phone a tile's faces are everyone its number counts, or none", /\.a3-t3 \.a3-faces:has\(> :nth-child\(3\)\) \{ display: none; \}/.test(src("app/post/admin3/admin3.css")) && !/\.a3-t3 \.a3-faces \.a3-(more|av)[^{]*\{ display: none/.test(src("app/post/admin3/admin3.css")));
   check("a number without names is no link", !/href="#\/n\/st2"/.test(html.journey) && /href="#\/n\/st0"/.test(html.journey));
   const W = await import("../app/post/admin3/words");
   check("a beta link reads as a person would say it", W.betaWords("linkedin") === "LinkedIn beta link" && W.betaWords("podcast") === "Podcast beta link" && W.betaWords("founders-club") === "Founders-club beta link" && W.betaWords("") === "Beta link" && F.a.sources.some((x) => x.label === "Podcast beta link"));
