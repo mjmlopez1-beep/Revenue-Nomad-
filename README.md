@@ -89,6 +89,7 @@ Every push runs all the suites of `scripts/test-all.sh` there (`.github/workflow
 The two results are the ones to look at. `test` fails when any other job but production's did not pass, and when a suite is missing, ran twice, was skipped or cancelled.
 
 - A newer push to an `agent-*` branch stops that branch's older run. A release's run is never stopped.
+- To run a failed job again, choose "Re-run failed jobs" on GitHub, never the one job: `test` failed with it and has to look again.
 - A release of a commit that already passed on its own branch runs nothing again. Both results name the run that proved it (`scripts/ci-proven.mjs`).
 - `bash scripts/try-suites.sh --run <run id>` reads a full run too: each job's minutes, and for a failed suite the reason, its seed and its whole log.
 - After adding slow suites, deal them out anew: save a green run's `SUMMARY_JSON` lines as files, then `node scripts/ci-shards.mjs times <files>`.

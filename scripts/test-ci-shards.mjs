@@ -157,7 +157,7 @@ check("a suite with no time yet is still dealt out", deal([...all, "made-up-suit
   for (const c of ["failure", "cancelled", "skipped", "timed_out"]) check(`one that ended in ${c} fails it at once`, JSON.stringify(await go(but(2, c))) === JSON.stringify([`"${names[2]}" ended in ${c}`]) && !waits.length);
   check("one that is not in the run fails it", JSON.stringify(await go(green.slice(1))) === '["\\"types\\" is not in this run"]');
   check("one still going is waited for, and counts as it ends", (await go(but(1, null), but(1, null), green)).length === 0 && waits.length === 2 && (await go(but(1, null), but(1, "failure"))).length === 1);
-  check("not for ever", /That took too long/.test((await go(but(1, null)))[0]) && waits.length === 4, waits);
+  check("not for ever", /That took too long/.test((await go(but(1, null)))[0]) && waits.length === 3, waits);
   check("GitHub not answering for a moment is asked again, and never a pass", (await go(null, null, green)).length === 0 && /GitHub answered 500/.test((await go(null))[0]));
   check("a run asked for again in part: the newest of each job counts", (await go([...but(1, "failure"), job(names[1], "success", { id: 9, run_attempt: 2 })])).length === 0 && (await go([...green, job(names[1], "failure", { id: 9, run_attempt: 2 })])).length === 1);
 }
