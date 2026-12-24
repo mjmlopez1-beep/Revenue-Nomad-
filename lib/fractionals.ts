@@ -27,6 +27,7 @@
  * Never a person key, a source id, an email, or a member's Google network.
  */
 import { cardCases } from "./evidenceWire";
+import { runSync, STEP_EVERY, together, type Steps } from "./stepping";
 import { keepsakesOn, publicShelf } from "./keepsakes/compute";
 import { repSyncOn } from "./keepsakes/reputation";
 import { initials } from "./initials";
@@ -89,9 +90,17 @@ const isCurrent = (s: State, e: Parameters<typeof T.live>[0]) => {
   return !end || end === "Ongoing";
 };
 
-export function baseOf(seed: Seed, s: State): Base[] {
+export const baseOf = (seed: Seed, s: State): Base[] => runSync(baseSteps(seed, s));
+const baseGoing = new WeakMap<object, Steps<Base[]>>();
+/** baseOf in steps (lib/stepping.ts), one run for every caller waiting on the same records: run first, baseOf reads it from the memo. */
+export function* baseSteps(seed: Seed, s: State): Steps<Base[]> {
   const g = F.viewGraph(seed, s);
-  const p = F.personIndex(g, s);
+  const p = yield* F.personIndexSteps(g, s);
+  return yield* together(baseGoing, p, () => baseNow(seed, s, g, p), () => makeBase(seed, s, g, p));
+}
+type G = ReturnType<typeof F.viewGraph>;
+type P = ReturnType<typeof F.personIndex>;
+function baseNow(seed: Seed, s: State, g: G, p: P): Base[] | undefined {
   const hit = bases.get(p);
   if (hit) return hit;
   const ver = committedVersion(s);
@@ -99,12 +108,19 @@ export function baseOf(seed: Seed, s: State): Base[] {
     bases.set(p, lastBase.out);
     return lastBase.out;
   }
+  return undefined;
+}
+function* makeBase(seed: Seed, s: State, g: G, p: P): Steps<Base[]> {
+  const ver = committedVersion(s);
+  const served = s === F.stateNow();
   const idx = T.memberIndex(seed, s);
   const joined = new Map(s.members.map((m) => [m.id, m.at]));
   const out: Base[] = [];
-  p.groups.forEach((gr, gi) => {
+  for (let gi = 0; gi < p.groups.length; gi++) {
+    if ((gi & STEP_EVERY) === STEP_EVERY) yield;
+    const gr = p.groups[gi];
     const engs = gr.seats.map((id) => g.engagements.get(id)!).filter(Boolean);
-    if (!engs.length) return;
+    if (!engs.length) continue;
     const current = new Set(engs.filter((e) => isCurrent(s, e)).map((e) => e.id));
     const start = (id: string) => T.live(g.engagements.get(id), s, "start") ?? "";
     const ordered = [...engs].sort((a, b) => Number(current.has(b.id)) - Number(current.has(a.id)) || start(b.id).localeCompare(start(a.id))).map((e) => e.id);
@@ -142,9 +158,9 @@ export function baseOf(seed: Seed, s: State): Base[] {
       name: member?.name ?? T.live(g.engagements.get(ordered[0]), s, "operator") ?? "",
       joinedAt: member ? joined.get(member.id) ?? null : null,
     });
-  });
+  }
   // Kept for the committed state only: a draft changes in place.
-  if (s === F.stateNow()) bases.set(p, out);
+  if (served) bases.set(p, out);
   if (ver !== null && !(lastBase && lastBase.ver > ver)) lastBase = { seed, g, ver, out };
   return out;
 }

@@ -22,11 +22,14 @@ import { noOf, Room } from "../room";
 import { createHash, randomBytes } from "node:crypto";
 import { ActionError, carriedAcross, committedVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { crystalRowsOf, useRadarBlind } from "../radar";
-import { passesFresh } from "../radar/signals";
+import { passesFresh, passToken } from "../radar/signals";
+import { runSliced } from "../radar/steps";
+import { timed } from "../slow";
+import { each, pick, runSync, STEP_EVERY, type Steps } from "../stepping";
 import type { RadarSentRow } from "../radar/types";
 import { companyFacts, useFactsBlind } from "../radar/signals";
 import { icpIsEmpty, inIcp } from "../radar/match";
-import { oddsFor, ownSeatTest } from "../google/odds";
+import { oddsForSteps, ownSeatTest } from "../google/odds";
 import type { HireOdds } from "../google/types";
 import { alertMatches, type SavedSearch } from "../mcp/alerts";
 import * as P from "../pipeline";
@@ -41,7 +44,7 @@ import { noteSentTo } from "./wrote";
 import { PATH_RAW, leadersOfContact, personsOfContact, tieToPeer, type Contact, type WLeader, type WSeat, type World } from "./find";
 import { NearMemo } from "../nearMemo";
 import { seatNameFor } from "../seatName";
-import { dropPinned, factsOf, foundFor, pathsOn, shownName, useFoundBlind, who, type Found } from "./index";
+import { dropPinned, factsOf, foundFor, foundReady, pathsOn, shownName, useFoundBlind, who, type Found } from "./index";
 import { worldOf } from "./world";
 import { useLayersBlind, warmLayersOf, type WarmLayers } from "./layers";
 import {
@@ -1143,11 +1146,15 @@ interface OddsX {
   score: number;
   why: string;
 }
-function oddsOf(cx: Cx, L: Lists, ids: string[]): Map<string, OddsX> {
+const oddsOf = (cx: Cx, L: Lists, ids: string[]): Map<string, OddsX> => runSync(oddsSteps(cx, L, ids));
+function* oddsSteps(cx: Cx, L: Lists, ids: string[]): Steps<Map<string, OddsX>> {
+  let at = 0;
   const out = new Map<string, OddsX>();
-  const live: Map<string, HireOdds> = cx.fn ? oddsFor(cx.seed, cx.s, ids, cx.fn, cx.nowMs, L.icp, cx.m) : new Map();
+  const live: Map<string, HireOdds> = cx.fn ? yield* oddsForSteps(cx.seed, cx.s, ids, cx.fn, cx.nowMs, L.icp, cx.m) : new Map();
   const own = ownSeatTest(cx.seed, cx.s, cx.m);
+  yield;
   for (const id of ids) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const o = live.get(id);
     if (o) {
       out.set(id, { band: o.band, score: o.score, why: o.why });
@@ -1367,22 +1374,27 @@ interface Core {
  * warmLayersOf), whether or not it fits. A company where the member knows people was left out when it did not fit, so
  * the count said a warm path the list never showed.
  */
-function coresOf(cx: Cx, L: Lists, warm: Iterable<string> = [], deferCold = false): Core[] {
+const coresOf = (cx: Cx, L: Lists, warm: Iterable<string> = [], deferCold = false): Core[] => runSync(coresSteps(cx, L, warm, deferCold));
+function* coresSteps(cx: Cx, L: Lists, warm: Iterable<string> = [], deferCold = false): Steps<Core[]> {
+  let at = 0;
   const cold = deferCold ? new Map<number, ColdRank>() : undefined;
   const own = ownSeatTest(cx.seed, cx.s, cx.m);
-  const held = new Set([...cx.g.engagements.values()].filter(own).map((e) => e.companyId));
+  const held = new Set((yield* pick([...cx.g.engagements.values()], own)).map((e) => e.companyId));
   // A company they won is their client: it leaves Warm Paths the moment the deal is won.
   for (const id of T.memberOwnCompanyIds(cx.seed, cx.s, cx.m.id)) held.add(id);
   const fits = new Map<string, { ball: boolean; view: string | null; profile: boolean }>();
   for (const id of cx.g.companies.keys()) {
+    if ((++at & STEP_EVERY) === 0) yield;
     if (held.has(id) || cx.f.me.clients.has(id)) continue;
     const fit = fitOfCo(cx, L, id);
     if (fit.ball || fit.view || fit.profile) fits.set(id, fit);
   }
   for (const id of warm) if (!fits.has(id) && cx.g.companies.has(id) && !held.has(id) && !cx.f.me.clients.has(id)) fits.set(id, { ball: false, view: null, profile: false });
-  const odds = oddsOf(cx, L, [...fits.keys()]);
+  yield;
+  const odds = yield* oddsSteps(cx, L, [...fits.keys()]);
   const out: Core[] = [];
   for (const [id, fit] of fits) {
+    if ((++at & 31) === 0) yield;
     const { all: routes, sig, deferred } = rankedRoutes(cx, id, fitNum(fit), true, cold);
     out.push({ id, name: companyLabel(cx, id), fit, lvl: fitLevel({ ball: fit.ball, view: !!fit.view, profile: fit.profile }), odds: odds.get(id)!, sig, deferred, routes, top: routes[0] });
   }
@@ -1594,9 +1606,21 @@ export function warmLockedIds(layers: Pick<WarmLayers, "cos">, heldWays: Readonl
  * all, best first. Names follow the same rules as Your way in; a locked company is its facts.
  */
 export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): WarmView {
+  const hit = warmNow(seed, s, m, nowMs);
+  if (hit) return hit;
+  const got = runSync(warmBuild(seed, s, m, nowMs));
+  keepWarm(seed, s, m, nowMs, got);
+  return got.view;
+}
+const warmKey = (m: Member, nowMs: number) => `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}:${lockedMatchesHidden() ? "h" : "s"}:${networkOn() ? "g" : "-"}`;
+const warmRoom = (s: State) => {
   let per = warmMemo.get(s);
   if (!per) warmMemo.set(s, (per = new Room(null, 200, 12)));
-  const k = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}:${lockedMatchesHidden() ? "h" : "s"}:${networkOn() ? "g" : "-"}`;
+  return per;
+};
+function warmNow(seed: Seed, s: State, m: Member, nowMs: number): WarmView | undefined {
+  const per = warmRoom(s);
+  const k = warmKey(m, nowMs);
   const hit = per.get(k);
   if (hit) return hit;
   // Worked out on an earlier state that differs only in parts Warm paths never reads (a follow, a credit): the same.
@@ -1606,23 +1630,52 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
     per.set(k, was.view);
     return was.view;
   }
-  const { view, partial } = warmBuild(seed, s, m, nowMs);
-  // While a connection's line of sight is still being worked out the layered number is not whole yet: not kept, so the next read has it.
-  if (!partial && passesFresh(s)) {
-    per.set(k, view);
-    const ver = committedVersion(s);
-    if (ver !== null) warmCarry.set(k, { built: noOf(seed), ver, view });
-  }
-  return view;
+  return undefined;
 }
-function warmBuild(seed: Seed, s: State, m: Member, nowMs: number): { view: WarmView; partial: boolean } {
+function keepWarm(seed: Seed, s: State, m: Member, nowMs: number, { view, partial }: { view: WarmView; partial: boolean }): void {
+  // While a connection's line of sight is still being worked out the layered number is not whole yet: not kept, so the next read has it.
+  if (partial || !passesFresh(s)) return;
+  const k = warmKey(m, nowMs);
+  warmRoom(s).set(k, view);
+  const ver = committedVersion(s);
+  if (ver !== null) warmCarry.set(k, { built: noOf(seed), ver, view });
+}
+/** Members' Warm paths being worked out in steps, by the state: everyone who asks for the same waits for the one run. */
+const warmGoing = new WeakMap<State, Map<string, Promise<WarmView>>>();
+/** warmOf for an async caller: the same answer, worked out in steps (2026-12-23: it held the thread for up to 0.6 s). */
+export function warmReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<WarmView> {
+  const hit = warmNow(seed, s, m, nowMs);
+  if (hit) return Promise.resolve(hit);
+  let on = warmGoing.get(s);
+  if (!on) warmGoing.set(s, (on = new Map()));
+  const k = warmKey(m, nowMs);
+  let run = on.get(k);
+  if (!run) {
+    const token = passToken(s);
+    run = timed("warm:all", async () => (await foundReady(seed, s, m, nowMs, true), runSliced(warmBuild(seed, s, m, nowMs), "warm")))
+      .then((got) => {
+        // The passes were replaced on the way: part of it may be read from the ones before. Good for this page, not kept.
+        if (passToken(s) === token) keepWarm(seed, s, m, nowMs, got);
+        return got.view;
+      })
+      .finally(() => on!.delete(k));
+    on.set(k, run);
+  }
+  return run;
+}
+function* warmBuild(seed: Seed, s: State, m: Member, nowMs: number): Steps<{ view: WarmView; partial: boolean }> {
   const cx = cxOf(seed, s, m, nowMs);
+  yield;
   const L = listsOf(cx);
+  yield;
   // The one layered number, and its companies: each is a row here, so what is counted can be listed.
   const layers = warmLayersOf(seed, s, m, nowMs);
-  const cores = coresOf(cx, L, layers.cos.keys(), true);
+  yield;
+  const cores = yield* coresSteps(cx, L, layers.cos.keys(), true);
+  yield;
   const icp = T.idealIcpOf(cx.seed, cx.s, cx.m.id);
-  const traits = cores.map((c) => fitTraits(cx, icp, c.id, !!c.name));
+  const traits: ReturnType<typeof fitTraits>[] = [];
+  yield* each(cores, (c) => void traits.push(fitTraits(cx, icp, c.id, !!c.name)));
   const fitC = traits.map((t) => t.matched);
   // Within one fit, the buying signals order them (a role open in the member's function, a fractional hired lately,
   // Crystal Ball's odds), never past the next fit up.
@@ -1653,7 +1706,9 @@ function warmBuild(seed: Seed, s: State, m: Member, nowMs: number): { view: Warm
     return { i, id: T.pubId(c.id), zone, score: (top ? top.raw * 100 : 0) + (high ? 30 : 0) + fitF[i] * 4 + oddsIdx(c.odds.band) * 3 + (c.sig.openRole ? 4 : 0) };
   });
   ranked.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
-  const kept: WarmRow[] = ranked.slice(0, WARM_MAX).map(({ i, id, zone }, rank) => {
+  yield;
+  const kept: WarmRow[] = [];
+  const rowOf = ({ i, id, zone }: (typeof ranked)[number], rank: number): WarmRow => {
     const c = cores[i];
     const top = c.deferred ? build(cx, c.id, directDraft(cx, c.id)!, c.sig, true) : c.top;
     const visible = !!c.name;
@@ -1721,7 +1776,11 @@ function warmBuild(seed: Seed, s: State, m: Member, nowMs: number): { view: Warm
       // way in (wayInOf) shows them, as the member may see them, never a cold note's decider for every company that fits.
       route: visible && top && top.src !== "direct" ? routeTextOf(top.view) : null,
     };
-  });
+  };
+  for (const x of ranked.slice(0, WARM_MAX)) {
+    if ((kept.length & 15) === 15) yield;
+    kept.push(rowOf(x, kept.length));
+  }
   // Warm paths, counted once over every company (lib/countRules.ts WarmCount), never only the WARM_MAX rows the list carries.
   const warmCount = warmCountOf(layers, cx.f.me.visible, cores.length);
   const lockedIds = warmLockedIds(layers, cx.f.lockedWays, cx.f.me.visible, T.memberOwnCompanyIds(seed, s, m.id));
@@ -1977,7 +2036,7 @@ export async function warmView(token: string | null, nowMs = Date.now()): Promis
   if (!pathsOn()) return { on: false };
   const w = await who(token);
   if (!w) return null;
-  return warmOf(w.seed, w.s, w.m, nowMs);
+  return warmReady(w.seed, w.s, w.m, nowMs);
 }
 
 /** GET /api/paths?plans=1. */

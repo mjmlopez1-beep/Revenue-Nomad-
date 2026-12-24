@@ -16,6 +16,7 @@ import {
 } from "./types";
 import { personKind } from "./judge";
 import { foldLetters, likelyKeys, nameInAddress } from "../likelyName";
+import { runSync, STEP_EVERY, type Steps } from "../stepping";
 
 /* ---------- the companies to match against ---------- */
 
@@ -37,10 +38,15 @@ export function nameMatchKey(name: string | null | undefined): string | null {
   return `${w[0]} ${w[w.length - 1]}`;
 }
 
-export function makeDirectory(companies: Iterable<{ id: string; website: string | null; name: string }>): Directory {
+type DirCompany = { id: string; website: string | null; name: string };
+export const makeDirectory = (companies: Iterable<DirCompany>): Directory => runSync(directorySteps(companies));
+/** makeDirectory in steps (lib/stepping.ts). */
+export function* directorySteps(companies: Iterable<DirCompany>): Steps<Directory> {
+  let at = 0;
   const bySite = new Map<string, string>();
   const byName = new Map<string, string | null>();
   for (const c of companies) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const site = siteKey(c.website);
     if (site && !site.includes("/") && !bySite.has(site)) bySite.set(site, c.id);
     const k = companyKey(c.name);

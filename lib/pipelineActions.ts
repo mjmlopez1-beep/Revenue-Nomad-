@@ -426,6 +426,8 @@ export async function pipelineViewFor(token: string | null, nowMs = Date.now()):
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
+  // The records' graph in steps when this state's is not kept yet.
+  await T.prepare(seed, s);
   if (await detectNow(me.id, nowMs)) {
     const [seed2, s2] = await Promise.all([loadSeed(), loadState()]);
     return pipelineViewOf(seed2, s2, me, nowMs);
@@ -443,6 +445,7 @@ export async function pipelineStagesFor(memberId: string, nowMs = Date.now()): P
   const me = T.memberIndex(seed, s).byId.get(memberId);
   if (!me) return { entries: [], later: false };
   const later = mailOpens(s, me);
+  await T.prepare(seed, s);
   const now = !later && (await detectNow(me.id, nowMs)) ? await loadState() : s;
   const g = T.graph(seed, now);
   return { entries: (now.pipeline?.[me.id]?.entries ?? []).filter((e) => g.companies.has(e.companyId)).map((e) => ({ company: T.pubId(e.companyId), stage: e.stage })), later };

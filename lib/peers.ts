@@ -36,7 +36,9 @@ import { leadLandingOn } from "./landing";
 import { askOf, asksTo, withJoinEmail } from "./growCore";
 import { ActionError, inviteCode, fractionalInternals as F, isAdmin, carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
-import { fractionalRecords, memberRecords } from "./fractionals";
+import { baseSteps, fractionalRecords, memberRecords } from "./fractionals";
+import { handBack, runSliced } from "./radar/steps";
+import { timed } from "./slow";
 import { directoryCount } from "@/app/post/fractionalsModel";
 import { crystalCompanyIds, warmCrystal } from "./radar";
 import { contactsOf } from "./paths";
@@ -1995,8 +1997,11 @@ export async function homeNetwork(token: string | null, o: { cos: { id: string; 
   const me = memberByToken(seed, token, s);
   if (!me) return null;
   const { nowMs } = o;
+  // Read by the ties below, over every fractional on file: worked out in steps first.
+  await timed("fractionals.base:all", () => runSliced(baseSteps(seed, s), "base"));
   const x = ctxOf(seed, s, me, nowMs);
   if (x.testish(me.id)) return null;
+  await handBack();
   const { people, known, talked, myFn } = homeTies(x, seed, s, nowMs);
 
   const skip = new Set((o.skip ?? []).map((n) => normName(n)));

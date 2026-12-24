@@ -11,10 +11,8 @@
  * Each run is named, and the longest stretch between two hand-backs is measured: one over STRETCH_SAY_MS is said in the
  * log by the pass's name and the step it was in ("slow stretch detect 4210ms at fills"), never a member or a company.
  */
-import { took } from "../slow";
-
-/** Yield after this many items (a power of two less one, for `(++n & STEP_EVERY) === 0`). */
-export const STEP_EVERY = 127;
+import { say, took } from "../slow";
+export { STEP_EVERY, runSync } from "../stepping";
 
 /** The thread is given back after this long. */
 const SLICE_MS = () => {
@@ -22,21 +20,13 @@ const SLICE_MS = () => {
   return Number.isFinite(n) && n > 0 ? n : 25;
 };
 
-/** Run the steps to the end, at once. */
-export function runSync<T>(g: Generator<void, T>): T {
-  for (;;) {
-    const r = g.next();
-    if (r.done) return r.value;
-  }
-}
-
 /** The thread back to everything waiting (a timer, a request, the save), then on. */
 export const handBack = (): Promise<void> => new Promise((r) => setImmediate(r));
 
 /** A stretch this long or longer is said in the log. */
 const STRETCH_SAY_MS = () => {
   const n = Number(process.env.RN_STRETCH_SAY_MS);
-  return Number.isFinite(n) && n > 0 ? n : 200;
+  return Number.isFinite(n) && n > 0 ? n : 100;
 };
 /** The step a pass is in (a fixed name), set by the pass as it goes: the log says where a long stretch was. */
 let stepName = "";
@@ -72,7 +62,7 @@ function stretchDone(name: string, t0: number, from: string) {
   stretches.set(name, t);
   if (ms >= STRETCH_SAY_MS()) {
     took(`stretch.${name}`, t0);
-    if (process.env.RN_SLOW !== "off") console.log(`slow stretch ${name} ${Math.round(ms)}ms at ${from === stepName ? stepName || "start" : `${from || "start"}..${stepName}`}`);
+    say(`slow stretch ${name} ${Math.round(ms)}ms at ${from === stepName ? stepName || "start" : `${from || "start"}..${stepName}`}`);
   }
 }
 

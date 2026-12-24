@@ -25,8 +25,9 @@ import type { CompanyRec, Me, View } from "./tableTypes";
 import type { WarmRow } from "./paths/types";
 import { heavyLoad, lastWrite } from "./readShare";
 import {forcedVersion, mayServe } from "./fresh";
-import { listAsk, listBytes, memberList, waysBytes, rowAt, type ListInput, type MemberList } from "./list/targets";
-import { inTurn } from "./radar/steps";
+import { askSteps, listAsk, listBytes, memberListSteps, waysBytes, rowAt, type ListInput, type MemberList } from "./list/targets";
+import { inTurn, runSliced } from "./radar/steps";
+import { timed } from "./slow";
 import { viewLoad } from "./viewQueue";
 import { deriveAll, type CoInfo } from "@/app/post/model";
 import { askKey, baseRows, memberCounts, targetLists, targetRows, targetsCounts, targetsList, type TargetLists, type TargetsAsk, type TargetsCounts } from "@/app/post/ui3/targetsModel";
@@ -212,7 +213,8 @@ async function makeLists(token: string, member: string, nowMs: number, was: List
   const open = new Set(pipe.entries.filter((e) => isOpen(e.stage)).map((e) => e.company));
   await inTurn();
   listsMade++;
-  const list = memberList(view.companies, view.me, { ...ways.x, inPipe, open }, was?.list ?? null, nowMs);
+  const me = view.me;
+  const list = await timed("list.index:all", () => runSliced(memberListSteps(view.companies, me, { ...ways.x, inPipe, open }, was?.list ?? null, nowMs), "list"));
   return { version, startedAt, at: Date.now(), day: dayOf(nowMs), me: view.me, list, ways, mail: pipe.later, pipe: pipeWas, viewVersion: view.version ?? "", codes: view.codes };
 }
 /** Worked out once however many ask, and kept unless a newer one is. */
@@ -295,7 +297,9 @@ async function runBehind(): Promise<void> {
   }
 }
 async function pageFromIndex(token: string, member: string, ask: TargetsAsk, from: number, n: number, nowMs: number): Promise<TargetsAnswer> {
-  return pageOf(await listsOf(token, member, nowMs), member, ask, from, n, nowMs);
+  const k = await listsOf(token, member, nowMs);
+  await runSliced(askSteps(k.list, k.me, ask, nowMs), "ask");
+  return timed("list.ask", () => pageOf(k, member, ask, from, n, nowMs));
 }
 function pageOf(k: Lists, member: string, ask: TargetsAsk, from: number, n: number, nowMs: number): TargetsAnswer {
   const { rows, counts } = listAsk(k.list, k.me, ask, nowMs);

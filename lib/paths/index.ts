@@ -41,7 +41,7 @@ import { firstWord, personKey } from "./match";
 import { contactEvidence, tieView } from "./tieLabel";
 import { linkMatch, ownDomains, pathsOn, placeConnection, placeContact, shownName } from "./place";
 import { askViews, asksOf, namesReady, forgetSame, saySame, sameSaidOf, unsaySame } from "./same";
-import { directoryOf, worldOf } from "./world";
+import { directoryOf, directoryOfSteps, worldOf, worldSteps } from "./world";
 import { tieWarmth, tieWords, vouchKey } from "../linkedin/warmth";
 import { forgetSource } from "./plan";
 import { blockedWith, linksOf } from "./links";
@@ -707,8 +707,9 @@ const finding = new WeakMap<State, Map<string, Promise<unknown>>>();
  * foundFor for an async caller, ready when it returns: worked out in steps, the thread given back between them. A file of
  * thousands of connections held it for about 150 ms at once (right after the import, for every member on the server).
  */
-export async function foundReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<void> {
-  if (!hasSources(s, m.id)) return;
+/** `all`: for a member with no source of their own too (the caller reads their ways in either way). */
+export async function foundReady(seed: Seed, s: State, m: Member, nowMs = Date.now(), all = false): Promise<void> {
+  if (!all && !hasSources(s, m.id)) return;
   let per = finding.get(s);
   if (!per) finding.set(s, (per = new Map()));
   const on = per.get(m.id);
@@ -742,10 +743,10 @@ function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, google: boo
   if (!hit) {
     // What they share is built first, each in a step of its own.
     stepAt("world");
-    worldOf(seed, s, nowMs);
+    yield* worldSteps(seed, s, nowMs);
     yield;
     stepAt("directory");
-    directoryOf(seed, s);
+    yield* directoryOfSteps(seed, s);
     yield;
     stepAt("contacts");
     const got = google ? contactsOf(seed, s, m, nowMs) : { contacts: filesContactsOf(seed, s, m, nowMs), matched: 0, csvMatched: 0, byLink: 0 };
@@ -1033,6 +1034,7 @@ export async function pathsView(token: string | null, nowMs = Date.now()): Promi
   if (!w) return null;
   const { seed, s, m } = w;
   const p = pathsOf(s, m.id);
+  await foundReady(seed, s, m, nowMs, true);
   const f = foundFor(seed, s, m, nowMs);
   const tally = knownTally(seed, s, m, nowMs);
   let ball = new Set<string>();

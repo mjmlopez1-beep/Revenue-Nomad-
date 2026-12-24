@@ -57,6 +57,7 @@ import {
 import { LEADER_LEVELS, fullTimeWords, noLeaderWords, roleLabel, type FnKnow, type LeaderHow, type LeaderLevel } from "../leaders/types";
 import { hireMonth, monthsAgo } from "../hired";
 import type { Warmth } from "../google/types"; // [google network]
+import { each, runSync, sortSteps, STEP_EVERY, type Steps } from "../stepping";
 import { cleanTune, tuneMultiplier, type RadarTune } from "./tune";
 import { isOut, wantsAnyway, type RadarOutEntry } from "./out";
 import { withCommas } from "../withCommas";
@@ -651,19 +652,23 @@ const KIND_RANK: Record<RawSignal["kind"], number> = {
  * tagged outside the ideal client (owner call 1, Dec 19, 2026): those sit beside the daily signals (besideFor), never
  * in them, their emails or their counts.
  */
-export function signalsFor(all: RawSignal[], p: RadarProfile, ctx: ScoreCtx = {}): Scored[] {
-  return ranked(all, p, ctx).filter((x) => !x.outside);
+export const signalsFor = (all: RawSignal[], p: RadarProfile, ctx: ScoreCtx = {}): Scored[] => runSync(signalsSteps(all, p, ctx));
+/** signalsFor in steps (lib/stepping.ts): the server gives its thread back between them. */
+export function* signalsSteps(all: RawSignal[], p: RadarProfile, ctx: ScoreCtx = {}): Steps<Scored[]> {
+  return (yield* ranked(all, p, ctx)).filter((x) => !x.outside);
 }
 /** The member's history signals outside their ideal client (a history firm's new company, someone they worked with moving), ranked the same. */
 export function besideFor(all: RawSignal[], p: RadarProfile, ctx: ScoreCtx = {}): Scored[] {
-  return ranked(all, p, ctx).filter((x) => !!x.outside);
+  return runSync(ranked(all, p, ctx)).filter((x) => !!x.outside);
 }
-function ranked(all: RawSignal[], p: RadarProfile, ctx: ScoreCtx): Scored[] {
+function* ranked(all: RawSignal[], p: RadarProfile, ctx: ScoreCtx): Steps<Scored[]> {
   const w = (x: Scored) => x.score * warmthMultiplier(ctx.warmth?.(x.companyId)); // [google network]
-  return all
-    .map((x) => scoreFor(x, p, ctx))
-    .filter((x): x is Scored => !!x)
-    .sort((a, b) => w(b) - w(a) || KIND_RANK[a.kind] - KIND_RANK[b.kind] || b.atMs - a.atMs || a.key.localeCompare(b.key));
+  const out: Scored[] = [];
+  yield* each(all, (x) => {
+    const y = scoreFor(x, p, ctx);
+    if (y) out.push(y);
+  });
+  return yield* sortSteps(out, (a, b) => w(b) - w(a) || KIND_RANK[a.kind] - KIND_RANK[b.kind] || b.atMs - a.atMs || a.key.localeCompare(b.key));
 }
 
 /** What goes by email and Slack: everything but Low (Low stays on the page). */
@@ -739,7 +744,10 @@ export function pickDaily<X extends Scored>(fresh: X[], standing: X[], mem: DayM
 const suggestedMemo = new WeakMap<State, Map<string, string[]>>();
 /** The rows behind it (7 MB at 7,400 companies), for the state asked about last alone: each function's answer is kept, never these. */
 let infosLast = new WeakMap<State, CoInfo[]>();
-export function beforeSuggested(seed: Seed, s: State, fn: string | null): string[] {
+export const beforeSuggested = (seed: Seed, s: State, fn: string | null): string[] => runSync(beforeSteps(seed, s, fn));
+/** beforeSuggested in steps (lib/stepping.ts): run first, the read after it takes it from the memo. */
+export function* beforeSteps(seed: Seed, s: State, fn: string | null): Steps<string[]> {
+  let at = 0;
   let m = suggestedMemo.get(s);
   if (!m) suggestedMemo.set(s, (m = new Map()));
   const k = fn ?? "";
@@ -752,6 +760,7 @@ export function beforeSuggested(seed: Seed, s: State, fn: string | null): string
     const firms = T.firmsInReview(seed, s);
     const byCo = new Map<string, EngagementRec[]>();
     for (const e of g.engagements.values()) {
+      if ((++at & STEP_EVERY) === 0) yield;
       if (firms.has(e.companyId) || !isLeaderRaw(e, s, tracks)) continue;
       const cell = (v: string | null) => (v ? { s: "value" as const, v, ver: 0 } : { s: "empty" as const });
       // Only leadership hires go in, so the row reads as one (no open role, not below Lead).
@@ -772,6 +781,7 @@ export function beforeSuggested(seed: Seed, s: State, fn: string | null): string
     }
     infos = [...byCo.values()].map((engs) => ({ c: {} as CompanyRec, engs }) as unknown as CoInfo);
     infosLast = new WeakMap([[s, infos]]);
+    yield;
   }
   const out = beforeOrder(infos, fn).suggested;
   m.set(k, out);
