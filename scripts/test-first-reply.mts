@@ -952,7 +952,8 @@ function sources() {
 
 function words() {
   console.log("\nThe words");
-  const dos = P.PLAN_DOS.flatMap((d) => [F.planSaid(d, "Omar"), F.planSaid(d, "this company"), F.planSaid(d, "the CFO")]);
+  const dos = P.PLAN_DOS.flatMap((d) => [F.planSaid(d, "Omar", "Quarry Analytics"), F.planSaid(d, "this company", null), F.planSaid(d, "the CFO", "Halcyon Freight")]);
+  check("every message says who answered, or which company moved", P.PLAN_DOS.every((d) => /Omar|Quarry Analytics/.test(F.planSaid(d, "Omar", "Quarry Analytics"))), P.PLAN_DOS.map((d) => F.planSaid(d, "Omar", "Quarry Analytics")));
   const said = [...SAID, ...dos];
   check("no em dash, no gendered word, no bare It or This, no line over 12 words", said.length > 60 && said.every((x) => !/—|\b(he|she|his|her|him)\b/i.test(x) && !/^(It|This)\b(?! company\b)/.test(x) && x.split(" ").length <= 12), said.filter((x) => /—|\b(he|she|his|her|him)\b/i.test(x) || /^(It|This)\b(?! company\b)/.test(x) || x.split(" ").length > 12));
   check("no line trips over a missing name: no \"null\", no \"the the\", no \"the introduce\", no \"with This\"", said.every((x) => !/null|undefined|\bthe the\b|\bthe (introduce|reply|want)\b|\b(with|to|did|does|about) (This|The)\b|  /.test(x)), said.filter((x) => /null|undefined|\bthe the\b|\bthe (introduce|reply|want)\b|\b(with|to|did|does|about) (This|The)\b|  /.test(x)));

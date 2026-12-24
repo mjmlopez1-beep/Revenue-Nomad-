@@ -289,6 +289,8 @@
 .ui3 .rp-rows .m-btn, .ui3 .rp-con .m-btn { padding: 0 14px; font-size: var(--m-fs-14); white-space: nowrap; }
 .ui3 .rp-do { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .ui3 .rp-do .m-btn { max-width: 100%; }
+/* The lime button is as wide as the quiet ones over and under it: their border counts. */
+.ui3 .rp-do .m-btn-primary { border: 1px solid transparent; }
 .rp-link { align-self: center; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; max-width: 100%; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--m-muted); font-family: inherit; font-size: var(--m-fs-14); font-weight: 600; line-height: 1.2; white-space: nowrap; cursor: pointer; }
 .rp-link:hover:not(:disabled) { color: var(--m-ink); text-decoration: underline; text-underline-offset: 3px; }
 .rp-link:disabled { opacity: 0.5; cursor: default; }
@@ -331,9 +333,9 @@
 @media (min-width: 761px) {
   .ui3 .rp-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ui3 .rp-asks { flex-direction: row; flex-wrap: wrap; align-items: center; }
-  .ui3 .rp-asks .m-btn { min-width: 200px; }
+  .ui3 .rp-asks .m-btn { min-width: 208px; }
   .ui3 .rp-card > .rp-link { align-self: flex-start; margin-left: -12px; }
-  .ui3 .rp-card .rp-wide { align-self: flex-start; min-width: 200px; }
+  .ui3 .rp-card .rp-wide { align-self: flex-start; min-width: 208px; }
 }
 @media (max-width: 640px) {
   /* The same edge as the boxes under it. */

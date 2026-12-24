@@ -126,8 +126,8 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   const again = () => void loadDay();
 
   /* ----- answers ----- */
-  const tap = (r: { entry: string | null; seen: string; first: string; key?: string }, what: PlanDo) =>
-    once(async () => next(await planTap(toast, { id: r.entry!, do: what, seen: r.seen, ...(r.key ? { key: r.key } : {}) }, planSaid(what, r.first), again)));
+  const tap = (r: { entry: string | null; seen: string; first: string; co: DayCo; key?: string }, what: PlanDo) =>
+    once(async () => next(await planTap(toast, { id: r.entry!, do: what, seen: r.seen, ...(r.key ? { key: r.key } : {}) }, planSaid(what, r.first, r.co.name), again)));
   /** A note opened from here is kept until they say whether it went out (lib/pipeline.ts noteOpened): Home can ask on any device. */
   const opened = (companyId: string, n: UsedNote | { no: boolean; seen?: string }) => pipelineAct({ type: "pipeline.opened", companyId, ...n } as never, true);
   const sentIt = (a: PlanAsk) =>

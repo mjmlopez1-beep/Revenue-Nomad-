@@ -126,6 +126,10 @@ const look = (p: any) =>
         const [a, b] = [...x.querySelectorAll<HTMLElement>(":scope > span > span")];
         return box(b).height > parseFloat(getComputedStyle(x).lineHeight) * 1.5 || (box(b).top > box(a).top + 2 && box(b.querySelector("i")!).right > box(x).left + 1);
       }).map(say),
+      /** Buttons in the rows with the same words whose left edges or sizes differ. */
+      uneven: Object.entries(
+        all(".rp-do button").reduce<Record<string, Set<string>>>((o, x) => (((o[`${say(x)}, ${x.closest(".under") ? "under" : "beside"}`] ??= new Set()).add([box(x).left, box(x).width, box(x).height].map((n) => Math.round(n * 2) / 2).join(" "))), o), {})
+      ).flatMap(([k, v]) => (v.size > 1 ? [`${k}: ${[...v].join(" and ")}`] : [])),
       /** A company's name over two lines although it fits on one, or not kept in one piece at all. */
       torn: [
         ...all(".rp-co").filter((x) => {
@@ -230,6 +234,7 @@ async function gmail() {
     const card = x.p.locator("[data-plan-connect]");
     const v = await look(x.p);
     check(`${w}: Merlin offers to spot replies, in one line and one tap`, (await card.innerText()).replace(/\s+/g, " ").trim() === "Let Merlin spot replies Reads who wrote and when. Never the words. Connect" && v.state === "ask" && v.lime.length === 1 && !v.cut.length && !v.over.length && !v.small.length && !v.low.length && v.edges.length === 1, [await card.innerText(), v.cut, v.over, v.small, v.low, v.edges]);
+    await card.evaluate((e: HTMLElement) => e.scrollIntoView({ block: "center" }));
     await shot(x.p, "6b-let-merlin-spot-replies");
     await card.locator("button").click();
     const google = x.p.locator(".st-ccard.open[data-conn=google]");
@@ -259,6 +264,7 @@ const looks = WANT.flatMap(([k, name, state, head, words]) =>
     fault(20, `${at}: one left edge, the same as the boxes under it`, v.left.length === 1 && v.edges.length === 1, [v.left, v.edges]);
     check(`${at}: no line of a row breaks badly`, !v.broken.length, v.broken);
     fault(20, `${at}: a company's name is never broken over two lines`, !v.torn.length, v.torn);
+    fault(20, `${at}: the rows' buttons line up, the lime one too`, !v.uneven.length, v.uneven);
     if (v.rows.length) fault(20, `${at}: every row says who, and which company`, v.rows.every((r: any) => / · |^(Sent|Asked|Replied|Followed)/.test(r.when)), v.rows);
     fault(18, `${at}: one guide at a time`, !v.others.length, v.others);
     const who = v.rows.map((r: any) => r.who);
@@ -430,11 +436,19 @@ const taps: Record<string, () => Promise<void>> = {
     });
     fault(13, "See what stays on Free opens that list, at the top: what stays, then what needs Pro", free.open && free.top < 844 * 0.5 && free.wide <= 0 && /Saved lists.*What needs Pro.*Rate benchmarks/.test(free.text) && !/Compare every feature|Coming soon/.test(free.text), free);
     await shot(x.p, "14-end-of-trial", false);
-    await x.ctx.close();
     const c = await open("DAY1", COMPUTER);
     await c.p.click("[data-plan-free]");
     await c.p.waitForSelector("text=What stays on Free", { timeout: 15_000 });
     await shot(c.p, "14-end-of-trial", false);
+    for (const [w, p] of [[PHONE, x.p], [COMPUTER, c.p]] as const) {
+      const at = await p.evaluate(() => {
+        const table = document.querySelector<HTMLElement>("[data-free-list]")!;
+        const title = table.closest("[role=dialog]")!.querySelector<HTMLElement>(".tp-sheet-title")!;
+        return [title, ...table.querySelectorAll<HTMLElement>("th")].map((y) => Math.round(y.getBoundingClientRect().left + parseFloat(getComputedStyle(y).paddingLeft)));
+      });
+      fault(20, `${w}: the Free list starts at its title's edge`, new Set(at).size === 1 && at.length > 8, at);
+    }
+    await x.ctx.close();
     await c.ctx.close();
   },
 };
