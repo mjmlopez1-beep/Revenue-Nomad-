@@ -161,6 +161,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
               </div>
             ) : null}
             {view.fn ? null : <AskFunction />}
+            {!mine.length && profileToAdd(view.places) ? <AddProfile /> : null}
             {groups.map((g, gn) => (
               <Fragment key={g.name ?? gn}>
                 {g.name ? <h2 className="lk-group">{g.name}</h2> : null}
@@ -193,6 +194,23 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
   );
 }
 
+/** Settings at the Revenue Nomad card, where a profile is added. */
+const openLink = (c: ReturnType<typeof useApp>) => openSettings(c.openPage, "profile", null, "rn-link");
+/** Their Revenue Nomad profile isn't on Merlin and can be. Until it is, nobody who reads it counts. */
+export const profileToAdd = (places: LookingView["places"]): boolean => places.some((p) => p.kind === "profile" && !p.linked && !p.missing);
+/** Above the companies that looked at others, for a member nobody can be seen looking at yet. */
+export const AddProfile = () => {
+  const c = useApp();
+  return (
+    <div className="lk-detail lk-row">
+      <Ic n="person" />
+      <b>See who looks at you.</b>
+      <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openLink(c)}>
+        Add your profile
+      </button>
+    </div>
+  );
+};
 /** A member with no function has no peers to compare with: the sheet that asks for it. */
 const AskFunction = () => {
   const c = useApp();
@@ -409,7 +427,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
               {p.linked ? (
                 <button type="button" role="switch" aria-checked={p.on} aria-label={p.kind === "profile" ? "Revenue Nomad profile" : p.website!} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />
               ) : p.missing ? null : (
-                <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openSettings(c.openPage, "profile", null, "rn-link")}>
+                <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openLink(c)}>
                   Add it
                 </button>
               )}
