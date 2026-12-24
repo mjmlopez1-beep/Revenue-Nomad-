@@ -65,7 +65,7 @@ import { FEATURE_NAME } from "../radar/types";
 import { NetworkProblem, accountLine, myNetworkForClaude, saveFromClaude } from "../google"; // [google network]
 import { memberCounts } from "../counts";
 import { fileLine, hiringLine, knownLine, rolesLine, warmLine } from "../countRules";
-import { CONTACT_EARN_SAY, CONTACT_SAY, EARN_CAP_SAY, OTHER_EARN_SAY, OTHER_SAY, creditsSay, isContactDetail, priceOf } from "../priceWords";
+import { CONTACT_CONFIRMED_SAY, CONTACT_EARN_SAY, CONTACT_SAY, EARN_CAP_SAY, OTHER_EARN_SAY, OTHER_SAY, creditsSay, isContactDetail, priceOf } from "../priceWords";
 import { PRICE_ASKED_MS, sayContactPrice, wasToldContactPrice } from "../contactPriceSeen";
 import { accountPathsLine, pathsLine } from "../paths"; // [smart ways in] counts only, never who
 // Today's moves and the voice their notes are written in (lib/moves.ts, lib/voice.ts): the member's own.
@@ -1098,8 +1098,8 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
     facts_added: me.added,
     facts_unlocked: me.unlocked,
     how_credits_work: me.openAll
-      ? `${OPEN_LINE} On their plan every company, seat, rate, end month, posting and person (name, title, LinkedIn) shows with no credit and no daily cap. A person's email or phone is ${CONTACT_SAY} each, and exists only where a fellow fractional or Merlin's starter set added it. Adding a missing email or phone earns ${CONTACT_EARN_SAY}, any other missing fact ${OTHER_EARN_SAY} (${EARN_CAP_SAY}). A fractional who keeps out of the directory stays hidden on every plan.`
-      : `Adding a missing email or phone earns ${CONTACT_EARN_SAY}, any other missing fact ${OTHER_EARN_SAY} (${EARN_CAP_SAY}, on every plan and for as long as the member is one). Confirming a fact another member added earns 1 credit too, in the Merlin app: the first 3 members for a new fact, then 1 member every 12 months once it is verified. Facts open with their company, never one at a time: a company is the one purchase, and a person's email and phone are ${CONTACT_SAY} each once it is open. Fellow fractionals are free: who held a seat and the role they held show at no charge once the member can see the company, and the Fractionals page never costs a credit. A company is ${COMPANY_PRICE_SAY}, ${
+      ? `${OPEN_LINE} On their plan every company, seat, rate, end month, posting and person (name, title, LinkedIn) shows with no credit and no daily cap. A person's email or phone is ${CONTACT_SAY} each, and exists only where a fellow fractional or Merlin's starter set added it. Adding a missing email or phone earns ${CONTACT_EARN_SAY}, and ${CONTACT_CONFIRMED_SAY} when another member confirms it, any other missing fact ${OTHER_EARN_SAY} (${EARN_CAP_SAY}). A fractional who keeps out of the directory stays hidden on every plan.`
+      : `Adding a missing email or phone earns ${CONTACT_EARN_SAY}, and ${CONTACT_CONFIRMED_SAY} when another member confirms it, any other missing fact ${OTHER_EARN_SAY} (${EARN_CAP_SAY}, on every plan and for as long as the member is one). Confirming a fact another member added earns 1 credit too, in the Merlin app: the first 3 members for a new fact, then 1 member every 12 months once it is verified. Facts open with their company, never one at a time: a company is the one purchase, and a person's email and phone are ${CONTACT_SAY} each once it is open. Fellow fractionals are free: who held a seat and the role they held show at no charge once the member can see the company, and the Fractionals page never costs a credit. A company is ${COMPANY_PRICE_SAY}, ${
           me.proOpens
             ? `but in their trial a company opens in full for 0 credits, up to ${TRIAL_OPENS_DAILY} a day, and then everything there shows but email and phone`
             : me.crystal === "one" || me.crystal === "used"

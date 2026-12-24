@@ -20,6 +20,7 @@
  *   admin     an admin address can't be claimed in the join form, and what the admin export holds
  *   freeco    the free company of the day: 0 credits, its ledger line, then 3 credits, and the day's limit
  *   pending   a seat at a company new to Merlin: +N when confirmed, an admin confirms it, then facts earn at once
+ *   confirmed an email a member added pays 1 more when another member confirms it: once, in a race too
  *   lockedviews  Pilot metrics counts locked companies opened and then unlocked, counts only
  *
  * Optional environment:
@@ -771,6 +772,33 @@ section("pending", async () => {
   const host = (await hostsOf())[hostN++];
   const real = await p.act({ type: "add", company: host.name, newEngagement: true, operatorMemberId: "me", engagementFields: { function: "Marketing", type: "Fractional", operator: "Pat Pendingly", start: "2023-01" } });
   check("a seat at a company already on Merlin earns at once", real.status === 200 && /You earned \d+ credits?/.test(real.json?.message ?? "") && !/when confirmed/.test(real.json?.message ?? ""), real.json);
+});
+
+section("confirmed", async () => {
+  // An email a member added pays them 3, and 1 more when another member confirms it blind: once, however many do, even at once.
+  const A = await member("Ada Adder");
+  const co = `Qa Confirmed Co ${RUN}`;
+  const add = await A.act({ type: "add", company: co, people: [{ name: "Una Upton", email: `una.${RUN}@example.com` }] });
+  const c = (await A.view()).companies.find((x) => x.name === co);
+  const p = c?.people[0];
+  if (add.status !== 200 || !p) return fail("confirmed: a company with a person on it", add.json);
+  const start = (await A.view()).me.credits;
+  const prove = (m, value) => m.act({ type: "proveContact", id: p.id, field: "email", value });
+  const open = async (m) => (await m.act({ type: "unlock", entity: "company", id: c.id, field: "identity" }), m);
+  const near = await open(await member("Ned Nearby", { ip: A.ip }));
+  const n = await prove(near, `una.${RUN}@example.com`);
+  check("a second account on the adder's network adds nothing for the adder", n.status === 200 && (await A.view()).me.credits === start, n.json);
+  const four = [];
+  for (const name of ["Bea Blind", "Cal Blind", "Dot Blind", "Eli Blind"]) four.push(await open(await member(name)));
+  const before = await Promise.all(four.map(async (m) => (await m.view()).me.credits));
+  const said = await Promise.all(four.map((m) => prove(m, `una.${RUN}@example.com`)));
+  const av = await A.view();
+  const rows = av.ledger.filter((l) => l.reason === "confirm");
+  check("four members confirm at the same moment: the adder earns 1 more, once", said.every((r) => r.status === 200) && av.me.credits === start + 1 && rows.length === 1 && rows[0].delta === 1, { said: said.map((r) => r.json?.error ?? r.json?.message), credits: av.me.credits, rows });
+  const after = await Promise.all(four.map(async (m) => (await m.view()).me.credits));
+  // The near account's confirmation was the first of the 3 a new fact pays, so 2 of these 4 are paid.
+  check("each paid confirmer keeps their own 1, for the first 3 in all", after.reduce((s, x, i) => s + x - before[i], 0) === 2, { before, after });
+  check("the adder's credit lines add up to the balance", STARTER + av.ledger.reduce((s, l) => s + l.delta, 0) === av.me.credits, av.ledger);
 });
 
 section("lockedviews", async () => {

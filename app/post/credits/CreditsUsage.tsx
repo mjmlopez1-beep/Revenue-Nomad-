@@ -70,6 +70,7 @@ import { PageStrip } from "../shell/PageStrip";
 import { closeHidden, paidName, planName } from "@/lib/billing/rules";
 import { planShow } from "@/lib/soon";
 import {
+  CONFIRMED_WAY,
   CAP_LINE,
   CREDIT_TABS,
   CREDIT_TAB_LABEL,
@@ -229,6 +230,9 @@ function LedgerTable({
     </div>
   );
 }
+
+/** A bar's height against the tallest: enough to see for the smallest amount, so it never reads as none (which has no bar). */
+const barPx = (n: number, max: number) => `${Math.max(4, Math.round((n / max) * 96))}px`;
 
 /* ---------- the page ---------- */
 
@@ -561,25 +565,14 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
                 <span className="cnu-bt">
                   {b.earned ? `+${b.earned}` : "0"}
                 </span>
-                <span
-                  className="cnu-be"
-                  style={{
-                    height: `${Math.max(2, Math.round((b.earned / maxBar) * 96))}px`,
-                  }}
-                />
+                {b.earned > 0 && <span className="cnu-be" style={{ height: barPx(b.earned, maxBar) }} />}
               </span>
               <span className="cnu-b">
                 <span className="cnu-bt">{b.spent ? `−${b.spent}` : "0"}</span>
-                <span
-                  className="cnu-bs"
-                  style={{
-                    height: `${Math.max(2, Math.round((b.spent / maxBar) * 96))}px`,
-                  }}
-                />
+                {b.spent > 0 && <span className="cnu-bs" style={{ height: barPx(b.spent, maxBar) }} />}
               </span>
             </div>
             <span className="cnu-bl">{b.label}</span>
-            <span className="cnu-bb">Balance {b.bal}</span>
           </div>
         ))}
       </div>
@@ -662,11 +655,8 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
                 </span>
               </span>
               <span className="cnu-kbar" aria-hidden>
-                <span
-                  style={{
-                    width: `${Math.round(((k.earned + k.spent) / maxKind) * 100)}%`,
-                  }}
-                />
+                {k.earned > 0 && <span className="cnu-kbar-e" style={{ width: `${(k.earned / maxKind) * 100}%` }} />}
+                {k.spent > 0 && <span className="cnu-kbar-s" style={{ width: `${(k.spent / maxKind) * 100}%` }} />}
               </span>
               <span className="cnu-kind-s">
                 {plural(k.lines, "line")}
@@ -939,7 +929,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
       "Fellow fractionals are free: who held a seat and the role they held show once you can see the company, and the Fractionals directory never costs a credit.",
     ],
     ["+1", "plus", "You confirm a fact another member added: the first 3 members for a new fact, then 1 member every 12 months once it is verified. If a fact you confirmed is proven wrong within 90 days, that credit is taken back."],
-    ["+1", "plus", "Two other members confirm a fact you added."],
+    ["+1", "plus", CONFIRMED_WAY],
     [
       `+${REFERRAL_BONUS}`,
       "plus",

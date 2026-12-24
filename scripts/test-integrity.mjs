@@ -14,7 +14,7 @@
  *
  * Optional environment:
  *   STARTER   expected starter credits (default 25)
- *   ONLY      comma-separated sections to run (default all): claim people remove names details
+ *   ONLY      comma-separated sections to run (default all): claim people remove names details confirmed
  */
 
 const BASE = (process.env.BASE || "http://localhost:3000").replace(/\/$/, "");
@@ -460,6 +460,32 @@ section("details", async () => {
   const back = await F.act({ type: "retract", entity: "contact", id: p?.id, field: "name" });
   const nameless = await F.act({ type: "fill", entity: "contact", id: p?.id, field: "email", value: "una@example.com" });
   check("a person with no name takes no details", back.status === 200 && nameless.status === 400 && nameless.json?.error === "Add their name first. Then you can add what you know about them.", [back.json, nameless.json]);
+});
+
+// An email's adder earns 1 more once another member has it too: never by their own word or a guess.
+section("confirmed", async () => {
+  const A = await member("Abe Adder");
+  const B = await member("Bly Blind");
+  const C = await member("Cyd Blind");
+  const co = `Qa Confirmed Contact Co ${RUN}`;
+  const email = `wes.${RUN}@example.com`;
+  await A.act({ type: "add", company: co, people: [{ name: `Wes Named${RUN}`, email }] });
+  const c = companyNamed(await A.view(), co);
+  const p = c?.people[0];
+  if (!p) return fail("confirmed: a company with a person on it");
+  for (const m of [B, C]) await m.act({ type: "unlock", entity: "company", id: c.id, field: "identity" });
+  const a0 = await A.credits();
+  const prove = (m, value) => m.act({ type: "proveContact", id: p.id, field: "email", value });
+  const own = await prove(A, email);
+  check("the member who added an email can't confirm it", own.status === 400 && (await A.credits()) === a0, own.json);
+  const b0 = await B.credits();
+  await prove(B, `guess.${RUN}@example.com`);
+  check("a wrong guess pays neither of them", (await A.credits()) === a0 && (await B.credits()) === b0);
+  const hit = await prove(B, email);
+  check("the same email pays the adder 1 more and the confirmer 1", hit.status === 200 && (await A.credits()) === a0 + 1 && (await B.credits()) === b0 + 1, hit.json);
+  const again = await prove(B, email);
+  const next = await prove(C, email);
+  check("a repeat is refused, and a third member's confirmation pays the adder nothing more", again.status === 400 && next.status === 200 && (await A.credits()) === a0 + 1, [again.json, next.json]);
 });
 
 /* ---------- run ---------- */
