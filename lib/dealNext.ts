@@ -13,9 +13,15 @@
  * lib/dayList.ts followOf, lib/pipeline.ts nextStep and followUpWords. None of them picks a step itself, so none can
  * disagree: scripts/test-deal-next.mts walks every stage and every reader.
  *
+ * The new Pipeline (RN_PIPE2, owner-approved Dec 24, 2026) knows more about a deal: a call and how it went, a yes that is not
+ * signed, a start month that passed. moreFacts reads those off the stored deal or the view alike, so they too are one step
+ * everywhere, and stepCard says the step as a sentence for the cards of Today and the deal's own page. With the switch off
+ * none of it is on a deal, and every form reads as before.
+ *
  * Pure: no I/O, relative imports only.
  */
 import type { PipelineRec, Stage } from "./pipeline";
+import { monthOf, monthsApart } from "./money";
 import { planShow } from "./soon";
 
 export type NextKey =
@@ -37,6 +43,13 @@ export type NextKey =
   /** A proposal or contract is out: the client signed and the member signs next, or a check-in. */
   | "sign"
   | "check"
+  /** RN_PIPE2. A call: ahead, or just past and nobody said how it went. Another one to set up. */
+  | "call"
+  | "log"
+  | "again"
+  /** RN_PIPE2. Proposal: they said yes and nothing is signed; the month work was to start has passed. */
+  | "signed"
+  | "moved"
   /** Won: the terms and the seat, or all in. */
   | "seat"
   | "client"
@@ -68,6 +81,16 @@ export interface NextFacts {
   /** Won: the terms are in, and the member's seat is confirmed. */
   terms?: boolean;
   seat?: boolean;
+  /* RN_PIPE2 (moreFacts). */
+  /** `when`: as the member reads it now ("Monday at 2 PM"). `on`: for whoever reads it later ("Dec 28 at 2 PM"). */
+  call?: { when: string; on: string; past: boolean } | null;
+  /** The last call: they want a proposal, or another call (or did not turn up). */
+  wants?: boolean;
+  again?: boolean;
+  /** They said yes, and nothing is signed. */
+  said?: boolean;
+  /** The start month has passed unsigned: the month it counts from now, and how often it has moved. */
+  slipped?: { to: string; times: number } | null;
 }
 export interface DealNext {
   key: NextKey;
@@ -100,6 +123,10 @@ export function dealNext(f: NextFacts): DealNext {
   if (intro?.state === "asked") return { key: "nudge", title: `Nudge ${intro.by}${intro.on ? `, asked ${intro.on}` : ""}`, button: `Nudge ${intro.by}`, plain: "Nudge your introducer" };
   if (intro?.state === "answered") return { key: "answer", title: `Read what ${intro.by} wrote`, button: "Read the answer", plain: "Read what your introducer wrote" };
   if (intro?.state === "back") return { key: "nudge", title: `Follow up with ${intro.by}`, button: "Follow up", plain: "Follow up with your introducer" };
+  if (f.call && (f.stage === "meeting" || f.stage === "proposal")) {
+    if (f.call.past) return { key: "log", title: `How did the call${withWho(f)} go?`, button: "Log the call", plain: "Log how the call went" };
+    return { key: "call", title: f.who ? `Call${withWho(f)}, ${f.call.when}` : `Your call is ${f.call.when}`, button: "Open the deal", plain: `Call on ${f.call.on}` };
+  }
   switch (f.stage) {
     case "reach":
       if (f.route) return { key: "first", title: "Take the first step of your route", button: f.way ?? null, plain: "Take the first step of your route" };
@@ -113,12 +140,16 @@ export function dealNext(f: NextFacts): DealNext {
       if (f.waits) return { key: "reply", title: `Book a meeting${withWho(f)} when you write back`, button: f.who && f.named ? `Reply to ${f.who}` : "Write back", plain: "Book a meeting" };
       return { key: "book", title: `Follow up${withWho(f)} to book a meeting`, button: "Follow up", plain: "Book a meeting" };
     case "meeting": {
-      const kind = f.paper?.kind ?? f.sends ?? null;
+      if (f.again) return { key: "again", title: `Set up another call${withWho(f)}`, button: "Follow up", plain: "Set up another call" };
+      // They asked for a proposal: that is what goes out, whether or not Merlin can build it yet.
+      const kind = f.paper?.kind ?? f.sends ?? (f.wants ? "proposal" : null);
       if (!kind) return { key: "follow", title: `Follow up${withWho(f)}`, button: "Follow up", plain: "Follow up" };
       const what = f.paper ? `Send the ${kind}` : kind === "contract" ? "Send your contract" : "Send a proposal";
       return { key: "send", title: what, button: "Follow up", plain: what };
     }
     case "proposal":
+      if (f.slipped) return { key: "moved", title: "Ask for a new start month", button: "Follow up", plain: "Ask for a new start month" };
+      if (f.said) return { key: "signed", title: "They said yes. Get it signed", button: "Follow up", plain: "Get it signed" };
       return { key: "check", title: `Check in on your ${f.paper?.kind ?? "proposal"}`, button: "Follow up", plain: "Check in" };
     case "won":
       if (f.seat) return { key: "client", title: "Your seat here is confirmed", button: "Open the deal", plain: null };
@@ -152,8 +183,139 @@ export function nextAt(f: NextFacts, co: string): string {
       return f.paper!.kind === "contract" ? `Sign your contract with ${co}` : `Countersign your proposal to ${co}`;
     case "check":
       return f.paper?.kind === "contract" ? `Check in on your contract with ${co}` : `Check in on your proposal to ${co}`;
+    case "call":
+      return `Call${withWho(f)} at ${co}, ${f.call!.on}`;
+    case "log":
+      return `Say how your call${withWho(f)} at ${co} went`;
+    case "again":
+      return `Set up another call${withWho(f)} at ${co}`;
+    case "signed":
+      return `Get your deal with ${co} signed`;
+    case "moved":
+      return `Ask ${co} for a new start month`;
     default:
       return `Follow up${withWho(f)} at ${co}`;
+  }
+}
+
+/* ---------- RN_PIPE2: what the new Pipeline knows about a deal ---------- */
+
+const WEEK = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DAY_MS = 86_400_000;
+/** Days from one day to another, YYYY-MM-DD: negative when `to` is earlier. */
+export const daysFrom = (from: string, to: string) => Math.round((Date.parse(`${to.slice(0, 10)}T00:00:00Z`) - Date.parse(`${from.slice(0, 10)}T00:00:00Z`)) / DAY_MS);
+/** "2 PM", "2:30 PM" from "14:00", "14:30". */
+export function timeWords(t: string): string {
+  const [h, m] = t.split(":").map(Number);
+  return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`;
+}
+/** "February 2027". Said on a day (`today`), the year is left out while it is plain which one is meant: "February". */
+export function monthLong(month: string, today?: string): string {
+  const name = LONG[Number(month.slice(5, 7)) - 1] ?? month;
+  const far = today ? Math.abs(monthsApart(monthOf(today), month)) : 99;
+  return far <= 10 ? name : `${name} ${month.slice(0, 4)}`;
+}
+/** A day as a person says it on another: "today", "yesterday", "Monday" in the week ahead, else "Jan 11" (and the year when it is far). */
+export function dayNear(day: string, today: string): string {
+  const n = daysFrom(today, day);
+  if (n === 0) return "today";
+  if (n === 1) return "tomorrow";
+  if (n === -1) return "yesterday";
+  if (n > 1 && n < 7) return WEEK[new Date(Date.parse(`${day}T00:00:00Z`)).getUTCDay()];
+  return `${dayWords(day)}${Math.abs(n) > 300 ? `, ${day.slice(0, 4)}` : ""}`;
+}
+/** The same after a verb: "today", "tomorrow", "on Monday", "on Jan 11". */
+export const onDay = (day: string, today: string): string => ((w) => (/^(today|tomorrow|yesterday)$/.test(w) ? w : `on ${w}`))(dayNear(day, today));
+
+/** A call is asked about for this many days after it, and then no more. */
+export const CALL_ASK_DAYS = 14;
+/** The parts of a deal moreFacts reads: the same names on the stored deal (lib/pipeline.ts PipelineEntry) and in the view. `booked`, `met`: the next and last meeting there on the calendar. */
+export type DealMore = Pick<PipelineRec, "stage" | "dates"> & Partial<Pick<PipelineRec, "meet" | "booked" | "met" | "calls" | "saidYes" | "start" | "moved">>;
+/** The call this deal has, at Meeting or Proposal: the one ahead (typed, else on the calendar), or one just past that nobody has said anything about. */
+export function callOf(d: DealMore, today: string): { day: string; time: string | null; past: boolean } | null {
+  if (d.stage !== "meeting" && d.stage !== "proposal") return null;
+  if (d.meet) return { day: d.meet.day, time: d.meet.time ?? null, past: d.meet.day < today };
+  const logged = (day: string) => (d.calls ?? []).some((c) => c.at.slice(0, 10) >= day);
+  if (d.booked && d.booked >= today && !logged(d.booked)) return { day: d.booked, time: null, past: false };
+  const sent = (d.dates.sent ?? d.dates.reach ?? "").slice(0, 10);
+  if (d.met && d.met < today && d.met > sent && daysFrom(d.met, today) <= CALL_ASK_DAYS && !logged(d.met)) return { day: d.met, time: null, past: true };
+  return null;
+}
+/** What the new Pipeline adds to a deal's facts, on the member's own day. Nothing on a deal without it. */
+export function moreFacts(d: DealMore, today: string): Partial<NextFacts> {
+  const call = callOf(d, today);
+  const last = d.calls?.[d.calls.length - 1];
+  const met = d.stage === "meeting" && !!last && last.at >= (d.dates.meeting ?? "");
+  const passed = d.stage === "proposal" && d.start ? monthsApart(d.start, monthOf(today)) : 0;
+  const at = call?.time ? ` at ${timeWords(call.time)}` : "";
+  return {
+    ...(call ? { call: { when: `${dayNear(call.day, today)}${at}`, on: `${dayWords(call.day)}${at}`, past: call.past } } : {}),
+    ...(met && last!.how === "proposal" ? { wants: true } : {}),
+    ...(met && (last!.how === "again" || last!.how === "nocall") ? { again: true } : {}),
+    ...(d.stage === "proposal" && d.saidYes ? { said: true } : {}),
+    ...(passed > 0 ? { slipped: { to: monthLong(monthOf(today), today), times: (d.moved ?? 0) + passed } } : {}),
+  };
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/**
+ * The step as one sentence, for a card: with its company, or without it on the deal's own page, where the company's name is
+ * already at the top (`own`). `co` null: still locked for the member. `on`: the day it is for ("on Monday"), left out once that
+ * day has come. `short`: the card's label already says when the call is. `button`: what the card's first button does.
+ */
+export function stepCard(f: NextFacts, co: string | null, o: { own?: boolean; on?: string | null; short?: boolean } = {}): { title: string; button: string } {
+  const n = dealNext(f);
+  const own = !!o.own;
+  const name = co ?? "this company";
+  const who = f.who ?? null;
+  const at = own ? "" : ` at ${name}`;
+  const on = o.on ? ` ${o.on}` : "";
+  /** Who acts: the company on a list, the person on the deal's own page. */
+  const They = own ? (who ? cap(who) : null) : cap(name);
+  const by = f.intro?.by ?? "them";
+  switch (n.key) {
+    case "first":
+      if (f.locked) return { title: "Open this company, then write your first note.", button: "Open the company" };
+      return { title: own ? (who && f.named ? `Write your first note to ${who}.` : "Write your first note.") : `Write your first note to ${name}.`, button: f.way ?? "Write a note" };
+    case "nudge":
+      return f.intro?.state === "back" ? { title: `Follow up with ${by} about your intro${at}${on}.`, button: "Draft follow-up" } : { title: `Nudge ${by} about your intro${at}${on}.`, button: `Nudge ${by}` };
+    case "answer":
+      return { title: `Read what ${by} wrote${own ? "" : ` about ${name}`}.`, button: "Read the answer" };
+    case "yes":
+      return { title: `${cap(by)} said yes. ${own ? "Write your first note." : `Write to ${name}.`}`, button: "Write a note" };
+    case "ask":
+      return { title: `Did ${own ? who ?? "they" : name} reply to your note?`, button: "Draft follow-up" };
+    case "reply":
+      return { title: They ? `${They} is waiting for you to write back.` : "They are waiting for you to write back.", button: "Write back" };
+    case "book":
+      return { title: `Follow up${withWho(f)}${at}${on} to book a meeting.`, button: "Draft follow-up" };
+    case "send": {
+      const what = (f.paper?.kind ?? f.sends) === "contract" ? "your contract" : f.paper ? "your proposal" : "a proposal";
+      return { title: `Send ${own ? who ?? "them" : name} ${what}${on}.`, button: "Draft a note" };
+    }
+    case "sign":
+      return { title: f.paper!.kind === "contract" ? `Sign your contract${own ? "" : ` with ${name}`}.` : `Countersign your proposal${own ? "" : ` to ${name}`}.`, button: n.button! };
+    case "check":
+      return { title: who || !own ? `Check in with ${who ? `${who}${at}` : name}${on}.` : `Check in on your ${f.paper?.kind ?? "proposal"}${on}.`, button: "Draft check-in" };
+    case "call":
+      return { title: own ? `${n.title}.` : `Call with ${who ? `${who}${at}` : name}${o.short ? "" : `, ${f.call!.when}`}.`, button: co ? `Open ${co}` : "Open the company" };
+    case "log":
+      return { title: `How did the call${who ? `${withWho(f)}${at}` : own ? "" : ` with ${name}`} go?`, button: "Log the call" };
+    case "again":
+      return { title: `Set up another call with ${who ? `${who}${at}` : own ? "them" : name}${on}.`, button: "Draft a note" };
+    case "signed":
+      return { title: `${They ?? "They"} said yes. Get it signed.`, button: "They signed" };
+    case "moved":
+      return { title: own ? `The start moved to ${f.slipped!.to}.` : `${cap(name)} moved to ${f.slipped!.to}.`, button: "They signed" };
+    case "seat":
+      return { title: f.terms ? "Add this client as your seat." : "Add the terms and your seat.", button: f.terms ? "Add your seat" : "Add the terms" };
+    case "client":
+      return { title: "Your seat here is confirmed.", button: co ? `Open ${co}` : "Open the company" };
+    case "closed":
+      return { title: `${n.title}.`, button: "Reopen" };
+    default:
+      return { title: `Follow up${withWho(f)}${at}${on}.`, button: "Draft follow-up" };
   }
 }
 
@@ -164,11 +326,12 @@ const dayWords = (iso: string | null | undefined) => {
   return m ? `${MONTHS[Number(m[1]) - 1]} ${Number(m[2])}` : null;
 };
 
-/** A deal of the member's pipeline, as the facts above. `way`: the company's way in, when the page has its record. */
-export function factsOf(r: PipelineRec, x: { way?: string | null; lastOut?: string | null } = {}): NextFacts {
+/** A deal of the member's pipeline, as the facts above. `way`: the company's way in, when the page has its record. `today`: the member's own day, for a call or a start month (RN_PIPE2). */
+export function factsOf(r: PipelineRec, x: { way?: string | null; lastOut?: string | null; today?: string } = {}): NextFacts {
   const label = r.to.label && r.to.label !== "nobody yet" && r.to.label !== "them" ? r.to.label : null;
   const asked = r.intro?.status === "asked";
   return {
+    ...moreFacts(r, x.today ?? new Date().toISOString().slice(0, 10)),
     stage: r.stage,
     who: r.to.name ? first(r.to.name) : label,
     named: !!r.to.name,
