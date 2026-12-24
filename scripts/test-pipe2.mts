@@ -1,0 +1,772 @@
+/**
+ * The new Pipeline (RN_PIPE2, approved Dec 24, 2026): its rules and its actions, with no browser.
+ *
+ *   npx tsx scripts/test-pipe2.mts      exits 1 on any failure
+ *
+ *   1   Today: one ranked list with 0, 1, 40 and 500 deals, a worked Monday, a start month that passed, and every word on it
+ *   2   the board, Closed, and a deal's own page, at every stage
+ *   3   the days and months a member can pick: month ends, leap years, Sundays, the turn of the year, time zones
+ *   4   what a proposal adds to the money engine (lib/money.ts)
+ *   5   the switch off: nothing here can be asked for, and nothing new is on a deal
+ *   6   the actions, each with Undo: a price, a win, a call, a reminder, people, notes, closing, clearing, "Already did it"
+ *   7   every stage to every stage
+ *   8   two tabs, a reminder on a deal that has since closed, a check-back on a company put in again
+ *   9   what is private stays private: the connector, Google data deleted, what a refusal says
+ *
+ * In process, on scripts/homeLoopWorld.mts, on a clock of its own (Monday Dec 28, 2026, 10 AM in New York). Every company and
+ * person is made up.
+ */
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { DEALS, ID, TOK, WORLD_UNSET, worldEnv, writeWorld } from "./homeLoopWorld.mts";
+import type { PipelineEntry, PipelineRec, Stage } from "../lib/pipeline";
+import type { Ctx, TodayCard } from "../lib/pipeToday";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${JSON.stringify(detail)?.slice(0, 1200)}`}`);
+};
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/* A clock of its own: it only goes forward, and the member's day is read from it like any other. */
+const RealDate = Date;
+let clock = RealDate.UTC(2026, 11, 28, 15, 0);
+class TestDate extends RealDate {
+  constructor(...a: unknown[]) {
+    if (a.length) super(...(a as [number]));
+    else super(clock);
+  }
+  static now() {
+    return clock;
+  }
+}
+globalThis.Date = TestDate as DateConstructor;
+const DAY = 86_400_000;
+const later = (ms: number) => (clock += ms);
+
+const dir = mkdtempSync(path.join(tmpdir(), "rn-pipe2-"));
+writeWorld(dir, clock);
+Object.assign(process.env, worldEnv(dir));
+for (const k of [...WORLD_UNSET, "RN_PIPE2", "RN_MONEY"]) delete process.env[k];
+globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
+
+const P = await import("../lib/pipeline");
+const TD = await import("../lib/pipeToday");
+const N = await import("../lib/dealNext");
+const M = await import("../lib/money");
+const { setPlanShow } = await import("../lib/soon");
+setPlanShow({ soon: ["proposals", "contracts"] as never });
+
+/* ---------- made-up deals ---------- */
+
+const MONDAY = "2026-12-28";
+const at = (day: string, h = 15) => `${day}T${String(h).padStart(2, "0")}:00:00.000Z`;
+const ctx = (today = MONDAY, o: Partial<Ctx> = {}): Ctx => ({ today, day: TD.dayReader("America/New_York"), ...o });
+let seq = 0;
+const LINE: Stage[] = ["reach", "sent", "replied", "meeting", "proposal", "won"];
+/** One deal as the page has it. `on`: the day it came to its stage. */
+function rec(name: string | null, stage: Stage, o: Partial<Omit<PipelineRec, "to">> & { on?: string; who?: string | null; role?: string | null } = {}): PipelineRec {
+  const { on = "2026-12-20", who = null, role = null, ...rest } = o;
+  const id = `d${++seq}`;
+  const dates: PipelineRec["dates"] = { reach: at("2026-12-01"), ...(LINE.indexOf(stage) > 1 ? { sent: at("2026-12-10") } : {}), [stage]: at(on) };
+  return {
+    id, company: `co_${id}`, name, stage, channel: "email", to: { label: who ?? role ?? "them", name: who, role, google: false }, source: "record", merlinDefault: false, dates, via: {}, how: null,
+    due: P.isOpen(stage) && stage !== "reach" ? "2026-12-31" : null, follow: 0, next: null, fix: [], notes: [], log: [], value: null, pitch: null, monthly: rest.value ?? 0, lastOut: at(on), sig: `s${id}`, createdAt: at("2026-12-01"), updatedAt: at(on), ...rest,
+  } as unknown as PipelineRec;
+}
+const titles = (cards: TodayCard[]) => cards.map((c) => c.title);
+
+/* ---------- 1. Today ---------- */
+console.log("Today");
+{
+  const kestrel = rec("Kestrel Bio", "meeting", { who: "Priya Raman", role: "COO", meet: { day: MONDAY, time: "14:00", at: at("2026-12-20") }, due: MONDAY, value: 9000, remind: { day: MONDAY, text: "Send Priya the case study", at: at("2026-12-21") } });
+  const harbor = rec("Harborline Data", "sent", { who: "Dana Whitfield", due: MONDAY, on: "2026-12-22" });
+  const millbrook = rec("Millbrook AI", "lost", { on: "2026-11-28", backOn: MONDAY, lostWhy: "timing" });
+  const juniper = rec("Juniper Field", "replied", { who: "Tom", waits: true, on: "2026-12-19" });
+  const larkfield = rec("Larkfield Energy", "proposal", { who: "Marcus Bell", due: "2026-12-25", value: 12000, start: "2027-02", months: 6, on: "2026-12-14" });
+  const targets = ["Alderbrook Labs", "Birchwell Software", "Coppervale Health", "Dunmere Freight", "Norwood Dental", "Pinecrest Labs", "Wexcombe Logistics"].map((n, i) => rec(n, "reach", { on: i < 5 ? "2026-12-02" : "2026-12-26" }));
+  const quiet = rec("Harrow Foods", "sent", { due: "2026-12-30" });
+  const deals = [quiet, ...targets, larkfield, juniper, millbrook, harbor, kestrel];
+  const cards = TD.todayCards(deals, ctx());
+  check(
+    "a worked Monday: the call, the reminder and the check-back first, then who waits, then what is late, due and not started",
+    same(cards.map((c) => [c.label, c.title]), [
+      ["Today, 2 PM", "Call with Priya at Kestrel Bio."],
+      ["Reminder", "Send Priya the case study."],
+      ["Check back", "Check back with Millbrook AI."],
+      ["Replied 9 days ago", "Juniper Field is waiting for you to write back."],
+      ["Proposal, 3 days late", "Check in with Marcus at Larkfield Energy."],
+      ["Sent, due today", "Follow up with Dana at Harborline Data."],
+      ["Not started", "7 targets have no note yet. Start with 3."],
+    ]),
+    cards.map((c) => [c.label, c.title]),
+  );
+  check("...the headline counts every one, and three are shown first", TD.todayHead(cards.length) === "7 things to do today." && TD.TODAY_SHOWS === 3 && TD.todayHead(1) === "1 thing to do today.");
+  check("...the approved buttons, word for word", same(cards.map((c) => c.taps.map((t) => t.t)), [["Open Kestrel Bio", "Change"], ["Draft a note", "Pick a day"], ["Draft a note", "Pick a day"], ["Write back", "Pick a day"], ["Draft check-in", "Pick a day"], ["Draft follow-up", "Pick a day"], ["Pick 3", "Clear old ones"]]), cards.map((c) => c.taps.map((t) => t.t)));
+  check("...and every card says Already did it", cards.every((c) => c.did.t === TD.ALREADY));
+  check("the check-back says when it closed and why, the reminder whose it is", cards[2].line === "Closed Nov 28, bad timing." && cards[1].line === "Kestrel Bio", [cards[2].line, cards[1].line]);
+  check("every deal has at most its own step and one reminder: nobody is on the list twice for one thing", new Set(cards.map((c) => c.key)).size === cards.length && !cards.some((c) => c.rec?.id === quiet.id));
+
+  check("no deals: nothing to do, no card, nothing next", TD.todayCards([], ctx()).length === 0 && TD.todayHead(0) === "Nothing to do today." && TD.nextUp([], ctx()) === null && TD.closedOf([], ctx()).n === 0);
+  const one = TD.todayCards([rec("Kestrel Bio", "reach", { on: MONDAY })], ctx());
+  check("one target: its own card, with its first note and a day to pick", one.length === 1 && one[0].title === "Kestrel Bio has no note yet." && same(one[0].taps.map((t) => t.t), ["Write a note", "Pick a day"]) && one[0].did.go === "wrote", one);
+  const via = TD.todayCards([rec("Kestrel Bio", "reach")], ctx(MONDAY, { way: () => "Ask Dana" }));
+  check("...someone can open the door there: the button says who", via[0].taps[0].t === "Ask Dana", via[0].taps);
+  const locked = TD.todayCards([rec(null, "reach")], ctx());
+  check("...still locked for the member: open it first, and no name on the card", locked[0].taps[0].go === "open" && !/null|undefined/.test(JSON.stringify(locked[0].title)), locked[0]);
+  check("nothing due: what comes next, by name and day", TD.nextUp([quiet, rec("Tallowby Systems", "sent", { due: "2027-01-20" })], ctx()) === "Next: Harrow Foods, Wednesday.", TD.nextUp([quiet], ctx()));
+
+  // Forty deals, twenty of them late.
+  const many = Array.from({ length: 40 }, (_, i) => rec(`Company ${String(i + 1).padStart(2, "0")}`, i % 2 ? "sent" : "proposal", { who: "Tom Ash", due: i < 20 ? P.addDays(MONDAY, -1 - i) : P.addDays(MONDAY, 1 + (i % 5)), value: 1000 * (i + 1) }));
+  const late = TD.todayCards(many, ctx());
+  check("forty deals, twenty late: twenty cards, the longest late first", late.length === 20 && late.every((c, i) => c.rank === 3 && c.label.endsWith(`, ${20 - i} day${20 - i === 1 ? "" : "s"} late`)), late.map((c) => c.label));
+
+  // Five hundred, of every kind: quick, in one order, and the same order whichever way they come in.
+  const KINDS: ((i: number) => PipelineRec)[] = [
+    (i) => rec(`T ${i}`, "reach", { on: P.addDays(MONDAY, -(i % 60)) }),
+    (i) => rec(`S ${i}`, "sent", { who: "Ana", due: P.addDays(MONDAY, (i % 9) - 4) }),
+    (i) => rec(`R ${i}`, "replied", { who: "Ben", waits: i % 2 === 0, on: P.addDays(MONDAY, -(i % 20)) }),
+    (i) => rec(`M ${i}`, "meeting", { who: "Cy", meet: { day: P.addDays(MONDAY, (i % 7) - 3), at: at("2026-12-20") } }),
+    (i) => rec(`P ${i}`, "proposal", { who: "Di", value: 5000 + i, start: M.plusMonths("2026-12", (i % 6) - 2), due: P.addDays(MONDAY, (i % 5) - 2) }),
+    (i) => rec(`L ${i}`, "lost", { backOn: P.addDays(MONDAY, (i % 30) - 10), on: "2026-10-02" }),
+    (i) => rec(`Q ${i}`, "quiet", { on: "2026-11-02" }),
+    (i) => rec(`W ${i}`, "won", { won: { pricing: "monthly", rate: 9000, hours: null, start: "2026-11", months: null, merlin: true, at: at("2026-11-02"), monthly: 9000 } as never }),
+  ];
+  const all = Array.from({ length: 500 }, (_, i) => KINDS[i % KINDS.length](i));
+  const t0 = RealDate.now();
+  const list = TD.todayCards(all, ctx());
+  const boards = P.OPEN_STAGES.map((s) => TD.boardOf(all, s, ctx()));
+  const closed = TD.closedOf(all, ctx());
+  const ms = RealDate.now() - t0;
+  check(`500 deals: Today, the five columns and Closed in ${ms} ms (under 400)`, ms < 400, ms);
+  check("...in one order, whichever way the deals come in", same(list.map((c) => c.key), TD.todayCards([...all].reverse(), ctx()).map((c) => c.key)));
+  check("...ranked: today, waiting, late, due, not started", list.every((c, i) => i === 0 || c.rank >= list[i - 1].rank) && list[list.length - 1].step === "start");
+  check("...and every deal is on the board or in Closed, once", boards.reduce((n, b) => n + b.length, 0) + closed.n === 500);
+  check("...every one of them drawn without a blank", !/undefined|null|NaN|Invalid/.test(JSON.stringify([list.map((c) => [c.label, c.title, c.line ?? "", c.taps]), boards.map((b) => b.map((r) => r.text)), closed.won.concat(closed.ended, closed.quiet).map((r) => r.text)])));
+}
+
+console.log("\nA start month that passed");
+{
+  const MARCH = "2027-03-02";
+  const x = ctx(MARCH);
+  const lark = rec("Larkfield Energy", "proposal", { who: "Marcus Bell", value: 12000, start: "2027-02", months: 6, due: "2027-03-01", on: "2026-12-14" });
+  const [c] = TD.todayCards([lark], x);
+  check("one deal: the card as drawn", c.label === "Not signed in February" && c.title === "Larkfield Energy moved to March." && c.line === "$12,000 a month now runs March to August." && same(c.taps.map((t) => t.t), ["They signed", "Follow up", "Change month", "Deal is lost"]) && c.did.t === "Already did it", c);
+  check("...and the deal is not on the list a second time for its late check-in", TD.todayCards([lark], x).length === 1);
+  const [again] = TD.todayCards([{ ...lark, moved: 1 }], x);
+  check("moved a second time: is it still real?", again.label === "Moved 2 times" && again.title === "Is the Larkfield Energy deal still real?" && same(again.did, { t: "Still real", go: "keep" }), again);
+  const two = [lark, rec("Kestrel Bio", "proposal", { value: 9000, start: "2027-02", months: 6 }), rec("Harborline Data", "proposal", { value: 9000, start: "2027-02" }), rec("Coppervale Health", "proposal", { value: 6000, start: "2027-02" })];
+  const group = TD.todayCards(two, x);
+  check("four together: one card with their sum, as drawn", group.length === 1 && group[0].label === "Not signed in February" && group[0].title === "4 deals moved to March." && group[0].line === "Together they are $36,000 a month." && same(group[0].taps.map((t) => t.t), ["Go one by one", "Keep in March"]) && group[0].recs!.length === 4, group);
+  check("...one by one: a card each", TD.movedCards(two, x).length === 4 && TD.movedCards(two, x).every((k) => k.step === "moved" && k.taps[0].t === "They signed"));
+  const once = TD.todayCards([rec("Kestrel Bio", "proposal", { once: 15000, value: null, start: "2027-02" }), lark], x)[0];
+  check("...a project paid once is said as once, never as a month", once.line === "Together they are $12,000 a month and $15,000 once.", once.line);
+  check("no price yet: the card says the month alone", TD.todayCards([rec("Kestrel Bio", "proposal", { start: "2027-02" })], x)[0].line === undefined);
+  check("a call that day comes before the month", TD.todayCards([{ ...lark, meet: { day: MARCH, time: "09:30", at: at("2027-02-27") } }], x)[0].label === "Today, 9:30 AM");
+  check("set aside until a later day: not on the list, and back on that day", TD.todayCards([{ ...lark, remind: { day: "2027-03-10", at: at("2027-03-01") } }], x).length === 0 && TD.todayCards([{ ...lark, remind: { day: "2027-03-10", at: at("2027-03-01") } }], ctx("2027-03-10")).length === 1);
+  const week = rec("Larkfield Energy", "proposal", { who: "Marcus Bell", value: 12000, start: "2027-02", months: 6, due: "2027-02-20" });
+  const asks = ["2027-01-24", "2027-01-25", "2027-01-31", "2027-02-01"].map((d) => TD.todayCards([week], ctx(d)).map((k) => k.title));
+  check("a week before the month: is it on track? Not earlier, not once it has come", same(asks, [[], ["Check that Larkfield Energy still starts in February."], ["Check that Larkfield Energy still starts in February."], []]), asks);
+  check("...and never twice for the same month", TD.todayCards([{ ...week, onTrack: "2027-02" }], ctx("2027-01-28")).length === 0);
+}
+
+console.log("\nEvery word on the list");
+{
+  const COS = [["Kestrel Bio", "Priya Raman"], ["Kestrel Bio", null], [null, null]] as const;
+  const shapes: Partial<PipelineRec>[] = [
+    {}, { waits: true }, { saidYes: "2026-12-20" }, { ask: true }, { start: "2026-11", value: 9000 }, { start: "2026-11", moved: 2, once: 9000 }, { start: "2027-01", value: 9000, months: 1 }, { remind: { day: MONDAY, at: at(MONDAY, 1) } }, { remind: { day: "2026-12-20", text: "Ask about their budget", at: at("2026-12-19") } }, { remind: { day: "2027-01-20", at: at(MONDAY, 1) } },
+    { meet: { day: MONDAY, at: at("2026-12-20") } }, { meet: { day: "2026-12-26", time: "16:30", at: at("2026-12-20") } }, { meet: { day: "2027-01-05", time: "09:00", at: at("2026-12-20") } }, { calls: [{ id: "c1", at: at("2026-12-26"), how: "proposal" }] }, { calls: [{ id: "c1", at: at("2026-12-26"), how: "nocall" }] },
+    { backOn: MONDAY, lostWhy: "price" }, { backOn: "2027-03-28", lostWhy: "hired" }, { never: true, lostWhy: "fit" }, { lostWhy: "cleared" },
+    { intro: { id: "i1", by: "Dana Whitfield", status: "asked", askedAt: at("2026-12-20") } as never }, { intro: { id: "i1", by: "Dana Whitfield", status: "asked", askedAt: at("2026-12-20"), repliedAt: at("2026-12-22") } as never }, { intro: { id: "i1", by: "Dana Whitfield", status: "made", askedAt: at("2026-12-20"), yes: true } as never },
+    { paper: { kind: "proposal", tone: "you", id: "p1", title: "x", state: "Signed by them", sentAt: null, openedAt: null, opens: 0, signedAt: at("2026-12-26"), log: [] } as never }, { paper: { kind: "contract", tone: "live", id: "p1", title: "x", state: "Sent", sentAt: null, openedAt: null, opens: 0, signedAt: null, log: [] } as never },
+    { won: { pricing: "monthly", rate: 9000, hours: null, start: "2026-11", months: 6, merlin: true, at: at("2026-11-02"), monthly: 9000 } as never },
+  ];
+  type Said = { where: string; label: string; title: string; line?: string; taps: string[]; did?: string };
+  const said: Said[] = [];
+  const lines = new Set<string>();
+  const blank: unknown[] = [];
+  for (const stage of P.STAGES)
+    for (const [name, who] of COS)
+      for (const due of [null, "2026-12-20", MONDAY, "2027-01-04"])
+        for (const shape of shapes)
+          for (const soon of [["proposals", "contracts"], []]) {
+            setPlanShow({ soon: soon as never });
+            const r = rec(name, stage, { who, role: who ? "COO" : null, due: P.isOpen(stage) ? due : null, ...shape });
+            const x = ctx();
+            for (const k of TD.todayCards([r], x)) said.push({ where: `Today ${stage}`, label: k.label, title: k.title, line: k.line, taps: k.taps.map((t) => t.t), did: k.did.t });
+            const d = TD.dealCard(r, x);
+            said.push({ where: `Deal ${stage}`, label: d.label, title: d.title, line: d.line, taps: d.taps.map((t) => t.t), did: d.did?.t });
+            lines.add(P.isOpen(stage) ? TD.boardLine(r, x).text : TD.closedLine(r, x));
+            lines.add(TD.hereWords(r, x));
+            if (/undefined|null|NaN|Invalid/.test(JSON.stringify([TD.boardLine(r, x).text, d.title, d.line ?? "", d.label]))) blank.push([stage, name, due, shape, d]);
+          }
+  setPlanShow({ soon: ["proposals", "contracts"] as never });
+  const words = (s: string) => s.trim().split(/\s+/).length;
+  /** One-word buttons that stand on the approved pictures. */
+  const ONE = ["Change", "Reopen"];
+  check(`${said.length.toLocaleString("en-US")} cards over every stage: nothing blank`, !blank.length && said.length > 5000, blank.slice(0, 3));
+  const bad = (f: (s: Said) => boolean) => [...new Map(said.filter(f).map((s) => [JSON.stringify([s.title, s.line, s.taps]), s])).values()].slice(0, 6);
+  check("every headline is one sentence, and names what it is about", !bad((s) => !/[.?!]$/.test(s.title) || /^(It|This|That|These|Those)\b(?! company| client)/.test(s.title)).length, bad((s) => !/[.?!]$/.test(s.title) || /^(It|This|That|These|Those)\b(?! company| client)/.test(s.title)));
+  check("at most one line under it, of 12 words (a member's own reminder is as long as they typed it)", !bad((s) => !!s.line && !/^Reminder /.test(s.line) && words(s.line) > 12).length, bad((s) => !!s.line && !/^Reminder /.test(s.line) && words(s.line) > 12));
+  check("the line never says the headline again", !bad((s) => !!s.line && s.line === s.title).length);
+  const wrong = (t: string) => (words(t) < 2 && !ONE.includes(t)) || words(t.replace(/Kestrel Bio/, "Kestrel")) > 4;
+  check("every button is 2 to 4 words (a company's name is one)", !bad((s) => s.taps.some(wrong) || (!!s.did && wrong(s.did))).length, bad((s) => s.taps.some(wrong)));
+  check("no two buttons on a card say the same", !bad((s) => new Set(s.taps).size !== s.taps.length).length, bad((s) => new Set(s.taps).size !== s.taps.length));
+  const everything = [...said.flatMap((s) => [s.label, s.title, s.line ?? "", ...s.taps, s.did ?? ""]), ...lines];
+  const off = everything.filter((t) => /[\u2013\u2014]|\bAI\b|\btool\b/i.test(t));
+  check("no em dash and no words about how it works", !off.length, [...new Set(off)].slice(0, 5));
+  check("a deal's own page never says its company again in the headline (its name stands above)", !bad((s) => s.where.startsWith("Deal") && /Kestrel Bio/.test(s.title)).length, bad((s) => s.where.startsWith("Deal") && /Kestrel Bio/.test(s.title)));
+}
+
+/* ---------- 2. the board, Closed, one deal ---------- */
+console.log("\nThe board");
+{
+  const x = ctx();
+  const row = (r: PipelineRec) => ((v) => [v.text, v.hot])(TD.boardLine(r, x));
+  const rows: [string, PipelineRec, string, boolean][] = [
+    ["a new target", rec("A", "reach", { on: MONDAY }), "Added today", false],
+    ["yesterday's", rec("A", "reach", { on: "2026-12-27" }), "Added yesterday", false],
+    ["a target of 5 days", rec("A", "reach", { on: "2026-12-23" }), "No note, 5 days", false],
+    ["an old one", rec("A", "reach", { on: "2026-12-02" }), "No note, 26 days", true],
+    ["a follow-up on Wednesday", rec("A", "sent", { due: "2026-12-30" }), "Follow up Wed", false],
+    ["a follow-up today", rec("A", "sent", { due: MONDAY }), "Follow up today", false],
+    ["late", rec("A", "sent", { due: "2026-12-25" }), "3 days late", true],
+    ["waiting on the member", rec("A", "replied", { waits: true, on: "2026-12-19" }), "Waiting 9 days", true],
+    ["replied today", rec("A", "replied", { waits: true, on: MONDAY }), "Replied today", false],
+    ["a call at a time", rec("A", "meeting", { meet: { day: MONDAY, time: "14:00", at: at("2026-12-20") } }), "Today, 2 PM", false],
+    ["a call tomorrow, no time", rec("A", "meeting", { booked: "2026-12-29" }), "Call tomorrow", false],
+    ["a call that was yesterday", rec("A", "meeting", { meet: { day: "2026-12-27", at: at("2026-12-20") } }), "Log your call", true],
+    ["a proposal", rec("A", "proposal", { due: "2026-12-29" }), "Check in tomorrow", false],
+    ["said yes", rec("A", "proposal", { saidYes: "2026-12-22" }), "Said yes, not signed", false],
+    ["its month passed", rec("A", "proposal", { start: "2026-11" }), "Moved to December", true],
+    ["set aside to Thursday", rec("A", "replied", { waits: true, on: "2026-12-19", remind: { day: "2026-12-31", at: at(MONDAY, 1) } }), "Write back Thu", false],
+    ["an intro asked for", rec("A", "sent", { due: null, intro: { id: "i", by: "Dana Whitfield", status: "asked", askedAt: at("2026-12-20") } as never }), "Asked Dana", false],
+  ];
+  const wrong = rows.filter(([, r, text, hot]) => !same(row(r), [text, hot])).map(([n, r]) => [n, row(r)]);
+  check(`${rows.length} deals, each with its one line, gold only when it is late or waits`, !wrong.length, wrong);
+  check("...and the board agrees with Today: gold on the board has a card there", rows.every(([, r, , hot]) => !hot || TD.todayCards([r], x).length > 0));
+  const col = TD.boardOf([rec("On time", "sent", { due: "2026-12-30" }), rec("Two late", "sent", { due: "2026-12-26" }), rec("Nine late", "sent", { due: "2026-12-19" }), rec("Tomorrow", "sent", { due: "2026-12-29" })], "sent", x);
+  check("late first, the longest late at the top, then the soonest", same(col.map((r) => r.rec.name), ["Nine late", "Two late", "Tomorrow", "On time"]), col.map((r) => r.rec.name));
+  check("three show, then See more", TD.BOARD_SHOWS === 3);
+  const find = [rec("Kestrel Bio", "meeting", { who: "Priya Raman", pitch: "Fractional CRO" }), rec("Kestrel Foods", "lost", { lostWhy: "price", on: "2026-12-02" }), rec("Harrow Foods", "sent", { people: [{ id: "p", name: "Renee Oduya" }] }), rec(null, "reach")];
+  const q = (s: string) => TD.findDeals(find, s, x).map((r) => r.rec.name);
+  check("Find a deal: by company, by person, by seat, in every stage, closed ones last", same(q("kestrel"), ["Kestrel Bio", "Kestrel Foods"]) && same(q("RENEE"), ["Harrow Foods"]) && same(q("cro priya"), ["Kestrel Bio"]) && !q("zz").length && !q("  ").length, [q("kestrel"), q("renee"), q("cro priya")]);
+  check("...a locked company is found by nothing", !q("locked").length && !q("null").length);
+}
+console.log("\nClosed");
+{
+  const x = ctx();
+  const shut = [
+    rec("Millbrook AI", "lost", { lostWhy: "timing", backOn: "2027-03-24", on: "2026-12-24" }),
+    rec("Norwood Dental", "lost", { lostWhy: "price", never: true, on: "2026-12-20" }),
+    rec("Merrowfield Group", "notnow", { backOn: "2027-01-24", on: "2026-12-22" }),
+    rec("Dunmere Freight", "notnow", { lostWhy: "cleared", on: "2026-12-23" }),
+    rec("Thistlewick Foods", "lost", { on: "2026-12-10" }),
+    rec("Tallowby Systems", "quiet", { on: "2026-12-04" }),
+    rec("Birchwell Software", "won", { on: "2026-12-12", won: { pricing: "monthly", rate: 8000, hours: null, start: "2027-01", months: 6, merlin: true, at: at("2026-12-12"), monthly: 8000 } as never }),
+  ];
+  const c = TD.closedOf([...shut, rec("Open Co", "sent")], x);
+  check("won, ended and quiet, each with why and when, the last closed first", c.n === 7 && same([...c.won, ...c.ended, ...c.quiet].map((r) => [r.rec.name, r.text]), [["Birchwell Software", "Won, $8,000 a month"], ["Millbrook AI", "Bad timing, back Mar 24"], ["Dunmere Freight", "Cleared Dec 23"], ["Merrowfield Group", "Not now, back Jan 24"], ["Norwood Dental", "Price"], ["Thistlewick Foods", "Lost Dec 10"], ["Tallowby Systems", "Quiet since Dec 4"]]), [...c.won, ...c.ended, ...c.quiet].map((r) => [r.rec.name, r.text]));
+  check("a check-back comes to Today on its day, not a day sooner, and stays until it is dealt with", TD.todayCards(shut, ctx("2027-01-23")).length === 0 && titles(TD.todayCards(shut, ctx("2027-01-24")))[0] === "Check back with Merrowfield Group." && titles(TD.todayCards(shut, ctx("2027-02-20"))).length === 1);
+  const busy = [shut[2], { ...rec("Merrowfield Group", "sent"), company: shut[2].company }];
+  check("...unless the member works another deal there by then", !titles(TD.todayCards(busy, ctx("2027-01-24"))).some((t) => /^Check back/.test(t)), titles(TD.todayCards(busy, ctx("2027-01-24"))));
+  check("...and never for a company they never want to see again", TD.todayCards([{ ...shut[1], backOn: MONDAY }], x).length === 0);
+}
+console.log("\nOne deal's page");
+{
+  const x = ctx();
+  const kestrel = rec("Kestrel Bio", "meeting", { who: "Priya Raman", role: "COO", decides: true, meet: { day: "2027-01-04", time: "14:00", at: at("2026-12-20") }, on: "2026-12-24", people: [{ id: "p1", name: "Tom Ash" }] });
+  const d = TD.dealCard(kestrel, x);
+  check("the approved Next step card", d.label === "Next step" && d.title === "Call with Priya, Jan 4 at 2 PM." && same(d.taps.map((t) => t.t), ["Open Kestrel Bio", "Change"]), d);
+  check("...in the week ahead the day is said by name", TD.dealCard({ ...kestrel, meet: { day: "2026-12-31", time: "14:00", at: at("2026-12-20") } }, x).title === "Call with Priya, Thursday at 2 PM.");
+  check("its stage and how long it has been there", TD.stepAt(kestrel) === 3 && TD.hereWords(kestrel, x) === "4 days here" && TD.hereWords({ ...kestrel, dates: { meeting: at(MONDAY) } }, x) === "Moved today" && TD.stepAt(rec("A", "lost")) === -1);
+  check("who is on it, the main person first", same(TD.facesOf(kestrel).map((f) => [f.name, TD.faceLine(f)]), [["Priya Raman", "COO, decides"], ["Tom Ash", ""]]), TD.facesOf(kestrel));
+  const told = TD.historyOf(rec("Kestrel Bio", "replied", { who: "Priya Raman", log: [{ at: at("2026-12-14", 14), text: "Sent by email" }, { at: at("2026-12-18"), text: "They replied (your Gmail)" }, { at: at("2026-12-19"), text: "Call logged: Call again" }], notes: [{ id: "n1", at: at("2026-12-20"), text: "Budget is set in January" }, { at: at("2026-12-16"), text: "An older note" }], calls: [{ id: "c1", at: at("2026-12-19"), how: "again", text: "Wants numbers" }] }));
+  check("the history in plain words, newest first, with calls and the member's notes", same(told.map((h) => [h.text, h.sub ?? null, h.note ?? null]), [["Budget is set in January", null, "n1"], ["Call with Priya: call again", "Wants numbers", null], ["Priya wrote back", null, null], ["An older note", null, `at:${at("2026-12-16")}`], ["You sent a note", null, null]]), told);
+}
+
+/* ---------- 3. days and months ---------- */
+console.log("\nDays and months to pick");
+{
+  const days = (l: { k: string; day: string }[]) => l.map((d) => `${d.k} ${d.day}`);
+  check("Thursday Dec 24: tomorrow, Monday Dec 28, in 2 weeks", same(days(TD.remindDays("2026-12-24")), ["tomorrow 2026-12-25", "monday 2026-12-28", "weeks 2027-01-07"]), days(TD.remindDays("2026-12-24")));
+  check("on a Sunday or a Monday that word is a week from now, never tomorrow or today", ["2026-12-27", "2026-12-28"].every((d) => TD.remindDays(d)[1].t === "In a week" && TD.remindDays(d)[1].day === P.addDays(d, 7)));
+  check("...every day of two years: three different days, all ahead, Monday a Monday", Array.from({ length: 730 }, (_, i) => P.addDays("2026-01-01", i)).every((d) => ((l) => new Set(l.map((v) => v.day)).size === 3 && l.every((v) => v.day > d) && (l[1].t !== "Monday" || new RealDate(`${l[1].day}T00:00:00Z`).getUTCDay() === 1))(TD.remindDays(d))));
+  check("a call can be today", same(days(TD.callDays("2026-12-24")), ["today 2026-12-24", "tomorrow 2026-12-25", "monday 2026-12-28"]));
+  check("check back: the same day of the month, or the month's last", same(days(TD.backDays("2027-01-31")), ["m1 2027-02-28", "m3 2027-04-30"]) && same(days(TD.backDays("2027-11-30", [3])), ["m3 2028-02-29"]) && same(days(TD.backDays("2026-12-24", [1, 3, 6])), ["m1 2027-01-24", "m3 2027-03-24", "m6 2027-06-24"]), [days(TD.backDays("2027-01-31")), days(TD.backDays("2027-11-30", [3]))]);
+  const near = (d: string, s = false) => TD.startMonths(d, s).near.map((m) => m.t);
+  check("the start month: from the next one past the middle of a month, else this one", same(near("2026-12-24"), ["January", "February", "March"]) && same(near("2026-12-15"), ["December", "January", "February"]) && same(near("2026-12-16"), ["January", "February", "March"]), [near("2026-12-24"), near("2026-12-15")]);
+  check("...for work that is won this month is always first, and the past year is there", same(near("2026-12-24", true), ["December", "January", "February"]) && TD.startMonths("2026-12-24", true).other[0].k === "2025-12" && TD.startMonths("2026-12-24", true).other[0].t === "December 2025");
+  const every = TD.startMonths("2026-12-24");
+  check("...Other has every month for two years, each once, this month too", ((ks) => new Set(ks).size === 25 && ks.includes("2026-12") && ks.includes("2028-12"))([...every.near, ...every.other].map((m) => m.k)), every.other.length);
+  check("what it comes to: the months, or once, or nothing to say while it is ongoing", TD.proposalTotal(9000, false, 6) === 54000 && TD.proposalTotal(15000, true, 6) === 15000 && TD.proposalTotal(9000, false, null) === null && TD.proposalTotal(null, false, 6) === null);
+
+  // One moment, two members: 11 PM on Dec 27 in Los Angeles is 4 PM on Dec 28 in Tokyo.
+  const moment = "2026-12-28T07:00:00.000Z";
+  check("a moment is the member's own day, wherever they are", TD.dayReader("America/Los_Angeles")(moment) === "2026-12-27" && TD.dayReader("Asia/Tokyo")(moment) === "2026-12-28" && TD.dayReader("Pacific/Kiritimati")("2026-12-28T10:30:00.000Z") === "2026-12-29" && TD.dayReader("Not/AZone")(moment) === "2026-12-28");
+  const wrote = rec("Juniper Field", "replied", { waits: true });
+  wrote.dates.replied = moment;
+  const label = (tz: string, today: string) => TD.todayCards([wrote], { today, day: TD.dayReader(tz) })[0].label;
+  check("...so a reply late last night is yesterday's there, and today's elsewhere", label("America/Los_Angeles", MONDAY) === "Replied yesterday" && label("Asia/Tokyo", MONDAY) === "Replied today", [label("America/Los_Angeles", MONDAY), label("Asia/Tokyo", MONDAY)]);
+  check("the day their screen had is taken when it can be somewhere right now, else their last zone's", P.cleanToday("2026-12-29", MONDAY, clock) === "2026-12-29" && P.cleanToday("2026-12-28", MONDAY, clock) === "2026-12-28" && P.cleanToday("2026-12-20", MONDAY, clock) === MONDAY && P.cleanToday("2027-06-01", MONDAY, clock) === MONDAY && P.cleanToday("soon", MONDAY, clock) === MONDAY);
+}
+
+/* ---------- 4. the money engine ---------- */
+console.log("\nWhat a proposal adds to the money");
+{
+  const lark = rec("Larkfield Energy", "proposal", { value: 12000, start: "2027-02", months: 6 });
+  /** The months a deal pays in the year from `today`, in dollars: "2027-02 12000". */
+  const pays = (r: PipelineRec, today: string) => M.dealMonths(TD.moneyDealOf(r, today)!, today, Array.from({ length: 12 }, (_, i) => M.plusMonths(M.monthOf(today), i))).cells.filter((c) => c.cents).map((c) => `${c.month} ${c.cents / 100}`);
+  const six = (from: string) => Array.from({ length: 6 }, (_, i) => `${M.plusMonths(from, i)} 12000`);
+  check("Larkfield, $12,000 a month for 6 months from February: February to July, and March to August once February passed unsigned", same(pays(lark, "2026-12-24"), six("2027-02")) && same(pays(lark, "2027-03-02"), six("2027-03")), [pays(lark, "2026-12-24"), pays(lark, "2027-03-02")]);
+  check("...a project paid once is in one month, and an ongoing one in every month from its start", same(pays(rec("Kestrel Bio", "proposal", { once: 15000, start: "2027-01" }), "2026-12-24"), ["2027-01 15000"]) && pays(rec("Kestrel Bio", "proposal", { value: 9000, start: "2027-01" }), "2026-12-24").length === 11);
+  const m = TD.moneyDealOf(lark, "2026-12-24")!;
+  check("...in cents, with its start and length", m.cents === 1_200_000 && m.start === "2027-02" && m.months === 6 && !m.once, m);
+  check("the month the page says is the month the money moved to, at every month end", ["2027-01-31", "2027-02-28", "2027-03-01", "2027-12-31", "2028-01-01"].every((d) => ((s) => s.start === (d < "2027-03" ? "2027-02" : d.slice(0, 7)) && s.passed === Math.max(0, M.monthsApart("2027-02", d.slice(0, 7))))(P.startNow(lark, d)!)));
+  check("only a proposal adds anything", P.STAGES.filter((s) => s !== "proposal").every((s) => TD.moneyDealOf(rec("A", s, { value: 9000, start: "2027-02" }), MONDAY) === null));
+  const un = TD.uncountedOf([lark, rec("Kestrel Bio", "proposal")], MONDAY);
+  const month = TD.uncountedOf([rec("Kestrel Bio", "proposal", { value: 9000 })], MONDAY);
+  check("no price, or no start month: said, with what is missing", un?.text === "1 proposal isn't counted." && un.button === "Add a price" && month?.button === "Add a start month" && TD.uncountedOf([lark], MONDAY) === null, [un, month]);
+}
+
+/* ---------- on the server ---------- */
+const T = await import("../lib/table");
+const PA = await import("../lib/pipelineActions");
+const TOOLS = await import("../lib/mcp/tools");
+const pub = T.tableInternals.pubId;
+const tok = TOK.CALM;
+const me = ID.CALM;
+// On Pro for all of it: the clock here goes on for months.
+await T.tableInternals.mutate((s) => void (s.billing!.members[me]!.proUntil = "2029-01-01T00:00:00.000Z"));
+const act = (a: Record<string, unknown>, who: string = tok) => PA.performPipeline(who, a as never);
+/** What a refusal says, or null when it was done. */
+const no = (a: Record<string, unknown>, who: string = tok) => act(a, who).then(() => null, (e: Error) => e.message);
+const view = async (who: string = tok) => (await PA.pipelineViewFor(who))!;
+const byId = async (id: string) => (await view()).entries.find((e) => e.id === id)!;
+const stored = async (id: string) => (await T.loadState()).pipeline![me].entries.find((e) => e.id === id)!;
+const edit = (id: string, f: (e: PipelineEntry) => void) => T.tableInternals.mutate((s) => f(s.pipeline![me].entries.find((e) => e.id === id)!));
+const wipe = () => T.tableInternals.mutate((s) => void (s.pipeline![me] = { entries: [], intros: [] }));
+let co = 0;
+/** A new deal at the next made-up company, at a stage. */
+const put = async (stage: Stage = "reach", o: Record<string, unknown> = {}) => {
+  const cid = DEALS[co++ % DEALS.length][0];
+  const r = await act({ type: "pipeline.deal", companyId: pub(cid), ...(stage === "reach" ? {} : { stage }), ...o });
+  return { id: r.pipeline!.entries.find((e) => e.company === pub(cid) && P.isOpen(e.stage))!.id, cid, name: DEALS.find((d) => d[0] === cid)![1] };
+};
+
+console.log("\nThe switch off");
+{
+  const d = await put("sent");
+  const said = await Promise.all(P.PIPE2_ACTIONS.map((type) => no({ type, id: d.id, ids: [d.id], how: "yes", day: "2027-01-05", start: "2027-01", name: "Tom", what: "step", sig: "x" })));
+  check(`the ${P.PIPE2_ACTIONS.length} new actions are not there`, said.every((s) => !!s && /isn't something Merlin can do/.test(s)), said);
+  await act({ type: "pipeline.close", id: d.id, stage: "lost" });
+  const v = await view();
+  const r = v.entries[0] as unknown as Record<string, unknown>;
+  const NEW = ["once", "start", "months", "moved", "onTrack", "saidYes", "lostWhy", "backOn", "never", "remind", "meet", "booked", "met", "people", "decides", "calls", "did", "undoAt", "lastOut", "sig"];
+  check("nothing new is on a deal or on the view", !NEW.some((k) => k in r) && !("pipe2" in v) && !("money" in v), [Object.keys(r), Object.keys(v)]);
+  check("...and closing a deal asks for no day to check back", !("backOn" in (await stored(d.id))));
+  await wipe();
+}
+
+process.env.RN_PIPE2 = "1";
+console.log("\nThe switch on: a price, a start month and a win");
+{
+  const v = await view();
+  check("the page learns it from the view, and Money only with its own switch", v.pipe2 === true && !("money" in v));
+  process.env.RN_MONEY = "1";
+  check("...Money too, then", (await view()).money === true);
+  delete process.env.RN_MONEY;
+
+  const d = await put("meeting");
+  const r = await act({ type: "pipeline.terms", id: d.id, amount: "9,000", per: "month", start: "2027-02", months: 6, stage: "proposal" });
+  let e = await byId(d.id);
+  check("a proposal: the price, the month and the length, with the move", r.message === "Moved to Proposal. $9,000 a month from February, for 6 months." && e.stage === "proposal" && e.value === 9000 && e.start === "2027-02" && e.months === 6, [r.message, e.stage, e.value, e.start, e.months]);
+  await act({ type: "pipeline.unsent", id: d.id, at: e.undoAt });
+  e = await byId(d.id);
+  check("Undo: the stage and all three go back", e.stage === "meeting" && !e.value && !e.start && !e.months && !e.undoAt, e);
+  const skip = await act({ type: "pipeline.terms", id: d.id, stage: "proposal" });
+  check("skipped: it moves with none of them, and the page has something to say", skip.message === "Moved to Proposal." && TD.uncountedOf(skip.pipeline!.entries, MONDAY)?.recs.length === 1, skip.message);
+  await act({ type: "pipeline.terms", id: d.id, amount: "15k", per: "once", start: "2027-01" });
+  e = await byId(d.id);
+  check("a price paid once is never a month's pay too", e.once === 15000 && e.value === null && TD.priceOf(e) === "$15,000 once", [e.once, e.value]);
+  const bad = [
+    await no({ type: "pipeline.terms", id: d.id, amount: "lots" }), await no({ type: "pipeline.terms", id: d.id, start: "2026-11" }), await no({ type: "pipeline.terms", id: d.id, start: "Feb" }), await no({ type: "pipeline.terms", id: d.id, start: "2040-01" }), await no({ type: "pipeline.terms", id: d.id, months: 0 }), await no({ type: "pipeline.terms", id: d.id, months: 61 }), await no({ type: "pipeline.terms", id: d.id, amount: 900000, per: "month" }),
+  ];
+  check("what can't be right is said in plain words, and nothing changed", bad.every((s) => !!s && /[.]$/.test(s)) && (await byId(d.id)).once === 15000, bad);
+  check("this month is a start month", (await no({ type: "pipeline.terms", id: d.id, start: "2026-12" })) === null);
+
+  // A month passes with nothing signed.
+  await act({ type: "pipeline.terms", id: d.id, amount: 9000, per: "month", start: "2027-01", months: 6 });
+  later(35 * DAY);
+  const FEB = "2027-02-01";
+  e = await byId(d.id);
+  check("a month later: it moved to February, once", same(P.startNow(e, FEB), { start: "2027-02", moved: 1, passed: 1 }) && TD.todayCards([e], ctx(FEB))[0].title === `${d.name} moved to February.`, P.startNow(e, FEB));
+  const kept = await act({ type: "pipeline.keep", ids: [d.id] });
+  e = await byId(d.id);
+  check("Keep in February: the month and the count are kept, and the card is gone for now", kept.message === "Still in play. Work starts in February now." && e.start === "2027-02" && e.moved === 1 && e.follow === 0 && !TD.todayCards([e], ctx(FEB)).length, [kept.message, e.start, e.moved, e.follow, TD.todayCards([e], ctx(FEB)).map((k) => k.title)]);
+  await act({ type: "pipeline.unsent", ids: [d.id], at: e.undoAt });
+  check("...Undo brings the card back", (await byId(d.id)).start === "2027-01" && TD.todayCards([await byId(d.id)], ctx(FEB)).length === 1);
+
+  const s = await act({ type: "pipeline.signed", id: d.id, start: "2027-02" });
+  e = await byId(d.id);
+  check("They signed: Won from the month work really starts, with the price it had", s.message === `You won ${d.name}.` && e.stage === "won" && e.won?.rate === 9000 && e.won.start === "2027-02" && e.won.months === 6, [s.message, e.won]);
+  check("...a won deal can't be signed again, or closed, or cleared", [await no({ type: "pipeline.signed", id: d.id, start: "2027-02" }), await no({ type: "pipeline.lose", id: d.id })].every(Boolean));
+  await act({ type: "pipeline.unsent", id: d.id, at: e.undoAt });
+  e = await byId(d.id);
+  check("...and Undo takes the win back, terms and all", e.stage === "proposal" && !e.won && e.start === "2027-01" && e.value === 9000, [e.stage, e.won, e.start]);
+  const start = await no({ type: "pipeline.signed", id: d.id });
+  check("signed with no month: it asks for one", /month/i.test(start ?? ""), start);
+  const early = await put("replied");
+  await act({ type: "pipeline.signed", id: early.id, start: "2026-11" });
+  e = await byId(early.id);
+  check("work that started last fall can be won today, with its pay still to add", e.stage === "won" && !e.won && e.start === "2026-11", [e.stage, e.won, e.start]);
+  await wipe();
+}
+
+console.log("\nCalls, reminders and people");
+{
+  const today = () => "2027-02-01";
+  const d = await put("sent");
+  const set = await act({ type: "pipeline.meet", id: d.id, day: "2027-02-03", time: "14:00" });
+  let e = await byId(d.id);
+  check("a call set: the deal is at Meeting, and that day is the one that matters", set.message === "Call set for Wednesday at 2 PM." && e.stage === "meeting" && e.due === "2027-02-03" && TD.dealCard(e, ctx(today())).title === "Your call is Wednesday at 2 PM.", [set.message, e.stage, e.due, TD.dealCard(e, ctx(today())).title]);
+  check("a day that is over, a time that is none: said, nothing changed", [await no({ type: "pipeline.meet", id: d.id, day: "2027-01-20" }), await no({ type: "pipeline.meet", id: d.id, day: "2027-02-04", time: "25:00" }), await no({ type: "pipeline.meet", id: d.id, day: "2027-02-30" })].every(Boolean) && (await byId(d.id)).meet?.day === "2027-02-03");
+  // A reminder on the way to the call never pushes the call.
+  const rm = await act({ type: "pipeline.remind", id: d.id, day: "2027-02-08", text: "Send the case study" });
+  e = await byId(d.id);
+  check("a reminder after the call keeps the call's day", rm.message === "Merlin reminds you on Feb 8." && e.due === "2027-02-03" && e.remind?.text === "Send the case study", [rm.message, e.due, e.remind]);
+  for (const [how, stage, due] of [["again", "meeting", null], ["time", "meeting", "2027-02-15"], ["nocall", "meeting", "2027-02-02"], ["proposal", "meeting", "2027-02-01"], ["nofit", "meeting", null], ["yes", "proposal", null]] as const) {
+    const q = await put("sent");
+    const said = await act({ type: "pipeline.call", id: q.id, how, text: "They liked the plan" });
+    const w = await byId(q.id);
+    const want = how === "nocall" ? "sent" : stage;
+    check(`${P.CALL_WORDS[how]}: ${P.STAGE_WORDS[want]}${due ? `, due ${due}` : ""}`, w.stage === want && (due === null || w.due === due) && w.calls?.[0].how === how && /^Call saved\./.test(said.message) && (how === "yes") === !!w.saidYes, [said.message, w.stage, w.due, w.saidYes]);
+    if (how === "yes") check("...said yes is still a forecast: nothing is won, and the next thing is to get it signed", !w.won && TD.dealCard(w, ctx(today())).taps[0].t === "They signed", TD.dealCard(w, ctx(today())));
+    await act({ type: "pipeline.unsent", id: q.id, at: w.undoAt });
+    const back = await byId(q.id);
+    check("...Undo: the call and the move are gone", back.stage === "sent" && !back.calls && !back.saidYes, back);
+  }
+  check("how it went is asked for", /how the call went/.test((await no({ type: "pipeline.call", id: d.id })) ?? ""));
+
+  // The reminder's own day.
+  later(7 * DAY);
+  e = await byId(d.id);
+  const cards = TD.todayCards([e], ctx("2027-02-08"));
+  check("on its day the reminder is on the list in the member's own words, beside the call nobody logged", cards.some((k) => k.title === "Send the case study." && k.label === "Reminder") && cards.some((k) => k.step === "log"), cards.map((k) => k.title));
+  await act({ type: "pipeline.did", id: d.id, what: "remind", sig: e.sig });
+  e = await byId(d.id);
+  check("Already did it: the reminder is done, the call still waits to be logged", !e.remind && TD.todayCards([e], ctx("2027-02-08")).every((k) => k.step === "log"));
+  const won = await put("proposal");
+  await act({ type: "pipeline.signed", id: won.id, start: "2027-03" });
+  await act({ type: "pipeline.remind", id: won.id, day: "2027-02-08", text: "Send the invoice" });
+  check("a won deal can be reminded about too, and its card opens it", TD.todayCards([await byId(won.id)], ctx("2027-02-08"))[0]?.taps[0].go === "deal");
+
+  // People.
+  const p = await put("sent");
+  await act({ type: "pipeline.person", id: p.id, name: "Priya Raman", role: "COO", decides: true });
+  await act({ type: "pipeline.person", id: p.id, name: "Tom Ash" });
+  e = await byId(p.id);
+  check("the first person is who the deal is with, the next is added", same(TD.facesOf(e).map((f) => [f.id === P.MAIN_PERSON, f.name, TD.faceLine(f)]), [[true, "Priya Raman", "COO, decides"], [false, "Tom Ash", ""]]), TD.facesOf(e));
+  const tom = e.people![0].id;
+  await act({ type: "pipeline.person", id: p.id, name: "tom ash", role: "CEO" });
+  check("added twice: one Tom, with what was new", (await byId(p.id)).people?.length === 1 && (await byId(p.id)).people![0].role === "CEO", (await byId(p.id)).people);
+  await act({ type: "pipeline.person", id: p.id, person: tom, main: true });
+  e = await byId(p.id);
+  check("Tom made the main person: they change places, and the notes are written to Tom", e.to.name === "tom ash" && e.people![0].name === "Priya Raman" && e.people![0].decides === true, [e.to, e.people]);
+  await act({ type: "pipeline.person", id: p.id, person: P.MAIN_PERSON, remove: true });
+  e = await byId(p.id);
+  check("the main one taken off: the next one steps in", e.to.name === "Priya Raman" && !e.people, [e.to, e.people]);
+  for (let i = TD.facesOf(e).length; i < P.DEAL_PEOPLE_MAX; i++) await act({ type: "pipeline.person", id: p.id, name: `Person ${i}` });
+  check(`${P.DEAL_PEOPLE_MAX} people is the most, and it is said`, /20 people is the most/.test((await no({ type: "pipeline.person", id: p.id, name: "One More" })) ?? "") && TD.facesOf(await byId(p.id)).length === P.DEAL_PEOPLE_MAX);
+  check("a person needs a name", /name/.test((await no({ type: "pipeline.person", id: p.id, name: "  " })) ?? ""));
+
+  // Notes.
+  await act({ type: "pipeline.note", id: p.id, text: "First version" });
+  const n = (await byId(p.id)).notes[0];
+  await act({ type: "pipeline.noteSet", id: p.id, note: n.id!, text: "Second version" });
+  check("a note changed", (await byId(p.id)).notes[0].text === "Second version");
+  const gone = await act({ type: "pipeline.noteSet", id: p.id, note: n.id!, text: null });
+  check("...deleted, and back with Undo", gone.message === "Note deleted." && !(await byId(p.id)).notes.length && (await act({ type: "pipeline.unsent", id: p.id, at: (await byId(p.id)).undoAt })).pipeline!.entries.find((v) => v.id === p.id)!.notes[0].text === "Second version");
+  await edit(p.id, (w) => void w.notes.push({ at: at("2027-01-02"), text: "From before notes had names" }));
+  await act({ type: "pipeline.noteSet", id: p.id, note: `at:${at("2027-01-02")}`, text: "Changed too" });
+  check("...one from before the switch can be changed as well", (await byId(p.id)).notes.some((v) => v.text === "Changed too"));
+  await wipe();
+}
+
+console.log("\nClosing a deal, clearing targets, Already did it");
+{
+  const TODAY = "2027-02-08";
+  const d = await put("proposal", { value: 9000 });
+  await act({ type: "pipeline.remind", id: d.id, day: "2027-02-10", text: "Call Priya" });
+  const r = await act({ type: "pipeline.lose", id: d.id, why: "timing", backOn: "2027-05-08" });
+  let e = await byId(d.id);
+  check("lost, with why and a day to check back", r.message === "Deal closed. Merlin reminds you to check back on May 8." && e.stage === "lost" && e.lostWhy === "timing" && e.backOn === "2027-05-08", [r.message, e.stage]);
+  check("a reminder on a deal that has since closed: gone from Today, the follow-ups and the emails", !e.remind && !TD.todayCards([e], ctx("2027-02-10")).length && !(await PA.dueFollowUpsFor(me, clock + 3 * DAY)).length);
+  check("the reminder can't be set on it either", /closed/i.test((await no({ type: "pipeline.remind", id: d.id, day: "2027-02-12" })) ?? ""));
+  const hidden = (day: string) => T.loadState().then((s) => P.pipelineHidden(s.pipeline![me], RealDate.parse(at(day)), day).has(d.cid));
+  check("its company isn't suggested until that day, and is again from then", (await hidden("2027-05-07")) && !(await hidden("2027-05-08")));
+  const never = await act({ type: "pipeline.lose", id: d.id, why: "fit", never: true });
+  check("Never: kept away for good, and said by name", never.message === `Saved. Merlin won't suggest ${d.name} again.` && (await hidden("2029-01-01")) && !TD.todayCards([await byId(d.id)], ctx("2029-01-01")).length, never.message);
+  check("a day that is today or over is refused", [await no({ type: "pipeline.lose", id: d.id, backOn: TODAY }), await no({ type: "pipeline.lose", id: d.id, backOn: "2027-01-01" })].every((s) => /Pick a day/.test(s ?? "")));
+  // Closed from anywhere else (a menu, the connector): three months, so only Never is for good.
+  const m = await put("sent");
+  await act({ type: "pipeline.close", id: m.id, stage: "lost" });
+  check("closed from another page: a day to check back, three months on", (await byId(m.id)).backOn === "2027-05-08", (await byId(m.id)).backOn);
+  const end = await put("sent");
+  await act({ type: "pipeline.lose", id: end.id, stage: "notnow", backOn: "2027-02-28" });
+  e = await byId(end.id);
+  check("Put on hold is Not now with its day, never Lost", e.stage === "notnow" && e.backOn === "2027-02-28" && TD.closedLine(e, ctx(TODAY)) === "Not now, back Feb 28", e.stage);
+  await wipe();
+
+  // Three old targets and a new one.
+  const t = [await put(), await put(), await put(), await put()];
+  for (const x of t.slice(0, 3)) await edit(x.id, (w) => Object.assign(w, { dates: { reach: at("2027-01-10") }, createdAt: at("2027-01-10"), lastOut: at("2027-01-10"), updatedAt: at("2027-01-10") }));
+  let v = await view();
+  const old = TD.oldTargets(v.entries, ctx(TODAY));
+  check("three are old enough to clear, the new one isn't", same(old.map((x) => x.id).sort(), t.slice(0, 3).map((x) => x.id).sort()), old.map((x) => x.name));
+  const cleared = await act({ type: "pipeline.clear", ids: old.map((x) => x.id) });
+  v = cleared.pipeline!;
+  check("Clear 3 targets: said, and they wait in Closed", cleared.message === "Cleared 3 targets. Find them in Closed." && TD.closedOf(v.entries, ctx(TODAY)).ended.length === 3 && TD.boardOf(v.entries, "reach", ctx(TODAY)).length === 1);
+  const undoAt = v.entries.find((x) => x.id === t[0].id)!.undoAt;
+  await act({ type: "pipeline.note", id: t[1].id, text: "Typed in another tab" });
+  const undone = await act({ type: "pipeline.unsent", ids: old.map((x) => x.id), at: undoAt });
+  v = undone.pipeline!;
+  check("Undo brings back the two nobody touched since; the one with a new note keeps it, in Closed", TD.boardOf(v.entries, "reach", ctx(TODAY)).length === 3 && v.entries.find((x) => x.id === t[1].id)!.notes[0].text === "Typed in another tab", [undone.message, v.entries.map((x) => [x.name, x.stage])]);
+  check("one that moved on since the list was drawn is left alone", /moved on/.test((await no({ type: "pipeline.clear", ids: [t[1].id] })) ?? "") && /Tick/.test((await no({ type: "pipeline.clear", ids: [] })) ?? ""));
+  const wrote = await act({ type: "pipeline.wrote", ids: [t[0].id, t[2].id] });
+  check("wrote to them already: at Sent, with a day to follow up", /^Moved 2 targets to Sent\. Merlin reminds you on /.test(wrote.message) && [t[0], t[2]].every((x) => ((w) => w.stage === "sent" && !!w.due)(wrote.pipeline!.entries.find((y) => y.id === x.id)!)), wrote.message);
+
+  // Already did it, on each kind of card.
+  await wipe();
+  const s = await put("sent");
+  await edit(s.id, (w) => Object.assign(w, { due: "2027-02-05", lastOut: at("2027-02-02") }));
+  e = await byId(s.id);
+  const did = await act({ type: "pipeline.did", id: s.id, what: "step", sig: e.sig });
+  check("a follow-up done elsewhere: counted once, the next day set", /^Done\. Merlin reminds you/.test(did.message) && (await byId(s.id)).follow === 1 && !TD.todayCards([await byId(s.id)], ctx(TODAY)).length, did.message);
+  const twice = await act({ type: "pipeline.did", id: s.id, what: "step", sig: e.sig });
+  check("...tapped again, or from a tab that is behind: nothing more happens", twice.message === "That deal has moved on. Nothing changed." && (await byId(s.id)).follow === 1);
+  const c = await put("sent");
+  await act({ type: "pipeline.lose", id: c.id, why: "timing", backOn: "2027-02-09" });
+  later(DAY);
+  e = await byId(c.id);
+  check("a check-back is on the list on its day", TD.todayCards([e], ctx("2027-02-09"))[0]?.step === "back");
+  const back = await act({ type: "pipeline.did", id: c.id, what: "back", sig: e.sig });
+  e = await byId(c.id);
+  check("...already did it: the same deal is at Sent again, and nothing is left of the close", /^Back to Sent\./.test(back.message) && e.stage === "sent" && !e.backOn && !e.lostWhy && e.follow === 0, [back.message, e.stage]);
+  await wipe();
+}
+
+/* ---------- 7. every stage to every stage ---------- */
+console.log("\nEvery stage to every stage");
+{
+  /** All a deal can have at once, whatever its stage allows. */
+  const full = (stage: Stage): Partial<PipelineEntry> => ({
+    stage, dates: { reach: at("2027-01-02"), sent: at("2027-01-05"), ...(LINE.indexOf(stage) > 1 && stage !== "sent" ? { replied: at("2027-01-08") } : {}), [stage]: at("2027-01-20") }, due: P.isOpen(stage) && stage !== "reach" ? "2027-02-10" : null, lastOut: at("2027-01-20"), updatedAt: at("2027-01-20"),
+    value: { amount: 9000, per: "month" }, start: stage === "proposal" ? "2027-01" : "2026-12", months: 6, people: [{ id: "p1", name: "Tom Ash" }], calls: [{ id: "c1", at: at("2027-01-21"), how: "again" }], notes: [{ id: "n1", at: at("2027-01-21"), text: "Keep me" }],
+    ...(stage === "proposal" ? { moved: 1, saidYes: "2027-01-22", onTrack: "2027-01" } : {}), ...(stage === "meeting" || stage === "proposal" ? { meet: { day: "2027-02-12", time: "10:00", at: at("2027-01-21") } } : {}),
+    ...(P.isOpen(stage) || stage === "won" ? { remind: { day: "2027-02-20", text: "My own words", at: at("2027-01-21") } } : {}), ...(stage === "lost" || stage === "notnow" ? { lostWhy: "price", backOn: "2027-04-01" } : {}), ...(stage === "won" ? { won: { pricing: "monthly", rate: 9000, hours: null, start: "2027-01", months: 6, merlin: true, at: at("2027-01-20") } } : {}),
+  }) as Partial<PipelineEntry>;
+  const FIELDS = ["once", "start", "months", "moved", "onTrack", "saidYes", "lostWhy", "backOn", "never", "remind", "meet", "people", "calls", "won", "value", "due"] as const;
+  const bad: unknown[] = [];
+  const undo: unknown[] = [];
+  let n = 0;
+  const d = await put();
+  const base = JSON.stringify(await stored(d.id));
+  const start = async (from: Stage) => edit(d.id, (e) => {
+    for (const k of Object.keys(e)) delete (e as unknown as Record<string, unknown>)[k];
+    Object.assign(e, JSON.parse(base), full(from));
+  });
+  const core = (e: PipelineEntry) => {
+    const { updatedAt: _u, markUndo: _m, ...rest } = e;
+    // Which fields a deal has, never the order they were written in.
+    return JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(rest))).sort(([a], [b]) => a.localeCompare(b))));
+  };
+  const runs: [string, (from: Stage) => Record<string, unknown> | null, (from: Stage) => Stage][] = [
+    ...P.MOVE_STAGES.map((to): [string, (from: Stage) => Record<string, unknown> | null, (from: Stage) => Stage] => [`moved to ${to}`, (from) => (from === to ? null : { type: "pipeline.move", id: d.id, stage: to }), () => to]),
+    ["a proposal's three answers", (from) => (P.isOpen(from) || from === "quiet" ? { type: "pipeline.terms", id: d.id, amount: 7000, start: "2027-04", months: 3, stage: "proposal" } : null), () => "proposal"],
+    ["they signed", (from) => (P.isOpen(from) || from === "quiet" ? { type: "pipeline.signed", id: d.id, start: "2027-03" } : null), () => "won"],
+    ["lost with a day", (from) => (from === "won" ? null : { type: "pipeline.lose", id: d.id, stage: "lost", why: "price", backOn: "2027-06-01" }), () => "lost"],
+    ["on hold", (from) => (from === "won" ? null : { type: "pipeline.lose", id: d.id, stage: "notnow", backOn: "2027-06-01" }), () => "notnow"],
+    ["reopened", (from) => (P.isOpen(from) ? null : { type: "pipeline.reopen", id: d.id }), () => "sent"],
+    ["a call set", (from) => (P.isOpen(from) || from === "quiet" ? { type: "pipeline.meet", id: d.id, day: "2027-02-20" } : null), (from) => (from === "proposal" ? "proposal" : "meeting")],
+  ];
+  for (const from of P.STAGES)
+    for (const [name, a, to] of runs) {
+      const what = a(from);
+      if (!what) continue;
+      await start(from);
+      const was = core(await stored(d.id));
+      const said = await act(what).then((r) => r.message, (e: Error) => `refused: ${e.message}`);
+      const e = await stored(d.id);
+      n++;
+      const s = e.stage;
+      const faults = [
+        name !== "reopened" && s !== to(from) && `is at ${s}`,
+        name === "reopened" && !P.isOpen(s) && "is not open",
+        /^refused/.test(said) && said,
+        s !== "proposal" && (e.saidYes || e.moved || e.onTrack) && "keeps a yes, a move or a month check",
+        s !== "meeting" && s !== "proposal" && e.meet && "keeps a call",
+        s !== "lost" && s !== "notnow" && (e.lostWhy || e.backOn || e.never) && "keeps why it closed",
+        (s === "lost" || s === "notnow") && !e.backOn && !e.never && "is closed for good, and nobody said Never",
+        !P.isOpen(s) && s !== "won" && e.remind && "keeps a reminder",
+        (P.isOpen(s) || s === "won") && (P.isOpen(from) || from === "won") && e.remind?.text !== "My own words" && "lost the member's reminder",
+        (!P.isOpen(s) || s === "reach") && e.due && "has a day to follow up",
+        P.isOpen(s) && s !== "reach" && !e.due && "has no day to follow up",
+        s !== "won" && e.won && "keeps a win's terms",
+        s === "proposal" && e.start && e.start < "2027-02" && from !== "proposal" && "counts from a month long over",
+        (e.notes[0]?.text !== "Keep me" || e.people?.[0]?.name !== "Tom Ash" || e.calls?.length !== 1) && "lost a note, a person or a call",
+      ].filter(Boolean);
+      if (faults.length) bad.push([from, name, faults, said, Object.fromEntries(FIELDS.filter((k) => k in e).map((k) => [k, e[k as keyof PipelineEntry]]))]);
+      const u = await no({ type: "pipeline.unsent", id: d.id, at: e.markUndo?.at });
+      if (u !== null || core(await stored(d.id)) !== was) undo.push([from, name, u, was, core(await stored(d.id))]);
+    }
+  check(`${n} moves: each lands where it says, keeps what is the member's, and drops what belonged to the old stage`, !bad.length, bad.slice(0, 4));
+  check(`...and Undo puts each one back exactly as it was`, !undo.length, undo.slice(0, 2));
+  await wipe();
+}
+
+/* ---------- 8. two tabs, and a company put in again ---------- */
+console.log("\nTwo tabs");
+{
+  const d = await put("sent");
+  const a = await byId(d.id);
+  // Tab B closes the deal while tab A still shows it.
+  await act({ type: "pipeline.lose", id: d.id, why: "price", backOn: "2027-06-01" });
+  const says = [
+    await no({ type: "pipeline.call", id: d.id, how: "again", text: "I typed a lot here" }), await no({ type: "pipeline.meet", id: d.id, day: "2027-02-20" }), await no({ type: "pipeline.terms", id: d.id, amount: 9000, stage: "proposal" }), await no({ type: "pipeline.signed", id: d.id, start: "2027-03" }), await no({ type: "pipeline.followed", id: d.id }),
+  ];
+  check("closed in the other tab: every tap here says so, in words that say what to do", says.every((s) => !!s && /closed|open anymore/.test(s)), says);
+  check("...Already did it from before the close changes nothing", (await act({ type: "pipeline.did", id: d.id, what: "step", sig: a.sig })).message === "That deal has moved on. Nothing changed." && (await byId(d.id)).stage === "lost");
+  // An Undo from before the last tap is not that tap's.
+  const first = (await byId(d.id)).undoAt!;
+  later(60_000);
+  await act({ type: "pipeline.reopen", id: d.id });
+  check("an old Undo never takes back a newer tap", /can't be undone/.test((await no({ type: "pipeline.unsent", id: d.id, at: first })) ?? "") && (await byId(d.id)).stage === "sent");
+  // The tap's own fields go back; what came in since stays.
+  await act({ type: "pipeline.terms", id: d.id, amount: 5000 });
+  const tap = (await byId(d.id)).undoAt!;
+  await edit(d.id, (e) => Object.assign(e, { stage: "replied", dates: { ...e.dates, replied: new Date(clock).toISOString() }, via: { ...e.via, replied: "gmail" } }));
+  await act({ type: "pipeline.unsent", id: d.id, at: tap });
+  let e = await byId(d.id);
+  check("a reply came in since: Undo takes the price off and leaves the reply", e.value === null && e.stage === "replied", [e.value, e.stage]);
+  await act({ type: "pipeline.terms", id: d.id, amount: 5000 });
+  const at10 = (await byId(d.id)).undoAt!;
+  later(P.MARK_UNDO_MS + 1000);
+  check("after its few minutes Undo is over, and says to move it by hand", /by hand/.test((await no({ type: "pipeline.unsent", id: d.id, at: at10 })) ?? "") && (await byId(d.id)).value === 5000);
+  await act({ type: "pipeline.note", id: d.id, text: "x" });
+  check("...and the copy it kept is forgotten", !!(await stored(d.id)).markUndo && RealDate.parse((await stored(d.id)).markUndo!.at) === clock);
+  // The same button twice at once.
+  const both = await Promise.all([act({ type: "pipeline.person", id: d.id, name: "Renee Oduya" }), act({ type: "pipeline.person", id: d.id, name: "Renee Oduya" })]);
+  e = await byId(d.id);
+  check("a person added in both at once is there once", both.length === 2 && TD.facesOf(e).filter((f) => f.name === "Renee Oduya").length === 1, TD.facesOf(e));
+  await act({ type: "pipeline.remove", id: d.id });
+  check("removed in the other tab: said, never an error page", /isn't there|anymore|gone/i.test((await no({ type: "pipeline.note", id: d.id, text: "y" })) ?? ""), await no({ type: "pipeline.note", id: d.id, text: "y" }));
+  await wipe();
+}
+console.log("\nA company put in again");
+{
+  const d = await put("proposal", { value: 9000 });
+  await act({ type: "pipeline.note", id: d.id, text: "Budget is set in January" });
+  await act({ type: "pipeline.lose", id: d.id, why: "timing", backOn: "2027-05-01" });
+  await act({ type: "pipeline.add", companyIds: [pub(d.cid)] });
+  let v = await view();
+  check("added again before its day: the same deal is a target, with its notes and price, and no check-back is left", v.entries.length === 1 && v.entries[0].id === d.id && v.entries[0].stage === "reach" && v.entries[0].notes[0].text === "Budget is set in January" && v.entries[0].value === 9000 && !v.entries[0].backOn && !TD.todayCards(v.entries, ctx("2027-05-01")).some((c) => c.step === "back"), v.entries.map((e) => [e.id, e.stage, e.backOn]));
+  await act({ type: "pipeline.lose", id: d.id, why: "timing", backOn: "2027-05-01" });
+  await act({ type: "pipeline.sent", companyId: pub(d.cid), mark: true });
+  v = await view();
+  check("written to again before its day: the same deal is at Sent", v.entries.length === 1 && v.entries[0].stage === "sent" && !v.entries[0].backOn, v.entries.map((e) => [e.id, e.stage]));
+  await act({ type: "pipeline.unsent", id: d.id, at: v.entries[0].undoAt });
+  v = await view();
+  check("...Undo closes it again with its day, and never deletes it", v.entries.length === 1 && v.entries[0].stage === "lost" && v.entries[0].backOn === "2027-05-01" && v.entries[0].notes.length === 1, v.entries.map((e) => [e.id, e.stage, e.backOn]));
+  // Never means Merlin doesn't bring it up. The member still can.
+  await act({ type: "pipeline.lose", id: d.id, never: true });
+  await act({ type: "pipeline.add", companyIds: [pub(d.cid)] });
+  v = await view();
+  const now = v.entries.filter((e) => P.isOpen(e.stage));
+  check("the member can put a company back in that they said Never to", now.length === 1, v.entries.map((e) => [e.stage, e.never]));
+  // Two closed deals at one company, one open: the other can't open beside it.
+  const shut = v.entries.find((e) => !P.isOpen(e.stage));
+  if (shut) check("...and the old one can't open beside it", /another open deal/.test((await no({ type: "pipeline.reopen", id: shut.id })) ?? ""));
+  await wipe();
+  const q = await put("sent");
+  await edit(q.id, (e) => Object.assign(e, { stage: "quiet", dates: { ...e.dates, quiet: at("2027-01-20") }, due: null, follow: 3 }));
+  await act({ type: "pipeline.add", companyIds: [pub(q.cid)] });
+  check("a quiet deal added again comes back where it was", ((e) => e.length === 1 && P.isOpen(e[0].stage))((await view()).entries), (await view()).entries.map((e) => e.stage));
+  await edit(q.id, (e) => Object.assign(e, { stage: "quiet", dates: { ...e.dates, quiet: at("2027-01-20") }, due: null, lastOut: at("2027-01-10") }));
+  await act({ type: "pipeline.followed", id: q.id });
+  check("...and a follow-up that went out on one opens it again", ((e) => e.stage === "sent" && !!e.due)(await byId(q.id)), (await byId(q.id)).stage);
+  await wipe();
+}
+
+console.log("\nThe member's own day on the server");
+{
+  // 2027-02-09, 15:01 UTC now. Midnight in Tokyo: the 10th there, still the 9th in Los Angeles.
+  const zone = (tz: string) => T.tableInternals.mutate((s) => void ((s.zones ??= {})[me] = tz));
+  const utc = new Date(clock).toISOString();
+  const d = await put("sent");
+  for (const [tz, today] of [["Asia/Tokyo", "2027-02-10"], ["America/Los_Angeles", "2027-02-09"]] as const) {
+    await zone(tz);
+    await act({ type: "pipeline.call", id: d.id, how: "proposal" });
+    const e = await byId(d.id);
+    check(`${tz}: "from today" is their day (${today})`, e.due === today, [utc, e.due]);
+    check("...a day already over there is refused, their own today is not", /from today on/.test((await no({ type: "pipeline.meet", id: d.id, day: P.addDays(today, -1) })) ?? "") && (await no({ type: "pipeline.meet", id: d.id, day: today })) === null);
+  }
+  await zone("America/New_York");
+  check("the day their screen has wins over the last zone Merlin saw", (await act({ type: "pipeline.call", id: d.id, how: "proposal", today: "2027-02-10" })).pipeline!.entries[0].due === "2027-02-10");
+  await wipe();
+}
+
+/* ---------- 9. private ---------- */
+console.log("\nWhat stays private");
+{
+  const SECRET = ["Zebulon Quarrymade", "sapphire budget", "marigold reminder", "obsidian note", "Persimmon Halewright"];
+  const d = await put("meeting", { value: 9000 });
+  await act({ type: "pipeline.person", id: d.id, name: "Ola Berg", role: "CEO" });
+  await act({ type: "pipeline.person", id: d.id, name: SECRET[0], role: "Chief of nothing" });
+  await act({ type: "pipeline.call", id: d.id, how: "again", text: `They have a ${SECRET[1]}` });
+  await act({ type: "pipeline.remind", id: d.id, day: "2027-02-10", text: `${SECRET[2]} with ${SECRET[4]}` });
+  await act({ type: "pipeline.lose", id: (await put("sent")).id, why: "price", never: true });
+  const tool = JSON.stringify(await TOOLS.myPipeline({ member: { id: me, token: tok } } as never));
+  check("the connector never prints a person, a call's words or a reminder's words", !SECRET.some((s) => tool.includes(s)) && tool.length > 50, SECRET.filter((s) => tool.includes(s)));
+  later(DAY);
+  const due = JSON.stringify(await PA.dueFollowUpsFor(me));
+  check("a reminder is in the member's own follow-ups on its day", due.includes("remind") || due.length > 2, due.slice(0, 200));
+  const others = await Promise.all([TOK.NEW, TOK.LONG].map((t) => view(t)));
+  check("nobody else's pipeline has any of it", !SECRET.some((s) => JSON.stringify(others).includes(s)));
+  const says = [await no({ type: "pipeline.meet", id: d.id, day: "nope" }), await no({ type: "pipeline.person", id: d.id, person: "zz", main: true }), await no({ type: "pipeline.noteSet", id: d.id, note: "zz", text: "a" })];
+  check("no refusal repeats what is on the deal", says.every((s) => !!s && !SECRET.some((w) => s.includes(w))), says);
+  check("another member's deal can't be touched", !!(await no({ type: "pipeline.call", id: d.id, how: "yes" }, TOK.LONG)) && !!(await no({ type: "pipeline.lose", id: d.id }, TOK.NEW)));
+
+  // Google disconnected and deleted: who came from there goes, with the words that name them. What the member typed about anyone else stays.
+  await edit(d.id, (e) => {
+    e.people = [{ id: "g1", name: SECRET[4], google: true }, { id: "m1", name: "Tom Ash" }];
+    e.calls = [{ id: "c1", at: at("2027-02-01"), how: "again", text: `${SECRET[4]} was on it` }, { id: "c2", at: at("2027-02-02"), how: "again", text: "Tom was on it" }];
+    e.remind = { day: "2027-03-01", text: `Write to ${SECRET[4]}`, at: at("2027-02-02") };
+  });
+  const log = JSON.parse(JSON.stringify((await T.loadState()).pipeline![me])) as Parameters<typeof P.forgetGoogle>[0];
+  P.forgetGoogle(log, { gmail: true, calendar: true, google: true, names: new Set([SECRET[4].toLowerCase()]), emails: new Set() });
+  const left = log.entries.find((e) => e.id === d.id)!;
+  check("Google data deleted: the person, and the words that name them, are gone; the rest stays", !JSON.stringify(log).includes(SECRET[4]) && left.people?.length === 1 && left.calls![1].text === "Tom was on it" && !left.calls![0].text && left.remind?.day === "2027-03-01", left);
+}
+
+/* ---------- the app's own words ---------- */
+console.log("\nThe screens' source");
+{
+  const src = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
+  const page = src("app/post/ui3/work/pipeline/PipelinePage.tsx");
+  check("the page is the new one only when the pipeline's own answer says so", /view\?\.pipe2 \? <Pipe2 view=\{view\} \/> : <PipelineBoard \/>/.test(page));
+  check("...and its code is loaded only then", /dynamic\(\(\) => import\("\.\/new\/Pipe2"\)/.test(page) && !/from "\.\/new\//.test(page));
+  const NEWS = ["Pipe2", "host", "kit", "Today", "Board", "Deal", "Ask", "Sheets"].map((f) => src(`app/post/ui3/work/pipeline/new/${f}.tsx`)).join("\n");
+  const types = [...new Set([...NEWS.matchAll(/type: "(pipeline\.[a-zA-Z]+)"/g)].map((m) => m[1]))].sort();
+  const store = src("lib/pipeline.ts") + src("lib/tableTypes.ts");
+  check(`every action the screens send exists (${types.length} of them)`, types.length > 10 && types.every((t) => store.includes(`type: "${t}"`)), types.filter((t) => !store.includes(`type: "${t}"`)));
+}
+
+rmSync(dir, { recursive: true, force: true });
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

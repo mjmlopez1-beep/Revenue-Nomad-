@@ -10,7 +10,7 @@ import { BOARD_SHOWS, boardOf, closedOf, findDeals, priceOf, type BoardRow, type
 import { GMAIL_PRO_LINE, OPEN_STAGES, STAGE_WORDS, type MoveStage, type Stage } from "@/lib/pipeline";
 import { SendRetry } from "../../../../send/SendRetry";
 import { WIc } from "../../icons";
-import { CardBox, useMore } from "./kit";
+import { CardBox, focusNew, useMore } from "./kit";
 import { Mark, nameOf, titleOf, useHost } from "./host";
 
 /** What an empty stage is for, in a few words. */
@@ -91,7 +91,7 @@ export function Found({ q }: { q: string }) {
   );
 }
 
-const SeeMore = ({ n, go }: { n: number; go: () => void }) => (
+const SeeMore = ({ n, go }: { n: number; go: (e: { currentTarget: Element }) => void }) => (
   <button type="button" className="m-btn m-btn-secondary p2-big p2-see" onClick={go}>
     See {n} more
   </button>
@@ -260,7 +260,7 @@ export function Closed() {
         </CardBox>
       )}
       {ended.length > 0 && (
-        <CardBox lab={won.length || quiet.length ? "Ended or on hold" : undefined} tone="quiet" cls="is-list">
+        <CardBox lab={won.length ? "Ended or on hold" : undefined} tone="quiet" cls="is-list">
           <ClosedList rows={ended} n={CLOSED_SHOWS} reopen />
         </CardBox>
       )}
@@ -271,7 +271,7 @@ export function Closed() {
               <ClosedList rows={quiet} n={all ? quiet.length : CLOSED_SHOWS} reopen />
             </div>
           ) : (
-            <button type="button" className="m-btn m-btn-secondary p2-big" onClick={() => setAll(true)}>
+            <button type="button" className="m-btn m-btn-secondary p2-big" onClick={(e) => (focusNew(e.currentTarget), setAll(true))}>
               See all {quiet.length.toLocaleString("en-US")}
             </button>
           )}

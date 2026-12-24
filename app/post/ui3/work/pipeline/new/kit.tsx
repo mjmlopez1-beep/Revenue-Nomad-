@@ -7,7 +7,7 @@
  *
  * Money's tab is drawn with them too, so nothing here knows a deal.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { openBackEntry } from "../../../../../ui/layer";
 import { useLayer } from "../../../../ui";
 import { WIc } from "../../icons";
@@ -113,7 +113,7 @@ export function Seg<K extends string>({ items, on, set, label }: { items: Choice
 }
 
 /** The full-width button at the end of a question. Lime unless `soft`. */
-export function Big({ soft, danger, busy, children, onClick, type = "button" }: { soft?: boolean; danger?: boolean; busy?: boolean; children: ReactNode; onClick?: () => void; type?: "button" | "submit" }) {
+export function Big({ soft, danger, busy, children, onClick, type = "button" }: { soft?: boolean; danger?: boolean; busy?: boolean; children: ReactNode; onClick?: (e: MouseEvent<HTMLButtonElement>) => void; type?: "button" | "submit" }) {
   return (
     <button type={type} className={`m-btn p2-big ${soft || danger ? "m-btn-secondary" : "m-btn-primary"}${danger ? " is-danger" : ""}`} disabled={busy} aria-busy={busy || undefined} onClick={onClick}>
       {children}
@@ -129,7 +129,7 @@ export const Say = ({ children }: { children?: ReactNode }) => (
 );
 
 /** A row to tick: a target to clear, or one the member wrote to. The whole row is the tap. */
-export function TickRow({ mark, name, line, on, onTap }: { mark: ReactNode; name: string; line: string; on: boolean; onTap: () => void }) {
+export function TickRow({ mark, name, line, on, onTap }: { mark?: ReactNode; name: string; line: string; on: boolean; onTap: () => void }) {
   return (
     <li>
       <button type="button" className="p2-tick" role="checkbox" aria-checked={on} onClick={onTap}>
@@ -172,6 +172,9 @@ export function Page({ back, onBack, title, children, head }: { back: string | n
     </div>
   );
 }
+
+/** The headline of the page that is open, or of the tab under it. */
+export const headline = () => document.querySelector<HTMLElement>("[data-page-h]") ?? document.querySelector<HTMLElement>("[data-tab-h]");
 
 /** How often, and for how long, an overlay waits for the browser's history to settle (whenSettled). */
 const SETTLE_MS = 30;
@@ -238,7 +241,8 @@ export function Bottom({ lab, title, onClose, back = true, children }: { lab?: R
   const id = useId();
   const close = useRef(onClose);
   close.current = onClose;
-  useLayer(ref, { onEscape: () => close.current(), tab: "trap", back, first: (root) => root.querySelector<HTMLElement>("[data-autofocus]") ?? root.querySelector<HTMLElement>("h1") });
+  // Closed by its own answer, the button it came from may be gone: focus goes to the headline of what is under it.
+  useLayer(ref, { onEscape: () => close.current(), tab: "trap", back, first: (root) => root.querySelector<HTMLElement>("[data-autofocus]") ?? root.querySelector<HTMLElement>("h1"), restore: headline });
   // The next question in the same sheet: its headline takes focus as the first one's did, and it starts at its top.
   const first = useRef(true);
   useEffect(() => {
@@ -263,11 +267,26 @@ export function Bottom({ lab, title, onClose, back = true, children }: { lab?: R
   );
 }
 
-/** "See 4 more": the first `n` rows, then every one of them. The rows that appear are read out by their count, and focus stays where it was. */
-export function useMore<T>(list: readonly T[], n: number, reset?: unknown): { shown: readonly T[]; left: number; more: () => void } {
+const TAPPED = "button, a[href], input, select, textarea";
+/**
+ * A button that shows the rest goes away with its own tap. Focus goes on to the first thing it brought, or stays by where it
+ * was: never back to the top of the page.
+ */
+export function focusNew(from: Element) {
+  const box = from.closest("section, .p2-bottom, .p2-page, .p2") ?? document.body;
+  const had = [...box.querySelectorAll<HTMLElement>(TAPPED)];
+  const near = had[had.indexOf(from as HTMLElement) - 1];
+  setTimeout(() => {
+    if (from.isConnected) return;
+    const old = new Set(had);
+    ([...box.querySelectorAll<HTMLElement>(TAPPED)].find((el) => !old.has(el)) ?? near)?.focus({ preventScroll: true });
+  }, 0);
+}
+/** "See 4 more": the first `n` rows, then every one of them. */
+export function useMore<T>(list: readonly T[], n: number, reset?: unknown): { shown: readonly T[]; left: number; more: (e: { currentTarget: Element }) => void } {
   const [all, setAll] = useState(false);
   useEffect(() => setAll(false), [reset]);
   // One more is a row, never a button that says "See 1 more".
   const cut = !all && list.length > n + 1;
-  return { shown: cut ? list.slice(0, n) : list, left: cut ? list.length - n : 0, more: () => setAll(true) };
+  return { shown: cut ? list.slice(0, n) : list, left: cut ? list.length - n : 0, more: (e) => (focusNew(e.currentTarget), setAll(true)) };
 }
