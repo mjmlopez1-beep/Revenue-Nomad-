@@ -188,6 +188,11 @@ export function DataFlows({ send = false, pods = null, warm2 = false }: { /** Go
               numbers are refused there, because members write to you in Messages. Turn Open to leads off and nobody can refer you a company. A fractional who
               stays out of the directory, or hides their name on their seats, is not listed to other members at all. All of it is deleted with your profile when you close your account.
             </p>
+            <p className="cl-p">
+              When you ask another member to connect, Merlin keeps who asked, who was asked and when. Only that member sees the request, on Home and in the
+              bell. Their yes connects you both; until then nothing opens to either of you. If they choose Not now, Merlin doesn&apos;t tell you. No email or
+              Slack message goes out. Requests and connections are deleted with your personal data when you close your account.
+            </p>
           </section>
 
           <section className="df-sec" aria-labelledby="df-known">

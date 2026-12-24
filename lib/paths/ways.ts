@@ -906,7 +906,7 @@ function stepsOfDraft(cx: Cx, d: Draft, companyName: string | null, sig: Signals
   }
   const A = d.firsts[0];
   const B = d.firsts[1] ?? t;
-  const askWords = d.act.kind === "message" ? `Send to ${A} on Merlin` : d.act.kind === "invite" ? `Invite ${A} to connect` : mailWords(d.note ? d.email : null);
+  const askWords = d.act.kind === "message" ? `Send to ${A} on Merlin` : d.act.kind === "invite" ? `Invite ${A}` : mailWords(d.note ? d.email : null);
   if (catchesUp(d)) {
     // A fractional at work with their own client: how it is going and an offer of help, never an ask for an introduction.
     const who = cap(A);

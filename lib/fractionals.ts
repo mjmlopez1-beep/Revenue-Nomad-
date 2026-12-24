@@ -398,7 +398,7 @@ export async function fractionalsView(token: string | null): Promise<Fractionals
   const records = wireSeats(seed, s, me, raw, nowMs).map((r) => {
     const how = r.invite ? reach.get(r.id) : undefined;
     if (!r.invite || !how) return r;
-    // A past send keeps its state on the card ("Connection sent", "Connected"), whatever the address is now.
+    // A past send keeps its state on the card ("Invite sent", "Connected"), whatever the address is now.
     if (how === "none" && !r.invite.at && !r.invite.connected) {
       const { invite: _invite, ...rest } = r; // eslint-disable-line @typescript-eslint/no-unused-vars
       return rest;

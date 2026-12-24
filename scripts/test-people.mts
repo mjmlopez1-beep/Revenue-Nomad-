@@ -207,7 +207,9 @@ console.log("\nEvery Open in Gmail");
     // Each Open in Gmail renders only behind a non-null compose link, and the file says "No email on file" otherwise.
     const guarded = /\{gmail \?|\{live \? null : gmail \? \(|\{gmail &&|gmailLink\(.*\) \? \(|gmailComposeUrl\(.*\) \? \(|\{v\.gmail \?|\|\| gmailLink\(/.test(s);
     const honest = /<NoEmail\b|noEmailWords\(/.test(s); // owner audit 2026-12-03: NoEmail now takes its props on several lines
-    check(`${f}: Open in Gmail only with an address, "No email on file" otherwise`, guarded && honest, { guarded, honest });
+    // The invite step asks for the address there and then (Merlin sends the invite to it), which says more than "No email on file".
+    const asks = f === "app/post/ui3/JourneyInvite.tsx" && /\{asks && !sent && \(\s*<>\s*<EmailInvite /.test(s);
+    check(`${f}: Open in Gmail only with an address, "No email on file" otherwise`, guarded && (honest || asks), { guarded, honest, asks });
   }
   check("Copy note stays on every drafted note: the note sheet, the follow-up, the send sheet, Warm Paths, Act now, the person view", ["app/post/MoveNote.tsx", "app/post/FollowUpSheet.tsx", "app/post/send/Send.tsx", "app/post/ui3/Warm.tsx", "app/post/ui3/ActNow.tsx", "app/post/ui3/PersonCard.tsx", "app/post/network/WarmPaths.tsx", "app/post/ui3/CompanyPeople.tsx"].every((f) => /Copy note/.test(src(f))));
   const ways = src("app/post/network/Ways.tsx");

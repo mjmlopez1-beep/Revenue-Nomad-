@@ -147,7 +147,9 @@ async function main() {
   ];
   const PLACES = ["?p=table", "?v=hiring&t=seats", "?t=people", "?v=repeat", "?q=Firstpage%20Co%201", `?c=${target}`, "?f=-&s=name"];
   for (const [who, tok] of MEMBERS) {
-    const full = await t.buildView(tok);
+    // An admin's Pilot metrics come with their own page (GET /api/admin/metrics), never with a page's table.
+    const full = await t.buildView(tok, { metrics: false });
+    check(`${who}: the table a page asks for carries no Pilot metrics`, !("metrics" in full) || (full as { metrics?: unknown }).metrics == null);
     const byId = new Map(full.companies.map((c) => [c.id, c]));
     const me = full.me!;
     let carried = 0;

@@ -765,7 +765,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
     const first = firstOf(way.name);
     if (way.now || way.undated) return { ...base, do: "holderMessage", title: peerAct(first, !!way.tie && way.tie !== "never"), line: way.now ? `${first} holds ${seat} now. Ask how it is going and where you can help.` : `${first} held ${seat}. Ask how it was and where you can help.` };
     if (way.member) return { ...base, do: "holderMessage", title: "Message the seat holder", line: `${first} held ${seat} and is on Merlin. Ask how the work came about.` };
-    if (way.invite) return { ...base, do: "holderInvite", title: "Invite them to connect", line: `${first} held ${seat} and isn't on Merlin yet. Your note carries their claim link.` };
+    if (way.invite) return { ...base, do: "holderInvite", title: `Invite ${first}`, line: `${first} held ${seat} and isn't on Merlin yet. Your note carries their claim link.` };
     return { ...base, do: "record", title: "Open the company", line: `${first} held ${seat} and isn't on Merlin yet. ${nobody}` };
   }
   if (way.kind === "role") {

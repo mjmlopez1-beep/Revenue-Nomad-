@@ -318,6 +318,38 @@ const hiring = (page, fn, re) =>
     const on = [...document.querySelectorAll("main .hn2-pill[aria-pressed=true]")].map((e) => e.innerText.replace(/\s+\d[\d,]*$/, "").trim());
     return on.join() === want && new RegExp(x, f).test((document.querySelector("main")?.innerText ?? "").replace(/\s+/g, " "));
   }, [fn, re.source, re.flags]);
+/**
+ * A page opened on a slow machine: `slow` (part of an address) answers seconds late. Until its data is here the page says it is
+ * loading, and never one of `wrong` (what it says with nothing saved); then `want` shows, waited for, and named when it doesn't come.
+ */
+async function slowPage(page, name, { url, slow, wrong, want, ms = 4000 }) {
+  const late = async (route) => {
+    await new Promise((r) => setTimeout(r, ms));
+    await route.continue().catch(() => {});
+  };
+  const on = (u) => u.href.includes(slow);
+  await page.route(on, late);
+  const seen = [];
+  await page.goto(`${BASE}${url}`, { waitUntil: "domcontentloaded" });
+  const until = Date.now() + 30000;
+  let shown = false;
+  while (!shown && Date.now() < until) {
+    const x = await page.evaluate((sel) => ({ wait: !!document.querySelector(sel), empty: !!document.querySelector('nav[aria-label="Pages"]') && !document.querySelector("main") && !document.querySelector(sel), text: document.querySelector("main")?.innerText ?? "" }), WAITERS).catch(() => null);
+    if (x) {
+      seen.push(x);
+      shown = want.test(x.text);
+    }
+    if (!shown) await page.waitForTimeout(100);
+  }
+  await page.unroute(on, late);
+  const before = seen.filter((x) => !want.test(x.text));
+  check(`${name}, slow: it says it is loading while it waits`, before.some((x) => x.wait), before.slice(-3));
+  const lied = before.find((x) => wrong.test(x.text));
+  check(`${name}, slow: it never says there is nothing while it waits`, !lied, lied?.text.slice(0, 300));
+  // Two looks in a row: the moment between two drawings of the page is not an empty page.
+  check(`${name}, slow: the page's place is never empty beside the menu`, !before.some((x, i) => x.empty && before[i + 1]?.empty), before.filter((x) => x.empty).length);
+  check(`${name}, slow: then it shows what is saved`, shown, seen.at(-1)?.text.slice(0, 300));
+}
 /** Click until what it should open shows (a click before the page is ready can do nothing). */
 async function clickFor(page, target, expect, tries = 4) {
   for (let i = 0; i < tries; i++) {
@@ -783,6 +815,9 @@ async function journeyD() {
   await page.getByText(seedCo(K).fields.name).first().waitFor({ timeout: 20000 }).catch(() => {});
   check("Contracts shows it in the app", (await page.getByText(seedCo(K).fields.name).count()) > 0);
   await evidence(page, "contracts with the agreement");
+  const named = new RegExp(seedCo(K).fields.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  await slowPage(page, "Contracts", { url: "/?p=contracts", slow: "/api/contracts", wrong: /Nothing sent for signature yet|0 documents/i, want: named });
+  await slowPage(page, "Contracts' code", { url: "/?p=contracts", slow: "/_next/static/chunks/", wrong: /Nothing sent for signature yet|0 documents/i, want: named, ms: 1000 });
   await page.goto(`${BASE}/?p=pipeline`);
   await settle(page);
   await evidence(page, "pipeline won");
@@ -1112,6 +1147,7 @@ async function journeyP() {
     await settle(page);
     await says(page, /4,500/);
     check("a deal's value saved, then the page reloaded: it stays ($4,500)", (await dealAt("fin", 11))[0]?.monthly === 4500 && /4,500/.test(await page.locator("main").innerText()));
+    await slowPage(page, "Pipeline", { url: "/?p=pipeline", slow: "/api/table?pipeline=1", wrong: /Board \(open\)\s*0|Open\s+\$0/i, want: /4,500/ });
     await ctx.close();
   }
 
@@ -1486,6 +1522,8 @@ async function journeyX() {
     const page = await ctx.newPage();
     for (const p of pages) {
       await openPage(page, BASE + p.href, true);
+      // The page, not its loading bars (a tall column of them has nothing to focus yet).
+      await settle(page, 30000);
       await page.addScriptTag({ content: src });
       const res = await page.evaluate(async () => {
         const r = await window.axe.run(document, { resultTypes: ["violations"] });

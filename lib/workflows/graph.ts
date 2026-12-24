@@ -134,7 +134,7 @@ export const NODES = {
   "act.pipe": { group: "act", name: "Add to my targets", sub: "Goes into your targets. A locked company waits until it is open", step: "pipe", company: true },
   "act.move": { group: "act", name: "Move the deal", sub: "To the stage you pick", company: true },
   "act.send": { group: "act", name: "Approve, then send", sub: "From your Gmail, after your tap. Nothing goes without it", sends: true, approves: ["sent"], pauses: true, branches: true, flag: "send", plan: "pro" },
-  "act.invite": { group: "act", name: "Invite to connect", sub: "Invites a fellow fractional on Merlin", sends: true },
+  "act.invite": { group: "act", name: "Invite to Merlin", sub: "Invites a fractional who isn't on Merlin yet", sends: true },
   "act.evidence": { group: "act", name: "Save to Evidence Bank", sub: "A draft case, the client's name hidden", step: "evidence", plan: "close" },
   "act.remind": { group: "act", name: "Remind me", sub: "A line in the bell on the day", step: "remind" },
   "act.follow": { group: "act", name: "Keep watching", sub: "Follow the company: its news comes to you", company: true },

@@ -13,7 +13,10 @@ import { isOpen, type PipelineView } from "@/lib/pipeline";
 let view: PipelineView | null = null;
 let failed = false;
 let loading: Promise<void> | null = null;
+let again: Promise<void> | null = null;
 let loadedAt = 0;
+/** Counts what took the view's place: a read asked before a change that landed since is older than what is shown. */
+let turn = 0;
 const subs = new Set<() => void>();
 const tell = () => subs.forEach((f) => f());
 /** Read again after this long, when a part that shows it is drawn. */
@@ -21,6 +24,7 @@ const STALE_MS = 60_000;
 
 export function setPipeline(v: PipelineView | null | undefined) {
   if (!v) return;
+  turn++;
   view = v;
   failed = false;
   loadedAt = Date.now();
@@ -29,14 +33,19 @@ export function setPipeline(v: PipelineView | null | undefined) {
 
 /** Read the pipeline from the server (one request at a time). */
 export function loadPipeline(force = false): Promise<void> {
-  if (loading) return loading;
+  // Asked again after a change while an older read is under way: that one may not have it, so read once more after it.
+  if (loading) return force ? (again ??= loading.then(() => ((again = null), loadPipeline(true)))) : loading;
   if (!force && view && Date.now() - loadedAt < STALE_MS) return Promise.resolve();
+  const asked = turn;
   loading = (async () => {
     try {
       const r = await fetch("/api/table?pipeline=1", { cache: "no-store" });
       if (!r.ok) throw new Error(String(r.status));
-      setPipeline((await r.json()) as PipelineView);
+      const v = (await r.json()) as PipelineView;
+      // On a slow connection a change's own answer can come first: this older read never puts the old value back.
+      if (asked === turn) setPipeline(v);
     } catch {
+      if (asked !== turn) return;
       failed = true;
       tell();
     } finally {

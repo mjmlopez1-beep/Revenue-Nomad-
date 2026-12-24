@@ -494,7 +494,7 @@ export function Avatar({ r, size = "md" }: { r: FractionalRec; size?: "md" | "lg
   );
 }
 
-/** "On Merlin", "Connected" or "You". Someone not on Merlin has the row's own Connect button, or no label at all. */
+/** "On Merlin", "Connected" or "You". Someone not on Merlin has the row's own Invite button, or no label at all. */
 function Status({ r }: { r: FractionalRec }) {
   if (r.you) return <span className="fr-status fr-status-on">You{r.hidden ? ", hidden from others" : ""}</span>;
   return r.onMerlin ? <span className="fr-status fr-status-on">{r.connected ? "Connected" : "On Merlin"}</span> : null;
@@ -612,7 +612,7 @@ function Action({ r, reload, wide }: { r: FractionalRec; reload: () => Promise<v
   }
   if (r.onMerlin && r.memberId)
     return <ConnectButton member={{ id: r.memberId, first: r.first ?? "them" }} conversationId={r.conversationId} label="Message" className={`btn btn-sm${w}`} shared={sharedOf(r)} />;
-  // Connect (app/post/ConnectInvite.tsx): "Connect" (one tap sends it), then "Connection sent", then "Connected".
+  // Invite (app/post/ConnectInvite.tsx): "Invite" (one tap sends it), then "Invite sent", then "Connected".
   if (r.invite && r.name)
     return <ConnectInvite p={{ who: `r:${r.id}`, name: r.name, fn: r.fn, path: r.invite.path, at: r.invite.at, n: r.invite.n, connected: r.invite.connected, reach: r.invite.reach }} me={ui.me.name} className={w.trim()} onDone={() => void reload()} stop />;
   return null;
@@ -676,7 +676,7 @@ export function InviteSheet({ r, onClose, restore, reload }: { r: FractionalRec;
     }
   };
   return (
-    <Sheet title={`Invite ${first} to connect`} onClose={onClose} dialog className="fr-invite" restore={restore}>
+    <Sheet title={`Invite ${first}`} onClose={onClose} dialog className="fr-invite" restore={restore}>
       <div className="fr-inv">
         <div className="fr-inv-who">
           <Avatar r={r} />
