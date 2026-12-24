@@ -1,7 +1,7 @@
 /**
  * What a member's uploaded proposal is read into, whatever it was made in: lines with their size and
  * weight, in the order a person reads them, then sections. Pure types and small helpers; the readers
- * are pdf.ts, office.ts and plain.ts. Nothing here is kept: the caller saves the template it makes.
+ * are pdf.ts, word.ts, slides.ts and plain.ts. Nothing here is kept: the caller saves the template it makes.
  */
 
 /** One line, as a person sees it. `size` is in points (12 is ordinary); a file with no sizes uses 11 for body text. */
@@ -19,6 +19,8 @@ export interface DocLine {
   first: boolean;
   /** The family it is set in, without the weight ("Inter"). */
   face?: string;
+  /** The bold words it opens with when the rest of it is not bold ("Scope." in "Scope. I will lead the team"). */
+  lead?: string;
 }
 export interface DocLook {
   /** Fill colors by the area they cover, largest first (white and near-white left out). */
@@ -27,12 +29,33 @@ export interface DocLook {
   faces: { name: string; share: number }[];
 }
 export interface Doc {
+  /** Everything a person reads, in order: tables (cells parted by " | "), signature blocks and text boxes included. */
   lines: DocLine[];
   pages: number;
+  /** Whether a line's `page` is the page a person sees. A Word file says so only when it was saved with its page breaks; plain text never does. */
+  pagesKnown: boolean;
+  /** What runs along the top and bottom of the pages (headers and footers), each once. Never part of a section. */
+  edges: DocLine[];
   look: DocLook;
   /** The name the file gives itself, when it has one. */
   title: string;
 }
+
+/** The file opened and holds no words: a scan, or pictures of pages. The message is what the member reads. */
+export class NoText extends Error {}
+/** It needs a password. */
+export class Locked extends Error {}
+/** Merlin can't read it, and why, with a way on. */
+export class NotRead extends Error {}
+
+/** The most lines one file is read into: about 150 full pages. */
+export const LINES_MOST = 9_000;
+
+/** A name a file has by accident ("Untitled", "Microsoft Word - Document1"), not one its maker gave it. */
+export const givenTitle = (s: string): string => {
+  const t = tidy(s).replace(/^Microsoft (?:Word|PowerPoint) - /i, "").replace(/\.(?:docx?|pptx?|pdf|pages|key|indd)$/i, "");
+  return /^(?:untitled.*|document\s*\d*|word document|presentation\s*\d*|powerpoint presentation|slide \d+|title|template|[\W\d_]*)$/i.test(t) ? "" : t.slice(0, 200);
+};
 
 export const words = (s: string): string[] => s.trim().split(/\s+/).filter(Boolean);
 export const letters = (s: string): string => s.replace(/[^\p{L}]/gu, "");
@@ -52,6 +75,9 @@ export const tidy = (s: string): string =>
     .replace(/\uFB02/g, "fl")
     .replace(/\uFB03/g, "ffi")
     .replace(/\uFB04/g, "ffl")
+    // A browser's export of some fonts writes the apostrophe and the closing quote as look-alike letters.
+    .replace(/[\u02BC\u02C8]/g, "’")
+    .replace(/\u02EE/g, "”")
     .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000\t ]+/g, " ")
     .trim();
 /** Short names that stay in capitals when a heading in capitals is set as a sentence. */
