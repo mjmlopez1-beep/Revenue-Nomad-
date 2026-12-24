@@ -18,7 +18,7 @@
  *   STARTER        expected starter credits (default 25)
  *   CRON_SECRET    the server's RN_CRON_SECRET (default qa-cron)
  *   ONLY           comma-separated sections to run (default all): role hidden bundle status seat
- *                  report keep rate admin price twin repair dates retract company wire closed person econ
+ *                  report confirmback keep rate admin price twin repair dates retract company wire closed person econ
  *   SUPPORT_EMAIL, INTRO_EMAIL   the server's RN_SUPPORT_EMAIL and RN_INTRO_EMAIL (default: not set)
  */
 import { readFileSync } from "node:fs";
@@ -743,6 +743,30 @@ section("report", async () => {
 });
 
 // ECON-7: when an admin keeps a reported fact, the same reporters can't report it again.
+section("confirmback", async () => {
+  // An email proven wrong takes back everything it earned: the 3 for adding it and the 1 for its confirmation.
+  const adm = await admin();
+  if (!adm) return skip("confirmback checks", "no admin account (set ADMIN_TOKEN)");
+  const A = await member("Ana Adds");
+  const B = await member("Bix Blind");
+  const co = `Qa Confirm Back Co ${RUN}`;
+  await A.act({ type: "add", company: co, people: [{ name: "Vera Vale" }] });
+  const c = (await A.view()).companies.find((x) => x.name === co);
+  const p = c?.people[0];
+  if (!p) return fail("confirmback: a company with a person on it");
+  const a0 = (await A.view()).me.credits;
+  const email = `vera.${RUN}@example.com`;
+  await A.act({ type: "fill", entity: "contact", id: p.id, field: "email", value: email });
+  await B.act({ type: "unlock", entity: "company", id: c.id, field: "identity" });
+  const b0 = (await B.view()).me.credits;
+  const hit = await B.act({ type: "proveContact", id: p.id, field: "email", value: email });
+  check("the adder earns 3 and then 1, the member who confirmed it 1", hit.status === 200 && (await A.view()).me.credits === a0 + CONTACT + 1 && (await B.view()).me.credits === b0 + 1, hit.json);
+  const keeps = await A.act({ type: "retract", entity: "contact", id: p.id, field: "email" });
+  check("once confirmed the adder can't take it back", keeps.status === 400 && (await A.view()).me.credits === a0 + CONTACT + 1, keeps.json);
+  const gone = await adm.act({ type: "adminRemove", entity: "contact", id: p.id, field: "email" });
+  check("removed as wrong: all 4 come back from the adder, and the 1 from the member who confirmed it", gone.status === 200 && (await A.view()).me.credits === a0 && (await B.view()).me.credits === b0, gone.json);
+});
+
 section("keep", async () => {
   const adm = await admin();
   if (!adm) return skip("keep checks", "no admin account (set ADMIN_TOKEN)");

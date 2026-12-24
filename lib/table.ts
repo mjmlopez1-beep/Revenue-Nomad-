@@ -77,7 +77,7 @@ import { gunzipSync } from "zlib";
 import { createDecipheriv, createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { iconDomains } from "./companyIcons";
 import { BENCH_RATE_HELP, RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, parseRate, readRate } from "./rates";
-import { CONTACT_EARN, CONTACT_PRICE, CONTACT_SAY, OTHER_PRICE, creditsSay, earnsOfRef, isContactDetail, priceOf } from "./priceWords";
+import { CONTACT_CONFIRMED_EARN, CONTACT_EARN, CONTACT_PRICE, CONTACT_SAY, OTHER_PRICE, creditsSay, earnsOfRef, isContactDetail, priceOf } from "./priceWords";
 import { contactPriceMoved, sayContactPrice, wasToldContactPrice } from "./contactPriceSeen";
 import { BACKUP_FILE, holdUploads, readMaybeGzip, snapshot } from "./backup";
 import { storageReportCached } from "./storage";
@@ -436,9 +436,10 @@ export interface LedgerEntry {
    * the member added at a company where their own new seat waits to be confirmed (pendingSeats):
    * it earns 0 until then, and is paid when the seat is confirmed (confirmSeat). plan (company
    * opens): opened in full in the trial (delta 0, State.planOpens holds the open), not counted
-   * toward the day's unlock limit; only TRIAL_OPENS_DAILY bounds those.
+   * toward the day's unlock limit; only TRIAL_OPENS_DAILY bounds those. held (fills): an email or phone
+   * Merlin already held elsewhere, saved for 0, so its confirmation pays its adder nothing either (payContactAdder).
    */
-  why?: "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan" | "wrong" | "fixed";
+  why?: "held" | "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan" | "wrong" | "fixed";
   /**
    * A confirmation's credit taken back because the fact was proven wrong (why "wrong", on the
    * reversal), and on the verify row it took back: `back` marks it so it is never taken twice.
@@ -1939,7 +1940,7 @@ async function loadServed(): Promise<State> {
     }
     for (const b of s.benchRates ?? []) if (b.revenue) b.revenue = currentValue("revenue", b.revenue);
     for (const l of peek(s.ledger)) {
-      if (l.delta !== 0 || (l.reason !== "referral" && l.reason !== "confirm")) continue;
+      if (l.delta !== 0 || l.why === "pending" || (l.reason !== "referral" && l.reason !== "confirm")) continue;
       if (!s.held.some((h) => h.memberId === l.memberId && h.ref === l.ref && h.reason === l.reason))
         s.held.push({ memberId: l.memberId, delta: l.reason === "referral" ? REFERRAL_BONUS : 1, reason: l.reason, ref: l.ref, at: l.at });
     }
@@ -4534,7 +4535,7 @@ function waitCosFor(s: State, memberId: string): string[] {
 function pendingFor(s: State, memberId: string): number {
   let n = 0;
   for (const l of linesOf(s, memberId))
-    if (l.memberId === memberId && l.why === "pending" && !l.undone && s.values[l.ref]?.status === "live" && (l.reason === "fill" ? s.values[l.ref].by === memberId : l.reason === "verify" && (s.verifications[l.ref] ?? []).includes(memberId))) n += l.reason === "fill" ? earnsOfRef(l.ref) : 1;
+    if (l.memberId === memberId && l.why === "pending" && !l.undone && s.values[l.ref]?.status === "live" && (l.reason === "fill" || l.reason === "confirm" ? s.values[l.ref].by === memberId : l.reason === "verify" && (s.verifications[l.ref] ?? []).includes(memberId))) n += l.reason === "fill" ? earnsOfRef(l.ref) : 1;
   return n;
 }
 
@@ -4568,7 +4569,57 @@ function confirmSeat(s: State, g: Graph, engId: string, now: string): number {
     }
     n++;
   }
+  // Another member confirmed an email or phone they added there while it waited (payContactAdder): its bonus is due now too.
+  for (const ref of dropWaiting(s, (l) => l.memberId === p.memberId && refCompany(s, g, l.ref) === p.companyId)) {
+    if (s.values[ref]?.status !== "live" || s.values[ref].by !== p.memberId) continue;
+    grant(s, p.memberId, CONTACT_CONFIRMED_EARN, "confirm", ref, now);
+    n++;
+  }
   return n;
+}
+
+/** Take the waiting bonuses for a confirmed email or phone (payContactAdder's 0 rows) that `which` picks off the ledger, and say what they were for. */
+function dropWaiting(s: State, which: (l: LedgerEntry) => boolean): string[] {
+  const at: number[] = [];
+  peek(s.ledger).forEach((l, i) => {
+    if (l.reason === "confirm" && l.why === "pending" && which(l)) at.push(i);
+  });
+  const refs = at.map((i) => peek(s.ledger)[i].ref);
+  for (const i of at.reverse()) s.ledger.splice(i, 1);
+  return refs;
+}
+
+/** Two accounts that count as one person for a bonus: the same member, or a network both have used (the rule the invite bonus refuses by). */
+function sameHands(s: State, a: string, b: string): boolean {
+  if (a === b) return true;
+  const nets = networksOf(s, a);
+  return [...networksOf(s, b)].some((h) => nets.has(h));
+}
+
+/**
+ * The member who added an email or phone earns CONTACT_CONFIRMED_EARN when another member proves the same one blind
+ * (perform "proveContact"; owner decision, Dec 24, 2026: the first such member, where any other fact takes two). Once for
+ * the contact they added, however many confirm it: again only after it was taken back as wrong and they added a right one.
+ * Never on their own proof or that of a second account on their network. Within their daily cap, else held and paid later
+ * (grant), and while their own seat at that company waits to be confirmed it waits with the fact's own credits
+ * (confirmSeat). removeFact takes it back with them.
+ */
+function payContactAdder(s: State, g: Graph, k: string, cur: FieldValue, confirmer: string, now: string): void {
+  if (isSystem(cur.by) || cur.by === STARTER_BY || sameHands(s, cur.by, confirmer)) return;
+  if (s.held.some((h) => h.memberId === cur.by && h.reason === "confirm" && h.ref === k)) return;
+  let paid = false;
+  let alreadyHeld = false;
+  for (const l of linesOf(s, cur.by)) {
+    if (l.memberId !== cur.by || l.ref !== k) continue;
+    if (l.reason === "confirm") paid = true;
+    else if (l.reason === "reversal") paid = false;
+    // Merlin already held it when they added it: it earned nothing, and a confirmation earns nothing more.
+    else if (l.reason === "fill") alreadyHeld = l.why === "held";
+  }
+  if (paid || alreadyHeld) return;
+  const co = refCompany(s, g, k);
+  if (co && (s.pendingSeats ?? []).some((p) => p.memberId === cur.by && p.companyId === co)) s.ledger.push({ memberId: cur.by, delta: 0, reason: "confirm", ref: k, at: now, why: "pending" });
+  else grant(s, cur.by, CONTACT_CONFIRMED_EARN, "confirm", k, now);
 }
 
 const heldFor = (s: State, memberId: string) => s.held.reduce((n, h) => n + (h.memberId === memberId ? h.delta : 0), 0);
@@ -11374,6 +11425,8 @@ export async function perform(
         taken = Math.max(0, paid + back);
         if (taken > 0) s.ledger.push({ memberId: cur.by, delta: -taken, reason: "reversal", ref: k, at: now, ...(why ? { why } : {}) });
         s.held = s.held.filter((h) => !(h.ref === k && (h.reason === "confirm" || (h.reason === "fill" && h.memberId === cur.by))));
+        // A bonus for its confirmation that waits on a seat is never paid (payContactAdder).
+        dropWaiting(s, (l) => l.ref === k);
       }
       refundUnlockers(k);
       // Proven wrong (a review or an admin removed it; never the adder taking it back): every member paid in the last
@@ -11500,7 +11553,7 @@ export async function perform(
       }
       // At a company where the member's own new seat waits to be confirmed: no credit yet, paid when it is (confirmSeat).
       if (!ref.startsWith("bench.") && waitsAt(ref)) {
-        s.ledger.push({ memberId: me.id, delta: 0, reason: "fill", ref, at: now, ...(already ? {} : { why: "pending" as const }) });
+        s.ledger.push({ memberId: me.id, delta: 0, reason: "fill", ref, at: now, why: already ? "held" : "pending" });
         if (!already) pendingNow += earnsOfRef(ref);
         return 0;
       }
@@ -11508,7 +11561,7 @@ export async function perform(
       const worth = earnsOfRef(ref);
       const d = earns ? Math.max(0, Math.min(worth, EARN_CAP - earning(s, me.id, nowMs).earned)) : 0;
       if (d > 0 && d < worth) partPaid = { got: d, of: worth };
-      s.ledger.push({ memberId: me.id, delta: d, reason: "fill", ref, at: now });
+      s.ledger.push({ memberId: me.id, delta: d, reason: "fill", ref, at: now, ...(already ? { why: "held" as const } : {}) });
       return d;
     };
     /**
@@ -13072,9 +13125,8 @@ export async function perform(
               s.ledger.push({ memberId: me.id, delta: paidNow, reason: "verify", ref: k, at: now });
             }
           }
-          // The member who added it earns +1 once two other members confirm it (the confirm rule).
-          if (!isSystem(cur.by) && cur.by !== STARTER_BY && list.length + 1 >= 2 && !peek(s.ledger).some((l) => l.reason === "confirm" && l.ref === k) && !s.held.some((h) => h.reason === "confirm" && h.ref === k))
-            grant(s, cur.by, 1, "confirm", k, now);
+          // The member who added it earns 1 more, once: another member has it too.
+          if (!list.includes(me.id)) payContactAdder(s, g, k, cur, me.id, now);
           const tail = pays ? `${credits(paidNow)}${capNote()}` : isSystem(cur.by) || cur.by === STARTER_BY ? ` ${CONFIRM_SYSTEM_SAY}` : "";
           return { message: `That matches. Their ${what} shows now.${tail}`, cells: [changed("contact", node, field)] };
         }
