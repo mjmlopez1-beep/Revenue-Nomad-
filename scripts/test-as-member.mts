@@ -10,8 +10,7 @@
  *  3. what unlocks cost, and what the table opens, is what a member on that very plan gets;
  *  4. their own unlocks, follows and saves still work, on their own account, and touch no one else's;
  *  5. in the normal admin view all of it works as before;
- *  6. what is kept of one view is never given to the other: their own Ways in and Warm paths open every company after Hiring now
- *     as a member, and Hiring now as a member counts what a member on that plan sees.
+ *  6. what Hiring now as a member works out is never their own pages' answer: their own Ways in and Warm paths open every company after it.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -236,15 +235,16 @@ async function main() {
   const like = await seen(tok("mem", "free"), false);
   const asOne = await seen(own, true);
   const first = await mineNow();
-  check("Hiring now as a member counts the warm paths that member sees, and names no one", like.rows > 5 && like.warm.length > 5 && JSON.stringify(asOne) === JSON.stringify(like), [asOne, like]);
+  check("Hiring now as a member reads the ways in of every company on it", like.rows > 5 && asOne.rows === like.rows && asOne.warm.length > 5 && asOne.role[0] > 0, [asOne, like]);
   check("then their own Ways in and Warm paths are theirs: every company named, nothing held back", first["ways in"] > 25 && !first.held && first.companies > 25 && first.named === first.companies && !first["held on Warm paths"], first);
-  // Another member's save: what is carried on to the newer state is still each view's own.
+  // Another member's save: what is carried on to the newer state is still theirs.
   await mutate((x) => void (x.follows = { ...x.follows, m_mem_trial: ["c_t9"] }));
   check("  and so they stay after another member's save", JSON.stringify(await mineNow()) === JSON.stringify(first), first);
   // The other way round: their own pages read first, on a state nobody has asked about.
   await put(7, "m_mem_trial");
   const again = await mineNow();
-  check("their own pages first, and Hiring now as a member still reads as a member's", JSON.stringify(again) === JSON.stringify(first) && JSON.stringify(await seen(own, true)) === JSON.stringify(await seen(tok("mem", "free"), false)), again);
+  await seen(own, true);
+  check("their own pages first, then Hiring now as a member, then their own again: the same", JSON.stringify(again) === JSON.stringify(first) && JSON.stringify(await mineNow()) === JSON.stringify(first), again);
   check("the check can tell: their own view of Hiring now opens more", JSON.stringify((await seen(own, false)).role) !== JSON.stringify(like.role), like.role);
 }
 

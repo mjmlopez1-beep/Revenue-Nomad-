@@ -6196,11 +6196,6 @@ function asPlain<M extends Member | null>(me: M, asMember: boolean | undefined):
   }
   return p as M;
 }
-/**
- * Whose answer it is, for every answer kept by member that hangs on what they may see: the member's id, and apart from it
- * what an admin reads as a member (asPlain). Kept under one id, the admin's own ways in read as locked after that view.
- */
-export const eyesOf = (m: Member): string => (plainEyes.has(m) ? `${m.id}|m` : m.id);
 /** Who is asking, and whether they are an admin looking as a member (`me` is then the plain member they are without it). */
 function viewerFor(seed: Seed, token: string | null, s: State, askedAsMember: boolean | undefined): { me: Member | null; asMember: boolean } {
   const who = memberByToken(seed, token, s);
@@ -9050,7 +9045,9 @@ export async function memberRecs(token: string | null, opts: { asMember?: boolea
   const prof = s.profiles[me.id] ?? {};
   const ideal = idealFor(seed, s, me.id);
   return {
-    member: me,
+    // The member themselves, never the plain copy an admin reads as a member with (asPlain): what the caller works out for them
+    // is kept under their id, and their own Ways in and Warm paths read it next.
+    member: memberByToken(seed, token, s)!,
     me: { id: me.id, function: prof.function ?? functionOf(me.title), icp: ideal.icp, clients: clientMarks(ideal.clients) },
     base,
     own: mine,
@@ -15547,7 +15544,6 @@ export const tableInternals = {
   leaderPersonId: (companyId: string, name: string) => leaderPersonId(companyId, name),
   wayInFor,
   googleOpened,
-  eyesOf,
   // The committed state's graph is built once and shared, as the views share it (viewGraph); a draft's is its own. Read it, never change it.
   mutate, graph: viewGraph, memberIndex, seatHolder,
   // Facts by record, then field, on a served state (byRecord): read it, never change it.
@@ -16809,7 +16805,7 @@ export async function announceJoin(inviteeId: string): Promise<JoinNews | null> 
   return news;
 }
 
-/** Fractionals has a card for this member that opens by who they are: on Merlin, with a seat of theirs, or a record kept on their card (lib/fractionals.ts recordsFor, keptOf). */
+/** Fractionals has a card for this member that opens by who they are: on Merlin, with a seat of theirs, or a record kept on their card (lib/fractionals.ts recordSteps, keptOf). */
 function hasCard(seed: Seed, s: State, g: Graph, idx: MemberIndex, id: string): boolean {
   return signedIn(s, idx, id) && (personIndex(g, s).groups.some((x) => x.member === id) || [...keptOf(seed, s, g).values()].includes(id));
 }

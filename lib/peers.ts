@@ -94,12 +94,11 @@ function ctxOf(seed: Seed, s: State, me: Member, nowMs: number): Ctx {
   if (!isCommittedState(s)) return ctxBuild(seed, s, me, nowMs);
   let per = ctxMemo.get(s);
   if (!per) ctxMemo.set(s, (per = new Map()));
-  const who = T.eyesOf(me);
-  const hit = per.get(who);
+  const hit = per.get(me.id);
   if (hit && hit.seed === seed && hit.me.id === me.id) return hit.nowMs === nowMs ? hit : { ...hit, nowMs };
   const x = ctxBuild(seed, s, me, nowMs);
   if (per.size >= PER_STATE) per.clear();
-  per.set(who, x);
+  per.set(me.id, x);
   return x;
 }
 const recsMemo = new WeakMap<State, Map<string, ReturnType<typeof fractionalRecords>>>();
@@ -107,7 +106,7 @@ function recsOf(seed: Seed, s: State, me: Member, nowMs: number): ReturnType<typ
   if (!isCommittedState(s)) return fractionalRecords(seed, s, me, nowMs);
   let per = recsMemo.get(s);
   if (!per) recsMemo.set(s, (per = new Map()));
-  const k = `${T.eyesOf(me)}:${Math.floor(nowMs / 60_000)}`;
+  const k = `${me.id}:${Math.floor(nowMs / 60_000)}`;
   let r = per.get(k);
   if (!r) {
     if (per.size >= PER_STATE) per.clear();

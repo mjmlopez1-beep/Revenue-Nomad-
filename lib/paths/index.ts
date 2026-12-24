@@ -700,18 +700,16 @@ export async function foundReady(seed: Seed, s: State, m: Member, nowMs = Date.n
   if (!all && !hasSources(s, m.id)) return;
   let per = finding.get(s);
   if (!per) finding.set(s, (per = new Map()));
-  const who = T.eyesOf(m);
-  const on = per.get(who);
+  const on = per.get(m.id);
   if (on) return void (await on);
-  const run = runSliced(foundSteps(seed, s, m, nowMs, true), "found").finally(() => per!.delete(who));
-  per.set(who, run);
+  const run = runSliced(foundSteps(seed, s, m, nowMs, true), "found").finally(() => per!.delete(m.id));
+  per.set(m.id, run);
   await run;
   // Counted for the log from what this read worked out (gaps.ts), after the page: nothing waits for it.
   void import("./gaps").then((g) => g.noteGaps(seed, s, m, nowMs)).catch(() => undefined);
 }
 
-/** By whose eyes it was read (lib/table.ts eyesOf): what is locked for them hangs on it. */
-const foundKey = (m: Member, nowMs: number, google: boolean, hide = lockedMatchesHidden()) => `${T.eyesOf(m)}:${new Date(nowMs).toISOString().slice(0, 10)}:${networkOn() ? (google ? "g" : "n") : "-"}:${hide ? "h" : "s"}`;
+const foundKey = (m: Member, nowMs: number, google: boolean, hide = lockedMatchesHidden()) => `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}:${networkOn() ? (google ? "g" : "n") : "-"}:${hide ? "h" : "s"}`;
 /** The member's ways in when they were worked out on this very state, else null: nothing is worked out. */
 export const foundOn = (s: State, m: Member, nowMs = Date.now()): Found | null => found.get(s, foundKey(m, nowMs, true)) ?? null;
 

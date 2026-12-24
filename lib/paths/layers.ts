@@ -164,11 +164,9 @@ export function useLayersBlind(blind: ReadonlySet<string>): void {
 }
 let layersCarried = 0;
 export const layersCarriedCount = () => layersCarried;
-/** One member's day, by whose eyes it was read (lib/table.ts eyesOf): the layers are made of their ways in. */
-const dayKey = (m: Member, nowMs: number) => `${T.eyesOf(m)}:${new Date(nowMs).toISOString().slice(0, 10)}`;
 /** The member's layers if they are kept (for this state, or carried to it): null means the next read works them out. */
 export function warmLayersKept(seed: Seed, s: State, m: Member, nowMs: number): WarmLayers | null {
-  const day = dayKey(m, nowMs);
+  const day = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}`;
   const hit = memo.get(s)?.get(day);
   if (hit) return hit;
   const was = layersBlind && committedVersion(s) !== null ? layersCarry.get(carryKey(day)) : undefined;
@@ -191,7 +189,7 @@ export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()
   if (hit) return hit;
   let per = memo.get(s);
   if (!per) memo.set(s, (per = new Room(null, 500, 8)));
-  const mk = dayKey(m, nowMs);
+  const mk = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}`;
   // Nobody of their own and no connection: no warm path, known without their ways in.
   if (noWarmPath(seed, s, m)) {
     const none: WarmLayers = { cos: new Map(), counts: { ...NO_LAYERS }, links: new Map(), sightFrom: [], partial: false };
