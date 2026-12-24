@@ -121,7 +121,7 @@ export function runWebsites(o: RunOpts = {}): Promise<WebsitesRunSummary> {
       websitesProgress.running = false;
       flight.__merlinWebsitesFlight = null;
     }
-  }, (r) => ({ done: r.done, failed: r.failed }), () => ({ done: websitesProgress.run?.done ?? 0, failed: websitesProgress.run?.failed ?? 0 }), { keep: !o.dry });
+  }, (r) => ({ done: r.done, failed: r.failed, read: r.done - r.failed, got: r.found }), () => ({ done: websitesProgress.run?.done ?? 0, failed: websitesProgress.run?.failed ?? 0 }), { keep: !o.dry });
   return flight.__merlinWebsitesFlight;
 }
 

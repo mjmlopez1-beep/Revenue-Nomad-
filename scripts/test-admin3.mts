@@ -293,6 +293,34 @@ try {
     check("the links on Data go to controls that are there", [...src("app/post/admin3/Data3.tsx").matchAll(/href="#\/c\/(\w+)"|to: "(\w+)"/g)].every((m) => items.some((y) => y.key === (m[1] ?? m[2]))));
   }
 
+  /* What each run came to */
+  {
+    const O = await import("../lib/jobOutcome");
+    const JB = await import("../lib/jobs");
+    const f = (o: object) => ({ at: ago(1), read: 40, tried: 50, failed: 0, got: 3, ...o });
+    const says = (job: string, o: object) => O.outcomeOf(job as never, f(o)).said;
+    check("a run says what it read and what came of it", says("scan", { read: 5210, tried: 5210, got: 37 }) === "Read 5,210 job boards. 37 new roles." && says("funding", { read: 1, tried: 1, got: 0 }) === "Read 1 filing. Found nothing new." && says("radar", { got: 1 }) === "Sent to 1 person." && says("about", { read: 0, tried: 0, got: 0 }) === "Had nothing to read.");
+    check("some boards that did not answer are said", says("scan", { read: 11, tried: 13, failed: 2, got: 1 }) === "Read 11 of 13 job boards. 1 new role.");
+    const cut = O.outcomeOf("leaders" as never, f({ cut: true, read: null, tried: 90, of: 200 }));
+    const no = O.outcomeOf("funding" as never, f({ read: 0, tried: 0, got: 0, stopped: "SEC refused the request (403) for /Archives/x; the run stopped" }));
+    check("a failed run says why, then what it still managed, never the raw error", cut.failed && cut.said === "Merlin restarted during the run. Still checked 90 of 200 companies." && no.failed && no.said === "The SEC site turned Merlin away. Nothing was read." && says("about", { stopped: "error: boom at 10.0.0.1" }) === "Merlin hit an error. Still read 40 companies.", { cut, no });
+    check("a run of before the counts were kept says only what it went through", says("about", { read: null, got: null }) === "Checked 50 companies.");
+    const s0 = structuredClone(full) as S;
+    const rec = (id: string, days: number, o: object = {}) => ({ id, job: "about", where: "web", startedAt: ago(days), endedAt: ago(days), done: 9, failed: 0, pages: 0, paidCalls: 0, paidCredits: 0, paidUsd: 0, ...o });
+    Object.assign(s0, {
+      about: { companies: {}, lastRun: { startedAt: new Date(NOW - DAY + 40).toISOString(), endedAt: ago(1), total: 9, done: 9, filled: 2, unchanged: 5, skipped: 1, failed: 1 } },
+      jobRuns: [rec("a", 7, { endedAt: null }), rec("b", 6), rec("c", 5, { read: 8, got: 0 }), rec("d", 4), rec("e", 3), rec("f", 2), rec("g", 1), { ...rec("h", 0.1), job: "leaders" }],
+    });
+    const runs = JB.runsOf(s0, "about", false);
+    check("the last five runs, newest first, the last one once", runs.length === 5 && runs[0].said === "Read 7 companies. 2 About texts added." && runs[3].said === "Checked 9 companies." && runs.every((x, i) => !i || x.at < runs[i - 1].at), runs);
+    check("a run going now is not told as one that ended", JB.runsOf({ ...s0, about: undefined, jobRuns: [rec("a", 2), rec("b", 0, { endedAt: null })] } as never, "about", true).length === 1 && JB.runsOf({ ...s0, about: undefined, jobRuns: [rec("a", 2), rec("b", 0, { endedAt: null })] } as never, "about", false)[0].failed);
+    check("a job with nothing on file has no outcome", JB.runsOf({ ...s0, funding: undefined, jobRuns: [] } as never, "funding", false).length === 0);
+    const { noteJobRun } = await import("../lib/worker/runs");
+    await noteJobRun("scan", ago(0), { done: 13, failed: 1, read: 12, got: 4 });
+    const kept = (await t.loadState()).jobRuns?.filter((r) => r.job === "scan").pop();
+    check("the scan, Crystal Ball and the portfolio reader keep each run from now on", kept?.got === 4 && kept.read === 12 && !!kept.endedAt && ["lib/table.ts", "lib/radar/index.ts", "lib/investors/run.ts"].every((x) => /noteJobRun\(/.test(src(x))), kept);
+  }
+
   /* New York's days */
   const NY = await import("../lib/nyTime");
   const wall = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });

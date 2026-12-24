@@ -16989,7 +16989,12 @@ export function runScan(
           `closed ${result.closed} (${result.postingClosed ?? 0} by the posting check of ${posting?.roles ?? 0} roles, ${posting?.fetches ?? 0} fetches), merged ${result.merged ?? 0}, reopened ${result.reopened}, removed ${result.removed ?? 0} (${result.removedBelowBar ?? 0} below Director outside GTM), left out below Director ${result.belowBar ?? 0}, companies added ${result.companiesAdded}, left for a later run ${result.overCap ?? 0}, ` +
           `unlocks paid back ${result.refunded ?? 0}, emails ${digests}, ${((Date.now() - t0) / 1000).toFixed(1)}s`,
       );
+      const read = found.sources.length - failed;
+      await import("./worker/runs").then((m) => m.noteJobRun("scan", result.at, { done: found.sources.length, failed, read, got: result.opened }));
       return { result, sources: found.sources, digests };
+    } catch (e) {
+      await import("./worker/runs").then((m) => m.noteJobRun("scan", new Date(t0).toISOString(), { done: 0, failed: 0, read: 0, stopped: "error" })).catch(() => undefined);
+      throw e;
     } finally {
       scanFlight = null;
     }

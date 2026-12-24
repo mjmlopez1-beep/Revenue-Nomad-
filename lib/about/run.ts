@@ -396,7 +396,7 @@ export function runAbout(o: RunOpts = {}): Promise<AboutRunSummary> {
       aboutProgress.running = false;
       flight.__merlinAboutFlight = null;
     }
-  }, (r) => ({ done: r.done, failed: r.failed }), () => ({ done: aboutProgress.run?.done ?? 0, failed: aboutProgress.run?.failed ?? 0 }));
+  }, (r) => ({ done: r.done, failed: r.failed, read: r.filled + r.unchanged, got: r.filled }), () => ({ done: aboutProgress.run?.done ?? 0, failed: aboutProgress.run?.failed ?? 0 }));
   return flight.__merlinAboutFlight;
 }
 

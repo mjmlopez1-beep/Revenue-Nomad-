@@ -14,6 +14,9 @@ export interface JobRunRecord {
   /** Items done (companies read, filings read, people tried), and those that failed. */
   done: number;
   failed: number;
+  /** Items truly read, and what came of them (new roles, leaders found, people sent to): lib/jobOutcome.ts. Kept since Dec 24, 2026. */
+  read?: number;
+  got?: number;
   /** HTTP requests the run made (pages, robots.txt, sitemaps, filings). */
   pages: number;
   paidCalls: number;
