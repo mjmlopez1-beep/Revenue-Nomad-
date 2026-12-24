@@ -29,6 +29,7 @@ import { createHmac } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { STARTER_BY, starterPersonId } from "../lib/starter/types";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 let passed = 0;
@@ -172,6 +173,8 @@ writeFileSync(seedPath, JSON.stringify(seed));
 const HOLDER_NAMES = [...Object.values(P), ...LARKS];
 const leaks = (text: string, names: string[] = HOLDER_NAMES) => names.filter((n) => text.includes(n));
 
+/** The address Merlin holds for the person on each of these seats. */
+const HELD: Record<string, string> = { e_pt_pella: "pella-pt@example.com", e_pt_pella2: "pella-pt@example.com", e_pt_quinn: "quinn-pt@example.com", ...Object.fromEntries(LARKS.map((_, k) => [`e_pt_lark${k}`, `lark${k}-pt@example.com`])) };
 /** The state every server starts from: who has signed in, and members' answers to "Which fractional usually gets hired before you?" (contract 3). */
 function startState(dataDir: string) {
   mkdirSync(dataDir, { recursive: true });
@@ -188,7 +191,9 @@ function startState(dataDir: string) {
     profiles[`sm_am${i}`] = { onboarded: true, function: "Marketing", before: ["Sales"] };
   });
   // Vera unlocked Alpha Partner Co before (every company is locked for a member until they unlock it or know it; who held a seat opens after it).
-  writeFileSync(path.join(dataDir, "intel.json"), JSON.stringify({ ledger: [], values: {}, unlocks: { "c_alpha.identity": [seedMembers[0].id] }, verifications: {}, seen, profiles }));
+  // The address Merlin holds for each invited fractional (HELD): the link it emails them there carries a mark, and only that claims at once.
+  const values = Object.fromEntries(Object.entries(HELD).map(([id, value]) => [`${starterPersonId(id)}.email`, { value, by: STARTER_BY, at, status: "live" }]));
+  writeFileSync(path.join(dataDir, "intel.json"), JSON.stringify({ ledger: [], values, unlocks: { "c_alpha.identity": [seedMembers[0].id] }, verifications: {}, seen, profiles }));
 }
 
 /* ---------- 2. in process ---------- */
@@ -405,10 +410,11 @@ async function join(name: string, email: string, headers: Record<string, string>
   if (!token) throw new Error(`join failed: ${r.status} ${r.text.slice(0, 200)}`);
   return new Who(token, ip);
 }
-/** Join through a seat's claim link with an invite code (the claim page's "Claim it, join free"). */
+/** Join through a seat's claim link with an invite code (the claim page's "Claim it, join free"), as Merlin emailed it when it holds their address. */
 async function joinByLink(t: string, name: string, email: string, ref: string | null) {
   const ip = `10.83.${Math.floor(++joinN / 200)}.${joinN % 200}`;
-  const r = await call("POST", "/api/table/names", { ip, body: { op: "join", t, name, email, ...(ref ? { ref } : {}) } });
+  const seat = Object.keys(HELD).find((id) => claimTok(id) === t && HELD[id] === email);
+  const r = await call("POST", "/api/table/names", { ip, body: { op: "join", t, name, email, ...(ref ? { ref } : {}), ...(seat ? { pk: T.tableInternals.claimMailKey(seat, email) } : {}) } });
   const token = cookieOf(r);
   return { r, who: token ? new Who(token, ip) : null };
 }
@@ -502,7 +508,7 @@ if (up) {
   await unlock(jo, "e_pt_pella2");
   await invite(jo, "e_pt_pella2", "Hi Pella, Jo here.");
   const jo0 = await jo.credits();
-  r = await pella.names({ op: "claim", t: claimTok("e_pt_pella2"), ref: (await jo.view()).me.inviteCode });
+  r = await pella.names({ op: "claim", t: claimTok("e_pt_pella2"), ref: (await jo.view()).me.inviteCode, pk: T.tableInternals.claimMailKey("e_pt_pella2", HELD.e_pt_pella2) });
   check("a second invite connects them too", r.status === 200 && /Jo invited you/.test(r.json?.message ?? "") && (await pella.messages()).conversations.length === 2, r.json);
   check("but the bonus is once per invitee", !/credits/.test(r.json?.message ?? "") && (await pella.credits()) === 35 && (await jo.credits()) === jo0, r.json?.message);
 
@@ -515,7 +521,7 @@ if (up) {
   await unlock(quinn, "e_pt_quinn");
   await invite(quinn, "e_pt_quinn", "Hi Quinn");
   const quinnCode = (await quinn.view()).me.inviteCode;
-  r = await quinn.names({ op: "claim", t: claimTok("e_pt_quinn"), ref: quinnCode });
+  r = await quinn.names({ op: "claim", t: claimTok("e_pt_quinn"), ref: quinnCode, pk: T.tableInternals.claimMailKey("e_pt_quinn", HELD.e_pt_quinn) });
   // (The company was her free company of the day, and who held the seat is free there now: nothing cost a credit.)
   check("a self-invite claims the seat but connects nobody and pays nothing", r.status === 200 && /It's yours/.test(r.json?.message ?? "") && !/conversation|credits/.test(r.json?.message ?? "") && (await quinn.credits()) === 25 && (await quinn.messages()).conversations.length === 0, r.json);
 

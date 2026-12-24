@@ -67,7 +67,8 @@ writeFileSync(
   path.join(dir, "intel.json"),
   JSON.stringify({
     ledger: limPaid,
-    values: {},
+    // The address Merlin holds for Cora: the claim link it emails them there carries a mark, which claims at once.
+    values: { "p_starter_e_claim_cora.email": { value: "cora.claimer@example.com", by: "starter", at: new Date().toISOString(), status: "live" } },
     // Ivy unlocked Claimpoint Systems before (every company is locked for a member until they unlock it or know it), where she invited Cora to connect.
     unlocks: { "c_claim.identity": ["mem_ivy"] },
     seen: { mem_ivy: at0, mem_lim: at0 },
@@ -252,7 +253,7 @@ async function main() {
   nextWindow();
   const before = toIvy().length;
   const cora = await t.joinMember("Cora Claimer", "cora.claimer@example.com", ivyCode, "10.40.6.1");
-  const claimed = await t.claimByToken(cora.token, claimTok("e_claim_cora"), "https://post.example.com", ivyCode);
+  const claimed = await t.claimByToken(cora.token, claimTok("e_claim_cora"), "https://post.example.com", ivyCode, t.tableInternals.claimMailKey("e_claim_cora", "cora.claimer@example.com"));
   await settle();
   const afterClaim = toIvy().slice(before);
   check("the claim connects them, and Invite to connect tells the inviter", !claimed.waiting && afterClaim.length === 1 && slackText(afterClaim[0]).includes("Cora claimed their seat at Claimpoint Systems through your invite"), afterClaim.map(slackText));

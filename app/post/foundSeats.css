@@ -10,7 +10,7 @@
 }
 .fs-h {
   margin-top: 8px;
-  font-size: var(--m-fs-20, 20px);
+  font-size: var(--m-fs-20);
   line-height: 28px;
   font-weight: 700;
   letter-spacing: -0.01em;

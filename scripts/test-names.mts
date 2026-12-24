@@ -429,6 +429,10 @@ const companyOf = (v: { companies: Co[] }, pub: string) => pubCo.get(pub) ?? COM
 const credits = async (w: Who) => (await w.view()).me.credits as number;
 
 const httpDir = path.join(dir, "http");
+// The address Merlin holds for one named person: the claim link it emails them there carries a mark (claimMailKey), which claims at once.
+const ZELDA = "zelda-names@example.com";
+mkdirSync(httpDir, { recursive: true });
+writeFileSync(path.join(httpDir, "intel.json"), JSON.stringify({ ledger: [], values: { [`p_starter_${seat("fx-a1")[1]}.email`]: { value: ZELDA, by: "starter", at: new Date().toISOString(), status: "live" } }, unlocks: {} }));
 const up = await startServer(httpDir);
 check("server starts", up, log.slice(-400));
 if (up) {
@@ -473,7 +477,7 @@ if (up) {
   let page = await call("GET", `/claim/${zTok}`);
   check("the claim page opens signed out, with the seat and no name", page.status === 200 && /Is this your seat\?/.test(page.text) && /Fractional VP Sales at Alpha Fixture Co since Apr 2025/.test(page.text) && !leaksIn(page.text).length, leaksIn(page.text));
   const annCode = (await ann.view()).me.inviteCode as string;
-  r = await call("POST", "/api/table/names", { ip: "10.70.0.1", body: { op: "join", t: zTok, name: P.zelda, email: "zelda-names@example.com", ref: annCode } });
+  r = await call("POST", "/api/table/names", { ip: "10.70.0.1", body: { op: "join", t: zTok, name: P.zelda, email: ZELDA, ref: annCode, pk: T.tableInternals.claimMailKey(seat("fx-a1")[1], ZELDA) } });
   const zTokCookie = cookieOf(r);
   check("joining through the claim link signs in and claims the seat", r.status === 200 && r.json?.claimed === true && !!zTokCookie, r.json);
   check("a matching name is verified by the claim", /matches the one on file, so it's verified/.test(r.json?.message ?? ""), r.json?.message);
