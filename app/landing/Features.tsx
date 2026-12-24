@@ -101,7 +101,7 @@ function WayInVisual() {
               Jordan Example <span className="lp-v-quiet">Not on Merlin yet</span>
             </span>
           </div>
-          <span className="lp-v-btn">Invite to connect</span>
+          <span className="lp-v-btn">Invite</span>
         </div>
         <div className="lp-v-way-row">
           <div className="lp-v-main">
@@ -377,7 +377,7 @@ export function features(live: Live = OFF): Feature[] {
       art: <FeatTrail />,
       corner: <Sun className="lp-feat-corner lp-feat-sun" />,
       visual: <WayInVisual />,
-      alt: "A company's record with Your way in: two past seat holders with Message and Invite to connect, someone in your contacts who started there with Draft a note, and the CEO who hired them behind a 1 credit unlock.",
+      alt: "A company's record with Your way in: two past seat holders with Message and Invite, someone in your contacts who started there with Draft a note, and the CEO who hired them behind a 1 credit unlock.",
     },
     {
       key: "rates",

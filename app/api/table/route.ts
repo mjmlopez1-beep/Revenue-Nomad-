@@ -297,13 +297,14 @@ async function builtView(token: string | null, enc: Enc | null, asMember = false
     const startedAt = Date.now();
     if (stitched) {
       // The blocks every member's table shares are compressed once (lib/viewGzip.ts): nothing left to compress here.
-      const view = sealStats(await buildView(token, { asMember, sharedCodes: true }));
+      const view = sealStats(await buildView(token, { asMember, sharedCodes: true, metrics: false }));
       const t1 = performance.now();
       const z = await packedViewGzip(view, stitched);
       return { stitched, body: z.body, packed: new Map([[stitched as Enc, Promise.resolve(z.body)]]), version: view.version ?? "", ver: commitOf(view.version ?? ""), startedAt, etag: z.etag, timing: { queue: t0 - asked, assembly: t1 - t0, serialize: performance.now() - t1, compress: 0 } };
     }
     // Never the sizes of the whole of Merlin to a member (sealStats, owner decision 2026-12-13).
-    const view = sealStats(takeFirst(viewKey(token, asMember)) ?? (await buildView(token, { asMember })));
+    // An admin's Pilot metrics come with their own page (GET /api/admin/metrics), never with the table a page asks for (packed).
+    const view = sealStats((packed ? takeFirst(viewKey(token, asMember)) : null) ?? (await buildView(token, { asMember, metrics: !packed })));
     const t1 = performance.now();
     // Packed: each company's bytes are kept with its record, and most records are shared between members (lib/viewBytes.ts):
     // the answer is those bytes end to end and its tag a hash of their hashes, the text packedViewJson writes.
@@ -1093,6 +1094,8 @@ export const POST = guarded(async (req: NextRequest) => {
     return sendJson(req, { ...out, ...patch, me: { ...patch.me, ...out.me } });
   } catch (e) {
     if (e instanceof AdminOnlyError) return err(e.message, 403);
+    // An invite to someone who is a member already (lib/grow.ts OnMerlinError): refused, with where the member stands with them.
+    if (e instanceof ActionError && "member" in e) return NextResponse.json({ error: e.message, member: e.member }, { status: 400 });
     if (e instanceof ActionError) return err(e.message);
     throw e;
   }

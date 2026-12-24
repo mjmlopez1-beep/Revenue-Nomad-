@@ -147,18 +147,21 @@ export interface DayPerson {
   head: string;
   /** "You have no warm path there yet." */
   sub: string | null;
-  /** Companies named in the first message: only ones the member sees by name. */
-  shared: string[];
+  /** The member asked them already, and no yes yet: "Request sent". A "Not now" reads the same. */
+  asked?: true;
 }
-/** Someone who joined from the member's invite, or wrote to connect. */
+/** Someone who joined from the member's invite, or wrote to them, or asks to connect. */
 export interface DayJoin {
   key: string;
   id: string;
   name: string;
   first: string;
-  kind: "accepted" | "asks";
+  /** accepted: joined from their invite. asks: wrote to them. request: tapped Connect, and waits for a yes. */
+  kind: "accepted" | "asks" | "request";
   /** "Fractional CMO · Yesterday" */
   sub: string;
+  /** asks: the chat they wrote in, for Message to open. */
+  chat?: string;
 }
 export interface DayPod {
   who: { id: string; name: string; first: string; fn: string }[];
@@ -335,8 +338,11 @@ export const signalsButton = (m: HomeDay["market"]): string | null => (!m.week ?
 export const networkHead = (n: number) => `${n0(n)} ${n === 1 ? "fractional" : "fractionals"} to connect with this week.`;
 export function joinsHead(xs: readonly Pick<DayJoin, "kind">[]): string {
   const yes = xs.filter((x) => x.kind === "accepted").length;
-  const asks = xs.length - yes;
-  return yes ? `${n0(yes)} ${yes === 1 ? "person" : "people"} accepted your invite.` : `${n0(asks)} ${asks === 1 ? "fractional wants" : "fractionals want"} to connect.`;
+  const wants = xs.filter((x) => x.kind === "request").length;
+  const wrote = xs.length - yes - wants;
+  // Someone waiting for a yes leads, then who took the invite, then who wrote.
+  if (!wants && !yes) return `${n0(wrote)} ${wrote === 1 ? "fractional" : "fractionals"} wrote to you.`;
+  return !wants ? `${n0(yes)} ${yes === 1 ? "person" : "people"} accepted your invite.` : `${n0(wants)} ${wants === 1 ? "fractional wants" : "fractionals want"} to connect.`;
 }
 export const podTitle = (p: Pick<DayPod, "who">) => `You, ${p.who.map((x) => x.first).join(" and ")} would make a good pod.`;
 /** "While you were away: 2 replies, 5 new companies." Only what is not zero; null when nothing changed. */

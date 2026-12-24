@@ -502,7 +502,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    */
   const [deepRadar] = useState(() => place0.p === "radar" && !!place0.c && start !== "seats" && view.companies.some((c) => c.id === place0.c));
   const [page, setPageRaw] = useState<Page>(() =>
-    pageFor(start === "seats" ? "seats" : deepRadar ? "table" : place0.p === "metrics" && !view.admin ? "table" : place0.p ?? (place0.home ? "today" : "table"), !!me.ui2),
+    pageFor(start === "seats" ? "seats" : deepRadar ? "table" : place0.p === "metrics" && !me.admin ? "table" : place0.p ?? (place0.home ? "today" : "table"), !!me.ui2),
   );
   /** The new look is on (Me.ui2, RN_UI2): its shell, and old pages open their new home. */
   const ui2 = !!me.ui2;
@@ -1112,7 +1112,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (waiting) return;
     const w = window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number };
     // With the new design, its pages' code too: a sidebar click then shows the page, not the loading drawing.
-    const go = () => (preloadLater(!!view.admin), preloadUi2Once(), ui3 && void import("./ui3/pages").then((m) => m.preloadUi3(), () => null));
+    const go = () => (preloadLater(!!me.admin), preloadUi2Once(), ui3 && void import("./ui3/pages").then((m) => m.preloadUi3(), () => null));
     const t = setTimeout(() => (w.requestIdleCallback ? w.requestIdleCallback(go, { timeout: 3000 }) : go()), 1200);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1328,7 +1328,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       setTabPicked((t) => (t === "hiring" || t === "following" ? "all" : t));
       return setPage("table");
     }
-    setPage(p === "metrics" && !view.admin ? "table" : p);
+    setPage(p === "metrics" && !me.admin ? "table" : p);
   });
   // Your way into a company, from Home's move, a pipeline card or a record (network/useWays.ts openWay).
   useEffect(() => {
@@ -1752,7 +1752,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     } else if (d === depth && d === 1 && !overlayOpen) {
       // Back or Forward from one page or record to another, both above the table (the sidebar's entries).
       const x = readPlace(me);
-      const p = x.p && (x.p !== "metrics" || view.admin) ? x.p : null;
+      const p = x.p && (x.p !== "metrics" || me.admin) ? x.p : null;
       // Proposals moving between its list and Contracts (its own screens): the rail's item follows the address.
       if (p === "proposals" && page === "proposals") setAddrTick((n) => n + 1);
       if (p && (p !== page || (p === "peers" && !!x.pt !== peersAll))) {
@@ -1767,7 +1767,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     } else if (d > depth) {
       // Forward onto a record or a page.
       const x = readPlace(me);
-      if (x.p && (x.p !== "metrics" || view.admin)) {
+      if (x.p && (x.p !== "metrics" || me.admin)) {
         setDrawer(null);
         if (x.p === "radar") setSigDay(x.sig, x.range ?? null);
         if (x.p === "peers") setPeersAll(!!x.pt);
@@ -1941,8 +1941,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
 
   // Pilot metrics are for admins: without the admin block there is nothing to show.
   useEffect(() => {
-    if (page === "metrics" && !view.admin) setPage("table");
-  }, [page, view.admin]);
+    if (page === "metrics" && !me.admin) setPage("table");
+  }, [page, me.admin]);
 
   // Closing overlays that no longer fit the layout.
   useEffect(() => {
@@ -2832,7 +2832,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       following: tableHref("companies", "following"),
       page: pageHref,
     },
-    admin: !!me.admin && !!view.admin,
+    admin: !!me.admin,
     plan: me.plan,
     soon: me.soon?.keys,
     network: !!network,
@@ -2878,7 +2878,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     }
     if (k === "radar") setSigDay(null);
     if (k === "peers") setPeersAll(false);
-    if (it.page && it.page !== "table" && (it.page !== "metrics" || view.admin)) setPage(it.page);
+    if (it.page && it.page !== "table" && (it.page !== "metrics" || me.admin)) setPage(it.page);
   });
 
   /* ----- Home's pieces ----- */
@@ -3315,7 +3315,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       // A page's own address, the same from every page (the table's list, view and filters stay out of it): People, Seats and Hiring now link to Crystal Ball as Home does.
       page: (x) => (x === "proposals" ? proposalsHref(false) : pageOnlyHref(x as Page)),
     },
-    admin: !!me.admin && !!view.admin,
+    admin: !!me.admin,
     close: closeOn,
     soon: me.soon?.keys,
     closeHidden: !!me.closeHidden,
@@ -3380,7 +3380,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (k === "radar") setSigDay(null);
     if (k === "fractionals") setPeersAll(false);
     if (k === "warm") setWayCo(null);
-    if (it.page !== "table" && (it.page !== "metrics" || view.admin)) setPage(it.page as Page);
+    if (it.page !== "table" && (it.page !== "metrics" || me.admin)) setPage(it.page as Page);
   });
   /** The header's place: Home / the list / the view on screen, or Home / the page. */
   /** The top bar's search results are on screen (resultsShown, below, once the record is known). */
@@ -3533,9 +3533,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /** Pages and actions the top bar's search finds ("settings", "invite"): the rail's places, in the design's own names. */
   const searchPages = useMemo(
     // My Network is part of Warm Paths in the new design (owner, 2026-12-11): search finds Warm Paths once.
-    () => nav2.filter((it) => !it.gated && (!it.admin || view.admin) && !(ui3 && it.key === "network")).map((it) => ({ key: it.key, label: ui3 && UI3_LABEL[it.key] ? UI3_LABEL[it.key] : it.label })),
+    () => nav2.filter((it) => !it.gated && (!it.admin || me.admin) && !(ui3 && it.key === "network")).map((it) => ({ key: it.key, label: ui3 && UI3_LABEL[it.key] ? UI3_LABEL[it.key] : it.label })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [nav2.map((it) => `${it.key}:${it.label}:${it.gated ? 1 : 0}`).join(","), ui3, view.admin],
+    [nav2.map((it) => `${it.key}:${it.label}:${it.gated ? 1 : 0}`).join(","), ui3, me.admin],
   );
   const openSearchPage = useStable((key: string) => {
     if (key === "act:add") return openAdd({ mode: "company" });

@@ -1269,6 +1269,8 @@ export interface ScanSummary {
 }
 
 export interface AdminStats {
+  /** The new admin pages show (RN_ADMIN3, app/post/admin3). Left out: the portal as it was. */
+  v3?: true;
   /** Request beta access on the Coming soon pages (lib/soon.ts): members on each product's waitlist, counts only. */
   beta?: Record<import("./soon").SoonKey, number>;
   /** Who asked, per product, newest first: name, email and when (ISO). Admin only. */
@@ -1819,6 +1821,11 @@ export type Action =
   | { type: "grow.invite"; who?: string; email?: string; name?: string; how?: "send" | "copy" | "linkedin" | "gmail"; note?: string }
   | { type: "grow.inviteMany"; ids: string[] | "all" }
   | { type: "grow.offerSeen" }
+  /** "Wrong email?" on an invite just sent to a typed address: `id` is that invite, `email` the right one. */
+  | { type: "grow.fix"; id: string; email: string }
+  /** Connect with a member (a public id), on Merlin only: a request they answer on Home. connectNo is their "Not now". */
+  | { type: "grow.connect"; member: string }
+  | { type: "grow.connectNo"; member: string }
   | { type: "peer.pass"; companyId: string; memberId: string; note?: string; /** PMF F4: share the member's way in. */ way?: boolean; roleId?: string | null; from?: "crystal" | "role" | "record" | "deal" | "connector" }
   | { type: "peer.answer"; id: string; take: boolean; /** "Not for me": the reason picked (lib/peersCore.ts DECLINE_WHYS). */ why?: string }
   | { type: "peer.mute"; memberId: string; on: boolean }

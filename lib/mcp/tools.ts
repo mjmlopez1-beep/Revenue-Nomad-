@@ -367,7 +367,7 @@ export function reachOf(e: EngagementRec, i: CoInfo, mv: MemberView, base = publ
   if (e.invite) {
     const link = `${base}${e.invite.path}`;
     return {
-      next_step: "Invite to connect",
+      next_step: `Invite ${first}`,
       how: `${first} isn't on Merlin yet. Send them this note with the link. When they claim their seat through it, a conversation opens between you on Merlin, and if they're new to Merlin you both get ${REFERRAL_BONUS} credits.`,
       invite_link: link,
       suggested_note: inviteNote({ ...words, icp: me?.icp ?? null, link }),
@@ -1897,7 +1897,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
                         ? "A hello to the fractional who holds the seat now (sent on Merlin, or by email): never a request for an introduction"
                         : "A first message to the fractional who held the seat (sent on Merlin, or by email)"
                       : facts.kind === "holderInvite"
-                        ? "An invite to connect, with the seat's claim link"
+                        ? "An invite to Merlin, with the seat's claim link"
                         : "A reply to the open role",
               facts: {
                 company: facts.company,

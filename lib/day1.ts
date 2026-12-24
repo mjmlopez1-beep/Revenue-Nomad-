@@ -55,10 +55,12 @@ export interface InviteLike {
   queued?: boolean;
   /** The member sends it themselves: no address Merlin can count. */
   self?: boolean;
+  /** "Wrong email?": it was not this person's, so it is nobody's invite. */
+  wrong?: boolean;
 }
 /** Distinct addresses this member invited from their own network list, sent or queued. */
 export function listInvites(invites: readonly InviteLike[], memberId: string): number {
-  return new Set(invites.filter((x) => x.by === memberId && x.src === "contacts" && !x.self && (!!x.sent || !!x.queued)).map((x) => x.to)).size;
+  return new Set(invites.filter((x) => x.by === memberId && x.src === "contacts" && !x.self && !x.wrong && (!!x.sent || !!x.queued)).map((x) => x.to)).size;
 }
 /** The 10 credits are due now: 5 or more distinct list addresses, and never paid before. */
 export const inviteBonusDue = (invites: readonly InviteLike[], memberId: string, paidBefore: boolean) => !paidBefore && listInvites(invites, memberId) >= INVITE_BONUS_MIN;

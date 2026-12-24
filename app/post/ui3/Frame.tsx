@@ -21,8 +21,16 @@ import { Ui3GearMenu, Ui3More, Ui3MobileTop, Ui3Nav, Ui3TabBar, Ui3Top, useUi3Gr
 import nextDynamic from "next/dynamic";
 import type { Ui3PageKey } from "./pages";
 import { retryImport } from "../retryImport";
+import { Loading } from "../states";
+import { PageShell } from "./frames";
 // The pages load on their own: the bars and the navigation never wait for every page's code (journey R, 779px).
-const Ui3Page = nextDynamic(() => retryImport(() => import("./pages")).then((m) => m.Ui3Page), { ssr: false });
+// While that code is on its way the page's place says so: on a slow connection it stood empty for seconds.
+const PageOnItsWay = () => (
+  <PageShell template="list">
+    <Loading big line="Loading the page" shape="list" head pills={false} />
+  </PageShell>
+);
+const Ui3Page = nextDynamic(() => retryImport(() => import("./pages")).then((m) => m.Ui3Page), { ssr: false, loading: PageOnItsWay });
 import { menuCrumbs } from "./navGroups";
 import { usePodNav } from "../pods/podNav";
 import { PodRail } from "../pods/PodNav";

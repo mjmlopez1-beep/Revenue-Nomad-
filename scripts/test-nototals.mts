@@ -155,7 +155,7 @@ async function main() {
     const sealed = t.sealStats(out);
     check("signed out: the view's stats carry only the starting credits", JSON.stringify(Object.keys(sealed.stats)) === JSON.stringify(["starter"]), sealed.stats);
     const route = rd("app/api/table/route.ts");
-    check("the table route seals the full view and the signed-out view", /sealStats\(takeFirst\(/.test(route) && /sealStats\(await buildView\(null\)\)/.test(route));
+    check("the table route seals the full view and the signed-out view", /sealStats\(\(packed \? takeFirst\(viewKey\(token, asMember\)\) : null\) \?\? \(await buildView\(token, /.test(route) && /sealStats\(await buildView\(token, \{ asMember, sharedCodes: true/.test(route) && (route.match(/buildView\(/g) ?? []).length === (route.match(/sealStats\([^;]*?buildView\(/g) ?? []).length && /sealStats\(await buildView\(null\)\)/.test(route));
   }
 
   /* ---------- 2. Companies ---------- */

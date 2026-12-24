@@ -606,7 +606,7 @@ function WayIn({ m, companyId }: { m: Move; companyId: string }) {
           </div>
         </div>
         <p className="mv-who-line">
-          {/* Not on Merlin: Connect takes the place of the label (app/post/ConnectInvite.tsx), or nothing where nobody can connect with them. */}
+          {/* Not on Merlin: Invite takes the place of the label (app/post/ConnectInvite.tsx), or nothing where nobody can invite them. */}
           {way.member ? <Chip tone="mint">On Merlin</Chip> : way.invite ? <ConnectInvite p={{ who: `s:${way.seatId}`, name: way.name, fn: way.fn ?? null, path: way.invite.path, at: way.invite.at, n: way.invite.n, connected: way.invite.connected }} me={ui.me.name} /> : null}
           <span>{way.member ? "Message them there" : way.invite ? "" : "Held the seat"}</span>
         </p>

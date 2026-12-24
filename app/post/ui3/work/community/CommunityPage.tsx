@@ -44,7 +44,7 @@ import { ConnectWrite } from "../../../ConnectInvite";
 import { connectStage } from "@/lib/connectCore";
 import { InviteSheetBody } from "./InviteSheet";
 import { CardPanel, MutedList, PassButtonFor, RowAction, Teams, YourCard } from "../../../fractionals/FractionalsPage";
-import { FX_CHIPS, FX_VIEWS, doneFirstCard, doneWantMember, isFirstCard, peekWantMember, commonWords, fxAny, fxChipCounts, fxDropPart, fxFlip, fxMerge, fxNone, fxRows, fxSearch, fxStateWords, fxFind, fxViewCounts, keyOf, leadTitle, leadsWord, directoryRecords, markSelf, seatsLine, type FxChip, type FxCtx, type FxFilters, type FxPart, type FxView } from "../../../fractionalsModel";
+import { FX_CHIPS, FX_VIEWS, doneFirstCard, doneStartPlace, doneWantMember, isFirstCard, peekWantMember, startPlaceNow, commonWords, fxAny, fxChipCounts, fxDropPart, fxFlip, fxMerge, fxNone, fxRows, fxSearch, fxStateWords, fxFind, fxViewCounts, keyOf, leadTitle, leadsWord, directoryRecords, markSelf, seatsLine, type FxChip, type FxCtx, type FxFilters, type FxPart, type FxView } from "../../../fractionalsModel";
 import { plural } from "../../../hooks";
 import { partnerGroups, seatLead, holderIsMember } from "../../../partnersModel";
 import { shown as cellShown } from "../../../model";
@@ -224,6 +224,14 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
     if (r) setOpen(r.id);
     else toast("Their card isn't listed in Fractionals.");
   }, [wantMember, data, peers, records]); // eslint-disable-line react-hooks/exhaustive-deps
+  // An old link to a record (?fr=) or to the record a seat is on (?fs=): its card, once.
+  const [addr] = useState(() => startPlaceNow());
+  useEffect(() => {
+    if (!data || !peers) return;
+    doneStartPlace();
+    const r = addr.rec || addr.seat ? records.find((x) => x.id === addr.rec || x.seats.some((s) => s.id === addr.seat)) : null;
+    if (r) setOpen(r.id);
+  }, [addr, data, peers]); // eslint-disable-line react-hooks/exhaustive-deps
   const ctx: FxCtx = useMemo(() => {
     const know = new Map<string, { from: string; why: string }>();
     for (const k of peers?.know ?? []) if (k.known) know.set(k.memberId ?? k.id, { from: k.known.from.map((x) => KNOWN_WORDS[x]).join(", "), why: k.known.why });

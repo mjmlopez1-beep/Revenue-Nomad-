@@ -177,7 +177,7 @@ async function main() {
     const v = await t.buildView("tok-mem_alex");
     check("the view says the bonus is paid (the tag goes) and counts the list invites", v.me.day1?.bonus === true && v.me.day1?.invites === 20, v.me.day1);
     check("the invite email's button: Accept Alex's invite", mails.some((m) => /Accept Alex(&#39;|'|’)s invite/.test(m.html) && /Accept Alex's invite/.test(m.text)));
-    check("nothing is sent without the member's tap: the screen sends only what is ticked", /sendInvites\(\[\.\.\.picked\]\)/.test(code("app/post/ui3/InviteKnown.tsx")) && !/sendInvites\(.*"all"/.test(code("app/post/ui3/InviteKnown.tsx")));
+    check("nothing is sent without the member's tap: the screen sends only what is ticked", /const ids = \[\.\.\.picked\]\.filter\(\(id\) => !sentTo\[id\]\);\s*const r = await sendInvites\(ids,/.test(code("app/post/ui3/InviteKnown.tsx")) && !/sendInvites\(.*"all"/.test(code("app/post/ui3/InviteKnown.tsx")));
   }
 
   /* ---------- 3. step 3: the first warm way in ---------- */
@@ -237,7 +237,7 @@ async function main() {
     check("an invite row never says the title twice: Title says Interim CMO is dropped, another reason stays", D.personLine("Interim CMO", "Title says Interim CMO") === "Interim CMO" && D.personLine("Fractional CFO", "Knows 3 of your targets") === "Fractional CFO · Knows 3 of your targets" && D.personLine(null, "Title says CMO") === "Title says CMO");
     {
       const ik = code("app/post/ui3/InviteKnown.tsx");
-      check("the invite rows use personLine, and the consent footer is gone (minimal text)", (ik.match(/personLine\(p\.title, p\.why\[0\]\)/g) ?? []).length === 2 && !/INVITE_CONSENT|data-consent/.test(ik));
+      check("the invite row (one, ticked or searched) uses personLine, and the consent footer is gone (minimal text)", (ik.match(/personLine\(p\.title, p\.why\[0\]\)/g) ?? []).length === 1 && !/INVITE_CONSENT|data-consent/.test(ik));
       const co = code("app/post/ui3/Company.tsx");
       check("Day 1's steps on the company page are its own next step: one card, one lime button (owner, Dec 22, 2026)", !/<Day1Company|day1On/.test(co) && /what: "draft"/.test(code("app/post/ui3/company/Top.tsx")));
       check("Day 1's email step opens the page at its people, where the email says its price", /intent === "day1" && next === "unlock"[^\n]*\? "people"/.test(co) && /<ContactUnlock id=\{p\.id\} field="email"/.test(code("app/post/ui3/company/People.tsx")));

@@ -199,7 +199,7 @@ import { signalsFor } from "./signals/flag";
 import { ACTIVATE_INVITERS_PAID, groupSeats, type SeatLink } from "./fractionalsCore";
 // Peers: leads passed, teams and circles (lib/peersCore.ts, lib/peers.ts).
 import { looksLikeTestAccount, type PeersState } from "./peersCore";
-import { connectSends, purgeGrow, type GrowState } from "./growCore";
+import { connectSends, dropAsks, purgeGrow, type GrowState } from "./growCore";
 import { inviteBonusRef, listInvites, podNudge, type PodNudge, type PodPerson } from "./day1";
 import { podReachOn as podReachOnMe, podsForget, podsOn, type PodStore } from "./pods/core";
 import { cleanSentSrc, type SentLinks, type SentSrc } from "./sentWith";
@@ -5575,9 +5575,16 @@ function metricsCopy(s: State, ids: Set<string>): State {
   };
 }
 
+/**
+ * An admin with nothing on file, on no plan (adminView's shared records). Its email is empty and it is in no list of
+ * members, so no token, sign-in or address leads to it; isAdmin knows it as this object alone.
+ */
+const ADMIN_VIEWER: Member = { id: "\u0000admin", name: "\u0000", email: "", title: "", token: "\u0000admin" };
 /** RN_ADMIN_EMAILS as a list, read again whenever the variable changes (a table build asks once a company or more). */
 let adminList: { env: string; emails: string[] } | null = null;
 export function isAdmin(m: Member | null): boolean {
+  // The viewer an admin's shared records are built for: this very object, never one read from anywhere (ADMIN_VIEWER).
+  if (m === ADMIN_VIEWER) return true;
   if (!m?.email) return false;
   const env = process.env.RN_ADMIN_EMAILS || "";
   if (adminList?.env !== env) adminList = { env, emails: env.toLowerCase().split(",").map((x) => x.trim()).filter(Boolean) };
@@ -6723,7 +6730,7 @@ export const contactInfo = (): NonNullable<View["contact"]> => ({ support: addre
  * metrics. It changes nothing for anyone who is not an admin. Actions still run as the admin.
  * Company About texts are left out (ABOUT_LATER): aboutCells reads them, a few companies at a time.
  */
-export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean; /** The records shared by members on Pro keep the shared invite code, and View.codes says which one to read as the member's (GET ?compact=2). */ sharedCodes?: boolean } = {}): Promise<View> {
+export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean; /** The records shared by members on Pro keep the shared invite code, and View.codes says which one to read as the member's (GET ?compact=2). */ sharedCodes?: boolean; /** False: an admin's Pilot metrics are left out (adminMetrics answers them for the page that shows them). */ metrics?: boolean } = {}): Promise<View> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   // A member's table from the shared part and their own companies (memberView). An admin's, and a member's whose plan opens
@@ -6732,8 +6739,10 @@ export async function buildView(token: string | null, opts: { asMember?: boolean
   if (me && !opts.fresh) {
     await prepare(seed, s);
     const asMember = !!opts.asMember && isAdmin(me);
-    if (!isAdmin(me) && accessFor(s, me.id) === "open" && openPartsOn()) return timed("table.open:all", () => openView(seed, s, me, !!opts.sharedCodes));
-    if ((isAdmin(me) && !asMember) || accessFor(s, me.id) === "open") return timed("table.viewer:all", () => viewerView(seed, s, me, asMember));
+    const metrics = opts.metrics !== false;
+    const st = partsFor(s, me, asMember, Date.now());
+    if (st) return timed(isAdmin(me) && !asMember ? "table.admin:all" : "table.open:all", () => openView(seed, s, me, !!opts.sharedCodes, st, asMember, metrics));
+    if ((isAdmin(me) && !asMember) || accessFor(s, me.id) === "open") return timed("table.viewer:all", () => viewerView(seed, s, me, asMember, metrics));
     return timed("table.member:all", () => memberView(seed, s, me, asMember));
   }
   if (me) return timed("table.full:all", () => fullView(seed, s, me, !!opts.asMember && isAdmin(me)));
@@ -6819,10 +6828,30 @@ export const openViewStats = () => ({ builds: OPEN_PARTS.builds, patches: OPEN_P
 /** The open part is used (RN_OPEN_PART=0 builds each member's records alone, as viewerPart did for everyone), with billing live only. */
 const openPartsOn = () => process.env.RN_OPEN_PART !== "0" && billingLive();
 
+/**
+ * An admin whose plan does not open every company: they see every company named, with the locks and prices of a member who
+ * paid for nothing. Their records are their own kind, so they have a part of their own, read by admins' tables alone
+ * (partsFor). An admin on Pro, on Close or in the trial reads as any member on those plans does: Open's records, which are built for Open
+ * and never for them. Nothing built for an admin is ever kept in Open's part or Nobody's.
+ */
+const ADMIN_PARTS: PartStore = { viewer: ADMIN_VIEWER, label: "admin", cur: null, whole: null, refreshing: false, builds: 0, patches: 0 };
+/** For the checks: how many times the admins' part was built whole, and from the one before. */
+export const adminViewStats = () => ({ builds: ADMIN_PARTS.builds, patches: ADMIN_PARTS.patches });
+/** The part `me`'s table is put together from, when it is Open's or the admins'; null for Nobody's, or with RN_OPEN_PART=0. */
+function partsFor(s: State, me: Member, asMember: boolean, nowMs: number): PartStore | null {
+  const acc = accessFor(s, me.id, nowMs);
+  const admin = isAdmin(me) && !asMember;
+  // An admin in the trial: every company is one they know (identityHidden), so the trial opens each as Pro does (planSees).
+  if (openPartsOn() && (acc === "open" || (admin && acc === "trial"))) return OPEN_PARTS;
+  return process.env.RN_OPEN_PART !== "0" && admin && acc === "credits" ? ADMIN_PARTS : null;
+}
+
 /** When a member's table last read the shared part: warming it after a change is worth it only while members load tables. */
 let sharedAskedAt = 0;
 /** The same for the open part (openView): a table of a member on Pro or Close. */
 let openAskedAt = 0;
+/** The same for the admins' part. */
+let adminAskedAt = 0;
 /** After a change, the shared part is built again in the background once the state has been quiet this long... */
 const WARM_AFTER_MS = 750;
 /** ...while a member's table was built in the last this long. */
@@ -6834,7 +6863,8 @@ function warmShared() {
   // push it back, so under steady writes the shared part was never warmed and the next member's table paid for it), and
   // a warm that comes due while every view slot is taken or members wait waits for a free one instead of queueing.
   if (warmTimer) return;
-  if (!sharedAskedAt || Date.now() - sharedAskedAt > WARM_WHILE_MS) return;
+  const lately = (at: number) => at > 0 && Date.now() - at <= WARM_WHILE_MS;
+  if (!lately(Math.max(sharedAskedAt, openAskedAt, adminAskedAt))) return;
   const run = () => {
     warmTimer = null;
     if (viewLoad() >= MAX_ACTIVE) {
@@ -6842,14 +6872,20 @@ function warmShared() {
       warmTimer.unref?.();
       return;
     }
-    void inSlot(async () => {
-      const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-      await sharedPart(seed, s);
-    }).catch(() => {});
-    if (openAskedAt && Date.now() - openAskedAt <= WARM_WHILE_MS && openPartsOn())
+    if (lately(sharedAskedAt))
+      void inSlot(async () => {
+        const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+        await sharedPart(seed, s);
+      }).catch(() => {});
+    if (lately(openAskedAt) && openPartsOn())
       void inSlot(async () => {
         const [seed, s] = await Promise.all([loadSeed(), loadState()]);
         await sharedPart(seed, s, false, OPEN_PARTS);
+      }).catch(() => {});
+    if (lately(adminAskedAt))
+      void inSlot(async () => {
+        const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+        await sharedPart(seed, s, false, ADMIN_PARTS);
       }).catch(() => {});
   };
   warmTimer = setTimeout(run, WARM_AFTER_MS);
@@ -7304,7 +7340,7 @@ export function warmTables(): Promise<void> {
 /** For the checks: the shared parts built whole now, as the refresh every few minutes does. */
 export async function rebuildParts(): Promise<void> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  for (const st of [NOBODY_PARTS, OPEN_PARTS]) if (st.cur) st.cur = await sharedPart(seed, s, true, st).then(() => st.whole);
+  for (const st of [NOBODY_PARTS, OPEN_PARTS, ADMIN_PARTS]) if (st.cur) st.cur = await sharedPart(seed, s, true, st).then(() => st.whole);
 }
 /** The shared parts' records in a table's order, once warmTables has built them: what lib/warm.ts compresses before the first member asks. */
 export async function warmedRecords(): Promise<CompanyRec[][]> {
@@ -7818,13 +7854,13 @@ function viewerPart(seed: Seed, s: State, me: Member, asMember: boolean): Promis
  * and (an admin) review list and Pilot metrics, in the table's order. The same view fullView builds whole:
  * scripts/test-viewcache.mts compares the two.
  */
-async function viewerView(seed: Seed, s: State, me: Member, asMember: boolean): Promise<View> {
+async function viewerView(seed: Seed, s: State, me: Member, asMember: boolean, metrics = true): Promise<View> {
   const part = await viewerPart(seed, s, me, asMember);
   const g = viewGraph(seed, s);
   await pauseFor(s)?.();
   const marks = await marksOf(g, s);
   const own = timed("table.own", () => ownMarked(g, s, memberIndex(seed, s), me, marks));
-  const v = await fullView(seed, s, me, asMember, own, true, false, null, "whole");
+  const v = await fullView(seed, s, me, asMember, own, true, false, null, metrics ? "whole" : "plain");
   await pauseFor(s)?.();
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const companies: CompanyRec[] = [];
@@ -7939,6 +7975,12 @@ function openOwn(g: Graph, s: State, idx: MemberIndex, me: Member, marks: Marks 
   }
   return out;
 }
+/** The companies built for `me` alone on the part `st`: openOwn's, and on the admins' part what opens a company on a plan that locks (ownMarked). */
+function partOwn(st: PartStore, g: Graph, s: State, idx: MemberIndex, me: Member, marks: Marks | null, held: Map<string, Set<string>>): Set<string> {
+  const own = openOwn(g, s, idx, me, marks, held);
+  if (st === ADMIN_PARTS || accessFor(s, me.id) !== "open") for (const c of ownMarked(g, s, idx, me, marks)) own.add(c);
+  return own;
+}
 /**
  * Open's record with `to`'s invite code in its "Invite to connect" links, in place of Open's: the record fullView builds
  * for that member. Kept with Open's record for the last members who asked (each a few records' worth), and its packed
@@ -7963,23 +8005,24 @@ function withCode(rec: CompanyRec, from: string, to: string): CompanyRec {
   return d;
 }
 /**
- * The table of a member on Pro or Close (not an admin): Open's record of every company (the open part, built once for
- * everyone on those plans), the companies that read differently for them built now (openOwn), and their Me, credit
+ * The table of a member on Pro or Close, and of an admin (partsFor): Open's record of every company, or the admins' (each
+ * part built once for everyone who reads it), the companies that read differently for them built now (openOwn), and their Me, credit
  * history, benchmarks and scan summary, in the table's order. The same view fullView builds whole:
  * scripts/test-viewparts.mts compares the two.
  */
-async function openView(seed: Seed, s: State, me: Member, sharedCodes = false): Promise<View> {
-  openAskedAt = Date.now();
-  const part = await sharedPart(seed, s, false, OPEN_PARTS);
+async function openView(seed: Seed, s: State, me: Member, sharedCodes: boolean, st: PartStore, asMember: boolean, metrics: boolean): Promise<View> {
+  if (st === ADMIN_PARTS) adminAskedAt = Date.now();
+  else openAskedAt = Date.now();
+  const part = await sharedPart(seed, s, false, st);
   const g = viewGraph(seed, s);
   await pauseFor(s)?.();
   const [marks, held] = await Promise.all([marksOf(g, s), heldOf(seed, g, s)]);
   await benchAhead(seed, g, s);
-  const own = timed("table.own", () => openOwn(g, s, memberIndex(seed, s), me, marks, held));
-  const v = await fullView(seed, s, me, false, own, true, false, null, "whole");
+  const own = timed("table.own", () => partOwn(st, g, s, memberIndex(seed, s), me, marks, held));
+  const v = await fullView(seed, s, me, asMember, own, true, false, null, metrics ? "whole" : "plain");
   await pauseFor(s)?.();
   const mine = new Map(v.companies.map((c) => [c.id, c]));
-  const from = inviteCode(OPEN_VIEWER.id);
+  const from = inviteCode(st.viewer.id);
   const to = inviteCode(me.id);
   const companies: CompanyRec[] = [];
   let facts = 0;
@@ -8115,9 +8158,11 @@ export async function memberRecs(token: string | null, opts: { asMember?: boolea
   let own: Set<string>;
   let shown: MemberRecs["shown"] = (_id, rec) => rec;
   let named = false;
-  if (!isAdmin(me) && accessFor(s, me.id, nowMs) === "open" && openPartsOn()) {
-    base = (await sharedPart(seed, s, false, OPEN_PARTS)).recs;
-    own = openOwn(g, s, idx, me, marks, await heldOf(seed, g, s));
+  const st = partsFor(s, me, asMember, nowMs);
+  if (st) {
+    if (st === ADMIN_PARTS) adminAskedAt = nowMs;
+    base = (await sharedPart(seed, s, false, st)).recs;
+    own = partOwn(st, g, s, idx, me, marks, await heldOf(seed, g, s));
   } else if ((isAdmin(me) && !asMember) || accessFor(s, me.id, nowMs) === "open") {
     base = (await viewerPart(seed, s, me, asMember)).recs;
     own = ownMarked(g, s, idx, me, marks);
@@ -8495,22 +8540,24 @@ async function fullView(
   found: Set<string> | null = null,
   /**
    * The parts that are not records (an admin's Pilot metrics): "whole" builds them though only some companies are built
-   * (a table put together from kept records, viewerView), "none" leaves them out of a whole build (the records are all
+   * (a table put together from kept records, viewerView), "plain" builds all but the Pilot metrics (adminMetrics), "none" leaves them out of a whole build (the records are all
    * that is wanted, viewerPart). Unset: with a whole build only, as ever.
    */
-  top?: "whole" | "none",
+  top?: "whole" | "plain" | "none",
 ): Promise<View> {
   const g = viewGraph(seed, s);
   /** The viewer is an admin and sees the admin's view (not "See it as a member"). */
   const admin = isAdmin(me) && !asMember;
   const nowMs = Date.now();
-  const wholeTop = top ? top === "whole" : !only;
+  const wholeTop = top ? top !== "none" : !only;
+  /** An admin's Pilot metrics are built into this answer ("plain" leaves them to adminMetrics). */
+  const withMetrics = wholeTop && top !== "plain";
   /** A build of the committed state gives the thread back every VIEW_SLICE_MS (viewPause): the state never changes in place. */
   const pause = pauseFor(s);
   /** Admins: how full the data volume is (Pilot metrics' Storage card). Measured at most once a minute. */
-  const storage = admin && wholeTop ? await storageReportCached(DATA_DIR).catch(() => null) : null;
+  const storage = admin && withMetrics ? await storageReportCached(DATA_DIR).catch(() => null) : null;
   /** Admins: public page views by UTC day (lib/visits.ts), for the usage funnel. Daily totals only. */
-  const visits = admin && wholeTop ? (await readVisits()).days : null;
+  const visits = admin && withMetrics ? (await readVisits()).days : null;
   /** The trial, with companies left to open today: lists name a locked company (CompanyRec.shownName). */
   const trialNamesAll = !!me && accessFor(s, me.id, nowMs) === "trial" && trialOpensLeft(s, me.id, nowMs) > 0;
 
@@ -8840,8 +8887,7 @@ async function fullView(
   const memberName = (id: string) => nameOf.get(id) ?? "A former member";
 
   const reported: View["reported"] = [];
-  const entityOf = (id: string): Entity =>
-    g.companies.has(id) ? "company" : g.engagements.has(id) ? "engagement" : g.contacts.has(id) ? "contact" : id.startsWith("e_") ? "engagement" : id.startsWith("c_") ? "company" : "contact";
+  const entityOf = entityIn(g);
   const companyIdOf = (id: string) => (g.companies.has(id) ? id : g.engagements.get(id)?.companyId ?? g.contacts.get(id)?.companyId ?? "");
   const companyNameOf = (id: string) => {
     const cid = companyIdOf(id);
@@ -9201,7 +9247,7 @@ async function fullView(
     ...(me && scan && admin && wholeTop
       ? {
           // Test members (State.members[].test) are left out of every number here (metricsState).
-          admin: await adminBlock(seed, s, g, idx, tracks, nowMs, scan, entityOf, storage, visits, pause),
+          ...(withMetrics ? { admin: await adminStatsOf(seed, s, g, idx, tracks, nowMs, scan, entityOf, storage, visits, pause) } : {}),
           reportedMessages: reportedMessages(s, memberName),
         }
       : {}),
@@ -9266,6 +9312,35 @@ export const betaRequesters = (s: Pick<State, "betaWaitlist">, memberOf: (id: st
 /** The member index as the admin metrics read it: the test accounts (testAccountsOf) out of every list and lookup. */
 function metricsIndex(idx: MemberIndex, tests: Set<string>): MemberIndex {
   return { ...idx, all: idx.all.filter((m) => !tests.has(m.id)), byId: new Map([...idx.byId].filter(([id]) => !tests.has(id))) };
+}
+
+/** What a record's id is, on the graph or by its kind when it is gone. */
+const entityIn = (g: Graph) => (id: string): Entity =>
+  g.companies.has(id) ? "company" : g.engagements.has(id) ? "engagement" : g.contacts.has(id) ? "contact" : id.startsWith("e_") ? "engagement" : id.startsWith("c_") ? "company" : "contact";
+/**
+ * GET /api/admin/metrics: an admin's Pilot metrics (View.admin, the same block fullView builds), for the page that shows
+ * them, so no table waits for them. Null for anyone who is not an admin. The route refuses an admin looking as a member.
+ */
+export async function adminMetrics(token: string | null): Promise<{ admin: AdminBlock; version: string } | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me || !isAdmin(me)) return null;
+  await prepare(seed, s);
+  const nowMs = Date.now();
+  const g = viewGraph(seed, s);
+  const pause = pauseFor(s);
+  const tracks = tracksOf(seed, s);
+  const [storage, visits] = await Promise.all([storageReportCached(DATA_DIR).catch(() => null), readVisits().then((v) => v.days)]);
+  const scan = timed("view.scan", () => scanSummary(g, s, tracks, nowMs, s.profiles[me.id]?.function ?? functionOf(me.title)));
+  await pause?.();
+  const admin = await timed("admin.block:all", () => adminStatsOf(seed, s, g, memberIndex(seed, s), tracks, nowMs, scan, entityIn(g), storage, visits, pause));
+  return { admin, version: viewVersion(s) };
+}
+
+/** The block, and whether the new admin pages are on (RN_ADMIN3): for GET /api/admin/metrics and a whole table alike. Read on each ask, never kept with the counts. */
+async function adminStatsOf(...a: Parameters<typeof adminBlock>): Promise<AdminBlock> {
+  const block = await adminBlock(...a);
+  return process.env.RN_ADMIN3 === "1" ? { ...block, v3: true } : block;
 }
 
 async function adminBlock(
@@ -10338,7 +10413,7 @@ export async function perform(
   token: string | null,
   a: Action,
   origin?: string,
-  opts: { dryRun?: boolean; asMember?: boolean; claimLink?: boolean; ref?: string; workflow?: string; /** The price of an email or phone the member was shown (0: the page did not say). Checked before one is charged. */ shownContact?: number } = {},
+  opts: { dryRun?: boolean; asMember?: boolean; claimLink?: boolean; ref?: string; workflow?: string; /** The price of an email or phone the member was shown (0: the page did not say). Checked before one is charged. */ shownContact?: number; /** report: the member who added the fact says it is wrong (lib/grow.ts, "Wrong email?"). */ authorWrong?: boolean } = {},
 ): Promise<ActionResult & { spent?: number }> {
   if (a?.type === "scanNow") {
     if (opts.dryRun) throw new ActionError(UNKNOWN_ACTION);
@@ -12115,9 +12190,9 @@ export async function perform(
               peerFree(s, me, node, a.entity, f.key, !hiddenFor((node as EngNode).companyId)) &&
               (s.unlocks[fkey((node as EngNode).companyId, "identity")] ?? []).includes(me.id));
           const own = a.entity === "engagement" && ownSeat(node.id);
-          const canSee = !f.gated || paid || freeFor(a.entity, node.id, f.key);
+          const canSee = !f.gated || paid || freeFor(a.entity, node.id, f.key) || (!!opts.authorWrong && cur?.by === me.id);
           if (!cur || cur.status !== "live" || !canSee) throw new ActionError("There's nothing here to report. You can only report a fact you can see.");
-          if (cur.by === me.id) throw new ActionError("You added this one. Edit it instead of reporting it.");
+          if (cur.by === me.id && !opts.authorWrong) throw new ActionError("You added this one. Edit it instead of reporting it.");
           if (cur.kept?.includes(me.id)) throw new ActionError("An admin reviewed this fact and kept it, so you can't report it again.");
           // A rate shared for the benchmarks only is not a fact on a record, so it doesn't count here.
           if (!paid && !own && !peek(s.ledger).some((l) => l.memberId === me.id && l.reason === "fill" && l.delta > 0 && !l.undone && !l.ref.startsWith("bench.")))
@@ -12140,13 +12215,13 @@ export async function perform(
           // send it to an admin, but two members can't blank the title or the link of a live opening.
           const track = a.entity === "engagement" ? tracks().get(node.id) : undefined;
           const listed = isSystem(cur.by) && !!track && !track.closedAt;
-          // The seat holder's report on their own seat hides the fact for everyone at once.
-          s.values[k] = { ...cur, reporters, status: !listed && (own || reporters.length >= 2) ? "reported" : "live", reportedBy: me.id };
+          // The seat holder's report on their own seat hides the fact for everyone at once, and so does its author's.
+          s.values[k] = { ...cur, reporters, status: !listed && (own || opts.authorWrong || reporters.length >= 2) ? "reported" : "live", reportedBy: me.id };
           s.reportLog.push({ memberId: me.id, ref: k, at: now });
           return {
             message: listed
               ? "Reported. You won't see it now, and an admin will review it. Others still see it while the posting is listed."
-              : own
+              : own || opts.authorWrong
                 ? "Reported. Members won't see it until an admin reviews it."
                 : "Reported. You won't see it now, and an admin will review it.",
             cells: [changed(a.entity, node, f.key)],
@@ -13070,6 +13145,7 @@ export async function perform(
             const rest = (s.namesHidden ?? []).filter((id) => id !== me.id);
             s.namesHidden = a.nameHidden ? [...rest, me.id] : rest;
             if (!s.namesHidden.length) delete s.namesHidden;
+            if (a.nameHidden) dropAsks(s, me.id, pubId);
             return {
               message: a.nameHidden
                 ? `Your name is hidden on your seats. Everyone else sees "${NAME_HIDDEN}", and your seats and roles still count.`
@@ -13170,6 +13246,7 @@ export async function perform(
             if (show) delete p.partnersOff;
             else p.partnersOff = true;
             s.profiles[me.id] = p;
+            if (!show) dropAsks(s, me.id, pubId);
             return {
               message: show
                 ? "You're in the Fractionals directory. Members see your name, your seats and the clients you serve, free. Never your email."
@@ -13490,6 +13567,7 @@ export async function perform(
           if (prof.fractionals) delete prof.partnersOff;
           else prof.partnersOff = true;
           s.profiles[me.id] = prof;
+          if (!prof.fractionals) dropAsks(s, me.id, pubId);
           personIdxs.delete(g);
           const who = firsts.length ? ` You're connected with ${firsts.length === 1 ? firsts[0] : `${firsts.slice(0, -1).join(", ")} and ${firsts[firsts.length - 1]}`} in Messages.` : "";
           const bonus = mine ? ` You got ${REFERRAL_BONUS} credits for joining, and so did whoever invited you.` : bonusWaits ? ` ${INVITE_PAY_RULE}` : "";
@@ -13706,6 +13784,8 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
     circles: s.peers.circles.map((c) => ({ ...c, posts: c.posts.map((x) => ({ ...x, text: "" })) })),
   };
   const conversations = s.conversations?.map((c) => ({ ...c, messages: c.messages.map((m) => ({ ...m, text: "" })) }));
+  // Connection requests: who is connected leaves. One that waits, and a "Not now", are the two members' own.
+  const grow = s.grow?.connects ? { ...s.grow, connects: s.grow.connects.filter((x) => !!x.yes) } : s.grow;
   // A generic inbox on a one-person site (lib/ownsites ownInvitesOnly) may carry an invite to Merlin and nothing else: never exported.
   const ownEmails = s.ownEmails && Object.fromEntries(Object.entries(s.ownEmails).filter(([, e]) => !ownInvitesOnly(e)));
   // What a profile keeps of a member's deals (their first note, reply and win, and Day 1's steps through a company and a
@@ -13739,6 +13819,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
     ...(ownEmails ? { ownEmails } : {}),
     ...(seatInvites ? { seatInvites } : {}),
     ...(peers ? { peers } : {}),
+    ...(grow ? { grow } : {}),
     ...(integrations ? { integrations } : {}),
     ledger: s.ledger.map((l) => (l.ref.startsWith("bench.") ? { ...l, ref: "bench" } : l)),
     benchRates,
@@ -14363,7 +14444,7 @@ export const tableInternals = {
     return pause ? viewGraphSliced(seed, s, pause) : viewGraph(seed, s);
   },
   graphSteps: viewGraphSteps,
-  pauseFor, signedIn, valueOf, live, cellOf, identityHidden, tracksOf, pubId, inboxKey, firstName, ID_KEY,
+  pauseFor, signedIn, isSystem, valueOf, live, cellOf, identityHidden, tracksOf, pubId, inboxKey, firstName, ID_KEY,
   // What every table reads first on a served state (its graph, facts by record, members, fractionals...), worked out in steps and kept.
   prepare: (seed: Seed, s: State): Promise<void> | void => prepare(seed, s),
   // Your network's "Your seat" card: who is already on file at the member's own seat company; the seat a seat guess's Confirm claims.
@@ -14415,7 +14496,7 @@ export const tableInternals = {
 
 /** What Fractionals (lib/fractionals.ts) reads: the fractionals on file, and who bought or shows which. */
 // knownCompanies here is the companies the member sees (seenCompanies: what they know, and what their plan opens).
-export const fractionalInternals = { viewGraph, personIndex, boughtSeat, personShown, invitable, connectOk, connectPath, knownCompanies: seenCompanies, openByStatus, foundOf, stateNow: () => stateCache };
+export const fractionalInternals = { recordId, viewGraph, personIndex, boughtSeat, personShown, invitable, connectOk, connectPath, knownCompanies: seenCompanies, openByStatus, foundOf, stateNow: () => stateCache };
 
 /* ---------- claim links (/claim/<token>) and Remove my name ---------- */
 
@@ -17343,7 +17424,10 @@ export async function accuracyReport(
   logos?: (domains: string[]) => Promise<{ found: number; none: number; notYet: number }>,
 ): Promise<AccuracyReport> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  const g = graph(seed, s);
+  // The graph every page reads, and in slices: every company's words are read here, seconds of the one thread.
+  await prepare(seed, s);
+  const g = viewGraph(seed, s);
+  const pause = pauseFor(s);
   const seedCos = new Map(seed.companies.map((c) => [c.id, c]));
   const r: AccuracyReport = {
     at: new Date(nowMs).toISOString(),
@@ -17366,6 +17450,7 @@ export async function accuracyReport(
   const ids: string[] = [];
   const domains: string[] = [];
   for (const node of g.companies.values()) {
+    if (pause && (r.companies & 31) === 0) await pause();
     r.companies++;
     ids.push(node.id);
     const about = live(node, s, "about");

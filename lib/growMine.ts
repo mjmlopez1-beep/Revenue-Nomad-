@@ -19,6 +19,11 @@ import { contactsReady } from "./paths";
 import { personOfContact } from "./paths/find";
 import { worldOf } from "./paths/world";
 import { slugOf } from "./paths/match";
+import { blockedWith, hiddenMember, isTest, linksOf, pairOk } from "./paths/links";
+import { threadOfConv } from "./peersCore";
+import { askOf } from "./growCore";
+import { mayKnow } from "./connectAsk";
+import { sameSaidOf } from "./paths/same";
 import { networkOn, type MemberNetwork, type NetPerson } from "./google/types";
 import { nameMayShow, type PersonPlace } from "./california";
 import { isFreeMail, isStarterPersonId } from "./starter/types";
@@ -54,6 +59,48 @@ export interface KnownMember {
   title: string;
   /** Already connected on Merlin (lib/paths/links.ts). */
   linked: boolean;
+  /** The member asked to connect, and no yes yet. */
+  asked?: true;
+  first: string;
+  /** Their conversation, when there is one: its id and the words the directory says ("You wrote 2 days ago"). */
+  thread?: { id: string; words: string };
+}
+
+/** A member as this one may see them: the name members see, and where the two stand (the Fractionals directory's rules). */
+export interface MemberSeen {
+  id: string;
+  name: string;
+  first: string;
+  connected?: true;
+  /** The member asked to connect, and no yes yet ("Request sent"). A "Not now" reads the same: they are never told. */
+  asked?: true;
+  thread?: { id: string; words: string };
+}
+export function memberSeen(seed: Seed, s: State, me: Pick<Member, "id">, id: string, nowMs: number): MemberSeen | null {
+  if (!mayKnow(seed, s, me, id)) return null;
+  const name = T.memberNameById(seed, s, id, me.id);
+  const at = (c: { messages: { at: string }[]; createdAt: string }) => c.messages[c.messages.length - 1]?.at ?? c.createdAt;
+  const conv = (s.conversations ?? []).filter((c) => (c.a === me.id && c.b === id) || (c.b === me.id && c.a === id)).sort((a, b) => at(b).localeCompare(at(a)))[0];
+  const t = conv ? threadOfConv(conv, me.id, nowMs) : undefined;
+  return { id: T.pubId(id), name, first: name.split(" ")[0] || name, ...(linksOf(seed, s, me).has(id) ? { connected: true as const } : askOf(s.grow, me.id, id) && !askOf(s.grow, me.id, id)!.yes ? { asked: true as const } : {}), ...(t ? { thread: { id: t.id, words: t.words } } : {}) };
+}
+
+/**
+ * The member a record is ("r:<record>" or "s:<seat>"): the seats' own link to their account, as every screen reads it.
+ * A record id from a page drawn before they joined names its first seat, so it is read by the seat too.
+ */
+export function memberOfRecord(seed: Seed, s: State, who: string): string | null {
+  const g = F.viewGraph(seed, s);
+  const { groups, groupOf, byRid } = F.personIndex(g, s);
+  if (who.startsWith("s:")) {
+    const seat = [...groupOf.keys()].find((id) => T.pubId(id) === who.slice(2));
+    return seat ? (groups[groupOf.get(seat)!]?.member ?? null) : null;
+  }
+  if (!who.startsWith("r:")) return null;
+  const rid = who.slice(2);
+  const i = byRid.get(rid);
+  if (i !== undefined) return groups[i].member;
+  return groups.find((x) => x.member && x.seats.some((seat) => F.recordId(null, [seat]) === rid))?.member ?? null;
 }
 
 type WithAll = State & { network?: Record<string, MemberNetwork>; paths?: Record<string, { linkedin?: { rows: { f: string; l: string; p?: string; c?: string; e?: string; u?: string; d?: string }[] }; csv?: { rows: { n: string; t?: string; e?: string; c?: string }[] } }> };
@@ -184,6 +231,7 @@ export async function minePeople(
 
   // 2. Google (Contacts, Calendar, Gmail headers) and what their own Claude or ChatGPT saved, at companies on Merlin and at none.
   const net = networkOn() ? S.network?.[me.id] : undefined;
+  const notThem = new Set(sameSaidOf(s, me.id).filter((x) => !x.yes).flatMap((x) => x.keys));
   if (net)
     for (const k of ["con", "cal", "gm", "claude"] as const) {
       const src = net[k];
@@ -205,6 +253,9 @@ export async function minePeople(
       };
       for (const [cid, co] of Object.entries(src.companies ?? {})) for (const p of co.people ?? []) one(p, g.companies.get(cid)?.name ?? null);
       for (const p of src.loose ?? []) one(p, null);
+      // Kept for their name alone (a seat holder's, met or written to once): the same person when the member knows them another way.
+      // Never one the member said isn't them ("Is this your contact?", lib/paths/same.ts).
+      for (const p of src.sameName ?? []) if (!notThem.has(`g:${p.key}`)) one(p, null);
     }
   for (const p of net?.claude?.fractionals ?? []) add({ src: "claude", name: p.name, email: p.email ?? null, title: p.title ?? null, company: p.company ?? null, emails: p.emails ?? 0, last: p.last ?? null, claude: true });
 
@@ -262,7 +313,6 @@ export async function minePeople(
   }
 
   // Members the member knows from their own sources: offered as "On Merlin, connect", never as an invite.
-  const { linksOf, pairOk } = await import("./paths/links");
   const links = linksOf(seed, s, me);
   const seenM = new Set<string>();
   const members: KnownMember[] = [];
@@ -273,7 +323,8 @@ export async function minePeople(
     if (!pairOk(seed, s, me.id, id)) continue;
     const name = T.memberNameById(seed, s, id, me.id);
     const { ownTitle } = await import("./memberName");
-    members.push({ id: T.pubId(id), name, initials: initialsFrom(name), title: ownTitle(s.profiles[id] ?? {}) || "", linked: links.has(id) });
+    const seen = memberSeen(seed, s, me, id, nowMs);
+    members.push({ id: T.pubId(id), name, first: seen?.first ?? name.split(" ")[0], initials: initialsFrom(name), title: ownTitle(s.profiles[id] ?? {}) || "", linked: links.has(id), ...(seen?.asked ? { asked: true as const } : {}), ...(seen?.thread ? { thread: seen.thread } : {}) });
   }
   members.sort((a, b) => Number(a.linked) - Number(b.linked) || a.name.localeCompare(b.name));
 

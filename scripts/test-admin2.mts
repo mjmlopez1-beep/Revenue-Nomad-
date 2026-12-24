@@ -422,7 +422,7 @@ async function main() {
   check("one members list, not two", (admin.match(/<MembersListCard\b/g) ?? []).length === 1);
   check("still reachable: the backup (Tools)", /\/api\/table\?export=1/.test(mock));
   check("still reachable: closed accounts to restore (Close an account lists them with Restore)", /Restore/.test(src("app/post/AdminCloseAccount.tsx")));
-  check("still reachable: retention signals, top of Growth", /function Growth[\s\S]{0,3000}<div className="ap-grid">\s*\{h\?\.retention \? <RetentionSignalsCard/.test(mock));
+  check("still reachable: retention signals, top of Growth", /function Growth[\s\S]{0,3000}<div className="ap-grid">\s*\{h\?\.retention \? (?:<Whole>)?<RetentionSignalsCard/.test(mock));
   check("each slot is placed in a tab", ["growth.network", "members.list", "members.adds", "data.accuracy", "data.requests", "data.jobs", "tools.starter", "tools.tests", "tools.close", "tools.jobs"].every((k) => mock.includes(`slots["${k}"]`) && admin.includes(`"${k}"`)));
   const starter = src("app/post/AdminStarter.tsx");
   const jobs = src("app/post/AdminJobs.tsx");

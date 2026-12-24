@@ -302,7 +302,7 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
               <span className="pc-st-l">Email</span>
               <b>{ownEmail ? "You have their email" : "No email yet"}</b>
             </span>
-            {!ownEmail && <small>{`${noEmailWords(firstName)} ${s.invite ? "Find it, add it if you know it, or invite them to connect." : "Find it, or add it if you know it."}`}</small>}
+            {!ownEmail && <small>{`${noEmailWords(firstName)} ${s.invite ? "Find it, add it if you know it, or invite them." : "Find it, or add it if you know it."}`}</small>}
             <HolderReach i={i} s={s} gmail={gmail} />
           </div>
         ) : email ? (
@@ -333,7 +333,7 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
               <small>
                 {w.act === "see"
                   ? "Who held this seat is on Merlin. 1 credit opens who it is and their role. Merlin asks before it spends."
-                  : `${noEmailWords(firstName)} ${s.member ? "Message them on Merlin instead." : s.invite ? "Invite them to connect: the note carries their seat's claim link, and you send it yourself." : "Find them on LinkedIn to reach them."}`}
+                  : `${noEmailWords(firstName)} ${s.member ? "Message them on Merlin instead." : s.invite ? "Invite them: the note carries their seat's claim link, and you send it yourself." : "Find them on LinkedIn to reach them."}`}
               </small>
             )}
           </div>
@@ -408,13 +408,13 @@ export function HolderAct({ i, w, onRecord, quiet = false }: { i: CoInfo; w: Pic
     );
   // Not on Merlin: find them on LinkedIn, with the ask for an introduction drafted (fresh-eyes new-cmo-warm-intro-2).
   if (w.act === "profile") return <IntroAsk ui3 name={name} fn={s.fn} now={s.active} company={i.c.hidden ? null : i.c.name} me={ui.me} known={known} />;
-  // Not on Merlin: Connect (app/post/ConnectInvite.tsx), found by the seat: "Connection sent" once sent, "Connected" once they join.
+  // Not on Merlin: Invite (app/post/ConnectInvite.tsx), found by the seat: "Invite sent" once sent, "Connected" once they join.
   if (s.invite && !s.member) return <ConnectInvite p={{ who: `s:${s.id}`, name, fn: s.fn ?? null, path: s.invite.path, at: s.invite.at, n: s.invite.n, connected: s.invite.connected }} me={ui.me.name} />;
   return (
     <>
       <button type="button" className={`m-btn m-btn-sm ${w.act === "merlin" && !quiet ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => setDraft(holderDraft(i, s, w.act as "merlin" | "invite", known))} title={w.act === "merlin" ? `${first(name)} is on Merlin. You see the note before it goes.` : `${first(name)} isn't on Merlin yet. The note carries their seat's claim link, and you send it yourself.`}>
         <Ic n={w.act === "merlin" ? "chat" : "plus"} />
-        {w.act === "merlin" ? (quiet ? `Message ${first(name)}` : "Message on Merlin") : s.invite?.at ? "Invite again" : "Invite to connect"}
+        {w.act === "merlin" ? (quiet ? `Message ${first(name)}` : "Message on Merlin") : s.invite?.at ? "Invite again" : "Invite"}
       </button>
       {draft && <DraftSheet draft={draft} to={{ name, role: s.what }} hideWarmth onClose={() => setDraft(null)} onAgent={() => (setDraft(null), c.openPage("agent"))} />}
     </>
