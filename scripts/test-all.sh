@@ -267,6 +267,9 @@ run home-loop env HOME_LOOP_PORT="$PORT" npx tsx scripts/test-home-loop.mts
 run first-reply npx tsx scripts/test-first-reply.mts
 # Its page (scripts/test-first-reply-page.mts): every state on a phone and a computer, one lime button, nothing cut or said twice, the note first on its sheet, a free email at a company that was locked, and every answer with its Undo. Chromium at 390 and 1280 on a server of its own, a made-up world (scripts/firstReplyWorld.mts).
 run first-reply-page env FIRST_REPLY_PORT="$PORT" npx tsx scripts/test-first-reply-page.mts
+run frsame-start env P0=4725 ONLY=NEW,DAY1,TRIAL npx tsx scripts/test-fr-same.mts
+run frsame-wait env P0=4727 ONLY=LONG,SENT,CAL,TALK,SEEN npx tsx scripts/test-fr-same.mts
+run frsame-end env P0=4729 ONLY=FREE,MADE,AWAY,WIN,PAID,CALM npx tsx scripts/test-fr-same.mts
 # The day turns over at the member's own midnight (scripts/test-local-day.mts, owner 2026-12-23): companies added at 9am, 8pm and 11:59pm keep their places until then, the next morning brings the next three, and Home, Crystal Ball, todays_moves, Today and the morning email agree, in Eastern, Sydney, both daylight saving nights and with no zone known; the zone is kept, checked, private and gone with the account. In process, on its own clock.
 run local-day npx tsx scripts/test-local-day.mts
 # The persona walk's findings fixed at the root (scripts/test-persona-fixes.mts): onboarding's hiring count and Crystal Ball's
