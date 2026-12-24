@@ -269,6 +269,7 @@
 .ui3 .mo .mo-stk { display: grid; gap: 12px; align-content: stretch; }
 .ui3 .mo .mo-stk.one { align-content: start; }
 .ui3 .mo .mo-stk .mo-card { margin: 0; display: flex; flex-direction: column; align-items: stretch; }
+.ui3 .mo .mo-stk .mo-card > .mo-lab { align-self: flex-start; }
 .ui3 .mo .mo-stk .mo-acts { margin-top: auto; padding-top: 13px; }
 .ui3 .mo .mo-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--m-fs-16); font-weight: 600; }
 .ui3 .mo .mo-table :is(th, td) { padding: 9px 12px 9px 0; border-top: 1px solid var(--mo-rule); text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
@@ -317,7 +318,7 @@
 .ui3 .mo .mo-qs { display: grid; gap: 4px; font-size: var(--m-fs-14); }
 .ui3 .mo .mo-qs > div { background: #f3f1e8; border-radius: 8px; padding: 6px 4px; text-align: center; line-height: 1.35; }
 .ui3 .mo .mo-qs em { font-style: normal; font-weight: 600; color: var(--mo-mute); margin-right: 4px; }
-.ui3 .mo .mo-qs small { font-weight: 600; color: var(--mo-ink-2); }
+.ui3 .mo .mo-qs small { font-size: var(--m-fs-12); font-weight: 600; color: var(--mo-ink-2); white-space: nowrap; }
 .ui3 .mo .mo-sg.client { padding: 8px 0 6px; align-items: start; }
 .ui3 .mo .mo-sg.client > .name { min-height: 32px; }
 .ui3 .mo .mo-sg.client > :last-child { padding-top: 5px; }
@@ -359,6 +360,8 @@
 .ui3 .mo .mo-gr .p { background: var(--mo-pt); color: var(--mo-pi); }
 .ui3 .mo .mo-gr .o { background: var(--mo-o); color: #fff; }
 .ui3 .mo .mo-gr .e { background: #f5f3ea; }
+.ui3 .mo .mo-gr .part { background: linear-gradient(var(--mo-c), var(--mo-c)) left bottom / var(--part) 5px no-repeat, var(--mo-rt); }
+.ui3 .mo .mo-gr.vs > span:not(:first-child) { font-size: var(--m-fs-12); }
 .ui3 .mo .mo-gr.hd { font-weight: 600; color: var(--mo-mute); margin: 0 0 6px; border-top: 1px solid var(--mo-field); padding-top: 7px; }
 .ui3 .mo .mo-gr.hd button.sel { background: var(--mo-ink); color: #fff; border-radius: 6px; padding: 3px 0; }
 .ui3 .mo .mo-gr.tot { border-top: 1px solid var(--mo-field); margin-top: 8px; padding-top: 8px; font-weight: 800; }

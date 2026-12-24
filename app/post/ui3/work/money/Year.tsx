@@ -417,7 +417,7 @@ function Schedule({ month }: { month?: string }) {
           <Line name="+ Pipeline" cls="ln" of={(m) => dash(m.pipeline)} sum={usd(page.sum.pipeline)} />
           <Line name="Best case" cls="tot" of={(m) => z(m.best)} sum={usd(page.sum.best)} />
           {goal && (
-            <div className="mo-gr">
+            <div className="mo-gr vs">
               <span>Best case vs goal</span>
               <Against />
               <span />
@@ -487,9 +487,11 @@ function Cells({ r, head, sum, cls, once }: { r: Pick<RowView, "kind" | "cells">
       {head}
       {r.cells.map((c, i) => {
         const all = c.committed + c.forecast;
-        const tone = once ? (c.once ? (r.kind === "deal" ? "p" : "c") : "e") : c.committed && c.committed >= c.forecast ? "c" : all ? (r.kind === "deal" ? "p" : "r") : "e";
+        const tone = once ? (c.once ? (r.kind === "deal" ? "p" : "c") : "e") : c.committed && !c.forecast ? "c" : all ? (r.kind === "deal" ? "p" : "r") : "e";
+        // Part committed, part forecast: the forecast's color, and a green foot as wide as the part that is committed.
+        const part = !once && c.committed > 0 && c.forecast > 0;
         return (
-          <span key={page.months[i].month} className={tone}>
+          <span key={page.months[i].month} className={`${tone}${part ? " part" : ""}`} style={part ? ({ "--part": `${Math.round((c.committed / all) * 100)}%` } as CSSProperties) : undefined} title={part ? `${usd(c.committed)} committed, ${usd(c.forecast)} forecast` : undefined}>
             {once ? (c.once ? usdShort(c.once) : "") : all ? usdShort(all) : ""}
           </span>
         );

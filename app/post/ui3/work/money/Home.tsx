@@ -140,14 +140,14 @@ function Clients() {
 
 /** Only proposals so far: the clients who pay today are what is missing. */
 function FirstClient() {
-  const { page, go, wide } = useMo();
+  const { page, go } = useMo();
   return (
     <section className="mo-card mo-move" data-first>
       <Lab>Your clients</Lab>
       <h2 className="mo-h2">Add the clients who pay you today.</h2>
       {page.start.already && <p className="mo-line">{page.start.already}</p>}
       <div className="mo-acts">
-        <B go={!wide} onClick={() => go({ k: "start" })}>
+        <B go onClick={() => go({ k: "start" })}>
           Add a client
         </B>
       </div>
@@ -402,9 +402,11 @@ function Computer() {
           <Head />
         </div>
         <B onClick={toBoard}>Board</B>
-        <B go onClick={() => go({ k: "start" })}>
-          + Add a client
-        </B>
+        {!none && (
+          <B go onClick={() => go({ k: "start" })}>
+            + Add a client
+          </B>
+        )}
       </div>
       {live && (
         <div className="mo-tiles">

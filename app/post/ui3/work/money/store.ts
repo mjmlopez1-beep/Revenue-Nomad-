@@ -67,7 +67,7 @@ export function loadMoney(force = false): Promise<void> {
   const asked = turn;
   loading = (async () => {
     try {
-      const r = await fetch("/api/money", { cache: "no-store" });
+      const r = await fetch(`/api/money?today=${dayHere()}`, { cache: "no-store" });
       const j = (await r.json().catch(() => null)) as (MoneyPage & { error?: string }) | null;
       if (asked !== turn) return;
       if (!r.ok || !j || !j.source) failed = errorText(r.status, j?.error, "Money didn't load.");
@@ -87,6 +87,11 @@ export function putMoney(page: MoneyPage) {
   redraw();
 }
 
+/** The day on the member's own screen. The server has only their time zone, and not always that. */
+const dayHere = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 const newKey = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 const send = async (body: object): Promise<MoneyAnswer> => {
   try {
@@ -113,7 +118,7 @@ export function money(op: MoneyOp): Promise<MoneyAnswer> {
   }
   going = [...going, g];
   redraw();
-  const answer = line.then(() => send({ ...op, key: g.key }));
+  const answer = line.then(() => send({ ...op, key: g.key, today: dayHere() }));
   line = answer.catch(() => null);
   return answer.then((a) => {
     going = going.filter((x) => x !== g);
