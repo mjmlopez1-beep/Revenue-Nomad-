@@ -38,6 +38,11 @@ const CRYSTAL = `Opened free from ${FEATURE_NAME}`;
 const CRYSTAL_FULL = "Today's first move, opened free";
 const thing = (label: string) => SAY.get(label) ?? `the ${fieldText(label)}`;
 
+/** "Another member confirmed the email you added at Acme": the credits history, and the line on the member's next visit. */
+export const confirmedContact = (what: "email" | "phone", at = "") => `Another member confirmed the ${what} you added${at}`;
+/** A credit line's field when it is a person's email or phone (the server labels them "Person email", "Person phone"), else null. */
+export const contactLine = (field: string): "email" | "phone" | null => (field === "Person email" ? "email" : field === "Person phone" ? "phone" : null);
+
 /** `note` explains an amount of 0. A line a workflow spent says which: "… · by your workflow When a company …". */
 export function ledgerLine(l: LedgerRow, earnCap: number): { text: string; note?: string } {
   const x = lineOf(l, earnCap);
@@ -81,6 +86,8 @@ function lineOf(l: LedgerRow, earnCap: number): { text: string; note?: string } 
     case "referral":
       return { text: l.company && !locked ? `Invite bonus, with ${l.company}` : "Invite bonus" };
     case "confirm":
+      // An email or phone takes one other member (lib/table.ts payContactAdder). Who it was is never said, as for any confirmation.
+      if (contactLine(l.field)) return { text: confirmedContact(contactLine(l.field)!, at), note: l.delta === 0 && l.pending ? "+1 when your seat there is confirmed." : undefined };
       return { text: `Two members confirmed ${thing(l.field)}${at}` };
     case "verify":
       return { text: `You confirmed ${thing(l.field)}${at}` };

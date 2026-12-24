@@ -17,7 +17,7 @@ import {
   REFERRAL_BONUS,
   REFERRAL_LIMIT,
 } from "@/lib/tableFields";
-import { PRICE_SAY } from "@/lib/priceWords";
+import { CONTACT_CONFIRMED_RULE, PRICE_SAY } from "@/lib/priceWords";
 import { PASS_CREDIT } from "@/lib/peersCore";
 
 /* ---------- tabs and old addresses ---------- */
@@ -356,12 +356,15 @@ export function creditRules(
   return [
     { t: spend.t, s: spend.s },
     { t: earn.t, s: earn.s },
-    { t: "You earn by confirming.", s: `A fact another member added pays its first ${CONFIRM_FIRST} members who confirm it 1 credit each.` },
+    { t: "You earn by confirming.", s: `A fact another member added pays its first ${CONFIRM_FIRST} members who confirm it 1 credit each. ${CONTACT_CONFIRMED_RULE}` },
     { t: "Nothing is spent without a yes.", s: "Merlin asks before it spends a credit, and you can undo it." },
   ];
 }
 
 /* ---------- ways to earn ---------- */
+
+/** What pays the member who added a fact again, in the list of credit rules. */
+export const CONFIRMED_WAY = "Two other members confirm a fact you added. For an email or phone, one is enough.";
 
 export interface Way {
   id:
@@ -476,7 +479,7 @@ export function waysToEarn(
       title: "Get a fact confirmed",
       reward: "+1",
       earns: true,
-      what: "When two other members confirm a fact you added, you earn 1 more.",
+      what: "You earn 1 more when two other members confirm a fact you added. For an email or phone, one is enough.",
       status: me.added
         ? "Starts as members confirm what you added"
         : "Starts once you have added a fact",

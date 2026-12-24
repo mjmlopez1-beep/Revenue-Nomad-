@@ -11,7 +11,7 @@ import { FOUNDING_PRICE } from "@/lib/billing/founding";
 import { SCAN_ROLE_FREE } from "./prices";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { RATE_FLOOR, RATE_INDEX_FLOOR } from "@/lib/rates";
-import { COMPANY_SAY, CREDIT_RULES, EARN_WINDOW, CONTACT_EARN, CONTACT_SAY } from "@/lib/priceWords";
+import { COMPANY_SAY, CREDIT_RULES, EARN_WINDOW, CONTACT_CONFIRMED_RULE, CONTACT_EARN, CONTACT_SAY } from "@/lib/priceWords";
 
 /** Unlocks an account gets in its first 24 hours, then in any 24 hours after (the server's limits). */
 const DAY_ONE_UNLOCKS = 25;
@@ -145,7 +145,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "Do I earn for confirming a fact?",
-      CONFIRM_RULE + " You can't confirm your own fact, you confirm each fact once each time it is open, and it counts toward the daily limit. A fact that counts as verified says so, with the month.",
+      `${CONFIRM_RULE} ${CONTACT_CONFIRMED_RULE}` + " You can't confirm your own fact, you confirm each fact once each time it is open, and it counts toward the daily limit. A fact that counts as verified says so, with the month.",
     ],
     [
       "What if something is wrong?",
