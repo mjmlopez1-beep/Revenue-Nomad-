@@ -6,7 +6,7 @@
  * was said can be changed again the same way, on any day. A detail typed wrong is fixed in the same sheet, and that is also
  * where a client comes off the list.
  */
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ClientView, MoneyOp } from "@/lib/moneyTypes";
 import { ASK, PICK, own as whose, said } from "@/lib/moneyWords";
 import { usd } from "./chart";
@@ -56,6 +56,8 @@ function After({ op, label, before, of = "best" }: { op: MoneyOp | null; label: 
 function Save({ op, same, children, onDone }: { op: MoneyOp | null; /** It is on file like this already: closed, and nothing is sent. */ same?: boolean; children: ReactNode; onDone: () => void }) {
   const { act } = useMo();
   const [say, setSay] = useState<string | null>(null);
+  // Answered differently: what was wrong with the last answer goes.
+  useEffect(() => setSay(null), [JSON.stringify(op)]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       {say && (

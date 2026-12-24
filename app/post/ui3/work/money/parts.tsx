@@ -9,6 +9,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 import type { Face } from "@/lib/moneyTypes";
+import { typedCaret, typedDollars } from "@/lib/pipeToday";
 import { CompanyField, type CompanyValue } from "../../../../ui/CompanyField";
 import { CompanyLogo } from "../../../../ui/shared";
 import { useAppMaybe } from "../../../shell/pages";
@@ -114,9 +115,17 @@ export function dollars(t: string): number | null {
 }
 export const asDollars = (n: number | null | undefined): string => (n == null ? "" : `$${n.toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: Number.isInteger(n) ? 0 : 2 })}`);
 
-/** Dollars, as they are typed. Leaving the box writes them out: "8500" becomes "$8,500". */
+/** Dollars, with their sign and commas as they are typed ("8500" reads "$8,500") and the caret where it was. Leaving the box writes "9.5k" out: "$9,500". */
 export function Dollars({ q, value, onChange, placeholder = "$8,500", big, autoFocus, error, label }: { q?: string; value: string; onChange: (t: string) => void; placeholder?: string; big?: boolean; autoFocus?: boolean; error?: string | null; label?: string }) {
   const id = useId();
+  const ref = useRef<HTMLInputElement>(null);
+  const caret = useRef<number | null>(null);
+  const place = () => {
+    const at = caret.current;
+    caret.current = null;
+    if (at !== null && document.activeElement === ref.current) ref.current?.setSelectionRange(at, at);
+  };
+  useLayoutEffect(place);
   return (
     <div className="mo-ask">
       {q && (
@@ -125,6 +134,7 @@ export function Dollars({ q, value, onChange, placeholder = "$8,500", big, autoF
         </label>
       )}
       <input
+        ref={ref}
         id={id}
         className={`mo-in${big ? " big" : ""}`}
         aria-label={q ? undefined : label}
@@ -136,7 +146,16 @@ export function Dollars({ q, value, onChange, placeholder = "$8,500", big, autoF
         autoFocus={autoFocus}
         aria-invalid={!!error || undefined}
         aria-describedby={error ? `${id}-e` : undefined}
-        onChange={(e) => onChange(e.target.value)}
+        maxLength={40}
+        onChange={(e) => {
+          const raw = e.target.value;
+          const typed = typedDollars(raw);
+          const next = typed ? `$${typed}` : "";
+          caret.current = typedCaret(next, raw, e.target.selectionStart ?? raw.length);
+          // Only a comma or the sign was typed or taken: nothing is drawn again, and the caret still has its place.
+          if (next === value) queueMicrotask(place);
+          onChange(next);
+        }}
         onBlur={() => {
           const n = dollars(value);
           if (n !== null) onChange(asDollars(n));
