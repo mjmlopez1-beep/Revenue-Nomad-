@@ -461,11 +461,14 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       if (!had && source.clients.length >= MONEY_LIMITS.clients) return no(NO.clients, "name");
       const c = had ? known(had, v, op.suggestion) : newClient(v, ids.client, fromOf(op.suggestion));
       if (!pays) return had ? yes(c === had ? source : put(c), SAY.had(had.name), had.id) : yes(put(c), SAY.added(c.name), c.id);
-      const r = readTerm(null, set, { id: ids.term, name: c.name, today });
+      // A deal that was won names its agreement, so it is known by it from then on.
+      const won = suggested(op.suggestion)?.from === "won" ? op.suggestion : null;
+      const r = readTerm(null, set, { id: won ? `mt_${won}` : ids.term, name: c.name, today });
       if (!r.ok) return no(r.say, r.field);
       const twin = c.terms.find((t) => same(t, r.term, "unsure"));
-      if (twin && !c.leaving) return yes(source, SAY.had(c.name), c.id);
-      if (c.terms.length && !lookAt(c, today).over) return no(NO.other(c.name), "name");
+      if (twin && !c.leaving) return yes(c === had ? source : put(c), SAY.had(c.name), c.id);
+      // One name typed twice is one client. A new deal won with a client they have is a second agreement.
+      if (c.terms.length && !won && !lookAt(c, today).over) return no(NO.other(c.name), "name");
       if (full(c)) return no(NO.terms);
       return yes(put(withTerm(backAgain(c, today), r.term)), had ? SAY.saved : SAY.added(c.name), c.id);
     }
@@ -543,9 +546,11 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       if (v.name.length > MONEY_LIMITS.name) return no(NO.nameLong, "name");
       const other = findClient(source.clients.filter((x) => x !== c), v);
       if (other) return no(NO.other(other.name), "name");
-      const { site: _was, ...rest } = c;
+      const { site: _was, company, ...rest } = c;
       const site = op.site === undefined ? (v.site ?? c.site) : v.site;
-      return yes(put({ ...rest, name: v.name, ...(site ? { site } : {}) }), SAY.saved, c.id);
+      // Another name or website is another company: its page on Merlin is no longer this client's.
+      const still = c.name === LOCKED || (sameName(v.name) === sameName(c.name) && !(site && c.site && site !== c.site));
+      return yes(put({ ...rest, name: v.name, ...(site ? { site } : {}), ...(company && still ? { company } : {}) }), SAY.saved, c.id);
     }
 
     case "removeClient": {
@@ -746,7 +751,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
 
     case "wonTerms": {
       const set = plain(op.term) as TermInput;
-      const had = source.clients.find((c) => c.dealId === op.deal);
+      const had = source.clients.find((c) => c.terms.some((t) => t.id === `mt_${op.deal}`)) ?? source.clients.find((c) => c.dealId === op.deal);
       const deal = source.deals.find((d) => d.id === op.deal);
       const won = suggested(op.deal);
       if (!had && !deal && !won) return no(NO.deal);
@@ -776,7 +781,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       const old = deal?.replaces === c.id && isSteady(r.term) ? lookAt(c, today).pays[0] : undefined;
       const t: BookTerm = { ...r.term, ...(old ? { replaces: old.id } : {}) };
       const back = c.terms.length && lookAt(c, today).over ? backAgain(c, today) : c;
-      return yes(put({ ...withTerm(back, t), dealId: op.deal }, { ...source, deals: source.deals.filter((d) => d !== deal) }), op.signed ? SAY.signed(name) : SAY.saidYes(name), c.id);
+      return yes(put({ ...withTerm(back, t), dealId: c.dealId ?? op.deal }, { ...source, deals: source.deals.filter((d) => d !== deal) }), op.signed ? SAY.signed(name) : SAY.saidYes(name), c.id);
     }
 
     case "renewalPlan": {
