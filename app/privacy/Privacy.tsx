@@ -686,7 +686,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false }: 
         next ? (
           <>
             This version covers people who agreed to it when they joined Merlin, from {STARTS}. If you joined before,{" "}
-            <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> covers you, with <a href="#steps">The steps you take in Merlin</a> starting {STEPS_WHEN}.
+            <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> covers you, with <a className="cl-line" href="#steps">The steps you take in Merlin</a> starting {STEPS_WHEN}.
           </>
         ) : (
           <>

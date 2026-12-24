@@ -350,8 +350,8 @@ async function main() {
     el(S.Tools, { slots: {} }),
   ].map((x) => renderToStaticMarkup(x as never));
   const text = html.join("\n").replace(/<svg[\s\S]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
-  // Fixed words that hold a digit (a window, a goal, a step, the habit bands, the policy's version); every other figure must be 0 on an empty state.
-  const FIXED = /7 days|30 days|4 weeks|12 weeks|8 weeks|All time|Week 0|Wk [1-4]|10 minutes|8 in 10|7 to 14 days|14 days|0 credits|1 to 2 days|3 to 4 days|5\+ days|Last 5 minutes|last 5 minutes|10 days|Last 7 days|week one|1 credit|1 to 3|20 members|Privacy 1\.8/g;
+  // Fixed words that hold a digit (a window, a goal, a step, the habit bands); every other figure must be 0 on an empty state.
+  const FIXED = /7 days|30 days|4 weeks|12 weeks|8 weeks|All time|Week 0|Wk [1-4]|10 minutes|8 in 10|7 to 14 days|14 days|0 credits|1 to 2 days|3 to 4 days|5\+ days|Last 5 minutes|last 5 minutes|10 days|Last 7 days|week one|1 credit|1 to 3|20 members/g;
   // The journey's step numbers, 1 to 7, each right before its step's name.
   const stepNames = empty.activation.steps.map((x) => x.label);
   const unstepped = stepNames.reduce((x, l, i) => x.replace(`${i + 1} ${l}`, l), text);

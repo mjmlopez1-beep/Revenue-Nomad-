@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import Module, { register } from "node:module";
 import pg from "pg";
+import { diceInt } from "./dice.mjs";
 import { NextRequest } from "next/server";
 import { ACTIONS, STEPS } from "../lib/steps/spec";
 import { ACT_WORDS, FEATURES, fixText, problemOf, problemWords, stepWords, visitWords, type Product, type Problem, type StepRow, type Visit } from "../lib/steps/words";
@@ -217,8 +218,7 @@ try {
   check("...a visit past midnight in New York belongs to the day it started", night.ok && night.list.length === 1 && C.dayKey(night.p.seen!) === C.daysBefore(C.dayKey(NOW), 2) && night.strip.length === 3, night);
   const claude = await gus([[at(3, "17:00"), "1", "connect", no], [at(1, "17:00"), "", "did", did("agent_call"), "connector"], [at(1, "17:20"), "", "did", did("agent_call"), "connector"]], at(1, "17:00"));
   check("...and asking from Claude or ChatGPT is a visit", claude.ok && claude.list.length === 2 && claude.bad?.back === true && claude.says === "Yesterday", claude);
-  let seed = 11;
-  const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+  const rnd = diceInt(11);
   const odd = [];
   for (let i = 0; i < 25; i++) {
     // Visits of up to 3 hours, at any time of day, some at once: a page visit has its own id, a connector's steps have none.

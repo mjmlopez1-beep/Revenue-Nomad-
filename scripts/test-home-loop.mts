@@ -542,6 +542,12 @@ async function inBrowser() {
       const net = await read(p);
       check(`${w}: the network's count is its cards`, net.netHead === "4 fractionals to connect with this week." && net.people === (w === 390 ? 2 : 4), [net.netHead, net.people]);
       if (w === 390) {
+        // The privacy card is first on Home until it is answered once (ChangesCard.tsx): held to its own height, then closed, and the page measured without it.
+        const privacy = p.locator("[data-changes-card]");
+        const tall = (await privacy.boundingBox())?.height ?? 0;
+        check("390: the privacy card is under 260 px", tall > 0 && tall < 260, tall);
+        await privacy.getByRole("button", { name: "Not now" }).click();
+        await privacy.waitFor({ state: "detached" });
         const at390 = await p.evaluate(() => ({ h: document.querySelector("[data-home-loop]")!.getBoundingClientRect().height, targets: document.querySelectorAll("[data-target]").length, people: document.querySelectorAll("[data-connect]").length }));
         check("390: a long-time member's page is under 4,000 px, two targets and two fractionals first", at390.h < 4000 && at390.targets === 2 && at390.people === 2, at390);
         await shot(p, "3-long-time-phone");
