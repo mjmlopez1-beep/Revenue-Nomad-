@@ -104,7 +104,28 @@ async function walk(br: any, BASE: string, w: number) {
     await p.waitForSelector(`.pn ${sel}`, { timeout: 40_000, state: "attached" });
   };
   const line = (s: string) => s.replace(/\s+/g, " ").trim();
-  const words = async (p: any, sel: string): Promise<string[]> => (await p.evaluate((s: string) => [...document.querySelectorAll<HTMLElement>(s)].filter((e) => e.getClientRects().length).map((e) => e.innerText), sel)).map(line);
+  /** The words of each visible one, without the two letters of a company's tile. */
+  const words = async (p: any, sel: string): Promise<string[]> =>
+    (
+      await p.evaluate(
+        (s: string) =>
+          [...document.querySelectorAll<HTMLElement>(s)]
+            .filter((e) => e.getClientRects().length)
+            .map((e) => {
+              const tile = e.querySelector<HTMLElement>(".m-logo")?.innerText.trim();
+              const t = e.innerText.trim();
+              return tile && t.startsWith(tile) ? t.slice(tile.length) : t;
+            }),
+        sel,
+      )
+    ).map(line);
+  /** They read exactly this, soon. */
+  const reads = async (p: any, sel: string, want: string[], ms = 10_000): Promise<boolean> => {
+    for (const end = Date.now() + ms; ; await p.waitForTimeout(120)) {
+      if (same(await words(p, sel), want)) return true;
+      if (Date.now() > end) return false;
+    }
+  };
   const one = async (p: any, sel: string) => (await words(p, sel))[0] ?? "";
   const until = (p: any, f: (a: any) => unknown, a?: unknown, ms = 10_000): Promise<boolean> => p.waitForFunction(f, a, { timeout: ms }).then(() => true, () => false);
   /** A visible element with exactly these words (null: none). */
@@ -378,7 +399,7 @@ async function walk(br: any, BASE: string, w: number) {
         ["millb", [`Millbrook AI Bad timing, back ${mon(3).slice(0, 3)} 24`]],
       ] as [string, string[]][]) {
         await box.fill(q);
-        check(T(`Find a deal, "${q}": ${want[0].split(" ")[0]}`), await until(p, ([n, t]: [number, string]) => ((v) => v.length === n && v[0].innerText.replace(/\s+/g, " ").trim() === t)([...document.querySelectorAll<HTMLElement>(".pn-found .pn-deal")]), [want.length, want[0]]), await words(p, ".pn-found .pn-deal"));
+        check(T(`Find a deal, "${q}": ${want[0].split(" ")[0]}`), await reads(p, ".pn-found .pn-deal", want), await words(p, ".pn-found .pn-deal"));
       }
       await tidy(p, "Find a deal");
       await box.fill("zzz");
@@ -396,7 +417,7 @@ async function walk(br: any, BASE: string, w: number) {
       await tap(p, "See all 12");
       check(T("See all 12 opens them, each with Reopen"), await until(p, () => [...document.querySelectorAll<HTMLElement>("[data-closed] .m-btn")].filter((b) => b.innerText.trim() === "Reopen").length === 15));
       await p.locator('.pn-row:has([data-deal="pv_l3"]) .m-btn').click();
-      check(T("Reopen says where it went"), /Reopened|Moved|again/.test(await toast(p)), await toast(p));
+      check(T("Reopen says where it went"), /^Back to /.test(await toast(p)), await toast(p));
       check(T("...and it left Closed"), await until(p, () => /Closed 14/.test(document.querySelector<HTMLElement>(".pn-shut")?.innerText ?? "")));
       const re = await dealOf("VERA", "pv_l3");
       check(T("...to where it stood"), ["replied", "sent"].includes(re.stage) && !re.backOn, re.stage);
@@ -496,7 +517,7 @@ async function walk(br: any, BASE: string, w: number) {
       await tidy(p, "The price");
       await p.locator(".pn-money input").fill("a lot");
       await tap(p, "Save price");
-      check(T("...words for a price are answered in words"), (await one(p, ".pn-bottom .pn-say")).length > 10, await one(p, ".pn-bottom .pn-say"));
+      check(T("...words for a price are answered in words"), await has(p, ".pn-bottom .pn-say", "Type what it is worth a month in dollars, like 9000."), await one(p, ".pn-bottom .pn-say"));
       await p.locator(".pn-money input").fill("$9.5k");
       await tap(p, "Save price");
       check(T("...any way of writing it is taken"), await has(p, "[data-price]", "$9,500"), await one(p, "[data-price]"));

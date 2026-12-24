@@ -948,13 +948,15 @@ export function wonSeatFields(w: Pick<WonTerms, "pricing" | "rate" | "hours" | "
 /* ---------- what a deal is worth, and the seat pitched ---------- */
 
 /**
- * A deal's value from what the member sent: dollars a month ("9000", "$9,000", "9k"), or null to
+ * A deal's value from what the member sent: dollars a month ("9000", "$9,000", "9k", "9.5k"), or null to
  * take it off ("" or null). A problem in words otherwise. Never a guess: only what they typed.
  */
 export function cleanValue(raw: unknown): { value?: DealValue | null; error?: string } {
   if (raw === null || raw === undefined || (typeof raw === "string" && !raw.trim())) return { value: null };
   const x = raw && typeof raw === "object" ? (raw as Record<string, unknown>).amount : raw;
-  const n = Number(String(x ?? "").replace(/[$,\s]/g, "").replace(/a\s*month$|\/mo(nth)?$|per\s*month$/i, "").replace(/k$/i, "000"));
+  const typed = String(x ?? "").replace(/[$,\s]/g, "").replace(/a\s*month$|\/mo(nth)?$|per\s*month$/i, "");
+  // "9.5k" is $9,500.
+  const n = /k$/i.test(typed) ? Number(typed.slice(0, -1)) * 1000 : Number(typed);
   if (!Number.isFinite(n) || n <= 0) return { error: "Type what it is worth a month in dollars, like 9000." };
   if (n > DEAL_VALUE_MAX) return { error: "That looks too high for a month. Check it and try again." };
   return { value: { amount: Math.round(n), per: "month" } };
