@@ -532,7 +532,7 @@ eq("a contract role comes through as Project with its monthly rate", [consultant
 const interim = screenJob(job({ title: "Head of Sales (Interim)", description: "Lead the sales team and own pipeline for six months." }), NOW);
 eq("a note the title loses in cleaning still sets the type", [interim.role?.title, interim.role?.type], ["Head of Sales", "Interim"]);
 eq("days a week become hours", screenJob(job({ description: "Fractional VP of Sales, 2 days per week." }), NOW).role?.hoursPerWeek, 16);
-eq("a range of hours becomes its middle", screenJob(job({ description: "Fractional VP of Sales, 10-20 hours per week." }), NOW).role?.hoursPerWeek, 15);
+eq("a range of hours is no one number: never its middle (fact check, Dec 2026)", ((r) => [r?.hoursPerWeek, r?.hoursOpen])(screenJob(job({ description: "Fractional VP of Sales, 10-20 hours per week." }), NOW).role), [null, true]);
 eq("'paid hourly' with no number is not a rate", screenJob(job({ description: "Fractional VP of Sales, paid hourly." }), NOW).role?.rate, null);
 
 /* ---------- collector: the Fractional Jobs board ---------- */
@@ -574,7 +574,7 @@ eq("an empty or changed page gives no cards, not an error", parseFractionalJobs(
 
 const boardRoles = rolesFromRaw(parsed, NOW);
 eq("keeps the GTM roles at named companies", boardRoles.map((r) => `${r.company} | ${r.title}`), ["Kestrel Freight | Head of Marketing", "Tallybook | Controller", "Pebble | Business Development Lead"]);
-eq("  with the board's facts", [boardRoles[0]?.function, boardRoles[0]?.type, boardRoles[0]?.rate, boardRoles[0]?.hoursPerWeek, boardRoles[0]?.domain], ["Marketing", "Fractional", "$100–$125/hr", 13, "kestrelfreight.example"]);
+eq("  with the board's facts", [boardRoles[0]?.function, boardRoles[0]?.type, boardRoles[0]?.rate, boardRoles[0]?.hoursPerWeek, boardRoles[0]?.domain], ["Marketing", "Fractional", "$100–$125/hr", null, "kestrelfreight.example"]);
 eq("  a company site that differs from the name is still taken from the board", [boardRoles[2]?.domain, boardRoles[2]?.rate, boardRoles[2]?.function], ["heypebble.example", "$6K–$9K/mo", "Partnerships"]);
 eq("  drops the unnamed company", screenJob(parsed[1], NOW).skip, "company");
 check("  keeps the Director-level finance seat (a Controller), as the owner asked", !!screenJob(parsed[2], NOW).role);

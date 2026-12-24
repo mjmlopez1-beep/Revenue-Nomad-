@@ -9,7 +9,7 @@
  *             manager, specialist, analyst, engineer and the like. A supporting signal that the function is growing,
  *             never an "open role in your ideal client" or a flagship opportunity on its own
  *   expired   the posting may be closed: closed, or not seen in the latest scan (EngagementRec.unseen), the scan's own
- *             staleness rules
+ *             staleness rules, listed for more than 180 days, or an open application that is no job (lib/openings.ts)
  *
  * The level reads the title the same way for every function (sales, marketing, RevOps, customer success, finance,
  * technology, people, operations, product): ROLE_LEVEL_TABLE in scripts/test-first-three.mts holds the patterns checked.
@@ -22,7 +22,8 @@
  * Pure: no I/O, relative imports only. lib/moves.ts re-exports RECRUITER_ROLE and openRoleSeat from here.
  */
 import type { EngagementRec } from "./tableTypes";
-import { seniorityOf } from "./seniority";
+import { TEACHING_WORK, juniorPay, seniorityOf } from "./seniority";
+import { evergreenTitle, postingOld } from "./openings";
 
 export type RoleLevel = "lead" | "support";
 export type RoleClass = RoleLevel | "expired";
@@ -50,7 +51,7 @@ const UNDER = /\b(?:assistant|associate|asst\.?|assoc\.?|deputy)\s+(?:to\s+)?(?:
 export function roleLevel(title: string | null | undefined, type?: string | null): RoleLevel | null {
   const t = String(title ?? "").replace(/[()[\]]/g, " ").replace(/\s+/g, " ").trim();
   if (!t) return type && /^(fractional|interim)$/i.test(type.trim()) ? "lead" : null;
-  if (UNDER.test(t)) return "support";
+  if (UNDER.test(t) || TEACHING_WORK.test(t)) return "support";
   const s = seniorityOf(t);
   if (s === "C-level" || s === "VP" || s === "Head" || s === "Director") return "lead";
   if (/\bmanaging director\b|\bgeneral manager\b/i.test(t)) return "lead";
@@ -114,15 +115,16 @@ export function roleGeoOk(title: string | null | undefined, countries: readonly 
 
 /**
  * The posting may be closed, by the scan's own staleness rules: its posting came down (closed), or a clean scan of its
- * board ran since it was last seen and did not list it (EngagementRec.unseen, "Not seen in the last scan"). `nowMs` is
- * kept for a rule by age, should one be added.
+ * board ran since it was last seen and did not list it (EngagementRec.unseen, "Not seen in the last scan"). Listed for more
+ * than OPEN_DAYS and not seen lately, or an open application rather than a job (lib/openings.ts): on file, and no sign of
+ * hiring now.
  */
-export function roleExpired(e: Pick<EngagementRec, "closed" | "unseen">, _nowMs: number): boolean {
-  return !!e.closed || !!e.unseen;
+export function roleExpired(e: Pick<EngagementRec, "closed" | "unseen"> & Partial<Pick<EngagementRec, "posted" | "opened" | "lastSeen" | "cells">>, nowMs: number): boolean {
+  return !!e.closed || !!e.unseen || postingOld(e.posted ?? e.opened, nowMs, e.lastSeen) || evergreenTitle(cellV(e.cells?.role));
 }
 
 /** The role's class for a member: expired first, then its level (null when the title says neither). */
-export function roleClass(e: Pick<EngagementRec, "cells" | "closed" | "unseen">, nowMs: number): RoleClass | null {
+export function roleClass(e: Pick<EngagementRec, "cells" | "closed" | "unseen"> & Partial<Pick<EngagementRec, "posted" | "opened" | "lastSeen">>, nowMs: number): RoleClass | null {
   if (roleExpired(e, nowMs)) return "expired";
   return roleLevel(cellV(e.cells.role), cellV(e.cells.type));
 }
@@ -132,6 +134,6 @@ export function roleClass(e: Pick<EngagementRec, "cells" | "closed" | "unseen">,
  * client's countries). The one test behind every "open role in your function" for a leader: the need on a company's
  * evidence, Today's moves, First win and the hiring counts.
  */
-export function isLeadOpening(e: Pick<EngagementRec, "cells" | "closed" | "unseen">, nowMs: number, countries?: readonly string[] | null): boolean {
+export function isLeadOpening(e: Pick<EngagementRec, "cells" | "closed" | "unseen"> & Partial<Pick<EngagementRec, "posted" | "opened" | "lastSeen">>, nowMs: number, countries?: readonly string[] | null): boolean {
   return roleClass(e, nowMs) === "lead" && roleGeoOk(cellV(e.cells.role), countries);
 }
