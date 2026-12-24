@@ -7,11 +7,14 @@
  * adds the proposal they sign. Flat prices only: no fee on what a member wins, anywhere. The Terms
  * of Service (app/terms/Terms.tsx) draw Pro and Close from these too.
  */
-import { CONTACT_EARN, CONTACT_SAY } from "../priceWords";
+import { CONTACT_CONFIRMED_SAY, CONTACT_EARN, CONTACT_SAY } from "../priceWords";
 import { FEATURE_NAME } from "../radar/types";
 import { COMPANY_PRICE, OPEN_LINE, RATES_PRO, TRIAL_OPENS_DAILY } from "../tableFields";
 import { CLOSE_PROPOSALS, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TIER_NAME, WORKFLOW_PLAN } from "./rules";
 import { SOON_TAG, planShow, type PlanShow } from "../soon";
+
+/** What adding a fact earns, on every plan: Free's list and the comparison's row. */
+const EARN_ROW = `1 credit for each fact you add, ${CONTACT_EARN} for an email or phone, and ${CONTACT_CONFIRMED_SAY} once confirmed`;
 
 /** The one line on what the paid plans open (tableFields OPEN_LINE), and the trial's daily companies, for the plan pages. */
 export const OPEN_SAY = OPEN_LINE;
@@ -278,7 +281,7 @@ export function planCards(show: PlanShow = planShow()): PlanCard[] {
       year: 0,
       soon: false,
       allowance: "Your first move each day, free",
-      items: [`1 credit for each fact you add, ${CONTACT_EARN} for an email or phone`, `${FREE_SAVED_VIEWS} saved list, with a weekly email`, `${COMPANY_PRICE} credits opens a company, rates aside`],
+      items: [EARN_ROW, `${FREE_SAVED_VIEWS} saved list, with a weekly email`, `${COMPANY_PRICE} credits opens a company, rates aside`],
     },
     {
       key: "pro",
@@ -331,7 +334,7 @@ export function featureRows(show: PlanShow = planShow()): [string, FeatureCell, 
     ["Seat and posted rates", false, true, true],
     ["Email and phone numbers", `${CONTACT_SAY} each, where added`, `${CONTACT_SAY} each, where added`, `${CONTACT_SAY} each, where added`],
     ["Credits each month", false, String(PRO_CREDITS), String(PRO_CREDITS)],
-    [`1 credit for each fact you add, ${CONTACT_EARN} for an email or phone`, true, true, true],
+    [EARN_ROW, true, true, true],
     ["Saved lists", String(FREE_SAVED_VIEWS), "Unlimited", "Unlimited"],
     ["Alerts as they happen", false, true, true],
     ["Slack", "Weekly roles", "Every alert", "Every alert"],

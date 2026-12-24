@@ -267,7 +267,8 @@ async function main() {
   // Privacy 1.7 moved the shared effective date to December 15, 2026; the Terms stay 1.3.
   // Privacy 1.9 starts on its own day (above).
   // Terms 1.4 (December 24, 2026, its own day): an email or phone costs 3 credits and one added earns 3, and a company on Free is stated at its real price.
-  check("the Terms are 1.4, effective December 24, 2026; Privacy 1.7 keeps its own day", TERMS_VERSION === "1.4" && TERMS_EFFECTIVE === "2026-12-24" && TERMS_EFFECTIVE_WORDS === "December 24, 2026" && LEGAL_EFFECTIVE === "2026-12-15" && tt.includes("Version 1.4") && !tt.includes("Version 1.3") && /email or phone number costs 3 credits/.test(tt) && /opening a company costs 3 credits/.test(tt));
+  // Terms 1.5 (the day it ships, TERMS_EFFECTIVE): one more credit when another member confirms an email or phone you added.
+  check("the Terms are 1.5, effective on or after December 24, 2026, one date in both forms; Privacy 1.7 keeps its own day", TERMS_VERSION === "1.5" && TERMS_EFFECTIVE >= "2026-12-24" && new Date(`${TERMS_EFFECTIVE_WORDS} 12:00 UTC`).toISOString().slice(0, 10) === TERMS_EFFECTIVE && tt.includes("and 1 more, once, when another member confirms it") && LEGAL_EFFECTIVE === "2026-12-15" && tt.includes("Version 1.5") && !tt.includes("Version 1.4") && /email or phone number costs 3 credits/.test(tt) && /opening a company costs 3 credits/.test(tt));
   check(
     ULTRA
       ? "Terms 1.3: agent access is not on Free, and the proposal count and pack are stated"

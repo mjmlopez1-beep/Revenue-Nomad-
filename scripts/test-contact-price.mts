@@ -10,6 +10,9 @@
  *  - a page that showed the old price is refused with the new one, charged nothing, and its next tap opens it
  *  - adding one earns 3, what is left under the day's cap, and nothing for one Merlin already holds; taking it back, or an
  *    admin removing it, takes back what it really earned (1 before the change)
+ *  - when another member confirms the same one blind, its adder earns 1 more, once: under the day's cap (else held and paid
+ *    later), never by their own proof or a second account on their network, one row in a race, taken back with the 3, held
+ *    with the 3 while their own seat there waits, and every balance is what its credit lines add up to
  *  - the connector asks with the price before it spends, and today's unlock limit counts a contact as one
  */
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -28,21 +31,23 @@ const BASE = "https://post.example.com";
 const DAY = 86_400_000;
 const NOW = Date.now();
 const ago = (d: number) => new Date(NOW - d * DAY).toISOString();
-const WHO = ["ana", "bo", "cy", "ed", "flo", "gil", "hana", "ivo"] as const;
+const WHO = ["ana", "bo", "cy", "ed", "flo", "gil", "hana", "ivo", "jo", "kim", "lee", "max", "nat", "own", "pia", "adm"] as const;
 type Who = (typeof WHO)[number];
 const id = (k: Who) => `m_${k}`;
 const tok = (k: Who) => `tok-${k}-contact-price`;
-const NAMES: Record<Who, string> = { ana: "Ana Madeup", bo: "Bo Madeup", cy: "Cy Madeup", ed: "Ed Madeup", flo: "Flo Madeup", gil: "Gil Madeup", hana: "Hana Madeup", ivo: "Ivo Madeup" };
-const person = (pid: string, name: string, more: Record<string, string> = {}) => ({ id: pid, companyId: "c_alder", fields: { name, title: "CEO", relationship: "Decision maker", ...more } });
+const NAMES: Record<Who, string> = { ana: "Ana Madeup", bo: "Bo Madeup", cy: "Cy Madeup", ed: "Ed Madeup", flo: "Flo Madeup", gil: "Gil Madeup", hana: "Hana Madeup", ivo: "Ivo Madeup", jo: "Jo Madeup", kim: "Kim Madeup", lee: "Lee Madeup", max: "Max Madeup", nat: "Nat Madeup", own: "Own Madeup", pia: "Pia Madeup", adm: "Adm Madeup" };
+const person = (pid: string, name: string, more: Record<string, string> = {}, companyId = "c_alder") => ({ id: pid, companyId, fields: { name, title: "CEO", relationship: "Decision maker", ...more } });
 const seed = {
   builtAt: ago(60),
   members: WHO.map((k) => ({ id: id(k), name: NAMES[k], email: `${k}@members-made-up.example`, title: "Fractional CMO", token: tok(k) })),
-  companies: [{ id: "c_alder", fields: { name: "Alderbrook Systems", website: "alder.example", industry: "SaaS", employees: "51–200", revenue: "$5M–$10M" } }],
+  companies: [{ id: "c_alder", fields: { name: "Alderbrook Systems", website: "alder.example", industry: "SaaS", employees: "51–200", revenue: "$5M–$10M" } }, { id: "c_birch", fields: { name: "Birchwick Systems", website: "birch.example", industry: "SaaS" } }],
   engagements: [],
   contacts: [
     person("p_ava", "Ava Alder", { email: "ava@alder.example", phone: "+1 303 555 0142" }),
     person("p_ben", "Ben Alder", { email: "ben@alder.example" }),
     person("p_cal", "Cal Alder"), person("p_dee", "Dee Alder"), person("p_eve", "Eve Alder"), person("p_fay", "Fay Alder"),
+    ...["ian", "jan", "kay", "lou", "mia", "ned"].map((n) => person(`p_${n}`, `${n[0].toUpperCase()}${n.slice(1)} Alder`)),
+    person("p_oda", "Oda Birch", {}, "c_birch"), person("p_pat", "Pat Birch", {}, "c_birch"),
   ],
 };
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
@@ -56,9 +61,19 @@ writeFileSync(
       row("cy", -1, "unlock", "p_ava.email", 30 * 24), // opened at the old price
       ...Array.from({ length: 23 }, (_, n) => row("ed", 1, "fill", `c_gone_${n}.industry`, 3)), // 2 left under the day's cap
       row("flo", 1, "fill", "p_fay.email", 40 * 24), // added at the old price
+      ...Array.from({ length: 25 }, (_, n) => row("nat", 1, "fill", `c_gone_${n}.industry`, 3)), // at the day's cap
+      row("nat", 3, "fill", "p_kay.email", 5 * 24), row("nat", 3, "fill", "p_lou.email", 5 * 24),
+      // Pia's own seat at Birchwick waits to be confirmed, so what she added there waits, and so does a confirmation's credit.
+      { ...row("pia", 0, "fill", "p_oda.email", 48), why: "pending" }, { ...row("pia", 0, "fill", "p_pat.email", 48), why: "pending" }, { ...row("pia", 0, "confirm", "p_pat.email", 47), why: "pending" },
       row("ivo", -24, "unlock", "c_gone_b.identity", 60 * 24), // 1 left
     ],
-    values: { "p_fay.email": { value: "fay@alder.example", by: id("flo"), at: ago(40), status: "live" } },
+    values: { "p_fay.email": { value: "fay@alder.example", by: id("flo"), at: ago(40), status: "live" },
+      "p_kay.email": { value: "kay@alder.example", by: id("nat"), at: ago(5), status: "live" }, "p_lou.email": { value: "lou@alder.example", by: id("nat"), at: ago(5), status: "live" },
+      "p_oda.email": { value: "oda@birch.example", by: id("pia"), at: ago(2), status: "live" }, "p_pat.email": { value: "pat@birch.example", by: id("pia"), at: ago(2), status: "live" } },
+    engagements: [{ id: "e_pia", companyId: "c_birch", by: id("pia"), at: ago(2) }],
+    pendingSeats: [{ memberId: id("pia"), engagementId: "e_pia", companyId: "c_birch", at: ago(2) }],
+    // Jo and Max have used one network.
+    ips: { [id("jo")]: ["net-jo", "net-both"], [id("max")]: ["net-both"], [id("kim")]: ["net-kim"], [id("lee")]: ["net-lee"] },
     unlocks: { "p_ava.email": [id("cy")] },
     seen: Object.fromEntries(WHO.map((k) => [id(k), ago(1)])),
     profiles: Object.fromEntries(WHO.map((k) => [id(k), { function: "Marketing", onboarded: true }])),
@@ -74,13 +89,14 @@ Object.assign(process.env, {
   RN_LOGO_LOOKUP: "off",
   RN_SCAN_TEST: "1",
   RN_DIGEST: "0",
+  RN_ADMIN_EMAILS: "adm@members-made-up.example",
   RN_BILLING: "1",
   STRIPE_SECRET_KEY: "sk_test_contactprice",
   STRIPE_WEBHOOK_SECRET: "whsec_test_contactprice",
   STRIPE_PRICE_MONTH: "price_month_contactprice",
   STRIPE_PRICE_YEAR: "price_year_contactprice",
 });
-for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RN_INTEL_SEED_KEY", "RN_GOOGLE", "RESEND_API_KEY", "RN_EMAIL_FROM", "RN_ADMIN_EMAILS"]) delete process.env[k];
+for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RN_INTEL_SEED_KEY", "RN_GOOGLE", "RESEND_API_KEY", "RN_EMAIL_FROM"]) delete process.env[k];
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
 
 let passes = 0;
@@ -206,6 +222,97 @@ async function main() {
   const g1 = await credits("gil");
   await act("gil", { type: "retract", entity: "contact", id: pub("p_cal"), field: "email" } as A);
   check("one added at the new price takes back 3", (await credits("gil")) === g1 - 3);
+
+  console.log("Confirmed by another member");
+  const L = await import("../app/post/ledger");
+  type Line = { memberId: string; delta: number; reason: string; ref: string; at: string; why?: string };
+  type St = { ledger: Line[]; held: { memberId: string; delta: number; reason: string; ref: string }[] };
+  const st = async () => JSON.parse(JSON.stringify(await T.loadState())) as St;
+  const bonus = async (k: Who, ref: string) => (await st()).ledger.filter((l) => l.memberId === id(k) && l.reason === "confirm" && l.ref === ref);
+  const heldOf = async (k: Who, ref: string) => (await st()).held.filter((h) => h.memberId === id(k) && h.ref === ref && h.reason === "confirm").reduce((n, h) => n + h.delta, 0);
+  const prove = (p: string, field: "email" | "phone", value: string): A => ({ type: "proveContact", id: pub(p), field, value }) as A;
+  const adminRemoves = (p: string, field: string) => act("adm", { type: "adminRemove", entity: "contact", id: pub(p), field } as A);
+  const { CONTACT_CONFIRMED_EARN } = PW;
+  check("a confirmation adds 1", CONTACT_CONFIRMED_EARN === 1);
+
+  const j0 = await credits("jo");
+  const k0 = await credits("kim");
+  await act("jo", fill("p_ian", "email", "ian@alder.example"));
+  check("Jo earns 3 at once, before anyone confirms", (await credits("jo")) === j0 + 3);
+  const self = await act("jo", prove("p_ian", "email", "ian@alder.example"));
+  check("Jo can't confirm their own", !self.ok && (await credits("jo")) === j0 + 3, self.m);
+  await act("kim", prove("p_ian", "email", "someone@alder.example"));
+  check("a miss pays neither", (await credits("jo")) === j0 + 3 && (await credits("kim")) === k0);
+  const k1 = await act("kim", prove("p_ian", "email", "IAN@alder.example"));
+  check("Kim confirms it blind: Jo earns 1 more, and Kim keeps their own 1", k1.ok && (await credits("jo")) === j0 + 4 && (await credits("kim")) === k0 + 1, [k1.m || k1.r?.message, await credits("jo"), await credits("kim")]);
+  const lineNow = (await T.buildView(tok("jo"))).ledger.find((l) => l.reason === "confirm")!;
+  check("the history names the email, and nobody who confirmed it", L.ledgerLine(lineNow, 25).text === "Another member confirmed the email you added at Alderbrook Systems" && lineNow.delta === 1, L.ledgerLine(lineNow, 25));
+  check("the line on Jo's next visit says it", /return `\$\{confirmedContact\(contact\)\}\. \+1 credit`/.test(readFileSync("app/post/TradingPost.tsx", "utf8")) && L.confirmedContact("phone")  === "Another member confirmed the phone you added");
+  const l0 = await credits("lee");
+  await act("lee", prove("p_ian", "email", "ian@alder.example"));
+  check("Lee confirms it too: Lee earns 1, Jo nothing more", (await credits("lee")) === l0 + 1 && (await credits("jo")) === j0 + 4 && (await bonus("jo", "p_ian.email")).length === 1);
+
+  await act("jo", fill("p_ian", "phone", "+1 303 555 0188"));
+  await act("max", prove("p_ian", "phone", "303 555 0188"));
+  check("Max shares a network with Jo: Max's confirmation adds nothing for Jo", (await credits("jo")) === j0 + 7 && (await bonus("jo", "p_ian.phone")).length === 0);
+  await act("kim", prove("p_ian", "phone", "303 555 0188"));
+  check("the next member's does", (await credits("jo")) === j0 + 8);
+
+  await act("jo", fill("p_jan", "email", "jan@alder.example"));
+  const three = await Promise.all((["kim", "lee", "own"] as const).map((k) => act(k, prove("p_jan", "email", "jan@alder.example"))));
+  check("three confirm at the same moment: one bonus", three.every((r) => r.ok) && (await bonus("jo", "p_jan.email")).length === 1 && (await credits("jo")) === j0 + 12, three.map((r) => r.m));
+
+  const kim2 = await credits("kim");
+  const gone = await adminRemoves("p_jan", "email");
+  check("proven wrong: Jo loses the 4 it earned, and Kim the 1 for confirming it", gone.ok && (await credits("jo")) === j0 + 8 && (await credits("kim")) === kim2 - 1, gone.m);
+  await act("jo", fill("p_jan", "email", "jan.right@alder.example"));
+  await act("lee", prove("p_jan", "email", "jan.right@alder.example"));
+  await act("kim", prove("p_jan", "email", "jan.right@alder.example"));
+  check("the right one, added since and confirmed twice, earns 3 and 1", (await credits("jo")) === j0 + 12, await credits("jo"));
+
+  const n0 = await credits("nat");
+  await act("kim", prove("p_kay", "email", "kay@alder.example"));
+  await act("lee", prove("p_lou", "email", "lou@alder.example"));
+  const nv = (await T.buildView(tok("nat"))).me!;
+  check("at the day's cap the 1 is held, not lost", (await credits("nat")) === n0 && (await heldOf("nat", "p_kay.email")) === 1 && nv.held === 2, [nv.held, await credits("nat")]);
+  await act("own", prove("p_kay", "email", "kay@alder.example"));
+  check("a held one is never doubled by the next confirmation", (await heldOf("nat", "p_kay.email")) === 1);
+  await adminRemoves("p_lou", "email");
+  check("removed while it is held: the 3 come back and the held 1 is dropped", (await heldOf("nat", "p_lou.email")) === 0 && (await credits("nat")) === n0 - 3);
+  await T.tableInternals.mutate((s) => {
+    for (const l of (s as unknown as St).ledger) if (l.memberId === id("nat") && /^c_gone/.test(l.ref)) l.at = ago(2);
+  });
+  await act("nat", fill("p_ned", "linkedin", "linkedin.com/in/ned-alder-made-up"));
+  check("room again: the held 1 is paid, once", (await bonus("nat", "p_kay.email")).length === 1 && (await heldOf("nat", "p_kay.email")) === 0);
+
+  const p0 = await credits("pia");
+  const pend = async () => (await T.buildView(tok("pia"))).me!.pending;
+  check("a waiting row is read as waiting, never as an old bonus to pay", (await heldOf("pia", "p_pat.email")) === 0 && (await pend()) === 7, await pend());
+  await act("kim", { type: "unlock", entity: "company", id: pub("c_birch"), field: "identity" } as A);
+  const od = await act("kim", prove("p_oda", "email", "oda@birch.example"));
+  check("while Pia's own seat there waits, the 1 waits with the 3", od.ok && (await credits("pia")) === p0 && (await pend()) === 8, [od.m, await pend()]);
+  await adminRemoves("p_pat", "email");
+  check("removed while it waits: it leaves with its 3", (await pend()) === 4 && (await bonus("pia", "p_pat.email")).length === 0, await pend());
+  const okSeat = await act("adm", { type: "confirmSeat", engagementId: pub("e_pia") } as A);
+  check("the seat is confirmed: 3 and 1 are paid", okSeat.ok && (await credits("pia")) === p0 + 4 && (await pend()) === 0, [okSeat.m, await credits("pia")]);
+
+  const end = await st();
+  const off = [];
+  for (const k of WHO) {
+    const sum = 25 + end.ledger.filter((l) => l.memberId === id(k)).reduce((n, l) => n + l.delta, 0);
+    if (sum !== (await credits(k))) off.push([k, sum, await credits(k)]);
+  }
+  check("every balance is what its credit lines add up to", off.length === 0, off);
+  const dayMax = WHO.map((k) => end.ledger.filter((l) => l.memberId === id(k) && l.delta > 0 && ["fill", "confirm", "verify"].includes(l.reason) && NOW - Date.parse(l.at) < DAY).reduce((n, l) => n + l.delta, 0));
+  check("nobody earned past 25 in 24 hours", dayMax.every((n) => n <= 25), dayMax);
+
+  console.log("The words");
+  const RULE = /1 more/;
+  const { creditRules } = (await import("../app/post/credits/creditsModel")) as never as { creditRules: (me: unknown) => { s: string }[] };
+  check("How credits work says it", creditRules({ earnCap: 25, proOpens: null, crystal: "used" }).some((r) => r.s.includes(PW.CONTACT_CONFIRMED_RULE)));
+  const { featureRows } = (await import("../lib/billing/compare")) as never as { featureRows: () => [string, ...unknown[]][] };
+  check("so do the plans' rows", featureRows().some((r) => /for an email or phone, and 1 more once confirmed/.test(r[0])), featureRows().map((r) => r[0]));
+  check("and the Terms and the connector, from the one number", ["app/terms/Terms.tsx", "lib/mcp/server.ts", "lib/mcp/tools.ts"].every((f) => readFileSync(f, "utf8").includes("{CONTACT_CONFIRMED_SAY}")) && RULE.test(PW.CONTACT_CONFIRMED_SAY));
 
   console.log("The connector");
   const ctx = { member: (await T.memberForToken(tok("flo")))!, origin: BASE };
