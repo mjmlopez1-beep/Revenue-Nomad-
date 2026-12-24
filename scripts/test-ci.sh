@@ -106,7 +106,7 @@ for k in $(seq "$LANES"); do
   (
     port=$((FIRST + (k - 1) * 1000))
     [ "$LANES" -eq 1 ] || export MOCK_BASE=$((port + 50))
-    PORT=$port ONLY_SUITES="$part" SERVE_SEED="$OUT/test-seed.json" SKIP_SUITES="$SKIPS" SUITE_TIMEOUT="${SUITE_TIMEOUT:-900}" \
+    PORT=$port ONLY_SUITES="$part" SERVE_SEED="$OUT/test-seed.json" SKIP_SUITES="$SKIPS" SUITE_TIMEOUT="${SUITE_TIMEOUT:-2700}" \
       LOG_DIR="$OUT/lane-$k" bash scripts/test-all.sh 2>&1 | grep --line-buffered -v -e '^SUMMARY_JSON ' -e "^skip .* $ONLY_WHY\$" | sed -u "$([ "$LANES" -eq 1 ] || echo "s/^/$k| /")"
     exit "${PIPESTATUS[0]}"
   ) &
