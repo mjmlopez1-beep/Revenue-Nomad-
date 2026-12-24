@@ -12,7 +12,7 @@
  *   7   what can't be read: one plain sentence, and nothing written
  *   8   300 made-up books counted a second way, one calendar day at a time
  *   9   every sentence: one and many, long names, the house rules
- *   10  private: other members, admin, the download, the connector, the server's log, an account closed
+ *   10  private: other members, admin, the download, the connector, the server's log, an account closed, and what /privacy and /data say
  *   11  the switch off, and the route
  *   12  40 clients and 500 deals, in a few milliseconds
  *
@@ -854,6 +854,26 @@ part("10. What stays private");
   const left = await T.loadState();
   check("...and 30 days later the record is gone, and another member's is untouched", !left.money?.[ID.VERA] && !SECRET.slice(0, 2).some((w) => JSON.stringify(left).includes(w)) && left.money?.[ID.DANA]?.clients.length === 1, Object.keys(left.money ?? {}));
   clock = RealDate.parse(`${TODAY}T17:00:00Z`);
+}
+
+/* ---------- 10. what the public pages say about it ---------- */
+
+{
+  const React = await import("react");
+  const { renderToString } = await import("react-dom/server");
+  (globalThis as { React?: unknown }).React = React;
+  const { PrivacyView } = await import("../app/privacy/Privacy");
+  const { DataFlows } = await import("../app/data/DataFlows");
+  const pages = () => [React.createElement(PrivacyView, { support: null }), React.createElement(PrivacyView, { support: null, next: false }), React.createElement(DataFlows, {})].map((x) => renderToString(x).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " "));
+  const on = pages();
+  const own = process.env.RN_MONEY;
+  delete process.env.RN_MONEY;
+  const off = pages();
+  process.env.RN_MONEY = own;
+  check("Money off: neither the Privacy Policy, 1.9 or 1.7, nor the data page says a word about it", off.every((x) => x.length > 20_000 && !/\bMoney\b/.test(x)));
+  check("Money on: each says what is kept, that only the member sees it, and that closing the account deletes it", on.every((x) => /your clients: what each one pays|your clients, what each one pays/.test(x) && /Only you see (it|your clients)/.test(x)) && /all you keep in Money/.test(on[0]) && /closing your account deletes all of it/.test(on[1]) && /Closing your account deletes all of it/.test(on[2]));
+  const was = (x: string) => x.slice(x.indexOf("Everything below is version 1.7"));
+  check("1.7 as it was published is the same with Money on, and no page has an em dash", was(on[1]).length > 20_000 && was(on[1]) === was(off[1]) && !on.some((x) => x.includes("\u2014")));
 }
 
 /* ---------- 11. the route ---------- */
