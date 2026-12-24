@@ -120,6 +120,20 @@ const CHILDREN: Record<string, () => Promise<void>> = {
     const dir = process.env.RN_DATA_DIR!;
     fsMod.mkdirSync(path.join(dir, "documents", "d1"), { recursive: true });
     fsMod.writeFileSync(path.join(dir, "documents", "d1", "one.pdf"), "a made-up file");
+    {
+      // The copy's bytes are made in pieces with the thread given back between, a two-part character at a cut included.
+      const text = ["a".repeat(1024 * 1024 - 1) + "\u{1F600}" + "b".repeat(1024 * 1024 - 3) + "\u{1F600}\u{1F600}\u00e9", "", "c".repeat(3_000_000)];
+      let turns = 0;
+      const count = setInterval(() => {}, 1000);
+      let on = true;
+      const tick = () => void (on && (turns++, setImmediate(tick)));
+      setImmediate(tick);
+      const bytes = await b.bytesOf(text);
+      on = false;
+      clearInterval(count);
+      eq("a backup's bytes, made in pieces, are the text's own", bytes.equals(Buffer.from(text.join(""), "utf8")), true);
+      eq("  with the thread given back between them", turns >= 4, true);
+    }
     await b.snapshot(dir, "{}");
     for (const end = Date.now() + 5_000; !said.some((x) => /backup upload failed/.test(x)) && Date.now() < end; ) await new Promise((r) => setTimeout(r, 20));
     for (const end = Date.now() + 5_000; b.filesUnderWay() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 20));

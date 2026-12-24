@@ -133,26 +133,23 @@ async function main() {
   const idx = new Map(Array.from({ length: N }, (_, i) => [pub(`c_t${i}`), i] as const));
 
   /**
-   * Where the table answered differs from the one it should be, or null. An admin looking as a member, on a plan that locks: the table
-   * built whole for them alone still knows them as an admin in two places (planSees and seatCompanySeen ask identityHidden, which
-   * hides nothing from an admin), so a locked company's role can read open there. Their table has always kept it locked, as the same
-   * person's does without the admin's rights: each company is that one's, or the one built whole's.
+   * Where the table answered differs from the one built whole for that viewer alone, or null. An admin looking as a member is
+   * also held to what the same person gets with no admin's rights at all (RN_ADMIN_EMAILS empty): the same to the letter, but
+   * for the note that says how they are looking.
    */
+  let held = 0;
   const off = async (tok: string, asMember: boolean, v: V, w: V): Promise<string | null> => {
-    if (text(v) === text(w)) return null;
-    if (!asMember) return apart(v, w);
+    if (text(v) !== text(w)) return apart(v, w);
+    if (!asMember) return null;
     const list = process.env.RN_ADMIN_EMAILS;
     process.env.RN_ADMIN_EMAILS = "";
     const plain = await t.buildView(tok, { fresh: true });
     process.env.RN_ADMIN_EMAILS = list;
-    if (plain.me?.admin || plain.me?.asMember) return "still an admin";
-    const by = (x: V) => new Map(x.companies.map((c) => [c.id, text(c)]));
-    const [a, b] = [by(w), by(plain)];
-    const c = v.companies.find((x) => text(x) !== a.get(x.id) && text(x) !== b.get(x.id));
-    if (c) return apart(c, w.companies.find((x) => x.id === c.id));
-    // The counts and the order follow the records: all else is the same.
-    const rest = ({ companies: _c, stats: _s, ...x }: V) => x;
-    return v.companies.length === w.companies.length && text(rest(v)) === text(rest(w)) ? null : apart(rest(v), rest(w));
+    if (plain.me?.admin || plain.me?.asMember || !w.me?.asMember) return "not asked as a member";
+    const { asMember: _m, ...me } = w.me;
+    const as = { ...w, me };
+    if (plain.version === w.version) held++;
+    return plain.version !== w.version || text(plain) === text(as) ? null : `not what a member sees: ${apart(as, plain)}`;
   };
   /** Every viewer's table against the one built whole, in the order given; and what no one but an admin may get. */
   const sweep = async (label: string, order: { tok: string; asMember: boolean }[]) => {
@@ -304,6 +301,8 @@ async function main() {
     }
   }
   check(`after each of ${STEPS} random things, every admin's and member's table is the one built whole for them (ADMIN_TABLE_SEED=${SEED})`, !wrong.length && done > STEPS / 2, { done, wrong: wrong.slice(0, 5), n: wrong.length });
+
+  check("an admin looking as a member was held to that same person without an admin's rights, each time", held > STEPS * 4, held);
 
   /* ---------- the switch ---------- */
   process.env.RN_OPEN_PART = "0";

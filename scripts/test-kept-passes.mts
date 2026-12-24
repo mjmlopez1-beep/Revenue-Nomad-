@@ -23,6 +23,7 @@ if (step) {
   const now = Date.now();
   const sha = (x: unknown) => createHash("sha256").update(JSON.stringify(x)).digest("hex");
   const out: Record<string, unknown> = {};
+  if (step === "past") Sg.useQuiet(() => new Promise(() => {}));
   await R.warmDays(seed, s, null, now);
   out.found = F.restored;
   out.built = Sg.passStats().builds;
@@ -49,6 +50,15 @@ if (step) {
     for (let i = 0; i < 300 && !Sg.passesFresh(s); i++) await new Promise((r) => setTimeout(r, 100));
     out.fresh1 = Sg.passesFresh(s);
     out.after = await read();
+  }
+  if (step === "past") {
+    // This hour's are never worked out behind them here: past their time the old ones answer no more, and the pass is worked out.
+    out.readyThen = Sg.passesReady(seed, s, now);
+    out.builtThen = Sg.passStats().builds;
+    await new Promise((r) => setTimeout(r, Number(process.env.RN_OLD_PASSES_MS) + 50));
+    out.readyPast = Sg.passesReady(seed, s, now);
+    out.past = await read();
+    out.builtPast = Sg.passStats().builds;
   }
   if (step === "own") {
     // Seen changed, then still for a while, then written.
@@ -242,8 +252,54 @@ put();
 {
   const a = start("start", { RN_PEOPLE_MOVES: "1" });
   check("a switch that differs: not used", a.found === "other" && /\(switches changed\)/.test(String(a.log)), a);
-  const b = start("start", { RN_CODE_RADAR: "radar-b" });
-  check("the code of the passes differs: not used", b.found === "other" && /\(code changed\)/.test(String(b.log)), b);
+  // A release that changes the code of the passes (owner, Dec 23, 2026): the ones before stand in, ten minutes at most, said in the log.
+  const b = start("stand-in", { RN_CODE_RADAR: "radar-b", RN_PASS_STALE_MIN_MS: "0" });
+  check("the code of the passes differs: the ones before stand in, and the log says so", b.found === "stand-in" && b.fresh0 === false && /read, standing in while this hour's are worked out \(made by the last release, for 10 minutes at most\)/.test(String(b.log)), b);
+  check("and the log says when this hour's take over", b.fresh1 === true && b.after === first.answer && (String(b.log).match(/this hour's are ready and take over, [\d.]+ s after/g) ?? []).length === 1, b);
+  const p = start("past", { RN_CODE_RADAR: "radar-b", RN_PASS_STALE_MIN_MS: "0", RN_OLD_PASSES_MS: "8000" });
+  check("past their time they answer no more, whatever became of the new ones", p.readyThen === true && p.readyPast === false && (p.builtPast as number) > (p.builtThen as number) && p.past === first.answer, p);
+  for (const [name, f] of RECORDS) {
+    const undo = change(f);
+    const r = start("start", { RN_CODE_RADAR: "radar-b" });
+    undo();
+    check(`the last release's, and ${name}: not used`, r.found === "other" && /\(records changed\)/.test(String(r.log)), r);
+  }
+}
+{
+  // Another version, or a file that says a version it is not: thrown away, never guessed at. The kept file is plain here (no seed key), so it can be written over.
+  const { createHash: h } = await import("node:crypto");
+  const zlib = (await import("node:zlib")) as unknown as { zstdDecompressSync?: (b: Buffer) => Buffer };
+  const open = { RN_INTEL_SEED_KEY: "", RN_ID_SECRET: "ids" };
+  rmSync(file, { force: true });
+  const first = start("start", { ...open, KEPT_SAVE: "1" });
+  const body = readFileSync(file).subarray(33);
+  const text = (body[0] === 45 ? body.subarray(1) : zlib.zstdDecompressSync!(body.subarray(1))).toString("utf8");
+  const write = (t: string) => {
+    const b = Buffer.concat([Buffer.from("-"), Buffer.from(t)]);
+    writeFileSync(file, Buffer.concat([Buffer.from("P"), h("sha256").update(b).digest(), b]));
+  };
+  write(text);
+  check("the file rewritten as it was is read", start("start", open).found === "warm");
+  const { READERS } = await import("../lib/radar/passReaders");
+  const now = Object.keys(READERS).find((k) => text.includes(`"format":"${k}"`))!;
+  for (const v of ["2.2", "2.1", "1.1", "2.99", "constructor"]) {
+    write(text.replace(`"format":"${now}"`, `"format":"${v}"`));
+    const r = start("start", open);
+    check(`kept passes of version ${v}: not used`, r.found === "other" && r.built > 0 && r.answer === first.answer && /another format/.test(String(r.log)), r);
+  }
+  check("no reader for a version that could name a person known from one member's Google account", !Object.keys(READERS).some((k) => k === "2" || /\.[01]$/.test(k) || /^[01]\./.test(k)));
+  const odd = text.replaceAll('"adjacent"', '"adjacent-2"');
+  if (odd === text) throw new Error("no such kind in the file");
+  write(odd);
+  const r = start("start", open);
+  check("a kind of signal the version never held: thrown away", r.found === "damaged" && r.answer === first.answer, r);
+  // The type of the passes is the one the version was named for.
+  const { shapePrint, typeIn } = await import("./type-samples.mts");
+  const { FORMAT } = await import("../lib/radar/passFile");
+  const { checker, type } = typeIn(path.resolve("lib/radar/signals.ts"), "KeptPasses");
+  const print = h("sha256").update(shapePrint(checker, type)).digest("hex").slice(0, 16);
+  check("what a pass holds is what its version was named for (changed? raise DETECT_FORMAT and name it in lib/radar/passReaders.ts)", READERS[FORMAT]?.shape === print, { FORMAT, print });
+  put();
 }
 {
   const r = start("stand-in", { RN_CODE_LIB: "lib-b", RN_PASS_STALE_MIN_MS: "0" });

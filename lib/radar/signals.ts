@@ -478,6 +478,16 @@ const STALE_MIN_MS = () => {
   const n = Number(process.env.RN_PASS_STALE_MIN_MS);
   return Number.isFinite(n) && n >= 0 ? n : 250;
 };
+/** Passes that may not be given after a time, by the pass itself: the ones the last release's code made (passFile.ts). */
+const goneAt = new WeakMap<object, number>();
+const gone = (v: unknown): boolean => !!v && typeof v === "object" && Date.now() >= (goneAt.get(v) ?? Infinity);
+/** The passes from the disk standing in now, and which of this hour's own are not in yet: said in the log when the last one is. */
+let standIn: { from: number; of: Set<unknown>; wait: Set<string> } | null = null;
+function noteOwn(key: string, x: unknown) {
+  if (!standIn || standIn.of.has(x) || !standIn.wait.delete(key) || standIn.wait.size) return;
+  console.log(`kept passes: this hour's are ready and take over, ${((Date.now() - standIn.from) / 1000).toFixed(1)} s after the kept ones began to stand in`);
+  standIn = null;
+}
 /** The pass `key` for `s` from before: the hour before on the same state, else the last state worked out, when safe. */
 function staleFor(seed: Seed, s: State, nowMs: number, key: string): unknown {
   if (!STALE_KEYS.has(key) || nowMs !== asOfOf(nowMs)) return undefined;
@@ -485,8 +495,9 @@ function staleFor(seed: Seed, s: State, nowMs: number, key: string): unknown {
   const hour = Math.floor(nowMs / HOUR_MS);
   const own = passMemo.get(s)?.byMinute;
   let v = own?.get(hour - 1)?.get(key);
+  if (gone(v)) v = undefined;
   const w = lastWorked.get(key);
-  if (v === undefined && w && w.s !== s && w.seed === seed && w.hour >= hour - 1 && staleSafe(seed, w.s, s)) v = w.v;
+  if (v === undefined && w && !gone(w.v) && w.s !== s && w.seed === seed && w.hour >= hour - 1 && staleSafe(seed, w.s, s)) v = w.v;
   if (v === undefined) return undefined;
   staleServed++;
   taint(s);
@@ -507,9 +518,10 @@ export function passesReady(seed: Seed, s: State, nowMs: number): boolean {
     if (by?.has(key)) continue;
     // A pass known to be quick (a small table) is worked out when read: about no wait, the answer exact.
     if ((passMs.get(key) ?? Infinity) < STALE_MIN_MS()) continue;
-    if (passMemo.get(s)?.byMinute.get(hour - 1)?.has(key)) continue;
+    const before = passMemo.get(s)?.byMinute.get(hour - 1)?.get(key);
+    if (before !== undefined && !gone(before)) continue;
     const w = lastWorked.get(key);
-    if (w && w.s !== s && w.seed === seed && w.hour >= hour - 1 && staleSafe(seed, w.s, s)) continue;
+    if (w && !gone(w.v) && w.s !== s && w.seed === seed && w.hour >= hour - 1 && staleSafe(seed, w.s, s)) continue;
     return false;
   }
   if (countsMemo.has(s)) return true;
@@ -587,6 +599,7 @@ const nowOf = (by: Map<string, unknown>) => hourOfMap.get(by) ?? null;
 function keepPass(seed: Seed, s: State, by: Map<string, unknown>, key: string, x: unknown) {
   if (by.size > 64) by.clear();
   by.set(key, x);
+  noteOwn(key, x);
   if (!STALE_KEYS.has(key) || nowOf(by) === null) return;
   const w = lastWorked.get(key);
   const va = committedVersion(s);
@@ -679,10 +692,15 @@ export function passesKept(seed: Seed, s: State, hour: number): KeptPasses | nul
 }
 /**
  * Passes read from the disk for this state. `own`: this hour's, as if worked out here. Else they are kept as the hour
- * before's, which readers are given while this hour's are worked out (staleFor). One worked out already stays.
+ * before's, which readers are given while this hour's are worked out (staleFor), never past `until` (made by the last
+ * release's code). One worked out already stays.
  */
-export function putPasses(seed: Seed, s: State, hour: number, p: KeptPasses, own: boolean): void {
+export function putPasses(seed: Seed, s: State, hour: number, p: KeptPasses, own: boolean, until?: number): void {
   if (!isCommittedState(s)) return;
+  if (!own) {
+    if (until !== undefined) for (const k of ["detect", "standing", "fills"] as const) goneAt.set(p[k], until);
+    standIn = { from: Date.now(), of: new Set([p.detect, p.standing, p.fills]), wait: new Set(["detect", "standing", "fills"]) };
+  }
   const at = own ? hour : hour - 1;
   const by = passesOf(seed, s, at * HOUR_MS);
   for (const k of ["detect", "standing", "fills"] as const) if (!by.has(k)) keepPass(seed, s, by, k, p[k]);
@@ -1122,7 +1140,7 @@ type DetectEntry =
   // An adjacent hire's window opening again: the first opening in the window, for a seat on file before the window.
   | { pick: "open"; base: RawSignal; at: number; opens: number[] };
 /** The format of a stored pass (DetectEntry): a pass stored under another number is worked out again. */
-export const DETECT_FORMAT = 2;
+export const DETECT_FORMAT = 3;
 function pickOf(e: Exclude<DetectEntry, RawSignal>, since: number): RawSignal | null {
   if (e.pick === "end") return e.byEnd && e.endAt > since ? e.byEnd : e.byStatus && e.statusAt > since ? e.byStatus : null;
   if (e.at > since) return null;

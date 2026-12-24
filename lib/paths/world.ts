@@ -10,7 +10,8 @@
  * ever changes what another member's paths are built from.
  */
 import { carriedAcross, committedVersion, fractionalInternals as F, tableInternals as T, type Seed, type State } from "../table";
-import { makeDirectory, type Directory } from "../google/compute";
+import { directorySteps, type Directory } from "../google/compute";
+import { runSync, STEP_EVERY, together, type Steps } from "../stepping";
 import { monthIdx, type WCompany, type WLeader, type WPerson, type WSeat, type World } from "./find";
 import { isSmall } from "./evidence";
 import { goingNow, ranksNow, statedNow, undatedSeat } from "../seatNow";
@@ -43,8 +44,8 @@ const push = <K, V>(m: Map<K, V[]>, k: K, v: V) => {
   else m.set(k, [v]);
 };
 
-export function worldOf(seed: Seed, s: State, nowMs = Date.now()): World {
-  const month = nowMonth(nowMs);
+/** The world for `s` when it is worked out already: this state's own, or the last one's where nothing it reads changed since. */
+function worldNow(seed: Seed, s: State, month: number): World | undefined {
   const hit = memo.get(s);
   if (hit && hit.month === month) return hit.w;
   const ver = committedVersion(s);
@@ -52,20 +53,40 @@ export function worldOf(seed: Seed, s: State, nowMs = Date.now()): World {
     memo.set(s, { month, w: last.w });
     return last.w;
   }
+  return undefined;
+}
+export const worldOf = (seed: Seed, s: State, nowMs = Date.now()): World => runSync(worldSteps(seed, s, nowMs));
+const going = new WeakMap<State, Steps<World>>();
+/** worldOf in steps (lib/stepping.ts), one run for every caller waiting on the same state. */
+export function* worldSteps(seed: Seed, s: State, nowMs = Date.now()): Steps<World> {
+  const month = nowMonth(nowMs);
+  return yield* together(going, s, () => worldNow(seed, s, month), () => makeWorld(seed, s, month));
+}
+function* makeWorld(seed: Seed, s: State, month: number): Steps<World> {
+  let at = 0;
+  const ver = committedVersion(s);
   const g = F.viewGraph(seed, s);
-  const idx = F.personIndex(g, s);
+  yield;
+  const idx = yield* F.personIndexSteps(g, s);
+  yield;
   const ops = operatorsOf(seed, s);
+  yield;
   const shownName = new Map(ops.filter((o) => o.memberId && o.directory).map((o) => [o.memberId!, o.name]));
 
   const companies = new Map<string, WCompany>();
-  for (const c of g.companies.values()) companies.set(c.id, { id: c.id, name: c.name, kind: T.live(c, s, "industry"), size: T.live(c, s, "employees") ?? null, small: isSmall(T.live(c, s, "employees")) });
+  for (const c of g.companies.values()) {
+    if ((++at & STEP_EVERY) === 0) yield;
+    companies.set(c.id, { id: c.id, name: c.name, kind: T.live(c, s, "industry"), size: T.live(c, s, "employees") ?? null, small: isSmall(T.live(c, s, "employees")) });
+  }
 
   const seats = new Map<string, WSeat>();
   const seatsAt = new Map<string, WSeat[]>();
   const persons = new Map<string, WPerson>();
   const personByNameCo = new Map<string, string[]>();
   const personOfMember = new Map<string, string>();
-  idx.groups.forEach((gr, gi) => {
+  for (let gi = 0; gi < idx.groups.length; gi++) {
+    if ((gi & STEP_EVERY) === STEP_EVERY) yield;
+    const gr = idx.groups[gi];
     const key = `p${gi}`;
     const person: WPerson = { key, member: gr.member, seats: [], shown: gr.member ? (shownName.get(gr.member) ?? null) : null };
     for (const id of gr.seats) {
@@ -91,10 +112,10 @@ export function worldOf(seed: Seed, s: State, nowMs = Date.now()): World {
         else if (!l.includes(key)) l.push(key);
       }
     }
-    if (!person.seats.length) return;
+    if (!person.seats.length) continue;
     persons.set(key, person);
     if (gr.member) personOfMember.set(gr.member, key);
-  });
+  }
 
   const leadersAt = new Map<string, WLeader[]>();
   const leadersBySlug = new Map<string, WLeader[]>();
@@ -102,6 +123,7 @@ export function worldOf(seed: Seed, s: State, nowMs = Date.now()): World {
   // A profile link that belongs to someone in California by their own location (lib/california.ts): never matched by it.
   const caSlugs = new Set<string>();
   for (const p of g.contacts.values()) {
+    if ((++at & STEP_EVERY) === 0) yield;
     if (!companies.has(p.companyId)) continue;
     const nameKey = personKey(T.live(p, s, "name"));
     const slug = slugOf(T.live(p, s, "linkedin"));
@@ -157,15 +179,26 @@ const dirs = new WeakMap<State, Directory>();
 /** The last one, facts alone: carried to the next state as the world is (it reads less of the same: the companies' names and websites). */
 let lastDir: { seed: Seed; ver: number; d: Directory } | null = null;
 /** Companies on Merlin by website and exact name, for matching a contact's company. */
-export function directoryOf(seed: Seed, s: State): Directory {
+function directoryNow(seed: Seed, s: State): Directory | undefined {
   let d = dirs.get(s);
   const ver = committedVersion(s);
   if (!d && lastDir && ver !== null && lastDir.seed === seed && carriedAcross(lastDir.ver, s, WORLD_BLIND, { came: true })) dirs.set(s, (d = lastDir.d));
-  if (!d) {
-    const g = F.viewGraph(seed, s);
-    d = makeDirectory([...g.companies.values()].map((c) => ({ id: c.id, website: T.live(c, s, "website"), name: c.name })));
-    dirs.set(s, d);
-    if (ver !== null) lastDir = { seed, ver, d };
-  }
+  return d;
+}
+export const directoryOf = (seed: Seed, s: State): Directory => runSync(directoryOfSteps(seed, s));
+const dirGoing = new WeakMap<State, Steps<Directory>>();
+/** directoryOf in steps (lib/stepping.ts), one run for every caller waiting on the same state. */
+export function* directoryOfSteps(seed: Seed, s: State): Steps<Directory> {
+  return yield* together(dirGoing, s, () => directoryNow(seed, s), () => makeDir(seed, s));
+}
+function* makeDir(seed: Seed, s: State): Steps<Directory> {
+  const ver = committedVersion(s);
+  const g = F.viewGraph(seed, s);
+  yield;
+  const d = yield* directorySteps((function* () {
+    for (const c of g.companies.values()) yield { id: c.id, website: T.live(c, s, "website"), name: c.name };
+  })());
+  dirs.set(s, d);
+  if (ver !== null && !(lastDir && lastDir.ver > ver)) lastDir = { seed, ver, d };
   return d;
 }
