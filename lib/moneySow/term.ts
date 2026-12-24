@@ -4,7 +4,7 @@
  * so many words; "net 30", a breach clause, a price notice and a valid-until date are none of these. Pure.
  */
 import { datesIn, dayOf, daysOf, monthsOf, NUMBER_WORDS, spansIn, wordsToNumber, type Day, type Span, type Written } from "./values";
-import { blockAt, isOpen, lineAt, partAt, sentenceAt, type Block, type FileText } from "./text";
+import { blockAt, cellAt, isOpen, lineAt, partAt, sentenceAt, type Block, type FileText } from "./text";
 
 interface Spot {
   at: number;
@@ -88,7 +88,7 @@ export function lengthsIn(f: FileText): Length[] {
     const b = blockAt(f, s.at);
     if (!b || b.order) continue;
     const sen = sentenceAt(f, s.at);
-    const cell = b.cells?.find((c) => s.at >= c.at && s.at < c.end);
+    const cell = cellAt(f, s.at);
     const from = cell?.at ?? sen.at;
     const to = cell?.end ?? sen.end;
     const pre = f.text.slice(from, s.at);
@@ -193,7 +193,7 @@ export function daysIn(f: FileText, today: string): Days {
   all.forEach((d, i) => {
     const b = blockAt(f, d.at)!;
     const sen = sentenceAt(f, d.at);
-    const cell = b.cells?.find((c) => d.at >= c.at && d.at < c.end);
+    const cell = cellAt(f, d.at);
     const from = cell?.at ?? sen.at;
     const to = cell?.end ?? sen.end;
     const pre = f.text.slice(from, d.at);

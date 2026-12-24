@@ -11,7 +11,7 @@ const ONES = "zero one two three four five six seven eight nine ten eleven twelv
 const TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
 const WORD = `(?:${[...ONES.slice(1), ...TENS.slice(2)].join("|")}|hundred|thousand)`;
 /** A run of number words: "eight thousand five hundred", "forty-five", "one hundred and twenty". */
-export const NUMBER_WORDS = `${WORD}(?:(?:[\\s-]+|\\s+and\\s+)${WORD})*`;
+export const NUMBER_WORDS = `${WORD}(?:(?:[\\s-]+|\\s+and\\s+)${WORD}){0,11}`;
 export function wordsToNumber(s: string): number | null {
   let total = 0;
   let part = 0;
