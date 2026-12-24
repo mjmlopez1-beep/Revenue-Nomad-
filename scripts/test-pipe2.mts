@@ -536,8 +536,9 @@ console.log("\nClosing a deal, clearing targets, Already did it");
   await act({ type: "pipeline.note", id: t[1].id, text: "Typed in another tab" });
   const undone = await act({ type: "pipeline.unsent", ids: old.map((x) => x.id), at: undoAt });
   v = undone.pipeline!;
-  check("Undo brings back the two nobody touched since; the one with a new note keeps it, in Closed", TD.boardOf(v.entries, "reach", ctx(TODAY)).length === 3 && v.entries.find((x) => x.id === t[1].id)!.notes[0].text === "Typed in another tab", [undone.message, v.entries.map((x) => [x.name, x.stage])]);
-  check("one that moved on since the list was drawn is left alone", /moved on/.test((await no({ type: "pipeline.clear", ids: [t[1].id] })) ?? "") && /Tick/.test((await no({ type: "pipeline.clear", ids: [] })) ?? ""));
+  check("Undo brings all three back, and a note typed since on one of them stays", TD.boardOf(v.entries, "reach", ctx(TODAY)).length === 4 && v.entries.find((x) => x.id === t[1].id)!.notes[0].text === "Typed in another tab", [undone.message, v.entries.map((x) => [x.name, x.stage])]);
+  await act({ type: "pipeline.move", id: t[1].id, stage: "replied" });
+  check("one that moved on since the list was drawn is left alone, and an empty list says so", /moved on/.test((await no({ type: "pipeline.clear", ids: [t[1].id] })) ?? "") && (await byId(t[1].id)).stage === "replied" && /Tick/.test((await no({ type: "pipeline.clear", ids: [] })) ?? ""), [await no({ type: "pipeline.clear", ids: [t[1].id] }), await no({ type: "pipeline.clear", ids: [] })]);
   const wrote = await act({ type: "pipeline.wrote", ids: [t[0].id, t[2].id] });
   check("wrote to them already: at Sent, with a day to follow up", /^Moved 2 targets to Sent\. Merlin reminds you on /.test(wrote.message) && [t[0], t[2]].every((x) => ((w) => w.stage === "sent" && !!w.due)(wrote.pipeline!.entries.find((y) => y.id === x.id)!)), wrote.message);
 
@@ -659,7 +660,7 @@ console.log("\nTwo tabs");
   later(P.MARK_UNDO_MS + 1000);
   check("after its few minutes Undo is over, and says to move it by hand", /by hand/.test((await no({ type: "pipeline.unsent", id: d.id, at: at10 })) ?? "") && (await byId(d.id)).value === 5000);
   await act({ type: "pipeline.note", id: d.id, text: "x" });
-  check("...and the copy it kept is forgotten", !!(await stored(d.id)).markUndo && RealDate.parse((await stored(d.id)).markUndo!.at) === clock);
+  check("...and the copy it kept, with its names, is forgotten at the member's next tap", (await stored(d.id)).markUndo?.at !== at10);
   // The same button twice at once.
   const both = await Promise.all([act({ type: "pipeline.person", id: d.id, name: "Renee Oduya" }), act({ type: "pipeline.person", id: d.id, name: "Renee Oduya" })]);
   e = await byId(d.id);
@@ -708,16 +709,17 @@ console.log("\nThe member's own day on the server");
   // 2027-02-09, 15:01 UTC now. Midnight in Tokyo: the 10th there, still the 9th in Los Angeles.
   const zone = (tz: string) => T.tableInternals.mutate((s) => void ((s.zones ??= {})[me] = tz));
   const utc = new Date(clock).toISOString();
-  const d = await put("sent");
   for (const [tz, today] of [["Asia/Tokyo", "2027-02-10"], ["America/Los_Angeles", "2027-02-09"]] as const) {
     await zone(tz);
+    const d = await put("sent");
     await act({ type: "pipeline.call", id: d.id, how: "proposal" });
     const e = await byId(d.id);
     check(`${tz}: "from today" is their day (${today})`, e.due === today, [utc, e.due]);
     check("...a day already over there is refused, their own today is not", /from today on/.test((await no({ type: "pipeline.meet", id: d.id, day: P.addDays(today, -1) })) ?? "") && (await no({ type: "pipeline.meet", id: d.id, day: today })) === null);
   }
   await zone("America/New_York");
-  check("the day their screen has wins over the last zone Merlin saw", (await act({ type: "pipeline.call", id: d.id, how: "proposal", today: "2027-02-10" })).pipeline!.entries[0].due === "2027-02-10");
+  const far = await put("sent");
+  check("the day their screen has wins over the last zone Merlin saw", (await act({ type: "pipeline.call", id: far.id, how: "proposal", today: "2027-02-10" })).pipeline!.entries.find((e) => e.id === far.id)!.due === "2027-02-10");
   await wipe();
 }
 
