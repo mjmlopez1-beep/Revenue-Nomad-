@@ -19,6 +19,7 @@ import { investorsEnabled, investorsProgress } from "./investors/types";
 import { inWorker, jobHere } from "./worker/role";
 import { alone, aloneWhile } from "./db/claims";
 import { mirror, workerRunning } from "./worker/status";
+import { outcomeOf, type RunFacts, type RunSaid } from "./jobOutcome";
 import { JOBS, JOB_WORDS, TICK_MS, envOff, jobsRuntime, nextRunAt, settingOf, type JobId, type JobRow, type JobSetting, type JobsPanel } from "./schedule";
 
 const HOUR = 60 * 60 * 1000;
@@ -261,6 +262,69 @@ function lastOf(s: State, job: JobId): { at: string | null; note: string | null;
   }
 }
 
+/** The last run's counts, from the job's own notes: the runs of before the log kept them (and the one before the log's first). */
+function factsOf(s: State, job: JobId): RunFacts | null {
+  const of = (r: { startedAt: string; endedAt: string | null; total: number } | null | undefined, x: () => Pick<RunFacts, "read" | "tried" | "failed" | "got">): RunFacts | null =>
+    r ? { at: r.startedAt, ...x(), ...(r.endedAt ? {} : { cut: true, of: r.total, read: null }) } : null;
+  switch (job) {
+    case "scan": {
+      const at = s.scan.lastRunAt;
+      if (!at) return null;
+      const failed = s.scan.sources.filter((x) => x.error).length;
+      const tried = s.scan.sources.length;
+      return { at, tried, failed, read: tried - failed, got: Object.values(s.scan.roles).filter((r) => r.firstSeen === at).length };
+    }
+    case "radar": {
+      const at = s.radar?.lastRunAt;
+      const got = at ? Object.values(s.radar?.members ?? {}).filter((m) => m.lastAt === at).length : 0;
+      return at ? { at, tried: got, read: got, failed: 0, got } : null;
+    }
+    case "leaders": {
+      const r = s.leadersRun;
+      return of(r, () => ({ read: r!.read, tried: r!.done, failed: r!.failed, got: r!.found }));
+    }
+    case "funding": {
+      const f = s.funding;
+      return f?.lastRunAt && f.last ? { at: f.lastRunAt, read: f.last.read, tried: f.last.read, failed: f.last.failed, got: f.last.matched, stopped: f.last.error } : null;
+    }
+    case "about": {
+      const r = s.about?.lastRun;
+      return of(r, () => ({ read: r!.filled + r!.unchanged, tried: r!.done, failed: r!.failed, got: r!.filled }));
+    }
+    case "websites": {
+      const r = s.websites?.lastRun;
+      return of(r, () => ({ read: r!.done - r!.failed, tried: r!.done, failed: r!.failed, got: r!.found }));
+    }
+    case "ownsites": {
+      const r = s.ownSitesJob?.lastRun;
+      return of(r, () => ({ read: r!.tried, tried: r!.tried, failed: r!.unreachable, got: r!.accepted }));
+    }
+    case "investors": {
+      const at = s.investors?.lastRunAt;
+      const x = s.investors?.last;
+      return at && x ? { at, read: x.read, tried: x.read + x.failed, failed: x.failed, got: x.found } : null;
+    }
+  }
+}
+/** Runs shown for a job. */
+const RUNS_SHOWN = 5;
+/** The log's record and the job's own note of one run start within a few seconds of each other. */
+const SAME_RUN_MS = 2 * 60_000;
+/** The last few runs that ended, newest first, in words. A run going now is not one of them. */
+export function runsOf(s: State, job: JobId, running: boolean): RunSaid[] {
+  const log = (s.jobRuns ?? []).filter((r) => r.job === job).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  if (running && log[0] && !log[0].endedAt) log.shift();
+  const all = log.slice(0, RUNS_SHOWN).map((r): RunFacts => ({ at: r.startedAt, read: r.read ?? null, tried: r.done, failed: r.failed, got: r.got ?? null, stopped: r.stopped, cut: !r.endedAt }));
+  const own = factsOf(s, job);
+  if (own && !(running && own.cut)) {
+    const i = all.findIndex((r) => Math.abs(Date.parse(r.at) - Date.parse(own.at)) < SAME_RUN_MS);
+    // The job's own note says more than a record with no counts of what came of it.
+    if (i < 0) all.push(own);
+    else if (all[i].got === null) all[i] = { ...own, at: all[i].at, stopped: own.stopped ?? all[i].stopped, cut: own.cut && all[i].cut };
+  }
+  return all.sort((a, b) => b.at.localeCompare(a.at)).slice(0, RUNS_SHOWN).map((f) => outcomeOf(job, f));
+}
+
 const runningNow: Record<JobId, () => boolean> = {
   scan: scanRunning,
   radar: radarRunning,
@@ -330,6 +394,7 @@ export function jobRow(s: State, job: JobId, nowMs: number): JobRow {
     lastAt: last.at,
     lastNote: last.note,
     lastFailed: last.failed,
+    runs: runsOf(s, job, running),
     nextAt: next === null ? null : new Date(next).toISOString(),
     ...(job === "websites" ? { canDry: !running, dryNote: dryNote() } : {}),
     ...(job === "ownsites" ? { canDry: !running, dryNote: ownDryNote(s) } : {}),

@@ -62,7 +62,7 @@ async function runNow(job: JobId, act: (a: Action) => Promise<{ ok: boolean }>, 
   }
 }
 
-function nextText(r: JobRow, timerOn: boolean, nowMs: number): string {
+export function nextText(r: JobRow, timerOn: boolean, nowMs: number): string {
   if (r.off) return "Not scheduled";
   if (r.running) return "Running now";
   if (!r.nextAt) return "Not scheduled";
@@ -71,10 +71,29 @@ function nextText(r: JobRow, timerOn: boolean, nowMs: number): string {
 }
 
 /** Jobs whose Run now sends email, and what it sends: the button asks in the page first (owner, Dec 18, 2026). */
-const SENDS: Partial<Record<JobId, string>> = {
+export const SENDS: Partial<Record<JobId, string>> = {
   scan: "Run the open roles scan now? When it ends, the weekly email goes to every member who gets it.",
   radar: "Send Crystal Ball now? Every member with it on gets their email today.",
 };
+
+/** The question before a run that sends email. */
+export function RunAsk({ r, busy, yes, no }: { r: JobRow; busy: boolean; yes: () => void; no: () => void }) {
+  return (
+    <div className="tp-ca-confirm tp-jobs-ask" role="group" aria-label={`Run ${r.name} now?`} data-job-confirm={r.id}>
+      <p className="tp-small">
+        <strong>{SENDS[r.id]}</strong>
+      </p>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        <button type="button" className="btn btn-sm btn-pine" disabled={busy} onClick={yes}>
+          Yes, run it
+        </button>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={no}>
+          Not now
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function Row({ r, timerOn, onChange, onRun, busy }: { r: JobRow; timerOn: boolean; onChange: (every: Cadence, hourUtc: number) => void; onRun: (dry?: boolean) => void; busy: boolean }) {
   const nowMs = Date.now();
@@ -142,27 +161,15 @@ function Row({ r, timerOn, onChange, onRun, busy }: { r: JobRow; timerOn: boolea
         </button>
       </div>
       {ask && sends ? (
-        <div className="tp-ca-confirm tp-jobs-ask" role="group" aria-label={`Run ${r.name} now?`} data-job-confirm={r.id}>
-          <p className="tp-small">
-            <strong>{sends}</strong>
-          </p>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            <button
-              type="button"
-              className="btn btn-sm btn-pine"
-              disabled={busy}
-              onClick={() => {
-                setAsk(false);
-                onRun();
-              }}
-            >
-              Yes, run it
-            </button>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAsk(false)}>
-              Not now
-            </button>
-          </div>
-        </div>
+        <RunAsk
+          r={r}
+          busy={busy}
+          yes={() => {
+            setAsk(false);
+            onRun();
+          }}
+          no={() => setAsk(false)}
+        />
       ) : null}
     </li>
   );
@@ -396,7 +403,8 @@ function OwnSiteFinds({ stamp }: { stamp: string }) {
   );
 }
 
-export function AutoJobs({ refresh }: { refresh: () => Promise<void> }) {
+/** The jobs as the server says they are, read again while one runs, with their changes: for the card below and the new admin's Data page (app/post/admin3/Data3.tsx). */
+export function useJobs(refresh: () => Promise<void>) {
   const ui = useUi();
   const toast = useToast();
   const [panel, setPanel] = useState<JobsPanel | null>(null);
@@ -463,7 +471,11 @@ export function AutoJobs({ refresh }: { refresh: () => Promise<void> }) {
       setBusy(null);
     }
   };
+  return { panel, failed, busy, change, run };
+}
 
+export function AutoJobs({ refresh }: { refresh: () => Promise<void> }) {
+  const { panel, failed, busy, change, run } = useJobs(refresh);
   return (
     <section className="tp-card tp-pm-card tp-pm-span6 tp-jobs" aria-labelledby="tp-jobs-h">
       <div className="tp-pm-card-top">

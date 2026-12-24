@@ -180,6 +180,92 @@ try {
   const words = src("app/post/admin3/Portal3.tsx") + src("app/post/admin3/words.ts");
   check("no em dash, and nothing that waits for the record: visits, searches, sign-in failures, Mark fixed, Copy for a fix, Give credits", !/\u2014/.test(words) && !/Mark fixed|Copy for a fix|Give credits|Latest visits|Hollow dot/i.test(words));
 
+  /* how people signed up */
+  {
+    const k = structuredClone(full) as S;
+    const mine = (i: number) => `mem_p${i}`;
+    const trial = { trialStartedAt: ago(30), trialEndsAt: ago(16) };
+    k.billing = { members: Object.fromEntries(Array.from({ length: 50 }, (_, i) => [mine(i), { ...(i % 5 === 0 ? { founding: { at: ago(i % 40) } } : {}), ...(i % 9 ? trial : {}), ...(i % 10 === 0 ? { proUntil: ago(-20), paidSince: ago(5) } : {}) }])) } as never;
+    for (const [i, m] of k.members.entries()) if (i % 6 === 0) (m as { beta?: unknown }).beta = { at: m.at };
+    process.env.RN_BILLING = "1";
+    const G = await count(k);
+    delete process.env.RN_BILLING;
+    const all = G.a.signs;
+    const sum = (f: (x: (typeof all)[number]) => number) => all.reduce((n, x) => n + f(x), 0);
+    const paid = G.a.counts.paying.n;
+    check("how people signed up adds up to everyone, to who joined this week and to who pays", all.length === 4 && paid > 0 && sum((x) => x.n.all) === G.a.people.length && sum((x) => x.n.week) === G.a.counts.new.n && sum((x) => x.paying) === paid && all.every((x) => x.n.week <= x.n.month || x.n.week <= x.n.all), all);
+    const seen = all.flatMap((x) => G.a.counts[`sign:${x.kind}:all`].who!);
+    check("each person signed up one way, and their page says the same", new Set(seen).size === seen.length && all.every((x) => G.a.counts[`sign:${x.kind}:all`].who!.every((id) => G.page(id)!.kind === x.kind)));
+    const founding = all.find((x) => x.kind === "founding")!;
+    check("founding members are the old portal's number, and come before the beta link", founding.n.all === P.portalReport(seedNow, k, NOW).revenue.founding.signups && G.page(t.tableInternals.pubId(mine(0)))!.kind === "founding", founding);
+    check("nothing on file is said to be not recorded, never guessed", A.signKindOf(undefined, undefined) === "none" && A.signKindOf({}, null) === "none" && A.signKindOf(trial, null) === "standard" && A.signKindOf(trial, { at: ago(1) }) === "beta");
+    const shown = renderToStaticMarkup(el(UI.PAGES3.Growth, { a: G.a, by: new Map(G.a.people.map((p) => [p.id, p])), now: NOW, view, stats: view.admin!, up: true } as never) as never);
+    check("Growth shows each kind, opening its people", all.every((x) => shown.includes(`data-a3-sign="${x.kind}"`) && shown.includes(`href="#/n/sign:${x.kind}:all"`)) && /Standard trial/.test(shown) && /Not recorded/.test(shown));
+  }
+
+  /* Data */
+  {
+    const D = await import("../lib/adminData");
+    const D3 = await import("../app/post/admin3/Data3");
+    const d = structuredClone(full) as S;
+    const v = (days: number, by = "mem_p1") => ({ value: "x", by, at: ago(days), status: "live" });
+    Object.assign(d, {
+      companies: [{ id: "co_new", name: "Made Up Co", by: "mem_p1", at: ago(1) }],
+      contacts: [{ id: "ct_1", engagementId: null, companyId: "co_new", by: "mem_p1", at: ago(2) }, { id: "ct_2", engagementId: null, companyId: "co_new", by: "mem_p1", at: ago(20) }, { id: "ct_3", engagementId: null, companyId: "co_new", by: "mem_owner", at: ago(1) }],
+      values: { "co_new.hq": v(1), "co_new.industry": v(30), "co_new.about": v(2, "website"), "co_new.website": { ...v(1), status: "removed" }, "ct_1.name": v(1), "co_new.revenue": v(1, "mem_owner"), "co_new.size": v(-3) },
+      funding: { days: { "2026-12-01": ago(3) }, lastRunAt: ago(1), last: { error: "SEC said no" }, raises: [{ at: ago(1) }, { at: ago(40) }] },
+      leaders: { co_new: { status: "failed", checkedAt: ago(1), readAt: ago(6), functions: {} } },
+      scan: { lastRunAt: ago(1), lastOkAt: ago(4), sources: [], roles: {} },
+      about: { companies: {}, lastRun: { startedAt: ago(1), endedAt: null, total: 5, done: 5, failed: 5 } },
+    });
+    const rows = Object.fromEntries((await D.freshFor({ companies: [] }, d, new Set(["mem_owner"]), NOW)).map((r) => [r.key, r]));
+    check("a read that failed is not a read: each date is the last one that worked", rows.roles.read === ago(4) && rows.people.read === ago(6) && rows.funding.read === ago(3) && rows.facts.read === null, rows);
+    check("new is the last 7 days alone, with no removed fact, person's fact, future date or test account", rows.people.added === 1 && rows.funding.added === 1 && rows.facts.added === 2 && rows.roles.added === null, rows);
+    const blank = await D.freshFor({ companies: [] }, { contacts: [], companies: [], values: {} } as never, new Set(), NOW);
+    check("nothing read yet has no date and no number", blank.every((r) => r.read === null && !r.added));
+    check("the Data page's dates come with the report, and only with the new admin on", Array.isArray((report as { data: { fresh?: unknown[] } }).data.fresh));
+    const job = (o: object) => ({ id: "about", name: "About texts", what: "", every: "daily", hourUtc: 9, off: null, running: false, canRun: true, lastAt: ago(0.5), lastNote: null, lastFailed: false, nextAt: ago(-0.5), ...o }) as never;
+    const said = (...o: object[]) => D3.dataTitle(o.map(job), false, NOW);
+    check("the headline is what the jobs say: failed and late are named, off is not a fault", said({}, {}) === "Merlin's data is up to date." && said({}, { lastFailed: true }) === "1 job needs a look." && said({ lastAt: ago(3) }, { lastFailed: true }, { every: "weekly", lastAt: ago(7) }) === "2 jobs need a look." && said({ off: "Off", lastAt: ago(90) }) === "No job is switched on." && said({ off: "Off", lastAt: ago(90) }, {}) === "Merlin's data is up to date.");
+    const jobs = renderToStaticMarkup(el(D3.Jobs, { jobs: [job({ lastFailed: true }), job({ id: "radar", name: "Crystal Ball" })], timerOn: true, busy: null, run: () => {} } as never) as never);
+    check("each job has its last run, its next run and Run now", (jobs.match(/Last run/g) ?? []).length === 2 && (jobs.match(/Next run/g) ?? []).length === 2 && (jobs.match(/Run now/g) ?? []).length === 2 && />Failed</.test(jobs));
+    const J = await import("../app/post/AdminJobs");
+    check("a run that sends email asks first, on the Data page as on the jobs' own card", !!J.SENDS.radar && !!J.SENDS.scan && /SENDS\[r\.id\] \? setAsk\(true\) : run\(\)/.test(src("app/post/admin3/Data3.tsx")) && (src("app/post/AdminJobs.tsx").match(/<RunAsk/g) ?? []).length === 1);
+    const todo = D3.toClean({ reported: [{}, {}] as never }, { pendingSeats: [{}], names: { claims: [{}], forget: [] } } as never);
+    check("what waits is counted, and every line opens a control that is there", todo.map((x) => x.n).join() === "2,1,1,0" && todo.every((x) => items.some((y) => y.key === x.to)));
+    check("the links on Data go to controls that are there", [...src("app/post/admin3/Data3.tsx").matchAll(/href="#\/c\/(\w+)"|to: "(\w+)"/g)].every((m) => items.some((y) => y.key === (m[1] ?? m[2]))));
+  }
+
+  /* What each run came to */
+  {
+    const O = await import("../lib/jobOutcome");
+    const JB = await import("../lib/jobs");
+    const f = (o: object) => ({ at: ago(1), read: 40, tried: 50, failed: 0, got: 3, ...o });
+    const says = (job: string, o: object) => O.outcomeOf(job as never, f(o)).said;
+    check("a run says what it read and what came of it", says("scan", { read: 5210, tried: 5210, got: 37 }) === "Read 5,210 job boards. 37 new roles." && says("funding", { read: 1, tried: 1, got: 0 }) === "Read 1 filing. Found nothing new." && says("radar", { got: 1 }) === "Sent to 1 person." && says("about", { read: 0, tried: 0, got: 0 }) === "Had nothing to read.");
+    check("some boards that did not answer are said", says("scan", { read: 11, tried: 13, failed: 2, got: 1 }) === "Read 11 of 13 job boards. 1 new role.");
+    const cut = O.outcomeOf("leaders" as never, f({ cut: true, read: null, tried: 90, of: 200 }));
+    const no = O.outcomeOf("funding" as never, f({ read: 0, tried: 0, got: 0, stopped: "SEC refused the request (403) for /Archives/x; the run stopped" }));
+    check("a failed run says why, then what it still managed, never the raw error", cut.failed && cut.said === "Merlin restarted. Checked 90 of 200 companies." && no.failed && no.said === "The SEC site refused Merlin. Nothing was read." && says("about", { stopped: "error: boom at 10.0.0.1" }) === "Merlin hit an error. Read 40 companies.", { cut, no });
+    check("a run of before the counts were kept says only what it went through", says("about", { read: null, got: null }) === "Checked 50 companies.");
+    const s0 = structuredClone(full) as S;
+    const rec = (id: string, days: number, o: object = {}) => ({ id, job: "about", where: "web", startedAt: ago(days), endedAt: ago(days), done: 9, failed: 0, pages: 0, paidCalls: 0, paidCredits: 0, paidUsd: 0, ...o });
+    Object.assign(s0, {
+      about: { companies: {}, lastRun: { startedAt: new Date(NOW - DAY + 40).toISOString(), endedAt: ago(1), total: 9, done: 9, filled: 2, unchanged: 5, skipped: 1, failed: 1 } },
+      jobRuns: [rec("a", 7, { endedAt: null }), rec("b", 6), rec("c", 5, { read: 8, got: 0 }), rec("d", 4), rec("e", 3), rec("f", 2), rec("g", 1), { ...rec("h", 0.1), job: "leaders" }],
+    });
+    const runs = JB.runsOf(s0, "about", false);
+    check("the last five runs, newest first, the last one once", runs.length === 5 && runs[0].said === "Read 7 companies. 2 About texts added." && runs[3].said === "Checked 9 companies." && runs.every((x, i) => !i || x.at < runs[i - 1].at), runs);
+    check("a run going now is not told as one that ended", JB.runsOf({ ...s0, about: undefined, jobRuns: [rec("a", 2), rec("b", 0, { endedAt: null })] } as never, "about", true).length === 1 && JB.runsOf({ ...s0, about: undefined, jobRuns: [rec("a", 2), rec("b", 0, { endedAt: null })] } as never, "about", false)[0].failed);
+    const err = { ...s0, about: { companies: {}, lastRun: { startedAt: ago(1), endedAt: null, total: 20, done: 6, filled: 1, unchanged: 2, skipped: 0, failed: 3 } }, jobRuns: [rec("a", 1, { done: 6, stopped: "error: boom" })] };
+    check("a run its own log says hit an error is not told as a restart", JB.runsOf(err as never, "about", false)[0].said === "Merlin hit an error. Checked 6 of 20 companies.", JB.runsOf(err as never, "about", false));
+    check("a job with nothing on file has no outcome", JB.runsOf({ ...s0, funding: undefined, jobRuns: [] } as never, "funding", false).length === 0);
+    const { noteJobRun } = await import("../lib/worker/runs");
+    await noteJobRun("scan", ago(0), { done: 13, failed: 1, read: 12, got: 4 });
+    const kept = (await t.loadState()).jobRuns?.filter((r) => r.job === "scan").pop();
+    check("the scan, Crystal Ball and the portfolio reader keep each run from now on", kept?.got === 4 && kept.read === 12 && !!kept.endedAt && ["lib/table.ts", "lib/radar/index.ts", "lib/investors/run.ts"].every((x) => /noteJobRun\(/.test(src(x))), kept);
+  }
+
   /* New York's days */
   const NY = await import("../lib/nyTime");
   const wall = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });

@@ -1120,8 +1120,15 @@ let triedAt = 0;
  */
 export function runRadar(opts: { now?: string; force?: boolean; origin?: string; funding?: FundingSource } = {}): Promise<RadarRun> {
   flight ??= (async () => {
+    const at = new Date(Date.parse(opts.now ?? "") || Date.now()).toISOString();
+    const note = async (sum: { done: number; got?: number; stopped?: string }) => (await import("../worker/runs")).noteJobRun("radar", at, { failed: 0, ...sum });
     try {
-      return await run(opts);
+      const out = await run({ ...opts, now: at });
+      if (out.ran) await note({ done: out.members, got: out.members });
+      return out;
+    } catch (e) {
+      await note({ done: 0, stopped: "error" });
+      throw e;
     } finally {
       flight = null;
     }
