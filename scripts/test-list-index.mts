@@ -7,7 +7,7 @@
  *
  *   npx tsx scripts/test-list-index.mts [--rounds 40]
  */
-import { dice } from "./dice.mjs";
+import { dice, seedOf } from "./dice.mjs";
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { makeWorld, productionShape } from "./perf-world.mts";
@@ -22,8 +22,7 @@ const check = (name: string, ok: unknown, more?: unknown) => {
 };
 const args = process.argv.slice(2);
 const ROUNDS = Number(args[args.indexOf("--rounds") + 1]) || 40;
-const SEED = Number(process.env.LIST_SEED ?? Date.now() % 1_000_000);
-const rnd = dice(SEED);
+const rnd = dice(seedOf("LIST_SEED"));
 const int = (n: number) => Math.floor(rnd() * n);
 const pick = <T,>(xs: readonly T[]) => xs[int(xs.length)];
 const some = <T,>(xs: readonly T[], n: number) => Array.from({ length: int(n + 1) }, () => pick(xs));
@@ -89,7 +88,6 @@ function ways(companies: readonly CompanyRec[]): ListInput {
   };
 }
 
-console.log(`seed ${SEED}`);
 const now = Date.now();
 const seed = await T.loadSeed();
 const g = tables.graph(seed, await T.loadState());

@@ -2,7 +2,7 @@ name: Try
 
 # Only the suites a builder asks for, on GitHub's machines instead of their own: scripts/try-suites.sh pushes here and prints
 # the answer (README, "Checks on GitHub"). The head commit's message names them on one line, "Suites: copy short-cards", and says
-# how many jobs share them, "Jobs: 2" (1 to 4; one without the line). "Flags: production" runs them with production's flags.
+# how many jobs share them, "Jobs: 2" (1 to 3; one without the line). "Flags: production" runs them with production's flags.
 # It proves only what it ran: a release needs CI (ci.yml), which does not run on these branches.
 on:
   push:
@@ -24,7 +24,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: "${{ fromJSON(contains(github.event.head_commit.message, 'Jobs: 4') && '[1,2,3,4]' || contains(github.event.head_commit.message, 'Jobs: 3') && '[1,2,3]' || contains(github.event.head_commit.message, 'Jobs: 2') && '[1,2]' || '[1]') }}"
+        job: "${{ fromJSON(contains(github.event.head_commit.message, 'Jobs: 3') && '[1,2,3]' || contains(github.event.head_commit.message, 'Jobs: 2') && '[1,2]' || '[1]') }}"
+    # Six of these jobs run at once at most, whoever asked. With the 14 of a full run of CI they are the 20 machines this account
+    # has, so a release never waits behind a try. Each waits its turn in one of six places, first come, first served: "Places: 1=4
+    # 2=5" in the message gives job 1 place 4 and job 2 place 5 (scripts/try.mjs picks those with the fewest before them).
+    concurrency:
+      group: "try-place-${{ contains(github.event.head_commit.message, format(' {0}=6', matrix.job)) && 6 || contains(github.event.head_commit.message, format(' {0}=5', matrix.job)) && 5 || contains(github.event.head_commit.message, format(' {0}=4', matrix.job)) && 4 || contains(github.event.head_commit.message, format(' {0}=3', matrix.job)) && 3 || contains(github.event.head_commit.message, format(' {0}=2', matrix.job)) && 2 || 1 }}"
+      queue: max
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       RN_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
@@ -62,10 +68,6 @@ jobs:
           PROD_DEFAULTS: "${{ contains(github.event.head_commit.message, 'Flags: production') && '1' || '' }}"
           CI_OUT: ${{ runner.temp }}/ci-out
         run: bash scripts/test-ci.sh
-      # In the job's own log, which is what scripts/try-suites.sh reads.
-      - name: The end of each failed log
-        if: failure()
-        run: node scripts/try.mjs tails "${{ runner.temp }}/ci-out"
       - name: Upload the logs
         if: always()
         uses: actions/upload-artifact@v4

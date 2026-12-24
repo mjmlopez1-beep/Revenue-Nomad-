@@ -37,6 +37,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { dice, seedOf } from "./dice.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const MEMBERS = Number(process.env.LOAD_MEMBERS ?? 25);
@@ -49,6 +50,7 @@ const REFRESH_EVERY = 60_000;
 const REFRESH_SPREAD = 30_000;
 const CRON_SECRET = process.env.CRON_SECRET ?? "qa-cron";
 const RUN = Date.now().toString(36);
+const rnd = dice(seedOf("LOAD_SEED"));
 
 let failures = 0;
 const check = (name, ok, detail) => {
@@ -227,7 +229,7 @@ class Member {
   /** The new page: download again only when others changed the table, and then at most once a minute (plus up to 30 s, picked at random, as app/Root.tsx does). */
   stale() {
     if (this.inFlight || this.timer) return;
-    const wait = Math.max(0, this.lastGet + REFRESH_EVERY + Math.random() * REFRESH_SPREAD - Date.now());
+    const wait = Math.max(0, this.lastGet + REFRESH_EVERY + rnd() * REFRESH_SPREAD - Date.now());
     const go = () => {
       this.timer = null;
       if (stopped) return;
@@ -263,7 +265,7 @@ class Member {
 
 let stopped = false;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const pick = (xs) => xs[Math.floor(Math.random() * xs.length)];
+const pick = (xs) => xs[Math.floor(rnd() * xs.length)];
 
 async function main() {
   if (!base) {
@@ -335,13 +337,13 @@ async function main() {
   // Members act, and a signed-out visitor opens the landing page every 2 seconds.
   const deadline = Date.now() + SECONDS * 1000;
   const loops = members.map(async (m) => {
-    await sleep(Math.random() * EVERY);
+    await sleep(rnd() * EVERY);
     while (Date.now() < deadline) {
-      const r = Math.random();
+      const r = rnd();
       if (r < 0.45 && locked.length) await m.unlock(pick(locked));
-      else if (r < 0.85 && emptyHq.length) await m.act({ type: "fill", entity: "company", id: emptyHq.splice(Math.floor(Math.random() * emptyHq.length), 1)[0], field: "hq", value: "Austin, TX" });
-      else await m.act({ type: "follow", companyId: pick(companies), on: Math.random() < 0.7 });
-      await sleep(EVERY * (0.8 + Math.random() * 0.4));
+      else if (r < 0.85 && emptyHq.length) await m.act({ type: "fill", entity: "company", id: emptyHq.splice(Math.floor(rnd() * emptyHq.length), 1)[0], field: "hq", value: "Austin, TX" });
+      else await m.act({ type: "follow", companyId: pick(companies), on: rnd() < 0.7 });
+      await sleep(EVERY * (0.8 + rnd() * 0.4));
     }
   });
   const visitor = (async () => {

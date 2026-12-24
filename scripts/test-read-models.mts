@@ -27,6 +27,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import pg from "pg";
+import { dice, seedOf } from "./dice.mjs";
 
 const THIS = new URL(import.meta.url).pathname;
 const ROOT = path.resolve(path.dirname(THIS), "..");
@@ -126,6 +127,8 @@ if (!ADMIN_URL) {
   console.log("SKIP: set RN_TEST_DATABASE_URL to a Postgres role that may create databases");
   process.exit(0);
 }
+
+const rnd = dice(seedOf("MODELS_SEED"));
 
 /* ---------- Postgres, through a proxy ---------- */
 const admin = new pg.Client({ connectionString: ADMIN_URL });
@@ -285,7 +288,7 @@ async function units() {
   check("an older version never replaces it", !(await S_.writeModel(doc(5, 9), schema)) && !(await S_.writeModel(doc(4, 99), schema)) && !(await S_.writeModel(doc(5, 10, 0), schema)));
   check("a newer one does, and a newer line whatever its count", (await S_.writeModel(doc(5, 11), schema)) && (await S_.writeModel(doc(6, 1), schema)) && (await S_.readModel("m_unit", "unit", schema))!.version.line === 6);
   {
-    const order = Array.from({ length: 30 }, (_, i) => i + 1).sort(() => Math.random() - 0.5);
+    const order = Array.from({ length: 30 }, (_, i) => i + 1).sort(() => rnd() - 0.5);
     await Promise.all(order.map((n) => S_.writeModel(doc(7, n), schema)));
     check("30 builds finishing out of order: the newest stays", (await S_.readModel("m_unit", "unit", schema))!.version.n === 30);
   }
@@ -350,13 +353,13 @@ async function units() {
     return { s, m, at, model, x: K.judgeCrystal(seed, s, m, model, R.crystalWanted(v, at), at) };
   };
   const text = (d: { p: unknown; ready: boolean; byDay: Map<string, unknown>; icpOut?: unknown }) => JSON.stringify([d.p, d.ready, [...d.byDay], d.icpOut], (_k, v) => (v instanceof Map || v instanceof Set ? [...v] : v));
-  const someone = () => kept[Math.floor(Math.random() * kept.length)];
-  const co = () => W.companies[Math.floor(Math.random() * 400)].id;
+  const someone = () => kept[Math.floor(rnd() * kept.length)];
+  const co = () => W.companies[Math.floor(rnd() * 400)].id;
   const iso = (d = 0) => new Date(Date.now() - d * DAY).toISOString();
   const FN = ["Marketing", "Sales", "Finance", "RevOps", "Operations", "Technology"];
   // Industries as the loaded state spells them (the app saves them that way).
   const INDS = [...new Set(Object.values((await T.loadState()).profiles).flatMap((p) => p.icp?.industries ?? []))];
-  const anyFn = () => FN[Math.floor(Math.random() * FN.length)];
+  const anyFn = () => FN[Math.floor(rnd() * FN.length)];
   let seq = 0;
   /** Random changes of every sort the days read, and some they don't. */
   const changes: [string, (s: S) => void][] = [
@@ -397,7 +400,7 @@ async function units() {
       s.follows = { ...obj(s, "follows"), [someone()]: [co()] };
       s.seen = { ...obj(s, "seen"), [someone()]: iso() };
     }],
-    ["a company taken out", (s) => void (s.companies = arr(s, "companies").filter((c) => !String(c.id).startsWith("c_rnd") || Math.random() > 0.4))],
+    ["a company taken out", (s) => void (s.companies = arr(s, "companies").filter((c) => !String(c.id).startsWith("c_rnd") || rnd() > 0.4))],
   ];
   const tally = { fresh: 0, stale: 0, no: 0, wrong: 0, freshRows: 0, staleLeak: 0 };
   const wrong: string[] = [];

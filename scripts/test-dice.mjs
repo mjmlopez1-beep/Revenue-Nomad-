@@ -1,9 +1,10 @@
 /**
  * The tests' random numbers (scripts/dice.mjs): no going round within a million, even at every size a test draws from, the same
- * again from a seed; and no script with a generator of its own.
+ * again from a seed; no script with a generator of its own; and no suite that draws at random without its seed in the log.
  *
  *   node scripts/test-dice.mjs
  */
+import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { dice, diceInt } from "./dice.mjs";
 
@@ -51,9 +52,18 @@ check("the old line fails both ways", goesRound(old(12345)) > 0 && uneven(((next
 
 /** A generator's own numbers, or a value multiplied and cut back into itself. */
 const OWN = [/1103515245|\b48271\b|\b16807\b|1664525|22695477|\b69069\b|0x6d2b79f5|0x9e3779b9|\b9301\b/i, /\b(\w+) = \(?\(?\1 \* [\d_]+(?: \+ [\d_]+)?\) %/]; // dice-ok: what is looked for
-const own = readdirSync("scripts", { recursive: true }).map(String).filter((f) => /\.(mts|mjs|ts|js|cjs)$/.test(f) && f !== "dice.mjs")
-  .flatMap((f) => readFileSync(`scripts/${f}`, "utf8").split("\n").flatMap((l, i) => (!l.includes("dice-ok:") && OWN.some((r) => r.test(l)) ? [`${f}:${i + 1}`] : [])));
+const lines = readdirSync("scripts", { recursive: true }).map(String).filter((f) => /\.(mts|mjs|ts|js|cjs)$/.test(f) && f !== "dice.mjs")
+  .flatMap((f) => readFileSync(`scripts/${f}`, "utf8").split("\n").flatMap((l, i) => (l.includes("dice-ok:") ? [] : [[`${f}:${i + 1}`, l]])));
+const own = lines.filter(([, l]) => OWN.some((r) => r.test(l))).map(([at]) => at);
 check("no script makes random numbers its own way (use dice or diceInt)", !own.length, own);
+
+const env = { ...process.env };
+delete env.MADE_UP_SEED;
+const say = (more) => spawnSync(process.execPath, ["--input-type=module", "-e", 'import { seedOf } from "./scripts/dice.mjs"; seedOf("MADE_UP_SEED");'], { encoding: "utf8", env: { ...env, ...more } }).stdout;
+check("a suite's seed is said on a line of its own, and is the one given to it", /^seed MADE_UP_SEED=\d+\n$/.test(say({})) && say({ MADE_UP_SEED: "483920" }) === "seed MADE_UP_SEED=483920\n" && say({ MADE_UP_SEED: "0" }) === "seed MADE_UP_SEED=0\n", [say({}), say({ MADE_UP_SEED: "0" })]);
+// A made-up name or id may be anything: only what a test does must be repeatable.
+const lost = lines.filter(([at, l]) => /^test-/.test(at) && (/Math\.random\(\)(?!\.toString\(36\))/.test(l) || /Date\.now\(\) % 1_?000_?000\b/.test(l))).map(([at]) => at); // dice-ok: what is looked for
+check("no suite draws at random without its seed in the log (use dice(seedOf(...)))", !lost.length, lost);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

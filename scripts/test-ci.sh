@@ -100,5 +100,7 @@ else
   echo "test-ci: no summary was written" >&2
   [ "$rc" -eq 0 ] && rc=1
 fi
+# On GitHub, each failed suite's whole log goes into the job's own log too: the uploaded files open only in a browser.
+if [ "$rc" -ne 0 ] && [ -n "${GITHUB_ACTIONS:-}" ]; then node scripts/try.mjs logs "$OUT"; fi
 echo "test-ci: logs and summary in $OUT"
 exit "$rc"

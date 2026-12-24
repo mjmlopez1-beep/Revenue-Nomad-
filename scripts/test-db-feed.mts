@@ -15,7 +15,7 @@
  * It makes and drops databases of its own. Without RN_TEST_DATABASE_URL it skips, except in CI (CI=true), where it fails.
  * Counts only: every id and name is made up.
  */
-import { diceInt } from "./dice.mjs";
+import { dice, diceInt, seedOf } from "./dice.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -126,8 +126,9 @@ async function versions() {
   let ok = true;
   let n = 0;
   const RUNS = 12;
+  const rnd = dice(seedOf("FEED_SEED"));
   for (let i = 0; i < RUNS; i++) {
-    const xs = await run(5 + Math.random() * 60, i % 3 === 2 ? { FEED_CLOCK_BACK: String(86_400_000) } : {});
+    const xs = await run(5 + rnd() * 60, i % 3 === 2 ? { FEED_CLOCK_BACK: String(86_400_000) } : {});
     for (const x of xs) {
       if (!(x > last) || !Number.isSafeInteger(x)) ok = false;
       last = x;

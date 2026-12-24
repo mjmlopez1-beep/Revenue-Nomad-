@@ -23,6 +23,18 @@ export function diceInt(seed) {
 }
 
 /**
+ * A seed of its own each run, for a test that draws something new every time. It is said in the log on a line of its own, "seed
+ * LIST_SEED=483920", which scripts/test-all.sh puts beside the suite's result: with LIST_SEED=483920 set, the suite draws the
+ * same again. No test draws at random any other way (scripts/test-dice.mjs): a failure whose seed is lost can't be looked into.
+ * @param {string} name @returns {number}
+ */
+export function seedOf(name) {
+  const seed = Number(process.env[name] || Date.now() % 1_000_000);
+  console.log(`seed ${name}=${seed}`);
+  return seed;
+}
+
+/**
  * A number as letters ("aab"), to tell made-up people apart by name: Merlin reads a name by its letters alone (lib/table.ts normName),
  * so "Ana Perf1" and "Ana Perf17" are one name, and a seat under a name two members share is neither's.
  * @param {number} i @returns {string}
