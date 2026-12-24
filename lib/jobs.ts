@@ -20,6 +20,7 @@ import { inWorker, jobHere } from "./worker/role";
 import { alone, aloneWhile } from "./db/claims";
 import { mirror, workerRunning } from "./worker/status";
 import { outcomeOf, type RunFacts, type RunSaid } from "./jobOutcome";
+import { named } from "./slow";
 import { JOBS, JOB_WORDS, TICK_MS, envOff, jobsRuntime, nextRunAt, settingOf, type JobId, type JobRow, type JobSetting, type JobsPanel } from "./schedule";
 
 const HOUR = 60 * 60 * 1000;
@@ -71,7 +72,7 @@ async function lookOnce(on: (x: string) => void, origin: string | undefined, now
     JOBS.map(async (job) => {
       try {
         // A job the worker runs (RN_WORKER on) is never started here.
-        out[job] = jobHere(job) ? await aloneWhile(`job:${job}`, checks[job], runningNow[job]) : false;
+        out[job] = jobHere(job) ? await aloneWhile(`job:${job}`, () => named(`job ${job}`, checks[job]), runningNow[job]) : false;
       } catch (e) {
         console.error(`${job} check failed`, e);
         out[job] = false;
@@ -91,7 +92,7 @@ const PART_MAX_MS = 5 * 60_000;
 export async function part(name: string, f: () => Promise<unknown>, maxMs = PART_MAX_MS): Promise<void> {
   if (jobsRuntime.look) jobsRuntime.look.on = name;
   let h: ReturnType<typeof setTimeout> | undefined;
-  const run = f().catch((e) => console.error(`${name} check failed`, e instanceof Error ? e.message : "error"));
+  const run = named(name, f).catch((e) => console.error(`${name} check failed`, e instanceof Error ? e.message : "error"));
   const late = new Promise<void>((ok) => {
     h = setTimeout(() => (console.error(`jobs: ${name} is still going after ${Math.round(maxMs / 1000)} s, the look goes on without it`), ok()), maxMs);
   });

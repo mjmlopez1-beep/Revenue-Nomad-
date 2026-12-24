@@ -338,22 +338,62 @@ export function findFirm(firms: readonly Pick<InvestorRec, "id" | "name" | "webs
   return firms.find((x) => firmNameKey(x.name) === k && (!site || !x.website)) ?? null;
 }
 
+type FirmId = Pick<InvestorRec, "id" | "name" | "website">;
+/** findFirm for many asks in one change: the same answer, from the few firms that could match instead of every one for each ask. */
+export interface FirmIndex {
+  find: (f: { name: string; website?: string | null }) => FirmId | null;
+  /** A firm added, or its website filled in: found from then on. */
+  put: (x: FirmId) => void;
+}
+export function firmIndex(firms: readonly FirmId[]): FirmIndex {
+  /** Each firm's place in the list (the first that fits is the answer), and the places by website, its domain and name. */
+  const place = new Map<string, number>();
+  const at: FirmId[] = [];
+  const by = new Map<string, number[]>();
+  const add = (k: string, n: number) => {
+    const l = by.get(k);
+    if (!l) by.set(k, [n]);
+    else if (!l.includes(n)) l.push(n);
+  };
+  const put = (x: FirmId) => {
+    const n = place.get(x.id) ?? at.length;
+    place.set(x.id, n);
+    at[n] = { id: x.id, name: x.name, website: x.website };
+    add(`n:${firmNameKey(x.name)}`, n);
+    if (x.website) (add(`s:${registrable(x.website)}`, n), add(`s:${x.website}`, n));
+  };
+  firms.forEach(put);
+  return {
+    put,
+    find: (f) => {
+      const keys = [`n:${firmNameKey(f.name)}`];
+      // The domain itself, and any website it is a part of (findFirm's two ways to meet by website).
+      const parts = f.website ? registrable(f.website).split(".") : [];
+      for (let i = 0; i < parts.length; i++) keys.push(`s:${parts.slice(i).join(".")}`);
+      const near = [...new Set(keys.flatMap((k) => by.get(k) ?? []))].sort((a, b) => a - b);
+      return findFirm(near.map((n) => at[n]), f);
+    },
+  };
+}
+
 /**
  * A firm found by the graph, kept once: the one on file (filling its website when it had none), or a new one with its
- * source and when. Never refused for a reasonable name. Returns its id and whether it is new.
+ * source and when. Never refused for a reasonable name. Returns its id and whether it is new. `ix`: the firms' index, for
+ * a change that keeps many (firmIndex).
  */
-export function keepFirm(st: InvestorsState, f: { name: string; website?: string | null }, source: FirmSource, nowIso: string, newId: (name: string) => string): { id: string; added: boolean } | null {
+export function keepFirm(st: InvestorsState, f: { name: string; website?: string | null }, source: FirmSource, nowIso: string, newId: (name: string) => string, ix?: FirmIndex): { id: string; added: boolean } | null {
   const name = cleanText(f.name).slice(0, FIRM_NAME_MAX);
   const website = f.website ? registrable(firmHost(f.website) ?? f.website) : null;
   if (!/[a-z0-9]/i.test(name) && !website) return null;
-  const hit = findFirm(Object.values(st.firms), { name, website });
+  const hit = ix ? ix.find({ name, website }) : findFirm(Object.values(st.firms), { name, website });
   if (hit) {
     const rec = st.firms[hit.id];
-    if (rec && !rec.website && website) rec.website = website;
+    if (rec && !rec.website && website) (rec.website = website), ix?.put(rec);
     return { id: hit.id, added: false };
   }
   const id = newId(name || firmNameFromHost(website!));
   st.firms[id] = { id, name: name || firmNameFromHost(website!), website, by: source === "import" ? "import" : "graph", at: nowIso, companies: [], source, addedAt: nowIso };
+  ix?.put(st.firms[id]);
   return { id, added: true };
 }
 

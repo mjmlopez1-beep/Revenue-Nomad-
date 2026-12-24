@@ -7,7 +7,8 @@
 import { randomBytes } from "node:crypto";
 import type { State } from "../table";
 import type { PortfolioRead } from "./read";
-import { graphAdminStats, investorGraphEnabled, keepFirm, keepMention, type FirmRow, type GraphAdminStats, type SiteBacker } from "./graph";
+import { peek } from "../cow";
+import { firmIndex, graphAdminStats, investorGraphEnabled, keepFirm, keepMention, type FirmRow, type GraphAdminStats, type SiteBacker } from "./graph";
 import {
   INVESTOR_RELS, INVESTOR_REL_WORDS, INVESTORS_MAX, INVESTORS_MAX_SAY, cleanFirmInput, diffPortfolio, REBASE_NEW_MAX, REBASE_SHARE, SIGNALS_PER_READ_MAX, firmFor, foldFirm, investorAdminStats, itemKey, memberInvestors, suggestFirms,
   type InvestorAdminStats, type InvestorRec, type InvestorRel, type InvestorView, type InvestorsState, type MemberInvestor, type PortfolioCo, type PortfolioItem,
@@ -109,6 +110,27 @@ export function followedFirms(s: Pick<State, "profiles">): Set<string> {
   return out;
 }
 
+/** The firms on file, gone through once for a change that keeps many (read as they are: no draft of each is made). */
+const indexOf = (st: InvestorsState) => firmIndex(Object.values(peek(st.firms)));
+
+/** A portfolio's companies by the ways a page's item meets one (its website, else its name): the first that fits, as a search of the list gives. */
+function holdings(list: PortfolioCo[]) {
+  const keys = new Map<string, number>();
+  const names = new Map<string, number[]>();
+  list.forEach((c, i) => {
+    const k = itemKey(c);
+    if (!keys.has(k)) keys.set(k, i);
+    const n = foldFirm(c.name);
+    const l = names.get(n);
+    if (l) l.push(i);
+    else names.set(n, [i]);
+  });
+  return {
+    of: (it: PortfolioItem): PortfolioCo | undefined => list[Math.min(keys.get(itemKey(it)) ?? Infinity, names.get(foldFirm(it.name))?.[0] ?? Infinity)],
+    named: (name: string): PortfolioCo[] => (names.get(foldFirm(name)) ?? []).map((i) => list[i]),
+  };
+}
+
 /**
  * One read of a firm's portfolio, kept: what is new gets its first-seen day (the firm's first read is its baseline),
  * what is gone is marked, a stated deal date and platform or add-on are kept, and each company links to its Merlin
@@ -129,12 +151,14 @@ export function savePortfolioRead(s: Pick<State, "investors">, firmId: string, r
   if (rebase) f.lastRead.rebased = `${newCurrent} new companies at once against ${onFile} on file`;
   let news = 0;
   let added = 0;
+  const held = new Map<string, PortfolioCo>();
+  for (const c of f.companies) if (!held.has(c.companyId)) held.set(c.companyId, c);
   for (const it of d.added) {
     const site = it.site ?? null;
     const companyId = co.find(it.name, site) ?? co.create(it.name, site);
     if (!companyId) continue;
     // The same Merlin company already in this portfolio (another spelling): one holding.
-    const was = f.companies.find((c) => c.companyId === companyId);
+    const was = held.get(companyId);
     if (was) {
       if (was.goneAt) delete was.goneAt;
       continue;
@@ -157,18 +181,20 @@ export function savePortfolioRead(s: Pick<State, "investors">, firmId: string, r
       else news++;
     }
     f.companies.push(rec);
+    held.set(companyId, rec);
     added++;
   }
+  const inIt = holdings(f.companies);
   // An add-on's platform, only when the page names one already in this portfolio.
   for (const it of read.items) {
     if (it.deal !== "add-on" || !it.addOnTo) continue;
-    const rec = f.companies.find((c) => itemKey(c) === itemKey(it) || foldFirm(c.name) === foldFirm(it.name));
-    const plat = f.companies.find((c) => foldFirm(c.name) === foldFirm(it.addOnTo!) && c.companyId !== rec?.companyId);
+    const rec = inIt.of(it);
+    const plat = inIt.named(it.addOnTo).find((c) => c.companyId !== rec?.companyId);
     if (rec && plat && !rec.platformOf) rec.platformOf = plat.companyId;
   }
   // Facts a page states later (a date, platform or add-on) fill gaps; nothing stated is ever taken away.
   for (const it of read.items) {
-    const rec = f.companies.find((c) => itemKey(c) === itemKey(it) || foldFirm(c.name) === foldFirm(it.name));
+    const rec = inIt.of(it);
     if (!rec) continue;
     if (rec.goneAt) delete rec.goneAt;
     if (it.acquired && !rec.acquired) rec.acquired = it.acquired;
@@ -215,8 +241,9 @@ export interface GraphNoted {
 export function noteSiteBackers(s: Pick<State, "investors">, companyId: string, backers: readonly SiteBacker[], url: string | undefined, nowIso: string): GraphNoted {
   const st = firmsOf(s);
   const res: GraphNoted = { firms: 0, mentions: 0 };
+  const ix = indexOf(st);
   for (const b of backers) {
-    const kept = keepFirm(st, { name: b.name, website: b.site ?? null }, "site", nowIso, newFirmId);
+    const kept = keepFirm(st, { name: b.name, website: b.site ?? null }, "site", nowIso, newFirmId, ix);
     if (!kept) continue;
     if (kept.added) res.firms++;
     // A firm's own holding of this company is already on file: a mention adds nothing new, but is kept for the union.
@@ -234,13 +261,15 @@ export function noteCoInvestors(s: Pick<State, "investors">, firmId: string, ite
   const st = firmsOf(s);
   const f = st.firms[firmId];
   const res: GraphNoted = { firms: 0, mentions: 0 };
-  if (!f) return res;
+  if (!f || !items.some((it) => it.coInvestors?.length)) return res;
+  const inIt = holdings(f.companies);
+  const ix = indexOf(st);
   for (const it of items) {
     if (!it.coInvestors?.length) continue;
-    const rec = f.companies.find((c) => itemKey(c) === itemKey(it) || foldFirm(c.name) === foldFirm(it.name));
+    const rec = inIt.of(it);
     if (!rec) continue;
     for (const name of it.coInvestors) {
-      const kept = keepFirm(st, { name, website: null }, "portfolio", nowIso, newFirmId);
+      const kept = keepFirm(st, { name, website: null }, "portfolio", nowIso, newFirmId, ix);
       if (!kept || kept.id === firmId) continue;
       if (kept.added) res.firms++;
       if (keepMention(st, rec.companyId, { firmId: kept.id, at: nowIso, source: "co-investor", ...(url ? { url } : {}) })) res.mentions++;
@@ -254,8 +283,9 @@ export function importFirmRows(s: Pick<State, "investors">, rows: readonly FirmR
   const st = firmsOf(s);
   let added = 0;
   let known = 0;
+  const ix = indexOf(st);
   for (const r of rows) {
-    const kept = keepFirm(st, r, "import", nowIso, newFirmId);
+    const kept = keepFirm(st, r, "import", nowIso, newFirmId, ix);
     if (!kept) continue;
     if (kept.added) added++;
     else known++;

@@ -172,6 +172,7 @@ import { sized, timed, took } from "./slow";
 import { forceFresh, noteCommit } from "./fresh";
 import { breathe, cloneSliced, giveWay, stringifySliced } from "./stateCopy";
 import { ownOf, parseKept, parseOwn } from "./ownKeys";
+import { nameNow } from "./slow";
 import { baseWhile, draftOf, peek, readOf } from "./cow";
 import { isDue, settingOf, type ScheduleState } from "./schedule";
 // [google network] companies a member knows someone at are named for them free (lib/google/types.ts).
@@ -1283,6 +1284,8 @@ export function loadSeed(): Promise<Seed> {
 }
 /** Titles tidied in the seed as it was last read, for the start-up line. */
 let seedTitles = 0;
+/** "left because a member has them", as the log said it last: said again only when it changed. */
+let leadersKeptSaid = 0;
 async function readSeed(): Promise<Seed> {
   if (seedDown && Date.now() < seedDown.until) throw seedDown.error;
   /*
@@ -1923,7 +1926,9 @@ export async function loadState(): Promise<State> {
     // What an older reader of company websites took for people (a page's heading, a list of who a product is for, someone who
     // leads another company) is moved aside in its own record, so nothing shows or counts it (lib/leaders/real.ts). Nothing is
     // deleted. Counts only in the log, never a name.
+    // The seed's are counted once, by the first load after it was read (the worker reads the state again each time the file changes).
     const titles = tidyTitles(s) + (seedNow ? seedTitles : 0);
+    if (seedNow) seedTitles = 0;
     if (seedNow && s.leaders) {
       const n = noAside();
       const moved = new Set<string>();
@@ -1943,7 +1948,9 @@ export async function loadState(): Promise<State> {
       const falseSeen = (r: { n: string; title?: string; companyId: string }) => !!s.leaders![r.companyId] && (pageHeading(r.n) || (!!r.title && !oneTitle(r.title)));
       for (const r of (s.peopleSeen ?? []).filter(falseSeen)) ((s.leaders[r.companyId].aside ??= {}).seen ??= []).push(r);
       if (s.peopleSeen?.some(falseSeen)) s.peopleSeen = s.peopleSeen.filter((r) => !falseSeen(r));
-      if (n.companies || kept || titles) console.log(`leaders: false people hidden ${n.people}, team reads that were not a team page ${n.teamReads}, at ${n.companies} companies, arrivals ${news.length}, left because a member has them ${kept}, titles tidied ${titles}`);
+      const keptNews = kept !== leadersKeptSaid;
+      leadersKeptSaid = kept;
+      if (n.companies || keptNews || titles) console.log(`leaders: false people hidden ${n.people}, team reads that were not a team page ${n.teamReads}, at ${n.companies} companies, arrivals ${news.length}, left because a member has them ${kept}, titles tidied ${titles}`);
     } else if (titles) console.log(`leaders: titles tidied ${titles}`);
     // Open roles filed as Executive or with no function, before the scan knew the functions outside GTM, take the one their title names.
     if (seedNow) {
@@ -2047,6 +2054,8 @@ interface Job {
   graph?: boolean;
   /** The change adds records to a graph of its own (GRAPH_WRITERS): one is built for it first, in steps. */
   ownGraph?: boolean;
+  /** What asked for it (lib/slow.ts named, or the member's action), for the log's slow line: a fixed name. */
+  by?: () => string;
   resolve: (v: unknown) => void;
   reject: (e: unknown) => void;
 }
@@ -2111,11 +2120,13 @@ function refundOngoingEnds(s: State, seed: Seed, now = new Date().toISOString())
   return back;
 }
 
-function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean; graph?: boolean; ownGraph?: boolean } = {}): Promise<T> {
+function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean; graph?: boolean; ownGraph?: boolean; by?: () => string } = {}): Promise<T> {
   // The worker never writes the state: its changes go to the web process, the one writer (lib/worker/remote.ts viaWeb).
   if (inWorker()) return Promise.reject(new Error("The worker never writes the state. Send the change to the web process (lib/worker/remote.ts viaWeb)."));
+  const now = nameNow();
+  const by = opts.by ?? (now ? () => now : undefined);
   const p = new Promise<T>((resolve, reject) => {
-    queue.push({ fn, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
+    queue.push({ fn, by, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
     if (!flushing) void flush();
   });
   // Durable: answered once the change is on the disk too (a payment's webhook: its sender stops asking once answered).
@@ -2238,6 +2249,9 @@ async function prepareForChange(own: boolean): Promise<void> {
   }
 }
 
+/** A slow change in the log: who asked for it, and the parts of the state changed (their names in State, nothing in them). */
+const changeSays = (job: Job, parts: ReadonlySet<string> | null) => [job.by?.() ?? "", [...(parts ?? [])].filter((k) => typeof k === "string").sort().slice(0, 8).join(", ")].filter(Boolean).join("; ");
+
 async function flush(): Promise<void> {
   flushing = true;
   /** The batch before was cut short (a change after it reads the graph it changed): the rest goes on at once. */
@@ -2318,7 +2332,7 @@ async function flush(): Promise<void> {
             break;
           }
           try {
-            done.push({ job, out: timed("state.change", () => job.fn(run.root, seed)) });
+            done.push({ job, out: timed("state.change", () => job.fn(run.root, seed), () => changeSays(job, run.touched())) });
           } catch (e) {
             job.reject(e);
             spoiled = true;
@@ -6225,37 +6239,81 @@ export async function firmMatches(token: string | null, text: unknown): Promise<
 /**
  * lib/table.ts's own company resolution, for a portfolio company: the company with this website, else this name
  * (legal suffixes, case and accents aside, keyOfCompany), else a new company with its website, added by the portfolio
- * reader (INVESTOR_BY). A placeholder name or a fractional firm is never added.
+ * reader (INVESTOR_BY). A placeholder name or a fractional firm is never added. The companies on file are gone through
+ * once (sitesAndNames, worked out in steps before the save): one search of them all for each company of a page held the
+ * thread for seconds (Dec 24, 2026).
  */
 function portfolioResolver(seed: Seed, s: State, nowIso: string): CoResolve {
-  const g = viewGraph(seed, s);
+  let on: SiteNames | null = null;
+  /** Added by this read: met again after everything on file, in the order they came. */
+  const madeSite = new Map<string, string>();
+  const madeName = new Map<string, string>();
   return {
     find: (name, site) => {
+      on ??= sitesAndNames(seed, s);
       const host = siteKey(site);
       const key = keyOfCompany(name);
-      const c = (host && [...g.companies.values()].find((c) => siteKey(live(c, s, "website")) === host)) || (key && [...g.companies.values()].find((c) => keyOfCompany(c.name) === key)) || null;
-      return c ? c.id : null;
+      return (host && (on.site.get(host) ?? madeSite.get(host))) || (key && (on.name.get(key) ?? madeName.get(key))) || null;
     },
     create: (raw, site) => {
       const name = tidy(tidyCompanyName(tidy(raw, COMPANY_NAME_MAX)), COMPANY_NAME_MAX);
-      if (name.length < 2 || !keyOfCompany(name) || placeholderName(name) || companyFirm(name)) return null;
+      const key = keyOfCompany(name);
+      if (name.length < 2 || !key || placeholderName(name) || companyFirm(name)) return null;
       const id = newId("c", name);
       s.companies.push({ id, name, by: INVESTOR_BY, at: nowIso });
-      g.companies.set(id, { id, seedFields: { name }, name } as CompanyNode);
       const host = siteKey(site);
       if (host) s.values[fkey(id, "website")] = { value: host, by: INVESTOR_BY, at: nowIso, status: "live" };
+      if (host && !madeSite.has(host)) madeSite.set(host, id);
+      if (!madeName.has(key)) madeName.set(key, id);
       return id;
     },
   };
 }
+/** The first company on file with each website and with each name (keyOfCompany). */
+interface SiteNames {
+  site: Map<string, string>;
+  name: Map<string, string>;
+}
+const siteNamesKept = new WeakMap<State, SiteNames & { g: Graph }>();
+function* siteNamesSteps(g: Graph, s: State): Generator<void, SiteNames> {
+  const out: SiteNames = { site: new Map(), name: new Map() };
+  const due = graphDue();
+  for (const c of g.companies.values()) {
+    const host = siteKey(live(c, s, "website"));
+    if (host && !out.site.has(host)) out.site.set(host, c.id);
+    const key = keyOfCompany(c.name);
+    if (key && !out.name.has(key)) out.name.set(key, c.id);
+    if (due()) yield;
+  }
+  if (served(s)) siteNamesKept.set(s, { ...out, g });
+  return out;
+}
+/** In a change: the served state's, while nothing the graph reads has changed on the draft. */
+function sitesAndNames(seed: Seed, s: State): SiteNames {
+  const at = servedBase(s, GRAPH_READS) ?? readOf(s);
+  const g = readGraph(seed, s);
+  const hit = siteNamesKept.get(at);
+  if (hit?.g === g) return hit;
+  const steps = siteNamesSteps(g, at);
+  let r = steps.next();
+  while (!r.done) r = steps.next();
+  return r.value;
+}
 
 /** Keep one read of a firm's portfolio (lib/investors/run.ts). With the investor graph on, the co-investors its cards name too (`discovered`: new firms). */
-export function saveInvestorRead(firmId: string, read: PortfolioRead, nowIso: string): Promise<{ added: number; gone: number; discovered?: number }> {
+export async function saveInvestorRead(firmId: string, read: PortfolioRead, nowIso: string): Promise<{ added: number; gone: number; discovered?: number }> {
+  if (read.ok) {
+    // The graph and the companies' websites and names, worked out in steps now, so the change only looks them up.
+    const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    const g = await viewGraphSliced(seed, s, breathe);
+    const steps = siteNamesKept.get(s)?.g === g ? null : siteNamesSteps(g, s);
+    while (steps && !steps.next().done) await breathe();
+  }
   return mutate((s, seed) => {
     const kept = savePortfolioRead(s, firmId, read, nowIso, portfolioResolver(seed, s, nowIso));
     if (!investorGraphEnabled() || !read.ok) return kept;
     return { ...kept, discovered: noteCoInvestors(s, firmId, read.items, read.url, nowIso).firms };
-  });
+  }, { graph: read.ok });
 }
 
 /**
@@ -11032,6 +11090,8 @@ export async function perform(
   // The member was told today's price of an email or phone a moment ago, on a page that still shows the old one: read once, before the change.
   const teller = opts.shownContact !== undefined ? (await memberForToken(token))?.id ?? null : null;
   const toldPrice = !!teller && wasToldContactPrice(teller);
+  /** The action, for the log's slow line. */
+  let doing = "action";
   const out = await mutate((s, seed): ActionResult & { refused?: string; connected?: string; connectedAll?: string[] } => {
     const who = memberByToken(seed, token, s);
     const me = asPlain(who, opts.asMember);
@@ -11599,6 +11659,7 @@ export async function perform(
     };
 
     const run = (): ActionResult & { connected?: string; connectedAll?: string[] } => {
+      doing = `action ${a?.type}`;
       switch (a?.type) {
         case "fill": {
           const node = nodeOf(a.entity, a.id);
@@ -14323,6 +14384,8 @@ export async function perform(
           return { message: "", id: pubId(e.id) };
         }
         default:
+          // No action of ours: what the request sent is never in the log.
+          doing = "action";
           throw new ActionError(UNKNOWN_ACTION);
       }
     };
@@ -14373,7 +14436,7 @@ export async function perform(
         unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)), ...(podsOn() ? { pods: { reach: podReachOnMe() } } : {}), ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
       },
     };
-  }, { graph: true, ownGraph: GRAPH_WRITERS.has(String(a?.type)) }).catch((e) => {
+  }, { graph: true, ownGraph: GRAPH_WRITERS.has(String(a?.type)), by: () => doing }).catch((e) => {
     if (e instanceof DryRun) return e.result;
     if (e instanceof PriceMoved) {
       if (teller) sayContactPrice(teller);
