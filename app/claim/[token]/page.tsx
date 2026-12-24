@@ -21,10 +21,11 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const q = await searchParams;
   const ref = typeof q.ref === "string" ? q.ref.slice(0, 40) : null;
   const cm = typeof q.cm === "string" ? q.cm : null;
+  const pk = typeof q.pk === "string" && /^[A-Za-z0-9_-]{24}$/.test(q.pk) ? q.pk : null;
   let info: ClaimPage | null = null;
   let invite: InviteFace | null = null;
   try {
-    info = await claimPage(token, (await cookies()).get("rn_table")?.value ?? null, ref);
+    info = await claimPage(token, (await cookies()).get("rn_table")?.value ?? null, ref, pk);
     // What the email said, on its own page (RN_LANDING): the claim email's fact counted again, or who the invite is from.
     const promise = cm ? await claimPromise(token, cm, info.seat?.company ?? null) : null;
     if (promise) info = { ...info, promise };
@@ -35,7 +36,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   return (
     <>
       <script dangerouslySetInnerHTML={{ __html: EARLY_TAP }} />
-      <ClaimView token={String(token ?? "").slice(0, 64)} initial={info} refCode={ref} mailKey={info?.promise ? cm : null} invite={invite} support={contactInfo().support} starter={STARTER_CREDITS} />
+      <ClaimView token={String(token ?? "").slice(0, 64)} initial={info} refCode={ref} mark={pk} mailKey={info?.promise ? cm : null} invite={invite} support={contactInfo().support} starter={STARTER_CREDITS} />
     </>
   );
 }

@@ -68,7 +68,7 @@ Object.assign(process.env, worldEnv(dir), { RN_INTEL_SEED_KEY: SEED_KEY, RN_LAND
 const { emptyGrow } = await import("../lib/growCore");
 const { mailKeyOf } = await import("../lib/claimPilot");
 const { claimToken } = await import("../lib/claimToken");
-const { inviteCode } = await import("../lib/table");
+const { inviteCode, tableInternals } = (await import("../lib/table")) as any;
 
 const DANA = "mem_loop_dana";
 const LONG = "mem_loop_long";
@@ -96,7 +96,9 @@ const SEATS = {
   shut: ["e_lnshut0001", "c_lpnorthwind", "Marketing", "Fractional CMO", "Remy Oakmade", "looked", "cmkeyshut0000001"],
 } as const;
 type Seat = keyof typeof SEATS;
-const claimPath = (k: Seat) => `/claim/${claimToken(SEATS[k][0])}?cm=${SEATS[k][6]}`;
+const claimPath = (k: Seat) => `/claim/${claimToken(SEATS[k][0])}?cm=${SEATS[k][6]}&pk=${tableInternals.claimMailKey(SEATS[k][0], heldAt(k))}`;
+/** Where Merlin emails each seat's person: the link it sends there carries the mark (pk) that claims at once. */
+const heldAt = (k: Seat) => `${k}.held@example.com`;
 
 function world(d: string, change?: (seed: any, st: any) => void) {
   writeWorld(d, T0);
@@ -105,6 +107,7 @@ function world(d: string, change?: (seed: any, st: any) => void) {
   const st = JSON.parse(readFileSync(f, "utf8"));
   for (const [id, companyId, fn, role, operator] of Object.values(SEATS)) seed.engagements.push({ id, companyId, holderKey: `p_${id}`, holderFrom: "public profile", fields: { source: "Seat scan", role, function: fn, type: "Fractional", status: "Active", start: "2025-02", operator } });
   seed.engagements.push({ id: "e_lntwo00002", companyId: "c_lpoakhaven", holderKey: `p_${SEATS.two[0]}`, holderFrom: "public profile", fields: { source: "Seat scan", role: "Fractional CRO", function: "Sales", type: "Fractional", status: "Active", start: "2025-05", operator: SEATS.two[4] } });
+  st.values = { ...st.values, ...Object.fromEntries((Object.keys(SEATS) as Seat[]).map((k) => [`p_starter_${SEATS[k][0]}.email`, { value: heldAt(k), by: "starter", at: iso(-9), status: "live" }])) };
   st.claimPilot = { sends: Object.fromEntries(Object.values(SEATS).map(([seat, , , , , hook, key]) => [key, { to: `h_${key}`, seat, hook, at: iso(-1), sent: iso(-1) }])), stopped: [] };
   const lookers = [...PEERS.slice(0, 5).map((x) => x.id), DANA];
   st.lockedViews = ["c_lpashgrove", "c_lpnorthwind"].flatMap((companyId) => lookers.map((memberId, i) => ({ memberId, companyId, day: iso(-i - 1).slice(0, 10) })));
@@ -217,7 +220,7 @@ async function rules() {
 
   // The seat a new member claimed is in set-up already, theirs or being checked.
   const halc = await joinMember("Taylor Reedmade", "reedmade@example.com", null, "10.0.0.4");
-  await claimByToken(halc.token, claimToken(SEATS.demand[0]));
+  await claimByToken(halc.token, claimToken(SEATS.demand[0]), undefined, undefined, T.claimMailKey(SEATS.demand[0], heldAt("demand")));
   const vh = await buildView(halc.token);
   check("claimed: set-up holds the seat, named, as theirs", vh.me.claimed?.length === 1 && vh.me.claimed[0].company === "Halcyon Freight" && vh.me.claimed[0].role === "Fractional VP Sales" && !vh.me.claimed[0].checking && !!vh.me.arrive && !vh.me.arrive.more, vh.me.claimed);
   const wm = await joinMember("Robin Othermade", "other.wait@example.com", null, "10.0.0.5");
@@ -746,7 +749,7 @@ async function walk(br: any, w: number) {
       const back = await visit(claimPath("wait"), (await p.context().cookies()).find((c: any) => c.name === "rn_table")?.value);
       await back.locator(".cl-h").waitFor();
       const said = await text(back, ".cl-card");
-      want("waiting: the claim page says what happens next, and goes on to set-up", /Porthaven Soft/.test(said) && /An admin checks that the name matches\. Then the seat is yours, on Your seats\./.test(said) && /Set up Merlin/.test(said), said);
+      want("waiting: the claim page says what happens next, and goes on to set-up", /Porthaven Soft/.test(said) && /An admin checks that the seat is yours\. Then it shows on Your seats\./.test(said) && /Set up Merlin/.test(said), said);
       await shot(back, "waiting-claimpage");
       await back.context().close();
       await setUp(p, { own: /Porthaven Soft.*Being checked/, shots: "waiting" });

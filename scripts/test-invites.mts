@@ -67,7 +67,8 @@ writeFileSync(
   path.join(dir, "intel.json"),
   JSON.stringify({
     ledger: limPaid,
-    values: {},
+    // The address Merlin holds for Cora: the claim link it emails them there carries a mark, which claims at once.
+    values: { "p_starter_e_claim_cora.email": { value: "cora.claimer@example.com", by: "starter", at: new Date().toISOString(), status: "live" } },
     // Ivy unlocked Claimpoint Systems before (every company is locked for a member until they unlock it or know it), where she invited Cora to connect.
     unlocks: { "c_claim.identity": ["mem_ivy"] },
     seen: { mem_ivy: at0, mem_lim: at0 },
@@ -255,13 +256,19 @@ async function main() {
   const claimed = await t.claimByToken(cora.token, claimTok("e_claim_cora"), "https://post.example.com", ivyCode);
   await settle();
   const afterClaim = toIvy().slice(before);
-  check("the claim connects them, and Invite to connect tells the inviter", !claimed.waiting && afterClaim.length === 1 && slackText(afterClaim[0]).includes("Cora claimed their seat at Claimpoint Systems through your invite"), afterClaim.map(slackText));
+  check("the link connects them, and Invite to connect tells the inviter", claimed.waiting === true && afterClaim.length === 1 && slackText(afterClaim[0]).includes("Cora joined Merlin through your invite"), { claimed, said: afterClaim.map(slackText) });
+  check("never that they hold the seat, before it is proven", !/claimed|seat|Claimpoint/i.test(afterClaim.map(slackText).join(" ").replace(/\/\S+/g, "")), afterClaim.map(slackText));
   await t.touch(cora.token, "10.40.6.1");
   pastWait();
   nextWindow();
   check("so the join notice doesn't go a second time", (await t.announceJoin(cora.id)) === null && (await joinsIn()).find((j) => j.invitee === cora.id)?.skip === "connect");
   await settle();
   check("no second post, and no line in the app", toIvy().slice(before).length === 1 && !(await t.buildView(IVY)).me?.joined?.some((j) => j.first === "Cora"));
+
+  // The link Merlin emailed to the address on file proves the seat: theirs, in the same conversation, and no second post.
+  const proven = await t.claimByToken(cora.token, claimTok("e_claim_cora"), "https://post.example.com", ivyCode, t.tableInternals.claimMailKey("e_claim_cora", "cora.claimer@example.com"));
+  await settle();
+  check("proven later: the seat is theirs, and the inviter isn't told twice", !proven.waiting && toIvy().slice(before).length === 1, proven);
 
   /* ---------- 5. the invitee's onboarding mention ---------- */
   console.log("\nThe invitee's onboarding");

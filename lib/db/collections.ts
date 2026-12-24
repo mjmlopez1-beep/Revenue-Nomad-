@@ -53,7 +53,7 @@ const SHARED_RECORDS = [
   "planOpens", "finds", "leaders", "leadersRemoved", "leaderReports", "found", "findMisses", "seatPrivate", "salesBuild",
   "teamBuild", "careerRoles", "pe", "needReports", "sellers", "deptHeadcount", "headcount", "voice", "setupDrafts",
   "betaWaitlist", "testMarks", "memberSignatures", "myTemplates", "aiDrafts", "aiUsage", "evidenceAi", "auditAi",
-  "blocks", "tokens", "emailGrants", "messageAi",
+  "blocks", "tokens", "emailGrants", "messageAi", "seatAsk",
   // Each member's bell, read by member (lib/data/questions.ts): rows of its own once the feed is on, else one state_kv row as in
   // phase A. Switching either way is fixed by the start's full sync.
   ...(feedOn() ? ["inbox"] : []),

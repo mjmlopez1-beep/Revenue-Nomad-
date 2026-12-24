@@ -361,10 +361,10 @@ async function main() {
   for (const tok of Object.values(TOK)) await t.buildView(tok);
   check("a member joining builds neither the shared part nor any viewer's records whole", t.sharedViewStats().builds === sh.builds && viewerStats().builds === vw.builds, [sh, vw, t.sharedViewStats(), viewerStats()]);
   await parity("after a member joins", [...Object.values(TOK), nia.token]);
-  // Named on a seat (e_p10's holder): that seat now reads as a member's, in every table.
+  // Named on a seat (e_p10's holder): the name alone gives them nothing (lib/table.ts State.members[].asks).
   const olin = await t.joinMember("Rex Seatholderqp", "rex-parts@example.com", "", "10.1.2.4");
   const asMemberSeat = async (tok: string) => ((await rec(tok, "c_p10")).engagements.find((e) => e.id === pub("e_p10"))?.cells.operator as { member?: unknown } | undefined)?.member;
-  check("a member joining under a seat holder's name: the seat reads as a member's at once", !!(await asMemberSeat(TOK.adm)), await asMemberSeat(TOK.adm));
+check("a member joining under a seat holder's name: the seat stays as it was on file until they claim it", !(await asMemberSeat(TOK.adm)), await asMemberSeat(TOK.adm));
   await parity("after a member named on a seat joins", [...Object.values(TOK), nia.token, olin.token]);
   // A seed member's first sign-in (a visit): their seat (e_p5) reads as a member's.
   const before5 = await asMemberSeat5(TOK.adm);

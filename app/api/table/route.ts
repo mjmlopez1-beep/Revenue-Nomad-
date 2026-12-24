@@ -51,6 +51,7 @@ import { TARGETS_PAGE, targetsPage } from "@/lib/targetsPage";
 import { targetsAsk } from "@/app/post/ui3/targetsModel";
 import { tidy, wellFormed } from "@/lib/tableFields";
 import { practiceEmailAtSignIn } from "@/lib/practiceEmail";
+import { sendSeatCodes } from "@/lib/seatCode";
 import { SIGNIN_TTL_MS, approveWait, claimWait, createSignIn, isOneTimeToken, newWaitKey, noAccountEmail, oneTimeEmail, redeemCode, redeemLinkFrom, rotateToken } from "@/lib/signin";
 import { THREAD_PAGE, THREAD_PAGE_MAX, listConversations, partOf, readThread, unreadFor } from "@/lib/messages";
 import { PreviewError, preview } from "@/lib/preview";
@@ -1065,6 +1066,11 @@ export const POST = guarded(async (req: NextRequest) => {
       if (!quote) return err(SIGNED_OUT, 401);
       if (((action as { items?: { field?: string }[] }).items ?? []).some((t) => isContactDetail(String(t?.field ?? "")))) sayContactPrice(me.id); // the quote is today's price
       return sendJson(req, { message: "", quote, version: viewVersion() });
+    }
+    // "Send me a code" for the seats under their name (Me.seatAsk): the code goes to the address on file, never named or awaited.
+    if (action?.type === "seatAsk" && action.op === "send" && me) {
+      if (limited(`seatcode:${clientIp(req)}`, 10, 60 * 60_000)) return err("That's a lot of codes from this network in an hour. Try again in an hour.", 429);
+      await sendSeatCodes(me.id);
     }
     // Anything the action writes to the credit history is dated after this.
     const since = new Date().toISOString();

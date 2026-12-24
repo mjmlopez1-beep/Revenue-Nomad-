@@ -424,10 +424,10 @@ async function rules() {
   // What a stranger who got the typo can do.
   const inv = async (id: string) => (await st()).grow.invites.find((x: any) => x.id === id);
   const seat26 = await t.claimPathFor(pub("e_w26"));
-  check("why it matters: a seat's claim link joins under the seat's own name", (await t.seatNameForJoin(seat26?.split("/claim/")[1])) === HOLD(26), seat26);
-  const str = await t.joinMember(await t.seatNameForJoin((await t.claimPathFor(pub("e_w29")))!.split("/claim/")[1]), "a.stranger@wrong.example.com", null, "9.9.9.9");
-  const took = await t.activateByToken(str.token, (await t.claimPathFor(pub("e_w29")))!.split("/claim/")[1], {});
-  check("whoever opens one can join as that person and take the seats, which is why a typo must never get one", !!took.message && T.valueOf(T.graph(await t.loadSeed(), await st()).engagements.get("e_w29"), await st(), "operator")?.by === str.id, took);
+  check("a copied claim link never gives the seat's name", !!seat26 && (await t.seatNameForJoin(seat26.split("/claim/")[1])) === null, seat26);
+  const str = await t.joinMember(HOLD(29), "a.stranger@wrong.example.com", null, "9.9.9.9");
+  const took = await t.activateByToken(str.token, (await t.claimPathFor(pub("e_w29")))!.split("/claim/")[1], {}).catch((e: Error) => ({ message: e.message }));
+  check("whoever opens one, even under that person's name, takes no seat", !!took.message && T.valueOf(T.graph(await t.loadSeed(), await st()).engagements.get("e_w29"), await st(), "operator")?.by !== str.id, took);
   await T.mutate((s: any, sd: any) => void T.purgeMember(s, sd, str.id, new Date().toISOString()));
   await T.mutate((s: any) => { s.members = s.members.filter((m: any) => m.id !== str.id); for (const k of Object.keys(s.values)) if (k.startsWith("e_w29.")) delete s.values[k]; });
   const to26 = await G.openInvite(s26.id);

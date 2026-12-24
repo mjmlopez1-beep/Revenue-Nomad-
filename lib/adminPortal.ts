@@ -253,7 +253,7 @@ export function inviteLogOf(seed: Pick<Seed, "members">, state: State, tests: { 
     push(x.by, x.at, to, x.src === "contacts" ? "Email, from their contacts" : "Email", status, x.joined);
   }
   for (const x of state.peers?.invites ?? []) push(x.by, x.at, x.nameKey.replace(/\b\w/g, (c) => c.toUpperCase()), "Fractionals page", x.via.length ? `Shared by ${x.via.join(", ")}` : "Link made", x.joined);
-  for (const x of state.seatInvites ?? []) push(x.by, x.at, "A seat holder", "Seat claim link", "Link made", x.claimedBy);
+  for (const x of state.seatInvites ?? []) push(x.by, x.at, "A seat holder", "Seat claim link", "Link made", x.claimedBy ?? x.joinedBy);
   return rows.sort((a, b) => b.at.localeCompare(a.at)).slice(0, INVITE_LOG_MAX);
 }
 
@@ -262,7 +262,7 @@ export function sendsOf(s: Pick<State, "grow" | "peers" | "seatInvites">): { by:
   const sends: { by: string; joined: string | null }[] = [];
   for (const x of s.grow?.invites ?? []) if (!x.failed) sends.push({ by: x.by, joined: x.joined ?? null });
   for (const x of s.peers?.invites ?? []) sends.push({ by: x.by, joined: x.joined ?? null });
-  for (const x of s.seatInvites ?? []) sends.push({ by: x.by, joined: (x as { claimedBy?: string }).claimedBy ?? null });
+  for (const x of s.seatInvites ?? []) sends.push({ by: x.by, joined: x.claimedBy ?? x.joinedBy ?? null });
   return sends;
 }
 

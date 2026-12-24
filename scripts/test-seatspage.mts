@@ -112,17 +112,6 @@ async function main() {
   ];
   check("dates in a few words", JSON.stringify(when) === JSON.stringify(["Feb to Dec 2024", "Mar 2023 to Jan 2024", "Since Jun 2026", "Since 2021", null]), when);
 
-  /* ----- guesses: seats on file under the member's name ----- */
-  const pub = (id: string, name: string, more: Partial<EngagementRec> = {}, cell: Record<string, unknown> = { unverified: true }) => seat(id, { operator: v(name, cell) }, more);
-  const infos = [
-    co("c1", "Northwind Clinics", [pub("g1", "Jordan  avery"), pub("g2", "Jordan Avery", {}, {}), pub("g3", "Jordan Avery", { yours: true })]),
-    co("c2", "Cedar and Pine", [pub("g4", "Jordan Avery", { claimWaiting: true }), pub("g5", "J. Avery")]),
-    co("c3", "Halcyon Freight", [pub("g6", "Jordan Avery")], true),
-    co("c4", "Larkspur Learning", [pub("g7", "jordan avery")]),
-  ];
-  const g = S.onFileUnderName(infos as never, { name: "Jordan Avery" }).map((x) => x.e.id);
-  check("guesses: the member's own name as written, unverified, at a company they can see, not theirs, no claim waiting", g.join(",") === "g1,g7", g);
-  check("a one-word name guesses nothing", S.onFileUnderName(infos as never, { name: "Jordan" }).length === 0);
   check("the step's place in Getting started", S.stepWords(["icp", "seat", "network", "open", "alert"], "seat") === "Step 2 of 5" && S.stepWords(["icp"], "seat") === null);
 
   /* ----- the workbench for seats ----- */

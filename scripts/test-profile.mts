@@ -3,10 +3,9 @@
  *  1. one rule for how a member's name shows to other members (lib/memberName.ts): first name and
  *     last initial until they choose the directory, full only then, their own name in full for them;
  *     the same in the directory, a seat's holder cell, Peers, Messages, the connector and search;
- *  2. one fractional, one profile: a research record under a signed-up member's own name folds into
- *     their card (lib/table.ts foundOf), with "Are these yours?" (Me.foundSeats, the foundSeats
- *     action): Yes claims within the daily claim limit, unticked and No are "This isn't me", two
- *     members with that name fold nothing;
+ *  2. seats on file under a member's own name (lib/table.ts foundSeatsOf): nobody's until they claim, and asked about
+ *     with "Are these yours?" (Me.foundSeats, the foundSeats action): Claim takes the checked ones at once, unchecked and
+ *     None are mine are "This isn't me". Every impostor case is scripts/test-seat-claim.mts;
  *  3. the display name a member types in Settings (displayName): the rules, the guard against
  *     another member's name, three changes in 30 days, each logged, claims by the name they joined with;
  *  4. one rate reader (lib/rates.ts parseRate) for every typed rate, on the server and in the
@@ -86,6 +85,8 @@ writeFileSync(
   JSON.stringify({
     ledger,
     values: {},
+    // The address Merlin holds for each of these people: signing in with it is what lets Merlin ask "Are these yours?".
+    ownEmails: Object.fromEntries([[K.sam, "sam@joined.example"], [K.lee, "lee@joined.example"], ["p_7e07e07e07e07e07e14", "mem_rory@member.example"]].map(([k, email]) => [k, { email, site: "joined.example", at: ago(9 * DAY) }])),
     unlocks: Object.fromEntries(ledger.map((l) => [l.ref, [l.memberId]])),
     seen: Object.fromEntries(ids.map((id) => [id, ago(HOUR)])),
     profiles: {
@@ -193,12 +194,12 @@ async function main() {
   check("Rory is asked about the two research seats", (await t.buildView("tok-mem_rory")).me?.foundSeats?.length === 2);
   let samView = await t.buildView("tok-j_sam");
   const found = samView.me?.foundSeats ?? [];
-  check("Sam is asked: Are these yours? (the three seats, newest first; a company he can't see is described, never named)", found.length === 3 && found[0].id === pub("e_sam_1") && found[0].company === null && /SaaS/.test(found[0].facts) && found[0].now === true && !JSON.stringify(found).includes("Northwind"), found);
+check("Sam is asked: Are these yours? (the three seats, newest first, each naming its company)", found.length === 3 && found[0].id === pub("e_sam_1") && found[0].company === "Northwind Clinics" && found[0].now === true, found);
   check("Me.foundSeats carries no person key", !Object.values(K).some((k) => JSON.stringify(samView.me).includes(k)));
   const noneTicked = await throws(() => t.perform("tok-j_sam", { type: "foundSeats", answer: "mine", skip: found.map((f) => f.id) }));
-  check("Yes with nothing ticked is refused, in words", !!noneTicked && /Tick at least one/.test(noneTicked), noneTicked);
+check("Claim with nothing checked is refused, in words", !!noneTicked && /Check at least one/.test(noneTicked), noneTicked);
   const yes = await t.perform("tok-j_sam", { type: "foundSeats", answer: "mine", skip: [pub("e_sam_3")] });
-  check("Yes claims the ticked seats and says what happened", /2 seats are on your profile now/.test(yes.message) && /other one/.test(yes.message), yes.message);
+check("Claim takes the checked seats and says what happened", /2 seats are on your profile now/.test(yes.message), yes.message);
   samView = await t.buildView("tok-j_sam");
   const yours = (v: typeof samView, id: string) => v.companies.flatMap((c) => c.engagements).find((e) => e.id === pub(id))?.yours;
   check("the two claimed seats are Sam's now", !!yours(samView, "e_sam_1") && !!yours(samView, "e_sam_2") && !yours(samView, "e_sam_3"));
@@ -209,15 +210,12 @@ async function main() {
   const samCard = recOf(d, "e_sam_1");
   check("the directory: one card for Sam with the claimed seats", !!samCard && samCard.seats.some((s) => s.id === pub("e_sam_2")) && samCard.name === "Sam R.", samCard);
   check("the unticked seat is someone else again (This isn't me)", recOf(d, "e_sam_3")?.memberId !== samCard?.memberId && (await t.loadState()).notMine.j_sam?.includes("e_sam_3"));
-  // The daily claim limit: Lee has four, claims three today.
+  // One answer claims them all: the 3 a day is for one seat at a time. Lee has four.
   const lee = await t.perform("tok-j_lee", { type: "foundSeats", answer: "mine" });
   const leeView = await t.buildView("tok-j_lee");
-  check("Yes stays inside the daily claim limit (3 in 24 hours): the rest wait for tomorrow", /3 seats are on your profile now/.test(lee.message) && /waits here for tomorrow/.test(lee.message) && leeView.me?.foundSeats?.length === 1, [lee.message, leeView.me?.foundSeats?.length]);
-  check("the one still waiting shows Lee the way he chose, never his full name", engCell(await t.buildView(JORDAN), "e_lee_4", "operator")?.v === "Lee Q.", engCell(await t.buildView(JORDAN), "e_lee_4", "operator"));
+check("Claim takes all four at once", /4 seats are on your profile now/.test(lee.message) && !leeView.me?.foundSeats?.length, lee.message);
   const leeAgain = await throws(() => t.perform("tok-j_lee", { type: "foundSeats", answer: "mine" }));
-  check("at the limit, Yes is refused in words and the seat keeps waiting", !!leeAgain && /3 seats in 24 hours/.test(leeAgain), leeAgain);
-  const leeNo = await t.perform("tok-j_lee", { type: "foundSeats", answer: "notMine" });
-  check("None of these are me: the last one is left for whoever held it", /aren't yours/.test(leeNo.message) && !(await t.buildView("tok-j_lee")).me?.foundSeats?.length);
+check("a second tap has nothing left to claim", !!leeAgain && /No seats are waiting/.test(leeAgain), leeAgain);
   check("Jordan (no record under his name) is asked nothing", Array.isArray(view.me?.foundSeats) && !view.me?.foundSeats.length);
 
   /* ---------- 3. the display name ---------- */

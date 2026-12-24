@@ -602,10 +602,32 @@ function RecentAdds({ rows: given }: { rows: RecentAdd[] }) {
   );
 }
 
-type RoleClaim = NonNullable<AdminStats["roleClaims"]>[number];
+type RoleClaim = NonNullable<AdminStats["roleClaims"]>[number] & Pick<NonNullable<AdminStats["seatClaims"]>[number], "how" | "undone">;
+/** How a member was shown to be the person on a seat they claimed. */
+const HOW: Record<string, string> = { email: "signed in with the email on file", link: "opened their emailed link", code: "typed the emailed code", admin: "an admin agreed", record: "already held one of their seats" };
 const claimState = (c: RoleClaim, seats: boolean) =>
-  seats ? (c.standing ? "Name on the seat" : "Released or removed") : !c.standing ? "Name since removed" : c.closed ? "Closed the role" : "Name kept, role still open";
+  seats ? (c.undone ? "Undone" : c.standing ? `Name on the seat${c.how && HOW[c.how] ? `, ${HOW[c.how]}` : ""}` : "Released or removed") : !c.standing ? "Name since removed" : c.closed ? "Closed the role" : "Name kept, role still open";
 const claimKey = (c: RoleClaim) => `${c.engagementId}.${c.memberId}.${c.at}`;
+
+/** Undo one claim: asked twice, because the seat leaves the member's profile at once. */
+function UndoClaim({ c }: { c: RoleClaim }) {
+  const ui = useUi();
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const undo = async () => {
+    if (!sure) return setSure(true);
+    if (busy) return;
+    setBusy(true);
+    await ui.act({ type: "names", op: "undo", engagementId: c.engagementId, memberId: c.memberId });
+    setBusy(false);
+    setSure(false);
+  };
+  return (
+    <button type="button" className="btn btn-sm" disabled={busy} aria-busy={busy} onClick={() => void undo()}>
+      {sure ? "Yes, undo it" : "Undo claim"}
+    </button>
+  );
+}
 
 /** Open roles members said they took, or (`seats`) seats Revenue Nomad found that members claimed as theirs. */
 function RoleClaims({ rows: given, seats = false }: { rows: RoleClaim[]; seats?: boolean }) {
@@ -622,7 +644,7 @@ function RoleClaims({ rows: given, seats = false }: { rows: RoleClaim[]; seats?:
     <Card title={seats ? "Seats members claimed" : "Open roles members said they took"} span={6}>
       {rows.length === 0 ? (
         <p className="tp-small muted">
-          {seats ? "Nobody has claimed a seat Revenue Nomad found in the last 30 days." : "Nobody has picked themselves as the seat holder of an open role in the last 30 days."}
+          {seats ? "Nobody has claimed a seat on file." : "Nobody has picked themselves as the seat holder of an open role in the last 30 days."}
         </p>
       ) : (
         <>
@@ -637,6 +659,7 @@ function RoleClaims({ rows: given, seats = false }: { rows: RoleClaim[]; seats?:
                   <div className="tp-pm-item-l">
                     {claimState(c, seats)}. {stamp(c.at, "–")}.
                   </div>
+                  {seats && c.standing && <UndoClaim c={c} />}
                 </li>
               ))}
             </ul>
@@ -657,7 +680,10 @@ function RoleClaims({ rows: given, seats = false }: { rows: RoleClaim[]; seats?:
                       <th scope="row">{c.name}</th>
                       <td>{c.company || "–"}</td>
                       <td>{stamp(c.at, "–")}</td>
-                      <td className={c.standing && c.closed ? undefined : "tp-pm-quiet"}>{claimState(c, seats)}</td>
+                      <td className={c.standing && c.closed ? undefined : "tp-pm-quiet"}>
+                        {claimState(c, seats)}
+                        {seats && c.standing && <UndoClaim c={c} />}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -665,8 +691,8 @@ function RoleClaims({ rows: given, seats = false }: { rows: RoleClaim[]; seats?:
             </div>
           )}
           <p className="tp-small muted tp-pm-foot">
-            A claim closes the role for everyone when the member counts (a seed member, a proven email, or a fact two members confirmed). Otherwise the name is kept and the role stays open
-            until its posting comes down.
+            {seats ? "Undo puts the seat back as it was on file, and never offers it to that member again." : <>A claim closes the role for everyone when the member counts (a seed member, a proven email, or a fact two members confirmed). Otherwise the name is kept and the role stays open
+            until its posting comes down.</>}
           </p>
         </>
       )}
@@ -741,7 +767,7 @@ function NameClaimRow({ c }: { c: NameClaim }) {
         <span className="tp-pm-item-at"> says they held {c.seat ? `the ${c.seat} seat` : "a seat"}{c.company ? ` at ${c.company}` : ""}</span>
       </div>
       <div className="tp-pm-item-l">
-        The name on file is {c.onFile || "gone"}. {stamp(c.at, "–")}.
+        {c.same ? "The name on file matches theirs, and nothing shows they are the same person." : <>The name on file is {c.onFile || "gone"}.</>} {stamp(c.at, "–")}.
       </div>
       <div className="tp-pm-ask-acts">
         <button type="button" className="btn btn-sm btn-pine" disabled={!!busy} aria-busy={busy === "approve"} onClick={() => void run("approve", "approve")}>

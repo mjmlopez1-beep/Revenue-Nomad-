@@ -73,7 +73,7 @@ import { localDay, realZone } from "./localDay";
 import { closeSync, fsyncSync, openSync, promises as fs, renameSync, statSync, writeFileSync } from "fs";
 import path from "path";
 import { gunzipSync } from "zlib";
-import { createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
+import { createDecipheriv, createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { iconDomains } from "./companyIcons";
 import { BENCH_RATE_HELP, RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, parseRate, readRate } from "./rates";
 import { CONTACT_EARN, CONTACT_PRICE, CONTACT_SAY, OTHER_PRICE, creditsSay, earnsOfRef, isContactDetail, priceOf } from "./priceWords";
@@ -695,7 +695,7 @@ export interface State extends MessagingState {
    * ends in .invalid, so no email can reach it (lib/email.ts refuses them too). Left out of every list, the metrics, the
    * weekly email, Peers, the Fractionals directory and invite credit (memberIndex, metricsState); it signs in as normal.
    */
-  members: (Member & { at: string; referredBy?: string; ipHash?: string; proven?: boolean; beta?: { at: string; src?: string }; test?: TestMark; /** Joined through "Sent with Merlin" (lib/sentWith.ts): where the line was. */ sentFrom?: SentSrc })[];
+  members: (Member & { at: string; referredBy?: string; ipHash?: string; proven?: boolean; beta?: { at: string; src?: string }; test?: TestMark; /** Joined since Dec 23, 2026: a seat on file under their name is never theirs by the name alone, they are asked (foundSeatsOf). */ asks?: boolean; /** Joined through "Sent with Merlin" (lib/sentWith.ts): where the line was. */ sentFrom?: SentSrc })[];
   /**
    * Each member's recent networks as hashes (never the address), newest last, at most IP_KEEP.
    * Seed members too. Written at sign-in and on visits. An invite that joins from one of the
@@ -741,7 +741,9 @@ export interface State extends MessagingState {
    * the limit of SEAT_CLAIM_DAILY_MAX per rolling 24 hours and the admin's list. A released claim
    * still counts toward the limit. Rows older than 30 days are dropped.
    */
-  seatClaims?: { memberId: string; engagementId: string; at: string }[];
+  seatClaims?: { memberId: string; engagementId: string; at: string; /** How they were shown to be the person on it (SeatProofHow), or "open": nobody was named on it. */ how?: SeatProofHow | "open"; /** An admin undid it. */ undone?: string }[];
+  /** Members who share a name with seats on file and what they proved ("Are these yours?"), by member id. Private: never in a view of anyone else's, the export or the connector. */
+  seatAsk?: Record<string, SeatAskRow>;
   /**
    * Seats a member added as their own at a company that wasn't on file (a new company, or one whose
    * own first seat still waits). What the member adds at that company earns 0 for now (ledger why
@@ -1156,12 +1158,15 @@ export interface InviteJoin {
  * (/claim/<token>?ref=<by's invite code>). One per member and seat: sending again keeps `at` and
  * takes the newest `note`. When the holder claims the seat through the link, `claimedBy` and
  * `claimedAt` say who and when, and `conversationId` is the conversation it opened (connectInvite).
+ * `joinedBy`: who came through the link under the name on the seat, with nothing yet to prove the seat
+ * is theirs. They are connected at once; the claim is only counted (claimedBy) once it is proven.
  */
 export interface SeatInvite {
   by: string;
   engagementId: string;
   at: string;
   note?: string;
+  joinedBy?: string;
   claimedBy?: string;
   claimedAt?: string;
   conversationId?: string;
@@ -1177,7 +1182,7 @@ export interface NamesState {
    * "This is me" on a name that isn't the member's own: an admin decides. Newest last. `via`: the
    * claim came through another member's invite link (their id), so approving it connects them.
    */
-  claims: { memberId: string; engagementId: string; at: string; status: "pending" | "approved" | "declined"; decidedAt?: string; via?: string; /** Claimed from the seat's own link, which named its company to them. */ link?: true }[];
+  claims: { memberId: string; engagementId: string; at: string; status: "pending" | "approved" | "declined"; decidedAt?: string; via?: string; /** Claimed from the seat's own link, which named its company to them. */ link?: true; /** The name on it is their own, with nothing to prove they are that person. */ same?: true; /** They asked about the seats under their name without being shown them: their answer never says which. */ blind?: true }[];
   /** Names an admin marked as right, by engagement id (ISO time). */
   verified: Record<string, string>;
   /** Names taken off, by engagement id: when, and how (This is wrong, Not me or Remove my name on a claim link, the public Remove my name page, an admin). */
@@ -3098,6 +3103,11 @@ function personIndex(g: Graph, s: State): PersonIdx {
     if (m) memberOf.set(e.id, m.id);
     links.push({ id: e.id, member: m?.id ?? null, key: keys.get(e.id) ?? null });
   }
+  // A seat nobody claimed is nobody's on Merlin: the person key never brings it into the record of a member who claimed another
+  // of that person's seats. The unclaimed ones stay together, as the record they were. Whoever joined before the asking began
+  // (State.members[].asks) keeps the record as they had it: the rest of it stays on their card while they are asked about it.
+  const heldKeys = new Set(links.flatMap((l) => (l.member && l.key && idx.asks.has(l.member) ? [l.key] : [])));
+  for (const l of links) if (!l.member && l.key && heldKeys.has(l.key)) l.key = `${l.key}:open`;
   const { groups, groupOf } = groupSeats(links, (m, id) => (s.notMine[m] ?? []).includes(id));
   const out: PersonIdx = { groups: [], groupOf, byRid: new Map() };
   for (const seats of groups) {
@@ -3159,8 +3169,7 @@ function personFree(s: State, me: Member | null, node: Node | undefined, entity:
 function peerPrivate(s: State, node: Node | undefined): boolean {
   const at = personOf(s, node);
   if (!at) return false;
-  // One fractional, one profile: a research record under a member's own join name (foundOf) is theirs, so their choice holds there too.
-  const id = at.gr.member ?? foundOf(graphSeeds.get(at.g)!, s, at.g).get(at.p.groupOf.get(node!.id)!);
+  const id = at.gr.member ?? shieldOf(s, node)?.id;
   if (!id) return false;
   const p = s.profiles[id];
   return p?.fractionals === false || (p?.fractionals === undefined && !!p?.partnersOff);
@@ -3206,82 +3215,288 @@ function idxOfNode(s: State, node: Node | undefined): MemberIndex | null {
   return seed ? memberIndex(seed, s) : null;
 }
 
+/* ---------- "Are these yours?": the seats on file under a member's own name (owner, Dec 23, 2026) ---------- */
+
 /**
- * One fractional, one profile. A research record (seats Revenue Nomad found, named from public
- * profiles, that no member holds) whose name is a signed-in member's own (sameName, the claim
- * rule: the name they joined with, claimNameOf) is that member until they say otherwise: the
- * directory shows only the member's card, their seats there show the member's name the way the
- * member chose, and the member is asked "Are these yours?" (Me.found, the foundSeats action).
- * Yes claims them (they join the member's record); No is "This isn't me" on each (State.notMine),
- * and the research record shows again as someone else. Two members with that name: neither.
- * Research names stay as the seat files give them: United States seats only, never California.
+ * Nothing on file is a member's until they tap Claim. A name alone proves nothing, so a seat on file
+ * under a member's own name (sameName with the name they joined with, claimNameOf) is:
+ *  - asked about ("Are these yours?", Me.foundSeats) once they are proven to be that person (proofOf): they
+ *    signed in with the address Merlin holds for them, opened the claim link Merlin emailed there, typed the
+ *    code Merlin sent there, or an admin said so;
+ *  - otherwise never listed. They are told Merlin may have seats for them (Me.seatAsk), with no company, no
+ *    count, and the same answers whether or not an address is on file.
+ * Until they claim, every other view reads the record as it always did: someone not on Merlin.
  */
-/** By the index of fractionals, for the state it was worked out on (a draft's index can be its served state's: personIndex). */
-const foundIdxs = new WeakMap<PersonIdx, { s: State; out: Map<number, string> }>();
-/** What foundOf reads: what the graph does, and who has signed in (signedIn). */
-let foundReads: Set<string> | null = null;
-const FOUND_READS = () => (foundReads ??= new Set([...GRAPH_READS, "seen", "ips"]));
-function foundOf(seed: Seed, s: State, g: Graph): Map<number, string> {
-  s = servedBase(s, FOUND_READS()) ?? s;
+export type SeatProofHow = "email" | "link" | "code" | "admin" | /** The rest of a record they held part of before the asking began. */ "record";
+/** What State.seatAsk keeps for a member who shares a name with seats on file. Never an address: only one-way hashes. */
+export interface SeatAskRow {
+  /** Proven to be the person on these seats, and how. */
+  proofs?: { seats: string[]; how: SeatProofHow; at: string }[];
+  /** When they asked for a code, the last day's. */
+  sends?: string[];
+  /** Wrong codes typed, the last day's. */
+  wrong?: string[];
+  /** The code asked for last. `live` is empty when no address is on file: the member is told the same. */
+  code?: { exp: string; tries: number; live: { salt: string; hash: string; to: string; seats: string[] }[] };
+  /** Addresses (one-way hashes) a code went to, and when: one address gets a few a day, whoever asks. */
+  mailed?: { to: string; at: string }[];
+}
+/** An emailed code for the seats on file works this long, takes this many tries, and is sent this many times a day. */
+export const SEAT_CODE_MS = 15 * 60 * 1000;
+export const SEAT_CODE_TRIES = 5;
+export const SEAT_CODE_WRONG_DAY = 15;
+export const SEAT_CODE_SENDS = 3;
+
+/** The records nobody holds, by the name on them (nameKey), for the state the index was built on. */
+const openByName = new WeakMap<PersonIdx, Map<string, number[]>>();
+function openRecords(s: State, g: Graph, name: string): PersonGroup[] {
   const p = personIndex(g, s);
-  const hit = foundIdxs.get(p);
-  if (hit && hit.s === s) return hit.out;
+  let ix = openByName.get(p);
+  if (!ix) {
+    ix = new Map();
+    p.groups.forEach((gr, gi) => {
+      if (gr.member) return;
+      const v = valueOf(g.engagements.get(gr.seats[0]), s, "operator");
+      const k = v ? nameKey(v.value) : "";
+      if (k) ix!.set(k, [...(ix!.get(k) ?? []), gi]);
+    });
+    openByName.set(p, ix);
+  }
+  return (ix.get(nameKey(name)) ?? []).map((i) => p.groups[i]);
+}
+/** The member's own record, or none. */
+const ownRecord = (s: State, g: Graph, memberId: string): PersonGroup | undefined => {
+  const p = personIndex(g, s);
+  return p.groups[p.byRid.get(recordId(memberId, [])) ?? -1];
+};
+/** The seats on file under this member's own name that no member holds, and that they never said weren't theirs, by record. */
+function sameNameSeats(seed: Seed, s: State, g: Graph, memberId: string): EngNode[][] {
+  const idx = memberIndex(seed, s);
+  const m = idx.byId.get(memberId);
+  // A test member (State.members[].test) is on no list and is asked nothing.
+  if (!m || idx.test.has(memberId)) return [];
+  const join = claimNameOf(seed, s, m);
+  const no = new Set(s.notMine[memberId] ?? []);
+  const own = ownRecord(s, g, memberId);
+  return [...(own ? [own] : []), ...openRecords(s, g, join)]
+    .map((gr) =>
+      gr.seats.flatMap((id) => {
+        const e = g.engagements.get(id);
+        const v = e ? valueOf(e, s, "operator") : null;
+        return e && v && v.status === "live" && !v.memberId && (v.pub ? e.source === SEAT_SCAN : !gr.member && isSystem(v.by)) && !no.has(id) && sameName(v.value, join) ? [e] : [];
+      }),
+    )
+    .filter((l) => l.length > 0);
+}
+
+/**
+ * The addresses Merlin holds for the person on these seats, by inbox (inboxKey), each once: from Merlin's starter set, from
+ * their own firm's website (never a shared inbox), or their record at the company under the same name when Merlin's own
+ * records hold it or a second member confirmed it. Never one that rests on `not` (the member claiming), and never one
+ * from a member's Google. Server only: it is never sent, logged or shown.
+ */
+function heldMailsOf(seed: Seed, s: State, g: Graph, seats: EngNode[], not: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const put = (raw: unknown) => {
+    const e = String(raw ?? "").trim().toLowerCase();
+    if (/^[^\s@<>,]+@[^\s@<>,]+\.[a-z]{2,}$/.test(e) && !out.has(inboxKey(e))) out.set(inboxKey(e), e);
+  };
+  const vouched = (k: string, v: FieldValue | null | undefined) =>
+    !!v && v.status === "live" && (isSystem(v.by) || v.by === STARTER_BY || (v.by !== not && (s.verifications[k] ?? []).some((x) => x !== v.by && x !== not)));
+  const keys = seedHolderKeys(seed);
+  const names = new Map<string, string[]>();
+  for (const e of seats) {
+    const k = fkey(starterPersonId(e.id), "email");
+    if (vouched(k, s.values[k])) put(s.values[k].value);
+    const pk = keys.get(e.id);
+    const own = pk ? s.ownEmails?.[pk] : undefined;
+    if (own?.email && !own.pending && !own.prospect && !ownInvitesOnly(own)) put(own.email);
+    const v = valueOf(e, s, "operator");
+    if (v) names.set(e.companyId, [...(names.get(e.companyId) ?? []), v.value]);
+  }
+  for (const [companyId, at] of names) for (const p of contactsAt(g, companyId)) {
+    if (p.own) continue;
+    const n = valueOf(p, s, "name");
+    if (!n || n.status !== "live" || !at.some((x) => sameName(x, n.value))) continue;
+    const v = valueOf(p, s, "email");
+    if (vouched(fkey(p.id, "email"), v)) put(v!.value);
+  }
+  return out;
+}
+/** The member's own sign-in address is proven: a seed member's, or a joined account that opened the link Merlin emailed it. */
+const mailProven = (seed: Seed, s: State, memberId: string) => seed.members.some((m) => m.id === memberId) || !!s.members.find((m) => m.id === memberId)?.proven;
+
+/** They signed in with the address Merlin holds for the person on this record's seats. */
+function mailMatches(seed: Seed, s: State, g: Graph, memberId: string, seats: EngNode[]): boolean {
+  const mail = memberIndex(seed, s).byId.get(memberId)?.email;
+  return !!mail && mailProven(seed, s, memberId) && heldMailsOf(seed, s, g, seats, memberId).has(inboxKey(mail));
+}
+/** How a member is proven to be the person on this record's seats (one record of sameNameSeats), or null: the name alone. */
+function proofOf(seed: Seed, s: State, g: Graph, memberId: string, seats: EngNode[]): SeatProofHow | null {
+  if (!seats.length) return null;
+  const kept = (s.seatAsk?.[memberId]?.proofs ?? []).find((p) => seats.some((e) => p.seats.includes(e.id)));
+  if (kept) return kept.how;
+  if (personOf(s, seats[0])?.gr.member === memberId) return "record";
+  return mailMatches(seed, s, g, memberId, seats) ? "email" : null;
+}
+/** The same for one seat: how, when it is on file under the member's own name and they are proven to be that person. */
+function seatProof(seed: Seed, s: State, g: Graph, memberId: string, engId: string): SeatProofHow | null {
+  const rec = sameNameSeats(seed, s, g, memberId).find((l) => l.some((e) => e.id === engId));
+  return rec ? proofOf(seed, s, g, memberId, rec) : null;
+}
+/** Keep a proof for these seats. */
+function keepProof(s: State, memberId: string, seats: string[], how: SeatProofHow, at: string) {
+  const row = ((s.seatAsk ??= {})[memberId] ??= {});
+  row.proofs = [...(row.proofs ?? []).filter((p) => !p.seats.some((x) => seats.includes(x))), { seats, how, at }];
+}
+/**
+ * Whose choice of how their name shows covers a record nobody claimed, by its place in the index. It gives them nothing: the
+ * seats are not theirs, on no card and in no count. It only keeps a member's name from showing in a way they turned off
+ * because they haven't answered yet, and the directory from offering to invite someone who is here. Someone who signed in
+ * with the address on file for that person (mailMatches), or the one member of that name who joined before the asking began (State.members[].asks). Anyone else
+ * who joins under a name covers nothing, so nobody hides someone else's seats by taking their name.
+ */
+const shields = new WeakMap<PersonIdx, { s: State; out: Map<number, string>; kept: Map<number, string>; nameOnly: Map<number, string> }>();
+const shieldsOf = (seed: Seed, s: State, g: Graph): Map<number, string> => shieldIdx(seed, s, g).out;
+/**
+ * The records that stay on an existing member's card while they are asked about them, by place in the index: they joined
+ * before the asking began, their name put the record on their card, and the address they signed in with is the one on file
+ * for that person. One that only a name put there is not kept: that is the gap the asking closes.
+ */
+const keptOf = (seed: Seed, s: State, g: Graph): Map<number, string> => shieldIdx(seed, s, g).kept;
+function shieldIdx(seed: Seed, s: State, g: Graph): { out: Map<number, string>; kept: Map<number, string>; nameOnly: Map<number, string> } {
+  const p = personIndex(g, s);
+  const hit = shields.get(p);
+  if (hit && hit.s === s) return hit;
+  const out = new Map<number, string>();
+  const kept = new Map<number, string>();
+  /** On an existing member's card by the name alone: off it now, and asked about. */
+  const nameOnly = new Map<number, string>();
+  const made = { s, out, kept, nameOnly };
+  shields.set(p, made);
   const idx = memberIndex(seed, s);
   const byKey = new Map<string, string[]>();
   for (const m of idx.all) {
     if (!signedIn(s, idx, m.id)) continue;
     const k = nameKey(claimNameOf(seed, s, m));
-    if (k) byKey.set(k, [...(byKey.get(k) ?? []), m.id]);
+    if (k && openRecords(s, g, claimNameOf(seed, s, m)).length) byKey.set(k, [...(byKey.get(k) ?? []), m.id]);
   }
-  const out = new Map<number, string>();
-  if (byKey.size)
-    p.groups.forEach((gr, gi) => {
-      if (gr.member) return;
-      const named = gr.seats.map((id) => g.engagements.get(id)).filter((e): e is EngNode => !!e && e.source === SEAT_SCAN && !!publicName(e, s));
-      if (!named.length) return;
-      const ms = byKey.get(nameKey(publicName(named[0], s)!.value)) ?? [];
-      if (ms.length !== 1) return;
-      // They said one of these isn't them: the record is someone else.
-      if (gr.seats.some((id) => (s.notMine[ms[0]] ?? []).includes(id))) return;
-      out.set(gi, ms[0]);
-    });
-  foundIdxs.set(p, { s, out });
-  return out;
+  for (const list of byKey.values()) {
+    const old = list.filter((id) => !idx.asks.has(id));
+    for (const id of list)
+      for (const seats of sameNameSeats(seed, s, g, id)) {
+        const gi = p.groupOf.get(seats[0].id);
+        // They said one of these isn't them: the record is someone else.
+        if (gi === undefined || p.groups[gi].seats.some((x) => (s.notMine[id] ?? []).includes(x))) continue;
+        if (p.groups[gi].member) continue;
+        const mail = mailMatches(seed, s, g, id, seats);
+        if ((old.length === 1 && old[0] === id && !out.has(gi)) || mail) out.set(gi, id);
+        if (!seats.some((e) => publicName(e, s))) continue;
+        if (mail && old.includes(id)) kept.set(gi, id);
+        else if (old.length === 1 && old[0] === id) nameOnly.set(gi, id);
+      }
+  }
+  return made;
 }
-/**
- * The member a research seat (a name from public profiles) belongs to, or null: the member its
- * record is folded into (foundOf), or the member whose record it joined by its person key (a seat
- * of theirs still under the name on file, say one they haven't claimed yet).
- */
-function foundMemberOf(s: State, node: Node | undefined): Member | null {
+/** Counts only, for the start-up log and scripts/seat-claim-count.mts: what the asking changes for members who joined before it. */
+export function seatKeepCounts(seed: Seed, s: State): { keep: number; byEmail: number; asked: number; askedSeats: number } {
+  const g = viewGraph(seed, s);
+  const idx = memberIndex(seed, s);
+  const p = personIndex(g, s);
+  const old = (id: string) => signedIn(s, idx, id) && !idx.asks.has(id) && !idx.test.has(id);
+  const { kept, nameOnly } = shieldIdx(seed, s, g);
+  const keep = new Set([...p.groups.flatMap((x) => (x.member ? [x.member] : [])), ...kept.values()].filter(old));
+  const asked = new Set<string>();
+  let askedSeats = 0;
+  for (const [gi, id] of nameOnly) {
+    const named = !old(id) ? 0 : p.groups[gi].seats.filter((x) => publicName(g.engagements.get(x), s)).length;
+    if (!named) continue;
+    asked.add(id);
+    askedSeats += named;
+  }
+  return { keep: keep.size, byEmail: new Set([...kept.values()].filter(old)).size, asked: asked.size, askedSeats };
+}
+function shieldOf(s: State, node: Node | undefined): Member | null {
   const at = personOf(s, node);
-  if (!at) return null;
+  if (!at || at.gr.member) return null;
   const seed = graphSeeds.get(at.g)!;
-  const id = at.gr.member ?? foundOf(seed, s, at.g).get(at.p.groupOf.get(node!.id)!);
+  const id = shieldsOf(seed, s, at.g).get(at.p.groupOf.get(node!.id)!);
   return id ? memberIndex(seed, s).byId.get(id) ?? null : null;
 }
-/**
- * "Are these yours?": the seats under this member's own name from public profiles, unclaimed and
- * not said "This isn't me" on: a record folded into them (foundOf), and seats left on their own
- * record by its person key (the rest of a record they claimed part of). Newest first.
- */
+/** "Are these yours?": the seats to list for this member, newest first. Only ones they are proven to be the person on. */
 function foundSeatsOf(seed: Seed, s: State, g: Graph, memberId: string): EngNode[] {
-  const p = personIndex(g, s);
-  const m = memberIndex(seed, s).byId.get(memberId);
-  if (!m) return [];
-  const join = claimNameOf(seed, s, m);
-  const folded = foundOf(seed, s, g);
-  const no = new Set(s.notMine[memberId] ?? []);
-  const out: EngNode[] = [];
-  p.groups.forEach((gr, gi) => {
-    if (gr.member !== memberId && folded.get(gi) !== memberId) return;
-    for (const id of gr.seats) {
-      const e = g.engagements.get(id);
-      const pub = e ? publicName(e, s) : null;
-      if (e && pub && !no.has(id) && sameName(pub.value, join)) out.push(e);
-    }
-  });
-  return out.sort((a, b) => (live(b, s, "start") ?? "").localeCompare(live(a, s, "start") ?? ""));
+  return sameNameSeats(seed, s, g, memberId)
+    .filter((l) => proofOf(seed, s, g, memberId, l))
+    .flat()
+    .sort((a, b) => (live(b, s, "start") ?? "").localeCompare(live(a, s, "start") ?? ""));
+}
+/** The records under the member's name they are not proven to be the person on: never listed, only asked about (Me.seatAsk). */
+const unprovenSeats = (seed: Seed, s: State, g: Graph, memberId: string): EngNode[][] => sameNameSeats(seed, s, g, memberId).filter((l) => !proofOf(seed, s, g, memberId, l));
+/** Every one of these records is with an admin already (Ask an admin). One seat they typed that waits leaves the code open for the rest. */
+const withAdmin = (s: State, memberId: string, recs: EngNode[][]) => {
+  const at = new Set((s.names?.claims ?? []).filter((c) => c.memberId === memberId && c.blind && c.status === "pending").map((c) => c.engagementId));
+  return at.size > 0 && recs.flat().every((e) => at.has(e.id));
+};
+/** Me.seatAsk: where a member who shares a name with seats on file is, with nothing about the seats or any address. */
+function seatAskOf(seed: Seed, s: State, g: Graph, memberId: string, nowMs: number): Pick<Me, "seatAsk"> {
+  const recs = unprovenSeats(seed, s, g, memberId);
+  if (!recs.length) return { seatAsk: null };
+  if (withAdmin(s, memberId, recs)) return { seatAsk: { step: "wait" } };
+  const code = s.seatAsk?.[memberId]?.code;
+  return { seatAsk: { step: code && Date.parse(code.exp) > nowMs && code.tries < SEAT_CODE_TRIES ? "code" : "name", ...(emailEnabled() ? {} : { noMail: true as const }) } };
+}
+
+/**
+ * The mark on a claim link Merlin emails to the address it holds for the seat's person (?pk=): whoever opens the link has that
+ * inbox. A link a member copies has none, so it proves nothing. Checked against the addresses on file now, so it stops when the address changes.
+ */
+export const claimMailKey = (engId: string, email: string) => createHmac("sha256", ID_KEY).update(`claim-mail:${engId}:${inboxKey(email)}`).digest("base64url").slice(0, 24);
+function linkProven(seed: Seed, s: State, g: Graph, engId: string, key: unknown, not = ""): boolean {
+  // With no secret set (a developer's machine) anyone could make the mark, so it proves nothing.
+  if (ID_KEY === "rn-dev-ids" || typeof key !== "string" || !/^[A-Za-z0-9_-]{24}$/.test(key)) return false;
+  const at = personOf(s, g.engagements.get(engId));
+  const seats = (at?.gr.seats ?? [engId]).map((id) => g.engagements.get(id)).filter((e): e is EngNode => !!e);
+  for (const mail of heldMailsOf(seed, s, g, seats, not).values()) {
+    const want = claimMailKey(engId, mail);
+    if (timingSafeEqual(Buffer.from(want), Buffer.from(key))) return true;
+  }
+  return false;
+}
+/** The seat a claim link's path is for ("/claim/<token>?ref=..."), in the state now. */
+const seatOfClaimPath = (seed: Seed, s: State, path: string): string | null => {
+  const m = /^\/claim\/([^/?#]+)/.exec(path);
+  return m ? seatForToken(m[1], seatIdsOf(viewGraph(seed, s))) : null;
+};
+const seatCodeHash = (salt: string, code: string) => createHmac("sha256", ID_KEY).update(`seat-code:${salt}:${code}`).digest("hex");
+const seatMailHash = (email: string) => createHmac("sha256", ID_KEY).update(`seat-mail:${inboxKey(email)}`).digest("base64url").slice(0, 16);
+/**
+ * "Send me a code": a code goes to the address Merlin holds for the person on those seats, never shown. The answer is the
+ * same with no address on file, one that asked not to be emailed, or one that got its few for the day.
+ * `quiet`: the address asked for no more email (lib/seatCode.ts). Returns what to send.
+ */
+export function seatCodeAsk(seed: Seed, s: State, memberId: string, nowMs: number, quiet: (email: string) => boolean): { to: string; code: string }[] {
+  const g = graph(seed, s);
+  const recs = unprovenSeats(seed, s, g, memberId);
+  if (!recs.length || withAdmin(s, memberId, recs)) throw new ActionError("There's nothing to check now. Open Your seats again.");
+  const now = new Date(nowMs).toISOString();
+  const inDay = (at: string) => nowMs - Date.parse(at) < DAY;
+  const row = ((s.seatAsk ??= {})[memberId] ??= {});
+  row.sends = (row.sends ?? []).filter(inDay);
+  if (row.sends.length >= SEAT_CODE_SENDS) throw new ActionError(`You asked for ${SEAT_CODE_SENDS} codes today. Try again tomorrow, or tap I can't use that email.`);
+  row.sends.push(now);
+  const mailed = new Map<string, number>();
+  for (const r of Object.values(s.seatAsk)) for (const m of r.mailed ?? []) if (inDay(m.at)) mailed.set(m.to, (mailed.get(m.to) ?? 0) + 1);
+  const to = new Map<string, { email: string; seats: string[] }>();
+  for (const seats of recs) {
+    const email = [...heldMailsOf(seed, s, g, seats, memberId).values()].find((e) => !quiet(e) && (mailed.get(seatMailHash(e)) ?? 0) < SEAT_CODE_SENDS);
+    if (!email) continue;
+    const k = inboxKey(email);
+    to.set(k, { email, seats: [...(to.get(k)?.seats ?? []), ...seats.map((e) => e.id)] });
+  }
+  const send = [...to.values()].slice(0, 3).map((x) => ({ ...x, code: String(randomInt(0, 1_000_000)).padStart(6, "0"), salt: randomBytes(9).toString("base64url") }));
+  row.code = { exp: new Date(nowMs + SEAT_CODE_MS).toISOString(), tries: 0, live: send.map((x) => ({ salt: x.salt, hash: seatCodeHash(x.salt, x.code), to: seatMailHash(x.email), seats: x.seats })) };
+  row.mailed = [...(row.mailed ?? []).filter((m) => inDay(m.at)), ...send.map((x) => ({ to: seatMailHash(x.email), at: now }))];
+  return send.map((x) => ({ to: x.email, code: x.code }));
 }
 
 /** The company of a seat is open to the member (identityHidden reads the state the seat was built in). */
@@ -3332,6 +3547,12 @@ function publicNamesOn(seed: Seed, s: State, g: Graph): boolean {
   if (s.names?.hide) return false;
   return seatCount(seed, s, g) < namesUntil();
 }
+/** Every claim that went through, kept so an admin can undo it: a claim of a named seat for good, any other for CLAIM_KEEP. */
+function logSeatClaim(s: State, row: NonNullable<State["seatClaims"]>[number], nowMs: number) {
+  s.seatClaims = [...(s.seatClaims ?? []).filter((c) => (!!c.how && c.how !== "open") || nowMs - Date.parse(c.at) < CLAIM_KEEP), row];
+  // Every claim that stands is logged here: whoever invited them can be told the seat is theirs now.
+  inviteProven(s, row.memberId, row.engagementId, row.at);
+}
 /** The members whose "This is me" on this seat waits for an admin. */
 const pendingClaimers = (s: State, engId: string) => (s.names?.claims ?? []).filter((c) => c.engagementId === engId && c.status === "pending").map((c) => c.memberId);
 /**
@@ -3362,7 +3583,7 @@ function seedPublicName(seed: Seed, s: State, engId: string): string | null {
 /** Seat claims (claimSeat, an Add that claims a found seat, and claims waiting for an admin) a member made in the 24 hours before `nowMs`. */
 const claimsToday = (s: State, memberId: string, nowMs: number) =>
   (s.seatClaims ?? []).filter((c) => c.memberId === memberId && nowMs - Date.parse(c.at) < DAY).length +
-  (s.names?.claims ?? []).filter((c) => c.memberId === memberId && nowMs - Date.parse(c.at) < DAY).length;
+  (s.names?.claims ?? []).filter((c) => c.memberId === memberId && !c.blind && nowMs - Date.parse(c.at) < DAY).length;
 /**
  * Give what they paid back to every member who paid to see this fact and hasn't had it back, and forget
  * their unlock (the same rule as a removal on review). `why` names the refund in the credit history.
@@ -3508,7 +3729,7 @@ function carryGraph(seed: Seed, a: State, b: State, touched: ReadonlySet<string>
  * reads what those passes read (quietReads) and fails when one of these is.
  */
 const QUIET: ReadonlySet<string> = new Set([
-  "rev", "follows", "visitDays", "zones", "firstOpen", "moves", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest", "schedule", "signins", "signinWaits",
+  "rev", "follows", "visitDays", "zones", "firstOpen", "moves", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest", "schedule", "signins", "signinWaits", "seatAsk",
   "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "personDrafts", "companyNotes", "aiDrafts", "aiUsage", "setupDrafts", "sentLinks", "lockedViews",
 ]);
 export const quietParts = (): string[] => [...QUIET].sort();
@@ -3631,7 +3852,7 @@ const FRESH_QUIET = new Set([
   "follows", "signals", "seen", "ips", "digest", "schedule", "radar", "about", "websites", "lockedViews", "firstOpen", "visitDays", "zones",
   "pipeline", "companyNotes", "personDrafts", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "moves", "voice", "setupDrafts",
   "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
-  "memberSignatures", "evidence", "caseShare", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "emailGrants", "tokens", "leadersRun",
+  "memberSignatures", "evidence", "caseShare", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens", "leadersRun",
   "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
   "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
@@ -4369,7 +4590,7 @@ function connectOk(s: State, g: Graph, idx: MemberIndex, me: Member, seats: EngN
     const holder = seatHolder(s, idx, e.id, op);
     if (holder?.id === me.id || (holder && signedIn(s, idx, holder.id))) return false;
     // Never across a block, either way, whether they have signed in or not: no Connect, and nothing that says why.
-    const known = holder ?? foundMemberOf(s, e);
+    const known = holder ?? shieldOf(s, e);
     if (known && ((s.blocks?.[me.id] ?? []).includes(known.id) || (s.blocks?.[known.id] ?? []).includes(me.id))) return false;
     const geo = geoOf(g.companies.get(e.companyId), s);
     if (caCompany && inCalifornia(geo.region)) return false;
@@ -4395,6 +4616,22 @@ interface Connected {
   /** The inviter's first name. */
   inviter: string;
 }
+/** The conversation this invite opened between the two, if any: about the seat, or waiting for it to be proven (forSeat). */
+const inviteConv = (s: State, engId: string, x: string, y: string) =>
+  (s.conversations ?? []).find((c) => (c.forSeat ?? c.about).engagementId === engId && ((c.a === x && c.b === y) || (c.a === y && c.b === x)));
+/** A seat is proven to be this member's: the invite they joined through counts as claimed, and its conversation is about the seat from now on. */
+function inviteProven(s: State, memberId: string, engId: string, now: string): void {
+  for (const inv of s.seatInvites ?? []) {
+    if (inv.engagementId !== engId || inv.joinedBy !== memberId || inv.claimedBy) continue;
+    inv.claimedBy = memberId;
+    inv.claimedAt = now;
+  }
+  for (const c of s.conversations ?? [])
+    if (c.b === memberId && c.forSeat?.engagementId === engId) {
+      c.about = c.forSeat;
+      delete c.forSeat;
+    }
+}
 
 /**
  * Invite to connect, the claim: `invitee` claimed seat `engId` through `inviterId`'s claim link
@@ -4406,9 +4643,12 @@ interface Connected {
  *  - a conversation between them about the seat, its first message from the inviter (their note,
  *    connectText), unless they have one about this seat already, and none while either blocked the
  *    other. It counts as unread for both until each opens it (lib/messageState.ts).
- * Null when the invite doesn't stand.
+ * `proven` false: they came through the link under the name on the seat, and nothing shows yet that the
+ * seat is theirs. They are connected all the same, but the conversation is about no seat (its seat is
+ * kept in forSeat), so nothing shown or sent to the inviter says they hold it. inviteProven does that.
+ * Null when the invite doesn't stand, or it connected someone already.
  */
-function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: string, inviterId: string, now: string): Connected | null {
+function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: string, inviterId: string, now: string, proven = true): Connected | null {
   if (!inviterId || inviterId === invitee.id) return null;
   const idx = memberIndex(seed, s);
   const inviter = idx.byId.get(inviterId);
@@ -4419,7 +4659,7 @@ function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: s
   const paidForName =
     (s.unlocks[fkey(engId, "operator")] ?? []).includes(inviterId) || (s.unlocks[fkey(engId, "role")] ?? []).includes(inviterId) || personHeld(s, idx.byId.get(inviterId) ?? null, g.engagements.get(engId));
   if (!inv && !paidForName) return null;
-  if (inv?.claimedBy) return null;
+  if (inv?.claimedBy || (inv?.joinedBy && (!proven || inv.joinedBy === invitee.id))) return null;
   // The name they invited came off the seat since (This is wrong, Remove my name): that invite no longer stands.
   const off = s.names?.removed?.[engId];
   if (inv && off && off.at > inv.at) return null;
@@ -4427,18 +4667,21 @@ function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: s
     inv = { by: inviterId, engagementId: engId, at: now };
     s.seatInvites.push(inv);
   }
-  inv.claimedBy = invitee.id;
-  inv.claimedAt = now;
+  if (proven) {
+    inv.claimedBy = invitee.id;
+    inv.claimedAt = now;
+  } else inv.joinedBy = invitee.id;
   // The invite bonus is paid when the invitee finishes set-up (referralBonus), never on the claim itself.
   s.conversations ??= [];
   const blocked = (s.blocks?.[inviterId] ?? []).includes(invitee.id) || (s.blocks?.[invitee.id] ?? []).includes(inviterId);
-  let conv = s.conversations.find((c) => c.about.engagementId === engId && ((c.a === inviterId && c.b === invitee.id) || (c.a === invitee.id && c.b === inviterId)));
+  let conv = inviteConv(s, engId, inviterId, invitee.id);
   if (!conv && !blocked) {
     // The note they sent, else (a link from the connector) the note the app would have written.
     const ip = s.profiles[inviterId] ?? {};
+    // Never the app's own note before the seat is proven: it says they hold it.
     const note =
       inv.note ??
-      notePitch({
+      (!proven ? null : notePitch({
         first: firstName(invitee.name),
         role: live(e, s, "role"),
         fn: fnOf(e, s),
@@ -4447,12 +4690,14 @@ function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: s
         myTitle: ip.title || inviter.title,
         myFn: ip.function ?? functionOf(ip.title || inviter.title),
         icp: ip.icp ?? null,
-      });
+      }));
+    const at = { companyId: e.companyId, engagementId: engId };
     conv = {
       id: `cv${randomBytes(8).toString("hex")}`,
       a: inviterId,
       b: invitee.id,
-      about: { companyId: e.companyId, engagementId: engId },
+      about: proven ? at : { companyId: "", engagementId: "" },
+      ...(proven ? {} : { forSeat: at }),
       kind: "invite",
       messages: [{ id: `m${randomBytes(8).toString("hex")}`, by: inviterId, at: now, text: connectText(firstName(inviter.name), note) }],
       readAt: {},
@@ -5147,6 +5392,8 @@ interface MemberIndex {
   joinName: Map<string, string>;
   /** Test members (State.members[].test): in byId, so they work for themselves, but never in `all` or `byName`. */
   test: Set<string>;
+  /** Members a name alone gives no seat to (State.members[].asks): they are asked, and claim. */
+  asks: Set<string>;
 }
 let memberIndexCache: { seed: Seed; s: State; idx: MemberIndex } | null = null;
 /** Every member (seed and joined), by id and by normalized name. Rebuilt when the state changes. */
@@ -5180,7 +5427,7 @@ function memberIndex(seed: Seed, s: State): MemberIndex {
     const k = normName(r.name);
     byName.set(k, [...(byName.get(k) ?? []), m]);
   });
-  const idx = { byId, byName, all, seedIds: new Set(seed.members.map((m) => m.id)), joinedAt: new Map(s.members.map((m) => [m.id, m.at])), joinName, test };
+  const idx = { byId, byName, all, seedIds: new Set(seed.members.map((m) => m.id)), joinedAt: new Map(s.members.map((m) => [m.id, m.at])), joinName, test, asks: new Set(s.members.filter((m) => m.asks).map((m) => m.id)) };
   memberIndexCache = { seed, s, idx };
   if (served(s)) memberIndexes.set(s, { seed, idx });
   return idx;
@@ -5198,7 +5445,8 @@ function seatMember(idx: MemberIndex, v: FieldValue): Member | null {
   if (v.memberId) return idx.byId.get(v.memberId) ?? null;
   const key = normName(v.value);
   if (!key) return null;
-  const same = idx.byName.get(key) ?? [];
+  // Whoever joined since the owner's rule (State.members[].asks, Dec 23, 2026) holds nothing by a name alone: they claim it.
+  const same = (idx.byName.get(key) ?? []).filter((m) => !idx.asks.has(m.id));
   if (same.length <= 1) return same[0] ?? null;
   const seeded = same.filter((m) => idx.seedIds.has(m.id));
   if (seeded.length) return seeded.length === 1 ? seeded[0] : null;
@@ -5508,12 +5756,13 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
     if (key === "operator" && entity === "engagement" && v.pub && !nameVerified(s, node!.id)) out.unverified = true;
     if (key === "operator" && entity === "engagement") {
       // Who held it, by name: a member on Merlin shows the way they chose (lib/memberName.ts), the same
-      // in every view and the connector; a research seat that is a member (foundOf) shows as them.
+      // in every view and the connector. A name on file nobody claimed is only a name, except that a
+      // member's own choice of how their name shows covers it too (shieldOf).
       const ix = idx ?? idxOfNode(s, node);
       const m = ix ? seatHolder(s, ix, node!.id, v) : null;
       if (m && ix && (m.id === me?.id || signedIn(s, ix, m.id))) out.v = seatHolderName(s, m, me?.id);
       else if (!m && v.pub) {
-        const f = foundMemberOf(s, node);
+        const f = shieldOf(s, node);
         if (f && f.id !== me?.id) out.v = s.namesHidden?.includes(f.id) ? NAME_HIDDEN : seatHolderName(s, f, me?.id);
       }
     }
@@ -5648,6 +5897,7 @@ function metricsCopy(s: State, ids: Set<string>): State {
     lockedViews: keep(s.lockedViews),
     roleClaims: keep(s.roleClaims),
     seatClaims: keep(s.seatClaims),
+    seatAsk: omit(s.seatAsk),
     pendingSeats: keep(s.pendingSeats),
     conversations: s.conversations?.filter((c) => !ids.has(c.a) && !ids.has(c.b)),
     ...(s.billing ? { billing: { ...s.billing, members: omit(s.billing.members)! } } : {}),
@@ -5780,7 +6030,7 @@ export async function joinMember(
 
 /** A new account's record, as every join makes it. No title until they give one: "Member" is only a display fallback, never a stored title. */
 function joinRecord(name: string, email: string, ipHash: string): State["members"][number] {
-  return { id: newId("j", name), name, email, title: "", token: randomBytes(12).toString("base64url"), at: new Date().toISOString(), ipHash };
+  return { asks: true, id: newId("j", name), name, email, title: "", token: randomBytes(12).toString("base64url"), at: new Date().toISOString(), ipHash };
 }
 
 /**
@@ -6625,7 +6875,7 @@ function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<s
   // A fractional bought on Fractionals (".person") names nobody's company: it opens no company.
   for (const k of unlockKeysOf(s, me.id)) if (!k.endsWith(".person")) add(nodeOfKey(k));
   for (const b of s.benchRates) if (b.by === me.id) own(b.engagementId);
-  for (const c of s.names?.claims ?? []) if (c.memberId === me.id && c.status === "approved") add(c.engagementId);
+  for (const c of s.names?.claims ?? []) if (c.memberId === me.id && c.status === "approved" && !c.blind) add(c.engagementId);
   if (served(s)) {
     for (const company of exactSeatCompanies(g, s, idx, me.id) ?? []) if (!blind.has(company)) out.add(company);
   } else {
@@ -6700,7 +6950,7 @@ function knowsCompany(g: Graph, s: State, idx: MemberIndex, me: Member, companyI
   const unlocks = peek(s.unlocks);
   for (const k in unlocks) if (at(k) && !k.endsWith(".person") && peek(unlocks[k]).includes(me.id)) return true;
   if (s.benchRates.some((b) => b.by === me.id && !!b.engagementId && ids.has(b.engagementId))) return true;
-  if ((s.names?.claims ?? []).some((c) => c.memberId === me.id && c.status === "approved" && ids.has(c.engagementId))) return true;
+  if ((s.names?.claims ?? []).some((c) => c.memberId === me.id && c.status === "approved" && !c.blind && ids.has(c.engagementId))) return true;
   return engs.some((e) => seatHolder(s, idx, e.id, valueOf(e, s, "operator"))?.id === me.id);
 }
 
@@ -7043,7 +7293,7 @@ const NOBODY_BLIND = new Set([
   // What the server keeps for its own running, which no record reads: when each automatic job last ran (lib/schedule.ts),
   // the last run of the leaders and own-sites jobs, the website finder's notes, sign-in links and codes waiting, email
   // grants, and the tokens that work now (a member is found by theirs; Nobody has none).
-  "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "websites", "signins", "signinWaits", "emailGrants", "tokens",
+  "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "websites", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens",
   // Each member's own, read for their own Me and pages only: their contacts and files (Google, LinkedIn), their routes,
   // their drafts and what AI wrote for them, their messages, proposals, documents, templates, signature, evidence and peers.
   "network", "paths", "routes", "routeStats", "setupDrafts", "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox",
@@ -7326,8 +7576,7 @@ function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: Rea
  * The companies whose Nobody record can read differently because these members joined or first signed in (Dec 11
  * release review: each join and each member's first sign-in built the shared part whole, and every member's table
  * waited for it, about 2.5 seconds on the real table). A member reaches Nobody's records only through seats: a seat
- * they hold (by the id picked or by name, seatHolder), a seat's name from public profiles folded into their record by
- * the name they joined with (foundOf), and a seed name kept because it is a member's (the graph's badName). So every
+ * they hold (by the id picked or by name, seatHolder), and a seed name kept because it is a member's (the graph's badName). So every
  * seat that names them by id, or whose holder's name reads as any of their names (joined with, shown, claimed under),
  * on either state, is built again, with every seat of the same fractional (their record hangs on all of them). More
  * than that is only slower. False when it can't tell (a seed it doesn't know): build it whole.
@@ -7991,7 +8240,7 @@ async function viewerView(seed: Seed, s: State, me: Member, asMember: boolean, m
 
 /**
  * The companies each member's name is on by seat: the seats they hold (seatHolder, or picked by their id), and every
- * seat of a record that is theirs or folded into them (foundOf). Done once for a served state, in slices.
+ * seat of a record that is theirs. Done once for a served state, in slices.
  */
 const heldKept = new WeakMap<State, { g: Graph; p: Promise<Map<string, Set<string>>> }>();
 function heldOf(seed: Seed, g: Graph, s: State): Promise<Map<string, Set<string>>> {
@@ -8013,9 +8262,9 @@ async function buildHeld(seed: Seed, g: Graph, s: State, pause: (() => Promise<v
   };
   if (graphSeeds.has(g)) {
     const pi = personIndex(g, s);
-    const folded = foundOf(seed, s, g);
+    const kept = keptOf(seed, s, g);
     pi.groups.forEach((gr, gi) => {
-      const who = gr.member ?? folded.get(gi);
+      const who = gr.member ?? kept.get(gi);
       if (who) for (const id of gr.seats) add(who, g.engagements.get(id)?.companyId);
     });
   }
@@ -8809,7 +9058,7 @@ async function fullView(
         // A seat from the seat scan nobody claimed (no name, or an unverified one from public profiles): its holder is not on Merlin yet, and they can claim it.
         ...(unclaimedSeat(e, s) ? { claimable: true } : {}),
         // The viewer's own "This is me" on it waits for an admin.
-        ...(me && pendingClaimers(s, e.id).includes(me.id) ? { claimWaiting: true } : {}),
+        ...(me && s.names?.claims?.some((c) => c.engagementId === e.id && c.memberId === me.id && c.status === "pending" && !c.blind) ? { claimWaiting: true } : {}),
         // The viewer's own seat at a company they added, still to be confirmed: what they add here earns once it is (ledger why "pending").
         ...(yours && me && (s.pendingSeats ?? []).some((x) => x.memberId === me.id && x.companyId === c.id) ? { pending: true as const } : {}),
         // Nobody has confirmed it yet, whoever is looking (audit b9): "Unconfirmed", never "Current".
@@ -8917,8 +9166,7 @@ async function fullView(
       if (er.yours || op?.s !== "value" || op.member) return;
       const h = seatHolder(s, idx, e.id, valueOf(e, s, "operator"));
       if (h && signedIn(s, idx, h.id)) return;
-      // A seat found on public profiles that is a member's: the block holds there too.
-      const f = h ?? foundMemberOf(s, g.engagements.get(e.id));
+      const f = h;
       if (f && me && ((s.blocks?.[me.id] ?? []).includes(f.id) || (s.blocks?.[f.id] ?? []).includes(me.id))) return;
       if (quiet.size) {
         const pi = personIndex(g, s);
@@ -9220,8 +9468,8 @@ async function fullView(
       // How other members see their name, and how many name changes are left (lib/memberName.ts).
       shownAs: nameForOthers(me.name, prof),
       nameChangesLeft: Math.max(0, NAME_CHANGES_MAX - recentNameChanges(prof.nameLog, nowMs)),
-      // "Are these yours?": a research record under their own name (foundOf). Always sent, empty once
-      // answered, so an action's Me (merged over the page's) clears it.
+      // "Are these yours?": the seats on file that are theirs to claim (foundSeatsOf), each with its company: they are proven
+      // to be the person who held it. Always sent, empty once answered, so an action's Me (merged over the page's) clears it.
       ...((list) => ({ foundSeats: list }))(
         foundSeatsOf(seed, s, g, me.id).map((e) => {
           const end = live(e, s, "end");
@@ -9235,11 +9483,13 @@ async function fullView(
             start: live(e, s, "start"),
             end: end && end !== "Ongoing" ? end : null,
             now: goingNow(status, live(e, s, "start"), end),
-            company: identityHidden(g, s, idx, tracks, me, e.companyId) ? null : c?.name ?? null,
+            company: c?.name ?? null,
+            companyId: pubId(e.companyId),
             facts: [live(c, s, "industry"), live(c, s, "employees"), geo.region ?? geo.country].filter(Boolean).join(" · "),
           };
         }),
       ),
+      ...seatAskOf(seed, s, g, me.id, nowMs),
       // Their card in Fractionals: one line about them, where they are based, and Open to leads.
       ...(prof.headline ? { headline: prof.headline } : {}),
       ...(prof.city ? { city: prof.city } : {}),
@@ -9861,8 +10111,10 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
         };
       }),
     seatClaims: (s.seatClaims ?? [])
-      .filter((c) => nowMs - Date.parse(c.at) < CLAIM_KEEP && idx.byId.has(c.memberId) && g.engagements.has(c.engagementId))
+      // Every claim of a named seat is kept, so an admin can undo it any time (logSeatClaim): the newest 200 show.
+      .filter((c) => idx.byId.has(c.memberId) && g.engagements.has(c.engagementId))
       .sort((a, b) => b.at.localeCompare(a.at))
+      .slice(0, 200)
       .map((c) => {
         const op = s.values[fkey(c.engagementId, "operator")];
         return {
@@ -9871,7 +10123,9 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
           company: g.companies.get(g.engagements.get(c.engagementId)!.companyId)?.name ?? "",
           engagementId: pubId(c.engagementId),
           at: c.at,
-          standing: !!op && op.status === "live" && op.by === c.memberId && op.memberId === c.memberId,
+          ...(c.how ? { how: c.how } : {}),
+          standing: !!op && op.status === "live" && op.memberId === c.memberId,
+          ...(c.undone ? { undone: true as const } : {}),
         };
       }),
     firmReview: [...(seed.firmReview ?? []), ...(s.firmReview ?? [])]
@@ -9967,7 +10221,8 @@ function namesStats(seed: Seed, s: State, g: Graph, idx: MemberIndex): NonNullab
         engagementId: pubId(e.id),
         company: g.companies.get(e.companyId)?.name ?? "",
         seat: live(e, s, "role") ?? fnOf(e, s),
-        onFile: publicName(e, s)?.value ?? seedPublicName(seed, s, e.id) ?? "",
+        onFile: publicName(e, s)?.value ?? seedPublicName(seed, s, e.id) ?? live(e, s, "operator") ?? "",
+        ...(c.same ? { same: true as const } : {}),
         at: c.at,
       };
     });
@@ -10414,6 +10669,8 @@ export const SEAT_SELF_ONLY = "You can add seats you held. Pick yourself as the 
 const SEAT_TAKEN = "Another member already claimed this seat. If it's yours, report the seat holder and an admin will look at it.";
 /** "This is me" on a seat whose name from public profiles isn't the member's own name: it waits for an admin. */
 const CLAIM_QUEUED = "Thanks. The name on this seat doesn't match yours, so an admin checks your claim first. Until then the seat keeps the name it has.";
+/** The same when the name is theirs too, with nothing yet to show they are that person: said the same whoever holds the seat. */
+const CLAIM_CHECKED = "Thanks. An admin checks this seat before it goes on your profile. Add your other seats meanwhile.";
 /** The same member asking again while that claim waits. */
 const CLAIM_WAITING = "You said this seat is yours, and an admin is checking it. Your name goes on it once they agree.";
 /** Unlocking a person's LinkedIn, email or phone before the member can see who they are (PERSON_DETAILS). */
@@ -10458,22 +10715,32 @@ const monthsApart = (a: string | null | undefined, b: string | null | undefined)
 /**
  * Seats Revenue Nomad found at a company (the seat scan) that a member's own seat with these facts
  * would claim instead of adding a second one, best match first: unclaimed (nobody named, or a name
- * from public profiles that is the member's own), not one they said wasn't theirs, the same title or
+ * from public profiles that is the member's own, when they are proven to be that person: `proven`), not one they said wasn't theirs, the same title or
  * function, starts at most SAME_SEAT_MONTHS apart (or one blank), and not ended well before this one
  * started. The Add claims the first (lib/table.ts "add"); a seat guess offers the same one (lib/google
  * seatGuessesOf), so what the card promises is what the Add does.
  */
-export function claimableSeats(atCompany: readonly EngNode[], s: State, me: Pick<Member, "id" | "name">, fields: Record<string, string>): EngNode[] {
+export function claimableSeats(atCompany: readonly EngNode[], s: State, me: Pick<Member, "id" | "name">, fields: Record<string, string>, proven: (engId: string) => boolean = () => false): EngNode[] {
+  return seatsLike(
+    atCompany.filter((e) => {
+      if (e.source !== SEAT_SCAN || (s.notMine[me.id] ?? []).includes(e.id)) return false;
+      const pn = publicName(e, s);
+      return pn ? sameName(pn.value, me.name) && proven(e.id) : !valueOf(e, s, "operator");
+    }),
+    s,
+    fields,
+  );
+}
+/** The same for a member by id: proven to be the person on a seat named for them (seatProof). */
+const claimableFor = (seed: Seed, s: State, g: Graph, atCompany: readonly EngNode[], m: Pick<Member, "id" | "name">, fields: Record<string, string>) =>
+  claimableSeats(atCompany, s, { id: m.id, name: claimNameOf(seed, s, m) }, fields, (id) => !!seatProof(seed, s, g, m.id, id));
+/** Of these seats, the ones a seat with these facts could be, best match first: the same title or function, and dates that can be one seat. */
+function seatsLike(seats: readonly EngNode[], s: State, fields: Record<string, string>): EngNode[] {
   const sent = (k: string) => (fields[k] ?? "").trim() || null;
   const role = sent("role");
   const roleKey = role ? textKey(role) : "";
   const sentFn = sent("function") ?? functionOf(role);
-  return atCompany
-    .filter((e) => {
-      if (e.source !== SEAT_SCAN || (s.notMine[me.id] ?? []).includes(e.id)) return false;
-      const pn = publicName(e, s);
-      return pn ? sameName(pn.value, me.name) : !valueOf(e, s, "operator");
-    })
+  return seats
     .map((e) => {
       const theirRole = live(e, s, "role");
       const theirStart = live(e, s, "start");
@@ -10520,7 +10787,7 @@ export async function perform(
   token: string | null,
   a: Action,
   origin?: string,
-  opts: { dryRun?: boolean; asMember?: boolean; claimLink?: boolean; ref?: string; workflow?: string; /** The price of an email or phone the member was shown (0: the page did not say). Checked before one is charged. */ shownContact?: number; /** report: the member who added the fact says it is wrong (lib/grow.ts, "Wrong email?"). */ authorWrong?: boolean } = {},
+  opts: { dryRun?: boolean; asMember?: boolean; claimLink?: boolean; ref?: string; /** The mark on a claim link Merlin emailed (claimMailKey). */ pk?: string; workflow?: string; /** The price of an email or phone the member was shown (0: the page did not say). Checked before one is charged. */ shownContact?: number; /** report: the member who added the fact says it is wrong (lib/grow.ts, "Wrong email?"). */ authorWrong?: boolean } = {},
 ): Promise<ActionResult & { spent?: number }> {
   // Looking as a member, an admin has a member's rights: their own actions refuse here, and the rest go by a member's rules (asPlain).
   if (opts.asMember && ADMIN_ACTIONS.has(String(a?.type)) && isAdmin(await memberForToken(token))) throw new AdminOnlyError(AS_MEMBER_SAY);
@@ -10858,6 +11125,18 @@ export async function perform(
     let capped = false;
     /** Activate your fractional profile: the seats of their own record are claimed together, past the daily claim limit (see the activate action). */
     let activating = false;
+    /** How each seat of a claim of several was proven, read before the first is taken: each one taken leaves the record whose address proves the rest. */
+    let provenFirst: Map<string, SeatProofHow | null> | null = null;
+    /** "This isn't me": the seat stays on file as it was, and is never offered to this member again. A claim of theirs on it is withdrawn. */
+    const sayNotMine = (engId: string) => {
+      if (!(s.notMine[me.id] ?? []).includes(engId)) s.notMine[me.id] = [...(s.notMine[me.id] ?? []), engId];
+      if (s.names?.claims) s.names.claims = s.names.claims.filter((c) => !(c.memberId === me.id && c.engagementId === engId && c.status === "pending"));
+    };
+    /** They opened the claim link Merlin emailed to the address on file for this seat's person (linkProven): kept for every seat of that record under their name. */
+    const proveByLink = (engId: string) => {
+      const rec = sameNameSeats(seed, s, g, me.id).find((l) => l.some((e) => e.id === engId));
+      if (rec && !proofOf(seed, s, g, me.id, rec)) keepProof(s, me.id, rec.map((e) => e.id), "link", now);
+    };
     /** A claim on an open role was saved, and the role stays open (the account does not count yet, see trustOf). */
     let claimKept = false;
     /** This change is the member saying they took an open role ("I took this role"). */
@@ -11009,6 +11288,9 @@ export async function perform(
       const scanClaim = entity === "engagement" && key === "operator" && isScanSeat(node.id) && cur?.by !== me.id;
       // A name from public profiles on it gives way to the member whose own name it is (first and last name match): the claim verifies it.
       const pubClaim = scanClaim && !!cur?.pub && linked?.id === me.id && sameName(cur.value, claimNameOf(seed, s, me));
+      // The name alone never claims it: the member is proven to be that person (seatProof), or an admin checks.
+      const proof = pubClaim ? provenFirst?.get(node.id) ?? seatProof(seed, s, g, me.id, node.id) : null;
+      if (pubClaim && !proof) throw new ActionError("An admin checks this seat first. Tap This is me on it to ask.");
       if (scanClaim) {
         if (cur && !pubClaim) throw new ActionError(SEAT_TAKEN);
         if (!activating && claimsToday(s, me.id, nowMs) >= SEAT_CLAIM_DAILY_MAX) throw new ActionError(`You can claim ${SEAT_CLAIM_DAILY_MAX} seats in 24 hours. Claim the next one tomorrow.`);
@@ -11068,7 +11350,7 @@ export async function perform(
       // Who holds a seat changed: the fractionals are read again (personIndex) for the rest of this action.
       if (key === "operator") personIdxs.delete(g);
       if (scanClaim) {
-        s.seatClaims = [...(s.seatClaims ?? []).filter((c) => nowMs - Date.parse(c.at) < CLAIM_KEEP), { memberId: me.id, engagementId: node.id, at: now }];
+        logSeatClaim(s, { memberId: me.id, engagementId: node.id, at: now, how: proof ?? "open" }, nowMs);
         // Claims other members made on the name it replaced are settled: the seat is its named fractional's.
         if (pubClaim) for (const c of s.names?.claims ?? []) if (c.engagementId === node.id && c.status === "pending") (c.status = "declined"), (c.decidedAt = now);
         return 0; // a claim earns nothing by itself; the facts added after it earn as usual
@@ -11842,7 +12124,7 @@ export async function perform(
             // A seat the Add names (Confirm on a seat guess: the claimable seat the server offered), claimed
             // by the same rules when it is still claimable; any other seat named is filled in as before (its own checks: only the seat holder adds to a seat).
             const named = wantEng ? atCompany.find((e) => e.id === wantEng) : undefined;
-            const pinned = named && selfSeat ? claimableSeats(atCompany, s, { id: me.id, name: claimNameOf(seed, s, me) }, Object.fromEntries(engFields)).find((e) => e.id === named.id) : undefined;
+            const pinned = named && selfSeat ? claimableFor(seed, s, g, atCompany, me, Object.fromEntries(engFields)).find((e) => e.id === named.id) : undefined;
             const ownMatch = wantEng
               ? (pinned ?? named)
               : (a.newEngagement ? atCompany.find((e) => isBlank(e) && mayMerge(e)) : atCompany.find((e) => madeByMe(e) && mayMerge(e))) ??
@@ -11855,7 +12137,28 @@ export async function perform(
             const scanSeat =
               (ownMatch && !pinned) || !selfSeat || (sent("type") && !FRACTIONAL_TYPES.includes(sent("type")!)) || sent("status") === "Open role"
                 ? undefined
-                : (pinned ?? claimableSeats(atCompany, s, { id: me.id, name: claimNameOf(seed, s, me) }, Object.fromEntries(engFields))[0]);
+                : (pinned ?? claimableFor(seed, s, g, atCompany, me, Object.fromEntries(engFields))[0]);
+            // The seat they typed is on file under their own name, and nothing shows they are that person (or a member of that
+            // name holds it): an admin checks it, and nothing goes on file or on their profile until then.
+            const heldSame =
+              ownMatch || scanSeat || !selfSeat
+                ? undefined
+                : seatsLike(
+                    atCompany.filter((e) => {
+                      const v = valueOf(e, s, "operator");
+                      return !!v && v.status === "live" && !linkedSeat(e.id) && !(s.notMine[me.id] ?? []).includes(e.id) && sameName(v.value, claimNameOf(seed, s, me));
+                    }),
+                    s,
+                    Object.fromEntries(engFields),
+                  )[0];
+            if (heldSame) {
+              const names = (s.names ??= emptyNames());
+              if (!names.claims.some((c) => c.engagementId === heldSame.id && c.memberId === me.id && c.status === "pending")) {
+                if (claimsToday(s, me.id, nowMs) >= SEAT_CLAIM_DAILY_MAX) throw new ActionError(`An admin checks this seat first, up to ${SEAT_CLAIM_DAILY_MAX} a day. Add it tomorrow.`);
+                names.claims.push({ memberId: me.id, engagementId: heldSame.id, at: now, status: "pending", same: true, blind: true });
+              }
+              return { message: CLAIM_CHECKED, capped };
+            }
             if (scanSeat && claimsToday(s, me.id, nowMs) >= SEAT_CLAIM_DAILY_MAX)
               throw new ActionError(`Merlin has this seat on file already, so adding it claims it. You can claim ${SEAT_CLAIM_DAILY_MAX} seats in 24 hours, so add it tomorrow.`);
             const existing = ownMatch ?? scanSeat;
@@ -12762,20 +13065,33 @@ export async function perform(
             const who = memberIndex(seed, s).all.find((m) => pubId(m.id) === String(a.memberId ?? ""));
             const c = who ? names.claims.find((x) => x.engagementId === e.id && x.memberId === who.id && x.status === "pending") : undefined;
             if (!who || !c) throw new ActionError("That claim isn't waiting any more. It may already be settled.");
+            const notMineOf = () => {
+              if (!(s.notMine[who.id] ?? []).includes(e.id)) s.notMine[who.id] = [...(s.notMine[who.id] ?? []), e.id];
+            };
             if (a.op === "decline") {
               c.status = "declined";
               c.decidedAt = now;
+              // They share the name and are someone else: never asked about it again.
+              if (c.same) notMineOf();
               return { message: "Declined. The name on the seat stays as it was." };
             }
             const cur = s.values[k];
-            if (cur && cur.status === "live" && cur.memberId) throw new ActionError("A member already claimed this seat, so this claim can't go through.");
+            if (cur && cur.status === "live" && cur.memberId) throw new ActionError("A member already claimed this seat. Undo their claim first.");
+            if (c.blind) {
+              // They were never shown the seat: they are proven to be its person now, and "Are these yours?" asks them.
+              const rec = sameNameSeats(seed, s, g, who.id).find((l) => l.some((x) => x.id === e.id)) ?? [e];
+              const kept = (s.seatAsk?.[who.id]?.proofs ?? []).find((x) => x.how === "admin" && rec.some((y) => x.seats.includes(y.id)))?.seats ?? [];
+              keepProof(s, who.id, [...new Set([...kept, ...rec.map((x) => x.id)])], "admin", now);
+              for (const x of names.claims) if (x.memberId === who.id && x.blind && x.status === "pending" && rec.some((y) => y.id === x.engagementId)) (x.status = "approved"), (x.decidedAt = now);
+              return { message: `Done. Merlin asks ${firstName(who.name)} which of these seats are theirs.` };
+            }
             // The claim goes through as the member's own: their name on the seat, and it is on their Your seats.
             s.values[k] = { value: who.name, by: who.id, memberId: who.id, at: now, status: "live" };
             delete s.verifications[k];
             c.status = "approved";
             c.decidedAt = now;
             settle("declined", c);
-            s.seatClaims = [...(s.seatClaims ?? []).filter((x) => nowMs - Date.parse(x.at) < CLAIM_KEEP), { memberId: who.id, engagementId: e.id, at: now }];
+            logSeatClaim(s, { memberId: who.id, engagementId: e.id, at: now, how: "admin" }, nowMs);
             // The claim came through a member's invite link: now that it stands, it connects them (bonus and conversation).
             const link = c.via ? connectInvite(s, seed, g, who, e.id, c.via, now) : null;
             return {
@@ -12783,6 +13099,33 @@ export async function perform(
               cells: [changed("engagement", e, "operator")],
               ...(link?.conversationId ? { connected: link.conversationId } : {}),
             };
+          }
+          if (a.op === "undo") {
+            // A claim that went through and shouldn't have: the seat goes back as it was on file, and the member is never offered it again.
+            const who = [...seed.members, ...s.members].find((m) => pubId(m.id) === String(a.memberId ?? ""));
+            const cur = s.values[k];
+            if (!who || !cur || cur.status !== "live" || cur.memberId !== who.id) throw new ActionError("That claim doesn't stand any more. There's nothing to undo.");
+            for (const field of ENG_KEYS) {
+              const fk = fkey(e.id, field);
+              const fv = s.values[fk];
+              if (field === "operator" || !fv || fv.status === "removed" || fv.by !== who.id) continue;
+              removeFact(fk, fv);
+              // What was on file under it comes back.
+              if (fv.prev && !(fv.prev.by === "seed" && e.seedFields[field] === fv.prev.value)) s.values[fk] = { value: fv.prev.value, by: fv.prev.by, at: fv.prev.at, status: "live" };
+              else if (e.seedFields[field]) delete s.values[fk];
+            }
+            removeFact(k, cur, "retract");
+            if (e.seedFields.operator || e.source === SEAT_SCAN) delete s.values[k];
+            s.notMine[who.id] = [...new Set([...(s.notMine[who.id] ?? []), e.id])];
+            const row = s.seatAsk?.[who.id];
+            if (row?.proofs) row.proofs = row.proofs.map((x) => ({ ...x, seats: x.seats.filter((id) => id !== e.id) })).filter((x) => x.seats.length);
+            for (const c of s.seatClaims ?? []) if (c.memberId === who.id && c.engagementId === e.id && !c.undone) c.undone = now;
+            for (const c of names.claims) if (c.memberId === who.id && c.engagementId === e.id && c.status === "approved") (c.status = "declined"), (c.decidedAt = now);
+            // Whoever invited them stays connected, about no seat: it isn't theirs.
+            for (const c of s.conversations ?? [])
+              if (c.kind === "invite" && c.b === who.id && c.about.engagementId === e.id) (c.forSeat = c.about), (c.about = { companyId: "", engagementId: "" });
+            personIdxs.delete(g);
+            return { message: `Undone. The seat reads as it did before ${firstName(who.name)} claimed it.`, cells: ENG_KEYS.map((f) => changed("engagement", e, f)) };
           }
           const onFile = publicName(e, s)?.value ?? seedPublicName(seed, s, e.id);
           if (!onFile) throw new ActionError("There's no name from public profiles on this seat any more.");
@@ -12877,11 +13220,13 @@ export async function perform(
           if (!opts.claimLink || a.preview) mustSee(e.companyId);
           // A name from public profiles on it: the seat is unclaimed while it is unverified, and the member it names can always claim it.
           const pub = publicName(e, s);
-          const theirs = !!pub && sameName(pub.value, claimNameOf(seed, s, me));
+          if (opts.claimLink && opts.pk && linkProven(seed, s, g, e.id, opts.pk, me.id)) proveByLink(e.id);
+          const same = !!pub && sameName(pub.value, claimNameOf(seed, s, me));
+          const theirs = same && !!seatProof(seed, s, g, me.id, e.id);
           const waiting = pendingClaimers(s, e.id).includes(me.id);
           if (a.preview) {
             // "Is this you?": the seat's title and dates, so the member checks it before claiming. Only an unclaimed seat, a few dozen a day.
-            if (valueOf(e, s, "operator") && !(pub && (theirs || !nameVerified(s, e.id)))) throw new ActionError(SEAT_TAKEN);
+            if (valueOf(e, s, "operator") && !(pub && (same || !nameVerified(s, e.id)))) throw new ActionError(SEAT_TAKEN);
             if (waiting) throw new ActionError(CLAIM_WAITING);
             const seen = (claimPreviews.get(me.id) ?? []).filter((t) => nowMs - t < DAY);
             if (seen.length >= CLAIM_PREVIEW_DAILY_MAX) throw new ActionError("You've checked a lot of seats today. Try again tomorrow, or add the seat you held.");
@@ -12897,16 +13242,19 @@ export async function perform(
           const via = opts.claimLink && opts.ref ? memberByInviteCode(seed, s, opts.ref) : null;
           if (pub && !theirs) {
             // Someone else's name is on it. Verified: it is theirs. Unverified: an admin checks the claim, and the name stays until then.
-            if (nameVerified(s, e.id)) throw new ActionError(SEAT_TAKEN);
-            if (waiting) return { message: CLAIM_WAITING, id: pubId(e.id) };
+            if (nameVerified(s, e.id) && !same) throw new ActionError(SEAT_TAKEN);
+            // Under the name on it, through a member's link: the two are connected at once. Only the seat waits for proof.
+            const link = same && via ? connectInvite(s, seed, g, me, e.id, via.id, now, false) : null;
+            const met = link?.conversationId ? { connected: link.conversationId } : {};
+            if (waiting) return { message: CLAIM_WAITING + connectedNote(link), id: pubId(e.id), ...met };
             if (claimsToday(s, me.id, nowMs) >= SEAT_CLAIM_DAILY_MAX) throw new ActionError(`You can claim ${SEAT_CLAIM_DAILY_MAX} seats in 24 hours. Claim the next one tomorrow.`);
             const names = (s.names ??= emptyNames());
             names.claims = [
               ...names.claims.filter((c) => c.status === "pending" || nowMs - Date.parse(c.decidedAt ?? c.at) < CLAIM_KEEP),
-              // The invite connects them once an admin approves the claim.
-              { memberId: me.id, engagementId: e.id, at: now, status: "pending", ...(via && via.id !== me.id ? { via: via.id } : {}), ...(opts.claimLink ? { link: true as const } : {}) },
+              // Under another name, the invite connects them once an admin approves the claim.
+              { memberId: me.id, engagementId: e.id, at: now, status: "pending", ...(via && via.id !== me.id ? { via: via.id } : {}), ...(opts.claimLink ? { link: true as const } : {}), ...(same ? { same: true as const } : {}) },
             ];
-            return { message: CLAIM_QUEUED, id: pubId(e.id), cells: [changed("engagement", e, "operator")] };
+            return { message: (same ? CLAIM_CHECKED : CLAIM_QUEUED) + connectedNote(link), id: pubId(e.id), cells: [changed("engagement", e, "operator")], ...met };
           }
           setValue(e, "engagement", "operator", me.name, me);
           const link = via ? connectInvite(s, seed, g, me, e.id, via.id, now) : null;
@@ -12924,49 +13272,90 @@ export async function perform(
           };
         }
         case "foundSeats": {
-          // "Are these yours?" (Me.foundSeats, foundOf): a research record under the member's own name.
-          // Yes claims each ticked seat as claimSeat does for a seat that names them (their name matches
-          // the one on file, so no admin wait), inside the same daily claim limit (SEAT_CLAIM_DAILY_MAX):
-          // the rest stay asked for tomorrow. The ones left unticked, or all of them on No, are "This
-          // isn't me", so the record shows again as someone else.
+          // "Are these yours?" (Me.foundSeats): the seats on file the member is proven to be the person on. Claim takes the
+          // ticked ones, all at once: they are one person's, and each claim is logged (State.seatClaims) so an admin can undo
+          // it. The ones left unticked, or all of them on None are mine, are "This isn't me": they stay on file as they were,
+          // and the member is never asked about them again.
           if (a.answer !== "mine" && a.answer !== "notMine") throw new ActionError(UNKNOWN_ACTION);
           const list = foundSeatsOf(seed, s, g, me.id);
           if (!list.length) throw new ActionError("No seats are waiting for your answer. Open Your seats again.");
           const skip = new Set((Array.isArray(a.skip) ? a.skip : []).slice(0, 200).map((x) => String(x)));
           const yes = a.answer === "mine" ? list.filter((e) => !skip.has(pubId(e.id))) : [];
           const no = a.answer === "mine" ? list.filter((e) => skip.has(pubId(e.id))) : list;
-          if (a.answer === "mine" && !yes.length) throw new ActionError("Tick at least one seat that's yours, or answer None of these are me.");
-          const room = Math.max(0, SEAT_CLAIM_DAILY_MAX - claimsToday(s, me.id, nowMs));
-          if (a.answer === "mine" && !room) throw new ActionError(`You can claim ${SEAT_CLAIM_DAILY_MAX} seats in 24 hours. Claim these tomorrow: they wait here for you.`);
-          for (const e of no) {
-            if (!(s.notMine[me.id] ?? []).includes(e.id)) s.notMine[me.id] = [...(s.notMine[me.id] ?? []), e.id];
-            if (s.names) s.names.claims = s.names.claims.filter((c) => !(c.memberId === me.id && c.engagementId === e.id && c.status === "pending"));
-          }
+          if (a.answer === "mine" && !yes.length) throw new ActionError("Check at least one seat, or tap None are mine.");
+          // How each was proven, read before anything changes.
+          const how = new Map(yes.map((e) => [e.id, seatProof(seed, s, g, me.id, e.id)]));
+          for (const e of no) sayNotMine(e.id);
           let claimed = 0;
-          let later = 0;
-          const join = claimNameOf(seed, s, me);
-          for (const e of yes) {
-            const pub = publicName(e, s);
-            if (!pub || !sameName(pub.value, join)) continue;
-            if (claimed >= room) {
-              later++;
-              continue;
+          activating = true;
+          provenFirst = how;
+          try {
+            for (const e of yes) {
+              if (publicName(e, s)) setValue(e, "engagement", "operator", me.name, me);
+              else {
+                // A name from Merlin's own records: the seat is theirs, the record it came from stands.
+                const cur = valueOf(e, s, "operator");
+                if (!cur || cur.memberId) continue;
+                s.values[fkey(e.id, "operator")] = { ...cur, value: me.name, memberId: me.id, at: now, status: "live" };
+                logSeatClaim(s, { memberId: me.id, engagementId: e.id, at: now, how: how.get(e.id) ?? "email" }, nowMs);
+              }
+              // Asked about by name before they were proven: settled by the claim.
+              if (s.names?.claims) s.names.claims = s.names.claims.filter((c) => !(c.memberId === me.id && c.engagementId === e.id && c.status === "pending"));
+              claimed++;
             }
-            // setValue's own claim rules: the name on file is theirs, the claim is logged and counts toward the limit.
-            setValue(e, "engagement", "operator", me.name, me);
-            claimed++;
+          } finally {
+            activating = false;
+            provenFirst = null;
           }
           personIdxs.delete(g);
           const cells = [...yes, ...no].map((e) => changed("engagement", e, "operator"));
-          if (a.answer === "notMine") return { message: "Got it. Those seats aren't yours, so Merlin leaves them for whoever held them.", cells };
-          const plural = (n: number, one: string, many: string) => (n === 1 ? one : `${n.toLocaleString("en-US")} ${many}`);
-          return {
-            message:
-              `${claimed === 1 ? "That seat is" : `${claimed.toLocaleString("en-US")} seats are`} on your profile now. Members see one card for you, with your name the way you chose. Fill in what you know on Your seats.` +
-              (later ? ` You can claim ${SEAT_CLAIM_DAILY_MAX} seats in 24 hours, so ${plural(later, "the last one waits", "more wait")} here for tomorrow.` : "") +
-              (no.length ? ` Merlin left the other ${no.length === 1 ? "one" : no.length.toLocaleString("en-US")} for whoever held ${no.length === 1 ? "it" : "them"}.` : ""),
-            cells,
-          };
+          if (a.answer === "notMine") return { message: "Got it. Those seats aren't yours. Add the ones you held.", cells };
+          return { message: `${claimed === 1 ? "That seat is" : `${claimed.toLocaleString("en-US")} seats are`} on your profile now.`, cells };
+        }
+        case "seatAsk": {
+          // The name alone matches (Me.seatAsk): the code Merlin sent to the address on file, an admin instead, or not them.
+          // Every answer reads the same whether or not an address is on file, and none says a company or a count.
+          const recs = unprovenSeats(seed, s, g, me.id);
+          // Sent by the route before this (lib/seatCode.ts): the answer is the same whatever was on file.
+          if (a.op === "send") return { message: "" };
+          if (a.op !== "code" && a.op !== "admin" && a.op !== "no") throw new ActionError(UNKNOWN_ACTION);
+          if (!recs.length) throw new ActionError("There's nothing to check now. Open Your seats again.");
+          if (a.op === "no") {
+            for (const e of recs.flat()) sayNotMine(e.id);
+            if (s.seatAsk?.[me.id]) delete s.seatAsk[me.id].code;
+            return { message: "Got it. Add the seats you held." };
+          }
+          if (a.op === "admin") {
+            const names = (s.names ??= emptyNames());
+            for (const e of recs.flat()) {
+              // One waiting already, from a link or a tap of theirs, joins the rest: one answer for the person.
+              const has = names.claims.find((c) => c.engagementId === e.id && c.memberId === me.id && c.status === "pending");
+              if (has) has.blind = true;
+              else names.claims.push({ memberId: me.id, engagementId: e.id, at: now, status: "pending", same: true, blind: true });
+            }
+            if (s.seatAsk?.[me.id]) delete s.seatAsk[me.id].code;
+            return { message: "Your seats are being checked. They show here once that is done." };
+          }
+          // Returned, never thrown: a wrong try is counted, so it has to be saved.
+          const row = ((s.seatAsk ??= {})[me.id] ??= {});
+          const typed = String((a as { code?: unknown }).code ?? "").replace(/\D/g, "");
+          if (typed.length !== 6) throw new ActionError("Type the 6 numbers from the email.");
+          row.wrong = (row.wrong ?? []).filter((at) => nowMs - Date.parse(at) < DAY);
+          if (row.wrong.length >= SEAT_CODE_WRONG_DAY) return { message: "That's a lot of tries today. Try again tomorrow, or tap I can't use that email.", seatCode: "stop" };
+          const code = row.code;
+          if (!code || Date.parse(code.exp) <= nowMs || code.tries >= SEAT_CODE_TRIES) return { message: "That code ran out. Send a new one.", seatCode: "new" };
+          const hit = code.live.find((x) => {
+            const h = seatCodeHash(x.salt, typed);
+            return h.length === x.hash.length && timingSafeEqual(Buffer.from(h), Buffer.from(x.hash));
+          });
+          if (!hit) {
+            code.tries++;
+            row.wrong.push(now);
+            return code.tries >= SEAT_CODE_TRIES ? { message: `That's ${SEAT_CODE_TRIES} tries. Send a new code.`, seatCode: "new" } : { message: "That code isn't right. Check the email.", seatCode: "wrong" };
+          }
+          keepProof(s, me.id, hit.seats, "code", now);
+          delete row.code;
+          return { message: "", seatCode: "ok" };
         }
         case "displayName": {
           // Settings, Profile and card: the name the member shows by. Their seats, card and signature take it.
@@ -13006,7 +13395,7 @@ export async function perform(
           // The same on one named from public profiles that nobody claimed: the name is someone else's, and their claim on it (if any) is withdrawn.
           if (e && e.source === SEAT_SCAN && (!valueOf(e, s, "operator") || publicName(e, s))) {
             if (!(s.notMine[me.id] ?? []).includes(e.id)) s.notMine[me.id] = [...(s.notMine[me.id] ?? []), e.id];
-            if (s.names) s.names.claims = s.names.claims.filter((c) => !(c.memberId === me.id && c.engagementId === e.id && c.status === "pending"));
+            if (s.names?.claims) s.names.claims = s.names.claims.filter((c) => !(c.memberId === me.id && c.engagementId === e.id && c.status === "pending"));
             return { message: "Got it. That seat isn't yours, so Merlin leaves it for whoever held it.", id: pubId(e.id) };
           }
           if (!e || !linkedSeat(e.id)) throw new ActionError("That seat isn't linked to you.");
@@ -13610,6 +13999,7 @@ export async function perform(
           const p = personIndex(g, s);
           const gi = p.groupOf.get(link.id);
           const all = gi === undefined ? [link.id] : p.groups[gi].seats;
+          if (opts.pk && linkProven(seed, s, g, link.id, opts.pk, me.id)) proveByLink(link.id);
           const skip = new Set((Array.isArray(a.skip) ? a.skip : []).slice(0, 200).map((x) => String(x)));
           const want = all.filter((id) => !skip.has(pubId(id)));
           if (!want.length) throw new ActionError("Tick at least one seat that's yours, or use This isn't me.");
@@ -13626,8 +14016,12 @@ export async function perform(
           }
           let claimed = 0;
           let waits = 0;
+          /** The link's own seat waits under their own name: whoever sent the link is connected with them now. */
+          let named = false;
           let taken = 0;
+          const how = new Map(want.map((id) => [id, seatProof(seed, s, g, me.id, id)]));
           activating = true;
+          provenFirst = how;
           try {
             for (const id of want) {
               const e = g.engagements.get(id)!;
@@ -13641,15 +14035,17 @@ export async function perform(
                 taken++;
                 continue;
               }
-              if (pub && !sameName(pub.value, claimNameOf(seed, s, me))) {
-                // Someone else's name: an admin checks it first (claimSeat's rule), a few a day.
-                if (nameVerified(s, e.id) || claimsToday(s, me.id, nowMs) >= SEAT_CLAIM_DAILY_MAX) {
+              const same = !!pub && sameName(pub.value, claimNameOf(seed, s, me));
+              if (pub && !(same && how.get(e.id))) {
+                named ||= same && e.id === link.id;
+                // Someone else's name, or theirs with nothing to prove it: an admin checks it first (claimSeat's rule), a few a day.
+                if ((nameVerified(s, e.id) && !same) || claimsToday(s, me.id, nowMs) >= SEAT_CLAIM_DAILY_MAX) {
                   taken++;
                   continue;
                 }
                 if (!pendingClaimers(s, e.id).includes(me.id)) {
                   const names = (s.names ??= emptyNames());
-                  names.claims.push({ memberId: me.id, engagementId: e.id, at: now, status: "pending", ...(via && via.id !== me.id ? { via: via.id } : {}), ...(e.id === link.id ? { link: true as const } : {}) });
+                  names.claims.push({ memberId: me.id, engagementId: e.id, at: now, status: "pending", ...(via && via.id !== me.id ? { via: via.id } : {}), ...(e.id === link.id ? { link: true as const } : {}), ...(same ? { same: true as const } : {}) });
                 }
                 waits++;
                 continue;
@@ -13659,8 +14055,11 @@ export async function perform(
             }
           } finally {
             activating = false;
+            provenFirst = null;
           }
-          if (!claimed && !waits) throw new ActionError("None of these seats can be yours now. Another member holds them.");
+          if (!claimed && !waits && !named) throw new ActionError("None of these seats can be yours now. Another member holds them.");
+          // The ones they unticked: left on file as they were, and never offered to them again.
+          for (const id of all) if (skip.has(pubId(id)) && publicName(g.engagements.get(id), s)) sayNotMine(id);
           // The invite bonus: only someone who joined Merlin now (a joined account, not paid an invite bonus before). It is paid
           // when they finish set-up (payInviteOnSetup): with no invite code, the members who invited them to these seats wait for it.
           const joined = s.members.find((m) => m.id === me.id);
@@ -13678,8 +14077,10 @@ export async function perform(
           let first: string | null = null;
           const firsts: string[] = [];
           const opened: string[] = [];
-          for (const inv of inviters) {
-            const c = connectInvite(s, seed, g, me, inv.engId, inv.by, now);
+          // Before a seat is proven theirs, only with whoever sent this link: the others invited the person on it, and never meet
+          // someone who only shares the name. That conversation is about no seat until then.
+          for (const inv of claimed ? inviters : named ? inviters.filter((i) => i.by === via?.id) : []) {
+            const c = connectInvite(s, seed, g, me, claimed ? inv.engId : link.id, inv.by, now, claimed > 0);
             if (c?.conversationId && !first) first = c.conversationId;
             if (c?.conversationId) opened.push(c.conversationId);
             if (c) firsts.push(c.inviter);
@@ -13696,7 +14097,7 @@ export async function perform(
           const bonus = mine ? ` You got ${REFERRAL_BONUS} credits for joining, and so did whoever invited you.` : bonusWaits ? ` ${INVITE_PAY_RULE}` : "";
           return {
             message:
-              `${claimed ? `${claimed === 1 ? "Your seat is" : `Your ${claimed} seats are`} on your profile now.` : ""}${waits ? ` ${waits === 1 ? "One seat waits" : `${waits} seats wait`} for an admin, because the name on file isn't yours.` : ""}${who}${bonus}`.trim(),
+              `${claimed ? `${claimed === 1 ? "Your seat is" : `Your ${claimed} seats are`} on your profile now.` : ""}${waits ? ` ${waits === 1 ? "One seat waits" : `${waits} seats wait`} for an admin to check.` : ""}${who}${bonus}`.trim(),
             id: recordId(me.id, []),
             ...(first ? { connected: first, connectedAll: opened } : {}),
           };
@@ -13896,7 +14297,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // The time zone a member's browser sent is read for their own day and never leaves.
   // A member's set-up draft (it can name their clients) and their saved proposal blocks and templates are theirs alone too.
   // Remove my name requests (the name and email someone typed, the confirmation links) are worked in Pilot metrics and never leave.
-  const { signins: _signins, signinWaits: _signinWaits, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, setupDrafts: _setupDrafts, p3lib: _p3lib, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { signins: _signins, signinWaits: _signinWaits, seatAsk: _seatAsk, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, setupDrafts: _setupDrafts, p3lib: _p3lib, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,
@@ -14076,6 +14477,7 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   if (s.seatClaims) s.seatClaims = s.seatClaims.filter((x) => x.memberId !== id);
   if (s.pendingSeats) s.pendingSeats = s.pendingSeats.filter((x) => x.memberId !== id);
   if (s.lockedViews) s.lockedViews = s.lockedViews.filter((x) => x.memberId !== id);
+  del(s.seatAsk);
   del(s.firstOpen);
   del(s.visitDays);
   del(s.zones);
@@ -14350,19 +14752,20 @@ export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Dat
  * exactly what the app's note would. `named` false keeps the company's name out (a locked company).
  */
 /** The people on file at each company, indexed once per graph (storyCompanyFor runs for every route a page draws). */
-const contactsIdx = new WeakMap<Graph, Map<string, PersonNode[]>>();
+const contactsIdx = new WeakMap<Graph, { n: number; at: Map<string, PersonNode[]> }>();
 function contactsAt(g: Graph, companyId: string): PersonNode[] {
-  let m = contactsIdx.get(g);
-  if (!m) {
-    m = new Map();
-    for (const p of g.contacts.values()) {
-      const l = m.get(p.companyId);
-      if (l) l.push(p);
-      else m.set(p.companyId, [p]);
+  let ix = contactsIdx.get(g);
+  // An action can add someone to its own graph: indexed again then.
+  if (!ix || ix.n !== g.contacts.size) {
+    ix = { n: g.contacts.size, at: new Map() };
+    for (const c of g.contacts.values()) {
+      const l = ix.at.get(c.companyId);
+      if (l) l.push(c);
+      else ix.at.set(c.companyId, [c]);
     }
-    contactsIdx.set(g, m);
+    contactsIdx.set(g, ix);
   }
-  return m.get(companyId) ?? [];
+  return ix.at.get(companyId) ?? [];
 }
 /** The seats at each company, in the graph's order, indexed once per graph (storyCompanyFor scanned every seat per route). */
 const seatsIdx = new WeakMap<Graph, Map<string, EngNode[]>>();
@@ -14572,7 +14975,7 @@ export const tableInternals = {
   // What every table reads first on a served state (its graph, facts by record, members, fractionals...), worked out in steps and kept.
   prepare: (seed: Seed, s: State): Promise<void> | void => prepare(seed, s),
   // Your network's "Your seat" card: who is already on file at the member's own seat company; the seat a seat guess's Confirm claims.
-  onFileAt, claimableSeats,
+  onFileAt, claimableSeats, claimableFor, claimMailKey, seatOfClaimPath,
   // Messages: the conversations a member sees (a real member never sees a test one).
   conversationShown,
   // Alerts (lib/notify/events.ts) match new open roles the way the weekly email does.
@@ -14607,7 +15010,7 @@ export const tableInternals = {
   // "Hide my name on my seats": who held a seat is never named where it applies.
   holderNameHidden,
   // A member's name as another member sees it (lib/memberName.ts), everywhere a member is named to someone else.
-  memberNameFor, memberNameById, foundMemberOf,
+  memberNameFor, memberNameById,
   // Suggested additions (lib/paths/suggest.ts): Remove my name's mark at a company, and what the member earned today.
   leaderOff: (s: State, companyId: string, name: string) => leaderOff(s, companyId, name), earning,
   // The ideal client that learns (lib/idealClient.ts): what fit reads for a member, their own clients, a company's facts as the criteria read them.
@@ -14620,7 +15023,7 @@ export const tableInternals = {
 
 /** What Fractionals (lib/fractionals.ts) reads: the fractionals on file, and who bought or shows which. */
 // knownCompanies here is the companies the member sees (seenCompanies: what they know, and what their plan opens).
-export const fractionalInternals = { recordId, viewGraph, personIndex, boughtSeat, personShown, invitable, connectOk, connectPath, knownCompanies: seenCompanies, openByStatus, foundOf, stateNow: () => stateCache };
+export const fractionalInternals = { recordId, viewGraph, personIndex, boughtSeat, personShown, invitable, connectOk, connectPath, knownCompanies: seenCompanies, openByStatus, shieldsOf, keptOf, stateNow: () => stateCache };
 
 /* ---------- claim links (/claim/<token>) and Remove my name ---------- */
 
@@ -14685,7 +15088,7 @@ export interface ClaimPage {
 /** Where Merlin found a seat, for the claim page's one line about it: public sources (the seat scan, published work), or a member who added it. */
 export type ClaimFound = "public" | "member";
 const claimFound = (e: EngNode): ClaimFound => (e.source === "Member added" ? "member" : "public");
-export async function claimPage(token: unknown, memberToken: string | null, ref?: unknown): Promise<ClaimPage> {
+export async function claimPage(token: unknown, memberToken: string | null, ref?: unknown, pk?: unknown): Promise<ClaimPage> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, memberToken, s);
   const g = viewGraph(seed, s);
@@ -14711,7 +15114,9 @@ export async function claimPage(token: unknown, memberToken: string | null, ref?
   // A visitor with the link (the seat's holder, in the main) sees it unless it has an open role.
   // While their claim is checked (RN_LANDING), someone who came through the link still sees what the link showed them.
   const waits = status === "waiting" && landingOn() && !!s.names?.claims.some((c) => c.memberId === me?.id && c.engagementId === e.id && c.link);
-  const locked = me && !waits ? identityHidden(g, s, idx, tracks, me, e.companyId) : [...g.engagements.values()].some((x) => x.companyId === e.companyId && hidesCompany(x, s, tracks));
+  // Merlin emailed them this link (linkProven): they are the person on these seats, so each says its company.
+  const sure = linkProven(seed, s, g, e.id, pk);
+  const locked = sure ? false : me && !waits ? identityHidden(g, s, idx, tracks, me, e.companyId) : [...g.engagements.values()].some((x) => x.companyId === e.companyId && hidesCompany(x, s, tracks));
   const mine = status !== "held";
   return {
     ...base,
@@ -14725,7 +15130,7 @@ export async function claimPage(token: unknown, memberToken: string | null, ref?
       named: !!publicName(e, s) || !!seedPublicName(seed, s, e.id),
       found: claimFound(e),
     },
-    ...(status === "open" ? personPage(seed, s, g, e, locked, ref) : {}),
+    ...(status === "open" ? personPage(seed, s, g, e, locked, ref, sure) : {}),
   };
 }
 
@@ -14737,7 +15142,7 @@ function activationSeats(s: State, g: Graph, e: EngNode): EngNode[] {
   return [e, ...open.filter((x) => x.id !== e.id)];
 }
 /** ClaimPage.person, for a fractional with more than one seat to claim. */
-function personPage(seed: Seed, s: State, g: Graph, e: EngNode, locked: boolean, ref: unknown): Pick<ClaimPage, "person"> {
+function personPage(seed: Seed, s: State, g: Graph, e: EngNode, locked: boolean, ref: unknown, sure = false): Pick<ClaimPage, "person"> {
   const seats = activationSeats(s, g, e);
   if (seats.length < 2) return {};
   const idx = memberIndex(seed, s);
@@ -14766,7 +15171,7 @@ function personPage(seed: Seed, s: State, g: Graph, e: EngNode, locked: boolean,
           start: live(x, s, "start"),
           end: end && end !== "Ongoing" ? end : null,
           now: goingNow(status, live(x, s, "start"), end),
-          company: x.id === e.id && !locked ? g.companies.get(x.companyId)?.name ?? null : null,
+          company: (x.id === e.id && !locked) || sure ? g.companies.get(x.companyId)?.name ?? null : null,
           facts: facts(x),
           link: x.id === e.id,
         };
@@ -14794,22 +15199,24 @@ function personPage(seed: Seed, s: State, g: Graph, e: EngNode, locked: boolean,
 export async function activateByToken(
   memberToken: string | null,
   token: unknown,
-  opts: { origin?: string; ref?: unknown; skip?: unknown; show?: boolean } = {},
+  opts: { origin?: string; ref?: unknown; skip?: unknown; show?: boolean; pk?: unknown } = {},
 ): Promise<ActionResult & { conversationId: string | null }> {
   const id = await seatOfToken(token);
   if (!id) throw new ActionError("That claim link didn't work. It may be cut short. Open the whole link from the message.");
   const code = typeof opts.ref === "string" ? opts.ref.trim().slice(0, 40) : "";
   const skip = Array.isArray(opts.skip) ? opts.skip.map((x) => String(x)).slice(0, 200) : [];
-  const out = await perform(memberToken, { type: "activate", engagementId: pubId(id), skip, show: opts.show !== false }, opts.origin, { claimLink: true, ...(code ? { ref: code } : {}) });
+  const out = await perform(memberToken, { type: "activate", engagementId: pubId(id), skip, show: opts.show !== false }, opts.origin, { claimLink: true, ...(code ? { ref: code } : {}), ...(typeof opts.pk === "string" ? { pk: opts.pk } : {}) });
   const carried = out as { connectedAll?: string[] };
   return { ...out, conversationId: carried.connectedAll?.[0] ?? null };
 }
 
 /** The name on a claim link's seat, for joining from Activate your fractional profile (never sent to the page). */
-export async function seatNameForJoin(token: unknown): Promise<string | null> {
+export async function seatNameForJoin(token: unknown, pk?: unknown): Promise<string | null> {
   const id = await seatOfToken(token);
   if (!id) return null;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  // Only through the link Merlin emailed to that person: anyone else's copy of a claim link never learns the name, or joins under it.
+  if (!linkProven(seed, s, viewGraph(seed, s), id, pk)) return null;
   return seedPublicName(seed, s, id);
 }
 
@@ -14840,7 +15247,7 @@ export async function nameOffSeat(token: unknown, seatPubId: unknown): Promise<{
  * claimed it before, or it was on file under their name and they just signed in through the link)
  * has nothing to claim, and the link still connects them, with no bonus: the claim didn't come through it.
  */
-export async function claimByToken(memberToken: string | null, token: unknown, origin?: string, ref?: unknown): Promise<ActionResult & { waiting: boolean }> {
+export async function claimByToken(memberToken: string | null, token: unknown, origin?: string, ref?: unknown, pk?: unknown): Promise<ActionResult & { waiting: boolean }> {
   const id = await seatOfToken(token);
   if (!id) throw new ActionError("That claim link didn't work. It may be cut short. Open the whole link from the message.");
   const code = typeof ref === "string" ? ref.trim().slice(0, 40) : "";
@@ -14863,7 +15270,7 @@ export async function claimByToken(memberToken: string | null, token: unknown, o
       return { message: `This seat is yours already.${connectedNote(link)}`, id: pubId(id), waiting: false };
     }
   }
-  const out = await perform(memberToken, { type: "claimSeat", engagementId: pubId(id) }, origin, { claimLink: true, ...(code ? { ref: code } : {}) });
+  const out = await perform(memberToken, { type: "claimSeat", engagementId: pubId(id) }, origin, { claimLink: true, ...(code ? { ref: code } : {}), ...(typeof pk === "string" ? { pk } : {}) });
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, memberToken, s);
   return { ...out, waiting: !!me && pendingClaimers(s, id).includes(me.id) };
@@ -15796,7 +16203,7 @@ export async function announceJoin(inviteeId: string): Promise<JoinNews | null> 
       j.skip = "gone";
       return null;
     }
-    if ((s.seatInvites ?? []).some((x) => x.by === j.by && x.claimedBy === inviteeId)) {
+    if ((s.seatInvites ?? []).some((x) => x.by === j.by && (x.claimedBy === inviteeId || x.joinedBy === inviteeId))) {
       j.skip = "connect";
       return null;
     }
@@ -15807,9 +16214,9 @@ export async function announceJoin(inviteeId: string): Promise<JoinNews | null> 
   return news;
 }
 
-/** Fractionals has a card for this member that opens by who they are: on Merlin, with a seat of theirs, or a research record that is them (lib/fractionals.ts recordsFor, foundOf). */
+/** Fractionals has a card for this member that opens by who they are: on Merlin, with a seat of theirs, or a record kept on their card (lib/fractionals.ts recordsFor, keptOf). */
 function hasCard(seed: Seed, s: State, g: Graph, idx: MemberIndex, id: string): boolean {
-  return signedIn(s, idx, id) && (personIndex(g, s).groups.some((x) => x.member === id) || [...foundOf(seed, s, g).values()].includes(id));
+  return signedIn(s, idx, id) && (personIndex(g, s).groups.some((x) => x.member === id) || [...keptOf(seed, s, g).values()].includes(id));
 }
 
 /** Me.arrive (RN_LANDING): set-up's last screen, and where an email's new member goes from it. Never someone out of view, blocked either way, or gone. */
@@ -15848,7 +16255,7 @@ function arriveFor(seed: Seed, s: State, g: Graph, idx: MemberIndex, me: Member,
 function claimedSeatsOf(seed: Seed, s: State, g: Graph, idx: MemberIndex, tracks: Tracks, me: Member): Pick<Me, "claimed"> {
   const prof = s.profiles[me.id];
   if (!landingOn() || (prof?.onboarded && !prof.setupLater)) return {};
-  const waits = (s.names?.claims ?? []).filter((c) => c.memberId === me.id && c.status === "pending");
+  const waits = (s.names?.claims ?? []).filter((c) => c.memberId === me.id && c.status === "pending" && !c.blind);
   const mine = (s.seatClaims ?? []).filter((c) => c.memberId === me.id);
   const seen = new Set<string>();
   const out = [...mine, ...waits].sort((a, b) => a.at.localeCompare(b.at)).flatMap((c) => {

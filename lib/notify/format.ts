@@ -92,6 +92,8 @@ const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
 
 // In a file of their own (./inviteWords.ts), so the pages that say them don't load this file's imports.
 export { joinedHeadline, joinedLine, invitedLine, invitedParts } from "./inviteWords";
+/** What someone the member invited did: no company while the seat isn't proven to be theirs. */
+const cameBy = (company: string) => (company ? `claimed their seat at ${company} through your invite` : "joined Merlin through your invite");
 
 /** Links into the app. `base` is the app's address with no trailing slash. */
 export const links = {
@@ -171,7 +173,7 @@ export function alertFor(items: AlertItem[], base: string): Alert | null {
     if (ms.length === 1 && !joins.length) {
       const m = ms[0];
       if (m.about === "invite")
-        return { kind, count: 1, headline: `${m.from} claimed their seat at ${m.company} through your invite`, lines: ["You're connected as referral partners. Your note is the first message, so say hello."], url: links.thread(base, m.conversationId) };
+        return { kind, count: 1, headline: `${m.from} ${cameBy(m.company)}`, lines: ["You're connected as referral partners. Your note is the first message, so say hello."], url: links.thread(base, m.conversationId) };
       const about = m.about === "partners" ? "connecting as referral partners" : m.holder ? `your seat at ${m.company}` : `the seat at ${m.company}`;
       return { kind, count: 1, headline: `${m.from} sent you a message about ${about}`, lines: [`“${m.snippet}”`], url: links.thread(base, m.conversationId) };
     }
@@ -179,7 +181,7 @@ export function alertFor(items: AlertItem[], base: string): Alert | null {
     const room = joins.length ? 2 : 3;
     const latest = ms.slice(-room).reverse();
     const lines = latest.map((m) =>
-      m.about === "invite" ? `${m.from} claimed their seat at ${m.company} through your invite.` : `${m.from}${m.about === "partners" ? "" : `, about ${m.company}`}. “${cut(m.snippet, 80)}”`,
+      m.about === "invite" ? `${m.from} ${cameBy(m.company)}.` : `${m.from}${m.about === "partners" ? "" : `, about ${m.company}`}. “${cut(m.snippet, 80)}”`,
     );
     if (ms.length > room) lines[room - 1] = `${lines[room - 1]} And ${plural(ms.length - room + 1, "more message")}.`;
     if (joins.length) lines.push(joinedNow);
@@ -188,7 +190,7 @@ export function alertFor(items: AlertItem[], base: string): Alert | null {
     const shown = ms.slice(-5).reverse();
     const entries: AlertEntry[] = shown.map((m) =>
       m.about === "invite"
-        ? { title: m.from, text: `Claimed their seat at ${m.company} through your invite`, button: { text: "Reply", url: links.thread(base, m.conversationId) } }
+        ? { title: m.from, text: cameBy(m.company).replace(/^./, (x) => x.toUpperCase()), button: { text: "Reply", url: links.thread(base, m.conversationId) } }
         : {
             title: m.from,
             text: m.about === "partners" ? "About connecting as referral partners" : `About ${m.holder ? "your seat" : "the seat"} at ${m.company}`,
