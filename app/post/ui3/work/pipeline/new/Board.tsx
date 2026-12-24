@@ -281,21 +281,20 @@ export function Closed() {
   );
 }
 
-/** The member's intros, then how a card moves by itself and where to change that. */
+/** The member's intros, then whether Google moves the cards, with the one button that changes it. */
 function Sees({ intros }: { intros: ReactNode }) {
   const { view, c } = useHost();
   const s = view.sees;
-  const reads = [s.gmail && "who wrote back in Gmail", s.calendar && "meetings on your calendar"].filter(Boolean).join(" and ");
+  const on = s.gmail || s.calendar;
   return (
     <>
       {intros && <div className="pn-introlink">{intros}</div>}
-      <p className="pn-sees">
-        {reads ? `Merlin reads ${reads} (never the words) to move your cards.` : "Connect Google and Merlin moves your cards when someone writes back or a meeting is booked."}
-        {s.gmailPro ? <span data-gmail-pro> {GMAIL_PRO_LINE}</span> : null}
-      </p>
-      <button type="button" className="pn-link" onClick={() => c.openPage("settings")}>
-        {reads ? "Change this in Settings" : "Connect Google"}
-      </button>
+      <div className="pn-sees">
+        {s.gmailPro ? <p data-gmail-pro>{GMAIL_PRO_LINE}</p> : <p>{on ? "Google moves your cards for you." : "Google can move your cards for you."}</p>}
+        <button type="button" onClick={() => c.openPage("settings")}>
+          {on ? "Open Settings" : "Connect Google"}
+        </button>
+      </div>
     </>
   );
 }

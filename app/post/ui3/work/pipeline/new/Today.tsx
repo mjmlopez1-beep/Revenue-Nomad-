@@ -10,7 +10,7 @@ import { Mark, nameOf, titleOf, useHost } from "./host";
 
 export function TaskCard({ card }: { card: TodayCard }) {
   const h = useHost();
-  const r = card.rec;
+  const { rec: r, did } = card;
   const open = r ? () => h.go({ k: "deal", id: r.id }) : undefined;
   const o = { recs: card.recs, key: card.key };
   return (
@@ -30,9 +30,11 @@ export function TaskCard({ card }: { card: TodayCard }) {
         )
       }
       side={
-        <button type="button" className="pn-did" aria-label={`${card.did.t}: ${card.title}`} disabled={h.busy(card.key)} onClick={() => h.did(card.did.go, r, o)}>
-          {card.did.t}
-        </button>
+        did && (
+          <button type="button" className="pn-did" aria-label={`${did.t}: ${card.title}`} disabled={h.busy(card.key)} onClick={() => h.did(did.go, r, o)}>
+            {did.t}
+          </button>
+        )
       }
       taps={card.taps.map((t) => ({ t: t.t, go: () => h.tap(t.go, r, o) }))}
     >

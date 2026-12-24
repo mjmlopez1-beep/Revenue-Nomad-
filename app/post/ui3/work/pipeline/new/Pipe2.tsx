@@ -120,8 +120,8 @@ export function Pipe2({ view }: { view: PipelineView }) {
   const day = useMemo(() => dayReader(), []);
   const x = useMemo<Ctx>(() => {
     const via = new Set((plans ?? []).filter((p) => !p.done).map((p) => p.company));
-    return { today, day, way: (co) => recs.get(co)?.wayIn.button ?? null, warm: (co) => via.has(co) || ["know", "intro"].includes(recs.get(co)?.wayIn.kind ?? "") };
-  }, [today, day, recs, plans]);
+    return { today, day, money, way: (co) => recs.get(co)?.wayIn.button ?? null, warm: (co) => via.has(co) || ["know", "intro"].includes(recs.get(co)?.wayIn.kind ?? "") };
+  }, [today, day, recs, plans, money]);
   const cards = useMemo(() => {
     const list = todayCards(deals, x);
     return each ? list.flatMap((k) => (k.step === "group" ? movedCards(deals, x) : [k])) : list;

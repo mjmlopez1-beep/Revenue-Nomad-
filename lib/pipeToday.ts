@@ -15,9 +15,9 @@
  * Pure: no I/O, relative imports only, safe in the browser.
  */
 import { callOf, dayNear, daysFrom, dealNext, factsOf, monthLong, onDay, stepCard, timeWords, type NextFacts, type NextKey } from "./dealNext";
-import { isMonth, monthOf, monthsApart, plusDays, plusMonths, sameDay, type MoneyDeal } from "./money";
+import { dealMonths, isMonth, monthOf, monthsApart, plusDays, plusMonths, sameDay, type MoneyDeal } from "./money";
 import { memberTimeZone } from "./localDay";
-import { CALL_WORDS, LOST_WORDS, MAIN_PERSON, OPEN_STAGES, STAGE_WORDS, isOpen, noteKey, shortDay, startNow, type DealFace, type PipelineRec, type Stage } from "./pipeline";
+import { CALL_WORDS, LOST_WORDS, MAIN_PERSON, OPEN_STAGES, STAGE_WORDS, inDoubt, isOpen, noteKey, shortDay, startNow, type DealFace, type PipelineRec, type Stage } from "./pipeline";
 
 /** The member's own calendar day of a moment (ISO). One formatter for the whole list: a new one for every date of 500 deals takes a second. */
 export function dayReader(tz: string = memberTimeZone()): (iso: string) => string {
@@ -50,6 +50,8 @@ export interface Ctx {
   way?: (company: string) => string | null;
   /** Someone the member knows can open the door there: suggested first. */
   warm?: (company: string) => boolean;
+  /** The Money page is on too: a card may say what is out of its Best case. */
+  money?: boolean;
 }
 
 /** What a tap does. The page knows how; this file knows which. */
@@ -101,7 +103,8 @@ export interface TodayCard {
   title: string;
   line?: string;
   taps: Tap[];
-  did: { t: string; go: DidGo };
+  /** Null on a card about a month that passed: its own buttons are the answers, "They signed" first. */
+  did: { t: string; go: DidGo } | null;
 }
 
 export const ALREADY = "Already did it";
@@ -142,15 +145,20 @@ export function priceOf(r: Pick<PipelineRec, "stage" | "value" | "once" | "won">
   if (r.once) return `${dollars(r.once)} once`;
   return r.value ? dollars(r.value) : null;
 }
-/** Where a moved proposal runs now: "$12,000 a month now runs March to August." Null with no price. */
+/** Where a moved proposal runs now: "$12,000 a month, March to August." Null with no price. */
 export function runsWords(r: PipelineRec, today: string): string | null {
   const s = startNow(r, today);
   if (!s) return null;
   const from = monthLong(s.start, today);
-  if (r.once) return `${dollars(r.once)} now counts in ${from}.`;
+  if (r.once) return `${dollars(r.once)} once, in ${from}.`;
   if (!r.value) return null;
-  if (!r.months) return `${dollars(r.value)} a month now starts in ${from}.`;
-  return r.months === 1 ? `${dollars(r.value)} now runs in ${from}.` : `${dollars(r.value)} a month now runs ${from} to ${monthLong(plusMonths(s.start, r.months - 1), today)}.`;
+  if (!r.months) return `${dollars(r.value)} a month, from ${from}.`;
+  return r.months === 1 ? `${dollars(r.value)}, for ${from}.` : `${dollars(r.value)} a month, ${from} to ${monthLong(plusMonths(s.start, r.months - 1), today)}.`;
+}
+/** "$72,000 is out of Best case until you answer.": what deals in doubt would add to it. Null when that is nothing (no price, or one paid once: those are never in it). */
+function outWords(recs: readonly PipelineRec[], x: Ctx): string | null {
+  const out = recs.reduce((n, r) => n + (inDoubt(r, x.today) && !r.once ? (addsToBest(r.value ?? null, r.months ?? null, r.start ?? null, x.today) ?? 0) : 0), 0);
+  return x.money && out > 0 ? `${dollars(out)} is out of Best case until you answer.` : null;
 }
 
 /* ---------- Today ---------- */
@@ -161,6 +169,8 @@ const SIGNED_TAPS: Tap[] = [
   { t: "Change month", go: "month" },
   { t: "Deal is lost", go: "lose" },
 ];
+/** The month passed a second time: is there still a deal? */
+const REAL_TAPS: Tap[] = [{ t: "Still real", go: "keep" }, SIGNED_TAPS[0], SIGNED_TAPS[2], SIGNED_TAPS[3]];
 /** Which button starts a step, by what the step is. */
 const GOES: Partial<Record<NextKey, TapGo>> = { first: "first", answer: "read", yes: "first", sign: "paper", call: "open", log: "log", signed: "signed", moved: "signed", seat: "win", client: "open", closed: "reopen" };
 const card = (r: PipelineRec | null, o: Omit<TodayCard, "key" | "rec">): TodayCard => ({ key: `${o.step}:${r?.id ?? (o.recs ?? []).map((d) => d.id).join(",")}`, rec: r, ...o });
@@ -170,19 +180,18 @@ const slipped = (r: PipelineRec, today: string) => (r.stage === "proposal" && r.
 function movedCard(r: PipelineRec, x: Ctx): TodayCard {
   // The month counts even while a call is still ahead: the forecast moved, whatever comes next.
   const f = { ...facts(r, x), call: null };
-  const times = f.slipped!.times;
-  const line = runsWords(r, x.today);
-  const again = times > 1;
+  const again = inDoubt(r, x.today);
+  const line = outWords([r], x) ?? runsWords(r, x.today);
   return card(r, {
     rank: 3,
     order: 10_000 + r.monthly / 1000,
     step: "moved",
-    label: again ? `Moved ${times} times` : `Not signed in ${monthLong(r.start!, x.today)}`,
+    label: again ? `Moved ${f.slipped!.times} times` : `Not signed in ${monthLong(r.start!, x.today)}`,
     tone: "hot",
     title: again ? `Is the ${r.name ?? "locked company"} deal still real?` : stepCard(f, r.name).title,
     ...(line ? { line } : {}),
-    taps: SIGNED_TAPS,
-    did: again ? { t: "Still real", go: "keep" } : { t: ALREADY, go: "step" },
+    taps: again ? REAL_TAPS : SIGNED_TAPS,
+    did: null,
   });
 }
 
@@ -310,6 +319,7 @@ function groupOf(cards: TodayCard[], x: Ctx): TodayCard {
   const monthly = recs.reduce((n, r) => n + (r.once ? 0 : r.value ?? 0), 0);
   const once = recs.reduce((n, r) => n + (r.once ?? 0), 0);
   const sum = [monthly ? `${dollars(monthly)} a month` : "", once ? `${dollars(once)} once` : ""].filter(Boolean).join(" and ");
+  const line = outWords(recs, x) ?? (sum ? `Together they are ${sum}.` : null);
   const was = [...new Set(cards.map((c) => c.label))];
   return card(null, {
     rank: 3,
@@ -319,12 +329,12 @@ function groupOf(cards: TodayCard[], x: Ctx): TodayCard {
     label: was.length === 1 && !/^Moved/.test(was[0]) ? was[0] : "Not signed yet",
     tone: "hot",
     title: `${count(recs.length, "deal")} moved to ${month}.`,
-    ...(sum ? { line: `Together they are ${sum}.` } : {}),
+    ...(line ? { line } : {}),
     taps: [
       { t: "Go one by one", go: "each" },
       { t: `Keep in ${month}`, go: "keep" },
     ],
-    did: { t: ALREADY, go: "keep" },
+    did: null,
   });
 }
 
@@ -527,7 +537,7 @@ export function dealCard(r: PipelineRec, x: Ctx): DealCard {
   const call = callOf(r, today);
   if (slipped(r, today) && key !== "sign" && call?.day !== today) {
     const c = movedCard(r, x);
-    return { label: c.label, tone: "hot", title: c.did.go === "keep" ? "Is this deal still real?" : stepCard({ ...f, call: null }, r.name, { own: true }).title, ...(c.line ? { line: c.line } : {}), taps: c.taps, did: c.did };
+    return { label: c.label, tone: "hot", title: inDoubt(r, today) ? "Is this deal still real?" : stepCard({ ...f, call: null }, r.name, { own: true }).title, ...(c.line ? { line: c.line } : {}), taps: c.taps, did: c.did };
   }
   // The day it is for: the member's reminder, or the deal's own. Said only while it is ahead.
   const ahead = r.due && r.due > today && key !== "call" ? onDay(r.due, today) : null;
@@ -635,23 +645,45 @@ export function startMonths(today: string, signed = false): { near: MonthChoice[
   const all = Array.from({ length: MONTHS_AHEAD + 1 + (signed ? MONTHS_BACK : 0) }, (_, i) => plusMonths(now, i - (signed ? MONTHS_BACK : 0)));
   return { near: near.map(say), other: all.filter((m) => !near.includes(m)).map((m) => ({ k: m, t: monthLong(m) })) };
 }
-/** What a proposal comes to in all: the price for its months, or the price paid once. Null while it is ongoing, or not known yet. */
-export const proposalTotal = (amount: number | null, once: boolean, months: number | null): number | null => (!amount ? null : once ? amount : months ? amount * months : null);
+/** What a proposal comes to in all: the price for its months. Null while it is ongoing, or not known yet. */
+export const proposalTotal = (amount: number | null, months: number | null): number | null => (amount && months ? amount * months : null);
+
+/** A price as it is typed, with its commas: "9000" is "9,000" and "$12000" is "12,000"; "9.5k" stays. What isn't one number is left alone. */
+export function typedDollars(raw: string): string {
+  const t = raw.replace(/^\s*\$?\s*/, "");
+  const m = /^(\d[\d,]*)(\.\d*)?(\D*)$/.exec(t);
+  return m ? `${m[1].replace(/,/g, "").replace(/\B(?=(?:\d{3})+$)/g, ",")}${m[2] ?? ""}${m[3]}` : t;
+}
+/** Where the caret stands once the commas are in: behind the same digit as before. */
+export function typedCaret(next: string, raw: string, at: number): number {
+  let left = raw.slice(0, at).replace(/[$,\s]/g, "").length;
+  if (at >= raw.length) return next.length;
+  let i = 0;
+  for (; i < next.length && left > 0; i++) if (!/[$,\s]/.test(next[i])) left--;
+  return i;
+}
 
 /* ---------- money ---------- */
 
+/** What a price a month adds to Best case: its months among the twelve from this one, as the money engine counts them (a project paid once is in neither total). Null with no price or no start month. */
+export function addsToBest(amount: number | null, months: number | null, start: string | null, today: string): number | null {
+  if (!amount || !start) return null;
+  const year = Array.from({ length: 12 }, (_, i) => plusMonths(monthOf(today), i));
+  const { cells } = dealMonths({ id: "", name: "", cents: Math.round(amount * 100), start, ...(months ? { months } : {}) }, today, year);
+  return cells.reduce((n, c) => n + c.cents, 0) / 100;
+}
 /** A proposal as the money engine counts it (lib/money.ts). Cents 0 while the price or the start month is missing: it is named as not counted. Null at every other stage. */
 export function moneyDealOf(r: PipelineRec, today: string): MoneyDeal | null {
   if (r.stage !== "proposal") return null;
   const price = r.once ?? r.value ?? 0;
   return { id: r.id, name: r.name ?? "Locked company", cents: r.start ? Math.round(price * 100) : 0, start: r.start ?? monthOf(today), ...(r.once ? { once: true } : {}), ...(r.months ? { months: r.months } : {}), ...(r.moved ? { moved: r.moved } : {}) };
 }
-/** The proposals nothing counts yet, and what to say: "1 proposal isn't counted." with "Add a price". Null when every one counts. */
+/** The proposals nothing counts yet, and what to say: "1 proposal isn't counted yet." with "Add a price". Null when every one counts. */
 export function uncountedOf(entries: readonly PipelineRec[], today: string): { recs: PipelineRec[]; text: string; button: string } | null {
   const recs = entries.filter((r) => {
     const d = moneyDealOf(r, today);
     return !!d && !(d.cents > 0);
   });
   if (!recs.length) return null;
-  return { recs, text: recs.length === 1 ? "1 proposal isn't counted." : `${count(recs.length, "proposal")} aren't counted.`, button: recs.some((r) => !r.once && !r.value) ? "Add a price" : "Add a start month" };
+  return { recs, text: recs.length === 1 ? "1 proposal isn't counted yet." : `${count(recs.length, "proposal")} aren't counted yet.`, button: recs.some((r) => !r.once && !r.value) ? "Add a price" : "Add a start month" };
 }

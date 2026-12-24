@@ -7,7 +7,8 @@
  *
  * Money's tab is drawn with them too, so nothing here knows a deal.
  */
-import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { typedCaret, typedDollars } from "@/lib/pipeToday";
 import { openBackEntry } from "../../../../../ui/layer";
 import { useLayer } from "../../../../ui";
 import { WIc } from "../../icons";
@@ -108,6 +109,41 @@ export function Seg<K extends string>({ items, on, set, label }: { items: Choice
           {x.t}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** Dollars, with their commas as they are typed ("9000" reads "9,000") and the caret where it was. "9k" and "9.5k" stay as typed. */
+export function DollarsIn({ value, set, label, placeholder = "9,000" }: { value: string; set: (v: string) => void; label: string; placeholder?: string }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const caret = useRef<number | null>(null);
+  const place = () => {
+    const at = caret.current;
+    caret.current = null;
+    if (at !== null && document.activeElement === ref.current) ref.current?.setSelectionRange(at, at);
+  };
+  useLayoutEffect(place);
+  return (
+    <div className="pn-money">
+      <span aria-hidden="true">$</span>
+      <input
+        ref={ref}
+        className="pn-in"
+        inputMode="decimal"
+        autoComplete="off"
+        aria-label={label}
+        placeholder={placeholder}
+        maxLength={24}
+        value={value}
+        onChange={(e) => {
+          const raw = e.target.value;
+          const next = typedDollars(raw);
+          caret.current = typedCaret(next, raw, e.target.selectionStart ?? raw.length);
+          // Only a comma was typed or taken: nothing is drawn again, and the caret still has its place.
+          if (next === value) queueMicrotask(place);
+          set(next);
+        }}
+      />
     </div>
   );
 }

@@ -6,7 +6,7 @@
  * deal. One sheet stays up while its question changes, so closing one never closes the next.
  */
 import { useState, type ReactNode } from "react";
-import { boardLine, dollars, oldTargets, proposalTotal, startMonths, toStart, uncountedOf, dealCard } from "@/lib/pipeToday";
+import { addsToBest, boardLine, dollars, oldTargets, proposalTotal, startMonths, toStart, uncountedOf, dealCard } from "@/lib/pipeToday";
 import { monthLong } from "@/lib/dealNext";
 import { OPEN_STAGES, PIPELINE_LIMITS, STAGE_WORDS, cleanValue, isOpen, noteKey, pitchesFor, startNow, type PipelineRec, type Stage } from "@/lib/pipeline";
 import { useToast } from "../../../../../ui/shared";
@@ -17,7 +17,7 @@ import { openContract } from "../../../../contracts/open";
 import { SharePodButton } from "../../../../pods/SharePod";
 import { proposalFor } from "../../../../WriteProposal";
 import { openDealPaper } from "../../../dealPaper";
-import { Big, Bottom, Choices, Say, Seg, TickRow, useMore } from "./kit";
+import { Big, Bottom, Choices, DollarsIn, Say, Seg, TickRow, useMore } from "./kit";
 import { Mark, nameOf, titleOf, useHost, type Host, type Sh } from "./host";
 import { useForm } from "./Ask";
 
@@ -77,14 +77,11 @@ const dayLong = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Numbe
 
 /* ---------- what was proposed ---------- */
 
-/** The price as the member types it ("9000", "$9,000", "9k") and whether it is paid each month or once. */
+/** The price ("9000", "$9,000", "9k") and whether it is paid each month or once. */
 function Money({ amount, set, once, setOnce, label }: { amount: string; set: (v: string) => void; once: boolean; setOnce: (v: boolean) => void; label: string }) {
   return (
     <div className="pn-two">
-      <div className="pn-money">
-        <span aria-hidden="true">$</span>
-        <input className="pn-in" inputMode="decimal" autoComplete="off" aria-label={label} placeholder="9,000" value={amount} onChange={(e) => set(e.target.value)} />
-      </div>
+      <DollarsIn label={label} value={amount} set={set} />
       <Seg
         label="Paid each month, or once"
         items={[
@@ -135,22 +132,20 @@ const LENGTHS = [
   { k: 0, t: "Ongoing" },
 ];
 function Terms({ r, move }: { r: PipelineRec; move: boolean }) {
-  const { h, err, setErr, busy, run } = useForm();
-  const { today } = h.x;
+  const { today } = useHost().x;
   const [amount, setAmount] = useState(typed(r.once ?? r.value));
   const [once, setOnce] = useState(!!r.once);
   const [start, setStart] = useState<string | null>(startNow(r, today)?.start ?? null);
   // A deal with a start month and no length runs on; one with neither has not been asked.
   const [months, setMonths] = useState<number | null>(r.months ?? (r.start && !r.once ? 0 : null));
-  const total = proposalTotal(amountIn(amount), once, months || null);
+  const has = !!amount.trim();
+  const { h, err, busy, run, lacks } = useForm([amount, once, start, months], [!has && "Type the price first.", !start && "Pick the month work starts.", !once && months === null && "Pick how long it runs."]);
+  const price = amountIn(amount);
+  // A price paid once adds up to itself, and is not in Best case: nothing to say.
+  const total = once ? null : h.money && months !== null ? addsToBest(price, months, start, today) : proposalTotal(price, months);
   const own = months && !LENGTHS.some((l) => l.k === months) ? [{ k: months, t: `${months} months` }] : [];
   const save = async (skip: boolean) => {
-    const has = !!amount.trim();
-    if (!skip) {
-      if (!has) return setErr("Type the price first.");
-      if (!start) return setErr("Pick the month work starts.");
-      if (!once && months === null) return setErr("Pick how long it runs.");
-    }
+    if (!skip && lacks()) return;
     // "Skip for now" still keeps what was typed.
     const said = { ...(has ? { amount, per: once ? ("once" as const) : ("month" as const) } : {}), ...(start ? { start } : {}), ...(!once && months !== null ? { months: months || null } : {}) };
     if (skip && !move) return h.sheet(null);
@@ -185,11 +180,11 @@ function Terms({ r, move }: { r: PipelineRec; move: boolean }) {
 }
 
 function Signed({ r }: { r: PipelineRec }) {
-  const { h, err, setErr, busy, run } = useForm();
-  const { today } = h.x;
+  const { today } = useHost().x;
   const [start, setStart] = useState<string | null>(startNow(r, today)?.start ?? today.slice(0, 7));
+  const { h, err, busy, run, lacks } = useForm([start], [!start && "Pick the month work starts."]);
   const save = async () => {
-    if (!start) return setErr("Pick the month work starts.");
+    if (lacks() || !start) return;
     if (!(await run({ type: "pipeline.signed", id: r.id, start }))) return;
     h.sheet(null);
     h.won(r.id);
@@ -206,11 +201,11 @@ function Signed({ r }: { r: PipelineRec }) {
 }
 
 function Month({ r }: { r: PipelineRec }) {
-  const { h, err, setErr, busy, run } = useForm();
-  const { today } = h.x;
+  const { today } = useHost().x;
   const [start, setStart] = useState<string | null>(startNow(r, today)?.start ?? null);
+  const { h, err, busy, run, lacks } = useForm([start], [!start && "Pick the month work starts."]);
   const save = async () => {
-    if (!start) return setErr("Pick the month work starts.");
+    if (lacks() || !start) return;
     if (await run({ type: "pipeline.terms", id: r.id, start })) h.sheet(null);
   };
   return (
@@ -225,12 +220,12 @@ function Month({ r }: { r: PipelineRec }) {
 }
 
 function Price({ r }: { r: PipelineRec }) {
-  const { h, err, setErr, busy, run } = useForm();
   const [amount, setAmount] = useState(typed(r.once ?? r.value));
   const [once, setOnce] = useState(!!r.once);
+  const { h, err, busy, run, lacks } = useForm([amount, once], [!amount.trim() && "Type the price first."]);
   const hint = benchHint(h.c.view.benchmarks, h.c.me.function ?? null, h.c.byId.get(r.company));
   const save = async (off = false) => {
-    if (!off && !amount.trim()) return setErr("Type the price first.");
+    if (!off && lacks()) return;
     if (await run({ type: "pipeline.terms", id: r.id, amount: off ? null : amount, per: once ? "once" : "month" })) h.sheet(null);
   };
   return (
@@ -259,13 +254,13 @@ function Price({ r }: { r: PipelineRec }) {
 }
 
 function Seat({ r }: { r: PipelineRec }) {
-  const { h, err, setErr, busy, run } = useForm();
-  const list = pitchesFor(h.c.me.function);
+  const list = pitchesFor(useHost().c.me.function);
   const [own, setOwn] = useState(r.pitch && !list.includes(r.pitch) ? r.pitch : "");
   const [on, setOn] = useState<string | null>(r.pitch && list.includes(r.pitch) ? r.pitch : null);
+  const pitch = on ?? own.trim();
+  const { h, err, busy, run, lacks } = useForm([pitch], [!pitch && "Pick a seat, or type yours."]);
   const save = async () => {
-    const pitch = on ?? own.trim();
-    if (!pitch) return setErr("Pick a seat, or type yours.");
+    if (lacks()) return;
     if (await run({ type: "pipeline.value", id: r.id, pitch } as never)) h.sheet(null);
   };
   return (
@@ -286,10 +281,10 @@ function Seat({ r }: { r: PipelineRec }) {
 }
 
 function Note({ r, note, text: had }: { r: PipelineRec; note: string | null; text: string }) {
-  const { h, err, setErr, busy, run } = useForm();
   const [text, setText] = useState(had);
+  const { h, err, busy, run, lacks } = useForm([text], [!text.trim() && "Write a note first."]);
   const save = async () => {
-    if (!text.trim()) return setErr("Write a note first.");
+    if (lacks()) return;
     if (note !== null && text.trim() === had.trim()) return h.sheet(null);
     if (await run(note === null ? { type: "pipeline.note", id: r.id, text } : { type: "pipeline.noteSet", id: r.id, note, text })) h.sheet(null);
   };
@@ -354,13 +349,13 @@ function Yes({ r }: { r: PipelineRec }) {
 /* ---------- lists to tick ---------- */
 
 function Clear() {
-  const { h, err, setErr, busy, run } = useForm();
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
+  const { h, err, busy, run } = useForm([[...off]]);
   // The list as it was when the sheet opened: a refresh never ticks another one.
   const [list] = useState(() => oldTargets(h.deals, h.x));
-  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const { shown, left, more } = useMore(list, 8);
   const on = list.filter((r) => !off.has(r.id));
-  const tap = (id: string) => (setErr(null), setOff((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id]))));
+  const tap = (id: string) => setOff((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id])));
   return (
     <>
       <ul className="pn-ticks">
@@ -383,9 +378,9 @@ function Clear() {
 }
 
 function Wrote() {
-  const { h, err, busy, run } = useForm();
-  const [list] = useState(() => toStart(h.deals, h.x));
   const [on, setOn] = useState<ReadonlySet<string>>(new Set());
+  const { h, err, busy, run } = useForm([[...on]]);
+  const [list] = useState(() => toStart(h.deals, h.x));
   const { shown, left, more } = useMore(list, 8);
   const tap = (id: string) => setOn((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id])));
   return (
