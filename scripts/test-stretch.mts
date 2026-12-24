@@ -1,6 +1,6 @@
 /**
  * No stretch of the server's thread over 200 ms inside Crystal Ball's whole-table passes in steps (scripts/bench-stretch.mts):
- * a 20,000-company world shaped like production's table, under the heap cap the Dockerfile gives the web process.
+ * a 20,000-company world shaped like production's table, under a heap cap of 1,024 MB.
  * Made-up world, in a child process, no server, no real data.
  *
  * Also: the slow log names a long stretch by its pass and step and never a value; the garbage collector's time is counted;
@@ -9,7 +9,6 @@
  *   npx tsx scripts/test-stretch.mts
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -23,9 +22,8 @@ const ok = (cond: unknown, name: string, more = "") => {
   }
 };
 
-// 1. The Dockerfile's heap cap for the web process (the check runs under it).
-const docker = readFileSync(path.join(ROOT, "Dockerfile"), "utf8");
-const cap = Number(/max-old-space-size=(\d+)/.exec(docker)?.[1] ?? 1024);
+// 1. The heap's cap the check runs under: the web process's own is twice this at least (scripts/start.mjs webMb).
+const cap = 1024;
 
 // 2. The runner: the same answer as at once, and stretches counted by name and step.
 {
@@ -172,7 +170,7 @@ const cap = Number(/max-old-space-size=(\d+)/.exec(docker)?.[1] ?? 1024);
 }
 
 // 5. A 20,000-company world shaped like production's (leaders, departures, arrivals, investor portfolios, the career
-// feeds, people moves on), under the Dockerfile's cap: no stretch and no hold over 200 ms.
+// feeds, people moves on), under that cap: no stretch and no hold over 200 ms.
 {
   const run = () =>
     spawnSync(process.execPath, ["--import", "tsx", "scripts/bench-stretch.mts", "--companies", "20000", "--check"], {

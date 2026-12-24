@@ -412,18 +412,38 @@ check("RN_KEEP_PASSES=off reads nothing", start("start", { RN_KEEP_PASSES: "off"
   // The start command (scripts/start.mjs): what is set wins, the rest is added, and an off switch.
   const app = path.join(kits, "app.mjs");
   writeFileSync(app, `console.log("APP " + JSON.stringify([process.env.RN_ROLE, process.env.NODE_OPTIONS, process.env.NODE_COMPILE_CACHE || ""])); setTimeout(() => {}, process.env.RN_ROLE === "web" ? 1500 : 60000);`);
-  const run = (env: Record<string, string>) => {
-    const { NODE_OPTIONS: _n, NODE_COMPILE_CACHE: _c, RN_WORKER_NODE_OPTIONS: _w, ...rest } = process.env;
-    const r = spawnSync(process.execPath, ["scripts/start.mjs"], { env: { ...rest, RN_SERVER_CMD: `${process.execPath} ${app}`, RN_DATA_DIR: dir, ...env }, encoding: "utf8", timeout: 20_000 });
+  let said = "";
+  /** `has`: what the container may use and what the machine has, in GB (0: the container has no limit of its own). */
+  const run = (env: Record<string, string>, has?: [container: number, machine: number]) => {
+    const { NODE_OPTIONS: _n, NODE_COMPILE_CACHE: _c, RN_WORKER_NODE_OPTIONS: _w, RN_NODE_TUNE: _t, PORT: _p, ...rest } = process.env;
+    const pretend = has ? ["--import", `data:text/javascript,${encodeURIComponent(`import os from "node:os"; process.constrainedMemory = () => ${has[0] * 2 ** 30}; os.totalmem = () => ${has[1] * 2 ** 30};`)}`] : [];
+    const r = spawnSync(process.execPath, [...pretend, "scripts/start.mjs"], { env: { ...rest, RN_SERVER_CMD: `${process.execPath} ${app}`, RN_DATA_DIR: dir, ...env }, encoding: "utf8", timeout: 20_000 });
+    said = (r.stdout ?? "").split("\n").filter((l) => l.startsWith("start: ") && !l.includes("the web process stopped")).join("\n");
     return Object.fromEntries([...(r.stdout ?? "").matchAll(/^APP (.*)$/gm)].map((m) => ((x) => [x[0], x.slice(1)])(JSON.parse(m[1])))) as Record<string, string[]>;
   };
   const a = run({ NODE_OPTIONS: "--max-old-space-size=3000" });
   check("the web process keeps its own NODE_OPTIONS, with the semi-space added; the worker has 2048 MB", a.web?.[0] === "--max-old-space-size=3000 --max-semi-space-size=64" && a.worker?.[0] === "--max-old-space-size=2048", a);
   check("both keep their compiled code in kept/code", a.web?.[1] === path.join(dir, "kept", "code") && a.worker?.[1] === a.web?.[1], a);
   const b = run({ NODE_OPTIONS: "--max_semi_space_size=32", RN_WORKER_NODE_OPTIONS: "--max-old-space-size=900", RN_CODE_CACHE: "off" });
-  check("what is set already wins", b.web?.[0] === "--max_semi_space_size=32" && b.worker?.[0] === "--max-old-space-size=900" && !b.web?.[1], b);
+  // The cap of the web process's memory is added since Dec 24, 2026: the options set here name none.
+  check("what is set already wins", /^--max_semi_space_size=32 --max-old-space-size=\d+$/.test(b.web?.[0] ?? "") && b.worker?.[0] === "--max-old-space-size=900" && !b.web?.[1], b);
   const c = run({ NODE_OPTIONS: "--max-old-space-size=3000", RN_NODE_TUNE: "off" });
   check("RN_NODE_TUNE=off adds nothing", c.web?.[0] === "--max-old-space-size=3000" && c.worker?.[0] === "--max-old-space-size=768", c);
+  // How much the web process may hold: 40% of what the container may use, from 2 to 8 GB, unless a cap above 1,024 MB is set.
+  const cap = (x: Record<string, string[]>) => Number(/--max-old-space-size=(\d+)/.exec(x.web?.[0] ?? "")?.[1] ?? 0);
+  const none: [string, [number, number], number][] = [["a small container", [1, 64], 2048], ["one of 10 GB", [10, 64], 4096], ["one of 48 GB", [48, 64], 8192], ["no limit of its own, on a machine of 15 GB", [0, 15], 6144]];
+  for (const [what, has, want] of none) {
+    const x = run({ PORT: "8080" }, has);
+    check(`nothing set, ${what}: the web process may hold ${want} MB, and the first line says so`, cap(x) === want && said === `start: web on port 8080 (may hold ${want} MB), worker on 127.0.0.1:3101 (2048 MB)`, [x, said]);
+  }
+  const small = run({ NODE_OPTIONS: "--max-old-space-size=1024 --no-deprecation" }, [10, 64]);
+  check("1024 set by hand is too little: it is raised, the rest is kept, and the log says it", small.web?.[0] === "--no-deprecation --max-old-space-size=4096 --max-semi-space-size=64" && /may hold 4096 MB.*\n.*asked for 1024 MB/.test(said), [small, said]);
+  const large = run({ NODE_OPTIONS: "--max_old_space_size=8192" }, [10, 64]);
+  check("8192 set by hand wins", large.web?.[0] === "--max_old_space_size=8192 --max-semi-space-size=64" && said === "start: web on port 3000 (may hold 8192 MB), worker on 127.0.0.1:3101 (2048 MB)", [large, said]);
+  const off = run({ RN_NODE_TUNE: "off" }, [10, 64]);
+  check("RN_NODE_TUNE=off, nothing set: nothing is added, and the line says so", off.web?.[0] === "" && said === "start: web on port 3000 (may hold what Node allows), worker on 127.0.0.1:3101 (768 MB)", [off, said]);
+  const offSmall = run({ RN_NODE_TUNE: "off", NODE_OPTIONS: "--max-old-space-size=1024" }, [10, 64]);
+  check("RN_NODE_TUNE=off, 1024 set: it stays", offSmall.web?.[0] === "--max-old-space-size=1024" && /may hold 1024 MB/.test(said) && !/asked for/.test(said), [offSmall, said]);
 }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
