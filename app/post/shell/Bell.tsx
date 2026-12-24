@@ -66,7 +66,7 @@ const kept: { v: CloseInboxView | null; mine: InboxView | null; vIn: boolean; mi
 
 /** Where an inbox line opens, from its in-app address: a company's record, or a page. */
 function goHref(href: string, ui: { openCompany: (id: string) => void; openPage: (p: never) => void; me?: { ui2?: boolean; ui3?: boolean } } | null, go: { hiring: () => void; radar: () => void; messages: () => void; alerts: () => void }) {
-  // Home itself: someone wants to connect (lib/grow.ts connectAct).
+  // Home itself.
   if (href === "/" && ui) return ui.openPage("today" as never);
   const q = new URLSearchParams(href.startsWith("/?") ? href.slice(2) : "");
   const c = q.get("c");
@@ -75,13 +75,13 @@ function goHref(href: string, ui: { openCompany: (id: string) => void; openPage:
   const p = q.get("p");
   if (p === "radar" || q.get("sig")) return go.radar();
   if (p === "messages") return go.messages();
-  if (p === "alerts" || p === "workflows" || !p || !ui) return go.alerts();
-  if (p === "peers") {
+  if (p === "peers" && ui) {
     // A request to connect opens the Connected list; a referral or a team opens Referrals.
     const [team, lead] = [q.get("team"), q.get("lead")];
     openPeersAt(q.get("conn") ? { view: "connected" } : team ? { team } : lead ? { lead } : null);
     if (team || lead) return ui.openPage(referralsPage(ui.me) as never);
   }
+  if (p === "alerts" || p === "workflows" || !p || !ui) return go.alerts();
   ui.openPage(p as never);
 }
 
