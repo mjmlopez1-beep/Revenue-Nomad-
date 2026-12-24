@@ -221,12 +221,12 @@ function Logo({ r, i, s }: { r: LookingRow; i: CoInfo | null; s: number }) {
   );
 }
 const nameOf = (r: LookingRow, i: CoInfo | null) => (r.locked ? (i ? coTitle(i) : "A locked company") : (r.name ?? r.website ?? "This company"));
-/** What the company is: its industry and size, its place, each a line. */
+/** What the company is: its industry, its size, its place. */
 function factsOf(r: LookingRow, i: CoInfo | null): string[] {
   if (!i) return [];
   if (r.locked) return [coFacts(i)].filter(Boolean);
   const size = shown(i.c.cells.employees);
-  return [[shown(i.c.cells.industry), size ? `${size} people` : null].filter(Boolean).join(" · "), shown(i.c.cells.hq) ?? ""].filter(Boolean);
+  return [shown(i.c.cells.industry) ?? "", size ? `${size} people` : "", shown(i.c.cells.hq) ?? ""].filter(Boolean);
 }
 /** Why now, as the company's one record says it (lib/company/record.ts), without its name. */
 const whyOf = (r: LookingRow, rec: CompanyRecord | null) => (!r.locked && rec?.reason ? whyShort(rec.reason.line, rec.name) : null);
@@ -239,7 +239,7 @@ export function Card({ r, i, rec, today, on, onClick }: { r: LookingRow; i: CoIn
   const way = r.locked || r.client ? null : wayTag(rec);
   // An earlier one says when it looked, so why now is a tag there.
   const late = own && !r.dayCount;
-  const line = late ? whereWords(r) : why ?? (own ? whereWords(r) : factsOf(r, i)[0] ?? null);
+  const line = late ? whereWords(r) : why ?? (own ? whereWords(r) : factsOf(r, i).slice(0, 2).join(" · ") || null);
   const tags = [
     r.client ? ["client", CLIENT_WORDS[r.client]] : null,
     own && !late && r.back ? ["again", "Back again"] : null,
@@ -284,7 +284,7 @@ export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: Compan
   const said = r.locked ? "This company" : name;
   const own = isOwn(r);
   const deal = r.id ? dealOf(pipe?.entries, r.id) : null;
-  const facts = factsOf(r, i);
+  const [kind, ...rest] = factsOf(r, i);
   const why = whyOf(r, rec);
   const trail = own ? trailOf(r, today).slice(0, 7) : [];
   const way = r.locked || r.client ? null : rec?.wayIn;
@@ -304,9 +304,8 @@ export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: Compan
         <Logo r={r} i={i} s={72} />
         <div>
           {r.locked ? <b>{name}</b> : null}
-          {facts.map((f) => (
-            <small key={f}>{f}</small>
-          ))}
+          {kind ? <small>{kind}</small> : null}
+          {rest.length ? <small>{rest.join(" · ")}</small> : null}
           {r.client ? (
             <span className="lk-tags">
               <i className="client">{CLIENT_WORDS[r.client]}</i>

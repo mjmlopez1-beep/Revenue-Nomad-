@@ -36,7 +36,7 @@
 .u3p .lk-why { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-weight: 600; }
 .u3p .lk-why svg { flex: none; width: 20px; height: 20px; color: #255c45; }
 .u3p .lk-trail { list-style: none; margin: 18px 0 4px 6px; padding: 0 0 0 18px; border-left: 2px solid #dad7cb; }
-.u3p .lk-trail li { position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 0 0 15px; font-weight: 600; }
+.u3p .lk-trail li { position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 0 0 15px; font-size: 15px; font-weight: 600; }
 .u3p .lk-trail li:last-child { padding-bottom: 0; }
 .u3p .lk-trail li::before { content: ""; position: absolute; left: -24px; top: 7px; width: 10px; height: 10px; border-radius: 50%; background: #b9b6a9; }
 .u3p .lk-trail .hot::before { background: #7a4e12; box-shadow: 0 0 0 4px #f3e6d0; }
@@ -65,7 +65,7 @@
 .u3p .lk-list .lk-row { margin-bottom: 12px; }
 
 /* Above a note that starts here: its sheet is outside the page. */
-.lk-dont { margin: 0 0 14px; padding: 11px 14px; border-radius: 11px; background: #f6ecd9; color: #5b3a0c; font-size: 15px; font-weight: 600; line-height: 1.4; }
+.lk-dont { margin: 0 0 14px; padding: 11px 14px; border-radius: 11px; background: #f6ecd9; color: #5b3a0c; font-size: 15px; font-weight: 600; line-height: 1.4; text-wrap: balance; }
 
 @media (max-width: 999px) {
   .u3p .lk .lk-one, .u3p .lk.picked :is(.lk-top, .lk-list) { display: none; }
