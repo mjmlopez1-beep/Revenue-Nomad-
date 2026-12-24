@@ -13,8 +13,8 @@ export const LEGAL_EFFECTIVE = "2026-12-15";
 export const LEGAL_EFFECTIVE_WORDS = "December 15, 2026";
 export const PRIVACY_VERSION = "1.7";
 /** The day the Privacy Policy last had a line added that names something Merlin already does: shown beside its effective date. The version, what members agreed to, stays. */
-export const PRIVACY_UPDATED = "2026-12-23";
-export const PRIVACY_UPDATED_WORDS = "December 23, 2026";
+export const PRIVACY_UPDATED = "2026-12-24";
+export const PRIVACY_UPDATED_WORDS = "December 24, 2026";
 /** The Terms changed on their own day: 1.4, the price of an email or phone. */
 export const TERMS_EFFECTIVE = "2026-12-24";
 export const TERMS_EFFECTIVE_WORDS = "December 24, 2026";
