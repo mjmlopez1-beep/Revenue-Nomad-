@@ -373,7 +373,7 @@ export function SettingsPage() {
           </button>
         </div>
       )}
-      {sec === "profile" && <ProfileSec draft={drafts.profile} setDraft={(d) => setDrafts((x) => ({ ...x, profile: d }))} say={say} onPrivacy={() => go("priv")} />}
+      {sec === "profile" && <ProfileSec draft={drafts.profile} setDraft={(d) => setDrafts((x) => ({ ...x, profile: d }))} say={say} onPrivacy={() => go("priv")} onRnCard={() => land.at === "rn-link" && setToSwitch(land.at)} />}
       {sec === "ideal" && <IdealSec draft={drafts.ideal} setDraft={(d) => setDrafts((x) => ({ ...x, ideal: d }))} say={say} />}
       {sec === "voice" && <VoiceSec draft={drafts.voice} setDraft={(d) => setDrafts((x) => ({ ...x, voice: d }))} say={say} />}
       {sec === "conn" && (
@@ -548,7 +548,7 @@ function CardPreview({ draft, draftName }: { draft?: ProfileDraft; draftName?: s
 
 const profileOf = (me: { name: string; title: string; headline?: string; city?: string }): ProfileDraft => ({ name: me.name, title: me.title && me.title !== "Member" ? me.title : "", headline: me.headline ?? "", city: me.city ?? "" });
 
-function ProfileSec({ draft, setDraft, say, onPrivacy }: { draft?: ProfileDraft; setDraft: (d: ProfileDraft | undefined) => void; say: (t: string, err?: boolean) => void; onPrivacy: () => void }) {
+function ProfileSec({ draft, setDraft, say, onPrivacy, onRnCard }: { draft?: ProfileDraft; setDraft: (d: ProfileDraft | undefined) => void; say: (t: string, err?: boolean) => void; onPrivacy: () => void; onRnCard: () => void }) {
   const c = useApp();
   const me = c.me;
   const base = profileOf(me);
@@ -629,10 +629,10 @@ function ProfileSec({ draft, setDraft, say, onPrivacy }: { draft?: ProfileDraft;
         </div>
         <SaveBar text="Save profile" dirty={dirty} busy={busy} onSave={() => void save()} note={dirty ? "You have changes that are not saved yet." : me.headline ? "Nothing to save." : "Add one line about you, then save."} />
         <InvestorsCard investors={me.investors} act={c.act} />
-        {/* Who's looking opens Settings here ("Add it"), by this id. */}
+        {/* Who's looking opens Settings here ("Add it"), by this id: the card is brought into view once it is drawn. */}
         {me.visitors ? (
           <div id="rn-link" tabIndex={-1}>
-            <RnLinkCard on={!!me.rnLink} where="settings" />
+            <RnLinkCard on={!!me.rnLink} where="settings" onShown={onRnCard} />
           </div>
         ) : (
           <RnLinkCard on={!!me.rnLink} where="settings" />

@@ -30,6 +30,7 @@ import * as C from "../lib/visitors/core";
 import * as O from "../lib/visitors/owner";
 import * as W from "../lib/visitors/words";
 import { lookingOpen } from "../lib/visitors/env";
+import { joinedWith18 } from "./policyOn.mts";
 import { firecrawl, sourcesNow, useSources, type Sources } from "../lib/visitors/sources";
 import { visitorsScript } from "../lib/visitors/script";
 
@@ -208,7 +209,7 @@ check("a visit today changes nothing until the day is over, so nobody can watch 
 check("one person with several places, pages and days counts once", pool([row("a.example", "p1"), row("a.example", "p1", { page: "profile" }), row("a.example", "p1", { day: back(2) }), row("a.example", "p2")]).length === 0);
 check("3 in different functions, or over 7 days ago, are not 3", pool([...three().slice(1), row("a.example", "p1", { fn: "Sales" })]).length === 0 && pool([...three().slice(1), row("a.example", "p1", { day: back(8) })]).length === 0 && pool([...three().slice(1), row("a.example", "p1", { day: back(7) })]).length === 1);
 check("a place that is off, or too new, does not count for others", pool([...three().slice(1), row("a.example", "p1", { counts: false })]).length === 0);
-check("a company reading the whole directory in a day is left out that day, and a member's own firm always", pool(Array.from({ length: C.READER_DAILY + 1 }, (_, i) => row("a.example", `p${i}`))).length === 0 && pool(three(), "me", NOW, new Set(["a.example"])).length === 0);
+check("a company reading the whole directory in a day is left out that day, and a member's own firm always", C.READER_DAILY === 25 && pool(Array.from({ length: C.READER_DAILY + 1 }, (_, i) => row("a.example", `p${i}`))).length === 0 && pool(three(), "me", NOW, new Set(["a.example"])).length === 0);
 const mineRows = [row("a.example", "me", { day: T0, page: "pricing" }), row("a.example", "me", { day: back(2), page: "about" }), row("a.example", "me", { day: back(4) }), row("b.example", "me", { page: "profile" }), row("c.example", "you"), row("d.example", "me", { day: back(20) })];
 const own = C.ownVisitors(mineRows, "me", none, NOW);
 check("a member sees each company at their own places: its days, the pages and whether it came back", own.length === 3 && own[0].company === "a.example" && own[0].dayCount === 3 && own[0].back && own[0].days.map((d) => d.pages.join()).join("|") === "pricing|about|home" && !own[1].back, own);
@@ -233,7 +234,8 @@ check("a place works, waits for its line, or is off", C.placeStatus(true, NOW - 
 {
   const on = { RN_VISITORS: "1", DATABASE_URL: "x" };
   const has = { found: true, imported: {} };
-  check("the tab is there for a member with a profile, or who can add one, and not for one Revenue Nomad has none for", lookingOpen(has, false, on) && lookingOpen(undefined, true, on) && lookingOpen({ found: true }, true, on) && !lookingOpen({ found: false }, true, on) && !lookingOpen(undefined, false, on) && lookingOpen({ found: false }, true, { ...on, RN_VISITORS_SITES: "1" }) && !lookingOpen(has, true, { DATABASE_URL: "x" }));
+  check("the tab is there for a member with a profile, or who can add one, and not for one Revenue Nomad has none for", lookingOpen(has, false, on) && lookingOpen(undefined, true, on) && lookingOpen({ at: T0, found: true }, true, on) && !lookingOpen({ at: T0, found: false }, true, on) && !lookingOpen(undefined, false, on) && lookingOpen({ at: T0, found: false }, true, { ...on, RN_VISITORS_SITES: "1" }) && !lookingOpen(has, true, { DATABASE_URL: "x" }));
+  check("an old answer that was let go is not a no: the tab stays", lookingOpen({ at: "", found: false }, true, on));
 }
 
 /* ---------- 4. the sources ---------- */
@@ -362,9 +364,14 @@ const React = await import("react");
   const setup = (places: object[], more: object = {}) => draw(el(L.SetUp, { view: { today: T0, fn: "Finance", mine: [], others: [], places, sites: false, ...more }, set: noop, title: "Where Merlin looks" }));
   const link0 = text(setup([place({ linked: false, connected: false, on: false, status: "waiting" })]));
   check("Where Merlin looks says where, with one button to add the profile and one for alerts", JSON.stringify(link0) === JSON.stringify(["Where Merlin looks", "Revenue Nomad profile", "Not on Merlin yet", "Add it", "Hear when a company looks.", "Choose alerts"]), link0);
-  check("that button opens Settings at the Revenue Nomad card, which is there", /openSettings\(c\.openPage, "profile", null, "rn-link"\)/.test(src("app/post/ui3/Looking.tsx")) && /<div id="rn-link" tabIndex=\{-1\}>\s*<RnLinkCard/.test(src("app/post/settings/SettingsPage.tsx")));
-  check("a member whose profile isn't on Merlin is told so above the companies at others too, with the same button", text(draw(el(L.AddProfile))).join("|") === "See who looks at you.|Add your profile" && L.profileToAdd([place({ linked: false })] as never) && !L.profileToAdd([place()] as never) && !L.profileToAdd([place({ linked: false, missing: true })] as never) && /\{!mine\.length && profileToAdd\(view\.places\) \? <AddProfile \/> : null\}/.test(src("app/post/ui3/Looking.tsx")) && (src("app/post/ui3/Looking.tsx").match(/openLink\(c\)\}/g) ?? []).length === 2);
-  check("with no profile on Revenue Nomad there is nothing to tap that can't work", (() => { const t = text(setup([place({ linked: false, missing: true, connected: false, on: false, status: "waiting" })])); return t.includes("No profile under your sign-in email") && !t.includes("Add it"); })());
+  check("that button opens Settings at the Revenue Nomad card, which is there", /if \(step === "settings"\) return openSettings\(c\.openPage, "profile", null, "rn-link"\)/.test(screen) && /<div id="rn-link" tabIndex=\{-1\}>\s*<RnLinkCard/.test(src("app/post/settings/SettingsPage.tsx")));
+  check("a member whose profile isn't on Merlin is told so above the companies at others too, with the same button", text(draw(el(L.AddProfile, { set: noop }))).join("|") === "See who looks at you.|Add your profile" && L.profileToAdd([place({ linked: false })] as never) && !L.profileToAdd([place()] as never) && !L.profileToAdd([place({ linked: false, missing: true })] as never) && /\{!mine\.length && profileToAdd\(view\.places\) \? <AddProfile set=\{setView\} \/> : null\}/.test(screen) && (screen.match(/ = useAddProfile\(set\);/g) ?? []).length === 2);
+  const step = (o: object) => L.addStep({ on: true, ...o } as never);
+  const found = { status: "found", linked: false, review: null };
+  check("either button asks Revenue Nomad first, and opens Settings only when its card has something on it", step({ status: "ask" }) === "settings" && step({ ...found, review: { seats: [], facts: [], skipped: 0 } }) === "settings" && step(found) === "link" && step({ ...found, linked: true }) === "linked" && step({ status: "none" }) === "none" && step({ status: "later" }) === "later" && step({ on: false }) === "later" && /await askRn\(\);\s*let step = /.test(screen));
+  check("the card is brought into view once it is drawn, not while its place is still empty", /useEffect\(\(\) => void \(shown && tell\.current\?\.\(\)\), \[shown\]\)/.test(src("app/post/rnlink/RnLink.tsx")) && /onShown=\{onRnCard\}/.test(src("app/post/settings/SettingsPage.tsx")) && /onRnCard=\{\(\) => land\.at === "rn-link" && setToSwitch\(land\.at\)\}/.test(src("app/post/settings/SettingsPage.tsx")));
+  check("what is said when Settings has nothing to show is short, and names Revenue Nomad", (["linked", "none", "later"] as const).every((k) => /Revenue Nomad/.test(W.ADD_WORDS[k]) && W.ADD_WORDS[k].split(" ").length <= 10));
+  check("with no profile on Revenue Nomad there is nothing to tap that can't work", (() => { const t = text(setup([place({ linked: false, missing: true, connected: false, on: false, status: "waiting" })])); return t.includes("No public profile under your sign-in email") && !t.includes("Add it"); })());
   check("a member with no function is asked for it", text(setup([place()], { fn: null })).includes("Pick your function") && !text(setup([place()])).includes("Pick your function"));
   check("a card and the page never say one sentence twice", [page, clientPage, lockedPage, link0].every((t) => new Set(t).size === t.length), [page, clientPage, lockedPage, link0].map((t) => t.filter((x, n) => t.indexOf(x) !== n)));
 
@@ -423,7 +430,10 @@ Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "se
 
 const slack: { text: string; raw: string }[] = [];
 const mails: { to: unknown; subject: string; text: string; html: string }[] = [];
+/** What Revenue Nomad answers about a sign-in email, made up. Null: it is never asked. */
+let rnSays: (() => Response) | null = null;
 globalThis.fetch = (async (u: unknown, init?: RequestInit) => {
+  if (rnSays && String(u).includes("/integrations/operators/lookup")) return rnSays();
   const body = JSON.parse(String(init?.body ?? "{}"));
   if (String(u) === "https://api.resend.com/emails") return mails.push(body), Response.json({ id: "x" });
   if (!String(u).startsWith("https://hooks.slack.com/")) throw new Error("nothing else may leave");
@@ -686,7 +696,49 @@ try {
   check("and can turn it off", niaOff.status === 200 && niaOff.j.places[0].status === "off", niaOff);
   await db.query("DELETE FROM visitor_days WHERE fn = 'Marketing' OR slug = 'nia-new' OR day = $1::date", [C.dayOf(long)]);
   await db.query("DELETE FROM visitor_shown WHERE member = 'm_nia'");
-  await t.tableInternals.mutate((d) => void delete (d as Any).rnlink.m_nia);
+  const forget = () => t.tableInternals.mutate((d) => void delete (d as Any).rnlink.m_nia);
+  await forget();
+  await S.syncProfiles();
+
+  // "Add it": Nia's profile is on Revenue Nomad and not on Merlin.
+  const { addStep } = await import("../app/post/ui3/Looking");
+  const rnRoute = await import("../app/api/rnlink/route");
+  const Rn = await import("../lib/rnlink");
+  const { expireUnlinked } = await import("../lib/rnlink/expire");
+  Object.assign(process.env, { RN_PLATFORM: "1", REVENUE_NOMAD_API_KEY: "0123456789abcdef".repeat(4) });
+  /** One tap: what it does, and what the row says after it. */
+  const tap = async (says: () => Response) => {
+    rnSays = says;
+    Rn.resetRetries();
+    let step = addStep((await call(rnRoute, "/api/rnlink", "tok-m_nia")).j.rnlink);
+    if (step === "link") step = addStep((await call(rnRoute, "/api/rnlink", "tok-m_nia", { op: "add", seats: [], facts: [] })).j.rnlink);
+    const p = (await mine("m_nia")).j.places.find((x: Any) => x.kind === "profile");
+    return [step, p.linked ? "linked" : p.missing ? "none to add" : "can be added", (await tabOf("m_nia")) ? "tab" : "no tab"].join(", ");
+  };
+  const person = (o: object = {}, engagements: object[] = []) => () => Response.json({ found: true, profile: { role_category: null, headline: null, industries: [], hourly_rate: null, availability: null, reputation_index: null, profile_url: "https://revenuenomad.com/operators/nia-new", ...o }, engagements });
+  const nobody = () => new Response("", { status: 404 });
+  const never = () => { throw new Error("nobody covered by an older policy is looked up by itself"); };
+  const older = await tap(never);
+  await t.tableInternals.mutate((d) => joinedWith18(d, ["m_nia"]));
+  const away = await tap(() => new Response("", { status: 503 }));
+  const seats = await tap(person({}, [{ company: "Harbor Tin Made Up", role: "Fractional CFO", start_date: "2025-01-01", end_date: null, is_current: true }]));
+  check("Add it opens Settings for a member Merlin may not look up by itself, and for one with something to pick", older === "settings, can be added, tab" && seats === "settings, can be added, tab", [older, seats]);
+  check("when Revenue Nomad doesn't answer Settings is not opened, and the button stays", away === "later, can be added, tab", away);
+  await forget();
+  const none = await tap(nobody);
+  check("with no profile under the sign-in email it says so, and the button goes", none === "none, none to add, no tab", none);
+  await t.tableInternals.mutate((d) => void Object.assign((d as Any).rnlink.m_nia, { at: ago(31), dismissed: ago(20) }));
+  const letGo = [await expireUnlinked(NOW), (d => d.found === false && !d.at)(((await t.loadState()) as Any).rnlink.m_nia), await tabOf("m_nia"), (await mine("m_nia")).j.places[0].missing].join();
+  check("30 days on, that answer is let go: the tab and the button are back, not \"no profile\"", letGo === "1,true,true,false", letGo);
+  await forget();
+  const bare = await tap(person());
+  check("a profile with nothing left to pick is added by that tap", bare === "linked, linked, tab", bare);
+  await forget();
+  const hidden = await tap(person({ profile_url: null }));
+  check("a profile with no public page is not offered again and again", hidden === "linked, none to add, tab", hidden);
+  rnSays = null;
+  for (const k of ["RN_PLATFORM", "REVENUE_NOMAD_API_KEY"]) delete process.env[k];
+  await forget();
   await S.syncProfiles();
 
   // Free: plans are live and nobody here has one.
@@ -722,7 +774,12 @@ try {
   check("the note is its green button, and the visits the other one", !!post && buttons(post.raw).join() === "Write a note*,See the visits" && /write=1/.test(post.raw), slack.map((x) => buttons(x.raw)));
   check("a locked company is never named in Slack, and neither is a person", !/larkspur/i.test(JSON.stringify(slack)) && !/Ben Books|Cat Counts|ben-books/.test(JSON.stringify(slack)));
   check("a member's own client is no alert", !/Juniper|Quarry/.test(JSON.stringify(slack)));
+  const save = t.tableInternals.mutate;
+  let saves = 0;
+  (t.tableInternals as Any).mutate = (...a: Any[]) => (saves++, (save as Any)(...a));
   check("the same company is told once a day", (await Tick.visitorsTick(NOW + 60_000)) === 0 && slack.length === 2);
+  (t.tableInternals as Any).mutate = save;
+  check("and a look with nothing new to tell saves nothing", saves === 0, saves);
   const bell = await bellOf("m_ana");
   check("the bell says that a company looked, once a day, and never which", bell.length === 1 && bell[0].line === "A company looked at you" && bell[0].href === "/?p=radar&look=1" && !/fernhill|northwind|juniper/i.test(JSON.stringify((await t.loadState()) as Any)?.match(/"inbox":.*/)?.[0].slice(0, 5_000) ?? ""), bell);
   const p1 = await looking("m_ana", { slack: false });
@@ -730,6 +787,9 @@ try {
   const quiet = await Tick.visitorsTick(NOW + DAY);
   await settled();
   check("with Slack off in Notifications there is no post, and the bell still rings", p1.on && !p1.slack && quiet === 0 && slack.length === 2 && (await bellOf("m_ana")).length === 2, [p1, quiet, slack.length]);
+  await visit(A(2), "ana-asks", NOW + DAY);
+  await Tick.visitorsTick(NOW + DAY + 60_000);
+  check("a second company the same day adds no second line to the bell", (await bellOf("m_ana")).length === 2);
   const p2 = await looking("m_ana", { on: false });
   await visit(A(1), "ana-asks", NOW + 2 * DAY);
   check("with the switch off there is nothing at all", !p2.on && (await Tick.visitorsTick(NOW + 2 * DAY)) === 0 && (await bellOf("m_ana")).length === 2);

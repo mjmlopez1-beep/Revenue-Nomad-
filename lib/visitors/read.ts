@@ -13,7 +13,7 @@ import { ranksNow } from "../seatNow";
 import { visitorSitesOn, visitorsOn } from "./env";
 import { POOL_DAYS, SITE_SETTLE_DAYS, VISITORS_KEEP_DAYS, dayOf, ownVisitors, placeStatus, pooled, type DayRow, type OwnRow, type PageKind, type PlaceStatus } from "./core";
 import { isNews } from "./words";
-import { claimShown, fnOf, memberFirms, profileSlug, realAccount, sees, settledWrong, visitorsPool, visitorsVersion } from "./store";
+import { claimShown, fnOf, memberFirms, noProfile, profileSlug, realAccount, sees, settledWrong, visitorsPool, visitorsVersion } from "./store";
 
 const DAY = 86_400_000;
 const KEPT_MS = 60_000;
@@ -35,7 +35,7 @@ export interface VisitorPlace {
   connected: boolean;
   /** Revenue Nomad's: the member's own profile is linked to Merlin. */
   linked: boolean;
-  /** Revenue Nomad has no profile for the member's sign-in email, so there is none to add. */
+  /** Revenue Nomad has no public profile for the member's sign-in email, so there is none to add. */
   missing: boolean;
   on: boolean;
   status: PlaceStatus;
@@ -140,7 +140,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true):
   return {
     fn: fn || null,
     places: [
-      { id: "profile", kind: "profile", website: null, linked, missing: !linked && s.rnlink?.[me.id]?.found === false, connected: !!page?.heard, on: page ? page.live : linked, status: page ? placeStatus(page.live, page.heard?.getTime() ?? null, nowMs) : "waiting" },
+      { id: "profile", kind: "profile", website: null, linked, missing: !linked && noProfile(s, me.id), connected: !!page?.heard, on: page ? page.live : linked, status: page ? placeStatus(page.live, page.heard?.getTime() ?? null, nowMs) : "waiting" },
       ...sites.map((x) => ({ id: x.key, kind: "website" as const, website: x.host, linked: true, missing: false, connected: !!x.heard, on: x.live, status: placeStatus(x.live, x.heard?.getTime() ?? null, nowMs) })),
     ],
     mine: mine.filter((r) => may.has(r.company)).map((r) => ({ ...r, company: seen(r.company), client: client(r.company) })),

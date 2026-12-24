@@ -307,6 +307,11 @@ export function profileSlug(s: State, member: string): string | null {
   const at = /\/operators\/([^/?#]+)/i.exec(url)?.[1]?.toLowerCase() ?? "";
   return SLUG_RE.test(at) ? at : null;
 }
+/** Revenue Nomad was asked and has no public page for them, so there is none to add. An old answer that was let go (lib/rnlink/expire.ts) keeps no `at`: not asked. */
+export function noProfile(s: State, member: string): boolean {
+  const r = s.rnlink?.[member];
+  return !!r?.at && !(r.found && (r.kept?.url ?? r.data?.profileUrl));
+}
 /** Every member's own firm: a visit from one is a peer looking, never a client. */
 export function memberFirms(seed: Seed, s: State): Set<string> {
   const out = new Set<string>();

@@ -15,11 +15,13 @@ import { openBackEntry } from "../../ui/layer";
 import type { CompanyRecord } from "@/lib/company/record";
 import type { OwnRow } from "@/lib/visitors/core";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
-import { countWords, dayWord, isNews, lookedWords, othersOne, othersWords, peersWord, readPricing, trailOf, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
+import { ADD_WORDS, countWords, dayWord, isNews, lookedWords, othersOne, othersWords, peersWord, readPricing, trailOf, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
+import type { RnLinkWire } from "@/lib/rnlink/model";
 import { openPlans } from "../Billing";
 import { copyText, useMedia } from "../hooks";
 import { shown, type CoInfo } from "../model";
 import { usePipeline } from "../pipelineStore";
+import { call as askRn } from "../rnlink/RnLink";
 import { openSettings } from "../settings/at";
 import { lookOpenedDone, useApp } from "../shell/pages";
 import { useUi } from "../ui";
@@ -161,7 +163,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
               </div>
             ) : null}
             {view.fn ? null : <AskFunction />}
-            {!mine.length && profileToAdd(view.places) ? <AddProfile /> : null}
+            {!mine.length && profileToAdd(view.places) ? <AddProfile set={setView} /> : null}
             {groups.map((g, gn) => (
               <Fragment key={g.name ?? gn}>
                 {g.name ? <h2 className="lk-group">{g.name}</h2> : null}
@@ -194,19 +196,44 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
   );
 }
 
-/** Settings at the Revenue Nomad card, where a profile is added. */
-const openLink = (c: ReturnType<typeof useApp>) => openSettings(c.openPage, "profile", null, "rn-link");
 /** Their Revenue Nomad profile isn't on Merlin and can be. Until it is, nobody who reads it counts. */
 export const profileToAdd = (places: LookingView["places"]): boolean => places.some((p) => p.kind === "profile" && !p.linked && !p.missing);
-/** Above the companies that looked at others, for a member nobody can be seen looking at yet. */
-export const AddProfile = () => {
+/**
+ * What "Add it" does with Revenue Nomad's answer. Settings opens only when its card has something on it (RnLinkCard draws nothing when
+ * there is no profile or no answer). A profile with nothing left to pick has no review there: this tap links it.
+ */
+export const addStep = (w: RnLinkWire): "settings" | "link" | "linked" | "none" | "later" =>
+  !w.on || !w.status || w.status === "later" ? "later" : w.status === "none" ? "none" : w.status === "ask" ? "settings" : w.linked ? "linked" : w.review ? "settings" : "link";
+function useAddProfile(set: (v: LookingView) => void) {
   const c = useApp();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const add = async () => {
+    setBusy(true);
+    let j = await askRn();
+    let step = j?.rnlink ? addStep(j.rnlink) : null;
+    if (step === "link") {
+      j = await askRn({ op: "add", seats: [], facts: [] });
+      step = j?.rnlink?.linked ? "linked" : null;
+    }
+    const r = step === "linked" || step === "none" ? await ask() : null;
+    setBusy(false);
+    if (step === "settings") return openSettings(c.openPage, "profile", null, "rn-link");
+    if (r?.view) set(r.view);
+    if (r?.view?.places.some((p) => p.kind === "profile" && p.missing)) step = "none"; // linked, with no public page to look at
+    toast(step ? ADD_WORDS[step] : j?.error ?? ADD_WORDS.failed, step !== "linked");
+  };
+  return { add: () => void add(), busy };
+}
+/** Above the companies that looked at others, for a member nobody can be seen looking at yet. */
+export const AddProfile = ({ set }: { set: (v: LookingView) => void }) => {
+  const { add, busy } = useAddProfile(set);
   return (
     <div className="lk-detail lk-row">
       <Ic n="person" />
       <b>See who looks at you.</b>
-      <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openLink(c)}>
-        Add your profile
+      <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} aria-busy={busy} onClick={add}>
+        {busy ? ADD_WORDS.busy : "Add your profile"}
       </button>
     </div>
   );
@@ -401,6 +428,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [site, setSite] = useState("");
+  const profile = useAddProfile(set);
   const send = async (body: object) => {
     setBusy(true);
     const r = await ask(body);
@@ -422,13 +450,13 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
               <i className={`lk-dot ${p.status}`} aria-hidden />
               <div>
                 <b>{p.kind === "profile" ? "Revenue Nomad profile" : p.website}</b>
-                <small>{p.missing ? "No profile under your sign-in email" : !p.linked ? "Not on Merlin yet" : p.status === "working" ? "Working" : p.status === "off" ? "Off" : p.kind === "profile" ? "Waiting for its first visit" : "Waiting for the line"}</small>
+                <small>{p.missing ? "No public profile under your sign-in email" : !p.linked ? "Not on Merlin yet" : p.status === "working" ? "Working" : p.status === "off" ? "Off" : p.kind === "profile" ? "Waiting for its first visit" : "Waiting for the line"}</small>
               </div>
               {p.linked ? (
                 <button type="button" role="switch" aria-checked={p.on} aria-label={p.kind === "profile" ? "Revenue Nomad profile" : p.website!} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />
               ) : p.missing ? null : (
-                <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openLink(c)}>
-                  Add it
+                <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={profile.busy} aria-busy={profile.busy} onClick={profile.add}>
+                  {profile.busy ? ADD_WORDS.busy : "Add it"}
                 </button>
               )}
             </li>

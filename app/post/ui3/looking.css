@@ -24,6 +24,8 @@
 .u3p .lk-tags :is(.way, .client) { background: #e4efe8; color: #255c45; }
 .u3p .lk-text { display: block; width: 100%; min-height: 44px; margin-top: 4px; font-size: var(--m-fs-14); font-weight: 700; text-align: center; color: var(--m-muted); }
 .u3p .lk-text:hover { color: var(--m-ink); text-decoration: underline; }
+/* The tap area is taller than the words: a card that ends with it still has the same space below as above. */
+.u3p .lk-detail > .lk-text:last-child { margin-bottom: -10px; }
 .u3p .lk-back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: 0 0 8px; font-weight: 700; }
 .u3p .lk-back svg { width: 18px; height: 18px; }
 
@@ -49,6 +51,7 @@
 .u3p .lk-set { display: grid; gap: 12px; max-width: 560px; }
 .u3p .lk-places { list-style: none; margin: 16px 0 0; padding: 0; }
 .u3p .lk-places li { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 12px 0; border-top: 1px solid var(--m-line); }
+.u3p .lk-places:last-child li:last-child { padding-bottom: 0; }
 .u3p .lk-places li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .u3p .lk-dot { flex: none; width: 11px; height: 11px; margin: 0 4px; border-radius: 50%; background: #b9b6a9; box-shadow: 0 0 0 4px #efede4; }
 .u3p .lk-dot.working { background: #2f8f5b; box-shadow: 0 0 0 4px #ddf0e4; }

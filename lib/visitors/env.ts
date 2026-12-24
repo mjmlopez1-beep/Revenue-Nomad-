@@ -10,10 +10,11 @@ export const visitorSitesOn = (env: Env = process.env): boolean => visitorsOn(en
 export const visitorsOn = (env: Env = process.env): boolean => env.RN_VISITORS === "1" && !!env.DATABASE_URL && env.NEXT_PHASE !== "phase-production-build" && !inWorker(env);
 /**
  * Whether Who's looking is there for a member: they have a place to look at, or can add one. `link`: their Revenue Nomad profile as Merlin
- * has it (State.rnlink). Someone Revenue Nomad has no profile for would open a page they can do nothing on, so there is no tab.
+ * has it (State.rnlink). Someone Revenue Nomad has no profile for would open a page they can do nothing on, so there is no tab. An old
+ * answer that was let go (lib/rnlink/expire.ts) keeps no `at`: that is not asked, never a no.
  */
-export const lookingOpen = (link: { found: boolean; imported?: unknown } | null | undefined, canLink: boolean, env: Env = process.env): boolean =>
-  visitorsOn(env) && (visitorSitesOn(env) || !!link?.imported || (canLink && link?.found !== false));
+export const lookingOpen = (link: { at?: string; found: boolean; imported?: unknown } | null | undefined, canLink: boolean, env: Env = process.env): boolean =>
+  visitorsOn(env) && (visitorSitesOn(env) || !!link?.imported || (canLink && !(link?.at && !link.found)));
 
 /** Migration 2100. No column holds an address, a browser, a full page address or a time finer than the day. */
 export const schemaVisitors = (): string[] => [
