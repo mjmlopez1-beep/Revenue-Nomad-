@@ -292,6 +292,9 @@ put();
 {
   const a = start("start", { RN_PEOPLE_MOVES: "1" });
   check("a switch that differs: not used", a.found === "other" && /\(switches changed\)/.test(String(a.log)), a);
+  // Turned off without a deploy when the server is in trouble: the last start worth making slow.
+  const when = start("start", { RN_LIST_ORDER: "off", RN_KEEP_WARM: "off" });
+  check("switches that only say when something is worked out: still used", when.found === "warm" && when.answer === first.answer, when);
   // A release that changes the code of the passes (owner, Dec 23, 2026): the ones before stand in, ten minutes at most, said in the log.
   const b = start("stand-in", { RN_CODE_RADAR: "radar-b", RN_PASS_STALE_MIN_MS: "0" });
   check("the code of the passes differs: the ones before stand in, and the log says so", b.found === "stand-in" && b.fresh0 === false && /read, standing in while this hour's are worked out \(made by the last release, for 10 minutes at most\)/.test(String(b.log)), b);
