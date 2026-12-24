@@ -119,6 +119,13 @@ const look = (p: any) =>
       over: all("*").filter((x) => (box(x).right > innerWidth + 1 || box(x).left < -1) && !x.closest(".sr-only")).map((x) => x.className).slice(0, 5),
       /** The left edge of what the first card says, and of its rows. */
       left: card ? [...new Set([...card.querySelectorAll<HTMLElement>(":scope > .rp-tab, :scope > .rp-h, :scope > .rp-p, :scope > .rp-steps, :scope > .rp-rows, :scope > .rp-asks, :scope > .rp-tiles")].filter(seen).map((x) => Math.round(box(x).left)))] : [],
+      /** Where the words start in the plan's cards and in every box under them. */
+      edges: [...new Set([...document.querySelectorAll<HTMLElement>(".rp-card, .dl-box")].filter(seen).map((x) => Math.round(box(x).left + parseFloat(getComputedStyle(x).paddingLeft))))],
+      /** "Quarry Analytics · sent yesterday" that breaks inside the day, or leaves its dot at the end of a line. */
+      broken: all(".rp-when").filter((x) => {
+        const [a, b] = [...x.querySelectorAll<HTMLElement>(":scope > span > span")];
+        return box(b).height > parseFloat(getComputedStyle(x).lineHeight) * 1.5 || (box(b).top > box(a).top + 2 && box(b.querySelector("i")!).right > box(x).left + 1);
+      }).map(say),
       rows: all("[data-plan-sent], [data-plan-talk]").map((x) => ({ who: say(x.querySelector<HTMLElement>("b")!), when: say(x.querySelector<HTMLElement>("small")!), acts: [...x.querySelectorAll<HTMLElement>("button")].map(say) })),
       picks: all("[data-plan-pick]").map((x) => ({ id: x.dataset.planPick!, head: say(x.querySelector<HTMLElement>("b")!), sub: ((s) => (s ? say(s) : null))(x.querySelector<HTMLElement>("small")) })),
       asks: [...(card?.querySelectorAll<HTMLElement>(".rp-asks button") ?? [])].map(say),
@@ -209,7 +216,8 @@ const looks = WANT.flatMap(([k, name, state, head, words]) =>
     // Two roles posted on one day, or two notes sent on it, are two facts.
     const twice = v.lines.filter((x: string, i: number) => v.lines.indexOf(x) !== i && !/^Posted /.test(x));
     check(`${at}: nothing said twice, and no letters cut`, !twice.length && !v.low.length, [twice, v.low]);
-    fault(20, `${at}: one left edge`, v.left.length === 1, v.left);
+    fault(20, `${at}: one left edge, the same as the boxes under it`, v.left.length === 1 && v.edges.length === 1, [v.left, v.edges]);
+    check(`${at}: no line of a row breaks badly`, !v.broken.length, v.broken);
     if (v.rows.length) fault(20, `${at}: every row says who, and which company`, v.rows.every((r: any) => / · |^(Sent|Asked|Replied|Followed)/.test(r.when)), v.rows);
     fault(18, `${at}: one guide at a time`, !v.others.length, v.others);
     const who = v.rows.map((r: any) => r.who);

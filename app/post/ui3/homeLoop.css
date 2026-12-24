@@ -328,6 +328,8 @@
   .ui3 .rp-card .rp-wide { align-self: flex-start; min-width: 200px; }
 }
 @media (max-width: 640px) {
+  /* The same edge as the boxes under it. */
+  .ui3 .rp-card { padding: 16px; }
   .ui3 .rp-h { font-size: var(--m-fs-28); }
   /* Two buttons, or one with a name on it, on their own line under the words. */
   .ui3 .rp-rows .rp-do.under { grid-column: 2 / -1; justify-content: flex-start; }
