@@ -1027,6 +1027,11 @@ run steps npx tsx scripts/test-steps.mts
 # may be shown, out at once with the switch off; visits, the Product page and a problem worked out by hand; mark fixed; admins only;
 # Postgres away. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run admin-steps npx tsx scripts/test-admin-steps.mts
+# Companies looking at fractionals (scripts/test-visitors.mts, lib/visitors, RN_VISITORS): off by default, the address never kept or said,
+# who is never looked up, no name on one source's word, a member's own client theirs alone, 3 others before anyone hears of a company and
+# 10 members at most, Wrong company and the owner's say, the scorecard, the screens, Off at once, closing, 60 days.
+# Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run visitors npx tsx scripts/test-visitors.mts
 # Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
 # killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
 # 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the

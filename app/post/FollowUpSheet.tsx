@@ -24,6 +24,7 @@ import { useToast } from "../ui/shared";
 import { copyText } from "./hooks";
 import { Sheet } from "./ui";
 import { askedOf } from "./ui3/dealState";
+import { DontMention } from "./ui3/LookNote";
 import { loadPipeline, markFollowed } from "./pipelineStore";
 import { OtherWays, SendAsk, SendIcon, SendPromise, ToInput, WhenPick, draftKey, useApprove, whenAt, type When } from "./send/Send";
 import { useSend, whenSent } from "./send/sendStore";
@@ -279,6 +280,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
           ) : null}
         </div>
         )}
+        <DontMention />
         <div className={`mn-fields${plan ? " rp-first" : ""}`}>
           {plan ? null : address}
           <label className="sr-only" htmlFor="fu-body">

@@ -88,7 +88,7 @@ function onFor(s: State, id: string): Set<SchedKind> {
   return out;
 }
 /** Logged alerts that are Merlin's own emails, not one a member set up. */
-const OWN_ALERTS = new Set(["radar", "digest", "toinvite", "podpicks", "grow", "follows", "known", "message", "peer", "seat"]);
+const OWN_ALERTS = new Set(["radar", "digest", "toinvite", "podpicks", "grow", "follows", "known", "looking", "message", "peer", "seat"]);
 /** An alert the member set up wrote to them in the last 14 days, and not yet in these 7: a place is kept for it. */
 function alertDue(s: State, id: string, nowMs: number): boolean {
   const own = (s.alertLog?.[id] ?? []).filter((x) => x.channel === "email" && !OWN_ALERTS.has(x.alert) && !x.alert.startsWith("proposal") && nowMs - Date.parse(x.at) < 2 * CAP_DAYS * DAY);
