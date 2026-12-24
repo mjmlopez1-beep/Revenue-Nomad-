@@ -339,7 +339,9 @@ async function change(): Promise<void> {
   const all = TM.targetsAsk({ tab: "all" });
   const real = Date.now;
   let off = 0;
-  Date.now = () => real() + off;
+  // The ways in are a day's: minutes before midnight, the whole of this is run on the other side of it.
+  const past = 86_400_000 - (real() % 86_400_000) < 900_000 ? 900_000 : 0;
+  Date.now = () => real() + past + off;
   const m = W.ACTIVE[6];
   // The ways in kept two minutes ago, and a change by somebody else since: a person who decides, at a company.
   TP.forgetTargets(m.id);
