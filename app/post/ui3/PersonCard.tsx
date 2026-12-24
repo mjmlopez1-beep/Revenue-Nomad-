@@ -60,7 +60,7 @@ import { Av } from "./parts";
 import { coTitle, openRole, relOfWarmth, type RelBand } from "./model";
 import { personDraftKey } from "@/lib/personDrafts";
 import { cardOf, creditsWord, earnAmt, earnMark, spendMark, contactHead, contactState, contactSub, earnOf, tenureLine, whyTheyMatter, type Card, type CardCo, type ClayNever, type Contact, type ContactState, type Earn, type Give, type WhyIn } from "./personModel";
-import { isLeaderTitle, nameKey, seatOfName } from "./coIntel";
+import { contactDecides, isLeaderTitle, nameKey, seatOfName } from "./coIntel";
 import { useAddThem, type AddThemIn } from "./AddConfirm";
 import { addedWords } from "./addConfirmModel";
 import { CO_ACT_WORDS } from "./coActs";
@@ -168,7 +168,6 @@ export function personNote(
   rec: { name: string; title: string | null; rel: string | null } | null,
   opts: {
     intro?: boolean;
-    dm?: boolean;
     why?: string | null;
     /** An address the member's own Clay found for them (private to the member). */
     email?: string | null;
@@ -188,7 +187,7 @@ export function personNote(
     company: { id: i.c.id, name: i.c.name },
     // Someone in the member's own network: the dated tie on file and where they came from, for the warm note and its no-email line.
     known: k
-      ? { name: k.name, title: k.title, email: k.email, warmth: k.warmth, last: k.last, why: k.why, google: fromGoogle(k.src), dm: !!opts.dm, warm: tieOf(k), src: [...k.src], ...(k.gsrc?.length ? { gsrc: [...k.gsrc] } : {}), profile: k.profile, record: k.record }
+      ? { name: k.name, title: k.title, email: k.email, warmth: k.warmth, last: k.last, why: k.why, google: fromGoogle(k.src), dm: contactDecides(k.title, i, me.function), warm: tieOf(k), src: [...k.src], ...(k.gsrc?.length ? { gsrc: [...k.gsrc] } : {}), profile: k.profile, record: k.record }
       : null,
     record: !k && p && rec ? { id: p.id, engagementId: p.engagementId, name: rec.name, title: rec.title, rel: rec.rel } : null,
     email,
@@ -196,7 +195,7 @@ export function personNote(
     ctx: buyerCtx(i.c, me, null),
     intro: opts.intro,
     why: opts.why,
-    seat: held ? { id: held.id, fn: held.fn, now: held.active } : null,
+    seat: held ? { id: held.id, fn: held.fn, now: held.active, ...(held.undated ? { undated: true as const } : {}) } : null,
     tie: k ? peerTieOf(k) : undefined,
     signal: opts.signal ?? null,
     recent: opts.recent ?? null,
@@ -208,7 +207,7 @@ export function personNote(
 /** A note to them from their card: the same note as every other page's (personNote). `email`: an address the member's own Clay found. */
 function noteOf(me: Pick<Me, "function" | "proof">, card: Card, i: CoInfo | null, p: PersonRec | null, k: KnownPersonView | null, email: string | null = null): { m: Move; row: RadarRow } | null {
   if (!card.named) return null;
-  return personNote(me, i, p, k, { name: card.label, title: card.title, rel: card.rel }, { dm: !!card.rel, email });
+  return personNote(me, i, p, k, { name: card.label, title: card.title, rel: card.rel }, { email });
 }
 
 /**

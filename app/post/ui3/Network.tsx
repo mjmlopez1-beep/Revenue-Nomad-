@@ -53,7 +53,7 @@ import { agoWords, coName, initialsOf, isGoodFit, numWord, plural, predicted, re
 import { latestAt, sigShown } from "../crystal/crystalModel";
 import { oppTitle } from "./Home";
 import { leaderOfRec } from "@/lib/read/leaderStatus";
-import { seatOfName } from "./coIntel";
+import { contactDecides, seatOfName, peerLine } from "./coIntel";
 import { peerAct } from "@/lib/paths/ties";
 import { peerTieOf } from "@/lib/outreachStory";
 import { GiveChips, PersonBtn, cardCo, personNote, useClayBack, type PersonRef } from "./PersonCard";
@@ -78,8 +78,6 @@ type QF = "hire" | "emerge" | "strong" | "dormant";
 type Src = "google" | "file" | "messages" | "member";
 type Act = { k: "intro" | "discuss" | "reconnect"; l: string; ic: IconName };
 
-const DM_TITLE = /\b(ceo|cfo|cro|coo|cmo|cto|chief|founder|co-founder|president|owner|managing director|general manager|vp|vice president|head of|partner)\b/i;
-const FRACTIONAL_TITLE = /\b(fractional|interim|advisor|consultant)\b/i;
 
 interface Person {
   p: KnownPersonView;
@@ -127,7 +125,7 @@ function actionOf(x: Person): Act {
   const who = x.p.name.trim().split(/\s+/)[0] || "them";
   const write: Act = { k: "reconnect", l: `Write to ${who}`, ic: "send" };
   // A fractional in a seat there now: a peer to catch up with (lib/paths/ties.ts), the note personNote writes them.
-  if (x.i && seatOfName(x.i, x.p.name)?.active) return { ...write, l: peerAct(who, peerTieOf(x.p) !== "never") };
+  if (x.i && peerLine(seatOfName(x.i, x.p.name))) return { ...write, l: peerAct(who, peerTieOf(x.p) !== "never") };
   if (x.dm) return x.demand ? { ...write, k: "discuss" } : write;
   if (quiet(x)) return write;
   return x.demand ? { k: "intro", l: `Ask ${who}`, ic: "send" } : write;
@@ -141,7 +139,7 @@ function noteFor(x: Person, a: Act, me: Me, recent: string | null = null): { m: 
   const rec = x.i && x.p.record ? x.i.people.find((q) => q.p.id === x.p.record)?.p ?? null : null;
   // Never the reply note: it says "I applied", and the member may not have. The card's own signal and the member's recent
   // work go into the warm note (lib/warmNote.ts): an open role reaches it as the company's role, emerging demand as a clause.
-  return personNote(me, x.i, rec, x.p, null, { intro: a.k === "intro", dm: x.dm, why: x.demand?.line ?? null, signal: x.demand?.k === "emerge" ? signalOf(x.demand.line) : null, recent });
+  return personNote(me, x.i, rec, x.p, null, { intro: a.k === "intro", why: x.demand?.line ?? null, signal: x.demand?.k === "emerge" ? signalOf(x.demand.line) : null, recent });
 }
 
 /**
@@ -235,7 +233,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
           const own = !!p.company && clientCos.has(p.company);
           const demand = own ? null : tr?.role && tr.hire ? { k: "hire" as const, line: tr.role.title } : rr ? ((lead) => ({ k: "emerge" as const, line: rr.lines[0] ? sigShown({ kind: rr.kinds[0], line: rr.lines[0] }, fn, lead).split(" · ")[0] : oppTitle(rr, fn, lead) }))(leaderOfRec(i?.c, fn)) : null;
           // A fellow fractional is a fellow member on Merlin: the one count on the card, the chip and the line below (acceptance F32).
-          return { p, i, band: relOfWarmth(p.warmth), tie: p.tie ?? null, demand, dm: !!p.title && DM_TITLE.test(p.title) && !FRACTIONAL_TITLE.test(p.title), client: own, fellow: !!p.member, t: tr };
+          return { p, i, band: relOfWarmth(p.warmth), tie: p.tie ?? null, demand, dm: contactDecides(p.title, i, me.function), client: own, fellow: !!p.member, t: tr };
         }),
     [k.known, c.byId, byT, radarOf, clientCos, fn],
   );
@@ -574,7 +572,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
                                 title={x.p.name}
                                 items={[
                                   ...(a.k !== "reconnect" ? [{ icon: "cal" as IconName, label: `Write to ${x.p.name.trim().split(/\s+/)[0]}`, sub: "A drafted catch-up note", disabled: !x.i || x.i.c.hidden, onClick: () => act(x, { k: "reconnect", l: "Write", ic: "send" }) }] : []),
-                                  ...(a.k !== "intro" && !(x.i && seatOfName(x.i, x.p.name)?.active) && x.demand && !x.dm ? [{ icon: "send" as IconName, label: `Ask ${x.p.name.trim().split(/\s+/)[0]}`, sub: "A drafted ask in your voice", disabled: !x.i || x.i.c.hidden, onClick: () => act(x, { k: "intro", l: "Ask", ic: "send" }) }] : []),
+                                  ...(a.k !== "intro" && !(x.i && peerLine(seatOfName(x.i, x.p.name))) && x.demand && !x.dm ? [{ icon: "send" as IconName, label: `Ask ${x.p.name.trim().split(/\s+/)[0]}`, sub: "A drafted ask in your voice", disabled: !x.i || x.i.c.hidden, onClick: () => act(x, { k: "intro", l: "Ask", ic: "send" }) }] : []),
                                   ...(x.i ? [{ icon: "building" as IconName, label: "Open company", sub: "Fit, need, who you know", onClick: () => c.openCompany(x.i!.c.id) }] : []),
                                   ...(x.i && !x.i.c.hidden ? [{ icon: "route" as IconName, label: "Find my warmest introduction", sub: "Every way in there", onClick: () => (setWarmFocus(x.i!.c.id), c.openPage("warm")) }] : []),
                                   {

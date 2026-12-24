@@ -55,7 +55,8 @@ import { LeaderReport } from "../LeaderReport";
 import { PassButton } from "../PeerSheets";
 import { NoteSheet } from "../MoveNote";
 import { bestBuyer } from "@/lib/moves";
-import { seatGoing } from "@/lib/seatNow";
+import { decidesFor, sizeOnFile } from "@/lib/decidesTitle";
+import { seatGoing, seatUndated, seatRanksNow } from "@/lib/seatNow";
 import { addTargets, useAddingTargets, usePipeline } from "../pipelineStore";
 import { ProRow, openPlans } from "../Billing";
 import { radarDelivery } from "../PartnersSwitch";
@@ -150,12 +151,12 @@ export function CrystalBallPage() {
   const wayOf = useCallback(
     (i: CoInfo): WayFacts => {
       const held = i.engs.filter((e) => !isOpenRole(e) && (e.cells.operator?.s === "value" || e.cells.operator?.s === "locked"));
-      const holderEng = held.find((e) => e.cells.operator?.s === "value" && seatGoing(e)) ?? held[0];
+      const holderEng = held.find((e) => e.cells.operator?.s === "value" && seatGoing(e)) ?? held.find((e) => e.cells.operator?.s === "value" && seatRanksNow(e)) ?? held[0];
       const holder = holderEng?.cells.operator?.s === "value" ? String(holderEng.cells.operator.v) : null;
       // Who decides, on the record the member sees (the same people the company page and Home's note read).
-      const dm = i.c.hidden ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring|reported to/i.test(x.p.cells.relationship?.s === "value" ? String(x.p.cells.relationship.v) : "")) ?? null;
+      const dm = i.c.hidden ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring|reported to/i.test(x.p.cells.relationship?.s === "value" ? String(x.p.cells.relationship.v) : "") && decidesFor(x.p, me.function, i.c.name, sizeOnFile(i.c))) ?? null;
       const buyer = dm && dm.p.cells.name?.s === "value" ? String(dm.p.cells.name.v).trim().split(/\s+/)[0] : null;
-      return { paths: paths?.counts[i.c.id]?.n ?? 0, knows: !!net?.companies.some((x) => x.id === i.c.id && !x.set), holder, held: !!holderEng, holderNow: !!holderEng && seatGoing(holderEng), open: !i.c.hidden, buyer };
+      return { paths: paths?.counts[i.c.id]?.n ?? 0, knows: !!net?.companies.some((x) => x.id === i.c.id && !x.set), holder, held: !!holderEng, holderNow: !!holderEng && seatGoing(holderEng), holderUndated: !!holderEng && seatUndated(holderEng), open: !i.c.hidden, buyer };
     },
     [paths, net],
   );

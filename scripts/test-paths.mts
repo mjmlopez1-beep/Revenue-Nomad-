@@ -139,6 +139,7 @@ const state = {
       cal: {
         at: ago(1),
         companies: {
+          c_fig: { domain: "fig.example", meetings: 6, first: recent(150), last: recent(5), months: months(5), people: [{ key: "bea@fig.example", email: "bea@fig.example", name: "Bea Cole", title: "COO", meetings: 6, first: recent(150), last: recent(5), src: ["calendar"] }] },
           c_north: { domain: "northwind.example", meetings: 6, first: recent(150), last: recent(5), months: months(5), people: [{ key: "rae@northwind.example", email: "rae@northwind.example", name: "Rae Kim", title: "COO", meetings: 6, first: recent(150), last: recent(5), src: ["calendar"] }] },
         },
         unmatched: 0,
@@ -243,9 +244,10 @@ async function main() {
   console.log("\nBefore the import: Google and messages only");
   const v0 = await view();
   check("no LinkedIn yet", v0.on && v0.linkedin === null && v0.importsLeft === 3);
-  // A COO the member knows, for a Sales fractional, works there: a way in, never "who decides" by a title Merlin's own decider
-  // rule doesn't count (lib/decidesTitle.ts, owner release gate 2026-12-04).
-  check("Rae (Google) is already a way into Northwind: she works there, a way in", (await at("c_north")).some((p) => p.via.name === "Rae Kim" && p.kind === "works"));
+  // A COO the member knows, for a Sales fractional: decides at a company of up to 200 people on file; above that, a way in
+  // who works there (lib/decidesTitle.ts cooDecides, owner 2026-12-23).
+  check("Rae (Google), the COO of Northwind (11 to 50 people), decides there", (await at("c_north")).some((p) => p.via.name === "Rae Kim" && p.kind === "leads"));
+  check("Bea (Google), the COO of Fig (201 to 500 people), works there: a way in", (await at("c_fig")).some((p) => p.via.name === "Bea Cole" && p.kind === "works") && !(await at("c_fig")).some((p) => p.via.name === "Bea Cole" && p.kind === "leads"));
   check("Kai, a member Ana messaged, holds Hollow Peak's seat: a 1st degree way in", (await at("c_hollow")).some((p) => p.via.name === "Kai Lane" && p.kind === "seat" && p.degree === 1 && p.via.src.includes("messages")), await at("c_hollow"));
 
   console.log("\nThe import");

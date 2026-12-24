@@ -37,6 +37,12 @@ export const mapPaths = {
   get: () => mapPathsNow,
   sub: (f: () => void) => (mapPathsSubs.add(f), () => void mapPathsSubs.delete(f)),
 };
+/** Companies to go after now as Warm paths' page last read them (RN_WARM2): the sidebar badge says the same number. */
+let warmNowN: number | null = null;
+export const warmNow = {
+  get: () => warmNowN,
+  put: (n: number) => void (warmNowN !== n && ((warmNowN = n), mapPathsSubs.forEach((f) => f()))),
+};
 export const loadGrowMap = () =>
   get<MapView>({ grow: "map" }, "Your map didn't load. Try again.").then((r) => {
     if (!("error" in r) && r.counts && mapPathsNow !== r.counts.paths) (mapPathsNow = r.counts.paths), mapPathsSubs.forEach((f) => f());

@@ -44,8 +44,10 @@
  * stage (revenue when the seat started, else the company's band now), the ownership type, the
  * company's recent fractional leadership seats, and, for an ended seat, why it ended.
  */
+import { undatedSeat } from "../seatNow";
 import { carriedAcross, committedVersion, isCommittedState, loadState, sameRecords, stateUnder, tableInternals as T, touchedBetween, type Seed, type State } from "../table";
 import { isFullTimeRole } from "../matchRules";
+import { smallCompany } from "../decidesTitle";
 import { FRACTIONAL_TYPES } from "../tableFields";
 import { hireMonth, monthsAgo } from "../hired";
 import { seatAddedTimes } from "../hireAlerts";
@@ -134,7 +136,8 @@ export interface RawSignal {
   /** seat: why it ended, when the seat holder said. */
   endReason?: string | null;
   /** sales-build: the count of full-time sales hires before and now. */
-  build?: { from: number; to: number };
+  /** `first: false`: none were listed before, but the company isn't small (or its size isn't on file), so nobody says "its first". */
+  build?: { from: number; to: number; first?: false };
   /** departure: who was on file (full-time, fractional; the level) and the earlier read that listed them (YYYY-MM-DD). Never a name. */
   gone?: { kind: string; level: string; seenAt?: string };
   /**
@@ -843,7 +846,7 @@ function readShared(seed: Seed, s: State, nowMs: number, hiMs: number) {
     if (!h) {
       h = [
         ...new Set(
-          [...(byCompany.get(companyId) ?? []).filter((e) => isHireRaw(e, s, tracks) && !seatEnded(e, s, nowMs)).map((e) => named(T.fnOf(e, s))), ...leadsKind(companyId)].filter((x): x is string => !!x),
+          [...(byCompany.get(companyId) ?? []).filter((e) => isHireRaw(e, s, tracks) && !seatEnded(e, s, nowMs) && !undatedSeat(T.live(e, s, "status"), T.live(e, s, "start"), T.live(e, s, "end"))).map((e) => named(T.fnOf(e, s))), ...leadsKind(companyId)].filter((x): x is string => !!x),
         ),
       ];
       activeMemo.set(companyId, h);
@@ -1276,7 +1279,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
     for (const x of rec.rises ?? []) {
       const at = Date.parse(x.at);
       if (!inRec(at)) continue;
-      push({ key: `build:${T.pubId(companyId)}:${x.at.slice(0, 10)}`, kind: "sales-build", at: new Date(at).toISOString(), atMs: at, happened: x.at.slice(0, 10), companyId, engagementId: null, fn: null, title: null, build: { from: x.from, to: x.to } });
+      push({ key: `build:${T.pubId(companyId)}:${x.at.slice(0, 10)}`, kind: "sales-build", at: new Date(at).toISOString(), atMs: at, happened: x.at.slice(0, 10), companyId, engagementId: null, fn: null, title: null, build: { from: x.from, to: x.to, ...(x.from === 0 && !smallCompany(T.live(g.companies.get(companyId)!, s, "employees")) ? { first: false as const } : {}) } });
     }
   }
 

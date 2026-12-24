@@ -612,6 +612,8 @@ export interface MapCoIn {
   seated?: string[];
   /** Of `seated`, those in a seat there now: caught up with, never asked for an introduction. */
   now?: string[];
+  /** Of `seated`, those whose seat has no dates on file (lib/seatNow.ts): past in the words, and still never asked. */
+  undated?: string[];
   /** Layer 3: connected fractionals (public ids) who can reach someone there. Never who. */
   sight: string[];
   /** People the member knows there from their own sources: a count, never who here. */
@@ -669,6 +671,8 @@ export interface MapCo {
   seated: string[];
   /** Of `seated`, those in a seat there now (their ids). */
   now?: string[];
+  /** Of `seated`, those whose seat has no dates on file (lib/seatNow.ts): past in the words, and still never asked. */
+  undated?: string[];
   /** Connected fractionals who can reach someone there (their ids). */
   sight: string[];
   know: number;
@@ -716,7 +720,7 @@ export function buildMap(frsIn: MapFrIn[], cosIn: MapCoIn[], own: Set<string>, h
   const fresh = (iso: string | null | undefined) => !!iso && nowMs - Date.parse(iso) < NEW_DAYS * DAY && Date.parse(iso) <= nowMs + DAY;
   const all: MapCo[] = cosIn
     .filter((c) => !own.has(c.id))
-    .map((c) => ({ id: c.id, name: c.name, about: c.about, locked: !c.name, layer: c.layer, ways: (c.viaN ?? c.via.length) + c.sight.length + c.know, isNew: c.layer !== 1 && fresh(c.since), target: c.target, via: c.via, seated: c.seated ?? [], ...(c.now?.length ? { now: c.now } : {}), sight: c.sight, know: c.know, tie: c.tie ?? null }));
+    .map((c) => ({ id: c.id, name: c.name, about: c.about, locked: !c.name, layer: c.layer, ways: (c.viaN ?? c.via.length) + c.sight.length + c.know, isNew: c.layer !== 1 && fresh(c.since), target: c.target, via: c.via, seated: c.seated ?? [], ...(c.now?.length ? { now: c.now } : {}), ...(c.undated?.length ? { undated: c.undated } : {}), sight: c.sight, know: c.know, tie: c.tie ?? null }));
   // Owner decision 2026-12-14: a tie with contact this year (Strong or Warm, lib/paths/tieLabel.ts) first, so a tie
   // last touched six years ago never sits above one from this year at a company of similar fit. Then, as decided
   // 2026-12-11 (My Network's strongest warm paths): by the strength of the path, Connected on Merlin, then You know

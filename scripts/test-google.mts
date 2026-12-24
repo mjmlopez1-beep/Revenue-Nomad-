@@ -254,7 +254,8 @@ async function main() {
   check("people: another fractional by their title, an investor by title and firm, a seller", J.personKind({ title: "Fractional CFO" }) === "fractional" && J.personKind({ title: "Managing Partner", org: "Ridgeline Capital" }) === "investor" && J.personKind({ title: "Partner", org: "Smith & Jones Law" }) === null && J.personKind({ title: "Account Executive" }) === "seller");
   const months = (n: number) => Array.from({ length: n }, (_, i) => new Date(NOW - (n - 1 - i) * 30.44 * DAY).toISOString().slice(0, 7));
   check("a client: weekly for 8 months, still going; a prospect's 6 calls over 7 months is not one", !!J.seatPattern({ months: months(8), meetings: 34, last: d(3) }, NOW)?.active && J.seatPattern({ months: months(7), meetings: 6, last: d(30) }, NOW) === null);
-  check("decision makers: CEO, Founder, CRO, VP Sales, Head of Growth; not an assistant", ["CEO", "Co-founder", "CRO", "VP Sales", "Head of Growth", "Chief Financial Officer"].every(types.isDecisionMaker) && !types.isDecisionMaker("Executive Assistant to the CEO") && !types.isDecisionMaker("Account Executive"));
+  const { calledDecider } = await import("../lib/decidesTitle.ts");
+  check("no function set, decision makers: CEO, Founder, CRO, VP Sales, Head of Growth; not an assistant", ["CEO", "Co-founder", "CRO", "VP Sales", "Head of Growth", "Chief Financial Officer"].every((x) => calledDecider(x, null, null, null)) && !calledDecider("Executive Assistant to the CEO", null, null, null) && !calledDecider("Account Executive", null, null, null));
 
   console.log("\nDomains and matching");
   {

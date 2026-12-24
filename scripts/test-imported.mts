@@ -116,7 +116,7 @@ async function main() {
   const solo = CI.coPeople({ ...co, people: [] } as never, known.slice(0, 2));
   check("a company with only imported people on it: no leader, no reporting line, no likely hiring manager", CI.reportLine(solo, "Sales", "Fractional VP Sales", "51–200") === null && CI.hiringManager(solo, "Sales", "51–200", true).person === null);
   const ciS = src("app/post/ui3/coIntel.ts");
-  check("in the code: the own contact is pushed with leader false, and who decides reads the record's title (recTitle)", /rel: null, leader: false,/.test(ciS) && /deciderRank\(recTitle\(x\) \|\| null/.test(ciS) && /TOP\.test\(recTitle\(x\)\)/.test(ciS));
+  check("in the code: the own contact is pushed with leader false, and who decides reads the record's title (recTitle)", /rel: null, leader: false,/.test(ciS) && /deciderRank\(recTitle\(x\) \|\| null/.test(ciS) && /isTopTitle\(recTitle\(x\)\)/.test(ciS));
 
   /* ---------- 3. no credit for junk ---------- */
   console.log("\n3. No credit, and no Add them, for a made-up contact");

@@ -366,10 +366,10 @@ async function main() {
   const checkedSig = raw({ key: "hire:chk", lead: { teamAt: "2026-11-02T10:00:00.000Z", ft: {} } });
   const chk = M.scoreFor(checkedSig, revops)!;
   check("leadership unknown: never High on 'nobody leads it yet' alone", !!unk && unk.band !== "High" && chk.band === "High", [unk?.band, chk?.band]);
-  check("and it says only what we know", /No fractional RevOps leader on Merlin\. We haven't checked their team page yet$/.test(unk.why) && !/no RevOps leader/i.test(unk.why.replace("No fractional RevOps leader", "")), unk.why);
+  check("and it says only what we know", /No fractional RevOps leader on Merlin\. Their team page is not checked yet$/.test(unk.why) && !/no RevOps leader/i.test(unk.why.replace("No fractional RevOps leader", "")), unk.why);
   check("a team page read with nobody in the function says so, with the month", /No RevOps leader on their team page \(checked Nov 2026\)$/.test(chk.why), chk.why);
   const old = M.scoreFor(raw({ key: "hire:old", lead: { teamAt: null, ft: {} } }), revops)!;
-  check("no team page read in the last 90 days is unknown too", /haven't checked their team page/.test(old.why) && old.band !== "High", old.why);
+  check("no team page read in the last 90 days is unknown too", /Their team page is not checked yet/.test(old.why) && old.band !== "High", old.why);
   const memSig = raw({ key: "hire:mem", lead: { teamAt: null, ft: { RevOps: { how: "members", level: "Head", role: "Head of RevOps", confirmed: false } } } });
   const mem = M.scoreFor(memSig, revops)!;
   check("members say a full-time leader is in place: Low (the page only), said as 'Members say'", mem.band === "Low" && /Members say: full-time Head of RevOps$/.test(mem.why), [mem.band, mem.why]);

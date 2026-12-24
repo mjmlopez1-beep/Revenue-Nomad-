@@ -115,6 +115,8 @@ export const MERLIN_SOURCES: readonly Source[] = ["move", "crystal", "intro", "p
 
 /** Business days to a follow-up, the snooze, and when silence ages an entry out. */
 export const FOLLOW_UP_BUSINESS_DAYS = 3;
+/** A note sent from Warm paths (RN_WARM2): a week, the same weekday. Everywhere else, FOLLOW_UP_BUSINESS_DAYS. */
+export const WARM_FOLLOW_UP_BUSINESS_DAYS = 5;
 export const SNOOZE_FOLLOW_UP_DAYS = 3;
 export const QUIET_AFTER_FOLLOW_UPS = 2;
 export const QUIET_DAYS = 30;
@@ -1244,6 +1246,11 @@ export function askIntro(
   // Never who: the log goes to the connector too, and the person asked is named on the member's own screens alone.
   if (fresh) logLine(entry, "Asked for an intro", o.nowMs);
   return { intro, entry, created, again: !fresh };
+}
+
+/** The note just logged went from Warm paths: its follow-up is due in a week. A day set by anything earlier stays. */
+export function weekOn(e: PipelineEntry, nowMs: number): void {
+  if (e.stage === "sent" && e.due === addBusinessDays(nowMs, FOLLOW_UP_BUSINESS_DAYS) && nowMs - Date.parse(e.lastOut) < SAME_SEND_MS) e.due = addBusinessDays(nowMs, WARM_FOLLOW_UP_BUSINESS_DAYS);
 }
 
 /**

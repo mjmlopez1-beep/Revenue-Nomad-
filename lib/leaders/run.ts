@@ -33,6 +33,7 @@ import { claimLeadersDay, leadersTargets, loadState, saveLeaders } from "../tabl
 import { isDue, settingOf } from "../schedule";
 import { extractLeaders, linkKind, linksOf, nameTokens, normUrl, sitemapLocs, type Candidate, type LinkKind } from "./extract";
 import { pickFunctions, pickTop } from "./pick";
+import { peoplePage } from "./real";
 import { DAILY_BATCH, LEADERS_MAX_BYTES, leadersEnabled, leadersProgress, NEXT_BATCH, type LeaderFn, type LeadersOutcome, type LeadersRunSummary, type LeadersTarget } from "./types";
 import { withCommas } from "../withCommas";
 import { doneToday, recordedRun } from "../worker/runs";
@@ -137,18 +138,14 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   const names = new Set<string>();
   // Two or more name-and-title cards on one page make it a team page, whatever its address says (an About page holding the team grid).
   const TEAM_CARDS = 2;
-  const homeCards = { cards: 0 };
-  const cands: Candidate[] = [...extractLeaders(home.html, home.url, false, names, homeCards)];
+  // The homepage gives links, never people: testimonials, customers and menus read like cards there (lib/leaders/real.ts).
+  const cands: Candidate[] = [];
   /** The pages that showed people (normUrl), the first of them the team page read. */
   const shown: string[] = [];
   let teamUrl: string | null = null;
   let miss: LeadersOutcome["teamMiss"] | null = null;
   // A page shows people: two or more name-and-title cards, or a leader read from its cards.
   const showsPeople = (cards: number, got: Candidate[]) => cards >= TEAM_CARDS || got.some((c) => c.how === "team page");
-  if (showsPeople(homeCards.cards, cands)) {
-    shown.push(normUrl(new URL(home.url)));
-    if (homeCards.cards >= TEAM_CARDS) (res.team = true), (teamUrl = home.url);
-  }
   /** Each page found, by the page it was found on. */
   const via = new Map<string, string>();
   const seen = new Set<string>([normUrl(new URL(home.url))]);
@@ -219,17 +216,19 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
       if (it.kind === "press" || it.kind === "release") st.press = res.press = true;
       if (normUrl(new URL(page.url)) !== normUrl(new URL(it.url))) via.set(normUrl(new URL(page.url)), via.get(normUrl(new URL(it.url))) ?? home.url);
       const cards = { cards: 0 };
-      const got = extractLeaders(page.html, page.url, it.kind === "release", names, cards);
+      const got = extractLeaders(page.html, page.url, it.kind === "release", names, cards, t.name);
+      // Its people count only on a page of the company's people: "a team page" is never a homepage or a product page.
+      const theirs = peoplePage(page.url, page.html);
       cands.push(...got);
       // A team page is read only when it shows people. One at a team address with nobody on it (cut short, drawn by
       // script) is a miss: never "nobody leads it", and the next team page in the queue still gets its turn.
-      if (it.kind !== "release" && showsPeople(cards.cards, got)) {
+      if (theirs && it.kind !== "release" && showsPeople(cards.cards, got)) {
         shown.push(normUrl(new URL(page.url)));
         if (it.kind === "team" || cards.cards >= TEAM_CARDS) {
           st.team = res.team = true;
           teamUrl ??= page.url;
         }
-      } else if (it.kind === "team" && !miss) miss = { url: page.url, why: page.truncated ? "too large" : "no names" };
+      } else if (theirs && it.kind === "team" && !miss) miss = { url: page.url, why: page.truncated ? "too large" : "no names" };
       for (const l of linksOf(page.html, page.url, sameSite)) push(l.url, l.kind, "link", undefined, page.url);
     }
   } catch (e) {

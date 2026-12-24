@@ -59,6 +59,8 @@ export interface RoutePlan {
   steps: number;
   /** The route Merlin takes up if this one stalls. */
   planB: string | null;
+  /** Asked from Warm paths (RN_WARM2): Merlin checks back in a week, not NUDGE_BUSINESS_DAYS. */
+  week?: true;
   /** The day Merlin reminds the member to nudge (YYYY-MM-DD), after "No reply yet". */
   nudge?: string | null;
   /** Plan B took over because someone couldn't help: the route it came from. Cleared once the member goes with it. */

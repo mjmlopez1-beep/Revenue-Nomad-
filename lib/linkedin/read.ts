@@ -14,6 +14,7 @@
  *  - Shares, Comments, Rich_Media: read for the voice only (lib/linkedin/voice.ts), on the device.
  *    Only the style conclusions leave it.
  */
+import { tidyTitle } from "../titleTidy";
 import { connectedDay, looksLikeConnections, parseConnections, profileSlug } from "../paths/csv";
 import { functionOf } from "../tableFields";
 import { cleanVoice, type VoiceStyle } from "../voice";
@@ -254,7 +255,7 @@ export function parsePositions(text: string): PositionRow[] {
     (r, h) => {
       const at = (n: string) => colOf(h, n);
       const c = clean(r[at("company name")], 120);
-      const t = clean(r[at("title")], 120);
+      const t = tidyTitle(clean(r[at("title")], 120));
       if (!c || !t) return;
       const s = monthOf(r[at("started on")]);
       const e = monthOf(r[at("finished on")]);

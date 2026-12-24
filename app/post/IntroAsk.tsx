@@ -24,9 +24,9 @@ export const linkedInSearch = (name: string, company?: string | null) =>
  * The two actions, in the page's own button style (`ui3`: the new look's m-btn, else the record's btn).
  * The drafted note opens below them, editable, with Copy.
  */
-export function IntroAsk({ name, fn, now, company, me, known = null, ui3 = false }: { name: string; /** The seat's function, and whether it is theirs now. */ fn: string | null; now: boolean; company: string | null; me: { name: string | null; title?: string | null; function: string | null; voice?: VoiceProfile | null }; known?: KnownPersonView | null; ui3?: boolean }) {
+export function IntroAsk({ name, fn, now, undated = false, company, me, known = null, ui3 = false }: { /** The seat has no dates on file (lib/seatNow.ts): past, and still caught up with, never asked. */ undated?: boolean; name: string; /** The seat's function, and whether it is theirs now. */ fn: string | null; now: boolean; company: string | null; me: { name: string | null; title?: string | null; function: string | null; voice?: VoiceProfile | null }; known?: KnownPersonView | null; ui3?: boolean }) {
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState(() => peerDraft({ name, company, now, fn, tie: peerTieOf(known), me }, me.voice ?? null).body);
+  const [text, setText] = useState(() => peerDraft({ name, company, now, undated, fn, tie: peerTieOf(known), me }, me.voice ?? null).body);
   const [copied, setCopied] = useState(false);
   const first = firstOf(name);
   const primary = ui3 ? "m-btn m-btn-primary m-btn-sm" : "btn btn-sm btn-pine";
@@ -44,7 +44,7 @@ export function IntroAsk({ name, fn, now, company, me, known = null, ui3 = false
           Find {first} on LinkedIn
         </a>
         <button type="button" className={secondary} aria-expanded={open} onClick={() => setOpen((x) => !x)} data-intro-ask-draft>
-          {open ? "Hide the note" : now ? peerAct(first, peerTieOf(known) !== "never") : `Draft the ask to ${first}`}
+          {open ? "Hide the note" : now || undated ? peerAct(first, peerTieOf(known) !== "never") : `Draft the ask to ${first}`}
         </button>
       </span>
       {open && (
@@ -52,7 +52,7 @@ export function IntroAsk({ name, fn, now, company, me, known = null, ui3 = false
           <label className="intro-ask-l" htmlFor={`intro-ask-${first}`}>
             Your note to {first}. Change anything, then copy it into LinkedIn.
           </label>
-          <textarea id={`intro-ask-${first}`} className="intro-ask-t" rows={now ? 9 : 7} value={text} onChange={(e) => (setText(e.target.value), setCopied(false))} />
+          <textarea id={`intro-ask-${first}`} className="intro-ask-t" rows={now || undated ? 9 : 7} value={text} onChange={(e) => (setText(e.target.value), setCopied(false))} />
           <button type="button" className={primary} onClick={copy} data-intro-ask-copy>
             {copied ? "Copied" : "Copy the note"}
           </button>

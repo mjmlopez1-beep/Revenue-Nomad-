@@ -21,6 +21,7 @@
  * The heavy part (each pod-mate's contacts and seats by company) is built off the request's hot path in slices
  * (giveWay) and kept per pod, keyed by the pod's version and the state's.
  */
+import { goingNow } from "../seatNow";
 import { createHash, randomBytes } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, stateVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { giveWay } from "../stateCopy";
@@ -115,7 +116,7 @@ function seatsOf(g: Graph, s: State, id: string): Map<string, "inside" | "worked
   for (const seat of T.memberSeatIds(g, s, id)) {
     const e = g.engagements.get(seat);
     if (!e) continue;
-    const active = T.live(e, s, "status") === "Active";
+    const active = goingNow(T.live(e, s, "status"), T.live(e, s, "start"), T.live(e, s, "end"));
     if (active) out.set(e.companyId, "inside");
     else if (!out.has(e.companyId)) out.set(e.companyId, "worked");
   }

@@ -15,13 +15,16 @@
  *
  * Pure: type-only imports and relative imports only.
  */
+import { isTopTitle } from "../decidesTitle";
+import { functionOf } from "../tableFields";
+import { namesOtherCompany } from "../titleCompany";
 import type { CompanyRec } from "../tableTypes";
 import type { RadarRow } from "../radar/types";
 import type { MemberProof, PickedProof } from "../outreachStory";
 import { closestCase, resultWords } from "../evidence/closest";
 import type { OppWay } from "../opportunity";
 import type { RouteView } from "../paths/types";
-import { canIntroduce, catchUpRoute, helloRoute, metFirst, peerAct } from "../paths/ties";
+import { canIntroduce, catchUpRoute, helloRoute, metFirst, peerAct, thereNow } from "../paths/ties";
 import type { CompanyCareers } from "./careers";
 import { leaderTitle } from "./careers";
 import { dayWords, fnWord, leadFnOf, leaderIn, leaderStatus, tenureWords, type Confidence, type LeaderStatus } from "./leaderStatus";
@@ -111,6 +114,8 @@ export interface ReadRoute {
   cold: boolean;
   /** The first person on it holds a seat there now: caught up with, never asked for an introduction (lib/paths/ties.ts). */
   catchUp?: boolean;
+  /** With `catchUp`: their seat has no dates on file (lib/seatNow.ts), so they "held a seat there". */
+  past?: boolean;
   /** With `catchUp`: the member has been in touch with them. */
   met?: boolean;
   /** The evidence says the first person can introduce the member (lib/paths/ties.ts canIntroduce). */
@@ -150,6 +155,7 @@ export function readRoutesOf(routes: readonly RouteLike[] | null | undefined): R
       // Only connected on LinkedIn, never in touch: not a path the read leads with.
       cold: routeCold(r) || helloRoute(r),
       catchUp: catchUpRoute(r),
+      past: catchUpRoute(r) && !thereNow(r),
       met: metFirst(r),
       knows: canIntroduce(r),
     };
@@ -161,7 +167,6 @@ const cellV = (c: { s: string; v?: string } | undefined): string | null => (c &&
 const nameKey = (v: string | null | undefined) => flat(v).normalize("NFKD").toLowerCase().replace(/[^a-z]+/g, " ").trim();
 const a = (w: string) => (/^[aeiou]/i.test(w) && !/^(?:one|uni|use)/i.test(w) ? "an" : "a");
 const FRACTIONAL = /\b(?:fractional|interim|part[- ]time|contract|freelance)\b/i;
-const TOP = /\b(?:ceo|chief executive|founder|co-founder|cofounder|president|owner|managing director)\b/i;
 const RANK: Record<Confidence, number> = { Confirmed: 3, Likely: 2, "One read": 1, "Not known": 0 };
 const least = (...cs: Confidence[]): Confidence => cs.reduce((m, c) => (RANK[c] < RANK[m] ? c : m), "Confirmed" as Confidence);
 
@@ -234,11 +239,19 @@ function hiringOf(roles: readonly RoleLine[], fn: string, c: ReadIn["c"], row: R
   const ics = mine.filter((r) => !r.lead && !r.fractional);
   const cues = (c.careers?.roles ?? []).filter((r) => r.fn && (r.fn === fn || r.fn === leadFnOf(fn))).map((r) => r.cues ?? {});
   const sb = ["Sales", "Enablement", "RevOps", "AI GTM"].includes(fn) ? salesBuildOf(row) : null;
-  const firstCue = cues.some((x) => x.first || x.founder);
+  // "First" is said only at a company of up to 50 people with nobody in the function on file: a company of 1,000 with one
+  // open sales role is not hiring its first (live audit, Dec 2026). From 51 to 200 people only the posting's own words
+  // ("our first sales hire") say it, and past 200, or with no size on file, nothing does but Crystal Ball's own line.
+  const stage = stageOf(cellV(c.cells.employees as { s: string; v?: string }));
+  const inFn = (c.people ?? []).some((p) => {
+    const t = cellV(p.cells.title as { s: string; v?: string });
+    return !!t && functionOf(t) === fn && !leaderIn(t, fn).ok && !isTopTitle(t);
+  });
+  const firstCue = stage !== "scale" && cues.some((x) => x.first || (x.founder && stage === "early"));
   const teamCue = cues.some((x) => x.team !== undefined);
   if (frac) return { kind: "fractional", ics, leadRole, frac, first: false };
   if (ics.length || sb) {
-    const first = firstCue || (!!sb?.first && !teamCue) || (ics.length === 1 && !teamCue && !sb);
+    const first = firstCue || (!!sb?.first && !teamCue) || (stage === "early" && !inFn && ics.length === 1 && !teamCue && !sb);
     return { kind: first ? "first" : "team", ics, leadRole, frac: null, first };
   }
   if (leadRole) return { kind: "leader", ics, leadRole, frac: null, first: false };
@@ -252,11 +265,11 @@ interface Person {
   name: string;
   title: string;
 }
-function topPerson(c: ReadIn["c"]): Person | null {
+function topPerson(c: ReadIn["c"], company: string | null): Person | null {
   for (const p of c.people ?? []) {
     const name = cellV(p.cells.name as { s: string; v?: string });
     const title = cellV(p.cells.title as { s: string; v?: string });
-    if (name && title && TOP.test(title)) return { id: p.id, name, title };
+    if (name && title && isTopTitle(title) && !namesOtherCompany(title, company)) return { id: p.id, name, title };
   }
   return null;
 }
@@ -269,11 +282,12 @@ function personIdOf(c: ReadIn["c"], name: string): string | null {
   return null;
 }
 
+const whereOf = (r: { past?: boolean }) => (r.past ? "held a seat there" : "works there now");
 /** The warm path to a person, from the page's way in: "You know them", "Sam can introduce you". Null without one. */
 function warmTo(way: OppWay | null | undefined, name: string | null): string | null {
   if (!way) return null;
   if (way.kind === "know") return name && nameKey(way.name) === nameKey(name) ? "You know them" : `You know ${way.name} there`;
-  if (way.kind === "intro") return way.now ? (way.touched ? `You know ${way.name}, who works there now` : `${way.name} works there now`) : way.knows ? `${way.name} can introduce you` : `${way.name} may know who to talk to there`;
+  if (way.kind === "intro") return way.now || way.undated ? ((where) => (way.touched ? `You know ${way.name}, who ${where}` : `${way.name} ${where}`))(way.now ? "works there now" : "held a seat there") : way.knows ? `${way.name} can introduce you` : `${way.name} may know who to talk to there`;
   if (way.kind === "holder" && way.name) return `${way.name} ${way.now ? "holds a seat there now" : "held a seat there"}`;
   return null;
 }
@@ -394,7 +408,7 @@ export function readOf(x: ReadIn): Read | null {
   };
 
   /* Who to approach: the leader when one is in place, else the founder or CEO. */
-  const top = topPerson(x.c);
+  const top = topPerson(x.c, x.name);
   let approach: Read["approach"];
   /** The line without its warm path, which follows from the way in below. */
   let wl: Omit<ReadLine, "label">;
@@ -435,16 +449,16 @@ export function readOf(x: ReadIn): Read | null {
       const f = P.split(" ")[0];
       const r1 = warmRoute(P);
       const rw = rs.find((r) => !r.cold && (!!r.to || r.via.length > 0)) ?? null;
-      if (r1?.catchUp) path = { kind: "through", to: f, via: r1.via[0] ?? null, routeId: r1.id, head: r1.via[0] ? `${r1.via[0]} works there now` : "A fractional works there now", act: peerAct(r1.via[0] ?? "them", r1.met) };
+      if (r1?.catchUp) path = { kind: "through", to: f, via: r1.via[0] ?? null, routeId: r1.id, head: `${r1.via[0] ?? "A fractional"} ${whereOf(r1)}`, act: peerAct(r1.via[0] ?? "them", r1.met) };
       else if (r1)
         path = r1.via.length
           ? { kind: "intro", to: f, via: r1.via[0], routeId: r1.id, head: !r1.knows ? `A way toward ${f}` : r1.via.length === 1 ? `1 introduction to ${f}` : `${r1.via.length} introductions to ${f}`, act: `Ask ${r1.via[0]}` }
           : { kind: "know", to: f, via: null, routeId: r1.id, head: `You know ${f}`, act: `Write to ${f}` };
       else if (rw) {
         const via = rw.via[0] ?? rw.to!.split(" ")[0];
-        path = { kind: "through", to: f, via, routeId: rw.id, head: rw.catchUp ? `${via} works there now` : rw.knows || !rw.via.length ? `An intro to ${f}` : `A way toward ${f}`, act: rw.catchUp ? peerAct(via, rw.met) : rw.via.length ? `Go through ${via}` : `Ask ${via}` };
+        path = { kind: "through", to: f, via, routeId: rw.id, head: rw.catchUp ? `${via} ${whereOf(rw)}` : rw.knows || !rw.via.length ? `An intro to ${f}` : `A way toward ${f}`, act: rw.catchUp ? peerAct(via, rw.met) : rw.via.length ? `Go through ${via}` : `Ask ${via}` };
       } else path = { kind: "cold", to: f, via: null, routeId: rs.find((r) => same(r, P))?.id ?? null, head: `Write to ${f} directly`, act: `Write to ${f}` };
-      approach.warm = path.kind === "know" ? "You know them" : path.kind === "cold" ? null : (r1 ?? rw)?.catchUp ? `${path.via} works there now` : (r1 ?? rw)?.knows ? `${path.via} can introduce you` : !r1 && rw && !rw.via.length ? `You know ${path.via} there` : `${path.via} may know who to talk to`;
+      approach.warm = path.kind === "know" ? "You know them" : path.kind === "cold" ? null : (r1 ?? rw)?.catchUp ? `${path.via} ${whereOf((r1 ?? rw)!)}` : (r1 ?? rw)?.knows ? `${path.via} can introduce you` : !r1 && rw && !rw.via.length ? `You know ${path.via} there` : `${path.via} may know who to talk to`;
     }
   } else {
     approach.warm = warmTo(x.way, approach.name);
