@@ -6,6 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MoneyOp, PlanChoice, RenewalPlan, TermInput } from "@/lib/moneyTypes";
+import { BUTTON, MOVE } from "@/lib/moneyWords";
 import { copyText } from "../../../hooks";
 import { useToast } from "../../../../ui/shared";
 import { usd } from "./chart";
@@ -349,5 +350,54 @@ export function Moved({ deal: id }: { deal: string }) {
         </div>
       </Card>
     </div>
+  );
+}
+
+/** "Go one by one": each deal whose month passed, with its own four answers. */
+export function Each({ ids }: { ids: string[] }) {
+  const { page, back, backTo, press } = useMo();
+  const list = ids.flatMap((id) => {
+    const src = page.source.deals.find((d) => d.id === id);
+    const d = [...page.proposals.deals, ...(page.leftOut?.deals ?? [])].find((x) => x.id === id);
+    // One that was answered (signed, or moved to a month ahead) leaves the page.
+    return d && src && src.start.slice(0, 7) < page.today.slice(0, 7) ? [{ d, src }] : [];
+  });
+  return (
+    <>
+      <Back to={backTo} onClick={back} />
+      <h1 className="mo-h1" tabIndex={-1}>
+        {list.length ? `${list.length === 1 ? "1 deal needs" : `${list.length} deals need`} an answer.` : "Every deal has an answer."}
+      </h1>
+      <div className="mo-many">
+        {list.map(({ d, src }) => {
+          const m = { id: "", client: null, deal: d.id, face: d.face };
+          return (
+            <section key={d.id} className="mo-card mo-move" data-deal={d.id}>
+              <div className="mo-row">
+                <Logo f={d.face} />
+                <div>
+                  <Lab hot>{MOVE.notSigned(src.start, page.today)}</Lab>
+                </div>
+              </div>
+              <h2 className="mo-h2">{MOVE.moved(d.face.name, d.start, page.today)}</h2>
+              <p className="mo-line">{MOVE.runs(d.cents, d.once, d.start, src.months, page.today)}</p>
+              <div className="mo-acts four">
+                <B go onClick={() => press(m, { label: "", act: "signed" })}>
+                  {BUTTON.signed}
+                </B>
+                <B onClick={() => press(m, { label: "", act: "followUp" })}>{BUTTON.followUp}</B>
+                <B onClick={() => press(m, { label: "", act: "month" })}>{BUTTON.month}</B>
+                <B onClick={() => press(m, { label: "", act: "lost" })}>{BUTTON.lost}</B>
+              </div>
+            </section>
+          );
+        })}
+      </div>
+      {!list.length && (
+        <B full onClick={back}>
+          Back to Money
+        </B>
+      )}
+    </>
   );
 }

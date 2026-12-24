@@ -1,0 +1,102 @@
+/**
+ * Made-up members for Money's screens (RN_MONEY): each one is a whole MoneySource, so the page, the pictures and the suite
+ * (scripts/test-money-ui.mts) all work from the same records. Every name is made up, and every number on a screen is worked
+ * out from these by lib/moneyPage.ts, never written here. The day is fixed: January 4, 2027.
+ */
+import { plusDays, sameDay } from "../lib/money";
+import type { BookTerm, MoneySource, SourceClient, SourceDeal, SowDraft, Suggestion } from "../lib/moneyTypes";
+
+export const DAY = "2027-01-04";
+const usd = (n: number) => Math.round(n * 100);
+const site = (name: string) => `${name.toLowerCase().replace(/[^a-z0-9]+/g, "")}.example`;
+let ids = 0;
+export const client = (name: string, ...terms: Partial<BookTerm>[]): SourceClient => {
+  const id = `c${++ids}`;
+  return { id, name, from: "typed", at: "2026-12-20T09:00:00.000Z", terms: terms.map((t, k) => ({ id: `${id}t${k + 1}`, kind: "retainer", cents: 0, ...t, ...(t.replaces ? { replaces: `${id}${t.replaces}` } : {}) }) as BookTerm) };
+};
+export const deal = (name: string, more: Partial<SourceDeal>): SourceDeal => ({ id: `d-${name.split(" ")[0].toLowerCase()}`, name, cents: 0, start: "2027-02", ...more });
+const base = (more: Partial<MoneySource>): MoneySource => ({ today: DAY, clients: [], deals: [], goal: [], suggestions: [], later: {}, real: {}, drafts: [], ...more });
+
+/* the approved drawings' own case */
+const now: Partial<BookTerm> = { cents: usd(8500), start: "2026-10-01", until: "2027-03-31", then: "monthly", notice: 30, signed: "2026-09-22" };
+const coppervale = () => client("Coppervale Health", { cents: usd(6000), start: "2026-04-01", until: "2026-09-30", notice: 30 }, { ...now, replaces: "t1" });
+const norwood = () => client("Norwood Dental", { cents: usd(4000), next: "2027-01-14", notice: 30, signed: "2026-10-14", start: "2026-10-14" });
+const pinecrest = () => client("Pinecrest Labs", { kind: "project", cents: usd(15000), until: "2027-02-26", want: "retainer" });
+const larkfield = () => deal("Larkfield Energy", { cents: usd(12000), start: "2027-02", months: 6 });
+const goal = (n: number, from = "2027-01") => [{ from, cents: usd(n) }];
+
+/* forty clients: ten with names, thirty small ones, one proposal */
+const named = () => [
+  client("Alderbrook Labs", { cents: usd(9500), start: "2026-10-01", until: "2027-09-30", then: "monthly", notice: 30 }),
+  coppervale(),
+  client("Harborline Data", { cents: usd(8000), start: "2026-07-01", until: "2027-06-30", then: "ends", notice: 30 }),
+  client("Birchwell Software", { cents: usd(7500), next: "2027-01-01", start: "2026-05-01", notice: 30 }),
+  client("Dunmere Freight", { cents: usd(6000), start: "2026-09-01", until: "2027-02-28", then: "monthly", notice: 30 }),
+  client("Juniper Field", { cents: usd(5500), next: "2027-01-20", start: "2026-06-20", notice: 30 }),
+  client("Kestrel Bio", { cents: usd(5000), start: "2026-12-01", until: "2027-05-31", then: "monthly", notice: 30 }),
+  norwood(),
+  client("Millbrook AI", { cents: usd(3800), next: "2027-01-01", start: "2026-03-01", notice: 60 }),
+  client("Harrow Foods", { cents: usd(3500), start: "2026-08-01", until: "2027-07-31", then: "monthly", notice: 30 }),
+];
+const FIRST = ["Aspen", "Briar", "Cedar", "Dover", "Ember", "Fenway", "Glade", "Heron", "Iris", "Jasper"];
+const LAST = ["Clinics", "Robotics", "Foods"];
+const small = () =>
+  Array.from({ length: 30 }, (_, i) => {
+    const cents = usd(800 + ((i * 37) % 25) * 100);
+    const name = `${FIRST[i % 10]} ${LAST[Math.floor(i / 10)]}`;
+    const day = String((i % 28) + 1).padStart(2, "0");
+    if (i % 3) return client(name, { cents, next: `2027-01-${day}`, start: `2026-04-${day}`, notice: 30 });
+    return client(name, { cents, start: "2026-06-01", until: plusDays(sameDay("2027-02-01", i % 10), -1), then: i % 2 ? "ends" : "monthly", notice: 30 });
+  });
+
+const seat = (name: string, line: string, term: Suggestion["term"] = null): Suggestion => ({ id: `seat:${name.split(" ")[0].toLowerCase()}`, client: false, from: "seat", face: { name, short: name.split(" ")[0], company: null, site: site(name) }, line, term, shared: !!term });
+const locked = (name: string, n: number) => client(name, { cents: usd(n), start: "2027-01-01", until: "2027-12-31", then: "monthly", notice: 30 });
+
+const draft = (id: string, name: string, file: string, term: Partial<BookTerm>, rows: SowDraft["rows"], asks: SowDraft["asks"] = []): SowDraft => ({ id, at: "2027-01-04T15:00:00.000Z", from: "sow", file, name, site: site(name), term, rows, asks });
+export const DRAFTS: SowDraft[] = [
+  draft("s1", "Coppervale Health", "Coppervale SOW.pdf", { ...now }, [
+    { k: "amount", label: "Pays you", value: "$8,500 a month", page: 2, words: "a fixed monthly retainer of $8,500" },
+    { k: "until", label: "Locked in until", value: "March 31, 2027", page: 1, words: "through March 31, 2027" },
+    { k: "then", label: "After that", value: "Month to month", page: 1, words: "continues month to month" },
+    { k: "notice", label: "Notice to opt out", value: "30 days", page: 4, words: "thirty (30) days' written notice" },
+    { k: "signed", label: "Signed", value: "September 22, 2026", page: 6 },
+  ]),
+  draft("s2", "Norwood Dental", "Norwood agreement.pdf", { kind: "retainer", cents: usd(4000), next: "2027-01-14", start: "2026-10-14", signed: "2026-10-14" }, [
+    { k: "amount", label: "Pays you", value: "$4,000 a month", page: 1 },
+    { k: "until", label: "Locked in until", value: "Month to month", page: 1 },
+    { k: "next", label: "Next month starts", value: "January 14", page: 1 },
+    { k: "signed", label: "Signed", value: "October 14, 2026", page: 3 },
+  ], [
+    { k: "notice", q: "What notice must Norwood Dental give to opt out?", tab: "Not in the SOW", choices: [{ label: "None", set: { notice: 0 } }, { label: "30 days", set: { notice: 30 } }, { label: "60 days", set: { notice: 60 } }], field: "notice" },
+  ]),
+  draft("s3", "Pinecrest Labs", "Pinecrest project.pdf", { kind: "project", cents: usd(15000), until: "2027-02-26" }, [
+    { k: "amount", label: "Pays you", value: "$15,000 for the project", page: 1 },
+    { k: "until", label: "Project ends", value: "February 26, 2027", page: 2 },
+  ]),
+];
+
+/** Each member, made fresh every time so a test can change one without touching the next. */
+export const WORLDS: Record<string, () => MoneySource> = {
+  /** The drawings: two retainers, a project and a proposal, before a goal is set. */
+  golden: () => base({ clients: [coppervale(), norwood(), pinecrest()], deals: [larkfield()] }),
+  goal: () => base({ clients: [coppervale(), norwood(), pinecrest()], deals: [larkfield()], goal: goal(20000) }),
+  empty: () => base({ suggestions: [seat("Coppervale Health", "Fractional CRO"), seat("Norwood Dental", "Sales advisor"), seat("Pinecrest Labs", "Sales playbook")], sow: { agreed: false, left: 20, of: 20, resets: "January 1" } }),
+  bare: () => base({}),
+  one: () => base({ clients: [coppervale()] }),
+  many: () => base({ clients: [...named(), ...small()], deals: [larkfield()], goal: goal(125000) }),
+  bigsmall: () => base({ clients: [client("Coppervale Health", { ...now, cents: usd(250000) }), client("Norwood Dental", { cents: usd(500), next: "2027-01-14", start: "2026-10-14", notice: 30 })], goal: goal(250000) }),
+  /** Every month of the year is signed. */
+  committed: () => base({ clients: [locked("Coppervale Health", 12000), locked("Norwood Dental", 9500)], goal: goal(20000) }),
+  /** Everything is over. */
+  ended: () => base({ clients: [client("Coppervale Health", { ...now, until: "2026-12-31", then: "ends" }), client("Pinecrest Labs", { kind: "project", cents: usd(15000), until: "2026-12-18", want: "nothing" })] }),
+  deals: () => base({ deals: [larkfield(), deal("Kestrel Bio", { cents: usd(9000), start: "2027-03", months: 6 })] }),
+  long: () => base({ clients: [client("Harborline Data and Analytics International Holdings", { ...now, cents: usd(18750) }), client("Dunmere Freight Forwarding and Customs Brokerage of North America", { cents: usd(12250), next: "2027-01-14", start: "2026-10-14", notice: 30 }), client("Kestrel Bio Therapeutics", { kind: "hourly", cents: usd(187.5), hours: 25, minHours: 10, next: "2027-01-01", start: "2026-11-01", notice: 30 })], deals: [deal("Larkfield Energy Storage and Transmission Partners", { cents: usd(12000), start: "2027-02", months: 6 })], goal: goal(40000) }),
+  /** A deal passed its month, and one client has no pay yet. */
+  moved: () => base({ today: "2027-03-01", clients: [coppervale(), norwood(), client("Juniper Field")], deals: [larkfield()], goal: goal(20000) }),
+  moved4: () => base({ today: "2027-03-01", clients: [coppervale()], deals: [larkfield(), deal("Kestrel Bio", { cents: usd(9000), months: 6 }), deal("Juniper Field", { cents: usd(8000), months: 6 }), deal("Harborline Data", { cents: usd(7000), months: 6 })] }),
+  leaving: () => base({ today: "2027-01-10", clients: [coppervale(), { ...norwood(), leaving: "2027-02-13" }, pinecrest()], deals: [larkfield()], goal: goal(20000) }),
+  leftOut: () => base({ today: "2027-04-02", clients: [coppervale(), norwood()], deals: [larkfield()], goal: goal(20000), leaveOut: true }),
+  won: () => base({ clients: [coppervale(), norwood(), pinecrest()], suggestions: [{ id: "d-larkfield", client: false, from: "won", face: { name: "Larkfield Energy", short: "Larkfield", company: null, site: null }, line: "You won this in January", term: { kind: "retainer", amount: 12000, start: "2027-02", months: 6 }, shared: false }], goal: goal(20000) }),
+  /** SOWs were read and wait to be checked. */
+  drafts: () => base({ drafts: DRAFTS, sow: { agreed: true, left: 17, of: 20, resets: "January 1" } }),
+};
