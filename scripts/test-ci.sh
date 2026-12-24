@@ -21,7 +21,7 @@
 #                     and the deployed service leave them, instead of both on as scripts/test-all.sh sets them for CI.
 #                     The flag-sensitive suites check what each value means (scripts/test-plan-matrix.mts and others).
 #   ONLY_SUITES       run only these suites (scripts/test-all.sh); the rest are listed as skipped
-#                     ONLY_SUITES=flag-sensitive runs FLAG_SUITES below (CI's "production defaults" jobs)
+#                     ONLY_SUITES=flag-sensitive runs FLAG_SUITES below (CI's job "test (production defaults)")
 #   SHARD=<i>/<n>     run only the suites of CI's job i of n (scripts/ci-shards.mjs), dealt out of all of them or, with
 #                     ONLY_SUITES=flag-sensitive, of those; the rest are listed as skipped
 set -u
