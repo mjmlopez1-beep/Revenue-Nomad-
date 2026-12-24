@@ -5,11 +5,11 @@
  * year). A computer has room for the schedule: every client's twelve months in rows under the chart, and the totals under them.
  * Time runs left to right on all of them, and every row adds up to the number at its end.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { MonthView, RowView } from "@/lib/moneyTypes";
 import { usd, usdShort } from "./chart";
 import { Bars, Legend, Sky, Squares, Strip } from "./Months";
-import { Totals, goalShort, useAll, useLegend, useOnce } from "./Home";
+import { goalShort, useAll, useLegend, useOnce } from "./Home";
 import { useMo } from "./nav";
 import { B, Back, Card, Lab, Logo, Pair } from "./parts";
 
@@ -214,7 +214,7 @@ function Phone({ by: first, month }: { by?: "month" | "client"; month?: string }
           {gap && (
             <section className="mo-card mo-move" data-gap>
               <Lab hot>{page.months.find((m) => m.month === gap.month)?.name}</Lab>
-              <h2 className="mo-h2">{gap.words}</h2>
+              <h2 className="mo-h2">{gap.card}</h2>
               <div className="mo-acts">
                 <B go onClick={findClient}>
                   Find a client

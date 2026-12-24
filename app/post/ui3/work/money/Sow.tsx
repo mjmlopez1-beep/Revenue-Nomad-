@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { asksLeft, nextAsk, rowsNow } from "@/lib/moneySow/draft";
 import type { BookTerm, Face, SowAnswers, SowAsk, SowDraft, TermInput } from "@/lib/moneyTypes";
-import { DRAFT } from "@/lib/moneyWords";
+import { DRAFT, many } from "@/lib/moneyWords";
 import { useMo } from "./nav";
 import { B, Back, Card, DayBox, Dollars, Fact, Lab, Logo, Num, isDay } from "./parts";
 import { SOW_FILES, addFiles, again, answerAgree, countKept, dropFile, startCount, useSow, type SowFile } from "./sowStore";
@@ -37,13 +37,14 @@ function inputOfTerm(t: Partial<BookTerm>): TermInput {
   };
 }
 
-const Rows = ({ d, answers }: { d: SowDraft; answers: SowAnswers }) => (
+const Rows = ({ d, answers, today }: { d: SowDraft; answers: SowAnswers; today: string }) => (
   <>
-    {rowsNow(d, answers).map((r) => (
+    {rowsNow(d, answers, today).map((r) => (
       <Fact key={r.k} label={r.label} value={r.value} end={r.page ? <span>{DRAFT.page(r.page)}</span> : undefined} />
     ))}
   </>
 );
+const askWords = (n: number) => (n ? many(n, "question") : "Check");
 
 /** One question's answers: the buttons, and a box when it can be typed too. */
 function AskBox({ a, on, set }: { a: SowAsk; on: Answer | undefined; set: (v: Answer) => void }) {
@@ -168,7 +169,7 @@ export function Sow({ id }: { id?: string }) {
               <b>{x.name ?? "Who is the client?"}</b>
               <small>{x.file ?? `From ${x.app ?? "Claude"}`}</small>
             </span>
-            <Lab hot={asks !== "Check"}>{asks}</Lab>
+            <Lab hot={asks > 0}>{askWords(asks)}</Lab>
           </button>
         );
       })}
@@ -306,7 +307,7 @@ function One({ d, wide, top, list, over, answers, setAnswers, change, setChange,
               </div>
             )}
             <div>
-              <Rows d={d} answers={answers} />
+              <Rows d={d} answers={answers} today={page.today} />
             </div>
             <div className="mo-acts" style={{ marginTop: 18 }}>
               {main}
@@ -331,7 +332,7 @@ function One({ d, wide, top, list, over, answers, setAnswers, change, setChange,
         </Card>
       )}
       <Card>
-        <Rows d={d} answers={answers} />
+        <Rows d={d} answers={answers} today={page.today} />
       </Card>
       {main}
       {!open && (

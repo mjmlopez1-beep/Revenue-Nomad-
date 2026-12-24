@@ -248,6 +248,7 @@ export function Sky({
   onPick,
   axis = true,
   lane = true,
+  bare,
   onceWords,
 }: {
   months: PickMonth[];
@@ -262,6 +263,8 @@ export function Sky({
   onPick?: (i: number) => void;
   axis?: boolean | "big";
   lane?: boolean;
+  /** A small one in a row of its own (several clients together): shapes only, nothing to press. */
+  bare?: boolean;
   onceWords?: (i: number) => string | undefined;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -271,8 +274,17 @@ export function Sky({
   const font = typeof document !== "undefined" && document.fonts?.status === "loaded";
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `font`: drawn again once the words can be measured in their own font
   const d = useMemo(() => (w ? skyOf(months, rows, today, { w, h, by, num, measure, lane }) : null), [months, rows, today, w, h, by, num, measure, lane, font]);
-  const full = h + 44;
+  const full = bare ? h : h + 44;
   const H = full;
+  if (bare)
+    return (
+      <div className="mo-chart" ref={ref} role="img" aria-label={label}>
+        <svg width={w} height={h + 1} style={{ height: h + 1 }} aria-hidden="true">
+          {d?.blocks.map((b, i) => <Shape key={i} tone={b.tone} x0={b.x0} x1={b.x1} top={h - b.y1} bottom={h - b.y0} r={[b.rl, b.rr, 0, 0]} />)}
+          <rect className="mo-f-line" x={0} y={h} width={w} height={1} />
+        </svg>
+      </div>
+    );
   return (
     <div className="mo-chart" ref={ref}>
       <div className="mo-plot" {...pick.box}>
@@ -341,6 +353,7 @@ export function Bars({
   onPick,
   letters,
   labels = true,
+  axis = true,
   goalWords,
   onceWords,
 }: {
@@ -352,6 +365,8 @@ export function Bars({
   onPick?: (i: number) => void;
   letters?: boolean;
   labels?: boolean;
+  /** False: the months stand in the page's own row under the chart (the computer's schedule). */
+  axis?: boolean;
   /** "Goal $20k", at the right end of the dashed line. */
   goalWords?: string;
   onceWords?: (i: number) => string | undefined;
@@ -397,7 +412,7 @@ export function Bars({
             </>
           )}
         </svg>
-        <Axis months={months} cw={w / months.length} at={pick.at} letters={letters} big={!letters && months.length <= 6} first={false} />
+        {axis && <Axis months={months} cw={w / months.length} at={pick.at} letters={letters} big={!letters && months.length <= 6} first={false} />}
         {pick.at !== null && !onPick && <Tip m={months[pick.at]} x={(pick.at + 0.5) * (w / months.length)} w={w} once={onceWords?.(pick.at)} />}
       </div>
       <MonthList months={months} label={label} />

@@ -7,6 +7,7 @@
  */
 import { useState, type ReactNode } from "react";
 import type { ClientView, MoneyOp, MonthView } from "@/lib/moneyTypes";
+import { ASK, CLIENT, PICK, own as whose, said } from "@/lib/moneyWords";
 import { usd, usdShort } from "./chart";
 import { Bars, Legend, Strip } from "./Months";
 import { useMo } from "./nav";
@@ -44,7 +45,7 @@ function After({ op, label, before }: { op: MoneyOp | null; label: string; befor
   return (
     <Card className="tight">
       {before}
-      <Pair label="Best case now" value={usd(page.sum.best)} />
+      <Pair label={ASK.bestNow} value={usd(page.sum.best)} />
       <Pair label={label} value={usd(then.sum.best)} good={then.sum.best > page.sum.best} />
     </Card>
   );
@@ -85,9 +86,9 @@ export function LeavingSheet({ x, onClose }: { x: ClientView; onClose: () => voi
   const own = day !== x.earliest.day;
   const op: MoneyOp = { op: "leaving", client: x.id, day };
   return (
-    <Low title={`When is ${x.face.name}'s last day?`} onClose={onClose}>
+    <Low title={ASK.lastDay(x.face.name)} onClose={onClose}>
       <DayChoice
-        label={`${x.face.name}'s last day`}
+        label={`${whose(x.face.name)} last day`}
         first="other"
         day={own ? day : null}
         on={own ? "day" : "other"}
@@ -97,14 +98,14 @@ export function LeavingSheet({ x, onClose }: { x: ClientView; onClose: () => voi
         other={
           <>
             {x.earliest.words}
-            <small>Earliest allowed</small>
+            <small>{CLIENT.earliest}</small>
           </>
         }
         onOther={() => setDay(x.earliest.day)}
       />
-      <After op={op} label="After they leave" />
+      <After op={op} label={ASK.bestAfter} />
       <Save op={op} onDone={onClose}>
-        Save last day
+        {ASK.saveLastDay}
       </Save>
     </Low>
   );
@@ -120,17 +121,11 @@ function RenewedSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
   const long = on === "other" ? Number(other) || null : months;
   const op: MoneyOp | null = on === "other" && !long ? null : { op: "renewed", client: x.id, months: on === "none" ? null : long, ...(dollars(amount) !== null && dollars(amount) !== live?.value.amount ? { amount } : {}) };
   return (
-    <Low title={`How long did ${x.face.name} renew for?`} onClose={onClose}>
+    <Low title={ASK.renewed(x.face.name)} onClose={onClose}>
       <Choices
         label="Renewed for"
         cols={2}
-        items={[
-          { k: "3", label: "3 months" },
-          { k: "6", label: "6 months" },
-          { k: "12", label: "12 months" },
-          { k: "none", label: "Month to month" },
-          { k: "other", label: "Other" },
-        ]}
+        items={[...PICK.renews.map((r) => ({ k: String(r.v), label: r.t as string })), { k: "none", label: PICK.monthToMonth }, { k: "other", label: PICK.other }]}
         on={on}
         set={(k) => (setOn(k), setMonths(Number(k) || null))}
       />
@@ -154,9 +149,9 @@ function PriceSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
   const [from, setFrom] = useState(x.renewsFrom.day.slice(0, 7) > page.today.slice(0, 7) ? x.renewsFrom.day.slice(0, 7) : nextMonths(page.today, 2)[1]);
   const op: MoneyOp | null = dollars(amount) === null ? null : { op: "newPrice", client: x.id, amount, from, ...(live ? { term: live.id } : {}) };
   return (
-    <Low title={`What will ${x.face.name} pay?`} onClose={onClose}>
+    <Low title={ASK.newPrice(x.face.name)} onClose={onClose}>
       <Dollars q={live?.value.kind === "hourly" ? "An hour" : "Each month"} value={amount} onChange={setAmount} placeholder={live?.value.amount ? usd(live.value.amount * 100) : "$8,500"} autoFocus />
-      <MonthBox q="From which month?" from={page.today.slice(0, 7)} near={page.today} value={from} onChange={setFrom} />
+      <MonthBox q={ASK.newPriceFrom} from={page.today.slice(0, 7)} near={page.today} value={from} onChange={setFrom} />
       <After op={op} label="At the new price" />
       <Save op={op} onDone={onClose}>
         Save new price
@@ -174,13 +169,13 @@ function PauseSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
   const last = known === "yes" ? (to && to >= from ? to : from) : null;
   const op: MoneyOp | null = known ? { op: "pause", client: x.id, from, to: last } : null;
   return (
-    <Low title={`When does ${x.face.name} pause?`} onClose={onClose}>
+    <Low title={ASK.pause(x.face.name)} onClose={onClose}>
       <MonthBox q="First month off" from={now} near={page.today} value={from} onChange={setFrom} />
       <Choices
-        q="Do you know when work is back on?"
+        q={ASK.back}
         items={[
-          { k: "yes" as const, label: "Yes" },
-          { k: "no" as const, label: "Not yet" },
+          { k: "yes" as const, label: "Pick a month" },
+          { k: "no" as const, label: PICK.notKnown },
         ]}
         on={known}
         set={setKnown}
@@ -206,7 +201,7 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
   if (part === "pause") return <PauseSheet x={x} onClose={onClose} />;
   if (part === "remove")
     return (
-      <Low title={`Take ${x.face.name} off your list?`} onClose={onClose}>
+      <Low title={`Take ${said(x.face.name)} off your list?`} onClose={onClose}>
         <p className="mo-line">What you added for them goes too.</p>
         <B
           full
@@ -233,10 +228,10 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
   const more: { t: string; go: () => void }[] = [
     ...live.map((t, i) => ({ t: live.length > 1 ? `Fix agreement ${i + 1}` : "Fix a detail", go: () => (onClose(), go({ k: "terms", id: x.id, term: t.id })) })),
     { t: "Add another agreement", go: () => (onClose(), go({ k: "terms", id: x.id, term: null })) },
-    { t: `Remove ${x.face.name}`, go: () => setPart("remove") },
+    { t: `Remove ${said(x.face.name)}`, go: () => setPart("remove") },
   ];
   return (
-    <Low title={`What changed with ${x.face.name}?`} onClose={onClose}>
+    <Low title={ASK.changed(x.face.name)} onClose={onClose}>
       <div className="mo-tiles4">
         {tiles.map((t) => (
           <button key={t.k} type="button" data-changed={t.k} onClick={t.go ?? (() => setPart(t.k))}>
@@ -357,7 +352,7 @@ export function MonthSheet({ name, start, onClose, save }: { name: string; start
   const near = nextMonths(start > now ? start : now, 4).filter((m) => m !== start).slice(0, 3);
   const own = month !== null && !near.includes(month);
   return (
-    <Low title={`When does ${name} start?`} onClose={onClose}>
+    <Low title={`When does ${said(name)} start?`} onClose={onClose}>
       <Choices label="Start month" items={near.map((m) => ({ k: m, label: monthWords(m, page.today) }))} on={month ?? undefined} set={setMonth} cols={3} />
       <MonthBox label="Another month" from={now} near={page.today} value={own ? month : null} onChange={setMonth} />
       <B go full disabled={!month} onClick={() => month && (onClose(), save(month))}>
