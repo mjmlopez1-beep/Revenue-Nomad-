@@ -397,9 +397,9 @@ await db.connect();
 const dir = mkdtempSync(path.join(tmpdir(), "rn-visitors-"));
 const ago = (d: number) => new Date(NOW - d * DAY).toISOString();
 const M = (id: string, name: string, more: object = {}) => ({ id, name, email: `${id.slice(2)}@${id.slice(2)}firm-made-up.co`, title: "Fractional CFO", token: `tok-${id}`, at: ago(60), ...more });
-/** Five in Finance with a profile each, one in Marketing without, the owner (the first admin) and a second admin. */
+/** Five in Finance with a profile each, one in Marketing without, the owner (the first admin), a second admin, and one who has not said what they do. */
 const PROFILES: Record<string, string> = { m_ana: "ana-asks", m_ben: "ben-books", m_cat: "cat-counts", m_eve: "eve-evens", m_gus: "gus-gains", m_own: "olive-owner" };
-const PEOPLE = [M("m_ana", "Ana Asks"), M("m_ben", "Ben Books"), M("m_cat", "Cat Counts"), M("m_eve", "Eve Evens"), M("m_gus", "Gus Gains"), M("m_dan", "Dan Deals", { title: "Fractional CMO" }), M("m_own", "Olive Owner", { email: "owner@merlin-people-made-up.co" }), M("m_adm", "Ada Admin", { email: "second@merlin-people-made-up.co", title: "Fractional COO" })];
+const PEOPLE = [M("m_ana", "Ana Asks"), M("m_ben", "Ben Books"), M("m_cat", "Cat Counts"), M("m_eve", "Eve Evens"), M("m_gus", "Gus Gains"), M("m_dan", "Dan Deals", { title: "Fractional CMO" }), M("m_own", "Olive Owner", { email: "owner@merlin-people-made-up.co" }), M("m_adm", "Ada Admin", { email: "second@merlin-people-made-up.co", title: "Fractional COO" }), M("m_nia", "Nia New", { title: "Advisor" })];
 const co = (id: string, name: string, website: string, industry = "SaaS") => ({ id, fields: { name, website, industry } });
 const seat = (id: string, companyId: string, more: object) => ({ id, companyId, verified: true, fields: { source: "Member", operator: "Ana Asks", role: "Fractional CFO", function: "Finance", type: "Fractional", start: "2025-06", ...more } });
 writeFileSync(path.join(dir, "seed.json"), JSON.stringify({
@@ -414,7 +414,7 @@ const link = (slug: string) => ({ at: ago(3), found: true, imported: { at: ago(3
 writeFileSync(path.join(dir, "intel.json"), JSON.stringify({
   ledger: [], values: {}, seen: Object.fromEntries(PEOPLE.map((m) => [m.id, ago(9)])),
   unlocks: Object.fromEntries(["c_fern", "c_past", "c_junip"].map((c) => [`${c}.identity`, ["m_ana", "m_ben", "m_cat", "m_eve", "m_gus"]])),
-  profiles: Object.fromEntries(PEOPLE.map((m) => [m.id, { function: m.id === "m_dan" ? "Marketing" : m.id === "m_adm" ? "Operations" : "Finance", onboarded: true }])),
+  profiles: Object.fromEntries(PEOPLE.map((m) => [m.id, { function: m.id === "m_nia" ? undefined : m.id === "m_dan" ? "Marketing" : m.id === "m_adm" ? "Operations" : "Finance", onboarded: true }])),
   rnlink: Object.fromEntries(Object.entries(PROFILES).map(([id, slug]) => [id, link(slug)])),
   integrations: { members: { m_ana: { slack: { kind: "slack", url: "https://hooks.slack.com/services/T000/B000/madeup", addedAt: ago(5) } } }, stats: { sent: {}, failed: 0, connects: 1, removes: 0 } },
 }));
@@ -523,13 +523,14 @@ try {
   check("only the registered site may send: another page, no page, a made-up key are refused", (await hit(H("ana-asks"), { origin: "https://evil.example" })) === 403 && (await hit(H("ana-asks"), { origin: null })) === 403 && (await hit({ ...H("ana-asks"), k: KEY })) === 403);
   check("a big or broken body is refused", (await hit("x".repeat(C.BODY_MAX + 1))) === 413 && (await hit("{")) === 400 && (await hit("[]")) === 400);
   const before = asked.net.length;
-  check("Global Privacy Control, Do Not Track and bots get the same quiet answer, and nothing is asked", (await hit(H("ana-asks"), { headers: { "sec-gpc": "1" } })) === 204 && (await hit(H("ana-asks"), { headers: { dnt: "1" } })) === 204 && (await hit(H("ana-asks"), { headers: { "user-agent": "Googlebot/2.1 (+http://www.google.com/bot.html)" } })) === 204 && asked.net.length === before);
+  const quietly = [await hit(H("ana-asks"), { headers: { "sec-gpc": "1" } }), await hit(H("ana-asks"), { headers: { dnt: "1" } }), await hit(H("ana-asks"), { headers: { "user-agent": "Googlebot/2.1 (+http://www.google.com/bot.html)" } })];
   let last = 0;
   for (let i = 0; i < 31; i++) last = await hit(H("ana-asks", "Europe/London"), { ip: "198.51.100.254" });
   check("one address is held to 30 views a minute", last === 429);
   const cors = await hitRoute.POST(new NextRequest("https://merlin.example.com/api/visitors", { method: "POST", body: JSON.stringify(H("ana-asks")), headers: { "user-agent": UA, "x-forwarded-for": A(1), origin: "https://revenuenomad.com" } }));
   check("a real view from the site's own page is taken, and the answer says nothing", cors.status === 204 && (await cors.text()) === "" && cors.headers.get("set-cookie") === null);
   for (let i = 0; i < 50 && !asked.net.includes(A(1)); i++) await new Promise((r) => setTimeout(r, 20));
+  check("Global Privacy Control, Do Not Track and bots get the same quiet answer, and nothing is asked: the next real view is the only one that was", quietly.every((x) => x === 204) && asked.net.slice(before).join() === A(1), [quietly, asked.net.slice(before)]);
   await new Promise((r) => setTimeout(r, 200));
   await S.flushVisitors();
   const kept = await rows("SELECT day::text AS day, company, key, slug, fn, page FROM visitor_days");
@@ -627,6 +628,11 @@ try {
   const at29 = askedOf(A(1));
   await visit(A(1), "ana-asks", NOW + 31 * DAY);
   check("an answer is used for 30 days, then asked anew", S.ASK_AGAIN_DAYS === 30 && at29 === firstAsk && askedOf(A(1)) === firstAsk + 1);
+  for (const [a, others] of [[60, C.ADDRESS_PEOPLE_DAILY], [61, C.ADDRESS_PEOPLE_DAILY - 1]]) {
+    for (let i = 0; i < others; i++) await visit(A(a), `stranger-${i}`, NOW + 31 * DAY);
+    await visit(A(a), "ana-asks", NOW + 31 * DAY);
+  }
+  check("one address counts for 15 people in a day, and no more", C.ADDRESS_PEOPLE_DAILY === 15 && !asked.net.includes(A(60)) && asked.net.includes(A(61)));
   await S.flushVisitors();
   /** What happened on a day still to come is taken back, so each part starts from today. */
   const backToToday = async () => {
@@ -663,6 +669,38 @@ try {
   check("what happened today reaches others tomorrow, so nobody can watch it move", (await mine("m_gus")).j.others.length === 2 && (await pageAt("m_gus", NOW + DAY)).others.length === 3);
   await backToToday();
   check("signed out, nobody sees anything", (await mine(null)).status === 401);
+  const long = NOW - 40 * DAY;
+  await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES ($1::date, 'northwindlabs.example', $2, 'gus-gains', 'Finance', 'profile')", [C.dayOf(long), key]);
+  const g40 = (await mine("m_gus")).j.mine;
+  check("a company that looked 40 days ago is still on the page, with its day, and is not counted as new", g40.length === 1 && g40[0].dayCount === 0 && g40[0].latest === C.dayOf(long) && (await mine("m_gus", undefined, "?count=1")).j.n === 0, g40);
+  // Nia has a profile on Merlin and has not said what they do. The same company looked at three in Finance and at three in Marketing.
+  await t.tableInternals.mutate((d) => void ((d as Any).rnlink.m_nia = link("nia-new")));
+  await S.syncProfiles();
+  for (const slug of ["ben-books", "cat-counts", "eve-evens"]) await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES ($1::date, 'fernhill.example', $2, $3, 'Marketing', 'profile')", [C.dayOf(Y), key, slug]);
+  await visit(A(1), "nia-new");
+  await S.flushVisitors();
+  const nia = await mine("m_nia");
+  const twice = (await rows("SELECT DISTINCT fn FROM visitor_days WHERE company = 'fernhill.example' AND day = $1::date", [C.dayOf(Y)])).length;
+  check("a member with no function has a profile that works, sees who looked at it, and sees a company at others once, whatever functions it looked at", nia.j.fn === null && nia.j.places[0].status === "working" && nia.j.mine.length === 1 && twice === 2 && nia.j.others.length === 2 && new Set(nia.j.others.map((r: Any) => r.id)).size === 2, nia.j);
+  const niaOff = await mine("m_nia", { op: "place", id: "profile", on: false });
+  check("and can turn it off", niaOff.status === 200 && niaOff.j.places[0].status === "off", niaOff);
+  await db.query("DELETE FROM visitor_days WHERE fn = 'Marketing' OR slug = 'nia-new' OR day = $1::date", [C.dayOf(long)]);
+  await db.query("DELETE FROM visitor_shown WHERE member = 'm_nia'");
+  await t.tableInternals.mutate((d) => void delete (d as Any).rnlink.m_nia);
+  await S.syncProfiles();
+
+  // Free: plans are live and nobody here has one.
+  const PLANS = { RN_BILLING: "1", STRIPE_SECRET_KEY: "made-up", STRIPE_WEBHOOK_SECRET: "made-up", STRIPE_PRICE_MONTH: "made-up", STRIPE_PRICE_YEAR: "made-up" };
+  /** On or off for everyone; the state is saved again, so nothing worked out before is used. */
+  const plans = async (on: boolean) => {
+    if (on) Object.assign(process.env, PLANS);
+    else for (const k of Object.keys(PLANS)) delete process.env[k];
+    await looking("m_ana", { on: true });
+  };
+  await plans(true);
+  const free = (await mine("m_ana")).j;
+  await plans(false);
+  check("on Free a company Merlin has no record of is not named, and one the member opened still is", names(v1.mine).includes("northwindlabs.example") && names(free.mine) === "Fernhill Data,Juniper Grid,Quarry Tools,locked,locked" && !/northwind/i.test(JSON.stringify(free)), names(free.mine));
 
   // Ten members at most.
   const crowd = await Promise.all(Array.from({ length: 12 }, (_, i) => S.claimShown(`m_x${i}`, ["popular.example"], NOW)));
@@ -695,7 +733,24 @@ try {
   const p2 = await looking("m_ana", { on: false });
   await visit(A(1), "ana-asks", NOW + 2 * DAY);
   check("with the switch off there is nothing at all", !p2.on && (await Tick.visitorsTick(NOW + 2 * DAY)) === 0 && (await bellOf("m_ana")).length === 2);
-  await looking("m_ana", { on: true, slack: true });
+  const p3 = await looking("m_ana", { on: true, slack: true, bell: false });
+  await visit(A(1), "ana-asks", NOW + 3 * DAY);
+  const rang = await Tick.visitorsTick(NOW + 3 * DAY);
+  await settled();
+  check("with the bell off there is the Slack post, and no line in the bell", p3.slack && !p3.bell && rang === 1 && slack.length === 3 && (await bellOf("m_ana")).length === 2, [p3, rang, slack.length]);
+  await looking("m_ana", { bell: true });
+  await plans(true);
+  await visit(A(1), "ana-asks", NOW + 4 * DAY);
+  const onFree = await Tick.visitorsTick(NOW + 4 * DAY);
+  await settled();
+  check("on Free there is no Slack post, and the bell rings", onFree === 0 && slack.length === 3 && (await bellOf("m_ana")).length === 3, [onFree, slack.length, (await bellOf("m_ana")).length]);
+  await plans(false);
+  const crowded = NOW + 5 * DAY;
+  await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) SELECT $1::date, 'crowd' || i || '.example', $2, 'ana-asks', 'Finance', 'profile' FROM generate_series(1, $3::int) AS i", [C.dayOf(crowded), key, Tick.LOOK_ALERTS_DAILY + 1]);
+  const many = [await Tick.visitorsTick(crowded), await Tick.visitorsTick(crowded + 60_000)];
+  await settled();
+  check("a day of many companies is 10 Slack posts at most", Tick.LOOK_ALERTS_DAILY === 10 && many.join() === "10,0", many);
+  for (const x of ["visitor_days", "visitor_shown"]) await db.query(`DELETE FROM ${x} WHERE company LIKE 'crowd%'`);
   // A Monday to come, at 11:00 UTC: past every day used above.
   const monday = (() => { const d = new Date(NOW + 10 * DAY); d.setUTCHours(11, 0, 0, 0); while (d.getUTCDay() !== 1) d.setUTCDate(d.getUTCDate() + 1); return d.getTime(); })();
   for (const who of ["ana-asks", "ben-books"]) await visit(A(1), who, monday - DAY);
@@ -785,6 +840,12 @@ try {
   await S.syncProfiles();
   check("the list of profiles made again leaves Off off", (await mine("m_ben")).j.places[0].status === "off");
   await mine("m_ben", { op: "place", id: "profile", on: true });
+  await S.flushVisitors();
+  check("on again, a visit from before Off is still not written", (await benAt()) === 0);
+  await visit(A(2), "eve-evens");
+  for (const on of [false, true]) await mine("m_eve", { op: "place", id: "profile", on });
+  await S.flushVisitors();
+  check("nor is one that waited when a place went off and on again at once", (await rows("SELECT 1 FROM visitor_days WHERE slug = 'eve-evens' AND company = 'northwindlabs.example'")).length === 0);
   check("and On counts for others again", names((await mine("m_eve")).j.others).includes("Fernhill"));
 
   /* their own website */
