@@ -249,7 +249,9 @@ async function inProcess() {
   const rows = (o: object, off: string[] = []) => followOf(paper(o), new Map(), today, Date.now(), { off: new Set(off), cases: [] });
   const opened = rows({ openedAt: new Date().toISOString(), opens: 2 });
   check("a proposal opened today is a row, with a follow-up", opened.length === 1 && opened[0].kind === "event" && opened[0].title === "Birchwood Tech opened your proposal" && opened[0].why === "Opened today" && opened[0].act === "note", opened);
-  check("hidden, that open stays hidden; a new open shows again", !rows({ openedAt: "2026-12-21T10:00:00.000Z", opens: 2 }, ["paper:" + pr.id + "|opened|2026-12-21T10:00:00.000Z"]).some((r) => r.key.endsWith("2026-12-21T10:00:00.000Z")) && opened[0].hide === "row");
+  // An open from yesterday: a fixed date here grew 3 days old and read as a proposal nobody signed.
+  const past = new Date(Date.now() - 86_400_000).toISOString();
+  check("hidden, that open stays hidden; a new open shows again", !rows({ openedAt: past, opens: 2 }, ["paper:" + pr.id + "|opened|" + past]).some((r) => r.key.endsWith(past)) && opened[0].hide === "row");
   const sign = rows({ tone: "you", signedAt: new Date().toISOString() });
   check("signed by the client: it waits on the member, at the top", sign[0]?.kind === "sign" && sign[0].button === "Countersign it" && sign[0].act === "paper");
   check("never opened after a while: said as it is", rows({})[0]?.title === "Birchwood Tech has not opened your proposal", rows({})[0]);

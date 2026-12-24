@@ -724,10 +724,10 @@ async function walk(br: any, w: number) {
     const directory = async (token: string, name: string) => {
       await ctx.addCookies([{ name: "rn_table", value: token, url: BASE }]);
       await p.goto(`${BASE}/?p=fractionals`, { waitUntil: "domcontentloaded", timeout: 90_000 });
-      await p.getByPlaceholder(/^Search fractionals/).first().fill(name);
-      await p.getByText(/^1 fractional /).first().waitFor();
+      await p.getByPlaceholder("Name, function, industry or client").fill(name);
+      await p.waitForFunction(() => document.querySelectorAll("[data-fx-card]").length === 1);
       await p.waitForTimeout(2000);
-      await p.getByRole("button", { name: new RegExp(`^Invite$|^Invite ${name.split(" ")[0]}`) }).first().click();
+      await p.locator("[data-fx-card]").getByRole("button", { name: /^Invite/ }).click();
     };
     await directory("tok-jo", HOLD(24));
     await os.locator("[data-shares='1']").waitFor();
