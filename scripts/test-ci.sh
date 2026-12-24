@@ -33,6 +33,7 @@ FLAG_SUITES="plan-matrix agentplg beta billing call-triggers close-merge company
   evidence evidence-page evidence-plus case-share func buttons journey legal mcp nav overlays personas plg prices proposals proposals3 skin stale-select
   stripe-e2e today trustfix wf3 workflows workflows2 yours-bar soon"
 if [ -n "${LIST_FLAG_SUITES:-}" ]; then printf '%s\n' $FLAG_SUITES; exit 0; fi
+case "${SHARD:+dealt}:${ONLY_SUITES:-}" in dealt: | dealt:flag-sensitive | :*) ;; *) echo "test-ci: SHARD deals out every suite, or ONLY_SUITES=flag-sensitive, and no other list" >&2; exit 2 ;; esac
 
 for f in data/intel-seed.json data/intel-seed.key; do
   if [ -e "$f" ] || [ -L "$f" ]; then
@@ -74,7 +75,6 @@ if [ "${ONLY_SUITES:-}" = "flag-sensitive" ]; then
   ONLY_SUITES="$(printf '%s' "$FLAG_SUITES" | tr -s ' \n' ' ')"
 fi
 if [ -n "${SHARD:-}" ]; then
-  case "$FROM" in "" | flag-sensitive) ;; *) echo "test-ci: SHARD deals out every suite, or ONLY_SUITES=flag-sensitive, and no other list" >&2; exit 2 ;; esac
   ONLY_SUITES="$(node scripts/ci-shards.mjs names "$SHARD" $FROM)" || exit 2
   [ -n "$ONLY_SUITES" ] || exit 2
   ONLY_WHY="runs in another of CI's jobs"
@@ -100,5 +100,7 @@ else
   echo "test-ci: no summary was written" >&2
   [ "$rc" -eq 0 ] && rc=1
 fi
+# On GitHub, each failed suite's whole log goes into the job's own log too: the uploaded files open only in a browser.
+if [ "$rc" -ne 0 ] && [ -n "${GITHUB_ACTIONS:-}" ]; then node scripts/try.mjs logs "$OUT"; fi
 echo "test-ci: logs and summary in $OUT"
 exit "$rc"

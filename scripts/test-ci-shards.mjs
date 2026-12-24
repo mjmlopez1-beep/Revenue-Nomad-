@@ -15,7 +15,7 @@ import path from "node:path";
 import { createServer } from "node:http";
 import { WORKFLOW, find, fullRun, whyNot } from "./ci-proven.mjs";
 import { ELSEWHERE, FLAGS, allSuites, deal, faults, flagSuites } from "./ci-shards.mjs";
-import { MOST_JOBS, asked, jobsFor, named, report as tried } from "./try.mjs";
+import { MOST_JOBS, PLACES, asked, jobsFor, named, placesFor, readJob, report as tried } from "./try.mjs";
 
 let passed = 0;
 let failed = 0;
@@ -31,6 +31,10 @@ const inFile = src.replace(/\\\n/g, " ").split("\n").filter((l) => !/^\s*(#|prin
 const all = allSuites();
 check("the list is every suite the file starts, in its order", JSON.stringify(all) === JSON.stringify(inFile), { listed: all.length, file: inFile.length, not: inFile.filter((x) => !all.includes(x)) });
 check("no two suites share a name", new Set(all).size === all.length);
+// The times are of the suites CI ran before, in both passes: one that is on no list now was dropped.
+const times = JSON.parse(readFileSync("scripts/suite-seconds.json", "utf8"));
+const gone = Object.keys(times).filter((x) => !all.includes(x));
+check("no suite CI ran before is missing (one taken out on purpose leaves scripts/suite-seconds.json too)", all.length >= 370 && Object.keys(times).length >= 370 && !gone.length, { suites: all.length, gone });
 
 const parts = [...src.matchAll(/^run landing\S* env LANDING_PORT="\$PORT" LANDING_PART=(\d+)\/(\d+) /gm)].map((m) => [Number(m[1]), Number(m[2])]);
 const made = readFileSync("scripts/test-landing.mts", "utf8").match(/^const PARTS = \[\n([^]*?)^\];/m)?.[1].split("\n").filter(Boolean).length;
@@ -40,7 +44,6 @@ const yml = readFileSync(WORKFLOW, "utf8");
 /** One job of the workflow, as it is written. */
 const jobOf = (id) => yml.split(/\n(?= {2}[\w-]+:\n)/).find((j) => j.startsWith(`  ${id}:\n`)) ?? "";
 const flagged = flagSuites();
-const times = JSON.parse(readFileSync("scripts/suite-seconds.json", "utf8"));
 /** Both passes: how many jobs share its suites, and what each runs. */
 const pass = (id, env, name, suites, ...last) => {
   const n = Number(yml.match(new RegExp(`\\n {2}${env}: "(\\d+)"`))?.[1]);
@@ -56,14 +59,15 @@ const pass = (id, env, name, suites, ...last) => {
 const { n, byCli } = pass("suites", "CI_JOBS", "suites", all);
 const prod = pass("production", "PROD_JOBS", "production defaults", flagged, FLAGS);
 check("the two passes together start 14 jobs at most", n + prod.n <= 14, [n, prod.n]);
-check("the flag-sensitive list is suites that exist, each once", flagged.length > 30 && new Set(flagged).size === flagged.length && flagged.every((x) => all.includes(x)), flagged.filter((x) => !all.includes(x)));
+check("the flag-sensitive list is the 37 suites it was, or more, each once", flagged.length >= 37 && new Set(flagged).size === flagged.length && flagged.every((x) => all.includes(x)), flagged.filter((x) => !all.includes(x)));
 check("production's pass runs that list with production's flags", /PROD_DEFAULTS: "1"\n\s+ONLY_SUITES: flag-sensitive\n/.test(jobOf("production")) && !/PROD_DEFAULTS|ONLY_SUITES/.test(jobOf("suites")));
 check("a suite with no time yet is still dealt out", deal([...all, "made-up-suite"], times, n).filter((j) => j.suites.includes("made-up-suite")).length === 1);
 {
-  // The runner's own word on a list it should not deal out.
-  const r = spawnSync("bash", ["-c", "sed '/^for f in data/,/^done/d' scripts/test-ci.sh > \"$T\" && bash \"$T\""], { encoding: "utf8", env: { ...process.env, T: path.join(tmpdir(), `test-ci-${process.pid}.sh`), SHARD: "1/2", ONLY_SUITES: "copy" } });
-  rmSync(path.join(tmpdir(), `test-ci-${process.pid}.sh`), { force: true });
-  check("a job's part is dealt out of every suite or the flag-sensitive ones, never of another list", r.status !== 0, r.stdout.slice(0, 300));
+  // The runner's own word on a list it should not deal out: said before it reads or writes anything (its CI_OUT is made up here, for this suite runs inside one).
+  const box = mkdtempSync(path.join(tmpdir(), "ci-shards-"));
+  const r = spawnSync("bash", ["scripts/test-ci.sh"], { encoding: "utf8", env: { ...process.env, CI_OUT: path.join(box, "out"), GITHUB_STEP_SUMMARY: "", SHARD: "1/2", ONLY_SUITES: "copy" } });
+  check("a job's part is dealt out of every suite or the flag-sensitive ones, never of another list", r.status === 2 && /and no other list/.test(r.stderr) && !r.stdout && !existsSync(path.join(box, "out")), [r.status, r.stdout.slice(0, 300), r.stderr.slice(0, 300)]);
+  rmSync(box, { recursive: true, force: true });
 }
 
 // The two results other people wait for, by these names.
@@ -202,15 +206,25 @@ check("a try asks for the suites its commit names, each once, and db-* is every 
 check("a name that is no suite stops a try, and is said", /nosuch/.test(throws(() => asked(wish("copy nosuch"), all))) && !!throws(() => named("co.y", all)) && !!throws(() => named(" ", all)) && !!throws(() => named("*;ls", all)));
 check("so does a commit that names none, or twice", !!throws(() => asked("A fix\n", all)) && !!throws(() => asked(`${wish("copy")}Suites: layout\n`, all)));
 const secs = { a: 700, b: 20, c: 200, d: 200, e: 200, f: 200 };
-check("a job more only when it saves a minute, and never more than four", jobsFor(["a", "b"], secs) === 1 && jobsFor(["c", "d"], secs) === 2 && jobsFor(["c", "d", "e", "f"], secs) === 4 && jobsFor(all, times) === MOST_JOBS && MOST_JOBS === 4);
+check("a job more only when it saves a minute, and never more than three", jobsFor(["a", "b"], secs) === 1 && jobsFor(["c", "d"], secs) === 2 && jobsFor(["c", "d", "e"], secs) === 3 && jobsFor(all, times) === MOST_JOBS && MOST_JOBS === 3);
 const tryYml = readFileSync(".github/workflows/try.yml", "utf8");
-const lists = Object.fromEntries([...tryYml.matchAll(/'Jobs: (\d)'\) && '\[([\d,]+)\]'/g)].map((m) => [m[1], m[2]]));
-check("the Try workflow starts as many jobs as its commit says, one when it does not say", JSON.stringify(lists) === '{"2":"1,2","3":"1,2,3","4":"1,2,3,4"}' && /\|\| '\[1\]'\) \}\}"/.test(tryYml) && /try\.mjs mine "\$\{\{ matrix\.job \}\}\/\$\{\{ strategy\.job-total \}\}" "\$MESSAGE"/.test(tryYml), lists);
+/** What GitHub makes of one of the workflow's own expressions: && and || and these three functions mean there what they mean here. */
+const worth = (key, message, job) => {
+  const [, before, x, after] = tryYml.match(new RegExp(`\\n\\s+${key}: "([^"]*?)\\$\\{\\{ (.*?) \\}\\}([^"]*)"\\n`));
+  const v = new Function("contains", "format", "fromJSON", "github", "matrix", `return ${x}`)((a, b) => a.includes(b), (a, ...b) => a.replace(/\{(\d)\}/g, (_, i) => b[i]), JSON.parse, { event: { head_commit: { message } } }, { job });
+  return before || after ? `${before}${v}${after}` : v;
+};
+const planned = (suites, active = "") => spawnSync(process.execPath, ["scripts/try.mjs", "plan", suites], { encoding: "utf8", input: active }).stdout;
+const three = `Try chosen suites on GitHub\n\n${planned("*", "Suites: copy\nJobs: 2\nPlaces: 1=1 2=2\n\nPlaces: 1=4\n")}\nCo-Authored-By: someone\n`;
+check("the Try workflow starts as many jobs as its commit says, one when it does not say", [["Jobs: 3\n", 3], ["Jobs: 2\n", 2], ["Jobs: 1\n", 1], ["", 1]].every(([l, k]) => JSON.stringify(worth("job", wish("copy", l), 0)) === JSON.stringify(Array.from({ length: k }, (_, i) => i + 1))) && worth("job", three, 0).length === 3 && /try\.mjs mine "\$\{\{ matrix\.job \}\}\/\$\{\{ strategy\.job-total \}\}" "\$MESSAGE"/.test(tryYml), three);
+check("each job of a try waits in the place its commit gives it: those with the fewest before them", /^Places: 1=3 2=5 3=6$/m.test(three) && JSON.stringify([1, 2, 3].map((j) => worth("group", three, j))) === '["try-place-3","try-place-5","try-place-6"]' && JSON.stringify(placesFor(3, "Places: 1=1 2=2 3=3\nPlaces: 1=4 2=5 3=6\nPlaces: 1=1\n")) === "[2,3,4]", three);
+const places = new Set(Array.from({ length: 9 }, (_, i) => worth("group", wish("copy", `Places: 1=${i + 1}\n`), 1)));
+check("so that with a full run of CI no more than 20 jobs run at once, and none is thrown out of the queue", places.size === PLACES && n + prod.n + PLACES <= 20 && /\n {6}queue: max\n/.test(tryYml), [...places]);
 const mine = [1, 2, 3].map((i) => spawnSync(process.execPath, ["scripts/try.mjs", "mine", `${i}/3`, wish("db-* copy layout pages short-cards", "Jobs: 3\n")], { encoding: "utf8" }).stdout.trim().split(" "));
 check("its jobs together run each suite asked for once", JSON.stringify(mine.flat().sort()) === JSON.stringify(named("db-* copy layout pages short-cards", all).sort()), mine);
 const on = (y) => y.slice(y.indexOf("\non:\n"), y.indexOf("\npermissions:"));
 check("Try runs on agent-try-* only, and CI everywhere else", /push:\n\s+branches: \["agent-try-\*\*"\]\n$/.test(on(tryYml)) && /branches: \["\*\*", "!agent-try-\*\*"\]/.test(on(yml)), { try: on(tryYml), ci: on(yml) });
-check("a newer try takes the older one's place, and no try's failure is let through", /group: try-\$\{\{ github\.ref \}\}\n\s+cancel-in-progress: true/.test(tryYml) && !/continue-on-error|\|\| true/.test(tryYml) && /fail-fast: false/.test(tryYml));
+check("a newer try takes the older one's place, and no try's failure is let through", /\n {2}group: try-\$\{\{ github\.ref \}\}\n\s+cancel-in-progress: true/.test(tryYml) && !/continue-on-error|\|\| true/.test(tryYml) && /fail-fast: false/.test(tryYml));
 check("a try's words reach the shell as a variable only", ![...tryYml.matchAll(/run: ([^\n]*(?:\n {10}[^\n]*)*)/g)].some((m) => /github\.event/.test(m[1])));
 
 // What a finished try says, on made-up logs written the way GitHub writes them.
@@ -218,24 +232,57 @@ const at = "2026-12-24T20:31:23.5149137Z ";
 const logOf = (results, tails = {}) => `\uFEFF${["##[group]Run bash scripts/test-ci.sh", `SUMMARY_JSON ${JSON.stringify({ ok: true, results: [...results, ...all.filter((name) => !results.some((r) => r.name === name)).map((name) => ({ name, status: "skipped", reason: "not asked for" }))], failures: results.filter((r) => r.status === "failed").map((r) => ({ suite: r.name, lines: [`FAIL ${r.name} broke`] })) })}`, ...Object.entries(tails).flatMap(([k, v]) => [`##LOG ${k}`, ...v, `##END ${k}`]), "Post job cleanup.", "the cleanup's own words"].map((l) => at + l).join("\r\n")}\r\n`;
 const run = (conclusion, suites = "copy layout") => ({ conclusion, html_url: "https://example.com/run", head_commit: { message: wish(suites) } });
 const okRow = (name) => ({ name, status: "ok", seconds: 3, last: "5 passed, 0 failed" });
-const bad = { name: "layout", status: "failed", seconds: 9, last: "4 passed, 1 failed" };
+const bad = { name: "layout", status: "failed", seconds: 9, last: "4 passed, 1 failed", seed: "MADE_UP_SEED=42" };
 const job1 = { id: 1, name: "try (1)", conclusion: "success", steps: [] };
 const job2 = { id: 2, name: "try (2)", conclusion: "failure", steps: [{ name: "Suites", conclusion: "failure" }] };
 const allOk = tried(run("success"), [job1, { ...job2, conclusion: "success" }], { 1: logOf([okRow("copy")]), 2: logOf([okRow("layout")]) });
 check("every suite asked for passed: exit 0", allOk.code === 0 && allOk.lines.filter((l) => l.startsWith("ok ")).length === 2 && allOk.lines.at(-1).startsWith("PASSED: 2 of 2"), allOk);
-const oneBad = tried(run("failure"), [job1, job2], { 1: logOf([okRow("copy")]), 2: logOf([bad], { layout: ["the end of its log"] }) });
-check("one failed: exit 1, with what failed and the end of its log", oneBad.code === 1 && oneBad.lines.some((l) => l.startsWith("FAILED  layout")) && oneBad.lines.includes("FAIL layout broke") && oneBad.lines.includes("the end of its log") && oneBad.lines.at(-1).startsWith("FAILED: 1 of 2"), oneBad);
+const long = [...Array.from({ length: 60 }, (_, i) => `line ${i + 1}`), "the end of its log"];
+const oneBad = tried(run("failure"), [job1, job2], { 1: logOf([okRow("copy")]), 2: logOf([bad], { layout: long }) });
+check("one failed: exit 1, with what failed, its seed and the end of its log", oneBad.code === 1 && oneBad.lines.some((l) => /^FAILED  layout .*\(MADE_UP_SEED=42\)$/.test(l)) && oneBad.lines.includes("FAIL layout broke") && oneBad.lines.includes("the end of its log") && oneBad.lines.includes("line 22") && !oneBad.lines.includes("line 21") && oneBad.lines.at(-1).startsWith("FAILED: 1 of 2"), oneBad);
+check("and all of its log is kept", JSON.stringify(oneBad.files) === JSON.stringify({ "layout.log": long.join("\n") }), oneBad.files);
 check("one that no job ran is never a pass", tried(run("success"), [job1], { 1: logOf([okRow("copy")]) }).code === 2);
 check("nor one that two jobs ran", tried(run("success", "copy"), [job1, { ...job1, id: 2 }], { 1: logOf([okRow("copy")]), 2: logOf([okRow("copy")]) }).code === 2);
 check("nor a run that was cancelled, or without jobs", tried(run("cancelled", "copy"), [{ ...job1, conclusion: "cancelled" }], { 1: logOf([okRow("copy")]) }).code === 2 && tried(run("failure", "copy"), [], {}).code === 2);
 const noBuild = tried(run("failure", "copy"), [{ id: 1, name: "try (1)", conclusion: "failure", steps: [{ name: "Set up job", conclusion: "success" }, { name: "Build, and the browser meanwhile", conclusion: "failure" }] }], { 1: `${at}Failed to compile.\n${at}Post job cleanup.\n${at}later\n` });
 check("a build that failed says so, with the end of what it said", noBuild.code === 2 && noBuild.lines.some((l) => /failure at "Build, and the browser meanwhile"/.test(l)) && noBuild.lines.includes("Failed to compile.") && !noBuild.lines.includes("later"), noBuild);
 
+{
+  // A full run of CI read the same way: each job, and only what failed. The same suite may fail in both passes.
+  const ci = (conclusion) => ({ ...run(conclusion), path: ".github/workflows/ci.yml", head_commit: { message: "A change" } });
+  const job = (id, name, conclusion, step) => ({ id, name, conclusion, started_at: "2026-12-24T20:00:00Z", completed_at: "2026-12-24T20:12:30Z", steps: step ? [{ name: step, conclusion }] : [] });
+  const names = ["proven before?", "types", "suites (1 of 2)", "suites (2 of 2)", "production defaults (1 of 1)", "test", "test (production defaults)"];
+  const whole = (f) => names.map((x, i) => job(i + 1, x, f[x] ?? (i ? "success" : "skipped"), f[x] && "Every suite ran once and passed"));
+  const said = { 3: logOf([okRow("copy")]), 4: logOf([okRow("layout")]), 5: logOf([okRow("copy")]) };
+  const good = tried(ci("success"), whole({}), said);
+  check("a full run that passed: exit 0, a line for each job", good.code === 0 && good.lines.filter((l) => /^(ok|skip) /.test(l)).length === 7 && good.lines.some((l) => /suites \(1 of 2\) +1 suites +12\.5 min/.test(l)) && good.lines.at(-1).startsWith("PASSED: 3 of 3"), good);
+  const red = tried(ci("failure"), whole({ "suites (2 of 2)": "failure", "production defaults (1 of 1)": "failure", test: "failure", "test (production defaults)": "failure" }), { ...said, 4: logOf([bad], { layout: ["in one pass"] }), 5: logOf([bad], { layout: ["in the other"] }), 6: `${at}layout: failed\n` });
+  check("one that failed: exit 1, each failed suite of either pass with its log, and nothing said twice", red.code === 1 && JSON.stringify(red.files) === '{"layout.log":"in one pass","layout.production.log":"in the other"}' && red.lines.filter((l) => l.startsWith("===== ")).length === 4 && red.lines.at(-1).startsWith("FAILED: 1 of 3"), red);
+  const lost = tried(ci("failure"), whole({ test: "failure" }), { ...said, 6: `${at}wf3: run by no job\n` });
+  check("one that only the last job failed: exit 2, with what that job said", lost.code === 2 && lost.lines.includes("wf3: run by no job"), lost);
+}
+
+{
+  // A failed suite's log on its way into the job's own log and back out of it.
+  const box = mkdtempSync(path.join(tmpdir(), "try-logs-"));
+  mkdirSync(path.join(box, "logs"));
+  writeFileSync(path.join(box, "summary.json"), JSON.stringify({ failures: [{ suite: "layout" }, { suite: "pages-cold" }] }));
+  writeFileSync(path.join(box, "logs/layout.out"), `${long.join("\n")}\n`);
+  writeFileSync(path.join(box, "logs/layout.server.log"), "::error::a server's words\n");
+  writeFileSync(path.join(box, "logs/pages.server.log"), "ready\nCOLD PASS signals\n");
+  const put = spawnSync(process.execPath, ["scripts/try.mjs", "logs", box], { encoding: "utf8" }).stdout;
+  const back = readJob(put.split("\n").map((l) => at + l).join("\n")).kept;
+  check("the whole log of each failed suite is in the job's own log, its server's with it", back.layout?.slice(-61).join("\n") === long.join("\n") && back.layout.includes("::error::a server's words") && back["pages-cold"]?.join() === "COLD PASS signals", back);
+  check("and no line of it is taken for an order to GitHub", put.split("\n").filter((l) => l.startsWith("::")).join() === ["::group::The whole log of layout", "::stop-commands::a-suites-log", "::error::a server's words", "::a-suites-log::", "::endgroup::", "::group::The whole log of pages-cold", "::stop-commands::a-suites-log", "::a-suites-log::", "::endgroup::"].join(), put.slice(0, 300));
+  check("every job that runs suites puts them there", /if \[ "\$rc" -ne 0 \] && \[ -n "\$\{GITHUB_ACTIONS:-\}" \]; then node scripts\/try\.mjs logs "\$OUT"; fi\n/.test(readFileSync("scripts/test-ci.sh", "utf8")));
+  rmSync(box, { recursive: true, force: true });
+}
+
 // The script itself, in a made-up repository with a made-up GitHub (a gh that answers from files).
 {
   const box = mkdtempSync(path.join(tmpdir(), "try-suites-"));
   const here = path.join(box, "work");
-  const env = { ...process.env, PATH: `${box}:${process.env.PATH}`, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com", BOX: box };
+  const env = { ...process.env, PATH: `${box}:${process.env.PATH}`, TMPDIR: box, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com", BOX: box };
   for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "PROD_DEFAULTS", "TRY_MINUTES"]) delete env[k];
   const sh = (cmd, more = {}) => spawnSync("bash", ["-c", cmd], { cwd: here, encoding: "utf8", env: { ...env, ...more } });
   mkdirSync(path.join(here, "scripts"), { recursive: true });
@@ -244,7 +291,7 @@ check("a build that failed says so, with the end of what it said", noBuild.code 
   sh(`git init -q --bare ../origin.git && git init -q -b agent-thing . && git remote add origin ../origin.git && printf 'data/*.key\\n' > .gitignore && git add -A && git commit -q -m 'A change' -m 'Co-Authored-By: someone <a@example.com>'`);
   const gh = (status) => {
     writeFileSync(path.join(box, "log"), logOf([status === "ok" ? okRow("copy") : { ...bad, name: "copy" }], status === "ok" ? {} : { copy: ["the end of copy's log"] }));
-    writeFileSync(path.join(box, "gh"), `#!/usr/bin/env bash\necho "$*" >> "$BOX/asked"\n[ "$1" = api ] || exit 1\ncase "$2" in\n*head_sha=*) echo 77 ;;\n*/jobs/5/logs) cat "$BOX/log" ;;\n*/runs/77/jobs*) case "$*" in *--jq*) echo "try (1): done" ;; *) echo '{"jobs":[{"id":5,"name":"try (1)","conclusion":"${status === "ok" ? "success" : "failure"}","steps":[]}]}' ;; esac ;;\n*/runs/77) git -C "$BOX/origin.git" log -1 --format=%B agent-try-thing | node -e 'console.log(JSON.stringify({status:"completed",conclusion:"${status === "ok" ? "success" : "failure"}",html_url:"https://example.com/77",head_commit:{message:require("fs").readFileSync(0,"utf8")}}))' ;;\n*) exit 1 ;;\nesac\n`);
+    writeFileSync(path.join(box, "gh"), `#!/usr/bin/env bash\necho "$*" >> "$BOX/asked"\n[ "$1" = api ] || exit 1\ncase "$2" in\n*head_sha=*) echo 77 ;;\n*/workflows/try.yml/runs*) printf 'Places: 1=1 2=2\\n' ;;\n*/jobs/5/logs) cat "$BOX/log" ;;\n*/runs/77/jobs*) case "$*" in *--jq*) echo "try (1): done" ;; *) echo '{"jobs":[{"id":5,"name":"try (1)","conclusion":"${status === "ok" ? "success" : "failure"}","steps":[]}]}' ;; esac ;;\n*/runs/77) git -C "$BOX/origin.git" log -1 --format=%B agent-try-thing | node -e 'console.log(JSON.stringify({status:"completed",conclusion:"${status === "ok" ? "success" : "failure"}",html_url:"https://example.com/77",head_commit:{message:require("fs").readFileSync(0,"utf8")}}))' ;;\n*) exit 1 ;;\nesac\n`);
     chmodSync(path.join(box, "gh"), 0o755);
   };
   gh("ok");
@@ -255,11 +302,11 @@ check("a build that failed says so, with the end of what it said", noBuild.code 
   const tree = sh("git rev-parse 'HEAD^{tree}'").stdout.trim();
   check("it writes one branch, agent-try-<this branch>: this branch's files with one empty commit on top", refs === `agent-try-thing ${tree} ${head} Try chosen suites on GitHub`, refs);
   check("this branch stays as it was", sh("git rev-parse HEAD").stdout.trim() === head && sh("git status --porcelain").stdout === "" && sh("git branch --format='%(refname:short)'").stdout.trim() === "agent-thing");
-  check("the commit keeps the lines its parent's message ends with", /Suites: copy\nJobs: 1\n\nCo-Authored-By: someone <a@example\.com>/.test(sh("git -C ../origin.git log -1 --format=%B agent-try-thing").stdout));
+  check("the commit keeps the lines its parent's message ends with", /Suites: copy\nJobs: 1\nPlaces: 1=3\n\nCo-Authored-By: someone <a@example\.com>/.test(sh("git -C ../origin.git log -1 --format=%B agent-try-thing").stdout));
   gh("failed");
   sh("echo more >> .gitignore");
   const bad1 = sh('bash scripts/try-suites.sh "copy"', { PROD_DEFAULTS: "1" });
-  check("a failed suite: exit 1, and the end of its log", bad1.status === 1 && /FAILED\s+copy/.test(bad1.stdout) && /the end of copy's log/.test(bad1.stdout), [bad1.status, bad1.stdout.slice(-600), bad1.stderr.slice(-600)]);
+  check("a failed suite: exit 1, the end of its log, and the file with all of it", bad1.status === 1 && /FAILED\s+copy/.test(bad1.stdout) && /the end of copy's log/.test(bad1.stdout) && bad1.stdout.includes(`${box}/try-77/copy.log`) && readFileSync(path.join(box, "try-77/copy.log"), "utf8") === "the end of copy's log", [bad1.status, bad1.stdout.slice(-600), bad1.stderr.slice(-600)]);
   check("what is not committed is said to be left out, and PROD_DEFAULTS=1 asks for production's flags", /NOTE: 1 changed file/.test(bad1.stdout) && /^Flags: production$/m.test(sh("git -C ../origin.git log -1 --format=%B agent-try-thing").stdout));
   const again = sh("bash scripts/try-suites.sh --run 77");
   check("--run waits for a run already started", again.status === 1 && /FAILED\s+copy/.test(again.stdout), [again.status, again.stdout.slice(-300), again.stderr]);
