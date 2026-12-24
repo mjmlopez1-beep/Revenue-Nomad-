@@ -193,11 +193,10 @@ function waysNow(token: string, member: string, nowMs: number): Promise<Ways> {
   }
   return f;
 }
-/** The member's ways in: this state's, or the ones before while they may stand. */
-async function waysFor(token: string, member: string, nowMs: number): Promise<Ways> {
+/** The member's ways in from before, while they may stand. */
+function waysStand(member: string, nowMs: number): Ways | null {
   const was = waysKept.get(member);
-  if (was && was.day === dayOf(nowMs) && Date.now() - was.at < WAYS_STALE_MS && was.version >= forcedVersion(member) && lastWrite(member) < was.startedAt) return was;
-  return waysNow(token, member, nowMs);
+  return was && was.day === dayOf(nowMs) && Date.now() - was.at < WAYS_STALE_MS && was.version >= forcedVersion(member) && lastWrite(member) < was.startedAt ? was : null;
 }
 
 /** The member's pipeline on the state now. Their table never shows it (tableHolds), and their lists do. */
@@ -207,7 +206,7 @@ async function makeLists(token: string, member: string, nowMs: number, was: List
   const startedAt = Date.now();
   const pipeWas = await pipelineOf(member);
   // The pipeline is a list here: a read of it that fails fails the page's (it says so, with Try again), never "0 in your pipeline".
-  const [view, ways, pipe] = await Promise.all([buildView(token, { sharedCodes: true, lists: true, metrics: false }), waysFor(token, member, nowMs), pipelineStagesFor(member, nowMs)]);
+  const [view, ways, pipe] = await Promise.all([buildView(token, { sharedCodes: true, lists: true, metrics: false }), waysStand(member, nowMs) ?? waysNow(token, member, nowMs), pipelineStagesFor(member, nowMs)]);
   if (!view.me) throw new Error("signed out");
   const inPipe = new Set(pipe.entries.filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company));
   const open = new Set(pipe.entries.filter((e) => isOpen(e.stage)).map((e) => e.company));
@@ -300,6 +299,8 @@ async function runBehind(): Promise<void> {
 }
 async function pageFrom(k: Lists, member: string, ask: TargetsAsk, from: number, n: number, nowMs: number): Promise<TargetsAnswer> {
   await runSliced(askSteps(k.list, k.me, ask, nowMs), "ask");
+  // Many may ask at once from what is kept, and what is left is one piece: each at a turn of its own.
+  await inTurn();
   return timed("list.ask", () => pageOf(k, member, ask, from, n, nowMs));
 }
 function pageOf(k: Lists, member: string, ask: TargetsAsk, from: number, n: number, nowMs: number): TargetsAnswer {
@@ -326,14 +327,15 @@ function pageOf(k: Lists, member: string, ask: TargetsAsk, from: number, n: numb
 /**
  * The same page from the member's kept lists, while they may be served as they are (readyLists). When they must be worked out
  * first the member's table is built, so targetsPage waits in the view queue, and this one never does (lib/viewQueue.ts
- * besideSlots). "again": they are made again from the ones before, a short piece of work (inSlot `short`). Null: from nothing.
+ * besideSlots). "again": they are made again from the ones before, a short piece of work (inSlot `short`). Null: from nothing, or
+ * with every way in worked out anew (after a save of their own), which is as long as a first list and waits in line like one.
  * Null too with RN_LIST_ORDER or RN_LIST_INDEX off: every page waits in one line, as before.
  */
 export async function targetsKept(token: string | null, ask: TargetsAsk, from = 0, n = TARGETS_PAGE, nowMs = Date.now()): Promise<TargetsAnswer | "again" | null> {
   const m = token && indexOn() && ordered() ? await memberForToken(token) : null;
   if (!token || !m) return null;
   const k = await readyLists(token, m.id, nowMs);
-  return k ? pageFrom(k, m.id, ask, from, n, nowMs) : lists.has(m.id) ? "again" : null;
+  return k ? pageFrom(k, m.id, ask, from, n, nowMs) : lists.has(m.id) && waysStand(m.id, nowMs) ? "again" : null;
 }
 
 /** One page of Companies for `token`'s member, or null when the token is nobody's. */

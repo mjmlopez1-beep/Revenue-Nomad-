@@ -28,9 +28,11 @@ let beside = 0;
 export const viewLoad = (): number => active + waiting.length + waitingShort.length + beside;
 /**
  * A page answered from what is kept: it builds nothing and holds little, so it takes no slot and never waits in line. A
- * member who was here a minute ago stood behind everyone's first open after a deploy, 8.5 s (Dec 24, 2026).
+ * member who was here a minute ago stood behind everyone's first open after a deploy, 8.5 s (Dec 24, 2026). At most
+ * MAX_WAITING of them at once: a search is still a few hundredths of a second of the thread on a big table.
  */
 export async function besideSlots<T>(work: () => Promise<T>): Promise<T> {
+  if (beside >= MAX_WAITING) throw new Busy();
   beside++;
   try {
     return await work();
