@@ -34,7 +34,7 @@ check("no two suites share a name", new Set(all).size === all.length);
 // The times are of the suites CI ran before, in both passes: one that is on no list now was dropped.
 const times = JSON.parse(readFileSync("scripts/suite-seconds.json", "utf8"));
 const gone = Object.keys(times).filter((x) => !all.includes(x));
-check("no suite CI ran before is missing (one taken out on purpose leaves scripts/suite-seconds.json too)", all.length >= 370 && Object.keys(times).length >= 370 && !gone.length, { suites: all.length, gone });
+check("no suite CI ran before is missing (one taken out on purpose leaves scripts/suite-seconds.json too)", all.length >= 372 && Object.keys(times).length >= 372 && !gone.length, { suites: all.length, gone });
 
 // The long suites that run in parts, each part a suite of its own: PARTS in the file says what each has.
 const partsOf = (name) => readFileSync(`scripts/test-${name}.mts`, "utf8").match(/^const PARTS = \[\n([^]*?)^\];/m)?.[1] ?? "";
