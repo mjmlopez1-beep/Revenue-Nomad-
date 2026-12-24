@@ -22,9 +22,14 @@ export async function fetchJobs(): Promise<ScanRawJob[]> {
   return parseFractionalJobs(await fetchText(BASE + "/"));
 }
 
-/** "15 - 20 hrs" -> 18, "16 hrs" -> 16. Hours a week, as the board states them. */
+/** "15 - 20 hrs" -> "15-20": a range as the board states it, null for one number. */
+export function hoursRangeFromText(text: string): string | null {
+  const m = text.match(/(\d{1,2})\s*(?:[-–\u2014]|to)\s*(\d{1,2})\s*\+?\s*(?:hrs?|hours?)\b/i);
+  return m && Number(m[1]) >= 1 && Number(m[1]) < Number(m[2]) && Number(m[2]) <= 80 ? `${Number(m[1])}-${Number(m[2])}` : null;
+}
+/** One number of hours a week for the screen's own use (a 38+ hour week is full-time): "16 hrs" -> 16, a range's middle. Never shown for a range. */
 export function hoursFromText(text: string): number | null {
-  const m = text.match(/(\d{1,3})(?:\s*[-–—]\s*(\d{1,3}))?\s*\+?\s*(?:hrs?|hours?)\b/i);
+  const m = text.match(/(\d{1,3})(?:\s*(?:[-–\u2014]|to)\s*(\d{1,3}))?\s*\+?\s*(?:hrs?|hours?)\b/i);
   if (!m) return null;
   const n = m[2] ? Math.round((Number(m[1]) + Number(m[2])) / 2) : Number(m[1]);
   return n >= 1 && n <= 80 ? n : null;
@@ -68,6 +73,7 @@ export function parseFractionalJobs(html: string): ScanRawJob[] {
     const hoursText = parts.find((t) => /\b(?:hrs?|hours?)\b/i.test(t) && !/[$€£]/.test(t));
     const rate = parts.find((t) => /[$€£]\s?\d/.test(t));
     const location = parts.find((t) => t !== hoursText && t !== rate);
+    const hoursRange = hoursText ? hoursRangeFromText(hoursText) : null;
     const hoursPerWeek = hoursText ? hoursFromText(hoursText) : null;
 
     const fn = plain(card.match(/fs-cmsfilter-field="function"[^>]*>([^<]*)</i)?.[1] ?? "");
@@ -87,12 +93,13 @@ export function parseFractionalJobs(html: string): ScanRawJob[] {
       description: [
         "Fractional role listed on Fractional Jobs.",
         fn ? `Function: ${fn}.` : "",
-        hoursPerWeek ? `${hoursPerWeek} hrs per week.` : "",
+        hoursPerWeek ? `${hoursRange ?? hoursPerWeek} hrs per week.` : "",
       ].filter(Boolean).join(" "),
       fractionalBoard: true,
       companyUrl,
       rate: rate || undefined,
       hoursPerWeek: hoursPerWeek ?? undefined,
+      ...(hoursRange ? { hoursRange } : {}),
       functionHint: fn || undefined,
     });
   });

@@ -12,7 +12,7 @@ import { COMPANY_PRICE, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { CAPPED_SHORT } from "@/lib/priceWords";
 import { TRIAL_DAYS, TRIAL_NAME, closeHidden } from "@/lib/billing/rules";
 import type { MovesWire } from "@/lib/moves";
-import { isFirm, isOpenRole, namedFn, shown, type CoInfo } from "./model";
+import { isFirm, isLiveRole, namedFn, shown, type CoInfo } from "./model";
 
 /** GET /api/table?today=1 (BUILD-LIST contract, WS2). */
 export interface TodayAnswer {
@@ -86,7 +86,7 @@ export function rolesSince(infos: CoInfo[], fn: string | null, sinceIso: string 
   let n = 0;
   for (const i of infos)
     for (const e of i.engs) {
-      if (isFirm(i.c) || !isOpenRole(e) || e.unseen || shown(e.cells.function) !== own) continue;
+      if (isFirm(i.c) || !isLiveRole(e) || shown(e.cells.function) !== own) continue;
       const opened = Date.parse(e.openedAt ?? (e.opened ? `${e.opened}T00:00:00Z` : ""));
       if (Number.isFinite(opened) && opened > at) n++;
     }
