@@ -26,7 +26,7 @@ import type { WarmRow } from "./paths/types";
 import { heavyLoad, lastWrite } from "./readShare";
 import {forcedVersion, mayServe } from "./fresh";
 import { askSteps, listAsk, listBytes, memberListSteps, waysBytes, rowAt, type ListInput, type MemberList } from "./list/targets";
-import { inTurn, runSliced } from "./radar/steps";
+import { inOrder, inTurn, runSliced } from "./radar/steps";
 import { timed } from "./slow";
 import { viewLoad } from "./viewQueue";
 import { deriveAll, type CoInfo } from "@/app/post/model";
@@ -222,7 +222,9 @@ function freshLists(token: string, member: string, nowMs: number): Promise<Lists
   const fk = `${member}\u0000${stateVersion()}\u0000${lastWrite(member)}`;
   let f = making.get(fk);
   if (!f) {
-    f = makeLists(token, member, nowMs, lists.get(member))
+    const was = lists.get(member);
+    // A first list is long, and many come at once after a start: one after another. One made again from the last is short.
+    f = (was ? makeLists(token, member, nowMs, was) : inOrder(() => makeLists(token, member, nowMs, undefined)))
       .then((l) => {
         const now = lists.get(member);
         if (!now || now.version < l.version || now.startedAt <= l.startedAt) keepList(member, l);

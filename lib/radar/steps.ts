@@ -11,6 +11,7 @@
  * Each run is named, and the longest stretch between two hand-backs is measured: one over STRETCH_SAY_MS is said in the
  * log by the pass's name and the step it was in ("slow stretch detect 4210ms at fills"), never a member or a company.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { say, took } from "../slow";
 export { STEP_EVERY, runSync } from "../stepping";
 
@@ -97,11 +98,39 @@ export async function runSliced<T>(g: Generator<void, T>, name = "pass"): Promis
  * One at a time, one turn of the loop each: every caller waiting on the same pass wakes at once when it is done, and
  * their own work after it (a member's days, about 100 ms each on production's table) would run back to back, holding
  * the thread for all of them. Each waits its turn here instead, and the thread is given back between turns.
+ *
+ * A member's whole first list (inOrder) is a long job, one of many right after a start. Mixed slice by slice, all of them
+ * end late, and everyone's half-made work is in memory at once. So of the jobs waiting, the one that came first takes the
+ * turn, until it is done or waits for something else. All other work (a short read, a pass they share) has every other
+ * turn, so it never stands behind them.
  */
 const turns: (() => void)[] = [];
+/** The long jobs' waiting turns, by the job's number: the lowest came first. */
+const jobTurns = new Map<number, (() => void)[]>();
+const job = new AsyncLocalStorage<number | null>();
+let jobs = 0;
+let jobLast = false;
+/** Run `fn` as a long job, one after another in the order they came (above). */
+export const inOrder = <T>(fn: () => Promise<T>): Promise<T> => job.run(++jobs, async () => (await inTurn(), fn()));
+/** Run `fn`, work others wait for too, in no job: it never waits for the job of whoever asked first. */
+export const forAll = <T>(fn: () => T): T => job.run(null, fn);
+/** Whether this runs in a long job (inOrder). */
+export const inJob = (): boolean => !!job.getStore();
+function takeTurn(): (() => void) | undefined {
+  if (jobTurns.size && (!jobLast || !turns.length)) {
+    const first = Math.min(...jobTurns.keys());
+    const l = jobTurns.get(first)!;
+    const go = l.shift();
+    if (!l.length) jobTurns.delete(first);
+    jobLast = true;
+    return go;
+  }
+  jobLast = false;
+  return turns.shift();
+}
 let turning = false;
 function nextTurn() {
-  const go = turns.shift();
+  const go = takeTurn();
   if (!go) {
     turning = false;
     return;
@@ -111,7 +140,13 @@ function nextTurn() {
 }
 export function inTurn(): Promise<void> {
   return new Promise((r) => {
-    turns.push(r);
+    const n = job.getStore();
+    if (!n) turns.push(r);
+    else {
+      const l = jobTurns.get(n);
+      if (l) l.push(r);
+      else jobTurns.set(n, [r]);
+    }
     if (!turning) {
       turning = true;
       setImmediate(nextTurn);

@@ -63,7 +63,7 @@ import {
 } from "./predict";
 import { fnKnow, leaderDepartureOk, teamReadAt } from "../leaders/types";
 import { datedByDay, leadershipByCompany, waveFindings, waveFindingsSteps, type WaveFinding, type WaveInfo } from "./wave1";
-import { STEP_EVERY, runSliced, runSync, stepAt } from "./steps";
+import { forAll, STEP_EVERY, runSliced, runSync, stepAt } from "./steps";
 import { timed } from "../slow";
 import { isNewHolding, newsDay } from "../investors/types";
 import { peopleMovesEnabled } from "../people/moves";
@@ -646,7 +646,7 @@ async function passKeptSliced<X>(seed: Seed, s: State, nowMs: number, key: strin
   if (!fresh) waitedRuns++;
   if (going) return going as Promise<X>;
   const began = performance.now();
-  const run = runSliced(steps(), key.replace(/:.*$/, "")).then(
+  const run = forAll(() => runSliced(steps(), key.replace(/:.*$/, ""))).then(
     (x) => {
       under.delete(key);
       // Its time with the thread given back included: what a reader waiting on it would wait.

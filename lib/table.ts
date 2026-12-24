@@ -189,7 +189,7 @@ import { SNOOZE_DAYS, emptyMoveLog, logMove, movesHidden, movesThisMonth, type M
 import { OPEN_STAGES, askIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, openEntry, pickedToday, pipelineHidden, shortDay, type PipelineLog } from "./pipeline";
 import { VoiceProblem, cleanVoice, type VoiceProfile } from "./voice";
 // Your private notes on a company (the company page): each member's own (lib/companyNotes.ts).
-import { runSliced } from "./radar/steps";
+import { forAll, inJob, inTurn, runSliced } from "./radar/steps";
 import { countMergesSteps, forgetMergeMember, mergeDupesOn, mergeDuplicateCompanies, type CompanyMergeRecord, type MergeCounts } from "./companyMerge";
 import { clayOn } from "./clay/types";
 import { PersonDraftProblem, personDraftsOf, savePersonDraft, type PersonDraft, type PersonDraftsState } from "./personDrafts";
@@ -8035,7 +8035,7 @@ function sharedPart(seed: Seed, s: State, whole = false, st: PartStore = NOBODY_
     const off = () => void (st.building.get(s) === x && st.building.delete(s));
     x.p.then(off, off);
   };
-  const p = (async (): Promise<SharedPart> => {
+  const p = forAll(async (): Promise<SharedPart> => {
     await prepare(seed, s);
     const g = viewGraph(seed, s);
     const prev = before ? await before.p.catch(() => null) : null;
@@ -8081,7 +8081,7 @@ function sharedPart(seed: Seed, s: State, whole = false, st: PartStore = NOBODY_
       if ((++k & 63) === 0) await pauseFor(s)?.();
     }
     return { seed, s, at: nowMs, day, recs, stats: v.stats };
-  })();
+  });
   // Only a committed state is kept (a draft inside mutate() changes in place), and a build that failed is not. One a save has
   // already moved on from is kept while there is no other: right after a start each member's visit is a save, and by the time
   // the first tables asked for a part theirs was a state before, so each built the whole of it, side by side (Dec 24, 2026:
@@ -9944,7 +9944,8 @@ const VIEW_SLICE_MS = () => {
  */
 function viewPause(): (() => Promise<void> | void) | null {
   const slice = VIEW_SLICE_MS();
-  return slice > 0 ? () => giveWay(slice) : null;
+  // In a member's first list (lib/radar/steps.ts inOrder) it waits for that job's turn.
+  return slice > 0 ? () => giveWay(slice, inJob() ? inTurn : breathe) : null;
 }
 /** viewPause for a served state (it never changes in place, so reading it can stop and carry on); nothing for a draft. */
 const pauseFor = (s: State) => (served(s) ? viewPause() : null);

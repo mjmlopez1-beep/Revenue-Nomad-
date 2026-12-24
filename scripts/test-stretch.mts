@@ -67,6 +67,55 @@ const cap = Number(/max-old-space-size=(\d+)/.exec(docker)?.[1] ?? 1024);
   ok(/^slow stretch detect \d+ms at (start\.\.)?gaps$/.test(line), "a long stretch is said by pass and step only", line || child.stderr?.slice(0, 300));
 }
 
+// 3a. Members' first lists (inOrder): one after another in the order they came; a short read and a shared pass never stand behind them.
+{
+  const St = await import("../lib/radar/steps");
+  const was = process.env.RN_SLICE_MS;
+  process.env.RN_SLICE_MS = "0.001";
+  const ran: string[] = [];
+  function* own(name: string, n: number): Generator<void, string> {
+    for (let i = 0; i < n; i++) {
+      ran.push(name);
+      const t = performance.now();
+      while (performance.now() - t < 0.2);
+      yield;
+    }
+    return name;
+  }
+  const ended: string[] = [];
+  const run = (name: string, n: number) => St.runSliced(own(name, n), "t").then((x) => (ended.push(x), x));
+  // B asks for a pass everyone waits for, in the middle of its own work.
+  let shared: Promise<string> | null = null;
+  const jobs = [
+    St.inOrder(() => run("a", 40)),
+    St.inOrder(() => ((shared = St.forAll(() => run("shared", 30))), run("b", 40))),
+    St.inOrder(async () => (await Promise.all([run("c1", 20), run("c2", 20)]), "c")),
+    St.inOrder(async () => { throw new Error("d"); }).catch(() => "d threw"),
+    St.inOrder(() => run("e", 5)),
+  ];
+  await new Promise((r) => setImmediate(r));
+  const from = ran.length;
+  const short = run("short", 5);
+  await short;
+  const between = ran.slice(from).filter((x) => x !== "short").length;
+  const all = await Promise.all(jobs);
+  await shared;
+  const own1 = ran.filter((x) => !["short", "shared"].includes(x)).map((x) => x[0]);
+  ok(own1.join("") === "a".repeat(40) + "b".repeat(40) + "c".repeat(40) + "e".repeat(5), "first lists are worked out one after another, in the order they came", own1.join(""));
+  ok(between <= 8, "a short read has every other turn beside them", String(between));
+  ok(ended.indexOf("shared") < ended.indexOf("c1") && ended.indexOf("short") === 0, "a pass they share does not wait for the job that asked", ended.join(" "));
+  ok(all[3] === "d threw" && all[4] === "e", "one that fails lets the next go on", String(all[3]));
+  // One waiting for something that takes time holds nobody up.
+  let open!: () => void;
+  const gate = new Promise<void>((r) => (open = r));
+  const waits = St.inOrder(async () => (await gate, run("w", 3)));
+  const next = await Promise.race([St.inOrder(() => run("x", 3)), new Promise((r) => setTimeout(() => r("held"), 5000))]);
+  open();
+  ok(next === "x" && (await waits) === "w", "one waiting for something else holds nobody up", String(next));
+  if (was === undefined) delete process.env.RN_SLICE_MS;
+  else process.env.RN_SLICE_MS = was;
+}
+
 // 3b. Passes under way together (many members waiting at once): one slice each turn of the loop, never all of them in one.
 {
   const St = await import("../lib/radar/steps");
