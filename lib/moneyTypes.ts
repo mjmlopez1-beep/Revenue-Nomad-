@@ -56,11 +56,9 @@ export interface BookClient {
   site?: string;
   /** Empty: on the list, no pay yet ("Add pay"). Most have one; a retainer beside a one-time fee has two. */
   terms: BookTerm[];
-  /** They are leaving: the last day of work. */
+  /** Their last day of work, ahead or long past. Their agreements stay as they were, so "They are staying" puts back exactly what was there. */
   leaving?: string;
   paused?: Pause;
-  /** "Is Norwood Dental staying?" was answered yes, for the opt-out days up to this one. */
-  staying?: string;
   from: ClientFrom;
   /** When it was added, and last changed (ISO). */
   at: string;
@@ -171,10 +169,6 @@ export interface MoneySource {
   drafts: SowDraft[];
   /** Only with RN_MONEY_SOW=1. Made by lib/moneySow/store.ts sowState. */
   sow?: SowState;
-  /** The owner's switch, off: a deal that passed its month twice is out of Best case until "Still real". */
-  leaveOut?: true;
-  /** RN_MONEY_SKY=1, off: the twelve months drawn as a skyline in place of bars. Passed on to the page as it is. */
-  sky?: true;
 }
 
 /* ---------- POST /api/money ---------- */
@@ -204,10 +198,12 @@ export type MoneyOp =
   | { op: "rename"; client: string; name?: string; site?: string }
   /** Off the list, money and all. The answer has `undo`. */
   | { op: "removeClient"; client: string }
-  /** "They are leaving": the last day of work. Null: they are staying after all. */
+  /**
+   * "They are leaving": their last day of work, any day at all: ahead, today, or one long past, also one before the day their pay
+   * is committed to. What starts after it leaves every total at once. Said again, the day changes, for a client who is gone too.
+   * Null: "They are staying", and what was there before is there again.
+   */
   | { op: "leaving"; client: string; day: string | null }
-  /** "Is Norwood Dental staying?" Yes. The next month is theirs to drop again on its own day. */
-  | { op: "staying"; client: string }
   /** "Are you still working with Harrow Foods?" yes: month to month from here at today's price. No: it ended when the SOW said. */
   | { op: "still"; client: string; yes: boolean }
   /** "They renewed": for this many months (null: month to month), from the day the last term ends unless `start` says. `amount`: at a new price. */
@@ -333,8 +329,10 @@ export interface MoneyPage {
   moves: MoveView[];
   /** The rest, for "See them": "9 more clients can leave by February." Null when three cards hold them all. */
   more: { count: number; words: string; moves: MoveView[] } | null;
-  /** Everyone on the list, in the order of the drawings: who pays most first, projects after, no pay last. */
+  /** Everyone on the list whose work is not over, in the order of the drawings: who pays most first, projects after, no pay last. */
   clients: ClientView[];
+  /** "Past clients": everyone who left, or whose project or contract ended, the newest last day first, for good. The same view, `over`, and every change works on them. */
+  past: ClientView[];
   /** Clients with no pay yet: on the list already, or suggested from the member's own current seats and won deals. */
   needPay: Suggestion[];
   /** "2 clients need pay": the ones on the list already. Null when all of them have it. */
@@ -350,15 +348,15 @@ export interface MoneyPage {
   growth: { cents: number; words: string } | null;
   /** "1 proposal isn't counted. Add a price.", and which. Null when every proposal has one. */
   uncounted: { words: string; deals: { id: string; face: Face }[] } | null;
-  /** Deals out of Best case until "Still real" (a switch, off): "1 deal left out". */
+  /** Each deal whose month passed unsigned, as its own card, the largest first: for "Go one by one", and for the deal by itself. */
+  late: MoveView[];
+  /** Deals that passed their month twice: out of Best case until "Still real". "1 deal left out". */
   leftOut: { words: string; deals: DealView[] } | null;
   /** Waiting to be checked, whole, as lib/moneySow/ made them (14 days), nothing internal in them. "3 clients found. Check them." */
   drafts: SowDraft[];
   draftsWords: string | null;
   /** Only with RN_MONEY_SOW=1: whether reading was agreed to, and how many are left this month. */
   sow?: SowState;
-  /** RN_MONEY_SKY=1: draw the skyline. */
-  sky?: true;
   /** What all of this was worked out from: moneyPage(source) makes the same page again. */
   source: MoneySource;
 }
@@ -402,36 +400,36 @@ export interface RowView {
 }
 
 export type MoveKind =
-  /** Today is the last day to opt out: "Is Norwood Dental staying?" */
-  | "last-day"
   /** Month to month: "Norwood Dental can opt out of the next month until January 15." */
   | "opt-out"
+  /** Four or more of them in one month, as one card: "24 clients can opt out in January." `clients` lists them. */
+  | "opt-outs"
   /** A term that ends or renews: "Talk to Coppervale Health before March 1." */
   | "renew"
   /** "Turn the Pinecrest Labs project into a retainer." */
   | "project"
   /** Its end date passed: "Are you still working with Harrow Foods?" */
   | "still"
-  /** "Larkfield Energy moved to March.", or several: "4 deals moved to March." */
+  /** "Larkfield Energy moved to March.", or several, those that moved twice too: "4 deals moved to March." */
   | "moved"
-  /** Out of Best case: "Is the Larkfield Energy deal still real?" */
+  /** It moved a second time, and is out of Best case: "Is the Larkfield Energy deal still real?" */
   | "real"
   /** A pause ends this month: "Is work back on at Juniper Field?" */
   | "back";
 
 /**
- * What a button does. The first five open a sheet or page; the rest are one POST.
+ * What a button does. The first four open a sheet or page; the rest are one POST or the deal's own.
  *   plan          the renewal helper. `months` starts it on that many ("Ask for 6 months").
  *   retainer      a retainer (or a new project, BookTerm.want) to offer after a project: the renewal helper with a price to type.
  *   pickDay       a day picker, then { op: "later", move, day }.
- *   leaving       "When is Norwood Dental's last day?", then { op: "leaving", client, day }.
- *   openDeal      the deal's own page in Pipeline (`deal`), or the deals one by one.
+ *   clients       "See them": the card's own `clients`, one line each. A tap opens the client.
+ *   openDeal      the deal's own page in Pipeline (`deal`), or the deals one by one (page.late).
  *   signed        "Did Larkfield Energy sign?" (wonTerms).
  *   month         change the month work starts (Pipeline's own action).
  *   followUp, lost, keep   Pipeline's own actions. `keep` with several `deals`: each one's month becomes this one ("Keep in March").
- *   staying, stillYes, stillNo, stillReal, backOn   { op: "staying" }, { op: "still", yes }, { op: "stillReal", deal }, { op: "pause", from: null }.
+ *   stillYes, stillNo, stillReal, backOn   { op: "still", yes }, { op: "stillReal", deal }, { op: "pause", from: null }.
  */
-export type MoveAct = "plan" | "retainer" | "pickDay" | "leaving" | "openDeal" | "signed" | "month" | "followUp" | "lost" | "keep" | "staying" | "stillYes" | "stillNo" | "stillReal" | "backOn";
+export type MoveAct = "plan" | "retainer" | "pickDay" | "clients" | "openDeal" | "signed" | "month" | "followUp" | "lost" | "keep" | "stillYes" | "stillNo" | "stillReal" | "backOn";
 
 export interface MoveView {
   /** The same move keeps its id from day to day, for { op: "later" }. */
@@ -441,6 +439,8 @@ export interface MoveView {
   client: string | null;
   deal: string | null;
   deals?: DealView[];
+  /** The clients of an "opt-outs" card, soonest first: "$1,900 a month" and "Until January 6". */
+  clients?: { id: string; face: Face; pays: string; day: string; until: string }[];
   face: Face | null;
   /** The color tab: "11 days left", "Project ends Feb 26", "Committed to March 31". `hot`: brown, for something due. */
   label: string;
@@ -459,7 +459,7 @@ export interface ClientView {
   from: ClientFrom;
   /** False: no pay on file yet ("Add pay"). */
   pay: boolean;
-  /** It is over: they left, or their project or contract ended. Shown last, for three months, then left out (adding them again finds them). */
+  /** It is over: they left, or their project or contract ended. Such a client is in page.past. */
   over: boolean;
   /** What they pay a month now, or a project's whole price. */
   cents: number;
@@ -486,10 +486,14 @@ export interface ClientView {
   optOut: { day: string; words: string } | null;
   /** What to do next, as the table's last column and the page's main button. Null: nothing now. */
   next: { label: string; act: MoveAct; months?: number } | null;
-  /** The sheet "When is Norwood Dental's last day?": the first day they are allowed to leave. */
-  earliest: { day: string; words: string };
+  /**
+   * The sheet "When is Norwood Dental's last day?": one or two days ready to tap, then "Pick a day", which takes any day at all.
+   * Two when a month became committed by itself: had they told the member in time, and telling them today.
+   */
+  lastDays: { day: string; words: string; why: string }[];
   /** The day a new term would start, for "They renewed" and "New price". */
   renewsFrom: { day: string; words: string };
+  /** Their last day, ahead or past: "February 13". Null: they are staying, or their work ended by its own terms. */
   leaving: { day: string; words: string } | null;
   paused: { from: string; to: string | null; words: string } | null;
   terms: TermView[];
@@ -533,6 +537,8 @@ export interface DealView {
   last: string | null;
   /** Times its month passed unsigned. */
   moved: number;
+  /** It moved a second time: out of Best case until "Still real". */
+  out: boolean;
   saidYes: boolean;
   /** The current client it is a new deal with, in place of what they pay now. */
   client: string | null;
