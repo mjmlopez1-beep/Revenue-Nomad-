@@ -207,7 +207,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
             <DayLogo co={x.co} s={44} />
           </CoLink>
           <span className="rp-t">
-            <b>{x.head}</b>
+            <b>{whole(x.head, x.co.name)}</b>
             {x.sub ? <small>{x.sub}</small> : null}
           </span>
           <span className="rp-do">
@@ -354,7 +354,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
       {one ? (
         <article className="rp-card" data-plan-next>
           <span className="rp-tab gold">Next note</span>
-          <h2 className="rp-h2">{one.head}.</h2>
+          <h2 className="rp-h2">{whole(one.head, one.co.name)}.</h2>
           {one.sub ? <p className="rp-p">{one.sub}.</p> : null}
           {/* Nobody to write to above: this note is the one main action. */}
           {seeBtn(one, state === "waiting" && !p.sent[0]?.act, true)}
@@ -399,6 +399,17 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
     </section>
   );
 }
+
+/** A company's name at the start of a line stays in one piece where the line wraps on a phone. */
+const whole = (line: string, co: string | null) =>
+  co && line.startsWith(`${co} `) ? (
+    <>
+      <span className="rp-co">{co}</span>
+      {line.slice(co.length)}
+    </>
+  ) : (
+    line
+  );
 
 /** The trial's last days: their own conversations, their own counts, what closes, and what keeps it. */
 function Ending({ p, children }: { p: ReplyPlan; children: ReactNode }) {

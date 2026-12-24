@@ -126,6 +126,19 @@ const look = (p: any) =>
         const [a, b] = [...x.querySelectorAll<HTMLElement>(":scope > span > span")];
         return box(b).height > parseFloat(getComputedStyle(x).lineHeight) * 1.5 || (box(b).top > box(a).top + 2 && box(b.querySelector("i")!).right > box(x).left + 1);
       }).map(say),
+      /** A company's name over two lines although it fits on one, or not kept in one piece at all. */
+      torn: [
+        ...all(".rp-co").filter((x) => {
+          const r = document.createRange();
+          r.selectNodeContents(x);
+          const lines = new Set([...r.getClientRects()].map((y) => Math.round(y.top))).size;
+          x.style.whiteSpace = "nowrap";
+          const fits = x.scrollWidth <= x.parentElement!.clientWidth + 1;
+          x.style.whiteSpace = "";
+          return lines > 1 && fits;
+        }),
+        ...all("[data-plan-pick] .rp-t b").filter((x) => !x.querySelector(".rp-co")),
+      ].map(say),
       rows: all("[data-plan-sent], [data-plan-talk]").map((x) => ({ who: say(x.querySelector<HTMLElement>("b")!), when: say(x.querySelector<HTMLElement>("small")!), acts: [...x.querySelectorAll<HTMLElement>("button")].map(say) })),
       picks: all("[data-plan-pick]").map((x) => ({ id: x.dataset.planPick!, head: say(x.querySelector<HTMLElement>("b")!), sub: ((s) => (s ? say(s) : null))(x.querySelector<HTMLElement>("small")) })),
       asks: [...(card?.querySelectorAll<HTMLElement>(".rp-asks button") ?? [])].map(say),
@@ -245,6 +258,7 @@ const looks = WANT.flatMap(([k, name, state, head, words]) =>
     check(`${at}: nothing said twice, and no letters cut`, !twice.length && !v.low.length, [twice, v.low]);
     fault(20, `${at}: one left edge, the same as the boxes under it`, v.left.length === 1 && v.edges.length === 1, [v.left, v.edges]);
     check(`${at}: no line of a row breaks badly`, !v.broken.length, v.broken);
+    fault(20, `${at}: a company's name is never broken over two lines`, !v.torn.length, v.torn);
     if (v.rows.length) fault(20, `${at}: every row says who, and which company`, v.rows.every((r: any) => / · |^(Sent|Asked|Replied|Followed)/.test(r.when)), v.rows);
     fault(18, `${at}: one guide at a time`, !v.others.length, v.others);
     const who = v.rows.map((r: any) => r.who);
