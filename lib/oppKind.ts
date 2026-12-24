@@ -305,9 +305,12 @@ const SEAT_WORD: Record<string, string> = {
   Legal: "general counsel", Executive: "executives",
 };
 
+/** "CFOs", "sales leaders": a function's fractionals, many of them. */
+export const seatWord = (fn: string): string => SEAT_WORD[fn] ?? `${fn} leaders`;
+
 /** The separate group's heading: "Talent networks hiring fractional CFOs". Never a hiring-now signal at the poster. */
 export function networkGroupTitle(fn: string | null | undefined): string {
-  const seat = fn ? SEAT_WORD[fn] ?? `${fn} leaders` : null;
+  const seat = fn ? seatWord(fn) : null;
   return seat ? `Talent networks hiring fractional ${seat}` : "Talent networks hiring fractionals";
 }
 
