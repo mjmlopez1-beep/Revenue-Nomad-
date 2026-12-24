@@ -12,7 +12,7 @@ import { DRAFT, many } from "@/lib/moneyWords";
 import type { CompanyValue } from "../../../../ui/CompanyField";
 import { HowThis } from "../../../HowThis";
 import { useMo } from "./nav";
-import { B, Back, Card, ClientField, DayChoice, Dollars, Fact, Lab, Logo, Num, isDay } from "./parts";
+import { B, Back, Card, ClientField, DayCell, Dollars, Fact, Lab, Logo, Num, isDay } from "./parts";
 import { SOW_FILES, addFiles, again, answerAgree, countKept, dropFile, startCount, useSow, type SowFile } from "./sowStore";
 import { TermForm } from "./TermForm";
 
@@ -53,12 +53,14 @@ function AskBox({ a, on, set, who, setWho }: { a: SowAsk; on: Answer | undefined
   const { page } = useMo();
   const picked = on && "pick" in on ? on.pick : null;
   const typed = on && "value" in on ? String(on.value) : "";
-  const cols = a.choices.length === 2 || a.choices.length === 4 || a.choices.some((c) => c.label.length > 12) ? 2 : 3;
+  // A day to pick is one more button beside the days that were read.
+  const cells = a.choices.length + (a.type === "date" ? 1 : 0);
+  const cols = cells === 1 ? 1 : cells === 2 || cells === 4 || a.choices.some((c) => c.label.length > 12) ? 2 : 3;
   return (
     <>
       <Lab hot>{a.tab}</Lab>
-      {a.choices.length > 0 && (
-        <div className={`mo-ch c${cols}`} role="group" aria-label={a.q} style={{ marginTop: 14 }}>
+      {cells > 0 && (
+        <div className={`mo-ch c${cols}${cols === 2 && cells % 2 ? " odd" : ""}`} role="group" aria-label={a.q} style={{ marginTop: 14 }}>
           {a.choices.map((c, i) => (
             <button key={c.label + i} type="button" data-k={i} aria-pressed={picked === i} onClick={() => set({ pick: i })}>
               <span>
@@ -67,9 +69,9 @@ function AskBox({ a, on, set, who, setWho }: { a: SowAsk; on: Answer | undefined
               </span>
             </button>
           ))}
+          {a.type === "date" && <DayCell label={a.q} day={isDay(typed) ? typed : null} on={isDay(typed)} onDay={(value) => set({ value })} near={page.today} empty={a.field} />}
         </div>
       )}
-      {a.type === "date" && <DayChoice alone label={a.q} day={isDay(typed) ? typed : null} on={isDay(typed) ? "day" : null} onDay={(value) => set({ value })} near={page.today} empty={a.field ?? "Pick a day"} />}
       {a.type === "money" && <Dollars q={a.field ?? "Amount"} value={typed} onChange={(value) => set({ value })} />}
       {(a.type === "days" || a.type === "hours") && <Num q={a.field ?? (a.type === "days" ? "Days" : "Hours")} value={typed} onChange={(value) => set({ value })} placeholder={a.type === "days" ? "30" : "25"} after={a.type} />}
       {a.type === "name" && <ClientField label={a.q} placeholder={a.field} value={who} onChange={(v) => (setWho(v), set(v ? { value: v.name } : undefined))} />}
@@ -78,6 +80,8 @@ function AskBox({ a, on, set, who, setWho }: { a: SowAsk; on: Answer | undefined
 }
 const filled = (v: Answer | undefined) => !!v && ("pick" in v || String(v.value).trim() !== "");
 
+/** Refused for what the file is: the same file again is the same answer. */
+const SAME = ["picture", "locked", "old", "empty", "big", "long", "type", "broken", "invoice", "none"];
 function FileRow({ f }: { f: SowFile }) {
   if (f.state !== "no")
     return (
@@ -95,9 +99,9 @@ function FileRow({ f }: { f: SowFile }) {
         <b>{f.name}</b>
         <small>{f.say}</small>
         <span className="two">
-          {f.code !== "many" && (
+          {!SAME.includes(f.code ?? "") && (
             <button type="button" className="mo-link" onClick={() => again(f.id)}>
-              Try again
+              {f.code === "many" ? "Read this one" : "Try again"}
             </button>
           )}
           <button type="button" className="mo-link" onClick={() => dropFile(f.id)}>
@@ -173,7 +177,7 @@ export function Sow({ id }: { id?: string }) {
           <button key={x.id} type="button" className="mo-fl" data-draft={x.id} aria-current={x.id === d?.id ? "true" : undefined} onClick={() => (setAt(x.id), setChange(false))}>
             <Logo f={faceOf(x)} />
             <span className="n">
-              <b>{x.name ?? "Who is the client?"}</b>
+              <b>{x.name ?? "New client"}</b>
               <small>{x.file ?? `From ${x.app ?? "Claude"}`}</small>
             </span>
             <Lab hot={asks > 0}>{askWords(asks)}</Lab>

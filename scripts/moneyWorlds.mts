@@ -54,7 +54,7 @@ const locked = (name: string, n: number) => client(name, { cents: usd(n), start:
 
 const draft = (id: string, name: string, file: string, term: Partial<BookTerm>, rows: SowDraft["rows"], asks: SowDraft["asks"] = []): SowDraft => ({ id, at: "2027-01-04T15:00:00.000Z", from: "sow", file, name, site: site(name), term, rows, asks });
 export const DRAFTS: SowDraft[] = [
-  draft("s1", "Coppervale Health", "Coppervale SOW.pdf", { ...now }, [
+  draft("s1", "Coppervale Health", "Coppervale SOW.pdf", { kind: "retainer", ...now }, [
     { k: "amount", label: "Pays you", value: "$8,500 a month", page: 2, words: "a fixed monthly retainer of $8,500" },
     { k: "until", label: "Locked in until", value: "March 31, 2027", page: 1, words: "through March 31, 2027" },
     { k: "then", label: "After that", value: "Month to month", page: 1, words: "continues month to month" },
@@ -84,7 +84,7 @@ export const HARD: SowDraft[] = [
   ], [
     { k: "name", q: "Who is this SOW with?", tab: "Not in the SOW", choices: [], type: "name", field: "Client's name or website" },
     { k: "amount", q: "Which price did this client choose?", tab: "Two prices", choices: [{ label: "$6,500 a month", set: { cents: usd(6500) }, page: 1 }, { label: "$9,000 a month", set: { cents: usd(9000) }, page: 4 }], type: "money", field: "Amount each month" },
-    { k: "start", q: "When does work for this client start?", tab: "Not in the SOW", choices: [{ label: "It already started", set: {} }], type: "date", field: "Pick a day" },
+    { k: "start", q: "When does work for this client start?", tab: "Two dates", choices: [{ label: "January 1, 2027", set: { start: "2027-01-01" }, page: 1 }, { label: "February 1, 2027", set: { start: "2027-02-01" }, page: 3 }], type: "date", field: "Pick a day" },
   ]), name: null, site: undefined },
   { id: "h2", at: "2027-01-04T15:00:00.000Z", from: "app", app: "Claude", name: "Kestrel Bio", site: site("Kestrel Bio"), term: { kind: "hourly", cents: usd(250), hours: 25, minHours: 10 }, rows: [{ k: "amount", label: "Pays you", value: "$250 an hour, about 25 hours a month" }, { k: "minHours", label: "Fewest hours they pay for", value: "10 hours" }], asks: [] },
 ];

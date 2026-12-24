@@ -102,7 +102,7 @@ export function addFiles(list: File[]) {
   if (!list.length) return;
   if (!files.length) kept = 0;
   files = [...files, ...list.slice(0, A_PICK).map((file, i) => ({ id: `${Date.now().toString(36)}${i}${Math.random().toString(36).slice(2, 6)}`, name: file.name, file, state: "wait" as const }))];
-  if (list.length > A_PICK) files = [...files, ...list.slice(A_PICK).map((file, i) => ({ id: `x${Date.now().toString(36)}${i}`, name: file.name, file, state: "no" as const, code: "many", say: `Pick up to ${A_PICK} at a time. Add this one next.` }))];
+  if (list.length > A_PICK) files = [...files, ...list.slice(A_PICK).map((file, i) => ({ id: `x${Date.now().toString(36)}${i}`, name: file.name, file, state: "no" as const, code: "many", say: `Merlin reads up to ${A_PICK} at a time.` }))];
   tell();
   next();
 }

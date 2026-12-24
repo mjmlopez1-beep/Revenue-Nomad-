@@ -76,16 +76,12 @@ export function Found() {
   if (!page.draftsWords) return null;
   const check = page.drafts.length === 1 ? "Check the terms" : "Check them";
   const words = page.draftsWords.replace(/ Check (?:them|the terms)\.$/, "");
-  if (wide)
-    return (
-      <Quiet act={check} onClick={() => go({ k: "sow" })}>
-        {words}
-      </Quiet>
-    );
   return (
-    <section className="mo-card mo-move" data-found>
-      <Lab hot>Ready to check</Lab>
-      <h2 className="mo-h2">{words}</h2>
+    <section className={`mo-card mo-move${wide ? " mo-found" : ""}`} data-found>
+      <div>
+        <Lab hot>Ready to check</Lab>
+        <h2 className="mo-h2">{words}</h2>
+      </div>
       <div className="mo-acts">
         <B go onClick={() => go({ k: "sow" })}>
           {check}

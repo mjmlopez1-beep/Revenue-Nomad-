@@ -235,14 +235,16 @@ export function DayBox({ q, value, onChange, empty = "Pick a date", near, min, m
   );
 }
 /** One of the answers is a day: it reads "Pick a date" until there is one. `alone`: the day by itself, under other answers. */
+/** One button that is a day: tap it and the day picker opens. It stands among the other answers. */
+export const DayCell = ({ day, on, onDay, label, near, empty = "Pick a day", min }: { day: string | null; on: boolean; onDay: (day: string) => void; label: string; near?: string; empty?: string; min?: string }) => (
+  <span className={`mo-ch-day${on ? " on" : ""}`}>
+    <span aria-hidden="true">{day ? dayWords(day, near) : empty}</span>
+    <RealDate value={day} onChange={onDay} label={label} min={min} />
+  </span>
+);
 export function DayChoice({ q, label, day, on, onDay, other, onOther, near, empty = "Pick a date", first, min, alone }: { q?: string; label?: string; day: string | null; on: "day" | "other" | null; onDay: (day: string) => void; other?: ReactNode; onOther?: () => void; near?: string; empty?: string; first?: "other"; min?: string; alone?: boolean }) {
   const id = useId();
-  const one = (
-    <span key="day" className={`mo-ch-day${on === "day" ? " on" : ""}`}>
-      <span aria-hidden="true">{day ? dayWords(day, near) : empty}</span>
-      <RealDate value={day} onChange={onDay} label={q ?? label ?? "The day"} min={min} />
-    </span>
-  );
+  const one = <DayCell key="day" day={day} on={on === "day"} onDay={onDay} label={q ?? label ?? "The day"} near={near} empty={empty} min={min} />;
   const two = (
     <button key="other" type="button" data-k="other" aria-pressed={on === "other"} onClick={onOther}>
       {other}
