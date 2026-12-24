@@ -49,6 +49,22 @@ const ANSWERS: Record<Exclude<PlanAsk["kind"], "sent">, [PlanDo, PlanDo, PlanDo]
   reply: ["replied", "wait", "no"],
   intro: ["made", "wait", "declined"],
 };
+/** "Quarry Analytics · sent 5 days ago". On a phone the day keeps together on its own line, and the dot goes (homeLoop.css). */
+function When({ say }: { say: string }) {
+  const k = say.lastIndexOf(" · ");
+  if (k < 0) return <small>{say}</small>;
+  return (
+    <small className="rp-when">
+      <span>
+        <span>{say.slice(0, k)}</span>
+        <span>
+          <i> · </i>
+          {say.slice(k + 3)}
+        </span>
+      </span>
+    </small>
+  );
+}
 /** A row's own button. */
 function rowSay(r: PlanSent): { label: string; say: string } | null {
   switch (r.act) {
@@ -216,7 +232,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
               {r.named ? <Av name={r.who} s={44} /> : <DayLogo co={r.co} s={44} />}
               <span className="rp-t">
                 <b>{r.who}</b>
-                <small>{r.when}</small>
+                <When say={r.when} />
               </span>
               <span className={`rp-do${g && (r.waits || r.act === "reply" || attr === "data-plan-talk") ? " under" : ""}`}>
                 {g ? (
