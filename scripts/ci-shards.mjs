@@ -8,9 +8,9 @@
  *   node scripts/ci-shards.mjs names <i>/<n>       the suites of job i of n, on one line
  *   node scripts/ci-shards.mjs lane <k>/<n> "<suites>"   lane k of n's part of one job's suites (scripts/test-ci.sh LANES)
  *   node scripts/ci-shards.mjs plan <n>            each job's minutes, which are its longest lane's, and number of suites
- *   node scripts/ci-shards.mjs verify <n> <dir>    the job "test": <dir> holds every job's summary.json in a folder of its
- *                                                  own. Exits 1 unless exactly n jobs reported, every suite was run by
- *                                                  exactly one of them, and every one passed.
+ *   node scripts/ci-shards.mjs verify <n> <dir>    the job "test", at its end: <dir> holds every job's summary.json in a folder
+ *                                                  of its own. Exits 1 unless exactly n jobs reported, every suite was run
+ *                                                  by exactly one of them, and every one passed.
  *   node scripts/ci-shards.mjs times <summary.json> [more]   writes scripts/suite-seconds.json from these runs
  *
  * names, plan and verify take "flag-sensitive" as their last word: the same for the suites that run once more with production's
@@ -137,6 +137,6 @@ function main([what, a, b, ...more]) {
     const all = new Set(allSuites());
     return writeFileSync(TIMES, `${JSON.stringify(Object.fromEntries(Object.entries(t).filter(([k]) => all.has(k)).sort(([x], [y]) => (x < y ? -1 : 1))), null, 0).replace(/,"/g, ',\n"')}\n`);
   }
-  throw new Error("usage: ci-shards.mjs names <i>/<n> [flag-sensitive] | lane <k>/<n> "<suites>" | plan <n> [flag-sensitive] | verify <n> <dir> [flag-sensitive] | times <summary.json>");
+  throw new Error('usage: ci-shards.mjs names <i>/<n> [flag-sensitive] | lane <k>/<n> "<suites>" | plan <n> [flag-sensitive] | verify <n> <dir> [flag-sensitive] | times <summary.json>');
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

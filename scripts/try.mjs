@@ -130,7 +130,7 @@ export function report(run, jobs, logs) {
       if (ok) continue;
       failed++;
       const log = kept[r.name];
-      const file = `${r.name}${full && job.name.startsWith("production") ? ".production" : ""}.log`;
+      const file = `${r.name}${full && job.name.includes("production") ? ".production" : ""}.log`;
       if (log) files[file] = log.join("\n");
       ends.push("", `===== ${r.name}${full ? `, in "${job.name}"` : ""}: what failed${seed}`, ...(failures.find((f) => f.suite === r.name)?.lines ?? []));
       ends.push(`===== ${r.name}: ${log ? `the last ${TAIL} lines of its log (all of it: KEEP/${file})` : "its log is with the run's uploaded files"}`, ...(log ?? []).slice(-TAIL).map((l) => l.slice(0, 600)));
@@ -138,10 +138,11 @@ export function report(run, jobs, logs) {
     if (["success", "skipped"].includes(job.conclusion) || (results?.some((r) => r.status === "failed") && job.conclusion === "failure")) continue;
     // Nothing of this job's own suites explains it: the step that stopped it, and the end of what it said.
     const step = job.steps?.find((s) => !["success", "skipped"].includes(s.conclusion ?? ""));
-    stopped.push({ job, said: ["", `===== ${job.name}: ${job.conclusion ?? job.status}${step ? ` at "${step.name}"` : ""}`, ...lines.slice(0, lines.findIndex((l) => l.startsWith("Post job cleanup.")) >>> 0).filter(Boolean).slice(-TAIL)] });
+    // A step that only looks at the other jobs' results fails with them, and has nothing of its own to say then.
+    const echo = /^Every (other job|job|suite|flag-sensitive suite) (ran once and )?passed$/.test(step?.name ?? "");
+    stopped.push({ echo, said: ["", `===== ${job.name}: ${job.conclusion ?? job.status}${step ? ` at "${step.name}"` : ""}`, ...lines.slice(0, lines.findIndex((l) => l.startsWith("Post job cleanup.")) >>> 0).filter(Boolean).slice(-TAIL)] });
   }
-  // The two jobs that put the others' results together fail with them, and have nothing of their own to say then.
-  if (full && (failed || stopped.some((x) => !x.job.name.startsWith("test")))) stopped = stopped.filter((x) => !x.job.name.startsWith("test"));
+  if (failed || stopped.some((x) => !x.echo)) stopped = stopped.filter((x) => !x.echo);
   ends.push(...stopped.flatMap((x) => x.said));
   const never = suites.filter((s) => !ran.has(s));
   const twice = full ? [] : [...ran].filter(([, n]) => n > 1).map(([s]) => s);
