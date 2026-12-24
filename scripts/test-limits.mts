@@ -202,6 +202,7 @@ const REGISTERED: [string, string, string][] = [
   ["PIPELINE_LIMITS", "lib/pipeline.ts", "Deals, notes and log lines kept."],
   ["DEAL_VALUE_MAX", "lib/pipeline.ts", "A deal's highest value (refused in words, test-pipeline2)."],
   ["PITCH_MAX", "lib/pipeline.ts", "Characters in a deal's pitch."],
+  ["CYCLES_MAX", "lib/money.ts", "Billing cycles worked out for one agreement: more than thirty years of months."],
   ["PIPELINE_ADD_MAX", "lib/pipeline.ts", "Companies one Add to pipeline takes (said in words)."],
   ["MAX_FILES", "lib/storage.ts", "Files a storage report counts."],
   ["LIST_PAGES_MAX", "lib/backup.ts", "Bucket listing pages (1,000 keys each) the daily backup prune reads at most (a bound: backups/ holds about 30 state copies)."],
