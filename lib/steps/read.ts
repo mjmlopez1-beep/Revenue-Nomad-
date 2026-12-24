@@ -10,7 +10,7 @@
  *
  * Postgres does the counting; a slow or dead one makes these fail alone, and every other admin page stands.
  */
-import { PLAN_STEPS } from "../firstReplyWords";
+import { PLAN_STEPS, firstReplyOn } from "../firstReplyWords";
 import { DEFAULT_TZ } from "../cadence/core";
 import { stepsKeptFrom } from "../policy/steps";
 import { namedStepsOk } from "../adminPromise";
@@ -191,7 +191,7 @@ async function readProduct(seed: Seed, s: State, nowMs: number): Promise<Product
   const tests = testAccountIds(seed.members, s);
   const all = new Set([...seed.members.filter((m) => s.seen[m.id]), ...s.members].map((m) => m.id).filter((id) => !tests.has(id) && !s.closures?.[id])).size;
   const fixes = s.stepFixes ?? {};
-  const out: Product = { since: null, of: { recorded: 0, all }, time: { today: null, week: null, month: null, who: [] }, features: FEATURES.map((f) => ({ key: f.key, found: [], tried: [], again: [] })), plan: [], opened: [], problems: [], aside: [], trust: [], fixed: Object.entries(fixes).map(([key, at]) => ({ key, at })) };
+  const out: Product = { since: null, of: { recorded: 0, all }, time: { today: null, week: null, month: null, who: [] }, features: FEATURES.map((f) => ({ key: f.key, found: [], tried: [], again: [] })), opened: [], problems: [], aside: [], trust: [], fixed: Object.entries(fixes).map(([key, at]) => ({ key, at })) };
   if (!stepsOn() || !who.size) return out;
   const p = await stepsPool();
   const a = args(who, stepsFrom(nowMs));
@@ -264,9 +264,11 @@ async function readProduct(seed: Seed, s: State, nowMs: number): Promise<Product
   const aside = await p.query(`WITH ${MINE} SELECT data->>'reason' AS reason, count(DISTINCT member) AS n FROM r WHERE name = 'set_aside' AND data ? 'reason' GROUP BY 1 ORDER BY 2 DESC, 1`, a);
   out.aside = aside.rows.map((x) => ({ reason: x.reason, n: Number(x.n) }));
   // Your first reply: the people who reached each step. Someone who got a reply counts at every step the pipeline showed before it.
-  const plan = await p.query(`WITH ${MINE} SELECT data->>'step' AS step, count(DISTINCT member) AS n FROM r WHERE name = 'first_reply' GROUP BY 1`, a);
-  const reached = new Map(plan.rows.map((x) => [x.step as string, Number(x.n)]));
-  out.plan = reached.size ? PLAN_STEPS.map((step) => ({ step, n: reached.get(step) ?? 0 })) : [];
+  if (firstReplyOn()) {
+    const plan = await p.query(`WITH ${MINE} SELECT data->>'step' AS step, count(DISTINCT member) AS n FROM r WHERE name = 'first_reply' GROUP BY 1`, a);
+    const reached = new Map(plan.rows.map((x) => [x.step as string, Number(x.n)]));
+    if (reached.size) out.plan = PLAN_STEPS.map((step) => ({ step, n: reached.get(step) ?? 0 }));
+  }
   return out;
 }
 /** Who started set-up and stopped over a day ago without finishing it: their last set-up step. */
