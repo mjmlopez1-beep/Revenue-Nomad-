@@ -95,7 +95,7 @@ export function useWayIn(company: string | null): Got<WayInView> & { reload: () 
   return { ...s, reload, set: (v) => setS({ data: v, off: false, failed: false }) };
 }
 
-export type WayDo = { do: "go"; route: string } | { do: "step"; step: number; answer: StepOp } | { do: "drop" };
+export type WayDo = { do: "go"; route: string } | { do: "step"; step: number; answer: StepOp; week?: boolean } | { do: "drop" };
 /** Go with a route, or answer a step. The page and the plans are replaced by the answer. */
 export async function wayPost(company: string, op: WayDo): Promise<{ view?: WayInView; message?: string; error?: string }> {
   try {

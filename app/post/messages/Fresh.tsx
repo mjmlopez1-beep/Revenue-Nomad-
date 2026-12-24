@@ -29,6 +29,8 @@ export interface SeatFacts {
   role: string | null;
   fn: string | null;
   now: boolean;
+  /** No start, end or status on file: said as past, and asked for nothing (lib/seatNow.ts). */
+  undated: boolean;
 }
 
 const STARTERS: { key: Reason; t: string }[] = [

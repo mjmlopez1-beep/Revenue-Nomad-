@@ -21,17 +21,12 @@ import { Avatar } from "../../ui/Avatar";
 import { OLD_PARTS, OldCards, healthy, type MakeSlots, type SlotKey, type Slots } from "../admin2/Portal";
 import { Ic, type IconName } from "../ui3/icons";
 import { MarkIcon } from "../ui3/illustrations";
+import { day, nyWall, when } from "@/lib/nyTime";
 import { goTo, useHash } from "./place";
 import { DONE_WORDS, STAGES, nextFor } from "./words";
 import "./admin3.css";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const when = (iso: string | null, now: number) => {
-  if (!iso) return "Not yet";
-  const d = Math.floor(now / 86_400_000) - Math.floor(Date.parse(iso) / 86_400_000);
-  return d <= 0 ? "Today" : d === 1 ? "Yesterday" : day(iso);
-};
 const firstOf = (name: string) => name.split(/\s+/)[0] || name;
 const people = (n: number) => (n === 1 ? "person" : "people");
 
@@ -242,7 +237,7 @@ function Today({ a, by, now, view, stats, up: answers }: C) {
         <span className="a3-lbl">{label}</span>
         <span className="a3-nf0">
           <b className="a3-big">{n.toLocaleString("en-US")}</b>
-          <Faces list={who} max={3} />
+          <Faces list={who} max={2} />
         </span>
         {d === null ? null : (
           <span className={`a3-up${d > 0 ? "" : " a3-no"}`}>
@@ -260,11 +255,11 @@ function Today({ a, by, now, view, stats, up: answers }: C) {
       <div className="a3-tile">{inner}</div>
     );
   };
-  const h = new Date(now).getHours();
+  const h = new Date(nyWall(now)).getUTCHours();
   const waits = waitingOn(stats);
   return (
     <>
-      <Head title={`Good ${h < 12 ? "morning" : h < 18 ? "afternoon" : "evening"}, ${firstOf(view.me?.name ?? "")}.`} line={new Date(now).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })} />
+      <Head title={`Good ${h < 12 ? "morning" : h < 18 ? "afternoon" : "evening"}, ${firstOf(view.me?.name ?? "")}.`} line={new Date(nyWall(now)).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" })} />
       <section className="a3-hero" data-a3-hero>
         <div>
           <span className="a3-big a3-xl">{moved.toLocaleString("en-US")}</span>
@@ -446,7 +441,7 @@ const asked = async <T,>(url: string): Promise<T> => {
   if (!r?.ok || !j) throw new Error(j?.error ?? "Admin didn't load. Check your connection and refresh the page.");
   return j;
 };
-const mins = (n: number): [string, string] => (n < 90 ? [`${n} min`, "to a first company"] : n < 2880 ? [`${Math.round(n / 60)} hours`, "to a first company"] : [`${Math.round(n / 1440)} days`, "to a first company"]);
+const mins = (n: number): [string, string] => (n < 90 ? [`${n} min`, "to opening a first company"] : n < 2880 ? [`${Math.round(n / 60)} hours`, "to opening a first company"] : [`${Math.round(n / 1440)} days`, "to opening a first company"]);
 function PersonP({ id, now }: { id: string; now: number }) {
   const [p, setP] = useState<PersonPage | null>(null);
   const [error, setError] = useState<string | null>(null);

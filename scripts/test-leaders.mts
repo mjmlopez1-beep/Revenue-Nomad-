@@ -145,7 +145,7 @@ eq("link kinds", [linkKind(new URL("https://a.test/about-us/leadership"), ""), l
 console.log("\nPages");
 
 const page = (body: string, head = "") => `<!doctype html><html><head><title>x</title>${head}</head><body>${body}</body></html>`;
-let c = extractLeaders(page(`<script type="application/ld+json">{"@graph":[{"@type":"Organization","employee":[{"@type":"Person","name":"Kim Park","jobTitle":"Fractional CFO"},{"@type":"Person","name":"Al Gor","jobTitle":"Senior Account Executive"}]}]}</script>`), "https://x.test/");
+let c = extractLeaders(page(`<script type="application/ld+json">{"@graph":[{"@type":"Organization","employee":[{"@type":"Person","name":"Kim Park","jobTitle":"Fractional CFO"},{"@type":"Person","name":"Al Gor","jobTitle":"Senior Account Executive"}]}]}</script>`), "https://x.test/about");
 eq("JSON-LD Person: a fractional CFO, and the account executive left out", c.map((x) => `${x.fn}/${x.kind}/${x.how}`), ["Finance/fractional/team page"]);
 c = extractLeaders(page(`<div class="card"><h3>Jane Doe</h3><p>CMO &amp; CRO</p></div><div><h3>Bo Chen</h3><p>VP, Customer Success</p><p>Bo joined in 2024 from a payments firm.</p></div>`), "https://x.test/team");
 eq("team cards: a dual title, and joined in 2024", c.map((x) => `${x.fn}/${x.level}/${x.since ?? "-"}`), ["Marketing/C-level/-", "Sales/C-level/-", "Customer Success/VP/2024"]);
@@ -164,7 +164,7 @@ check("names … Interim CRO (no 'as')", c.some((x) => x.fn === "Sales" && x.kin
 c = extractLeaders(page(`<p>Acme appoints Jane Doe to its Board of Directors.</p><p>Acme hires 40 new staff to support growth.</p>`), "https://x.test/news/4", true);
 eq("a board seat or a hiring spree is not a leader", c, []);
 const names = new Set<string>();
-extractLeaders(page(`<div><h3>Jane Doe</h3><p>Chief Revenue Officer</p></div><p>Acme appoints Bo Chen as VP Marketing.</p>`), "https://x.test/", false, names);
+extractLeaders(page(`<div><h3>Jane Doe</h3><p>Chief Revenue Officer</p></div><p>Acme appoints Bo Chen as VP Marketing.</p>`), "https://x.test/about", false, names);
 check("names seen are collected, only to keep them out of stored addresses", names.has("jane") && names.has("doe") && names.has("bo") === false && names.has("chen"), [...names]);
 
 /* ---------- picking one per function ---------- */
@@ -217,7 +217,8 @@ const sites: Record<string, Record<string, string | ((r: ServerResponse) => void
   },
   "gap.test": { "/": html(`<main><h1>Gap Co</h1><p>We make things.</p></main>`) },
   "jsonld.test": {
-    "/": html(
+    "/": html(`<main>Ledger</main>`),
+    "/team": html(
       `<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"Ledger Co","employee":[{"@type":"Person","name":"Kim Farrowdale","jobTitle":"Fractional CFO"},{"@type":"Person","name":"Lu Wendmere","jobTitle":"Interim Head of Marketing"},{"@type":"Person","name":"Al Gorrington","jobTitle":"Senior Account Executive"}]}]}</script><main>Ledger</main>`,
     ),
   },
@@ -269,7 +270,7 @@ const sites: Record<string, Record<string, string | ((r: ServerResponse) => void
     },
   },
   "bigco.test": { "*": html(`<div><h3>Zed Zeller</h3><p>Chief Revenue Officer</p></div>`) },
-  "open.test": { "/": html(`<main><div><h3>Zed Zeller</h3><p>VP Sales</p></div></main>`) },
+  "open.test": { "/": html(`<main>Open</main>`), "/team": html(`<main><div><h3>Zed Zeller</h3><p>VP Sales</p></div></main>`) },
   // Shaped like the owner's example: the nav links "About" only, and the About page holds a photo grid, each card a photo,
   // a name line and an uppercase title line ("CHIEF REVENUE OFFICER", "CPTO, CO-FOUNDER"). Synthetic: made-up names.
   "photogrid.test": {
@@ -425,7 +426,7 @@ const nowT = at(0)();
 eq(
   "what Crystal Ball may say: nobody in Sales only after a team page read",
   [types.noLeaderWords("Sales", types.fnKnow(readRec(ns, nowT), undefined, "Sales", NOW0)), types.noLeaderWords("Sales", types.fnKnow(readRec(nt, nowT), undefined, "Sales", NOW0))],
-  [`No Sales leader on their team page (checked ${types.monthYear(nowT)})`, "No fractional Sales leader on Merlin. We haven't checked their team page yet"],
+  [`No Sales leader on their team page (checked ${types.monthYear(nowT)})`, "No fractional Sales leader on Merlin. Their team page is not checked yet"],
 );
 
 /* ---------- the run and storage ---------- */
@@ -520,7 +521,7 @@ const prof = { memberId: "m2", fn: "Sales", icp: { industries: ["Software"], emp
 eq(
   "radar: a full-time leader on the site is said in place of the no-leader line, and comes after; nobody checked: only what we know",
   [matchWhy(sigOf("a"), prof), matchWhy(sigOf("b", { ledFullTime: { Sales: "2024" } }), prof), matchWhy(sigOf("c", { hiredFns: ["Finance", "Sales"] }), prof), signalsFor([sigOf("b", { ledFullTime: { Sales: "2024" }, atMs: NOW0 + 1 }), sigOf("a")], prof).map((x) => x.key)],
-  ["Finance usually comes before Sales. No fractional Sales leader on Merlin. We haven't checked their team page yet", "Finance usually comes before Sales. FT Sales Leader since 2024", null, ["a", "b"]],
+  ["Finance usually comes before Sales. No fractional Sales leader on Merlin. Their team page is not checked yet", "Finance usually comes before Sales. FT Sales Leader since 2024", null, ["a", "b"]],
 );
 
 /* ---------- Pilot metrics ---------- */

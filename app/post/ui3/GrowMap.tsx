@@ -182,8 +182,11 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
     if (co.layer === 2) {
       const f = pick(co, co.via);
       const now = !!f && !!co.now?.includes(f.id);
+      // No dates on their seat (lib/seatNow.ts): past in the words, and still a peer, never asked for an introduction.
+      const undated = !!f && !now && !!co.undated?.includes(f.id);
+      const peer = now || undated;
       if (f)
-        return { co, name, mid: f.name, midHow: linkHow(!!co.seated?.includes(f.id), now), midFr: f, via: `via ${f.name}, ${linkHow(!!co.seated?.includes(f.id), now)}`, act: { label: now ? peerAct(firstOf(f.name), f.met) : `Ask ${firstOf(f.name)}`, short: now ? (f.met ? "Catch up" : "Say hello") : "Ask", aria: now ? peerAct(f.name, f.met) : `Ask ${f.name} about ${name}`, run: () => setFr({ f, say: now ? peerDraft({ name: f.name, company: co.name, now: true, fn: null, tie: f.met ? "well" : "never", onMerlin: true, me: c.me }, c.me.voice ?? null).body : linkAsk(f.name, co.name, co.about) }) } };
+        return { co, name, mid: f.name, midHow: linkHow(!!co.seated?.includes(f.id), now), midFr: f, via: `via ${f.name}, ${linkHow(!!co.seated?.includes(f.id), now)}`, act: { label: peer ? peerAct(firstOf(f.name), f.met) : `Ask ${firstOf(f.name)}`, short: peer ? (f.met ? "Catch up" : "Say hello") : "Ask", aria: peer ? peerAct(f.name, f.met) : `Ask ${f.name} about ${name}`, run: () => setFr({ f, say: peer ? peerDraft({ name: f.name, company: co.name, now, undated, fn: null, tie: f.met ? "well" : "never", onMerlin: true, me: c.me }, c.me.voice ?? null).body : linkAsk(f.name, co.name, co.about) }) } };
       return { co, name, mid: null, midHow: null, via: "via a fractional you're connected with", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
     }
     if (co.layer === 3) {

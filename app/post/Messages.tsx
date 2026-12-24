@@ -448,7 +448,7 @@ export function MessageButton({
   company: string;
   role: string | null;
   fn: string | null;
-  /** The record says the seat is theirs now (lib/seatNow.ts seatSaidNow). */
+  /** The record says the seat is theirs now (lib/seatNow.ts seatGoing). */
   now: boolean;
   /** What has to open before the message can go (a company named for one search only): the sheet's button unlocks it, then sends. */
   unlockFirst?: FactRef | null;

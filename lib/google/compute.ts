@@ -9,9 +9,10 @@
  * from Contacts matches only when it is exact (companyKey), names one company, and isn't generic.
  */
 import { siteKey } from "../tableFields";
+import { tidyTitle } from "../titleTidy";
 import { companyKey, isPlaceholderCompany } from "../scan/clean";
 import {
-  AUTOMATED_LOCAL, LOOSE_MAX, NAMED_MAX, PEOPLE_MAX, domainOf, isBulkDomain, isDecisionMaker, isFreeMail, warmthScore, workDomain,
+  AUTOMATED_LOCAL, LOOSE_MAX, NAMED_MAX, PEOPLE_MAX, domainOf, isBulkDomain, isFreeMail, warmthScore, workDomain,
   type LoosePerson, type NetCompany, type NetPerson, type NetSource, type SourceData,
 } from "./types";
 import { personKind } from "./judge";
@@ -261,7 +262,7 @@ export function contactsSource(saved: GContact[], other: GContact[], dir: Direct
   const add = (c: GContact, isSaved: boolean) => {
     const name = personName(c.names?.[0]?.displayName);
     const org = c.organizations?.[0];
-    const title = cleanText(org?.title, 80);
+    const title = tidyTitle(cleanText(org?.title, 80)) || undefined;
     const orgName = isSaved ? cleanText(org?.name, 80) : undefined;
     const emails = (c.emailAddresses ?? []).map((e) => String(e.value ?? "").trim().toLowerCase()).filter((e) => !!domainOf(e));
     let company: string | null = null;
@@ -408,6 +409,9 @@ export function gmailSource(msgs: GmailMeta[], self: Set<string>, dir: Directory
 
 /* ---------- what a member's Claude saves ---------- */
 
+/** Someone who introduced the member to a client before: taken only with the new Warm paths on (RN_WARM2). */
+export const INTRODUCED = "introduced you before";
+export const relationships = (): readonly string[] => (process.env.RN_WARM2 === "1" ? [...RELATIONSHIPS, INTRODUCED] : RELATIONSHIPS);
 export const RELATIONSHIPS = ["client", "former client", "referral partner", "prospect", "peer", "fractional", "other"] as const;
 /** The only fields an entry may have. Anything else (a subject, a body, a snippet) refuses the call. */
 export const CLAUDE_FIELDS = ["company", "person_name", "person_title", "emails", "last_contact", "first_contact", "both_ways", "relationship"] as const;
@@ -444,5 +448,4 @@ const MAIL_PREFIX = /(^|[^a-z0-9])(re|fwd?|fw)\s?:/i;
 /** A value that reads like email text rather than a name, a title or a domain. */
 export const looksLikeText = (v: string, max: number) => v.length > max || /[\r\n]/.test(v) || MAIL_WORDS.test(v) || MAIL_PREFIX.test(v);
 
-export { isDecisionMaker };
 export type { NetSource };

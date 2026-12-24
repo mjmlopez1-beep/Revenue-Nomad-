@@ -51,15 +51,16 @@ export const ZONE_WORDS: Record<Zone, { title: string; hint: string }> = {
  */
 export type Evidence =
   /** Meetings and emails from the member's own Google network: counts and the last day only. */
-  | { kind: "met"; meetings: number; emails: number; both?: boolean; last: string | null }
+  | { kind: "met"; meetings: number; emails: number; both?: boolean; last: string | null; /** No count and no day: the member said they know them (saved from their own Claude or ChatGPT). */ said?: true }
   /** Messages on Merlin between the two, and the last one (day). `both`: each of them wrote. */
   | { kind: "messages"; count: number; last: string | null; both?: boolean }
+  // `ranks`, on a seat: no dates on file, so it is as strong as one going now and never said as one (lib/seatNow.ts ranksNow).
   /** Someone at a company where the member holds or held a seat: their client. */
-  | { kind: "client"; active: boolean; endYear: number | null }
+  | { kind: "client"; active: boolean; endYear: number | null; ranks?: true }
   /** The two held seats at the same company at the same time. */
   | { kind: "together"; active: boolean; endYear: number | null }
-  /** A peer on Merlin the member can message there, with the client they share, when they share one. */
-  | { kind: "peer"; shared?: { active: boolean; year: number | null } | null }
+  /** A peer on Merlin the member can message there (someone who has signed in), with the client they share, when they share one. `own`: how the member has them too, said first. */
+  | { kind: "peer"; shared?: { active: boolean; year: number | null; ranks?: true } | null; own?: "contact" | "said" }
   /** A fractional the member is connected with on Merlin, both sides linked (warm paths' layer 2, lib/paths/links.ts). */
   | { kind: "linked" }
   /** A connection in the member's own LinkedIn import, and nothing else: weak. */
@@ -79,9 +80,9 @@ export type Evidence =
   /** One of the company's leaders on Merlin also worked where they work. */
   | { kind: "leaderElsewhere" }
   /** The other one held a fractional seat there and reported to them (or they hired for it). */
-  | { kind: "reported"; active: boolean; endYear: number | null }
+  | { kind: "reported"; active: boolean; endYear: number | null; ranks?: true }
   /** Into the company: they hold, or held, a fractional seat there. */
-  | { kind: "seat"; active: boolean; endYear: number | null }
+  | { kind: "seat"; active: boolean; endYear: number | null; ranks?: true }
   /** Into the company: they work there. */
   | { kind: "works" }
   /** The two have never met: a note out of the blue. */
@@ -123,12 +124,12 @@ export function evidenceStrength(e: Evidence, nowMs: number): number {
       return d <= 270 ? 0.45 : 0.25;
     }
     case "client":
-      return byEnd(e.active, e.endYear, nowMs, [0.9, 0.85, 0.68, 0.45, 0.68]);
+      return byEnd(e.active || !!e.ranks, e.endYear, nowMs, [0.9, 0.85, 0.68, 0.45, 0.68]);
     case "together":
       return byEnd(e.active, e.endYear, nowMs, [0.85, 0.72, 0.5, 0.3, 0.5]);
     case "peer":
       if (!e.shared) return 0.5;
-      return e.shared.active ? 0.68 : 0.55;
+      return e.shared.active || e.shared.ranks ? 0.68 : 0.55;
     case "linked":
       // Above a plain contact, a LinkedIn connection and a peer met nowhere else; below meeting often.
       return 0.76;
@@ -156,9 +157,9 @@ export function evidenceStrength(e: Evidence, nowMs: number): number {
     case "leaderElsewhere":
       return 0.45;
     case "reported":
-      return byEnd(e.active, e.endYear, nowMs, [0.88, 0.72, 0.5, 0.3, 0.5]);
+      return byEnd(e.active || !!e.ranks, e.endYear, nowMs, [0.88, 0.72, 0.5, 0.3, 0.5]);
     case "seat":
-      return byEnd(e.active, e.endYear, nowMs, [0.85, 0.7, 0.5, 0.3, 0.5]);
+      return byEnd(e.active || !!e.ranks, e.endYear, nowMs, [0.85, 0.7, 0.5, 0.3, 0.5]);
     case "works":
       return 0.62;
     case "none":
@@ -673,7 +674,7 @@ export function evidenceWords(e: Evidence, nowMs: number, at?: string | null): s
     case "met": {
       if (e.meetings) return `${e.meetings} ${e.meetings === 1 ? "meeting" : "meetings"}${e.last ? `, last ${monthDay(e.last, nowMs)}` : ""}`;
       if (e.emails) return `${e.emails} ${e.emails === 1 ? "email" : "emails"}${e.both ? " both ways" : ""}${e.last ? `, last ${monthDay(e.last, nowMs)}` : ""}`;
-      return "In your contacts";
+      return e.said ? "You said you know them" : "In your contacts";
     }
     case "messages":
       return `${e.count > 1 ? `${e.count} messages` : "Messages"} on Merlin${e.last ? `, last ${monthDay(e.last, nowMs)}` : ""}`;
@@ -682,6 +683,7 @@ export function evidenceWords(e: Evidence, nowMs: number, at?: string | null): s
     case "together":
       return e.active ? `Work together${at ? ` at ${at}` : ""} now` : `Worked together${at ? ` at ${at}` : ""}${e.endYear ? ` until ${e.endYear}` : ""}`;
     case "peer":
+      if (e.own) return e.own === "said" ? "You said you know them, and they are on Merlin" : "In your contacts and on Merlin, not met";
       return e.shared ? "A peer on Merlin, you share a client" : "A peer on Merlin";
     case "linked":
       return "Connected on Merlin";

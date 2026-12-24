@@ -16,7 +16,7 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { heavyLoad } from "./readShare";
-import { accessesOf, loadSeed, loadState, tableInternals, warmTables, warmedRecords } from "./table";
+import { accessesOf, keepParts, loadSeed, loadState, tableInternals, warmTables, warmedRecords } from "./table";
 import { pathsOn } from "./paths/place";
 import { directoryOfSteps, worldSteps } from "./paths/world";
 import { runSliced } from "./radar/steps";
@@ -127,6 +127,44 @@ async function run(): Promise<void> {
   }
   warm.done = true;
   console.log(`warm: ${said.join(", ")}`);
+  // Counts only, once nothing waits for the start any more (lib/seatCount.ts): it changes nothing.
+  try {
+    await quiet();
+    const { seatCountLine, seatKeepCounts } = await import("./seatCount");
+    const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    const t = performance.now();
+    const k = seatKeepCounts(seed, s);
+    console.log(seatCountLine(k, performance.now() - t));
+  } catch (e) {
+    console.log(`seat claims: not counted (${e instanceof Error ? e.name : "an error"})`);
+  }
+}
+
+/** How often keepWarm looks: well inside the minute between a part's refresh and its end (SHARED_REFRESH_MS, SHARED_KEEP_MS). */
+export const KEEP_TICK_MS = 20_000;
+/**
+ * What everyone's pages share, kept ready after the start while nobody is here (Dec 24, 2026: the first member back after a quiet
+ * spell waited for it all to be built from nothing): the shared tables, and Crystal Ball's passes at each turn of the hour. Behind
+ * any page. RN_KEEP_WARM=off: left to the next member who asks.
+ */
+async function keepWarm(): Promise<void> {
+  if (process.env.RN_KEEP_WARM === "off") return;
+  const radar = await import("./radar");
+  let hour = Math.floor(Date.now() / 3_600_000);
+  for (;;) {
+    await sleep(KEEP_TICK_MS, undefined, { ref: false });
+    try {
+      await quiet();
+      await keepParts();
+      const now = Math.floor(Date.now() / 3_600_000);
+      if (now === hour) continue;
+      await quiet();
+      await radar.warmDays(await loadSeed(), await loadState(), null, Date.now());
+      hour = now;
+    } catch {
+      /* looked at again next time */
+    }
+  }
 }
 
 /** What the pages' answers are made with. Read in one after another, the thread given back between. */
@@ -154,6 +192,7 @@ export function loadCode(): Promise<void> {
 export function startWarm(): void {
   if (warm.run || process.env.RN_WARM_TABLE === "off" || inWorker()) return;
   warm.run = run();
+  void warm.run.then(keepWarm).catch(() => undefined);
 }
 /** The jobs' own look at what is due waits for it, this long at most: a pass of theirs beside it kept Home waiting. */
 export async function afterWarm(max = 30_000): Promise<void> {

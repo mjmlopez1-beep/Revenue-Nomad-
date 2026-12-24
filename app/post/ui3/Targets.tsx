@@ -1,5 +1,6 @@
 "use client";
 
+import { decidesFor, sizeOnFile } from "@/lib/decidesTitle";
 import { PageShell } from "./frames";
 
 /**
@@ -548,7 +549,7 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
   const person = warm?.person;
   const fns = i.c.friendly.functions;
   // Who decides there, by name, where the member sees one (a decision maker first): the person a direct note goes to.
-  const decider = i.c.hidden ? null : [...i.people].filter((x) => x.p.cells.name?.s === "value").sort((a, b) => Number(/decision maker|hiring/i.test(cellV(b.p.cells.relationship))) - Number(/decision maker|hiring/i.test(cellV(a.p.cells.relationship))))[0] ?? null;
+  const decider = i.c.hidden ? null : [...i.people].filter((x) => x.p.cells.name?.s === "value" && decidesFor(x.p, c.me.function, i.c.name, sizeOnFile(i.c))).sort((a, b) => Number(/decision maker|hiring/i.test(cellV(b.p.cells.relationship))) - Number(/decision maker|hiring/i.test(cellV(a.p.cells.relationship))))[0] ?? null;
   const deciderRef: PersonRef | null = decider ? { companyId: i.c.id, recordId: decider.p.id, label: cellV(decider.p.cells.name), named: true } : null;
   const personRef: PersonRef | null = person ? { companyId: null, label: person.name, named: true, sub: person.sub, how: warm?.via ? [warm.via] : [] } : null;
   // Give to get: at most two facts missing here, the most valuable first, only where adding earns now.

@@ -943,7 +943,7 @@ export function SeatTagsCard({ tags, now }: { tags: SeatTags; now: boolean }) {
           <span className="fr-seat-what">{tags.fn ? `Fractional ${tags.fn} seat` : "Fractional seat"}</span>
           <span className="fr-sub">Open this company in Companies and its name shows here.</span>
         </span>
-        <span className={`fr-seat-state${now ? " on" : ""}`}>{now ? "Active" : "Ended"}</span>
+        <span className={`fr-seat-state${now ? " on" : ""}`}>{now ? "Active" : "Past"}</span>
       </div>
     </div>
   );
@@ -974,7 +974,7 @@ export function SeatCard({ at, now }: { at: SeatAt | null; now: boolean }) {
           <span className="fr-sub">{companyFacts(i)}</span>
           <span className="fr-seat-what">{what}</span>
         </span>
-        <span className={`fr-seat-state${now ? " on" : ""}`}>{now ? "Active" : "Ended"}</span>
+        <span className={`fr-seat-state${now ? " on" : ""}`}>{now ? "Active" : "Past"}</span>
       </button>
       {hidden && (
         <div className="fr-seat-unlock">

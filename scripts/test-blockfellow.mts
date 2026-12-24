@@ -108,9 +108,26 @@ const given = async () => {
   }
   return out;
 };
+/** Warm paths that starts with who to go after (RN_WARM2=1): every page of it, whole. With the switch off it only says so. */
+const Two = await import("../lib/paths/warm2");
+const pages = async (who = "mem_ann") => {
+  const tok = `tok-${who}`;
+  const out: Record<string, Any> = { home: await Two.w2Home(tok), map: await Two.w2Map(tok), now: await Two.w2Now(tok) };
+  for (const l of ["now", "keep", "find", "meet", "wait"]) out[l] = await Two.w2List(tok, l, 0);
+  for (const c of Object.values(seed.companies)) out[c.id] = await Two.w2Company(tok, pub(c.id));
+  for (const q of ["Fay", "Fellowmade", "Pat", "made"]) out[`q ${q}`] = await Two.w2Search(tok, q);
+  out.page = await Two.w2Person(tok, `u${pub("mem_fay")}`);
+  // Her contact Gus as the page writes him: who he is and how he stands. (A way in through him goes with a block.)
+  const gus = ((await Two.w2Search(tok, "Gus Contactmade")) as Any)?.people?.[0] ?? null;
+  const p = gus ? ((await Two.w2Person(tok, gus.id)) as Any) : null;
+  return { out: JSON.stringify(out), gus: JSON.stringify([gus && { ...gus, n: 0 }, p?.who ?? null]) };
+};
+const TWO = process.env.RN_WARM2 === "1";
 const named = (x: Any) => /Fay|Gus C/.test(JSON.stringify([COS.map((c) => [x[c].via, x[c].line]), x.warm]));
 
 const before = await said("mem_ann");
+const before2 = await pages();
+if (TWO) check("before: Fay, Gus and Pat are on the new Warm paths", /Fay/.test(before2.out) && /Gus/.test(before2.out) && /Pat/.test(before2.out) && /"rel":"known"/.test(before2.gus), before2.gus);
 const ivy = await said("mem_ivy");
 check("before: Fay is a way into the company she left, and into a client of hers", /Fay/.test(before.c_held.via.join()) && /Fay/.test(before.c_client.via.join()), before);
 check("before: Gus, whom Ann knows, is a way into his company", /Gus/.test(before.c_gus.via.join()), before.c_gus);
@@ -135,11 +152,13 @@ for (const [name, blocks] of [["Ann blocked them", { mem_ann: ["mem_fay", "mem_g
  * Silent. Fay blocks Ann, against a Fay nobody blocked, whom Ann has no tie with: she hasn't signed in and asked not to be
  * invited. Ann is given the same bytes: no mark, no missing or extra field, no other count.
  */
-const FAY = `r:${(T.fractionalInternals.personIndex as Any)(T.tableInternals.graph(await T.loadSeed(), await T.loadState()), await T.loadState()).groups.find((x: Any) => x.member === "mem_fay").rid}`;
+const [FAY, GUS] = await Promise.all(["mem_fay", "mem_gus"].map(async (id) => `r:${(T.fractionalInternals.personIndex as Any)(T.tableInternals.graph(await T.loadSeed(), await T.loadState()), await T.loadState()).groups.find((x: Any) => x.member === id).rid}`));
 const quiet: string[] = [];
+const quiet2: Awaited<ReturnType<typeof pages>>[] = [];
 for (const blocks of [{ mem_fay: ["mem_ann"] }, { mem_ann: ["mem_fay"] }]) {
   await T.tableInternals.mutate((s: Any) => void (s.blocks = structuredClone(blocks)));
   quiet.push(JSON.stringify(await given()));
+  quiet2.push(await pages());
 }
 const was = structuredClone({ seen: ((await T.loadState()) as Any).seen.mem_fay, prof: ((await T.loadState()) as Any).profiles.mem_fay });
 await T.tableInternals.mutate((s: Any) => {
@@ -149,6 +168,7 @@ await T.tableInternals.mutate((s: Any) => {
   s.grow = { ...(s.grow ?? {}), noInvite: [FAY] };
 });
 const plain = JSON.stringify(await given());
+const plain2 = await pages();
 const apart = (a: string, b: string) => {
   const k = [...a].findIndex((ch, n) => ch !== b[n]);
   return a === b ? null : [a.slice(Math.max(0, k - 120), k + 120), b.slice(Math.max(0, k - 120), k + 120)];
@@ -157,6 +177,29 @@ check("silent: the payload names Fay in both, so there is something to compare",
 check("silent: whom Fay blocked is given exactly what a member with no tie is", quiet[0] === plain, apart(quiet[0], plain));
 check("silent: and so is one who blocked Fay", quiet[1] === plain, apart(quiet[1], plain));
 check("silent: nothing in it says block, or no way", !/block|noWay|apart/i.test(quiet[0] + quiet[1]), (quiet[0] + quiet[1]).match(/.{40}(block|noWay|apart).{40}/i)?.[0]);
+if (TWO) {
+  check("silent on the new Warm paths: whom Fay blocked is given exactly what a member with no tie is", quiet2[0].out === plain2.out, apart(quiet2[0].out, plain2.out));
+  check("silent on the new Warm paths: and so is one who blocked Fay", quiet2[1].out === plain2.out, apart(quiet2[1].out, plain2.out));
+  check("silent on the new Warm paths: no word of a block", !/block|noWay|quietly|apart/i.test(quiet2[0].out));
+  // Gus, Ann's own contact: he blocked her, against a Gus who isn't on Merlin and asked not to be invited.
+  const st = structuredClone({ seen: ((await T.loadState()) as Any).seen.mem_gus, prof: ((await T.loadState()) as Any).profiles.mem_gus });
+  await T.tableInternals.mutate((s: Any) => void (s.blocks = { mem_gus: ["mem_ann"] }));
+  const shutGus = await pages();
+  await T.tableInternals.mutate((s: Any) => {
+    delete s.blocks;
+    delete s.seen.mem_gus;
+    delete s.profiles.mem_gus;
+    s.grow.noInvite = [FAY, GUS];
+  });
+  const plainGus = await pages();
+  check("silent on the new Warm paths: a contact who blocked Ann reads as one who isn't on Merlin and asked not to be invited", /Gus/.test(shutGus.gus) && shutGus.gus === plainGus.gus, apart(shutGus.gus, plainGus.gus) ?? shutGus.gus);
+  const count = (x: string) => /"known":(\d+)/.exec(x)?.[1];
+  check("...and Ann's own count of people is the same", !!count(shutGus.out) && count(shutGus.out) === count(plainGus.out), [count(shutGus.out), count(plainGus.out)]);
+  await T.tableInternals.mutate((s: Any) => {
+    s.seen.mem_gus = st.seen;
+    s.profiles.mem_gus = st.prof;
+  });
+}
 await T.tableInternals.mutate((s: Any) => {
   s.seen.mem_fay = was.seen;
   s.profiles.mem_fay = was.prof;
@@ -178,6 +221,7 @@ check("silent: a blocked conversation, and the refusal in it, are those of any c
 // The first message sent above opened a deal: with it gone too, the page is as it was.
 await T.tableInternals.mutate((s: Any) => void ((s.conversations = []), delete s.blocks, delete s.pipeline));
 const after = await said("mem_ann");
+if (TWO) check("lifted: the new Warm paths is what it was", (await pages()).out === before2.out, apart((await pages()).out, before2.out));
 check("lifted: every way in and every message is back", JSON.stringify(COS.map((c) => after[c])) === JSON.stringify(COS.map((c) => before[c])), after);
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -238,7 +238,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
   const [noteWhy, setNoteWhy] = useState(false);
   const runGo = async (g: string) => {
     if (g === "draft") {
-      const to = move.draftId ?? (c.hidden ? null : noteBuyerOf(i));
+      const to = move.draftId ?? (c.hidden ? null : noteBuyerOf(i, ui.me.function));
       // Nobody named who decides yet: the reason, in place under the button, with the one action that fixes it.
       return to ? (setNoteWhy(false), setNoteFor(to)) : setNoteWhy(true);
     }
@@ -278,7 +278,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
     deal: deal ? stageWord(deal.stage) : "",
   };
   const freeOpen = !!ui.me.freeCompany || fromBall;
-  const move = nextMoveOf(i, deal, { freeOpen, due });
+  const move = nextMoveOf(i, deal, { freeOpen, due, fn: ui.me.function });
   const closeOn = !ui.me.plan || ui.me.plan.canClose;
   const trial = ui.me.plan?.name === "trial";
   const opens = ui.me.proOpens;

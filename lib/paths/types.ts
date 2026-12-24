@@ -29,7 +29,7 @@ import type { IntroPlanView } from "./intro";
 import type { OddsBand, PathBand, PathLevel, RouteType, WayBand, Zone } from "./rank";
 import type { ExportStore } from "../linkedin/types";
 import type { TieLabel } from "./tieLabel";
-import { canIntroduce, catchUpRoute, helloRoute, metFirst } from "./ties";
+import { canIntroduce, catchUpRoute, helloRoute, metFirst, thereNow } from "./ties";
 
 /* ---------- what is kept ---------- */
 
@@ -312,6 +312,8 @@ export interface PathsView {
   known?: PeopleCount;
   /** Warm paths, the one number with its layers (lib/paths/layers.ts): the same as the map, Home's tile and the weekly email. */
   warm?: WarmLayerCounts;
+  /** Companies to go after now, the number Warm paths' page says (RN_WARM2, lib/paths/warm2.ts w2Now). Left out while it is off. */
+  now?: number;
 }
 export type PathsAnswer = PathsView | { on: false };
 
@@ -438,7 +440,7 @@ export const NO_LAYERS: WarmLayerCounts = { paths: 0, known: 0, linked: 0, sight
  * The sidebar's Warm Paths count (rel21): the same one number, from GET /api/paths' `warm` (lib/paths/layers.ts
  * warmLayersOf). Null until it is here, or while ways in are off: no badge rather than a different number.
  */
-export const warmPathsTotal = (v: { warm?: WarmLayerCounts } | null | undefined): number | null => (v?.warm ? v.warm.paths : null);
+export const warmPathsTotal = (v: { warm?: WarmLayerCounts; now?: number } | null | undefined): number | null => v?.now ?? (v?.warm ? v.warm.paths : null);
 
 /** The member's own setting: off until they turn it on (Settings, Privacy). */
 export const SIGHT_SETTING = "Let fractionals I'm connected with see where I can help. They never see who I know.";
@@ -510,9 +512,11 @@ export interface RouteNode {
   company?: boolean;
   /** What they are at the company itself: they work there, hold a fractional seat there now, or held one. */
   at?: "works" | "holds" | "held";
+  /** Their seat there has no dates on file (lib/seatNow.ts undatedSeat): `at` is "held", and they are never asked for an introduction (lib/paths/ties.ts peerNode). */
+  undated?: true;
   /** The seat there by the title every page gives it ("Fractional CGO", lib/seatTitle.ts), when they hold or held one. */
   seat?: string;
-  /** They hold a seat there now, and the member has been in touch with them (lib/outreachStory.ts peerTieOf): "Catch up with", else "Say hello to". */
+  /** They hold a seat there now (or one with no dates), and the member has been in touch with them (lib/outreachStory.ts peerTieOf): "Catch up with", else "Say hello to". */
   met?: true;
 }
 
@@ -817,6 +821,8 @@ export interface RouteText {
   cold: boolean;
   /** The person to go through holds a seat there now: the member catches up with them, never asks for an introduction. */
   catchUp?: true;
+  /** With `catchUp`: nothing says they are there now (a seat with no dates), so it reads "held a seat there". */
+  past?: true;
   /** With `catchUp`: the member has been in touch with them ("Catch up with"), else "Say hello to" (lib/paths/ties.ts peerAct). */
   met?: true;
   /** The member already wrote to them (RouteView.wrote). */
@@ -838,7 +844,7 @@ export function routeTextOf(v: Pick<RouteView, "nodes" | "links" | "between" | "
     how: { words: l0.words, rel: l0.rel, from: l0.from ?? null },
     decider: { label: last.label, sub: last.sub, locked: !!last.locked, company: !!last.company },
     cold: v.between === 0 && (v.src === "direct" || !!l0.none),
-    ...(catchUpRoute(v) ? { catchUp: true as const, ...(metFirst(v) ? { met: true as const } : {}) } : {}),
+    ...(catchUpRoute(v) ? { catchUp: true as const, ...(thereNow(v) ? {} : { past: true as const }), ...(metFirst(v) ? { met: true as const } : {}) } : {}),
     ...(v.wrote ? { wrote: v.wrote } : {}),
     ...(helloRoute(v) ? { hello: true as const } : {}),
     ...(canIntroduce(v) ? { intro: true as const } : {}),

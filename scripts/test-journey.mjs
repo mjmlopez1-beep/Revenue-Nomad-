@@ -1260,8 +1260,11 @@ async function navReachable(page, keys) {
       await page.waitForTimeout(600);
       for (const k of await drawn()) seen.add(k);
       how = "tab bar and More";
+      // More has an entry of its own on the history (tpSheet), and closing it takes that off a moment later. A page left before
+      // then is brought back to by it, so wait for the entry to be there and then gone, not a fixed time.
+      await page.waitForFunction(() => !!window.history.state?.tpSheet, null, { timeout: 20_000 });
       await page.keyboard.press("Escape");
-      await page.waitForTimeout(300);
+      await page.waitForFunction(() => !window.history.state?.tpSheet, null, { timeout: 20_000 });
     }
   }
   return { how, missing: keys.filter((k) => !seen.has(k)) };

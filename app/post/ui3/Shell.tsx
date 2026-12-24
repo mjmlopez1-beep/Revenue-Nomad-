@@ -13,7 +13,7 @@
  */
 import { keepCount, lastCount, shownCount } from "../lastCounts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
-import { mapPaths } from "../growStore";
+import { mapPaths, warmNow } from "../growStore";
 import type { Me } from "@/lib/tableTypes";
 import type { NavItem2 } from "../navModel";
 import type { Crumb } from "../shell/Header";
@@ -119,7 +119,10 @@ function useCounts() {
   const warm = useWarmShared();
   const paths = usePaths();
   const pipe = usePipeline(true);
-  const mapN = useSyncExternalStore(mapPaths.sub, mapPaths.get, () => null);
+  const mapRead = useSyncExternalStore(mapPaths.sub, mapPaths.get, () => null);
+  const nowRead = useSyncExternalStore(mapPaths.sub, warmNow.get, () => null);
+  // Warm paths that starts with who to go after now (RN_WARM2) has its own number; else the map's.
+  const mapN = paths.view?.now !== undefined ? nowRead : mapRead;
   const warmReady = !!warm.data || warm.off || warm.failed;
   const targetsReady = !t.loading && paths.ready && warmReady && (!!pipe.view || pipe.failed);
   const next = {

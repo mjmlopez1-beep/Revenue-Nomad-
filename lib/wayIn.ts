@@ -8,7 +8,8 @@
  *
  *   know     someone the member knows there (met, messaged, or in their own files)
  *   intro    someone the member knows can introduce them
- *   holder   a fractional who works there now, by name (thereNow): a warm way in, who knows who decides
+ *   holder   a fractional who works there now, by name (thereNow): a warm way in. One whose seat has no dates keeps the
+ *            same place, and is said as past (lib/seatNow.ts ranksNow)
  *   buyer    a person who decides is on file: a note to them directly ("Write to them directly"), never met
  *   holder   a fractional who held a seat there and left, or one not named yet (a lock): never first while someone who
  *            decides or can introduce the member is on file (owner's experience audit, Dec 22, 2026). The same order as
@@ -26,7 +27,7 @@ export interface WayInFacts {
   intro?: boolean;
   buyer?: boolean;
   holder?: boolean;
-  /** A fractional who works there now is named to the member (they can write to them): a warm way in, ahead of a cold note. */
+  /** A fractional whose seat ranks as going (lib/seatNow.ts seatRanksNow) is named to the member: a warm way in, ahead of a cold note. */
   thereNow?: boolean;
   role?: boolean;
 }

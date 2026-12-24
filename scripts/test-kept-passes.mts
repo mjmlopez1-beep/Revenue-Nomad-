@@ -282,7 +282,7 @@ put();
   check("the file rewritten as it was is read", start("start", open).found === "warm");
   const { READERS } = await import("../lib/radar/passReaders");
   const now = Object.keys(READERS).find((k) => text.includes(`"format":"${k}"`))!;
-  for (const v of ["2.1", "1.1", "2.99", "constructor"]) {
+  for (const v of ["2.2", "2.1", "1.1", "2.99", "constructor"]) {
     write(text.replace(`"format":"${now}"`, `"format":"${v}"`));
     const r = start("start", open);
     check(`kept passes of version ${v}: not used`, r.found === "other" && r.built > 0 && r.answer === first.answer && /another format/.test(String(r.log)), r);

@@ -56,18 +56,21 @@ export const doneOf = (r: { waiting?: number; saved?: boolean; earned?: number; 
 });
 
 /** The invite's note for one person, read when their row or sheet opens. */
-export function useInviteNote(t: InviteWho, preload?: GrowNote): GrowNote | { error: string } | null {
+/** `turn`: one more, and the note is asked for again (Try again). */
+export function useInviteNote(t: InviteWho, preload?: GrowNote, turn = 0): GrowNote | { error: string } | null {
   const [note, setNote] = useState<GrowNote | { error: string } | null>(preload ?? null);
   const { kc, who } = t;
   useEffect(() => {
     if (preload) return;
     let live = true;
+    if (turn) setNote(null);
     void loadGrowNote({ kc, who }).then((r) => live && setNote(r));
     return () => {
       live = false;
     };
-  }, [kc, who, preload]);
-  return note;
+  }, [kc, who, preload, turn]);
+  // The caller's own may land after this opened: it is the answer then, and the read above was let go.
+  return preload ?? note;
 }
 
 /**
@@ -328,10 +331,14 @@ export function LinkedInInvite({ t, name, note, text, go, onSent, className = "i
   );
 }
 
+/** The caller has its own words: nothing to ask for. One object, so the read below never runs twice for it. */
+const NO_NOTE = {} as GrowNote;
+
 function LinkedInSheet({ t, name, note: had, text: own, go: ownGo, onClose, restore, onSent }: { t: InviteWho; name: string; note?: GrowNote | { error: string }; text?: string; go?: LinkedInGo; onClose: () => void; restore: () => HTMLElement | null; onSent: () => Promise<unknown> | void }) {
   const first = firstOf(name);
   const id = useId();
-  const read = useInviteNote(own ? {} : t, own ? ({} as GrowNote) : had && !("error" in had) ? had : undefined);
+  const [turn, setTurn] = useState(0);
+  const read = useInviteNote(own ? {} : t, own ? NO_NOTE : had && !("error" in had) ? had : undefined, turn);
   const n = !own && read && !("error" in read) ? read : null;
   const link = n ? new URL(n.link, window.location.origin).href : "";
   const start = own ?? (n ? `${n.note}\n\n${link}` : "");
@@ -371,9 +378,14 @@ function LinkedInSheet({ t, name, note: had, text: own, go: ownGo, onClose, rest
             Getting your note ready…
           </p>
         ) : read && "error" in read ? (
-          <p className="iv1-err" role="alert">
-            {String(read.error)}
-          </p>
+          <>
+            <p className="iv1-err" role="alert">
+              {String(read.error)}
+            </p>
+            <button type="button" className="m-btn m-btn-secondary iv1-wide" onClick={() => setTurn((n) => n + 1)} data-linkedin-again>
+              Try again
+            </button>
+          </>
         ) : (
           <textarea id={id} rows={8} maxLength={2000} value={text} onChange={(e) => setTyped(e.target.value)} data-linkedin-note />
         )}

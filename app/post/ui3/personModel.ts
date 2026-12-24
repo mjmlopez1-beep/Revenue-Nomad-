@@ -509,7 +509,7 @@ export interface WhyIn {
   /** A fractional in the member's function would report to them, and why (coIntel reportLine). */
   reportsTo?: { role: string; why: string | null } | null;
   /** A fellow fractional who held a seat there, in words ("who was their fractional CTO until 2026"). */
-  seat?: { what: string; active: boolean; member: boolean } | null;
+  seat?: { what: string; active: boolean; undated?: boolean; member: boolean } | null;
   /** A fellow member on Merlin. */
   member?: boolean;
 }
@@ -520,6 +520,8 @@ export function whyTheyMatter(x: WhyIn): string[] {
   if (x.known) out.push(`A warm path in: you know them${x.known.why ? ` (${x.known.why.replace(/\.$/, "")})` : ""}.`);
   // In the seat now: a peer, never a way to who decides (lib/paths/ties.ts).
   if (x.seat?.active) out.push(`A fellow fractional, their ${x.seat.what} now${x.seat.member ? ", and on Merlin" : ""}. You can help each other.`);
+  // No dates on their seat (lib/seatNow.ts): they may still be there, so a peer too.
+  else if (x.seat?.undated) out.push(`A fellow fractional, once their ${x.seat.what}${x.seat.member ? ", and on Merlin" : ""}. You can help each other.`);
   else if (x.seat) out.push(`A warm path in: a fellow fractional, once their ${x.seat.what}. They may know who decides and how the company buys${x.seat.member ? ", and they're on Merlin" : ""}.`);
   if (x.reportsTo) out.push(`A direct path in: a ${x.reportsTo.role} here would report to them${x.reportsTo.why ? ` (${x.reportsTo.why})` : ""}.`);
   const rel = (x.rel ?? "").toLowerCase();

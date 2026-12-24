@@ -264,7 +264,13 @@ async function main() {
   console.log("\nThe LinkedIn file, with Google off");
   await P.importConnections(JO, LINKEDIN);
   const v2 = await warm();
-  check("the file is a source on its own: own.linkedin, and a path from it where the company is open", v2.own.linkedin && v2.rows.some((r) => r.id === pub(IDS[10]) && r.src === "linkedin" && r.via === "Through Mara Quinn" && r.person?.sub === "COO there" && !r.direct && r.band === null), v2.rows.find((r) => r.id === pub(IDS[10])));
+  // Mara is a COO: at 201 to 500 people someone who works there; at 51 to 200 who decides, for every function (owner 2026-12-23).
+  const maraRow = (v: typeof v2) => v.rows.find((r) => r.id === pub(IDS[10]));
+  check("the file is a source on its own: own.linkedin, and a way in from it where the company is open: at 51 to 200 people its COO decides", v2.own.linkedin && maraRow(v2)?.src === "linkedin" && maraRow(v2)?.direct === true && maraRow(v2)?.person?.sub === "COO · decides" && maraRow(v2)?.band === null, maraRow(v2));
+  await t.tableInternals.mutate((d) => void (d.values[`${IDS[10]}.employees`] = { value: "201–500", by: "mem_rita", at: new Date().toISOString(), status: "live" }));
+  const v2b = await warm();
+  check("  at 201 to 500 people the COO works there: a path through them", v2b.own.linkedin && v2b.rows.some((r) => r.id === pub(IDS[10]) && r.src === "linkedin" && r.via === "Through Mara Quinn" && r.person?.sub === "COO there" && !r.direct && r.band === null), v2b.rows.find((r) => r.id === pub(IDS[10])));
+  await t.tableInternals.mutate((d) => void delete d.values[`${IDS[10]}.employees`]);
   check("at a locked company the match is a count only: no path from the file, nothing that names it", v2.lockedWays === 1 && !v2.rows.some((r) => r.id === pub(IDS[12]) && r.src === "linkedin") && !JSON.stringify(v2).includes("Owen Reyes") && !JSON.stringify(v2).includes(NAMES[12]), { lw: v2.lockedWays });
   const kn = (await P.knownView(JO)) as import("../lib/paths/types.ts").KnownView;
   const mara = kn.people.find((x) => x.name === "Mara Quinn");

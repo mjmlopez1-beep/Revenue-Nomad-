@@ -21,8 +21,8 @@
  *   penalties   a full-time leader of the member's function known there (its website, or members say so,
  *               lib/leaders/types.ts fnKnow): x FT_PENALTY and capped under Medium (the page only);
  *               nobody has read their team page in 90 days (leadership unknown): capped under High, and
- *               the line says only what we know ("No fractional Sales leader on Merlin. We haven't checked
- *               their team page yet"); an ended seat that went to a full-time hire: x FT_PENALTY.
+ *               the line says only what we know ("No fractional Sales leader on Merlin. Their team
+ *               page is not checked yet"); an ended seat that went to a full-time hire: x FT_PENALTY.
  *   adjacent    scored on the card's own seat (the headline's, the why-now line's); dropped once past its
  *               window by WINDOW_GRACE months; a thin-prior function's likelihood lifted (thinLift, to
  *               Medium at most) with its floor lowered by the same; a hire that read Low when it came in
@@ -205,7 +205,7 @@ export function knowOf(sig: Pick<RawSignal, "lead" | "ledFullTime" | "hiredFns">
   if (sig.lead?.teamAt) return { s: "none", teamAt: sig.lead.teamAt };
   return { s: "unknown" };
 }
-/** The honest words about who leads `fn` there: "FT Sales Leader since 2024", "Members say: full-time CRO", "No Sales leader on their team page (checked Nov 2026)", or "No fractional Sales leader on Merlin. We haven't checked their team page yet". */
+/** The honest words about who leads `fn` there: "FT Sales Leader since 2024", "Members say: full-time CRO", "No Sales leader on their team page (checked Nov 2026)", or "No fractional Sales leader on Merlin. Their team page is not checked yet". */
 export const leaderLine = (sig: Pick<RawSignal, "lead" | "ledFullTime" | "hiredFns">, fn: string) => {
   const k = knowOf(sig, fn);
   return fullTimeWords(fn, k) ?? noLeaderWords(fn, k) ?? `No fractional ${fn} leader on Merlin`;
@@ -463,7 +463,7 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
       const gap = pr ? pr.gap : ([3, 12] as const);
       score = p0 * timing(t, gap) * fit * (ftLed ? FT_PENALTY : 1);
       ahead = aheadOf(gap, t);
-      const posted = jump ? `${sig.build!.to} full-time sales roles posted` : "First full-time sales roles posted";
+      const posted = jump || sig.build?.first === false ? (sig.build!.to === 1 ? "A full-time sales role posted" : `${sig.build!.to} full-time sales roles posted`) : "First full-time sales roles posted";
       whyNow = pr ? `${posted} · ${pr.why}` : `${posted} · a sales build sometimes brings other seats`;
       break;
     }
