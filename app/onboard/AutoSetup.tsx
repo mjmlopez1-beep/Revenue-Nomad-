@@ -263,6 +263,11 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [copied, setCopied] = useState<string | null>(null);
   const [addCo, setAddCo] = useState<CompanyValue | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
+  /** Question 2 already asked about seats under their name alone: the review doesn't ask again, unless a code is on its way. */
+  const [askedSeats, setAskedSeats] = useState(false);
+  useEffect(() => {
+    if (phase === "quick") setAskedSeats(true);
+  }, [phase]);
   const headRef = useRef<HTMLHeadingElement>(null);
 
   const infos = useMemo(() => deriveAll(view.companies), [view.companies]);
@@ -1070,6 +1075,10 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   <h2 className="as-h2">Past and current clients</h2>
                   <span className="m-small">{plural(kept.length, "client", "clients")}</span>
                 </div>
+                {/* Only the name matches seats on file: asked here too. Once proven, the seats join the list below, checked. */}
+                {!askedSeats || me.seatAsk?.step === "code" ? (
+                  <FoundSeats me={{ seatAsk: me.seatAsk }} act={act} listed="Your seats are in the list. Take off any that aren't yours." onAdd={() => document.querySelector<HTMLInputElement>(".as-review .as-add input")?.focus()} />
+                ) : null}
                 <ul className="as-clients">
                   {pr.clients.map((c) => {
                     const on = clientOn(c, picks);

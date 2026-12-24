@@ -9,7 +9,8 @@
  *  - Me.seatAsk: only the name matches. No seat, company or count is shown: a code to the email on file, or an admin. Each
  *    answer reads the same whether or not an email is on file.
  *
- * On Your seats and in set-up (`onAdd` there goes to the company boxes under the card).
+ * On Your seats and in set-up (`onAdd` there goes to the company boxes under the card). Where the page lists proven seats
+ * itself (set-up's review), it passes seatAsk alone, and `listed` is what it says once the code is right.
  */
 import { useId, useState } from "react";
 import type { FoundSeat, Me } from "@/lib/tableTypes";
@@ -28,7 +29,7 @@ const SECOND = "btn m-btn m-btn-secondary";
 const LINK = "fs-link";
 const seats = (n: number) => `${withCommas(n)} ${n === 1 ? "seat" : "seats"}`;
 
-type P = { me: Pick<Me, "foundSeats" | "seatAsk">; act: Act; className?: string; onAdd?: () => void };
+type P = { me: Pick<Me, "foundSeats" | "seatAsk">; act: Act; className?: string; onAdd?: () => void; listed?: string };
 
 export function FoundSeats(p: P) {
   const [said, setSaid] = useState<string | null>(null);
@@ -122,7 +123,7 @@ function Claim({ list, act, cls, onAdd, onSaid }: P & { list: FoundSeat[]; cls: 
   );
 }
 
-function Ask({ ask, act, cls, onAdd, onSaid }: P & { ask: NonNullable<Me["seatAsk"]>; cls: string; onSaid: (m: string | null) => void }) {
+function Ask({ ask, act, cls, onAdd, onSaid, listed }: P & { ask: NonNullable<Me["seatAsk"]>; cls: string; onSaid: (m: string | null) => void }) {
   const id = useId();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -142,6 +143,7 @@ function Ask({ ask, act, cls, onAdd, onSaid }: P & { ask: NonNullable<Me["seatAs
     }
     setCode("");
     if (k === "send") setAgain(ask.step === "code");
+    if (k === "code" && listed) onSaid(listed);
     if (k === "no") {
       onSaid(r.message);
       onAdd?.();

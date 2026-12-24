@@ -257,6 +257,26 @@ async function main() {
   await T.mutate((s) => void delete s.ownEmails![KEYS.noa]);
   check("the mark stops when the address on file goes", (await t.seatNameForJoin(token("e_noa_1"), mark)) === null);
 
+  console.log("\nSet-up from a profile link");
+  {
+    // The review lists what is on file (audit.ts), so a name alone is asked there with the same card, and the seats join the list once proven.
+    const src = readFileSync(path.join(process.cwd(), "app/onboard/AutoSetup.tsx"), "utf8");
+    const review = src.slice(src.indexOf('<main className="as-review">'));
+    check("the review asks about a name-only match with the same card", /<FoundSeats me=\{\{ seatAsk: me\.seatAsk \}\}/.test(review) && review.indexOf("<FoundSeats") < review.indexOf('className="as-clients"'));
+    check("and not again after question 2 asked, unless a code is on its way", /!askedSeats \|\| me\.seatAsk\?\.step === "code"/.test(review));
+    const { auditProposal } = await import("../app/onboard/audit");
+    const { deriveAll } = await import("../app/post/model");
+    const clients = async () => {
+      const v = await t.buildView("tok-j_fake");
+      return auditProposal(deriveAll(v.companies), v.me!, { link: "https://www.linkedin.com/in/noa-fennick-example" }).clients.filter((c) => c.kind === "found").length;
+    };
+    await reset();
+    check("before the proof the list has none of them", (await clients()) === 0);
+    await t.perform("tok-j_fake", { type: "seatAsk", op: "admin" });
+    await t.perform("tok-admin", { type: "names", op: "approve", engagementId: NOA[0], memberId: pub("j_fake") });
+    check("proven, all four are on it, and nothing is theirs until Looks right", (await clients()) === 4 && nobody(await theirsAnywhere("tok-j_fake", "j_fake")), await clients());
+  }
+
   console.log("\nA seat typed by hand");
   await reset();
   const before = (await t.loadState()).engagements.length;
