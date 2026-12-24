@@ -263,7 +263,8 @@
 .ui3 .rp-h:focus { outline: none; }
 .ui3 .rp-h2 { margin: 0; font: 800 var(--m-fs-20)/1.25 var(--m-f-display); color: var(--m-ink); text-wrap: balance; }
 .ui3 .rp-p { margin: 0; font: 500 var(--m-fs-16)/1.4 var(--m-f-text); color: var(--m-muted); text-wrap: balance; }
-.ui3 .rp-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; list-style: none; margin: 4px 0 0; padding: 0; }
+/* The first step has the longest words ("1 of 3 notes"): on a phone it gets the room to say them on one line. */
+.ui3 .rp-steps { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; list-style: none; margin: 4px 0 0; padding: 0; }
 .ui3 .rp-steps li { display: flex; align-items: center; gap: 8px; min-width: 0; padding-top: 12px; border-top: 4px solid var(--m-line); font: 600 var(--m-fs-14)/1.2 var(--m-f-text); color: var(--m-muted); }
 .ui3 .rp-steps i { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--m-quiet); color: #4e5c56; font: 700 var(--m-fs-12)/1 var(--m-f-text); }
 .ui3 .rp-steps i svg { width: 12px; height: 12px; }
@@ -277,8 +278,8 @@
 .ui3 .rp-rows > li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--m-line); }
 .ui3 .rp-rows > li:last-child { padding-bottom: 0; }
 .ui3 .rp-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.ui3 .rp-t b { font: 700 var(--m-fs-16)/1.3 var(--m-f-text); color: var(--m-ink); text-wrap: balance; overflow-wrap: anywhere; }
-.ui3 .rp-t small { font: 500 var(--m-fs-14)/1.35 var(--m-f-text); color: var(--m-muted); overflow-wrap: anywhere; }
+.ui3 .rp-t b { font: 700 var(--m-fs-16)/1.3 var(--m-f-text); color: var(--m-ink); text-wrap: pretty; overflow-wrap: anywhere; }
+.ui3 .rp-t small { font: 500 var(--m-fs-14)/1.35 var(--m-f-text); color: var(--m-muted); text-wrap: pretty; overflow-wrap: anywhere; }
 .ui3 .rp-rows .m-btn, .ui3 .rp-con .m-btn { padding: 0 14px; font-size: var(--m-fs-14); white-space: nowrap; }
 .ui3 .rp-do { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .ui3 .rp-do .m-btn { max-width: 100%; }
@@ -288,10 +289,10 @@
 .ui3 .rp-asks { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
 /* A long company name ends in dots; the button keeps its height. */
 .ui3 .rp-asks .m-btn { max-width: 100%; }
-.ui3 .rp-open { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui3 .rp-open { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5; }
 .ui3 .rp-con { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
 .ui3 .rp-con > :first-child { justify-self: center; }
-.ui3 .rp-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; list-style: none; margin: 0; padding: 0; }
+.ui3 .rp-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; list-style: none; margin: 6px 0 0; padding: 0; }
 .ui3 .rp-tiles[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ui3 .rp-tiles[data-n="1"] { grid-template-columns: minmax(0, 1fr); }
 .ui3 .rp-tiles li { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 12px; background: var(--m-bg); }
@@ -315,6 +316,7 @@
 .ui3 .wp-ask .rp-note + textarea { margin-top: 12px; }
 .ui3 .wp-ask .rp-to { margin: 12px 0 0; overflow-wrap: anywhere; }
 @media (min-width: 761px) {
+  .ui3 .rp-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ui3 .rp-asks { flex-direction: row; flex-wrap: wrap; align-items: center; }
   .ui3 .rp-asks .m-btn { min-width: 200px; }
   .ui3 .rp-card > .rp-link { align-self: flex-start; margin-left: -12px; }
@@ -325,6 +327,7 @@
   /* Two buttons, or one with a name on it, on their own line under the words. */
   .ui3 .rp-rows .rp-do.under { grid-column: 2 / -1; justify-content: flex-start; }
   .ui3 .rp-rows .rp-do.under .m-btn { flex: 1 1 0; min-width: 0; padding: 0 8px; }
+  .ui3 .rp-rows .m-btn { padding: 0 12px; }
 }
 /* The plan holds Home's lime: every section under it is quiet. */
 .ui3[data-skin="merlin"] .dl-quiet :is(.m-btn-primary, .btn-pine, .btn-volt):not(.m-sheet *, [role="dialog"] *) { background: var(--m-quiet); color: #0b1d18; border-color: transparent; box-shadow: none; }

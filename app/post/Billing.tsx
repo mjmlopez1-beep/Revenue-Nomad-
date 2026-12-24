@@ -147,11 +147,11 @@ function Cell({ v }: { v: FeatureCell }) {
  * folded under "Compare every feature" so the cards above stay the decision. Ultra's column says
  * "Coming soon" while it isn't on sale. yours: the member's own line under it.
  */
-export function CompareTable({ current, yours, open }: { current?: "free" | "pro" | "close"; yours?: string; open?: boolean }) {
+export function CompareTable({ current, yours }: { current?: "free" | "pro" | "close"; yours?: string }) {
   const cards = planCards();
   const on = current;
   return (
-    <details className="pc-more" open={open} data-compare>
+    <details className="pc-more" data-compare>
       <summary className="pc-more-s">Compare every feature</summary>
       <div className="pc-table-wrap">
         <table className="pc-table">
@@ -188,6 +188,33 @@ export function CompareTable({ current, yours, open }: { current?: "free" | "pro
         </p>
       ) : null}
     </details>
+  );
+}
+
+/** "See what stays on Free", in the trial's last days: the same rows in two short lists, what stays and what needs Pro. */
+function FreeTable() {
+  const rows = featureRows();
+  const part = (xs: [string, FeatureCell][]) =>
+    xs.map(([what, v]) => (
+      <tr key={what}>
+        <th scope="row">{what}</th>
+        <td>
+          <Cell v={v} />
+        </td>
+      </tr>
+    ));
+  return (
+    <table className="pc-table pc-free" data-free-list>
+      <tbody>{part(rows.flatMap(([what, free]) => (free ? [[what, free]] : [])))}</tbody>
+      <tbody>
+        <tr>
+          <th scope="rowgroup" colSpan={2} className="pc-free-h">
+            What needs Pro
+          </th>
+        </tr>
+        {part(rows.flatMap(([what, free, pro]) => (!free && pro && pro !== "Coming soon" ? [[what, pro]] : [])))}
+      </tbody>
+    </table>
   );
 }
 
@@ -592,7 +619,7 @@ function PricingSheet({ plan, a, onClose }: { plan: PlanView; a: Ask; onClose: (
       <div className="bl-sheet-in">
         {/* The Pro welcome: The keep (Fractions, quiet, on its white field), the trail ending at its door, violets on the hill. The scene's one home, and the only violet in the app. */}
         {onPro ? <Scene kind="castle" pro on="white" className="bl-welcome-art" /> : null}
-        {a.free ? <CompareTable current="free" open /> : (
+        {a.free ? <FreeTable /> : (
         <p className="bl-lead">
           {onPro
             ? plan.proStartsAt

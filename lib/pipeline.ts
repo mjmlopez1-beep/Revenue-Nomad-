@@ -799,6 +799,9 @@ export function planTap(log: PipelineLog, e: PipelineEntry, o: { do: PlanDo; see
   if (planSeen(e, intro) !== o.seen) return false;
   const asks = o.do === "wait" || o.do === "talk";
   if (asks && !o.key) return false;
+  // Put off minutes ago, by a second tap or on another screen: one answer, with the first tap's Undo.
+  const was = o.do === "later" && e.markUndo?.prev && nowMs - Date.parse(e.markUndo.at) <= MARK_UNDO_MS ? (JSON.parse(e.markUndo.prev) as PipelineEntry) : null;
+  if (was && was.due !== e.due && was.stage === e.stage && was.lastOut === e.lastOut) return true;
   const undo: NonNullable<PipelineEntry["markUndo"]> = { at: iso(nowMs), prev: JSON.stringify({ ...e, markUndo: undefined }), ...(intro ? { intro: JSON.stringify(intro) } : {}), ...(asks ? { off: o.key } : {}) };
   let done = true;
   if (asks) hideRow(log, o.key!, false, nowMs);

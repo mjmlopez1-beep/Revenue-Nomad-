@@ -191,7 +191,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
           </CoLink>
           <span className="rp-t">
             <b>{x.head}</b>
-            <small>{x.sub}</small>
+            {x.sub ? <small>{x.sub}</small> : null}
           </span>
           <span className="rp-do">
             {swap ? (
@@ -218,7 +218,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
                 <b>{r.who}</b>
                 <small>{r.when}</small>
               </span>
-              <span className={`rp-do${g && (r.waits || r.act === "reply") ? " under" : ""}`}>
+              <span className={`rp-do${g && (r.waits || r.act === "reply" || attr === "data-plan-talk") ? " under" : ""}`}>
                 {g ? (
                   <button type="button" className={`m-btn ${lime && !k ? "m-btn-primary" : "m-btn-secondary"}`} data-plan-go={r.act} aria-label={g.say} onClick={() => rowGo(r)}>
                     {g.label}
@@ -338,7 +338,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
         <article className="rp-card" data-plan-next>
           <span className="rp-tab gold">Next note</span>
           <h2 className="rp-h2">{one.head}.</h2>
-          <p className="rp-p">{one.sub}.</p>
+          {one.sub ? <p className="rp-p">{one.sub}.</p> : null}
           {/* Nobody to write to above: this note is the one main action. */}
           {seeBtn(one, state === "waiting" && !p.sent[0]?.act, true)}
         </article>

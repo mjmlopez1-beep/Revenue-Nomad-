@@ -136,3 +136,30 @@ export function writeFirstReplyWorld(dir: string, t0 = Date.now()): void {
   writeFileSync(sf, JSON.stringify(seed));
 }
 export const firstReplyEnv = (dir: string, base?: string): Record<string, string> => ({ ...worldEnv(dir, base), RN_FIRST_REPLY: "1" });
+
+/** The twenty faults an outside reviewer found in the first version. Each has checks of its own, named by its number. */
+export const FAULTS: Record<number, string> = {
+  1: "a no is never celebrated and never ends the plan",
+  2: "only a note from this trial, answered after it, counts",
+  3: "\"They replied\" on everyone still waiting",
+  4: "a note opened and not confirmed is asked about, never forgotten",
+  5: "a free email says it is free at a company that was locked",
+  6: "an introduction or an answer comes before a question, and a question hides nothing",
+  7: "every answer can be undone, and a late one is refused",
+  8: "a reply is never put down to someone who didn't write it",
+  9: "a reply's lime button answers it",
+  10: "the counts never run backward or past the end",
+  11: "on a phone the note is the first thing in its sheet",
+  12: "the last days have a button for each person, once",
+  13: "the last days lead with the win and say what closes",
+  14: "a company set aside is called that, and the last one keeps the card",
+  15: "with nobody named, every line is still a sentence",
+  16: "one follow-up day everywhere",
+  17: "paying keeps the plan, without the pay card",
+  18: "a locked day one says what Merlin knows, and one guide at a time",
+  19: "an introduction is asked for by name, never to an empty seat",
+  20: "the company on each row, the sheet's own type, no message over the address, one left edge",
+};
+/** The ones a page shows too (scripts/test-first-reply-page.mts). 5, 9 and 11 can be seen nowhere else. */
+export const ON_PAGE = [1, 3, 4, 5, 7, 8, 9, 11, 12, 13, 14, 17, 18, 19, 20] as const;
+export const ONLY_ON_PAGE = [5, 9, 11] as const;

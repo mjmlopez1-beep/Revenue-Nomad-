@@ -559,8 +559,13 @@ const ROW_KEY = /^[a-z]+:[\w:.|-]{1,160}$/i;
 /** Every "pipeline.*" action: the shared ones (lib/tableTypes.ts) and Add a deal's own (lib/pipeline.ts PipelineDealAction). */
 type PipelineAction = Extract<Action, { type: `pipeline.${string}` }> | P.PipelineDealAction;
 
+/** What an action this server doesn't know is told. */
+const UNKNOWN = "That isn't something Merlin can do yet. Reload the page and try again.";
+
 export async function performPipeline(token: string | null, raw: Action): Promise<ActionResult> {
   const a = raw as PipelineAction;
+  // Home's "Your first reply" is not here while its switch is off: neither are its two actions.
+  if ((a.type === "pipeline.plan" || a.type === "pipeline.opened") && !firstReplyOn()) throw new ActionError(UNKNOWN);
   const nowMs = Date.now();
   const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
   const me0 = memberByToken(seed0, token, s0);
@@ -585,7 +590,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
     };
     /** Home's "Your first reply": the deal moved on after its card was drawn, so it keeps its place. */
     const movedOn = (cid: string | null, stage: P.Stage): never => {
-      throw new ActionError(`${(cid && !T.identityHidden(g, s, idx, tracks, me, cid) && g.companies.get(cid)?.name) || "That deal"} is at ${P.STAGE_WORDS[stage]} now. Nothing changed.`);
+      throw new ActionError(`${(cid && !T.identityHidden(g, s, idx, tracks, me, cid) && g.companies.get(cid)?.name) || "That deal"} is already at ${P.STAGE_WORDS[stage]}, so nothing changed.`);
     };
     /** Its "Did you send the note?", answered about the company's deals as the card had them (lib/pipeline.ts noteSeen). */
     const asDrawn = (cid: string | null, seen: unknown) => {
@@ -864,7 +869,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         return status === "made" ? (by === "introducer" ? `Thanks. ${first} sees the intro is made.` : "Intro made. It's in your pipeline.") : status === "declined" ? "Marked declined." : "Back to asked.";
       }
       default:
-        throw new ActionError("That isn't something Merlin can do yet. Reload the page and try again.");
+        throw new ActionError(UNKNOWN);
     }
   });
   // What Merlin sees moves it on at once (a new entry's first look at the member's seats there, say).

@@ -46,8 +46,8 @@ export interface PlanPick {
   co: DayCo;
   /** "Northwind Labs is hiring a Head of Sales" */
   head: string;
-  /** "Dana can introduce you" */
-  sub: string;
+  /** "Dana can introduce you". Where the rows would say the same (ReplyPlan.same): "Posted 2 days ago", or nothing. */
+  sub: string | null;
   /** Beside "Why now" on the note: "Head of Sales posted 4 days ago". */
   why: string;
   /** Opened with one of the trial's free opens first. */
@@ -110,6 +110,8 @@ export interface ReplyPlan {
   /** Notes the plan asks for: 3, or as many as there were real companies for. */
   goal: number;
   picks: PlanPick[];
+  /** What the rows would say over again: said once, on the card's own line. */
+  same: string | null;
   /** Every pick shown has an email, the member's own or one that opens here. */
   ready: boolean;
   /** Another real company is ready to take a pick's place ("Swap a company"). */
@@ -152,7 +154,7 @@ export interface PickIn {
   fn: string | null;
   today: string;
 }
-export type PlanPicked = PlanPick & { to: string | null; mail: boolean };
+export type PlanPicked = PlanPick & { to: string | null; mail: boolean; day: string | null };
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
 /** The one the note goes to. */
 export const noteTo = (w: DayWay | null): string | null => (!w ? null : (w.kind === "intro" ? w.nodes.find((n) => n.role === "via") : w.nodes[w.nodes.length - 1])?.label ?? null);
@@ -165,16 +167,24 @@ export function realRow(row: RadarRow, open: Move["open"]): RadarRow | null {
   return !row.sigs?.length && row.kinds[0] && REAL_SIGNALS.has(row.kinds[0]) && row.lines[0] ? { ...row, kinds: [row.kinds[0]], lines: [row.lines[0]] } : null;
 }
 
-/** "Head of Sales posted 4 days ago". Only a day on file is said. */
-export function whyNow(head: string, row: RadarRow, open: Move["open"], today: string): string {
+/** "posted 4 days ago" for an open role, else "4 days ago". Only a day on file is said. */
+function sinceWhen(row: RadarRow, open: Move["open"], today: string): string | null {
   const g = open ? (row.sigs ?? []).find((x) => x.kind === "role") : (row.sigs ?? [])[0];
   const day = open?.since?.slice(0, 10) ?? g?.at ?? null;
   const n = day ? sigAgeDays(day, today) : null;
   const when = n !== null && n >= 0 && n < 60 ? agoWords(n) : null;
-  if (open && tidy(open.title)) return when ? `${tidy(open.title)} posted ${when}` : `${tidy(open.title)} is open now`;
+  return when && open && tidy(open.title) ? `posted ${when}` : when;
+}
+/** "Head of Sales posted 4 days ago". */
+export function whyNow(head: string, row: RadarRow, open: Move["open"], today: string): string {
+  const when = sinceWhen(row, open, today);
+  if (open && tidy(open.title)) return `${tidy(open.title)} ${when ?? "is open now"}`;
   return when ? `${head}, ${when}` : head;
 }
 
+/** At a company still locked, where nobody is named yet. */
+const KNOWS = "Merlin knows who to write to";
+const WARM = "You have a warm path in";
 /** How near the way in is, the best first, and its words. Null: no way the plan may offer. */
 export function planWay(x: Pick<PickIn, "way" | "kind" | "warm">): { rank: number; sub: string } | null {
   const w = x.way;
@@ -183,8 +193,8 @@ export function planWay(x: Pick<PickIn, "way" | "kind" | "warm">): { rank: numbe
   const f = to ? firstName(to) : "";
   if (w.kind === "locked") {
     // The names open with the company. What is said here is only that Merlin has someone to write to.
-    if (x.warm || x.kind === "know") return { rank: WARM_LOCKED, sub: "You have a warm path in" };
-    return x.kind === "buyer" ? { rank: 5, sub: "Merlin knows who to write to" } : null;
+    if (x.warm || x.kind === "know") return { rank: WARM_LOCKED, sub: WARM };
+    return x.kind === "buyer" ? { rank: 5, sub: KNOWS } : null;
   }
   if (!w.route && !w.record) return null;
   if (w.kind === "intro") return /can introduce you\.$/.test(w.head) ? { rank: 0, sub: `${f} can introduce you` } : / knows .*\.$/.test(w.head) ? { rank: 0, sub: w.head.replace(/\.$/, "") } : { rank: 3, sub: w.head.replace(/\.$/, "") };
@@ -210,7 +220,8 @@ export function planPicks(xs: readonly PickIn[], opensLeft: number): PlanPicked[
       if (!row || !way || (locked && opensLeft <= 0)) return [];
       const name = locked ? x.row.name ?? x.rec.shownName ?? null : x.rec.name;
       const line = factOf(name, x.rec, row, x.open, x.fn).replace(/\.$/, "");
-      return [{ rank: x.fresh ? Math.min(way.rank, WARM_LOCKED) : way.rank, fresh: !!x.fresh, k, p: { co: { id: x.rec.id, name, locked }, head: line, sub: way.sub, why: whyNow(line, row, x.open, x.today), open: locked, to: locked ? null : noteTo(x.way), mail: !!x.mail } }];
+      const day = sinceWhen(row, x.open, x.today);
+      return [{ rank: x.fresh ? Math.min(way.rank, WARM_LOCKED) : way.rank, fresh: !!x.fresh, k, p: { co: { id: x.rec.id, name, locked }, head: line, sub: way.sub, why: whyNow(line, row, x.open, x.today), open: locked, to: locked ? null : noteTo(x.way), mail: !!x.mail, day: day && cap(day) } }];
     })
     .sort((a, b) => Math.min(a.rank, 4) - Math.min(b.rank, 4) || Number(b.fresh) - Number(a.fresh) || Number(b.p.mail) - Number(a.p.mail) || a.rank - b.rank || a.k - b.k)
     .map((x) => x.p);
@@ -237,7 +248,7 @@ export interface PlanIn {
   /** A company was set aside today ("Not this one"). */
   aside?: boolean;
   closes?: number;
-  picks: readonly (PlanPick & { mail?: boolean })[];
+  picks: readonly (PlanPick & { mail?: boolean; day?: string | null })[];
 }
 const DAY = 86_400_000;
 const num = (ymd: string) => Math.round(Date.parse(`${ymd}T00:00:00Z`) / DAY);
@@ -377,7 +388,11 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
   /* ----- the state ----- */
   const shown = (k: number) => {
     const xs = picks.slice(0, k);
-    return { picks: xs.map(({ co, head, sub, why, open }) => ({ co, head, sub, why, open })), ready: xs.length > 0 && xs.every((p) => p.mail !== false), swap: picks.length > xs.length };
+    // What the rows would say over again is said once, above them, and each says when it was posted. Merlin knows who to write to at
+    // every pick; a warm path is only said above when every row has one.
+    const n = (s: string) => xs.filter((p) => p.sub === s).length;
+    const same = n(KNOWS) > 1 ? KNOWS : xs.length > 1 && n(WARM) === xs.length ? WARM : null;
+    return { picks: xs.map(({ co, head, sub, day, why, open }) => ({ co, head, sub: same && sub === same ? (day ?? null) : sub, why, open })), same, ready: xs.length > 0 && xs.every((p) => p.mail !== false), swap: picks.length > xs.length };
   };
   const base: Omit<ReplyPlan, "free"> = {
     state: "start", first, goal: Math.min(PLAN_NOTES, n.notes + picks.length + pending.size), ...shown(0), swap: false,
@@ -454,6 +469,13 @@ export const PLAN_HEAD_NEXT = "Get your next client reply.";
 export const readyLine = (n: number) => `${numWord(n)} ${n === 1 ? "note is" : "notes are"} ready to send.`;
 /** Where Merlin has no email for everyone on the card yet. */
 export const DRAFT_LINE = "Merlin drafts each note. You send it.";
+/** The line over the first picks: what is ready, and what every row would say again. */
+function startLine(p: Pick<ReplyPlan, "picks" | "ready" | "same">): string {
+  const n = numWord(p.picks.length);
+  if (p.same === KNOWS) return p.ready ? `${n} notes are ready, and ${KNOWS}.` : "Merlin drafts each note, and knows who to write to.";
+  if (p.same) return p.ready ? `${n} notes are ready, each with a warm path in.` : "Merlin drafts each note. You have warm paths in.";
+  return p.ready ? readyLine(p.picks.length) : DRAFT_LINE;
+}
 export const NO_MORE_LINE = "No more companies fit today.";
 const notes = (n: number) => `${n} ${n === 1 ? "note" : "notes"}`;
 export const planTab = (p: Pick<ReplyPlan, "first">) => (p.first ? PLAN_TAB : PLAN_TAB_NEXT);
@@ -466,10 +488,11 @@ export function planHead(p: ReplyPlan): { head: string; line: string | null } {
   switch (p.state) {
     case "start": {
       const none = p.picks.length ? null : NO_MORE_LINE;
-      if (!p.n.notes) return { head: p.first ? PLAN_HEAD : PLAN_HEAD_NEXT, line: none ?? (p.ready ? readyLine(p.picks.length) : DRAFT_LINE) };
+      if (!p.n.notes) return { head: p.first ? PLAN_HEAD : PLAN_HEAD_NEXT, line: none ?? startLine(p) };
       if (none) return { head: `${notes(p.n.notes)} sent.`, line: none };
-      if (p.n.notes >= PLAN_NOTES) return { head: p.picks.length === 1 ? "Here is one more company." : `Here are ${lower(numWord(p.picks.length))} more companies.`, line: null };
-      return { head: `${notes(p.n.notes)} sent. ${numWord(p.picks.length)} more to go.`, line: null };
+      const line = p.same === KNOWS ? `${KNOWS}.` : p.same ? "You have a warm path in at each." : null;
+      if (p.n.notes >= PLAN_NOTES) return { head: p.picks.length === 1 ? "Here is one more company." : `Here are ${lower(numWord(p.picks.length))} more companies.`, line };
+      return { head: `${notes(p.n.notes)} sent. ${numWord(p.picks.length)} more to go.`, line };
     }
     case "waiting": {
       const k = p.sent.filter((v) => v.act === "follow").length;

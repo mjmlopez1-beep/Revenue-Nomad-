@@ -259,6 +259,20 @@
   font-weight: 600;
 }
 
+/* "What stays on Free": one short list, then what needs Pro. */
+.pc-free tbody th {
+  width: 62%;
+}
+.pc-free td {
+  text-align: right;
+}
+.pc-free .pc-free-h {
+  width: auto;
+  padding-top: 24px;
+  font-size: 18px;
+  font-weight: 800;
+}
+
 @media (max-width: 767px) {
   .bl-plans.pc-grid {
     grid-template-columns: minmax(0, 1fr);
