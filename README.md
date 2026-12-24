@@ -78,6 +78,40 @@ Without the private seed the app runs on labeled demo data (`/?k=demo`). The wee
 | `npm run test:all` | Every check, after a build (`scripts/test-all.sh`) |
 | `node scripts/test-load.mjs` | Members acting at once: p50 and p90 of table loads and actions (see the file for settings) |
 
+## Checks on GitHub
+
+Every push runs all the suites of `scripts/test-all.sh` there (`.github/workflows/ci.yml`), in 8 jobs at once:
+
+- 6 jobs share the suites. Each runs two side by side (`LANES=2 bash scripts/test-ci.sh`), dealt out by the seconds each suite took last time (`scripts/suite-seconds.json`).
+- 1 job runs the suites that depend on the feature flags once more, with production's flags.
+- 1 job checks the types and makes the whole production build.
+
+Two more results come at the end, and those are the ones to look at: `test` and `test (production defaults)`. Each fails when a suite is missing, ran twice, was skipped or cancelled.
+
+- A newer push to an `agent-*` branch stops that branch's older run. A release's run is never stopped.
+- A release of a commit that already passed on its own branch runs nothing again. Both results name the run that proved it (`scripts/ci-proven.mjs`).
+- `bash scripts/try-suites.sh --run <run id>` reads a full run too: each job's minutes, and for a failed suite the reason, its seed and its whole log.
+- After adding slow suites, deal them out anew: save a green run's `SUMMARY_JSON` lines as files, then `node scripts/ci-shards.mjs times <files>`.
+
+### Only some suites
+
+```bash
+bash scripts/try-suites.sh "copy short-cards"    # "db-*" is every suite whose name fits; LIST_SUITES=1 bash scripts/test-all.sh lists the names
+```
+
+It pushes what you have committed, plus one empty commit that names the suites, to `agent-try-<your branch without "agent-">`, and your own branch stays as it is. `.github/workflows/try.yml` builds that and runs just those suites, in one or two jobs. The answer comes about 2 minutes after the push plus the time the suites take: `ok` or `FAILED` for each, what failed, the last 40 lines of its log and the file that holds all of it. It exits 0 only when every one passed. A newer try from the same branch stops the older one.
+
+- Four jobs of tries run at once, whoever asked. The next ones wait their turn ("pending"), so a full run always finds its machines.
+- If the wait is cut off, `bash scripts/try-suites.sh --run <run id>` picks it up again.
+- The build there leaves the type check out. Ask for the suite `types` to have it.
+- `PROD_DEFAULTS=1 bash scripts/try-suites.sh "plg today"` runs them with production's flags, as the job "production defaults" does.
+- The repository is public: a commit that holds a private file is refused before the push.
+- A try proves only what it ran. A release still needs a green CI.
+
+### A suite that draws at random
+
+It takes its seed from `seedOf("MY_SEED")` in `scripts/dice.mjs`, which prints it. The runner puts the seed beside the result, for example `FAILED  list-index  1 failed (LIST_SEED=483920)`. The same draw runs again with `LIST_SEED=483920 npx tsx scripts/test-list-index.mts`.
+
 ## API
 
 - `GET /api/table`, `POST /api/table`: the table as the signed-in member sees it, sign-in, joining and every action (see `app/api/table/route.ts` and `Action` in `lib/tableTypes.ts`). Signed out, `GET` answers counts only.

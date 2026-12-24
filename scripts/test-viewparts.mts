@@ -23,7 +23,7 @@
  *     says when on their seat alone, and someone who asked not to be invited is offered to nobody;
  *  9. a change no graph reads (a follow) keeps the graph, and the tables are still the ones built whole.
  */
-import { diceInt } from "./dice.mjs";
+import { diceInt, seedOf } from "./dice.mjs";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -388,7 +388,7 @@ check("a member joining under a seat holder's name: the seat stays as it was on 
   check("and neither built the shared part whole", t.sharedViewStats().builds === sh.builds, [sh, t.sharedViewStats()]);
 
   /* ---------- 4. random things by random members ---------- */
-  const SEED = Number(process.env.PARTS_SEED ?? Date.now() % 1_000_000);
+  const SEED = seedOf("PARTS_SEED");
   const rnd = diceInt(SEED);
   const kinds = new Set<number>();
   const STEPS = 120;
