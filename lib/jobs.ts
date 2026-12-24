@@ -320,7 +320,7 @@ export function runsOf(s: State, job: JobId, running: boolean): RunSaid[] {
     const i = all.findIndex((r) => Math.abs(Date.parse(r.at) - Date.parse(own.at)) < SAME_RUN_MS);
     // The job's own note says more than a record with no counts of what came of it.
     if (i < 0) all.push(own);
-    else if (all[i].got === null) all[i] = { ...own, at: all[i].at, stopped: own.stopped ?? all[i].stopped };
+    else if (all[i].got === null) all[i] = { ...own, at: all[i].at, stopped: own.stopped ?? all[i].stopped, cut: own.cut && all[i].cut };
   }
   return all.sort((a, b) => b.at.localeCompare(a.at)).slice(0, RUNS_SHOWN).map((f) => outcomeOf(job, f));
 }

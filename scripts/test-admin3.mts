@@ -246,7 +246,7 @@ try {
     check("some boards that did not answer are said", says("scan", { read: 11, tried: 13, failed: 2, got: 1 }) === "Read 11 of 13 job boards. 1 new role.");
     const cut = O.outcomeOf("leaders" as never, f({ cut: true, read: null, tried: 90, of: 200 }));
     const no = O.outcomeOf("funding" as never, f({ read: 0, tried: 0, got: 0, stopped: "SEC refused the request (403) for /Archives/x; the run stopped" }));
-    check("a failed run says why, then what it still managed, never the raw error", cut.failed && cut.said === "Merlin restarted during the run. Still checked 90 of 200 companies." && no.failed && no.said === "The SEC site turned Merlin away. Nothing was read." && says("about", { stopped: "error: boom at 10.0.0.1" }) === "Merlin hit an error. Still read 40 companies.", { cut, no });
+    check("a failed run says why, then what it still managed, never the raw error", cut.failed && cut.said === "Merlin restarted. Checked 90 of 200 companies." && no.failed && no.said === "The SEC site refused Merlin. Nothing was read." && says("about", { stopped: "error: boom at 10.0.0.1" }) === "Merlin hit an error. Read 40 companies.", { cut, no });
     check("a run of before the counts were kept says only what it went through", says("about", { read: null, got: null }) === "Checked 50 companies.");
     const s0 = structuredClone(full) as S;
     const rec = (id: string, days: number, o: object = {}) => ({ id, job: "about", where: "web", startedAt: ago(days), endedAt: ago(days), done: 9, failed: 0, pages: 0, paidCalls: 0, paidCredits: 0, paidUsd: 0, ...o });
@@ -257,6 +257,8 @@ try {
     const runs = JB.runsOf(s0, "about", false);
     check("the last five runs, newest first, the last one once", runs.length === 5 && runs[0].said === "Read 7 companies. 2 About texts added." && runs[3].said === "Checked 9 companies." && runs.every((x, i) => !i || x.at < runs[i - 1].at), runs);
     check("a run going now is not told as one that ended", JB.runsOf({ ...s0, about: undefined, jobRuns: [rec("a", 2), rec("b", 0, { endedAt: null })] } as never, "about", true).length === 1 && JB.runsOf({ ...s0, about: undefined, jobRuns: [rec("a", 2), rec("b", 0, { endedAt: null })] } as never, "about", false)[0].failed);
+    const err = { ...s0, about: { companies: {}, lastRun: { startedAt: ago(1), endedAt: null, total: 20, done: 6, filled: 1, unchanged: 2, skipped: 0, failed: 3 } }, jobRuns: [rec("a", 1, { done: 6, stopped: "error: boom" })] };
+    check("a run its own log says hit an error is not told as a restart", JB.runsOf(err as never, "about", false)[0].said === "Merlin hit an error. Checked 6 of 20 companies.", JB.runsOf(err as never, "about", false));
     check("a job with nothing on file has no outcome", JB.runsOf({ ...s0, funding: undefined, jobRuns: [] } as never, "funding", false).length === 0);
     const { noteJobRun } = await import("../lib/worker/runs");
     await noteJobRun("scan", ago(0), { done: 13, failed: 1, read: 12, got: 4 });
