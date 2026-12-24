@@ -20,6 +20,8 @@
  *   - Background refreshes that pile up run once more at the end, not once each, and a company
  *     that did not change keeps its object, so its rows don't render again.
  */
+// First: the pages' stylesheets never hold the screen back (StyleLoad.tsx).
+import "./StyleLoad";
 import { startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { ALREADY_OPEN, SIGNED_IN_LINK_USED, ToastProvider, alreadyOpen, calmRefusal, fetchFirst, fetchView, patchView, post, useToast, type Act, type ActPatch, type ActResult, type FirstResult, type View, type ViewResult } from "./ui/shared";
