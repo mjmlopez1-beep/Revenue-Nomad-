@@ -262,8 +262,8 @@ export const isStock = (hex: string): boolean => STOCK.has(hex);
 /* ---------- reading it ---------- */
 
 const LOGOISH = /logo|brand|wordmark|site-?title|site-?identity|masthead/i;
-const NOT_LOGO = /favicon|touch-?icon|webclip|(^|[^a-z])(icon|ico|arrow|chevron|menu|hamburger|burger|search|close|cart|bag|phone|tel|mail|email|flag|play|star|check|bullet|globe|user|account|login|caret|dropdown|toggle|spinner|loader|loading|sprite|avatar|share|pin|map|calendar|clock|quote)s?([^a-z]|$)/i;
-const OTHERS = /partner|client|customer|award|badge|certif|accredit|member(ship)?s?\b|trusted|trust-|as-?seen|featured-?in|press|payment|visa|mastercard|amex|paypal|review|rating|testimonial|google|facebook|linkedin|instagram|twitter|youtube|tiktok|app-?store|play-?store|bbb|sponsor|integration|insurance|carrier|marquee|logo-?(wall|cloud|grid|strip|carousel|slider|list|ticker|garden|farm)|logos/i;
+export const NOT_LOGO = /favicon|touch-?icon|webclip|(^|[^a-z])(icon|ico|arrow|chevron|menu|hamburger|burger|search|close|cart|bag|phone|tel|mail|email|flag|play|star|check|bullet|globe|user|account|login|caret|dropdown|toggle|spinner|loader|loading|sprite|avatar|share|pin|map|calendar|clock|quote)s?([^a-z]|$)/i;
+export const OTHERS = /partner|client|customer|award|badge|certif|accredit|member(ship)?s?\b|trusted|trust-|as-?seen|featured-?in|press|payment|visa|mastercard|amex|paypal|review|rating|testimonial|google|facebook|linkedin|instagram|twitter|youtube|tiktok|app-?store|play-?store|bbb|sponsor|integration|insurance|carrier|marquee|logo-?(wall|cloud|grid|strip|carousel|slider|list|ticker|garden|farm)|logos/i;
 const CONSENT = /cookie|consent|gdpr|onetrust|\bot-|cky-|cmp|osano|termly|iubenda|hs-eu|truste|cc-window|chat|intercom|drift/i;
 const TOP_BAR = /(^|[\s_-])(site-?header|page-?header|header|navbar|nav-?bar|top-?bar|masthead|navigation|topnav|w-nav)([\s_-]|$)/i;
 const nameish = (e: El) => `${e.at.class ?? ""} ${e.at.id ?? ""}`;

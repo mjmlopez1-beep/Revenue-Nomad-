@@ -10,6 +10,7 @@
  * A wrong brand on a proposal is worse than a question, so anything under SURE_AT comes with one, and the page wears a clean
  * neutral look (PLAIN_LOOK) wherever nothing can be trusted.
  */
+import { registrable } from "../../about/fetch";
 import { apart, chroma, colorName, con, lum, strong, WHITE } from "./color";
 import { FACE, faceOf, lettersOf, type FaceKey } from "./fonts";
 import { cornersOf, dress, nameFromDomain, PLAIN_LOOK } from "./look";
@@ -80,39 +81,58 @@ interface Cand extends BrandColor {
   inLogo: number;
   inIcon: number;
 }
-function weigh(f: Facts, logo: FoundLogo | null): Cand[] {
+/** A logo in three colors or more (a rainbow, a set of squares): no one of them is the company's color. */
+const MANY = 3;
+function weigh(f: Facts, logo: FoundLogo | null): { cands: Cand[]; many: boolean } {
   const page = f.page;
-  const partOf = (list: [string, number][], hex: string) => list.reduce((n, [c, s]) => n + (strong(c) && apart(c, hex) < SAME ? s : 0), 0);
   const logoColors = (logo?.colors ?? []).filter(([c, s]) => strong(c) && s >= 0.015);
-  const iconColors = f.icon.filter(([c, s]) => strong(c) && s >= 0.08);
-  const list: { hex: string; as?: Ui["as"]; from: BrandColor["from"] }[] = [];
+  const iconColors = f.icon.filter(([c, s]) => strong(c) && s >= 0.05);
+  // The site writes one color in several shades (its buttons, its links, its logo's file): they are one color here.
+  const families: { hexes: string[]; as: Set<Ui["as"]>; from: BrandColor["from"]; first: number }[] = [];
   const add = (hex: string, from: BrandColor["from"], as?: Ui["as"]) => {
-    // The site's own value is kept, not the logo file's near twin: buttons and logo then match to the digit.
-    if (!list.some((x) => apart(x.hex, hex) < 6)) list.push({ hex, from, as });
+    const near = families.map((x) => ({ x, d: Math.min(...x.hexes.map((h) => apart(h, hex))) })).sort((a, b) => a.d - b.d)[0];
+    if (near && near.d < SAME) {
+      if (!near.x.hexes.includes(hex) && near.x.hexes.length < 8) near.x.hexes.push(hex);
+      if (as) near.x.as.add(as);
+    } else families.push({ hexes: [hex], as: new Set(as ? [as] : []), from, first: families.length });
   };
   for (const c of page?.colors ?? []) if (strong(c.hex)) add(c.hex, c.as === "button" ? "button" : c.as === "part" ? "page" : "site", c.as);
   for (const [c] of logoColors) add(c, "logo");
   for (const [c] of iconColors) add(c, "icon");
   for (const [c, s] of f.screen ?? []) if (strong(c) && s >= SHARE_AT) add(c, "page");
+  const kinds = (list: [string, number][]) => list.reduce((n: string[], [c, s]) => (s >= 0.06 && !n.some((x) => apart(x, c) < 25) ? [...n, c] : n), []).length;
+  const many = kinds(logoColors) >= MANY || (!logoColors.length && kinds(iconColors) >= MANY);
   const words = page?.text ?? null;
-  return list
-    .map(({ hex, as, from }): Cand => {
-      const inLogo = partOf(logoColors, hex);
-      const inIcon = partOf(iconColors, hex);
-      const share = f.share?.(hex);
+  const cands = families
+    .map(({ hexes, as, from }): Cand => {
+      const partOf = (list: [string, number][]) => list.reduce((n, [c, s]) => n + (hexes.some((h) => apart(c, h) < SAME) ? s : 0), 0);
+      const inLogo = partOf(logoColors);
+      const inIcon = partOf(iconColors);
+      const shares = f.share ? hexes.map((h) => f.share!(h)) : null;
+      // The shade painted most is the one to use; without a picture, the first the site names.
+      const top = shares ? shares.indexOf(Math.max(...shares)) : 0;
+      const share = shares?.[top];
+      const hex = shares && share! >= SHARE_AT ? hexes[top] : hexes[0];
       const theirs = inLogo > 0 || inIcon > 0;
-      const stock = isStock(hex) || (inIcon > 0 && !inLogo && STOCK_ICON.has(hex));
+      const stock = hexes.every(isStock) || isStock(hex) || (inIcon > 0 && !inLogo && STOCK_ICON.has(hex));
       const isWords = !!words && apart(words, hex) < 4 && !theirs;
       const seen = share !== undefined && share >= SHARE_AT;
-      const own = !isWords && ((theirs && !(stock && !inLogo && !as)) || (seen && !stock));
-      const score = (inLogo ? 40 + 20 * Math.min(1, inLogo) : 0) + (inIcon ? 26 + 14 * Math.min(1, inIcon) : 0) + (as ? ROLE[as] : 0) + (seen ? 4 + Math.min(14, (share ?? 0) * 120) : 0) - (stock && !theirs ? 30 : 0) - (isWords ? 40 : 0);
-      return { hex, from: inLogo ? "logo" : inIcon ? "icon" : from, ...(share !== undefined ? { share: Math.round(share * 10_000) / 10_000 } : {}), score, own, used: !!as && as !== "head", inLogo, inIcon };
+      const own = !isWords && ((theirs && !(stock && !inLogo && !as.size)) || (seen && !stock));
+      const role = Math.max(0, ...[...as].map((x) => ROLE[x])) + Math.min(6, 2 * Math.max(0, as.size - 1));
+      const mark = (inLogo ? 40 + 20 * Math.min(1, inLogo) : 0) + (inIcon ? 26 + 14 * Math.min(1, inIcon) : 0);
+      const score = mark * (many ? 0.25 : 1) + role + (seen ? 4 + Math.min(14, (share ?? 0) * 120) : 0) - (stock && !theirs ? 30 : 0) - (isWords ? 40 : 0);
+      const used = [...as].some((x) => x !== "head" && x !== "part");
+      return { hex, from: inLogo ? "logo" : inIcon ? "icon" : from, ...(share !== undefined ? { share: Math.round(share * 10_000) / 10_000 } : {}), score, own, used, inLogo, inIcon };
     })
-    .sort((a, b) => b.score - a.score);
+    // What passes rule 2 comes first, however loud the rest is.
+    .sort((a, b) => Number(b.own) - Number(a.own) || b.score - a.score);
+  return { cands, many };
 }
 /** How sure that a color is the company's main one. */
-function colorTrust(c: Cand | undefined): number {
+function colorTrust(c: Cand | undefined, many: boolean): number {
   if (!c || !c.own) return 0.3;
+  // One of many in the logo: the page has to use it, or it is a guess.
+  if (many) return c.used && (c.share ?? 0) >= SHARE_AT ? 0.75 : c.used && c.inLogo ? 0.7 : 0.5;
   if (c.inLogo) return c.used ? 0.95 : c.inLogo >= 0.15 ? 0.88 : c.inIcon ? 0.85 : 0.72;
   if (c.inIcon) return c.used ? 0.88 : c.inIcon >= 0.5 ? 0.76 : 0.6;
   return c.used ? 0.72 : 0.5;
@@ -169,7 +189,7 @@ export function judge(f: Facts, at: string): BrandRead {
   if (f.trouble === "not found") return plainRead(`${f.domain} does not open.`, [site]);
   if (f.trouble === "parked") return plainRead(`${f.domain} is a parked address, not a company's website.`, [site]);
   // Rule 3: the address opens another company.
-  const moved = f.opened && f.opened !== f.domain && !sameCompany(f.domain, f.opened, p);
+  const moved = f.opened && f.opened !== registrable(f.domain) && !sameCompany(registrable(f.domain), f.opened, p);
   if (moved) {
     return plainRead(`${f.domain} opens ${f.opened}.`, [{ what: "company", say: `Is ${f.opened} the company's website now?`, choices: [{ label: `Use ${f.opened}`, pick: { site: f.opened! } }] }]);
   }
@@ -187,12 +207,12 @@ export function judge(f: Facts, at: string): BrandRead {
   const trustLogo = best?.t ?? (wordmark ? 0.8 : kept[0]?.t ?? 0);
 
   /* colors */
-  const cands = weigh(f, best?.l ?? null);
+  const { cands, many } = weigh(f, best?.l ?? null);
   let main: string | null = null;
-  let trustColor = colorTrust(cands[0]);
+  let trustColor = colorTrust(cands[0], many);
   if (cands[0]?.own) main = cands[0].hex;
   // A company in black and white: its logo, its buttons and its first screen hold no color at all.
-  const gray = !cands.some((c) => c.own) && !!best && !colored(best.l) && !f.icon.some(([c, s]) => strong(c) && s >= 0.08);
+  const gray = !cands.some((c) => c.own || (c.used && (c.share ?? 0) >= SHARE_AT / 3)) && !!best && !colored(best.l) && !f.icon.some(([c, s]) => strong(c) && s >= 0.05);
   if (gray) {
     const dark = (p?.colors ?? []).filter((c) => !strong(c.hex) && lum(c.hex) < 0.05)[0]?.hex ?? best!.l.colors.find(([c]) => lum(c) < 0.05)?.[0] ?? null;
     const button = (p?.colors ?? []).some((c) => c.as === "button" && !strong(c.hex) && lum(c.hex) < 0.05);
@@ -201,7 +221,7 @@ export function judge(f: Facts, at: string): BrandRead {
       trustColor = f.share ? (button ? 0.85 : 0.72) : button && !cands.length ? 0.7 : 0.5;
     }
   }
-  const second = cands.find((c) => c.own && main && apart(c.hex, main) > 20 && (c.used || c.inLogo >= 0.05 || c.inIcon >= 0.15 || (c.share ?? 0) >= 0.02)) ?? null;
+  const second = cands.find((c) => c.own && main && apart(c.hex, main) > 20 && (c.used || c.inLogo >= 0.05 || c.inIcon >= 0.05 || (c.share ?? 0) >= 0.02)) ?? null;
   const colors: BrandColor[] = [];
   if (gray && main) colors.push({ hex: main, from: "logo" });
   for (const c of [...cands.filter((x) => x.own), ...cands.filter((x) => !x.own && x.score > 0)]) if (colors.length < COLORS_SHOWN && !colors.some((x) => apart(x.hex, c.hex) < 8)) colors.push({ hex: c.hex, from: c.from, ...(c.share !== undefined ? { share: c.share } : {}) });

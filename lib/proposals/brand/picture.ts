@@ -6,7 +6,7 @@
  * solid ground of its own, and whether there are letters in it (a symbol alone gets the company's name written beside it).
  * Without sharp (it comes with Next) nothing is measured and the caller asks instead.
  */
-import { con, hexOf, apart, lum, WHITE } from "./color";
+import { apart, con, hexOf, lum, rgbOf, WHITE } from "./color";
 import { boxOf, cleanSvg, reframe, type CleanSvg } from "./svg";
 
 type SharpFn = typeof import("sharp");
@@ -71,7 +71,33 @@ export function colorsOf(p: Pixels, skip: (i: number) => boolean = () => false, 
     if (near) near.n += x.n;
     else out.push({ ...x });
   }
-  return out.sort((a, b) => b.n - a.n).map((x): [string, number] => [x.hex, Math.round((x.n / all) * 1000) / 1000]).filter((x) => x[1] >= least).slice(0, 8);
+  out.sort((a, b) => b.n - a.n);
+  // A soft edge is painted in the shades between two colors: those are no colors of their own.
+  const real = out.filter((x, i) => x.n > all * 0.12 || !out.slice(0, i).some((a, j) => out.slice(0, i).some((b, k) => k > j && b.n > x.n && between(x.hex, a.hex, b.hex))));
+  return real.map((x): [string, number] => [x.hex, Math.round((x.n / all) * 1000) / 1000]).filter((x) => x[1] >= least).slice(0, 8);
+}
+/** Is this shade one a soft edge between two colors is painted in? */
+function between(x: string, a: string, b: string): boolean {
+  const [p, q, r] = [rgbOf(x), rgbOf(a), rgbOf(b)];
+  const d = q.map((v, i) => r[i] - v);
+  const len = d[0] ** 2 + d[1] ** 2 + d[2] ** 2;
+  if (len < 900) return false;
+  const t = q.reduce((n, v, i) => n + (p[i] - v) * d[i], 0) / len;
+  return t > 0.04 && t < 0.96 && Math.hypot(...q.map((v, i) => p[i] - (v + d[i] * t))) < 14;
+}
+/** The colors a page is painted in, biggest first, with the part each covers: only one exact shade over and over counts, so a photo adds none. */
+export function flatsOf(p: Pixels, least = 0.003): [string, number][] {
+  const n = new Map<number, number>();
+  const all = p.px.length / 4;
+  for (let i = 0; i < p.px.length; i += 4) {
+    const c = (p.px[i] << 16) | (p.px[i + 1] << 8) | p.px[i + 2];
+    n.set(c, (n.get(c) ?? 0) + 1);
+  }
+  return [...n]
+    .filter(([, k]) => k >= all * least)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 24)
+    .map(([c, k]): [string, number] => [hexOf([(c >> 16) & 255, (c >> 8) & 255, c & 255]), Math.round((k / all) * 10_000) / 10_000]);
 }
 
 /** Its solid ground: the one color all round its edge; "mixed" when the edge is painted in many; null when it is clear. */
