@@ -329,7 +329,7 @@ export interface MoneyPage {
   clients: ClientView[];
   /** Clients with no pay yet: on the list already, or suggested from the member's own current seats and won deals. */
   needPay: Suggestion[];
-  /** "2 clients need pay", or null. */
+  /** "2 clients need pay": the ones on the list already. Null when all of them have it. */
   needPayWords: string | null;
   goal: GoalView;
   /** The computer's four numbers (three until two prices are on file). */
@@ -451,7 +451,7 @@ export interface ClientView {
   from: ClientFrom;
   /** False: no pay on file yet ("Add pay"). */
   pay: boolean;
-  /** It is over: they left, or their project or contract ended. Shown last, for two months, then left out (adding them again finds them). */
+  /** It is over: they left, or their project or contract ended. Shown last, for three months, then left out (adding them again finds them). */
   over: boolean;
   /** What they pay a month now, or a project's whole price. */
   cents: number;
@@ -538,8 +538,8 @@ export interface GoalView {
   /** "$20,000 a month". */
   words: string | null;
   steps: GoalStep[];
-  /** The months the goal is missed in the best case, from the first: "From August you are $7,500 short." Null: none. */
-  gap: { month: string; by: number; upTo: boolean; words: string } | null;
+  /** The months the goal is missed in the best case, from the first: "From August you are $7,500 short." Null: none. `card`: the same as a headline, "You are $7,500 short of your goal from August." */
+  gap: { month: string; by: number; upTo: boolean; words: string; card: string } | null;
   /** What is committed this month, for "Committed today" and "To go" under the box. */
   committed: number;
   /** Round amounts to tap, and months to start in. */
