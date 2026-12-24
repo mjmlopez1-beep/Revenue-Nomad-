@@ -2200,8 +2200,8 @@ function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean; g
   const by = opts.by ?? (now ? () => now : undefined);
   const p = new Promise<T>((resolve, reject) => {
     queue.push({ fn, by, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
-    // The writer's loop goes on after this change: it never starts inside a member's aside.
-    if (!flushing) asideNow.exit(() => void flush());
+    // The writer's loop goes on after this change, for everyone: it never starts inside a member's aside, nor at the turn of the first list that saved.
+    if (!flushing) asideNow.exit(() => forAll(() => void flush()));
   });
   // Durable: answered once the change is on the disk too (a payment's webhook: its sender stops asking once answered).
   return opts.durable ? p.then(async (v) => (await saved(), v)) : p;
@@ -5569,7 +5569,8 @@ function prepare(seed: Seed, s: State): Promise<void> | void {
   if (!pause) return;
   let k = prepared.get(s);
   if (!k || k.seed !== seed) {
-    const p = (async () => {
+    // Every page of this state waits for it: at its own turn, never at that of the first list that happened to ask first.
+    const p = forAll(async () => {
       await pause();
       const g = await viewGraphSliced(seed, s, pause);
       await pause();
@@ -5584,7 +5585,7 @@ function prepare(seed: Seed, s: State): Promise<void> | void {
       await pause();
       timed("table.prep", () => trustOf(seed, s));
       await pause();
-    })();
+    });
     prepared.set(s, (k = { seed, p }));
     p.catch(() => prepared.get(s)?.p === p && prepared.delete(s));
   }
@@ -8340,7 +8341,7 @@ function marksOf(g: Graph, s: State): Promise<Marks> | null {
   if (!served(s)) return null;
   let k = marksKept.get(s);
   if (!k || k.g !== g) {
-    marksKept.set(s, (k = { g, p: buildMarks(g, s, pauseFor(s)) }));
+    marksKept.set(s, (k = { g, p: forAll(() => buildMarks(g, s, pauseFor(s))) }));
     k.p.catch(() => marksKept.delete(s));
   }
   return k.p;
@@ -8756,7 +8757,7 @@ function heldOf(seed: Seed, g: Graph, s: State): Promise<Map<string, Set<string>
   if (!served(s)) return buildHeld(seed, g, s, null);
   let k = heldKept.get(s);
   if (!k || k.g !== g) {
-    heldKept.set(s, (k = { g, p: buildHeld(seed, g, s, pauseFor(s)) }));
+    heldKept.set(s, (k = { g, p: forAll(() => buildHeld(seed, g, s, pauseFor(s))) }));
     k.p.catch(() => heldKept.delete(s));
   }
   return k.p;

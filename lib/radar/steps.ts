@@ -47,15 +47,16 @@ export const stepTimes = (on: boolean): Record<string, number> => {
   stepClock = on ? { at: "", t: performance.now(), ms: new Map() } : null;
   return out;
 };
-type StretchTally = { n: number; max: number; at: string };
+type StretchTally = { n: number; max: number; at: string; /** Runs that ended: every other stretch ended by giving the thread back. */ runs: number };
 const stretches = new Map<string, StretchTally>();
 /** For the checks and the benches: per pass, how many stretches and the longest, with the step it ended in. */
 export const stretchStats = (): Record<string, StretchTally> => Object.fromEntries([...stretches].map(([k, t]) => [k, { ...t, max: Math.round(t.max) }]));
 export const stretchReset = (): void => stretches.clear();
-function stretchDone(name: string, t0: number, from: string) {
+function stretchDone(name: string, t0: number, from: string, ended = false) {
   const ms = performance.now() - t0;
-  const t = stretches.get(name) ?? { n: 0, max: 0, at: "" };
+  const t = stretches.get(name) ?? { n: 0, max: 0, at: "", runs: 0 };
   t.n++;
+  if (ended) t.runs++;
   if (ms > t.max) {
     t.max = ms;
     t.at = from === stepName ? stepName : `${from}..${stepName}`;
@@ -82,7 +83,7 @@ export async function runSliced<T>(g: Generator<void, T>, name = "pass"): Promis
     const r = g.next();
     const step = stepName;
     if (r.done) {
-      stretchDone(name, t0, from);
+      stretchDone(name, t0, from, true);
       return r.value;
     }
     if (performance.now() - t0 >= slice) {
