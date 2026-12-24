@@ -22,6 +22,7 @@ import { keepName, openPlans } from "../Billing";
 import { useMarkTrialShowing } from "../nudges";
 import { openConversation } from "../Messages";
 import { step } from "../recorder";
+import { openSettings } from "../settings/at";
 import { markWay } from "./askRoute";
 import { setDealFocus } from "./dealFocus";
 import { dayNow, loadDay, tapDay } from "./homeDayStore";
@@ -372,7 +373,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
             <b>Let Merlin spot replies</b>
             <small>Reads who wrote and when. Never the words.</small>
           </span>
-          <button type="button" className="m-btn m-btn-secondary" onClick={() => c.openPage("integrations")}>
+          <button type="button" className="m-btn m-btn-secondary" onClick={() => openSettings(c.openPage, "conn", "google")}>
             Connect
           </button>
         </article>

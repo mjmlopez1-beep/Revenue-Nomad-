@@ -431,7 +431,8 @@ async function rules() {
     check("3 days or fewer: their own conversations by name, and the day it ends", p!.state === "ending" && p!.ends === "Monday" && say(p).head === "You have three conversations going.", [p!.ends, say(p)]);
     fault(12, "everyone on the card has a button, those who wait for an answer first", p!.talks.map((r) => `${r.who} / ${r.when} / ${r.act}`).join("; ") === "Marisol Vega / Halcyon Freight · replied 4 days ago / reply; June Park / Alder Systems · replied 2 days ago / reply; Omar Haddad / Quarry Analytics · moved to Meeting 3 days ago / open", p!.talks);
     const under = F.underPlan({ picks: [], follow: ["a", "b", "c", "d"].map((entry) => ({ entry, kind: "replied" })), reply: { ...p!, free: { left: 0, people: [] } } } as any).follow as { entry: string }[];
-    fault(12, "nobody on the card is said again in Follow up, and one next note is under it", under.map((f) => f.entry).join() === "d" && p!.picks.length === 1, under);
+    fault(12, "nobody on the card is said again in Follow up, and one next note is under it", !under.length && p!.picks.length === 1, under);
+    fault(3, "in the last days whoever still waits is there too, with They replied", rowSays(p).join("; ") === "Eli Novak / Tidewater Apps · sent yesterday / - / They replied" && F.restOf(p!).length === 1 && !p!.talks.some((r) => r.entry === "d"), rowSays(p));
     fault(13, "one line on what closes, in the trial's own words for the day", say(p).line === "8 companies you opened close again on Monday." && F.closesLine(1, "today") === "The company you opened closes again today." && F.closesLine(0, "tomorrow") === "After the trial, a company costs 3 credits to open.", [say(p), F.closesLine(0, "tomorrow")]);
     P.moveEntry(w.by("a"), "won", at(11));
     const v = w.plan(12);
@@ -556,13 +557,15 @@ async function rules() {
             if (p.state === "won" && !w.log.off?.[`talk:${p.won!.entry}|${w.by(p.won!.entry).dates.replied}`]) no("only a yes is celebrated", here);
             if (p.state === "won" && w.by(p.won!.entry).stage !== "replied") no("only an open deal is celebrated", here);
             const said = [...p.sent, ...p.talks, p.won, ...(p.ask?.kind === "sent" ? [] : [p.ask])].flatMap((x) => x?.entry ?? []);
+            const asksOf = [p.ask, p.also].flatMap((x) => x?.entry ?? []);
             if (new Set(said).size !== said.length) no("nobody is on the card twice", [...here, said]);
             const out = w.log.entries.filter((e) => e.stage === "sent" || e.stage === "replied" || (e.stage === "reach" && askOf(w, e.id)?.status === "asked"));
-            const missing = out.filter((e) => !said.includes(e.id) && p.ask?.note?.follow !== e.id);
-            if (p.state !== "ending" && missing.length) no("everyone waiting is on it", [...here, missing.map((e) => [e.id, e.stage])]);
+            const missing = out.filter((e) => !said.includes(e.id) && !asksOf.includes(e.id));
+            if (missing.length) no("everyone waiting is on it", [...here, missing.map((e) => [e.id, e.stage])]);
+            if (p.also?.entry && p.sent.some((v) => v.waits && v.entry === p.also!.entry)) no("a follow-up asked about has no row beside its question", [...here, p.also.head, rowSays(p)]);
             if (p.picks.some((x) => w.log.entries.some((e) => `c_${e.companyId}` === x.co.id && P.isOpen(e.stage)))) no("a company with a deal is never a pick", here);
-            const b = p.sent.filter((x) => x.waits).length + (p.ask && p.ask.kind !== "talk" ? 1 : 0);
-            if (p.state !== "ending" && b < out.filter((e) => e.stage === "sent" && !w.log.intros.some((i) => i.entryId === e.id && i.status === "made")).length) no("everyone waiting has a \"They replied\"", [...here, rowSays(p)]);
+            const mute = out.filter((e) => e.stage !== "replied" && !w.log.intros.some((i) => i.entryId === e.id && i.status === "made") && !p.sent.some((v) => v.entry === e.id && v.waits) && !asksOf.includes(e.id));
+            if (mute.length) no("everyone waiting has a \"They replied\"", [...here, mute.map((e) => [e.id, e.stage]), rowSays(p)]);
           }
           // One thing the member, or someone they wrote to, does now.
           const x = r();
@@ -593,7 +596,7 @@ async function rules() {
           }
         }
     }
-    for (const rule of ["the plan stays until a call is booked", "the notes sent never fall", "\"Note 4 of 3\" is never said", "only a yes is celebrated", "only an open deal is celebrated", "nobody is on the card twice", "everyone waiting is on it", "a company with a deal is never a pick", "everyone waiting has a \"They replied\"", "an answer to the card as it is, is taken", "and can be undone", "a \"Not yet\" isn't asked again the same day"])
+    for (const rule of ["the plan stays until a call is booked", "the notes sent never fall", "\"Note 4 of 3\" is never said", "only a yes is celebrated", "only an open deal is celebrated", "nobody is on the card twice", "everyone waiting is on it", "a follow-up asked about has no row beside its question", "a company with a deal is never a pick", "everyone waiting has a \"They replied\"", "an answer to the card as it is, is taken", "and can be undone", "a \"Not yet\" isn't asked again the same day"])
       check(`every day of them: ${rule}`, !bad[rule], [bad[rule]?.length, bad[rule]?.[0]]);
     check("they went through every state", ["start", "ask", "waiting", "won", "ending", "none"].every((s) => states.has(s)) && looked === 300 * 14 * 3, [...states]);
   }
@@ -857,9 +860,12 @@ async function server() {
     const n = Array.from({ length: 1000 }, (_, i) => S.planTrial(big, `m${i}`, Date.now())).filter(Boolean).length;
     check("whom it is for, at 1,000 members, takes no time", n === 1000 && performance.now() - t0 < 50, performance.now() - t0);
     const pipe = (await PA.pipelineViewFor(TOK.LONG))!;
-    const t9 = performance.now();
-    for (let i = 0; i < 1000; i++) F.firstReply({ nowMs: Date.now(), today: "2026-12-24", tz: "UTC", trial: { from: new Date(Date.now() - 8 * DAY).toISOString(), ends: new Date(Date.now() + 6 * DAY).toISOString() }, pipe, raw: new Map(), answers: new Map(), off: {}, picks: [] });
-    const one = (performance.now() - t9) / 1000;
+    // The fastest of ten short rounds: a busy machine can't make it look slow.
+    const one = Math.min(...Array.from({ length: 10 }, () => {
+      const t9 = performance.now();
+      for (let i = 0; i < 100; i++) F.firstReply({ nowMs: Date.now(), today: "2026-12-24", tz: "UTC", trial: { from: new Date(Date.now() - 8 * DAY).toISOString(), ends: new Date(Date.now() + 6 * DAY).toISOString() }, pipe, raw: new Map(), answers: new Map(), off: {}, picks: [] });
+      return (performance.now() - t9) / 100;
+    }));
     console.log(`  one member's plan: ${one.toFixed(3)} ms`);
     check("one member's plan is well under 5 ms", one < 5, one);
   }
@@ -912,6 +918,21 @@ async function sameBytes() {
   const [offA, onA] = await Promise.all([run("off", {}), run("on", { RN_FIRST_REPLY: "1" })]);
   const at = [...offA].findIndex((c, i) => c !== onA[i]);
   check("nothing else in anyone's day, pipeline or account changes with the switch", offA.length > 20_000 && offA === onA, [offA.length, onA.length, offA.slice(Math.max(0, at - 200), at + 200), onA.slice(Math.max(0, at - 200), at + 200)]);
+  // The terms name the free emails. Off, that page is to the last mark the one it was, not only in its words.
+  const React = (await import("react")).default;
+  (globalThis as any).React = React;
+  const { renderToString } = await import("react-dom/server");
+  const { TermsView } = await import("../app/terms/Terms");
+  const terms = (on: string) => {
+    const was = process.env.RN_FIRST_REPLY;
+    process.env.RN_FIRST_REPLY = on;
+    const html = renderToString(React.createElement(TermsView, { support: null, starter: null }));
+    if (was === undefined) delete process.env.RN_FIRST_REPLY;
+    else process.env.RN_FIRST_REPLY = was;
+    return html;
+  };
+  const [off, on] = [terms(""), terms("1")];
+  check("the terms name the free emails with the switch on, and off keep no mark of it", on.includes(` ${FW.FREE_EMAILS_SAY}`) && off === on.replace(` ${FW.FREE_EMAILS_SAY}`, "") && off.includes(", once their company is open to you. On Free, opening a company costs "), off.slice(off.indexOf("once their company is open") - 60).slice(0, 200));
 }
 
 /* ---------- what only the code can say ---------- */

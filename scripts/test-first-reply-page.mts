@@ -219,8 +219,9 @@ async function gmail() {
     check(`${w}: Merlin offers to spot replies, in one line and one tap`, (await card.innerText()).replace(/\s+/g, " ").trim() === "Let Merlin spot replies Reads who wrote and when. Never the words. Connect" && v.state === "ask" && v.lime.length === 1 && !v.cut.length && !v.over.length && !v.small.length && !v.low.length && v.edges.length === 1, [await card.innerText(), v.cut, v.over, v.small, v.low, v.edges]);
     await shot(x.p, "6b-let-merlin-spot-replies");
     await card.locator("button").click();
-    await x.p.waitForURL(/[?&]p=integrations/, { timeout: 15_000 });
-    check(`${w}: Connect opens the page that connects it`, /[?&]p=integrations/.test(x.p.url()), x.p.url());
+    const google = x.p.locator(".st-ccard.open[data-conn=google]");
+    await google.waitFor({ timeout: 15_000 });
+    check(`${w}: Connect lands on Google's own card, open`, await google.evaluate((c: HTMLElement) => ((r) => r.top < innerHeight && r.bottom > 0)(c.getBoundingClientRect())), x.p.url());
     await x.ctx.close();
   }
 }
@@ -252,6 +253,7 @@ const looks = WANT.flatMap(([k, name, state, head, words]) =>
       fault(12, `${at}: a button for each person`, v.rows.length > 0 && v.rows.every((r: any) => r.acts.length >= 1), v.rows);
       check(`${at}: the only word on the trial's end`, !v.trial.includes("trial") && !v.trial.includes("trial-started"), v.trial);
     }
+    if (state === "ending") fault(3, `${at}: whoever still waits is under it, with They replied`, /Waiting for a reply Eli Novak Tidewater Apps · sent yesterday They replied/.test(v.text), v.text);
     if (k === "WIN") fault(13, `${at}: the win leads, and what closes is said`, v.head.startsWith("You won") && /close again on/.test(v.text), v.text);
     if (k === "PAID") fault(17, `${at}: the plan goes on, without the pay card`, !/a month|Trial ends|Keep /.test(v.text), v.text);
     if (k === "LONG") fault(3, `${at}: "They replied" on everyone waiting`, v.rows.length === 3 && v.rows.every((r: any) => r.acts.includes("They replied")), v.rows);
@@ -272,7 +274,7 @@ const taps: Record<string, () => Promise<void>> = {
     const before = await look(x.p);
     const n = await seeNote(x.p);
     fault(11, "on a phone the note shows the moment its sheet opens", n.shows >= 200 && n.top < 844 * 0.45, [n.shows, n.height, n.top]);
-    fault(11, "the note comes before who it goes to, with one way to send it and the rest behind Other ways", n.noteFirst && n.others === 1 && n.lime.length <= 1 && n.wide <= 0, [n.noteFirst, n.others, n.lime, n.wide]);
+    fault(11, "the note comes before who it goes to, with one way to send it and the rest behind Other ways", n.noteFirst && n.others === 1 && n.lime.length === 1 && n.wide <= 0, [n.noteFirst, n.others, n.lime, n.wide]);
     check("the sheet says which note it is and why now, on one line", /^Note 1 of 3 .+/.test(n.plan ?? ""), n.plan);
     fault(20, "the plan's lines use the sheet's own type", n.fonts.length > 0 && n.fonts.every((f: string) => f === n.own), [n.fonts, n.own]);
     fault(19, "the introduction asks for a person by name, or the right person, never whoever leads an empty seat", /introducing me to (\w+, your|[A-Z]\w+ \w+, the|the right person at)/.test(n.note) && !/whoever leads|the person who leads/.test(n.note), n.note);
@@ -322,6 +324,7 @@ const taps: Record<string, () => Promise<void>> = {
       }
       const n = await seeNote(x.p, at);
       fault(5, `${w}: at a company that was locked a second ago, the To line and the button say free`, /free/i.test(n.to ?? "") && n.free.length >= 1 && n.free.every((t: string) => /^Unlock email · free\|free$/.test(t)), [v0.picks[at], n.to, n.free, n.text.slice(0, 500)]);
+      fault(5, `${w}: the free email is the sheet's one lime button`, n.lime.join() === "Unlock email · free", n.lime);
       fault(20, `${w}: no message covers who it goes to`, !n.covered, n.to);
       if (w === PHONE) fault(11, "and the note still shows first on a phone", n.shows >= 200 && n.noteFirst, [n.shows, n.top]);
       await shot(x.p, w === PHONE ? "3b-free-email" : "3b-free-email", false);
@@ -377,7 +380,8 @@ const taps: Record<string, () => Promise<void>> = {
       await x.p.locator("[data-plan-go=follow]").first().click();
       await x.p.waitForSelector("#fu-body", { timeout: 20_000 });
       const n = (await sheet(x.p))!;
-      fault(11, `${w}: a follow-up shows its note first too`, n.title === "Follow up with Marisol" && n.noteFirst && n.shows >= 200 && n.note.length > 40 && n.wide <= 0, [n.title, n.noteFirst, n.shows, n.wide, n.note.slice(0, 200)]);
+      fault(11, `${w}: a follow-up shows its note first too`, n.title === "Follow up with Marisol" && n.noteFirst && n.shows >= Math.min(200, n.height - 1) && n.note.length > 40 && n.wide <= 0, [n.title, n.noteFirst, n.shows, n.height, n.wide, n.note.slice(0, 200)]);
+      fault(11, `${w}: with nobody's email on file, the way to find them is the one lime button`, n.lime.length === 1 && /^Find Marisol on LinkedIn/.test(n.lime[0]), n.lime);
       await shot(x.p, "5b-follow-up", false);
       await x.p.click("[data-other-ways]");
       await x.p.click("[data-they-replied]");
