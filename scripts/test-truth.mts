@@ -49,7 +49,7 @@ const state = {
     c_cco: rec("c_cco", { Sales: lead("c_cco", "Noor Haddad", "Chief Commercial Officer", "C-level") }),
     c_seat: rec("c_seat", { Marketing: lead("c_seat", "Ines Marlow", "Fractional CMO", "C-level", "fractional") }),
     c_two: rec("c_two", { Marketing: lead("c_two", "Owen Pryce", "Fractional CMO", "C-level", "fractional") }),
-    c_full: rec("c_full", { Marketing: lead("c_full", "Tess Arden", "CMO", "C-level") }),
+    c_full: { ...rec("c_full", { Marketing: lead("c_full", "Tess Arden", "CMO", "C-level") }), v: 3 },
     c_typed: rec("c_typed", { Marketing: lead("c_typed", "Ravenholt Marketing", "Chief Executive Officer", "C-level") }),
   },
 };
@@ -203,6 +203,9 @@ check("  nor a plain CMO, who may be full-time", !op("c_full"), op("c_full"));
 check("the web agency's record reads as an agency", (info("c_agency").c.cells.industry as { v?: string }).v === "Advertising & Media Agencies", info("c_agency").c.cells.industry);
 const Tools = await load("../lib/mcp/tools");
 check("a seat that ended 10 months ago is never 'none in the last two years'", !!Tools.seatLately?.(info("c_ended"), now));
+
+const line = (await t.leadersTargets()).map((x) => [x.companyId, !!x.prev] as const);
+check("a team page nobody has read yet goes before one an older reader read", line.some((x) => x[0] === "c_full") && line.findIndex((x) => x[1]) > line.findLastIndex((x) => !x[1]), line);
 
 console.log(`\n${failed ? "FAILED" : "ok"} truth: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
