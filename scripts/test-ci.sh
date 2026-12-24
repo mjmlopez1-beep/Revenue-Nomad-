@@ -10,9 +10,11 @@
 # made with `git archive`).
 #
 # Writes to CI_OUT (default: a new temporary folder): test-seed.json, logs/ (every suite's
-# output), test-all.log, summary.json and summary.md. With GITHUB_STEP_SUMMARY set, summary.md is
-# added to the job summary. Exits with test-all's code: the number of suites that failed.
+# output), summary.json and summary.md. With GITHUB_STEP_SUMMARY set, summary.md is
+# added to the job summary. Exits with the number of suites that failed.
 #
+#   LANES=<n>         run n suites side by side, each lane with servers and ports of its own (default 1; GitHub's jobs: 2)
+#   PORT              the first lane's first port (default 4600); the next lane's is a thousand on
 #   TYPES_CHECKED=1   the workflow runs npx tsc --noEmit in a job of its own: the types suite is listed as skipped
 #   SUITE_TIMEOUT     seconds before one suite is stopped (default 900)
 #   PROD_DEFAULTS=1   run with production's feature flags: RN_ULTRA and RN_PROPOSALS unset (off), as the Dockerfile
@@ -80,19 +82,50 @@ if [ -n "${SHARD:-}" ]; then
   ONLY_WHY="runs in another of CI's jobs"
   echo "test-ci: job $SHARD"
 fi
-if [ -n "${ONLY_SUITES:-}" ]; then
-  export ONLY_SUITES ONLY_WHY="${ONLY_WHY:-not flag-sensitive: it runs in the CI flags pass}"
-fi
+if [ -n "${ONLY_SUITES:-}" ]; then ONLY_WHY="${ONLY_WHY:-not flag-sensitive: it runs in the CI flags pass}"; fi
 
 SKIPS=""
 if [ "${TYPES_CHECKED:-}" = "1" ]; then
   SKIPS="types|checked in the workflow's own job, types (npx tsc --noEmit)"
 fi
 
-SERVE_SEED="$OUT/test-seed.json" SKIP_SUITES="$SKIPS" SUITE_TIMEOUT="${SUITE_TIMEOUT:-900}" \
-  LOG_DIR="$OUT/logs" SUMMARY_JSON="$OUT/summary.json" \
-  bash scripts/test-all.sh 2>&1 | tee "$OUT/test-all.log"
-rc=${PIPESTATUS[0]}
+# The lanes: each runs its part of the suites, one after the other, with servers and fakes on ports of its own (a thousand
+# apart) and a log folder of its own. More than one: a lane's lines start with its number.
+LANES="${LANES:-1}"
+FIRST="${PORT:-4600}"
+MINE="${ONLY_SUITES:-$(LIST_SUITES=1 bash scripts/test-all.sh | tr '\n' ' ')}"
+export ONLY_WHY="${ONLY_WHY:-not in this run}"
+busy() { awk '/^cpu / { print $2 + $3 + $4 + $7 + $8 + $9, $2 + $3 + $4 + $5 + $6 + $7 + $8 + $9 }' /proc/stat 2> /dev/null || echo "0 0"; }
+B0=$(busy)
+T0=$SECONDS
+rm -rf "$OUT"/lane-*
+pids=()
+for k in $(seq "$LANES"); do
+  part="$(node scripts/ci-shards.mjs lane "$k/$LANES" "$MINE")" || exit 2
+  [ -n "$part" ] || continue
+  (
+    port=$((FIRST + (k - 1) * 1000))
+    [ "$LANES" -eq 1 ] || export MOCK_BASE=$((port + 50))
+    PORT=$port ONLY_SUITES="$part" SERVE_SEED="$OUT/test-seed.json" SKIP_SUITES="$SKIPS" SUITE_TIMEOUT="${SUITE_TIMEOUT:-900}" \
+      LOG_DIR="$OUT/lane-$k" bash scripts/test-all.sh 2>&1 | grep --line-buffered -v -e '^SUMMARY_JSON ' -e "^skip .* $ONLY_WHY\$" | sed -u "$([ "$LANES" -eq 1 ] || echo "s/^/$k| /")"
+    exit "${PIPESTATUS[0]}"
+  ) &
+  pids+=($!)
+done
+rc=0
+for p in "${pids[@]}"; do wait "$p" || rc=$((rc + $?)); done
+[ "$rc" -le 125 ] || rc=125
+
+# The lanes' logs in one folder, and their results on one list: each suite's line from the lane it ran in, and once the line of
+# one that ran in none.
+mkdir -p "$OUT/logs"
+cat "$OUT"/lane-*/results.tsv | awk -F'\t' -v why="$ONLY_WHY" '{ row[NR] = $0; name[NR] = $1; not[NR] = $3 == "skipped" && $5 == why; if (!not[NR]) had[$1] = 1 }
+  END { for (i = 1; i <= NR; i++) if (!not[i] || !had[name[i]]++) print row[i] }' > "$OUT/results.tsv"
+for d in "$OUT"/lane-*; do rm "$d/results.tsv"; mv "$d"/* "$OUT/logs/" 2> /dev/null; rmdir "$d"; done
+mv "$OUT/results.tsv" "$OUT/logs/results.tsv"
+node scripts/test-summary.mjs "$OUT/logs" "$((SECONDS - T0))" > "$OUT/summary.json"
+printf 'SUMMARY_JSON %s\n' "$(cat "$OUT/summary.json")"
+echo "$B0 $(busy)" | awk -v n="$LANES" -v s="$((SECONDS - T0))" '$4 > $2 { printf "test-ci: %d s in %d lane(s), the machine %d%% busy\n", s, n, 100 * ($3 - $1) / ($4 - $2) }'
 
 if [ -s "$OUT/summary.json" ] && node scripts/test-summary.mjs --markdown "$OUT/summary.json" > "$OUT/summary.md"; then
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"; fi

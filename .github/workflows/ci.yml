@@ -20,10 +20,11 @@ concurrency:
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/agent-') }}
 
 env:
-  # How many jobs share the suites, and how many the flag-sensitive ones with production's flags. The same numbers as the
-  # two matrices below (scripts/test-ci-shards.mjs checks it).
-  CI_JOBS: "11"
-  PROD_JOBS: "2"
+  # How many jobs share the suites, and how many the flag-sensitive ones with production's flags: the same numbers as the two
+  # matrices below. In each, two suites run side by side (scripts/test-ci.sh LANES). scripts/test-ci-shards.mjs checks all three.
+  CI_JOBS: "6"
+  PROD_JOBS: "1"
+  LANES: "2"
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
@@ -68,7 +69,7 @@ jobs:
   # Every suite of scripts/test-all.sh, each in exactly one of these jobs, dealt out by the time each takes
   # (scripts/ci-shards.mjs). The job "test" below is the one result.
   suites:
-    name: suites (${{ matrix.job }} of 11)
+    name: suites (${{ matrix.job }} of 6)
     needs: proven
     if: ${{ !cancelled() && !needs.proven.outputs.run }}
     runs-on: ubuntu-latest
@@ -76,7 +77,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        job: [1, 2, 3, 4, 5, 6]
     env:
       # The db-mirror suite (scripts/test-db-mirror.mts) makes and drops a database of its own on this service.
       RN_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
@@ -130,7 +131,7 @@ jobs:
   # checks change with the two flags (scripts/test-ci.sh FLAG_SUITES), each in exactly one of these jobs; every
   # other suite gives the same result either way and runs above.
   production:
-    name: production defaults (${{ matrix.job }} of 2)
+    name: production defaults (${{ matrix.job }} of 1)
     needs: proven
     if: ${{ !cancelled() && !needs.proven.outputs.run }}
     runs-on: ubuntu-latest
@@ -138,7 +139,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: [1, 2]
+        job: [1]
     steps:
       - uses: actions/checkout@v4
       - name: Packages, build and browser

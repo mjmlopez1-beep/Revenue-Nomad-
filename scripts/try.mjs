@@ -19,12 +19,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { allSuites, deal, times } from "./ci-shards.mjs";
+import { allSuites, deal, planOf, times } from "./ci-shards.mjs";
 
-/** The most jobs one try gets, and how many tries' jobs run at once, whoever asked. With the 14 of a full run of CI these six are
- *  the 20 machines this account has, so a release never waits behind a try. try.yml holds the same two numbers. */
-export const MOST_JOBS = 3;
-export const PLACES = 6;
+/** The most jobs one try gets, and how many tries' jobs run at once, whoever asked: with two full runs of CI they are the 20
+ *  machines this account has, so a release never waits behind a try. try.yml holds the same two numbers. */
+export const MOST_JOBS = 2;
+export const PLACES = 4;
 /** A job more is worth it only when the answer comes this many seconds sooner: each one's set-up holds a machine for minutes. */
 const WORTH = 60;
 const TAIL = 40;
@@ -52,7 +52,7 @@ export function asked(message, all) {
 
 /** How many jobs these suites get: the number whose slowest job ends first, each job more counted as WORTH seconds. */
 export function jobsFor(suites, secs) {
-  const cost = (n) => Math.max(...deal(suites, secs, n).map((j) => j.seconds)) + (n - 1) * WORTH;
+  const cost = (n) => Math.max(...planOf(suites, secs, n).map((j) => j.seconds)) + (n - 1) * WORTH;
   return Array.from({ length: Math.min(MOST_JOBS, suites.length) }, (_, i) => i + 1).reduce((a, b) => (cost(b) < cost(a) ? b : a));
 }
 

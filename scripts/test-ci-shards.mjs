@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createServer } from "node:http";
 import { WORKFLOW, find, fullRun, whyNot } from "./ci-proven.mjs";
-import { ELSEWHERE, FLAGS, allSuites, deal, faults, flagSuites } from "./ci-shards.mjs";
+import { ELSEWHERE, FLAGS, LANES, allSuites, deal, faults, flagSuites, planOf } from "./ci-shards.mjs";
 import { MOST_JOBS, PLACES, asked, jobsFor, named, placesFor, readJob, report as tried } from "./try.mjs";
 
 let passed = 0;
@@ -48,17 +48,19 @@ const flagged = flagSuites();
 const pass = (id, env, name, suites, ...last) => {
   const n = Number(yml.match(new RegExp(`\\n {2}${env}: "(\\d+)"`))?.[1]);
   const matrix = jobOf(id).match(/job: \[([\d, ]+)\]/)?.[1].split(",").map(Number);
-  check(`${id}: the workflow starts each of its jobs, and says of how many`, n > 1 && JSON.stringify(matrix) === JSON.stringify(Array.from({ length: n }, (_, i) => i + 1)) && jobOf(id).includes(`name: ${name} (\${{ matrix.job }} of ${n})\n`) && jobOf(id).includes(`SHARD: \${{ matrix.job }}/\${{ env.${env} }}`), { n, matrix });
+  check(`${id}: the workflow starts each of its jobs, and says of how many`, n >= 1 && JSON.stringify(matrix) === JSON.stringify(Array.from({ length: n }, (_, i) => i + 1)) && jobOf(id).includes(`name: ${name} (\${{ matrix.job }} of ${n})\n`) && jobOf(id).includes(`SHARD: \${{ matrix.job }}/\${{ env.${env} }}`), { n, matrix });
   const byCli = Array.from({ length: n }, (_, i) => cli("names", `${i + 1}/${n}`, ...last).stdout.trim().split(" "));
   check(`${id}: the jobs' lists together are the full list, each suite once`, suites.length > 0 && JSON.stringify(byCli.flat().sort()) === JSON.stringify([...suites].sort()), byCli.map((x) => x.length));
-  const loads = deal(suites, times, n).map((j) => j.seconds);
+  const loads = planOf(suites, times, n).map((j) => j.seconds);
   check(`${id}: no job is planned past 15 minutes of suites`, Math.max(...loads) <= 15 * 60, loads);
   check(`${id}: a job that does not exist has no list, and says so`, cli("names", `${n + 1}/${n}`, ...last).status !== 0 && cli("names", `0/${n}`, ...last).status !== 0);
   return { n, byCli };
 };
 const { n, byCli } = pass("suites", "CI_JOBS", "suites", all);
 const prod = pass("production", "PROD_JOBS", "production defaults", flagged, FLAGS);
-check("the two passes together start 14 jobs at most", n + prod.n <= 14, [n, prod.n]);
+const tryYml = readFileSync(".github/workflows/try.yml", "utf8");
+check("two full runs, with their types, and the tries' places fill the 20 machines there are, and no more", 2 * (n + prod.n + 1) + PLACES <= 20, [n, prod.n, PLACES]);
+check("both workflows run as many suites side by side as the plan counts on", [yml, tryYml].every((y) => y.includes(`\n  LANES: "${LANES}"\n`) || y.includes(`\n      LANES: "${LANES}"\n`)));
 check("the flag-sensitive list is the 37 suites it was, or more, each once", flagged.length >= 37 && new Set(flagged).size === flagged.length && flagged.every((x) => all.includes(x)), flagged.filter((x) => !all.includes(x)));
 check("production's pass runs that list with production's flags", /PROD_DEFAULTS: "1"\n\s+ONLY_SUITES: flag-sensitive\n/.test(jobOf("production")) && !/PROD_DEFAULTS|ONLY_SUITES/.test(jobOf("suites")));
 check("a suite with no time yet is still dealt out", deal([...all, "made-up-suite"], times, n).filter((j) => j.suites.includes("made-up-suite")).length === 1);
@@ -67,6 +69,33 @@ check("a suite with no time yet is still dealt out", deal([...all, "made-up-suit
   const box = mkdtempSync(path.join(tmpdir(), "ci-shards-"));
   const r = spawnSync("bash", ["scripts/test-ci.sh"], { encoding: "utf8", env: { ...process.env, CI_OUT: path.join(box, "out"), GITHUB_STEP_SUMMARY: "", SHARD: "1/2", ONLY_SUITES: "copy" } });
   check("a job's part is dealt out of every suite or the flag-sensitive ones, never of another list", r.status === 2 && /and no other list/.test(r.stderr) && !r.stdout && !existsSync(path.join(box, "out")), [r.status, r.stdout.slice(0, 300), r.stderr.slice(0, 300)]);
+  rmSync(box, { recursive: true, force: true });
+}
+
+{
+  // The lanes themselves: scripts/test-ci.sh as it is, on a short copy of scripts/test-all.sh with made-up suites.
+  const box = mkdtempSync(path.join(tmpdir(), "ci-lanes-"));
+  for (const d of ["scripts", ".next", "bin"]) mkdirSync(path.join(box, d));
+  for (const f of ["test-ci.sh", "ci-shards.mjs", "try.mjs", "test-summary.mjs", "ci-skips.mjs"]) copyFileSync(`scripts/${f}`, path.join(box, "scripts", f));
+  writeFileSync(path.join(box, ".next/BUILD_ID"), "x");
+  writeFileSync(path.join(box, "scripts/make-test-seed.mjs"), "");
+  writeFileSync(path.join(box, "scripts/suite-seconds.json"), JSON.stringify({ one: 3, two: 2, three: 1, broken: 1, types: 0 }));
+  const made = { one: "sleep 1; date +%s%N > one.end; echo port $PORT $MOCK_BASE; echo 1 passed, 0 failed", two: "date +%s%N > two.start; echo port $PORT $MOCK_BASE; echo 2 passed, 0 failed", three: "echo 3 passed, 0 failed", broken: "echo seed MADE_UP_SEED=7; echo FAIL it broke; exit 1", types: "echo never" };
+  writeFileSync(path.join(box, "scripts/test-all.sh"), `${src.slice(0, src.search(/^# LIST_SUITES: each suite says/m))}\n${src.slice(src.search(/^if \[ -n "\$\{LIST_SUITES:-\}" \]; then\n {2}run\(\)/m), src.indexOf("\n# The critical paths first"))}\nexport PORT MOCK_BASE\n${Object.entries(made).map(([k, v]) => `run ${k} bash -c '${v}'`).join("\n")}\n${src.slice(src.lastIndexOf('\n[ -n "${LIST_SUITES:-}" ] && exit 0') + 1)}`);
+  // As on GitHub, without a browser to look for.
+  writeFileSync(path.join(box, "scripts/ci-skips.mjs"), "");
+  const go = (more) => spawnSync("bash", ["scripts/test-ci.sh"], { cwd: box, encoding: "utf8", env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: box, CI_OUT: path.join(box, "out"), TYPES_CHECKED: "1", GITHUB_ACTIONS: "true", ...more } });
+  const said = (r) => JSON.parse(r.stdout.match(/^SUMMARY_JSON (.*)$/m)?.[1] ?? "{}");
+  const of = (r) => said(r).results?.map((x) => `${x.name} ${x.status}`).sort().join();
+  const all4 = "broken failed,one ok,three ok,two ok,types skipped";
+  const side = go({ LANES: "2" });
+  const ns = (f) => BigInt(readFileSync(path.join(box, f), "utf8").trim());
+  const portOf = (k) => readFileSync(path.join(box, "out/logs", `${k}.out`), "utf8").split("\n")[0];
+  check("lanes: each suite runs once in one of them, side by side, and one that failed fails the job", side.status === 1 && of(side) === all4 && ns("two.start") < ns("one.end") && said(side).suites?.total === 5, [side.status, side.stdout.slice(-1500), side.stderr.slice(-500)]);
+  check("lanes: on ports of their own", portOf("one") === "port 4600 4650" && portOf("two") === "port 5600 5650", [portOf("one"), portOf("two")]);
+  check("lanes: a suite the workflow checks elsewhere keeps its own reason, and the failed one's log is there, seed and all", said(side).skippedSuites?.[0]?.reason?.startsWith("checked in the workflow's own job") && readJob(side.stdout).kept.broken?.includes("FAIL it broke") && said(side).failures?.[0]?.seed === "MADE_UP_SEED=7" && /^\d\| FAILED +broken/m.test(side.stdout), side.stdout.slice(-900));
+  const alone = go({ ONLY_SUITES: "one three", ONLY_WHY: "not asked for" });
+  check("one lane runs them one after the other, and says which were not asked for", alone.status === 0 && of(alone) === "broken skipped,one ok,three ok,two skipped,types skipped" && /^ok +one/m.test(alone.stdout) && said(alone).skippedSuites.every((x) => x.reason === "not asked for") && !existsSync(path.join(box, "out/logs/two.out")), [alone.status, alone.stdout.slice(-900), alone.stderr.slice(-500)]);
   rmSync(box, { recursive: true, force: true });
 }
 
@@ -206,8 +235,7 @@ check("a try asks for the suites its commit names, each once, and db-* is every 
 check("a name that is no suite stops a try, and is said", /nosuch/.test(throws(() => asked(wish("copy nosuch"), all))) && !!throws(() => named("co.y", all)) && !!throws(() => named(" ", all)) && !!throws(() => named("*;ls", all)));
 check("so does a commit that names none, or twice", !!throws(() => asked("A fix\n", all)) && !!throws(() => asked(`${wish("copy")}Suites: layout\n`, all)));
 const secs = { a: 700, b: 20, c: 200, d: 200, e: 200, f: 200 };
-check("a job more only when it saves a minute, and never more than three", jobsFor(["a", "b"], secs) === 1 && jobsFor(["c", "d"], secs) === 2 && jobsFor(["c", "d", "e"], secs) === 3 && jobsFor(all, times) === MOST_JOBS && MOST_JOBS === 3);
-const tryYml = readFileSync(".github/workflows/try.yml", "utf8");
+check("a second job only when it saves a minute, and never a third", jobsFor(["a", "b"], secs) === 1 && jobsFor(["c", "d"], secs) === 1 && jobsFor(["c", "d", "e", "f"], secs) === 2 && jobsFor(all, times) === MOST_JOBS && MOST_JOBS === 2);
 /** What GitHub makes of one of the workflow's own expressions: && and || and these three functions mean there what they mean here. */
 const worth = (key, message, job) => {
   const [, before, x, after] = tryYml.match(new RegExp(`\\n\\s+${key}: "([^"]*?)\\$\\{\\{ (.*?) \\}\\}([^"]*)"\\n`));
@@ -215,12 +243,12 @@ const worth = (key, message, job) => {
   return before || after ? `${before}${v}${after}` : v;
 };
 const planned = (suites, going) => spawnSync(process.execPath, ["scripts/try.mjs", "plan", suites, going], { encoding: "utf8" }).stdout;
-const three = `Try chosen suites on GitHub\n\n${planned("*", "Suites: copy\nJobs: 2\nPlaces: 1=1 2=2\n\nPlaces: 1=4\n")}\nCo-Authored-By: someone\n`;
-check("the Try workflow starts as many jobs as its commit says, one when it does not say", [["Jobs: 3\n", 3], ["Jobs: 2\n", 2], ["Jobs: 1\n", 1], ["", 1]].every(([l, k]) => JSON.stringify(worth("job", wish("copy", l), 0)) === JSON.stringify(Array.from({ length: k }, (_, i) => i + 1))) && worth("job", three, 0).length === 3 && /try\.mjs mine "\$\{\{ matrix\.job \}\}\/\$\{\{ strategy\.job-total \}\}" "\$MESSAGE"/.test(tryYml), three);
-check("each job of a try waits in the place its commit gives it: those with the fewest before them", /^Places: 1=3 2=5 3=6$/m.test(three) && JSON.stringify([1, 2, 3].map((j) => worth("group", three, j))) === '["try-place-3","try-place-5","try-place-6"]' && JSON.stringify(placesFor(3, "Places: 1=1 2=2 3=3\nPlaces: 1=4 2=5 3=6\nPlaces: 1=1\n")) === "[2,3,4]", three);
+const two = `Try chosen suites on GitHub\n\n${planned("*", "Suites: copy\nJobs: 2\nPlaces: 1=1 2=2\n\nPlaces: 1=2\n")}\nCo-Authored-By: someone\n`;
+check("the Try workflow starts as many jobs as its commit says, one when it does not say", [["Jobs: 2\n", 2], ["Jobs: 1\n", 1], ["", 1]].every(([l, k]) => JSON.stringify(worth("job", wish("copy", l), 0)) === JSON.stringify(Array.from({ length: k }, (_, i) => i + 1))) && worth("job", two, 0).length === 2 && /try\.mjs mine "\$\{\{ matrix\.job \}\}\/\$\{\{ strategy\.job-total \}\}" "\$MESSAGE"/.test(tryYml), two);
+check("each job of a try waits in the place its commit gives it: those with the fewest before them", /^Places: 1=3 2=4$/m.test(two) && JSON.stringify([1, 2].map((j) => worth("group", two, j))) === '["try-place-3","try-place-4"]' && JSON.stringify(placesFor(2, "Places: 1=1 2=2\nPlaces: 1=4 2=3\nPlaces: 1=1\n")) === "[2,3]", two);
 const places = new Set(Array.from({ length: 9 }, (_, i) => worth("group", wish("copy", `Places: 1=${i + 1}\n`), 1)));
-check("so that with a full run of CI no more than 20 jobs run at once, and none is thrown out of the queue", places.size === PLACES && n + prod.n + PLACES <= 20 && /\n {6}queue: max\n/.test(tryYml), [...places]);
-const mine = [1, 2, 3].map((i) => spawnSync(process.execPath, ["scripts/try.mjs", "mine", `${i}/3`, wish("db-* copy layout pages short-cards", "Jobs: 3\n")], { encoding: "utf8" }).stdout.trim().split(" "));
+check("there are no more places than that, and none is thrown out of the queue", places.size === PLACES && /\n {6}queue: max\n/.test(tryYml), [...places]);
+const mine = [1, 2].map((i) => spawnSync(process.execPath, ["scripts/try.mjs", "mine", `${i}/2`, wish("db-* copy layout pages short-cards", "Jobs: 2\n")], { encoding: "utf8" }).stdout.trim().split(" "));
 check("its jobs together run each suite asked for once", JSON.stringify(mine.flat().sort()) === JSON.stringify(named("db-* copy layout pages short-cards", all).sort()), mine);
 const on = (y) => y.slice(y.indexOf("\non:\n"), y.indexOf("\npermissions:"));
 check("Try runs on agent-try-* only, and CI everywhere else", /push:\n\s+branches: \["agent-try-\*\*"\]\n$/.test(on(tryYml)) && /branches: \["\*\*", "!agent-try-\*\*"\]/.test(on(yml)), { try: on(tryYml), ci: on(yml) });

@@ -6,7 +6,8 @@
  * out as NEW_SECONDS.
  *
  *   node scripts/ci-shards.mjs names <i>/<n>       the suites of job i of n, on one line
- *   node scripts/ci-shards.mjs plan <n>            each job's seconds and number of suites
+ *   node scripts/ci-shards.mjs lane <k>/<n> "<suites>"   lane k of n's part of one job's suites (scripts/test-ci.sh LANES)
+ *   node scripts/ci-shards.mjs plan <n>            each job's minutes, which are its longest lane's, and number of suites
  *   node scripts/ci-shards.mjs verify <n> <dir>    the job "test": <dir> holds every job's summary.json in a folder of its
  *                                                  own. Exits 1 unless exactly n jobs reported, every suite was run by
  *                                                  exactly one of them, and every one passed.
@@ -79,6 +80,14 @@ export function faults(suites, n, summaries) {
   return bad;
 }
 
+/**
+ * How many suites run side by side on one of GitHub's machines (LANES in ci.yml and try.yml). One at a time they kept 0.7 of its
+ * 4 processors busy: most of a suite is waiting for a page, a clock or an answer (measured 2026-12-24).
+ */
+export const LANES = 2;
+/** The suites, shared by n jobs of LANES lanes: each job's longest lane is how long it takes. */
+export const planOf = (suites, times, n) => deal(suites, times, n).map((j) => ({ suites: j.suites, seconds: Math.max(...deal(j.suites, times, LANES).map((l) => l.seconds)) }));
+
 /** The seconds each suite took on CI. */
 export const times = () => JSON.parse(readFileSync(TIMES, "utf8"));
 function main([what, a, b, ...more]) {
@@ -89,10 +98,16 @@ function main([what, a, b, ...more]) {
     if (!mine?.suites.length) throw new Error(`no job ${a}`);
     return console.log(mine.suites.join(" "));
   }
+  if (what === "lane") {
+    const [i, n] = String(a).split("/").map(Number);
+    const mine = deal(String(b).split(/[\s,]+/).filter(Boolean), times(), n)[i - 1];
+    if (!mine) throw new Error(`no lane ${a}`);
+    return console.log(mine.suites.join(" "));
+  }
   if (what === "plan") {
     const all = suites();
     const t = times();
-    deal(all, t, Number(a)).forEach((j, i) => console.log(`job ${i + 1}: ${(j.seconds / 60).toFixed(1)} min, ${j.suites.length} suites`));
+    planOf(all, t, Number(a)).forEach((j, i) => console.log(`job ${i + 1}: ${(j.seconds / 60).toFixed(1)} min, ${j.suites.length} suites`));
     const fresh = all.filter((s) => !(s in t));
     return console.log(`${all.length} suites${fresh.length ? `; no time yet: ${fresh.join(", ")}` : ""}`);
   }
@@ -122,6 +137,6 @@ function main([what, a, b, ...more]) {
     const all = new Set(allSuites());
     return writeFileSync(TIMES, `${JSON.stringify(Object.fromEntries(Object.entries(t).filter(([k]) => all.has(k)).sort(([x], [y]) => (x < y ? -1 : 1))), null, 0).replace(/,"/g, ',\n"')}\n`);
   }
-  throw new Error("usage: ci-shards.mjs names <i>/<n> [flag-sensitive] | plan <n> [flag-sensitive] | verify <n> <dir> [flag-sensitive] | times <summary.json>");
+  throw new Error("usage: ci-shards.mjs names <i>/<n> [flag-sensitive] | lane <k>/<n> "<suites>" | plan <n> [flag-sensitive] | verify <n> <dir> [flag-sensitive] | times <summary.json>");
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
