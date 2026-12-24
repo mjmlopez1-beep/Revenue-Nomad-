@@ -165,6 +165,26 @@ export interface RawRole {
   description?: string | null;
 }
 
+interface PostingRead {
+  t: string;
+  u: string;
+  c: PostingCues;
+  f: string | null;
+  l: boolean;
+}
+const readings = new WeakMap<RawRole, PostingRead>();
+/** What one posting says, read once: a scan reads its postings in steps before it keeps them (lib/table.ts careerSources). */
+export function readPosting(j: RawRole): PostingRead {
+  let r = readings.get(j);
+  if (!r) {
+    const t = flat(j.title).slice(0, 120);
+    const u = flat(j.url);
+    r = !t || !/^https?:\/\//i.test(u) ? { t: "", u, c: {}, f: null, l: false } : { t, u, c: postingCues(j.description), f: roleFnOf(t), l: !!leaderTitle(t) };
+    readings.set(j, r);
+  }
+  return r;
+}
+
 /**
  * One company's career feed, read again: the roles it lists now (CAREER_MAX at most, newest first), each keeping the day
  * Merlin first saw it. A role no longer listed drops off. Returns the record and the roles that are new since the last read.
@@ -176,16 +196,14 @@ export function noteCareerRoles(prev: CareerRec | undefined, jobs: readonly RawR
   const roles: CareerRole[] = [];
   const added: CareerRole[] = [];
   for (const j of jobs) {
-    const t = flat(j.title).slice(0, 120);
-    const u = flat(j.url);
-    if (!t || !/^https?:\/\//i.test(u)) continue;
+    const { t, u, c: cues, f, l } = readPosting(j);
+    if (!t) continue;
     const k = key(t, u);
     if (seen.has(k)) continue;
     seen.add(k);
     const old = before.get(k);
     const posted = j.postedAt && /^\d{4}-\d{2}-\d{2}/.test(j.postedAt) && j.postedAt.slice(0, 10) <= today ? j.postedAt.slice(0, 10) : undefined;
-    const cues = postingCues(j.description);
-    const r: CareerRole = { t, u, ...(posted ? { p: posted } : {}), s: old?.s ?? today, f: roleFnOf(t), ...(leaderTitle(t) ? { l: 1 as const } : {}), ...(Object.keys(cues).length ? { c: cues } : {}) };
+    const r: CareerRole = { t, u, ...(posted ? { p: posted } : {}), s: old?.s ?? today, f, ...(l ? { l: 1 as const } : {}), ...(Object.keys(cues).length ? { c: { ...cues } } : {}) };
     roles.push(r);
     if (!old) added.push(r);
   }

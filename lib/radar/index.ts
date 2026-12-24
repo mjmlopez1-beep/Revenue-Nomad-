@@ -1151,7 +1151,7 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
     // Each company's employee band as it changed, once a day (a crossing of 25 or 50 people, read later).
     recordHeadcount(d, seedD, nowIso);
     return { at };
-  });
+  }, { graph: true });
   if (!prev) return none;
   const sinceMs = Math.max(Date.parse(prev.at ?? "") || nowMs - DAY, nowMs - RADAR_MAX_WINDOW_DAYS * DAY);
   const [seed, s0] = await Promise.all([loadSeed(), loadState()]);

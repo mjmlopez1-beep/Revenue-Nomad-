@@ -1569,7 +1569,7 @@ function* standingSteps(seed: Seed, s: State, nowMs: number): Generator<void, Ra
  * the records were built). Called once a day by the radar's run.
  */
 export function recordHeadcount(d: State, seed: Seed, nowIso: string): number {
-  const g = T.graph(seed, d);
+  const g = T.readGraph(seed, d);
   const all = (d.headcount ??= {});
   let n = 0;
   for (const c of g.companies.values()) {

@@ -15,8 +15,24 @@
  * member added that the scan took over, and a role a member has taken as their own seat stay.
  * Called by applyScan in lib/table.ts, inside its write.
  */
-import type { State } from "../table";
+import { peek, readOf } from "../cow";
+import type { LedgerEntry, State } from "../table";
 import type { ScanScreenedOut } from "../scanTypes";
+
+/**
+ * Which paid unlocks a refund already covers: one of the same member and ref, dated the unlock's day or later (a "duplicate"
+ * refund settles a merge, never a purchase). The latest of each once, not the whole ledger searched for every unlock.
+ */
+export function paidBack(lines: readonly LedgerEntry[]): { since: (l: LedgerEntry) => boolean; add: (x: LedgerEntry) => void } {
+  const last = new Map<string, string>();
+  const add = (x: LedgerEntry) => {
+    if (x.reason !== "refund" || x.why === "duplicate") return;
+    const k = `${x.memberId}|${x.ref}`;
+    if (!(x.at <= (last.get(k) ?? ""))) last.set(k, x.at);
+  };
+  for (const x of lines) add(x);
+  return { since: (l) => (last.get(`${l.memberId}|${l.ref}`) ?? "") >= l.at, add };
+}
 
 interface Ctx {
   /** Keys of roles the scan followed and saw listed this run as fractional work. They stay. */
@@ -35,6 +51,8 @@ interface Ctx {
   now: string;
 }
 
+/** A record's keys, with no look at what each holds. */
+const keysOf = (bag: object) => Reflect.ownKeys(bag) as string[];
 const ownedBy = (k: string, ids: Set<string>) => ids.has(k.slice(0, k.lastIndexOf(".")));
 
 /** A member took the seat as their own (the same claim that closes a role). They keep it. */
@@ -52,7 +70,7 @@ export function removeScreenedOut(s: State, screenedOut: unknown, ctx: Ctx): { r
   const roles = s.scan.roles;
   const removed = new Set<string>();
   const list = (Array.isArray(screenedOut) ? screenedOut : []).slice(0, 10_000) as Partial<ScanScreenedOut>[];
-  const addedByScan = new Set(s.engagements.filter((e) => e.by === "scan").map((e) => e.id));
+  const addedByScan = new Set(readOf(s.engagements).filter((e) => e.by === "scan").map((e) => e.id));
 
   for (const x of list) {
     const key = typeof x?.key === "string" ? x.key.slice(0, 200) : "";
@@ -66,7 +84,7 @@ export function removeScreenedOut(s: State, screenedOut: unknown, ctx: Ctx): { r
   // Open roles the scan added that fail the seniority bar, listed this run or not.
   const offBar = new Set<string>();
   if (ctx.offBar) {
-    for (const r of Object.values(roles)) {
+    for (const r of Object.values(readOf(roles))) {
       const id = r.engagementId;
       if (removed.has(id) || r.closedAt || r.source === "seed" || !addedByScan.has(id) || takenByMember(s, id)) continue;
       if (!ctx.isOpen(id) || !ctx.offBar(id)) continue;
@@ -77,60 +95,75 @@ export function removeScreenedOut(s: State, screenedOut: unknown, ctx: Ctx): { r
   if (!removed.size) return { removed, belowBar: 0, refunded: 0 };
 
   // The followed tracks go first, so no open-role test below counts them.
-  for (const [k, r] of Object.entries(roles)) if (removed.has(r.engagementId)) delete roles[k];
+  for (const [k, r] of Object.entries(readOf(roles))) if (removed.has(r.engagementId)) delete roles[k];
 
   // Refs whose paid unlocks come back: every fact of the role, and its company's identity when no open role is left there.
   const companies = new Set([...removed].map((id) => ctx.engagementCompany.get(id)?.companyId).filter((c): c is string => !!c));
-  const engsOf = (co: string) => [...ctx.engagementCompany.entries()].filter(([id, e]) => e.companyId === co && !removed.has(id)).map(([id]) => id);
+  const seats = new Map([...companies].map((co): [string, string[]] => [co, []]));
+  for (const [id, e] of ctx.engagementCompany) if (!removed.has(id)) seats.get(e.companyId)?.push(id);
+  const engsOf = (co: string) => seats.get(co)!;
   const refundIds = new Set(removed);
   const identity = new Set<string>();
   for (const co of companies) if (!engsOf(co).some(ctx.isOpen)) identity.add(`${co}.identity`);
   // The ledger's reason: "offbar" for a role the seniority bar took off, and for its company when every role removed there was one.
-  const offBarCo = new Set([...companies].filter((co) => [...removed].every((id) => ctx.engagementCompany.get(id)?.companyId !== co || offBar.has(id))));
+  const offBarCo = new Set(companies);
+  for (const id of removed) if (!offBar.has(id)) offBarCo.delete(ctx.engagementCompany.get(id)?.companyId ?? "");
   const whyOf = (ref: string): "offbar" | "removed" =>
     ownedBy(ref, offBar) || (identity.has(ref) && offBarCo.has(ref.slice(0, ref.lastIndexOf(".")))) ? "offbar" : "removed";
 
   // A purchase settled when two listings of the role were merged (a "duplicate" refund, mergeDuplicateRoles in lib/table.ts) is not paid back again.
   const settled = new Map<string, number>();
-  for (const x of s.ledger) if (x.reason === "refund" && x.why === "duplicate") settled.set(`${x.memberId}|${x.ref}`, (settled.get(`${x.memberId}|${x.ref}`) ?? 0) + x.delta);
+  const lines = [...readOf(s.ledger)]; // read only: every line, with no draft made for each
+  const back = paidBack(lines);
+  for (const x of lines) if (x.reason === "refund" && x.why === "duplicate") settled.set(`${x.memberId}|${x.ref}`, (settled.get(`${x.memberId}|${x.ref}`) ?? 0) + x.delta);
   let refunded = 0;
-  for (const l of [...s.ledger]) {
+  for (const l of lines) {
     if (l.reason !== "unlock" || l.delta >= 0 || !(ownedBy(l.ref, refundIds) || identity.has(l.ref))) continue;
-    if (s.ledger.some((x) => x.reason === "refund" && x.why !== "duplicate" && x.memberId === l.memberId && x.ref === l.ref && x.at >= l.at)) continue; // already paid back
+    if (back.since(l)) continue; // already paid back
     const left = settled.get(`${l.memberId}|${l.ref}`) ?? 0;
     if (left >= -l.delta) {
       settled.set(`${l.memberId}|${l.ref}`, left + l.delta);
       continue;
     }
-    s.ledger.push({ memberId: l.memberId, delta: -l.delta, reason: "refund", ref: l.ref, at: ctx.now, why: whyOf(l.ref) });
+    const line: LedgerEntry = { memberId: l.memberId, delta: -l.delta, reason: "refund", ref: l.ref, at: ctx.now, why: whyOf(l.ref) };
+    s.ledger.push(line);
+    back.add(line);
     refunded++;
   }
   for (const k of identity) delete s.unlocks[k];
 
   // The role's record and every fact on it.
   s.engagements = s.engagements.filter((e) => !removed.has(e.id));
-  for (const bag of [s.values, s.unlocks, s.verifications] as Record<string, unknown>[]) for (const k of Object.keys(bag)) if (ownedBy(k, removed)) delete bag[k];
-  for (const p of s.contacts) {
-    if (!p.engagementId || !removed.has(p.engagementId)) continue;
-    p.companyId ??= ctx.engagementCompany.get(p.engagementId)?.companyId; // a person stays, on the company
+  for (const bag of [s.values, s.unlocks, s.verifications] as Record<string, unknown>[]) for (const k of keysOf(bag)) if (ownedBy(k, removed)) delete bag[k];
+  for (const [i, was] of readOf(s.contacts).entries()) {
+    if (!was.engagementId || !removed.has(was.engagementId)) continue;
+    const p = s.contacts[i];
+    p.companyId ??= ctx.engagementCompany.get(was.engagementId)?.companyId; // a person stays, on the company
     p.engagementId = null;
   }
-  for (const b of s.benchRates) if (b.engagementId && removed.has(b.engagementId)) b.engagementId = null; // still counts in the medians
+  for (const [i, b] of readOf(s.benchRates).entries()) if (b.engagementId && removed.has(b.engagementId)) s.benchRates[i].engagementId = null; // still counts in the medians
   if (s.roleClaims) s.roleClaims = s.roleClaims.filter((c) => !removed.has(c.engagementId));
-  for (const [m, ids] of Object.entries(s.notMine)) if (ids.some((id) => removed.has(id))) s.notMine[m] = ids.filter((id) => !removed.has(id));
+  for (const [m, ids] of Object.entries(readOf(s.notMine))) if (ids.some((id) => removed.has(id))) s.notMine[m] = ids.filter((id) => !removed.has(id));
 
   // A company the scan added that now holds nothing: no other seat, no person, no fact a member added.
+  const byScan = new Set(readOf(s.companies).filter((c) => c.by === "scan").map((c) => c.id));
+  const people = new Set<string | undefined>([...readOf(s.contacts), ...ctx.contactCompany.values()].map((p) => p.companyId));
+  const told = new Set<string>(); // the companies with a fact neither the scan nor our records wrote
+  const values = peek(s.values);
+  for (const k of keysOf(values)) {
+    const co = k.slice(0, k.indexOf("."));
+    if (companies.has(co) && values[k].by !== "scan" && values[k].by !== "seed") told.add(co);
+  }
   const gone = new Set<string>();
   for (const co of companies) {
-    if (ctx.seedCompanies.has(co) || !s.companies.some((c) => c.id === co && c.by === "scan")) continue;
-    if (engsOf(co).length || s.contacts.some((p) => p.companyId === co) || [...ctx.contactCompany.values()].some((p) => p.companyId === co)) continue;
-    if (Object.entries(s.values).some(([k, v]) => k.startsWith(`${co}.`) && v.by !== "scan" && v.by !== "seed")) continue;
+    if (ctx.seedCompanies.has(co) || !byScan.has(co)) continue;
+    if (engsOf(co).length || people.has(co) || told.has(co)) continue;
     gone.add(co);
   }
   if (gone.size) {
     s.companies = s.companies.filter((c) => !gone.has(c.id));
-    for (const bag of [s.values, s.unlocks, s.verifications] as Record<string, unknown>[]) for (const k of Object.keys(bag)) if (ownedBy(k, gone)) delete bag[k];
-    for (const [m, ids] of Object.entries(s.follows)) if (ids.some((id) => gone.has(id))) s.follows[m] = ids.filter((id) => !gone.has(id));
+    for (const bag of [s.values, s.unlocks, s.verifications] as Record<string, unknown>[]) for (const k of keysOf(bag)) if (ownedBy(k, gone)) delete bag[k];
+    for (const [m, ids] of Object.entries(readOf(s.follows))) if (ids.some((id) => gone.has(id))) s.follows[m] = ids.filter((id) => !gone.has(id));
   }
   return { removed, belowBar: offBar.size, refunded };
 }

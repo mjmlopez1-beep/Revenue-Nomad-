@@ -89,6 +89,24 @@ const SELF = SYNONYMS.filter((x) => !NOT_SELF.has(x.ind)).map((x) => {
 });
 
 /**
+ * The patterns above made ready one by one, the thread given back between them (`breathe`): the first text read in a process
+ * paid for all of them at once, inside the save that wrote it (240 ms). Each is run on plain and on accented text, twice,
+ * as the engine makes each of those ready separately. Once a process.
+ */
+let ready: Promise<void> | null = null;
+export function readySelfDescribed(breathe: () => Promise<unknown>): Promise<void> {
+  return (ready ??= (async () => {
+    for (const t of ["software", "software \u2013"])
+      for (const r of SELF) {
+        for (let i = 0; i < 2; i++) {
+          r.re.lastIndex = 0;
+          r.re.exec(t);
+        }
+        await breathe();
+      }
+  })());
+}
+/**
  * The industries a company's own words say it makes software for: "residential property management
  * software", "HOA software", "software for dental practices", "a restaurant POS platform". Each is
  * the industry its customers are in (Sells to), in the order the text names them. A phrase inside a
