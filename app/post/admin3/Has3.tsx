@@ -8,16 +8,15 @@
 import type { ReactNode } from "react";
 import type { AppOn, Person, PersonPage } from "@/lib/admin3";
 import { day } from "@/lib/nyTime";
-import { usesOf, type Visit } from "@/lib/steps/words";
-import { BrandLogo } from "../../ui/BrandLogo";
+import { APP_WORDS, usesOf, type Visit } from "@/lib/steps/words";
+import { BRANDS, BrandLogo } from "../../ui/BrandLogo";
 import { ServiceIcon } from "../../ui/ServiceIcon";
 import { Line, PersonRow, Tab, What, plural } from "./Portal3";
 import { stuckRows } from "./Steps3";
 
-const NAMES: Record<AppOn["key"], string> = { google: "Google", linkedin: "LinkedIn", csv: "Contacts file", slack: "Slack", granola: "Granola", clay: "Clay", agent: "Claude or ChatGPT" };
 const FILES: ReadonlySet<AppOn["key"]> = new Set(["linkedin", "csv"]);
 const brandsOf = (x: AppOn) => x.brands ?? (["claude", "chatgpt"] as const);
-const nameOf = (x: AppOn) => (x.key === "agent" && x.brands ? x.brands.map((b) => (b === "claude" ? "Claude" : "ChatGPT")).join(" and ") : NAMES[x.key]);
+const nameOf = (x: AppOn) => (x.key === "agent" && x.brands ? x.brands.map((b) => BRANDS[b].name).join(" and ") : APP_WORDS[x.key]);
 const logo = (x: AppOn): ReactNode =>
   x.key === "csv" ? <ServiceIcon service="csv" size={20} /> : x.key === "agent" ? <span className="a3-two">{brandsOf(x).map((b) => <BrandLogo key={b} brand={b} size={x.brands?.length === 1 ? 20 : 16} named />)}</span> : <BrandLogo brand={x.key} size={20} named />;
 const says = (x: AppOn) => (x.broken ? `Stopped working${x.at ? `, connected ${day(x.at)}` : ""}` : !x.on ? (FILES.has(x.key) ? "Not added" : "Not connected") : `${FILES.has(x.key) ? "File added" : "Connected"}${x.at ? ` ${day(x.at)}` : ""}`);

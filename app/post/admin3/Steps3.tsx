@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DoneKey, Person, PersonPage } from "@/lib/admin3";
-import { FEATURES, NEXT_WORDS, REASON_WORDS, cameWords, fixText, placeWords, problemOf, problemWords, stepWords, usesOf, visitWords, type Problem, type Product, type StepRow, type Visit } from "@/lib/steps/words";
+import { FEATURES, NEXT_WORDS, REASON_WORDS, TIME_COUNTS, cameWords, fixText, placeWords, problemOf, problemWords, stepWords, usesOf, visitWords, type Problem, type Product, type StepRow, type Visit } from "@/lib/steps/words";
 import { Ic, type IconName } from "../ui3/icons";
 import { Bar, Chev, Face, Faces, Head, Line, PersonRow, Tab, What, asked, plural } from "./Portal3";
 import type { TimeIn } from "@/lib/steps/read";
@@ -115,8 +115,6 @@ export function StuckCard({ id, visits, now }: { id: string; visits: Visit[] | n
     </>
   );
 }
-/** What is and isn't time in Merlin. */
-const COUNTS = "Counts the time between one step and the next, up to 5 minutes each. A tab left open adds nothing past that. A visit with one step has no length to count. Time in Claude or ChatGPT isn't counted. Days are New York's, and a visit past midnight counts on the day it started.";
 /** "About 24 minutes", or why there is no number. Never 0 minutes. */
 const spent = (ms: number | null) => (ms === null ? "No visit" : ms ? aboutWords(ms) : "Too short to tell");
 const figure = (ms: number | null) => (ms === null ? "None" : ms ? timeWords(ms).replace(/ minutes?$/, " min").replace("Under a minute", "Under 1 min") : "Too short");
@@ -140,7 +138,7 @@ export function TimeCard({ time }: { time: TimeIn | null }) {
       <Tab tone="moss">Time in Merlin, about</Tab>
       <Three t={time} />
       {more ? <p className="a3-mut">{`${aboutWords(time.all!)} since ${day(time.since)}.`}</p> : null}
-      <What>{COUNTS}</What>
+      <What>{TIME_COUNTS}</What>
     </article>
   );
 }
@@ -379,7 +377,7 @@ export function ProductPage({ by, product: d, set, now, who }: { by: Map<string,
           <h2>Everyone&apos;s time together.</h2>
           <Three t={d.time} />
           {d.time.who.length ? <a className="a3-more" href="#/f/time/week">{`See who, this week: ${d.time.who.length}`}</a> : null}
-          <What>{COUNTS}</What>
+          <What>{TIME_COUNTS}</What>
         </article>
       ) : null}
       {d.problems.length ? (

@@ -43,6 +43,10 @@ export const ACT_WORDS: Record<Act, [string, string]> = {
   save_profile: ["Saved their profile", "Saving a profile"], save_voice: ["Saved how they write", "Saving how they write"], change_settings: ["Changed a setting", "Changing a setting"], make_workflow: ["Made a workflow", "Saving a workflow"], agent_call: ["Asked from Claude or ChatGPT", "Asking from Claude or ChatGPT"],
 };
 export const WHAT_WORDS: Record<string, string> = { google: "Google", linkedin: "LinkedIn", contacts_file: "A contacts file", slack: "Slack", granola: "Granola", clay: "Clay" };
+/** What a person can connect, on their page in the admin (lib/admin3.ts AppOn). */
+export const APP_WORDS = { google: "Google", linkedin: "LinkedIn", csv: "Contacts file", slack: "Slack", granola: "Granola", clay: "Clay", agent: "Claude or ChatGPT" } as const;
+/** What is and isn't time in Merlin. */
+export const TIME_COUNTS = "Counts the time between one step and the next, up to 5 minutes each. A tab left open adds nothing past that. A visit with one step has no length to count. Time in Claude or ChatGPT isn't counted. Days are New York's, and a visit past midnight counts on the day it started.";
 export const WHY_WORDS: Record<string, string> = { refused: "Merlin said no", signed_out: "They were signed out", too_many: "Too many tries", denied: "They said no on the other app's page", expired: "The link was too old", unavailable: "The other app didn't answer", server: "Merlin broke" };
 export const REASON_WORDS: Record<string, string> = { fulltime: "Has a full-time leader", size: "Too small or too big", kind: "Wrong kind of company", known: "Already know them", notnow: "Not now" };
 const SETUP_WORDS: Record<string, string> = { start: "the first page", ai: "Claude or ChatGPT", ask: "the questions", connect: "connecting", manual: "typing it in", quick: "the quick way", check: "checking the answers", review: "the last look", slack: "Slack", done: "the end", later: "Later" };
