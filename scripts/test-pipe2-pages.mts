@@ -136,6 +136,12 @@ async function walk(br: any, BASE: string, w: number) {
   const h1 = (p: any, t: string) => has(p, "[data-page-h]", t);
   const sheetIs = (p: any, t: string) => has(p, ".pn-bottom h1", t);
   const toast = async (p: any): Promise<string> => ((await p.waitForSelector(".toast .toast-t", { timeout: 10_000 }).catch(() => null)) ? one(p, ".toast .toast-t") : "");
+  /** The words of the toast that answers what was just done (an older one can still be up), or the last one seen. */
+  const says = async (p: any, re: RegExp): Promise<string> => {
+    await until(p, ([src]: string[]) => [...document.querySelectorAll<HTMLElement>(".toast .toast-t")].some((e) => new RegExp(src).test(e.innerText)), [re.source], 10_000);
+    const all: string[] = await p.locator(".toast .toast-t").allInnerTexts();
+    return all.find((t) => re.test(t)) ?? all.join(" | ");
+  };
   /** Undo what was just done, and wait for the server's word. */
   const undo = async (p: any) => {
     const was = await one(p, ".toast .toast-t");
@@ -200,8 +206,7 @@ async function walk(br: any, BASE: string, w: number) {
         const name = (b.getAttribute("aria-label") ?? b.innerText ?? "").trim() || (b as HTMLInputElement).labels?.[0]?.innerText || "";
         if (!name) out.push(`a ${b.tagName} with no name (${b.className})`);
         const r = b.getBoundingClientRect();
-        // The one inside a sentence ("Settings") is a word of it.
-        if (phone && !b.closest(".pn-sees") && !b.closest("nav[aria-label='Main']") && (r.width < 43.5 || r.height < 43.5)) out.push(`"${name.slice(0, 40)}" is ${Math.round(r.width)}x${Math.round(r.height)}`);
+        if (phone && !b.closest("nav[aria-label='Main']") && (r.width < 43.5 || r.height < 43.5)) out.push(`"${name.slice(0, 40)}" is ${Math.round(r.width)}x${Math.round(r.height)}`);
         if (b.tagName === "BUTTON" && b.scrollWidth > b.clientWidth + 1) out.push(`"${name.slice(0, 40)}" is cut at its side`);
       }
       const sizes = new Set<number>();
@@ -292,7 +297,7 @@ async function walk(br: any, BASE: string, w: number) {
       await p.locator(".pn-in").fill("Send Tom the case study");
       await tap(p, say);
       check(T("saved: back on Today, one thing fewer"), await has(p, "[data-tab-h]", "2 things to do today."), await head(p));
-      check(T("...said in a line with Undo"), /^Merlin reminds you/.test(await toast(p)), await toast(p));
+      check(T("...said in a line with Undo"), /^Merlin reminds you/.test(await says(p, /^Merlin reminds you/)), await toast(p));
       let r = await dealOf("VERA", "pv_r1");
       check(T("...and kept: the day, and the member's words"), r.remind?.day === dayOf(T0 + second.n * DAY) && r.remind.text === "Send Tom the case study", r.remind);
       await undo(p);
@@ -314,7 +319,7 @@ async function walk(br: any, BASE: string, w: number) {
       await hush(p);
       await p.locator('[data-card^="check:"] .pn-did').click();
       check(T('"Already did it" on a check-in: done, one fewer'), await has(p, "[data-tab-h]", "2 things to do today."), await head(p));
-      const didSay = await toast(p);
+      const didSay = await says(p, /^Done\. /);
       check(T("...and Merlin says when it is next"), /^Done\. Merlin reminds you /.test(didSay), didSay);
       check(T("...focus is on the headline, not lost"), await focused(p, "[data-tab-h]"));
       await undo(p);
@@ -350,7 +355,7 @@ async function walk(br: any, BASE: string, w: number) {
       check(T("Clear old ones shows what it would clear, ticked"), (await sheetIs(p, "Clear these old targets?")) && same(await words(p, ".pn-tick .pn-row-t"), ["Dunmere Freight No note, 14 days"]), await words(p, ".pn-tick .pn-row-t"));
       await tidy(p, "Clear old ones");
       await tap(p, "Clear 1 target");
-      check(T("...then says where it went"), (await toast(p)) === "Cleared 1 target. Find it in Closed.", await toast(p));
+      check(T("...then says where it went"), (await says(p, /^Cleared/)) === "Cleared 1 target. Find it in Closed.", await toast(p));
       check(T("...and the card counts the rest"), await has(p, "[data-card] h2", "6 targets have no note yet. Start with 3."), (await cards(p)).map((c) => c.t));
       r = await dealOf("VERA", "pv_t1");
       check(T("...on hold, not for good"), r.stage === "notnow" && r.lostWhy === "cleared" && !r.never, r);
@@ -417,7 +422,7 @@ async function walk(br: any, BASE: string, w: number) {
       await tap(p, "See all 12");
       check(T("See all 12 opens them, each with Reopen"), await until(p, () => [...document.querySelectorAll<HTMLElement>("[data-closed] .m-btn")].filter((b) => b.innerText.trim() === "Reopen").length === 15));
       await p.locator('.pn-row:has([data-deal="pv_l3"]) .m-btn').click();
-      check(T("Reopen says where it went"), /^Back to /.test(await toast(p)), await toast(p));
+      check(T("Reopen says where it went"), /^Back to /.test(await says(p, /^Back to /)), await toast(p));
       check(T("...and it left Closed"), await until(p, () => /Closed 14/.test(document.querySelector<HTMLElement>(".pn-shut")?.innerText ?? "")));
       const re = await dealOf("VERA", "pv_l3");
       check(T("...to where it stood"), ["replied", "sent"].includes(re.stage) && !re.backOn, re.stage);
@@ -561,7 +566,7 @@ async function walk(br: any, BASE: string, w: number) {
       await gone(p, ".pn-bottom");
       const yes = await dealOf("VERA", "pv_m1");
       check(T("...a yes is a proposal, not a win"), yes.stage === "proposal" && !!yes.saidYes, [yes.stage, yes.saidYes]);
-      check(T("...and the card asks for the signature first"), same((await cards(p)).find((c) => c.key === "next")?.taps.slice(0, 2), ["They signed", "Follow up"]), await cards(p));
+      check(T("...and the call they set still comes next"), await has(p, '[data-card="next"] h2', `Call with Priya, ${wd(4)} at 2 PM.`), await one(p, '[data-card="next"] h2'));
 
       // More, and a reminder taken off.
       await quick(p, "Remind");
@@ -591,7 +596,7 @@ async function walk(br: any, BASE: string, w: number) {
       await tidy(p, "Lost");
       await shot(p, "3-lost");
       await tap(p, "Close deal");
-      const shutSay = await toast(p);
+      const shutSay = await says(p, /^Deal closed/);
       check(T("Close deal goes back to the list and says when Merlin asks"), (await gone(p, "[data-page-h]")) && /^Deal closed\. Merlin reminds you to check back /.test(shutSay), shutSay);
       const lost = await dealOf("VERA", "pv_m1");
       check(T("...kept: why, and the day three months on"), lost.stage === "lost" && lost.lostWhy === "timing" && monthsOn(lost.backOn, 3), [lost.stage, lost.lostWhy, lost.backOn]);
@@ -670,7 +675,19 @@ async function walk(br: any, BASE: string, w: number) {
       await tap(p, "Save proposal");
       check(T("...and nothing is missing any more"), (await gone(p, ".pn-bottom")) && (await gone(p, ".pn-after")));
       const o = await dealOf("VERA", id);
-      check(T("...kept as a price paid once"), same([o.once, o.value, o.start, o.months], [15000, null, monthAt(T0, 7), undefined]) || same([o.once, o.value ?? null, o.start, o.months ?? null], [15000, null, monthAt(T0, 7), null]), [o.once, o.value, o.start, o.months]);
+      check(T("...kept as a price paid once"), same([o.once, o.value ?? null, o.start, o.months ?? null], [15000, null, monthAt(T0, 7), null]), [o.once, o.value, o.start, o.months]);
+
+      // A yes with no call ahead: the signature comes next.
+      await openDeal(p, "proposal", id);
+      await quick(p, "Log call");
+      await h1(p, "How did the call with Tom go?");
+      await pick(p, "yes");
+      await tap(p, "Save call");
+      await sheetIs(p, "Did Juniper Field sign?");
+      await tap(p, "Not yet");
+      const asksSign = await until(p, () => ((e) => /^They signed\s+Follow up/.test(e))([...document.querySelectorAll<HTMLElement>('[data-card="next"] .pn-taps button')].map((b) => b.innerText.trim()).join(" ")));
+      check(T("a yes, not signed: They signed comes first, then Follow up"), asksSign, (await cards(p)).find((c) => c.key === "next"));
+      await tidy(p, "Said yes");
       await p.context().close();
     }
 

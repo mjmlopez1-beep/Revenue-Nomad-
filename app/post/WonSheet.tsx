@@ -10,7 +10,7 @@
  */
 import { useState } from "react";
 import type { PipelineRec } from "@/lib/pipeline";
-import { monthWords, monthlyValue, wonSeatFields } from "@/lib/pipeline";
+import { dollarsIn, monthWords, monthlyValue, wonSeatFields } from "@/lib/pipeline";
 import { useToast } from "../ui/shared";
 import { Sheet, useUi } from "./ui";
 import { pipelineAct } from "./pipelineStore";
@@ -31,7 +31,8 @@ export function WonSheet({ rec, onClose }: { rec: PipelineRec; onClose: () => vo
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(!!w);
-  const num = (v: string) => Number(v.replace(/[$,\s]/g, ""));
+  // As the server reads it: "9.5k" is $9,500 here too.
+  const num = dollarsIn;
   const value = rate ? monthlyValue({ pricing, rate: num(rate) || 0, hours: hours ? num(hours) : null }) : 0;
   const save = async () => {
     if (busy) return false;

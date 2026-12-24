@@ -881,12 +881,18 @@ export function setWonTerms(e: PipelineEntry, terms: Omit<WonTerms, "at">, nowMs
   logLine(e, `Terms: ${rateWords(e.won)}`, nowMs);
 }
 
+/** Dollars as a member types them: "9000", "$9,000", "9k", "9.5k" ($9,500). Not a number for anything else, 0 for nothing. */
+export const dollarsIn = (raw: unknown): number => {
+  const t = String(raw ?? "").replace(/[$,\s]/g, "");
+  return /k$/i.test(t) ? Number(t.slice(0, -1) || "x") * 1000 : Number(t);
+};
+
 /** A Won entry's terms from what the member sent, or a problem in words. */
 export function cleanWon(raw: unknown, nowMs: number): { terms?: Omit<WonTerms, "at">; error?: string } {
   const x = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const pricing = x.pricing === "hourly" ? "hourly" : x.pricing === "monthly" ? "monthly" : null;
   if (!pricing) return { error: "Pick hourly or monthly." };
-  const rate = Number(String(x.rate ?? "").replace(/[$,\s]/g, "").replace(/k$/i, "000"));
+  const rate = dollarsIn(x.rate);
   if (!Number.isFinite(rate) || rate <= 0) return { error: pricing === "hourly" ? "Add the rate an hour, like 175." : "Add the rate a month, like 9000." };
   if (pricing === "hourly" ? rate > 5000 : rate > 500_000) return { error: "That rate looks too high. Check it and try again." };
   const hoursRaw = x.hours === undefined || x.hours === null || x.hours === "" ? null : Number(x.hours);
@@ -954,9 +960,7 @@ export function wonSeatFields(w: Pick<WonTerms, "pricing" | "rate" | "hours" | "
 export function cleanValue(raw: unknown): { value?: DealValue | null; error?: string } {
   if (raw === null || raw === undefined || (typeof raw === "string" && !raw.trim())) return { value: null };
   const x = raw && typeof raw === "object" ? (raw as Record<string, unknown>).amount : raw;
-  const typed = String(x ?? "").replace(/[$,\s]/g, "").replace(/a\s*month$|\/mo(nth)?$|per\s*month$/i, "");
-  // "9.5k" is $9,500.
-  const n = /k$/i.test(typed) ? Number(typed.slice(0, -1)) * 1000 : Number(typed);
+  const n = dollarsIn(String(x ?? "").replace(/\s/g, "").replace(/amonth$|\/mo(nth)?$|permonth$/i, ""));
   if (!Number.isFinite(n) || n <= 0) return { error: "Type what it is worth a month in dollars, like 9000." };
   if (n > DEAL_VALUE_MAX) return { error: "That looks too high for a month. Check it and try again." };
   return { value: { amount: Math.round(n), per: "month" } };

@@ -290,12 +290,12 @@ function Sees({ intros }: { intros: ReactNode }) {
     <>
       {intros && <div className="pn-introlink">{intros}</div>}
       <p className="pn-sees">
-        {reads ? `Merlin reads ${reads} (never the words) to move your cards.` : "Connect Google and Merlin moves your cards when someone writes back or a meeting is booked."}{" "}
-        {s.gmailPro ? <span data-gmail-pro>{GMAIL_PRO_LINE} </span> : null}
-        <button type="button" onClick={() => c.openPage("settings")}>
-          Settings
-        </button>
+        {reads ? `Merlin reads ${reads} (never the words) to move your cards.` : "Connect Google and Merlin moves your cards when someone writes back or a meeting is booked."}
+        {s.gmailPro ? <span data-gmail-pro> {GMAIL_PRO_LINE}</span> : null}
       </p>
+      <button type="button" className="pn-link" onClick={() => c.openPage("settings")}>
+        {reads ? "Change this in Settings" : "Connect Google"}
+      </button>
     </>
   );
 }
