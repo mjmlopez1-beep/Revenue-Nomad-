@@ -110,8 +110,11 @@ const jobTurns = new Map<number, (() => void)[]>();
 const job = new AsyncLocalStorage<number | null>();
 let jobs = 0;
 let jobLast = false;
-/** RN_LIST_ORDER=off: first lists take their turns mixed with everything else, as before. Read at each list, so it needs no new build. */
-const ordered = (): boolean => process.env.RN_LIST_ORDER !== "off";
+/**
+ * RN_LIST_ORDER=off: first lists take their turns mixed with everything else, and a page from lists already worked out waits in
+ * line with them (lib/targetsPage.ts targetsKept), as before. Read at each list, so it needs no new build.
+ */
+export const ordered = (): boolean => process.env.RN_LIST_ORDER !== "off";
 /** Run `fn` as a long job, one after another in the order they came (above). */
 export const inOrder = <T>(fn: () => Promise<T>): Promise<T> => (ordered() ? job.run(++jobs, async () => (await inTurn(), fn())) : fn());
 /** Run `fn`, work others wait for too, in no job: it never waits for the job of whoever asked first. */

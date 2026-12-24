@@ -26,7 +26,7 @@ import type { WarmRow } from "./paths/types";
 import { heavyLoad, lastWrite } from "./readShare";
 import {forcedVersion, mayServe } from "./fresh";
 import { askSteps, listAsk, listBytes, memberListSteps, waysBytes, rowAt, type ListInput, type MemberList } from "./list/targets";
-import { inOrder, inTurn, runSliced } from "./radar/steps";
+import { inOrder, inTurn, ordered, runSliced } from "./radar/steps";
 import { timed } from "./slow";
 import { viewLoad } from "./viewQueue";
 import { deriveAll, type CoInfo } from "@/app/post/model";
@@ -298,8 +298,7 @@ async function runBehind(): Promise<void> {
     running = false;
   }
 }
-async function pageFromIndex(token: string, member: string, ask: TargetsAsk, from: number, n: number, nowMs: number): Promise<TargetsAnswer> {
-  const k = await listsOf(token, member, nowMs);
+async function pageFrom(k: Lists, member: string, ask: TargetsAsk, from: number, n: number, nowMs: number): Promise<TargetsAnswer> {
   await runSliced(askSteps(k.list, k.me, ask, nowMs), "ask");
   return timed("list.ask", () => pageOf(k, member, ask, from, n, nowMs));
 }
@@ -324,12 +323,24 @@ function pageOf(k: Lists, member: string, ask: TargetsAsk, from: number, n: numb
   };
 }
 
+/**
+ * The same page from the member's kept lists, while they may be served as they are (readyLists); null when they must be worked
+ * out first. That one builds the member's table, so it waits in the view queue: this one never does (lib/viewQueue.ts besideSlots).
+ * Null too with RN_LIST_ORDER or RN_LIST_INDEX off: every page waits in the queue, as before.
+ */
+export async function targetsKept(token: string | null, ask: TargetsAsk, from = 0, n = TARGETS_PAGE, nowMs = Date.now()): Promise<TargetsAnswer | null> {
+  const m = token && indexOn() && ordered() ? await memberForToken(token) : null;
+  if (!token || !m) return null;
+  const k = await readyLists(token, m.id, nowMs);
+  return k ? pageFrom(k, m.id, ask, from, n, nowMs) : null;
+}
+
 /** One page of Companies for `token`'s member, or null when the token is nobody's. */
 export async function targetsPage(token: string | null, ask: TargetsAsk, from = 0, n = TARGETS_PAGE, nowMs = Date.now()): Promise<TargetsAnswer | null> {
   if (!token) return null;
   const m = await memberForToken(token);
   if (!m) return null;
-  if (indexOn()) return pageFromIndex(token, m.id, ask, from, n, nowMs);
+  if (indexOn()) return pageFrom(await listsOf(token, m.id, nowMs), m.id, ask, from, n, nowMs);
   const k = await listsFor(token, m.id, nowMs);
   const { base, rows } = targetsList(k.lists, ask, nowMs);
   const start = Math.max(0, Math.min(Math.floor(from) || 0, rows.length));

@@ -18,14 +18,28 @@ export class Busy extends Error {
 
 let active = 0;
 const waiting: (() => void)[] = [];
+/** Pages being answered from what is kept (besideSlots). */
+let beside = 0;
 
 /**
  * Run `work` in one of the slots. `onStart` fires when it leaves the line. Throws Busy when the line is full. `work`
  * may hand its slot on before it is done (`release`), for a last part that holds little and runs off the server's
  * thread (the table's compression); the slot is handed on once either way.
  */
-/** Table builds under way or waiting for a slot now (lib/table.ts spaces its commits while there are any). */
-export const viewLoad = (): number => active + waiting.length;
+/** Table builds under way or waiting for a slot now, and pages answered beside them (lib/table.ts spaces its commits while there are any). */
+export const viewLoad = (): number => active + waiting.length + beside;
+/**
+ * A page answered from what is kept: it builds nothing and holds little, so it takes no slot and never waits in line. A
+ * member who was here a minute ago stood behind everyone's first open after a deploy, 8.5 s (Dec 24, 2026).
+ */
+export async function besideSlots<T>(work: () => Promise<T>): Promise<T> {
+  beside++;
+  try {
+    return await work();
+  } finally {
+    beside--;
+  }
+}
 
 export async function inSlot<T>(work: (release: () => void) => Promise<T>, onStart?: () => void): Promise<T> {
   if (active < MAX_ACTIVE) active++;

@@ -180,15 +180,18 @@ async function change(): Promise<void> {
   await TP.targetsPage(m.token, ask);
   /** The page asked for, and whether the kept lists gave it or it was worked out again for the ask. */
   const asked = async () => {
+    // What never waits in the view queue (targetsKept): the kept lists' own page, and nothing at all when they may not be served.
+    const beside = await TP.targetsKept(m.token, ask);
     const a = TP.targetsStats();
     const page = await TP.targetsPage(m.token, ask);
     const b = TP.targetsStats();
-    return { page, kept: b.kept - a.kept === 1, again: b.kept === a.kept && b.made > a.made };
+    const kept = b.kept - a.kept === 1;
+    return { page, kept: kept && strip(beside) === strip(page), again: b.kept === a.kept && b.made > a.made && beside === null };
   };
   const first = await TP.targetsPage(m.token, ask);
   const ready = await asked();
   check("lists that are ready answer the very page", ready.kept && !!ready.page && strip(ready.page) === strip(first));
-  check("and nobody's token gets none", (await TP.targetsPage("nobody", ask)) === null && (await TP.targetsPage(null, ask)) === null);
+  check("and nobody's token gets none", (await TP.targetsPage("nobody", ask)) === null && (await TP.targetsPage(null, ask)) === null && (await TP.targetsKept("nobody", ask)) === null && (await TP.targetsKept(null, ask)) === null);
   await T.tableInternals.mutate((s: any) => void (s.follows = { ...s.follows, [m.id]: [W.companies[3].id] }));
   // As every write of theirs does, through the app or their assistant (lib/apiGuard.ts, app/api/mcp).
   forgetReads(m.id);
@@ -419,6 +422,52 @@ async function change(): Promise<void> {
   const never = await behindPages([piece], () => true, 100, 300);
   check("and with pages asked for all the time, none is made", never === 0 && started === 8, { never, started });
   clearInterval(open);
+}
+/* ---------- a page from kept lists never waits behind the tables being built ---------- */
+// Last: the route starts the jobs that are due, which change the table under whatever runs beside them.
+{
+  process.env.RN_RADAR = "0";
+  const { GET } = await import("../app/api/table/route");
+  const { NextRequest } = await import("next/server");
+  const Q = await import("../lib/viewQueue");
+  const [, , back, first] = W.ACTIVE;
+  const get = async (who: { token: string }) => {
+    const r = await GET(new NextRequest("http://127.0.0.1:1/api/table?targets=1&tab=all", { headers: { cookie: `rn_table=${who.token}`, "x-forwarded-for": "10.7.7.7" } }));
+    const text = await r.text();
+    return { status: r.status, body: text.startsWith("{") ? JSON.parse(text) : text, queue: Number(/queue;dur=([\d.]+)/.exec(r.headers.get("server-timing") ?? "")?.[1] ?? NaN) };
+  };
+  const page = (x: Awaited<ReturnType<typeof get>>) => JSON.stringify([x.body.targets?.rows, x.body.targets?.counts, x.body.companies]);
+  const within = <X,>(p: Promise<X>, ms: number) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+  const until = async (ok: () => boolean, ms: number) => {
+    for (const t0 = Date.now(); !ok() && Date.now() - t0 < ms; ) await new Promise((r) => setTimeout(r, 10));
+    return ok();
+  };
+  // Both have been here today, so what a visit notes about them is saved.
+  await get(first);
+  const was = await get(back);
+  await until(() => Q.viewLoad() === 0, 20_000);
+  let open!: () => void;
+  const gate = new Promise<void>((r) => (open = r));
+  const builds = Array.from({ length: Q.MAX_ACTIVE + 6 }, () => Q.inSlot(() => gate));
+  const load = Q.viewLoad();
+  const now = await within(get(back), 20_000);
+  check("with every slot taken and more in line, a member whose lists are kept has their page, the same one, with no wait", was.status === 200 && was.body.targets.rows.length > 0 && now?.status === 200 && now.queue === 0 && page(now) === page(was), [was.status, now?.status, now?.queue]);
+  process.env.RN_LIST_ORDER = "off";
+  const mixed = get(back);
+  check("with RN_LIST_ORDER=off it stands in line too, as before", (await until(() => Q.viewLoad() === load + 1, 20_000)) && (await within(mixed, 100)) === null, [load, Q.viewLoad()]);
+  delete process.env.RN_LIST_ORDER;
+  TP.forgetTargets(first.id);
+  const firstPage = get(first);
+  check("one whose lists must be worked out stands in line", (await until(() => Q.viewLoad() === load + 2, 20_000)) && (await within(firstPage, 100)) === null, [load, Q.viewLoad()]);
+  let seen = 0;
+  await Q.besideSlots(async () => void (seen = Q.viewLoad()));
+  await Q.besideSlots(async () => { throw new Error("x"); }).catch(() => {});
+  check("a page beside the slots counts as one being drawn, until it is done or fails", seen === load + 3 && Q.viewLoad() === load + 2, [seen, load, Q.viewLoad()]);
+  open();
+  await Promise.all(builds);
+  const theirs = await firstPage;
+  check("...the same page", page(await mixed) === page(was));
+  check("and has theirs once a slot is free, its wait told", theirs.status === 200 && theirs.queue > 0 && (await until(() => Q.viewLoad() === 0, 20_000)), [theirs.status, theirs.queue, Q.viewLoad()]);
 }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

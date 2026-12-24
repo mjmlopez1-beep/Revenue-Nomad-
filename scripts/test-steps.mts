@@ -176,10 +176,12 @@ try {
 
   /* the page's door */
   const before = await count("m_new");
+  const version = t.stateVersion();
   const r1 = await post("m_new", [{ ...PAGE, ago: 4_000 }, { ...PAGE, data: { empty: false, company: "Acme" } }, { name: "did", data: { action: "win_deal", ok: true } }, { name: "search", place: "today", data: { found: "none" } }]);
   S.noteStep("m_new", { name: "did", data: { action: "add_deal", ok: true, count: "2to5" } });
   await S.flushSteps();
   const got = await rows("SELECT name, app, visit, word, at FROM steps WHERE member = 'm_new' ORDER BY id DESC LIMIT 3");
+  check("steps stored are no save of the table: nobody's lists are made again for them", (await count("m_new")) > before && t.stateVersion() === version, [version, t.stateVersion()]);
   check("the page's good steps are stored, its others are not, and the server's own takes the same visit", r1.status === 204 && (await count("m_new")) === before + 3 && got.every((r) => r.app === "phone" && r.visit === "abcdefghij0123456789") && got.map((r) => r.word).sort().join() === ",add_deal,none", got);
   check("a step sent a moment later keeps its own time", got.some((r) => r.name === "page" && r.at.getTime() === now - 4_000), got);
   const no = await Promise.all([
