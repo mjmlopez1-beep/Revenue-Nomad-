@@ -28,8 +28,8 @@ export type Pg =
   | { k: "intros" };
 /** The sheet from the bottom: a short question over the page it is about. */
 export type Sh =
-  /** What a proposal comes to. `move`: the deal goes to Proposal with the answer, or without one. */
-  | { k: "terms"; id: string; move?: true }
+  /** What a proposal comes to. `move`: the deal goes to Proposal with the answer, or without one. `list`: one of several to finish, so the next comes after it. */
+  | { k: "terms"; id: string; move?: true; list?: true }
   | { k: "signed"; id: string }
   | { k: "month"; id: string }
   | { k: "value"; id: string }

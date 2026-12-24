@@ -167,6 +167,8 @@
 .ui3.ui3 .pn.pn .pn-sec b { display: block; font: 700 var(--m-fs-16)/1.35 var(--m-f-text); color: var(--m-ink); overflow-wrap: anywhere; }
 .ui3.ui3 .pn.pn .pn-sec small { display: block; flex: none; line-height: 1.4; }
 .ui3.ui3 .pn.pn .pn-sec .pn-link { flex: none; }
+/* Words at the end of a row that is itself the button: level with its name. */
+.ui3.ui3 .pn.pn :is(.pn-sec, .pn-tick) span.pn-link { flex: none; min-height: 0; }
 .ui3.ui3 .pn.pn .pn-secs > .pn-end { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0 0; }
 .ui3.ui3 .pn.pn .pn-secs > .pn-end .pn-link { margin-bottom: -8px; }
 .ui3.ui3 .pn.pn .pn-secs > .pn-end:first-child .pn-link { margin-top: -8px; }

@@ -427,9 +427,11 @@ console.log("\nThe switch on: a price, a start month and a win");
   check("Undo: the stage and all three go back", e.stage === "meeting" && !e.value && !e.start && !e.months && !e.undoAt, e);
   const skip = await act({ type: "pipeline.terms", id: d.id, stage: "proposal" });
   check("skipped: it moves with none of them, and the page has something to say", skip.message === "Moved to Proposal." && TD.uncountedOf(skip.pipeline!.entries, MONDAY)?.recs.length === 1, skip.message);
+  // How long was picked first, then the price turned out to be paid once.
+  await act({ type: "pipeline.terms", id: d.id, months: 6 });
   await act({ type: "pipeline.terms", id: d.id, amount: "15k", per: "once", start: "2027-01" });
   e = await byId(d.id);
-  check("a price paid once is never a month's pay too", e.once === 15000 && e.value === null && TD.priceOf(e) === "$15,000 once", [e.once, e.value]);
+  check("a price paid once is never a month's pay too, and has no length", e.once === 15000 && e.value === null && !e.months && TD.priceOf(e) === "$15,000 once", [e.once, e.value, e.months]);
   const bad = [
     await no({ type: "pipeline.terms", id: d.id, amount: "lots" }), await no({ type: "pipeline.terms", id: d.id, start: "2026-11" }), await no({ type: "pipeline.terms", id: d.id, start: "Feb" }), await no({ type: "pipeline.terms", id: d.id, start: "2040-01" }), await no({ type: "pipeline.terms", id: d.id, months: 0 }), await no({ type: "pipeline.terms", id: d.id, months: 61 }), await no({ type: "pipeline.terms", id: d.id, amount: 900000, per: "month" }),
   ];

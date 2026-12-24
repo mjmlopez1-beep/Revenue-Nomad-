@@ -1163,6 +1163,8 @@ export function setTerms(e: PipelineEntry, t: DealTerms, nowMs: number, today: s
     if (t.months) e.months = t.months;
     else delete e.months;
   }
+  // A price paid once has no length: one picked before, or beside it, goes.
+  if (e.once) delete e.months;
   if (t.start) {
     // A month that passed is dealt with: the next check-in is three business days on, never late for the old one.
     if (seeSlip(e, today) && e.due && e.due <= today) e.due = nextDue(e.stage, nowMs);
