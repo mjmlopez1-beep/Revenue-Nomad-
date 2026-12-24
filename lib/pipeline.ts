@@ -330,6 +330,8 @@ export interface PipelineEntry {
 }
 /** The new Pipeline (RN_PIPE2=1, server-read): the app learns it from the view. Off, nothing below reads or writes its fields. */
 export const pipe2On = (): boolean => process.env.RN_PIPE2 === "1";
+/** Money, the new Pipeline's third tab (RN_MONEY=1 on top of RN_PIPE2=1). The app learns it from the view too. */
+export const moneyOn = (): boolean => pipe2On() && process.env.RN_MONEY === "1";
 /** How long "Mark as sent" can be undone. */
 export const MARK_UNDO_MS = 10 * 60_000;
 
@@ -1376,6 +1378,17 @@ export function wroteTo(e: PipelineEntry, nowMs: number): boolean {
   return true;
 }
 
+/**
+ * "Still real", or "Keep in March": the start month passed, the member has seen that the deal moved, and it stays in play. Its
+ * next follow-up is days away again. False: its month hasn't passed.
+ */
+export function keepReal(e: PipelineEntry, today: string, nowMs: number): boolean {
+  if (e.stage !== "proposal" || !seeSlip(e, today)) return false;
+  if (e.due && e.due <= today) e.due = nextDue(e.stage, nowMs);
+  logLine(e, "You said it is still real", nowMs);
+  return true;
+}
+
 /** What "Already did it" was tapped on: the deal's stage, its day and when the member last wrote. The same tap twice, or from a tab that is behind, changes nothing more. */
 export const didSig = (e: Pick<PipelineEntry, "stage" | "due" | "lastOut" | "remind" | "did">): string => [e.stage, e.due ?? "", e.lastOut, e.remind?.at ?? "", e.did ?? ""].join("|");
 export type DidWhat = "remind" | "back" | "log" | "sign" | "track" | "step";
@@ -1527,13 +1540,14 @@ export type PipelineDealAction =
   | { type: "pipeline.noteSet"; id: string; note: string; text: string | null }
   /** Close it, or change why and when to check back on one that is closed. */
   | { type: "pipeline.lose"; id: string; stage?: ManualStage; why?: LostWhy | null; backOn?: string | null; never?: boolean; today?: string }
-  /** Old targets off the list. Targets they wrote to already. */
+  /** Old targets off the list. Targets they wrote to already. Proposals whose start month passed, still in play. */
   | { type: "pipeline.clear"; ids: string[] }
-  | { type: "pipeline.wrote"; ids: string[] }
+  | { type: "pipeline.wrote"; ids: string[]; today?: string }
+  | { type: "pipeline.keep"; ids: string[]; today?: string }
   /** "Already did it" on a card of Today. `sig`: the deal as that card had it. */
   | { type: "pipeline.did"; id: string; what: DidWhat; sig: string; event?: string; today?: string };
 /** The ones only the new Pipeline has: refused while it is off. */
-export const PIPE2_ACTIONS: readonly string[] = ["pipeline.terms", "pipeline.signed", "pipeline.call", "pipeline.remind", "pipeline.meet", "pipeline.person", "pipeline.noteSet", "pipeline.lose", "pipeline.clear", "pipeline.wrote", "pipeline.did"];
+export const PIPE2_ACTIONS: readonly string[] = ["pipeline.terms", "pipeline.signed", "pipeline.call", "pipeline.remind", "pipeline.meet", "pipeline.person", "pipeline.noteSet", "pipeline.lose", "pipeline.clear", "pipeline.wrote", "pipeline.keep", "pipeline.did"];
 
 /** "$71,500 a month in play" for Home's funnel and the board's line, or null with no value typed on an open deal. */
 export function openValueWords(v: Pick<PipelineView, "openMonthly">): string | null {
@@ -2518,6 +2532,8 @@ export interface PipelineView {
   today: string;
   /** The new Pipeline is on (RN_PIPE2): the page draws its Today, Board and deal pages. */
   pipe2?: true;
+  /** Its Money tab is on too (moneyOn). */
+  money?: true;
 }
 
 export const emptyPipelineView = (nowMs = Date.now()): PipelineView => ({
