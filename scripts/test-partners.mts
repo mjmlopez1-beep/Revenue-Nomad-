@@ -29,6 +29,7 @@ import { createHmac } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { aboutLine, contextLine } from "../app/post/messages/model";
 import { STARTER_BY, starterPersonId } from "../lib/starter/types";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -173,8 +174,8 @@ writeFileSync(seedPath, JSON.stringify(seed));
 const HOLDER_NAMES = [...Object.values(P), ...LARKS];
 const leaks = (text: string, names: string[] = HOLDER_NAMES) => names.filter((n) => text.includes(n));
 
-/** The address Merlin holds for the person on each of these seats. */
-const HELD: Record<string, string> = { e_pt_pella: "pella-pt@example.com", e_pt_pella2: "pella-pt@example.com", e_pt_quinn: "quinn-pt@example.com", ...Object.fromEntries(LARKS.map((_, k) => [`e_pt_lark${k}`, `lark${k}-pt@example.com`])) };
+/** The address Merlin holds for the person on each of these seats: the link it emails there proves the seat. */
+const HELD: Record<string, string> = { e_pt_pella: "pella-pt@example.com", e_pt_pella2: "pella-pt@example.com", e_pt_quinn: "quinn-pt@example.com", e_pt_lark1: "lark1-pt@example.com" };
 /** The state every server starts from: who has signed in, and members' answers to "Which fractional usually gets hired before you?" (contract 3). */
 function startState(dataDir: string) {
   mkdirSync(dataDir, { recursive: true });
@@ -191,7 +192,6 @@ function startState(dataDir: string) {
     profiles[`sm_am${i}`] = { onboarded: true, function: "Marketing", before: ["Sales"] };
   });
   // Vera unlocked Alpha Partner Co before (every company is locked for a member until they unlock it or know it; who held a seat opens after it).
-  // The address Merlin holds for each invited fractional (HELD): the link it emails them there carries a mark, and only that claims at once.
   const values = Object.fromEntries(Object.entries(HELD).map(([id, value]) => [`${starterPersonId(id)}.email`, { value, by: STARTER_BY, at, status: "live" }]));
   writeFileSync(path.join(dataDir, "intel.json"), JSON.stringify({ ledger: [], values, unlocks: { "c_alpha.identity": [seedMembers[0].id] }, verifications: {}, seen, profiles }));
 }
@@ -410,11 +410,10 @@ async function join(name: string, email: string, headers: Record<string, string>
   if (!token) throw new Error(`join failed: ${r.status} ${r.text.slice(0, 200)}`);
   return new Who(token, ip);
 }
-/** Join through a seat's claim link with an invite code (the claim page's "Claim it, join free"), as Merlin emailed it when it holds their address. */
+/** Join through a member's copy of a seat's claim link with their invite code (the claim page's "Claim it, join free"). */
 async function joinByLink(t: string, name: string, email: string, ref: string | null) {
   const ip = `10.83.${Math.floor(++joinN / 200)}.${joinN % 200}`;
-  const seat = Object.keys(HELD).find((id) => claimTok(id) === t && HELD[id] === email);
-  const r = await call("POST", "/api/table/names", { ip, body: { op: "join", t, name, email, ...(ref ? { ref } : {}), ...(seat ? { pk: T.tableInternals.claimMailKey(seat, email) } : {}) } });
+  const r = await call("POST", "/api/table/names", { ip, body: { op: "join", t, name, email, ...(ref ? { ref } : {}) } });
   const token = cookieOf(r);
   return { r, who: token ? new Who(token, ip) : null };
 }
@@ -481,7 +480,7 @@ if (up) {
   const ivy0 = await ivy.credits();
   const pj = await joinByLink(pellaTok, P.pella, "pella-pt@example.com", ivyCode);
   const pella = pj.who!;
-  check("joining through the link claims the seat (the names match)", pj.r.status === 200 && pj.r.json?.claimed === true && !!pella, pj.r.json);
+  check("joining through a member's copy of the link: in, and only the seat waits for proof (the names match)", pj.r.status === 200 && pj.r.json?.claimed === false && pj.r.json?.waiting === true && !!pella, pj.r.json);
   check("it says the conversation is open; the bonus waits for set-up", /conversation is open in Messages/.test(pj.r.json?.message ?? "") && !/credits/.test(pj.r.json?.message ?? ""), pj.r.json?.message);
   check("the claim alone pays nothing yet", (await pella.credits()) === 25 && (await ivy.credits()) === ivy0);
   // The invite bonus pays when the invitee finishes set-up (owner, Dec 21, 2026), once per pair.
@@ -495,6 +494,16 @@ if (up) {
   check("its first message says who invited them, then the note without the claim link", /^Ivy invited you to connect as referral partners\.\n\nHi Pella/.test(pconv?.messages[0].text ?? "") && pconv.messages[0].text.includes("Plumtree marmalade") && !pconv.messages[0].text.includes("/claim/"), pconv?.messages[0].text);
   const im = await ivy.messages();
   check("the inviter is told: the conversation is unread for them too", im.unread === 1 && im.conversations?.[0]?.kind === "invite" && im.conversations[0].started === true && im.conversations[0].unread === 1, { unread: im.unread, c: im.conversations?.[0] });
+  // Connected, but nothing the inviter sees says they hold the seat before it is proven.
+  const c0 = im.conversations?.[0];
+  check("the inviter's conversation names no seat and no company yet", c0?.about.companyId === "" && c0.about.engagementId === "" && c0.about.company === "" && c0.about.seat === null && c0.about.years === null, c0?.about);
+  check("and says only that they joined", contextLine(c0, "invite") === "Pella joined Merlin through your invite. You are connected." && !/seat|claimed/i.test(contextLine(c0, "invite") + aboutLine(c0, "invite")), contextLine(c0, "invite"));
+  const ps1 = seatOf(await ivy.view(), "e_pt_pella")!;
+  check("the seat is nobody's yet for them", !ps1.cells.operator.member, ps1.cells.operator);
+  // The link Merlin emailed to the address on file proves the seat: it is theirs, and the same conversation is about it.
+  r = await pella.names({ op: "claim", t: pellaTok, ref: ivyCode, pk: T.tableInternals.claimMailKey("e_pt_pella", HELD.e_pt_pella) });
+  const im2 = await ivy.messages();
+  check("proven: the seat is theirs, in the same conversation, now about it", r.json?.claimed === true && im2.conversations.length === 1 && im2.conversations[0].id === c0.id && im2.conversations[0].about.engagementId === pubIds.get("e_pt_pella") && /^Pella claimed their seat at Alpha Partner Co through your invite/.test(contextLine(im2.conversations[0], "invite")), { r: r.json, about: im2.conversations[0]?.about });
   const ps2 = seatOf(await ivy.view(), "e_pt_pella")!;
   check("the seat is a member's now: Message, no more invite", !ps2.invite && !!ps2.cells.operator.member && ps2.cells.operator.v === "Pella P." /* a member now: named the way she chose (lib/memberName.ts) */, ps2.cells.operator);
   r = await call("POST", "/api/table", { token: ivy.token, ip: ivy.ip, body: { action: { type: "message.read", conversationId: im.conversations[0].id } } });
@@ -508,7 +517,7 @@ if (up) {
   await unlock(jo, "e_pt_pella2");
   await invite(jo, "e_pt_pella2", "Hi Pella, Jo here.");
   const jo0 = await jo.credits();
-  r = await pella.names({ op: "claim", t: claimTok("e_pt_pella2"), ref: (await jo.view()).me.inviteCode, pk: T.tableInternals.claimMailKey("e_pt_pella2", HELD.e_pt_pella2) });
+  r = await pella.names({ op: "claim", t: claimTok("e_pt_pella2"), ref: (await jo.view()).me.inviteCode });
   check("a second invite connects them too", r.status === 200 && /Jo invited you/.test(r.json?.message ?? "") && (await pella.messages()).conversations.length === 2, r.json);
   check("but the bonus is once per invitee", !/credits/.test(r.json?.message ?? "") && (await pella.credits()) === 35 && (await jo.credits()) === jo0, r.json?.message);
 
@@ -540,7 +549,7 @@ if (up) {
       larks.push(j.who);
     }
   }
-  check("six invitees claimed their seats through the links", larks.length === 6);
+  check("six invitees joined through the links", larks.length === 6);
   check("each invitee gets the bonus on finishing set-up", (await Promise.all(larks.map((w) => w.credits()))).every((c) => c === 35));
   const kv = (await kit.view()).me;
   // (The company was Kit's free company of the day, and the six seat holders were free to see.)
@@ -552,9 +561,10 @@ if (up) {
   await invite(ivy, "e_pt_rory", "Hi Rory");
   const ivy1 = await ivy.credits();
   const rb = await joinByLink(claimTok("e_pt_rory"), "Roberta Waitley", "roberta-pt@example.com", ivyCode);
+  check("the inviter hears nothing of it before that", !(await ivy.messages()).conversations.some((c: { about: { companyId: string }; kind?: string }) => c.kind === "invite" && c.about.companyId === ""));
   check("a claim under another name waits for an admin: no bonus, no conversation yet", rb.r.json?.waiting === true && (await rb.who!.credits()) === 25 && (await rb.who!.messages()).conversations.length === 0, rb.r.json);
   const claims = (await adm.view()).admin?.names?.claims ?? [];
-  const rc = claims.find((c: { company: string }) => c.company === "Bravo Partner Labs");
+  const rc = claims.find((c: { company: string; member: string }) => c.company === "Bravo Partner Labs" && c.member === "Roberta Waitley");
   r = await adm.act({ type: "names", op: "approve", engagementId: rc?.engagementId, memberId: rc?.memberId });
   check("an admin approves it: the invite connects them now", r.status === 200 && /came through Ivy's invite/.test(r.json?.message ?? "") && (await rb.who!.messages()).conversations.length === 1, r.json);
   await finishSetup(rb.who!);
@@ -600,6 +610,9 @@ if (up) {
   check("over HTTP: no holder's name, email, profile link or claim link anywhere in it", !leaks(raw.text).length && !/@|linkedin|\/in\/|\/claim\//i.test(raw.text), leaks(raw.text));
   // The company first (2 credits): who held a seat at a locked company opens after it.
   await tw.act({ type: "unlock", entity: "company", id: (await tw.view()).companies.find((c: Co) => c.engagements.some((e) => e.id === pubIds.get("e_pt_lark1")))?.id, field: "identity" });
+  // One of the six proves the seat with the link Merlin emailed them: named the way they chose from then on.
+  r = await larks[1].names({ op: "claim", t: claimTok("e_pt_lark1"), pk: T.tableInternals.claimMailKey("e_pt_lark1", HELD.e_pt_lark1) });
+  check("proven with the emailed link: the seat is theirs", r.json?.claimed === true, r.json);
   const twView = await tw.view();
   const l1 = seatOf(twView, "e_pt_lark1")!;
   check("over HTTP: the table shows who held it, with the role, free once the company is open", l1.cells.operator.s === "value" && l1.cells.role.s === "value");

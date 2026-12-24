@@ -171,7 +171,7 @@ export async function draftReply(token: string | null, a: { conversationId?: unk
     const rec = conversationRec(seed, s, me, c);
     const co = rec.about.company && rec.about.company !== HIDDEN_COMPANY ? rec.about.company : rec.about.companyId ? "a company still locked for you" : "";
     const about =
-      rec.kind === "partners" ? "Fellow fractionals on Merlin, about no seat." : rec.kind === "team" ? `A team-up on ${co}.` : rec.kind === "invite" ? `They claimed their seat at ${co} through the writer's invite.` : `The ${rec.about.seat ?? "fractional"} seat at ${co}${rec.about.years ? `, ${rec.about.years}` : ""}. ${rec.started ? "The writer wrote first." : "The other fractional wrote first."}`;
+      rec.kind === "partners" ? "Fellow fractionals on Merlin, about no seat." : rec.kind === "team" ? `A team-up on ${co}.` : rec.kind === "invite" && !rec.about.companyId ? "They joined Merlin through the writer's invite." : rec.kind === "invite" ? `They claimed their seat at ${co} through the writer's invite.` : `The ${rec.about.seat ?? "fractional"} seat at ${co}${rec.about.years ? `, ${rec.about.years}` : ""}. ${rec.started ? "The writer wrote first." : "The other fractional wrote first."}`;
     const voice = s.voice?.[me.id];
     const input: DraftInput = {
       messages: rec.messages

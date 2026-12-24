@@ -71,9 +71,9 @@ function toSetup(fresh: ClaimPage | null, claimed = fresh?.status === "yours" ||
 
 /** What the page says once a claim went through: the seat is theirs, or an admin checks it first. */
 function settled(r: ClaimAnswer, fresh: ClaimPage | null): Done {
-  if (r.waiting || fresh?.status === "waiting") return { title: "Your claim is being checked", text: fresh?.me?.next ? CHECKED : after(r.message ?? "", "Thanks.") };
-  // Through an invite: the conversation with whoever sent the link is open (lib/table.ts connectedNote).
+  // Through an invite: the conversation with whoever sent the link is open (lib/table.ts connectedNote), the seat proven or not.
   const messages = /conversation is open in Messages/.test(r.message ?? "");
+  if (r.waiting || fresh?.status === "waiting") return { title: "Your claim is being checked", text: fresh?.me?.next ? CHECKED : after(r.message ?? "", "Thanks."), messages };
   const text = after(after(r.message ?? "", "It's yours."), "This seat is yours already.") || "It's on Your seats, where you can fill in what's missing. Each answer earns a credit.";
   const p = fresh?.status === "yours" && !messages ? fresh.promise : undefined;
   return { title: "It's yours", text, seats: fresh?.status === "yours" && !messages, messages, ...(p ? { go: { href: p.go, label: p.button } } : {}) };

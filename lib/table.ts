@@ -1156,12 +1156,15 @@ export interface InviteJoin {
  * (/claim/<token>?ref=<by's invite code>). One per member and seat: sending again keeps `at` and
  * takes the newest `note`. When the holder claims the seat through the link, `claimedBy` and
  * `claimedAt` say who and when, and `conversationId` is the conversation it opened (connectInvite).
+ * `joinedBy`: who came through the link under the name on the seat, with nothing yet to prove the seat
+ * is theirs. They are connected at once; the claim is only counted (claimedBy) once it is proven.
  */
 export interface SeatInvite {
   by: string;
   engagementId: string;
   at: string;
   note?: string;
+  joinedBy?: string;
   claimedBy?: string;
   claimedAt?: string;
   conversationId?: string;
@@ -3538,6 +3541,8 @@ function publicNamesOn(seed: Seed, s: State, g: Graph): boolean {
 /** Every claim that went through, kept so an admin can undo it: a claim of a named seat for good, any other for CLAIM_KEEP. */
 function logSeatClaim(s: State, row: NonNullable<State["seatClaims"]>[number], nowMs: number) {
   s.seatClaims = [...(s.seatClaims ?? []).filter((c) => (!!c.how && c.how !== "open") || nowMs - Date.parse(c.at) < CLAIM_KEEP), row];
+  // Every claim that stands is logged here: whoever invited them can be told the seat is theirs now.
+  inviteProven(s, row.memberId, row.engagementId, row.at);
 }
 /** The members whose "This is me" on this seat waits for an admin. */
 const pendingClaimers = (s: State, engId: string) => (s.names?.claims ?? []).filter((c) => c.engagementId === engId && c.status === "pending").map((c) => c.memberId);
@@ -4600,6 +4605,22 @@ interface Connected {
   /** The inviter's first name. */
   inviter: string;
 }
+/** The conversation this invite opened between the two, if any: about the seat, or waiting for it to be proven (forSeat). */
+const inviteConv = (s: State, engId: string, x: string, y: string) =>
+  (s.conversations ?? []).find((c) => (c.forSeat ?? c.about).engagementId === engId && ((c.a === x && c.b === y) || (c.a === y && c.b === x)));
+/** A seat is proven to be this member's: the invite they joined through counts as claimed, and its conversation is about the seat from now on. */
+function inviteProven(s: State, memberId: string, engId: string, now: string): void {
+  for (const inv of s.seatInvites ?? []) {
+    if (inv.engagementId !== engId || inv.joinedBy !== memberId || inv.claimedBy) continue;
+    inv.claimedBy = memberId;
+    inv.claimedAt = now;
+  }
+  for (const c of s.conversations ?? [])
+    if (c.b === memberId && c.forSeat?.engagementId === engId) {
+      c.about = c.forSeat;
+      delete c.forSeat;
+    }
+}
 
 /**
  * Invite to connect, the claim: `invitee` claimed seat `engId` through `inviterId`'s claim link
@@ -4611,9 +4632,12 @@ interface Connected {
  *  - a conversation between them about the seat, its first message from the inviter (their note,
  *    connectText), unless they have one about this seat already, and none while either blocked the
  *    other. It counts as unread for both until each opens it (lib/messageState.ts).
- * Null when the invite doesn't stand.
+ * `proven` false: they came through the link under the name on the seat, and nothing shows yet that the
+ * seat is theirs. They are connected all the same, but the conversation is about no seat (its seat is
+ * kept in forSeat), so nothing shown or sent to the inviter says they hold it. inviteProven does that.
+ * Null when the invite doesn't stand, or it connected someone already.
  */
-function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: string, inviterId: string, now: string): Connected | null {
+function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: string, inviterId: string, now: string, proven = true): Connected | null {
   if (!inviterId || inviterId === invitee.id) return null;
   const idx = memberIndex(seed, s);
   const inviter = idx.byId.get(inviterId);
@@ -4624,7 +4648,7 @@ function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: s
   const paidForName =
     (s.unlocks[fkey(engId, "operator")] ?? []).includes(inviterId) || (s.unlocks[fkey(engId, "role")] ?? []).includes(inviterId) || personHeld(s, idx.byId.get(inviterId) ?? null, g.engagements.get(engId));
   if (!inv && !paidForName) return null;
-  if (inv?.claimedBy) return null;
+  if (inv?.claimedBy || (inv?.joinedBy && (!proven || inv.joinedBy === invitee.id))) return null;
   // The name they invited came off the seat since (This is wrong, Remove my name): that invite no longer stands.
   const off = s.names?.removed?.[engId];
   if (inv && off && off.at > inv.at) return null;
@@ -4632,18 +4656,21 @@ function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: s
     inv = { by: inviterId, engagementId: engId, at: now };
     s.seatInvites.push(inv);
   }
-  inv.claimedBy = invitee.id;
-  inv.claimedAt = now;
+  if (proven) {
+    inv.claimedBy = invitee.id;
+    inv.claimedAt = now;
+  } else inv.joinedBy = invitee.id;
   // The invite bonus is paid when the invitee finishes set-up (referralBonus), never on the claim itself.
   s.conversations ??= [];
   const blocked = (s.blocks?.[inviterId] ?? []).includes(invitee.id) || (s.blocks?.[invitee.id] ?? []).includes(inviterId);
-  let conv = s.conversations.find((c) => c.about.engagementId === engId && ((c.a === inviterId && c.b === invitee.id) || (c.a === invitee.id && c.b === inviterId)));
+  let conv = inviteConv(s, engId, inviterId, invitee.id);
   if (!conv && !blocked) {
     // The note they sent, else (a link from the connector) the note the app would have written.
     const ip = s.profiles[inviterId] ?? {};
+    // Never the app's own note before the seat is proven: it says they hold it.
     const note =
       inv.note ??
-      notePitch({
+      (!proven ? null : notePitch({
         first: firstName(invitee.name),
         role: live(e, s, "role"),
         fn: fnOf(e, s),
@@ -4652,12 +4679,14 @@ function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: s
         myTitle: ip.title || inviter.title,
         myFn: ip.function ?? functionOf(ip.title || inviter.title),
         icp: ip.icp ?? null,
-      });
+      }));
+    const at = { companyId: e.companyId, engagementId: engId };
     conv = {
       id: `cv${randomBytes(8).toString("hex")}`,
       a: inviterId,
       b: invitee.id,
-      about: { companyId: e.companyId, engagementId: engId },
+      about: proven ? at : { companyId: "", engagementId: "" },
+      ...(proven ? {} : { forSeat: at }),
       kind: "invite",
       messages: [{ id: `m${randomBytes(8).toString("hex")}`, by: inviterId, at: now, text: connectText(firstName(inviter.name), note) }],
       readAt: {},
@@ -13015,6 +13044,9 @@ export async function perform(
             if (row?.proofs) row.proofs = row.proofs.map((x) => ({ ...x, seats: x.seats.filter((id) => id !== e.id) })).filter((x) => x.seats.length);
             for (const c of s.seatClaims ?? []) if (c.memberId === who.id && c.engagementId === e.id && !c.undone) c.undone = now;
             for (const c of names.claims) if (c.memberId === who.id && c.engagementId === e.id && c.status === "approved") (c.status = "declined"), (c.decidedAt = now);
+            // Whoever invited them stays connected, about no seat: it isn't theirs.
+            for (const c of s.conversations ?? [])
+              if (c.kind === "invite" && c.b === who.id && c.about.engagementId === e.id) (c.forSeat = c.about), (c.about = { companyId: "", engagementId: "" });
             personIdxs.delete(g);
             return { message: `Undone. The seat reads as it did before ${firstName(who.name)} claimed it.`, cells: ENG_KEYS.map((f) => changed("engagement", e, f)) };
           }
@@ -13134,15 +13166,18 @@ export async function perform(
           if (pub && !theirs) {
             // Someone else's name is on it. Verified: it is theirs. Unverified: an admin checks the claim, and the name stays until then.
             if (nameVerified(s, e.id) && !same) throw new ActionError(SEAT_TAKEN);
-            if (waiting) return { message: CLAIM_WAITING, id: pubId(e.id) };
+            // Under the name on it, through a member's link: the two are connected at once. Only the seat waits for proof.
+            const link = same && via ? connectInvite(s, seed, g, me, e.id, via.id, now, false) : null;
+            const met = link?.conversationId ? { connected: link.conversationId } : {};
+            if (waiting) return { message: CLAIM_WAITING + connectedNote(link), id: pubId(e.id), ...met };
             if (claimsToday(s, me.id, nowMs) >= SEAT_CLAIM_DAILY_MAX) throw new ActionError(`You can claim ${SEAT_CLAIM_DAILY_MAX} seats in 24 hours. Claim the next one tomorrow.`);
             const names = (s.names ??= emptyNames());
             names.claims = [
               ...names.claims.filter((c) => c.status === "pending" || nowMs - Date.parse(c.decidedAt ?? c.at) < CLAIM_KEEP),
-              // The invite connects them once an admin approves the claim.
+              // Under another name, the invite connects them once an admin approves the claim.
               { memberId: me.id, engagementId: e.id, at: now, status: "pending", ...(via && via.id !== me.id ? { via: via.id } : {}), ...(opts.claimLink ? { link: true as const } : {}), ...(same ? { same: true as const } : {}) },
             ];
-            return { message: same ? CLAIM_CHECKED : CLAIM_QUEUED, id: pubId(e.id), cells: [changed("engagement", e, "operator")] };
+            return { message: (same ? CLAIM_CHECKED : CLAIM_QUEUED) + connectedNote(link), id: pubId(e.id), cells: [changed("engagement", e, "operator")], ...met };
           }
           setValue(e, "engagement", "operator", me.name, me);
           const link = via ? connectInvite(s, seed, g, me, e.id, via.id, now) : null;
@@ -13904,6 +13939,8 @@ export async function perform(
           }
           let claimed = 0;
           let waits = 0;
+          /** The link's own seat waits under their own name: whoever sent the link is connected with them now. */
+          let named = false;
           let taken = 0;
           const how = new Map(want.map((id) => [id, seatProof(seed, s, g, me.id, id)]));
           activating = true;
@@ -13923,6 +13960,7 @@ export async function perform(
               }
               const same = !!pub && sameName(pub.value, claimNameOf(seed, s, me));
               if (pub && !(same && how.get(e.id))) {
+                named ||= same && e.id === link.id;
                 // Someone else's name, or theirs with nothing to prove it: an admin checks it first (claimSeat's rule), a few a day.
                 if ((nameVerified(s, e.id) && !same) || claimsToday(s, me.id, nowMs) >= SEAT_CLAIM_DAILY_MAX) {
                   taken++;
@@ -13942,7 +13980,7 @@ export async function perform(
             activating = false;
             provenFirst = null;
           }
-          if (!claimed && !waits) throw new ActionError("None of these seats can be yours now. Another member holds them.");
+          if (!claimed && !waits && !named) throw new ActionError("None of these seats can be yours now. Another member holds them.");
           // The ones they unticked: left on file as they were, and never offered to them again.
           for (const id of all) if (skip.has(pubId(id)) && publicName(g.engagements.get(id), s)) sayNotMine(id);
           // The invite bonus: only someone who joined Merlin now (a joined account, not paid an invite bonus before). It is paid
@@ -13962,9 +14000,10 @@ export async function perform(
           let first: string | null = null;
           const firsts: string[] = [];
           const opened: string[] = [];
-          // Only once a seat is theirs: whoever invited the person on it never meets someone who only shares the name.
-          for (const inv of claimed ? inviters : []) {
-            const c = connectInvite(s, seed, g, me, inv.engId, inv.by, now);
+          // Before a seat is proven theirs, only with whoever sent this link: the others invited the person on it, and never meet
+          // someone who only shares the name. That conversation is about no seat until then.
+          for (const inv of claimed ? inviters : named ? inviters.filter((i) => i.by === via?.id) : []) {
+            const c = connectInvite(s, seed, g, me, claimed ? inv.engId : link.id, inv.by, now, claimed > 0);
             if (c?.conversationId && !first) first = c.conversationId;
             if (c?.conversationId) opened.push(c.conversationId);
             if (c) firsts.push(c.inviter);
@@ -16080,7 +16119,7 @@ export async function announceJoin(inviteeId: string): Promise<JoinNews | null> 
       j.skip = "gone";
       return null;
     }
-    if ((s.seatInvites ?? []).some((x) => x.by === j.by && x.claimedBy === inviteeId)) {
+    if ((s.seatInvites ?? []).some((x) => x.by === j.by && (x.claimedBy === inviteeId || x.joinedBy === inviteeId))) {
       j.skip = "connect";
       return null;
     }

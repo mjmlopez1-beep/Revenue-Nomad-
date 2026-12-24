@@ -257,6 +257,48 @@ async function main() {
   await T.mutate((s) => void delete s.ownEmails![KEYS.noa]);
   check("the mark stops when the address on file goes", (await t.seatNameForJoin(token("e_noa_1"), mark)) === null);
 
+  console.log("\nA member's copy of the link: connected at once, the seat waits");
+  for (const way of ["activate", "claim"] as const) {
+    await reset();
+    await T.mutate((s) => {
+      s.conversations = []; s.pipeline = {}; s.inviteJoins = [];
+      s.seatInvites = [{ by: "m_view", engagementId: "e_noa_1", at: ago(DAY) }, { by: "m_admin", engagementId: "e_noa_2", at: ago(DAY) }];
+    });
+    const ref = t.inviteCode("m_view");
+    const out = way === "activate" ? await t.activateByToken("tok-j_fake", token("e_noa_1"), { ref }) : await t.claimByToken("tok-j_fake", token("e_noa_1"), undefined, ref);
+    const conv = async () => (await t.loadState()).conversations ?? [];
+    check(`${way}: whoever sent the link is connected with them, and nobody else who invited the person on the seat`, (await conv()).length === 1 && (await conv())[0].a === "m_view" && (await conv())[0].b === "j_fake" && !(await holder("e_noa_1")), { out: out.message, conv: await conv() });
+    check(`${way}: nothing earned for the seat`, !(await t.loadState()).ledger.some((l) => l.memberId === "j_fake" || l.memberId === "m_view"), (await t.loadState()).ledger);
+    for (let i = 0; i < 40 && !mail.some((m) => m.to === "vic@member.example"); i++) await settle();
+    const told = mail.filter((m) => m.to === "vic@member.example").map((m) => m.text.replace(/https?:\S+/g, "")).join(" ");
+    const M = await import("../lib/messages");
+    const recNow = async (id: string) => { const [sd, st] = [await t.loadSeed(), await t.loadState()]; return M.conversationRec(sd, st, T.memberIndex(sd, st).byId.get(id)!, st.conversations![0]); };
+    const rec = await recNow("m_view");
+    check(`${way}: the email says they joined, with no seat and no company`, /Noa joined Merlin through your invite/.test(told) && !/claimed|seat|Alderbrook|CFO/i.test(told), told);
+    check(`${way}: the inviter's conversation says no more than that either`, !rec.about.companyId && !rec.about.engagementId && !rec.about.company && !rec.about.seat && !rec.about.years && rec.with.first === "Noa" && !/Alderbrook|CFO/.test(JSON.stringify(rec)), rec);
+    if (way === "claim") {
+      const again = await t.claimByToken("tok-j_fake", token("e_noa_1"), undefined, ref);
+      check("the link again: still one conversation, the seat still waits", again.waiting && (await conv()).length === 1, again);
+      continue;
+    }
+    await M.performMessage("tok-view", { type: "message.send", conversationId: (await conv())[0].id, text: "Good to meet you" } as never, "https://post.example.com");
+    check("writing to them logs no note to a seat holder in the pipeline", !(await t.loadState()).pipeline?.m_view?.entries?.length, (await t.loadState()).pipeline);
+    await t.perform("tok-admin", { type: "names", op: "approve", engagementId: NOA[0], memberId: pub("j_fake") });
+    const now = await recNow("m_view");
+    check("an admin agrees: the seat is theirs, and the same conversation is about it now", (await holder("e_noa_1"))?.memberId === "j_fake" && (await conv()).length === 1 && now.about.engagementId === NOA[0], now.about);
+    check("the invite counts as claimed only now", (await t.loadState()).seatInvites!.find((x) => x.by === "m_view")?.claimedBy === "j_fake");
+    await t.perform("tok-admin", { type: "names", op: "undo", engagementId: NOA[0], memberId: pub("j_fake") });
+    check("undone: they stay connected, about no seat", (await conv()).length === 1 && !(await recNow("m_view")).about.companyId);
+  }
+  await reset();
+  await T.mutate((s) => { s.conversations = []; s.seatInvites = [{ by: "m_view", engagementId: "e_noa_1", at: ago(DAY) }]; });
+  {
+    const ref = t.inviteCode("m_view");
+    await t.claimByToken("tok-j_other", token("e_noa_1"), undefined, ref);
+    check("under another name: no conversation until an admin agrees", !(await t.loadState()).conversations?.length);
+    await T.mutate((s) => { s.conversations = []; s.seatInvites = []; });
+  }
+
   console.log("\nSet-up from a profile link");
   {
     // The review lists what is on file (audit.ts), so a name alone is asked there with the same card, and the seats join the list once proven.

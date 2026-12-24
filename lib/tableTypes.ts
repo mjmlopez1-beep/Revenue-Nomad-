@@ -1003,7 +1003,7 @@ export interface ConversationRec {
   /**
    * partners: started from Referral partners, about no seat (`about` has empty ids). invite: opened
    * by itself when a seat holder claimed their seat through the other member's invite (Invite to
-   * connect); `started` is the inviter. Left out on a conversation about a seat a member unlocked.
+   * connect); `started` is the inviter, and `about` is empty until the seat is proven to be theirs. Left out on a conversation about a seat a member unlocked.
    */
   kind?: "partners" | "invite" | "team" | "pod";
   /** A team's shared thread (kind team): the team's id, for its space on Peers. */
