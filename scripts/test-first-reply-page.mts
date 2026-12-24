@@ -370,6 +370,25 @@ const taps: Record<string, () => Promise<void>> = {
     fault(9, "Reply to Omar opens that reply, the note first", n.title === "Reply to Omar" && n.noteFirst && n.note.length > 40, [n.title, n.noteFirst, n.note.slice(0, 200)]);
     await y.ctx.close();
   },
+  /** A follow-up from the plan: its note first, and "They replied" is on its sheet too. */
+  async followUp() {
+    for (const w of [PHONE, COMPUTER]) {
+      const x = await open("LONG", w);
+      await x.p.locator("[data-plan-go=follow]").first().click();
+      await x.p.waitForSelector("#fu-body", { timeout: 20_000 });
+      const n = (await sheet(x.p))!;
+      fault(11, `${w}: a follow-up shows its note first too`, n.title === "Follow up with Marisol" && n.noteFirst && n.shows >= 200 && n.note.length > 40 && n.wide <= 0, [n.title, n.noteFirst, n.shows, n.wide, n.note.slice(0, 200)]);
+      await shot(x.p, "5b-follow-up", false);
+      await x.p.click("[data-other-ways]");
+      await x.p.click("[data-they-replied]");
+      const v = await until(x.p, (q) => q.state === "ask");
+      fault(3, `${w}: "They replied" is behind Other ways on a follow-up, and asks if they want to talk`, v.head === "Does Marisol want to talk?", [v.state, v.head]);
+      await undo(x.p);
+      const back = await until(x.p, (q) => q.state === "waiting");
+      fault(7, `${w}: Undo: Marisol waits again`, back.head === "3 notes sent. Follow up with two people." && back.rows.length === 3, [back.head, back.rows]);
+      await x.ctx.close();
+    }
+  },
   /** Someone else there wrote. */
   async other() {
     const x = await open("SEEN", PHONE);
