@@ -137,6 +137,6 @@ function main([what, a, b, ...more]) {
     const all = new Set(allSuites());
     return writeFileSync(TIMES, `${JSON.stringify(Object.fromEntries(Object.entries(t).filter(([k]) => all.has(k)).sort(([x], [y]) => (x < y ? -1 : 1))), null, 0).replace(/,"/g, ',\n"')}\n`);
   }
-  throw new Error("usage: ci-shards.mjs names <i>/<n> [flag-sensitive] | lane <k>/<n> "<suites>" | plan <n> [flag-sensitive] | verify <n> <dir> [flag-sensitive] | times <summary.json>");
+  throw new Error('usage: ci-shards.mjs names <i>/<n> [flag-sensitive] | lane <k>/<n> "<suites>" | plan <n> [flag-sensitive] | verify <n> <dir> [flag-sensitive] | times <summary.json>');
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
