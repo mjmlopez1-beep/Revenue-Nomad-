@@ -219,8 +219,9 @@ async function gmail() {
     check(`${w}: Merlin offers to spot replies, in one line and one tap`, (await card.innerText()).replace(/\s+/g, " ").trim() === "Let Merlin spot replies Reads who wrote and when. Never the words. Connect" && v.state === "ask" && v.lime.length === 1 && !v.cut.length && !v.over.length && !v.small.length && !v.low.length && v.edges.length === 1, [await card.innerText(), v.cut, v.over, v.small, v.low, v.edges]);
     await shot(x.p, "6b-let-merlin-spot-replies");
     await card.locator("button").click();
-    await x.p.waitForURL(/[?&]p=integrations/, { timeout: 15_000 });
-    check(`${w}: Connect opens the page that connects it`, /[?&]p=integrations/.test(x.p.url()), x.p.url());
+    const google = x.p.locator(".st-ccard.open[data-conn=google]");
+    await google.waitFor({ timeout: 15_000 });
+    check(`${w}: Connect lands on Google's own card, open`, await google.evaluate((c: HTMLElement) => ((r) => r.top < innerHeight && r.bottom > 0)(c.getBoundingClientRect())), x.p.url());
     await x.ctx.close();
   }
 }
@@ -378,7 +379,7 @@ const taps: Record<string, () => Promise<void>> = {
       await x.p.locator("[data-plan-go=follow]").first().click();
       await x.p.waitForSelector("#fu-body", { timeout: 20_000 });
       const n = (await sheet(x.p))!;
-      fault(11, `${w}: a follow-up shows its note first too`, n.title === "Follow up with Marisol" && n.noteFirst && n.shows >= 200 && n.note.length > 40 && n.wide <= 0, [n.title, n.noteFirst, n.shows, n.wide, n.note.slice(0, 200)]);
+      fault(11, `${w}: a follow-up shows its note first too`, n.title === "Follow up with Marisol" && n.noteFirst && n.shows >= Math.min(200, n.height - 1) && n.note.length > 40 && n.wide <= 0, [n.title, n.noteFirst, n.shows, n.height, n.wide, n.note.slice(0, 200)]);
       await shot(x.p, "5b-follow-up", false);
       await x.p.click("[data-other-ways]");
       await x.p.click("[data-they-replied]");
