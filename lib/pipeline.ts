@@ -56,6 +56,7 @@
  * (the server and the app both load it). Ids are made by the caller.
  */
 import { localDay } from "./localDay";
+import { dealNext, nextAt, sendsNow, waitsOnMember, type NextFacts } from "./dealNext";
 
 /* ---------- stages and channels ---------- */
 
@@ -1432,7 +1433,9 @@ export interface FollowUpItem {
   stageDays: number;
   follow: number;
   /** An intro ask waiting on the person asked: when they were asked, and when they wrote back on Merlin. */
-  ask?: { at: string; repliedAt?: string };
+  ask?: { at: string; repliedAt?: string; /** The member has written back to them since. */ back?: boolean };
+  /** At Replied, whether they wrote last: false once the member has written back (lib/dealNext.ts waitsOnMember). */
+  waits?: boolean;
 }
 
 /**
@@ -1455,7 +1458,7 @@ export function dueFollowUps(state: { pipeline?: Record<string, PipelineLog> }, 
       // Waiting on an intro: who to nudge is the person asked, not whoever the deal is for.
       const ask = openAsk(log, e);
       const to: PipelineTo = ask ? { ...(ask.introducer.name ? { name: ask.introducer.name } : {}), ...(ask.introducer.role ? { role: ask.introducer.role } : {}), ...(ask.introducer.google ? { google: true } : {}), ...(ask.introducer.memberId ? { memberId: ask.introducer.memberId } : {}) } : e.to;
-      return { entryId: e.id, companyId: e.companyId, stage: e.stage, channel: e.channel, to, ...(ask ? { ask: { at: ask.askedAt, ...(ask.repliedAt ? { repliedAt: ask.repliedAt } : {}) } } : {}), sentAt, stageAt, due: e.due!, days: daysBetween(sentAt, nowMs), stageDays: daysBetween(stageAt, nowMs), follow: e.follow };
+      return { entryId: e.id, companyId: e.companyId, stage: e.stage, channel: e.channel, to, ...(ask ? { ask: { at: ask.askedAt, ...(ask.repliedAt ? { repliedAt: ask.repliedAt } : {}) } } : {}), sentAt, stageAt, due: e.due!, days: daysBetween(sentAt, nowMs), stageDays: daysBetween(stageAt, nowMs), follow: e.follow, ...(e.stage === "replied" ? { waits: waitsOnMember(e, e.lastOut) } : {}) };
     })
     .sort((a, b) => a.due.localeCompare(b.due) || a.sentAt.localeCompare(b.sentAt));
 }
@@ -1485,53 +1488,38 @@ const ago = (n: number) => (n === 0 ? "today" : n === 1 ? "yesterday" : `${n} da
  * A follow-up in words: "Follow up with the CEO at Larkfield Robotics" and "Sent 3 days ago by
  * email." `company`: its name as the member may see it, else null ("a company in your pipeline").
  */
-export function followUpWords(f: Pick<FollowUpItem, "stage" | "channel" | "to" | "days" | "stageDays" | "follow" | "ask">, company: string | null, names: "all" | "merlin" = "all"): { title: string; line: string } {
+export function followUpWords(f: Pick<FollowUpItem, "stage" | "channel" | "to" | "days" | "stageDays" | "follow" | "ask" | "waits"> & { /** The deal's own proposal or contract, when the reader has it. */ paper?: NextFacts["paper"] }, company: string | null, names: "all" | "merlin" = "all"): { title: string; line: string } {
   const who = whoWords(f.to, f.channel, names);
-  const at = company ?? "a company in your pipeline";
-  // Nobody known by name or role: "Follow up at nTop", never "Follow up with them at nTop".
-  const withWho = who === "them" ? "" : ` with ${who}`;
   const followed = f.follow ? ` You followed up ${f.follow === 1 ? "once" : `${f.follow} times`}.` : "";
-  if (f.ask) {
-    // Outside the member's own screens only a fellow member is named.
-    const asked = who === "them" || who === "your intro" || (names === "merlin" && !f.to.memberId) ? "the person you asked" : who;
-    return f.ask.repliedAt ? { title: `Read what ${asked} wrote about ${at}`, line: `You asked for an intro ${ago(f.days)}. They wrote back.` } : { title: `Nudge ${asked} about your intro at ${at}`, line: `You asked ${ago(f.days)}.${followed}` };
-  }
-  switch (f.stage) {
-    case "replied":
-      return { title: `Book a meeting${withWho} at ${at}`, line: `They replied ${ago(f.stageDays)}.` };
-    case "meeting":
-      return { title: `Send ${at} a proposal`, line: `You met ${ago(f.stageDays)}.` };
-    case "proposal":
-      return { title: `Check in on your proposal to ${at}`, line: `Sent ${ago(f.stageDays)}.${followed}` };
+  // Outside the member's own screens only a fellow member is named.
+  const asked = who === "them" || who === "your intro" || (names === "merlin" && !f.to.memberId) ? "the person you asked" : who;
+  // The deal's one next step, as every page says it (lib/dealNext.ts). Nobody known by name or role: "Follow up at nTop", never "Follow up with them at nTop".
+  const facts: NextFacts = { stage: f.stage, who: who === "them" ? null : who, waits: f.waits !== false, paper: f.paper ?? null, sends: sendsNow(), intro: f.ask ? { by: asked, state: !f.ask.repliedAt ? "asked" : f.ask.back ? "back" : "answered" } : null };
+  const title = nextAt(facts, company ?? "a company in your pipeline");
+  switch (dealNext(facts).key) {
+    case "answer":
+      return { title, line: `You asked for an intro ${ago(f.days)}. They wrote back.` };
+    case "nudge":
+      return { title, line: `You asked ${ago(f.days)}.${followed}` };
+    case "sign":
+      return { title, line: "They signed. Your signature is next." };
     default:
-      return { title: `Follow up${withWho} at ${at}`, line: `Sent ${ago(f.days)} ${CHANNEL_HOW[f.channel]}.${followed}` };
+      return { title, line: f.stage === "replied" ? `They replied ${ago(f.stageDays)}.` : f.stage === "meeting" ? `You met ${ago(f.stageDays)}.` : f.stage === "proposal" ? `Sent ${ago(f.stageDays)}.${followed}` : `Sent ${ago(f.days)} ${CHANNEL_HOW[f.channel]}.${followed}` };
   }
 }
 
-/** The next step on an entry, in a few words ("Follow up Nov 24", "Book a meeting", "Add it as your seat"), or null when there is none. */
-export function nextStep(e: Pick<PipelineEntry, "stage" | "due" | "seatId"> & Partial<Pick<PipelineEntry, "route">>, nowMs: number, ask?: Pick<IntroRecord, "repliedAt"> | null): string | null {
-  // An intro asked for and not made yet (the words name nobody: the connector reads them too).
-  if (ask && (e.stage === "sent" || e.stage === "reach")) return ask.repliedAt ? "Read what your introducer wrote" : e.due && e.due > dayOf(nowMs) ? `Nudge your introducer ${shortDay(e.due)}` : "Nudge your introducer";
-  // A route chosen and not acted on yet (it waits at Target): its first step (the words name nobody, so the connector can read them too).
-  if (e.route && e.stage === "reach") return "Take the first step of your route";
+/**
+ * The next step on an entry, in a few words ("Follow up Nov 24", "Book a meeting", "Add it as your seat"), or null when there
+ * is none: the one step every page says (lib/dealNext.ts), with its day and nobody named (the connector reads it too).
+ */
+export function nextStep(e: Pick<PipelineEntry, "stage" | "due" | "seatId"> & Partial<Pick<PipelineEntry, "route">>, nowMs: number, ask?: (Pick<IntroRecord, "repliedAt"> & { back?: boolean }) | null, paper: NextFacts["paper"] = null): string | null {
+  const n = dealNext({ stage: e.stage, route: !!e.route, seat: !!e.seatId, waits: true, paper, sends: sendsNow(), intro: ask ? { by: "them", state: !ask.repliedAt ? "asked" : ask.back ? "back" : "answered" } : null });
   const today = dayOf(nowMs);
-  const when = e.due ? (e.due < today ? "overdue" : e.due === today ? "today" : shortDay(e.due)) : null;
-  switch (e.stage) {
-    case "reach":
-      return "Write your note";
-    case "sent":
-      return when ? (when === "overdue" ? "Follow up, overdue" : `Follow up ${when}`) : "Wait to hear back";
-    case "replied":
-      return "Book a meeting";
-    case "meeting":
-      return "Send a proposal";
-    case "proposal":
-      return when ? (when === "overdue" ? "Check in, overdue" : `Check in ${when}`) : "Hear back";
-    case "won":
-      return e.seatId ? null : "Add it as your seat";
-    default:
-      return null;
-  }
+  const when = !e.due ? "" : e.due < today ? ", overdue" : e.due === today ? " today" : ` ${shortDay(e.due)}`;
+  if (n.key === "nudge") return e.due && e.due > today ? `${n.plain}${when}` : n.plain;
+  if (n.key === "follow") return when ? `${n.plain}${when}` : e.stage === "sent" ? "Wait to hear back" : n.plain;
+  if (n.key === "check") return when ? `${n.plain}${when}` : "Hear back";
+  return n.plain;
 }
 
 const SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -1706,6 +1694,8 @@ export interface PipelineRec {
   how: string | null;
   due: string | null;
   follow: number;
+  /** At Replied: they wrote last, and the member has not written back since (lib/dealNext.ts waitsOnMember). */
+  waits?: boolean;
   next: string | null;
   /** One-tap corrections that make sense now. */
   fix: ("notReply" | "notMeeting" | "notWon" | "lost" | "notnow" | "reopen" | "remove")[];
@@ -1719,7 +1709,7 @@ export interface PipelineRec {
   /** The member's seat it became (public id). */
   seat?: string;
   /** The intro it came through: who made it, and its status. */
-  intro?: { id: string; by: string; status: IntroStatus; /** The introducer is a fellow member (named outside the member's own screens too). */ member?: boolean; /** When they were asked, when they wrote back on Merlin, and the conversation. */ askedAt?: string; repliedAt?: string; conversation?: string; /** They made it, and the member hasn't written since. */ yes?: true };
+  intro?: { id: string; by: string; status: IntroStatus; /** The introducer is a fellow member (named outside the member's own screens too). */ member?: boolean; /** When they were asked, when they wrote back on Merlin, and the conversation. */ askedAt?: string; repliedAt?: string; /** The member wrote back to them since. */ back?: true; conversation?: string; /** They made it, and the member hasn't written since. */ yes?: true };
   /** A company a peer referred: who referred it ("Referred to you by Ana"). */
   lead?: { id: string; by: string };
   /** A team at this company (lib/peers.ts): "Teamed with Ana". */
@@ -1782,8 +1772,9 @@ export interface IntroRec {
   conversation?: string;
   /** The day Merlin reminds the member to nudge them, while the ask waits at Target (side asked). */
   nudge?: string;
-  /** When the introducer wrote back on Merlin. */
+  /** When the introducer wrote back on Merlin, and whether the member has written back to them since. */
   repliedAt?: string;
+  back?: true;
   /** The deal it led to was won. */
   won?: boolean;
   /** The asker's pipeline entry (side asked only). */

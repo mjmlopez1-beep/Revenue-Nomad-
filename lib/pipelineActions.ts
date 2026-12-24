@@ -19,6 +19,8 @@
 import { randomBytes } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import * as P from "./pipeline";
+import { waitsOnMember } from "./dealNext";
+import type { AskAnswer } from "./company/record";
 import type { Action, ActionResult } from "./tableTypes";
 import type { StoredProposal } from "./proposals/types";
 import type { StoredDocument } from "./documents/types";
@@ -288,6 +290,63 @@ export function papersFor(s: State, memberId: string, nowMs: number): Map<string
   return new Map([...out].map(([k, v]) => [k, v.rec]));
 }
 
+/* ---------- who answered an ask ---------- */
+
+const introWhoOf = (seed: Seed, s: State, me: Member, i: P.IntroRecord) => (i.introducer.memberId ? T.memberNameById(seed, s, i.introducer.memberId, me.id) : i.introducer.name || (i.introducer.role ? `the ${i.introducer.role}` : "Someone you know"));
+const nameKey = (n: string) => n.toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Who wrote back, from the member's own conversations only: the conversation the ask was logged in, else the one with the
+ * member of that very name (an ask sent from a note carries the name alone). A message is an answer, never read as a yes.
+ */
+export function askAnswers(seed: Seed, s: State, memberId: string, intros: readonly Pick<P.IntroRec, "id" | "side" | "status" | "askedAt" | "who" | "conversation">[]): Map<string, AskAnswer> {
+  const out = new Map<string, AskAnswer>();
+  const open = intros.filter((i) => i.side === "asked" && i.status === "asked");
+  if (!open.length) return out;
+  const idx = T.memberIndex(seed, s);
+  const convs = (s.conversations ?? []).filter((c) => (c.a === memberId || c.b === memberId) && !(s.blocks?.[memberId] ?? []).includes(c.a === memberId ? c.b : c.a));
+  for (const i of open) {
+    let best: AskAnswer | null = null;
+    for (const c of convs) {
+      const other = c.a === memberId ? c.b : c.a;
+      if (i.conversation ? c.id !== i.conversation : nameKey(idx.byId.get(other)?.name ?? "") !== nameKey(i.who)) continue;
+      const said = c.messages.filter((m) => m.by === other && m.at > i.askedAt).pop();
+      if (said && (!best || said.at > best.at)) best = { at: said.at, conversation: c.id, waiting: !c.messages.some((m) => m.by === memberId && m.at > said.at) };
+    }
+    if (best) out.set(i.id, best);
+  }
+  return out;
+}
+
+/** An open ask's answer: when they last wrote back, the conversation, and whether the member has answered them since. */
+type Answered = { at: string; conversation?: string; back: boolean };
+/**
+ * The answers to the member's open asks, by intro: read once here, so the deal, Intros, the company's page and the emails can
+ * never tell a member two things. From their conversations, else as Merlin saw it come in; a follow-up they marked since counts
+ * as theirs.
+ */
+function answersOf(seed: Seed, s: State, me: Member, log: P.PipelineLog): Map<string, Answered> {
+  const out = new Map<string, Answered>();
+  const open = log.intros.filter((i) => i.status === "asked");
+  if (!open.length) return out;
+  const said = askAnswers(seed, s, me.id, open.map((i) => ({ id: i.id, side: "asked" as const, status: i.status, askedAt: i.askedAt, who: introWhoOf(seed, s, me, i), ...(i.conversationId ? { conversation: i.conversationId } : {}) })));
+  const byIntro = new Map(log.entries.filter((e) => e.introId).map((e) => [e.introId!, e]));
+  for (const i of open) {
+    const a = said.get(i.id);
+    const at = a && !(i.repliedAt && i.repliedAt > a.at) ? a.at : i.repliedAt;
+    if (!at) continue;
+    const e = byIntro.get(i.id);
+    const conversation = i.conversationId ?? a?.conversation;
+    out.set(i.id, { at, ...(conversation ? { conversation } : {}), back: (!!a && !a.waiting) || (!!e && e.follow > 0 && e.lastOut > at) });
+  }
+  return out;
+}
+/** The same on a row of the view. */
+const answered = (i: P.IntroRecord, a: Answered | undefined): Pick<P.IntroRec, "repliedAt" | "back" | "conversation"> => ((at, c) => ({ ...(at ? { repliedAt: at } : {}), ...(a?.back ? { back: true as const } : {}), ...(c ? { conversation: c } : {}) }))(a?.at ?? i.repliedAt, a?.conversation ?? i.conversationId);
+
+/** A follow-up due on an ask, with its answer as above. */
+const askSaid = (f: P.FollowUpItem, a: Answered | undefined): P.FollowUpItem => (f.ask && a ? { ...f, ask: { at: f.ask.at, repliedAt: a.at, ...(a.back ? { back: true } : {}) } } : f);
+
 /** The member's pipeline as they see it. Public ids only; another member's entries never. */
 export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.now()): P.PipelineView {
   const g = T.graph(seed, s);
@@ -304,7 +363,9 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
   }
   const gmail = gmailSees(s, me);
   const papers = papersFor(s, me.id, nowMs);
-  const introWho = (i: P.IntroRecord) => (i.introducer.memberId ? T.memberNameById(seed, s, i.introducer.memberId, me.id) : i.introducer.name || (i.introducer.role ? `the ${i.introducer.role}` : "Someone you know"));
+  const paperFact = (companyId: string) => ((p) => (p ? { kind: p.kind, mine: p.tone === "you" } : null))(papers.get(companyId));
+  const introWho = (i: P.IntroRecord) => introWhoOf(seed, s, me, i);
+  const answers = answersOf(seed, s, me, log);
   for (const e of log.entries) {
     if (!g.companies.has(e.companyId)) continue;
     const toName = e.to.memberId ? (idx.byId.has(e.to.memberId) ? T.memberNameById(seed, s, e.to.memberId, me.id) : e.to.name ?? null) : e.to.name ?? null;
@@ -318,6 +379,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
     const ask = !P.openAsk(log, e) && !P.saidYes(e, e.introId ? introById.get(e.introId) : null) && P.askReply(e, gmail, nowMs);
     if (e.stage !== "won") fix.push("remove");
     const intro = e.introId ? introById.get(e.introId) : undefined;
+    const said = intro ? answers.get(intro.id) : undefined;
     view.entries.push({
       id: e.id,
       company: T.pubId(e.companyId),
@@ -333,7 +395,8 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       how: P.viaLine(e.via[e.stage], e.stage === "quiet" ? e.lastOut : e.dates[e.stage]),
       due: P.isOpen(e.stage) ? e.due : null,
       follow: e.follow,
-      next: ask ? P.askWords(e.channel) : P.nextStep(e, nowMs, P.openAsk(log, e)),
+      ...(e.stage === "replied" ? { waits: waitsOnMember(e, e.lastOut) } : {}),
+      next: ask ? P.askWords(e.channel) : P.nextStep(e, nowMs, P.openAsk(log, e) ? { repliedAt: said?.at, back: said?.back } : null, paperFact(e.companyId)),
       fix,
       ...(ask ? { ask: true } : {}),
       ...(P.isOpen(e.stage) && P.lateHidden(e) ? { lateOff: true as const } : {}),
@@ -341,7 +404,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       log: e.log.slice(-30),
       ...(e.won ? { won: { ...e.won, monthly: P.monthlyValue(e.won) } } : {}),
       ...(e.seatId ? { seat: T.pubId(e.seatId) } : {}),
-      ...(intro ? { intro: { id: intro.id, by: introWho(intro), status: intro.status, ...(intro.introducer.memberId ? { member: true } : {}), askedAt: intro.askedAt, ...(intro.repliedAt ? { repliedAt: intro.repliedAt } : {}), ...(intro.conversationId ? { conversation: intro.conversationId } : {}), ...(P.saidYes(e, intro) ? { yes: true as const } : {}) } } : {}),
+      ...(intro ? { intro: { id: intro.id, by: introWho(intro), status: intro.status, ...(intro.introducer.memberId ? { member: true } : {}), askedAt: intro.askedAt, ...answered(intro, said), ...(P.saidYes(e, intro) ? { yes: true as const } : {}) } } : {}),
       ...(e.lead ? { lead: { id: e.lead.passId, by: T.memberNameById(seed, s, e.lead.by, me.id) } } : {}),
       ...(teamAt.has(e.companyId) ? { team: teamAt.get(e.companyId)! } : {}),
       ...(e.route ? { route: true } : {}),
@@ -358,11 +421,13 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
     if (P.isOpen(e.stage) && e.value) (view.openMonthly += e.value.amount), view.valued++;
   }
   view.entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  for (const f of P.dueFollowUps(s, me.id, nowMs)) {
-    if (!g.companies.has(f.companyId)) continue;
+  const introAt = new Map(log.entries.map((e) => [e.id, e.introId]));
+  for (const x of P.dueFollowUps(s, me.id, nowMs)) {
+    if (!g.companies.has(x.companyId)) continue;
+    const f = askSaid(x, answers.get(introAt.get(x.entryId) ?? ""));
     const toName = f.to.memberId ? (idx.byId.has(f.to.memberId) ? T.memberNameById(seed, s, f.to.memberId, me.id) : f.to.name ?? null) : f.to.name ?? null;
     const to = { ...f.to, name: toName };
-    const words = P.followUpWords({ ...f, to }, nameOf(f.companyId), "all");
+    const words = P.followUpWords({ ...f, to, paper: paperFact(f.companyId) }, nameOf(f.companyId), "all");
     view.due.push({ id: f.entryId, company: T.pubId(f.companyId), name: nameOf(f.companyId), stage: f.stage, channel: f.channel, who: P.whoWords(to, f.channel, "all"), title: words.title, line: words.line, sentAt: f.sentAt, due: f.due, days: f.days, follow: f.follow });
   }
   // Intros this member asked for, then the ones other members asked of them.
@@ -380,8 +445,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       ...(i.madeAt ? { madeAt: i.madeAt } : {}),
       ...(i.madeAt && i.markedBy === "introducer" ? { byThem: true as const } : {}),
       ...(i.declinedAt ? { declinedAt: i.declinedAt } : {}),
-      ...(i.conversationId ? { conversation: i.conversationId } : {}),
-      ...(i.repliedAt ? { repliedAt: i.repliedAt } : {}),
+      ...answered(i, answers.get(i.id)),
       ...((e) => (i.status === "asked" && (e?.stage === "sent" || e?.stage === "reach") && e.introId === i.id && e.due ? { nudge: e.due } : {}))(log.entries.find((x) => x.id === i.entryId)),
       ...(wonEntry.has(i.id) ? { won: true } : {}),
       ...(i.entryId ? { entry: i.entryId } : {}),
@@ -475,10 +539,16 @@ export function followUpsOf(seed: Seed, s: State, me: Member, nowMs: number, nam
   const nameOf = nameFor(seed, s, me);
   const items = P.dueFollowUps(s, me.id, nowMs, { signals: signalsFor(seed, s, me), replies: repliesFor(s, me.id), peers: peersFor(s, me.id), gmail: gmailSees(s, me) });
   const idx = T.memberIndex(seed, s);
-  return items.map((x) => {
+  const papers = papersFor(s, me.id, nowMs);
+  const log = s.pipeline?.[me.id] ?? P.emptyPipeline();
+  const answers = answersOf(seed, s, me, log);
+  const introAt = new Map(log.entries.map((e) => [e.id, e.introId]));
+  return items.map((y) => {
+    const x = askSaid(y, answers.get(introAt.get(y.entryId) ?? ""));
     const f = x.ask && x.to.memberId && idx.byId.has(x.to.memberId) ? { ...x, to: { ...x.to, name: T.memberNameById(seed, s, x.to.memberId, me.id) } } : x;
     const company = !named || named(f.companyId) ? nameOf(f.companyId) : null;
-    return { ...f, company, companyPub: T.pubId(f.companyId), ...P.followUpWords(f, company, names) };
+    const p = papers.get(f.companyId);
+    return { ...f, company, companyPub: T.pubId(f.companyId), ...P.followUpWords({ ...f, paper: p ? { kind: p.kind, mine: p.tone === "you" } : null }, company, names) };
   });
 }
 

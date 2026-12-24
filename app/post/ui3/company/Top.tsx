@@ -27,6 +27,7 @@ import { PersonBtn } from "../PersonCard";
 import { NextStepSheet } from "../NextStep";
 import { UnlockCoButton } from "../UnlockCoButton";
 import { CompanyNoteSheet } from "../CompanyPeople";
+import { openDealPaper } from "../dealPaper";
 import { chainOf, sectionId, stagesOf, topOf } from "./pageModel";
 import type { RadarRow } from "@/lib/radar/types";
 
@@ -113,6 +114,8 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
       case "nudge":
       case "follow":
         return setFollow(true);
+      case "sign":
+        return deal?.paper ? openDealPaper(c, deal.paper) : c.openPage("pipeline");
       case "terms":
         return setWon(true);
       case "reopen":
