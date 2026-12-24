@@ -193,7 +193,7 @@ import type { ClaimPilotState } from "./claimMail";
 // Your three moves today, and the voice its notes are written in: each member's own (lib/moves.ts, lib/voice.ts).
 import { SNOOZE_DAYS, emptyMoveLog, logMove, movesHidden, movesThisMonth, type MoveLog } from "./moves";
 // Your pipeline (lib/pipeline.ts): each member's own deals, moved by what Merlin sees. A move's note used opens its entry.
-import { OPEN_STAGES, askIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, openEntry, pickedToday, pipelineHidden, shortDay, type PipelineLog } from "./pipeline";
+import { OPEN_STAGES, askIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, openEntry, pickedToday, pipe2On, pipelineHidden, shortDay, type PipelineLog } from "./pipeline";
 import { VoiceProblem, cleanVoice, type VoiceProfile } from "./voice";
 // Your private notes on a company (the company page): each member's own (lib/companyNotes.ts).
 import { forgetMergeMember, mergeDupesOn, mergeDuplicateCompanies, type CompanyMergeRecord } from "./companyMerge";
@@ -9003,7 +9003,7 @@ export async function moveState(
   // "the seat may be open again" about their own seat reads as Merlin not knowing them (features audit F14).
   // A lead the member passed to a peer is the peer's now (unless the peer declined it): never a move of the member's (audit d1).
   const passed = (s.peers?.passes ?? []).filter((q) => q.by === me.id && q.status !== "declined").map((q) => q.companyId);
-  const hidden = new Set([...movesHidden(log, nowMs), ...pipelineHidden(s.pipeline?.[me.id], nowMs), ...memberOwnCompanyIds(seed, s, me.id), ...passed]);
+  const hidden = new Set([...movesHidden(log, nowMs), ...pipelineHidden(s.pipeline?.[me.id], nowMs, localDay(nowMs, tz)), ...memberOwnCompanyIds(seed, s, me.id), ...passed]);
   return { hidden: new Set([...hidden].map((id) => pubId(id))), month: movesThisMonth(log, nowMs), crystal: crystalOf(s, me.id, nowMs), free: freeMoveOf(s, me.id, nowMs), picked: new Set(pickedToday(s.pipeline?.[me.id], nowMs, tz).map((e) => pubId(e.companyId))), done: new Set(doneIds.map(([id]) => pubId(id))), doneToday: new Set(doneIds.filter(([, at]) => localDay(Date.parse(at), tz) === localDay(nowMs, tz)).map(([id]) => pubId(id))) };
 }
 
@@ -11148,6 +11148,8 @@ export async function perform(
 ): Promise<ActionResult & { spent?: number }> {
   // Looking as a member, an admin has a member's rights: their own actions refuse here, and the rest go by a member's rules (asPlain).
   if (opts.asMember && ADMIN_ACTIONS.has(String(a?.type)) && isAdmin(await memberForToken(token))) throw new AdminOnlyError(AS_MEMBER_SAY);
+  // The new Pipeline (RN_PIPE2) saves nothing while an admin looks as a member: a deal's calls, people and prices are theirs, and a look is only a look.
+  if (opts.asMember && pipe2On() && String(a?.type).startsWith("pipeline.") && isAdmin(await memberForToken(token))) throw new AdminOnlyError(AS_MEMBER_SAY);
   if (a?.type === "scanNow") {
     if (opts.dryRun) throw new ActionError(UNKNOWN_ACTION);
     if (!isAdmin(await memberForToken(token))) throw new AdminOnlyError("Only admins can start a scan.");

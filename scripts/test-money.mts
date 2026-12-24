@@ -128,6 +128,11 @@ eq("  and Merlin knows when they next can", nextOptOut(early, TODAY), { by: "202
 eq("  committed only to the end of January", committedTo(early, TODAY), "2027-01-31");
 const earlyRenewal = client("A", { cents: $(7000), start: "2026-09-01", until: "2027-02-28", then: "renews", notice: 30, early: 30 });
 eq("  a renewed term they can leave early is no more locked than the first", row(earlyRenewal, "2027-01-30", "2027-01", 6), { committed: "7 7 0 0 0 0", stays: "0 0 7 7 7 7" });
+const later3 = client("A", { cents: $(9000), start: "2027-01-01", until: "2027-12-31", then: "monthly", notice: 30, early: 30, earlyFrom: "2027-04-01" });
+eq("leaving early only after the first three months: those three, and the month that notice covers, are committed", row(later3, "2027-01-04", "2027-01", 6), { committed: "9 9 9 9 0 0", stays: "0 0 0 0 9 9" });
+eq("  the first day they can give notice is the last day to drop May", [nextOptOut(later3, "2027-01-04"), committedTo(later3, "2027-01-04")], [{ by: "2027-04-01", from: "2027-05-01" }, "2027-04-30"]);
+eq("  on April 2 May is committed too, and June can still be dropped", row(later3, "2027-04-02", "2027-04", 4), { committed: "9 9 0 0", stays: "0 0 9 9" });
+eq("  a renewed term keeps the same way out", row(client("A", { cents: $(7000), start: "2026-09-01", until: "2027-02-28", then: "renews", notice: 30, early: 30, earlyFrom: "2026-12-01" }), "2027-01-30", "2027-01", 6), { committed: "7 7 0 0 0 0", stays: "0 0 7 7 7 7" });
 const gone = { ...client("A", { cents: $(5000), until: "2027-06-30", then: "monthly", notice: 30 }), leaving: "2027-02-28" };
 eq("a client who gave notice pays to their last day and no further", row(gone, TODAY, "2027-01", 4), { committed: "5 5 0 0", stays: "0 0 0 0" });
 eq("  and has nothing left to opt out of", [nextOptOut(gone, TODAY), committedTo(gone, TODAY)], [null, "2027-02-28"]);

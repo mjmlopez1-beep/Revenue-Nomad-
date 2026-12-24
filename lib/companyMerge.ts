@@ -151,6 +151,29 @@ const joinNotes = (a: { at: string; text: string }[] = [], b: { at: string; text
   const seen = new Set<string>();
   return [...a, ...b].filter((x) => (seen.has(`${x.at}|${x.text}`) ? false : (seen.add(`${x.at}|${x.text}`), true))).sort(byAt);
 };
+type Person = { id: string; name: string } & Record<string, unknown>;
+const lowName = (v: unknown) => String(v ?? "").trim().toLowerCase();
+/** The people on both deals (RN_PIPE2), each once by name, with the other deal's main person among them. Deals without a list keep none. */
+function joinPeople(keep: Deal, other: Deal): Person[] {
+  const [a, b] = [(keep.people ?? []) as Person[], (other.people ?? []) as Person[]];
+  if (!a.length && !b.length) return [];
+  const to = (other.to ?? {}) as { name?: string | null; role?: string | null; decides?: boolean; google?: boolean };
+  const main: Person[] = to.name ? [{ id: other.id, name: to.name, ...(to.role ? { role: to.role } : {}), ...(to.decides ? { decides: true } : {}), ...(to.google ? { google: true } : {}) }] : [];
+  const seen = new Set([lowName((keep.to as { name?: string | null } | undefined)?.name)]);
+  return [...a, ...main, ...b].filter((p) => (seen.has(lowName(p.name)) ? false : (seen.add(lowName(p.name)), true)));
+}
+/** Whether something only the other deal has belongs on the one that stays: what goes with a stage goes only where that stage is, and a deal has one price. */
+function handsOver(k: string, keep: Deal): boolean {
+  if (k === "markUndo") return false;
+  if (k === "lostWhy" || k === "backOn" || k === "never") return keep.stage === "lost" || keep.stage === "notnow";
+  if (k === "saidYes" || k === "moved" || k === "onTrack") return keep.stage === "proposal";
+  if (k === "meet") return keep.stage === "meeting" || keep.stage === "proposal";
+  if (k === "remind") return keep.stage !== "lost" && keep.stage !== "notnow" && keep.stage !== "quiet";
+  if (k === "once") return keep.value === undefined;
+  if (k === "value") return keep.once === undefined;
+  return true;
+}
+
 /**
  * A member with a deal at both copies has two deals at one company once the copy names the
  * survivor: one deal stays, the one furthest along (the latest touched on a tie), with every note
@@ -169,13 +192,17 @@ function joinDeals(s: MergeState, to: string, n: MergeCounts): Map<string, strin
     for (const other of at.slice(1)) {
       keep.notes = joinNotes(keep.notes, other.notes);
       keep.log = joinNotes(keep.log, other.log);
+      const people = joinPeople(keep, other);
+      if (people.length) keep.people = people;
+      const calls = [...((keep.calls ?? []) as { id: string; at: string }[]), ...((other.calls ?? []) as { id: string; at: string }[])];
+      if (calls.length) keep.calls = calls.filter((x, i) => calls.findIndex((y) => y.id === x.id) === i).sort(byAt);
       const dates = { ...(keep.dates ?? {}) };
       for (const [st, d] of Object.entries(other.dates ?? {})) if (!dates[st] || d < dates[st]) dates[st] = d;
       keep.dates = dates;
       keep.via = { ...(other.via ?? {}), ...(keep.via ?? {}) };
       keep.follow = Math.max(keep.follow ?? 0, other.follow ?? 0);
       if (other.createdAt && (!keep.createdAt || other.createdAt < keep.createdAt)) keep.createdAt = other.createdAt;
-      for (const [k, v] of Object.entries(other)) if (!(k in keep) && v !== undefined) keep[k] = v;
+      for (const [k, v] of Object.entries(other)) if (!(k in keep) && v !== undefined && handsOver(k, keep)) keep[k] = v;
       swap.set(other.id, keep.id);
       n.deals++;
     }
