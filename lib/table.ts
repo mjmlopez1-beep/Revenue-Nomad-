@@ -16659,8 +16659,26 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
   };
   const due = graphDue();
   for (const x of (Array.isArray(found?.screenedOut) ? found.screenedOut : []).slice(0, 10_000)) if ((typeof x?.url === "string" && keyOfLink(x.url), due())) await breathe();
-  for (const x of (Array.isArray(found?.roles) ? found.roles : []).slice(0, SCAN_MAX_ROLES))
-    for (const u of [x?.url, ...(Array.isArray(x?.urls) ? x.urls.slice(0, 8) : [])]) if ((cleanUrl(u), due())) await breathe();
+  // What each listing says by itself, whatever is on file.
+  const read = (raw: ScanCollectResult["roles"][number]) => {
+    const company = squeeze(raw?.company, 80);
+    const title = squeeze(raw?.title, 120);
+    // Compared by key. A name or a title with no letter or digit has an empty key, which would match every other one.
+    const coKey = keyOfCompany(company);
+    const titleKey = textKey(title);
+    if (company.length < 2 || title.length < 2 || !coKey || !titleKey || company.toLowerCase() === HIDDEN_COMPANY.toLowerCase() || placeholderName(company)) return null;
+    /** Every link this role was listed under (the same role on two boards, see dedupeRoles), the shown one first. */
+    const links = keepLinks([raw.url, ...(Array.isArray(raw.urls) ? raw.urls.slice(0, 8) : [])].map(cleanUrl));
+    // A board's link to a host many companies share (a LinkedIn page) names no company by its host.
+    const domain = siteKey(raw.domain) === hostOf(raw.domain) ? hostOf(raw.domain) : null;
+    return { raw, company, title, coKey, titleKey, links, linkKeys: links.map(urlKey), domain, firm: companyFirm(company), fn: scanFunction(title, raw.function), keeps: keepsNonGtm(title, typeof raw.function === "string" ? raw.function : null) };
+  };
+  const listings: NonNullable<ReturnType<typeof read>>[] = [];
+  for (const raw of (Array.isArray(found?.roles) ? found.roles : []).slice(0, SCAN_MAX_ROLES)) {
+    const x = read(raw);
+    if (x) listings.push(x);
+    if (due()) await breathe();
+  }
   const res = await mutate((s, seed): ScanApplyResult => {
     const now = iso(nowIso, new Date().toISOString());
     const nowMs = Date.parse(now);
@@ -16711,34 +16729,23 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     const claimed = (engId: string) => selfHeld(s, engId) && trusted(s.values[fkey(engId, "operator")].memberId!);
 
     const seen = new Set<string>();
-    for (const raw of (Array.isArray(found?.roles) ? found.roles : []).slice(0, SCAN_MAX_ROLES)) {
-      const company = squeeze(raw?.company, 80);
-      const title = squeeze(raw?.title, 120);
-      // Compared by key. A name or a title with no letter or digit has an empty key, which would match every other one.
-      const coKey = keyOfCompany(company);
-      const titleKey = textKey(title);
-      if (company.length < 2 || title.length < 2 || !coKey || !titleKey || company.toLowerCase() === HIDDEN_COMPANY.toLowerCase() || placeholderName(company)) continue;
-      /** Every link this role was listed under (the same role on two boards, see dedupeRoles), the shown one first. */
-      const links = keepLinks([raw.url, ...(Array.isArray(raw.urls) ? raw.urls.slice(0, 8) : [])].map(cleanUrl));
+    for (const { raw, company, title, coKey, titleKey, links, linkKeys: keys, domain, firm, fn, keeps } of listings) {
       let url = links[0] ?? "";
       const source = squeeze(raw.source, 60) || "scan";
       const key = squeeze(raw.key, 200) || `${coKey}:${titleKey}`;
-      // A board's link to a host many companies share (a LinkedIn page) names no company by its host.
-      const domain = siteKey(raw.domain) === hostOf(raw.domain) ? hostOf(raw.domain) : null;
       let co = (domain ? byHost(domain) : undefined) ?? byName(coKey);
       // A fractional firm, agency or marketplace posting a role is not a client (lib/firms.ts). The scan keeps the listing
       // under the poster with its kind (lib/oppKind.ts posterOf reads the same lists): it is never counted as a company
       // hiring, and counts as demand only when the posting names a client engagement.
-      if (companyFirm(company)) res.firms = (res.firms ?? 0) + 1;
+      if (firm) res.firms = (res.firms ?? 0) + 1;
       // The link to show: the company's own site or ATS before a board that copied it.
       const site = domain ?? (co ? hostOf(live(co, s, "website")) : null);
       url = bestPosting(links, site) ?? url;
 
       // The same posting: by its key, by any of its links, or the same title on a followed role at that company:
       // the same once arrangement words and tails are set aside (sameRoleTitle), in the same function, an open one first.
-      let k = roles[key] ? key : links.map((u) => keyOfUrl.get(urlKey(u))).find(Boolean);
+      let k = roles[key] ? key : keys.map((u) => keyOfUrl.get(u)).find(Boolean);
       if (!k && co) {
-        const fn = scanFunction(title, raw.function);
         const followed = (engsAt.get(co.id) ?? []).filter((e) => keyOfEng.has(e.id));
         const same =
           followed.find((e) => roleSlug(e) === titleKey) ??
@@ -16794,7 +16801,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       }
 
       // New to us. Outside GTM, only Director and above (lib/seniority.ts): a role below that is left out.
-      if (!keepsNonGtm(title, typeof raw.function === "string" ? raw.function : null)) {
+      if (!keeps) {
         res.belowBar = (res.belowBar ?? 0) + 1;
         continue;
       }
@@ -16834,7 +16841,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         if (clean) put(eng.id, field, clean);
       };
       fill("role", title);
-      fill("function", scanFunction(title, raw.function));
+      fill("function", fn);
       fill("type", raw.type && ENGAGEMENT_TYPES.includes(raw.type) ? raw.type : /\binterim\b/i.test(title) ? "Interim" : /\bfractional\b/i.test(title) ? "Fractional" : null);
       if (adopted) put(eng.id, "status", "Open role");
       else fill("status", "Open role");

@@ -59,6 +59,8 @@ const began = JSON.stringify(new Date().toISOString());
 const T = await import("../lib/table");
 const S = await import("../lib/slow");
 const { collectOpenRoles } = await import("../lib/scan/collect");
+// Loaded after a scan's save: here each file is read and compiled as it loads, half a second a built server never spends.
+await Promise.all([import("../lib/notify/events"), import("../lib/radar")]);
 const I = T.tableInternals;
 await T.loadState();
 await T.loadSeed();
