@@ -9,7 +9,8 @@
  *  2. a fix to another member's fact is a member's fix: the fact stays as it was for everyone else;
  *  3. what unlocks cost, and what the table opens, is what a member on that very plan gets;
  *  4. their own unlocks, follows and saves still work, on their own account, and touch no one else's;
- *  5. in the normal admin view all of it works as before.
+ *  5. in the normal admin view all of it works as before;
+ *  6. what Hiring now as a member works out is never their own pages' answer: their own Ways in and Warm paths open every company after it.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -212,6 +213,39 @@ async function main() {
   check("admin view: another member's account closes", closed.status === 200 && !!(await state()).closures?.["m_mem_none"], closed);
   const back = await acc({ op: "restore", memberId: pub("m_mem_none") }, false);
   check("admin view: and comes back", back.status === 200 && !(await state()).closures?.["m_mem_none"], back);
+
+  /* 6. their own ways in, before and after Hiring now as a member */
+  const paths = await import("../lib/paths");
+  const ways = await import("../lib/paths/ways");
+  const hiringRoute = await import("../app/api/hiring/route");
+  // The same file of thirty connections for the admin and the member on Free: people Merlin has no record of, at companies locked on that plan.
+  const file = Array.from({ length: 30 }, (_, i) => ({ f: "Conn", l: `Ownmade${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${"abcd"[Math.floor(i / 26)]}`, c: NAME(i), p: ["CEO", "VP Sales", "CFO"][i % 3], d: ago(100).slice(0, 10), u: `conn-own-${i}` }));
+  await mutate((x) => void ((x as unknown as { paths: unknown }).paths = Object.fromEntries(["m_adm_free", "m_mem_free"].map((id) => [id, { linkedin: { at: ago(5), skipped: 0, rows: file } }]))));
+  const get = async (k: string, at: string, as: boolean) => (await hiringRoute.GET(new NextRequest(`${BASE}${at}`, { headers: { "x-forwarded-for": "203.0.113.77", cookie: `rn_table=${k}${as ? "; rn_as_member=1" : ""}` } }) as never)).json();
+  const seen = async (k: string, as: boolean) => {
+    const page = (await get(k, "/api/hiring?n=50", as)) as { rows: { co: { id: string }; warm: number }[] };
+    const role = (await get(k, `/api/hiring?company=${pub("c_t1")}`, as)) as { ways: { n: number; rows: unknown[] } };
+    return { rows: page.rows.length, warm: page.rows.filter((r) => r.warm > 0).map((r) => r.co.id).sort(), role: [role.ways.n, role.ways.rows.length] };
+  };
+  const mineNow = async () => {
+    const p = (await paths.pathsView(own)) as { counts: object; lockedWays: number };
+    const w = (await ways.warmView(own)) as { rows: { name: string | null }[]; lockedWays: number };
+    return { "ways in": Object.keys(p.counts).length, held: p.lockedWays, companies: w.rows.length, named: w.rows.filter((r) => r.name).length, "held on Warm paths": w.lockedWays };
+  };
+  const like = await seen(tok("mem", "free"), false);
+  const asOne = await seen(own, true);
+  const first = await mineNow();
+  check("Hiring now as a member reads the ways in of every company on it", like.rows > 5 && asOne.rows === like.rows && asOne.warm.length > 5 && asOne.role[0] > 0, [asOne, like]);
+  check("then their own Ways in and Warm paths are theirs: every company named, nothing held back", first["ways in"] > 25 && !first.held && first.companies > 25 && first.named === first.companies && !first["held on Warm paths"], first);
+  // Another member's save: what is carried on to the newer state is still theirs.
+  await mutate((x) => void (x.follows = { ...x.follows, m_mem_trial: ["c_t9"] }));
+  check("  and so they stay after another member's save", JSON.stringify(await mineNow()) === JSON.stringify(first), first);
+  // The other way round: their own pages read first, on a state nobody has asked about.
+  await put(7, "m_mem_trial");
+  const again = await mineNow();
+  await seen(own, true);
+  check("their own pages first, then Hiring now as a member, then their own again: the same", JSON.stringify(again) === JSON.stringify(first) && JSON.stringify(await mineNow()) === JSON.stringify(first), again);
+  check("the check can tell: their own view of Hiring now opens more", JSON.stringify((await seen(own, false)).role) !== JSON.stringify(like.role), like.role);
 }
 
 main()
