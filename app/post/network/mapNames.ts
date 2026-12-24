@@ -81,3 +81,7 @@ export function mapNames(marks: readonly NameMark[], picked: string | null, widt
   }
   return out;
 }
+
+/** On the line along the bottom, a word gives way to the picked company's own ("Warm intro") where the two would touch. */
+export const givesWay = (at: number, words: string, pill: { at: number; words: string } | null, width: number): boolean =>
+  !!pill && (Math.abs(pill.at - at) / 100) * width < (words.length * 6.4 + pill.words.length * 6.8 + 16) / 2 + 4;

@@ -509,6 +509,11 @@ async function main() {
     // The best company often stands at the right edge, with others just left of it: its name goes under, leaning in.
     const edge = N.mapNames([{ id: "a", name: "Dunmere Freight", x: 93, y: 62.7 }, { id: "b", x: 81.1, y: 67.3 }, { id: "c", x: 77.3, y: 60.8 }, { id: "d", x: 71.3, y: 65.5 }], "a", 624).get("a")!;
     check("a picked company at the map's right edge has its whole name on the map", edge.side === "under" && edge.dx < 0, edge);
+    const warm = { at: 90, words: "Warm intro" };
+    check(
+      "a word along the bottom gives way to the picked company's own only where they would touch",
+      N.givesWay(73, "Good path to Warm intro", warm, 624) && !N.givesWay(29, "Long shot", warm, 624) && !N.givesWay(73, "Good path", warm, 1100) && N.givesWay(6.5, "No route", { at: 10, words: "No way in yet" }, 624) && !N.givesWay(73, "Good path to Warm intro", null, 624),
+    );
     const page = read("app/post/network/WarmPaths.tsx");
     const css = read("app/post/network/warm.css");
     check("the name on the map is the name alone: the way in is on the line below and in the list", /<span className=\{cx\("wp-mlab", named\.get\(r\.id\)!\.side, on && "on"\)\} style=\{[^>]*\} aria-hidden>\s*\{nameOf\(r\)\}\s*<\/span>/.test(page));

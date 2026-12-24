@@ -60,7 +60,7 @@ import { usePaths } from "./usePaths";
 import { openWay, suggestPost, useSuggest, useWarm, useWayIn, wayPost } from "./useWays";
 import { EXAMPLE_ROWS, exampleRoute } from "./warmExamples";
 import { KnownMoves } from "./KnownMoves";
-import { mapNames } from "./mapNames";
+import { givesWay, mapNames } from "./mapNames";
 import { openSettings } from "../settings/at";
 import { SendLaunch, SendPromise, draftKey, useSendOn } from "../send/Send";
 import "../workbench/workbench.css";
@@ -530,6 +530,8 @@ function MapCard({
     cur?.id ?? null,
     wide,
   );
+  // The picked company's own way in, on the line along the bottom.
+  const pill = cur && cur.onMap ? { at: Math.max(10, Math.min(90, cur.x)), words: cur.way === null ? "No way in yet" : estText(cur) } : null;
   const lines = ex ? { fit: { words: "3 or more of your ideal client's criteria match" }, way: { words: "Warm intro" } } : v.lines;
   const warmest: RouteType | null = ex ? "Warm intro" : v.warmestType ?? v.warmestWay ?? null;
   return (
@@ -624,12 +626,16 @@ function MapCard({
             })}
           </div>
           <div className="wp-xaxis" aria-hidden>
-            <span style={{ left: "6.5%" }}>No route</span>
-            <span style={{ left: "29%" }}>{sideBands(rows, false, "Colder")}</span>
-            <span style={{ left: "73%" }}>{sideBands(rows, true, "Warmer")}</span>
-            {cur && cur.onMap && (
-              <span className="wp-cross-pill" style={{ left: `${Math.max(10, Math.min(90, cur.x))}%` }}>
-                {cur.way === null ? "No way in yet" : estText(cur)}
+            {([[6.5, "No route"], [29, sideBands(rows, false, "Colder")], [73, sideBands(rows, true, "Warmer")]] as [number, string][]).map(([at, words]) =>
+              givesWay(at, words, pill, wide) ? null : (
+                <span key={at} style={{ left: `${at}%` }}>
+                  {words}
+                </span>
+              ),
+            )}
+            {pill && (
+              <span className="wp-cross-pill" style={{ left: `${pill.at}%` }}>
+                {pill.words}
               </span>
             )}
           </div>
