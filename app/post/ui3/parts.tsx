@@ -17,7 +17,7 @@ import { Ic, type IconName } from "./icons";
 import { fitCountWords } from "@/lib/idealClient";
 import { Avatar } from "../../ui/Avatar";
 import type { Pic } from "@/lib/avatar";
-import { FITS_IDEAL, FIT_FOOT, NOT_IN_FIT, NOT_ON_FILE, fitCls, relCls, type RelBand } from "./model";
+import { FITS_IDEAL, FIT_FOOT, NOT_ON_FILE, fitCls, relCls, type RelBand } from "./model";
 
 export const ownClick = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
@@ -213,7 +213,7 @@ export function FitRing({ fit, lg, am, inside, cap = !lg }: { fit: FitLike; lg?:
                   <Ic n={t.on ? "check" : t.unknown ? "plus" : "x"} />
                   <span>
                     <b>{t.label}</b>
-                    <small>{t.unknown ? (practice ? `${NOT_ON_FILE}. ${NOT_IN_FIT}` : NOT_ON_FILE) : t.value}</small>
+                    <small>{t.unknown ? NOT_ON_FILE : t.value}</small>
                   </span>
                 </li>
               ))}

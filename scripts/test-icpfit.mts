@@ -202,7 +202,7 @@ async function main() {
     check("the tooltip says a fact not on file is not matched yet, never a miss, and that it is not a chance of winning", /not on file is not matched yet, never a miss/i.test(u3.FIT_TIP) && /not a chance of winning/.test(u3.FIT_TIP));
     // Changed (Dec 24, 2026): the box a member opens from the figure said a missing fact "is left out" while the figure counted it.
     const box = readFileSync("app/post/ui3/parts.tsx", "utf8");
-    check("the fit box says the same as the figure: a fact not on file is not matched yet, never left out", u3.FIT_FOOT.includes("A fact not on file is not matched yet.") && /className="m-fitpop-f">\{practice \? FIT_FOOT :/.test(box) && /`\$\{NOT_ON_FILE\}\. \$\{NOT_IN_FIT\}`/.test(box) && !/left out/.test(box));
+    check("the fit box says the same as the figure, once: a fact not on file is not matched yet, never left out", u3.FIT_FOOT.includes("A fact not on file is not matched yet.") && /className="m-fitpop-f">\{practice \? FIT_FOOT :/.test(box) && /<small>\{t\.unknown \? NOT_ON_FILE : t\.value\}<\/small>/.test(box) && !/left out/.test(box));
     check("...and with an ideal client but no fact on file it never asks the member to set one", /const noIcp = practice && !of && f\.asked === 0;/.test(box) && /noIcp \? NO_FIT_SAY :/.test(box) && /"nothing on file to compare yet"/.test(box));
   }
 
