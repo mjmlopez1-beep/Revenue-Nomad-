@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
+    # Not on agent-try-*: only the suites a builder asks for run there (try.yml).
+    branches: ["**", "!agent-try-**"]
   pull_request:
 
 permissions:
