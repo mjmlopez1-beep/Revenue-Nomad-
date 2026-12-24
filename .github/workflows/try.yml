@@ -20,7 +20,7 @@ jobs:
   try:
     name: try (${{ matrix.job }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -68,8 +68,13 @@ jobs:
           ONLY_SUITES: ${{ steps.mine.outputs.suites }}
           ONLY_WHY: not asked for in this job
           PROD_DEFAULTS: "${{ contains(github.event.head_commit.message, 'Flags: production') && '1' || '' }}"
-          CI_OUT: ${{ runner.temp }}/ci-out
-        run: bash scripts/test-ci.sh
+        run: |
+          rc=0
+          for r in 1 2 3; do
+            echo "ROUND $r"
+            CI_OUT="$RUNNER_TEMP/ci-out/$r" bash scripts/test-ci.sh || rc=1
+          done
+          exit $rc
       - name: Upload the logs
         if: always()
         uses: actions/upload-artifact@v4
