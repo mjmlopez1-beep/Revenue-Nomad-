@@ -233,7 +233,11 @@ try {
     await row("Juniper Grid").click();
     await sheet(p).waitFor();
     check("the ask is a message on Merlin, already written", /Message on Merlin/.test(await sheet(p).innerText()) && (await sheet(p).locator("textarea").inputValue()).length > 40);
-    check("the sheet has the focus", await p.evaluate(() => !!document.activeElement?.closest(".w2-sheet")));
+    // It takes the focus on the next frame, and the note closed before it must not take it back (up to 10 tries, 150 ms apart).
+    const held = () => p.evaluate(() => !!document.activeElement?.closest(".w2-sheet"));
+    const took = await p.waitForFunction(() => !!document.activeElement?.closest(".w2-sheet"), null, { timeout: 5000 }).then(() => true, () => false);
+    await p.waitForTimeout(1700);
+    check("the sheet has the focus, and keeps it", took && (await held()), [took, await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 160))]);
     for (let i = 0; i < 12; i++) await p.keyboard.press("Tab");
     check("...twelve tabs on, still inside", await p.evaluate(() => !!document.activeElement?.closest(".w2-sheet")));
     await look(p, "note-ask", w);
