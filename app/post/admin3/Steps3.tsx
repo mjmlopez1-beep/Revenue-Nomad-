@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DoneKey, Person, PersonPage } from "@/lib/admin3";
-import { FEATURES, NEXT_WORDS, REASON_WORDS, TIME_COUNTS, cameWords, fixText, placeWords, problemOf, problemWords, stepWords, usesOf, visitWords, type Problem, type Product, type StepRow, type Visit } from "@/lib/steps/words";
+import { FEATURES, NEXT_WORDS, PLAN_STEP_WORDS, REASON_WORDS, TIME_COUNTS, cameWords, fixText, placeWords, problemOf, problemWords, stepWords, usesOf, visitWords, type Problem, type Product, type StepRow, type Visit } from "@/lib/steps/words";
 import { Ic, type IconName } from "../ui3/icons";
 import { Bar, Chev, Face, Faces, Head, Line, PersonRow, Tab, What, asked, plural } from "./Portal3";
 import type { TimeIn } from "@/lib/steps/read";
@@ -378,6 +378,20 @@ export function ProductPage({ by, product: d, set, now, who }: { by: Map<string,
           <Three t={d.time} />
           {d.time.who.length ? <a className="a3-more" href="#/f/time/week">{`See who, this week: ${d.time.who.length}`}</a> : null}
           <What>{TIME_COUNTS}</What>
+        </article>
+      ) : null}
+      {d.plan.length ? (
+        <article className="a3-card" data-a3-plan>
+          <Tab tone="moss">Your first reply</Tab>
+          <h2>{`${plural(d.plan.find((x) => x.step === "reply")?.n ?? 0, "trial member")} got a reply.`}</h2>
+          <ol className="a3-fun a3-lad">
+            {d.plan.map((x) => (
+              <li key={x.step} data-a3-step={x.step}>
+                <Bar label={PLAN_STEP_WORDS[x.step]} n={x.n} of={Math.max(...d.plan.map((y) => y.n))} />
+              </li>
+            ))}
+          </ol>
+          <What>Trial members who reached each step of the plan on Home. The note, follow-up, reply and call come from their pipeline, wherever they marked it.</What>
         </article>
       ) : null}
       {d.problems.length ? (

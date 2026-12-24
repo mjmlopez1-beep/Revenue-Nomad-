@@ -35,6 +35,7 @@ import {
   REFERRAL_BONUS,
 } from "@/lib/tableFields";
 import { FEATURE_NAME } from "@/lib/radar/types";
+import { FREE_EMAILS_SAY } from "@/lib/firstReply";
 import { EARN_WINDOW, PRICE_SAY, CONTACT_SAY, LOW_CREDITS } from "@/lib/priceWords";
 import { IconSearch, Num } from "../../ui/shared";
 import { atTime, plural } from "../hooks";
@@ -626,7 +627,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
               <span className="cnu-kind-c">{factPrice.free ? (me.openAll ? "Free on your plan" : me.proOpens ? "Free to open on your trial" : "Free with the company") : factPrice.tag}</span>
             </span>
             <span className="cnu-kind-s">
-              A name and title, an ended seat&apos;s end date. Rates are on Pro. An email or phone is {CONTACT_SAY}, once the company is open.
+              A name and title, an ended seat&apos;s end date. Rates are on Pro. An email or phone is {CONTACT_SAY}, once the company is open.{me.plan?.freeEmails ? ` ${FREE_EMAILS_SAY}` : ""}
             </span>
           </li>
           <li>

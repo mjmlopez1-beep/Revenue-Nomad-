@@ -3,6 +3,7 @@
  * a fixed word of lib/steps/spec.ts: nothing a member typed, no contact and no company can be in it.
  * No Node imports: the pages, the server and the tests read it as it is.
  */
+import type { PlanStep } from "../firstReply";
 import type { ACTIONS, PLACES, Step } from "./spec";
 
 /** One recorded step, as a page reads it. */
@@ -113,6 +114,7 @@ export function stepWords(r: StepRow): Said & { bad: boolean; good: boolean } {
     case "set_aside": return out("Set a company aside", "hide", { sub: [own(FROM_WORDS, d.from), own(REASON_WORDS, d.reason)].filter(Boolean).join(". ") });
     case "error_shown": return out("Their internet dropped", "info");
     case "plan": return d.stage === "paid" ? out("Paid", "coin", { good: true }) : out(d.stage === "checkout" ? "Went to pay" : "Opened the plans", "coin");
+    case "first_reply": return out(`Your first reply: ${(own(PLAN_STEP_WORDS, d.step) ?? "a step").toLowerCase()}`, "flag", { good: d.step === "reply" || d.step === "call" });
     default: return out("Did something", "info");
   }
 }
@@ -142,6 +144,9 @@ export function visitWords(v: Pick<Visit, "rows" | "app">): string {
   const pages = [...new Set(v.rows.filter((r) => r.name === "page").map((r) => placeWords(r.place)))].filter(Boolean);
   return pages.length ? `Looked at ${list(pages.slice(0, 3))}.` : `${real[0].w.title}.`;
 }
+
+/** Your first reply's steps, for admins. */
+export const PLAN_STEP_WORDS: Record<PlanStep, string> = { shown: "Saw the plan", note: "Opened a note", sent: "Sent a note", follow: "Followed up", reply: "Got a reply", call: "Booked a call" };
 
 /* ---------- features ---------- */
 
@@ -199,6 +204,8 @@ export interface Product {
   features: { key: string; found: string[]; tried: string[]; again: string[] }[];
   opened: { place: string; who: string[] }[];
   problems: { key: string; who: string[]; times: number; back: string | null }[];
+  /** Your first reply: how many people reached each step, in order. Empty until someone has seen it. */
+  plan: { step: PlanStep; n: number }[];
   aside: { reason: string; n: number }[];
   trust: { key: "report_fact" | "fix_fact"; who: string[] }[];
   fixed: { key: string; at: string }[];

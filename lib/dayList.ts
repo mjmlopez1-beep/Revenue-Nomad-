@@ -22,7 +22,7 @@ import { buildMove, moveFacts } from "./moves";
 import { radarView } from "./radar";
 import { companiesIn, sigAgeDays, type RadarDayCount } from "./radar/types";
 import { committedVersion, loadSeed, loadState, memberByToken, zoneOf } from "./table";
-import type { Me } from "./tableTypes";
+import type { CompanyRec, Me } from "./tableTypes";
 import { pipelineViewFor } from "./pipelineActions";
 import { FOLLOW_UP_BUSINESS_DAYS, LINE, dayOf, isOpen, monthlyValue, shortDay, wonActive, type PipelineEntry, type PipelineRec, type PipelineView, type Stage } from "./pipeline";
 import { businessDaysSince, dealMoves } from "./dealMoves";
@@ -36,6 +36,8 @@ import { movesIn as caseReads } from "./caseShare/store";
 import { moveHead, moveLine } from "./caseShare/types";
 import { soonFor } from "./soon";
 import { isLate, nextOf } from "../app/post/pipeline/model";
+import { FREE_EMAILS, PLAN_POOL, firstReply, reachedSteps, type PlanStep, firstReplyOn, planPicks, type ReplyPlan } from "./firstReply";
+import { freeEmails, planTrial } from "./firstReplyServer";
 import { AWAY_DAYS, TARGETS_SHOWN, addedWords, type DayAway, type DayCo, type DayDeal, type DayFollow, type DayPick, type DayPipeline, type DayTarget, type HomeDay } from "./dayTypes";
 
 /** Ways in are worked out for the targets shown and a few behind them, so the next one is ready when one is written to. */
@@ -82,7 +84,8 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   const pipe = await pipelineViewFor(token, nowMs);
   if (!pipe) return null;
   lap("pipeline");
-  const mv = await movesFor(token, { nowMs, tz });
+  const plan = firstReplyOn() ? await planFor(token, nowMs) : null;
+  const mv = await movesFor(token, { nowMs, tz, ...(plan ? { pool: PLAN_POOL } : {}) });
   if (!mv) return null;
   lap("picks");
   const week = mv.radar.ready ? await radarView(token, null, new Date(nowMs).toISOString(), "7d") : null;
@@ -127,6 +130,12 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
     ...(pipe.entries.some((e) => !LINE.includes(e.stage)) ? { closed: true as const } : {}),
   };
   lap("lists");
+  if (plan) {
+    tellReached(m.id, reachedSteps(pipe.entries, plan.from), nowMs);
+    const reply = await replyOf(token, mv, { plan, pipe, raw, answers, off: new Set(Object.keys(log?.off ?? {})), today, tz, nowMs, freeUsed: freeEmails(s.ledger, m.id).length });
+    if (reply) day.reply = reply;
+    lap("first reply");
+  }
   return day;
 }
 
@@ -139,6 +148,51 @@ export function awayOf(pipe: Pick<PipelineView, "entries">, days: readonly Radar
   // The same count as "new in Crystal Ball" since a visit (lib/today.ts).
   const companies = companiesIn(days, (d) => d >= iso.slice(0, 10));
   return { days: Math.floor((nowMs - at) / 86_400_000), replies: n("replied"), meetings: n("meeting"), companies };
+}
+
+/* ---------- your first reply (lib/firstReply.ts) ---------- */
+
+/** The plan's steps the pipeline shows, told once a member a day (whether it may be stored is asked at each telling): a fixed label alone. Nobody waits for it. */
+const told = new Map<string, Set<PlanStep>>();
+function tellReached(id: string, steps: PlanStep[], nowMs: number): void {
+  const member = `${dayOf(nowMs)}|${id}`;
+  const had = told.get(member) ?? new Set<PlanStep>();
+  const fresh = steps.filter((x) => !had.has(x));
+  if (!fresh.length) return;
+  if (told.size > 20_000) told.clear();
+  told.set(member, new Set([...had, ...fresh]));
+  void import("./steps/store").then((m) => fresh.forEach((step) => m.noteStep(id, { name: "first_reply", data: { step } })), () => undefined);
+}
+async function planFor(token: string, nowMs: number) {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const m = memberByToken(seed, token, s);
+  return m ? planTrial(s, m.id, nowMs) : null;
+}
+const named = (v: string) => v.toLowerCase().replace(/\s+/g, " ").trim();
+/** The person the note goes to, when their email is on file and still locked for the member. */
+function lockedEmailOf(rec: CompanyRec | undefined, name: string | null): string | null {
+  if (!rec || rec.hidden || !name) return null;
+  const all = [...rec.people, ...rec.engagements.flatMap((e) => e.people)];
+  return all.find((p) => p.cells.name?.s === "value" && named(p.cells.name.v) === named(name) && p.cells.email?.s === "locked")?.id ?? null;
+}
+async function replyOf(token: string, mv: MovesAnswer, x: { plan: { from: string; ends: string }; pipe: PipelineView; raw: ReadonlyMap<string, PipelineEntry>; answers: ReadonlyMap<string, AskAnswer>; off: ReadonlySet<string>; today: string; tz: string; nowMs: number; freeUsed: number }): Promise<ReplyPlan | null> {
+  const pool = mv.pool ?? [];
+  const recs = new Map(mv.recs.map((c) => [c.id, c] as const));
+  const rows = new Map(pool.map((p) => [p.wire.id, p.wire.row] as const));
+  const ways = await companyRecords(token, pool.map((p) => p.wire.id), { tz: x.tz, nowMs: x.nowMs, pipe: x.pipe, rows });
+  const picks = planPicks(
+    pool.flatMap(({ wire, move }) => {
+      const rec = recs.get(wire.id);
+      return rec ? [{ row: wire.row, rec, open: move.open, kind: move.way.kind, way: ways.get(wire.id)?.wayIn ?? null, warm: !!wire.warm, fn: mv.me.function ?? null, today: x.today }] : [];
+    }),
+    mv.me.proOpens ? mv.me.proOpens.left : Infinity,
+  );
+  const p = firstReply({ nowMs: x.nowMs, today: x.today, tz: x.tz, trial: x.plan, pipe: x.pipe, raw: x.raw, answers: x.answers, off: x.off, picks });
+  if (!p) return null;
+  // Whose email opens free: the ones the plan shows now, and no others (lib/table.ts "unlock" asks for this very list).
+  const left = Math.max(0, FREE_EMAILS - x.freeUsed);
+  const people = left ? picks.filter((k) => p.picks.some((q) => q.co.id === k.co.id)).flatMap((k) => lockedEmailOf(recs.get(k.co.id), k.to) ?? []) : [];
+  return { ...p, picks: p.picks.map(({ co, head, sub, why, open }) => ({ co, head, sub, why, open })), free: { left, people } };
 }
 
 /* ---------- 1. the picks ---------- */

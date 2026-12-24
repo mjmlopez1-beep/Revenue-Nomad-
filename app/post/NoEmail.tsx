@@ -15,7 +15,7 @@
  *
  * Copy the note stays beside it on every page that shows this. Nothing is sent from here.
  */
-import { CONTACT_SAY } from "@/lib/priceWords";
+import { CONTACT_SAY, FREE_SAY } from "@/lib/priceWords";
 import { useState, type ReactNode } from "react";
 import { linkedinSearchLink } from "@/lib/moveNote";
 import { ContactUnlock, useUiMaybe } from "./ui";
@@ -35,7 +35,7 @@ export const noEmailWords = (first: string | null | undefined) => `No email yet 
  * said (the company's ways in, the note's To, this line): never "on file" on one screen and "no email" on the next
  * (fresh-eyes new-cmo-warm-intro-3).
  */
-export const lockedEmailWords = (first: string | null | undefined) => `${first?.trim() ? `${first.trim()}'s` : "Their"} email: ${CONTACT_SAY} to see it.`;
+export const lockedEmailWords = (first: string | null | undefined, free = false) => `${first?.trim() ? `${first.trim()}'s` : "Their"} email: ${free ? FREE_SAY : CONTACT_SAY} to see it.`;
 /** The same beside the button that opens it, which says the price: "Dana's email is on Merlin." */
 export const heldEmailWords = (first: string | null | undefined) => `${first?.trim() ? `${first.trim()}'s` : "Their"} email is on Merlin.`;
 

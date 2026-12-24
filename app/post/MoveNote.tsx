@@ -19,7 +19,7 @@
  * undo. Once it went, the server does what Mark as sent does (`sendAs.effect`), and the page's
  * own follow-on runs (`sendAs.onGmailSent`). Off: the sheet is exactly as before.
  */
-import { CONTACT_SAY } from "@/lib/priceWords";
+import { CONTACT_SAY, FREE_SAY } from "@/lib/priceWords";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDraftedPing } from "./evidence/useDrafted";
 import type { Me } from "@/lib/tableTypes";
@@ -32,6 +32,8 @@ import { webLink } from "@/lib/links";
 import { IconExternal, useToast } from "../ui/shared";
 import { copyText } from "./hooks";
 import { Sheet, useUi } from "./ui";
+import { useFreeEmail } from "./ui3/homeDayStore";
+import { PlanNoteSkip, PlanNoteTop } from "./ui3/planNote";
 import { startSeatMessage, openConversation } from "./Messages";
 import { VoiceLine } from "./Voice";
 import { IntroBlock } from "./network/IntroWhy";
@@ -192,6 +194,8 @@ export function NoteSheet({
   // The ways to get their email when none is on file (recipient.ts useEmailWays): the same answer the button that opened
   // this sheet read (Home's "Find Dana's email"), so the sheet always has what that button promised.
   const ways = useEmailWays(m, facts?.to?.name ?? null);
+  // Your first reply: this email opens free, so the To line says so.
+  const freeEmail = useFreeEmail(ways.locked ? (ways.personId ?? null) : null);
   const clayAt = ways.clayAt;
   const own = useRecipientEmail({ companyId: m.id, name: facts?.to?.name ?? null, personId: m.way.kind === "buyer" ? m.way.personId : m.way.kind === "know" ? m.way.person.record ?? null : ways.personId, clayAt });
   // Someone the member knows: Google connected (the no-email line says it was looked at too).
@@ -406,10 +410,12 @@ export function NoteSheet({
           </p>
             {!tuck && markSent}
           </div>
+          <PlanNoteSkip />
         </div>
       }
     >
       <div className="mn">
+        <PlanNoteTop />
         <div className="mn-why">
           {to ? (
             <div className="mn-who">
@@ -457,7 +463,7 @@ export function NoteSheet({
                   : !to?.email && own && toAddr.trim().toLowerCase() === own.email.toLowerCase()
                     ? RECIPIENT_WORDS[own.from]
                     : !to?.email && buyer?.email === "locked"
-                      ? `${first}'s email is on the record, ${CONTACT_SAY}. Or type an address you have.`
+                      ? `${first}'s email is on the record, ${freeEmail ? FREE_SAY : CONTACT_SAY}. Or type an address you have.`
                       : null
               }
             />
@@ -474,7 +480,7 @@ export function NoteSheet({
               ) : (
                 <span className="mn-v mn-v-none">
                   {buyer?.email === "locked"
-                    ? `${lockedEmailWords(first)} Or copy the note.`
+                    ? `${lockedEmailWords(first, freeEmail)} Or copy the note.`
                     : to
                       ? `No email yet for ${first}.`
                       : facts.kind === "roleCold" || m.open

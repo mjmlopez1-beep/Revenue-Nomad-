@@ -13,6 +13,7 @@ import { CLOSE_PROPOSALS, EXTEND_DAYS, FREE_SAVED_VIEWS, PACK_PROPOSALS, PAUSE_M
 import { CLOSE_ADDS, PLAN_ROWS, PRO_LEAVES_OUT, plansShown, proLeavesOut, rowsShown, rowsSoon } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
 import { EARN_CAP, OPEN_LINE, REFERRAL_BONUS, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
+import { FREE_EMAILS_SAY, firstReplyOn } from "@/lib/firstReply";
 import { SENDER_DUTY } from "@/lib/proposals/types";
 import { ContactLine, LegalShell, TERMS_EFFECTIVE, TERMS_EFFECTIVE_WORDS, TERMS_VERSION, type Part } from "../legal/LegalShell";
 import { EARN_WINDOW, COMPANY_SAY, CONTACT_EARN_SAY, CONTACT_SAY, OTHER_EARN_SAY } from "@/lib/priceWords";
@@ -134,7 +135,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
             )}
           </ul>
           <p className="cl-p">
-            {OPEN_LINE} On every plan, a person&apos;s email or phone number costs {CONTACT_SAY}, once their company is open to you. On Free, opening a company costs {COMPANY_SAY} and shows everything on it but rates, emails and phone numbers. When a trial ends without a paid plan, or a paid plan
+            {OPEN_LINE} On every plan, a person&apos;s email or phone number costs {CONTACT_SAY}, once their company is open to you.{firstReplyOn() ? ` ${FREE_EMAILS_SAY}` : ""} On Free, opening a company costs {COMPANY_SAY} and shows everything on it but rates, emails and phone numbers. When a trial ends without a paid plan, or a paid plan
             ends, the companies it opened lock again, except ones you paid credits for, added to or held a seat at. On Free a company where you know someone on Merlin&apos;s record, or where a
             fractional you are connected with on Merlin worked, is open with no credit while that stays true. Merlin shows the cost before you spend. Credits are a way to use Merlin. They have no cash value,
             and can&apos;t be sold, transferred or exchanged for money. Credits you earned for a fact that turns out not to be true, or that you take back, can be taken back.

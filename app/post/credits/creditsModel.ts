@@ -9,6 +9,7 @@
  * a guess. Workflows (lib/workflows, Beta) write unlock lines that carry the workflow's name
  * (`wf`), or a reason that starts "Workflow": both read as the Workflows kind.
  */
+import { FREE_EMAILS_SAY } from "@/lib/firstReply";
 import { CONFIRM_FIRST, CONFIRM_RULE } from "@/lib/confirmWords";
 import type { LedgerRow, Me } from "@/lib/tableTypes";
 import {
@@ -315,7 +316,7 @@ export function filterLedger<T extends LedgerRow>(
 
 /** The three lines: start, spend to see, earn by adding. From Me and the plan. */
 export function threeLines(
-  me: Pick<Me, "earnCap" | "proOpens" | "crystal"> & Partial<Pick<Me, "openAll">>,
+  me: Pick<Me, "earnCap" | "proOpens" | "crystal"> & Partial<Pick<Me, "openAll" | "plan">>,
   starter: number,
 ): { n: string; t: string; s: string }[] {
   return [
@@ -334,7 +335,7 @@ export function threeLines(
       s: me.openAll
         ? `${PRICE_SAY.pro} ${PRICE_SAY.contact}`
         : me.proOpens
-          ? `${PRICE_SAY.trial} ${PRICE_SAY.contact}`
+          ? `${PRICE_SAY.trial} ${PRICE_SAY.contact}${me.plan?.freeEmails ? ` ${FREE_EMAILS_SAY}` : ""}`
           : `${PRICE_SAY.freeCompany} ${PRICE_SAY.contact}`,
     },
     {
@@ -350,7 +351,7 @@ export function threeLines(
  * member's plan spends on, what adding and confirming earn, and their own daily cap. Numbers from the rules only.
  */
 export function creditRules(
-  me: Pick<Me, "earnCap" | "proOpens" | "crystal"> & Partial<Pick<Me, "openAll">>,
+  me: Pick<Me, "earnCap" | "proOpens" | "crystal"> & Partial<Pick<Me, "openAll" | "plan">>,
 ): { t: string; s: string }[] {
   const [, spend, earn] = threeLines(me, 0);
   return [

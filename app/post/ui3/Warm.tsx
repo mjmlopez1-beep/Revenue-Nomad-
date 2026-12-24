@@ -37,6 +37,7 @@ import { personDraftKey } from "@/lib/personDrafts";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "../personDraftStore";
 import { useApp } from "../shell/pages";
 import { useLayer, useUi } from "../ui";
+import { PlanNoteSkip, PlanNoteTop } from "./planNote";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { freeCompanyNow, planStateWords } from "../display";
 import { useToast } from "../../ui/shared";
@@ -718,6 +719,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
           </div>
         ) : (
         <>
+        <PlanNoteTop />
         <p className="m-eyebrow cobalt">{route.chain}</p>
         <h2 className="m-h2" id="wp-ask-h" tabIndex={-1} style={{ marginTop: 8 }}>
           {step?.title ?? `A note about ${company}`}
@@ -766,6 +768,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
                   Another mail app
                 </a>
               ) : null}
+              <PlanNoteSkip />
               <button type="button" className="m-btn m-btn-ghost" onClick={onClose}>
                 Close
               </button>
