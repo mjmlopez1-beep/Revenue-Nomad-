@@ -214,7 +214,7 @@ const worth = (key, message, job) => {
   const v = new Function("contains", "format", "fromJSON", "github", "matrix", `return ${x}`)((a, b) => a.includes(b), (a, ...b) => a.replace(/\{(\d)\}/g, (_, i) => b[i]), JSON.parse, { event: { head_commit: { message } } }, { job });
   return before || after ? `${before}${v}${after}` : v;
 };
-const planned = (suites, active = "") => spawnSync(process.execPath, ["scripts/try.mjs", "plan", suites], { encoding: "utf8", input: active }).stdout;
+const planned = (suites, going) => spawnSync(process.execPath, ["scripts/try.mjs", "plan", suites, going], { encoding: "utf8" }).stdout;
 const three = `Try chosen suites on GitHub\n\n${planned("*", "Suites: copy\nJobs: 2\nPlaces: 1=1 2=2\n\nPlaces: 1=4\n")}\nCo-Authored-By: someone\n`;
 check("the Try workflow starts as many jobs as its commit says, one when it does not say", [["Jobs: 3\n", 3], ["Jobs: 2\n", 2], ["Jobs: 1\n", 1], ["", 1]].every(([l, k]) => JSON.stringify(worth("job", wish("copy", l), 0)) === JSON.stringify(Array.from({ length: k }, (_, i) => i + 1))) && worth("job", three, 0).length === 3 && /try\.mjs mine "\$\{\{ matrix\.job \}\}\/\$\{\{ strategy\.job-total \}\}" "\$MESSAGE"/.test(tryYml), three);
 check("each job of a try waits in the place its commit gives it: those with the fewest before them", /^Places: 1=3 2=5 3=6$/m.test(three) && JSON.stringify([1, 2, 3].map((j) => worth("group", three, j))) === '["try-place-3","try-place-5","try-place-6"]' && JSON.stringify(placesFor(3, "Places: 1=1 2=2 3=3\nPlaces: 1=4 2=5 3=6\nPlaces: 1=1\n")) === "[2,3,4]", three);

@@ -49,7 +49,8 @@ main() {
     # One at a time from this machine, until GitHub lists the run: two at once would pick the same places in the queue.
     exec 9> "${TMPDIR:-/tmp}/try-suites.lock"
     flock -w 120 9 2> /dev/null
-    plan=$(gh api "$API/workflows/try.yml/runs?per_page=50" --jq '.workflow_runs[] | select(.status != "completed") | .head_commit.message' 2> /dev/null | node scripts/try.mjs plan "$*") || exit 2
+    going=$(gh api "$API/workflows/try.yml/runs?per_page=50" --jq '.workflow_runs[] | select(.status != "completed") | .head_commit.message' 2> /dev/null)
+    plan=$(node scripts/try.mjs plan "$*" "$going") || exit 2
     [ "${PROD_DEFAULTS:-}" != "1" ] || plan+=$'\nFlags: production'
     # The empty commit: HEAD's files, HEAD as its parent, and the lines HEAD's own message ends with.
     sha=$(printf 'Try chosen suites on GitHub\n\n%s\n\n%s\n' "$plan" "$(git log -1 --format='%(trailers:only)')" | git commit-tree 'HEAD^{tree}' -p HEAD) || exit 2

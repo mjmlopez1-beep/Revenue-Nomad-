@@ -3,9 +3,9 @@
  * Chosen suites on GitHub's machines instead of this one: the parts of scripts/try-suites.sh and .github/workflows/try.yml
  * that read and count. How to use it: README, "Checks on GitHub".
  *
- *   node scripts/try.mjs plan "<suites>"            the lines of the commit's message that ask for them: "Suites: a b", how many
+ *   node scripts/try.mjs plan "<suites>" "<going>"  the lines of the commit's message that ask for them: "Suites: a b", how many
  *                                                   jobs share them ("Jobs: 2"), and each job's place in the queue ("Places: 1=4
- *                                                   2=5"). The messages of the tries still going come on its input.
+ *                                                   2=5"). going: the messages of the tries not finished yet
  *   node scripts/try.mjs mine <i>/<n> "<message>"   job i of n's part of the suites a commit's message names
  *   node scripts/try.mjs logs <folder>              the whole log of each failed suite (folder: test-ci.sh's CI_OUT), so it is in the
  *                                                   job's own log: all that a machine with a closed network can read
@@ -159,7 +159,7 @@ function main([what, a, b]) {
   if (what === "plan") {
     const suites = named(a ?? "", allSuites());
     const n = jobsFor(suites, times());
-    const places = placesFor(n, process.stdin.isTTY ? "" : readFileSync(0, "utf8"));
+    const places = placesFor(n, b ?? "");
     return console.log(`Suites: ${suites.join(" ")}\nJobs: ${n}\nPlaces: ${places.map((p, i) => `${i + 1}=${p}`).join(" ")}`);
   }
   if (what === "mine") {
@@ -184,7 +184,7 @@ function main([what, a, b]) {
     process.exitCode = r.code;
     return;
   }
-  throw new Error('usage: try.mjs plan "<suites>" | mine <i>/<n> "<message>" | logs <folder> | report <folder> <keep>');
+  throw new Error('usage: try.mjs plan "<suites>" "<going>" | mine <i>/<n> "<message>" | logs <folder> | report <folder> <keep>');
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))
   try {
