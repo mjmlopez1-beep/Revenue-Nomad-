@@ -129,7 +129,7 @@ export interface Cycle {
 const whole = (n: number | undefined, or: number) => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : or);
 const everyOf = (t: MoneyTerm) => (t.kind === "retainer" ? Math.max(1, whole(t.every, 1)) : 1);
 /** What a cycle that starts on `day` pays each of its months. */
-function payAt(t: MoneyTerm, day: string): { cents: number; sure: number } {
+export function payAt(t: MoneyTerm, day: string): { cents: number; sure: number } {
   if (t.kind === "hourly") {
     const full = Math.round(t.cents * Math.max(0, t.hours ?? 0));
     return { cents: Math.max(full, Math.round(t.cents * Math.max(0, t.minHours ?? 0))), sure: Math.round(t.cents * Math.max(0, t.minHours ?? 0)) };
@@ -139,6 +139,9 @@ function payAt(t: MoneyTerm, day: string): { cents: number; sure: number } {
   const part = Math.round(cents / everyOf(t));
   return { cents: part, sure: part };
 }
+
+/** When it renews, for how many months: as agreed, else as long as the first time, else 12. Never less than a billing cycle. */
+export const renewsFor = (t: MoneyTerm): number => Math.max(everyOf(t), whole(t.renewMonths, 0) || (t.start && t.until ? monthsApart(monthOf(t.start), monthOf(plusDays(t.until, 1))) : 12) || 12);
 
 /** The most cycles one agreement can give between two days: a guard, never a limit anyone meets. */
 const CYCLES_MAX = 400;
@@ -202,7 +205,7 @@ export function cyclesOf(t: MoneyTerm, from: string, to: string): Cycle[] {
     run(after, Math.max(0, firstK(after)), () => true, (start, k) => (k === 0 ? firstOut : plusDays(start, -notice)));
     return out;
   }
-  const long = Math.max(step, whole(t.renewMonths, 0) || (t.start ? monthsApart(monthOf(t.start), monthOf(after)) : 12) || 12);
+  const long = renewsFor(t);
   for (let r = 0; r < CYCLES_MAX; r++) {
     const begins = sameDay(after, r * long);
     if (monthOf(begins) > to) break;
