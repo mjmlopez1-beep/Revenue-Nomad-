@@ -252,6 +252,10 @@ async function main() {
   await act("lee", prove("p_ian", "email", "ian@alder.example"));
   check("Lee confirms it too: Lee earns 1, Jo nothing more", (await credits("lee")) === l0 + 1 && (await credits("jo")) === j0 + 4 && (await bonus("jo", "p_ian.email")).length === 1);
 
+  const gil0 = await credits("gil");
+  const rep = await act("kim", prove("p_dee", "email", "cal@alder.example"));
+  check("Gil's copy of an email Merlin already held earned 0, and its confirmation earns 0 too", rep.ok && (await credits("gil")) === gil0 && (await bonus("gil", "p_dee.email")).length === 0, [rep.m, await credits("gil")]);
+
   await act("jo", fill("p_ian", "phone", "+1 303 555 0188"));
   await act("max", prove("p_ian", "phone", "303 555 0188"));
   check("Max shares a network with Jo: Max's confirmation adds nothing for Jo", (await credits("jo")) === j0 + 7 && (await bonus("jo", "p_ian.phone")).length === 0);

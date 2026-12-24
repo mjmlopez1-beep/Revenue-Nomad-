@@ -435,9 +435,10 @@ export interface LedgerEntry {
    * the member added at a company where their own new seat waits to be confirmed (pendingSeats):
    * it earns 0 until then, and is paid when the seat is confirmed (confirmSeat). plan (company
    * opens): opened in full in the trial (delta 0, State.planOpens holds the open), not counted
-   * toward the day's unlock limit; only TRIAL_OPENS_DAILY bounds those.
+   * toward the day's unlock limit; only TRIAL_OPENS_DAILY bounds those. held (fills): an email or phone
+   * Merlin already held elsewhere, saved for 0, so its confirmation pays its adder nothing either (payContactAdder).
    */
-  why?: "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan" | "wrong" | "fixed";
+  why?: "held" | "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan" | "wrong" | "fixed";
   /**
    * A confirmation's credit taken back because the fact was proven wrong (why "wrong", on the
    * reversal), and on the verify row it took back: `back` marks it so it is never taken twice.
@@ -4606,12 +4607,15 @@ function payContactAdder(s: State, g: Graph, k: string, cur: FieldValue, confirm
   if (isSystem(cur.by) || cur.by === STARTER_BY || sameHands(s, cur.by, confirmer)) return;
   if (s.held.some((h) => h.memberId === cur.by && h.reason === "confirm" && h.ref === k)) return;
   let paid = false;
+  let alreadyHeld = false;
   for (const l of linesOf(s, cur.by)) {
     if (l.memberId !== cur.by || l.ref !== k) continue;
     if (l.reason === "confirm") paid = true;
     else if (l.reason === "reversal") paid = false;
+    // Merlin already held it when they added it: it earned nothing, and a confirmation earns nothing more.
+    else if (l.reason === "fill") alreadyHeld = l.why === "held";
   }
-  if (paid) return;
+  if (paid || alreadyHeld) return;
   const co = refCompany(s, g, k);
   if (co && (s.pendingSeats ?? []).some((p) => p.memberId === cur.by && p.companyId === co)) s.ledger.push({ memberId: cur.by, delta: 0, reason: "confirm", ref: k, at: now, why: "pending" });
   else grant(s, cur.by, CONTACT_CONFIRMED_EARN, "confirm", k, now);
@@ -11544,7 +11548,7 @@ export async function perform(
       }
       // At a company where the member's own new seat waits to be confirmed: no credit yet, paid when it is (confirmSeat).
       if (!ref.startsWith("bench.") && waitsAt(ref)) {
-        s.ledger.push({ memberId: me.id, delta: 0, reason: "fill", ref, at: now, ...(already ? {} : { why: "pending" as const }) });
+        s.ledger.push({ memberId: me.id, delta: 0, reason: "fill", ref, at: now, why: already ? "held" : "pending" });
         if (!already) pendingNow += earnsOfRef(ref);
         return 0;
       }
@@ -11552,7 +11556,7 @@ export async function perform(
       const worth = earnsOfRef(ref);
       const d = earns ? Math.max(0, Math.min(worth, EARN_CAP - earning(s, me.id, nowMs).earned)) : 0;
       if (d > 0 && d < worth) partPaid = { got: d, of: worth };
-      s.ledger.push({ memberId: me.id, delta: d, reason: "fill", ref, at: now });
+      s.ledger.push({ memberId: me.id, delta: d, reason: "fill", ref, at: now, ...(already ? { why: "held" as const } : {}) });
       return d;
     };
     /**
