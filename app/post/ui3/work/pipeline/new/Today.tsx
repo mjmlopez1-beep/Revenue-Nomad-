@@ -60,8 +60,7 @@ export function TaskList({ cards, all, onAll, grid }: { cards: readonly TodayCar
   const h = useHost();
   const shown = all ? cards : cards.slice(0, TODAY_SHOWS);
   const next = cards.length ? null : nextUp(h.deals, h.x);
-  const un = uncountedOf(h.deals, h.x.today);
-  const what = un?.button === "Add a price" ? "price" : "start month";
+  const un = uncountedOf(h.deals, h.x.today, h.money);
   return (
     <>
       {next && <p className="pn-line pn-none">{next}</p>}
@@ -82,7 +81,7 @@ export function TaskList({ cards, all, onAll, grid }: { cards: readonly TodayCar
       )}
       {un && (
         <div className="pn-after">
-          <span>{h.money ? un.text : un.recs.length === 1 ? `1 proposal has no ${what} yet.` : `${un.recs.length} proposals have no ${what} yet.`}</span>
+          <span>{un.text}</span>
           <button type="button" className="pn-link" onClick={() => (un.recs.length === 1 ? h.sheet({ k: "terms", id: un.recs[0].id }) : h.sheet({ k: "uncounted" }))}>
             {un.button}
           </button>

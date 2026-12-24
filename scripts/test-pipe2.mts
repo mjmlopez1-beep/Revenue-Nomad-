@@ -350,6 +350,13 @@ console.log("\nWhat a proposal adds to the money");
   const paid = rec("Kestrel Bio", "proposal", { once: 15000, start: "2026-10" });
   check("...a project paid once is in neither total, so none is ever said to be out of it", best(paid, "2026-12-24") === 0 && P.inDoubt(paid, MONDAY) && TD.todayCards([paid], ctx(MONDAY, { money: true }))[0].line === "$15,000 once, in December.", TD.todayCards([paid], ctx(MONDAY, { money: true })));
   check("no price, or no start month: said, with what is missing", un?.text === "1 proposal isn't counted yet." && un.button === "Add a price" && month?.button === "Add a start month" && TD.uncountedOf([lark], MONDAY) === null, [un, month]);
+  const kinds2 = [[rec("Kestrel Bio", "proposal")], [rec("Kestrel Bio", "proposal", { value: 9000 })], [rec("Kestrel Bio", "proposal"), rec("Juniper Field", "proposal")], [rec("Kestrel Bio", "proposal", { value: 9000 }), rec("Juniper Field", "proposal")]].map((list) => [true, false].map((money) => ((u) => `${u.text} ${u.button}`)(TD.uncountedOf(list, MONDAY, money)!)));
+  check("...several, and with no Money page: what each one lacks", same(kinds2, [
+    ["1 proposal isn't counted yet. Add a price", "1 proposal needs a price. Add a price"],
+    ["1 proposal isn't counted yet. Add a start month", "1 proposal needs a start month. Add a start month"],
+    ["2 proposals aren't counted yet. Finish them", "2 proposals need a price. Finish them"],
+    ["2 proposals aren't counted yet. Finish them", "2 proposals need a price or start month. Finish them"],
+  ]), kinds2);
 }
 
 /* ---------- on the server ---------- */

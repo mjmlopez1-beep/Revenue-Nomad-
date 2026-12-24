@@ -678,12 +678,19 @@ export function moneyDealOf(r: PipelineRec, today: string): MoneyDeal | null {
   const price = r.once ?? r.value ?? 0;
   return { id: r.id, name: r.name ?? "Locked company", cents: r.start ? Math.round(price * 100) : 0, start: r.start ?? monthOf(today), ...(r.once ? { once: true } : {}), ...(r.months ? { months: r.months } : {}), ...(r.moved ? { moved: r.moved } : {}) };
 }
-/** The proposals nothing counts yet, and what to say: "1 proposal isn't counted yet." with "Add a price". Null when every one counts. */
-export function uncountedOf(entries: readonly PipelineRec[], today: string): { recs: PipelineRec[]; text: string; button: string } | null {
+/**
+ * The proposals nothing counts yet, and what to say: "1 proposal isn't counted yet." with "Add a price". With no Money page to
+ * count them, what is missing ("1 proposal needs a price."). Null when every one counts.
+ */
+export function uncountedOf(entries: readonly PipelineRec[], today: string, money = true): { recs: PipelineRec[]; text: string; button: string } | null {
   const recs = entries.filter((r) => {
     const d = moneyDealOf(r, today);
     return !!d && !(d.cents > 0);
   });
   if (!recs.length) return null;
-  return { recs, text: recs.length === 1 ? "1 proposal isn't counted yet." : `${count(recs.length, "proposal")} aren't counted yet.`, button: recs.some((r) => !r.once && !r.value) ? "Add a price" : "Add a start month" };
+  const free = recs.filter((r) => !r.once && !r.value).length;
+  const one = recs.length === 1;
+  const what = !free ? "start month" : free === recs.length ? "price" : "price or start month";
+  const text = `${count(recs.length, "proposal")} ${money ? `${one ? "isn't" : "aren't"} counted yet` : `${one ? "needs" : "need"} a ${what}`}.`;
+  return { recs, text, button: one ? `Add a ${what}` : "Finish them" };
 }
