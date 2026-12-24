@@ -1,0 +1,188 @@
+/**
+ * The look of a proposal, from a company's few colors to every color the page needs. Pure: the client's page, the editor and
+ * the server all use this one, so a change shows at once in the editor and is the same everywhere.
+ *
+ *   dress()      main color and second color, to the cover's ground, the accent and the color of small marks
+ *   theme()      ground, accent, letters and corners, to every value the style sheet reads (./types.ts BrandTheme)
+ *   pageBrand()  what a website gave and what the member picked, to the finished look
+ *
+ * Whatever comes in, every word reads on its ground at 4.5 to 1 or better (TEXT_PAIRS). The colors are nudged the smallest
+ * step that gets there, so a brand's own color stays itself whenever it can. scripts/test-brand2.mts proves it over thousands
+ * of colors, white, black, neon yellow, pale pink and two equal ones among them.
+ */
+import { BLACK, WHITE, apart, chroma, con, lum, mix, strong, until } from "./color";
+import { FACE, FONT_FILES, faceOfFont, faceOfLetters, familyOf, lettersOf, type Face, type FaceKey } from "./fonts";
+import type { BrandLogo, BrandLook, BrandPicks, BrandRead, BrandTheme, Corners, FontKey, Letters, PageBrand } from "./types";
+
+/** Words on their ground: what every look must hold at 4.5 to 1. Marks and hairlines are not in it. */
+export const TEXT_PAIRS: [keyof BrandTheme, keyof BrandTheme | "white"][] = [
+  ["on", "cover"], ["on2", "cover"], ["acc", "cover"], ["onacc", "acc"], ["on", "dk"],
+  ["ondeep", "deep"], ["deep2", "deep"], ["accd", "deep"], ["onaccd", "accd"], ["ondeep", "deepb"],
+  ["onaccb", "accb"], ["ink", "white"], ["ink", "tint"], ["soft", "white"], ["soft", "tint"],
+];
+export const WORDS_AT = 4.5;
+/** Is every word readable? The test asks this of every look, and the server before it keeps one. */
+export const reads = (t: BrandTheme): boolean => TEXT_PAIRS.every(([a, b]) => con(String(t[a]), b === "white" ? WHITE : String(t[b])) >= WORDS_AT);
+
+const INK = "#0b1016";
+/** Words for a ground: white where it reads, else our dark ink, else black. One of the three always reads. */
+const wordsOn = (ground: string): string => (con(WHITE, ground) >= WORDS_AT ? WHITE : con(INK, ground) >= WORDS_AT ? INK : BLACK);
+
+/**
+ * A color made fit to be words, a mark or a button on `ground`: it stands out from the ground by `need`. It moves toward
+ * white or black, whichever is the shorter way. Words on it always have a color that reads (wordsOn).
+ */
+export function fit(c: string, ground: string, need = WORDS_AT): string {
+  if (con(c, ground) >= need) return c;
+  for (let i = 1; i <= 50; i++) {
+    const up = mix(c, WHITE, i / 50);
+    const down = mix(c, BLACK, i / 50);
+    const [a, b] = lum(ground) > 0.18 ? [down, up] : [up, down];
+    if (con(a, ground) >= need) return a;
+    if (con(b, ground) >= need) return b;
+  }
+  return con(WHITE, ground) >= con(BLACK, ground) ? WHITE : BLACK;
+}
+/** How far a color has to move to be read on a ground: 0 when it does already. */
+const drift = (c: string, ground: string) => apart(c, fit(c, ground));
+
+/** A quiet button on a ground: a shade of the ground that its words still read on. */
+const quiet = (words: string, ground: string): string => {
+  const soft = mix(ground, words, 0.13);
+  return con(words, soft) >= WORDS_AT ? soft : mix(ground, words === WHITE ? BLACK : WHITE, 0.22);
+};
+
+/* ---------- colors to a ground and an accent ---------- */
+
+/** Dark enough that white words read on it, and a color rather than a gray. */
+const carries = (c: string) => con(WHITE, c) >= WORDS_AT && chroma(c) > 0.12;
+/** Nearly black, with a breath of the color. */
+const nearly = (c: string) => mix(c, "#0b0f14", 0.88);
+/** An accent for a ground when the company has no second color: the ground's own color, pale. */
+const paleOf = (c: string) => mix(c, WHITE, 0.8);
+
+export interface Colors {
+  main: string;
+  second?: string | null;
+  /** Other colors that passed the checks (a button's, say), to choose an accent from. */
+  also?: string[];
+  /** The site's own near-black, used as the ground when the main color is too light to carry words. */
+  text?: string | null;
+  /** The member picked it: the main color leads the cover whenever it can, and a picked second color is always seen. */
+  picked?: { main?: boolean; second?: boolean };
+}
+/** The most a second color may move and still be itself. */
+const SAME_ENOUGH = 26;
+
+export function dress(c: Colors): { deep: string; accent: string; mark?: string } {
+  const P = c.main;
+  const S = c.second && apart(c.second, P) > 8 ? c.second : null;
+  const dark = c.text && lum(c.text) < 0.03 ? c.text : nearly(P);
+  const mark = (deep: string, accent: string) => (S && S !== deep && S !== accent ? { mark: S } : {});
+  // A company with no color of its own: its black or gray carries the page, and a second color does the pointing.
+  if (chroma(P) <= 0.12) {
+    const deep = lum(P) < 0.05 ? P : S && carries(S) && !c.picked?.main ? S : dark;
+    const accent = S && S !== deep ? S : lum(P) > 0.4 ? P : paleOf(deep);
+    return { deep, accent };
+  }
+  // The second color is a deep one (navy, forest): it makes the ground and the main color shines on it, if it can stay itself there.
+  if (S && lum(S) < 0.09 && chroma(S) > 0.12 && drift(P, S) <= SAME_ENOUGH && !(c.picked?.main && carries(P))) return { deep: S, accent: P };
+  if (carries(P)) {
+    const from = [S, ...(c.also ?? [])].filter((x): x is string => !!x && apart(x, P) > 20 && chroma(x) > 0.25);
+    const pale = S && chroma(S) > 0.04 && drift(S, P) <= SAME_ENOUGH ? S : paleOf(P);
+    const accent = c.picked?.second && S ? S : from.find((x) => drift(x, P) <= SAME_ENOUGH) ?? pale;
+    return { deep: P, accent, ...mark(P, accent) };
+  }
+  return { deep: dark, accent: P, ...mark(dark, P) };
+}
+
+/* ---------- a ground and an accent to the whole page ---------- */
+
+export const radiusOf = (c: Corners): number => (c === "square" ? 2 : c === "soft" ? 10 : 99);
+export const cornersOf = (px: number): Corners => (px <= 3 ? "square" : px <= 16 ? "soft" : "round");
+
+export function theme(b: { deep: string; accent: string; mark?: string; radius: number }, head: Face, body: FontKey): BrandTheme {
+  const { deep, accent } = b;
+  const on = wordsOn(deep);
+  const on2 = until(mix(on, deep, 0.28), deep, 4.6);
+  const acc = fit(accent, deep);
+  // On white, a pale accent looks switched off: the ground's color takes over.
+  const onWhite = chroma(accent) < 0.3 && lum(accent) > 0.5 ? deep : accent;
+  const accb = fit(onWhite, WHITE, 1.5);
+  const tint = mix(WHITE, deep, 0.055);
+  const ink = mix(until(deep, WHITE, 12), INK, 0.45);
+  const r = Math.max(2, Math.min(99, Math.round(b.radius)));
+  return {
+    cover: deep, on, on2, cl: mix(on, deep, 0.8), off: mix(on, deep, 0.76), dk: quiet(on, deep), acc, onacc: wordsOn(acc),
+    deep, ondeep: on, deep2: on2, deepl: mix(on, deep, 0.8), deepb: quiet(on, deep), accd: acc, onaccd: wordsOn(acc), accb, onaccb: wordsOn(accb),
+    ink, soft: until(mix(ink, WHITE, 0.32), tint, 4.6), tint, line: mix(WHITE, deep, 0.15), off2: mix(WHITE, deep, 0.24), accw: fit(b.mark ?? accent, WHITE, 2.2),
+    head: familyOf(head.font), body: familyOf(body), hw: head.hw, tr: head.tr, lh: head.lh, scale: head.scale, hs: head.hs,
+    r: `${r}px`, rc: `${Math.max(4, Math.min(24, Math.round(r * 1.3)))}px`,
+  };
+}
+
+/** The clean look a page has until a company's own is known. */
+export const PLAIN_LOOK: BrandLook = { deep: "#1b2733", accent: "#c6d5e2", letters: "modern", corners: "soft", head: "jakarta", body: "jakarta", radius: 10 };
+
+/* ---------- the logo ---------- */
+
+/** The part of a logo that can be made out on a ground, 0 to 1. */
+export function shows(l: Pick<BrandLogo, "colors" | "box" | "onLight" | "onDark">, ground: string): number {
+  // A picture on white belongs on white. One on its own color sits on that color, or as a badge on white.
+  if (l.box) return lum(l.box) > 0.9 ? (lum(ground) > 0.9 ? 1 : 0) : apart(l.box, ground) < 4 || lum(ground) > 0.9 ? 1 : 0.9;
+  if (!l.colors?.length) return (lum(ground) > 0.35 ? l.onLight : l.onDark) ? 1 : 0;
+  const all = l.colors.reduce((n, [, s]) => n + s, 0) || 1;
+  return l.colors.reduce((n, [c, s]) => n + (con(c, ground) >= 2.6 ? s : 0), 0) / all;
+}
+/** On this ground, does the whole logo show? A sliver (a highlight, an edge) may be lost. */
+export const SHOWS_AT = 0.95;
+/** The size a logo is drawn at: every logo takes about the same room, whatever its shape. */
+export function logoSize(w: number, h: number): { w: number; h: number } {
+  const a = Math.max(0.2, w / Math.max(1, h));
+  let hh = Math.max(20, Math.min(36, Math.sqrt(3000 / a)));
+  if (hh * a > 190) hh = 190 / a;
+  return { w: Math.max(1, Math.round(hh * a)), h: Math.max(1, Math.round(hh)) };
+}
+
+/* ---------- the finished look ---------- */
+
+const uniq = <T,>(a: T[]) => [...new Set(a)];
+/** The body's font for a heading font: the plain ones do both, the others are for headings only. */
+export const bodyFor = (head: FontKey): FontKey => (head === "fraunces" || head === "archivo" || head === "grotesk" ? "inter" : head);
+/** A name for a company whose site gave none: its address, with a capital. */
+export const nameFromDomain = (d: string): string => {
+  const s = d.replace(/^www\./, "").split(".")[0].replace(/[-_]+/g, " ");
+  return s ? s[0].toUpperCase() + s.slice(1) : "";
+};
+
+export function pageBrand(read: BrandRead, picks: BrandPicks = {}, name?: string): PageBrand {
+  const L = read.look;
+  let deep = L.deep;
+  let accent = L.accent;
+  let mark = L.mark;
+  if (picks.main || picks.second) {
+    const main = picks.main ?? read.main ?? (strong(L.accent) ? L.accent : L.deep);
+    const second = picks.second ?? (read.second && apart(read.second, main) > 8 ? read.second : null);
+    const d = dress({ main, second, also: read.colors.map((c) => c.hex).filter((h) => strong(h)), text: lum(L.deep) < 0.03 ? L.deep : null, picked: { main: !!picks.main, second: !!picks.second } });
+    (deep = d.deep), (accent = d.accent), (mark = d.mark);
+  }
+  const faceKey: FaceKey = picks.letters ? faceOfLetters(picks.letters, L.head) : L.face && L.face in FACE ? (L.face as FaceKey) : faceOfFont(L.head);
+  const head = FACE[faceKey];
+  const body = picks.letters ? (lettersOf(L.body) === "modern" && L.body !== "grotesk" && picks.letters === "modern" ? L.body : bodyFor(head.font)) : L.body;
+  const t = theme({ deep, accent, mark, radius: picks.corners ? radiusOf(picks.corners) : L.radius }, head, body in FONT_FILES ? body : "inter");
+  const all = [read.logo, ...read.logos].filter((x): x is BrandLogo => !!x);
+  const use = picks.logo === "none" ? null : picks.logo === "up" ? picks.upload ?? null : picks.logo ? all.find((x) => x.id === picks.logo) ?? read.logo : read.logo;
+  return {
+    name: name || read.name || nameFromDomain(read.domain),
+    theme: t,
+    logo: use ? { src: use.src, ...logoSize(use.w, use.h), mark: use.mark } : null,
+    // The header turns white when the logo is lost on the cover. A logo that is lost on white too stays where more of it shows.
+    strip: !!use && shows(use, t.cover) < SHOWS_AT && shows(use, WHITE) > shows(use, t.cover),
+    fonts: uniq([head.font, body]),
+  };
+}
+/** What is in use, as the editor marks it. */
+export const inUse = (read: BrandRead, picks: BrandPicks): { main: string; second: string; letters: Letters; corners: Corners } => {
+  const main = picks.main ?? read.main ?? read.look.deep;
+  return { main, second: picks.second ?? read.second ?? read.look.accent, letters: picks.letters ?? read.look.letters, corners: picks.corners ?? read.look.corners };
+};

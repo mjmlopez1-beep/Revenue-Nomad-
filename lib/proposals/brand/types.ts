@@ -53,6 +53,10 @@ export interface BrandLogo {
   /** A symbol with no name in it: the page writes the company's name beside it. */
   mark: boolean;
   from: "site" | "upload";
+  /** Its main colors with the part of it each covers (0 to 1), so any ground can be checked. */
+  colors?: [string, number][];
+  /** It comes on a solid ground of its own (a JPG, a filled box): that color. */
+  box?: string;
 }
 
 /** One tap on a question. `pick` is what to send back as it is: { op: "brand", id, rev, ...choice.pick }. */
@@ -87,6 +91,10 @@ export interface BrandLook {
   body: FontKey;
   /** Button corners in pixels, as the site draws them (0 to 99). */
   radius: number;
+  /** A second color for small marks on white, when the cover and the accent are other colors. */
+  mark?: string;
+  /** How the headings are cut (./fonts.ts FACE), when the font alone does not say (narrow or wide). */
+  face?: string;
 }
 
 export interface BrandRead {
@@ -100,8 +108,11 @@ export interface BrandRead {
   logo: BrandLogo | null;
   /** Other logos found that may be theirs, best first. */
   logos: BrandLogo[];
-  /** Colors found, best first, for the editor's swatches. The first two are the ones in use when we are sure. */
+  /** Colors found, best first, for the editor's swatches. */
   colors: BrandColor[];
+  /** The company's main color and its second one, when they were found. */
+  main?: string;
+  second?: string;
   look: BrandLook;
   /** Are we sure of each? False comes with a question in `ask`. */
   sure: { logo: boolean; color: boolean };
