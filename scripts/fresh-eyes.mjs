@@ -109,7 +109,7 @@ mkdirSync(OUT, { recursive: true });
 
 if (!SEED_FILE || !existsSync(SEED_FILE)) {
   console.log("SKIP: no made-up seed (--seed or SEED_FILE). This never runs on the real seed.");
-  console.log("fresh-eyes skipped");
+  console.log("SKIP fresh-eyes");
   process.exit(0);
 }
 const SEED = JSON.parse(readFileSync(SEED_FILE, "utf8"));

@@ -114,7 +114,7 @@ mkdirSync(OUT, { recursive: true });
 
 if (!SEED_FILE || !existsSync(SEED_FILE)) {
   console.log("SKIP: no made-up seed (SEED_FILE). scripts/test-all.sh makes one; this never runs on the real seed.");
-  console.log("journeys skipped");
+  console.log("SKIP journeys");
   process.exit(0);
 }
 const SEED = JSON.parse(readFileSync(SEED_FILE, "utf8"));
@@ -142,7 +142,7 @@ const note = (name, detail) => results.push({ journey: current, name, note: true
 /** A check this run could not make, and why: listed as unverified, neither passed nor failed. */
 const unverified = (name, why) => {
   results.push({ journey: current, name, unverified: true, note: true, detail: why });
-  console.log(`skip ${current} ${name} -- ${why}`);
+  console.log(`SKIP ${current} ${name} -- ${why}`);
 };
 
 /* =====================================================================================

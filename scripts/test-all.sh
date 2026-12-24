@@ -53,6 +53,9 @@ if [ -z "${LIST_SUITES:-}" ] && [ ! -f .next/BUILD_ID ]; then
   exit 1
 fi
 
+# On GitHub the browser checks must run: no build, no Playwright or no Chromium stops the run here.
+if [ -z "${LIST_SUITES:-}" ] && [ -n "${CI:-}" ]; then node scripts/ci-skips.mjs ready || exit 1; fi
+
 # skipped <name>: the reason SKIP_SUITES gives for not running this suite, or nothing.
 skipped() {
   if [ -n "${ONLY_SUITES:-}" ] && ! printf '%s\n' "$ONLY_SUITES" | tr ', ' '\n\n' | grep -qxF "$1"; then
@@ -64,7 +67,7 @@ skipped() {
 
 # run <name> <command...>: run one suite, print its last line and any failed checks.
 run() {
-  local name=$1 kind=${KIND:-run} why t s rc=0 status=ok note=""
+  local name=$1 kind=${KIND:-run} why t s rc=0 status=ok note="" left
   shift
   why=$(skipped "$name")
   if [ -n "$why" ]; then
@@ -79,6 +82,10 @@ run() {
     "$@" > "$TMP/$name.out" 2>&1 || rc=$?
   fi
   s=$((($(date +%s%N) - t) / 1000000))
+  # On GitHub a suite that passed but left something out fails, unless scripts/ci-skips.mjs lists it with a reason.
+  if [ "$rc" -eq 0 ] && [ -n "${CI:-}" ]; then
+    left=$(node scripts/ci-skips.mjs check "$name" "$TMP/$name.out") || { rc=1; note="left checks out"; printf '\n%s\n' "$left" >> "$TMP/$name.out"; }
+  fi
   if [ "$rc" -eq 0 ]; then
     printf 'ok      %-12s %s\n' "$name" "$(tail -n 1 "$TMP/$name.out")"
   else
@@ -108,12 +115,13 @@ serve() {
   local seed_env=() check_env=()
   if [ -n "${SERVE_SEED:-}" ]; then
     seed_env=(RN_INTEL_SEED="$SERVE_SEED")
-    check_env=(SEED_FILE="$SERVE_SEED")
+    # SEED_EMAIL and SKIN_TOKEN: one made-up member's address and link (never read from the real seed).
+    check_env=(SEED_FILE="$SERVE_SEED" $(node -e 'const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).members[50]; if (m) console.log(`SEED_EMAIL=${m.email} SKIN_TOKEN=${m.token}`)' "$SERVE_SEED"))
   fi
   mkdir -p "$TMP/data-$name"
   # SERVE_STATE=<file>: the server starts on that state (its intel.json) instead of an empty one.
   if [ -n "${SERVE_STATE:-}" ]; then cp "$SERVE_STATE" "$TMP/data-$name/intel.json"; fi
-  env ${seed_env[@]+"${seed_env[@]}"} RN_STRICT_PASSES=log RN_DATA_DIR="$TMP/data-$name" RN_STARTER_CREDITS=25 RN_ADMIN_EMAILS=admin-qa@example.com RN_SCAN_TEST=1 RN_CRON_SECRET=qa-cron RN_LOGO_LOOKUP=off RN_FREE_COMPANY="${FREE_COMPANY:-off}" \
+  env ${seed_env[@]+"${seed_env[@]}"} RN_STRICT_PASSES=log RN_DATA_DIR="$TMP/data-$name" RN_STARTER_CREDITS=25 RN_ADMIN_EMAILS="admin-qa@example.com${ADMIN_GMAIL:+,$ADMIN_GMAIL}" RN_SCAN_TEST=1 RN_CRON_SECRET=qa-cron RN_LOGO_LOOKUP=off RN_FREE_COMPANY="${FREE_COMPANY:-off}" \
     RN_SUPPORT_EMAIL="$SUPPORT_EMAIL" RN_INTRO_EMAIL="$INTRO_EMAIL" \
     node node_modules/next/dist/bin/next start -p "$PORT" > "$TMP/$name.server.log" 2>&1 &
   local pid=$!
@@ -151,7 +159,8 @@ run limits npx tsx scripts/test-limits.mts
 run trace npx tsx scripts/test-trace.mts
 serve server node scripts/test-server.mjs
 serve rules node scripts/test-rules.mjs
-serve credits node scripts/test-credits.mjs
+# ADMIN_GMAIL: a made-up admin address, on this server only and never written to.
+ADMIN_GMAIL=qa.merlin.nobody.0000@gmail.com serve credits node scripts/test-credits.mjs
 # The free company of the day over HTTP: 0 credits, its ledger line, then 3 credits, and the day's limit.
 FREE_COMPANY=on serve credits-free env ONLY=freeco node scripts/test-credits.mjs
 serve integration node scripts/test-integration.mjs
@@ -703,7 +712,13 @@ run stale-select env STALE_PORT="$PORT" npx tsx scripts/test-stale-select.mts
 # The owner audit's app shell (scripts/test-shell-audit.mts, 2026-12-03): sidebar clicks draw in place with no table download, nav and bell counts from one source that hold still, the loading frame in the app's own look, one name per page (Companies, Workflows at ?p=workflows), breadcrumbs that drop a parent whole, the sidebar the same on every page, Coming soon under one line. In process.
 run shell-audit npx tsx scripts/test-shell-audit.mts
 # The Merlin brand, the only look (lib/skin.ts, app/landing/skin, app/post/ui3/skin.css): no switch (nothing reads RN_SKIN, no Me.skin, no live.skin, no brand cookie and the old one taken off, <html> marked in app/layout.tsx), no old palette, Fraunces or Geist left; the landing page with both join forms, Sign in, the beta link's panel (the normal trial, no beta price), pricing by the rules (14-day trial, Pro only while Close is hidden, monthly first), the questions, Works with and the view's own counts; the brand's tokens and fonts, every rule scoped; no em dashes, AI words, LinkedIn or percentages. A made-up seed in process, then against a server.
-serve skin npx tsx scripts/test-skin.mts
+# The member whose link is pasted (SKIN_TOKEN) is past set-up, which has no sidebar.
+SKIN_STATE=""
+if [ -n "${SERVE_SEED:-}" ]; then
+  SKIN_STATE="$TMP/skin-state.json"
+  node -e 'const fs = require("fs"); const m = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).members[50]; fs.writeFileSync(process.argv[2], JSON.stringify({ ledger: [], values: {}, unlocks: {}, seen: {}, profiles: m ? { [m.id]: { onboarded: true, fractionals: true, function: "Marketing" } } : {} }))' "$SERVE_SEED" "$SKIN_STATE"
+fi
+SERVE_STATE="$SKIN_STATE" RN_UI3=on serve skin npx tsx scripts/test-skin.mts
 # The owner audit of 2026-12-03, homepage and sign-up (scripts/test-audit-signup.mts): the hero fills the first screen with Works with at its foot and two columns to 900px, chapter 06 is Contracts and the story names no made-up price or count, the plans' differing rows with Coming soon on one line and the trial's 40 a day beside Pro's none, one join label, a solid header button, one title, the code above the link in the emails, Welcome back for a returning email, and the waiting screen signing itself in (the laptop follows the phone only on its Yes) through the route with a fake mail API. In process.
 run audit-signup npx tsx scripts/test-audit-signup.mts
 # What search and answer engines read on the homepage (scripts/test-search.mts, lib/searchData.ts).
@@ -999,6 +1014,8 @@ run dice node scripts/test-dice.mjs
 # CI's jobs together run every suite above exactly once (scripts/test-ci-shards.mjs, scripts/ci-shards.mjs, .github/workflows/ci.yml): no
 # suite dropped or run twice, and the job "test" fails when one is missing, skipped, failed or never reported.
 run ci-shards node scripts/test-ci-shards.mjs
+# On GitHub nothing is left out quietly (scripts/test-ci-skips.mjs, scripts/ci-skips.mjs): a missing browser or build stops the run, a suite that skips something not listed fails, every suite finds Playwright in npm's global folder and says SKIP when it leaves a part out. In process.
+run ci-skips node scripts/test-ci-skips.mjs
 
 [ -n "${LIST_SUITES:-}" ] && exit 0
 echo
