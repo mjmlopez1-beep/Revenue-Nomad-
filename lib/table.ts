@@ -9906,7 +9906,7 @@ async function fullView(
       // The one-screen Proposals (RN_PROPOSALS2): left out while it is off.
       ...(proposals2On() ? { proposals2: true as const } : {}),
       // Who's looking in Crystal Ball (RN_VISITORS): left out while it is off, and for someone Revenue Nomad has no profile for. Always there for an admin.
-      ...(lookingOpen(s.rnlink?.[me.id], rnLinkOn()) || (visitorsOn() && isAdmin(me)) ? { visitors: true as const } : {}),
+      ...(visitorsOn() && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
       // Close hidden (RN_CLOSE_HIDDEN): Pro is the one paid plan for them. Left out for an admin.

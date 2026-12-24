@@ -351,6 +351,8 @@ const React = await import("react");
   check("one at others says 3 or more, has Wrong company too, and no visits", (() => { const t = text(oneOf(other)); return t.includes("Copperleaf Logistics looked at 3 or more other CFOs in the last 7 days.") && t.includes("Wrong company?") && !/lk-trail/.test(oneOf(other)); })());
   const fresh = oneOf(r({ id: null, name: null }));
   check("a company Merlin has no record of is added by its website, on the company's own form", text(fresh).includes("Add this company") && /ui\.openAdd\(\{ query: r\.website \?\? "", mode: "company" \}\)/.test(src("app/post/ui3/Looking.tsx")));
+  check("a website in the headline stays on one line at its hyphen, and a long one never stretches the card", text(oneOf(r({ id: null, name: null, website: "fernhill-data.example" }))).includes("Someone at fernhill-\u2060data.example read your pricing.") && /\.lk-detail h2 \{[^}]*overflow-wrap: anywhere/.test(src("app/post/ui3/looking.css")));
+  check("a company on file asks for its logo by its own id, one that isn't by its website", /<CompanyLogo [^>]*domain=\{r\.website\}[^>]*seed=\{r\.id \?\? undefined\}/.test(src("app/post/ui3/Looking.tsx")));
   check("two companies with no name are two cards", /r\.id \?\? r\.website \?\? `locked \$\{n\}`/.test(src("app/post/ui3/Looking.tsx")));
   check("each card has an arrow, and its tags are not the buttons' color", (() => { const css = src("app/post/ui3/looking.css"); return /class="[^"]*lk-go/.test(draw(el(L.Card, { r: r(), i: null, rec: null, today: T0, on: false, onClick: noop }))) && /\.lk-tags \.again \{ background: #f1f6df/.test(css) && !/\.lk-tags[^\n]*var\(--m-(lime|accent|cta)/.test(css); })());
   const place = (o: object = {}) => ({ id: "profile", kind: "profile", website: null, connected: true, linked: true, missing: false, on: true, status: "working", ...o });
@@ -467,9 +469,14 @@ try {
   const looking = (id: string, more: object) => t.perform(`tok-${id}`, { type: "alerts.fixed", key: "looking", ...more } as never).then((r) => (r as Any).alerts.prefs.looking as Any, (e: Error) => e.message);
   check("off by default: every address answers 404, no table is made and nothing is said of it", (await hit({ k: KEY, p: "ana-asks", z: EASTERN })) === 404 && offLine.status === 404 && (await mine("m_ana")).status === 404 && (await adm("m_own")).status === 404 && (await Tick.visitorsTick()) === 0 && (await R.visitorFacts(await me("m_ana"))) === null && (await S.namedCompanies()).length === 0);
   check("nor is there a switch for it in Notifications", (await looking("m_ana", { on: false })) === "That alert isn't one Merlin has.", await looking("m_ana", { on: false }));
+  /** Whether a member's own page has the tab, and whether building a page reads anyone's Revenue Nomad link at all. */
+  const tabOf = async (id: string) => (await t.buildView(`tok-${id}`)).me?.visitors ?? false;
+  const readsLinks = async () => (await t.nobodyReads()).includes("rnlink");
+  check("off: no page has the tab, and building one reads nobody's Revenue Nomad link", !(await tabOf("m_ana")) && !(await tabOf("m_own")) && !(await readsLinks()));
   Object.assign(process.env, { DATABASE_URL: url });
   check("a database alone does not turn it on, nor does the build or the worker", !Env.visitorsOn() && !Env.visitorsOn({ RN_VISITORS: "1", DATABASE_URL: url, NEXT_PHASE: "phase-production-build" }) && !Env.visitorsOn({ RN_VISITORS: "1", DATABASE_URL: url, RN_ROLE: "worker" }) && (await Tick.visitorsTick()) === 0 && (await rows("SELECT to_regclass('visitor_days') AS t"))[0].t === null);
   process.env.RN_VISITORS = "1";
+  check("on: the tab is there for a member with a profile and for an admin, by their own link alone", (await tabOf("m_ana")) && (await tabOf("m_adm")) && !(await tabOf("m_dan")) && (await readsLinks()) && /\blookingOpen\(s\.rnlink\?\.\[me\.id\], /.test(src("lib/table.ts")));
 
   /** What the made-up sources say of each address, and what they were asked. */
   const nets = new Map<string, O.Network | null>();

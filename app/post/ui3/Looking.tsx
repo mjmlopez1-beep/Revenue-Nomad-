@@ -39,6 +39,8 @@ type Own = LookingRow & OwnRow;
 const isOwn = (r: LookingRow): r is Own => !!r.days;
 /** A card's own key: its place in the list when nothing names the company. */
 const keyOf = (r: LookingRow, n: number) => r.id ?? r.website ?? `locked ${n}`;
+/** A website in a headline never breaks at its hyphen (a word joiner after it, which takes no room). */
+const whole = (name: string) => name.replace(/-/g, "-\u2060");
 
 async function ask(body?: object): Promise<{ view: LookingView | null; error: string | null }> {
   try {
@@ -216,7 +218,7 @@ function Logo({ r, i, s }: { r: LookingRow; i: CoInfo | null; s: number }) {
   const name = r.name ?? r.website;
   return (
     <span className={`m-logo${name ? "" : " locked"}`} data-initials={name ? companyInitials(name).slice(0, 2) : undefined} aria-hidden style={{ "--s": `${s}px`, "--fs": `${Math.round(s / 2.6)}px`, ...(name ? { "--mt-bg": coTint(name).background, "--mt-fg": coTint(name).color } : {}) } as React.CSSProperties}>
-      <CompanyLogo name={name ?? "Locked company"} domain={r.website} hidden={!name} />
+      <CompanyLogo name={name ?? "Locked company"} domain={r.website} hidden={!name} seed={r.id ?? undefined} />
     </span>
   );
 }
@@ -313,7 +315,7 @@ export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: Compan
           ) : null}
         </div>
       </div>
-      <h2>{own ? lookedWords(r.locked ? "this company" : said, r) : othersOne(said, fn)}</h2>
+      <h2>{own ? lookedWords(r.locked ? "this company" : whole(said), r) : othersOne(whole(said), fn)}</h2>
       {why ? (
         <p className="lk-why">
           <Ic n="trend" /> {why}

@@ -29,7 +29,7 @@
 
 .u3p .lk-detail { padding: 20px; border: 1px solid var(--m-line); border-radius: 18px; background: var(--m-panel); }
 .u3p .lk-detail small { display: block; font-size: var(--m-fs-14); color: var(--m-muted); }
-.u3p .lk-detail h2 { margin: 0; font: 700 var(--m-fs-20)/1.22 var(--m-f-display); letter-spacing: -0.01em; text-wrap: balance; }
+.u3p .lk-detail h2 { margin: 0; font: 700 var(--m-fs-20)/1.22 var(--m-f-display); letter-spacing: -0.01em; text-wrap: balance; overflow-wrap: anywhere; }
 .u3p .lk-detail .m-btn:not(.m-btn-sm) { width: 100%; min-height: 50px; margin-top: 12px; font-size: var(--m-fs-16); }
 .u3p .lk-who { display: flex; align-items: center; gap: 15px; margin-bottom: 16px; }
 .u3p .lk-who b { font-size: var(--m-fs-16); overflow-wrap: anywhere; }

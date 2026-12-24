@@ -92,7 +92,7 @@
 .a3-name { flex-wrap: wrap; }
 .a3-name .a3-g { min-width: min(260px, 100%); }
 .a3-pick { display: inline-flex; gap: 8px; }
-.a3-pick .a3-btn[aria-pressed="true"] { background: var(--moss); color: #fff; }
+.a3-pick .a3-btn[aria-pressed="true"] { background: var(--ink); color: #fff; }
 .a3-pick .a3-btn:disabled { opacity: .5; cursor: default; }
 .a3-list li+li { border-top: 1px solid var(--line); }
 .a3-card:not(.a3-pad0) .a3-list { margin: 0 -12px -8px; }
