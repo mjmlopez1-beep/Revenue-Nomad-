@@ -112,6 +112,19 @@ const cap = Number(/max-old-space-size=(\d+)/.exec(docker)?.[1] ?? 1024);
   const next = await Promise.race([St.inOrder(() => run("x", 3)), new Promise((r) => setTimeout(() => r("held"), 5000))]);
   open();
   ok(next === "x" && (await waits) === "w", "one waiting for something else holds nobody up", String(next));
+  // RN_LIST_ORDER=off, read as each list is asked for: mixed slice by slice as before, and in no job.
+  const orderWas = process.env.RN_LIST_ORDER;
+  process.env.RN_LIST_ORDER = "off";
+  ran.length = 0;
+  let inside = true;
+  const mixed = await Promise.all([St.inOrder(() => ((inside = St.inJob()), run("m", 20))), St.inOrder(() => run("n", 20))]);
+  ok(!inside && mixed.join("") === "mn" && ran.indexOf("n") < ran.lastIndexOf("m") && ran.length === 40, "RN_LIST_ORDER=off: first lists take their turns mixed, as before", ran.join(""));
+  process.env.RN_LIST_ORDER = "on";
+  ran.length = 0;
+  await Promise.all([St.inOrder(() => run("m", 20)), St.inOrder(() => run("n", 20))]);
+  ok(ran.join("") === "m".repeat(20) + "n".repeat(20), "and on again, one after another", ran.join(""));
+  if (orderWas === undefined) delete process.env.RN_LIST_ORDER;
+  else process.env.RN_LIST_ORDER = orderWas;
   if (was === undefined) delete process.env.RN_SLICE_MS;
   else process.env.RN_SLICE_MS = was;
 }
