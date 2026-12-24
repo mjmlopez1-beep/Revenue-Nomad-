@@ -35,7 +35,7 @@ import { Closed, FindBox, Found, PhoneBoard, WideBoard, type BoardTab } from "./
 import { DealPage } from "./Deal";
 import { CallPage, HoldPage, IntrosPage, LosePage, MeetPage, PersonPage, PickPage, RemindPage } from "./Ask";
 import { SheetHost } from "./Sheets";
-import "./p2.css";
+import "./pipe2.css";
 
 const WonSheet = dynamic(() => import("../../../../WonSheet").then((m) => m.WonSheet), { ssr: false });
 const FollowUpSheet = dynamic(() => import("../../../../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
@@ -164,7 +164,8 @@ export function Pipe2({ view }: { view: PipelineView }) {
     const before = last.current;
     last.current = { key: topKey, id: top && "id" in top ? top.id : (before.id ?? null) };
     if (!phone || before.key === topKey) return;
-    if (topKey) return window.scrollTo(0, 0);
+    // `void`: a new Chrome's scrollTo answers a promise, which an effect would run as its clean-up.
+    if (topKey) return void window.scrollTo(0, 0);
     window.scrollTo(0, listAt.current);
     const from = before.id ? document.querySelector<HTMLElement>(`[data-deal="${CSS.escape(before.id)}"]`) : null;
     (from ?? document.querySelector<HTMLElement>("[data-tab-h]"))?.focus({ preventScroll: true });
@@ -345,7 +346,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
     );
   const intros = view.intros.length;
   const introsLink = intros > 0 && (
-    <button type="button" className="p2-link" data-intros onClick={() => go({ k: "intros" })}>
+    <button type="button" className="pn-link" data-intros onClick={() => go({ k: "intros" })}>
       {intros === 1 ? "See your 1 intro" : `See your ${intros} intros`}
     </button>
   );
@@ -353,80 +354,83 @@ export function Pipe2({ view }: { view: PipelineView }) {
 
   return (
     <HostCtx.Provider value={host}>
-      <WorkMain group="Work" title="Pipeline" cls="p2">
-        {phone ? (
-          <>
-            {/* The list stays drawn while a page is open over it, so it is where the member left it. */}
-            <div hidden={!!top}>
-              {tab === "money" && money ? (
-                moneyTab(tabs)
+      <WorkMain group="Work" title="Pipeline">
+        <div className={`pn${phone ? " is-phone" : ""}`}>
+          {phone ? (
+            <>
+              {/* The list stays drawn while a page is open over it, so it is where the member left it. */}
+              <div hidden={!!top}>
+                {tab === "money" && money ? (
+                  moneyTab(tabs)
+                ) : (
+                  <>
+                    {tabs}
+                    {tab === "today" ? (
+                      <>
+                        <h1 className="pn-h1" data-tab-h tabIndex={-1}>
+                          {head}
+                        </h1>
+                        {none ? <FirstDeal /> : <TaskList cards={cards} all={all} onAll={() => setAll(true)} />}
+                      </>
+                    ) : (
+                      <>
+                        <h1 className="w-sr" data-tab-h tabIndex={-1}>
+                          Your deals
+                        </h1>
+                        <PhoneBoard on={board} set={setStage} q={q} setQ={setQ} intros={introsLink} />
+                      </>
+                    )}
+                  </>
+                )}
+              </div>
+              {page}
+            </>
+          ) : tab === "money" && money ? (
+            moneyTab(
+              <button type="button" className="pn-back" onClick={() => setTab("today")}>
+                <span aria-hidden="true">‹</span> Pipeline
+              </button>,
+            )
+          ) : (
+            <>
+              <div className="pn-top">
+                <h1 className="pn-h1" data-tab-h tabIndex={-1}>
+                  {board === "closed" && !q.trim() ? (closed.n === 1 ? "1 closed deal." : `${closed.n.toLocaleString("en-US")} closed deals.`) : head}
+                </h1>
+                <FindBox q={q} set={setQ} />
+                <button type="button" className="m-btn m-btn-secondary pn-shut" aria-pressed={board === "closed" && !q.trim()} onClick={() => (setQ(""), setStage(board === "closed" && !q.trim() ? null : "closed"))}>
+                  Closed {closed.n}
+                </button>
+                {money && (
+                  <button type="button" className="m-btn m-btn-secondary" onClick={() => setTab("money")}>
+                    Money
+                  </button>
+                )}
+                <button type="button" className="m-btn m-btn-primary" onClick={host.add}>
+                  + Add a deal
+                </button>
+              </div>
+              {q.trim() ? (
+                <Found q={q} />
+              ) : board === "closed" ? (
+                <Closed />
               ) : (
                 <>
-                  {tabs}
-                  {tab === "today" ? (
-                    <>
-                      <h1 className="p2-h1" data-tab-h tabIndex={-1}>
-                        {head}
-                      </h1>
-                      {none ? <FirstDeal /> : <TaskList cards={cards} all={all} onAll={() => setAll(true)} />}
-                    </>
-                  ) : (
-                    <>
-                      <h1 className="w-sr" data-tab-h tabIndex={-1}>
-                        Your deals
-                      </h1>
-                      <PhoneBoard on={board} set={setStage} q={q} setQ={setQ} intros={introsLink} />
-                    </>
-                  )}
+                  {none ? <FirstDeal /> : <TaskList grid cards={cards} all={all} onAll={() => setAll(true)} />}
+                  <WideBoard intros={introsLink} />
                 </>
               )}
-            </div>
-            {page}
-          </>
-        ) : tab === "money" && money ? (
-          moneyTab(
-            <button type="button" className="p2-back" onClick={() => setTab("today")}>
-              <span aria-hidden="true">‹</span> Pipeline
-            </button>,
-          )
-        ) : (
-          <>
-            <div className="p2-top">
-              <h1 className="p2-h1" data-tab-h tabIndex={-1}>
-                {board === "closed" && !q.trim() ? (closed.n === 1 ? "1 closed deal." : `${closed.n.toLocaleString("en-US")} closed deals.`) : head}
-              </h1>
-              <FindBox q={q} set={setQ} />
-              <button type="button" className="m-btn m-btn-secondary p2-shut" aria-pressed={board === "closed" && !q.trim()} onClick={() => (setQ(""), setStage(board === "closed" && !q.trim() ? null : "closed"))}>
-                Closed {closed.n}
-              </button>
-              {money && (
-                <button type="button" className="m-btn m-btn-secondary" onClick={() => setTab("money")}>
-                  Money
-                </button>
-              )}
-              <button type="button" className="m-btn m-btn-primary" onClick={host.add}>
-                + Add a deal
-              </button>
-            </div>
-            {q.trim() ? (
-              <Found q={q} />
-            ) : board === "closed" ? (
-              <Closed />
-            ) : (
-              <>
-                {none ? <FirstDeal /> : <TaskList grid cards={cards} all={all} onAll={() => setAll(true)} />}
-                <WideBoard intros={introsLink} />
-              </>
-            )}
-          </>
-        )}
-        {!phone && top && (
-          <SidePage label={labelOf(top, deal)} at={topKey!} onStep={step} onClose={shut} restore={() => (last.current.id ? document.querySelector<HTMLElement>(`[data-deal="${CSS.escape(last.current.id)}"]`) : null)}>
-            {page}
-          </SidePage>
-        )}
-        {up && <SheetHost s={up} />}
-        {opened && <BackKeeper onBack={() => (up ? setSheet(null) : step())} />}
+            </>
+          )}
+          {!phone && top && (
+            <SidePage label={labelOf(top, deal)} at={topKey!} onStep={step} onClose={shut} restore={() => (last.current.id ? document.querySelector<HTMLElement>(`[data-deal="${CSS.escape(last.current.id)}"]`) : null)}>
+              {page}
+            </SidePage>
+          )}
+          {up && <SheetHost s={up} />}
+          {opened && <BackKeeper onBack={() => (up ? setSheet(null) : step())} />}
+        </div>
+        {/* The app's own panels and sheets keep their own looks: outside .pn. */}
         {side && (
           <AddPanel label={side === "add" ? "Add a deal" : "Add from a list"} onClose={() => setSide(null)}>
             {side === "add" ? (

@@ -115,6 +115,7 @@ const DIR = () => process.env.RN_DATA_DIR!;
 const MARKER = "DRILL-CONTENT-MARKER-7f3a";
 const PRIVATE_DRAFT = "Drill Draft Client 5c1";
 const PRIVATE_BLOCK = "Drill Saved Block 5c1";
+const PRIVATE_CLIENT = "Drill Money Client 5c1";
 /** Made-up uploaded files: a signed PDF, an uploaded document, a saved signature. */
 const FILES: Record<string, string> = {
   "proposals/s_drilldrill01/final.pdf": `%PDF-1.7 signed proposal ${MARKER}`,
@@ -158,11 +159,12 @@ const CHILDREN: Record<string, () => Promise<void>> = {
       await t.perform(k, { type: "follow", companyId: pub(((n + 3) % 8) + 1), on: true } as never).catch(() => null);
       await t.perform(k, { type: "profile", function: n % 2 ? "Sales" : "Marketing" } as never).catch(() => null);
     }
-    // What only its member may see, and only the server's own backups keep: a set-up draft, saved proposal blocks.
+    // What only its member may see, and only the server's own backups keep: a set-up draft, saved proposal blocks, what their clients pay (Money).
     await t.tableInternals.mutate((x) => {
       const w = x as unknown as Record<string, unknown>;
       w.setupDrafts = { m_ann: { fn: "Sales", title: null, clients: [{ name: PRIVATE_DRAFT, website: null }], icp: {}, clientCount: null, looking: null, before: [], at: new Date().toISOString() } };
       w.p3lib = { m_ann: { blocks: [{ id: "b1", name: PRIVATE_BLOCK }], templates: [] } };
+      w.money = { m_ann: { clients: [{ id: "mc_1", name: PRIVATE_CLIENT, terms: [{ id: "mt_1", kind: "retainer", cents: 850000, next: "2026-01-01" }], from: "typed", at: new Date().toISOString() }] } };
     });
     const s = await t.loadState();
     const c = countsOf(s as unknown as St);
@@ -198,8 +200,9 @@ const CHILDREN: Record<string, () => Promise<void>> = {
     const exp = JSON.parse(body) as St & { signins?: unknown };
     eq("the export holds the same counts as the state", countsOf(exp), counts);
     check("the export leaves a member's set-up draft and saved proposal blocks behind", !body.includes(PRIVATE_DRAFT) && !body.includes(PRIVATE_BLOCK) && !("setupDrafts" in exp) && !("p3lib" in exp));
+    check("...and their Money: no client and no price of theirs", !body.includes(PRIVATE_CLIENT) && !("money" in exp));
     const live = readFileSync(path.join(DIR(), "intel.json"), "utf8");
-    check("they stay in the server's own copy", live.includes(PRIVATE_DRAFT) && live.includes(PRIVATE_BLOCK));
+    check("they stay in the server's own copy", live.includes(PRIVATE_DRAFT) && live.includes(PRIVATE_BLOCK) && live.includes(PRIVATE_CLIENT));
     check("the export leaves one-time sign-in links behind", exp.signins === undefined);
     writeFileSync(path.join(DIR(), "..", "export.json"), body);
     console.log(`##JSON ${JSON.stringify(counts)}`);

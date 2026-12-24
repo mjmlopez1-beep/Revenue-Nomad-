@@ -29,15 +29,15 @@ export function DealPage({ r, back, onBack }: { r: PipelineRec; back: string | n
       back={back}
       onBack={onBack}
       head={
-        <div className="p2-dh">
-          <button type="button" className="p2-mark" aria-label={r.name ? `Open ${r.name}` : "Open this company"} onClick={() => h.tap("open", r)}>
+        <div className="pn-dh">
+          <button type="button" className="pn-mark" aria-label={r.name ? `Open ${r.name}` : "Open this company"} onClick={() => h.tap("open", r)}>
             <Mark r={r} />
           </button>
           <div>
             <h1 data-page-h tabIndex={-1}>
               {titleOf(r)}
             </h1>
-            <button type="button" className="p2-seat" onClick={() => h.sheet({ k: "seat", id: r.id })}>
+            <button type="button" className="pn-seat" onClick={() => h.sheet({ k: "seat", id: r.id })}>
               {r.pitch ?? "Add the seat you pitch"}
             </button>
           </div>
@@ -46,27 +46,27 @@ export function DealPage({ r, back, onBack }: { r: PipelineRec; back: string | n
               {price ?? "Add a price"}
             </button>
           ) : (
-            price && <b className="p2-worth">{price}</b>
+            price && <b className="pn-worth">{price}</b>
           )}
         </div>
       }
     >
-      <SendRetry company={r.company} className="p2-hint" />
+      <SendRetry company={r.company} className="pn-hint" />
       {at >= 0 && (
-        <button type="button" className="p2-stage" aria-label={`${STAGE_WORDS[r.stage]}. ${hereWords(r, x)}. Move the deal`} onClick={() => h.sheet({ k: "stage", id: r.id })}>
-          <span className="p2-bar" aria-hidden="true">
+        <button type="button" className="pn-stage" aria-label={`${STAGE_WORDS[r.stage]}. ${hereWords(r, x)}. Move the deal`} onClick={() => h.sheet({ k: "stage", id: r.id })}>
+          <span className="pn-bar" aria-hidden="true">
             {OPEN_STAGES.map((k, i) => (
               <i key={k} className={i < at ? "is-done" : i === at ? "is-now" : undefined} />
             ))}
           </span>
-          <span className="p2-stage-t">
+          <span className="pn-stage-t">
             <b>{STAGE_WORDS[r.stage]}</b>
             <small>{hereWords(r, x)}</small>
           </span>
         </button>
       )}
       <CardBox id="next" lab={card.label} tone={card.tone} cls={open ? `is-next${card.tone === "hot" ? " is-hot" : ""}` : undefined} title={card.title} line={card.line} busy={h.busy("next")} taps={card.taps.map((t) => ({ t: t.t, go: () => h.tap(t.go, r, { key: "next" }) }))} />
-      <div className="p2-quick" role="group" aria-label="Quick actions">
+      <div className="pn-quick" role="group" aria-label="Quick actions">
         <button type="button" onClick={() => h.write(r)}>
           Email
         </button>
@@ -101,23 +101,23 @@ function Terms({ r }: { r: PipelineRec }) {
   const amount = r.once ? `${dollars(r.once)} once` : r.value ? `${dollars(r.value)} a month` : null;
   const when = from ? `From ${monthLong(from, today)}${r.once ? "" : r.months ? `, for ${r.months === 1 ? "1 month" : `${r.months} months`}` : ", ongoing"}` : amount ? "No start month yet" : null;
   return (
-    <section className="p2-card p2-secs" aria-label="Your proposal">
+    <section className="pn-card pn-secs" aria-label="Your proposal">
       {r.stage === "proposal" && (
-        <button type="button" className="p2-sec" data-terms onClick={() => h.sheet({ k: "terms", id: r.id })}>
+        <button type="button" className="pn-sec" data-terms onClick={() => h.sheet({ k: "terms", id: r.id })}>
           <span>
             <b>{amount ?? "No price yet"}</b>
             {when && <small>{when}</small>}
           </span>
-          <span className="p2-link">{!amount ? "Add a price" : !from ? "Add a month" : "Change"}</span>
+          <span className="pn-link">{!amount ? "Add a price" : !from ? "Add a month" : "Change"}</span>
         </button>
       )}
       {paper && (
-        <button type="button" className="p2-sec" onClick={() => openDealPaper(h.c, paper)}>
+        <button type="button" className="pn-sec" onClick={() => openDealPaper(h.c, paper)}>
           <span>
             <b>{paper.kind === "contract" ? "Contract" : "Proposal"}</b>
             <small>{paper.state}</small>
           </span>
-          <span className="p2-link">Open</span>
+          <span className="pn-link">Open</span>
         </button>
       )}
     </section>
@@ -131,15 +131,15 @@ function People({ r }: { r: PipelineRec }) {
   const add = full ? (
     <small>{DEAL_PEOPLE_MAX} people is the most.</small>
   ) : (
-    <button type="button" className="p2-link" onClick={() => h.go({ k: "person", id: r.id })}>
+    <button type="button" className="pn-link" onClick={() => h.go({ k: "person", id: r.id })}>
       + Add a person
     </button>
   );
   return (
-    <section className="p2-card p2-secs" aria-label="People">
+    <section className="pn-card pn-secs" aria-label="People">
       {faces.map((p, i) => (
-        <div key={p.id} className="p2-sec">
-          <button type="button" className="p2-face" aria-label={`Change ${p.name ?? p.role}`} onClick={() => h.go({ k: "person", id: r.id, who: p.id })}>
+        <div key={p.id} className="pn-sec">
+          <button type="button" className="pn-face" aria-label={`Change ${p.name ?? p.role}`} onClick={() => h.go({ k: "person", id: r.id, who: p.id })}>
             <b>{p.name ?? p.role}</b>
             {faceLine(p) && <small>{faceLine(p)}</small>}
           </button>
@@ -147,7 +147,7 @@ function People({ r }: { r: PipelineRec }) {
         </div>
       ))}
       {!faces.length && (
-        <div className="p2-sec">
+        <div className="pn-sec">
           <span>
             <b>Who decides at {nameOf(r)}?</b>
           </span>
@@ -164,17 +164,17 @@ function History({ r }: { r: PipelineRec }) {
   const { shown, left, more } = useMore(rows, HISTORY_SHOWS, r.id);
   const day = (v: HistoryRow) => shortDay(h.x.day(v.at));
   return (
-    <section className="p2-card p2-secs" aria-label="History">
+    <section className="pn-card pn-secs" aria-label="History">
       {shown.map((v) =>
         v.note ? (
-          <button key={v.key} type="button" className="p2-sec" aria-label={`Change your note: ${v.text}`} onClick={() => h.sheet({ k: "note", id: r.id, note: v.note! })}>
+          <button key={v.key} type="button" className="pn-sec" aria-label={`Change your note: ${v.text}`} onClick={() => h.sheet({ k: "note", id: r.id, note: v.note! })}>
             <span>
-              <b className="p2-note">{v.text}</b>
+              <b className="pn-note">{v.text}</b>
             </span>
             <small>{day(v)}</small>
           </button>
         ) : (
-          <div key={v.key} className="p2-sec">
+          <div key={v.key} className="pn-sec">
             <span>
               <b>{v.text}</b>
               {v.sub && <small>{v.sub}</small>}
@@ -183,12 +183,12 @@ function History({ r }: { r: PipelineRec }) {
           </div>
         ),
       )}
-      <div className="p2-end">
-        <button type="button" className="p2-link" onClick={() => h.sheet({ k: "note", id: r.id, note: null })}>
+      <div className="pn-end">
+        <button type="button" className="pn-link" onClick={() => h.sheet({ k: "note", id: r.id, note: null })}>
           + Add a note
         </button>
         {left > 0 && (
-          <button type="button" className="p2-link" onClick={more}>
+          <button type="button" className="pn-link" onClick={more}>
             See {left} more
           </button>
         )}

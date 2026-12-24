@@ -10,6 +10,7 @@ import { POD_SEES } from "@/lib/pods/core";
 import { BACKUPS_GONE_DAYS, POLICY, dayWords } from "@/lib/policy/core";
 import { STEPS_NOTICE_DAYS } from "@/lib/policy/steps";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "@/lib/policy/words";
+import { moneyOn } from "@/lib/pipeline";
 import { ContactLine, LegalShell, PRIVACY_BEFORE, PRIVACY_UPDATED, PRIVACY_UPDATED_WORDS, PRIVACY_VERSION, type Part } from "../legal/LegalShell";
 import { NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
 
@@ -67,6 +68,9 @@ const RN_USE =
 /** Reading a member's SOWs (lib/moneySow, RN_MONEY_SOW): what Anthropic gets, added to its row while it is on. */
 const SOW_GETS =
   " And only after you say yes to it in Money: the text of an SOW you add there, for that one reading, to find the client, what they pay, the dates and the notice. Merlin sends the words of the file and nothing from your account. Merlin keeps the terms, not the file.";
+/** Money (lib/moneyStore.ts, RN_MONEY): what a member keeps there, said while it is on. Its day and its version number come with the switch. */
+const MONEY_KEEPS =
+  "your clients, what each one pays, the dates and the notice, any month off, your goal, and what you answered when Merlin asked about them. You type it, or you tap to bring it from a deal you won or a seat you added. Only you see it: no other member, no admin and no email.";
 
 const STARTS = dayWords(POLICY.starts, true);
 /** When the steps part starts for someone who joined before 1.9, in every version. */
@@ -92,6 +96,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, so
   const sendOn = send;
   send = send && next;
   const own = next ? PRIVACY_VERSION : PRIVACY_BEFORE;
+  const money = moneyOn();
   const parts: Part[] = [
     ...(next
       ? []
@@ -151,6 +156,12 @@ export function PrivacyView({ support, send = false, next = true, rn = false, so
                       the same kind of draft.
                     </li>
                   ) : null}
+                  {money ? (
+                    <li>
+                      Money, on Your pipeline. Nothing is kept there until you add a client. Then Merlin keeps {MONEY_KEEPS} You can remove a client at any time, and closing your account deletes
+                      all of it.
+                    </li>
+                  ) : null}
                 </ul>
                 <p className="cl-p">Everything below is version {PRIVACY_BEFORE} as it was published.</p>
               </>
@@ -192,6 +203,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, so
             <li>What you add to the exchange: facts about companies, seats, people and rates. These are your contributions. See &quot;What other members see&quot; below.</li>
             <li>Your messages to other members, and the reports you make about a message.</li>
             <li>Your pipeline: the companies you reached out to, its stages, your notes and follow-ups.</li>
+            {money && next ? <li>What you keep in Money: {MONEY_KEEPS}</li> : null}
             <li>
               Your proposals: drafts, the lines you accept from a call, and what you send for signature. A call&apos;s transcript is read in your browser and not sent to
               Merlin, and only the lines you use are saved. If Merlin drafts it for you, the transcript and the draft&apos;s inputs are sent to Anthropic&apos;s API, the AI
@@ -350,6 +362,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, so
         <ul className="df-bullets">
           <li>To run the exchange: show members what is known about companies, seats and open roles, and keep the credits fair.</li>
           <li>To show you your own warm paths, your network, your pipeline and Crystal Ball, ranked for you.</li>
+          {money && next ? <li>To add up what your clients pay you, month by month, for you alone.</li> : null}
           <li>To send the emails and alerts you asked for, and the ones the service needs, such as sign-in links and plan notices.</li>
           <li>To take payment for Pro and top-ups.</li>
           <li>To send proposals and documents for signature, remind the person who signs, tell the sender when it is opened and signed, and keep the signed record.</li>
@@ -632,7 +645,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, so
             Closing your account: Close my account, on Your credits, closes it at once. You are signed out, you leave Peers and the Fractionals directory, and Merlin
             stops emailing you. For 30 days you, with the link Merlin emails you, or Revenue Nomad can bring it back. After 30 days Merlin deletes your personal data: your profile,
             your Google connection, your connections file and your network, your Granola key, your Clay access and what your Clay found, the messages you wrote, your proposals and documents with their earlier versions, signed
-            PDFs and what their readers did, your saved signature, your proposal notifications, your drafting log{next ? ", your saved views and the record of the steps you took" : " and your saved views"}. Facts
+            PDFs and what their readers did, your saved signature, your proposal notifications, your drafting log{next ? `${money ? ", all you keep in Money" : ""}, your saved views and the record of the steps you took` : " and your saved views"}. Facts
             you added to companies stay, with your name taken off. Payment records Stripe and Revenue Nomad must keep for the law stay. You can also ask Revenue Nomad:{" "}
             <ContactLine support={support} subject="Close my Merlin account" />
           </li>
@@ -693,6 +706,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, so
                   <li key={x}>{x}</li>
                 ))}
                 <li>The steps you take in Merlin, and who sees them. It is the one part that is also for members who joined before.</li>
+                {money ? <li>Money, on Your pipeline: your clients and what they pay, kept for you alone.</li> : null}
               </ul>
             </>
           ) : null}

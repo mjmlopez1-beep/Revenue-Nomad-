@@ -345,8 +345,15 @@ function clientMoves(s: Seen, asked: boolean, today: string): MoveView[] {
         out.push(card({ id: `renew:${c.id}`, kind: "renew", label: left <= SOON ? leftWords(today, ends.until!) : MOVE.endsOn(ends.until!, today), hot: left <= SOON, title: MOVE.ends(c.name, ends.until!, today), day: ends.until!, buttons: [{ label: BUTTON.plan, act: "plan" }, PICK_DAY] }));
     }
   }
-  // A project beside a retainer needs no retainer.
-  if (!asked && !l.pays.length) for (const p of l.projects) if (p.until && !p.unsigned && daysBetween(today, p.until) <= AHEAD) out.push(...projectCard(p, card, today));
+  // A project beside a retainer needs no retainer. Of two projects, the one that ends first is asked about first.
+  if (!asked && !l.pays.length)
+    out.push(
+      ...l.projects
+        .filter((p) => p.until && !p.unsigned && daysBetween(today, p.until) <= AHEAD)
+        .sort((a, b) => a.until!.localeCompare(b.until!))
+        .flatMap((p) => projectCard(p, card, today))
+        .slice(0, 1),
+    );
   return out;
 
   function projectCard(p: BookTerm, make: typeof card, on: string): MoveView[] {

@@ -80,10 +80,10 @@ const dayLong = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Numbe
 /** The price as the member types it ("9000", "$9,000", "9k") and whether it is paid each month or once. */
 function Money({ amount, set, once, setOnce, label }: { amount: string; set: (v: string) => void; once: boolean; setOnce: (v: boolean) => void; label: string }) {
   return (
-    <div className="p2-two">
-      <div className="p2-money">
+    <div className="pn-two">
+      <div className="pn-money">
         <span aria-hidden="true">$</span>
-        <input className="p2-in" inputMode="decimal" autoComplete="off" aria-label={label} placeholder="9,000" value={amount} onChange={(e) => set(e.target.value)} />
+        <input className="pn-in" inputMode="decimal" autoComplete="off" aria-label={label} placeholder="9,000" value={amount} onChange={(e) => set(e.target.value)} />
       </div>
       <Seg
         label="Paid each month, or once"
@@ -113,7 +113,7 @@ function Months({ on, set, signed, today }: { on: string | null; set: (m: string
     <>
       <Choices label="The month work starts" cols={4} items={[...near, { k: "other", t: "Other" }]} on={open ? "other" : on} set={(k) => (k === "other" ? setOpen(true) : (setOpen(false), set(k)))} />
       {open && (
-        <select className="p2-in" aria-label="Another month" value={far ? on! : ""} onChange={(e) => e.target.value && set(e.target.value)}>
+        <select className="pn-in" aria-label="Another month" value={far ? on! : ""} onChange={(e) => e.target.value && set(e.target.value)}>
           <option value="">Pick a month</option>
           {/* A month of its own that is past the list (a start typed long ago) stays pickable. */}
           {far && !other.some((m) => m.k === on) && <option value={on!}>{monthLong(on!)}</option>}
@@ -159,16 +159,16 @@ function Terms({ r, move }: { r: PipelineRec; move: boolean }) {
   return (
     <>
       <Money label={`What you ask ${nameOf(r)} for`} amount={amount} set={setAmount} once={once} setOnce={setOnce} />
-      <h2 className="p2-q">When does work start?</h2>
+      <h2 className="pn-q">When does work start?</h2>
       <Months on={start} set={setStart} today={today} />
       {!once && (
         <>
-          <h2 className="p2-q">For how long?</h2>
+          <h2 className="pn-q">For how long?</h2>
           <Choices label="How long it runs" cols={4} items={[...LENGTHS.slice(0, 3), ...own, LENGTHS[3]]} on={months} set={setMonths} />
         </>
       )}
       {total !== null && (
-        <p className="p2-sum">
+        <p className="pn-sum">
           <span>{h.money ? "Adds to Best case" : "Adds up to"}</span>
           <span>{dollars(total)}</span>
         </p>
@@ -241,8 +241,8 @@ function Price({ r }: { r: PipelineRec }) {
       }}
     >
       <Money label={`What you ask ${nameOf(r)} for`} amount={amount} set={setAmount} once={once} setOnce={setOnce} />
-      {hint && <p className="p2-hint">{hint}</p>}
-      <button type="button" className="p2-link" onClick={() => h.c.openPage("rates")}>
+      {hint && <p className="pn-hint">{hint}</p>}
+      <button type="button" className="pn-link" onClick={() => h.c.openPage("rates")}>
         See what to charge
       </button>
       <Say>{err}</Say>
@@ -276,7 +276,7 @@ function Seat({ r }: { r: PipelineRec }) {
       }}
     >
       <Choices label="The seat you pitch" items={list.map((k) => ({ k, t: k }))} on={on} set={(k) => (setOn(k), setOwn(""))} />
-      <input className="p2-in" aria-label="Another seat" value={own} maxLength={60} placeholder="Or type your seat" onChange={(e) => (setOwn(e.target.value), setOn(null))} />
+      <input className="pn-in" aria-label="Another seat" value={own} maxLength={60} placeholder="Or type your seat" onChange={(e) => (setOwn(e.target.value), setOn(null))} />
       <Say>{err}</Say>
       <Big type="submit" busy={busy}>
         Save seat
@@ -295,9 +295,9 @@ function Note({ r, note, text: had }: { r: PipelineRec; note: string | null; tex
   };
   return (
     <>
-      <textarea className="p2-in" data-autofocus aria-label="Your note" placeholder="What to remember. Only you see it." value={text} maxLength={PIPELINE_LIMITS.noteChars} onChange={(e) => setText(e.target.value)} />
+      <textarea className="pn-in" data-autofocus aria-label="Your note" placeholder="What to remember. Only you see it." value={text} maxLength={PIPELINE_LIMITS.noteChars} onChange={(e) => setText(e.target.value)} />
       <Say>{err}</Say>
-      <div className="p2-pair">
+      <div className="pn-pair">
         <Big busy={busy} onClick={() => void save()}>
           Save note
         </Big>
@@ -326,7 +326,7 @@ function StageBody({ r }: { r: PipelineRec }) {
     <>
       <Choices label="The deal's stage" items={[...OPEN_STAGES, "won" as Stage].map((k) => ({ k, t: k === "won" ? "They signed" : STAGE_WORDS[k] }))} on={r.stage} set={(k) => void move(k)} />
       <Say>{err}</Say>
-      <div className="p2-pair">
+      <div className="pn-pair">
         <Big soft onClick={() => (h.sheet(null), h.go({ k: "hold", id: r.id }))}>
           Put on hold
         </Big>
@@ -363,13 +363,13 @@ function Clear() {
   const tap = (id: string) => (setErr(null), setOff((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id]))));
   return (
     <>
-      <ul className="p2-ticks">
+      <ul className="pn-ticks">
         {shown.map((r) => (
           <TickRow key={r.id} mark={<Mark r={r} />} name={titleOf(r)} line={boardLine(r, h.x).text} on={!off.has(r.id)} onTap={() => tap(r.id)} />
         ))}
       </ul>
       {left > 0 && (
-        <button type="button" className="p2-link p2-seemore" onClick={more}>
+        <button type="button" className="pn-link pn-seemore" onClick={more}>
           See {left} more
         </button>
       )}
@@ -377,7 +377,7 @@ function Clear() {
       <Big busy={busy} onClick={() => (on.length ? void run({ type: "pipeline.clear", ids: on.map((r) => r.id) }).then((ok) => ok && h.sheet(null)) : h.sheet(null))}>
         {on.length ? `Clear ${on.length === 1 ? "1 target" : `${on.length.toLocaleString("en-US")} targets`}` : "Keep them all"}
       </Big>
-      <p className="p2-foot">Cleared targets wait in Closed.</p>
+      <p className="pn-foot">Cleared targets wait in Closed.</p>
     </>
   );
 }
@@ -390,13 +390,13 @@ function Wrote() {
   const tap = (id: string) => setOn((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id])));
   return (
     <>
-      <ul className="p2-ticks">
+      <ul className="pn-ticks">
         {shown.map((r) => (
           <TickRow key={r.id} mark={<Mark r={r} />} name={titleOf(r)} line={boardLine(r, h.x).text} on={on.has(r.id)} onTap={() => tap(r.id)} />
         ))}
       </ul>
       {left > 0 && (
-        <button type="button" className="p2-link p2-seemore" onClick={more}>
+        <button type="button" className="pn-link pn-seemore" onClick={more}>
           See {left} more
         </button>
       )}
@@ -413,12 +413,12 @@ function Uncounted() {
   const un = uncountedOf(h.deals, h.x.today);
   if (!un) return <Big onClick={() => h.sheet(null)}>Done</Big>;
   return (
-    <ul className="p2-ticks">
+    <ul className="pn-ticks">
       {un.recs.map((r) => (
         <li key={r.id}>
-          <button type="button" className="p2-tick" onClick={() => h.sheet({ k: "terms", id: r.id })}>
+          <button type="button" className="pn-tick" onClick={() => h.sheet({ k: "terms", id: r.id })}>
             <Mark r={r} />
-            <span className="p2-row-t">
+            <span className="pn-row-t">
               <b>{titleOf(r)}</b>
               <small>{r.value || r.once ? "No start month yet" : "No price yet"}</small>
             </span>
@@ -456,7 +456,7 @@ function MoreBody({ r }: { r: PipelineRec }) {
     [r.name ? `Open ${r.name}` : "Open the company", go(() => h.tap("open", r))],
   ];
   return (
-    <div className="p2-acts">
+    <div className="pn-acts">
       {rows
         .filter((v): v is [string, () => void] => !!v)
         .map(([t, f]) => (
@@ -480,7 +480,7 @@ function Remove({ r }: { r: PipelineRec }) {
   const { h, err, busy, run } = useForm();
   return (
     <>
-      <p className="p2-line">Its notes, people and history go too.</p>
+      <p className="pn-line">Its notes, people and history go too.</p>
       <Say>{err}</Say>
       <Big danger busy={busy} onClick={() => void run({ type: "pipeline.remove", id: r.id }).then((ok) => ok && h.shut())}>
         Remove the deal

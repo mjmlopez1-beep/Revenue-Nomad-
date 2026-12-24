@@ -204,6 +204,7 @@ const REGISTERED: [string, string, string][] = [
   ["DEAL_MONTHS_MAX", "lib/pipeline.ts", "Months a proposal runs at most; longer is Ongoing (refused in words, test-pipe2)."],
   ["DEAL_VALUE_MAX", "lib/pipeline.ts", "A deal's highest value (refused in words, test-pipeline2)."],
   ["PITCH_MAX", "lib/pipeline.ts", "Characters in a deal's pitch."],
+  ["MONEY_LIMITS", "lib/moneyWords.ts", "Clients, agreements and price changes kept in Money, and the most letters, dollars, hours, months and days of notice (each refused in words, test-money-store)."],
   ["CYCLES_MAX", "lib/money.ts", "Billing cycles worked out for one agreement: more than thirty years of months."],
   ["PIPELINE_ADD_MAX", "lib/pipeline.ts", "Companies one Add to pipeline takes (said in words)."],
   ["MAX_FILES", "lib/storage.ts", "Files a storage report counts."],

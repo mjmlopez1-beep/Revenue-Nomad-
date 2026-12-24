@@ -322,7 +322,8 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
     else return no("want", NO.want);
   }
   if (has("share")) {
-    const s = String(set.share ?? "").replace(/\s+/g, " ").trim().slice(0, MONEY_LIMITS.share);
+    const s = String(set.share ?? "").replace(/\s+/g, " ").trim();
+    if (s.length > MONEY_LIMITS.share) return no("share", NO.shareLong);
     if (s) t.share = s;
     else delete t.share;
   }

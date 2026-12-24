@@ -24,20 +24,20 @@ export function TaskCard({ card }: { card: TodayCard }) {
       busy={h.busy(card.key)}
       mark={
         r && (
-          <button type="button" className="p2-mark" aria-label={`Open the deal with ${nameOf(r)}`} onClick={open}>
+          <button type="button" className="pn-mark" aria-label={`Open the deal with ${nameOf(r)}`} onClick={open}>
             <Mark r={r} />
           </button>
         )
       }
       side={
-        <button type="button" className="p2-did" aria-label={`${card.did.t}: ${card.title}`} disabled={h.busy(card.key)} onClick={() => h.did(card.did.go, r, o)}>
+        <button type="button" className="pn-did" aria-label={`${card.did.t}: ${card.title}`} disabled={h.busy(card.key)} onClick={() => h.did(card.did.go, r, o)}>
           {card.did.t}
         </button>
       }
       taps={card.taps.map((t) => ({ t: t.t, go: () => h.tap(t.go, r, o) }))}
     >
       {card.recs && (
-        <ul className="p2-rows p2-group">
+        <ul className="pn-rows pn-group">
           {card.recs.map((d) => (
             <li key={d.id}>
               <button type="button" onClick={() => h.go({ k: "deal", id: d.id })}>
@@ -62,26 +62,26 @@ export function TaskList({ cards, all, onAll, grid }: { cards: readonly TodayCar
   const what = un?.button === "Add a price" ? "price" : "start month";
   return (
     <>
-      {next && <p className="p2-line p2-none">{next}</p>}
-      <div className={grid ? "p2-todo" : undefined} data-n={shown.length}>
+      {next && <p className="pn-line pn-none">{next}</p>}
+      <div className={grid ? "pn-todo" : undefined} data-n={shown.length}>
         {shown.map((k) => (
           <TaskCard key={k.key} card={k} />
         ))}
       </div>
       {shown.length < cards.length && (
-        <div className="p2-after">
+        <div className="pn-after">
           <span>
             {shown.length} of {cards.length}
           </span>
-          <button type="button" className="p2-link" onClick={(e) => (focusNew(e.currentTarget), onAll())}>
+          <button type="button" className="pn-link" onClick={(e) => (focusNew(e.currentTarget), onAll())}>
             See all
           </button>
         </div>
       )}
       {un && (
-        <div className="p2-after">
+        <div className="pn-after">
           <span>{h.money ? un.text : un.recs.length === 1 ? `1 proposal has no ${what} yet.` : `${un.recs.length} proposals have no ${what} yet.`}</span>
-          <button type="button" className="p2-link" onClick={() => (un.recs.length === 1 ? h.sheet({ k: "terms", id: un.recs[0].id }) : h.sheet({ k: "uncounted" }))}>
+          <button type="button" className="pn-link" onClick={() => (un.recs.length === 1 ? h.sheet({ k: "terms", id: un.recs[0].id }) : h.sheet({ k: "uncounted" }))}>
             {un.button}
           </button>
         </div>
@@ -94,7 +94,7 @@ export function TaskList({ cards, all, onAll, grid }: { cards: readonly TodayCar
 export function FirstDeal() {
   const h = useHost();
   return (
-    <section className="p2-card p2-firstcard">
+    <section className="pn-card pn-firstcard">
       <h2>Which company do you want to win?</h2>
       <Taps
         items={[

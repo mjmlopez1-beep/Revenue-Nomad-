@@ -39,7 +39,7 @@ export function Days({ choices, on, set, day, setDay, from, today, label, cols }
   return (
     <>
       <Choices label={label} cols={cols} items={[...choices.map((c) => ({ k: c.k, t: c.t })), { k: "pick", t: "Pick a day" }]} on={on} set={set} />
-      {on === "pick" && <input className="p2-in" type="date" aria-label="Pick a day" value={day} min={from} max={sameDay(today, YEARS_AHEAD * 12)} onChange={(e) => setDay(e.target.value)} />}
+      {on === "pick" && <input className="pn-in" type="date" aria-label="Pick a day" value={day} min={from} max={sameDay(today, YEARS_AHEAD * 12)} onChange={(e) => setDay(e.target.value)} />}
     </>
   );
 }
@@ -66,9 +66,9 @@ export function LosePage({ r, why: why0, back, onBack }: Ask & { r: PipelineRec;
   return (
     <Page back={back} onBack={onBack} title={`Why did ${nameOf(r)} end?`}>
       <Choices label="Why it ended" items={LOST} on={why} set={(k) => setWhy(why === k ? null : (k as LostWhy))} />
-      <CardBox title={`Check back with ${nameOf(r)}?`} cls="p2-askcard">
+      <CardBox title={`Check back with ${nameOf(r)}?`} cls="pn-askcard">
         <Choices label="When to check back" cols={all.length > 2 ? 4 : 3} items={[...all, { k: "never", t: "Never" }]} on={when} set={setWhen} />
-        {when === "never" && <p className="p2-hint">Merlin won&apos;t suggest {nameOf(r)} again.</p>}
+        {when === "never" && <p className="pn-hint">Merlin won&apos;t suggest {nameOf(r)} again.</p>}
       </CardBox>
       <Say>{err}</Say>
       <Big busy={busy} onClick={() => void save()}>
@@ -120,7 +120,7 @@ export function RemindPage({ r, back, onBack }: Ask & { r: PipelineRec }) {
   return (
     <Page back={back} onBack={onBack} title="When should Merlin remind you?">
       <Days label="When to be reminded" choices={days} on={on} set={setOn} day={day} setDay={setDay} from={today} today={today} />
-      <input className="p2-in" aria-label="What to do that day" value={text} maxLength={200} placeholder={`What to do, like call ${who ?? nameOf(r)}`} onChange={(e) => setText(e.target.value)} />
+      <input className="pn-in" aria-label="What to do that day" value={text} maxLength={200} placeholder={`What to do, like call ${who ?? nameOf(r)}`} onChange={(e) => setText(e.target.value)} />
       <Say>{err}</Say>
       <Big busy={busy} onClick={() => void save()}>
         {at ? `Remind me ${daysFrom(today, at) < 7 ? dayNear(at, today) : onDay(at, today)}` : "Remind me"}
@@ -153,7 +153,7 @@ export function CallPage({ r, back, onBack }: Ask & { r: PipelineRec }) {
   return (
     <Page back={back} onBack={onBack} title={who ? `How did the call with ${who} go?` : "How did your call go?"}>
       <Choices label="How the call went" items={CALLS} on={how} set={(k) => setHow(k as CallHow)} />
-      <textarea className="p2-in" aria-label="What they said" value={text} maxLength={1000} placeholder="What did they say? Only you see it." onChange={(e) => setText(e.target.value)} />
+      <textarea className="pn-in" aria-label="What they said" value={text} maxLength={1000} placeholder="What did they say? Only you see it." onChange={(e) => setText(e.target.value)} />
       <Say>{err}</Say>
       <Big busy={busy} onClick={() => void save()}>
         Save call
@@ -180,9 +180,9 @@ export function MeetPage({ r, next, back, onBack }: Ask & { r: PipelineRec; next
   return (
     <Page back={back} onBack={onBack} title={next ? "When is the next call?" : who ? `When is the call with ${who}?` : "When is the call?"}>
       <Days label="The day of the call" choices={days} on={on} set={setOn} day={day} setDay={setDay} from={today} today={today} />
-      <label className="p2-lb">
+      <label className="pn-lb">
         <span>What time? You can leave this empty.</span>
-        <input className="p2-in" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+        <input className="pn-in" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
       </label>
       <Say>{err}</Say>
       <Big busy={busy} onClick={() => void save()}>
@@ -223,15 +223,15 @@ export function PersonPage({ r, who, back, onBack }: Ask & { r: PipelineRec; who
           void save();
         }}
       >
-        <label className="p2-lb">
+        <label className="pn-lb">
           <span>Their name</span>
-          <input className="p2-in" autoComplete="off" value={name} maxLength={80} placeholder="Marcus Bell" onChange={(e) => setName(e.target.value)} />
+          <input className="pn-in" autoComplete="off" value={name} maxLength={80} placeholder="Marcus Bell" onChange={(e) => setName(e.target.value)} />
         </label>
-        <label className="p2-lb">
+        <label className="pn-lb">
           <span>Their job title</span>
-          <input className="p2-in" autoComplete="off" value={role} maxLength={80} placeholder="COO" onChange={(e) => setRole(e.target.value)} />
+          <input className="pn-in" autoComplete="off" value={role} maxLength={80} placeholder="COO" onChange={(e) => setRole(e.target.value)} />
         </label>
-        <ul className="p2-ticks">
+        <ul className="pn-ticks">
           <TickRow name={`${first || "This person"} decides`} line="They say yes or no to you." on={decides} onTap={() => setDecides(!decides)} />
         </ul>
         <Say>{err}</Say>
@@ -276,13 +276,13 @@ export function PickPage({ ids, back, onBack }: Ask & { ids?: string[] }) {
   };
   return (
     <Page back={back} onBack={onBack} title={n > 1 ? `Which ${n} do you write to first?` : "Which one do you write to first?"}>
-      <ul className="p2-ticks">
+      <ul className="pn-ticks">
         {shown.map((r) => (
           <TickRow key={r.id} mark={<Mark r={r} s={36} />} name={titleOf(r)} line={h.head(r.company) ?? boardLine(r, h.x).text} on={picked.includes(r.id)} onTap={() => tap(r.id)} />
         ))}
       </ul>
       {left > 0 && (
-        <button type="button" className="p2-link p2-seemore" onClick={more}>
+        <button type="button" className="pn-link pn-seemore" onClick={more}>
           See {left} more
         </button>
       )}
@@ -298,15 +298,15 @@ function WriteRows({ ids, back, onBack }: Ask & { ids: string[] }) {
   const left = rows.filter((r) => !out(r)).length;
   return (
     <Page back={back} onBack={onBack} title={!left ? "Your first notes are out." : left === 1 ? "Write your first note." : `Write these ${left} first notes.`}>
-      <section className="p2-card">
-        <ul className="p2-rows">
+      <section className="pn-card">
+        <ul className="pn-rows is-stack">
           {rows.map((r) => {
             const say = stepCard(factsOf(r, { today: h.x.today, way: h.x.way?.(r.company) ?? null }), r.name);
             return (
               <li key={r.id}>
-                <div className="p2-row">
+                <div className="pn-row">
                   <Mark r={r} />
-                  <span className="p2-row-t">
+                  <span className="pn-row-t">
                     <b>{titleOf(r)}</b>
                     {out(r) && <small>{r.stage === "reach" ? "Your ask is out" : "Your note is out"}</small>}
                   </span>
@@ -361,7 +361,7 @@ function IntroCard({ x }: { x: IntroRec }) {
       tone={x.status === "made" ? "due" : x.status === "declined" ? "quiet" : read.length || !mine ? "hot" : "due"}
       mark={
         x.company ? (
-          <button type="button" className="p2-mark" aria-label={x.name ? `Open ${x.name}` : "Open this company"} onClick={open}>
+          <button type="button" className="pn-mark" aria-label={x.name ? `Open ${x.name}` : "Open this company"} onClick={open}>
             <CoMark i={h.c.byId.get(x.company) ?? null} name={x.name ?? "Locked company"} s={42} />
           </button>
         ) : undefined
