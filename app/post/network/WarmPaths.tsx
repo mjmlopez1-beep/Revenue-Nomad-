@@ -60,6 +60,7 @@ import { usePaths } from "./usePaths";
 import { openWay, suggestPost, useSuggest, useWarm, useWayIn, wayPost } from "./useWays";
 import { EXAMPLE_ROWS, exampleRoute } from "./warmExamples";
 import { KnownMoves } from "./KnownMoves";
+import { mapNames } from "./mapNames";
 import { openSettings } from "../settings/at";
 import { SendLaunch, SendPromise, draftKey, useSendOn } from "../send/Send";
 import "../workbench/workbench.css";
@@ -511,18 +512,24 @@ function MapCard({
   const per = zoneCounts(rows);
   // The quadrant's companies in the list (the same count as the bar above the map), and how many of them are on the map.
   const all = ex ? per : warmCounts(v.rows, v.total).zones;
-  // A few names on the map: the one picked, then the best few that keep clear of each other.
-  const named = new Set<string>();
-  if (cur) named.add(cur.id);
-  const spots: [number, number][] = cur ? [[cur.x, cur.y]] : [];
-  for (const r of [...rows].sort((a, b) => a.rank - b.rank)) {
-    if (named.size >= 6) break;
-    if (r.locked || !shownIds.has(r.id) || named.has(r.id)) continue;
-    // The picked company's label is wider (its band in a pill): keep further clear of it.
-    if (spots.some(([x, y], k) => Math.abs(x - r.x) < (k === 0 && cur ? 60 : 26) && Math.abs(y - r.y) < 8)) continue;
-    named.add(r.id);
-    spots.push([r.x, r.y]);
-  }
+  // A few names on the map: the one picked, then the best few that cover no other company, name or title (mapNames.ts).
+  const field = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(660);
+  useEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    const see = () => setWide(el.clientWidth || 660);
+    see();
+    const ro = new ResizeObserver(see);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const nameOf = (r: WarmRow) => (r.locked ? `${kindOf(r)}, locked` : label(r));
+  const named = mapNames(
+    [...rows].sort((a, b) => a.rank - b.rank).map((r) => ({ id: r.id, x: r.x, y: r.y, ...(r.id === cur?.id || (!r.locked && shownIds.has(r.id)) ? { name: nameOf(r) } : {}) })),
+    cur?.id ?? null,
+    wide,
+  );
   const lines = ex ? { fit: { words: "3 or more of your ideal client's criteria match" }, way: { words: "Warm intro" } } : v.lines;
   const warmest: RouteType | null = ex ? "Warm intro" : v.warmestType ?? v.warmestWay ?? null;
   return (
@@ -567,7 +574,7 @@ function MapCard({
           <span className="wp-y-bot">Loose fit</span>
         </div>
         <div className="wp-plot-main">
-          <div className={cx("wp-field", ex && "wp-field-ex")} role="group" aria-label="Companies by how well they fit you and how strong your way in is">
+          <div ref={field} className={cx("wp-field", ex && "wp-field-ex")} role="group" aria-label="Companies by how well they fit you and how strong your way in is">
             {(["find", "go", "watch", "warm"] as Zone[]).map((z) => (
               <div key={z} className={`wp-q wp-q-${QPOS[z]} wp-q-${z}`} aria-hidden />
             ))}
@@ -593,7 +600,6 @@ function MapCard({
             {rows.map((r) => {
               const on = cur?.id === r.id;
               const dim = !shownIds.has(r.id);
-              const left = r.x > 62;
               return (
                 <button
                   key={r.id}
@@ -608,9 +614,9 @@ function MapCard({
                   <Tile r={r} size={28} />
                   {r.hiringNow && <span className="wp-hot" aria-hidden />}
                   {named.has(r.id) && (
-                    <span className={cx("wp-mlab", left && "left", on && "on")} aria-hidden>
-                      {r.locked ? `${kindOf(r)}, locked` : label(r)}
-                      {on && r.way !== null ? ` · ${estText(r)}` : ""}
+                    // The way in is said once, on the line below the map (and in the list): here, only the name.
+                    <span className={cx("wp-mlab", named.get(r.id), on && "on")} aria-hidden>
+                      {nameOf(r)}
                     </span>
                   )}
                 </button>
