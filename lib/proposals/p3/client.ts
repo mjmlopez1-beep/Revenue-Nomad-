@@ -7,8 +7,11 @@
  * sources; the look; the author. Presenter notes, the call's lines, sources, the change log, flags
  * and Merlin's reasons are never read here, so they cannot reach a client response.
  */
+import { older } from "../brand/look";
+import type { PageBrand } from "../brand/types";
 import type { Choice, ChoiceRec, FrozenDoc, Pricing, StoredProposal, StoredSend } from "../types";
 import { NEUTRAL } from "./brand";
+import { p3BrandOn } from "./flag";
 import { PER, cleanPick, defaultPick, money$, pipelineValue, rowPrice, scheduleLines, subtotalWords, totals, type Money, type MoneyPick } from "./money";
 import { KIND_TITLE, layoutOf, type BlockStyle, type Client3, type P3, type P3Accepted, type P3Contract, type P3State } from "./types";
 
@@ -25,16 +28,20 @@ function lookOf(st: BlockStyle | undefined): BlockStyle | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 
+/** The finished look for the client (RN_P3_BRAND), field by field. */
+const wears = (w: PageBrand): PageBrand => ({ name: w.name, theme: { ...w.theme }, logo: w.logo ? { src: w.logo.src, w: w.logo.w, h: w.logo.h, mark: w.logo.mark } : null, strip: w.strip, fonts: [...w.fonts] });
+
 export function client3(p: Pick<StoredProposal, "companyName" | "fields"> & { p3: P3 }, from: { name: string; title: string; email?: string }): Client3 {
   const x = p.p3;
   const b = x.brand ?? { ...NEUTRAL, at: "" };
+  const look = p3BrandOn() && x.look ? x.look.page : null;
   const m = x.money;
   return {
     v: 3,
     role: x.role,
     company: p.companyName,
     author: { name: from.name, title: from.title, initials: initials(from.name), firm: String(p.fields["provider.company"] ?? "").slice(0, 120), ...(from.email ? { email: from.email } : {}) },
-    brand: { source: b.source, cover: b.cover, onCover: b.onCover, accent: b.accent, onAccent: b.onAccent, ink: b.ink, paper: b.paper, logo: b.logo },
+    brand: look ? { source: b.source, ...older(look), logo: null, page: wears(look) } : { source: b.source, cover: b.cover, onCover: b.onCover, accent: b.accent, onAccent: b.onAccent, ink: b.ink, paper: b.paper, logo: b.logo },
     start: x.start,
     daysAWeek: x.daysAWeek,
     blocks: x.blocks.map((k) => ({ id: k.id, kind: k.kind, title: k.title, heading: k.heading, body: k.body, quotes: (k.quotes ?? []).map((q) => ({ text: q.text, who: q.who })), layout: layoutOf(k), ...(lookOf(k.style) ? { style: lookOf(k.style) } : {}) })),

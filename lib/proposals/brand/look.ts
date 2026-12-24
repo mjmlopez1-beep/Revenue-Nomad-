@@ -221,6 +221,11 @@ export function pageBrand(read: BrandRead, picks: BrandPicks = {}, name?: string
     fonts: uniq([head.font, body]),
   };
 }
+/** The finished look in the six fields a page had before (lib/proposals/p3/types.ts Brand), for code that still reads those. The accent is dark enough for words on white there. */
+export function older(p: PageBrand): { cover: string; onCover: string; accent: string; onAccent: string; ink: string; paper: string } {
+  const accent = fit(p.theme.accb, WHITE);
+  return { cover: p.theme.cover, onCover: p.theme.on, accent, onAccent: wordsOn(accent), ink: p.theme.ink, paper: WHITE };
+}
 /** What is in use, as the editor marks it. */
 export const inUse = (read: BrandRead, picks: BrandPicks): { main: string; second: string; letters: Letters; corners: Corners } => {
   const main = picks.main ?? read.main ?? read.look.deep;

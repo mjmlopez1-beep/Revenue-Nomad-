@@ -311,6 +311,8 @@ interface Flight {
   done: Promise<BrandRead>;
 }
 const flights = new Map<string, Flight>();
+/** Is this website being read right now? What it gives lands in the store by itself. */
+export const readingNow = (domain: string): boolean => flights.has(tidy(domain));
 
 export interface BrandOpts {
   /** The member asked to read the site again. */

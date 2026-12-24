@@ -246,11 +246,34 @@ export interface BrandView {
   ask: BrandAsk[];
   /** Why the look is plain, when it is. */
   why?: string;
+  /** The website being read right now. What it gives shows by itself: ask for the proposal again in a few seconds. */
+  reading?: string;
+}
+
+/**
+ * The member's own firm's look: their website and what they changed by hand. It is kept in their library (State.p3lib), private
+ * to them, and every proposal of theirs that wears "Yours" uses it, so it is set right once.
+ */
+export interface OwnBrand {
+  /** "" when they have no website: an uploaded logo and picked colors are enough. */
+  site: string;
+  picks: BrandPicks;
+  at: string;
+}
+/**
+ * Both brands a proposal carries, finished the same way: the client's, and the member's own firm's once Merlin knows it (null
+ * before). `whose` is the one the page wears. For the page, the PDF and an email's header (a logo as a PNG: ./picture.ts pngOf).
+ */
+export interface BrandPair {
+  whose: Whose;
+  client: PageBrand;
+  yours: PageBrand | null;
 }
 
 /** What a proposal keeps (StoredProposal.p3.look). The reads themselves are kept by website, once for everyone; only the picks are the member's. */
 export interface KeptLook {
   whose: Whose;
+  /** What the member changed on the client's look, on this proposal. Their own firm's changes are in OwnBrand. */
   picks: BrandPicks;
   /** The finished look as last made, so opening a proposal never waits on a website. */
   page: PageBrand;

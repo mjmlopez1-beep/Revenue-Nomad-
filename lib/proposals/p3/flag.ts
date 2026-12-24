@@ -16,3 +16,6 @@ const adminEmail = (email: string | null | undefined) => {
 };
 /** Is the rebuilt Proposals on for this member (by their email: an admin, under optin). */
 export const p3For = (email: string | null | undefined, mode: P3Mode = p3Mode()): boolean => mode === "on" || (mode === "optin" && adminEmail(email));
+
+/** Any company's branding on a proposal, read from its website and changed by hand (lib/proposals/brand). On top of RN_PROPOSALS3. Unset: a page's colors come from ./brand.ts, as before. */
+export const p3BrandOn = (): boolean => /^(1|on|true|yes)$/i.test((typeof process !== "undefined" ? process.env.RN_P3_BRAND ?? "" : "").trim());

@@ -7,6 +7,7 @@
  * `audit`, a block's `notes`, a money row's `source`, and why a case was picked. The client's
  * payload is built field by field in client.ts from an allow-list; nothing is copied whole.
  */
+import type { KeptLook, OwnBrand, PageBrand } from "../brand/types";
 import type { Cadence, Discount, Money, MoneyPick, MoneySection, QuoteColumn } from "./money";
 
 export const BLOCK_KINDS = ["cover", "summary", "heard", "outcomes", "plan", "how", "operator", "proof", "investment", "terms", "accept", "custom"] as const;
@@ -77,6 +78,8 @@ export interface SavedTemplate {
 export interface P3Library {
   blocks: SavedBlock[];
   templates: SavedTemplate[];
+  /** The member's own firm's look (RN_P3_BRAND). Never in a library answer: the Look panel gets it (./look.ts). */
+  own?: OwnBrand;
 }
 /** A success story chosen from the member's Evidence Bank, as the page will show it. */
 export interface P3Proof {
@@ -174,6 +177,8 @@ export interface P3 {
   /** What the check took out, for the member. */
   removed: string[];
   brand: Brand | null;
+  /** The look the page wears and what the member changed (RN_P3_BRAND, ./look.ts). `brand` then holds the same colors for older code. */
+  look?: KeptLook;
   /** The client's site, as typed or found. */
   site: string | null;
   marks: { depositPaidAt?: string; startedAt?: string; hand?: { state: "accepted" | "declined"; at: string; note: string }; caseLater?: string };
@@ -213,7 +218,8 @@ export interface Client3 {
   company: string;
   /** `email`: the member's own address, so the client can write back (the mail icon on the sender card). */
   author: { name: string; title: string; initials: string; firm: string; email?: string };
-  brand: Omit<Brand, "from" | "at" | "domain">;
+  /** `page`: the whole finished look (RN_P3_BRAND). Absent without the switch, and on pages frozen before it. */
+  brand: Omit<Brand, "from" | "at" | "domain"> & { page?: PageBrand };
   start: string | null;
   daysAWeek: string | null;
   /** `layout` and `style` are the block's look as the member set it (fixed choices only; a picture is the member's own upload). Absent on pages frozen before they existed. */

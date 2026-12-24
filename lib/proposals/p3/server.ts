@@ -30,10 +30,12 @@ import type { LiveProblem, Progress } from "../live";
 import type { LinkDays, ProposalRec, SignerInfo, StoredProposal } from "../types";
 import { ASK_SCHEMA, ASK_SYSTEM, BUILD_SCHEMA, BUILD_SYSTEM, EDIT_SCHEMA, EDIT_SYSTEM, OUTLINE_SCHEMA, OUTLINE_SYSTEM, aiGate, aiStateOf, ask, type AiState, type BuildOut, type EditOut, type OutlineOut } from "./ai";
 import { changeGate, countChangeIn, countProposalIn, newProposalGate } from "../aiUsage";
-import { domainOf, readBrand } from "./brand";
+import type { BrandView } from "../brand/types";
+import { domainOf } from "./brand";
 import { blocking, checkBlocks, norm, readyCheck, type ReadyItem } from "./check";
 import { acceptIn, client3, legacyBlocks, legacyPricing, state3, type Step3 } from "./client";
 import { p3For } from "./flag";
+import { clientLook, lookNow, wear, wearing, type LookNow } from "./look";
 import { cleanMoney, daysAWeek as daysSaid, figuresIn, moneyFromCall, numbersIn, scheduleLines, totals, type Money, type MoneyRow } from "./money";
 import { editByRules } from "./rules";
 import { deskLineOf, deskViewOf, type DeskView } from "../../close/desk";
@@ -149,6 +151,8 @@ export interface View3 {
   /** How long the link works once shared (days; 0 for no end date). */
   linkDays: number;
   archived: boolean;
+  /** The Look panel (RN_P3_BRAND, ./look.ts). Absent without the switch. */
+  brand?: BrandView;
 }
 export interface Value3 {
   /** Every scheduled fee over the initial term; without a term, the first month and any one-time fee. Null while no fee is set. */
@@ -162,7 +166,7 @@ function valueOf(x: P3): Value3 {
   const first = t.firstMonth + t.onceTotal;
   return first > 0 ? { amount: first, words: "first month, no term set" } : { amount: null, words: "to confirm" };
 }
-function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: ReturnType<typeof PI.memberOf>, p: P, origin: string | undefined, nowMs: number): View3 {
+function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: ReturnType<typeof PI.memberOf>, p: P, origin: string | undefined, nowMs: number, look: LookNow | null): View3 {
   const { state, steps } = state3(p, nowMs);
   const b = bank(seed, s, me.id, p.companyId, "");
   const ready = readyCheck(p.p3, p.signer, { ready: b.all.length });
@@ -170,7 +174,7 @@ function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: Return
   const from = { name: me.name, title: PI.titleOf(s, me), email: me.email };
   return {
     proposal: recOf(p, nowMs, origin),
-    p3: structuredClone(p.p3),
+    p3: structuredClone({ ...p.p3, look: undefined }),
     state,
     stateSay: STATE_SAY[state],
     steps,
@@ -179,7 +183,7 @@ function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: Return
     link: send && state === "live" ? signLink(origin, send) : null,
     expiresAt: send?.expiresAt ?? null,
     views: send?.views ?? 0,
-    preview: send && state !== "draft" && send.doc.p3 ? structuredClone(send.doc.p3) : client3(p, from),
+    preview: send && state !== "draft" && send.doc.p3 ? structuredClone(send.doc.p3) : client3(look ? wearing(p, look) : p, from),
     ai: aiStateOf(s, me.id, nowMs),
     bank: b.rows.map((r) => ({ ...r, why: p.p3.proof.find((x) => x.id === r.id)?.why ?? r.why })),
     gmail: sendFor(s, me.id),
@@ -188,11 +192,13 @@ function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: Return
     value: valueOf(p.p3),
     linkDays: p.linkDays ?? 30,
     archived: !!p.p3.archivedAt,
+    ...(look ? { brand: look.view } : {}),
   };
 }
 export async function get3(token: string | null, id: string, origin?: string, nowMs = Date.now()): Promise<View3> {
   const { seed, s, me } = await who(token);
-  return viewOf(seed, s, me, mine3(s, me, id), origin, nowMs);
+  const p = mine3(s, me, id);
+  return viewOf(seed, s, me, p, origin, nowMs, await lookNow(s, me, p, nowMs, state3(p, nowMs).state === "draft"));
 }
 async function change(token: string | null, id: string, rev: unknown, origin: string | undefined, nowMs: number, fn: (p: P, s: State, now: string) => void, o: { evenIfFixed?: boolean } = {}): Promise<View3> {
   const { seed } = await who(token);
@@ -312,7 +318,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   const sEmailRaw = [out?.signer.email?.trim().toLowerCase(), ruled.email].find((e) => !!e && EMAIL.test(e) && call.toLowerCase().includes(e)) ?? "";
   const sTitle = line(out?.signer.title, 80) || (sName === ruled.name ? ruled.title ?? "" : "");
   const site = domainOf(a.site) ?? siteFromCall(call, me, sEmailRaw || undefined) ?? (sEmailRaw && !SHARED_MAIL.test(sEmailRaw.split("@")[1]) ? sEmailRaw.split("@")[1] : null);
-  const brandJob = readBrand(site, nowMs);
+  const brandJob = clientLook(site, nowMs);
   const rec = await createProposal(
     token,
     {
@@ -358,7 +364,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
     src: { figures: [...new Set([...callFigures, ...bs.figures])].slice(0, 2000), lines: [...quotes.map((q) => norm(q.text)), ...bs.lines].slice(0, 200), used: [FROM[kind], ...(b.picks.length ? [`${b.picks.length} ${b.picks.length === 1 ? "case" : "cases"} from your Evidence Bank`] : []), ...(stored.companyId ? ["Company facts"] : []), "Your profile"], from: line(a.label, 80) || FROM[kind] },
     flags: [],
     removed: [],
-    brand: await brandJob,
+    ...(await brandJob),
     site,
     marks: {},
     audit: [],
@@ -601,7 +607,8 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
   const { seed, s, me } = await who(token);
   const p0 = mine3(s, me, id);
   open(p0, nowMs);
-  const brand = a.site !== undefined ? await readBrand(domainOf(a.site), nowMs) : null;
+  const look = a.site !== undefined ? await clientLook(domainOf(a.site), nowMs) : null;
+  const brand = look?.brand;
   if (a.site !== undefined && !domainOf(a.site)) throw new ProposalProblem("Type the client's website, like larkfield.com.");
   const cases = a.proof !== undefined ? bank(seed, s, me.id, p0.companyId, "") : null;
   const standing = standingOf(s, me.id, id);
@@ -731,7 +738,7 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
         log(x, now, `Section removed: ${b.title}`);
       }
     }
-    if (brand) (x.brand = brand), (x.site = brand.domain), log(x, now, brand.source === "site" ? `Brand read from ${brand.domain}` : `Couldn't read a look from ${brand.domain}, so the page uses Merlin's neutral`);
+    if (brand) (x.brand = brand), (x.look = look?.look), (x.site = brand.domain), log(x, now, brand.source === "site" ? `Brand read from ${brand.domain}` : `Couldn't read a look from ${brand.domain}, so the page uses Merlin's neutral`);
   });
 }
 
@@ -774,10 +781,12 @@ export async function publish3(token: string | null, id: string, a: { linkDays?:
   const open0 = blocking(readyCheck(p0.p3, p0.signer, { ready: 0 }));
   if (open0.length) throw new ProposalProblem(`${NOT_READY} Settle ${open0.length === 1 ? "this" : "these"} first: ${open0.slice(0, 5).map((r) => r.label).join("; ")}${open0.length > 5 ? `; and ${open0.length - 5} more` : ""}.`, 409);
   const now = new Date(nowMs).toISOString();
+  const look = await lookNow(s, me, p0, nowMs, true);
   await T.mutate((d) => {
     const p = mine3(d, PI.memberOf(seed, d, token), id);
     if (a.rev !== undefined) PI.checkRev(p, a.rev);
     const x = p.p3;
+    wear(x, look);
     // The existing send reads these: the page as plain sections, the same money as options and add-ons, the fee and term.
     const c = client3(p, { name: me.name, title: PI.titleOf(d, me), email: me.email });
     p.blocks = legacyBlocks(c).map((b, i) => ({ id: x.blocks[i]?.id ?? `b${i}`, blockId: b.kind === "terms" || b.kind === "investment" || b.kind === "cover" ? b.kind! : "custom", title: b.title, body: plainOf(b.text) }));
@@ -1032,7 +1041,9 @@ export async function delete3(token: string | null, id: string, nowMs = Date.now
 /* ---------- the member's library: saved blocks and saved templates ---------- */
 
 const LIB_MAX = { blocks: 40, templates: 20 };
-const libOf = (s: State, memberId: string): P3Library => structuredClone(s.p3lib?.[memberId] ?? { blocks: [], templates: [] });
+/** The library as the member's app gets it. Their firm's look (`own`) is the Look panel's (./look.ts). */
+const shown = (l: P3Library): P3Library => structuredClone({ blocks: l.blocks, templates: l.templates });
+const libOf = (s: State, memberId: string): P3Library => shown(s.p3lib?.[memberId] ?? { blocks: [], templates: [] });
 async function lib(token: string | null, nowMs: number, fn: (l: P3Library, s: State, memberId: string, now: string) => void): Promise<P3Library> {
   const { seed } = await who(token);
   const now = new Date(nowMs).toISOString();
@@ -1040,7 +1051,7 @@ async function lib(token: string | null, nowMs: number, fn: (l: P3Library, s: St
     const me = PI.memberOf(seed, s, token);
     const l = ((s.p3lib ??= {})[me.id] ??= { blocks: [], templates: [] });
     fn(l, s, me.id, now);
-    return structuredClone(l);
+    return shown(l);
   });
 }
 export async function library3(token: string | null): Promise<P3Library> {
@@ -1107,11 +1118,11 @@ export async function blank3(token: string | null, a: { companyId?: unknown; com
   const site = domainOf(a.site);
   const now = new Date(nowMs).toISOString();
   const rec = await createProposal(token, { templateId: null, ...(picked ? { companyId: picked } : { companyName }), companySite: picked ? null : site, title: companyName ? `Proposal for ${companyName}` : "", blocks: [{ id: "p3", blockId: "custom", title: "Proposal", body: "This proposal is being built in Merlin." }], source: "manual" }, origin, nowMs);
-  const brand = await readBrand(site, nowMs);
+  const look = await clientLook(site, nowMs);
   const s1 = await loadState();
   const pitch = pitchOf(s1, me.id, (s1.proposals ?? []).find((p) => p.id === rec.id)?.companyId);
   const shape: SavedTemplate["blocks"] = tpl?.blocks.length ? tpl.blocks : [{ kind: "cover", title: "Cover" }, { kind: "summary", title: "Summary" }];
-  const x: P3 = { v: 3, stage: "page", by: "manual", manualWhy: tpl ? `Started from your template "${tpl.name}".` : "Started as a blank page.", role: pitch || PI.titleOf(s, me) || "Engagement", outline: [], log: [], money: cleanMoney({ rows: [], termMonths: null, noticeDays: null }), start: null, daysAWeek: null, blocks: [], proof: [], quotes: [], src: { figures: [], lines: [], used: ["Your typing", "Your profile"], from: tpl ? "A saved template" : "A blank page" }, flags: [], removed: [], brand, site, marks: {}, audit: [] };
+  const x: P3 = { v: 3, stage: "page", by: "manual", manualWhy: tpl ? `Started from your template "${tpl.name}".` : "Started as a blank page.", role: pitch || PI.titleOf(s, me) || "Engagement", outline: [], log: [], money: cleanMoney({ rows: [], termMonths: null, noticeDays: null }), start: null, daysAWeek: null, blocks: [], proof: [], quotes: [], src: { figures: [], lines: [], used: ["Your typing", "Your profile"], from: tpl ? "A saved template" : "A blank page" }, flags: [], removed: [], ...look, site, marks: {}, audit: [] };
   const seen = new Set<string>();
   let n = 0;
   for (const b of shape) {
@@ -1137,4 +1148,6 @@ export async function blank3(token: string | null, a: { companyId?: unknown; com
   return get3(token, rec.id, origin, nowMs);
 }
 
+/** For ./lookOps.ts, which changes a proposal the way patch3 does. */
+export const p3Internals = { who, mine3, open, change, log };
 export type { LiveProblem };
