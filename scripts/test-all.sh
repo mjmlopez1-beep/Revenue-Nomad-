@@ -65,9 +65,10 @@ skipped() {
   printf '%s\n' "${SKIP_SUITES:-}" | awk -F'|' -v n="$1" '$1 == n { sub(/^[^|]*\|/, ""); print; exit }'
 }
 
-# run <name> <command...>: run one suite, print its last line and any failed checks.
+# run <name> <command...>: run one suite, print its last line and any failed checks. A suite that draws at random says its seed
+# (scripts/dice.mjs seedOf): it is put beside the result, so a failure can be run again as it was.
 run() {
-  local name=$1 kind=${KIND:-run} why t s rc=0 status=ok note="" left
+  local name=$1 kind=${KIND:-run} why t s rc=0 status=ok note="" left seed
   shift
   why=$(skipped "$name")
   if [ -n "$why" ]; then
@@ -88,13 +89,14 @@ run() {
   if [ "$rc" -eq 0 ] && [ -n "${CI:-}" ]; then
     left=$(node scripts/ci-skips.mjs check "$name" "$TMP/$name.out") || { rc=1; note="left checks out"; printf '\n%s\n' "$left" >> "$TMP/$name.out"; }
   fi
+  seed=$(sed -nE 's/^seed ([A-Z_]+=-?[0-9]+)$/ (\1)/p' "$TMP/$name.out" | tr -d '\n')
   if [ "$rc" -eq 0 ]; then
-    printf 'ok      %-12s %s\n' "$name" "$(tail -n 1 "$TMP/$name.out")"
+    printf 'ok      %-12s %s\n' "$name" "$(tail -n 1 "$TMP/$name.out")$seed"
   else
     fails=$((fails + 1))
     status=failed
     if [ -n "${SUITE_TIMEOUT:-}" ] && [ "$rc" -eq 124 ]; then note="timed out after ${SUITE_TIMEOUT}s"; fi
-    printf 'FAILED  %-12s %s\n' "$name" "$(tail -n 1 "$TMP/$name.out")${note:+ ($note)}"
+    printf 'FAILED  %-12s %s\n' "$name" "$(tail -n 1 "$TMP/$name.out")$seed${note:+ ($note)}"
     # Each failed check's own line, indented or not, and the line under it that says what it got.
     awk '/^ *(FAIL|✗|not ok)/ { print; got = 1; next } got && /^ {6}/ { print } { got = 0 }' "$TMP/$name.out" | cut -c1-600 | head -n 60
   fi

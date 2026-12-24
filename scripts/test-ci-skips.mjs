@@ -35,12 +35,14 @@ try {
   const start = all.search(/^# LIST_SUITES: each suite says/m);
   const end = all.lastIndexOf("\nrun ");
   const tail = all.slice(all.indexOf("\n", end + 1) + 1);
-  writeFileSync(path.join(d, "scripts/test-all.sh"), `${all.slice(0, start)}\nrun whole bash -c 'echo "3 passed, 0 failed"'\nrun less bash -c 'echo "  (skipped: Playwright is not installed)"; echo "1 passed, 0 failed"'\n${tail}`);
+  writeFileSync(path.join(d, "scripts/test-all.sh"), `${all.slice(0, start)}\nrun whole bash -c 'echo "seed WHOLE_SEED=7"; echo "3 passed, 0 failed"'\nrun less bash -c 'echo "seed LESS_SEED=42"; echo "  (skipped: Playwright is not installed)"; echo "1 passed, 0 failed"'\n${tail}`);
   const go = (env) => spawnSync("bash", ["scripts/test-all.sh"], { cwd: d, env: { PATH: process.env.PATH, HOME: process.env.HOME, PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? "", TMPDIR: d, ...env }, encoding: "utf8" });
   const here = go({});
   check("on a member's own machine a suite may go without", here.status === 0 && /^ok +less/m.test(here.stdout), here.stdout + here.stderr);
   const gh = go({ CI: "true" });
   check("on GitHub the same suite fails, and says what it left out", gh.status === 1 && /^ok +whole/m.test(gh.stdout) && /^FAILED +less/m.test(gh.stdout) && /FAIL +left out on GitHub: \(skipped: Playwright/.test(gh.stdout), gh.stdout + gh.stderr);
+  const said = JSON.parse(gh.stdout.match(/^SUMMARY_JSON (.*)$/m)?.[1] ?? "{}");
+  check("a suite's seed stands beside its result, passed or failed, and is kept in the summary", /^ok +whole .*\(WHOLE_SEED=7\)$/m.test(gh.stdout) && /^FAILED +less .*\(LESS_SEED=42\)/m.test(gh.stdout) && said.results?.[0].seed === "WHOLE_SEED=7" && said.failures?.[0].seed === "LESS_SEED=42", gh.stdout);
   // An npm with an empty global folder: no Playwright.
   const bin = path.join(d, "bin");
   mkdirSync(bin);
