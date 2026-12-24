@@ -25,6 +25,7 @@
  */
 import { warmLine } from "@/lib/countRules";
 import { canIntroduce, catchUpRoute, followAct, helloRoute, metFirst, peerAct } from "@/lib/paths/ties";
+import { beyond, onlyYou } from "@/lib/policy/words";
 import { fitCountWords, fitMissingWords } from "@/lib/idealClient";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { RouteType, WayBand, Zone } from "@/lib/paths/rank";
@@ -1205,7 +1206,7 @@ function Sources({ v, first, open, onOpen, onRead }: { v: WarmView; first: boole
       meta: gOn ? "Merlin reads it again each day." : net.off ? "Your LinkedIn file or a CSV works without it." : net.view && !net.view.configured ? "Not set up on Merlin yet." : "About 1 minute. Turn it off any time.",
       // Google's settings, Read again and Disconnect and delete are in Settings / Connections (settings/SettingsPage.tsx).
       btn: gOn ? { t: "Manage in Settings", go: () => openSettings(c.openPage, "conn", "google") } : undefined,
-      sw: net.off ? undefined : { name: "Google", turnOn: () => (setPend("google"), startGoogle()), ask: OFF_ASK.google, removes: [REMOVE.google], disabled: !net.view?.configured },
+      sw: net.off ? undefined : { name: "Google", turnOn: () => (net.view?.podLine ? openSettings(c.openPage, "conn", "google") : (setPend("google"), startGoogle())), ask: OFF_ASK.google, removes: [REMOVE.google], disabled: !net.view?.configured },
       paths: gOn ? paths("google") : undefined,
     },
     {
@@ -1281,11 +1282,11 @@ function Sources({ v, first, open, onOpen, onRead }: { v: WarmView; first: boole
         <h2>{first ? [stepWords(c.start.journey, "network"), "Connect your network"].filter(Boolean).join(". ") : "Sources"}</h2>
         <span className="wp-sub">
           {first
-            ? "Each person you know at a company that fits you becomes a warm path on the map. Only you see them. Each source works on its own."
+            ? `Each person you know at a company that fits you becomes a warm path on the map. ${onlyYou()} Each source works on its own.`
             : `Where your ${(() => {
                 const k = Object.entries(v.bySource).reduce((a, [src, x]) => a + (src === "direct" ? 0 : (x ?? 0)), 0);
                 return k === 1 ? "1 way in through someone comes" : `${n(k)} ways in through someone come`;
-              })()} from. Only you see what you bring in.`}
+              })()} from. ${onlyYou("what you bring in")}`}
         </span>
         {!first && (
           <span className="wp-src-links">
@@ -1335,7 +1336,7 @@ function Sources({ v, first, open, onOpen, onRead }: { v: WarmView; first: boole
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#28322D" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
-          Never message text. Never shown to another member. Never contacts anyone.
+          Never message text. Never shown {beyond()}. Never contacts anyone.
         </span>
         <button type="button" className="wp-link" aria-expanded={li} onClick={() => setLi(!li)}>
           How to get your LinkedIn connections file

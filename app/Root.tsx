@@ -32,6 +32,7 @@ import { sigDayOf, yourFeature } from "@/lib/radar/types";
 import { Logo } from "./ui/Logo";
 import { NavMark } from "./ui/BrandMark";
 import { showPlans } from "@/lib/billing/rules";
+import { setPodsSee } from "@/lib/policy/words";
 import { keepBeta } from "./landing/beta";
 import { sentFromUrl } from "@/lib/sentWith";
 import { keepSent } from "./landing/sent";
@@ -1036,6 +1037,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
 
   // What the plan words follow (lib/soon.ts planShow): Close hidden and what is "Coming soon", from Me, or signed out from View.live.
   if (view) showPlans(view.me ? { closeHidden: !!view.me.closeHidden, soon: view.me.soon?.keys ?? [] } : { closeHidden: !!view.live?.closeHidden, soon: view.live?.soon ?? [] });
+  if (typeof window !== "undefined") setPodsSee(!!view?.me?.pods?.names);
   const Land = SkinLanding;
   // The server saw a sign-in cookie: the app's frame from the first paint, never the landing page's bar.
   const member = drawn === "member" ? true : undefined;

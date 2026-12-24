@@ -768,6 +768,8 @@ console.log("\nThe API's routes");
     "api/admin/db-mirror",
     // The investor graph (lib/investors/graph.ts): an admin's cookie only; counts back, a firm CSV import with RN_INVESTOR_GRAPH=1, never a name logged.
     "api/admin/investors",
+    // The scheduled emails (lib/cadence, lib/inviteMonthly.ts), admins only: one of each to the admin's own address, and counts. It sends no member anything.
+    "api/admin/invite-monthly",
     // The Members list (lib/adminMembers.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
     "api/admin/members",
     // Pilot metrics (lib/table.ts adminMetrics): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
@@ -875,6 +877,8 @@ console.log("\nThe API's routes");
     // My signal engine (lib/signals, RN_SIGNALS): the member's cookie, their own My signals and Act now list only; off (404) unless switched on.
     "api/signals",
     // api/table/jobs: Automatic jobs (lib/jobs.ts), the card and cadence changes (an admin's cookie), and the scheduler's own look (a key only this process holds).
+    // The steps members take (lib/steps, RN_EVENTS): the member's own cookie, names of steps only.
+    "api/steps",
     "api/table", "api/table/jobs", "api/table/live", "api/table/lookup", "api/table/names", "api/table/scan", "api/table/unsubscribe",
     // Workflows v2 (lib/workflows/v2.ts, RN_WORKFLOWS_V2): the member's cookie and Merlin's own origin; off (404) unless switched on.
     // ?hook=: an incoming webhook, that workflow's own secret is the only key.
@@ -1019,7 +1023,9 @@ async function startServer(dataDir: string, seedFile: string) {
   serverLog = "";
   server = spawn(process.execPath, [path.join(ROOT, "node_modules", "next", "dist", "bin", "next"), "start", "-p", String(PORT)], {
     cwd: ROOT,
-    env: cleanEnv({ RN_DATA_DIR: dataDir, RN_INTEL_SEED: seedFile, RN_ID_SECRET: ID_SECRET, RN_CRON_SECRET: "qa-cron" }),
+    // Crystal Ball's daily run is off: it is due from 13:00 UTC and the first page load starts it, so on a slow server its own
+    // saves landed among the checks below that count the saves of one action.
+    env: cleanEnv({ RN_RADAR: "0", RN_DATA_DIR: dataDir, RN_INTEL_SEED: seedFile, RN_ID_SECRET: ID_SECRET, RN_CRON_SECRET: "qa-cron" }),
     stdio: ["ignore", "pipe", "pipe"],
   });
   server.stdout?.on("data", (b) => (serverLog += b));

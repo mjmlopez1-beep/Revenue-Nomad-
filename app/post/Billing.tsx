@@ -19,6 +19,7 @@
  * with more than 48 hours left nothing is charged until it ends (PlanView.firstChargeAt).
  * A member who said they aren't looking for a client hears the soft form: Free is a fine answer.
  */
+import { step } from "./recorder";
 import { checkoutDaysLine, endOn, endsClause, trialEnd, trialEndLine } from "@/lib/trialEnd";
 import { HowThis } from "./HowThis";
 import { ServiceIcon } from "../ui/ServiceIcon";
@@ -76,6 +77,7 @@ const setAsk = (a: Ask | null) => {
 export function openPlans(from: PlansFrom, extra: { caught?: number } = {}) {
   setAsk({ from, ...extra });
   sendSignal("pro_view", `plans_${from}`);
+  step("plan", { stage: "plans_opened" });
 }
 
 /** "November 18", with the year when it isn't this one. */

@@ -1759,6 +1759,12 @@ section("load", async () => {
   for (const a of accounts) own.push((await ownCompanies(a, 1))[0]);
   const v = await accounts[0].view();
   const cos = v.companies.filter((c) => c.hidden && c.friendly.open === 0 && !openedIds.has(c.id)).slice(0, 50);
+  // The list is the first account's. A company another account added is locked there and open to that account, which then has
+  // nothing to unlock on it ("Nothing here is locked", rightly refused): it swaps with the next account's.
+  cos.forEach((c, i) => {
+    const next = (i + 1) % cos.length;
+    if (c.id === own[i]) [cos[i], cos[next]] = [cos[next], cos[i]];
+  });
   const jobs = accounts.flatMap((a, i) => [
     { a, action: { type: "fill", entity: "company", id: own[i], field: "hq", value: SAMPLE["company.hq"] }, kind: "fill" },
     { a, action: { type: "unlock", entity: "company", id: cos[i].id, field: "identity" }, kind: "unlock" },
@@ -1769,7 +1775,12 @@ section("load", async () => {
   const ms = results.map((x) => x.r.ms).sort((x, y) => x - y);
   const ok = results.filter((x) => x.r.status === 200);
   console.log(`  100 concurrent actions: ${ok.length} ok, median ${ms[49].toFixed(0)} ms, p90 ${ms[89].toFixed(0)} ms, wall ${wall.toFixed(0)} ms`);
-  check("every concurrent action succeeded", ok.length === 100, results.filter((x) => x.r.status !== 200).map((x) => x.r.json));
+  check("every concurrent action succeeded", ok.length === 100, await Promise.all(results.filter((x) => x.r.status !== 200).map(async (x) => {
+    // Which action, whose company it was, and what the account has to show for it: a refusal, or something lost.
+    const v = await x.a.view();
+    const by = own.indexOf(x.action.id);
+    return { account: accounts.indexOf(x.a), kind: x.kind, status: x.r.status, answer: x.r.json, addedBy: by < 0 ? "on file" : by, hidden: !!v.companies.find((c) => c.id === x.action.id)?.hidden, credits: v.me.credits, ledger: v.ledger.map((l) => `${l.reason} ${l.delta}`) };
+  })));
   const expect = accounts.map((a) => ({
     token: a.token,
     ip: a.ip,

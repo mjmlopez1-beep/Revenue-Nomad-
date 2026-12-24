@@ -21,6 +21,7 @@
  * how many people they know at companies on Merlin, the warmest three, and the next step.
  */
 import { fileLine } from "@/lib/countRules";
+import { contactsShown, notShown, onlyYou } from "@/lib/policy/words";
 import { LINKEDIN } from "@/lib/externalSteps";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAutoPick } from "./useAutoPick";
@@ -31,7 +32,7 @@ import {
 } from "@/lib/paths/csv";
 import { WARM_OPENS, EXPORT_STEPS, FILE_MAX_BYTES, NEWER_LI, linkedInInWords, namesOnlyShort, namesOnlyWords, type KnownPersonView, type LinkedInInfo, type PathsView } from "@/lib/paths/types";
 import type { Warmth } from "@/lib/google/types";
-import { GoogleG, GooglePolicyLink, startGoogle } from "./Network";
+import { GoogleG, GooglePolicyLink, startGoogle, useGoogleSaid } from "./Network";
 import { useNetwork } from "./useNetwork";
 import { pathsAct, useKnown, usePaths } from "./usePaths";
 import { useWarmShared, warmPathCount } from "../ui3/data";
@@ -50,21 +51,29 @@ export const SOURCE_TEXT: Record<SourceKey, { name: string; sub: string; reads: 
     name: "Google contacts and calendar",
     sub: "Best match. Who you met, and when",
     reads: ["Names, companies and titles in your contacts", "Who you met, and when, from your calendar"],
-    never: ["Read any email or message text", "Keep meeting titles or notes", "Show your contacts to anyone"],
+    get never() {
+      return ["Read any email or message text", "Keep meeting titles or notes", `Show ${contactsShown()}`];
+    },
     foot: "Read-only. Disconnect and delete everything from Your network at any time.",
   },
   linkedin: {
     name: "Your LinkedIn connections file",
     sub: "Connections.csv, from your own LinkedIn download",
     reads: ["Each connection's name and profile link", "The date you connected"],
-    never: ["Contact or message anyone in it", "Show it to another member", "Keep the file itself"],
-    foot: "Delete the connections at any time. Only you see them.",
+    get never() {
+      return ["Contact or message anyone in it", notShown(), "Keep the file itself"];
+    },
+    get foot() {
+      return `Delete the connections at any time. ${onlyYou()}`;
+    },
   },
   csv: {
     name: "A CSV file",
     sub: "Any list with a name and a company",
     reads: ["Only the columns you pick", "Name, company, title, email"],
-    never: ["Read any other column", "Email anyone on the list", "Share it with another member"],
+    get never() {
+      return ["Read any other column", "Email anyone on the list", notShown()];
+    },
     foot: "You match the columns and see a preview before anything is saved.",
   },
 };
@@ -171,7 +180,7 @@ export function ConnectPanel({
         </div>
       )}
       <strong className="cp-title">Connect your network</strong>
-      <span className="cp-lead">Merlin matches them to the people on file. Each one you know becomes a warm path. Only you see them.</span>
+      <span className="cp-lead">Merlin matches them to the people on file. Each one you know becomes a warm path. {onlyYou()}</span>
       {freePlan && (
         <span className="cp-lead" data-warm-opens>
           {src === "google" ? WARM_OPENS.google : WARM_OPENS.file}
@@ -213,7 +222,7 @@ export function ConnectPanel({
       {src === "google" ? (
         <GoogleAct google={google} onCsv={() => setSrc("csv")} />
       ) : src === "linkedin" ? (
-        <LinkedInAct paths={paths} autoPick={autoPick && src === start} onStop={src === start ? onStop : undefined} onAdded={(li) => (setAdded("linkedin"), toast(li ? linkedInInWords(li) : "Your LinkedIn file is in. Only you see it."))} />
+        <LinkedInAct paths={paths} autoPick={autoPick && src === start} onStop={src === start ? onStop : undefined} onAdded={(li) => (setAdded("linkedin"), toast(li ? linkedInInWords(li) : `Your LinkedIn file is in. ${onlyYou("it")}`))} />
       ) : (
         <CsvAct paths={paths} wide={variant === "inline"} autoPick={autoPick && src === start} onStop={src === start ? onStop : undefined} onAdded={() => setAdded("csv")} />
       )}
@@ -228,6 +237,7 @@ export function ConnectPanel({
 export const GOOGLE_CSV_WORDS = "Or upload a Google Contacts CSV";
 
 function GoogleAct({ google, onCsv }: { google: { on: boolean; configured: boolean; connected: boolean; read: string | null }; onCsv: () => void }) {
+  const said = useGoogleSaid();
   if (!google.on)
     return (
       <p className="cp-note" role="status">
@@ -252,7 +262,7 @@ function GoogleAct({ google, onCsv }: { google: { on: boolean; configured: boole
     );
   return (
     <div className="cp-acts">
-      <button type="button" className="btn btn-pine cp-go" onClick={() => startGoogle()}>
+      <button type="button" className="btn btn-pine cp-go" onClick={() => startGoogle("", said)}>
         <span className="cp-g" aria-hidden>
           <GoogleG />
         </span>

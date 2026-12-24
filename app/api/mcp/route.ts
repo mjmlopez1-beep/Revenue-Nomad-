@@ -12,7 +12,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { notNow } from "@/lib/apiGuard";
 import { clientIp, limited } from "@/lib/rateLimit";
-import { memberById } from "@/lib/table";
+import { loadState, memberById } from "@/lib/table";
+import { sendFor } from "@/lib/send";
 import { CORS, SCOPE, mcpUrl, plansInfoOnly, preflight, publicOrigin, readText, resourceMetadataUrl } from "@/lib/mcp/http";
 import { checkAccess, isOpenAIClient } from "@/lib/mcp/oauth";
 import { makeServer } from "@/lib/mcp/server";
@@ -75,7 +76,7 @@ async function handle(req: NextRequest): Promise<Response> {
 
     // A tool may change something of the member's own: their kept answers go before and after it, so the app shows it at once (lib/fresh.ts).
     forgetReads(who.member.id);
-    const server = makeServer({ member: who.member, origin: publicOrigin(req), app: who.grant.clientName });
+    const server = makeServer({ member: who.member, origin: publicOrigin(req), app: who.grant.clientName, send: sendFor(await loadState(), who.member.id) });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
     try {

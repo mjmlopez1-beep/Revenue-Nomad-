@@ -40,7 +40,7 @@ import { WarmthChip, type Strength } from "../ui/system";
 import type { IntroPlanView } from "@/lib/paths/intro";
 import { moveSent } from "@/lib/moves";
 import type { SendEffect, SendItemView, SendKind } from "@/lib/send/types";
-import { SendIcon, SendPromise, ToInput, draftKey, useApprove } from "./send/Send";
+import { OtherWays, SendAsk, SendIcon, SendPromise, ToInput, draftKey, useApprove } from "./send/Send";
 import { useSend, whenSent } from "./send/sendStore";
 import { asAsk, loadPipeline } from "./pipelineStore";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "./personDraftStore";
@@ -306,6 +306,31 @@ export function NoteSheet({
   const gmail = gmailLink(mailTo, subject, body);
   // An open role's note says "I've applied": the posting comes first, then the note.
   const posting = m.do === "reply" && m.open?.posting && m.open.posting !== "locked" ? webLink(m.open.posting) : null;
+  // Approve and send is the one main button: the other ways sit behind one link. Without it, or with no address yet, they stay in view.
+  const tuck = sendable && !!gmail;
+  // No address on file for them: say so, with the next steps (unlock it; or find them on LinkedIn with the note
+  // copied, add their email for a credit, Enrich with Clay), never a bare Gmail. Nothing is sent from here.
+  const noEmail = (
+    <NoEmail
+      look="sheet"
+      first={first}
+      personId={ways.personId}
+      locked={ways.locked}
+      clay={!!buyer?.name}
+      clayAt={clayAt}
+      find={to?.name ? { name: to.name, company: m.hidden ? null : m.name, note: body, profile: way.kind === "know" ? way.person.profile ?? null : null } : null}
+      onUsed={() => record()}
+      addAt={ways.addAt}
+      why={way.kind === "know" ? noEmailWhy(first, way.person.src, googleOn) : null}
+      findFree={ways.findFree}
+      copy={() => void copy()}
+    />
+  );
+  const markSent = (
+    <button type="button" className={`btn ${tuck ? "mn-go" : "mn-done"}`} onClick={() => onSent(undefined, help)}>
+      {sentLabel}
+    </button>
+  );
   const len = [...body].length;
   if (sentAsk.open)
     return (
@@ -321,6 +346,7 @@ export function NoteSheet({
       className="mn-sheet"
       footer={
         <div className="mn-foot">
+          <SendAsk />
           <div className="mn-acts">
             {posting && (
               <a className="btn btn-pine mn-go" href={posting} target="_blank" rel="noreferrer">
@@ -337,28 +363,13 @@ export function NoteSheet({
                 <SendIcon /> {approve.busy ? "Sending" : "Approve and send"}
               </button>
             )}
+            {!gmail && noEmail}
+            <OtherWays tuck={tuck}>
             {gmail ? (
               <a className={`btn${onMerlin || posting || sendable ? "" : " btn-pine"} mn-go`} href={gmail} target="_blank" rel="noreferrer" onClick={() => record()}>
                 <BrandLogo brand="gmail" size={16} named /> Open in Gmail
               </a>
-            ) : (
-              // No address on file for them: say so, with the next steps (unlock it; or find them on LinkedIn with the note
-              // copied, add their email for a credit, Enrich with Clay), never a bare Gmail. Nothing is sent from here.
-              <NoEmail
-                look="sheet"
-                first={first}
-                personId={ways.personId}
-                locked={ways.locked}
-                clay={!!buyer?.name}
-                clayAt={clayAt}
-                find={to?.name ? { name: to.name, company: m.hidden ? null : m.name, note: body, profile: way.kind === "know" ? way.person.profile ?? null : null } : null}
-                onUsed={() => record()}
-                addAt={ways.addAt}
-                why={way.kind === "know" ? noEmailWhy(first, way.person.src, googleOn) : null}
-                findFree={ways.findFree}
-                copy={() => void copy()}
-              />
-            )}
+            ) : null}
             {gmail ? (
               <button type="button" className="btn mn-go" onClick={() => void copy()}>
                 Copy note
@@ -369,6 +380,8 @@ export function NoteSheet({
                 Another mail app
               </a>
             )}
+            {tuck && markSent}
+            </OtherWays>
           </div>
           <div className="mn-last">
           <p className="mn-promise">
@@ -391,9 +404,7 @@ export function NoteSheet({
               }
             />
           </p>
-            <button type="button" className="btn mn-done" onClick={() => onSent(undefined, help)}>
-              {sentLabel}
-            </button>
+            {!tuck && markSent}
           </div>
         </div>
       }
@@ -435,16 +446,21 @@ export function NoteSheet({
 
         <div className="mn-fields">
           {sendable ? (
-            <>
-              <ToInput id="mn-to" value={toAddr} onChange={setToAddr} name={to?.name ?? null} />
-              {to?.email && toAddr.trim().toLowerCase() === to.email.toLowerCase() ? (
-                <span className="mn-from">{to.from === "your own contacts" ? "from your own contacts" : "a contact you unlocked"}</span>
-              ) : !to?.email && own && toAddr.trim().toLowerCase() === own.email.toLowerCase() ? (
-                <span className="mn-from">{RECIPIENT_WORDS[own.from]}</span>
-              ) : !to?.email && buyer?.email === "locked" ? (
-                <span className="mn-from">{first}&apos;s email is on the record, {CONTACT_SAY}. Or type an address you have.</span>
-              ) : null}
-            </>
+            <ToInput
+              id="mn-to"
+              value={toAddr}
+              onChange={setToAddr}
+              name={to?.name ?? null}
+              from={
+                to?.email && toAddr.trim().toLowerCase() === to.email.toLowerCase()
+                  ? to.from === "your own contacts" ? "from your own contacts" : "a contact you unlocked"
+                  : !to?.email && own && toAddr.trim().toLowerCase() === own.email.toLowerCase()
+                    ? RECIPIENT_WORDS[own.from]
+                    : !to?.email && buyer?.email === "locked"
+                      ? `${first}'s email is on the record, ${CONTACT_SAY}. Or type an address you have.`
+                      : null
+              }
+            />
           ) : !onMerlin || to?.email || ownEmail ? (
             <div className="mn-field">
               <span className="mn-k">To</span>

@@ -15,6 +15,7 @@
  *     one the mailer refused goes on the next run; one it never answered does not. Each email carries its own key.
  * Everyone is made up; no network beyond 127.0.0.1.
  */
+import { growJoined } from "./policyOn.mts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
@@ -67,7 +68,7 @@ const members = [
   ...["mo", "sal", "flo"].map((n) => ({ id: `mem_${n}`, name: `${n[0].toUpperCase()}${n.slice(1)} Other`, email: `${n}@example.com`, title: "Fractional CRO", token: `tok-once-${n}-0001` })),
 ];
 writeFileSync(path.join(DIR, "intel-seed.json"), JSON.stringify({ builtAt: "2026-01-01T00:00:00.000Z", members, companies: [{ id: "c_cedar", fields: { name: "Cedar and Pine Software", website: "https://www.cedarpine.example" } }], engagements: [], contacts: [] }));
-writeFileSync(path.join(DIR, "intel.json"), JSON.stringify({ ledger: [], values: {}, unlocks: { "c_cedar.identity": ["mem_jordan"] }, seen: Object.fromEntries(members.map((m) => [m.id, new Date().toISOString()])), profiles: Object.fromEntries(members.map((m) => [m.id, { onboarded: true, function: "Sales" }])) }));
+writeFileSync(path.join(DIR, "intel.json"), JSON.stringify({ grow: growJoined(members.map((m) => m.id)), ledger: [], values: {}, unlocks: { "c_cedar.identity": ["mem_jordan"] }, seen: Object.fromEntries(members.map((m) => [m.id, new Date().toISOString()])), profiles: Object.fromEntries(members.map((m) => [m.id, { onboarded: true, function: "Sales" }])) }));
 
 /* ---------- the fakes: Google and the mailer ---------- */
 const gmail: string[] = [];

@@ -29,6 +29,8 @@ import "./inviteOne.css";
 export interface InviteWho {
   kc?: string;
   who?: string;
+  /** Opened from the monthly email's button (lib/inviteMonthly.ts): Admin counts what came from it. */
+  monthly?: true;
 }
 export interface InviteDone {
   /** What the row says now: "Invited", or when it goes. */

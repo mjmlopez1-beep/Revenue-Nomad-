@@ -4,7 +4,7 @@
  *  - THE PROMISE: a member's pipeline, network and notes never reach an admin by name while Merlin may not record their
  *    steps (lib/adminPromise.ts). Checked by taking all of it away and seeing that nothing said about a person changes;
  *  - a count that could point to one person is not given; a number with people opens exactly those people;
- *  - no agreement by a member changes that: names wait for the privacy page to say so;
+ *  - names come member by member, when Merlin may record their steps, and a total never says what the few others did;
  *  - every card and tool of the portal before is still reached, and every page draws, on an empty Merlin too;
  *  - 1,000 made-up members are counted without holding the server up (SLOW_MS at a time).
  * In process, on a made-up state. Every person here is made up.
@@ -120,11 +120,32 @@ try {
   check("Journey counts what each step says: saved a first company is the same number wherever it shows", F.a.counts.st2.n === F.a.did.save, [F.a.counts.st2.n, F.a.did.save]);
   check("each source's first value follows that rule", F.a.sources.every((s) => s.first === null || (s.n >= A.GROUP_MIN && s.first > 0 && s.first < s.n)), F.a.sources);
 
-  /* what a member agreed to changes nothing: names wait for the privacy page */
-  const open = structuredClone(full) as S;
-  open.grow!.agreed = { mem_p6: { v: "1.9", at: ago(1), how: "join" } } as never;
-  const O = await count(open);
-  check("nobody's private steps show by name, whatever they agreed to, while the page says totals only", O.a.people.every((p) => !p.open) && !O.a.allOpen && O.a.counts.st2.who === null && O.a.counts.st3.who === null);
+  /* names come member by member: joined with Privacy 1.9, or 14 full days after the card, with the switch on (lib/policy/steps.ts) */
+  const told = (who: number[], more: object = {}) => {
+    const x = structuredClone(full) as S;
+    x.grow!.agreed = Object.fromEntries(who.map((i) => [`mem_p${i}`, { v: "1.9", at: ago(1), how: "join" }])) as never;
+    Object.assign(x.grow!, more);
+    return x;
+  };
+  const pubOf = (i: number) => t.tableInternals.pubId(`mem_p${i}`);
+  const O = await count(told([6]));
+  const six = O.page(pubOf(6))!;
+  check("told, and theirs to show: their pipeline steps are on their page with a date, and no company is", six.open && ["save", "note", "reply", "meeting"].every((k) => six.done.some((d) => d.key === k && d.at)) && six.dealsMoved !== null && !/co_|d6_/.test(JSON.stringify(six)));
+  const rest = (k: typeof F) => said(k).filter((p) => p.id !== pubOf(6));
+  check("...and everyone else's page is exactly as it was", JSON.stringify(rest(O)) === JSON.stringify(rest(F)));
+  check("...they alone stand behind the private numbers", ["did:save", "did:meeting", "st2"].every((k) => O.a.counts[k].who?.join() === pubOf(6)) && O.a.counts["did:save"].n > 1 && O.a.someOpen && !O.a.allOpen, O.a.counts["did:save"]);
+  const card = { changes: { mem_p6: { shown: { steps: new Date(NOW - 13 * DAY).toISOString() } } } };
+  check("inside their 14 days nothing about them changes", JSON.stringify(said(await count(told([], card)))) === JSON.stringify(said(F)) && (await count(told([], card))).a.counts["did:save"].who === null);
+  check("...and after them their steps show", (await count(told([], card), NOW + 3 * DAY)).page(pubOf(6))!.open);
+  check("the switch off puts them back", JSON.stringify(said(await count(told([6], { steps: { off: { mem_p6: ago(0) } } })))) === JSON.stringify(said(F)));
+  // All but three may be named: a total that counted the three would say, by what is left, what they did.
+  const three = [0, 3, 1];
+  const nearly = told(Array.from({ length: 60 }, (_, i) => i).filter((i) => !three.includes(i)));
+  const without = structuredClone(nearly) as S;
+  for (const i of three) delete without.pipeline![`mem_p${i}`];
+  const [G, H2] = [await count(nearly), await count(without)];
+  const nums = (k: typeof F) => JSON.stringify([k.a.counts, k.a.did, k.a.week, k.a.stayed, k.a.sources]);
+  check("the last few with their steps to themselves are in no private total: with or without their deals, every number is the same", nums(G) === nums(H2) && G.a.did.save > 5);
 
   /* the numbers agree */
   const who = Object.entries(F.a.counts).filter(([, c]) => c.who);
@@ -135,6 +156,32 @@ try {
   check("people who moved a deal this week is the portal's own number for the week", F.a.week.moved.at(-1)!.n === P.portalReport(seedNow, full, NOW).weeks.at(-1)!.advancing);
   const pid = F.a.people[0].id;
   check("one person's page, and a plain line for someone who isn't there", (await get("tok-owner", `?id=${encodeURIComponent(pid)}`)).j.person?.id === pid && (await get("tok-owner", "?id=nobody")).status === 400);
+
+  /* what one person has: apps, connections, invites */
+  const has = told([0, 1, 2]);
+  const link = (a: number, b: number) => ({ by: `mem_p${a}`, to: `mem_p${b}`, at: ago(9), yes: ago(8) });
+  Object.assign(has, {
+    signins: undefined,
+    network: { ...has.network, mem_p1: { google: { connectedAt: ago(30), status: "ok" } }, mem_p2: { google: { connectedAt: ago(30), status: "reconnect", goneAt: ago(2) } } },
+    paths: { mem_p1: { linkedin: { at: ago(12), rows: [{ name: "Private Contact" }], skipped: 0 } } },
+    integrations: { members: { mem_p1: { slack: { kind: "slack", url: "https://hooks.example.com/secret", addedAt: ago(5) }, alerts: {}, lastSent: {}, pending: {} } }, stats: { sent: {}, failed: 0, connects: 0, removes: 0 } },
+    granola: { mem_p1: { connectedAt: ago(4), badAt: ago(1) } },
+    connector: { clients: [], alerts: {}, grants: [{ id: "g1", memberId: "mem_p1", clientId: "x", clientName: "Claude", resource: null, scope: "", createdAt: ago(3), lastUsedAt: ago(1), access: [], refresh: { hash: "h", exp: ago(-9) } }, { id: "g2", memberId: "mem_p1", clientId: "y", clientName: "ChatGPT", resource: null, scope: "", createdAt: ago(80), lastUsedAt: ago(70), access: [], refresh: { hash: "h", exp: ago(9) } }] },
+    peers: { passes: [{ id: "ps", by: "mem_p1", to: "mem_p7", at: ago(3) }], invites: [], teams: [] },
+  });
+  for (const m of has.members) delete (m as { referredBy?: string }).referredBy;
+  Object.assign(has.grow!, { connects: [link(1, 2), link(5, 1), { ...link(1, 8), yes: undefined }], pairs: [{ a: "mem_p1", b: "mem_p9", at: ago(4), files: true }], invites: [{ id: "i1", by: "mem_p1", to: "hashed", name: "Rae Outside", email: "rae@merlin-people.co", src: "one", at: ago(6), path: "/", sent: ago(6) }, { id: "i2", by: "mem_p1", to: "hashed2", src: "one", at: ago(20), path: "/", joined: "mem_p6", joinedAt: ago(15) }, { id: "i3", by: "mem_p3", to: "hashed3", src: "one", at: ago(6), path: "/" }] });
+  const HAS = await count(has);
+  const pg1 = HAS.page(t.tableInternals.pubId("mem_p1"))!;
+  const pubN = (i: number) => t.tableInternals.pubId(`mem_p${i}`);
+  const app = (p: typeof pg1, k: string) => p.apps!.find((x) => x.key === k)!;
+  check("connected apps come from what is saved, with the day, and one that stopped says so", pg1.apps!.length === 7 && app(pg1, "google").on && app(pg1, "google").at === ago(30) && app(pg1, "linkedin").at === ago(12) && !app(pg1, "csv").on && app(pg1, "slack").at === ago(5) && !app(pg1, "granola").on && !!app(pg1, "granola").broken && !app(pg1, "clay").on && app(pg1, "agent").at === ago(3) && app(pg1, "agent").brands!.join() === "claude" && !!app(HAS.page(pubN(2))!, "google").broken, pg1.apps);
+  check("connected with: Connect said yes to, and joined from an invite; no contact, no passed lead, no open request; unnamed while the other may not be", pg1.links!.named.map((x) => x.id).join() === [pubN(2), pubN(6)].join() && pg1.links!.more === 1 && !JSON.stringify(pg1.links).includes(pubN(5)) && HAS.page(pubN(2))!.links!.named[0]?.id === pubN(1), pg1.links);
+  check("invited: what Every invite says, only theirs", pg1.invites.length === 2 && pg1.invites[0].to === "Rae Outside (rae@merlin-people.co)" && pg1.invites[0].status === "Sent" && pg1.invites[1].joined === pubN(6) && JSON.stringify(pg1.invites.map((x) => [x.to, x.how, x.status])) === JSON.stringify(P.inviteLogOf(seedNow, has, new Set()).filter((x) => x.byId === pubN(1)).map((x) => [x.to, x.how, x.status])), pg1.invites);
+  check("nothing from inside an app is on the page", !/Private Contact|hooks\.example|hashed|"h"/.test(JSON.stringify(pg1)));
+  const shutOf = async (more: object) => { const x = structuredClone(has) as S; Object.assign(x.grow!, more); return (await count(x)).page(pubN(1))!; };
+  const [offNow, untold] = [await shutOf({ steps: { off: { mem_p1: ago(0) } } }), await shutOf({ agreed: {} })];
+  check("their switch off, or not told yet: no apps and no connections, for them or on anyone else's page by name", [offNow, untold].every((x) => x.apps === null && x.links === null && x.invites.length === 2) && !(await count(Object.assign(structuredClone(has), { grow: { ...has.grow!, steps: { off: { mem_p1: ago(0) } } } }) as S)).page(pubN(2))!.links!.named.length);
 
   /* nothing the old portal had is lost */
   const React = await import("react");
@@ -176,9 +223,19 @@ try {
   const adm = (x: object) => ({ errors: { on: true, now: { errors: 0 } }, storage: { warn: false, volume: { usedPct: 12 } }, ...x }) as never;
   check("the line at the foot of Today names what is wrong", UI.wrongWith(adm({}), true).length === 0 && UI.wrongWith(adm({ storage: { warn: true, volume: { usedPct: 78.2 } } }), true).join() === "Merlin's disk is 78% full." && UI.wrongWith(adm({ errors: { now: { errors: 2 } }, storage: { warn: true, volume: { usedPct: 78.2 } } }), false).length === 3);
   check("People hides the Saved a first company and Habit filters until they can be named", !/data-a3-seg="s2"/.test(html.people) && !/data-a3-seg="s3"/.test(html.people) && /data-a3-seg="s4"/.test(html.people));
+  // Some may be named and some not (told: everyone but the last 9): the faces and the number after them make the headline.
+  const some = await count(told(Array.from({ length: 60 }, (_, i) => i).filter((i) => i > 8), { }));
+  const hero = renderToStaticMarkup(draw(some.a).today as never).match(/data-a3-hero.*?<\/section>/s)![0];
+  const faces = (h: string) => (h.match(/class="[^"]*\ba3-av\b(?![^"]*a3-more)/g) ?? []).length + Number(h.match(/>\+(\d+)</)?.[1] ?? 0);
+  const inWeek = some.a.week.moved.at(-1)!.n;
+  check("Today's faces and the number after them are as many as the headline says, named or not", inWeek === some.a.counts.moved.n && inWeek > some.a.counts.moved.who!.length && some.a.counts.moved.who!.length > 0 && faces(hero) === inWeek, [inWeek, some.a.counts.moved.who!.length, faces(hero)]);
+  const [un, out] = [some.a.people.filter((x) => !x.open).length, inWeek - some.a.counts.moved.who!.length];
+  check("...and what is left of the headline is some of a group of 5 or more, never one of them", un >= A.GROUP_MIN && out > 0 && out < un, [out, un]);
   check("a number without names is no link", !/href="#\/n\/st2"/.test(html.journey) && /href="#\/n\/st0"/.test(html.journey));
+  const W = await import("../app/post/admin3/words");
+  check("a beta link reads as a person would say it", W.betaWords("linkedin") === "LinkedIn beta link" && W.betaWords("podcast") === "Podcast beta link" && W.betaWords("founders-club") === "Founders-club beta link" && W.betaWords("") === "Beta link" && F.a.sources.some((x) => x.label === "Podcast beta link"));
   const words = src("app/post/admin3/Portal3.tsx") + src("app/post/admin3/words.ts");
-  check("no em dash, and nothing that waits for the record: visits, searches, sign-in failures, Mark fixed, Copy for a fix, Give credits", !/\u2014/.test(words) && !/Mark fixed|Copy for a fix|Give credits|Latest visits|Hollow dot/i.test(words));
+  check("no em dash, and no Give credits (there is no tool for it)", !/\u2014/.test(words) && !/Give credits|Hollow dot/i.test(words));
 
   /* how people signed up */
   {

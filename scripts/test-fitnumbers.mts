@@ -137,7 +137,7 @@ async function main() {
   const SW = src("app/post/ui3/SampleWarm.tsx");
   check("the example card is marked Example and says it is made up", /tag: "Example"/.test(SW) && /A made-up example\./.test(SW) && /data-example/.test(SW));
   check("its people are drawn as initials", /wp-sample-av/.test(SW) && /initials: "AR"/.test(SW));
-  check("Connect Google leads only while Google is on for Merlin and not connected", /net\?\.configured && !goo \? \(\) => startGoogle\(\) : null/.test(src("app/post/ui3/Network.tsx")) && /google \? <GoogleFastest go=\{google\} \/> : null/.test(src("app/post/ui3/Warm.tsx")));
+  check("Connect Google leads only while Google is on for Merlin and not connected", /net\?\.configured && !goo \? \(\) => \(net\.podLine \? setImporting\("google"\) : startGoogle\(\)\) : null/.test(src("app/post/ui3/Network.tsx")) && /google \? <GoogleFastest go=\{google\} \/> : null/.test(src("app/post/ui3/Warm.tsx")));
   check("the example's words: no em dash, no AI words", !/[—–]|\bAI\b|\bagent\b/.test(SW));
 }
 

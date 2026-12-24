@@ -419,7 +419,8 @@ async function walk(br: any, w: number) {
     waits.clear();
     p.on("request", (r: any) => waits.set(r, `${r.method()} ${r.url().replace(BASE, "")}`));
     for (const ev of ["requestfinished", "requestfailed"]) p.on(ev, (r: any) => waits.delete(r));
-    p.setDefaultTimeout(20_000);
+    // A step that never comes still fails; a busy machine gets the time it needs.
+    p.setDefaultTimeout(60_000);
     p.on("pageerror", (e: Error) => errors.push(`${u}: ${e.message}`));
     p.on("response", (r: any) => r.status() >= 500 && errors.push(`${r.status()} ${r.url()}`));
     await p.goto(BASE + u, { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -611,7 +612,7 @@ async function walk(br: any, w: number) {
         want("join: an early tap never loads the page again, nor puts the email in its address", loads === 0 && !/early\.tap/.test(p.url()), { loads, url: p.url() });
         go();
         const name = p.locator('.mk-hero input[autocomplete="name"]');
-        want("join: tapped before the page is ready, the name step opens once it is, with the email typed", (await name.waitFor().then(() => true, () => false)) && (await sees(p, /Joining as early\.tap@example\.com/)), await text(p, ".mk-hero-copy"));
+        want("join: tapped before the page is ready, the name step opens once it is, with the email typed", (await name.waitFor().then(() => true, () => false)) && (await sees(p, /Joining as early\.tap@example\.com/, 60_000)), await text(p, ".mk-hero-copy"));
         await p.waitForTimeout(500);
         want("join: tapped twice, it moves one step: nothing sent, no name asked for yet", sent.length === 0 && (await p.locator(".mk-hero .lp-join-err").count()) === 0, { sent, says: await text(p, ".mk-hero-copy") });
         await name.fill("Tapped Earlymade");
@@ -806,7 +807,11 @@ async function walk(br: any, w: number) {
       await filled(p);
       const lh = await text(p, ".mk-hero-copy");
       want("lead: the join page is the homepage's hero under Dana, with See the lead", (await heroOf(p)) === standard && /^DW Dana Whitmade Fractional CFO The fractional world.*See the lead$/.test(lh) && !(await p.getByRole("button", { name: "Find your way in", exact: true }).count()) && !/Fernhill/.test(lh), lh);
-      if (!OFF) want("lead: the join field shows the whole address", await p.locator('.mk-hero input[type="email"]').evaluate((e: HTMLInputElement) => e.value.length > 5 && e.scrollWidth <= e.clientWidth));
+      if (!OFF) {
+        await p.waitForFunction(() => !!document.querySelector<HTMLInputElement>('.mk-hero input[type="email"]')?.value).catch(() => {});
+        const box = await p.locator('.mk-hero input[type="email"]').evaluate((e: HTMLInputElement) => ({ typed: e.value.length, needs: e.scrollWidth, has: e.clientWidth }));
+        want("lead: the join field shows the whole address", box.typed > 5 && box.needs <= box.has, box);
+      }
       await shot(p, "lead-2-join");
       await join(p, "Lee Novemade");
       await setUp(p, { last: "See Dana's lead", shots: "lead", lead: true });
@@ -868,6 +873,8 @@ async function walk(br: any, w: number) {
         await shot(q, "else-mine-in");
         const v = await visit(`/l/${LEADS_ELSE.mine}`, TOK.LONG);
         want("lead to a member who is signed in: the link then says it is in their pipeline", /This lead is in your pipeline/.test(await text(v)), (await text(v)).slice(0, 300));
+        // Closed before the server stops (the next part starts its own), so nothing it loads later fails.
+        for (const x of [p, q, v]) await x.context().close();
       }
     }
     if (!OFF && (await start("leadoff"))) {

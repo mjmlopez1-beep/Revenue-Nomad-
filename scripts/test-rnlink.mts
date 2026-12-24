@@ -15,6 +15,7 @@
  *
  *   npx tsx scripts/test-rnlink.mts
  */
+import { growJoined } from "./policyOn.mts";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -129,6 +130,8 @@ C.resetLimits();
 check("Retry-After: seconds, a date, or a minute when missing", C.retryAfterMs("2", 0) === 2000 && C.retryAfterMs(new Date(T0 + 5000).toUTCString(), T0) === 5000 && C.retryAfterMs(null) === 60_000);
 
 /* ---------- the made-up world ---------- */
+/** Addresses of connected Google accounts: Revenue Nomad knows them, and Merlin must never ask with them. */
+const SECOND = ["gia.second@gmail.example", "lin.second@gmail.example", "kit.second@gmail.example", "dov.second@gmail.example"];
 const hits: { email: string; key: string; path: string }[] = [];
 const mock = createServer((req, res) => {
   const u = new URL(req.url ?? "/", "http://x");
@@ -137,7 +140,7 @@ const mock = createServer((req, res) => {
   if (u.pathname !== "/api/v1/integrations/operators/lookup") return void res.writeHead(404).end();
   if (req.headers["x-api-key"] !== KEY) return void res.writeHead(401, { "content-type": "application/json" }).end('{"message":"unauthorized"}');
   const json = (status: number, body: unknown, h: Record<string, string> = {}) => void res.writeHead(status, { "content-type": "application/json", ...h }).end(JSON.stringify(body));
-  if (email === "olive.op@example.com" || email === "cleo@example.com") return json(200, OP_DATA);
+  if (email === "olive.op@example.com" || email === "bev.before@example.com" || email === "cleo@example.com" || SECOND.includes(email)) return json(200, OP_DATA);
   if (email === "upper.case@example.com")
     return json(200, { found: true, profile: { role_category: "sales", headline: null, industries: [], hourly_rate: null, availability: null, reputation_index: { score: null, badge: null, version: "reputation-v4" }, profile_url: null }, engagements: [{ company: "Quarry Lane Made Up", role: "Fractional Sales Lead", start_date: "2023-01-01", end_date: null, is_current: true }], review_summary: null });
   if (email === "bad.key@example.com") return json(401, { message: "unauthorized" });
@@ -158,8 +161,13 @@ const members = [
   Mem("mem_busy", "Bea Busy", "busy@example.com"),
   Mem("mem_down", "Dee Down", "down@example.com"),
   Mem("mem_view", "Vic Viewer", "vic.viewer@example.com"),
+  Mem("mem_gia", "Gia Google", "gia@example.com"),
+  Mem("mem_lin", "Lin Linked", "lin@example.com"),
+  Mem("mem_kit", "Kit Kept", "kit@example.com"),
+  Mem("mem_dov", "Dov Dismissed", "dov@example.com"),
   Mem("mem_clm", "Cleo Claims", "cleo@example.com"),
   Mem("mem_ada", "Ada Admin", "ada.admin@example.com"),
+  Mem("mem_before", "Bev Before", "bev.before@example.com"),
 ];
 const EMAILS = members.map((m) => m.email.toLowerCase());
 const seed = {
@@ -173,13 +181,23 @@ const seed = {
   contacts: [],
 };
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
+// Kept before Merlin asked with the sign-in email alone: found, whichever address found it. Lin linked theirs; Kit and Dov did not.
+const OLD = M.readLookup(OP_DATA)!;
+const old = (more: object) => ({ at: ago(DAY), found: true, data: OLD, ...more });
+const LINKS = {
+  mem_lin: old({ imported: { at: ago(2 * DAY), seats: 1, facts: 2 }, kept: { rate: "$150 an hour", badge: "Elite", score: 85, url: null } }),
+  mem_kit: old({}),
+  mem_dov: old({ dismissed: ago(DAY / 2) }),
+};
 writeFileSync(
   path.join(dir, "intel.json"),
-  JSON.stringify({
+  JSON.stringify({ grow: growJoined(seed.members.filter((m) => m.id !== "mem_before").map((m) => m.id)),
     members: [],
     ledger: [],
     values: {},
     unlocks: {},
+    network: Object.fromEntries(SECOND.map((email) => [`mem_${email.slice(0, 3)}`, { google: { email, status: "ok" } }])),
+    rnlink: LINKS,
     names: { claims: [{ memberId: "mem_clm", engagementId: "e_clm", at: ago(DAY / 2), status: "pending" }] },
     seen: Object.fromEntries(members.map((m) => [m.id, ago(DAY)])),
     profiles: Object.fromEntries(members.map((m) => [m.id, { onboarded: true, fractionals: true }])),
@@ -236,7 +254,7 @@ check("off: my_account has no revenueNomad", !("revenueNomad" in (await account(
 process.env.RN_PLATFORM = "1";
 check("off: the flag without the key is still off", !L.rnLinkOn() && (await route("mem_op", "GET")).j.rnlink?.on === false);
 check("off: no network call at all", hits.length === 0 && strays.length === 0, { hits, strays });
-check("off: nothing stored", !(await t.loadState()).rnlink);
+check("off: nothing stored", Object.keys((await t.loadState()).rnlink ?? {}).every((id) => id in LINKS));
 check("off: signed out is refused", (await (async () => { const req = new NextRequest("https://post.example.com/api/rnlink"); return (await (R.GET as (r: unknown, c: unknown) => Promise<Response>)(req, undefined)).status; })()) === 401);
 
 /* ---------- 3. on ---------- */
@@ -288,6 +306,39 @@ await new Promise((r) => setTimeout(r, 2100));
 L.resetRetries();
 const view = await route("mem_view", "GET");
 check("429: after Retry-After, lookups go again", hits.length === nBusy + 1 && view.j.rnlink?.status === "none");
+
+// One address, the sign-in email: a connected Google account's address never leaves, and what it may have found is not kept.
+{
+  const s1 = await t.loadState();
+  const { mine: held, ...lin } = s1.rnlink!.mem_lin;
+  check("sign-in email only: old answers nobody linked are dropped, a Not now stays, a link stays whole", !s1.rnlink!.mem_kit && JSON.stringify(s1.rnlink!.mem_dov) === JSON.stringify({ at: "", found: false, dismissed: LINKS.mem_dov.dismissed }) && held === true && JSON.stringify(lin) === JSON.stringify(LINKS.mem_lin), s1.rnlink);
+  check("sign-in email only: the clean-up runs once", s1.flags.rnSignIn === true);
+  const n1 = hits.length;
+  const google = (id: string) => (s1.network?.[id] as { google?: { email?: string } } | undefined)?.google?.email;
+  const gia = await route("mem_gia", "GET");
+  const kit = await route("mem_kit", "GET");
+  const dov = await route("mem_dov", "GET");
+  check("sign-in email only: asked with it once each, though Google is connected and its address has a profile", SECOND.includes(google("mem_gia") ?? "") && hits.slice(n1).map((h) => h.email).join() === "gia@example.com,kit@example.com,dov@example.com" && [gia, kit, dov].every((x) => x.j.rnlink?.status === "none"), hits.slice(n1));
+  check("sign-in email only: Not now is still kept", !!(await t.loadState()).rnlink!.mem_dov.dismissed);
+  const lin2 = await L.rnLinkFor("tok-mem_lin", { nowMs: NOW + 8 * DAY });
+  const after = (await t.loadState()).rnlink!.mem_lin;
+  check("sign-in email only: a link the member made stays as it is when that email has no profile", hits.at(-1)?.email === "lin@example.com" && lin2?.status === "found" && lin2.linked === true && lin2.badge?.badge === "Elite" && JSON.stringify({ ...after, at: "" }) === JSON.stringify({ ...LINKS.mem_lin, mine: true, at: "" }), { lin2, after });
+  await L.rnLinkFor("tok-mem_lin", { again: true, nowMs: NOW + 8 * DAY });
+}
+
+// A member who joined before Privacy 1.8 (lib/policy/agree.ts covered): 1.7 says nothing of a lookup, so none happens until their own tap.
+{
+  const n = hits.length;
+  const first = await route("mem_before", "GET");
+  await L.rnLinkFor("tok-mem_before", { nowMs: NOW + 30 * DAY });
+  check("joined before 1.8: no lookup on a visit, today or later, and nothing kept", hits.length === n && first.j.rnlink?.status === "ask" && first.j.rnlink.canCheck === true && !(await t.loadState()).rnlink?.mem_before, first.j);
+  const tap = await route("mem_before", "POST", { op: "check" });
+  check("their tap on Find my profile: one lookup, with the sign-in email, ready to review", hits.length === n + 1 && hits.at(-1)?.email === "bev.before@example.com" && tap.j.rnlink?.status === "found" && !!tap.j.rnlink.review, tap.j);
+  await L.rnLinkFor("tok-mem_before", { nowMs: NOW + 8 * DAY });
+  check("and never again by itself, a week on", hits.length === n + 1);
+  const card = src("app/post/rnlink/RnLink.tsx");
+  check("the button sits in Settings, and says what is sent beside it", /const ask = where === "settings" && \(w\?\.status === "ask"/.test(card) && /RN_WORDS\.findLine/.test(card) && M.RN_WORDS.find === "Find my profile" && M.RN_WORDS.findLine === "Merlin looks it up with the email you sign in with.");
+}
 
 // Check again, once a day.
 const nC = hits.length;
@@ -371,7 +422,7 @@ check("my_account: another caller sees only their own", JSON.stringify((await ac
 check("my_account: Una linked with no badge (null score)", JSON.stringify((await account("mem_up")).revenueNomad) === JSON.stringify({ linked: true }));
 check("connector: no lookup tool, and nothing in lib/mcp calls the API", !/rnlink|lookupEmail|revenue_nomad_lookup/i.test(src("lib/mcp/server.ts")) && !/lookupEmail|rnLinkFor|rnImport/.test(src("lib/mcp/tools.ts")));
 const rep = P.portalReport(await t.loadSeed(), await t.loadState(), Date.now());
-check("admin portal: counts only (checked, found, imported, seats)", JSON.stringify(rep.rnLink) === JSON.stringify({ on: true, checked: 5, found: 3, imported: 3, seats: 4 }), rep.rnLink);
+check("admin portal: counts only (checked, found, imported, seats)", JSON.stringify(rep.rnLink) === JSON.stringify({ on: true, checked: 10, found: 5, imported: 4, seats: 5 }), rep.rnLink);
 check("admin portal: the tile names no email or person", !/@|Olive|Una|Elite/.test(JSON.stringify(rep.rnLink)) && /data="rn-link"/.test(src("app/post/admin2/Portal.tsx")));
 const rnLines = logged.filter((l) => /rnlink/i.test(l));
 check("logs: only rnlink outcome=<found|none|error|limited>", rnLines.length >= 6 && rnLines.every((l) => /^rnlink outcome=(found|none|error|limited)$/.test(l)), rnLines);
@@ -402,7 +453,32 @@ if (existsSync(staticDir)) {
 } else check("key: build first (npm run build) to check the browser's code", false, "no .next/static");
 check("network: nothing fetched but the mock", strays.length === 0, strays);
 check("network: every request went to the lookup path with the key", hits.every((h) => h.path === "/api/v1/integrations/operators/lookup" && h.key === KEY));
-check("network: only the members' own emails were ever looked up", hits.every((h) => EMAILS.includes(h.email)));
+check("network: only the members' sign-in emails were ever looked up, never a connected Google address", hits.every((h) => EMAILS.includes(h.email) && !SECOND.includes(h.email)));
+check("network: nothing in lib/rnlink reads a connection", ["index.ts", "client.ts", "model.ts", "signin.ts", "expire.ts"].every((f) => !/\.network\b|\.google\b/.test(src(`lib/rnlink/${f}`))));
+
+/* ---------- the copy of a member who added nothing goes after 30 days ---------- */
+{
+  const E = await import("../lib/rnlink/expire");
+  const J = await import("../lib/jobs");
+  const at = Date.now() + 100 * 86_400_000;
+  const ago = (d: number) => new Date(at - d * 86_400_000).toISOString();
+  const data = { made: "up" } as never;
+  const recs = {
+    old: { at: ago(30), found: true, data },
+    none: { at: ago(31), found: false },
+    fresh: { at: ago(29), found: true, data },
+    linked: { at: ago(400), found: true, data, imported: { at: ago(400), seats: 1, facts: 0 } },
+    notNow: { at: ago(45), found: true, data, dismissed: ago(44), manualAt: ago(45) },
+  };
+  await t.tableInternals.mutate((s) => void (s.rnlink = structuredClone(recs)));
+  const asked = hits.length;
+  await J.schedulerTick(at);
+  const left = (await t.loadState()).rnlink!;
+  check("30 days: the jobs' look deletes an answer nothing was added from, found or none", !left.old && !left.none, Object.keys(left));
+  check("30 days: a day younger stays, and so does one the member added from, however old", JSON.stringify([left.fresh, left.linked]) === JSON.stringify([recs.fresh, recs.linked]), left);
+  check("30 days: Not now and the last Check again stay, the copy goes", JSON.stringify(left.notNow) === JSON.stringify({ at: "", found: false, dismissed: recs.notNow.dismissed, manualAt: recs.notNow.manualAt }), left.notNow);
+  check("30 days: nobody is asked about again for it, and with none due nothing is written", hits.length === asked && (await E.expireUnlinked(at)) === 0);
+}
 
 mock.close();
 console.log(`\n${passes} passed, ${failures} failed`);

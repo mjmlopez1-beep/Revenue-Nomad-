@@ -282,6 +282,39 @@ async function main() {
   check("in the file too: with it", NAMES.test(await waiting((s) => (google(s), file(s)))));
   const { DETECT_FORMAT } = await import("../lib/radar/signals.ts");
   check("signals kept by an earlier version are worked out again", DETECT_FORMAT >= 2);
+
+  console.log("\n4. Privacy 1.8 in effect, and yes to names in emails: a move's words stay as they are");
+  // The yes lets a scheduled email name people from Google (scripts/test-email-names.mts), and agreeing to 1.8 lets her pods
+  // see who she knows, Google contacts included, with RN_POD_REACH on (scripts/test-pods.mts). Neither puts a name in a people move, wherever it is told.
+  const Own = await import("../lib/cadence/own.ts");
+  const Names = await import("../lib/policy/names.ts");
+  Object.assign(process.env, { RN_EMAIL_CADENCE: "1", RN_POD_REACH: "1" });
+  const agreed = (more: (s: Any) => void = () => {}) => (s: Any) => {
+    google(s);
+    const link = s.network[RITA.id].google.connectedAt;
+    s.grow.agreed = { [RITA.id]: { v: "1.8", at: ago(1), how: "join", google: [{ link, at: ago(1) }] } };
+    s.grow.nameOk = { [RITA.id]: { ok: true, at: ago(1), v: "1.8", link } };
+    more(s);
+  };
+  const y = list(await tell(agreed()));
+  const st = await t.loadState();
+  check("her yes stands, on the account connected now", Names.nameYes(st, RITA.id) && Own.mayNameGoogle(await t.loadSeed(), st, RITA.id));
+  const POD_KEY = "pod, as the other member reads it";
+  const told = naming(y).filter((k) => !HERS(k) && k !== POD_KEY);
+  check("no email, Slack post, webhook, workflow, connector answer, bell or other member's page names them", !told.length, told.map((k) => [k, y[k].match(/.{0,120}(Dana|Movemade).{0,80}/)?.[0]]));
+  const silent = TELLS.filter((k) => y[k] && /Northmade/.test(y[k]) && !WHO.test(y[k]));
+  check("each that tells of the move says \"Someone you worked with at Oldmade Retail\"", !silent.length && ["Slack, at once", "workflow email", "connector, todays_moves"].every((k) => WHO.test(y[k])), silent);
+  check("the pod names who she knows, through its own switch, and never tells of the move", NAMES.test(y[POD_KEY]) && !/worked with at|joined as|pmove|people-move/i.test(y[POD_KEY]), y[POD_KEY].match(/.{0,160}(Dana|worked with at|joined as).{0,120}/)?.[0]);
+
+  console.log("\n5. The warm path from a move (lib/paths/graphWaysState.ts), for the connector too");
+  const { graphWaysFor } = await import("../lib/paths/graphWaysState.ts");
+  const way = async (f: (s: Any) => void) => (await world("off", false, f), (await graphWaysFor(RITA.id)).filter((x) => x.kind === "worked-with"));
+  const alone = await way(agreed());
+  check("from Google contacts alone: the way is there, with no name and no title", alone.length === 1 && alone[0].companyId === "c_new" && alone[0].person?.name === null && !/Dana|Movemade|Quiltmade/.test(JSON.stringify(alone)), alone);
+  for (const [name, more] of [["the file", file], ["the team page", page(false)]] as const) {
+    const ws = await way(agreed(more));
+    check(`in ${name} too: with the name`, ws.length === 1 && ws[0].person?.name === DANA.name, ws);
+  }
 }
 
 main()

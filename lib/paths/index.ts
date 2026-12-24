@@ -16,7 +16,6 @@ import { movedBetween } from "../radar/wave1";
 import { peopleMovesEnabled } from "../people/moves";
 import { ownTitle } from "../memberName";
 import { NearMemo } from "../nearMemo";
-import { Room } from "../room";
 import { ActionError, carriedAcross, committedVersion, loadSeed, loadState, memberByToken, tableInternals as T, wonCompanyIds, type Member, type Seed, type State } from "../table";
 import { companiesOf, holderNameIndex, nameMatchKey, seatsWith, selfTest, poolOf } from "../google";
 import { ownSeatTest } from "../google/odds";
@@ -257,7 +256,8 @@ export interface ContactSources {
 
 /**
  * The member's people without their Google account: the only list anything another member sees may be made from, but
- * for a pod the member said yes to with its Google switch on (lib/pods; scripts/test-own-names.mts). Someone the member set aside or hid keeps every key they had in the full list.
+ * for a pod the member said yes to with its Google switch on (lib/pods; scripts/test-own-names.mts). Someone the member
+ * set aside or hid keeps every key they had in the full list.
  */
 export function filesContactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Contact[] {
   const { contacts } = contactsOf(seed, s, m, nowMs, { google: false });
@@ -280,27 +280,14 @@ export function filesContactsOf(seed: Seed, s: State, m: Member, nowMs = Date.no
  */
 export async function contactsReady(seed: Seed, s: State, m: Member, nowMs = Date.now(), from: ContactSources = {}): Promise<ReturnType<typeof contactsOf>> {
   await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
-  const got = contactsOf(seed, s, m, nowMs, from);
-  // Only the whole list is kept for a write: part of it (`from`) is this caller's own.
-  if (from.google === undefined && from.messages === undefined && lastContacts.get(m.id) !== got.contacts) lastContacts.set(m.id, got.contacts);
-  return got;
+  return contactsOf(seed, s, m, nowMs, from);
 }
-const lastContacts = new Room<Contact[]>("a member's contacts, for a write", 2000, 12);
-/**
- * The member's contacts as contactsReady last read them, for a synchronous write (T.mutate) that must not work a pass out:
- * the route warms first (contactsReady), and the write reads this. Null when none was read since the start.
- */
-export const contactsLast = (memberId: string): Contact[] | null => lastContacts.get(memberId) ?? null;
 
-/** filesContactsOf for an async caller, warmed the same way, and kept for a write apart from the whole list: another member's page is made from it. */
+/** filesContactsOf the same way: warmed in steps first. */
 export async function filesContactsReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<Contact[]> {
-  await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
-  const got = filesContactsOf(seed, s, m, nowMs);
-  lastFiles.set(m.id, got);
-  return got;
+  if (networkOn() && (s as WithPaths).network?.[m.id]) await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
+  return filesContactsOf(seed, s, m, nowMs);
 }
-const lastFiles = new Room<Contact[]>("a member's contacts without Google, for a write", 1000, 8);
-export const filesContactsLast = (memberId: string): Contact[] | null => lastFiles.get(memberId) ?? null;
 
 /** Whether the member has anything contactsOf reads: a conversation, a Google network, a LinkedIn file or export, a contacts file. */
 export function hasSources(s: State, memberId: string): boolean {

@@ -9,7 +9,7 @@
  * Shared facts only: nothing here comes from any member's own contacts, so no member's network
  * ever changes what another member's paths are built from.
  */
-import { carriedAcross, committedVersion, fractionalInternals as F, tableInternals as T, type Seed, type State } from "../table";
+import { carriedAcross, committedVersion, fractionalInternals as F, stateUnder, tableInternals as T, type Seed, type State } from "../table";
 import { directorySteps, type Directory } from "../google/compute";
 import { runSync, STEP_EVERY, together, type Steps } from "../stepping";
 import { monthIdx, type WCompany, type WLeader, type WPerson, type WSeat, type World } from "./find";
@@ -59,6 +59,8 @@ export const worldOf = (seed: Seed, s: State, nowMs = Date.now()): World => runS
 const going = new WeakMap<State, Steps<World>>();
 /** worldOf in steps (lib/stepping.ts), one run for every caller waiting on the same state. */
 export function* worldSteps(seed: Seed, s: State, nowMs = Date.now()): Steps<World> {
+  // Everyone's, and it reads no member's network.
+  s = stateUnder(s);
   const month = nowMonth(nowMs);
   return yield* together(going, s, () => worldNow(seed, s, month), () => makeWorld(seed, s, month));
 }
@@ -189,6 +191,8 @@ export const directoryOf = (seed: Seed, s: State): Directory => runSync(director
 const dirGoing = new WeakMap<State, Steps<Directory>>();
 /** directoryOf in steps (lib/stepping.ts), one run for every caller waiting on the same state. */
 export function* directoryOfSteps(seed: Seed, s: State): Steps<Directory> {
+  // Everyone's, and it reads no member's network.
+  s = stateUnder(s);
   return yield* together(dirGoing, s, () => directoryNow(seed, s), () => makeDir(seed, s));
 }
 function* makeDir(seed: Seed, s: State): Steps<Directory> {

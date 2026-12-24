@@ -19,6 +19,7 @@ import { randomBytes } from "crypto";
 import { caseReady } from "../../evidence/quality";
 import { loadSeed, loadState, tableInternals as T, type State } from "../../table";
 import { emailEnabled } from "../../email";
+import { sendFor } from "../../send";
 import { rankedLines, type CaseLine } from "../../evidenceWire";
 import { forgetProposalIn, markUsedIn } from "../../evidence/store";
 import { MAX_TRANSCRIPT } from "../extract";
@@ -139,7 +140,7 @@ export interface View3 {
   preview: Client3;
   ai: AiState;
   bank: BankCase[];
-  /** "Send from your Gmail" may be offered (RN_SEND on). */
+  /** "Send from your Gmail" may be offered (RN_SEND on, for this member: lib/send sendFor). */
   gmail: boolean;
   email: boolean;
   me: { name: string; title: string };
@@ -181,7 +182,7 @@ function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: Return
     preview: send && state !== "draft" && send.doc.p3 ? structuredClone(send.doc.p3) : client3(p, from),
     ai: aiStateOf(s, me.id, nowMs),
     bank: b.rows.map((r) => ({ ...r, why: p.p3.proof.find((x) => x.id === r.id)?.why ?? r.why })),
-    gmail: process.env.RN_SEND === "1",
+    gmail: sendFor(s, me.id),
     email: emailEnabled(),
     me: from,
     value: valueOf(p.p3),

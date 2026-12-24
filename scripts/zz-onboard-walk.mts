@@ -47,7 +47,7 @@ async function join(name: string, extra: Record<string, unknown> = {}): Promise<
   const r = await fetch(`${srv.base}/api/table`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: srv.base, "x-forwarded-for": `10.89.${n}.${(Date.now() + n) & 255}` },
-    body: JSON.stringify({ join: { name, email, ...extra } }),
+    body: JSON.stringify({ join: { name, email, agree: "1.8", ...extra } }),
   });
   if (!r.ok) throw new Error(`join refused (${r.status} ${await r.text()})`);
   for (let i = 0; i < 60; i++) {

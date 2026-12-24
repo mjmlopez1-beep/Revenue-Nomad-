@@ -11,6 +11,7 @@
  *
  *   npx tsx scripts/test-wfsafe.mts      exits 1 on any failure
  */
+import { growJoined } from "./policyOn.mts";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -39,7 +40,7 @@ writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
 const seen = iso(t0 - 2 * DAY);
 writeFileSync(
   path.join(dir, "intel.json"),
-  JSON.stringify({
+  JSON.stringify({ grow: growJoined(seed.members.map((m) => m.id)),
     ledger: [],
     values: {},
     // Northwind is open for Casey; Cedar and Pine stays locked.

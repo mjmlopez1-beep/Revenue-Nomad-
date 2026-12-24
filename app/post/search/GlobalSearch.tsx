@@ -15,6 +15,7 @@
  * matches when some do. A refused lookup says why. When the companies to search failed to load (`down`), the list says
  * "Search didn't load." with Try again and never offers Add, so an error never reads as "not on Merlin" (audit b4).
  */
+import { step } from "../recorder";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Me } from "@/lib/tableTypes";
 import { FIND_HINT } from "@/lib/tableFields";
@@ -182,6 +183,14 @@ export function GlobalSearch({
   }, [groups, order, pageHits, target?.company, finding, lookup?.retry, !!down, extra.map((i) => i.c.id).join(",")]);
   const total = groups ? groups.companies.length + extra.length + groups.people.length + groups.seats.length : 0;
   const typed = value.trim().length;
+  // How many a settled search found, as a band, never its words (app/post/recorder.ts).
+  const band = total === 0 ? "none" : total < 10 ? "1to9" : "10plus";
+  useEffect(() => {
+    if (!ready || waiting) return;
+    const h = setTimeout(() => step("search", { found: band }), 2_000);
+    return () => clearTimeout(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text, ready, !!waiting]);
   const open = focused && !closed && typed >= 1;
   /** One letter: the list asks for another instead of matching. */
   const tooShort = typed < MIN_CHARS || !ready;

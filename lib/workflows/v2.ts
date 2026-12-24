@@ -61,7 +61,7 @@ const gatesOf = (s: Awaited<ReturnType<typeof loadState>>, m: Pick<Member, "id" 
   const p = planFor(s, m.id, nowMs, m.email);
   return { gates: { tier: p.tier, paid: p.paid, proposals: p.proposals, evidence: p.evidence, ...(p.soon ? { soon: p.soon } : {}) } as G.PlanGates, flows: p.flows };
 };
-const switches = async (): Promise<G.SwitchesOn> => ({ funding: process.env.RN_FUNDING === "1", calls: (await import("../calls")).callTriggersOn(), send: (await import("../send")).sendOn(), desk: (await import("../proposals/p3/flag")).p3Mode() !== "off" });
+const switches = async (s: Awaited<ReturnType<typeof loadState>>, memberId: string): Promise<G.SwitchesOn> => ({ funding: process.env.RN_FUNDING === "1", calls: (await import("../calls")).callTriggersOn(), send: (await import("../send")).sendFor(s, memberId), desk: (await import("../proposals/p3/flag")).p3Mode() !== "off" });
 const listsOf = (s: Awaited<ReturnType<typeof loadState>>, memberId: string) => (s.connector?.alerts?.[memberId] ?? []).map((v) => v.id);
 
 /** The catalog as the builder shows it: each node's words, group, outputs, plan hold and whether it is connected yet. */
@@ -97,7 +97,7 @@ export async function list(token: string | null, nowMs = Date.now()) {
     catalog: catalogFor(gates).filter((x) => (x.type !== "trig.actnow" || signalsFor(m.email)) && !G.nodeSoon(x.type, gates) && !x.stub),
     // Merlin's own switches a template may need (funding filings, call triggers, sending from Gmail, My signals): a template says so before Use template.
     // Deal desk's templates are offered with the new Proposals on for this member, and never while Proposals is coming soon for them.
-    switches: { ...(await switches()), signals: signalsFor(m.email), desk: (await import("../proposals/p3/flag")).p3For(m.email) && !gates.soon?.proposals },
+    switches: { ...(await switches(s, m.id)), signals: signalsFor(m.email), desk: (await import("../proposals/p3/flag")).p3For(m.email) && !gates.soon?.proposals },
     // Ultra on sale (RN_ULTRA): off, what needs Ultra reads Coming soon, never a plan nobody can buy.
     ultra: ultraOn(),
     // How many workflows can be on at once (Free: 1), said before the member turns one on.
@@ -145,7 +145,7 @@ export async function getOne(token: string | null, id: unknown, origin = "", now
   const { g } = ownGraph(s.workflows?.[m.id], id);
   const { gates } = gatesOf(s, m, nowMs);
   const prices = (await import("./index")).pricesFor(s, m.id, nowMs);
-  const sw = await switches();
+  const sw = await switches(s, m.id);
   const lists = listsOf(s, m.id);
   const chk = (v: G.GraphVersion | null) => (v ? G.checkGraph(v, gates, prices, sw, lists) : null);
   const { hook: secret, ...rest } = g;
@@ -178,7 +178,7 @@ export async function save(token: string | null, raw: Record<string, unknown>, n
   if (mode === "simple" && (cw.cap === null || cw.cap < 1)) throw new V2Problem(SIMPLE_NEEDS_CAP);
   if (G.triggerOf(version)?.type === "trig.actnow" && !signalsFor(m.email)) throw new V2Problem("My signals isn't switched on for you yet, so nothing would set this off.");
   const prices = (await import("./index")).pricesFor(s, m.id, nowMs);
-  const check = G.checkGraph(version, gates, prices, await switches(), listsOf(s, m.id));
+  const check = G.checkGraph(version, gates, prices, await switches(s, m.id), listsOf(s, m.id));
   if (!check.ok) throw new V2Problem(check.problems[0]);
   const name = String(raw.name ?? cur?.g.name ?? "").replace(/\s+/g, " ").trim().slice(0, G.V2_LIMITS.name);
   return T.mutate((d) => {
@@ -232,7 +232,7 @@ export async function start(token: string | null, raw: Record<string, unknown>, 
     } catch (e) {
       throw new V2Problem(e instanceof Error ? e.message : "That didn't save.");
     }
-    const check = G.checkGraph(probe, gatesOf(s, m, nowMs).gates, (await import("./index")).pricesFor(s, m.id, nowMs), await switches(), listsOf(s, m.id));
+    const check = G.checkGraph(probe, gatesOf(s, m, nowMs).gates, (await import("./index")).pricesFor(s, m.id, nowMs), await switches(s, m.id), listsOf(s, m.id));
     if (!check.ok) throw new V2Problem(check.problems[0]);
   }
   if (swap) await setOn(token, swap, false);
@@ -250,7 +250,7 @@ export async function makeLive(token: string | null, id: unknown, nowMs = Date.n
   const { g } = ownGraph(s.workflows?.[m.id], id);
   if (!g.draft) throw new V2Problem("Nothing new to make live.");
   const { gates } = gatesOf(s, m, nowMs);
-  const check = G.checkGraph(g.draft, gates, (await import("./index")).pricesFor(s, m.id, nowMs), await switches(), listsOf(s, m.id));
+  const check = G.checkGraph(g.draft, gates, (await import("./index")).pricesFor(s, m.id, nowMs), await switches(s, m.id), listsOf(s, m.id));
   if (!check.ok) throw new V2Problem(check.problems[0]);
   const at = new Date(nowMs).toISOString();
   return T.mutate((d) => {
@@ -447,7 +447,7 @@ export async function describeFor(token: string | null, text: unknown, nowMs = D
   const s = await loadState();
   const d = await describe(m.id, t, listsOf(s, m.id), nowMs);
   const { gates } = gatesOf(s, m, nowMs);
-  const check = G.checkGraph({ ...d.version, v: 1 }, gates, (await import("./index")).pricesFor(s, m.id, nowMs), await switches(), listsOf(s, m.id));
+  const check = G.checkGraph({ ...d.version, v: 1 }, gates, (await import("./index")).pricesFor(s, m.id, nowMs), await switches(s, m.id), listsOf(s, m.id));
   return { name: d.name, version: d.version, via: d.via, notes: d.notes, check };
 }
 

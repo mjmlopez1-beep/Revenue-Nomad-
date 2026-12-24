@@ -7,7 +7,7 @@
  * POST { op: "cancel", id }         Undo, or Cancel a scheduled follow-up, a held note or an agent's draft
  * POST { op: "answer", id, went }   "Did your note go out?": yes (it counts as sent) or no (it waits for a new tap)
  * POST { op: "dismiss", id }        clear a closed note from the list
- * POST { op: "revoke" }             stop sending from their Gmail: the permission goes, here and at Google
+ * POST { op: "revoke" }             stop sending from their Gmail: Merlin deletes its permission; Calendar and Contacts stay
  *
  * With RN_SEND off: GET answers { view: null } and every POST 404, so nothing changes anywhere. A request with a bearer token (the connector, any
  * agent) is refused: approving and sending are a signed-in tap in the app, never a tool. A POST must
@@ -15,6 +15,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
+import { noteStepFor } from "@/lib/steps/store";
 import { ActionError } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
@@ -63,7 +64,12 @@ export const POST = guarded(async (req: NextRequest) => {
     switch (body?.op) {
       case "approve":
         if (limited(`send-approve:${key}`, 20, 60_000)) return fail("That's a lot of notes at once. Give it a minute.", 429);
-        return NextResponse.json(await approve(token, body.draft as never), { headers: noStore });
+        {
+          const out = await approve(token, body.draft as never);
+          // Google's yes comes first for some: then nothing was sent yet.
+          if (!("grant" in out)) noteStepFor(token, { name: "did", data: { action: "send_note", ok: true } });
+          return NextResponse.json(out, { headers: noStore });
+        }
       case "cancel":
         return NextResponse.json(await cancel(token, body.id), { headers: noStore });
       case "answer":

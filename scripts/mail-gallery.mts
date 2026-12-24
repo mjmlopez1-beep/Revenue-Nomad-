@@ -118,6 +118,22 @@ export async function mailGallery(): Promise<GalleryMail[]> {
   add("engaged", "Follow up now", "The member", "The client keeps coming back", alert({ kind: "engaged", visits: 3, opens: 3, totalMs: 540_000, pricing: { label: "Pricing", ms: 240_000 }, mostRead: "Pricing", looked: ["Operator", "Build"], suggestion: { key: "options", when: "Follow up tomorrow morning", why: "They are comparing two options.", draft: "Hi Rhea, want 15 minutes to pick between Operator and Build?" } }), { stop: true });
   add("term-ending", "Engagement ends soon", "The member", "Before the term ends", alert({ kind: "renewal", renewal: { days: 30, endWords: "January 21", terms: "Operator, $6,000 a month." } }), { stop: true });
 
+  /* ---- the scheduled emails (lib/cadence, RN_EMAIL_CADENCE) ---- */
+  const SC = await import("../lib/cadence/mail");
+  const sch = { stopUrl: `${APP}/api/table/unsubscribe?m=X&s=Y&r=weekly` };
+  const pick = (head: string, line: string, button: string, named: boolean) => ({ head, line, button, url: `${K}&c=x`, named });
+  add("sched-crystal", "Crystal Ball, Mondays", "A member on Pro", "Mondays, 7 AM their time", SC.crystalMail({ date: "Monday, January 4", every: "weekly", picks: [pick("Larkspur Health is hiring a Head of Marketing.", "Lena Ortiz can introduce you.", "See the company", true), pick("Cedar and Pine lost its CMO.", "Ivo Brandt decides there.", "See the company", true), pick("Fernhill Data is hiring a Fractional VP Marketing.", "Noor Salem can introduce you.", "See the company", true)], ...sch }), { stop: true });
+  add("sched-crystal-free", "Crystal Ball, Mondays, on Free", "A member on Free", "Mondays, 7 AM their time", SC.crystalMail({ date: "Monday, January 4", every: "weekly", picks: [pick("Larkspur Health is hiring a Head of Marketing.", "SaaS \u00b7 51\u2013200 \u00b7 TX", "Open it free", true), pick("This company is hiring a Fractional CMO.", "Fintech \u00b7 51\u2013200 \u00b7 TX", "Unlock this company", false), pick("This company lost its VP Marketing.", "SaaS \u00b7 11\u201350 \u00b7 OH", "Unlock this company", false)], ...sch }), { stop: true });
+  const map = { paths: 40, fractionals: 9, newPaths: 6, newFr: 1 };
+  const wk = { date: "Sunday, January 3", fn: "Marketing", lists: [], rolesUrl: K, mapUrl: K, ...sch };
+  add("sched-weekly", "The weekly email, Sundays", "A member", "Sundays, 6 PM their time, with something new", SC.weeklyMail({ ...wk, n: 5, roles: [{ title: "Fractional CMO, 20 hours a week", line: "Larkspur Health \u00b7 Posted Tuesday", url: K, open: true }, { title: "Fractional Head of Growth", line: "Fintech, 51\u2013200 people \u00b7 Posted Friday", url: K, open: false }, { title: "VP Marketing", line: "Cedar and Pine \u00b7 Posted Monday", url: K, open: true }], map })!, { stop: true });
+  add("sched-weekly-map", "The weekly email, the map alone", "A member", "A week with no new role, and a new warm path", SC.weeklyMail({ ...wk, n: 0, roles: [], map })!, { stop: true });
+  add("sched-pod", "A pod that fits", "A member who has never been in a pod", "The first Wednesday, 9 AM their time", SC.podPickMail({ who: [{ name: "Theo Hale", first: "Theo", fn: "Finance" }, { name: "Priya Shah", first: "Priya", fn: "Sales" }], line: "You serve the same kind of company in different functions.", url: K, ...sch }), { stop: true });
+  const inv = { url: K, ...sch };
+  add("sched-invites", "Fractionals to invite", "A member whose contacts hold some", "The third Wednesday, 9 AM their time", G.monthlyInviteEmail({ n: 7, rows: [{ name: "Marco Silva", line: "Held a seat at Halden Robotics" }, { name: "Grace Liu", line: "Works with SaaS companies too" }, { name: "Omar Reed", line: "Fractional CFO at Reed Finance" }], more: 4, first: "Marco Silva held a seat at Halden Robotics.", ...inv }), { stop: true });
+  add("sched-invites-unnamed", "Fractionals to invite, nobody named", "The same, known only from a calendar", "The third Wednesday, 9 AM their time", G.monthlyInviteEmail({ n: 3, rows: [{ name: "2 fractional CFOs in your contacts", line: null, mark: "CFO" }, { name: "A fractional CMO in your contacts", line: null, mark: "CMO" }], more: 0, first: null, ...inv }), { stop: true });
+
+
   /* ---- the team's own ---- */
   add("errors", "Error alert", "The admins", "Too many errors, once an hour at most", ER.alertMail({ rate: 0.031, requests: 1200, errors: 37, top: [{ path: "/api/table", n: 30 }, { path: "/api/logo", n: 7 }] }, APP), { fixed: true });
   return out;

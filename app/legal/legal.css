@@ -8,6 +8,12 @@
   font-size: 14px;
   line-height: 20px;
 }
+.lg-note a {
+  color: var(--pine);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .lg-sec {
   scroll-margin-top: 16px;
 }

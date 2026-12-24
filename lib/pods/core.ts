@@ -6,13 +6,17 @@
  * A pod is a small named group of fractionals built around one ideal client. Any member can start
  * one (they lead it). Up to POD_MAX people; a member is in up to PODS_PER_MEMBER pods.
  *
- * Sharing. A pod-mate's contacts (name, title, company; never an email or a phone) show to another
- * pod-mate only while BOTH said yes for that pod, and only from the sources the owner left on (What
- * you share), minus anyone they hid. The rule is applied when a page is served, from the pod as it
- * stands then, so a removal, a no or a leave stops it at once, whatever is cached.
+ * Sharing. A pod-mate's contacts (name, title, company; never an email or a phone) reach another pod-mate only from the
+ * sources the owner left on (What you share), minus anyone they hid. The rule is applied when a page is served, from the
+ * pod as it stands then, so a removal, a no or a leave stops it at once, whatever is cached.
  *
- * Flags: RN_PODS turns pods on (off by default: nothing changes). RN_POD_REACH lets names pass between
- * pod-mates; with it off, a pod sees counts only.
+ * Two levels (owner, Dec 23, 2026). Names: the owner agreed to that as they joined (Privacy 1.8), or, having joined before,
+ * turned Names in my pods on themselves (lib/policy/agree.ts), and neither this pod nor their one switch is off (givesNames).
+ * It rests on the owner's own yes alone, whoever else is in the pod. A count: how many people, never who, on a yes to a pod
+ * from anyone else. That yes said "Never who", so it stays a count until they turn names on.
+ *
+ * Flags: RN_PODS turns pods on (off by default: nothing changes). RN_POD_REACH lets names pass (podReachOn). Off, a pod sees
+ * counts only.
  */
 import type { Icp } from "../tableTypes";
 import { FUNCTIONS } from "../tableFields";
@@ -20,7 +24,13 @@ import { LINE, MANUAL_STAGES, STAGE_WORDS, type ManualStage, type Stage } from "
 
 const envOn = (name: string): boolean => /^(1|on|true|yes)$/i.test((typeof process !== "undefined" ? process.env[name] ?? "" : "").trim());
 export const podsOn = (): boolean => envOn("RN_PODS");
+/** May names pass now, for a member who said yes to that? */
 export const podReachOn = (): boolean => podsOn() && envOn("RN_POD_REACH");
+
+/** What a pod may see, as Privacy 1.8 and Where your data goes say it: true for a member who joined with 1.8 and for one from before. */
+export const POD_SEES = "The people in your pods see the name, title and company of people you know, how well you know them, and where you know a fractional who worked there. That covers the files you upload and Google (your contacts, calendar and Gmail headers, whichever you connected when Merlin said so). Pod-mates never see an email address or phone number, and nothing leaves the pod. The name stays hidden for someone at a company in California or outside the US, and someone who asked to be removed never shows. You can turn names off at any time in Settings or your pod, say no to one pod, or hide anyone in What you share.";
+/** The same, for a member who joined before 1.8: counts, unless they turn names on. */
+export const POD_BEFORE = "If you joined Merlin before version 1.9 of the Privacy Policy, none of those names show unless you turn on Names in my pods yourself. A pod you said yes to sees how many people you know at each company, and where you know a fractional who worked there, never who.";
 
 export const POD_MAX = 8;
 export const PODS_PER_MEMBER = 3;
@@ -47,16 +57,18 @@ export const ONLY_POD = "Only your pod sees this";
 export const CARDS_FULL = `The board holds up to ${CARDS_MAX} cards. Archive a card to make room.`;
 
 /**
- * What pod sharing means, said as it is for the setting in force. With names on (RN_POD_REACH) a pod-mate sees a
- * person's name, title and company. With names off a pod-mate sees how many people a member knows at a company and
- * nothing about who they are.
+ * What sharing means, said as it is. `names`: the member agreed and their switch is on, so a pod-mate sees a person's name,
+ * title and company. Else it is a count: how many people a member knows at a company, and nothing about who they are.
  */
 export interface ShareCopy {
   ask: string;
   line: string;
-  sampleLead: string;
-  sampleRest: string;
+  /** The box under a count question. */
+  sampleLead?: string;
+  sampleRest?: string;
   yes: string;
+  /** Joining without it, where that needs its own words. */
+  no?: string;
   how: string;
   switchLabel: string;
   saidYes: string;
@@ -67,21 +79,20 @@ export interface ShareCopy {
 export const shareCopy = (names: boolean): ShareCopy =>
   names
     ? {
-        ask: "Let your pod see who you know?",
-        line: "Pod-mates see a name, title and company. Never an email or phone.",
-        sampleLead: "A person you know",
-        sampleRest: "Their title at their company",
-        yes: "Yes, show them",
-        how: "Change it any time in What you share. Names show only when you and the pod-mate both said yes.",
-        switchLabel: "Show who I know to my pod",
-        saidYes: "Your pod can see who you know.",
-        saidNo: "Your pod sees nobody you know.",
+        ask: "This pod will see names of people you know",
+        line: "Turn it off any time.",
+        yes: "Join the pod",
+        no: "Join without sharing",
+        how: "Pod-mates see a name, title and company, and how well you know someone. Never an email or phone. Names stay hidden for people in California and outside the US. Hide anyone in What you share.",
+        switchLabel: "Share who I know with this pod",
+        saidYes: "This pod sees names of people you know.",
+        saidNo: "This pod sees nobody you know.",
         reachNote: "",
         previewNone: "Nobody yet. Connect Google or upload your connections in Warm Paths.",
       }
     : {
         ask: "Let your pod count who you know?",
-        line: "Pod-mates see a count at each company. Never who.",
+        line: "Pod-mates see a count at each company, Google contacts included. Never who.",
         sampleLead: "3 people",
         sampleRest: "you know at one company",
         yes: "Yes, count them",
@@ -129,13 +140,15 @@ export interface ShareSettings {
   file: boolean;
   /** Contact keys the member hid from their pods. */
   hidden: string[];
+  /** The one switch for names, every pod at once. Only ever false: off (lib/policy/agree.ts setNames). */
+  names?: false;
 }
 export const SHARE_DEFAULT: ShareSettings = { google: true, file: true, hidden: [] };
 
 export interface PodMember {
   id: string;
   at: string;
-  /** Let your pod see who you know: null until they answer. */
+  /** This pod's own answer. true: yes to a count, null: never answered, false: no, so this pod sees nothing, names included. Never read as a yes to names. */
   share: boolean | null;
 }
 export interface PodInvite {
@@ -403,16 +416,41 @@ export const seatsTaken = (p: StoredPod) => p.members.length + p.invites.length;
 export const roomLeft = (p: StoredPod) => Math.max(0, POD_MAX - seatsTaken(p));
 export const shareOf = (st: PodStore | undefined, id: string): ShareSettings => ({ ...SHARE_DEFAULT, ...(st?.share?.[id] ?? {}) });
 
+/** Whose names may show to their pods now: lib/policy/agree.ts namesOut (they agreed, their switch is on, names may pass at all). */
+export type NamesOut = (id: string) => boolean;
+
+/** Whether `id` shows names to pod `p`: their own agreement, and no "no" to this pod. */
+export function givesNames(p: StoredPod, id: string, out: NamesOut): boolean {
+  const m = p.members.find((x) => x.id === id);
+  return !!m && m.share !== false && out(id);
+}
+/** Whether `viewer` sees names, titles and how well they are known from `owner` in pod `p`. It rests on the owner alone. */
+export function namesFlow(p: StoredPod, viewer: string, owner: string, out: NamesOut): boolean {
+  return isMember(p, viewer) && givesNames(p, owner, out);
+}
 /**
- * Whether `viewer` sees `owner`'s contacts in pod `p`: both are in it and both said yes. A member always
- * sees their own. Nothing else opens them: not the leader, not a plan.
+ * Whether anything of who `owner` knows reaches `viewer` in pod `p`, by name or as a count. A count passes between two who
+ * both said yes to one (showing names is a yes to more). A member always sees their own. Nothing else opens them: not the
+ * leader, not a plan.
  */
-export function contactsFlow(p: StoredPod, viewer: string, owner: string): boolean {
+export function contactsFlow(p: StoredPod, viewer: string, owner: string, out: NamesOut): boolean {
   const v = p.members.find((m) => m.id === viewer);
   const o = p.members.find((m) => m.id === owner);
   if (!v || !o) return false;
-  if (viewer === owner) return true;
-  return v.share === true && o.share === true;
+  if (viewer === owner || namesFlow(p, viewer, owner, out)) return true;
+  return o.share === true && (v.share === true || givesNames(p, viewer, out));
+}
+
+/**
+ * The title an intro ask carries, for this reader: the one asked always reads it (they know the person). The one who asked
+ * reads it only while names still pass between the two and the person isn't hidden since. Else "Someone".
+ */
+export function podAskTitle(st: PodStore | undefined, c: { b: string; podAsk?: { pod: string; ask: string; title: string } }, reader: string, out: NamesOut): string {
+  if (!c.podAsk || reader === c.b) return c.podAsk?.title || "Someone";
+  const p = st?.list.find((x) => x.id === c.podAsk!.pod);
+  const key = p?.asks.find((a) => a.id === c.podAsk!.ask)?.key;
+  const open = !!p && !!key && namesFlow(p, reader, c.b, out) && !shareOf(st, c.b).hidden.includes(key);
+  return open ? c.podAsk.title || "Someone" : "Someone";
 }
 
 /** "51–200" reads "51 to 200"; "1,001+" reads "1,001 or more". */

@@ -35,6 +35,7 @@
  *  6. Stripe webhook: Checkout through the fake, the signature checked (bad, old, missing, tampered:
  *     400 and nothing changes), Pro once, the same event and the same invoice again change nothing.
  */
+import { growJoined } from "./policyOn.mts";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -74,7 +75,7 @@ const trial = { trialStartedAt: iso(NOW - 3 * DAY), trialEndsAt: iso(NOW + 11 * 
 const lapsed = { trialStartedAt: iso(NOW - 40 * DAY), trialEndsAt: iso(NOW - 19 * DAY) };
 writeFileSync(
   path.join(dir, "intel.json"),
-  JSON.stringify({
+  JSON.stringify({ grow: growJoined(seed.members.map((m) => m.id)),
     ledger: [],
     values: {},
     unlocks: { "c_cedar.identity": ["mem_jordan"], "p_dana.name": ["mem_jordan"], "p_dana.title": ["mem_jordan"], "p_dana.email": ["mem_jordan"] },

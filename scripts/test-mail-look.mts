@@ -111,7 +111,7 @@ check("every email is in the gallery, each once", all.length >= 55 && new Set(al
 // Crystal Ball and the weekly email are laid out by lib/radar/format.ts and renderDigest: their own suites (radar, digest) read their words.
 const OWN = new Set(["crystal", "weekly"]);
 /** Emails that list things: a longer word budget. */
-const LISTS = new Set(["alert", "alerts", "workflow", "call-ready", "engaged"]);
+const LISTS = new Set(["alert", "alerts", "workflow", "call-ready", "engaged", "sched-crystal", "sched-crystal-free", "sched-weekly", "sched-invites"]);
 for (const m of all) {
   const { subject, text, html } = m.mail;
   const k = m.key;
@@ -153,7 +153,7 @@ for (const m of all) {
   check(`${k}: no em dash, no LinkedIn, no tool or AI words`, !/\u2014/.test(said) && !/\b(LinkedIn|AI|artificial intelligence|GPT|ChatGPT|Claude|algorithm)\b/i.test(said), /.{0,30}(\u2014|\b(LinkedIn|AI|GPT|ChatGPT|Claude|algorithm)\b).{0,30}/i.exec(said)?.[0]);
   check(`${k}: no she or he`, !/\b(she|he|her|his|him|hers)\b/i.test(said), /.{0,30}\b(she|he|her|his|him|hers)\b.{0,30}/i.exec(said)?.[0]);
   check(`${k}: Merlin never says we`, !/\b(we'll|we're|we've|our)\b/i.test(words), /.{0,30}\b(we'll|we're|we've|our)\b.{0,30}/i.exec(words)?.[0]);
-  if (m.stop) check(`${k}: a way to stop it, at the foot`, /(Don't (email|invite) me again|Unsubscribe|Notifications|Change your workflows)/.test(words.slice(-420)), words.slice(-300));
+  if (m.stop) check(`${k}: a way to stop it, at the foot`, /(Don't (email|invite) me again|Unsubscribe|Stop this email|Notifications|Change your workflows)/.test(words.slice(-420)), words.slice(-300));
   check(`${k}: tables only: no flex, grid, position or script, nothing loaded from another site`, !/display:\s*(flex|grid|inline-flex)|position:|<script|<link|<svg|@import|@font-face/i.test(html) && [...html.matchAll(/(?:src="|url\(')(https?:\/\/[^"']+)/g)].every((x) => x[1].startsWith("https://merlin.example.com/")));
   const imgs = html.match(/<img [^>]*>/g) ?? [];
   check(`${k}: reads without pictures: none carries words, each has its size and alt`, imgs.every((x) => / alt="[^"]{0,2}"/.test(x) && / width="\d+"/.test(x) && / height="\d+"/.test(x)) && />merlin<\/span>/.test(html), imgs);

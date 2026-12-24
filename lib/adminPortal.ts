@@ -27,7 +27,7 @@ import { activityTimes } from "./health";
 import { freshFor, type FreshRow } from "./adminData";
 import { billingLive, planOf } from "./plan";
 import type { PipelineEntry } from "./pipeline";
-import { namedStepsInForce } from "./adminPromise";
+import { namedStepsOk } from "./adminPromise";
 import { rnLinkOn } from "./rnlink/client";
 import { rnLinkCounts } from "./rnlink";
 import { graphAdminStats, investorGraphEnabled, type GraphAdminStats } from "./investors/graph";
@@ -237,15 +237,17 @@ export interface InviteLogRow {
   joined: string | null;
 }
 
-/** Every invitation on file, from the raw state (test accounts included and marked), newest first. */
-export function inviteLogOf(seed: Pick<Seed, "members">, state: State, tests: { has(id: string): boolean }): InviteLogRow[] {
+/** The newest invitations on file, up to INVITE_LOG_MAX. */
+export const inviteLogOf = (seed: Pick<Seed, "members">, state: State, tests: { has(id: string): boolean }): InviteLogRow[] => everyInvite(seed, state, tests).slice(0, INVITE_LOG_MAX);
+/** Every invitation on file, from the raw state (test accounts included and marked), newest first. `by`: only those one member sent. */
+export function everyInvite(seed: Pick<Seed, "members">, state: State, tests: { has(id: string): boolean }, only?: string): InviteLogRow[] {
   const names = new Map<string, string>();
   for (const m of seed.members ?? []) names.set(m.id, m.name);
   for (const m of state.members ?? []) names.set(m.id, m.name);
   const nm = (id: string) => state.profiles?.[id]?.displayName || names.get(id) || "A member";
   const rows: InviteLogRow[] = [];
   const push = (by: string, at: string, to: string, how: string, status: string, joined: string | null | undefined) =>
-    rows.push({ at, byId: T.pubId(by), by: nm(by), byTest: tests.has(by), to: to || "Someone", how, status: joined ? "Joined" : status, joinedId: joined ? T.pubId(joined) : null, joined: joined ? nm(joined) : null });
+    (!only || by === only) && rows.push({ at, byId: T.pubId(by), by: nm(by), byTest: tests.has(by), to: to || "Someone", how, status: joined ? "Joined" : status, joinedId: joined ? T.pubId(joined) : null, joined: joined ? nm(joined) : null });
   for (const x of state.grow?.invites ?? []) {
     // `to` is the address's hash (the address itself is removed once the invite is done): never shown.
     const to = x.name && x.email ? `${x.name} (${x.email})` : x.name || x.email || (x.joined ? nm(x.joined) : "Someone by email");
@@ -254,7 +256,7 @@ export function inviteLogOf(seed: Pick<Seed, "members">, state: State, tests: { 
   }
   for (const x of state.peers?.invites ?? []) push(x.by, x.at, x.nameKey.replace(/\b\w/g, (c) => c.toUpperCase()), "Fractionals page", x.via.length ? `Shared by ${x.via.join(", ")}` : "Link made", x.joined);
   for (const x of state.seatInvites ?? []) push(x.by, x.at, "A seat holder", "Seat claim link", "Link made", x.claimedBy ?? x.joinedBy);
-  return rows.sort((a, b) => b.at.localeCompare(a.at)).slice(0, INVITE_LOG_MAX);
+  return rows.sort((a, b) => b.at.localeCompare(a.at));
 }
 
 /** Every invite sent, whatever way it went, and who it brought in. */
@@ -687,7 +689,7 @@ export function memberDetail(seed: Pick<Seed, "members">, state: State, internal
   // A member's deals never show by name (lib/adminPromise.ts). An account made as a test, the team's own, or one that can't
   // receive mail is nobody's private pipeline. A mark by hand alone doesn't open one: it can be put on any member.
   const ownTest = reasons.some((r) => r !== "marked");
-  for (const e of ownTest || namedStepsInForce(nowMs) ? (state.pipeline?.[internalId]?.entries ?? []) : []) {
+  for (const e of ownTest || namedStepsOk(state, internalId, nowMs) ? (state.pipeline?.[internalId]?.entries ?? []) : []) {
     ev.push({ at: e.createdAt, what: "Added a company to the pipeline" });
     if (e.dates?.sent) ev.push({ at: e.dates.sent, what: "Sent outreach" });
     if (e.dates?.replied) ev.push({ at: e.dates.replied, what: "Got a reply" });

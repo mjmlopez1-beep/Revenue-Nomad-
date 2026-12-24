@@ -360,7 +360,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
   const goo = net?.google ?? null;
   // Who is missing and Connect your network (Warm.tsx), in place of the map's empty state; none while a path waits at a locked company.
   // `google`: the fastest real way in, when Google is on for Merlin and not connected yet (its first read starts on connect).
-  const emptyNode = noPaths ? empty?.(() => setImporting(true), net?.configured && !goo ? () => startGoogle() : null) ?? null : null;
+  const emptyNode = noPaths ? empty?.(() => setImporting(true), net?.configured && !goo ? () => (net.podLine ? setImporting("google") : startGoogle()) : null) ?? null : null;
   const openFold = () => {
     setFolded(false);
     setTimeout(() => document.getElementById("nw-fold")?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
@@ -383,7 +383,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
           csv={!!pathsNow.view?.csv}
           onPeople={peopleN > 0 && people.length > 0 ? openFold : undefined}
           onConnected={() => (openPeersAt({ view: "connected" }), c.openPage("peers"))}
-          onConnect={(x) => (x === "google" && net?.configured && (!goo || goo.status === "reconnect") ? startGoogle() : setImporting(x))}
+          onConnect={(x) => (x === "google" && net?.configured && !net.podLine && (!goo || goo.status === "reconnect") ? startGoogle() : setImporting(x))}
         />
 
         {/* Warm paths from your history (app/post/history): a "From your history" chip beside All, only when there is one. */}

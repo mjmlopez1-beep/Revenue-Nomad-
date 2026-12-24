@@ -16,6 +16,45 @@
 .sd-to-in {
   font-weight: 600;
 }
+/* Where the address is from: on its own line, under the address. */
+.sd-to .mn-from {
+  flex: 1 0 100%;
+  padding-left: 68px;
+}
+/* "Other ways to send": one quiet link, the other buttons behind it. */
+.sd-ways-b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+.sd-ways-b svg {
+  transition: transform 0.15s ease;
+}
+.sd-ways-b[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.sd-ways.mn-acts {
+  flex-basis: 100%;
+}
+.sd-ways.mn-acts[hidden] {
+  display: none;
+}
+/* The promise is said beside the button instead (SendAsk): no lone mark, no empty row. */
+.mn-last:has(> .mn-promise:only-child:not(:has(> span))) {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sd-ways-b svg {
+    transition: none;
+  }
+}
 .sd-to-in::placeholder {
   font-weight: 400;
   color: var(--muted);
@@ -203,4 +242,15 @@
 .sd-ask-b .btn:not(.btn-pine) {
   border: 1px solid var(--line-strong);
   background: #fff;
+}
+/* What a member's first Approve and send turns on (SendAsk), read before the button under it. */
+.sd-asks {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--m-fs-16);
+  font-weight: 500;
+  line-height: 22px;
+}
+.mn-promise:not(:has(span)) {
+  display: none;
 }

@@ -13,6 +13,8 @@
  * boxes, no count of ticks. Members found in their sources show as "On Merlin". Nothing is sent without their tap.
  * Never a dead end: with nobody to offer, it names the sources Merlin doesn't have yet and offers "Add by name or email".
  *
+ * From the monthly email ("Pick who to invite", lib/inviteMonthly.ts): the people it showed come first and nobody is ticked.
+ *
  * Day 1's step 2 (lib/day1.ts, owner 2026-12-19): "23 fractionals in your network", the best 20 ticked for them, the green
  * tag with the credit rule (5 or more earns 10 credits, once), Select all, and "Invite 20 fractionals". After the send:
  * "20 invites sent", "+10 credits" and the balance now. Minimal text (owner): no box on how any of it works.
@@ -34,8 +36,11 @@ import { useDialog } from "./work/parts";
 import { FindMore } from "./FindMore";
 import "./grow.css";
 
+/** The monthly email's button: the people it showed, and whether it counts (an admin's test doesn't). */
+type FromMail = { pick: string; monthly: boolean };
+
 export function InviteKnownHost() {
-  const [open, setOpen] = useState<null | { how: "asked" | "offer"; ticked: string[] }>(null);
+  const [open, setOpen] = useState<null | { how: "asked" | "offer"; ticked: string[]; mail?: FromMail }>(null);
   const check = useCallback(() => {
     void loadGrowOffer().then((r) => {
       if ("error" in r || !r.offer) return;
@@ -45,7 +50,11 @@ export function InviteKnownHost() {
     });
   }, []);
   useEffect(() => {
-    if (takeOpenedGrow("invite") === "known") setOpen({ how: "asked", ticked: [] });
+    if (takeOpenedGrow("invite") === "known") {
+      const pick = takeOpenedGrow("pick");
+      const monthly = takeOpenedGrow("via") === "monthly";
+      setOpen({ how: "asked", ticked: [], ...(pick ? { mail: { pick, monthly } } : {}) });
+    }
     else check();
     const ask = (e: Event) => {
       const t = (e as CustomEvent<{ ticked?: unknown }>).detail?.ticked;
@@ -58,10 +67,10 @@ export function InviteKnownHost() {
       window.removeEventListener(GROW_CHECK_EVENT, check);
     };
   }, [check]);
-  return open ? <InviteKnown ticked={open.ticked} onClose={() => setOpen(null)} /> : null;
+  return open ? <InviteKnown ticked={open.ticked} mail={open.mail} onClose={() => setOpen(null)} /> : null;
 }
 
-export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void; preload?: KnownInvite; ticked?: string[] }) {
+export function InviteKnown({ onClose, preload, ticked, mail }: { onClose: () => void; preload?: KnownInvite; ticked?: string[]; mail?: FromMail }) {
   const c = useApp();
   const ref = useDialog(onClose);
   const hid = useId();
@@ -80,10 +89,12 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
   useEffect(() => {
     if (preload) return;
     let live = true;
-    void loadKnownInvite().then((r) => {
+    void loadKnownInvite(mail ?? {}).then((r) => {
       if (!live) return;
       if ("error" in r) return setErr(r.error);
       setData(r);
+      // From the monthly email: the people it showed are first, and the member picks.
+      if (mail) return;
       // Day 1: the best of their own network list ticked for them, unless a card asked for certain people.
       if (!ticked?.length) setPicked(new Set(preTicked(r.people)));
     });
@@ -115,7 +126,7 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
     if (!picked.size) return setBusy(false);
     const before = c.me.credits;
     const ids = [...picked].filter((id) => !sentTo[id]);
-    const r = await sendInvites(ids, Object.fromEntries(Object.entries(mails).filter(([id]) => ids.includes(id))));
+    const r = await sendInvites(ids, Object.fromEntries(Object.entries(mails).filter(([id]) => ids.includes(id))), mail?.monthly);
     setBusy(false);
     if (r.error) return setErr(r.error);
     setDone({ sent: r.sent ?? 0, waiting: r.waiting ?? 0, bonus: r.bonus ?? 0, credits: before + (r.bonus ?? 0), members: r.members ?? [] });
@@ -251,6 +262,8 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
                 <PersonRow
                   key={p.id}
                   p={p}
+                  say={data.said?.[p.id]}
+                  monthly={mail?.monthly}
                   finding={finding}
                   lone={finding && people.length === 1 && !members.length}
                   on={picked.has(p.id)}
@@ -316,7 +329,7 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
  * One fractional on the list. A box for someone an email can go to; while the member is looking for someone, Invite in its
  * place, one tap. With no address on file, Invite (or their name) opens the field for one.
  */
-function PersonRow({ p, finding, lone, on, toggle, open, setOpen, mail, setMail, done, onDone }: { p: Candidate; finding: boolean; /** The only one found: Invite is the green button. */ lone: boolean; on: boolean; toggle: () => void; open: boolean; setOpen: (o: boolean) => void; mail?: string; setMail: (e: string) => void; done?: InviteDone; onDone: (d: InviteDone) => void }) {
+function PersonRow({ p, say, monthly, finding, lone, on, toggle, open, setOpen, mail, setMail, done, onDone }: { p: Candidate; /** The monthly email's own line for them. */ say?: string; monthly?: boolean; finding: boolean; /** The only one found: Invite is the green button. */ lone: boolean; on: boolean; toggle: () => void; open: boolean; setOpen: (o: boolean) => void; mail?: string; setMail: (e: string) => void; done?: InviteDone; onDone: (d: InviteDone) => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   /** Joined since the list was drawn: the send says so, and Connect takes the row. */
@@ -328,7 +341,7 @@ function PersonRow({ p, finding, lone, on, toggle, open, setOpen, mail, setMail,
       <Av name={p.name} s={40} />
       <span className="gw-person-t">
         <b>{p.name}</b>
-        <span>{personLine(p.title, p.why[0])}</span>
+        <span>{say ?? personLine(p.title, p.why[0])}</span>
       </span>
     </>
   );
@@ -337,7 +350,7 @@ function PersonRow({ p, finding, lone, on, toggle, open, setOpen, mail, setMail,
     if (busy) return;
     setBusy(true);
     setErr(null);
-    const r = await sendInvite({ kc: p.id, how: "send", ...(mail ? { email: mail } : {}) });
+    const r = await sendInvite({ kc: p.id, how: "send", ...(mail ? { email: mail } : {}), ...(monthly ? { monthly } : {}) });
     setBusy(false);
     if (r.member) return setMember(r.member);
     if (r.error) return setErr(r.error);
@@ -397,7 +410,7 @@ function PersonRow({ p, finding, lone, on, toggle, open, setOpen, mail, setMail,
             {err}
           </p>
         )}
-        {open && !done && <RowMore p={p} mail={mail} setMail={(e) => (setMail(e), setOpen(false))} onDone={onDone} />}
+        {open && !done && <RowMore p={p} monthly={monthly} mail={mail} setMail={(e) => (setMail(e), setOpen(false))} onDone={onDone} />}
         {done?.fix && (
           <div className="gw-more">
             <WrongEmail id={done.fix} name={p.name} />
@@ -426,8 +439,8 @@ function MemberRow({ m, title, lone }: { lone?: boolean; m: MemberSeen; title?: 
 }
 
 /** Under an open row: the field for their email, or the member's own addresses for them to pick from; then LinkedIn. */
-function RowMore({ p, mail, setMail, onDone }: { p: Candidate; mail?: string; setMail: (e: string) => void; onDone: (d: InviteDone) => void }) {
-  const t = { kc: p.id };
+function RowMore({ p, monthly, mail, setMail, onDone }: { p: Candidate; monthly?: boolean; mail?: string; setMail: (e: string) => void; onDone: (d: InviteDone) => void }) {
+  const t = { kc: p.id, ...(monthly ? { monthly: true as const } : {}) };
   const note = useInviteNote(t);
   const n = note && !("error" in note) ? note : null;
   if (p.reach === "email") return <div className="gw-more">{n?.mails ? <MailPick name={p.name} mails={n.mails} value={mail ?? n.mails[0].email} onPick={setMail} /> : <p className="gw-note">{note ? "Their emails didn't load. Try again." : "Getting their emails…"}</p>}</div>;
