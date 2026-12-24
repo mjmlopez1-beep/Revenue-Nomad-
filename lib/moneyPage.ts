@@ -75,13 +75,12 @@ function gapOf(months: readonly { month: string; best: number; goal: number | nu
 
 /** A round step for amounts of this size: $20,000 is between $15,000 and $25,000. */
 const stepOf = (cents: number) => (cents < 5_000_000 ? 500_000 : cents < 10_000_000 ? 1_000_000 : cents < 25_000_000 ? 2_500_000 : 5_000_000);
-function goalView(steps: GoalStep[], months: MonthView[], today: string): GoalView {
+function goalView(steps: GoalStep[], months: MonthView[], gap: GapFacts | null, today: string): GoalView {
   const now = monthOf(today);
   const sorted = [...steps].sort((a, b) => a.from.localeCompare(b.from));
   const running = goalFor(sorted, now);
   const next = running === null ? sorted.find((s) => s.from > now) : undefined;
   const cents = running ?? next?.cents ?? null;
-  const gap = gapOf(months);
   const committed = months[0].committed;
   const step = stepOf(committed);
   const least = Math.max(1, Math.ceil((committed * 1.1) / step));
@@ -251,7 +250,7 @@ const asForm = (day: string) => (day.endsWith("-01") ? monthOf(day) : day);
 export function termView(t: BookTerm, past: boolean, today: string): TermView {
   const rows: TermView["rows"] = [];
   const add = (field: TermView["rows"][number]["field"], value: string, label = FORM[field]) => rows.push({ field, label, value });
-  const unsure = (f: "notice" | "early") => t.unsure?.includes(f);
+  const unsure = (f: "notice" | "early" | "next") => t.unsure?.includes(f);
   add("amount", termPay(t, t.start && t.start > today ? t.start : today).pays);
   if (t.kind === "hourly") {
     add("hours", hoursWord(t.hours ?? 0));
@@ -267,7 +266,7 @@ export function termView(t: BookTerm, past: boolean, today: string): TermView {
       add("early", earlyWords(t, today));
     }
     if (t.then !== "ends") add("notice", noticeWords(t));
-    if (!t.until && t.next) add("next", dayLong(t.next, today));
+    if (!t.until && t.next && !unsure("next")) add("next", dayLong(t.next, today));
     for (const s of [...(t.steps ?? [])].sort((a, b) => a.from.localeCompare(b.from))) add("steps", `${dollars(s.cents)} from ${s.from.endsWith("-01") ? monthWord(monthOf(s.from), today) : dayLong(s.from, today)}`);
   }
   if (t.share) add("share", t.share);
@@ -288,7 +287,7 @@ export function termView(t: BookTerm, past: boolean, today: string): TermView {
           renewMonths: t.then === "renews" ? renewMonths(t) : null,
           notice: unsure("notice") ? "unsure" : (t.notice ?? 0),
           early: unsure("early") ? "unsure" : (t.early ?? null),
-          next: t.until ? null : (t.next ?? null),
+          next: t.until || unsure("next") ? null : (t.next ?? null),
           steps: t.steps?.length ? t.steps.map((s) => ({ from: asForm(s.from), amount: s.cents / 100 })) : null,
         }),
     signed: t.signed ?? null,
@@ -587,7 +586,8 @@ export function moneyPage(source: MoneySource): MoneyPage {
     const of = months.filter((m) => `${m.year}-Q${Math.floor((Number(m.month.slice(5, 7)) - 1) / 3) + 1}` === q.quarter);
     return { quarter: q.quarter, label: q.quarter.slice(5), from: of[0].month, to: of[of.length - 1].month, whole: of.length === 3, committed: q.committed, best: q.best };
   });
-  const goal = goalView(source.goal, months, today);
+  // The same gap the headline's line is about, so the goal's own card says the same.
+  const goal = goalView(source.goal, months, at ? gap : gapOf(months), today);
 
   return {
     today,
