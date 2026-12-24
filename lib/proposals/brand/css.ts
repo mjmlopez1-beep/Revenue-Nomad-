@@ -452,6 +452,10 @@ export class Styles {
         // The shorthand sets the color too.
         delete out["background-color"];
         delete out["background-image"];
+      } else if (k === "font") {
+        // And this one the family and the size.
+        delete out["font-family"];
+        delete out["font-size"];
       }
     };
     for (const { r } of found) for (const k in r.decl) if (r.strong[k] || !firm.has(k)) (set(k, r.decl[k]), r.strong[k] && firm.add(k));

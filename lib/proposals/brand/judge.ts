@@ -11,7 +11,7 @@
  * neutral look (PLAIN_LOOK) wherever nothing can be trusted.
  */
 import { registrable } from "../../about/fetch";
-import { apart, chroma, colorName, con, lum, strong, WHITE } from "./color";
+import { apart, chroma, colorName, con, hslOf, lum, strong, WHITE } from "./color";
 import { FACE, faceOf, lettersOf, type FaceKey } from "./fonts";
 import { cornersOf, dress, nameFromDomain, PLAIN_LOOK } from "./look";
 import { carries, isStock, plain, type Lead, type Letter, type PageRead, type Ui } from "./page";
@@ -36,6 +36,8 @@ export interface Facts {
   opened: string | null;
   page: PageRead | null;
   logos: FoundLogo[];
+  /** The likeliest logo of the page could not be opened. */
+  lost?: boolean;
   /** The tab icon's colors, with the part of it each covers. */
   icon: [string, number][];
   /** The part of the first screen a color covers. Null when no picture of it was taken. */
@@ -49,21 +51,34 @@ export type Trouble = "no answer" | "not found" | "parked" | "blocked" | "off" |
 
 /* ---------- the logo ---------- */
 
-/** How sure that a picture is this company's logo, 0 to 1. */
-export function logoTrust(l: FoundLogo): number {
+/** How sure that a picture is this company's logo, 0 to 1. `lost`: a likelier one could not be opened, so this one is second best. */
+export function logoTrust(l: FoundLogo, lost = false): number {
   if (l.icon && !(l.home && l.letters)) return l.home || l.org ? 0.45 : 0.1;
   const a = l.w / Math.max(1, l.h);
   if (l.photo || a > 14 || a < 0.25) return 0.2;
-  if (l.other && !l.home) return 0.15;
-  const t = l.home ? (l.named || l.logoish || l.header ? 0.95 : 0.8) : l.named ? (l.header ? 0.88 : l.org ? 0.85 : l.logoish ? 0.8 : l.letters ? 0.6 : 0.4) : l.org ? 0.75 : l.header && l.logoish ? 0.7 : 0.3;
+  if (l.other) return 0.15;
+  const t = homeTrust(l) ?? (l.named ? (l.header ? 0.88 : l.org ? 0.85 : l.logoish ? 0.8 : l.letters ? 0.6 : 0.4) : l.org ? 0.75 : l.header && l.logoish ? 0.7 : 0.3);
   // Its letters were written as text, which a drawing cannot keep: what is left may be half a logo.
-  return l.text && l.letters ? Math.min(t, 0.6) : t;
+  const whole = l.text && l.letters ? Math.min(t, 0.6) : t;
+  return lost && !l.home && !l.org ? Math.min(whole, 0.6) : whole;
 }
+/** A picture that links home. Alone, that is not enough for a symbol: a house, a back arrow and a badge link home too. */
+const homeTrust = (l: FoundLogo): number | null =>
+  !l.home ? null : l.named || l.logoish ? 0.95 : l.header ? (l.letters ? 0.95 : 0.74) : l.letters && l.order <= 3 ? 0.75 : 0.5;
 const colored = (l: Drawn) => l.colors.some(([c, s]) => s >= 0.015 && strong(c));
-/** Which of several good ones to show: a colored one over a dark one over a white one, one with the name in it over a symbol. */
-const worth = (l: FoundLogo) => logoTrust(l) * 100 + (l.letters ? 8 : 0) + (colored(l) ? 6 : 0) + (grounds(l).onLight ? 4 : 0) + (l.box && lum(l.box) < 0.9 ? -4 : 0) + (l.header ? 3 : 0) + (l.h >= 40 ? 1 : 0) - Math.min(3, l.order / 400);
+/**
+ * Which of several good ones to show. The one in the link home first: a page also names its divisions, its birthdays and its
+ * app. Then a colored one over a dark one over a white one, and one with the name in it over a symbol.
+ */
+const worth = (l: FoundLogo, lost: boolean) => {
+  const t = logoTrust(l, lost);
+  return t * 100 + (l.home && t >= SURE_AT ? 22 : 0) + (l.letters ? 8 : 0) + (colored(l) ? 6 : 0) + (grounds(l).onLight ? 4 : 0) + (l.box && lum(l.box) < 0.9 ? -4 : 0) + (l.header ? 3 : 0) + (l.h >= 40 ? 1 : 0) - Math.min(3, l.order / 400);
+};
 /** Do two drawings look the same (one logo saved twice)? */
 const twins = (a: Drawn, b: Drawn) => a.src === b.src || (Math.abs(a.w / a.h - b.w / b.h) < 0.06 * (a.w / a.h) && a.letters === b.letters && a.colors.length > 0 && b.colors.length > 0 && apart(a.colors[0][0], b.colors[0][0]) < 6 && Math.abs(a.colors[0][1] - b.colors[0][1]) < 0.08);
+
+/** The same drawing in other colors: the shape of the whole is near the same. */
+const alike = (a: Drawn, b: Drawn) => a.letters === b.letters && Math.abs(a.w / a.h - b.w / b.h) < 0.1 * (a.w / a.h);
 
 /* ---------- the colors ---------- */
 
@@ -128,6 +143,12 @@ function weigh(f: Facts, logo: FoundLogo | null): { cands: Cand[]; many: boolean
     .sort((a, b) => Number(b.own) - Number(a.own) || b.score - a.score);
   return { cands, many };
 }
+/** Is it another color to the eye? A darker red beside a red is not: it has to be another hue, or far lighter or darker. */
+const another = (a: string, b: string) => {
+  const d = apart(a, b);
+  const turn = Math.abs(hslOf(a)[0] - hslOf(b)[0]);
+  return d > 48 || (d > 20 && (chroma(a) <= 0.12 || chroma(b) <= 0.12 || Math.min(turn, 360 - turn) > 24));
+};
 /** How sure that a color is the company's main one. */
 function colorTrust(c: Cand | undefined, many: boolean): number {
   if (!c || !c.own) return 0.3;
@@ -195,7 +216,8 @@ export function judge(f: Facts, at: string): BrandRead {
   }
 
   /* logo */
-  const ranked = f.logos.map((l) => ({ l, t: logoTrust(l) })).sort((a, b) => worth(b.l) - worth(a.l));
+  const lost = !!f.lost;
+  const ranked = f.logos.map((l) => ({ l, t: logoTrust(l, lost) })).sort((a, b) => worth(b.l, lost) - worth(a.l, lost));
   const kept: typeof ranked = [];
   for (const x of ranked) if (x.t >= 0.4 && !kept.some((y) => twins(x.l, y.l))) kept.push(x);
   const best = kept[0]?.t >= SURE_AT ? kept[0] : null;
@@ -207,7 +229,9 @@ export function judge(f: Facts, at: string): BrandRead {
   const trustLogo = best?.t ?? (wordmark ? 0.8 : kept[0]?.t ?? 0);
 
   /* colors */
-  const { cands, many } = weigh(f, best?.l ?? null);
+  // A header's logo is often the white one. Its colors are in the other copy of the same drawing.
+  const dressed = best && !colored(best.l) ? kept.find((x) => x !== best && x.t >= SURE_AT && colored(x.l) && !x.l.box && alike(x.l, best.l))?.l : null;
+  const { cands, many } = weigh(f, dressed ?? best?.l ?? null);
   let main: string | null = null;
   let trustColor = colorTrust(cands[0], many);
   if (cands[0]?.own) main = cands[0].hex;
@@ -221,7 +245,7 @@ export function judge(f: Facts, at: string): BrandRead {
       trustColor = f.share ? (button ? 0.85 : 0.72) : button && !cands.length ? 0.7 : 0.5;
     }
   }
-  const second = cands.find((c) => c.own && main && apart(c.hex, main) > 20 && (c.used || c.inLogo >= 0.05 || c.inIcon >= 0.05 || (c.share ?? 0) >= 0.02)) ?? null;
+  const second = cands.find((c) => c.own && main && another(c.hex, main) && (c.used || c.inLogo >= 0.05 || c.inIcon >= 0.05 || (c.share ?? 0) >= 0.02)) ?? null;
   const colors: BrandColor[] = [];
   if (gray && main) colors.push({ hex: main, from: "logo" });
   for (const c of [...cands.filter((x) => x.own), ...cands.filter((x) => !x.own && x.score > 0)]) if (colors.length < COLORS_SHOWN && !colors.some((x) => apart(x.hex, c.hex) < 8)) colors.push({ hex: c.hex, from: c.from, ...(c.share !== undefined ? { share: c.share } : {}) });

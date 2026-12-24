@@ -233,10 +233,23 @@ const whole = (href: string, base: URL): string | null => {
   }
 };
 
+/** A link that stays where it is ("#menu", "https://larkfield.example/#"): a button in a link's clothes, never the way home. */
+export function staysHere(href: string | undefined, page: URL): boolean {
+  const h = (href ?? "").trim();
+  if (!h || h[0] === "#" || /^javascript:/i.test(h)) return true;
+  if (!h.includes("#")) return false;
+  try {
+    const u = new URL(h, page);
+    const p = u.pathname.replace(/\/+$/, "");
+    return u.hostname === page.hostname && (p === "" || p === page.pathname.replace(/\/+$/, ""));
+  } catch {
+    return false;
+  }
+}
 /** Does this link go to the page's own front door? */
 export function isHome(href: string | undefined, page: URL): boolean {
   const h = (href ?? "").trim();
-  if (!h || h[0] === "#" || /^(javascript|mailto|tel|sms|data):/i.test(h)) return false;
+  if (!h || staysHere(h, page) || /^(mailto|tel|sms|data):/i.test(h)) return false;
   let u: URL;
   try {
     u = new URL(h, page);
@@ -247,7 +260,7 @@ export function isHome(href: string | undefined, page: URL): boolean {
   if (bare(u.hostname) !== bare(page.hostname) && bare(u.hostname) !== registrable(page.hostname)) return false;
   const p = u.pathname.replace(/\/+$/, "").toLowerCase();
   if (p === "") return true;
-  if (p === page.pathname.replace(/\/+$/, "").toLowerCase()) return !u.hash;
+  if (p === page.pathname.replace(/\/+$/, "").toLowerCase()) return true;
   return /^\/(home|home-?page|index(\.\w{2,5})?|default\.aspx?|[a-z]{2}([-_][a-z]{2,4})?)(\/home)?$/.test(p);
 }
 
@@ -262,7 +275,7 @@ export const isStock = (hex: string): boolean => STOCK.has(hex);
 /* ---------- reading it ---------- */
 
 const LOGOISH = /logo|brand|wordmark|site-?title|site-?identity|masthead/i;
-export const NOT_LOGO = /favicon|touch-?icon|webclip|(^|[^a-z])(icon|ico|arrow|chevron|menu|hamburger|burger|search|close|cart|bag|phone|tel|mail|email|flag|play|star|check|bullet|globe|user|account|login|caret|dropdown|toggle|spinner|loader|loading|sprite|avatar|share|pin|map|calendar|clock|quote)s?([^a-z]|$)/i;
+export const NOT_LOGO = /favicon|touch-?icon|webclip|(^|[^a-z])(icon|ico|home|house|arrow|chevron|menu|hamburger|burger|search|close|cart|bag|phone|tel|mail|email|flag|play|star|check|bullet|globe|user|account|login|caret|dropdown|toggle|spinner|loader|loading|sprite|avatar|share|pin|map|calendar|clock|quote)s?([^a-z]|$)/i;
 export const OTHERS = /partner|client|customer|award|badge|certif|accredit|member(ship)?s?\b|trusted|trust-|as-?seen|featured-?in|press|payment|visa|mastercard|amex|paypal|review|rating|testimonial|google|facebook|linkedin|instagram|twitter|youtube|tiktok|app-?store|play-?store|bbb|sponsor|integration|insurance|carrier|marquee|logo-?(wall|cloud|grid|strip|carousel|slider|list|ticker|garden|farm)|logos/i;
 const CONSENT = /cookie|consent|gdpr|onetrust|\bot-|cky-|cmp|osano|termly|iubenda|hs-eu|truste|cc-window|chat|intercom|drift/i;
 const TOP_BAR = /(^|[\s_-])(site-?header|page-?header|header|navbar|nav-?bar|top-?bar|masthead|navigation|topnav|w-nav)([\s_-]|$)/i;
@@ -368,17 +381,19 @@ export function readPage(o: Open, sheets: string[], domain: string, html = ""): 
   let wordmark = false;
   const add = (e: El, src: string | null, svg: CleanSvg | null, more: string) => {
     order++;
-    const link = linkOf(e);
+    const round = linkOf(e);
+    const link = round && !staysHere(round.at.href, url) ? round : null;
     const home = !!link && isHome(link.at.href, url);
     const near: string[] = [];
     for (let x: El | null = e, k = 0; x && k < 4 && x.tag !== "body" && x.tag !== "header"; x = x.up, k++) near.push(nameish(x));
     const file = src ? fileOf(src) : "";
-    const label = [e.at.alt, e.at.title, e.at["aria-label"], more, link?.at["aria-label"], link?.at.title].filter(Boolean).join(" ");
+    const label = [e.at.alt, e.at.title, e.at["aria-label"], more, round?.at["aria-label"], round?.at.title].filter(Boolean).join(" ");
     const header = inHeader(e);
     // The company's name in a file's folder says nothing: only the file's own name counts.
     const named = carries(label, calls) || carries(file, calls);
     const logoish = LOGOISH.test(`${near.join(" ")} ${label} ${file}`);
-    const other = OTHERS.test(`${file} ${e.at.alt ?? ""} ${near.slice(0, 3).join(" ")}`) && !home;
+    // A row of customers often links each logo to nowhere, which is the same page: the way home clears only the header's and the named.
+    const other = OTHERS.test(`${file} ${e.at.alt ?? ""} ${near.slice(0, 3).join(" ")}`) && !(home && (header || named));
     const icon = NOT_LOGO.test(`${file.replace(/logo[-_ ]?icon|icon[-_ ]?logo/gi, "")} ${nameish(e)}`) && !(home && logoish);
     if (!(home || (named && !other) || (header && logoish))) return;
     // A link elsewhere is somebody else's logo, unless it carries the name.
@@ -516,12 +531,17 @@ export function readPage(o: Open, sheets: string[], domain: string, html = ""): 
   };
   const para = all.find((e) => e.tag === "p" && words(e, 80).length > 40) ?? bodyEl;
   const text = words(bodyEl, 3000);
+  const size = text.split(" ").length;
+  const ways = new Set(all.filter((e) => e.tag === "a" && !!e.at.href && !staysHere(e.at.href, url)).map((e) => e.at.href)).size;
+  // Guards leave their script on ordinary pages too (a video player brings it along). A real wall has a few words and no way in.
+  const said = html ? pageJunk(html) : null;
+  const junk = said === "bot challenge" && size >= 80 && ways >= 8 ? null : said;
   return {
     url: url.href, name, calls, wordmark, leads, icons: [...new Set(icons)].slice(0, 6), colors,
     text: css.color(para), ground: css.ground(bodyEl) ?? (top ? css.ground(top) : null),
     head: lettered("h1"), sub: lettered("h2") ?? lettered("h3"), body: letterOf(css, para)?.font ?? null,
     radius: [...radii].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
-    junk: (html ? pageJunk(html) : null) ?? wall(text), thin: text.split(" ").length < 40,
+    junk: junk ?? wall(text), thin: size < 40,
   };
 }
 const RANK: Record<Ui["as"], number> = { primary: 0, button: 1, accent: 2, theme: 3, part: 4, link: 5, secondary: 6, head: 7 };

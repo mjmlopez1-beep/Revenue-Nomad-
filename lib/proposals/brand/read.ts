@@ -133,7 +133,10 @@ export async function readSite(domain: string, io: BrandIo, at: string, always =
       const { src: _s, svg: _v, ...why } = l;
       return [{ ...why, ...d }];
     });
-    return { domain, opened, page, logos, icon: tab, share: shot ? (hex) => shareOf(shot, hex) : null, ...(shot ? { screen: flatsOf(shot) } : {}), trouble };
+    // The best reason on the page led to a file that would not open: what did open is second best.
+    const top = leads.findIndex((l) => l.home && !l.icon && !l.other && (l.named || l.logoish || l.header));
+    const lost = top >= 0 && !pics[top] && !leads.some((l, i) => pics[i] && l.home && !l.icon && !l.other && (l.named || l.logoish));
+    return { domain, opened, page, logos, ...(lost ? { lost } : {}), icon: tab, share: shot ? (hex) => shareOf(shot, hex) : null, ...(shot ? { screen: flatsOf(shot) } : {}), trouble };
   }
   async function iconFrom(page: PageRead | null): Promise<[string, number][]> {
     if (!page) return [];

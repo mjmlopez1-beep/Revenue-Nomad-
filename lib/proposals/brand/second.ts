@@ -33,12 +33,13 @@ export function pageOfBranding(raw: unknown, url: string, domain: string): PageR
     const file = fileOf(whole);
     const words = `${alt ?? ""} ${file}`;
     const home = isHome(href ?? undefined, at);
-    const other = OTHERS.test(words) && !home;
-    const named = (carries(alt ?? "", calls) || carries(file, calls)) && !other;
+    const says = carries(alt ?? "", calls) || carries(file, calls);
+    const other = OTHERS.test(words) && !(home && says);
+    const named = says && !other;
     const icon = kind === "icon" || /favicon|touch-?icon/i.test(whole) || (NOT_LOGO.test(file.replace(/logo[-_ ]?icon|icon[-_ ]?logo/gi, "")) && !home);
     // A link elsewhere is somebody else's logo, unless it carries the name.
     if (href && !home && !named) return;
-    leads.push({ src: whole, home, named, org: false, header: false, logoish: /logo|brand|wordmark/i.test(words) || kind === "logo", icon, other, order });
+    leads.push({ src: whole, home, named, org: false, header: false, logoish: /logo|brand|wordmark/i.test(words) || (kind === "logo" && (named || order === 400)), icon, other, order });
   };
   const list = Array.isArray(b.logos) ? b.logos.map(obj) : [];
   list.slice(0, 24).forEach((l, i) => add(str(l.url), str(l.alt), str(l.href), str(l.type), 400 + i));
@@ -94,7 +95,7 @@ export function both(own: PageRead | null, seen: PageRead): PageRead {
     const was = leads.find((x) => !!x.src && !!l.src && (x.src === l.src || (file.length > 3 && fileOf(x.src) === file)));
     if (was) {
       (was.home ||= l.home), (was.named ||= l.named), (was.org ||= l.org), (was.header ||= l.header), (was.logoish ||= l.logoish);
-      was.other = (was.other || l.other) && !was.home;
+      was.other = (was.other || l.other) && !(was.home && (was.header || was.named));
     } else leads.push(l);
   }
   const colors: Ui[] = [];

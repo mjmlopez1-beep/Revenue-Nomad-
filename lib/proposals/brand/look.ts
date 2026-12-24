@@ -132,7 +132,9 @@ export function shows(l: Pick<BrandLogo, "colors" | "box" | "onLight" | "onDark"
   if (l.box) return lum(l.box) > 0.9 ? (lum(ground) > 0.9 ? 1 : 0) : apart(l.box, ground) < 4 || lum(ground) > 0.9 ? 1 : 0.9;
   if (!l.colors?.length) return (lum(ground) > 0.35 ? l.onLight : l.onDark) ? 1 : 0;
   const all = l.colors.reduce((n, [, s]) => n + s, 0) || 1;
-  return l.colors.reduce((n, [c, s]) => n + (con(c, ground) >= 2.6 ? s : 0), 0) / all;
+  // Dark on a strong color (black on red, navy on orange) can be told apart but was never meant: it asks for more than light does.
+  const need = (c: string) => (lum(c) < lum(ground) && lum(ground) < 0.6 ? 5.5 : 2.6);
+  return l.colors.reduce((n, [c, s]) => n + (con(c, ground) >= need(c) ? s : 0), 0) / all;
 }
 /** On this ground, does the whole logo show? A sliver (a highlight, an edge) may be lost. */
 export const SHOWS_AT = 0.95;
@@ -169,9 +171,15 @@ export function pageBrand(read: BrandRead, picks: BrandPicks = {}, name?: string
   const faceKey: FaceKey = picks.letters ? faceOfLetters(picks.letters, L.head) : L.face && L.face in FACE ? (L.face as FaceKey) : faceOfFont(L.head);
   const head = FACE[faceKey];
   const body = picks.letters ? (lettersOf(L.body) === "modern" && L.body !== "grotesk" && picks.letters === "modern" ? L.body : bodyFor(head.font)) : L.body;
-  const t = theme({ deep, accent, mark, radius: picks.corners ? radiusOf(picks.corners) : L.radius }, head, body in FONT_FILES ? body : "inter");
   const all = [read.logo, ...read.logos].filter((x): x is BrandLogo => !!x);
   const use = picks.logo === "none" ? null : picks.logo === "up" ? picks.upload ?? null : picks.logo ? all.find((x) => x.id === picks.logo) ?? read.logo : read.logo;
+  // White letters beside a mark in the cover's own color: lost on the cover and on white. The logo was made for a black ground,
+  // so the cover takes one and the color does the pointing. A color picked by hand stays.
+  if (use && !picks.main && shows(use, deep) < SHOWS_AT && shows(use, WHITE) < SHOWS_AT) {
+    const black = nearly(deep);
+    if (shows(use, black) >= SHOWS_AT) (accent = strong(deep) ? deep : accent), (deep = black), (mark = undefined);
+  }
+  const t = theme({ deep, accent, mark, radius: picks.corners ? radiusOf(picks.corners) : L.radius }, head, body in FONT_FILES ? body : "inter");
   return {
     name: name || read.name || nameFromDomain(read.domain),
     theme: t,
