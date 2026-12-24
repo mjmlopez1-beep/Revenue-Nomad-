@@ -64,7 +64,7 @@ async function main() {
   const pt = textOf(p.html);
   check("/privacy answers 200", p.status === 200, p.status);
   check("its title and heading", /<title>Privacy Policy · Merlin<\/title>/.test(p.html) && pt.includes("Privacy Policy"));
-  check("the effective date and version", pb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && pt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && pt.includes(`Version ${PRIVACY_VERSION}`) && LEGAL_EFFECTIVE === "2026-12-15");
+  check("the effective date and version", pb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && pt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && pt.includes(`Version ${PRIVACY_VERSION}`) && LEGAL_EFFECTIVE === "2026-12-23");
   check(
     "Google's Limited Use sentence, word for word",
     LIMITED_USE === "Merlin's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements." && pt.includes(LIMITED_USE),

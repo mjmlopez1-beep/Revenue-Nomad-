@@ -172,7 +172,7 @@ async function main() {
   const sheet = ne.slice(ne.indexOf("function NoEmailSheet"), ne.indexOf("export function FindOnLinkedIn"));
   const order = [...sheet.matchAll(/data-ne-opt="(\w+)"/g)].map((x) => x[1]);
   check("the options in order: see or find the email, Enrich with Clay, Add their email, Copy note, LinkedIn", JSON.stringify(order) === JSON.stringify(["see", "find", "clay", "add", "copy"]) && /<FindOnLinkedIn/.test(sheet.slice(sheet.indexOf('data-ne-opt="copy"'))), order);
-  check("the cost is on the button: 'See <first>'s email · 1 credit', 'Find email · free'", /email · 1 credit/.test(sheet) && /Find email · free/.test(sheet));
+  check("the cost is on the button: the Unlock pill's 3 credits, 'Find email · free'", /<ContactUnlock id=\{personId!\} field="email" who=\{first\} named \/>/.test(sheet) && /Find email · free/.test(sheet));
   check("Enrich with Clay only once the member connected Clay", /const clayFor = !locked && connected \? clayAt \?\? null : null;/.test(sheet) && /status\.connected && !status\.broken/.test(sheet));
   check("their LinkedIn is a real button: a link styled as one, 'Open <first>'s LinkedIn' with their profile", /data-ne-opt="linkedin"/.test(ne) && /Open \{who\}&apos;s LinkedIn/.test(ne) && /btn=\{`ne-btn/.test(sheet) && /\.ne-btn \{[\s\S]*min-height: 48px/.test(src("app/post/noemail.css")));
   check("no dead end: Copy note and LinkedIn always offered, the line says why", /copy \? \(/.test(sheet) && /find \? <FindOnLinkedIn/.test(sheet) && /why \|\| noEmailWords\(first\)/.test(sheet));

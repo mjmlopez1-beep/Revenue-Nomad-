@@ -215,7 +215,7 @@ async function main() {
   check("Free, name locked: no note to draft to someone the member can't name", free2.acts.message === null && free2.acts.pipeline);
 
   const free3 = PM.cardOf({ me, co: coOpen, p: rec({ name: v("Dee Decider"), title: v("CEO"), relationship: v("Decision maker"), email: L, phone: E, linkedin: E }), clay: clayOn });
-  check("Free, name open: name and title show, email costs 1 credit, a missing phone is Add it · +1 credit", free3.named && free3.label === "Dee Decider" && free3.title === "CEO" && free3.email.k === "locked" && (free3.email as { price: number }).price === 1 && free3.phone.k === "add" && (free3.phone as { earn: string }).earn === "credit", free3);
+  check("Free, name open: name and title show, email costs 3 credits, a missing phone is Add it · +3 credits", free3.named && free3.label === "Dee Decider" && free3.title === "CEO" && free3.email.k === "locked" && (free3.email as { price: number }).price === 3 && free3.phone.k === "add" && (free3.phone as { earn: string }).earn === "credit", free3);
   check("Free, name open: the email is on Merlin, locked (\"On Merlin: unlock it\"); a missing phone never offers Clay (email only)", !free3.clay.phone && !free3.clay.email && PM.contactState(free3, "email", { clay: { on: true, connected: true }, site: true }).k === "unlock" && PM.contactHead(PM.contactState(free3, "phone", { clay: { on: true, connected: true }, site: true })) === "No phone yet");
   check("Free, name open: Draft a note, Add to pipeline, Open the company", free3.acts.message === "draft" && free3.acts.pipeline && free3.acts.openCo);
 
@@ -286,7 +286,7 @@ async function main() {
   const fill2 = await T.perform("tok-free-ux4", { type: "fill", entity: "contact", id: DEE, field: "phone", value: "+1 512 555 0199" } as never);
   const st2 = JSON.parse(readFileSync(path.join(dir, "intel.json"), "utf8")) as typeof st1;
   const l2 = st2.ledger.find((l) => l.memberId === "mem_free" && l.ref.endsWith(".phone"));
-  check("the server: Dee's phone earned 1 credit, as the chip said", !!l2 && l2.delta === 1 && /earned 1 credit/.test(fill2.message), { l2, m: fill2.message });
+  check("the server: Dee's phone earned 3 credits, as the chip said", !!l2 && l2.delta === 3 && /earned 3 credits/.test(fill2.message), { l2, m: fill2.message });
 
   const giveCo = (o: Partial<import("../app/post/ui3/personModel.ts").GiveCo> = {}) => ({
     id: "c1",

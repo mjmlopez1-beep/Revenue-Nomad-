@@ -179,7 +179,7 @@ async function main() {
     const trialZero = C.connectorLine(at(0, 25), { plan: "trial", topup: false }, link);
     check("at 0 in the trial without a top-up set up: Pro, with the link", trialZero === `0 credits left (0% of this month's). To keep going, move to Pro for 100 credits each month. ${link}`, trialZero);
     const off = C.connectorLine(at(1, 24), { plan: null, topup: false }, "https://post.example.com/?p=credits&tab=earn");
-    check("billing off: earning, with the credits page", /add what you know on Merlin: each fact earns a credit\. https:\/\/post\.example\.com\/\?p=credits&tab=earn$/.test(off), off);
+    check("billing off: earning, with the credits page", /add what you know on Merlin: each fact earns credits\. https:\/\/post\.example\.com\/\?p=credits&tab=earn$/.test(off), off);
     check("above 20%: no pitch at all", !/top up|Pro/.test(C.connectorLine(at(21, 79), { plan: "free", topup: true }, link)));
     check("never words that ask a member to hold back", ![ok, proLow, freeLow, trialZero, off].some((x) => HOLD_BACK.test(x)), [ok, proLow, freeLow, trialZero, off].find((x) => HOLD_BACK.test(x)));
   }
@@ -264,16 +264,17 @@ async function main() {
     const open = await p.call("unlock", { entity: "company", id: pid, field: "identity", confirm: true });
     check("a company on Pro costs nothing: it is open already", open.out.confirmed !== true && open.texts.length === 1, open.texts);
     const co = (await p.call("get_company", { company: pid })).out as Record<string, unknown>;
-    const people = (JSON.stringify(co).match(/"(p_[A-Za-z0-9_-]+|[A-Za-z0-9_-]{8,})"/g) ?? []).map((x) => x.slice(1, -1));
+    const people = (JSON.stringify(co).match(/"p_[A-Za-z0-9_-]+"/g) ?? []).map((x) => x.slice(1, -1));
     let mailed: string[] = [];
     for (const id of [...new Set(people)]) {
+      await p.call("unlock", { entity: "person", id, field: "email" }); // the price is quoted before it is spent
       const r = await p.call("unlock", { entity: "person", id, field: "email", confirm: true });
       if (r.out.confirmed === true) {
         mailed = r.texts;
         break;
       }
     }
-    check("an email for 1 credit: 109 credits left (99% of this month's)", mailed[1] === "109 credits left (99% of this month's).", { mailed, co: JSON.stringify(co).slice(0, 400) });
+    check("an email for 3 credits: 107 credits left (97% of this month's)", mailed[1] === "107 credits left (97% of this month's).", { mailed, co: JSON.stringify(co).slice(0, 400) });
     await p.client.close();
   }
 
