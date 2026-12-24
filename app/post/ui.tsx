@@ -597,11 +597,13 @@ export function ContactUnlock({
   const source = cell?.s === "locked" ? lockSource(cell) : "";
   const say = later ? "You've used today's opens. Opens again tomorrow" : `Unlock ${what} for ${price}`;
   const word = `Unlock ${field}${free ? " · free" : ""}`;
+  // Free: no pill, because no credits are spent.
+  const freeLook: { cost?: null; "data-free"?: string } = free ? { cost: null, "data-free": "" } : {};
   return (
     <span className="tp-cell cu" data-cell={k} ref={ref}>
       <CreditButton
-        cost={later || free ? null : CONTACT_PRICE}
-        data-free={free ? "" : undefined}
+        cost={later ? null : CONTACT_PRICE}
+        {...freeLook}
         className="cu-btn"
         data-contact-unlock={field}
         disabled={flags.busy}

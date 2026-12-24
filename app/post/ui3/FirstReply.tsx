@@ -190,8 +190,8 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
           </div>
         ) : p.state === "won" ? (
           <div className="rp-asks">
-            <button type="button" className="m-btn m-btn-primary" data-plan-ready onClick={() => c.openCompany(p.won!.co.id)}>
-              Get ready for the call
+            <button type="button" className="m-btn m-btn-primary" data-plan-ready title={p.won!.co.name ?? undefined} onClick={() => c.openCompany(p.won!.co.id)}>
+              <span className="rp-open">Open {p.won!.co.name ?? "this company"}</span>
             </button>
             <button type="button" className="rp-link" data-plan-booked disabled={busy} onClick={() => void move({ type: "pipeline.move", id: p.won!.entry, stage: "meeting" })}>
               Call booked already

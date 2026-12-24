@@ -318,7 +318,7 @@ async function browser() {
       ["NEW", "1-day-one", "start", /^Your first reply Get your first client reply\. Three notes are ready to send\. .*3 notes .*Reply .*Call .*Priya can introduce you See note .*Swap a company$/],
       ["LONG", "3-waiting", "waiting", /3 notes sent\. Follow up with two people\. .*Marisol Vega Sent 6 days ago Follow up June Park Sent 5 days ago Follow up Omar Haddad Sent yesterday Sent Next note /],
       ["CAL", "4-did-they-reply", "ask", /Did Omar reply\? You wrote to Omar at Quarry Analytics .*Yes, Omar replied Not yet Omar said no$/],
-      ["AWAY", "5-first-reply", "won", /^First reply Omar replied\. That's your first one\. Four notes, six days\. .*Get ready for the call Call booked already Two more to write to today /],
+      ["AWAY", "5-first-reply", "won", /^First reply Omar replied\. That's your first one\. Four notes, six days\. .*Open Quarry Analytics Call booked already Two more to write to today /],
       ["DAY1", "6-last-days", "ending", /^Trial ends \w+ You have three conversations going\. .*4 notes sent 3 replies 1 call Keep .*\$29 a month See what stays on Free$/],
     ];
     for (const w of [390, 1440]) {
@@ -375,6 +375,28 @@ async function browser() {
     const now = await swap.p.$$eval("[data-plan-pick]", (xs: Element[]) => xs.map((x) => (x as HTMLElement).dataset.planPick));
     check("Swap a company: that one goes, the next comes, the others stay", now.length === 3 && !now.includes(was[1]) && now.includes(was[0]) && now.includes(was[2]), [was, now]);
     await swap.ctx.close();
+    // The first reply's button names the company, however long its name is.
+    for (const w of [390, 1440]) {
+      const long = "Northumberland and Westchester Industrial Refrigeration Holdings International";
+      const lp = await open("AWAY", w);
+      await lp.p.route(/api\/table\?home=1/, async (r: any) => {
+        const res = await r.fetch();
+        const day = await res.json();
+        const reply = day.reply ?? day.day?.reply;
+        if (reply?.won) reply.won.co.name = long;
+        await r.fulfill({ response: res, json: day });
+      });
+      await lp.p.reload({ waitUntil: "domcontentloaded" });
+      await lp.p.waitForSelector("[data-plan-ready]", { timeout: 40_000 });
+      const v = await look(lp.p);
+      const bt = await lp.p.$eval("[data-plan-ready]", (x: HTMLElement) => { const r = x.getBoundingClientRect(), c = x.closest("article")!.getBoundingClientRect(); return { text: x.innerText.trim(), h: r.height, in: r.left >= c.left && r.right <= c.right }; });
+      check(`${w}: a long company name stays inside its button, on one line, at the button's own height`, bt.text === `Open ${long}` && bt.in && [44, 48].includes(Math.round(bt.h)) && v.wide <= 0 && !v.over.length, [bt, v.wide, v.over]);
+      await shot(lp.p, `../fr-long-name`);
+      await lp.p.click("[data-plan-ready]");
+      const on = await lp.p.waitForSelector("h1.cop-name", { timeout: 20_000 }).then((h: any) => h.innerText(), () => "no company page");
+      check(`${w}: the button opens that company's own page`, /^Quarry Analytics/.test(on.trim()), [on, lp.p.url()]);
+      await lp.ctx.close();
+    }
     const lock = await open("TRIAL", 390);
     await lock.p.click("[data-plan-see]");
     const opened = await lock.p.waitForSelector("[data-plan-note]", { timeout: 25_000 }).then(() => true, () => false);

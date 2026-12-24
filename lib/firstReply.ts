@@ -5,7 +5,7 @@
  *   start    up to three notes ready to send
  *   ask      "Did Omar reply?", where Merlin can't see it itself
  *   waiting  who was written to, and who to follow up with after FOLLOW_AFTER_DAYS
- *   won      the first reply is in: get ready for the call
+ *   won      the first reply is in: open the company, or say the call is booked
  *   ending   the trial's last LAST_DAYS days, with the member's own conversations
  *
  * It keeps no record of its own. The picks are Crystal Ball's (lib/movesView.ts), the way in is the company record's

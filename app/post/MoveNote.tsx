@@ -47,7 +47,7 @@ import { useSend, whenSent } from "./send/sendStore";
 import { asAsk, loadPipeline } from "./pipelineStore";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "./personDraftStore";
 import { RECIPIENT_WORDS, useEmailWays, useRecipientEmail } from "./recipient";
-import { NoEmail, lockedEmailWords } from "./NoEmail";
+import { NoEmail, freeEmailWords, lockedEmailWords } from "./NoEmail";
 import { noEmailWhy } from "@/lib/warmNote";
 import { useKnown } from "./network/usePaths";
 import { useAppMaybe } from "./shell/pages";
@@ -480,7 +480,9 @@ export function NoteSheet({
               ) : (
                 <span className="mn-v mn-v-none">
                   {buyer?.email === "locked"
-                    ? `${lockedEmailWords(first, freeEmail)} Or copy the note.`
+                    ? freeEmail
+                      ? `${freeEmailWords(first)} Or copy the note.`
+                      : `${lockedEmailWords(first)} Or copy the note.`
                     : to
                       ? `No email yet for ${first}.`
                       : facts.kind === "roleCold" || m.open
