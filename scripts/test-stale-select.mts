@@ -74,7 +74,7 @@ const read = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
 /* ---------- in Chromium ---------- */
 const pw = findPlaywright();
 if (!pw) {
-  console.log("skip: Playwright isn't installed here, so the browser checks did not run.");
+  console.log("SKIP: Playwright isn't installed here, so the browser checks did not run.");
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 }

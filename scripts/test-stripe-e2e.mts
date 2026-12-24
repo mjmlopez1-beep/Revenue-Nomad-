@@ -553,7 +553,7 @@ let code = 0;
 try {
   await fakeRun();
   if (realKey) await realRun(realKey);
-  else console.log("\n(Real Stripe test mode skipped: set STRIPE_TEST_SECRET_KEY=sk_test_... to run it too.)");
+  else console.log("\nSKIP real Stripe test mode: set STRIPE_TEST_SECRET_KEY=sk_test_... to run it too.");
 } catch (e) {
   // Never the key in the output, whatever the error says.
   check("the run ended cleanly", false, String((e as Error)?.stack ?? e).split(realKey || "\u0000").join("sk_test_***").slice(0, 800));

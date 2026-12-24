@@ -105,6 +105,7 @@ console.log("1. The source, one check per fix");
   // Copy rules on every new line: no em dashes in the touched files' new strings.
   const diff = spawnSync("git", ["diff", "origin/ccr-c72509c6-b35kzu", "--", "app", "lib"], { cwd: ROOT, encoding: "utf8" }).stdout ?? "";
   const added = diff.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++"));
+  if (!diff && spawnSync("git", ["rev-parse", "--verify", "-q", "origin/ccr-c72509c6-b35kzu"], { cwd: ROOT }).status !== 0) console.log("SKIP Copy: the release branch is not in this checkout");
   if (added.length) check("Copy: no em dash in a line these fixes add", !added.some((l) => l.includes("\u2014")), added.filter((l) => l.includes("\u2014")));
 }
 

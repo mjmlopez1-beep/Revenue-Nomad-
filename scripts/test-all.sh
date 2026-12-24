@@ -53,6 +53,9 @@ if [ -z "${LIST_SUITES:-}" ] && [ ! -f .next/BUILD_ID ]; then
   exit 1
 fi
 
+# On GitHub the browser checks must run: no build, no Playwright or no Chromium stops the run here.
+if [ -z "${LIST_SUITES:-}" ] && [ -n "${CI:-}" ]; then node scripts/ci-skips.mjs ready || exit 1; fi
+
 # skipped <name>: the reason SKIP_SUITES gives for not running this suite, or nothing.
 skipped() {
   if [ -n "${ONLY_SUITES:-}" ] && ! printf '%s\n' "$ONLY_SUITES" | tr ', ' '\n\n' | grep -qxF "$1"; then
@@ -64,7 +67,7 @@ skipped() {
 
 # run <name> <command...>: run one suite, print its last line and any failed checks.
 run() {
-  local name=$1 kind=${KIND:-run} why t s rc=0 status=ok note=""
+  local name=$1 kind=${KIND:-run} why t s rc=0 status=ok note="" left
   shift
   why=$(skipped "$name")
   if [ -n "$why" ]; then
@@ -79,6 +82,10 @@ run() {
     "$@" > "$TMP/$name.out" 2>&1 || rc=$?
   fi
   s=$((($(date +%s%N) - t) / 1000000))
+  # On GitHub a suite that passed but left something out fails, unless scripts/ci-skips.mjs lists it with a reason.
+  if [ "$rc" -eq 0 ] && [ -n "${CI:-}" ]; then
+    left=$(node scripts/ci-skips.mjs check "$name" "$TMP/$name.out") || { rc=1; note="left checks out"; printf '\n%s\n' "$left" >> "$TMP/$name.out"; }
+  fi
   if [ "$rc" -eq 0 ]; then
     printf 'ok      %-12s %s\n' "$name" "$(tail -n 1 "$TMP/$name.out")"
   else
@@ -107,12 +114,13 @@ serve() {
   local seed_env=() check_env=()
   if [ -n "${SERVE_SEED:-}" ]; then
     seed_env=(RN_INTEL_SEED="$SERVE_SEED")
-    check_env=(SEED_FILE="$SERVE_SEED")
+    # SEED_EMAIL and SKIN_TOKEN: one made-up member's address and link (never read from the real seed).
+    check_env=(SEED_FILE="$SERVE_SEED" $(node -e 'const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).members[50]; if (m) console.log(`SEED_EMAIL=${m.email} SKIN_TOKEN=${m.token}`)' "$SERVE_SEED"))
   fi
   mkdir -p "$TMP/data-$name"
   # SERVE_STATE=<file>: the server starts on that state (its intel.json) instead of an empty one.
   if [ -n "${SERVE_STATE:-}" ]; then cp "$SERVE_STATE" "$TMP/data-$name/intel.json"; fi
-  env ${seed_env[@]+"${seed_env[@]}"} RN_STRICT_PASSES=log RN_DATA_DIR="$TMP/data-$name" RN_STARTER_CREDITS=25 RN_ADMIN_EMAILS=admin-qa@example.com RN_SCAN_TEST=1 RN_CRON_SECRET=qa-cron RN_LOGO_LOOKUP=off RN_FREE_COMPANY="${FREE_COMPANY:-off}" \
+  env ${seed_env[@]+"${seed_env[@]}"} RN_STRICT_PASSES=log RN_DATA_DIR="$TMP/data-$name" RN_STARTER_CREDITS=25 RN_ADMIN_EMAILS="admin-qa@example.com${ADMIN_GMAIL:+,$ADMIN_GMAIL}" RN_SCAN_TEST=1 RN_CRON_SECRET=qa-cron RN_LOGO_LOOKUP=off RN_FREE_COMPANY="${FREE_COMPANY:-off}" \
     RN_SUPPORT_EMAIL="$SUPPORT_EMAIL" RN_INTRO_EMAIL="$INTRO_EMAIL" \
     node node_modules/next/dist/bin/next start -p "$PORT" > "$TMP/$name.server.log" 2>&1 &
   local pid=$!
@@ -150,7 +158,8 @@ run limits npx tsx scripts/test-limits.mts
 run trace npx tsx scripts/test-trace.mts
 serve server node scripts/test-server.mjs
 serve rules node scripts/test-rules.mjs
-serve credits node scripts/test-credits.mjs
+# ADMIN_GMAIL: a made-up admin address, on this server only and never written to.
+ADMIN_GMAIL=qa.merlin.nobody.0000@gmail.com serve credits node scripts/test-credits.mjs
 # The free company of the day over HTTP: 0 credits, its ledger line, then 3 credits, and the day's limit.
 FREE_COMPANY=on serve credits-free env ONLY=freeco node scripts/test-credits.mjs
 serve integration node scripts/test-integration.mjs
@@ -961,6 +970,8 @@ run dice node scripts/test-dice.mjs
 # CI's jobs together run every suite above exactly once (scripts/test-ci-shards.mjs, scripts/ci-shards.mjs, .github/workflows/ci.yml): no
 # suite dropped or run twice, and the job "test" fails when one is missing, skipped, failed or never reported.
 run ci-shards node scripts/test-ci-shards.mjs
+# On GitHub nothing is left out quietly (scripts/test-ci-skips.mjs, scripts/ci-skips.mjs): a missing browser or build stops the run, a suite that skips something not listed fails, every suite finds Playwright in npm's global folder and says SKIP when it leaves a part out. In process.
+run ci-skips node scripts/test-ci-skips.mjs
 
 [ -n "${LIST_SUITES:-}" ] && exit 0
 echo

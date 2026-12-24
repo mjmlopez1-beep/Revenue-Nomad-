@@ -55,11 +55,14 @@ jobs:
         run: npx tsc --noEmit -p .
       - name: Build
         run: npm run build
-      # The browser checks in the qafix, qafixb and qa6u suites (they skip them without it).
+      # Every suite with a browser part. Without it the run stops (scripts/ci-skips.mjs).
       - name: Playwright and Chromium
         run: |
           npm i -g --no-audit --no-fund playwright@1.63.0
           playwright install --with-deps chromium
+      # The server suite listens on 127.0.0.1:443 to see that nothing connects there.
+      - name: Let the checks use port 443
+        run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
       # This job's suites of scripts/test-all.sh, on a made-up seed. The job summary lists suites and
       # checks passed, failed and skipped (with why), and each suite's time. This pass turns Ultra and
       # the proposal builder on (RN_ULTRA, RN_PROPOSALS), so everything built for them is checked; the
@@ -134,6 +137,9 @@ jobs:
         run: |
           npm i -g --no-audit --no-fund playwright@1.63.0
           playwright install --with-deps chromium
+      # The server suite listens on 127.0.0.1:443 to see that nothing connects there.
+      - name: Let the checks use port 443
+        run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
       - name: Flag-sensitive suites, production's flags
         env:
           TYPES_CHECKED: "1"

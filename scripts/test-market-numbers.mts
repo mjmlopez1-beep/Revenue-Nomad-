@@ -23,10 +23,10 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import Module, { register } from "node:module";
 import path from "node:path";
+import { findPlaywright } from "./perf-pages.mts";
 
 // The pages' stylesheets are nothing here (marketData.ts reads the app's modules).
 (Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
@@ -200,12 +200,9 @@ async function main() {
   check("the headline never says 0", !F.funnelHead({ target: ["a", "b"], moves: [] }).includes("0") && F.funnelHead({ target: ["a", "b"], moves: [] }) === "2 companies match most of your ideal client" && F.funnelHead({ target: [], moves: ["a"] }) === "1 move today" && F.funnelHead({ target: ["a"], moves: ["a"] }) === "1 move today, from 1 company that matches most of your ideal client");
 
   console.log("\n10. In Chromium: no empty card, and the rows close up (made-up members)");
-  let pw: typeof import("playwright") | null = null;
-  try {
-    pw = createRequire(path.join(ROOT, "package.json"))("playwright");
-  } catch {}
+  const pw = findPlaywright();
   if (!pw || !existsSync(path.join(ROOT, ".next", "BUILD_ID"))) {
-    console.log("  (skipped: needs Playwright and npm run build)");
+    console.log("SKIP the pages: they need Playwright (npm i -g playwright) and npm run build");
     return;
   }
   const PORT = Number(process.env.MKT_PORT || process.env.PORT || 7483);

@@ -96,7 +96,7 @@ mkdirSync(OUT, { recursive: true });
 
 if (!SEED_FILE || !existsSync(SEED_FILE)) {
   console.log("SKIP: no made-up seed (SEED_FILE). scripts/test-all.sh makes one; this never runs on the real seed.");
-  console.log("personas skipped");
+  console.log("SKIP personas");
   process.exit(0);
 }
 const SEED = JSON.parse(readFileSync(SEED_FILE, "utf8"));

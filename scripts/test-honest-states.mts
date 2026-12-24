@@ -129,7 +129,7 @@ try {
       if (roleSigs.length) break;
     }
     if (roleSigs.length) check("Crystal Ball: in process, no open role last listed 30 days ago says it was checked today", roleSigs.every((g) => g.checked !== today) && roleSigs.some((g) => g.checked === builtDay), roleSigs.slice(0, 3));
-    else console.log("      (no open role in these members' Crystal Ball: the in-process check is skipped)");
+    else console.log("SKIP in process: no open role in these members' Crystal Ball");
 
     // A seat a member added at a company new to Merlin, nobody has confirmed: seen by another member on Pro.
     const pro = W.ACTIVE[2];

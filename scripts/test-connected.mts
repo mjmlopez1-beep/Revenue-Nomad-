@@ -332,7 +332,7 @@ async function inBrowser() {
       const { execSync } = await import("node:child_process");
       pw = createRequire(import.meta.url)(path.join(execSync("npm root -g", { encoding: "utf8" }).trim(), "playwright"));
     } catch {}
-  if (!PORT || !pw || !existsSync(path.join(ROOT, ".next", "BUILD_ID"))) return console.log("  (the pages: skipped, needs CONNECTED_PORT, Playwright and npm run build)");
+  if (!PORT || !pw || !existsSync(path.join(ROOT, ".next", "BUILD_ID"))) return console.log("SKIP the pages: they need CONNECTED_PORT, Playwright and npm run build");
   const BASE = `http://localhost:${PORT}`;
   const env = { ...process.env, ...worldEnv(served, BASE) } as NodeJS.ProcessEnv;
   for (const k of WORLD_UNSET) delete env[k];

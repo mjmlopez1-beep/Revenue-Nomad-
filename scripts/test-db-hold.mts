@@ -45,7 +45,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
 const ADMIN_URL = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!ADMIN_URL) {
   if (process.env.CI) check("RN_TEST_DATABASE_URL is set in CI", false);
-  else console.log("skipped: RN_TEST_DATABASE_URL is not set");
+  else console.log("SKIP: RN_TEST_DATABASE_URL is not set");
   process.exit(failed ? 1 : 0);
 }
 const DB = `rn_hold_${process.pid}`;

@@ -21,9 +21,10 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import Module, { createRequire, register } from "node:module";
+import Module, { register } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { findPlaywright } from "./perf-pages.mts";
 
 const ROOT = path.join(import.meta.dirname, "..");
 // The pages import their stylesheets: in this process a stylesheet is nothing.
@@ -147,14 +148,10 @@ console.log("\n5. One main button per row, and the rest of the audit");
 
 /* ---------- 6. In Chromium ---------- */
 console.log("\n6. Every page at 1440 and 390, in Chromium (made-up data)");
-let pw: typeof import("playwright") | null = null;
-try {
-  pw = createRequire(path.join(ROOT, "package.json"))("playwright");
-} catch {
-  console.log("  (skipped: Playwright is not installed)");
-}
+const pw = findPlaywright();
+if (!pw) console.log("SKIP the pages: Playwright is not installed (npm i -g playwright)");
 const BUILT = existsSync(path.join(ROOT, ".next", "BUILD_ID"));
-if (!BUILT) console.log("  (skipped: no build; run npm run build first)");
+if (!BUILT) console.log("SKIP the pages: no build (npm run build)");
 if (pw && BUILT) {
   const PORT = Number(process.env.LAYOUT_PORT || 7471);
   const BASE = `http://localhost:${PORT}`;
