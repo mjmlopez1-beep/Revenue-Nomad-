@@ -200,6 +200,30 @@ const WANT: [Who, string, string, string, RegExp][] = [
   ["WIN", "12-last-days-client-won", "ending", "You won Quarry Analytics.", /companies you opened close again on \w+\..*Keep .*a month See what stays on Free/],
   ["PAID", "13-paid", "ask", "Does Marisol want to talk?", /Marisol at Halcyon Freight replied/],
 ];
+/** Where Gmail reading is on offer, Merlin says so under the question it could answer itself. */
+async function gmail() {
+  for (const w of [PHONE, COMPUTER]) {
+    const x = await open("CAL", w, (p) =>
+      p.route(/\/api\/table\?home=1/, async (r: any) => {
+        try {
+          const a = await r.fetch();
+          const d = await a.json();
+          await r.fulfill({ response: a, json: { ...d, reply: { ...d.reply, connect: true } } });
+        } catch {
+          // The page was closed meanwhile.
+        }
+      }),
+    );
+    const card = x.p.locator("[data-plan-connect]");
+    const v = await look(x.p);
+    check(`${w}: Merlin offers to spot replies, in one line and one tap`, (await card.innerText()).replace(/\s+/g, " ").trim() === "Let Merlin spot replies Reads who wrote and when. Never the words. Connect" && v.state === "ask" && v.lime.length === 1 && !v.cut.length && !v.over.length && !v.small.length && !v.low.length && v.edges.length === 1, [await card.innerText(), v.cut, v.over, v.small, v.low, v.edges]);
+    await shot(x.p, "6b-let-merlin-spot-replies");
+    await card.locator("button").click();
+    await x.p.waitForURL(/[?&]p=integrations/, { timeout: 15_000 });
+    check(`${w}: Connect opens the page that connects it`, /[?&]p=integrations/.test(x.p.url()), x.p.url());
+    await x.ctx.close();
+  }
+}
 /** Jobs that touch different members, a few at a time. */
 async function sideBySide(jobs: (() => Promise<void>)[]) {
   const left = [...jobs];
@@ -457,8 +481,8 @@ try {
     const part = (k: string) => !ONLY.length || ONLY.includes(k);
     if (part("look")) await sideBySide(looks);
     console.log(`  looked at in ${Math.round((Date.now() - t0) / 1000)} s`);
-    // Members the taps change were looked at first. "note" changes the picks' member last, so swap goes before it.
-    const run = Object.entries({ ...taps, longName, elsewhere, note: async () => (await swap(), await taps.note()) });
+    // Members the taps change were looked at first. "note" changes the picks' member last, so swap goes before it; so does "late".
+    const run = Object.entries({ ...taps, longName, elsewhere, note: async () => (await swap(), await taps.note()), late: async () => (await gmail(), await taps.late()) });
     await sideBySide(run.filter(([k]) => part("tap") || ONLY.includes(k)).map(([, f]) => f));
     check("no page broke", !errors.length, errors);
     check("no line of the server's log says a cold pass or an error", !/COLD PASS|Unhandled|TypeError/.test(log), log.split("\n").filter((l) => /COLD PASS|Unhandled|TypeError/.test(l)).slice(0, 5));
