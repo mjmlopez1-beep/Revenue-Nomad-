@@ -12,7 +12,7 @@ import { GOAL } from "@/lib/moneyWords";
 import { usd } from "./chart";
 import { Bars, Sky } from "./Months";
 import { useMo } from "./nav";
-import { B, Card, Lab, Logo } from "./parts";
+import { B, Back, Card, Lab, Logo } from "./parts";
 
 /** The colors on this chart, in words: only the ones it shows. One proposal is named: "Forecast: Larkfield signs". */
 export function useLegend(months: MonthView[]) {
@@ -39,7 +39,18 @@ export function MoveCard({ m }: { m: MoveView }) {
       </div>
       <h2 className="mo-h2">{m.title}</h2>
       {m.line && <p className="mo-line">{m.line}</p>}
-      <div className={`mo-acts${m.buttons.length > 2 ? " wrap" : ""}`}>
+      {m.deals && m.deals.length > 1 && (
+        <ul className="mo-list mo-in-move">
+          {m.deals.slice(0, 5).map((d) => (
+            <li key={d.id}>
+              <Logo f={d.face} s={26} />
+              <b>{d.face.name}</b>
+              <span>{d.amount}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className={`mo-acts${m.buttons.length === 3 ? " three" : m.buttons.length > 3 ? " four" : ""}`}>
         {m.buttons.map((b, i) => (
           <B key={b.act + b.label} go={i === 0} data-act={b.act} onClick={() => press(m, b)}>
             {b.label}
@@ -59,15 +70,34 @@ export const Quiet = ({ children, act, onClick }: { children: ReactNode; act: st
     </button>
   </div>
 );
+/** Read from an SOW or sent by Claude or ChatGPT, and waiting for the member: the first thing on the page. */
+export function Found() {
+  const { page, wide, go } = useMo();
+  if (!page.draftsWords) return null;
+  const check = page.drafts.length === 1 ? "Check the terms" : "Check them";
+  const words = page.draftsWords.replace(/ Check (?:them|the terms)\.$/, "");
+  if (wide)
+    return (
+      <Quiet act={check} onClick={() => go({ k: "sow" })}>
+        {words}
+      </Quiet>
+    );
+  return (
+    <section className="mo-card mo-move" data-found>
+      <Lab hot>Ready to check</Lab>
+      <h2 className="mo-h2">{words}</h2>
+      <div className="mo-acts">
+        <B go onClick={() => go({ k: "sow" })}>
+          {check}
+        </B>
+      </div>
+    </section>
+  );
+}
 function Asks() {
   const { page, go, openDeal } = useMo();
   return (
     <>
-      {page.draftsWords && (
-        <Quiet act="Check" onClick={() => go({ k: "sow" })}>
-          {page.draftsWords}
-        </Quiet>
-      )}
       {page.needPayWords && (
         <Quiet act="Add pay" onClick={() => go({ k: "add" })}>
           {page.needPayWords}
@@ -288,6 +318,7 @@ function Phone() {
           </Card>
         </>
       )}
+      <Found />
       {page.moves.map((m) => (
         <MoveCard key={m.id} m={m} />
       ))}
@@ -408,6 +439,7 @@ function Computer() {
           </B>
         )}
       </div>
+      <Found />
       {live && (
         <div className="mo-tiles">
           {page.tiles.map((t) => (
@@ -466,10 +498,15 @@ export const Home = () => (useMo().wide ? <Computer /> : <Phone />);
 
 /** "See them": the cards that didn't fit on Money. */
 export function Moves() {
-  const { page } = useMo();
-  const { shown, left, more } = useAll([...page.moves, ...(page.more?.moves ?? [])], 12);
+  const { page, back, backTo } = useMo();
+  const all = [...page.moves, ...(page.more?.moves ?? [])];
+  const { shown, left, more } = useAll(all, 12);
   return (
     <>
+      <Back to={backTo} onClick={back} />
+      <h1 className="mo-h1" tabIndex={-1}>
+        {all.length ? `${all.length} ${all.length === 1 ? "thing needs" : "things need"} a look.` : "Nothing needs a look."}
+      </h1>
       <div className="mo-many">
         {shown.map((m) => (
           <MoveCard key={m.id} m={m} />

@@ -28,22 +28,28 @@ export interface SowFile {
   code?: string;
   button?: string;
 }
-/** The one question before the first file is read. */
+/** The one question before the first file is read. `more`: behind "How this works". */
 export interface AgreeCard {
+  tab: string;
   title: string;
   line: string;
   yes: string;
   no: string;
+  more: string;
 }
 export interface SowNow {
   on: boolean;
   agreed: boolean;
+  /** Files left to read this month, of how many, and the day the count starts again. */
   left: number;
   of: number;
+  resets: string;
   agree: AgreeCard | null;
-  /** "3 clients found. Check them." */
+  /** Clients waiting to be checked, and the line that says so: "3 clients found. Check them." */
+  drafts: number;
   found: string | null;
-  say: Record<"claude" | "chatgpt", { words: string; open: string }>;
+  /** What to say to each app, where, and whether Merlin is connected there. */
+  say: Record<"claude" | "chatgpt", { words: string; open: string; connected: boolean }>;
 }
 
 let files: SowFile[] = [];
@@ -53,6 +59,8 @@ let way: "yes" | "rules" | null = null;
 let now: SowNow | null = null;
 /** Checked and kept since the files were picked: "SOW 2 of 3" counts them. */
 let kept = 0;
+/** A plain line that came back with a file, by its draft: this month's readings are used up, so more of it is a question. */
+let notes: Record<string, string> = {};
 const subs = new Set<() => void>();
 const tell = () => subs.forEach((f) => f());
 const set = (id: string, p: Partial<SowFile>) => {
@@ -68,8 +76,9 @@ async function send(f: SowFile) {
   if (way === "rules") body.append("way", "rules");
   try {
     const r = await fetch(URL, { method: "POST", headers: { "x-rn-answer": "soft" }, body });
-    const j = (await r.json().catch(() => null)) as { ok?: boolean; code?: string; say?: string; button?: string; agree?: AgreeCard; error?: string } | null;
+    const j = (await r.json().catch(() => null)) as { ok?: boolean; id?: string; note?: string; code?: string; say?: string; button?: string; agree?: AgreeCard; error?: string } | null;
     if (j?.ok) {
+      if (j.id && j.note) notes = { ...notes, [j.id]: j.note };
       await loadMoney(true);
       files = files.filter((x) => x.id !== f.id);
       tell();
@@ -133,17 +142,20 @@ const sub = (f: () => void) => {
   return () => void subs.delete(f);
 };
 const none: SowFile[] = [];
-/** `poll`: ask again every few seconds while this screen is open and looked at (the member is in Claude or ChatGPT). */
-export function useSow(poll = false): { files: SowFile[]; agree: AgreeCard | null; kept: number; state: SowNow | null } {
+const noNotes: Record<string, string> = {};
+/** `ask`: read what the server knows, once, or every few seconds while the screen is open and looked at (the member is in Claude or ChatGPT). */
+export function useSow(ask: false | "once" | "poll" = false): { files: SowFile[]; agree: AgreeCard | null; kept: number; notes: Record<string, string>; state: SowNow | null } {
   const f = useSyncExternalStore(sub, () => files, () => none);
   const a = useSyncExternalStore(sub, () => agree, () => null);
   const k = useSyncExternalStore(sub, () => kept, () => 0);
   const s = useSyncExternalStore(sub, () => now, () => null);
+  const n = useSyncExternalStore(sub, () => notes, () => noNotes);
   useEffect(() => {
-    if (!poll) return;
+    if (!ask) return;
     void read();
+    if (ask === "once") return;
     const t = setInterval(() => document.visibilityState === "visible" && void read(), POLL_MS);
     return () => clearInterval(t);
-  }, [poll]);
-  return { files: f, agree: a, kept: k, state: s };
+  }, [ask]);
+  return { files: f, agree: a, kept: k, notes: n, state: s };
 }

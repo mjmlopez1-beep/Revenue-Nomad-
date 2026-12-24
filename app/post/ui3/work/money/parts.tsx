@@ -9,6 +9,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 import type { Face } from "@/lib/moneyTypes";
+import { CompanyField, type CompanyValue } from "../../../../ui/CompanyField";
 import { CompanyLogo } from "../../../../ui/shared";
 import { useAppMaybe } from "../../../shell/pages";
 import { avFs } from "../../parts";
@@ -24,6 +25,17 @@ export function Logo({ f, s = 42 }: { f: Face; s?: number }) {
     <span className="m-logo" style={{ "--s": `${s}px`, "--fs": avFs(s) } as CSSProperties} aria-hidden="true">
       <CompanyLogo name={f.name || "?"} domain={f.site} seed={f.company ?? f.name} letters={s < 30 ? 1 : 2} />
     </span>
+  );
+}
+
+/** One client: a name or a website, in any form, with suggestions as it is typed. */
+export function ClientField({ value, onChange, label, placeholder = "Client's name or website", autoFocus }: { value: CompanyValue | null; onChange: (v: CompanyValue | null) => void; label: string; placeholder?: string; autoFocus?: boolean }) {
+  const app = useAppMaybe();
+  const known = (app?.infos ?? []).filter((i) => !i.c.hidden && i.c.name).map((i) => ({ name: i.c.name, domain: i.domain }));
+  return (
+    <div className="mo-find">
+      <CompanyField value={value} known={known} label={label} placeholder={placeholder} autoFocus={autoFocus} onChange={onChange} />
+    </div>
   );
 }
 

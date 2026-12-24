@@ -6,15 +6,17 @@
  *
  * A client is taken as typed: a name or a website in any form, whether or not the company is on Merlin.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ClientView, Suggestion, TermInput } from "@/lib/moneyTypes";
-import { CompanyField } from "../../../../ui/CompanyField";
+import type { CompanyValue } from "../../../../ui/CompanyField";
 import { useToast } from "../../../../ui/shared";
 import { copyText } from "../../../hooks";
+import { openSettings } from "../../../settings/at";
 import { useAppMaybe } from "../../../shell/pages";
 import { Who } from "./Client";
+import { Found } from "./Home";
 import { useMo } from "./nav";
-import { B, Back, Card, Choices, Lab, Logo, Low } from "./parts";
+import { B, Back, Card, Choices, ClientField, Lab, Logo, Low } from "./parts";
 import { SOW_FILES, addFiles, useSow } from "./sowStore";
 import { loadMoney } from "./store";
 import { TermForm } from "./TermForm";
@@ -32,17 +34,21 @@ const Ic = ({ d, children }: { d?: string; children?: React.ReactNode }) => (
 export function Ways({ first }: { first?: boolean }) {
   const { page, tabs, go, back, backTo } = useMo();
   const { sow, app } = page.start.ways;
+  // Known by the time "Ask Claude or ChatGPT" is tapped: which of them is connected.
+  useSow(app && "once");
   // One way in is no choice: the list itself.
   if (!sow && !app) return <Add first={first} />;
+  const found = page.drafts.length > 0;
   return (
     <div>
       {first ? tabs : <Back to={backTo} onClick={back} />}
       <h1 className="mo-h1" tabIndex={-1}>
         {first ? page.start.title : "Add a client."}
       </h1>
+      <Found />
       <div className="mo-ways">
         {sow && (
-          <label className="mo-way go">
+          <label className={`mo-way${found ? "" : " go"}`}>
             <Ic d="M12 16V4M7 9l5-5 5 5M4 20h16" />
             <span>
               <b>Upload your SOWs</b>
@@ -82,8 +88,6 @@ export function Ways({ first }: { first?: boolean }) {
 /** "Add your existing clients.": who is known of, and a box for anyone else. */
 export function Add({ first }: { first?: boolean }) {
   const { page, tabs, go, back, backTo, act } = useMo();
-  const app = useAppMaybe();
-  const known = (app?.infos ?? []).filter((i) => !i.c.hidden && i.c.name).map((i) => ({ name: i.c.name, domain: i.domain }));
   const list = page.needPay;
   const one = list[0];
   return (
@@ -111,19 +115,16 @@ export function Add({ first }: { first?: boolean }) {
           </ul>
         </Card>
       )}
-      <div className="mo-find">
-        <CompanyField
-          value={null}
-          known={known}
-          label="Add another client"
-          placeholder={list.length ? "Add another client, name or website" : "Client's name or website"}
-          autoFocus={!list.length}
-          onChange={(v) => {
-            if (!v) return;
-            void act({ op: "addClients", clients: [{ name: v.name, ...(v.website ? { site: v.website } : {}), ...(v.id ? { company: v.id } : {}) }] }, { quiet: true });
-          }}
-        />
-      </div>
+      <ClientField
+        value={null}
+        label="Add another client"
+        placeholder={list.length ? "Add another client, name or website" : undefined}
+        autoFocus={!list.length}
+        onChange={(v) => {
+          if (!v) return;
+          void act({ op: "addClients", clients: [{ name: v.name, ...(v.website ? { site: v.website } : {}), ...(v.id ? { company: v.id } : {}) }] }, { quiet: true });
+        }}
+      />
       {one && (
         <B go full onClick={() => go({ k: "pay", ids: list.map((x) => x.id), n: 0 })}>
           Start with {one.face.short}
@@ -191,6 +192,8 @@ export function Terms({ id, term }: { id: string; term: string | null }) {
   const was = term ? x?.terms.find((t) => t.id === term) : null;
   const live = (x?.terms ?? []).filter((t) => !t.past);
   const [draft, setDraft] = useState<TermInput | null>(null);
+  // Typed wrong, or no website for the logo: fixed with the rest.
+  const [who, setWho] = useState<CompanyValue | null>(x ? { name: x.face.name, website: x.face.site } : null);
   if (!x || (term && !was)) return <Back to={backTo} onClick={back} />;
   const add = (replaces: boolean) => {
     if (!draft) return;
@@ -214,9 +217,11 @@ export function Terms({ id, term }: { id: string; term: string | null }) {
         onSave={(op) => {
           if (op?.op === "addTerm" && live.length) return setDraft(op.set);
           back();
+          const other = was && who && (who.name !== x.face.name || (who.website && who.website !== x.face.site));
+          if (other) void act({ op: "rename", client: id, name: who.name, ...(who.website ? { site: who.website } : {}) }, { quiet: !!op });
           if (op) void act(op);
         }}
-        top={was ? undefined : <Who x={x} />}
+        top={was ? <ClientField label="Client" value={who} onChange={setWho} /> : <Who x={x} />}
         foot={
           was && x.terms.length > 1 ? (
             <div className="mo-links row">
@@ -247,18 +252,20 @@ export function Terms({ id, term }: { id: string; term: string | null }) {
 /** "Which one has your SOWs?" The member's own Claude or ChatGPT finds them and sends the clients here to be checked. */
 export function Ask() {
   const { back, backTo, swap } = useMo();
+  const app = useAppMaybe();
   const toast = useToast();
-  const { state } = useSow(true);
-  const [on, setOn] = useState<"claude" | "chatgpt">("claude");
+  const { state } = useSow("poll");
+  const [picked, setOn] = useState<"claude" | "chatgpt" | null>(null);
+  // The one that is connected, until the member says.
+  const on = picked ?? (state?.say.chatgpt.connected && !state.say.claude.connected ? "chatgpt" : "claude");
   const name = on === "claude" ? "Claude" : "ChatGPT";
   const say = state?.say?.[on];
   const words = say?.words ?? "Find my signed SOWs and add my clients to Merlin.";
-  const asked = useRef(false);
+  const first = say?.connected === false;
   const copy = async () => {
     // The page opens in the same tap: a browser stops one that opens later.
     const open = say?.open;
     if (open) window.open(open, "_blank", "noopener");
-    asked.current = true;
     const ok = await copyText(words);
     toast(ok ? `Copied. Paste it in ${name}.` : "Copy didn't work. Type the words in yourself.", !ok);
   };
@@ -276,18 +283,29 @@ export function Ask() {
           </button>
         ))}
       </div>
+      {first && (
+        <section className="mo-card mo-move" data-connect={on}>
+          <Lab hot>One time only</Lab>
+          <h2 className="mo-h2">Connect {name} to Merlin.</h2>
+          <div className="mo-acts">
+            <B go onClick={() => app && openSettings(app.openPage, "conn", on)}>
+              Connect {name}
+            </B>
+          </div>
+        </section>
+      )}
       <section className="mo-card mo-move">
-        <Lab>Say this to {name}</Lab>
+        <Lab>{first ? `Then say this to ${name}` : `Say this to ${name}`}</Lab>
         <h2 className="mo-h2">{words}</h2>
         <div className="mo-acts">
-          <B go onClick={() => void copy()}>
+          <B go={!first} onClick={() => void copy()}>
             Copy and open {name}
           </B>
         </div>
       </section>
       {state?.found ? (
         <section className="mo-card mo-move" role="status">
-          <Lab>From {name}</Lab>
+          <Lab hot>Ready to check</Lab>
           <h2 className="mo-h2">{state.found.replace(/ Check (?:them|the terms)\.$/, "")}</h2>
           <div className="mo-acts">
             <B go onClick={() => void loadMoney(true).then(() => swap({ k: "sow" }))}>

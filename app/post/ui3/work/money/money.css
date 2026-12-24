@@ -48,8 +48,8 @@
 .ui3 .mo .mo-acts > .go, .ui3 .mo .mo-acts > :only-child { flex: 1; min-width: 0; }
 .ui3 .mo .mo-acts.four { display: grid; grid-template-columns: 1fr 1fr; }
 .ui3 .mo .mo-acts.four > * { padding: 0 8px; }
-.ui3 .mo .mo-acts.wrap { flex-wrap: wrap; }
-.ui3 .mo .mo-acts.wrap > :nth-child(3) { flex: 1 0 100%; }
+.ui3 .mo .mo-acts.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ui3 .mo .mo-acts.three > * { padding: 0 4px; white-space: normal; }
 .ui3 .mo .mo-back { display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; padding: 0; margin: 0 0 14px; font-size: var(--m-fs-16); font-weight: 700; color: var(--mo-ink); cursor: pointer; }
 .ui3 .mo .mo-link { border: 0; background: none; padding: 0; font-size: var(--m-fs-16); font-weight: 700; color: var(--mo-green); cursor: pointer; text-align: left; }
 .ui3 .mo .mo-link.hot { font-size: var(--m-fs-14); color: var(--mo-hot); }
@@ -100,6 +100,12 @@
 .ui3 .mo .mo-cl > .v small { font-weight: 600; }
 .ui3 .mo .mo-cl > .v.need { color: var(--mo-green); }
 .ui3 .mo .mo-cl.over { color: var(--mo-mute); }
+
+.ui3 .mo .mo-in-move { margin-top: 12px; }
+.ui3 .mo .mo-in-move > li { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
+.ui3 .mo .mo-in-move > li:first-child { border-top: 1px solid var(--mo-rule); }
+.ui3 .mo .mo-in-move > li > b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui3 .mo .mo-in-move > li > span:last-child { font-weight: 700; }
 
 /* ---------- questions ---------- */
 .ui3 .mo .mo-ask { min-width: 0; }
@@ -413,6 +419,8 @@
   .ui3 .mo .mo-ways { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; max-width: 948px; margin-top: 22px; }
   .ui3 .mo .mo-way { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 18px; padding: 20px; }
   .ui3 .mo .mo-way > span:last-of-type { flex: none; }
+  /* The two logos stand as tall as the icon tiles beside them, so the three titles line up. */
+  .ui3 .mo .mo-way > .mo-duo { height: 44px; align-items: center; }
   .ui3 .mo .mo-ways + .mo-foot { text-align: left; }
 }
 @media (max-width: 1100px) {

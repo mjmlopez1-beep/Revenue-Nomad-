@@ -75,6 +75,20 @@ export const DRAFTS: SowDraft[] = [
   ]),
 ];
 
+/** A file that leaves things out or says them twice: who, which price, when. And one that Claude sent. */
+export const HARD: SowDraft[] = [
+  { ...draft("h1", "", "Signed agreement final v3.pdf", { kind: "retainer", until: "2027-06-30", then: "monthly", notice: 30 }, [
+    { k: "until", label: "Locked in until", value: "June 30, 2027", page: 2 },
+    { k: "then", label: "After that", value: "Month to month", page: 2 },
+    { k: "notice", label: "Notice to opt out", value: "30 days", page: 3 },
+  ], [
+    { k: "name", q: "Who is this SOW with?", tab: "Not in the SOW", choices: [], type: "name", field: "Client's name or website" },
+    { k: "amount", q: "Which price did this client choose?", tab: "Two prices", choices: [{ label: "$6,500 a month", set: { cents: usd(6500) }, page: 1 }, { label: "$9,000 a month", set: { cents: usd(9000) }, page: 4 }], type: "money", field: "Amount each month" },
+    { k: "start", q: "When does work for this client start?", tab: "Not in the SOW", choices: [{ label: "It already started", set: {} }], type: "date", field: "Pick a day" },
+  ]), name: null, site: undefined },
+  { id: "h2", at: "2027-01-04T15:00:00.000Z", from: "app", app: "Claude", name: "Kestrel Bio", site: site("Kestrel Bio"), term: { kind: "hourly", cents: usd(250), hours: 25, minHours: 10 }, rows: [{ k: "amount", label: "Pays you", value: "$250 an hour, about 25 hours a month" }, { k: "minHours", label: "Fewest hours they pay for", value: "10 hours" }], asks: [] },
+];
+
 /** Each member, made fresh every time so a test can change one without touching the next. */
 export const WORLDS: Record<string, () => MoneySource> = {
   /** The drawings: two retainers, a project and a proposal, before a goal is set. */
@@ -98,5 +112,8 @@ export const WORLDS: Record<string, () => MoneySource> = {
   leftOut: () => base({ today: "2027-04-02", clients: [coppervale(), norwood()], deals: [larkfield()], goal: goal(20000), leaveOut: true }),
   won: () => base({ clients: [coppervale(), norwood(), pinecrest()], suggestions: [{ id: "d-larkfield", client: false, from: "won", face: { name: "Larkfield Energy", short: "Larkfield", company: null, site: null }, line: "You won this in January", term: { kind: "retainer", amount: 12000, start: "2027-02", months: 6 }, shared: false }], goal: goal(20000) }),
   /** SOWs were read and wait to be checked. */
+  hard: () => base({ clients: [coppervale()], drafts: HARD, sow: { agreed: true, left: 0, of: 30, resets: "February 1" } }),
+  /** One project and nothing else: no monthly pay to draw. */
+  once: () => base({ clients: [pinecrest()] }),
   drafts: () => base({ drafts: DRAFTS, sow: { agreed: true, left: 17, of: 20, resets: "January 1" } }),
 };

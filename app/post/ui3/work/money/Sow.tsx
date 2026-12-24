@@ -6,11 +6,13 @@
  * A computer shows the files at the left and the one being checked at the right.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { asksLeft, nextAsk, rowsNow } from "@/lib/moneySow/draft";
+import { asksLeft, nextAsk, placed, rowsNow } from "@/lib/moneySow/draft";
 import type { BookTerm, Face, SowAnswers, SowAsk, SowDraft, TermInput } from "@/lib/moneyTypes";
 import { DRAFT, many } from "@/lib/moneyWords";
+import type { CompanyValue } from "../../../../ui/CompanyField";
+import { HowThis } from "../../../HowThis";
 import { useMo } from "./nav";
-import { B, Back, Card, DayBox, Dollars, Fact, Lab, Logo, Num, isDay } from "./parts";
+import { B, Back, Card, ClientField, DayChoice, Dollars, Fact, Lab, Logo, Num, isDay } from "./parts";
 import { SOW_FILES, addFiles, again, answerAgree, countKept, dropFile, startCount, useSow, type SowFile } from "./sowStore";
 import { TermForm } from "./TermForm";
 
@@ -47,7 +49,7 @@ const Rows = ({ d, answers, today }: { d: SowDraft; answers: SowAnswers; today: 
 const askWords = (n: number) => (n ? many(n, "question") : "Check");
 
 /** One question's answers: the buttons, and a box when it can be typed too. */
-function AskBox({ a, on, set }: { a: SowAsk; on: Answer | undefined; set: (v: Answer) => void }) {
+function AskBox({ a, on, set, who, setWho }: { a: SowAsk; on: Answer | undefined; set: (v: Answer | undefined) => void; who: CompanyValue | null; setWho: (v: CompanyValue | null) => void }) {
   const { page } = useMo();
   const picked = on && "pick" in on ? on.pick : null;
   const typed = on && "value" in on ? String(on.value) : "";
@@ -67,10 +69,10 @@ function AskBox({ a, on, set }: { a: SowAsk; on: Answer | undefined; set: (v: An
           ))}
         </div>
       )}
-      {a.type === "date" && <DayBox q={a.choices.length ? "Or pick a day" : "The day"} small value={isDay(typed) ? typed : null} onChange={(value) => set({ value })} near={page.today} />}
-      {a.type === "money" && <Dollars label={a.q} value={typed} onChange={(value) => set({ value })} />}
-      {(a.type === "days" || a.type === "hours") && <Num label={a.q} value={typed} onChange={(value) => set({ value })} placeholder={a.type === "days" ? "Days" : "Hours"} after={a.type} />}
-      {a.type === "name" && <input className="mo-in" aria-label={a.q} placeholder="Client's name or website" value={typed} onChange={(e) => set({ value: e.target.value })} autoComplete="off" />}
+      {a.type === "date" && <DayChoice alone label={a.q} day={isDay(typed) ? typed : null} on={isDay(typed) ? "day" : null} onDay={(value) => set({ value })} near={page.today} empty={a.field ?? "Pick a day"} />}
+      {a.type === "money" && <Dollars q={a.field ?? "Amount"} value={typed} onChange={(value) => set({ value })} />}
+      {(a.type === "days" || a.type === "hours") && <Num q={a.field ?? (a.type === "days" ? "Days" : "Hours")} value={typed} onChange={(value) => set({ value })} placeholder={a.type === "days" ? "30" : "25"} after={a.type} />}
+      {a.type === "name" && <ClientField label={a.q} placeholder={a.field} value={who} onChange={(v) => (setWho(v), set(v ? { value: v.name } : undefined))} />}
     </>
   );
 }
@@ -121,11 +123,12 @@ interface Kept {
   answers: SowAnswers;
   set?: TermInput;
   name?: string;
+  site?: string;
 }
 
 export function Sow({ id }: { id?: string }) {
   const { page, wide, back, backTo, home, act, go } = useMo();
-  const { files, agree, kept } = useSow();
+  const { files, agree, kept, notes } = useSow();
   const [all, setAll] = useState<Record<string, SowAnswers>>({});
   const [at, setAt] = useState<string | null>(id ?? null);
   const [change, setChange] = useState(false);
@@ -145,7 +148,10 @@ export function Sow({ id }: { id?: string }) {
     return (
       <div className="mo-narrow">
         {top}
-        <h1 className="mo-h1" tabIndex={-1}>
+        <div>
+          <Lab>{agree.tab}</Lab>
+        </div>
+        <h1 className="mo-h1 mo-say" tabIndex={-1}>
           {agree.title}
         </h1>
         <p className="mo-line">{agree.line}</p>
@@ -155,6 +161,7 @@ export function Sow({ id }: { id?: string }) {
         <B full onClick={() => answerAgree(false)}>
           {agree.no}
         </B>
+        <HowThis>{agree.more}</HowThis>
       </div>
     );
 
@@ -220,9 +227,10 @@ export function Sow({ id }: { id?: string }) {
       change={change}
       setChange={setChange}
       last={drafts.length + busy.length <= 1}
+      note={notes[d.id] ?? null}
       keep={(k) => {
         countKept();
-        leave({ op: "keepDraft", id: d.id, ...(Object.keys(k.answers).length ? { answers: k.answers } : {}), ...(k.set ? { set: k.set } : {}), ...(k.name ? { name: k.name } : {}) }, true);
+        leave({ op: "keepDraft", id: d.id, ...(Object.keys(k.answers).length ? { answers: k.answers } : {}), ...(k.set ? { set: k.set } : {}), ...(k.name ? { name: k.name } : {}), ...(k.site ? { site: k.site } : {}) }, true);
       }}
       drop={() => leave({ op: "dropDraft", id: d.id }, false)}
       wide={wide}
@@ -231,22 +239,28 @@ export function Sow({ id }: { id?: string }) {
 }
 
 /** One SOW: its open question, or everything that was read. */
-function One({ d, wide, top, list, over, answers, setAnswers, change, setChange, last, keep, drop }: { d: SowDraft; wide: boolean; top: ReactNode; list: ReactNode; over: string | null; answers: SowAnswers; setAnswers: (a: SowAnswers) => void; change: boolean; setChange: (on: boolean) => void; last: boolean; keep: (k: Kept) => void; drop: () => void }) {
+function One({ d, wide, top, list, over, answers, setAnswers, change, setChange, last, note, keep, drop }: { d: SowDraft; wide: boolean; top: ReactNode; list: ReactNode; over: string | null; answers: SowAnswers; setAnswers: (a: SowAnswers) => void; change: boolean; setChange: (on: boolean) => void; last: boolean; /** One plain line that came back with the file. */ note: string | null; keep: (k: Kept) => void; drop: () => void }) {
   const { page } = useMo();
   const open = nextAsk(d, answers);
   const [now, setNow] = useState<Answer | undefined>(undefined);
-  const [name, setName] = useState(d.name ?? "");
+  const [who, setWho] = useState<CompanyValue | null>(d.name ? { name: d.name, website: d.site ?? null } : null);
   useEffect(() => setNow(undefined), [open?.k]);
   const said = Object.values(answers).find((v): v is { value: string | number } => "value" in v && d.asks.some((a) => a.type === "name" && answers[a.k] === v));
   const face = faceOf(d, d.name ?? (said ? String(said.value) : null));
-  const other = name.trim() && name.trim() !== d.name ? name.trim() : undefined;
+  // Another name than the file's: typed under "Change something", or the answer to "Who is this SOW with?" and its website.
+  const other = who && d.name && who.name !== d.name ? who.name : undefined;
+  const site = who?.website && who.website !== d.site ? who.website : undefined;
+  const mine = { ...(other ? { name: other } : {}), ...(site ? { site } : {}) };
+  const next = d.from === "app" ? "Save, next client" : "Save, next SOW";
 
   if (change) {
     const picks = d.asks.reduce<Partial<BookTerm>>((t, a) => {
       const v = answers[a.k];
       return v && "pick" in v ? { ...t, ...a.choices[v.pick]?.set } : t;
     }, {});
-    const start = inputOfTerm({ ...d.term, ...picks });
+    const whole = { ...d.term, ...picks };
+    // "12 months" is a day once the first one is known.
+    const start = inputOfTerm(whole.start ? placed(whole, d.also, d.rel, whole.start).term : whole);
     return (
       <TermForm
         face={face}
@@ -256,17 +270,10 @@ function One({ d, wide, top, list, over, answers, setAnswers, change, setChange,
         today={page.today}
         back={() => setChange(false)}
         backTo="Your check"
-        op={(set) => ({ op: "keepDraft", id: d.id, ...(Object.keys(answers).length ? { answers } : {}), set, ...(other ? { name: other } : {}) })}
-        save={last ? "Save" : "Save, next SOW"}
-        onSave={(o) => keep({ answers, ...(o?.op === "keepDraft" && o.set ? { set: o.set } : {}), ...(other ? { name: other } : {}) })}
-        top={
-          <>
-            <label className="mo-q" htmlFor="mo-client">
-              Client
-            </label>
-            <input id="mo-client" className="mo-in" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
-          </>
-        }
+        op={(set) => ({ op: "keepDraft", id: d.id, ...(Object.keys(answers).length ? { answers } : {}), set, ...mine })}
+        save={last ? "Save" : next}
+        onSave={(o) => keep({ answers, ...(o?.op === "keepDraft" && o.set ? { set: o.set } : {}), ...mine })}
+        top={<ClientField label="Client" value={who} onChange={setWho} />}
       />
     );
   }
@@ -274,11 +281,11 @@ function One({ d, wide, top, list, over, answers, setAnswers, change, setChange,
   const rest = open && now ? { ...answers, [open.k]: now } : answers;
   const more = open && now ? nextAsk(d, rest) : null;
   const main = open ? (
-    <B go full={!wide} disabled={!filled(now)} onClick={() => (more ? setAnswers(rest) : keep({ answers: rest }))}>
-      {more ? "Next question" : last ? "Save" : "Save, next SOW"}
+    <B go full={!wide} disabled={!filled(now)} onClick={() => (more ? setAnswers(rest) : keep({ answers: rest, ...mine }))}>
+      {more ? "Next question" : last ? "Save" : next}
     </B>
   ) : (
-    <B go full={!wide} onClick={() => keep({ answers })}>
+    <B go full={!wide} onClick={() => keep({ answers, ...mine })}>
       {DRAFT.yes}
     </B>
   );
@@ -303,7 +310,7 @@ function One({ d, wide, top, list, over, answers, setAnswers, change, setChange,
           <Card>
             {open && (
               <div className="mo-openq">
-                <AskBox a={open} on={now} set={setNow} />
+                <AskBox a={open} on={now} set={setNow} who={who} setWho={setWho} />
               </div>
             )}
             <div>
@@ -316,7 +323,7 @@ function One({ d, wide, top, list, over, answers, setAnswers, change, setChange,
             <div className="mo-links row">{off}</div>
           </Card>
         </div>
-        {d.from === "sow" && <p className="mo-foot left">Merlin keeps these terms, not your files.</p>}
+        {(note || d.from === "sow") && <p className="mo-foot left">{note ?? "Merlin keeps these terms, not your files."}</p>}
       </>
     );
   return (
@@ -328,7 +335,7 @@ function One({ d, wide, top, list, over, answers, setAnswers, change, setChange,
       </h1>
       {open && (
         <Card>
-          <AskBox a={open} on={now} set={setNow} />
+          <AskBox a={open} on={now} set={setNow} who={who} setWho={setWho} />
         </Card>
       )}
       <Card>
@@ -340,7 +347,7 @@ function One({ d, wide, top, list, over, answers, setAnswers, change, setChange,
           {DRAFT.change}
         </B>
       )}
-      {d.from === "sow" && !open && <p className="mo-foot">{DRAFT.kept}</p>}
+      {note ? <p className="mo-foot">{note}</p> : d.from === "sow" && !open && <p className="mo-foot">{DRAFT.kept}</p>}
       <div className="mo-links row center">{off}</div>
     </div>
   );

@@ -480,6 +480,8 @@ export function barsOf(months: ChartMonth[], o: { w: number; h: number; measure:
       let y = Y(months[i].best) + 6;
       // Never struck through by the goal's line: over it when it would be.
       for (const g of goals) if (g.x1 > mid - w / 2 && g.x0 < mid + w / 2 && g.y > y - 4 && g.y < y + 14) y = g.y + 6;
+      // Nor across a taller bar beside it: the first month's number gives way.
+      if (bars.some((b, q) => q !== i && b.x1 > mid - w / 2 - 1 && b.x0 < mid + w / 2 + 1 && Y(b.best) > y - 4)) continue;
       if (texts.some((q) => Math.abs(q.mid - mid) < (w + o.measure(q.t, 14, 700)) / 2 + 4 && Math.abs(q.y - y) < 18)) continue;
       texts.push({ x: mid - w / 2, mid, y, t, size: 14, weight: 700, ink: "ink" });
     }
