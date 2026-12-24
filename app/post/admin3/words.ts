@@ -1,5 +1,5 @@
 /** The new admin's fixed words (app/post/admin3). No server code here: lib/admin3.ts gives the keys. */
-import type { DoneKey, Stage } from "@/lib/admin3";
+import type { DoneKey, SignKind, SignSpan, Stage } from "@/lib/admin3";
 import type { AttentionKind } from "@/lib/adminPortal";
 
 export const STAGES = ["New", "Set up", "Saved a first company", "Habit", "Paying"] as const;
@@ -30,3 +30,6 @@ export function nextFor(kind: AttentionKind | "new" | null, stage: Stage, first:
   if (kind === "new") return `Say hello to ${first}.`;
   return stage === 4 ? `Ask ${first} for a quote.` : `Nothing for ${first} today.`;
 }
+/** How someone signed up (lib/admin3.ts signKindOf). */
+export const SIGN_WORDS: Record<SignKind, string> = { standard: "Standard trial", founding: "Founding member", beta: "Beta link", none: "Not recorded" };
+export const SPAN_WORDS: Record<SignSpan, string> = { week: "This week", month: "This month", all: "In all" };
