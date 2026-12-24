@@ -22,7 +22,11 @@ function inView(el: Element): boolean {
   return !!on && el.contains(on);
 }
 
-export function ChangesCard({ c }: { c: Pick<Ui, "me" | "act"> & { waiting?: boolean; openPage: (p: "settings") => void } }) {
+/** The start mark's half of it: how long it waits for the card, and the card for it (app/post/ui3/Home.tsx). */
+export const CARD_WAIT_MS = 1_500;
+export const START_WAIT_MS = 6_000;
+
+export function ChangesCard({ c, hand }: { c: Pick<Ui, "me" | "act"> & { waiting?: boolean; openPage: (p: "settings") => void }; /** Home's own save is about to go: it takes "shown" with it, and says so. */ hand?: (ids: string[]) => boolean }) {
   const [gone, setGone] = useState<string[]>([]);
   const words = useRef<HTMLDivElement>(null);
   const list = (c.me.changes ?? []).filter((x) => !gone.includes(x.id));
@@ -31,12 +35,15 @@ export function ChangesCard({ c }: { c: Pick<Ui, "me" | "act"> & { waiting?: boo
   const act = useRef(c.act);
   act.current = c.act;
   const waiting = !!c.waiting;
+  const giving = useRef(hand);
+  giving.current = hand;
   useEffect(() => {
     // After the whole table is in: a write while it is on its way makes the page ask for it again (app/ui/netGuard.ts).
     if (!key || waiting) return;
     const t = setInterval(() => {
       if (!words.current || !inView(words.current)) return;
       clearInterval(t);
+      if (giving.current?.(key.split(","))) return;
       void act.current({ type: "settings", changesShown: key.split(",") }, { quiet: true, silentError: true });
     }, 500);
     return () => clearInterval(t);

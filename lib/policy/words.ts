@@ -16,7 +16,7 @@ export const IP_WORDS_17 = "It uses your IP address, in memory only, to limit ho
 
 export const STEPS_SWITCH = {
   label: "Let Merlin record what I do",
-  what: "The pages you open and the steps you take. Never your contacts, notes, messages or searches.",
+  what: "The pages you open, the steps you take and your time in Merlin. Never your contacts, notes, messages or searches.",
   soon: "Nothing is recorded yet. Merlin shows you a card 14 days before it starts.",
   from: (day: string) => `Starts ${day}.`,
   off: "Nothing is recorded.",

@@ -13506,6 +13506,8 @@ export async function perform(
           }
           // Day 1's snapshot, once: the Day 1 done card's "before", from the member's own counts (the warm count is the page's).
           if (a.what === "start") {
+            const shown = (a as { changesShown?: unknown }).changesShown;
+            if (shown && !(opts.asMember && isAdmin(me))) markChanges(s, me.id, shown, false, nowMs);
             if (j.start) return { message: "" };
             const w = Number((a as { warm?: unknown }).warm);
             const pipe = s.pipeline?.[me.id]?.entries ?? [];
