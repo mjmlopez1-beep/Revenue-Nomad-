@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { limited } from "@/lib/rateLimit";
-import { ActionError } from "@/lib/table";
+import { AS_MEMBER_SAY, ActionError, isAdmin, memberForToken } from "@/lib/table";
 import { adminRestore, closeAccount, closedAccounts } from "@/lib/account";
 import { bodyOf } from "@/lib/ownKeys";
 
@@ -41,6 +41,8 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!body || typeof body !== "object") return err("That didn't go through. Refresh the page and try again.");
   if (limited(`account:${token ?? "none"}`, 10, 60 * 60_000)) return err("That's a lot of tries in an hour. Try again later.", 429);
   try {
+    // An admin looking as a member (app/api/table, "See it as a member") closes and restores no one else's account.
+    if ((body.op === "restore" || typeof body.memberId === "string") && req.cookies.get("rn_as_member")?.value === "1" && isAdmin(await memberForToken(token))) return err(AS_MEMBER_SAY, 403);
     if (body.op === "close") {
       if (body.confirm !== true) return err("Confirm that you want to close the account.");
       const r = await closeAccount(token, { origin: originOf(req), ...(typeof body.memberId === "string" ? { memberId: body.memberId } : {}), reason: body.reason });
