@@ -6,9 +6,10 @@
 import { plusDays, sameDay } from "../money";
 import type { BookTerm, SowAsk, SowChoice, SowDraft, SowRow } from "../moneyTypes";
 import { FORM } from "../moneyWords";
-import { placed, rowsOf } from "./draft";
-import { clientIn, saidName, type Own } from "./names";
+import { NOBODY, placed, rowsOf } from "./draft";
+import { clientIn, type Own } from "./names";
 import { pricesIn, sharesIn, type Per, type Price } from "./pay";
+import { nearName, saidName } from "./same";
 import { settle, uniq, type Cand, type Said, type Settled, type Why } from "./settle";
 import { aftersIn, daysIn, freeExit, hoursIn, lengthsIn, noMinimum, noticesIn, signingIn, type After, type FoundDay, type FoundNotice } from "./term";
 import { blockAt, cite, sentenceAt, type Cite, type FileText } from "./text";
@@ -32,22 +33,14 @@ export interface Claims {
   hours?: Said<number>;
   signed?: Said<string>;
 }
-export interface OnFile {
-  id: string;
-  name: string;
-  /** Its agreements still running. */
-  terms: BookTerm[];
-}
 export interface BuildIn {
   f: FileText;
   own: Own;
   /** The member's own day. */
   today: string;
   claims?: Claims;
-  /** Clients already in Money, to see whether this one is. */
-  clients?: OnFile[];
 }
-export type Built = { ok: true; draft: Pick<SowDraft, "name" | "term" | "also" | "rel" | "rows" | "asks" | "clientId"> } | { ok: false; code: "invoice" | "none" };
+export type Built = { ok: true; draft: Pick<SowDraft, "name" | "term" | "also" | "rel" | "rows" | "asks"> } | { ok: false; code: "invoice" | "none" };
 
 const CHOICES_MOST = 3;
 const dayKey = (d: string) => d;
@@ -180,7 +173,7 @@ export function build(x: BuildIn): Built {
   const who = clientIn(f, x.own);
   let name: string | null = who.sure?.name ?? null;
   const known = [...(who.sure ? [who.sure] : []), ...who.maybe];
-  const same = (a: string, b: string) => saidName(a).toLowerCase() === saidName(b).toLowerCase() || (Math.min(a.length, b.length) >= 4 && (saidName(a).toLowerCase().startsWith(saidName(b).toLowerCase()) || saidName(b).toLowerCase().startsWith(saidName(a).toLowerCase())));
+  const same = nearName;
   if (C?.client === "not there") name = null;
   else if (C?.client) {
     const v = saidName(C.client.v);
@@ -191,7 +184,7 @@ export function build(x: BuildIn): Built {
     if (!name && !own && !known.some((k) => same(k.name, v))) known.push({ name: v, at: C.client.at, end: C.client.end });
   }
   if (!name) asks.push({ k: "name", q: Q.name, tab: known.length > 1 && who.sure ? TAB.check : TAB.none, choices: known.slice(0, CHOICES_MOST).map((n) => choice(n.name, { name: n.name }, n)), type: "name", field: FIELD.name });
-  const N = name ?? "this client";
+  const N = name ?? NOBODY;
 
   /* how, and how much */
   const term: Partial<BookTerm> = {};
@@ -231,7 +224,7 @@ export function build(x: BuildIn): Built {
     } else if (a.offers.length) {
       if (a.kind) term.kind = a.kind;
       const label = (p: Price) => (p.per ? said(p) : `${said(p)} once`);
-      asks.push({ k: "amount", q: a.why === "options" ? Q.which(N) : a.kind === "hourly" ? Q.hourly(N) : a.kind === "project" ? Q.project(N) : Q.monthly(N), tab: a.why === "options" ? TAB.prices : tab(a.why === "currency" || a.why === "unit" ? "clash" : (a.why as Why), TAB.prices), choices: a.offers.map((p) => choice(label(p), set(p), p)), type: "money", field: a.kind === "hourly" ? FIELD.hour : a.kind === "project" ? FIELD.project : FIELD.month });
+      asks.push({ k: "amount", q: a.why === "options" ? Q.which(N) : a.kind === "hourly" ? Q.hourly(N) : a.kind === "project" ? Q.project(N) : Q.monthly(N), tab: a.why === "options" ? TAB.prices : tab(a.why, TAB.prices), choices: a.offers.map((p) => choice(label(p), set(p), p)), type: "money", field: a.kind === "hourly" ? FIELD.hour : a.kind === "project" ? FIELD.project : FIELD.month });
     } else {
       asks.push({ k: "kind", q: Q.kind(N), tab: TAB.noPrice, choices: [choice("By the month", { kind: "retainer" }), choice("By the hour", { kind: "hourly" }), choice("For a project", { kind: "project" })] });
       asks.push({ k: "amount", q: Q.monthly(N), tab: TAB.noPrice, choices: [], type: "money", field: FIELD.month, when: { k: "kind" } });
@@ -255,7 +248,7 @@ export function build(x: BuildIn): Built {
     if (least.length === 1 && !free) (term.minHours = least[0].n), seen("minHours", least[0]);
     else if (free && !least.length) (term.minHours = 0), seen("minHours", free);
     else asks.push({ k: "minHours", q: Q.minHours(N), tab: least.length ? TAB.two : TAB.none, choices: [choice(CHOICE.none, { minHours: 0 }), ...least.slice(0, 2).map((h) => choice(`${h.n} hours`, { minHours: h.n }, h))], type: "hours", field: FIELD.hours });
-  } else if (kind === "retainer" && hours.sure) (term.hours = hours.sure.v), seen("hours", hours.sure);
+  }
 
   /* the first day */
   const days = daysIn(f, today);
@@ -356,7 +349,7 @@ export function build(x: BuildIn): Built {
       if (way && (way.after || way.anytime)) early(way.days, way);
       else if (way && !phase && !renews && !/\b(?:initial|first|minimum) (?:term|period|commitment)\b/i.test(f.text)) early(way.days, way);
       else if (!outs.length && free?.strong) early(0, free);
-      else if (!EXIT_LESS.test(f.text)) {
+      else if (!EXIT_LESS.test(f.text) && !over) {
         const offers = out.offers.length ? out.offers.slice(0, 2).map((o) => o.v) : [30, 60];
         asks.push({ k: "early", q: Q.early(N, until, today), tab: outs.length ? TAB.check : TAB.none, choices: [choice(CHOICE.no, {}), ...offers.map((n) => choice(CHOICE.yesNotice(n), { early: n }, outs.find((o) => o.days === n))), choice(CHOICE.notSure, { unsure: ["early"] })], ...whenLocked });
       }
@@ -367,7 +360,8 @@ export function build(x: BuildIn): Built {
       const offers = end.offers.slice(0, 2);
       const buttons = offers.length ? offers.map((o) => choice(CHOICE.days(o.v), { notice: o.v }, o)) : [choice(CHOICE.none, { notice: 0 }), choice(CHOICE.days(30), { notice: 30 }), choice(CHOICE.days(60), { notice: 60 })];
       const parent = asks.find((a) => a.k === "then");
-      asks.push({ k: "notice", q: Q.notice(N), tab: tab(end.why), choices: [...buttons, choice(CHOICE.notSure, { unsure: ["notice"] })], type: "days", field: FIELD.days, ...(parent && locked !== "ask" ? { when: { k: "then", not: [2] } } : {}) });
+      const ends = parent?.choices.findIndex((c) => c.set.then === "ends") ?? -1;
+      asks.push({ k: "notice", q: Q.notice(N), tab: tab(end.why), choices: [...buttons, choice(CHOICE.notSure, { unsure: ["notice"] })], type: "days", field: FIELD.days, ...(parent && locked !== "ask" ? { when: { k: "then", not: [ends] } } : {}) });
     }
   }
 
@@ -377,14 +371,6 @@ export function build(x: BuildIn): Built {
   const signed = settle(filled ? [{ v: filled.day, key: filled.day, at: filled.at, end: filled.end, strong: filled.strong }] : [], C?.signed, dayKey);
   if (signed.sure && signed.sure.v <= today) (term.signed = signed.sure.v), seen("signed", signed.sure);
   else asks.push({ k: "signed", q: Q.signed(N), tab: TAB.none, choices: [choice(CHOICE.signed, { ...(signed.offers[0] && signed.offers[0].v <= today ? { signed: signed.offers[0].v } : {}) }, signed.offers[0]), choice(CHOICE.notSigned, { unsigned: true })] });
-
-  /* the one on file */
-  let clientId: string | undefined;
-  const was = name ? x.clients?.find((c) => same(c.name, name!)) : undefined;
-  if (was) {
-    clientId = was.id;
-    if (was.terms.length) asks.push({ k: "replaces", q: Q.replaces(N), tab: TAB.onList, choices: [choice(CHOICE.replace, { replaces: was.terms[was.terms.length - 1].id }), choice(CHOICE.both, {})] });
-  }
 
   /* put together */
   let whole: Partial<BookTerm> = term;
@@ -405,7 +391,7 @@ export function build(x: BuildIn): Built {
     const at = card.findIndex((r) => ["then", "early", "notice", "signed"].includes(r.k));
     card.splice(at < 0 ? card.length : at, 0, { k: "until", label: FORM.until, value: LINE.monthly, ...(c ?? {}) });
   }
-  return { ok: true, draft: { name, ...(clientId ? { clientId } : {}), term: whole, ...(one ? { also: one } : {}), ...(keep ? { rel: keep } : {}), rows: card, asks } };
+  return { ok: true, draft: { name, term: whole, ...(one ? { also: one } : {}), ...(keep ? { rel: keep } : {}), rows: card, asks } };
 }
 
 const endedAsk = (name: string, until: string, today: string): SowAsk => ({ k: "then", q: Q.ended(name), tab: TAB.ended(until, today), choices: [{ label: CHOICE.yes, set: { then: "monthly" } }, { label: CHOICE.no, set: { then: "ends" } }] });
