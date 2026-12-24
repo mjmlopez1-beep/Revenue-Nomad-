@@ -744,7 +744,7 @@ function Growth({ a, by, now, stats }: C) {
       <>
         <span className="a3-lbl">{label}</span>
         <b className="a3-big">{who.length}</b>
-        <Faces list={who} />
+        <Faces list={who} max={2} />
       </>
     );
     return who.length ? (
