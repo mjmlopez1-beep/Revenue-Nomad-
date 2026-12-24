@@ -180,13 +180,14 @@ async function change(): Promise<void> {
   await TP.targetsPage(m.token, ask);
   /** The page asked for, and whether the kept lists gave it or it was worked out again for the ask. */
   const asked = async () => {
-    // What never waits in the view queue (targetsKept): the kept lists' own page, and nothing at all when they may not be served.
+    // What never waits in the view queue (targetsKept): the kept lists' own page, and never one when they may not be served.
     const beside = await TP.targetsKept(m.token, ask);
     const a = TP.targetsStats();
     const page = await TP.targetsPage(m.token, ask);
     const b = TP.targetsStats();
     const kept = b.kept - a.kept === 1;
-    return { page, kept: kept && strip(beside) === strip(page), again: b.kept === a.kept && b.made > a.made && beside === null };
+    const made = b.kept === a.kept && b.made > a.made;
+    return { page, kept: kept && strip(beside) === strip(page), again: made && beside === "again", first: made && beside === null };
   };
   const first = await TP.targetsPage(m.token, ask);
   const ready = await asked();
@@ -204,7 +205,7 @@ async function change(): Promise<void> {
   forgetReads(m.id);
   check("nor after a write of theirs the state does not show", (await asked()).again);
   TP.forgetTargets(m.id);
-  check("nor before they were ever made", (await asked()).again);
+  check("nor before they were ever made", (await asked()).first);
 }
 
 /* ---------- every field there is ---------- */
@@ -430,6 +431,7 @@ async function change(): Promise<void> {
   const { GET } = await import("../app/api/table/route");
   const { NextRequest } = await import("next/server");
   const Q = await import("../lib/viewQueue");
+  const { forgetReads } = await import("../lib/readShare");
   const [, , back, first] = W.ACTIVE;
   const get = async (who: { token: string }) => {
     const r = await GET(new NextRequest("http://127.0.0.1:1/api/table?targets=1&tab=all", { headers: { cookie: `rn_table=${who.token}`, "x-forwarded-for": "10.7.7.7" } }));
@@ -448,7 +450,9 @@ async function change(): Promise<void> {
   await until(() => Q.viewLoad() === 0, 20_000);
   let open!: () => void;
   const gate = new Promise<void>((r) => (open = r));
-  const builds = Array.from({ length: Q.MAX_ACTIVE + 6 }, () => Q.inSlot(() => gate));
+  let open1!: () => void;
+  const gate1 = new Promise<void>((r) => (open1 = r));
+  const builds = Array.from({ length: Q.MAX_ACTIVE + 6 }, (_, i) => Q.inSlot(() => (i ? gate : gate1)));
   const load = Q.viewLoad();
   const now = await within(get(back), 20_000);
   check("with every slot taken and more in line, a member whose lists are kept has their page, the same one, with no wait", was.status === 200 && was.body.targets.rows.length > 0 && now?.status === 200 && now.queue === 0 && page(now) === page(was), [was.status, now?.status, now?.queue]);
@@ -456,17 +460,25 @@ async function change(): Promise<void> {
   const mixed = get(back);
   check("with RN_LIST_ORDER=off it stands in line too, as before", (await until(() => Q.viewLoad() === load + 1, 20_000)) && (await within(mixed, 100)) === null, [load, Q.viewLoad()]);
   delete process.env.RN_LIST_ORDER;
+  // The member's own change: their lists are made again from the ones before.
+  forgetReads(back.id);
+  const againPage = get(back);
+  check("one whose lists are made again waits for a slot too", (await until(() => Q.viewLoad() === load + 2, 20_000)) && (await within(againPage, 100)) === null, [load, Q.viewLoad()]);
   TP.forgetTargets(first.id);
   const firstPage = get(first);
-  check("one whose lists must be worked out stands in line", (await until(() => Q.viewLoad() === load + 2, 20_000)) && (await within(firstPage, 100)) === null, [load, Q.viewLoad()]);
+  check("one whose lists must be worked out stands in line", (await until(() => Q.viewLoad() === load + 3, 20_000)) && (await within(firstPage, 100)) === null, [load, Q.viewLoad()]);
   let seen = 0;
   await Q.besideSlots(async () => void (seen = Q.viewLoad()));
   await Q.besideSlots(async () => { throw new Error("x"); }).catch(() => {});
-  check("a page beside the slots counts as one being drawn, until it is done or fails", seen === load + 3 && Q.viewLoad() === load + 2, [seen, load, Q.viewLoad()]);
+  check("a page beside the slots counts as one being drawn, until it is done or fails", seen === load + 4 && Q.viewLoad() === load + 3, [seen, load, Q.viewLoad()]);
+  // One slot free, the others still held: it goes to the short piece of work, past the 6 tables and the pages in line before it.
+  open1();
+  const soon = await within(againPage, 20_000);
+  check("a slot that comes free goes to the lists made again, not to the tables in line before them", soon?.status === 200 && page(soon) === page(was) && (await within(firstPage, 0)) === null && Q.viewLoad() >= load, [soon?.status, load, Q.viewLoad()]);
   open();
   await Promise.all(builds);
   const theirs = await firstPage;
-  check("...the same page", page(await mixed) === page(was));
+  check("the one that stood in line with RN_LIST_ORDER=off gets the same page", page(await mixed) === page(was));
   check("and has theirs once a slot is free, its wait told", theirs.status === 200 && theirs.queue > 0 && (await until(() => Q.viewLoad() === 0, 20_000)), [theirs.status, theirs.queue, Q.viewLoad()]);
 }
 console.log(`\n${passed} passed, ${failed} failed`);

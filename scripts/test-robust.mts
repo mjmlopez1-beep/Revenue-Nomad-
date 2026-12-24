@@ -655,6 +655,23 @@ console.log("\nThe cap on table views");
     const got = await Promise.all(flights);
     eq("50 wait their turn and are served, and the 6 past that are told to come back", [got.filter((x) => x === "done").length, got.filter((x) => x === "busy").length, peak], [MAX_ACTIVE + MAX_WAITING, 6, 4]);
 
+    // Short work (a member's lists made again) has a line of its own: a free slot goes to each line in turn.
+    const served: string[] = [];
+    const doors: (() => void)[] = [];
+    const hold = (name: string, short: boolean) =>
+      inSlot(async () => {
+        served.push(name);
+        await new Promise<void>((open) => doors.push(open));
+      }, undefined, short);
+    const all = [...["a", "b", "c", "d", "t1", "t2", "t3"].map((x) => hold(x, false)), ...["s1", "s2"].map((x) => hold(x, true))];
+    for (let i = 0; i < all.length; i++) {
+      await new Promise((r) => setTimeout(r, 0));
+      doors.shift()?.();
+    }
+    await Promise.all(all);
+    eq("a free slot goes to the short line and the other in turn, each in the order they came", served.join(" "), "a b c d s1 t1 s2 t2 t3");
+    eq("...and nothing is left in line", Q.v.viewLoad(), 0);
+
     // One build per member, unless the state changed after it began.
     let version = 0;
     let builds = 0;

@@ -324,15 +324,16 @@ function pageOf(k: Lists, member: string, ask: TargetsAsk, from: number, n: numb
 }
 
 /**
- * The same page from the member's kept lists, while they may be served as they are (readyLists); null when they must be worked
- * out first. That one builds the member's table, so it waits in the view queue: this one never does (lib/viewQueue.ts besideSlots).
- * Null too with RN_LIST_ORDER or RN_LIST_INDEX off: every page waits in the queue, as before.
+ * The same page from the member's kept lists, while they may be served as they are (readyLists). When they must be worked out
+ * first the member's table is built, so targetsPage waits in the view queue, and this one never does (lib/viewQueue.ts
+ * besideSlots). "again": they are made again from the ones before, a short piece of work (inSlot `short`). Null: from nothing.
+ * Null too with RN_LIST_ORDER or RN_LIST_INDEX off: every page waits in one line, as before.
  */
-export async function targetsKept(token: string | null, ask: TargetsAsk, from = 0, n = TARGETS_PAGE, nowMs = Date.now()): Promise<TargetsAnswer | null> {
+export async function targetsKept(token: string | null, ask: TargetsAsk, from = 0, n = TARGETS_PAGE, nowMs = Date.now()): Promise<TargetsAnswer | "again" | null> {
   const m = token && indexOn() && ordered() ? await memberForToken(token) : null;
   if (!token || !m) return null;
   const k = await readyLists(token, m.id, nowMs);
-  return k ? pageFrom(k, m.id, ask, from, n, nowMs) : null;
+  return k ? pageFrom(k, m.id, ask, from, n, nowMs) : lists.has(m.id) ? "again" : null;
 }
 
 /** One page of Companies for `token`'s member, or null when the token is nobody's. */
