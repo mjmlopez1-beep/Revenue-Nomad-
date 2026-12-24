@@ -36,9 +36,16 @@ const times = JSON.parse(readFileSync("scripts/suite-seconds.json", "utf8"));
 const gone = Object.keys(times).filter((x) => !all.includes(x));
 check("no suite CI ran before is missing (one taken out on purpose leaves scripts/suite-seconds.json too)", all.length >= 370 && Object.keys(times).length >= 370 && !gone.length, { suites: all.length, gone });
 
-const parts = [...src.matchAll(/^run landing\S* env LANDING_PORT="\$PORT" LANDING_PART=(\d+)\/(\d+) /gm)].map((m) => [Number(m[1]), Number(m[2])]);
-const made = readFileSync("scripts/test-landing.mts", "utf8").match(/^const PARTS = \[\n([^]*?)^\];/m)?.[1].split("\n").filter(Boolean).length;
-check("every part of the landing suite is started once", made > 1 && parts.length === made && parts.every(([i, n], k) => i === k + 1 && n === made), { made, parts });
+// The long suites that run in parts, each part a suite of its own: PARTS in the file says what each has.
+const partsOf = (name) => readFileSync(`scripts/test-${name}.mts`, "utf8").match(/^const PARTS = \[\n([^]*?)^\];/m)?.[1] ?? "";
+for (const [name, v] of [["landing", "LANDING"], ["connected", "CONNECTED"]]) {
+  const parts = [...src.matchAll(new RegExp(`^run ${name}\\S* env ${v}_PORT="\\$PORT" ${v}_PART=(\\d+)/(\\d+) `, "gm"))].map((m) => [Number(m[1]), Number(m[2])]);
+  const made = partsOf(name).split("\n").filter(Boolean).length;
+  check(`every part of the ${name} suite is started once`, made > 1 && parts.length === made && parts.every(([i, n], k) => i === k + 1 && n === made), { made, parts });
+}
+const inParts = new Function(`return [${partsOf("connected")}]`)();
+const whole = readFileSync("scripts/test-connected.mts", "utf8").match(/^const part = .* : (\{ rules: .* \});$/m)?.[1];
+check("the parts of the connected suite are together all of it, nothing twice", JSON.stringify({ rules: inParts.filter((p) => p.rules).length === 1, members: inParts.filter((p) => p.members).length === 1, widths: inParts.flatMap((p) => p.widths) }) === JSON.stringify(new Function(`return ${whole}`)()), { inParts, whole });
 
 const yml = readFileSync(WORKFLOW, "utf8");
 /** One job of the workflow, as it is written. */
@@ -236,7 +243,7 @@ const throws = (f) => {
   }
 };
 const wish = (suites, more = "") => `Try chosen suites on GitHub\n\nSuites: ${suites}\n${more}\nCo-Authored-By: someone\n`;
-check("a try asks for the suites its commit names, each once, and db-* is every one that fits", JSON.stringify(asked(wish("copy, layout copy"), all)) === '["copy","layout"]' && named("db-*", all).length === all.filter((x) => x.startsWith("db-")).length && named("landing*", all).length === parts.length, named("db-*", all));
+check("a try asks for the suites its commit names, each once, and db-* is every one that fits", JSON.stringify(asked(wish("copy, layout copy"), all)) === '["copy","layout"]' && named("db-*", all).length === all.filter((x) => x.startsWith("db-")).length && JSON.stringify(named("landing*", all)) === JSON.stringify(all.filter((x) => x.startsWith("landing"))), named("db-*", all));
 check("a name that is no suite stops a try, and is said", /nosuch/.test(throws(() => asked(wish("copy nosuch"), all))) && !!throws(() => named("co.y", all)) && !!throws(() => named(" ", all)) && !!throws(() => named("*;ls", all)));
 check("so does a commit that names none, or twice", !!throws(() => asked("A fix\n", all)) && !!throws(() => asked(`${wish("copy")}Suites: layout\n`, all)));
 const secs = { a: 700, b: 20, c: 200, d: 200, e: 200, f: 200 };

@@ -4,6 +4,7 @@
  *
  *   npx tsx scripts/test-connected.mts                                     the rules on the server, in process
  *   npm run build && CONNECTED_PORT=7321 npx tsx scripts/test-connected.mts  and then the pages, in Chromium at 390 and 1280
+ *   CONNECTED_PART=2/3                                                     one of CI's three suites (PARTS below): together they run every check once
  *
  * The rules (experience-audit.md, section 4), by number:
  *   1   one status at each stage; "In your targets" only at Target
@@ -32,6 +33,15 @@ import type { PipelineView, Stage } from "../lib/pipeline";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PORT = Number(process.env.CONNECTED_PORT ?? 0);
+/** CI's suites connected, connected-2 and connected-3 (scripts/test-all.sh): the whole file, each check in one of them, each on a server and a world of its own. */
+const PARTS = [
+  { rules: true, members: true, widths: [] },
+  { rules: false, members: false, widths: [1280] },
+  { rules: false, members: false, widths: [390] },
+];
+const partOf = process.env.CONNECTED_PART ?? "";
+const part = partOf ? PARTS[Number(partOf.split("/")[0]) - 1] : { rules: true, members: true, widths: [1280, 390] };
+if (!part || (partOf && partOf.split("/")[1] !== String(PARTS.length))) throw new Error(`CONNECTED_PART=${partOf}: there are ${PARTS.length} parts`);
 let passed = 0;
 let failed = 0;
 const check = (name: string, ok: boolean, detail?: unknown) => {
@@ -348,12 +358,13 @@ async function inBrowser() {
       if (!up) await new Promise((r) => setTimeout(r, 500));
     }
     check("the server is up on made-up data", up);
-    await twoMembers(br, BASE);
-    await new Promise((f) => setTimeout(f, 61_000));
-    for (const [w, h] of [[1280, 900], [390, 844]] as const) {
+    if (part.members) await twoMembers(br, BASE);
+    let walked = part.members;
+    for (const [w, h] of ([[1280, 900], [390, 844]] as const).filter(([x]) => part.widths.includes(x))) {
       const ph = w < 500;
-      // Merlin counts a member's reads by the minute (lib/usageGuard.ts), and this walk opens pages far faster than a person: the second width starts on a fresh minute.
-      if (ph) await new Promise((f) => setTimeout(f, 61_000));
+      // Merlin counts a member's reads by the minute (lib/usageGuard.ts), and this walk opens pages far faster than a person: a walk after another starts on a fresh minute.
+      if (walked) await new Promise((f) => setTimeout(f, 61_000));
+      walked = true;
       console.log(`\nThe pages at ${w}`);
       const ctx = await br.newContext({ viewport: { width: w, height: h }, timezoneId: "UTC", ...(ph ? { isMobile: true, hasTouch: true } : {}) });
       await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE });
@@ -569,7 +580,7 @@ async function inBrowser() {
 }
 
 try {
-  await inProcess();
+  if (part.rules) await inProcess();
   globalThis.fetch = realFetch;
   await inBrowser();
 } catch (e) {
