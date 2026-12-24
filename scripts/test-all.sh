@@ -27,6 +27,7 @@ set -u
 cd "$(dirname "$0")/.."
 PORT="${PORT:-4600}"
 MOCK_BASE="${MOCK_BASE:-$((PORT + 50))}"
+export -n PORT MOCK_BASE # each suite below is told its own port
 # Ultra, the proposal builder and Contracts are off by default in code (lib/soon.ts, owner decisions 2026-12-12
 # and 2026-12-15). The suites keep testing them as built, so they run with all three on unless the caller sets
 # them: set to empty (RN_ULTRA= RN_PROPOSALS= RN_CONTRACTS_OPEN=) they are off, as production runs

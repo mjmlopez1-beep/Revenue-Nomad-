@@ -9,7 +9,7 @@
  *   node scripts/test-ci-shards.mjs
  */
 import { execFile, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createServer } from "node:http";
@@ -94,6 +94,9 @@ check("a suite with no time yet is still dealt out", deal([...all, "made-up-suit
   check("lanes: each suite runs once in one of them, side by side, and one that failed fails the job", side.status === 1 && of(side) === all4 && ns("two.start") < ns("one.end") && said(side).suites?.total === 5, [side.status, side.stdout.slice(-1500), side.stderr.slice(-500)]);
   check("lanes: on ports of their own", portOf("one") === "port 4600 4650" && portOf("two") === "port 5600 5650", [portOf("one"), portOf("two")]);
   check("lanes: a suite the workflow checks elsewhere keeps its own reason, and the failed one's log is there, seed and all", said(side).skippedSuites?.[0]?.reason?.startsWith("checked in the workflow's own job") && readJob(side.stdout).kept.broken?.includes("FAIL it broke") && said(side).failures?.[0]?.seed === "MADE_UP_SEED=7" && /^\d\| FAILED +broken/m.test(side.stdout), side.stdout.slice(-900));
+  // Every database suite uses the one Postgres: it may look at, or end, only the connections to its own database.
+  const wide = readdirSync("scripts").filter((f) => /^test-.*\.mts$/.test(f)).flatMap((f) => readFileSync(`scripts/${f}`, "utf8").split("\n").filter((l) => /FROM pg_stat_activity/.test(l) && !/datname = current_database\(\)/.test(l)).map((l) => `${f}: ${l.trim().slice(0, 90)}`));
+  check("lanes: no suite reaches into the database of the one beside it", wide.length === 0, wide);
   const alone = go({ ONLY_SUITES: "one three", ONLY_WHY: "not asked for" });
   check("one lane runs them one after the other, and says which were not asked for", alone.status === 0 && of(alone) === "broken skipped,one ok,three ok,two skipped,types skipped" && /^ok +one/m.test(alone.stdout) && said(alone).skippedSuites.every((x) => x.reason === "not asked for") && !existsSync(path.join(box, "out/logs/two.out")), [alone.status, alone.stdout.slice(-900), alone.stderr.slice(-500)]);
   rmSync(box, { recursive: true, force: true });
