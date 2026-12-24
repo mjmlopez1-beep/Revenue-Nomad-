@@ -13,7 +13,7 @@
 import { useState } from "react";
 import type { FreshRow } from "@/lib/adminData";
 import type { PortalReport } from "@/lib/adminPortal";
-import { when as whenDay } from "@/lib/nyTime";
+import { day, when as whenDay } from "@/lib/nyTime";
 import type { JobRow } from "@/lib/schedule";
 import type { AdminStats, View } from "@/lib/tableTypes";
 import { RunAsk, SENDS, nextText, useJobs, when } from "../AdminJobs";
@@ -54,7 +54,7 @@ function Fresh({ rows, now, opened7 }: { rows: FreshRow[]; now: number; opened7:
   return (
     <article className="a3-card" data-a3-fresh>
       <Tab tone="moss">How fresh</Tab>
-      <h2>{never ? `${FRESH[never.key].title} ${FRESH[never.key].was} never read.` : old > 8 ? `${FRESH[oldest!.key].title} ${FRESH[oldest!.key].was} last read ${old} days ago.` : "Everything was read in the last 8 days."}</h2>
+      <h2>{never ? `${FRESH[never.key].title} ${FRESH[never.key].was} never read.` : old > 8 ? `${FRESH[oldest!.key].title} ${FRESH[oldest!.key].was} last read ${old} days ago.` : `Merlin read all four ${whenDay(oldest!.read, now) === "Today" ? "today" : `since ${day(oldest!.read!)}`}.`}</h2>
       <ul className="a3-list">
         {rows.map((r) => {
           const n = r.added ?? opened7;

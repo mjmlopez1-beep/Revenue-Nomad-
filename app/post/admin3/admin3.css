@@ -307,6 +307,7 @@ a.a3-row b, .a3-row b { font-weight: 600; }
 .a3-pct .a3-fr, .a3-pct.a3-lad .a3-fr { grid-template-columns: 200px minmax(0,1fr) 52px; min-height: 40px; }
 @media (max-width: 760px) {
   .a3-sr { grid-template-columns: minmax(0,1fr) repeat(3,44px) 60px; }
+  .a3-sh0 { font-size: 12px; }
   .a3-job { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
   .a3-jn, .a3-job .a3-btn { grid-column: 1/-1; }
   .a3-pct.a3-lad .a3-fr { grid-template-columns: minmax(0,1fr) auto; min-height: 52px; }
