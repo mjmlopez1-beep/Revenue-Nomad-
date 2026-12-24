@@ -14828,6 +14828,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   del(s.testMarks);
   del(s.personDrafts);
   del(s.myTemplates);
+  // Their saved blocks and templates in the rebuilt Proposals (lib/proposals/p3), and a file read and not yet kept: their own words.
+  del(s.p3lib);
   del(s.aiDrafts);
   // Their Evidence Bank (lib/evidence): every case, and their agreement for Merlin to write them.
   forgetMemberEvidence(s.evidence, id);
