@@ -166,6 +166,12 @@ interface Here {
   nowMs: number;
   sow?: SowState;
 }
+/** The month it was on their calendar. Only a day on a month's edge has to ask the zone. */
+function monthAt(iso: string, zone: string): string {
+  const ms = Date.parse(iso);
+  const [a, b] = [-14, 14].map((h) => new Date(ms + h * 3_600_000).toISOString().slice(0, 7));
+  return a === b ? a : monthOf(localDay(ms, zone));
+}
 /** An agreement that came with a deal is named after it. */
 const dealOf = (termId: string): string => (termId.startsWith("mt_") ? termId.slice(3) : "");
 
@@ -269,7 +275,7 @@ function sourceOf(h: Here): { source: MoneySource; offers: Offer[] } {
     // With pay since the day it was won, it is this very work, typed by hand. Won after that, it is more work with them.
     const c = clientAt(face);
     if (c?.terms.length && c.at >= wonAt(e)) continue;
-    offer(e.companyId, face, { id: e.id, from: "won", line: wonAt(e) ? START.won(monthOf(localDay(Date.parse(wonAt(e)), h.zone)), today) : null, term: wonPay(e), shared: false });
+    offer(e.companyId, face, { id: e.id, from: "won", line: wonAt(e) ? START.won(monthAt(wonAt(e), h.zone), today) : null, term: wonPay(e), shared: false });
   }
   for (const seat of merlin.seats) {
     const face = not.has(seat.id) ? null : merlin.face(seat.companyId);
