@@ -263,7 +263,7 @@ function linesOf(html: string, splitInline: boolean): string[] {
 /** Words a card holds between a name and a title, or after them, that are neither. */
 const CARD_NOISE = /^(?:linked\s?in|twitter|x|facebook|instagram|github|e-?mail(?: me)?|(?:view|read|see|open|full)?\s*(?:bio(?:graphy)?|profile)|read more|learn more|more|connect|follow|[+×•|·>→-]+)$/i;
 /** A line cut in the middle of a title or a name by a line break ("CEO &" over "Founder", "Jane Doe," over "CEO"). */
-const CUT = /(?:&|,|\/|\||[-–—]|\b(?:and|of))$/i;
+const CUT = /(?:&|,|\/|\||[-–\u2014]|\b(?:and|of))$/i;
 /** A mark a heading's line carries: only a heading opens a section (lib/leaders/outside.ts). */
 const HEAD_MARK = "\ue000";
 /**
@@ -558,7 +558,7 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
   const outside = new Set<string>();
   const staff = new Set<string>();
   for (let n = 0; n < lines.length; n++) {
-    const who = nameAt(n) ? lines[n] : /^(.{4,40}?)\s*(?:,|\s[–—|·-]\s|:)\s*.{2,90}$/.exec(lines[n])?.[1];
+    const who = nameAt(n) ? lines[n] : /^(.{4,40}?)\s*(?:,|\s[–\u2014|·-]\s|:)\s*.{2,90}$/.exec(lines[n])?.[1];
     if (who && looksLikeName(who)) (at[n] === "outside" ? outside : staff).add(nameTokens(bareName(who)).join(" "));
   }
   const isOutside = (name: string) => {
@@ -585,7 +585,7 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
     let who: string | undefined;
     let printed = line;
     // "Jane Doe, CEO" first: the name on the line is whose title it is, whoever comes next.
-    const split = /^(.{4,40}?)\s*(?:,|\s[–—|·-]\s|:)\s*(.{2,90})$/.exec(line);
+    const split = /^(.{4,40}?)\s*(?:,|\s[–\u2014|·-]\s|:)\s*(.{2,90})$/.exec(line);
     if (split && looksLikeName(split[1]) && (titleLine(split[2]).length || runsBoth(split[2]).length)) {
       found = titleLine(split[2]);
       if (!found.length) found = runsBoth(split[2]);

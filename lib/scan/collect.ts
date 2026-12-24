@@ -239,7 +239,7 @@ const MONTHLY_RATE = new RegExp(`${MONEY}(?:\\s*(?:[-–—]|to)\\s*(?:${MONEY}|
 
 /** An hourly rate as postings write one: "$75/hour", "$75.00 per hour", "$125 to $150 an hour", "$20-40/hr". */
 const HOUR_MONEY = String.raw`[$€£]\s?\d{2,3}(?:\.\d{1,2})?`;
-const HOURLY_RATE = new RegExp(`(${HOUR_MONEY}(?:\\s*(?:[-–—]|to)\\s*[$€£]?\\s?\\d{2,3}(?:\\.\\d{1,2})?)?)\\s*\\+?\\s*(?:usd|cad|aud)?\\s*(?:\\/\\s*|per\\s+|an?\\s+)(?:hour|hr)\\b`, "gi");
+const HOURLY_RATE = new RegExp(`(${HOUR_MONEY}(?:\\s*(?:[-–\\u2014]|to)\\s*[$€£]?\\s?\\d{2,3}(?:\\.\\d{1,2})?)?)\\s*\\+?\\s*(?:usd|cad|aud)?\\s*(?:\\/\\s*|per\\s+|an?\\s+)(?:hour|hr)\\b`, "gi");
 /** Money that is not this job's pay: what clients are billed, saved or charged. */
 const NOT_PAY = /\b(?:clients?|customers?|patients?|bill(?:s|ed|ing)?|charges?|charged|saves?|saving|worth|value|valued)\b[^.;$€£]{0,40}$/i;
 /**
@@ -247,7 +247,7 @@ const NOT_PAY = /\b(?:clients?|customers?|patients?|bill(?:s|ed|ing)?|charges?|c
  * or null when they give none.
  */
 function hourlyIn(text: string): string | null {
-  const found = [...text.matchAll(HOURLY_RATE)].filter((m) => !NOT_PAY.test(text.slice(Math.max(0, m.index - 60), m.index))).map((m) => `${m[1].replace(/\s*(?:[-–—]|\bto\b)\s*/i, "–").replace(/\s+/g, "").replace(/\.0+(?=\D|$)/g, "").replace(/–(?=\d)/, `–${m[1].trim()[0]}`)}/hr`);
+  const found = [...text.matchAll(HOURLY_RATE)].filter((m) => !NOT_PAY.test(text.slice(Math.max(0, m.index - 60), m.index))).map((m) => `${m[1].replace(/\s*(?:[-–\u2014]|\bto\b)\s*/i, "–").replace(/\s+/g, "").replace(/\.0+(?=\D|$)/g, "").replace(/–(?=\d)/, `–${m[1].trim()[0]}`)}/hr`);
   const one = [...new Set(found)];
   return !one.length ? null : one.length === 1 ? one[0] : "";
 }
@@ -277,7 +277,7 @@ export function roleRate(raw: ScanRawJob, tags: Pick<ScoredTags, "rate">, text: 
 /** Hours the posting leaves open ("Hours: to be determined"): no number on file, whatever number the text holds elsewhere. */
 const HOURS_OPEN = /\bhours?\b[^.;\n]{0,40}\b(?:tbd|to be (?:determined|decided|agreed|discussed)|flexible)\b|\b(?:tbd|to be determined)\b[^.;\n]{0,20}\bhours?\b/i;
 /** A range of hours a week in words: "10 to 20 hours per week", "16-23 hrs/wk". */
-const HOURS_RANGE = /\b(\d{1,2})\s*(?:[-–—]|to)\s*(\d{1,2})\s*\+?\s*(?:hrs?|hours?)\s*(?:\/|per|a|each|every)?\s*(?:week|wk|weekly)\b/i;
+const HOURS_RANGE = /\b(\d{1,2})\s*(?:[-–\u2014]|to)\s*(\d{1,2})\s*\+?\s*(?:hrs?|hours?)\s*(?:\/|per|a|each|every)?\s*(?:week|wk|weekly)\b/i;
 const range = (lo: number, hi: number): number | "open" => (lo === hi && lo >= 1 && hi <= 80 ? lo : "open");
 
 /**

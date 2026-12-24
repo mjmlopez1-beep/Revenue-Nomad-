@@ -24,12 +24,12 @@ export async function fetchJobs(): Promise<ScanRawJob[]> {
 
 /** "15 - 20 hrs" -> "15-20": a range as the board states it, null for one number. */
 export function hoursRangeFromText(text: string): string | null {
-  const m = text.match(/(\d{1,2})\s*(?:[-–—]|to)\s*(\d{1,2})\s*\+?\s*(?:hrs?|hours?)\b/i);
+  const m = text.match(/(\d{1,2})\s*(?:[-–\u2014]|to)\s*(\d{1,2})\s*\+?\s*(?:hrs?|hours?)\b/i);
   return m && Number(m[1]) >= 1 && Number(m[1]) < Number(m[2]) && Number(m[2]) <= 80 ? `${Number(m[1])}-${Number(m[2])}` : null;
 }
 /** One number of hours a week for the screen's own use (a 38+ hour week is full-time): "16 hrs" -> 16, a range's middle. Never shown for a range. */
 export function hoursFromText(text: string): number | null {
-  const m = text.match(/(\d{1,3})(?:\s*(?:[-–—]|to)\s*(\d{1,3}))?\s*\+?\s*(?:hrs?|hours?)\b/i);
+  const m = text.match(/(\d{1,3})(?:\s*(?:[-–\u2014]|to)\s*(\d{1,3}))?\s*\+?\s*(?:hrs?|hours?)\b/i);
   if (!m) return null;
   const n = m[2] ? Math.round((Number(m[1]) + Number(m[2])) / 2) : Number(m[1]);
   return n >= 1 && n <= 80 ? n : null;
