@@ -221,6 +221,8 @@ function payRules(body: string, a: Around, count: Tally): string {
 const ROLE_OPENS = /\b(fractional|interim|outsourced|virtual)\s+/gi;
 const ROLE_STOPS = /^(?:services?|proposal|agreement|contract|plan|sow|statement|scope|engagement|retainer|leadership|support|program|partnership|work|role|for|at|with|to|from|by|in|on|as|is|will|that|who|and|or|the|a|an|your|our|my|we|i)$/i;
 const ROLE_LAST = /^(?:v?c\p{L}{1,3}o|leader|lead|director|manager|controller|officer|president|partner|advis[eo]r|counsel|recruiter|bookkeeper|accountant|consultant|coach|designer|engineer|analyst|treasurer|strategist|producer)$/iu;
+/** A seat named by its work: "Fractional RevOps", "Outsourced Accounting". */
+const ROLE_WORK = /^(?:hr|it|revops|marketing|sales|accounting|finance|people|operations|ops|product|bookkeeping|recruiting|payroll|security|legal|engineering|design|growth|brand|data|customer|success|talent|procurement)$/i;
 const SHORT_ROLE = /^(?:v?c\p{L}{1,3}o|s?vp|hr|it|qa|pr|ux|gm|revops)$/iu;
 /** The seat they fill ("Starting June - Fractional Payroll Lead" gives "Fractional Payroll Lead"), from the headings first. */
 function roleIn(lines: string[], names: ClientNames): string | null {
@@ -230,8 +232,10 @@ function roleIn(lines: string[], names: ClientNames): string | null {
     for (let i = 0; i < rest.length && w.length < 6; i++) {
       const x = rest[i];
       if (/^(?:of|&)$/i.test(x) || (/^and$/i.test(x) && w.some((y) => /^of$/i.test(y)))) {
-        if (!w.length || !rest[i + 1] || ROLE_STOPS.test(rest[i + 1])) break;
-        w.push(x.toLowerCase());
+        if (!w.length || !rest[i + 1] || /^(?:the|a|an|your|our|my)$/i.test(rest[i + 1])) break;
+        // "Head of Support": what it is the head of, whatever the word.
+        w.push(x.toLowerCase(), rest[++i]);
+        if (!/^(?:and|&)$/i.test(rest[i + 1] ?? "")) break;
         continue;
       }
       if (ROLE_STOPS.test(x) || (w.length && /^\p{Ll}/u.test(x) && /^\p{Lu}/u.test(rest[0]) && !/^\p{Lu}+$/u.test(l)) || names.strange(`the ${x}`, { titled: false, history: false, legal: false }).length || names.companies.some((c) => c.toLowerCase().split(/\s+/)[0] === x.toLowerCase())) break;
@@ -239,7 +243,7 @@ function roleIn(lines: string[], names: ClientNames): string | null {
       if (ROLE_LAST.test(x) && !/^of$/i.test(rest[i + 1] ?? "")) break;
     }
     while (w.length && /^(?:of|&|and)$/.test(w.at(-1)!)) w.pop();
-    if (!w.length || !(ROLE_LAST.test(w.at(-1)!) || w.some((y) => /^of$/.test(y)) || /^\p{Lu}/u.test(w.at(-1)!))) continue;
+    if (!w.length || !(ROLE_LAST.test(w.at(-1)!) || w.some((y, i) => y === "of" && /^(?:head|s?vp|evp|president|director|chief|leader|manager)$/i.test(w[i - 1])) || (w.length <= 2 && w.every((y) => ROLE_WORK.test(y))))) continue;
     const nice = (x: string) => (/^(?:of|&|and)$/.test(x) ? x : SHORT_ROLE.test(x) && !/revops/i.test(x) ? x.toUpperCase() : /revops/i.test(x) ? "RevOps" : /^\p{Lu}+$/u.test(x) || /^\p{Ll}/u.test(x) ? x[0].toUpperCase() + x.slice(1).toLowerCase() : x);
     return [m[1], ...w].map(nice).join(" ");
   }
@@ -263,9 +267,11 @@ function sellsOf(price: PriceRead | null, title: string, text: string): Sells {
 function namesStaying(parts: TemplatePart[], names: ClientNames): string[] {
   const out = new Set<string>();
   for (const p of parts) for (const l of [p.title, ...p.body.split("\n")]) {
-    const line = l.replace(/^(?:## |- )/, "");
+    let line = l.replace(/^(?:## |- )/, "");
     // A clause's heading in capitals names no one.
     if (/^[^\p{Ll}]*$/u.test(line)) continue;
+    // The member's own address and phone are theirs to keep.
+    line = names.ownContacts.reduce((x, c) => x.split(c).join(" "), line);
     for (const h of names.said(line, { titled: l.startsWith("## ") || l === p.title, history: false, legal: p.part === "agreement" || p.part === "terms" })) out.add(h.text.replace(/['’‘ʼ]s$/, ""));
   }
   return [...out].filter((x, i, all) => !all.some((y, k) => k !== i && y.length > x.length && y.split(/\s+/).includes(x)));

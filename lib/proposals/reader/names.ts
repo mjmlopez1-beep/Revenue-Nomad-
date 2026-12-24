@@ -188,6 +188,8 @@ function leadName(raw: string): string {
     if (i && gap.includes(",") && !LEGAL.test(n.t)) break;
     if (i && last >= 0 && (STOP.test(n.t) || ROLE_WORD.test(n.t))) break;
     if (SITE_WORD.test(n.t)) break;
+    // "City of Clearwater and City of Largo" are two.
+    if (n.t === "and" && (!T[i + 1]?.cap || PUBLIC_OF.test(T[i + 1].t))) break;
     if (/^\d/.test(n.t) ? i === 0 && !!T[1]?.cap && !isDay(T[1].t) : n.cap && !isDay(n.t)) last = i;
     else if (/^(?:of|the|de|la|le|van|von|der|del|di|and)$/.test(n.t) && last >= 0) continue;
     else if (i === 0 && !/^\d/.test(n.t) && !LITTLE.test(n.t) && !isWord(n.t)) last = i;
@@ -198,7 +200,7 @@ function leadName(raw: string): string {
   return out.length > 70 || toks(out).every(says0) ? "" : out;
 }
 /** A word that names no one: a role, a paper, a number, a short form. */
-const says0 = (x: Tok) => generic(x.t) || LEGAL.test(x.t) || /^\d/.test(x.t) || LITTLE.test(x.t) || isShort(x.t) || isState(x.t) || isDay(x.t) || ROLE_WORD.test(x.t);
+const says0 = (x: Tok) => generic(x.t) || JOINED.test(x.t) || LEGAL.test(x.t) || /^\d/.test(x.t) || LITTLE.test(x.t) || isShort(x.t) || isState(x.t) || isDay(x.t) || ROLE_WORD.test(x.t);
 /** "Marcus's CFO": a role or a paper, which says nothing of whose it is. */
 export const plainRole = (t: string): boolean => generic(t) || ROLE_WORD.test(t) || LITTLE.test(t) || isTool(t);
 /** What a title is about once the paper, the role, the date and the member are taken away ("Tran Advisory SOW - Larkfield Fractional COO (March 2026)"). */
@@ -257,6 +259,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     if (isDay(b)) return "day";
     if (isWide(b)) return "wide";
     if (isTool(b)) return "tool";
+    if (/^v?C[A-Z]{1,3}Os?$/.test(b)) return "short";
     if (isCamel(b)) return "name";
     if (isWord(b) || GENERIC.has(l)) return isFirstName(b) ? "both" : "word";
     if (/^\p{Lu}+s$/u.test(b) && isShort(b.slice(0, -1))) return "short";
@@ -400,7 +403,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   let said = "";
   const flatAll = () => (said ||= rows.filter((r) => !r.titled).map((r) => r.text).join("\n"));
   /** A name the file puts after "Prepared for" and its like: the company, the person, or both. */
-  const told = (raw: string, side: "client" | "mine", weight: number) => {
+  const told = (raw: string, side: "client" | "mine", weight: number, outright = true) => {
     const pieces = raw.split(/\s*[|\n·•]\s*|,\s+(?!(?:inc|llc|llp|ltd|co)\b)|\s+at\s+(?=\p{Lu})|\s+[–—-]+\s+|\s+(?:prepared |submitted )?by\s+/iu).slice(0, 5);
     pieces.forEach((piece, i) => {
       const x = leadName(piece);
@@ -416,14 +419,29 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
       if (i > 0 && T.every((q) => generic(q.t) || LITTLE.test(q.t) || LEGAL.test(q.t))) return;
       teach(x);
       const person = personLike(T) || (T.length >= 2 && T.length <= 3 && !T.some((q) => FIRMISH.has(low(q.t)) || LEGAL.test(q.t) || /^\d/.test(q.t)) && !!pieces[i + 1] && TITLE.test(pieces[i + 1]));
-      put(x, { [side]: weight, told: true, ...(person ? { person: 4 } : { firm: 1 }) });
+      put(x, { [side]: weight, told: outright, ...(person ? { person: 4 } : { firm: 1 }) });
     });
+  };
+  /** "Proposal for Managed Accounting Services to Larkfield": the work comes first, then whose it is. */
+  const past1 = (rest: string, next?: string): string => {
+    const x = leadName(rest);
+    if (!x || toks(x).some((q) => strong(kind(q.t)) || kind(q.t) === "place")) return rest;
+    const m = rest.slice(rest.indexOf(x) + x.length).match(/^\s*(?:to|for|at)\b\s*(?:the\s+)?(.*)$/i);
+    return m ? m[1].trim() || next || "" : rest;
   };
   every.forEach((r, i) => {
     const long = words(r.text).length;
     const next = every[i + 1]?.sec === r.sec ? every[i + 1] : undefined;
     // "Prepared for Dana Whitfield, VP of Finance, 4 Juniper Field"
-    if (r.front || r.titled || long <= 16) for (const m of r.text.matchAll(TO)) told(r.text.slice(m.index! + m[0].length).slice(0, 160), "client", long <= 24 ? 6 : 3);
+    if (r.front || r.titled || long <= 16) for (const m of r.text.matchAll(TO)) told(past1(r.text.slice(m.index! + m[0].length).slice(0, 160), next?.text), "client", long <= 24 ? 6 : 3, long <= 24 || r.front || CLIENT_ZONES.has(r.part));
+    // A title that breaks after "to": the next line says whose it is.
+    if (r.front && r.titled && long <= 14 && next && /\b(?:prepared|proposal|services?|plan|submitted|presented|sow|agreement|support|leadership)\b.*\b(?:to|for)$/i.test(r.text)) told(next.text, "client", 6);
+    // A letter's address: whoever stands over the street, once the date is above it.
+    if (r.front && i > 0 && long <= 16 && (new RegExp(STREET.source, "u").test(r.text) || /\bP\.?\s?O\.? Box\b/i.test(r.text)) && every.slice(Math.max(0, i - 9), i).some((q) => q.sec === r.sec && words(q.text).length <= 6 && /\b(?:19|20)\d\d\b/.test(q.text))) {
+      const same = leadName(r.text.replace(new RegExp(STREET.source, "gu"), " ").split(/\bP\.?\s?O\.? Box\b/i)[0]);
+      const up = same ? r.text.split(/\bP\.?\s?O\.? Box\b/i)[0] : every.slice(Math.max(0, i - 2), i).reverse().find((q) => q.sec === r.sec && words(q.text).length <= 8 && !/\d{4}/.test(q.text) && !TITLE.test(q.text))?.text;
+      if (up) told(up, "client", 5);
+    }
     const cells = r.text.split(" | ");
     if (cells.length === 2 && LABEL.test(cells[0])) told(cells[1], "client", 6);
     else if (cells.length === 2 && BY_LABEL.test(cells[0])) told(cells[1], "mine", 6);
@@ -459,8 +477,10 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   for (const m of flat.matchAll(SIDE)) {
     if (!MY_SIDE.test(m[1].trim()) && !THEIR_SIDE.test(m[1].trim())) continue;
     const before = flat.slice(Math.max(0, m.index! - 200), m.index!);
-    const cut = Math.max(before.lastIndexOf("between ") + 8, before.lastIndexOf(" and ") + 5, before.lastIndexOf(";") + 1, before.lastIndexOf("\n") + 1, 0);
-    const x = leadName(before.slice(cut));
+    const cut = Math.max(...["between ", " and ", ";", "\n"].map((c) => (before.includes(c) ? before.lastIndexOf(c) + c.length : 0)));
+    // The name that stands right before it, or the first after "between".
+    const close = hits(before, false).at(-1);
+    const x = close && before.slice(close.to).trim().length <= 1 ? close.text : leadName(before.slice(cut));
     if (!x) continue;
     teach(x);
     if (MY_SIDE.test(m[1].trim())) put(x, { mine: 7, told: true, firm: 1 });
@@ -674,7 +694,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   const saidIn = (line: string, where: Where): Hit[] =>
     hits(line, where.titled).filter((h) => {
       const inner = h.toks.filter((x) => strong(kind(x.t))).map((x) => low(x.t));
-      return !inner.every((x) => ownWords.has(x)) && !isMine(h.text) && !(where.legal && lawful(line, h, inner)) && !placeLike(h.toks, h.text) && !h.toks.every(says0);
+      return !inner.every((x) => ownWords.has(x)) && !isMine(h.text) && !(where.legal && lawful(line, h, inner)) && !placeLike(h.toks, h.text) && !h.toks.every(says0) && !(h.toks.length === 1 && !named.has(low(h.toks[0].t)) && !isFirstName(h.toks[0].t) && !isCamel(bare(h.toks[0].t)) && wordish(h.toks[0].t));
     });
   /** Not sure whose proposal it was: each company it may have been for comes out until the member says. */
   let doubt: RegExp | null = null;
@@ -739,6 +759,8 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     const f = best(w);
     // Only from where a proposal speaks of the client: never a tool in the plan, or where someone put forward worked before.
     const met = w.told || zonesOf(w).some((p) => p === "cover" || p === "letter" || p === "heard") || (zonesOf(w).some((p) => CLIENT_ZONES.has(p)) && !toks(f).some((x) => isCamel(bare(x.t))));
+    // "City Manager" is what someone does; "Ohio" is where.
+    if (isStateName(f) || (TITLE.test(toks(f).at(-1)?.t ?? "") && !toks(f).some((x) => strong(kind(x.t))))) return false;
     return met && !isMine(f) && !siteLike(f) && !toks(f).every(says0) && !(w.soft && !w.told && !firmish(toks(f))) && !new RegExp(STREET.source, "u").test(f) && f.length <= 60;
   };
   const front = (w: Who) => (w.told ? 2 : 0) + (w.zones.has("cover") ? 1 : 0);
