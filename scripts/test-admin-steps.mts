@@ -233,6 +233,15 @@ try {
   check("a visit that ends \"then left\" reads as left on the problem's page too", /, then left\.$/.test(visitWords(looked.list[0])) && looked.bad?.next === "left" && !/left/.test(visitWords(went.list[0])) && went.bad?.next === "on", [visitWords(looked.list[0]), looked.bad, visitWords(went.list[0]), went.bad]);
   const line = (ms: number[]) => U.timesWhen({ n: ms.length, first: new Date(Math.min(...ms)).toISOString(), last: new Date(Math.max(...ms)).toISOString() }, NOW);
   check("how often, in words: last only when the times are on several days", line([at(1, "17:00"), at(1, "18:00"), at(4, "17:00")]) === "3 times, last yesterday" && line([at(1, "17:00"), at(1, "18:00")]) === "2 times, yesterday" && line([at(1, "17:00")]) === "Once, yesterday" && /^2 times, last \w{3}, \w{3} \d+$/.test(line([at(3, "17:00"), at(4, "17:00")])));
+  check("a problem's bars in words: this week beside last week, and none is said", U.weekSay([{ n: 0 }, { n: 2 }, { n: 4 }]) === "4 times this week, 2 last week." && U.weekSay([{ n: 1240 }, { n: 1 }]) === "Once this week, 1,240 last week." && U.weekSay([{ n: 0 }, { n: 0 }]) === "None this week, none last week.");
+  check("...and read out, every week has its count, a zero too", U.weeksSay([{ week: "2026-11-30", n: 0 }, { week: "2026-12-07", n: 1240 }]) === "Week of Nov 30: 0, This week: 1,240", U.weeksSay([{ week: "2026-11-30", n: 0 }, { week: "2026-12-07", n: 1240 }]));
+  check("the days they came, read out", U.daysSay([{ key: "2026-12-01", came: true }, { key: "2026-12-02", came: false }, { key: "2026-12-03", came: true }]) === "Visited Dec 1, Dec 3" && U.daysSay([{ key: "2026-12-01", came: false }]) === "No visit since Dec 1", U.daysSay([{ key: "2026-12-01", came: true }]));
+  const React = await import("react");
+  (globalThis as { React?: unknown }).React = React;
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const drawn = (features: object[]) => renderToStaticMarkup(React.createElement(U.ProductPage as never, { by: new Map(), product: { since: null, of: { recorded: 3, all: 3 }, features, time: { today: null, week: null, month: null, who: [] }, problems: [], aside: [], trust: [], opened: [], fixed: [] }, set: () => {}, now: NOW } as never));
+  check("no feature opened yet: its card says so, and is never empty", drawn([]).includes("No one has opened a feature yet.") && !drawn([]).includes("a3-ft"));
+  check("a feature nobody tried: a 0 on the same line as the rest, and no bar", (drawn([{ key: FEATURES[0].key, found: ["a", "b", "c"], tried: [], again: [] }]).match(/width:0%;min-width:0"/g) ?? []).length === 2);
   const did1 = await gus([[at(2, "17:00"), "1", "connect", { what: "linkedin", result: "done" }]], at(2, "17:00"));
   const now1 = U.stepsTaken(did1.p, did1.list);
   await t.tableInternals.mutate((s) => void (((s as never as { paths: Record<string, object> }).paths ??= {}).m_gus = { linkedin: { at: new Date(at(2, "17:00")).toISOString(), rows: [], skipped: 0 } }));
