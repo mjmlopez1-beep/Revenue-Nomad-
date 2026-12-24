@@ -1269,6 +1269,8 @@ export interface ScanSummary {
 }
 
 export interface AdminStats {
+  /** The new admin pages show (RN_ADMIN3, app/post/admin3). Left out: the portal as it was. */
+  v3?: true;
   /** Request beta access on the Coming soon pages (lib/soon.ts): members on each product's waitlist, counts only. */
   beta?: Record<import("./soon").SoonKey, number>;
   /** Who asked, per product, newest first: name, email and when (ISO). Admin only. */

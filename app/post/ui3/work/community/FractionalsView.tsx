@@ -23,7 +23,7 @@ import { loadPeers, type usePeers } from "../../../peersStore";
 import { connectMember, connectNotNow } from "../../../growStore";
 import { sharedOf, type SeatAt, type useFractionals } from "../../../Fractionals";
 import { CardPanel, MutedList, RowAction, YourCard } from "../../../fractionals/FractionalsPage";
-import { FX_CHIPS, FX_VIEWS, doneFirstCard, doneWantMember, isFirstCard, peekWantMember, fxAny, fxChipCounts, fxDropPart, fxFind, fxFlip, fxMerge, fxNone, fxPickers, fxRows, fxSearch, fxStateWords, fxViewCounts, keyOf, leadTitle, type FxChip, type FxCtx, type FxFilters, type FxPart, type FxView } from "../../../fractionalsModel";
+import { FX_CHIPS, FX_VIEWS, doneFirstCard, doneStartPlace, doneWantMember, isFirstCard, peekWantMember, startPlaceNow, fxAny, fxChipCounts, fxDropPart, fxFind, fxFlip, fxMerge, fxNone, fxPickers, fxRows, fxSearch, fxStateWords, fxViewCounts, keyOf, leadTitle, type FxChip, type FxCtx, type FxFilters, type FxPart, type FxView } from "../../../fractionalsModel";
 import { plural } from "../../../hooks";
 import { usePipeline } from "../../../pipelineStore";
 import { useTargets } from "../../data";
@@ -81,6 +81,14 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
     doneWantMember();
     openMember(wantMember);
   }, [wantMember, data, peers, records]); // eslint-disable-line react-hooks/exhaustive-deps
+  // An old link to a record (?fr=) or to the record a seat is on (?fs=): its card, once.
+  const [addr] = useState(() => startPlaceNow());
+  useEffect(() => {
+    if (!data || !peers) return;
+    doneStartPlace();
+    const r = addr.rec || addr.seat ? records.find((x) => x.id === addr.rec || x.seats.some((s) => s.id === addr.seat)) : null;
+    if (r) setOpen(r.id);
+  }, [addr, data, peers]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ctx: FxCtx = useMemo(() => {
     const know = new Map<string, { from: string; why: string }>();

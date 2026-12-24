@@ -86,7 +86,8 @@ run() {
     status=failed
     if [ -n "${SUITE_TIMEOUT:-}" ] && [ "$rc" -eq 124 ]; then note="timed out after ${SUITE_TIMEOUT}s"; fi
     printf 'FAILED  %-12s %s\n' "$name" "$(tail -n 1 "$TMP/$name.out")${note:+ ($note)}"
-    grep -E '^FAIL' "$TMP/$name.out" | cut -c1-300
+    # Each failed check's own line, indented or not, and the line under it that says what it got.
+    awk '/^ *(FAIL|✗|not ok)/ { print; got = 1; next } got && /^ {6}/ { print } { got = 0 }' "$TMP/$name.out" | cut -c1-600 | head -n 60
   fi
   printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$kind" "$status" "$s" "$note" >> "$TMP/results.tsv"
 }
@@ -361,6 +362,8 @@ run crystal-beta npx tsx scripts/test-crystal-beta.mts
 run viewcache npx tsx scripts/test-viewcache.mts
 # The table in parts (lib/table.ts viewerView, sharedPart, adminBlock; scripts/test-viewparts.mts): an admin's and a Pro member's table from their kept records, the same JSON as the table built whole (packed for the wire too) after each kind of action and 60 random ones; a save by a background job (the About job, the schedule, a sign-in) building no table whole; builds in slices while saves land; Pilot metrics counted once per state; nothing one member did in another's. In process, billing on with made-up keys.
 run viewparts npx tsx scripts/test-viewparts.mts
+# An admin's table from shared records (lib/table.ts partsFor, ADMIN_PARTS; scripts/test-admin-table.mts): admins on every plan, as admins and looking as a member, get the table built whole for them, whoever asked first and after 90 random things; nothing made for an admin reaches a member, and no locked name; Pilot metrics (GET /api/admin/metrics) answer admins alone, and no packed table carries them. In process, billing on with made-up keys.
+run admin-table npx tsx scripts/test-admin-table.mts
 # Who sees an email or a phone somebody found or paid for (lib/table.ts cellOf, fullView; scripts/test-whosees.mts): made-up members each own addresses nobody else does, and every viewer (admin, seen as a member, Pro, Close, trial, ended trial, never on one, signed out) asks the table, company page, search, connector, Clay, Home, Slack and the export, and every email Merlin sends is built and read (subject, text, HTML); nobody is sent another member's, a locked company never shows one the finder found, and the table as kept is the one built whole for every view.
 run whosees npx tsx scripts/test-whosees.mts
 # How late a member may see a change (lib/fresh.ts, scripts/test-fresh.mts): every part that gates privacy or money (a plan, an unlock, a credit, a block, a conversation, a hidden name or an opt-out, where a company or seat holder is, a row taken away) reaches the members it touches, or everyone, at once; a quiet change by somebody else (a follow, a person added) is served for under 3 seconds and never after; never once the member changed something; Warm paths and a way in carried across a change they don't read are the ones worked out anew. In process, on a made-up world.
@@ -942,6 +945,9 @@ run db-claims npx tsx scripts/test-db-claims.mts
 # Money given once with the order of steps forced (scripts/test-db-money.mts, lib/db/claims.ts beginMoney): one process stopped, or killed, at each
 # step while the other asks for the same credits; a slow and a cut-off holder; an older file put back.
 run db-money npx tsx scripts/test-db-money.mts
+# The new admin (scripts/test-admin3.mts, lib/admin3.ts, RN_ADMIN3): off by default, admins only, no member's pipeline, network or
+# notes by name before Merlin may record their steps, every old card and tool still reached, 1,000 members never over 50 ms at a time.
+run admin3 npx tsx scripts/test-admin3.mts
 # Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
 # killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
 # 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the

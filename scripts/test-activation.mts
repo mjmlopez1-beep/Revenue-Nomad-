@@ -143,6 +143,24 @@ check("opening the invite sheet never ticks the community step; sending the mess
   globalThis.fetch = (async () => new Response(JSON.stringify({ error: "Pick a company you can see." }), { status: 400 })) as typeof fetch;
   const r4 = await PS.addTargets(["c_other"]);
   check("a refusal comes back with the server's reason (the caller says it is not added)", !r4.ok && /Pick a company you can see/.test(r4.message), r4);
+  // A slow machine: a read asked before a change answers after it. The change stays on screen, and a read asked for after it asks again.
+  {
+    const waits: ((v: Response) => void)[] = [];
+    globalThis.fetch = (() => new Promise<Response>((r) => waits.push(r))) as typeof fetch;
+    const before = { ...view, entries: [] };
+    const old = PS.loadPipeline(true);
+    PS.setPipeline({ ...view, entries: [{ id: "d9", company: "c_slow", stage: "reach" }] } as never);
+    const again = PS.loadPipeline(true);
+    const twice = PS.loadPipeline(true);
+    waits[0](new Response(JSON.stringify(before), { status: 200 }));
+    await old;
+    await new Promise((r) => setTimeout(r, 0));
+    const kept = await PS.addTargets(["c_slow"]);
+    check("a read from before a change, answered after it, never puts the old pipeline back", /Already in your pipeline/.test(kept.message), kept);
+    check("a read asked for after the change goes out once more, one for everyone who asked", waits.length === 2 && again === twice, waits.length);
+    waits[1](new Response(JSON.stringify(before), { status: 200 }));
+    await again;
+  }
   const src = readFileSync("app/post/pipelineStore.ts", "utf8");
   check("the store marks a company as on its way before the server answers, and takes it off again either way", /adding = new Set\(\[\.\.\.adding, \.\.\.fresh\]\);\s*tell\(\);/.test(src) && /finally \{[\s\S]*?left\.delete\(id\)[\s\S]*?tell\(\);/.test(src));
   const cb = readFileSync("app/post/crystal/CrystalBall.tsx", "utf8");
