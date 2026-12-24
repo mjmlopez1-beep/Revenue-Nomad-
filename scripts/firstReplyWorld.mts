@@ -50,6 +50,7 @@ export function writeFirstReplyWorld(dir: string, t0 = Date.now()): void {
   writeWorld(dir, t0);
   const f = path.join(dir, "intel.json");
   const s = JSON.parse(readFileSync(f, "utf8"));
+  s.grow ??= {};
   // The members Home's world doesn't have: as NEW is, with their own name.
   for (const k of MORE) for (const at of ["profiles", "paths", "network"]) s[at][FR_ID[k]] = structuredClone(s[at][ID.NEW]);
   const trial = (from: number, ends: number, more: object = {}) => ({ trialStartedAt: iso(t0 - from * DAY), trialEndsAt: iso(t0 + ends * DAY), notices: { trialStartedSeen: iso(t0) }, ...more });
@@ -60,6 +61,8 @@ export function writeFirstReplyWorld(dir: string, t0 = Date.now()): void {
     s.billing.members[id] = bill;
     s.pipeline[id] = log;
     s.seen[id] = iso(t0 - DAY);
+    // The notice on the steps Merlin records was closed yesterday: Home starts with the plan.
+    (s.grow.changes ??= {})[id] = { shown: { steps: iso(t0 - DAY) }, closed: { steps: iso(t0 - DAY) } };
     s.profiles[id] = { ...s.profiles[id], function: "Sales", onboarded: true, icp: k === "CALM" ? s.profiles[id].icp : ICP };
     if (k !== "TRIAL" && k !== "CALM" && k !== "FREE") (s.planOpens ??= {})[id] = Object.fromEntries(OPENED.map((c) => [c, iso(t0 - DAY)]));
   };

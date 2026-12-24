@@ -73,7 +73,7 @@ const setAsk = (a: Ask | null) => {
   asked = a;
   subs.forEach((f) => f());
 };
-/** Open the plans sheet. `caught`: a second saved view's new roles in the last 30 days. `free`: "See what stays on Free", so the comparison leads. */
+/** Open the plans sheet. `caught`: a second saved view's new roles in the last 30 days. `free`: "See what stays on Free", so that list leads. */
 export function openPlans(from: PlansFrom, extra: { caught?: number; free?: boolean } = {}) {
   setAsk({ from, ...extra });
   sendSignal("pro_view", `plans_${from}`);

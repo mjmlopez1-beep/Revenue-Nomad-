@@ -204,8 +204,8 @@ export interface Product {
   features: { key: string; found: string[]; tried: string[]; again: string[] }[];
   opened: { place: string; who: string[] }[];
   problems: { key: string; who: string[]; times: number; back: string | null }[];
-  /** Your first reply: how many people reached each step, in order. Empty until someone has seen it. */
-  plan: { step: PlanStep; n: number }[];
+  /** Your first reply (RN_FIRST_REPLY): how many people reached each step, in order. Not there until someone has seen it. */
+  plan?: { step: PlanStep; n: number }[];
   aside: { reason: string; n: number }[];
   trust: { key: "report_fact" | "fix_fact"; who: string[] }[];
   fixed: { key: string; at: string }[];

@@ -380,14 +380,14 @@ export function ProductPage({ by, product: d, set, now, who }: { by: Map<string,
           <What>{TIME_COUNTS}</What>
         </article>
       ) : null}
-      {d.plan.length ? (
+      {d.plan ? (
         <article className="a3-card" data-a3-plan>
           <Tab tone="moss">Your first reply</Tab>
           <h2>{`${plural(d.plan.find((x) => x.step === "reply")?.n ?? 0, "trial member")} got a reply.`}</h2>
           <ol className="a3-fun a3-lad">
             {d.plan.map((x) => (
               <li key={x.step} data-a3-step={x.step}>
-                <Bar label={PLAN_STEP_WORDS[x.step]} n={x.n} of={Math.max(...d.plan.map((y) => y.n))} />
+                <Bar label={PLAN_STEP_WORDS[x.step]} n={x.n} of={Math.max(...d.plan!.map((y) => y.n))} />
               </li>
             ))}
           </ol>
