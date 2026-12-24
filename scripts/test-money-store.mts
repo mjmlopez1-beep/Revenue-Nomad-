@@ -488,6 +488,17 @@ part("6. Two tabs at once");
   check("removed in the other tab: said, with the page as it is now", !lost.ok && lost.say === "That client isn't on your list anymore." && lost.page?.clients.length === 2, lost.say);
 }
 
+/* ---------- the calendar, counted here and not by lib/money.ts ---------- */
+
+const D = 86_400_000;
+const at = (day: string) => RealDate.parse(`${day}T12:00:00Z`);
+const name = (t: number) => new RealDate(t).toISOString().slice(0, 10);
+const nth = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
+const last = (n: number) => new RealDate(RealDate.UTC(Math.floor(n / 12), (n % 12) + 1, 0)).getUTCDate();
+const back = (day: string, n: number) => name(at(day) - n * D);
+const two = (n: number) => String(n).padStart(2, "0");
+const monthName = (n: number) => `${Math.floor(n / 12)}-${two((n % 12) + 1)}`;
+
 /* ---------- 7. what can't be read ---------- */
 
 /** The same numbers every run. */
@@ -532,6 +543,29 @@ part("7. What can't be read");
     const r = await tap(op);
     check(`${op.op}: ${want}`, !r.ok && r.say === want && (r.field ?? null) === field && !!r.page && text(await book()) === was, r.ok ? "it was taken" : [r.field, r.say]);
   }
+  // Every limit: the most there can be is taken, one more is refused in words.
+  const h = { kind: "hourly", amount: 250 };
+  const steps = (n: number) => Array.from({ length: n }, (_, i) => ({ from: monthName(nth("2027-02") + i), amount: 5000 + i }));
+  const EDGES: [string, Op, Op, string][] = [
+    ["letters in a name", { op: "addClient", name: "K".repeat(120) }, { op: "addClient", name: "K".repeat(121) }, "Type a shorter name, up to 120 letters."],
+    ["dollars", { op: "setTerm", client: ids.Norwood, set: { amount: 99_999_999 } }, { op: "setTerm", client: ids.Norwood, set: { amount: 100_000_001 } }, "Type an amount under $100,000,000."],
+    ["hours in a month", { op: "setTerm", client: ids.Norwood, set: { ...h, hours: 744 } }, { op: "setTerm", client: ids.Norwood, set: { ...h, hours: 745 } }, "Type 744 hours or fewer: a month has no more."],
+    ["the fewest hours", { op: "setTerm", client: ids.Norwood, set: { ...h, hours: 25, minHours: 25 } }, { op: "setTerm", client: ids.Norwood, set: { ...h, hours: 25, minHours: 26 } }, "Type 25 or fewer: that is a usual month."],
+    ["days of notice", { op: "setTerm", client: ids.Norwood, set: { notice: 365 } }, { op: "setTerm", client: ids.Norwood, set: { notice: 366 } }, "Type 365 days or fewer."],
+    ["months of an agreement", { op: "renewed", client: c, months: 120 }, { op: "renewed", client: c, months: 121 }, "Type 120 months or fewer."],
+    ["letters about a share or a bonus", { op: "setTerm", client: ids.Norwood, set: { share: "s".repeat(120) } }, { op: "setTerm", client: ids.Norwood, set: { share: "s".repeat(121) } }, "Type it in 120 letters or fewer."],
+    ["price changes", { op: "setTerm", client: ids.Norwood, set: { steps: steps(24) } }, { op: "setTerm", client: ids.Norwood, set: { steps: steps(25) } }, "Merlin keeps up to 24 price changes for one agreement."],
+  ];
+  for (const [name, most, over, want] of EDGES) {
+    await reset();
+    const [a, b] = [await tap(most), await tap(over)];
+    check(`${name}: the most is taken, one more is refused in words`, a.ok && !b.ok && b.say === want, [a.ok || a.say, b.say]);
+  }
+  await put({ ...golden, clients: Array.from({ length: 499 }, (_, i) => ({ id: `mc_n${i}`, name: `Quillmere ${i} Labs`, terms: i ? [] : Array.from({ length: 39 }, (_, j) => ({ id: `mt_n${j}`, kind: "project" as const, cents: 100000, until: "2027-03-31" })), from: "typed" as const, at: iso() })) });
+  const full = [await tap({ op: "addClient", name: "Kestrel Bio" }), await tap({ op: "addClient", name: "Millbrook AI" }), await tap({ op: "addTerm", client: "mc_n0", set: { amount: 100 } }), await tap({ op: "addTerm", client: "mc_n0", set: { amount: 200 } })];
+  check("500 clients and 40 agreements are kept, and one more of either is refused in words", full[0].ok && !full[1].ok && full[1].say === "Merlin keeps up to 500 clients. Remove one to add another." && full[2].ok && !full[3].ok && full[3].say === "Merlin keeps up to 40 agreements for one client.", full.map((r) => r.say));
+  await reset();
+
   // Anything at all: never an error, never a word that is not a sentence, and what was refused wrote nothing.
   const odd = [null, "", 0, -1, 1e15, NaN, "2027-13-45", "constructor", "__proto__", [], {}, { amount: {} }, [[]], true, "x".repeat(9000), "\u0000", "Coppervale Health"];
   const KEYS = ["client", "term", "set", "name", "site", "company", "suggestion", "clients", "day", "yes", "months", "amount", "start", "from", "to", "steps", "id", "answers", "deal", "signed", "move", "choice", "hours", "key", "today", "dry"];
@@ -564,14 +598,6 @@ interface CalDay {
   d: number;
   last: number;
 }
-const D = 86_400_000;
-const at = (day: string) => RealDate.parse(`${day}T12:00:00Z`);
-const name = (t: number) => new RealDate(t).toISOString().slice(0, 10);
-const nth = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
-const last = (n: number) => new RealDate(RealDate.UTC(Math.floor(n / 12), (n % 12) + 1, 0)).getUTCDate();
-const back = (day: string, n: number) => name(at(day) - n * D);
-const two = (n: number) => String(n).padStart(2, "0");
-const monthName = (n: number) => `${Math.floor(n / 12)}-${two((n % 12) + 1)}`;
 /** From 13 months before this month to the end of the 12 ahead. */
 const calendars = new Map<string, CalDay[]>();
 const calendar = (today: string): CalDay[] => {
