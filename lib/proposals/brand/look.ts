@@ -10,7 +10,7 @@
  * step that gets there, so a brand's own color stays itself whenever it can. scripts/test-brand2.mts proves it over thousands
  * of colors, white, black, neon yellow, pale pink and two equal ones among them.
  */
-import { BLACK, WHITE, apart, chroma, con, lum, mix, strong, until } from "./color";
+import { BLACK, WHITE, apart, chroma, con, lum, mix, sameHue, strong, until } from "./color";
 import { FACE, FONT_FILES, faceOfFont, faceOfLetters, familyOf, lettersOf, type Face, type FaceKey } from "./fonts";
 import type { BrandLogo, BrandLook, BrandPicks, BrandRead, BrandTheme, Corners, FontKey, Letters, PageBrand } from "./types";
 
@@ -55,7 +55,7 @@ const quiet = (words: string, ground: string): string => {
 /* ---------- colors to a ground and an accent ---------- */
 
 /** Dark enough that white words read on it, and a color rather than a gray. */
-const carries = (c: string) => con(WHITE, c) >= WORDS_AT && chroma(c) > 0.12;
+const carries = (c: string) => con(WHITE, c) >= WORDS_AT && chroma(c) > 0.08;
 /** Nearly black, with a breath of the color. */
 const nearly = (c: string) => mix(c, "#0b0f14", 0.88);
 /** An accent for a ground when the company has no second color: the ground's own color, pale. */
@@ -66,29 +66,28 @@ export interface Colors {
   second?: string | null;
   /** Other colors that passed the checks (a button's, say), to choose an accent from. */
   also?: string[];
-  /** The site's own dark grounds, the likeliest first: used when the main color is too light to carry words. */
+  /** What the site itself stands on, the likeliest first: used when the main color is too light to carry words. */
   darks?: readonly string[];
+  /** The dark its words are in. */
+  ink?: string | null;
   /** The member picked it: the main color leads the cover whenever it can, and a picked second color is always seen. */
   picked?: { main?: boolean; second?: boolean };
 }
 /** The most a second color may move and still be itself. */
 const SAME_ENOUGH = 26;
-/** A dark ground for a color: the site's own one the color shines on as it is, else near-black with a breath of the color. */
-function groundFor(c: string, darks: readonly string[] = []): string {
-  const fit_ = darks.filter((d) => con(WHITE, d) >= 7);
-  return fit_.find((d) => drift(c, d) <= 12) ?? fit_.map((d) => ({ d, n: drift(c, d) })).filter((x) => x.n <= SAME_ENOUGH).sort((a, b) => a.n - b.n)[0]?.d ?? nearly(c);
-}
-/** A color a touch too light for white words, made just deep enough. It is still itself. */
-const nudged = (c: string) => (con(WHITE, c) >= 3.7 ? until(c, WHITE, WORDS_AT + 0.02) : null);
+/** Of these dark grounds, the one a color shines on: the first where it stays as it is, else where it moves least. */
+const ground = (c: string, darks: readonly string[]): string | null =>
+  darks.find((d) => drift(c, d) <= 12) ?? darks.map((d) => ({ d, n: drift(c, d) })).filter((x) => x.n <= SAME_ENOUGH).sort((a, b) => a.n - b.n)[0]?.d ?? null;
 
 export function dress(c: Colors): { deep: string; accent: string; mark?: string } {
   const P = c.main;
   const S = c.second && apart(c.second, P) > 8 ? c.second : null;
-  const dark = groundFor(P, c.darks);
+  const own = (c.darks ?? []).filter((d) => con(WHITE, d) >= 7);
+  const black = () => ground(P, [...own, ...(c.ink ? [c.ink] : [])]) ?? nearly(P);
   const mark = (deep: string, accent: string) => (S && S !== deep && S !== accent ? { mark: S } : {});
   // A company with no color of its own: its black or gray carries the page, and a second color does the pointing.
-  if (chroma(P) <= 0.12) {
-    const deep = lum(P) < 0.05 ? P : S && carries(S) && !c.picked?.main ? S : dark;
+  if (chroma(P) <= 0.08) {
+    const deep = lum(P) < 0.05 ? P : S && carries(S) && !c.picked?.main ? S : black();
     const accent = S && S !== deep ? S : lum(P) > 0.4 ? P : paleOf(deep);
     return { deep, accent };
   }
@@ -100,10 +99,14 @@ export function dress(c: Colors): { deep: string; accent: string; mark?: string 
     const accent = c.picked?.second && S ? S : from.find((x) => drift(x, P) <= SAME_ENOUGH) ?? pale;
     return { deep: P, accent, ...mark(P, accent) };
   }
-  // Only just too light, and no dark color of their own to stand on: the cover is their color, a shade deeper.
-  const near = nudged(P);
-  if (near && chroma(dark) < 0.06) return { deep: near, accent: S && drift(S, near) <= SAME_ENOUGH && chroma(S) > 0.04 ? S : paleOf(near), ...mark(near, S ?? near) };
-  return { deep: dark, accent: P, ...mark(dark, P) };
+  // Too light for white words. A dark color the site stands on lets it shine: lime on navy, orange on plum.
+  const navy = ground(P, own.filter((d) => chroma(d) >= 0.06 && !sameHue(d, P)));
+  if (navy) return { deep: navy, accent: P, ...mark(navy, P) };
+  // Else a deeper shade of itself: the site's own, or one a touch deeper than the color.
+  const deeper = (c.darks ?? []).filter((d) => sameHue(d, P) && carries(d)).sort((a, b) => apart(a, P) - apart(b, P))[0] ?? (con(WHITE, P) >= 3.7 ? until(P, WHITE, WORDS_AT + 0.02) : null);
+  if (deeper) return { deep: deeper, accent: S && chroma(S) > 0.04 && drift(S, deeper) <= SAME_ENOUGH ? S : paleOf(P), ...mark(deeper, S ?? deeper) };
+  const deep = black();
+  return { deep, accent: P, ...mark(deep, P) };
 }
 
 /* ---------- a ground and an accent to the whole page ---------- */
@@ -143,7 +146,7 @@ export function shows(l: Pick<BrandLogo, "colors" | "box" | "inner" | "onLight" 
   if (!l.colors?.length) return (lum(ground) > 0.35 ? l.onLight : l.onDark) ? 1 : 0;
   const all = l.colors.reduce((n, [, s]) => n + s, 0) || 1;
   // Dark on a strong color (black on red, navy on orange) can be told apart but was never meant: it asks for more than light does.
-  const need = (c: string) => (lum(c) < lum(ground) && lum(ground) < 0.6 ? 5.5 : 2.6);
+  const need = (c: string) => (lum(c) < lum(ground) && lum(ground) < 0.6 ? 5.5 : 2.3);
   const seen = l.colors.filter(([c]) => con(c, ground) >= need(c));
   // Letters cut into a badge read as holes when the badge itself shows.
   const held = seen.some(([, s]) => s >= 0.2) ? l.colors.filter((x) => !seen.includes(x) && l.inner?.includes(x[0])) : [];
@@ -178,7 +181,7 @@ export function pageBrand(read: BrandRead, picks: BrandPicks = {}, name?: string
   if (picks.main || picks.second) {
     const main = picks.main ?? read.main ?? (strong(L.accent) ? L.accent : L.deep);
     const second = picks.second ?? (read.second && apart(read.second, main) > 8 ? read.second : null);
-    const d = dress({ main, second, also: read.colors.map((c) => c.hex).filter((h) => strong(h)), darks: L.darks ?? (lum(L.deep) < 0.03 ? [L.deep] : []), picked: { main: !!picks.main, second: !!picks.second } });
+    const d = dress({ main, second, also: read.colors.map((c) => c.hex).filter((h) => strong(h)), darks: L.darks ?? (lum(L.deep) < 0.03 ? [L.deep] : []), ink: L.ink, picked: { main: !!picks.main, second: !!picks.second } });
     (deep = d.deep), (accent = d.accent), (mark = d.mark);
   }
   const faceKey: FaceKey = picks.letters ? faceOfLetters(picks.letters, L.head) : L.face && L.face in FACE ? (L.face as FaceKey) : faceOfFont(L.head);
@@ -189,7 +192,7 @@ export function pageBrand(read: BrandRead, picks: BrandPicks = {}, name?: string
   // White letters beside a mark in the cover's own color: lost on the cover and on white. The logo was made for a black ground,
   // so the cover takes one and the color does the pointing. A color picked by hand stays.
   if (use && !picks.main && shows(use, deep) < SHOWS_AT && shows(use, WHITE) < SHOWS_AT) {
-    const black = [...(L.darks ?? []), nearly(deep)].find((d) => con(WHITE, d) >= 10 && shows(use, d) >= SHOWS_AT);
+    const black = [...(L.darks ?? []), ...(L.ink ? [L.ink] : []), nearly(deep)].find((d) => con(WHITE, d) >= 10 && shows(use, d) >= SHOWS_AT);
     if (black) {
       const own = [deep, picks.second ?? read.second, accent].filter((c): c is string => !!c && strong(c)).sort((a, b) => drift(a, black) - drift(b, black))[0];
       (mark = own && own !== deep && strong(deep) ? deep : undefined), (accent = own ?? accent), (deep = black);

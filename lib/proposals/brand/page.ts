@@ -40,6 +40,8 @@ export interface Ui {
   as: "primary" | "accent" | "secondary" | "button" | "link" | "theme" | "part" | "head";
   /** The value a website builder or a kit comes with when nobody chose a color. */
   stock?: boolean;
+  /** How often it is used, the top of the page and the buttons that matter counting double. */
+  n?: number;
 }
 export interface Letter {
   /** The font-family value as the style sheet has it. */
@@ -522,7 +524,9 @@ export function readPage(o: Open, sheets: string[], domain: string, html = ""): 
       radii.set(at, (radii.get(at) ?? 0) + w * (chroma(g) > 0.2 ? 2 : 1));
     }
   }
-  const heads = all.filter((e) => /^h[1-3]$/.test(e.tag) && words(e, 40).length > 2 && !inNotice(e));
+  // Some sites keep the heading tags for search engines and give the words people see the class "h1".
+  const headed = (e: El, tag: string) => e.tag === tag || new RegExp(`(^|\\s)${tag}(\\s|$)`).test(e.at.class ?? "");
+  const heads = all.filter((e) => ["h1", "h2", "h3"].some((t) => headed(e, t)) && words(e, 40).length > 2 && !inNotice(e));
   for (const e of heads.slice(0, 12)) note(css.color(e), "head", 0.4);
   const link = all.find((e) => e.tag === "a" && !e.at.class && !!above(e, (x) => x.tag === "p" || x.tag === "main") && !!css.own_(e, "color"));
   note(link ? css.color(link) : null, "link", 1);
@@ -532,11 +536,11 @@ export function readPage(o: Open, sheets: string[], domain: string, html = ""): 
   const colors: Ui[] = found
     .sort((a, b) => rank(a) - rank(b) || b.w - a.w)
     .slice(0, 24)
-    .map(({ hex, as, stock }) => ({ hex, as, ...(stock ? { stock } : {}) }));
+    .map(({ hex, as, stock, w }) => ({ hex, as, n: Math.round(w * 10) / 10, ...(stock ? { stock } : {}) }));
 
   /* letters */
   const lettered = (tag: string) => {
-    const list = heads.filter((e) => e.tag === tag).slice(0, 6).map((e) => letterOf(css, e)).filter((x): x is Letter => !!x);
+    const list = heads.filter((e) => headed(e, tag)).slice(0, 6).map((e) => letterOf(css, e)).filter((x): x is Letter => !!x);
     return list.sort((a, b) => (b.size ?? 0) - (a.size ?? 0))[0] ?? null;
   };
   const para = all.find((e) => e.tag === "p" && words(e, 80).length > 40) ?? bodyEl;

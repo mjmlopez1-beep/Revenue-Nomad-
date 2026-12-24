@@ -97,8 +97,10 @@ export interface BrandLook {
   mark?: string;
   /** How the headings are cut (./fonts.ts FACE), when the font alone does not say (narrow or wide). */
   face?: string;
-  /** The site's own dark grounds, the likeliest first (a navy, a forest, a near-black), for a color too light to carry words. */
+  /** What the site stands on (a navy, a forest, a near-black, a deeper shade of its color), for a color too light to carry words. */
   darks?: string[];
+  /** The dark its words are written in. */
+  ink?: string;
 }
 
 export interface BrandRead {

@@ -66,6 +66,13 @@ export function hslOf(hex: string): [number, number, number] {
   const h = hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return [h * 60, d / (1 - Math.abs(2 * l - 1)), l];
 }
+/** How far apart two hues are, 0 to 180. */
+export const hueGap = (a: string, b: string): number => {
+  const d = Math.abs(hslOf(a)[0] - hslOf(b)[0]);
+  return Math.min(d, 360 - d);
+};
+/** A lighter or a deeper shade of the same color. */
+export const sameHue = (a: string, b: string): boolean => chroma(a) >= 0.08 && chroma(b) >= 0.08 && hueGap(a, b) <= 15;
 /** What a person calls a color: "Dark blue", "Orange", "Pale pink". For a swatch's label. */
 export function colorName(hex: string): string {
   const [h, , l] = hslOf(hex);
