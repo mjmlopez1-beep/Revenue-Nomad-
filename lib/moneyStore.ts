@@ -126,7 +126,8 @@ function merlinFor(seed: Seed, s: State, me: Member): Merlin {
   for (const id of T.memberSeatIds(g, s, me.id)) {
     const e = g.engagements.get(id);
     if (!e || !g.companies.has(e.companyId)) continue;
-    const read = (field: string) => T.live(e, s, field);
+    // On file for everyone, or added by this member and still waiting for a check.
+    const read = (field: string) => ((v) => (v && (v.status === "live" || v.by === me.id) ? v.value : null))(T.valueOf(e, s, field));
     const start = read("start");
     if (!goingNow(read("status"), start, read("end"))) continue;
     seats.push({ id: `seat:${T.pubId(id)}`, companyId: e.companyId, start: start ?? "", line: seatTitle(read("role"), read("function")), ...seatPay(read("rate"), read("pricing"), Number(read("hours")) || 0, start) });
@@ -250,7 +251,7 @@ function sourceOf(h: Here): { source: MoneySource; offers: Offer[] } {
     if (!terms.length && c.from === "won" && (c.terms.length > 0 || off(c.dealId))) continue;
     const on = c.companyId ? merlin.face(c.companyId) : null;
     const site = c.site ?? on?.site;
-    clients.push({ ...omit(c, "companyId", "seatId"), terms, name: c.name === LOCKED && on ? on.name : c.name, ...(on ? { company: on.company } : {}), ...(site ? { site } : {}) });
+    clients.push({ ...(off(c.dealId) ? omit(c, "companyId", "seatId", "dealId") : omit(c, "companyId", "seatId")), terms, name: c.name === LOCKED && on ? on.name : c.name, ...(on ? { company: on.company } : {}), ...(site ? { site } : {}) });
   }
   const clientAt = finder(clients);
 
@@ -503,10 +504,11 @@ function keptOf(h: Here, was: MoneySource, now: MoneySource, op: MoneyOp, offers
       if (found && !linked.has(found)) companyId = found;
     }
     const seatId = companyId ? (c?.seatId ?? offers.find((o) => o.seatId && o.companyId === companyId)?.seatId) : undefined;
-    // Agreements the page left out (their deal is not won now) stay on file.
+    // What the page left out (its deal is not won now) stays on file.
     const known = shown.get(n.id);
     const waiting = (c?.terms ?? []).filter((t) => !n.terms.some((x) => x.id === t.id) && !known?.terms.some((x) => x.id === t.id));
-    return { ...rest, terms: waiting.length ? [...n.terms, ...waiting] : n.terms, ...(companyId ? { companyId } : {}), ...(seatId ? { seatId } : {}) };
+    const dealId = n.dealId ?? (known && !known.dealId ? c?.dealId : undefined);
+    return { ...rest, terms: waiting.length ? [...n.terms, ...waiting] : n.terms, ...(dealId ? { dealId } : {}), ...(companyId ? { companyId } : {}), ...(seatId ? { seatId } : {}) };
   };
   const clients: BookClient[] = [];
   for (const c of book.clients) {
