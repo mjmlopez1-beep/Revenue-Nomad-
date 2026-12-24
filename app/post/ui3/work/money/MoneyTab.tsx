@@ -13,8 +13,8 @@ import { tapDeal, usePipeline } from "../../../pipelineStore";
 import { openCompanies, useAppMaybe } from "../../../shell/pages";
 import { BackKeeper } from "../pipeline/new/kit";
 import type { MoneyTabProps } from "../pipeline/new/moneySlot";
-import { ClientPage, LaterSheet, LeavingSheet, MonthSheet } from "./Client";
-import { Home, Moves } from "./Home";
+import { ClientPage, LaterSheet, MonthSheet } from "./Client";
+import { Home, Moves, Outs } from "./Home";
 import { MoProvider, useMo, type Mo, type Route } from "./nav";
 import { B, Card, useWide } from "./parts";
 import { Each, Goal, Moved, Renewal, Won } from "./Plan";
@@ -41,12 +41,14 @@ function nameOf(r: Route | undefined, name: (id: string) => string | undefined):
     case "moves":
     case "each":
       return "Moves";
+    case "outs":
+      return "Opt-outs";
     default:
       return "Money";
   }
 }
 
-type Low = { k: "later"; move: string } | { k: "leaving"; client: string } | { k: "month"; deal: string };
+type Low = { k: "later"; move: string } | { k: "month"; deal: string };
 
 /** The screen Pipeline asked for: a deal just signed, one whose month passed, or a client. */
 const asked = (at: MoneyTabProps["at"]): Route | null => (at?.signed ? { k: "won", deal: at.signed } : at?.moved ? { k: "moved", deal: at.moved } : at?.client ? { k: "client", id: at.client } : null);
@@ -73,7 +75,8 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
   const go = useCallback((r: Route) => {
     scrolls.current.push(window.scrollY);
     step.current = "on";
-    setStack((s) => [...s, r]);
+    // "Something changed" is open once: Back to a client shows the client.
+    setStack((s) => [...s.map((x) => (x.k === "client" && x.changed ? { k: x.k, id: x.id } : x)), r]);
   }, []);
   const back = useCallback(() => {
     step.current = "back";
@@ -114,7 +117,7 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
     had.current = view;
   }, [view]);
 
-  const name = (id: string) => page?.clients.find((c) => c.id === id)?.face.name;
+  const name = (id: string) => [...(page?.clients ?? []), ...(page?.past ?? [])].find((c) => c.id === id)?.face.name;
   const press: Mo["press"] = (m, b) => {
     const client = m.client;
     const deal = m.deal ?? m.deals?.[0]?.id ?? null;
@@ -125,8 +128,8 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
         return void (client && go({ k: "renewal", id: client, retainer: true }));
       case "pickDay":
         return void (m.id && setLow({ k: "later", move: m.id }));
-      case "leaving":
-        return void (client && setLow({ k: "leaving", client }));
+      case "clients":
+        return go({ k: "outs", id: m.id });
       case "openDeal":
         if ((m.deals?.length ?? 0) > 1) return go({ k: "each", ids: m.deals!.map((d) => d.id) });
         return void (deal && openDeal(deal));
@@ -139,8 +142,6 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
         return void (deal && openDeal(deal, b.act));
       case "keep":
         return pipe({ type: "pipeline.keep", ids: m.deals?.map((d) => d.id) ?? (deal ? [deal] : []) });
-      case "staying":
-        return void (client && act({ op: "staying", client }));
       case "stillYes":
       case "stillNo":
         return void (client && act({ op: "still", client, yes: b.act === "stillYes" }));
@@ -173,7 +174,8 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
   );
 
   return (
-    <div className="mo" ref={box}>
+    // The ring around what has the focus is for the keyboard (money.css): Tab brings it, a tap takes it away.
+    <div className="mo" ref={box} onKeyDownCapture={(e) => e.key === "Tab" && box.current?.setAttribute("data-keys", "")} onPointerDownCapture={() => box.current?.removeAttribute("data-keys")}>
       {stack.length > 1 && <BackKeeper onBack={back} />}
       {!mo ? (
         <>
@@ -197,7 +199,6 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
         <MoProvider value={mo}>
           <Screen r={here} key={here.k === "pay" ? `pay${here.ids[here.n]}` : here.k === "home" ? "home" : JSON.stringify(here)} />
           {low?.k === "later" && <LaterSheet move={low.move} onClose={() => setLow(null)} />}
-          {low?.k === "leaving" && mo.page.clients.some((c) => c.id === low.client) && <LeavingSheet x={mo.page.clients.find((c) => c.id === low.client)!} onClose={() => setLow(null)} />}
           {low?.k === "month" && <MonthOf deal={low.deal} page={mo.page} onClose={() => setLow(null)} save={(start) => pipe({ type: "pipeline.terms", id: low.deal, start })} other={() => openDeal(low.deal, "month")} />}
         </MoProvider>
       )}
@@ -229,7 +230,7 @@ function Screen({ r }: { r: Route }) {
     case "year":
       return <Year by={r.by} month={r.month} />;
     case "client":
-      return <ClientPage id={r.id} />;
+      return <ClientPage id={r.id} changed={r.changed} />;
     case "terms":
       return <Terms id={r.id} term={r.term} />;
     case "renewal":
@@ -244,6 +245,8 @@ function Screen({ r }: { r: Route }) {
       return <Each ids={r.ids} />;
     case "moves":
       return <Moves />;
+    case "outs":
+      return <Outs id={r.id} />;
     default:
       return <First />;
   }

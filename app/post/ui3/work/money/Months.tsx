@@ -3,10 +3,9 @@
 /**
  * Money's charts, drawn as SVG from chart.ts:
  *
- *   Sky      the next 12 months as one skyline, with the goal's dashed line and where it is missed
- *   Bars     one stacked bar a month (Money's six months, "By month", one client's year)
+ *   Sky      the next 12 months as one skyline: a band for each client, the goal's dashed line, and where it is missed
  *   Strip    one client's year as one bar, with the days that matter under it
- *   Squares  one client's year as twelve squares ("By client")
+ *   Squares  a proposal's months as twelve squares, before and after it moved
  *   Legend   the colors in words
  *
  * Every chart of months answers a tap, a pointer and the arrow keys the same way: the month under it is marked, and its parts
@@ -15,7 +14,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { MonthView } from "@/lib/moneyTypes";
-import { BAR, barsHead, barsOf, skyOf, stripOf, usd, type Block, type ChartMonth, type ChartRow, type Measure, type Tone, type Txt } from "./chart";
+import { skyOf, stripOf, usd, type Block, type ChartMonth, type ChartRow, type Measure, type Tone, type Txt } from "./chart";
 
 const useIsoLayout = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -111,10 +110,8 @@ interface Picked {
 /**
  * Tap, pointer and arrow keys on a row of months. `sel` with `onPick`: the page keeps the month and says its parts (a pill marks
  * it). Without: the chart keeps it, and a card over the chart says them; a second tap, Escape or leaving puts it away.
- * `open`: the page keeps the month and the card is the chart's all the same (the computer's schedule, where a month in the page's
- * own row opens it too). Then only the month whose card is open is marked on the chart.
  */
-function usePick(months: PickMonth[], label: string, sel: number | null | undefined, onPick?: (i: number) => void, open?: { on: boolean; set: (on: boolean) => void }): Picked {
+function usePick(months: PickMonth[], label: string, sel: number | null | undefined, onPick?: (i: number) => void): Picked {
   const n = months.length;
   const own = !onPick;
   const [mine, setMine] = useState<number | null>(null);
@@ -124,7 +121,7 @@ function usePick(months: PickMonth[], label: string, sel: number | null | undefi
     const r = e.currentTarget.getBoundingClientRect();
     return Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / Math.max(1, r.width)) * n)));
   };
-  const put = useCallback((i: number | null) => (own ? setMine(i) : i === null ? open?.set(false) : (onPick!(i), open?.set(true))), [own, onPick, open]);
+  const put = useCallback((i: number | null) => (own ? setMine(i) : i !== null && onPick!(i)), [own, onPick]);
   // A tap anywhere else puts the card away.
   useEffect(() => {
     if (!own || mine === null) return;
@@ -133,12 +130,11 @@ function usePick(months: PickMonth[], label: string, sel: number | null | undefi
     return () => document.removeEventListener("pointerdown", away);
   }, [own, mine]);
   const picked = own ? mine : (sel ?? null);
-  const card = over ?? (own ? mine : open?.on ? picked : null);
-  const at = open ? card : (over ?? picked);
+  const at = over ?? picked;
   const said = at ?? 0;
   return {
     at,
-    card: own || open ? card : null,
+    card: own ? at : null,
     box: {
       ref: (el: HTMLElement | null) => void (ref.current = el),
       role: "slider",
@@ -154,7 +150,7 @@ function usePick(months: PickMonth[], label: string, sel: number | null | undefi
       onClick: (e: React.MouseEvent<HTMLElement>) => {
         const i = from(e);
         // A mouse already sees the card while it is over the month: the click keeps it, and a second one lets it go.
-        put((own ? mine : open?.on ? sel : null) === i ? null : i);
+        put(own && mine === i ? null : i);
       },
       onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
         const go = (i: number) => (e.preventDefault(), setOver(null), put(Math.min(n - 1, Math.max(0, i))));
@@ -163,7 +159,7 @@ function usePick(months: PickMonth[], label: string, sel: number | null | undefi
         else if (e.key === "ArrowLeft" || e.key === "ArrowDown") go(picked === null ? 0 : now - 1);
         else if (e.key === "Home") go(0);
         else if (e.key === "End") go(n - 1);
-        else if (e.key === "Escape" && (own ? mine !== null : open?.on)) (e.preventDefault(), e.stopPropagation(), put(null));
+        else if (e.key === "Escape" && own && mine !== null) (e.preventDefault(), e.stopPropagation(), put(null));
       },
       onBlur: () => own && setMine(null),
     },
@@ -202,25 +198,24 @@ export const MonthList = ({ months, label }: { months: PickMonth[]; label: strin
   </ul>
 );
 
-/** The months under a chart. `letters`: one letter each. The year stands under January and under the first month. */
-function Axis({ months, cw, at, letters, years, big, first = true }: { months: ChartMonth[]; cw: number; at?: number | null; letters?: boolean; years?: boolean; big?: boolean; first?: boolean }) {
+/** The months under a chart. The year stands under January and under the first month. */
+function Axis({ months, cw, at, big }: { months: ChartMonth[]; cw: number; at?: number | null; big?: boolean }) {
   const s = big ? 14 : 12;
-  const H = years ? s + 26 : big ? 26 : 22;
+  const H = s + 26;
   if (!cw) return <svg className="mo-axis" height={H} aria-hidden="true" />;
   return (
     <svg className="mo-axis" width={cw * months.length} height={H} aria-hidden="true">
       {months.map((m, i) => {
         const mid = (i + 0.5) * cw;
-        const t = letters ? m.short[0] : m.short;
         const on = at === i;
-        const pw = Math.min(cw - 1, letters ? 22 : s === 14 ? 44 : 30);
+        const pw = Math.min(cw - 1, s === 14 ? 44 : 30);
         return (
           <g key={m.month}>
             {on && <rect className="mo-f-ink" x={mid - pw / 2} y={2} width={pw} height={s + 8} rx={6} />}
-            <text className={`mo-t${s} ${on ? "mo-w700 mo-i-white" : i === 0 && first && !letters ? "mo-w800 mo-i-ink" : "mo-w600 mo-i-mute"}`} x={mid} y={s + 5} textAnchor="middle">
-              {t}
+            <text className={`mo-t${s} ${on ? "mo-w700 mo-i-white" : i === 0 ? "mo-w800 mo-i-ink" : "mo-w600 mo-i-mute"}`} x={mid} y={s + 5} textAnchor="middle">
+              {m.short}
             </text>
-            {years && (i === 0 || m.month.endsWith("-01")) && (
+            {(i === 0 || m.month.endsWith("-01")) && (
               <text className="mo-t12 mo-w600 mo-i-mute" x={mid} y={s + 21} textAnchor="middle">
                 {m.year}
               </text>
@@ -239,7 +234,6 @@ const Goals = ({ goals, H }: { goals: { x0: number; x1: number; y: number }[]; H
     ))}
   </>
 );
-const Mark = ({ i, cw, h }: { i: number; cw: number; h: number }) => <rect className="mo-mark" x={i * cw} y={0} width={cw} height={h} rx={6} />;
 
 /* ---------- the skyline ---------- */
 
@@ -327,7 +321,7 @@ export function Sky({
             </>
           )}
         </svg>
-        {axis && <Axis months={months} cw={w / months.length} at={pick.at} years big={axis === "big"} />}
+        {axis && <Axis months={months} cw={w / months.length} at={pick.at} big={axis === "big"} />}
         {pick.card !== null && <Tip m={months[pick.card]} x={(pick.card + 0.5) * (w / months.length)} w={w} once={onceWords?.(pick.card)} />}
       </div>
       {!!d?.below.length && (
@@ -349,99 +343,16 @@ export function Sky({
   );
 }
 
-/* ---------- bars ---------- */
-
-export function Bars({
-  months,
-  h,
-  label,
-  bar = BAR,
-  sel,
-  onPick,
-  open,
-  letters,
-  labels = true,
-  axis = true,
-  goalWords,
-  onceWords,
-  legend,
-}: {
-  months: PickMonth[];
-  h: number;
-  label: string;
-  bar?: number;
-  sel?: number | null;
-  onPick?: (i: number) => void;
-  /** The page keeps the month, and the chart still shows its card. */
-  open?: { on: boolean; set: (on: boolean) => void };
-  letters?: boolean;
-  labels?: boolean;
-  /** False: the months stand in the page's own row under the chart (the computer's schedule). */
-  axis?: boolean;
-  /** "Goal $20k", on the dashed line where there is room for it. */
-  goalWords?: string;
-  onceWords?: (i: number) => string | undefined;
-  /** The colors in words, right under the chart. The goal's line joins them when its name found no room on the chart. */
-  legend?: { tone: Tone; t: ReactNode }[];
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const w = useWidth(ref);
-  const measure = useMeasure();
-  const pick = usePick(months, label, sel, onPick, open);
-  const font = typeof document !== "undefined" && document.fonts?.status === "loaded";
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- as in Sky
-  const d = useMemo(() => (w ? barsOf(months, { w, h, measure, bar, labels, goalWords }) : null), [months, w, h, measure, bar, labels, goalWords, font]);
-  const full = h + barsHead(months, { h, labels, goalWords });
-  // Without its own row of months the page draws the ground's line, and the bars stand right on it.
-  const tall = axis ? full + 1 : full;
-  return (
-    <div className="mo-chart" ref={ref}>
-      <div className="mo-plot" {...pick.box}>
-        <svg width={w} height={tall} style={{ height: tall }} aria-hidden="true">
-          {d && (
-            <>
-              {pick.at !== null && <Mark i={pick.at} cw={d.cw} h={full} />}
-              {d.bars.map((b, i) => (
-                <g key={months[i].month}>
-                  {b.parts.map((p) => (
-                    <path key={p.tone} className={`mo-f-${p.tone}`} d={boxPath(b.x0, b.x1, full - p.y1, full - p.y0, p.top ? [4, 4, 0, 0] : [0, 0, 0, 0])} />
-                  ))}
-                </g>
-              ))}
-              {axis && <rect className="mo-f-line" x={0} y={full} width={w} height={1} />}
-              <Goals goals={d.goals} H={full} />
-              {d.goal && (
-                <text className="mo-t12 mo-w700 mo-i-ink" x={d.goal.x} y={full - d.goal.y - 7}>
-                  {d.goal.t}
-                </text>
-              )}
-              {d.texts.map((t) => (
-                <text key={t.t + t.mid} className="mo-t14 mo-w700 mo-i-ink" x={t.mid} y={full - t.y} textAnchor="middle">
-                  {t.t}
-                </text>
-              ))}
-            </>
-          )}
-        </svg>
-        {axis && <Axis months={months} cw={w / months.length} at={pick.at} letters={letters} big={!letters && months.length <= 6} first={false} />}
-        {pick.card !== null && <Tip m={months[pick.card]} x={(pick.card + 0.5) * (w / months.length)} w={w} once={onceWords?.(pick.card)} />}
-      </div>
-      {legend && <Legend items={d && goalWords && d.goals.length && !d.goal ? [...legend, { tone: "g", t: goalWords }] : legend} />}
-      <MonthList months={months} label={label} />
-    </div>
-  );
-}
-
 /* ---------- one client's year ---------- */
 
 /** One bar, with the days that matter under it. `line`: what a screen reader hears in its place. */
-export function Strip({ row, months, marks, h = 32, size = 14, line, axis, once }: { row: Pick<ChartRow, "kind" | "cells">; months: ChartMonth[]; marks?: { day: string; text: string }[]; h?: number; size?: 12 | 14; line: string; axis?: boolean; once?: Tone }) {
+export function Strip({ row, months, marks, h = 32, size = 14, line, axis }: { row: Pick<ChartRow, "kind" | "cells">; months: ChartMonth[]; marks?: { day: string; text: string }[]; h?: number; size?: 12 | 14; line: string; axis?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const w = useWidth(ref);
   const measure = useMeasure();
   const font = typeof document !== "undefined" && document.fonts?.status === "loaded";
   // eslint-disable-next-line react-hooks/exhaustive-deps -- as in Sky
-  const d = useMemo(() => (w ? stripOf(row, months, { w, size, measure, marks, once }) : null), [row, months, w, size, measure, marks, once, font]);
+  const d = useMemo(() => (w ? stripOf(row, months, { w, size, measure, marks }) : null), [row, months, w, size, measure, marks, font]);
   const under = marks?.length ? 20 : 0;
   const notch = Math.max(4, (h - size) / 2 - 5);
   return (
@@ -474,7 +385,7 @@ export function Strip({ row, months, marks, h = 32, size = 14, line, axis, once 
           </>
         )}
       </svg>
-      {axis && <Axis months={months} cw={w / months.length} years />}
+      {axis && <Axis months={months} cw={w / months.length} />}
     </div>
   );
 }
@@ -492,8 +403,8 @@ export function Squares({ row, months, line, letters = true, faint }: { row: Pic
 }
 
 /** The colors in words. */
-export const Legend = ({ items, tint }: { items: { tone: Tone | "g"; t: ReactNode }[]; tint?: boolean }) => (
-  <ul className={`mo-legend${tint ? " tint" : ""}`}>
+export const Legend = ({ items }: { items: { tone: Tone; t: ReactNode }[] }) => (
+  <ul className="mo-legend">
     {items.map((x) => (
       <li key={x.tone} className={x.tone}>
         {x.t}

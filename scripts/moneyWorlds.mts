@@ -22,6 +22,8 @@ const now: Partial<BookTerm> = { cents: usd(8500), start: "2026-10-01", until: "
 const coppervale = () => client("Coppervale Health", { cents: usd(6000), start: "2026-04-01", until: "2026-09-30", notice: 30 }, { ...now, replaces: "t1" });
 const norwood = () => client("Norwood Dental", { cents: usd(4000), next: "2027-01-14", notice: 30, signed: "2026-10-14", start: "2026-10-14" });
 const pinecrest = () => client("Pinecrest Labs", { kind: "project", cents: usd(15000), until: "2027-02-26", want: "retainer" });
+/** Left before the year did. */
+const gone = (): SourceClient => ({ ...client("Juniper Field", { cents: usd(5500), next: "2026-06-20", start: "2026-06-20", notice: 30 }), leaving: "2026-11-19" });
 const larkfield = () => deal("Larkfield Energy", { cents: usd(12000), start: "2027-02", months: 6 });
 const goal = (n: number, from = "2027-01") => [{ from, cents: usd(n) }];
 
@@ -109,7 +111,14 @@ export const WORLDS: Record<string, () => MoneySource> = {
   moved: () => base({ today: "2027-03-01", clients: [coppervale(), norwood(), client("Juniper Field")], deals: [larkfield()], goal: goal(20000) }),
   moved4: () => base({ today: "2027-03-01", clients: [coppervale()], deals: [larkfield(), deal("Kestrel Bio", { cents: usd(9000), months: 6 }), deal("Juniper Field", { cents: usd(8000), months: 6 }), deal("Harborline Data", { cents: usd(7000), months: 6 })] }),
   leaving: () => base({ today: "2027-01-10", clients: [coppervale(), { ...norwood(), leaving: "2027-02-13" }, pinecrest()], deals: [larkfield()], goal: goal(20000) }),
-  leftOut: () => base({ today: "2027-04-02", clients: [coppervale(), norwood()], deals: [larkfield()], goal: goal(20000), leaveOut: true }),
+  /** The same deal passed its month a second time: out of Best case until it is answered. */
+  leftOut: () => base({ today: "2027-04-02", clients: [coppervale(), norwood()], deals: [larkfield()], goal: goal(20000) }),
+  /** January 20: Norwood Dental's day to opt out (January 15) has passed, so one more month is committed. */
+  after: () => base({ today: "2027-01-20", clients: [coppervale(), norwood(), pinecrest()], deals: [larkfield()], goal: goal(20000) }),
+  /** The same day, and they did tell Vera in time: their last day is February 13. */
+  told: () => base({ today: "2027-01-20", clients: [coppervale(), { ...norwood(), leaving: "2027-02-13" }, pinecrest()], deals: [larkfield()], goal: goal(20000) }),
+  /** Two left, one work ended as agreed. */
+  past: () => base({ today: "2027-03-02", clients: [coppervale(), { ...norwood(), leaving: "2027-02-13" }, gone(), pinecrest()], deals: [{ ...larkfield(), start: "2027-04" }], goal: goal(20000) }),
   won: () => base({ clients: [coppervale(), norwood(), pinecrest()], suggestions: [{ id: "d-larkfield", client: false, from: "won", face: { name: "Larkfield Energy", short: "Larkfield", company: null, site: null }, line: "You won this in January", term: { kind: "retainer", amount: 12000, start: "2027-02", months: 6 }, shared: false }], goal: goal(20000) }),
   /** SOWs were read and wait to be checked. */
   hard: () => base({ clients: [coppervale()], drafts: HARD, sow: { agreed: true, left: 0, of: 30, resets: "February 1" } }),

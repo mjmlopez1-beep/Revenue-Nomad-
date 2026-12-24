@@ -8,8 +8,7 @@
 import type { ReactNode } from "react";
 import type { MoneyPage } from "@/lib/moneyTypes";
 import { usd } from "./chart";
-import { goalShort } from "./Home";
-import { Bars } from "./Months";
+import { Sky } from "./Months";
 import { useMo } from "./nav";
 import { Card, Pair } from "./parts";
 
@@ -24,7 +23,7 @@ export function Beside({ then, children }: { then: MoneyPage | null; children: R
       {show && (
         <Card className="mo-ahead">
           <h2 className="mo-h2">Your next 12 months</h2>
-          <Bars months={p.months} h={150} letters label="Your next 12 months" goalWords={goalShort(p.months)} />
+          <Sky months={p.months} rows={p.rows} today={p.today} h={150} label="Your next 12 months" lane={false} />
           <Pair tone="c" label="Committed" value={usd(p.sum.committed)} />
           <Pair label="Best case" value={usd(p.sum.best)} />
         </Card>

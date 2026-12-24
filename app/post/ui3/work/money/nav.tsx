@@ -18,7 +18,8 @@ export type Route =
   | { k: "sow"; id?: string }
   | { k: "ask" }
   | { k: "year"; by?: "month" | "client"; month?: string }
-  | { k: "client"; id: string }
+  /** One client, on the list or gone. `changed`: with "Something changed" open. */
+  | { k: "client"; id: string; changed?: boolean }
   /** One agreement, changed (`term`) or added (null). */
   | { k: "terms"; id: string; term: string | null }
   | { k: "renewal"; id: string; months?: number; retainer?: boolean }
@@ -28,7 +29,9 @@ export type Route =
   /** Several deals whose month passed together, one card each: "Go one by one". */
   | { k: "each"; ids: string[] }
   /** The cards that didn't fit on Money. */
-  | { k: "moves" };
+  | { k: "moves" }
+  /** The clients of one card, one line each: "24 clients can opt out in January." `id`: the card's. */
+  | { k: "outs"; id: string };
 
 export interface Mo {
   page: MoneyPage;

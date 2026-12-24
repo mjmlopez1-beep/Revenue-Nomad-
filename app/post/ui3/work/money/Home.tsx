@@ -1,16 +1,14 @@
 "use client";
 
 /**
- * Money: what is committed, the one fact worth knowing, the months ahead, up to three dated moves, and the clients.
- * A phone reads it top to bottom; a computer puts four numbers over it, the moves beside the chart, and the clients in a table.
- *
- * `page.sky` (a switch, off) draws the twelve months as one skyline in place of the six bars.
+ * Money: the one fact worth knowing, the next twelve months as one skyline with a band for each client, up to three dated moves,
+ * the clients, and the ones who left. A phone reads it top to bottom; a computer puts four numbers over it, the moves beside the
+ * chart, and the clients in a table.
  */
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ClientView, MonthView, MoveView } from "@/lib/moneyTypes";
-import { GOAL } from "@/lib/moneyWords";
 import { usd } from "./chart";
-import { Bars, Sky } from "./Months";
+import { Sky } from "./Months";
 import { useMo } from "./nav";
 import { B, Back, Card, Lab, Logo } from "./parts";
 
@@ -26,13 +24,32 @@ export function useLegend(months: MonthView[]) {
   ];
 }
 
-/** One dated move: who, how soon, one sentence, and the buttons. The first is the one to tap. */
-export function MoveCard({ m }: { m: MoveView }) {
+/** A move's buttons. The first is the one to tap. */
+export function Acts({ m }: { m: MoveView }) {
   const { press } = useMo();
+  return (
+    <div className={`mo-acts${m.buttons.length === 3 ? " three" : m.buttons.length > 3 ? " four" : ""}`}>
+      {m.buttons.map((b, i) => (
+        <B key={b.act + b.label} go={i === 0} data-act={b.act} onClick={() => press(m, b)}>
+          {b.label}
+        </B>
+      ))}
+    </div>
+  );
+}
+/** One dated move: who, how soon, one sentence, and the buttons. */
+export function MoveCard({ m }: { m: MoveView }) {
   return (
     <section className="mo-card mo-move" data-move={m.kind}>
       <div className="mo-row">
         {m.face && <Logo f={m.face} />}
+        {!m.face && m.clients && (
+          <span className="mo-faces" aria-hidden="true">
+            {m.clients.slice(0, 3).map((c) => (
+              <Logo key={c.id} f={c.face} />
+            ))}
+          </span>
+        )}
         <div>
           <Lab hot={m.hot}>{m.label}</Lab>
         </div>
@@ -50,13 +67,7 @@ export function MoveCard({ m }: { m: MoveView }) {
           ))}
         </ul>
       )}
-      <div className={`mo-acts${m.buttons.length === 3 ? " three" : m.buttons.length > 3 ? " four" : ""}`}>
-        {m.buttons.map((b, i) => (
-          <B key={b.act + b.label} go={i === 0} data-act={b.act} onClick={() => press(m, b)}>
-            {b.label}
-          </B>
-        ))}
-      </div>
+      <Acts m={m} />
     </section>
   );
 }
@@ -117,7 +128,7 @@ export function useAll<T>(list: readonly T[], n = SHOWN) {
   return { shown: cut ? list.slice(0, n) : list, left: cut ? list.length : 0, more: () => setAll(true) };
 }
 
-function ClientRow({ x }: { x: ClientView }) {
+function ClientRow({ x, line }: { x: ClientView; /** Under the name, in a list about something else. */ line?: string }) {
   const { go } = useMo();
   return (
     <li>
@@ -125,7 +136,7 @@ function ClientRow({ x }: { x: ClientView }) {
         <Logo f={x.face} />
         <span className="n">
           <b>{x.face.name}</b>
-          <small>{x.line}</small>
+          <small>{line ?? x.line}</small>
         </span>
         {x.pay ? (
           <span className="v">
@@ -164,6 +175,28 @@ function Clients() {
   );
 }
 
+/** Everyone who left, or whose work ended: the same page and the same button, for good. */
+function Past() {
+  const { page } = useMo();
+  const { shown, left, more } = useAll(page.past, 3);
+  if (!page.past.length) return null;
+  return (
+    <Card>
+      <h2 className="mo-h2">Past clients</h2>
+      <ul className="mo-list" data-past>
+        {shown.map((x) => (
+          <ClientRow key={x.id} x={x} />
+        ))}
+      </ul>
+      {left > 0 && (
+        <B full onClick={more}>
+          Show all {left}
+        </B>
+      )}
+    </Card>
+  );
+}
+
 /** Only proposals so far: the clients who pay today are what is missing. */
 function FirstClient() {
   const { page, go } = useMo();
@@ -180,40 +213,9 @@ function FirstClient() {
     </section>
   );
 }
-/** No goal yet, and room on the page for the question itself. */
-function GoalCard() {
-  const { go } = useMo();
-  return (
-    <section className="mo-card mo-move" data-goal-ask>
-      <Lab>Your goal</Lab>
-      <h2 className="mo-h2">{GOAL.ask}</h2>
-      <div className="mo-acts">
-        <B go onClick={() => go({ k: "goal" })}>
-          Set a goal
-        </B>
-      </div>
-    </section>
-  );
-}
-/** The same in one line, where the cards are spoken for. */
-function GoalLine() {
-  const { go } = useMo();
-  return (
-    <Quiet act="Set a goal" onClick={() => go({ k: "goal" })}>
-      No monthly goal yet
-    </Quiet>
-  );
-}
-/** The months the first chart shows: six, or all twelve when nothing is paid in the first six. None: no monthly pay is ahead, and an empty chart says nothing. */
-function useFirst(): MonthView[] {
-  const { page } = useMo();
-  const six = page.months.slice(0, 6);
-  return six.some((m) => m.best > 0) ? six : page.months.some((m) => m.best > 0) ? page.months : [];
-}
-
 /** The two totals of the twelve months, Committed with its color. */
 export function Totals() {
-  const { page, press } = useMo();
+  const { page, go } = useMo();
   const out = page.leftOut;
   return (
     <div className="mo-pairs">
@@ -225,7 +227,7 @@ export function Totals() {
         <small>Best case</small>
         <b className="mo-n">{usd(page.sum.best)}</b>
         {out && (
-          <button type="button" className="mo-link hot" onClick={() => press({ id: "", client: null, deal: out.deals[0].id, deals: out.deals }, { label: "", act: "openDeal" })}>
+          <button type="button" className="mo-link hot" onClick={() => go({ k: "each", ids: out.deals.map((d) => d.id) })}>
             {out.words}
           </button>
         )}
@@ -280,45 +282,22 @@ function SkyCard({ h }: { h: number }) {
   );
 }
 
+/** Some month pays: an empty chart says nothing. */
+const useLive = () => useMo().page.months.some((m) => m.best > 0);
+
 function Phone() {
   const { page, tabs, go } = useMo();
-  const first = useFirst();
-  const legend = useLegend(first);
-  const once = useOnce();
-  const ask = first.length > 0 && !page.sky && page.goal.cents === null;
+  const live = useLive();
   const none = !page.clients.length;
-  const card = ask && !none && page.moves.length < 2;
   return (
     <>
       {tabs}
-      {!first.length ? (
-        <Head />
-      ) : page.sky ? (
-        <>
-          <Head />
-          <SkyCard h={160} />
-        </>
-      ) : (
-        <>
-          <p className="mo-over">{page.now.label}</p>
-          <p className="mo-big">{page.now.amount}</p>
-          <h1 className="mo-h2 mo-say" tabIndex={-1}>
-            {page.head.title}
-          </h1>
-          {page.head.line && <p className="mo-line">{page.head.line}</p>}
-          <Card className="chart">
-            <Bars months={first} h={138} label={`Next ${first.length} months`} letters={first.length > 6} onceWords={once} goalWords={goalShort(first)} legend={legend} />
-            <B full onClick={() => go({ k: "year" })}>
-              See 12 months
-            </B>
-          </Card>
-        </>
-      )}
+      <Head />
+      {live && <SkyCard h={160} />}
       <Found />
       {page.moves.map((m) => (
         <MoveCard key={m.id} m={m} />
       ))}
-      {card && <GoalCard />}
       {page.more && (
         <Quiet act="See them" onClick={() => go({ k: "moves" })}>
           {page.more.words}
@@ -326,100 +305,86 @@ function Phone() {
       )}
       {none && <FirstClient />}
       <Asks />
-      {ask && !card && <GoalLine />}
       {!none && <Clients />}
+      <Past />
     </>
   );
 }
-/** "Goal $20k", when the months on show have one. */
-export function goalShort(months: MonthView[], n = 12): string | undefined {
-  const last = [...months.slice(0, n)].reverse().find((m) => m.goal !== null);
-  return last ? `Goal ${short(last.goal!)}` : undefined;
-}
-const short = (cents: number) => {
-  const k = cents / 100_000;
-  return cents >= 100_000 ? `$${Number(k.toFixed(k < 100 ? 1 : 0))}k` : usd(cents);
-};
-
-function Table() {
+/** One line each: everyone on the list, the ones a card is about (`only`), or the ones who left (`past`). */
+function Table({ only, past }: { only?: ClientView[]; past?: boolean }) {
   const { page, go, press } = useMo();
-  const { shown, left, more } = useAll(page.clients, 10);
+  const { shown, left, more } = useAll(only ?? (past ? page.past : page.clients), past ? 5 : only ? 30 : 10);
+  const open = (x: ClientView) => go(x.pay ? { k: "client", id: x.id } : { k: "pay", ids: [x.id], n: 0 });
   return (
-    <Card className={`table${left ? " cut" : ""}`}>
-      <table className="mo-table">
-        <colgroup>
-          {[24, 11, 17, 17, 14, 17].map((w, i) => (
-            <col key={i} style={{ width: `${w}%` }} />
+    <table className="mo-table" data-past={past || undefined}>
+      <colgroup>
+        {[24, 11, 17, 17, 14, 17].map((w, i) => (
+          <col key={i} style={{ width: `${w}%` }} />
+        ))}
+      </colgroup>
+      <thead>
+        <tr>
+          {["Client", "Type", ...(past ? ["Paid you", "Last day", ""] : ["Pays you", "Committed to", "Opt-out date"]), past ? "" : "Next move"].map((t, i) => (
+            <th key={i} scope="col">
+              {t}
+            </th>
           ))}
-        </colgroup>
-        <thead>
-          <tr>
-            {["Client", "Type", "Pays you", "Committed to", "Opt-out date", "Next move"].map((t) => (
-              <th key={t} scope="col">
-                {t}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((x) => (
-            <tr key={x.id} className={x.over ? "over" : undefined} data-client={x.id}>
-              <th scope="row">
-                <button type="button" className="who" title={x.face.name} onClick={() => go(x.pay ? { k: "client", id: x.id } : { k: "pay", ids: [x.id], n: 0 })}>
-                  <Logo f={x.face} s={26} />
-                  <span>{x.face.name}</span>
+        </tr>
+      </thead>
+      <tbody>
+        {shown.map((x) => (
+          <tr key={x.id} data-client={x.id}>
+            <th scope="row">
+              <button type="button" className="who" title={x.face.name} onClick={() => open(x)}>
+                <Logo f={x.face} s={26} />
+                <span>{x.face.name}</span>
+              </button>
+            </th>
+            <td>{x.pay ? x.type : ""}</td>
+            <td>{x.pays}</td>
+            <td>{past ? lastWords(x) : x.pay ? (x.committedTo?.words ?? "None") : ""}</td>
+            <td>{past ? "" : x.pay ? (x.optOut?.words ?? "None") : ""}</td>
+            <td>
+              {past ? (
+                <button type="button" className="mo-link" aria-label={`Something changed with ${x.face.name}`} onClick={() => go({ k: "client", id: x.id, changed: true })}>
+                  Something changed
                 </button>
-              </th>
-              <td>{x.pay ? x.type : ""}</td>
-              <td>{x.pays}</td>
-              {x.over ? (
-                <td colSpan={2}>{x.line}</td>
-              ) : (
-                <>
-                  <td>{x.pay ? (x.committedTo?.words ?? "None") : ""}</td>
-                  <td>{x.pay ? (x.optOut?.words ?? "None") : ""}</td>
-                </>
-              )}
-              <td>
-                {!x.pay ? (
-                  <button type="button" className="mo-link" onClick={() => go({ k: "pay", ids: [x.id], n: 0 })}>
-                    Add pay
-                  </button>
-                ) : x.next ? (
-                  <button type="button" className="mo-link" onClick={() => press({ id: "", client: x.id, deal: null, face: x.face }, x.next!)}>
-                    {x.next.label}
-                  </button>
-                ) : null}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              ) : !x.pay ? (
+                <button type="button" className="mo-link" onClick={() => open(x)}>
+                  Add pay
+                </button>
+              ) : x.next ? (
+                <button type="button" className="mo-link" onClick={() => press({ id: "", client: x.id, deal: null, face: x.face }, x.next!)}>
+                  {x.next.label}
+                </button>
+              ) : null}
+            </td>
+          </tr>
+        ))}
+      </tbody>
       {left > 0 && (
-        <B full onClick={more}>
-          Show all {left}
-        </B>
+        <tfoot>
+          <tr>
+            <td colSpan={6}>
+              <B full onClick={more}>
+                Show all {left}
+              </B>
+            </td>
+          </tr>
+        </tfoot>
       )}
-    </Card>
+    </table>
   );
 }
+/** "Last day Feb 13", "Ended Nov 30": the day alone, under its own column. */
+const lastWords = (x: ClientView) => x.line.replace(/^.*?(?=[A-Z][a-z]{2} \d)/, "");
 
 function Computer() {
   const { page, go, toBoard, press } = useMo();
-  const first = useFirst();
-  const legend = useLegend(first);
-  const once = useOnce();
-  const live = first.length > 0;
+  const live = useLive();
   const none = !page.clients.length;
-  const ask = live && !page.sky && page.goal.cents === null;
-  const beside = page.moves.slice(0, 2);
-  // Two cards stand beside the chart: the moves, then what is still missing.
-  const cards = [
-    ...beside.map((m) => <MoveCard key={m.id} m={m} />),
-    ...(none ? [<FirstClient key="first" />] : []),
-    ...(ask ? [<GoalCard key="goal" />] : []),
-  ].slice(0, live ? 2 : 3);
-  const said = cards.some((c) => c.key === "goal");
+  // Two cards stand beside the chart: the moves, or what is still missing.
+  const cards = [...page.moves.slice(0, 2).map((m) => <MoveCard key={m.id} m={m} />), ...(none ? [<FirstClient key="first" />] : [])].slice(0, live ? 2 : 3);
   // The table says each client's own next move, so only what isn't in it is said again.
   const rest = page.moves.slice(2).filter((m) => !m.client || !page.clients.slice(0, 10).some((x) => x.id === m.client && x.next));
   return (
@@ -448,29 +413,7 @@ function Computer() {
         </div>
       )}
       <div className={live ? `mo-two${cards.length ? "" : " one"}` : `mo-many${cards.length === 1 ? " one" : ""}`}>
-        {!live ? null : page.sky ? (
-          <SkyCard h={150} />
-        ) : (
-          <Card className="chart">
-            <div className="mo-headrow">
-              <h2 className="mo-h2">Your next {first.length} months</h2>
-              <button type="button" className="mo-link" onClick={() => go({ k: "year" })}>
-                See 12 months <span aria-hidden="true">›</span>
-              </button>
-            </div>
-            <div className="mo-pic">
-              <div>
-                <Bars months={first} h={228} label={`Next ${first.length} months`} onceWords={once} goalWords={goalShort(first)} legend={legend} />
-              </div>
-              <dl>
-                <dt className="c">Committed</dt>
-                <dd>{usd(first.reduce((n, m) => n + m.committed, 0))}</dd>
-                <dt>Best case</dt>
-                <dd>{usd(first.reduce((n, m) => n + m.best, 0))}</dd>
-              </dl>
-            </div>
-          </Card>
-        )}
+        {live && <SkyCard h={150} />}
         {!live ? cards : cards.length > 0 && <div className={`mo-stk${cards.length === 1 ? " one" : ""}`}>{cards}</div>}
       </div>
       {rest.map((m) => (
@@ -484,8 +427,17 @@ function Computer() {
         </Quiet>
       )}
       <Asks />
-      {ask && !said && <GoalLine />}
-      {!none && <Table />}
+      {!none && (
+        <Card className="table">
+          <Table />
+        </Card>
+      )}
+      {page.past.length > 0 && (
+        <Card className="table">
+          <h2 className="mo-h2">Past clients</h2>
+          <Table past />
+        </Card>
+      )}
     </>
   );
 }
@@ -512,6 +464,48 @@ export function Moves() {
         <B full onClick={more}>
           Show all {left}
         </B>
+      )}
+    </>
+  );
+}
+
+/** "See them" on a card about several clients: one line each, the soonest day first. A tap opens the client. */
+export function Outs({ id }: { id: string }) {
+  const { page, wide, back, backTo } = useMo();
+  const m = [...page.moves, ...(page.more?.moves ?? [])].find((x) => x.id === id);
+  const list = (m?.clients ?? []).flatMap((c) => {
+    const x = page.clients.find((y) => y.id === c.id);
+    return x ? [{ x, until: c.until }] : [];
+  });
+  const { shown, left, more } = useAll(list, 30);
+  // Answered from this list until fewer than four are left: each has its own card on Money again.
+  useEffect(() => {
+    if (!m) back();
+  }, [m]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!m) return null;
+  return (
+    <>
+      <Back to={backTo} onClick={back} />
+      <h1 className="mo-h1" tabIndex={-1}>
+        {m.title}
+      </h1>
+      {wide ? (
+        <Card className="table">
+          <Table only={list.map((c) => c.x)} />
+        </Card>
+      ) : (
+        <Card>
+          <ul className="mo-list">
+            {shown.map((c) => (
+              <ClientRow key={c.x.id} x={c.x} line={c.until} />
+            ))}
+          </ul>
+          {left > 0 && (
+            <B full onClick={more}>
+              Show all {left}
+            </B>
+          )}
+        </Card>
       )}
     </>
   );

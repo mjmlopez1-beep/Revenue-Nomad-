@@ -8,12 +8,13 @@ import { useMemo, useState } from "react";
 import { plusDays } from "@/lib/money";
 import { renewalPlan } from "@/lib/moneyPlan";
 import type { MoneyOp, PlanChoice, RenewalPlan, TermInput } from "@/lib/moneyTypes";
-import { ASK, BUTTON, CLIENT, FORM, FORM_MORE, GOAL, MOVE, PICK, SAY, dayFull, monthWord } from "@/lib/moneyWords";
+import { ASK, BUTTON, CLIENT, FORM, FORM_MORE, GOAL, PICK, SAY, dayFull, monthWord } from "@/lib/moneyWords";
 import { copyText } from "../../../hooks";
 import { useToast } from "../../../../ui/shared";
 import { Beside } from "./Beside";
 import { usd } from "./chart";
 import { Who } from "./Client";
+import { Acts, MoveCard } from "./Home";
 import { Squares } from "./Months";
 import { useMo } from "./nav";
 import { B, Back, Card, Choices, Dollars, Fact, Lab, Logo, MonthBox, Num, Pair, dollars, monthWords, useTop } from "./parts";
@@ -187,7 +188,7 @@ export function Goal() {
       </h1>
       <Dollars label={GOAL.ask} big value={amount} onChange={(t) => (setAmount(t), setSay(null))} placeholder="$20,000" error={say?.field === "steps" || say?.field === "from" ? null : say?.say} />
       {g.ideas.length > 0 && <Choices label="Round amounts" items={g.ideas.slice(0, 3).map((i) => ({ k: i.cents, label: i.words }))} on={n === null ? undefined : n * 100} set={(c) => (setAmount(usd(c)), setSay(null))} cols={3} />}
-      <Choices q={GOAL.when} cols={3} items={[...starts.map((s) => ({ k: s.month, label: s.words })), { k: "own", label: own ? monthWord(from, page.today) : GOAL.other }]} on={own ? "own" : from} set={(k) => setFrom(k === "own" ? (g.starts[2]?.month ?? now) : k)} />
+      <Choices q={GOAL.when} cols={3} items={[...starts.map((s) => ({ k: s.month, label: s.words })), { k: "own", label: own ? monthWord(from, page.today) : PICK.other }]} on={own ? "own" : from} set={(k) => setFrom(k === "own" ? (g.starts[2]?.month ?? now) : k)} />
       {own && <MonthBox label="Starting month" from={now} near={page.today} value={from} onChange={setFrom} />}
       <Card>
         <Pair label={GOAL.today} value={usd(g.committed)} />
@@ -331,63 +332,54 @@ export function Won({ deal: id }: { deal: string }) {
 
 /* ---------- "Larkfield Energy moved to March." ---------- */
 
+/** A deal whose month passed, by itself: where it stood and where it stands now, and its answers (page.late has them). */
 export function Moved({ deal: id }: { deal: string }) {
-  const { page, tabs, press } = useMo();
+  const { page, tabs } = useMo();
   const { deal, src } = useDeal(id);
-  if (!deal || !src) return <>{tabs}</>;
+  const m = page.late.find((x) => x.deal === id);
+  if (!m || !deal || !src) return <>{tabs}</>;
   const cells = (from: string) =>
-    page.months.map((m) => {
-      const k = (Number(m.month.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(m.month.slice(5, 7)) - Number(from.slice(5, 7));
+    page.months.map((x) => {
+      const k = (Number(x.month.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(x.month.slice(5, 7)) - Number(from.slice(5, 7));
       return { committed: 0, once: 0, forecast: k >= 0 && k < (deal.once ? 1 : (src.months ?? Infinity)) ? deal.cents : 0 };
     });
   const [was, now] = [monthWords(src.start.slice(0, 7), page.today), monthWords(deal.start.slice(0, 7), page.today)];
-  const m = { id: "", client: null, deal: id, face: deal.face };
   return (
     <div className="mo-narrow">
       {tabs}
       <h1 className="mo-h1" tabIndex={-1}>
-        {MOVE.moved(deal.face.name, deal.start, page.today)}
+        {m.title}
       </h1>
       <Card>
         <div className="mo-row">
           <Logo f={deal.face} />
           <div>
-            <Lab hot>{MOVE.notSigned(src.start, page.today)}</Lab>
+            <Lab hot={m.hot}>{m.label}</Lab>
           </div>
         </div>
-        <p className="mo-over" style={{ marginTop: 16 }}>
-          Before
-        </p>
-        <Squares row={{ kind: "deal", cells: cells(src.start) }} months={page.months} line={`Before: from ${was}`} letters={false} faint />
-        <p className="mo-over" style={{ marginTop: 12 }}>
-          Now
-        </p>
-        <Squares row={{ kind: "deal", cells: cells(deal.start) }} months={page.months} line={`Now: from ${now}`} />
-        <div className="mo-gapped">
-          <Pair label="Still in your forecast" value={`${deal.amount}${deal.once ? " once" : " a month"}`} />
-        </div>
-        <div className="mo-acts four">
-          <B go onClick={() => press(m, { label: "", act: "signed" })}>
-            {BUTTON.signed}
-          </B>
-          <B onClick={() => press(m, { label: "", act: "followUp" })}>{BUTTON.followUp}</B>
-          <B onClick={() => press(m, { label: "", act: "month" })}>{BUTTON.month}</B>
-          <B onClick={() => press(m, { label: "", act: "lost" })}>{BUTTON.lost}</B>
-        </div>
+        {deal.out ? (
+          <p className="mo-line">{m.line}</p>
+        ) : (
+          <>
+            <p className="mo-over">Before</p>
+            <Squares row={{ kind: "deal", cells: cells(src.start) }} months={page.months} line={`Before: from ${was}`} letters={false} faint />
+            <p className="mo-over">Now</p>
+            <Squares row={{ kind: "deal", cells: cells(deal.start) }} months={page.months} line={`Now: from ${now}`} />
+            <div className="mo-gapped">
+              <Pair label="Still in your forecast" value={`${deal.amount}${deal.once ? " once" : " a month"}`} />
+            </div>
+          </>
+        )}
+        <Acts m={m} />
       </Card>
     </div>
   );
 }
 
-/** "Go one by one": each deal whose month passed, with its own four answers. */
+/** "Go one by one": each deal whose month passed, with its own answers. One that was answered leaves the page. */
 export function Each({ ids }: { ids: string[] }) {
-  const { page, back, backTo, press } = useMo();
-  const list = ids.flatMap((id) => {
-    const src = page.source.deals.find((d) => d.id === id);
-    const d = [...page.proposals.deals, ...(page.leftOut?.deals ?? [])].find((x) => x.id === id);
-    // One that was answered (signed, or moved to a month ahead) leaves the page.
-    return d && src && src.start.slice(0, 7) < page.today.slice(0, 7) ? [{ d, src }] : [];
-  });
+  const { page, back, backTo } = useMo();
+  const list = page.late.filter((m) => m.deal && ids.includes(m.deal));
   return (
     <>
       <Back to={backTo} onClick={back} />
@@ -395,29 +387,9 @@ export function Each({ ids }: { ids: string[] }) {
         {list.length ? `${list.length === 1 ? "1 deal needs" : `${list.length} deals need`} an answer.` : "Every deal has an answer."}
       </h1>
       <div className="mo-many">
-        {list.map(({ d, src }) => {
-          const m = { id: "", client: null, deal: d.id, face: d.face };
-          return (
-            <section key={d.id} className="mo-card mo-move" data-deal={d.id}>
-              <div className="mo-row">
-                <Logo f={d.face} />
-                <div>
-                  <Lab hot>{MOVE.notSigned(src.start, page.today)}</Lab>
-                </div>
-              </div>
-              <h2 className="mo-h2">{MOVE.moved(d.face.name, d.start, page.today)}</h2>
-              <p className="mo-line">{MOVE.runs(d.cents, d.once, d.start, src.months, page.today)}</p>
-              <div className="mo-acts four">
-                <B go onClick={() => press(m, { label: "", act: "signed" })}>
-                  {BUTTON.signed}
-                </B>
-                <B onClick={() => press(m, { label: "", act: "followUp" })}>{BUTTON.followUp}</B>
-                <B onClick={() => press(m, { label: "", act: "month" })}>{BUTTON.month}</B>
-                <B onClick={() => press(m, { label: "", act: "lost" })}>{BUTTON.lost}</B>
-              </div>
-            </section>
-          );
-        })}
+        {list.map((m) => (
+          <MoveCard key={m.id} m={m} />
+        ))}
       </div>
       {!list.length && (
         <B full onClick={back}>

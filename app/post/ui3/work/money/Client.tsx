@@ -1,17 +1,18 @@
 "use client";
 
 /**
- * One client: their year, the days that matter, the next thing to do, and "Something changed", which asks one question and keeps
- * it with one save: they are leaving, they renewed, there is a new price, or the work is on pause. A detail typed wrong is fixed
- * in the same sheet, and that is also where a client comes off the list.
+ * One client, on the list or gone: their year, the days that matter, the next thing to do, and "Something changed", which asks
+ * one question and keeps it with one save: they are leaving, they renewed, there is a new price, or the work is on pause. What
+ * was said can be changed again the same way, on any day. A detail typed wrong is fixed in the same sheet, and that is also
+ * where a client comes off the list.
  */
 import { useState, type ReactNode } from "react";
-import type { ClientView, MoneyOp, MonthView } from "@/lib/moneyTypes";
-import { ASK, CLIENT, PICK, own as whose, said } from "@/lib/moneyWords";
-import { usd, usdShort } from "./chart";
-import { Bars, Legend, Strip } from "./Months";
+import type { ClientView, MoneyOp } from "@/lib/moneyTypes";
+import { ASK, PICK, own as whose, said } from "@/lib/moneyWords";
+import { usd } from "./chart";
+import { Strip } from "./Months";
 import { useMo } from "./nav";
-import { B, Back, Card, Choices, DayChoice, Dollars, Logo, Low, MonthBox, MonthCell, Num, Pair, dayWords, dollars, monthWords, nextMonths } from "./parts";
+import { B, Back, Card, Choices, DayCell, DayChoice, Dollars, Logo, Low, MonthBox, MonthCell, Num, Pair, dayWords, dollars, monthWords, nextMonths } from "./parts";
 import { refusal, whatIf } from "./store";
 
 /** The logo, the name and one line, over a client's own screens. */
@@ -27,6 +28,7 @@ export const Who = ({ x }: { x: Pick<ClientView, "face" | "sub"> }) => (
 
 const ICONS = {
   leaving: "M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M10 8l-4 4 4 4M6 12h9",
+  staying: "M4 12.500l5 5L20 6.500",
   renewed: "M20 11a8 8 0 0 0-14.5-4L3 9.5M4 13a8 8 0 0 0 14.5 4L21 14.500M3 4.500v5h5M21 19.500v-5h-5",
   price: "M12 3v18M16.500 7.500C16 6 14.300 5 12 5 9.500 5 7.500 6.200 7.500 8.300c0 4.700 9.300 2.300 9.300 7.200 0 2.200-2.100 3.500-4.800 3.500-2.600 0-4.400-1.100-4.900-2.900",
   pause: "M9 5v14M15 5v14",
@@ -51,7 +53,7 @@ function After({ op, label, before, of = "best" }: { op: MoneyOp | null; label: 
   );
 }
 /** The end of every question here: one save. Refused by the rules, it says why and stays open. */
-function Save({ op, children, onDone }: { op: MoneyOp | null; children: ReactNode; onDone: () => void }) {
+function Save({ op, same, children, onDone }: { op: MoneyOp | null; /** It is on file like this already: closed, and nothing is sent. */ same?: boolean; children: ReactNode; onDone: () => void }) {
   const { act } = useMo();
   const [say, setSay] = useState<string | null>(null);
   return (
@@ -67,6 +69,7 @@ function Save({ op, children, onDone }: { op: MoneyOp | null; children: ReactNod
         disabled={!op}
         onClick={() => {
           if (!op) return;
+          if (same) return onDone();
           const no = refusal(op);
           if (no) return setSay(no.say);
           onDone();
@@ -79,32 +82,62 @@ function Save({ op, children, onDone }: { op: MoneyOp | null; children: ReactNod
   );
 }
 
-/** "When is Norwood Dental's last day?" */
-export function LeavingSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
+/**
+ * "When is Norwood Dental's last day?" The days that are ready to tap, then any day at all, one long past too. Under them, what
+ * that day does to the year: Best case, and Committed beside it when one of the days changes that as well.
+ */
+function LeavingSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
   const { page } = useMo();
-  const [day, setDay] = useState<string>(x.earliest.day);
-  const own = day !== x.earliest.day;
-  const op: MoneyOp = { op: "leaving", client: x.id, day };
+  const had = x.leaving?.day ?? null;
+  const [day, setDay] = useState<string>(had ?? x.lastDays[0]?.day ?? page.today);
+  const own = !x.lastDays.some((d) => d.day === day);
+  const opOf = (d: string): MoneyOp => ({ op: "leaving", client: x.id, day: d });
+  const then = whatIf(opOf(day));
+  const sure = [...x.lastDays.map((d) => d.day), day].some((d) => whatIf(opOf(d))?.sum.committed !== page.sum.committed);
   return (
     <Low title={ASK.lastDay(x.face.name)} onClose={onClose}>
-      <DayChoice
-        label={`${whose(x.face.name)} last day`}
-        first="other"
-        day={own ? day : null}
-        on={own ? "day" : "other"}
-        onDay={setDay}
-        near={page.today}
-        empty="Pick a day"
-        other={
-          <>
-            {x.earliest.words}
-            <small>{CLIENT.earliest}</small>
-          </>
-        }
-        onOther={() => setDay(x.earliest.day)}
-      />
-      <After op={op} label={ASK.bestAfter} />
-      <Save op={op} onDone={onClose}>
+      <div className="mo-opts" role="group" aria-label={`${whose(x.face.name)} last day`}>
+        {x.lastDays.map((d) => (
+          <button key={d.day} type="button" className="mo-opt" data-last={d.day} aria-pressed={d.day === day} onClick={() => setDay(d.day)}>
+            <span>
+              {d.words}
+              <small>{d.why}</small>
+            </span>
+          </button>
+        ))}
+        <div className="mo-ch c1">
+          <DayCell label="Another last day" day={own ? day : null} on={own} onDay={setDay} near={page.today} empty="Pick a day" />
+        </div>
+      </div>
+      {then && !sure && (
+        <Card className="tight">
+          <Pair label={ASK.bestNow} value={usd(page.sum.best)} />
+          <Pair label={ASK.bestAfter} value={usd(then.sum.best)} />
+        </Card>
+      )}
+      {then && sure && (
+        <Card className="tight">
+          <table className="mo-ba">
+            <thead>
+              <tr>
+                <td />
+                <th scope="col">Now</th>
+                <th scope="col">{ASK.bestAfter}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(["committed", "best"] as const).map((k) => (
+                <tr key={k}>
+                  <th scope="row">{k === "best" ? "Best case" : "Committed"}</th>
+                  <td>{usd(page.sum[k])}</td>
+                  <td>{usd(then.sum[k])}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
+      <Save op={opOf(day)} same={day === had} onDone={onClose}>
         {ASK.saveLastDay}
       </Save>
     </Low>
@@ -216,12 +249,18 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
         </B>
       </Low>
     );
-  const tiles: { k: Part; n: keyof typeof ICONS; t: string; go?: () => void }[] = [
-    x.leaving ? { k: "leaving", n: "renewed", t: "They are staying", go: () => (onClose(), void act({ op: "leaving", client: x.id, day: null })) } : { k: "leaving", n: "leaving", t: "They are leaving" },
-    { k: "renewed", n: "renewed", t: "They renewed" },
+  type Tile = { k: Part; n: keyof typeof ICONS; t: string; go?: () => void };
+  const say = (op: MoneyOp) => () => (onClose(), void act(op));
+  const leave: Tile = { k: "leaving", n: "leaving", t: x.leaving || x.over ? "Change the last day" : "They are leaving" };
+  const stay: Tile = { k: "ask", n: "staying", t: "They are staying", go: say({ op: "leaving", client: x.id, day: null }) };
+  const renewed: Tile = { k: "renewed", n: "renewed", t: "They renewed" };
+  const rest: Tile[] = [
+    renewed,
     { k: "price", n: "price", t: "New price" },
-    x.paused ? { k: "pause", n: "renewed", t: "Work is back on", go: () => (onClose(), void act({ op: "pause", client: x.id, from: null })) } : { k: "pause", n: "pause", t: "On pause" },
+    x.paused ? { k: "pause", n: "renewed", t: "Work is back on", go: say({ op: "pause", client: x.id, from: null }) } : { k: "pause", n: "pause", t: "On pause" },
   ];
+  // What was said last comes first, so it can be changed again. Someone who is gone has no price to change and no pause.
+  const tiles: Tile[] = x.leaving ? [leave, stay, ...(x.over ? [] : rest.slice(1))] : x.over ? [renewed, leave] : [leave, ...rest];
   const more: { t: string; go: () => void }[] = [
     ...live.map((t, i) => ({ t: live.length > 1 ? `Fix agreement ${i + 1}` : "Fix a detail", go: () => (onClose(), go({ k: "terms", id: x.id, term: t.id })) })),
     { t: "Add another agreement", go: () => (onClose(), go({ k: "terms", id: x.id, term: null })) },
@@ -231,7 +270,7 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
     <Low title={ASK.changed(x.face.name)} onClose={onClose}>
       <div className="mo-tiles4">
         {tiles.map((t) => (
-          <button key={t.k} type="button" data-changed={t.k} onClick={t.go ?? (() => setPart(t.k))}>
+          <button key={t.t} type="button" data-changed={t.t} onClick={t.go ?? (() => setPart(t.k))}>
             <Ic n={t.n} />
             {t.t}
           </button>
@@ -250,47 +289,17 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
   );
 }
 
-/** The quarters of one client's year, under its bars: "$25.5k Q1". */
-function ClientQuarters({ sums }: { sums: number[] }) {
-  const { page } = useMo();
-  const q = page.quarters.filter((x) => x.whole);
-  if (!q.length) return null;
-  const at = (m: string) => page.months.findIndex((x) => x.month === m);
-  return (
-    <div className="mo-vq" style={{ gridTemplateColumns: "repeat(12, minmax(0, 1fr))" }}>
-      {q.map((x) => (
-        <span key={x.quarter} style={{ gridColumn: `${at(x.from) + 1} / ${at(x.to) + 2}` }}>
-          {usdShort(sums.slice(at(x.from), at(x.to) + 1).reduce((n, v) => n + v, 0))}
-          <small>{x.label}</small>
-        </span>
-      ))}
-    </div>
-  );
-}
-
-export function ClientPage({ id }: { id: string }) {
+export function ClientPage({ id, changed: open }: { id: string; changed?: boolean }) {
   const { page, wide, back, backTo, press } = useMo();
-  const [changed, setChanged] = useState(false);
-  const x = page.clients.find((c) => c.id === id);
+  const [changed, setChanged] = useState(!!open);
+  const x = [...page.clients, ...page.past].find((c) => c.id === id);
   const row = page.rows.find((r) => r.id === id);
   if (!x) return <Back to={backTo} onClick={back} />;
-  const months: MonthView[] = page.months.map((m, i) => {
-    const c = row?.cells[i] ?? { committed: 0, forecast: 0, once: 0 };
-    return { ...m, committed: c.committed, renewals: c.forecast, pipeline: 0, best: c.committed + c.forecast, once: c.once, onceMaybe: 0, goal: null, over: null };
-  });
-  const paid = months.some((m) => m.best > 0);
-  const year =
-    row && (page.sky || !paid) ? (
-      <Card className="chart">
-        <Strip row={row} months={page.months} marks={row.marks} h={46} line={row.words} axis once={page.sky ? "o" : "c"} />
-      </Card>
-    ) : row ? (
-      <Card className="chart">
-        <Bars months={months} h={wide ? 190 : 118} label={`${x.face.name}, next 12 months`} letters={!wide} labels={false} />
-        <ClientQuarters sums={months.map((m) => m.best)} />
-        <Legend items={[...(months.some((m) => m.committed) ? [{ tone: "c" as const, t: "Committed" }] : []), ...(months.some((m) => m.renewals) ? [{ tone: "r" as const, t: "Forecast: client stays" }] : [])]} />
-      </Card>
-    ) : null;
+  const year = row ? (
+    <Card className="chart">
+      <Strip row={row} months={page.months} marks={row.marks} h={46} line={row.words} axis />
+    </Card>
+  ) : null;
   const facts = (
     <>
       {x.facts.length > 0 && (
