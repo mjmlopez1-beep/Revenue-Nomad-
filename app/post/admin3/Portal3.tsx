@@ -62,7 +62,7 @@ export const Head = ({ title, line }: { title: string; line?: string }) => (
 );
 export const What = ({ children }: { children: ReactNode }) => (
   <details className="a3-what">
-    <summary>What counts</summary>
+    <summary>How this works</summary>
     <p>{children}</p>
   </details>
 );
@@ -556,7 +556,6 @@ function PersonP({ id, now, steps, by }: { id: string; now: number; steps: boole
             ) : null}
             {p.open ? null : <What>{`${f}'s apps, connections, time in Merlin, pipeline, network and notes stay out of this list until Merlin may record their steps.`}</What>}
           </article>
-          <UsesCard visits={visits.list} now={now} />
         </div>
         <div className="a3-stack">
           <article className="a3-card a3-facts">
@@ -569,9 +568,14 @@ function PersonP({ id, now, steps, by }: { id: string; now: number; steps: boole
           </article>
           <TimeCard time={visits.time} />
           <StuckCard id={p.id} visits={visits.list} now={now} />
-          <AppsCard apps={p.apps} />
         </div>
       </section>
+      {p.apps ? (
+        <section className="a3-c2">
+          <UsesCard visits={visits.list} now={now} />
+          <AppsCard apps={p.apps} />
+        </section>
+      ) : null}
       <section className="a3-c2">
         <LinksCard p={p} by={by} now={now} />
         <InvitedCard p={p} by={by} now={now} />

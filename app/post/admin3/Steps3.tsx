@@ -139,12 +139,12 @@ export function UsesCard({ visits, now }: { visits: Visit[] | null; now: number 
   const used = uses.filter((u) => u.used).length;
   const last = (iso: string) => `last ${dayName(iso, now).replace(/^(Today|Yesterday)$/, (w) => w.toLowerCase())}`;
   const row = (u: (typeof uses)[number]) => (
-    <Line key={u.key} icon={u.icon as IconName} title={u.title} sub={`${[u.used ? `Used in ${visitsN(u.used)}` : "", u.opened ? `${u.used ? "opened" : "Only opened,"} in ${visitsN(u.opened)}` : ""].filter(Boolean).join(", ")}, ${last(u.last)}`} />
+    <Line key={u.key} icon={u.icon as IconName} title={u.title} sub={`${[u.used ? `Used in ${visitsN(u.used)}` : "", u.opened ? u.used ? `opened in ${u.opened}` : `Only opened, in ${visitsN(u.opened)}` : ""].filter(Boolean).join(", ")}, ${last(u.last)}`} />
   );
   return (
     <article className="a3-card" data-a3-uses>
       <Tab tone="moss">What they use</Tab>
-      <h2>{used ? `Used ${plural(used, "part")} of Merlin, opened ${uses.filter((u) => u.opened).length}.` : `Opened ${plural(uses.length, "part")} of Merlin, used none yet.`}</h2>
+      <h2>{used ? `Used ${plural(used, "part")} of Merlin.` : `Opened ${plural(uses.length, "part")} of Merlin, used none yet.`}</h2>
       <ul className="a3-list">{uses.slice(0, 6).map(row)}</ul>
       {uses.length > 6 ? (
         <details className="a3-what">
@@ -287,7 +287,7 @@ export function ProductPage({ by, product: d, set, now, who }: { by: Map<string,
     if (!b) return <Head title="That number is gone." />;
     return (
       <>
-        <Head title={`${b.title}.`} line={d.since ? `Since ${day(d.since)}.` : undefined} />
+        <Head title={`${b.title}.`} line={who[0] !== "time" && d.since ? `Since ${day(d.since)}.` : undefined} />
         <div className="a3-card a3-pad0">
           <div className="a3-cnt">
             <b className="a3-big">{list.length}</b>
@@ -365,7 +365,7 @@ export function ProductPage({ by, product: d, set, now, who }: { by: Map<string,
           <h2>{headline(d.time, "Everyone together: ") ?? "Visits this month were too short to tell."}</h2>
           <ul className="a3-list">
             <Line title="Today" sub={spent(d.time.today)} />
-            <Line href={d.time.who.length ? "#/f/time/week" : undefined} title="This week" sub={spent(d.time.week)} n={d.time.who.length || undefined} />
+            <Line href={d.time.who.length ? "#/f/time/week" : undefined} title="This week" sub={`${spent(d.time.week)}${d.time.who.length ? `, ${plural(d.time.who.length, "person", "people")}` : ""}`} />
             <Line title="This month" sub={spent(d.time.month)} />
           </ul>
           <What>{COUNTS}</What>
