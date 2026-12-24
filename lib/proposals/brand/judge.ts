@@ -72,7 +72,7 @@ const colored = (l: Drawn) => l.colors.some(([c, s]) => s >= 0.015 && strong(c))
  */
 const worth = (l: FoundLogo, lost: boolean) => {
   const t = logoTrust(l, lost);
-  return t * 100 + (l.home && t >= SURE_AT ? 22 : 0) + (l.letters ? 8 : 0) + (colored(l) ? 6 : 0) + (grounds(l).onLight ? 4 : 0) + (l.box && lum(l.box) < 0.9 ? -4 : 0) + (l.header ? 3 : 0) + (l.h >= 40 ? 1 : 0) - Math.min(3, l.order / 400);
+  return t * 100 + (l.home && t >= SURE_AT ? 22 : 0) + (l.letters ? 8 : 0) + (l.named ? 7 : 0) + (colored(l) ? 6 : 0) + (grounds(l).onLight ? 4 : 0) + (l.box && lum(l.box) < 0.9 ? -4 : 0) + (l.header ? 3 : 0) + (l.h >= 40 ? 1 : 0) - Math.min(3, l.order / 400);
 };
 /** Do two drawings look the same (one logo saved twice)? */
 const twins = (a: Drawn, b: Drawn) => a.src === b.src || (Math.abs(a.w / a.h - b.w / b.h) < 0.06 * (a.w / a.h) && a.letters === b.letters && a.colors.length > 0 && b.colors.length > 0 && apart(a.colors[0][0], b.colors[0][0]) < 6 && Math.abs(a.colors[0][1] - b.colors[0][1]) < 0.08);
@@ -116,30 +116,33 @@ function weigh(f: Facts, logo: FoundLogo | null): { cands: Cand[]; many: boolean
     hex: string;
     from: BrandColor["from"];
     as?: Ui["as"];
+    /** How often the page uses it. */
+    n?: number;
   }
   const families: { list: Shade[]; as: Set<Ui["as"]> }[] = [];
   const nearest = (hex: string) => families.map((x) => ({ x, d: Math.min(...x.list.map((y) => far(y.hex, hex))) })).sort((a, b) => a.d - b.d)[0];
-  const add = (hex: string, from: BrandColor["from"], as?: Ui["as"]) => {
+  const add = (hex: string, from: BrandColor["from"], as?: Ui["as"], n?: number) => {
     const near = nearest(hex);
     if (near && near.d < SAME) {
-      if (near.x.list.length < 10 && !near.x.list.some((y) => y.hex === hex && y.from === from)) near.x.list.push({ hex, from, as });
+      if (near.x.list.length < 10 && !near.x.list.some((y) => y.hex === hex && y.from === from)) near.x.list.push({ hex, from, as, n });
       if (as) near.x.as.add(as);
-    } else families.push({ list: [{ hex, from, as }], as: new Set(as ? [as] : []) });
+    } else families.push({ list: [{ hex, from, as, n }], as: new Set(as ? [as] : []) });
   };
-  for (const c of page?.colors ?? []) if (strong(c.hex) || logoColors.some(([x]) => !strong(x) && apart(x, c.hex) < 10)) add(c.hex, c.as === "button" ? "button" : c.as === "part" ? "page" : "site", c.as);
+  for (const c of page?.colors ?? []) if (strong(c.hex) || logoColors.some(([x]) => !strong(x) && apart(x, c.hex) < 10)) add(c.hex, c.as === "button" ? "button" : c.as === "part" ? "page" : "site", c.as, c.n);
   for (const [c] of logoColors) add(c, "logo");
   for (const [c] of iconColors) add(c, "icon");
   for (const [c, s] of f.screen ?? []) if (strong(c) && s >= SHARE_AT) add(c, "page");
   // A button painted in a duller shade of a color the logo or the icon has: the painted one is how the site shows it.
-  for (const c of page?.colors ?? []) if ((c.as === "button" || c.as === "primary") && !strong(c.hex) && chroma(c.hex) >= 0.1 && (nearest(c.hex)?.d ?? 99) < SAME * 1.2) nearest(c.hex).x.list.push({ hex: c.hex, from: "button", as: c.as }), nearest(c.hex).x.as.add(c.as);
-  /** Which shade stands for the color when no picture of the page says: a button's, the style sheet's, the logo's, the icon's. */
-  const stands = (y: Shade) => (isStock(y.hex) ? 9 : 0) + (y.as === "button" ? 0 : y.as === "primary" ? 1 : y.from === "logo" ? 2 : y.from === "icon" ? 3 : 4);
+  for (const c of page?.colors ?? []) if ((c.as === "button" || c.as === "primary") && !strong(c.hex) && chroma(c.hex) >= 0.1 && (nearest(c.hex)?.d ?? 99) < SAME * 1.2) nearest(c.hex).x.list.push({ hex: c.hex, from: "button", as: c.as, n: c.n }), nearest(c.hex).x.as.add(c.as);
+  /** Which shade stands for the color when no picture of the page says: a button's, the style sheet's, the logo's, the icon's. A button's shade used far less than another is its hover or a one-off. */
+  const stands = (y: Shade, most: number) => (isStock(y.hex) ? 9 : 0) + (y.as === "button" ? ((y.n ?? most) * 3 < most ? 1.5 : 0) : y.as === "primary" ? 1 : y.from === "logo" ? 2 : y.from === "icon" ? 3 : 4);
   const kinds = (list: [string, number][]) => list.reduce((n: string[], [c, s]) => (s >= 0.06 && !n.some((x) => apart(x, c) < 25) ? [...n, c] : n), []).length;
   const many = kinds(logoColors) >= MANY || (!logoColors.length && kinds(iconColors) >= MANY);
   const words = page?.text ?? null;
   const cands = families
     .map(({ list, as }): Cand => {
-      const hexes = [...new Set([...list].sort((a, b) => stands(a) - stands(b)).map((y) => y.hex))];
+      const most = Math.max(0, ...list.map((y) => y.n ?? 0));
+      const hexes = [...new Set([...list].sort((a, b) => stands(a, most) - stands(b, most)).map((y) => y.hex))];
       const from = list[0].from;
       const partOf = (list: [string, number][]) => list.reduce((n, [c, s]) => n + (hexes.some((h) => far(c, h) < SAME) ? s : 0), 0);
       const inLogo = partOf(logoColors);
@@ -275,7 +278,7 @@ export function judge(f: Facts, at: string): BrandRead {
   const kept: typeof ranked = [];
   for (const x of ranked) if (x.t >= 0.4 && !kept.some((y) => twins(x.l, y.l))) kept.push(x);
   const best = kept[0]?.t >= SURE_AT ? kept[0] : null;
-  const wordmark = !best && !!p?.wordmark && !kept.length;
+  const wordmark = !best && !!p?.wordmark && !kept.length && !lost;
   const toLogo = (l: FoundLogo, i: number): BrandLogo => ({ id: `l${i + 1}`, src: l.src, w: l.w, h: l.h, ...grounds(l), mark: !l.letters, from: "site", colors: l.colors.slice(0, 6), ...(l.inner ? { inner: l.inner } : {}), ...(l.box ? { box: l.box } : {}) });
   const shown = kept.slice(0, LOGOS_SHOWN).map((x, i) => toLogo(x.l, i));
   const logo = best ? shown[0] : null;
@@ -335,9 +338,11 @@ export function judge(f: Facts, at: string): BrandRead {
 }
 const round = (n: number) => Math.round(n * 100) / 100;
 
+/** "Larkfield is now Birchwell": the page tells of a company that ended, and the brand on it is the other one's. */
+const ENDED = /\b(is|are) (now|part of|joining)\b|\b(joins|joined|acquired|acquires|merges?|merged|formerly|has become|becomes|rebrand(ed|s)?)\b/i;
 /** An address that opens another is still the same company when their names agree ("getlarkfield.example" opens "larkfield.example"). */
 export function sameCompany(asked: string, opened: string, p: PageRead | null): boolean {
   const [a, b] = [asked, opened].map((d) => plain(d.split(".")[0]));
   if (a === b || (a.length >= 4 && b.includes(a)) || (b.length >= 4 && a.includes(b))) return true;
-  return !!p?.name && carries(p.name, [a]);
+  return !!p?.name && !ENDED.test(p.name) && carries(p.name, [a]);
 }

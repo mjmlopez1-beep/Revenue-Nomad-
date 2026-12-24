@@ -118,8 +118,9 @@ export function theme(b: { deep: string; accent: string; mark?: string; radius: 
   const on2 = until(mix(on, deep, 0.28), deep, 4.6);
   const acc = fit(accent, deep);
   // On white, a pale accent looks switched off: the ground's color takes over.
-  const onWhite = chroma(accent) < 0.3 && lum(accent) > 0.5 ? deep : accent;
-  const accb = fit(onWhite, WHITE, 1.5);
+  const onWhite = (chroma(accent) < 0.45 && lum(accent) > 0.5) || lum(accent) > 0.78 ? deep : accent;
+  // A red a touch too light for white words goes a shade deeper: black words on it look like a warning.
+  const accb = con(WHITE, onWhite) >= 3.6 ? until(onWhite, WHITE, WORDS_AT) : fit(onWhite, WHITE, 1.5);
   const tint = mix(WHITE, deep, 0.055);
   const ink = mix(until(deep, WHITE, 12), INK, 0.45);
   const r = Math.max(2, Math.min(99, Math.round(b.radius)));
@@ -177,6 +178,14 @@ export const nameFromDomain = (d: string): string => {
   return s ? s[0].toUpperCase() + s.slice(1) : "";
 };
 
+/** A name short enough to stand beside a mark: "Larkfield" of "Larkfield Heating and Cooling Services". */
+const NAME_ROOM = 26;
+const short = (name: string, domain: string): string => {
+  if (name.length <= NAME_ROOM) return name;
+  const first = name.split(/\s+/)[0].replace(/[^\p{L}\p{N}&'-]/gu, "");
+  return first.length >= 4 && domain.replace(/[^a-z0-9]/g, "").includes(first.toLowerCase().replace(/[^a-z0-9]/g, "")) ? first : name;
+};
+
 export function pageBrand(read: BrandRead, picks: BrandPicks = {}, name?: string): PageBrand {
   const L = read.look;
   let deep = L.deep;
@@ -204,7 +213,7 @@ export function pageBrand(read: BrandRead, picks: BrandPicks = {}, name?: string
   }
   const t = theme({ deep, accent, mark, radius: picks.corners ? radiusOf(picks.corners) : L.radius }, head, body in FONT_FILES ? body : "inter");
   return {
-    name: name || read.name || nameFromDomain(read.domain),
+    name: name || short(read.name || nameFromDomain(read.domain), read.domain),
     theme: t,
     logo: use ? { src: use.src, ...logoSize(use.w, use.h), mark: use.mark } : null,
     // The header turns white when the logo is lost on the cover. A logo that is lost on white too stays where more of it shows.
