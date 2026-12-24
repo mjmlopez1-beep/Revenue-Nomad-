@@ -36,7 +36,7 @@ export type WantNext = "retainer" | "project" | "nothing";
 export interface BookTerm extends MoneyTerm {
   unsure?: TermField[];
   want?: WantNext;
-  /** A share of revenue or a bonus on top, in plain words ("10% of the revenue from deals you close"). Never counted: one line. */
+  /** A share of revenue or a bonus on top of the fee, in plain words, at most 120 letters. Counted nowhere: one line on the client. */
   share?: string;
 }
 /** Time off agreed, not paid: from a month, to the last month of it. No `to`: until the member says work is back on. */
@@ -98,7 +98,7 @@ export interface MoneyTap {
 
 /* ---------- one agreement, as a form sends it ---------- */
 
-export type TermField = "kind" | "amount" | "hours" | "minHours" | "every" | "start" | "until" | "months" | "then" | "renewMonths" | "notice" | "early" | "next" | "steps" | "signed" | "unsigned";
+export type TermField = "kind" | "amount" | "hours" | "minHours" | "every" | "start" | "until" | "months" | "then" | "renewMonths" | "notice" | "early" | "next" | "steps" | "signed" | "unsigned" | "want" | "share";
 
 /**
  * What the member typed or tapped. Send only the parts that were touched: a part left out stays as it is, null clears it. So two
@@ -136,7 +136,7 @@ export interface TermInput {
   unsigned?: boolean;
   /** A project: "What do you want next?" */
   want?: WantNext;
-  /** A share of revenue on top, in plain words, at most 120 letters. Never counted. */
+  /** A share of revenue or a bonus on top, in their own words. Null clears it. */
   share?: string | null;
 }
 
@@ -153,7 +153,7 @@ export interface SourceDeal extends MoneyDeal {
   site?: string;
   /** The day they said yes. */
   saidYes?: string;
-  /** No start month yet: counted from this month, and asked for. */
+  /** No start month yet: it is counted nowhere until it has one, and asked for ("Add a start month"). `start` is this month then. */
   noStart?: true;
 }
 export interface MoneySource {
@@ -171,6 +171,8 @@ export interface MoneySource {
   sow?: SowState;
   /** The owner's switch, off: a deal that passed its month twice is out of Best case until "Still real". */
   leaveOut?: true;
+  /** RN_MONEY_SKY=1, off: the twelve months drawn as a skyline in place of bars. Passed on to the page as it is. */
+  sky?: true;
 }
 
 /* ---------- POST /api/money ---------- */
@@ -347,6 +349,8 @@ export interface MoneyPage {
   draftsWords: string | null;
   /** Only with RN_MONEY_SOW=1: whether reading was agreed to, and how many are left this month. */
   sow?: SowState;
+  /** RN_MONEY_SKY=1: draw the skyline. */
+  sky?: true;
   /** What all of this was worked out from: moneyPage(source) makes the same page again. */
   source: MoneySource;
 }
@@ -410,16 +414,16 @@ export type MoveKind =
 /**
  * What a button does. The first five open a sheet or page; the rest are one POST.
  *   plan          the renewal helper. `months` starts it on that many ("Ask for 6 months").
- *   retainer      a retainer to offer after a project: the renewal helper with a price to type.
+ *   retainer      a retainer (or a new project, BookTerm.want) to offer after a project: the renewal helper with a price to type.
  *   pickDay       a day picker, then { op: "later", move, day }.
  *   leaving       "When is Norwood Dental's last day?", then { op: "leaving", client, day }.
  *   openDeal      the deal's own page in Pipeline (`deal`), or the deals one by one.
  *   signed        "Did Larkfield Energy sign?" (wonTerms).
  *   month         change the month work starts (Pipeline's own action).
- *   followUp, lost   Pipeline's own actions.
+ *   followUp, lost, keep   Pipeline's own actions. `keep` with several `deals`: each one's month becomes this one ("Keep in March").
  *   staying, stillYes, stillNo, stillReal, backOn   { op: "staying" }, { op: "still", yes }, { op: "stillReal", deal }, { op: "pause", from: null }.
  */
-export type MoveAct = "plan" | "retainer" | "pickDay" | "leaving" | "openDeal" | "signed" | "month" | "followUp" | "lost" | "staying" | "stillYes" | "stillNo" | "stillReal" | "backOn";
+export type MoveAct = "plan" | "retainer" | "pickDay" | "leaving" | "openDeal" | "signed" | "month" | "followUp" | "lost" | "keep" | "staying" | "stillYes" | "stillNo" | "stillReal" | "backOn";
 
 export interface MoveView {
   /** The same move keeps its id from day to day, for { op: "later" }. */
@@ -447,7 +451,7 @@ export interface ClientView {
   from: ClientFrom;
   /** False: no pay on file yet ("Add pay"). */
   pay: boolean;
-  /** It is over: they left, or the project ended. Shown last, for a month. */
+  /** It is over: they left, or their project or contract ended. Shown last, for two months, then left out (adding them again finds them). */
   over: boolean;
   /** What they pay a month now, or a project's whole price. */
   cents: number;
@@ -598,23 +602,15 @@ export interface SowDraft {
   term: Partial<BookTerm>;
   /** A one-time fee beside the retainer in the same file ("$14,500 in month 1, then $8,750 a month"). */
   also?: Partial<BookTerm>;
-  /** What counts from the first day, for when the first day is itself a question ("12 months from signing"). finishDraft makes days of it. */
-  rel?: SowRel;
+  /** The parts that count from the first day, while that day is itself a question ("12 months from signing"). finishDraft turns them into days. */
+  rel?: {
+    length?: { n: number; unit: "day" | "week" | "month" | "year" };
+    steps?: { month: number; cents: number }[];
+    earlyAfter?: { n: number; unit: "day" | "week" | "month" | "year" };
+    once?: number;
+  };
   rows: SowRow[];
   asks: SowAsk[];
-}
-export interface SowSpan {
-  n: number;
-  unit: "day" | "week" | "month" | "year";
-}
-export interface SowRel {
-  length?: SowSpan;
-  /** Pay that changes: from the start of this month of the work (1 the first), what a cycle pays. */
-  steps?: { month: number; cents: number }[];
-  /** They can give notice once this much of the work is behind them. */
-  earlyAfter?: SowSpan;
-  /** Months of a one-time fee before the monthly one starts ("Month 1: $14,500, then $8,750 a month": 1). */
-  once?: number;
 }
 /** A draft with every question answered (lib/moneySow/draft.ts finishDraft), or what is still missing in words. */
 export type SowDone = { ok: true; name: string; site?: string; companyId?: string; clientId?: string; term: BookTerm; also?: BookTerm } | { ok: false; say: string };

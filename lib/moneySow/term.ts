@@ -83,7 +83,8 @@ const NOT_LONG = /\b(?:confiden\w*|non-?solicit\w*|non-?compete|non-?disclosure|
 export function lengthsIn(f: FileText): Length[] {
   const out: Length[] = [];
   for (const s of spansIn(f.text)) {
-    if (daysOf(s) < 21 || (s.unit === "year" && s.n > 5)) continue;
+    // "$8,500 a month", "twice a month": a rate, not a length.
+    if (daysOf(s) < 21 || (s.unit === "year" && s.n > 5) || (/^an?\b/i.test(s.words) && s.unit !== "year")) continue;
     const b = blockAt(f, s.at);
     if (!b || b.order) continue;
     const sen = sentenceAt(f, s.at);
@@ -100,7 +101,9 @@ export function lengthsIn(f: FileText): Length[] {
     if (/\b(?:the|after|during|in|within|for the)\s+(?:first|initial|last|final|next|preceding|previous|remaining)\s+$/i.test(pre) && !/^\s+(?:\w+\s+)?(?:term|period)\b/i.test(post)) continue;
     if (/\b(?:after|following|before)\s+(?:a\s+|the\s+)?(?:further\s+)?$/i.test(pre)) continue;
     const zone = `${pre.slice(-90)} ${post.slice(0, 90)}`;
-    if (!label && NOT_LONG.test(zone)) continue;
+    if (!label && (NOT_LONG.test(zone) || NOT_LONG.test(partAt(f, s.at)?.title ?? ""))) continue;
+    // "for three years after this Agreement ends": duties that outlast it.
+    if (/^\s*(?:after\b|afterwards?\b|following\b|from the (?:end|date of termination))/i.test(post)) continue;
     // "renews for successive twelve month terms", "extend by three months".
     if (/\b(?:renew\w*|exten\w+|successive|additional|further|subsequent)\b[^.;]{0,60}$/i.test(pre) || /^\s*(?:\w+\s+)?(?:extension|renewal|renewals)\b/i.test(post) || /\brenewal\b/i.test(name)) continue;
     const dates = datesIn(post.slice(0, 60)).length > 0;
@@ -127,20 +130,24 @@ const START_NAME = /^(?:\W|\d|the |target |proposed |planned |estimated |anticip
 const END_NAME = /^(?:\W|\d|the |target |proposed |planned |estimated |anticipated |project |engagement |contract |agreement |sow |service |term )*(?:end(?:s|ing)?(?: date| day)?|last day|final day|expir\w+(?: date)?|completion(?: date)?|end of (?:the )?term|through)\b/i;
 const TERM_WORDS = /\b(?:term|engagement|agreement|sow|statement of work|services?|contract|retainer|work|project|runs?|months?|weeks?|start|begin|commenc\w*|effective|from|either one|both)\b/i;
 
-/** The day the file itself is dated, for the years it leaves out: the first whole date near its start or its edges. */
+/** The day the file itself is dated, for the years it leaves out: the first whole date near its start or its edges, or the month on its cover. */
 export function datedOn(f: FileText): string | null {
   const days: { day: string; at: number }[] = [];
+  const months: string[] = [];
   for (const d of datesIn(f.text)) {
-    if (d.y === undefined || d.d === undefined || d.odd) continue;
+    if (d.y === undefined || d.odd) continue;
     const b = blockAt(f, d.at);
     if (!b || b.order) continue;
     const pre = f.text.slice(Math.max(b.at, d.at - 60), d.at);
     if (/\b(?:valid|until|expires?|by|due|through|start\w*|begin\w*|effective|commenc\w*|from|to)\b[^.]{0,30}$/i.test(pre) || START_NAME.test(named(f, d.at)) || END_NAME.test(named(f, d.at))) continue;
     if (d.at > 1800 && !b.edge && !/\b(?:date[ds]?|as of)\b[^.]{0,12}$/i.test(pre)) continue;
     const day = dayOf(d);
-    if (day) days.push({ day: day.day, at: d.at });
+    if (!day) continue;
+    // "October 2026" on the cover, alone on its line, is a date too, when there is no better one.
+    if (d.d !== undefined) days.push({ day: day.day, at: d.at });
+    else if (d.at < 1200 && f.text.slice(b.at, b.end).length < 60) months.push(day.day);
   }
-  return days[0]?.day ?? null;
+  return days[0]?.day ?? months[0] ?? null;
 }
 
 /** Which way round this file writes "4/5/2026": settled by a date that can only be read one way, or by its American places. */
@@ -169,9 +176,13 @@ export interface Days {
   dated: string | null;
 }
 const MONTH_NAMES = "january|february|march|april|may|june|july|august|september|october|november|december";
+const monthAt = (s: string) => MONTH_NAMES.split("|").indexOf(s.toLowerCase());
+const monthBefore = (m: string, y: number) => (monthAt(m) === 0 ? `${y - 1}-12-01` : `${y}-${String(monthAt(m)).padStart(2, "0")}-01`);
 /** The first and last days a file gives its work, and the day it is dated. `today` only places a date with no year. */
 export function daysIn(f: FileText, today: string): Days {
-  const dated = datedOn(f);
+  // With no date of its own, "October 2026 to June 2027" still says which October the first day is in.
+  const span = f.text.match(new RegExp(`(?<![\\p{L}\\d])(${MONTH_NAMES})(?:\\s+(\\d{4}))?\\s*(?:to|through|-)\\s*(${MONTH_NAMES})\\s+(\\d{4})`, "iu"));
+  const dated = datedOn(f) ?? (span ? monthBefore(span[1], Number(span[2] ?? (monthAt(span[3]) >= monthAt(span[1]) ? span[4] : Number(span[4]) - 1))) : null);
   const o = { dated, today, order: order(f) };
   const starts: FoundDay[] = [];
   const ends: FoundDay[] = [];
@@ -242,7 +253,7 @@ export function daysIn(f: FileText, today: string): Days {
   for (const s of starts.filter((x) => x.month && x.strong)) {
     const days = all
       .filter((d) => d.d !== undefined && ["next", "sign", "plan", "other"].includes(inPart(f, d.at) ?? "") && !NOT_START.test(f.text.slice(Math.max(sentenceAt(f, d.at).at, d.at - 50), d.at)))
-      .map((d) => found(f, d, true, o))
+      .map((d) => found(f, d, true, { ...o, dated: s.day }))
       .filter((d): d is FoundDay => !!d && d.day.slice(0, 7) === s.day.slice(0, 7));
     if (new Set(days.map((d) => d.day)).size === 1) {
       Object.assign(s, days[0]);
@@ -403,13 +414,13 @@ export interface Signing extends Spot {
 export function signingIn(f: FileText, today: string): Signing | { filled: 0; blank: number } | null {
   let blank = 0;
   const days: { day: string; at: number; end: number }[] = [];
-  const signs = /\b(?:signature|signed|sign(?:ed)? by|by\s*:|docusigned|name\s*:|title\s*:|accepted (?:for|by)|agreed (?:for|by)|authori[sz]ed)|\/s\//i;
+  const signs = /\b(?:signature|signed|sign(?:ed)? by|(?<!\w+ )by\s*:|docusigned|name\s*:|title\s*:|accepted (?:for|by)|agreed (?:for|by)|authori[sz]ed)|\/s\//i;
   f.blocks.forEach((b, k) => {
     if (b.order || b.edge) return;
     const t = f.text.slice(b.at, b.end);
     if (!/\bdated?\b|\bsigned\b/i.test(t)) return;
     const about = f.blocks.slice(Math.max(0, k - 9), k + 3).filter((x) => Math.abs(x.page - b.page) <= 1).map((x) => f.text.slice(x.at, x.end)).join("\n");
-    if (!signs.test(about) || !/_{3,}|\/s\/|docusign|signature|signed|\bby\s*:/i.test(about)) return;
+    if (!signs.test(about) || !/_{3,}|\/s\/|docusign|signature|signed|(?<!\w+ )\bby\s*:/i.test(about)) return;
     for (const m of t.matchAll(/\b(?:date(?:d| signed)?|signed(?: on)?)\s*:?\s*([^|\n]{0,40})/gi)) {
       const d = datesIn(m[1])[0];
       if (d && d.at < 14 && !d.odd) {

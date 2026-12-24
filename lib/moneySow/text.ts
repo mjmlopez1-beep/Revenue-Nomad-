@@ -34,7 +34,7 @@ export interface FileText {
   text: string;
   blocks: Block[];
   /** The part of the file each place is in ("price", "terms", "proof"): a hint only, never a value. */
-  parts: { at: number; part: Part; named: boolean }[];
+  parts: { at: number; part: Part; named: boolean; title: string }[];
   lines: { at: number; page: number }[];
   /** What stands in square brackets: a draft's open points ("[30] days", "$[8,500]", "[Client]"). */
   open: { at: number; end: number }[];
@@ -117,13 +117,13 @@ function partsOf(doc: Doc, text: string): FileText["parts"] {
     const body = first ? low.indexOf(first.toLowerCase().slice(0, 40), Math.max(from, at)) : -1;
     if (at < 0 || (body >= 0 && body - at > 400)) at = body;
     if (at < 0) continue;
-    out.push({ at, part: guess.part, named: guess.by === "named" });
+    out.push({ at, part: guess.part, named: guess.by === "named", title: t });
     from = at + 1;
   }
   return out;
 }
 /** The part of the file a place is in, or null. */
-export function partAt(f: FileText, at: number): { part: Part; named: boolean } | null {
+export function partAt(f: FileText, at: number): { part: Part; named: boolean; title: string } | null {
   let was: FileText["parts"][number] | null = null;
   for (const p of f.parts) {
     if (p.at > at) break;
