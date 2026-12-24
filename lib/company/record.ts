@@ -294,7 +294,7 @@ export function nextStepOf(x: { name: string | null; status: CompanyStatus; way:
   // Nothing out yet (or the introduction was made and the first note is theirs to write): the way in's own button.
   if (x.status.key === "reach" && (!ask || ask.state === "made")) return { key: x.way.catchUp ? "write" : x.way.kind === "intro" || x.way.kind === "held" ? "ask" : x.way.kind === "find" ? "find" : x.way.kind === "locked" ? "open" : "write", label: x.way.button, due: null, late: 0 };
   if (!isOpen(x.status.key)) return NONE;
-  const n = dealNext({ ...(deal ? factsOf(deal, { lastOut: x.lastOut }) : {}), stage: x.status.key, ...(ask ? { intro: askFact(ask) } : {}) });
+  const n = dealNext({ ...(deal ? factsOf(deal, { lastOut: x.lastOut, today: x.today }) : {}), stage: x.status.key, ...(ask ? { intro: askFact(ask) } : {}) });
   return {
     key: n.key === "nudge" ? (ask?.state === "asked" ? "nudge" : "follow") : n.key === "answer" || n.key === "reply" || n.key === "sign" ? n.key : "follow",
     label: n.button ?? "Follow up",
