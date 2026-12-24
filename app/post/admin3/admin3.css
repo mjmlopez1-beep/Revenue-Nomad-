@@ -393,10 +393,10 @@ a.a3-fx:hover b { text-decoration: underline; }
 @media (max-width: 760px) {
   .a3-sr { grid-template-columns: minmax(0,1fr) repeat(3,44px) 60px; }
   .a3-sh0 { font-size: 12px; }
-  .a3-job { grid-template: "n n" auto "o o" auto "l x" auto "b b" auto / minmax(0,1fr) minmax(0,1fr); gap: 8px 20px; }
+  .a3-job { grid-template: "n n" auto "o o" auto "l x" auto "b b" auto / minmax(0,1fr) minmax(0,1.3fr); gap: 8px 16px; }
   .a3-jo { margin-top: -8px; }
   .a3-jr { margin-top: 0; padding: 4px 12px; }
-  .a3-jr li { grid-template-columns: minmax(0,1fr) auto; padding: 8px 0; }
+  .a3-jr li { grid-template-columns: minmax(0,1fr) auto; padding: 8px 0; font-size: 14px; }
   .a3-jr li > :nth-child(2) { grid-area: 2/1/auto/-1; }
   .a3-pct.a3-lad .a3-fr { grid-template-columns: minmax(0,1fr) auto; min-height: 52px; }
 }

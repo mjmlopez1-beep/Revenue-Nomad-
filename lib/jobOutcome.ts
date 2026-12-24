@@ -41,8 +41,8 @@ const WHAT: Record<JobId, { read: string; one: string; many: string; got: (n: nu
 
 /** Why a run stopped. The job's own note can hold an address or an error's text, so only what it means is said. */
 function why(job: JobId, f: RunFacts): string {
-  if (f.cut) return "Merlin restarted during the run.";
-  if (/refused|403/i.test(f.stopped ?? "")) return "The SEC site turned Merlin away.";
+  if (f.cut) return "Merlin restarted.";
+  if (/refused|403/i.test(f.stopped ?? "")) return "The SEC site refused Merlin.";
   if (/no filing listing/i.test(f.stopped ?? "")) return "The SEC site did not answer.";
   return job === "scan" && !f.stopped ? "No job board answered." : "Merlin hit an error.";
 }
@@ -54,9 +54,9 @@ export function outcomeOf(job: JobId, f: RunFacts): RunSaid {
   const read = f.read ?? f.tried;
   if (f.stopped === "budget") return say(false, "Stopped at the spending limit.", read ? `Checked ${some(read)}.` : "");
   if (f.cut || f.stopped) {
-    if (job === "radar") return say(true, why(job, f), f.got ? `Still sent to ${some(f.got)}.` : "");
-    const did = f.read === null || w.read === "Checked" ? "checked" : "read";
-    return say(true, why(job, f), read ? `Still ${did} ${f.of && f.of > read ? `${n0(read)} of ${some(f.of)}` : some(read)}.` : `Nothing was ${did}.`);
+    if (job === "radar") return say(true, why(job, f), f.got ? `Sent to ${some(f.got)}.` : "");
+    const did = f.read === null ? "Checked" : w.read;
+    return say(true, why(job, f), read ? `${did} ${f.of && f.of > read ? `${n0(read)} of ${some(f.of)}` : some(read)}.` : `Nothing was ${did.toLowerCase()}.`);
   }
   if (job === "radar") return say(false, f.got ? `Sent to ${some(f.got)}.` : "Found nothing new to send.");
   if (!read && f.failed) return job === "scan" ? say(true, why(job, f)) : say(true, `${f.failed === 1 ? `The one ${w.one}` : `All ${some(f.failed)}`} could not be read.`);
