@@ -29,19 +29,17 @@ const INK = "#0b1016";
 const wordsOn = (ground: string): string => (con(WHITE, ground) >= WORDS_AT ? WHITE : con(INK, ground) >= WORDS_AT ? INK : BLACK);
 
 /**
- * A color made fit to be words, a mark or a button on `ground`: it stands out from the ground by `need`. It moves toward
- * white or black, whichever is the shorter way. Words on it always have a color that reads (wordsOn).
+ * A color made fit to be words, a mark or a button on `ground`: it stands out from the ground by `need`. It moves toward white
+ * where white words read, else toward black, so it always sides with the words beside it. Words on it always read (wordsOn).
  */
 export function fit(c: string, ground: string, need = WORDS_AT): string {
   if (con(c, ground) >= need) return c;
-  for (let i = 1; i <= 50; i++) {
-    const up = mix(c, WHITE, i / 50);
-    const down = mix(c, BLACK, i / 50);
-    const [a, b] = lum(ground) > 0.18 ? [down, up] : [up, down];
-    if (con(a, ground) >= need) return a;
-    if (con(b, ground) >= need) return b;
+  const to = con(WHITE, ground) >= need ? WHITE : BLACK;
+  for (let i = 1; i < 50; i++) {
+    const o = mix(c, to, i / 50);
+    if (con(o, ground) >= need) return o;
   }
-  return con(WHITE, ground) >= con(BLACK, ground) ? WHITE : BLACK;
+  return con(to, ground) >= need || con(BLACK, ground) >= con(WHITE, ground) ? to : WHITE;
 }
 /** How far a color has to move to be read on a ground: 0 when it does already. */
 const drift = (c: string, ground: string) => apart(c, fit(c, ground));
@@ -146,7 +144,8 @@ export function shows(l: Pick<BrandLogo, "colors" | "box" | "inner" | "onLight" 
   if (!l.colors?.length) return (lum(ground) > 0.35 ? l.onLight : l.onDark) ? 1 : 0;
   const all = l.colors.reduce((n, [, s]) => n + s, 0) || 1;
   // Dark on a strong color (black on red, navy on orange) can be told apart but was never meant: it asks for more than light does.
-  const need = (c: string) => (lum(c) < lum(ground) && lum(ground) < 0.6 ? 5.5 : 2.3);
+  // A gray on a dark ground fades before a color does.
+  const need = (c: string) => (lum(c) < lum(ground) && lum(ground) < 0.6 ? 5.5 : chroma(c) < 0.1 && lum(ground) < 0.2 ? 3.2 : 2.3);
   const seen = l.colors.filter(([c]) => con(c, ground) >= need(c));
   // Letters cut into a badge read as holes when the badge itself shows.
   const held = seen.some(([, s]) => s >= 0.2) ? l.colors.filter((x) => !seen.includes(x) && l.inner?.includes(x[0])) : [];
@@ -154,6 +153,11 @@ export function shows(l: Pick<BrandLogo, "colors" | "box" | "inner" | "onLight" 
 }
 /** On this ground, does the whole logo show? A sliver (a highlight, an edge) may be lost. */
 export const SHOWS_AT = 0.95;
+/** The part of a logo that is white: gone on a white header. */
+const whitePart = (l: Pick<BrandLogo, "colors" | "box">): number => {
+  const all = (l.colors ?? []).reduce((n, [, s]) => n + s, 0) || 1;
+  return l.box ? 0 : (l.colors ?? []).reduce((n, [c, s]) => n + (con(c, WHITE) < 1.35 ? s : 0), 0) / all;
+};
 /** The size a logo is drawn at: every logo takes about the same room, whatever its shape. */
 export function logoSize(w: number, h: number): { w: number; h: number } {
   const a = Math.max(0.2, w / Math.max(1, h));
@@ -191,7 +195,7 @@ export function pageBrand(read: BrandRead, picks: BrandPicks = {}, name?: string
   const use = picks.logo === "none" ? null : picks.logo === "up" ? picks.upload ?? null : picks.logo ? all.find((x) => x.id === picks.logo) ?? read.logo : read.logo;
   // White letters beside a mark in the cover's own color: lost on the cover and on white. The logo was made for a black ground,
   // so the cover takes one and the color does the pointing. A color picked by hand stays.
-  if (use && !picks.main && shows(use, deep) < SHOWS_AT && shows(use, WHITE) < SHOWS_AT) {
+  if (use && !picks.main && shows(use, deep) < SHOWS_AT && whitePart(use) >= 0.15) {
     const black = [...(L.darks ?? []), ...(L.ink ? [L.ink] : []), nearly(deep)].find((d) => con(WHITE, d) >= 10 && shows(use, d) >= SHOWS_AT);
     if (black) {
       const own = [deep, picks.second ?? read.second, accent].filter((c): c is string => !!c && strong(c)).sort((a, b) => drift(a, black) - drift(b, black))[0];
