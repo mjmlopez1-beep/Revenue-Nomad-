@@ -140,7 +140,7 @@ export function Dollars({ q, value, onChange, placeholder = "$8,500", big, autoF
 }
 
 /** A plain number (hours, days). */
-export function Num({ q, value, onChange, placeholder, after, label }: { q?: string; value: string; onChange: (t: string) => void; placeholder?: string; after?: string; label?: string }) {
+export function Num({ q, value, onChange, placeholder, after, label, autoFocus, error }: { q?: string; value: string; onChange: (t: string) => void; placeholder?: string; after?: string; label?: string; autoFocus?: boolean; error?: string | null }) {
   const id = useId();
   return (
     <div className="mo-ask">
@@ -150,9 +150,27 @@ export function Num({ q, value, onChange, placeholder, after, label }: { q?: str
         </label>
       )}
       <div className="mo-in-w">
-        <input id={id} className="mo-in" aria-label={q ? undefined : label} inputMode="numeric" autoComplete="off" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+        <input
+          id={id}
+          className="mo-in"
+          aria-label={q ? undefined : label}
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder={placeholder}
+          value={value}
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- asked for by the tap that opened it
+          autoFocus={autoFocus}
+          aria-invalid={!!error || undefined}
+          aria-describedby={error ? `${id}-e` : undefined}
+          onChange={(e) => onChange(e.target.value)}
+        />
         {after && value && <span aria-hidden="true">{after}</span>}
       </div>
+      {error && (
+        <p className="mo-err" id={`${id}-e`} role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

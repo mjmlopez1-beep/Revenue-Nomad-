@@ -8,7 +8,7 @@
  * Under the questions a small card says what the answers come to ("Committed to February 28"), worked out by the same code as
  * the page (store.ts whatIf), before anything is saved. Editing sends only the parts that were changed.
  */
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { plusDays, sameDay } from "@/lib/money";
 import type { AfterTerm, Face, MoneyOp, PayKind, TermInput, WantNext } from "@/lib/moneyTypes";
 import { ASK, PICK } from "@/lib/moneyWords";
@@ -113,6 +113,8 @@ export function TermForm({
   edit,
   started,
   shared,
+  at,
+  say,
   today,
   back,
   backTo = "Money",
@@ -133,6 +135,9 @@ export function TermForm({
   started?: boolean;
   /** The pay came from their seat, where members can open it. */
   shared?: boolean;
+  /** Open at this question ("start", "until"), with what is missing there when something is. */
+  at?: string;
+  say?: string;
   today: string;
   back: () => void;
   backTo?: string;
@@ -147,7 +152,14 @@ export function TermForm({
 }) {
   const [d, setD] = useState<Draft>(() => draftOf(start));
   const [was] = useState<TermInput>(() => inputOf(draftOf(start)));
-  const [bad, setBad] = useState<{ field: string; say: string } | null>(null);
+  const [bad, setBad] = useState<{ field: string; say: string } | null>(say ? { field: at ?? "", say } : null);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!at) return;
+    const part = box.current?.querySelector(`[data-part="${at}"]`);
+    if (at === "amount" || !part) window.scrollTo({ top: 0 });
+    else part.scrollIntoView({ block: "center" });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [moreEvery, setMoreEvery] = useState(d.every !== 1);
   const head = useTop(face.name);
   const set = (p: Partial<Draft>) => {
@@ -193,7 +205,7 @@ export function TermForm({
   };
 
   return (
-    <div className="mo-narrow">
+    <div className="mo-narrow" ref={box}>
       <Back to={backTo} onClick={back} />
       {over && <p className="mo-over">{over}</p>}
       <h1 className="mo-h1" ref={head} tabIndex={-1}>
@@ -246,7 +258,7 @@ export function TermForm({
           )}
           <p className="mo-more">
             <button type="button" className="mo-link" onClick={() => set({ steps: [...d.steps, { from: null, amount: "" }] })}>
-              {d.steps.length ? "+ Add another change" : "+ Price changes later"}
+              {d.steps.length ? "+ Add another change" : ASK.steps}
             </button>
           </p>
           {!moreEvery && (
@@ -268,7 +280,9 @@ export function TermForm({
       {d.kind === "project" && (
         <>
           <Dollars q={ASK.amount("project")} value={d.amount} onChange={(t) => set({ amount: t })} placeholder="$15,000" autoFocus={!start} error={err("amount")} />
-          <DayBox q={ASK.ends} value={d.until} onChange={(until) => set({ until, lock: "day" })} error={err("until")} />
+          <div data-part="until">
+            <DayBox q={ASK.ends} value={d.until} onChange={(until) => set({ until, lock: "day" })} error={err("until")} />
+          </div>
           <Choices
             q={ASK.want}
             items={PICK.want.map((x) => ({ k: x.v as WantNext, label: x.t }))}
@@ -277,23 +291,26 @@ export function TermForm({
           />
         </>
       )}
-      {started && <DayBox q={ASK.start} near={today} value={isDay(d.start) ? d.start : null} onChange={(day) => set({ start: day })} error={err("start")} />}
+      {started && (
+        <div data-part="start">
+          <DayBox q={ASK.start} near={today} value={isDay(d.start) ? d.start : null} onChange={(day) => set({ start: day })} error={err("start")} />
+        </div>
+      )}
       {d.kind !== "project" && (
         <>
-          <DayChoice q={ASK.until} day={d.until} on={d.lock === "day" && d.until ? "day" : d.lock === "monthly" ? "other" : null} onDay={(until) => set({ until, lock: "day" })} other={PICK.monthToMonth} onOther={() => set({ lock: "monthly" })} />
-          {err("until", "months") && (
-            <p className="mo-err" role="alert">
-              {err("until", "months")}
-            </p>
-          )}
+          <div data-part="until">
+            <DayChoice q={ASK.until} day={d.until} on={d.lock === "day" && d.until ? "day" : d.lock === "monthly" ? "other" : null} onDay={(until) => set({ until, lock: "day" })} other={PICK.monthToMonth} onOther={() => set({ lock: "monthly" })} />
+            {err("until", "months") && (
+              <p className="mo-err" role="alert">
+                {err("until", "months")}
+              </p>
+            )}
+          </div>
           {d.lock === "day" && d.until && (
             <>
               <Choices
                 q={ASK.early(face.short, d.until, today)}
-                items={[
-                  { k: "no", label: "No" },
-                  { k: "yes", label: "Yes, with notice" },
-                ]}
+                items={PICK.early.map((x) => ({ k: x.v === null ? "no" : "yes", label: x.t }))}
                 on={d.canLeave === null ? undefined : d.canLeave ? "yes" : "no"}
                 set={(k) => set({ canLeave: k === "yes" })}
               />
@@ -330,24 +347,20 @@ export function TermForm({
             </>
           )}
           {d.lock === "monthly" && <DayBox q={ASK.next} near={today} value={d.next} onChange={(next) => set({ next })} error={err("next")} />}
-          <Choices
-            q={ASK.notice}
-            cols={5}
-            items={[
-              { k: "0", label: "None" },
-              { k: "30", label: "30 days" },
-              { k: "60", label: "60 days" },
-              { k: "other", label: "Other" },
-              { k: "unsure", label: "Not sure" },
-            ]}
-            on={d.noticeOther ? "other" : d.notice === null ? undefined : String(d.notice)}
-            set={(k) => set(k === "other" ? { noticeOther: true, notice: null } : { noticeOther: false, notice: k === "unsure" ? "unsure" : Number(k) })}
-          />
-          {d.noticeOther && <Num label="Days of notice to opt out" value={typeof d.notice === "number" ? String(d.notice) : ""} onChange={(t) => set({ notice: whole(t) })} placeholder="Days" after="days" />}
+          <div data-part="notice">
+            <Choices
+              q={ASK.notice}
+              cols={5}
+              items={[...PICK.notice.slice(0, 3).map((x) => ({ k: String(x.v), label: x.t as string })), { k: "other", label: PICK.other }, { k: "unsure", label: "Not sure" }]}
+              on={d.noticeOther ? "other" : d.notice === null ? undefined : String(d.notice)}
+              set={(k) => set(k === "other" ? { noticeOther: true, notice: null } : { noticeOther: false, notice: k === "unsure" ? "unsure" : Number(k) })}
+            />
+            {d.noticeOther && <Num label="Days of notice to opt out" value={typeof d.notice === "number" ? String(d.notice) : ""} onChange={(t) => set({ notice: whole(t) })} placeholder="Days" after="days" error={err("notice")} />}
+          </div>
         </>
       )}
       {pairs.length > 0 && <Card className="tight">{pairs}</Card>}
-      {bad && !["amount", "until", "months", "next", "steps", "start"].includes(bad.field) && (
+      {bad && !["amount", "until", "months", "next", "steps", ...(started ? ["start"] : []), ...(d.noticeOther ? ["notice"] : [])].includes(bad.field) && (
         <p className="mo-err" role="alert">
           {bad.say}
         </p>

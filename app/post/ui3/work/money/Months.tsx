@@ -395,7 +395,7 @@ export function Bars({
                   ))}
                 </g>
               ))}
-              <rect className="mo-f-line" x={0} y={full} width={w} height={1} />
+              {axis && <rect className="mo-f-line" x={0} y={full} width={w} height={1} />}
               <Goals goals={d.goals} H={full} />
               {last && goalWords && (
                 <g>

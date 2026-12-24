@@ -27,6 +27,7 @@ let going: { key: string; op: MoneyOp; at: string }[] = [];
 let shown: MoneyPage | null = null;
 let failed: string | null = null;
 let loading: Promise<void> | null = null;
+let again: Promise<void> | null = null;
 let loadedAt = 0;
 /** Counts the server's pages: a read asked before a tap landed is older than what is shown. */
 let turn = 0;
@@ -60,7 +61,8 @@ function take(page: MoneyPage) {
 
 /** Read Money. `force`: even when it was read a moment ago. */
 export function loadMoney(force = false): Promise<void> {
-  if (loading) return loading;
+  // Asked again after a change while an older read is under way: that one may not have it, so read once more after it.
+  if (loading) return force ? (again ??= loading.then(() => ((again = null), loadMoney(true)))) : loading;
   if (!force && base && Date.now() - loadedAt < STALE_MS) return Promise.resolve();
   const asked = turn;
   loading = (async () => {
@@ -149,7 +151,8 @@ const sub = (f: () => void) => {
 export function useMoney(): { page: MoneyPage | null; failed: string | null } {
   const page = useSyncExternalStore(sub, () => shown, () => null);
   const bad = useSyncExternalStore(sub, () => failed, () => null);
-  useEffect(() => void loadMoney(), []);
+  // The page it had shows at once; a deal may have changed since, so it is read again each time the tab opens.
+  useEffect(() => void loadMoney(true), []);
   return { page, failed: bad };
 }
 

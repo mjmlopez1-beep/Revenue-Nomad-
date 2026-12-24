@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "../../../../ui/shared";
-import { loadPipeline, pipelineAct } from "../../../pipelineStore";
+import { tapDeal, usePipeline } from "../../../pipelineStore";
 import { openCompanies, useAppMaybe } from "../../../shell/pages";
 import { BackKeeper } from "../pipeline/new/kit";
 import type { MoneyTabProps } from "../pipeline/new/moneySlot";
@@ -48,6 +48,11 @@ function nameOf(r: Route | undefined, name: (id: string) => string | undefined):
 
 type Low = { k: "later"; move: string } | { k: "leaving"; client: string } | { k: "month"; deal: string };
 
+/** The screen Pipeline asked for: a deal just signed, one whose month passed, or a client. */
+const asked = (at: MoneyTabProps["at"]): Route | null => (at?.signed ? { k: "won", deal: at.signed } : at?.moved ? { k: "moved", deal: at.moved } : at?.client ? { k: "client", id: at.client } : null);
+/** Each ask opens its screen once: coming back to the tab later opens Money itself. */
+let opened: MoneyTabProps["at"];
+
 export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps) {
   const { page, failed } = useMoney();
   const act = useAct();
@@ -55,7 +60,10 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
   const toast = useToast();
   const box = useRef<HTMLDivElement>(null);
   const wide = useWide(box, WIDE);
-  const [stack, setStack] = useState<Route[]>(() => [{ k: "home" }, ...((at?.client ? [{ k: "client", id: at.client }] : at?.signed ? [{ k: "won", deal: at.signed }] : at?.moved ? [{ k: "moved", deal: at.moved }] : []) as Route[])]);
+  const [stack, setStack] = useState<Route[]>(() => {
+    const first = at === opened ? null : asked(at);
+    return [{ k: "home" }, ...(first ? [first] : [])];
+  });
   const [low, setLow] = useState<Low | null>(null);
   const here = stack[stack.length - 1];
 
@@ -80,6 +88,13 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
     step.current = "on";
     setStack([{ k: "home" }]);
   }, []);
+  // Asked while Money is open already (a deal's page over it said "They signed").
+  useEffect(() => {
+    if (at === opened) return;
+    opened = at;
+    const r = asked(at);
+    if (r) setStack((s) => (JSON.stringify(s[s.length - 1]) === JSON.stringify(r) ? s : ((step.current = "on"), [{ k: "home" }, r])));
+  }, [at]);
   const key = `${stack.length}${JSON.stringify(here)}`;
   useLayoutEffect(() => {
     const how = step.current;
@@ -90,14 +105,14 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
   }, [key]);
 
   /* ---- what the Pipeline keeps: the month work starts, and deals kept in this month ---- */
-  const pipe = useCallback(
-    async (action: Parameters<typeof pipelineAct>[0]) => {
-      const r = await pipelineAct(action);
-      toast(r.message || (r.ok ? "Saved." : "That didn't go through. Try again."), !r.ok);
-      if (r.ok) await loadMoney(true);
-    },
-    [toast],
-  );
+  const pipe = useCallback((action: Parameters<typeof tapDeal>[1]) => void tapDeal(toast, action), [toast]);
+  // A deal that changed changes the forecast: Money is read again with every new answer from Pipeline.
+  const { view } = usePipeline();
+  const had = useRef(view);
+  useEffect(() => {
+    if (had.current && had.current !== view) void loadMoney(true);
+    had.current = view;
+  }, [view]);
 
   const name = (id: string) => page?.clients.find((c) => c.id === id)?.face.name;
   const press: Mo["press"] = (m, b) => {
@@ -123,7 +138,7 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
       case "lost":
         return void (deal && openDeal(deal, b.act));
       case "keep":
-        return void (page && pipe({ type: "pipeline.keep", ids: m.deals?.map((d) => d.id) ?? (deal ? [deal] : []), today: page.today }));
+        return pipe({ type: "pipeline.keep", ids: m.deals?.map((d) => d.id) ?? (deal ? [deal] : []) });
       case "staying":
         return void (client && act({ op: "staying", client }));
       case "stillYes":
@@ -135,9 +150,6 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
         return void (client && act({ op: "pause", client, from: null }));
     }
   };
-
-  // A deal that was changed in Pipeline is counted the next time Money opens: read it again with the page.
-  useEffect(() => void loadPipeline(), []);
 
   const mo = useMemo<Mo | null>(
     () =>
@@ -186,7 +198,7 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
           <Screen r={here} key={here.k === "pay" ? `pay${here.ids[here.n]}` : here.k === "home" ? "home" : JSON.stringify(here)} />
           {low?.k === "later" && <LaterSheet move={low.move} onClose={() => setLow(null)} />}
           {low?.k === "leaving" && mo.page.clients.some((c) => c.id === low.client) && <LeavingSheet x={mo.page.clients.find((c) => c.id === low.client)!} onClose={() => setLow(null)} />}
-          {low?.k === "month" && <MonthOf deal={low.deal} page={mo.page} onClose={() => setLow(null)} save={(start) => void pipe({ type: "pipeline.terms", id: low.deal, start, today: mo.page.today })} other={() => openDeal(low.deal, "month")} />}
+          {low?.k === "month" && <MonthOf deal={low.deal} page={mo.page} onClose={() => setLow(null)} save={(start) => pipe({ type: "pipeline.terms", id: low.deal, start })} other={() => openDeal(low.deal, "month")} />}
         </MoProvider>
       )}
     </div>
