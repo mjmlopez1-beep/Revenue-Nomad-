@@ -145,7 +145,8 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
       {facts.length > 0 && (
         <Card className="tight">
           {facts.map((f) => (
-            <Pair key={f.label} label={f.label} value={f.value} good={f.good} />
+            // A project is paid once and a retainer each month: said, so the two are not read as one against the other.
+            <Pair key={f.label} label={f.label} value={ends?.kind !== "project" || plan.ask === ASK.projectPrice ? f.value : `${f.value} ${f.good ? "a month" : "once"}`} good={f.good} />
           ))}
         </Card>
       )}

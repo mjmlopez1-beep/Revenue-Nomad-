@@ -188,7 +188,7 @@ const fromClient = (c: ClientView | undefined): Suggestion | null => (c ? { id: 
 /** One agreement on file, changed; or another one added. */
 export function Terms({ id, term }: { id: string; term: string | null }) {
   const { page, back, backTo, act } = useMo();
-  const x = page.clients.find((c) => c.id === id);
+  const x = page.clients.find((c) => c.id === id) ?? page.past.find((c) => c.id === id);
   const was = term ? x?.terms.find((t) => t.id === term) : null;
   const live = (x?.terms ?? []).filter((t) => !t.past);
   const [draft, setDraft] = useState<TermInput | null>(null);

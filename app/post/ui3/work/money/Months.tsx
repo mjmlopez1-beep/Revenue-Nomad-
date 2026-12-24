@@ -63,13 +63,20 @@ const boxPath = (x0: number, x1: number, top: number, bottom: number, [tl, tr, b
   const [a, b, c, d] = [tl, tr, br, bl].map((r) => Math.min(r, most));
   return `M${x0 + a} ${top}H${x1 - b}${b ? `A${b} ${b} 0 0 1 ${x1} ${top + b}` : ""}V${bottom - c}${c ? `A${c} ${c} 0 0 1 ${x1 - c} ${bottom}` : ""}H${x0 + d}${d ? `A${d} ${d} 0 0 1 ${x0} ${bottom - d}` : ""}V${top + a}${a ? `A${a} ${a} 0 0 1 ${x0 + a} ${top}` : ""}Z`;
 };
-/** A tint keeps a solid 2px edge along its top, round corners and all; Committed is solid. */
+/** The 2px along a box's top, round corners and all. */
+const edgePath = (x0: number, x1: number, top: number, bottom: number, [tl, tr]: number[]) => {
+  const most = Math.max(0, Math.min((x1 - x0) / 2, bottom - top - 2));
+  const [a, b] = [Math.min(tl, most), Math.min(tr, most)];
+  const arc = (r: number, turn: 0 | 1, x: number, y: number) => (r ? `A${r} ${r} 0 0 ${turn} ${x} ${y}` : "");
+  return `M${x0} ${top + a}${arc(a, 1, x0 + a, top)}H${x1 - b}${arc(b, 1, x1, top + b)}V${top + b + 2}${arc(b, 0, x1 - b, top + 2)}H${x0 + a}${arc(a, 0, x0, top + a + 2)}Z`;
+};
+/** A tint keeps a solid 2px edge along its top; Committed is solid. The edge is laid over the tint, never under it: under it, it showed as a hairline between two months. */
 function Shape({ tone, x0, x1, top, bottom, r }: { tone: Tone; x0: number; x1: number; top: number; bottom: number; r: number[] }) {
-  if (tone === "c" || tone === "o") return <path className={`mo-f-${tone}`} d={boxPath(x0, x1, top, bottom, r)} />;
+  if (tone === "c" || tone === "o" || bottom - top <= 2) return <path className={`mo-f-${tone}`} d={boxPath(x0, x1, top, bottom, r)} />;
   return (
     <>
-      <path className={`mo-f-${tone}`} d={boxPath(x0, x1, top, bottom, r)} />
-      {bottom - top > 2 && <path className={`mo-f-${tone}t`} d={boxPath(x0, x1, top + 2, bottom, r)} />}
+      <path className={`mo-f-${tone}t`} d={boxPath(x0, x1, top, bottom, r)} />
+      <path className={`mo-f-${tone}`} d={edgePath(x0, x1, top, bottom, r)} />
     </>
   );
 }
@@ -166,10 +173,17 @@ function usePick(months: PickMonth[], label: string, sel: number | null | undefi
   };
 }
 
-/** The month's parts in a small card, over the chart and beside the month it is about. */
-function Tip({ m, x, w, once }: { m: PickMonth; x: number; w: number; once?: string }) {
-  const TW = 196;
-  const left = Math.min(Math.max(x - TW / 2, 0), Math.max(0, w - TW));
+/** The month's parts in a small card: beside the month it is about, or over the chart where a phone has no room beside it (under it, when there is none above). */
+function Tip({ m, i, cw, w, once }: { m: PickMonth; i: number; cw: number; w: number; once?: string }) {
+  const TW = 244;
+  const ref = useRef<HTMLDivElement>(null);
+  const [under, setUnder] = useState(false);
+  const [a, b] = [i * cw - 10 - TW, (i + 1) * cw + 10];
+  const beside = b + TW <= w ? b : a >= 0 ? a : null;
+  useIsoLayout(() => {
+    if (beside === null && !under && (ref.current?.getBoundingClientRect().top ?? 99) < 64) setUnder(true);
+  }, [beside, under, i]);
+  const at = beside !== null ? { left: beside, top: 0 } : { left: Math.min(Math.max((i + 0.5) * cw - TW / 2, 0), Math.max(0, w - TW)), ...(under ? { top: "100%" } : { bottom: "calc(100% - 14px)" }) };
   const row = (cls: string, k: string, v: number) => (
     <span className={cls}>
       <span>{k}</span>
@@ -177,7 +191,7 @@ function Tip({ m, x, w, once }: { m: PickMonth; x: number; w: number; once?: str
     </span>
   );
   return (
-    <div className="mo-tip" style={{ left, width: TW }} aria-hidden="true">
+    <div className="mo-tip" ref={ref} style={{ ...at, width: TW }} aria-hidden="true">
       <b className="mo-tip-h">{`${whole(m)} ${m.year}`}</b>
       {row("c", "Committed", m.committed)}
       {m.renewals > 0 && row("r", "Renewals", m.renewals)}
@@ -322,7 +336,7 @@ export function Sky({
           )}
         </svg>
         {axis && <Axis months={months} cw={w / months.length} at={pick.at} big={axis === "big"} />}
-        {pick.card !== null && <Tip m={months[pick.card]} x={(pick.card + 0.5) * (w / months.length)} w={w} once={onceWords?.(pick.card)} />}
+        {pick.card !== null && w > 0 && <Tip m={months[pick.card]} i={pick.card} cw={w / months.length} w={w} once={onceWords?.(pick.card)} />}
       </div>
       {!!d?.below.length && (
         <ul className="mo-below">

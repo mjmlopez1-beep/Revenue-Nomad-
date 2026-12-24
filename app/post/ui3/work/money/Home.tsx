@@ -318,7 +318,7 @@ function Table({ only, past }: { only?: ClientView[]; past?: boolean }) {
   return (
     <table className="mo-table" data-past={past || undefined}>
       <colgroup>
-        {[24, 11, 17, 17, 14, 17].map((w, i) => (
+        {[23, 11, 17, 17, 14, 18].map((w, i) => (
           <col key={i} style={{ width: `${w}%` }} />
         ))}
       </colgroup>

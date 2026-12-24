@@ -12,7 +12,7 @@ import { ASK, PICK, own as whose, said } from "@/lib/moneyWords";
 import { usd } from "./chart";
 import { Strip } from "./Months";
 import { useMo } from "./nav";
-import { B, Back, Card, Choices, DayCell, DayChoice, Dollars, Logo, Low, MonthBox, MonthCell, Num, Pair, dayWords, dollars, monthWords, nextMonths } from "./parts";
+import { B, Back, Card, Choices, DayRow, DayChoice, Dollars, Logo, Low, MonthBox, MonthCell, Num, Pair, dayWords, dollars, monthWords, nextMonths } from "./parts";
 import { refusal, whatIf } from "./store";
 
 /** The logo, the name and one line, over a client's own screens. */
@@ -109,9 +109,7 @@ function LeavingSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
             </span>
           </button>
         ))}
-        <div className="mo-ch c1">
-          <DayCell label="Another last day" day={own ? day : null} on={own} onDay={setDay} near={page.today} empty="Pick a day" />
-        </div>
+        <DayRow label="Another last day" day={own ? day : null} on={own} onDay={setDay} near={page.today} />
       </div>
       {then && !sure && (
         <Card className="tight">

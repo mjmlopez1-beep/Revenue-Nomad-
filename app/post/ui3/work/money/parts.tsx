@@ -260,6 +260,17 @@ export const DayCell = ({ day, on, onDay, label, near, empty = "Pick a day", min
     <RealDate value={day} onChange={onDay} label={label} min={min} />
   </span>
 );
+/** A day as one more row under others that are ready to tap: "Pick a day", then the day it is. */
+export const DayRow = ({ day, on, onDay, label, near, empty = "Pick a day" }: { day: string | null; on: boolean; onDay: (day: string) => void; label: string; near?: string; empty?: string }) => (
+  <span className={`mo-opt pick${on ? " on" : ""}`}>
+    <span aria-hidden="true">{day ? dayWords(day, near) : empty}</span>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+      <path d="M3.500 10h17M8 3v4M16 3v4" />
+    </svg>
+    <RealDate value={day} onChange={onDay} label={label} />
+  </span>
+);
 /** One of the answers is a day: it reads "Pick a date" until there is one. `alone`: the day by itself, under other answers. */
 export function DayChoice({ q, label, day, on, onDay, other, onOther, near, empty = "Pick a date", min, alone }: { q?: string; label?: string; day: string | null; on: "day" | "other" | null; onDay: (day: string) => void; other?: ReactNode; onOther?: () => void; near?: string; empty?: string; min?: string; alone?: boolean }) {
   const id = useId();
