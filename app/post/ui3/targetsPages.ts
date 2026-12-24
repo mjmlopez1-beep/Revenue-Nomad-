@@ -120,7 +120,9 @@ export function readAgain(cur: State, p: TargetsPage): State {
   const have = new Set(p.rows.map((r) => r.id));
   const left = cur.rows.filter((r) => !have.has(r.id));
   const last = p.rows.reduce((m, r) => Math.max(m, was.get(r.id) ?? -1), -1);
-  const gone = (cur.counts?.n ?? 0) + p.rows.filter((r) => !was.has(r.id)).length - p.counts.n;
+  // All Companies with nothing on never says its count (memberCounts). There only a company the member hid leaves, and those are counted.
+  const size = (c: TargetsCounts | null) => c?.n ?? -(c?.hiddenN ?? 0);
+  const gone = size(cur.counts) + p.rows.filter((r) => !was.has(r.id)).length - size(p.counts);
   const rest = left.slice(Math.max(0, Math.min(gone, left.filter((r) => was.get(r.id)! < last).length)));
   if (!rest.length) return now;
   for (const r of rest) if (!cos.has(r.id) && cur.cos.has(r.id)) cos.set(r.id, cur.cos.get(r.id)!);

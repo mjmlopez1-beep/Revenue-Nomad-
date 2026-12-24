@@ -268,12 +268,15 @@ type Co = { id: string; name: string };
 const val = (v: string) => ({ s: "value", v });
 const rec = (id: string): Co => ({ id, name: `Made Up ${id}`, iconDomain: null, cells: { industry: val("SaaS"), employees: val("51-200") }, country: "United States", friendly: { score: 0, tier: null, fractional: 0, open: 0, functions: [], operators: 0, recent: 0 }, engagements: [], people: [], following: false, facts: { known: 0, locked: 0, missing: 0 }, updatedAt: null }) as unknown as Co;
 let list: string[] = [];
+/** Companies the member hid. */
+let hid = 0;
 const answered = (u: URL) => {
   const a = TM.targetsAsk({ tab: u.searchParams.get("tab"), tile: u.searchParams.get("tile"), q: u.searchParams.get("q"), qf: u.searchParams.get("qf") });
   const from = Number(u.searchParams.get("from") ?? 0);
   const n = Math.min(Number(u.searchParams.get("n") ?? 50), 200);
   const some = list.slice(from, from + n);
-  const counts = { tabs: { opps: list.length, all: list.length, saved: 0, watching: 0 }, qf: { fit: 0, hiring: 0, warm: 0, new: 0, raised12: 0, raised36: 0 }, ideal: 0, fit: null, hiring: 0, hiddenN: 0, n: list.length, savedOnly: 0 };
+  // As the server sends them (memberCounts): All Companies with nothing on never says how many there are.
+  const counts = TM.memberCounts({ tabs: { opps: list.length, all: list.length, saved: 0, watching: 0 }, qf: { fit: 0, hiring: 0, warm: 0, new: 0, raised12: 0, raised36: 0 }, ideal: 0, fit: null, hiring: 0, hiddenN: hid, n: list.length, savedOnly: 0 }, a);
   return { targets: { key: TM.askKey(a), from, next: from + n < list.length ? from + n : null, rows: some.map((id) => ({ id, own: false, ways: null, warm: null, lockedWay: false, inPipe: false, open: false })), counts, pathsOn: true, version: "b:1" }, companies: some.map(rec) };
 };
 const me = { id: "m1", function: "Sales", icp: null, ui3Hidden: [], ui3Saved: [] };
@@ -353,27 +356,30 @@ for (const early of [true, false]) {
     ["one from far down moved to the top", (l) => ["c250", ...l.filter((x) => x !== "c250")]],
     ["five left", (l) => l.filter((x) => !["c1", "c2", "c50", "c120", "c199"].includes(x))],
   ];
-  for (const [what, change] of cases) {
+  // All Companies never says its count, and a company leaves it when the member hides it. The other lists do say theirs.
+  for (const tab of ["all", "opps"]) for (const [what, change] of cases) {
     list = ids600;
+    hid = 0;
     me.id = `cut-${++turn}`;
     page((u) => ({ status: 200, body: answered(u) }));
-    const h = mount(useList, { tab: "all", pipe: { v: 1 } });
+    const h = mount(useList, { tab, pipe: { v: 1 } });
     await pass(500);
     await shown(h, 300);
     const had = seen(h).length;
     list = change(ids600);
+    if (tab === "all") hid = ids600.filter((x) => !list.includes(x)).length;
     // A company added to the pipeline: the page asks for its list again.
-    h.set({ tab: "all", pipe: { v: 2 } });
+    h.set({ tab, pipe: { v: 2 } });
     await pass(2000);
     const after = seen(h);
     const right = after.join() === list.slice(0, after.length).join();
     await shown(h, 500);
     const then = seen(h);
-    check(`300 rows on the page, read again (${what}): the member keeps their place, and Show more goes on where they were`, had === 300 && after.length >= 295 && right && then.length >= 495 && then.join() === list.slice(0, then.length).join(), { had, after: after.length, right, first: after.findIndex((x, k) => x !== list[k]), then: then.length });
+    check(`300 rows of ${tab === "all" ? "All Companies" : "Opportunities"}, read again (${what}): the member keeps their place, and Show more goes on where they were`, had === 300 && after.length >= 295 && right && then.length >= 495 && then.join() === list.slice(0, then.length).join(), { had, after: after.length, right, first: after.findIndex((x, k) => x !== list[k]), then: then.length });
     h.end();
     // Back from a company's page: the rows are there at once, and still there once the list was read again.
     if (what !== "nothing moved") continue;
-    const b = mount(useList, { tab: "all", pipe: { v: 2 } });
+    const b = mount(useList, { tab, pipe: { v: 2 } });
     const at0 = seen(b).length;
     await pass(2000);
     check("back from a company's page, a long list is as long as it was", at0 === then.length && seen(b).length === then.length, { left: then.length, at0, later: seen(b).length });
@@ -381,6 +387,7 @@ for (const early of [true, false]) {
   }
   // Moved down past the rows read again: still on the page, once.
   list = ids600;
+  hid = 0;
   me.id = "down";
   page((u) => ({ status: 200, body: answered(u) }));
   const h = mount(useList, { tab: "all", pipe: { v: 1 } });
