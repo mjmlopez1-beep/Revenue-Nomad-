@@ -7,7 +7,7 @@
  * A day is picked with the device's own calendar: the box shows "March 31, 2027" and the real date field lies over it, so a
  * phone opens its wheel, a computer its calendar, and a keyboard types it.
  */
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 import type { Face } from "@/lib/moneyTypes";
 import { CompanyLogo } from "../../../../ui/shared";
 import { useAppMaybe } from "../../../shell/pages";
@@ -73,10 +73,10 @@ export interface Choice<K> {
   label: ReactNode;
 }
 /** One question and its answers, as big buttons. Nothing is on until it is tapped, unless `on` says so. */
-export function Choices<K extends string | number | null>({ q, items, on, set, cols, small }: { q?: string; items: Choice<K>[]; on: K | undefined; set: (k: K) => void; cols?: 2 | 3 | 4 | 5; small?: boolean }) {
+export function Choices<K extends string | number | null>({ q, label, items, on, set, cols, small }: { q?: string; /** What is asked, when the headline right above says it. */ label?: string; items: Choice<K>[]; on: K | undefined; set: (k: K) => void; cols?: 2 | 3 | 4 | 5; small?: boolean }) {
   const id = useId();
   return (
-    <div className="mo-ask" role="group" aria-labelledby={q ? id : undefined}>
+    <div className="mo-ask" role="group" aria-labelledby={q ? id : undefined} aria-label={q ? undefined : label}>
       {q && (
         <p className={`mo-q${small ? " sm" : ""}`} id={id}>
           {q}
@@ -84,7 +84,7 @@ export function Choices<K extends string | number | null>({ q, items, on, set, c
       )}
       <div className={`mo-ch c${cols ?? (items.length === 2 ? 2 : 3)}`}>
         {items.map((x) => (
-          <button key={String(x.k)} type="button" aria-pressed={on === x.k} onClick={() => set(x.k)}>
+          <button key={String(x.k)} type="button" data-k={String(x.k)} aria-pressed={on === x.k} onClick={() => set(x.k)}>
             {x.label}
           </button>
         ))}
@@ -204,26 +204,28 @@ export function DayBox({ q, value, onChange, empty = "Pick a date", near, min, m
     </div>
   );
 }
-/** One of the answers is a day: it reads "Pick a date" until there is one. */
-export function DayChoice({ q, day, on, onDay, other, onOther, near, empty = "Pick a date", first, min }: { q: string; day: string | null; on: "day" | "other" | null; onDay: (day: string) => void; other: string; onOther: () => void; near?: string; empty?: string; first?: "other"; min?: string }) {
+/** One of the answers is a day: it reads "Pick a date" until there is one. `alone`: the day by itself, under other answers. */
+export function DayChoice({ q, label, day, on, onDay, other, onOther, near, empty = "Pick a date", first, min, alone }: { q?: string; label?: string; day: string | null; on: "day" | "other" | null; onDay: (day: string) => void; other?: ReactNode; onOther?: () => void; near?: string; empty?: string; first?: "other"; min?: string; alone?: boolean }) {
   const id = useId();
   const one = (
     <span key="day" className={`mo-ch-day${on === "day" ? " on" : ""}`}>
       <span aria-hidden="true">{day ? dayWords(day, near) : empty}</span>
-      <RealDate value={day} onChange={onDay} label={q} min={min} />
+      <RealDate value={day} onChange={onDay} label={q ?? label ?? "The day"} min={min} />
     </span>
   );
   const two = (
-    <button key="other" type="button" aria-pressed={on === "other"} onClick={onOther}>
+    <button key="other" type="button" data-k="other" aria-pressed={on === "other"} onClick={onOther}>
       {other}
     </button>
   );
   return (
-    <div className="mo-ask" role="group" aria-labelledby={id}>
-      <p className="mo-q" id={id}>
-        {q}
-      </p>
-      <div className="mo-ch c2">{first === "other" ? [two, one] : [one, two]}</div>
+    <div className="mo-ask" role="group" aria-labelledby={q ? id : undefined} aria-label={q ? undefined : label}>
+      {q && (
+        <p className="mo-q" id={id}>
+          {q}
+        </p>
+      )}
+      <div className={`mo-ch c${alone ? 1 : 2}`}>{alone ? one : first === "other" ? [two, one] : [one, two]}</div>
     </div>
   );
 }
@@ -290,10 +292,10 @@ export function useTop(key: string) {
   return ref;
 }
 
-/** Is the box at least this wide? (The schedule needs room for twelve amounts side by side.) Null until it is measured. */
+/** Is the box at least this wide? (The schedule needs room for twelve amounts side by side.) Measured before the first paint, so nothing jumps. */
 export function useWide(ref: React.RefObject<HTMLElement | null>, min: number): boolean | null {
   const [wide, setWide] = useState<boolean | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const read = () => setWide(el.clientWidth >= min);

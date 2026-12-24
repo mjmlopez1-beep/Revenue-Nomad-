@@ -25,6 +25,8 @@ export type Route =
   | { k: "goal" }
   | { k: "won"; deal: string }
   | { k: "moved"; deal: string }
+  /** Several deals whose month passed together, one card each: "Go one by one". */
+  | { k: "each"; ids: string[] }
   /** The cards that didn't fit on Money. */
   | { k: "moves" };
 
