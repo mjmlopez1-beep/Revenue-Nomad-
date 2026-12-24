@@ -22,7 +22,7 @@ import { startWords } from "@/lib/policy/steps";
 import { NAMES_SWITCH, STEPS_SWITCH, seenBy } from "@/lib/policy/words";
 import { InvestorsCard } from "../InvestorsCard";
 import { trialEnd } from "@/lib/trialEnd";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Icp, IcpKey, IdealView } from "@/lib/tableTypes";
 import { ICP_KEYS, ICP_WORDS, icpList, sourceWords } from "@/lib/idealClient";
 import type { IntegrationsView } from "@/lib/notify/types";
@@ -147,6 +147,12 @@ export function SettingsPage() {
     b.focus({ preventScroll: true });
     setToSwitch(null);
   });
+  /** Sent to the Revenue Nomad card, which draws itself a moment later: into view then, once. */
+  const toRnCard = useRef(land.at === "rn-link");
+  const onRnCard = () => {
+    if (toRnCard.current) setToSwitch("rn-link");
+    toRnCard.current = false;
+  };
   const [flash, setFlash] = useState<Flash>(null);
   const [drafts, setDrafts] = useState<Drafts>({});
   /** Back from connecting Google: the card asks what the emails may do with it (network/NameAsk.tsx). */
@@ -373,7 +379,7 @@ export function SettingsPage() {
           </button>
         </div>
       )}
-      {sec === "profile" && <ProfileSec draft={drafts.profile} setDraft={(d) => setDrafts((x) => ({ ...x, profile: d }))} say={say} onPrivacy={() => go("priv")} onRnCard={() => land.at === "rn-link" && setToSwitch(land.at)} />}
+      {sec === "profile" && <ProfileSec draft={drafts.profile} setDraft={(d) => setDrafts((x) => ({ ...x, profile: d }))} say={say} onPrivacy={() => go("priv")} onRnCard={onRnCard} />}
       {sec === "ideal" && <IdealSec draft={drafts.ideal} setDraft={(d) => setDrafts((x) => ({ ...x, ideal: d }))} say={say} />}
       {sec === "voice" && <VoiceSec draft={drafts.voice} setDraft={(d) => setDrafts((x) => ({ ...x, voice: d }))} say={say} />}
       {sec === "conn" && (
