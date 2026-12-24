@@ -1,25 +1,24 @@
 /**
- * The Privacy Policy's versions (owner, Dec 23, 2026). Version 1.8 covers the people who agree to it as they join
- * (lib/policy/agree.ts). Everyone who joined before stays on 1.7: nobody is asked, and nothing 1.8 allows is theirs by a
+ * The Privacy Policy's versions (owner, Dec 23, 2026). Version 1.9 covers the people who agree to it as they join
+ * (lib/policy/agree.ts). Everyone who joined before stays on 1.7: nobody is asked, and nothing 1.9 allows is theirs by a
  * date. It is decided member by member (agree.ts covered), never by the calendar.
  *
- * Version 1.9 is 1.8 with one part more, the steps a member takes in Merlin (#steps on the page). That part is for everyone,
- * 14 days after Merlin's card about it was on their screen, never sooner (lib/policy/steps.ts). A yes to 1.8 or to a later version is a
- * yes to what 1.8 says.
+ * One part of 1.9 is for everyone: the steps a member takes in Merlin (#steps on the page), 14 days after Merlin's card about
+ * it was on their screen, never sooner (lib/policy/steps.ts).
+ *
+ * There was a version 1.8, with names in pods and in a member's own emails and without the steps part. It was never released, so nobody
+ * agreed to it, and no page names it. In the code "1.8" marks what those words allow: a yes to 1.9 is a yes to that.
  */
 export const POLICY = {
   version: "1.9",
   /** The day this version was released: set it to the release day in the commit that ships it. Never a day still to come (scripts/test-legal.mts). */
-  starts: "2026-12-23",
+  starts: "2026-12-24",
   before: { version: "1.7", effective: "2026-12-15" },
-  /** Between the two: what people who joined in those days agreed to. Still readable, and still theirs. */
-  between: { version: "1.8", effective: "2026-12-23" },
 } as const;
 
 /**
- * How long until something deleted is gone from every backup too, as the policy says it. NOT TRUE YET (Dec 23, 2026; the owner said yes to both fixes): the app's
- * volume and the database keep weekly copies 27 days, but the database also has a monthly schedule of 89 days, and one copy of the
- * volume never expires. True once both are gone; otherwise this is 90.
+ * How long until something deleted is gone from every backup too, as the policy says it. True of the daily and weekly copies
+ * of the app's volume and the database, the longest kept 27 days (checked Dec 24, 2026). A longer schedule or a copy with no end date makes this untrue.
  */
 export const BACKUPS_GONE_DAYS = 30;
 

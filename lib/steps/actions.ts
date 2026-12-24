@@ -2,6 +2,7 @@
  * What a member did, as a step (lib/steps/spec.ts), from the action the server finished: the kind of thing and whether it
  * worked, never what it was done to. An action not named here is not recorded. The words of a refusal stay out: only that it was one.
  */
+import { isContactDetail } from "../priceWords";
 import { ACTIONS, REASONS, countBand } from "./spec";
 
 type Did = (typeof ACTIONS)[number];
@@ -21,18 +22,26 @@ const many = (a: Record<string, unknown>): number | null => {
   return null;
 };
 
+/** An unlock of emails and phones alone, by the kind of fact asked for: a company was open already. Which one, and whose, is not kept. */
+const contactOnly = (type: string, a: Record<string, unknown>): boolean => {
+  const f = (x: unknown) => isContactDetail(String((x as { field?: unknown } | null)?.field ?? ""));
+  return type === "unlock" ? f(a) : type === "unlockMany" && Array.isArray(a.items) && a.items.length > 0 && a.items.every(f);
+};
+
 /** The steps one action makes: none for a kind that is not recorded. `ok`: it worked. */
 export function stepsOf(action: unknown, ok: boolean, why?: string): Raw[] {
   const a = (action ?? {}) as Record<string, unknown>;
   const type = typeof a.type === "string" ? a.type : "";
   // The switch itself, and the card about what is new, are not steps.
   if (type === "settings" && ("steps" in a || "changesShown" in a || "changesClosed" in a)) return [];
+  // Asked what it would cost, or said seats are not theirs: nothing was opened, nothing claimed.
+  if ((type === "unlockMany" && a.quote) || (type === "foundSeats" && a.answer !== "mine")) return [];
   const end = { ok, ...(ok || !why ? {} : { why }) };
   if (type === "move") return a.op === "snooze" ? [did("snooze_move", end)] : a.op === "done" || a.op === "sent" ? [did("do_move", end)] : [];
   if (type === "radarOut") return a.op === "out" && ok ? [{ name: "set_aside", data: { from: "crystal", ...((REASONS as readonly unknown[]).includes(a.reason) ? { reason: a.reason as string } : {}) } }] : [];
   if (!Object.prototype.hasOwnProperty.call(DID, type)) return [];
   const n = many(a);
-  const out = [did(DID[type], { ...end, ...(n ? { count: countBand(n) } : {}) })];
+  const out = [did(contactOnly(type, a) ? "open_contact" : DID[type], { ...end, ...(n ? { count: countBand(n) } : {}) })];
   if (type === "pipeline.remove" && ok) out.push({ name: "set_aside", data: { from: "pipeline" } });
   return out;
 }

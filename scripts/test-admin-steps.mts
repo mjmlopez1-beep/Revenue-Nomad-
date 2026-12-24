@@ -235,7 +235,7 @@ try {
   check("how often, in words: last only when the times are on several days", line([at(1, "17:00"), at(1, "18:00"), at(4, "17:00")]) === "3 times, last yesterday" && line([at(1, "17:00"), at(1, "18:00")]) === "2 times, yesterday" && line([at(1, "17:00")]) === "Once, yesterday" && /^2 times, last \w{3}, \w{3} \d+$/.test(line([at(3, "17:00"), at(4, "17:00")])));
   const did1 = await gus([[at(2, "17:00"), "1", "connect", { what: "linkedin", result: "done" }]], at(2, "17:00"));
   const now1 = U.stepsTaken(did1.p, did1.list);
-  await t.tableInternals.mutate((s) => void (((s as never as { paths: Record<string, object> }).paths ??= {}).m_gus = { linkedin: { at: ago(2), rows: [], skipped: 0 } }));
+  await t.tableInternals.mutate((s) => void (((s as never as { paths: Record<string, object> }).paths ??= {}).m_gus = { linkedin: { at: new Date(at(2, "17:00")).toISOString(), rows: [], skipped: 0 } }));
   const kept1 = U.stepsTaken(await A.personFor("tok-admin", pub("m_gus"), NOW + ++asked), did1.list).done.filter((x) => x.key === "linkedin");
   check("connected LinkedIn in a visit: in Steps taken with its day, and said to be removed when it was", now1.done.some((x) => x.key === "linkedin" && x.off && x.at === did1.list[0].from) && !now1.todo.includes("linkedin") && kept1.length === 1 && !kept1[0].off && kept1[0].at === did1.list[0].from, [now1, kept1]);
   const [list5, page5] = [p("connect:google", await product()), await R.problemFor("connect:google")];

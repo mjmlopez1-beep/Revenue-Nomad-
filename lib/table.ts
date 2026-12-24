@@ -11187,6 +11187,8 @@ export async function perform(
     const who = memberByToken(seed, token, s);
     const me = asPlain(who, opts.asMember);
     if (!me) throw new ActionError("You're signed out. Sign in again to add, confirm or unlock.");
+    /** An admin looking as a member: `me` is no admin then, so it is asked of `who`. What only a member's own eyes may mark stays unmarked. */
+    const asThem = !!opts.asMember && isAdmin(who);
     const now = new Date().toISOString();
     const nowMs = Date.parse(now);
     // Bonuses held at the cap are paid first, as the rolling window frees room.
@@ -13908,7 +13910,7 @@ export async function perform(
           }
           // The card about what is new: on their screen, or closed. An admin looking at Merlin as a member marks nothing.
           if (a.changesShown || a.changesClosed) {
-            if (!(opts.asMember && isAdmin(me))) markChanges(s, me.id, a.changesClosed ?? a.changesShown, !!a.changesClosed, nowMs);
+            if (!asThem) markChanges(s, me.id, a.changesClosed ?? a.changesShown, !!a.changesClosed, nowMs);
             return { message: "" };
           }
           if (typeof a.podPicks === "boolean") {
@@ -14270,7 +14272,7 @@ export async function perform(
           // Day 1's snapshot, once: the Day 1 done card's "before", from the member's own counts (the warm count is the page's).
           if (a.what === "start") {
             const shown = (a as { changesShown?: unknown }).changesShown;
-            if (shown && !(opts.asMember && isAdmin(me))) markChanges(s, me.id, shown, false, nowMs);
+            if (shown && !asThem) markChanges(s, me.id, shown, false, nowMs);
             if (j.start) return { message: "" };
             const w = Number((a as { warm?: unknown }).warm);
             const pipe = s.pipeline?.[me.id]?.entries ?? [];

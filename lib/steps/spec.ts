@@ -20,7 +20,7 @@ export const APPS = ["phone", "computer", "connector"] as const;
 
 /** A step the server finished: one word for each kind of thing a member can do. */
 export const ACTIONS = [
-  "open_company", "undo_open", "add_fact", "add_person", "confirm_fact", "report_fact", "fix_fact", "claim_seat", "share_rate", "follow_company", "save_view", "note_company", "find_company", "find_email",
+  "open_company", "open_contact", "undo_open", "add_fact", "add_person", "confirm_fact", "report_fact", "fix_fact", "claim_seat", "share_rate", "follow_company", "save_view", "note_company", "find_company", "find_email",
   "add_deal", "move_deal", "close_deal", "remove_deal", "win_deal", "note_deal", "value_deal", "mark_sent", "send_note", "ask_intro", "follow_up",
   "invite", "message", "pass_lead", "team_up", "join_circle", "answer_peer",
   "do_move", "snooze_move", "tune_crystal", "add_suggested", "make_plan", "save_profile", "save_voice", "change_settings", "make_workflow", "agent_call",

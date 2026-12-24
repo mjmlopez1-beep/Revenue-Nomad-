@@ -366,7 +366,7 @@ async function main() {
     const v = await P.podView(JO, POD);
     check("someone who said yes to a count keeps a count until they turn names on", v.reach && v.myShare === true && v.myNames === false && (await level()).got === "count");
     const yes = await P.podAct(JO, { op: "names", on: true });
-    check("the one switch on: names show, and the date and version are kept", yes.message === "Your pods see names of people you know." && (await level()).got === "names" && ((await t.loadState()).grow as unknown as { agreed: Record<string, { v: string; how: string }> }).agreed.mem_jo.v === "1.8");
+    check("the one switch on: names show, and the date and version are kept", yes.message === "Your pods see names of people you know." && (await level()).got === "names" && ((await t.loadState()).grow as unknown as { agreed: Record<string, { v: string; how: string }> }).agreed.mem_jo.v === "1.9");
     await P.podAct(PRO, { op: "ask", pod: POD, mate: pub("mem_jo"), key: danaKey, company: pub(NORTH) });
     const line = async (tok: string) => (await M.listConversations(tok))!.conversations.find((c) => c.podAsk)?.podAsk?.line ?? "";
     check("an intro ask says the title while names pass", /CEO/.test(await line(PRO)) && /CEO/.test(await line(JO)), [await line(PRO), await line(JO)]);

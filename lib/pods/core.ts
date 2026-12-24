@@ -30,7 +30,7 @@ export const podReachOn = (): boolean => podsOn() && envOn("RN_POD_REACH");
 /** What a pod may see, as Privacy 1.8 and Where your data goes say it: true for a member who joined with 1.8 and for one from before. */
 export const POD_SEES = "The people in your pods see the name, title and company of people you know, how well you know them, and where you know a fractional who worked there. That covers the files you upload and Google (your contacts, calendar and Gmail headers, whichever you connected when Merlin said so). Pod-mates never see an email address or phone number, and nothing leaves the pod. The name stays hidden for someone at a company in California or outside the US, and someone who asked to be removed never shows. You can turn names off at any time in Settings or your pod, say no to one pod, or hide anyone in What you share.";
 /** The same, for a member who joined before 1.8: counts, unless they turn names on. */
-export const POD_BEFORE = "If you joined Merlin before version 1.8, none of those names show unless you turn on Names in my pods yourself. A pod you said yes to sees how many people you know at each company, and where you know a fractional who worked there, never who.";
+export const POD_BEFORE = "If you joined Merlin before version 1.9 of the Privacy Policy, none of those names show unless you turn on Names in my pods yourself. A pod you said yes to sees how many people you know at each company, and where you know a fractional who worked there, never who.";
 
 export const POD_MAX = 8;
 export const PODS_PER_MEMBER = 3;

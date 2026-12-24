@@ -33,7 +33,7 @@ export const PLACE_WORDS: Record<Place, string> = {
 };
 /** What was done, and doing it. */
 export const ACT_WORDS: Record<Act, [string, string]> = {
-  open_company: ["Opened a company", "Opening a company"], undo_open: ["Took back opening a company", "Taking back a company"], add_fact: ["Added a fact", "Adding a fact"], add_person: ["Added a person", "Adding a person"],
+  open_company: ["Opened a company", "Opening a company"], open_contact: ["Unlocked an email or phone", "Unlocking an email or phone"], undo_open: ["Took back opening a company", "Taking back a company"], add_fact: ["Added a fact", "Adding a fact"], add_person: ["Added a person", "Adding a person"],
   confirm_fact: ["Confirmed a fact", "Confirming a fact"], report_fact: ["Reported a fact as wrong", "Reporting a fact"], fix_fact: ["Corrected a fact", "Correcting a fact"], claim_seat: ["Claimed a seat", "Claiming a seat"], share_rate: ["Shared a rate", "Sharing a rate"],
   follow_company: ["Followed a company", "Following a company"], save_view: ["Saved a view", "Saving a view"], note_company: ["Wrote a note on a company", "Saving a note"], find_company: ["Looked up a company", "Looking up a company"], find_email: ["Looked for an email", "Finding an email"],
   add_deal: ["Saved a company to the pipeline", "Saving a company"], move_deal: ["Moved a deal", "Moving a deal"], close_deal: ["Closed a deal", "Closing a deal"], remove_deal: ["Took a deal out", "Taking a deal out"], win_deal: ["Won a client", "Marking a win"], note_deal: ["Wrote a note on a deal", "Saving a deal's note"],
@@ -147,7 +147,7 @@ export function visitWords(v: Pick<Visit, "rows" | "app">): string {
 
 /** Each part of Merlin: its pages, and the steps that count as using it. */
 export const FEATURES = [
-  { key: "companies", title: "Companies", icon: "building", pages: ["table", "company", "find"], does: ["open_company", "add_fact", "add_person", "confirm_fact", "report_fact", "fix_fact", "follow_company", "save_view", "note_company", "find_company", "find_email"] },
+  { key: "companies", title: "Companies", icon: "building", pages: ["table", "company", "find"], does: ["open_company", "open_contact", "add_fact", "add_person", "confirm_fact", "report_fact", "fix_fact", "follow_company", "save_view", "note_company", "find_company", "find_email"] },
   { key: "pipeline", title: "Pipeline", icon: "pipe", pages: ["pipeline"], does: ["add_deal", "move_deal", "close_deal", "win_deal", "note_deal", "value_deal", "mark_sent", "send_note", "follow_up"] },
   { key: "warm", title: "Warm Paths", icon: "route", pages: ["warm", "network", "getin"], does: ["ask_intro", "make_plan", "connect_google", "connect_linkedin", "connect_contacts_file", "aside_warm"] },
   { key: "crystal", title: "Crystal Ball", icon: "orb", pages: ["radar"], does: ["do_move", "snooze_move", "tune_crystal", "add_suggested", "aside_crystal"] },

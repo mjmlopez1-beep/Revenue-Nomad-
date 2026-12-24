@@ -54,7 +54,7 @@ const SERVICES: Service[] = [
   },
   {
     who: "Resend (email)",
-    gets: "Each email Merlin sends: the address, the subject and the text. Sign-in links and codes, a note that a member wrote to you with the first 200 characters of their message, a lead or a team-up a fellow fractional sent you through Peers with their note, the weekly email, Crystal Ball emails, plan notices, proposals and their reminders to the person who signs, and proposal alerts to the member who sent it. For a member who joined with version 1.8 of the Privacy Policy, that includes names from the connections file they upload and, with their yes, from their Google contacts, in emails sent only to them.",
+    gets: "Each email Merlin sends: the address, the subject and the text. Sign-in links and codes, a note that a member wrote to you with the first 200 characters of their message, a lead or a team-up a fellow fractional sent you through Peers with their note, the weekly email, Crystal Ball emails, plan notices, proposals and their reminders to the person who signs, and proposal alerts to the member who sent it. For a member who joined with version 1.9 of the Privacy Policy, that includes names from the connections file they upload and, with their yes, from their Google contacts, in emails sent only to them.",
     why: "Sending Merlin's email.",
   },
   {
@@ -95,7 +95,7 @@ const RN_SERVICE: Service = {
   who: "Revenue Nomad's profile service",
   gets: "The email address the member signs in with, and nothing else. Merlin keeps a copy of what it uses from the answer: past clients with role and dates, function, one line, industries, hourly rate, badge and score, and the link to the profile page. The copy is replaced at the next lookup, and deleted 30 days after the last one if the member adds nothing from it, or else with the account.",
   why: "To find the member's own Revenue Nomad profile, so they can add it to Merlin.",
-  when: "During set-up and on later visits, before the member taps anything, at most about once a week unless they ask sooner. For a member who joined before version 1.8 of the Privacy Policy: only when they tap Find my profile.",
+  when: "During set-up and on later visits, before the member taps anything, at most about once a week unless they ask sooner. For a member who joined before version 1.9 of the Privacy Policy: only when they tap Find my profile.",
 };
 const servicesFor = (send: boolean, rn: boolean) => [...googleSend(send), ...(rn ? [RN_SERVICE] : [])];
 const googleSend = (send: boolean) => (send ? SERVICES.map((x) => (x.who === "Google" ? { ...x, gets: x.gets + SEND_GETS, why: x.why + SEND_WHY } : x)) : SERVICES);

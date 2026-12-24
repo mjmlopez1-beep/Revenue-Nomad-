@@ -116,6 +116,15 @@ try {
   check("an action makes only listed steps, and nothing of what it was done to", made.length === 10 && made.every((x) => cleanStep(x, "server")) && !/co_|Acme|CFO|rude|Hi Jo|m_2|d1/.test(JSON.stringify(made)), made);
   check("the switch itself is no step, nor an action nobody listed", !stepsOf({ type: "settings", steps: false }, true).length && !stepsOf({ type: "settings", changesShown: ["steps"] }, true).length && !stepsOf({ type: "adminRemove" }, true).length && !stepsOf({ type: "toString" }, true).length && !stepsOf(null, true).length);
 
+  {
+    // Seats on file under their name, an email or phone unlocked, and what a claim link opens.
+    const of = (a: object) => stepsOf(a, true).map((x) => x.data);
+    const F = { entity: "person", id: "ct_secret" };
+    check("an email or phone unlocked says that alone: not which, whose or its price", JSON.stringify([of({ type: "unlock", ...F, field: "email", contactPrice: 3 }), of({ type: "unlockMany", items: [{ ...F, field: "email" }, { ...F, field: "phone" }], contactPrice: 3 })]) === '[[{"action":"open_contact","ok":true}],[{"action":"open_contact","ok":true,"count":"2to5"}]]', of({ type: "unlock", ...F, field: "email" }));
+    check("a company opened still says so, and asking what it costs says nothing", of({ type: "unlock", entity: "company", id: "co_secret", field: "identity" })[0].action === "open_company" && of({ type: "unlockMany", items: [{ ...F, field: "email" }, { entity: "company", id: "co_secret", field: "identity" }] })[0].action === "open_company" && !of({ type: "unlockMany", quote: true, items: [{ ...F, field: "email" }] }).length);
+    check("Are these yours: seats claimed are a claim, None are mine is not, and the code and who was asked are never a step", JSON.stringify(of({ type: "foundSeats", answer: "mine", skip: ["en_secret"] })) === '[{"action":"claim_seat","ok":true}]' && !of({ type: "foundSeats", answer: "notMine" }).length && ["send", "admin", "no"].every((op) => !of({ type: "seatAsk", op }).length) && !of({ type: "seatAsk", op: "code", code: "123456" }).length);
+  }
+
   const t = await import("../lib/table");
   const S = await import("../lib/steps/store");
   const route = await import("../app/api/steps/route");

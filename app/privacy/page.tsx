@@ -3,7 +3,6 @@ import "../legal/styles";
 import { PRIVACY_BEFORE, supportAddress } from "../legal/LegalShell";
 import { PrivacyView } from "./Privacy";
 import { sendOn } from "@/lib/send";
-import { POLICY } from "@/lib/policy/core";
 import { rnLinkOn } from "@/lib/rnlink/client";
 
 /** Read per request, so the support address set at run time (RN_SUPPORT_EMAIL) is on the page. */
@@ -17,10 +16,9 @@ export const metadata: Metadata = {
 
 /**
  * The public Privacy Policy, linked from the landing page's footer, Your credits, the Google connect screens and the signing
- * page: the version people join with now. ?v=1.7 and ?v=1.8
- * are the versions that cover members who joined before it (lib/policy/core.ts).
+ * page: the version people join with now. ?v=1.7 is the one that covers members who joined before it (lib/policy/core.ts).
  */
 export default async function Page({ searchParams }: { searchParams: Promise<{ v?: string | string[] }> }) {
   const { v } = await searchParams;
-  return <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} next={v !== PRIVACY_BEFORE} rec={v !== PRIVACY_BEFORE && v !== POLICY.between.version} />;
+  return <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} next={v !== PRIVACY_BEFORE} />;
 }
