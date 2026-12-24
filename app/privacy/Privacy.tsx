@@ -67,7 +67,7 @@ const RN_USE =
 
 /** Reading a member's SOWs (lib/moneySow, RN_MONEY_SOW): what Anthropic gets, added to its row while it is on. */
 const SOW_GETS =
-  " And only after you say yes to it in Money: the text of an SOW you add there, for that one reading, to find the client, what they pay, the dates and the notice. Merlin sends the words of the file, never the file itself, its name or yours. Merlin keeps the terms, not the file.";
+  " And only after you say yes to it in Money: the text of an SOW you add there, for that one reading, to find the client, what they pay, the dates and the notice. Merlin sends the words of the file and nothing from your account. Merlin keeps the terms, not the file.";
 /** Money (lib/moneyStore.ts, RN_MONEY): what a member keeps there, said while it is on. Its day and its version number come with the switch. */
 const MONEY_KEEPS =
   "your clients, what each one pays, the dates and the notice, any month off, your goal, and what you answered when Merlin asked about them. You type it, or you tap to bring it from a deal you won or a seat you added. Only you see it: no other member, no admin and no email.";
@@ -146,20 +146,20 @@ export function PrivacyView({ support, send = false, next = true, rn = false, so
                       earlier visit, the copy is deleted 30 days after the last lookup. <a href="/privacy#collect">What it keeps</a> is listed in version {PRIVACY_VERSION}.
                     </li>
                   ) : null}
-                  {money ? (
-                    <li>
-                      Money, on Your pipeline. Nothing is kept there until you add a client. Then Merlin keeps {MONEY_KEEPS} You can remove a client at any time, and closing your account deletes
-                      all of it.
-                    </li>
-                  ) : null}
                   {sow ? (
                     <li>
                       Read my SOWs, in Money. It is off until you say yes to it. Version {PRIVACY_BEFORE} below says Merlin sends nothing to a model provider except when it drafts or changes a
                       proposal for you. With your yes, that changes in one way: the text of each SOW you add goes to Anthropic&apos;s API, for that one reading, to find the client, what they pay,
-                      the dates and the notice. Merlin sends the words of the file, never the file itself, its name or yours. Anthropic&apos;s API terms don&apos;t let it train its models on
+                      the dates and the notice. Merlin sends the words of the file and nothing from your account. Anthropic&apos;s API terms don&apos;t let it train its models on
                       this. Merlin keeps the terms, not the file. They wait in Money, for you alone, until you check them, and are deleted after 14 days if you don&apos;t. Without your yes you can
                       still add an SOW: Merlin reads it on its own server and sends it to no one. If you added Merlin to Claude or ChatGPT, you can also ask it to leave your clients in Money, as
                       the same kind of draft.
+                    </li>
+                  ) : null}
+                  {money ? (
+                    <li>
+                      Money, on Your pipeline. Nothing is kept there until you add a client. Then Merlin keeps {MONEY_KEEPS} You can remove a client at any time, and closing your account deletes
+                      all of it.
                     </li>
                   ) : null}
                 </ul>

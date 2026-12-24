@@ -42,6 +42,8 @@ const nobody = (s: string) => words(s).every((w) => NOBODY.has(w) || w.length < 
 const same = nearName;
 const mine = (name: string, own: Own) => [...own.people, ...own.firms].some((o) => o.trim().length > 1 && same(name, o));
 
+/** A name stops where its sentence does: "proposal for Norwood Dental. This plan" is Norwood Dental. "St.", "Corp." and "U.S." go on. */
+const oneSentence = (s: string): string => s.replace(/(?<![\p{L}.])(?!(?:Corp|Assoc|Dept|Univ|Intl|Bros|Prof|Capt)\.)([\p{L}\d&'-]{4,})\.\s[\s\S]*$/u, "$1");
 /** A capital that only starts the sentence: "Between Norwood Dental, LLC". */
 const STARTS = /^(?:Between|By|With|For|This|Dear|And|To|From|At|On|If|Then|When|While|As|In|Our|Your|My|Hi|Hello)\s+(?=[\p{Lu}\d])/u;
 /** The company in what a label holds: "Marcus Bell, COO, Larkfield Energy" is Larkfield Energy. */
@@ -51,7 +53,8 @@ function firmOf(raw: string): { name: string; from: number } | null {
     .map((b) => {
       const m = b.t.match(new RegExp(`(?<![\\p{L}\\d])${NAME}`, "u"));
       const skip = m?.[0].match(STARTS)?.[0].length ?? 0;
-      return m ? { name: saidName(m[0].slice(skip)), whole: m[0].slice(skip), from: b.at + m.index! + skip } : null;
+      const whole = m && oneSentence(m[0].slice(skip));
+      return m && whole ? { name: saidName(whole), whole, from: b.at + m.index! + skip } : null;
     })
     .filter((b): b is { name: string; whole: string; from: number } => !!b && b.name.length > 1 && b.name.length <= 70 && !nobody(b.name) && !(TITLE.test(b.name) && !FIRM.test(b.whole)));
   const firms = ok.filter((b) => FIRM.test(b.whole));
@@ -64,11 +67,39 @@ const INLINE = new RegExp(
   `\\b(?:(?:client|customer)(?: name| company)?\\s*:|(?:prepared|created|written|designed|presented|proposed|submitted)\\s+(?:for|to)\\s*:?|(?:proposal|statement of work|sow|agreement|retainer|services|plan)\\s+(?:for|to|with)\\s*:?|agreed (?:for|by)|accepted (?:for|by)|(?<=\\p{L}, )for|signed (?:for|on behalf of)|on behalf of|(?<=(?:^|\\n)\\s*)for\\s*:?)\\s+(?:the\\s+)?(?=${CAP})`,
   "giu",
 );
-/** 'Norwood Dental, LLC, a Delaware company ("Client")', "(the 'Customer')", "(hereinafter Client)". */
-const DEFINED = new RegExp(`(${NAME})((?:,|\\s)[^()"\\n]{0,160}?)?\\s*\\(\\s*(?:hereinafter|hereafter|referred to as|collectively|the|\\W)*(client|customer|company|consultant|contractor|provider|service provider|advisor|adviser|vendor|supplier|freelancer|firm)\\b[^)]{0,40}\\)`, "giu");
+/** What a defined term is called: ("Client"), (the 'Customer'), (hereinafter Client). */
+const ROLE = /\(\s*(?:(?:hereinafter|hereafter|referred to as|collectively|the)\b|[^\p{L}\d()\n])*(client|customer|company|consultant|contractor|provider|service provider|advisor|adviser|vendor|supplier|freelancer|firm)\b[^()\n]{0,40}\)/giu;
 const BETWEEN = new RegExp(`\\b(?:[Bb]etween|BETWEEN|[Bb]y and between|[Aa]mong)\\s*:?\\s+(?:the\\s+)?(${NAME})[^\\n]{0,200}?\\s+and\\s+(?:the\\s+)?(${NAME})`, "gu");
 const THEIRS = /^(?:client|customer)$/i;
 const OURS = /^(?:consultant|contractor|provider|service provider|advisor|adviser|vendor|supplier|freelancer|firm)$/i;
+
+interface Party {
+  role: string;
+  raw: string;
+  at: number;
+}
+/** 'Norwood Dental, LLC, a Delaware company ("Client")': who each defined term stands for. The words between the last party and the bracket. */
+function definedIn(f: FileText): Party[] {
+  const out: Party[] = [];
+  for (const m of f.text.matchAll(ROLE)) {
+    const b = blockAt(f, m.index);
+    if (!b || b.order) continue;
+    let from = Math.max(b.at, m.index - 240, f.text.lastIndexOf(")", m.index - 1) + 1);
+    const cut = (re: RegExp) => {
+      for (const x of f.text.slice(from, m.index).matchAll(re)) from += x.index + x[0].length;
+    };
+    cut(/^[\s\S]*\b(?:between|among|made by|entered into by|by and between)\s*:?\s+(?:the\s+)?/giu);
+    // "Vera Tran and Norwood Dental, LLC": two parties. "Smith and Sons, LLC" is one.
+    for (const x of [...f.text.slice(from, m.index).matchAll(/\s+(?:and|with)\s+(?:the\s+)?/gi)].reverse()) {
+      const before = f.text.slice(from, from + x.index).trim();
+      if (before && !FIRM.test(before) && !PERSON.test(before.split(",")[0].trim())) continue;
+      from += x.index + x[0].length;
+      break;
+    }
+    out.push({ role: m[1], raw: f.text.slice(from, m.index), at: from });
+  }
+  return out;
+}
 
 /** The client a file names. */
 export function clientIn(f: FileText, own: Own): Client {
@@ -84,9 +115,9 @@ export function clientIn(f: FileText, own: Own): Client {
     if (!b || b.order || isOpen(f, n.at, n.end) || mine(n.name, own)) return;
     if (![...ours].some((o) => same(o, n.name))) (PERSON.test(n.name) && !FIRM.test(raw) ? maybe : list).push(n);
   };
-  const defined = [...f.text.matchAll(DEFINED)].filter((m) => !blockAt(f, m.index)?.order);
-  for (const m of defined) if (OURS.test(m[3])) ours.add(saidName(m[1].replace(STARTS, "")));
-  for (const m of defined) if (THEIRS.test(m[3]) || (/^company$/i.test(m[3]) && !defined.some((x) => THEIRS.test(x[3])))) put(sure, m[1], m.index);
+  const defined = definedIn(f);
+  for (const d of defined) if (OURS.test(d.role)) for (const x of [firmOf(d.raw)?.name, ...d.raw.split(",").map((y) => saidName(y))]) if (x && x.length > 3 && x.length < 60 && /^\p{Lu}/u.test(x) && !nobody(x)) ours.add(x);
+  for (const d of defined) if (THEIRS.test(d.role) || (/^company$/i.test(d.role) && !defined.some((x) => THEIRS.test(x.role)))) put(sure, d.raw, d.at);
   f.blocks.forEach((b, k) => {
     if (b.order) return;
     const t = f.text.slice(b.at, b.end);
@@ -112,7 +143,8 @@ export function clientIn(f: FileText, own: Own): Client {
     const rest = f.text.slice(from, Math.min(b.end, from + 110)).split(/\s+(?=(?:Prepared|Submitted|Written|Created|Presented|Proposed|From|Date|Version|Valid|By|Re)\b\s*:?)|\s+\|\s+/)[0];
     // "Dana Whitfield, for Coppervale Health": a signature line. Anywhere else the words are only a hint.
     if (/^for\s/i.test(m[0]) && f.text[m.index - 1] === " " && !(partAt(f, from)?.part === "sign" || from > f.text.length * 0.7)) continue;
-    const strong = from < 2500 || /agreed|accepted|signed|behalf|client|customer|^for\s/i.test(m[0]);
+    // "The proposal with Tran Advisory" can be the client writing about the member.
+    const strong = !/\bwith\b/i.test(m[0]) && (from < 2500 || /agreed|accepted|signed|behalf|client|customer|^for\s/i.test(m[0]));
     put(strong ? sure : maybe, rest.match(new RegExp(`^${NAME}(?:,\\s*[^.;]{0,60})?`, "u"))?.[0] ?? "", from);
   }
   for (const m of f.text.matchAll(BETWEEN)) {

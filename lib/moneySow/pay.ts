@@ -4,7 +4,7 @@
  * `strong` only when the file itself says it is what the client pays, with nothing left open. Pure.
  */
 import { amountsIn, datesIn, monthsOf, NUMBER_WORDS, spansIn, wordsToNumber, type Amount, type Written } from "./values";
-import { blockAt, isOpen, partAt, sentenceAt, type FileText } from "./text";
+import { blockAt, cellAt, isOpen, partAt, sentenceAt, type FileText } from "./text";
 
 export type Per = "month" | "quarter" | "year" | "week" | "day" | "hour";
 export type Role = "fee" | "total" | "once" | "part" | "extra" | "old" | "not" | "loose";
@@ -107,8 +107,7 @@ export function pricesIn(f: FileText): Price[] {
     let below = "";
     const c = b.cells?.findIndex((x) => a.at >= x.at && a.end <= x.end) ?? -1;
     if (b.cells && c >= 0) {
-      from = b.cells[c].at;
-      to = b.cells[c].end;
+      ({ at: from, end: to } = cellAt(f, a.at) ?? b.cells[c]);
       // The row's own name, and the head of the column.
       if (c > 0 && !amountsIn(cellOf(b, 0)).length) label = cellOf(b, 0);
       for (let j = k - 1; j >= 0 && j >= k - 12 && f.blocks[j].cells?.length === b.cells.length; j--) {
@@ -134,8 +133,8 @@ export function pricesIn(f: FileText): Price[] {
       if (before && before.at >= s.at && before.end <= a.at) from = cut(before.end, a.at);
       if (next && next.at < s.end) to = Math.max(a.end, cut(a.end, next.at));
       // "Fee. $7,250 per month": the bold words it opens with, or the short line above.
-      const lead = f.text.slice(b.at, s.at).trim();
-      if (lead && short(lead)) label = lead;
+      const lead = s.at - b.at < 160 ? f.text.slice(b.at, s.at).trim() : "";
+      if (/[.!?;]["')]?$/.test(lead) && short(lead)) label = lead;
       const up = f.blocks[k - 1];
       if (s.at - b.at < 2 && up && !up.cells && !up.edge) {
         const t = f.text.slice(up.at, up.end);

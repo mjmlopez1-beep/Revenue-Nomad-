@@ -13,7 +13,7 @@ import { nearName, saidName } from "./same";
 import { settle, uniq, type Cand, type Said, type Settled, type Why } from "./settle";
 import { aftersIn, daysIn, freeExit, hoursIn, lengthsIn, noMinimum, noticesIn, signingIn, type After, type FoundDay, type FoundNotice } from "./term";
 import { blockAt, cite, sentenceAt, type Cite, type FileText } from "./text";
-import { daysOf, lastDay, monthsOf, shortDay, spanWords, type Cur, type Span } from "./values";
+import { amountsIn, daysOf, lastDay, monthsOf, shortDay, spanWords, type Cur, type Span } from "./values";
 import { CHOICE, FIELD, LINE, payWords, Q, TAB } from "./words";
 
 type Length = Pick<Span, "n" | "unit" | "business">;
@@ -45,6 +45,8 @@ export interface BuildIn {
 export type Built = { ok: true; draft: Pick<SowDraft, "name" | "term" | "also" | "rel" | "rows" | "asks"> } | { ok: false; code: "invoice" | "none" };
 
 const CHOICES_MOST = 3;
+/** Sums of money in one file. A sixty-page contract has a few dozen. */
+const SUMS_MOST = 600;
 const dayKey = (d: string) => d;
 const lengthKey = (s: Length) => (monthsOf(s) !== null ? `m${monthsOf(s)}` : `d${daysOf(s)}`);
 
@@ -80,7 +82,9 @@ function payIn(f: FileText, claims: Claims | undefined): Pay {
   const by = (per: Per) => strong.filter((p) => p.role === "fee" && p.per === per);
   const cents = (list: Price[]) => [...new Map(list.map((p) => [p.cents, p])).values()];
   if (!strong.length) return open.length ? ask("open", open, open[0].per === "hour" ? "hourly" : open[0].per ? "retainer" : null) : ask(claims?.badPrice ? "clash" : "none", all.filter((p) => p.role !== "loose"), null);
-  if (claims?.badPrice) return ask("clash", strong, by("month").length ? "retainer" : by("hour").length ? "hourly" : null);
+  // Each price the second reader names is one the rules read as something else (the client's own goal, the old fee, extra work).
+  const apart = theirs.length > 0 && theirs.every(({ c }) => { const p = pricesIn(f).find((x) => x.at < c.end && x.end > c.at); return !p || (!fits(p) && p.role !== "part"); });
+  if (claims?.badPrice || apart) return ask("clash", strong, by("month").length ? "retainer" : by("hour").length ? "hourly" : null);
   const foreign = strong.find((p) => p.cur !== "USD");
   if (foreign) return ask("currency", [foreign], foreign.per === "hour" ? "hourly" : foreign.per ? "retainer" : "project");
 
@@ -160,6 +164,8 @@ const EXIT_LESS = /\b(?:may not (?:be )?(?:terminate|end|cancel)\w*|non-?cancell
 export function build(x: BuildIn): Built {
   const { f, today } = x;
   const C = x.claims;
+  // A ledger, a price list, a year of invoices in one file: nobody's agreement.
+  if (amountsIn(f.text).length > SUMS_MOST) return { ok: false, code: "none" };
   const head = f.text.slice(0, 1500);
   if (!x.client && INVOICE.test(head) && !/\b(?:statement of work|agreement between|this agreement|scope of (?:work|services))\b/i.test(f.text) && (f.text.match(/\binvoice\b/gi)?.length ?? 0) > 1) return { ok: false, code: "invoice" };
   const pay = payIn(f, C);

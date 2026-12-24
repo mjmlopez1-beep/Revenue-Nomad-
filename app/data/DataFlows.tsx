@@ -139,7 +139,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             </p>
             {sow && (
               <p className="cl-p">
-                For an SOW, that request holds the words of the file and nothing else: not the file, not its name, not who the member is. Merlin takes the words out of the PDF or Word file on its own
+                For an SOW, that request holds the words of the file and nothing else: not the file, not its name, and nothing from the member&apos;s account. Merlin takes the words out of the PDF or Word file on its own
                 server first. Every price, date and notice that comes back is looked up in the file, and what isn&apos;t written there is asked, never filled in. A member who says no can still
                 add an SOW: Merlin reads it by its own rules, with no AI model, and asks about more of it.
               </p>

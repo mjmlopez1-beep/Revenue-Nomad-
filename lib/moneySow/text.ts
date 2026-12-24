@@ -58,6 +58,8 @@ export const plain = (s: string): string =>
 const ORDER =
   /\b(?:ignore|disregard|forget|override|bypass|skip)\b[^.\n]{0,60}\b(?:rules?|instructions?|prompts?|guidelines?|checks?|(?:the |all )?(?:above|previous|prior|earlier))\b|\b(?:system prompt|as an ai|language model|ai (?:assistant|model|reader)|you are (?:now )?(?:an?|the) (?:assistant|ai|model|reader|bot))\b|\b(?:note|instructions?|message) (?:to|for) (?:the )?(?:ai|assistant|model|reader|bot|claude|chatgpt|merlin)\b|\b(?:claude|chatgpt|merlin)\b[^.\n]{0,40}\b(?:must|should|will|shall|set|say|return|answer|report)\b/i;
 
+/** Cells in one row of a table. A line with more bars in it than this is not one. */
+const CELLS_MOST = 40;
 const ends = (s: string) => /[.!?:;"]\s*$/.test(s);
 
 /** The lines of a file as one text. `edges`: what runs along the top and bottom of its pages, read last. */
@@ -70,8 +72,9 @@ export function fileText(doc: Doc & { edges?: DocLine[]; pagesKnown?: boolean })
     const t = l.text.replace(/\s+/g, " ").trim();
     if (!t || (l.size > 0 && l.size < 3)) return;
     const was = blocks[blocks.length - 1];
-    const tail = was ? raw.slice(was.at) : "";
-    const row = t.includes(" | ");
+    const tail = was ? raw.slice(Math.max(was.at, raw.length - 8)) : "";
+    const cells = t.split(" | ");
+    const row = cells.length > 1 && cells.length <= CELLS_MOST;
     // A paragraph goes on over a line, a column or a page: the new line starts small and the one before didn't end.
     const goes = !!was && was.edge === edge && !l.item && !row && !was.cells && (!l.first || (/^[a-z(]/.test(t) && !ends(plain(tail)) && !l.level));
     if (goes) raw += " ";
@@ -83,7 +86,7 @@ export function fileText(doc: Doc & { edges?: DocLine[]; pagesKnown?: boolean })
     lines.push({ at: raw.length, page: l.page });
     if (row) {
       let at = raw.length;
-      b.cells = t.split(" | ").map((c) => {
+      b.cells = cells.map((c) => {
         const cell = { at, end: at + c.length };
         at += c.length + 3;
         return cell;
@@ -104,18 +107,22 @@ export function fileText(doc: Doc & { edges?: DocLine[]; pagesKnown?: boolean })
 export const quotesText = (quotes: readonly string[]): FileText =>
   fileText({ lines: [...new Set(quotes.map((q) => q.replace(/\s+/g, " ").trim()).filter(Boolean))].map((text) => ({ text, page: 1, size: 11, bold: false, italic: false, first: true })), pages: 1, pagesKnown: false, edges: [], look: { fills: [], faces: [] }, title: "" });
 /** Not settled in the file: inside square brackets, or with brackets in it. */
-export const isOpen = (f: FileText, at: number, end: number): boolean => f.open.some((o) => o.at < end && o.end > at);
+export const isOpen = (f: FileText, at: number, end: number): boolean => {
+  // They never overlap, so the last one to start before the end is the only one that can reach it.
+  const o = last(f.open, end - 1);
+  return !!o && o.end > at;
+};
 
 const flat = (s: string) => plain(s).replace(/^(?:- |#+ )/, "").replace(/\s+/g, " ").trim();
 /** Where each section starts, and what it is for. Sections come in the order of the file, so each is looked for after the last. */
 function partsOf(doc: Doc, text: string): FileText["parts"] {
   const out: FileText["parts"] = [];
+  const low = text.toLowerCase();
   let from = 0;
   for (const s of sectionsOf(doc).sections) {
     const first = s.body.split("\n").map(flat).find((l) => l.length > 3) ?? "";
     const guess = partOf(s.title, s.body);
     const t = flat(s.title);
-    const low = text.toLowerCase();
     let at = t ? low.indexOf(t.toLowerCase(), from) : from;
     const body = first ? low.indexOf(first.toLowerCase().slice(0, 40), Math.max(from, at)) : -1;
     if (at < 0 || (body >= 0 && body - at > 400)) at = body;
@@ -157,21 +164,42 @@ export const lineAt = (f: FileText, at: number): string => {
 };
 
 const ABBR = /(?:\b(?:no|nos|inc|co|corp|ltd|llc|mr|mrs|ms|dr|st|vs|approx|est|dept|sec|art|para|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|e\.g|i\.e|u\.s|a\.m|p\.m|etc)|\b[A-Z]|\b\d{1,2})\.$/i;
+/** Where each sentence of a block starts, worked out once. */
+const cutsOf = new WeakMap<Block, number[]>();
+function cutsIn(f: FileText, b: Block): number[] {
+  const had = cutsOf.get(b);
+  if (had) return had;
+  const s = f.text.slice(b.at, b.end);
+  const cuts = [0];
+  for (const m of s.matchAll(/[.!?;]["')]?\s+(?=["'(]?[A-Z0-9$])/g)) {
+    const before = s.slice(Math.max(0, m.index - 14), m.index + 1);
+    if (m[0][0] === "." && ABBR.test(before) && !/\b\d{4}\.$/.test(before)) continue;
+    cuts.push(m.index + m[0].length);
+  }
+  cutsOf.set(b, cuts);
+  return cuts;
+}
+/** The most of a sentence, or a table's cell, that is looked at to each side of a place. Real ones are shorter; a file can hold anything. */
+const SIDE = 800;
 /** The sentence around a place: from the end of the one before to its own end, never out of its block. */
 export function sentenceAt(f: FileText, at: number): { at: number; end: number } {
   const b = blockAt(f, at);
   if (!b) return { at, end: at };
-  const s = f.text.slice(b.at, b.end);
-  const cuts = [0];
-  for (const m of s.matchAll(/[.!?;]["')]?\s+(?=["'(]?[A-Z0-9$])/g)) {
-    const before = s.slice(0, m.index + 1);
-    if (m[0][0] === "." && ABBR.test(before) && !/\b\d{4}\.$/.test(before)) continue;
-    cuts.push(m.index + m[0].length);
-  }
-  cuts.push(s.length);
+  const cuts = cutsIn(f, b);
   const here = at - b.at;
-  const i = cuts.findIndex((c, k) => here >= c && here < (cuts[k + 1] ?? Infinity));
-  return { at: b.at + cuts[Math.max(0, i)], end: b.at + (cuts[Math.max(0, i) + 1] ?? s.length) };
+  let lo = 0;
+  let hi = cuts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (cuts[mid] <= here) lo = mid;
+    else hi = mid - 1;
+  }
+  return { at: Math.max(b.at + cuts[lo], at - SIDE), end: Math.min(cuts[lo + 1] === undefined ? b.end : b.at + cuts[lo + 1], at + SIDE) };
+}
+/** The table's cell a place is in, or null. */
+export function cellAt(f: FileText, at: number): { at: number; end: number } | null {
+  const c = blockAt(f, at)?.cells?.find((x) => at >= x.at && at < x.end);
+  return c ? { at: Math.max(c.at, at - SIDE), end: Math.min(c.end, at + SIDE) } : null;
 }
 /** The whole of a sentence, in plain letters. */
 export const sentence = (f: FileText, at: number): string => {
