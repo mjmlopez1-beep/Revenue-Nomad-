@@ -131,7 +131,7 @@ const WEEK = "(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?";
 const DATE = new RegExp(
   [
     // Monday, April 6, 2026 | April 6 | Apr. 6th, 2026
-    `(?<![\\p{L}\\d])(?:(${WEEK})\\.?,?\\s+)?(${MON})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?!\\s?[-–]\\s?\\d|\\d|,\\d{3}|:\\d|\\s?%)(?:,?\\s+(\\d{4})(?!\\d))?`,
+    `(?<![\\p{L}\\d])(?:(${WEEK})\\.?,?\\s+)?(${MON})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?!\\s?[-–]\\s?\\d|\\d|,\\d{3}(?!\\d)|:\\d|\\s?%)(?:(?:,?\\s+(?=\\d)|,(?=(?:19|20)\\d{2}))(\\d{4})(?!\\d))?`,
     // 6 April 2026 | 1st day of October, 2026
     `(?<![\\p{L}\\d.,/$-])(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:day\\s+of\\s+)?(${MON})\\.?,?(?:\\s+(\\d{4})(?!\\d))`,
     // October 2026

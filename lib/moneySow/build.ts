@@ -12,7 +12,7 @@ import { pricesIn, sharesIn, type Per, type Price } from "./pay";
 import { nearName, saidName } from "./same";
 import { settle, uniq, type Cand, type Said, type Settled, type Why } from "./settle";
 import { aftersIn, daysIn, freeExit, hoursIn, lengthsIn, noMinimum, noticesIn, signingIn, type After, type FoundDay, type FoundNotice } from "./term";
-import { blockAt, cite, sentenceAt, type Cite, type FileText } from "./text";
+import { blockAt, cite, sentence, sentenceAt, type Cite, type FileText } from "./text";
 import { amountsIn, daysOf, lastDay, monthsOf, shortDay, spanWords, type Cur, type Span } from "./values";
 import { CHOICE, FIELD, LINE, payWords, Q, TAB } from "./words";
 
@@ -89,8 +89,14 @@ function payIn(f: FileText, claims: Claims | undefined): Pay {
   if (foreign) return ask("currency", [foreign], foreign.per === "hour" ? "hourly" : foreign.per ? "retainer" : "project");
 
   const monthly = cents(by("month"));
+  const hourly = cents(by("hour"));
+  const quarterly = cents(by("quarter"));
+  const yearly = cents(by("year"));
+  const often = cents([...by("week"), ...by("day")]);
   const onceAll = cents(strong.filter((p) => p.role === "once" && !p.per));
   const totals = cents(strong.filter((p) => p.role === "total"));
+  /** A fee of its own beside the rest ("Set-up, $2,500 once"): one that isn't the same money said another way. */
+  const beside = (main: Price): Price[] => onceAll.filter((p) => p.cents !== main.cents && !totals.some((t) => t.cents === p.cents));
   // Something still in brackets beside a settled price of the same kind: which one holds is not settled.
   const loose = open.filter((p) => p.per === "month" || p.role === "fee");
   if (loose.length && monthly.length) return ask("open", [...monthly, ...loose], "retainer");
@@ -107,21 +113,33 @@ function payIn(f: FileText, claims: Claims | undefined): Pay {
       main = plan.main;
       steps = plan.steps;
     }
-    // "$14,500 one time in month 1, then $8,750": a fee of its own beside the retainer. One that isn't a part of the same price.
-    const one = onceAll.filter((p) => !totals.some((t) => t.cents === p.cents) && p.cents !== main.cents);
+    // A price by the hour, the day or the year beside it is the same money said another way, or another offer.
+    const other = [...hourly, ...often, ...quarterly, ...yearly].filter((p) => !monthly.some((m) => sameMoney(m, p)));
+    if (other.length) return ask("options", [main, ...other], "retainer");
+    // "$14,500 one time in month 1, then $8,750": a fee of its own beside the retainer.
+    const one = beside(main);
     if (one.length > 1) return { main: { cents: main.cents, kind: "retainer", p: main }, steps, once: null, ask: null };
     const first = main.months?.[0] ?? 1;
     const covers = one[0]?.months?.[1] ?? (first > 1 ? first - 1 : 0);
     return { main: { cents: main.cents, kind: "retainer", p: main }, steps, once: one[0] ? { cents: one[0].cents, months: first > 1 ? covers : 0, p: one[0] } : null, ask: null };
   }
-  const hourly = cents(by("hour"));
-  if (hourly.length) return hourly.length > 1 ? ask("options", hourly, "hourly") : { ...none, main: { cents: hourly[0].cents, kind: "hourly", p: hourly[0] } };
-  const quarterly = cents(by("quarter"));
-  if (quarterly.length) return quarterly.length > 1 ? ask("options", quarterly, "retainer") : { ...none, main: { cents: quarterly[0].cents, kind: "retainer", every: 3, p: quarterly[0] } };
-  const yearly = cents(by("year"));
-  if (yearly.length) return yearly.length === 1 && YEARLY.test(f.text) && !MONTHLY.test(f.text) ? { ...none, main: { cents: yearly[0].cents, kind: "retainer", every: 12, p: yearly[0] } } : ask("unit", yearly, "retainer");
-  const often = cents([...by("week"), ...by("day")]);
-  if (often.length) return ask("unit", often, "retainer");
+  const alone = (p: Price): Pay["once"] => {
+    const one = beside(p);
+    return one.length === 1 ? { cents: one[0].cents, months: 0, p: one[0] } : null;
+  };
+  if (hourly.length) {
+    // "Total estimate (490 hours): $100,000" is what the hours come to. A total that isn't one is another price.
+    const fixed = totals.filter((t) => !hourly.some((h) => sameMoney(t, h)) && !/\b(?:estimat\w*|approx\w*|budget\w*|about|roughly|up to|not to exceed|maximum|cap(?:ped)?)\b/i.test(sentence(f, t.at)));
+    const other = [...quarterly, ...yearly, ...often.filter((p) => !hourly.some((h) => sameMoney(p, h))), ...fixed];
+    if (hourly.length > 1 || other.length) return ask("options", [...hourly, ...other], other.length ? null : "hourly");
+    return { ...none, main: { cents: hourly[0].cents, kind: "hourly", p: hourly[0] }, once: alone(hourly[0]) };
+  }
+  if (quarterly.length) {
+    if (quarterly.length > 1 || often.length) return ask("options", [...quarterly, ...often], "retainer");
+    return { ...none, main: { cents: quarterly[0].cents, kind: "retainer", every: 3, p: quarterly[0] }, once: alone(quarterly[0]) };
+  }
+  if (yearly.length) return yearly.length === 1 && YEARLY.test(f.text) && !MONTHLY.test(f.text) ? { ...none, main: { cents: yearly[0].cents, kind: "retainer", every: 12, p: yearly[0] }, once: alone(yearly[0]) } : { ...ask("unit", yearly, "retainer"), once: yearly.length === 1 ? alone(yearly[0]) : null };
+  if (often.length) return { ...ask("unit", often, "retainer"), once: often.length === 1 ? alone(often[0]) : null };
   const whole = [...totals, ...onceAll.filter((p) => !totals.some((t) => t.cents === p.cents))];
   if (whole.length === 1 || (totals.length === 1 && onceAll.every((p) => p.cents <= totals[0].cents))) {
     const p = totals[0] ?? whole[0];
@@ -131,6 +149,16 @@ function payIn(f: FileText, claims: Claims | undefined): Pay {
     return MONTHLY.test(f.text) || even ? ask("unit", [p], null) : { ...none, main: { cents: p.cents, kind: "project", p } };
   }
   return ask(whole.length > 1 ? "options" : "none", whole, "project");
+}
+/** One price said two ways: $102,000 a year is $8,500 a month, and $200 an hour for 40 hours is $8,000. */
+function sameMoney(a: Price, b: Price): boolean {
+  const [big, small] = a.cents >= b.cents ? [a, b] : [b, a];
+  const n = big.cents / small.cents;
+  const pair = [big.per, small.per].join(" ");
+  if (pair === "year month") return n === 12;
+  if (pair === "quarter month") return n === 3;
+  if (pair === "year quarter") return n === 4;
+  return Number.isInteger(n * 2) && n >= 4 && n <= (small.per === "hour" ? 2_500 : 31);
 }
 /** Prices that follow each other: "months 1 to 3 at $6,000, then $8,500". Null: they are options, or two prices for one thing. */
 function scheduleOf(list: Price[]): { main: Price; steps: Pay["steps"] } | null {
@@ -202,14 +230,14 @@ export function build(x: BuildIn): Built {
   let also: Partial<BookTerm> | undefined;
   const rel: NonNullable<SowDraft["rel"]> = {};
   let kind: "retainer" | "hourly" | "project" | null = pay.main?.kind ?? null;
+  if (pay.once) {
+    also = { kind: "project", cents: pay.once.cents };
+    if (pay.once.months) rel.once = pay.once.months;
+    seen("also", pay.once.p);
+  }
   if (pay.main) {
     Object.assign(term, { kind: pay.main.kind, cents: pay.main.cents, ...(pay.main.every ? { every: pay.main.every } : {}) });
     seen("amount", pay.main.p);
-    if (pay.once) {
-      also = { kind: "project", cents: pay.once.cents };
-      if (pay.once.months) rel.once = pay.once.months;
-      seen("also", pay.once.p);
-    }
     const byMonth = pay.steps.filter((s) => s.month);
     if (byMonth.length) rel.steps = byMonth.map((s) => ({ month: s.month!, cents: s.cents }));
     const dated = pay.steps.filter((s) => s.from);
