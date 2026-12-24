@@ -107,7 +107,7 @@ import { PageStrip } from "./shell/PageStrip";
 import { NudgeSlot, pickSlotNudge } from "./nudges";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, FIND_HINT, FIND_MIN, FOUND_NOTE, REFERRAL_BONUS } from "@/lib/tableFields";
 import { joinedLine } from "@/lib/notify/inviteWords";
-import { unlockLimitLine } from "./ledger";
+import { confirmedContact, contactLine, unlockLimitLine } from "./ledger";
 import { leaveRecording, setRecording, step as tellStep, stepPlace } from "./recorder";
 import { BillingPage, CloseEndingBanner, PaymentBanner, PlansHost, ProTag, TrialBanner, TrialSummaryCard, buyTopup, openPlans, paidThanks } from "./Billing";
 import { FREE_SAVED_VIEWS, planName } from "@/lib/billing/rules";
@@ -1075,11 +1075,11 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   }, [onScreen]);
 
   // Followed companies with news since the last visit (frozen at load).
-  // Bonuses paid since then (an invite, two confirmations): nothing else says they came (WORD-9).
+  // Bonuses paid since then (an invite, a confirmation): nothing else says they came (WORD-9).
   // Counted on the whole table: before it lands (waiting), counted again when it does.
   const sinceOf = (v: View) => {
     const prev = previousVisit();
-    if (!prev) return { at: null as string | null, n: 0, invite: 0, confirm: 0 };
+    if (!prev) return { at: null as string | null, n: 0, invite: 0, confirm: 0, contact: null as "email" | "phone" | null };
     const paid = (r: string) => v.ledger.filter((l) => l.reason === r && l.delta > 0 && l.at > prev);
     return {
       at: prev,
@@ -1087,6 +1087,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       n: v === view && pf?.follows !== undefined ? pf.follows : v.companies.filter((c) => c.following && c.updatedAt && c.updatedAt > prev).length,
       invite: paid("referral").reduce((n, l) => n + l.delta, 0),
       confirm: paid("confirm").length,
+      // One email or phone confirmed, and nothing else: the line says which.
+      contact: ((l) => (l.length === 1 ? contactLine(l[0].field) : null))(paid("confirm")),
     };
   };
   const [since, setSince] = useState(() => sinceOf(view));
@@ -2236,7 +2238,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   // One-time lines (a bonus paid while away, who joined from an invite, news at followed companies): said on Today, or over the table on a visit that didn't open there.
   const events = (
     <>
-      {(since.invite > 0 || since.confirm > 0) && !bonusOff && <Strip onClose={() => setBonusOff(true)}>{bonusText(since.invite, since.confirm)}</Strip>}
+      {(since.invite > 0 || since.confirm > 0) && !bonusOff && <Strip onClose={() => setBonusOff(true)}>{bonusText(since.invite, since.confirm, since.contact)}</Strip>}
       {/* The invite loop: fractionals who joined from the member's invite, once each (closing it tells the server). */}
       {joined.length > 0 && <Strip onClose={closeJoined}>{joinedLine(joined, REFERRAL_BONUS)}</Strip>}
     </>
@@ -4253,7 +4255,8 @@ function SidePanel({ onClose, children }: { onClose: () => void; children: React
  * as the last line of the next-move card.
  */
 /** "Since your last visit you earned 10 credits from an invite and 2 from confirmations." */
-function bonusText(invite: number, confirm: number) {
+function bonusText(invite: number, confirm: number, contact: "email" | "phone" | null) {
+  if (!invite && contact) return `${confirmedContact(contact)}. +1 credit`;
   const parts = [
     invite > 0 ? `${plural(invite, "credit")} from an invite` : "",
     confirm > 0 ? `${invite > 0 ? confirm : plural(confirm, "credit")} from ${confirm === 1 ? "a confirmation" : "confirmations"}` : "",

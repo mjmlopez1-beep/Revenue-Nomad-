@@ -20,6 +20,8 @@ const STARTER = 25;
 export const CONTACT_PRICE = 3;
 /** What adding a person's missing email or phone earns, each (owner decision, Dec 23, 2026). Any other missing fact earns OTHER_EARN. */
 export const CONTACT_EARN = 3;
+/** What the member who added an email or phone earns, once, when another member confirms the same one (owner decision, Dec 24, 2026). */
+export const CONTACT_CONFIRMED_EARN = 1;
 /** What one other locked fact costs, and what one other missing fact earns. Confirming any fact, an email or phone included, earns OTHER_EARN too. */
 export const OTHER_PRICE = 1;
 export const OTHER_EARN = 1;
@@ -43,6 +45,10 @@ export const CONTACT_SAY = creditsSay(CONTACT_PRICE);
 export const FREE_SAY = "free";
 /** What adding a missing email or phone earns: "3 credits". */
 export const CONTACT_EARN_SAY = creditsSay(CONTACT_EARN);
+/** What another member's confirmation of it adds: "1 more". */
+export const CONTACT_CONFIRMED_SAY = `${CONTACT_CONFIRMED_EARN} more`;
+/** The rule in one sentence, wherever earning is explained in full. */
+export const CONTACT_CONFIRMED_RULE = `When another member confirms an email or phone number you added, you earn ${CONTACT_CONFIRMED_SAY}, once.`;
 /** What any other fact costs or earns: "1 credit". */
 export const OTHER_SAY = creditsSay(OTHER_PRICE);
 export const OTHER_EARN_SAY = creditsSay(OTHER_EARN);
@@ -71,7 +77,7 @@ export const CREDIT_RULES = {
   /** A warm path opens the company (lib/paths/opens.ts). No source is named: the landing page reads this too. */
   warm: "A company where you know someone opens with no credit: a person in your own connections who is on Merlin's record there, or a fractional you are connected with on Merlin who worked there.",
   contact: `An email or phone number costs ${CONTACT_SAY} on every plan, where one is on file, once the company is open.`,
-  earn: `Adding a missing email or phone number earns ${CONTACT_EARN_SAY}. Any other missing fact earns ${OTHER_EARN_SAY}, and so does confirming one another member added, ${EARN_CAP_SAY}.`,
+  earn: `Adding a missing email or phone number earns ${CONTACT_EARN_SAY}, and ${CONTACT_CONFIRMED_SAY} when another member confirms it. Any other missing fact earns ${OTHER_EARN_SAY}, and so does confirming one another member added, ${EARN_CAP_SAY}.`,
   find: `Looking a company up by its full name or website is ${FIND_SAY}.`,
 } as const;
 
