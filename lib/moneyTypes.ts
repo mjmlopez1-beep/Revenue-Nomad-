@@ -36,6 +36,8 @@ export type WantNext = "retainer" | "project" | "nothing";
 export interface BookTerm extends MoneyTerm {
   unsure?: TermField[];
   want?: WantNext;
+  /** A share of revenue or a bonus on top, in plain words ("10% of the revenue from deals you close"). Never counted: one line. */
+  share?: string;
 }
 /** Time off agreed, not paid: from a month, to the last month of it. No `to`: until the member says work is back on. */
 export interface Pause {
@@ -134,6 +136,8 @@ export interface TermInput {
   unsigned?: boolean;
   /** A project: "What do you want next?" */
   want?: WantNext;
+  /** A share of revenue on top, in plain words, at most 120 letters. Never counted. */
+  share?: string | null;
 }
 
 /* ---------- what a page is worked out from ---------- */
@@ -594,8 +598,23 @@ export interface SowDraft {
   term: Partial<BookTerm>;
   /** A one-time fee beside the retainer in the same file ("$14,500 in month 1, then $8,750 a month"). */
   also?: Partial<BookTerm>;
+  /** What counts from the first day, for when the first day is itself a question ("12 months from signing"). finishDraft makes days of it. */
+  rel?: SowRel;
   rows: SowRow[];
   asks: SowAsk[];
+}
+export interface SowSpan {
+  n: number;
+  unit: "day" | "week" | "month" | "year";
+}
+export interface SowRel {
+  length?: SowSpan;
+  /** Pay that changes: from the start of this month of the work (1 the first), what a cycle pays. */
+  steps?: { month: number; cents: number }[];
+  /** They can give notice once this much of the work is behind them. */
+  earlyAfter?: SowSpan;
+  /** Months of a one-time fee before the monthly one starts ("Month 1: $14,500, then $8,750 a month": 1). */
+  once?: number;
 }
 /** A draft with every question answered (lib/moneySow/draft.ts finishDraft), or what is still missing in words. */
 export type SowDone = { ok: true; name: string; site?: string; companyId?: string; clientId?: string; term: BookTerm; also?: BookTerm } | { ok: false; say: string };
