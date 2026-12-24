@@ -259,7 +259,7 @@ export const ADD_AFTER_NAME = "Unlock their name and title first. Then you can a
  * open until it closes.
  */
 export const isOpenRole = (e: EngagementRec) => (e.opened ? !e.closed : isOpenSeat(e));
-/** An open role that says someone is hiring now: still seen by the last scan, listed for 180 days at most, and a job rather than an open application (lib/roleLevel.ts roleExpired). */
+/** An open role that says someone is hiring now: still seen by the last scan, listed in the last 180 days or still on their board, and a job rather than an open application (lib/roleLevel.ts roleExpired). */
 export const isLiveRole = (e: EngagementRec) => isOpenRole(e) && !roleExpired(e, Date.now());
 /**
  * Active demand (lib/oppKind.ts): an open role at a direct end client, or a confirmed engagement through an intermediary

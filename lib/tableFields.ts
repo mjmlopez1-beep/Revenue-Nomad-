@@ -718,7 +718,8 @@ export function functionOf(role: string | null | undefined): string | null {
     [CUSTOMER_WORK, "Customer Success"],
     // "Mergers & Acquisitions" and "Land Acquisition" buy companies and land, not customers.
     [/growth|demand gen|(?<!\b(?:land|site|property|estate|data|content|program|corporate|asset) )\bacquisition\b/, "Growth"],
-    [/marketing|\bcmo\b|\bbrand|\bcontent\b|\bcommunications?\b|public relations|\bpr\b/, "Marketing"],
+    // "Chief Medical Officer (CMO)" is no marketing chief.
+    [/marketing|^(?!.*\b(?:medical|clinical|physician)\b).*\bcmo\b|\bbrand|\bcontent\b|\bcommunications?\b|public relations|\bpr\b/, "Marketing"],
     [SOCIAL_WORK, "Marketing"],
     [SALES_WORK, "Sales"],
     ...NON_GTM_RULES,

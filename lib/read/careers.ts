@@ -97,6 +97,8 @@ const ROLE_FN: [string, RegExp][] = [
   ["Product Marketing", /\bproduct marketing\b/i],
   ["Growth", /\bgrowth\b/i],
   ["Marketing", /\b(?:marketing|marketer|demand gen|content|brand|seo\b|communications|pr manager)/i],
+  // "CMO" is the marketing chief. A hospital's or a biotech's says medical or clinical beside it.
+  ["Marketing", /^(?!.*\b(?:medical|clinical|physician|m\.?d)\b).*\bcmo\b/i],
   [
     "Sales",
     /\b(?:sales|account executive|\bae\b|sdr\b|bdr\b|business development|chief (?:revenue|commercial|business)|commercial (?:officer|director|lead)|(?:head|director|vp|vice president),? (?:of )?commercial|chief revenue|cro\b|vp,? (?:of )?revenue|head of revenue|revenue leader|seller|go[- ]to[- ]market lead)/i,
@@ -230,6 +232,6 @@ export function careersView(rec: CareerRec | undefined, hidden: boolean, company
   const strip = (t: string) => (hidden && name.length >= 3 ? flat(t.replace(new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi"), "")).replace(/^[-|,:\s]+|[-|,:\s]+$/g, "") || "Open role" : t);
   return {
     at: rec.at,
-    roles: listed.map((r) => ({ title: strip(r.t), fn: r.f, lead: !!r.l, day: r.p ?? r.s, dayKind: r.p ? "posted" : "seen", url: hidden ? "locked" : r.u, ...(postingOld(r.p ?? r.s, nowMs) ? { old: true as const } : {}), ...(r.c ? { cues: r.c } : {}) })),
+    roles: listed.map((r) => ({ title: strip(r.t), fn: r.f, lead: !!r.l, day: r.p ?? r.s, dayKind: r.p ? "posted" : "seen", url: hidden ? "locked" : r.u, ...(postingOld(r.p ?? r.s, nowMs, rec.at) ? { old: true as const } : {}), ...(r.c ? { cues: r.c } : {}) })),
   };
 }

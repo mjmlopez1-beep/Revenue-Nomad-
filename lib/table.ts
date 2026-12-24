@@ -6735,13 +6735,13 @@ function isOpenRole(e: EngNode, s: State, tracks: Tracks): boolean {
 }
 
 /**
- * An open role that says someone is hiring now (app/post/model.ts isLiveRole, the same rule): the last scan saw it, it has
- * been listed for 180 days at most, and it is a job rather than an open application (lib/openings.ts).
+ * An open role that says someone is hiring now (app/post/model.ts isLiveRole, the same rule): the last scan saw it, it was
+ * listed in the last 180 days or their board still lists it, and it is a job rather than an open application (lib/openings.ts).
  */
 function liveRole(e: EngNode, s: State, tracks: Tracks): boolean {
   if (!isOpenRole(e, s, tracks)) return false;
   const t = tracks.get(e.id);
-  return !(t && (isUnseen(t) || postingOld(t.postedAt ?? t.firstSeen, Date.now()))) && !evergreenTitle(live(e, s, "role"));
+  return !(t && (isUnseen(t) || postingOld(t.postedAt ?? t.firstSeen, Date.now(), t.lastSeen))) && !evergreenTitle(live(e, s, "role"));
 }
 
 /** A listing's kind as the view carries it: nothing for a direct client's, the kind, its why and the intermediary's name for the rest. */
@@ -7240,7 +7240,7 @@ function friendliness(g: Graph, s: State, tracks: Tracks, companyId: string, eng
     if (isOpenRole(e, s, tracks)) {
       // A talent network's, a firm's or a staffing firm's listing is no hiring signal at the poster, and neither is a
       // listing through an intermediary for a client it does not name (lib/oppKind.ts companyHiring): on file, never counted here.
-      // Nor is a posting over 180 days old, one the last scan no longer saw, or an open application (liveRole).
+      // Nor is a posting over 180 days old that nobody has seen lately, one the last scan no longer saw, or an open application (liveRole).
       if (!liveRole(e, s, tracks) || !companyHiring(oppOf(g, e, s, tracks).kind)) continue;
       open++;
       if (fn) hiring.add(fn);
@@ -16813,8 +16813,9 @@ function scanFunction(title: string, boardFn: unknown): string | null {
  * whose function is empty or Executive, and whose title now names a function outside GTM
  * (Finance, Technology, Operations, People, Legal, Product), gets that one. Only a function from
  * the scan or our records changes (or a gap is filled): one a member set stays. The fact is dated
- * with the role, so the record doesn't read as just updated. Runs on every load of the state and
- * changes nothing the second time. Returns how many roles it changed.
+ * with the role, so the record doesn't read as just updated. A seat that is closed or past moves only when its title is
+ * plainly another department's. Runs on every load of the state and changes nothing the second time. Returns how many roles
+ * it changed.
  */
 export function remapScanFunctions(s: State, seed: Seed): number {
   const seedEng = new Map(seed.engagements.map((e) => [e.id, e.fields]));
@@ -16826,8 +16827,10 @@ export function remapScanFunctions(s: State, seed: Seed): number {
     return sv ? { value: sv, by: "seed", at: "" } : null;
   };
   let changed = 0;
+  const followed = new Set<string>();
   for (const t of buildTracks(seed, s).values()) {
     if (t.closedAt) continue;
+    followed.add(t.engagementId);
     const k = fkey(t.engagementId, "function");
     // A function under review (reported) or removed is left alone.
     if (s.values[k] && s.values[k].status !== "live") continue;
@@ -16842,6 +16845,21 @@ export function remapScanFunctions(s: State, seed: Seed): number {
     // A GTM title already read as its function (the view fills an empty one from the title): only the functions outside GTM were missing.
     if (!fn || fn === "Executive" || (GTM_FUNCTIONS.includes(fn) && !marketing)) continue;
     s.values[k] = { value: fn, by: "scan", at: role?.at || t.firstSeen, status: "live" };
+    delete s.verifications[k];
+    changed++;
+  }
+  // Every other seat on file, closed or past (re-check, Dec 24, 2026: a Head of Talent Acquisition filed under Growth): only
+  // a title that is plainly another department's moves, and only a function our records or a scan set.
+  for (const id of new Set([...seed.engagements.map((e) => e.id), ...s.engagements.map((e) => e.id)])) {
+    if (followed.has(id)) continue;
+    const k = fkey(id, "function");
+    if (s.values[k] && s.values[k].status !== "live") continue;
+    const cur = read(id, "function");
+    if (!cur || !isSystem(cur.by) || !GTM_FUNCTIONS.includes(cur.value)) continue;
+    const role = read(id, "role");
+    const fn = notGtmTitle(role?.value) ? functionOf(role?.value) : null;
+    if (!fn || fn === cur.value || GTM_FUNCTIONS.includes(fn)) continue;
+    s.values[k] = { value: fn, by: "scan", at: role?.at || cur.at || seed.builtAt, status: "live" };
     delete s.verifications[k];
     changed++;
   }

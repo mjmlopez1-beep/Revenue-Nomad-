@@ -23,12 +23,15 @@ const seed = {
   companies: [
     co("c_live", "Larkmere"), co("c_stale", "Oldgate"), co("c_gone", "Unseenly"), co("c_ever", "Evergate"), co("c_cco", "Tidewell"), co("c_seat", "Seatbridge"), co("c_two", "Twoseat"), co("c_full", "Fullford"),
     co("c_ended", "Endmark"), co("c_agency", "Pinewell", { about: "Pinewell is a full-service web agency in Ohio." }), co("c_typed", "Ravenholt"),
+    co("c_still", "Stillgate"), co("c_past", "Pastmere"),
   ],
   engagements: [
     seat("e_seat", "c_seat", { function: "Marketing", role: "Fractional CMO", start: "2026-02", status: "Active", end: "Ongoing" }),
     seat("e_two1", "c_two", { function: "Marketing", role: "Fractional CMO", start: "2026-02", status: "Active", end: "Ongoing" }),
     seat("e_two2", "c_two", { function: "Marketing", role: "Fractional CMO", start: "2026-03", status: "Active", end: "Ongoing" }),
     seat("e_full", "c_full", { function: "Marketing", role: "Fractional CMO", start: "2026-02", status: "Active", end: "Ongoing" }),
+    seat("e_past1", "c_past", { function: "Growth", role: "Head of Talent Acquisition", start: "2025-01", status: "Ended", end: "2025-09" }),
+    seat("e_past2", "c_past", { function: "Growth", role: "Head of Growth", start: "2025-01", status: "Ended", end: "2025-09" }),
     seat("e_ended", "c_ended", { function: "Marketing", role: "Fractional CMO", start: "2024-02", status: "Ended", end: day(300).slice(0, 7) }),
   ],
   contacts: [],
@@ -84,18 +87,23 @@ yesNo("an open application is no opening", O.evergreenTitle, ["General Applicati
 const RL = await load("../lib/roleLevel");
 const cells = { role: { s: "value", v: "VP of Sales" }, type: { s: "value", v: "Fractional" } };
 const now = t0;
-check("over 180 days old: not hiring now", RL.roleClass({ cells, closed: null, posted: day(181), opened: day(10) }, now) === "expired");
+check("over 180 days old and not seen lately: not hiring now", RL.roleClass({ cells, closed: null, posted: day(181), opened: day(10) }, now) === "expired" && RL.roleClass({ cells, closed: null, posted: day(181), opened: day(10), lastSeen: iso(31) }, now) === "expired");
+check("  still on their board this month: open, however old", [181, 308, 939].every((d) => RL.roleClass({ cells, closed: null, posted: day(d), opened: day(d), lastSeen: iso(2) }, now) === "lead"));
+check("  still on the board, but the last scan no longer saw it: not hiring now", RL.roleClass({ cells, closed: null, posted: day(300), lastSeen: iso(2), unseen: true }, now) === "expired");
+check("  an open application stays out even when it is still listed", RL.roleClass({ cells: { ...cells, role: { s: "value", v: "General Application" } }, closed: null, posted: day(300), lastSeen: iso(1) }, now) === "expired");
 check("  179 days: still open", RL.roleClass({ cells, closed: null, posted: day(179), opened: day(10) }, now) === "lead");
 check("  no day on file at all: still open", RL.roleClass({ cells, closed: null }, now) === "lead");
 check("not on the last scan: not hiring now", RL.roleClass({ cells, closed: null, posted: day(3), unseen: true }, now) === "expired");
 const Car = await load("../lib/read/careers");
 const Rd = await load("../lib/read/theRead");
-const carOf = (title: string, days: number) => Car.careersView(Car.noteCareerRoles(undefined, [{ title, url: "https://boards.example.test/1", postedAt: day(days), description: "" }], iso(0)).rec, false, undefined, now);
+const carOf = (title: string, days: number, readDays = 0) => Car.careersView(Car.noteCareerRoles(undefined, [{ title, url: "https://boards.example.test/1", postedAt: day(days), description: "" }], iso(readDays)).rec, false, undefined, now);
 const readFor = (extra: object, fn = "Sales", name = "Larkmere") => Rd.readOf({ c: { cells: {}, people: [], engagements: [], ...extra }, name, fn, me: { proof: { cases: [], seats: [] } }, now, routes: [] });
-const oldRole = readFor({ careers: carOf("Account Executive", 400) });
+const oldRole = readFor({ careers: carOf("Account Executive", 400, 45) });
 const newRole = readFor({ careers: carOf("Account Executive", 4) });
-check("a job over a year old on the careers page is no 'hiring' line", oldRole.hiring === "none" && !/hiring|is open/i.test(JSON.stringify([oldRole.head, oldRole.lines])), oldRole);
+check("a job over a year old that Merlin has not seen for 45 days is no 'hiring' line", oldRole.hiring === "none" && !/hiring|is open/i.test(JSON.stringify([oldRole.head, oldRole.lines])), oldRole);
 check("  a new one is", newRole.hiring !== "none", newRole);
+const stillUp = readFor({ careers: carOf("Account Executive", 939, 1) });
+check("  one still on their careers page yesterday is, however old", stillUp.hiring !== "none" && carOf("Account Executive", 939, 1).roles[0].old === undefined, stillUp);
 
 console.log("\n3. The function and level a title names");
 const TF = await load("../lib/tableFields");
@@ -141,6 +149,7 @@ console.log("\n4. Leaders");
 const LS = await load("../lib/read/leaderStatus");
 check("titles that lead sales", ["Chief Marketing & Revenue Officer", "Chief Marketing and Revenue Officer", "Sales and Marketing", "Sales & Marketing", "Chief Commercial Officer", "Chief Business Officer", "VP Sales & Marketing", "VP Marketing & Sales"].every((t) => LS.leaderIn(t, "Sales").ok), ["Chief Marketing & Revenue Officer", "Sales and Marketing", "Chief Commercial Officer", "Chief Business Officer", "VP Sales & Marketing", "VP Marketing & Sales"].filter((t) => !LS.leaderIn(t, "Sales").ok));
 check("  the first two lead marketing as well", ["Chief Marketing & Revenue Officer", "Sales and Marketing", "VP Sales & Marketing"].every((t) => LS.leaderIn(t, "Marketing").ok));
+check("  CMO leads marketing, and a chief medical officer does not", ["CMO", "Fractional CMO", "CMO & Co-founder"].every((t) => LS.leaderIn(t, "Marketing").ok && TF.functionOf(t) === "Marketing") && ["Chief Medical Officer", "Chief Medical Officer (CMO)"].every((t) => !LS.leaderIn(t, "Marketing").ok && TF.functionOf(t) !== "Marketing"), ["CMO", "Fractional CMO", "CMO & Co-founder", "Chief Medical Officer (CMO)"].map((t) => `${t}: ${LS.leaderIn(t, "Marketing").ok} ${TF.functionOf(t)}`));
 check("  running the operations of both leads neither", !LS.leaderIn("VP Marketing & Sales Operations", "Marketing").ok && LS.leaderIn("VP Sales and RevOps", "Sales").ok);
 check("titles that don't", ["VP Marketing & Sales Operations", "Sales Manager", "Marketing and Sales Coordinator", "Chief Operating Officer", "VP Marketing", "Head of Talent Acquisition", "Director of Development", "Sales and Marketing Associate"].every((t) => !LS.leaderIn(t, "Sales").ok), ["VP Marketing & Sales Operations", "Sales Manager", "Marketing and Sales Coordinator", "Chief Operating Officer", "VP Marketing", "Head of Talent Acquisition", "Director of Development", "Sales and Marketing Associate"].filter((t) => LS.leaderIn(t, "Sales").ok));
 const Ex = await load("../lib/leaders/extract");
@@ -204,7 +213,9 @@ const t = await import("../lib/table");
 const T = t.tableInternals as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const m = (await t.memberById("m1"))!;
 const scanRole = (companyDomain: string, company: string, title: string, posted: string | null, x = {}) => ({ key: `${company}:${title}`, company, domain: companyDomain, title, function: "Sales", type: "Fractional", url: `https://jobs.example.test/${company}`, source: "Board", postedAt: posted, rate: null, hoursPerWeek: null, ...x });
-const roles = [scanRole("live.test", "Larkmere", "Fractional VP Sales", iso(4), { hoursPerWeek: 15 }), scanRole("stale.test", "Oldgate", "Fractional VP Sales", iso(300)), scanRole("ever.test", "Evergate", "General Application", iso(4))];
+const roles = [scanRole("live.test", "Larkmere", "Fractional VP Sales", iso(4), { hoursPerWeek: 15 }), scanRole("still.test", "Stillgate", "Fractional VP Sales", iso(300)), scanRole("ever.test", "Evergate", "General Application", iso(4))];
+// Posted 300 days ago on a board Merlin last read 40 days ago.
+await t.applyScan({ roles: [scanRole("stale.test", "Oldgate", "Fractional VP Sales", iso(300), { source: "Quiet board" })], sources: [{ source: "Quiet board", fetched: 9, matched: 1 }] } as never, iso(40));
 await t.applyScan({ roles, sources: [{ source: "Board", fetched: 9, matched: 3 }] } as never, iso(1));
 const { memberView } = await import("../lib/mcp/view");
 let mv = await memberView(m);
@@ -212,9 +223,11 @@ const info = (id: string) => mv.byId.get(T.pubId(id))!;
 const M = await import("../app/post/model");
 const hiring = (id: string) => info(id).engs.some((e) => M.isHiringRole(e) || M.isDemandRole(e));
 check("a role from last week is hiring now", hiring("c_live"), info("c_live").engs.map((e) => e.cells.role));
-check("one posted 300 days ago is not, in the app or in the score", !hiring("c_stale") && info("c_stale").c.friendly.hiring?.length === 0 && info("c_stale").c.friendly.open === 0, info("c_stale").c.friendly);
+check("one posted 300 days ago and not seen for 40 is not, in the app or in the score", !hiring("c_stale") && info("c_stale").c.friendly.hiring?.length === 0 && info("c_stale").c.friendly.open === 0, info("c_stale").c.friendly);
 check("  it stays in the list of roles", info("c_stale").engs.some((e) => M.isOpenRole(e)));
+check("  one as old that their board still listed yesterday is", hiring("c_still") && info("c_still").c.friendly.open === 1, info("c_still").c.friendly);
 check("an open application is not hiring now", !hiring("c_ever"));
+check("a past seat filed under Growth whose title is Talent Acquisition reads as People", (info("c_past").engs[0].cells.function as { v?: string }).v === "People" && (info("c_past").engs[1].cells.function as { v?: string }).v === "Growth", info("c_past").engs.map((e) => e.cells.function));
 await t.applyScan({ roles: [{ ...roles[0], rate: "$150/hr", hoursPerWeek: null, hoursOpen: true }, roles[1], roles[2]], sources: [{ source: "Board", fetched: 9, matched: 3 }] } as never, iso(0));
 mv = await memberView(m);
 const cellOf = (id: string, f: string) => (info(id).engs[0].cells as Record<string, { s: string; v?: string }>)[f];
