@@ -101,16 +101,20 @@ export const monthLine = (m: PickMonth): string =>
     .filter(Boolean)
     .join(", ") + ".";
 
-interface Pick {
+interface Picked {
   /** The month marked now, or null. */
   at: number | null;
+  /** The month whose card is open, or null. */
+  card: number | null;
   box: Record<string, unknown>;
 }
 /**
  * Tap, pointer and arrow keys on a row of months. `sel` with `onPick`: the page keeps the month and says its parts (a pill marks
  * it). Without: the chart keeps it, and a card over the chart says them; a second tap, Escape or leaving puts it away.
+ * `open`: the page keeps the month and the card is the chart's all the same (the computer's schedule, where a month in the page's
+ * own row opens it too). Then only the month whose card is open is marked on the chart.
  */
-function usePick(months: PickMonth[], label: string, sel: number | null | undefined, onPick?: (i: number) => void): Pick {
+function usePick(months: PickMonth[], label: string, sel: number | null | undefined, onPick?: (i: number) => void, open?: { on: boolean; set: (on: boolean) => void }): Picked {
   const n = months.length;
   const own = !onPick;
   const [mine, setMine] = useState<number | null>(null);
@@ -120,7 +124,7 @@ function usePick(months: PickMonth[], label: string, sel: number | null | undefi
     const r = e.currentTarget.getBoundingClientRect();
     return Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / Math.max(1, r.width)) * n)));
   };
-  const put = useCallback((i: number | null) => (own ? setMine(i) : i !== null && onPick!(i)), [own, onPick]);
+  const put = useCallback((i: number | null) => (own ? setMine(i) : i === null ? open?.set(false) : (onPick!(i), open?.set(true))), [own, onPick, open]);
   // A tap anywhere else puts the card away.
   useEffect(() => {
     if (!own || mine === null) return;
@@ -129,10 +133,12 @@ function usePick(months: PickMonth[], label: string, sel: number | null | undefi
     return () => document.removeEventListener("pointerdown", away);
   }, [own, mine]);
   const picked = own ? mine : (sel ?? null);
-  const at = over ?? picked;
+  const card = over ?? (own ? mine : open?.on ? picked : null);
+  const at = open ? card : (over ?? picked);
   const said = at ?? 0;
   return {
     at,
+    card: own || open ? card : null,
     box: {
       ref: (el: HTMLElement | null) => void (ref.current = el),
       role: "slider",
@@ -148,7 +154,7 @@ function usePick(months: PickMonth[], label: string, sel: number | null | undefi
       onClick: (e: React.MouseEvent<HTMLElement>) => {
         const i = from(e);
         // A mouse already sees the card while it is over the month: the click keeps it, and a second one lets it go.
-        put(own && mine === i ? null : i);
+        put((own ? mine : open?.on ? sel : null) === i ? null : i);
       },
       onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
         const go = (i: number) => (e.preventDefault(), setOver(null), put(Math.min(n - 1, Math.max(0, i))));
@@ -157,7 +163,7 @@ function usePick(months: PickMonth[], label: string, sel: number | null | undefi
         else if (e.key === "ArrowLeft" || e.key === "ArrowDown") go(picked === null ? 0 : now - 1);
         else if (e.key === "Home") go(0);
         else if (e.key === "End") go(n - 1);
-        else if (e.key === "Escape" && own && mine !== null) (e.preventDefault(), e.stopPropagation(), setMine(null));
+        else if (e.key === "Escape" && (own ? mine !== null : open?.on)) (e.preventDefault(), e.stopPropagation(), put(null));
       },
       onBlur: () => own && setMine(null),
     },
@@ -322,7 +328,7 @@ export function Sky({
           )}
         </svg>
         {axis && <Axis months={months} cw={w / months.length} at={pick.at} years big={axis === "big"} />}
-        {pick.at !== null && !onPick && <Tip m={months[pick.at]} x={(pick.at + 0.5) * (w / months.length)} w={w} once={onceWords?.(pick.at)} />}
+        {pick.card !== null && <Tip m={months[pick.card]} x={(pick.card + 0.5) * (w / months.length)} w={w} once={onceWords?.(pick.card)} />}
       </div>
       {!!d?.below.length && (
         <ul className="mo-below">
@@ -352,6 +358,7 @@ export function Bars({
   bar = BAR,
   sel,
   onPick,
+  open,
   letters,
   labels = true,
   axis = true,
@@ -365,6 +372,8 @@ export function Bars({
   bar?: number;
   sel?: number | null;
   onPick?: (i: number) => void;
+  /** The page keeps the month, and the chart still shows its card. */
+  open?: { on: boolean; set: (on: boolean) => void };
   letters?: boolean;
   labels?: boolean;
   /** False: the months stand in the page's own row under the chart (the computer's schedule). */
@@ -378,7 +387,7 @@ export function Bars({
   const ref = useRef<HTMLDivElement>(null);
   const w = useWidth(ref);
   const measure = useMeasure();
-  const pick = usePick(months, label, sel, onPick);
+  const pick = usePick(months, label, sel, onPick, open);
   const font = typeof document !== "undefined" && document.fonts?.status === "loaded";
   // eslint-disable-next-line react-hooks/exhaustive-deps -- as in Sky
   const d = useMemo(() => (w ? barsOf(months, { w, h, measure, bar, labels, goalWords }) : null), [months, w, h, measure, bar, labels, goalWords, font]);
@@ -415,7 +424,7 @@ export function Bars({
           )}
         </svg>
         {axis && <Axis months={months} cw={w / months.length} at={pick.at} letters={letters} big={!letters && months.length <= 6} first={false} />}
-        {pick.at !== null && !onPick && <Tip m={months[pick.at]} x={(pick.at + 0.5) * (w / months.length)} w={w} once={onceWords?.(pick.at)} />}
+        {pick.card !== null && <Tip m={months[pick.card]} x={(pick.card + 0.5) * (w / months.length)} w={w} once={onceWords?.(pick.card)} />}
       </div>
       {legend && <Legend items={d && goalWords && d.goals.length && !d.goal ? [...legend, { tone: "g", t: goalWords }] : legend} />}
       <MonthList months={months} label={label} />

@@ -276,7 +276,17 @@
 .ui3 .mo .mo-pic dd + dt { margin-top: 18px; }
 .ui3 .mo .mo-two.one { grid-template-columns: minmax(0, 1fr); }
 .ui3 .mo .mo-many { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; margin-top: 16px; }
-.ui3 .mo .mo-many .mo-card { margin: 0; }
+.ui3 .mo .mo-many .mo-card { margin: 0; display: flex; flex-direction: column; }
+.ui3 .mo .mo-many .mo-card > .mo-lab { align-self: flex-start; }
+.ui3 .mo .mo-many .mo-acts { margin-top: auto; padding-top: 13px; }
+/* One card alone on a computer: its words at the left, its buttons at the right. */
+@media (min-width: 761px) {
+  .ui3 .mo .mo-many.one { grid-template-columns: minmax(0, 1fr); }
+  .ui3 .mo .mo-many.one > .mo-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 24px; }
+  .ui3 .mo .mo-many.one > .mo-card > * { grid-column: 1; }
+  .ui3 .mo .mo-many.one > .mo-card > .mo-acts { grid-column: 2; grid-row: 1 / span 4; align-self: center; margin: 0; padding: 0; }
+  .ui3 .mo .mo-many.one > .mo-card > .mo-acts > .go { min-width: 190px; }
+}
 .ui3 .mo .mo-two.page { margin-top: 18px; align-items: start; }
 .ui3 .mo .mo-two.page > div > .mo-card:first-child { margin-top: 0; }
 .ui3 .mo .mo-stk { display: grid; gap: 12px; align-content: stretch; }
@@ -295,7 +305,6 @@
 .ui3 .mo .mo-pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 12px; }
 .ui3 .mo .mo-pairs small { font-weight: 600; }
 .ui3 .mo .mo-pairs small.c::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 7px; vertical-align: -1px; background: var(--mo-c); }
-.ui3 .mo .mo-quiet.picked { justify-content: flex-start; flex-wrap: wrap; gap: 4px 22px; }
 .ui3 .mo .mo-quiet { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 13px 16px; border-radius: 14px; background: var(--mo-none); font-weight: 600; }
 
 /* ---------- twelve months ---------- */
@@ -308,6 +317,7 @@
 .ui3 .mo .mo-qt > div > :first-child { text-align: left; }
 .ui3 .mo .mo-qt em { font-style: normal; font-weight: 600; color: var(--mo-mute); }
 .ui3 .mo .mo-yc .mo-cl { padding: 0; }
+.ui3 .mo .mo-yc .mo-strip { margin-top: 12px; }
 .ui3 .mo .mo-yc .v small { font-weight: 500; }
 .ui3 .mo .mo-yc .m-logo + div b { overflow-wrap: anywhere; }
 .ui3 .mo .mo-who { display: flex; gap: 12px; align-items: center; margin-bottom: 20px; }
@@ -319,7 +329,9 @@
 .ui3 .mo .mo-sg { display: grid; grid-template-columns: var(--who) minmax(0, 1fr) var(--end); align-items: center; }
 .ui3 .mo .mo-sg > :last-child { text-align: right; font-weight: 700; }
 .ui3 .mo .mo-sg.rule { border-top: 1px solid var(--mo-field); }
-.ui3 .mo .mo-sch.sky { --who: 200px; }
+.ui3 .mo .mo-sch.sky { --who: 176px; --end: 72px; }
+.ui3 .mo .mo-sch.sky .mo-sg { font-size: var(--m-fs-14); }
+.ui3 .mo .mo-sch.sky .mo-sg .name { font-size: var(--m-fs-14); }
 .ui3 .mo .mo-sg .name { display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: 6px; font-weight: 700; font-size: var(--m-fs-16); }
 .ui3 .mo .mo-sg .name > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui3 .mo .mo-sg button.name { border: 0; background: none; padding: 0 6px 0 0; text-align: left; color: inherit; cursor: pointer; }
@@ -445,4 +457,5 @@
   .ui3.ui3 .mo.mo .mo-ch > * { min-width: 0; min-height: 50px; }
   .ui3.ui3 .mo.mo .mo-tiles4 > button { min-height: 96px; }
   .ui3 .mo .mo-card.month .mo-headrow { margin-bottom: 2px; }
+  .ui3 .mo .mo-links.small { margin: 2px 0 -12px; }
 }

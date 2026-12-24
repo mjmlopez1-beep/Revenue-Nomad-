@@ -96,7 +96,7 @@ const newKey = () => `${Date.now().toString(36)}${Math.random().toString(36).sli
 const send = async (body: object): Promise<MoneyAnswer> => {
   try {
     const r = await fetch("/api/money", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, body: JSON.stringify(body) });
-    const j = (await r.json().catch(() => null)) as (MoneyAnswer & { error?: string }) | null;
+    const j = (await r.json().catch(() => null)) as MoneyAnswer | { error?: string } | null;
     if (j && "ok" in j) return j;
     return { ok: false, say: errorText(r.status, j?.error, REFUSED) };
   } catch {

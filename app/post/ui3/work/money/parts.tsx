@@ -261,11 +261,33 @@ export function DayChoice({ q, label, day, on, onDay, other, onOther, near, empt
     </div>
   );
 }
+/** The device's own list of months, laid over whatever shows the month. */
+function MonthList({ id, label, value, onChange, from, n = 24 }: { id?: string; label?: string; value: string | null; onChange: (month: string) => void; from: string; n?: number }) {
+  const list = nextMonths(from, n);
+  if (value && !list.includes(value)) list.unshift(value);
+  return (
+    <select id={id} className="mo-date" aria-label={label} value={value ?? ""} onChange={(e) => e.target.value && onChange(e.target.value)}>
+      {!value && <option value="">Pick a month</option>}
+      {list.map((m) => (
+        <option key={m} value={m}>
+          {monthWords(m)}
+        </option>
+      ))}
+    </select>
+  );
+}
+/** One of the answers is a month: it reads "Pick a month" until there is one. */
+export const MonthCell = ({ label, value, onChange, from, near }: { label: string; value: string | null; onChange: (month: string) => void; from: string; near?: string }) => (
+  <div className="mo-ch c1">
+    <span className={`mo-ch-day${value ? " on" : ""}`}>
+      <span aria-hidden="true">{value ? monthWords(value, near) : "Pick a month"}</span>
+      <MonthList label={label} value={value} onChange={onChange} from={from} />
+    </span>
+  </div>
+);
 /** A month, from a list: "March 2027". */
 export function MonthBox({ q, value, onChange, from, n = 24, near, label, bare }: { q?: string; value: string | null; onChange: (month: string) => void; from: string; n?: number; near?: string; label?: string; bare?: boolean }) {
   const id = useId();
-  const list = nextMonths(from, n);
-  if (value && !list.includes(value)) list.unshift(value);
   return (
     <div className={bare ? undefined : "mo-ask"}>
       {q && (
@@ -275,14 +297,7 @@ export function MonthBox({ q, value, onChange, from, n = 24, near, label, bare }
       )}
       <div className={`mo-in day${value ? "" : " none"}`}>
         <span aria-hidden="true">{value ? monthWords(value, near) : "Pick a month"}</span>
-        <select id={id} className="mo-date" aria-label={q ? undefined : label} value={value ?? ""} onChange={(e) => e.target.value && onChange(e.target.value)}>
-          {!value && <option value="">Pick a month</option>}
-          {list.map((m) => (
-            <option key={m} value={m}>
-              {monthWords(m)}
-            </option>
-          ))}
-        </select>
+        <MonthList id={id} label={q ? undefined : label} value={value} onChange={onChange} from={from} n={n} />
       </div>
     </div>
   );

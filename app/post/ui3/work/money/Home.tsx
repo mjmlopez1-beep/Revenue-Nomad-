@@ -447,7 +447,7 @@ function Computer() {
           ))}
         </div>
       )}
-      <div className={live ? `mo-two${cards.length ? "" : " one"}` : "mo-many"}>
+      <div className={live ? `mo-two${cards.length ? "" : " one"}` : `mo-many${cards.length === 1 ? " one" : ""}`}>
         {!live ? null : page.sky ? (
           <SkyCard h={150} />
         ) : (

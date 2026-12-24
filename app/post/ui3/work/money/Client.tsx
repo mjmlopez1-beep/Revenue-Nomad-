@@ -11,7 +11,7 @@ import { ASK, CLIENT, PICK, own as whose, said } from "@/lib/moneyWords";
 import { usd, usdShort } from "./chart";
 import { Bars, Legend, Strip } from "./Months";
 import { useMo } from "./nav";
-import { B, Back, Card, Choices, DayChoice, Dollars, Logo, Low, MonthBox, Num, Pair, dayWords, dollars, monthWords, nextMonths } from "./parts";
+import { B, Back, Card, Choices, DayChoice, Dollars, Logo, Low, MonthBox, MonthCell, Num, Pair, dayWords, dollars, monthWords, nextMonths } from "./parts";
 import { refusal, whatIf } from "./store";
 
 /** The logo, the name and one line, over a client's own screens. */
@@ -360,16 +360,16 @@ export function LaterSheet({ move, onClose }: { move: string; onClose: () => voi
 /** "When does work with Larkfield Energy start?" The month is the deal's own, so Pipeline keeps it. */
 export function MonthSheet({ name, start, onClose, save }: { name: string; start: string; onClose: () => void; save: (month: string) => void }) {
   const { page } = useMo();
-  const [month, setMonth] = useState<string | null>(null);
   const now = page.today.slice(0, 7);
   const near = nextMonths(start > now ? start : now, 4).filter((m) => m !== start).slice(0, 3);
-  const own = month !== null && !near.includes(month);
+  const [month, setMonth] = useState(near[0]);
+  const own = !near.includes(month);
   return (
     <Low title={`When does ${said(name)} start?`} onClose={onClose}>
-      <Choices label="Start month" items={near.map((m) => ({ k: m, label: monthWords(m, page.today) }))} on={month ?? undefined} set={setMonth} cols={3} />
-      <MonthBox label="Another month" from={now} near={page.today} value={own ? month : null} onChange={setMonth} />
-      <B go full disabled={!month} onClick={() => month && (onClose(), save(month))}>
-        {month ? `Move to ${monthWords(month, page.today)}` : "Pick a month"}
+      <Choices label="Start month" items={near.map((m) => ({ k: m, label: monthWords(m, page.today) }))} on={month} set={setMonth} cols={3} />
+      <MonthCell label="Another month" from={now} near={page.today} value={own ? month : null} onChange={setMonth} />
+      <B go full onClick={() => (onClose(), save(month))}>
+        Move to {monthWords(month, page.today)}
       </B>
     </Low>
   );

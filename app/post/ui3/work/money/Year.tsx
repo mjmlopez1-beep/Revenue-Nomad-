@@ -5,10 +5,10 @@
  * year). A computer has room for the schedule: every client's twelve months in rows under the chart, and the totals under them.
  * Time runs left to right on all of them, and every row adds up to the number at its end.
  */
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { MonthView, RowView } from "@/lib/moneyTypes";
 import { usd, usdShort } from "./chart";
-import { Bars, Legend, Sky, Squares, Strip } from "./Months";
+import { Bars, Legend, Sky, Squares, Strip, monthLine } from "./Months";
 import { goalShort, useAll, useLegend, useOnce } from "./Home";
 import { useMo } from "./nav";
 import { B, Back, Card, Lab, Logo, Pair } from "./parts";
@@ -257,7 +257,9 @@ function together(rows: RowView[], months: MonthView[]): { months: MonthView[]; 
 
 function Schedule({ month }: { month?: string }) {
   const { page, back, backTo, go, openDeal, findClient } = useMo();
-  const [at, setAt] = useMonth(month);
+  // Next month is marked. A month picked on the chart or in the row under it opens its card.
+  const [at, setAt] = useMonth(month ?? page.months[1]?.month);
+  const card = useOpen();
   const [all, setAll] = useState(false);
   const once = useOnce();
   const legend = useLegend(page.months);
@@ -320,7 +322,7 @@ function Schedule({ month }: { month?: string }) {
               <small>Best case</small>
               <b className="mo-n">{usd(page.sum.best)}</b>
             </div>
-            <Sky months={months} rows={page.rows} today={page.today} h={clients.length > 12 ? 110 : 172} by="kind" num={14} sel={at} onPick={setAt} axis="big" lane={false} onceWords={once} />
+            <Sky months={months} rows={page.rows} today={page.today} h={clients.length > 12 ? 110 : 172} by="kind" num={14} axis="big" lane={false} onceWords={once} />
             <small className="foot">12 months</small>
           </div>
           {(["committed", "best"] as const).map((k) => (
@@ -378,15 +380,15 @@ function Schedule({ month }: { month?: string }) {
         </Card>
       ) : (
         <Card className={`mo-sch cells${tight ? " dense" : ""}`} style={wideEnd ? ({ "--end": "92px" } as CSSProperties) : undefined}>
-          <div className="mo-gchart">
+          <div className="mo-gchart" data-months>
             <Legend items={KINDS.filter((k) => legend.some((l) => l.tone === k.tone))} />
-            <Bars months={months} h={128} label="Next 12 months" labels={false} sel={at} onPick={setAt} goalWords={goalShort(months)} onceWords={once} axis={false} />
+            <Bars months={months} h={128} label="Next 12 months" labels={false} sel={at} onPick={setAt} open={card} goalWords={goalShort(months)} onceWords={once} axis={false} />
             <span />
           </div>
-          <div className="mo-gr hd">
+          <div className="mo-gr hd" data-months>
             <span>Client</span>
             {months.map((m, i) => (
-              <button key={m.month} type="button" className={i === at ? "sel" : undefined} aria-pressed={i === at} aria-label={m.name} onClick={() => setAt(i)}>
+              <button key={m.month} type="button" className={i === at ? "sel" : undefined} aria-pressed={i === at} aria-label={monthLine(m)} onClick={() => (card.set(i !== at || !card.on), setAt(i))}>
                 {m.short}
               </button>
             ))}
@@ -441,9 +443,21 @@ function Schedule({ month }: { month?: string }) {
           {singles.length > 0 && <p className="mo-foot">One-time projects are not in the totals.</p>}
         </Card>
       )}
-      <PickedMonth i={at} />
     </>
   );
+}
+/** Whether the picked month's card is open. A tap away from the months, or Escape, puts it away. */
+function useOpen() {
+  const [on, set] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    const away = (e: Event) => !(e.target as Element | null)?.closest?.("[data-months]") && set(false);
+    const key = (e: globalThis.KeyboardEvent) => e.key === "Escape" && set(false);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => (document.removeEventListener("pointerdown", away), document.removeEventListener("keydown", key));
+  }, [on]);
+  return useMemo(() => ({ on, set }), [on]);
 }
 const NONE: RowView[] = [];
 const KINDS = [
@@ -500,22 +514,6 @@ function Cells({ r, head, sum, cls, once }: { r: Pick<RowView, "kind" | "cells">
     </div>
   );
 }
-/** The month picked on the schedule, in one line, so a tap on the chart says something. */
-function PickedMonth({ i }: { i: number }) {
-  const { page } = useMo();
-  const m = page.months[i];
-  return (
-    <div className="mo-quiet picked" aria-live="polite">
-      <b>
-        {m.name} {m.year}
-      </b>
-      <span>{usd(m.committed)} committed</span>
-      <span>{usd(m.best)} best case</span>
-      {m.once > 0 && <span>{usd(m.once)} once</span>}
-    </div>
-  );
-}
-
 export function Year({ by, month }: { by?: "month" | "client"; month?: string }) {
   const { wide } = useMo();
   return wide ? <Schedule month={month} /> : <Phone by={by} month={month} />;
