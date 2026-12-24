@@ -173,32 +173,47 @@ export function Page({ back, onBack, title, children, head }: { back: string | n
   );
 }
 
+/** How often, and for how long, an overlay waits for the browser's history to settle (whenSettled). */
+const SETTLE_MS = 30;
+const SETTLE_MAX_MS = 1200;
 /**
- * Back (a phone's own gesture too) goes one step back inside Pipeline for as long as a page is open in it. One entry on the
- * browser's history serves the whole stack of pages: opening the next page over this one never fights with closing it
- * (app/ui/layer.tsx). `wait`: opened by a Back from a company's page, whose own steps on the history are still settling.
+ * Once a sheet or page that just closed has left the browser's history. Opening the next one sooner fights with it: the step
+ * back that closes the first would close the second (app/ui/layer.tsx openBackEntry). Returns what stops the wait.
  */
-export function BackKeeper({ onBack, wait = 0 }: { onBack: () => void; wait?: number }) {
+export function whenSettled(run: () => void): () => void {
+  const from = Date.now();
+  const look = () => {
+    const mark = (window.history.state as { tpSheet?: string } | null)?.tpSheet;
+    if (!mark || Date.now() - from > SETTLE_MAX_MS) run();
+    else t = setTimeout(look, SETTLE_MS);
+  };
+  let t = setTimeout(look, SETTLE_MS * 2);
+  return () => clearTimeout(t);
+}
+/**
+ * Back (a phone's own gesture too) goes one step back inside Pipeline for as long as a page or a sheet is open in it. One entry
+ * on the browser's history serves them all: opening the next one never fights with closing this one.
+ */
+export function BackKeeper({ onBack }: { onBack: () => void }) {
   const go = useRef(onBack);
   go.current = onBack;
   useEffect(() => {
     let off: (() => void) | null = null;
-    const t = setTimeout(() => (off = openBackEntry(() => go.current())), wait);
+    const stop = whenSettled(() => (off = openBackEntry(() => go.current())));
     return () => {
-      clearTimeout(t);
+      stop();
       off?.();
     };
-    // Once for the whole stack.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return null;
 }
 
-/** On a computer a page opens in this panel at the right, over the board. Escape goes one step back, a tap outside closes it all. */
-export function SidePage({ label, onStep, onClose, restore, children }: { label: string; onStep: () => void; onClose: () => void; restore?: () => HTMLElement | null; children: ReactNode }) {
+/** On a computer a page opens in this panel at the right, over the board. Escape goes one step back, a tap outside closes it all. `at`: which page is in it; the next one starts at its top. */
+export function SidePage({ label, at, onStep, onClose, restore, children }: { label: string; at: string; onStep: () => void; onClose: () => void; restore?: () => HTMLElement | null; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const step = useRef(onStep);
   step.current = onStep;
+  useEffect(() => ref.current?.scrollTo?.({ top: 0 }), [at]);
   // Back is the BackKeeper's, as on a phone.
   useLayer(ref, { onEscape: () => step.current(), tab: "trap", back: false, first: (root) => root.querySelector<HTMLElement>("[data-page-h]") ?? root, restore });
   return (
@@ -218,12 +233,12 @@ export function SidePage({ label, onStep, onClose, restore, children }: { label:
  * The sheet from the bottom of a phone (in the middle on a computer): one question over the page it is about. Keep one mounted
  * while its questions change, so closing one never closes the next.
  */
-export function Bottom({ lab, title, onClose, children }: { lab?: ReactNode; title: string; onClose: () => void; children: ReactNode }) {
+export function Bottom({ lab, title, onClose, back = true, children }: { lab?: ReactNode; title: string; onClose: () => void; /** false: the page's own BackKeeper answers Back for this sheet too. */ back?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
   const close = useRef(onClose);
   close.current = onClose;
-  useLayer(ref, { onEscape: () => close.current(), tab: "trap", first: (root) => root.querySelector<HTMLElement>("[data-autofocus]") ?? root.querySelector<HTMLElement>("h1") });
+  useLayer(ref, { onEscape: () => close.current(), tab: "trap", back, first: (root) => root.querySelector<HTMLElement>("[data-autofocus]") ?? root.querySelector<HTMLElement>("h1") });
   // The next question in the same sheet: its headline takes focus as the first one's did, and it starts at its top.
   const first = useRef(true);
   useEffect(() => {
