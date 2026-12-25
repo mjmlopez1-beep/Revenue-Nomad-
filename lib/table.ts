@@ -8613,6 +8613,11 @@ function shownNameOf(rec: CompanyRec, name: string): CompanyRec {
   }
   return out as unknown as CompanyRec;
 }
+/** Of a table put together from a shared part (memberView, openView), by its list of companies: the records built for that member alone. */
+const builtAlone = new WeakMap<readonly CompanyRec[], readonly CompanyRec[]>();
+/** The records in `companies`, a view's own list, that no other member's table has: what keeping the list costs (lib/targetsPage.ts weigh). None known for a list from elsewhere. */
+export const recordsAlone = (companies: readonly CompanyRec[]): readonly CompanyRec[] => builtAlone.get(companies) ?? [];
+const withAlone = (companies: CompanyRec[], alone: readonly CompanyRec[]): CompanyRec[] => (builtAlone.set(companies, alone), companies);
 // Cache only the permutation of a shared snapshot. Members still get their
 // own records. Merge personal exceptions into the shared order, preserving
 // graph order for ties (including companies with identical display names).
@@ -8677,7 +8682,7 @@ async function memberView(seed: Seed, s: State, me: Member, asMember = false, be
   // fullView's facts for `only` count its companies and the facts hidden only for this viewer (they reported them): the latter stay.
   const hiddenForMe = (v.stats.facts ?? 0) - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
   await pause?.();
-  return { ...v, companies: orderForMember(part, companies), stats: { ...part.stats, facts: facts + hiddenForMe, openedWeek: v.stats.openedWeek } };
+  return { ...v, companies: withAlone(orderForMember(part, companies), v.companies), stats: { ...part.stats, facts: facts + hiddenForMe, openedWeek: v.stats.openedWeek } };
 }
 
 /* ---------- a table for a viewer every company is open to: their own kept records ---------- */
@@ -8987,7 +8992,7 @@ async function openView(seed: Seed, s: State, me: Member, sharedCodes: boolean, 
   for (const c of g.contacts.values()) if (g.companies.has(c.companyId)) people++;
   // fullView's counts for `own` cover those companies and the facts hidden only for this viewer (they reported them): the latter stay.
   const hiddenForMe = (v.stats.facts ?? 0) - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
-  return { ...v, ...(sharedCodes ? { codes: { from, to } } : {}), companies: orderForMember(part, companies), stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts: facts + hiddenForMe } };
+  return { ...v, ...(sharedCodes ? { codes: { from, to } } : {}), companies: withAlone(orderForMember(part, companies), v.companies), stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts: facts + hiddenForMe } };
 }
 
 /**
