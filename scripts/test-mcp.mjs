@@ -410,6 +410,12 @@ async function main() {
   const names = (list.json?.result?.tools ?? []).map((t) => t.name).sort();
   const want = ["add_company_fact", "add_my_seat", "add_person", "alerts", "change_proposal", "create_or_update_proposal", "draft_outreach", "draft_proposal_from_call", "find_clients", "find_company", "follow_company", "get_company", "get_proposal", "get_proposal_kit", "leads_passed_to_me", "list_evidence", "list_open_roles", "list_peers", "list_proposal_templates", "match_evidence", "my_account", "my_pipeline", "my_voice", "pass_lead", "prep_meeting", "rate_benchmarks", "save_evidence_case", "save_my_voice", "search_companies", "send_document_for_signature", "send_proposal_for_signature", "set_up_my_merlin", "todays_moves", "unlock", "update_pipeline", "ways_in", "weekly_changes", ...(SOW_ON ? ["add_my_clients"] : [])].sort();
   check("tools/list has every tool", JSON.stringify(names) === JSON.stringify(want), names);
+  if (SOW_ON) {
+    // The rules read it in a process of its own (lib/apart), on the built server as it runs.
+    const sent = await rpc(at, "tools/call", { name: "add_my_clients", arguments: { clients: [{ client: "Norwood Dental", prices: [{ amount: "$8,500", per: "month", quote: "The Client pays a monthly retainer of $8,500." }] }] } });
+    const said = sent.json?.result?.content?.[0]?.text ?? "";
+    check("with SOWs on, add_my_clients saves a draft with its price", !sent.json?.result?.isError && /"saved_as_drafts":\s*1/.test(said) && said.includes("$8,500 a month"), said.slice(0, 400));
+  }
   // Proposals and Contracts held back (lib/soon.ts, owner 2026-12-15): their tools stay listed, each described as Coming soon,
   // and a call answers "Coming soon" in plain words (lib/mcp/server.ts soonTools).
   const descOf = (n) => (list.json?.result?.tools ?? []).find((t) => t.name === n)?.description ?? "";
@@ -979,7 +985,7 @@ async function main() {
     check("SDK client: after sign-in it completes the handshake", !!c2c.getServerVersion()?.name && c2c.getServerVersion().name === "merlin");
     const tl = await c2c.listTools();
     // 25 with RN_GOOGLE off (as this test runs): the base 15, my_pipeline and update_pipeline (Your pipeline), the five proposal tools, and the three peer tools (list_peers, pass_lead, leads_passed_to_me), and the three Evidence Bank tools (list_evidence, match_evidence, save_evidence_case). RN_GOOGLE=1 adds save_my_network and my_network (27).
-    check(`SDK client: it lists the tools (ways_in with ways in on, RN_PATHS)}`, tl.tools.length === 37, tl.tools.length); // 33 (set_up_my_merlin joined) plus the four bundled jobs (lib/mcp/jobs.ts): prep_meeting, find_clients, draft_outreach, weekly_changes.
+    check(`SDK client: it lists the tools (ways_in with ways in on, RN_PATHS)}`, tl.tools.length === 37 + Number(SOW_ON), tl.tools.length); // 33 (set_up_my_merlin joined) plus the four bundled jobs (lib/mcp/jobs.ts): prep_meeting, find_clients, draft_outreach, weekly_changes.
     const res = await c2c.callTool({ name: "search_companies", arguments: { hiring_now: true, limit: 3 } });
     const parsed = JSON.parse(res.content?.[0]?.text ?? "{}");
     check("SDK client: it calls a tool and reads the answer", Array.isArray(parsed.companies) && parsed.companies.length > 0, res);
