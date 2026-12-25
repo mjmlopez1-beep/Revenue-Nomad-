@@ -79,6 +79,7 @@ export interface TemplateCheck {
   sells: TplSells;
   role: string;
   price: PriceRead | null;
+  priceSay: string;
   /** Two or three packages the client picks from, each with its own price. */
   packs: TplPack[];
   /** "Which one is your price?": asked when the file gives no price, or more than one that could be it. Nothing is saved before the answer. */
@@ -169,6 +170,7 @@ function checkOf(p: PendingTemplate, t: TemplateRead | null, bank: boolean, taps
     sells: p.sells,
     role: p.role ?? "",
     price: p.price,
+    priceSay: offerWords(p),
     packs: p.packs ?? [],
     asksPrice: !!p.unpriced,
     prices: taps,
@@ -213,7 +215,7 @@ export async function readTemplate3(token: string | null, fileName: unknown, byt
     }
   });
   const bank = evidenceOpen(s, me.id, nowMs);
-  const asks = (ask: string[]): TemplateCheck => ({ id: "", source: "file", sells: rules.sells, role: "", price: null, packs: [], asksPrice: false, prices: [], rules: "", rows: [], taken: "", client: null, stories: [], bank, still: [], ask });
+  const asks = (ask: string[]): TemplateCheck => ({ id: "", source: "file", sells: rules.sells, role: "", price: null, priceSay: "", packs: [], asksPrice: false, prices: [], rules: "", rows: [], taken: "", client: null, stories: [], bank, still: [], ask });
   if (rules.ask.length) return asks(rules.ask.slice(0, 4));
   // A closer reader goes over the lines, if the member said it may. It can take a while, so no other file waits for it.
   const look = await secondLook(token, { doc, own, client: answered }, rules, say, nowMs);
