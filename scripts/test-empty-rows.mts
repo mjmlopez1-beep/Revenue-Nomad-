@@ -353,6 +353,25 @@ async function main() {
   const t1 = topOf({ name: null, locked: true, empty: true, record: { status: null, wayIn: null, nextStep: null } as never, deal: null, daysSince: () => 0 });
   const t2 = topOf({ name: "Alderbrook Kiln", locked: true, empty: true, record: { status: null, wayIn: null, nextStep: null } as never, deal: null, daysSince: () => 0 });
   eq("its page never promises who decides", [t1.head, t2.head], ["Open this company to see its name.", "Open Alderbrook Kiln to add what you know."]);
+  // The page's own facts card, drawn: none at an empty company; at one with something on it, a locked fact names no price of its own (the whole company opens, for the price on its button).
+  const React = (await import("react")).default;
+  (globalThis as { React?: unknown }).React = React;
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { Facts } = await import("../app/post/ui3/company/Cards");
+  const { AppCtxProvider } = await import("../app/post/shell/pages");
+  const { UiCtx, CellUiCtx } = await import("../app/post/ui");
+  const factsCard = (v: V, c: V["companies"][number]) => {
+    const ui = { me: v.me, busy: new Set(), openAdd: () => {} } as never;
+    const card = React.createElement(Facts, { i: PM.deriveAll([c])[0], name: null, fn: null });
+    return renderToStaticMarkup(React.createElement(AppCtxProvider, { value: { me: v.me } as never }, React.createElement(UiCtx.Provider, { value: ui }, React.createElement(CellUiCtx.Provider, { value: ui }, card)))).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  };
+  for (const [label, v] of Object.entries(views)) {
+    const none = v.companies.filter((c) => c.hidden && c.empty && c.cells.website?.s === "locked");
+    const some = v.companies.filter((c) => c.hidden && !c.empty && c.cells.website?.s === "locked");
+    check(`${label}: an empty company's page has no card of facts, though its website is on file`, none.length > 0 && none.every((c) => factsCard(v, c) === ""), none.length && factsCard(v, none[0]));
+    const drawn = some.slice(0, 20).map((c) => factsCard(v, c));
+    check(`${label}: at one with something on it, the website opens with the company and names no price`, drawn.length > 0 && drawn.every((t) => /Website Opens after the company/.test(t) && !/credit|Unlock/i.test(t)), drawn[0]);
+  }
   const quote = { items: 5, fits: 5, cost: 0, credits: 9, stop: null, batches: [] } as never;
   check("the trial's bulk quote counts only the ones that take an open", / Uses 2 of the 30 /.test(` ${JSON.stringify(quoteWords(quote, ["company", "companies"], 30, 3))}`) && !/ Uses /.test(JSON.stringify(quoteWords(quote, ["company", "companies"], 30, 5))), quoteWords(quote, ["company", "companies"], 30, 3));
 
