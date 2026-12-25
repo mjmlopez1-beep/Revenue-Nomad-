@@ -90,8 +90,11 @@ export function* asksSteps(seed: Seed, s: State, m: Member, contacts: readonly C
   const p = (s as WithPaths).paths?.[m.id];
   if (!n && !p?.linkedin?.rows.length && !p?.csv?.rows.length) return [];
   const names = holderNameIndex(seed, s);
+  yield;
   const w = worldOf(seed, s, nowMs);
+  yield;
   const dir = directoryOf(seed, s);
+  yield;
   const own = ownDomains(m.email);
   const self = selfTest(m, n);
   const away = new Set([...(n?.notPeople ?? []).map((k) => `g:${k}`), ...(p?.away ?? [])]);

@@ -12,9 +12,9 @@
 import { loadSeed, loadState, type Member } from "./table";
 import { foundReady, knownTally, pathsOn } from "./paths";
 import { warmOf, warmReady } from "./paths/ways";
-import { connFast } from "./mcp/fast";
+import { connFast, inSteps } from "./mcp/fast";
 import { memberView, type MemberView } from "./mcp/view";
-import { hiringOf, seatsOf, type HiringCount, type MemberCounts, type PeopleCount, type SeatCount, type WarmCount } from "./countRules";
+import { hiringSteps, seatsOf, type HiringCount, type MemberCounts, type PeopleCount, type SeatCount, type WarmCount } from "./countRules";
 
 /** People you know at companies on Merlin (null while ways in are off, RN_PATHS=off). */
 export async function peopleYouKnow(member: Member, nowMs = Date.now()): Promise<PeopleCount | null> {
@@ -34,7 +34,7 @@ export async function warmPaths(member: Member, nowMs = Date.now()): Promise<War
 /** Companies hiring in the member's function now, with their open roles counted apart. */
 export async function companiesHiring(member: Member, mv?: MemberView): Promise<HiringCount> {
   const v = mv ?? (await memberView(member));
-  return hiringOf(v.infos, { function: v.view.me?.function ?? null, icp: v.view.me?.icp ?? null, ui3Hidden: v.view.me?.ui3Hidden ?? null, clients: v.view.me?.clients ?? null });
+  return inSteps(hiringSteps(v.infos, { function: v.view.me?.function ?? null, icp: v.view.me?.icp ?? null, ui3Hidden: v.view.me?.ui3Hidden ?? null, clients: v.view.me?.clients ?? null }), "counts");
 }
 
 /** Seat records on file in the member's table. */

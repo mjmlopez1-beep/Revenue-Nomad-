@@ -21,7 +21,7 @@
 import { noOf, Room } from "../room";
 import { createHash, randomBytes } from "node:crypto";
 import { ActionError, carriedAcross, committedVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
-import { crystalRowsOf, useRadarBlind } from "../radar";
+import { crystalRowsOf, useRadarBlind, warmCrystal } from "../radar";
 import { passesFresh, passToken } from "../radar/signals";
 import { runSliced, stepAt } from "../radar/steps";
 import { timed } from "../slow";
@@ -47,7 +47,7 @@ import { NearMemo } from "../nearMemo";
 import { seatNameFor } from "../seatName";
 import { dropPinned, factsOf, foundFor, foundReady, pathsOn, shownName, useFoundBlind, who, type Found } from "./index";
 import { worldOf } from "./world";
-import { useLayersBlind, warmLayersOf, type WarmLayers } from "./layers";
+import { layersSteps, useLayersBlind, warmLayersOf, type WarmLayers } from "./layers";
 import {
   EST, HOW_ESTIMATED, NO_TOUCH, askStrength, WAY_BANDS, betweenWords, compareLevels, compareRoutes, levelOfEvidence, routeLevel, estRaw, evidenceWords, fitLevel, freshOf, initialsOf, isHigh, linkStrength, bandOf, relBandOf, mapPoint, monthDay, oddsFallback, oddsIdx, placeAxis, roundEst, splitLine, spreadBox, strongestOf, wayBandOf, wayCoarse, companyScore, routeTypeOf,
   type Evidence, type OddsBand, type PathBand, type Split, type Zone,
@@ -1721,8 +1721,14 @@ export function warmReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): 
   const k = warmKey(m, nowMs);
   let run = on.get(k);
   if (!run) {
-    const token = passToken(s);
-    run = timed("warm:all", async () => (await foundReady(seed, s, m, nowMs, true), runSliced(warmBuild(seed, s, m, nowMs), "warm")))
+    let token: object | undefined;
+    run = timed("warm:all", async () => {
+      // The member's Crystal Ball first: the map reads their days at once.
+      await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
+      token = passToken(s);
+      await foundReady(seed, s, m, nowMs, true);
+      return runSliced(warmBuild(seed, s, m, nowMs), "warm");
+    })
       .then((got) => {
         // The passes were replaced on the way: part of it may be read from the ones before. Good for this page, not kept.
         if (passToken(s) === token) keepWarm(seed, s, m, nowMs, got);
@@ -1742,7 +1748,7 @@ function* warmBuild(seed: Seed, s: State, m: Member, nowMs: number): Steps<{ vie
   yield;
   stepAt("layers");
   // The one layered number, and its companies: each is a row here, so what is counted can be listed.
-  const layers = warmLayersOf(seed, s, m, nowMs);
+  const layers = yield* layersSteps(seed, s, m, nowMs);
   yield;
   stepAt("cores");
   const cores = yield* coresSteps(cx, L, layers.cos.keys(), true);
