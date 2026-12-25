@@ -202,7 +202,7 @@ function hoursIn(board: string[], words: string): Hours {
   if (!said.length) return null;
   if (said.includes("open")) return "open";
   const ws = said as Week[];
-  // "10 - 20 hrs" on the board and "about 15 hours a week" in the text agree: the range says it all.
+  // "12 - 18 hrs" on the board and "about 16 hours a week" in the text agree: the range says it all.
   const widest = ws.reduce((a, b) => (b.hi - b.lo > a.hi - a.lo ? b : a));
   return ws.every((x) => x.lo >= widest.lo && x.hi <= widest.hi) ? widest : "open";
 }

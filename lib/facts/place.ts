@@ -4,7 +4,7 @@
  *   1. the place it calls its headquarters: "Headquartered in Denver, Colorado", "Headquarters: 12 Main St, Denver, CO
  *      80202", "Denver (HQ)", then "We are based in Denver", "Acme is a Denver-based freight broker"
  *   2. the one address its own data (JSON-LD), its footer and its contact page give, when they all give the same one
- *   3. its country alone, when it says no more than "an Australian charity"
+ *   3. its country alone, when it says no more than "a Norwegian shipyard"
  *
  * Two different places and none called the headquarters is none. Never the headquarters: the state a company is
  * incorporated in ("a Delaware corporation"), a registered or mailbox address, a job's city, a customer's, a person's, an
