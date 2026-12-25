@@ -203,6 +203,7 @@ const price = (p: any) =>
     const k = document.querySelector<HTMLElement>("[data-plan-keep]")!;
     return { keep: Math.round(keep.bottom), free: Math.round(free.bottom), bar: Math.round(Math.min(innerHeight, ...bars.map((r) => r.top))), say: k.innerText.trim(), seen: k.contains(document.elementFromPoint(keep.left + keep.width / 2, keep.bottom - 4)), scrolled: window.scrollY };
   });
+const priceSays = (at: string, m: Awaited<ReturnType<typeof price>>) => console.log(`  ${at}: the price ends at ${m.keep} px, "See what stays on Free" at ${m.free} px, the bar at the bottom starts at ${m.bar} px`);
 /** Home's day with its plan changed on the way to the page. */
 const withPlan = (change: (reply: any) => void) => (p: any) =>
   p.route(/api\/table\?home=1/, async (r: any) => {
@@ -332,6 +333,7 @@ const looks = WANT.flatMap(([k, name, state, head, words]) =>
       fault(12, `${at}: one button for each person, all of one width`, talks.length > 0 && talks.length <= 3 && talks.every((r: any) => r.acts.length === 1 && /^(Write back|See deal|See note|Read it|Follow up)$/.test(r.acts[0]) && r.wide[0] === 104), v.rows);
       if (w === PHONE) {
         const m = await price(x.p);
+        priceSays(at, m);
         fault(12, `${at}: the price is on the first screen, and so is what stays on Free`, m.seen && m.scrolled === 0 && m.keep <= m.bar && m.free <= m.bar && /\$\d+ a month/.test(m.say), m);
       }
       check(`${at}: the only word on the trial's end`, !v.trial.includes("trial") && !v.trial.includes("trial-started"), v.trial);
@@ -608,6 +610,7 @@ async function longPrice() {
     const v = await look(x.p);
     const m = await price(x.p);
     const long = name === LONG_CO;
+    priceSays(`${k}, four conversations, ${long ? "the longest names" : name}`, m);
     fault(12, `${k}: four conversations and ${long ? "the longest names" : `"${name}"`}: the price is still on a phone's first screen`, m.seen && m.scrolled === 0 && m.keep <= m.bar, [m, v.head, v.rows]);
     check(`${k}: its headline and its line say ${long ? "it without the name" : "the name in full"}`, (k === "WIN" ? v.head === `You won ${long ? "a client" : name}.` : v.text.includes(long ? ", one of these included." : `, ${name} included.`)) && v.text.includes(LONG_CO), [v.head, v.text.slice(0, 260)]);
     check(`${k}: and nothing is cut off the side`, v.wide <= 0 && !v.over.length && !v.cut.length && !v.small.length && /See all 4/.test(v.text), [v.wide, v.over, v.cut, v.small]);
@@ -628,6 +631,7 @@ async function lateAnswer() {
   await shot(x.p, "11c-an-answer", false);
   await x.p.evaluate(() => window.scrollTo(0, 0));
   const now = await price(x.p);
+  priceSays("DAY1, right after an answer", now);
   fault(12, "and the price is still on a phone's first screen, one line lower at most", now.seen && now.scrolled === 0 && now.keep <= now.bar && now.keep - was.keep <= 48, [was, now]);
   await undo(x.p);
   fault(7, "Undo: three conversations again", (await until(x.p, (q) => q.head === "You have three conversations going.")).state === "ending");

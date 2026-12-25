@@ -336,6 +336,7 @@ async function rules() {
     fault(6, "an introduction made today leads two notes nobody asked about, and both stay in view", p!.state === "waiting" && p!.sent[0].act === "write" && say(p).head === "3 notes sent. Dana introduced you." && p!.sent.length === 3 && p!.sent.slice(1).every((r) => r.act === "follow") && p!.picks.length === 1, [say(p), rowSays(p)]);
     const ana = w.plan(6, 1, { decides: { halcyon: "Ana Reyesmade" } });
     fault(6, "an introduction made: the row is the client's, by the name on file or the company's, and says They replied", rowSays(p)[0] === "Halcyon Freight / Introduced today / write / They replied" && !p!.sent[0].named && rowSays(ana)[0] === "Ana Reyesmade / Halcyon Freight · introduced today / write / They replied" && ana!.sent[0].named && ana!.sent[0].first === "Halcyon Freight" && [p, ana].every((x) => x!.sent[0].by === "Dana" && say(x).head === say(p).head), [rowSays(p)[0], rowSays(ana)[0], ana!.sent[0]]);
+    check("whoever introduced them is never the one that note is to, even when they turn out to decide", rowSays(w.plan(6, 1, { decides: { halcyon: "Dana Whitlock" } }))[0] === rowSays(p)[0], rowSays(w.plan(6, 1, { decides: { halcyon: "Dana Whitlock" } })));
     const wrote = w.copy();
     P.noteOpened(wrote.log, { companyId: "halcyon", to: { name: "Ana Reyesmade", role: "CEO" }, channel: "email" }, at(6, 2));
     const o = wrote.plan(6, 3, { decides: { halcyon: "Ana Reyesmade" } });

@@ -351,7 +351,9 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
     const m = made(e);
     if (m && e.intro?.yes) {
       // Whoever made it has done their part: the row is the client's, and a client often answers the introduction itself.
-      const [name, when] = [x.decides?.get(e.company) ?? null, `introduced ${agoWords(ago(m.madeAt!))}`];
+      const decides = x.decides?.get(e.company);
+      // Nobody introduces the member to themselves: then the note is to whoever decides.
+      const [name, when] = [decides && decides !== e.intro.by ? decides : null, `introduced ${agoWords(ago(m.madeAt!))}`];
       return row(1, "write", "", m.madeAt!, { who: name ?? e.name ?? "This company", named: !!name, first: called(null, co), when: name && e.name ? `${e.name} · ${when}` : cap(when), waits: true, by: called(e.intro.by, co) });
     }
     // The deal's own day, the one Pipeline and the morning email say.
