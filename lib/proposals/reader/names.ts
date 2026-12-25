@@ -14,6 +14,8 @@ export interface OwnNames {
   /** The member and their firm, as Merlin knows them: never taken for the client. */
   people: string[];
   firms: string[];
+  /** The domain of their own address ("tranadvisory.example"): the file says how the firm is written. */
+  sites?: string[];
 }
 /** The parts of a read file that names are looked for in. */
 export interface NamesDoc {
@@ -177,6 +179,7 @@ const MARKED = /^(?:exhibit|appendix|schedule|attachment|annex|section|part|opti
 const AFTER = /^(?:every|each|one|two|three|four|five|six|seven|eight|nine|ten|once|twice|week|weeks|month|months|day|days|phase|step|new|next|first|second|third|last|then|also|more|most|less|some|many|few|other|another|same|such|both|own|our|your|their|his|her|its)$/i;
 /** How a place's name begins: "San Diego", "Puerto Rico", "Fort Wayne". */
 const PLACE_OPENS = /^(?:san|santa|santo|st|saint|fort|ft|new|los|las|el|puerto|port|mount|mt|lake|costa|sri|sierra|buenos|rio|hong|abu|cape|baton|north|south|east|west)\.?$/i;
+const PUBLIC_MAIL = /^(?:gmail|googlemail|yahoo|ymail|outlook|hotmail|live|msn|icloud|me|mac|aol|proton|protonmail|pm|gmx|zoho|fastmail|hey|comcast|verizon|att|example)$/i;
 /** A number in words that a name can begin with. */
 const COUNTED = /^(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|first|second|third)$/i;
 const STOP = /^(?:prepared|presented|submitted|created|written|date|dated|by|from|version|valid|attention|attn|re|contact|email|phone|tel|fax|proposal|sow|rfp|effective|signature|signed|continued)$/i;
@@ -385,6 +388,29 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     for (const x of toks(text)) if (!LEGAL.test(x.t) && !HONOR.test(x.t) && !generic(x.t) && !isWord(x.t) && !isTool(x.t) && !isWide(x.t) && !isDay(x.t) && !/^\d/.test(x.t) && bare(x.t).length > 2) named.add(low(x.t));
   };
 
+  const given = new Set(own.firms);
+  own = { ...own, firms: [...own.firms] };
+  const squeeze = (s: string) => s.toLowerCase().replace(/[^a-z\d]/g, "");
+  const mails = [...all.matchAll(EMAIL)].map((m) => m[0].toLowerCase());
+  const host = (s: string) => s.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0];
+  // "vera@tranadvisory.example" beside the member's name, or on their profile: their firm is however the file writes that.
+  if (!own.firms.some((f) => timesIn(all, f))) {
+    const mineMail = mails.filter((m) => own.people.some((p) => words(p).some((w) => squeeze(w).length > 2 && squeeze(m.split("@")[0]).includes(squeeze(w))))).map((m) => m.split("@")[1]);
+    const cores = new Set([...(own.sites ?? []), ...mineMail].map((d) => host(d).split(".")).filter((d) => !PUBLIC_MAIL.test(d[0])).map((d) => squeeze(d.slice(0, -1).join(""))).filter((d) => d.length >= 4));
+    const found = new Map<string, number>();
+    if (cores.size) for (const r of every) {
+      const T = toks(r.text.replace(EMAIL, (m) => " ".repeat(m.length)));
+      T.forEach((x, i) => {
+        if (!x.cap) return;
+        for (let j = i; j < Math.min(T.length, i + 6); j++) {
+          const f = r.text.slice(x.from, T[j].to);
+          if (cores.has(squeeze(f)) || (j > i && LEGAL.test(T[j].t) && cores.has(squeeze(r.text.slice(x.from, T[j - 1].to))))) found.set(f, (found.get(f) ?? 0) + (/\s/.test(f) ? 2 : 1));
+        }
+      });
+    }
+    const f = [...found].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (f) own.firms.push(f);
+  }
   const ownAll = [...own.people, ...own.firms].map((x) => x.trim()).filter(Boolean);
   const ownCores = ownAll.map((o) => o.replace(/,?\s+(?:inc|llc|llp|ltd|corp|co|company)\.?$/i, "").toLowerCase());
   const isMine = (text: string) => {
@@ -546,6 +572,8 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     if (/^\s+(?:and \p{Lu}\p{L}+ )?(?:each |will |can |should |also |never |still |always )?(?:keeps?|owns?|joins?|joining|says?|said|told|asked|thinks|likes?|wants|gives?|picks?|signs?|approves?|sends?|knows?|leads?|spends?|holds?|reviews?|decides?|agrees?|answers?|blocked|cannot)\b/iu.test(after)) w.person += 0.4;
     if (/\bat\s+(?:the\s+)?$/i.test(before) || /^['’‘ʼ]s\s+(?:team|staff|website|customers|products|books|board|offices?|site|brand|budget)\b/i.test(r.text.slice(h.to - 2, h.to + 40))) w.firm += 0.6;
     if (/^\s*(?:will|shall|would|can)\s+(?:provide|perform|deliver|place|bring|run|lead|send|swap|invoice|supply|assign|not bill)\b/i.test(after) && !h.person) w.mine += 1;
+    // Companies make, sell and employ.
+    if (!h.person && /^\s+(?:makes|sells|builds|employs|operates|manufactures|ships|is a (?:\p{L}+ ){0,3}(?:company|firm|business|maker|brand|nonprofit|agency))\b/iu.test(after)) w.firm += 1;
     // How a maker speaks of themselves, on every other line: "Tran Advisory provides", "Tran Advisory's consultants will".
     if (!h.person && MAKER.test(after)) speaks.set(w, (speaks.get(w) ?? 0) + 1);
     if (r.sec >= 0 && zone === "about" && r.text === doc.sections[r.sec].title && /\b(?:about|why|meet|who is)\b/i.test(before)) w.mine += 4;
@@ -578,10 +606,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     }
   }
   // Addresses, sites and the file's own name point at whoever they belong to.
-  const mails = [...all.matchAll(EMAIL)].map((m) => m[0].toLowerCase());
-  const host = (s: string) => s.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0];
   const sites = [...new Set([...mails.map((m) => m.split("@")[1]), ...[...all.replace(EMAIL, " ").matchAll(SITE)].map((m) => host(m[0]))])];
-  const squeeze = (s: string) => s.toLowerCase().replace(/[^a-z\d]/g, "");
   const ownSites = new Set(sites.filter((d) => {
     const core = squeeze(d.split(".").slice(0, -1).join(""));
     const mail = mails.filter((m) => m.endsWith(`@${d}`)).map((m) => squeeze(m.split("@")[0]));
@@ -835,7 +860,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     own: { people: long([...own.people, ...mine.filter(isPerson).flatMap(formsOf)]), firms: long([...own.firms, ...mine.filter((w) => !isPerson(w)).flatMap((w) => [...w.forms.keys()])]) },
     maybe,
     sure,
-    maker: own.firms.length ? null : mine.filter((w) => maker(w) && w.sort === "firm" && !/^\p{Lu}+$/u.test(best(w))).sort((a, b) => b.mine - a.mine).map(best)[0] ?? null,
+    maker: own.firms.length ? own.firms.find((f) => !given.has(f)) ?? null : mine.filter((w) => maker(w) && w.sort === "firm" && !/^\p{Lu}+$/u.test(best(w))).sort((a, b) => b.mine - a.mine).map(best)[0] ?? null,
     strange,
     said: saidIn,
   };
