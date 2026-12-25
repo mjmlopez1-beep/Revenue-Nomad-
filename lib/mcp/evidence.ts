@@ -17,7 +17,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { loadState } from "../table";
+import { loadSeed, loadState, type Seed, type State } from "../table";
+import { asPrinted } from "../evidence/printed";
 import { publicBase } from "../links";
 import { upgradeUrl } from "../plan";
 import { CLOSE_EVIDENCE, EvidenceProblem, caseIn, evidenceOpen, listEvidence, matchEvidence, quoteOut, safeText, saveCase } from "../evidence/store";
@@ -45,8 +46,9 @@ const planOff = (ctx: Ctx): ToolOut => ({
   next: `Tell the member Evidence Bank is on ${closeTierName()}, and give them the link. Don't write a case for Merlin: it can't be saved on their plan.`,
 });
 
-/** A case as the connector gives it: hidden-client-safe, no internal or company id. */
-export function caseOut(c: EvidenceCase): ToolOut {
+/** A case as the connector gives it: hidden-client-safe, nobody who took their name off (../evidence/printed.ts), no internal or company id. */
+export function caseOut(seed: Seed, s: State, c0: EvidenceCase): ToolOut {
+  const c = asPrinted(seed, s, c0);
   const t = (x: string) => safeText(c, x);
   return {
     case_id: c.id,
@@ -82,13 +84,13 @@ export function caseOut(c: EvidenceCase): ToolOut {
 export async function listEvidenceTool(ctx: Ctx, a: { status?: "ready" | "draft" | "all" }): Promise<ToolOut> {
   const v = await wrap(() => listEvidence(ctx.member.token, { origin: ctx.origin }));
   if (!v.canUse) return { ...planOff(ctx), cases_kept: v.kept };
-  const s = await loadState();
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const want = a.status ?? "all";
   const cases = v.cases
     .filter((c) => want === "all" || c.status === want)
     .map((c) => caseIn(s, ctx.member.id, c.id))
     .filter((c): c is EvidenceCase => !!c)
-    .map(caseOut);
+    .map((c) => caseOut(seed, s, c));
   return {
     can_use: true,
     cases,
@@ -108,10 +110,12 @@ export async function matchEvidenceTool(ctx: Ctx, a: { company_id: string }): Pr
   });
   if (!v) return planOff(ctx);
   if (!("cases" in v)) throw new ToolProblem("Pass one company's id.");
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const titleOf = (r: { caseId: string; title: string }) => ((c) => (c ? safeText(c, asPrinted(seed, s, c).title) : r.title))(caseIn(s, ctx.member.id, r.caseId));
   return {
     can_use: true,
     company_id: a.company_id,
-    ranked: v.cases.map((r) => ({ case_id: r.caseId, title: r.title, match: r.label, same: r.same, different: r.diff, closest: r.closest })),
+    ranked: v.cases.map((r) => ({ case_id: r.caseId, title: titleOf(r), match: r.label, same: r.same, different: r.diff, closest: r.closest })),
     drafts_skipped: v.skipped,
     about: "Same, Close or Different, from the company's free facts (industry, size, revenue, how it sells) and its signals on file, in words. Never a percentage, and it costs no credit. A locked company stays locked: describe it by its facts, never guess its name.",
   };
@@ -198,7 +202,7 @@ export async function saveEvidenceTool(ctx: Ctx, a: SaveArgs): Promise<ToolOut> 
     confirmed: true,
     status: "Draft",
     message: `${a.case_id ? "Saved the change" : "Saved the case study"} in the member's Evidence Bank as a private draft marked ${CHECK_THIS}. It is used nowhere until the member taps ${LOOKS_RIGHT} in Merlin${left ? `, after filling the ${left === 1 ? "blank" : `${left} blanks`}` : ""}.${checks.length ? ` Merlin's record of the member's seat there won: ${checks.join("; ")}.` : ""}`,
-    case: c ? caseOut(c) : { case_id: v.id },
+    case: c ? caseOut(await loadSeed(), await loadState(), c) : { case_id: v.id },
     next: `Save the next case the same way. When done, tell the member how many you saved, that each waits in Merlin's Evidence Bank (${page}) marked ${CHECK_THIS}, which blanks are left, and any line in check_this. Never call a case ready: only the member marks it ready in Merlin.`,
   };
 }

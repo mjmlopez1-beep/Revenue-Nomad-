@@ -81,7 +81,7 @@ const TOGETHER = KINDS.flatMap((k) => group("t", k));
 const IN_ROW = KINDS.flatMap((k) => group("r", k, 6));
 const OVER_HTTP = KINDS.flatMap((k) => group("h", k));
 const PAID = KINDS[0];
-const ALONE = [...group("one", PAID, 12), ...group("late", PAID, 3), ...group("off", PAID, 6)];
+const ALONE = [...group("one", PAID, 12), ...group("late", PAID, 3), ...group("off", PAID, 6), ...group("day", KINDS[3], 4)];
 const EVERYONE = [...TOGETHER, ...IN_ROW, ...OVER_HTTP, ...ALONE];
 
 function writeUndoWorld(dir: string, t0: number): void {
@@ -272,7 +272,7 @@ async function inProcess(): Promise<void> {
     }
 
   console.log("\nOne unlock, and the pages around it");
-  const [one, late, off] = [ALONE.slice(0, 12), ALONE.slice(12, 15), ALONE.slice(15)];
+  const [one, late, off] = [ALONE.slice(0, 12), ALONE.slice(12, 15), ALONE.slice(15, 21)];
   const open = (m: M, p: string) => act(m, actionOf(tap(3, email(p)), pub));
   const o1 = await Promise.all(one.map((m) => open(m, "p_tom")));
   const u1 = await Promise.all(one.map((m, i) => act(m, { type: "undoUnlock", at: o1[i].undo })));
@@ -290,6 +290,36 @@ async function inProcess(): Promise<void> {
   const u3 = await Promise.all(late.map((m, i) => act(m, { type: "undoUnlock", at: o3[i].undo, ...(i ? { undoId: o3[i].undoId } : {}) })));
   has = await now();
   all("after its ten seconds an Undo is refused, by id or by time", late.map((m, i) => ({ m, r: u3[i] })), ({ m, r }) => !r.ok && r.message === TOO_LATE && has(m.id).sum === was.get(m.id)!.sum - 3, ({ r }) => r.message);
+
+  // A member has 3 undos a UTC day (Dec 25, 2026).
+  const day = ALONE.slice(21);
+  const midnight = (Math.floor(at / DAY) + 1) * DAY;
+  const co = actionOf(tap(3, company("c_lphalcyon")), pub);
+  const undo = (m: M, r: Ans) => act(m, { type: "undoUnlock", at: r.undo ?? new RealDate(stopped!).toISOString(), undoId: r.undoId });
+  const used = async (m: M) => (await T.buildView(m.tok)).me!.undosUsed;
+  stopped = midnight - 60_000;
+  for (let i = 1; i <= T.UNLOCK_UNDOS_DAILY; i++) {
+    stopped += 1000;
+    const o = await Promise.all(day.map((m) => act(m, co)));
+    // Beside a request that is refused, so the batch runs again: the undo still counts once.
+    const u = await Promise.all(day.flatMap((m, j) => [undo(m, o[j]), act(m, { type: "nothing" })]));
+    has = await now();
+    all(`undo ${i} of ${T.UNLOCK_UNDOS_DAILY} today: the credits are back and it is locked`, day.map((m, j) => ({ m, r: u[2 * j] })), ({ m, r }) => r.ok && r.message === said(3) && same(has(m.id), was.get(m.id)), ({ m, r }) => [r.message, has(m.id)]);
+    const u1st = await used(day[0]);
+    check(`after ${i} the page ${i < T.UNLOCK_UNDOS_DAILY ? "still offers one" : "offers none"}`, u1st === (i < T.UNLOCK_UNDOS_DAILY ? undefined : true), u1st);
+  }
+  stopped += 1000;
+  const o4 = await Promise.all(day.map((m) => act(m, co)));
+  all("the next one opens, is paid and offers no Undo", o4, (r) => r.ok && !r.undo && !r.undoId && r.me?.undosUsed === true, (r) => [r.message, r.undo, r.me?.undosUsed]);
+  const u4 = await Promise.all(day.map((m) => act(m, { type: "undoUnlock", at: new RealDate(stopped!).toISOString() })));
+  has = await now();
+  all("asked for all the same, by its time, it is refused in words and stays paid", day.map((m, i) => ({ m, r: u4[i] })), ({ m, r }) => !r.ok && r.message === T.UNDOS_USED && has(m.id).sum === was.get(m.id)!.sum - 3, ({ m, r }) => [r.message, has(m.id)]);
+  const other = await act(off[0], actionOf(tap(3, email("p_ana")), pub));
+  check("another member's undos are their own", other.ok && !!other.undoId, other);
+  stopped = midnight + 60_000;
+  const next = await act(day[0], actionOf(tap(3, email("p_ana")), pub));
+  const back1 = await undo(day[0], next);
+  check("after UTC midnight an Undo is offered again, and works", !!next.undoId && back1.ok && (await used(day[0])) === undefined, [next.message, back1.message]);
   stopped = null;
 }
 /** Whose email each member's plan gives free, for the server's own copy of the same world. */
@@ -378,7 +408,7 @@ async function overHttp(): Promise<void> {
     }
 
     // An old page, and a restart in between.
-    const [one, late, off] = [ALONE.slice(0, 12), ALONE.slice(12, 15), ALONE.slice(15)];
+    const [one, late, off] = [ALONE.slice(0, 12), ALONE.slice(12, 15), ALONE.slice(15, 21)];
     const two = (m: M) => Promise.all([post(m, actionOf(tap(3, email("p_tom")), pub)), post(m, actionOf(tap(3, email("p_ana")), pub))]);
     const o1 = await Promise.all(one.map((m) => post(m, actionOf(tap(3, email("p_tom")), pub))));
     const u1 = await Promise.all(one.map((m, i) => post(m, { type: "undoUnlock", at: o1[i].undo })));

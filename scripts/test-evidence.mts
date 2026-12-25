@@ -329,7 +329,7 @@ async function main() {
   ]);
   check("Free: every write, match, proof, card and the tag list refused, 403, with the upgrade link", gates.every((g) => g?.status === 403 && g.message === S.CLOSE_EVIDENCE && /p=billing/.test(g.upgrade ?? "")), gates);
   const fm = (await T.memberForToken(F))!;
-  check("Free: the helpers give nothing", S.proofIn(seed, await T.loadState(), fm.id, "c_halcyon").length === 0 && S.cardIn(await T.loadState(), fm.id).length === 0 && (await S.matchCompany(fm.id, "c_halcyon")) === null);
+  check("Free: the helpers give nothing", S.proofIn(seed, await T.loadState(), fm.id, "c_halcyon").length === 0 && S.cardIn(seed, await T.loadState(), fm.id).length === 0 && (await S.matchCompany(fm.id, "c_halcyon")) === null);
   const fmc = await MC.listEvidenceTool({ member: fm, origin: "https://post.example.com" }, {});
   const fms = await MC.saveEvidenceTool({ member: fm, origin: "https://post.example.com" }, { problem: "x", confirm: true });
   check("Free in the connector: the plan's words and the link, nothing saved", fmc.can_use === false && String(fmc.plan).includes(`Evidence Bank is on ${evHidden ? "Pro" : "Ultra"}`) && fms.can_use === false && !(await T.loadState()).evidence?.mem_free);
@@ -337,7 +337,7 @@ async function main() {
   const was = structuredClone((await T.loadState()).billing!.members.mem_jordan);
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_jordan = { trialStartedAt: iso(-30 * DAY), trialEndsAt: iso(-DAY) }));
   const off = await S.listEvidence(J);
-  check("after the trial: kept, not shown or used, the card empty", off.canUse === false && off.kept === 2 && S.cardIn(await T.loadState(), jordan.id).length === 0 && S.proofIn(seed, await T.loadState(), jordan.id, "c_halcyon").length === 0);
+  check("after the trial: kept, not shown or used, the card empty", off.canUse === false && off.kept === 2 && S.cardIn(seed, await T.loadState(), jordan.id).length === 0 && S.proofIn(seed, await T.loadState(), jordan.id, "c_halcyon").length === 0);
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_jordan = { ...was, tier: "close", proUntil: iso(30 * DAY) } as typeof was));
   check("on Ultra: back as they were", (await S.listEvidence(J)).cases.length === 2);
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_jordan = was));
