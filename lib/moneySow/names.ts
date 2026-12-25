@@ -29,6 +29,26 @@ const MID = "(?:of|the|and|for|de|la|du|von|van|&|at|\\+)";
 const LEGAL = "(?:inc(?:orporated)?|l\\.?l\\.?c|l\\.?l\\.?p|ltd|limited|corp(?:oration)?|co|company|plc|pllc|p\\.?c|gmbh|b\\.?v|pty|s\\.?a|ag|lp)";
 /** The same as it is written after a name, where capitals matter. */
 const ENDING = "(?:Inc(?:orporated)?|L\\.?L\\.?C|L\\.?L\\.?P|LTD|Ltd|Limited|INC|Corp(?:oration)?|CORP|Co|Company|PLC|Plc|plc|PLLC|P\\.?C|LP|GmbH|Pty)";
+/** Every match of `re` that has one of the words of `cue` in it or just past it. A name can start at any letter, so `re` only looks near those words: a long file stays fast. */
+function* near(text: string, cue: RegExp, re: RegExp): Generator<RegExpExecArray> {
+  let done = 0;
+  const spans: [number, number][] = [];
+  for (const m of text.matchAll(cue)) {
+    const [a, b] = [Math.max(0, m.index - 400), Math.min(text.length, m.index + 300)];
+    const last = spans[spans.length - 1];
+    if (last && a <= last[1]) last[1] = b;
+    else spans.push([a, b]);
+  }
+  for (const [a, b] of spans) {
+    const part = text.slice(0, b);
+    re.lastIndex = Math.max(a, done);
+    for (let m = re.exec(part); m; m = re.exec(part)) {
+      done = m.index + m[0].length;
+      yield m;
+      if (!m[0]) re.lastIndex++;
+    }
+  }
+}
 const NAME = `${CAP}(?:[ ]+(?:${MID}[ ]+)*${CAP}|[ ]*,[ ]*(?=${LEGAL}\\b)${LEGAL}\\.?){0,7}`;
 const TITLE = /\b(?:ceo|cfo|coo|cto|cro|cmo|cpo|cio|ciso|chro|chief|founder|president|partner|principal|owner|director|manager|administrator|officer|head of|vp|vice president|chair|treasurer|counsel|lead|mr|mrs|ms|dr)\b/i;
 const FIRM =
@@ -43,7 +63,12 @@ const TOOLS = new Set("hubspot salesforce stripe slack google meta facebook inst
 
 const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s/-]/gu, " ").split(/\s+/).filter(Boolean);
 const STATE = /^(?:A[LKZR]|C[AOT]|D[EC]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])$/;
-const nobody = (s: string) => STATE.test(s) || words(s).every((w) => NOBODY.has(w) || w.length < 2 || ["of", "and", "for", "in", "at", "de"].includes(w));
+/** A state, a deliverable's number ("D1"), a paper's short name ("the MSA") or a side of it ("Supplier"): never a company. */
+const PLACE =
+  /^(?:(?:the\s+)?(?:state|commonwealth) of\s+)?(?:alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new (?:hampshire|jersey|mexico|york)|north (?:carolina|dakota)|south (?:carolina|dakota)|ohio|oklahoma|oregon|pennsylvania|rhode island|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming|district of columbia|united (?:states|kingdom)(?: of america)?|england(?: and wales)?|scotland|wales|ireland|canada|ontario|quebec|new york city|san francisco|los angeles|chicago|boston|austin|denver|seattle|london)$/i;
+const CODE = /^(?:[A-Z]{1,4}[-. ]?\d{1,5}[A-Z]?|\d+[A-Z]{0,2}|[A-Z]\d?)$/;
+const PAPER = new Set("msa nda sow sla dpa po rfp rfq wo cda baa supplier buyer seller purchaser licensor licensee recipient discloser subcontractor affiliate affiliates parent subsidiary holding exhibit appendix annex schedule attachment addendum amendment section article clause order work master deliverable deliverables milestone milestones signatory representative authorized authorised witness party parties confidential information intellectual property independent personnel portal platform website end prime payer payee principal sponsor owner".split(" "));
+export const nobody = (s: string) => STATE.test(s) || PLACE.test(s.trim()) || CODE.test(s.trim()) || words(s).every((w) => PAPER.has(w) || NOBODY.has(w)) || words(s).every((w) => NOBODY.has(w) || w.length < 2 || ["of", "and", "for", "in", "at", "de"].includes(w));
 const same = nearName;
 const last = (own: Own) => own.people.map((p) => words(p).at(-1) ?? "").filter((w) => w.length >= 4);
 /** The member, or their firm: "Whitfield Operations" for Dana Whitfield, dana@whitfieldops.example. */
@@ -53,7 +78,7 @@ const mine = (name: string, own: Own) =>
 const maybeMine = (name: string, own: Own) => last(own).some((w) => words(name).includes(w));
 
 /** A name stops where its sentence does: "proposal for Norwood Dental. This plan" is Norwood Dental. "St.", "Corp." and "U.S." go on. */
-const oneSentence = (s: string): string => s.replace(/(?<![\p{L}.])(?!(?:Corp|Assoc|Dept|Univ|Intl|Bros|Prof|Capt)\.)([\p{L}\d&'-]{4,})\.\s[\s\S]*$/u, "$1");
+const oneSentence = (s: string): string => s.replace(/(?<![\p{L}.])(?!(?:Corp|Assoc|Dept|Univ|Intl|Bros|Prof|Capt)\.)([\p{L}\d&'-]{4,}|(?!(?:Inc|Ltd|LLC|LLP|Mrs|Ave|Cos|Mfg|Mfr|Gov|Bro|Sen|Rep|Gen|Rev|Fed|Jr|Dev|Mgt|Ind|Rd|Ste|Bld|Pty|Dr)\.)\p{Lu}\p{Ll}{2})\.\s[\s\S]*$/u, "$1");
 /** Two people, not a firm: "Dana Whitfield and Marcus Bell". */
 const PAIR = /^[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}][\p{L}.'-]*){1,2}\s+(?:and|&)\s+[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}][\p{L}.'-]*){1,2}$/u;
 /** An address block read as one line: "Managing Director Norwood Dental" is Norwood Dental, "Marcus Bell Bell & Oduya Freight" is Bell & Oduya Freight. */
@@ -250,7 +275,10 @@ export function clientIn(f: FileText, own: Own): Client {
   const ours = new Set<string>();
   // An agency and its client: which of the two pays is asked.
   let unsure = /\b(?:end|agency(?:'s)?)[- ]client\b/i.test(f.text);
-  const put = (list: FoundName[], raw: string, at: number) => {
+  const put = (list: FoundName[], raw: string, at: number): void => {
+    // "Signed for the Customer LARKFIELD GROUP, INC.", from two lines: the first word says who they are.
+    const role = raw.match(/^(?:Customer|Client|Company|Buyer)\s+(?=\p{Lu}{2})/u)?.[0].length ?? 0;
+    if (role) return put(list, raw.slice(role), at + role);
     let got = firmOf(raw);
     if (!got) return;
     // "Client: Norwood Dental Start date: October 1", all on one line: what stands before the second colon is a label, not more of the name.
@@ -319,7 +347,7 @@ export function clientIn(f: FileText, own: Own): Client {
   // "Norwood Dental, LLC engages Vera Tran", "Company: Norwood Dental, Inc." over "Contractor: Vera Tran".
   const mineOf = [...own.people, ...own.firms].map((x) => x.trim()).filter((x) => x.length > 3).map(plain).join("|");
   if (mineOf) {
-    for (const m of f.text.matchAll(new RegExp(`(${NAME})(?:,?[ ]+${ENDING}\\.?)?,?\\s*(?:\\([^)]{0,40}\\)\\s*)?(?:hereby\\s+)?(?:engages|hires|retains|appoints)\\s+(?:the services of\\s+)?(?:${mineOf})`, "gu"))) if (!nobody(m[1]) && !mine(m[1], own) && !blockAt(f, m.index)?.order && !/^(?:The|This|Client|Company|Customer)\b/.test(m[1])) one(bare(m[1]), m.index);
+    for (const m of near(f.text, /\b(?:engages|hires|retains|appoints)\b/g, new RegExp(`(${NAME})(?:,?[ ]+${ENDING}\\.?)?,?\\s*(?:\\([^)]{0,40}\\)\\s*)?(?:hereby\\s+)?(?:engages|hires|retains|appoints)\\s+(?:the services of\\s+)?(?:${mineOf})`, "gu"))) if (!nobody(m[1]) && !mine(m[1], own) && !blockAt(f, m.index)?.order && !/^(?:The|This|Client|Company|Customer)\b/.test(m[1])) one(bare(m[1]), m.index);
     if (new RegExp(`(?:^|\\n)\\W*(?:contractor|consultant|advis[eo]r|provider)(?: name)?\\s*[:|]\\s*(?:${mineOf})`, "i").test(f.text))
       for (const m of f.text.matchAll(new RegExp(`(?:^|\\n)[ ]*(?:Company|COMPANY)(?: name)?[ ]*[:|][ ]*(${NAME})(?=[ ]*(?:,?[ ]*${ENDING}\\.?)?[ ]*(?:\\n|$))`, "gu"))) if (!nobody(m[1]) && !mine(m[1], own)) one(bare(m[1]), m.index + m[0].length - m[1].length);
   }
@@ -332,7 +360,7 @@ export function clientIn(f: FileText, own: Own): Client {
     one(bare(t), f.text.indexOf(t, l.at));
   });
   // "Harborline Data, a wholly owned subsidiary of Pinecrest Labs": two companies, and which of them pays is not for a rule to say.
-  for (const m of f.text.matchAll(new RegExp(`(${NAME})(?:,?\\s+${ENDING}\\.?)?,?\\s+(?:which\\s+)?(?:is\\s+)?(?:an?\\s+|the\\s+)?(?:[a-z-]+\\s+){0,2}(?:affiliate|subsidiary|division|parent(?:\\s+company)?)\\s+of\\s+(${NAME})`, "gu"))) {
+  for (const m of near(f.text, /\b(?:affiliate|subsidiary|division|parent)\b/g, new RegExp(`(${NAME})(?:,?\\s+${ENDING}\\.?)?,?\\s+(?:which\\s+)?(?:is\\s+)?(?:an?\\s+|the\\s+)?(?:[a-z-]+\\s+){0,2}(?:affiliate|subsidiary|division|parent(?:\\s+company)?)\\s+of\\s+(${NAME})`, "gu"))) {
     // "Between Vera Tran and Norwood Dental" is one run of capitals: the company is the end of it.
     const lead = m[1].match(/^.*\b(?:between|and|with|for)\s+/i)?.[0] ?? "";
     const child = m[1].slice(lead.length);
@@ -412,6 +440,25 @@ export function clientIn(f: FileText, own: Own): Client {
     // The address or the greeting comes right under it.
     if (firm >= 0 && /^\d+\s+\p{Lu}|^(?:Dear|Hello|Hi)\b|\b(?:street|avenue|road|suite|floor|boulevard|drive|lane|p\.?\s?o\.? box)\b/iu.test(top[at + 1]?.t ?? "")) put(sure, top[at].t, f.text.indexOf(top[at].t, top[at].at));
   }
+  // A letter from the client to the member: "Dear Vera", under "Alderbrook Labs, 200 Mill Road", or over "Marcus Bell, Chief Executive Officer, Alderbrook Labs".
+  const toUs = dear && own.people.some((p) => words(p)[0] === dear.toLowerCase());
+  const whole = new RegExp(`^${NAME}(?:,?\\s+${ENDING}\\.?)?$`, "u");
+  if (toUs) {
+    const all = f.lines.map((l, i) => ({ at: l.at, t: f.text.slice(l.at, Math.min(f.lines[i + 1]?.at ?? f.text.length, l.at + 200)).trim() }));
+    const firm = (l?: { t: string }) => !!l && l.t.length < 60 && whole.test(l.t) && !TITLE.test(l.t) && !nobody(l.t) && !mine(l.t, own);
+    const STREET = /^\d+\s+\p{Lu}|\b(?:street|avenue|road|suite|floor|boulevard|drive|lane|p\.?\s?o\.? box)\b/iu;
+    const heads = all.slice(0, 6).filter((l, i) => firm(l) && !isPerson(l.t) && STREET.test(all[i + 1]?.t ?? ""));
+    const foot = all.filter((l, i) => i > 4 && firm(l) && TITLE.test(all[i - 1].t) && all[i - 1].t.length < 60 && PERSON.test(all[i - 2]?.t ?? ""));
+    for (const l of [...heads, ...foot]) put(sure, l.t, f.text.indexOf(l.t, l.at));
+  }
+  // "I will act as Norwood Dental's fractional CFO", "I'll join Kestrel Bio as your head of people": who the member works for.
+  for (const m of near(f.text, /\b(?:as|join|work)\b/g, new RegExp(`(?<=^|[.;,:\\n]\\s*)(?:[^.;\\n]{0,60}\\s)?(?:I|we)\\s*(?:'ll|\\s+will|\\s+shall|'d|\\s+would)\\s+(?:(?:act|serve|work|start)\\s+as|join|work (?:with|for))\\s+(?:the\\s+)?(${NAME})(?='s\\s|\\s+(?:as|from|for|on|starting|beginning)\\b|\\s*[.,])`, "gu"))) {
+    const at = m.index + m[0].length - m[1].length;
+    const b = blockAt(f, at);
+    if (!b || b.order || TITLE.test(m[1].replace(/'s\b[^]*$/, "")) || /\bif\b/i.test(m[0])) continue;
+    const raw = m[1].replace(/'s\b[^]*$/, "");
+    if (!nobody(raw) && !isPerson(raw)) put(FIRM.test(raw) ? sure : maybe, raw, at);
+  }
   // "Millbrook AI", over "Attn: Renee Oduya".
   top.forEach((l, i) => {
     const firm = i > 0 && /^(?:attn|attention)\b/i.test(l.t) ? top[i - 1].t : "";
@@ -423,7 +470,7 @@ export function clientIn(f: FileText, own: Own): Client {
     if (pair && mine(pair[1], own) !== mine(pair[2], own)) put(maybe, mine(pair[1], own) ? pair[2] : pair[1], b.at + (mine(pair[1], own) ? pair[0].length - pair[2].length : 0));
   }
   // "Birchwell Software and Vera Tran signed an agreement on April 6, 2026".
-  for (const m of f.text.matchAll(new RegExp(`(?<=^|[.\\n]\\s*)(${NAME})\\s+and\\s+(${NAME})\\s+(?:have\\s+)?(?:signed|entered|agree[ds]?|made|extend(?:ed|s)?|renew(?:ed|s)?|amend(?:ed|s)?|continue[ds]?)\\b`, "gu"))) {
+  for (const m of near(f.text, /\b(?:signed|entered|agree[ds]?|made|extend(?:ed|s)?|renew(?:ed|s)?|amend(?:ed|s)?|continue[ds]?)\b/g, new RegExp(`(?<=^|[.\\n]\\s*)(${NAME})\\s+and\\s+(${NAME})\\s+(?:have\\s+)?(?:signed|entered|agree[ds]?|made|extend(?:ed|s)?|renew(?:ed|s)?|amend(?:ed|s)?|continue[ds]?)\\b`, "gu"))) {
     const [a, b] = [mine(m[1], own), mine(m[2], own)];
     if (a !== b && !blockAt(f, m.index)?.order) put(maybe, a ? m[2] : m[1], m.index + (a ? m[0].indexOf(m[2]) : 0));
   }
@@ -432,7 +479,7 @@ export function clientIn(f: FileText, own: Own): Client {
   // "The Client is Dunmere Freight Company".
   for (const m of f.text.matchAll(new RegExp(`\\b(?:[Cc]lient|[Cc]ustomer)(?:\\s+name)?\\s+is\\s+(?:the\\s+)?(${NAME})`, "gu"))) if (!blockAt(f, m.index)?.order && f.text.slice(sentenceAt(f, m.index).at, m.index).trim().length < 8) put(sure, m[1], m.index + m[0].length - m[1].length);
   // "Juniper Field will pay $225 per hour".
-  for (const m of f.text.matchAll(new RegExp(`(?<=^|[.\\n]\\s*)(${NAME})\\s+(?:(?:will|shall|agrees to)\\s+pay|pays)\\s+(?:[$€£]|(?:(?:the\\s+)?(?:consultant|contractor|advisor)|me|us)\\b)`, "gu"))) if (!blockAt(f, m.index)?.order) put(maybe, m[1], m.index);
+  for (const m of near(f.text, /\bpays?\b/g, new RegExp(`(?<=^|[.\\n]\\s*)(${NAME})\\s+(?:(?:will|shall|agrees to)\\s+pay|pays)\\s+(?:[$€£]|(?:(?:the\\s+)?(?:consultant|contractor|advisor)|me|us)\\b)`, "gu"))) if (!blockAt(f, m.index)?.order) put(maybe, m[1], m.index);
   // "Interim COO for Dunmere Freight", over a file that goes on to speak of Dunmere Freight. Said once, it is only offered.
   for (const b of f.blocks.slice(0, 4)) {
     const t = f.text.slice(b.at, b.end);
@@ -453,16 +500,17 @@ export function clientIn(f: FileText, own: Own): Client {
     if (first.length >= 4 && !nobody(first) && f.text.split(first).length > 3) put(maybe, x[1], b.at);
   }
   // A name used again and again: "a people plan for Coppervale", "Coppervale's team".
-  const count = new Map<string, { n: number; at: number }>();
+  const count = new Map<string, { n: number; at: number; the: number }>();
   for (const m of f.text.matchAll(new RegExp(`(?<=[\\p{Ll}\\d,]\\s)${CAP}(?:\\s${CAP}){0,3}(?=[^\\p{L}]|$)`, "gu"))) {
     const name = saidName(m[0].replace(/'s$/i, ""));
     const w = words(name);
     if (!w.length || nobody(name) || maybeMine(name, own) || /^I'/.test(name) || w.every((x) => TOOLS.has(x) || NOBODY.has(x)) || TITLE.test(name) || mine(name, own) || blockAt(f, m.index)?.order || isOpen(f, m.index, m.index + m[0].length)) continue;
     const was = count.get(name);
-    count.set(name, { n: (was?.n ?? 0) + 1, at: was?.at ?? m.index });
+    const thing = /\b(?:the|this|that|each|any|an?|its|such)\s$/i.test(f.text.slice(Math.max(0, m.index - 6), m.index)) && !FIRM.test(name);
+    count.set(name, { n: (was?.n ?? 0) + 1, at: was?.at ?? m.index, the: (was?.the ?? 0) + Number(thing) });
   }
   const most = Math.max(0, ...[...count.values()].map((c) => c.n));
-  for (const [name, c] of [...count].sort((a, b) => b[1].n - a[1].n).slice(0, 4)) if (c.n >= 3 && c.n * 2 > most && !PERSON.test(name)) maybe.push({ name, at: c.at, end: c.at + name.length });
+  for (const [name, c] of [...count].sort((a, b) => b[1].n - a[1].n).slice(0, 4)) if (c.n >= 3 && c.n * 2 > most && c.the * 2 < c.n && !PERSON.test(name)) maybe.push({ name, at: c.at, end: c.at + name.length });
   // One name, however it is written each time: the longest is the whole of it.
   const groups: FoundName[][] = [];
   for (const n of sure) (groups.find((g) => g.some((x) => same(x.name, n.name))) ?? (groups.push([]), groups[groups.length - 1])).push(n);
@@ -487,6 +535,54 @@ export function clientIn(f: FileText, own: Own): Client {
     }
   for (const n of seen.slice(0, 3)) n.name = written(f.text, n.name);
   return { sure: best.length === 1 && !unsure ? seen[0] : null, maybe: seen.slice(0, 3) };
+}
+
+/** What a holding company has in its name, and the one that gets the work often has not. */
+export const HOLDING = /\b(?:holdings?|holdco|group|parent|international|global|capital|ventures|investments?|partners|management)\b/i;
+/** The same company, and the same one of its family: "Kestrel Bio Holdings" is not "Kestrel Bio". */
+export const oneAndSame = (a: string, b: string): boolean => same(a, b) && (a.match(HOLDING)?.[0] ?? "").toLowerCase() === (b.match(HOLDING)?.[0] ?? "").toLowerCase();
+/** The companies in the signature block: over "By:", beside it in a table, or "Signed for Harborline Data by". */
+export function signersIn(f: FileText, own: Own): FoundName[] {
+  const out: FoundName[] = [];
+  const put = (raw: string, at: number, sure: boolean) => {
+    // "Signed by Renee Oduya for Norwood Dental": the company is the one after "for". Nothing past the end of the line is its name.
+    // Nor is the member's own name, in the column beside it.
+    const mark = Math.min(...[...own.people, ...own.firms].map((n) => raw.toLowerCase().indexOf(` ${n.toLowerCase()}`)).filter((i) => i > 0), raw.length);
+    const line = raw.slice(0, mark).replace(/\n[^]*$/, "");
+    const whom = line.search(/\s(?:for|on behalf of)\s+(?=\p{Lu})/u);
+    const t = (whom > 0 ? line.slice(whom) : line).replace(/^\s*(?:(?:for and on behalf of|on behalf of|agreed|accepted|signed|for|by|(?:the\s+)?(?:client|customer|company))\b\s*:?\s*)+/i, "");
+    const got = firmOf(t);
+    if (!got || nobody(got.name) || mine(got.name, own) || (!sure && !FIRM.test(t)) || isPerson(got.name)) return;
+    const from = at + line.length - t.length + got.from;
+    if (isOpen(f, from, from + got.name.length) || out.some((n) => oneAndSame(n.name, got.name))) return;
+    out.push({ name: got.name, at: from, end: from + got.name.length });
+  };
+  const SIGN = /^\W*(?:by|signature|signed|sign here|name|print(?:ed)? name|title|its|authori[sz]ed|\/s\/)\b|^\W*\/s\/|^\W*_{4,}/i;
+  const low = f.text.length * 0.4;
+  f.lines.forEach((l, i) => {
+    if (l.at < low) return;
+    const end = f.lines[i + 1]?.at ?? f.text.length;
+    const t = f.text.slice(l.at, end).trimEnd();
+    if (t.length > 90 || SIGN.test(t)) return;
+    const next = [f.lines[i + 1], f.lines[i + 2]].map((x, k) => (x ? f.text.slice(x.at, f.lines[i + 2 + k]?.at ?? f.text.length) : ""));
+    if (!SIGN.test(next[0]) && !(SIGN.test(next[1]) && next[0].trim().length < 60)) return;
+    const b = blockAt(f, l.at);
+    if (b?.cells) for (const c of b.cells) put(f.text.slice(c.at, c.end), c.at, false);
+    else if (new RegExp(`^\\W*(?:(?:for and on behalf of|on behalf of|agreed|accepted|signed|for|client|customer|company)\\b\\s*:?\\s*)*${NAME}(?:,?\\s+${ENDING}\\.?)?(?:,?\\s+an?\\s[^\\n]*)?\\W*$`, "u").test(t.replace(/^(\W*)(FOR AND ON BEHALF OF|ON BEHALF OF|AGREED|ACCEPTED|SIGNED|FOR|CLIENT|CUSTOMER|COMPANY|For|On|Agreed|Accepted|Signed|Client|Customer|Company)\b/, (_, a, x) => a + x.toLowerCase()))) put(t, l.at, false);
+  });
+  for (const m of f.text.matchAll(new RegExp(`\\b(?:[Ss]igned|[Aa]greed|[Aa]ccepted|[Ee]xecuted|SIGNED|AGREED|ACCEPTED)\\s*(?:and (?:agreed|accepted)\\s+)?(?:for and on behalf of|on behalf of|for|by)\\s*:?\\s+(${NAME})`, "gu"))) if (m.index > low && !blockAt(f, m.index)?.order) put(m[1], m.index + m[0].length - m[1].length, true);
+  return out;
+}
+/** Every other company the file writes with its legal ending. */
+export function companiesIn(f: FileText, own: Own): FoundName[] {
+  const out: FoundName[] = [];
+  for (const m of f.text.matchAll(new RegExp(`(?<![\\p{L}\\d])(${NAME})(?:,?\\s+${ENDING}\\.?)?`, "gu"))) {
+    if (!new RegExp(`\\s${ENDING}\\.?$`, "u").test(m[0]) || blockAt(f, m.index)?.order || partAt(f, m.index)?.part === "proof") continue;
+    const got = firmOf(m[0]);
+    if (!got || nobody(got.name) || mine(got.name, own) || out.some((n) => oneAndSame(n.name, got.name))) continue;
+    out.push({ name: got.name, at: m.index + got.from, end: m.index + got.from + got.name.length });
+  }
+  return out;
 }
 
 /**

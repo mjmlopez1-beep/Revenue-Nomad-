@@ -91,7 +91,11 @@ export function check(f: FileText, r: Reading, today: string): Claims {
     const [y, mo, d] = [Number(m[1]), Number(m[2]), m[3] ? Number(m[3]) : undefined];
     const places = find(f, x.quote);
     for (const p of places.length || !about ? places : sentences().filter((p) => about.test(f.text.slice(p.at, p.end)) && !aside(f, p.at))) {
-      for (const w of datesIn(f.text.slice(p.at, p.end))) {
+      const list = datesIn(f.text.slice(p.at, p.end));
+      for (const [i, one] of list.entries()) {
+        // "January 4 - March 31, 2027": the first takes its year from the second.
+        const next = list[i + 1];
+        const w = one.y === undefined && next?.y !== undefined && /^\s*(?:-|to|through|until|till|thru)\s*$/i.test(f.text.slice(p.at + one.end, p.at + next.at)) ? { ...one, y: next.m >= one.m ? next.y : next.y - 1 } : one;
         const flipped = w.odd && !american && w.d === mo && w.m === d;
         if (!(w.m === mo && (w.d === d || w.d === undefined || d === undefined)) && !flipped) continue;
         const day = dayOf(w, { dated, around: today, end });

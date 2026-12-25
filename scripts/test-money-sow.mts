@@ -25,7 +25,7 @@ import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { cardOf, questionsOf, SHAPES } from "./sow-shapes.mts";
-import { KINDS, KINDS_WANT, NOTHING } from "./sow-kinds.mts";
+import { KINDS, KINDS_WANT, LEAVING, NOTHING, PRICED, PRICES } from "./sow-kinds.mts";
 import { OLD_WORD, pdfOf, pictureOf, SAMPLES, wordOf, zipOf, type Sample } from "./sow-samples.mts";
 
 (globalThis as { React?: unknown }).React = React;
@@ -483,6 +483,22 @@ async function main() {
     }
     const plainOnes = ["a1", "a2", "p1", "p2", "p3", "p4", "h1", "h2", "h3", "d2", "d3", "B1", "B7", "B8", "B10", "B11", "G1"].map((id) => [id, KINDS_WANT[id][1].split(" ?")[1].trim().split(" ").filter(Boolean).length] as const);
     check("a plainly written, signed SOW asks two questions at most", plainOnes.every(([, n]) => n <= 2), plainOnes);
+
+    // One sentence at a time: a plain right to end with notice is stated, one with a condition is asked.
+    const n1 = KINDS.find((x) => x.id === "N1")!.text;
+    const [cut, rest] = [n1.indexOf("5. Termination. ") + 16, n1.indexOf("\n\n6. Governing")];
+    const cardOf = async (text: string) => {
+      const b = build({ f: fileText(await readLines("sow.txt", Buffer.from(text))), own: me, today: TODAY });
+      if (!b.ok) throw new Error(b.code);
+      return b.draft;
+    };
+    for (const [want, line] of LEAVING) eq(`leaving early: ${line}`, (await cardOf(n1.slice(0, cut) + line + n1.slice(rest))).rows.find((x) => x.k === "early")?.value ?? "asked", want);
+    for (const [want, line] of PRICES) {
+      const d = await cardOf(PRICED.replace("LINE", () => line));
+      const [is, then] = ["amount", "steps"].map((k) => d.rows.find((x) => x.k === k)?.value);
+      const q = d.asks.find((x) => x.k === "amount" || x.k === "kind");
+      eq(`the price: ${line.replace(/\n/g, " / ")}`, is ? [is, then].filter(Boolean).join(" > ") : `asked: ${q?.q} ${q?.choices.map((c) => c.label).join(" / ")}`.trim(), want);
+    }
 
     // A Word file in which a change waits for a yes: the new price and the old one are both only offered.
     const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
