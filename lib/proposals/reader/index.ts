@@ -2,7 +2,7 @@
 import { fitted, Locked, NoText, NotRead, timed, type Doc, type DocLine, type DocLook } from "./doc";
 import { readPdf } from "./pdf";
 import { readPlain } from "./plain";
-import { sectionsOf, type Section } from "./sections";
+import { sectionsOf, type Flow, type Section } from "./sections";
 import { readPptx } from "./slides";
 import { readDocx } from "./word";
 import { zipOf } from "./zip";
@@ -24,6 +24,8 @@ export interface ReadDoc {
   file: string;
   /** Parts its maker marked as their own ("Internal notes, remove before sending"). Their words are not here. */
   internal: string[];
+  /** What the sections were cut from. */
+  flow: Flow;
 }
 
 const PICTURE = "That is a picture. Try the PDF or Word file.";
@@ -63,6 +65,6 @@ async function linesOf(fileName: string, buf: Buffer): Promise<Doc> {
 
 export async function readDoc(fileName: string, buf: Buffer): Promise<ReadDoc> {
   const doc = await readLines(fileName, buf);
-  const { title, sections, internal } = timed(() => sectionsOf(doc));
-  return { title, sections, internal, look: doc.look, pages: doc.pages, pagesKnown: doc.pagesKnown, edges: doc.edges.map((l) => l.text), file: fileName.replace(/^.*[\\/]/, "").replace(/\.[a-z\d]{1,8}$/i, "").slice(0, 160) };
+  const { title, sections, internal, flow } = timed(() => sectionsOf(doc));
+  return { title, sections, internal, flow, look: doc.look, pages: doc.pages, pagesKnown: doc.pagesKnown, edges: doc.edges.map((l) => l.text), file: fileName.replace(/^.*[\\/]/, "").replace(/\.[a-z\d]{1,8}$/i, "").slice(0, 160) };
 }

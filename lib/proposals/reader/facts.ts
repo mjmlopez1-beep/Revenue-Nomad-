@@ -44,7 +44,7 @@ const MONTHS = "January|February|March|April|May|June|July|August|September|Octo
 const DAY = "(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day,?\\s+)?";
 const D = "\\d{1,2}(?:st|nd|rd|th)?(?!\\d)";
 const Y = "(?:19|20)\\d{2}";
-const ONE = `(?:${DAY}(?:${MONTHS})\\s+${D}(?!\\s?(?:%|hours|days|weeks|people))(?:,?\\s+${Y})?|${DAY}${D}\\s+(?:of\\s+)?(?:${MONTHS})(?:,?\\s+${Y})?|(?:${MONTHS}),?\\s+(?:of\\s+)?${Y}|\\d{1,2}/\\d{1,2}/\\d{2,4}|${Y}-\\d{2}-\\d{2}|(?:Q[1-4]|(?:first|second|third|fourth|last)\\s+(?:quarter|half))(?:\\s+(?:of\\s+)?(?:${Y}|'\\d{2}|(?:FY|fiscal(?: year)?)\\s?'?\\d{2,4}))|(?:FY|fiscal year|school year|calendar year)\\s?'?\\d{2,4}(?:\\s?[-–/]\\s?\\d{2,4})?)`;
+const ONE = `(?:${DAY}(?:${MONTHS})\\s+${D}(?!\\s?(?:%|hours|days|weeks|people))(?:,?\\s+${Y})?|${DAY}${D}\\s+(?:of\\s+)?(?:${MONTHS})(?![a-z])(?:,?\\s+${Y})?|(?:${MONTHS}),?\\s+(?:of\\s+)?${Y}|\\d{1,2}/\\d{1,2}/\\d{2,4}|${Y}-\\d{2}-\\d{2}|(?:Q[1-4]|(?:first|second|third|fourth|last)\\s+(?:quarter|half))(?:\\s+(?:of\\s+)?(?:${Y}|'\\d{2}|(?:FY|fiscal(?: year)?)\\s?'?\\d{2,4}))|(?:FY|fiscal year|school year|calendar year)\\s?'?\\d{2,4}(?:\\s?[-–/]\\s?\\d{2,4})?)`;
 const RANGE = "(?:\\s*(?:[-–—]|to|through|until|and|or)\\s*)";
 /** A whole date, or two with "to" between them, the first of which may be only a month ("August to September 2026"). */
 const DATE = new RegExp(`\\b(?:(?:${MONTHS})${RANGE})?${ONE}(?:\\s*,\\s*\\d{1,2}(?![\\d,.%/]\\d|\\d|\\s*(?:days|hours|weeks|months|people)))*(?:\\s*(?:[-–—]|to|through|and|or)\\s*(?:${ONE}|${D}(?![\\d%/]|[.,]\\d|\\s*(?:days|hours|weeks|months|minutes|percent|people)))(?:,?\\s+${Y})?)?`, "g");
@@ -176,8 +176,12 @@ function countsTheirs(s: string): boolean {
 
 /** What the rules make of one line: what is left of it, or why it came out. */
 export type Weighed = { text: string } | { gone: Omit<Gone, "at"> };
-/** A second look at a line the rules have weighed (second.ts): what it gives back stands in its place. */
-export type Look = (r: Weighed, kind: "title" | "head" | "row" | "line", where: Where) => Weighed;
+/**
+ * Someone who has read the whole file says first what becomes of a line (second.ts): what is left of it, why it comes out, or null when
+ * nothing of it stands there. Undefined: they can't say, and the rules decide. `as` is for a line that is weighed in its own way (a rule
+ * on paying keeps its amounts).
+ */
+export type Look = (raw: string, kind: "title" | "head" | "row" | "line", where: Where, count: Tally, as?: Around) => Weighed | null | undefined;
 export interface Around {
   names: ClientNames;
   part: Part;

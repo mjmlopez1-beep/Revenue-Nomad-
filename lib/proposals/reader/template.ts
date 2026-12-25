@@ -10,8 +10,8 @@
 import { LINE_MOST, timed, words, type DocLook } from "./doc";
 import { WAITS, blanked, calledIn, cents, handlesWith, tally, tradeIn, weigh, type Around, type Gone, type Look, type Tally, type Weighed } from "./facts";
 import { CASH, MONEY, MONEY_SAID, partOf, type Part } from "./kinds";
-import { escName, namesIn, isTitled, type ClientNames, type OwnNames, type Where } from "./names";
-import { amountsOf, fieldOf, inSteps, pricesOf, type OwnAmount, type PriceChoice, type PriceRead } from "./price";
+import { escName, namesIn, isTitled, type ClientNames, type OwnNames, type ReadNames, type Where } from "./names";
+import { amountsOf, fieldOf, inSteps, pricesOf, type OwnAmount, type PriceChoice, type PriceRead, type Priced } from "./price";
 import type { Section } from "./sections";
 import { signsOf } from "./signs";
 import { storiesOf, type Story } from "./stories";
@@ -45,6 +45,8 @@ export interface TemplatePart {
   long?: boolean;
   /** Lines that stay, though a word in them may be about the old client: the line's number, the sentence's in it when it has more, and that word. */
   doubt?: { at: number; s?: number; text: string; word: string }[];
+  /** Made from what stands beside the past work in the part before it, not from a part of the file. Said for a closer reader's answer only. */
+  beside?: true;
 }
 export interface Taken {
   /** Each once, however many ways the file writes it. */
@@ -104,7 +106,7 @@ export function sentences(text: string): string[] {
 /** A line that ends in the middle: "A call each Friday with Marcus and". */
 const OPEN_END = /(?:,|&|\b(?:and|or|the|a|an|of|to|for|with|in|on|at|by|from|your|our|my|their|its|is|are|was|were|be|that|which|who|as|than|each|every|into|if|when))$/i;
 /** A part's lines, with those that only wrapped put back together: one sentence is weighed as one. */
-function unwrapped(body: string, small: boolean): string[] {
+export function unwrapped(body: string, small: boolean): string[] {
   const out: string[] = [];
   for (const raw of body.split("\n")) {
     const a = out.at(-1)?.trim() ?? "";
@@ -158,8 +160,6 @@ const PAPER_NAME = /\b(?:SOW|statement of work|scope of work|proposal|agreement|
 
 /** What a job is numbered by, whatever it is called. */
 const STEP = /^(?:workstream|phase|step|stage|week|month|day|part|track|sprint|milestone|pillar|goal|module)s?\s+(?:\d{1,2}|one|two|three|four|five|six|[a-e])\b/i;
-/** The rules' word on a line, and then whoever looks at it a second time. */
-const looked = (r: Weighed | null, a: Around, kind: Parameters<Look>[1], where: Parameters<Look>[2]): Weighed | null => (r && a.look ? a.look(r, kind, where) : r);
 interface Kept {
   body: string;
   gone: Gone[];
@@ -207,12 +207,40 @@ function headOnly(s: string, a: Around, where: Where): { text: string; gone: Omi
   }
   return null;
 }
+/** Words after "her" that show it stands for a person, not before a thing of theirs: "ask her about it", "with her after". */
+const HER_ALONE = /^(?:\s*(?:[.,;:!?)]|$)|\s+(?:about|to|for|from|and|or|but|if|when|before|after|in|on|at|with|without|what|how|who|why|where|that|first|again|until|each|every|once|twice|by|as|off|out|up|over|through|down|back|directly|too|instead|a|an|the|then|there|here|myself|is|was|are)\b)/i;
+/** "Marcus keeps the books and I help him": whoever comes next may be no "him". The contact's blank stands there too, when the words speak of nobody else. */
+function unsexed(s: string, names: ClientNames): string {
+  const at = s.indexOf("[client contact]");
+  if (at < 0 || /\[name\]/.test(s) || !/\b(?:he|she|him|his|hers?)\b/i.test(s.slice(at))) return s;
+  const where = { titled: false, history: false, legal: false };
+  if (names.said(s, where).length || names.own.people.some((p) => p.length > 2 && s.includes(p))) return s;
+  const [before, after] = [s.slice(0, at), s.slice(at)];
+  return before + after
+    .replace(/\b(?:he|she)(?:'|’)s\b/gi, "[client contact] is")
+    .replace(/\b(?:he|she)\b(?!(?:'|’))/gi, "[client contact]")
+    .replace(/\bhim\b(?!(?:'|’))/gi, "[client contact]")
+    .replace(/\b(?:his|hers)\b/gi, "[client contact]’s")
+    .replace(/\bher\b/gi, (_m, i: number, all: string) => (HER_ALONE.test(all.slice(i + 3)) ? "[client contact]" : "[client contact]’s"));
+}
+/** The names of its columns, or its sum: what a table has without its rows. */
+const headRow = (l: string) => l.split(" | ").every((c) => words(c).length <= 4 && !/\d/.test(c)) || (l.match(/\[[^\]]+\]/g) ?? []).length >= 2;
+/** A table that lost its rows says nothing by its head and its sum: they go too. Gives how many words went. */
+function bareTable(lines: { text: string; row: boolean }[]): number {
+  const rows = lines.filter((l) => l.row);
+  const left = rows.filter((l) => l.text);
+  if (!left.length || rows.length - left.length < 2 || !left.every((l) => /^(?:sub-?)?total\b/i.test(l.text) || (l === rows[0] && headRow(l.text)))) return 0;
+  const n = left.reduce((x, l) => x + words(l.text).length, 0);
+  for (const l of left) l.text = "";
+  return n;
+}
 /** A short sentence that points back at the one before it. */
 const LEANS = /^(?:that|this|it|they|those|these|which|he|she|both|neither)\b|\b(?:do|does|did|like|than|about|with|of|for|from|to) (?:that|this|it|those|them)[.!?]?$/i;
 function clean(body: string, a: Around, count: Tally, small = false): Kept {
   const legal = a.part === "agreement" || a.part === "terms";
   const history = a.part === "person" || a.part === "about";
-  const lines: { text: string; head: boolean; row: boolean }[] = [];
+  /** `made`: "Part 4", for a heading of theirs that came out. */
+  const lines: { text: string; head: boolean; row: boolean; item?: boolean; made?: boolean }[] = [];
   const gone: Gone[] = [];
   const own: OwnAmount[] = [];
   let [stayed, could, nth] = [0, 0, 0];
@@ -223,28 +251,31 @@ function clean(body: string, a: Around, count: Tally, small = false): Kept {
     const head = mark === "## ";
     const row = text.includes(" | ");
     const kept: string[] = [];
-    let [lost, fears] = [false, false];
+    let [told, lost, made, fears] = [false, false, false, false];
     const first = gone.length;
     // A row of figures ("40+ teams | 9 rollouts led") is weighed one by one.
     const figures = row && !head && text.split(" | ").length >= 2 && text.split(" | ").every((c) => /^\W*\d[\d,.]*\s?(?:\+|%|x|k|m)?\s+\p{L}/iu.test(c));
     for (const s0 of figures ? text.split(" | ") : head || row ? [text] : sentences(text)) {
       const n = words(s0).length;
-      const cut = legal || history || head || row ? null : unlisted(s0);
+      const whereOf = (x: string) => ({ titled: head || (words(x).length <= 9 && isTitled(x)), history, legal });
+      // Whoever read the whole file is asked first. The rules decide on what they can't say.
+      const cash0 = history || head ? null : ownMoney(s0, a, legal, row);
+      const seen = a.look?.(s0, head ? "head" : row ? "row" : "line", whereOf(s0), count, cash0 ? { ...a, rates: true } : a);
+      told ||= seen !== undefined && !!seen && "text" in seen;
+      const cut = seen !== undefined || legal || history || head || row ? null : unlisted(s0);
       const s = cut?.text ?? s0;
-      const where = { titled: head || (words(s).length <= 9 && isTitled(s)), history, legal };
-      const cash = history || head ? null : ownMoney(s, a, legal, row);
-      const w0 = weigh(s, cash ? { ...a, rates: true } : a, count, where);
-      // Each amount becomes a blank with its place marked, so the member's own goes back into it and into no other.
+      const [where, cash] = [whereOf(s), cut && !history && !head ? ownMoney(s, a, legal, row) : cash0];
+      const w0 = seen !== undefined ? seen : weigh(s, cash ? { ...a, rates: true } : a, count, where);
+      // Each amount becomes a blank with its place marked, so the member's own goes back into it and into no other. With one of them already
+      // out of the line nobody knows which is which: all are plain blanks.
+      const all = cash && w0 && "text" in w0 && (w0.text.match(new RegExp(CASH.source, "gi")) ?? []).length === cash.length ? cash : [];
       let k = 0;
       const w = cash && w0 && "text" in w0 ? { text: w0.text.replace(new RegExp(CASH.source, "gi"), (m) => {
-        const x = cash[k++];
+        const x = all[k++];
         return `[amount]${x ? `\uE010${own.push(x) - 1}\uE011` : ""}${/\s$/.test(m) ? " " : ""}`;
       }) } : cash && w0 && "gone" in w0 ? { gone: { ...w0.gone, text: w0.gone.text.replace(new RegExp(CASH.source, "gi"), (m) => `[amount]${/\s$/.test(m) ? " " : ""}`) } } : w0;
       // "5 Larkfield desks" in a row of figures counts the client's own people.
-      const seen = w && "text" in w ? { text: unmarked(w.text) } : w;
-      const r1 = looked(figures && w && "text" in w && /\[client/.test(w.text) ? { gone: { text: w.text, names: [], why: "fact" } } : seen, a, head ? "head" : row ? "row" : "line", where);
-      // Whoever looks a second time sees the blanks, never the amounts. Words they leave alone keep theirs.
-      const r = r1 && "text" in r1 && w && "text" in w && r1.text === unmarked(w.text) ? w : r1;
+      const r: Weighed | null = figures && w && "text" in w && /\[client/.test(w.text) ? { gone: { text: unmarked(w.text), names: [], why: "fact" } } : w;
       if (!r) continue;
       could += n;
       const front = "gone" in r && !head && !row && !a.look ? headOnly(s, a, where) : null;
@@ -263,7 +294,9 @@ function clean(body: string, a: Around, count: Tally, small = false): Kept {
         if (head) {
           nth++;
           const t = r.gone.why === "name" ? headless(r.gone.text) || dateless(r.gone.text) : "";
-          kept.push(/\p{L}/u.test(t) && !/\[amount\]/.test(t) ? t : text.match(STEP)?.[0] ?? `Part ${nth}`);
+          const says = /\p{L}/u.test(t) && !/\[amount\]/.test(t) ? t : text.match(STEP)?.[0];
+          made = !says;
+          kept.push(says ?? `Part ${nth}`);
           if (r.gone.why !== "name") gone.push({ at: lines.length, ...r.gone });
         } else gone.push({ at: lines.length, s: kept.length, ...(mark ? { mark } : {}), ...r.gone });
         lost = !head && !row;
@@ -281,19 +314,30 @@ function clean(body: string, a: Around, count: Tally, small = false): Kept {
         if (cut) gone.push({ at: lines.length, s: kept.length, text: cut.list, names: [], why: "fact" });
       }
     }
-    // "Why it matters." with nothing left behind it says nothing.
+    // "Why it matters." with nothing left behind it says nothing. An item of a list ("Sales calls.") does, when a closer reader kept it.
     const last = gone.at(-1);
-    if (!head && !row && last?.at === lines.length && kept.length === 1 && words(kept[0]).length <= 4 && text.startsWith(kept[0].slice(0, 6))) {
+    if (!head && !row && !(told && mark && !/^\W*\d/.test(text)) && last?.at === lines.length && kept.length === 1 && words(kept[0]).length <= 4 && text.startsWith(kept[0].slice(0, 6))) {
       stayed -= words(kept[0]).length;
       const lead = gone.find((g) => g.at === lines.length)!;
       lead.text = `${kept.pop()} ${lead.text}`;
     }
-    const joined = kept.join(figures ? " | " : " ").replace(/\s{2,}/g, " ").trim();
-    if (joined && /\p{L}|\d/u.test(joined)) lines.push({ text: `${mark}${joined}`, head, row });
+    const said = kept.join(figures ? " | " : " ").replace(/\s{2,}/g, " ").trim();
+    const joined = a.look && !history && a.part !== "proof" ? unsexed(said, a.names) : said;
+    if (joined && /\p{L}|\d/u.test(joined)) lines.push({ text: `${mark}${joined}`, head, row, item: mark === "- ", ...(made ? { made } : {}) });
     else {
       for (const g of gone.slice(first)) delete g.s;
-      if (head) lines.push({ text: "", head, row });
+      // Whoever read the whole file took this line out: the heading over it stands over nothing, and is no part of the next one.
+      if (head || a.look) lines.push({ text: "", head, row });
     }
+  }
+  // "What I saw on Tuesday:" says nothing once all it opened is out.
+  if (a.look) for (let k = lines.length - 2; k >= 0; k--) {
+    if (lines[k].head || !/:$/.test(lines[k].text) || lines[k + 1].head || lines[k + 1].text) continue;
+    let j = k + 1;
+    while (lines[j] && !lines[j].head && !lines[j].text) j++;
+    if (lines[j]?.item) continue;
+    stayed -= words(lines[k].text).length;
+    lines[k].text = "";
   }
   // Headings that stand together ("Week 1", "Read the bills") go or stay with what is under them.
   const out: string[] = [];
@@ -305,14 +349,15 @@ function clean(body: string, a: Around, count: Tally, small = false): Kept {
     let z = h;
     while (z < lines.length && !lines[z].head) z++;
     for (let k = i; k <= z; k++) moved.set(k, out.length);
+    if (a.look) stayed -= bareTable(lines.slice(h, z));
     const under = lines.slice(h, z).filter((l) => l.text);
-    const over = lines.slice(i, h).filter((l) => l.text);
+    const over = lines.slice(i, h).filter((l, _k, all) => l.text && !(a.look && l.made && all.some((x) => x.text && !x.made)));
     // "Priya runs it" came off: what stood under it says nothing on its own, and would read as part of the heading before.
     const lost = h > i && !over.length;
     if (lost) {
       const said = under.map((l) => l.text.replace(/^- /, "")).join(" ");
       if (said) gone.push({ at: i, text: said, names: [], why: "fact" }), (stayed -= under.reduce((n, l) => n + words(l.text).length, 0));
-    } else if (under.length && !(under.length === 1 && under[0].row && lines.slice(h, z).length > 1)) {
+    } else if (under.length && (a.look || !(under.length === 1 && under[0].row && lines.slice(h, z).length > 1))) {
       for (const l of over) out.push(l.text);
       for (let k = h; k < z; k++) {
         moved.set(k, out.length);
@@ -346,10 +391,12 @@ function headless(s: string): string {
 }
 
 /** A part's title without the old client: "Asks of Larkfield" is "Asks of you". */
-function titleOf(s: { title: string; label?: string }, part: Part, a: Around, count: Tally, small: boolean): { title: string; theirs: boolean } {
+function titleOf(s: { title: string; label?: string }, part: Part, a: Around, count: Tally, small: boolean, look?: Look): { title: string; theirs: boolean } {
   let theirs = false;
   const put = (raw: string): string => {
-    const r = weigh(raw, { ...a, trade: a.trade }, count, { titled: true, history: part === "about" || part === "person", legal: false });
+    const where = { titled: true, history: part === "about" || part === "person", legal: false };
+    const seen = look?.(raw, "title", where, count);
+    const r = seen !== undefined ? seen : weigh(raw, { ...a, trade: a.trade }, count, where);
     if (!r) return "";
     // "Birchwell has reports to spare": a heading that says something of the client.
     if ("gone" in r && r.gone.why === "fact") return (theirs ||= raw === s.title), "";
@@ -361,10 +408,12 @@ function titleOf(s: { title: string; label?: string }, part: Part, a: Around, co
       .replace(/^\[client\]\s*(?:\||–|—|-|:|x|×)\s*/i, "")
       .replace(/\s*(?:\||–|—|-|:)?\s*\[amount\].*$/i, "")
       .trim();
+    // "What changes by June" without its month says nothing.
+    if (seen && OPEN_END.test(t) && !OPEN_END.test(raw)) return "";
     return /\[(?:amount|date|name|contact|number)\]/.test(t) || !/\p{L}{2}/u.test(t) ? "" : t;
   };
   // "someone to pick one and stay with it." starts in the middle: it is not a title, unless the whole file writes them small.
-  const middle = /^\p{Ll}+(?!\p{Lu})/u.test(s.title) && !small;
+  const middle = /^\p{Ll}+(?!\p{Lu})/u.test(s.title) && !small && !look;
   const title = middle ? "" : put(s.title);
   const out = title || (s.label ? put(s.label) : "") || CALLED[part];
   return { title: small ? out.replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : out, theirs };
@@ -462,8 +511,10 @@ function payRules(body: string, a: Around, count: Tally, price: PriceRead | null
   const called = packs.map(bareWords);
   let pack = -1;
   /** What a package holds, in their words. A line about the old client comes out of it like anywhere else. */
-  const hold = (k: number, text: string, as: "has" | "about"): void => {
-    const w = weigh(text, { ...a, plain: true }, count, { titled: false, history: false, legal: false });
+  const hold = (k: number, text: string, as: "has" | "about", line = false): void => {
+    const [where, b]: [Where, Around] = [{ titled: false, history: false, legal: false }, { ...a, plain: true }];
+    const seen = line ? a.look?.(text, "line", where, count, b) : undefined;
+    const w = seen !== undefined ? seen : weigh(text, b, count, where);
     if (!w) return;
     if ("gone" in w || /\[(?:amount|date|name|contact|number)\]/.test(w.text)) gone.push({ at: out.length, ...("gone" in w ? w.gone : { text: w.text, names: [], why: "fact" as const }) });
     else if (as === "has") each[k].has.push(w.text.trim());
@@ -507,7 +558,7 @@ function payRules(body: string, a: Around, count: Tally, price: PriceRead | null
     if (/^\p{Ll}/u.test(text) || (moneyIn(text).length && !item)) return true;
     // Below the packages, a line about all of them: "Both start in the first week."
     if (!item && (each[pack].has.length || /^(?:either|both|all|each|every)\b/i.test(text))) return (pack = -1), false;
-    return hold(pack, text, item ? "has" : "about"), true;
+    return hold(pack, text, item ? "has" : "about", true), true;
   };
   const out: string[] = [];
   const rates: OwnAmount[] = [];
@@ -521,16 +572,15 @@ function payRules(body: string, a: Around, count: Tally, price: PriceRead | null
     const rule = share || PAY_RULE.test(s) || BESIDE.test(s);
     const where = { titled: false, history: false, legal: rule };
     const b: Around = rule ? { ...a, rates: true } : { ...a, plain: true };
-    const w = weigh(s, b, count, where);
+    const seen = a.look?.(s, "line", where, count, b);
+    const w = seen !== undefined ? seen : weigh(s, b, count, where);
     if (!w) return;
     if ("gone" in w) return void gone.push({ at: out.length, ...w.gone });
-    if ((THEY_PAY.test(s) && !BESIDE.test(s)) || (NOT_THIS.test(s) && moneyIn(s).length > 0) || /\[(?:amount|date|name|contact|number)\]/.test(w.text)) return void gone.push({ at: out.length, text: w.text.trim(), names: [], why: "fact" });
+    if (((THEY_PAY.test(s) && !BESIDE.test(s)) || (NOT_THIS.test(s) && moneyIn(s).length > 0)) || /\[(?:amount|date|name|contact|number)\]/.test(w.text)) return void gone.push({ at: out.length, text: w.text.trim(), names: [], why: "fact" });
     // The words stay, with a blank for each amount. What they usually charge stands beside it.
     const own: string[] = [];
     const open = w.text.replace(amounts, (m) => (own.push(m.trim()), `[amount]${/\s$/.test(m) ? " " : ""}`)).replace(BIG, "[number]");
-    const r = looked({ text: open }, a, "line", where)!;
-    if ("gone" in r) return void gone.push({ at: out.length, ...r.gone });
-    const t = `${lead}${r.text.trim()}`;
+    const t = `${lead}${open.trim()}`;
     if (out.includes(t) || (t.match(/\[amount\]/g) ?? []).length !== own.length) return;
     out.push(t);
     rates.push(...own.map((say) => ownAmount(say, a)));
@@ -743,33 +793,59 @@ function doubtsIn(parts: TemplatePart[], known: { part: Part; title: string; bod
   }
 }
 
-/** Whoever looks at the lines after the rules. `every`: each line of that part was looked at, so the part is judged by its lines, not by its title or its place. */
+/** What someone found who read the whole file (second.ts), each thing checked against it. What is missing here the rules say themselves. */
 export interface Second {
+  /** What becomes of the lines of a part, asked in their order. */
   look: (part: number, a: Around) => Look;
+  /** The lines of that part have their answers, but for a few at most: it is judged by them, not by its title or its place. */
   every: (part: number) => boolean;
+  /** What each section is for. */
+  kinds?: readonly Part[];
+  who?: ReadNames;
+  priced?: Priced;
+  stories?: Story[];
+  /** The writer's own lines in a part of past work that are in none of those stories, by its place. */
+  beside?: ReadonlyMap<number, string[]>;
+}
+/** Hello and goodbye, alone on their line. */
+const GREETS = /^(?:- )?(?:(?:dear|hi|hello|hey|good (?:morning|afternoon|evening))\b[^.!?]{0,60}|(?:all the best|best|many thanks|thanks|thank you|(?:kind|warm|best) regards|regards|sincerely|cheers|warmly|yours)\b[^.!?]{0,40})[.!]?$/i;
+/** What stands under a letter's name: "Company number 4471, registered office 9 Mill Lane." */
+const IMPRINT = /\b(?:registered (?:in|office)|company (?:number|no\.?)|vat (?:registration|number|no\.?)|ein\s*[:#]?\s*\d)\b/i;
+/** Their own lines in a part that is written new each time, for the member to put back with a tap. */
+function ownIn(body: string, a: Around, look: Look, small: boolean): string {
+  const only: Look = (raw, kind, where, count) => {
+    const r = look(raw, kind, where, count);
+    return r === undefined ? { gone: { text: raw, names: [], why: "fact" } } : r;
+  };
+  const lines = unmarked(clean(body, { ...a, look: only }, tally(), small).body).split("\n");
+  const says = lines.map((l) => !l.startsWith("## ") && !GREETS.test(l) && !IMPRINT.test(l) && (l.match(/\[name\]/g) ?? []).length < 2 && words(l.replace(/^- /, "").replace(/\[[^\]]*\]/g, "")).length >= 4);
+  return lines.filter((l, i) => says[i] || (l.startsWith("## ") && !/^## Part \d+$/.test(l) && says[i + 1])).join("\n");
 }
 /** What a file gives that a template is made of (readDoc). */
 export type TemplateDoc = { title: string; sections: Section[]; look: DocLook; edges?: string[]; file?: string; internal?: string[] };
 /**
  * The member's file as their template. `own` is what Merlin knows of the member, so they are never taken
  * for the client. `client` is their answer to "Who was this for?": a name, or "" when it is none of those shown.
- * `second` looks at each line after the rules have (second.ts); without it the rules stand alone.
+ * `second` is what a closer reader found in the file (second.ts); without it the rules stand alone.
  */
 export const templateOf = (doc: TemplateDoc, own: OwnNames = { people: [], firms: [] }, client?: string | null, second?: Second): TemplateRead => timed(() => weighed(doc, own, client, second));
 function weighed(doc: TemplateDoc, own: OwnNames, client?: string | null, second?: Second): TemplateRead {
   const known = doc.sections.map((s, i) => {
     const at = { label: s.label, at: i, of: doc.sections.length };
-    if (i === 0 && (!s.title || paperName(s.title, s.body, doc.title))) return { title: "", label: undefined, body: [s.title, s.body].filter(Boolean).join("\n"), part: "cover" as Part };
-    const part = partOf(s.title, s.body, at).part;
+    const kind = second?.kinds?.[i];
+    if (i === 0 && (kind ?? "cover") === "cover" && (!s.title || paperName(s.title, s.body, doc.title))) return { title: "", label: undefined, body: [s.title, s.body].filter(Boolean).join("\n"), part: "cover" as Part };
+    const part = kind ?? partOf(s.title, s.body, at).part;
     // Lines to sign on under a contract's own rules: the rules are a part, the lines are the page's to give.
     const rules = unsigned(s.body);
     if (!rules.signs || words(rules.body).length < 16) return { title: s.title, label: s.label, body: s.body, part };
-    const rest = partOf(s.title, rules.body, at).part;
+    const rest = kind ?? partOf(s.title, rules.body, at).part;
     return part === "sign" && rest === "sign" ? { title: s.title, label: s.label, body: s.body, part } : { title: s.title, label: s.label, body: rules.body, part: part === "sign" ? rest : part };
   });
-  const names = namesIn(doc, known.map((s) => s.part), own, client);
+  const names = namesIn(doc, known.map((s) => s.part), own, client, second?.who);
   const count = tally();
-  const { price, prices, at: said } = pricesOf(known);
+  const byRules = pricesOf(known);
+  const { price, prices } = second?.priced ?? byRules;
+  const said = byRules.at;
   // Where the price stands, when no part is about it: "Terms" with the fee in it. Never the first page, or a last word.
   let priceAt = said !== undefined && !known.some((s) => s.part === "price") && !["cover", "letter", "heard", "next", "sign", "proof"].includes(known[said].part) ? said : undefined;
   const fees = new Set([price, ...prices.map((x) => x.price)].flatMap((p) => (p ? amountsOf(p) : [])));
@@ -783,8 +859,8 @@ function weighed(doc: TemplateDoc, own: OwnNames, client?: string | null, second
   for (const s of known) if (s.part === "heard" || s.part === "letter") calledIn(s.body, called);
   for (const s of known) if (s.part === "person" || s.part === "about" || s.part === "proof") for (const x of calledIn(s.body)) called.delete(x);
   const mine = [...own.people, ...names.own.people].map((p) => p.toLowerCase()).filter((p) => p.length > 2);
-  const forThem = known.map((s) => {
-    if (KEEPS_ITS_KIND.has(s.part)) return false;
+  const forThem = known.map((s, i) => {
+    if (KEEPS_ITS_KIND.has(s.part) || (second?.kinds?.[i] && s.part !== "person")) return false;
     const text = `${s.title}\n${s.body}`;
     const first = /\bI(?:'|’)?(?:m|ve|ll)?\b/.test(s.body);
     // Two or three people side by side, each with what they are strongest at: put forward for that one client.
@@ -802,9 +878,9 @@ function weighed(doc: TemplateDoc, own: OwnNames, client?: string | null, second
   const titled = known.filter((s) => s.title);
   const small = titled.length >= 4 && titled.filter((s) => /^\p{Ll}/u.test(s.title)).length >= titled.length * 0.5;
   const work = known.findIndex((s) => s.part === "plan" || s.part === "scope");
-  const beside = new Map<number, string[]>();
+  const beside = new Map<number, string[]>(second?.beside ?? []);
   const theirs = new RegExp(`(?<![\\p{L}\\d])(?:${[...names.companies, ...names.contact, ...names.people, ...names.contacts].filter((x) => x.length > 2).map(escName).join("|") || "\\0"})(?![\\p{L}\\d])`, "u");
-  const past = storiesOf(known.map((s, i) => ({ ...s, forThem: forThem[i] })), (s) => theirs.test(s), beside);
+  const past = second?.stories ?? storiesOf(known.map((s, i) => ({ ...s, forThem: forThem[i] })), (s) => theirs.test(s), beside);
   /** What each of their packages holds, in their words. */
   const packNames = prices.length > 1 && prices.every((x) => x.name ?? x.called) ? prices.map((x) => (x.name ?? x.called)!) : [];
   /** Which amount is theirs is still a question: what each one buys is no rule on paying. */
@@ -813,14 +889,11 @@ function weighed(doc: TemplateDoc, own: OwnNames, client?: string | null, second
   const parts: TemplatePart[] = known.map((s, i) => {
     const a: Around = { names, part: s.part, trade, fees, called, prices: allPrices };
     const n = words(s.body).length;
-    const named = forThem[i] && names.said(s.title, { titled: true, history: false, legal: false }).length ? { title: titleOf({ title: s.label ?? "" }, s.part === "other" ? "person" : s.part, a, count, small).title, theirs: true } : titleOf(s, s.part, a, count, small);
+    const look = second?.look(i, a);
+    const named = forThem[i] && names.said(s.title, { titled: true, history: false, legal: false }).length ? { title: titleOf({ title: s.label ?? "" }, s.part === "other" ? "person" : s.part, a, count, small, look).title, theirs: true } : titleOf(s, s.part, a, count, small, look);
     const closer = !!second?.every(i);
-    if (second) {
-      a.look = second.look(i, a);
-      const t = a.look({ text: named.title }, "title", { titled: true, history: false, legal: false });
-      named.title = "text" in t ? t.text : CALLED[s.part];
-    }
-    let from: From = forThem[i] || (named.theirs && !closer && FROM[s.part] === "yours") ? "new" : FROM[s.part];
+    if (second) a.look = second.look(i, a);
+    let from: From = !closer && (forThem[i] || (named.theirs && FROM[s.part] === "yours")) ? "new" : FROM[s.part];
     let kept: Kept | null = null;
     let spare = "";
     let gone: Gone[] = [];
@@ -841,10 +914,11 @@ function weighed(doc: TemplateDoc, own: OwnNames, client?: string | null, second
       // Nearly every line came out for its numbers: what is left leans on sums nobody sees anymore.
       const all = s.body.split("\n").filter((l) => l.trim() && !l.startsWith("## ")).length;
       const summed = s.part !== "agreement" && s.part !== "terms" && all >= 4 && new Set(kept.gone.filter((g) => g.why !== "name" && /\d|\[amount\]/.test(g.text)).map((g) => g.text)).size * 2 > all;
+      const few = !kept.body.trim() || (kept.stayed < 5 && kept.gone.length > 0);
       // Mostly about the old client, or nobody can say whose it is: written new each time.
-      if (share < strict || why || counts || summed || !kept.body.trim() || (kept.stayed < 5 && kept.gone.length) || (s.part === "other" && (!names.sure || n < 12))) {
+      if (few || (closer ? share < 0.2 : share < strict || why || counts || summed || (s.part === "other" && (!names.sure || n < 12)))) {
         from = "new";
-        if (kept.stayed >= 5 && !counts && !summed) spare = unmarked(kept.body);
+        if (kept.stayed >= (closer ? 4 : 5) && (closer || (!counts && !summed))) spare = unmarked(kept.body);
         kept = null;
       }
     }
@@ -857,10 +931,16 @@ function weighed(doc: TemplateDoc, own: OwnNames, client?: string | null, second
     if (paying) gone = paying.gone;
     if (paying && open) for (const k of paying.packs) for (const text of [k.about ?? "", ...k.has]) if (text) gone.push({ at: paying.body ? paying.body.split("\n").length : 0, text, names: [], why: "fact", pack: true, mark: "- " });
     // Written new each time. What they say of themselves in it can still stay, if they want it to.
-    if (from === "new" && !spare && !paying) spare = sayings(s.body, a);
+    if (from === "new" && !spare && !paying) {
+      if (second && s.title) spare = ownIn(s.body, a, second.look(i, a), small);
+      const look = second?.look(i, a);
+      // A saying that whoever read the whole file calls the client's is no saying.
+      if (!spare && !closer) spare = sayings(s.body, a).split("\n").filter((l) => { const r = l && look?.(l, "line", { titled: false, history: false, legal: false }, tally()); return r === undefined || (!!r && "text" in r); }).join("\n");
+    }
     const body = words1?.body ?? paying?.body ?? "";
     const long = body.length > PART_MOST;
-    const label = s.label && !forThem[i] ? smallOf(s.label, named.title, a) : "";
+    const tag = s.label && second ? second.look(i, a)(s.label, "title", { titled: true, history: false, legal: false }, tally()) : undefined;
+    const label = s.label && !forThem[i] && (tag === undefined || (!!tag && "text" in tag && tag.text === s.label)) ? smallOf(s.label, named.title, a) : "";
     return { title: named.title, ...(label ? { label } : {}), part: s.part, from: long ? "new" : from, body: long ? "" : body, ...(rates.length && !long ? { rates } : {}), length: n, gone: gone.slice(0, 60), ...(spare && spare.length <= PART_MOST ? { spare } : {}), ...(long ? { long } : {}) };
   });
   // The client's own amounts and dates in the parts not kept are gone with them: count those too.
@@ -877,11 +957,12 @@ function weighed(doc: TemplateDoc, own: OwnNames, client?: string | null, second
     if (k.stayed < 5) continue;
     const own1 = part === "person" && !known.some((s) => s.part === "person" || s.part === "about");
     if (priceAt !== undefined && i < priceAt) priceAt++;
-    parts.splice(i + 1, 0, { title: part === "person" ? CALLED.person : "About my work", part, from: own1 ? "yours" : "new", body: own1 ? settled(k).body : "", ...(own1 && settled(k).rates.length ? { rates: settled(k).rates } : {}), length: words(said).length, gone: k.gone.slice(0, 60), ...(own1 ? {} : { spare: unmarked(k.body) }) });
+    parts.splice(i + 1, 0, { title: part === "person" ? CALLED.person : "About my work", part, from: own1 ? "yours" : "new", body: own1 ? settled(k).body : "", ...(own1 && settled(k).rates.length ? { rates: settled(k).rates } : {}), length: words(said).length, gone: k.gone.slice(0, 60), ...(own1 ? {} : { spare: unmarked(k.body) }), ...(second ? { beside: true } : {}) });
   }
 
   // A second look at every word that stays. Whatever is still there comes out of it, line and all.
-  const old = [...names.companies, ...names.contact, ...names.people].filter((x) => x.length >= 3);
+  const whose = [...names.companies, ...names.contact, ...names.people].filter((x) => x.length >= 3);
+  const old = [...whose, ...names.others];
   const still = (l: string) => handlesWith(l, names.companies).concat(old.filter((x) => (/\s/.test(x) ? l.toLowerCase().includes(x.toLowerCase()) : new RegExp(`(?<![\\p{L}\\d])${x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\d])`, "u").test(l) && !(names.plain.has(x) && !names.strange(l, { titled: false, history: false, legal: false }).some((h) => h.text.includes(x)))))).concat(names.contacts.filter((c) => l.includes(c)));
   for (const p of parts) {
     if (still(p.title).length) p.title = CALLED[p.part];
@@ -894,7 +975,7 @@ function weighed(doc: TemplateDoc, own: OwnNames, client?: string | null, second
   const kept = parts.filter((p) => p.body || p.spare).map((p) => `${p.title}\n${p.body}\n${p.spare ?? ""}`).join("\n");
   const left = [...new Set([...parts.map((p) => p.title), ...kept.split("\n")].flatMap(still))];
   // A story told to the old client about someone else may still name the old client.
-  const byLength = [...old].sort((a, b) => b.length - a.length);
+  const byLength = [...whose].sort((a, b) => b.length - a.length);
   const nameless = (s: string) => byLength.reduce((x, n) => x.replace(new RegExp(`(?<![\\p{L}\\d])${escName(n)}(?![\\p{L}\\d])`, /\s/.test(n) ? "giu" : "gu"), "[client]"), s);
   // A package keeps its own name, never the old client's in it: "Larkfield Starter" is "Starter".
   const offer = (n: string, i: number) => {

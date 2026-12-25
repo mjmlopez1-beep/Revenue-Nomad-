@@ -25,6 +25,24 @@ export interface NamesDoc {
   edges?: string[];
   file?: string;
 }
+/** The old client's names as someone found them who read the whole file (second.ts), each letter for letter as it stands there. */
+export interface ReadNames {
+  /** The company, every way it is written, the fullest first. */
+  names: readonly string[];
+  people: readonly string[];
+  /** Their bank, suppliers, customers, sites and products. */
+  others: readonly string[];
+}
+/** Short forms and grades any paper has: "Ref", "PS", "Type II", "Ad spend". Written like a name, and nobody's. */
+export const SHORTHAND = "Type (?:I{1,3}|[12])|Refs?|Ads?|P\\.?S|N\\.?B|FYI|TBD|TBC|ASAP|EOD";
+const SHORT_ONLY = new RegExp(`^(?:${SHORTHAND})\\.?$`, "u");
+/** "Cleo", "Carlo": letters like a CEO's, and a first name. */
+const LIKE_CEO = /^C\p{Ll}{2,3}o$/u;
+/** Can these words be someone's name at all? A role, a paper, a number or "the client" is no one's. */
+export const canName = (text: string): boolean => {
+  const T = toks(text);
+  return T.length > 0 && T.length <= 9 && text.length <= 80 && !T.every((x) => says0(x) && !(LIKE_CEO.test(x.t) && !/^(?:Ciso|Chro)$/.test(x.t)));
+};
 /** A name standing in a line. */
 export interface Hit {
   from: number;
@@ -53,6 +71,8 @@ export interface ClientNames {
   sent?: string[];
   /** Of those, the ones who are surely people: a line about one of them can stay with a blank. The rest may be what the client works in. */
   real: Set<string>;
+  /** Other names of the old client's story ("their bank"): only someone who read the file can tell. None without one. */
+  others: string[];
   /** Of all of these, the ones that are plain words in this file too ("Will", "Grant"): only where they stand like a name. */
   plain: Set<string>;
   /** Emails, phones, sites and addresses that are not the member's own. */
@@ -156,6 +176,25 @@ const siteLike = (s: string) => new RegExp(SITE.source, "i").test(s);
 
 type Kind = "word" | "both" | "tool" | "short" | "day" | "wide" | "first" | "place" | "name";
 const strong = (k: Kind) => k === "name" || k === "first";
+/**
+ * The client in a handle, a path or a tag: "larkfield/api", "#ops-larkfield", "Larkfield_v3". Of an ordinary word ("Harbor") only where
+ * a sign or a number stands beside it, never in plain writing.
+ */
+function within(names: string[], all: string): string[] {
+  const flat = (x: string) => x.toLowerCase().replace(/[^\p{L}\d]/gu, "");
+  const cores = [...new Set(names.map(flat))].filter((c) => c.length >= 5);
+  const rare = cores.filter((c) => !isWord(c) && !isFirstName(c) && !isPlace(c) && !GENERIC.has(c));
+  const out = new Set<string>();
+  for (const m of all.matchAll(/[^\s|,;:()[\]"“”<>]+/gu)) {
+    const x = m[0].replace(/^[^\p{L}\d#@]+|[^\p{L}\d]+$/gu, "").replace(/['’‘ʼ]s?$/, "");
+    if (x.length > 80 || new RegExp(EMAIL.source).test(x) || siteLike(x)) continue;
+    // Whole, or at an end of one of its pieces: never "allen" in "challenge".
+    const bits = [flat(x), ...x.split(/[^\p{L}\d]+/u).map(flat)];
+    const has = (c: string) => bits.some((b) => b.startsWith(c) || b.endsWith(c));
+    if (rare.some(has) || (/[/_#@\d]/.test(x) && cores.some(has))) out.add(x);
+  }
+  return [...out];
+}
 /** Every line of a file, with where it stands. */
 interface Row {
   text: string;
@@ -272,8 +311,8 @@ function doing(all: string, name: string): number {
   return n;
 }
 
-/** The names in a file, sorted into the client's, the writer's and the rest. `client` is the member's own answer to "Who was this for?". */
-export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: [], firms: [] }, client?: string | null): ClientNames {
+/** The names in a file, sorted into the client's, the writer's and the rest. `client` is the member's own answer to "Who was this for?". `read` adds to what the rules find, and takes nothing away. */
+export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: [], firms: [] }, client?: string | null, read?: ReadNames): ClientNames {
   const rows: Row[] = [];
   const title = doc.title.trim();
   if (title) rows.push({ text: title, titled: true, part: "cover", front: true, sec: -1 });
@@ -496,6 +535,12 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     teach(f);
     put(f, { mine: 100, firm: 5, told: true });
   }
+  // What someone read in the file counts beside what the rules find. A name of the member's own is never the client's, whoever says so.
+  const readOf = (xs: readonly string[] = []) => xs.filter((x) => canName(x) && !isMine(x));
+  const [readClient, readPeople, readOthers] = [readOf(read?.names), readOf(read?.people), readOf(read?.others)];
+  const byRead = readClient.map((x) => (teach(x), put(x, { client: 100, firm: 5, told: true, direct: true }))).filter((w): w is Who => !!w);
+  for (const x of readPeople) teach(x), put(x, { client: 9, person: 8, told: true }, "heard");
+  for (const x of readOthers) teach(x), put(x, { client: 1, told: true });
   // First and last names go together through the whole file.
   const pairUp = (h: Found) => {
     const T = h.toks.filter((x) => !HONOR.test(x.t) && !/^\p{Lu}\.?$/u.test(x.t));
@@ -775,7 +820,8 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   // One company, named in a title and nowhere spoken of as the client: it could as well be whoever wrote it.
   if (top && !top.direct && !["heard", "letter", "outcomes", "needs"].some((p) => top!.zones.has(p as Part)) && !own.firms.some((o) => timesIn(all, o)) && ![...book.values()].some(maker)) sure = false;
   if (top && firms.some((w) => w !== top && w.told && w.client >= 6 && w.client >= top!.client * 0.6) && !own.firms.some((o) => timesIn(all, o)) && ![...book.values()].some(maker)) sure = false;
-  if (client !== undefined && client !== null) {
+  if (byRead.length) [top, sure] = [byRead[0], true];
+  if (client !== undefined && client !== null && (client.trim() || !byRead.length)) {
     top = null;
     if (client.trim()) {
       teach(client);
@@ -786,7 +832,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   const best = (w: Who) => [...w.forms].filter(([f]) => !/^[\p{Lu}\s&.,\d]+$/u.test(f) || w.forms.size === 1).sort((a, b) => b[0].length - a[0].length || b[1] - a[1])[0]?.[0] ?? [...w.forms.keys()][0];
   const clientWho = sure ? top : null;
   // Two names for one client ("Prepared for" says one, the title the other): both go.
-  const kin = new Set<Who>(clientWho ? [clientWho, ...firms.filter((w) => w !== top && w.told && w.client >= 7 && w.client >= clientWho.client * 0.6 && (!w.soft || w.sort === "firm"))] : []);
+  const kin = new Set<Who>(clientWho ? [clientWho, ...firms.filter((w) => w !== top && w.told && w.client >= 7 && w.client >= clientWho.client * 0.6 && (!w.soft || w.sort === "firm")), ...byRead] : []);
 
   /** Every way the file writes a company: whole, without its legal ending, by its first word, by its initials. */
   function waysOf(w: Who, companies: Set<string>) {
@@ -814,6 +860,8 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   }
   const companies = new Set<string>();
   for (const w of kin) waysOf(w, companies);
+  for (const x of readClient) companies.add(x);
+  if (byRead.length) for (const x of within([...companies], all)) if (!isMine(x) && !ownWords.has(low(x))) companies.add(x);
   const firmWords = new Set([...kin].flatMap((w) => [...w.forms.keys()].flatMap((f) => toks(f).filter((x) => strong(kind(x.t))).map((x) => low(x.t)))));
   const zonesOf = (w: Who) => [...w.zones.keys()];
   const clientPeople = theirs
@@ -838,6 +886,13 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   };
   // "Caselle" may be what they work in. Someone the file greets, a first name, or a full name with a title is a person.
   const isReal = (w: Who) => w.told || [...w.forms.keys()].some((f) => isFirstName(toks(f).filter((x) => !HONOR.test(x.t))[0]?.t ?? "")) || (w.person >= 2 && [...w.forms.keys()].some((f) => toks(f).length >= 2));
+  // Whoever read the file named everyone on the client's side. Someone only the rules take for one ("Renee does the invoices") is a name to fill, and never the next client's contact.
+  const listed = new Set(readPeople.flatMap((x) => toks(x).filter((q) => !HONOR.test(q.t)).map((q) => low(q.t))));
+  const unlisted = listed.size ? clientPeople.filter((w) => ![...w.forms.keys()].some((f) => toks(f).some((q) => listed.has(low(q.t))))) : [];
+  // "Larkfield is free", "I make": pieces of a sentence. Whoever read the file wrote the name itself down.
+  const spoken = (f: string) => !!read?.names?.length && ![...readClient, ...readPeople, ...readOthers].includes(f) && toks(f).slice(1).some((x) => /^\p{Ll}/u.test(x.t) && isWord(x.t) && !/^(?:of|and|the|for|de|von|van|der|la)$/.test(x.t));
+  const short = read ? clientPeople.filter((w) => [...w.forms.keys()].every((f) => SHORT_ONLY.test(f) || spoken(f))) : [];
+  for (const w of new Set([...unlisted, ...short])) clientPeople.splice(clientPeople.indexOf(w), 1);
   const lead = clientPeople.find(isReal);
   const contactWho = lead && (lead.told || lead.client > 0.5) ? lead : null;
   const long = (s: Iterable<string>) => [...new Set(s)].filter((x) => x.trim().length >= 2).sort((a, b) => b.length - a.length);
@@ -975,16 +1030,19 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   }
   return {
     client: clientWho ? best(clientWho) : null,
-    companies: long(companies).slice(0, 40),
+    companies: long([...companies].filter((f) => !spoken(f))).slice(0, byRead.length ? 80 : 40),
     contact: contactWho ? long(formsOf(contactWho)) : [],
     people: long(clientPeople.filter((w) => w !== contactWho).flatMap(formsOf)).slice(0, 60),
     ...(sent.size ? { sent: long([...sent].flatMap(formsOf)) } : {}),
     real: new Set(clientPeople.filter((w) => w !== contactWho && isReal(w)).flatMap(formsOf)),
+    // "Larkfield 400" is a product of theirs. "Larkfield" alone is still the client.
+    others: long([...readOthers.flatMap((x) => [x, ...toks(x).filter((q) => strong(kind(q.t)) && !ownWords.has(low(q.t)) && !isFirstName(q.t) && !FIRMISH.has(low(q.t))).map((q) => bare(q.t))]), ...unlisted.flatMap(formsOf).filter((f) => (/\s/.test(f) || !isWord(f)) && !SHORT_ONLY.test(f))].filter((x) => !mineWords.has(low(x)) && !isTool(x) && !companies.has(x))).slice(0, 80),
     plain: new Set([...(contactWho ? formsOf(contactWho) : []), ...clientPeople.flatMap(formsOf)].filter((f) => !/\s/.test(f) && isWord(f))),
     contacts: long(contacts).slice(0, 60),
     ownContacts: long(ownContacts).slice(0, 20),
     persons: [...new Set([...(contactWho ? [contactWho] : []), ...clientPeople.filter((w) => w !== contactWho), ...sent].map((w) => [...w.forms.keys()].map((f) => f.replace(/^(?:dr|mr|ms|mrs|mx|prof|rev|hon)\.?\s+/i, "")).sort((a, b) => toks(b).length - toks(a).length || b.length - a.length)[0]))].slice(0, 40),
-    firms: [...kin].map(best),
+    // "larkfield-prod" is a way of writing the client, not one more company of theirs.
+    firms: [...kin].filter((w) => w === clientWho || !byRead.includes(w) || /^[\p{Lu}\d][\p{L}\d&'’., -]*$/u.test(best(w))).map(best),
     own: { people: long([...own.people, ...mine.filter(isPerson).flatMap(formsOf)]), firms: long([...own.firms, ...mine.filter((w) => !isPerson(w)).flatMap((w) => [...w.forms.keys()])]) },
     maybe,
     sure,

@@ -4,8 +4,8 @@
  *   readTemplate3   the uploaded file, read here on this server (lib/proposals/reader). The file itself is never kept.
  *                   What comes back is the member's own words with the old client taken out. When Merlin is not sure
  *                   whose proposal it was, it asks first and saves nothing. No outside service sees any of it, unless
- *                   RN_P3_SECOND is on and the member said yes: then its lines, names taken out, are gone over once
- *                   more (secondLook.ts).
+ *                   RN_P3_SECOND is on and the member said yes: then Anthropic reads its words once, addresses and
+ *                   phone numbers taken out (secondLook.ts).
  *   answerTemplate3 their answer to a question on the way ("Who was this for?"), from what was read a moment ago
  *   startKind3      one of Merlin's six kinds, through the same check
  *   keepTemplate3   "Looks right": the template is saved with what the member tapped, and their stories go to their
@@ -22,12 +22,13 @@ import { loadState, tableInternals as T } from "../../table";
 import { NotRead, readDoc } from "../reader/index";
 import { plainRole } from "../reader/names";
 import type { PriceChoice } from "../reader/price";
-import { sentences, templateOf, type TemplateDoc, type TemplateRead } from "../reader/template";
+import { sentences, templateOf, type TemplateRead } from "../reader/template";
 import { ProposalProblem, proposalInternals as PI } from "../store";
 import { p3TemplatesFor } from "./flag";
 import { READY } from "./ready";
 import { secondLook } from "./secondLook";
 import type { AGREE_READ } from "./secondReads";
+import type { FileRead } from "../reader/second";
 import { P3_OFF, p3Internals } from "./server";
 import { choiceWords, offerWords } from "./priceSay";
 import { TPL_CHARS_MOST, TPL_PACKS_MOST, TPL_PENDING_DAYS, TPL_TEMPLATES_MOST, blocksOf, changed, cleanPacks, cleanPrice, namesOpen, pendingParts, slimLibrary, takenWords, withRates, type TplChanges } from "./tpl";
@@ -63,12 +64,14 @@ async function oneAtATime<R>(work: () => Promise<R>): Promise<R> {
 export const TPL_HELD_MS = 5 * 60_000;
 /** Letters of one reading, and of all of them together. */
 export const TPL_HELD_MOST = { one: 1_500_000, all: 12_000_000 };
-const held = new Map<string, { key: string; doc: TemplateDoc; size: number; ends: ReturnType<typeof setTimeout> }>();
+/** What one file was read into. */
+type ReadFile = FileRead["doc"];
+const held = new Map<string, { key: string; doc: ReadFile; size: number; ends: ReturnType<typeof setTimeout> }>();
 function letGo(member: string): void {
   const h = held.get(member);
   if (h) clearTimeout(h.ends), held.delete(member);
 }
-function hold(member: string, doc: TemplateDoc, ms = TPL_HELD_MS): string | undefined {
+function hold(member: string, doc: ReadFile, ms = TPL_HELD_MS): string | undefined {
   letGo(member);
   const size = JSON.stringify(doc).length;
   let all = size;
@@ -80,7 +83,7 @@ function hold(member: string, doc: TemplateDoc, ms = TPL_HELD_MS): string | unde
   held.set(member, { key, doc, size, ends });
   return key;
 }
-function take(member: string, key: unknown): TemplateDoc | null {
+function take(member: string, key: unknown): ReadFile | null {
   const h = held.get(member);
   if (!h || typeof key !== "string" || h.key !== key) return null;
   letGo(member);
@@ -284,7 +287,7 @@ export async function forgetTemplate3(token: string | null): Promise<{ ok: true 
   letGo(me.id);
   return { ok: true };
 }
-async function made(token: string | null, { s, me }: Pick<Awaited<ReturnType<typeof gate>>, "s" | "me">, doc: TemplateDoc, client: string | null | undefined, nowMs: number, say?: string | null): Promise<TemplateCheck> {
+async function made(token: string | null, { s, me }: Pick<Awaited<ReturnType<typeof gate>>, "s" | "me">, doc: ReadFile, client: string | null | undefined, nowMs: number, say?: string | null): Promise<TemplateCheck> {
   const lib = s.p3lib?.[me.id];
   const site = me.email.split("@")[1]?.toLowerCase() ?? "";
   const own = { people: [me.name], firms: [...new Set([firmInTitle(PI.titleOf(s, me)), ...(lib?.templates ?? []).map((x) => x.firm ?? "")].filter(Boolean))], sites: site ? [site] : [] };
@@ -303,11 +306,11 @@ async function made(token: string | null, { s, me }: Pick<Awaited<ReturnType<typ
     const key = hold(me.id, doc);
     return key ? { ...c, key } : c;
   };
-  if (rules.ask.length) return wait(asks(rules.ask.slice(0, 4)));
-  // A closer reader goes over the lines, if the member said it may. It can take a while, so no other file waits for it.
+  // A closer reader goes over it first, if the member said it may: it mostly finds who the client was. It can take a while, so no other file waits for it.
   const look = await secondLook(token, { doc, own, client: answered }, rules, say, nowMs);
   if (look.agree) return wait({ ...asks([]), agree: look.agree });
   const t = look.template;
+  if (t.ask.length) return wait(asks(t.ask.slice(0, 4)));
   if (!t.parts.some((p) => p.body || p.from !== "yours")) throw new ProposalProblem("Merlin found no sections in that file. Try the Word or PDF you sent.", 422);
   // The reader takes the old client out of every line that stays. If one is still there, nothing is kept.
   if (t.left.length) throw new ProposalProblem("Merlin couldn't take the client out of that file. Try the Word file, or pick another one.", 422);

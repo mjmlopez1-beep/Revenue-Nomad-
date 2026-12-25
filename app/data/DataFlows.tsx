@@ -105,7 +105,7 @@ const googleSend = (send: boolean): Service[] => [
   ...(visitorsInPolicy() ? VISITORS_SERVICES : []),
 ];
 
-export function DataFlows({ send = false, pods = false, rn = false, warm2 = false }: { /** Go deeper on Warm paths is on (RN_WARM2). */ warm2?: boolean; /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Pods are on (lib/pods/core.ts). */ pods?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean } = {}) {
+export function DataFlows({ send = false, pods = false, rn = false, warm2 = false, won = false }: { /** Anthropic goes over won proposals (lib/proposals/p3/secondLook.ts, RN_P3_SECOND). */ won?: boolean; /** Go deeper on Warm paths is on (RN_WARM2). */ warm2?: boolean; /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Pods are on (lib/pods/core.ts). */ pods?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean } = {}) {
   /** The one way another member sees anything of who a member knows. */
   const inPod = pods ? ` The one exception is pods. ${POD_SEES} ${POD_BEFORE}` : "";
   return (
@@ -130,7 +130,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             <p className="cl-p">
               Merlin uses an AI model only when a member asks it to draft or read something for them, and each use is off until the member agrees: drafting or changing a
               proposal, reading a call for a proposal or a call workflow, drafting a message reply, writing an Evidence Bank case, reading a resume the member picks while
-              setting up, and a workflow step the member adds that writes or sorts. The text for that one request goes to Anthropic&apos;s API. Merlin keeps what it drafted,
+              setting up{won ? ", going over a proposal they won to make their template" : ""}, and a workflow step the member adds that writes or sorts. The text for that one request goes to Anthropic&apos;s API. Merlin keeps what it drafted,
               never the transcript, file or conversation it was given, and Anthropic does not use it for training.
             </p>
             <p className="cl-p">
@@ -139,6 +139,16 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               company still locked for them is never named) and their writing voice; the draft comes back to their message box. Otherwise &quot;Draft with Merlin&quot; fills the box
               from a template in the member&apos;s voice, with no AI model. An unsent draft stays in the member&apos;s own browser.
             </p>
+            {won && (
+              <p className="cl-p">
+                For a proposal the member won and uploads to make their template from, Merlin reads the file on its own server, with no AI model, and takes out every email address, phone number,
+                web address and street address it finds. After the member&apos;s yes, the request holds the proposal&apos;s words as they stand, the client&apos;s names, the prices and the dates
+                among them, and the member&apos;s name, firm and role: not the file, not its name, not the parts marked internal, and nothing else from the member&apos;s account. A long proposal
+                takes two requests. The answer points at lines and copies words from them: who the client was, whose each line is, where the parts start, the price and the past clients. Merlin
+                checks each of these against the file and does the rest itself. A member who says no gets their template without an AI model. Merlin keeps the yes and, for each reading, only
+                numbers, never a word of the proposal.
+              </p>
+            )}
             <p className="cl-p">
               To count each member&apos;s new proposals and keep drafting within fair limits, Merlin keeps for each draft only numbers: which proposal it was for and how much it
               used, never a word of the call or the draft. You see how many new proposals you have left this month in Plan and billing.
@@ -155,7 +165,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             <h2 className="df-h" id="df-train">
               Does any of it train someone&apos;s AI model?
             </h2>
-            <p className="cl-p">No. Text Merlin sends to Anthropic&apos;s API for a draft is not used to train its models, and Merlin sends nothing to any other model provider.</p>
+            <p className="cl-p">No. Text Merlin sends to Anthropic&apos;s API for a draft{won ? " or a reading" : ""} is not used to train its models, and Merlin sends nothing to any other model provider.</p>
             <p className="cl-p">
               Google user data is used under the Google API Services User Data Policy, including its Limited Use requirements. It is never sold, never used for ads and
               never used to train AI models. It is used only to show a member their own network, on Merlin and in Merlin&apos;s emails to that member alone, and is
@@ -438,6 +448,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               <li>Your way in: drop a plan from its page. Your deal stays in your pipeline.</li>
               <li>Your notes on a company: remove any note from the company&apos;s Notes and activity tab.</li>
               <li>Your Evidence Bank: remove any case, hide its client, or take it off your card, on the Evidence Bank page.</li>
+              {won && <li>Your templates: no proposal you won goes to Anthropic&apos;s API until you say yes. Remove any template from your library.</li>}
               <li>Crystal Ball: Reset in Tune puts every weight back, and Bring it back in Not in your ball returns a company you took out.</li>
               <li>Email: the weekly email and message emails each have a switch in Your credits. Crystal Ball emails have an unsubscribe link. Peers emails have a switch in Notifications.</li>
               <li>Peers: leave a circle, or block a member in Messages.</li>
@@ -455,6 +466,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               <li>Clay: off unless turned on.</li>
               <li>Fathom: off unless turned on.</li>
               <li>Call workflows (a call ends): off unless turned on.</li>
+              {won && <li>Anthropic reading won proposals: off unless turned on.</li>}
               <li>Leadership pages from company websites: off unless turned on.</li>
               <li>Finding company websites: off unless turned on.</li>
               <li>About texts from company websites: off unless turned on.</li>

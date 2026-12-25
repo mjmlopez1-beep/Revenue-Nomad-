@@ -252,6 +252,7 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
+import { WON_READS_SAID, setWonReads, wonReadsOf } from "./proposals/p3/secondReads";
 import { lookingOpen, visitorsOn } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
 import { landingOn, leadLandingOn } from "./landing";
@@ -10026,6 +10027,7 @@ async function fullView(
       picture: picFor(prof.picture, me.id, true, pubId),
       // Let fractionals I'm connected with see where I can help (warm paths' layer 3): off until they turn it on.
       sightShare: !!prof.sightShare,
+      ...wonReadsOf(s, me),
       // How other members see their name, and how many name changes are left (lib/memberName.ts).
       shownAs: nameForOthers(me.name, prof),
       nameChangesLeft: Math.max(0, NAME_CHANGES_MAX - recentNameChanges(prof.nameLog, nowMs)),
@@ -14342,6 +14344,10 @@ export async function perform(
             return { message };
           }
           // Warm paths' layer 3 (lib/paths/layers.ts): connected fractionals see the companies this member can reach, never who.
+          if (typeof a.wonReads === "boolean" && wonReadsOf(s, me).wonReads !== undefined) {
+            setWonReads(s, me.id, a.wonReads, Date.now());
+            return { message: a.wonReads ? WON_READS_SAID.on : WON_READS_SAID.off };
+          }
           if (typeof a.sightShare === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };
             if (a.sightShare) p.sightShare = true;

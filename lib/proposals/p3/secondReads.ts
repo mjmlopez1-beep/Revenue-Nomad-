@@ -4,11 +4,15 @@
  * it cost. Past either most, Merlin's own rules read the file alone, so nobody is turned away. Pure.
  */
 import type { State } from "../../table";
-import { monthOf, type AiUsageLog, type AiUsageRec } from "../aiUsage";
+import { monthOf, recToChange, type AiUsageLog, type AiUsageRec } from "../aiUsage";
+import { p3TemplatesFor } from "./flag";
 
 /** Readings a month for one member, and for everyone together. */
 export const PROPOSAL_READS_MAX = 30;
 export const PROPOSAL_SITE_READS_MAX = 1_000;
+
+/** RN_P3_SECOND=1. Unset: nothing is asked, sent, counted or said about it anywhere. */
+export const secondOn = (): boolean => /^(1|on|true|yes)$/i.test((process.env.RN_P3_SECOND ?? "").trim());
 
 type Used = Pick<State, "aiUsage">;
 export const readsOf = (rec: Pick<AiUsageRec, "reads"> | undefined, month: string): number => (rec?.reads?.month === month ? (rec.reads.n ?? 0) : 0);
@@ -17,14 +21,24 @@ export const agreedToRead = (s: Used, memberId: string): boolean => !!s.aiUsage?
 /** One more may be read now. */
 export const readLeft = (s: Used, memberId: string, nowMs: number): boolean => readsOf(s.aiUsage?.[memberId], monthOf(nowMs)) < PROPOSAL_READS_MAX && siteReads(s, nowMs) < PROPOSAL_SITE_READS_MAX;
 
+/** Their yes, as Settings shows it. Nothing at all where the question can't come up. */
+export const wonReadsOf = (s: Used, me: { id: string; email: string }): { wonReads?: boolean } => (secondOn() && p3TemplatesFor(me.email) ? { wonReads: agreedToRead(s, me.id) } : {});
+/** Settings: the yes taken back, and given. Without it the next proposal asks again. How many were read this month stays. */
+export function setWonReads(s: State, memberId: string, on: boolean, nowMs: number): void {
+  const rec = recToChange(s, memberId, nowMs);
+  if (on) rec.reads = { ...rec.reads, agreedAt: rec.reads?.agreedAt ?? new Date(nowMs).toISOString() };
+  else if (rec.reads) delete rec.reads.agreedAt;
+}
+export const WON_READS_SAID = { on: "Anthropic reads the next proposal you upload for a template.", off: "Merlin asks you before Anthropic reads another one." };
+
 /** Asked once, before anything leaves Merlin. */
 export const AGREE_READ = {
   tab: "Before the first one",
   title: "Can Anthropic read your proposal for Merlin?",
-  line: "Only its words are sent. Merlin keeps your template, not the file.",
+  line: "Only its words are sent, with names, prices and dates as written.",
   yes: "Yes, read it",
   no: "No, read without it",
-  more: "Anthropic does not train on your proposal. You check everything before it is saved. Say no and Merlin still does it by itself, and may leave you more to check.",
+  more: "Merlin takes out email, web and street addresses and phone numbers first. Anthropic does not train on your proposal, and Merlin keeps your template, not the file. You check everything before it is saved. Say no and Merlin still does it by itself, and may leave you more to check. After a yes, Merlin does not ask again.",
 };
 
 /** The owner's Health: "14 this month, 3.1 cents each, $0.43", and what one of them took. Nothing at all when none was read this month. */
