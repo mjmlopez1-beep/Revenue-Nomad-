@@ -486,7 +486,7 @@ function OverSheet({ o, deal, view, onClose }: { o: Over; deal: (id: string) => 
   const record = useRecord(o.k === "first" && r?.name ? r.company : null);
   if (o.k === "pass") return <PassButton company={o.company} from="deal" open onClose={onClose} />;
   if (!r) return null;
-  if (o.k === "won") return <WonSheet rec={r} onClose={onClose} />;
+  if (o.k === "won") return <WonSheet rec={r} shuts onClose={onClose} />;
   if (o.k === "write") return <FollowUpSheet f={view.due.find((f) => f.id === r.id) ?? null} rec={r} me={c.me} onClose={onClose} />;
   if (o.k === "first") return <NextStepSheet id={r.company} rec={record} onClose={onClose} />;
   const i = c.byId.get(r.company);
