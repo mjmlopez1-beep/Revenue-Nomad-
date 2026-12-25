@@ -8,12 +8,15 @@
  * Today and the morning email agree each time, though only Home has a browser to ask: the others read the last zone it
  * sent (State.zones). Eastern, Sydney (ahead of UTC), both daylight saving nights, and no zone known. In process, on
  * a clock of its own, one process a case. Every company, person and token is made up (scripts/homeLoopWorld.mts).
+ *
+ * And a follow-up is due on the member's own day: the morning email, Your pipeline and my_pipeline name it from their
+ * midnight, not before and not a day late, and the email says it once. Sydney, Honolulu, Kolkata, and no zone known.
  */
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ID, TOK, WORLD_UNSET, worldEnv, writeWorld } from "./homeLoopWorld.mts";
+import { ID, TOK, WORLD_UNSET, deal, worldEnv, writeWorld } from "./homeLoopWorld.mts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const HOUR = 3_600_000;
@@ -24,6 +27,13 @@ const CASES: Record<string, { sent: string | null; zone: string; day: string; ho
   "clocks go forward": { sent: "America/New_York", zone: "America/New_York", day: "2026-03-08", hours: 23 },
   "clocks go back": { sent: "America/New_York", zone: "America/New_York", day: "2026-11-01", hours: 25 },
   "zone not known": { sent: null, zone: "UTC", day: "2026-12-22" },
+};
+/** The follow-ups' cases: the zone the member lives in, null when none is known. */
+const FOLLOWS: Record<string, string | null> = {
+  "follow-ups in Sydney": "Australia/Sydney",
+  "follow-ups in Honolulu": "Pacific/Honolulu",
+  "follow-ups in Kolkata": "Asia/Kolkata",
+  "follow-ups, zone not known": null,
 };
 let passed = 0;
 let failed = 0;
@@ -48,6 +58,28 @@ let shift = 0;
 function setClock(ms: number) {
   shift = ms - RealDate.now();
 }
+/** Every module's Date runs on that clock from here on. */
+function ownClock(ms: number) {
+  globalThis.Date = class extends RealDate {
+    constructor(...a: unknown[]) {
+      if (a.length) super(...(a as [number]));
+      else super(RealDate.now() + shift);
+    }
+    static now() {
+      return RealDate.now() + shift;
+    }
+  } as DateConstructor;
+  setClock(ms);
+}
+/** The emails Merlin sends from here on. Nothing leaves the machine. */
+function caughtMail() {
+  const mails: { to: string[]; subject: string; html: string; text: string }[] = [];
+  globalThis.fetch = (async (url: string, init?: { body?: string }) => {
+    if (String(url).includes("api.resend.com") && init?.body) mails.push(JSON.parse(init.body));
+    return new Response('{"id":"made-up"}', { status: 200 });
+  }) as typeof fetch;
+  return mails;
+}
 const plus = (day: string, n: number) => new RealDate(Date.parse(`${day}T00:00:00Z`) + n * 24 * HOUR).toISOString().slice(0, 10);
 
 const EXTRA: [string, string, string, number][] = [
@@ -59,17 +91,7 @@ async function oneCase(name: string) {
   const c = CASES[name];
   const D = [0, 1, 2, 3, 4].map((n) => plus(c.day, n));
   const start = at(D[0], "09:00", c.zone);
-  const FakeDate = class extends RealDate {
-    constructor(...a: unknown[]) {
-      if (a.length) super(...(a as [number]));
-      else super(RealDate.now() + shift);
-    }
-    static now() {
-      return RealDate.now() + shift;
-    }
-  };
-  globalThis.Date = FakeDate as DateConstructor;
-  setClock(start);
+  ownClock(start);
 
   const dir = mkdtempSync(path.join(tmpdir(), "rn-local-day-"));
   writeWorld(dir, start);
@@ -89,11 +111,7 @@ async function oneCase(name: string) {
   writeFileSync(stateFile, JSON.stringify(state));
   Object.assign(process.env, worldEnv(dir), { RESEND_API_KEY: "re_made_up", RN_EMAIL_FROM: "Merlin <post@example.com>" });
   for (const k of WORLD_UNSET) if (k !== "RESEND_API_KEY") delete process.env[k];
-  const mails: { to: string[]; html: string; text: string }[] = [];
-  globalThis.fetch = (async (url: string, init?: { body?: string }) => {
-    if (String(url).includes("api.resend.com") && init?.body) mails.push(JSON.parse(init.body));
-    return new Response('{"id":"made-up"}', { status: 200 });
-  }) as typeof fetch;
+  const mails = caughtMail();
 
   const T = await import("../lib/table");
   // The checks also run against the code from before the fix, which had none of these.
@@ -215,6 +233,69 @@ async function oneCase(name: string) {
   rmSync(dir, { recursive: true, force: true });
 }
 
+/** Two follow-ups due on one day and one due five days on, for a member in this zone, and no opening anywhere: the email has them to say or nothing. */
+async function followUps(name: string) {
+  const zone = FOLLOWS[name] ?? "UTC";
+  const D = (n: number) => plus("2026-12-22", n);
+  const start = at(D(-2), "09:00", zone);
+  ownClock(start);
+  const dir = mkdtempSync(path.join(tmpdir(), "rn-local-day-"));
+  writeWorld(dir, start);
+  const seedFile = path.join(dir, "intel-seed.json");
+  const stateFile = path.join(dir, "intel.json");
+  writeFileSync(seedFile, JSON.stringify({ ...JSON.parse(readFileSync(seedFile, "utf8")), engagements: [] }));
+  const state = JSON.parse(readFileSync(stateFile, "utf8"));
+  const due = (id: string, companyId: string, stage: string, day: string) => ({ ...deal(id, companyId, stage, start, { ago: 3, to: { name: "Ana Reyesmade", role: "CEO" } }), due: day });
+  const entries = [due("plnewa", "c_lphalcyon", "sent", D(0)), due("plnewb", "c_lpjunipergr", "proposal", D(0)), due("plnewc", "c_lptidewater", "sent", D(5))];
+  writeFileSync(stateFile, JSON.stringify({ ...state, scan: { ...state.scan, roles: {} }, radar: { ...state.radar, members: {} }, pipeline: { [ID.NEW]: { entries, intros: [] } }, ...(FOLLOWS[name] ? { zones: { [ID.NEW]: zone } } : {}) }));
+  Object.assign(process.env, worldEnv(dir), { RESEND_API_KEY: "re_made_up", RN_EMAIL_FROM: "Merlin <post@example.com>" });
+  for (const k of WORLD_UNSET) if (k !== "RESEND_API_KEY") delete process.env[k];
+  const mails = caughtMail();
+  const T = await import("../lib/table");
+  const { pipelineViewFor } = await import("../lib/pipelineActions");
+  const { myPipeline } = await import("../lib/mcp/tools");
+  const { runRadar } = await import("../lib/radar");
+  const { localDay } = await import("../lib/localDay");
+  const BASE = "https://post.example.com";
+
+  /** The morning email's run, now: what it sent the member. */
+  const run = async () => {
+    const n = mails.length;
+    await runRadar({ now: new Date().toISOString(), force: true, origin: BASE });
+    return mails.slice(n).filter((m) => m.to.includes("loop-new@example.com"));
+  };
+  /** The deals due now, on the page and in the connector, and what the two of that day say their next step is. */
+  const lists = async () => {
+    const v = (await pipelineViewFor(TOK.NEW))!;
+    const c = (await myPipeline({ member: (await T.memberForToken(TOK.NEW))!, origin: BASE } as never)) as { follow_ups_due: { entry_id: string }[] };
+    const ids = (xs: string[]) => xs.sort().join();
+    return [ids(v.due.map((x) => x.id)), ids(c.follow_ups_due.map((x) => x.entry_id)), ...["plnewa", "plnewb"].map((id) => v.entries.find((e) => e.id === id)!.next)];
+  };
+  const ASKS = "No reply seen. Did they reply by email?";
+  const both = "plnewa,plnewb";
+
+  setClock(at(D(-1), "23:50", zone));
+  const eve = await run();
+  check("11:50pm the night before: no email, and nothing is due", !eve.length && same(await lists(), ["", "", "Follow up Dec 22", "Check in Dec 22"]), [eve.map((m) => m.subject), await lists()]);
+  setClock(at(D(0), "00:10", zone));
+  const on = await run();
+  check("12:10am on the day: the email says both are due", on.length === 1 && /2 follow-ups due$/.test(on[0].subject) && on[0].text.includes("Halcyon Freight") && on[0].text.includes("Juniper Grid") && !on[0].text.includes("Tidewater"), on.map((m) => [m.subject, m.text.slice(0, 400)]));
+  check("12:10am on the day: Your pipeline and my_pipeline say the same", same(await lists(), [both, both, ASKS, "Check in today"]), await lists());
+  setClock(at(D(0), "23:50", zone));
+  check("11:50pm that day: due today still, never overdue, and no second email", same(await lists(), [both, both, ASKS, "Check in today"]) && !(await run()).length, await lists());
+  setClock(at(D(1), "00:10", zone));
+  const next = await run();
+  check("12:10am the day after: overdue, and no second email about the same two", !next.length && same(await lists(), [both, both, ASKS, "Check in, overdue"]), [next.map((m) => m.subject), await lists()]);
+  // The hour the run keeps on its own (13:00 UTC), day by day.
+  const came: string[] = [];
+  for (let n = 1; n <= 7; n++) {
+    setClock(Date.parse(`${D(n)}T13:05:00Z`));
+    for (const m of await run()) came.push(`${localDay(Date.now(), zone)}: ${m.text.includes("Tidewater Apps")}`);
+  }
+  check("on the run's own hour, the third comes once, on its own day where they live", same(came, [`${D(5)}: true`]), came);
+  rmSync(dir, { recursive: true, force: true });
+}
+
 /** The zone the member's browser sends: kept, checked, private and gone with the account. */
 async function kept(T: typeof import("../lib/table")) {
   const { stateVersion } = T;
@@ -256,11 +337,11 @@ async function kept(T: typeof import("../lib/table")) {
 
 const mine = process.argv[2];
 if (mine) {
-  await oneCase(mine).catch((e) => check(`${mine} ran`, false, String((e as Error).stack ?? e)));
+  await (mine in FOLLOWS ? followUps(mine) : oneCase(mine)).catch((e) => check(`${mine} ran`, false, String((e as Error).stack ?? e)));
   console.log(`COUNT ${passed} ${failed}`);
   process.exit(failed ? 1 : 0);
 }
-for (const name of Object.keys(CASES)) {
+for (const name of [...Object.keys(CASES), ...Object.keys(FOLLOWS)]) {
   console.log(`\n${name}`);
   const r = spawnSync(process.execPath, [...process.execArgv, path.join(ROOT, "scripts/test-local-day.mts"), name], { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: process.env });
   const n = /^COUNT (\d+) (\d+)$/m.exec(r.stdout);

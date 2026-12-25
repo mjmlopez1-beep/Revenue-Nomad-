@@ -25,6 +25,7 @@
 import { GMAIL_PRO_LINE } from "@/lib/pipeline";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import dynamic from "next/dynamic";
+import onDemand from "../../../onDemand";
 import { openConversation } from "../../../Messages";
 import { isOpen, MOVE_STAGES, STAGE_WORDS, isMoveStage, shortDay, type IntroRec, type MoveStage, type PipelineRec } from "@/lib/pipeline";
 import { COMPANY_PRICE } from "@/lib/tableFields";
@@ -50,7 +51,7 @@ import "./pipeline.css";
 import { SendRetry } from "../../../send/SendRetry";
 import { CoLink } from "../../../CoLink";
 
-const WonSheet = dynamic(() => import("../../../WonSheet").then((m) => m.WonSheet), { ssr: false });
+const WonSheet = onDemand((loading) => dynamic(() => import("../../../WonSheet").then((m) => m.WonSheet), { ssr: false, loading }));
 
 type View = "board" | "table" | "intros";
 type Panel = { kind: "deal"; id: string } | { kind: "add" } | { kind: "pick" } | null;

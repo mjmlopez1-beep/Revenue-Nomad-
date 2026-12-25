@@ -159,7 +159,7 @@ async function main() {
   check("Casey: the connection from 2023 overlaps no seat of the member's: no recall", !casey?.then, casey?.then);
   check("Robin: two addresses for one name: no guess", robin?.email === null, robin);
   const gm = src("lib/paths/index.ts");
-  check("addresses only: the lookup reads people's addresses and days, never a message", /function ownSightings/.test(gm) && !/snippet|subject|body/i.test(gm.slice(gm.indexOf("function ownSightings"), gm.indexOf("export function ownEmailFor"))));
+  check("addresses only: the lookup reads people's addresses and days, never a message", /function\* sightingsSteps/.test(gm) && !/snippet|subject|body/i.test(gm.slice(gm.indexOf("function* sightingsSteps"), gm.indexOf("export function ownEmailFor"))));
 
   /* ---------- 3. no email: why, and the buttons in order ---------- */
   console.log("\nno email: why, and what to do");
