@@ -74,11 +74,24 @@
 @media (max-width: 1380px) and (min-width: 761px) {
   .u3p .op .op-sig { display: flex; flex-direction: row; flex-wrap: wrap; grid-column: 2; grid-row: 2; margin-top: -8px; }
 }
+/* A tablet: the buttons take a row of their own under the headline, which keeps its width. Free's first move has the longest
+   button ("Open free · your first move"), so its card does the same on a small computer. */
+@media (max-width: 1100px) and (min-width: 761px) {
+  .u3p .op .op-main:not(.an-main) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) 50px; }
+  .u3p .op .op-main:not(.an-main) .op-acts { grid-column: 1 / -1; grid-row: 3; justify-content: flex-end; margin-top: -8px; }
+}
+@media (max-width: 1380px) and (min-width: 761px) {
+  .u3p .op .op-main.op-free { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) 50px; }
+  .u3p .op .op-main.op-free .op-acts { grid-column: 1 / -1; grid-row: 3; justify-content: flex-end; margin-top: -8px; }
+}
 @media (max-width: 760px) {
   .u3p .op .op-sig { display: flex; flex-direction: row; flex-wrap: wrap; grid-column: 1 / -1; }
   .u3p .cbs-tip { max-width: min(280px, calc(100vw - 48px)); }
   /* Watch and Why it matters: each a full 44 by 44 button on the phone, side by side with room between (no shared hit area). */
   .u3p .op-acts { gap: 8px; }
+  /* Free's first move: "Open free · your first move" on a full row of its own, the rest on the next. */
+  .u3p .op .op-free .op-acts > .m-btn-primary { flex: 1 0 100%; }
+  .u3p .op .op-free .op-acts > .m-btn-secondary { flex: 1 1 auto; }
   .u3p .op-acts .m-iconbtn.sm { width: 44px; height: 44px; }
   .u3p .op-acts .m-iconbtn.sm::after { content: none; }
 }
