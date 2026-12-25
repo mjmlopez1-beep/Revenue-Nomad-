@@ -5,7 +5,7 @@
  * seat, a note, another stage, the old targets to clear, the ones already written to, and the rest of what can be done on a
  * deal. One sheet stays up while its question changes, so closing one never closes the next.
  */
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SMALL_MONTH, addsToBest, boardLine, dealCard, didWords, dollars, oldTargets, proposalTotal, signedWords, startMonths, toStart, uncountedOf } from "@/lib/pipeToday";
 import { monthLong } from "@/lib/dealNext";
 import { OPEN_STAGES, PIPELINE_LIMITS, STAGE_WORDS, cleanValue, isOpen, noteKey, pitchesFor, startNow, typedPrice, type PipelineRec, type Stage } from "@/lib/pipeline";
@@ -32,6 +32,12 @@ interface Shown {
 export function SheetHost({ s }: { s: Sh }) {
   const h = useHost();
   const v = sheetOf(s, h);
+  // What it was about is gone (a note deleted here or on another device): closed for good, so an Undo never opens it again.
+  const nothing = !v;
+  useEffect(() => {
+    if (nothing) h.sheet(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nothing]);
   if (!v) return null;
   return (
     <Bottom lab={v.lab} title={v.title} back={false} onClose={() => h.sheet(null)}>
