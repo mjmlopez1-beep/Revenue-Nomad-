@@ -32,7 +32,7 @@
 .ui3 .mo .mo-lab.quiet { background: #efede4; color: var(--mo-mute); }
 
 /* ---------- buttons ---------- */
-.ui3 .mo .mo-b { min-height: 46px; padding: 0 16px; border: 0; border-radius: 12px; background: #eceeec; color: var(--mo-ink); font-size: var(--m-fs-16); font-weight: 700; line-height: 1.2; white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.ui3 .mo .mo-b { text-align: center; min-height: 46px; padding: 0 16px; border: 0; border-radius: 12px; background: #eceeec; color: var(--mo-ink); font-size: var(--m-fs-16); font-weight: 700; line-height: 1.2; white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 @media (hover: hover) { .ui3 .mo .mo-b:hover { background: #e2e5e2; } }
 .ui3 .mo .mo-b.go { background: #c9f24b; }
 @media (hover: hover) { .ui3 .mo .mo-b.go:hover { background: #d5f56e; } }
@@ -49,6 +49,7 @@
 .ui3 .mo .mo-acts > .go, .ui3 .mo .mo-acts > :only-child { flex-grow: 999; min-width: 0; }
 .ui3 .mo .mo-acts.four { display: grid; grid-template-columns: 1fr 1fr; }
 .ui3 .mo .mo-acts.four > * { padding: 0 8px; }
+.ui3 .mo .mo-acts.top > .go { grid-column: 1 / -1; }
 .ui3 .mo .mo-acts.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ui3 .mo .mo-acts.three > * { padding: 0 4px; white-space: normal; }
 .ui3 .mo .mo-back { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0; margin: 0 0 14px; font-size: var(--m-fs-16); font-weight: 700; color: var(--mo-ink); cursor: pointer; }
@@ -432,6 +433,9 @@
   .ui3.ui3 .mo.mo .mo-b:is(.big, .go.full) { min-height: 52px; }
   .ui3.ui3 .mo.mo .mo-ch > * { min-width: 0; min-height: 50px; }
   .ui3.ui3 .mo.mo .mo-tiles4 > button { min-height: 96px; }
+  /* ...and every text box 44px (ui3.css): these are as tall as on a computer. */
+  .ui3.ui3 .mo.mo.mo input.mo-in { min-height: 50px; }
+  .ui3.ui3 .mo.mo.mo input.mo-in.big { min-height: 66px; }
   .ui3 .mo .mo-card.month .mo-headrow { margin-bottom: 2px; }
   /* A link alone in its box: the box is as tall as the thumb's 44px and a hair. */
   .ui3 .mo .mo-quiet { padding: 5px 16px; min-height: 56px; }

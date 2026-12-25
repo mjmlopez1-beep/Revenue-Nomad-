@@ -21,6 +21,7 @@ import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, z
 import * as P from "./pipeline";
 import { callOf, dayNear, monthLong, moreFacts, onDay, timeWords, waitsOnMember, type NextFacts } from "./dealNext";
 import { monthOf } from "./money";
+import { dropDeal } from "./moneyWins";
 import { localDay } from "./localDay";
 import type { AskAnswer } from "./company/record";
 import type { Action, ActionResult } from "./tableTypes";
@@ -1152,6 +1153,8 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (e.stage === "won") throw new ActionError("A won deal stays in your pipeline.");
         log.entries.splice(log.entries.indexOf(e), 1);
         for (const i of log.intros) if (i.entryId === e.id) delete i.entryId;
+        // What a signature taken back left in the member's own Money goes with it.
+        dropDeal(s, me.id, e.id);
         return "Taken out of your pipeline.";
       }
       case "pipeline.note": {

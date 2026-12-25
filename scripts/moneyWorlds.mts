@@ -4,6 +4,8 @@
  * out from these by lib/moneyPage.ts, never written here. The day is fixed: January 4, 2027.
  */
 import { plusDays, sameDay } from "../lib/money";
+import { readTerm } from "../lib/moneyBook";
+import { joined } from "../lib/moneyLook";
 import type { BookTerm, MoneySource, SourceClient, SourceDeal, SowDraft, Suggestion } from "../lib/moneyTypes";
 
 export const DAY = "2027-01-04";
@@ -54,6 +56,16 @@ const small = () =>
 const seat = (name: string, line: string, term: Suggestion["term"] = null): Suggestion => ({ id: `seat:${name.split(" ")[0].toLowerCase()}`, client: false, from: "seat", face: { name, short: name.split(" ")[0], company: null, site: site(name) }, line, term, shared: !!term });
 const locked = (name: string, n: number) => client(name, { cents: usd(n), start: "2027-01-01", until: "2027-12-31", then: "monthly", notice: 30 });
 
+/** A deal won with everything on it, as the server hands it over (lib/moneyWins.ts): one agreement with its client, signed, that nobody has looked at in Money yet. */
+const fresh = (d: SourceDeal, on?: SourceClient): SourceClient => {
+  const r = readTerm(null, { kind: d.once ? "project" : "retainer", amount: d.cents / 100, start: d.start, months: d.months ?? null }, { id: `mt_${d.id}`, name: d.name, today: DAY });
+  if (!r.ok) throw new Error(r.say);
+  const c = on ?? { id: `mc_${d.id}`, name: d.name, from: "won" as const, dealId: d.id, at: "2027-01-03T14:00:00.000Z", terms: [] };
+  return { ...c, terms: [...c.terms, joined(c.terms, { ...r.term, deal: d.id, fresh: true }, DAY)] };
+};
+/** A deal won with something missing. */
+const won = (name: string, term: Suggestion["term"]): Suggestion => ({ id: deal(name, {}).id, client: false, from: "won", face: { name, short: name.split(" ")[0], company: null, site: null }, line: "You won this in January", term, shared: false });
+
 const draft = (id: string, name: string, file: string, term: Partial<BookTerm>, rows: SowDraft["rows"], asks: SowDraft["asks"] = []): SowDraft => ({ id, at: "2027-01-04T15:00:00.000Z", from: "sow", file, name, site: site(name), term, rows, asks });
 export const DRAFTS: SowDraft[] = [
   draft("s1", "Coppervale Health", "Coppervale SOW.pdf", { kind: "retainer", ...now }, [
@@ -101,7 +113,7 @@ export const WORLDS: Record<string, () => MoneySource> = {
   /** The drawings: two retainers, a project and a proposal, before a goal is set. */
   golden: () => base({ clients: [coppervale(), norwood(), pinecrest()], deals: [larkfield()] }),
   goal: () => base({ clients: [coppervale(), norwood(), pinecrest()], deals: [larkfield()], goal: goal(20000) }),
-  empty: () => base({ suggestions: [seat("Coppervale Health", "Fractional CRO"), seat("Norwood Dental", "Sales advisor"), seat("Pinecrest Labs", "Sales playbook")], sow: { agreed: false, left: 20, of: 20, resets: "January 1" } }),
+  empty: () => base({ suggestions: [seat("Coppervale Health", "Fractional CRO"), seat("Norwood Dental", "Fractional Sales Advisor"), seat("Pinecrest Labs", "Fractional Head of Sales")], sow: { agreed: false, left: 20, of: 20, resets: "January 1" } }),
   bare: () => base({}),
   one: () => base({ clients: [coppervale()] }),
   many: () => base({ clients: [...named(), ...small()], deals: [larkfield()], goal: goal(125000) }),
@@ -110,7 +122,8 @@ export const WORLDS: Record<string, () => MoneySource> = {
   committed: () => base({ clients: [locked("Coppervale Health", 12000), locked("Norwood Dental", 9500)], goal: goal(20000) }),
   /** Everything is over. */
   ended: () => base({ clients: [client("Coppervale Health", { ...now, until: "2026-12-31", then: "ends" }), client("Pinecrest Labs", { kind: "project", cents: usd(15000), until: "2026-12-18", want: "nothing" })] }),
-  deals: () => base({ deals: [larkfield(), deal("Kestrel Bio", { cents: usd(9000), start: "2027-03", months: 6 })] }),
+  /** Proposals only, one of them with no price yet. */
+  deals: () => base({ deals: [larkfield(), deal("Kestrel Bio", { cents: usd(9000), start: "2027-03", months: 6 }), deal("Birchwell Software", { start: "2027-01", noStart: true })] }),
   long: () => base({ clients: [client("Harborline Data and Analytics International Holdings", { ...now, cents: usd(18750) }), client("Dunmere Freight Forwarding and Customs Brokerage of North America", { cents: usd(12250), next: "2027-01-14", start: "2026-10-14", notice: 30 }), client("Kestrel Bio Therapeutics", { kind: "hourly", cents: usd(187.5), hours: 25, minHours: 10, next: "2027-01-01", start: "2026-11-01", notice: 30 })], deals: [deal("Larkfield Energy Storage and Transmission Partners", { cents: usd(12000), start: "2027-02", months: 6 })], goal: goal(40000) }),
   /** A deal passed its month, and one client has no pay yet. */
   moved: () => base({ today: "2027-03-02", clients: [coppervale(), norwood(), client("Juniper Field")], deals: [larkfield()], goal: goal(20000) }),
@@ -123,7 +136,27 @@ export const WORLDS: Record<string, () => MoneySource> = {
   told: () => base({ today: "2027-01-20", clients: [coppervale(), { ...norwood(), leaving: "2027-02-13" }, pinecrest()], deals: [larkfield()], goal: goal(20000) }),
   /** Two left, one work ended as agreed. */
   past: () => base({ today: "2027-03-02", clients: [coppervale(), { ...norwood(), leaving: "2027-02-13" }, gone(), pinecrest()], deals: [{ ...larkfield(), start: "2027-04" }], goal: goal(20000) }),
-  won: () => base({ clients: [coppervale(), norwood(), pinecrest()], suggestions: [{ id: "d-larkfield", client: false, from: "won", face: { name: "Larkfield Energy", short: "Larkfield", company: null, site: null }, line: "You won this in January", term: { kind: "retainer", amount: 12000, start: "2027-02", months: 6 }, shared: false }], goal: goal(20000) }),
+/** Won on the board with its price, start and length: counted at once, and new to the member. */
+  won: () => base({ clients: [coppervale(), norwood(), pinecrest(), fresh(larkfield())], goal: goal(20000) }),
+  /** A client they had signed new terms: $9,350 a month in place of $8,500, from April. */
+  again: () => base({ clients: [fresh(deal("Coppervale Health", { cents: usd(9350), start: "2027-04", months: 6 }), coppervale()), norwood()] }),
+  /** Won, and each one misses something: its price, the month work starts, the day a project ends. */
+  missing: () =>
+    base({
+      clients: [coppervale()],
+      deals: [{ ...deal("Dunmere Freight", { cents: usd(4500), once: true, start: "2027-02" }), won: true, term: { kind: "project", amount: 4500, start: "2027-02" } }],
+      suggestions: [won("Larkfield Energy", { kind: "retainer", start: "2027-02", months: 6 }), won("Kestrel Bio", { kind: "retainer", amount: 9000 }), won("Dunmere Freight", { kind: "project", amount: 4500, start: "2027-02" })],
+    }),
+  /** Five deals won in one good week: one card. */
+  wins: () => base({ clients: [coppervale(), ...["Larkfield Energy", "Kestrel Bio", "Dunmere Freight", "Harborline Data", "Alderbrook Labs"].map((n, k) => fresh(deal(n, { cents: usd(4000 + k * 1000), start: "2027-02", months: 6 })))] }),
+  /** Two said yes and have not signed: a deal, and new terms that are on file already. */
+  yes: () => base({ clients: [coppervale(), client("Kestrel Bio", { cents: usd(9000), start: "2027-03-01", until: "2027-08-31", then: "monthly", notice: 30, unsigned: true })], deals: [{ ...larkfield(), saidYes: "2027-01-02" }] }),
+  /** A client who pays today said yes to new terms: what they pay stays until they sign, and only the difference is on top. */
+  offer: () => base({ clients: [coppervale(), norwood()].map((c, k) => (k ? c : { ...c, id: "c-copper" })), deals: [{ ...deal("Coppervale Health", { cents: usd(9350), start: "2027-04", months: 6 }), saidYes: "2027-01-02", client: "c-copper", replaces: "c-copper" }] }),
+  /** One is off until March, the other was off until last month. */
+  paused: () => base({ clients: [{ ...coppervale(), pauses: [{ from: "2027-01", to: "2027-02" }] }, { ...norwood(), pauses: [{ from: "2026-11", to: "2026-12" }] }] }),
+  /** Today is the last day they can opt out of their next month. */
+  lastDay: () => base({ clients: [client("Harborline Data", { cents: usd(8000), next: "2027-02-03", start: "2026-07-03", notice: 30 }), coppervale()] }),
   /** SOWs were read and wait to be checked. */
   hard: () => base({ clients: [coppervale()], drafts: HARD, sow: { agreed: true, left: 0, of: 30, resets: "February 1" } }),
   guess: () => base({ clients: [coppervale()], drafts: GUESS, sow: { agreed: true, left: 12, of: 30, resets: "February 1" } }),

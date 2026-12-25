@@ -4,11 +4,11 @@
  * The renewal helper, the monthly goal, a deal that was won, and a deal whose month passed.
  * Nothing on any of them is sent to anyone: the renewal is a note the member changes and sends themselves.
  */
-import { useMemo, useState } from "react";
-import { plusDays } from "@/lib/money";
+import { Fragment, useMemo, useState } from "react";
+import { plusDays, plusMonths } from "@/lib/money";
 import { renewalPlan } from "@/lib/moneyPlan";
 import type { MoneyOp, PlanChoice, RenewalPlan, TermInput } from "@/lib/moneyTypes";
-import { ASK, BUTTON, CLIENT, FORM, FORM_MORE, GOAL, PICK, SAY, dayFull, monthWord } from "@/lib/moneyWords";
+import { ASK, BUTTON, CLIENT, FORM, FORM_MORE, GOAL, MOVE, PICK, SAY, dayFull, monthWord } from "@/lib/moneyWords";
 import { copyText } from "../../../hooks";
 import { useToast } from "../../../../ui/shared";
 import { Beside } from "./Beside";
@@ -17,7 +17,7 @@ import { Who } from "./Client";
 import { Acts, MoveCard } from "./Home";
 import { Squares } from "./Months";
 import { useMo } from "./nav";
-import { B, Back, Card, Choices, Dollars, Fact, Instead, Lab, Logo, MonthBox, Num, Pair, dollars, monthWords, replacesOf, useTop } from "./parts";
+import { B, Back, Card, Choices, DayChoice, Dollars, Fact, Instead, Lab, Logo, MonthBox, MonthCell, Num, Pair, dollars, monthWords, nextMonths, replacesOf, useTop } from "./parts";
 import { money, refusal, whatIf } from "./store";
 import { TermForm } from "./TermForm";
 
@@ -248,21 +248,50 @@ function useDeal(id: string) {
     const src = page.source.deals.find((d) => d.id === id) ?? null;
     const won = page.needPay.find((s) => s.id === id) ?? null;
     // The agreement it became, when it is one on the list already.
-    const of = (t: object) => (t as { deal?: string }).deal === id;
-    const on = page.source.clients.find((c) => c.terms.some(of)) ?? page.source.clients.find((c) => c.dealId === id);
-    const client = on ? [...page.clients, ...page.past].find((c) => c.id === on.id) : null;
-    const mine = on?.terms.find(of)?.id;
-    const said = (deal as { term?: TermInput } | null)?.term;
+    const on = page.source.clients.find((c) => c.terms.some((t) => t.deal === id));
+    const client = on && [...page.clients, ...page.past].find((c) => c.id === on.id);
+    const mine = on?.terms.find((t) => t.deal === id && t.kind !== "project")?.id ?? on?.terms.find((t) => t.deal === id)?.id;
     const face = deal?.face ?? won?.face ?? client?.face ?? page.uncounted?.deals.find((d) => d.id === id)?.face ?? null;
-    const term: TermInput = won?.term ?? said ?? (src ? { kind: src.once ? "project" : "retainer", ...(src.cents ? { amount: src.cents / 100 } : {}), ...(src.noStart ? {} : { start: deal?.start ?? src.start }), ...(src.months ? { months: src.months } : {}) } : ((client?.terms.find((t) => t.id === mine) ?? client?.terms.find((t) => !t.past))?.value ?? { kind: "retainer" }));
+    const term: TermInput = deal?.term ?? won?.term ?? client?.terms.find((t) => t.id === mine)?.value ?? { kind: "retainer" };
     return { deal, src, face, term, replaces: replacesOf(deal) ?? replacesOf(won) };
   }, [page, id]);
 }
 /** The last day of the `n`th month from this one. */
 const lastDay = (month: string, n: number) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + n, 0)).toISOString().slice(0, 10);
+/** The day it runs to, said as a day or as a number of months. */
+const endOf = (t: TermInput): string | null => t.until ?? (t.start && typeof t.months === "number" ? lastDay(t.start.slice(0, 7), t.months) : null);
+
+/** What is on file for a deal's agreement, a line each with its own way to the form. `but`: what is asked right above has no line. */
+function Facts({ t, but = [], change }: { t: TermInput; but?: readonly string[]; change: (at: string) => void }) {
+  const project = t.kind === "project";
+  const cents = Math.round((dollars(String(t.amount ?? "")) ?? 0) * 100);
+  const until = endOf(t);
+  const day = (d: string) => dayFull(d.length === 7 ? `${d}-01` : d);
+  const line = (at: string, what: string, label: string, value: string) =>
+    !but.includes(at) && (
+      <Fact
+        label={label}
+        value={value}
+        end={
+          <button type="button" className="mo-link" aria-label={`Change: ${what}`} onClick={() => change(at)}>
+            Change
+          </button>
+        }
+      />
+    );
+  return (
+    <Card>
+      {line("amount", "what they pay", project ? "The whole project" : t.kind === "hourly" ? "An hour" : FORM.amount, cents ? `${usd(cents)}${t.kind === "retainer" ? " a month" : ""}` : "No price yet")}
+      {line("start", "the start", FORM.start, t.start ? day(t.start) : "No start day yet")}
+      {line("until", project ? "the end" : "how long", project ? FORM_MORE.projectEnds : FORM.until, until ? day(until) : project ? "No end day yet" : PICK.monthToMonth)}
+      {!project && line("notice", "the notice", FORM.notice, typeof t.notice === "number" ? (t.notice ? `${t.notice} days` : CLIENT.none) : NOT_YET)}
+    </Card>
+  );
+}
+const NOT_YET = "Not on file yet";
 
 export function Won({ deal: id }: { deal: string }) {
-  const { page, back, act, home, go } = useMo();
+  const { page, back, backTo, act, home, go } = useMo();
   const { face, term, replaces } = useDeal(id);
   const [signed, setSigned] = useState(true);
   const [t, setT] = useState<TermInput>(term);
@@ -270,14 +299,13 @@ export function Won({ deal: id }: { deal: string }) {
   const [extra, setExtra] = useState(false);
   /** The question the form opens on, and why it had to. */
   const [change, setChange] = useState<{ at: string; say?: string } | null>(null);
-  if (!face) return <Back to="Money" onClick={back} />;
+  if (!face) return <Back to={backTo} onClick={back} />;
   const instead = t.kind === "project" ? null : replaces;
   const op: MoneyOp = { op: "wonTerms", deal: id, signed, term: t, ...(instead && extra ? { extra: true } : {}) };
   const then = whatIf(op);
   const cents = Math.round((dollars(String(t.amount ?? "")) ?? 0) * 100);
   const plus = then && signed ? then.sum.committed + then.sum.once - page.sum.committed - page.sum.once : 0;
-  const until = t.until ?? (t.start && typeof t.months === "number" ? lastDay(t.start.slice(0, 7), t.months) : null);
-  const day = (d: string) => dayFull(d.length === 7 ? `${d}-01` : d);
+  const until = endOf(t);
   if (change)
     return (
       <TermForm
@@ -297,12 +325,6 @@ export function Won({ deal: id }: { deal: string }) {
         }}
       />
     );
-  const edit = (what: string, at: string) => (
-    <button type="button" className="mo-link" aria-label={`Change: ${what}`} onClick={() => setChange({ at })}>
-      Change
-    </button>
-  );
-  const project = t.kind === "project";
   const save = () => {
     const no = cents ? refusal(op) : { field: "amount", say: "" };
     if (no) return setChange({ at: no.field || "amount", ...(no.say ? { say: no.say } : {}) });
@@ -312,17 +334,12 @@ export function Won({ deal: id }: { deal: string }) {
   return (
     <Beside then={then}>
     <div className="mo-narrow">
-      <Back to={face.name} onClick={back} />
+      <Back to={backTo} onClick={back} />
       <h1 className="mo-h1" tabIndex={-1}>
         {ASK.signed(face.name)}
       </h1>
       <Choices label="Signed or not" items={PICK.signed.map((x) => ({ k: x.v ? "yes" : "no", label: x.t }))} on={signed ? "yes" : "no"} set={(k) => setSigned(k === "yes")} />
-      <Card>
-        <Fact label={project ? "The whole project" : t.kind === "hourly" ? "An hour" : FORM.amount} value={cents ? `${usd(cents)}${t.kind === "retainer" ? " a month" : ""}` : "No price yet"} end={edit("what they pay", "amount")} />
-        <Fact label={FORM.start} value={t.start ? day(t.start) : "No start day yet"} end={edit("the start", "start")} />
-        <Fact label={project ? FORM_MORE.projectEnds : FORM.until} value={until ? day(until) : project ? "No end day yet" : PICK.monthToMonth} end={edit(project ? "the end" : "how long", "until")} />
-        {!project && <Fact label={FORM.notice} value={typeof t.notice === "number" ? (t.notice ? `${t.notice} days` : CLIENT.none) : "Not on file yet"} end={edit("the notice", "notice")} />}
-      </Card>
+      <Facts t={t} change={(at) => setChange({ at })} />
       {instead && <Instead words={instead} extra={extra} set={setExtra} />}
       {plus > 0 && (
         <Card>
@@ -342,34 +359,105 @@ export function Won({ deal: id }: { deal: string }) {
   );
 }
 
-/** "Change it" on a deal that was won, or what its agreement still misses: the form, with what the deal last said filled in. */
+/**
+ * "Change it" on a deal that was won: the form, with what the deal last said filled in. While its agreement misses something, that
+ * alone is asked, and what is on file stands under it.
+ */
 export function Agreed({ deal: id }: { deal: string }) {
   const { page, back, backTo, act, home } = useMo();
   const { face, term, replaces } = useDeal(id);
+  const [asks] = useState(() => [...(term.amount ? [] : ["amount"]), ...(term.start ? [] : ["start"]), ...(term.kind === "project" && !endOf(term) ? ["until"] : [])]);
+  const [typed, setTyped] = useState<TermInput>({});
   const [extra, setExtra] = useState(false);
+  const [bad, setBad] = useState<{ field: string; say: string } | null>(null);
+  /** The whole form, and the question it opens on. */
+  const [form, setForm] = useState<{ at?: string } | null>(asks.length ? null : {});
+  const top = useTop(form ? "form" : "ask");
   if (!face) return <Back to={backTo} onClick={back} />;
-  const until = term.until ?? (term.start && typeof term.months === "number" ? lastDay(term.start.slice(0, 7), term.months) : null);
-  const miss = !term.amount ? "amount" : !term.start ? "start" : !until && term.until === undefined ? "until" : undefined;
-  const more = (t: TermInput) => (replaces && extra && t.kind !== "project" ? { extra: true } : {});
+  const t: TermInput = { ...term, ...typed };
+  const until = endOf(t);
+  const opOf = (x: TermInput): MoneyOp => ({ op: "wonTerms", deal: id, signed: true, term: { ...typed, ...x }, ...(replaces && extra && (x.kind ?? t.kind) !== "project" ? { extra: true } : {}) });
+  const send = (op: MoneyOp) => {
+    home();
+    void act(op);
+  };
+  const title = asks[0] === "start" ? MOVE.won.start(face.name) : asks[0] === "until" ? MOVE.won.end(face.name) : MOVE.won.pay(face.name);
+  if (form)
+    return (
+      <TermForm
+        face={face}
+        title={MOVE.won.pay(face.name)}
+        start={{ ...t, ...(until ? { until } : {}) }}
+        at={form.at}
+        edit
+        started
+        today={page.today}
+        back={asks.length ? () => setForm(null) : back}
+        backTo={asks.length ? title : backTo}
+        op={opOf}
+        last={(x) => replaces && x.kind !== "project" && <Instead words={replaces} extra={extra} set={setExtra} />}
+        save="Save"
+        onSave={(op) => (op ? send(op) : asks.length ? setForm(null) : send({ op: "wonTerms", deal: id, signed: true, ...(replaces && extra ? { extra: true } : {}) }))}
+      />
+    );
+  const set = (x: TermInput) => {
+    setTyped((was) => ({ ...was, ...x }));
+    setBad(null);
+  };
+  const err = (field: string) => (bad?.field === field ? bad.say : null);
+  const first = page.today.slice(0, 7);
+  const near = nextMonths(first, 3);
+  const month = typed.start?.slice(0, 7) ?? null;
+  const op = opOf({});
+  const full = !!t.amount && !!t.start && !(asks.includes("until") && !t.until);
   return (
-    <TermForm
-      face={face}
-      title={`What does ${face.name} pay you?`}
-      start={{ ...term, ...(until ? { until } : {}) }}
-      at={miss}
-      edit
-      started
-      today={page.today}
-      back={back}
-      backTo={backTo}
-      op={(t) => ({ op: "wonTerms", deal: id, signed: true, term: t, ...more({ ...term, ...t }) })}
-      last={(t) => replaces && t.kind !== "project" && <Instead words={replaces} extra={extra} set={setExtra} />}
-      save="Save"
-      onSave={(op) => {
-        home();
-        void act(op ?? { op: "wonTerms", deal: id, signed: true });
-      }}
-    />
+    <Beside then={full ? whatIf(op) : null}>
+      <div className="mo-narrow">
+        <Back to={backTo} onClick={back} />
+        <h1 className="mo-h1" ref={top} tabIndex={-1}>
+          {title}
+        </h1>
+        <Card>
+          <Lab hot>Not on the deal yet</Lab>
+          {asks.map((k, i) => (
+            <Fragment key={k}>
+              {k === "amount" && <Dollars q={ASK.amount(t.kind ?? "retainer")} value={String(typed.amount ?? "")} onChange={(amount) => set({ amount })} placeholder={t.kind === "project" ? "$15,000" : "$8,500"} error={err(k)} />}
+              {k === "start" && (
+                <>
+                  <Choices q={i ? ASK.start : undefined} label={ASK.start} items={near.map((m) => ({ k: m, label: monthWords(m, page.today) }))} on={month ?? undefined} set={(start) => set({ start })} cols={3} />
+                  <MonthCell label="Another month" from={plusMonths(first, -12)} n={36} near={page.today} value={month && !near.includes(month) ? month : null} onChange={(start) => set({ start })} />
+                </>
+              )}
+              {k === "until" && <DayChoice q={i ? ASK.ends : undefined} label={ASK.ends} alone day={typed.until ?? null} on={typed.until ? "day" : null} onDay={(day) => set({ until: day })} near={page.today} />}
+              {k !== "amount" && err(k) && (
+                <p className="mo-err" role="alert">
+                  {err(k)}
+                </p>
+              )}
+            </Fragment>
+          ))}
+        </Card>
+        <Facts t={t} but={asks} change={(at) => setForm({ at })} />
+        {replaces && t.kind !== "project" && <Instead words={replaces} extra={extra} set={setExtra} />}
+        {bad && !asks.includes(bad.field) && (
+          <p className="mo-err" role="alert">
+            {bad.say}
+          </p>
+        )}
+        <B
+          go
+          full
+          disabled={!full}
+          onClick={() => {
+            const no = refusal(op);
+            if (no) return setBad(no);
+            send(op);
+          }}
+        >
+          Save
+        </B>
+      </div>
+    </Beside>
   );
 }
 

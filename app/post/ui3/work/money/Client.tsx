@@ -7,13 +7,13 @@
  * where a client comes off the list.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { plusMonths } from "@/lib/money";
+import { plusDays, plusMonths } from "@/lib/money";
 import type { ClientView, MoneyOp } from "@/lib/moneyTypes";
-import { ASK, PICK, own as whose, said } from "@/lib/moneyWords";
+import { ASK, PICK, dayLong, own as whose, said } from "@/lib/moneyWords";
 import { usd } from "./chart";
 import { Legend, ONCE, Strip, beside } from "./Months";
 import { useMo } from "./nav";
-import { B, Back, Card, Choices, DayRow, DayChoice, Dollars, Logo, Low, MonthBox, MonthCell, Num, Pair, dealOf, dollars, monthWords, nextMonths } from "./parts";
+import { B, Back, Card, Choices, DayRow, DayChoice, Dollars, Logo, Low, MonthBox, MonthCell, Num, Pair, dollars, monthWords, nextMonths } from "./parts";
 import { refusal, saying, whatIf } from "./store";
 
 /** The logo, the name and one line, over a client's own screens. */
@@ -33,6 +33,7 @@ const ICONS = {
   renewed: "M20 11a8 8 0 0 0-14.5-4L3 9.5M4 13a8 8 0 0 0 14.5 4L21 14.500M3 4.500v5h5M21 19.500v-5h-5",
   price: "M12 3v18M16.500 7.500C16 6 14.300 5 12 5 9.500 5 7.500 6.200 7.500 8.300c0 4.700 9.300 2.300 9.300 7.200 0 2.200-2.100 3.500-4.800 3.500-2.600 0-4.400-1.100-4.900-2.900",
   pause: "M9 5v14M15 5v14",
+  on: "M8 5.500v13l10.500-6.500z",
 } as const;
 const Ic = ({ n }: { n: keyof typeof ICONS }) => (
   <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -156,7 +157,7 @@ function RenewedSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
   const was = Number(live?.value.amount ?? 0);
   const [amount, setAmount] = useState(was ? usd(was * 100) : "");
   // What is typed goes as it is: "1 year" is read by the code that keeps it, which also says when it can't be.
-  const op: MoneyOp = { op: "renewed", client: x.id, months: on === "other" ? (other as unknown as number) : on === "none" ? null : months, ...(dollars(amount, live?.value.every ?? 1) !== was ? { amount } : {}) };
+  const op: MoneyOp = { op: "renewed", client: x.id, months: on === "other" ? other : on === "none" ? null : months, ...(dollars(amount, live?.value.every ?? 1) !== was ? { amount } : {}) };
   return (
     <Low title={ASK.renewed(x.face.short)} onClose={onClose}>
       <Choices
@@ -264,13 +265,15 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
   const stay: Tile = { k: "ask", n: "staying", t: "They are staying", go: say({ op: "leaving", client: x.id, day: null }) };
   const renewed: Tile = { k: "renewed", n: "renewed", t: "They renewed" };
   // A pause can be changed like a last day, while it runs and after it ended. One that ended leaves room for another.
+  const off = !!x.paused && !(x.paused.to && x.paused.to < page.today.slice(0, 7));
+  const known = !off && page.source.clients.find((c) => c.id === x.id)?.pauses?.some((p) => p.back && p.from === x.paused?.from);
   const again: Tile[] = x.paused
     ? [
         { k: "paused", n: "pause", t: "Change the pause" },
-        { k: "ask", n: "renewed", t: "Work is back on", go: say({ op: "pause", client: x.id, from: null }) },
+        // Said already, there is nothing left to say.
+        ...(known ? [] : [{ k: "ask" as const, n: "on" as const, t: "Work is back on", go: say({ op: "pause", client: x.id, from: null }) }]),
       ]
     : [];
-  const off = !!x.paused && !(x.paused.to && x.paused.to < page.today.slice(0, 7));
   const price: Tile = { k: "price", n: "price", t: "New price" };
   const pause: Tile[] = off ? [] : [{ k: "pause", n: "pause", t: "On pause" }];
   // What was said last comes first, so it can be changed again. Someone who is gone has no price to change and no pause.
@@ -334,7 +337,7 @@ export function ClientPage({ id, changed: open }: { id: string; changed?: boolea
         </Card>
       )}
       {x.next && (
-        <B go full onClick={() => press({ id: "", client: x.id, deal: dealOf(x), face: x.face }, x.next!)}>
+        <B go full onClick={() => press({ id: "", client: x.id, deal: x.deal, face: x.face }, x.next!)}>
           {x.next.label}
         </B>
       )}
@@ -372,17 +375,21 @@ export function LaterSheet({ move, onClose }: { move: string; onClose: () => voi
   const plus = (n: number) => new Date(Date.parse(`${page.today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
   const week = new Date(`${page.today}T00:00:00Z`).getUTCDay();
   const monday = plus(((8 - week) % 7) || 7);
-  const [day, setDay] = useState<string | null>(monday);
+  // A card about a day comes back the day before it at the latest: no choice is later than that, and that day is one of them.
+  const until = [...page.moves, ...(page.more?.moves ?? [])].find((m) => m.id === move)?.until ?? null;
+  const most = until && (plus(1) < until ? plusDays(until, -1) : until);
   const items = [
     { k: plus(1), label: "Tomorrow" },
     { k: monday, label: "Monday" },
     { k: plus(14), label: "In 2 weeks" },
-  ].filter((x, i, a) => a.findIndex((y) => y.k === x.k) === i);
+    ...(most && most < plus(14) ? [{ k: most, label: dayLong(most, page.today) }] : []),
+  ].filter((x, i, a) => (!most || x.k <= most) && a.findIndex((y) => y.k === x.k) === i);
+  const [day, setDay] = useState<string | null>(items.some((x) => x.k === monday) ? monday : items[items.length - 1].k);
   const own = !!day && !items.some((x) => x.k === day);
   const op: MoneyOp | null = day ? { op: "later", move, day } : null;
   return (
     <Low title="When should Merlin show this again?" onClose={onClose}>
-      <Choices label="When" items={items} on={day ?? undefined} set={setDay} cols={3} />
+      <Choices label="When" items={items} on={day ?? undefined} set={setDay} cols={Math.min(items.length, 3) as 1 | 2 | 3} />
       <DayChoice label="Another day" alone day={own ? day : null} on={own ? "day" : null} onDay={setDay} near={page.today} empty="Pick a day" min={plus(1)} />
       {/* The day the card really comes back: never after the last day it is any use. */}
       {op && <p className="mo-line strong">{saying(op)}</p>}

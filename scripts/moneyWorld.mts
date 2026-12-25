@@ -9,6 +9,7 @@
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { monthsApart } from "../lib/money";
 import type { MoneySource } from "../lib/moneyTypes";
 import { ICP, WORLD_UNSET, worldEnv } from "./homeLoopWorld.mts";
 import { WORLDS } from "./moneyWorlds.mts";
@@ -42,35 +43,41 @@ export function writeMoneyWorld(dir: string, worlds: readonly string[]): Record<
   const money: Record<string, unknown> = {};
   for (const [k, x] of Object.entries(sources)) {
     const at = nowOf(x.today);
-    x.deals = x.deals.map((d) => ({ ...d, id: `${plain(k)}-${d.id}` }));
-    x.suggestions = x.suggestions.map((s) => (s.from === "won" ? { ...s, id: `${plain(k)}-${s.id}` } : s));
-    const entries: unknown[] = x.deals.map((d) =>
+    // A deal's id is its own in every world, and what a win became is named after it (lib/moneyWins.ts).
+    const own = (id: string) => `${plain(k)}-${id}`;
+    const named = (id: string) => id.replace(/^(m[ct]_)(?=d-)/, `$1${plain(k)}-`);
+    x.deals = x.deals.map((d) => ({ ...d, id: own(d.id) }));
+    x.suggestions = x.suggestions.map((s) => (s.from === "won" ? { ...s, id: own(s.id) } : s));
+    x.clients = x.clients.map((c) => ({ ...c, id: named(c.id), ...(c.dealId ? { dealId: own(c.dealId) } : {}), terms: c.terms.map((t) => ({ ...t, id: named(t.id), ...(t.deal ? { deal: own(t.deal) } : {}), ...(t.replaces ? { replaces: named(t.replaces) } : {}) })) }));
+    const won = (id: string, name: string, t: { kind?: string; amount?: unknown; start?: unknown; months?: unknown }) =>
+      made(id, co(name), at, {
+        at: { reach: 40, sent: 34, replied: 28, meeting: 20, proposal: 10, won: 1 },
+        to: { name: "Marcus Bell", role: "CFO", decides: true },
+        ...(!t.amount ? {} : t.kind === "project" ? { once: Number(t.amount) } : { value: { amount: Number(t.amount), per: "month" } }),
+        ...(t.start ? { start: String(t.start).slice(0, 7) } : {}),
+        ...(t.months ? { months: Number(t.months) } : {}),
+      });
+    const entries: unknown[] = x.deals.filter((d) => !d.won).map((d) =>
       made(d.id, co(d.name), at, {
         at: { reach: 40, sent: 34, replied: 28, meeting: 20, proposal: 10 },
         due: 3,
         to: { name: "Marcus Bell", role: "CFO", decides: true },
         ...(d.once ? { once: d.cents / 100 } : d.cents ? { value: { amount: d.cents / 100, per: "month" } } : {}),
-        start: d.start,
+        ...(d.noStart ? {} : { start: d.start }),
+        ...(d.saidYes ? { saidYes: d.saidYes } : {}),
         ...(d.months ? { months: d.months } : {}),
         ...(d.moved ? { moved: d.moved } : {}),
       }),
     );
+    // Won deals are written where they come from, on the board alone: the server puts them on their client itself.
+    for (const c of x.clients) for (const t of c.terms) if (t.fresh) entries.push(won(t.deal!, c.name, { kind: t.kind, amount: t.cents / 100, start: t.start, months: t.start && t.until ? monthsApart(t.start.slice(0, 7), t.until.slice(0, 7)) + 1 : null }));
+    const book = x.clients.flatMap((c) => (c.from === "won" ? [] : [{ ...c, terms: c.terms.filter((t) => !t.fresh) }]));
     for (const s of x.suggestions) {
-      if (s.from === "won") {
-        const t = s.term;
-        entries.push(
-          made(s.id, co(s.face.name), at, {
-            at: { reach: 40, sent: 34, replied: 28, meeting: 20, proposal: 10, won: 1 },
-            to: { name: "Marcus Bell", role: "CFO", decides: true },
-            ...(t?.amount ? { value: { amount: Number(t.amount), per: "month" } } : {}),
-            ...(t?.start ? { start: t.start } : {}),
-            ...(t?.months ? { months: t.months } : {}),
-          }),
-        );
-      } else engagements.push({ id: `e_mu${plain(k)}${plain(s.face.name).slice(0, 12)}`, companyId: co(s.face.name), verified: true, fields: { source: "Member", operator: nameOf(k), role: s.line, function: "Sales", type: "Fractional", status: "Active", start: "2026-08", end: "Ongoing" } });
+      if (s.from === "won") entries.push(won(s.id, s.face.name, s.term ?? {}));
+      else engagements.push({ id: `e_mu${plain(k)}${plain(s.face.name).slice(0, 12)}`, companyId: co(s.face.name), verified: true, fields: { source: "Member", operator: nameOf(k), role: s.line, function: "Sales", type: "Fractional", status: "Active", start: "2026-08", end: "Ongoing" } });
     }
     pipeline[moneyMember(k)] = { entries, intros: [] };
-    money[moneyMember(k)] = { clients: x.clients, ...(x.goal.length ? { goal: x.goal } : {}), ...(x.drafts.length ? { drafts: x.drafts } : {}), ...(x.sow?.agreed ? { agreedAt: iso(at - DAY) } : {}), later: x.later, real: x.real };
+    money[moneyMember(k)] = { clients: book, ...(x.goal.length ? { goal: x.goal } : {}), ...(x.drafts.length ? { drafts: x.drafts } : {}), ...(x.sow?.agreed ? { agreedAt: iso(at - DAY) } : {}), later: x.later, real: x.real };
   }
   const full = { industry: "SaaS", employees: "51-200", businessModel: "B2B", motion: "Inside sales", customerSize: "Mid-market", dealSize: "$15K–$50K", salesCycle: "30–90 days", hq: "Denver, CO" };
   writeFileSync(

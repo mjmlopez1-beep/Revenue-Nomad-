@@ -5,35 +5,32 @@
  *
  * Pure: no I/O and relative imports only, safe in the browser.
  */
-import { committedTo, cyclesOf, monthOf, monthsApart, payAt, plusDays, plusMonths, renewsFor, sameDay, settled, type Cycle, type MoneyClient, type MoneyTerm } from "./money";
-import type { BookTerm, SourceClient } from "./moneyTypes";
-import { CLIENT, dollars, everyWord, rate } from "./moneyWords";
+import { committedTo, cyclesOf, dealMonths, monthOf, monthsApart, payAt, plusDays, plusMonths, renewsFor, replacedFrom, sameDay, settled, takesOver, type Cycle, type MoneyClient, type MoneyTerm } from "./money";
+import type { BookTerm, Pause, SourceClient, SourceDeal, TermInput } from "./moneyTypes";
+import { CLIENT, LOCKED, dollars, everyWord, rate } from "./moneyWords";
 
-/** The months of a pause that a page can meet, as the engine takes them (MoneyTerm.off). An open one runs on past the twelve. */
-export function pauseMonths(p: { from: string; to?: string }, today: string): string[] {
+/** The months of a pause that a page can meet, as the engine takes them (MoneyTerm.off): ahead, and back as far as growth looks. An open one runs on past the twelve. */
+export function pauseMonths(p: Pause, today: string): string[] {
   const now = monthOf(today);
-  const [first, last] = [plusMonths(now, -1), plusMonths(now, 24)];
+  const [first, last] = [plusMonths(now, -13), plusMonths(now, 24)];
   const from = p.from > first ? p.from : first;
   const to = p.to && p.to < last ? p.to : last;
   const n = monthsApart(from, to);
   return n < 0 ? [] : Array.from({ length: n + 1 }, (_, k) => plusMonths(from, k));
 }
+/** The pause that runs this month. */
+export const pauseOn = (pauses: readonly Pause[] | undefined, month: string): Pause | undefined => pauses?.find((p) => p.from <= month && (!p.to || p.to >= month));
+/** The one the member means by "the pause": the one that runs, else the next one, else the last there was. */
+export function pauseNow(pauses: readonly Pause[] | undefined, month: string): Pause | undefined {
+  const by = [...(pauses ?? [])].sort((a, b) => a.from.localeCompare(b.from));
+  return pauseOn(by, month) ?? by.find((p) => p.from > month) ?? by[by.length - 1];
+}
 /** The client as the engine counts it. Its name is its id, so what the engine says is found again. */
-export function engineClient(c: Pick<SourceClient, "id" | "terms" | "leaving" | "paused">, today: string): MoneyClient {
-  const off = c.paused ? pauseMonths(c.paused, today) : null;
-  return { id: c.id, name: c.id, terms: off?.length ? c.terms.map((t) => ({ ...t, off: [...(t.off ?? []), ...off] })) : c.terms, ...(c.leaving ? { leaving: c.leaving } : {}) };
+export function engineClient(c: Pick<SourceClient, "id" | "terms" | "leaving" | "pauses">, today: string): MoneyClient {
+  const off = [...new Set((c.pauses ?? []).flatMap((p) => pauseMonths(p, today)))];
+  return { id: c.id, name: c.id, terms: off.length ? c.terms.map((t) => ({ ...t, off: [...(t.off ?? []), ...off] })) : c.terms, ...(c.leaving ? { leaving: c.leaving } : {}) };
 }
 
-/** The month a later agreement takes over from this one, as the engine reads it. Null: none does. */
-export function replacedFrom(terms: readonly MoneyTerm[], t: MoneyTerm): string | null {
-  let first: string | null = null;
-  for (const x of terms) {
-    if (x.replaces !== t.id || x.id === t.id || x.unsigned) continue;
-    const m = monthOf(x.start ?? x.next ?? "9999-12");
-    if (!first || m < first) first = m;
-  }
-  return first;
-}
 /** The day an agreement ends by itself: a project's, or a contract that says it ends. Null: it runs on. */
 export const endOf = (t: MoneyTerm): string | null => (t.kind === "project" || t.then === "ends" ? (t.until ?? null) : null);
 /** The last day of work under it: its own end, or the day the client left it. Null: it runs on. */
@@ -41,6 +38,81 @@ export const stopOf = (t: MoneyTerm): string | null => {
   const end = endOf(t);
   return t.left && (!end || t.left < end) ? t.left : end;
 };
+/** The month an agreement counts from. One with only the day its next month starts runs already. */
+export const firstMonth = (t: MoneyTerm): string => (t.start ? monthOf(t.start) : "0000-01");
+/**
+ * What an agreement takes the place of: everything they pay by the month that is not over by itself before it starts, signed or
+ * not. One that another agreement has taken over by then is among them, so the month is right whichever of the two goes. What
+ * begins only after this one is over stays, and so does what follows this very agreement. Projects are never among them.
+ */
+export function underneath(terms: readonly BookTerm[], t: BookTerm, today: string): BookTerm[] {
+  const month = t.start ? monthOf(t.start) : monthOf(today);
+  const end = stopOf(t);
+  return terms.filter((x) => {
+    if (x.id === t.id || x.kind === "project" || comesAfter(terms, x, t.id)) return false;
+    const stop = stopOf(x);
+    return !(stop && monthOf(stop) < month) && !(end && x.start && x.start > end);
+  });
+}
+/**
+ * A new agreement by the month beside what a client pays (the owner's rule): it takes the place of all of that from the month it
+ * starts, and says so (`replaces`: the one that pays most). `extra`: on top of it. A project, and one that was over before today,
+ * take the place of nothing.
+ */
+export function joined(terms: readonly BookTerm[], term: BookTerm, today: string, extra = false): BookTerm {
+  const { replaces: _one, replacesToo: _more, ...t } = term;
+  const stop = stopOf(t);
+  if (extra || t.kind === "project" || (stop && stop < today)) return t;
+  const was = underneath(terms, t, today);
+  if (!was.length) return t;
+  // Work that runs already, with no first day said: from this month, on the day of the month its next one starts.
+  const start = t.start ?? (t.next && !t.unsure?.includes("next") ? sameDay(t.next, monthsApart(monthOf(t.next), monthOf(today))) : `${monthOf(today)}-01`);
+  const pays = (x: BookTerm) => monthOfPay(x, start > today ? start : today);
+  const [first, ...rest] = [...was].sort((a, b) => pays(b) - pays(a));
+  const { next: _next, ...on } = t.start ? t : { ...t, start, ...(t.unsure ? { unsure: t.unsure.filter((u) => u !== "next") } : {}) };
+  const out: BookTerm = { ...(t.start ? t : on), replaces: first.id, ...(rest.length ? { replacesToo: rest.map((x) => x.id) } : {}) };
+  if (!out.unsure?.length) delete out.unsure;
+  return out;
+}
+/** What the client pays by the month in the month an agreement would start, that it would take the place of: "$4,000 a month". Null: nothing. */
+export function paysThen(c: SourceClient, t: Pick<BookTerm, "id" | "kind"> & { start?: string }, today: string): string | null {
+  if (t.kind === "project") return null;
+  const day = t.start && t.start > today ? t.start : today;
+  const month = monthOf(day);
+  const all = asLeft(c).terms.filter((x) => x.id !== t.id && x.kind !== "project" && !x.unsigned);
+  const on = all.filter((x) => {
+    const [cut, stop] = [replacedFrom(all, x), stopOf(x)];
+    return firstMonth(x) <= month && !(cut && cut <= month) && !(stop && stop < day) && !(c.leaving && c.leaving < day);
+  });
+  if (!on.length) return null;
+  return on.length === 1 ? termPay(on[0], day).pays : `${dollars(on.reduce((n, x) => n + monthOfPay(x, day), 0))} ${everyWord(1)}`;
+}
+/** Does `t` take the place of the one called `id`, at once or by way of others? */
+function comesAfter(terms: readonly BookTerm[], t: BookTerm, id: string, depth = 0): boolean {
+  if (depth > 40) return true;
+  return takesOver(t, id) || [t.replaces, ...(t.replacesToo ?? [])].some((k) => k && k !== t.id && ((x) => !!x && comesAfter(terms, x, id, depth + 1))(terms.find((x) => x.id === k)));
+}
+/**
+ * An agreement that waits for a signature, as it counts today: like a proposal, a month that passes unsigned moves it to this
+ * one, its end with it. `moved`: how often that was. `out`: the second time it is out of Best case until the member answers.
+ * Work that had begun when it was said stays where it is.
+ */
+export function slipOf(t: BookTerm, today: string): { term: BookTerm; passed: number; moved: number; out: boolean } {
+  const now = monthOf(today);
+  const from = t.start && !t.begun ? monthOf(t.start) : now;
+  const passed = Math.max(0, monthsApart(from, now));
+  const moved = (t.moved ?? 0) + passed;
+  if (!t.unsigned || !passed) return { term: t, passed: 0, moved: t.moved ?? 0, out: false };
+  const shift = (day: string) => sameDay(day, passed);
+  // A term is so many months long: from a later first day it ends so many months later.
+  const until = t.until && (t.kind === "project" ? shift(t.until) : plusDays(shift(plusDays(t.until, 1)), -1));
+  return { term: { ...t, start: shift(t.start!), ...(until ? { until } : {}), ...(t.next ? { next: shift(t.next) } : {}), ...(t.steps ? { steps: t.steps.map((s) => ({ ...s, from: shift(s.from) })) } : {}) }, passed, moved, out: moved >= 2 };
+}
+/** The client as it counts today: what waits for a signature is in the month it has moved to. */
+export function asCounted<C extends Pick<SourceClient, "terms">>(c: C, today: string): C {
+  if (!c.terms.some((t) => t.unsigned && slipOf(t, today).passed)) return c;
+  return { ...c, terms: c.terms.map((t) => (t.unsigned ? slipOf(t, today).term : t)) };
+}
 /**
  * A client whose agreements were all left, with none after them, is a client who left: the last of those days is theirs. So when
  * the agreement they came back on goes, they read as they did before it, and "They are staying" gives back all that was there.
@@ -64,6 +136,24 @@ export function asLeft<C extends Pick<SourceClient, "terms" | "leaving">>(c: C):
     }),
   };
 }
+/** The agreement after this one, when it takes over the day this one's locked time ends, or before: a renewal, or new terms that were signed. */
+const goesInto = (terms: readonly BookTerm[], t: BookTerm, end: string): BookTerm | undefined => terms.find((x) => !x.unsigned && x.kind !== "project" && takesOver(x, t.id) && !!x.start && x.start <= plusDays(end, 1));
+/**
+ * The locked time that runs now with every renewal agreed after it: the day it really ends, and the agreement that has the last
+ * word by then. Null: month to month, or locked in only until an agreement that goes on month to month.
+ */
+export function lockOf(terms: readonly BookTerm[], t: BookTerm, today: string): { end: string; term: BookTerm } | null {
+  let end = lockEnd(t, today);
+  if (!end) return null;
+  for (let k = 0; k < terms.length; k++) {
+    const n = goesInto(terms, t, end);
+    if (!n) break;
+    const on = lockEnd(n, n.start! > today ? n.start! : today);
+    if (!on) return null;
+    [t, end] = [n, on];
+  }
+  return { end, term: t };
+}
 /** The last day of the locked time that runs on `today`, a renewed one included. Null: month to month by now. */
 export function lockEnd(t: MoneyTerm, today: string): string | null {
   if (!t.until || t.kind === "project") return null;
@@ -76,6 +166,14 @@ export function lockEnd(t: MoneyTerm, today: string): string | null {
     if (ends >= today) return ends;
   }
   return null;
+}
+/** The agreements by the month that were the last to end by their own terms, and nothing came after: what "Are you still working with them?" is about. */
+export function endedOf(c: Pick<SourceClient, "terms">, today: string): BookTerm[] {
+  // Another one that began about when this one ended, or later, is what came after it.
+  const after = (t: BookTerm) => c.terms.some((x) => x !== t && x.kind !== "project" && !x.unsigned && !!x.start && x.start > plusDays(endOf(t)!, -31) && x.start > (t.start ?? ""));
+  const over = c.terms.filter((t) => t.kind !== "project" && !t.unsigned && !t.left && (endOf(t) ?? today) < today && !replacedFrom(c.terms, t) && !after(t));
+  const last = over.map((t) => endOf(t)!).sort().pop();
+  return over.filter((t) => endOf(t) === last);
 }
 /** What a cycle pays on a day: the price of that day, or the one before it while a month is agreed as off ($0). */
 export function priceOn(t: MoneyTerm, day: string): number {
@@ -105,11 +203,15 @@ export interface Look {
   ahead: boolean;
   /** Everything live waits for a signature. */
   unsigned: boolean;
+  /** Agreements that wait for a signature, and the ones of them out of Best case, their month having passed twice. */
+  waits: BookTerm[];
+  out: BookTerm[];
   /** Off this month. */
   paused: boolean;
 }
 export function lookAt(on: SourceClient, today: string): Look {
-  const c = asLeft(on);
+  const slips = new Map(on.terms.filter((t) => t.unsigned).map((t) => [t.id, slipOf(t, today)]));
+  const c = asLeft(asCounted(on, today));
   const now = monthOf(today);
   const live = c.terms.filter((t) => {
     const cut = replacedFrom(c.terms, t);
@@ -117,7 +219,9 @@ export function lookAt(on: SourceClient, today: string): Look {
     return !(cut && cut <= now) && !(stop && stop < today);
   });
   const startMonth = (t: BookTerm) => monthOf(t.start ?? "0000-01-01");
-  const steady = live.filter((t) => t.kind !== "project");
+  const monthly = live.filter((t) => t.kind !== "project");
+  // What waits for a signature pays nothing yet beside what is signed.
+  const steady = monthly.some((t) => !t.unsigned) ? monthly.filter((t) => !t.unsigned) : monthly;
   const running = steady.filter((t) => startMonth(t) <= now);
   // One to come that takes the place of one running now is a change of terms, not a second agreement.
   const ahead = !running.length && steady.length > 0;
@@ -125,16 +229,20 @@ export function lookAt(on: SourceClient, today: string): Look {
   const pays = (ahead ? steady : running).sort(by);
   const left = c.leaving && c.leaving < today ? c.leaving : null;
   const ends = live.length || !c.terms.length ? null : (c.terms.map((t) => stopOf(t) ?? "").sort().pop() || today);
+  const waits = left ? [] : live.filter((t) => t.unsigned);
+  const out = waits.filter((t) => slips.get(t.id)?.out);
   return {
     client: c,
-    e: engineClient(c, today),
+    e: engineClient(out.length ? { ...c, terms: c.terms.filter((t) => !out.includes(t)) } : c, today),
     live,
     pays,
     projects: live.filter((t) => t.kind === "project"),
     over: left ?? ends,
     ahead,
     unsigned: live.length > 0 && live.every((t) => t.unsigned),
-    paused: !!c.paused && c.paused.from <= now && (!c.paused.to || c.paused.to >= now),
+    waits,
+    out,
+    paused: !!pauseOn(c.pauses, now),
   };
 }
 
@@ -183,18 +291,76 @@ export function lastDaysOf(l: Look, today: string): { day: string; by: string | 
   const told = by ? (committedDay(staying, by) ?? by) : null;
   return told && by && told >= today && told < now.day ? [{ day: told, by }, now] : [now];
 }
-/** The day a new term would start: the day after the locked time, or the next month of theirs that has not begun. Over for a while: this month. */
-export function nextStart(l: Look, today: string): string {
-  const t = l.pays[0];
-  if (!t) {
-    const after = l.projects.length ? plusDays(l.projects.map((p) => p.until ?? today).sort().pop()!, 1) : l.over ? plusDays(l.over, 1) : today;
-    return monthOf(after) < monthOf(today) ? `${monthOf(today)}-01` : after;
-  }
-  const lock = lockEnd(t, today);
-  if (lock) return plusDays(lock, 1);
-  const now = monthOf(today);
-  return cyclesOf(t, now, plusMonths(now, 14)).find((c) => c.start >= today)?.start ?? today;
+/** How long after a term ended "They renewed" still means the time from its end on. */
+const LATE = 90;
+const apart = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+/** "They renewed": what goes on, and from which day. */
+export interface Renewal {
+  /** The client as they are for it: someone who left, or is leaving, stays first. */
+  client: SourceClient;
+  /** The agreement that is renewed. Undefined: they only ever had a project. */
+  base: BookTerm | undefined;
+  from: string;
+  /** The renewal is on file already: said again, it is this one. */
+  again?: BookTerm;
+  /** Other agreements by the month that end on the same day: they are renewed with it, each at its own price. */
+  also: { base: BookTerm; again?: BookTerm }[];
 }
+/**
+ * The new term starts the day after the old one ended, whatever day it is told: on October 5, a contract that ended September 30
+ * goes on from October 1. Month to month for longer: from their next month. `months`: how long, so a term that would be over by
+ * now isn't meant.
+ */
+export function renewalOf(on: SourceClient, today: string, months: number | null = null): Renewal {
+  const { leaving: _left, ...client } = asLeft(asCounted(on, today)) as SourceClient;
+  const l = lookAt(client, today);
+  const firm = client.terms.filter((t) => t.kind !== "project" && !t.unsigned);
+  const pays = l.pays.filter((t) => !t.unsigned);
+  const over = () => firm.filter((t) => !replacedFrom(client.terms, t)).sort((a, b) => (stopOf(b) ?? "").localeCompare(stopOf(a) ?? ""))[0];
+  let base = pays[0] ?? over() ?? l.pays[0];
+  let again: BookTerm | undefined;
+  // What is agreed after it already. A renewal nobody has started, or that was told a moment ago, is the one they mean.
+  for (let k = 0; base && k < client.terms.length; k++) {
+    const n = firm.find((x) => takesOver(x, base!.id));
+    if (!n) break;
+    const long = n.start && n.until ? apart(n.start, n.until) / 2 : 31;
+    if (n.start && (n.start > today || (n.told && apart(n.told, today) < Math.min(31, long)))) {
+      again = n;
+      break;
+    }
+    base = n;
+  }
+  const told = base && !again && base.told && base.replaces && apart(base.told, today) < Math.min(31, base.start && base.until ? apart(base.start, base.until) / 2 : 31) ? client.terms.find((x) => x.id === base!.replaces) : undefined;
+  if (told) [again, base] = [base, told];
+  const lastOf = (t: BookTerm) => lockEnd(t, today) ?? stopOf(t) ?? t.until ?? null;
+  const ends = base && lastOf(base);
+  const also = !ends
+    ? []
+    : firm
+        .filter((t) => t !== base && !t.left && lastOf(t) === ends)
+        .flatMap((t) => {
+          const by = firm.find((x) => takesOver(x, t.id));
+          return !by ? [{ base: t }] : again && by !== again && by.told && by.told === again.told ? [{ base: t, again: by }] : [];
+        });
+  const out = (from: string): Renewal => ({ client, base, from, also, ...(again ? { again } : {}) });
+  if (again?.start) return out(again.start);
+  const month = `${monthOf(today)}-01`;
+  if (!base) {
+    const last = l.projects.length ? l.projects.map((p) => p.until ?? today).sort().pop()! : l.over;
+    const after = last ? plusDays(last, 1) : today;
+    return out(monthOf(after) < monthOf(today) ? month : after);
+  }
+  const lock = lockEnd(base, today);
+  if (lock) return out(plusDays(lock, 1));
+  const next = () => cyclesOf(base!, monthOf(today), plusMonths(monthOf(today), 14)).find((c) => c.start >= today)?.start ?? (l.over ? month : today);
+  const end = stopOf(base) ?? base.until;
+  if (!end) return out(next());
+  const from = plusDays(end, 1);
+  const done = months !== null && plusDays(sameDay(from, months), -1) < today;
+  return out(!done && (endOf(base) || apart(end, today) <= LATE) ? from : next());
+}
+/** The day a new term would start, for "They renewed", "New price" and the renewal helper. */
+export const nextStart = (l: Look, today: string): string => renewalOf(l.client, today).from;
 
 /* ---------- what they pay, in words ---------- */
 
@@ -222,4 +388,59 @@ export function clientPay(l: Look, today: string): { cents: number; amount: stri
   }
   if (pays.length) return { cents, amount: dollars(cents), per: everyWord(1), pays: `${dollars(cents)} ${everyWord(1)}${and}` };
   return once ? { cents: once, amount: dollars(once), per: CLIENT.per.once, pays: CLIENT.once(once) } : { cents: 0, amount: "", per: "", pays: "" };
+}
+
+/* ---------- who a client is ---------- */
+
+const ENDING = /[,\s]+(?:inc|incorporated|llc|l\.l\.c|ltd|limited|corp|corporation|co|company|plc|pllc|gmbh|llp)\.?$/;
+/** "Norwood Dental, LLC", "norwood dental" and "The Norwood Dental" are one name. Cut to its length first: a pattern never runs over a whole page of text. */
+export const sameName = (name: string): string =>
+  name
+    .slice(0, 300)
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[,\s]+/g, (m) => (m.includes(",") ? ", " : " "))
+    .replace(ENDING, "")
+    .replace(/^the\s+/, "")
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+/** A company as it was named: by its name, its website, its page on Merlin. */
+export interface Named {
+  name: string;
+  site?: string;
+  company?: string;
+}
+/** The client on file for a company: its page on Merlin first, then its website, then its name when neither says otherwise. For many at once; `add` puts one more on the list. */
+export function finder(clients: readonly SourceClient[]): { (v: Named): SourceClient | undefined; add(c: SourceClient): void } {
+  const [pages, sites, names] = [new Map<string, SourceClient>(), new Map<string, SourceClient>(), new Map<string, SourceClient[]>()];
+  const add = (c: SourceClient) => {
+    if (c.company && !pages.has(c.company)) pages.set(c.company, c);
+    if (c.site && !sites.has(c.site)) sites.set(c.site, c);
+    if (c.name === LOCKED) return;
+    const k = sameName(c.name);
+    names.get(k)?.push(c) ?? names.set(k, [c]);
+  };
+  clients.forEach(add);
+  const other = (a: string | undefined, b: string | undefined) => !!a && !!b && a !== b;
+  const find = (v: Named) => {
+    const page = v.company ? pages.get(v.company) : undefined;
+    if (page) return page;
+    const site = v.site ? sites.get(v.site) : undefined;
+    if (site && !other(site.company, v.company)) return site;
+    return v.name === LOCKED ? undefined : names.get(sameName(v.name))?.find((c) => !other(c.company, v.company) && !other(c.site, v.site));
+  };
+  return Object.assign(find, { add });
+}
+export const findClient = (clients: readonly SourceClient[], v: Named): SourceClient | undefined => finder(clients)(v);
+
+/* ---------- a proposal ---------- */
+
+/** What was said about a proposal so far, as a form sends it. One whose month passed starts this month; one that was won, when it did. */
+export function dealTerm(d: SourceDeal, today: string): TermInput {
+  const start = d.noStart ? null : d.won ? d.start : dealMonths(d, today, []).start;
+  const own: TermInput = { kind: d.once ? "project" : "retainer", ...(d.cents ? { amount: d.cents / 100 } : {}), ...(d.once || !start ? {} : { months: d.months ?? null }), ...d.term };
+  // The month on the deal is the one that moves on.
+  if (start && (typeof own.start !== "string" || own.start.slice(0, 7) !== start)) own.start = start;
+  return own;
 }
