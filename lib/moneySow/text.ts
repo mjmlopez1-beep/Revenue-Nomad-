@@ -48,6 +48,26 @@ export interface FileText {
 /** The longest quote a member is shown or a draft keeps. */
 export const QUOTE_LETTERS = 160;
 
+/** The longest line the file reader's own patterns are given. A paragraph is shorter. */
+const LINE_LETTERS = 3_000;
+/**
+ * A line in pieces no longer than that, cut before a word. Some of the reader's patterns look at every place of a line from
+ * every other one: on a line of 240,000 dots that is minutes, with the whole of Merlin waiting.
+ */
+export function pieces(line: string): string[] {
+  const out: string[] = [];
+  let from = 0;
+  while (line.length - from > LINE_LETTERS) {
+    let at = from + LINE_LETTERS;
+    while (at > from + LINE_LETTERS / 2 && !/^\s\p{L}/u.test(line.slice(at, at + 3))) at--;
+    if (at <= from + LINE_LETTERS / 2) at = from + LINE_LETTERS;
+    out.push(line.slice(from, at));
+    from = at;
+  }
+  out.push(line.slice(from));
+  return out;
+}
+
 /** Plain quotes, dashes and spaces, letter for letter as long as the original. Square brackets read as spaces ("$[8,500]"). */
 export const plain = (s: string): string =>
   s
@@ -175,7 +195,8 @@ function partsOf(doc: Doc, text: string): FileText["parts"] {
   const out: FileText["parts"] = [];
   const low = text.toLowerCase();
   let from = 0;
-  for (const s of sectionsOf(doc).sections) {
+  const lines = doc.lines.some((l) => l.text.length > LINE_LETTERS) ? doc.lines.flatMap((l) => pieces(l.text).map((t, i) => (i ? { ...l, text: t.trim(), first: false, item: false, level: undefined, lead: undefined } : { ...l, text: t }))) : doc.lines;
+  for (const s of sectionsOf({ ...doc, lines }).sections) {
     const first = s.body.split("\n").map(flat).find((l) => l.length > 3) ?? "";
     const guess = partOf(s.title, s.body);
     const t = flat(s.title);

@@ -479,6 +479,14 @@ async function main() {
     }
     const statuses = [(await post(tok("mem_dana"), { name: "big.pdf", buf: Buffer.alloc(25 * 1024 * 1024 + 1, 1) }, {}, false)).status, (await post(tok("mem_dana"), null, {}, false)).status];
     eq("the route says so too: too big, and no file at all", statuses, [413, 400]);
+    // A line made to keep the reader's patterns busy: minutes for one file, with everybody waiting, before long lines were cut.
+    for (const [name, words] of [["240,000 dots on one line", ".".repeat(240_000)], ["a line of marks that never close", "**a ".repeat(50_000)]] as const) {
+      const from = process.cpuUsage();
+      const r = await readSow(tok("mem_dana"), { name: "notes.md", buf: Buffer.from(`Notes\n${words}\n`) }, { rules: true });
+      const spent = process.cpuUsage(from);
+      check(`${name}: answered within seconds`, !r.ok && (spent.user + spent.system) / 1e6 < 12, [r, spent]);
+    }
+    check("a text of 500,000 letters is too long, and isn't opened", await readSow(tok("mem_dana"), { name: "notes.txt", buf: Buffer.from("The Client pays $8,500 a month. ".repeat(16_000)) }, { rules: true }).then((r) => !r.ok && r.code === "long"));
     check("none of them was sent anywhere or left a draft", sent.length === n && !(await mine("mem_dana"))?.drafts?.length, sent.length - n);
     const ten = await Promise.all(Array.from({ length: 45 }, () => post(tok("mem_dana"), null, {}, false)));
     check("a flood of files waits: 429 with words, not an error page", ten.some((r) => r.status === 429 && r.body.say === W.REFUSED.wait) && ten[0].status === 400, ten.map((r) => r.status).join(" "));
