@@ -110,7 +110,6 @@ async function run(): Promise<void> {
     said.push(`tables ${at()}`);
     // Companies' lists (lib/list/targets.ts) of those here last, behind any page.
     const [{ targetsPage }, { targetsAsk }] = await Promise.all([import("./targetsPage"), import("@/app/post/ui3/targetsModel")]);
-    const now = await loadState();
     const people = (await Promise.all(lately.slice(0, RECENT_LISTS()).map(memberById))).filter((m) => !!m);
     const [{ pathsView }, { warmView }] = await Promise.all([import("./paths"), import("./paths/ways")]);
     // Each member's in three pieces, the parts first: a page that comes meanwhile waits for one of them at most.
