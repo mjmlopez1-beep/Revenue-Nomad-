@@ -5633,6 +5633,9 @@ function prepare(seed: Seed, s: State): Promise<void> | void {
         await runSliced(openNameSteps(s, g), "table.people");
       }
       await runSliced(memberKeysSteps(s), "table.index");
+      // The ids that answers and changes look records up by.
+      await runSliced(companyIndexSteps(g), "table.index");
+      await runSliced(pubIndexSteps(g), "table.index");
       await pause();
       timed("table.prep", () => tracksOf(seed, s));
       await pause();
@@ -9077,6 +9080,7 @@ export async function aboutCells(token: string | null, ids: string[], opts: { as
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const { me, asMember } = viewerFor(seed, token, s, opts.asMember);
   if (!me) return null;
+  await prepare(seed, s);
   const g = viewGraph(seed, s);
   const ix = companyIndex(g);
   const cos = new Set<string>();
@@ -15748,7 +15752,7 @@ export const tableInternals = {
     return pause ? viewGraphSliced(seed, s, pause) : viewGraph(seed, s);
   },
   graphSteps: viewGraphSteps,
-  pauseFor, signedIn, isSystem, valueOf, live, cellOf, identityHidden, tracksOf, pubId, inboxKey, firstName, ID_KEY,
+  pauseFor, signedIn, isSystem, valueOf, live, cellOf, identityHidden, tracksOf, pubId, pubIndexOf, inboxKey, firstName, ID_KEY,
   // What every table reads first on a served state (its graph, facts by record, members, fractionals...), worked out in steps and kept.
   prepare: (seed: Seed, s: State): Promise<void> | void => prepare(seed, s),
   // Your network's "Your seat" card: who is already on file at the member's own seat company; the seat a seat guess's Confirm claims.

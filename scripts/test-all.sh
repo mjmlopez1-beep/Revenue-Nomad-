@@ -165,7 +165,7 @@ run zzconn-trial npx tsx scripts/test-zzconn.mts trial
 run zzconn-load npx tsx scripts/test-zzconn.mts load
 run zzconn-cmp npx tsx scripts/test-zzconn.mts cmp
 run zzconn-first npx tsx scripts/test-zzconn.mts first
-run zzconn-new-pages env ZZ_ONLY=new npx tsx scripts/test-zzconn.mts pages
+run zzconn-pages npx tsx scripts/test-zzconn.mts pages
 run zzconn-new-first env ZZ_ONLY=new npx tsx scripts/test-zzconn.mts first
 run zzconn-new-pro env ZZ_ONLY=new npx tsx scripts/test-zzconn.mts pro
 run zzconn-new-heavy env ZZ_ONLY=new npx tsx scripts/test-zzconn.mts heavy

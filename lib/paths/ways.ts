@@ -25,7 +25,7 @@ import { crystalRowsAhead, crystalRowsOf, useRadarBlind, warmCrystal } from "../
 import { passesFresh, passToken } from "../radar/signals";
 import { runSliced, stepAt } from "../radar/steps";
 import { timed } from "../slow";
-import { each, pick, runSync, STEP_EVERY, type Steps } from "../stepping";
+import { each, pick, runSync, sortSteps, STEP_EVERY, type Steps } from "../stepping";
 import type { RadarSentRow } from "../radar/types";
 import { companyFacts, useFactsBlind } from "../radar/signals";
 import { icpIsEmpty, inIcp } from "../radar/match";
@@ -41,7 +41,7 @@ import { seatTitle } from "../seatTitle";
 import { peerWords } from "./words";
 import { personKey } from "./match";
 import { noteSentTo } from "./wrote";
-import { PATH_RAW, leadersOfContact, peerSeat, personsOfContact, tieToPeer, type Contact, type WLeader, type WSeat, type World } from "./find";
+import { leadersOfContact, pathRaw, peerSeat, personsOfContact, tieToPeer, type Contact, type WLeader, type WSeat, type World } from "./find";
 import { saidKnown } from "./tieLabel";
 import { NearMemo } from "../nearMemo";
 import { seatNameFor } from "../seatName";
@@ -525,7 +525,7 @@ function knowsWho(nodes: RouteNode[], links: RouteLink[]): string {
 }
 /** One way in the finder found, as a route. */
 function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
-  const raw = PATH_RAW.get(p);
+  const raw = pathRaw(p);
   if (!raw) return null;
   const parts = raw.parts;
   const c = raw.contact;
@@ -1768,14 +1768,17 @@ function* warmBuild(seed: Seed, s: State, m: Member, nowMs: number): Steps<{ vie
   // Within one fit, the buying signals order them (a role open in the member's function, a fractional hired lately,
   // Crystal Ball's odds), never past the next fit up.
   const fitF = cores.map((c, i) => fitC[i] + Math.min(1, c.odds.score / 0.6 * 0.5 + (c.sig.mine ? 0.3 : c.sig.openRole ? 0.15 : 0) + (c.sig.recentHire ? 0.2 : 0)) * 0.9);
+  yield;
   // The best route, as Your way in recommends it. A cold note to who decides (Write to them yourself) is the weakest way in, and says so.
   const tops = cores.map((c) => c.top ?? (c.deferred && { raw: c.deferred.raw, view: c.deferred, src: "direct" as const }));
   const wayC = tops.map((t) => wayCoarse(t?.view.est ?? null));
   const wayF = tops.map((t) => wayFine(t));
   const spFit = splitLine(fitC, fitF);
   const spWay = splitLine(wayC, wayF);
+  yield;
   // The quadrants' names sit in the corners: the marks keep clear of them (up 16 to 84).
   const xs = placeAxis(wayC, wayF, spWay, { lo: [16, 44], hi: [57, 93], none: 6 });
+  yield;
   const ys = placeAxis(fitC, fitF, spFit, { lo: [20, 43], hi: [57, 80] });
   yield;
   stepAt("rank");
@@ -1784,7 +1787,7 @@ function* warmBuild(seed: Seed, s: State, m: Member, nowMs: number): Steps<{ vie
   const bySource: WarmView["bySource"] = {};
   const listN = new Map<string, number>();
   let ball = 0;
-  const ranked = cores.map((c, i) => {
+  const scored = cores.map((c, i) => {
     const top = tops[i];
     const high = isHigh(spFit, fitC[i], fitF[i]);
     const warm = isHigh(spWay, wayC[i], wayF[i]);
@@ -1797,7 +1800,8 @@ function* warmBuild(seed: Seed, s: State, m: Member, nowMs: number): Steps<{ vie
   });
   // Two that tie: a seat that is going comes before one with no dates (lib/seatNow.ts).
   const undated = (i: number) => Number(!!cores[i].top?.view.nodes[1]?.undated);
-  ranked.sort((a, b) => b.score - a.score || undated(a.i) - undated(b.i) || a.id.localeCompare(b.id));
+  yield;
+  const ranked = yield* sortSteps(scored, (a, b) => b.score - a.score || undated(a.i) - undated(b.i) || a.id.localeCompare(b.id));
   yield;
   stepAt("rows");
   const rowOf = ({ i, id, zone }: (typeof ranked)[number], rank: number): WarmRow => {

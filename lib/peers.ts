@@ -188,10 +188,11 @@ function ctxBuild(seed: Seed, s: State, me: Member, nowMs: number) {
   /** A record someone made to try Merlin ("Northwind Test Company", lib/scan/clean.ts isTestRecordName): never named, or counted as a company both know, for a real member (DATA-5). */
   const testCo = (companyId: string) => !meTest && isTestRecordName(g.companies.get(companyId)?.seedFields.name ?? g.companies.get(companyId)?.name);
   const companyName = (companyId: string) => (g.companies.has(companyId) && !hiddenCo(companyId) && !testCo(companyId) ? g.companies.get(companyId)!.name : null);
-  const pubCompany = new Map<string, string>();
-  for (const id of g.companies.keys()) pubCompany.set(T.pubId(id), id);
-  const pubSeat = new Map<string, string>();
-  for (const id of g.engagements.keys()) pubSeat.set(T.pubId(id), id);
+  // One list of ids for everyone who reads this graph, a company's and a seat's told apart by the graph itself.
+  const ids = T.pubIndexOf(g);
+  const among = (all: ReadonlyMap<string, unknown>) => ({ get: (pub: string): string | undefined => ((id) => (id !== undefined && all.has(id) ? id : undefined))(ids.get(pub)) });
+  const pubCompany = among(g.companies);
+  const pubSeat = among(g.engagements);
   const memberByPub = new Map(idx.all.map((m) => [T.pubId(m.id), m] as const));
   return { seed, s, me, nowMs, g, idx, tracks, p, testish, testCo, hiddenCo, blocked, mutedBy, prof, fnOfMember, titleOf, shapeOf, hidden, leadsOff, convWith, related, workedWith, peerOk, nameOf, companyKind, companyName, pubCompany, pubSeat, memberByPub, lastAt };
 }
