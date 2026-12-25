@@ -8,7 +8,7 @@
  * always gives the same template.
  */
 import { words, type DocLook } from "./doc";
-import { tally, tradeIn, blanked, weigh, type Around, type Gone, type Tally } from "./facts";
+import { tally, tradeIn, blanked, weigh, type Around, type Gone, type Look, type Tally, type Weighed } from "./facts";
 import { MONEY, partOf, type Part } from "./kinds";
 import { escName, namesIn, isTitled, type ClientNames, type OwnNames } from "./names";
 import { priceOf, type PriceRead } from "./price";
@@ -136,6 +136,8 @@ const PAPER_NAME = /\b(?:SOW|statement of work|scope of work|proposal|agreement|
 
 /** What a job is numbered by, whatever it is called. */
 const STEP = /^(?:workstream|phase|step|stage|week|month|day|part|track|sprint|milestone|pillar|goal|module)s?\s+(?:\d{1,2}|one|two|three|four|five|six|[a-e])\b/i;
+/** The rules' word on a line, and then whoever looks at it a second time. */
+const looked = (r: Weighed | null, a: Around, kind: Parameters<Look>[1], where: Parameters<Look>[2]): Weighed | null => (r && a.look ? a.look(r, kind, where) : r);
 interface Kept {
   body: string;
   gone: Gone[];
@@ -164,10 +166,11 @@ function clean(body: string, a: Around, count: Tally, small = false): Kept {
       const n = words(s0).length;
       const cut = legal || history || head || row ? null : unlisted(s0);
       const s = cut?.text ?? s0;
-      let r = weigh(s, a, count, { titled: head || (words(s).length <= 9 && isTitled(s)), history, legal });
-      if (!r) continue;
+      const where = { titled: head || (words(s).length <= 9 && isTitled(s)), history, legal };
+      const w = weigh(s, a, count, where);
       // "5 Larkfield desks" in a row of figures counts the client's own people.
-      if (figures && "text" in r && /\[client/.test(r.text)) r = { gone: { text: r.text, names: [], why: "fact" } };
+      const r = looked(figures && w && "text" in w && /\[client/.test(w.text) ? { gone: { text: w.text, names: [], why: "fact" } } : w, a, head ? "head" : row ? "row" : "line", where);
+      if (!r) continue;
       could += n;
       if ("gone" in r) {
         // What stands under a heading is weighed on its own: it never goes for the heading's sake.
@@ -310,8 +313,11 @@ function payRules(body: string, a: Around, count: Tally): string {
     const mark = raw.match(/^- /)?.[0] ?? "";
     for (const s of sentences(raw.slice(mark.length))) {
       if (!PAY_RULE.test(s) || words(s).length < 4 || words(s).length > 60) continue;
-      const r = weigh(s, a, count, { titled: false, history: false, legal: true });
-      if (r && "text" in r && !/\[(?:amount|date|name|contact|number)\]/.test(r.text) && !new RegExp(MONEY.source, "i").test(r.text)) out.push(r.text.trim());
+      const where = { titled: false, history: false, legal: true };
+      const r = weigh(s, a, count, where);
+      if (!r || !("text" in r) || /\[(?:amount|date|name|contact|number)\]/.test(r.text) || new RegExp(MONEY.source, "i").test(r.text)) continue;
+      const l = looked(r, a, "line", where)!;
+      out.push(("text" in l ? l.text : r.text).trim());
     }
   }
   return [...new Set(out)].slice(0, 12).join("\n");
@@ -376,11 +382,19 @@ function namesStaying(parts: TemplatePart[], names: ClientNames): string[] {
   return [...out].filter((x, i, all) => !all.some((y, k) => k !== i && y.length > x.length && y.split(/\s+/).includes(x)));
 }
 
+/** Whoever looks at the lines after the rules. `every`: each line of that part was looked at, so the part is judged by its lines, not by its title or its place. */
+export interface Second {
+  look: (part: number, a: Around) => Look;
+  every: (part: number) => boolean;
+}
+/** What a file gives that a template is made of (readDoc). */
+export type TemplateDoc = { title: string; sections: Section[]; look: DocLook; edges?: string[]; file?: string; internal?: string[] };
 /**
  * The member's file as their template. `own` is what Merlin knows of the member, so they are never taken
  * for the client. `client` is their answer to "Who was this for?": a name, or "" when it is none of those shown.
+ * `second` looks at each line after the rules have (second.ts); without it the rules stand alone.
  */
-export function templateOf(doc: { title: string; sections: Section[]; look: DocLook; edges?: string[]; file?: string; internal?: string[] }, own: OwnNames = { people: [], firms: [] }, client?: string | null): TemplateRead {
+export function templateOf(doc: TemplateDoc, own: OwnNames = { people: [], firms: [] }, client?: string | null, second?: Second): TemplateRead {
   const known = doc.sections.map((s, i) => {
     const at = { label: s.label, at: i, of: doc.sections.length };
     if (i === 0 && (!s.title || paperName(s.title, s.body, doc.title))) return { title: "", label: undefined, body: [s.title, s.body].filter(Boolean).join("\n"), part: "cover" as Part };
@@ -419,7 +433,13 @@ export function templateOf(doc: { title: string; sections: Section[]; look: DocL
     const a: Around = { names, part: s.part, trade, fees };
     const n = words(s.body).length;
     const named = forThem[i] && names.said(s.title, { titled: true, history: false, legal: false }).length ? { title: titleOf({ title: s.label ?? "" }, s.part === "other" ? "person" : s.part, a, count, small).title, theirs: true } : titleOf(s, s.part, a, count, small);
-    let from: From = forThem[i] || (named.theirs && FROM[s.part] === "yours") ? "new" : FROM[s.part];
+    const closer = !!second?.every(i);
+    if (second) {
+      a.look = second.look(i, a);
+      const t = a.look({ text: named.title }, "title", { titled: true, history: false, legal: false });
+      named.title = "text" in t ? t.text : CALLED[s.part];
+    }
+    let from: From = forThem[i] || (named.theirs && !closer && FROM[s.part] === "yours") ? "new" : FROM[s.part];
     let kept: Kept | null = null;
     let spare = "";
     let gone: Gone[] = [];
@@ -429,9 +449,9 @@ export function templateOf(doc: { title: string; sections: Section[]; look: DocL
       const share = kept.could ? kept.stayed / kept.could : 0;
       // A list stands on its lines: what is left of it is still a list.
       const listed = s.body.split("\n").filter((l) => /^- |^## | \| /.test(l)).length >= 2;
-      const strict = s.part === "other" ? 0.75 : s.part === "agreement" || s.part === "terms" || s.part === "about" ? 0 : s.part === "person" ? 0.3 : listed ? 0.15 : 0.5;
+      const strict = s.part === "other" && !closer ? 0.75 : s.part === "agreement" || s.part === "terms" || s.part === "about" ? 0 : s.part === "person" ? 0.3 : listed ? 0.15 : 0.5;
       // What stands before the work is about why: with one line of the client in it, all of it is.
-      const why = s.part === "other" && work >= 0 && i < work && (kept.gone.length > 0 || /\[client/.test(kept.body));
+      const why = !closer && s.part === "other" && work >= 0 && i < work && (kept.gone.length > 0 || /\[client/.test(kept.body));
       // "The Count": a part that is mostly numbers and months was worked out for the old client.
       const lines = blanked(s.body, { names, part: s.part }, tally()).split("\n").filter((l) => words(l).length >= 3 && !l.startsWith("## "));
       const counts = s.part === "other" && lines.length >= 2 && lines.filter((l) => COUNTS.test(l)).length * 2 >= lines.length;

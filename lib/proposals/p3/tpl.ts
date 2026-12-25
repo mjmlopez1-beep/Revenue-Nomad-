@@ -4,7 +4,7 @@
  * screens only show.
  *
  * The blanks: [client] is filled with the next client's name by itself, [client contact] when their contact is on file.
- * Every other one ([date], [amount], [name], [contact], [number], [your tool]) waits for the member, and a page with one
+ * Every other one ([date], [amount], [name], [contact], [number], [your tool], [place], [detail]) waits for the member, and a page with one
  * left can't be shared (check.ts).
  */
 import { CALLED, PART_MOST, sentences, type TemplateRead } from "../reader/template";
@@ -213,9 +213,9 @@ export function rowsFor(t: Pick<SavedTemplate, "price" | "role" | "sells">): { r
 }
 
 /** What a page can't be shared with. [client] and [client contact] are here for when no name was on file. */
-export const TPL_BLANK = /\[(?:client contact|client|contact|date|amount|name|number|your tool)\]/g;
+export const TPL_BLANK = /\[(?:client contact|client|contact|date|amount|name|number|your tool|place|detail)\]/g;
 export const blanksIn = (text: string): string[] => text.match(TPL_BLANK) ?? [];
-const FILL: Record<string, string> = { "[client]": "their name", "[client contact]": "who you work with", "[contact]": "a contact", "[date]": "a date", "[amount]": "an amount", "[name]": "a name", "[number]": "a number", "[your tool]": "your tool" };
+const FILL: Record<string, string> = { "[client]": "their name", "[client contact]": "who you work with", "[contact]": "a contact", "[date]": "a date", "[amount]": "an amount", "[name]": "a name", "[number]": "a number", "[your tool]": "your tool", "[place]": "a place", "[detail]": "a detail" };
 /** What is still open in a block, for the ready list: "add a date", "add a date and 2 more". */
 export function blankWords(text: string): string | null {
   const all = blanksIn(text);

@@ -13,7 +13,7 @@
  *  4. an admin looking as a member gets a member's table: locks, no review list, no metrics, and leaves nothing behind;
  *  5. the metrics answer admins alone, the same block the table used to carry, and no table a page asks for has it.
  */
-import { diceInt } from "./dice.mjs";
+import { diceInt, seedOf } from "./dice.mjs";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -263,7 +263,7 @@ async function main() {
   }
 
   /* ---------- random things by random members and admins ---------- */
-  const SEED = Number(process.env.ADMIN_TABLE_SEED ?? Date.now() % 1_000_000);
+  const SEED = seedOf("ADMIN_TABLE_SEED");
   const rnd = diceInt(SEED);
   const all = [...A, ...AM, ...M];
   const wrong: string[] = [];

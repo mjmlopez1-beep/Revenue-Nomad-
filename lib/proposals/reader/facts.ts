@@ -123,6 +123,8 @@ const PLANS = /\b(?:you|they|the (?:team|owners?|company|founders?|board)|\[clie
 /** What a proposal counts of its own: time, meetings, pages. Any other count is the client's ("31 desks"). */
 const OWN_UNIT = /^(?:hours?|hrs?|days?|weeks?|months?|minutes?|mins?|years?|quarters?|times?|calls?|meetings?|sessions?|pages?|reports?|reviews?|rounds?|drafts?|steps?|phases?|stages?|parts?|workshops?|interviews?|visits?|emails?|updates?|slides?|points?|options?|things?|goals?|jobs?|priority|priorities|metrics?|numbers?|templates?|check-?ins?|sprints?|questions?|answers?|decisions?|ideas?|tests?|lists?|plans?|playbooks?|dashboards?|scorecards?|documents?|items?|lines?|words?|sides?|people|person|owners?|leaders?|topics?|areas?|rules?|signatures?|copies|business|working|calendar|half|full|am|pm|a\.m|p\.m|percent|%|x|or|and|to|on|for|in|at|of|after|before|if)$/i;
 const SMALL = /^(?:one|two|three|1|2|3)$/i;
+/** How many the member picks to look at, before the number: "Read the last ten invoices", "We interview 15 customers". */
+const PICKED = /\b(?:read|reviews?|interviews?|calls?|surveys?|visits?|samples?|checks?|audits?|pulls?|tests?|scores?|ranks?|watch|(?:read|review|interview|call|survey|visit|sampl|check|audit|pull|test|scor|rank|watch)ing|(?:talk|speak|sit|look|listen|go)(?:s|es|ing|ting)? (?:to|with|at|through))\b(?:[^.;:,]{0,32}\b(?:last|latest|top|biggest|largest|newest|oldest|most recent|worst|best)|(?:\s+(?:with|of|about|around|up to|at least|some|roughly))*)\s+$/i;
 /** What stands after the thing that is counted: "11 systems in scope". */
 const LINK = /^(?:or|and|to|on|for|in|at|of|after|before|if|with|across|from|by|per|that|who|which)$/i;
 const FOLK = /^(?:staff|headcount|ftes?|employees?|personnel|workers|clinicians|volunteers|contractors)$/i;
@@ -144,7 +146,7 @@ function countsTheirs(s: string): boolean {
     if (!after.some((w) => OWN_UNIT.test(w)) && after.some((w) => /\p{L}{2,}[^s]s$/u.test(w))) return true;
   }
   for (const m of s.matchAll(new RegExp(`(?<![\\p{L}\\d$€£#./-])(${NUM})(?:\\s+|-)((?:\\p{L}[\\p{L}'’-]*\\s*){1,3})`, "giu"))) {
-    if (PLACED.test(s.slice(0, m.index))) continue;
+    if (PLACED.test(s.slice(0, m.index)) || PICKED.test(s.slice(0, m.index))) continue;
     const all = words(m[2]).map((w) => w.replace(/['’]s?$/, "").replace(/[^\p{L}\d-]/gu, ""));
     const link = all.findIndex((w) => LINK.test(w));
     const after = link > 0 ? all.slice(0, link) : all;
@@ -158,6 +160,10 @@ function countsTheirs(s: string): boolean {
   return false;
 }
 
+/** What the rules make of one line: what is left of it, or why it came out. */
+export type Weighed = { text: string } | { gone: Omit<Gone, "at"> };
+/** A second look at a line the rules have weighed (second.ts): what it gives back stands in its place. */
+export type Look = (r: Weighed, kind: "title" | "head" | "row" | "line", where: Where) => Weighed;
 export interface Around {
   names: ClientNames;
   part: Part;
@@ -165,6 +171,7 @@ export interface Around {
   trade: Set<string>;
   /** What the member charges: those amounts are theirs to blank, not the client's. */
   fees: Set<number>;
+  look?: Look;
 }
 const plainWord = (w: string) => w.toLowerCase().replace(/[^\p{L}-]/gu, "");
 /** The words that name what a client makes, sells or works in. */
@@ -224,7 +231,7 @@ const factOfTheirs = (line: string) => {
   // "4.2 [client] reviews": a clause's number counts nothing.
   const s = line.replace(/^\s*\d{1,2}(?:\.\d{1,2})*[.)]?\s+(?=\[client)/, "");
   const c = COUNTED.exec(s);
-  return (!!c && !PLACED.test(s.slice(0, c.index))) || [...s.matchAll(THEIRS)].some((m) => !ANYONES.test(m[1]));
+  return (!!c && !PLACED.test(s.slice(0, c.index)) && !PICKED.test(s.slice(0, c.index))) || [...s.matchAll(THEIRS)].some((m) => !ANYONES.test(m[1]));
 };
 /** Demand, by the season: "two or three hires a year". */
 const RANGE_OF = /\b(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:-|–|or|to)\s*(?:\d{1,3}|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+((?:[\p{L}'’-]+\s*){1,3})/giu;

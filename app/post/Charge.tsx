@@ -19,7 +19,7 @@ import { useUi } from "./ui";
 import { earnRoom } from "./NextMove";
 import { RatesOnPro, UpgradeNote } from "./Billing";
 import { ShareRate } from "./Benchmarks";
-import { axisOf, chargeView, fewWords, money, ownRates, per, shortMoney, sitsWords, type Figure, type OwnRate, type RateKind } from "./chargeModel";
+import { axisOf, bandOn, chargeView, fewWords, money, ownRates, per, placeOn, shortMoney, sitsWords, type Figure, type OwnRate, type Place, type RateKind } from "./chargeModel";
 import "./charge.css";
 import { floorWords } from "@/lib/rates";
 
@@ -42,30 +42,39 @@ const BandWords = ({ band }: { band: string }) =>
  * Merlin's working suggests, drawn over the middle half.
  */
 export function RangeBar({ f, own, kind, ask }: { f: Extract<Figure, { state: "range" }>; own: number | null; kind: RateKind; ask?: { from: number; to: number } | null }) {
-  const W = 520;
-  const { min, max, ticks } = axisOf(f, own, kind, ask);
-  const x = (v: number) => Math.round(((v - min) / (max - min || 1)) * W * 10) / 10;
+  const axis = axisOf(f, own, kind, ask);
+  const x = (v: number) => placeOn(v, axis).at;
+  const you = own === null ? null : placeOn(own, axis);
   const label = `The middle half runs from ${money(f.p25)} to ${money(f.p75)} ${per(kind)}, the median is ${money(f.median)}${own !== null ? `, and your rate is ${money(own)}` : ""}${ask ? `. Merlin's range is ${money(ask.from)} to ${money(ask.to)}` : ""}.`;
-  // The first and last ticks sit inside the frame.
-  const anchor = (k: number) => (k === 0 ? "start" : k === ticks.length - 1 ? "end" : "middle");
   return (
-    <svg className="ch-range" viewBox={`0 -22 ${W} 62`} role="img" aria-label={label} preserveAspectRatio="xMidYMid meet">
-      <rect className="ch-range-track" x={0} y={6} width={W} height={8} rx={4} />
-      <rect className="ch-range-mid" x={x(f.p25)} y={2} width={Math.max(4, x(f.p75) - x(f.p25))} height={16} rx={4} />
-      {ask && <rect className="ch-range-ask" x={x(ask.from)} y={0} width={Math.max(4, x(ask.to) - x(ask.from))} height={20} rx={4} />}
-      <rect className="ch-range-med" x={x(f.median) - 1.5} y={-3} width={3} height={26} rx={1.5} />
-      <text className="ch-range-lbl" x={Math.min(W - 24, Math.max(24, x(f.median)))} y={-9} textAnchor="middle">
+    <div className="ch-range" role="img" aria-label={label}>
+      <span className="ch-range-lbl" style={{ left: `clamp(24px, ${x(f.median)}%, 100% - 24px)` }}>
         Median
-      </text>
-      {own !== null && <circle className="ch-range-you" cx={Math.min(W - 8, Math.max(8, x(own)))} cy={10} r={7} />}
-      {ticks.map((t, k) => (
-        <text key={t} className="ch-range-tick" x={x(t)} y={38} textAnchor={anchor(k)}>
+      </span>
+      <span className="ch-range-track" />
+      <span className="ch-range-mid" style={bandOn(x(f.p25), x(f.p75))} />
+      {ask && <span className="ch-range-ask" style={bandOn(x(ask.from), x(ask.to))} />}
+      <span className="ch-range-med" style={{ left: `${x(f.median)}%` }} />
+      {you && <YouMark {...you} />}
+      {axis.ticks.map((t, k) => (
+        <span key={t} className="ch-range-tick" data-end={k === 0 ? "start" : k === axis.ticks.length - 1 ? "end" : undefined} style={{ left: `${x(t)}%` }}>
           {shortMoney(t)}
-        </text>
+        </span>
       ))}
-    </svg>
+    </div>
   );
 }
+
+/** The member's own rate on a range: a dot where it sits, or an arrow at the end it lies past. */
+export const YouMark = ({ at, off }: Place) => (
+  <span className="ch-you" data-off={off ?? undefined} style={{ left: `clamp(9px, ${at}%, 100% - 9px)` }}>
+    {off && (
+      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
+        <path d={off === "high" ? "M3.5 1.5 7 5 3.5 8.5" : "M6.5 1.5 3 5 6.5 8.5"} fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    )}
+  </span>
+);
 
 /** The other way of charging, in one row. */
 function OtherRow({ f, kind, rangeAt, limited }: { f: Figure; kind: RateKind; rangeAt: number; /** Free: the range is Pro's whatever the count, and the note under the figure says so. */ limited: boolean }) {

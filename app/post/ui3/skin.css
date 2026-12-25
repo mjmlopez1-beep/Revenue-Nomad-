@@ -505,7 +505,7 @@ html[data-skin="merlin"] .st-tile { background: #ecefed; box-shadow: none; }
 html[data-skin="merlin"] .svc-letter { color: #0b1d18; }
 
 /* Credits: earned bars are data, not an action, so not lime: leaf (the supporting token for earned marks); spent stays evergreen. */
-html[data-skin="merlin"] :is(.cnu-be, .cnu-key-e) { background: #4e7f3f; border-color: #4e7f3f; }
+html[data-skin="merlin"] :is(.cnu-be, .cnu-key-e, .cnu-kbar-e) { background: #4e7f3f; border-color: #4e7f3f; }
 
 /* The record's "+1" earn mark: the earn wash (globals.css --earn-wash), evergreen words. */
 html[data-skin="merlin"] .co-earn { background: color-mix(in srgb, #c9f24d 30%, #ffffff); color: #0b1d18; }
@@ -599,9 +599,7 @@ html[data-skin="merlin"] :is(.as-pick.on, .as-fn.on, .as-ai-app.on),
 html[data-skin="merlin"] .ui3 :is(.m-fchip[aria-pressed="true"], .w3 .cm3-chips .m-chip[aria-pressed="true"], .w3-pr-doc .p2-filter[aria-pressed="true"], .w3 .pl-ph-stages button[aria-pressed="true"]) { background: var(--m-garden); border-color: var(--m-garden); color: #fbf9f4; }
 html[data-skin="merlin"] .c2-drop[data-over="true"] { border-color: var(--m-garden); }
 /* the member's own mark on a chart ("you") */
-html[data-skin="merlin"] .ch-range-you { fill: var(--m-garden); }
-html[data-skin="merlin"] :is(.ch-keymark-you, .rt-medline-you) { background: var(--m-garden); }
-html[data-skin="merlin"] :is(.ch-range-mid) { fill: #93ab9f; }
+html[data-skin="merlin"] :is(.ch-keymark-you, .ch-you) { background: var(--m-garden); }
 html[data-skin="merlin"] :is(.ch-keymark-mid) { background: #93ab9f; }
 /* the journey's next step: the garden's light wash, not a lime one */
 html[data-skin="merlin"] .ui3 .jr-step.now { background: color-mix(in srgb, var(--m-leaf-wash) 60%, var(--m-panel)); }

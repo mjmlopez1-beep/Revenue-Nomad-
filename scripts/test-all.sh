@@ -27,6 +27,7 @@ set -u
 cd "$(dirname "$0")/.."
 PORT="${PORT:-4600}"
 MOCK_BASE="${MOCK_BASE:-$((PORT + 50))}"
+export -n PORT MOCK_BASE # each suite below is told its own port
 # Ultra, the proposal builder and Contracts are off by default in code (lib/soon.ts, owner decisions 2026-12-12
 # and 2026-12-15). The suites keep testing them as built, so they run with all three on unless the caller sets
 # them: set to empty (RN_ULTRA= RN_PROPOSALS= RN_CONTRACTS_OPEN=) they are off, as production runs
@@ -65,9 +66,10 @@ skipped() {
   printf '%s\n' "${SKIP_SUITES:-}" | awk -F'|' -v n="$1" '$1 == n { sub(/^[^|]*\|/, ""); print; exit }'
 }
 
-# run <name> <command...>: run one suite, print its last line and any failed checks.
+# run <name> <command...>: run one suite, print its last line and any failed checks. A suite that draws at random says its seed
+# (scripts/dice.mjs seedOf): it is put beside the result, so a failure can be run again as it was.
 run() {
-  local name=$1 kind=${KIND:-run} why t s rc=0 status=ok note="" left
+  local name=$1 kind=${KIND:-run} why t s rc=0 status=ok note="" left seed
   shift
   why=$(skipped "$name")
   if [ -n "$why" ]; then
@@ -86,13 +88,14 @@ run() {
   if [ "$rc" -eq 0 ] && [ -n "${CI:-}" ]; then
     left=$(node scripts/ci-skips.mjs check "$name" "$TMP/$name.out") || { rc=1; note="left checks out"; printf '\n%s\n' "$left" >> "$TMP/$name.out"; }
   fi
+  seed=$(sed -nE 's/^seed ([A-Z_]+=-?[0-9]+)$/ (\1)/p' "$TMP/$name.out" | tr -d '\n')
   if [ "$rc" -eq 0 ]; then
-    printf 'ok      %-12s %s\n' "$name" "$(tail -n 1 "$TMP/$name.out")"
+    printf 'ok      %-12s %s\n' "$name" "$(tail -n 1 "$TMP/$name.out")$seed"
   else
     fails=$((fails + 1))
     status=failed
     if [ -n "${SUITE_TIMEOUT:-}" ] && [ "$rc" -eq 124 ]; then note="timed out after ${SUITE_TIMEOUT}s"; fi
-    printf 'FAILED  %-12s %s\n' "$name" "$(tail -n 1 "$TMP/$name.out")${note:+ ($note)}"
+    printf 'FAILED  %-12s %s\n' "$name" "$(tail -n 1 "$TMP/$name.out")$seed${note:+ ($note)}"
     # Each failed check's own line, indented or not, and the line under it that says what it got.
     awk '/^ *(FAIL|✗|not ok)/ { print; got = 1; next } got && /^ {6}/ { print } { got = 0 }' "$TMP/$name.out" | cut -c1-600 | head -n 60
   fi
@@ -226,7 +229,10 @@ run onboard-unified npx tsx scripts/test-onboard-unified.mts
 # Your market's numbers carry through (scripts/test-market-numbers.mts, owner retest Dec 21, 2026): each number is the count of the list its Show all opens (every row and reason, the set in the address), Match most of your ideal client is Companies' own count, one list of today's moves on Home, Needs you today and Crystal Ball, late counts equal the cards that say late, no zeros while loading, compact counts round to the nearest, one order for N of M, no read adds to the pipeline, and nothing to show is no section on Home (source checks, then Chromium on a build at 390, 1440, 1920 and 2300: no empty card, the rows close up). Made-up data.
 run market-numbers env MKT_PORT="$PORT" npx tsx scripts/test-market-numbers.mts
 # The pages connect (scripts/test-connected.mts, owner's experience audit Dec 22, 2026): one made-up company walked through every stage, and every page says the same: one status, one way in, one next step, copying marks nothing sent, an intro ask is its own state with a nudge day, an answer, a reply and a meeting are bell lines on the member's own screen only, a win leaves targets and warm paths, counts are their lists, every late deal gets a draft, Back closes the last thing opened, a failed pipeline read is said (in process, then Chromium on a build at 390 and 1280).
-run connected env CONNECTED_PORT="$PORT" npx tsx scripts/test-connected.mts
+# In three parts, each check in one of them (PARTS in the file): the rules with one browser's two members, the pages at 1280, and at 390.
+run connected env CONNECTED_PORT="$PORT" CONNECTED_PART=1/3 npx tsx scripts/test-connected.mts
+run connected-2 env CONNECTED_PORT="$PORT" CONNECTED_PART=2/3 npx tsx scripts/test-connected.mts
+run connected-3 env CONNECTED_PORT="$PORT" CONNECTED_PART=3/3 npx tsx scripts/test-connected.mts
 # The joined build (scripts/test-joined.mts, owner Dec 22, 2026): seven journeys at 390 and 1280 on made-up members, from set-up to the first note, a morning in month three, one company across every page, a reply to won, earn and spend, Free, and back after 30 days, each checking the connection rules it meets.
 run joined env JOINED_PORT="$PORT" npx tsx scripts/test-joined.mts
 # The first screen after an email's button (scripts/test-landing.mts, lib/landing.ts, RN_LANDING): the invite's join page and the inviter's card after set-up, the claim emails' line counted again, a claim straight into the usual set-up with the seat in it (one, several, or one an admin checks) and on to Home, a referred lead's join page and company, what a connection by invite never opens, nothing more told to whoever holds a forwarded link, off by default, and the lead part behind its own switch (RN_LANDING_LEAD), as it was without it. In process, then at 390 and 1280.
@@ -263,6 +269,10 @@ run first-three npx tsx scripts/test-first-three.mts
 run company-record npx tsx scripts/test-company-record.mts
 # Home, the daily loop (scripts/test-home-loop.mts, owner 2026-12-21, the approved mockup): one server-built list for the day; every count is its list's length; add to targets, Undo, Not now, act and hide each move the company to the right place; opening a draft never marks a note sent; money only as typed; empty sections absent; loading shows no zeros; Free's answer names no locked company; the meeting question never with a calendar connected; a member a year in; Crystal Ball's order is Home's. In process, then Chromium at 390, 820, 1280 and 1800 on a server of its own, a made-up world (scripts/homeLoopWorld.mts).
 run home-loop env HOME_LOOP_PORT="$PORT" npx tsx scripts/test-home-loop.mts
+# Your first reply (scripts/test-first-reply.mts, owner 2026-12-24, the approved pictures): a pick needs a real signal and a real way in; follow up on the deal's own day, the one Pipeline and the morning email say; Merlin sees the reply or asks; every answer with its Undo; the last days; three emails free, once each, only the plan's own, only in the trial, safe against two taps; three hundred made-up trials of two weeks; RN_FIRST_REPLY off leaves Home as it was. In process.
+run first-reply npx tsx scripts/test-first-reply.mts
+# Its page (scripts/test-first-reply-page.mts): every state on a phone and a computer, one lime button, nothing cut or said twice, the note first on its sheet, a free email at a company that was locked, and every answer with its Undo. Chromium at 390 and 1280 on a server of its own, a made-up world (scripts/firstReplyWorld.mts).
+run first-reply-page env FIRST_REPLY_PORT="$PORT" npx tsx scripts/test-first-reply-page.mts
 # The day turns over at the member's own midnight (scripts/test-local-day.mts, owner 2026-12-23): companies added at 9am, 8pm and 11:59pm keep their places until then, the next morning brings the next three, and Home, Crystal Ball, todays_moves, Today and the morning email agree, in Eastern, Sydney, both daylight saving nights and with no zone known; the zone is kept, checked, private and gone with the account. In process, on its own clock.
 run local-day npx tsx scripts/test-local-day.mts
 # The persona walk's findings fixed at the root (scripts/test-persona-fixes.mts): onboarding's hiring count and Crystal Ball's
@@ -413,6 +423,7 @@ run leaders-names env LEADERS_PORT="$PORT" npx tsx scripts/test-leaders-names.mt
 run leader-honest env HONEST_PORT="$PORT" npx tsx scripts/test-leader-honest.mts
 # Only people are people who decide (live audit, Dec 2026): made-up pages in many shapes (a homepage, product, pricing, customer or blog page makes nobody; a team page gives each person with their own one title), records an older reader left moved aside and never deleted, who decides on a fractional hire, a title naming another company, "their first" role, another company's job boards, "(opens in new tab)" in a name, find_clients led by the ideal client. Made-up data, no network.
 run not-people npx tsx scripts/test-not-people.mts
+run truth npx tsx scripts/test-truth.mts
 # Who decides when it is the COO: up to 200 people for every function, above that or with no size RevOps and Operations only,
 # the same on every page, path, tool and email (lib/decidesTitle.ts cooDecides).
 run coo npx tsx scripts/test-coo.mts
@@ -568,6 +579,8 @@ run propfix npx tsx scripts/test-propfix.mts
 run proposals3 npx tsx scripts/test-proposals3.mts
 # A template from a proposal that already won (RN_P3_TEMPLATES, lib/proposals/reader, lib/proposals/p3/fromFile.ts, scripts/test-p3-template.mts): on files made there, the old client's names, people, prices and dates are in none of the words kept, a name put back is checked against the old client's, nothing is kept until "Who was this for?" is answered, stories become private drafts, a page started from it holds the next client's name and can't be shared with a blank left, an unfinished upload goes after 7 days and with a closed account, files made to do harm are refused in plain words, and with the switch off every answer is as it was.
 run p3-template npx tsx scripts/test-p3-template.mts
+# The second look at a won proposal (RN_P3_SECOND, lib/proposals/reader/second.ts, lib/proposals/p3/secondRead.ts, secondLook.ts, scripts/test-p3-second.mts): each line once and numbered, with no old name, address or phone in it; a good answer takes the private lines out, gives the member's own back and blanks only words; answers with wrong numbers, words that don't stand in the line or a sentence made up change nothing, a name never comes back, a clause never goes, and a proposal that gives orders is only a proposal; what the request holds and how a long one goes in pieces; the switch off, no key, no yes and a no, all the rules' own answer with nothing sent; cut short, refused, slow, down, half there, closed meanwhile; none left for one member, for everyone and past the hidden cost cap; nothing kept but numbers, and the owner's line. In process, with a pretend Anthropic.
+run p3-second npx tsx scripts/test-p3-second.mts
 # Deal desk (lib/close/desk.ts, lib/workflows/desk.ts, deskSteps.ts, app/sign/Client3.tsx, app/post/proposals3/editor/Activity.tsx): beacons on the new Proposals' client page counted only for the client's link and browsers, under the page's own block ids and names, the member's own visits refused and ids the page doesn't have dropped; someone new told apart and never named; the member's Activity panel and the list row's line in words (no scores or percentages); the client's raw responses carrying no activity; each workflow trigger once per proposal at its own threshold (pricing twice, opened three times, someone new, an add-on unticked, not opened in 3 days, the accept form left 24 hours); nudges as drafts in Messages pointed at the event, never sent, none to someone new; nothing after acceptance and no automatic reminder email to a client of the new Proposals; the success stories email after a sales call (ready cases only, unnamed stays unnamed, an empty bank writes nothing, an accepted deal or a client's call stops it); the five Deal desk templates and the builders. In process, on a made-up seed, email to a fake endpoint.
 run dealdesk npx tsx scripts/test-dealdesk.mts
 # Evidence Bank on the server (lib/evidence, lib/mcp/evidence.ts save_evidence_case): fit tags, drafts from a seat, the client hidden by default, Close only, case studies from the member's agent marked for review, the coverage count moving from 0 to 1 of 10 on a save. In process, on a made-up seed.
@@ -1018,6 +1031,11 @@ run steps npx tsx scripts/test-steps.mts
 # may be shown, out at once with the switch off; visits, the Product page and a problem worked out by hand; mark fixed; admins only;
 # Postgres away. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run admin-steps npx tsx scripts/test-admin-steps.mts
+# Companies looking at fractionals (scripts/test-visitors.mts, lib/visitors, RN_VISITORS): off by default, the address never kept or said,
+# who is never looked up, no name on one source's word, a member's own client theirs alone, 3 others before anyone hears of a company and
+# 10 members at most, Wrong company and the owner's say, the scorecard, the screens, Off at once, closing, 60 days.
+# Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run visitors npx tsx scripts/test-visitors.mts
 # Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
 # killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
 # 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the

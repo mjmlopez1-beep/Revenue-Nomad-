@@ -239,23 +239,18 @@ export function ActivityPanel({ kind, id, version, onOpen, quiet }: { kind: "pro
               {v.stats.readers ? "No reading time on file." : `Nothing read yet. Merlin shows each ${v.kind === "document" ? "page" : "section"} here once they open it.`}
             </p>
           ) : (
-            <div className="ac-bars">
-              {v.sections.map((x) => {
-                const share = x.ms / max;
-                return (
-                  <div key={x.id} className="ac-bar-row" data-top={x.top}>
-                    <span className="ac-bar-l">{x.top ? <strong>{x.label}</strong> : x.label}</span>
-                    <span className="ac-bar" aria-hidden>
-                      <span style={{ width: `${Math.max(x.ms ? 3 : 0, Math.round(share * 100))}%`, opacity: x.top ? 1 : 0.3 + 0.35 * share }} />
-                    </span>
-                    <span className="ac-bar-v">
-                      <span className="ac-long">{x.ms ? minWords(x.ms) : "not read"}</span>
-                      <span className="ac-short">{x.ms ? minShort(x.ms) : "0"}</span>
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
+            <ul className="ac-bars">
+              {/* The length alone says how long. One green for the longest read, one for the rest. */}
+              {v.sections.map((x) => (
+                <li key={x.id} className="ac-bar-row" data-top={x.top}>
+                  <span className="ac-bar-l">{x.top ? <strong>{x.label}</strong> : x.label}</span>
+                  <span className="ac-bar" aria-hidden>
+                    {x.ms > 0 && <span style={{ width: `${((x.ms / max) * 100).toFixed(1)}%` }} />}
+                  </span>
+                  <span className="ac-bar-v">{x.ms ? minWords(x.ms) : "not read"}</span>
+                </li>
+              ))}
+            </ul>
           )}
           {(v.options.length > 0 || v.addons.some((a) => a.on)) && (
             <div className="ac-opts">

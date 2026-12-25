@@ -26,6 +26,7 @@ import type { State } from "./table";
 import { planOf } from "./plan";
 import { laneCounts, type AfterTrialLane } from "./afterTrial";
 import { aiUsageTotals, type AiUsageTotals } from "./proposals/aiUsage";
+import { readSpent } from "./proposals/p3/secondReads";
 import { outcomeStats, reached as reachedStage, type OutcomeStats, type PipelineLog, type Via } from "./pipeline";
 import { DETECTED_REPLY } from "./results";
 import { LEAVING_CLASS, isLeavingReason, type LeavingReason } from "./leaving";
@@ -97,7 +98,7 @@ export interface HealthStats {
    */
   outcomes: OutcomeRow[] | null;
   /** Claude on Merlin's server this UTC month (lib/proposals/aiUsage.ts aiUsageTotals): calls, tokens, estimated cost, packs, members past 50/90/100%. Admin only. */
-  ai: AiUsageTotals;
+  ai: AiUsageTotals & { reads?: { spent: string; each: string } };
   insights: { working: Insight[]; notWorking: Insight[]; waiting: string[] };
   /** Retention signals (retentionSignals): each one's value now against its target, or "Not tracked yet". Counts only. */
   retention?: RetentionSignals;
@@ -359,7 +360,7 @@ function* healthSteps(o: HealthInput): Generator<void, HealthStats, void> {
     sentLinks: sentHealth(s.sentLinks),
     plans: { billing: o.billing, trialsEnded, trialsPaid, paidNow, beta: betaCounts(s), lanes: laneCounts(s, nowMs, o.isMember) },
     outcomes: [...outcomeRows(outcomeStats(s, nowMs)), ...sendRows(s, nowMs)],
-    ai: aiUsageTotals(s, nowMs),
+    ai: { ...aiUsageTotals(s, nowMs), ...readSpent(s, nowMs) },
     insights: { working: [], notWorking: [], waiting: [] },
     retention: { signals: [], leftGood: { n: 0, of: 0 }, closedNoReason: 0 },
   };

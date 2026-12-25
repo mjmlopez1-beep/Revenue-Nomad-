@@ -116,13 +116,55 @@ export const moneyRange = (a: number, b: number) => (a === b ? money(a) : `${mon
 /** "3 of the 5 people it needs" for a figure below its floor. */
 export const fewWords = (f: Extract<Figure, { state: "few" }>) => `${f.n} of the ${f.min} people it needs`;
 
-/** The range picture's axis: a little room either side of the middle half, the member's own rate and Merlin's range, on round numbers. */
-export function axisOf(f: Extract<Figure, { state: "range" }>, own: number | null, kind: RateKind, ask?: { from: number; to: number } | null): { min: number; max: number; ticks: number[] } {
-  const lo = Math.min(f.p25, own ?? f.p25, ask?.from ?? f.p25);
-  const hi = Math.max(f.p75, own ?? f.p75, ask?.to ?? f.p75);
+/** What a picture of a range runs from and to, and the round numbers under it. */
+export interface RangeAxis {
+  min: number;
+  max: number;
+  ticks: number[];
+}
+/** The range keeps at least this much of the picture, however far out the member's own rate is. */
+const RANGE_SHARE = 0.2;
+
+/**
+ * The range picture's axis: a little room either side of the middle half and Merlin's range, on round numbers. It widens for the
+ * member's own rate while the range stays readable. A rate further out than that is pinned at the edge (placeOn), so one
+ * amount never squashes what everyone else was paid into a sliver.
+ */
+export function axisOf(f: Extract<Figure, { state: "range" }>, own: number | null, kind: RateKind, ask?: { from: number; to: number } | null): RangeAxis {
+  const lo = Math.min(f.p25, ask?.from ?? f.p25);
+  const hi = Math.max(f.p75, ask?.to ?? f.p75);
+  const tight = axisFor(lo, hi, kind);
+  if (own === null || (own >= tight.min && own <= tight.max)) return tight;
+  const wide = axisFor(Math.min(lo, own), Math.max(hi, own), kind);
+  return (hi - lo) / (wide.max - wide.min) >= RANGE_SHARE ? wide : tight;
+}
+/** The small bars in Your rates: the same picture, or half to one and a half times the median where that is all there is. */
+export const smallAxis = (f: Exclude<Figure, { state: "few" }>, kind: RateKind): RangeAxis => (f.state === "range" ? axisOf(f, null, kind) : { min: f.median * 0.5, max: f.median * 1.5, ticks: [] });
+
+/** Where an amount sits, in percent of the picture. Past an end it is pinned there, and `off` says which way it lies. */
+export interface Place {
+  at: number;
+  off: "low" | "high" | null;
+}
+export function placeOn(v: number, a: RangeAxis): Place {
+  const at = ((v - a.min) / (a.max - a.min || 1)) * 100;
+  return at < 0 ? { at: 0, off: "low" } : at > 100 ? { at: 100, off: "high" } : { at: Math.round(at * 10) / 10, off: null };
+}
+
+/**
+ * A band between two places (percent). It is never thinner than 6px (charge.css), and a band that thin is centred on what it
+ * covers: when everyone was paid the same, it sits over the median instead of hanging off to its right.
+ */
+export function bandOn(from: number, to: number): { left: string; width: string } {
+  const w = Math.max(0, Math.round((to - from) * 10) / 10);
+  return { left: `calc(${from}% - max(0px, 3px - ${w / 2}%))`, width: `${w}%` };
+}
+
+function axisFor(lo: number, hi: number, kind: RateKind): RangeAxis {
   const pad = Math.max((hi - lo) * 0.6, kind === "hourly" ? 20 : 1000);
-  const rawStep = (hi - lo + 2 * pad) / 5;
-  const steps = kind === "hourly" ? [5, 10, 20, 25, 50, 100, 200, 250, 500] : [250, 500, 1000, 2000, 2500, 5000, 10_000, 20_000, 25_000, 50_000];
+  // Four steps or so: at most six numbers under the picture, which fit a phone.
+  const rawStep = (hi - lo + 2 * pad) / 4;
+  const steps = kind === "hourly" ? [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000] : [250, 500, 1000, 2000, 2500, 5000, 10_000, 20_000, 25_000, 50_000, 100_000];
   const step = steps.find((s) => s >= rawStep) ?? steps[steps.length - 1];
   const min = Math.max(0, Math.floor((lo - pad) / step) * step);
   const max = Math.ceil((hi + pad) / step) * step;

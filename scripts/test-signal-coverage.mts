@@ -68,7 +68,8 @@ members.push({ id: "mem_nofn_1", name: "Nan Nofunction Example", email: "nofn1@e
 members.push({ id: "mem_noicp_1", name: "Ivy Noicp Example", email: "noicp1@example.com", title: "Fractional VP Sales", token: "tok-sigcov-noicp", fn: "Sales" });
 
 const seed = {
-  builtAt: iso(t0 - 300 * DAY),
+  // Long before any window, and within the 180 days a posting reads as open (lib/openings.ts).
+  builtAt: iso(t0 - 150 * DAY),
   members: members.map(({ fn: _fn, ...m }) => m),
   companies: [
     co("c_sa", "Aldermoor Software"),

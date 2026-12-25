@@ -238,7 +238,7 @@ async function inProcess() {
   // A member is named to others by first name and last initial until they choose the directory (lib/memberName.ts, profile item 1, 2026-11-24).
   check("Ashley Read and a member's own Dear Halvorsen are still on their seats (named, free: fellow fractionals)", named(holderOf("Readwell Systems"), "Ashley Read") && named(holderOf("Halvorsen Partners Co"), "Dear H."), cells);
   const names = coOf("Readwell Systems").people.map((p) => p.cells.name?.s).sort();
-  check("a person named Meet Our Team has no name on view; Jordan Read keeps theirs", !json.includes("Meet Our Team") && names.join() === "empty,locked", cells);
+  check("a person named Meet Our Team is not on the record at all; Jordan Read keeps theirs", !json.includes("Meet Our Team") && names.join() === "locked", cells);
   const sal = "tok-sal-qafix";
   const lock = coOf("Lockwood Freight").id;
   await t.perform(sal, { type: "unlock", entity: "company", id: lock, field: "identity" }, "https://post.example.com");

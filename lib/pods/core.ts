@@ -122,6 +122,12 @@ export const LEVEL_RANK: Record<PodLevel, number> = { inside: 0, worked: 1, know
 export type PathLabel = "Inside" | "1 step" | "2 steps" | "No path yet";
 export const pathLabel = (l: PodLevel): PathLabel => (l === "inside" ? "Inside" : l === "worked" || l === "knows" ? "1 step" : l === "two" ? "2 steps" : "No path yet");
 export const WARMEST = "Warmest";
+/** A pod-mate's closest path into a company, in words. */
+export const LEVEL_SAY: Record<PodLevel, string> = { inside: "Inside now", worked: "Worked there", knows: "Knows someone inside", two: "2 steps away", none: "No path yet" };
+/** The room beside the company for a pod-mate's name and words on one line, on a phone (px). Past it they take two lines. */
+export const CLOSEST_ROOM = 200;
+/** About how wide a name (16px bold) and its words (14px) run on one line. */
+export const closestLine = (first: string, l: PodLevel): number => first.length * 9 + 5 + LEVEL_SAY[l].length * 7.2;
 /** Who's closest: the columns, farthest first. */
 export const CLOSEST_COLUMNS: { level: Exclude<PodLevel, "none">; label: string }[] = [
   { level: "two", label: "2 steps" },

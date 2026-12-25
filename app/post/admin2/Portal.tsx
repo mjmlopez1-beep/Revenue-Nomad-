@@ -19,7 +19,7 @@
  * app/post/Admin.tsx and passed in as slots, each placed in its tab's grid. Anything that spends credits, sends email or
  * closes an account asks in the page first, saying exactly what it will do.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { AdminStats } from "@/lib/tableTypes";
 import type { AttentionKind, MemberDetail, PortalReport, PortalWindow, WeekRow } from "@/lib/adminPortal";
 import { SOON_KEYS, SOON_PAGE } from "@/lib/soon";
@@ -204,25 +204,56 @@ function Ranked({ items, empty }: { items: { field: string; n: number }[]; empty
   );
 }
 
-/** Weekly bars: one value, or two side by side (earned and spent). */
-function WeekBars({ weeks, value, second, label }: { weeks: WeekRow[]; value: (w: WeekRow) => number; second?: (w: WeekRow) => number; label: string }) {
+/**
+ * Weekly bars: one value, or two side by side (earned and spent). A tap, a drag or the arrow keys pick a week, and the line under
+ * the bars says its numbers: the latest until then. A week with none has a gray line and no bar.
+ */
+function WeekBars({ weeks, value, second, label, say }: { weeks: WeekRow[]; value: (w: WeekRow) => number; second?: (w: WeekRow) => number; label: string; say: (w: WeekRow) => string }) {
+  const [pick, setPick] = useState<string | null>(null);
   const max = Math.max(1, ...weeks.map(value), ...(second ? weeks.map(second) : [0]));
+  const picked = weeks.findIndex((w) => w.week === pick);
+  const at = picked < 0 ? weeks.length - 1 : picked;
+  const near = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const w = weeks[Math.min(weeks.length - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * weeks.length)))];
+    if (w) setPick(w.week);
+  };
+  const bar = (n: number, two = "") => <span className={`ap-bar${two}${n ? "" : " none"}`} style={{ height: `${(n / max) * 100}%` }} />;
+  const now = weeks[at];
   return (
     <>
-      <div className="ap-bars" role="img" aria-label={`${label}: ${weeks.map((w) => `${shortDay(w.week)} ${value(w)}${second ? ` and ${second(w)}` : ""}`).join(", ")}`}>
-        {weeks.map((w) => (
-          <div key={w.week} className="ap-barcol">
-            <span className="ap-bar" style={{ height: `${Math.round((value(w) / max) * 100)}%` }} />
-            {second ? <span className="ap-bar two" style={{ height: `${Math.round((second(w) / max) * 100)}%` }} /> : null}
+      <div
+        className="ap-bars"
+        role="slider"
+        tabIndex={0}
+        aria-label={label}
+        aria-valuemin={1}
+        aria-valuemax={Math.max(1, weeks.length)}
+        aria-valuenow={at + 1}
+        aria-valuetext={now ? `Week of ${shortDay(now.week)}: ${say(now)}` : undefined}
+        onPointerDown={near}
+        onPointerMove={near}
+        onKeyDown={(e) => {
+          const to = { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, Home: 0, End: weeks.length - 1 }[e.key];
+          if (to === undefined) return;
+          e.preventDefault();
+          setPick(weeks[Math.min(weeks.length - 1, Math.max(0, to))]?.week ?? null);
+        }}
+      >
+        {weeks.map((w, i) => (
+          <div key={w.week} className={`ap-barcol${i === picked ? " on" : ""}`}>
+            {bar(value(w))}
+            {second ? bar(second(w), " two") : null}
           </div>
         ))}
       </div>
-      {weeks.length ? (
+      {weeks.length > 1 ? (
         <div className="ap-axis">
           <span>{shortDay(weeks[0].week)}</span>
           <span>{shortDay(weeks[weeks.length - 1].week)}</span>
         </div>
       ) : null}
+      {now ? <p className="ap-pick">{`Week of ${shortDay(now.week)}: ${say(now)}`}</p> : null}
     </>
   );
 }
@@ -497,7 +528,7 @@ function Growth({ r, a, slots }: { r: PortalReport; a: Admin; slots: Slots }) {
         <Seg value={span} options={[{ key: "w4", label: "4 weeks" }, { key: "w12", label: "12 weeks" }, { key: "all", label: "All time" }]} onPick={setSpan} label="Weeks shown" />
       </div>
       <Card title={moved ? "Members advancing a real opportunity" : "No deal has moved in these weeks"} line={moved ? "Each week. The number to grow." : undefined} data="trend-north">
-        {moved ? <WeekBars weeks={weeks} value={(w) => w.advancing} label="Members advancing each week" /> : null}
+        {moved ? <WeekBars weeks={weeks} value={(w) => w.advancing} label="Members advancing each week" say={(w) => `${n0(w.advancing)} ${w.advancing === 1 ? "member" : "members"}`} /> : null}
       </Card>
       <Card title="The funnel, week by week" line="The last number is this week." data="trend-funnel">
         {(
@@ -511,7 +542,7 @@ function Growth({ r, a, slots }: { r: PortalReport; a: Admin; slots: Slots }) {
             <span className="ap-spark-l">{label}</span>
             <span className="ap-spark-bars" aria-hidden="true">
               {weeks.map((w) => (
-                <span key={w.week} style={{ height: `${Math.round((f(w) / Math.max(1, ...weeks.map(f))) * 100)}%` }} />
+                <span key={w.week} className={f(w) ? "" : "none"} style={{ height: `${(f(w) / Math.max(1, ...weeks.map(f))) * 100}%` }} />
               ))}
             </span>
             <b className="ap-spark-n">+{n0(last ? f(last) : 0)}</b>
@@ -521,7 +552,7 @@ function Growth({ r, a, slots }: { r: PortalReport; a: Admin; slots: Slots }) {
       <Card title={credits ? "Credits earned and spent" : "No credits moved in these weeks"} line={credits ? "Earned should stay ahead of spent." : undefined} data="trend-credits">
         {credits ? (
           <>
-            <WeekBars weeks={weeks} value={(w) => w.earned} second={(w) => w.spent} label="Credits earned and spent each week" />
+            <WeekBars weeks={weeks} value={(w) => w.earned} second={(w) => w.spent} label="Credits earned and spent each week" say={(w) => `${n0(w.earned)} earned, ${n0(w.spent)} spent`} />
             <div className="ap-legend">
               <span>
                 <i className="ap-sw" /> Earned
@@ -1224,9 +1255,10 @@ function SystemHealth({ a, up }: { a: Admin; up: boolean }) {
         </Card>
       ) : null}
       {ai ? (
-        <Card title="Drafting this month" line={`Estimated cost $${(ai.micros / 1_000_000).toFixed(2)}.`} data="ai">
+        <Card title="Drafting this month" line={`Estimated cost $${(ai.micros / 1_000_000).toFixed(2)}.`} how={ai.reads ? `One proposal, on average: ${ai.reads.each}` : undefined} data="ai">
           <Rows
             items={[
+              ...(ai.reads ? ([["Proposal reading", ai.reads.spent]] as [string, string][]) : []),
               ["Drafting calls", n0(ai.calls)],
               ["Tokens in", n0(ai.inTok)],
               ["Tokens out", n0(ai.outTok)],

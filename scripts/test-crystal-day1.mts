@@ -31,8 +31,9 @@ const seat = (id: string, companyId: string, fields: Record<string, string>, add
 const SW = "Software Development";
 const ROLE_COS = ["c_ra", "c_rb", "c_rc", "c_rd", "c_re", "c_rf"];
 const seed = {
-  // Built long ago: every seat and role here came in well before the last 30 days (nothing is "new" on the calendar).
-  builtAt: iso(t0 - 300 * DAY),
+  // Built two months ago: every seat and role here came in well before the last 30 days (nothing is "new" on the calendar), and
+  // the roles, dated from here, are inside the 180 days a posting counts as hiring now.
+  builtAt: iso(t0 - 60 * DAY),
   members: [
     { id: "mem_new", name: "Nia Newcomer", email: "nia.new@example.com", title: "Fractional VP Sales", token: "tok-cbday1-new" },
     { id: "mem_free", name: "Fay Freeman", email: "fay.free@example.com", title: "Fractional VP Sales", token: "tok-cbday1-free" },

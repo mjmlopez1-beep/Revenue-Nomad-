@@ -160,6 +160,8 @@ export async function closeAccount(
   });
   // The steps recorded about them go at once, weekly totals too (lib/steps/store.ts), not after the 30 days.
   await (await import("./steps/store")).wipeStepsSoon(out.id);
+  // Their websites on Merlin and what companies looked at there (lib/visitors/store.ts).
+  await (await import("./visitors/store")).wipeVisitorsSoon(out.id);
   // Counts only, never a name.
   if (out.by === "admin") console.log(`account closed by an admin; companies removed with it: ${out.removed}`);
   // A paid plan stops renewing (Stripe: cancel at the period's end). Best effort: the closure stands either way.
