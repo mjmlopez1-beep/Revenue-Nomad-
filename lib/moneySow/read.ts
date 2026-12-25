@@ -129,7 +129,7 @@ export async function readSow(token: string | null, file: SowFile, o: { agree?: 
   const own = ownNames(s, me);
   try {
     f = await inTurn(() => wordsOf(file));
-    rules = build({ f, own, today });
+    rules = build({ f, own, today, fileName: file.name });
     if (!rules.ok) throw new No(rules.code);
   } catch (e) {
     if (e instanceof No) return refused(e);
@@ -158,7 +158,7 @@ export async function readSow(token: string | null, file: SowFile, o: { agree?: 
       got = await readWithAnthropic(f.text);
       back = !got;
       const claims = got && check(f, got.reading, today);
-      const two = claims && build({ f, own, today, claims });
+      const two = claims && build({ f, own, today, claims, fileName: file.name });
       if (two?.ok) built = two;
       // What this reading took, in numbers, for Health's cost line (admin): nothing of the file, the client or the member.
       if (got && claims && built.ok) run = { letters: f.text.length, secs: got.secs, stated: built.draft.rows.length, asked: asksLeft(built.draft as SowDraft), refused: refusedOf(got.reading, claims) };
