@@ -199,7 +199,7 @@ function RenewedSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
 
 function PriceSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
   const { page } = useMo();
-  const live = x.terms.find((t) => !t.past) ?? x.terms[0];
+  const live = x.terms.find((t) => t.id === x.renewsTerm && !t.past) ?? x.terms.find((t) => !t.past) ?? x.terms[0];
   const [amount, setAmount] = useState("");
   const [from, setFrom] = useState(x.renewsFrom.day.slice(0, 7) > page.today.slice(0, 7) ? x.renewsFrom.day.slice(0, 7) : nextMonths(page.today, 2)[1]);
   const op: MoneyOp = { op: "newPrice", client: x.id, amount, from, ...(live ? { term: live.id } : {}) };
@@ -309,8 +309,9 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
       : off
         ? [...again, leave, renewed, price]
         : [leave, renewed, price, ...pause, ...again];
-  // A finished agreement has details to fix too.
-  const fix = live.length ? live : x.terms.slice(-1);
+  // A finished agreement has details to fix too, also one that ran out beside smaller work that goes on.
+  const ran = x.terms.filter((t) => t.past && t.id === x.renewsTerm);
+  const fix = live.length || ran.length ? [...live, ...ran] : x.terms.slice(-1);
   const more: { t: string; go: () => void; off?: true }[] = [
     ...fix.map((t, i) => ({ t: fix.length > 1 ? `Fix agreement ${i + 1}` : "Fix a detail", go: () => (onClose(), go({ k: "terms", id: x.id, term: t.id })) })),
     { t: "Add another agreement", go: () => (onClose(), go({ k: "terms", id: x.id, term: null })) },

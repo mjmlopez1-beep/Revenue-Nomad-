@@ -383,7 +383,14 @@ function Table({ only, past }: { only?: ClientView[]; past?: boolean }) {
       </thead>
       <tbody>
         {shown.map((x) => (
-          <tr key={x.id} data-client={x.id}>
+          <tr
+            key={x.id}
+            data-client={x.id}
+            onClick={(e) => {
+              // The whole row opens the client, as it lights up; its own buttons do what they say.
+              if (!(e.target as Element).closest("button")) open(x);
+            }}
+          >
             <th scope="row">
               <button type="button" className="who" onClick={() => open(x)}>
                 <Logo f={x.face} s={26} />

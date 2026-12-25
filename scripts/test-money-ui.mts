@@ -345,7 +345,8 @@ class Walk {
   /** A client's own page, from Money. */
   async client(name: string) {
     const id = this.twin.who(name).id;
-    await this.p.locator(this.ph ? `.mo-cl[data-client="${id}"]` : `.mo-table tr[data-client="${id}"] .who`).first().click();
+    // On a computer the whole row opens the client: tapped on its Type, which is no button.
+    await this.p.locator(this.ph ? `.mo-cl[data-client="${id}"]` : `.mo-table tr[data-client="${id}"] td`).first().click();
     await this.p.waitForSelector(".mo-who");
   }
   /** "Something changed", and one of its big buttons. */

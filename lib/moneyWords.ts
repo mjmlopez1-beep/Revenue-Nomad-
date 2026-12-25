@@ -271,7 +271,7 @@ export const TILE = {
   now: (month: string, today: string): string => `Committed for ${monthWord(month, today)}`,
   renewals: (month: string, today: string): string => `Up for renewal by ${monthWord(month, today)}`,
   proposals: "Proposals out",
-  growth: "Growth from clients this year",
+  growth: "Client growth this year",
   /** Beside a number that is a month's pay. */
   month: "a month",
   /** Beside Proposals out: "a month", "once", "a month, and $15,000 once". */
