@@ -35,7 +35,7 @@ export interface ReadNames {
 }
 /** Short forms and grades any paper has: "Ref", "PS", "Type II", "Ad spend". Written like a name, and nobody's. */
 export const SHORTHAND = "Type (?:I{1,3}|[12])|Refs?|Ads?|P\\.?S|N\\.?B|FYI|TBD|TBC|ASAP|EOD";
-const SHORT_ONLY = new RegExp(`^(?:${SHORTHAND})\\.?$`, "u");
+const SHORT_ONLY = new RegExp(`^(?:${SHORTHAND})\\.?(?:\\s+I(?:['’]\\p{Ll}+)?)?$`, "u");
 /** "Cleo", "Carlo": letters like a CEO's, and a first name. */
 const LIKE_CEO = /^C\p{Ll}{2,3}o$/u;
 /** Can these words be someone's name at all? A role, a paper, a number or "the client" is no one's. */
@@ -891,7 +891,8 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   const unlisted = listed.size ? clientPeople.filter((w) => ![...w.forms.keys()].some((f) => toks(f).some((q) => listed.has(low(q.t))))) : [];
   // "Larkfield is free", "I make": pieces of a sentence. Whoever read the file wrote the name itself down.
   const spoken = (f: string) => !!read?.names?.length && ![...readClient, ...readPeople, ...readOthers].includes(f) && toks(f).slice(1).some((x) => /^\p{Ll}/u.test(x.t) && isWord(x.t) && !/^(?:of|and|the|for|de|von|van|der|la)$/.test(x.t));
-  const short = read ? clientPeople.filter((w) => [...w.forms.keys()].every((f) => SHORT_ONLY.test(f) || spoken(f))) : [];
+  // "Ads", "PS I'm": a short way of writing, whoever reads. Someone the file names in full is a person all the same.
+  const short = clientPeople.filter((w) => [...w.forms.keys()].every((f) => SHORT_ONLY.test(f) || (!!read && spoken(f))));
   for (const w of new Set([...unlisted, ...short])) clientPeople.splice(clientPeople.indexOf(w), 1);
   const lead = clientPeople.find(isReal);
   const contactWho = lead && (lead.told || lead.client > 0.5) ? lead : null;
@@ -930,6 +931,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     for (const h of hits(line, where.titled)) {
       const inner = h.toks.filter((x) => strong(kind(x.t))).map((x) => low(x.t));
       if (inner.every((x) => (mineWords.has(x) || (where.history && sentWords.has(x))) && !firmWords.has(x))) continue;
+      if (SHORT_ONLY.test(h.text)) continue;
       if (where.legal && lawful(line, h, inner)) continue;
       if (where.history && sure && inner.every((x) => (past.has(x) || mineWords.has(x)) && !firmWords.has(x))) continue;
       if (first && out.slice(0, first).some((o) => h.from < o.to && h.to > o.from)) continue;

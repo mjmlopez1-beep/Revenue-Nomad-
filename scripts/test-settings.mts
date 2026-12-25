@@ -244,7 +244,9 @@ async function main() {
   console.log("\nThe words");
   const flat = words.filter((w) => w !== "!" && !/\$\{bang\}/.test(w));
   check("no exclamation marks, no dashes as punctuation", words.length > 200 && !flat.some((w) => /!|—|–| - /.test(w)), flat.filter((w) => /!|—|–| - /.test(w)).slice(0, 4));
-  check("never Anthropic; Claude only as an app the member connects", !/Anthropic/.test(all) && words.filter((w) => /Claude/.test(w)).every((w) => /such as Claude|Claude, ChatGPT|Claude or another agent|"Claude"|Claude Code/.test(`"${w}"`) || /Connect Claude/.test(w)), words.filter((w) => /Claude/.test(w)));
+  // Their yes sends a proposal's words to that company, so the switch that gives it, or takes it back, names the company (RN_P3_SECOND).
+  const WON_READS = "Anthropic reads proposals you won";
+  check("never Anthropic, but for the one switch that says who reads a won proposal; Claude only as an app the member connects", !/Anthropic/.test(all.replace(WON_READS, "")) && words.filter((w) => /Claude/.test(w)).every((w) => /such as Claude|Claude, ChatGPT|Claude or another agent|"Claude"|Claude Code/.test(`"${w}"`) || /Connect Claude/.test(w)), words.filter((w) => /Claude/.test(w)));
   // Owner beta (2026-12-04): the one exception is a Claude or ChatGPT card's Check the connection while it waits, and its Copy this request (AppConnect.tsx).
   const voltUsers = ["Connections.tsx", "SettingsPage.tsx", "ClayConnRow.tsx", "FathomRow.tsx", "ConnCard.tsx"].filter((f) => /st-volt/.test(code(f)));
   check("the volt only on a Claude or ChatGPT card's Check the connection and Copy this request (nothing else on Settings)", !/#2ee59d/i.test(code("settings.css")) && !/btn-volt/.test(all) && voltUsers.length === 0 && (code("AppConnect.tsx").match(/st-volt/g) ?? []).length === 2, voltUsers);

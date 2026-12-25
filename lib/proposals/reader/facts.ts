@@ -54,6 +54,10 @@ const TWO = new RegExp(`\\b(?:${MONTHS})${RANGE}(?:${MONTHS})\\b`, "g");
 /** A month that can be nothing else, in the middle of a sentence or before a colon. */
 const LONE = /(?<=[\p{Ll},] )(?:January|February|April|June|July|August|September|October|November|December)(?! \p{Lu}|[\p{L}\d])|^(?:January|February|March|April|May|June|July|August|September|October|November|December)(?=\s*(?::|\||–|—|-\s))/gu;
 const HOLIDAY = /\b(?:Labor Day|Memorial Day|Independence Day|Veterans Day|Columbus Day|Presidents?['’]? Day|Martin Luther King(?: Jr\.?)?(?: Day)?|MLK Day|Juneteenth|Thanksgiving(?: Day)?|Christmas(?: Day| Eve)?|New Year['’]?s?(?: Day| Eve)?|Easter|Halloween|Hanukkah|Fourth of July|July Fourth)\b/g;
+/** The year a law is known by, "the Harbours Act of 1964": the same for every client. */
+const OF_ACT = /\bAct,?(?: of)? $/;
+/** What is left of the hour behind a day: "March 9, 4:15", "March 9 at 4:15 p.m.". */
+const HOUR_LEFT = /\[date\](?::\d{2}(?!\d))?(?:,?(?: at)? \d{1,2}(?::\d{2}(?=\s?[ap]\.?m\b)|:\d{2}(?!\d)|(?=\s?[ap]\.?m\b)))?(?:\s?[ap](?:m\b|\.m\.?))?/gi;
 const YEAR = new RegExp(`(?<![\\d$€£,.#-])${Y}(?!\\d|[,.]\\d|%|\\s*(?:hours|days|people|rows|square))`, "g");
 const QUARTER = /\bQ[1-4]\b(?!\s*(?:review|planning|plan|goals|check))/g;
 /** Money in words: "nine thousand dollars". */
@@ -259,8 +263,8 @@ export function blanked(text: string, a: Pick<Around, "names" | "part">, count: 
   t = t.replace(REFERENCE, (m) => (/^(?:SOW|proposal|project|contract|account)\b/.test(m) && !/[\d]{3,}|-/.test(m) ? m : m.replace(/#?(?=[A-Z\d-]*\d)[A-Z\d]{2,}(?:[-/][A-Z\d]+)*$/, "[number]")));
   const date = (m: string) => (count.dates.add(m.toLowerCase().replace(/\s+/g, " ")), "[date]");
   if (!own) {
-    t = t.replace(HOLIDAY, date).replace(DATE, date).replace(TWO, date).replace(BARE, (_m, before: string, d: string) => `${/^(?:early|mid|late)[ -]$/i.test(before) ? "" : before}${date(d)}`).replace(LONE, date).replace(SMALL_MONTH, date).replace(YEAR, date).replace(QUARTER, date);
-    t = t.replace(/\[date\](?:\s*(?:,|to|through|[-–—])\s*\[date\])+/g, "[date]").replace(/(?:early|mid|late)[ -]\[date\]/gi, "[date]").replace(/\[date\]\s+\[date\]/g, "[date]");
+    t = t.replace(HOLIDAY, date).replace(DATE, date).replace(TWO, date).replace(BARE, (_m, before: string, d: string) => `${/^(?:early|mid|late)[ -]$/i.test(before) ? "" : before}${date(d)}`).replace(LONE, date).replace(SMALL_MONTH, date).replace(YEAR, (m, ...x) => (OF_ACT.test(String(x.at(-1)).slice(0, x.at(-2))) ? m : date(m))).replace(QUARTER, date);
+    t = t.replace(/\[date\](?:\s*(?:,|to|through|[-–—])\s*\[date\])+/g, "[date]").replace(/(?:early|mid|late)[ -]\[date\]/gi, "[date]").replace(/\[date\]\s+\[date\]/g, "[date]").replace(HOUR_LEFT, "[date]");
   }
   return t;
 }

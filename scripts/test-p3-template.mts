@@ -323,6 +323,9 @@ const run = async () => {
   await F.keepTemplate3(VERA, { id: c9.id, changes: { from: { [how]: "new" } } });
   check("a section written new each time keeps none of its words", !(await lib())!.templates[0].blocks.find((b) => b.title === "How we work together")?.body, (await lib())!.templates[0].blocks);
 
+  const c11 = await read(["The fee is $4,100 a month."], ["# What we do", "- The first call is on June 9, 3:40 at your office", "- The last call is on June 24, 11 a.m. sharp", "- Files follow the Health Insurance Portability and Accountability Act of 1996", "- Ad spend is counted apart", "PS I'm away in August", "", "# June and July: count the stock", "- Count every shelf twice"]);
+  const b11 = c11.rows.map((r) => `${r.title}\n${r.body}`).join("\n");
+  check("the hour goes with its day, a law keeps its year, a short word is nobody, and a title without its month opens with a capital", /call is on \[date\] at your office/.test(b11) && /call is on \[date\] sharp/.test(b11) && /Act of 1996/.test(b11) && /Ad spend is counted apart/.test(b11) && !/\[name\]/.test(JSON.stringify(c11.rows)) && c11.rows.some((r) => r.title === "Count the stock"), c11.rows);
   const LONG = ["# How we work together", "You get a short note every Friday. I am there two days a week. I answer within one working day.", "What you gain. The old way gets quicker.", "## Tools", "- One shared list", "- One shared inbox"];
   const c10 = await read(["The fee is $4,100 a month.", "Bills are due within 15 days.", "An extra day costs $640."], LONG);
   const at10 = (title: string) => c10.rows.findIndex((r) => r.title === title);

@@ -410,6 +410,8 @@ function titleOf(s: { title: string; label?: string }, part: Part, a: Around, co
       .trim();
     // "What changes by June" without its month says nothing.
     if (seen && OPEN_END.test(t) && !OPEN_END.test(raw)) return "";
+    // "June: settle in" without its month: what is left opens the title.
+    if (/^\p{Lu}/u.test(raw)) t = t.replace(/^\p{Ll}(?=\p{Ll}*(?:\s|$))/u, (c) => c.toUpperCase());
     return /\[(?:amount|date|name|contact|number)\]/.test(t) || !/\p{L}{2}/u.test(t) ? "" : t;
   };
   // "someone to pick one and stay with it." starts in the middle: it is not a title, unless the whole file writes them small.

@@ -39,15 +39,14 @@ await served(PORT, { RN_P3_TEMPLATES: "1" }, async ({ base, kept, log }) => {
     await p.locator(".tpl button", { hasText: "Back" }).first().click();
     await view("start");
 
-    await x.file(won(["Prepared for Marcus Bell, CEO, Larkfield Energy\n", ""], ["# Fractional CFO for Larkfield Energy", "# Fractional CFO\nLarkfield Energy\nKestrel Bio"], ["Larkfield Energy pays", "Kestrel Bio and Larkfield Energy pay"]));
-    await p.locator('.tpl[data-view="who"], .tpl[data-view="check"]').waitFor({ timeout: 30_000 });
-    if ((await p.getAttribute(".tpl", "data-view")) === "who") {
-      await shot("who");
-      const names = await p.locator("[data-tpl-who]").allInnerTexts();
-      check("two companies it could be: who it was for", names.some((t: string) => t.includes("Larkfield Energy")) && names.some((t: string) => /None of these/.test(t)), names);
-      await p.locator("[data-tpl-who]", { hasText: "Larkfield Energy" }).click();
-      await view("check");
-    } else check("two companies it could be: who it was for", false, "no question came");
+    await x.file("# Fractional CFO\n## What we heard\nKestrel Bio and Larkfield Energy share one desk, and vendors get paid three weeks late.\n## The first 90 days\n- Read a year of bills and list what is late\n- Set up a ten week view of cash\n## Fees\nThe fee is $9,000 a month for 6 months.\n");
+    await view("who");
+    await shot("who");
+    const names = await p.locator("[data-tpl-who]").allInnerTexts();
+    check("two companies it could be: who it was for", ["Kestrel Bio", "Larkfield Energy", "None of these"].every((n) => names.some((t: string) => t.includes(n))), names);
+    await p.locator("[data-tpl-who]", { hasText: "Larkfield Energy" }).click();
+    await view("check");
+    check("  answered with a tap, and neither company is left", !/Larkfield|Kestrel/.test(await p.innerText(".tpl-rows")));
     await p.locator(".tpl button", { hasText: "Back" }).first().click();
     await view("start");
 
@@ -68,6 +67,8 @@ await served(PORT, { RN_P3_TEMPLATES: "1" }, async ({ base, kept, log }) => {
     await p.locator(".tpl-foot button", { hasText: "Done" }).click();
     check("a section left out says so", (await p.locator(".tpl-row", { hasText: "Terms" }).innerText()).includes("Left out"));
 
+    // The thumbnail of the page has a title of its own.
+    const said = () => p.locator('.tpl[data-view="saved"] h1[tabindex]').last().innerText();
     const keep = async () => {
       await p.click("[data-tpl-keep]");
       await nap(300);
@@ -83,7 +84,7 @@ await served(PORT, { RN_P3_TEMPLATES: "1" }, async ({ base, kept, log }) => {
     else await keep();
     await view("saved");
     await shot("saved");
-    check("saved: it is ready, without a key pressed", /is ready/.test(await p.innerText("h1")) && keys === 0, [await p.innerText("h1"), keys]);
+    check("saved: it is ready, without a key pressed", /is ready/.test(await said()) && keys === 0, [await said(), keys]);
     const id = (await x.api({ op: "sell" })).kinds.find((k: { id?: string }) => k.id)?.id;
     const t = JSON.stringify(await x.api({ op: "openTemplate", id }));
     check("what is kept: their words, the line they put back, and not the section they left out", t.includes("Set up a ten week view of cash") && t.includes("Fern Hollow prints") && !t.includes("30 days of notice"), t.slice(0, 300));
@@ -104,7 +105,7 @@ await served(PORT, { RN_P3_TEMPLATES: "1" }, async ({ base, kept, log }) => {
     await shot("ready-check");
     await keep();
     await view("saved");
-    check("  one of them is saved with two taps", /sprint is ready/.test(await p.innerText("h1")), await p.innerText("h1"));
+    check("  one of them is saved with two taps", /sprint is ready/.test(await said()), await said());
     await p.context().close();
   }
   check("the PDF was read in a thread of its own, in a real build", !/its thread did not start/.test(log()), log().slice(-400));
@@ -113,7 +114,7 @@ await served(PORT, { RN_P3_TEMPLATES: "1" }, async ({ base, kept, log }) => {
 });
 
 console.log("\nAnthropic's question, and Settings");
-await served(PORT + 1, { RN_P3_TEMPLATES: "1", RN_P3_SECOND: "1", ANTHROPIC_API_KEY: "made-up", HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }, async ({ base }) => {
+await served(PORT + 1, { RN_P3_TEMPLATES: "1", RN_P3_SECOND: "1", RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "made-up", HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }, async ({ base }) => {
   const x = await opened(base, 390);
   await x.start();
   await x.file(won());
