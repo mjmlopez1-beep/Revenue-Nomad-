@@ -32,9 +32,9 @@ const LEGAL = [
   "## Ownership of work",
   "Work product made for the Client under this SOW belongs to the Client once it is paid for. The Consultant keeps its own tools, templates and know-how.",
   "## Insurance and liability",
-  "The Consultant keeps professional liability insurance of $1,000,000 per claim. Neither party's total liability under this SOW is more than the fees paid in the twelve months before the claim.",
+  "The Consultant keeps professional liability insurance of $1,000,000 per claim. What one party can owe the other for a claim is never more than the fees paid over the last twelve months.",
   "## General",
-  "This SOW is governed by the laws of the State of Delaware. Changes to it are made in writing and signed by both parties. The Consultant is an independent contractor and not an employee.",
+  "Delaware law governs this SOW. Changes to it are in writing, with a signature from each party. The Consultant works as an independent contractor, not as an employee.",
 ];
 
 export const SAMPLES: Sample[] = [
@@ -153,13 +153,13 @@ export const SAMPLES: Sample[] = [
       "## Fees",
       "Client will pay Consultant a retainer of $[7,500] per month, due on the first day of each month.",
       "## Term",
-      "This Agreement begins on [January 1, 2027] and continues for [six] months, and then renews month to month.",
+      "This Agreement begins on [January 1, 2027] and continues for [six] months. It then renews month to month.",
       "Either party may end this Agreement with thirty (30) days' notice.",
     ],
     name: null,
     rows: { notice: "30 days" },
     asks: ["name", "amount", "start", "until", "early", "signed"],
-    said: { ...none, prices: [price("$[7,500]", "month", "a retainer of $[7,500] per month")], first_day: { date: "2027-01-01", quote: "begins on [January 1, 2027]" }, length: { number: 6, unit: "month", quote: "continues for [six] months" }, after: { what: "month_to_month", quote: "After that it renews month to month." }, notice: { number: 30, unit: "day", quote: "with thirty (30) days' notice" } },
+    said: { ...none, prices: [price("$[7,500]", "month", "a retainer of $[7,500] per month")], first_day: { date: "2027-01-01", quote: "begins on [January 1, 2027]" }, length: { number: 6, unit: "month", quote: "continues for [six] months" }, after: { what: "month_to_month", quote: "It then renews month to month." }, notice: { number: 30, unit: "day", quote: "with thirty (30) days' notice" } },
   },
   {
     id: "options",
@@ -275,7 +275,7 @@ export const SAMPLES: Sample[] = [
     name: "Millbrook AI",
     rows: { start: "January 11, 2027", until: "April 10, 2027", then: "Ends", early: "With 14 days' notice" },
     asks: ["amount", "signed"],
-    said: { ...none, client: { name: "Millbrook AI Ltd", quote: "Client: Millbrook AI Ltd" }, prices: [price("£6,000", "month", "paid £6,000 per month plus VAT")], first_day: { date: "2027-01-11", quote: "from January 11, 2027" }, length: { number: 3, unit: "month", quote: "The engagement runs for three months" }, after: { what: "ends", quote: "and then ends" }, notice: { number: 2, unit: "week", quote: "with two weeks' notice" } },
+    said: { ...none, client: { name: "Millbrook AI Ltd", quote: "Client: Millbrook AI Ltd" }, prices: [price("£6,000", "month", "paid £6,000 per month plus VAT")], first_day: { date: "2027-01-11", quote: "from January 11, 2027" }, length: { number: 3, unit: "month", quote: "The engagement runs for three months" }, after: { what: "ends", quote: "and then ends" }, notice: { number: 2, unit: "week", quote: "on two weeks' notice" } },
   },
   {
     id: "weeks",

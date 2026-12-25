@@ -105,7 +105,8 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
     if (open.length) return ask("open", open, open[0].per === "hour" ? "hourly" : open[0].per ? "retainer" : null);
     // Nothing says plainly which sum is the pay: those that stand where the price is given, or are a fee, are offered.
     const some = all.filter((p) => p.alone || p.role !== "loose");
-    const near = some.length ? some : all.filter((p) => p.lone);
+    // Or else every sum that nothing speaks against: a button to tap is less work than a number to find.
+    const near = some.length ? some : all.some((p) => p.lone) ? all.filter((p) => p.lone) : all.filter((p) => p.cents >= 50_000 && !p.times && !/\(\s*$/.test(f.text.slice(p.at - 3, p.at)));
     const first = near.filter((p) => p.alone);
     const list = first.length ? first : near;
     // Prices with no "a month" beside them: by the month when the file says it bills so, once when it doesn't.
@@ -161,7 +162,10 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
     const covers = one[0]?.months?.[1] ?? (first > 1 ? first - 1 : 0);
     // "After that, $6,000 a month": what is paid before it was not read. And a month that is free or at half price.
     const before = all.filter((p) => p.per === "month" && p.role === "fee" && p.cents !== main.cents);
-    if (!steps.length && !one.length && main.months && main.months[0] !== 1) return ask("check", [...before, main], "retainer");
+    // "$4,000 a month for the first three months", in a file that goes on for longer: what is paid then was not read either.
+    const only = main.months?.[1] ?? null;
+    const ends = only !== null && !lengthsIn(f).some((l) => l.strong && monthsOf(l.span) !== only) && lengthsIn(f).some((l) => l.strong);
+    if (!steps.length && !one.length && main.months && (main.months[0] !== 1 || (only !== null && !ends))) return ask("check", [...before, main], "retainer");
     if (lessAt(f, main)) return ask("check", [main], "retainer");
     return { main: { cents: main.cents, kind: "retainer", p: main }, steps, once: one[0] ? { cents: one[0].cents, months: first > 1 ? covers : 0, p: one[0] } : null, ask: null };
   }
@@ -170,7 +174,7 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
     return one.length === 1 ? { cents: one[0].cents, months: 0, p: one[0] } : null;
   };
   // "Phase 1: $12,000 fixed. Phase 2: $7,000 a month", and only the first is said plainly: which of them is the pay is asked.
-  const less = cents(all.filter((p) => p.role === "fee" && p.per === "month" && !p.open && !p.odd && !strong.includes(p)));
+  const less = cents(all.filter((p) => p.role === "fee" && p.per === "month" && p.cents >= 100_000 && !p.open && !p.odd && !strong.includes(p)));
   const apiece = less.filter((p) => ![...hourly, ...quarterly, ...yearly].some((x) => sameMoney(x, p)) && !totals.some((t) => t.cents > p.cents && t.cents % p.cents === 0));
   if (apiece.length) return ask("options", [...hourly, ...quarterly, ...yearly, ...totals, ...onceAll, ...apiece], hourly.length || totals.length || onceAll.length ? null : "retainer");
   if (hourly.length) {
@@ -264,7 +268,7 @@ const INVOICE = /^\s*(?:tax )?invoice\b|\binvoice (?:no|number|#|date)\b|\bamoun
 const CONTRACT = /\b(?:statement of work|sow|agreement|proposal|engagement|retainer|consulting|contractor|consultant|fractional|services|scope)\b/i;
 /** Something about hours paid for whether they are used or not. Where a file has none of it, nothing is asked and nothing is counted on. */
 const LEAST = /\b(?:minimum|at least|no (?:fewer|less) than|not less than|guarantee\w*|floor|whether or not|used? or not|unused|reserv\w+|holds?|commit\w*|blocks?|retain\w*)\b[^.;\n]{0,60}\bhours?\b|\bhours?\b[^.;\n]{0,60}\b(?:minimum|at least|guarantee\w*|whether or not|used? or not|unused|reserv\w+|commit\w*)\b/i;
-const EXIT_LESS = /\b(?:may not (?:be )?(?:terminate|end|cancel)\w*|non-?cancell?able|no early (?:exit|termination)|cannot be (?:terminated|cancell?ed|ended) (?:before|early))\b/i;
+const EXIT_LESS = /\b(?:may not (?:be )?(?:terminate|end|cancel)\w*\b[^.;\n]{0,40}\b(?:before|early|during|prior|until|except|within)|non-?cancell?able|no early (?:exit|termination)|cannot be (?:terminated|cancell?ed|ended) (?:before|early))\b/i;
 
 export function build(x: BuildIn): Built {
   const { f, today } = x;
@@ -272,7 +276,7 @@ export function build(x: BuildIn): Built {
   // A ledger, a price list, a year of invoices in one file: nobody's agreement.
   if (amountsIn(f.text).length > SUMS_MOST) return { ok: false, code: "none" };
   const head = f.text.slice(0, 1500);
-  if (!x.client && INVOICE.test(head) && !/\b(?:statement of work|agreement between|this agreement|scope of (?:work|services))\b/i.test(f.text) && (f.text.match(/\binvoice\b/gi)?.length ?? 0) > 1) return { ok: false, code: "invoice" };
+  if (!x.client && INVOICE.test(head) && !/\b(?:statement of work|agreement between|this agreement|scope of (?:work|services))\b/i.test(f.text) && ((f.text.match(/\binvoice\b/gi)?.length ?? 0) > 1 || /\b(?:amount|balance|total) due\b/i.test(f.text))) return { ok: false, code: "invoice" };
   const who = clientIn(f, x.own);
   // A line about another company ("Pinecrest Labs. A six month retainer") says nothing about this one.
   const elsewhere = (at: number): boolean => ofOthers(f, at, x.own, x.client ?? who.sure?.name ?? null);
@@ -510,10 +514,14 @@ export function build(x: BuildIn): Built {
         if (first) term.earlyFrom = shift(two ? two.main.start.day : first, way.after);
         else rel.earlyAfter = { n: way.after.n, unit: way.after.unit };
       };
-      if (way && (way.after || way.anytime) && !way.later) early(way.days, way);
-      else if (way && !way.later && !phase && !renews && !/\b(?:initial|first|minimum) (?:term|period|commitment)\b/i.test(f.text)) early(way.days, way);
+      const total = length.sure ? monthsOf(length.sure.v as Span) : null;
+      const held = way?.after ? monthsOf(way.after) : null;
+      const whole = held !== null && ((total !== null && held >= total) || (first !== null && until !== null && shift(two ? two.main.start.day : first, way!.after!) > until));
+      if (way && (way.after || way.anytime) && !way.later && !whole) early(way.days, way);
+      else if (way && !way.later && !whole && !phase && !renews && !/\b(?:initial|first|minimum) (?:term|period|commitment)\b/i.test(f.text)) early(way.days, way);
       else if (!outs.length && free?.strong) early(0, free);
-      else if (!EXIT_LESS.test(f.text) && !over) {
+      // "30 days' notice after the first 6 months", of a term of six: nobody leaves before it is over.
+      else if ((!EXIT_LESS.test(f.text) || outs.length) && !over && !whole) {
         const offers = out.offers.length ? out.offers.slice(0, 2).map((o) => o.v) : [30, 60];
         asks.push({ k: "early", q: Q.early(N, until, today), tab: outs.length || free ? TAB.check : TAB.none, choices: [choice(CHOICE.no, {}), ...offers.map((n) => choice(CHOICE.yesNotice(n), { early: n, ...(end.sure ? {} : { notice: n }) }, outs.find((o) => o.days === n))), choice(CHOICE.notSure, { unsure: ["early"] })], ...whenLocked });
       }
