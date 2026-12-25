@@ -620,8 +620,8 @@ async function journeyC() {
   await settle(page);
   const it1 = await until(async () => ((await outbox("trial"))?.items ?? []).find((x) => x.id === first.id && x.status === "queued"), 8000);
   check("back from Google, the note is queued for its 30 seconds (Undo still possible), not sent", !!it1 && gmailSent.length === 0, it1 ?? (await outbox("trial")));
-  // A second note, approved then undone.
-  const draft2 = { ...draft, key: `journey:intro2:${co(INTRO_K).id}`, subject: `${n.subject} (2)` };
+  // A second note, approved then undone. About no company: at the same one it would take the first one's place (lib/send approve).
+  const draft2 = { ...draft, company: undefined, key: `journey:intro2:${co(INTRO_K).id}`, subject: `${n.subject} (2)` };
   const a2 = await tap("trial", "/api/send", { op: "approve", draft: draft2 });
   const u2 = await tap("trial", "/api/send", { op: "cancel", id: a2.json?.item?.id });
   check("Undo inside the 30 seconds cancels it", u2.status === 200 && ((await outbox("trial"))?.items ?? []).find((x) => x.id === a2.json?.item?.id)?.status === "cancelled", { a2: a2.json?.item?.status, u2: u2.json });

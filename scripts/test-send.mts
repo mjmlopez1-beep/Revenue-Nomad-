@@ -339,6 +339,8 @@ async function main() {
     const n = sentMail.length;
     const one = await S.approve(JORDAN, draft({ key: "twice:1", body: "The first words. Jordan" }));
     const two = await S.approve(JORDAN, draft({ key: "twice:2", body: "The better words. Jordan" }));
+    const retry = await S.approve(JORDAN, draft({ key: "twice:1", body: "The first words. Jordan" }));
+    check("the first tap asked again is that same note, with the new words", retry.again && retry.item.id === two.item.id && box()!.items.find((x) => x.id === two.item.id)!.body === "The better words. Jordan", retry.item);
     const other = await S.approve(JORDAN, draft({ key: "twice:3", to: "pat@friendly.example", toName: "Pat Friendly", body: "To someone else. Jordan" }));
     check("a second approval to the same person at the same company replaces the one still waiting", two.item.id === one.item.id && two.item.status === "queued" && other.item.id !== one.item.id && box()!.items.filter((x) => x.key.startsWith("twice:")).length === 2, [one.item, two.item, other.item]);
     await S.sendDue(Date.now() + 31_000, "mem_jordan");

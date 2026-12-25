@@ -54,6 +54,8 @@ const saidYes = (b: MemberOutbox | undefined) => !!b?.yes && grantOk(b);
 export interface OutboxItem {
   id: string;
   key: string;
+  /** Keys of the drafts it took the place of while it waited (approve). */
+  keys?: string[];
   status: SendStatus;
   to: string;
   toName: string | null;
@@ -410,7 +412,7 @@ export async function approve(token: string | null, raw: ApproveInput, nowMs = D
     const b = ensureBox(d, m.id);
     trim(b, nowMs);
     // One send per draft: the same key again (a double tap, a second tab) is the same note.
-    const had = b.items.find((x) => x.key === key && x.status !== "cancelled" && x.status !== "failed" && x.status !== "draft" && nowMs - Date.parse(x.createdAt) < KEEP_SENT_DAYS * DAY);
+    const had = b.items.find((x) => (x.key === key || x.keys?.includes(key)) && x.status !== "cancelled" && x.status !== "failed" && x.status !== "draft" && nowMs - Date.parse(x.createdAt) < KEEP_SENT_DAYS * DAY);
     // A held note (the cap, the permission gone, no way to check for a reply), or one still waiting on Google's
     // permission (the member said no there, or came back), goes again on the member's new tap, as it reads now.
     if (had && had.status !== "held" && had.status !== "grant") return { it: had, again: true };
@@ -432,6 +434,8 @@ export async function approve(token: string | null, raw: ApproveInput, nowMs = D
     const it: OutboxItem = base ?? {
       id: newId(), key, status: "queued", to, toName, subject, body, kind, companyId, pipelineId, effect, createdAt: iso(nowMs), approvedAt: null, sendAt: null, sentAt: null,
     };
+    // The key it had: that draft asked for again (a retry) is this note, never one more.
+    if (again && again.key !== key) again.keys = [...(again.keys ?? []), again.key].slice(-10);
     Object.assign(it, { key, to, toName, subject, body, kind: base?.byAgent ? "agent" : kind, companyId: companyId ?? it.companyId, pipelineId: pipelineId ?? it.pipelineId, effect: effect ?? it.effect, approvedAt: iso(nowMs), note: null });
     // It goes in its own words' thread, never in the one of the note it replaced.
     if (again) delete it.threadId, delete it.inReplyTo, delete it.refs;
