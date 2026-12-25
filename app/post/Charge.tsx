@@ -19,7 +19,7 @@ import { useUi } from "./ui";
 import { earnRoom } from "./NextMove";
 import { RatesOnPro, UpgradeNote } from "./Billing";
 import { ShareRate } from "./Benchmarks";
-import { axisOf, chargeView, fewWords, money, ownRates, per, placeOn, shortMoney, sitsWords, type Figure, type OwnRate, type Place, type RateKind } from "./chargeModel";
+import { axisOf, bandOn, chargeView, fewWords, money, ownRates, per, placeOn, shortMoney, sitsWords, type Figure, type OwnRate, type Place, type RateKind } from "./chargeModel";
 import "./charge.css";
 import { floorWords } from "@/lib/rates";
 
@@ -52,8 +52,8 @@ export function RangeBar({ f, own, kind, ask }: { f: Extract<Figure, { state: "r
         Median
       </span>
       <span className="ch-range-track" />
-      <span className="ch-range-mid" style={{ left: `${x(f.p25)}%`, width: `${x(f.p75) - x(f.p25)}%` }} />
-      {ask && <span className="ch-range-ask" style={{ left: `${x(ask.from)}%`, width: `${x(ask.to) - x(ask.from)}%` }} />}
+      <span className="ch-range-mid" style={bandOn(x(f.p25), x(f.p75))} />
+      {ask && <span className="ch-range-ask" style={bandOn(x(ask.from), x(ask.to))} />}
       <span className="ch-range-med" style={{ left: `${x(f.median)}%` }} />
       {you && <YouMark {...you} />}
       {axis.ticks.map((t, k) => (

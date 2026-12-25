@@ -151,6 +151,15 @@ export function placeOn(v: number, a: RangeAxis): Place {
   return at < 0 ? { at: 0, off: "low" } : at > 100 ? { at: 100, off: "high" } : { at: Math.round(at * 10) / 10, off: null };
 }
 
+/**
+ * A band between two places (percent). It is never thinner than 6px (charge.css), and a band that thin is centred on what it
+ * covers: when everyone was paid the same, it sits over the median instead of hanging off to its right.
+ */
+export function bandOn(from: number, to: number): { left: string; width: string } {
+  const w = Math.max(0, Math.round((to - from) * 10) / 10);
+  return { left: `calc(${from}% - max(0px, 3px - ${w / 2}%))`, width: `${w}%` };
+}
+
 function axisFor(lo: number, hi: number, kind: RateKind): RangeAxis {
   const pad = Math.max((hi - lo) * 0.6, kind === "hourly" ? 20 : 1000);
   // Four steps or so: at most six numbers under the picture, which fit a phone.
