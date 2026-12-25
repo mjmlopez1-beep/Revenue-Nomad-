@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { clientAddress, limited } from "@/lib/rateLimit";
 import { parseOwn } from "@/lib/ownKeys";
-import { BODY_MAX, askedNotTo, cleanHit, fromHost, isBot, networkOf, publicAddress, type Hit } from "@/lib/visitors/core";
+import { BODY_MAX, askedNotTo, cleanHit, fromHost, isBot, blockOf, networkOf, publicAddress, type Hit } from "@/lib/visitors/core";
 import { visitorsOn } from "@/lib/visitors/env";
 import { addressKey, noteVisit, siteByKey } from "@/lib/visitors/store";
 
@@ -47,7 +47,9 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (!hit) return answer(400);
   const site = await siteByKey(hit.key).catch(() => null);
   if (!site || !fromHost(req.headers.get("origin"), site.host)) return answer(403);
-  // After the website's own check, so only views from its pages use up its minute.
+  // After the website's own check, so only views from its pages use up its minute. A browser can be made to name any page, so one
+  // block of addresses has a tenth of it at most.
+  if (limited(`visitors-block:${site.key}:${addressKey(blockOf(from ?? address))}`, 60, 60_000)) return answer(429);
   if (limited(`visitors-site:${site.key}`, 600, 60_000)) return answer(429);
   void noteVisit(site, hit, address);
   return answer(204);

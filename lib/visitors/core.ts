@@ -123,6 +123,8 @@ export function networkOf(address: string): string {
   const all = address.includes("::") ? [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b] : a;
   return `${all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":")}::`;
 }
+/** The block of addresses one connection can be given, wider than one visitor: an IPv4 one's first three numbers, an IPv6 one's first 48 bits. */
+export const blockOf = (address: string): string => (address.includes(":") ? `${networkOf(address).split(":").slice(0, 3).join(":")}::` : address.split(".").slice(0, 3).join("."));
 
 /* ---------- who sees what ---------- */
 

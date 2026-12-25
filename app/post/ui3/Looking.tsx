@@ -385,9 +385,9 @@ export function Card({ r, i, rec, today, on, onClick }: { r: LookingRow; i: CoIn
   const line = late ? whereWords(r) : sizePlace(r.about) ?? (own ? whereWords(r) : r.locked ? null : r.about.kind);
   const tags = [
     r.client ? ["client", CLIENT_WORDS[r.client]] : null,
+    !r.client && r.about.hiring ? ["way", `Hiring a ${r.about.hiring}`] : null,
     own && !late && r.back ? ["again", "Back again"] : null,
     own && !late && readPricing(r) ? ["hot", "Read pricing"] : null,
-    !r.client && r.about.hiring ? ["way", `Hiring a ${r.about.hiring}`] : null,
     way ? ["way", way] : null,
   ].filter((x): x is string[] => !!x);
   return (

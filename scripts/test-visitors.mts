@@ -346,6 +346,11 @@ check("a place works, waits for its line, or is off", C.placeStatus(true, back(1
   check("a miss costs nothing", (await s.company(A(9)))?.credits === 0);
   next = () => new Response("no", { status: 500 });
   check("a source that fails is no answer, never an error", (await s.network(A(9))) === null && (await s.company(A(9))) === null && (await s.kind("AS64501")) === null);
+  let sentOut = 0;
+  next = () => new Response(new ReadableStream({ pull: (c) => (sentOut++ < 2_000 ? c.enqueue(new Uint8Array(65_536).fill(32)) : c.close()) }));
+  const endless = [];
+  for (const q of [() => s.company(A(9)), () => s.network(A(9)), () => s.kind("AS64501")]) (sentOut = 0), endless.push(await q(), sentOut);
+  check("an answer without an end is read to 1 MB and is no answer, from each source", endless.filter((x, i) => i % 2 === 0).every((x) => x === null) && endless.filter((x, i) => i % 2).every((n) => Number(n) > 0 && Number(n) < 40), endless);
   next = () => new Response('{"data":{"alexandria":[{"data":{"__proto__":{"org":"x"},"country":"US"}}]}}');
   check("an answer's keys are its own", (await s.network(A(9)))?.org === null);
   check("with no key nothing is asked", sourcesNow({}) === null && !!sourcesNow({ FIRECRAWL_API_KEY: "fc-x" }));
@@ -465,7 +470,7 @@ const React = await import("react");
   const cardOf = (x: unknown, c: unknown = null, today = T0) => text(draw(el(L.Card, { r: x, i: null, rec: c, today, on: false, onClick: noop })));
   const oneOf = (x: unknown, c: unknown = null, fn: string | null = "Finance", plan: unknown = null) => draw(el(L.One, { r: x, plan, rec: c, today: T0, fn, go: noop, set: noop }));
   const hiring = "Copperleaf Logistics is hiring a Fractional CFO.";
-  check("a card says its size and place, that it is hiring, and the tie the member has there, each once", JSON.stringify(cardOf(r(), rec({ why: hiring, way: sub }))) === JSON.stringify(["Copperleaf Logistics", "Today", "200 to 500 people \u00b7 Texas", "Back again", "Read pricing", "Hiring a Fractional CFO", "You're connected with Omar"]), cardOf(r(), rec({ why: hiring, way: sub })));
+  check("a card says its size and place, that it is hiring, and the tie the member has there, each once", JSON.stringify(cardOf(r(), rec({ why: hiring, way: sub }))) === JSON.stringify(["Copperleaf Logistics", "Today", "200 to 500 people \u00b7 Texas", "Hiring a Fractional CFO", "Back again", "Read pricing", "You're connected with Omar"]), cardOf(r(), rec({ why: hiring, way: sub })));
   const page = text(oneOf(r(), rec({ why: hiring, way: sub })));
   check("the page says someone at the company, and who decides there, never that they looked", page.includes("Someone at Copperleaf Logistics read your pricing.") && page.indexOf("Who decides there") + 1 === page.indexOf("Omar Haddad, CEO") && page.includes("You're connected") && page.includes("Hiring a Fractional CFO") && page.includes("Write to Omar") && !page.some((x) => /RevOps/.test(x)), page);
   check("the company's name is said once on its page", page.filter((x) => /Copperleaf Logistics/.test(x)).length === 1, page);
@@ -524,7 +529,7 @@ const React = await import("react");
   check(
     "Free: what it is and did, what its name opens, one way to it, and its open role, with the days counted and never how often",
     JSON.stringify(freePage) === JSON.stringify(["Looked at you", "A logistics company read your profile on 2 of the last 7 days.", "200 to 500 people", "Texas", "Company", "Who to write to", "Your way in", "See who it is with Pro", "Open role", "This company is hiring a Fractional CFO."]) &&
-      cardOf(bare()).join("|") === "Logistics company|Today|200 to 500 people \u00b7 Texas|Back again|Hiring a Fractional CFO",
+      cardOf(bare()).join("|") === "Logistics company|Today|200 to 500 people \u00b7 Texas|Hiring a Fractional CFO|Back again",
     [freePage, cardOf(bare())],
   );
   const said = (o: object, d: object = {}) => W.unnamedWords({ ...facts, ...o } as never, { days: [{ day: T0, pages: ["profile"] }], dayCount: 1, latest: T0, back: false, ...d } as never);
@@ -811,12 +816,12 @@ try {
   check("what kind of network it is, is asked by its number, never by an address", asked.kind.length > 0 && asked.kind.every((x) => /^AS\d+$/.test(x)));
   useSources({ ...fake, network: async (a) => { throw new Error(`no answer for ${a}`); } });
   const before30 = (min: number) => NOW - (min + (C.dayOf(NOW - 20 * 60_000) === T0 ? 0 : 25)) * 60_000; // all on one day, whatever the hour
-  await visit(A(30), "ana-asks", before30(20));
+  for (const n of [30, 32, 33]) await visit(A(n), "ana-asks", before30(20));
   useSources(fake);
   await visit(A(31), "ana-asks", before30(19));
-  check("a source that breaks rests for 10 minutes, and the visits say they could not be asked about", !asked.net.includes(A(31)) && (await count("later")) === 2);
+  check("a source that breaks rests for 10 minutes, and the visits say they could not be asked about", !asked.net.includes(A(31)) && (await count("later")) === 4, await count("later"));
   await visit(A(31), "ana-asks", before30(8));
-  check("then it is asked again, and that visit is no longer one of those", asked.net.includes(A(31)) && (await count("later")) === 1);
+  check("then it is asked again, and that visit is no longer one of those", asked.net.includes(A(31)) && (await count("later")) === 3);
   const everything: string[] = [];
   for (const { table_name } of await rows("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'")) everything.push(JSON.stringify(await rows(`SELECT * FROM "${table_name}"`)));
   const files2 = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(path.join(d, f)).isDirectory() ? files2(path.join(d, f)) : [path.join(d, f)]));
@@ -1209,6 +1214,35 @@ try {
     const onSale = async (o: object) => { Object.assign(process.env, o); const x = (await see()).plan!.ultra; for (const k of Object.keys(o)) delete process.env[k]; return x; };
     const sale = { RN_ULTRA: "1", STRIPE_PRICE_CLOSE_MONTH: "made-up", STRIPE_PRICE_CLOSE_YEAR: "made-up" };
     check("Ultra is offered only while it can be bought, and never to who has it", !(await onSale({})) && (await onSale(sale)) && (await onPlan("ultra"), !(await onSale(sale))));
+    // Open to them already, and it looked at others.
+    await onPlan("pro");
+    await reset();
+    await t.tableInternals.mutate((d) => void ((d as Any).unlocks["c_build2.identity"] = [L]));
+    await looked(site("c_build2"), ["filler-4", "filler-5", "filler-6"]);
+    await remake();
+    const around = await see();
+    check("nor does one they have open that looked at others", names(around.others).includes("Builders Zebrano B") && !(await rows("SELECT 1 FROM visitor_names WHERE company = $1", [site("c_build2")])).length, names(around.others));
+    await db.query("DELETE FROM visitor_days WHERE company = $1 AND slug <> 'filler-12'", [site("c_build2")]);
+    await db.query("DELETE FROM visitor_shown WHERE company = $1", [site("c_build2")]);
+    await db.query("DELETE FROM visitor_pool");
+    await t.tableInternals.mutate((d) => void delete (d as Any).unlocks["c_build2.identity"]);
+    // A seat they picked at a locked company, which nobody confirmed.
+    await onPlan("free");
+    const before = (await see()).mine.length;
+    await t.tableInternals.mutate((d) => {
+      const x = d as Any;
+      x.engagements = [...(x.engagements ?? []), { id: "e_blind", companyId: "c_law2", by: L, at: ago(1) }];
+      for (const [k, value] of Object.entries({ operator: "Filler L", role: "Fractional CFO", function: "Finance", type: "Fractional", status: "Active", start: "2025-06", end: "Ongoing" })) x.values[`e_blind.${k}`] = { value, by: L, at: ago(1), status: "live", ...(k === "operator" ? { memberId: L } : {}) };
+      x.pendingSeats = [{ memberId: L, engagementId: "e_blind", companyId: "c_law2", at: ago(1), blind: true }];
+    });
+    const blind = await see();
+    check("a locked company where they have a seat nobody confirmed isn't there: Your client would say which it is", blind.mine.length === before - 1 && blind.mine.every((r) => !(r.locked && r.client)), [before, blind.mine.map((r) => [r.locked, r.client])]);
+    await t.tableInternals.mutate((d) => { const x = d as Any; x.engagements = x.engagements.filter((e: Any) => e.id !== "e_blind"); for (const k of Object.keys(x.values)) if (k.startsWith("e_blind.")) delete x.values[k]; delete x.pendingSeats; });
+    // Someone they know by a company's name alone.
+    const { describer } = await import("../lib/visitors/about");
+    const knows = async (ids: string[]) => { const [seed, s] = await Promise.all([t.loadSeed(), t.loadState()]); return (await describer(seed, s, "Finance", new Set(ids))).unnamed("c_freight2").about; };
+    const [alone, amongFive] = [await knows(["c_freight2"]), await knows(five("freight"))];
+    check("You know someone here is said only when 5 that fit have someone they know", !alone.know && alone.size === "200 to 500 people" && amongFive.know && amongFive.place === "Texas", [alone, amongFive]);
     await S.wipeVisitors(L);
     check("a closed account takes its names and its count with it", (await count()) === 0);
 
@@ -1618,17 +1652,34 @@ try {
     check("visitors who come from one new network at once ask about it once", together === 1, together);
     check("one network's addresses take 2 paid answers a day and no more", asked.paid.length - p0 === S.NETWORK_ASKS_DAILY && S.NETWORK_ASKS_DAILY === 2, asked.paid.length - p0);
 
+    // A source that doesn't answer.
+    const mute = [211, 212, 213, 214].map((n) => `192.0.2.${n}`);
+    for (const a of mute) nets.set(a, null);
+    const later = async (a: string) => { const n = asked.net.length; await visit(a, "ben-books"); return asked.net.length - n; };
+    const oneAway = [await later(mute[0]), await later(mute[0]), await later("192.0.2.215")];
+    check("one address with no answer waits alone: everyone else is still asked about", oneAway.join() === "1,0,1", oneAway);
+    const threeAway = [await later(mute[1]), await later(mute[2]), await later("192.0.2.216"), await later(mute[3]), await later("192.0.2.217")];
+    check("three in a row, and nobody is asked for 10 minutes", S.REST_AFTER === 3 && threeAway.join() === "1,1,1,1,1" && (nets.set("192.0.2.218", null), nets.set("192.0.2.219", null), nets.set("192.0.2.220", null), [await later("192.0.2.218"), await later("192.0.2.219"), await later("192.0.2.220"), await later("192.0.2.221")].join()) === "1,1,1,0", threeAway);
+    S.forgetOld(NOW + 40 * DAY); // lets go of all of it
+    // Two companies of different names on one website.
+    nets.set("192.0.2.222", net("AS64956 Elder Retail Stores Inc"));
+    await visit("192.0.2.222", "ben-books");
+    check("a website that two companies on file share names neither by the network's name of the second", !(await rows("SELECT 1 FROM visitor_named WHERE company = 'elder.example'")).length);
+
     // Made-up views.
     const from = "https://elsewhere.example";
     const wrongSite = [];
-    for (let i = 0; i < 620; i++) wrongSite.push(await hit(H("ben-books"), { origin: from, ip: `198.18.${i % 250}.1`.replace("198.18", "203.1") }));
-    check("600 made-up views from elsewhere use up nothing of the website's minute", wrongSite.every((x) => x === 403) && (await hit(H("ben-books"), { ip: "203.2.0.1" })) === 204);
+    for (let i = 0; i < 620; i++) wrongSite.push(await hit(H("ben-books"), { origin: from, ip: `2001:db8:${(0x1000 + i).toString(16)}::1` }));
+    check("600 made-up views from elsewhere use up nothing of the website's minute", wrongSite.every((x) => x === 403) && (await hit(H("ben-books"), { ip: "2001:db8:2000::1" })) === 204);
     const six = [];
     for (let i = 1; i <= 31; i++) six.push(await hit(H("ben-books"), { ip: `2001:db8:77:1::${i.toString(16)}` }));
     check("the addresses of one IPv6 network are one visitor: 30 a minute together", six.slice(0, 30).every((x) => x === 204) && six[30] === 429 && (await hit(H("ben-books"), { ip: "2001:db8:77:2::1" })) === 204, six.slice(28));
+    const home = [];
+    for (let i = 0; i < 90; i++) home.push(await hit(H("ben-books"), { ip: `2001:db8:78:${(i % 9) + 1}::${i.toString(16)}` }));
+    check("one home that names the right website has 60 a minute of its 600, whatever it calls itself, and the next visitor still counts", home.filter((x) => x === 204).length === 60 && home.slice(60).every((x) => x === 429) && (await hit(H("ben-books"), { ip: "2001:db8:79::1" })) === 204 && C.blockOf("203.0.113.9") === "203.0.113" && C.blockOf("2001:db8:0:5::1") === C.blockOf("2001:db8:0:9::"), home.filter((x) => x === 204).length);
     let pulled = 0;
     const flood = new ReadableStream({ pull: (c) => (pulled++ < 1_000 ? c.enqueue(new Uint8Array(65_536)) : c.close()) });
-    const big = await hitRoute.POST(new NextRequest("https://merlin.example.com/api/visitors", { method: "POST", body: flood, duplex: "half", headers: { "user-agent": UA, "x-forwarded-for": "203.2.0.2", origin: "https://www.revenuenomad.com" } } as never));
+    const big = await hitRoute.POST(new NextRequest("https://merlin.example.com/api/visitors", { method: "POST", body: flood, duplex: "half", headers: { "user-agent": UA, "x-forwarded-for": "2001:db8:2001::1", origin: "https://www.revenuenomad.com" } } as never));
     check("a body of 64 MB with no length is refused after its first pieces", big.status === 413 && pulled < 10, [big.status, pulled]);
 
     // The owner's list.

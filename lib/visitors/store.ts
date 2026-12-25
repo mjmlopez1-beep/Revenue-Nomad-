@@ -59,6 +59,8 @@ const PENDING_MAX = 2_000;
 const FLUSH_MS = 5_000;
 const SWEEP_MS = 10 * 60_000;
 const REST_MS = 10 * 60_000;
+/** This many answers of one kind that never came, in a row and for different addresses, and nobody is asked for REST_MS. Fewer pause only their own addresses. */
+export const REST_AFTER = 3;
 /** One address, and one network, is asked about once in this long. */
 export const ASK_AGAIN_DAYS = 30;
 const DAY = 86_400_000;
@@ -106,6 +108,10 @@ interface Shared {
   saidAt: number;
   sweptAt: number;
   restTill: number;
+  /** Addresses whose question had no answer, and until when each waits. */
+  failed: Map<string, number>;
+  /** The addresses of the last questions of each kind that had none, since one had. */
+  silent: Map<string, Set<string>>;
   heard: Map<string, string>;
   counts: { counted: number; dropped: number; lookups: number };
   /** The scorecard's counts that wait to be written, by day and word. */
@@ -115,7 +121,7 @@ interface Shared {
 const g = globalThis as { __merlinVisitors?: Shared };
 const st: Shared = (g.__merlinVisitors ??= {
   salt: { at: 0, key: randomBytes(32) }, day: "", known: new Map(), asking: new Map(), people: new Map(), used: new Map(), nets: new Map(), kinds: new Map(), hooked: false, pending: new Map(), timer: null, lane: Promise.resolve(), ready: null, url: "",
-  saidAt: 0, sweptAt: 0, restTill: 0, heard: new Map(), counts: { counted: 0, dropped: 0, lookups: 0 }, tally: new Map(), saidDay: "",
+  saidAt: 0, sweptAt: 0, restTill: 0, failed: new Map(), silent: new Map(), heard: new Map(), counts: { counted: 0, dropped: 0, lookups: 0 }, tally: new Map(), saidDay: "",
 });
 /** Counts only. Null while off. */
 export const visitorsStatus = () => (visitorsOn() ? { ...st.counts } : null);
@@ -431,6 +437,8 @@ export function forgetOld(nowMs = Date.now()): void {
   if (nowMs - st.salt.at >= ASK_AGAIN_DAYS * DAY) {
     st.salt = { at: nowMs, key: randomBytes(32) };
     st.known.clear();
+    st.failed.clear();
+    st.silent.clear();
     st.people.clear();
   }
   const day = dayOf(nowMs);
@@ -554,7 +562,7 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
   const now = st.asking.get(hash);
   if (now) return now;
   const from = sourcesNow();
-  if (!from || nowMs < st.restTill || st.asking.size >= LOOKUPS_WAITING_MAX) return { s: "later" };
+  if (!from || nowMs < st.restTill || nowMs < (st.failed.get(hash) ?? 0) || st.asking.size >= LOOKUPS_WAITING_MAX) return { s: "later" };
   const used = st.used.get(site.key) ?? 0;
   if (site.kind === "website" && used >= SITE_LOOKUPS_DAILY) return { s: "later" };
   st.used.set(site.key, used + 1);
@@ -563,13 +571,23 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
   const may = async (what: "lookups" | "networks" | "credits", n: number, daily: number, month: number | null) => inLane(async () => take(await visitorsPool(), day, what, n, daily, month));
   /** The month's brake on all paid lookups (lib/worker/spend.ts) has stopped them. */
   const braked = spendOf(s, nowMs, null).level === "stop";
-  const answered = async <X>(q: Promise<X | null>): Promise<X | null> => {
+  const answered = async <X>(what: string, q: Promise<X | null>): Promise<X | null> => {
     const x = await q.catch(() => null);
-    if (!x) st.restTill = nowMs + REST_MS;
-    return x;
+    if (x) {
+      st.silent.delete(what);
+      return x;
+    }
+    if (st.failed.size >= KNOWN_MAX) st.failed.clear();
+    st.failed.set(hash, nowMs + REST_MS);
+    const silent = (st.silent.get(what) ?? st.silent.set(what, new Set()).get(what)!).add(hash);
+    if (silent.size >= REST_AFTER) {
+      st.silent.delete(what);
+      st.restTill = nowMs + REST_MS;
+    }
+    return null;
   };
   /** A question that costs: its price is taken before it is asked, so the last credits are never spent twice, and put right by what it did cost. */
-  const paid = async <X extends { credits: number }>(price: number, q: () => Promise<X | null>, share = async () => true): Promise<X | null> => {
+  const paid = async <X extends { credits: number }>(what: string, price: number, q: () => Promise<X | null>, share = async () => true): Promise<X | null> => {
     const limit = creditLimits();
     const month = monthOf(nowMs);
     const most = MEMBER_CREDITS_MAX[visitorPlan(s, payer, nowMs) ?? "pro"];
@@ -582,7 +600,7 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
     }));
     if (!taken) return null;
     const asks = await share();
-    const x = asks ? await answered(q()) : null;
+    const x = asks ? await answered(what, q()) : null;
     // No answer: it may have cost its price, so that stays counted.
     const cost = x ? Math.ceil(x.credits) : asks ? price : 0;
     if (cost !== price)
@@ -595,7 +613,7 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
     network: async (a) => {
       if (!(await may("lookups", 1, LOOKUPS_DAILY, null))) return null;
       st.counts.lookups++;
-      const n = await answered(from.network(a));
+      const n = await answered("network", from.network(a));
       number = /^AS\d+(?=\s|$)/i.exec(n?.org ?? "")?.[0].toUpperCase() ?? "";
       return n;
     },
@@ -603,7 +621,7 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
       const p = await visitorsPool();
       const kept = (await p.query<Kind>("SELECT kind, site FROM visitor_networks WHERE asn = $1 AND day > $2::date", [asn, dayOf(nowMs, ASK_AGAIN_DAYS)])).rows[0];
       if (kept) return kept;
-      const k = await paid(KIND_PRICE, () => from.kind(asn), () => may("networks", 1, NETWORKS_DAILY, NETWORKS_MONTH_MAX));
+      const k = await paid("kind", KIND_PRICE, () => from.kind(asn), () => may("networks", 1, NETWORKS_DAILY, NETWORKS_MONTH_MAX));
       if (!k) return null;
       await p.query("INSERT INTO visitor_networks (asn, kind, site, day) VALUES ($1, $2, $3, $4::date) ON CONFLICT (asn) DO UPDATE SET kind = excluded.kind, site = excluded.site, day = excluded.day", [asn, k.kind, k.site, day]);
       return { kind: k.kind, site: k.site };
@@ -612,7 +630,7 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
     company: async (a) => {
       const left = () => (st.nets.get(number) ?? 0) < NETWORK_ASKS_DAILY;
       if (!left()) return null;
-      return (await paid(HIT_PRICE, () => from.company(a), async () => left() && !!st.nets.set(number, (st.nets.get(number) ?? 0) + 1)))?.sites ?? null;
+      return (await paid("company", HIT_PRICE, () => from.company(a), async () => left() && !!st.nets.set(number, (st.nets.get(number) ?? 0) + 1)))?.sites ?? null;
     },
   };
   const asked = onFile(seed, s).then((file) => whoseNetwork(address, ask, file)).then((x) => {
