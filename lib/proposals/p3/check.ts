@@ -120,7 +120,7 @@ const coarse = (l: string) => numberFacts(whole(l)).map((f) => f.replace(/\|(?:n
 function knownFrom(src: Sources, m: Money, extra: string[]): Known {
   const call = extra.join("\n");
   const lines = [...src.lines, ...extra.map(norm)].filter(Boolean);
-  const labels = [...m.rows.map((r) => r.label), ...(m.options ?? []).flatMap((o) => [o.name, o.about ?? "", ...(o.features ?? [])]), ...(m.sections ?? []).map((q) => q.title), m.plan?.name ?? "", ...(m.plan?.features ?? [])].map(norm);
+  const labels = [...m.rows.map((r) => r.label), ...(m.sections ?? []).map((q) => q.title), m.plan?.name ?? "", ...(m.plan?.features ?? [])].map(norm);
   const facts = new Set<string>([...(src.facts ?? []), ...extra.flatMap((x) => (x === norm(x) ? coarse(x) : numberFacts(x))), ...labels.flatMap(coarse)]);
   // What a number counted is known exactly for the call and the cases; a typed line adds to it, and never makes a number good for anything else.
   const exact = new Set([...facts].map((f) => f.split("|")[0]));

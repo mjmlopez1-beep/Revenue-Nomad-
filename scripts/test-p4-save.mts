@@ -16,6 +16,7 @@
  *  8. The outline and the page change together: no words lost or moved, by the cases and by a random walk.
  *  9. Terms follow the fees while they are Merlin's own words; the member's stay, and a difference stops Share.
  * 10. What Merlin's answer makes up (a number, a name, a quote, a claim) is flagged and stops Share; what is on file, or typed, isn't.
+ * 11. Pricing options, titles and refused figures in Merlin's words: checked, and never on trust.
  */
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -171,6 +172,8 @@ const refused = async (p: Promise<unknown>) => p.then(() => null, (e: Error & { 
 /** One section: a crash in it is one failed check, and the next sections still run, with the fakes as they started. */
 const section = async (name: string, work: () => Promise<void>) => {
   console.log(name);
+  // This file asks for more than a month's drafting: each section starts with a full allowance.
+  await realMutate((s) => void Object.assign(s.aiUsage!.mem_jor, { usedMicros: 0, trialMicros: 0, propPack: 80, changes: {} }));
   await work().catch((e: Error) => check(`${name}: ran to its end`, false, e.stack?.slice(0, 500)));
   (outline = OUTLINE), (build = page()), (aiFail = 0), (aiStatus = 500), (aiStop = "end_turn"), (onAi = null);
   process.env.RN_AI_DRAFTS = "1";
@@ -742,9 +745,21 @@ await section("8. The outline and the page change together", async () => {
   build = edit([["custom", "Why this quarter"], ["heard", "Heard"]]);
   v = await P3.edit3(JOR, v.proposal.id, { instruction: "rename Why now to Why this quarter" }, O);
   check("Merlin renames a section as asked: its words go with it", wordsIn(v) === "Why this quarter: W1 | Heard: W2", wordsIn(v));
-  build = edit([["custom", "Risks"], ["heard", "Heard"]]);
-  v = await P3.edit3(JOR, v.proposal.id, { instruction: "remove Why this quarter and add a section on risks" }, O);
-  check("  one taken out and another put in as asked: the new one is empty", wordsIn(v) === "Risks:  | Heard: W2", wordsIn(v));
+  for (const [from, ins, to, want] of [
+    [[["custom", "Why now"], ["heard", "Heard"]], "remove Why now and add a section on risks", [["custom", "Risks"], ["heard", "Heard"]], "Risks:  | Heard: W2"],
+    [[["custom", "First call"], ["heard", "Heard"]], "Remove the call section and add a section on risks", [["custom", "Risks"], ["heard", "Heard"]], "Risks:  | Heard: W2"],
+    [[["custom", "Timeline"], ["heard", "Heard"]], "Swap Timeline for a section on risks", [["custom", "Risks"], ["heard", "Heard"]], "Risks:  | Heard: W2"],
+    [[["custom", "Why now"], ["heard", "Heard"]], "Replace the title Why now with Why this quarter", [["custom", "Why this quarter"], ["heard", "Heard"]], "Why this quarter: W1 | Heard: W2"],
+    [[["custom", "Why now"], ["heard", "Heard"]], "Change the heading Why now to Why this quarter and cut the line under it", [["custom", "Why this quarter"], ["heard", "Heard"]], "Why this quarter: W1 | Heard: W2"],
+    [[["custom", "Why now"], ["custom", "Team"]], "Drop Why now and rename Team to Crew", [["custom", "Crew"]], "Crew: W2"],
+    [[["custom", "Alpha"], ["custom", "Beta"]], "rename Alpha to One and Beta to Two, Two first", [["custom", "Two"], ["custom", "One"]], "Two: W2 | One: W1"],
+    [[["custom", "Timeline"], ["heard", "Heard"]], "Call the timeline Roadmap", [["custom", "Roadmap"], ["heard", "Heard"]], "Roadmap: W1 | Heard: W2"],
+  ] as [[string, string][], string, [string, string][], string][]) {
+    v = await pageOf(from);
+    build = edit(to);
+    v = await P3.edit3(JOR, v.proposal.id, { instruction: ins }, O);
+    check(`"${ins}": ${want}`, wordsIn(v) === want, wordsIn(v));
+  }
   build = page();
   v = await pageOf([["custom", "New section"], ["custom", "Governance"]]);
   await realMutate((d) => void (d.proposals!.find((p) => p.id === v.proposal.id)!.p3!.blocks.find((b) => b.title === "New section")!.title = "Why now"));
@@ -829,20 +844,63 @@ await section("9. Terms and the fees", async () => {
   check("  a rebuild leaves them too", terms(v).body === typed);
   const says = async (body: string) => clash((v = await P3.patch3(JOR, v.proposal.id, { block: { id: terms(v).id, body } }, O)));
   v = await fees(v, { termMonths: 12, noticeDays: 30 });
+  const both = "Initial term of 6 months. Either side may end with 30 days' written notice.";
+  v = await fees(v, { termMonths: 6, noticeDays: 30 });
+  const T12 = "Terms say 12 months, the fees say 6 months";
+  const N60 = "Terms say 60 days' notice, the fees say 30 days";
   for (const [body, want] of [
-    ["The initial term is six (6) months.", "Terms say 6 months, the fees say 12 months"],
-    ["This is a six-month engagement.", "Terms say 6 months, the fees say 12 months"],
-    ["The agreement runs for 18 months.", "Terms say 18 months, the fees say 12 months"],
-    ["Either party may end it with sixty days’ written notice.", "Terms say 60 days' notice, the fees say 30 days"],
+    // Honest Terms: another number is about something else, or the fees' own is there too.
+    [both, ""],
+    [`${both} After month three, 60 days' notice.`, ""],
+    [`${both} For cause, either side may end on 10 days' written notice.`, ""],
+    ["For cause, either side may end on 10 days' written notice.", ""],
+    [`${both} I give 14 days' notice of planned time off.`, ""],
+    ["I give 14 days' notice of planned time off.", ""],
+    [`${both} Confidentiality lasts for a term of 24 months.`, ""],
+    ["Confidentiality lasts for a term of 24 months.", ""],
+    [`${both} The non-solicitation commitment lasts 12 months.`, ""],
+    ["The non-solicitation commitment lasts 12 months.", ""],
+    ["Six-month term. Four weeks' notice either way.", ""],
+    ["Either side may end this on one month's notice.", ""],
+    ["Either side may end this with 31 days' notice.", ""],
+    ["6 month term, 30 days' notice. It then becomes a one-month term, month to month.", ""],
+    [`${both} Your current CRM contract is for 24 months.`, ""],
+    ["Your current CRM contract is for 24 months.", ""],
+    [`${both} The first 3 month commitment is fixed.`, ""],
+    [`${both} Data is deleted within 30 days of the end.`, ""],
+    ["Audits need 5 days' notice.", ""],
+    ["Scope changes need 7 days' written notice.", ""],
+    ["Clients may terminate for nonpayment after 10 days' notice.", ""],
+    ["This is a 180-day engagement: 6 months, 30 days' notice.", ""],
+    ["Half-year term.", ""],
+    ["An initial term of 6 months, renewing for 12-month terms.", ""],
+    ["Late invoices: 10 days' notice before work stops.", ""],
+    ["We don't work with a competitor for 12 months.", ""],
+    ["Reports cover the last 12 months.", ""],
+    ["A minimum of 12 months of data is needed.", ""],
+    ["You own the work for 12 months of use and after.", ""],
+    // Plainly another term, or another notice.
+    ["Initial term of 12 months.", T12],
+    ["The initial term is twelve (12) months.", T12],
+    ["This is a twelve-month engagement.", T12],
+    ["The agreement runs for 12 months.", T12],
+    ["This agreement continues for 12 months.", T12],
+    ["The engagement will last 12 months.", T12],
+    ["The engagement is for a period of twelve (12) months.", T12],
+    ["Minimum engagement: 12 months.", T12],
+    ["Term: 12 months", T12],
+    ["The term is one year.", T12],
+    ["12 months minimum.", T12],
+    ["We work together for 12 months from the start date.", T12],
+    ["Either party may end it with sixty days’ written notice.", N60],
+    ["Either party may cancel with sixty (60) days' written notice.", N60],
+    ["You can cancel with 90 days written notification.", "Terms say 90 days' notice, the fees say 30 days"],
     ["Notice period: 14 days.", "Terms say 14 days' notice, the fees say 30 days"],
     ["Either side may leave on two weeks' notice.", "Terms say 14 days' notice, the fees say 30 days"],
-    ["The term is one year. Either side may end it with 30 days' notice.", ""],
-    ["An initial term of 12 months, renewing for 6-month terms.", ""],
-    ["Invoices are due within 15 days. Late invoices: 10 days' notice before work stops.", ""],
-    ["We don't work with a competitor for 6 months.", ""],
+    ["Notice: 60 days.", N60],
   ] as const) {
     const got = (await says(body)).join("; ");
-    if (got !== want) check(`Terms that read "${body}"`, false, { got, want });
+    if (got !== want) check(`Terms that read "${body}": ${want || "Share isn't stopped"}`, false, { got });
   }
   v = await fees(v, { termMonths: 1, noticeDays: 30 });
   check("one month reads as one month", (await says("An initial term of 6 months.")).join() === "Terms say 6 months, the fees say 1 month");
@@ -890,6 +948,79 @@ await section("10. What Merlin's answer makes up", async () => {
   build = { blocks: page().blocks.filter((b) => b.block_id !== "plan") };
   v = await P3.build3(JOR, id, { text: CALL }, O);
   check("a title and words the member typed aren't flagged by a later build", !v.p3.flags.length && v.canShare, { f: v.p3.flags, r: v.ready });
+});
+
+await section("11. Options, titles and refused figures", async () => {
+  const ready = async (p: Promise<V>) => {
+    let v = await p;
+    build = page();
+    v = await P3.build3(JOR, v.proposal.id, { text: CALL }, O);
+    return P3.patch3(JOR, v.proposal.id, { start: "Monday, January 11" }, O);
+  };
+  const two = (a: { name: string; about: string }, b: { name: string; about: string }) => ({ ...OUTLINE, options: [a, b], money_rows: [{ ...OUTLINE.money_rows[0], option: a.name }, { ...OUTLINE.money_rows[0], label: "Advisory", option: b.name }] });
+  const start = () => P3.start3(JOR, { text: CALL, companyName: "Alderbrook Labs" }, O);
+  outline = two({ name: "The Tomas Lindqvist way", about: "Used by Globex Holdings, 41% faster" }, { name: "Advisory", about: "One call a week with Vera Tran" });
+  let v = await ready(start());
+  let opts = v.p3.money.options!;
+  check("an option's made-up name becomes a plain one, with a flag, and a made-up description is left out", opts[0].name === "Option 1" && !opts[0].about && v.p3.flags.some((f) => f.at === "option" && f.block === opts[0].id) && v.p3.money.rows.some((r) => r.option === opts[0].id && r.amount === 18500), { opts, f: v.p3.flags });
+  check("  an honest one stays as written", opts[1].name === "Advisory" && opts[1].about === "One call a week with Vera Tran", opts[1]);
+  check("  Share waits for the name, and nothing of it is on the client's page", !v.canShare && v.ready.some((r) => r.label === "Option 1: name to confirm") && !/Lindqvist|Globex/.test(JSON.stringify(v.preview)), v.ready);
+  v = await P3.patch3(JOR, v.proposal.id, { money: { ...v.p3.money, noticeDays: 30 } }, O);
+  check("  saving the fees without naming it changes nothing", !v.canShare);
+  v = await P3.patch3(JOR, v.proposal.id, { money: { ...v.p3.money, options: opts.map((o, i) => (i ? o : { ...o, name: "The Tomas Lindqvist way" })) } }, O);
+  check("  the member names it, in any words: no flag, and Share opens", v.p3.money.options![0].name === "The Tomas Lindqvist way" && !v.p3.flags.length && v.canShare, { f: v.p3.flags, r: v.ready });
+
+  outline = OUTLINE;
+  v = await ready(start());
+  const m = v.p3.money;
+  build = { role: "", start: "", days_a_week: "", term_months: 6, notice_days: 30, options: [{ name: "Lead", about: "Trusted by Globex Holdings" }, { name: "The Globex Holdings plan", about: "" }], sections: OUTLINE.sections, money_rows: [{ ...OUTLINE.money_rows[0], option: "Lead" }, { ...OUTLINE.money_rows[0], label: "Advisory", amount: 0, option: "The Globex Holdings plan" }], changes: ["Option added"] };
+  v = await P3.edit3(JOR, v.proposal.id, { instruction: "offer two ways to work" }, O);
+  opts = v.p3.money.options!;
+  check("options added in the chat box are checked the same way", m.rows.length === 1 && opts[0].name === "Lead" && !opts[0].about && opts[1].name === "Option 2" && v.p3.flags.some((f) => f.at === "option"), { opts, f: v.p3.flags });
+  // A page whose options were never checked: their words are no source.
+  await realMutate((d) => void (d.proposals!.find((p) => p.id === v.proposal.id)!.p3!.money.options![0].about = "Used by Initech Partners, 41% faster"));
+  const plan = v.p3.blocks.find((b) => b.kind === "plan")!;
+  build = { heading: "The first 90 days", body: "Initech Partners got 41% faster this way." };
+  v = await P3.ask3(JOR, v.proposal.id, { block: plan.id, instruction: "Say why" }, O);
+  check("an option's unchecked words don't make the page's words true", !/Initech|41%/.test(v.p3.blocks.find((b) => b.id === plan.id)!.body), v.p3.blocks.find((b) => b.id === plan.id)!.body);
+
+  // A title nobody said.
+  outline = { ...OUTLINE, sections: OUTLINE.sections.map((q) => (q.kind === "plan" ? { ...q, title: "The Globex playbook" } : q)) };
+  v = await start();
+  build = { blocks: page().blocks.map((b) => (b.block_id === "plan" ? { ...b, title: "The Globex playbook" } : b)) };
+  v = await P3.build3(JOR, v.proposal.id, { text: CALL }, O);
+  v = await P3.patch3(JOR, v.proposal.id, { start: "Monday, January 11" }, O);
+  const titled = () => v.p3.blocks.find((b) => b.kind === "plan")!;
+  v = await P3.patch3(JOR, v.proposal.id, { block: { id: titled().id, body: "- Days 1 to 30: listen" } }, O);
+  check("a made-up name in a section's title: editing the words under it leaves it to settle", !v.canShare && v.ready.some((r) => r.label === "Section title: Globex to confirm"), v.ready);
+  const kept = v;
+  v = await P3.patch3(JOR, v.proposal.id, { block: { id: titled().id, title: "The Globex playbook" } }, O);
+  check("  the member types the same title: it is theirs", v.canShare, v.ready);
+  void kept;
+  outline = { ...OUTLINE, title: "Grow 340% the way Globex did" };
+  v = await start();
+  v = await P3.build3(JOR, v.proposal.id, { manual: true }, O);
+  const cover = v.p3.blocks.find((b) => b.kind === "cover")!;
+  check("a page laid out by hand doesn't take Merlin's own title on trust", !/340|Globex/.test(cover.heading) && v.p3.flags.some((f) => f.block === cover.id), cover);
+  v = await start();
+  await P3.patch3(JOR, v.proposal.id, { title: "Grow 340% the way Globex did, my words" }, O);
+  v = await P3.build3(JOR, v.proposal.id, { manual: true }, O);
+  check("  a title the member typed stays", /340% the way Globex did, my words/.test(v.p3.blocks.find((b) => b.kind === "cover")!.heading) && !v.p3.flags.length, v.p3.flags);
+
+  // A budget is not a price.
+  const T1 = `Marcus Bell: Our budget is twelve thousand a month, that is all we have.
+Jordan Reyes: I can't do twelve. My fee is eighteen thousand five hundred a month.
+Marcus Bell: Let me think about it. A six-month term, thirty days notice.
+Marcus Bell: Every quarter the forecast is a guess until week ten.`;
+  const row = [{ ...OUTLINE.money_rows[0], said_at: "", amount: 12000 }];
+  outline = { ...OUTLINE, money_rows: row };
+  v = await P3.start3(JOR, { text: T1, companyName: "Alderbrook Labs" }, O);
+  const answer = { role: "", start: "", days_a_week: "", term_months: 6, notice_days: 30, options: [], sections: OUTLINE.sections.slice(0, 2), money_rows: row, changes: ["Plan removed"] };
+  build = answer;
+  v = await P3.edit3(JOR, v.proposal.id, { instruction: "remove the plan" }, O);
+  check("a budget the call named doesn't become the fee on an unrelated change", !v.p3.money.rows.some((r) => r.amount === 12000), v.p3.money.rows);
+  v = await P3.edit3(JOR, v.proposal.id, { instruction: "make it $12,000 a month after all" }, O);
+  check("  it does when the member types it", v.p3.money.rows.some((r) => r.amount === 12000), v.p3.money.rows);
 });
 
 console.log(`\n${passes} passed, ${failures} failed`);
