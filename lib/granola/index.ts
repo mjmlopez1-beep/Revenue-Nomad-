@@ -657,6 +657,8 @@ interface Held {
   good: number;
   /** From before the watch began: only kept to see whether it is still going. */
   old?: boolean;
+  /** The recording shown can't be read, and these others of the same event neither: only the rest are waited for. */
+  tried?: string[];
 }
 interface Over {
   startedAt: string;
@@ -796,20 +798,44 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
           continue;
         }
         looks++;
-        let r = await wholeYet(x, end, held, clock, due(end), read);
+        let r = held?.tried ? { ...asUnread(x, end) } : await wholeYet(x, end, held, clock, due(end), read);
+        if (r === "stuck") looks = LOOKS;
         // The recording shown can't be read (a colleague's, or one with no transcript): another of the same event may be, the member's own among them.
-        if (typeof r === "object" && r.unread)
+        // Each try is a look. One still being written, or left alone a while, keeps the event waiting until then.
+        if (typeof r === "object" && r.unread) {
+          const tried = new Set(held?.tried);
+          let next = Infinity;
           for (const other of x.others.filter((i) => !seen.has(i)).slice(0, 5)) {
+            if (tried.has(other)) continue;
             const ok = callKey(memberId, other);
-            const r2 = await wholeYet({ ...x, id: other }, end, heldCalls.get(ok), clock, due(end), read);
-            if (r2 === "wait") remember(heldCalls, k, { next: heldCalls.get(ok)?.next ?? 0, size: -1, since: clock, good: held?.good ?? 0 });
-            if (typeof r2 === "object" && r2.unread) continue;
-            r = typeof r2 === "object" ? { ...r2, as: other } : r2;
-            if (typeof r2 === "object") remember(overCalls, ok, { ...r2, held: true });
-            break;
+            const h = heldCalls.get(ok);
+            if (h && clock < h.next) {
+              next = Math.min(next, h.next);
+              continue;
+            }
+            if (looks >= LOOKS) {
+              next = clock;
+              break;
+            }
+            looks++;
+            const r2 = await wholeYet({ ...x, id: other }, end, h, clock, due(end), read);
+            if (r2 === "wait" || r2 === "stuck") {
+              next = Math.min(next, heldCalls.get(ok)?.next ?? clock);
+              if (r2 === "stuck") looks = LOOKS;
+            } else if (r2.unread) tried.add(other);
+            else {
+              remember(overCalls, ok, { ...r2, held: true });
+              r = { ...r2, as: other };
+              break;
+            }
           }
-        // Granola isn't answering this member at all: nothing more is asked of it this minute, so nobody else's calls wait on it.
-        if (r === "stuck") return [];
+          if (typeof r === "object" && r.unread && next < Infinity) {
+            remember(heldCalls, k, { next, size: -1, since: held?.since ?? clock, good: held?.good ?? 0, tried: [...tried], ...(due(end) || (held && !held.old) ? {} : { old: true }) });
+            r = "wait";
+          }
+        }
+        // Granola didn't answer in time: nothing more is asked of it this look (looks), so nobody else's calls wait on it. What is known already is still listed.
+        if (r === "stuck") continue;
         if (r === "wait") continue;
         remember(overCalls, k, (over = { ...r, held: !!held && !held.old }));
         heldCalls.delete(k);
@@ -821,6 +847,8 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
     }
     return out.sort((a, b) => b.endedAt.localeCompare(a.endedAt)).slice(0, max);
   };
+  /** A call that can't be read: listed as planned, and the read says why. */
+  const asUnread = (x: Listed, end: number) => ({ startedAt: x.when, endedAt: new Date(end).toISOString(), ready: end, unread: true as const });
   /** One call that should be over: its real times when it is, "wait" while it isn't whole (or, from before the watch began, isn't seen to have stopped), "stuck" when Granola didn't answer in time. */
   async function wholeYet(x: Listed, end: number, was: Held | undefined, now: number, due: boolean, read: (id: string) => Promise<Read>): Promise<Omit<Over, "held"> | "wait" | "stuck"> {
     const k = callKey(m!.id, x.id);
@@ -833,7 +861,7 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
     };
     // How long it has kept the watch waiting: from when it should have ended, or from when it was last read.
     const late = now - Math.max(end, was?.good ?? 0);
-    const planned = { startedAt: x.when, endedAt: new Date(end).toISOString(), ready: end, unread: true as const };
+    const planned = asUnread(x, end);
     let c: Read;
     try {
       c = await read(x.id);
@@ -853,7 +881,7 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
     }
     if (c.none) {
       // No transcript: one may still sync from the device it was recorded on, for a while.
-      if (!c.summary && late < CALL_OVER.noneMs) return wait(now + 60_000, { size: was?.size, since: was?.since });
+      if (!(c.summary && c.own) && late < CALL_OVER.noneMs) return wait(now + 60_000, { size: was?.size, since: was?.since });
       return planned;
     }
     const at = lastWords(c, now);
@@ -940,6 +968,8 @@ interface Read {
   lastAt: number | null;
   /** Granola wrote its summary: it does once the call is over. */
   summary: boolean;
+  /** What is told is of this very recording, not of another of the same event: its summary then says nothing of this one's transcript. */
+  own: boolean;
   /** When the calendar has it ending (ms), when it does. */
   plannedEnd: number | null;
 }
@@ -1010,6 +1040,7 @@ async function readByKey(key: string, m: Member, id: string, titles: boolean): P
     startedAt: starts.length ? starts.reduce((a, b) => Math.min(a, b)) : null,
     lastAt: ends.length ? ends.reduce((a, b) => Math.max(a, b)) : null,
     summary: !!(note.summary_text || note.summary_markdown),
+    own: true,
     plannedEnd: Number.isFinite(planned) ? planned : null,
   };
 }
@@ -1054,6 +1085,7 @@ async function readByMcp(c: McpClient, m: Member, id: string, titles: boolean): 
     startedAt,
     lastAt,
     summary: meta.summary,
+    own: meta.id === id,
     plannedEnd: meta.when && meta.minutes !== null ? Date.parse(meta.when) + meta.minutes * 60_000 : null,
   };
 }

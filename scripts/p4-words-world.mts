@@ -38,7 +38,7 @@ export const WORLDS: World[] = [
 [00:12:02] Marcus Bell: Everything lives in HubSpot but nobody updates it. Deal stages mean something different to each manager.
 [00:12:10] Jordan Reyes: The diagnostic is nine thousand five hundred dollars up front, credited to month one.
 [00:12:40] Jordan Reyes: Then it is eighteen five a month for months one to three, then fourteen thousand a month from month four.
-[00:13:30] Vera Tran: A six-month term to start works, with thirty days notice either way.
+[00:13:30] Vera Tran: That works for us. A six-month term to start, with thirty days notice either way.
 [00:14:00] Jordan Reyes: I would be in two and a half days a week, starting Monday, January 11. I'd run the Monday pipeline review myself and sit in on two deal reviews a week.
 [00:14:07] Vera Tran: I don't need another dashboard. I need someone who has run this before to sit in the chair.`,
     cases: [FORECAST, RAMP],

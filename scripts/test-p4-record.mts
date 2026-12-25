@@ -519,7 +519,7 @@ console.log("16. A call is read whole, once, with its minutes beside it");
   check("16b each fact has the minute it was said, inside one person's long line and past midnight", at("The forecast") === "00:30" && at("twelve thousand") === "08:10" && at("notice") === "08:10" && at("six-month") === "12:40" && r.minutes === 13, r.times);
   const stamped = CT.withTimes?.(r.text, r.times ?? []) ?? "";
   check("16c a reader of stamped text gets one, a line for each part", stamped === "[00:00] Jordan Reyes: Thanks for the time, Marcus.\n[00:30] Marcus Bell: The forecast is a guess.\n[08:10] Marcus Bell: We can do twelve thousand dollars a month. and thirty days' notice.\n[12:40] Jordan Reyes: A six-month term works.", stamped);
-  check("16d   and the fee then says its minute; who said what reads the same either way", moneyFromCall(stamped).rows[0]?.source === "call 08:10" && JSON.stringify(parseTranscript(stamped)) === JSON.stringify(parseTranscript(r.text)), moneyFromCall(stamped).rows);
+  check("16d   and the fee then says its minute; who said what reads the same either way", moneyFromCall(stamped).said[0]?.at === "08:10" && JSON.stringify(parseTranscript(stamped)) === JSON.stringify(parseTranscript(r.text)), moneyFromCall(stamped).said);
   check("16e an hour in reads 1:02:40; no times, no minute and the same text back", CT.clockWords?.(3760) === "1:02:40" && CT.saidAt?.([], 5) === null && CT.withTimes?.(plain, []) === plain);
 
   /* the fake Granola: one call, as it stands at a moment */
@@ -1024,6 +1024,65 @@ Jordan Reyes (note creator) &lt;jor.p3@example.com&gt;, Renee Oduya from Dunmere
     mcp = plainTwo;
     const lines = (await runs()).map((x) => x.line);
     check("17p none can be read: said once; read later when the member's own can be", e.n === 2 && lines.filter((l) => /wasn't there/.test(l)).length === 1 && /\$12,000/.test((await drafts())[0]?.body ?? ""), { e, lines });
+  }
+  /* events with several recordings, beside healthy calls */
+  {
+    const plainEv = mcp;
+    type Ev = { ids: string[]; start: number; says: (id: string) => "ok" | "forbidden" | "none" };
+    const events = async (evs: Ev[], from: number, to: number, hangs: (id: string) => boolean = () => false) => {
+      await reset([]);
+      CALLS.resetCallPace();
+      mcp = (t, a) => {
+        const asked = a.meeting_ids as string[] | undefined;
+        if (t !== "get_meeting_transcript") return `<meetings_data>${evs.filter((e) => !asked || e.ids.some((i) => asked.includes(i))).map((e) => `<meeting id="${e.ids[0]}" title="Discovery" meeting_at="${zone(e.start, 0)}" recording_minutes="25">${kp}<duplicate_recordings><other_ids>${e.ids.slice(1).join(" ")}</other_ids></duplicate_recordings><summary>ok</summary></meeting>`).join("")}</meetings_data>`;
+        const e = evs.find((q) => q.ids.includes(String(a.meeting_id)))!;
+        const s = e.says(String(a.meeting_id));
+        if (s === "forbidden") return { error: "forbidden: no access" };
+        return JSON.stringify(s === "none" ? { meeting_id: a.meeting_id, transcript: null, transcript_unavailable: { reason: "no_transcript" } } : { meeting_id: a.meeting_id, transcript: talk(e.start, 25).map(([ms, w, x]) => `[${hms(ms)}] ${w}: ${x}`).join("\n"), truncated: false, next_offset: null });
+      };
+      const [timeout0, fetch0, alive] = [AbortSignal.timeout, globalThis.fetch, setInterval(() => {}, 50)];
+      (AbortSignal as unknown as { timeout: unknown }).timeout = (ms: number) => timeout0.call(AbortSignal, ms >= 15_000 ? 30 : ms);
+      globalThis.fetch = (async (u: RequestInfo | URL, i?: RequestInit) => {
+        const b = String(i?.body ?? "");
+        return b.includes("get_meeting_transcript") && hangs(/not_\w+/.exec(b)?.[0] ?? "") ? new Promise((_, no) => i!.signal!.addEventListener("abort", () => no(i!.signal!.reason))) : fetch0(u, i);
+      }) as typeof fetch;
+      const got: { min: number; unread: boolean }[] = [];
+      let most = 0;
+      for (let now = from; now <= to; now += MIN) {
+        min17 = Math.round((now - from) / MIN);
+        API._pace.reset();
+        const known = new Set((await runs()).map((x) => x.id));
+        const n0 = tools.length;
+        await CALLS.callTick(now);
+        most = Math.max(most, tools.length - n0);
+        for (const x of await runs()) if (!known.has(x.id)) got.push({ min: min17, unread: /wasn't there/.test(x.line) });
+      }
+      AbortSignal.timeout = timeout0;
+      globalThis.fetch = fetch0;
+      clearInterval(alive);
+      CALLS.resetCallPace();
+      mcp = plainEv;
+      return { got, most };
+    };
+    let min17 = 0;
+    const rec = () => `not_recording${String(nid++).padStart(5, "0")}`;
+    const S30 = next();
+    const [sick, other] = [rec(), rec()];
+    const one = await events([{ ids: [sick, other], start: S30 + 5 * MIN, says: (i) => (i === sick ? "forbidden" : "ok") }, ...[0, 1, 2].map((i) => ({ ids: [rec()], start: S30 + i * 4 * MIN, says: () => "ok" as const }))], S30 + 36 * MIN, S30 + 300 * MIN, (i) => i === other);
+    const well = one.got.filter((x) => !x.unread);
+    const bad = one.got.filter((x) => x.unread);
+    check("17r another recording that hangs holds nobody back: the healthy calls come at once, and its own event is said to be unread after three hours", well.length === 3 && well.every((x) => x.min <= 5) && bad.length === 1 && bad[0].min >= 170 && bad[0].min <= 215, one.got);
+    const syncs: unknown[] = [];
+    for (const at of [10, 24]) {
+      const S = next();
+      const [shown, mine] = [rec(), rec()];
+      const e = await events([{ ids: [shown, mine], start: S, says: (i) => (i === shown ? "forbidden" : min17 >= at ? "ok" : "none") }], S + 27 * MIN, S + 120 * MIN);
+      if (e.got.length !== 1 || e.got[0].unread || e.got[0].min > at + 3) syncs.push([at, e.got]);
+    }
+    check("17s the member's own recording is waited for while it may still sync, whatever the summary of the one shown", !syncs.length, syncs);
+    const S31 = next();
+    const many = await events(Array.from({ length: 8 }, (_, i) => ({ ids: Array.from({ length: 11 }, rec), start: S31 + i * MIN, says: () => "forbidden" as const })), S31 + 40 * MIN, S31 + 110 * MIN);
+    check("17t every try of a recording counts as a look: eight events of eleven recordings, a few requests at a time", many.most <= 24 && many.got.length === 8 && many.got.every((x) => x.unread), { most: many.most, n: many.got.length });
   }
   const after = [["Fix the <summary> tag", "<summary>x</summary>"], ["A", "<summary>cut"], ["A", "<excerpt>cut"], ["A", "<private_notes>mine<summary>x</summary>"]].map(([title, inner]) => MT.readMeetings({ text: `<meetings_data><meeting id="not_millbrook00901" title="${title}" meeting_at="2026-12-21T09:00:00-05:00">${kp}${inner}</meeting>\n<meeting id="not_millbrook00902" title="B" meeting_at="2026-12-21T11:00:00-05:00">${kp}<summary>ok</summary></meeting></meetings_data>`, data: null }));
   check("17q a tag named in a title, or words cut off before their end, lose no meeting", after.every((x) => x.map((m) => `${m.id}:${m.people.length}`).join() === "not_millbrook00901:2,not_millbrook00902:2" && x[1].summary) && after[0][0].title === "Fix the <summary> tag", after);

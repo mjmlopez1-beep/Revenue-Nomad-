@@ -100,12 +100,12 @@ for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_RADAR", "RN_GOOGLE", "RN_GRAN
 const CALL = `[00:01:10] Marcus Bell: Thanks for making time, Jordan. Vera Tran, our CEO, signs anything like this, vera@alderbrooklabs.example. She could not join today.
 [00:04:18] Marcus Bell: We hired eight account executives this year and bookings did not move.
 [00:09:51] Marcus Bell: Every quarter the forecast is a guess until week ten, and pipeline reviews run on instinct.
-[00:12:40] Jordan Reyes: It is eighteen thousand five hundred a month.
+[00:12:40] Jordan Reyes: My fee is eighteen thousand five hundred a month.
 [00:13:30] Marcus Bell: A six-month term to start works, with thirty days notice either way.`;
 /** The same talk with nobody named as the signer, and no address in it. */
 const PLAIN = `Them: We hired eight account executives this year and bookings did not move.
 Them: Every quarter the forecast is a guess until week ten.
-Me: It is eighteen thousand five hundred a month, for a six-month term, with thirty days notice either way.`;
+Me: My fee is eighteen thousand five hundred a month, for a six-month term, with thirty days notice either way.`;
 const OUTLINE = {
   title: "Fractional CRO for Alderbrook Labs",
   role: "",

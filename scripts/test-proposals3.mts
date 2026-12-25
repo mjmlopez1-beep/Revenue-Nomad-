@@ -122,7 +122,7 @@ const CALL = `[00:01:10] Rachel Lind: Thanks for making time, Jordan. Dana Whitf
 [00:12:10] Jordan Reyes: The diagnostic is nine thousand five hundred dollars up front, credited to month one.
 [00:12:40] Jordan Reyes: Then it is eighteen thousand five hundred a month for months one to three, then fourteen thousand a month from month four.
 [00:13:05] Jordan Reyes: The sales kickoff is forty-five hundred dollars, one time.
-[00:13:30] Rachel Lind: A six-month term to start works, with thirty days notice either way.
+[00:13:30] Rachel Lind: That works for us. A six-month term to start, with thirty days notice either way.
 [00:14:00] Jordan Reyes: I would be in two and a half days a week, starting Monday, January 11.
 [00:14:07] Rachel Lind: I don't need another dashboard. I need someone who has run this before to sit in the chair.`;
 
@@ -279,12 +279,12 @@ console.log("2. Fees as people say them");
   check("eighteen thousand five hundred is 18500; forty-five hundred is 4500; eight grand is 8000", M.wordsToNumber("eighteen thousand five hundred") === 18500 && M.wordsToNumber("forty-five hundred") === 4500 && M.wordsToNumber("eight grand") === 8000);
   check("two and a half days a week is read as 2.5", M.daysAWeek("I would be in two and a half days a week") === "2.5 days a week" && M.daysAWeek(CALL) === "2.5 days a week");
   check("  a range (two to three days) is left for the member, never the higher one", M.daysAWeek("probably two to three days a week") === null);
-  const m = M.moneyFromCall(CALL);
+  const m = M.moneyFromCall(CALL, "Jordan Reyes");
   check("the call's fees by rules alone: the credited diagnostic, both retainer periods, the kickoff", m.rows.length === 4 && m.rows.some((r) => r.amount === 9500 && r.credit) && m.rows.some((r) => r.amount === 18500 && r.toMonth === 3) && m.rows.some((r) => r.amount === 14000 && r.fromMonth === 4) && m.rows.some((r) => r.amount === 4500 && r.cadence === "one-time"), m.rows);
   check("  each with the call's timestamp, the six-month term and thirty days' notice", m.rows.every((r) => /^call 00:1[23]:/.test(r.source)) && m.termMonths === 6 && m.noticeDays === 30, m);
   check("  and they add up to $102,000 with $9,500 due at signing", M.totals(m).termTotal === 102000 && M.totals(m).dueAtSigning === 9500);
   check("  what the client makes (2.1 million in bookings) is never read as a fee", !m.rows.some((r) => r.amount === 2100000));
-  const s = M.moneyFromCall("Sam: It's $8,000 a month for six months. There's an optional add-on, board reporting, at $4,000 a month if you want it.");
+  const s = M.moneyFromCall("Sam: My fee is $8,000 a month for six months. There's an optional add-on, board reporting, at $4,000 a month if you want it.", "Sam");
   check("$8,000 a month for six months with an optional $4,000 add-on: off by default, $48,000", M.totals(s).termTotal === 48000 && M.totals(s).dueAtSigning === 8000 && s.rows.some((r) => r.optional && r.defaultOn === false && r.amount === 4000), s);
   check("a call with no fee gives no rows (nothing is guessed)", M.moneyFromCall("We talked about the team and the forecast.").rows.length === 0);
 }
