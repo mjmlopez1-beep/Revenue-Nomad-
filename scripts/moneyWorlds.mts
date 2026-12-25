@@ -166,6 +166,8 @@ export const WORLDS: Record<string, () => MoneySource> = {
   yes: () => base({ clients: [coppervale(), client("Kestrel Bio", { cents: usd(9000), start: "2027-03-01", until: "2027-08-31", then: "monthly", notice: 30, unsigned: true })], deals: [{ ...larkfield(), saidYes: "2027-01-02" }] }),
   /** A client who pays today said yes to new terms: what they pay stays until they sign, and only the difference is on top. */
   offer: () => base({ clients: [coppervale(), norwood()].map((c, k) => (k ? c : { ...c, id: "c-copper" })), deals: [{ ...deal("Coppervale Health", { cents: usd(9350), start: "2027-04", months: 6 }), saidYes: "2027-01-02", client: "c-copper", replaces: "c-copper" }] }),
+  /** A contract that ended in September, and nobody said yet that they renewed. */
+  late: () => base({ clients: [client("Harborline Data", { cents: usd(8000), start: "2026-04-01", until: "2026-09-30", then: "ends", notice: 30 }), coppervale()] }),
   /** One is off until March, the other was off until last month. */
   paused: () => base({ clients: [{ ...coppervale(), pauses: [{ from: "2027-01", to: "2027-02" }] }, { ...norwood(), pauses: [{ from: "2026-11", to: "2026-12" }] }] }),
   /** Today is the last day they can opt out of their next month. */

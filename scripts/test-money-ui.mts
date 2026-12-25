@@ -667,6 +667,29 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.saved("a renewal");
       },
     ],
+    [
+      JAN4,
+      "late",
+      async (t) => {
+        // Told in January that a contract which ended September 30 was renewed: from the day after it ended, unless that term would be over by now.
+        const name = "Harborline Data";
+        const starts = () => t.one(".mo-sheet .mo-pair");
+        await t.open();
+        await t.home("a contract that ended in September");
+        await t.p.locator(t.ph ? `[data-past] [data-client="${t.twin.who(name).id}"]` : `.mo-table[data-past] tr[data-client="${t.twin.who(name).id}"] .who`).click();
+        await t.p.waitForSelector(".mo-who");
+        await t.changed(name, "They renewed");
+        await t.sheet(`How long did ${name} renew for?`);
+        const six = await starts();
+        await t.tap("3 months", ".mo-sheet");
+        t.check("the first day goes with the length that is picked", same([six, await starts()], ["Starts October 1", "Starts January 1"]), [six, await starts()]);
+        await t.tidy("a renewal told late");
+        await t.tap("Save renewal");
+        t.twin.tap({ op: "renewed", client: t.twin.who(name).id, months: 3 });
+        t.check("a renewal told late: the client's page", await t.title(t.twin.who(name).title), await t.one(".mo h1:not(.w-sr)"));
+        await t.saved("a renewal told late");
+      },
+    ],
   ],
   day: [
     [
@@ -1420,7 +1443,7 @@ async function sweep(t: Walk) {
 }
 
 /** Members whose walk holds Money against the engine itself, and looks at each of their screens. */
-const WALKED = new Set(["again", "missing", "wins", "yes", "waits", "lastDay", "joins"]);
+const WALKED = new Set(["again", "missing", "wins", "yes", "waits", "lastDay", "joins", "late"]);
 
 /** Every short class name the walks have seen on Money's own elements ("n", "two", "hot"). A logo and the company box are the app's own pieces, with their own sheets. */
 const worn = new Set<string>();

@@ -8,8 +8,10 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { plusDays, plusMonths } from "@/lib/money";
+import { monthsIn } from "@/lib/moneyBook";
+import { renewalOf } from "@/lib/moneyLook";
 import type { ClientView, MoneyOp } from "@/lib/moneyTypes";
-import { ASK, PICK, dayLong, everyWord, own as whose, said } from "@/lib/moneyWords";
+import { ASK, PICK, dayLong, own as whose, said } from "@/lib/moneyWords";
 import { usd } from "./chart";
 import { ONCE, Strip, beside } from "./Months";
 import { useMo } from "./nav";
@@ -148,8 +150,12 @@ function LeavingSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
   );
 }
 
+/** How often a price is paid, for the box it is typed in. */
+const each = (every: number | undefined): string => (({ 3: "each quarter", 6: "every 6 months", 12: "each year" }) as Record<number, string>)[every ?? 1] ?? "each month";
+
 /** "They renewed": for how long, and at what price. Both start as they are now. */
 function RenewedSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
+  const { page } = useMo();
   const [months, setMonths] = useState<number | null>(6);
   const [other, setOther] = useState("");
   const [on, setOn] = useState<string>("6");
@@ -158,6 +164,9 @@ function RenewedSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
   const [amount, setAmount] = useState(was ? usd(was * 100) : "");
   // What is typed goes as it is: "1 year" is read by the code that keeps it, which also says when it can't be.
   const op: MoneyOp = { op: "renewed", client: x.id, months: on === "other" ? other : on === "none" ? null : months, ...(dollars(amount, live?.value.every ?? 1) !== was ? { amount } : {}) };
+  // The first day goes with the length: a short term that would be over by now starts with their next month.
+  const c = page.source.clients.find((k) => k.id === x.id);
+  const from = c ? dayLong(renewalOf(c, page.today, on === "other" ? monthsIn(other) : on === "none" ? null : months).from, page.today) : x.renewsFrom.words;
   return (
     <Low title={ASK.renewed(x.face.short)} onClose={onClose}>
       <Choices
@@ -168,8 +177,8 @@ function RenewedSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
         set={(k) => (setOn(k), setMonths(Number(k) || null))}
       />
       {on === "other" && <Num label="Months" value={other} onChange={setOther} placeholder="Months" after="months" />}
-      <Dollars q={live?.value.kind === "hourly" ? "An hour now costs" : `They pay ${everyWord(live?.value.every ?? 1)}`} value={amount} onChange={setAmount} />
-      <After op={op} of="committed" label="With the renewal" before={<Pair label="Starts" value={x.renewsFrom.words} />} />
+      <Dollars q={live?.value.kind === "hourly" ? "An hour now costs" : `They pay ${each(live?.value.every)}`} value={amount} onChange={setAmount} />
+      <After op={op} of="committed" label="With the renewal" before={<Pair label="Starts" value={from} />} />
       <Save op={op} onDone={onClose}>
         Save renewal
       </Save>
@@ -185,7 +194,7 @@ function PriceSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
   const op: MoneyOp = { op: "newPrice", client: x.id, amount, from, ...(live ? { term: live.id } : {}) };
   return (
     <Low title={ASK.newPrice(x.face.name)} onClose={onClose}>
-      <Dollars q={live?.value.kind === "hourly" ? "An hour" : ({ 3: "Each quarter", 6: "Every 6 months", 12: "Each year" }[live?.value.every as 3] ?? "Each month")} value={amount} onChange={setAmount} placeholder={live?.value.amount ? usd(live.value.amount * 100) : "$8,500"} autoFocus />
+      <Dollars q={live?.value.kind === "hourly" ? "An hour" : each(live?.value.every).replace("e", "E")} value={amount} onChange={setAmount} placeholder={live?.value.amount ? usd(live.value.amount * 100) : "$8,500"} autoFocus />
       <MonthBox q={ASK.newPriceFrom} from={page.today.slice(0, 7)} near={page.today} value={from} onChange={setFrom} />
       <After op={op} label="At the new price" />
       <Save op={op} onDone={onClose}>
