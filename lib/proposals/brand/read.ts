@@ -195,7 +195,9 @@ export async function readSite(domain: string, io: BrandIo, at: string, o: ReadO
   let seen: PageRead = pageOfBranding(more.branding, there.href, domain);
   if (more.html) {
     const open = openPage(more.html, there.href);
-    seen = both(readPage(open, await sheetsOf(open), domain, more.html), seen);
+    const p = readPage(open, await sheetsOf(open), domain, more.html);
+    // A wall is told by the page that came, not by what was said of its brand.
+    seen = { ...both(p, seen), junk: p.junk ?? seen.junk };
   }
   const wall = !!seen.junk && NOT_THEIRS.test(seen.junk);
   const merged = wall ? page : page && opened === registrable(there.hostname) ? both(page, seen) : seen;

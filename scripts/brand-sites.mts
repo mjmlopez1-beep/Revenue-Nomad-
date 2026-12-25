@@ -65,9 +65,9 @@ export const MARKS = {
 
 /* ---------- pages ---------- */
 
-const svg = (body: string): File => ({ body, type: "image/svg+xml" });
-const css = (body: string): File => ({ body, type: "text/css" });
-const html = (body: string, more: Partial<File> = {}): File => ({ body, type: "text/html; charset=utf-8", ...more });
+export const svg = (body: string): File => ({ body, type: "image/svg+xml" });
+export const css = (body: string): File => ({ body, type: "text/css" });
+export const html = (body: string, more: Partial<File> = {}): File => ({ body, type: "text/html; charset=utf-8", ...more });
 const TEXT = "We work with people who want the job done once and done well. Tell us what you need, and one person looks after it from the first call to the last day. Most teams see a clear plan within a week and the first result within a month.";
 
 interface PageIn {
@@ -88,8 +88,8 @@ export const sheet = (o: { text?: string; ground?: string; head?: string; body?:
 body{margin:0;font-family:${o.body ?? '"Inter", sans-serif'};color:${o.text ?? "#1c2430"};background:${o.ground ?? "#ffffff"};font-size:17px}
 h1,h2{font-family:${o.head ?? o.body ?? '"Inter", sans-serif'}}h1{font-size:${o.size ?? "56px"}}h2{font-size:32px}
 .btn{display:inline-block;padding:12px 22px;background:${o.btn ?? "#1c2430"};color:${o.on ?? "#ffffff"};border-radius:${o.radius ?? "8px"}}${o.more ?? ""}`;
-const site = (domain: string, name: string, files: Record<string, File>): Site => ({ domain, name, files });
-const home = (inside: string, more = "") => `<a href="/" class="logo"${more}>${inside}</a>`;
+export const site = (domain: string, name: string, files: Record<string, File>): Site => ({ domain, name, files });
+export const home = (inside: string, more = "") => `<a href="/" class="logo"${more}>${inside}</a>`;
 
 /** A row of customers, each in a logo of its own, as a home page has it. */
 const CUSTOMERS = `<section class="customers"><h2>Teams we work with</h2><div class="logo-row">${["Birchwell Software", "Kestrel Bio", "Dunmere Freight"].map((n) => `<a href="/"><img src="/customers/${n.split(" ")[0].toLowerCase()}.svg" alt="${n}"></a>`).join("")}</div></section>`;
@@ -174,7 +174,7 @@ export const MADE = {
   shut: site("shut.example", "Coppervale Health", { "/robots.txt": { body: "User-agent: *\nDisallow: /\n", type: "text/plain" }, "/": html(page({ title: "Coppervale Health", logo: home('<img src="/logo.svg" alt="Coppervale Health">') })), "/site.css": css(sheet({})), "/logo.svg": svg(logo(MARKS.leaf("#8e2f6f", "#fbdce6"), "coppervale", "#4a1d3f")) }),
   /** The link home holds a house, and the menu button a drawing: neither is a logo. */
   icons: site("icons.example", "Juniper Field", {
-    "/": html(page({ title: "Welcome", logo: `${home(symbol('<path d="M4 20L20 6L36 20V36H4Z" fill="#cc2222"/>'), ' aria-label="Home"')}<a href="#menu">${symbol('<path d="M4 10H36M4 20H36M4 30H36" stroke="#cc2222" stroke-width="4"/>')}</a>` })),
+    "/": html(page({ title: "Welcome", logo: `<a href="/" class="nav-home" aria-label="Home">${symbol('<path d="M4 20L20 6L36 20V36H4Z" fill="#cc2222"/>').replace("<svg", '<svg class="icon icon-home"')}</a><a href="#menu" class="logo">${symbol('<path d="M4 10H36M4 20H36M4 30H36" stroke="#cc2222" stroke-width="4"/>')}</a>` })),
     "/site.css": css(sheet({ btn: "#224488" })),
   }),
 } satisfies Record<string, Site>;

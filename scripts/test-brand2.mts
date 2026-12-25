@@ -1,0 +1,294 @@
+/**
+ * Any company's branding on a proposal, from its website (RN_P3_BRAND, lib/proposals/brand): how a site is read, judged, kept
+ * and paid for. scripts/test-brand2-look.mts checks what a proposal then does with it.
+ *
+ *   npx tsx scripts/test-brand2.mts
+ *
+ * In process, on made-up companies whose pages and logos are drawn in ./brand-sites.mts. Nothing leaves the machine: a page is
+ * handed to the reader, or served on loopback, and the paid look's provider is a stand-in here.
+ *
+ *  1. Contrast: every word reads on its ground at 4.5 to 1 or better, over 24,000 looks, the worst colors in every pairing.
+ *  2. What a member picks: a color stays itself when words read on it, the logo is always where it can be seen, any hex they type.
+ *  3. The free fonts: the files, their licenses, their sizes, and only the ones a page uses.
+ *  4. Made-up companies: each gets its own look, or the question it should.
+ *  5. Traps real sites set: other firms' logos, houses and menus, kit colors, hovers, a guard's script, a logo that won't open.
+ *  6. The second look: asked for only when it is needed, merged, and never believed over the three rules.
+ *  7. A logo file is data: scripts, outside links and bombs are gone, and what is uploaded is drawn again.
+ *  8. The network: public addresses only, robots.txt, one read for many askers, what is kept and for how long.
+ *  9. Money: one paid look in 90 days, claimed on disk before it is asked for, the spend brake, a provider that fails.
+ * 10. The words Merlin says about it.
+ */
+import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { MADE, MARKS, css, home, html, ioOf, logo, page, serve, sheet, site, svg, symbol, type Made, type Site } from "./brand-sites.mts";
+
+const ROOT = path.join(import.meta.dirname, "..");
+const dir = mkdtempSync(path.join(tmpdir(), "rn-brand2-"));
+const DAY = 86_400_000;
+const NOW = Date.now();
+const iso = (ms: number) => new Date(NOW + ms).toISOString();
+writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: iso(-60 * DAY), members: [], companies: [], engagements: [], contacts: [] }));
+Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_INTEL_SEED_KEY: Buffer.alloc(32, 7).toString("base64"), RN_ID_SECRET: "test-id-secret-b2", RN_SCAN_TEST: "1", RN_BILLING: "0", RN_DIGEST: "0" });
+for (const k of ["RN_BRAND_LOOKUP", "FIRECRAWL_API_KEY", "RN_ABOUT_TEST_PORT", "RN_SPEND_BUDGET_USD", "RN_SPEND_BASE_USD", "RN_FIRECRAWL_USD_PER_CREDIT", "RN_REQUIRE_SEED"]) delete process.env[k];
+
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok || detail === undefined ? "" : `\n      got ${(typeof detail === "string" ? detail : JSON.stringify(detail) ?? "undefined").slice(0, 700)}`}`);
+};
+const part = (t: string) => console.log(`\n${t}`);
+
+const { WHITE, apart, chroma, colorName, con, lum, typedHex } = await import("@/lib/proposals/brand/color");
+const { TEXT_PAIRS, SHOWS_AT, dress, inUse, logoSize, nameFromDomain, older, pageBrand, reads, shows, theme, themeVars, PLAIN_LOOK } = await import("@/lib/proposals/brand/look");
+const { FACE, FONT_FILES, faceOf, fontFaces, fontName } = await import("@/lib/proposals/brand/fonts");
+const { FONT_KEYS, LOGO_FILE_MAX, LOGO_TOO_BIG } = await import("@/lib/proposals/brand/types");
+type BrandRead = import("@/lib/proposals/brand/types").BrandRead;
+type BrandLogo = import("@/lib/proposals/brand/types").BrandLogo;
+type BrandPicks = import("@/lib/proposals/brand/types").BrandPicks;
+const { readSite } = await import("@/lib/proposals/brand/read");
+const { cleanSvg } = await import("@/lib/proposals/brand/svg");
+const { canDraw, drawAny, logoPng, measure } = await import("@/lib/proposals/brand/picture");
+const { uploadedLogo, LOGO_UNREAD } = await import("@/lib/proposals/brand/upload");
+const { sameCompany } = await import("@/lib/proposals/brand/judge");
+const sharp = (await import("sharp")).default;
+
+/** The same numbers every run. */
+let seed = 20261225;
+const rnd = () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const pick = <T,>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)];
+const anyHex = () => `#${Math.floor(rnd() * 0x1000000).toString(16).padStart(6, "0")}`;
+const near = (a: string | undefined, b: string, d = 4) => !!a && apart(a, b) <= d;
+
+/* ===================================================================================== */
+part("1. Contrast");
+{
+  const HARD = ["#ffffff", "#000000", "#e8ff2a", "#ffff00", "#fbdce6", "#6b3f1d", "#ff0000", "#00ff00", "#0000ff", "#00ffff", "#ff00ff", "#808080", "#767676", "#777777", "#fffffe", "#010101", "#7f7f00", "#ff8000", "#c0c0c0"];
+  const seen = new Set<string>();
+  let looks = 0;
+  let bad = 0;
+  let worst = 99;
+  const first: string[] = [];
+  const hold = (t: ReturnType<typeof theme>, why: string) => {
+    looks++;
+    for (const [a, b] of TEXT_PAIRS) {
+      const n = con(String(t[a]), b === "white" ? WHITE : String(t[b]));
+      if (n < worst) worst = n;
+      if (!(n >= 4.5)) bad++, first.length < 4 && first.push(`${a} on ${b}: ${n.toFixed(2)} (${why})`);
+    }
+    if (!reads(t)) seen.add(why);
+    for (const [k, v] of Object.entries(t)) if (/^#|NaN|undefined/.test(String(v)) && !/^#[0-9a-f]{6}$/.test(String(v))) bad++, first.push(`${k} is ${v}`);
+  };
+  const faces = Object.values(FACE);
+  for (const main of HARD) for (const second of HARD) hold(theme({ ...dress({ main, second }), radius: 8 }, faces[0], "inter"), `${main} with ${second}`);
+  for (const main of HARD) for (const second of HARD) hold(theme({ ...dress({ main, second, picked: { main: true, second: true } }), radius: 8 }, faces[0], "inter"), `picked ${main} with ${second}`);
+  check(`the hardest colors, each beside each (white, black, neon yellow, pale pink, brown, two the same): ${HARD.length * HARD.length * 2} looks, every word at 4.5 to 1 or better`, bad === 0, first);
+  // Whole looks as a page gets them: any read, any picks, any logo.
+  const read = (): BrandRead => {
+    const [a, b] = [rnd() < 0.2 ? pick(HARD) : anyHex(), rnd() < 0.2 ? pick(HARD) : anyHex()];
+    const logos = Array.from({ length: Math.floor(rnd() * 3) }, (_, i): BrandLogo => ({ id: `l${i + 1}`, src: "data:image/png;base64,AA==", w: 20 + rnd() * 700, h: 20 + rnd() * 200, onLight: rnd() < 0.5, onDark: rnd() < 0.5, mark: rnd() < 0.3, from: "site", colors: Array.from({ length: 1 + Math.floor(rnd() * 4) }, () => [rnd() < 0.3 ? pick(HARD) : anyHex(), rnd()] as [string, number]), ...(rnd() < 0.15 ? { box: anyHex() } : {}) }));
+    return { v: 1, domain: "larkfield.example", name: "Larkfield", source: "site", logo: logos[0] ?? null, logos: logos.slice(1), colors: [{ hex: a, from: "logo" }, { hex: b, from: "button" }], main: a, second: b, look: { ...PLAIN_LOOK, ...dress({ main: a, second: b, darks: rnd() < 0.5 ? [anyHex()] : [] }), head: pick(FONT_KEYS), body: pick(FONT_KEYS), radius: rnd() * 120, darks: rnd() < 0.4 ? [anyHex(), pick(HARD)] : [], ink: rnd() < 0.4 ? anyHex() : undefined }, sure: { logo: true, color: true }, trust: { logo: 1, color: 1, second: 1, letters: 1, corners: 1 }, at: iso(0) };
+  };
+  const picks = (): BrandPicks => ({ ...(rnd() < 0.5 ? { main: rnd() < 0.3 ? pick(HARD) : anyHex() } : {}), ...(rnd() < 0.4 ? { second: rnd() < 0.3 ? pick(HARD) : anyHex() } : {}), ...(rnd() < 0.2 ? { logo: pick(["none", "l1", "l2", "up", "l9"]) } : {}), ...(rnd() < 0.3 ? { letters: pick(["modern", "classic", "bold"] as const) } : {}), ...(rnd() < 0.3 ? { corners: pick(["square", "soft", "round"] as const) } : {}) });
+  let lostLogo = 0;
+  let fonts = 0;
+  const N = 24_000;
+  for (let i = 0; i < N; i++) {
+    const r = read();
+    const p = picks();
+    const page = pageBrand(r, p);
+    hold(page.theme, `look ${i}`);
+    const all = [r.logo, ...r.logos].filter((l): l is BrandLogo => !!l);
+    const used = page.logo ? (p.logo && p.logo !== "none" ? all.find((l) => l.id === p.logo) ?? r.logo : r.logo) : null;
+    // Where it stands it shows at least as well as on the other ground.
+    if (used && page.logo) {
+      const [on, off] = page.strip ? [WHITE, page.theme.cover] : [page.theme.cover, WHITE];
+      if (shows(used, on) < SHOWS_AT && shows(used, on) < shows(used, off)) lostLogo++;
+    }
+    if (page.fonts.length < 1 || page.fonts.length > 2 || page.fonts.some((f) => !FONT_FILES[f])) fonts++;
+  }
+  check(`${N.toLocaleString("en-US")} random looks (any read, picks and logo): every word at 4.5 to 1 or better, the lowest ${worst.toFixed(2)}`, bad === 0 && seen.size === 0, first);
+  check("  the logo always stands where more of it shows, on the cover or on a white strip", lostLogo === 0, lostLogo);
+  check("  one or two fonts a page, all of them ours", fonts === 0, fonts);
+  const two = dress({ main: "#2456c7", second: "#2456c7" });
+  check("  two equal colors still give a button that is not the ground", two.deep !== two.accent && con(two.deep, theme({ ...two, radius: 8 }, FACE.plain, "inter").acc) >= 4.5, two);
+  const o = older(pageBrand(read()));
+  check("  the older six colors read too (code that has not moved yet)", con(o.onCover, o.cover) >= 4.5 && con(o.onAccent, o.accent) >= 4.5 && con(o.accent, WHITE) >= 4.5 && con(o.ink, o.paper) >= 4.5, o);
+  check("  a theme as custom properties, one each", Object.keys(themeVars(theme({ deep: "#0f2438", accent: "#f2a52e", radius: 8 }, FACE.plain, "inter"))).every((k) => /^--k-[a-z0-9]+$/.test(k)));
+}
+
+/* ===================================================================================== */
+part("2. What a member picks");
+{
+  const base: BrandRead = { v: 1, domain: "larkfield.example", name: "Larkfield", source: "site", logo: null, logos: [], colors: [{ hex: "#0f2438", from: "logo" }, { hex: "#f2a52e", from: "logo" }], main: "#0f2438", second: "#f2a52e", look: { ...PLAIN_LOOK, deep: "#0f2438", accent: "#f2a52e", head: "jakarta", body: "inter" }, sure: { logo: true, color: true }, trust: { logo: 1, color: 1, second: 1, letters: 1, corners: 1 }, at: iso(0) };
+  let kept = 0;
+  let asked = 0;
+  for (let i = 0; i < 1500; i++) {
+    const c = anyHex();
+    if (con(WHITE, c) < 4.5 || chroma(c) <= 0.1) continue;
+    asked++;
+    if (pageBrand(base, { main: c }).theme.cover === c) kept++;
+  }
+  check(`a main color words read on is the cover, exactly as picked (${asked} colors)`, kept === asked, { kept, asked });
+  check("a picked color too light for words leads as the accent, on a ground it shines on", (() => {
+    const t = pageBrand(base, { main: "#e8ff2a" }).theme;
+    return near(t.acc, "#e8ff2a") && lum(t.cover) < 0.1;
+  })(), pageBrand(base, { main: "#e8ff2a" }).theme);
+  check("a picked second color is the accent", near(pageBrand(base, { second: "#ffd400" }).theme.acc, "#ffd400"));
+  check("letters and corners change alone", (() => {
+    const p = pageBrand(base, { letters: "classic", corners: "round" });
+    return p.theme.head.includes("Fraunces") && p.theme.r === "99px" && p.theme.cover === "#0f2438" && p.fonts.join() === "fraunces,inter";
+  })());
+  check('"Modern" keeps the site\'s own plain letters', pageBrand(base, { letters: "modern" }).theme.head.includes("Jakarta"));
+  check("what is in use is what was picked, else what was read", JSON.stringify(inUse(base, { main: "#123456" })) === JSON.stringify({ main: "#123456", second: "#f2a52e", letters: "modern", corners: "soft" }), inUse(base, { main: "#123456" }));
+  const HEX: [string, string | null][] = [["#1f2a44", "#1f2a44"], ["1F2A44", "#1f2a44"], [" #0AF ", "#00aaff"], ["0af", "#00aaff"], ["#12345", null], ["purple", null], ["", null], ["#1f2a44ff", null], ["12345g", null]];
+  check("a color typed with or without #, 3 or 6 letters and numbers, any capitals", HEX.every(([a, b]) => typedHex(a) === b), HEX.map(([a]) => typedHex(a)));
+  const NAMES: [string, string][] = [["#0f2438", "Dark blue"], ["#f2a52e", "Orange"], ["#e8ff2a", "Yellow"], ["#ffffff", "White"], ["#000000", "Black"], ["#fbdce6", "Pale pink"], ["#6b3f1d", "Brown"], ["#0d7a72", "Teal"], ["#2f6f3e", "Green"], ["#808080", "Gray"]];
+  check("a swatch is called what people call it", NAMES.every(([h, n]) => colorName(h) === n), NAMES.map(([h]) => colorName(h)));
+  const long = { ...base, name: "Larkfield Heating and Cooling Services of the Valley" };
+  check("a long name is written short when the address starts the same; the member's own words win", pageBrand(long).name === "Larkfield" && pageBrand(long, {}, "Larkfield Energy").name === "Larkfield Energy" && pageBrand({ ...base, name: null }).name === "Larkfield" && nameFromDomain("www.larkfield-energy.example") === "Larkfield energy", [pageBrand(long).name, nameFromDomain("www.larkfield-energy.example")]);
+  const sizes = [[400, 40], [40, 40], [900, 60], [30, 90], [1, 1]].map(([w, h]) => logoSize(w, h));
+  check("any logo takes about the same room: at most 190 by 36", sizes.every((s) => s.w <= 190 && s.h <= 36 && s.w >= 1 && s.h >= 10), sizes);
+}
+
+/* ===================================================================================== */
+part("3. The free fonts");
+{
+  const at = path.join(ROOT, "public/fonts/brand");
+  const files = readdirSync(at).filter((f) => f.endsWith(".woff2")).sort();
+  const listed = Object.values(FONT_FILES).map((f) => path.basename(f.file)).sort();
+  check(`${files.length} files, each in the list and each in its place`, files.join() === listed.join(), { files, listed });
+  check("each weighs what the list says, and is a real woff2", Object.values(FONT_FILES).every((f) => statSync(path.join(ROOT, "public", f.file)).size === f.bytes && readFileSync(path.join(ROOT, "public", f.file)).subarray(0, 4).toString("latin1") === "wOF2"), Object.values(FONT_FILES).map((f) => [f.file, statSync(path.join(ROOT, "public", f.file)).size, f.bytes]));
+  const most = Math.max(...FONT_KEYS.flatMap((a) => FONT_KEYS.map((b) => (a === b ? FONT_FILES[a].bytes : FONT_FILES[a].bytes + FONT_FILES[b].bytes))));
+  check(`the heaviest pair is ${Math.round(most / 1024)} KB`, most < 170_000, most);
+  const lic = readFileSync(path.join(at, "LICENSES.txt"), "utf8");
+  check("the license names every font, its makers and the SIL Open Font License", ["Plus Jakarta Sans", "Inter", "Figtree", "Red Hat Display", "Space Grotesk", "Fraunces", "Archivo"].every((n) => lic.includes(n)) && /SIL OPEN FONT LICENSE/i.test(lic) && /Version 1\.1/i.test(lic));
+  const rule = fontFaces(["fraunces", "inter", "inter"]);
+  check("a page's rules name only the fonts it uses, once each", (rule.match(/@font-face/g) ?? []).length === 2 && rule.includes("fraunces.woff2") && rule.includes("inter.woff2") && !rule.includes("archivo") && /font-display:swap/.test(rule));
+  const sheets = ["app/globals.css", "app/sign/look.css", "app/sign/page3.css", "app/post/proposals3/p3-editor.css", "app/post/proposals3/editor/look-panel.css"].map((f) => readFileSync(path.join(ROOT, f), "utf8")).join("\n");
+  check("no style sheet of ours loads them for everyone", !/fonts\/brand\//.test(sheets) && !/Brand (Jakarta|Inter|Figtree|Red Hat|Grotesk|Fraunces|Archivo)/.test(sheets));
+  const FEEL: [string, string][] = [['"Playfair Display", Georgia, serif', "serif"], ['"Sofia-Pro", Arial, sans-serif', "soft"], ['"Poppins", sans-serif', "round"], ["__Oswald_a1b2c3, __Oswald_Fallback_a1b2c3", "narrow"], ['"Space Grotesk"', "mono"], ["Marselis, Georgia, serif", "serif"], ['"Open Sans", sans-serif', "plain"], ["Futura PT, sans-serif", "display"], ["Archivo", "wide"], ["system-ui, -apple-system", "plain"]];
+  check("a private font gets the free one that feels the same", FEEL.every(([v, k]) => faceOf(v).face === k), FEEL.map(([v]) => [v, faceOf(v).face]));
+  check("a list that names only what every computer has says nothing of the company", fontName("system-ui, -apple-system, 'Segoe UI', sans-serif") === null && !faceOf("system-ui").known);
+}
+
+/* ===================================================================================== */
+part("4. Made-up companies");
+check("pictures can be drawn here (sharp)", await canDraw());
+const reading = async (s: Site, o: Parameters<typeof ioOf>[1] = {}) => (await readSite(s.domain, ioOf(s, o), iso(0))).read;
+const say = (r: BrandRead) => (r.ask ?? []).map((q) => `${q.say} [${q.choices.map((c) => c.label).join(", ")}]`);
+{
+  const got = Object.fromEntries(await Promise.all((Object.keys(MADE) as Made[]).map(async (k) => [k, await reading(MADE[k])]))) as Record<Made, BrandRead>;
+  const dressed = (k: Made) => pageBrand(got[k]);
+  const ok = (k: Made, what: string, yes: boolean) => check(what, yes, { sure: got[k].sure, main: got[k].main, second: got[k].second, look: got[k].look, logo: got[k].logo && { w: got[k].logo!.w, h: got[k].logo!.h, colors: got[k].logo!.colors }, ask: say(got[k]), why: got[k].why, name: got[k].name });
+  const sure = (k: Made) => got[k].sure.logo && got[k].sure.color && !got[k].ask;
+  ok("larkfield", "Larkfield: its own logo and name, navy cover, orange button, round plain letters, soft corners, no question", sure("larkfield") && got.larkfield.name === "Larkfield Energy" && near(got.larkfield.main, "#0f2438") && near(got.larkfield.second, "#f2a52e") && dressed("larkfield").theme.cover === "#0f2438" && near(dressed("larkfield").theme.acc, "#f2a52e") && got.larkfield.look.head === "jakarta" && got.larkfield.look.corners === "soft" && !!got.larkfield.logo && !got.larkfield.logo.mark);
+  ok("larkfield", "  the navy logo is lost on the navy cover, so it stands on a white strip", dressed("larkfield").strip);
+  const theirs = ["#d81e5b", "#7a1fa2", "#b3261e"];
+  ok("larkfield", "  its customers' logos, which link home too, are never used or offered", ![got.larkfield.logo, ...got.larkfield.logos].some((l) => l?.colors?.some(([c]) => theirs.some((x) => near(c, x, 10)))) && !got.larkfield.colors.some((c) => theirs.some((x) => near(c.hex, x, 10))));
+  ok("norwood", "Norwood Dental: a logo drawn in the page with the page's own classes; letters with feet; round corners", sure("norwood") && near(got.norwood.main, "#0d7a72") && got.norwood.look.head === "fraunces" && got.norwood.look.letters === "classic" && got.norwood.look.corners === "round" && got.norwood.logo!.src.startsWith("data:image/svg+xml;base64,"));
+  ok("birchwell", "Birchwell: neon yellow stays neon, on a dark ground; narrow letters; square corners", sure("birchwell") && near(dressed("birchwell").theme.acc, "#e8ff2a") && lum(dressed("birchwell").theme.cover) < 0.05 && got.birchwell.look.letters === "bold" && dressed("birchwell").theme.r === "2px");
+  ok("coppervale", "Coppervale: plum, though its words are plum too, because the logo has it", sure("coppervale") && near(got.coppervale.main, "#4a1d3f") && got.coppervale.look.corners === "round");
+  ok("dunmere", "Dunmere: brown, not the orange line under its mark", sure("dunmere") && near(got.dunmere.main, "#6b3f1d"));
+  ok("harborline", "Harborline: the white logo is theirs; which blue is asked, with both to tap", got.harborline.sure.logo && !got.harborline.sure.color && say(got.harborline).join() === "Which color belongs to Harborline Data? [Dark blue, Blue]" && !dressed("harborline").strip);
+  ok("juniper", "Juniper Field: no picture, so its name in letters is the logo; the color is asked", got.juniper.sure.logo && !got.juniper.logo && !got.juniper.sure.color && got.juniper.ask!.length === 1 && got.juniper.ask![0].choices[0].hex === "#2f6f3e" && got.juniper.look.head === "fraunces");
+  ok("kestrel", "Kestrel Bio: four colors in the logo, none on its buttons, so the color is asked", got.kestrel.sure.logo && !got.kestrel.sure.color && say(got.kestrel).join() === "Which color belongs to Kestrel Bio? [Red, Green, Blue, Yellow]");
+  ok("millbrook", "Millbrook: all black with a white logo: a black page they can confirm", got.millbrook.sure.logo && dressed("millbrook").strip === false && got.millbrook.ask?.[0].what === "color");
+  ok("white", "all white, no logo, no color: the clean look, both questions, and why", got.white.source === "plain" && got.white.ask?.map((q) => q.what).join() === "logo,color" && got.white.why === "pinecrest.example shows too little of the brand to be sure.");
+  ok("photo", "a photo and nothing else: never used as the logo", got.photo.source === "plain" && !got.photo.logo && !got.photo.logos.length && got.photo.ask?.[0].say === "Do you have a logo for Alderbrook Labs?");
+  ok("cookies", "a cookie notice: the clean look, the question, and why", !got.cookies.sure.logo && !got.cookies.sure.color && got.cookies.why === "cookies.example does not let Merlin read it.");
+  ok("parked", "a parked address: the seller's logo is not used; Merlin asks for the website", got.parked.source === "plain" && !got.parked.logos.length && !got.parked.colors.length && got.parked.ask?.[0].what === "company" && got.parked.why === "parked.example is a parked address, not a company's website.");
+  ok("moved", "an address that opens another company: its brand is not used; Merlin asks", got.moved.source === "plain" && !got.moved.logo && got.moved.ask?.[0].say === "Is birchwell.example the company's website now?" && got.moved.ask[0].choices[0].pick.site === "birchwell.example" && got.moved.why === "harborline-old.example opens birchwell.example.");
+  ok("gone", "a page that is not there: the clean look and the website question", got.gone.source === "plain" && got.gone.ask?.[0].what === "company" && got.gone.why === "gone.example does not open.");
+  ok("guarded", "a guard at the door: the clean look, a way to upload a logo and pick a color, and why", got.guarded.source === "plain" && got.guarded.ask?.map((q) => q.what).join() === "logo,color" && got.guarded.why === "guarded.example does not let Merlin read it.");
+  ok("icons", "a house that links home and a menu button called a logo are not a logo: Merlin asks", !got.icons.sure.logo && !got.icons.logo && got.icons.ask?.[0].what === "logo");
+  const all = (Object.keys(MADE) as Made[]).map((k) => dressed(k));
+  check("every one of these pages reads, whatever was found", all.every((p) => reads(p.theme)) && all.every((p) => !!p.name));
+  check("a question always leaves a safe look: neutral colors until it is answered", (Object.keys(MADE) as Made[]).filter((k) => !got[k].sure.color).every((k) => got[k].look.deep === PLAIN_LOOK.deep && got[k].look.accent === PLAIN_LOOK.accent));
+  check("a question has at most 4 choices, and each says what it is", (Object.keys(MADE) as Made[]).every((k) => (got[k].ask ?? []).every((q) => q.choices.length <= 4 && new Set(q.choices.map((c) => c.label)).size === q.choices.length)));
+}
+
+/* ===================================================================================== */
+part("5. Traps real sites set");
+{
+  const NAVY = "#12305c";
+  const RED = "#c22b2b";
+  const own = (more: Partial<Parameters<typeof page>[0]> = {}) => page({ title: "Alderbrook Labs", logo: home('<img src="/logo.svg" alt="Alderbrook Labs">'), ...more });
+  const mine = { "/logo.svg": svg(logo(MARKS.waves(RED), "alderbrook", NAVY)), "/site.css": css(sheet({ btn: RED })) };
+  const make = (files: Record<string, import("./brand-sites.mts").File>) => site("trap.example", "Alderbrook Labs", files);
+  const at = (h: string, more: Record<string, import("./brand-sites.mts").File> = {}) => reading({ ...make({ "/": html(h), ...mine, ...more }), domain: "alderbrook.example" });
+  const line = (r: BrandRead) => ({ sure: r.sure, trust: r.trust, main: r.main, logo: r.logo && { w: r.logo.w, h: r.logo.h, mark: r.logo.mark, colors: r.logo.colors }, more: r.logos.length, ask: say(r), why: r.why, name: r.name });
+  const t = async (what: string, r: BrandRead | Promise<BrandRead>, ok: (r: BrandRead) => boolean) => {
+    const x = await r;
+    check(what, ok(x), line(x));
+  };
+  const theirs = (r: BrandRead) => near(r.logo?.colors?.[0]?.[0], NAVY, 6) || near(r.logo?.colors?.[1]?.[0], NAVY, 6);
+  await t("the page these traps are set on reads right without them", at(own()), (r) => theirs(r) && r.sure.color && near(r.main, RED));
+  await t("a guard's script on an ordinary page is no wall", at(own({ more: '<script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script><p><a href="/a">Plans</a> <a href="/b">Prices</a> <a href="/c">People</a></p>' })), (r) => theirs(r) && r.sure.color && !r.why);
+  await t('a "sticky-" bar is not a cookie bar ("cky-")', at(own().replace('class="site-header"', 'class="site-header sticky-top sticky-nav"')), (r) => theirs(r) && r.sure.color);
+  await t("a kit's blue button and a black logo: the blue is nobody's choice, so Merlin asks", at(own(), { "/site.css": css(`${sheet({ btn: "#0d6efd" })}:root{--bs-primary:#0d6efd;--wp--preset--color--vivid-red:#cf2e2e}`), "/logo.svg": svg(logo(MARKS.ring("#111111"), "alderbrook", "#111111")) }), (r) => r.sure.logo && !r.sure.color && r.ask?.[0].what === "color");
+  await t("a kit's blue beside the logo's own blue: the logo's is the one used", at(own(), { "/site.css": css(sheet({ btn: "#2563eb" })), "/logo.svg": svg(logo(MARKS.waves("#2a5bd7"), "alderbrook", "#111111")) }), (r) => r.main === "#2a5bd7");
+  await t("a button's hover shade, used once, is not the main color", at(own({ more: `<section><a class="btn" href="/x">Get started</a> <a class="btn" href="/y">Book a call</a> <a class="btn-dark" href="/z">Learn more</a></section>` }), { "/site.css": css(`${sheet({ btn: "#d23a3a" })}.btn:hover{background:#7d1010}.btn-dark{display:inline-block;background:#a81f1f;color:#fff}`), "/logo.svg": svg(logo(MARKS.waves("#111111"), "alderbrook", "#111111")), "/favicon.ico": svg(symbol('<rect width="40" height="40" fill="#d23a3a"/>')) }), (r) => r.main === "#d23a3a");
+  await t("a customer's logo that links home, on a page with no picture of its own: not used, not offered", at(page({ title: "Alderbrook Labs", logo: home("Alderbrook Labs"), more: `<section class="trusted-by"><h2>Trusted by</h2><div><div><a href="/"><img src="/one.svg" alt="Harborline"></a></div><div><a href="/"><img src="/two.svg" alt="Millbrook"></a></div></div></section>` }), { "/one.svg": svg(logo(MARKS.ring("#0a8a4a"), "harborline", "#0a8a4a")), "/two.svg": svg(logo(MARKS.ring("#8a0a4a"), "millbrook", "#8a0a4a")) }), (r) => !r.logo && !r.logos.length && r.sure.logo);
+  await t("  the same row with nothing that says whose it is: three that link home are nobody's", at(page({ title: "Alderbrook Labs", logo: home("Alderbrook Labs"), more: `<section><div>${["one", "two", "six"].map((n) => `<a href="/"><img class="logo" src="/${n}.svg" alt=""></a>`).join("")}</div></section>` }), Object.fromEntries(["one", "two", "six"].map((n, i) => [`/${n}.svg`, svg(logo(MARKS.ring(["#0a8a4a", "#8a0a4a", "#4a0a8a"][i]), "harborline", "#111111"))]))), (r) => !r.logo && !r.logos.length);
+  await t("a partner's badge in the link home of the page's foot is not the logo", at(page({ title: "Alderbrook Labs", logo: home("Alderbrook Labs"), more: '<div class="badges"><a href="/"><img src="/partner-badge.svg" alt="Certified partner"></a></div>' }), { "/partner-badge.svg": svg(logo(MARKS.ring("#0a8a4a"), "partner", "#0a8a4a")) }), (r) => !r.logo && !r.logos.length);
+  await t("a logo whose file will not open: what did open is second best, so Merlin asks", at(own({ more: '<section><img src="/alderbrook-van.svg" alt="Alderbrook Labs van"></section>' }).replace("/logo.svg", "/missing.svg"), { "/alderbrook-van.svg": svg(logo(MARKS.smile("#e0a100", "#111111"), "van", "#111111")) }), (r) => !r.sure.logo && r.ask?.[0].what === "logo");
+  await t("a menu button in the header with no way home is not a logo", at(page({ title: "Alderbrook Labs", logo: `<a href="#menu" class="brand-toggle">${symbol('<path d="M4 10H36M4 20H36M4 30H36" stroke="#cc2222" stroke-width="4"/>')}</a>` })), (r) => !r.sure.logo && !r.logo);
+  await t("its logo in the menu and again in the header is offered once", at(own({ more: '<section class="mobile-menu"><a href="/"><img src="/logo.svg" alt="Alderbrook Labs"></a><a href="/"><img src="/logo-copy.svg" alt="Alderbrook Labs"></a></section>' }), { "/logo-copy.svg": mine["/logo.svg"] }), (r) => theirs(r) && r.logos.length === 0);
+  await t("a tagline written as text in the drawing is lost when it is drawn, so Merlin asks", at(own({ logo: home(logo(MARKS.waves(RED), "alderbrook", NAVY, 'aria-label="Alderbrook Labs"').replace("</svg>", '<text x="0" y="60" font-size="12">Labs that listen</text></svg>')) })), (r) => !r.sure.logo && r.logos.length === 1 && r.ask?.[0].what === "logo");
+  await t("the logo a site names for search engines is found, broken data beside it and all", at(page({ title: "Alderbrook Labs", head: '<script type="application/ld+json">{"@type":"Organization","name":"Alderbrook Labs","logo":{"@type":"ImageObject","url":"/told.svg"}}</script><script type="application/ld+json">{"@type":"Organ</script>', logo: '<a href="/services">Menu</a>' }), { "/told.svg": mine["/logo.svg"] }), (r) => theirs(r) && r.sure.logo);
+  await t("a logo painted as a background is found", at(page({ title: "Alderbrook Labs", logo: '<a href="/" class="site-logo">Alderbrook Labs</a>' }), { "/site.css": css(`${sheet({ btn: RED })}.site-logo{background-image:url(/logo.svg);width:200px;height:40px;text-indent:-999px}`) }), (r) => theirs(r) && r.sure.logo);
+  await t("a picture loaded late shows its real address, not the blank one in its place", at(own({ logo: home('<img src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=" data-src="/logo.svg" alt="Alderbrook Labs">') })), (r) => theirs(r));
+  await t('a one-page site\'s logo linked to "#" is still its logo', at(own({ logo: '<a href="#" class="logo"><img src="/logo.svg" alt="Alderbrook Labs"></a>' })), (r) => theirs(r) && r.sure.logo);
+  await t("a white logo in the header with a colored copy lower down: the colored one tells the color", at(own({ logo: home('<img src="/logo-white.svg" alt="Alderbrook Labs">'), more: '<section><img src="/logo.svg" alt="Alderbrook Labs"></section>' }), { "/logo-white.svg": svg(logo(MARKS.waves("#ffffff"), "alderbrook", "#ffffff")) }), (r) => r.sure.logo && near(r.main, RED));
+  await t("a heading as small as a label says little of the letters", at(own(), { "/site.css": css(sheet({ btn: RED, head: '"Playfair Display", serif', size: "16px" }).replace("h2{font-size:32px}", 'h2{font-size:40px;font-family:"Oswald"}')) }), (r) => r.look.letters === "bold");
+  await t("a page that is one word is not read as a brand", at("<!doctype html><title>Alderbrook Labs</title><body>Soon</body>"), (r) => r.source === "plain" && r.ask!.length === 2);
+  await t("a broken page is read as far as it goes", at(own().replace("</header>", "<div<<a href='").slice(0, 900)), (r) => reads(pageBrand(r).theme));
+  await t("the style sheet's names for a color count when it is used", at(own(), { "/site.css": css(`:root{--color-primary: 194 43 43; --unused-brand: #00ff00}${sheet({ btn: "rgb(var(--color-primary))" })}`), "/logo.svg": svg(logo(MARKS.waves("#111111"), "alderbrook", "#111111")), "/favicon.ico": svg(symbol(`<rect width="40" height="40" fill="${RED}"/>`)) }), (r) => near(r.main, RED));
+  const p = (name: string | null) => ({ name }) as Parameters<typeof sameCompany>[2];
+  check("another address of the same company is the same company, and one that ended is not", sameCompany("getlarkfield.example", "larkfield.example", null) && sameCompany("larkfield-energy.example", "larkfield.example", null) && !sameCompany("harborline.example", "birchwell.example", p("Birchwell Software")) && !sameCompany("harborline.example", "birchwell.example", p("Harborline is now Birchwell")) && sameCompany("harborline.example", "hbl.example", p("Harborline Data")));
+}
+
+/* ===================================================================================== */
+part("6. The second look");
+{
+  const screen = async (ground: string, button: string, share: number) => {
+    const w = Math.round(1280 * Math.sqrt(share * 2));
+    const h = Math.round((800 * Math.sqrt(share * 2)) / 2);
+    return new Uint8Array(await sharp({ create: { width: 1280, height: 800, channels: 3, background: ground } }).composite([{ input: { create: { width: Math.max(1, w), height: Math.max(1, h), channels: 3, background: button } }, left: 40, top: 300 }]).png().toBuffer());
+  };
+  const calls = { n: 0 };
+  const second = (branding: unknown, url: string, more: { html?: string; shot?: Uint8Array } = {}) => async () => (calls.n++, { branding, url, html: more.html ?? null, shot: more.shot ?? null });
+  const run = async (s: Site, sec: ReturnType<typeof second>, always = false) => readSite(s.domain, ioOf(s, { second: sec }), iso(0), { always });
+  calls.n = 0;
+  await run(MADE.larkfield, second({}, "http://larkfield.example/"));
+  check("not asked for when our own read is sure", calls.n === 0);
+  for (const k of ["parked", "gone", "moved"] as const) await run(MADE[k], second({}, `http://${MADE[k].domain}/`));
+  check("nor for a site that is parked, gone, or somebody else's now", calls.n === 0);
+  const blue = await run(MADE.harborline, second({ brandName: "Harborline", colors: { primary: "#1767d2" }, components: { buttonPrimary: { background: "#1767d2", borderRadius: "6px" } } }, "http://harborline.example/", { shot: await screen("#0a1a33", "#1767d2", 0.02) }));
+  check("Harborline's blue is seen painted on the first screen: sure of it now, with no question", calls.n === 1 && blue.paid && blue.read.sure.color && blue.read.main === "#1767d2" && !blue.read.ask, { main: blue.read.main, sure: blue.read.sure, ask: say(blue.read), colors: blue.read.colors });
+  const names = { brandName: "Kestrel Bio", images: { logo: "http://kestrelbio.example/customers/dunmere.svg", logoAlt: "Dunmere Freight", logoHref: "/customers" }, colors: { primary: "#b3261e" } };
+  const wrong = await run({ ...MADE.white, files: { ...MADE.white.files, "/customers/dunmere.svg": MADE.larkfield.files["/customers/dunmere.svg"] } }, second({ ...names, brandName: "Pinecrest Labs", images: { ...names.images, logo: "http://pinecrest.example/customers/dunmere.svg" } }, "http://pinecrest.example/"));
+  check("what it calls the logo is only a lead: a customer's is not taken, and Merlin still asks", !wrong.read.logo && !wrong.read.sure.logo && !wrong.read.sure.color, { logo: !!wrong.read.logo, sure: wrong.read.sure, ask: say(wrong.read) });
+  const wall = await run(MADE.guarded, second({ brandName: "Just a moment" }, "http://guarded.example/", { html: String(MADE.guarded.files["/"].body) }));
+  check("a guard that stops it too: the clean look and the question, never the guard's own look", wall.read.source === "plain" && wall.read.ask?.length === 2 && wall.read.why === "guarded.example does not let Merlin read it.", { ask: say(wall.read), why: wall.read.why });
+  const through = await run({ ...MADE.guarded, files: { ...MADE.guarded.files, ...Object.fromEntries(Object.entries(MADE.birchwell.files).filter(([k]) => k !== "/")) } }, second({ brandName: "Birchwell Software" }, "http://guarded.example/", { html: String(MADE.birchwell.files["/"].body), shot: await screen("#ffffff", "#e8ff2a", 0.03) }));
+  check("the page behind the guard gives the whole brand", through.read.sure.color && !!through.read.logo && near(through.read.main, "#e8ff2a"), { sure: through.read.sure, main: through.read.main, ask: say(through.read) });
+  const off = await run(MADE.harborline, second({}, "http://birchwell.example/", { html: String(MADE.birchwell.files["/"].body) }));
+  check("when it lands on another company, that brand is not used", off.read.source === "plain" && !off.read.logo && off.read.ask?.[0].what === "company", { ask: say(off.read), why: off.read.why });
+  const none = await readSite("harborline.example", ioOf(MADE.harborline, { second: async () => null }), iso(0));
+  const threw = await readSite("harborline.example", ioOf(MADE.harborline, { second: async () => { throw new Error("no"); } }), iso(0));
+  check("refused or broken, our own read stands", !none.paid && !threw.paid && none.read.ask?.[0].what === "color" && threw.read.ask?.[0].what === "color");
+  let early: BrandRead | null = null;
+  await readSite("harborline.example", ioOf(MADE.harborline, { second: second({}, "http://harborline.example/") }), iso(0), { first: (r) => void (early = r) });
+  check("our own verdict is told before the second look goes on", early !== null && (early as BrandRead).sure.logo);
+  const junk = [null, 7, "x", [], { logos: "no", colors: 4, images: { logo: 3 }, typography: { fontStacks: { heading: [1, 2] } } }, { logos: [{ url: "javascript:alert(1)" }, { url: "::::" }] }];
+  check("an answer of any shape is read without a fall", (await Promise.all(junk.map((b) => run(MADE.harborline, second(b, "http://harborline.example/"))))).every((r) => reads(pageBrand(r.read).theme)));
+}

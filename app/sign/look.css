@@ -26,6 +26,7 @@
 .k-look.k-look .bg-paper :is(.pe-acc-item, .pe-stories article) { border-color: var(--k-line); background: #fff; }
 .k-look.k-look .bg-paper .pe-avatar { background: var(--k-tint); color: var(--k-ink); opacity: 1; }
 .k-look.k-look :is(.pe-acc-item, .pe-stories article) { border-radius: var(--k-rc); }
+.k-look.k-look.k-look .pe-acc-title { font: 600 20px/1.35 var(--k-head); font-stretch: var(--k-hs); letter-spacing: -.01em; }
 
 /* ---------- the cover ---------- */
 .k-look.k-look .pe-block.bg-cover { background: var(--k-cover); color: var(--k-on); }
@@ -70,7 +71,9 @@
 .k-look.k-look.k-look .c3 .c3-eyebrow { font: 600 16px/1.4 var(--k-body); letter-spacing: 0; text-transform: none; color: var(--k-soft); margin-bottom: 10px; }
 .k-look.k-look .c3-rule { border-color: var(--k-line); }
 .k-look.k-look .c3-investment { background: var(--k-tint); box-shadow: 0 0 0 100vmax var(--k-tint); }
-.k-look.k-look :is(.q-plan, .q-sec, .c3-done) { border-radius: var(--k-rc); }
+.k-look.k-look :is(.q-plan, .q-sec, .q-total, .c3-done) { border-radius: var(--k-rc); }
+.k-look.k-look :is(.q-plan, .q-total) { background: #fff; border-color: var(--k-line); }
+.k-look.k-look.k-look .q-price { font-weight: var(--k-hw); letter-spacing: calc(-.02em * var(--k-tr)); }
 .k-look.k-look .q-sec > header { border-radius: calc(var(--k-rc) - 1px) calc(var(--k-rc) - 1px) 0 0; }
 .k-look.k-look .c3-input { border-radius: min(var(--k-r), 14px); }
 .c3-sheet.k-look.k-look .c3-sheet-in { background: #fff; color: var(--k-ink); }

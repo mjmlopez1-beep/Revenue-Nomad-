@@ -57,14 +57,15 @@ export function logoTrust(l: FoundLogo, lost = false): number {
   const a = l.w / Math.max(1, l.h);
   if (l.photo || a > 14 || a < 0.25) return 0.2;
   if (l.other) return 0.15;
-  const t = homeTrust(l) ?? (l.named ? (l.header ? 0.88 : l.org ? 0.85 : l.logoish ? 0.8 : l.letters ? 0.6 : 0.4) : l.org ? 0.75 : l.header && l.logoish ? 0.7 : 0.3);
+  // One the header calls a logo, with no way home and no name: a word there is likely theirs, a symbol may be a menu button.
+  const t = homeTrust(l) ?? (l.named ? (l.header ? 0.88 : l.org ? 0.85 : l.logoish ? 0.8 : l.letters ? 0.6 : 0.4) : l.org ? 0.75 : l.header && l.logoish ? (l.letters ? 0.7 : 0.55) : 0.3);
   // Its letters were written as text, which a drawing cannot keep: what is left may be half a logo.
   const whole = l.text && l.letters ? Math.min(t, 0.6) : t;
   return lost && !l.home && !l.org ? Math.min(whole, 0.6) : whole;
 }
 /** A picture that links home. Alone, that is not enough for a symbol: a house, a back arrow and a badge link home too. */
 const homeTrust = (l: FoundLogo): number | null =>
-  !l.home ? null : l.named || l.logoish ? 0.95 : l.header ? (l.letters ? 0.95 : 0.74) : l.letters && l.order <= 3 ? 0.75 : 0.5;
+  !l.home ? null : l.named || (l.header && l.logoish) ? 0.95 : l.header ? (l.letters ? 0.95 : 0.74) : l.logoish && l.order <= 3 ? 0.9 : l.letters && l.order <= 3 ? 0.75 : 0.5;
 const colored = (l: Drawn) => l.colors.some(([c, s]) => s >= 0.015 && strong(c));
 /**
  * Which of several good ones to show. The one in the link home first: a page also names its divisions, its birthdays and its
@@ -233,11 +234,9 @@ function lettersFor(p: PageRead | null): { face: FaceKey; body: FontKey; trust: 
 
 /* ---------- the verdict ---------- */
 
-const say = (name: string) => ({
-  color: `Which color belongs to ${name}?`,
-  logo: `Which logo belongs to ${name}?`,
-  noLogo: `Do you have a logo for ${name}?`,
-});
+/** A question's words, for a company by the name people know it by. */
+export const askWords = (what: BrandAsk["what"], who: string, choices: number): string =>
+  what === "color" ? `Which color belongs to ${who}?` : what === "company" ? `What is the website of ${who}?` : choices ? `Which logo belongs to ${who}?` : `Do you have a logo for ${who}?`;
 /** Labels a person can tell apart, for colors that would be called the same. */
 function named(list: string[]): string[] {
   const out: string[] = [];
@@ -255,12 +254,11 @@ export function judge(f: Facts, at: string): BrandRead {
   const p = f.page;
   const name = p?.name ?? null;
   const who = name ?? nameFromDomain(f.domain);
-  const words = say(who);
   const plainRead = (why: string, ask: BrandAsk[]): BrandRead => ({
     v: 1, domain: f.domain, name, source: "plain", logo: null, logos: [], colors: [], look: PLAIN_LOOK,
     sure: { logo: false, color: false }, trust: { logo: 0, color: 0, second: 0, letters: 0, corners: 0 }, ask, why, at,
   });
-  const site = { what: "company" as const, say: `What is the website of ${who}?`, choices: [] };
+  const site: BrandAsk = { what: "company", say: askWords("company", who, 0), choices: [] };
 
   if (f.trouble === "off") return plainRead("Merlin is not reading websites right now.", []);
   if (f.trouble === "no answer") return plainRead(`${f.domain} is not answering.`, [site]);
@@ -318,7 +316,7 @@ export function judge(f: Facts, at: string): BrandRead {
   const ask: BrandAsk[] = [];
   if (!sure.logo) {
     const choices: BrandChoice[] = shown.map((l, i) => ({ label: shown.length > 1 ? `Logo ${i + 1}` : "Use this logo", pick: { logo: l.id }, src: l.src, ground: l.onLight || !l.onDark ? "light" : "dark" }));
-    ask.push({ what: "logo", say: choices.length ? words.logo : words.noLogo, choices });
+    ask.push({ what: "logo", say: askWords("logo", who, choices.length), choices });
   }
   if (!sure.color) {
     const offer = colors.map((c) => c.hex);
@@ -326,7 +324,7 @@ export function judge(f: Facts, at: string): BrandRead {
     for (const c of [best?.l.colors[0]?.[0], p?.text, p?.ground]) if (offer.length < 2 && c && con(c, WHITE) > 1.3 && !offer.some((x) => apart(x, c) < 8)) offer.push(c);
     const top = offer.slice(0, 4);
     const labels = named(top);
-    ask.push({ what: "color", say: words.color, choices: top.map((hex, i) => ({ label: labels[i], hex, pick: { main: hex } })) });
+    ask.push({ what: "color", say: askWords("color", who, top.length), choices: top.map((hex, i) => ({ label: labels[i], hex, pick: { main: hex } })) });
   }
   const nothing = !sure.color && !sure.logo;
   const why = f.trouble === "blocked" ? `${f.domain} does not let Merlin read it.` : f.trouble === "empty" || nothing ? `${f.domain} shows too little of the brand to be sure.` : null;

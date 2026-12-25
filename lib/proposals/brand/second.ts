@@ -8,6 +8,9 @@ import { cssColor, lengthOf } from "./css";
 import { carries, callsOf, fileOf, isHome, isStock, NOT_LOGO, OTHERS, type Lead, type Letter, type PageRead, type Ui } from "./page";
 import { apart, lum } from "./color";
 
+/** The name of a wall or an error page, not of a company. */
+const WALL = /^(just a moment|attention required|access (is )?denied|verify(ing)? (that )?you|are you (a )?(human|robot)|security check|checking your browser|forbidden|403|404|page not found|error\b)/i;
+
 type Rec = Record<string, unknown>;
 const obj = (x: unknown): Rec => (x && typeof x === "object" && !Array.isArray(x) ? (x as Rec) : {});
 const str = (x: unknown): string | null => (typeof x === "string" && x.trim() ? x.trim() : null);
@@ -17,7 +20,8 @@ export function pageOfBranding(raw: unknown, url: string, domain: string): PageR
   const b = obj(raw);
   const at = new URL(url);
   const name = str(b.brandName);
-  const short = name && name.length <= 40 && !/[|:]/.test(name) ? name : null;
+  const junk = WALL.test(name ?? "") ? "bot challenge" : null;
+  const short = name && !junk && name.length <= 40 && !/[|:]/.test(name) ? name : null;
   const calls = [...new Set([...callsOf(domain, [short]), ...callsOf(at.hostname, [])])];
 
   const images = obj(b.images);
@@ -82,7 +86,7 @@ export function pageOfBranding(raw: unknown, url: string, domain: string): PageR
     url, name: short, calls, wordmark: false, leads, icons: icon ? [icon] : [], colors,
     text: text?.hex ?? null, ground: ground?.hex ?? null,
     head: letter(sizes.h1), sub: letter(sizes.h2), body: stack("body", "primary"),
-    radius: px === null ? null : Math.max(0, Math.min(99, Math.round(px))), junk: null, thin: false,
+    radius: px === null ? null : Math.max(0, Math.min(99, Math.round(px))), junk, thin: false,
   };
 }
 

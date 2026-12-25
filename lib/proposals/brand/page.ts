@@ -279,6 +279,8 @@ export const isStock = (hex: string): boolean => STOCK.has(hex);
 const LOGOISH = /logo|brand|wordmark|site-?title|site-?identity|masthead/i;
 export const NOT_LOGO = /favicon|touch-?icon|webclip|(^|[^a-z])(icon|ico|home|house|arrow|chevron|menu|hamburger|burger|search|close|cart|bag|phone|tel|mail|email|flag|play|star|check|bullet|globe|user|account|login|caret|dropdown|toggle|spinner|loader|loading|sprite|avatar|share|pin|map|calendar|clock|quote)s?([^a-z]|$)/i;
 export const OTHERS = /partner|client|customer|award|badge|certif|accredit|member(ship)?s?\b|trusted|trust-|as-?seen|featured-?in|press|payment|visa|mastercard|amex|paypal|review|rating|testimonial|google|facebook|linkedin|instagram|twitter|youtube|tiktok|app-?store|play-?store|bbb|sponsor|integration|insurance|carrier|marquee|logo-?(wall|cloud|grid|strip|carousel|slider|list|ticker|garden|farm)|logos/i;
+/** What a page calls the part that shows other firms' logos. Looked for further up than the words above, so only words that mean it. */
+const THEIR_ROW = /partner|client|customer|awards?\b|certif|accredit|trusted|as-?seen|featured-?in|testimonial|sponsor|marquee|carousel|logo-?(wall|cloud|grid|strip|row|slider|list|ticker|garden|farm)|logos/i;
 const CONSENT = /cookie|consent|gdpr|onetrust|\bot-|\bcky-|\bcmp\b|osano|termly|iubenda|hs-eu|truste|cc-window|\bchat\b|live-?chat|chat-?(widget|box|bot)|intercom|\bdrift-/i;
 const TOP_BAR = /(^|[\s_-])(site-?header|page-?header|header|navbar|nav-?bar|top-?bar|masthead|navigation|topnav|w-nav)([\s_-]|$)/i;
 const nameish = (e: El) => `${e.at.class ?? ""} ${e.at.id ?? ""}`;
@@ -380,6 +382,13 @@ export function readPage(o: Open, sheets: string[], domain: string, html = ""): 
   const have = new Set<string>();
   const inFooter = (e: El) => !!above(e, (x) => x.tag === "footer" || /(^|[\s_-])footer([\s_-]|$)/i.test(nameish(x)));
   const inHeader = (e: El) => !!above(e, (x) => x.tag === "header" || x.at.role === "banner" || (x.tag !== "body" && x.tag !== "html" && TOP_BAR.test(nameish(x)))) && !inFooter(e);
+  const inTheirRow = (e: El): boolean => {
+    for (let x = e.up, k = 0; x && k < 8 && !/^(body|main|html)$/.test(x.tag); x = x.up, k++) {
+      if (THEIR_ROW.test(nameish(x))) return true;
+      if (x.tag === "section") return false;
+    }
+    return false;
+  };
   const linkOf = (e: El) => above(e, (x) => x.tag === "a" && !!x.at.href);
   let order = 0;
   let wordmark = false;
@@ -397,7 +406,7 @@ export function readPage(o: Open, sheets: string[], domain: string, html = ""): 
     const named = carries(label, calls) || carries(file, calls);
     const logoish = LOGOISH.test(`${near.join(" ")} ${label} ${file}`);
     // A row of customers often links each logo to nowhere, which is the same page: the way home clears only the header's and the named.
-    const other = OTHERS.test(`${file} ${e.at.alt ?? ""} ${near.slice(0, 3).join(" ")}`) && !(home && (header || named));
+    const other = (OTHERS.test(`${file} ${e.at.alt ?? ""} ${near.slice(0, 3).join(" ")}`) || (!header && inTheirRow(e))) && !(home && (header || named));
     const icon = NOT_LOGO.test(`${file.replace(/logo[-_ ]?icon|icon[-_ ]?logo/gi, "")} ${nameish(e)}`) && !(home && logoish);
     if (!(home || (named && !other) || (header && logoish))) return;
     // A link elsewhere is somebody else's logo, unless it carries the name.
@@ -450,6 +459,9 @@ export function readPage(o: Open, sheets: string[], domain: string, html = ""): 
       wordmark = t.length > 1 && t.length <= 60 && carries(t, calls) && !find(e, (x) => x.tag === "img" || x.tag === "svg");
     }
   }
+  // Three pictures or more that link home from the page's body, none with the company's name: other firms' logos with nowhere to go.
+  const row = leads.filter((l) => l.home && !l.named && !l.header);
+  if (row.length >= 3) for (const l of row) l.other = true;
   const meta = (k: string) => all.find((e) => e.tag === "meta" && (e.at.property ?? e.at.name ?? "").toLowerCase() === k)?.at.content;
   const told = [...ld.logos, meta("og:logo"), ...all.filter((e) => /(^|\s)logo(\s|$)/.test(e.at.itemprop ?? "")).map((e) => e.at.content ?? e.at.src ?? e.at.href)];
   for (const u of told) {

@@ -11,6 +11,7 @@
  * (State.p3lib[member].own), private to them, and every proposal that wears "Yours" uses it.
  */
 import type { State } from "../../table";
+import { askWords } from "../brand/judge";
 import { PLAIN_LOOK, inUse, older, pageBrand } from "../brand/look";
 import { brandOf, readingNow, storedBrand } from "../brand/site";
 import type { BrandAsk, BrandLogo, BrandPicks, BrandRead, BrandView, KeptLook, OwnBrand, PageBrand, Whose } from "../brand/types";
@@ -110,8 +111,14 @@ export interface LookNow {
 }
 /** A question about the look, for the ready check: optional, so it never holds a share back (the page is safe without it). */
 export const lookReady = (n: LookNow | null): { id: string; label: string; soft: true; at: "look" }[] => (n && !n.view.reading ? n.view.ask.slice(0, 1).map((q) => ({ id: "look", label: q.say, soft: true, at: "look" })) : []);
-/** Questions the member has not settled yet. */
-const asks = (r: BrandRead, picks: BrandPicks): BrandAsk[] => (r.ask ?? []).filter((q) => (q.what === "logo" ? picks.logo === undefined : q.what === "color" ? picks.main === undefined : true));
+/** Questions the member has not settled yet, about the company by the name on the proposal. "Is x.example their website now?" names the site, and stays. */
+const asks = (r: BrandRead, { picks, name, whose }: Wearer): BrandAsk[] =>
+  (r.ask ?? [])
+    .filter((q) => (q.what === "logo" ? picks.logo === undefined : q.what === "color" ? picks.main === undefined : true))
+    .map((q) => {
+      const who = name || r.name || (whose === "yours" ? "your firm" : "");
+      return !who || (q.what === "company" && (q.choices.length || !name)) ? q : { ...q, say: askWords(q.what, who, q.choices.length) };
+    });
 
 export interface NowOpts {
   /** A website nobody has read yet may be read now, in the background (a draft). */
@@ -161,7 +168,7 @@ export async function lookNow(s: State, me: Me, p: P, nowMs: number, o: NowOpts 
       logos: [...found].sort((a, b) => Number(b.id === logo) - Number(a.id === logo)),
       logo,
       changed: (["main", "second", "logo", "letters", "corners"] as const).filter((k) => picks[k] !== undefined),
-      ask: asks(read, picks),
+      ask: asks(read, on.w),
       ...(read.why ? { why: read.why } : {}),
       ...(site && readingNow(site) ? { reading: site } : {}),
       ...(by.w.site && by.w.site !== site && readingNow(by.w.site) ? { soon: true } : {}),
