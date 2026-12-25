@@ -12,7 +12,7 @@ const MORE = `{
   const Z = await import("./zz-holds.mts");
   const go = () => ${LINE.slice(6, -1)};
   const r = process.env.ZZ_WHY ? await Z.profiled(go, 8) : { ...(await Z.watch(go)), why: [] as string[] };
-  say(\`  weekly email, longest turns, wall(own CPU): \${Z.holdWords(r.holds, 10)}\`);
+  say(\`  weekly email, longest turns, wall(own CPU): \${Z.holdWords(r.holds, 10)}; the thread's own time \${Math.round(r.cpu)} ms\`);
   for (const x of r.why) say(x);
 }`;
 const dirs = {};
@@ -35,7 +35,7 @@ for (const sha of shas) {
   const worst = Math.max(0, ...lines.slice(0, at).map((l) => Number(l.match(/the longest hold (\d+) ms/)?.[1] ?? 0)));
   console.log(`== ${sha.slice(0, 8)}${why ? ", with the profile" : ""}: ended with ${r.status}; ${lines.find((l) => / passed, /.test(l)) ?? (r.stderr ?? "").slice(-1200)}`);
   for (const l of why ? lines.slice(at) : [lines[at], `  turns, wall(own CPU): ${turns}`, `  the longest hold of everything before it: ${worst} ms`]) console.log((l ?? "").slice(0, 2400));
-  said.push(`${sha.slice(0, 8)} hold ${own?.[2] ?? "?"} ms (change ${own?.[1] ?? "?"}, all ${own?.[3] ?? "?"}; turns ${turns.split(" ").slice(0, 3).join(" ")})`);
+  said.push(`${sha.slice(0, 8)} hold ${own?.[2] ?? "?"} ms (change ${own?.[1] ?? "?"}, all ${own?.[3] ?? "?"}; turns ${turns.split(" ").slice(0, 3).join(" ")}, ${turns.match(/own time (\d+) ms/)?.[1] ?? "?"} ms of the thread)`);
 }
 console.log(`the weekly email: ${said.join("; ")}`);
 process.exit(why ? 1 : 0);
