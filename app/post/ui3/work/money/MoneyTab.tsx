@@ -8,11 +8,13 @@
  * it comes back where it was scrolled to. One entry on the browser's history serves the whole stack.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { openBackEntry } from "../../../../ui/layer";
 import { useToast } from "../../../../ui/shared";
 import { tapDeal, usePipeline } from "../../../pipelineStore";
 import { openCompanies, useAppMaybe } from "../../../shell/pages";
-import { BackKeeper } from "../pipeline/new/kit";
+import { whenSettled } from "../pipeline/new/kit";
 import type { MoneyOp } from "@/lib/moneyTypes";
+import type { PipelineRec } from "@/lib/pipeline";
 import type { MoneyTabProps } from "../pipeline/new/moneySlot";
 import { ClientPage, LaterSheet, MonthSheet } from "./Client";
 import { Home, Moves, Outs } from "./Home";
@@ -51,8 +53,19 @@ function nameOf(r: Route | undefined, name: (id: string) => string | undefined):
 
 type Low = { k: "later"; move: string } | { k: "month"; deal: string };
 
-/** The screen Pipeline asked for: a deal just signed, one whose month passed, or a client. */
-const asked = (at: MoneyTabProps["at"]): Route | null => (at?.signed ? { k: "won", deal: at.signed } : at?.moved ? { k: "moved", deal: at.moved } : at?.client ? { k: "client", id: at.client } : null);
+/**
+ * The screen Pipeline asked for: a deal that was signed, one whose month passed, or a client. A deal its own sheet has just marked
+ * as won is not asked about again: Money itself has its card, or the form asks for what the deal never said.
+ */
+function asked(at: MoneyTabProps["at"], deals: readonly PipelineRec[] | undefined): Route | null {
+  if (at?.signed) {
+    const r = deals?.find((x) => x.id === at.signed);
+    if (r?.stage !== "won") return { k: "won", deal: at.signed };
+    const all = (r.once || r.value || r.won?.monthly) && r.start && (r.once || r.months);
+    return all ? null : { k: "agreed", deal: at.signed };
+  }
+  return at?.moved ? { k: "moved", deal: at.moved } : at?.client ? { k: "client", id: at.client } : null;
+}
 /** Each ask opens its screen once: coming back to the tab later opens Money itself. */
 let opened: MoneyTabProps["at"];
 
@@ -63,8 +76,9 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
   const toast = useToast();
   const box = useRef<HTMLDivElement>(null);
   const wide = useWide(box, WIDE);
+  const { view } = usePipeline();
   const [stack, setStack] = useState<Route[]>(() => {
-    const first = at === opened ? null : asked(at);
+    const first = at === opened ? null : asked(at, view?.entries);
     return [{ k: "home" }, ...(first ? [first] : [])];
   });
   const [low, setLow] = useState<Low | null>(null);
@@ -96,9 +110,10 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
   useEffect(() => {
     if (at === opened) return;
     opened = at;
-    const r = asked(at);
-    if (r) setStack((s) => (JSON.stringify(s[s.length - 1]) === JSON.stringify(r) ? s : ((step.current = "on"), [{ k: "home" }, r])));
-  }, [at]);
+    if (!at) return;
+    const r = asked(at, view?.entries);
+    setStack((s) => (JSON.stringify(s[s.length - 1]) === JSON.stringify(r ?? { k: "home" }) ? s : ((step.current = "on"), [{ k: "home" }, ...(r ? [r] : [])])));
+  }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
   const key = `${stack.length}${JSON.stringify(here)}`;
   useLayoutEffect(() => {
     const how = step.current;
@@ -111,7 +126,6 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
   /* ---- what the Pipeline keeps: the month work starts, and deals kept in this month ---- */
   const pipe = useCallback((action: Parameters<typeof tapDeal>[1]) => void tapDeal(toast, action), [toast]);
   // A deal that changed changes the forecast: Money is read again with every new answer from Pipeline.
-  const { view } = usePipeline();
   const had = useRef(view);
   useEffect(() => {
     if (had.current && had.current !== view) void loadMoney(true);
@@ -182,7 +196,7 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
   return (
     // The ring around what has the focus is for the keyboard (money.css): Tab brings it, a tap takes it away.
     <div className="mo" ref={box} onKeyDownCapture={(e) => e.key === "Tab" && box.current?.setAttribute("data-keys", "")} onPointerDownCapture={() => box.current?.removeAttribute("data-keys")}>
-      {stack.length > 1 && <BackKeeper onBack={back} />}
+      {stack.length > 1 && <Keeper onBack={back} />}
       {!mo ? (
         <>
           {tabs}
@@ -210,6 +224,25 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
       )}
     </div>
   );
+}
+
+/**
+ * Back (a phone's own gesture too) goes one screen back for as long as one is open over Money. Its place on the browser's history
+ * is taken at once, unless a sheet is on its way off it: one tapped open a moment later lies over it, so Back closes that first.
+ */
+function Keeper({ onBack }: { onBack: () => void }) {
+  const go = useRef(onBack);
+  go.current = onBack;
+  useEffect(() => {
+    let off: (() => void) | null = null;
+    const start = () => void (off = openBackEntry(() => go.current()));
+    const stop = (window.history.state as { tpSheet?: string } | null)?.tpSheet ? whenSettled(start) : start();
+    return () => {
+      stop?.();
+      off?.();
+    };
+  }, []);
+  return null;
 }
 
 function MonthOf({ deal, page, onClose, save, other }: { deal: string; page: Mo["page"]; onClose: () => void; save: (month: string) => void; other: () => void }) {

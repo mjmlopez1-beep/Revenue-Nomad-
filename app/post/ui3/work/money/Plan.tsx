@@ -47,11 +47,13 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
     ...(typed && amount.trim() ? { amount } : {}),
     ...(choice ? { choice } : {}),
   });
-  const { plan, no } = useMemo(() => {
+  const { plan, no, asksHours } = useMemo(() => {
     // What was typed may not make a price yet: the choices stay as they were, and the box says what is missing.
     const [full, ...rest] = [opOf(tapped), opOf(null), opOf(null, false)].map((o) => renewalPlan(page.source, o));
     const good = [full, ...rest].find((r) => r.ok);
-    return { plan: good?.ok ? good.plan : null, no: full.ok ? null : full };
+    // Hours that are not on file are asked for, and the box stays while they are typed.
+    const file = rest[1];
+    return { plan: good?.ok ? good.plan : null, no: full.ok ? null : full, asksHours: file.ok && file.plan.needsHours };
   }, [page.source, id, months, tapped, hours, amount]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!x) return <Back to={backTo} onClick={back} />;
   if (note)
@@ -140,7 +142,7 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
           ))
         )}
       </div>
-      {plan.needsHours && on === "hours" && <Num q={ASK.hoursNow} value={hours} onChange={setHours} placeholder="20" after="hours" autoFocus error={say("hours", hours)} />}
+      {asksHours && on === "hours" && <Num q={ASK.hoursNow} value={hours} onChange={setHours} placeholder="20" after="hours" autoFocus error={say("hours", hours)} />}
       {plan.ask && <Dollars q={plan.ask} value={amount} onChange={setAmount} autoFocus error={say("amount", amount)} />}
       {facts.length > 0 && (
         <Card className="tight">
