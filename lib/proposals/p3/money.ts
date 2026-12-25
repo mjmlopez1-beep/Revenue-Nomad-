@@ -1057,7 +1057,7 @@ function mentionsIn(turns: Turn[], sides: Map<string, Side>): Mention[] {
           else if (side === "unknown" && earlier.length && !m.asks && (CLEARED.test(m.before) || CLEARED_AFTER.test(m.tail))) (m.stance = "agreed"), (m.proof = "own");
           else if (side === "unknown" && BUDGET.test(own)) (m.stance = "budget"), (m.proof = "own");
           else {
-            const proof = proofOf(m.before, m.after, place);
+            const proof = m.foreign ? "open" : proofOf(m.before, m.after, place);
             if (!proof) {
               if (!/\b(?:fees?|retainer|set ?-?up|discount|waive)\b/.test(m.before)) elsewhere = k;
               continue;
