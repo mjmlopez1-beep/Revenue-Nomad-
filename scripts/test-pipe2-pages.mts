@@ -1267,7 +1267,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       // The terms of a win, saved twice from the one sheet.
       await api("VERA", { type: "pipeline.move", id, stage: "won", from: "meeting" });
       await page();
-      await p.locator(".cop-top button", { hasText: /terms/i }).first().click();
+      await p.click('[data-co-go="terms"]');
       await p.waitForSelector(".pl-won");
       const terms = async (rate: string) => {
         await p.locator(".pl-won input").first().fill(rate);
@@ -1288,13 +1288,13 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       }
       await p.context().close();
 
-      // Another tab of Pipeline starts at its top, whatever scrolls: the window on a phone, the page's own column on a computer.
-      if (!off) {
+      // Another tab of Pipeline starts at its top. On a computer Today and the board are one page, and Money is the only other one (RN_MONEY).
+      if (!off && ph) {
         const q = await open("VERA");
         await q.setViewportSize({ width: w, height: 520 });
         await go(q);
-        const top = () => q.evaluate(() => Math.round(scrollY + (document.getElementById("tp-page")?.scrollTop ?? 0)));
-        const down = () => q.evaluate(() => (scrollTo(0, 240), document.getElementById("tp-page")?.scrollTo(0, 240)));
+        const top = () => q.evaluate(() => Math.round(scrollY));
+        const down = () => q.evaluate(() => scrollTo(0, 240));
         await down();
         const was = await top();
         await q.locator('.pn-tabs button[data-tab="board"]').click();
