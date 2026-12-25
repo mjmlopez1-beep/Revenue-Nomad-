@@ -15837,6 +15837,8 @@ function nameOffIn(s: State, seed: Seed, name: string, company: string, now: str
   }
   for (const cid of at) n += leaderNameOff(s, g, cid, name, now);
   n += suggestedOff(s, at, name, now);
+  // A note a member opened to them and has not said they sent (lib/pipeline.ts OpenedNote) keeps their role alone.
+  for (const log of Object.values(s.pipeline ?? {})) for (const o of log.opened ?? []) if (at.has(o.companyId) && o.to.name && sameName(o.to.name, name)) delete o.to.name;
   return n;
 }
 

@@ -47,12 +47,22 @@ const WAYS_MAX = TARGETS_SHOWN + 3;
 const TIES_MAX = 30;
 const KEEP_MS = 60_000;
 
+/** The day, and the plan's steps the member's own taps show (lib/firstReply.ts reachedSteps): recorded only when their page asks. */
+interface Made {
+  day: HomeDay | null;
+  reached?: { id: string; from: string; steps: PlanStep[] };
+}
 /** Each member's day for the commit it was worked out on, and the ones being worked out now. */
-const kept = new Room<{ at: number; v: HomeDay | null }>("Home: the day", 300, 12);
-const flights = new Map<string, { at: number; v: Promise<HomeDay | null> }>();
+const kept = new Room<{ at: number; v: Made }>("Home: the day", 300, 12);
+const flights = new Map<string, { at: number; v: Promise<Made> }>();
 
-/** The member's day, in their browser's time zone (`zone`), else the last one it sent. Null when the token is nobody's. */
-export async function homeDay(token: string | null, zone: string | null = null, nowMs = Date.now(), since: string | null = null): Promise<HomeDay | null> {
+/** The member's day, in their browser's time zone (`zone`), else the last one it sent. Null when the token is nobody's. `page`: Home itself asks, not an email or a check of ours. */
+export async function homeDay(token: string | null, zone: string | null = null, nowMs = Date.now(), since: string | null = null, page = false): Promise<HomeDay | null> {
+  const made = await dayFor(token, zone, nowMs, since);
+  if (page && made?.reached) tellReached(made.reached);
+  return made?.day ?? null;
+}
+async function dayFor(token: string | null, zone: string | null, nowMs: number, since: string | null): Promise<Made | null> {
   if (!token) return null;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
@@ -68,32 +78,33 @@ export async function homeDay(token: string | null, zone: string | null = null, 
   const f = { at: nowMs, v };
   flights.set(k, f);
   try {
-    const day = await v;
-    kept.set(k, { at: nowMs, v: day });
-    return day;
+    const made = await v;
+    kept.set(k, { at: nowMs, v: made });
+    return made;
   } finally {
     if (flights.get(k) === f) flights.delete(k);
   }
 }
 
-async function build(token: string, tz: string, nowMs: number, since: string | null): Promise<HomeDay | null> {
+const NOBODY: Made = { day: null };
+async function build(token: string, tz: string, nowMs: number, since: string | null): Promise<Made> {
   const today = localDay(nowMs, tz);
   // Each part's time, in the slow log and scripts/bench-day.mts: which part of the day is the heavy one.
   let at = performance.now();
   const lap = (part: string) => (took(`home ${part}`, at), (at = performance.now()));
   // The pipeline first: it brings the member's deals up to date with what Merlin sees, and the picks read them.
   const pipe = await pipelineViewFor(token, nowMs);
-  if (!pipe) return null;
+  if (!pipe) return NOBODY;
   lap("pipeline");
   const plan = firstReplyOn() ? await planFor(token, nowMs) : null;
   const mv = await movesFor(token, { nowMs, tz, ...(plan ? { pool: PLAN_POOL } : {}) });
-  if (!mv) return null;
+  if (!mv) return NOBODY;
   lap("picks");
   const week = mv.radar.ready ? await radarView(token, null, new Date(nowMs).toISOString(), "7d") : null;
   lap("week");
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
-  if (!m) return null;
+  if (!m) return NOBODY;
   const log = s.pipeline?.[m.id];
   const raw = new Map((log?.entries ?? []).map((e) => [e.id, e] as const));
   const listed = week ? ledBy(week, mv) : null;
@@ -107,12 +118,14 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   const open = [...waiting.slice(0, TIES_MAX).map((t) => ({ id: t.co.id, target: true })), ...mv.picks.map((x) => ({ id: x.wire.id, target: false }))];
   const warm = await warmFor(token, open.map((x) => x.id), nowMs);
   lap("warm");
+  const reply = plan ? await replyOf(token, mv, { plan, pipe, raw, answers, today, tz, nowMs, seed, s, m }) : null;
+  if (plan) lap("first reply");
   // The thread given back before the last part: who shows in the directory is worked out once for everyone when it changed.
   await handBack();
   const network = await homeNetwork(token, {
     cos: open.filter((x) => !warm.has(x.id)),
-    // Already the way in on a target card above: asked there, never offered again here.
-    skip: targets.slice(0, TARGETS_SHOWN).flatMap((t) => (t.way?.nodes ?? []).filter((n) => n.role === "via").map((n) => n.label)),
+    // Already the way in on a target card above, or in the plan: asked there, never offered again here.
+    skip: [...targets.slice(0, TARGETS_SHOWN).flatMap((t) => (t.way?.nodes ?? []).filter((n) => n.role === "via").map((n) => n.label)), ...(reply?.names ?? [])],
     tz,
     nowMs,
   });
@@ -129,15 +142,10 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
     network,
     away: awayOf(pipe, mv.radar.days, since, nowMs),
     ...(pipe.entries.some((e) => !LINE.includes(e.stage)) ? { closed: true as const } : {}),
+    ...(reply ? { reply: reply.plan } : {}),
   };
   lap("lists");
-  if (plan) {
-    tellReached(m.id, reachedSteps(pipe, plan.from, log?.off), nowMs);
-    const reply = await replyOf(token, mv, { plan, pipe, raw, answers, today, tz, nowMs, seed, s, m });
-    if (reply) day.reply = reply;
-    lap("first reply");
-  }
-  return day;
+  return { day, ...(plan ? { reached: { id: m.id, from: plan.from, steps: reachedSteps(pipe, plan.from, log?.off) } } : {}) };
 }
 
 /** What changed since the member's last visit, two weeks or more ago: replies, meetings and companies Crystal Ball brought. */
@@ -153,16 +161,16 @@ export function awayOf(pipe: Pick<PipelineView, "entries">, days: readonly Radar
 
 /* ---------- your first reply (lib/firstReply.ts) ---------- */
 
-/** The plan's steps the pipeline shows, told once a member a day (whether it may be stored is asked at each telling): a fixed label alone. Nobody waits for it. */
+/** The plan's steps the member's own taps show, once a trial, restarts included (`once`): a fixed label alone. Whether it may be stored is asked when it is written. Nobody waits for it. */
 const told = new Map<string, Set<PlanStep>>();
-function tellReached(id: string, steps: PlanStep[], nowMs: number): void {
-  const member = `${dayOf(nowMs)}|${id}`;
-  const had = told.get(member) ?? new Set<PlanStep>();
+function tellReached({ id, from, steps }: NonNullable<Made["reached"]>): void {
+  const key = `${from}|${id}`;
+  const had = told.get(key) ?? new Set<PlanStep>();
   const fresh = steps.filter((x) => !had.has(x));
   if (!fresh.length) return;
   if (told.size > 20_000) told.clear();
-  told.set(member, new Set([...had, ...fresh]));
-  void import("./steps/store").then((m) => fresh.forEach((step) => m.noteStep(id, { name: "first_reply", data: { step } })), () => undefined);
+  told.set(key, new Set([...had, ...fresh]));
+  void import("./steps/store").then((m) => fresh.forEach((step) => m.noteStep(id, { name: "first_reply", data: { step } }, { once: Date.parse(from) })), () => undefined);
 }
 async function planFor(token: string, nowMs: number) {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -184,12 +192,15 @@ function hasMail(rec: CompanyRec, way: DayWay | null, move: Move, first: () => {
   const step = way?.route ? first() : undefined;
   return !!step?.note?.email || step?.act?.kind === "message";
 }
-async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<ReturnType<typeof planTrial>>; pipe: PipelineView; raw: ReadonlyMap<string, PipelineEntry>; answers: ReadonlyMap<string, AskAnswer>; today: string; tz: string; nowMs: number; seed: Seed; s: State; m: Member }): Promise<ReplyPlan | null> {
+async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<ReturnType<typeof planTrial>>; pipe: PipelineView; raw: ReadonlyMap<string, PipelineEntry>; answers: ReadonlyMap<string, AskAnswer>; today: string; tz: string; nowMs: number; seed: Seed; s: State; m: Member }): Promise<{ plan: ReplyPlan; /** Everyone it names, in full. */ names: string[] } | null> {
   const { plan: trial, seed, s, m, nowMs, today, tz } = x;
   const pool = mv.pool ?? [];
   const recs = new Map(mv.recs.map((c) => [c.id, c] as const));
   const rows = new Map(pool.map((p) => [p.wire.id, p.wire.row] as const));
-  const ways = await companyRecords(token, pool.map((p) => p.wire.id), { tz, nowMs, pipe: x.pipe, rows });
+  // An introduction made: the note goes to who decides there, the person the company's own page names.
+  const met = x.pipe.entries.filter((e) => e.intro?.yes).map((e) => e.company);
+  const ways = await companyRecords(token, [...pool.map((p) => p.wire.id), ...met], { tz, nowMs, pipe: x.pipe, rows });
+  const decides = new Map(met.flatMap((id) => ((who) => (who && !/^(Who decides$|Whoever |Their )/.test(who) ? [[id, who] as const] : []))(ways.get(id)?.wayIn.nodes.find((n) => n.role === "decides")?.label)));
   const opens = s.planOpens?.[m.id] ?? {};
   const picks = planPicks(
     pool.flatMap(({ wire, move }) => {
@@ -202,23 +213,31 @@ async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<Re
     }),
     mv.me.proOpens ? mv.me.proOpens.left : Infinity,
   );
-  // Companies the trial opened that nothing else keeps open: they close again with it. Said in its last days alone.
+  // Companies the trial opened that nothing else keeps open: they lock again with it. Said in its last days alone.
   const closing = () => {
     const known = T.knownCompanies(T.graph(seed, s), s, T.memberIndex(seed, s), m);
-    return Object.keys(opens).filter((id) => T.graph(seed, s).companies.has(id) && !known.has(id)).length;
+    return Object.keys(opens).filter((id) => T.graph(seed, s).companies.has(id) && !known.has(id)).map((id) => T.pubId(id));
   };
+  const opened = openedFor(seed, s, m, nowMs);
   const p = firstReply({
     nowMs, today, tz, trial, pipe: x.pipe, raw: x.raw, answers: x.answers, off: s.pipeline?.[m.id]?.off ?? {}, picks,
-    opened: openedFor(seed, s, m, nowMs),
+    opened, decides,
     client: memberOwnCompanyIds(seed, s, m.id).size > 0,
     aside: Object.values(s.moves?.[m.id]?.snoozed ?? {}).some((until) => localDay(Date.parse(until) - SNOOZE_DAYS * 86_400_000, tz) === today),
-    closes: Date.parse(trial.ends) - nowMs < (LAST_DAYS + 1) * 86_400_000 ? closing() : 0,
+    closes: Date.parse(trial.ends) - nowMs < (LAST_DAYS + 1) * 86_400_000 ? closing() : [],
   });
   if (!p) return null;
   // Whose email opens free: the ones the plan shows now, and no others (lib/table.ts "unlock" asks for this very list).
   const left = Math.max(0, FREE_EMAILS - freeEmails(s.ledger, m.id).length);
-  const people = left ? picks.filter((k) => p.picks.some((q) => q.co.id === k.co.id)).flatMap((k) => lockedEmailOf(recs.get(k.co.id), k.to) ?? []) : [];
-  return { ...p, free: { left, people } };
+  const shown = picks.filter((k) => p.picks.some((q) => q.co.id === k.co.id));
+  const people = left ? shown.flatMap((k) => lockedEmailOf(recs.get(k.co.id), k.to) ?? []) : [];
+  const said = new Set([...p.sent, ...p.talks, p.ask, p.also, p.won].flatMap((v) => v?.entry ?? []));
+  const names = [
+    ...shown.flatMap((k) => k.to ?? []),
+    ...x.pipe.entries.filter((e) => said.has(e.id)).flatMap((e) => [e.to.name, e.intro?.by, decides.get(e.company)]),
+    ...opened.filter((o) => [p.ask, p.also].some((a) => a?.kind === "sent" && a.co.id === o.co.id)).map((o) => o.to.name),
+  ].flatMap((v) => v ?? []);
+  return { plan: { ...p, free: { left, people } }, names };
 }
 
 /* ---------- 1. the picks ---------- */

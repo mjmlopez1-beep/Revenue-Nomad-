@@ -58,7 +58,7 @@ const COS: Record<string, string | null> = { quarry: "Quarry Analytics", alder: 
 /** A pick's company goes by its name. */
 const coName = (id: string) => (id in COS ? COS[id] : id);
 const coAt = (id: string) => ({ id: `c_${id}`, name: coName(id), locked: coName(id) === null });
-const PICKS = ["Pick One", "Pick Two", "Pick Three", "Pick Four", "Pick Five"].map((name) => ({ co: coAt(name), head: `${name} raised a Series B`, sub: "Write to Ivo, the CEO", why: `${name} raised a Series B, 2 days ago`, open: false }));
+const PICKS = ["Pick One", "Pick Two", "Pick Three", "Pick Four", "Pick Five"].map((name) => ({ co: coAt(name), head: `${name} raised a Series B`, sub: "Write to Ivo, the CEO", why: `${name} · raised money 2 days ago`, open: false }));
 /** What the yes, the later and the no of each question save (app/post/ui3/FirstReply.tsx ANSWERS). */
 const SAVES: Record<"talk" | "reply" | "intro", [PlanDo, PlanDo, PlanDo]> = { talk: ["talk", "notnow", "no"], reply: ["replied", "wait", "no"], intro: ["made", "wait", "declined"] };
 /** Every headline, line and answer a walk below shows, for the words' own checks at the end. */
@@ -79,7 +79,7 @@ const rowSays = (p: Plan | null) => p?.sent.map((r) => `${r.who} / ${r.when} / $
 const has = (p: Plan | null, id: string) => !!p && [...p.sent, ...p.talks, p.ask, p.won, p.also].some((r) => r?.entry === id);
 const span = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, k) => from + k);
 
-interface Opts { tz?: string; days?: number; paid?: boolean; gmail?: boolean; offered?: boolean; client?: boolean; aside?: boolean; closes?: number; picks?: number; mail?: boolean; answers?: Map<string, any>; other?: string[]; by?: string }
+interface Opts { tz?: string; days?: number; paid?: boolean; gmail?: boolean; offered?: boolean; client?: boolean; aside?: boolean; /** The companies the trial opened, by the keys above. */ closes?: string[]; /** Who decides there, by name. */ decides?: Record<string, string>; picks?: number; mail?: boolean; answers?: Map<string, any>; other?: string[]; by?: string }
 function walk(o: Opts = {}, log: PipelineLog = P.emptyPipeline()) {
   const by = (id: string) => log.entries.find((e) => e.id === id)!;
   const askOn = (id: string) => log.intros.find((i) => i.id === by(id).introId);
@@ -88,7 +88,7 @@ function walk(o: Opts = {}, log: PipelineLog = P.emptyPipeline()) {
     const i = askOn(e.id);
     return {
       id: e.id, company: `c_${e.companyId}`, name: coName(e.companyId), stage: e.stage, channel: e.channel, to: { label: "", name: e.to.name ?? null, role: e.to.role ?? null, google: false }, dates: e.dates, via: e.via,
-      due: P.isOpen(e.stage) ? e.due : null, follow: e.follow, fix: e.stage === "replied" && (e.via.replied === "gmail" || e.via.replied === "message") ? ["notReply"] : [], ...(P.isOpen(e.stage) && P.lateHidden(e) ? { lateOff: true } : {}), ...(o.other?.includes(e.id) ? { other: true } : {}),
+      due: P.isOpen(e.stage) ? e.due : null, follow: e.follow, fix: e.stage === "replied" && (e.via.replied === "gmail" || e.via.replied === "message") ? ["notReply"] : [], ...(P.isOpen(e.stage) && P.lateHidden(e) ? { lateOff: true } : {}), ...(o.other?.includes(e.id) ? { other: true } : {}), log: e.log,
       ...(i ? { intro: { id: i.id, by: o.by ?? i.introducer.name ?? (i.introducer.role ? `the ${i.introducer.role}` : "Someone you know"), status: i.status, askedAt: i.askedAt, ...(i.conversationId ? { conversation: i.conversationId } : {}), ...(P.saidYes(e, i) ? { yes: true } : {}) } } : {}), createdAt: e.createdAt, updatedAt: e.updatedAt,
     };
   };
@@ -101,7 +101,7 @@ function walk(o: Opts = {}, log: PipelineLog = P.emptyPipeline()) {
       pipe: { entries: log.entries.map(rec), intros: log.intros.map((i) => ({ id: i.id, side: "asked", who: i.introducer.name ?? "", status: i.status, askedAt: i.askedAt, ...(i.madeAt ? { madeAt: i.madeAt } : {}), ...(i.declinedAt ? { declinedAt: i.declinedAt } : {}), entry: i.entryId, company: i.companyId ? `c_${i.companyId}` : null })), sees: { gmail: !!x.gmail, gmailOffered: !!x.offered } } as any,
       raw: new Map(log.entries.map((e) => [e.id, e])), answers: x.answers ?? new Map(), off: log.off ?? {},
       opened: (log.opened ?? []).filter((n) => now - Date.parse(n.at) < P.OPENED_KEEP_DAYS * DAY).map(({ companyId, ...n }) => ({ ...n, co: coAt(companyId) })),
-      client: !!x.client, aside: !!x.aside, closes: x.closes ?? 0,
+      client: !!x.client, aside: !!x.aside, closes: (x.closes ?? []).map((k) => `c_${k}`), decides: new Map(Object.entries(x.decides ?? {}).map(([k, v]) => [`c_${k}`, v])),
       // A company with a deal is never offered again: the day's own list leaves it out.
       picks: PICKS.filter((k) => !log.entries.some((e) => e.companyId === k.co.name)).slice(0, x.picks ?? 5).map((k) => ({ ...k, ...(x.mail === undefined ? {} : { mail: x.mail }) })),
     });
@@ -139,7 +139,13 @@ async function rules() {
   check("the nearest way in first: an introduction, someone they know, then who decides", got.map((x) => x.co.id).join() === "I,K,D", got);
   check("no way in is no pick, and none is made up", got.length === 3 && got.map((x) => x.sub).join("|") === "Dana can introduce you|You know Tom, the CEO|Write to Tom, the CEO", got.map((x) => x.sub));
   check("no real signal is no pick", F.planPicks([pick("G", way.can, { row: row("gap", "2026-12-20") }), pick("T", way.can, { row: row("tenure") })], 40).length === 0);
-  check("a signal's day is said only when it is on file", F.planPicks([pick("I", way.can)], 40)[0].why.endsWith("4 days ago") && !/ago/.test(F.planPicks([pick("I", way.can, { row: row("funding") })], 40)[0].why));
+  {
+    const whyOf = (o: any = {}) => F.planPicks([pick("I", way.can, o)], 40)[0].why;
+    const role = { kind: "role", seatId: "s1", title: "Head of Sales", fn: "Sales", since: "2026-12-20", posting: null };
+    check("beside \"Note 1 of 3\": the company and why now, in a few words", whyOf() === "I · raised money 4 days ago" && whyOf({ row: row("departure", "2026-12-23") }) === "I · leader left yesterday" && whyOf({ open: role }) === "I · posted 4 days ago", [whyOf(), whyOf({ row: row("departure", "2026-12-23") }), whyOf({ open: role })]);
+    check("a signal's day is said only when it is on file", whyOf({ row: row("funding") }) === "I · raised money" && whyOf({ open: { ...role, since: null }, row: row("role") }) === "I · open now", [whyOf({ row: row("funding") }), whyOf({ open: { ...role, since: null }, row: row("role") })]);
+  }
+  check("the note's title says who it goes to and their job, whole or not at all", F.noteTitle("Tom", "CEO") === "A note to Tom, the CEO" && F.noteTitle("Tom", "Chief Marketing Officer") === "A note to Tom" && F.noteTitle("Tom", null) === "A note to Tom" && F.noteTitle("Tom", "Works with clients") === "A note to Tom", [F.noteTitle("Tom", "Chief Marketing Officer"), F.noteTitle("Tom", "Works with clients")]);
   const shut = { kind: "locked", nodes: [] };
   const locked = (id: string, o: any = {}) => pick(id, shut, { hidden: true, row: { ...row("funding", "2026-12-20"), name: id }, ...o });
   const lark = F.planPicks([locked("Lark"), locked("Wren", { warm: true })], 1);
@@ -195,7 +201,7 @@ async function rules() {
     const q = w.plan(2, 2);
     w.answer(2, 2, 0);
     const t = w.plan(2, 3);
-    fault(1, "after \"Yes, Omar replied\" it asks one thing, and celebrates nothing yet", q!.ask!.kind === "reply" && t!.state === "ask" && say(t).head === "Does Omar want to talk?" && say(t).line === "Omar at Quarry Analytics replied today." && asks(t) === "Yes, Omar does|Not now|Omar said no" && !t!.won, [say(t), asks(t)]);
+    fault(1, "after \"Yes, Omar replied\" it asks one thing, and celebrates nothing yet", q!.ask!.kind === "reply" && t!.state === "ask" && say(t).head === "Does Omar want to talk?" && say(t).line === "Omar at Quarry Analytics replied." && asks(t) === "Yes, Omar does|Omar said not now|Omar said no" && !t!.won, [say(t), asks(t)]);
     for (const k of [1, 2] as const) {
       const c = w.copy();
       c.answer(2, 3, k);
@@ -291,6 +297,15 @@ async function rules() {
     fault(4, "a follow-up opened is asked about as one", say(q).head === "Did you send the follow-up to Omar?" && q!.ask!.note!.follow === "a", say(q));
     P.followedUp(f.by("a"), "note", at(3, 2), at(3, 2));
     fault(4, "and not once it is counted", f.plan(3, 3)!.ask?.kind !== "sent");
+    // Its deal gone or closed: nothing asks about that follow-up anymore, so it goes with the deal.
+    const deal = walk();
+    deal.note("a", "quarry", 0);
+    P.noteOpened(deal.log, { companyId: "quarry", to: { name: "Omar Haddad" }, follow: "a" }, at(1));
+    P.noteOpened(deal.log, { companyId: "alder", to: { name: "June Park" } }, at(1));
+    const lives = (d: number) => deal.log.opened!.map((o) => P.openedLives(deal.log, o, at(d))).join();
+    const [soon, long] = [lives(2), lives(16)];
+    P.closeEntry(deal.by("a"), "lost", at(2));
+    fault(4, "a follow-up's note lives as long as its deal is open, and any note 14 days at most", soon === "true,true" && long === "false,false" && lives(2) === "false,true", [soon, long, lives(2)]);
     fault(4, "only who and how is kept, never the words", Object.keys(w.log.opened![0]).sort().join() === "at,channel,companyId,intro,route,to", w.log.opened);
   }
 
@@ -303,6 +318,14 @@ async function rules() {
     w.made("i", "made", 6);
     const p = w.plan(6, 1);
     fault(6, "an introduction made today leads two notes nobody asked about, and both stay in view", p!.state === "waiting" && p!.sent[0].act === "write" && say(p).head === "3 notes sent. Dana introduced you." && p!.sent.length === 3 && p!.sent.slice(1).every((r) => r.act === "follow") && p!.picks.length === 1, [say(p), rowSays(p)]);
+    const ana = w.plan(6, 1, { decides: { halcyon: "Ana Reyesmade" } });
+    fault(6, "an introduction made: the row is the client's, by the name on file or the company's, and says They replied", rowSays(p)[0] === "Halcyon Freight / Introduced today / write / They replied" && !p!.sent[0].named && rowSays(ana)[0] === "Ana Reyesmade / Halcyon Freight · introduced today / write / They replied" && ana!.sent[0].named && ana!.sent[0].first === "Halcyon Freight" && [p, ana].every((x) => x!.sent[0].by === "Dana" && say(x).head === say(p).head), [rowSays(p)[0], rowSays(ana)[0], ana!.sent[0]]);
+    const wrote = w.copy();
+    P.noteOpened(wrote.log, { companyId: "halcyon", to: { name: "Ana Reyesmade", role: "CEO" }, channel: "email" }, at(6, 2));
+    const o = wrote.plan(6, 3, { decides: { halcyon: "Ana Reyesmade" } });
+    fault(4, "the first note after an introduction is asked about too, and its row waits for the answer", o!.ask?.kind === "sent" && say(o).head === "Did you send the note to Ana?" && o!.ask.entry === "i" && !F.restOf(o!, "i").some((r) => r.entry === "i") && o!.goal === p!.goal, [say(o), rowSays(o), o!.goal, p!.goal]);
+    P.openEntry(wrote.log, { id: "x", companyId: "halcyon", channel: "email", to: { name: "Ana Reyesmade", role: "CEO" }, source: "network", via: "note", nowMs: at(6, 4) });
+    fault(4, "and once it went out the row waits on Ana", wrote.plan(6, 5)!.ask?.kind !== "sent" && !wrote.log.opened!.length && rowSays(wrote.plan(6, 5)).includes("Ana Reyesmade / Halcyon Freight · sent today / - / They replied"), rowSays(wrote.plan(6, 5)));
     const m = walk({ by: "Dana Whitlock", answers: new Map([["i_i", { at: iso(at(5)), conversation: "cv1", waiting: true }]]) });
     m.askIntro("i", "halcyon", 0, { memberId: "m1" }, { conversationId: "cv1" });
     m.note("b", "alder", 0, "June Park", { h: 1 });
@@ -382,7 +405,7 @@ async function rules() {
     const w = walk({ gmail: true, other: ["a"] });
     P.detectEntry(w.note("a", "quarry", 0), { outAt: iso(at(0)), outFirstAt: iso(at(0)), inAt: iso(at(1)) }, at(1), { gmail: true });
     const p = w.plan(1, 1);
-    fault(8, "someone else wrote: no name is put to it, and \"That wasn't a reply\" is there", say(p).head === "Someone at Quarry Analytics wrote back." && say(p).line === "Do they want to talk?" && asks(p) === "Yes, they do|Not now|They said no" && p!.ask!.fix === true && !/Omar/.test(JSON.stringify([p!.ask, p!.won])), [say(p), p!.ask]);
+    fault(8, "someone else wrote: no name is put to it, and \"That wasn't a reply\" is there", say(p).head === "Someone at Quarry Analytics wrote back." && say(p).line === "They wrote today. Do they want to talk?" && say(w.plan(3, 1)).line === "They wrote on Tuesday. Do they want to talk?" && asks(p) === "Yes, they do|They said not now|They said no" && p!.ask!.fix === true && !/Omar/.test(JSON.stringify([p!.ask, p!.won])), [say(p), p!.ask]);
     fault(8, "\"That wasn't a reply\": the note is waiting again, and the same email never comes back as one", ((c) => P.planTap(c.log, c.by("a"), { do: "notReply", seen: c.seen("a"), sig: { inAt: iso(at(1)) } }, at(1, 2)) && c.plan(1, 3)!.sent[0]?.waits === true && !P.detectEntry(c.by("a"), { outAt: iso(at(0)), outFirstAt: iso(at(0)), inAt: iso(at(1)) }, at(1, 4), { gmail: true }))(w.copy()));
     w.answer(1, 1, 0);
     const v = w.plan(1, 2);
@@ -420,7 +443,8 @@ async function rules() {
 
   console.log("\n12, 13, 17. The last days");
   {
-    const w = walk({ closes: 8 });
+    const EIGHT = ["quarry", "halcyon", "alder", "x1", "x2", "x3", "x4", "x5"];
+    const w = walk({ closes: EIGHT });
     w.note("a", "quarry", 3);
     w.note("b", "halcyon", 4, "Marisol Vega");
     w.note("c", "alder", 5, "June Park");
@@ -435,10 +459,17 @@ async function rules() {
     const under = F.underPlan({ picks: [], follow: ["a", "b", "c", "d"].map((entry) => ({ entry, kind: "replied" })), reply: { ...p!, free: { left: 0, people: [] } } } as any).follow as { entry: string }[];
     fault(12, "nobody on the card is said again in Follow up, and one next note is under it", !under.length && p!.picks.length === 1, under);
     fault(3, "in the last days whoever still waits is there too, with They replied", rowSays(p).join("; ") === "Eli Novak / Tidewater Apps · sent yesterday / - / They replied" && F.restOf(p!).length === 1 && !p!.talks.some((r) => r.entry === "d"), rowSays(p));
-    fault(13, "one line on what closes, in the trial's own words for the day", say(p).line === "8 companies you opened close again on Monday." && F.closesLine(1, "today") === "The company you opened closes again today." && F.closesLine(0, "tomorrow") === "After the trial, a company costs 3 credits to open.", [say(p), F.closesLine(0, "tomorrow")]);
+    const lock = (closes: string[]) => say(w.plan(12, 0, { closes })).line;
+    fault(13, "one line on what locks again, with the people named under it", say(p).line === "8 companies you opened will lock again, these three included." && lock(["halcyon", "x1"]) === "2 companies you opened will lock again, Halcyon Freight included." && lock(["halcyon", "alder", "x1"]) === "3 companies you opened will lock again, two of these included." && lock(["x1", "x2"]) === "2 companies you opened will lock again." && lock(["halcyon"]) === "The company you opened will lock again." && lock([]) === "After the trial, a company costs 3 credits to open.", [say(p).line, lock(["halcyon", "x1"]), lock(["halcyon", "alder", "x1"]), lock(["x1", "x2"]), lock(["halcyon"]), lock([])]);
     P.moveEntry(w.by("a"), "won", at(11));
     const v = w.plan(12);
     fault(13, "a client won leads", say(v).head === "You won Quarry Analytics." && v!.win?.name === "Quarry Analytics" && !v!.talks.some((r) => r.entry === "a"), [say(v), v!.win]);
+    // The client stays open whatever the plan, so it is not among the ones that lock (lib/table.ts knownCompanies).
+    fault(13, "and the first thing to know is that the client stays open", lock(EIGHT.slice(1)) === "Your client stays open. 7 other companies will lock again." && lock(["halcyon"]) === "Your client stays open. 1 other company will lock again." && lock([]) === "Your client stays open. Opening another company will cost 3 credits.", [lock(EIGHT.slice(1)), lock(["halcyon"]), lock([])]);
+    const many = walk();
+    for (const [k, id] of ["quarry", "halcyon", "alder", "tide"].entries()) (many.note(id, id, 5, `P${k} Mademate`), P.moveEntry(many.by(id), "replied", at(7, k)));
+    const m4 = many.plan(12, 0, { closes: EIGHT });
+    fault(12, "three fit over the price, and Follow up keeps whoever is behind \"See all\"", F.TALK_ROWS === 3 && m4!.talks.length === 4 && [...F.spokenFor(m4!)].length === 3 && say(m4).line === "8 companies you opened will lock again, these three included.", [say(m4), [...F.spokenFor(m4!)]]);
     const old = walk();
     old.note("o", "quarry", -30);
     P.moveEntry(old.by("o"), "won", at(-5));
@@ -636,8 +667,9 @@ async function server() {
   check("one state each, and none for Free or with nothing real to say", all.every((k) => is(days[k]) === WANT[k]), all.map((k) => [k, is(days[k])]));
   for (const k of all) say(days[k].reply as any);
   check("the day is whole for the emails, and the page leaves out what the plan says", days.NEW.picks.length === 3 && F.underPlan(days.NEW).picks.length === 0 && days.AWAY.follow.length > 0 && F.underPlan(days.AWAY).follow.length === 0);
-  const left = all.flatMap((k) => (days[k].reply ? F.underPlan(days[k]).follow.map((f) => [k, f.key, days[k].reply!.ask?.entry === f.entry && days[k].reply!.ask?.kind === "talk"] as const) : []));
-  fault(6, "a question about a reply leaves its follow-up under it, and nobody else is there twice", left.length > 0 && left.every((x) => x[2]), left);
+  const left = all.flatMap((k) => (days[k].reply ? F.underPlan(days[k]).follow.filter((f) => f.entry && has(days[k].reply as any, f.entry)).map((f) => [k, f.key]) : []));
+  fault(6, "nobody on the card is said again under it, a reply asked about included, and the emails still have them", !left.length && days.TALK.follow.some((f) => f.entry === days.TALK.reply!.ask!.entry), left);
+  fault(6, "the row after an introduction is who decides there, by name", rowSays(days.MADE.reply as any)[0] === "Ana Reyesmade / Halcyon Freight · introduced today / write / They replied" && days.MADE.reply!.sent[0].by === "Dana", rowSays(days.MADE.reply as any));
   fault(6, "an introduction comes before older notes nobody asked about", days.MADE.reply!.sent[0].act === "write" && !days.MADE.reply!.ask && days.MADE.reply!.sent.length === 3, rowSays(days.MADE.reply as any));
   fault(17, "paid in the trial: the plan goes on, and never says the trial's end", !!days.PAID.reply && days.PAID.reply.ends === null && days.PAID.reply.state !== "ending");
   check("a locked company's people are never in the plan", !/Marshmade|Brandmade|Frostmade|Haydenmade|Priya|Noor|@madeup/.test(JSON.stringify(days.TRIAL)));
@@ -695,8 +727,23 @@ async function server() {
       const u = await undo("NEW", row.entry);
       fault(7, `an introduction, "${what}": saved, and Undo puts everything back`, t.ok && ok(v) && u.ok && JSON.stringify(await plan("NEW")) === was, [t.message, say(v as any), rowSays(v as any), u.message]);
     }
-    await change((s) => s.pipeline[ID.NEW].opened.forEach((o: any) => (o.at = new Date(Date.now() - 15 * DAY).toISOString())));
+    // "Yes, I sent it": nothing of the note stays behind but what its Undo needs, and that names nobody.
+    const mine = await logOf("NEW");
+    const noor = mine.entries.find((e: any) => e.companyId === "c_lpfernhill");
+    fault(4, "a note that went out is forgotten, and its Undo asks again with the name the deal has", !mine.opened!.some((o: any) => o.companyId === "c_lpfernhill") && !/Noor/.test(JSON.stringify(noor.markUndo?.opened ?? "")), [mine.opened, noor.markUndo]);
+    const asksNoor = await act("NEW", { type: "pipeline.sent", companyId: north.id, from: "network", to: { name: "Priya Raman" }, channel: "intro", intro: true, mark: true });
+    const priya = (await logOf("NEW")).entries.find((e: any) => e.companyId === "c_lpnorthwind");
+    fault(4, "the same for Priya's", asksNoor.ok && !(await logOf("NEW")).opened!.length && !!priya.markUndo.opened && !/Priya/.test(JSON.stringify(priya.markUndo.opened)), [asksNoor.message, priya.markUndo]);
+    const undone = await undo("NEW", priya.id);
+    fault(4, "taken back: asked about again, by name", undone.ok && say((await plan("NEW")) as any).head === "Did you send the note to Priya?" && (await logOf("NEW")).opened![0].to.name === "Priya Raman", [undone.message, (await logOf("NEW")).opened]);
+    const past = (o: any) => (o.at = new Date(Date.now() - 15 * DAY).toISOString());
+    await change((s) => s.pipeline[ID.NEW].opened.forEach(past));
     check("after 14 days a note is not asked about anymore", (await plan("NEW"))!.ask?.kind !== "sent");
+    // The day's own work (lib/jobs.ts) deletes it, with the switch off too: nobody has to open Home for that.
+    delete process.env.RN_FIRST_REPLY;
+    const swept = [(await logOf("NEW")).opened!.length, await PA.sweepOpened(), (await logOf("NEW")).opened!.length, await PA.sweepOpened()];
+    process.env.RN_FIRST_REPLY = "1";
+    fault(4, "and it is deleted that day, switch or no switch", swept[0] === 1 && swept[1] >= 1 && swept[2] === 0 && swept[3] === 0 && /part\("opened notes", async \(\) => \(await import\("\.\/pipelineActions"\)\)\.sweepOpened\(nowMs\)\)/.test(src("lib/jobs.ts")), swept);
     for (const [k, id, why] of [["TRIAL", north.id, "a company still locked"], ["FREE", north.id, "someone the plan isn't for"], ["NEW", "nowhere", "a company that isn't on Merlin"]] as [Who, string, string][]) {
       const n0 = (await logOf(k))?.opened?.length ?? 0;
       const x = await act(k, { type: "pipeline.opened", companyId: id, to: { name: "Priya Raman" } });
@@ -879,6 +926,14 @@ async function server() {
     const offDays = Object.fromEntries(await Promise.all(all.map(async (k) => [k, (await homeDay(TOK[k], "UTC", at))!]))) as Record<Who, HomeDay>;
     check("no plan in anyone's day, and no free emails in the account", all.every((k) => !("reply" in offDays[k])) && !("freeEmails" in (await T.buildView(TOK.TRIAL))!.me!.plan!));
     check("the note opened before is not asked about anywhere", !/Did you send/.test(JSON.stringify(offDays)));
+    {
+      // On, the plan has said these people already: Home offers the next ones to connect with (docs/feedback-trace.md, first reply 13).
+      const said = (k: Who, p: { name: string; first: string }) => ((v) => !!v && (JSON.stringify(v).includes(p.name) || v.picks.some((x) => x.sub?.startsWith(`${p.first} can introduce you`)) || v.sent.some((x) => x.by === p.first)))(days[k].reply);
+      const both = all.filter((k) => days[k].reply).map((k) => ({ k, off: offDays[k].network?.connect ?? [], on: days[k].network?.connect ?? [] }));
+      const twice = both.flatMap((x) => x.on.filter((p) => said(x.k, p)).map((p) => [x.k, p.name]));
+      const gone = both.flatMap((x) => x.off.filter((p) => !x.on.some((q) => q.id === p.id)).map((p) => [x.k, p.name, said(x.k, p)]));
+      check("nobody the plan names is offered again as someone to connect with, and nobody else goes", !twice.length && gone.length > 0 && gone.every((x) => x[2]), [twice, gone]);
+    }
     check("a reply is named after the one written to, as before", offDays.SEEN.follow.some((f) => f.title === "Omar Haddad at Quarry Analytics replied" && f.button === "Reply to Omar"), offDays.SEEN.follow);
     const refused = await act("NEW", { type: "unlock", entity: "contact", id: pub("p_lena"), field: "email", contactPrice: 3, free: true });
     check("a page that still says free is refused, never charged", !refused.ok && refused.message === FW.FREE_EMAIL_GONE, refused.message);
@@ -890,8 +945,10 @@ async function server() {
 }
 
 /**
- * Off, everyone's day, pipeline and account are the same bytes as with the switch on and the plan taken out. The one member left out
- * is the one whose reply came from someone else: with the switch on that row names nobody, on purpose. (version: a stamp of each start.)
+ * Off, everyone's day, pipeline and account are the same bytes as with the switch on and the plan taken out. Taken out with it, on
+ * purpose: the member whose reply came from someone else (that row names nobody), the mark that lets the note writer use its newer
+ * words (proof.newer), and, for whoever has a plan, the fractionals to connect with, who are never people the plan names already
+ * ("Who sees it" has that check). (version: a stamp of each start.)
  */
 async function sameBytes() {
   console.log("\nThe same bytes, off and on");
@@ -902,7 +959,8 @@ async function sameBytes() {
     const { pipelineViewFor } = await import(${JSON.stringify(path.join(ROOT, "lib/pipelineActions.ts"))});
     const { buildView } = await import(${JSON.stringify(path.join(ROOT, "lib/table.ts"))});
     const out = {}; for (const [k, t] of ${JSON.stringify(Object.entries(TOK).filter(([k]) => k !== "SEEN"))}) {
-      const d = await homeDay(t, "UTC", NOW); delete d.reply; const v = await buildView(t); delete v.me?.plan?.freeEmails; delete v.version;
+      const d = await homeDay(t, "UTC", NOW); delete d.reply; if (${JSON.stringify(Object.keys(TOK).filter((k) => k !== "CALM" && k !== "FREE"))}.includes(k)) delete d.network;
+      const v = await buildView(t); delete v.me?.plan?.freeEmails; delete v.me?.proof?.newer; delete v.version;
       out[k] = [d, await pipelineViewFor(t, NOW), v];
     }
     process.stdout.write("<<" + JSON.stringify(out) + ">>", () => process.exit(0));`;
@@ -959,6 +1017,19 @@ function words() {
   check("no em dash, no gendered word, no bare It or This, no line over 12 words", said.length > 60 && said.every((x) => !/—|\b(he|she|his|her|him)\b/i.test(x) && !/^(It|This)\b(?! company\b)/.test(x) && x.split(" ").length <= 12), said.filter((x) => /—|\b(he|she|his|her|him)\b/i.test(x) || /^(It|This)\b(?! company\b)/.test(x) || x.split(" ").length > 12));
   check("no line trips over a missing name: no \"null\", no \"the the\", no \"the introduce\", no \"with This\"", said.every((x) => !/null|undefined|\bthe the\b|\bthe (introduce|reply|want)\b|\b(with|to|did|does|about) (This|The)\b|  /.test(x)), said.filter((x) => /null|undefined|\bthe the\b|\bthe (introduce|reply|want)\b|\b(with|to|did|does|about) (This|The)\b|  /.test(x)));
   check("every answer is 2 to 4 words", [...LABELS].every((x) => ((n) => n >= 2 && n <= 4)(x.split(" ").length)), [...LABELS]);
+  {
+    // What Google shows Merlin moves the deal, and is never a step of the member's (a5-2).
+    const g = walk({ gmail: true });
+    const steps = () => F.reachedSteps({ entries: g.log.entries.map(g.rec), intros: [] } as any, iso(at(0, -1)), g.log.off).join();
+    P.openEntry(g.log, { id: "g", companyId: "tide", channel: "email", to: { name: "Eli Novak" }, source: "gmail", via: "gmail", nowMs: at(0) });
+    const none = steps();
+    g.note("a", "quarry", 0);
+    P.detectEntry(g.by("a"), { outAt: iso(at(0)), outFirstAt: iso(at(0)), inAt: iso(at(1)) }, at(1), { gmail: true });
+    const seen = steps();
+    P.detectEntry(g.by("a"), { metDay: iso(at(2)).slice(0, 10) } as never, at(3), { gmail: true });
+    const met = steps();
+    check("a step is the member's own tap: what only Gmail or the calendar saw is never recorded", none === "" && seen === "sent" && met === "sent" && g.by("a").stage === "meeting", [none, seen, met, g.by("a")]);
+  }
   check("the steps recorded are fixed labels, in order, by the plan's own rule", ((w) => {
     const steps = () => F.reachedSteps({ entries: w.log.entries.map(w.rec), intros: [] } as any, iso(at(0, -1)), w.log.off).join();
     const got = [steps()];
