@@ -254,12 +254,18 @@ export function totals(m: Money, pick: MoneyPick = defaultPick(m)): Totals {
 }
 
 const monthsWords = (p: Period) => (p.from === p.to ? `Month ${p.from}` : `Months ${p.from} to ${p.to}`);
+/** Each stretch of months in words. With no term set, the last one has no end: "From month 4". */
+export function periodWords(m: Money, t: Totals, pick: MoneyPick = defaultPick(m)): string[] {
+  const open = !t.termMonths && activeRows(m, pick).some((r) => r.cadence === "monthly" && !r.credit && !r.toMonth);
+  return t.periods.map((p, i) => (open && p.from > 1 && i === t.periods.length - 1 ? `From month ${p.from}` : monthsWords(p)));
+}
 /** The full economics, one line each, as the client reads them before accepting. */
 export function scheduleLines(m: Money, pick: MoneyPick = defaultPick(m)): string[] {
   const t = totals(m, pick);
   const out: string[] = [];
   const whole = t.periods.length === 1 && t.periods[0].from === 1 && (!t.termMonths || t.periods[0].to === t.termMonths);
-  for (const p of t.periods) out.push(whole ? `${money$(p.amount)} a month` : `${monthsWords(p)}: ${money$(p.amount)} a month`);
+  const said = periodWords(m, t, pick);
+  t.periods.forEach((p, i) => out.push(whole ? `${money$(p.amount)} a month` : `${said[i]}: ${money$(p.amount)} a month`));
   for (const e of t.every) out.push(`${money$(e.amount)} ${PER[e.cadence]}`);
   for (const o of t.once) out.push(`${o.label}: ${money$(o.amount)} once`);
   for (const d of t.discounts) out.push(`${d.label}: ${money$(d.amount)} off, once`);

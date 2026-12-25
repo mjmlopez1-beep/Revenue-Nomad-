@@ -415,6 +415,20 @@ function bySlide(lines: DocLine[], inside: Map<number, Head>, base: number): Sec
   return out;
 }
 
+/** "and 3% of every" over a heading "order you ship.": bold words that only wrapped are one sentence again. */
+function unbroken(body: string): string {
+  const L = body.split("\n");
+  const small = L.filter((l) => /^## \p{Ll}/u.test(l)).length * 2 > L.filter((l) => l.startsWith("## ")).length && L.filter((l) => /^(?:- )?\p{Lu}/u.test(l)).length < 2;
+  return small ? body : L.reduce<string[]>((out, l) => {
+    const a = out.at(-1) ?? "";
+    // A line that opens with a quote mark and never closes it goes on, however short it is.
+    const quoted = /^["“][^"”]+$/.test(a);
+    if (/^## \p{Ll}/u.test(l) && words(l).length <= (quoted ? 16 : 7) && !a.startsWith("## ") && (quoted || words(a).length >= 6) && !a.includes(" | ") && !/[.!?:;]["”’)\]]*$/.test(a)) out[out.length - 1] = `${a} ${l.slice(3)}`;
+    else out.push(l);
+    return out;
+  }, []).join("\n");
+}
+
 /** The document's sections, in order. The first is the cover when there are words before the first heading. */
 export function sectionsOf(doc: Doc): { title: string; sections: Section[]; internal: string[] } {
   let lines = evenSizes(withoutContents(doc.lines));
@@ -516,5 +530,6 @@ export function sectionsOf(doc: Doc): { title: string; sections: Section[]; inte
     else sections.push({ title: title.replace(CONTINUED, "") || title, body, page: h.page, ...(label ? { label } : {}) });
   });
   tidySections(sections);
+  for (const s of sections) s.body = unbroken(s.body);
   return { title, sections: sections.slice(0, SECTIONS_MOST), internal: gone };
 }

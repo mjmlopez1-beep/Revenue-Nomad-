@@ -29,7 +29,7 @@ import { secondLook } from "./secondLook";
 import type { AGREE_READ } from "./secondReads";
 import { P3_OFF, p3Internals } from "./server";
 import { choiceWords, offerWords } from "./priceSay";
-import { TPL_CHARS_MOST, TPL_PACKS_MOST, TPL_PENDING_DAYS, TPL_TEMPLATES_MOST, blocksOf, changed, cleanPacks, cleanPrice, pendingParts, slimLibrary, takenWords, type TplChanges } from "./tpl";
+import { TPL_CHARS_MOST, TPL_PACKS_MOST, TPL_PENDING_DAYS, TPL_TEMPLATES_MOST, blocksOf, changed, cleanPacks, cleanPrice, pendingParts, slimLibrary, takenWords, withRates, type TplChanges } from "./tpl";
 import { SELLS_NAME, TPL_SELLS, type Client3, type P3Library, type PendingPart, type PendingTemplate, type PriceRead, type SavedTemplate, type TplFrom, type TplPack, type TplSells } from "./types";
 
 const { who, rid, line, pageOf } = p3Internals;
@@ -71,6 +71,8 @@ export interface CheckRow {
   spare?: true;
   /** Too long to keep. */
   long?: true;
+  /** The part with their price. `body`: their own rules on paying, which stay. */
+  price?: true;
 }
 export interface TemplateCheck {
   /** "" while Merlin asks whose proposal it was: nothing is kept then. */
@@ -174,7 +176,7 @@ function checkOf(p: PendingTemplate, t: TemplateRead | null, bank: boolean, taps
     packs: p.packs ?? [],
     asksPrice: !!p.unpriced,
     prices: taps,
-    rules: p.parts.filter((x) => x.kind === "investment").map((x) => x.body).filter(Boolean).join("\n"),
+    rules: p.parts.filter((x) => x.kind === "investment").map((x) => withRates(x.body, x.rates)).filter(Boolean).join("\n"),
     rows: p.parts.map((x, i) => {
       const part = t?.parts[i];
       let l = 0;
@@ -183,7 +185,7 @@ function checkOf(p: PendingTemplate, t: TemplateRead | null, bank: boolean, taps
         return { text: g.text, names: g.theirs ? [] : g.names, why: g.why, ...(back !== undefined ? { l: back } : {}) };
       });
       // A first page is called what it is: its own title is the old file's name.
-      return { title: x.kind === "cover" ? "Opening" : x.title, from: x.from, body: x.kind === "investment" ? "" : x.body || x.spare || "", gone, ...(x.spare && x.from === "new" ? { spare: true as const } : {}), ...((x as { long?: true }).long || part?.long ? { long: true as const } : {}) };
+      return { title: x.kind === "cover" ? "Opening" : x.title, from: x.from, body: withRates(x.body, x.rates) || x.spare || "", ...(x.kind === "investment" ? { price: true as const } : {}), gone, ...(x.spare && x.from === "new" ? { spare: true as const } : {}), ...((x as { long?: true }).long || part?.long ? { long: true as const } : {}) };
     }),
     taken: t ? takenWords(t.taken) : "",
     client: t?.client ?? null,

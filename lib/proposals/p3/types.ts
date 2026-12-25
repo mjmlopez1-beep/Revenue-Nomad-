@@ -94,6 +94,9 @@ export interface TplPack {
   name: string;
   price: PriceRead;
   pick?: true;
+  /** What they say of it, and what is in it, in their words. */
+  about?: string;
+  has?: string[];
 }
 /** A saved template: the page's structure (titles, layouts, looks), never a client's name, fees, dates or words. From a file or one of Merlin's kinds, the member's own words too. */
 export interface SavedTemplate {
@@ -133,6 +136,8 @@ export interface PendingPart {
   body: string;
   /** Written new each time, but these words of theirs are free of the old client: there if they would rather keep them. */
   spare?: string;
+  /** Their own amounts for the [amount] blanks of `body`, in order: an extra day, a share, a cap. */
+  rates?: string[];
   lines?: PendingLine[];
 }
 /** One upload waiting for "Looks right". Scrubbed words only: no file, no file name, no old client's name. Replaced by the next upload, gone once saved, and after 7 days. */

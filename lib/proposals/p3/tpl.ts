@@ -47,6 +47,7 @@ export function pendingParts(t: Pick<TemplateRead, "parts">): (PendingPart & { l
       from: p.from,
       body: p.body,
       ...(p.spare ? { spare: p.spare } : {}),
+      ...(p.rates?.length ? { rates: p.rates } : {}),
       ...(lines.length ? { lines: lines.map((g) => ({ text: g.text, at: g.at, ...(g.s !== undefined ? { s: g.s } : {}), ...(g.mark ? { mark: g.mark } : {}), n: g.names.length })) } : {}),
       ...(p.long ? { long: true as const } : {}),
     };
@@ -63,8 +64,15 @@ export function pendingParts(t: Pick<TemplateRead, "parts">): (PendingPart & { l
     all -= big.body.length;
     Object.assign(big, { body: "", from: big.kind === "investment" ? big.from : "new", long: true });
     delete big.lines;
+    delete big.rates;
   }
   return out;
+}
+
+/** Their rules on paying with their own amounts in them: "Extra days are [amount]" is "Extra days are $640". */
+export function withRates(body: string, rates: string[] | undefined): string {
+  let n = 0;
+  return rates?.length ? body.replace(/\[amount\]/g, () => rates[n++] ?? "[amount]") : body;
 }
 
 /** A name's place in someone's words, whatever case it is written in. */
@@ -122,9 +130,11 @@ export function changed(parts: PendingPart[], c: TplChanges, refuse: (name: stri
   return parts.flatMap((p0, i) => {
     if (c.off?.includes(i)) return [];
     const p = structuredClone(p0);
+    p.body = withRates(p.body, p.rates);
+    delete p.rates;
     // Every line of a part may have come out for one name. Said to be theirs, it is their part again.
     const backs = (c.back ?? []).filter((b) => b.p === i && p.lines?.[b.l] && b.names.length === p.lines[b.l].n && !b.names.some((x) => refuse(x) || drop.some((d) => same(d, x))));
-    if (backs.length && p.from === "new") (p.from = "yours"), (p.body = p.spare ?? "");
+    if (backs.length && p.from === "new" && p.kind !== "investment") (p.from = "yours"), (p.body = p.spare ?? "");
     // From the last line up, so an earlier one still stands where it did.
     for (const b of backs.sort((x, y) => p.lines![y.l].at - p.lines![x.l].at || y.l - x.l)) p.body = put(p.body, p.lines![b.l], b.names);
     const want = c.from?.[i];
@@ -209,7 +219,10 @@ export function cleanPacks(raw: unknown): TplPack[] {
     const r = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
     const name = String(r.name ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
     const price = cleanPrice(r.price);
-    return name && price && billedBy(price) ? [{ name, price, ...(r.pick === true ? { pick: true as const } : {}) }] : [];
+    const said = (v: unknown, most: number) => String(v ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, most);
+    const about = said(r.about, 200);
+    const has = (Array.isArray(r.has) ? r.has : []).slice(0, 8).map((x) => said(x, 90)).filter(Boolean);
+    return name && price && billedBy(price) ? [{ name, price, ...(r.pick === true ? { pick: true as const } : {}), ...(about ? { about } : {}), ...(has.length ? { has } : {}) }] : [];
   });
   out.forEach((p, i) => i !== out.findIndex((q) => q.pick) && delete p.pick);
   return out.length > 1 ? out : [];
@@ -221,7 +234,8 @@ function feeRows(p: PriceRead, label: string, sells?: TplSells): FeeRow[] {
   if (p.sign) return say(p);
   const monthly = p.monthly ?? p.then ?? (p.hourly && p.hours && !p.total ? p.hourly * p.hours : undefined);
   const rows: FeeRow[] = [];
-  const apart = !!p.first && p.first.months <= 1 && (p.first.once || sells === "audit");
+  // Only what the paper calls a fee of its own is paid on top of the first month. "Month 1: $7,700, then $3,500" is month 1.
+  const apart = !!p.first?.once;
   if (p.first && apart) rows.push({ label: sells === "audit" ? "Audit" : "Set-up", amount: p.first.amount, cadence: "one-time" });
   else if (p.first) rows.push({ label: monthly && p.first.months === 1 ? "First month" : `First ${months(p.first.months)}`, amount: p.first.amount, cadence: "monthly", toMonth: p.first.months });
   if (monthly) rows.push({ label, amount: monthly, cadence: "monthly", ...(p.first && !apart ? { fromMonth: p.first.months + 1 } : {}) });
@@ -240,7 +254,7 @@ export function rowsFor(t: Pick<SavedTemplate, "price" | "packs" | "role" | "sel
     return {
       rows: t.packs.flatMap((k, i) => theirs(feeRows(k.price, k.name, t.sells)).map((r) => ({ ...r, option: `o${i + 1}` }))),
       termMonths: terms.size === 1 ? [...terms][0] : null,
-      options: t.packs.map((k, i) => ({ id: `o${i + 1}`, name: k.name, ...(k.pick ? { recommended: true } : {}) })),
+      options: t.packs.map((k, i) => ({ id: `o${i + 1}`, name: k.name, ...(k.pick ? { recommended: true } : {}), ...(k.about ? { about: k.about } : {}), ...(k.has?.length ? { features: k.has } : {}) })),
     };
   }
   return t.price ? { rows: theirs(feeRows(t.price, label, t.sells)), termMonths: t.price.months ?? null } : { rows: [], termMonths: null };
