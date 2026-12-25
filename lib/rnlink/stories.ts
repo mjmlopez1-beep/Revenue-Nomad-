@@ -55,7 +55,7 @@ export function plainWords(t: string, max: number): string {
   return out;
 }
 
-const V = String.raw`\$?\d[\d,]*(?:\.\d+)?\s?(?:%|[KMB]\b|x\b|million\b|billion\b)?`;
+const V = String.raw`\$?\d[\d,]*(?:\.\d+)?(?:\s?(?:%|[KMB]\b|x\b|million\b|billion\b))?`;
 /** A plan, a goal, a guess or a "not": no result is read from such a sentence. */
 const UNSURE = /\b(?:goals?|targets?|targeting|targeted|plans?|planned|aim|aimed|hope|hoped|expects?|expected|projected|would|could|should|will|if|not|never|no longer|almost|nearly|on track)\b|n['’]t\b/i;
 /** Words that are no subject of a number. */

@@ -452,6 +452,8 @@ export interface RnLinkRec {
   imported?: { at: string; seats: number; facts: number };
   /** A link they made before Dec 22, 2026 (signin.ts): a "none" leaves it alone. Gone once the sign-in email finds a profile. */
   mine?: true;
+  /** Case studies made from their public profile page (lib/evidence/fromRn.ts): when it was last read, and the jobs already read, so one they removed never comes back. */
+  read?: { at: string; keys: string[] };
   /** What they chose to keep for themselves alone: the words, the badge and its link. */
   kept?: {
     rate?: string;

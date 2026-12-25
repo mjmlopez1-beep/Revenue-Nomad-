@@ -53,6 +53,16 @@ export interface CaseQuote {
   where: string;
 }
 
+/** A client's review on Revenue Nomad: one sentence of theirs, who they are, the day, and whether they would hire the member again. Never an address. */
+export interface CaseReview {
+  text: string;
+  by: string;
+  title: string;
+  /** YYYY-MM-DD, or "". */
+  on: string;
+  again: boolean;
+}
+
 /** The three questions of "Build from a seat", as the member answered them. */
 export interface CaseAnswers {
   /** What was broken or stuck when they arrived. */
@@ -120,6 +130,12 @@ export interface EvidenceCase {
    * Looks right or saves the case on their page.
    */
   checks?: string[];
+  /**
+   * Made from the member's own public Revenue Nomad profile page (lib/evidence/fromRn.ts, RN_PULSE_CASE): a scrambled form
+   * of the job's id there, when it was read, the numbers its page shows big (each with the member's sentence it stands in),
+   * and the review as it stood. "Reviewed by" shows only while the case's quote is still that review, word for word.
+   */
+  rn?: { key: string; readAt: string; big?: { n: string; k: string; from: string }[]; review?: CaseReview; had?: true };
   /** Outreach drafts this case went into: when, and the company's public id (one a company a day). The newest kept. */
   drafted?: { at: string; co: string }[];
   /** The case as it reads. */
@@ -278,6 +294,8 @@ export interface CaseView {
    * (never a whole-dataset total), and the outreach drafts it went into in the last 7 days.
    */
   earns?: { matches: number; drafts: number };
+  /** Made from Revenue Nomad (RN_PULSE_CASE, the member's own page only): when, its first result in a line, and who reviewed it. */
+  rn?: { readAt: string; result: string; review: Omit<CaseReview, "text"> | null; had: boolean };
   text: string;
   textBy: TextBy;
   showOnCard: boolean;
@@ -302,6 +320,8 @@ export interface EvidenceList {
   motions: string[];
   /** Merlin can write a case from the answers (switched on, and this member's plan has it). */
   ai: { on: boolean; agreed: boolean };
+  /** The new case study page and a link for each buyer (RN_PULSE_CASE). Absent while off. `rn`: whether their Revenue Nomad profile can be read, and when it last was. */
+  kit?: { rn: { can: boolean; readAt: string | null } };
 }
 
 export type MatchLabel = "Same" | "Close" | "Different";
