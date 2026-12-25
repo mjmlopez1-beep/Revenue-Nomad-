@@ -879,7 +879,7 @@ async function server() {
     const offDays = Object.fromEntries(await Promise.all(all.map(async (k) => [k, (await homeDay(TOK[k], "UTC", at))!]))) as Record<Who, HomeDay>;
     check("no plan in anyone's day, and no free emails in the account", all.every((k) => !("reply" in offDays[k])) && !("freeEmails" in (await T.buildView(TOK.TRIAL))!.me!.plan!));
     check("the note opened before is not asked about anywhere", !/Did you send/.test(JSON.stringify(offDays)));
-    check("a reply is named after the one written to, as before", offDays.SEEN.follow.some((f) => f.title === "Omar Haddad at Quarry Analytics replied" && f.button === "Reply to Omar"), offDays.SEEN.follow);
+    check("a reply from someone else is not put down to the one written to, with the switch off too", offDays.SEEN.follow.some((f) => f.title === "Someone at Quarry Analytics wrote back" && f.button === "Write back"), offDays.SEEN.follow);
     const refused = await act("NEW", { type: "unlock", entity: "contact", id: pub("p_lena"), field: "email", contactPrice: 3, free: true });
     check("a page that still says free is refused, never charged", !refused.ok && refused.message === FW.FREE_EMAIL_GONE, refused.message);
     const before = JSON.stringify((await T.loadState()).pipeline);
@@ -890,8 +890,7 @@ async function server() {
 }
 
 /**
- * Off, everyone's day, pipeline and account are the same bytes as with the switch on and the plan taken out. The one member left out
- * is the one whose reply came from someone else: with the switch on that row names nobody, on purpose. (version: a stamp of each start.)
+ * Off, everyone's day, pipeline and account are the same bytes as with the switch on and the plan taken out. (version: a stamp of each start.)
  */
 async function sameBytes() {
   console.log("\nThe same bytes, off and on");
@@ -901,7 +900,7 @@ async function sameBytes() {
     const { homeDay } = await import(${JSON.stringify(path.join(ROOT, "lib/dayList.ts"))});
     const { pipelineViewFor } = await import(${JSON.stringify(path.join(ROOT, "lib/pipelineActions.ts"))});
     const { buildView } = await import(${JSON.stringify(path.join(ROOT, "lib/table.ts"))});
-    const out = {}; for (const [k, t] of ${JSON.stringify(Object.entries(TOK).filter(([k]) => k !== "SEEN"))}) {
+    const out = {}; for (const [k, t] of ${JSON.stringify(Object.entries(TOK))}) {
       const d = await homeDay(t, "UTC", NOW); delete d.reply; const v = await buildView(t); delete v.me?.plan?.freeEmails; delete v.version;
       out[k] = [d, await pipelineViewFor(t, NOW), v];
     }

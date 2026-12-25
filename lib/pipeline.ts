@@ -1532,15 +1532,18 @@ export interface FollowUpItem {
   follow: number;
   /** An intro ask waiting on the person asked: when they were asked, and when they wrote back on Merlin. */
   ask?: { at: string; repliedAt?: string };
+  /** Someone else there answered (PipelineRec.other): nobody is named. */
+  other?: true;
 }
 
 /**
  * The follow-ups due for a member at `nowMs`: open entries whose follow-up day is today or past,
  * the most overdue first. What Home shows above the moves and what the morning email can list.
  * `see`: what Merlin sees (as for detectAll), so the list is as of now even before the stored
- * entries are moved; without it the stored stages are read as they are. Nothing is written.
+ * entries are moved; without it the stored stages are read as they are. `other`: whether someone else
+ * at the company answered (lib/paths/wrote.ts otherWrote). Nothing is written.
  */
-export function dueFollowUps(state: { pipeline?: Record<string, PipelineLog> }, memberId: string, nowMs: number = Date.now(), see?: Omit<DetectInput, "newAt" | "newId">): FollowUpItem[] {
+export function dueFollowUps(state: { pipeline?: Record<string, PipelineLog> }, memberId: string, nowMs: number = Date.now(), see?: Omit<DetectInput, "newAt" | "newId">, other?: (e: PipelineEntry) => boolean): FollowUpItem[] {
   const stored = state.pipeline?.[memberId];
   if (!stored) return [];
   const log: PipelineLog = see ? (JSON.parse(JSON.stringify(stored)) as PipelineLog) : stored;
@@ -1554,7 +1557,7 @@ export function dueFollowUps(state: { pipeline?: Record<string, PipelineLog> }, 
       // Waiting on an intro: who to nudge is the person asked, not whoever the deal is for.
       const ask = openAsk(log, e);
       const to: PipelineTo = ask ? { ...(ask.introducer.name ? { name: ask.introducer.name } : {}), ...(ask.introducer.role ? { role: ask.introducer.role } : {}), ...(ask.introducer.google ? { google: true } : {}), ...(ask.introducer.memberId ? { memberId: ask.introducer.memberId } : {}) } : e.to;
-      return { entryId: e.id, companyId: e.companyId, stage: e.stage, channel: e.channel, to, ...(ask ? { ask: { at: ask.askedAt, ...(ask.repliedAt ? { repliedAt: ask.repliedAt } : {}) } } : {}), sentAt, stageAt, due: e.due!, days: daysBetween(sentAt, nowMs), stageDays: daysBetween(stageAt, nowMs), follow: e.follow };
+      return { entryId: e.id, companyId: e.companyId, stage: e.stage, channel: e.channel, to, ...(ask ? { ask: { at: ask.askedAt, ...(ask.repliedAt ? { repliedAt: ask.repliedAt } : {}) } } : other?.(e) ? { other: true as const } : {}), sentAt, stageAt, due: e.due!, days: daysBetween(sentAt, nowMs), stageDays: daysBetween(stageAt, nowMs), follow: e.follow };
     })
     .sort((a, b) => a.due.localeCompare(b.due) || a.sentAt.localeCompare(b.sentAt));
 }
@@ -1584,8 +1587,8 @@ const ago = (n: number) => (n === 0 ? "today" : n === 1 ? "yesterday" : `${n} da
  * A follow-up in words: "Follow up with the CEO at Larkfield Robotics" and "Sent 3 days ago by
  * email." `company`: its name as the member may see it, else null ("a company in your pipeline").
  */
-export function followUpWords(f: Pick<FollowUpItem, "stage" | "channel" | "to" | "days" | "stageDays" | "follow" | "ask">, company: string | null, names: "all" | "merlin" = "all"): { title: string; line: string } {
-  const who = whoWords(f.to, f.channel, names);
+export function followUpWords(f: Pick<FollowUpItem, "stage" | "channel" | "to" | "days" | "stageDays" | "follow" | "ask" | "other">, company: string | null, names: "all" | "merlin" = "all"): { title: string; line: string } {
+  const who = f.other ? "them" : whoWords(f.to, f.channel, names);
   const at = company ?? "a company in your pipeline";
   // Nobody known by name or role: "Follow up at nTop", never "Follow up with them at nTop".
   const withWho = who === "them" ? "" : ` with ${who}`;
@@ -1812,7 +1815,7 @@ export interface PipelineRec {
   ask?: boolean;
   /** The member hid this deal's late reminder on Home (lateHidden): it stays off the Late card until the next move changes. */
   lateOff?: true;
-  /** With RN_FIRST_REPLY on: the reply Merlin saw in Gmail came from someone else there, so no page puts it down to the one written to. */
+  /** The reply came from someone else there, or Merlin can't say from whom (lib/paths/wrote.ts otherWrote): no page puts it down to the one written to. */
   other?: true;
   notes: PipelineNote[];
   log: PipelineNote[];

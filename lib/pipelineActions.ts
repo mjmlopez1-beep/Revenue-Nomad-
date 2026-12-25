@@ -22,7 +22,7 @@ import * as P from "./pipeline";
 import type { Action, ActionResult } from "./tableTypes";
 import type { StoredProposal } from "./proposals/types";
 import type { StoredDocument } from "./documents/types";
-import { networkOn, type NetPerson } from "./google/types";
+import { networkOn } from "./google/types";
 import { gmailTester } from "./google/config";
 import { withCommas } from "./withCommas";
 import { NOT_TAKING } from "./messages";
@@ -30,7 +30,7 @@ import { pushInbox } from "./inbox";
 import { gated, type PlanRecord } from "./plan";
 import { firstReplyOn } from "./firstReplyWords";
 import { planTrial } from "./firstReplyServer";
-import { foldLetters, likelyKeys, nameInAddress } from "./likelyName";
+import { otherWrote } from "./paths/wrote";
 
 const SIGNED_OUT = "You're signed out. Sign in again to see your pipeline.";
 const GONE = "That isn't in your pipeline anymore.";
@@ -210,32 +210,6 @@ export function openedFor(seed: Seed, s: State, me: Member, nowMs: number) {
     .map(({ companyId, ...o }) => ({ ...o, co: { id: T.pubId(companyId), name: nameOf(companyId), locked: nameOf(companyId) === null } }));
 }
 
-/** Two names that read like one person's: "Omar" and "Omar Haddad", "Bob Reyes" and "Robert Reyes". */
-function sameName(a: string, b: string): boolean {
-  const w = (v: string) => foldLetters(v.toLowerCase()).split(/[^\p{L}]+/u).filter(Boolean);
-  const [x, y] = [w(a), w(b)];
-  if (!x.length || !y.length) return false;
-  if (x.length === 1 || y.length === 1) return x[0] === y[0];
-  const keys = new Set(likelyKeys(a));
-  return x.join(" ") === y.join(" ") || likelyKeys(b).some((k) => keys.has(k));
-}
-/**
- * The reply Merlin saw in the member's Gmail came from someone at the company who is not the one they wrote to, as far as the
- * names on the emails say. Without a name to go by, an address the member wrote to is taken to be them.
- */
-function otherWrote(s: State, meId: string, e: P.PipelineEntry, to: string | null): boolean {
-  if (e.stage !== "replied" || e.via.replied !== "gmail" || !to) return false;
-  const c = s.network?.[meId]?.gm?.companies[e.companyId];
-  if (!c?.people.length) return false;
-  const them = (p: NetPerson) => ((n) => (n ? sameName(n, to) : (p.sent ?? 0) > 0))(p.name ?? nameInAddress(p.email ?? p.key));
-  // Who wrote at that very time (someone Merlin counts and doesn't keep is another person when the one written to is kept), else whether the one written to has written at all.
-  if (c.inBy !== undefined && c.inAt && Date.parse(c.inAt) === Date.parse(e.dates.replied ?? "")) {
-    const by = c.people.find((p) => p.key === c.inBy);
-    return by ? !them(by) : c.people.some(them);
-  }
-  return !c.people.some((p) => (p.received ?? 0) > 0 && them(p));
-}
-
 /* ---------- the member's own proposals and contracts, by company ---------- */
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -343,9 +317,11 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
   const gmail = gmailSees(s, me);
   const papers = papersFor(s, me.id, nowMs);
   const introWho = (i: P.IntroRecord) => (i.introducer.memberId ? T.memberNameById(seed, s, i.introducer.memberId, me.id) : i.introducer.name || (i.introducer.role ? `the ${i.introducer.role}` : "Someone you know"));
+  const nameTo = (to: P.PipelineTo) => (to.memberId && idx.byId.has(to.memberId) ? T.memberNameById(seed, s, to.memberId, me.id) : to.name ?? null);
+  const other = (e: P.PipelineEntry) => otherWrote(s, me.id, e, nameTo(e.to));
   for (const e of log.entries) {
     if (!g.companies.has(e.companyId)) continue;
-    const toName = e.to.memberId ? (idx.byId.has(e.to.memberId) ? T.memberNameById(seed, s, e.to.memberId, me.id) : e.to.name ?? null) : e.to.name ?? null;
+    const toName = nameTo(e.to);
     const fix: P.PipelineRec["fix"] = [];
     if (e.stage === "replied" && (e.via.replied === "gmail" || e.via.replied === "message")) fix.push("notReply");
     if (e.stage === "meeting" && e.via.meeting === "calendar") fix.push("notMeeting");
@@ -375,7 +351,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       fix,
       ...(ask ? { ask: true } : {}),
       ...(P.isOpen(e.stage) && P.lateHidden(e) ? { lateOff: true as const } : {}),
-      ...(firstReplyOn() && otherWrote(s, me.id, e, toName) ? { other: true as const } : {}),
+      ...(other(e) ? { other: true as const } : {}),
       notes: e.notes,
       log: e.log.slice(-30),
       ...(e.won ? { won: { ...e.won, monthly: P.monthlyValue(e.won) } } : {}),
@@ -397,12 +373,11 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
     if (P.isOpen(e.stage) && e.value) (view.openMonthly += e.value.amount), view.valued++;
   }
   view.entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  for (const f of P.dueFollowUps(s, me.id, nowMs)) {
+  for (const f of P.dueFollowUps(s, me.id, nowMs, undefined, other)) {
     if (!g.companies.has(f.companyId)) continue;
-    const toName = f.to.memberId ? (idx.byId.has(f.to.memberId) ? T.memberNameById(seed, s, f.to.memberId, me.id) : f.to.name ?? null) : f.to.name ?? null;
-    const to = { ...f.to, name: toName };
+    const to = { ...f.to, name: nameTo(f.to) ?? undefined };
     const words = P.followUpWords({ ...f, to }, nameOf(f.companyId), "all");
-    view.due.push({ id: f.entryId, company: T.pubId(f.companyId), name: nameOf(f.companyId), stage: f.stage, channel: f.channel, who: P.whoWords(to, f.channel, "all"), title: words.title, line: words.line, sentAt: f.sentAt, due: f.due, days: f.days, follow: f.follow });
+    view.due.push({ id: f.entryId, company: T.pubId(f.companyId), name: nameOf(f.companyId), stage: f.stage, channel: f.channel, who: f.other ? "them" : P.whoWords(to, f.channel, "all"), title: words.title, line: words.line, sentAt: f.sentAt, due: f.due, days: f.days, follow: f.follow });
   }
   // Intros this member asked for, then the ones other members asked of them.
   const wonEntry = new Set(log.entries.filter((e) => e.stage === "won").map((e) => e.introId).filter(Boolean) as string[]);
@@ -517,8 +492,8 @@ export type DueFollowUp = P.FollowUpItem & { company: string | null; companyPub:
 export function followUpsOf(seed: Seed, s: State, me: Member, nowMs: number, names: "all" | "merlin" = "all", named?: (companyId: string) => boolean): DueFollowUp[] {
   if (!s.pipeline?.[me.id]?.entries?.length) return [];
   const nameOf = nameFor(seed, s, me);
-  const items = P.dueFollowUps(s, me.id, nowMs, { signals: signalsFor(seed, s, me), replies: repliesFor(s, me.id), peers: peersFor(s, me.id), gmail: gmailSees(s, me) });
   const idx = T.memberIndex(seed, s);
+  const items = P.dueFollowUps(s, me.id, nowMs, { signals: signalsFor(seed, s, me), replies: repliesFor(s, me.id), peers: peersFor(s, me.id), gmail: gmailSees(s, me) }, (e) => otherWrote(s, me.id, e, e.to.memberId && idx.byId.has(e.to.memberId) ? T.memberNameById(seed, s, e.to.memberId, me.id) : e.to.name ?? null));
   return items.map((x) => {
     const f = x.ask && x.to.memberId && idx.byId.has(x.to.memberId) ? { ...x, to: { ...x.to, name: T.memberNameById(seed, s, x.to.memberId, me.id) } } : x;
     const company = !named || named(f.companyId) ? nameOf(f.companyId) : null;

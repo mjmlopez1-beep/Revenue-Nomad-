@@ -70,11 +70,11 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
   const [body, setBody] = useState(freePlan ? "" : draft.body);
   const send = useSend();
   const approve = useApprove();
-  // The last note Merlin sent to this company: the same person, and the follow-up in its thread.
-  const thread = send.view?.threads[rec.company] ?? null;
+  // The last note Merlin sent to this company: the same person, and the follow-up in its thread. Someone else there answered: that thread and address are not theirs.
+  const thread = rec.other && !ask ? null : send.view?.threads[rec.company] ?? null;
   const [to, setTo] = useState<string | null>(null);
   // The ways to get their email when none is on file: the same answer, at the same price, as the first note's sheet (recipient.ts useEmailWays).
-  const person = useMemo(() => (info && !ask ? buyerAt(info.c, to0) : null), [info, ask, to0]);
+  const person = useMemo(() => (info && !ask && !rec.other ? buyerAt(info.c, to0) : null), [info, ask, to0, rec.other]);
   const ways = useEmailWays(person ? { id: rec.company, hidden: false, way: person } : null, to0);
   // To: what the member typed, else the last note's address, else the member's own for them from any source (app/post/recipient.ts).
   const own = useRecipientEmail({ companyId: rec.company, name: to0, personId: ways.personId, clayAt: ways.clayAt });

@@ -92,7 +92,8 @@ export function topOf(x: { name: string | null; locked: boolean; record: Pick<Co
     const line = status.line.replace(/^Asked /, "You asked ").replace(", ", " ");
     return { tab: "Next step", head: `${line}.`, act: nextStep.key === "answer" ? "answer" : nextStep.key === "nudge" ? "nudge" : status.key === "reach" ? "way" : "follow", button, notNow: status.key === "reach" ? "close" : "later" };
   }
-  const to = deal?.to.name ? firstName(deal.to.name) : null;
+  // Someone else there answered: the meeting and the proposal are with the company, not with the one first written to.
+  const to = deal?.to.name && !deal.other ? firstName(deal.to.name) : null;
   const at = status.at ? agoWords(x.daysSince(status.at)) : null;
   const when = at ? ` ${at}` : "";
   const head =

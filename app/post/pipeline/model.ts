@@ -64,8 +64,8 @@ export function dueWords(due: string | null, today: string): { text: string; hot
   return { text: `Due ${dayWords(due)}`, hot: false, late: 0 };
 }
 
-/** Who it went to, in the card's words: their first name as the member saw it, else "the CEO", else "them". */
-const whoOf = (r: PipelineRec) => (r.to.name ? first(r.to.name) : r.to.label && r.to.label !== "nobody yet" && r.to.label !== "them" ? r.to.label : "them");
+/** Who it went to, in the card's words: their first name as the member saw it, else "the CEO", else "them", as when someone else there answered. */
+const whoOf = (r: PipelineRec) => (r.other ? "them" : r.to.name ? first(r.to.name) : r.to.label && r.to.label !== "nobody yet" && r.to.label !== "them" ? r.to.label : "them");
 /** " with Sam", " with the CEO", or "" when nobody is known (never "Follow up with them"). */
 const withWho = (r: PipelineRec) => (whoOf(r) === "them" ? "" : ` with ${whoOf(r)}`);
 

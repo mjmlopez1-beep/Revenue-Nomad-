@@ -5,6 +5,8 @@
  */
 import { isOpen, openAsk, type PipelineEntry, type PipelineLog } from "../pipeline";
 import type { State } from "../table";
+import type { NetPerson } from "../google/types";
+import { foldLetters, likelyKeys, nameInAddress } from "../likelyName";
 import { personKey } from "./match";
 
 export interface WroteWho {
@@ -45,5 +47,45 @@ export function noteSentTo(s: State, memberId: string, who: WroteWho, companyId?
     if (!best || (e.lastOut ?? "") > (best.lastOut ?? "")) best = e;
   }
   if (!best) return asked;
-  return { at: (best.lastOut || best.dates.sent || "").slice(0, 10) || null, due: best.due ?? null, back: best.stage !== "sent", companyId: best.companyId };
+  return { at: (best.lastOut || best.dates.sent || "").slice(0, 10) || null, due: best.due ?? null, back: best.stage !== "sent" && !otherWrote(s, memberId, best, best.to?.name ?? who.name ?? null), companyId: best.companyId };
+}
+
+/** Two names that read like one person's: "Omar" and "Omar Haddad", "Omar H." and "Omar Haddad", "Bob Reyes" and "Robert Reyes". */
+function sameName(a: string, b: string): boolean {
+  const w = (v: string) => foldLetters(v.toLowerCase()).split(/[^\p{L}]+/u).filter((x) => x.length > 1);
+  const [x, y] = [w(a), w(b)];
+  if (!x.length || !y.length) return false;
+  if (x.length === 1 || y.length === 1) return x[0] === y[0];
+  const keys = new Set(likelyKeys(a));
+  return x.join(" ") === y.join(" ") || likelyKeys(b).some((k) => keys.has(k));
+}
+/**
+ * The reply on this deal came from someone at the company who is not the one the member wrote to, or Merlin can't say who it
+ * came from: then nobody is named as the one who answered, on any page or in any email. `to`: the name the member sees on the
+ * deal. Read from the names and days on the member's own emails (lib/google/compute.ts). An answer the member gave
+ * themselves, or one on Merlin, is as they said.
+ */
+export function otherWrote(s: State, memberId: string, e: PipelineEntry, to: string | null = e.to?.name ?? null): boolean {
+  if (e.stage === "reach" || e.stage === "sent" || !e.dates.replied || (!to && !e.to?.role)) return false;
+  // Google was disconnected: who wrote is not known anymore.
+  if (!e.via.replied) return true;
+  if (e.via.replied !== "gmail") return false;
+  const c = s.network?.[memberId]?.gm?.companies[e.companyId];
+  if (!c?.people.length) return false;
+  const day = e.dates.replied.slice(0, 10);
+  const out = e.dates.sent?.slice(0, 10) ?? "";
+  // No name to go by: the one the member's note went to, never one they only wrote back to later.
+  const wroteTo = (p: NetPerson) => (p.sent ?? 0) > 0 && (!p.first || p.first <= out || p.first < day);
+  const them = (p: NetPerson) => {
+    const n = to ? p.name ?? nameInAddress(p.email ?? p.key) : null;
+    return n ? sameName(n, to!) : wroteTo(p);
+  };
+  // Who wrote that very email, where it is kept.
+  if (c.inBy !== undefined && c.inAt && Date.parse(c.inAt) === Date.parse(e.dates.replied)) {
+    const by = c.people.find((p) => p.key === c.inBy);
+    return !by || !them(by);
+  }
+  // Else everyone who can have written that day has to be them.
+  const could = c.people.filter((p) => (p.received ?? 0) > 0 && (!p.first || p.first <= day) && (!p.last || p.last >= day));
+  return !!c.more || !could.length || could.some((p) => !them(p));
 }
