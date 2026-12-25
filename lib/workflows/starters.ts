@@ -48,7 +48,7 @@ export const STARTERS: Starter[] = [
   {
     k: "known-tell",
     t: "Tell me when someone I know changes jobs",
-    say: "When someone in my LinkedIn connections or Google contacts starts at a new company, tell me right away. A new job is the best moment to say hello.",
+    say: "When someone in my LinkedIn connections or Google contacts starts at a new company, tell me right away.",
     goal: "Relationships",
     plan: "free",
     featured: true,
@@ -60,7 +60,7 @@ export const STARTERS: Starter[] = [
   {
     k: "best-monday",
     t: "My five best opportunities every Monday",
-    say: "Every Monday morning, the five companies in my Crystal Ball most likely to hire now, each with why. A plan for the week in one look.",
+    say: "Every Monday morning, the five companies in my Crystal Ball most likely to hire now, each with why.",
     goal: "Crystal Ball",
     plan: "free",
     featured: true,

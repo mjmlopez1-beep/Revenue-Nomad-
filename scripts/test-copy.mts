@@ -13,12 +13,14 @@
  *      never as who is speaking ("Merlin" is);
  *   5. LinkedIn never named on the public pages (Privacy, Terms, the data page, Remove my name, the
  *      landing page): the member's own export is "a connections file you upload".
+ *   8. one plain sentence in a headline, card line, toast or email line, never a short sentence and a twist
+ *      (scripts/copyRules.mts TWO_BEAT; the lines allowed to keep two sentences are named here).
  *
  *   npx tsx scripts/test-copy.mts
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { AI_NAMES, NOT_NETWORK_WORDS, TIRED, WE } from "./copyRules.mts";
+import { AI_NAMES, NOT_NETWORK_WORDS, TIRED, TWO_BEAT, WE } from "./copyRules.mts";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 let pass = 0;
@@ -359,6 +361,40 @@ check('search dates read "since May 2026", never "from 2026-05"', SM.startWords(
   const bad = tidy.filter(([a, b]) => MR.tidyLine(a) !== b).map(([a, b]) => ({ a, want: b, got: MR.tidyLine(a) }));
   check("tidyLine mends what a template leaves behind, and keeps an ellipsis", bad.length === 0, bad);
   check("UNTIDY flags each broken pattern and passes clean lines", ["with them at nTop", "x..", "a ,b", "undefined", "()"].every((x) => MR.UNTIDY.test(x)) && !["Follow up at nTop.", "Wait... then go.", "SMB software, SaaS", "merlin.app/x"].some((x) => MR.UNTIDY.test(x)));
+}
+
+console.log("\n8. One plain sentence, never two short ones");
+{
+  // Toasts and answers live in lib and app/api too. The connector talks to the member's own assistant, and admin pages are the owner's.
+  const ANSWERS = files("lib", "app/api", "app/claim", "app/sign", "app/signed", "app/remove", "app/check").filter((f) => !/^lib\/mcp\/|\/admin|^app\/api\/cron/.test(f));
+  // Parts no member can open yet: their own branches bring them to this rule before they go live.
+  const NOT_LIVE = /proposals3\/|\/work\/proposals\/|ui3\/FirstReply|^lib\/firstReply|^lib\/proposals|^lib\/visitors|\/visitors\//;
+  // Two sentences that each tell the reader something different to know or do.
+  const ALLOWED = new Set<string>([
+    "Sent. The signing link lasts 30 days", // a deal's history: what happened, and when the link ends
+    "Not now. Send it again.", // the answer to Stripe's own call, never shown to a person
+    // The new Pipeline's own Undo (RN_PIPE2, off): its approved copy.
+    "Undone. It's out of your pipeline.",
+    "Undone. Back to ${P.STAGE_WORDS[whole.stage]}.",
+    "Undone. Back to ${P.STAGE_WORDS[e.stage]}.",
+  ]);
+  const twoBeat = (w: string) => TWO_BEAT.find(([, re]) => re.test(w.trim()))?.[0] ?? null;
+  const seen = new Set<string>();
+  const hits: string[] = [];
+  for (const f of new Set([...MEMBER, ...ANSWERS].filter((x) => !NOT_LIVE.test(x))))
+    code(readFileSync(path.join(ROOT, f), "utf8")).forEach((l, i) => {
+      for (const w of words(l)) {
+        const why = twoBeat(w);
+        if (!why) continue;
+        if (ALLOWED.has(w.trim())) seen.add(w.trim());
+        else hits.push(`${f}:${i + 1}: ${why}: ${w.trim().slice(0, 140)}`);
+      }
+    });
+  check("no short sentence and a twist in a headline, card line, toast or email line", hits.length === 0, hits);
+  check("every line allowed two sentences is still in the app", [...ALLOWED].every((w) => seen.has(w)), [...ALLOWED].filter((w) => !seen.has(w)));
+  const caught = ["Your case study is done. You asked no one.", "Saved. Merlin uses it from now on.", "Got it. That seat is no longer linked to you.", "Thanks. ${name} is yours.", "Merlin drafts, you send. Nothing goes out.", "Set aside. Merlin remembers it on every read."];
+  const fine = ["A new case study is ready", "Saved", "Saved, and only you see it.", "That didn't save. Try again.", "Copied. Paste it into your email.", "Not looking for a client right now? Free is a fine plan.", "It works once, for 15 minutes. Check your spam folder too.", "Delete this note? You can't undo it."];
+  check("the check catches the owner's example and its kind, and passes plain help text", caught.every((w) => twoBeat(w)) && !fine.some((w) => twoBeat(w)), { missed: caught.filter((w) => !twoBeat(w)), tripped: fine.filter((w) => twoBeat(w)) });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

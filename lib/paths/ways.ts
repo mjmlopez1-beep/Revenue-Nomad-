@@ -1959,7 +1959,7 @@ export function planLinesOf(seed: Seed, s: State, m: Member, nowMs = Date.now())
       done: v.done,
       move: v.done ? `Meeting with ${people[people.length - 1]} booked` : waiting && p.nudge ? `Check in with ${whoNow}` : st ? st.title : r.title,
       line: v.done
-        ? "Every step is done. Next: the proposal."
+        ? "Send the proposal next."
         : waiting
           ? p.nudge
             ? `You asked ${whoNow} ${daysAgo(lastSent(p) ?? p.at, nowMs)}. No reply yet.${st?.nudge ? " A short nudge is drafted." : ""}`
@@ -2037,7 +2037,7 @@ export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowM
     const stats = ((s as WithRoutes).routeStats ??= {});
     if (op.do === "go") {
       const r = byId.get(String(op.route ?? ""));
-      if (!r) throw new ActionError("That route isn't there anymore. Here are your routes as they are now.");
+      if (!r) throw new ActionError("That route is gone. These are your routes now.");
       if (!had && Object.keys(mine).length >= Plan.PLAN_LIMITS.plans) throw new ActionError(`That's ${Plan.PLAN_LIMITS.plans} plans, the most at once. Drop one you're done with first.`);
       const b = next([r.view.id]);
       const res = Plan.go(had, r.shape, b?.view.id ?? null, nowMs);
@@ -2052,7 +2052,7 @@ export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowM
     if (op.do === "drop") {
       if (had) delete mine[id];
       if (!Object.keys(mine).length) delete plans(s)[w.m.id];
-      message = "Plan dropped. Your deal stays in your pipeline.";
+      message = "The plan is gone, but the deal is still in your pipeline.";
       return;
     }
     if (!had) throw new ActionError("Pick a route first.");
@@ -2086,7 +2086,7 @@ export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowM
       const b = had.planB ? byId.get(had.planB) ?? null : next([had.route]);
       const after = b ? next([had.route, b.view.id]) : null;
       if (Plan.takePlanB(had, b?.shape ?? null, after?.view.id ?? null, nowMs)) message = `Plan B: ${b!.view.short}. Go with it when you're ready.`;
-      else message = "Noted. Pick another route, or ask a peer who knows them.";
+      else message = "Pick another route, or ask a peer who knows them.";
       return;
     }
     message =
@@ -2095,12 +2095,12 @@ export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowM
         : op.answer === "noreply"
           ? // Said as drafted only when the step carries one: with nothing on file to say, or to a peer, there is only the reminder.
             r.view.steps[at - 1]?.nudge
-            ? `Got it. Merlin drafted a short nudge for you to send on ${P.shortDay(had.nudge!)}, and reminds you then.`
-            : `Got it. Merlin reminds you to follow up on ${P.shortDay(had.nudge!)}.`
+            ? `Merlin drafted a short nudge for you to send on ${P.shortDay(had.nudge!)}, and reminds you then.`
+            : `Merlin reminds you to follow up on ${P.shortDay(had.nudge!)}.`
           : op.answer === "nudged"
             ? "Nudge logged."
             : op.answer === "booked"
-              ? "Meeting booked. Your pipeline moves to Meeting when it's on your calendar."
+              ? "Your deal moves to Meeting when it's on your calendar."
               : `Step ${at} done.`;
   });
   const w2 = (await who(token))!;

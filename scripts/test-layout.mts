@@ -124,7 +124,7 @@ console.log("\n5. One main button per row, and the rest of the audit");
   for (const f of ["Targets", "Crystal"]) check(`${f}: the first note opens from the menu, to the one way in (NextStepSheet)`, /\{sheet === "draft" && <NextStepSheet /.test(read(`app/post/ui3/${f}.tsx`)));
   check("Crystal Ball: Watch moved into the menu", /label: following \? "Watching" : "Watch"/.test(read("app/post/ui3/Crystal.tsx")) && !/aria-label=\{following \? `Watching/.test(read("app/post/ui3/Crystal.tsx")));
   const D = await import("../app/post/ui3/data.ts");
-  check("Watch on: a short confirmation", D.watchWords("Following Acme.", true) === "Watching Acme. You hear when it moves.");
+  check("Watch on: a short confirmation", D.watchWords("Following Acme.", true) === "Watching Acme.");
   check("Watch off: a short confirmation", D.watchWords("Stopped following Acme.", false) === "Stopped watching Acme.");
   check("useCoActs.follow says it with a toast", /toast\(watchWords\(/.test(read("app/post/ui3/data.ts")));
   const J = await import("../app/post/journey.ts");

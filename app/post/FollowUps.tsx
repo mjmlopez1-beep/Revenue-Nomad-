@@ -57,7 +57,7 @@ export function FollowUps({ me, byId, openCompany }: { me: Me; byId: Map<string,
         <h2 className="hm-h2" id="pl-fu-h">
           {due.length ? (due.length === 1 ? "A follow-up due" : `${due.length} follow-ups due`) : "You won one"}
         </h2>
-        <span className="mv-head-s">From your pipeline. Merlin moves each deal when they reply.</span>
+        <span className="mv-head-s">Merlin moves these deals when they reply.</span>
         <span className="mv-sp" />
         <button type="button" className="mv-link hm-more" onClick={() => ui.openPage("pipeline")}>
           Your pipeline

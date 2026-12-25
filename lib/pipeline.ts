@@ -1864,7 +1864,7 @@ export type PipelineDealAction =
 /** One more note than a deal holds (PIPELINE_LIMITS.notes): said, never the oldest one dropped without a word. */
 export const NOTES_FULL = `${PIPELINE_LIMITS.notes} notes is the most one deal holds. Delete one first.`;
 /** A tap on something that changed since the page showed it: said once, and nothing is saved. The page draws the deal as it is now, and what was typed stays. */
-export const CHANGED = "This deal changed on another device. Nothing was saved.";
+export const CHANGED = "Nothing was saved because this deal changed on another device.";
 /** The ones only the new Pipeline has: refused while it is off. */
 export const PIPE2_ACTIONS: readonly string[] = ["pipeline.terms", "pipeline.signed", "pipeline.call", "pipeline.remind", "pipeline.meet", "pipeline.person", "pipeline.noteSet", "pipeline.callSet", "pipeline.lose", "pipeline.clear", "pipeline.wrote", "pipeline.keep", "pipeline.did"];
 
@@ -2569,11 +2569,11 @@ export function followUpWords(f: Pick<FollowUpItem, "stage" | "channel" | "to" |
   const title = nextAt(facts, company ?? "a company in your pipeline");
   switch (dealNext(facts).key) {
     case "answer":
-      return { title, line: `You asked for an intro ${ago(f.days)}. They wrote back.` };
+      return { title, line: `You asked for an intro ${ago(f.days)}.` };
     case "nudge":
       return { title, line: `You asked ${ago(f.days)}.${followed}` };
     case "sign":
-      return { title, line: "They signed and your signature is next." };
+      return { title, line: "They signed it already." };
     case "call":
       return { title, line: "Your call is on this day." };
     case "log":
@@ -2752,7 +2752,7 @@ export function doneMove(e: PipelineEntry, nowMs: number): string | null {
   if (e.stage === "meeting") return moveEntry(e, "proposal", nowMs) ? "Moved to Proposal." : null;
   if (e.stage === "sent" || e.stage === "proposal" || (e.stage === "reach" && !!e.due)) {
     followedUp(e, "note", nowMs, nowMs);
-    return `Done. Merlin nudges you again on ${shortDay(e.due ?? dayOf(nowMs))}.`;
+    return `Merlin nudges you again on ${shortDay(e.due ?? dayOf(nowMs))}.`;
   }
   return null;
 }

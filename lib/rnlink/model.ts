@@ -488,7 +488,7 @@ export interface RnLinkWire {
  */
 export const rnFound = (w: RnLinkWire | null | undefined): w is RnLinkWire & { review: Review } => !!w?.on && w.status === "found" && !w.linked && !!w.review;
 /** The tile's line while rnFound. */
-export const RN_FOUND_LINE = "Merlin found your profile. Review and add.";
+export const RN_FOUND_LINE = "Merlin found your profile. Check it and add it.";
 
 /** Every word the cards and the review show (CLAUDE.md: short cards, no em dashes, name the subject). */
 export const RN_WORDS = {

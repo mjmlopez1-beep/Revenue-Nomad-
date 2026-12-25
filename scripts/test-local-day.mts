@@ -210,7 +210,7 @@ async function oneCase(name: string) {
   setClock(at(D[4], "09:00", c.zone));
   await listed();
   const none = await read("none left");
-  check("none left: the page says so and points to the targets", none.d.picks.length === 0 && dayHead(none.d) === "No new companies today. Your targets are next.", dayHead(none.d));
+  check("none left: the page says so and points to the targets", none.d.picks.length === 0 && dayHead(none.d) === "No new companies today.", dayHead(none.d));
 
   if (name === "eastern") {
     // A day whose moves were all marked done stays done until the member's own midnight, then new ones come.

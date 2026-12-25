@@ -163,7 +163,7 @@ export function filterGroups(f: Filters, fc: Facets, me: Me, sets: Sets): Filter
         { name: "Seat or open role in", hint: "Any seat in the function: hired, open or mentioned.", values: topValues("fn", f, fc, 9, (LIST_OPTIONS.fn as string[]).filter((x) => x !== "Other")) },
         { name: "Repeat hirer", hint: "2 or more fractional hires on file, or hires in 2 or more functions. Open roles do not count.", values: [signalValue("repeatHirer", f, fc)] },
         { name: "A seat ended", hint: "By the end month where you can see it, else by when Merlin recorded it ended. An ended seat's end date opens with the company.", values: ENDED_WINDOWS.map((w) => endedValue(w, f, fc)) },
-        { name: "No fractional in your function yet", hint: `Hired fractionals in other functions and none in ${myFn ?? "yours"}. Often the next hire.`, values: [toggleValue("notMine", f, fc, notMineLabel(me.function ?? null))] },
+        { name: "No fractional in your function yet", hint: `Hired fractionals in other functions and none in ${myFn ?? "yours"}.`, values: [toggleValue("notMine", f, fc, notMineLabel(me.function ?? null))] },
       ],
     },
     {

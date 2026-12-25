@@ -110,7 +110,7 @@ function peopleItems(ctx: ToolCtx): ToolItem[] {
       id: "src-google",
       tab: "sources",
       label: "Google contacts and calendar",
-      sub: !src.googleOn ? "Not on for Merlin yet. The files below work without it" : src.google ? "Connected. Read once a day" : "Not connected",
+      sub: !src.googleOn ? "Not on for Merlin yet. The files below work without it" : src.google ? "Reads once a day" : "Not connected",
       cost: src.google ? "On" : src.googleOn ? "Connect" : "Off",
       tone: src.google ? "free" : "gate",
       do: { kind: "connect", source: "google" },

@@ -14,7 +14,7 @@ export function PipelineDown() {
   if (view || !failed) return null;
   return (
     <div className="u3-pipe-down" role="alert" data-pipeline-down>
-      <span>Your pipeline didn&apos;t load. Follow-ups are missing here.</span>
+      <span>Your pipeline didn&apos;t load. Your follow-ups may be missing here.</span>
       <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} aria-busy={busy} onClick={() => (setBusy(true), void loadPipeline(true).finally(() => setBusy(false)))}>
         Try again
       </button>

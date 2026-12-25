@@ -859,10 +859,10 @@ export async function performGrow(token: string | null, raw: { type: string } & 
         const link = inviteLink(seed, s, inv, base);
         const stop = `${base}/api/grow/stop?i=${encodeURIComponent(inv.id)}`;
         const mail = connectEmail({ inviter: me.name, note: note || connectDraftFor(s, me, first, t.fn, t.tie), reason, link, stopUrl: stop });
-        return { message: `Sent. Merlin emailed ${first} your note.`, send: { inv: inv.id, to: inv.email!, mail, stop }, id: inv.id, ...(inv.typed ? { fix: true as const } : {}) };
+        return { message: `Merlin emailed ${first} your note.`, send: { inv: inv.id, to: inv.email!, mail, stop }, id: inv.id, ...(inv.typed ? { fix: true as const } : {}) };
       }
       const { mail, stop } = inviteMailOf(seed, s, me, inv, base, fav);
-      return { message: `Sent. Merlin emailed ${first} your invite. It is open for ${INVITE_OPEN_DAYS} days.`, send: { inv: inv.id, to: inv.email!, mail, stop }, id: inv.id };
+      return { message: `Merlin emailed ${first} your invite. It works for ${INVITE_OPEN_DAYS} days.`, send: { inv: inv.id, to: inv.email!, mail, stop }, id: inv.id };
     });
     if (out.send) {
       const ok = await deliver(out.send);
@@ -982,7 +982,7 @@ export async function performGrow(token: string | null, raw: { type: string } & 
       const saved = a.share === true && x.typed && x.hit ? await shareMail(token, { key: x.hit.key, name: x.hit.name, seatId: x.hit.seatId }, x.email, origin) : {};
       // It didn't leave, or today's room is used: it waits, and the scheduler sends it.
       const waiting = sent ? 0 : 1;
-      return { message: waiting ? `${first}'s invite goes out when there is room, by tomorrow.` : `Sent. Merlin emailed ${first} your invite.`, sent, waiting, ...(out.last ? { id: out.last.id, ...(out.last.typed ? { fix: true as const } : {}) } : {}), ...(out.bonus ? { bonus: out.bonus } : {}), ...saved };
+      return { message: waiting ? `${first}'s invite goes out when there is room, by tomorrow.` : `Merlin emailed ${first} your invite.`, sent, waiting, ...(out.last ? { id: out.last.id, ...(out.last.typed ? { fix: true as const } : {}) } : {}), ...(out.bonus ? { bonus: out.bonus } : {}), ...saved };
     }
     return { message: "", sent, waiting: out.waiting, ...(noAddress ? { noAddress } : {}), ...(out.bonus ? { bonus: out.bonus } : {}), ...(members.size ? { members: [...members.values()] } : {}) };
   }
@@ -1071,7 +1071,7 @@ async function fixMail(token: string | null, id: string, raw: unknown, origin: s
   // Their saved address is put right even when this email didn't leave: the member said the old one is wrong.
   const fixed = old && hit ? await fixSaved(token, hit.seatId, old, email, origin) : undefined;
   if (!ok && was.collab) throw new ActionError("That didn't go out. Copy the note and link, or open your email.");
-  return { message: ok ? `Sent. Merlin emailed ${first} your invite.` : `${first}'s invite goes out when there is room, by tomorrow.`, sent: ok ? 1 : 0, waiting: ok ? 0 : 1, id: send.inv, ...(fixed ? { fixed } : {}) };
+  return { message: ok ? `Merlin emailed ${first} your invite.` : `${first}'s invite goes out when there is room, by tomorrow.`, sent: ok ? 1 : 0, waiting: ok ? 0 : 1, id: send.inv, ...(fixed ? { fixed } : {}) };
 }
 
 /** The address the wrong invite saved on Merlin's record, by this member: corrected, or sent to review when others rely on it. */

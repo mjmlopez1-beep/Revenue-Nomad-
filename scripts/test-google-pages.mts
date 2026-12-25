@@ -518,7 +518,7 @@ async function main() {
   };
   const boRest0 = await boRest();
   const shared = await t.perform(ANA, { type: "benchRate", function: "RevOps", pricing: "Monthly retainer", rate: "$7,777/mo", revenue: "$5M–$20M" });
-  check("Share yours privately is the existing action, and earns its credit", /Added to the benchmarks/.test(shared.message) && /You earned 1 credit/.test(shared.message), shared.message);
+  check("Share yours privately is the existing action, and earns its credit", /Your rate is in the benchmarks/.test(shared.message) && /You earned 1 credit/.test(shared.message), shared.message);
   const anaT = await t.buildView(ANA);
   const pOwn = text(panel(anaT.me, anaT, "Larkfield Robotics"));
   const ownFig = CM.chargeView(anaT.benchmarks, "RevOps", "$5M–$20M")!.sized!.monthly;
