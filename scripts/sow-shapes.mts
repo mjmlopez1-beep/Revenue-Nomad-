@@ -4706,4 +4706,84 @@ Notice stays at 30 days.
 - Larkfield Energy pays for flights
 = client: ? | start: January 18, 2027 | early: With 14 days' notice | notice: 14 days
 ? name [Larkfield Energy] | amount [$8,000 a month / $11,500 a month] | until | then | signed
+== ord1
+# Statement of Work
+This Statement of Work ("SOW") is between Larkfield Energy Corp. ("Client") and Vera Tran ("Consultant") and is effective on the date of the last signature.
+1. Services. Consultant will serve as interim Chief Human Resources Officer, up to 24 hours per week.
+2. Schedule. Consultant will be on site in Bangor on Tuesdays and Wednesdays and available by phone on other days.
+3. Term. This SOW starts on February 8, 2027 and continues through August 6, 2027, unless ended sooner under Section 6.
+4. Fees. $13,200 per month, payable within 15 days of invoice. The fee for a partial month is prorated by working days.
+5. Expenses. Mileage at the IRS rate. Hotel up to $180 a night.
+6. Ending this SOW. Client may end this SOW for any reason with 30 days' written notice. Consultant may end it with 60 days' written notice.
+7. Extension. The parties may extend this SOW by a signed amendment.
+= client: Larkfield Energy | amount: $13,200 a month | start: February 8, 2027 | until: August 6, 2027 | early: With 30 days' notice | notice: 30 days
+? then | signed
+== ord2
+# Terms for a fractional VP Marketing
+Company: Juniper Field Company
+Name: Vera Tran
+Time: 2 days a week
+Pay: $1,900 a week, paid every other Friday
+Start: February 1, 2027
+Ends: when the company hires a full-time VP, or by either side with 2 weeks' notice
+= client: ? | start: February 1, 2027
+? name [Juniper Field Company] | amount | until | then | early [No / Yes, 14 days' notice / Not sure] | notice [14 days / Not sure] | signed
+== ord3
+# Work agreement
+Pinecrest Labs asked Vera Tran to run its finance team while its CFO is on leave.
+The leave is from February 15 to June 11, 2027.
+Vera Tran's fee is $11,000 a month. The last month is prorated.
+If the CFO comes back early, Pinecrest Labs gives two weeks' notice.
+= client: ?
+? name [Pinecrest Labs] | amount [$11,000 a month] | start | until | then | early | notice | signed
+== ord4
+# Fee letter
+January 11, 2027
+Dear Dana,
+Our fee for the 2027 year-end work for Norwood Dental is fixed at $18,500. We bill $6,000 on signing, $6,500 on March 15 and $6,000 on delivery.
+Our work begins on January 25, 2027 and we expect to deliver by April 9, 2027.
+Vera Tran, Tran Advisory
+= client: ? | amount: $18,500 once | start: January 25, 2027
+? name [Norwood Dental] | until | signed
+== ord5
+# SOW #12: Coppervale Health
+PO 88213
+Fractional CISO services
+Period: Q1 and Q2 2027
+Monthly charge: $8,250.00
+Billing contact: Accounts Payable
+Approver: Renee Oduya
+Terms: Net 45
+= client: ? | amount: $8,250 a month
+? name [Coppervale Health] | start | until | then | early | notice | signed
+== ord6
+# Independent contractor agreement
+Between Alderbrook Labs, Inc. (Company) and Vera Tran (Contractor)
+Contractor's hourly rate is $225.00. Contractor will work no more than 60 hours in any month without written approval.
+The agreement begins January 19, 2027 and runs for one year.
+Company may terminate at any time. Contractor may terminate on 14 days' notice.
+Contractor will send an invoice every two weeks.
+= client: Alderbrook Labs | start: January 19, 2027 | until: January 18, 2028 | early: Any day | notice: None
+? amount [$225 an hour] | hours [60 hours] | then | signed
+== ord7
+# Board advisor agreement
+Kestrel Bio grants Vera Tran 0.25% of its shares, vesting monthly over 24 months.
+It also pays a cash retainer of $1,500 per month.
+Term: two years from January 15, 2027.
+Either party may end the agreement on 30 days' notice. Unvested shares are then forfeited.
+= client: ? | amount: $1,500 a month | until: 2 years from the first day | early: With 30 days' notice | notice: 30 days
+? name [Kestrel Bio] | start [January 15, 2027] | then | signed
+== ord8
+# Fractional CRO SOW
+For Harborline Data
+## Money
+Base: $9,000/month
+Upside: 3% of new ARR above $2M, paid quarterly
+## Time
+Start Mon Jan 11 2027
+Six-month minimum, then 30 days either way
+## Scope
+Own the number, run the forecast, hire two reps
+= client: Harborline Data
+? amount [$9,000 a month] | start [January 11, 2027] | until | then | early | notice | signed
 `);

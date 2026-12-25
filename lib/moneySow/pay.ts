@@ -97,8 +97,9 @@ const THEN_FEE = new RegExp(`^\\)?\\s*(?:(?:per|a|an|each)\\s+(?:month|hour)\\s+
 /** "Price $30,000", at the start of its line. "Plus a one-time $4,000". */
 const NAMED = new RegExp(`^\\W*(?:(?:the|my|our|your)\\s+)?(?:${KINDS}(?:${WORTH}|pay)|what (?:it|this|you) (?:costs?|pays?))[\\s:|-]*${SUM}`, "i");
 const MONTH_WORD = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
-/** A sentence that opens with the sum and goes on "a month from January 4", "a month for six months". */
+/** A cell that says its sum is by the month. */
 const MONTH_IN = /(?:\/|\bper|\ban?|\beach)\s*mo(?:nth)?\b|\bmonthly\b/i;
+/** A sentence that opens with the sum and goes on "a month from January 4", "a month for six months". */
 const FROM_THEN = new RegExp(`^\\s*(?:(?:per|an?|each|every|/)\\s*(?:month|mo|hour|hr)\\b|monthly\\b|hourly\\b)\\s*,?\\s*(?:${MONTH_WORD}\\.?\\s+\\d|with\\s+(?:an?\\s+)?(?:\\d|minimum)|(?:starting|beginning|commencing|from|as of)\\s+(?:on\\s+)?(?:\\w+day,?\\s+)?(?:(?:the\\s+)?\\d|${MONTH_WORD}\\b)|for\\s+(?:${NUMBER_WORDS}|\\d{1,2})\\s+months?\\b|plus\\s+(?:an?\\s+)?(?:\\d|commission|bonus|share|success))`, "i");
 /** "$12,000 fixed", "$4,000 one time". */
 const SAID_ONCE = /^\s*,?\s*\(?(?:fixed|flat|one-?\s?time|one-?\s?off|lump sum)\b(?!\s+(?:monthly|hourly|rate))/i;
@@ -165,7 +166,7 @@ const near = (s: string, at: number, end: number, re: RegExp): number => {
 const has = (re: RegExp, s: string) => s.search(re) >= 0;
 const short = (s: string) => s.trim().split(/\s+/).length <= 8 && !/[$€£]|\d{3}/.test(s);
 /** A short line that names what is under it: "Investment", "Monthly retainer", "Total". */
-const PRICE_NAME = new RegExp(`^\\W*(?:the |my |our |your )?${KINDS}(?:${WORTH}|payment|pay)\\b`, "i");
+const PRICE_NAME = new RegExp(`^(?:\\W|\\d)*(?:the |my |our |your )?${KINDS}(?:${WORTH}|payment|pay)\\b`, "i");
 
 /** The sums in the rows of one table that come to a price said elsewhere, or null. */
 function tableOf(f: FileText, sums: Price[], whole: Price): Price[] | null {
