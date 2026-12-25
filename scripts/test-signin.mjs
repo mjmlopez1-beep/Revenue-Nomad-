@@ -318,6 +318,12 @@ async function emailOn() {
     check("one name off now", after?.removed === (fBefore?.removed ?? 0) + 1, [fBefore, after]);
     const twice = await names({ op: "forget-confirm", c: cTok });
     check("the link works once", twice.status === 410, twice.json);
+    check("  and says a name came off", done.json?.found === true, done.json);
+    // Nobody of that name there: the ask answers as always, and the opened link says plainly that nothing came off.
+    const askNone = await names({ op: "forget", name: "Nobody Atall", company: "Acme Robotics", email: "office@acme.example" });
+    const noneTok = (await mailFor("office@acme.example"))?.text.match(/\/remove\?c=(f[A-Za-z0-9_-]{32})/)?.[1] ?? null;
+    const noneDone = await names({ op: "forget-confirm", c: noneTok });
+    check("a link opened for a name that isn't there never says Done", askNone.json?.message === nobodyF.json?.message && noneDone.status === 200 && noneDone.json?.found === false && /found no name like yours/.test(noneDone.json?.message ?? "") && !/Done/.test(noneDone.json?.message ?? ""), [askNone.json, noneDone.json]);
     check("the server's log has counts only, never the name or the address", /forget removed n=1 via=email/.test(srv.log()) && !/Remy|remy@/.test(srv.log()));
 
     console.log("\nLimits (email on)");

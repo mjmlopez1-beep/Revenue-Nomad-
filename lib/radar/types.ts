@@ -595,6 +595,8 @@ export interface RadarMember {
   shown?: Record<string, string>;
   /** The last Crystal Ball email (ISO): when a twice-a-week or weekly email is next due (radarEmailDue). */
   lastMailAt?: string;
+  /** The day it was where the member lived when that email went: it listed what was due by then, wherever they are now. */
+  lastMailDay?: string;
   /** "Why not" (lib/radar/out.ts): internal company id -> left out for a reason, or "show it anyway". Purged with the rest of this. */
   out?: Record<string, RadarOutEntry>;
 }

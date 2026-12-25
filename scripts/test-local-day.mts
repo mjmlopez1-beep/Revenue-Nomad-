@@ -35,6 +35,11 @@ const FOLLOWS: Record<string, string | null> = {
   "follow-ups in Kolkata": "Asia/Kolkata",
   "follow-ups, zone not known": null,
 };
+/** A flight between two mornings: where the member was when the email went, and where they are next. */
+const FLIGHTS: Record<string, [string, string]> = {
+  "a flight east, Los Angeles to Sydney": ["America/Los_Angeles", "Australia/Sydney"],
+  "a flight west, Sydney to Los Angeles": ["Australia/Sydney", "America/Los_Angeles"],
+};
 let passed = 0;
 let failed = 0;
 const check = (name: string, ok: boolean, detail?: unknown) => {
@@ -296,6 +301,50 @@ async function followUps(name: string) {
   rmSync(dir, { recursive: true, force: true });
 }
 
+/** The morning email of someone who flew since the last one: each follow-up is listed on its own day there, and none sends an email twice. */
+async function flies(name: string) {
+  const [from, to] = FLIGHTS[name];
+  const D = (n: number) => plus("2026-12-22", n);
+  const start = at(D(-2), "09:00", from);
+  ownClock(start);
+  const dir = mkdtempSync(path.join(tmpdir(), "rn-local-day-"));
+  writeWorld(dir, start);
+  const seedFile = path.join(dir, "intel-seed.json");
+  const stateFile = path.join(dir, "intel.json");
+  writeFileSync(seedFile, JSON.stringify({ ...JSON.parse(readFileSync(seedFile, "utf8")), engagements: [] }));
+  const state = JSON.parse(readFileSync(stateFile, "utf8"));
+  const due = (id: string, companyId: string, day: string) => ({ ...deal(id, companyId, "sent", start, { ago: 3, to: { name: "Ana Reyesmade", role: "CEO" } }), due: day });
+  const entries = [due("plnewa", "c_lphalcyon", D(0)), due("plnewb", "c_lpjunipergr", D(1))];
+  writeFileSync(stateFile, JSON.stringify({ ...state, scan: { ...state.scan, roles: {} }, radar: { ...state.radar, members: {} }, pipeline: { [ID.NEW]: { entries, intros: [] } }, zones: { [ID.NEW]: from } }));
+  Object.assign(process.env, worldEnv(dir), { RESEND_API_KEY: "re_made_up", RN_EMAIL_FROM: "Merlin <post@example.com>" });
+  for (const k of WORLD_UNSET) if (k !== "RESEND_API_KEY") delete process.env[k];
+  const mails = caughtMail();
+  const T = await import("../lib/table");
+  const { runRadar } = await import("../lib/radar");
+  const run = async () => {
+    const n = mails.length;
+    await runRadar({ now: new Date().toISOString(), force: true, origin: "https://post.example.com" });
+    return mails.slice(n).filter((m) => m.to.includes("loop-new@example.com")).map((m) => [m.text.includes("Halcyon Freight"), m.text.includes("Juniper Grid")]);
+  };
+  const east = to === "Australia/Sydney";
+  // The email goes on the 22nd where they are: 9am in Los Angeles is the 23rd in Sydney already.
+  setClock(at(D(0), east ? "09:00" : "08:00", from));
+  check("the first email lists the one due that day", same(await run(), [[true, false]]));
+  await T.keepZone(TOK.NEW, to);
+  if (east) {
+    setClock(at(D(1), "10:00", to));
+    check("the 23rd in Sydney: the email comes, with the one due that day", same(await run(), [[true, true]]));
+  } else {
+    setClock(at(D(0), "08:00", to));
+    check("still the 22nd in Los Angeles: no second email about the same one", same(await run(), []));
+    setClock(at(D(1), "08:00", to));
+    check("the 23rd in Los Angeles: the email comes, with the one due that day", same(await run(), [[true, true]]));
+  }
+  setClock(at(D(1), "23:00", to));
+  check("later that day: no second email", same(await run(), []));
+  rmSync(dir, { recursive: true, force: true });
+}
+
 /** The zone the member's browser sends: kept, checked, private and gone with the account. */
 async function kept(T: typeof import("../lib/table")) {
   const { stateVersion } = T;
@@ -337,11 +386,11 @@ async function kept(T: typeof import("../lib/table")) {
 
 const mine = process.argv[2];
 if (mine) {
-  await (mine in FOLLOWS ? followUps(mine) : oneCase(mine)).catch((e) => check(`${mine} ran`, false, String((e as Error).stack ?? e)));
+  await (mine in FLIGHTS ? flies(mine) : mine in FOLLOWS ? followUps(mine) : oneCase(mine)).catch((e) => check(`${mine} ran`, false, String((e as Error).stack ?? e)));
   console.log(`COUNT ${passed} ${failed}`);
   process.exit(failed ? 1 : 0);
 }
-for (const name of [...Object.keys(CASES), ...Object.keys(FOLLOWS)]) {
+for (const name of [...Object.keys(CASES), ...Object.keys(FOLLOWS), ...Object.keys(FLIGHTS)]) {
   console.log(`\n${name}`);
   const r = spawnSync(process.execPath, [...process.execArgv, path.join(ROOT, "scripts/test-local-day.mts"), name], { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: process.env });
   const n = /^COUNT (\d+) (\d+)$/m.exec(r.stdout);

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { clientIp, limited } from "@/lib/rateLimit";
-import { memberForToken } from "@/lib/table";
+import { lookingNow } from "@/lib/look";
+import { AS_MEMBER_SAY, memberForToken } from "@/lib/table";
 import { ProposalProblem } from "@/lib/proposals/store";
 import { p3For } from "@/lib/proposals/p3/flag";
 import { P3_OFF, activity3, amend3, archive3, ask3, blank3, deals3, delete3, dropSaved3, duplicate3, edit3, get3, insertSaved3, library3, list3, mark3, patch3, peek3, publish3, readFile3, saveBlock3, saveTemplate3 } from "@/lib/proposals/p3/server";
@@ -92,6 +93,8 @@ export const POST = guarded(async (req: NextRequest) => {
   }
   if (!b || typeof b !== "object" || Array.isArray(b)) return err("That didn't go through. Refresh the page and try again.");
   const id = typeof b.id === "string" ? b.id.slice(0, 60) : "";
+  // Seeing Merlin as a member, an admin changes none of their own deals (lib/look.ts).
+  if (lookingNow() && (b.op === "mark" && (b.state === "accepted" || b.state === "declined"))) return err(AS_MEMBER_SAY, 403);
   switch (b.op) {
     case "deals":
       return answer(() => deals3(token, b.text));
