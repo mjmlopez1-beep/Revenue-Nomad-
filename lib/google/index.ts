@@ -11,7 +11,7 @@
  */
 import { tidyTitle } from "../titleTidy";
 import { noOf, Room } from "../room";
-import { timed } from "../slow";
+import { timed, timedSteps } from "../slow";
 import { crystalBucket } from "../radar/bucket";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { coverGoogle, googleLine } from "../policy/agree";
@@ -27,12 +27,13 @@ import {
   type NetworkView, type NotRelWhy, type SeatGuessView, type SetKind, type SetView, type SourceData, type SyncStage,
 } from "./types";
 import { domainName, judgeCompany, personKind, seatPattern } from "./judge";
-import { oddsFor } from "./odds";
+import { oddsForSteps } from "./odds";
 import { companyFacts } from "../radar/signals";
 import { icpIsEmpty, inIcp, warmthMultiplier } from "../radar/match";
 import { crystalCompanyIds, warmCrystal } from "../radar";
 import { passesFresh, passToken } from "../radar/signals";
-import { runSync, STEP_EVERY } from "../radar/steps";
+import { runSliced, runSync, STEP_EVERY } from "../radar/steps";
+import type { Steps } from "../stepping";
 const tokenIds = new WeakMap<object, number>();
 let tokenNext = 0;
 const tokenId = (t: object) => tokenIds.get(t) ?? (tokenIds.set(t, ++tokenNext), tokenNext);
@@ -663,12 +664,17 @@ export function* seatMatchSteps(seed: Seed, s: State, m: Member, n: MemberNetwor
   if (!n) return [];
   const g = graphOf(seed, s);
   const idx = T.memberIndex(seed, s);
+  yield;
   const names = holderNameIndex(seed, s);
+  yield;
   const seatsOf = memberSeatIndex(seed, s);
+  yield;
   const known = F.knownCompanies(g, s, idx, m);
+  yield;
   const hidden = new Set(n.notPeople ?? []);
   const byEmail = new Map(idx.all.filter((x) => x.email).map((x) => [x.email.trim().toLowerCase(), x]));
   const pool = poolOf(n);
+  yield;
   // An answer holds for every seat of the one person it was asked about, and for nobody else of that name who comes on file later.
   const said = new Map<string, boolean>();
   // The member can say yes to someone whose name reads differently on the seat ("Bob" and "Robert"): theirs by the answer.
@@ -758,25 +764,34 @@ export function selfTest(m: Member, n: MemberNetwork | undefined): (p: { email?:
  * scored for their function (lib/google/odds.ts), marked when it is in their Crystal Ball, and
  * read as a client when the calendar shows one (or their own seat is there).
  */
-export function companiesOf(seed: Seed, s: State, n: MemberNetwork | undefined, nowMs = Date.now(), m?: Member): (NetCompanyView & { internal: string })[] {
+export const companiesOf = (seed: Seed, s: State, n: MemberNetwork | undefined, nowMs = Date.now(), m?: Member): CompaniesList => runSync(companiesSteps(seed, s, n, nowMs, m));
+/** companiesOf for an async caller, in steps: a network of 2,400 companies holds the thread for a third of a second at once. */
+export async function companiesReady(seed: Seed, s: State, n: MemberNetwork | undefined, nowMs = Date.now(), m?: Member): Promise<CompaniesList> {
+  if (n && m) await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
+  return runSliced(companiesSteps(seed, s, n, nowMs, m), "google");
+}
+/** companiesOf in steps. */
+export function* companiesSteps(seed: Seed, s: State, n: MemberNetwork | undefined, nowMs: number, m?: Member): Steps<CompaniesList> {
   if (!n) return [];
   // Kept for the served state and the seed: Your network, Warm paths, a way in and the member's own app each read the
   // list on one load, and each used to work it out again (seconds on the real table). Carried across a commit that
   // touched only parts it never reads (googleBlind, set by lib/paths/ways.ts; scripts/test-crystal-carry.mts), and kept
   // for the member's CRYSTAL_KEEP_MS window (lib/radar/bucket.ts), as their Crystal Ball days are. Read it, never change it.
-  if (!isCommittedState(s)) return timed("google.companies", () => companiesOfNow(seed, s, n, nowMs, m));
+  if (!isCommittedState(s)) return yield* timedSteps("google.companies", companiesNow(seed, s, n, nowMs, m));
   const memo = companiesMemoOf(seed, s);
   const k = `${noOf(n)}:${m ? noOf(m) : ""}`;
   if (!m) {
     let anon = memo.by.get(k);
-    if (!anon) memo.by.set(k, (anon = { b: 0, list: timed("google.companies", () => companiesOfNow(seed, s, n, nowMs)) }));
+    if (!anon) memo.by.set(k, (anon = { b: 0, list: yield* timedSteps("google.companies", companiesNow(seed, s, n, nowMs)) }));
     return anon.list;
   }
   const b = crystalBucket(m.id, nowMs);
   let kept = memo.by.get(k);
   if (!kept || kept.b !== b) {
-    const list = timed("google.companies", () => companiesOfNow(seed, s, n, nowMs, m));
-    if (!passesFresh(s)) return list;
+    const token = passToken(s);
+    const list = yield* timedSteps("google.companies", companiesNow(seed, s, n, nowMs, m));
+    // From passes from before, or replaced on the way: part of it may be from the others, so it is not kept.
+    if (!passesFresh(s) || passToken(s) !== token) return list;
     memo.by.set(k, (kept = { b, list }));
   }
   return kept.list;
@@ -812,27 +827,32 @@ function companiesMemoOf(seed: Seed, s: State): CompaniesMemo {
   return memo;
 }
 /** Worked out anew, never from the memo: for the checks (scripts/test-crystal-carry.mts). */
-export const companiesFresh = (seed: Seed, s: State, n: MemberNetwork, nowMs: number, m: Member) => companiesOfNow(seed, s, n, nowMs, m);
-function companiesOfNow(seed: Seed, s: State, n: MemberNetwork | undefined, nowMs: number, m?: Member): (NetCompanyView & { internal: string })[] {
-  if (!n) return [];
+export const companiesFresh = (seed: Seed, s: State, n: MemberNetwork, nowMs: number, m: Member) => runSync(companiesNow(seed, s, n, nowMs, m));
+function* companiesNow(seed: Seed, s: State, n: MemberNetwork, nowMs: number, m?: Member): Steps<CompaniesList> {
   const g = graphOf(seed, s);
   // "You know this person": their own contacts who hold a seat, by company. A company the member can see joins their network this way, with that person.
   const matches = new Map<string, SeatMatch[]>();
-  if (m) for (const x of seatMatchesOf(seed, s, m, n)) matches.set(x.company, [...(matches.get(x.company) ?? []), x]);
+  if (m) for (const x of yield* seatMatchSteps(seed, s, m, n)) matches.set(x.company, [...(matches.get(x.company) ?? []), x]);
+  yield;
   const ids = [...new Set([...networkIds(n), ...matches.keys()])].filter((id) => g.companies.has(id));
   const prof = m ? s.profiles[m.id] ?? {} : {};
   const fn = m ? (prof.function ?? null) : null;
   const ideal = m ? T.idealIcpOf(seed, s, m.id) : null;
   const icp = ideal && !icpIsEmpty(ideal) ? ideal : null;
-  const odds = m ? oddsFor(seed, s, ids, fn, nowMs, icp, m) : new Map();
+  const odds = m ? yield* oddsForSteps(seed, s, ids, fn, nowMs, icp, m) : new Map();
+  yield;
   const ball = m ? crystalIdsOf(seed, s, m, nowMs) : new Set<string>();
+  yield;
   const held = m ? heldSeats(seed, s, m, new Set(ids)) : new Map<string, { id: string; active: boolean; undated?: true }>();
+  yield;
   const hiddenPeople = new Set(n.notPeople ?? []);
   const isRel = new Set(n.isRel ?? []);
   // The member is never one of their own people (their address at a client, their own name).
   const self = m ? selfTest(m, n) : () => false;
-  const out: (NetCompanyView & { internal: string })[] = [];
+  const out: CompaniesList = [];
+  let at = 0;
   for (const id of ids) {
+    if ((++at & 31) === 0) yield;
     const node = g.companies.get(id)!;
     const seatsHere = matches.get(id) ?? [];
     const merged = mergeCompany(n, id);
@@ -1602,9 +1622,11 @@ export async function myNetworkForClaude(member: Member, nowMs = Date.now(), mos
   // Who the member knows at each company comes from their ways in (lib/paths knowsBy), so the two can never disagree: a
   // company where nobody has a way in of their own is claimed only as their client, or one they set aside.
   const paths = await import("../paths");
+  // Both in steps: a big network and a big file held the thread for seconds between them.
+  if (paths.pathsOn()) await paths.foundReady(seed, s, member, nowMs, true);
   const by = paths.pathsOn() ? paths.knowsBy(seed, s, member, nowMs) : null;
   const here = (id: string) => (by?.get(id) ?? []).filter((x) => !x.untouched);
-  const all = companiesOf(seed, s, n, nowMs, member);
+  const all = await companiesReady(seed, s, n, nowMs, member);
   const list = by ? all.filter((c) => here(c.internal).length || c.client || c.set) : all;
   const seats = seatGuessesOf(seed, s, member, all, n, nowMs);
   // The rest of who they know, from their contacts file, LinkedIn messages or Merlin: the same people the ways in have, at companies open to them.
@@ -1680,7 +1702,7 @@ export async function accountLine(memberId: string): Promise<{ your_network?: st
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const n = netOf(s, memberId);
   if (!n) return {};
-  const k = companiesOf(seed, s, n).length;
+  const k = (await companiesReady(seed, s, n)).length;
   const where = n.google ? (n.google.status === "reconnect" ? "Google needs reconnecting on Merlin" : "Google connected") : "Saved from your Gmail via Claude";
   return { your_network: `${where}: ${k} ${k === 1 ? "company" : "companies"} you know people at` };
 }

@@ -17,7 +17,7 @@ import { peopleMovesEnabled } from "../people/moves";
 import { ownTitle } from "../memberName";
 import { NearMemo } from "../nearMemo";
 import { ActionError, carriedAcross, committedVersion, loadSeed, loadState, memberByToken, tableInternals as T, wonCompanyIds, type Member, type Seed, type State } from "../table";
-import { companiesOf, holderNameIndex, nameMatchKey, seatsWith, selfTest, poolOf } from "../google";
+import { companiesSteps, holderNameIndex, nameMatchKey, seatsWith, selfTest, poolOf } from "../google";
 import { ownSeatTest } from "../google/odds";
 import { googleConfigured } from "../google/config";
 import { networkOn, whenWords, type MemberNetwork, type NetSource, type Warmth } from "../google/types";
@@ -409,7 +409,8 @@ export function* contactsSteps(seed: Seed, s: State, m: Member, nowMs = Date.now
   const self = selfTest(m, n);
   const g0 = T.graph(seed, s);
   const seatIdOf = (companyId: string, pub: string) => [...g0.engagements.values()].find((e) => e.companyId === companyId && T.pubId(e.id) === pub)?.id ?? null;
-  const cos = networkOn() && n && from.google !== false ? companiesOf(seed, s, n, nowMs, m) : [];
+  const cos = networkOn() && n && from.google !== false ? yield* companiesSteps(seed, s, n, nowMs, m) : [];
+  yield;
   const nameByKey = new Map(cos.flatMap((co) => co.people.filter((p) => p.seat && p.name).map((p) => [p.key, p.name!] as const)));
   if (n)
     // With the member: their own contacts who hold a seat they can see by name are placed at those companies ("You know this person").
@@ -1197,9 +1198,9 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
   const seenAll = ownSightings(s, m);
   // In steps: a file of 40,000 connections has thousands of people here.
   const list = function* (): Steps<void> {
-    let at = 0;
+    let n = 0;
     for (const c of contacts) {
-      if ((++at & STEP_EVERY) === 0) yield;
+      if ((++n & STEP_EVERY) === 0) yield;
       if (c.src.includes("messages")) messages++;
       // The member themself is never someone they know.
       if (c.member === m.id || (c.nameKey && c.nameKey === me.nameKey)) continue;
