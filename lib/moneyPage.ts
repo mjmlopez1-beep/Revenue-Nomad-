@@ -173,8 +173,10 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
   const F = CLIENT.facts;
   const facts: ClientView["facts"] = [];
   const add = (label: string, value: string | null | undefined) => value && facts.push({ label, value });
+  // Work that ended by its own terms before the last day they gave: it ended then.
+  const last = c.leaving ? (l.over ?? c.leaving) : null;
   // Left on a day still ahead, and back later on another agreement: that day is theirs until then.
-  const stops = c.leaving ?? (t?.left && t.left >= today ? t.left : undefined);
+  const stops = last ?? (t?.left && t.left >= today ? t.left : undefined);
   if (stops) add(F.lastDay, dayLong(stops, today));
   if (c.paused && !l.over && (!c.paused.to || c.paused.to >= monthOf(today))) add(F.paused, CLIENT.pausedValue(c.paused.from, c.paused.to ?? null, today));
   if (t && !l.over) {
@@ -244,7 +246,7 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
     next,
     lastDays: l.over ? [lastDay(l.over, CLIENT.onFile, today)] : lastDaysOf(l, today).map((d) => lastDay(d.day, d.by ? CLIENT.toldBy(d.by, today) : CLIENT.toldToday, today)),
     renewsFrom: day(nextStart(l, today)),
-    leaving: c.leaving ? day(c.leaving) : null,
+    leaving: last ? day(last) : null,
     paused: c.paused ? { from: c.paused.from, to: c.paused.to ?? null, words: CLIENT.paused(c.paused.from, c.paused.to ?? null, today) } : null,
     terms: c.terms.map((x) => termView(x, !l.live.includes(x), today)),
   };
@@ -433,7 +435,6 @@ export function moneyPage(source: MoneySource): MoneyPage {
     const t = l.pays[0];
     return { l, face: faceOf(l.client), opt: l.over ? null : optOutOf(l, today), to: l.client.terms.length ? committedDay(l, today) : null, row: rowOf.get(l.client.id)!, lock: t && !l.over ? lockEnd(t, today) : null, offered: offered.get(l.client.id) ?? 0 };
   });
-  const seenOf = new Map(seen.map((s) => [s.l.client.id, s]));
 
   const dealView = (d: SourceDeal): DealView => {
     const slip = slips.get(d.id);
@@ -517,8 +518,8 @@ export function moneyPage(source: MoneySource): MoneyPage {
   const past = views.filter((c) => c.over).sort((a, b) => b.lastDays[0].day.localeCompare(a.lastDays[0].day) || b.cents - a.cents || a.id.localeCompare(b.id));
   const cents = (m: MoveView) => viewOf.get(m.client ?? "")?.cents ?? 0;
   const soonest = (a: MoveView, b: MoveView) => a.day.localeCompare(b.day) || cents(b) - cents(a) || a.id.localeCompare(b.id);
-  const open_ = all.filter((m) => !(source.later[m.id] > today)).sort(soonest);
-  const due = together(open_, viewOf, source.later, today).sort(soonest);
+  const askedNow = all.filter((m) => !(source.later[m.id] > today)).sort(soonest);
+  const due = together(askedNow, viewOf, source.later, today).sort(soonest);
   const rest = due.slice(FIRST);
   const optOf = new Map(seen.map((s) => [s.l.client.id, s.opt?.from]));
   /** The clients the cards left out are about, when each of them is one who can leave. */

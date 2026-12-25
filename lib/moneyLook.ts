@@ -169,7 +169,8 @@ export function committedDay(l: Look, today: string): string | null {
 /**
  * "When is Norwood Dental's last day?": the days that are ready to tap. Telling the member today, it is the end of what is
  * committed. When the last of that became committed by itself, because a day to opt out went by, they may have said so in time:
- * then the end of what was committed on that very day comes first. `by`: the day they had to say it by, or null for today.
+ * then the end of what was committed on that very day comes first, while that is still ahead. `by`: the day they had to say it
+ * by, or null for today.
  */
 export function lastDaysOf(l: Look, today: string): { day: string; by: string | null }[] {
   const staying: Look = l.client.leaving ? { ...l, client: { ...l.client, leaving: undefined }, e: { ...l.e, leaving: undefined } } : l;
@@ -187,7 +188,7 @@ export function lastDaysOf(l: Look, today: string): { day: string; by: string | 
     }
   }
   const told = by ? (committedDay(staying, by) ?? by) : null;
-  return told && by && told < now.day ? [{ day: told, by }, now] : [now];
+  return told && by && told >= today && told < now.day ? [{ day: told, by }, now] : [now];
 }
 /** The day a new term would start: the day after the locked time, or the next month of theirs that has not begun. Over for a while: this month. */
 export function nextStart(l: Look, today: string): string {
