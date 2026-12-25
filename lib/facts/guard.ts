@@ -145,6 +145,19 @@ export function botWall(page: ReadPage): boolean {
 /** A page drawn by script: it came back, and next to nothing is written on it. */
 export const emptyPage = (page: ReadPage): boolean => page.lines.reduce((n, l) => n + (l.zone === "hidden" ? 0 : l.text.length), 0) < 200;
 
+/** Words a theme or a site builder ships with, standing where a visitor reads them. */
+const FILLER = /\blorem ipsum\b|\bdolor sit amet\b|\bconsectetur adipi/i;
+/** The people a theme ships with, on a line of their own. */
+const STAND_IN = /^(?:(?:john|jane|joe)\s+(?:q\.?\s+)?doe|firstname\s+lastname|name\s+surname)(?:\s*[,|–—-]\s*.{2,60})?$/i;
+const shows = (page: ReadPage, re: RegExp) => page.lines.some((l) => l.zone !== "hidden" && re.test(l.text));
+/** A page with a theme's own words still on it: its counters ("150 employees") and the address under it may be the theme's too. */
+export const unfinished = (page: ReadPage): boolean => shows(page, FILLER);
+/**
+ * Whether a theme's own people stand on a page: beside "John Doe, CEO" nobody there is taken. Its filler text alone says
+ * nothing of them (a real team's cards often keep a forgotten one), and a form that asks for a name is no such page.
+ */
+export const madeUpPeople = (html: string): boolean => /\bdoe\b|lastname|surname/i.test(html) && shows(readPage(html), STAND_IN);
+
 /** What a bot check leaves on an ordinary page it stands in front of: the marks of its script. */
 const CHECK_MARKS = /\bcf_chl_|\/cdn-cgi\/challenge-platform\/|cf-browser-verification|_incapsula_resource|px-captcha/gi;
 /**

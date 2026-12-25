@@ -129,6 +129,16 @@ eq("headquarters: two addresses in the footer and none marked is none", placeOf(
 eq("headquarters: a place on its own line in the footer", placeOf(page("<h1>Alderbrook Labs</h1>", { footer: "<p>Boulder, Colorado</p><p>© 2026</p>" }), "home"), "Boulder, Colorado");
 eq("  the same behind a link to a map", placeOf(page("<h1>Alderbrook Labs</h1>", { footer: '<a href="https://www.google.com/maps/place/x">Boulder, Colorado</a><p>© 2026</p>' }), "home"), "Boulder, Colorado");
 eq("  a link to the page of one of its places is not where the company is", placeOf(page("<h1>Alderbrook Labs</h1>", { footer: '<div>Also of interest</div><ul><li><a href="/locations/reno-nevada">Reno, Nevada</a></li></ul>' }), "home"), null);
+{
+  const at = (footer: string) => placeOf(page("<h1>Alderbrook Labs</h1>", { footer }), "home");
+  eq("  a theme's own example address is nobody's", [at("123 Main Street, Anytown, CA 90001"), at("12345 North Main Street, New York, NY 10001"), at("9 Example Street, Boulder, CO 80302"), at("77 Hill Road, New York, NY 12345")], [null, null, null, null]);
+  eq("  nor is one whose zip code is another state's", [at("77 Hill Road, Shiloh, Hawaii 85486"), at("77 Hill Road, Boulder, CO 80302"), at("77 Hill Road, Newark, NJ 07102")], [null, "Boulder, Colorado", "Newark, New Jersey"]);
+  eq("  the same in the page's own data", placeOf(page("<h1>Alderbrook Labs</h1>", { head: ld({ "@type": "Organization", name: "Alderbrook Labs", url: "https://alderbrooklabs.test", address: { streetAddress: "77 Hill Road", addressLocality: "Shiloh", addressRegion: "HI", postalCode: "85486", addressCountry: "US" } }) }), "home"), null);
+  const filler = "<h1>Alderbrook Labs</h1><p>Lorem ipsum dolor sit amet, consectetur adipiscing elit.</p>";
+  const left = factsOf(page(`${filler}<p>We are a team of 150 people.</p>`, { footer: "77 Hill Road, Boulder, CO 80302" }), "home");
+  eq("  under a theme's own words its address and its counters are not the company's", [left.place ?? null, left.size ?? null], [null, null]);
+  eq("  what the company says of itself there stands", placeOf(page(`${filler}<p>Alderbrook Labs is headquartered in Boulder, Colorado.</p>`), "home"), "Boulder, Colorado");
+}
 eq("headquarters: two offices, one called headquarters: that one", placeOf(page("<h1>Contact</h1><h3>Headquarters</h3><p>120 Main Street, Boulder, CO 80302</p><h3>Sales office</h3><p>9 King Street, Miami, FL 33101</p>"), "contact"), "Boulder, Colorado");
 eq("headquarters: an office list with none marked main is none", placeOf(page("<h1>Our offices</h1><h3>Boulder</h3><p>120 Main Street, Boulder, CO 80302</p><h3>Miami</h3><p>9 King Street, Miami, FL 33101</p>"), "contact"), null);
 eq("headquarters: \"a Delaware corporation\" is never one", placeOf(page("<h1>Terms</h1><p>Alderbrook Labs, Inc. is a Delaware corporation. These terms are governed by the laws of the State of Delaware.</p>")), null);
@@ -182,6 +192,14 @@ const peopleOn = (html: string, url = "https://kestrelbio.test/team", company = 
 {
   const got = peopleOn(page(`<h1>Our team</h1>${card("Renee Oduya", "CEO")}${card("Milo Farrow", "VP Sales at Birchwell Software")}`));
   check("people: a job at another company is not here", got.top === "Renee Oduya" && !got.fns.Sales, got);
+}
+{
+  const theme = peopleOn(page(`<h1>Our team</h1>${card("John Doe", "Chief Executive Officer")}${card("Priya Nandakumar", "VP of Marketing")}`));
+  check("people: beside a theme's own stand-in nobody on the page is taken", !theme.top && !Object.keys(theme.fns).length && !theme.more.length, theme);
+  const form = peopleOn(page(`<h1>Our team</h1>${card("Renee Oduya", "Chief Executive Officer")}${card("Priya Nandakumar", "VP of Marketing")}<form><label>Your name</label><input placeholder="Jane Doe"><label>Email</label><input placeholder="jane.doe@mail.test"></form>`));
+  const forgotten = peopleOn(page(`<h1>Our team</h1>${card("Renee Oduya", "Chief Executive Officer")}<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit.</p>${card("Priya Nandakumar", "VP of Marketing")}`));
+  check("  nor does a forgotten line of a theme's text", forgotten.top === "Renee Oduya" && forgotten.fns.Marketing === "Priya Nandakumar", forgotten);
+  check("  a form that asks for a name takes nobody away", form.top === "Renee Oduya" && form.fns.Marketing === "Priya Nandakumar", form);
 }
 check("right page: an event's page is nobody's team", real.strangersPage("https://kestrelbio.test/leadership-summit") && real.strangersPage("https://kestrelbio.test/events/speakers") && real.strangersPage("https://kestrelbio.test/advisory-board"));
 check("right page: a team page is one", !["https://kestrelbio.test/team", "https://kestrelbio.test/about/leadership", "https://kestrelbio.test/our-people", "https://kestrelbio.test/company"].some((u) => real.strangersPage(u)));

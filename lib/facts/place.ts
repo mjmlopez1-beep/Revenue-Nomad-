@@ -209,6 +209,29 @@ const MAILDROPS =
 const NOT_MAIN = /\b(?:registered (?:office|address|agent)|registration|incorporated|mailing address|mail to|postal address|p\.?\s?o\.?\s?box|pmb\s?\d|returns?|warehouse|fulfil?ment|distribution cent(?:er|re)|showrooms?|stores?|shops?|pick-?up|factory|venue|event|conference|billing|remit(?:tance)?|payments? to|licen[cs]ed? (?:in|office|by)|branch|agent for service|data protection officer|representative)\b/i;
 const MAILBOX = /#\s?\d{4,}\b|\bpmb\b|\bp\.?\s?o\.?\s?box\b/i;
 
+/** The first three figures of the zip codes of each state. */
+const ZIPS: Record<string, string> = {
+  Alabama: "350-369", Alaska: "995-999", Arizona: "850-865", Arkansas: "716-729 755", California: "900-961", Colorado: "800-816", Connecticut: "060-069", Delaware: "197-199", "District of Columbia": "200-205 569",
+  Florida: "320-349", Georgia: "300-319 398-399", Hawaii: "967-968", Idaho: "832-838", Illinois: "600-629", Indiana: "460-479", Iowa: "500-528", Kansas: "660-679", Kentucky: "400-427", Louisiana: "700-714", Maine: "039-049",
+  Maryland: "206-219", Massachusetts: "010-027 055", Michigan: "480-499", Minnesota: "550-567", Mississippi: "386-397", Missouri: "630-658", Montana: "590-599", Nebraska: "680-693", Nevada: "889-898", "New Hampshire": "030-038",
+  "New Jersey": "070-089", "New Mexico": "870-884", "New York": "005 063 100-149", "North Carolina": "270-289", "North Dakota": "580-588", Ohio: "430-459", Oklahoma: "730-749", Oregon: "970-979", Pennsylvania: "150-196",
+  "Rhode Island": "028-029", "South Carolina": "290-299", "South Dakota": "570-577", Tennessee: "370-385", Texas: "733 750-799 885", Utah: "840-847", Vermont: "050-059", Virginia: "201 220-246", Washington: "980-994",
+  "West Virginia": "247-268", Wisconsin: "530-549", Wyoming: "820-831 834",
+};
+/** Whether a zip code is one of that state's: "Shiloh, Hawaii 81063" is a slip or a theme's own example, and no address. */
+export function zipFits(region: string | null, zip: string): boolean {
+  const own = region && Object.hasOwn(ZIPS, region) ? ZIPS[region] : null;
+  if (!own) return true;
+  const n = Number(zip.slice(0, 3));
+  return own.split(" ").some((x) => {
+    const [a, b] = x.split("-").map(Number);
+    return n >= a && n <= (b ?? a);
+  });
+}
+/** Addresses that come with a theme or a site builder ("123 Main Street, Anytown"). */
+const EXAMPLE =
+  /\b(?:123|1234|12345)\s+(?:[nsew]\.?\s+|north\s+|south\s+|east\s+|west\s+)?(?:main|demo|example|sample|any|anywhere|your|fake|fifth|5th|street|business|company|test|first|1st|some|elm|address)\b|\bstreet name\b|\banytown\b|\bany city\b|\b500 terry fran(?:cois|cine) st|\b(?:demo|divi|example|dummy|test) (?:street|st|road|rd|ave|avenue)\b|\bsample (?:street|st)\b|\b[a-z]{2},?\s+12345\b/i;
+
 const US_ZIP = /(?:^|[\s,])((?:[A-Z]{2})|(?:\p{Lu}\p{Ll}+(?:\s\p{Lu}\p{Ll}+){0,2}))\.?,?\s+(\d{5})(?:-\d{4})?(?![\d-])/gu;
 const CA_POST = /(?:^|[\s,])([A-Z]{2}|\p{Lu}\p{Ll}+(?:\s\p{Lu}\p{Ll}+){0,2}),?\s+[ABCEGHJ-NPRSTVXY]\d[A-Z][\s-]?\d[A-Z]\d\b/u;
 const AU_POST = /(?:^|[\s,])(NSW|VIC|QLD|WA|SA|TAS|ACT|NT|New South Wales|Victoria|Queensland|Western Australia|South Australia|Tasmania),?\s+(\d{4})(?!\d)/i;
@@ -233,7 +256,7 @@ export function addressIn(raw: string): Address | null {
   // Every address there is has a number in it: most lines of a page have none, and are done here.
   if (!/\d/.test(raw)) return null;
   const t = raw.replace(/\s+/g, " ").slice(0, 400);
-  const mailed = () => MAILDROPS.test(t) || MAILBOX.test(t);
+  const mailed = () => MAILDROPS.test(t) || MAILBOX.test(t) || EXAMPLE.test(t);
   US_ZIP.lastIndex = 0;
   if (/\d{5}/.test(t)) for (let m = US_ZIP.exec(t); m; m = US_ZIP.exec(t)) {
     // "Santa Fe New Mexico 87501": the state is the last words before the zip.
@@ -244,7 +267,7 @@ export function addressIn(raw: string): Address | null {
       if (!r || (st.length === 2 && st !== st.toUpperCase())) continue;
       const city = cityBefore(t.slice(0, m.index) + (k ? ` ${ws.slice(0, k).join(" ")}` : ""));
       const p = city ? pairPlace(city, st, "United States", m[2]) : null;
-      return { place: p ?? make(null, r.region, "United States"), mail: mailed() };
+      return { place: p ?? make(null, r.region, "United States"), mail: mailed() || !zipFits(r.region, m[2]) };
     }
     US_ZIP.lastIndex = m.index + 1;
   }
@@ -547,13 +570,13 @@ export function dataPlaces(org: Record<string, unknown> | null): Place[] {
   for (const a of ([] as unknown[]).concat(org.address ?? []).slice(0, 12)) {
     if (typeof a === "string") {
       const r = addressIn(a) ?? (placeAt(a) ? { place: placeAt(a)!.place, mail: false } : null);
-      if (r && !r.mail && !(MAILDROPS.test(a) || MAILBOX.test(a))) out.push(r.place);
+      if (r && !r.mail && !(MAILDROPS.test(a) || MAILBOX.test(a) || EXAMPLE.test(a))) out.push(r.place);
       continue;
     }
     if (!a || typeof a !== "object") continue;
     const o = a as Record<string, unknown>;
     const street = str(o.streetAddress), city = str(o.addressLocality), region = str(o.addressRegion), zip = str(o.postalCode), land = str(o.addressCountry);
-    if (MAILDROPS.test(street) || MAILBOX.test(street) || str(o.postOfficeBoxNumber)) continue;
+    if (MAILDROPS.test(street) || MAILBOX.test(street) || str(o.postOfficeBoxNumber) || EXAMPLE.test(`${street}, ${city} ${zip}`)) continue;
     const country = countryNamed(land) ?? (/^[A-Z]{2}$/.test(land) ? ISO_LAND[land] ?? null : null);
     const p =
       (city && region && pairPlace(city, region, country, /^\d{4,5}$/.test(zip) ? zip : null)) ||
@@ -561,7 +584,7 @@ export function dataPlaces(org: Record<string, unknown> | null): Place[] {
       (region && country && regionsNamed(region).some((r) => r.country === country) ? make(null, regionsNamed(region).find((r) => r.country === country)!.region, country) : null) ||
       (country && !city && !region ? make(null, null, country) : null) ||
       (city && !region && !country ? placeAt(city)?.place ?? null : null);
-    if (p) out.push(p);
+    if (p && !(p.country === "United States" && /^\d{5}/.test(zip) && !zipFits(p.region, zip))) out.push(p);
   }
   return out;
 }

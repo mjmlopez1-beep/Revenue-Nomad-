@@ -20,6 +20,7 @@ import { sectionOf, type Section } from "./outside";
 import { namesOtherCompany } from "../titleCompany";
 import { tidyTitle } from "../titleTidy";
 import { readPage } from "../facts/html";
+import { madeUpPeople } from "../facts/guard";
 import { BARE_RANK, companyFirst, creatorHere, heldElsewhere, jobsHere, longQuote, OUTSIDER, partCards, plainCards, startHere, titleNamesUs, withoutDegree } from "./wide";
 
 /**
@@ -532,6 +533,7 @@ export function personCards(html: string, cards = cardLines(html)): number {
  * person's own title, and never a title at another company (`company` is whose site this is).
  */
 export function extractLeaders(html: string, url: string, release = false, names?: Set<string>, stats?: { cards: number }, company?: string | null, wide = false): Candidate[] {
+  if (wide && madeUpPeople(html)) return [];
   const people = peoplePage(url, html);
   const got = [
     ...(people ? cardLeaders(html, url, names, stats, company, wide) : wide ? partLeaders(html, url, names, company) : []),

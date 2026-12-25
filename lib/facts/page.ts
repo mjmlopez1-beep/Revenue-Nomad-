@@ -6,6 +6,7 @@
  * parent group's year, an investor's fund or a testimonial's words are left alone. Two different answers are no answer.
  * Pure, no network; every pattern is bounded and every sentence short.
  */
+import { unfinished } from "./guard";
 import { typesOf, ownObjects, readPage, type ReadPage } from "./html";
 import { headquarters, ownOrg, pageSays, placesOn, QUOTED, saysWho, sentencesOf, siteNames, subjectOf, type FactPage, type Names, type PagePlaces } from "./place";
 import type { RaiseFact, SiteFacts, SizeFact } from "./types";
@@ -152,6 +153,7 @@ export function factsIn(page: ReadPage, { names, site, kind, now }: { names: Nam
   const out: PageRead = { places: { said: [], data: [], footer: [], contact: [], several: false }, sizes: [], founded: [], raises: [] };
   if (kind === "other") return out;
   out.places = placesOn(page, all, site, kind);
+  if (unfinished(page)) return { ...out, places: { ...out.places, footer: [], contact: [] } };
   const w = wordsFor(all);
   const seen = page.lines.filter((l) => l.zone !== "hidden" && l.zone !== "nav" && l.zone !== "footer");
   const year = (y: string, sure: boolean) => {
