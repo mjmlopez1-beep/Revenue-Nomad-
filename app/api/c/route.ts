@@ -3,7 +3,6 @@ import { guarded } from "@/lib/apiGuard";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { OWN_COOKIE, READER_COOKIE, recordBeacon } from "@/lib/caseShare/store";
 import { isPageKey } from "@/lib/caseShare/types";
-import { pulseCaseOn } from "@/lib/pulse/flags";
 import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +37,7 @@ export const POST = guarded(async (req: NextRequest) => {
     return err("That didn't go through.");
   }
   if (!b || typeof b !== "object" || Array.isArray(b)) return err("That didn't go through.");
-  if (!isPageKey(b.token, pulseCaseOn())) return err("That link isn't shared.", 404);
+  if (!isPageKey(b.token)) return err("That link isn't shared.", 404);
   if (limited(`cs-link:${b.token}`, 60, 60_000)) return err(SLOW, 429);
   const cookie = req.cookies.get(READER_COOKIE)?.value ?? null;
   if (cookie && limited(`cs-dev:${cookie.slice(0, 43)}`, 40, 60_000)) return err(SLOW, 429);

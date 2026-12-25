@@ -26,7 +26,7 @@ import { aiConfigured } from "../proposals/aiConfig";
 import { budgetOf, usedUpWords } from "../proposals/aiUsage";
 import { emailEnabled, sendEmail } from "../email";
 import { paidOk, recordedRun } from "../worker/runs";
-import { clientRefIn, saveWinsIn, type ClientRef, type NewWin } from "../wins/store";
+import { clientRefIn, printable, saveWinsIn, type ClientRef, type NewWin } from "../wins/store";
 import { clientFor, isDay } from "../wins/types";
 import { pulseAutoOn, pulseOn } from "./flags";
 import { leftKind } from "./check";
@@ -113,19 +113,38 @@ function weekIn(c: PulseClient, id: unknown): PulseWeek {
 
 /* ---------- the view ---------- */
 
-export function pulseViewIn(s: State, memberId: string): PulseView {
+/** The week as it may be printed, on the page and in the email: nobody's name who asked for it to go, or is in California. */
+function printed(seed: Seed, s: State, c: PulseClient, w: PulseWeek | undefined): { goal: string; week: PulseWeek | null } {
+  const { t, who } = printable(seed, s, c, [c.goal, ...(w ? [...w.lines.flatMap((l) => [l.what, l.detail, l.person, l.due]), ...w.praise.flatMap((p) => [p.quote, p.by]), ...w.calls.flatMap((x) => [x.title, ...x.names]), ...w.ask.map((x) => x.title), ...w.left.map((x) => x.what)] : [])]);
+  const goal = t(c.goal ?? "");
+  if (!w) return { goal, week: null };
+  const week: PulseWeek = {
+    ...w,
+    ask: w.ask.map((x) => ({ ...x, title: t(x.title) })),
+    left: w.left.map((x) => (x.what ? { ...x, what: t(x.what) } : x)),
+    calls: w.calls.map((x) => ({ ...x, title: t(x.title), names: x.names.filter((n) => t(n) === n) })),
+    lines: w.lines.map((l) => {
+      const { person, ...rest } = l;
+      return { ...rest, what: t(l.what), ...(l.detail ? { detail: t(l.detail) } : {}), ...(l.due ? { due: t(l.due) } : {}), ...(person && t(person) === person ? { person } : {}) };
+    }),
+    praise: w.praise.map((p) => ({ ...p, quote: t(p.quote), ...(p.by ? { by: who(p.by) } : {}) })),
+  };
+  return { goal, week };
+}
+
+export function pulseViewIn(seed: Seed, s: State, memberId: string): PulseView {
   return {
     reads: aiConfigured(),
     granola: granolaLinked(s, memberId),
     auto: pulseAutoOn(),
     clients: pulseOf(s, memberId).map((c) => {
-      const w = c.weeks.at(-1);
+      const { goal, week: w } = printed(seed, s, c, c.weeks.at(-1));
       return {
         id: c.id,
         companyId: c.companyId ? T.pubId(c.companyId) : null,
         name: c.name,
         on: c.on,
-        goal: c.goal ?? "",
+        goal,
         people: c.people.map((p) => ({ id: p.id, name: p.name, email: p.email, stopped: !!p.stoppedAt })),
         seen: c.seen.filter((x) => !c.people.some((p) => p.email === x.email)),
         send: c.send === "auto" && !pulseAutoOn() ? "check" : c.send,
@@ -155,7 +174,7 @@ export async function pulseView(token: string | null, o: Opts = {}, nowMs = Date
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = meOf(seed, s, token);
   gate(s, me.id, nowMs, o.origin);
-  return pulseViewIn(s, me.id);
+  return pulseViewIn(seed, s, me.id);
 }
 /** A change the member made: checked, done, and the page's new view. */
 async function change<R extends object>(token: string | null, o: Opts, nowMs: number, f: (s: State, me: Member, seed: Seed) => R | void): Promise<PulseView & R> {
@@ -163,7 +182,7 @@ async function change<R extends object>(token: string | null, o: Opts, nowMs: nu
     const me = meOf(seed, s, token);
     gate(s, me.id, nowMs, o.origin);
     const r = f(s, me, seed) ?? ({} as R);
-    return { ...pulseViewIn(s, me.id), ...(r as R) };
+    return { ...pulseViewIn(seed, s, me.id), ...(r as R) };
   });
 }
 
@@ -585,7 +604,7 @@ export async function sendWeek(token: string | null, a: At & { to?: unknown }, o
   const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
   const me0 = meOf(seed0, s0, token);
   const names = await sendTo(me0.id, String(a.id ?? ""), String(a.week ?? ""), ids, o, nowMs);
-  return { ...pulseViewIn(await loadState(), me0.id), sentNow: names };
+  return { ...pulseViewIn(seed0, await loadState(), me0.id), sentNow: names };
 }
 export async function sendTo(memberId: string, clientId: string, weekId: string, ids: string[], o: Opts & { alone?: boolean }, nowMs: number): Promise<string[]> {
   if (!emailEnabled()) throw new PulseProblem(PULSE_WORDS.mailOff, 503);
@@ -605,7 +624,8 @@ export async function sendTo(memberId: string, clientId: string, weekId: string,
     if (!to.length) throw new PulseProblem(PULSE_WORDS.who);
     const out = to.find((p) => p.stoppedAt);
     if (out) throw new PulseProblem(PULSE_WORDS.stopped(firstOf(out.name)), 409);
-    const mail = mailOf(c, w);
+    const as = printed(seed, s, c, w);
+    const mail = mailOf({ name: c.name, goal: as.goal }, as.week!);
     if (!mail.rows.length) throw new PulseProblem(PULSE_WORDS.empty, 409);
     const fresh = to.filter((p) => !w.sent.some((x) => x.person === p.id));
     if (!fresh.length) throw new PulseProblem(PULSE_WORDS.went, 409);

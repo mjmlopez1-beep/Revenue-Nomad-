@@ -49,8 +49,10 @@ const NODES_MOST = 400_000;
 const JOBS = 60;
 const MARK = "self.__next_f.push([1,";
 
-/** Words with a way to reach someone in them: an address, a link, a phone number. */
-export const reaches = (t: string): boolean => /[^\s@]+@[^\s@]+/.test(t) || /https?:\/\/|www\./i.test(t) || /(?:\+?\d[\s().-]?){9,}\d/.test(t);
+/** A web address with nothing in front of it: "larkfield.example/renee", "linkedin.com/in/renee", "larkfield.io". Not "3.5x", "e.g." or "Node.js". */
+const BARE = /(?<![\p{L}\p{N}.])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,24}\/[^\s]|(?:com|net|org|io|co|ai|app|dev|me|us|uk|ca|eu|de|fr|biz|info|xyz|link|page|site|online|tech|cloud|agency|consulting|example)(?![\p{L}\p{N}-]|\.[\p{L}\p{N}]))/iu;
+/** Words with a way to reach someone in them: an address, a link, a phone number (up to three marks between digits). */
+export const reaches = (t: string): boolean => /[^\s@]+@[^\s@]+/.test(t) || /https?:\/\/|www\./i.test(t) || BARE.test(t) || /(?:\+?\d[\s().-]{0,3}){9,}\d/.test(t);
 
 /** The data pieces in the page's scripts, joined. Scanned by hand: a pattern over a page this long can run out of stack. */
 function pieces(html: string): string {

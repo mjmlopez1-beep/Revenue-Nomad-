@@ -12,9 +12,10 @@
  * portal, the export or a log.
  */
 import { randomBytes } from "crypto";
-import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { loadSeed, loadState, memberByToken, nameOffAt, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { upgradeUrl } from "../plan";
 import { publicBase } from "../links";
+import { namesOff, whoOut, withoutNames } from "../personName";
 import { cleanAnswer } from "../evidence/draft";
 import { caseText, clientLabelOf, draftTitle, parseOutcomes } from "../evidence/draft";
 import { CLOSE_EVIDENCE, caseParts as C, caseView, companyIdOf } from "../evidence/store";
@@ -63,12 +64,23 @@ export function clientRefIn(seed: Seed, s: State, memberId: string, at: { compan
   return id && real && clientFor([{ name: real }], { name }) ? { companyId: id, name } : { name };
 }
 
+/** A client's words as they may be printed: whose name may not be is asked each time (lib/table.ts nameOffAt), of `all` of them at once. */
+export function printable(seed: Seed, s: State, at: ClientRef, all: readonly (string | undefined)[]): { t: (x: string) => string; who: (x: string) => string } {
+  const off = nameOffAt(seed, s, at);
+  const gone = [...new Set(all.flatMap((x) => (x ? namesOff(x, off) : [])))];
+  const t = (x: string) => withoutNames(x, off, gone);
+  // A first name alone is theirs too when the whole name is off.
+  const who = (x: string) => (whoOut(x, off) !== x ? whoOut(x, off) : t(x) === x ? x : "");
+  return gone.length ? { t, who } : { t: (x) => x, who: (x) => x };
+}
+
 function viewOf(s: State, seed: Seed, c: ClientWins): ClientWinsView {
+  const { t, who } = printable(seed, s, c, c.wins.flatMap((w) => [w.what, w.detail]));
   return {
     id: c.id,
     companyId: c.companyId ? T.pubId(c.companyId) : null,
     name: c.name,
-    wins: newestFirst(c.wins).map((w) => ({ id: w.id, day: w.day, what: w.what, detail: w.detail ?? "", see: w.see, source: sourceWords(w.from), ...(w.said ? { said: true as const } : {}) })),
+    wins: newestFirst(c.wins).map((w) => ({ id: w.id, day: w.day, what: t(w.what), detail: w.said ? who(w.detail ?? "") : t(w.detail ?? ""), see: w.see, source: t(sourceWords(w.from)), ...(w.said ? { said: true as const } : {}) })),
   };
 }
 /** The member's record, the client with the newest win first. */

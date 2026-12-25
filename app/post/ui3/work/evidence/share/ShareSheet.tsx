@@ -81,7 +81,7 @@ function LinkSheet({ study, onClose }: { study: Study; onClose: () => void }) {
     const r = await api.changeLink(l.id, x);
     if (api.failed(r)) return toast(r.error, true);
     put(r);
-    toast(said);
+    toast(r.resend && r.url !== l.url ? `${r.to.name} needs the new link.` : said);
   };
   const remove = async (l: LinkView) => {
     const r = await api.removeLink(l.id);

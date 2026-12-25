@@ -169,17 +169,17 @@ export const safeText = (c: EvidenceCase, t: string) => (c.clientNamed ? t : scr
  * named and the person isn't in California by where they're based (lib/california.ts), else their
  * title only ("The CEO"), else nothing.
  */
-export function quoteByOut(c: Pick<EvidenceCase, "clientNamed" | "clientName" | "quote">): string {
+export function quoteByOut(c: Pick<EvidenceCase, "clientNamed" | "clientName" | "quote">, off: (name: string) => boolean = () => false): string {
   const q = c.quote;
   if (!q) return "";
   const title = q.title.trim();
-  if (q.by.trim() && c.clientNamed && c.clientName && nameMayShow({ location: q.where })) return title ? `${q.by.trim()}, ${title}` : q.by.trim();
+  if (q.by.trim() && c.clientNamed && c.clientName && nameMayShow({ location: q.where }) && !off(q.by)) return title ? `${q.by.trim()}, ${title}` : q.by.trim();
   return title ? `The ${title.replace(/^the\s+/i, "")}` : "";
 }
 /** A case's quote as it may go out (scrubbed while the client is hidden), or undefined without one. */
-export function quoteOut(c: EvidenceCase): { text: string; by: string } | undefined {
+export function quoteOut(c: EvidenceCase, off?: (name: string) => boolean): { text: string; by: string } | undefined {
   if (!c.quote?.text) return undefined;
-  return { text: safeText(c, c.quote.text), by: safeText(c, quoteByOut(c)) };
+  return { text: safeText(c, c.quote.text), by: safeText(c, quoteByOut(c, off)) };
 }
 /** The client's review behind a case's quote: only while the quote is still theirs, word for word. Edited, it is the member's own quote again. */
 export function reviewOf(c: Pick<EvidenceCase, "quote" | "rn">): CaseReview | null {
@@ -473,7 +473,7 @@ export async function listEvidence(token: string | null, o: { reveal?: boolean; 
   const me = meOf(seed, s, token);
   const mine = mineIn(s, me.id);
   const tags = { categories: fitTags().categories.map((c) => c.name), tags: allTags() };
-  const common = { limit: L.cases, tags, problems: [...PROBLEMS], motions: [...CASE_MOTIONS], ai: aiState(s, me.id), ...(pulseCaseOn() ? { kit: { rn: rnState(s, me.id), ...(pulseWinsOn() && T.closeNow(s, me.id, nowMs) ? { wins: winsViewIn(seed, s, me.id), ...(pulseOn() ? { pulse: pulseViewIn(s, me.id) } : {}) } : {}) } } : {}) };
+  const common = { limit: L.cases, tags, problems: [...PROBLEMS], motions: [...CASE_MOTIONS], ai: aiState(s, me.id), ...(pulseCaseOn() ? { kit: { rn: rnState(s, me.id), ...(pulseWinsOn() && T.closeNow(s, me.id, nowMs) ? { wins: winsViewIn(seed, s, me.id), ...(pulseOn() ? { pulse: pulseViewIn(seed, s, me.id) } : {}) } : {}) } } : {}) };
   if (!T.closeNow(s, me.id, nowMs)) return { canUse: false, plan: CLOSE_EVIDENCE, upgrade: upgradeUrl(base(o.origin), "evidence"), kept: mine.length, cases: [], ...common, tags: { categories: tags.categories, tags: [] }, ai: { on: false, agreed: common.ai.agreed } };
   const earns = earnsIn(seed, s, me, nowMs);
   const cases = [...mine].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0)).map((c) => ({ ...caseView(c, !!o.reveal), ...(earns.has(c.id) ? { earns: earns.get(c.id)! } : {}) }));
