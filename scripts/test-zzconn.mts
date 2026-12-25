@@ -41,7 +41,7 @@ const both = async (args: (w: string) => string[]) => {
   if (process.env.ZZ_ONLY !== "old") console.log("\n===== NEW CODE"), await node(here, args(w));
 };
 if (what === "pro" || what === "heavy" || what === "trial") await both((w) => [z("tools.mts"), "--world", w, "--who", what === "pro" ? "2" : what === "heavy" ? "5" : "1", "--why"]);
-else if (what === "load") await both((w) => [z("load.mts"), "--world", w, "--why", ...(small ? ["--over", "4"] : [])]);
+else if (what === "load" || what === "paging") await both((w) => [z("load.mts"), "--world", w, "--why", "--part", what === "load" ? "ten" : "paging", ...(small ? ["--over", "4"] : [])]);
 else if (what === "first") await both((w) => [z("first.mts"), "--world", w]);
 else if (what === "pages") await both((w) => [z("pages.mts"), "--world", w, "--times", "5", "--short", "1"]);
 else if (what === "cmp") {

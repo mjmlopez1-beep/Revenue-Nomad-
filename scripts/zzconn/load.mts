@@ -57,8 +57,9 @@ for (const [k, tool, a] of TEN) await C.call(A[k], tool, a);
 const timed = async (f: () => Promise<unknown>) => { const t = performance.now(); await f(); return performance.now() - t; };
 const mid = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
 
+const part = str("--part");
 /* 1. Ten calls side by side, three members. */
-for (const how of ["after somebody saved", "again at once"]) {
+for (const how of part === "paging" ? [] : ["after somebody saved", "again at once"]) {
   const holds: string[] = [];
   const times: number[] = [];
   for (let i = 0; i < 3; i++) {
@@ -74,7 +75,7 @@ for (const how of ["after somebody saved", "again at once"]) {
 
 /* 2. A page opened meanwhile, against the same page by itself. */
 console.log("");
-for (const [name, f] of PAGES) {
+for (const [name, f] of part === "paging" ? [] : PAGES) {
   const alone: number[] = [], beside: number[] = [];
   for (let i = 0; i < 5; i++) {
     await somebodySaves(); await T.saved(); await wait(80);
@@ -90,7 +91,7 @@ for (const [name, f] of PAGES) {
 
 /* 3. One assistant pages through the list as it was seen live: 45 calls, up to five side by side; then with somebody saving every few seconds. */
 const stateAt = path.join(W.dataDir, "intel.json");
-for (const busy of [false, true]) {
+for (const busy of part === "ten" ? [] : [false, true]) {
   await T.saved(); await wait(300);
   let saves = 0, last = statSync(stateAt).ino, stop = false;
   const look = setInterval(() => { const i = statSync(stateAt, { throwIfNoEntry: false })?.ino; if (i && i !== last) saves++, (last = i); }, 40);
