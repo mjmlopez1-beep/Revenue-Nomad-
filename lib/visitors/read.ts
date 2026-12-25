@@ -14,7 +14,7 @@ import { visitorSitesOn, visitorsOn } from "./env";
 import { POOL_DAYS, VISITORS_KEEP_DAYS, countsFrom, dayOf, ownVisitors, placeStatus, type OwnRow, type PageKind, type PlaceStatus } from "./core";
 import { othersFor, workThere, workedAt } from "./pool";
 import { isNews } from "./words";
-import { claimShown, fnOf, noProfile, profileSlug, settledFns, settledWrong, visitorsPool } from "./store";
+import { claimShown, fnOf, lockedOrder, noProfile, profileSlug, settledFns, settledWrong, visitorsPool } from "./store";
 
 
 /** A company as this member may see it. Locked: only that there is one. */
@@ -102,6 +102,12 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true):
     const locked = id ? T.identityHidden(g, s, idx, tracks, me, id) : free;
     return locked ? { companyId: id, name: null, website: null, locked } : { companyId: id, name: (id && g.companies.get(id)?.name) || null, website: company, locked };
   };
+  /** Named ones by name, then the locked ones in an order that says nothing: by their websites, a list would give their first letters away. */
+  const place = (company: string): string => {
+    const c = seen(company);
+    return c.locked ? `1${lockedOrder(company)}` : `0${(c.name ?? company).toLowerCase()} ${company}`;
+  };
+  const by = (a: string, b: string) => (place(a) < place(b) ? -1 : 1);
   return {
     fn: fnOf(s, me) || null,
     peers: around.fn,
@@ -110,8 +116,8 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true):
       { id: "profile", kind: "profile", website: null, linked, missing: !linked && noProfile(s, me.id), connected: !!page?.heard, on: page ? page.live : linked, status: page ? placeStatus(page.live, page.heard, nowMs) : "waiting" },
       ...sites.map((x) => ({ id: x.key, kind: "website" as const, website: x.host, linked: true, missing: false, connected: !!x.heard, on: x.live, status: placeStatus(x.live, x.heard, nowMs) })),
     ],
-    mine: mine.map((r) => ({ ...r, company: seen(r.company), client: client(r.company) })),
-    pool: others.filter((x) => may.has(x)).map((x) => ({ company: seen(x) })),
+    mine: mine.sort((a, b) => b.latest.localeCompare(a.latest) || b.dayCount - a.dayCount || by(a.company, b.company)).map((r) => ({ ...r, company: seen(r.company), client: client(r.company) })),
+    pool: others.filter((x) => may.has(x)).sort(by).map((x) => ({ company: seen(x) })),
   };
 }
 

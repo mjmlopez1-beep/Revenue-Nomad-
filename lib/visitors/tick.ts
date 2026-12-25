@@ -6,12 +6,13 @@
  * that a company looked, or how many, and never which. Nothing names a person, and a member's own client is never news.
  */
 import { FIXED_NAMES, emptyWatch, fixedPref, logAlert, pushInbox, type QueuedLine } from "../inbox";
+import { sweepLimits } from "../rateLimit";
 import { loadSeed, loadState, tableInternals, type Member } from "../table";
 import { POOL_DAYS, dayOf, deservesAlert } from "./core";
 import { visitorsOn } from "./env";
 import { makePool } from "./pool";
 import { lookingCount, visitorFacts, type VisitorFacts } from "./read";
-import { flushVisitors, noteActed, sees, sayVisitorDay, sweepVisitors, syncProfiles, visitorsPool } from "./store";
+import { flushVisitors, forgetOld, noteActed, sees, sayVisitorDay, sweepVisitors, syncProfiles, visitorsPool } from "./store";
 import { countWords, lookedWords, visitLine } from "./words";
 
 /** Slack posts one member gets in a day, over all companies. */
@@ -32,6 +33,8 @@ export async function visitorsTick(nowMs = Date.now()): Promise<number> {
   try {
     await sweepVisitors(nowMs);
     if (!visitorsOn()) return 0;
+    sweepLimits(nowMs);
+    forgetOld(nowMs);
     await syncProfiles(nowMs);
     await makePool(nowMs);
     await sayVisitorDay(nowMs);

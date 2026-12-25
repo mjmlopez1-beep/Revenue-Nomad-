@@ -13,6 +13,13 @@ export function limited(key: string, max: number, windowMs: number): boolean {
   return h.n > max;
 }
 
+/** Lets go of every window that is over, whether or not anyone comes again: what it counts by can be a form of an address. */
+export function sweepLimits(nowMs = Date.now()): void {
+  for (const [k, v] of hits) if (v.reset < nowMs) hits.delete(k);
+}
+/** Windows held now, by the start of their key. For a suite. */
+export const limitsHeld = (start: string): number => [...hits.keys()].filter((k) => k.startsWith(start)).length;
+
 let loggedIpHeaders = 0;
 
 /**

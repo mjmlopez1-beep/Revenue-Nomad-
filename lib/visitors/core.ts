@@ -153,7 +153,8 @@ export function ownVisitors(rows: readonly Pick<DayRow, "day" | "company" | "pag
     const days = [...at].sort((a, b) => b[0].localeCompare(a[0])).map(([day, pages]) => ({ day, pages: PAGE_KINDS.filter((k) => pages.has(k)) }));
     out.push({ company, days, dayCount: days.filter((d) => d.day >= from).length, latest: days[0].day, back: days.length > 1 });
   }
-  return out.sort((a, b) => b.latest.localeCompare(a.latest) || b.dayCount - a.dayCount || a.company.localeCompare(b.company));
+  // Which of two that tie comes first is read.ts's: by their websites, the list would give a locked one's first letters away.
+  return out.sort((a, b) => b.latest.localeCompare(a.latest) || b.dayCount - a.dayCount);
 }
 
 /**

@@ -356,7 +356,8 @@ export async function settledFns(ids: readonly string[], nowMs = Date.now()): Pr
 }
 
 /* ---------- a visit ---------- */
-function hashed(address: string, nowMs: number): string {
+/** Memory lets go of what is over: the key and all it hashed after ASK_AGAIN_DAYS, and yesterday's visitors. On the scheduler's tick too, so it never waits for a visit. */
+export function forgetOld(nowMs = Date.now()): void {
   if (nowMs - st.salt.at >= ASK_AGAIN_DAYS * DAY) {
     st.salt = { at: nowMs, key: randomBytes(32) };
     st.known.clear();
@@ -368,8 +369,15 @@ function hashed(address: string, nowMs: number): string {
     st.people.clear();
     st.used.clear();
   }
+}
+function hashed(address: string, nowMs: number): string {
+  forgetOld(nowMs);
   return createHmac("sha256", st.salt.key).update(address).digest("base64url").slice(0, 22);
 }
+/** What a locked company is put in order by, under a key only this process has: its place in a list says nothing of its name. */
+export const lockedOrder = (company: string): string => createHmac("sha256", st.salt.key).update(`order ${company}`).digest("base64url");
+/** Visitors in memory now: addresses' hashes with an answer, and today's. For a suite. */
+export const visitorsHeld = () => ({ answers: st.known.size, today: st.people.size });
 /** What a rate limit may count an address by. */
 export const addressKey = (address: string, nowMs = Date.now()): string => hashed(address, nowMs);
 
