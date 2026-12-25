@@ -162,8 +162,12 @@ async function walk(br: any, BASE: string, w: number) {
     // A long page is taken as a screen that long, so the bars at its top and bottom stay at its edges.
     const size = p.viewportSize();
     if (full) await p.setViewportSize({ width: size.width, height: Math.max(size.height, await p.evaluate(() => document.documentElement.scrollHeight)) });
+    // The screen itself: no line about the tap before, nothing lit under a pointer.
+    const veil = await p.addStyleTag({ content: ".toast { visibility: hidden !important; }" });
+    await p.mouse.move(1, 1);
     await p.waitForTimeout(350);
     await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`) });
+    await veil.evaluate((e: Element) => e.remove());
     if (full) await p.setViewportSize(size);
   };
   const on = (n: number, name: string) => {
@@ -462,6 +466,12 @@ async function walk(br: any, BASE: string, w: number) {
           await p.setViewportSize({ width: wide, height: 800 });
           await p.waitForTimeout(400);
           await tidy(p, `The board on a ${wide} screen`);
+          const fits = await p.evaluate(() => {
+            const top = (s: string) => Math.round(document.querySelector(s)!.getBoundingClientRect().top);
+            const wrap = document.querySelector<HTMLElement>(".pn-boardwrap")!;
+            return { side: wrap.scrollWidth - wrap.clientWidth, row: [".pn-top .pn-find", ".pn-shut", ".pn-top .m-btn-primary"].map(top), tall: [...document.querySelectorAll<HTMLElement>(".pn-top .m-btn, .pn-todo .m-btn")].filter((b) => b.offsetHeight > 52).map((b) => b.innerText) };
+          });
+          check(T(`...all five stages fit on ${wide}, the tools stay on one row, and each button on one line`), fits.side <= 0 && Math.max(...fits.row) - Math.min(...fits.row) <= 2 && !fits.tall.length, fits);
         }
       }
       await p.context().close();
@@ -596,7 +606,9 @@ async function walk(br: any, BASE: string, w: number) {
       await quick(p, "Remind");
       await h1(p, "When should Merlin remind you?");
       await p.locator(".pn-in").fill("Send Priya the case study");
+      await pick(p, second.t === "Monday" ? "monday" : "week");
       await shot(p, "6-remind");
+      await pick(p, "tomorrow");
       await tap(p, "Remind me tomorrow");
       check(T("a reminder shows on the next step"), await until(p, () => /Reminder tomorrow: Send Priya the case study/.test(document.querySelector<HTMLElement>('[data-card="next"]')?.innerText ?? "")), await one(p, '[data-card="next"]'));
       await quick(p, "Remind");
@@ -618,14 +630,30 @@ async function walk(br: any, BASE: string, w: number) {
       await pick(p, "timing");
       await pick(p, "m3");
       await tidy(p, "Lost");
-      await shot(p, "3-lost");
       await tap(p, "Close deal");
       const shutSay = await says(p, /^Deal closed/);
       check(T("Close deal goes back to the list and says when Merlin asks"), (await gone(p, "[data-page-h]")) && /^Deal closed\. Merlin reminds you to check back /.test(shutSay), shutSay);
       const lost = await dealOf("VERA", "pv_m1");
       check(T("...kept: why, and the day three months on"), lost.stage === "lost" && lost.lostWhy === "timing" && monthsOn(lost.backOn, 3), [lost.stage, lost.lostWhy, lost.backOn]);
       await undo(p);
-      check(T("...Undo opens it where it stood"), (await until(p, () => /Closed 15/.test(document.querySelector<HTMLElement>(".pn-shut")?.innerText ?? "") || !document.querySelector(".pn-shut"))) && (await dealOf("VERA", "pv_m1")).stage === "proposal");
+      check(T("...Undo opens it where it stood"), (await until(p, () => /Closed 15/.test(document.querySelector<HTMLElement>(".pn-shut")?.innerText ?? "") || !document.querySelector(".pn-shut"))) && (await dealOf("VERA", "pv_m1")).stage === "meeting", (await dealOf("VERA", "pv_m1")).stage);
+
+      // One that ended is opened again, and ends again for another reason: nothing about it is final.
+      await hush(p);
+      await api("VERA", { type: "pipeline.reopen", id: "pv_l1" });
+      await p.reload({ waitUntil: "domcontentloaded" });
+      await p.waitForSelector(".pn [data-tab-h]");
+      const mill = await dealOf("VERA", "pv_l1");
+      check(T("a lost deal opened again is on the board"), mill.stage !== "lost" && !mill.lostWhy && !mill.backOn, [mill.stage, mill.lostWhy, mill.backOn]);
+      await openDeal(p, mill.stage, "pv_l1");
+      await quick(p, "More");
+      await tap(p, "Deal is lost", ".pn-acts");
+      await h1(p, "Why did Millbrook AI end?");
+      await pick(p, "timing");
+      await shot(p, "3-lost");
+      await pick(p, "price");
+      await tap(p, "Close deal");
+      check(T("...and lost again, for the new reason"), (await gone(p, "[data-page-h]")) && ((e) => e.stage === "lost" && e.lostWhy === "price" && monthsOn(e.backOn, 3))(await dealOf("VERA", "pv_l1")), await dealOf("VERA", "pv_l1"));
 
       // Removed, once they say so twice.
       await hush(p);
@@ -698,9 +726,26 @@ async function walk(br: any, BASE: string, w: number) {
       await p.waitForSelector(".pn-after");
       check(T("two of them: what they lack together"), (await has(p, ".pn-after span", "2 proposals need a price or start month.")) && (await words(p, ".pn-after button")).includes("Finish them"), await words(p, ".pn-after"));
       await tap(p, "Finish them", ".pn-after");
-      check(T("...opens both, to pick one"), (await sheetIs(p, "Which proposal do you want to finish?")) && (await words(p, ".pn-bottom .pn-row-t")).length === 2, await words(p, ".pn-bottom"));
+      check(T("...opens both, to pick one"), (await sheetIs(p, "Which proposal do you want to finish?")) && same((await words(p, ".pn-bottom .pn-tick")).sort(), ["Juniper Field Add a price", "Kestrel Bio Add a month"]), await words(p, ".pn-bottom"));
       await tidy(p, "Which proposal to finish");
       await shot(p, "p-finish-proposals");
+      // The first one saved, and the last one follows by itself. Its price is there; skipped, what was picked is kept.
+      await p.locator(".pn-bottom .pn-tick", { hasText: "Kestrel Bio" }).click();
+      await sheetIs(p, "What did you propose to Kestrel Bio?");
+      await pick(p, monthAt(T0, NEAR[1]), ".pn-bottom");
+      await tap(p, "Save proposal");
+      check(T("...the first, still with a length to pick"), await has(p, ".pn-say", "Pick how long it runs."), await words(p, ".pn-say"));
+      await pick(p, "3", ".pn-bottom");
+      await p.locator(".pn-money input").press("Enter");
+      check(T("...saved with Enter, and the last one comes next"), await sheetIs(p, "What did you propose to Juniper Field?"));
+      await p.locator(".pn-money input").fill("lots of money");
+      await pick(p, "6", ".pn-bottom");
+      await tap(p, "Skip for now");
+      check(T("skipped with a price nobody can read: closed, and the length is kept"), (await gone(p, ".pn-bottom")) && ((e) => !e.value && !e.once && e.months === 6)(await dealOf("VERA", id)), await dealOf("VERA", id));
+      check(T("the other is whole"), same(((e) => [e.value, e.start, e.months])(await dealOf("VERA", "pv_m1")), [9000, monthAt(T0, NEAR[1]), 3]), await dealOf("VERA", "pv_m1"));
+      await openDeal(p, "proposal", "pv_m1");
+      await p.locator("[data-price]").click();
+      check(T("a whole proposal has nothing to skip"), (await sheetIs(p, "What did you propose to Kestrel Bio?")) && !(await words(p, ".pn-bottom .pn-big")).includes("Skip for now"), await words(p, ".pn-bottom .pn-big"));
       await p.keyboard.press("Escape");
       await gone(p, ".pn-bottom");
       await api("VERA", { type: "pipeline.move", id: "pv_m1", stage: "meeting" });
@@ -768,6 +813,19 @@ async function walk(br: any, BASE: string, w: number) {
       await until(p, () => /Saved|terms/i.test(document.querySelector<HTMLElement>(".toast .toast-t")?.innerText ?? ""), undefined, 6000);
       const w1 = await dealOf("PASSED", "pp_p1");
       check(T("...and the deal is won"), w1.stage === "won" && w1.won?.rate === 12000, [w1.stage, w1.won]);
+      await gone(p, ".pl-won");
+      await hush(p);
+      // Its own page: what it pays, and no way to end a client by mistake.
+      if (ph) await p.locator('.pn-tabs button[data-tab="board"]').click();
+      await p.locator(".pn-shut").click();
+      await p.locator('.pn-row-open[data-deal="pp_p1"]').click();
+      await p.waitForSelector(".pn-dh [data-page-h]");
+      check(T("a won deal's page: what it pays, and two things to do"), ((t) => t.includes("$12,000 a month") && t.includes("Change the terms") && t.includes("Open Larkfield Energy"))(await one(p, '[data-card="next"]')), await one(p, '[data-card="next"]'));
+      await tidy(p, "A won deal");
+      await shot(p, "p-won-deal");
+      await quick(p, "More");
+      await tap(p, "Move the deal", ".pn-acts");
+      check(T("...moved back to a stage, never on hold or lost from here"), (await sheetIs(p, "Where does Larkfield Energy stand?")) && same(await words(p, ".pn-bottom .pn-big"), []), await words(p, ".pn-bottom button"));
       await p.context().close();
 
       // The second time: out of Best case until they say it is real.

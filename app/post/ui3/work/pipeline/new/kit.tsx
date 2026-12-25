@@ -261,7 +261,8 @@ export function SidePage({ label, at, onStep, onClose, restore, children }: { la
   useLayer(ref, { onEscape: () => step.current(), tab: "trap", back: false, first: (root) => root.querySelector<HTMLElement>("[data-page-h]") ?? root, restore });
   return (
     <>
-      <div className="w-drawer-scrim" onClick={onClose} />
+      {/* Pressing here moves no focus: it goes back to the deal the panel was opened from, and never to the page itself. */}
+      <div className="w-drawer-scrim" onMouseDown={(e) => e.preventDefault()} onClick={onClose} />
       <div ref={ref} tabIndex={-1} className="w-drawer pn-side" role="dialog" aria-modal="true" aria-label={label}>
         <button type="button" className="pn-x" aria-label="Close" onClick={onClose}>
           <WIc n="x" />
@@ -292,7 +293,7 @@ export function Bottom({ lab, title, onClose, back = true, children }: { lab?: R
     (root?.querySelector<HTMLElement>("[data-autofocus]") ?? root?.querySelector<HTMLElement>("h1"))?.focus({ preventScroll: true });
   }, [title]);
   return (
-    <div className="m-scrim pn-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="m-scrim pn-scrim" onMouseDown={(e) => e.target === e.currentTarget && (e.preventDefault(), onClose())}>
       <div ref={ref} className="pn-bottom" role="dialog" aria-modal="true" aria-labelledby={id}>
         <button type="button" className="pn-x" aria-label="Close" onClick={onClose}>
           <WIc n="x" />

@@ -16,7 +16,7 @@
  * In process, on scripts/homeLoopWorld.mts, on a clock of its own (Monday Dec 28, 2026, 10 AM in New York). Every company and
  * person is made up.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DEALS, ID, TOK, WORLD_UNSET, worldEnv, writeWorld } from "./homeLoopWorld.mts";
@@ -427,9 +427,11 @@ console.log("\nThe switch on: a price, a start month and a win");
   check("Undo: the stage and all three go back", e.stage === "meeting" && !e.value && !e.start && !e.months && !e.undoAt, e);
   const skip = await act({ type: "pipeline.terms", id: d.id, stage: "proposal" });
   check("skipped: it moves with none of them, and the page has something to say", skip.message === "Moved to Proposal." && TD.uncountedOf(skip.pipeline!.entries, MONDAY)?.recs.length === 1, skip.message);
+  // How long was picked first, then the price turned out to be paid once.
+  await act({ type: "pipeline.terms", id: d.id, months: 6 });
   await act({ type: "pipeline.terms", id: d.id, amount: "15k", per: "once", start: "2027-01" });
   e = await byId(d.id);
-  check("a price paid once is never a month's pay too", e.once === 15000 && e.value === null && TD.priceOf(e) === "$15,000 once", [e.once, e.value]);
+  check("a price paid once is never a month's pay too, and has no length", e.once === 15000 && e.value === null && !e.months && TD.priceOf(e) === "$15,000 once", [e.once, e.value, e.months]);
   const bad = [
     await no({ type: "pipeline.terms", id: d.id, amount: "lots" }), await no({ type: "pipeline.terms", id: d.id, start: "2026-11" }), await no({ type: "pipeline.terms", id: d.id, start: "Feb" }), await no({ type: "pipeline.terms", id: d.id, start: "2040-01" }), await no({ type: "pipeline.terms", id: d.id, months: 0 }), await no({ type: "pipeline.terms", id: d.id, months: 61 }), await no({ type: "pipeline.terms", id: d.id, amount: 900000, per: "month" }),
   ];
@@ -835,6 +837,11 @@ console.log("\nThe screens' source");
   const types = [...new Set([...NEWS.matchAll(/type: "(pipeline\.[a-zA-Z]+)"/g)].map((m) => m[1]))].sort();
   const store = src("lib/pipeline.ts") + src("lib/tableTypes.ts");
   check(`every action the screens send exists (${types.length} of them)`, types.length > 10 && types.every((t) => store.includes(`type: "${t}"`)), types.filter((t) => !store.includes(`type: "${t}"`)));
+  /* New browsers answer a scroll with a promise. An effect that hands it back gives React something to call that is no function,
+     and the whole page falls. True of every page, so every page is read. */
+  const all = readdirSync(path.join(ROOT, "app"), { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f));
+  const back = all.filter((f) => /use(Layout)?Effect\(\(\) => (?!void )[^{\n]*scroll(To|By|IntoView)?\(/.test(src(path.join("app", f))));
+  check("no effect in the app hands back what a scroll answers", all.length > 300 && !back.length, [all.length, back]);
 }
 
 rmSync(dir, { recursive: true, force: true });

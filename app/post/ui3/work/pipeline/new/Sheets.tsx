@@ -48,7 +48,7 @@ function sheetOf(s: Sh, h: Host): Shown | null {
   const at = nameOf(r);
   switch (s.k) {
     case "terms":
-      return { title: `What did you propose to ${at}?`, body: <Terms r={r} move={!!s.move} /> };
+      return { title: `What did you propose to ${at}?`, body: <Terms r={r} move={!!s.move} list={!!s.list} /> };
     case "signed":
       return { lab: "They signed", title: `When does work start at ${at}?`, body: <Signed r={r} /> };
     case "month":
@@ -131,28 +131,43 @@ const LENGTHS = [
   { k: 12, t: "12 months" },
   { k: 0, t: "Ongoing" },
 ];
-function Terms({ r, move }: { r: PipelineRec; move: boolean }) {
+function Terms({ r, move, list }: { r: PipelineRec; move: boolean; list: boolean }) {
   const { today } = useHost().x;
+  /** Nothing is missing yet: this changes what was saved, and there is nothing to skip. */
+  const full = !move && !!(r.once ?? r.value) && !!r.start;
   const [amount, setAmount] = useState(typed(r.once ?? r.value));
   const [once, setOnce] = useState(!!r.once);
   const [start, setStart] = useState<string | null>(startNow(r, today)?.start ?? null);
   // A deal with a start month and no length runs on; one with neither has not been asked.
   const [months, setMonths] = useState<number | null>(r.months ?? (r.start && !r.once ? 0 : null));
   const has = !!amount.trim();
-  const { h, err, busy, run, lacks } = useForm([amount, once, start, months], [!has && "Type the price first.", !start && "Pick the month work starts.", !once && months === null && "Pick how long it runs."]);
+  const now = [amount, once, start, months];
+  const [was] = useState(JSON.stringify(now));
+  const { h, err, busy, run, lacks } = useForm(now, [!has && "Type the price first.", !start && "Pick the month work starts.", !once && months === null && "Pick how long it runs."]);
   const price = amountIn(amount);
   // A price paid once adds up to itself, and is not in Best case: nothing to say.
   const total = once ? null : h.money && months !== null ? addsToBest(price, months, start, today) : proposalTotal(price, months);
   const own = months && !LENGTHS.some((l) => l.k === months) ? [{ k: months, t: `${months} months` }] : [];
+  /** The next one to finish: by itself when it is the last, else the list again. */
+  const next = (): Sh | null => {
+    const rest = (list && uncountedOf(h.deals.filter((d) => d.id !== r.id), today)?.recs) || [];
+    return rest.length > 1 ? { k: "uncounted" } : rest.length ? { k: "terms", id: rest[0].id, list: true } : null;
+  };
   const save = async (skip: boolean) => {
     if (!skip && lacks()) return;
-    // "Skip for now" still keeps what was typed.
-    const said = { ...(has ? { amount, per: once ? ("once" as const) : ("month" as const) } : {}), ...(start ? { start } : {}), ...(!once && months !== null ? { months: months || null } : {}) };
-    if (skip && !move) return h.sheet(null);
-    if (await run({ type: "pipeline.terms", id: r.id, ...said, ...(move ? { stage: "proposal" as const } : {}) })) h.sheet(null);
+    if (skip && !move && JSON.stringify(now) === was) return h.sheet(null);
+    // "Skip for now" still keeps what was typed, and a price nobody can read never stands in its way.
+    const said = { ...(skip ? price !== null && { amount, per: once ? "once" : "month" } : { amount, per: once ? "once" : "month" }), ...(start ? { start } : {}), ...(!once && months !== null ? { months: months || null } : {}) } as { amount?: string; per?: "once" | "month"; start?: string; months?: number | null };
+    if (await run({ type: "pipeline.terms", id: r.id, ...said, ...(move ? { stage: "proposal" as const } : {}) })) h.sheet(skip ? null : next());
   };
   return (
-    <>
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save(false);
+      }}
+    >
       <Money label={`What you ask ${nameOf(r)} for`} amount={amount} set={setAmount} once={once} setOnce={setOnce} />
       <h2 className="pn-q">When does work start?</h2>
       <Months on={start} set={setStart} today={today} />
@@ -169,13 +184,15 @@ function Terms({ r, move }: { r: PipelineRec; move: boolean }) {
         </p>
       )}
       <Say>{err}</Say>
-      <Big busy={busy} onClick={() => void save(false)}>
+      <Big type="submit" busy={busy}>
         Save proposal
       </Big>
-      <Big soft busy={busy} onClick={() => void save(true)}>
-        Skip for now
-      </Big>
-    </>
+      {!full && (
+        <Big soft busy={busy} onClick={() => void save(true)}>
+          Skip for now
+        </Big>
+      )}
+    </form>
   );
 }
 
@@ -321,14 +338,17 @@ function StageBody({ r }: { r: PipelineRec }) {
     <>
       <Choices label="The deal's stage" items={[...OPEN_STAGES, "won" as Stage].map((k) => ({ k, t: k === "won" ? "They signed" : STAGE_WORDS[k] }))} on={r.stage} set={(k) => void move(k)} />
       <Say>{err}</Say>
-      <div className="pn-pair">
-        <Big soft onClick={() => (h.sheet(null), h.go({ k: "hold", id: r.id }))}>
-          Put on hold
-        </Big>
-        <Big soft onClick={() => (h.sheet(null), h.go({ k: "lose", id: r.id }))}>
-          Deal is lost
-        </Big>
-      </div>
+      {/* A won deal is a client: it ends with its work, never as a lost deal. */}
+      {r.stage !== "won" && (
+        <div className="pn-pair">
+          <Big soft onClick={() => (h.sheet(null), h.go({ k: "hold", id: r.id }))}>
+            Put on hold
+          </Big>
+          <Big soft onClick={() => (h.sheet(null), h.go({ k: "lose", id: r.id }))}>
+            Deal is lost
+          </Big>
+        </div>
+      )}
     </>
   );
 }
@@ -411,12 +431,12 @@ function Uncounted() {
     <ul className="pn-ticks">
       {un.recs.map((r) => (
         <li key={r.id}>
-          <button type="button" className="pn-tick" onClick={() => h.sheet({ k: "terms", id: r.id })}>
+          <button type="button" className="pn-tick" onClick={() => h.sheet({ k: "terms", id: r.id, list: true })}>
             <Mark r={r} />
             <span className="pn-row-t">
               <b>{titleOf(r)}</b>
-              <small>{r.value || r.once ? "No start month yet" : "No price yet"}</small>
             </span>
+            <span className="pn-link">{r.value || r.once ? "Add a month" : "Add a price"}</span>
           </button>
         </li>
       ))}

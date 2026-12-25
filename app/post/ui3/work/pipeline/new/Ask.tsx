@@ -130,12 +130,20 @@ export function RemindPage({ r, back, onBack }: Ask & { r: PipelineRec }) {
   };
   return (
     <Page back={back} onBack={onBack} title="When should Merlin remind you?">
-      <Days label="When to be reminded" choices={days} on={on} set={setOn} day={day} setDay={setDay} from={today} today={today} />
-      <input className="pn-in" aria-label="What to do that day" value={text} maxLength={200} placeholder={`What to do, like call ${who ?? nameOf(r)}`} onChange={(e) => setText(e.target.value)} />
-      <Say>{err}</Say>
-      <Big busy={busy} onClick={() => void save()}>
-        {at ? `Remind me ${daysFrom(today, at) < 7 ? dayNear(at, today) : onDay(at, today)}` : "Remind me"}
-      </Big>
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <Days label="When to be reminded" choices={days} on={on} set={setOn} day={day} setDay={setDay} from={today} today={today} />
+        <input className="pn-in" aria-label="What to do that day" value={text} maxLength={200} placeholder={`What to do, like call ${who ?? nameOf(r)}`} onChange={(e) => setText(e.target.value)} />
+        <Say>{err}</Say>
+        <Big type="submit" busy={busy}>
+          {at ? `Remind me ${daysFrom(today, at) < 7 ? dayNear(at, today) : onDay(at, today)}` : "Remind me"}
+        </Big>
+      </form>
       {r.remind && (
         <Big soft busy={busy} onClick={() => void run({ type: "pipeline.remind", id: r.id, day: null }).then((ok) => ok && h.step())}>
           Take off the reminder
