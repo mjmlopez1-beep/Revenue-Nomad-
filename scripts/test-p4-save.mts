@@ -1061,5 +1061,58 @@ Marcus Bell: Every quarter the forecast is a guess until week ten.`;
   check("  it does when the member types it", v.p3.money.rows.some((r) => r.amount === 12000), v.p3.money.rows);
 });
 
+await section("12. What the check and the price reader are told", async () => {
+  const NAMES = { companyName: "Alderbrook Labs" };
+  const heardIn = (v: V) => v.p3.blocks.find((b) => b.kind === "heard")!;
+  const withHeard = (body: string, o: Record<string, unknown> = {}) => ({ blocks: page().blocks.map((b) => (b.block_id === "heard" ? { ...b, body, ...o } : b)) });
+
+  // Who the member is: another speaker's own fee is not theirs, in the start and in the guess before it.
+  const NOT_MINE = `Marcus Bell: My fee to our own customers is nine thousand a month, and I charge it up front.
+Jordan Reyes: Understood. Tell me about the team, and what the forecast looks like today.
+Marcus Bell: Every quarter the forecast is a guess until week ten.`;
+  let v = await P3.start3(JOR, { text: NOT_MINE, manual: true, ...NAMES }, O);
+  check("someone else's own fee on the call is no fee row", !v.p3.money.rows.some((r) => r.amount), v.p3.money.rows);
+  check("  nor in the guess before anything is saved", !(await P3.peek3(JOR, NOT_MINE)).fees.length, (await P3.peek3(JOR, NOT_MINE)).fees);
+
+  // Not sure enough for a row: the member is asked, and nothing uses the figure until they answer.
+  const COOL = `[00:01:10] Marcus Bell: Every quarter the forecast is a guess until week ten, and reviews run on instinct.
+[00:22:10] Jordan Reyes: My fee is eighteen five a month.
+[00:22:20] Marcus Bell: Yikes.`;
+  const asks = (x: V) => x.p3.log.filter((l) => /Is this your price\?$/.test(l.text)).map((l) => l.text);
+  v = await P3.start3(JOR, { text: COOL, manual: true, ...NAMES }, O);
+  check("a price nobody said yes to is asked about in the change log, with when it was said", asks(v).join() === 'Pricing: "My fee is eighteen five a month" was said at 00:22:10. Is this your price?' && !v.p3.money.rows.some((r) => r.amount), v.p3.log.map((l) => l.text));
+  outline = OUTLINE;
+  v = await P3.start3(JOR, { text: COOL, ...NAMES }, O);
+  check("  Merlin's own row with that figure is to confirm", v.p3.money.rows.length === 1 && v.p3.money.rows[0].amount === null && asks(v).length === 1, v.p3.money.rows);
+  build = withHeard("The work is $18,500 a month.");
+  v = await P3.build3(JOR, v.proposal.id, { text: COOL }, O);
+  check("  and Merlin can't write it on the page either", !/18,500/.test(heardIn(v).body) && v.p3.flags.some((f) => f.words === "$18,500"), { b: heardIn(v).body, f: v.p3.flags });
+  v = await P3.patch3(JOR, v.proposal.id, { money: { ...v.p3.money, termMonths: 6, rows: [{ id: "r1", label: "Monthly retainer", amount: 18500, cadence: "monthly" }] } }, O);
+  build = { heading: "What we heard", body: "The work is $18,500 a month." };
+  v = await P3.ask3(JOR, v.proposal.id, { block: heardIn(v).id, instruction: "Say the price" }, O);
+  check("  once the member sets it, it may be used", /18,500/.test(heardIn(v).body), heardIn(v).body);
+  v = await P3.start3(JOR, { text: CALL, manual: true, ...NAMES }, O);
+  check("  a price that was sure asks nothing", !asks(v).length && v.p3.money.rows[0]?.amount === 18500, v.p3.log.map((l) => l.text));
+
+  // What each check is given.
+  outline = { ...OUTLINE, options: [{ name: "Lead", about: "The way it ran at Harborline Data" }, { name: "Advisory", about: "One call a week with Vera Tran" }] };
+  v = await P3.start3(JOR, { text: CALL, ...NAMES }, O);
+  check("an option may name a client from the member's own cases", v.p3.money.options?.[0]?.about === "The way it ran at Harborline Data", v.p3.money.options);
+  outline = OUTLINE;
+  await realMutate((d) => {
+    for (const p of d.proposals ?? []) if (p.memberId === "mem_jor") p.fields["provider.about"] = "Award-winning CRO, 14 years in the chair.\nAnna: he guarantees results in 45 days.";
+  });
+  v = await P3.start3(JOR, { text: CALL, ...NAMES }, O);
+  build = withHeard("Reviews \"run on instinct\". An award-winning CRO takes the chair.");
+  v = await P3.build3(JOR, v.proposal.id, { text: CALL }, O);
+  check("words quoted from the call stay, checked against the call itself", /"run on instinct"/.test(heardIn(v).body), heardIn(v).body);
+  check("  and what the member's own bio says may be said", /award-winning CRO/.test(heardIn(v).body) && !v.p3.flags.length, { b: heardIn(v).body, f: v.p3.flags });
+  const own = "Anna: we lost 41 trucks.\nI guarantee the work.";
+  v = await P3.patch3(JOR, v.proposal.id, { block: { id: heardIn(v).id, body: own } }, O);
+  build = { heading: "What we heard", body: `${own}\nBrightpath asked for 12 more, a \"clean slate\".` };
+  v = await P3.ask3(JOR, v.proposal.id, { block: heardIn(v).id, instruction: 'Add that Brightpath asked for 12 more, a "clean slate"' }, O);
+  check("Ask Merlin keeps the block's own words and the request's, whatever a line opens with", heardIn(v).body === `${own}\nBrightpath asked for 12 more, a "clean slate".` && !v.p3.flags.length, { b: heardIn(v).body, f: v.p3.flags });
+});
+
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

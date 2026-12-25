@@ -1265,7 +1265,8 @@ export async function peek3(token: string | null, raw: unknown): Promise<{ signe
   const { me } = await who(token);
   const call = text(raw, MAX_TRANSCRIPT);
   const signer = signerInCall(call, me);
-  return { signer, site: siteFromCall(call, me, signer.email), fees: scheduleLines(moneyFromCall(call, me)).slice(0, 6), days: daysSaid(call) };
+  const money = moneyFromCall(call, me);
+  return { signer, site: siteFromCall(call, me, signer.email), fees: money.rows.length ? scheduleLines(money).slice(0, 6) : [], days: daysSaid(call) };
 }
 export interface Deal3 {
   /** The company's public id, to start the proposal on. */
