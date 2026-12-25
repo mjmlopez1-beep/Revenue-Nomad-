@@ -1067,7 +1067,7 @@ await section("12. What the check and the price reader are told", async () => {
   const withHeard = (body: string, o: Record<string, unknown> = {}) => ({ blocks: page().blocks.map((b) => (b.block_id === "heard" ? { ...b, body, ...o } : b)) });
 
   // Who the member is: another speaker's own fee is not theirs, in the start and in the guess before it.
-  const NOT_MINE = `Marcus Bell: My fee to our own customers is nine thousand a month, and I charge it up front.
+  const NOT_MINE = `Marcus Bell: My fee is nine thousand a month, that's what our own customers pay.
 Jordan Reyes: Understood. Tell me about the team, and what the forecast looks like today.
 Marcus Bell: Every quarter the forecast is a guess until week ten.`;
   let v = await P3.start3(JOR, { text: NOT_MINE, manual: true, ...NAMES }, O);
