@@ -766,6 +766,35 @@ await section("8. The outline and the page change together", async () => {
   v = await P3.patch3(JOR, v.proposal.id, { money: v.p3.money }, O);
   check("a page on file with a block renamed before the two were kept in step, then fees saved: its words and its name stay", wordsIn(v) === "Why now: W1 | Governance: W2", wordsIn(v));
 
+  // A page on file whose outline lost a section: its block comes back with it, whatever is done first.
+  const lost = async () => {
+    const l = await pageOf([["plan", "P one"], ["plan", "P two"], ["custom", "Why now"]]);
+    await realMutate((d) => {
+      const x = d.proposals!.find((p) => p.id === l.proposal.id)!.p3!;
+      x.outline = x.outline.filter((q) => q.title !== "P two" && q.title !== "Why now");
+    });
+    return P3.get3(JOR, l.proposal.id, O);
+  };
+  const whole = "P one: W1 | P two: W2 | Why now: W3";
+  for (const [name, act] of [
+    ["the fees are saved", (l) => P3.patch3(JOR, l.proposal.id, { money: l.p3.money }, O)],
+    ["the outline is saved as the app has it", (l) => set(l, l.p3.outline)],
+    ["the blocks are put in order", (l) => P3.patch3(JOR, l.proposal.id, { order: l.p3.blocks.map((b) => b.id) }, O)],
+    ["the page is built again", (l) => ((build = { blocks: [{ ...page().blocks[0], body: "For the team." }] }), P3.build3(JOR, l.proposal.id, {}, O))],
+    ["the chat box changes the term", async (l) => {
+      process.env.RN_AI_DRAFTS = "0";
+      const e = await P3.edit3(JOR, l.proposal.id, { instruction: "term 9 months" }, O);
+      process.env.RN_AI_DRAFTS = "1";
+      return e;
+    }],
+  ] as [string, (l: V) => Promise<V>][]) {
+    v = await act(await lost());
+    check(`sections missing from the outline on file, then ${name}: every block stays, with its section back`, wordsIn(v) === whole && freeOf(v.p3.outline).map((q) => q.title).join() === "P one,P two,Why now", [wordsIn(v), v.p3.outline.map((q) => q.title)]);
+  }
+  v = await P3.patch3(JOR, v.proposal.id, { outline: v.p3.outline.filter((q) => q.title !== "P two") }, O);
+  check("  and one the member takes out after that is gone", wordsIn(v) === "P one: W1 | Why now: W3", wordsIn(v));
+  build = page();
+
   // A random walk, the same each run: whatever is done, each section keeps its own words and title.
   let seed = 20261225;
   const rnd = (n: number) => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) % n;
@@ -997,8 +1026,10 @@ await section("11. Options, titles and refused figures", async () => {
   v = await P3.patch3(JOR, v.proposal.id, { block: { id: titled().id, title: "The Globex playbook" } }, O);
   check("  the member types the same title: it is theirs", v.canShare, v.ready);
   void kept;
-  outline = { ...OUTLINE, title: "Grow 340% the way Globex did" };
+  outline = OUTLINE;
   v = await start();
+  // One made before the title itself was checked.
+  await realMutate((d) => void (d.proposals!.find((p) => p.id === v.proposal.id)!.title = "Grow 340% the way Globex did"));
   v = await P3.build3(JOR, v.proposal.id, { manual: true }, O);
   const cover = v.p3.blocks.find((b) => b.kind === "cover")!;
   check("a page laid out by hand doesn't take Merlin's own title on trust", !/340|Globex/.test(cover.heading) && v.p3.flags.some((f) => f.block === cover.id), cover);
@@ -1006,6 +1037,13 @@ await section("11. Options, titles and refused figures", async () => {
   await P3.patch3(JOR, v.proposal.id, { title: "Grow 340% the way Globex did, my words" }, O);
   v = await P3.build3(JOR, v.proposal.id, { manual: true }, O);
   check("  a title the member typed stays", /340% the way Globex did, my words/.test(v.p3.blocks.find((b) => b.kind === "cover")!.heading) && !v.p3.flags.length, v.p3.flags);
+
+  outline = { ...OUTLINE, title: "Grow 340% the way Globex did" };
+  v = await start();
+  check("a proposal's own title with a made-up name or number in it: the plain one, and the log says so", v.proposal.title === "Proposal for Alderbrook Labs" && v.preview && !/340|Globex/.test(JSON.stringify(v.preview)) && v.p3.log.some((l) => /^Title /.test(l.text)) && !v.p3.flags.length, { t: v.proposal.title, l: v.p3.log.map((l) => l.text) });
+  outline = OUTLINE;
+  v = await start();
+  check("  an honest one stays", v.proposal.title === OUTLINE.title && !v.p3.log.some((l) => /^Title /.test(l.text)), v.proposal.title);
 
   // A budget is not a price.
   const T1 = `Marcus Bell: Our budget is twelve thousand a month, that is all we have.
