@@ -156,7 +156,7 @@ export function importResults(data: Record<string, unknown>, nowIso?: string): P
         skip("a fractional firm");
         continue;
       }
-      if (priv.has(nameKey(name))) {
+      if (T.keepsOut(priv, name)) {
         skip("keeps out of view");
         continue;
       }
@@ -257,7 +257,7 @@ export function importResults(data: Record<string, unknown>, nowIso?: string): P
       if (!holders.size) return skip("seat holder not found");
       if (holders.size > 1) return skip("more than one seat holder by that name");
       const k = [...holders][0];
-      if (priv.has(nameKey(name))) return skip("keeps out of view");
+      if (T.keepsOut(priv, name)) return skip("keeps out of view");
       const own = s.ownSitesJob?.people[k];
       if (own && (own.s === "removed" || own.s === "undone")) return skip("opted out");
       // Their seats under that name that may show: a United States company, never California, never opted out.
@@ -351,7 +351,7 @@ export function importResults(data: Record<string, unknown>, nowIso?: string): P
         skip(prospects[key] ? "can't be shown" : "no seat for that key");
         continue;
       }
-      if (priv.has(nameKey(name))) {
+      if (T.keepsOut(priv, name)) {
         skip("keeps out of view");
         continue;
       }
