@@ -27,7 +27,7 @@ const world = async (n0: number, heavy0 = 30_000) => {
 };
 /** The code as it was (speed update 2 as it stood before this work), beside this copy. */
 const oldCopy = () => {
-  const OLD = process.env.ZZ_OLD ?? "69ee42cd7930fc19cea206bb7d957a70b1acfa21";
+  const OLD = process.env.ZZ_OLD ?? "5672bbff0cd2d0ab645cf71e54e872b29fce7a99";
   const old = path.join(tmp, "old");
   execFileSync("git", ["fetch", "--quiet", "--depth", "1", "origin", OLD], { stdio: "inherit" });
   execFileSync("git", ["worktree", "add", "--quiet", "--detach", old, "FETCH_HEAD"], { stdio: "inherit" });
