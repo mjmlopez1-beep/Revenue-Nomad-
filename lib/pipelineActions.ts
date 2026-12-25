@@ -21,7 +21,7 @@ import { ActionError, loadSeed, loadState, memberByToken, normName, tableInterna
 import * as P from "./pipeline";
 import { callOf, dayNear, monthLong, moreFacts, onDay, timeWords, waitsOnMember, type NextFacts } from "./dealNext";
 import { monthOf } from "./money";
-import { dropDeal, tieDeal } from "./moneyWins";
+import { dropDeal, noteTakenBack, tieDeal } from "./moneyWins";
 import { wonPay } from "./moneyStore";
 import { localDay, localMinutes } from "./localDay";
 import type { AskAnswer } from "./company/record";
@@ -1031,7 +1031,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
   const before = new Map<string, string>();
   /** What is said about a deal, said again once Merlin has looked at it (below). */
   let after: { id: string; say: (d: P.PipelineEntry) => string }[] = [];
-  let message = await T.mutate((s, seed): string => {
+  const change = (s: State, seed: Seed): string => {
     // A change can run twice (another one in its batch was refused): it starts from nothing each time.
     before.clear();
     after = [];
@@ -1394,7 +1394,10 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (JSON.stringify(t) !== JSON.stringify(w.terms)) shown(a.seen, e.won?.at ?? null);
         // The member's own Money: what this deal was signed as, before the deal says something newer.
         tieDeal(s, me.id, e, myDay());
-        P.setWonTerms(e, w.terms, nowMs);
+        // With Money on it has an Undo of its own, so an earlier tap's Undo there never takes this price back.
+        const set = () => P.setWonTerms(e, w.terms!, nowMs);
+        if (P.moneyOn()) keep(e, set);
+        else set();
         return `Saved: ${P.payWords(w.terms)}.`;
       }
       case "pipeline.seat": {
@@ -1457,6 +1460,12 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       default:
         throw new ActionError(UNKNOWN);
     }
+  };
+  let message = await T.mutate((s, seed): string => {
+    const said = change(s, seed);
+    // A deal that stopped being won: what it was signed as counts nowhere in the member's own Money from this very save on.
+    noteTakenBack(s, me0.id);
+    return said;
   });
   // What Merlin sees moves it on at once (a new entry's first look at the member's seats there, say).
   await detectNow(me0.id, nowMs, p2 ? (log) => undoSeenToo(log, before, tap, nowMs) : undefined).catch(() => 0);

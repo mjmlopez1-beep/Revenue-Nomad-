@@ -167,7 +167,7 @@ delete process.env.RN_MONEY;
   check("nothing of Money is in the member's Pipeline", v.entries.every((r) => !("pays" in r)) && !("money" in v));
   const x = await ctx();
   eq("a deal without terms asks for them", [today2.dealCard(recOf(v, "d_norwood"), x).title, today2.dealCard(recOf(v, "d_norwood"), x).taps[0].t], ["Add the terms and your seat.", "Add the terms"]);
-  eq("a deal with terms says them", [today2.dealCard(recOf(v, "d_lark"), x).title, today2.closedLine(recOf(v, "d_lark"), x)], [`$12,000 a month from ${monthLong(month(2), x.today)}, for 6 months.`, "Won, $12,000 a month"]);
+  eq("a deal with terms says them", [today2.dealCard(recOf(v, "d_lark"), x).title, today2.closedLine(recOf(v, "d_lark"), x)], [`$12,000 a month, ${monthLong(month(2), x.today)} to ${monthLong(month(7), x.today)}.`, "Won, $12,000 a month"]);
   delete process.env.RN_PIPE2;
   eq("...and Home, the new Pipeline off too", stageMoney((await home0()).pipeline.find((s) => s.key === "won")!), "$12K a month, 2 without terms");
 }
@@ -238,8 +238,9 @@ process.env.RN_PIPE2 = "1";
   // The switch turned off between the tap and its Undo.
   const again = await act({ type: "pipeline.followed", id: e.id });
   delete process.env.RN_PIPE2;
-  const off = await act({ type: "pipeline.unsent", id: e.id });
-  eq("the new Pipeline switched off meanwhile: Undo still takes it back, and asks again", [again.refused ?? false, off.refused ?? false, await kept(), (await log()).entries.find((x) => x.id === e.id)!.follow], [false, false, [["Priya Raman", false, true]], e.follow]);
+  const stood = JSON.stringify((await log()).entries.find((x) => x.id === e.id));
+  const off = await act({ type: "pipeline.unsent", id: e.id }).then((r) => (r.refused ? String(r.message) : "went through"), (x: Error) => x.message);
+  eq("the new Pipeline switched off meanwhile: Undo says it is too late, and the deal is untouched", [again.refused ?? false, off, JSON.stringify((await log()).entries.find((x) => x.id === e.id)) === stood], [false, "That can't be undone anymore. Move the deal by hand.", true]);
 }
 
 /* ---------- 6 ---------- */
