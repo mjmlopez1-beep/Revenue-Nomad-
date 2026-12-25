@@ -84,7 +84,9 @@ const CODED = new RegExp(`\\b(${CODE})\\s?(${NUM})${SCALE}`, "gi");
 const NAMED = new RegExp(`(?<![\\d.,$€£])(${NUM})${SCALE}\\s?(${CODE}|dollars?|pounds?(?! of)|euros?|bucks|[€£](?!\\s?\\d))`, "gi");
 /** "9.5k a month", "185 an hour": no sign, but what it buys stands right after it. Money with a sign or a code this reader doesn't know ("INR 85,000") is not guessed at. */
 const NO_SIGN = "(?<![\\d.,'’%-]|\\p{Sc}\\s?|\\b(?:[A-Z]{3}|R|Rs|kr)\\.?\\s?)";
-const PLAIN = new RegExp(`${NO_SIGN}(\\d{1,3}(?:\\.\\d)?)\\s?(k)(?=\\s*(?:\\/|per|an?|each|every|for|flat|in total|all in|\\||$))|${NO_SIGN}(\\d{1,3},\\d{3}|[1-9]\\d{2,4})(?=\\s*(?:\\/\\s?|per |an? |each |every )(?:calendar )?${EACH_UNIT})`, "gu");
+/** In small letters or capitals. The codes before an amount are told by their capitals, so the whole pattern can't ignore them. */
+const anyCase = (s: string) => s.replace(/(?<!\\)[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
+const PLAIN = new RegExp(`${NO_SIGN}(\\d{1,3}(?:\\.\\d)?)\\s?([kK])${anyCase("(?=\\s*(?:\\/|per|an?|each|every|for|flat|in total|all in|\\||$))")}|${NO_SIGN}(\\d{1,3},\\d{3}|[1-9]\\d{2,4})${anyCase(`(?=\\s*(?:\\/\\s?|per |an? |each |every )(?:calendar )?${EACH_UNIT})`)}`, "gu");
 const DIGIT = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety";
 const SPELLED = new RegExp(`\\b(?:half a|a|${DIGIT})(?:[\\s-]+(?:${DIGIT}|hundred|thousand|grand|million|half|quarter|a|and))*\\b`, "gi");
 const signOf = (s: string): Coin["sign"] => (/£|gbp|pound/i.test(s) ? "£" : /€|eur/i.test(s) ? "€" : /chf/i.test(s) ? "CHF " : undefined);
@@ -128,7 +130,7 @@ export function coinsIn(text: string): Coin[] {
 /* ---------- what each amount buys, and whose money it is ---------- */
 
 type Unit = "month" | "hour" | "day" | "week" | "quarter" | "year" | "once" | "each";
-const PER = "(?:per|an?|each|every|\\/)\\s*";
+const PER = "(?:(?:for )?(?:each|every)|per|an?|\\/)\\s*";
 const NOT_LATER = "(?!\\s+(?:later|after(?! (?:the first|that|this))|before|from now|ago|early|at a time))";
 const AFTER: [Unit, RegExp][] = [
   ["each", new RegExp(`^(?:${PER}(?:seat|user|person|head|visit|session|unit|hire|role|location|site|store|clinic|cent(?:er|re)|workshop|lead|deal|meeting|campaign|report|page|video|trip|mile|call|event|class|module|licen[sc]e|half[- ]day)\\b|(?:each|apiece)\\b(?!\\s+(?:month|quarter|week|year|day)))`, "i")],
@@ -296,7 +298,7 @@ function readRow(r: Row, base: number): Amount[] {
     FEE.lastIndex = 0;
     w += unit === "each" ? -4 : unit === "once" ? (WHOLE.test(`${before} ${after}`) ? 1.5 : 0) : 2;
     const mo = r.text.slice(c.at).match(new RegExp(`\\b(?:for|over|x|×)\\s+(?:the\\s+)?(?:first\\s+)?(${N})\\s+months?\\b`, "i"));
-    const hr = r.text.slice(c.at).match(/^[^.]{0,40}?\bfor (?:up to |about |around )?(\d{1,3}) hours\b/i) ?? rest.match(/^\s*(?:for |at )?(?:about |around |up to )?(\d{1,3}) hours\b/i);
+    const hr = r.text.slice(c.at).match(/^[^.]{0,40}?\bfor (?:up to |about |around )?(\d{1,3}) hours\b/i) ?? rest.match(/^\s*(?:(?:a|per|each|every) month,?\s*)?(?:for |at )?(?:about |around |up to )?(\d{1,3}) hours\b/i);
     out.push({ ...c, unit, w, line: r.text, k: r.k, row: r.row, label: label || (before.match(/^(.{2,40}?)\s*[:–—(]\s*$/)?.[1] ?? ""), above: `${r.above} ${col}`, under: r.under, ...(soft ? { soft } : {}), ...(mo ? { months: count(mo[1]) } : {}), ...(hr ? { hours: parseInt(hr[1], 10) } : {}) });
   });
   return out;
@@ -575,8 +577,11 @@ export function pricesOf(parts: PricePart[]): Priced {
     ...(again && (p.monthly || p.quarterly || p.weekly || share) ? { renews: again } : {}),
     ...(sign ? { sign } : {}),
   });
-  /** The sentence an amount stands in, so the member sees which one it is. */
-  const around = (a: Amount) => a.line.slice(Math.max(0, a.line.lastIndexOf(". ", a.at) + 1), (a.line.indexOf(". ", a.end) + 1 || a.line.length + 1)).trim();
+  /** The sentence an amount stands in, so the member sees which one it is. An amount alone on its line: the heading over it. */
+  const around = (a: Amount) => {
+    const said = a.line.slice(Math.max(0, a.line.lastIndexOf(". ", a.at) + 1), a.line.indexOf(". ", a.end) + 1 || a.line.length + 1).trim();
+    return said.replace(/[^\p{L}]/gu, "").length < 3 && a.under ? a.under : said;
+  };
   const choice = (price: PriceRead, a: Amount | undefined): PriceChoice => ({ price, say: choiceWords(price), line: a ? around(a) : "" });
 
   const billed = new Set([...sums.values()].flat());
@@ -653,6 +658,11 @@ export function pricesOf(parts: PricePart[]): Priced {
     const f = one.find((g) => /\b(?:first month|month (?:1|one))\b/i.test(nearOf(g)));
     const m = one.find((g) => g !== f && /\b(?:(?:every|each) month (?:after|from)|months? (?:2|two)|after that|thereafter)\b/i.test(nearOf(g)));
     if (f && m) (m.unit = "month"), (f.unit = "month"), link(f, m, false), (then = { early: f, late: m });
+  }
+  // "First month" over "$7,700", beside "$3,500 each month": only the second says a month, and the first is one.
+  if (!then && !once && top && !others.length) {
+    const f = one.find((g) => !g.soft && g.w >= COULD - 2 && /\b(?:first month|month (?:1|one))\b/i.test(nearOf(g)) && g.all.some((x) => top.all.some((y) => y.k === x.k)));
+    if (f) (f.unit = "month"), link(f, top, false), (then = { early: f, late: top });
   }
 
   const comps = [...new Set(groups.map(root))].map((r) => {
