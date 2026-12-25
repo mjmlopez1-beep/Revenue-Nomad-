@@ -221,8 +221,8 @@ check("order: the same Strong count goes by Timing before Way in", D.o.strong ==
 /* ---------- hiring now highest (owner, Dec 16, 2026) ---------- */
 // Not hiring, but Strong almost everywhere: fit, a fresh signal, someone who decides, a seat like it before.
 const NH = { id: "n", o: opportunity(base({ way: SAM, row: { kinds: ["arrival"], sigs: [{ kind: "arrival", line: "New Sales leader", at: "2026-12-10" }], band: "High" } })) };
-// Hiring now (an open role in the member's function), weak everywhere else: outside the ideal client, an old posting, no way in, no past seat.
-const HW = { id: "h", o: opportunity(base({ engs: [role("2026-06-01")], facts: { industries: ["Retail"], employees: ["1–10"], revenue: ["$1M–$5M"] }, way: { kind: "none" }, me: { ...ME, proof: { cases: [], seats: [] } } })) };
+// Hiring now (an open role in the member's function), weak everywhere else: outside the ideal client, an older posting (over 180 days is no longer hiring now, lib/openings.ts), no way in, no past seat.
+const HW = { id: "h", o: opportunity(base({ engs: [role("2026-07-01")], facts: { industries: ["Retail"], employees: ["1–10"], revenue: ["$1M–$5M"] }, way: { kind: "none" }, me: { ...ME, proof: { cases: [], seats: [] } } })) };
 // Hiring now from Crystal Ball's open role signal alone (no seat on file yet).
 const HR = { id: "r", o: opportunity(base({ row: { kinds: ["role"], sigs: [{ kind: "role", line: "An open Sales role", at: "2026-11-01" }], band: "Low" }, me: { ...ME, proof: { cases: [], seats: [] } } })) };
 // Hiring now, but Merlin says skip (the member's own client).

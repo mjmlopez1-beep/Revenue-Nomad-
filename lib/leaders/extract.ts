@@ -15,7 +15,8 @@ import { functionOf, PERSON_NAME_RE } from "../tableFields";
 import { neverAName } from "../nameWords";
 import { LEADER_LEVELS, type LeaderHow, type LeaderKind, type LeaderLevel } from "./types";
 import { parseOwn } from "../ownKeys";
-import { oneTitle, pageHeading, pageSort, peoplePage, pressPage } from "./real";
+import { companysOwnName, oneTitle, pageHeading, pageSort, peoplePage, pressPage } from "./real";
+import { sectionOf, type Section } from "./outside";
 import { namesOtherCompany } from "../titleCompany";
 import { tidyTitle } from "../titleTidy";
 
@@ -170,22 +171,44 @@ export function tidyName(raw: string): string {
     .filter(Boolean)
     .join(" ");
 }
+/** What people write around their name: a degree or a credential after it, a pronoun or a note in brackets. */
+const LETTERS_AFTER = /^(?:(?:jr|sr|esq|ph\.?\s?d|m\.?\s?d|j\.?\s?d|dr\.?\s?ph|ed\.?\s?d|[ivx]{2,4})\.?|(?=(?:[^\p{Lu}]*\p{Lu}){2})[\p{L}.®™-]{2,9}|he\/him|she\/her|they\/them)$/iu;
+/**
+ * The name alone on a card's name line: "Jane Doe, PhD, CPA" and "Jane Doe (she/her)" are Jane Doe. A line whose tail is a
+ * title ("Jane Doe, CEO") is left whole: it is a name and a title.
+ */
+export function bareName(raw: string): string {
+  const s = String(raw ?? "").replace(/\s*[([][^)\]]{0,40}[)\]]\s*/g, " ").replace(/\s+/g, " ").trim();
+  const [head, ...tail] = s.split(/\s*,\s*/);
+  if (!tail.length) return s;
+  return tail.every((x) => LETTERS_AFTER.test(x) && !classifyAll(x).length && !/^c[a-z]{1,3}o$/i.test(x)) ? head : s;
+}
+/** Last words that are surnames after a first name, and a job or a page's words after anything else ("Department Head", "Quick Read"). */
+const SURNAME_TOO = /^(?:sales|read|head)$/i;
+const NOT_FIRST = /^(?:department|practice|country|region|regional|area|district|design|studio|creative|category|brand|content|division|group|unit|section|must|quick|long|short|further|good|great|min|minute|weekly|daily|inside|field|enterprise|channel|direct|data|network|global)$/i;
+/** The words of a name that NAME_STOP has something to say about: all of them, but for a surname that is also a word ("Ashley Read") and a first name neverAName knows ("Success Okafor"). */
+const stopWords = (t: string): string => {
+  const ws = t.split(" ");
+  if (ws.length > 1 && SURNAME_TOO.test(ws[ws.length - 1]) && !ws.slice(0, -1).some((w) => NOT_FIRST.test(w))) ws.pop();
+  if (/^(?:meet|success)$/i.test(ws[0])) ws.shift();
+  return ws.join(" ");
+};
 /** A word that is only an initial ("J", "J."). */
 const initialOnly = (w: string) => /^\p{L}\.?$/u.test(w);
 /** A person's name: 2 to 4 words, each capitalised (or a particle), letters only, with a first and a last name of 2 letters or more (never a fragment). */
 export function looksLikeName(s: string): boolean {
-  const t = tidyName(s);
+  const t = tidyName(bareName(s));
   // A page's words (NAME_STOP), a greeting or a heading ("Welcome Read", lib/nameWords.ts; "Tool Catalog", real.ts) is no name.
-  if (t.length < 4 || t.length > 40 || NAME_STOP.test(t) || neverAName(t) || pageHeading(t)) return false;
+  if (t.length < 4 || t.length > 40 || NAME_STOP.test(stopWords(t)) || neverAName(t) || pageHeading(t)) return false;
   const words = t.split(" ");
-  if (words.length < 2 || words.length > 4) return false;
+  if (words.length < 2 || words.length > (words.some((w) => PARTICLE.test(w) || /^(?:II|III|IV|Jr\.?|Sr\.?)$/.test(w)) ? 5 : 4)) return false;
   if (initialOnly(words[0]) || initialOnly(words[words.length - 1])) return false;
   return words.every((w) => PARTICLE.test(w) || /^\p{Lu}(?:[\p{L}'’.-]*[\p{L}.])?$/u.test(w)) && /^\p{Lu}/u.test(words[words.length - 1]);
 }
 
 /** A name as kept: as the page prints it, spaces tidied, when it reads as a person's first and last name. Else undefined. */
 export function keptName(raw: string | undefined): string | undefined {
-  const t = tidyName(cleanText(raw ?? ""));
+  const t = tidyName(bareName(cleanText(raw ?? "")));
   return t && looksLikeName(t) && PERSON_NAME_RE.test(t) ? t : undefined;
 }
 /** A title as kept: as the page prints it, without a date after it ("Chief Revenue Officer March 12, 2024"). */
@@ -201,10 +224,12 @@ function pressName(raw: string): string | undefined {
   return keptName(head) ?? keptName(tail);
 }
 
+const OPENS_WITH_JOB = /^(?:(?:co-?)?founder|chief|c[efomrti]o|president|(?:senior |executive )?vice president|head of|director of)\b/i;
 /** A line that reads as a title: short, no sentence, and it classifies (a function's leader, or the top leader). */
 function titleLine(s: string): ReturnType<typeof classifyAll> {
   const t = s.trim();
-  if (!t || t.length > 90 || t.split(/\s+/).length > 10) return [];
+  // A line that opens with a job may run longer ("Founder and Chief Executive Officer of Acme, and Chair of the Board").
+  if (!t || t.length > 90 || t.split(/\s+/).length > (OPENS_WITH_JOB.test(t) ? 15 : 10)) return [];
   // Their own single job title: never a list of who something is for ("For: VP Strategy, Chief of Staff, COO").
   if (!oneTitle(t)) return [];
   if (/[.!?]\s*\S/.test(t) || /\b(?:is|was|has|have|leads|led|joined|joins|brings|oversees|serves|spent|worked|appoints?|appointed|names|named|promotes|promoted|hires|hired|welcomes|welcomed|announces)\b/i.test(t)) return [];
@@ -217,7 +242,11 @@ function titleLine(s: string): ReturnType<typeof classifyAll> {
 function bodyOf(html: string): string {
   return html
     .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|template|svg|iframe|object|select|textarea|button|form|nav|header|footer|head)\b[\s\S]*?<\/\1\s*>/gi, " ");
+    .replace(/<(script|style|noscript|template|svg|iframe|object|select|textarea|nav|footer|head)\b[\s\S]*?<\/\1\s*>/gi, " ")
+    // A card may be a button that opens its bio, and its name may sit in a header of its own: only a button or a header with
+    // no card in it is the site's. A page some site builders wrap whole in one form is no form.
+    .replace(/<(button|header)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi, (_m, tag: string, inner: string) => (inner.length < 4000 && (tag.toLowerCase() === "button" ? /<(?:h[1-6]|p|div|img)\b/i : /<h[2-6]\b/i).test(inner) ? `<div>${inner}</div>` : " "))
+    .replace(/<form\b[^>]*>([\s\S]*?)<\/form\s*>/gi, (_m, inner: string) => ((inner.match(/<h[1-6]\b/gi) ?? []).length >= 2 ? `<div>${inner}</div>` : " "));
 }
 
 const BLOCK = /<\/?(?:div|p|h[1-6]|li|ul|ol|section|article|figure|figcaption|td|th|tr|table|dt|dd|dl|br|hr|main|aside|blockquote|address|picture|img)\b[^>]*>/gi;
@@ -229,6 +258,33 @@ function linesOf(html: string, splitInline: boolean): string[] {
     .split(/\n+/)
     .map((x) => cleanText(x))
     .filter(Boolean);
+}
+
+/** Words a card holds between a name and a title, or after them, that are neither. */
+const CARD_NOISE = /^(?:linked\s?in|twitter|x|facebook|instagram|github|e-?mail(?: me)?|(?:view|read|see|open|full)?\s*(?:bio(?:graphy)?|profile)|read more|learn more|more|connect|follow|[+×•|·>→-]+)$/i;
+/** A line cut in the middle of a title or a name by a line break ("CEO &" over "Founder", "Jane Doe," over "CEO"). */
+const CUT = /(?:&|,|\/|\||[-–\u2014]|\b(?:and|of))$/i;
+/** A mark a heading's line carries: only a heading opens a section (lib/leaders/outside.ts). */
+const HEAD_MARK = "\ue000";
+/**
+ * The page's cards as lines (linesOf with inline tags split), as a person reads them: a heading's words on one line where they
+ * are one name ("Jane<br>Doe"), a title cut by a line break whole again, and the links on a card left out.
+ */
+function cardLines(html: string): { text: string; heading: boolean }[] {
+  const marked = bodyOf(html).replace(/<(h[1-6])\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi, (m, _t: string, _a: string, inner: string) => {
+    const whole = cleanText(inner.replace(/<br\b[^>]*>/gi, " "));
+    return looksLikeName(whole) || sectionOf(whole) ? `<p>${HEAD_MARK}${inner.replace(/<[^>]*>/g, " ")}</p>` : m;
+  });
+  const out: { text: string; heading: boolean }[] = [];
+  for (const raw of linesOf(marked, true)) {
+    const heading = raw.startsWith(HEAD_MARK);
+    const text = raw.replaceAll(HEAD_MARK, "").trim();
+    if (!text || CARD_NOISE.test(text)) continue;
+    const last = out[out.length - 1];
+    if (last && !heading && CUT.test(last.text) && last.text.length + text.length < 90 && (titleLine(text).length || anyTitle(text))) last.text = `${last.text} ${text}`;
+    else out.push({ text, heading });
+  }
+  return out;
 }
 
 /** Photo cards' alt text that names a person and a title: "Jane Doe, Chief Revenue Officer at Acme", "Jane Doe | CRO". [name, title] pairs, never kept. */
@@ -414,13 +470,20 @@ function pressIn(text: string, url: string, date: string | null, names?: Set<str
 
 /* ---------- a page ---------- */
 
+/** Two functions and no rank ("Sales and Marketing", "Sales & Operations") under a name: how a small company prints who runs both. */
+const BOTH = /^(?:head of )?(sales|marketing|operations|finance|partnerships|growth|revenue|product|people|hr)\s*(?:&|and|\+|\/)\s*(sales|marketing|operations|finance|partnerships|growth|revenue|product|people|hr)$/i;
+const runsBoth = (line: string): ReturnType<typeof classifyAll> => {
+  const m = BOTH.exec(line.trim());
+  return m ? classifyAll(`Head of ${m[1]} & ${m[2]}`) : [];
+};
+
 /** A line that reads as anyone's title on a team card, a CEO's or a founder's too (they lead no function here). */
 const ANY_TITLE = /\b(?:chief|officer|c[a-z]{1,3}o|president|chair(?:man|woman|person)?|founder|co-founder|partner|vp|vice president|svp|evp|head|director|lead|manager|general counsel|principal)\b/i;
 const anyTitle = (s: string) => s.length <= 90 && s.split(/\s+/).length <= 10 && !/[.!?]\s*\S/.test(s) && ANY_TITLE.test(s) && oneTitle(s);
 
 /** Name-and-title cards on a page (a name line beside a title line, or "Jane Doe, CEO"), counted only. */
 export function personCards(html: string): number {
-  const lines = linesOf(html, true);
+  const lines = cardLines(html).map((x) => x.text);
   let n = 0;
   for (let k = 0; k < lines.length; k++) {
     const l = lines[k];
@@ -449,6 +512,13 @@ export function extractLeaders(html: string, url: string, release = false, names
   return got.filter((c) => !c.title || (oneTitle(c.title) && !namesOtherCompany(c.title, company)));
 }
 
+const siteOf = (url: string): string | null => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
+};
 /** The leaders on a page's name-and-title cards and in its JSON-LD. */
 function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { cards: number }, company?: string | null): Candidate[] {
   const out: Candidate[] = [];
@@ -465,15 +535,36 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
       // A heading's words or a list of titles is no person, and one who works for another organization is not theirs.
       const org = (Array.isArray(o.worksFor) ? o.worksFor[0] : o.worksFor) as { name?: unknown } | string | undefined;
       const works = typeof org === "string" ? (/^https?:/i.test(org) ? "" : org) : typeof org?.name === "string" ? org.name : "";
-      if (pageHeading(name) || !oneTitle(job) || (works && namesOtherCompany(`CEO at ${works}`, company))) return;
+      if (pageHeading(name) || companysOwnName(name, company, job, siteOf(url)) || !oneTitle(job) || (works && namesOtherCompany(`CEO at ${works}`, company))) return;
       const since = typeof o.startDate === "string" ? dateIn(o.startDate) : null;
       const who = keptName(name);
       for (const c of classifyAll(job)) out.push({ ...c, ...(since ? { since: monthOf(since) } : {}), how: "team page", url, ...(who ? { name: who, title: keptTitle(job) } : {}) });
     });
   }
+  const ldCount = out.length;
   // Team cards: a title next to a name (the line before or after), or "Jane Doe, Chief Revenue Officer" on one line.
-  const lines = linesOf(html, true);
+  const cards = cardLines(html);
+  const lines = cards.map((x) => x.text);
   const nameAt = (k: number) => k >= 0 && k < lines.length && looksLikeName(lines[k]);
+  // Whose section each line is in: an adviser, a speaker or a customer is not staff, whatever their title (lib/leaders/outside.ts).
+  // Headings one after another with nobody between them are a menu of tabs, unless the page wrote them as headings.
+  const at: (Section | null)[] = [];
+  let section: Section | null = /(?:^|\/)(?:board|board-of-directors|directors)\/?(?:$|[?#])/i.test(url) ? "board" : null;
+  for (let n = 0; n < lines.length; n++) {
+    const s = sectionOf(lines[n]);
+    if (s && (cards[n].heading || !((n > 0 && sectionOf(lines[n - 1])) || (n + 1 < lines.length && sectionOf(lines[n + 1]))))) section = s;
+    at.push(section);
+  }
+  const outside = new Set<string>();
+  const staff = new Set<string>();
+  for (let n = 0; n < lines.length; n++) {
+    const who = nameAt(n) ? lines[n] : /^(.{4,40}?)\s*(?:,|\s[–\u2014|·-]\s|:)\s*.{2,90}$/.exec(lines[n])?.[1];
+    if (who && looksLikeName(who)) (at[n] === "outside" ? outside : staff).add(nameTokens(bareName(who)).join(" "));
+  }
+  const isOutside = (name: string) => {
+    const k = nameTokens(bareName(name)).join(" ");
+    return outside.has(k) && !staff.has(k);
+  };
   // Which side of its title a card's name is on, read from the cards with a name on one side only: a
   // grid of "Name, Title, Name, Title" has a name on both sides of most titles, and the page decides.
   let before = 0;
@@ -484,26 +575,37 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
     else if (nameAt(n + 1) && !nameAt(n - 1)) after++;
   }
   const nameFirst = before >= after;
+  /** The name beside a title belongs to another card: the page puts names first and this one has a title of its own under it (or the other way around). */
+  const taken = (k: number, n: number) => (k > n ? nameFirst && k + 1 < lines.length && anyTitle(lines[k + 1]) : !nameFirst && k > 0 && anyTitle(lines[k - 1]));
   for (let n = 0; n < lines.length; n++) {
     const line = lines[n];
-    let found = titleLine(line);
-    let named = found.length > 0 && (nameAt(n - 1) || nameAt(n + 1));
+    if (at[n] === "outside") continue;
+    let found: ReturnType<typeof classifyAll> = [];
+    let named = false;
     let who: string | undefined;
     let printed = line;
-    if (named) {
-      const k = nameAt(n - 1) && nameAt(n + 1) ? (nameFirst ? n - 1 : n + 1) : nameAt(n - 1) ? n - 1 : n + 1;
-      who = keptName(lines[k]);
+    // "Jane Doe, CEO" first: the name on the line is whose title it is, whoever comes next.
+    const split = /^(.{4,40}?)\s*(?:,|\s[–\u2014|·-]\s|:)\s*(.{2,90})$/.exec(line);
+    if (split && looksLikeName(split[1]) && (titleLine(split[2]).length || runsBoth(split[2]).length)) {
+      found = titleLine(split[2]);
+      if (!found.length) found = runsBoth(split[2]);
+      named = true;
+      addNames(names, split[1]);
+      who = keptName(split[1]);
+      printed = split[2];
     } else {
-      const split = /^(.{4,40}?)\s*(?:,|\s[–—|·-]\s|:)\s*(.{2,90})$/.exec(line);
-      if (split && looksLikeName(split[1])) {
-        found = titleLine(split[2]);
-        named = found.length > 0;
-        if (named) addNames(names, split[1]);
-        who = keptName(split[1]);
-        printed = split[2];
+      found = titleLine(line);
+      // Only right under a name, and never a heading: between two cards those words name a department.
+      if (!found.length && nameAt(n - 1) && nameFirst && !cards[n].heading) found = runsBoth(line);
+      named = found.length > 0 && (nameAt(n - 1) || nameAt(n + 1));
+      if (named) {
+        const k = nameAt(n - 1) && nameAt(n + 1) ? (nameFirst ? n - 1 : n + 1) : nameAt(n - 1) ? n - 1 : n + 1;
+        // Someone holds the title and their name did not read: the title stays with nobody named, never with the next person.
+        if (!taken(k, n)) who = keptName(lines[k]);
       }
     }
     if (!named) continue;
+    if (who && companysOwnName(who, company, printed, siteOf(url))) continue;
     for (const k of [n - 1, n + 1]) if (nameAt(k)) addNames(names, lines[k]);
     // "Joined in 2024" in the card's next few lines, before the next card starts.
     let since: string | null = null;
@@ -513,14 +615,21 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
       if (since) break;
     }
     const title = keptTitle(printed);
-    for (const c of found) out.push({ ...c, ...(since ? { since } : {}), how: "team page", url, ...(who && title ? { name: who, title } : {}) });
+    // A director of the board may run another company's sales: only a CEO, a president or a founder is read from that section.
+    const theirs = at[n] === "board" ? found.filter((c) => c.top !== undefined) : found;
+    for (const c of theirs) out.push({ ...c, ...(since ? { since } : {}), how: "team page", url, ...(who && title ? { name: who, title } : {}) });
   }
+  // The page's data may hold people the page itself no longer shows (an older staff list): where it shows its people, only they count.
+  const shown = personCards(html) >= 2 ? new Set(nameTokens(lines.join(" "))) : null;
+  const onPage = (name: string) => !shown || nameTokens(bareName(name)).every((w) => shown.has(w));
+  const fromData = out.splice(0, ldCount).filter((c) => !c.name || (onPage(c.name) && !isOutside(c.name)));
+  out.unshift(...fromData);
   // A photo grid's alt text: "Jane Doe, Chief Revenue Officer at Acme", "Jane Doe - CRO" (it often says it where the text is drawn by script).
   // And a JS-light page's data: {"name": "Jane Doe", "title": "Chief Revenue Officer"} in a script the page renders from.
   // Each counts only where the cards' text gave nothing for that function, so one leader is never read twice.
   const fromText = new Set(out.map((c) => c.fn));
   const extra = (title: string, name: string) => {
-    if (!looksLikeName(name)) return;
+    if (!looksLikeName(name) || isOutside(name) || companysOwnName(name, company, title, siteOf(url))) return;
     const found = titleLine(title);
     if (!found.length) return;
     addNames(names, name);
@@ -530,7 +639,7 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
       if (!fromText.has(c.fn) && !out.some((x) => x.fn === c.fn && x.how === "team page" && x.level === c.level)) out.push({ ...c, how: "team page", url, ...(who && printed ? { name: who, title: printed } : {}) });
   };
   for (const [name, title] of altCards(html)) extra(title, name);
-  for (const [name, title] of scriptCards(html)) extra(title, name);
+  for (const [name, title] of scriptCards(html)) if (onPage(name)) extra(title, name);
   return out;
 }
 

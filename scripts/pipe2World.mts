@@ -5,6 +5,7 @@
  *
  *   VERA    the approved pictures: 7 targets, one deal at each stage after, 3 closed, 12 gone quiet
  *   PASSED  one proposal whose month passed (Larkfield Energy), and a call today
+ *   TWICE   the same proposal two months on: its month passed twice
  *   LATE    20 late deals, four proposals whose month passed, one with no price, 3 old targets, intros
  *   DAY     a busy morning: the call at 2 PM, a reminder, a day to check back, a follow-up due, a deal that went by while away
  *   MANY    500 deals, the most one member keeps
@@ -16,7 +17,7 @@ import path from "node:path";
 import { ICP } from "./homeLoopWorld.mts";
 
 const DAY = 86_400_000;
-export const PTOK = { VERA: "tok-pipe-vera-0001", PASSED: "tok-pipe-passed-01", LATE: "tok-pipe-late-0001", DAY: "tok-pipe-day-00001", MANY: "tok-pipe-many-0001", NEW: "tok-pipe-new-00001", FREE: "tok-pipe-free-0001" } as const;
+export const PTOK = { VERA: "tok-pipe-vera-0001", PASSED: "tok-pipe-passed-01", TWICE: "tok-pipe-twice-0001", LATE: "tok-pipe-late-0001", DAY: "tok-pipe-day-00001", MANY: "tok-pipe-many-0001", NEW: "tok-pipe-new-00001", FREE: "tok-pipe-free-0001" } as const;
 export type PWho = keyof typeof PTOK;
 export const PID = Object.fromEntries(Object.keys(PTOK).map((k) => [k, `mem_pipe_${k.toLowerCase()}`])) as Record<PWho, string>;
 
@@ -86,7 +87,7 @@ export function writePipeWorld(dir: string, t0 = Date.now()): void {
   const full = { industry: "SaaS", employees: "51-200", businessModel: "B2B", motion: "Inside sales", customerSize: "Mid-market", dealSize: "$15K–$50K", salesCycle: "30–90 days", hq: "Denver, CO" };
   const co = ([id, name]: readonly [string, string]) => ({ id, fields: { name, website: `${name.toLowerCase().replace(/[^a-z0-9]+/g, "")}.example`, ...full } });
   const who = Object.keys(PTOK) as PWho[];
-  const NAMES: Record<PWho, string> = { VERA: "Vera Tran", PASSED: "Vera Tranmade", LATE: "Avery Pipemade", DAY: "Casey Pipemade", MANY: "Jordan Pipemade", NEW: "Quinn Pipemade", FREE: "Robin Pipemade" };
+  const NAMES: Record<PWho, string> = { VERA: "Vera Tran", PASSED: "Vera Tranmade", TWICE: "Reese Pipemade", LATE: "Avery Pipemade", DAY: "Casey Pipemade", MANY: "Jordan Pipemade", NEW: "Quinn Pipemade", FREE: "Robin Pipemade" };
   const seed = {
     builtAt: iso(t0 - 300 * DAY),
     members: [...who.map((k) => ({ id: PID[k], name: NAMES[k], email: `pipe-${k.toLowerCase()}@example.com`, title: "Fractional CRO", token: PTOK[k] })), { id: "mem_pipe_dana", name: "Dana Whitfield", email: "dana.pipe@example.com", title: "Fractional CFO", token: "tok-pipe-dana-0001" }],
@@ -118,6 +119,7 @@ export function writePipeWorld(dir: string, t0 = Date.now()): void {
     d("pp_p1", "lark", { at: { reach: 70, sent: 62, replied: 55, meeting: 48, proposal: 40 }, due: 2, ...marcus, ...month(12000), start: monthAt(t0, -1), months: 6 }),
     d("pp_m1", "kestrel", { at: { reach: 12, sent: 10, replied: 6, meeting: 4 }, due: 0, ...priya, ...month(9000), pitch: "Fractional CRO", meet: { day: dayOf(t0), time: "23:30", at: iso(t0 - 4 * DAY) } }),
   ];
+  const twice = [d("pw_p1", "lark", { at: { reach: 100, sent: 92, replied: 85, meeting: 78, proposal: 70 }, due: 2, ...marcus, ...month(12000), start: monthAt(t0, -2), months: 6 })];
   const late = [
     ...Array.from({ length: 20 }, (_, n) => d(`pl_s${n + 1}`, 20 + n, { at: { reach: 30 + n, sent: 12 + n }, due: -(n + 1), to: { name: `${["Ari", "Bo", "Cleo", "Dov", "Ezra"][n % 5]} Pipemade`, role: "CEO" }, ...(n % 3 ? {} : month(5000)) })),
     ...(["lark", "harrow", "thistle", "wex"] as const).map((k, n) => d(`pl_p${n + 1}`, k, { at: { reach: 90, sent: 80, proposal: 50 - n }, due: 3, ...(n ? { to: { name: ["Lou Ashmade", "Max Ashmade", "Noa Ashmade"][n - 1], role: "CEO" } } : marcus), ...month([12000, 10000, 8000, 6000][n]), start: monthAt(t0, -1), months: 6 })),
@@ -136,7 +138,7 @@ export function writePipeWorld(dir: string, t0 = Date.now()): void {
     return d(`pm_${n}`, n, { at: { reach: 40 + (n % 30), ...(k === "reach" ? {} : { sent: 20 + (n % 9), [k]: 1 + (n % 12) }) }, ...(k === "reach" || k === "lost" || k === "quiet" ? {} : { due: (n % 9) - 4 }), to: { name: `Ari Pipemade ${n}`, role: "CEO" }, ...(k === "proposal" ? { ...month(4000 + n), start: monthAt(t0, 1 + (n % 3)), months: 6 } : {}) });
   });
   const free = [d("pf_t1", "alder", { at: { reach: 3 } }), d("pf_s1", "harbor", { at: { reach: 9, sent: 6 }, due: -2, to: { role: "CEO" } }), d("pf_m1", "kestrel", { at: { reach: 12, sent: 10, meeting: 2 }, due: 1, to: { role: "COO" } })];
-  const deals: Record<PWho, unknown[]> = { VERA: vera, PASSED: passed, LATE: late, DAY: morning, MANY: many, NEW: [], FREE: free };
+  const deals: Record<PWho, unknown[]> = { VERA: vera, PASSED: passed, TWICE: twice, LATE: late, DAY: morning, MANY: many, NEW: [], FREE: free };
   const intros: Partial<Record<PWho, unknown[]>> = {
     LATE: [
       { id: "pli1", companyId: CO.juniper[0], introducer: { name: "Sam Whitlow", role: "Advisor" }, status: "asked", askedAt: iso(t0 - 8 * DAY) },

@@ -8,11 +8,17 @@ import { TODAY_SHOWS, dollars, nextUp, uncountedOf, type TodayCard } from "@/lib
 import { CardBox, Taps, focusNew } from "./kit";
 import { Mark, nameOf, titleOf, useHost } from "./host";
 
-export function TaskCard({ card }: { card: TodayCard }) {
+/** `grid`: one of three side by side, too narrow for "Already did it" beside its label, so there it stands under the buttons. */
+export function TaskCard({ card, grid }: { card: TodayCard; grid?: boolean }) {
   const h = useHost();
-  const r = card.rec;
+  const { rec: r, did } = card;
   const open = r ? () => h.go({ k: "deal", id: r.id }) : undefined;
   const o = { recs: card.recs, key: card.key };
+  const done = did && (
+    <button type="button" className="pn-did" aria-label={`${did.t}: ${card.title}`} disabled={h.busy(card.key)} onClick={() => h.did(did.go, r, o)}>
+      {did.t}
+    </button>
+  );
   return (
     <CardBox
       id={card.key}
@@ -29,11 +35,8 @@ export function TaskCard({ card }: { card: TodayCard }) {
           </button>
         )
       }
-      side={
-        <button type="button" className="pn-did" aria-label={`${card.did.t}: ${card.title}`} disabled={h.busy(card.key)} onClick={() => h.did(card.did.go, r, o)}>
-          {card.did.t}
-        </button>
-      }
+      side={!grid && done}
+      end={grid && done}
       taps={card.taps.map((t) => ({ t: t.t, go: () => h.tap(t.go, r, o) }))}
     >
       {card.recs && (
@@ -58,14 +61,13 @@ export function TaskList({ cards, all, onAll, grid }: { cards: readonly TodayCar
   const h = useHost();
   const shown = all ? cards : cards.slice(0, TODAY_SHOWS);
   const next = cards.length ? null : nextUp(h.deals, h.x);
-  const un = uncountedOf(h.deals, h.x.today);
-  const what = un?.button === "Add a price" ? "price" : "start month";
+  const un = uncountedOf(h.deals, h.x.today, h.money);
   return (
     <>
       {next && <p className="pn-line pn-none">{next}</p>}
       <div className={grid ? "pn-todo" : undefined} data-n={shown.length}>
         {shown.map((k) => (
-          <TaskCard key={k.key} card={k} />
+          <TaskCard key={k.key} card={k} grid={grid} />
         ))}
       </div>
       {shown.length < cards.length && (
@@ -80,7 +82,7 @@ export function TaskList({ cards, all, onAll, grid }: { cards: readonly TodayCar
       )}
       {un && (
         <div className="pn-after">
-          <span>{h.money ? un.text : un.recs.length === 1 ? `1 proposal has no ${what} yet.` : `${un.recs.length} proposals have no ${what} yet.`}</span>
+          <span>{un.text}</span>
           <button type="button" className="pn-link" onClick={() => (un.recs.length === 1 ? h.sheet({ k: "terms", id: un.recs[0].id }) : h.sheet({ k: "uncounted" }))}>
             {un.button}
           </button>

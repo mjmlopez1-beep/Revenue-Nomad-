@@ -29,6 +29,32 @@ export const NEVER_NAME: ReadonlySet<string> = new Set(
 /** Page words that are also surnames: never the first word of a name. */
 export const NEVER_FIRST: ReadonlySet<string> = new Set("read more page story head lead home press board chief leader vice dear partner advisor".split(/\s+/));
 
+/**
+ * Words above that are real names too, in the one place they are read as one:
+ *  - Success, Welcome and Meet are first names ("Success Okafor", "Welcome Msomi", "Meet Patel"). Success opens a name before
+ *    any word that is not a page's; the other two only before a surname from where they are given, since "Meet Sarah" and
+ *    "Welcome Read" are headings.
+ *  - Sales and Hey are surnames ("Nathan Sales"), unless the words before them are a company's ("Contact Sales", "Regional Sales").
+ */
+const GREETING_FIRST: ReadonlySet<string> = new Set(["meet", "welcome"]);
+const GIVEN_THERE: ReadonlySet<string> = new Set(
+  (
+    "patel shah mehta desai joshi trivedi soni parekh parikh modi gandhi vyas bhatt chauhan kumar singh sharma gupta agarwal jain thakkar panchal prajapati solanki parmar rathod dave pandya raval gajjar mistry kothari doshi sheth amin " +
+    "msomi dlamini nkosi ndlovu khumalo mthembu zulu sithole mokoena mahlangu ngcobo cele zungu gumede moyo ncube dube sibanda nyathi phiri banda mwale tembo okafor okonkwo adeyemi eze obi nwosu mensah boateng owusu"
+  ).split(/\s+/),
+);
+const ALSO_LAST: ReadonlySet<string> = new Set(["sales", "hey"]);
+/** Words that say which sales team, never a first name. */
+const WHICH_TEAM: ReadonlySet<string> = new Set("contact talk ask call email chat enterprise regional inside outside field channel direct national corporate commercial technical strategic federal retail wholesale partner business account key head lead pre post total net gross annual quarterly monthly new b2b b2c smb midmarket saas software media digital online event ticket advertising ad the our your with and for to of".split(/\s+/));
+const PAGE_AFTER: ReadonlySet<string> = new Set("story stories team teams plan plans center centre manager managers guide guides metrics rate rates path paths kit hub criteria tips coach stage stages factor factors".split(/\s+/));
+/** The words an accent makes a different word ("Thế" is a name, "the" is not), by position. */
+const accented = (name: string) =>
+  String(name ?? "")
+    .normalize("NFKD")
+    .split(/\s+/)
+    .filter((w) => /\p{L}/u.test(w))
+    .map((w) => /[\u0300-\u036f]/.test(w));
+
 /** A name's words as they compare: lower case, no accents or punctuation around them. */
 export const nameWordsOf = (name: string): string[] =>
   String(name ?? "")
@@ -45,7 +71,19 @@ export const nameWordsOf = (name: string): string[] =>
  */
 export function neverNameWord(name: string): string | null {
   const ws = nameWordsOf(name);
-  for (const w of ws) if (NEVER_NAME.has(w)) return w;
+  const own = accented(name);
+  const sure = own.length === ws.length;
+  for (const [i, w] of ws.entries()) {
+    // These are English words: one written with an accent is another word ("Nguyễn Thế Anh").
+    if (!NEVER_NAME.has(w) || (sure && own[i])) continue;
+    const rest = ws.slice(1);
+    if (i === 0 && ws.length > 1) {
+      if (GREETING_FIRST.has(w) && ws.length <= 3 && GIVEN_THERE.has(ws[ws.length - 1])) continue;
+      if (w === "success" && !rest.some((x) => NEVER_NAME.has(x) || NEVER_FIRST.has(x) || PAGE_AFTER.has(x))) continue;
+    }
+    if (i > 0 && i === ws.length - 1 && ALSO_LAST.has(w) && !ws.slice(0, -1).some((x) => NEVER_NAME.has(x) || WHICH_TEAM.has(x))) continue;
+    return w;
+  }
   if (ws.length && NEVER_FIRST.has(ws[0])) return ws[0];
   return null;
 }

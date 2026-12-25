@@ -45,11 +45,12 @@
 /* "Already did it": there on every card, quieter than its two buttons. */
 .ui3.ui3 .pn.pn .pn-did { flex: none; min-height: 44px; margin: -9px -8px -9px auto; padding: 0 8px; border-radius: 10px; font: 600 var(--m-fs-14)/1.2 var(--m-f-text); color: var(--m-muted); white-space: nowrap; }
 .ui3.ui3 .pn.pn .pn-did:hover { color: var(--m-ink); text-decoration: underline; text-underline-offset: 3px; }
-.ui3.ui3 .pn.pn .pn-taps { display: flex; gap: 8px; margin-top: 13px; }
-.ui3.ui3 .pn.pn .pn-taps .m-btn { min-height: 46px; padding: 0 16px; }
-.ui3.ui3 .pn.pn .pn-taps .m-btn:first-child { flex: 1; }
+/* The first button takes the room that is left. Two that don't fit in one row (a small phone, a long name) stand one over the other. */
+.ui3.ui3 .pn.pn .pn-taps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+.ui3.ui3 .pn.pn .pn-taps .m-btn { flex: 1 0 auto; max-width: 100%; height: auto; min-height: 46px; padding: 8px 16px; white-space: normal; text-wrap: balance; }
+.ui3.ui3 .pn.pn .pn-taps .m-btn:first-child { flex-grow: 1000; }
 .ui3.ui3 .pn.pn .pn-taps.is-grid { display: grid; grid-template-columns: 1fr 1fr; }
-.ui3.ui3 .pn.pn .pn-taps.is-grid .m-btn { padding: 0 8px; }
+.ui3.ui3 .pn.pn .pn-taps.is-grid .m-btn { padding: 8px; }
 .ui3.ui3 .pn.pn .pn-taps[data-n="3"] .m-btn:first-child { grid-column: 1 / -1; }
 .ui3.ui3 .pn.pn .pn-big { width: 100%; height: auto; min-height: 52px; margin-top: 14px; padding: 10px 16px; white-space: normal; }
 .ui3.ui3 .pn.pn .pn-big + .pn-big { margin-top: 10px; }
@@ -120,8 +121,12 @@
 .ui3.ui3 .pn.pn .pn-empty { padding: 18px 4px; font-size: var(--m-fs-16); line-height: 1.45; color: var(--m-muted); text-wrap: balance; }
 .ui3.ui3 .pn.pn .pn-introlink { margin-top: 16px; }
 .ui3.ui3 .pn.pn .pn-introlink + .pn-sees { margin-top: 8px; }
-.ui3.ui3 .pn.pn .pn-sees { margin-top: 24px; font-size: var(--m-fs-14); line-height: 1.5; color: var(--m-muted); text-wrap: pretty; }
-.ui3.ui3 .pn.pn .pn-sees + .pn-link { font-size: var(--m-fs-14); }
+/* Whether Google moves the cards: one short line and its small button in one row. */
+.ui3.ui3 .pn.pn .pn-sees { display: flex; align-items: center; gap: 12px; margin-top: 20px; }
+.ui3.ui3 .pn.pn .pn-sees p { font-size: var(--m-fs-14); line-height: 1.4; color: var(--m-muted); text-wrap: balance; }
+.ui3.ui3 .pn.pn .pn-sees button { flex: none; min-height: 44px; padding: 0 14px; border: 1px solid var(--m-line); border-radius: 12px; background: var(--m-panel); font: 700 var(--m-fs-14)/1.2 var(--m-f-text); color: var(--m-ink); white-space: nowrap; }
+.ui3.ui3 .pn.pn .pn-sees button:hover { border-color: var(--m-line-2); }
+.ui3.ui3 .pn.pn.is-phone .pn-sees { justify-content: space-between; }
 
 /* ---------- a page inside: one deal, or one question ---------- */
 .ui3.ui3 .pn.pn .pn-page { padding-top: 8px; }
@@ -212,8 +217,8 @@
 
 /* The rest of what can be done on a deal: one big row each */
 .ui3.ui3 .pn.pn .pn-acts { margin-top: 12px; }
-.ui3.ui3 .pn.pn .pn-acts > * + * { border-top: 1px solid var(--m-line); }
 .ui3.ui3 .pn.pn .pn-acts button { display: flex; align-items: center; width: 100%; min-height: 52px; height: auto; padding: 8px 0; border: 0; border-radius: 0; background: none; font: 700 var(--m-fs-16)/1.3 var(--m-f-text); color: var(--m-ink); text-align: left; justify-content: flex-start; box-shadow: none; }
+.ui3.ui3 .pn.pn .pn-acts button + button { border-top: 1px solid var(--m-line); }
 .ui3.ui3 .pn.pn .pn-acts button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ui3.ui3 .pn.pn .pn-acts button.is-danger { color: var(--m-danger); }
 
@@ -245,17 +250,22 @@
 .ui3.ui3 .pn.pn .pn-todo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
 .ui3.ui3 .pn.pn .pn-todo > .pn-card { display: flex; flex-direction: column; margin: 0; }
 .ui3.ui3 .pn.pn .pn-todo > .pn-card > .pn-taps { margin-top: auto; padding-top: 13px; }
+.ui3.ui3 .pn.pn .pn-todo > .pn-card > .pn-did { align-self: center; min-height: 36px; margin: 4px 0 -10px; }
+/* Two to a row, or one where a card is too narrow for two of them. */
+.ui3.ui3 .pn.pn .pn-todo .pn-taps.is-grid { grid-template-columns: repeat(auto-fit, minmax(max(118px, 40%), 1fr)); }
 .ui3.ui3 .pn.pn .pn-boardwrap { margin-top: 22px; overflow-x: auto; overscroll-behavior-x: contain; }
-.ui3.ui3 .pn.pn .pn-board { display: grid; grid-template-columns: repeat(5, minmax(164px, 1fr)); gap: 10px; min-width: 100%; }
-.ui3.ui3 .pn.pn .pn-col { min-height: 320px; padding: 12px 9px; border-radius: 14px; background: var(--pn-column); }
+.ui3.ui3 .pn.pn .pn-board { display: grid; grid-template-columns: repeat(5, minmax(164px, 1fr)); gap: 8px; min-width: 100%; }
+.ui3.ui3 .pn.pn .pn-col { min-height: 320px; padding: 12px 6px; border-radius: 14px; background: var(--pn-column); }
 .ui3.ui3 .pn.pn .pn-col.is-over { box-shadow: inset 0 0 0 2px var(--m-garden); }
-.ui3.ui3 .pn.pn .pn-col > header { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 10px; }
+.ui3.ui3 .pn.pn .pn-col > header { display: flex; align-items: center; justify-content: space-between; padding: 0 7px 10px; }
 .ui3.ui3 .pn.pn .pn-col > header h2 { font: 700 var(--m-fs-16)/1.3 var(--m-f-text); color: var(--m-ink); }
 .ui3.ui3 .pn.pn .pn-col > header span { font: 600 var(--m-fs-14)/1.3 var(--m-f-text); color: var(--m-muted); }
-.ui3.ui3 .pn.pn .pn-board .pn-deal { margin-bottom: 8px; padding: 11px; }
-.ui3.ui3 .pn.pn .pn-board .pn-deal.is-hot { padding: 10px; }
-.ui3.ui3 .pn.pn .pn-board .pn-deal b { font-size: var(--m-fs-14); }
-.ui3.ui3 .pn.pn .pn-board .pn-deal-f { font-size: var(--m-fs-12); }
+/* Close to the edge, so two words of a name stand on one line at 1280 as drawn. */
+.ui3.ui3 .pn.pn .pn-board .pn-deal { margin-bottom: 8px; padding: 11px 9px; }
+.ui3.ui3 .pn.pn .pn-board .pn-deal.is-hot { padding: 10px 8px; }
+.ui3.ui3 .pn.pn .pn-board .pn-deal-n { gap: 7px; }
+.ui3.ui3 .pn.pn .pn-board .pn-deal b { font-size: var(--m-fs-14); letter-spacing: -.01em; }
+.ui3.ui3 .pn.pn .pn-board .pn-deal-f { gap: 6px; font-size: var(--m-fs-12); }
 .ui3.ui3 .pn.pn .pn-board .pn-empty { padding: 4px; font-size: var(--m-fs-14); }
 .ui3.ui3 .pn.pn .pn-more { display: block; width: 100%; min-height: 44px; font: 700 var(--m-fs-14)/1.3 var(--m-f-text); color: var(--m-garden); text-align: center; }
 .ui3.ui3 .pn.pn .pn-more:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -266,7 +276,7 @@
 .ui3.ui3 .pn.pn .pn-found .pn-deal { margin: 0; }
 .ui3.ui3 .pn.is-phone .pn-found { display: block; margin-top: 0; }
 .ui3.ui3 .pn.is-phone .pn-found .pn-deal { margin-bottom: 10px; }
-@media (max-width: 1100px) { .ui3.ui3 .pn.pn .pn-todo { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); } }
+@media (max-width: 1100px) { .ui3.ui3 .pn.pn .pn-todo { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); } }
 
 /* Motion is only the sheet's and the panel's own; none for who asked for less. */
 @media (prefers-reduced-motion: reduce) { .ui3.ui3 .pn.pn :is(.pn-bottom, .pn-scrim, .pn-side) { animation: none; } }

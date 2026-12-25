@@ -32,10 +32,13 @@ export const REFRESH_DAYS = 75;
  *    counts as read only when it shows people (TEAM_EVIDENCE_VERSION): one cut short or drawn by script is a miss.
  * 5: a person needs a real name, their own single job title at this company and a page that lists its people; a homepage or
  *    a product page never makes one (lib/leaders/real.ts).
+ * 6: a press page's headings and the company's own name are nobody; a title stays with its own card, whatever is written
+ *    around the name (a degree, a pronoun, a link), so a CEO listed first is kept and never given to the next person; an
+ *    adviser, a speaker, a customer or a member of an outside group is not staff (lib/leaders/outside.ts).
  */
-export const READER_VERSION = 5;
+export const READER_VERSION = 6;
 /** From this reader on, everyone read is a real person on a page of the company's people (lib/leaders/real.ts). What an older one stored is checked as the state loads (setAside). */
-export const REAL_PEOPLE_VERSION = 5;
+export const REAL_PEOPLE_VERSION = 6;
 /**
  * From this reader on, a record's teamAt means a team page was read and showed people. A record made by an older reader
  * set teamAt for any page at a team address, even one cut off before its first name: such a read stands for "nobody
@@ -215,6 +218,8 @@ export interface LeadLine {
   since?: string;
   how: LeaderHow;
   url?: string;
+  /** Their real title from the website, where it is not what the short label says ("Chief Commercial Officer", never "CRO"). */
+  title?: string;
   /** how "members": the title they picked ("CRO", "VP Sales"), and whether two members or the website agree. */
   role?: string;
   confirmed?: boolean;
@@ -302,6 +307,17 @@ export function roleLabel(fn: string, level: LeaderLevel): string {
   return `Director of ${fn}`;
 }
 
+/** What a title has to say for a function's short label ("CRO") to be that person's job. */
+const LABEL_SAYS: Record<string, RegExp> = {
+  Sales: /\bcro\b|revenue/i, Marketing: /\bcmo\b|marketing/i, Growth: /\bcgo\b|growth/i, "Customer Success": /\bcco\b|customer/i, Finance: /\bcfo\b|financ/i,
+  Technology: /\bcto\b|technolog|technical/i, Operations: /\bcoo\b|operat/i, People: /\bchro\b|people|human/i, Product: /\bcpo\b|product/i, Legal: /\bclo\b|legal/i,
+};
+/** A website title worth keeping beside the function: a C-level one the short label would rename. */
+export const sitesTitle = (fn: string, level: LeaderLevel, title: string | null | undefined): string | undefined =>
+  level === "C-level" && title && title.length <= 60 && LABEL_SAYS[fn] && !LABEL_SAYS[fn].test(title) ? title : undefined;
+/** What a leader line calls the job: their own title when the label would rename it, else the label. */
+export const leadTitle = (l: Pick<LeadLine, "fn" | "level"> & { title?: string }): string => l.title ?? roleLabel(l.fn, l.level);
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2024" or "Nov 2024". */
 export function sinceWords(since: string | undefined): string | null {
@@ -316,9 +332,9 @@ export const sinceYear = (since: string | undefined) => (since && /^\d{4}/.test(
 const KIND_WORD: Record<LeaderKind, string> = { "full-time": "full-time", fractional: "fractional", interim: "interim", advisor: "advisory", "part-time": "part-time" };
 
 /** "full-time CRO since Nov 2024", "fractional CMO". */
-export function leadPhrase(l: Pick<LeadLine, "fn" | "level" | "kind" | "since">): string {
+export function leadPhrase(l: Pick<LeadLine, "fn" | "level" | "kind" | "since"> & { title?: string }): string {
   const since = sinceWords(l.since);
-  return `${KIND_WORD[l.kind]} ${roleLabel(l.fn, l.level)}${since ? ` since ${since}` : ""}`;
+  return `${KIND_WORD[l.kind]} ${leadTitle(l)}${since ? ` since ${since}` : ""}`;
 }
 
 /** A fractional or interim leader: the company hires fractionals in that function. */
@@ -361,7 +377,7 @@ export function ledFullTimeWords(fn: string, l: Pick<LeadLine, "since"> & Partia
 /** A fractional or interim leader on file: "Fractional CMO on the team". */
 export function onTheTeamWords(l: Pick<LeadLine, "fn" | "level" | "kind">): string {
   const w = KIND_WORD[l.kind];
-  return `${w[0].toUpperCase()}${w.slice(1)} ${roleLabel(l.fn, l.level)} on the team`;
+  return `${w[0].toUpperCase()}${w.slice(1)} ${leadTitle(l)} on the team`;
 }
 
 /* ---------- what we know about who leads a function ---------- */
