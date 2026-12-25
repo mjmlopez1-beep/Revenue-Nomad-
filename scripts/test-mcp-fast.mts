@@ -150,27 +150,36 @@ const somebodySaves = async () => {
 };
 const by = (plan: string, n = 0) => w.ACTIVE.filter((_, k) => planOf(k) === plan)[n];
 
-/** The longest the thread was held while `f` ran: its own processor time between two turns of a 5 ms timer. */
 const cpuMs = () => {
   const c = (process as unknown as { threadCpuUsage(): { user: number; system: number } }).threadCpuUsage();
   return (c.user + c.system) / 1000;
 };
+/**
+ * The longest the thread was held while `f` ran: its own processor time in one turn of the loop. Every turn, not a timer: on
+ * a virtual machine a timer's own clock can stand still for 100 ms while the loop goes round.
+ */
 async function hold<X>(f: () => Promise<X>): Promise<{ v: X; ms: number; took: number }> {
   let last = cpuMs();
   let ms = 0;
+  let on = true;
   const see = () => {
     const c = cpuMs();
     ms = Math.max(ms, c - last);
     last = c;
   };
-  const t = setInterval(see, 5);
+  const turn = () => {
+    if (!on) return;
+    see();
+    setImmediate(turn);
+  };
+  setImmediate(turn);
   const t0 = performance.now();
   try {
     const v = await f();
     see();
     return { v, ms, took: performance.now() - t0 };
   } finally {
-    clearInterval(t);
+    on = false;
   }
 }
 const BAR = 100;
@@ -289,8 +298,12 @@ const label = ([tool, args]: [string, unknown]) => `${tool}${Object.keys(args as
   const all: string[] = [];
   let slowest = 0;
   /** What reads the people a member knows. */
-  const KNOWS = ["get_company", "my_account", "my_network", "list_peers", "ways_in", "draft_outreach", "find_clients"];
-  for (const [m, x] of [...READS.map((x) => [m0, x] as const), ...READS.filter((x) => KNOWS.includes(x[0])).map((x) => [big, x] as const)]) {
+  const KNOWS = ["get_company", "my_account", "my_network", "list_peers", "ways_in", "draft_outreach", "find_clients", "find_company"];
+  // And the two that ask before they change anything, or only note that they were asked: a lookup by name, and the price of an email.
+  const person = /"(p_[A-Za-z0-9_-]{12})"/.exec(await call(other, "get_company", { company: co }))?.[1];
+  const ASKS: [string, unknown][] = [["find_company", { name: "Perfco 77 Labs" }], ...(person ? [["unlock", { entity: "person", id: person, field: "email" }] as [string, unknown]] : [])];
+  for (const x of ASKS) await call(other, x[0], x[1]);
+  for (const [m, x] of [...[...READS, ...ASKS].map((x) => [m0, x] as const), ...[...READS, ...ASKS].filter((x) => KNOWS.includes(x[0])).map((x) => [big, x] as const)]) {
     const said = `${label(x)}${m === big ? " (the member with the most contacts)" : ""}`;
     // The least of a few goes each time: a collection of garbage in one of them is not the tool's.
     let first = Infinity;

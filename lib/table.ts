@@ -8649,16 +8649,20 @@ async function memberView(seed: Seed, s: State, me: Member, asMember = false, be
   const g = viewGraph(seed, s);
   await pauseFor(s)?.();
   const marks = await marksOf(g, s);
+  if (bench) await benchAhead(seed, g, s);
   const own = timed("table.own", () => ownCompanies(g, s, memberIndex(seed, s), me, undefined, marks));
   const v = await fullView(seed, s, me, asMember, own, bench);
-  await pauseFor(s)?.();
+  const pause = pauseFor(s);
+  await pause?.();
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const companies: CompanyRec[] = [];
   let facts = part.stats.facts ?? 0;
   // The trial, while it still opens companies today: a company not opened yet carries its name for the lists (as fullView does).
   const nowMs = Date.now();
   const trialNames = accessFor(s, me.id, nowMs) === "trial" && trialOpensLeft(s, me.id, nowMs) > 0;
+  let k = 0;
   for (const [id, rec] of part.recs) {
+    if ((++k & 255) === 0) await pause?.();
     const r = own.has(id) ? mine.get(pubId(id)) : undefined;
     if (!r) {
       companies.push(trialNames && rec.hidden ? withShownName(rec, g.companies.get(id)?.name) : rec);
@@ -8669,6 +8673,7 @@ async function memberView(seed: Seed, s: State, me: Member, asMember = false, be
   }
   // fullView's facts for `only` count its companies and the facts hidden only for this viewer (they reported them): the latter stay.
   const hiddenForMe = (v.stats.facts ?? 0) - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
+  await pause?.();
   return { ...v, companies: orderForMember(part, companies), stats: { ...part.stats, facts: facts + hiddenForMe, openedWeek: v.stats.openedWeek } };
 }
 
@@ -8792,15 +8797,19 @@ async function viewerView(seed: Seed, s: State, me: Member, asMember: boolean, m
   const g = viewGraph(seed, s);
   await pauseFor(s)?.();
   const marks = await marksOf(g, s);
+  await benchAhead(seed, g, s);
   const own = timed("table.own", () => ownMarked(g, s, memberIndex(seed, s), me, marks));
   const v = await fullView(seed, s, me, asMember, own, true, false, null, metrics ? "whole" : "plain");
-  await pauseFor(s)?.();
+  const pause = pauseFor(s);
+  await pause?.();
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const companies: CompanyRec[] = [];
   let facts = 0;
   let friendly = 0;
   let open = 0;
+  let k = 0;
   for (const [id, rec] of part.recs) {
+    if ((++k & 255) === 0) await pause?.();
     const r = (own.has(id) ? mine.get(pubId(id)) : undefined) ?? rec;
     companies.push(r);
     facts += r.facts.known + r.facts.locked;
