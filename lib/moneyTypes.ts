@@ -77,8 +77,6 @@ export interface MoneyBook {
   later?: Record<string, string>;
   /** Suggestions the member said are not clients (Suggestion.id). */
   not?: string[];
-  /** Deals said to be "Still real", and the month it was said in. */
-  real?: Record<string, string>;
   /** The last few taps, for Undo (10 minutes) and so a tap sent twice is done once. Never shown. */
   taps?: MoneyTap[];
 }
@@ -165,7 +163,6 @@ export interface MoneySource {
   /** Clients with no pay yet that are not on the list: the member's own current seats, and won deals. */
   suggestions: Suggestion[];
   later: Record<string, string>;
-  real: Record<string, string>;
   drafts: SowDraft[];
   /** Only with RN_MONEY_SOW=1. Made by lib/moneySow/store.ts sowState. */
   sow?: SowState;
@@ -232,7 +229,7 @@ export type MoneyOp =
   | { op: "later"; move: string; day: string }
   /** "Not a client anymore" on a suggestion. */
   | { op: "notClient"; suggestion: string }
-  /** The deal passed its month twice and is out of Best case: count it again. */
+  /** The deal passed its month twice and is out of Best case: count it again, from this month. The deal itself keeps it, so Pipeline says the same. */
   | { op: "stillReal"; deal: string }
   /** Take back a tap: `undo` from its answer, for 10 minutes. */
   | { op: "undo"; id: string };
@@ -346,7 +343,7 @@ export interface MoneyPage {
   proposals: { count: number; cents: number; once: number; deals: DealView[] };
   /** This year's change in what the same clients pay a month, up or down: "+$2,500". Null until two prices are on file. */
   growth: { cents: number; words: string } | null;
-  /** "1 proposal isn't counted. Add a price.", and which. Null when every proposal has one. */
+  /** "1 proposal isn't counted yet. Add a price.", and which. Null when every proposal has one. */
   uncounted: { words: string; deals: { id: string; face: Face }[] } | null;
   /** Each deal whose month passed unsigned, as its own card, the largest first: for "Go one by one", and for the deal by itself. */
   late: MoveView[];

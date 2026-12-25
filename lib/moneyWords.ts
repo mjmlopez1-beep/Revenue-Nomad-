@@ -130,6 +130,8 @@ export const daySpan = (from: string, to: string, today: string): string => `${d
 /** The last day of so many months of work from `from`: six from Apr 1 is Sep 30. */
 export const lastDayOf = (from: string, months: number): string => plusDays(sameDay(from, months), -1);
 export const daysBetween = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+/** "January 6", or "today". */
+const byDay = (day: string, today: string): string => (day === today ? "today" : dayLong(day, today));
 /** "11 days left", "1 day left", "Last day". */
 export const leftWords = (today: string, day: string): string => {
   const n = daysBetween(today, day);
@@ -190,6 +192,8 @@ export interface HeadFacts {
   /** On the list at all, and with an agreement on file (running or over). */
   listed: number;
   paid: number;
+  /** A project is signed in these months: money is coming, only none of it by the month. */
+  once: boolean;
   /** The first month with committed pay when none is committed now, and whether every month commits the same. */
   firstCommitted: string | null;
   level: boolean;
@@ -222,7 +226,7 @@ export function headWords(h: MoneyHead, x: HeadFacts): { title: string; line: st
     case "drops":
       return { title: h.to > 0 ? `Committed income falls to ${dollars(h.to)} in ${m(h.month)}.` : `Nothing is committed in ${m(h.month)}.`, line: null };
     case "steady":
-      if (h.cents <= 0) return { title: x.firstCommitted ? `Committed income starts in ${m(x.firstCommitted)}.` : "Nothing is committed yet.", line: null };
+      if (h.cents <= 0) return { title: x.firstCommitted ? `Committed income starts in ${m(x.firstCommitted)}.` : x.once ? "No monthly income is committed yet." : "Nothing is committed yet.", line: null };
       return { title: `${x.level ? "" : "At least "}${dollars(h.cents)} is committed every month.`, line: null };
   }
 }
@@ -262,18 +266,22 @@ export const TILE = {
 };
 export const ADD_PRICE = "Add a price";
 export const ADD_START = "Add a start month";
-export const uncountedWords = (n: number, button: string): string => `${n === 1 ? "1 proposal isn't" : `${group(n)} proposals aren't`} counted. ${button}.`;
+export const uncountedWords = (n: number, button: string): string => `${n === 1 ? "1 proposal isn't" : `${group(n)} proposals aren't`} counted yet. ${button}.`;
 export const leftOutWords = (n: number): string => `${many(n, "deal")} left out`;
 
 /* ---------- today's moves ---------- */
 
 const monthLast = (start: string, months: number) => monthOf(lastDayOf(`${start}-01`, months));
 export const MOVE = {
-  lastDay: { title: (name: string): string => `Is ${said(name)} staying?`, label: "Last day to opt out", yes: "Yes, staying", no: "They are leaving" },
-  optOut: (name: string, every: number | undefined, by: string, today: string): string => `${open(name)} can opt out of the next ${cycleWord(every)} until ${dayLong(by, today)}.`,
-  renew: (name: string, by: string, today: string): string => `Talk to ${said(name)} before ${dayLong(by, today)}.`,
+  optOut: (name: string, every: number | undefined, by: string, today: string): string => `${open(name)} can opt out of the next ${cycleWord(every)} until ${byDay(by, today)}.`,
+  /** Four or more of them in one month are one card: "24 clients can opt out in January.", "First on January 6". */
+  optOuts: (n: number, month: string, today: string): string => `${many(n, "client")} can opt out in ${monthWord(month, today)}.`,
+  firstOn: (day: string, today: string): string => (day === today ? "First one today" : `First on ${dayLong(day, today)}`),
+  /** On each line of that card: "Until January 6". */
+  until: (day: string, today: string): string => `Until ${byDay(day, today)}`,
+  renew: (name: string, by: string, today: string): string => (by === today ? `Talk to ${said(name)} today.` : `Talk to ${said(name)} before ${dayLong(by, today)}.`),
   /** Its terms end by themselves: there is nothing to opt out of, only a day to renew by. */
-  ends: (name: string, until: string, today: string): string => `Ask ${said(name)} to renew before ${dayLong(until, today)}.`,
+  ends: (name: string, until: string, today: string): string => (until === today ? `Ask ${said(name)} to renew today.` : `Ask ${said(name)} to renew before ${dayLong(until, today)}.`),
   committedTo: (day: string, today: string): string => `Committed to ${dayLong(day, today)}`,
   endsOn: (day: string, today: string): string => `Ends ${dayShort(day, today)}`,
   endedOn: (day: string, today: string): string => `Ended ${dayShort(day, today)}`,
@@ -290,12 +298,12 @@ export const MOVE = {
   notSigned: (month: string, today: string): string => `Not signed in ${monthWord(month, today)}`,
   notSignedYet: "Not signed yet",
   movedTimes: (n: number): string => (n === 1 ? "Moved once" : `Moved ${group(n)} times`),
-  /** Where a moved proposal runs now: "$12,000 a month now runs March to August." */
+  /** Where a moved proposal runs now, as Pipeline says it: "$12,000 a month, March to August.", "$15,000 once, in March." */
   runs: (cents: number, once: boolean, start: string, months: number | undefined, today: string): string => {
     const from = monthWord(start, today);
-    if (once) return `${dollars(cents)} now counts in ${from}.`;
-    if (!months) return `${dollars(cents)} a month now starts in ${from}.`;
-    return months === 1 ? `${dollars(cents)} now runs in ${from}.` : `${dollars(cents)} a month now runs ${from} to ${monthWord(monthLast(start, months), today)}.`;
+    if (once) return `${dollars(cents)} once, in ${from}.`;
+    if (!months) return `${dollars(cents)} a month, from ${from}.`;
+    return months === 1 ? `${dollars(cents)}, for ${from}.` : `${dollars(cents)} a month, ${from} to ${monthWord(monthLast(start, months), today)}.`;
   },
   real: (name: string): string => (name === LOCKED ? "Is this deal still real?" : `Is the ${said(name)} deal still real?`),
   outOf: (cents: number): string => `${dollars(cents)} is out of Best case until you answer.`,
@@ -338,7 +346,6 @@ export const CLIENT = {
   monthly: "Month to month",
   starts: (day: string, today: string): string => `Starts ${dayShort(day, today)}`,
   lastDay: (day: string, today: string): string => `Last day ${dayShort(day, today)}`,
-  left: (day: string, today: string): string => `Left ${dayShort(day, today)}`,
   ended: (day: string, today: string): string => `Ended ${dayShort(day, today)}`,
   project: (day: string, today: string): string => (day < today ? `Project ended ${dayShort(day, today)}` : `Project, ends ${dayShort(day, today)}`),
   noPay: "No pay added yet",
@@ -381,7 +388,10 @@ export const CLIENT = {
     aMonth: (n: number): string => `${num(n)} a month`,
   },
   none: "None",
-  earliest: "Earliest allowed",
+  /** Why a last day is ready to tap: they said so in time, they say so today, or it is the one on file. */
+  toldBy: (day: string, today: string): string => `They told you by ${dayLong(day, today)}`,
+  toldToday: "They tell you today",
+  onFile: "On file now",
   paused: (from: string, to: string | null, today: string): string => (to ? `On pause ${span(from, to, today)}` : `On pause from ${monthWord(from, today)}`),
   pausedValue: (from: string, to: string | null, today: string): string => (to ? (from === to ? monthWord(from, today) : `${monthWord(from, today)} to ${monthWord(to, today)}`) : `From ${monthWord(from, today)}`),
 };
@@ -664,7 +674,7 @@ export const SAY = {
   hadAll: "They are all on your list already.",
   removed: (name: string): string => `${open(name)} is off your list.`,
   dropped: "Agreement removed.",
-  leaving: (name: string, day: string, today: string): string => `${apostrophe(open(name))} last day is ${dayLong(day, today)}.`,
+  leaving: (name: string, day: string, today: string): string => `${apostrophe(open(name))} last day ${day < today ? "was" : "is"} ${dayLong(day, today)}.`,
   staying: (name: string): string => `${open(name)} is staying.`,
   ended: (name: string, day: string, today: string): string => `${open(name)} ended ${dayLong(day, today)}.`,
   renewed: (name: string, to: string | null, today: string): string => (to ? `${open(name)} is locked in to ${dayLong(to, today)}.` : `${open(name)} is month to month.`),
