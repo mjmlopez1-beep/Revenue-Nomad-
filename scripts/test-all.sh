@@ -164,6 +164,8 @@ run zzconn-heavy npx tsx scripts/test-zzconn.mts heavy
 run zzconn-trial npx tsx scripts/test-zzconn.mts trial
 run zzconn-load npx tsx scripts/test-zzconn.mts load
 run zzconn-cmp npx tsx scripts/test-zzconn.mts cmp
+run zzconn-new-pro env ZZ_ONLY=new npx tsx scripts/test-zzconn.mts pro
+run zzconn-new-heavy env ZZ_ONLY=new npx tsx scripts/test-zzconn.mts heavy
 # The owner feedback trace (docs/feedback-trace.md): every Dec 3 and Dec 4 beta item's named check is still in its named file.
 run trace npx tsx scripts/test-trace.mts
 serve server node scripts/test-server.mjs

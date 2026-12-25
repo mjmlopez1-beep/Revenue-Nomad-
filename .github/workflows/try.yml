@@ -34,7 +34,7 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       # Three suites side by side, as in ci.yml.
-      LANES: "3"
+      LANES: "1"
       RN_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     # The same database as in ci.yml: made-up data only, and the password is CI's own.
     services:
