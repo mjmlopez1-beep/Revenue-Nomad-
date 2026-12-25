@@ -210,6 +210,9 @@ const untidy = (phone: boolean): string[] => {
 
 let taps = 0;
 /** Every tap made on the screen is made here too, by the code the server runs: the page it comes to is what the screen must say. */
+/** Every card there is: those on Money, and those behind "See them". */
+const cardsNow = (x: MoneyPage) => [...x.moves, ...(x.more?.moves ?? [])];
+
 class Twin {
   constructor(public s: MoneySource) {}
   get page(): MoneyPage {
@@ -296,7 +299,7 @@ class Walk {
     // A sheet that is still sliding in is measured once it is there.
     await this.p.evaluate(() => Promise.race([Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 1200))]));
     const bad = await this.p.evaluate(untidy, this.ph);
-    const seen: string[] = await this.p.evaluate(() => [...document.querySelectorAll(".mo *")].filter((e) => !e.closest(".m-logo, .cf")).map((e) => [...e.classList]).filter((l) => l.every((c) => c.startsWith("mo-") || !c.includes("-"))).flat());
+    const seen: string[] = await this.p.evaluate(() => [...document.querySelectorAll(".mo *")].filter((e) => !e.closest(".m-logo, .cf, .cf-picked")).map((e) => [...e.classList]).filter((l) => l.every((c) => c.startsWith("mo-") || !c.includes("-"))).flat());
     for (const c of seen) if (!c.includes("-")) worn.add(c);
     this.check(`${where}: fits, reads and taps as it should`, !bad.length, bad);
   }
@@ -735,12 +738,15 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.title("Your note is ready to send.");
         const note = await t.p.getByLabel("Message").inputValue();
         t.check("the note asks for that price, in words the member can change", note.includes("$9,350") && !/undefined|\{|\[|\u2014/.test(note), note);
-        t.check("...and nothing was sent or saved", (await t.one(".mo-foot")).length > 0);
-        await t.saved("a renewal note");
+        t.check("...and nothing was sent", (await t.one(".mo-foot")).length > 0);
         await t.tidy("the note");
         await t.back("Your choices");
         await t.back();
-        await t.home("Money, as it was");
+        // Its card has done its work: the next one comes when the next day to act on does.
+        const plain = t.twin.page;
+        t.twin = new Twin(t.app.source(t.key));
+        t.check("a written note puts its card away, and no number changes", same(t.twin.page.sum, plain.sum) && plain.moves.some((m) => m.kind === "renew") && !cardsNow(t.twin.page).some((m) => m.kind === "renew"), cardsNow(t.twin.page).map((m) => m.title));
+        await t.home("Money after a note");
         // After a project: a retainer to offer, at a price that is typed.
         await t.tap("Draft retainer");
         await t.type("What will the retainer cost each month?", "6000");
@@ -994,8 +1000,11 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         const x = t.twin.page;
         await t.open();
         await t.home("40 clients");
-        const card = [...x.moves, ...(x.more?.moves ?? [])].find((m) => m.kind === "opt-outs")!;
-        t.check("those who can opt out in one month share one card", !!card && x.moves.filter((m) => m.kind === "opt-out").length < 4, x.moves.map((m) => m.title));
+        const card = cardsNow(x).find((m) => m.kind === "opt-outs")!;
+        t.check("those who can opt out in one month share one card", !!card && cardsNow(x).filter((m) => m.kind === "opt-out").length < 4, cardsNow(x).map((m) => m.title));
+        // The contracts that end come first (three places): with many of them this card is one tap further.
+        const near = await t.p.locator('[data-move="opt-outs"] .mo-acts button').count();
+        if (!near) await t.p.locator(".mo-quiet", { hasText: x.more!.words }).locator("button").click();
         await t.p.locator('[data-move="opt-outs"] .mo-acts button').first().click();
         t.check("a plain list, one line each", (await t.title(card.title)) && (await t.words(t.ph ? ".mo-cl" : ".mo-table tbody tr")).length === Math.min(card.clients!.length, 30), await t.one(".mo h1"));
         if (t.ph) t.check("...the soonest day first, with what they pay", same((await t.words(".mo-cl .n small")).slice(0, 3), card.clients!.slice(0, 3).map((c) => c.until)), await t.words(".mo-cl .n small"));
@@ -1003,7 +1012,8 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.p.locator(t.ph ? ".mo-cl" : ".mo-table .who").first().click();
         await t.p.waitForSelector(".mo-who");
         await t.back("Opt-outs");
-        await t.back();
+        await t.back(near ? undefined : "Moves");
+        if (!near) await t.back();
         await t.home("back on Money");
         if (x.more) {
           await t.p.locator(".mo-quiet", { hasText: x.more.words }).locator("button").click();
