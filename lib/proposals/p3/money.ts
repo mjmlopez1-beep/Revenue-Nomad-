@@ -667,14 +667,14 @@ function sidesOf(turns: Turn[], me: string | undefined): Map<string, Side> {
 const SENTENCE = 2000;
 const PRICES = 300;
 const CADENCE: [RegExp, SaidCadence][] = [
-  [/^\W{0,4}(?:dollars?|bucks|usd)?\s{0,4}(?:(?:a|per|each|every|the)\s+(?:month|mo)\b|\/\s?mo(?:nth)?\b|monthly\b|p\.?m\.?(?=\W|$)(?!\s+on\b))/, "monthly"],
-  [/^\W{0,4}(?:dollars?|bucks|usd)?\s{0,4}(?:(?:a|per|each|every)\s+quarter\b|\/\s?q(?:uarter|tr)?\b|quarterly\b)/, "quarterly"],
-  [/^\W{0,4}(?:dollars?|bucks|usd)?\s{0,4}(?:(?:a|per|each|every)\s+year\b|\/\s?(?:yr|year)\b|annually\b|yearly\b|per annum\b)/, "annually"],
-  [/^\W{0,4}(?:dollars?|bucks|usd)?\s{0,4}(?:(?:an|per|each|every)\s+hour\b|\/\s?h(?:ou)?r\b|hourly\b)/, "hourly"],
-  [/^\W{0,4}(?:dollars?|bucks|usd)?\s{0,4}(?:(?:a|per|each|every)\s+day\b|\/\s?day\b|daily\b)/, "daily"],
-  [/^\W{0,4}(?:dollars?|bucks|usd)?\s{0,4}(?:(?:a|per|each|every)\s+week\b|\/\s?w(?:ee)?k\b|weekly\b)/, "weekly"],
+  [/^\W{0,4}(?:dollars?|bucks|usd|eur|gbp|cad|aud|nzd|chf|euros?|pounds?(?: sterling)?|sterling|quid|canadian(?: dollars)?|australian(?: dollars)?|yen|rupees?|francs?)?\s{0,4}(?:(?:a|per|each|every|the)\s+(?:month|mo)\b|\/\s?mo(?:nth)?\b|monthly\b|p\.?m\.?(?=\W|$)(?!\s+on\b))/, "monthly"],
+  [/^\W{0,4}(?:dollars?|bucks|usd|eur|gbp|cad|aud|nzd|chf|euros?|pounds?(?: sterling)?|sterling|quid|canadian(?: dollars)?|australian(?: dollars)?|yen|rupees?|francs?)?\s{0,4}(?:(?:a|per|each|every)\s+quarter\b|\/\s?q(?:uarter|tr)?\b|quarterly\b)/, "quarterly"],
+  [/^\W{0,4}(?:dollars?|bucks|usd|eur|gbp|cad|aud|nzd|chf|euros?|pounds?(?: sterling)?|sterling|quid|canadian(?: dollars)?|australian(?: dollars)?|yen|rupees?|francs?)?\s{0,4}(?:(?:a|per|each|every)\s+year\b|\/\s?(?:yr|year)\b|annually\b|yearly\b|per annum\b)/, "annually"],
+  [/^\W{0,4}(?:dollars?|bucks|usd|eur|gbp|cad|aud|nzd|chf|euros?|pounds?(?: sterling)?|sterling|quid|canadian(?: dollars)?|australian(?: dollars)?|yen|rupees?|francs?)?\s{0,4}(?:(?:an|per|each|every)\s+hour\b|\/\s?h(?:ou)?r\b|hourly\b)/, "hourly"],
+  [/^\W{0,4}(?:dollars?|bucks|usd|eur|gbp|cad|aud|nzd|chf|euros?|pounds?(?: sterling)?|sterling|quid|canadian(?: dollars)?|australian(?: dollars)?|yen|rupees?|francs?)?\s{0,4}(?:(?:a|per|each|every)\s+day\b|\/\s?day\b|daily\b)/, "daily"],
+  [/^\W{0,4}(?:dollars?|bucks|usd|eur|gbp|cad|aud|nzd|chf|euros?|pounds?(?: sterling)?|sterling|quid|canadian(?: dollars)?|australian(?: dollars)?|yen|rupees?|francs?)?\s{0,4}(?:(?:a|per|each|every)\s+week\b|\/\s?w(?:ee)?k\b|weekly\b)/, "weekly"],
 ];
-const HOW_OFTEN = String.raw`(?:\W{0,3}(?:dollars?|bucks|usd)?\s{0,3}(?:(?:a|per|each|every) (?:month|quarter|year)|monthly|quarterly|annually|\/\s?mo(?:nth)?)\b)?`;
+const HOW_OFTEN = String.raw`(?:\W{0,3}(?:dollars?|bucks|usd|eur|gbp|cad|aud|nzd|chf|euros?|pounds?(?: sterling)?|sterling|quid|canadian(?: dollars)?|australian(?: dollars)?|yen|rupees?|francs?)?\s{0,3}(?:(?:a|per|each|every) (?:month|quarter|year)|monthly|quarterly|annually|\/\s?mo(?:nth)?)\b)?`;
 /** Words that make the talk about money. */
 const FEE = /\b(?:fees?|retainers?|pric(?:e|es|ed|ing)|rates?|costs?|charg(?:e|es|ing|ed)|budget(?:ed)?|invoices?|bill(?:ed|ing)?|quot(?:e|ed|ing)|pay(?:ing|s)?|paid|dollars?|bucks|cash|investment|money|afford|how much|spend(?:ing)?|expensive|cheaper|ballpark|commercials?|numbers?|come in at|come down|deposit|discount)\b/;
 /** What the client makes or wants is never a fee. */
