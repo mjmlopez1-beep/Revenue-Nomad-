@@ -25,7 +25,7 @@ export interface WelcomePick {
 }
 
 export const WELCOME_HEADLINE = "Your first daily pick";
-export const WELCOME_FOOTER = "You get these every morning. Change that in Merlin's Settings.";
+export const WELCOME_FOOTER = "Your picks arrive here each morning. Change them in Merlin's Settings.";
 
 const capFirst = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
 const sentence = (v: string) => {
