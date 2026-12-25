@@ -4,7 +4,7 @@
 .ui3 .w3 .wn-line li::before { content: ""; position: absolute; left: 9px; top: 22px; bottom: -14px; width: 2px; background: var(--m-line-2); }
 .ui3 .w3 .wn-line li:last-child::before { display: none; }
 .ui3 .w3 .wn-line li::after { content: ""; position: absolute; left: 3px; top: 12px; width: 14px; height: 14px; border-radius: 50%; background: var(--m-forest-3); }
-.ui3 .w3 .wn-line li.new::after { left: 1px; top: 10px; background: var(--m-lime, #c9f26b); border: 2px solid var(--m-forest-3); }
+.ui3 .w3 .wn-line li.new::after { left: 1px; top: 10px; background: var(--m-action); border: 2px solid var(--m-forest-3); }
 .ui3 .w3 .wn-line button { display: block; width: 100%; min-height: 56px; padding: 8px 0 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .ui3 .w3 .wn-line time, .ui3 .w3 .wn-line small { display: block; font-size: var(--m-fs-14); color: var(--m-muted); overflow-wrap: anywhere; }
 .ui3 .w3 .wn-line b { display: block; margin: 2px 0; font-size: var(--m-fs-16); overflow-wrap: anywhere; }

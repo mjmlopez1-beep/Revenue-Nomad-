@@ -231,7 +231,7 @@ function WinSheet({ win, known, at, onClose, onDone }: { win?: WinView; known: W
           </div>
         </div>
         {err ? (
-          <p className="w-err" role="alert">
+          <p className="jri-err" role="alert">
             {err}
           </p>
         ) : null}
