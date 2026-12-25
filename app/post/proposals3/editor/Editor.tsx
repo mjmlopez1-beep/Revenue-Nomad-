@@ -167,7 +167,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
       <LookSoon v={v} setV={setV} />
       <header className="pe-top">
         <button type="button" className="pe-icon" aria-label="Back to Proposals" onClick={onBack}><Ic n="back" s={20} /></button>
-        <label className="pe-name"><input aria-label="Page title" key={v.proposal.title} defaultValue={v.proposal.title} disabled={locked} onBlur={(e) => e.target.value.trim() && e.target.value !== v.proposal.title && void patch({ title: e.target.value })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} /><Ic n="pencil" s={14} /></label>
+        <label className="pe-pagename"><input aria-label="Page title" key={v.proposal.title} defaultValue={v.proposal.title} disabled={locked} onBlur={(e) => e.target.value.trim() && e.target.value !== v.proposal.title && void patch({ title: e.target.value })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} /><Ic n="pencil" s={14} /></label>
         <span className="pe-top-r">
           {busy ? <span className="pe-busy" aria-live="polite">{busy}…</span> : null}
           {/* The page's value: the server's money result (View3.value). Never added up in the app. */}
@@ -176,7 +176,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
           <button type="button" className={`pe-icon${preview ? " on" : ""}`} aria-pressed={preview} aria-label="Preview as the client" title="Preview as the client (never counted as a view)" onClick={() => setPreview(!preview)}><Ic n="eye" s={19} /></button>
           {!locked && v.ready.length ? <button type="button" className={`pe-count${hard.length ? "" : " clear"}`} aria-expanded={readyOpen} aria-label={hard.length ? `Ready check: ${hard.length} to settle` : "Ready check: clear"} title="Ready check" onClick={() => (setReadyOpen(!readyOpen), setMore(false))}>{hard.length || <Ic n="check" s={14} />}</button> : null}
           {shared ? <button type="button" className={`pe-icon${activity ? " on" : ""}`} aria-pressed={activity} aria-label="Activity" title="Activity: what the client did on the page" onClick={() => (setActivity(!activity), setDetails(false), setShare(false))}><Ic n="pulse" s={19} /></button> : null}
-          <button type="button" className="pe-share" aria-expanded={share} onClick={() => setShare(!share)}>Share</button>
+          <button type="button" className="pe-sharebtn" aria-expanded={share} onClick={() => setShare(!share)}>Share</button>
           <button type="button" className="pe-icon" aria-label="Page options" aria-expanded={more} onClick={() => (setMore(!more), setReadyOpen(false))}><Ic n="vdots" s={20} /></button>
         </span>
         {readyOpen ? (

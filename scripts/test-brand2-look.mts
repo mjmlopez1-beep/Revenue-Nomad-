@@ -21,7 +21,7 @@
  * 10. A hundred taps drawn at random: what the member said stays, and each brand keeps its own changes.
  * 11. The panel drawn in every state: its words, its buttons, and the page's style sheet.
  */
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Module, { register } from "node:module";
@@ -622,6 +622,12 @@ part("11. The panel, drawn");
   check("  and only on the ground it was proven on", !both.length, both);
   check("  no word is faded", !rules.some(([, b]) => /opacity:\s*0?\.\d/.test(b)));
   check("the panel's letters come in the app's own sizes only", !/font-size:\s*\d/.test(pcss.replace(/var\([^)]*\)/g, "")), pcss.match(/font-size:\s*\d[^;]*/g));
+  // Two screens once shared a class name: the Refer sheet's rule pushed "Share" to the top edge of the editor's button.
+  const bar = /<header className="pe-top">[\s\S]*?<\/header>/.exec(src("app/post/proposals3/editor/Editor.tsx"))?.[0] ?? "";
+  const names = [...new Set(bar.match(/\bpe-[a-z-]*[a-z]\b/g) ?? [])];
+  const sheets = readdirSync(path.join(root, "app"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".css") && !/^(post\/proposals3|sign)\//.test(f));
+  const clash = sheets.flatMap((f) => { const has = new Set(src(`app/${f}`).replace(/\/\*[\s\S]*?\*\//g, "").match(/\.pe-[\w-]+/g)); return names.filter((c) => has.has(`.${c}`)).map((c) => `${c} in ${f}`); });
+  check(`the editor's top bar: none of its ${names.length} class names is another screen's too`, names.length > 8 && names.includes("pe-sharebtn") && sheets.length > 100 && !clash.length, clash);
   const app = readFileSync("app/post/ui3/skin.css", "utf8");
   const tok = (k: string) => new RegExp(`--m-${k}:\\s*(#[0-9a-f]{6})`).exec(app)?.[1] ?? "none";
   const own = [["ink", "panel"], ["ink", "bg-2"], ["ink", "forest-wash"], ["muted", "panel"], ["muted", "bg-2"], ["gold-ink", "gold-wash"], ["danger", "gold-wash"], ["danger", "panel"], ["danger", "bg-2"]].map(([w, g]) => ({ w, g, con: con(tok(w), tok(g)) }));

@@ -352,6 +352,23 @@ async function named(pg: any, load: (p: string) => Promise<void>, tokens: { tria
     await pg.keyboard.press("Escape");
     await pg.waitForTimeout(500);
     check(`The proposal editor, opened ${how}: Escape with no menu open stays in the editor`, await inEditor());
+    // A phone's top bar: Share was cut off and the page's menu stood off the edge of the screen.
+    await pg.setViewportSize({ width: 390, height: 844 });
+    await pg.waitForTimeout(250);
+    const bar = (await pg.evaluate(`(() => {
+      const box = (e) => e.getBoundingClientRect();
+      const list = [...document.querySelectorAll(".pe-top button")].filter((e) => box(e).width > 0 && !e.closest(".pe-topmenu"));
+      const off = list.filter((e) => box(e).left < 0 || box(e).right > innerWidth).map((e) => e.getAttribute("aria-label") || e.textContent);
+      const share = list.find((e) => e.textContent === "Share");
+      const r = document.createRange();
+      if (share) r.selectNodeContents(share);
+      const [t, q] = [r.getBoundingClientRect(), share ? box(share) : null];
+      const middle = !!q && t.left >= q.left && t.right <= q.right && Math.abs(t.top - q.top - (q.bottom - t.bottom)) <= 1.5;
+      return { n: list.length, off, middle };
+    })()`)) as { n: number; off: string[]; middle: boolean };
+    check(`The proposal editor, opened ${how}: on a phone every button of its top bar is on the screen, and "Share" is whole and in the middle`, bar.n >= 4 && !bar.off.length && bar.middle, bar);
+    await pg.setViewportSize({ width: 1350, height: 896 });
+    await pg.waitForTimeout(250);
     const more = pg.locator('.pe-full button[aria-label^="More for"], .pe-full button[aria-label="Page options"]').first();
     if (await more.count()) {
       await more.click({ timeout: 2000 }).catch(() => {});
