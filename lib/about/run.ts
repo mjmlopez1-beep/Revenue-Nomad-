@@ -441,7 +441,8 @@ export async function maybeAbout(o: { nowMs?: number; run?: RunOpts } = {}): Pro
 export async function readClientsNow(companyIds: readonly string[]): Promise<void> {
   if (!aboutEnabled() || !companyIds.length) return;
   try {
-    if (flight.__merlinAboutFlight) await flight.__merlinAboutFlight;
+    // Asked again after each: two members' clients may wait for the same run, and one goes first.
+    while (flight.__merlinAboutFlight) await flight.__merlinAboutFlight;
     await runAbout({ companyIds: companyIds.slice(0, 10), concurrency: 2 });
   } catch (e) {
     console.error("about: reading a new member's clients failed", e);

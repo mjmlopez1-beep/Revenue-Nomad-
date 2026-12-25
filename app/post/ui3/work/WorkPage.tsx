@@ -2,6 +2,7 @@
 
 /** The new design's Work and Community pages, by key (pages.ts). Each loads on its own, only while the new design is on. */
 import dynamic from "next/dynamic";
+import onDemand from "../../onDemand";
 import type { Ui3WorkKey } from "./pages";
 import type { BoneShape } from "../../bones";
 import { Loading } from "../../states";
@@ -16,14 +17,14 @@ const waitOf = (title: string, shape: BoneShape = "list") => {
   return W;
 };
 const PAGES: Partial<Record<Ui3WorkKey, React.ComponentType>> = {
-  "w:proposals": dynamic(() => import("./proposals/ProposalsPage").then((m) => m.Ui3Proposals), { ssr: false, loading: waitOf("Proposals") }),
-  "w:contracts": dynamic(() => import("./contracts/ContractsPage").then((m) => m.Ui3Contracts), { ssr: false, loading: waitOf("Contracts") }),
-  "w:pipeline": dynamic(() => import("./pipeline/PipelinePage").then((m) => m.Ui3Pipeline), { ssr: false, loading: waitOf("Pipeline", "board") }),
-  "w:workflows": dynamic(() => import("./workflows/WorkflowsPage").then((m) => m.Ui3Workflows), { ssr: false, loading: waitOf("Workflows") }),
-  "w:evidence": dynamic(() => import("./evidence/EvidencePage").then((m) => m.Ui3Evidence), { ssr: false, loading: waitOf("Evidence Bank") }),
+  "w:proposals": onDemand((loading) => dynamic(() => import("./proposals/ProposalsPage").then((m) => m.Ui3Proposals), { ssr: false, loading }), { wait: waitOf("Proposals") }),
+  "w:contracts": onDemand((loading) => dynamic(() => import("./contracts/ContractsPage").then((m) => m.Ui3Contracts), { ssr: false, loading }), { wait: waitOf("Contracts") }),
+  "w:pipeline": onDemand((loading) => dynamic(() => import("./pipeline/PipelinePage").then((m) => m.Ui3Pipeline), { ssr: false, loading }), { wait: waitOf("Pipeline", "board") }),
+  "w:workflows": onDemand((loading) => dynamic(() => import("./workflows/WorkflowsPage").then((m) => m.Ui3Workflows), { ssr: false, loading }), { wait: waitOf("Workflows") }),
+  "w:evidence": onDemand((loading) => dynamic(() => import("./evidence/EvidencePage").then((m) => m.Ui3Evidence), { ssr: false, loading }), { wait: waitOf("Evidence Bank") }),
 };
-const Community = dynamic(() => import("./community/CommunityPage").then((m) => m.Ui3Community), { ssr: false, loading: waitOf("Fractionals") });
-const Messages = dynamic(() => import("./community/MessagesTab").then((m) => m.MessagesTab), { ssr: false, loading: waitOf("Messages") });
+const Community = onDemand((loading) => dynamic(() => import("./community/CommunityPage").then((m) => m.Ui3Community), { ssr: false, loading }), { wait: waitOf("Fractionals") });
+const Messages = onDemand((loading) => dynamic(() => import("./community/MessagesTab").then((m) => m.MessagesTab), { ssr: false, loading }), { wait: waitOf("Messages") });
 
 export function WorkPage({ k }: { k: Ui3WorkKey }) {
   if (k === "w:messages") return <Messages />;
