@@ -732,8 +732,9 @@ export function typedDollars(raw: string, was = ""): string {
     while (a < t.length && t[a] === was[a]) a++;
     let z = 0;
     while (z < t.length - a && z < was.length - a && t[t.length - 1 - z] === was[was.length - 1 - z]) z++;
-    // Only digits came or went, in a number whose commas were in their places.
-    if (!GROUPED.test(was) || !/^\d*$/.test(t.slice(a, t.length - z))) return t;
+    // Only digits came, or only digits went, in a number whose commas were in their places. "9,5" put in place of "9,000" is the member's own.
+    const [came, went] = [t.slice(a, t.length - z), was.slice(a, was.length - z)];
+    if (!GROUPED.test(was) || !/^\d*$/.test(came) || (came && went)) return t;
   }
   return `${m[1].replace(/,/g, "").replace(/\B(?=(?:\d{3})+$)/g, ",")}${m[2] ?? ""}${m[3]}`;
 }

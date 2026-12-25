@@ -13,7 +13,8 @@ import type { PipelineRec } from "@/lib/pipeline";
 import { CHANGED, dollarsIn, monthWords, monthlyValue, wonSeatFields } from "@/lib/pipeline";
 import { useToast } from "../ui/shared";
 import { Sheet, useUi } from "./ui";
-import { dealNow, loadPipeline, pipelineAct } from "./pipelineStore";
+import { dollarsFor } from "@/lib/priceTyped";
+import { dealNow, loadPipeline, pipelineAct, usePipeline } from "./pipelineStore";
 import { ClientPicks } from "./ClientPicks";
 import "./pipeline.css";
 
@@ -38,7 +39,10 @@ export function WonSheet({ rec, onClose, shuts }: { rec: PipelineRec; onClose: (
   const [saved, setSaved] = useState(!!w);
   // As the server reads it: "9.5k" is $9,500 here too.
   const num = dollarsIn;
-  const value = rate && !once ? monthlyValue({ pricing, rate: num(rate) || 0, hours: hours ? num(hours) : null }) : 0;
+  // With the new Pipeline on, a price is read as Money reads it.
+  const shared = !!usePipeline(false).view?.pipe2 || !!shuts;
+  const pay = shared ? dollarsFor(rate, once ? "once" : pricing === "hourly" ? "hour" : "month") : num(rate);
+  const value = rate && !once ? monthlyValue({ pricing, rate: pay || 0, hours: hours ? num(hours) : null }) : 0;
   const save = async () => {
     if (busy) return false;
     setBusy(true);
@@ -55,7 +59,7 @@ export function WonSheet({ rec, onClose, shuts }: { rec: PipelineRec; onClose: (
   };
   const addSeat = async () => {
     if (rate && !(await save())) return;
-    const fields = wonSeatFields({ pricing: once ? "monthly" : pricing, rate: num(rate) || 0, hours: hours && !once ? num(hours) : null, start: start || null, ...(once ? { project: true as const } : {}) }, ui.me.function ?? null, Date.now());
+    const fields = wonSeatFields({ pricing: once ? "monthly" : pricing, rate: pay || 0, hours: hours && !once ? num(hours) : null, start: start || null, ...(once ? { project: true as const } : {}) }, ui.me.function ?? null, Date.now());
     if (!rate) (delete fields.rate, delete fields.pricing);
     onClose();
     ui.openAdd({ companyId: rec.company, mine: true, seat: fields, won: rec.id });

@@ -13,7 +13,7 @@ let bad = 0, n = 0;
 const eq = (what: string, got: unknown, want: unknown) => { n++; if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log("BAD", what, JSON.stringify(got), "want", JSON.stringify(want)); } };
 const month = (s: unknown) => { const r = M.centsOf(s); return typeof r === "string" ? r : ((c) => (c === null ? "ask" : c / 100))(M.forMonths(r, 1)); };
 const A: [unknown, unknown][] = [
-  ["$8,500", 8500], ["8.5k", 8500], [8500, 8500], ["8,500.50", 8500.5], ["8.500,50", 8500.5], ["8 500", 8500], ["8.500k", 8500], [".5k", 500], ["$.75", 0.75], ["85 hundred", 8500], ["8 and a half k", 8500], ["5 thousand", 5000], ["10 grand", 10000],
+  ["$8,500", 8500], ["8.5k", 8500], [8500, 8500], ["8,500.50", 8500.5], ["8.500,50", 8500.5], ["9,5", "comma"], ["$9,50 a month", "comma"], ["9,00", "comma"], ["9,0000", "comma"], ["1,234,5", "comma"], ["9,5k", 9500], ["9,5 k a month", 9500], ["9.500", 9500], ["9,500", 9500], ["9.5", 9.5], ["9k pcm", 9000], ["9k p.m.", 9000], ["9000/m", 9000], ["8 500", 8500], ["8.500k", 8500], [".5k", 500], ["$.75", 0.75], ["85 hundred", 8500], ["8 and a half k", 8500], ["5 thousand", 5000], ["10 grand", 10000],
   ["$120,000 per yr", 10000], ["$120,000 a yr", 10000], ["$120,000 p.a.", 10000], ["$120,000 pa", 10000], ["$120,000 every year", 10000], ["$120,000 annualized", 10000], ["$120,000 ARR", 10000], ["$120,000/annum", 10000], ["$120,000 per annum", 10000], ["$120,000 yr", 10000], ["$120,000 for the year", 10000], ["$120k/yr", 10000], ["$120,000 a year", 10000], ["yearly $120,000", 10000], ["annual fee $120,000", 10000], ["120000y", 10000], ["$120,000 a year, paid monthly", 10000], ["$120,000 for 1 year", 10000],
   ["$25,500 every quarter", 8500], ["$25,500 per qtr", 8500], ["$25,500/qtr", 8500], ["$25,500 a quarter", 8500], ["quarterly $25,500", 8500], ["$25,500 every 3 months", 8500], ["$25,500 every three months", 8500], ["$51,000 every 6 months", 8500], ["$51,000 half-yearly", 8500], ["$51,000 twice a year", 8500], ["$51,000 semi-annually", 8500],
   ["$2,000 every week", 8666.67], ["$2,000 per wk", 8666.67], ["$2,000 a wk", 8666.67], ["$2,000 a week", 8666.67], ["$2,000/w", 8666.67], ["2k weekly", 8666.67], ["$2,000 pw", 8666.67],
@@ -34,6 +34,7 @@ eq("p2", P("$15,000 per project", "project"), [15000, false]);
 eq("p3", P("$15,000 a month", "project"), "Type what the whole project pays, like $15,000.");
 eq("p4", P("$250 per hr", "hourly"), [250, false]);
 eq("p5", P("$2,000 a day", "hourly"), "Type what an hour costs, like $250.");
+eq("9,5 says what to type", [P("9,5", "retainer"), P("9,5", "hourly"), P("9,5", "project")], Array(3).fill("Type the amount in full, like $9,500."));
 eq("p6", P("$2,000 a day", "retainer"), "Type what Norwood Dental pays a month, like $8,500.");
 eq("p7", P("$2,000 a day", "retainer", 3), "Type what Norwood Dental pays a quarter, like $25,500.");
 eq("p8", P("$102,000 per yr", "retainer", 3), [25500, true]);
