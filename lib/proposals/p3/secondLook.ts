@@ -15,7 +15,6 @@ import { budgetOf, chargeIn, monthOf, recToChange, type ReadRun } from "../aiUsa
 import type { Answered, Applied, FileRead } from "../reader/second";
 import type { TemplateRead } from "../reader/template";
 import type { Unit } from "../reader/units";
-import { readingOf } from "./secondAsk";
 import { readSecond } from "./secondRead";
 import { AGREE_READ, agreedToRead, readLeft, readsOf, secondOn } from "./secondReads";
 
@@ -81,7 +80,10 @@ export async function secondLook(token: string | null, file: FileRead, rules: Te
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me || !open(s, me.id, nowMs)) return alone;
-  const { units, asked } = readingOf(file, rules);
+  // Its lines are numbered in the file process too (lib/apart). Stopped there: the rules' own template is the one to show.
+  const sent = await aside("readingOf", [file, rules], { late: () => new Error("took too long"), who: me.id }).catch(() => null);
+  if (!sent) return alone;
+  const { units, asked } = sent;
   // Nobody is asked about a reading that can't be had.
   if (!asked.length) return alone;
   if (!agreedToRead(s, me.id) && say !== "yes") return { ...alone, agree: AGREE_READ };

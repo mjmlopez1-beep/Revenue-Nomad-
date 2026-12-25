@@ -17,6 +17,7 @@ import { aside, FILE_MS, filePid, FILES_WAITING_MOST } from "../lib/apart/files"
 import { firstRead, secondRead } from "../lib/moneySow/open";
 import { AppProblem } from "../lib/moneySow/words";
 import { amountsIn } from "../lib/moneySow/values";
+import { readingOf } from "../lib/proposals/p3/secondAsk";
 import { Locked, NotRead, readDoc } from "../lib/proposals/reader";
 import { SAMPLES, wordOf, zipOf } from "./sow-samples.mts";
 
@@ -88,6 +89,15 @@ async function main() {
   }
   const odd = await aside("readClients", [{ clients: [], who: "someone else" }, by], no).then(() => null, (e: Error) => e);
   check("  and what can't be used is said back in the same words", odd instanceof AppProblem && /Nothing was saved\.$/.test(odd.message), String(odd));
+
+  // A won proposal's lines are numbered for the closer reader there as well (lib/proposals/p3/secondLook.ts).
+  for (const [what, name, buf] of FILES.filter(([w]) => /million|dots|one word/.test(w))) {
+    const doc = await aside("readDoc", [name, buf], no);
+    const rules = { old: ["Norwood Dental"] } as Parameters<typeof readingOf>[1];
+    const r = await still(() => aside("readingOf", [{ doc }, rules], no));
+    check(`${what}, as a won proposal: its lines are numbered off the server's thread`, r.got.units.length > 0 && r.stood < 1_000, [r.got.units.length, r.stood]);
+    check("  and come out the same", JSON.stringify(r.got) === JSON.stringify(readingOf({ doc }, rules)));
+  }
 
   console.log("2. The process");
   {
