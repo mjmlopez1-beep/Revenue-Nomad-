@@ -58,7 +58,7 @@ import type { RadarKind } from "./types";
 import type { FundingCompany, FundingEvent } from "./sources/funding";
 import { raiseSignals } from "../funding/types";
 import {
-  GAP_FUNCTIONS, GAP_MIN_BAND, GAP_MIN_SHARE, GAP_STAGES, GAP_STARTS, HEADCOUNT_PRIORS, REHIRE_MONTHS, SIZE_BANDS, TENURE_MARKS, TENURE_UNTIL, countTransitions, dayInMonthMs, isStage, monthIndex, monthSpan, propensity, windowOpensMs,
+  GAP_FUNCTIONS, GAP_MIN_BAND, GAP_MIN_SHARE, GAP_STAGES, GAP_STARTS, HEADCOUNT_PRIORS, REHIRE_MONTHS, SIZE_BANDS, TENURE_MARKS, TENURE_UNTIL, countTransitions, countTransitionsSteps, dayInMonthMs, isStage, monthIndex, monthSpan, propensity, windowOpensMs,
   type SeatPoint, type TransitionCounts,
 } from "./predict";
 import { fnKnow, leaderDepartureOk, teamReadAt } from "../leaders/types";
@@ -789,6 +789,9 @@ export function observedTransitions(seed: Seed, s: State): TransitionCounts {
   else countsMemo.set(s, out);
   return out;
 }
+function* transitionSteps(seed: Seed, s: State): Generator<void, TransitionCounts> {
+  return yield* countTransitionsSteps(yield* seatPointsSteps(seed, s));
+}
 /** observedTransitions with its pass over every seat in steps (lib/radar/steps.ts). `fresh`: never the counts from before. */
 export async function observedTransitionsSliced(seed: Seed, s: State, fresh = false): Promise<TransitionCounts> {
   s = stateUnder(s);
@@ -796,10 +799,9 @@ export async function observedTransitionsSliced(seed: Seed, s: State, fresh = fa
   if (last && last.s !== s && last.seed === seed && !countsMemo.has(s) && isCommittedState(s) && ownPartsSame(last.s, s)) await sameReady(seed, last.s, s);
   const c = countsMemo.get(s) ?? (fresh ? countsSame(seed, s) : countsBefore(seed, s));
   if (c) return c;
-  const points = await runSliced(seatPointsSteps(seed, s), "transitions");
+  const out = await runSliced(transitionSteps(seed, s), "transitions");
   const had = countsMemo.get(s);
   if (had) return had;
-  const out = countTransitions(points);
   if (isCommittedState(s)) keepCounts(seed, s, out);
   else countsMemo.set(s, out);
   return out;

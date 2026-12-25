@@ -409,7 +409,15 @@ export function* contactsSteps(seed: Seed, s: State, m: Member, nowMs = Date.now
   const n = (s as WithPaths).network?.[m.id];
   const self = selfTest(m, n);
   const g0 = T.graph(seed, s);
-  const seatIdOf = (companyId: string, pub: string) => [...g0.engagements.values()].find((e) => e.companyId === companyId && T.pubId(e.id) === pub)?.id ?? null;
+  // The seats at each company, listed once: asked for everyone they know who holds one, it read every seat on file each time.
+  let seatsIn: Map<string, string[]> | null = null;
+  const seatIdOf = (companyId: string, pub: string) => {
+    if (!seatsIn) {
+      seatsIn = new Map();
+      for (const e of g0.engagements.values()) (seatsIn.get(e.companyId) ?? seatsIn.set(e.companyId, []).get(e.companyId)!).push(e.id);
+    }
+    return seatsIn.get(companyId)?.find((id) => T.pubId(id) === pub) ?? null;
+  };
   const cos = networkOn() && n && from.google !== false ? yield* companiesSteps(seed, s, n, nowMs, m) : [];
   yield;
   const nameByKey = new Map(cos.flatMap((co) => co.people.filter((p) => p.seat && p.name).map((p) => [p.key, p.name!] as const)));

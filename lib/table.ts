@@ -2332,6 +2332,28 @@ const keptKey = <T,>(f: (x: string) => T) => {
 };
 const siteKept = keptKey((x) => siteKey(x));
 const nameKept = keptKey((x) => keyOfCompany(x));
+const holderKept = keptKey((x) => nameKey(x));
+/** Every name and website on file has its key worked out (kept by the text itself), once a start: a lookup by name and Add compare them all. */
+let keysOf: Seed | null = null;
+function* companyKeysSteps(seed: Seed, g: Graph, s: State): Steps<void> {
+  if (keysOf === seed) return;
+  let n = 0;
+  for (const c of g.companies.values()) {
+    siteKept(live(c, s, "website"));
+    nameKept(c.name);
+    if ((++n & STEP_EVERY) === 0) yield;
+  }
+  keysOf = seed;
+}
+/** Steps a waiting change needs: the thread given back every GRAPH_SLICE_MS, in no line behind the members' lists. */
+async function beforeChange<T>(steps: Steps<T>): Promise<T> {
+  const due = graphDue();
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+    if (due()) await breathe().then(due.on);
+  }
+}
 async function prepareForChange(own: boolean): Promise<void> {
   try {
     const [c, sd] = await Promise.all([loadServed(), loadSeed()]);
@@ -2344,23 +2366,16 @@ async function prepareForChange(own: boolean): Promise<void> {
       }
       // The public ids of the same records, from the kept graph's list.
       await breathe();
-      const ids = new Map(pubIndexOf(await viewGraphSliced(sd, c, breathe)));
+      const ids = new Map(await beforeChange(pubIndexSteps(await viewGraphSliced(sd, c, breathe))));
       spare = { seed: sd, s: c, g: r.value, ids };
-      await breathe();
-      let n = 0;
-      for (const co of r.value.companies.values()) {
-        siteKept(live(co, c, "website"));
-        nameKept(co.name);
-        if ((++n & 511) === 0) await breathe();
-      }
       await breathe();
     }
     // The ids a change reads, each from the kept graph: made here, not inside the first save after a change.
     if (graphKept(sd, c)) {
       const kept = viewGraph(sd, c);
-      pubIndexOf(kept);
-      await breathe();
-      companyIndex(kept);
+      await beforeChange(pubIndexSteps(kept));
+      await beforeChange(companyIndexSteps(kept));
+      await beforeChange(companyKeysSteps(sd, kept, c));
       await breathe();
     }
     if (graphKept(sd, c) && memberIndexes.get(c)?.seed === sd) return;
@@ -2369,9 +2384,10 @@ async function prepareForChange(own: boolean): Promise<void> {
     timed("state.prep", () => memberIndex(sd, c));
     await breathe();
     if (g.engagements.size && graphSeeds.has(g)) await runSliced(personIndexSteps(g, c), "state.people");
-    pubIndexOf(g);
+    await beforeChange(pubIndexSteps(g));
+    await beforeChange(companyIndexSteps(g));
+    await beforeChange(companyKeysSteps(sd, g, c));
     await breathe();
-    companyIndex(g);
   } catch {
     // The change itself reports what failed.
   }
@@ -2924,8 +2940,9 @@ interface Graph {
   engagements: Map<string, EngNode>;
   contacts: Map<string, PersonNode>;
 }
-/** Everyone on file at a person's company (graph() fills it, putPerson adds to it): one list a company, the person included. */
-const personPeers = new WeakMap<Node, PersonNode[]>();
+/** Everyone on file at a person's company (graph() fills it, putPerson adds to it): one list a company, the person included. A property, as GRAPH_OF is. */
+const PEERS = Symbol("peers");
+type PeersOf = { [PEERS]?: PersonNode[] };
 
 /** Placeholder company names (isPlaceholderCompany), remembered by name: the graph is built on every view and action. */
 const placeholderNames = new Map<string, boolean>();
@@ -3171,7 +3188,7 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
     let list = atCompany.get(p.companyId);
     if (!list) atCompany.set(p.companyId, (list = []));
     list.push(p);
-    personPeers.set(p, list);
+    (p as PeersOf)[PEERS] = list;
   }
   yield;
   // The switch: unverified names from public profiles show only while the table is under the
@@ -3197,10 +3214,11 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   graphSeeds.set(g, seed);
   for (const e of g.engagements.values()) {
     if ((++step & 127) === 0 && due()) yield, due.on();
-    engGraphs.set(e, g);
+    (e as SeatGraphOf)[SEAT_GRAPH] = g;
   }
-  // Every record knows its graph too, so a cell can tell whether the trial opened its company (planSees). A property, not
-  // a WeakMap: a graph is built for every action, and tens of thousands of WeakMap entries a build slowed every action down.
+  // Every record knows its graph too, so a cell can tell whether the trial opened its company (planSees). Properties, not
+  // WeakMaps: a graph is built for every action, and tens of thousands of WeakMap entries a build slowed every action down.
+  // A WeakMap that outgrows its table also makes the whole of it again inside one set(), which held the thread for 100 ms.
   for (const all of [g.engagements, g.contacts, g.companies])
     for (const x of all.values()) {
       if ((++step & 127) === 0 && due()) yield, due.on();
@@ -3211,9 +3229,11 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
 
 /* ---------- one record per fractional (Fractionals, lib/fractionals.ts) ---------- */
 
-/** The seed and the graph each seat was built in, for personIndex (a cell is read from its node alone). */
+/** The seed of each graph, and the graph each seat was built in, for personIndex (a cell is read from its node alone). */
 const graphSeeds = new WeakMap<Graph, Seed>();
-const engGraphs = new WeakMap<Node, Graph>();
+const SEAT_GRAPH = Symbol("seat's graph");
+type SeatGraphOf = { [SEAT_GRAPH]?: Graph };
+const seatGraph = (node: Node | undefined): Graph | undefined => (node as SeatGraphOf | undefined)?.[SEAT_GRAPH];
 /** The graph each record (company, seat or person) was built in: a symbol, so it is never sent or saved. */
 const GRAPH_OF = Symbol("graph");
 type GraphOf = { [GRAPH_OF]?: Graph };
@@ -3316,7 +3336,7 @@ function* makePersonIndex(g: Graph, s: State): Steps<PersonIdx> {
 }
 /** The fractional a seat belongs to, read from the graph its node was built in. */
 function personOf(s: State, node: Node | undefined): { p: PersonIdx; gr: PersonGroup; g: Graph } | null {
-  const g = node ? engGraphs.get(node) : undefined;
+  const g = seatGraph(node);
   if (!g || !graphSeeds.has(g)) return null;
   const p = personIndex(g, s);
   const gi = p.groupOf.get(node!.id);
@@ -3403,7 +3423,7 @@ function memberNameById(seed: Seed, s: State, id: string | null | undefined, vie
 }
 /** The member index for the state a seat's node was built in (cellOf without one). */
 function idxOfNode(s: State, node: Node | undefined): MemberIndex | null {
-  const g = node ? engGraphs.get(node) : undefined;
+  const g = seatGraph(node);
   const seed = g ? graphSeeds.get(g) : undefined;
   return seed ? memberIndex(seed, s) : null;
 }
@@ -3442,19 +3462,30 @@ export const SEAT_CODE_SENDS = 3;
 
 /** The records nobody holds, by the name on them (nameKey), for the state the index was built on. */
 const openByName = new WeakMap<PersonIdx, Map<string, number[]>>();
+const openNaming = new WeakMap<PersonIdx, Steps<Map<string, number[]>>>();
+/** The same in steps (lib/stepping.ts), one run for every caller waiting on it: every name on file is read. */
+function openNameSteps(s: State, g: Graph): Steps<Map<string, number[]>> {
+  const p = personIndex(g, s);
+  return together(openNaming, p, () => openByName.get(p), function* () {
+    const ix = new Map<string, number[]>();
+    for (let gi = 0; gi < p.groups.length; gi++) {
+      if ((gi & STEP_EVERY) === STEP_EVERY) yield;
+      const gr = p.groups[gi];
+      if (gr.member) continue;
+      const v = valueOf(g.engagements.get(gr.seats[0]), s, "operator");
+      const k = v ? holderKept(v.value) : "";
+      if (!k) continue;
+      const l = ix.get(k);
+      if (l) l.push(gi);
+      else ix.set(k, [gi]);
+    }
+    openByName.set(p, ix);
+    return ix;
+  });
+}
 function openRecords(s: State, g: Graph, name: string): PersonGroup[] {
   const p = personIndex(g, s);
-  let ix = openByName.get(p);
-  if (!ix) {
-    ix = new Map();
-    p.groups.forEach((gr, gi) => {
-      if (gr.member) return;
-      const v = valueOf(g.engagements.get(gr.seats[0]), s, "operator");
-      const k = v ? nameKey(v.value) : "";
-      if (k) ix!.set(k, [...(ix!.get(k) ?? []), gi]);
-    });
-    openByName.set(p, ix);
-  }
+  const ix = openByName.get(p) ?? runSync(openNameSteps(s, g));
   return (ix.get(nameKey(name)) ?? []).map((i) => p.groups[i]);
 }
 /** The member's own record, or none. */
@@ -3694,7 +3725,7 @@ export function seatCodeAsk(seed: Seed, s: State, memberId: string, nowMs: numbe
 
 /** The company of a seat is open to the member (identityHidden reads the state the seat was built in). */
 function seatCompanySeen(s: State, me: Member, node: Node): boolean {
-  const g = engGraphs.get(node);
+  const g = seatGraph(node);
   const seed = g ? graphSeeds.get(g) : undefined;
   if (!g || !seed) return false;
   // identityHidden reads no tracks.
@@ -4245,18 +4276,20 @@ const companyByPub = new WeakMap<Graph, Map<string, string>>();
  * action's answer can carry that company without it.
  */
 const companyOfPub = new Map<string, string>();
-function companyIndex(g: Graph): Map<string, string> {
-  let ix = companyByPub.get(g);
-  if (!ix) {
-    ix = new Map();
-    for (const c of g.companies.values()) ix.set(pubId(c.id), c.id);
-    for (const e of g.engagements.values()) ix.set(pubId(e.id), e.companyId);
-    for (const p of g.contacts.values()) ix.set(pubId(p.id), p.companyId);
+const companyIndexGoing = new WeakMap<Graph, Steps<Map<string, string>>>();
+/** The index in steps, one run for everyone waiting on it. */
+const companyIndexSteps = (g: Graph): Steps<Map<string, string>> =>
+  together(companyIndexGoing, g, () => companyByPub.get(g), function* () {
+    const ix = new Map<string, string>();
+    let n = 0;
+    for (const c of g.companies.values()) if ((ix.set(pubId(c.id), c.id), (++n & STEP_EVERY) === 0)) yield;
+    for (const all of [g.engagements, g.contacts])
+      for (const x of all.values()) if ((ix.set(pubId(x.id), x.companyId), (++n & STEP_EVERY) === 0)) yield;
     for (const [pub, co] of ix) companyOfPub.set(pub, co);
     companyByPub.set(g, ix);
-  }
-  return ix;
-}
+    return ix;
+  });
+const companyIndex = (g: Graph): Map<string, string> => companyByPub.get(g) ?? runSync(companyIndexSteps(g));
 
 /* ---------- company facts from research: firmographics and place ---------- */
 
@@ -5595,7 +5628,11 @@ function prepare(seed: Seed, s: State): Promise<void> | void {
       await pause();
       timed("table.prep", () => memberIndex(seed, s));
       await pause();
-      if (g.engagements.size && graphSeeds.has(g)) await runSliced(personIndexSteps(g, s), "table.people");
+      if (g.engagements.size && graphSeeds.has(g)) {
+        await runSliced(personIndexSteps(g, s), "table.people");
+        await runSliced(openNameSteps(s, g), "table.people");
+      }
+      await runSliced(memberKeysSteps(s), "table.index");
       await pause();
       timed("table.prep", () => tracksOf(seed, s));
       await pause();
@@ -6390,7 +6427,7 @@ const DAY_MS = 24 * 3600_000;
  * A company's website, or for a LinkedIn company page its LinkedIn too, is this site key. A LinkedIn
  * link is compared by its company page (linkedin.com/company/<slug>), never by linkedin.com alone.
  */
-const siteIs = (c: Node, s: State, site: string) => siteKey(live(c, s, "website")) === site || (site.startsWith("linkedin.com/") && siteKey(live(c, s, "linkedin")) === site);
+const siteIs = (c: Node, s: State, site: string) => siteKept(live(c, s, "website")) === site || (site.startsWith("linkedin.com/") && siteKey(live(c, s, "linkedin")) === site);
 
 /** The companies whose name or website (or LinkedIn company page) is exactly this text (as Add matches companies), at most 3. */
 function exactMatches(g: Graph, s: State, raw: unknown): Node[] {
@@ -7036,7 +7073,7 @@ function samePersonHeld(s: State, me: Member | null, node: Node | undefined, ent
   if (!me || !node || entity !== "contact") return false;
   const bundle = PERSON_BUNDLE.includes(key);
   if (!bundle && !PERSON_DETAILS.includes(key)) return false;
-  const peers = personPeers.get(node);
+  const peers = (node as PeersOf)[PEERS];
   if (!peers || peers.length < 2) return false;
   const p = node as PersonNode;
   const name = valueOf(p, s, "name");
@@ -7221,23 +7258,36 @@ export function wonCompanyIds(s: Pick<State, "pipeline" | "proposals" | "documen
  * its own few. A draft inside a change is read as it is.
  */
 const keysByMember = new WeakMap<object, Map<string, string[]>>();
-function byMember<V>(all: Record<string, V> | undefined, keep: boolean, id: string, whoOf: (v: V) => readonly string[]): readonly string[] {
-  if (!all) return [];
-  if (!keep) return Object.keys(all).filter((k) => whoOf(all[k]).includes(id));
-  let m = keysByMember.get(all);
-  if (!m) {
-    keysByMember.set(all, (m = new Map()));
-    for (const k in all)
+const keysGoing = new WeakMap<object, Steps<Map<string, string[]>>>();
+const byMemberSteps = <V>(all: Record<string, V>, whoOf: (v: V) => readonly string[]): Steps<Map<string, string[]>> =>
+  together(keysGoing, all, () => keysByMember.get(all), function* () {
+    const m = new Map<string, string[]>();
+    let at = 0;
+    for (const k in all) {
+      if ((++at & 1023) === 0) yield;
       for (const who of new Set(whoOf(all[k]))) {
         const list = m.get(who);
         if (list) list.push(k);
         else m.set(who, [k]);
       }
-  }
-  return m.get(id) ?? [];
+    }
+    keysByMember.set(all, m);
+    return m;
+  });
+function byMember<V>(all: Record<string, V> | undefined, keep: boolean, id: string, whoOf: (v: V) => readonly string[]): readonly string[] {
+  if (!all) return [];
+  if (!keep) return Object.keys(all).filter((k) => whoOf(all[k]).includes(id));
+  return (keysByMember.get(all) ?? runSync(byMemberSteps(all, whoOf))).get(id) ?? [];
 }
-const valueKeysBy = (s: State, id: string) => byMember(s.values, served(s), id, (v) => [v.by]);
-const unlockKeysOf = (s: State, id: string) => byMember(s.unlocks, served(s), id, (v) => v);
+const adderOf = (v: FieldValue): readonly string[] => [v.by];
+const holdersOf = (v: string[]): readonly string[] => v;
+const valueKeysBy = (s: State, id: string) => byMember(s.values, served(s), id, adderOf);
+const unlockKeysOf = (s: State, id: string) => byMember(s.unlocks, served(s), id, holdersOf);
+/** Both lists of a served state, in steps, before a member's table asks for theirs (prepare). */
+function* memberKeysSteps(s: State): Steps<void> {
+  if (s.values) yield* byMemberSteps(s.values, adderOf);
+  if (s.unlocks) yield* byMemberSteps(s.unlocks, holdersOf);
+}
 function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<string> {
   if (served(s)) {
     const hit = knownKept.get(s)?.get(me.id);
@@ -11426,17 +11476,22 @@ function seatsLike(seats: readonly EngNode[], s: State, fields: Record<string, s
 const GRAPH_WRITERS = new Set(["add", "addPerson", "suggestAdd"]);
 /** Public id -> internal id for every seat, person and company of a graph, kept per graph (a graph a change reads is never added to). */
 const pubIndexes = new WeakMap<Graph, Map<string, string>>();
-function pubIndexOf(g: Graph): Map<string, string> {
-  const hit = pubIndexes.get(g) ?? spareIds.get(g);
-  if (hit) return hit;
+const pubIndexGoing = new WeakMap<Graph, Steps<Map<string, string>>>();
+function* pubIdsSteps(g: Graph): Steps<Map<string, string>> {
   const m = new Map<string, string>();
-  for (const id of g.engagements.keys()) m.set(pubId(id), id);
-  for (const id of g.contacts.keys()) m.set(pubId(id), id);
-  for (const id of g.companies.keys()) m.set(pubId(id), id);
-  // A graph an action adds to (GRAPH_WRITERS) is its own: its map is too, so a record added later is never in a kept one.
-  if (keptGraphs.has(g)) pubIndexes.set(g, m);
+  let n = 0;
+  for (const all of [g.engagements, g.contacts, g.companies]) for (const id of all.keys()) if ((m.set(pubId(id), id), (++n & STEP_EVERY) === 0)) yield;
   return m;
 }
+/** A kept graph's, in steps, one run for everyone waiting on it. */
+const pubIndexSteps = (g: Graph): Steps<Map<string, string>> =>
+  together(pubIndexGoing, g, () => pubIndexes.get(g), function* () {
+    const m = yield* pubIdsSteps(g);
+    pubIndexes.set(g, m);
+    return m;
+  });
+// A graph an action adds to (GRAPH_WRITERS) is its own: its map is too, so a record added later is never in a kept one.
+const pubIndexOf = (g: Graph): Map<string, string> => pubIndexes.get(g) ?? spareIds.get(g) ?? runSync(keptGraphs.has(g) ? pubIndexSteps(g) : pubIdsSteps(g));
 
 export async function perform(
   token: string | null,
@@ -12093,9 +12148,9 @@ export async function perform(
         s.contacts.push({ id: pid, engagementId, companyId, by: me.id, at: now });
         const node: PersonNode = { id: pid, seedFields: {}, companyId, engagementId, source: "Member added" };
         g.contacts.set(pid, node); // a second person with this name in the same Add is a repeat
-        const peers = [...g.contacts.values()].map((x) => personPeers.get(x)).find((l) => l?.[0]?.companyId === companyId);
+        const peers = [...g.contacts.values()].map((x) => (x as PeersOf)[PEERS]).find((l) => l?.[0]?.companyId === companyId);
         if (peers) peers.push(node);
-        personPeers.set(node, peers ?? [node]);
+        (node as PeersOf)[PEERS] = peers ?? [node];
         for (const [k, v] of fields) earned += setValue(node, "contact", k, v);
         return { node: node as Node, earned, merged: false, kept: 0, typed };
       }
