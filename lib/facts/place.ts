@@ -252,9 +252,143 @@ export interface Address {
   place: Place;
   /** A mailbox or a registration address: it names no place the company works at. */
   mail: boolean;
+  /** Another place the same text names: an office list, and which of them is the company's is not said. Neither is taken. */
+  other?: Place;
 }
-/** The postal address in a short text (a line, or a few joined with commas), or null. The first when there are more. */
+/** A second place whose name is not known: like no other. */
+const SOMEWHERE: Place = { text: "", city: null, region: null, country: "" };
+/** Behind a place's name, words that make it a street or a legal form: "Houston Street", "New York Ave", "Boston Post Road", "a Delaware corporation". */
+const NAMES_STREET =
+  /^\s(?:\p{Lu}[\p{L}.'’-]*\s)?(?:street|str?|avenue|ave?|road|rd|boulevard|blvd|lane|ln|drive|dr|way|highway|hwy|parkway|pkwy|plaza|court|ct|square|sq|place|pl|terrace|ter|circle|cir|row|wharf|quay|gate|mews|close|trail|trl|turnpike|tpke|pike|bridge|wall|broadway|expressway|loop|alley)\b(?!\s*:)|^\s(?:corporation|corp|company|llc|l\.l\.c|limited|lp|llp|public benefit)\b/iu;
+/** Cities whose name is also a word of an address block ("Mobile: 555 0100"). */
+const ALSO_WORDS = new Set(["mobile", "nice", "reading", "bath", "split", "orange", "of", "most", "sale"]);
+/** The places a text names anywhere, each a city, a state or a country, never a street's name. */
+function placesNamed(raw: string): Place[] {
+  // Two parts of a line that touch: "Boise, ID 83702, USALondon: 1 Mill Lane".
+  const t = raw.replace(/(USA|UK|\d)(?=\p{Lu}\p{Ll}{2})/gu, "$1 ");
+  const out: Place[] = [];
+  const ws = [...t.matchAll(/\p{L}[\p{L}'’-]*\.?/gu)];
+  for (let i = 0; i < ws.length; i++) {
+    if (!/^\p{Lu}/u.test(ws[i][0])) continue;
+    for (let n = Math.min(4, ws.length - i); n >= 1; n--) {
+      const last = ws[i + n - 1];
+      const end = last.index + last[0].length;
+      const words = t.slice(ws[i].index, end).replace(/\.$/, "");
+      if (/[^\p{L}\s.'’-]|\s{2}/u.test(words)) continue;
+      const k = geoKey(words);
+      const p = placeOfName(words, k);
+      if (!p) continue;
+      const rest = t.slice(end);
+      i += n - 1;
+      if (!NAMES_STREET.test(rest) && !ALSO_WORDS.has(k)) out.push(p);
+      break;
+    }
+  }
+  // "Smallton, ID": a town nobody listed, by its state's letters. "NE" is as often a side of town.
+  for (const m of t.matchAll(/\p{L},\s*([A-Z]{2})\b(?!\.)/gu)) {
+    const r = m[1] === "NE" ? [] : regionsNamed(m[1]);
+    if (r.length === 1) out.push(make(null, r[0].region, r[0].country));
+  }
+  return out;
+}
+function placeOfName(words: string, k: string): Place | null {
+  if (SHORT[k]) return lonePlace(SHORT[k]) ?? make(SHORT[k], "District of Columbia", "United States");
+  if (words.length <= 3 && !/^(?:USA?|UK|UAE)$/.test(words)) return null;
+  const city = cityNamed(words);
+  if (city) return make(nice(words), city.region, city.country);
+  if (ABROAD.has(k)) return { text: nice(words), city: nice(words), region: null, country: "" };
+  const land = countryNamed(words);
+  if (land && !regionsNamed(words).length) return make(null, null, land);
+  const r = regionsNamed(words);
+  return r.length ? make(null, r[0].region, r[0].country) : null;
+}
+/** Another place than the address's own that a text names. Its own town goes first: "West Hartford" is not Hartford too. */
+const otherNamed = (t: string, own: readonly Place[]): Place | undefined => {
+  let rest = t;
+  for (const a of own) if (a.city) rest = rest.replace(new RegExp(`(?<![\\p{L}])${a.city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}(?![\\p{L}])`, "giu"), "0");
+  return placesNamed(rest).find((p) => own.every((a) => elsewhere(a, p)));
+};
+/** Whether a place named beside an address is somewhere else than the address. A city's name alone is matched as a name: "Paris, TX 75460" names no other place. */
+function elsewhere(a: Place, p: Place): boolean {
+  const ka = a.city ? geoKey(a.city) : "", kp = p.city ? geoKey(p.city) : "";
+  if (kp && kp === ka) return false;
+  // "New York" and "Washington" are a city and a state, "Georgia" a state and a country.
+  const said = geoKey(p.city ?? p.region ?? p.country);
+  if ([a.region, a.country, a.city].some((x) => x && geoKey(x) === said)) return false;
+  if (!kp && !p.region) return p.country !== a.country;
+  if (p.country !== a.country) return true;
+  if (kp && ka) return true;
+  return !!a.region && !!p.region && a.region !== p.region;
+}
+const WAY = String.raw`(?:street|str?|avenue|ave?|road|rd|boulevard|blvd|lane|ln|drive|dr|way|highway|hwy|parkway|pkwy|plaza|court|ct|square|sq|place|pl|terrace|circle|cir|row|trail|pike|broadway|loop|alley|building|tower|center|centre)`;
+/** "Hauptstr. 5, 99999 Kleinstadt": a code before its town, as much of Europe writes it, whether or not the town is known. Never "Suite 4, 1200 Lamar Blvd". */
+const CODE_FIRST = new RegExp(String.raw`[,|•·;:]\s*(?:[A-Z]{1,2}-)?\d{4,5}\s+(?!(?:(?:[\p{L}.'’-]+|\d+(?:st|nd|rd|th))\s+){0,4}${WAY}\b)\p{Lu}[\p{L}-]{2,}`, "iu");
+/** A street as it is written abroad, with its number, in a town no list may know: "Kleinstadt, ul. Mokra 5", "Torstr. 5", "4 Rue Basse". */
+const STREET_ABROAD = /(?<![\p{L}])(?:ul\.|ulica|al\.|\p{Lu}[\p{L}-]*\s?(?:stra(?:ß|ss)e|str\.|straat|gatan|gata|vägen|vej|veien|gade|platz|allee|weg|laan|gracht|plein|kade|katu|tie|utca))\s[^,;|•·]{0,40}?\d{1,4}(?!\d)|(?<!\p{L})\d{1,4}(?:\s?bis)?,?\s(?:rue|quai|chemin|place\s(?:de|du|des)|boulevard\s(?:de|du|des))\s\p{Lu}/u;
+/** An address where English is written: beside it, a street or a code in another country's way is another office. */
+const ENGLISH = new Set(["United States", "United Kingdom", "Canada", "Australia"]);
+const writtenAbroad = (a: Place, t: string): boolean => ENGLISH.has(a.country) && (CODE_FIRST.test(t) || (a.country !== "Canada" && STREET_ABROAD.test(t)));
+/** A part of a line that is a street with its number: "12 Oak St, ...", "Berlin: Torstrasse 5, ...". */
+const STREET_PART = /^(?:[^:\d]{2,40}:\s*){0,2}(?:\d{1,5}[a-z]?\s+(?:[nsew]\.?\s+)?\p{Lu}[\p{L}.'’-]+|\p{Lu}[\p{L}.'’ -]{2,40}\s\d{1,4}[a-z]?\s*(?:,|$))/iu;
+const NO_STREET = /\b(?:tel|telephone|phone|fax|call|text|mobile|cell|copyright|suite|ste|floor|level|unit|room|licen[cs]e|lic|no|ein|abn|acn|vat|reg|est|since|hours?|mon|tues?|wed|thurs?|fri|sat|sun|box|days?|years?|am|pm)\b|©|\b(?:19|20)\d\d\b/i;
+/** Two parts of one line that are each a street with its number, or a code before a town beside another address. */
+const twoStreets = (t: string): boolean =>
+  new Set(
+    t
+      .split(/\s*[|│•·▪●*~+;/]\s*|\s[–—-]\s|(?<=\d{4})\.\s+/)
+      .filter((x) => STREET_PART.test(x))
+      .map((x) => x.replace(/^(?:[^:\d]{2,40}:\s*){0,2}/, "").replace(/,.*$/, ""))
+      .filter((x) => !NO_STREET.test(x))
+      .map((x) => geoKey(x)),
+  ).size > 1;
+
+/** Where each post code of a text ends, with the letters or figures that say its district. */
+function codesIn(t: string): { end: number; area: string }[] {
+  const out: { end: number; area: string }[] = [];
+  const all = (re: RegExp, area: (m: RegExpExecArray) => string | null) => {
+    const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`);
+    for (let m = g.exec(t); m; m = g.exec(t)) {
+      const x = area(m);
+      if (x) out.push({ end: m.index + m[0].length, area: x });
+    }
+  };
+  // Any five figures behind a state's name or letters, as one address may end where the next one starts.
+  all(US_ZIP, (m) => (m[1].split(" ").some((_, k, ws) => regionsNamed(ws.slice(k).join(" ")).some((r) => r.country === "United States")) ? `us ${m[2].slice(0, 3)}` : null));
+  if (/[A-Z]\d/.test(t)) {
+    all(CA_POST, (m) => `ca ${/[A-Z]\d[A-Z][\s-]?\d[A-Z]\d$/.exec(m[0])?.[0][0] ?? ""}`);
+    all(new RegExp(UK_POST.source.replace(/\\b$/, "(?![A-Z](?![a-z]))")), (m) => `uk ${/^[A-Z]+/.exec(m[0])?.[0] ?? ""}`);
+  }
+  all(AU_POST, (m) => `au ${m[2].slice(0, 2)}`);
+  return out.sort((x, y) => x.end - y.end);
+}
+/**
+ * The postal address in a short text (a line, or a few joined with commas), or null. When the text holds a second address or
+ * names a second place, `other` says so ("London: 1 Mill Lane, London EC1A 1BB • Austin: 12 Oak St, Austin, TX 78701").
+ */
 export function addressIn(raw: string): Address | null {
+  const a = firstAddress(raw);
+  if (!a) return null;
+  const t = raw.replace(/\s+/g, " ").slice(0, 400);
+  const codes = codesIn(t);
+  if (codes.length > 1) {
+    let from = 0;
+    const each = codes.map((c) => {
+      const x = firstAddress(t.slice(from, c.end));
+      from = c.end;
+      return { place: x?.place ?? null, area: c.area };
+    });
+    for (const x of each)
+      for (const y of each) {
+        if (x === y) continue;
+        const known = !!x.place?.city && !!y.place?.city;
+        if (known ? !samePlace(x.place!, y.place!) : x.area !== y.area) return { ...a, other: [x.place, y.place].find((p) => p && p.text !== a.place.text) ?? SOMEWHERE };
+      }
+  }
+  const other = otherNamed(t, [a.place]) ?? (twoStreets(t) || writtenAbroad(a.place, t) ? SOMEWHERE : undefined);
+  // What stands behind the first 400 letters was not looked at: an address is never that long.
+  return other || raw.length > 400 ? { ...a, other: other ?? SOMEWHERE } : a;
+}
+function firstAddress(raw: string): Address | null {
   // Every address there is has a number in it: most lines of a page have none, and are done here.
   if (!/\d/.test(raw)) return null;
   const t = raw.replace(/\s+/g, " ").slice(0, 400);
@@ -561,9 +695,34 @@ export function allOne(ps: readonly Place[]): Place | null {
 const MADE_BY = /\b(?:web\s?site|site|web|page|theme|template)?\s*(?:design(?:ed)?|develop(?:ed|ment)|buil[dt]|made|created|crafted|maintained|managed|hosted|powered)(?:\s+(?:and|&)\s+(?:develop(?:ed|ment)|buil[dt]|maintained|hosted|design(?:ed)?|managed))?\s+(?:with\s+\S{1,12}\s+)?by\b|\b(?:web\s?site|site|web\s?design)\s*(?:by|:)\s|\bregistered\s+agent\b/i;
 /** (Most lines have none of these words, and are done at once.) */
 const madeBy = (t: string) => /\bby\b|\bagent\b|\b(?:site|website|design)\b/i.test(t) && MADE_BY.test(t);
+interface Found {
+  place: Place;
+  mail: boolean;
+  main: boolean;
+  /** Its line names another place too: none of them is taken. */
+  several?: true;
+}
+/** A company's own name is no place, whatever city stands in it ("Boston Software, 12 Oak St, Boise, ID 83702"). */
+const unnamed = (t: string, ownName: RegExp | null) => (ownName ? t.replace(ownName, " ") : t);
+/** Lines with a number or a list looked at for a second place: a page with more is no contact block, and says none. */
+const LINES_READ = 300;
+/** The other places the lines around an address name: "Berlin: Mill Lane 5" with a number in it, "Austin | Berlin | Tokyo", "London office". */
+function otherLines(lines: readonly Line[], found: readonly Place[], ownName: RegExp | null): boolean {
+  if (!found.length) return false;
+  let looked = 0;
+  return lines.some((l) => {
+    if (l.text.length > 160) return false;
+    if (++looked > LINES_READ && /\d/.test(l.text)) return true;
+    const t = unnamed(l.text, ownName);
+    // "Offices: Kraków, Poland": the word before the colon is a label.
+    const parts = t.replace(/^[\p{L}\s]{2,30}:\s+/u, (x) => (placesNamed(x).length ? x : "")).split(/\s*(?:[|│•·▪●*~+/&,;:]|\s[–—-]\s|\band\b)\s*/).map((x) => x.replace(/\s+(?:office|studio|hub|hq|branch|headquarters)$/i, "").trim()).filter(Boolean);
+    const list = parts.length > 0 && parts.every((x) => !!placeOfName(x, geoKey(x)) || /^[A-Z]{2}$/.test(x));
+    return ((list || /\d/.test(t)) && !!otherNamed(t, found)) || found.some((a) => writtenAbroad(a, t));
+  });
+}
 /** The addresses in a run of lines: a line that holds one, or up to four short ones in a row that make one. */
-function addressesIn(lines: readonly Line[]): { place: Place; mail: boolean; main: boolean }[] {
-  const out: { place: Place; mail: boolean; main: boolean }[] = [];
+function addressesIn(lines: readonly Line[], ownName: RegExp | null): Found[] {
+  const out: Found[] = [];
   let used = -1;
   let credit = -1;
   for (let i = 0; i < lines.length && out.length < PLACES_READ; i++) {
@@ -575,12 +734,14 @@ function addressesIn(lines: readonly Line[]): { place: Place; mail: boolean; mai
       if (part.some((l, k) => l.text.length > 260 || (k > 0 && madeBy(l.text)))) break;
       const text = part.map((l) => l.text).join(", ");
       if (text.length > 400) break;
-      const a = addressIn(text);
+      const a = addressIn(unnamed(text, ownName));
       if (!a) continue;
+      // The line above is no part of the address when the other place stands in it and it has no number: the next line is read alone.
+      if (a.other && n > 1 && !/\d/.test(lines[i].text)) break;
       // A street, a suite or a city must stand there: a state and a zip in a sentence is no address.
       const head = lines[i - 1]?.text ?? "";
       const label = NOT_MAIN.test(text) || (head.length < 60 && NOT_MAIN.test(head));
-      out.push({ place: a.place, mail: a.mail || label, main: !label });
+      out.push({ place: a.place, mail: a.mail || label, main: !label, ...(a.other ? { several: true as const } : {}) });
       used = i + n - 1;
       break;
     }
@@ -623,8 +784,9 @@ export function dataPlaces(org: Record<string, unknown> | null): Place[] {
   const out: Place[] = [];
   for (const a of ([] as unknown[]).concat(org.address ?? []).slice(0, 12)) {
     if (typeof a === "string") {
-      const r = addressIn(a) ?? (placeAt(a) ? { place: placeAt(a)!.place, mail: false } : null);
-      if (r && !r.mail && !(MAILDROPS.test(a) || MAILBOX.test(a) || EXAMPLE.test(a))) out.push(r.place);
+      const r: Address | null = addressIn(a) ?? (placeAt(a) ? { place: placeAt(a)!.place, mail: false } : null);
+      const more = r ? r.other ?? otherNamed(a, [r.place]) : undefined;
+      if (r && !r.mail && !(MAILDROPS.test(a) || MAILBOX.test(a) || EXAMPLE.test(a))) out.push(r.place, ...(more ? [more] : []));
       continue;
     }
     if (!a || typeof a !== "object") continue;
@@ -638,7 +800,10 @@ export function dataPlaces(org: Record<string, unknown> | null): Place[] {
       (region && country && regionsNamed(region).some((r) => r.country === country) ? make(null, regionsNamed(region).find((r) => r.country === country)!.region, country) : null) ||
       (country && !city && !region ? make(null, null, country) : null) ||
       (city && !region && !country ? placeAt(city)?.place ?? null : null);
-    if (p && !(p.country === "United States" && /^\d{5}/.test(zip) && !zipFits(p.region, zip))) out.push(p);
+    if (p && !(p.country === "United States" && /^\d{5}/.test(zip) && !zipFits(p.region, zip))) {
+      const more = otherNamed(street, [p]);
+      out.push(p, ...(more ? [more] : []));
+    }
   }
   return out;
 }
@@ -689,7 +854,7 @@ export function placesOn(page: ReadPage, company: Names, site: string, kind: Fac
         for (let n = 1; n <= next.length && !at; n++) {
           const text = next.slice(0, n).map((l) => l.text).join(", ");
           const a = addressIn(text);
-          if (a) at = a.mail ? null : a.place;
+          if (a) at = a.mail || a.other ? null : a.place;
           else if (n === 1 || !/\d/.test(text)) at = onePlace(next[n - 1].text);
           // Another city right under it, with no heading between: a list, and which one the word is for is not said.
           const after = at?.city && next[n] ? onePlace(next[n].text) : null;
@@ -703,7 +868,7 @@ export function placesOn(page: ReadPage, company: Names, site: string, kind: Fac
         const m = LABELLED.exec(t);
         if (m) {
           const a = addressIn(m[1]);
-          at = a ? (a.mail ? null : a.place) : onePlace(m[1]);
+          at = a ? (a.mail || a.other ? null : a.place) : onePlace(m[1]);
         } else {
           const k = MARKED.exec(t);
           const p = k ? placeAt(k[1]) : null;
@@ -752,8 +917,11 @@ export function placesOn(page: ReadPage, company: Names, site: string, kind: Fac
     }
   out.data = dataPlaces(org);
   const foot = seen.filter((l) => l.zone === "footer");
-  const inFoot = addressesIn(foot).filter((a) => !a.mail);
+  const plain = subjectOf(company.filter((n) => n && !lonePlace(n))).plain;
+  const ownName = plain ? new RegExp(`(?<![\\p{L}\\p{N}])${plain}(?![\\p{L}\\p{N}])`, "giu") : null;
+  const inFoot = addressesIn(foot, ownName).filter((a) => !a.mail);
   out.footer = inFoot.map((a) => a.place);
+  if (inFoot.some((a) => a.several) || otherLines(foot, out.footer, ownName)) out.several = true;
   // A place on a line of its own in the footer: the only one there, "Denver, Colorado"; more than one is an office list, and a link to one of its places' own page ("Reno, Nevada") says where that page is, not where the company is.
   const named = foot.filter((l) => l.text.length < 60 && /,/.test(l.text)).map((l) => ({ l, p: placeAt(l.text) })).filter((x) => x.p && !x.p.rest.trim() && x.p.place.city && !/\d/.test(x.l.text));
   const lone = named.map((x) => x.p!.place);
@@ -761,8 +929,12 @@ export function placesOn(page: ReadPage, company: Names, site: string, kind: Fac
   if (!out.footer.length && lone.length && !named.some((x) => x.l.link)) out.footer = lone;
   if (new Set([...out.footer, ...lone, ...cities].map((p) => p.text)).size > 1 && !allOne([...out.footer, ...lone, ...cities])) out.several = true;
   const main = seen.filter((l) => l.zone !== "footer");
-  const inMain = addressesIn(main).filter((a) => !a.mail);
-  if (kind === "contact") out.contact = inMain.map((a) => a.place);
+  const inMain = addressesIn(main, ownName).filter((a) => !a.mail);
+  if (kind === "contact") {
+    out.contact = inMain.map((a) => a.place);
+    if (otherLines(main, out.contact, ownName)) out.several = true;
+  }
+  if (inMain.some((a) => a.several)) out.several = true;
   if (inMain.length > 1 && !allOne(inMain.map((a) => a.place))) out.several = true;
   if (out.data.length > 1 && !allOne(out.data)) out.several = true;
   // On a homepage, "Headquarters: Lyon, France" alone is as often a customer's card: its own address has to say the same.

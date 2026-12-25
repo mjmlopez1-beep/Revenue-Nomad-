@@ -59,6 +59,11 @@ const PART = /^[^.;:!?]{0,60}?\b(?:in|on|for|of|at|to)\s+(?:our\s+|the\s+|its\s+
 const INSIDE = /^[^.;:!?]{0,40}?\b(?:inside|within|at|under)\s+(?:the\s+)?\p{Lu}/u;
 /** Not who works there: "a team of 4 founders". */
 const FEW = /^\s*(?:[\p{L}-]+\s+){0,2}?(?:(?:co-?)?founders|partners|advis[eo]rs|investors|volunteers|students|interns|friends|agents|drivers|dealers|reps|consultants|contractors|freelancers|siblings|brothers|sisters|parents)\b/iu;
+const ROOM = String.raw`(?:office|studio|hub|branch|location|site|workshop|showroom|shop|warehouse|plant|lab|factory|campus)`;
+/** One office's people: "45 in the Denver office", "45 people at our studio in Reno", "In our Denver office we are a team of 45". */
+const ONE_OFFICE = new RegExp(String.raw`\b(?:[Ii]n|[Aa]t|[Ff]rom|[Oo]ut\s+of|for|[Ww]ithin|[Ii]nside)\s+(?:(?:the|our|its|this|that|one|each|every|a|an)\s+(?:[^.;:!?]{0,50}?\s)?${ROOM}\b|the\s+[^.;:!?]{1,50}?\s${ROOM}s\b|(?:\p{Lu}[\p{L}.'’-]*,?\s+){1,4}${ROOM}\b)`, "u");
+/** Over a size, a heading that makes it one office's: "Denver office", "Our Reno studio". */
+const OFFICE_HEAD = new RegExp(String.raw`^[^.!?]{0,40}\b${ROOM}\s*:?$`, "iu");
 /** Two companies counted as one. */
 const TOGETHER = /\b(?:together|combined|jointly|collectively|alongside)\b|\bwith\s+(?:our|its|the|their)\s+(?:parent|partners?|affiliates?|sister|network|group|franchise\w*|contractors?)\b|\bbetween\s+us\s+and\b|\b(?:lost|laid\s+off|let\s+go|cut)\b|\band\s+(?:independent\s+|our\s+)?(?:contractors?|freelancers?|consultants|volunteers|partners|affiliates|franchise\w*)\b/i;
 /** Before the number, words that make it somebody else's size ("companies with 50 to 500 employees"). */
@@ -75,6 +80,8 @@ const MONTH = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|jul
 const YEAR = "((?:1[6-9]|20)\\d\\d)";
 const WHEN = `(?:(?:early|late|mid|the\\s+(?:spring|summer|fall|autumn|winter)\\s+of)[\\s-]+)?(?:${MONTH}\\s+(?:of\\s+)?)?${YEAR}(?!\\d)`;
 const MADE = "(?:co-?)?(?:founded|established|formed|started|launched|created|born)";
+/** Who founded it, between "founded by" and the year: a name or a few words. What the founders did, and since when, is their own year ("two engineers who worked together since 1998"). */
+const BY = String.raw`(?:(?!\b(?:since|who|whom|whose|that|which|after|before|with|while|when|where|from|having|once|met|worked|left|graduated|\p{Ll}{2,}ing)\b)[^.;])`;
 /** Between "raised" and the money: words of the deal itself, never another company's name. */
 const DEAL = String.raw`(?:(?:its|our|a|an|the|new|latest|first|second|third|initial|over|more|than|approximately|nearly|about|around|roughly|almost|oversubscribed|upsized|additional|another|further|extra|total|of|round|pre-?seed|seed|angel|series|[a-h]|funding|financing|investment|equity|venture|capital|growth|strategic|in|with|to|date|and|up|closing|close|raise),?\s+)`;
 const MONEY = String.raw`((?:US|AUD?|CAD?|NZD?|S)?\$|€|£)\s?(\d{1,3}(?:,\d{3})+|\d{1,4}(?:\.\d{1,3})?)\s?(\+)?\s?(k|m|mm|mn|mil|million|bn|b|billion)?(?![\p{L}\d])\s?(\+)?`;
@@ -108,9 +115,9 @@ function makeWords(names: Names): Subj {
       { re: new RegExp(`(?:^|[,;]\\s+|\\s(?=we\\s))${subj}${E}(?:(?!,\\s+(?:an?|the|whose|which|who)\\s)[^.;:!?"“”]){0,140}?,?\\s+with\\s+(?:a|our)\\s+${ADJ}{0,3}(?:team|staff)\\s+of\\s+${ABOUT_N}${NUM}(\\+)?\\s+${ADJ}{0,3}${EMP}`, u), people: true },
     ],
     founded: [
-      new RegExp(`${L}${subj}(?:${is})?\\s+(?:first\\s+|originally\\s+|officially\\s+)?${MADE}\\s+(?:by\\s+[^.;]{2,90}?\\s+)?(?:back\\s+)?in\\s+${WHEN}`, u),
-      ...(name ? [new RegExp(`${L}${name}(?:${is}|\\s*,|\\s*\\()([^.;]{0,110}?)[,\\s(]\\s*(?:co-?)?(?:founded|established|formed)\\s+(?:by\\s+[^.;]{2,60}?\\s+)?(?:back\\s+)?in\\s+${WHEN}`, u)] : []),
-      new RegExp(`^(?:${MADE}|est\\.?)\\s+(?:by\\s+[^.;,]{2,60}?\\s+)?(?:back\\s+)?(?:in\\s+)?${WHEN}(?:[^.;]{0,60}?,\\s+${subj}${E}|\\s*[.•·|]?\\s*$)`, u),
+      new RegExp(`${L}${subj}(?:${is})?\\s+(?:first\\s+|originally\\s+|officially\\s+)?${MADE}\\s+(?:by\\s+${BY}{2,90}?\\s+)?(?:back\\s+)?in\\s+${WHEN}`, u),
+      ...(name ? [new RegExp(`${L}${name}(?:${is}|\\s*,|\\s*\\()([^.;]{0,110}?)[,\\s(]\\s*(?:co-?)?(?:founded|established|formed)\\s+(?:by\\s+${BY}{2,60}?\\s+)?(?:back\\s+)?in\\s+${WHEN}`, u)] : []),
+      new RegExp(`^(?:${MADE}|est\\.?)\\s+(?:by\\s+${BY}{2,60}?\\s+(?:back\\s+)?in\\s+|(?:back\\s+)?(?:in\\s+)?)${WHEN}(?:[^.;]{0,60}?,\\s+${subj}${E}|\\s*[.•·|]?\\s*$)`, u),
       ...(plain
         ? [
             new RegExp(`\\b(?:co-?)?(?:founded|started|established|launched)\\s+${plain}\\s+(?:back\\s+)?in\\s+${WHEN}`, u),
@@ -230,7 +237,7 @@ export function factsIn(whole: ReadPage, { names, site, kind, now }: { names: Na
   const raise = (m: { amount: number; currency: string } | null, more: Partial<Raise>) => {
     if (m) out.raises.push({ ...m, ...more });
   };
-  const sentence = (s: string, quoted: boolean, before = "", past = false) => {
+  const sentence = (s: string, quoted: boolean, before = "", past = false, head = "") => {
     if (s.length < 8 || s.length > 700 || supposes(s)) return;
     if (!quoted && /\d/.test(s)) {
       if (/employee|person|member|team|staff|people|professionals|crew|workforce|specialists|experts|associates|colleagues/i.test(s))
@@ -238,7 +245,7 @@ export function factsIn(whole: ReadPage, { names, site, kind, now }: { names: Na
           const m = re.exec(s);
           if (!m) continue;
           const rest = s.slice(m.index + m[0].length);
-          if (SERVED.test(rest) || OTHERS.test(m[0].slice(0, m[0].lastIndexOf(m[3]))) || PART.test(rest) || INSIDE.test(rest) || (team && /^\s*(?:based\s+)?in\s+\p{Lu}/u.test(rest)) || (named ? !WHOLE.test(rest) : FEW.test(rest))) continue;
+          if (SERVED.test(rest) || ONE_OFFICE.test(rest) || ONE_OFFICE.test(s.slice(0, m.index)) || OFFICE_HEAD.test(head) || OTHERS.test(m[0].slice(0, m[0].lastIndexOf(m[3]))) || PART.test(rest) || INSIDE.test(rest) || (team && /^\s*(?:based\s+)?in\s+\p{Lu}/u.test(rest)) || (named ? !WHOLE.test(rest) : FEW.test(rest))) continue;
           const z = sizeOf(m[1], m[2], m[3], m[4]);
           if (z) out.sizes.push(z);
           break;
@@ -302,13 +309,13 @@ export function factsIn(whole: ReadPage, { names, site, kind, now }: { names: Na
     // A number with its label: "35+" over "employees", "140 employees", "$20M" over "in funding", "Founded" over "2016".
     if (t.length < 60 && !then.has(l)) {
       const line = sizesListed ? null : STAT_LINE.exec(t);
-      if (line && !NOT_OUR_SIZE.test(prev) && !SEGMENT.test(prev) && !ASKED.test(prev) && !someName(prev, all) && !around(seen, i).some((x) => EMPLOYERS.test(x))) {
+      if (line && !ONE_OFFICE.test(t) && !OFFICE_HEAD.test(prev) && !NOT_OUR_SIZE.test(prev) && !SEGMENT.test(prev) && !ASKED.test(prev) && !someName(prev, all) && !around(seen, i).some((x) => EMPLOYERS.test(x))) {
         const z = sizeOf(line[1], line[2], line[3], line[4]);
         if (z) out.sizes.push(z);
       } else if (STAT_LABEL.test(t)) {
         const num = beside(i, (x) => STAT.exec(x));
         const over = seen[i - 2]?.text ?? "";
-        const z = num && !NOT_OUR_SIZE.test(prev) && !NOT_OUR_SIZE.test(over) && !ASKED.test(over) && !someName(over, all) && !around(seen, i).some((x) => EMPLOYERS.test(x)) ? sizeOf(num[1], num[2], num[3], num[4] ?? (num.plus ? "+" : undefined)) : null;
+        const z = num && !ONE_OFFICE.test(t) && !OFFICE_HEAD.test(prev) && !OFFICE_HEAD.test(over) && !NOT_OUR_SIZE.test(prev) && !NOT_OUR_SIZE.test(over) && !ASKED.test(over) && !someName(over, all) && !around(seen, i).some((x) => EMPLOYERS.test(x)) ? sizeOf(num[1], num[2], num[3], num[4] ?? (num.plus ? "+" : undefined)) : null;
         if (z) out.sizes.push(z);
       } else if (FUNDS_LABEL.test(t)) {
         const cash = beside(i, (x) => MONEY_LINE.exec(x));
@@ -324,7 +331,7 @@ export function factsIn(whole: ReadPage, { names, site, kind, now }: { names: Na
     const quoted = QUOTED.test(t) || seen.slice(i + 1, i + 4).some((x) => !x.heading && saysWho(x.text));
     // A headline cut in two ("Acme raises $12 million" / "in a second seed round") is read as one.
     const text = l.heading && seen[i + 1]?.heading && t.length + next.length < 160 && !/[.!?]$/.test(t) && /^\p{Ll}/u.test(next) ? `${t} ${next}` : t;
-    for (const s of sentencesOf(text)) sentence(s, quoted, t.length > 40 ? prev : `${prev} ${t}`, then.has(l));
+    for (const s of sentencesOf(text)) sentence(s, quoted, t.length > 40 ? prev : `${prev} ${t}`, then.has(l), prev);
   });
   for (const d of new Set([page.meta.description, page.meta["og:description"], ...pageSays(page)].filter(Boolean))) for (const s of sentencesOf(d)) sentence(s, false);
   // The company's own data.
