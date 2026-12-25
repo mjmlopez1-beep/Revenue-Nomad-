@@ -8,7 +8,7 @@
  *   3. ./judge.ts says what is the company's own, how sure that is, and what to ask.
  */
 import { registrable } from "../../about/fetch";
-import { sheetOf, Styles } from "./css";
+import { sheetOf, Sheets, Styles } from "./css";
 import { judge, type Facts, type FoundLogo, type Trouble } from "./judge";
 import { find, parse, walk } from "./markup";
 import { openPage, readPage, type Lead, type PageRead } from "./page";
@@ -102,6 +102,9 @@ const promise = (l: Lead) => (l.home ? 8 : 0) + (l.named ? 5 : 0) + (l.org ? 4 :
 
 /* ---------- the steps ---------- */
 
+/** Everyone else's turn. */
+const turn = () => new Promise<void>((done) => setImmediate(done));
+
 const TROUBLE: Record<string, Trouble> = { "parked domain": "parked", "bot challenge": "blocked", "access denied": "blocked", "login wall": "blocked", "cookie wall": "blocked", "not found": "not found", "account suspended": "not found", "placeholder page": "empty", "server default page": "empty" };
 /** A page that is a wall or an error holds somebody else's logo. A cookie notice or an empty page is still the company's own. */
 const NOT_THEIRS = /parked|challenge|denied|login|not found|suspended|server default/;
@@ -165,6 +168,18 @@ export async function readSite(domain: string, io: BrandIo, at: string, o: ReadO
     });
   };
 
+  /** A page read in steps, with everyone else on the server let in between them: a big one is a fifth of a second of work. */
+  const pageFrom = async (html: string, url: string): Promise<PageRead> => {
+    const open = openPage(html, url);
+    const sheets = new Sheets();
+    for (const css of await sheetsOf(open)) {
+      await turn();
+      sheets.add(css);
+    }
+    await turn();
+    return readPage(open, sheets.done(), domain, html);
+  };
+
   const home = await io.home(domain).catch(() => ({ trouble: "no answer" as Trouble }));
   let page: PageRead | null = null;
   let opened: string | null = null;
@@ -172,8 +187,7 @@ export async function readSite(domain: string, io: BrandIo, at: string, o: ReadO
   if ("trouble" in home) trouble = home.trouble;
   else {
     opened = registrable(new URL(home.url).hostname);
-    const open = openPage(home.html, home.url);
-    page = readPage(open, await sheetsOf(open), domain, home.html);
+    page = await pageFrom(home.html, home.url);
     trouble = page.junk ? TROUBLE[page.junk] ?? "blocked" : page.thin ? "empty" : null;
     if (page.junk && NOT_THEIRS.test(page.junk)) page = null;
   }
@@ -194,8 +208,7 @@ export async function readSite(domain: string, io: BrandIo, at: string, o: ReadO
   }
   let seen: PageRead = pageOfBranding(more.branding, there.href, domain);
   if (more.html) {
-    const open = openPage(more.html, there.href);
-    const p = readPage(open, await sheetsOf(open), domain, more.html);
+    const p = await pageFrom(more.html, there.href);
     // A wall is told by the page that came, not by what was said of its brand.
     seen = { ...both(p, seen), junk: p.junk ?? seen.junk };
   }

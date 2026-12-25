@@ -10,7 +10,7 @@ import { pageJunk } from "../../about/extract";
 import { registrable } from "../../about/fetch";
 import { parseOwn } from "../../ownKeys";
 import { apart, chroma, lum } from "./color";
-import { cssColor, lengthOf, sheetOf, Styles } from "./css";
+import { cssColor, lengthOf, sheetOf, Styles, type Sheet } from "./css";
 import { above, find, isEl, parse, walk, words, type El } from "./markup";
 import { cleanSvg, type CleanSvg } from "./svg";
 
@@ -362,9 +362,9 @@ function letterOf(css: Styles, el: El): Letter | null {
 /** Words a button that matters says. */
 const ASKS = /\b(get|request|book|start|contact|schedule|demo|quote|call|try|learn|talk|sign ?up|apply|donate|shop|buy|join|enroll|visit|tour|consult|appointment|free)\b/i;
 
-export function readPage(o: Open, sheets: string[], domain: string, html = ""): PageRead {
+export function readPage(o: Open, sheets: string[] | Sheet, domain: string, html = ""): PageRead {
   const { root, url, from } = o;
-  const css = new Styles(sheetOf(sheets));
+  const css = new Styles(Array.isArray(sheets) ? sheetOf(sheets) : sheets);
   const ld = ldOf(root);
   const name = nameOf(root, ld, domain);
   const calls = [...new Set([...callsOf(domain, [name, ...ld.names.slice(0, 2)]), ...callsOf(url.hostname, [name])])];

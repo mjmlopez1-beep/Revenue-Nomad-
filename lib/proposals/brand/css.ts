@@ -107,6 +107,8 @@ interface Rule {
   decl: Record<string, string>;
   strong: Record<string, true>;
   n: number;
+  /** Every class and "#id" that has to be further up the page: most rules are told by this alone. */
+  up: string[];
 }
 export interface Sheet {
   /** Rules by what their last part must have, so an element looks at few of them. */
@@ -153,17 +155,21 @@ export function mediaHolds(q: string): boolean {
   });
 }
 
+/** a-z, A-Z, 0-9, "-", "_" and everything past ASCII. */
+const inName = (c: number) => (c > 96 && c < 123) || c === 45 || (c > 47 && c < 58) || (c > 64 && c < 91) || c === 95 || c > 127;
 function partOf(s: string): Part | null {
   const p: Part = { cls: [], attr: [], not: [], any: [] };
   let i = 0;
   const name = () => {
     const from = i;
-    while (i < s.length) {
-      if (s[i] === "\\") i += 2;
-      else if (/[\w-]/.test(s[i]) || s.charCodeAt(i) > 127) i++;
-      else break;
+    let odd = false;
+    for (; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c === 92) (odd = true), i++;
+      else if (!inName(c)) break;
     }
-    return unescape_(s.slice(from, i));
+    const n = s.slice(from, i);
+    return odd ? unescape_(n) : n;
   };
   while (i < s.length) {
     const c = s[i];
@@ -212,7 +218,7 @@ function partOf(s: string): Part | null {
       } else if (n === "link" || n === "any-link" || n === "enabled" || n === "host") {
         if (n === "host") p.root = true;
       } else return null; // :hover, :focus, :nth-child and the like: never the resting look.
-    } else if (/[\w\\-]/.test(c) || c.charCodeAt(0) > 127) p.tag = name().toLowerCase();
+    } else if (c === "\\" || inName(c.charCodeAt(0))) p.tag = name().toLowerCase();
     else return null;
   }
   return p;
@@ -236,7 +242,8 @@ function splitTop(s: string, by: string): string[] {
 }
 function selOf(raw: string): Sel | null {
   const s = raw.trim();
-  if (!s || s.length > 400) return null;
+  // Most of what is left out is told at a glance: a pointer over it, a drawn "before", the third in a row.
+  if (!s || s.length > 400 || (!s.includes("(") && /::|:(?:hover|focus|active|visited|before|after|disabled|checked|empty|target|only|placeholder)/.test(s))) return null;
   const parts: Part[] = [];
   const join: string[] = [];
   let d = 0;
@@ -271,34 +278,37 @@ function selOf(raw: string): Sel | null {
   return { parts, join, weight: parts.reduce((n, p) => n + w(p), 0) };
 }
 
-/** Style sheets, in page order, as rules to look elements up in. */
-export function sheetOf(css: string[]): Sheet {
-  const out: Sheet = { byKey: new Map(), rules: 0 };
-  const decls = (body: string) => {
-    const decl: Record<string, string> = Object.create(null);
-    const strong: Record<string, true> = Object.create(null);
-    let any = false;
-    for (const d of splitDecl(body)) {
-      const k = d.indexOf(":");
-      if (k < 1) continue;
-      const name = d.slice(0, k).trim();
-      const key = name.startsWith("--") ? name : name.toLowerCase();
-      if (!/^(--[^\s]{1,120}|[a-z-]{3,40})$/.test(key)) continue;
-      if (!key.startsWith("--") && !WANTED.has(key)) continue;
-      let v = d.slice(k + 1).trim();
-      if (/!\s*important$/i.test(v)) {
-        v = v.replace(/!\s*important$/i, "").trim();
-        strong[key] = true;
-      } else if (strong[key]) continue;
-      if (v.length > 400) continue;
-      decl[key] = v;
-      any = true;
-    }
-    return any ? { decl, strong } : null;
-  };
-  const read = (s: string, depth: number) => {
+/** What a rule sets, of what is ever asked. */
+function declsOf(body: string): Pick<Rule, "decl" | "strong"> | null {
+  const decl: Record<string, string> = Object.create(null);
+  const strong: Record<string, true> = Object.create(null);
+  let any = false;
+  for (const d of splitDecl(body)) {
+    const k = d.indexOf(":");
+    if (k < 1) continue;
+    const name = d.slice(0, k).trim();
+    const key = name.startsWith("--") ? name : name.toLowerCase();
+    if (key.startsWith("--") ? !/^--[^\s]{1,120}$/.test(key) : !WANTED.has(key)) continue;
+    let v = d.slice(k + 1).trim();
+    if (/!\s*important$/i.test(v)) {
+      v = v.replace(/!\s*important$/i, "").trim();
+      strong[key] = true;
+    } else if (strong[key]) continue;
+    if (v.length > 400) continue;
+    decl[key] = v;
+    any = true;
+  }
+  return any ? { decl, strong } : null;
+}
+/** Style sheets, given in page order, as rules to look elements up in. One at a time, so a caller can let others in between. */
+export class Sheets {
+  private rules: Rule[] = [];
+  add(css: string): void {
+    this.read(css, 0);
+  }
+  private read(s: string, depth: number): void {
     let i = 0;
-    while (i < s.length && out.rules < RULES_MOST) {
+    while (i < s.length && this.rules.length < RULES_MOST) {
       while (i < s.length && isSpaceOrEnd(s.charCodeAt(i))) i++;
       if (s.startsWith("/*", i)) {
         const e = s.indexOf("*/", i + 2);
@@ -308,12 +318,12 @@ export function sheetOf(css: string[]): Sheet {
       // The head: up to "{" or ";".
       let j = i;
       for (; j < s.length; j++) {
-        const c = s[j];
-        if (c === "\\") j++;
-        else if (c === '"' || c === "'") {
-          const e = s.indexOf(c, j + 1);
+        const c = s.charCodeAt(j);
+        if (c === 92) j++;
+        else if (c === 34 || c === 39) {
+          const e = s.indexOf(s[j], j + 1);
           j = e < 0 ? s.length : e;
-        } else if (c === "{" || c === ";") break;
+        } else if (c === 123 || c === 59) break;
       }
       if (j >= s.length) break;
       if (s[j] === ";") {
@@ -327,31 +337,45 @@ export function sheetOf(css: string[]): Sheet {
       if (head[0] === "@") {
         const m = /^@(-\w+-)?(\w[\w-]*)\s*([\s\S]*)$/.exec(head);
         const at = m?.[2]?.toLowerCase();
-        if (depth < 8 && (at === "layer" || at === "supports" || at === "container" ? at !== "container" : at === "media" && mediaHolds(m![3]))) read(body, depth + 1);
+        if (depth < 8 && (at === "layer" || at === "supports" || (at === "media" && mediaHolds(m![3])))) this.read(body, depth + 1);
         continue;
       }
-      const d = decls(body);
+      const d = declsOf(body);
       if (!d) continue;
       for (const one of splitTop(head, ",")) {
         const sel = selOf(one);
-        if (!sel) continue;
-        const last = sel.parts[sel.parts.length - 1];
-        const key = last.id ? `#${last.id}` : last.cls.length ? `.${last.cls[0]}` : last.tag ?? (last.root ? ":root" : "*");
-        const list = out.byKey.get(key);
-        const rule: Rule = { sel, ...d, n: ++out.rules };
-        if (list) list.push(rule);
-        else out.byKey.set(key, [rule]);
+        if (sel) this.rules.push({ sel, ...d, n: this.rules.length + 1, up: sel.parts.slice(0, -1).flatMap((p) => (p.id ? [...p.cls, `#${p.id}`] : p.cls)) });
       }
     }
-  };
-  for (const c of css) read(c, 0);
-  return out;
+  }
+  done(): Sheet {
+    // A page builder gives everything one class and each part a second of its own: a rule is kept under the rarer.
+    const uses = new Map<string, number>();
+    const last = (r: Rule) => r.sel.parts[r.sel.parts.length - 1];
+    for (const r of this.rules) for (const c of last(r).cls) uses.set(c, (uses.get(c) ?? 0) + 1);
+    const byKey: Sheet["byKey"] = new Map();
+    for (const r of this.rules) {
+      const p = last(r);
+      const rare = p.cls.length > 1 ? p.cls.reduce((a, b) => (uses.get(b)! < uses.get(a)! ? b : a)) : p.cls[0];
+      const key = p.id ? `#${p.id}` : rare ? `.${rare}` : p.tag ?? (p.root ? ":root" : "*");
+      const list = byKey.get(key);
+      if (list) list.push(r);
+      else byKey.set(key, [r]);
+    }
+    return { byKey, rules: this.rules.length };
+  }
+}
+export function sheetOf(css: string[]): Sheet {
+  const all = new Sheets();
+  for (const c of css) all.add(c);
+  return all.done();
 }
 const isSpaceOrEnd = (c: number) => c === 32 || c === 10 || c === 13 || c === 9 || c === 12 || c === 125 || c === 65279;
 /** Only what is asked of an element is kept: a big sheet stays small. */
 const WANTED = new Set(["color", "background", "background-color", "background-image", "border-radius", "border-top-left-radius", "border-start-start-radius", "font", "font-family", "font-size", "fill", "stroke", "stop-color", "display", "visibility", "opacity", "mask-image", "-webkit-mask-image", "width", "height", "border-color", "border"]);
 /** Declarations split at ";" outside brackets and strings. A nested rule is left out. */
 function splitDecl(body: string): string[] {
+  if (!/["'(){}\\]|\/\*/.test(body)) return body.split(";");
   const out: string[] = [];
   let d = 0;
   let from = 0;
@@ -400,11 +424,8 @@ function holds(p: Part, el: El): boolean {
     if (a === undefined) return false;
     if (op === "=" ? a !== v : op === "~=" ? !a.split(/\s+/).includes(v) : op === "^=" ? !a.startsWith(v) : op === "$=" ? !a.endsWith(v) : op === "*=" ? !a.includes(v) : op === "|=" ? a !== v && !a.startsWith(`${v}-`) : false) return false;
   }
-  if (p.first || p.last) {
-    const sib = (el.up?.kids ?? []).filter(isEl);
-    if (p.first && sib[0] !== el) return false;
-    if (p.last && sib[sib.length - 1] !== el) return false;
-  }
+  if (p.first && el.up?.kids.find(isEl) !== el) return false;
+  if (p.last && el.up?.kids.findLast(isEl) !== el) return false;
   for (const x of p.not) if (holds(x, el)) return false;
   for (const any of p.any) if (!any.some((x) => holds(x, el))) return false;
   return true;
@@ -426,24 +447,47 @@ function matches(s: Sel, el: El): boolean {
   return true;
 }
 
+const NOTHING = new Set<string>();
 /** Reads what a page's style sheets say of an element. */
 export class Styles {
   private own = new Map<El, Record<string, string>>();
+  private over = new Map<El, Set<string>>();
   constructor(private sheet: Sheet) {}
+  /** The classes and "#ids" of everything an element is in. */
+  private above(el: El): Set<string> {
+    const up = el.up;
+    if (!up) return NOTHING;
+    let s = this.over.get(up);
+    if (!s) {
+      s = this.above(up);
+      const c = classesOf(up);
+      if (c.size || up.at.id) {
+        s = new Set(s);
+        for (const x of c) s.add(x);
+        if (up.at.id) s.add(`#${up.at.id}`);
+      }
+      this.over.set(up, s);
+    }
+    return s;
+  }
   /** Everything set on this very element, the winning value of each. */
   of(el: El): Record<string, string> {
     const was = this.own.get(el);
     if (was) return was;
-    const found: { r: Rule; w: number }[] = [];
+    const found: Rule[] = [];
+    const over = this.above(el);
     const look = (key: string) => {
-      for (const r of this.sheet.byKey.get(key) ?? []) if (matches(r.sel, el)) found.push({ r, w: r.sel.weight });
+      rules: for (const r of this.sheet.byKey.get(key) ?? []) {
+        for (const x of r.up) if (!over.has(x)) continue rules;
+        if (matches(r.sel, el)) found.push(r);
+      }
     };
     if (el.at.id) look(`#${el.at.id}`);
     for (const c of classesOf(el)) look(`.${c}`);
     look(el.tag);
     if (el.tag === "html") look(":root");
     look("*");
-    found.sort((a, b) => a.w - b.w || a.r.n - b.r.n);
+    found.sort((a, b) => a.sel.weight - b.sel.weight || a.n - b.n);
     const out: Record<string, string> = Object.create(null);
     const firm = new Set<string>();
     const set = (k: string, v: string) => {
@@ -458,7 +502,7 @@ export class Styles {
         delete out["font-size"];
       }
     };
-    for (const { r } of found) for (const k in r.decl) if (r.strong[k] || !firm.has(k)) (set(k, r.decl[k]), r.strong[k] && firm.add(k));
+    for (const r of found) for (const k in r.decl) if (r.strong[k] || !firm.has(k)) (set(k, r.decl[k]), r.strong[k] && firm.add(k));
     if (el.at.style) for (const d of splitDecl(el.at.style)) {
       const k = d.indexOf(":");
       if (k < 1) continue;

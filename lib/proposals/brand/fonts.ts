@@ -75,7 +75,7 @@ const NAMES: [RegExp, FaceKey][] = [
   [/poppins|jakarta|sweet ?sans|montserrat|gilroy|gotham|outfit|urbanist|lexend|\bepilogue\b|\bkumbh\b|\bprompt\b|\bkanit\b|\bonest\b|be ?vietnam|\bbiennale\b|\bhk ?grotesk\b|\bvisby\b|\bred ?ring\b|\bgeologica\b|\bsatoshi\b|clash|general ?sans|\bcabinet\b|\bexo\b/i, "round"],
 ];
 /** Names a browser falls back to: they say nothing about the company's own letters. */
-const SPARE = /^(system-ui|ui-(sans-serif|serif|monospace|rounded)|-apple-system|blinkmacsystemfont|segoe ui.*|sans-serif|serif|monospace|cursive|fantasy|inherit|initial|unset|revert|emoji|math|apple color emoji|noto color emoji|.*icons?|fontawesome.*|font awesome.*|eicons|dashicons|slick|swiper.*)$/i;
+const SPARE = /^(system-ui|ui-[\w-]+|-apple-system|blinkmacsystemfont|segoe ui.*|sans-serif|serif|monosp\w+|cursive|fantasy|inherit|initial|unset|revert|emoji|math|apple color emoji|noto color emoji|.*icons?|fontawesome.*|font awesome.*|eicons|dashicons|slick|swiper.*)$/i;
 /** The first real name in a font-family value: "Sofia-Pro, Arial, sans-serif" is "Sofia Pro". Null when it only names what every computer has. */
 export function fontName(value: string | null | undefined): string | null {
   for (const raw of String(value ?? "").split(",")) {
