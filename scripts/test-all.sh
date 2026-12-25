@@ -75,6 +75,9 @@ clock_of() { # <suite>: the settings that move its clock
   now=$((now / 1000000))
   at=$((now / 86400000 * 86400000))
   [ "${MIDNIGHT:-}" = before ] && at=$((at - 5400000))
+  # after: the suite starts 5 seconds after midnight; near: 5 minutes before it.
+  [ "${MIDNIGHT:-}" = after ] && at=$((at + 5000)) && d=0
+  [ "${MIDNIGHT:-}" = near ] && at=$((at - 300000)) && d=0
   echo "CLOCK_OFF=$(awk -v at="$at" -v d="$d" -v now="$now" 'BEGIN { printf "%d", at - d * 450 - now }') NODE_OPTIONS=--require=$PWD/scripts/clock-shift.cjs"
 }
 

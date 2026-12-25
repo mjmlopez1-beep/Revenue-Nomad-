@@ -66,12 +66,16 @@ jobs:
         uses: ./.github/actions/ready
       - name: Suites
         env:
-          MIDNIGHT: "1"
           ONLY_SUITES: ${{ steps.mine.outputs.suites }}
           ONLY_WHY: not asked for in this job
           PROD_DEFAULTS: "${{ contains(github.event.head_commit.message, 'Flags: production') && '1' || '' }}"
-          CI_OUT: ${{ runner.temp }}/ci-out
-        run: bash scripts/test-ci.sh
+        run: |
+          rc=0
+          for m in after near; do
+            echo "ROUND $m"
+            MIDNIGHT=$m CI_OUT="$RUNNER_TEMP/ci-out/$m" bash scripts/test-ci.sh || rc=1
+          done
+          exit $rc
       - name: Upload the logs
         if: always()
         uses: actions/upload-artifact@v4
