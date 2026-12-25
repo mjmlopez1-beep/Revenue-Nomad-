@@ -169,7 +169,7 @@ function WinSheet({ win, known, at, onClose, onDone }: { win?: WinView; known: W
     const r = win ? await api.change(win.id, f) : await api.add({ ...(to!.company ? { company: to!.company } : {}), client: to!.name }, f);
     setBusy(false);
     if (api.failed(r)) return setErr(r.error);
-    toast(win ? "The win is changed" : r.added === false ? "That win was there already" : "The win is saved");
+    toast(win ? "The win is changed" : r.added === false ? "That win was there already" : `The win at ${to!.name} is saved`);
     onDone(r);
   };
   const remove = async () => {
