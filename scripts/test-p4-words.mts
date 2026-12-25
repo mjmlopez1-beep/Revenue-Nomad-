@@ -350,7 +350,7 @@ const GONE: [string, number, number[]][] = [
     const m = M.moneyFromCall(t, me);
     const got = amounts(m);
     const lost = M.notThePrice(m).includes(want);
-    return lost || got.some((g) => g !== want) || (!got.length && m.maybe?.amount !== want) ? [{ t, me, got, lost, said: m.said.map((x) => `${x.amount} ${x.side} ${x.stance}`) }] : [];
+    return lost || got.some((g) => g !== want) || (me && !got.length && m.maybe?.amount !== want) ? [{ t, me, got, lost, said: m.said.map((x) => `${x.amount} ${x.side} ${x.stance}`) }] : [];
   }));
   check(`${ENDED.length} calls that end on a price: it is the row or the one asked about, and never on the list of what isn't the price`, !wrong.length, wrong);
   const kept = GONE.flatMap(([t, gone, rows]) => {

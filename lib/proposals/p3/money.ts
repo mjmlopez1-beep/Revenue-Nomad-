@@ -1477,7 +1477,7 @@ export function moneyFromCall(text: string, me?: { name?: string; /** The member
   // Nothing sure enough, and one figure the member put forward that may well be it: a question for them, never a row.
   let maybe: CallMoney["maybe"];
   if (!list.some((r) => !r.optional && r.cadence !== "one-time")) {
-    const may = ms.filter((m) => !m.upTo && !m.back && !m.foreign && !abroad && m.stance !== "refused" && m.stance !== "budget" && m.stance !== "asked" && !m.echo && at(m) !== "client" && !shapeOf(m).optional && !BESIDE.test(`${m.before} ${m.tail}`) && !gone.includes(m.amount) && !list.some((r) => r.amount === m.amount));
+    const may = ms.filter((m) => !m.upTo && !m.back && !m.foreign && !abroad && m.stance !== "refused" && m.stance !== "budget" && m.stance !== "asked" && !m.echo && (at(m) !== "client" || m.stance === "agreed") && !shapeOf(m).optional && !BESIDE.test(`${m.before} ${m.tail}`) && !gone.includes(m.amount) && !list.some((r) => r.amount === m.amount));
     const best = may.filter((m) => m.stance === "agreed").pop() ?? may.filter((m) => m.proof === "own").pop() ?? may.pop();
     if (best) {
       const by = turns[best.by ?? best.turn];
