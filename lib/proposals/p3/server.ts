@@ -34,8 +34,8 @@ import type { BrandView } from "../brand/types";
 import { domainOf } from "./brand";
 import { blocking, checkBlocks, norm, readyCheck, type ReadyItem } from "./check";
 import { acceptIn, client3, legacyBlocks, legacyPricing, state3, type Step3 } from "./client";
-import { p3For } from "./flag";
-import { clientLook, lookNow, lookReady, newSite, wear, wearing, type LookNow } from "./look";
+import { p3BrandOn, p3For } from "./flag";
+import { clientLook, lookNow, lookReady, newSite, siteFor, wear, wearing, type LookNow } from "./look";
 import { cleanMoney, daysAWeek as daysSaid, figuresIn, moneyFromCall, numbersIn, scheduleLines, totals, type Money, type MoneyRow } from "./money";
 import { editByRules } from "./rules";
 import { deskLineOf, deskViewOf, type DeskView } from "../../close/desk";
@@ -317,14 +317,15 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   const sName = line(out?.signer.name, 100) || ruled.name || "";
   const sEmailRaw = [out?.signer.email?.trim().toLowerCase(), ruled.email].find((e) => !!e && EMAIL.test(e) && call.toLowerCase().includes(e)) ?? "";
   const sTitle = line(out?.signer.title, 80) || (sName === ruled.name ? ruled.title ?? "" : "");
-  const site = domainOf(a.site) ?? siteFromCall(call, me, sEmailRaw || undefined) ?? (sEmailRaw && !SHARED_MAIL.test(sEmailRaw.split("@")[1]) ? sEmailRaw.split("@")[1] : null);
-  const brandJob = clientLook(site, nowMs);
+  const found = domainOf(a.site) ?? siteFromCall(call, me, sEmailRaw || undefined) ?? (sEmailRaw && !SHARED_MAIL.test(sEmailRaw.split("@")[1]) ? sEmailRaw.split("@")[1] : null);
+  // With the new look the website is read once the client is known, below: Merlin may have theirs on file.
+  const early = p3BrandOn() ? null : clientLook(found, nowMs);
   const rec = await createProposal(
     token,
     {
       templateId: null,
       ...(picked ? { companyId: picked } : { companyName }),
-      companySite: picked ? null : site,
+      companySite: picked ? null : found,
       title: line(out?.title, 140) || (companyName ? `Proposal for ${companyName}` : ""),
       blocks: [{ id: "p3", blockId: "custom", title: "Proposal", body: "This proposal is being built in Merlin." }],
       ...(sName && sEmailRaw ? { signer: { name: sName, email: sEmailRaw, ...(sTitle ? { title: sTitle } : {}) } } : {}),
@@ -335,6 +336,10 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   );
   const s1 = await loadState();
   const stored = (s1.proposals ?? []).find((p) => p.id === rec.id)!;
+  // A website the call does not name was typed by the member, so it is taken at their word.
+  const byHand = !!domainOf(a.site) && !call.toLowerCase().includes(domainOf(a.site)!);
+  const site = byHand ? found : await siteFor(token, rec.company, found);
+  const brandJob = early ?? clientLook(site, nowMs, stored.companyName, byHand);
   const b = bank(seed, s1, me.id, stored.companyId, call);
   const bs = bankSources(b.all);
   const callN = norm(call);
@@ -364,8 +369,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
     src: { figures: [...new Set([...callFigures, ...bs.figures])].slice(0, 2000), lines: [...quotes.map((q) => norm(q.text)), ...bs.lines].slice(0, 200), used: [FROM[kind], ...(b.picks.length ? [`${b.picks.length} ${b.picks.length === 1 ? "case" : "cases"} from your Evidence Bank`] : []), ...(stored.companyId ? ["Company facts"] : []), "Your profile"], from: line(a.label, 80) || FROM[kind] },
     flags: [],
     removed: [],
-    // A website the call does not name was typed by the member, so it is taken at their word.
-    ...(await brandJob)(stored.companyName, !!domainOf(a.site) && !call.toLowerCase().includes(domainOf(a.site)!)),
+    ...(await brandJob),
     site,
     marks: {},
     audit: [],
@@ -608,7 +612,7 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
   const { seed, s, me } = await who(token);
   const p0 = mine3(s, me, id);
   open(p0, nowMs);
-  const look = a.site !== undefined ? (await clientLook(domainOf(a.site), nowMs))(p0.companyName, true) : null;
+  const look = a.site !== undefined ? await clientLook(domainOf(a.site), nowMs, p0.companyName, true) : null;
   const brand = look?.brand;
   if (a.site !== undefined && !domainOf(a.site)) throw new ProposalProblem("Type the client's website, like larkfield.com.");
   const cases = a.proof !== undefined ? bank(seed, s, me.id, p0.companyId, "") : null;
@@ -1118,10 +1122,11 @@ export async function blank3(token: string | null, a: { companyId?: unknown; com
   if (!picked && !companyName) throw new ProposalProblem("Which company is this for? Pick the deal, or type the company's name.");
   const tpl = a.template ? libOf(s, me.id).templates.find((t) => t.id === a.template) : null;
   if (a.template && !tpl) throw new ProposalProblem("That template isn't in your library anymore.", 409);
-  const site = domainOf(a.site);
+  const typed = domainOf(a.site);
   const now = new Date(nowMs).toISOString();
-  const rec = await createProposal(token, { templateId: null, ...(picked ? { companyId: picked } : { companyName }), companySite: picked ? null : site, title: companyName ? `Proposal for ${companyName}` : "", blocks: [{ id: "p3", blockId: "custom", title: "Proposal", body: "This proposal is being built in Merlin." }], source: "manual" }, origin, nowMs);
-  const look = (await clientLook(site, nowMs))(rec.company.name, true);
+  const rec = await createProposal(token, { templateId: null, ...(picked ? { companyId: picked } : { companyName }), companySite: picked ? null : typed, title: companyName ? `Proposal for ${companyName}` : "", blocks: [{ id: "p3", blockId: "custom", title: "Proposal", body: "This proposal is being built in Merlin." }], source: "manual" }, origin, nowMs);
+  const site = typed ?? (await siteFor(token, rec.company, null));
+  const look = await clientLook(site, nowMs, rec.company.name, !!typed);
   const s1 = await loadState();
   const pitch = pitchOf(s1, me.id, (s1.proposals ?? []).find((p) => p.id === rec.id)?.companyId);
   const shape: SavedTemplate["blocks"] = tpl?.blocks.length ? tpl.blocks : [{ kind: "cover", title: "Cover" }, { kind: "summary", title: "Summary" }];

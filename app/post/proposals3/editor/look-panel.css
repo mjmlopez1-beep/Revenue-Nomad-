@@ -56,7 +56,7 @@ button.look-sw { cursor: pointer; } button.look-sw[aria-pressed="true"] { outlin
 
 /* a question */
 .look-ask { display: grid; gap: 12px; padding: 16px; border-radius: 14px; background: var(--m-gold-wash); color: var(--m-gold-ink); }
-.look-ask h4 { color: inherit; } .look-ask > p { margin: -6px 0 0; font-size: var(--m-fs-14); line-height: 1.45; text-wrap: pretty; }
+.look-ask h4 { color: inherit; } .look-ask > p { margin: -6px 0 0; font-size: var(--m-fs-14); line-height: 1.45; text-wrap: pretty; } .look-ask > .look-bad { margin: 0; }
 .look-ask .look-soft { background: var(--m-panel, #fff); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--m-gold-ink) 28%, transparent); }
 .look-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 9px; } .look-choices.company { grid-template-columns: 1fr; }
 /* Four are two and two, never three and one. */

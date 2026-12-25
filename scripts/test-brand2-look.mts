@@ -43,7 +43,7 @@ const members = [
   { id: "mem_dana", name: "Dana Whitfield", email: "dana@gmail.example", title: "Fractional CFO", token: DANA },
 ];
 const bill = { trialStartedAt: iso(-5 * DAY), trialEndsAt: iso(400 * DAY) };
-writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: iso(-60 * DAY), members, companies: [], engagements: [], contacts: [] }));
+writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: iso(-60 * DAY), members, companies: [{ id: "c_norw", fields: { name: "Norwood Dental", website: "norwood-dental.example", industry: "Healthcare", employees: "51–200", hq: "Austin, TX" } }], engagements: [], contacts: [] }));
 writeFileSync(
   path.join(dir, "intel.json"),
   JSON.stringify({
@@ -361,6 +361,16 @@ part("7. Slow, shut, and changed since");
 
   const am = await post({ op: "amend", id: hand.proposal.id });
   const dup = await post({ op: "duplicate", id });
+  // A read past its day.
+  writeFileSync(at, JSON.stringify({ ...kept, until: Date.now() - 1_000 }));
+  forgetBrands();
+  const n7 = srv.asked.length;
+  await Promise.all([sign(link), get(id), get(hand.proposal.id)]);
+  check("a read past its day: a page with its client, or agreed, opens no website", srv.asked.length === n7, srv.asked.slice(n7));
+  let old7 = await get(dup.proposal.id);
+  check("  a draft keeps its look while the website is read again", !!old7.brand!.page.logo && old7.brand!.reading === "larkfield.example", old7.brand!.reading);
+  while (old7.brand!.reading) await new Promise((ok) => setTimeout(ok, 50)), (old7 = await get(dup.proposal.id));
+  check("  and then has what it says today", srv.asked.length > n7 && JSON.parse(readFileSync(at, "utf8")).until > Date.now() && near(old7.brand!.main, "#0f2438"), old7.brand!.main);
   check("an amendment and a copy start in the look of the page they come from, and can change it", am.status === 200 && am.brand!.whose === "client" && !!am.brand!.page.logo && dup.status === 200 && !!dup.brand!.page.logo && (await say(dup.proposal.id, { letters: "classic" })).brand!.letters === "classic" && (await get(id)).brand!.letters !== "classic");
 }
 
@@ -415,9 +425,20 @@ part("9. A website that may be somebody else's");
   const hand = await post({ op: "blank", companyName: "Three Rivers Group", site: "larkfield.example" });
   const typed = await start("birchwell.example", "Three Rivers Group", { site: "www.larkfield.example/about" });
   check("a website the member typed is taken at their word, whatever its name", !!hand.brand!.page.logo && !hand.brand!.ask.length && near(typed.brand!.main, "#0f2438") && !typed.brand!.ask.length, [hand.brand!.ask, typed.brand!.ask]);
-  await T.tableInternals.mutate((s) => void (s.proposals!.find((p) => p.id === hand.proposal.id)!.companyName = "Millbrook AI"));
+  await T.tableInternals.mutate((s) => void (s.proposals!.find((p) => p.id === hand.proposal.id)!.companyName = "Pinecrest Labs"));
   const renamed = await get(hand.proposal.id);
-  check("  a yes is for that client: the same page for another one asks again", renamed.brand!.ask[0]?.say === "Is larkfield.example the website of Millbrook AI?" && !renamed.brand!.page.logo, renamed.brand!.ask);
+  check("  a yes is for that client: the same page for another one asks again", renamed.brand!.ask[0]?.say === "Is larkfield.example the website of Pinecrest Labs?" && !renamed.brand!.page.logo, renamed.brand!.ask);
+
+  // A client Merlin has on file, picked or typed by its name.
+  const locked = await post({ op: "blank", companyName: "Norwood Dental" });
+  check("a client on file still locked for the member: Merlin asks for the website, and gives none away", !!locked.proposal.company.id && locked.brand!.ask[0].say === "What is the website of Norwood Dental?" && !JSON.stringify(locked).includes("norwood-dental.example"), { site: locked.p3.site, ask: locked.brand!.ask });
+  await T.perform(VERA, { type: "unlock", entity: "company", id: locked.proposal.company.id!, field: "identity" } as never);
+  const file = await post({ op: "blank", companyId: locked.proposal.company.id! });
+  check("  open to them, no website given: Merlin reads the one it has, and asks nothing", file.p3.site === "norwood-dental.example" && !!file.brand!.page.logo && !file.brand!.ask.length, { site: file.p3?.site, ask: file.brand?.ask, error: file.error });
+  const file2 = await start("birchwell.example", "Norwood Dental");
+  check("  with a call that names somebody else's website: theirs on file is read instead", file2.p3.site === "norwood-dental.example" && !!file2.brand!.page.logo && file2.brand!.page.logo.src === file.brand!.page.logo?.src && !file2.brand!.ask.length, { site: file2.p3.site, ask: file2.brand!.ask });
+  const file3 = await start("birchwell.example", "Norwood Dental", { site: "larkfield.example" });
+  check("  one the member typed goes before it", file3.p3.site === "larkfield.example" && near(file3.brand!.main, "#0f2438"), file3.p3.site);
 
   const before = srv.asked.length;
   const said: string[] = [];
@@ -511,7 +532,7 @@ part("10. The panel, drawn");
   check("the panel's letters come in the app's own sizes only", !/font-size:\s*\d/.test(pcss.replace(/var\([^)]*\)/g, "")), pcss.match(/font-size:\s*\d[^;]*/g));
   const app = readFileSync("app/post/ui3/skin.css", "utf8");
   const tok = (k: string) => new RegExp(`--m-${k}:\\s*(#[0-9a-f]{6})`).exec(app)?.[1] ?? "none";
-  const own = [["ink", "panel"], ["ink", "bg-2"], ["ink", "forest-wash"], ["muted", "panel"], ["muted", "bg-2"], ["gold-ink", "gold-wash"], ["danger", "panel"], ["danger", "bg-2"]].map(([w, g]) => ({ w, g, con: con(tok(w), tok(g)) }));
+  const own = [["ink", "panel"], ["ink", "bg-2"], ["ink", "forest-wash"], ["muted", "panel"], ["muted", "bg-2"], ["gold-ink", "gold-wash"], ["danger", "gold-wash"], ["danger", "panel"], ["danger", "bg-2"]].map(([w, g]) => ({ w, g, con: con(tok(w), tok(g)) }));
   check("the panel's own words read on their grounds in Merlin's colors", own.every((x) => x.con >= 4.5), own);
 
   const A = await import("@/lib/account");

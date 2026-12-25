@@ -3,6 +3,7 @@
  * ../brand/site.ts reads and keeps a website, ../brand/look.ts makes a finished look of it. This file joins the two to a
  * proposal; the ops the Look panel calls are in ./lookOps.ts.
  *
+ *   siteFor     which website is the client's: the one found, or the one Merlin has on file
  *   clientLook  what a new proposal wears, or one whose client's website changed
  *   newSite     that look put on a proposal whose client's website was changed by hand
  *   lookNow     both brands as they stand now, and everything the Look panel needs
@@ -11,7 +12,7 @@
  * What the member changes on a client's look stays on that proposal. Their own firm's look is in their library
  * (State.p3lib[member].own), private to them, and every proposal that wears "Yours" uses it.
  */
-import type { State } from "../../table";
+import { viewPatch, type State } from "../../table";
 import { ownSiteOf } from "../../starter/types";
 import { isSharedHost } from "../../tableFields";
 import { askWords } from "../brand/judge";
@@ -103,13 +104,16 @@ function doubted(w: Wearer, read: BrandRead, at: string): BrandRead {
   if (!w.name || [w.name, w.spare].some((n) => n && itsSite(n, w.site!, read.name))) return read;
   return { ...blank, ...(read.name ? { why: `The name on it is ${read.name}.` } : {}), ask: [{ what: "company", say: `Is ${w.site} the website of ${w.name}?`, choices: [{ label: "Yes, it is", pick: { site: w.site } }] }] };
 }
-/** What a wearer's website says of them. `known`: it was read before. `waitMs` null: a website never read stays so for now. */
+/**
+ * What a wearer's website says of them. `known`: it was read before. A website never read is waited for this long, and one read
+ * too long ago is read again meanwhile. `waitMs` null: no website is opened.
+ */
 export async function readOf(w: Wearer, nowMs: number, waitMs: number | null): Promise<{ read: BrandRead; known: boolean }> {
   const at = new Date(nowMs).toISOString();
   if (!w.site) return { read: noSite(w.name || w.spare, w.whose, at), known: false };
   if (!w.said && sharedSite(w.site, w.name)) return { read: doubted(w, unread(w.site, null, at), at), known: true };
   const kept = await storedBrand(w.site);
-  const now = kept ?? (waitMs === null ? null : await brandOf(w.site, { waitMs, nowMs }));
+  const now = waitMs === null ? kept : await brandOf(w.site, { waitMs: kept ? 0 : waitMs, nowMs });
   return { read: now ? doubted(w, now, at) : unread(w.site, null, at), known: !!kept };
 }
 
@@ -127,24 +131,29 @@ export function pageOf(w: Wearer, read: BrandRead | null, at: string): PageBrand
 export const brandFor = (read: BrandRead | null, site: string | null, page: PageBrand, at: string): Brand => ({ domain: site, source: read?.source === "site" ? "site" : "neutral", ...older(page), logo: null, from: read?.logo ? ["logo"] : [], at });
 
 /**
- * The client's website, read while the rest of a new proposal is made: then what the proposal wears, once the client's name is
- * known. `byHand`: the member typed this website as the client's. With the switch off: the colors as they were read before.
+ * The website to read for a client: the one found, unless its address is not theirs by name and Merlin has theirs on file, as the
+ * member's own table shows it (never a locked company's).
  */
-export async function clientLook(site: string | null, nowMs: number): Promise<(name: string, byHand?: boolean) => { brand: Brand; look?: KeptLook }> {
-  if (!p3BrandOn()) {
-    const brand = await readBrand(site, nowMs);
-    return () => ({ brand });
-  }
+export async function siteFor(token: string | null, client: { id: string | null; name: string }, found: string | null): Promise<string | null> {
+  if (!p3BrandOn() || !client.id || (found && itsSite(client.name, found, null))) return found;
+  const c = (await viewPatch(token, [client.id], { asMember: true }))?.companies?.find((x) => x.id === client.id);
+  const w = c?.cells.website;
+  const site = c && !c.hidden && w?.s === "value" ? domainOf(String(w.v)) : null;
+  return site && !sharedSite(site, client.name) ? site : found;
+}
+/**
+ * What a new proposal wears, or one whose client's website was changed. `byHand`: the member typed this website as the client's.
+ * With the switch off: the colors as they were read before, and no `look`.
+ */
+export async function clientLook(site: string | null, nowMs: number, name = "", byHand = false): Promise<{ brand: Brand; look?: KeptLook }> {
+  if (!p3BrandOn()) return { brand: await readBrand(site, nowMs) };
   const at = new Date(nowMs).toISOString();
   const domain = domainOf(site);
-  const found = domain && !manyShare(domain) ? await brandOf(domain, { waitMs: FIRST_MS, nowMs }) : null;
-  return (name, byHand = false) => {
-    const said = byHand && !!domain && !sharedSite(domain, name);
-    const w: Wearer = { whose: "client", name, spare: "", site: domain, said, picks: {}, known: true };
-    const read = domain ? doubted(w, found ?? unread(domain, null, at), at) : null;
-    const page = pageOf(w, read, at);
-    return { brand: brandFor(read, domain, page, at), look: { whose: "client", picks: {}, page, ...(said ? { said: { site: domain!, name } } : {}) } };
-  };
+  const said = byHand && domain && !sharedSite(domain, name) ? { site: domain, name } : undefined;
+  const w: Wearer = { whose: "client", name, spare: "", site: domain, said: !!said, picks: {}, known: true };
+  const { read } = await readOf(w, nowMs, FIRST_MS);
+  const page = pageOf(w, read, at);
+  return { brand: brandFor(read, domain, page, at), look: { whose: "client", picks: {}, page, ...(said ? { said } : {}) } };
 }
 
 /** The client's website, changed by hand: their look starts again from there. A page in the member's own firm's look keeps it. */

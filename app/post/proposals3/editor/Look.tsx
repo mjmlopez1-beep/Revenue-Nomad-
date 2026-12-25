@@ -208,7 +208,7 @@ function Site({ whose, send, refuse }: { whose: Whose; send: (site: string) => v
 }
 
 /** One question, with its choices as buttons. The page has a safe look until it is answered. */
-function Question({ q, why, whose, send, upload, going, refuse, onColors }: { q: BrandAsk; why?: string; whose: Whose; send: (c: BrandChange) => void; upload: (f: File) => void; going: boolean; refuse: (why: string) => void; onColors: () => void }) {
+function Question({ q, why, whose, send, upload, going, refuse, onColors, bad }: { q: BrandAsk; why?: string; whose: Whose; send: (c: BrandChange) => void; upload: (f: File) => void; going: boolean; refuse: (why: string) => void; onColors: () => void; bad: ReactNode }) {
   return (
     <section className="look-ask" data-ask={q.what} aria-label={q.say}>
       <h4>{q.say}</h4>
@@ -232,6 +232,7 @@ function Question({ q, why, whose, send, upload, going, refuse, onColors }: { q:
         </div>
       ) : null}
       {q.what === "color" ? <div className="look-btns"><button type="button" className="look-soft" onClick={onColors}>Another color</button></div> : null}
+      {bad}
     </section>
   );
 }
@@ -297,16 +298,17 @@ export function LookPanel({ look, onChange, onUpload, fixed }: LookPanelProps) {
         {whose === "yours" ? <p className="look-note">{LOOK_SAY.kept}</p> : null}
       </section>
 
-      {bad(null)}
+      {q ? null : bad(null)}
       {reading ? <p className="look-reading" role="status"><i aria-hidden="true" />Reading {reading}</p> : null}
-      {q ? <Question key={q.say} q={q} why={look.why} whose={look.whose} send={change} upload={(f) => void send(f)} going={file} refuse={setErr} onColors={() => setOpen("colors")} /> : null}
+      {q ? <Question key={q.say} q={q} why={look.why} whose={look.whose} send={(c) => (setOpen(null), change(c))} upload={(f) => (setOpen(null), void send(f))} going={file} refuse={(w) => (setOpen(null), setErr(w))} onColors={() => setOpen("colors")} bad={bad(null)} /> : null}
 
       {q?.what === "company" && !site ? null : (
         <Part name="Website" open={open === "site"} onOpen={toggle("site")} more={
           <>
             <Site whose={look.whose} send={(s) => (setOpen(null), change({ site: s }))} refuse={setErr} />
             {bad("site")}
-            {site ? <button type="button" className="look-soft" onClick={() => (setOpen(null), change({ site }))}>Read again</button> : null}
+            {/* Not while Merlin asks if this website is the one: sending it is the yes. */}
+            {site && !q?.choices.some((c) => c.pick.site === site) ? <button type="button" className="look-soft" onClick={() => (setOpen(null), change({ site }))}>Read again</button> : null}
           </>
         }>
           <span className="look-site">{want.site ?? site ?? "None yet"}</span>
