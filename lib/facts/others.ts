@@ -6,6 +6,7 @@
  */
 import { sectionOf } from "../leaders/outside";
 import type { Line, ReadPage } from "./html";
+import { namePattern } from "./place";
 
 const CUSTOMERS =
   /^(?:(?:our|the|meet|read|see|more|featured|recent|latest|real|selected)\s+)*(?:(?:client|customer|member|user|patient|partner|success)s?['’]?s?\s+(?:success\s+)?(?:stor(?:y|ies)|spotlights?|voices|words|feedback|quotes?|wins|testimonials?|reviews?)|testimonials?|reviews|case\s+stud(?:y|ies)|customers|clients)(?![\p{L}\p{N}])/iu;
@@ -30,6 +31,29 @@ export function othersWords(page: ReadPage, firms = false): Set<Line> {
       else if (under && l.level <= under) under = 0;
     }
     if (l.said || under) out.add(l);
+  }
+  return out;
+}
+/** Labels only a profile of somebody has: a customer's box gives its industry and what it uses. */
+const PROFILE = /^(?:industry|sector|vertical|use\s+cases?|products?\s+used|customer(?:\s+since)?|client(?:\s+since)?|company\s+size|team\s+size)\s*(?::\s*.{0,60})?$/i;
+const FACT = /^(?:(?:(?:global|corporate|company)\s+)?(?:headquarters|hq)|location|(?:year\s+)?founded|employees|(?:company|team)\s+size)\s*(?::\s*.{0,60})?$/i;
+/** A heading over the company's own facts: "Company overview", "Quick facts", "About us". */
+const OWN_HEAD = /\b(?:our|we|us|about|company|facts|glance|overview|numbers|who|information|info|profile|snapshot)\b/i;
+/** The boxes of facts about somebody else: with a profile's labels, under a heading that is neither the company's name nor its own words. */
+export function theirBoxes(lines: readonly Line[], names: readonly (string | null | undefined)[]): Set<Line> {
+  const out = new Set<Line>();
+  const own = names.map(namePattern).filter(Boolean);
+  const mine = own.length ? new RegExp(`^(?:about\\s+|meet\\s+)?(?:${own.join("|")})(?![\\p{L}\\p{N}])`, "iu") : null;
+  for (let i = 0; i < lines.length; i++) {
+    if (out.has(lines[i]) || lines[i].text.length > 80 || !PROFILE.test(lines[i].text)) continue;
+    let a = i, b = i;
+    while (a > 0 && i - a < 14 && !(lines[a].level && !PROFILE.test(lines[a].text) && !FACT.test(lines[a].text)) && lines[a - 1].text.length < 80) a--;
+    while (b < lines.length - 1 && b - i < 14 && lines[b + 1].text.length < 80 && !(lines[b + 1].level && !PROFILE.test(lines[b + 1].text) && !FACT.test(lines[b + 1].text))) b++;
+    const box = lines.slice(a, b + 1);
+    if (!box.some((l) => l !== lines[i] && FACT.test(l.text))) continue;
+    const head = lines.slice(0, a + 1).reverse().find((l) => l.level && !PROFILE.test(l.text) && !FACT.test(l.text));
+    if (!box.some((l) => /^(?:customer|client)\b/i.test(l.text)) && head && (OWN_HEAD.test(head.text) || mine?.test(head.text))) continue;
+    for (const l of box) out.add(l);
   }
   return out;
 }

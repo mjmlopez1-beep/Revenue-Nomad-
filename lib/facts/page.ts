@@ -7,9 +7,10 @@
  * Pure, no network; every pattern is bounded and every sentence short.
  */
 import { unfinished } from "./guard";
-import { typesOf, ownObjects, readPage, type ReadPage } from "./html";
-import { ownWords } from "./others";
-import { headquarters, ownOrg, pageSays, placesOn, QUOTED, saysWho, sentencesOf, siteNames, subjectOf, supposes, type FactPage, type Names, type PagePlaces } from "./place";
+import { typesOf, ownObjects, readPage, type Line, type ReadPage } from "./html";
+import { ownWords, theirBoxes } from "./others";
+import { headquarters, namePattern, ownOrg, pageSays, placesOn, QUOTED, saysWho, sentencesOf, siteNames, subjectOf, supposes, type FactPage, type Names, type PagePlaces } from "./place";
+import { saidThen, thenLines } from "./then";
 import type { RaiseFact, SiteFacts, SizeFact } from "./types";
 
 export type Size = Omit<SizeFact, "page" | "at"> & { about?: true };
@@ -46,9 +47,9 @@ const SERVED = /^\s*(?:using|use|served|trained|helped|reached|attending|who (?:
  * Behind the number, all that may stand there when it counts the whole company: nothing, "across nine states", "who care".
  * "9 team members in Denver", "14 people in sales" and "5 people on our board" are a part of it.
  */
-const MANY = String.raw`(?:over\s+|more\s+than\s+)?(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several|many|multiple)\b`;
+const MANY = String.raw`(?:over\s+|more\s+than\s+)?(?:\d{1,3}(?!\d)|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several|many|multiple)\b`;
 const WHOLE = new RegExp(
-  String.raw`^\s*(?:$|[.,;:!)(|•–—-]|(?:and|or|strong|today|now|total|overall|worldwide|globally|nationwide|across|around|throughout|serving|helping|building|making|supporting|dedicated|committed|with|from|covering|plus)\b|(?:working|based|located|living|spread|spanning)\s+(?:across|around|throughout|over|between|worldwide|globally|remotely|from|with|to|in\s+${MANY})\b|spanning\s+${MANY}|who\s+(?:work|make|build|care|help|share|live)\b|in\s+(?:total\b|${MANY})|on\s+(?:staff|(?:our|the)\s+(?:team|staff|payroll))\b)`,
+  String.raw`^\s*(?:$|[.,;:!)(|•–—]|-\s|(?:and|or|strong|today|now|total|overall|worldwide|globally|nationwide|across|around|throughout|serving|helping|building|making|supporting|dedicated|committed|with|from|covering|plus)\b|(?:working|based|located|living|spread|spanning)\s+(?:across|around|throughout|over|between|worldwide|globally|remotely|from|with|to|in\s+${MANY})\b|spanning\s+${MANY}|who\s+(?:work|make|build|care|help|share|live)\b|in\s+(?:total\b|${MANY})|on\s+(?:staff|(?:our|the)\s+(?:team|staff|payroll))\b)`,
   "i",
 );
 /** A team, a list or a network behind the number: its size, not the company's. */
@@ -176,6 +177,37 @@ const MONEY_LINE = new RegExp(`^(?:over\\s+|more than\\s+)?${MONEY}$`, "iu");
 const FUNDS_LABEL = /^(?:(?:total|in|of|venture|equity|capital|series [a-h])\s+)*(?:funding|raised|capital raised|funding raised|investment raised|venture capital|total raised)(?:\s+(?:raised|to date|so far|from .{2,60}))?[.!]?$/i;
 const MONEY_RAISED = new RegExp(`^(?:over\\s+|more than\\s+)?${MONEY}\\s+(?:in\\s+(?:total\\s+|venture\\s+)?funding(?:\\s+raised)?|raised|total\\s+raised|total\\s+funding)(?:\\s+(?:from|to\\s+date|so\\s+far|in\\s+total)\\b.{0,60})?[.!]?$`, "iu");
 
+/** Over a number, a question or a word to the reader: "How many employees do you have?". */
+const ASKED = /\?\s*$|\byou(?:r|rs)?\b/i;
+/** In the same row of numbers, whom it serves: with "500+ companies" beside them, "10,000+ employees" are theirs. */
+const EMPLOYERS = /^(?:(?:over|more\s+than|nearly|almost|about)\s+)?(?:[\d,.]+\s?(?:k|m|million)?\s?\+?\s+)?(?:[\p{L}-]+\s+){0,2}(?:companies|employers|organi[sz]ations|businesses|enterprises|workplaces|workforces)(?:\s+(?:served|supported|worldwide|globally|powered|helped|onboarded|(?:trust|use|using|across|in)\b.{0,30}))?[.!]?$/iu;
+/** In the same row of numbers, what a raise of others stands beside: an adviser's clients, a fund's exits, a charity's families. */
+const HELPED = /\b(?:clients?|start-?ups?|founders?|portfolio|compan(?:y|ies)|exits?|deals?|transactions?|campaigns?|donors?|grants?|ventures?|famil(?:y|ies)|schools?|students?|causes?|charit(?:y|ies)|non-?profits?|scholarships?|entrepreneurs?|raffles?|events?)\b/i;
+const OWN_ROUND = /\b(?:employees|team\s?members|team\s?mates|staff|investors?|backers|backed|customers|users|founded|vcs?|series\s+[a-h]|seed)\b/i;
+/** "$20M raised" in a row of numbers: the company's own money, when the row speaks of the company and of nobody it helped. */
+const ownMoney = (label: string, row: readonly string[]): boolean => {
+  const words = [label, ...row].join("\n");
+  return !HELPED.test(words) && OWN_ROUND.test(words);
+};
+/** The short lines that stand together around a line: a row of numbers. */
+const around = (lines: readonly Line[], i: number): string[] => {
+  const out: string[] = [];
+  for (const step of [-1, 1])
+    for (let k = i + step; k >= 0 && k < lines.length && Math.abs(k - i) <= 8 && lines[k].text.length < 60; k += step) {
+      out.push(lines[k].text);
+      if (lines[k].level && lines[k].level! <= 2 && !/\d/.test(lines[k].text)) break;
+    }
+  return out;
+};
+const PLAIN_HEAD = /\b(?:our|we|us|the|teams?|about|compan(?:y|ies)|size|facts?|numbers?|figures|today|glance|who|people|offices?|founded|headquarters|locations?|employees|customers|years?|global(?:ly)?|remote|worldwide|world|reach|impact|story|history|growth|growing|scale|culture|work|careers?|jobs|join|meet|mission|vision|values|stats|statistics|highlights|overview|snapshot|presence|footprint|community|states|countries|cities|revenue|investors|awards|press|contact|leadership|why|how|what|where|made|built|trusted|safety|commitment|coverage|network|results|data|metrics|key|quick|fast|some|more|learn|see|get|and|by|in|of|to|for|with|at|a|an|is|are)\b/i;
+/** A line written like somebody else's name ("Norwood Dental"): what stands under it is said of them. */
+const someName = (line: string, names: Names): boolean => {
+  const t = line.trim();
+  if (!/^\p{Lu}[\p{L}\p{N}'’&.-]*(?:\s+(?:&\s+)?\p{Lu}[\p{L}\p{N}'’&.-]*){0,3}$/u.test(t) || PLAIN_HEAD.test(t) || /\d/.test(t)) return false;
+  const own = names.map(namePattern).filter(Boolean);
+  return !(own.length && new RegExp(`^(?:${own.join("|")})$`, "iu").test(t));
+};
+
 const yearOk = (y: number, now: string) => y >= 1600 && y <= Number(now.slice(0, 4));
 
 /** Everything one page gives. `kind` "other" gives nothing: an article or a product page speaks of others. */
@@ -183,25 +215,29 @@ export function readFacts(html: string, about: { names: Names; site: string; kin
   return factsIn(readPage(html), about);
 }
 export function factsIn(whole: ReadPage, { names, site, kind, now }: { names: Names; site: string; kind: FactPage; now: string }): PageRead {
-  const page = ownWords(whole);
+  let page = ownWords(whole);
   const all = [...new Set([...names, ...siteNames(page, site)].filter(Boolean))];
-  const out: PageRead = { places: { said: [], data: [], footer: [], contact: [], several: false }, sizes: [], founded: [], raises: [] };
+  // A posting's box of facts is about the company that hires.
+  const boxes = kind === "posting" ? new Set<Line>() : theirBoxes(page.lines, all);
+  if (boxes.size) page = { ...page, lines: page.lines.filter((l) => !boxes.has(l)) };
+  const out: PageRead = { places: { said: [], data: [], footer: [], contact: [], several: false, moved: [] }, sizes: [], founded: [], raises: [] };
   if (kind === "other") return out;
-  out.places = placesOn(page, all, site, kind);
+  out.places = placesOn(page, all, site, kind, now);
   if (unfinished(page)) return { ...out, places: { ...out.places, footer: [], contact: [] } };
   const w = wordsFor(all);
   const seen = page.lines.filter((l) => l.zone !== "hidden" && l.zone !== "nav" && l.zone !== "footer");
+  const then = thenLines(seen, now);
   const year = (y: string, sure: boolean) => {
     if (yearOk(Number(y), now)) out.founded.push({ year: Number(y), sure });
   };
   const raise = (m: { amount: number; currency: string } | null, more: Partial<Raise>) => {
     if (m) out.raises.push({ ...m, ...more });
   };
-  const sentence = (s: string, quoted: boolean, before = "") => {
+  const sentence = (s: string, quoted: boolean, before = "", past = false) => {
     if (s.length < 8 || s.length > 700 || supposes(s)) return;
     if (!quoted && /\d/.test(s)) {
       if (/employee|person|member|team|staff|people|professionals|crew|workforce|specialists|experts|associates|colleagues/i.test(s))
-        for (const { re, people: named } of TOGETHER.test(s) ? [] : w.sizes) {
+        for (const { re, people: named } of past || TOGETHER.test(s) || saidThen(s, now) ? [] : w.sizes) {
           const m = re.exec(s);
           if (!m) continue;
           const rest = s.slice(m.index + m[0].length);
@@ -267,30 +303,31 @@ export function factsIn(whole: ReadPage, { names, site, kind, now }: { names: Na
   seen.forEach((l, i) => {
     const t = l.text, prev = seen[i - 1]?.text ?? "", next = seen[i + 1]?.text ?? "";
     // A number with its label: "35+" over "employees", "140 employees", "$20M" over "in funding", "Founded" over "2016".
-    if (t.length < 60) {
+    if (t.length < 60 && !then.has(l)) {
       const line = sizesListed ? null : STAT_LINE.exec(t);
-      if (line && !NOT_OUR_SIZE.test(prev) && !SEGMENT.test(prev)) {
+      if (line && !NOT_OUR_SIZE.test(prev) && !SEGMENT.test(prev) && !ASKED.test(prev) && !someName(prev, all) && !around(seen, i).some((x) => EMPLOYERS.test(x))) {
         const z = sizeOf(line[1], line[2], line[3], line[4]);
         if (z) out.sizes.push(z);
       } else if (STAT_LABEL.test(t)) {
         const num = beside(i, (x) => STAT.exec(x));
-        const z = num && !NOT_OUR_SIZE.test(prev) && !NOT_OUR_SIZE.test(seen[i - 2]?.text ?? "") ? sizeOf(num[1], num[2], num[3], num[4] ?? (num.plus ? "+" : undefined)) : null;
+        const over = seen[i - 2]?.text ?? "";
+        const z = num && !NOT_OUR_SIZE.test(prev) && !NOT_OUR_SIZE.test(over) && !ASKED.test(over) && !someName(over, all) && !around(seen, i).some((x) => EMPLOYERS.test(x)) ? sizeOf(num[1], num[2], num[3], num[4] ?? (num.plus ? "+" : undefined)) : null;
         if (z) out.sizes.push(z);
       } else if (FUNDS_LABEL.test(t)) {
         const cash = beside(i, (x) => MONEY_LINE.exec(x));
-        if (cash) raise(moneyOf(cash[1], cash[2], cash[4]), { total: true, ...(cash[3] || cash[5] || cash.plus || /^(?:over|more)/i.test(cash[0]) ? { plus: true as const } : {}) });
+        if (cash && ownMoney(t, around(seen, i))) raise(moneyOf(cash[1], cash[2], cash[4]), { total: true, ...(cash[3] || cash[5] || cash.plus || /^(?:over|more)/i.test(cash[0]) ? { plus: true as const } : {}) });
       } else if (/^(?:founded|established|year founded|founded in|est\.?)\s*:?$/i.test(t)) {
         const y = beside(i, (x) => new RegExp(`^${YEAR}$`).exec(x));
         if (y) year(y[1], true);
       }
     }
     const raised = t.length < 120 ? MONEY_RAISED.exec(t) : null;
-    if (raised && !NOT_RAISED.test(t)) raise(moneyOf(raised[1], raised[2], raised[4]), { total: true, ...(raised[3] || raised[5] || /^(?:over|more)/i.test(t) ? { plus: true as const } : {}) });
+    if (raised && !NOT_RAISED.test(t) && !then.has(l) && ownMoney(t, around(seen, i))) raise(moneyOf(raised[1], raised[2], raised[4]), { total: true, ...(raised[3] || raised[5] || /^(?:over|more)/i.test(t) ? { plus: true as const } : {}) });
     if (t.length < 12) return;
     const quoted = QUOTED.test(t) || seen.slice(i + 1, i + 4).some((x) => !x.heading && saysWho(x.text));
     // A headline cut in two ("Acme raises $12 million" / "in a second seed round") is read as one.
     const text = l.heading && seen[i + 1]?.heading && t.length + next.length < 160 && !/[.!?]$/.test(t) && /^\p{Ll}/u.test(next) ? `${t} ${next}` : t;
-    for (const s of sentencesOf(text)) sentence(s, quoted, t.length > 40 ? prev : `${prev} ${t}`);
+    for (const s of sentencesOf(text)) sentence(s, quoted, t.length > 40 ? prev : `${prev} ${t}`, then.has(l));
   });
   for (const d of new Set([page.meta.description, page.meta["og:description"], ...pageSays(page)].filter(Boolean))) for (const s of sentencesOf(d)) sentence(s, false);
   // The company's own data.

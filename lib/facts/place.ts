@@ -13,6 +13,7 @@
  */
 import { cityNamed, countryNamed, geoKey, regionsNamed } from "../geo";
 import { ownObjects, typesOf, type Line, type ReadPage } from "./html";
+import { saidThen, thenLines } from "./then";
 import type { Place, PlaceHow } from "./types";
 
 /* ---------- a place as words say it ---------- */
@@ -492,6 +493,17 @@ export function placeSaid(sentence: string, names: Names, quoted = false): Said 
   }
   return null;
 }
+/** "In 2021 we moved our headquarters to Austin, Texas": where the company went. A move still to come is none. */
+export function movedTo(sentence: string, names: Names): Place | null {
+  if (sentence.length > 700 || supposes(sentence) || /\b(?:will|plan(?:s|ned|ning)?|going\s+to|want|hope|soon|next\s+(?:year|month|spring|summer|fall|autumn|winter))\b/i.test(sentence)) return null;
+  const m = new RegExp(`(?:^|(?<![\\p{L}\\p{N}'’])(?:${subjectOf(names).subj}|(?:our|its)\\s+(?:${WIDE}\\s+)*(?:${HQ_WORD}|offices?|team|home))(?:\\s+(?:has|have|also|then|later|recently|officially|finally|soon))*\\s+)(?:mov|relocat)(?:e|es|ed|ing)(?![\\p{L}])([^.;:!?]{0,90})`, "iu").exec(sentence);
+  if (!m) return null;
+  for (const to of m[1].matchAll(/\s(?:to|into|in)\s+/g)) {
+    const at = onePlace(m[1].slice(to.index + to[0].length));
+    if (at) return at;
+  }
+  return null;
+}
 const NATION_HINT = new RegExp(`(?<![\\p{L}])(?:${Object.keys(NATIONS).map(esc).join("|")})(?![\\p{L}])`, "iu");
 
 /* ---------- a page ---------- */
@@ -503,6 +515,8 @@ export interface PagePlaces {
   footer: Place[];
   contact: Place[];
   several: boolean;
+  /** Where it says it moved to, whenever that was. */
+  moved: Place[];
 }
 
 const LABEL = new RegExp(`^(?:(?:our|${WIDE})\\s+)*${HQ_WORD}\\s*(?:address|location)?\\s*(?:is\\s+(?:located\\s+)?(?:at|in))?\\s*:?$`, "i");
@@ -618,12 +632,20 @@ export const pageSays = (page: ReadPage): string[] =>
     .slice(0, 4);
 
 /** What a page is, for the readers here. */
-export type FactPage = "home" | "about" | "people" | "contact" | "other";
+export type FactPage = "home" | "about" | "people" | "contact" | "posting" | "other";
 
 /** Every place a page gives for the company. */
-export function placesOn(page: ReadPage, company: Names, site: string, kind: FactPage): PagePlaces {
-  const out: PagePlaces = { said: [], data: [], footer: [], contact: [], several: false };
-  const seen = page.lines.filter((l) => l.zone !== "hidden" && l.zone !== "nav");
+export function placesOn(page: ReadPage, company: Names, site: string, kind: FactPage, now: string): PagePlaces {
+  const out: PagePlaces = { said: [], data: [], footer: [], contact: [], several: false, moved: [] };
+  const all = page.lines.filter((l) => l.zone !== "hidden" && l.zone !== "nav");
+  for (const l of all)
+    if (/\b(?:mov|relocat)/i.test(l.text))
+      for (const s of sentencesOf(l.text)) {
+        const to = movedTo(s, company);
+        if (to) out.moved.push(to);
+      }
+  const then = thenLines(all, now);
+  const seen = then.size ? all.filter((l) => !then.has(l)) : all;
   // 1. What it calls its headquarters: a label with a place, a place marked HQ, a sentence.
   for (let i = 0; i < seen.length; i++) {
     const t = seen[i].text;
@@ -669,7 +691,7 @@ export function placesOn(page: ReadPage, company: Names, site: string, kind: Fac
     if (t.length < 12) continue;
     const quoted = QUOTED.test(t) || seen.slice(i + 1, i + 4).some((l) => !l.heading && saysWho(l.text));
     for (const s of sentencesOf(t)) {
-      const x = placeSaid(s, company, quoted);
+      const x = saidThen(s, now) ? null : placeSaid(s, company, quoted);
       if (x) out.said.push(x);
     }
     // "Offices in Denver, Leeds and Toronto": a list with none marked.
@@ -722,10 +744,12 @@ export function headquarters(pages: readonly PagePlaces[]): { place: Place; how:
   const said = pages.flatMap((p, from) => p.said.map((s) => ({ ...s, from })));
   const nations = said.filter((s) => s.how === "nation").map((s) => s.place);
   const fits = (p: Place) => nations.every((n) => n.country === p.country);
+  // It moved, and not to the place found: which of the two is today's is not said.
+  const moved = pages.flatMap((p) => p.moved);
   const pick = (all: { place: Place; from: number }[], how: PlaceHow) => {
     if (!all.length) return undefined;
     const one = allOne(all.map((x) => x.place));
-    if (!one || !fits(one)) return null;
+    if (!one || !fits(one) || (moved.length && !moved.some((m) => samePlace(m, one)))) return null;
     return { place: one, how, from: all.find((x) => x.place.text === one.text)!.from };
   };
   const called = pick(said.filter((s) => s.how === "called"), "called");

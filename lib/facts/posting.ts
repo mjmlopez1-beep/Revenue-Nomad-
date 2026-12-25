@@ -398,7 +398,7 @@ export function postingFacts(html: string, { company, title, url, now }: Posting
   const dept = get("department")[0];
   if (dept && dept.length <= 40 && /^[\p{L}\s&/,-]+$/u.test(dept)) out.department = dept;
   const names = [company];
-  const read = factsIn({ title: "", meta: {}, ld: [], lines: own }, { names, site: "", kind: "about", now });
+  const read = factsIn({ title: "", meta: {}, ld: [], lines: own }, { names, site: "", kind: "posting", now });
   const hq = headquarters([{ ...read.places, footer: [], contact: [], data: [] }]) ?? null;
   const called = get("hq").map((v) => onePlace(v)).filter((x) => !!x);
   if (called.length === 1) out.place = { ...called[0]!, how: "called" };
