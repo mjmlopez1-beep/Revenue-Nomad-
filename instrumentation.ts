@@ -6,6 +6,7 @@
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  if (process.env.NEXT_PHASE !== "phase-production-build") (await import("./lib/logPipe")).keepAnswering();
   // The private test copy (RN_DEMO=1, scripts/demo.mjs; this branch only): its made-up world stands before anything reads the state.
   // A folder or a database that is not the copy's own stops the server.
   if (process.env.RN_DEMO === "1" && process.env.NEXT_PHASE !== "phase-production-build") {

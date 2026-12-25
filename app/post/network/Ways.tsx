@@ -283,7 +283,7 @@ function NowStep({ v, st: st0, plan, i, run }: { v: WayInView; st: RouteStepView
       {plan.nudge && st.nudge ? (
         <>
           <span className="wy-nudged" role="status">
-            Got it. Merlin drafted a short nudge for you to send on {shortDay(plan.nudge)}, and reminds you then.
+            Merlin drafted a short nudge for you to send on {shortDay(plan.nudge)}, and reminds you then.
           </span>
           <NoteBox note={st.nudge} edit={edit} value={nudgeText} onEdit={setNudgeText} title="Your nudge" />
         </>

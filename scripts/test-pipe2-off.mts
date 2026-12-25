@@ -80,119 +80,51 @@ const openTo = (s: Sit, doors: Doors) => (s.paper[0] === "c" ? doors !== "both c
 /** The client signed, the member is next, and the page to sign on is open. */
 const signs = (s: Sit, doors: Doors) => s.paper.endsWith("-you") && openTo(s, doors) && ["sent", "replied", "meeting", "proposal"].includes(s.stage);
 const asking = (s: Sit) => s.stage === "reach" || s.stage === "sent";
-const LINES = ["the line on Pipeline's card", "the line in the deal's drawer"];
-const MAILS = ["the list of what is due", "the morning email and the connector's list"];
-/** Whom a line names: the person written to, their role, or the one who makes the intro. */
-const WHO = "(?:Priya|the CEO|your intro)";
+/** The line with nobody named, where the release named the one written to. */
+const nobody = (was: string) =>
+  was
+    .replace(/\bPriya Raman wrote back from ACME\b/, "They wrote back at ACME")
+    .replace(/^Priya replied ([^.]*)\.\|\|/, "Someone at ACME wrote back $1.||")
+    .replace(/\|\|Reply to Priya\|/, "||Write back|")
+    .replace(/^(You are meeting|Your proposal is with) Priya\./, "$1 ACME.")
+    .replace(/^replied\|Priya Raman at ACME replied\|(.*)\|Reply to Priya\|/, "replied|Someone at ACME wrote back|$1|Write back|")
+    .replace(/^meet\|Did you meet Priya Raman at ACME\?/, "meet|Did you meet someone at ACME?")
+    .replace(/^(due|late)\|Priya Raman at ACME\|/, "$1|ACME|")
+    .replace(/^((?:reply\|)?)Reply to Priya\b/, "$1Write back")
+    .replace(/ with (Priya(?! Raman)|the CEO)\b/g, "");
 const WANTED: Kind[] = [
   {
     n: "1",
-    name: 'They wrote back after a follow-up was marked: the button in lists says "Reply to Priya", not "Follow up"',
-    why: "the company page and Home said so already",
-    looks: /^(Reply to Priya|Write back)$/,
-    is: ({ s, page, was, now }) => s.stage === "replied" && s.follow > 0 && s.out === "before" && page === "the button in lists" && was === "Follow up" && /^(Reply to Priya|Write back)$/.test(now),
+    name: 'Someone else there wrote back, or Merlin can\'t say who did: no page names the person the member wrote to. "Reply to Priya" is "Write back", "Priya replied yesterday" is "Someone at Acme wrote back yesterday"',
+    why: "Priya did not write, or nobody knows that they did",
+    looks: /^Write back|wrote back|^Did you meet someone at|\|ACME\|/,
+    // In the bell, a reply on a deal that never had one is from nobody known either.
+    is: ({ s, page, was, now }) =>
+      (s.to === "other" && !["reach", "sent"].includes(s.stage)) || page === "the line in the bell" ? now === nobody(was) || now === nobody(was).replace("A meeting with Priya Raman at ACME", "A meeting at ACME") : false,
     live: true,
   },
   {
     n: "2",
-    name: 'The client signed and the member is next: every page says "Sign the contract" or "Countersign it", and the tap opens it',
-    why: "a client who waits for a signature is not one to follow up with. Only while the page it is signed on is open",
-    looks: /Sign the contract|Countersign|Sign your contract with|signed your (contract|proposal)|^sign\|/,
-    is: ({ s, doors, page, was, now }) =>
-      signs(s, doors) &&
-      // Nobody waits to hear back from a client who has signed.
-      (page === "the day on Pipeline's card" ? was === "Waiting to hear back|false|0" && now === "|false|0" : /Sign the contract|Countersign|Sign your contract with|signed your (contract|proposal)|^sign\|/.test(now)),
-    live: false,
-  },
-  {
-    n: "3",
-    name: 'The person asked for an intro answered on Merlin: "Nudge Dana, asked Dec 12" is "Read what Dana wrote", and "Follow up with Dana" once the member wrote back',
-    why: "the company page and Home said so already. Nobody is nudged for an answer they have given",
-    looks: /Read what .* wrote|Read the answer|They wrote back\.|^Follow up( with your introducer| with (Dana|Maya))|answered .*\|follow$/,
-    is: ({ s, doors, page, was, now }) => {
-      if ((s.intro !== "answered" && s.intro !== "back") || !asking(s) || signs(s, doors)) return false;
-      const unread = s.intro === "answered";
-      if (page === "the day on Pipeline's card") return was === "Waiting to hear back|false|0" && now === "|false|0";
-      if (LINES.includes(page)) return /^Nudge (Dana|Maya), asked Dec 12$/.test(was) && now === (unread ? "Read what Dana wrote" : "Follow up with Maya");
-      if (page === "the button in lists") return /^Nudge (Dana|Maya)$/.test(was) && now === (unread ? "Read the answer" : "Follow up");
-      if (page === "the step with nobody named") return /^Nudge your introducer/.test(was) && (unread ? now === "Read what your introducer wrote" : /^Follow up with your introducer/.test(now));
-      if (MAILS.includes(page))
-        return (
-          / about your intro at ACME~You asked /.test(was) &&
-          (unread ? /^Read what (Dana|the person you asked) wrote about ACME~You asked for an intro [^~]*They wrote back\./.test(now) : now === was.replace(/Nudge (Maya|the person you asked) about your intro at ACME/g, "Follow up with $1 at ACME"))
-        );
-      // At Target, once the member wrote back to them: the company page has the same step, and the day Pipeline has.
-      if (page === "the company's step" || page === "the company's card") return !unread && s.stage === "reach" && /^(follow\|Follow up\||Maya answered .*\|Follow up\|follow$)/.test(now);
-      return false;
-    },
+    name: 'Undo takes back what the tap changed, also when the same note was marked sent twice: "Moved back to Target." or "Removed from your pipeline.", where it said "Moved back to Sent."',
+    why: "the second tap changed nothing, and its Undo left the first one standing. What happened to the deal since stays",
+    looks: /^$/,
+    is: () => false,
     live: true,
   },
-  {
-    n: "3, on Intros",
-    name: 'The same on Pipeline\'s Intros and in the bell: "Wrote back Dec 22" with "Read the answer", where it said they were waited for',
-    why: "the answer is there to read",
-    looks: /"conversation":"cv|to the conversation/,
-    is: ({ s, page }) => (s.intro === "answered" || s.intro === "back") && (page === "the row on Intros" || page === "the line in the bell"),
-    live: true,
-  },
-  {
-    n: "4",
-    name: 'Beside "Reply to Priya" the line said "Book a meeting with Priya": it is "Book a meeting with Priya when you write back", then "Follow up with Priya to book a meeting"',
-    why: "two steps for one deal, side by side, on every deal at Replied",
-    looks: /when you write back|to book a meeting/,
-    is: ({ s, page, was, now }) =>
-      s.stage === "replied" &&
-      (LINES.includes(page)
-        ? new RegExp(`^Book a meeting( with ${WHO})?$`).test(was) && (now === `${was} when you write back` || now === `${was.replace("Book a meeting", "Follow up")} to book a meeting`)
-        : MAILS.includes(page) && /^Book a meeting/.test(was) && now === was.replace(/Book a meeting([^~]*?) at ACME~/g, "Follow up$1 at ACME to book a meeting~")),
-    live: true,
-  },
-  {
-    n: "5",
-    name: 'No step names a page that is "Coming soon": "Send Acme a proposal" and "Send the contract" are "Follow up with Priya"',
-    why: "the tap would end on a closed page. Pipeline said so already where nothing is drafted yet",
-    looks: new RegExp(`^Follow up( with ${WHO})?( at ACME~.*| today| Dec 28|, overdue)?$`),
-    is: ({ s, doors, page, was, now }) =>
-      s.stage === "meeting" &&
-      doors !== "both open" &&
-      (LINES.includes(page)
-        ? was === "Send the contract" && new RegExp(`^Follow up( with ${WHO})?$`).test(now)
-        : page === "the step with nobody named"
-          ? was === "Send a proposal" && /^Follow up( today| Dec 28|, overdue)?$/.test(now)
-          : MAILS.includes(page) && /^Send ACME a proposal~/.test(was) && new RegExp(`^Follow up( with ${WHO})? at ACME~`).test(now)),
-    live: true,
-  },
-  {
-    n: "6",
-    name: 'At Target the deal\'s drawer said "Write a note" while its company page said "Find who decides": the drawer says what the company page says',
-    why: "two first steps for one company",
-    looks: /^Find who decides$/,
-    is: ({ s, page, was, now, step }) => s.stage === "reach" && page === "the line in the deal's drawer" && /^(Write a note|Write to (Priya|the CEO))$/.test(was) && now === step,
-    live: true,
-  },
-  { n: "7", name: '"9.5k" typed as a price was saved as $10 a month: it is $9,500', why: "a wrong price", looks: /^\d+$/, is: () => false, live: true },
-  {
-    n: "8",
-    name: 'The morning email and the connector call a contract a contract: "Check in on your contract with Acme", where they said "proposal"',
-    why: "Pipeline's card said contract already",
-    looks: /your contract (with|to) ACME|^Send (the|your) contract$|^Send ACME your contract/,
-    is: ({ s, doors, page, was, now }) =>
-      (s.stage === "proposal" && s.paper[0] === "c" && MAILS.includes(page) && now === was.replace(/your proposal to ACME/g, "your contract with ACME")) ||
-      // With a page open, what goes out after a meeting has its own name too, on the line and beside it.
-      (s.stage === "meeting" &&
-        doors !== "both closed" &&
-        ((page === "the step with nobody named" && was === "Send a proposal" && /^Send (the|your) (contract|proposal)$/.test(now)) ||
-          (LINES.includes(page) && was === "Send the contract" && now === "Send your contract") ||
-          (MAILS.includes(page) && now === was.replace(/Send ACME a proposal~/g, "Send ACME your contract~")))),
-    live: true,
-  },
-  { n: "9", name: 'A page opened before a deal was won can\'t move it: "That deal is won now. Reload the page to move it."', why: "an old tab wiped a won deal's terms", looks: /^That deal is won now\./, is: () => false, live: true },
-  { n: "10", name: "A deal that goes back to Target or Sent, by hand or because they wrote or were written to, counts its follow-ups from 0", why: "it went quiet again on its first day back", looks: /^$/, is: () => false, live: true },
-  { n: "11", name: "A deal that comes back forgets the day it was closed, so closed again it shows the new day", why: "it showed the first closing day", looks: /^$/, is: () => false, live: true },
-  { n: "12", name: "With the calendar taken off, a deal due on the day of a meeting only the calendar knew is due on its ordinary day", why: "the day came from the calendar the member took off", looks: /^$/, is: () => false, live: true },
 ];
 /** Not words on a page: each has its own check below. */
-const APART = ["7", "9", "10", "11", "12"];
+const APART = ["2"];
+/** What earlier releases changed on purpose, and is held to here by what it does. */
+const KEPT: Record<string, string> = {
+  won: 'A page opened before a deal was won can\'t move it: "That deal is won now. Reload the page to move it."',
+  back: "A deal that goes back to Target or Sent, by hand or because they wrote or were written to, counts its follow-ups from 0",
+  closed: "A deal that comes back forgets the day it was closed, so closed again it shows the new day",
+  calendar: "With the calendar taken off, a deal due on the day of a meeting only the calendar knew is due on its ordinary day",
+};
+/** The one part a deal has that the release did not send: someone else wrote, so no page names anyone. */
+const NEW_PART = "other";
+/** Marked sent: the taps kind 2 speaks of. */
+const MARKED = /^(a note marked sent|an intro asked for|a note marked sent somewhere new), on /;
 
 /* ---------- one clock, one world ---------- */
 const T0 = Date.parse("2026-12-24T15:00:00.000Z");
@@ -288,8 +220,11 @@ function fill(st: any) {
       if (n >= 4) dates.proposal = iso(NOW - 4 * DAY);
       dates[x.stage] ??= iso(NOW - 3 * DAY);
       const id = `pl${r}x${k}`;
+      // How each stage was reached, as a real deal says it. Someone else there wrote: how the reply came is not known (Gmail was taken off since).
+      const via: Record<string, string> = { ...(n > 1 ? { sent: "note", replied: "you" } : {}), [x.stage]: "you" };
+      if (x.to === "other") delete via.replied;
       const e: Record<string, unknown> = {
-        id, companyId: co(k), stage: x.stage, channel: x.intro === "none" ? "email" : "intro", source: "record", dates, via: { [x.stage]: "you", ...(n > 1 ? { sent: "note" } : {}) },
+        id, companyId: co(k), stage: x.stage, channel: x.intro === "none" ? "email" : "intro", source: "record", dates, via,
         to: x.to === "named" || x.to === "other" ? { name: "Priya Raman", role: "COO" } : x.to === "role" ? { role: "CEO" } : {},
         due: x.due === "none" || n < 0 || x.stage === "won" ? null : day(NOW + (x.due === "late" ? -3 : x.due === "today" ? 0 : 4) * DAY),
         follow: x.follow, lastOut: iso(NOW - (x.out === "before" ? 10 : 1.5) * DAY), seen: { seats: [] }, notes: [], log: [], createdAt: iso(NOW - 31 * DAY), updatedAt: iso(NOW - 2 * DAY),
@@ -444,7 +379,7 @@ async function askDeals() {
 }
 
 /**
- * Kinds 10 and 11: a deal moved back to Target or Sent counts its follow-ups from 0, and one that was closed or had gone quiet forgets
+ * KEPT.back and KEPT.closed: a deal moved back to Target or Sent counts its follow-ups from 0, and one that was closed or had gone quiet forgets
  * that day when it moves. Those parts of such a deal are left out of what is compared, and checked by themselves below. `stood`: the
  * stage each deal had before. `seen`: what Merlin saw may move it on from there, so when it goes quiet again differs too. Everything
  * else of it, and every other deal, is compared whole.
@@ -467,6 +402,8 @@ function lessBack<T>(v: T, stood: ReadonlyMap<string, string>, seen = false): T 
 }
 
 /* the taps */
+/** The taps whose Undo, after the same tap again, leaves the deal as it was before the first. */
+const undone = new Set<string>();
 const TAPS_AT = Date.parse("2026-12-24T15:00:00.000Z");
 async function askTaps(): Promise<[string, string][]> {
   const me = W.ID.LONG;
@@ -528,7 +465,7 @@ async function askTaps(): Promise<[string, string][]> {
   const keep = copy((await T.loadState()).pipeline[me]);
   for (const [state, e, intros, more] of states)
     for (const [tap, y] of taps) {
-      // A page says where the deal stood when it moves it. Left out: kind 9.
+      // A page says where the deal stood when it moves it. Left out: a move with no such word (KEPT.won).
       const x = y.type === "pipeline.move" ? { ...y, from: (e as { stage: string }).stage } : y;
       const stood = new Map([[id, (e as { stage: string }).stage]]);
       NOW = TAPS_AT;
@@ -544,13 +481,16 @@ async function askTaps(): Promise<[string, string][]> {
         const l = (await T.loadState()).pipeline[me];
         return sum(flat(JSON.stringify([lessBack(l.entries.map(({ markUndo: _m, ...rest }: Record<string, unknown>) => rest), stood), l.intros, l.off ?? {}])));
       };
+      const first = await left();
       const said = await run(x);
       const after = await left();
       NOW += 60_000;
       const last = (await T.loadState()).pipeline[me].entries.map((z: { id: string }) => z.id).pop();
       const again = await run(x);
       const undo = await run({ type: "pipeline.unsent", id: last });
-      out.push([`${tap}, on ${state}`, [w(said), after, w(again), w(undo), await left()].join(" ")]);
+      const back = await left();
+      if (back === first) undone.add(`${tap}, on ${state}`);
+      out.push([`${tap}, on ${state}`, [w(said), after, w(again), w(undo), back].join(" ")]);
     }
   NOW = T0;
   await T.tableInternals.mutate((s: { pipeline: Record<string, unknown> }) => void (s.pipeline[me] = keep));
@@ -652,7 +592,7 @@ function askRules(): { rules: Said["rules"]; asked: number } {
     for (const [what, g, c, p] of [["all of it", true, true, true], ["Gmail", true, false, false], ["the calendar", false, true, false], ["contacts", false, false, true]] as const)
       ask(`Google taken off, ${what}`, () => {
         const l = copy(log);
-        // Kind 12: the day of a meeting only the calendar knew goes with it.
+        // KEPT.calendar: the day of a meeting only the calendar knew goes with it.
         const met = new Set(c ? l.entries.filter((e: Any) => e.due && e.due === e.seen.next).map((e: Any) => e.id) : []);
         const n = P.forgetGoogle(l, { gmail: g, calendar: c, google: p, names: new Set(["omar stone", "priya raman"]), emails: new Set(["omar@example.com"]) });
         for (const e of l.entries) if (met.has(e.id)) e.due = "-";
@@ -772,7 +712,7 @@ const found = new Map<string, { n: number; eg: string }>();
       if (before === now) return void same++;
       const kinds = rest ? [] : WANTED.filter((k) => k.is({ s, doors: a.doors, page, was: before, now, step })).map((k) => k.n);
       if (page === "the day on Pipeline's card" && now !== "|false|0") moved.push(`${title(dealWords(s, a.doors))}. ${both(before, now)}`);
-      if (page === "the row on Home" && !signs(s, a.doors)) homes.push(`${title(dealWords(s, a.doors))}. ${both(before, now)}`);
+      if (page === "the row on Home" && !signs(s, a.doors) && !kinds.includes("1")) homes.push(`${title(dealWords(s, a.doors))}. ${both(before, now)}`);
       if (kinds.length === 1) {
         const [n] = kinds;
         const f = found.get(n) ?? { n: 0, eg: "" };
@@ -816,12 +756,14 @@ const found = new Map<string, { n: number; eg: string }>();
   check(`an answer the member has not answered is on Home, whatever they marked on the deal (${unreadSeen} deals)`, unreadSeen > 15 && !unread.length, unread);
   const odd = Object.entries(members).filter(([k, v]) => old.members[k] !== v);
   check("the counts and the totals of a member's pipeline are the same", !odd.length, odd.map(([k, v]) => `${title(k)}. ${both(old.members[k] ?? "", v)}`));
-  const more = ([["a deal", partsOf(0), old.parts.deal], ["a company's record", partsOf(1), old.parts.company], ["a member's pipeline", pipeline, old.parts.pipeline]] as const).flatMap(([what, now, was]) => now.filter((x) => !was.includes(x)).map((x) => `The page gets a new part of ${what}, "${x}", with every switch off.`));
+  const more = ([["a deal", partsOf(0), old.parts.deal], ["a company's record", partsOf(1), old.parts.company], ["a member's pipeline", pipeline, old.parts.pipeline]] as const).flatMap(([what, now, was]) => now.filter((x) => !was.includes(x) && x !== NEW_PART).map((x) => `The page gets a new part of ${what}, "${x}", with every switch off.`));
+  check(`a deal says when nobody can be named ("${NEW_PART}"), and only then`, partsOf(0).includes(NEW_PART) && !old.parts.deal.includes(NEW_PART), [`"${NEW_PART}" is ${old.parts.deal.includes(NEW_PART) ? "recorded already" : "on no deal"}.`]);
   check("the page gets no part of a deal, a company or a pipeline that the release did not send", !more.length, more);
 }
 
 console.log("\nWhat a tap says and leaves");
 {
+  let undos = 0;
   const wrong = taps.flatMap(([k, v], i) => {
     const [a, b] = [old.taps[i]?.split(" ") ?? [], v.split(" ")];
     const now = (n: string) => words[parseInt(n, 36)];
@@ -829,10 +771,13 @@ console.log("\nWhat a tap says and leaves");
     if (wordOf(a[0]) !== now(b[0])) return [`${at}. ${both(wordOf(a[0]), now(b[0]))}`];
     if (a[1] !== b[1]) return [`${at} says the same, ${quote(now(b[0]))}, and leaves something else on the deal than release ${old.release} did.`];
     if (wordOf(a[2]) !== now(b[2])) return [`${at}, a second time. ${both(wordOf(a[2]), now(b[2]))}`];
+    // Kind 2: the Undo differs, and the deal is what it was before the first tap.
+    if (MARKED.test(k) && undone.has(k) && (a[3] === undefined ? false : wordOf(a[3]) !== now(b[3]) || a[4] !== b[4])) return undos++, [];
     if (wordOf(a[3]) !== now(b[3])) return [`${at}, then Undo. ${both(wordOf(a[3]), now(b[3]))}`];
     return a[4] !== b[4] ? [`${at}, then Undo, leaves something else on the deal than release ${old.release} did.`] : [];
   });
   check(`${taps.length} taps, the same tap again, and Undo: the same words, and the deal left as it was left`, !wrong.length && old.taps.length === taps.length, old.taps.length === taps.length ? wrong : [`This file asks ${taps.length} taps, and ${old.taps.length} are recorded: record the release again.`]);
+  check(`2. ${WANTED.find((k) => k.n === "2")!.name} (${undos} taps)`, undos > 0, ["No tap shows it: take kind 2 off the list, or find out what put the old Undo back."]);
 }
 
 console.log("\nThe rules that move a deal by themselves");
@@ -847,31 +792,19 @@ console.log("\nThe rules that move a deal by themselves");
 
 console.log("\nWays to type a price");
 {
-  const wrong: string[] = [];
-  let right = 0;
-  for (const [field, list] of Object.entries(prices)) {
+  const wrong = Object.entries(prices).flatMap(([field, list]) => {
     const was = old.prices[field].split(" ").map(wordOf);
-    list.forEach((now, i) => {
-      if (was[i] === now) return;
-      const k = /^[$ ]*(-?[\d,]*\.?\d*)\s*k(\/mo| a month)?$/i.exec(TYPED[i]);
-      // A price below nothing is no price.
-      if (/-/.test(TYPED[i]) && now === "0") return;
-      const worth = k ? String(Math.round(Number(k[1].replace(/,/g, "")) * 1000)) : null;
-      // A number with a "k" is that many thousand. By the hour that is far too much, and the sheet says so.
-      if (worth && (now === worth || /^That (rate looks too high|looks too high for a month)\. Check it and try again\.$/.test(now))) right++;
-      else wrong.push(`${title(field)}, typed "${TYPED[i]}". ${both(was[i], now)}`);
-    });
-  }
-  check(`only a price typed with a "k" reads otherwise, and it is that many thousand (${right})`, !wrong.length && right > 20, wrong);
-  const read = (v: string) => [wordOf(old.prices["the price on a deal"].split(" ")[TYPED.indexOf(v)]), prices["the price on a deal"][TYPED.indexOf(v)]];
-  check(`7. ${WANTED.find((k) => k.n === "7")!.name}`, read("9.5k").join() === "10,9500" && read("$9.55k a month")[1] === "9550" && read("9k").join() === "9000,9000", [`"9.5k" reads ${read("9.5k")[1]}, "$9.55k a month" reads ${read("$9.55k a month")[1]}, "9k" reads ${read("9k")[1]}.`]);
+    return list.flatMap((now, i) => (was[i] === now ? [] : [`${title(field)}, typed "${TYPED[i]}". ${both(was[i], now)}`]));
+  });
+  check(`${TYPED.length} ways to type a price, the same prices`, !wrong.length, wrong);
+  const read = (v: string) => prices["the price on a deal"][TYPED.indexOf(v)];
+  check('a price typed with a "k" is that many thousand', read("9.5k") === "9500" && read("$9.55k a month") === "9550" && read("9k") === "9000", [`"9.5k" reads ${read("9.5k")}, "$9.55k a month" reads ${read("$9.55k a month")}, "9k" reads ${read("9k")}.`]);
 }
 
 console.log("\nA won deal, and a deal that comes back");
 {
   const me = W.ID.LONG;
   const [won, A] = ["e9", W.DEALS[9][0] as string];
-  const kind = (n: string) => `${n}. ${WANTED.find((k) => k.n === n)!.name}`;
   const terms = { pricing: "monthly", rate: 9000, hours: null, start: "2026-11", months: 6, merlin: true, at: iso(NOW - 3 * DAY) };
   const put = () =>
     T.tableInternals.mutate((s: { pipeline: Record<string, unknown> }) => void (s.pipeline[me] = { intros: [], entries: [{ id: won, companyId: A, stage: "won", channel: "email", source: "record", dates: { sent: iso(NOW - 20 * DAY), won: iso(NOW - 3 * DAY) }, via: { won: "you" }, to: { name: "Priya Raman" }, due: null, follow: 0, lastOut: iso(NOW - 10 * DAY), seen: {}, notes: [], log: [], won: terms, createdAt: iso(NOW - 30 * DAY), updatedAt: iso(NOW - 3 * DAY) }] }));
@@ -882,7 +815,7 @@ console.log("\nA won deal, and a deal that comes back");
   const no = "Refused: That deal is won now. Reload the page to move it.";
   await put();
   const old = [await to("meeting", "proposal"), await to("lost"), await now()];
-  check(kind("9"), same(old, [no, no, ["won", 9000]]), [JSON.stringify(old)]);
+  check(KEPT.won, same(old, [no, no, ["won", 9000]]), [JSON.stringify(old)]);
   const page = [await to("meeting", "won"), await now(), await to("won", "meeting"), (await now())[0]];
   check("...a page that shows it Won moves it, and its Undo moves it back", same([page[0], (page[1] as unknown[])[0], page[3]], ["Moved to Meeting.", "meeting", "won"]), [JSON.stringify(page)]);
   await put();
@@ -905,7 +838,7 @@ console.log("\nA won deal, and a deal that comes back");
     const off = (e: Record<string, unknown>) => P.forgetGoogle({ entries: [e], intros: [] }, { gmail: false, calendar: true, google: false, names: new Set(), emails: new Set() });
     const e = at();
     off(e);
-    check(kind("12"), !!e.due && e.due !== met && !e.seen.next, [`It is due ${e.due}, and the calendar said ${e.seen.next ?? "nothing"}.`]);
+    check(KEPT.calendar, !!e.due && e.due !== met && !e.seen.next, [`It is due ${e.due}, and the calendar said ${e.seen.next ?? "nothing"}.`]);
     // The member's own day stays, on another day and on the very day of that meeting.
     const own = [at({ due: day(NOW + 6 * DAY) }), at({ due: day(NOW + 3 * DAY), log: [] })];
     P.snoozeFollowUp(own[1], 5, NOW);
@@ -922,7 +855,7 @@ console.log("\nA won deal, and a deal that comes back");
     const count = e.follow;
     const day = e.dates[stage] ?? null;
     P.moveEntry(e, "lost", NOW + DAY);
-    check(`${kind(stage === "quiet" ? "10" : "11")} (from ${P.STAGE_WORDS[stage]})`, count === 0 && day === null && e.dates.lost === iso(NOW + DAY), [`It counts ${count}, keeps ${day}, and closed again it says ${e.dates.lost}.`]);
+    check(`${KEPT[stage === "quiet" ? "back" : "closed"]} (from ${P.STAGE_WORDS[stage]})`, count === 0 && day === null && e.dates.lost === iso(NOW + DAY), [`It counts ${count}, keeps ${day}, and closed again it says ${e.dates.lost}.`]);
     if (stage === "lost") check("...and its history keeps both days", first === 1 && e.log.filter((l: { text: string }) => /lost/i.test(l.text)).map((l: { at: string }) => l.at).join() === [iso(NOW - 4 * DAY), iso(NOW + DAY)].join(), [JSON.stringify(e.log)]);
   }
 }

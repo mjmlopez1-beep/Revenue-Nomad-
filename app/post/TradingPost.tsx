@@ -2665,7 +2665,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (!r.ok) return false;
     setFilters((f) => ({ ...f, icp: !icpEmpty(v) }));
     if (!icpEmpty(v) && !sortPicked) setSort(null);
-    toast("Profile saved. The table now follows it.");
+    toast("Profile saved.");
     return true;
   };
   const views = me.savedViews ?? [];

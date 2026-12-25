@@ -304,7 +304,7 @@ function proposalPaper(p: StoredProposal, nowMs: number): P.PaperRec {
     const who = firstName(x.signer?.name);
     if (x.signed) {
       const waiting = x.memberMode === "after" && !x.member;
-      state = waiting ? `Signed by ${who}. You sign next` : "Signed by both";
+      state = waiting ? `Your turn to sign, after ${who}` : "Signed by both";
       tone = waiting ? "you" : "done";
     } else if (x.declined) (state = "Declined"), (tone = "closed");
     else if (x.voided) (state = "Taken back"), (tone = "closed");
@@ -337,7 +337,7 @@ function contractPaper(d: StoredDocument, nowMs: number): P.PaperRec {
   else if (d.sentAt && d.expiresAt && nowMs > Date.parse(d.expiresAt)) (state = "The link ended"), (tone = "closed");
   else if (d.sentAt) {
     const left = others.filter((x) => !x.signed);
-    if (!left.length && me && !me.signed) (state = "Signed by the client. You sign next"), (tone = "you");
+    if (!left.length && me && !me.signed) (state = "Your turn to sign, after the client"), (tone = "you");
     else (state = left.length < others.length ? `Signed by ${others.length - left.length} of ${others.length}` : others.some((x) => x.viewedAt) ? "Opened" : "Sent, not opened yet"), (tone = "live");
   }
   log.sort((a, b) => b.at.localeCompare(a.at));
@@ -726,10 +726,10 @@ const CLOSED = "That deal is closed. Reopen it first.";
 const TOO_LATE = "That can't be undone anymore. Move the deal by hand.";
 /**
  * What a tap replaces, as its page showed it (`was`): something else by now is refused with words, and nothing is saved. Left out
- * (an older page): as before. `next`: what the tap sets, so the same form sent twice (its first answer lost) goes through.
+ * (an older page), or with the new Pipeline off: as before. `next`: what the tap sets, so the same form sent twice (its first answer lost) goes through.
  */
 function shown(was: unknown, now: unknown, next?: unknown): void {
-  if (was !== undefined && was !== now && now !== next) throw new ActionError(P.CHANGED);
+  if (P.pipe2On() && was !== undefined && was !== now && now !== next) throw new ActionError(P.CHANGED);
 }
 /** The opened form's own id, sent with what it makes. */
 const tapId = (raw: unknown): string | null => (typeof raw === "string" && /^[\w-]{8,64}$/.test(raw) ? raw : null);
@@ -741,6 +741,11 @@ const callNext = (d: P.PipelineEntry, booked: string | undefined, today: string)
 /** When a deal comes up next: its call, or the day Merlin reminds them of. "" for none. */
 const nextWords = (d: P.PipelineEntry, booked: string | undefined, today: string): string =>
   !d.due || !P.isOpen(d.stage) ? "" : callNext(d, booked, today) ? ` Your next call is ${onDay(d.due, today)}.` : ` Merlin reminds you ${onDay(d.due, today)}.`;
+/** One sentence for a tap: the call that comes next, else where the tap moved the deal, else the day Merlin reminds them of. */
+const oneSay = (said: string, d: P.PipelineEntry, booked: string | undefined, today: string): string => {
+  const next = nextWords(d, booked, today).trim();
+  return next && (callNext(d, booked, today) || !/^(Moved|Back) /.test(said)) ? next : said;
+};
 /** Past the limit the oldest closed deals made room (lib/pipeline.ts makeRoom): said, with the limit. */
 const roomWords = (gone: number): string => (gone > 0 ? ` Merlin keeps ${withCommas(P.PIPELINE_LIMITS.entries)} deals, so your oldest closed ${gone === 1 ? "one is" : `${withCommas(gone)} are`} gone.` : "");
 const TWO_OPEN = "You have another open deal there. Close that one first.";
@@ -781,7 +786,7 @@ function undoNew(log: P.PipelineLog, raw: unknown[], at: unknown, nowMs: number)
       } else {
         log.entries.splice(log.entries.indexOf(e), 1);
         for (const i of log.intros) if (i.entryId === e.id) delete i.entryId;
-        said = "Undone. It's out of your pipeline.";
+        said = "Removed from your pipeline.";
       }
     } else {
       const back = (JSON.parse(u.prev) as Partial<P.PipelineEntry>).stage;
@@ -793,17 +798,17 @@ function undoNew(log: P.PipelineLog, raw: unknown[], at: unknown, nowMs: number)
       if (!u.post) {
         const whole = P.undoMark(log, e, nowMs);
         if (!whole || whole === "gone" || whole === "moved") continue;
-        if (whole.stage !== was) said = `Undone. Back to ${P.STAGE_WORDS[whole.stage]}.`;
+        if (whole.stage !== was) said = `Moved back to ${P.STAGE_WORDS[whole.stage]}.`;
         done++;
         continue;
       }
       if (!P.undoTap(e, nowMs)) continue;
     }
     P.undoBeside(log, e, u);
-    if (e.stage !== was) said = `Undone. Back to ${P.STAGE_WORDS[e.stage]}.`;
+    if (e.stage !== was) said = `Moved back to ${P.STAGE_WORDS[e.stage]}.`;
     done++;
   }
-  if (!done) throw new ActionError(two ? TWO_OPEN : "That deal has moved on since. Nothing changed.");
+  if (!done) throw new ActionError(two ? TWO_OPEN : "That deal has moved on, so nothing changed.");
   if (all.length === 1) return said;
   return done === all.length ? "Undone." : `Undone, except ${withCommas(all.length - done)} that moved on since.`;
 }
@@ -878,7 +883,7 @@ function performNew(
         P.undoable(e, nowMs, () => P.logCall(e, { id, how: a.how, text, ...(kept?.day ? { day: kept.day } : call?.past ? { day: call.day } : {}) }, nowMs, today));
       }
       const waits = a.how === "proposal" || a.how === "nofit";
-      return tell(e, (d) => `Call saved.${d.stage !== was ? ` The deal is at ${P.STAGE_WORDS[d.stage]} now.` : ""}${waits ? "" : nextWords(d, own.booked, today)}`);
+      return tell(e, (d) => ((said) => (waits ? said : oneSay(said, d, own.booked, today)))(d.stage !== was ? `Moved to ${P.STAGE_WORDS[d.stage]}.` : "Call saved."));
     }
     case "pipeline.callSet": {
       const e = entry(a.id);
@@ -945,7 +950,7 @@ function performNew(
         P.loseEntry(e, { stage: a.stage, why: a.why, backOn, never: a.never === true }, nowMs);
         P.checkBack(e, today);
       });
-      return `${!shut ? "Saved." : e.stage === "notnow" ? "On hold." : "Deal closed."} ${e.never ? `Merlin won't suggest ${x.nameOf(e.companyId) ?? "this company"} again.` : `Merlin reminds you to check back ${onDay(e.backOn!, today)}.`}`;
+      return e.never ? `Merlin won't suggest ${x.nameOf(e.companyId) ?? "this company"} again.` : `Merlin reminds you to check back ${onDay(e.backOn!, today)}.`;
     }
     case "pipeline.clear":
     case "pipeline.wrote": {
@@ -953,7 +958,7 @@ function performNew(
       if (!ids.size) throw new ActionError("Tick the targets first.");
       // One that moved on since the list was drawn is left as it is.
       const at = log.entries.filter((e) => ids.has(e.id) && e.stage === "reach");
-      if (!at.length) throw new ActionError("Those targets have moved on already. Nothing changed.");
+      if (!at.length) throw new ActionError("Those targets have moved on, so nothing changed.");
       for (const e of at) {
         x.hold(e);
         P.undoable(e, nowMs, () => (a.type === "pipeline.clear" ? P.clearTarget(e, nowMs) : P.wroteTo(e, nowMs)));
@@ -962,7 +967,7 @@ function performNew(
       const said = `Moved ${targetsN(at.length)} to Sent.`;
       const one = at.length === 1;
       const { booked } = x.days(at[0].companyId);
-      return tell(at[0], (d) => `${one ? stands(d, "sent", said) : said}${nextWords(d, booked, today)}`);
+      return tell(at[0], (d) => oneSay(one ? stands(d, "sent", said) : said, d, booked, today));
     }
     case "pipeline.keep": {
       const ids = new Set((Array.isArray(a.ids) ? a.ids : []).slice(0, P.PIPELINE_LIMITS.entries).map(String));
@@ -970,7 +975,7 @@ function performNew(
       const doubt = new Set(log.entries.filter((e) => P.inDoubt(e, today)));
       for (const e of log.entries) if (ids.has(e.id) && P.undoable(e, nowMs, () => P.keepReal(e, today, nowMs))) kept.push(e);
       const n = kept.length;
-      if (!n) throw new ActionError("Those deals have moved on already. Nothing changed.");
+      if (!n) throw new ActionError("Those deals have moved on, so nothing changed.");
       const month = monthLong(monthOf(today), today);
       // It was out of Best case (lib/pipeline.ts inDoubt), and the Money page shows that total.
       if (n === 1 && P.moneyOn() && doubt.has(kept[0]) && (kept[0].value || kept[0].once)) return `${x.nameOf(kept[0].companyId) ?? "The locked company"} counts again.`;
@@ -979,15 +984,15 @@ function performNew(
     case "pipeline.did": {
       const e = entry(a.id);
       const what = a.what;
-      if (a.sig !== P.didSig(e)) return "That deal has moved on. Nothing changed.";
+      if (a.sig !== P.didSig(e)) return "That deal has moved on, so nothing changed.";
       if (what === "back" && P.otherOpen(log, e)) throw new ActionError(TWO_OPEN);
       const own = x.days(e.companyId);
       const call = what === "log" ? callOf({ ...e, ...own }, today, x.min) : null;
       const said = P.undoable(e, nowMs, () => P.didIt(e, what, { id: newId(), today, ...(call?.past ? { day: call.day } : {}), event: typeof a.event === "string" ? a.event.slice(0, 60) : null }, nowMs));
-      if (!said) return "That deal has moved on. Nothing changed.";
+      if (!said) return "That deal has moved on, so nothing changed.";
       if (what === "track") return said;
       const put = e.stage;
-      return tell(e, (d) => `${stands(d, put, said)}${nextWords(d, own.booked, today)}`);
+      return tell(e, (d) => oneSay(stands(d, put, said), d, own.booked, today));
     }
     default:
       return null;
@@ -1036,18 +1041,18 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       return say(e);
     };
     const daysAt = (cid: string) => ((c) => P.meetDays(c ? { metDay: c.last, nextDay: c.next } : undefined))(s.network?.[me.id]?.cal?.companies?.[cid]);
-    /** When a deal comes up again, in the tap's own words, or the call that comes first (RN_PIPE2). `did`: what the tap did. */
-    const dueWords = (e: P.PipelineEntry, did: string, words: (day: string) => string) => {
+    /** When a deal comes up again, in the tap's own words, or the call that comes first (RN_PIPE2). */
+    const dueWords = (e: P.PipelineEntry, words: (day: string) => string) => {
       if (!p2) return words(P.shortDay(e.due ?? P.dayOf(nowMs)));
       const today = myDay();
       const { booked } = daysAt(e.companyId);
-      return tell(e, (d) => (callNext(d, booked, today) ? `${did} Your next call is ${onDay(d.due!, today)}.` : words(P.shortDay(d.due ?? today))));
+      return tell(e, (d) => (callNext(d, booked, today) ? `Your next call is ${onDay(d.due!, today)}.` : words(P.shortDay(d.due ?? today))));
     };
     const keep = (e: P.PipelineEntry, run: () => void) => (p2 ? P.undoable(e, nowMs, run) : run());
     /** Closed from anywhere but the deal's own page: it gets a day to check back, so only "Never" is for good. */
     const closes = (e: P.PipelineEntry) => p2 && P.checkBack(e, myDay());
     /** ...and what is said about it: the day Merlin asks again, or that it won't. */
-    const shut = (said: string, e: P.PipelineEntry) => `${said}${p2 && e.backOn && !P.isOpen(e.stage) ? ` Merlin reminds you to check back ${onDay(e.backOn, myDay())}.` : e.stage === "notnow" ? " Merlin won't nudge you about it." : ""}`;
+    const shut = (said: string, e: P.PipelineEntry) => (p2 && e.backOn && !P.isOpen(e.stage) ? `Merlin reminds you to check back ${onDay(e.backOn, myDay())}.` : e.stage === "notnow" ? "Merlin won't nudge you about this deal anymore." : said);
     const companyOf = (pub: unknown) => [...g.companies.keys()].find((x) => T.pubId(x) === String(pub ?? "")) ?? null;
     const entry = (id: unknown) => {
       const e = log.entries.find((x) => x.id === String(id ?? ""));
@@ -1093,7 +1098,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           // An ask for intros in general (an investor, another fractional) names no company: the intro alone.
           if (!asks) throw new ActionError("That company isn't on Merlin anymore.");
           P.addIntro(log, { id: newId(), companyId: null, introducer: { name: to.name ?? null, role: to.role ?? null, ...(to.google ? { google: true } : {}) }, nowMs });
-          return "Your ask is in your pipeline. Mark it made when they introduce you.";
+          return "Tell Merlin in your pipeline when they introduce you.";
         }
         if (T.identityHidden(g, s, idx, tracks, me, cid)) throw new ActionError("Open the company first. Then your note is ready.");
         asDrawn(cid, a.seen);
@@ -1119,16 +1124,16 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           if (a.week === true) P.weekOn(e, nowMs);
           const who = to.name ? T.firstName(to.name) : "them";
           if (a.mark) kept(e, again ? {} : { introId: intro.id });
-          return tell(e, (d) => `${stageWas !== d.stage ? stands(d, "sent", "Moved to Sent.") : "Logged."} You asked ${who}${d.stage === "sent" && d.due ? `, and Merlin reminds you on ${P.shortDay(d.due)}` : ""}.`);
+          return tell(e, (d) => d.stage === "sent" && d.due ? `Merlin reminds you${to.name ? ` about ${who}` : ""} on ${P.shortDay(d.due)}.` : stageWas !== d.stage ? stands(d, "sent", "Moved to Sent.") : `You asked ${who}.`);
         }
         const { entry: e, created } = P.openEntry(log, { id: newId(), companyId: cid, channel, to, source, via: "note", nowMs });
         if (a.week === true) P.weekOn(e, nowMs);
         if (a.mark) {
           // The member's own "Mark as sent": kept a few minutes for Undo, and said as what happened to the deal.
           kept(e);
-          return tell(e, (d) => (created || stageWas !== d.stage ? stands(d, "sent", "Moved to Sent.") : d.stage === "sent" ? (firstReplyOn() ? `Your note${to.name ? ` to ${callName(to.name)}` : ""} is saved as sent.` : "Logged at Sent.") : `Logged. It stays at ${P.STAGE_WORDS[d.stage]}.`));
+          return tell(e, (d) => (created || stageWas !== d.stage ? stands(d, "sent", "Moved to Sent.") : d.stage === "sent" ? (firstReplyOn() ? `Your note${to.name ? ` to ${callName(to.name)}` : ""} is saved as sent.` : "Logged at Sent.") : `This deal stays at ${P.STAGE_WORDS[d.stage]}.`));
         }
-        return created ? `In your pipeline. Merlin moves it when they reply, and nudges you to follow up in ${a.week === true ? "a week" : "3 business days"}.` : "Logged in your pipeline.";
+        return created ? `Added to your pipeline, with a reminder to follow up in ${a.week === true ? "a week" : "3 business days"}.` : "Logged in your pipeline.";
       }
       case "pipeline.add": {
         // From a list (the workbench): each company the member can see waits at Target. A locked one is skipped and said.
@@ -1179,7 +1184,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (woke) return `Back in your pipeline, at ${P.STAGE_WORDS[e.stage]}.`;
         if (!created) return `It's in your pipeline already, at ${P.STAGE_WORDS[e.stage]}${saved ? ", and what you typed is saved" : ""}.`;
         const room = p2 ? roomWords(n0 + 1 - log.entries.length) : "";
-        return tell(e, (d) => `Added at ${P.STAGE_WORDS[d.stage]}. Adding a deal never spends a credit.${room}`);
+        return tell(e, (d) => `Added at ${P.STAGE_WORDS[d.stage]}.${room}`);
       }
       case "pipeline.value": {
         // What the deal is worth a month, and the seat pitched: the member's own words, changed on the card.
@@ -1200,9 +1205,9 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const e = entry(a.id);
         // `at`: the tap this button was under. A newer one, on another screen, is never taken back by it.
         const was = typeof a.at === "string" && e.markUndo && P.undoAtOf(e.markUndo) !== a.at ? null : P.undoMark(log, e, nowMs);
-        if (was === "moved") throw new ActionError("That deal has moved on since, so nothing changed.");
-        if (!was) throw new ActionError("That can't be undone anymore. Move the deal by hand.");
-        return was === "gone" ? "The deal is out of your pipeline." : `The deal is back at ${P.STAGE_WORDS[was.stage]}.`;
+        if (was === "moved") throw new ActionError("That deal has moved on, so nothing changed.");
+        if (!was) throw new ActionError(TOO_LATE);
+        return was === "gone" ? "Removed from your pipeline." : `Moved back to ${P.STAGE_WORDS[was.stage]}.`;
       }
       case "pipeline.plan": {
         // Home's "Your first reply": the answer to its question, on the deal as the card had it. A deal that has moved on since keeps its place.
@@ -1216,7 +1221,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (!P.planTap(log, e, { do: a.do, seen: String(a.seen ?? ""), key, ...(typeof a.due === "string" ? { due: a.due } : {}), meet, sig: { ...sig0.get(e.companyId), ...(msgAt ? { msgAt } : {}) } }, nowMs, today)) movedOn(e.companyId, e.stage);
         if (meet) return callSet(meet, today!);
         if (a.do === "wait" || a.do === "talk") return "Saved.";
-        if (a.do === "later") return dueWords(e, "Snoozed.", (day) => `Snoozed to ${day}.`);
+        if (a.do === "later") return dueWords(e, (day) => `Snoozed to ${day}.`);
         const put = e.stage;
         return tell(e, (d) => stands(d, put, `Moved to ${P.STAGE_WORDS[put]}.`));
       }
@@ -1258,13 +1263,13 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const opened = P.dropOpened(log, e.companyId);
         // The member's own tap: taken back for a few minutes, as "Mark as sent" is.
         P.keepUndo(e, was, nowMs, opened ? { opened } : {});
-        return dueWords(e, "Followed up.", (day) => `Followed up. Merlin nudges you again on ${day} if they haven't replied.`);
+        return dueWords(e, (day) => `Merlin nudges you again on ${day} if they haven't replied.`);
       }
       case "pipeline.snooze": {
         const e = entry(a.id);
         if (!P.isOpen(e.stage)) throw new ActionError("That deal isn't open anymore.");
         keep(e, () => P.snoozeFollowUp(e, P.SNOOZE_FOLLOW_UP_DAYS, nowMs, p2 ? myDay() : null));
-        return dueWords(e, "Snoozed.", (day) => `Snoozed to ${day}.`);
+        return dueWords(e, (day) => `Snoozed to ${day}.`);
       }
       case "pipeline.hideLate": {
         // Home's Late card: "Hide this" on one deal, "Clear all" on every row shown, and Undo. Kept per member, deal and move.
@@ -1293,7 +1298,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           said = P.doneMove(e, nowMs) ?? "";
         });
         if (!said) throw new ActionError("That deal has no move to mark done.");
-        if (said.startsWith("Done")) return dueWords(e, "Done.", (day) => `Done. Merlin nudges you again on ${day}.`);
+        if (said.startsWith("Merlin nudges")) return dueWords(e, (day) => `Merlin nudges you again on ${day}.`);
         const put = e.stage;
         const words = said;
         return tell(e, (d) => stands(d, put, words));
@@ -1338,7 +1343,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const sig = sig0.get(e.companyId) ?? {};
         const msgAt = e.conversationId ? rep0.get(e.conversationId) : undefined;
         if (!P.correctEntry(e, msgAt ? { ...sig, msgAt } : sig, nowMs)) throw new ActionError("There's nothing Merlin detected to take back here.");
-        return `Back to ${P.STAGE_WORDS[e.stage]}. Merlin sets that one aside.`;
+        return `Back to ${P.STAGE_WORDS[e.stage]}.`;
       }
       case "pipeline.remove": {
         const e = entry(a.id);
@@ -1359,7 +1364,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const text = P.cleanNote(a.text);
         if (kept && text) P.setNote(e, id!, text, nowMs);
         else if (!P.addNote(e, a.text, nowMs, id)) throw new ActionError("Write a note first.");
-        return "Note saved. Only you see it.";
+        return "Only you see this note.";
       }
       case "pipeline.won": {
         const e = entry(a.id);
@@ -1407,7 +1412,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const { intro, again } = P.askIntro(log, { introId: newId(), entryId: newId(), companyId: c.about.companyId, introducer: { memberId: other }, nowMs, conversationId: c.id });
         // Asked when the member's first message there went, so an answer already in is seen at once.
         if (!again && at0 && at0 < intro.askedAt) intro.askedAt = at0;
-        return again ? "That ask is logged already." : `Logged. ${first} sees your ask here, and either of you can mark it made.`;
+        return again ? "That ask is logged already." : `${first} can see your ask here, and either of you can mark it made.`;
       }
       case "pipeline.introMark": {
         const status = a.status === "made" || a.status === "declined" || a.status === "asked" ? a.status : null;
@@ -1433,7 +1438,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           intro.entryId = e.id;
         }
         const first = T.firstName(idx.byId.get(askerId)?.name ?? "They");
-        return status === "made" ? (by === "introducer" ? `Thanks. ${first} sees the intro is made.` : "Intro made. It's in your pipeline.") : status === "declined" ? "Marked declined." : "Back to asked.";
+        return status === "made" ? (by === "introducer" ? `${first} sees the intro is made.` : "The intro is in your pipeline.") : status === "declined" ? "Marked declined." : "Back to asked.";
       }
       default:
         throw new ActionError(UNKNOWN);

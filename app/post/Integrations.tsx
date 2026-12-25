@@ -66,9 +66,9 @@ let slackNotice: SlackNotice | null = (() => {
   return v === "connected" || v === "confirm" || v === "denied" || v === "failed" ? v : null;
 })();
 const NOTICE_WORDS: Record<SlackNotice, string> = {
-  connected: "Slack is connected. Merlin sent a test message to the channel you picked.",
-  confirm: "One more step. Check the channel below, then say yes. Nothing has been posted yet.",
-  denied: "Nothing was connected. You picked Cancel in Slack. Try again whenever you like.",
+  connected: "Merlin sent a test message to your Slack channel.",
+  confirm: "Check the channel below, then say yes. Nothing has been posted yet.",
+  denied: "You cancelled in Slack, so nothing was connected. Try again whenever you like.",
   failed: "Merlin couldn't connect Slack, so nothing was saved. Try Add to Slack again, or connect a webhook URL yourself.",
 };
 
@@ -532,7 +532,7 @@ export function Integrations({
                         <SlackGlyph />
                         Add to Slack
                       </a>
-                      <p className="in-hint">Slack asks which channel Merlin can post to. That&apos;s all it can do.</p>
+                      <p className="in-hint">Slack asks which channel Merlin can post to. It can't do anything else.</p>
                     </div>
                   )}
                   <ManualSlack open={!view.slackApp}>

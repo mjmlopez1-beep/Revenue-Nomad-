@@ -100,7 +100,7 @@ for (const flag of [false, true]) {
   let w = await says();
   check("the bell names nobody", w.bell === "They wrote back at Quarry Analytics", w.bell);
   check("the morning email names nobody", w.mail.startsWith("Book a meeting at Quarry Analytics They replied"), w.mail);
-  check("the Pipeline card and its due list name nobody", w.card === "Book a meeting" && !/Omar/.test(w.pipelineDue), [w.card, w.pipelineDue]);
+  check("the Pipeline card and its due list name nobody", w.card === "Book a meeting when you write back" && !/Omar/.test(w.pipelineDue), [w.card, w.pipelineDue]);
   check("the company's page says someone there wrote back", w.page === "Someone at Quarry Analytics wrote back yesterday." && w.step === "Write back", [w.page, w.step]);
   check("Home says the same", /^Someone at Quarry Analytics wrote back Write back/.test(w.home), w.home);
   const s = await T.loadState();
@@ -136,7 +136,7 @@ let r = await says();
 check("only a role on the deal, and someone else answered: not \"the CEO\"", !/CEO/.test(JSON.stringify(r)), r);
 await at("replied", { to: { role: "CEO" }, people: { [OMARS]: { sent: 1, received: 1, first: day(3), last: day(1) } } });
 r = await says();
-check("only a role, and the one written to answered: the CEO", r.card === "Book a meeting with the CEO", r);
+check("only a role, and the one written to answered: the CEO", r.card === "Book a meeting with the CEO when you write back", r);
 await at("sent");
 r = await says();
 check("back at Sent, the follow-up is to Omar", /Omar/.test(r.mail) && /Omar/.test(r.card), r);

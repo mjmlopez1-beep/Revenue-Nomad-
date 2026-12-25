@@ -142,7 +142,7 @@ async function main() {
     check(`${pg.name}: the gold pill, the name as the headline, the tiles and the button`, html.includes("data-soon-tag") && html.includes(`<em>${pg.name}</em>`) && (html.match(/<li[ >]/g) ?? []).length === pg.tiles.length && html.includes("data-soon-ask") && html.includes(So.SOON_ASK) && !html.includes("data-soon-on-list"), html.slice(0, 400));
     const asked = { ...pia, soon: { ...pia.soon!, beta: [k] } };
     const html2 = renderToStaticMarkup(React.createElement(ComingSoon, { k, me: asked }));
-    check(`${pg.name}: once asked, the button's place says the member is on the list`, html2.includes("data-soon-on-list") && html2.includes("You&#x27;re on the list") && !html2.includes("data-soon-ask"));
+    check(`${pg.name}: once asked, the button's place says the member is on the list`, html2.includes("data-soon-on-list") && html2.includes(So.SOON_ON_LIST) && !html2.includes("data-soon-ask"));
   }
   const tp = readFileSync(path.join(process.cwd(), "app/post/TradingPost.tsx"), "utf8");
   check("a direct link to either page draws its Coming soon page (TradingPost)", /<ComingSoon key=\{soonKey\} k=\{soonKey\}/.test(tp));

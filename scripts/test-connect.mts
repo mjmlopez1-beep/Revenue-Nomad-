@@ -309,7 +309,7 @@ async function main() {
     check("Send without an address is refused in words the member can act on", /Add Lee's email and Merlin sends it for you\./.test(await refused(() => send("mem_robin", { who: `r:${lee.id}`, how: "send", note: "Hi Lee" }))));
     check("a typo in the address is caught before anything goes", /doesn't look like an email/.test(await refused(() => send("mem_robin", { who: `r:${lee.id}`, how: "send", note: "Hi Lee", email: "lee.single@" }))) && mails.length === 0);
     const r = await send("mem_robin", { who: `r:${lee.id}`, how: "send", note: "Hi Lee,\n\nI saw we both work fractional.\n\nRobin", email: LEE_TYPED });
-    check("the member types it: Merlin sends to it on the tap", mails.length === 1 && mails[0].to === LEE_TYPED && /Sent\. Merlin emailed Lee your note\./.test(r.message), { to: mails[0]?.to, msg: r.message });
+    check("the member types it: Merlin sends to it on the tap", mails.length === 1 && mails[0].to === LEE_TYPED && /^Merlin emailed Lee your note\./.test(r.message), { to: mails[0]?.to, msg: r.message });
     const s = await t.loadState();
     check("the typed address is kept as the member's own, for that person", s.grow?.own?.mem_robin?.[`r:${lee.id}`] === LEE_TYPED);
     const exchange = JSON.stringify({ values: s.values, contacts: (await t.loadSeed()).contacts });
@@ -395,10 +395,10 @@ async function main() {
     check("a copied note counts as a send: 3 now", !!c3.id && r3?.invite?.n === 3, r3?.invite);
     await later("mem_robin", key, 25 * HOUR);
     const n3 = await note("mem_robin", { who: key });
-    check("at 3: You've sent 3. Merlin won't send more.", C.connectStage(r3!.invite!, Date.now()) === "capped" && n3?.connect?.limit === "You've sent 3. Merlin won't send more." && !n3.canSend, n3?.connect);
-    check("and a fourth is refused, even days later", /You've sent 3\. Merlin won't send more\./.test(await refused(() => send("mem_robin", { who: key, how: "send", note: "Fourth" }))));
+    check("at 3: You've sent 3, and that's the limit for one person.", C.connectStage(r3!.invite!, Date.now()) === "capped" && n3?.connect?.limit === "You've sent 3, and that's the limit for one person." && !n3.canSend, n3?.connect);
+    check("and a fourth is refused, even days later", /You've sent 3, and that's the limit for one person\./.test(await refused(() => send("mem_robin", { who: key, how: "send", note: "Fourth" }))));
     check("the rule replaced one invite a person in 90 days: Mo can still send to Sam", (await note("mem_mo", { who: key }))?.canSend === true);
-    check("the limits as words", C.connectLimit("pending") === "You can send again tomorrow." && C.connectLimit("capped") === "You've sent 3. Merlin won't send more." && C.CONNECT_MAX === 3 && C.CONNECT_GAP_HOURS === 24);
+    check("the limits as words", C.connectLimit("pending") === "You can send again tomorrow." && C.connectLimit("capped") === "You've sent 3, and that's the limit for one person." && C.CONNECT_MAX === 3 && C.CONNECT_GAP_HOURS === 24);
     check("the sheet says the limit at the moment it applies", /\{limit && <span>\{limit\}<\/span>\}/.test(ui));
     // Don't invite me again, from Opal.
     const opal = (await recBy("mem_robin", "Opal Tern"))!;

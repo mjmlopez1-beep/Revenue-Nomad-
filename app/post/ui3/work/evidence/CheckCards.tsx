@@ -142,7 +142,7 @@ function CheckCard({ c, onCase, onEdit, onAsk }: { c: Study; onCase: (x: Study) 
         </div>
       )}
       <div className="nm-acts ev3-ck-acts">
-        <button type="button" className="m-btn m-btn-primary" data-looks-right disabled={busy} onClick={() => void save({ status: "ready" }, "Ready. Merlin uses it from now on.")}>
+        <button type="button" className="m-btn m-btn-primary" data-looks-right disabled={busy} onClick={() => void save({ status: "ready" }, "A new case study is ready.")}>
           <WIc n="check" /> {LOOKS_RIGHT}
         </button>
         <button type="button" className="m-btn m-btn-secondary" onClick={() => onEdit(c)}>
@@ -190,7 +190,7 @@ export function QuoteAskSheet({ c, me, onClose }: { c: Study; me: { name: string
             Copy the note
           </button>
         </div>
-        <p className="m-small">You send it yourself. Merlin never sends it.</p>
+        <p className="m-small">You send this yourself.</p>
       </div>
     </Drawer>
   );

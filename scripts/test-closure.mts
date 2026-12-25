@@ -184,7 +184,7 @@ async function main() {
   check("not by a member", (await refusedMsg(A.adminRestore("tok-mem_theo", pub("mem_ana")))) === "Only admins can restore an account.");
   const list = await A.closedAccounts("tok-mem_admin");
   check("Pilot metrics lists it for admins only", list.length === 1 && list[0].name === "Ana Ruiz" && !list[0].purged && (await refusedMsg(A.closedAccounts("tok-mem_theo"))) !== null);
-  check("an admin brings it back", /is back/.test((await A.adminRestore("tok-mem_admin", pub("mem_ana"))).message) && !(await t.loadState()).closures?.mem_ana);
+  check("an admin brings it back", /can sign in again/.test((await A.adminRestore("tok-mem_admin", pub("mem_ana"))).message) && !(await t.loadState()).closures?.mem_ana);
   const adminSeen = await A.closeAccount("tok-mem_admin", { origin: BASE, memberId: pub("mem_theo") }).then((x) => x, (e: Error) => e);
   check("an admin can close another member's too", !(adminSeen instanceof Error) && (await t.loadState()).closures?.mem_theo?.by === "admin");
   await A.adminRestore("tok-mem_admin", pub("mem_theo"));

@@ -40,7 +40,7 @@ const seed = JSON.parse(readFileSync(path.join(dir, "intel-seed.json"), "utf8"))
 const BASE = "https://look.example.com";
 Object.assign(process.env, worldEnv(dir, BASE), { RN_ADMIN_EMAILS: seed.members.find((m) => m.id === ID.LONG)!.email });
 for (const k of WORLD_UNSET) delete process.env[k];
-Object.assign(process.env, { RN_PROPOSALS: "on", RN_CONTRACTS_OPEN: "on", RESEND_API_KEY: "re_made_up", RN_EMAIL_FROM: "Merlin <merlin@look.example.com>", RN_SEND: "1", RN_WORKFLOWS: "1", RN_WORKFLOWS_V2: "on", GOOGLE_CLIENT_ID: "made-up", GOOGLE_CLIENT_SECRET: "made-up" });
+Object.assign(process.env, { RN_PROPOSALS: "on", RN_PROPOSALS3: "on", RN_CONTRACTS_OPEN: "on", RESEND_API_KEY: "re_made_up", RN_EMAIL_FROM: "Merlin <merlin@look.example.com>", RN_SEND: "1", RN_WORKFLOWS: "1", RN_WORKFLOWS_V2: "on", GOOGLE_CLIENT_ID: "made-up", GOOGLE_CLIENT_SECRET: "made-up" });
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
 
 let passed = 0;
@@ -56,10 +56,12 @@ const { NextRequest } = await import("next/server");
 const table = await import("../app/api/table/route");
 const paths = await import("../app/api/paths/route");
 const proposals = await import("../app/api/proposals/route");
+const pages = await import("../app/api/proposals3/route");
 const documents = await import("../app/api/documents/route");
 const send = await import("../app/api/send/route");
 const workflows = await import("../app/api/workflows2/route");
 const PS = await import("../lib/proposals/store");
+const P3 = await import("../lib/proposals/p3/server");
 const DS = await import("../lib/documents/store");
 const { PDFDocument, StandardFonts } = await import("pdf-lib");
 const { looking } = await import("../lib/look");
@@ -84,21 +86,27 @@ const routeAt = async (token: string, companyId: string) => {
   return v?.routes?.[0]?.id ?? "";
 };
 const SIGNER = { name: "Dana Whitfield", email: "dana@client.example", title: "COO" };
-/** A proposal ready to go, one out with no company picked yet, and a document ready to go: made in the member's own view. */
-const papers: Record<string, { ready: string; loose: string; doc: string }> = {};
+/** A proposal ready to go, one out with no company picked yet, a proposal's page ready to share, and a document ready to go: made in the member's own view. */
+const papers: Record<string, { ready: string; loose: string; page: string; doc: string }> = {};
 for (const token of [TOK.LONG, TOK.CAL]) {
   const blocks = ["Summary", "Your situation", "First 90 days", "Pricing", "Terms"].map((title, i) => ({ id: `s${i}`, blockId: "custom", title, body: title === "Pricing" ? "$12,000 a month." : "A plan for the next 90 days." }));
   const made = { title: "Fractional VP Sales", blocks, fields: { "pricing.monthlyFee": "$12,000", "term.initialMonths": "6" } };
   const ready = await PS.createProposal(token, { ...made, companyId: pub("c_lpnorthwind") } as never, BASE);
   const loose = await PS.createProposal(token, { ...made, companyName: "Mapleton" } as never, BASE);
   await PS.sendProposal(token, loose.id, { signer: SIGNER, memberSign: "none" }, BASE);
+  const blank = await P3.blank3(token, { companyId: pub("c_lpoakhaven") }, BASE);
+  const page = blank.proposal.id;
+  for (const [kind, words] of [["cover", { heading: "A steadier forecast" }], ["summary", { heading: "What changes", body: "One pipeline review and one forecast call a week." }]] as const)
+    await P3.patch3(token, page, { block: { id: blank.p3.blocks.find((b) => b.kind === kind)!.id, ...words } }, BASE);
+  const filled = await P3.patch3(token, page, { signer: SIGNER, start: "Next month", money: { termMonths: 6, noticeDays: 30, options: [], rows: [{ id: "r1", label: "Monthly retainer", amount: 12000, cadence: "monthly", source: "typed" }] } }, BASE);
+  if (!filled.canShare) throw new Error(`the page is not ready to share: ${JSON.stringify(filled.ready)}`);
   const pdf = await PDFDocument.create();
   pdf.addPage([612, 792]).drawText("Consulting agreement", { x: 54, y: 730, size: 14, font: await pdf.embedFont(StandardFonts.Helvetica) });
   const up = await DS.uploadDocument(token, "Agreement.pdf", await pdf.save(), BASE);
   const named = await DS.updateDocument(token, up.id, { companyId: pub("c_lphalcyon"), signers: [{ id: "new_dana", ...SIGNER }] } as never, BASE);
   const signer = named.signers.find((x) => x.email === SIGNER.email)!.id;
   const placed = await DS.updateDocument(token, up.id, { fields: [{ id: "sig1", page: 0, x: 0.1, y: 0.7, w: 0.3, h: 0.05, kind: "signature", signer, required: true }] } as never, BASE);
-  papers[token] = { ready: ready.id, loose: loose.id, doc: placed.id };
+  papers[token] = { ready: ready.id, loose: loose.id, page, doc: placed.id };
 }
 /** The doors that send a note or run a workflow by hand: what each is asked for isn't there, so only an admin's look says SAYS. */
 const doors: [string, unknown, string, unknown][] = [
@@ -120,6 +128,7 @@ const taps = async (p: string, token: string): Promise<[string, unknown, string,
   ["a team joined", table, "/api/table", { action: { type: "peer.teamAnswer", id: `team${p === "l" ? "LONG" : "CAL"}`, join: true } }],
   ["a proposal sent", proposals, "/api/proposals", { op: "send", id: papers[token].ready, signer: SIGNER, memberSign: "none" }],
   ["a sent proposal linked to a company", proposals, "/api/proposals", { op: "link", id: papers[token].loose, companyId: pub("c_lpmapleton") }],
+  ["a proposal's page shared", pages, "/api/proposals3", { op: "publish", id: papers[token].page }],
   ["a document sent to sign", documents, "/api/documents", { op: "send", id: papers[token].doc }],
   ["a way in picked", paths, "/api/paths", { op: "way", company: pub("c_lpjunipergr"), do: "go", route: await routeAt(token, "c_lpjunipergr") }],
 ];

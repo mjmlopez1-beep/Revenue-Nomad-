@@ -148,7 +148,7 @@ export async function connect(token: string | null, field: Field, raw: unknown):
   }
   const view = await saveTested(token, field, dest, testAlert(baseOf(s)));
   const where = field === "slack" ? (dest.kind === "workflow" ? "your Slack workflow" : "Slack") : "your webhook";
-  return { message: `Connected. Merlin sent a test message to ${where}.`, view };
+  return { message: `Merlin sent a test message to ${where}.`, view };
 }
 
 /** Post the test message to a checked URL and, once it went through, save it in the field. */
@@ -257,7 +257,7 @@ export async function confirmSlack(token: string | null): Promise<{ message: str
   const w = s.integrations?.members[m.id]?.slackWaiting;
   if (!w) throw new ActionError("There is no Slack channel waiting. Pick Add to Slack to choose one.");
   const view = await saveTested(token, "slack", { url: w.url, kind: "slack" }, helloTo(baseOf(s), w.channel), { channel: w.channel, team: w.team, viaApp: true });
-  return { message: `Connected. Merlin sent a test message to ${w.channel ?? "your Slack channel"}.`, view };
+  return { message: `Merlin sent a test message to ${w.channel ?? "your Slack channel"}.`, view };
 }
 
 /** The member's no: the waiting channel is forgotten. Nothing was posted to it. */
@@ -288,7 +288,7 @@ export async function sendTest(token: string | null, field: Field): Promise<{ me
     return viewOf(d, m);
   });
   if (!r.ok) throw new ActionError(`The test didn't go through. ${problemWords(r.error, d0.kind) ?? ""}`.trim());
-  return { message: field === "slack" ? "Sent. Check Slack for the test message." : "Sent. Check your tool for the test message.", view };
+  return { message: field === "slack" ? "Check Slack for the test message." : "Check your tool for the test message.", view };
 }
 
 /** Turn alerts on or off. Unknown keys are ignored. */
@@ -323,10 +323,10 @@ export async function removeDest(token: string | null, field: Field): Promise<{ 
   });
   const words =
     field !== "slack"
-      ? "Removed. That webhook won't get any more alerts."
+      ? "Merlin won't post to that webhook any more."
       : viaApp
-        ? "Removed. Slack won't get any more alerts. You can also remove Merlin Alerts from your Slack's apps."
-        : "Removed. Slack won't get any more alerts.";
+        ? "Merlin won't post to your Slack any more. You can also remove Merlin Alerts from your Slack's apps."
+        : "Merlin won't post to your Slack any more.";
   return { message: words, view };
 }
 

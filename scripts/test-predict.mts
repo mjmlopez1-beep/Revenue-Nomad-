@@ -446,7 +446,7 @@ async function main() {
   const lr1 = await t.perform("tok-sal-0001", { type: "leaderReport", companyId: c2, fn: "Finance", role: "CFO", from: "record" }, "https://post.example.com");
   check("a member's report is a fact: 1 credit", /Crystal Ball stops pointing at Finance there/.test(lr1.message) && (await credits("tok-sal-0001")) - b0 === 1, [lr1.message]);
   const lr2 = await t.perform("tok-sal-0001", { type: "leaderReport", companyId: c2, fn: "Finance", role: "VP Finance" }, "https://post.example.com");
-  check("saying it again updates the title, no second credit", /^Updated/.test(lr2.message) && (await credits("tok-sal-0001")) - b0 === 1, lr2.message);
+  check("saying it again updates the title, no second credit", /VP Finance\.$/.test(lr2.message) && (await credits("tok-sal-0001")) - b0 === 1, lr2.message);
   const badRole = await t.perform("tok-sal-0001", { type: "leaderReport", companyId: c2, fn: "Finance", role: "Wizard" }, "https://post.example.com").catch((e: Error) => e.message);
   check("only the pick list's titles", typeof badRole === "string" && /Pick their title/.test(badRole), badRole);
   const sAfter = await t.loadState();

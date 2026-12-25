@@ -454,7 +454,7 @@ export function HomePage(p: HomeProps) {
           ) : (
             <p className={`hm-quiet${nomadAt === "since" ? " hm-quiet-art" : ""}`}>
               {nomadAt === "since" ? <NomadArt pose="rest" height={52} className="hm-quiet-nomad" /> : null}
-              <span>{p.sinceAt ? `Nothing new ${sinceLow}. No new companies, roles or messages.` : "This is your first visit. New companies, roles and messages show here next time."}</span>
+              <span>{p.sinceAt ? `No new companies, roles or messages ${sinceLow}.` : "This is your first visit. New companies, roles and messages show here next time."}</span>
             </p>
           )}
         </section>

@@ -77,7 +77,7 @@ async function main() {
   const id = () => `al_test${String(++n).padStart(4, "0")}`;
   const NOW = new Date().toISOString();
   const s1 = hunt.savedViewAction([], { op: "save", name: "Finance hires", place: A, criteria: { hiredFn: ["Finance", "Marketing"], hiredWithin: 6 } }, id, NOW);
-  check("a first save is saved, with its id", s1.list.length === 1 && s1.id === s1.list[0].id && s1.list[0].name === "Finance hires" && /^Saved "Finance hires"\./.test(s1.message), s1);
+  check("a first save is saved, with its id", s1.list.length === 1 && s1.id === s1.list[0].id && s1.list[0].name === "Finance hires" && /^New matches for "Finance hires" will come in your weekly email\./.test(s1.message), s1);
   const again = hunt.savedViewAction(s1.list, { op: "save", name: "Something else", place: A, criteria: { hiredFn: ["Finance", "Marketing"], hiredWithin: 6 } }, id, NOW);
   check('the same place again says "You saved this view already, as …" and returns its id', again.message === 'You saved this view already, as "Finance hires".' && again.id === s1.id && again.list === s1.list, again);
   const sorted = hunt.savedViewAction(s1.list, { op: "save", place: A.replace("s=hired", "s=name"), criteria: {} }, id, NOW);

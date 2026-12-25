@@ -137,7 +137,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (templates && b.op === "openTemplate") return answer(() => openTemplate3(token, id));
   if (templates && b.op === "sell") return answer(() => sell3(token));
   // Seeing Merlin as a member, an admin changes none of their own deals (lib/look.ts).
-  if (lookingNow() && (b.op === "mark" && (b.state === "accepted" || b.state === "declined"))) return err(AS_MEMBER_SAY, 403);
+  if (lookingNow() && (b.op === "publish" || (b.op === "mark" && (b.state === "accepted" || b.state === "declined")))) return err(AS_MEMBER_SAY, 403);
   switch (b.op) {
     case "deals":
       return answer(() => deals3(token, b.text));

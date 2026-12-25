@@ -301,7 +301,7 @@ export function dayHead(d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipel
   const open = d.picks.filter((p) => p.state === "open").length;
   if (open) return `${cos(d.picks.length)} to target today.`;
   if (d.picks.length) return d.targets.length ? "Today's companies are in your targets. Write to them next." : "Today's companies are done.";
-  if (d.targets.length) return "No new companies today. Your targets are next.";
+  if (d.targets.length) return "No new companies today.";
   if (d.follow.length) return "Your follow-ups come first today.";
   if (!d.ready) return "Tell Merlin your function to see who to target.";
   if (inPlay(d.pipeline)) return "Your pipeline is up to date today.";

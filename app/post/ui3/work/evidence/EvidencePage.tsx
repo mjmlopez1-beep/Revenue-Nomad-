@@ -525,7 +525,7 @@ function Matcher({ cases }: { cases: Study[] }) {
             </select>
           </label>
         ) : null}
-        <p className="m-small">Matched on industry, stage, size and the problem. In words, never a score.</p>
+        <p className="m-small">Matched on industry, stage, size and the problem.</p>
       </div>
       <div className="ev-match-r">
         {!options.length ? (

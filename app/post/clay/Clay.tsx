@@ -126,7 +126,7 @@ export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: 
     setFinding(false);
     if (a.state === "found") {
       setLine(null);
-      toast(`Found ${who ? `${who}'s` : "their"} ${what} with your Clay. Private to you until you add it.`);
+      toast(`Found ${who ? `${who}'s` : "their"} ${what} with your Clay. Only you see it until you add it.`);
     } else if (a.state === "finding") {
       setLine({ kind: "still", text: a.message });
     } else if (a.state === "not_connected") {
@@ -255,7 +255,7 @@ export const findEmailSay = (who?: string | null) => `Find ${who?.trim() ? `${wh
 export const ENRICH_EMAIL = "Find their email";
 
 /** What connecting Clay does, in one line. */
-export const CLAY_CONNECT_LINE = "Connect your own Clay and Merlin finds a person's work email with it, on your Clay credits. Private to you until you add it.";
+export const CLAY_CONNECT_LINE = "Connect your own Clay and Merlin finds a person's work email with it, on your Clay credits. Only you see it until you add it.";
 
 function ClayLine({ line }: { line: NonNullable<Line> }) {
   if (line.kind === "finding")
@@ -318,12 +318,12 @@ export function ClayAdd({ fact, value, at, who }: { fact: { entity: "contact"; i
       {...earnMark(amt, `Add ${who ? `${who}'s` : "their"} ${fact.field} to Merlin`)}
       disabled={busy}
       aria-busy={busy}
-      title="Shares it on Merlin, where other members can open it. Only when you tap."
+      title="Shares it on Merlin, for other members to open."
       onClick={async () => {
         setBusy(true);
         const r = await ui.act({ type: "fill", ...fact, value }, { quiet: true });
         setBusy(false);
-        if (r.ok) toast(!amt ? "Added to Merlin." : amt.later ? `Added. It earns ${creditsWord(amt.credits)} once it's checked.` : `Added. +${creditsWord(amt.credits)}`);
+        if (r.ok) toast(!amt ? "Added to Merlin." : amt.later ? `You earn ${creditsWord(amt.credits)} once someone checks it.` : `Added. +${creditsWord(amt.credits)}`);
       }}
     >
       {busy ? "Adding" : "Add to Merlin"}
@@ -380,7 +380,7 @@ export function ClayFill({ kind, id, field, label, who, cell, note = false, neve
         <ClayButton f={f} kind={kind} id={id} field={field} who={who} never={never} />
       </span>
       {f.line}
-      {note && !f.line && status?.connected && !status.broken && <small className="cy-fill-note">{W.uses}. Private to you until you add it.</small>}
+      {note && !f.line && status?.connected && !status.broken && <small className="cy-fill-note">{W.uses}. Only you see it until you add it.</small>}
     </span>
   );
 }

@@ -893,7 +893,7 @@ async function server() {
     check("two opened: the last one is asked about first, one question at a time", say(p3 as any).head === "Did you send the note to Noor?" && !p3.also, say(p3 as any));
     const yes = await act("NEW", { type: "pipeline.sent", companyId: fern.id, from: "network", to: { name: "Noor Aziz" }, channel: "intro", intro: true, mark: true, seen: p3.ask!.seen });
     const p4 = (await plan("NEW"))!;
-    fault(4, "Yes, I sent it: the introduction waits on Noor, and the other note is asked about", yes.ok && /^Moved to Sent\./.test(yes.message) && p4.sent.some((x) => x.first === "Noor" && x.waits && x.intro?.head === "Did Noor introduce you?") && say(p4 as any).head === "Did you send the note to Priya?", [yes.message, rowSays(p4 as any), say(p4 as any)]);
+    fault(4, "Yes, I sent it: the introduction waits on Noor, and the other note is asked about", yes.ok && /^Merlin reminds you about Noor on /.test(yes.message) && p4.sent.some((x) => x.first === "Noor" && x.waits && x.intro?.head === "Did Noor introduce you?") && say(p4 as any).head === "Did you send the note to Priya?", [yes.message, rowSays(p4 as any), say(p4 as any)]);
     const late = await act("NEW", { type: "pipeline.sent", companyId: fern.id, from: "network", to: { name: "Noor Aziz" }, channel: "intro", intro: true, mark: true, seen: p3.ask!.seen });
     const lateNo = await act("NEW", { type: "pipeline.opened", companyId: fern.id, no: true, seen: p3.ask!.seen });
     fault(7, "the same card answered again elsewhere is refused, and says where the deal is", [late, lateNo].every((x) => !x.ok && x.message === "Fernhill Data is already at Sent, so nothing changed.") && (await logOf("NEW")).entries.filter((e: any) => e.companyId === "c_lpfernhill").length === 1, [late.message, lateNo.message]);
@@ -1075,9 +1075,9 @@ async function server() {
     const viewed = async (k: Who, id: string) => (await PA.pipelineViewFor(TOK[k]))!.entries.find((e) => e.id === id)!;
     const own = async () => (await logOf("CAL")).entries.find((e: any) => e.id === a.entry)! as PipelineEntry;
     const steps: [string, Record<string, unknown>, string, (e: PipelineEntry) => boolean][] = [
-      ["a note", { type: "pipeline.note", text: "They ask about the start date" }, "The deal is back at Sent.", (e) => e.stage === "sent" && e.notes.length === 1],
-      ["its value and the seat pitched", { type: "pipeline.value", value: 6000, pitch: "Fractional VP Sales" }, "The deal is back at Sent.", (e) => e.stage === "sent" && e.value?.amount === 6000 && !!e.pitch],
-      ["a call booked", { type: "pipeline.move", stage: "meeting" }, "That deal has moved on since, so nothing changed.", (e) => e.stage === "meeting"],
+      ["a note", { type: "pipeline.note", text: "They ask about the start date" }, "Moved back to Sent.", (e) => e.stage === "sent" && e.notes.length === 1],
+      ["its value and the seat pitched", { type: "pipeline.value", value: 6000, pitch: "Fractional VP Sales" }, "Moved back to Sent.", (e) => e.stage === "sent" && e.value?.amount === 6000 && !!e.pitch],
+      ["a call booked", { type: "pipeline.move", stage: "meeting" }, "That deal has moved on, so nothing changed.", (e) => e.stage === "meeting"],
       ["a follow-up", { type: "pipeline.followed" }, "That can't be undone anymore. Move the deal by hand.", (e) => e.stage === "replied" && e.follow > 0],
     ];
     for (const [what, more, says, stays] of steps) {
@@ -1091,7 +1091,7 @@ async function server() {
     await change((s) => P.moveEntry(s.pipeline[ID.CAL].entries.find((e: any) => e.id === a.entry), "sent", Date.now() - 60_000));
     await tap("CAL", "replied", { entry: a.entry, seen: "sent|" });
     const right = await act("CAL", { type: "pipeline.unsent", id: a.entry, at: (await viewed("CAL", a.entry!)).undoAt });
-    fault(7, "with nothing done since, the same Undo works", right.ok && right.message === "The deal is back at Sent.", right.message);
+    fault(7, "with nothing done since, the same Undo works", right.ok && right.message === "Moved back to Sent.", right.message);
     check("what Undo keeps is never in the member's view, only when the tap was", !/markUndo|"post"|"prev"/.test(JSON.stringify(await PA.pipelineViewFor(TOK.CAL))));
   }
 
@@ -1401,7 +1401,7 @@ async function server() {
     await act("LONG", { type: "pipeline.sent", companyId: pub("c_lptidewater"), from: "network", to: { name: "Eli Novak" }, channel: "email", mark: true });
     const put = (await logOf("LONG")).entries.find((e: any) => e.companyId === "c_lptidewater");
     const undone = await act("LONG", { type: "pipeline.unsent", id: put?.id });
-    check("Mark as sent's own Undo is the one it was", undone.ok && undone.message === "The deal is out of your pipeline." && !(await logOf("LONG")).entries.some((e: any) => e.companyId === "c_lptidewater"), [put, undone.message]);
+    check("Mark as sent's own Undo is the one it was", undone.ok && undone.message === "Removed from your pipeline." && !(await logOf("LONG")).entries.some((e: any) => e.companyId === "c_lptidewater"), [put, undone.message]);
     const before = JSON.stringify((await T.loadState()).pipeline);
     const two = [await act("LONG", { type: "pipeline.plan", id: "frl1", do: "no", seen: "sent|" }), await act("LONG", { type: "pipeline.opened", companyId: pub("c_lpnorthwind"), to: { name: "Priya Raman" } })];
     check("its two actions are refused as any unknown one is, and nothing is saved", two.every((r) => !r.ok && r.message === "That isn't something Merlin can do yet. Reload the page and try again.") && JSON.stringify((await T.loadState()).pipeline) === before, two);

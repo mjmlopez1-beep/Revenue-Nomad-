@@ -268,7 +268,7 @@ export type StrengthWord = (typeof STRENGTH_WORD)[keyof typeof STRENGTH_WORD];
 export const likelyWord = (band: keyof typeof STRENGTH_WORD) => `Likely: ${STRENGTH_WORD[band]}`;
 export const STRENGTH_LEGEND = "Likely: High, soon. Medium, signs adding up. Low, one sign so far.";
 /** Today's range with no signal dated today: said, and the latest shown instead. */
-export const NO_SIGNALS_TODAY = "No new signals today. Showing your latest.";
+export const NO_SIGNALS_TODAY = "No new signals today. These are the latest.";
 
 export const RADAR_RANGES: { range: RadarRange; days: number; label: string }[] = [
   { range: "today", days: 1, label: "Today" },

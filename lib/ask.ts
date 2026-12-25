@@ -944,9 +944,9 @@ function whereOf(p: Omit<AskPlan, "where" | "cost" | "explain">): string {
 }
 
 const COST: Record<AskPage, string> = {
-  find: "Free to look. Nothing is spent until you choose.",
+  find: "Nothing is spent until you choose",
   hiring: "Free to look",
-  radar: "Free to look. These companies open free on the trial and Pro.",
+  radar: "These companies open free on the trial and Pro",
   rates: "Free",
   credits: "Free",
   warm: "Free",
