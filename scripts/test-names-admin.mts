@@ -117,7 +117,7 @@ const dir = mkdtempSync(path.join(tmpdir(), "rn-namesadmin-"));
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(w.seed));
 writeFileSync(
   path.join(dir, "intel.json"),
-  JSON.stringify({ ...w.state, engagements: [], contacts: [], members: [], unlocks: {}, ledger: [], flags: {}, profiles: {}, follows: { mem_pro: { [FOLLOWED]: { at: new Date().toISOString() } } }, seen: {} }),
+  JSON.stringify({ ...w.state, engagements: [], contacts: [], members: [], unlocks: {}, ledger: [], flags: {}, profiles: {}, follows: { mem_pro: [FOLLOWED] }, seen: {} }),
 );
 type Out = Record<string, never> & {
   line: string; list: string; home: View; doors: Record<string, number>; lists: Record<string, { rows: NonNullable<View["list"]>["rows"]; sizes: number[] }>; past: number; keepOff: { status: number; body: { kept?: boolean } }; listAfter: string;

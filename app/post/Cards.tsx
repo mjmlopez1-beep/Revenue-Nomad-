@@ -15,7 +15,7 @@ import { memo } from "react";
 import type { EngagementRec, Me } from "@/lib/tableTypes";
 import { COMPANY_PRICE_SAY } from "@/lib/tableFields";
 import { AddPill, CompanyLogo, IconLock, IconStar, LockedName, LockedSite, fmtMonth, val } from "../ui/shared";
-import { bestFit, cardSeat, coverOf, hireOfRow, isOpenRole, personBothLocked, personCoverOf, personNoun, isUnheldOpenRole, known, seatBothLocked, seatNoun, seatWhat, type HireCtx, type Row, type Tab } from "./model";
+import { bestFit, cardSeat, coverOf, hireOfRow, isOpenRole, personBothLocked, personCoverOf, personNoun, isUnheldOpenRole, known, seatBothLocked, seatNoun, seatWhat, type CoInfo, type HireCtx, type Row, type Tab } from "./model";
 import { YourSeat, contactSource, earnNote, useCellUi } from "./ui";
 import { Fit, FnChips, HeldBy, HireLine, LOCKED_TIP, RowFact, SignalLines, UnlockedTag, type SignalRows } from "./Tables";
 import { RoleDate } from "./RoleDate";

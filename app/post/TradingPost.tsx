@@ -1241,7 +1241,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     const k = cellKey(t.id, t.field);
     // Nothing is on file there: nothing is asked, on any plan, and the server refuses it rather than charge if a fact came in since.
     const empty = t.field === "identity" && (!!opts?.empty || nothingAt(t.id));
-    if (!empty && opensCompany(t) && !companyOpensNow(me)) return (await tellCapped(), false);
+    if (opensCompany(t) && !companyOpensNow(me, { empty })) return (await tellCapped(), false);
     // Your first reply's free email: nothing is asked, and the server refuses it rather than charge if it is not free after all.
     const freeEmail = t.entity === "contact" && t.field === "email" && freeEmailNow(t.id);
     const free = freeEmail || empty;
