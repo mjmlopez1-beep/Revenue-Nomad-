@@ -72,6 +72,8 @@ const seed = {
     { id: "c_lark", fields: { name: "Larkfield Energy", website: "larkfield.test", industry: "Energy", employees: "1,001+", hq: "Denver, CO" } },
     { id: "c_harb", fields: { name: "Harborline Data", website: "harborline.test", industry: "Software", employees: "1,001+", hq: "Austin, TX" } },
     { id: "c_kes", fields: { name: "Kestrel Bio", website: "kestrel.test", industry: "Biotechnology", employees: "1,001+", hq: "Boston, MA" } },
+    { id: "c_pine", fields: { name: "Pinecrest Labs", website: "pinecrest.test", industry: "Software", employees: "1,001+", hq: "Denver, CO" } },
+    { id: "c_nor", fields: { name: "Norwood Dental", website: "norwood.test", industry: "Healthcare", employees: "1,001+", hq: "Denver, CO" } },
     { id: "c_jun", fields: { name: "Juniper Field", website: "juniper.test", industry: "Software", employees: "1,001+", hq: "Chicago, IL" } },
   ],
   engagements: [
@@ -81,9 +83,35 @@ const seed = {
     { id: "e_sure", companyId: "c_lark", holderFrom: PUB, fields: { source: "Seat scan", role: "Fractional CRO", function: "Sales", operator: "Marcus Bell" } },
     { id: "e_away", companyId: "c_harb", holderFrom: PUB, fields: { source: "Seat scan", role: "Fractional CFO", function: "Finance", operator: "Marcus Bell" } },
   ],
-  contacts: [],
+  contacts: [] as unknown[],
   ownSiteProspects: { p_prospect: { name: "Marcus Bell", site: "bellworks.test", firm: "Bellworks Advisory", how: "known site" } },
 };
+/** What somebody typed, somebody else it could be taken for, and the person themselves as a record writes them. */
+const PAIRS = [
+  ["Marcus Bell, MBA", "Marcus Green MBA", "Marcus Bell"],
+  ["Dr. Marcus Bell", "Dr. Anna Bell", "Marcus Bell PhD"],
+  ["Marcus Bell Jr.", "Marcus Reed Jr.", "Marcus Bell"],
+  ["Marcus Bell MA", "Marcus Ma", "Marcus Bell MA"],
+  ["marcus bell mba", "Marcus Mba", "Marcus Bell MBA"],
+  ["Marcus Ma", "Marcus Bell MA", "Marcus Ma"],
+  ["Marcus Mba", "Marcus Bell MBA", "Marcus Mba"],
+];
+/** Names as other scripts write them: one word or two, a letter a word, the dot between two names, a degree behind. */
+const SCRIPTS = [
+  ["\u738b\u4f1f", "\u738b\u4f1f\u660e", "\u738b\u4f1f"],
+  ["\u041c\u0430\u0440\u043a \u0411\u0435\u043b\u043e\u0432", "\u041c\u0430\u0440\u043a \u0413\u0440\u0438\u043d", "\u041c\u0410\u0420\u041a \u0411\u0415\u041b\u041e\u0412, MBA"],
+  ["\u30de\u30fc\u30ab\u30b9\u30fb\u30d9\u30eb", "\u30de\u30fc\u30ab\u30b9\u30fb\u30ea\u30fc\u30c9", "\u30de\u30fc\u30ab\u30b9 \u30d9\u30eb"],
+];
+// For each of them, a seat from public profiles and a person on file by research, at a company of its own.
+[...PAIRS, ...SCRIPTS].forEach(([, other, them], i) => {
+  for (const c of ["c_pine", "c_nor"])
+    [other, them].forEach((name, k) => {
+      const co = `${c}_${i}`;
+      if (!k) (seed.companies as unknown[]).push({ id: co, fields: { name: `${c === "c_pine" ? "Pinecrest Labs" : "Norwood Dental"} ${"ABCDEFGHIJKLM"[i]}works`, website: `${c.slice(2)}${i}.test`, industry: "Software", employees: "1,001+", hq: "Denver, CO" } });
+      seed.engagements.push({ id: `e_${co}_${k}`, companyId: co, holderFrom: PUB, fields: { source: "Seat scan", role: "Fractional CFO", function: k ? "Finance" : "Sales", operator: name } });
+      seed.contacts.push({ id: `p_${co}_${k}`, companyId: co, engagementId: null, fields: { name, title: "Chief Executive Officer", email: `p${i}${k}@${c.slice(2)}${i}.test` } });
+    });
+});
 const folder = (name: string, state: Record<string, unknown>) => {
   const dir = path.join(top, name);
   mkdirSync(dir);
@@ -155,6 +183,11 @@ eq("whichever way it was typed, it takes off the name whichever way the page wri
 eq("  and nobody else: another surname, another first name, the same degree", ASKED.flatMap((a) => OTHERS.filter((p) => covers(a, p)).map((p) => `${a} > ${p}`)), []);
 eq("a person whose surname is Mba is still found, whichever way it is written", ["Renee Mba", "RENEE MBA", "renee mba", "Dr. Renee Mba"].flatMap((a) => ["Renee Mba", "RENEE MBA", "Renee D. Mba"].filter((p) => !covers(a, p)).map((p) => `${a} > ${p}`)), []);
 
+{
+  const { removableName } = await import("../lib/removeForm");
+  eq("the form takes a first and last name, and a whole name another script writes as one word", ["Marcus Bell", "\u738b\u4f1f", "\u30de\u30fc\u30ab\u30b9\u30fb\u30d9\u30eb", "\u041c\u0430\u0440\u043a \u0411\u0435\u043b\u043e\u0432", "Marcus", "\u738b", ""].map((n) => removableName(n)), [true, true, true, true, false, false, false]);
+}
+
 /* ---------- on the table ---------- */
 
 const table = await import("../lib/table");
@@ -225,8 +258,14 @@ async function nightsAfter(asked: string, pages: string[]): Promise<string[]> {
   return kept;
 }
 eq("a removal already on file for the plain name holds when the page adds MBA, Dr., Ph.D. or Jr. later", await nightsAfter("Marcus Bell", ["Marcus Bell", "Marcus Bell MBA", "Dr. Marcus Bell", "Marcus Bell Ph.D.", "Marcus Bell Jr."]), []);
-eq("a removal on file for the name with its degree holds when the page drops the degree later", await nightsAfter("Marcus Bell Ph.D.", ["Marcus Bell Ph.D.", "Marcus Bell", "Dr. Marcus Bell"]), []);
-eq("  the same for Jr.", await nightsAfter("Marcus Bell Jr.", ["Marcus Bell Jr.", "Marcus Bell"]), []);
+eq("a removal on file for the name with its degree holds as long as the page writes the degree", await nightsAfter("Marcus Bell Ph.D.", ["Marcus Bell Ph.D.", "Marcus Q. Bell Ph.D."]), []);
+// What it keeps is one-way and holds no surname, so nothing can tell whose it is once the degree is gone. An admin asks again for those.
+eq("  and is never passed on to the plain name of whoever it fits", await (async () => {
+  await put("c_jun", record({}), [oldMark("c_jun", "Marcus Bell MBA")]);
+  await night("c_jun", ["Marcus Green MBA"]);
+  await night("c_jun", ["Marcus Green"]);
+  return [namedAt("c_jun"), disk().leadersRemoved.c_jun.length];
+})(), [["Marcus Green"], 1]);
 eq("somebody else on that page is kept, night after night", await nightsAfter("Marcus Bell", ["Marcus Green MBA", "Renee Bell", "Marcus Bellamy"]), ["Marcus Green MBA", "Renee Bell", "Marcus Bellamy"]);
 
 await T.mutate((s) => void (s.leadersRemoved = {}));
@@ -308,7 +347,7 @@ console.log("\nCredits, seats, and the other places a name stands");
 {
   await put("c_kes", record({}), [oldMark("c_kes", "Marcus Bell")]);
   const pub = T.pubId("c_kes");
-  eq("Enrich with Clay asks the same: never for someone taken off, however the name is written now", [await table.clayOptedOutAt(pub, "Marcus Bell MBA"), await table.clayOptedOutAt(pub, "Dr. Marcus Bell"), await table.clayOptedOutAt(pub, "Marcus Green MBA"), await table.clayOptedOutAt(pub, "")], [true, true, false, false]);
+  eq("Enrich with Clay asks the same: never for someone taken off, however the name is written now", [(await table.clayNameAt(pub, "Marcus Bell MBA")).optedOut, (await table.clayNameAt(pub, "Dr. Marcus Bell")).optedOut, (await table.clayNameAt(pub, "Marcus Green MBA")).optedOut, (await table.clayNameAt(pub, "")).optedOut], [true, true, false, false]);
 }
 
 /* ---------- a member's own choice ---------- */
@@ -362,6 +401,54 @@ const second = started(back);
 eq("the start after that finds nobody, and pays nobody twice", [second.line, disk(back).ledger.filter((l: { reason: string }) => l.reason === "refund").length], ["Names taken off again at start: 0", 2]);
 const none = started(folder("none", base()));
 check("with nobody ever taken off there is nothing to say", none.ok && none.line === null && !!names.plainNameKey, none.line);
+
+/* ---------- somebody else whose name an old removal fits ---------- */
+console.log("\nSomebody else");
+
+/** Who is off at each made-up company: seat and person, first somebody else and then the person who asked. */
+const offAt = (s: any, hidden: (id: string) => boolean, c: string, i: number) =>
+  [0, 1].map((k) => [s.values[`e_${c}_${i}_${k}.operator`]?.status === "removed" ? "seat off" : "seat", hidden(`p_${c}_${i}_${k}`) ? "person off" : "person"].join(", "));
+const STAYS = "seat, person", GOES = "seat off, person off";
+{
+  // As the live code kept them: from the name as it was typed. A member paid to open each person, and a member suggested the other one too.
+  const s: any = base();
+  s.leadersRemoved = {};
+  s.leaders = {};
+  PAIRS.forEach(([typed, other], i) => {
+    const c = `c_pine_${i}`;
+    s.leadersRemoved[c] = [oldMark(c, typed)];
+    s.leaders[c] = record({ Sales: other });
+    s.contacts.push({ id: `p_s${i}`, engagementId: null, companyId: c, by: "m1", at: iso(-1), via: "suggest" });
+    s.values[`p_s${i}.name`] = { value: other, by: "m1", at: iso(-1), status: "live" };
+    s.unlocks[`e_${c}_0.operator`] = ["m2"];
+    s.unlocks[`p_${c}_0.email`] = ["m2"];
+    s.ledger.push({ memberId: "m2", delta: -1, reason: "unlock", ref: `e_${c}_0.operator`, at: iso(-1) }, { memberId: "m2", delta: -1, reason: "unlock", ref: `p_${c}_0.email`, at: iso(-1) });
+  });
+  const d = folder("else", s);
+  const run = started(d);
+  const after = disk(d);
+  // The two whose own surname is the degree ("Marcus Ma"): their old mark fits every Marcus with that degree, so it takes nobody's seat.
+  eq("an old removal takes nobody else's seat, suggestion or record at the next start, for good or for now", PAIRS.filter((_, i) =>
+    after.values[`e_c_pine_${i}_0.operator`] || !after.values[`p_s${i}.name`] || !after.contacts.some((p: { id: string }) => p.id === `p_s${i}`)).map((p) => p[1]), []);
+  eq("  nobody's credits come back for them, and what was opened stays open", [run.ok, after.ledger.filter((l: { reason: string }) => l.reason === "refund").length, PAIRS.filter((_, i) => !after.unlocks[`e_c_pine_${i}_0.operator`] || !after.unlocks[`p_c_pine_${i}_0.email`]).length], [true, 0, 0]);
+  eq("  a leader the website names is unnamed for either, as before", PAIRS.map((_, i) => after.leaders[`c_pine_${i}`].functions.Sales?.name ?? null).filter((n, i) => n && [0, 1, 2].includes(i)), []);
+  eq("  and the next start changes nothing", [started(d).line, disk(d).ledger.length], ["Names taken off again at start: 0", after.ledger.length]);
+}
+{
+  const wrong: string[] = [];
+  for (const [i, [typed]] of [...PAIRS, ...SCRIPTS].entries()) {
+    const n = await table.nameOffByName(typed, `nor${i}.test`);
+    const now = T.graph(await table.loadSeed(), await table.loadState());
+    const got = offAt(disk(), (id) => now.hidden.has(id) && !now.contacts.has(id), "c_nor", i);
+    if (JSON.stringify(got) !== JSON.stringify([STAYS, GOES]) || n < 2) wrong.push(`${typed}: ${got.join(" / ")}, ${n}`);
+  }
+  eq("asked for today, the person's seat and their record go and nobody else's, in any script", wrong, []);
+  eq("two requests in another script for one name are one for an admin, and another name is another", await (async () => {
+    const before = (disk().forgets?.queue ?? []).length;
+    for (const n of [SCRIPTS[0][0], SCRIPTS[0][0], SCRIPTS[0][1]]) await table.forgetAsk(n, "Kestrel Bio", "");
+    return disk().forgets.queue.length - before;
+  })(), 2);
+}
 
 /* ---------- two records of one company made one ---------- */
 {

@@ -118,7 +118,7 @@ export function importResults(data: Record<string, unknown>, nowIso?: string): P
     const pubToId = new Map<string, string>();
     for (const id of g.companies.keys()) pubToId.set(T.pubId(id), id);
     const atCompany = new Map<string, (typeof g.contacts extends Map<string, infer V> ? V : never)[]>();
-    for (const p of g.contacts.values()) {
+    for (const p of T.everyoneOf(g)) {
       const l = atCompany.get(p.companyId);
       if (l) l.push(p);
       else atCompany.set(p.companyId, [p]);
@@ -164,7 +164,8 @@ export function importResults(data: Record<string, unknown>, nowIso?: string): P
       // The person on file under that name, if any: their own place decides when the record has one.
       const onFile = (atCompany.get(companyId) ?? []).find((p) => !p.own && nameKey(T.valueOf(p, s, "name")?.value ?? "") === nameKey(name));
       const place = onFile ? (T.live(onFile, s, "location") ?? onFile.seedFields.location ?? onFile.seedFields.person_location ?? null) : null;
-      const why = place ? neverWhy({ location: place, companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, companyId, name) }) : never;
+      const ca = onFile?.hidden === "california";
+      const why = place || ca ? neverWhy({ location: place, california: ca || null, companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, companyId, name) }) : never;
       if (why) {
         skip(neverWords[why]);
         continue;
@@ -287,7 +288,7 @@ export function importResults(data: Record<string, unknown>, nowIso?: string): P
           const ca = p.seedFields.california;
           const never = neverWhy({
             location: T.live(p, s, "location") ?? p.seedFields.location ?? p.seedFields.person_location ?? null,
-            california: ca === "true" ? true : ca === "false" ? false : null,
+            california: p.hidden === "california" || ca === "true" ? true : ca === "false" ? false : null,
             companyCountry: geo.country ?? null,
             companyRegion: geo.region ?? null,
             optedOut: T.leaderOff(s, companyId2, name),

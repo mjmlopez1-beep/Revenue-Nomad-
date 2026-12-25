@@ -11,8 +11,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import "../claim/claim.css";
 import { Brand, IconCheck, errorText } from "../ui/shared";
-
-const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: \p{L}[\p{L}'’.-]*)+$/u;
+import { removableName } from "@/lib/removeForm";
 
 export function RemoveView() {
   const [name, setName] = useState("");
@@ -37,7 +36,7 @@ export function RemoveView() {
     if (busy) return;
     const n = name.trim().replace(/\s+/g, " ");
     const c = company.trim();
-    if (!NAME_RE.test(n)) return setError("Type your first and last name, the way they show on the seat.");
+    if (!removableName(n)) return setError("Type your first and last name, the way they show on the seat.");
     if (c.length < 2) return setError("Type the company's name or its website.");
     const m = email.trim();
     if (m && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(m)) return setError("Check the email, or leave it empty.");
