@@ -52,7 +52,8 @@ const monthOf = (w: string) => {
 const LABEL = /(?:^|[^\p{L}])(days?|weeks?|months?|quarters?|years?|phases?|steps?|stages?|parts?|options?|sprints?|milestones?|priorit(?:y|ies)|goals?|items?|sections?|tiers?|versions?|chapters?|pillars?|rows?|cases?|no\.|number|#)\s*(?:(?:\d+|[a-z]+)\s*(?:to|-|–|through|and|,|&)\s*)?$/iu;
 
 /** The unit words after a number: what is being counted. */
-function unitAfter(rest: string): Unit {
+function unitAfter(all: string): Unit {
+  const rest = all.slice(0, 160);
   const clause = rest.replace(/^\s+of\s+(?:(?:the|your|our|their|its|my|these|those|all|his|her)\s+)*/i, " ").split(/[.,;:!?()\n"“”|]|\s[–—-]\s/)[0];
   const ts = (clause.toLowerCase().replace(/[’‘]/g, "'").match(/[a-z][a-z']*/g) ?? []).slice(0, 5);
   const run: string[] = [];
@@ -93,7 +94,7 @@ export function numbersOf(text: string): Num[] {
     const before = text.slice(Math.max(0, x.index - 40), x.index);
     const digits = /\d/.test(text.slice(x.index, x.end));
     let end = x.end;
-    const rest = text.slice(end);
+    const rest = text.slice(end, end + 200);
     const n = (unit: Unit, o: Partial<Num> = {}) => out.push({ index: x.index, end, value: x.value, unit, ...o });
     const lab = before.match(LABEL);
     const label = lab ? lab[1].toLowerCase().replace(/ies$/, "y").replace(/s$/, "") : undefined;

@@ -613,6 +613,8 @@ function sidesOf(turns: Turn[], me: string | undefined): Map<string, SaidPrice["
     // One plainly buys and only one other person is there.
     else if (names.length === 2 && best[1].v < 0 && best[0].v >= 0) mine = [best[0].n];
   }
+  // The member is named and isn't here: whoever talks alone is the other side.
+  if (!mine.length && me && names.length === 1 && /^[A-Z][a-z]/.test(names[0]) && !/^(?:speaker|unknown|host|guest)\b/i.test(names[0])) out.set(names[0], "client");
   if (mine.length) for (const n of names) out.set(n, mine.includes(n) ? "member" : "client");
   return out;
 }
@@ -631,7 +633,7 @@ const CADENCE: [RegExp, SaidCadence][] = [
 const FEE = /\b(?:fees?|retainers?|pric(?:e|es|ed|ing)|rates?|costs?|charg(?:e|es|ing|ed)|budget(?:ed)?|invoices?|bill(?:ed|ing)?|quot(?:e|ed|ing)|pay(?:ing|s)?|paid|dollars?|bucks|investment|money|afford|how much|spend(?:ing)?|expensive|cheaper|ballpark|commercials|the numbers?|come in at|come down|deposit|discount)\b/;
 /** What the client makes or wants is never a fee. */
 const REVENUE = /\b(?:revenues?|bookings|arr|mrr|nrr|pipeline|quota|run[- ]rate|raised|funding|valuation|deal sizes?|acvs?|(?:in|of) sales|sales (?:are|is|were|of|at)|turnover|ebitda|profit|margin|burn|target)\b/;
-const COUNTED = /\b(?:how many|meetings?|demos?|calls|deals?|hires|new hires?|leads?|opportunit(?:y|ies)|opps?|tickets?|accounts?|customers?|logos?|reps?|people|heads?|headcount|candidates?|interviews?|emails?|posts?|articles?|events?|visits?|users?|sign-?ups?|units?|orders?|appointments?|sqls?|mqls?|proposals?|pilots?|trials?|renewals?|features?|releases?|bugs?|webinars?|new ones|patients?|shipments?|loads?|seats?)\b/;
+const COUNTED = /\b(?:how many|meetings?|demos?|calls|deals?|hires|new hires?|leads?|opportunit(?:y|ies)|opps?|tickets?|accounts?|customers?|logos?|reps?|people|heads?|headcount|candidates?|interviews?|emails?|posts?|articles?|events?|visits?|users?|sign-?ups?|units?|orders?|appointments?|sqls?|mqls?|proposals?|pilots|trials|renewals?|features?|releases?|bugs?|webinars?|new ones|patients?|shipments?|loads?|seats?)\b/;
 /** What may follow a bare number that is a price: a pause, or a word that goes on about the price, never a thing being counted. */
 const AFTER_BARE = /^\s*(?:$|[,.;:!?)"”\n–—-]|(?:for|as|all in|all-in|flat|total|to|on|if|and|or|but|with|plus|then|from|starting|until|through|works?|is|isn't|was|would|sounds|feels|seems|max|maximum|tops|at|because|since|instead|right|too|even|given|when|so|that|it|once|one[- ]time|up ?front|setup|set-up|kick ?off|diagnostic|workshop|onboarding|we|i|you|then|maybe|probably|doesn't|won't|okay|ok|fee|fees|retainer|deposit|total|minimum|not|just|now|today)\b)/;
 /** Price words standing right before a bare number. */
@@ -736,7 +738,11 @@ const REFUSES_IT = /\b(?:no way|can't|cannot|can not|couldn't|could not|won't|wi
 const FLOOR = /\b(?:below|under|less than|lower than|beneath)\s*(?:about |around )?\$?$/;
 const CEILING = /\b(?:above|over|more than|past|beyond|higher than|exceed)\s*(?:about |around )?\$?$/;
 const COMPARED = /\b(?:not|isn't|wasn't|never|rather than|instead of|versus|vs|compared (?:to|with)|as opposed to|worth|(?:sav(?:e|es|ing)|cost(?:ing|s)?|los(?:e|es|ing)|mak(?:e|es|ing)) (?:you|them)|sav(?:e|es|ing))\s*(?:about |around )?\$?$/;
-const TURNED_DOWN = /^\W*(?:(?:a|per|each) (?:month|quarter|year)|monthly)?\W*(?:(?:is|was|would be|feels|seems|sounds|that's|it's|would)\s+)?(?:just |still |way |a bit |a little |pretty |really |definitely |probably )*(?:too (?:much|high|rich|steep|expensive|low|little)|steep|high|a lot|out of|over (?:our )?budget|more than we|a stretch|not going to|isn't going to|doesn't work|won't work|not possible|impossible|won't fly|off the table)/;
+const TURNED_DOWN = /^\W*(?:(?:a|per|each) (?:month|quarter|year)|monthly)?\W*(?:(?:is|was|would be|feels|seems|sounds|that's|it's|would)\s+)?(?:just |still |way |a bit |a little |pretty |really |definitely |probably )*(?:too (?:much|high|rich|steep|expensive|low|little)|steep|high|a lot|out of|over (?:our )?budget|more than (?:we|i)\b|a stretch|not going to|isn't going to|doesn't work|won't work|not possible|impossible|won't fly|off the table)/;
+/** "Ten a month won't get you a CRO": a price waved away, not offered. */
+const WAVED = /^\W*(?:(?:a|per|each) (?:month|quarter|year)|monthly)?\W*(?:won't|wouldn't|doesn't|isn't|is not|can't|will not|would not|does not|never|gets you (?:a junior|nothing|nobody))\b/;
+/** Costs beside the fee: travel, an extra. */
+const BESIDE = /\b(?:on top|extra|additional|another|travel|expenses|per diem|reimburs\w+)\b/;
 const FITS = /^\W*(?:(?:a|per|each) (?:month|quarter|year)|monthly)?\W*(?:(?:is|sounds|would be|seems|feels|that)\s+)?(?:totally |just |perfectly )*(?:works\b|fine|good|great|perfect|fair|reasonable|doable|okay|ok\b|it is\b|agreed|deal\b)/;
 const SAYS_YES = /\b(?:okay|ok|yes|yep|yeah|sure|deal|agreed|fine|perfect|great|done|alright|all right|let's do|let's go with|good with|good at|happy with|happy at|comfortable with|go with|agree to|agreed on|agree on|settle on|settled on|confirm(?:ed)?|sign up for|we'll do|i'll do|i'll take)\b/;
 const BUDGET = /\b(?:budget(?:ed)?|set aside|allocated|earmarked|approved|signed off on|we have|we've got|we've only got|can spend|to spend|max|maximum|ceiling|tops|at most|no more than|not more than|up to|capped)\b/;
@@ -756,8 +762,8 @@ function mentionsIn(turns: Turn[], sides: Map<string, SaidPrice["side"]>): Menti
       const side = sides.get(turns[k].who) ?? "unknown";
       const found: Mention[] = [];
       for (const f of figs) {
-        const rest = s.text.slice(f.end);
-        const pre = s.text.slice(0, f.index);
+        const rest = s.text.slice(f.end, f.end + 400);
+        const pre = s.text.slice(Math.max(0, f.index - 400), f.index);
         const cad = CADENCE.find(([re]) => re.test(rest))?.[1] ?? null;
         const rate = cad === "hourly" || cad === "daily";
         // The talk before this sentence, nearest first: the rest of the turn, then the two turns before, then the reply after.
@@ -801,7 +807,7 @@ function mentionsIn(turns: Turn[], sides: Map<string, SaidPrice["side"]>): Menti
             const talk = FEE.test(near.join(" ")) || out.some((m) => m.turn >= k - 4) || found.length > 0;
             const next = `${sents[k].slice(q + 1, q + 3).map((x) => x.text).join(" . ")} . ${texts[k + 1] ?? ""}`;
             const reply = NO.test(next) || (!!cad && YES.test(next)) || /\b(?:sold|deal|justify|my (?:number|rate))\b/.test(next) || (FEE.test(next) && !COUNTED.test(next)) || (!!cad && YOU_SAID.test(pre) && YES.test(next));
-            const offers = !!cad && (/^\W*(?:(?:a|per) month|monthly) (?:gets you|buys you|covers|includes)\b/.test(rest) || /\b(?:i'd|i would|i could|i can|i'm|i am|we're|it'd|it would|it's|it is|that's|that is|that would|we'd|we would|call it|say|be|comes? (?:out )?(?:to|at)|thinking|do (?:it|this|that) for|works out (?:to|at)|would|does|how does|how about|what about|we're looking at)\s+(?:be |do |say |come in |go |at |around |about |like |probably |looking at |just |it |to )*$/.test(pre));
+            const offers = !!cad && (/^\W*(?:(?:a|per) month|monthly) (?:gets you|buys you|covers|includes|(?:is|seems|feels|sounds) (?:\w+ )?(?:fair|reasonable|my price|the price|the fee))\b/.test(rest) || /\b(?:i'd|i would|i could|i can|i'm|i am|we're|it'd|it would|it's|it is|that's|that is|that would|we'd|we would|call it|say|be|comes? (?:out )?(?:to|at)|thinking|do (?:it|this|that) for|works out (?:to|at)|(?:days?|week|that|role|engagement|package|scope|version|option \w+|work) (?:is|are)|(?:days?|weeks?|months?|pilot|engagement)\b[^.]{0,30} at|would|does|how does|how about|what about|we're looking at)\s+(?:be |do |say |come in |go |at |around |about |like |probably |looking at |just |it |to )*$/.test(pre));
             if (!talk && !reply && !offers) continue;
             if (/\b(?:clos(?:e|ed|ing)|book(?:ed|ing)?|r[ua]n(?:ning)?|ship(?:ped|ping)?|hir(?:e|ed|ing)|see(?:ing|s)?|gett?(?:ing)?|land(?:ed|ing)?|sign(?:ed|ing)?|los(?:e|t|ing)|churn(?:ed|ing)?|onboard(?:ed|ing)?|interview(?:ed|ing)?|host(?:ed|ing)?|publish(?:ed|ing)?|s[ea]nd?(?:ing|t)?|handl(?:e|ed|ing)|w[io]n(?:ning)?|add(?:ed|ing)?|need(?:ed)?|visit(?:ed|ing)?)\s+(?:about |around |maybe |like |roughly |only )*$/.test(pre)) continue;
           }
@@ -847,17 +853,24 @@ function mentionsIn(turns: Turn[], sides: Map<string, SaidPrice["side"]>): Menti
         const roof = CEILING.test(near1);
         const optional = /\b(?:optional|add[- ]?on|if you want|could add|can add)\b/.test(m.sent);
         if (/\bif\b(?! (?:that|this|it) (?:works|helps|'s))/.test(m.before) && !optional) m.soft = true;
-        if (USUAL.test(m.before)) m.soft = true;
+        if (USUAL.test(m.before) || (BESIDE.test(`${m.before} ${m.tail}`) && !optional)) m.soft = true;
         if (/^\W*(?:-?ish\b|or so\b|give or take)/.test(m.tail) || /\b(?:somewhere|maybe|perhaps|possibly|might be|not sure)\b[^,]*$/.test(near1)) m.soft = true;
         // A yes with a condition on it settles nothing.
         m.cond = /^[^,]*\b(?:if|as long as|provided|assuming)\b(?! (?:that|this|it) (?:works|helps|'s ok))/.test(m.tail);
         const before = out.concat(found.slice(0, found.indexOf(m))).filter((x) => x.amount === m.amount && !x.upTo);
         if (REFUSES_IT.test(m.before) && !(side !== "client" && floor)) {
-          if (roof && side !== "member") m.stance = "budget";
+          if (roof && side !== "member") {
+            m.stance = "budget";
+            // "We can't go above twelve" turns down the fifteen before it.
+            for (const x of out) if (x.amount > m.amount && x.stance === "offered" && sides.get(turns[x.turn].who) !== side && !PRICED.test(`${x.before} ${x.tail}`)) x.stance = "refused";
+          }
           else if (floor || roof) continue;
           else m.stance = "refused";
         } else if (TURNED_DOWN.test(m.tail)) m.stance = "refused";
-        else if (floor || (roof && side !== "client")) continue;
+        else if (WAVED.test(m.tail)) {
+          if (side !== "client") continue;
+          m.stance = "refused";
+        } else if (floor || (roof && side !== "client")) continue;
         else if (side === "client") {
           const met = before.find((x) => sides.get(turns[x.turn].who) !== "client" || x.echo);
           if (YOU_SAID.test(m.before) && !BUDGET.test(m.before.replace(/your \w+/g, ""))) m.echo = true;
@@ -1033,6 +1046,9 @@ export function moneyFromCall(text: string, me?: { name?: string } | string | nu
     const span = near.match(new RegExp(`months?\\s+${N}\\s+(?:to|through|-)\\s+${N}`)) ?? near.match(new RegExp(`first\\s+${N}\\s+months`));
     const from = near.match(new RegExp(`(?:from|starting|after|in)\\s+(?:in\\s+)?month\\s+${N}`));
     const prev = cur[cur.length - 1]?.row;
+    // "Three months at eight, then twelve after that": the first price runs as long as it said.
+    const runs = prev && phased(m) && !prev.toMonth ? cur[cur.length - 1].m.before.match(new RegExp(`\\b${N}\\s+months?\\s+at\\W*$`)) : null;
+    if (runs) prev!.toMonth = monthNo(runs[1]) ?? undefined;
     if (span && span[2]) (row.fromMonth = monthNo(span[1]) ?? 1), (row.toMonth = monthNo(span[2]) ?? undefined);
     else if (span) row.toMonth = monthNo(span[1]) ?? undefined;
     else if (from) row.fromMonth = (monthNo(from[1]) ?? 1) + (/after\s+(?:in\s+)?month/.test(from[0]) ? 1 : 0);
@@ -1046,6 +1062,10 @@ export function moneyFromCall(text: string, me?: { name?: string } | string | nu
     } else if (cur.length && noNames && !corrects(m)) cur.push({ m, row });
     else if (cur.length && cur[cur.length - 1].m.turn === m.turn && !corrects(m)) (cur = []), (unsure = m.turn);
     else if (unsure === m.turn && !corrects(m)) continue;
+    // A price of quite another size is for something else, unless it is said to be the fee.
+    else if (cur.length && m.stance !== "agreed" && !corrects(m) && !!prev?.amount && (m.amount < prev.amount * 0.45 || m.amount > prev.amount * 2.2)) {
+      if (/\b(?:fee|retainer|rate|price)\b/.test(near)) (cur = []), (unsure = m.turn);
+    }
     // "One day is ten a month" beside "two days is eighteen five": both stand, and nobody picked.
     else if (cur.length && m.stance !== "agreed" && scopeOf(m) && scopeOf(m) !== scopeOf(cur[cur.length - 1].m)) (cur = []), (unsure = m.turn);
     else cur = [{ m, row }];
