@@ -550,6 +550,14 @@ export async function connectionOf(memberId: string): Promise<{ connected: boole
   return { connected: true, app: appOf(g, st.clients.find((c) => c.id === g.clientId)) };
 }
 
+/** Which of the two apps the member has a live grant for, whatever was used last (GET /api/money/sow). */
+export async function appsConnected(memberId: string): Promise<Record<"claude" | "chatgpt", boolean>> {
+  const st = await connectorState();
+  const t = now();
+  const on = new Set(st.grants.filter((g) => g.memberId === memberId && Date.parse(g.refresh.exp) > t).map((g) => appOf(g, st.clients.find((c) => c.id === g.clientId))));
+  return { claude: on.has("claude"), chatgpt: on.has("chatgpt") };
+}
+
 /** Revoke one connected app. False when it isn't this member's. */
 export async function disconnectApp(memberId: string, grantId: string): Promise<boolean> {
   return updateConnector((c) => {

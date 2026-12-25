@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "../legal/styles";
 import { PRIVACY_BEFORE, supportAddress } from "../legal/LegalShell";
 import { PrivacyView } from "./Privacy";
+import { moneySowOn } from "@/lib/moneySow/flag";
 import { sendOn } from "@/lib/send";
 import { rnLinkOn } from "@/lib/rnlink/client";
 
@@ -20,5 +21,5 @@ export const metadata: Metadata = {
  */
 export default async function Page({ searchParams }: { searchParams: Promise<{ v?: string | string[] }> }) {
   const { v } = await searchParams;
-  return <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} next={v !== PRIVACY_BEFORE} />;
+  return <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} sow={moneySowOn()} next={v !== PRIVACY_BEFORE} />;
 }

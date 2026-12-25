@@ -164,7 +164,7 @@ export interface MoneySource {
   suggestions: Suggestion[];
   later: Record<string, string>;
   drafts: SowDraft[];
-  /** Only with RN_MONEY_SOW=1. Made by lib/moneySow/store.ts sowState. */
+  /** Only with RN_MONEY_SOW=1. Made by lib/moneySow/reads.ts sowState. */
   sow?: SowState;
 }
 
@@ -573,7 +573,7 @@ export interface SowRow {
 /** A button under a question. `set` is what it puts on the agreement. */
 export interface SowChoice {
   label: string;
-  set: Partial<BookTerm> & { name?: string };
+  set: Partial<BookTerm> & { name?: string; months?: number };
   page?: number;
   words?: string;
 }
@@ -587,8 +587,13 @@ export interface SowAsk {
   choices: SowChoice[];
   type?: "date" | "money" | "name" | "days" | "hours";
   field?: string;
-  /** Asked only once question `k` is answered, and not with one of these buttons. */
-  when?: { k: string; not?: number[] };
+  /** Asked only once question `k` is answered, and not with one of these buttons. `free`: asked as well when `k` itself isn't. */
+  when?: SowWhen | SowWhen[];
+}
+export interface SowWhen {
+  k: string;
+  not?: number[];
+  free?: true;
 }
 /** An answer to each question, by its `k`: the button's place in `choices`, or what was typed. */
 export type SowAnswers = Record<string, { pick: number } | { value: string | number }>;

@@ -1265,8 +1265,10 @@ function SystemHealth({ a, up }: { a: Admin; up: boolean }) {
               ["Members past half their allowance", n0(ai.past50)],
               ["Members past 90%", n0(ai.past90)],
               ["Members at their allowance", n0(ai.past100)],
+              ...(ai.sow ? ([["SOW reading", ai.sow.spent]] as [string, string][]) : []),
             ]}
           />
+          {ai.sow ? <HowThis>{`One SOW, on average: ${ai.sow.each}`}</HowThis> : null}
         </Card>
       ) : null}
       <NotMeasured items={[["Slow pages", "Page load times aren't saved, so there is no slow-page count."]]} />

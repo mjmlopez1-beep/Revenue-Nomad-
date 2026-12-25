@@ -1,0 +1,210 @@
+/**
+ * Whose SOW it is: the client's name, from the places a contract says it ("Client: Norwood Dental", 'Norwood Dental, LLC (the
+ * "Client")', "Prepared for Norwood Dental", "Agreed for Norwood Dental"). The member and their own firm are never the client.
+ * A name only used a lot is offered, never stated, and "[Client name]" is nobody. Pure.
+ */
+import { nearName, saidName } from "./same";
+import { blockAt, isOpen, partAt, type FileText } from "./text";
+
+export interface Own {
+  /** The member's own name, and the names of their firm. */
+  people: string[];
+  firms: string[];
+}
+export interface FoundName {
+  name: string;
+  at: number;
+  end: number;
+}
+export interface Client {
+  /** Said outright, once and the same everywhere. */
+  sure: FoundName | null;
+  /** Names to offer when it is not, the likeliest first. */
+  maybe: FoundName[];
+}
+
+const CAP = "(?:[\\p{Lu}][\\p{L}\\d&'./+-]*|\\d+[\\p{Lu}][\\p{L}\\d]*|[a-z]{1,2}[\\p{Lu}][\\p{L}\\d]+)";
+const MID = "(?:of|the|and|for|de|la|du|von|van|&|at|\\+)";
+const LEGAL = "(?:inc(?:orporated)?|l\\.?l\\.?c|l\\.?l\\.?p|ltd|limited|corp(?:oration)?|co|company|plc|pllc|p\\.?c|gmbh|b\\.?v|pty|s\\.?a|ag|lp)";
+const NAME = `${CAP}(?:[ ]+(?:${MID}[ ]+)*${CAP}|[ ]*,[ ]*(?=${LEGAL}\\b)${LEGAL}\\.?){0,7}`;
+const TITLE = /\b(?:ceo|cfo|coo|cto|cro|cmo|cpo|cio|ciso|chro|chief|founder|president|partner|principal|owner|director|manager|administrator|officer|head of|vp|vice president|chair|treasurer|counsel|lead|mr|mrs|ms|dr)\b/i;
+const FIRM = /\b(?:inc|llc|llp|l\.l\.c|ltd|corp|co|company|group|partners|partnership|associates|holdings|health|labs?|systems|solutions|services|consulting|advisors|advisory|studio|schools?|district|academy|university|college|foundation|council|agency|clinic|hospital|bank|church|energy|dental|software|freight|data|bio|logistics|learning|administration|supply|capital|ventures|media|works|industries|technologies|tech|ai)\b/i;
+const PERSON = /^(?:(?:Mr|Ms|Mrs|Mx|Dr)\.?\s+)?[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}]\.?)?(?:\s+[\p{Lu}][\p{L}'-]+){1,2}$/u;
+/** Words that stand where a name should and are not one: a template's own, a heading, a role. */
+const NOBODY = new Set(
+  "the a an our your my this that these those we i you it us me client customer company consultant contractor provider advisor vendor firm party parties name names organization business employer statement work sow agreement proposal services service scope fees fee term terms date effective project engagement fractional interim part-time full-time chief executive officer finance financial marketing sales revenue operations technology people product growth security cfo cmo cro coo cto chro ciso cpo monthly retainer hours signature signed title page version confidential attention from to tbd tba n/a na january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday what how when who why where yes no month week day year overview summary background investment pricing deliverables timeline next steps approach goals about included not is state laws law united states exhibit schedule section appendix attachment amendment order form master renewal invoice number address email phone website by between among and with dear hi hello consulting advisory contract letter amended restated its print printed signatory authorized accepted agreed whereas re subject note paid pay payment billing notice after either each both all any if then there here only also at on or of prepared submitted created written presented proposed sent issued draft two three four five six seven eight nine ten eleven twelve".split(" "),
+);
+/** Tools and big names a proposal mentions often. Never the client on frequency alone. */
+const TOOLS = new Set("hubspot salesforce stripe slack google meta facebook instagram linkedin quickbooks netsuite excel notion asana jira shopify klaviyo zoom microsoft amazon aws azure github zapier gong outreach apollo figma soc hipaa gdpr crm erp arr mrr kpi kpis okr okrs roi seo ads ceo cfo cmo cro coo cto ai api irs gst vat hr it usd us uk eu q1 q2 q3 q4 granola claude chatgpt merlin docusign".split(" "));
+
+const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s/-]/gu, " ").split(/\s+/).filter(Boolean);
+const nobody = (s: string) => words(s).every((w) => NOBODY.has(w) || w.length < 2 || ["of", "and", "for", "in", "at", "de"].includes(w));
+const same = nearName;
+const mine = (name: string, own: Own) => [...own.people, ...own.firms].some((o) => o.trim().length > 1 && same(name, o));
+
+/** A name stops where its sentence does: "proposal for Norwood Dental. This plan" is Norwood Dental. "St.", "Corp." and "U.S." go on. */
+const oneSentence = (s: string): string => s.replace(/(?<![\p{L}.])(?!(?:Corp|Assoc|Dept|Univ|Intl|Bros|Prof|Capt)\.)([\p{L}\d&'-]{4,})\.\s[\s\S]*$/u, "$1");
+/** Two people, not a firm: "Dana Whitfield and Marcus Bell". */
+const PAIR = /^[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}][\p{L}.'-]*){1,2}\s+(?:and|&)\s+[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}][\p{L}.'-]*){1,2}$/u;
+/** An address block read as one line: "Managing Director Norwood Dental" is Norwood Dental, "Marcus Bell Bell & Oduya Freight" is Bell & Oduya Freight. */
+const JOB = /^(?:(?:Managing|Executive|Finance|Financial|Chief|Senior|Vice|Interim|Acting|Group|Head|General|Operations|Operating|Commercial|Marketing|Sales|Medical|Clinical|Technical|Information|Technology|Revenue|People|Product|Practice|Office|Program|Regional|Co|of)[\s-]+)*(?:Director|Officer|Manager|President|Partner|Founder|Principal|Owner|Chair(?:man|woman|person)?|Administrator|Treasurer|CEO|CFO|COO|CTO|CRO|CMO|CPO|CIO|CISO)\s+(?=[\p{Lu}])/u;
+const unaddressed = (s: string): string => {
+  const job = s.match(JOB)?.[0].length ?? 0;
+  const twice = [...s.matchAll(/(?<![\p{L}\d])([\p{Lu}][\p{L}'-]{2,})\s+(?=\1(?![\p{L}\d]))/gu)].at(-1);
+  return s.slice(Math.max(job, twice ? twice.index + twice[0].length : 0));
+};
+/** A capital that only starts the sentence: "Between Norwood Dental, LLC". */
+const STARTS = /^(?:Between|By|With|For|This|Dear|And|To|From|At|On|If|Then|When|While|As|In|Our|Your|My|Hi|Hello)\s+(?=[\p{Lu}\d])/u;
+/** The company in what a label holds: "Marcus Bell, COO, Larkfield Energy" is Larkfield Energy. */
+function firmOf(raw: string): { name: string; from: number } | null {
+  const bits = [...raw.matchAll(/[^,|(]+(?:,\s*(?:inc|llc|l\.l\.c|ltd|limited|corp|co|company|plc|llp|pllc|gmbh)\b\.?)?/gi)].map((m) => ({ t: m[0], at: m.index }));
+  const ok = bits
+    .map((b) => {
+      const m = b.t.match(new RegExp(`(?<![\\p{L}\\d])${NAME}`, "u"));
+      const skip = m?.[0].match(STARTS)?.[0].length ?? 0;
+      const first = m && oneSentence(m[0].slice(skip));
+      const whole = first && unaddressed(first);
+      return m && first && whole ? { name: saidName(whole), whole, from: b.at + m.index! + skip + first.length - whole.length } : null;
+    })
+    .filter((b): b is { name: string; whole: string; from: number } => !!b && b.name.length > 1 && b.name.length <= 70 && !nobody(b.name) && !(TITLE.test(b.name) && !FIRM.test(b.whole)));
+  const firms = ok.filter((b) => FIRM.test(b.whole));
+  const best = firms[0] ?? ok.find((b) => !PERSON.test(b.name)) ?? (ok.length === 1 ? ok[0] : null);
+  return best && { name: best.name, from: best.from };
+}
+
+const CLIENT_LABEL = /^(?:\W|\d)*(?:(?:the )?(?:client|customer|company|organization)(?: name| company)?|(?:prepared|created|written|designed|presented|proposed|submitted|proposal|sow|statement of work|services|agreement) (?:for|to)|for|to|sold to|bill(?:ed)? to)\s*:?\s*$/i;
+const INLINE = new RegExp(
+  `\\b(?:(?:client|customer)(?: name| company)?\\s*:|(?:prepared|created|written|designed|presented|proposed|submitted)\\s+(?:for|to)\\s*:?|(?:proposal|statement of work|sow|agreement|retainer|services|plan)\\s+(?:for|to|with)\\s*:?|agreed (?:for|by)|accepted (?:for|by)|(?<=\\p{L}, )for|signed (?:for|on behalf of)|on behalf of|(?<=(?:^|\\n)\\s*)for\\s*:?)\\s+(?:the\\s+)?(?=${CAP})`,
+  "giu",
+);
+/** What a defined term is called: ("Client"), (the 'Customer'), (hereinafter Client). */
+const ROLE = /\(\s*(?:(?:hereinafter|hereafter|referred to as|collectively|the)\b|[^\p{L}\d()\n])*(client|customer|company|consultant|contractor|provider|service provider|advisor|adviser|vendor|supplier|freelancer|firm)\b[^()\n]{0,40}\)/giu;
+const BETWEEN = new RegExp(`\\b(?:[Bb]etween|BETWEEN|[Bb]y and between|[Aa]mong)\\s*:?\\s+(?:the\\s+)?(${NAME})[^\\n]{0,200}?\\s+and\\s+(?:the\\s+)?(${NAME})`, "gu");
+const THEIRS = /^(?:client|customer)$/i;
+const OURS = /^(?:consultant|contractor|provider|service provider|advisor|adviser|vendor|supplier|freelancer|firm)$/i;
+
+interface Party {
+  role: string;
+  raw: string;
+  at: number;
+}
+/** 'Norwood Dental, LLC, a Delaware company ("Client")': who each defined term stands for. The words between the last party and the bracket. */
+function definedIn(f: FileText): Party[] {
+  const out: Party[] = [];
+  for (const m of f.text.matchAll(ROLE)) {
+    const b = blockAt(f, m.index);
+    if (!b || b.order) continue;
+    let from = Math.max(b.at, m.index - 240, f.text.lastIndexOf(")", m.index - 1) + 1);
+    const cut = (re: RegExp) => {
+      for (const x of f.text.slice(from, m.index).matchAll(re)) from += x.index + x[0].length;
+    };
+    cut(/^[\s\S]*\b(?:between|among|made by|entered into by|by and between)\s*:?\s+(?:the\s+)?/giu);
+    // "Vera Tran and Norwood Dental, LLC": two parties. "Smith and Sons, LLC" is one.
+    for (const x of [...f.text.slice(from, m.index).matchAll(/\s+(?:and|with)\s+(?:the\s+)?/gi)].reverse()) {
+      const before = f.text.slice(from, from + x.index).trim();
+      if (before && !FIRM.test(before) && !PERSON.test(before.split(",")[0].trim())) continue;
+      from += x.index + x[0].length;
+      break;
+    }
+    out.push({ role: m[1], raw: f.text.slice(from, m.index), at: from });
+  }
+  return out;
+}
+
+/** The client a file names. */
+export function clientIn(f: FileText, own: Own): Client {
+  const sure: FoundName[] = [];
+  const maybe: FoundName[] = [];
+  const ours = new Set<string>();
+  const put = (list: FoundName[], raw: string, at: number) => {
+    const got = firmOf(raw);
+    if (!got) return;
+    const from = at + got.from;
+    const n: FoundName = { name: got.name, at: from, end: from + got.name.length };
+    const b = blockAt(f, from);
+    if (!b || b.order || isOpen(f, n.at, n.end) || mine(n.name, own) || words(n.name).every((w) => TOOLS.has(w))) return;
+    if (![...ours].some((o) => same(o, n.name))) ((PERSON.test(n.name) && !FIRM.test(raw)) || (PAIR.test(n.name) && !FIRM.test(n.name)) ? maybe : list).push(n);
+  };
+  const defined = definedIn(f);
+  for (const d of defined) if (OURS.test(d.role)) for (const x of [firmOf(d.raw)?.name, ...d.raw.split(",").map((y) => saidName(y))]) if (x && x.length > 3 && x.length < 60 && /^\p{Lu}/u.test(x) && !nobody(x)) ours.add(x);
+  for (const d of defined) if (THEIRS.test(d.role) || (/^company$/i.test(d.role) && !defined.some((x) => THEIRS.test(x.role)))) put(sure, d.raw, d.at);
+  f.blocks.forEach((b, k) => {
+    if (b.order) return;
+    const t = f.text.slice(b.at, b.end);
+    if (b.cells) {
+      const cells = b.cells.map((c) => f.text.slice(c.at, c.end));
+      cells.forEach((c, i) => {
+        if (!CLIENT_LABEL.test(c)) return;
+        // "Client | Norwood Dental", or the heads "Client | Consultant" over the two names.
+        const under = f.blocks[k + 1];
+        const heads = cells.length > 1 && cells.every((x) => words(x).length <= 3 && nobody(x));
+        if (heads && under?.cells?.[i]) put(sure, f.text.slice(under.cells[i].at, under.cells[i].end), under.cells[i].at);
+        else if (!heads && b.cells![i + 1]) put(sure, cells[i + 1], b.cells![i + 1].at);
+      });
+      return;
+    }
+    const next = f.blocks[k + 1];
+    if (t.length < 60 && next && !next.cells && (CLIENT_LABEL.test(t) || /\b(?:proposal|plan|agreement|statement of work|sow|prepared|services)\s+(?:for|to)\s*:?\s*$/i.test(t))) put(sure, f.text.slice(next.at, Math.min(next.end, next.at + 90)), next.at);
+  });
+  for (const m of f.text.matchAll(INLINE)) {
+    const from = m.index + m[0].length;
+    const b = blockAt(f, from);
+    if (!b || b.order || /\b(?:not|never)\s*$/i.test(f.text.slice(Math.max(b.at, m.index - 6), m.index))) continue;
+    const rest = f.text.slice(from, Math.min(b.end, from + 110)).split(/\s+(?=(?:Prepared|Submitted|Written|Created|Presented|Proposed|From|Date|Version|Valid|By|Re)\b\s*:?)|\s+\|\s+/)[0];
+    // "Dana Whitfield, for Coppervale Health": a signature line. Anywhere else the words are only a hint.
+    if (/^for\s/i.test(m[0]) && f.text[m.index - 1] === " " && !(partAt(f, from)?.part === "sign" || from > f.text.length * 0.7)) continue;
+    // "The proposal with Tran Advisory" can be the client writing about the member.
+    const strong = !/\bwith\b/i.test(m[0]) && (from < 2500 || /agreed|accepted|signed|behalf|client|customer|^for\s/i.test(m[0]));
+    put(strong ? sure : maybe, rest.match(new RegExp(`^${NAME}(?:,\\s*[^.;]{0,60})?`, "u"))?.[0] ?? "", from);
+  }
+  for (const m of f.text.matchAll(BETWEEN)) {
+    if (m.index > 6000 || blockAt(f, m.index)?.order) continue;
+    const [a, b] = [m[1], m[2]].map((x) => ({ raw: x, at: m.index + m[0].indexOf(x), me: mine(x, own) || [...ours].some((o) => same(o, x)) }));
+    if (a.me !== b.me) put(sure, a.me ? b.raw : a.raw, a.me ? b.at : a.at);
+    else if (!a.me) put(maybe, a.raw, a.at), put(maybe, b.raw, b.at);
+  }
+  // Alone on a line of the cover, and used all through: likely, but it could be the writer's own firm.
+  const mails = [...f.text.matchAll(/@([\w.-]+)/g)].map((m) => m[1].toLowerCase().replace(/[^a-z0-9]/g, ""));
+  for (const b of f.blocks.slice(0, 5)) {
+    const t = f.text.slice(b.at, b.end);
+    const x = t.match(new RegExp(`^(${NAME})(?:\\s+[xX×+]\\s+.{2,60})?$`, "u"));
+    const key = x && saidName(x[1]).toLowerCase().replace(/[^a-z0-9]/g, "");
+    const first = x && saidName(x[1]).split(" ")[0];
+    if (!x || !key || !first || mails.some((d) => d.includes(key.slice(0, 12)) || key.includes(d.replace(/(?:com|net|org|co|io|example)$/, "")))) continue;
+    if (first.length >= 4 && !nobody(first) && f.text.split(first).length > 3) put(maybe, x[1], b.at);
+  }
+  // A name used again and again: "a people plan for Coppervale", "Coppervale's team".
+  const count = new Map<string, { n: number; at: number }>();
+  for (const m of f.text.matchAll(new RegExp(`(?<=[\\p{Ll}\\d,]\\s)${CAP}(?:\\s${CAP}){0,3}(?=[^\\p{L}]|$)`, "gu"))) {
+    const name = saidName(m[0].replace(/'s$/i, ""));
+    const w = words(name);
+    if (!w.length || nobody(name) || /^I'/.test(name) || w.every((x) => TOOLS.has(x) || NOBODY.has(x)) || TITLE.test(name) || mine(name, own) || blockAt(f, m.index)?.order || isOpen(f, m.index, m.index + m[0].length)) continue;
+    const was = count.get(name);
+    count.set(name, { n: (was?.n ?? 0) + 1, at: was?.at ?? m.index });
+  }
+  const most = Math.max(0, ...[...count.values()].map((c) => c.n));
+  for (const [name, c] of [...count].sort((a, b) => b[1].n - a[1].n).slice(0, 4)) if (c.n >= 3 && c.n * 2 > most && !PERSON.test(name)) maybe.push({ name, at: c.at, end: c.at + name.length });
+  // One name, however it is written each time: the longest is the whole of it.
+  const groups: FoundName[][] = [];
+  for (const n of sure) (groups.find((g) => g.some((x) => same(x.name, n.name))) ?? (groups.push([]), groups[groups.length - 1])).push(n);
+  const best = groups.map((g) => ({ n: g.length, ...g.reduce((a, b) => (b.name.length > a.name.length ? b : a)) })).sort((a, b) => b.n - a.n);
+  const seen: FoundName[] = [];
+  // A firm before a person: whoever signs is not who pays.
+  const person = (n: { name: string }) => Number(!FIRM.test(n.name) && (PERSON.test(n.name) || PAIR.test(n.name)));
+  for (const n of [...best, ...[...maybe].sort((a, b) => person(a) - person(b))]) if (!seen.some((x) => same(x.name, n.name))) seen.push({ name: n.name, at: n.at, end: n.end });
+  return { sure: best.length === 1 ? seen[0] : null, maybe: seen.slice(0, 3) };
+}
+
+/**
+ * "norwooddental.com", when the file has an address there: the client's logo beside their name. Only a site that carries the
+ * name itself ("dana@norwooddental.com" for Norwood Dental), never the writer's own or a mailbox anyone can have.
+ */
+export function siteIn(text: string, name: string): string | undefined {
+  const w = saidName(name).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  for (const m of text.matchAll(/(?:@|\bwww\.|\bhttps?:\/\/(?:www\.)?)((?:[a-z0-9-]+\.)+[a-z]{2,})\b/gi)) {
+    const host = m[1].toLowerCase();
+    const label = host.split(".").slice(-2, -1)[0].replace(/-/g, "");
+    if (label.length >= 4 && w.some((_, i) => w.slice(0, i + 1).join("") === label)) return host;
+  }
+  return undefined;
+}

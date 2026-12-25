@@ -106,7 +106,7 @@ const googleSend = (send: boolean): Service[] => [
   ...(visitorsInPolicy() ? VISITORS_SERVICES : []),
 ];
 
-export function DataFlows({ send = false, pods = false, rn = false, warm2 = false }: { /** Go deeper on Warm paths is on (RN_WARM2). */ warm2?: boolean; /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Pods are on (lib/pods/core.ts). */ pods?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean } = {}) {
+export function DataFlows({ send = false, pods = false, rn = false, warm2 = false, sow = false }: { /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). */ sow?: boolean; /** Go deeper on Warm paths is on (RN_WARM2). */ warm2?: boolean; /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Pods are on (lib/pods/core.ts). */ pods?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean } = {}) {
   /** The one way another member sees anything of who a member knows. */
   const inPod = pods ? ` The one exception is pods. ${POD_SEES} ${POD_BEFORE}` : "";
   /** Money is on (lib/moneyStore.ts, RN_MONEY on top of RN_PIPE2). */
@@ -133,7 +133,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             <p className="cl-p">
               Merlin uses an AI model only when a member asks it to draft or read something for them, and each use is off until the member agrees: drafting or changing a
               proposal, reading a call for a proposal or a call workflow, drafting a message reply, writing an Evidence Bank case, reading a resume the member picks while
-              setting up, and a workflow step the member adds that writes or sorts. The text for that one request goes to Anthropic&apos;s API. Merlin keeps what it drafted,
+              setting up{sow ? ", reading an SOW the member adds in Money" : ""}, and a workflow step the member adds that writes or sorts. The text for that one request goes to Anthropic&apos;s API. Merlin keeps what it drafted,
               never the transcript, file or conversation it was given, and Anthropic does not use it for training.
             </p>
             <p className="cl-p">
@@ -142,6 +142,13 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               company still locked for them is never named) and their writing voice; the draft comes back to their message box. Otherwise &quot;Draft with Merlin&quot; fills the box
               from a template in the member&apos;s voice, with no AI model. An unsent draft stays in the member&apos;s own browser.
             </p>
+            {sow && (
+              <p className="cl-p">
+                For an SOW, that request holds the words of the file and nothing else: not the file, not its name, and nothing from the member&apos;s account. Merlin takes the words out of the PDF or Word file on its own
+                server first. Every price, date and notice that comes back is looked up in the file, and what isn&apos;t written there is asked, never filled in. A member who says no can still
+                add an SOW: Merlin reads it by its own rules, with no AI model, and asks about more of it.
+              </p>
+            )}
             <p className="cl-p">
               To count each member&apos;s new proposals and keep drafting within fair limits, Merlin keeps for each draft only numbers: which proposal it was for and how much it
               used, never a word of the call or the draft. You see how many new proposals you have left this month in Plan and billing.
@@ -158,7 +165,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             <h2 className="df-h" id="df-train">
               Does any of it train someone&apos;s AI model?
             </h2>
-            <p className="cl-p">No. Text Merlin sends to Anthropic&apos;s API for a draft is not used to train its models, and Merlin sends nothing to any other model provider.</p>
+            <p className="cl-p">No. Text Merlin sends to Anthropic&apos;s API for a draft{sow ? " or a reading" : ""} is not used to train its models, and Merlin sends nothing to any other model provider.</p>
             <p className="cl-p">
               Google user data is used under the Google API Services User Data Policy, including its Limited Use requirements. It is never sold, never used for ads and
               never used to train AI models. It is used only to show a member their own network, on Merlin and in Merlin&apos;s emails to that member alone, and is
@@ -305,6 +312,28 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               for the 30 days you can bring it back, then they are deleted with your personal data.
             </p>
           </section>
+
+          {sow && (
+            <section className="df-sec" aria-labelledby="df-sow">
+              <h2 className="df-h" id="df-sow">
+                Inside Merlin: your SOWs
+              </h2>
+              <p className="cl-p">
+                In Money you can add a client from their SOW. Merlin reads the file, then drops it: neither the file nor its text is stored. What waits for you is a draft with the client, what they
+                pay, the dates and the notice, and beside each one the short sentence and the page it came from. It goes on your list only when you tap Looks right. Then Merlin keeps the client and
+                the terms, without the sentences. A draft you don&apos;t check is deleted after 14 days, and you can throw one out at any time.
+              </p>
+              <p className="cl-p">
+                You can also ask your own Claude or ChatGPT to find your signed SOWs. It reads them where they are, and sends Merlin each client&apos;s name, website and terms with the sentences they
+                stand in, never the file. They wait as the same kind of draft. It can&apos;t put a client on your list, and it is told nothing about the clients you have, except when one it sends is
+                there already.
+              </p>
+              <p className="cl-p">
+                Merlin counts how many files it read for you each month, as a number, to keep reading within fair limits. Only you see your drafts and your clients. They are not in anyone else&apos;s
+                view, in an email or in Revenue Nomad&apos;s copy for admins. When you close your account they stay for the 30 days you can bring it back, then they are deleted with your personal data.
+              </p>
+            </section>
+          )}
 
           <section className="df-sec" aria-labelledby="df-evidence">
             <h2 className="df-h" id="df-evidence">
@@ -459,6 +488,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               {money && <li>Your Money: remove any client, agreement or goal in Money, on Your pipeline. Closing your account deletes all of it.</li>}
               <li>Your notes on a company: remove any note from the company&apos;s Notes and activity tab.</li>
               <li>Your Evidence Bank: remove any case, hide its client, or take it off your card, on the Evidence Bank page.</li>
+              {sow && <li>Your SOWs: nothing is read until you add a file, and none goes to Anthropic&apos;s API until you say yes. Throw out a draft, or remove a client, in Money.</li>}
               <li>Crystal Ball: Reset in Tune puts every weight back, and Bring it back in Not in your ball returns a company you took out.</li>
               <li>Email: the weekly email and message emails each have a switch in Your credits. Crystal Ball emails have an unsubscribe link. Peers emails have a switch in Notifications.</li>
               <li>Peers: leave a circle, or block a member in Messages.</li>
@@ -476,6 +506,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               <li>Clay: off unless turned on.</li>
               <li>Fathom: off unless turned on.</li>
               <li>Call workflows (a call ends): off unless turned on.</li>
+              {sow && <li>Reading SOWs: off unless turned on.</li>}
               <li>Leadership pages from company websites: off unless turned on.</li>
               <li>Finding company websites: off unless turned on.</li>
               <li>About texts from company websites: off unless turned on.</li>
