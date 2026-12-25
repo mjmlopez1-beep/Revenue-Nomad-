@@ -284,3 +284,7 @@ export function find(f: FileText, quote: string): { at: number; end: number }[] 
   }
   return out;
 }
+
+/** "If it works: $6,400 a month from March 1", "Should you want more, it is $9,000": said with an if, so it is never the answer by itself. */
+const ONLY_IF = /^\W*(?:(?:and|but|or)\s+)?(?:if|should|assuming|provided|in case|in the event)\b[^;]{2,}/i;
+export const onlyIf = (f: FileText, at: number): boolean => ONLY_IF.test(f.text.slice(sentenceAt(f, at).at, at));
