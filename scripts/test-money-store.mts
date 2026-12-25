@@ -24,6 +24,7 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { dice } from "./dice.mjs";
 import { ICP, WORLD_UNSET, worldEnv } from "./homeLoopWorld.mts";
 import type { MoneyDeal } from "../lib/money";
 import type { BookClient, BookTerm, MoneyAnswer, MoneyBook, MoneyOp, MoneyPage } from "../lib/moneyTypes";
@@ -362,15 +363,7 @@ const two = (n: number) => String(n).padStart(2, "0");
 const monthName = (n: number) => `${Math.floor(n / 12)}-${two((n % 12) + 1)}`;
 
 /** The same numbers every run. */
-function seeded(n: number): () => number {
-  let a = Math.imul(n, 0x9e3779b9);
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+const seeded = (n: number): (() => number) => dice(n);
 
 /* ---------- 2b. they are leaving ---------- */
 /** The same record and page with no server: one tap after another on a day of its own. */
@@ -1679,7 +1672,10 @@ function diary(b: MoneyBook, deals: MoneyDeal[], today: string): Sums[] {
     for (const m of new Set(news.map((x) => x.m))) {
       const here = news.filter((x) => x.m === m);
       const sum = (l: typeof here) => l.reduce((n, x) => n + x.cents, 0);
-      const more = sum(here.filter((x) => !x.t.replaces)) + Math.max(0, sum(here.filter((x) => x.t.replaces)) - mine[m]);
+      // One that waits for a signature and takes the place of another that waits: only one of the two will be paid.
+      const [first, instead] = [sum(here.filter((x) => !x.t.replaces)), here.filter((x) => x.t.replaces)];
+      const waiting = sum(here.filter((x) => instead.some((y) => y.t.replaces === x.t.id)));
+      const more = first + Math.max(0, sum(instead) - mine[m] - waiting);
       out[m].pipeline += more;
       mine[m] += more;
     }

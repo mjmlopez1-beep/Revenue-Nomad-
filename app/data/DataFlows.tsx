@@ -296,7 +296,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
                 and none of it goes to an outside service. It is never shared as a rate on Merlin.
               </p>
               <p className="cl-p">
-                When you tap They signed in Money, the deal is marked won on Your pipeline too. Whoever introduced you there, or passed you the lead, sees that you won it, as with any deal. They
+                When you tap They signed in Money, the deal is marked won on Your pipeline too. Whoever introduced you there, or referred the lead to you, sees that you won it, as with any deal. They
                 never see what it pays.
               </p>
               <p className="cl-p">
