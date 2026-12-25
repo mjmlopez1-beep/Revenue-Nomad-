@@ -6,6 +6,7 @@
  * Nothing is filled in for the member: a draft with one question open is not an agreement yet. Pure: no server in it.
  */
 import { isDay, plusDays, sameDay } from "../money";
+import { hostOf } from "../companyDirectory";
 import { centsOf, dayIn, daysIn, forMonths, hoursIn } from "../moneyBook";
 import { lookAt } from "../moneyLook";
 import type { BookTerm, MoneyBook, SourceClient, SowAnswers, SowAsk, SowChoice, SowDone, SowDraft, SowRow } from "../moneyTypes";
@@ -57,10 +58,11 @@ function asked(a: SowAsk, answers: SowAnswers, draft: Pick<SowDraft, "asks">): b
 function typed(a: SowAsk, v: string | number, set: Set): Set | null {
   const s = String(v ?? "").trim();
   if (a.type === "name") {
-    // "birchwellsoftware.com", where the file writes Birchwell Software.
+    // "birchwellsoftware.com" where the file writes Birchwell Software, or an address nobody wrote apart: it stays an address.
     const letters = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-    const as = [...a.choices.map((c) => c.set.name), a.guess].find((n) => n && [letters(s), letters(s.replace(/^(?:https?:\/\/)?(?:www\.)?([^/]+)\.[a-z]{2,}(?:\/.*)?$/i, "$1"))].includes(letters(n)));
-    return s && s.length <= 120 ? { name: as ?? s.replace(/\s+/g, " ") } : null;
+    const host = /\s/.test(s) ? null : hostOf(s);
+    const as = [...a.choices.map((c) => c.set.name), a.guess].find((n) => n && [letters(s), host ? letters(host.split(".").slice(-2, -1)[0]) : ""].includes(letters(n)));
+    return s && s.length <= 120 ? { name: as ?? host ?? s.replace(/\s+/g, " ") } : null;
   }
   if (a.type === "date") {
     const day = dayIn(s, a.k === "until");
@@ -171,9 +173,10 @@ export function rowsOf(x: { term: Set; also?: Partial<BookTerm>; first?: string 
   if (first) put("start", FORM.start, dayFull(first));
   if (t.kind === "project") {
     if (t.until) put("until", FORM_MORE.projectEnds, dayFull(t.until));
+    else if (x.rel?.length) put("until", FORM_MORE.projectEnds, LINE.fromFirst(x.rel.length.n, x.rel.length.unit));
   } else {
     if (t.until) put("until", FORM.until, dayFull(t.until));
-    else if (x.rel?.length) put("until", FORM.until, `${x.rel.length.n} ${x.rel.length.unit}s from the first day`);
+    else if (x.rel?.length) put("until", FORM.until, LINE.fromFirst(x.rel.length.n, x.rel.length.unit));
     if ((t.until || x.rel?.length) && t.then) put("then", FORM.then, t.then === "renews" ? LINE.renews(t.renewMonths) : AFTER_WORDS[t.then]);
     if (t.early !== undefined || t.unsure?.includes("early")) put("early", FORM.early, earlyWords(t, today));
     // A contract that ends by itself has nothing to opt out of at its end.

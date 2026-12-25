@@ -11,7 +11,7 @@ import { clientIn, guessed, isPerson, written, type Own } from "./names";
 import { pricesIn, sharesIn, type Per, type Price } from "./pay";
 import { nearName, saidName } from "./same";
 import { settle, uniq, type Cand, type Said, type Settled, type Why } from "./settle";
-import { aftersIn, daysIn, freeExit, hoursIn, lengthsIn, noMinimum, noticesIn, signingIn, type After, type FoundDay, type FoundNotice } from "./term";
+import { aftersIn, daysIn, freeExit, hoursIn, lengthsIn, noMinimum, noticesIn, signingIn, type After, type Days, type FoundDay, type FoundNotice } from "./term";
 import { blockAt, cite, sentence, sentenceAt, type Cite, type FileText } from "./text";
 import { amountsIn, daysOf, lastDay, monthsOf, shortDay, spanWords, type Cur, type Span } from "./values";
 import { CHOICE, FIELD, LINE, payWords, Q, TAB } from "./words";
@@ -112,7 +112,7 @@ function payIn(f: FileText, claims: Claims | undefined): Pay {
   const totals = cents(strong.filter((p) => p.role === "total"));
   /** A fee of its own beside the rest ("Set-up, $2,500 once"): one that isn't the same money said another way. */
   const beside = (main: Price): Price[] => onceAll.filter((p) => p.own && p.cents !== main.cents && !totals.some((t) => t.cents === p.cents));
-  /** Sums for the whole of it that the monthly price doesn't come to: "$9,850 a month" and "$88,650" agree, over nine months. */
+  /** Sums for the whole of it that the monthly price doesn't come to: "$9,000 a month" and "$90,000" agree, over ten months. */
   const unlike = (main: Price): Price[] => {
     const extra = beside(main).reduce((n, p) => n + p.cents, 0);
     const comes = (t: Price) => [t.cents, t.cents - extra].some((n) => n > main.cents && Number.isInteger(n / main.cents) && n / main.cents <= 60);
@@ -138,7 +138,7 @@ function payIn(f: FileText, claims: Claims | undefined): Pay {
     const other = [...hourly, ...often, ...quarterly, ...yearly].filter((p) => !monthly.some((m) => sameMoney(m, p)));
     if (!steps.length) other.push(...unlike(main));
     if (other.length) return ask("options", [main, ...other], "retainer");
-    // "$14,500 one time in month 1, then $8,750": a fee of its own beside the retainer.
+    // "$12,000 one time in month 1, then $7,000": a fee of its own beside the retainer.
     const one = beside(main);
     if (one.length > 1) return { main: { cents: main.cents, kind: "retainer", p: main }, steps, once: null, ask: null };
     const first = main.months?.[0] ?? 1;
@@ -150,7 +150,7 @@ function payIn(f: FileText, claims: Claims | undefined): Pay {
     return one.length === 1 ? { cents: one[0].cents, months: 0, p: one[0] } : null;
   };
   if (hourly.length) {
-    // "Total estimate (490 hours): $100,000" is what the hours come to. A total that isn't one is another price.
+    // "Total estimate (200 hours): $40,000" is what the hours come to. A total that isn't one is another price.
     const fixed = totals.filter((t) => !hourly.some((h) => sameMoney(t, h)) && !GUESS.test(sentence(f, t.at)));
     const other = [...quarterly, ...yearly, ...often.filter((p) => !hourly.some((h) => sameMoney(p, h))), ...fixed];
     if (hourly.length > 1 || other.length) return ask("options", [...hourly, ...other], other.length ? null : "hourly");
@@ -206,6 +206,28 @@ function scheduleOf(list: Price[]): { main: Price; steps: Pay["steps"] } | null 
   return { main, steps };
 }
 
+interface Ran {
+  start: FoundDay;
+  end: FoundDay;
+}
+/**
+ * "Audit | Mar 1 to Mar 26 | $9,000" over "Retainer | Apr 1 to Sep 30 | $5,500 a month": each row has its own first and last day.
+ * Null when the file is not laid out so, or the second reader has another day.
+ */
+function apartRows(f: FileText, pay: Pay, days: Days, C: Claims | undefined): { once: Ran; main: Ran } | null {
+  if (!pay.main || !pay.once || pay.steps.length) return null;
+  const ran = (p: Price): Ran | null => {
+    const rows = [...new Set(pricesIn(f).filter((x) => x.cents === p.cents && x.per === p.per).map((x) => blockAt(f, x.at)))].filter((b) => b?.cells && !b.order);
+    const within = (list: FoundDay[]) => list.filter((d) => rows.length === 1 && d.at >= rows[0]!.at && d.at < rows[0]!.end && !d.month && !d.open && !d.unsure);
+    const [starts, ends] = [within(days.starts), within(days.ends)];
+    return starts.length === 1 && ends.length === 1 ? { start: starts[0], end: ends[0] } : null;
+  };
+  const [once, main] = [ran(pay.once.p), ran(pay.main.p)];
+  if (!once || !main || !(once.start.day < once.end.day && once.end.day < main.start.day)) return null;
+  const other = (c: Said<string> | undefined, ...mine: string[]) => c && c !== "not there" && !mine.includes(c.v);
+  return other(C?.start, once.start.day, main.start.day) || other(C?.end, once.end.day, main.end.day) ? null : { once, main };
+}
+
 /* ---------- the whole draft ---------- */
 
 const INVOICE = /^\s*(?:tax )?invoice\b|\binvoice (?:no|number|#|date)\b|\bamount due\b|\bbalance due\b/im;
@@ -251,9 +273,10 @@ export function build(x: BuildIn): Built {
   if (!name) {
     // The file's own name says who: "Birchwell Software SOW.pdf". A button when its words say it too, else what the field starts with.
     const hint = guessed(f, x.fileName, x.own);
-    if (hint?.at !== undefined && !known.some((k) => same(k.name, hint.name))) known.splice(known.some((k) => !isPerson(k.name)) ? CHOICES_MOST - 1 : 0, 0, { name: hint.name, at: hint.at, end: hint.at + hint.name.length });
+    const firms = known.some((k) => !isPerson(k.name));
+    if (hint?.at !== undefined && !known.some((k) => same(k.name, hint.name))) known.splice(firms ? CHOICES_MOST - 1 : 0, 0, { name: hint.name, at: hint.at, end: hint.at + hint.name.length });
     const choices = known.slice(0, CHOICES_MOST).map((n) => choice(n.name, { name: n.name }, n));
-    asks.push({ k: "name", q: Q.name, tab: known.length > 1 && who.sure ? TAB.check : TAB.none, choices, type: "name", field: FIELD.name, ...(!choices.length && hint ? { guess: hint.name } : {}) });
+    asks.push({ k: "name", q: Q.name, tab: known.length > 1 && who.sure ? TAB.check : TAB.none, choices, type: "name", field: FIELD.name, ...(!firms && hint && hint.at === undefined ? { guess: hint.name } : {}) });
   }
   const N = name ?? NOBODY;
 
@@ -332,9 +355,11 @@ export function build(x: BuildIn): Built {
   const nearby = (at: number) => { const s = sentenceAt(f, at); return pricesIn(f).filter((p) => p.at >= s.at && p.at < s.end); };
   const theirs = pay.main ? [pay.main.p, ...pay.steps.map((s) => s.p)] : pay.ask!.offers;
   const paidFor = (at: number): boolean => { const near = nearby(at); return near.length ? near.some((p) => theirs.some((t) => t.cents === p.cents)) && (!!pay.main || theirs.every((t) => near.some((p) => p.cents === t.cents))) : !!pay.main; };
-  // "$20,400 over the six months", at $3,400 a month: the sum says how long.
+  // "$30,000 over the five months", at $6,000 a month: the sum says how long.
   const comesTo = (at: number, months: number | null): boolean => !!pay.main && pay.main.kind === "retainer" && !pay.main.every && !pay.steps.length && !!months && months > 1 && /\b(?:over|for|across)\s+(?:(?:all|the|its|a|full|whole|entire)\s+)*$/i.test(f.text.slice(sentenceAt(f, at).at, at)) && nearby(at).some((p) => !p.per && p.cents === pay.main!.cents * months);
   const daysRead = daysIn(f, today);
+  const two = apartRows(f, pay, daysRead, C);
+  const only = (d: FoundDay): Settled<string> => ({ sure: { v: d.day, key: d.day, at: d.at, end: d.end, strong: true }, why: "none", offers: [] });
   const unpaid = (d: FoundDay): FoundDay => (d.paid && !paidFor(d.at) ? { ...d, strong: false } : d);
   const days = { ...daysRead, starts: daysRead.starts.map(unpaid), ends: daysRead.ends.map(unpaid) };
   const dayCand = (d: FoundDay): Cand<string> => ({ v: d.day, key: d.day, at: d.at, end: d.end, strong: d.strong && !d.month, ...(d.open ? { open: true as const } : {}) });
@@ -345,7 +370,7 @@ export function build(x: BuildIn): Built {
   const monthOnly = firsts.filter((d) => d.month && d.strong);
   const cands = firsts.map(dayCand).map((c, i) => (firsts[i].month && firsts[i].strong && !firsts.some((d) => !d.month && d.day.slice(0, 7) === firsts[i].day.slice(0, 7)) ? { ...c, strong: true } : c)).filter((c, i) => !firsts[i].month || c.strong);
   for (const d of firsts) if (d.or) cands.push({ v: d.or, key: d.or, at: d.at, end: d.end, strong: false });
-  const start = settle(cands, C?.start, dayKey);
+  const start = two ? only(two.once.start) : settle(cands, C?.start, dayKey);
   if (start.sure) {
     seen("start", start.sure);
   } else {
@@ -355,8 +380,8 @@ export function build(x: BuildIn): Built {
 
   /* until when */
   const lens = lengthsIn(f).map((l): Cand<Length> => ({ v: l.span, key: lengthKey(l.span), at: l.at, end: l.end, strong: (l.strong && (!l.paid || paidFor(l.at))) || comesTo(l.at, monthsOf(l.span)), ...(l.open ? { open: true as const } : {}) }));
-  const length = settle(lens, C?.length, lengthKey);
-  const end = settle(days.ends.map((d): Cand<string> => ({ v: d.day, key: d.day, at: d.at, end: d.end, strong: d.strong, ...(d.open ? { open: true as const } : {}) })), C?.end, dayKey);
+  const length = settle(two ? [] : lens, two ? undefined : C?.length, lengthKey);
+  const end = two ? only(two.main.end) : settle(days.ends.map((d): Cand<string> => ({ v: d.day, key: d.day, at: d.at, end: d.end, strong: d.strong, ...(d.open ? { open: true as const } : {}) })), C?.end, dayKey);
   const afters = aftersIn(f);
   const exits = noticesIn(f);
   const free = freeExit(f);
@@ -370,7 +395,7 @@ export function build(x: BuildIn): Built {
     asks.push({ k: "until", q: kind === "project" ? Q.ends(N) : Q.until(N), tab: tab(why, TAB.dates), choices: kind === "project" ? choices.slice(0, CHOICES_MOST) : choices.length ? [choice(CHOICE.monthly, {}), ...choices.slice(0, CHOICES_MOST)] : usual, type: "date", field: FIELD.date });
   };
   const lengthChoice = (c: Cand<Length>): SowChoice => (monthsOf(c.v) !== null ? choice(CHOICE.months(monthsOf(c.v)!), { months: monthsOf(c.v)! }, c) : lastOf(c.v) ? choice(longDayOf(lastOf(c.v)!), { until: lastOf(c.v)! }, c) : c.v.unit === "week" ? choice(CHOICE.weeks(c.v.n), { weeks: c.v.n }, c) : choice(spanWords(c.v), {}, c));
-  const twoStarts = !!effective.length && !!begins.length && start.sure && effective.some((e) => e.strong && e.day !== start.sure!.v);
+  const twoStarts = !two && !!effective.length && !!begins.length && start.sure && effective.some((e) => e.strong && e.day !== start.sure!.v);
   if (end.sure) {
     const worked = length.sure && first ? lastDay(first, length.sure.v as Span) : null;
     if (worked && Math.abs(apart(worked, end.sure.v)) > 15) untilAsk("two", [choice(longDayOf(end.sure.v), { until: end.sure.v }, end.sure), choice(longDayOf(worked), { until: worked }, length.sure!)]);
@@ -385,7 +410,11 @@ export function build(x: BuildIn): Built {
     if (first) (locked = "date"), (until = lastDay(first, length.sure.v as Span));
     else (locked = "length"), (rel.length = { n: length.sure.v.n, unit: length.sure.v.unit });
   } else if (!length.offers.some((o) => o.strong || o.open) && length.why !== "clash" && ongoing && kind !== "project") (locked = "monthly"), seen("until", ongoing);
-  else untilAsk(length.why, length.offers.filter((o) => o.strong || o.open || length.why === "clash" || kind === "project").map(lengthChoice));
+  else {
+    const offers = length.offers.filter((o) => o.strong || o.open || length.why === "clash" || kind === "project").map(lengthChoice);
+    // "Dana is back June 1": a day the cover likely ends, to tap.
+    untilAsk(length.why, offers.length ? offers : days.ends.filter((d) => d.back).slice(0, 1).map((d) => choice(longDayOf(d.day), { until: d.day }, d)));
+  }
 
   /* what happens after, whether they can leave before, and the notice */
   const fixed = locked === "date" || locked === "length";
@@ -429,7 +458,7 @@ export function build(x: BuildIn): Built {
         term.early = days;
         seen("early", c);
         if (!way?.after) return;
-        if (first) term.earlyFrom = shift(first, way.after);
+        if (first) term.earlyFrom = shift(two ? two.main.start.day : first, way.after);
         else rel.earlyAfter = { n: way.after.n, unit: way.after.unit };
       };
       if (way && (way.after || way.anytime) && !way.later) early(way.days, way);
@@ -461,7 +490,7 @@ export function build(x: BuildIn): Built {
   if (signed.sure && signed.sure.v <= today) (term.signed = signed.sure.v), seen("signed", signed.sure);
   else asks.push({ k: "signed", q: Q.signed(N), tab: TAB.none, choices: [choice(CHOICE.signed, { ...(signed.offers[0] && signed.offers[0].v <= today ? { signed: signed.offers[0].v } : {}) }, signed.offers[0]), choice(CHOICE.notSigned, { unsigned: true })] });
 
-  // "$46,400 once" to a price by the week is a project: nothing goes on after it, and there is no notice.
+  // "$40,000 once" to a price by the week is a project: nothing goes on after it, and there is no notice.
   const paid = asks.find((a) => a.k === "amount");
   const once = kind === "project" ? [] : (paid?.choices ?? []).flatMap((c, i) => (c.set.kind === "project" ? [i] : []));
   if (once.length) for (const a of asks) if (["then", "renewMonths", "early", "notice"].includes(a.k)) a.when = [...[a.when ?? []].flat(), { k: "amount", not: once }];
@@ -470,7 +499,10 @@ export function build(x: BuildIn): Built {
   let whole: Partial<BookTerm> = term;
   let one = also;
   const keep = !first && (rel.length || rel.steps || rel.earlyAfter || rel.once || also) ? rel : undefined;
-  if (first) {
+  if (two) {
+    whole = { ...term, start: two.main.start.day, until: two.main.end.day };
+    one = { ...also, start: two.once.start.day, until: two.once.end.day };
+  } else if (first) {
     ({ term: whole, also: one } = placed(term, also, rel, first));
     if (until && !whole.until) whole.until = until;
   } else if (until) whole.until = until;

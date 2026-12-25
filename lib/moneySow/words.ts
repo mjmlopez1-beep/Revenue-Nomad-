@@ -85,6 +85,7 @@ export const LINE = {
   monthly: "Month to month",
   renews: (months: number | undefined): string => (months ? `Renews for ${months} month${months === 1 ? "" : "s"}` : "Renews"),
   ends: "Ends",
+  fromFirst: (n: number, unit: string): string => `${n} ${unit}${n === 1 ? "" : "s"} from the first day`,
 };
 
 /** Under a "Not in the SOW" question whose answer an app sent and Merlin could not find in the words it quoted. */

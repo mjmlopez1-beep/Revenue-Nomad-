@@ -28,7 +28,8 @@ const MID = "(?:of|the|and|for|de|la|du|von|van|&|at|\\+)";
 const LEGAL = "(?:inc(?:orporated)?|l\\.?l\\.?c|l\\.?l\\.?p|ltd|limited|corp(?:oration)?|co|company|plc|pllc|p\\.?c|gmbh|b\\.?v|pty|s\\.?a|ag|lp)";
 const NAME = `${CAP}(?:[ ]+(?:${MID}[ ]+)*${CAP}|[ ]*,[ ]*(?=${LEGAL}\\b)${LEGAL}\\.?){0,7}`;
 const TITLE = /\b(?:ceo|cfo|coo|cto|cro|cmo|cpo|cio|ciso|chro|chief|founder|president|partner|principal|owner|director|manager|administrator|officer|head of|vp|vice president|chair|treasurer|counsel|lead|mr|mrs|ms|dr)\b/i;
-const FIRM = /\b(?:inc|llc|llp|l\.l\.c|ltd|corp|co|company|group|partners|partnership|associates|holdings|health|labs?|systems|solutions|services|consulting|advisors|advisory|studio|schools?|district|academy|university|college|foundation|council|agency|clinic|hospital|bank|church|energy|dental|software|freight|data|bio|logistics|learning|administration|supply|capital|ventures|media|works|industries|technologies|tech|ai)\b/i;
+const FIRM =
+  /\b(?:inc|llc|llp|l\.l\.c|ltd|pllc|corp|corporation|co|company|group|partners|partnership|associates|holdings|enterprises|industries|international|global|trust|association|alliance|cooperative|co-?op|union|foundation|council|agency|institute|academy|university|college|schools?|district|church|ministries|museum|library|theat(?:er|re)|health|healthcare|medical|dental|clinics?|hospitals?|orthopedics|pediatrics|therapeutics|pharma(?:ceuticals?|cy)?|biotech|bio|diagnostics|wellness|veterinary|labs?|laborator(?:y|ies)|systems|solutions|services|software|data|analytics|robotics|networks?|technolog(?:y|ies)|tech|ai|cyber|security|monitoring|controls|electronics|electric(?:al)?|energy|utilities|refrigeration|plumbing|roofing|hvac|engineering|engineers|architects?|architecture|construction|contractors|builders|properties|realty|apartments|manufacturing|machin(?:e|ery|ing)|equipment|materials|plastics|chemicals?|packaging|millwork|metals?|foods?|grocers|grocery|brewing|brewery|bakery|coffee|kitchens?|restaurants?|farms|hotels?|hospitality|resorts?|travel|airlines?|aviation|aerospace|marine|motors|automotive|logistics|freight|shipping|transport(?:ation)?|trucking|supply|distribut(?:ion|ors)|wholesale|retail|outfitters|apparel|clothing|furniture|linens?|laundry|botanicals|cosmetics|toys|games|gaming|sports|fitness|swim|yoga|studios?|media|pictures|entertainment|publishing|press|printing|interactive|creative|design|designs|branding|staffing|recruiting|payroll|insurance|benefits|capital|ventures|equity|financial|bank|credit|payments|consulting|consultants|advisors|advisory|learning|education|administration|works|club)\b/i;
 const PERSON = /^(?:(?:Mr|Ms|Mrs|Mx|Dr)\.?\s+)?[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}]\.?)?(?:\s+[\p{Lu}][\p{L}'-]+){1,2}$/u;
 /** Words that stand where a name should and are not one: a template's own, a heading, a role. */
 const NOBODY = new Set(
@@ -38,9 +39,15 @@ const NOBODY = new Set(
 const TOOLS = new Set("hubspot salesforce stripe slack google meta facebook instagram linkedin quickbooks netsuite excel notion asana jira shopify klaviyo zoom microsoft amazon aws azure github zapier gong outreach apollo figma soc hipaa gdpr crm erp arr mrr kpi kpis okr okrs roi seo ads ceo cfo cmo cro coo cto ai api irs gst vat hr it usd us uk eu q1 q2 q3 q4 granola claude chatgpt merlin docusign".split(" "));
 
 const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s/-]/gu, " ").split(/\s+/).filter(Boolean);
-const nobody = (s: string) => words(s).every((w) => NOBODY.has(w) || w.length < 2 || ["of", "and", "for", "in", "at", "de"].includes(w));
+const STATE = /^(?:A[LKZR]|C[AOT]|D[EC]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])$/;
+const nobody = (s: string) => STATE.test(s) || words(s).every((w) => NOBODY.has(w) || w.length < 2 || ["of", "and", "for", "in", "at", "de"].includes(w));
 const same = nearName;
-const mine = (name: string, own: Own) => [...own.people, ...own.firms].some((o) => o.trim().length > 1 && same(name, o));
+const last = (own: Own) => own.people.map((p) => words(p).at(-1) ?? "").filter((w) => w.length >= 4);
+/** The member, or their firm: "Whitfield Operations" for Dana Whitfield, dana@whitfieldops.example. */
+const mine = (name: string, own: Own) =>
+  [...own.people, ...own.firms].some((o) => o.trim().length > 1 && same(name, o)) || last(own).some((w) => words(name)[0] === w && own.firms.some((o) => o.toLowerCase().startsWith(w)));
+/** Their last name is in it, and nothing else says so: "Bell & Oduya Freight" for Marcus Bell. Theirs or the client's: never stated. */
+const maybeMine = (name: string, own: Own) => last(own).some((w) => words(name).includes(w));
 
 /** A name stops where its sentence does: "proposal for Norwood Dental. This plan" is Norwood Dental. "St.", "Corp." and "U.S." go on. */
 const oneSentence = (s: string): string => s.replace(/(?<![\p{L}.])(?!(?:Corp|Assoc|Dept|Univ|Intl|Bros|Prof|Capt)\.)([\p{L}\d&'-]{4,})\.\s[\s\S]*$/u, "$1");
@@ -78,7 +85,7 @@ const plain = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Every place a file writes a name, in any capitals and across a line break. */
 const places = (text: string, name: string) => [...text.matchAll(new RegExp(`(?<![\\p{L}\\d])${name.trim().split(/\s+/).map(plain).join("\\s+")}(?![\\p{L}\\d])`, "giu"))];
 const oftenest = (list: string[]): string | undefined => [...list.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0]?.[0];
-/** A name set in capitals, as the file writes it in a sentence. Where it never does, a long word keeps one capital, and "KSR HEALTH" stays as it is. */
+/** A name set in capitals, as the file writes it in a sentence. Where it never does, a long word keeps one capital, and "TNB FREIGHT" stays as it is. */
 export function written(text: string, name: string): string {
   if (/\p{Ll}/u.test(name) || !/\p{Lu}{4}/u.test(name)) return name;
   const as = oftenest(places(text, name).map((m) => m[0].replace(/\s+/g, " ")).filter((x) => /^[\p{Lu}\d]/u.test(x) && /\p{Ll}/u.test(x)));
@@ -104,7 +111,7 @@ export function guessed(f: FileText, fileName: string | undefined, own: Own): { 
       const whole = f.text.slice(m.index, m.index + 90).match(new RegExp(`^${NAME}`, "u"))?.[0];
       return whole && !blockAt(f, m.index)?.order ? [saidName(oneSentence(whole).replace(/['’]s\b[\s\S]*$/, ""))] : [];
     });
-    const best = oftenest(found);
+    const best = found.find((n) => n.length > name.length && f.blocks.slice(0, 8).some((b) => !b.cells && saidName(f.text.slice(b.at, b.end)) === n)) ?? oftenest(found);
     return best && !nobody(best) && !mine(best, own) ? { name: written(f.text, best), at: places(f.text, best)[0]?.index } : null;
   };
   const base = (fileName ?? "").replace(/^.*[\\/]/, "").replace(/\.[a-z\d]{1,5}$/i, "");
@@ -119,11 +126,11 @@ export function guessed(f: FileText, fileName: string | undefined, own: Own): { 
   for (const run of runs) {
     while (/^(?:&|and|of)$/.test(run[run.length - 1] ?? "")) run.pop();
     const name = run.join(" ");
-    if (!name || TOOLS.has(name.toLowerCase())) continue;
+    if (!name || TOOLS.has(name.toLowerCase()) || mine(name, own)) continue;
     const said = inFile(name) ?? apart(f, name);
     if (said) return said;
     // One long word with no capital inside is several: "birchwellsoftware_sow.pdf" says no name.
-    if (!mine(name, own) && (run.length > 1 || name.length <= 10)) return { name: written(f.text, name) };
+    if (run.length > 1 || name.length <= 10) return { name: written(f.text, name) };
   }
   const hosts = new Set([...f.text.matchAll(/(?:@|\bwww\.|\bhttps?:\/\/(?:www\.)?)((?:[a-z0-9-]+\.)+[a-z]{2,})\b/gi)].map((m) => m[1].toLowerCase()));
   const theirs = [...hosts].filter((h) => {
@@ -168,7 +175,7 @@ function definedIn(f: FileText): Party[] {
     };
     cut(/^[\s\S]*\b(?:between|among|made by|entered into by|by and between)\s*:?\s+(?:the\s+)?/giu);
     // "Vera Tran and Norwood Dental, LLC": two parties. "Smith and Sons, LLC" is one.
-    for (const x of [...f.text.slice(from, m.index).matchAll(/\s+(?:and|with)\s+(?:the\s+)?/gi)].reverse()) {
+    for (const x of [...f.text.slice(from, m.index).matchAll(/\s+(?:and|with|AND|WITH)\s+(?:the\s+|THE\s+)?(?=[\p{Lu}\d"'])/gu)].reverse()) {
       const before = f.text.slice(from, from + x.index).trim();
       if (before && !FIRM.test(before) && !PERSON.test(before.split(",")[0].trim())) continue;
       from += x.index + x[0].length;
@@ -179,12 +186,18 @@ function definedIn(f: FileText): Party[] {
   return out;
 }
 
+/** Nothing else on its line. */
+const alone = (f: FileText, n: { name: string; at: number }): boolean => {
+  const b = blockAt(f, n.at);
+  return !!b && !b.cells && saidName(f.text.slice(b.at, b.end)) === n.name;
+};
 export const isPerson = (name: string): boolean => !FIRM.test(name) && (PERSON.test(name) || PAIR.test(name) || !/\s/.test(name));
 /** The client a file names. */
 export function clientIn(f: FileText, own: Own): Client {
   const sure: FoundName[] = [];
   const maybe: FoundName[] = [];
   const ours = new Set<string>();
+  let unsure = false;
   const put = (list: FoundName[], raw: string, at: number) => {
     let got = firmOf(raw);
     if (!got) return;
@@ -195,8 +208,29 @@ export function clientIn(f: FileText, own: Own): Client {
     const n: FoundName = { name: got.name, at: from, end: from + got.name.length };
     const b = blockAt(f, from);
     if (!b || b.order || isOpen(f, n.at, n.end) || mine(n.name, own) || words(n.name).every((w) => TOOLS.has(w))) return;
-    if (![...ours].some((o) => same(o, n.name))) ((PERSON.test(n.name) && !FIRM.test(raw)) || (PAIR.test(n.name) && !FIRM.test(n.name)) ? maybe : list).push(n);
+    if ([...ours].some((o) => same(o, n.name))) return;
+    if (maybeMine(n.name, own)) {
+      if (list === sure) (unsure = true), maybe.push(n);
+      return;
+    }
+    ((PERSON.test(n.name) && !FIRM.test(raw)) || (PAIR.test(n.name) && !FIRM.test(n.name)) ? maybe : list).push(n);
   };
+  // "Vera Tran for Norwood Dental", on the cover or at the foot of each page.
+  for (const who of own.people.filter((p) => /\s/.test(p.trim())))
+    for (const m of places(f.text, who)) {
+      const from = m.index + m[0].length;
+      const b = blockAt(f, m.index);
+      const then = b && (b.edge || m.index < 2500) ? f.text.slice(from, Math.min(b.end, from + 110)).match(new RegExp(`^,?\\s+for\\s+(?:the\\s+)?(${NAME})`, "u")) : null;
+      if (then) put(sure, then[1], from + then[0].length - then[1].length);
+    }
+  // "Birchwell Software x Vera: RevOps proposal": the other one of the two.
+  const me = (x: string) => mine(x, own) || own.people.some((p) => words(p)[0] === x.toLowerCase());
+  for (const b of f.blocks.slice(0, 5)) {
+    const pair = f.text.slice(b.at, b.end).match(new RegExp(`^(${NAME})\\s+[xX×]\\s+(${NAME})`, "u"));
+    if (!pair || me(pair[1]) === me(pair[2])) continue;
+    if (me(pair[2])) put(sure, pair[1], b.at);
+    else put(sure, pair[2], b.at + pair[0].length - pair[2].length);
+  }
   const defined = definedIn(f);
   for (const d of defined) if (OURS.test(d.role)) for (const x of [firmOf(d.raw)?.name, ...d.raw.split(",").map((y) => saidName(y))]) if (x && x.length > 3 && x.length < 60 && /^\p{Lu}/u.test(x) && !nobody(x)) ours.add(x);
   for (const d of defined) if (THEIRS.test(d.role) || (/^company$/i.test(d.role) && !defined.some((x) => THEIRS.test(x.role)))) put(sure, d.raw, d.at);
@@ -250,7 +284,7 @@ export function clientIn(f: FileText, own: Own): Client {
   for (const m of f.text.matchAll(new RegExp(`(?<=[\\p{Ll}\\d,]\\s)${CAP}(?:\\s${CAP}){0,3}(?=[^\\p{L}]|$)`, "gu"))) {
     const name = saidName(m[0].replace(/'s$/i, ""));
     const w = words(name);
-    if (!w.length || nobody(name) || /^I'/.test(name) || w.every((x) => TOOLS.has(x) || NOBODY.has(x)) || TITLE.test(name) || mine(name, own) || blockAt(f, m.index)?.order || isOpen(f, m.index, m.index + m[0].length)) continue;
+    if (!w.length || nobody(name) || maybeMine(name, own) || /^I'/.test(name) || w.every((x) => TOOLS.has(x) || NOBODY.has(x)) || TITLE.test(name) || mine(name, own) || blockAt(f, m.index)?.order || isOpen(f, m.index, m.index + m[0].length)) continue;
     const was = count.get(name);
     count.set(name, { n: (was?.n ?? 0) + 1, at: was?.at ?? m.index });
   }
@@ -263,9 +297,14 @@ export function clientIn(f: FileText, own: Own): Client {
   const seen: FoundName[] = [];
   // A firm before a person: whoever signs is not who pays.
   const person = (n: { name: string }) => Number(!FIRM.test(n.name) && (PERSON.test(n.name) || PAIR.test(n.name)));
-  for (const n of [...best, ...[...maybe].sort((a, b) => person(a) - person(b))]) if (!seen.some((x) => same(x.name, n.name))) seen.push({ name: n.name, at: n.at, end: n.end });
+  for (const n of [...best, ...[...maybe].sort((a, b) => person(a) - person(b))]) {
+    const had = seen.find((x) => same(x.name, n.name));
+    if (!had) seen.push({ name: n.name, at: n.at, end: n.end });
+    // "Coppervale", used all through, and "Coppervale Health" alone on the cover: the whole of it is offered.
+    else if (!best.length && n.name.length > had.name.length && alone(f, n)) Object.assign(had, { name: n.name, at: n.at, end: n.end });
+  }
   for (const n of seen.slice(0, 3)) n.name = written(f.text, n.name);
-  return { sure: best.length === 1 ? seen[0] : null, maybe: seen.slice(0, 3) };
+  return { sure: best.length === 1 && !unsure ? seen[0] : null, maybe: seen.slice(0, 3) };
 }
 
 /**
