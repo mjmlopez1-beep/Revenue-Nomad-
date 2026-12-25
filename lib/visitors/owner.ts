@@ -6,7 +6,9 @@
  *    network is ever its owner's. A provider's is its customers', so its owner is never the visitor.
  *  - The name an address goes by is believed only when it points back to that address, and then only if that website is on file or the
  *    second source names it too: whoever rents an address can call it anything.
- *  - A name of one word is never matched to a company on file by itself: there is more than one Summit.
+ *  - A name on file is believed only when the source gives no other website for the network: two firms can share a full name. A name of
+ *    one word needs that website as well: there is more than one Summit. Where the first source and Merlin differ, the second decides.
+ *  - A line named as a customer's ("ftth-44", "pool-7") is a home, whatever the source calls its network.
  *
  * Every question goes through `Ask`, so nothing here reaches the network (sources.ts does) or knows a limit (store.ts does).
  * scripts/test-visitors.mts drives each rule.
@@ -174,18 +176,26 @@ export function hostnameSite(hostname: string | null | undefined): string | null
   return parts.slice(/^(co|com|org|net)$/.test(parts[parts.length - 2]) && parts.length > 2 && parts[parts.length - 1].length === 2 ? -3 : -2).join(".");
 }
 
-/** One of the parts of an address's name before its website: "guest" in guest.fern.example, "scan" in scan3.fern.example. */
+/** An address's name without its website: "gw.office." of gw.office.fern.example. A website called pool.example says nothing of a line. */
+const beforeSite = (h: string): string => h.slice(0, h.length - (hostnameSite(h) ?? h).length);
+/** One of the parts of that: "guest" in guest.fern.example, "scan" in scan3.fern.example. */
 const part = (list: string) => new RegExp(`(^|[.-])(${list})\\d*[.-]`);
 const GUEST_PART = part("guests?|wi-?fi|wlan|hotspot|visitors?|byod|lobby|captive|hotel|airport");
 const SCAN_PART = part("scan|scans|scanner|scanning|urlscan|filter|webfilter|swg|sandbox|crawl|crawler|spider|bots?|probe|preview");
-/** An address whose own name rules it out, whoever owns the network: a list, a school, a guest's wifi, a filter. */
+/** What only a provider calls a line, a customer's: "ftth-44.res.quill.example". Never a word an office uses too (static, host, ip, dhcp, user). */
+const CUSTOMER_PART = /(^|[.-])(pool|ppp|pppoe|[avs]?dsl|cust|customers?|subscribers?|res|residential|cpe|ftt[bhpx]|[eg]?pon|docsis|hfc|catv|cmts|cgn|cgnat|broadband|dialup)[\d.-]/;
+/** An address whose own name rules it out, whoever owns the network: a list, a school, a guest's wifi, a filter, a customer's line. */
 export function ruledAddress(hostname: string | null): Ruled | null {
-  const h = hostOf(hostname);
+  // Its words are read whatever it is written with ("ftth_44"), though a website never has an underscore.
+  const h = hostOf(hostname?.replace(/_/g, "-"));
   if (!h) return null;
   const why = ruledHost(h);
+  if (why && why !== "home") return why;
+  const before = beforeSite(h);
+  if (CUSTOMER_PART.test(before)) return "home";
   // On a provider's domain: who carries it, told by the owner's name. The visitor may still be a customer of theirs.
-  if (why) return why === "home" ? null : why;
-  return GUEST_PART.test(h) ? "guest" : SCAN_PART.test(h) ? "vpn" : null;
+  if (why) return null;
+  return GUEST_PART.test(before) ? "guest" : SCAN_PART.test(before) ? "vpn" : null;
 }
 
 /** An IPv6 address in full, eight groups without their leading zeros; an IPv4 one as it is. */
@@ -203,7 +213,7 @@ const LINE = /(^|[.-])(dyn|dynamic|dhcp|pool|ppp|pppoe|[avs]?dsl|cust|customers?
 /** The name holds the line's own number, in any of the ways they are written, or one of those words: it names a line, not a company. */
 export function namesTheLine(hostname: string, address: string): boolean {
   const h = hostname.toLowerCase();
-  if (LINE.test(h) || /(^|[.-])\d{1,3}([.-])\d{1,3}\2\d{1,3}([.-]|$)/.test(h)) return true;
+  if (LINE.test(beforeSite(h)) || /(^|[.-])\d{1,3}([.-])\d{1,3}\2\d{1,3}([.-]|$)/.test(h)) return true;
   if (address.includes(":")) {
     const groups = fullAddress(address).split(":");
     const said = `.${h.split(/[^0-9a-f]+/).filter(Boolean).map((x) => x.replace(/^0+(?=.)/, "")).join(".")}.`;
@@ -286,15 +296,14 @@ export async function whoseNetwork(address: string, ask: Ask, file: OnFile): Pro
   // A tenant on a business's network: the tenant, or nobody. Never the owner.
   if (site && !ownersOwn(site, name, own)) return file.has(site) ? believe(site, "address") : second((sites) => sites.find((x) => x === site));
   const known = file.named(nameKeyOf(name));
-  // A name of one word waits for the second source, whatever is on file.
-  if (bare(name).length > 1) {
-    if (known && !(own && own !== known && file.has(own))) return believe(known, "network");
-    if (own && file.has(own) && ownersOwn(own, name, null)) return believe(own, "network");
-  }
+  // The one on file under this name, when the source says that website too, or gives none and the name is more than one word.
+  if (known && (own ? own === known : bare(name).length > 1)) return believe(known, "network");
+  if (own && file.has(own) && ownersOwn(own, name, null)) return believe(own, "network");
   if (site && file.has(site)) return believe(site, "address");
   return second((sites) => {
-    const both = [known, own, site].find((x) => x && sites.includes(x));
-    const named = sites.filter((x) => nameIsSite(name, x));
+    const both = [own, known, site].find((x) => x && sites.includes(x));
+    // A website that only looks like the name is enough when the first source gave none to differ from.
+    const named = own ? [] : sites.filter((x) => nameIsSite(name, x));
     return both ?? (named.length === 1 ? named[0] : null);
   });
 }

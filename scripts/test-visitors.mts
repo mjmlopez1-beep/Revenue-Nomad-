@@ -171,6 +171,33 @@ await names("the second source must name the network's owner, and never by its f
   [{ org: "AS64542 Summit Electric Supply", paid: ["summit.example"] }, "unconfirmed"],
   [{ org: "AS64501 Northwind Labs LLC", paid: ["comcast.net"] }, "unknown"],
 ]);
+const RIDGE = { org: "AS64543 Tamarack Ridge LLC", file: files({ "tamarack ridge": "tamarackridge.example" }) };
+await names("a namesake is not the one that looked: a website the source gives is the one on file, or the second source says which", [
+  [{ ...RIDGE }, "tamarackridge.example by network", "free"],
+  [{ ...RIDGE, site: "tamarackridge.example" }, "tamarackridge.example by network", "free"],
+  [{ ...RIDGE, site: "tamarackridgevets.example" }, "unknown"],
+  [{ ...RIDGE, site: "tamarackridgevets.example", region: "California" }, "california", "free"],
+  [{ ...RIDGE, site: "tamarackridgevets.example", paid: ["tamarackridgevets.example"] }, "tamarackridgevets.example by sources"],
+  [{ ...RIDGE, site: "tamarackridgevets.example", paid: ["tamarackridge.example"] }, "tamarackridge.example by sources"],
+  [{ ...RIDGE, site: "tamarackridgevets.example", paid: ["tamarackridge.example", "tamarackridgevets.example"] }, "tamarackridgevets.example by sources"],
+]);
+const WORKS = "AS64544 Juniper Works LLC";
+await names("two sources that give two websites agree on nobody, however alike the two are", [
+  [{ org: WORKS, site: "juniperworks.example", paid: ["juniper-works.example"] }, "unconfirmed"],
+  [{ org: WORKS, site: "juniperworks.example", paid: ["juniper-works.example", "juniperworks.example"] }, "juniperworks.example by sources"],
+  [{ org: WORKS, paid: ["juniper-works.example"] }, "juniper-works.example by sources"],
+]);
+await names("one word is enough when the source's own website for it is on file and is that word: nothing is paid, so California is named too", [
+  ...["Ohio", "California"].map((region) => [{ org: "AS64547 Wicklow Inc", site: "wicklow.example", region, file: files({ wicklow: "wicklow.example" }) }, "wicklow.example by network", "free"] as const),
+  [{ org: "AS64547 Wicklow Inc", site: "wicklow.example", file: files({ "wicklow foods": "wicklow.example" }) }, "wicklow.example by network", "free"],
+  [{ org: "AS64547 Wicklow Inc", site: "wicklowtrust.example", file: files({ wicklow: "wicklow.example" }) }, "unknown"],
+  [{ org: "AS64547 Wicklow Inc", site: "wicklowtrust.example", file: files({ "wicklow trust": "wicklowtrust.example" }) }, "unknown"],
+]);
+/** A small provider the source calls a business, and what it calls the lines of the people it connects. */
+const COOP = { org: "AS64545 Quill Harbor Electric Cooperative", file: files({ "quill harbor electric cooperative": "quillharbor.example" }) };
+await names("a customer's line on a small provider's network is a home, though the source calls the provider a business and it is on file", ["ftth-44.res", "pool-7-20", "ppp12", "pppoe-3", "adsl-9", "vdsl4", "cust-31", "customer-8", "residential-2", "cpe-5", "fttb7", "gpon-3", "docsis-8", "dialup-4", "hfc-2.cmts1", "catv-6", "cgnat-1", "subscriber-9", "broadband-12", "dsl_pool_12"].flatMap((line) => [false, true].map((points) => [{ ...COOP, at: `${line}.quillharbor.example`, points, paid: ["quillharbor.example"] }, "home", "free"] as const)));
+await names("an office's own names for its lines are no customer's: its network is still its own", ["static-12", "host7", "ip-9", "dhcp-44", "user3", "client-2", "nat1", "ap3", "203-0-113-1", "office"].map((line) => [{ org: "AS64500 Fernhill Data, Inc.", at: `${line}.fernhill.example` }, "fernhill.example by network", "free"] as const));
+await names("a website that is itself called by such a word is not thrown out for it", ["pool.example", "public-larch.example", "captive-larch.example", "scan-larch.example", "house-larch.example"].map((site) => [{ org: ATT, at: `gw.${site}`, points: true, file: files({ larch: site }) }, `${site} by address`, "free"] as const));
 check("a name shorter than a name is no match", !O.nameIsSite("HP Harbor", "hp.example") && O.nameIsSite("Fernhill Data, Inc.", "fernhilldata.example") && !O.nameIsSite("Data Fernhill", "fernhill-other.example"));
 const ORDINARY = ["Copperleaf Cloud Kitchens Inc", "Juniper Mobile Health Inc", "Wrenfield Communications Group", "Foxglove County Farms", "Ashgrove Public Affairs LLC", "Larkspur Fiber Arts Co", "Fernhill College Savings Co", "Driftwood Host Staffing Inc"];
 await names(
