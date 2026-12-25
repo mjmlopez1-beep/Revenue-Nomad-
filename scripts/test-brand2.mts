@@ -18,7 +18,7 @@
  *  9. Money: one paid look in 90 days, claimed on disk before it is asked for, the spend brake, a provider that fails.
  * 10. The words Merlin says about it.
  */
-import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { MADE, MARKS, css, home, html, ioOf, logo, page, serve, sheet, site, svg, symbol, type Made, type Site } from "./brand-sites.mts";
@@ -410,6 +410,11 @@ const hear = (r: BrandRead) => (said.push(...(r.why ? [r.why] : []), ...(r.ask ?
   brandTest.dir = path.join(dir, "brands");
   const late = (s: Site, domain: string, ms: number): Site => ({ ...s, domain, files: { ...s.files, "/": { ...s.files["/"], late: ms } } });
   const extra = [late(MADE.dunmere, "slow.example", 900), ...Array.from({ length: 50 }, (_, i) => late(MADE.white, `many${i}.example`, 20)), site("inside.example", "Kestrel Bio", { "/": html(page({ title: "Kestrel Bio", head: '<link rel="stylesheet" href="http://169.254.169.254/latest/meta-data/x.css">', logo: home('<img src="http://10.0.0.5/logo.svg" alt="Kestrel Bio">') })) }), site("tricked.example", "Kestrel Bio", { "/": { body: "", type: "text/html", status: 302, location: "http://10.0.0.5/" } })];
+  const GREEN = "#1f7a4d";
+  const shutPage = (inside: string) => html(`<!doctype html><title>Juniper Field</title><link rel="stylesheet" href="/site.css"><body>${inside}<h1>Scheduled maintenance</h1><p>Our site is temporarily offline. We will be back soon. Call us on 555 0100.</p></body>`);
+  const field = { "/site.css": css(sheet({ btn: GREEN })), "/logo.svg": svg(logo(MARKS.leaf(GREEN, "#ffffff"), "juniper", GREEN)) };
+  const closing = site("closing.example", "Juniper Field", { ...field, "/": html(page({ title: "Juniper Field", logo: home('<img src="/logo.svg" alt="Juniper Field">') })) });
+  extra.push(closing, site("juniper.example", "Juniper Field", { ...field, "/": shutPage('<img src="/logo.svg" alt="Juniper Field logo">') }));
   const srv = await serve([...Object.values(MADE), ...extra]);
   const count = (host: string, at = "/") => srv.asked.filter((x) => x === `${host}${at}`).length;
   const hosts: string[] = [];
@@ -469,6 +474,18 @@ const hear = (r: BrandRead) => (said.push(...(r.why ? [r.why] : []), ...(r.ask ?
   const crowd = await Promise.all(Array.from({ length: 50 }, (_, i) => brandOf(`many${i}.example`, { nowMs: NOW })));
   const read50 = Array.from({ length: 50 }, (_, i) => count(`many${i}.example`)).reduce((x, y) => x + y, 0);
   check("fifty sites at once: three at a time, forty may wait, the rest are told and read later", read50 === 43 && crowd.filter((r) => /still reading/.test(r.why ?? "")).length === 7, { read50, told: crowd.filter((r) => /still reading/.test(r.why ?? "")).length });
+
+  /* Down for maintenance, with a page that says so. */
+  const resting = await brandOf("juniper.example", { nowMs: NOW });
+  check("a page that says it is down for maintenance: their logo on it is used, and the site is read again tomorrow", resting.sure.logo && resting.sure.color && !resting.why && onDisk("juniper.example")!.until - NOW === UNSURE_MS, { sure: resting.sure, why: resting.why, main: resting.main });
+  await brandOf("closing.example", { nowMs: NOW });
+  closing.files["/"] = shutPage("");
+  const kept31 = await brandOf("closing.example", { nowMs: NOW + 31 * DAY });
+  check("  one that shows no logo that day keeps the look it had, and is read again tomorrow", kept31.sure.logo && kept31.main === GREEN && count("closing.example") === 2 && onDisk("closing.example")!.until === NOW + 32 * DAY, { main: kept31.main, asked: count("closing.example") });
+  forgetBrands();
+  rmSync(fileFor("closing.example"));
+  const down = hear(await brandOf("closing.example", { nowMs: NOW }));
+  check("  one never read before: the clean look, the questions, and why", down.source === "plain" && down.why === "closing.example is down for maintenance." && down.ask?.[0].what === "logo" && onDisk("closing.example")!.until - NOW === UNSURE_MS, { why: down.why, ask: say(down) });
 
   await srv.close();
   const away = await brandOf("larkfield.example", { nowMs: NOW + 90 * DAY });

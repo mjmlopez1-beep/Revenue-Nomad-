@@ -117,7 +117,7 @@ const promise = (l: Lead) => (l.home ? 8 : 0) + (l.named ? 5 : 0) + (l.org ? 4 :
 /** Everyone else's turn. */
 const turn = () => new Promise<void>((done) => setImmediate(done));
 
-const TROUBLE: Record<string, Trouble> = { "parked domain": "parked", "bot challenge": "blocked", "access denied": "blocked", "login wall": "blocked", "cookie wall": "blocked", "not found": "not found", "account suspended": "not found", "placeholder page": "empty", "server default page": "empty" };
+const TROUBLE: Record<string, Trouble> = { "parked domain": "parked", "bot challenge": "blocked", "access denied": "blocked", "login wall": "blocked", "cookie wall": "blocked", "not found": "not found", "account suspended": "not found", "placeholder page": "empty", "server default page": "empty", maintenance: "away" };
 /** A page that is a wall or an error holds somebody else's logo. A cookie notice or an empty page is still the company's own. */
 const NOT_THEIRS = /parked|challenge|denied|login|not found|suspended|server default/;
 
@@ -213,8 +213,8 @@ export async function readSite(domain: string, io: BrandIo, at: string, o: ReadO
   }
   const first = judge(await facts(page, opened, trouble, null), at);
   const sure = first.sure.logo && first.sure.color;
-  // A site that is gone, parked or somebody else's now: a second look would only find the same.
-  const hopeless = trouble === "off" || trouble === "not found" || trouble === "parked" || !!first.ask?.some((a) => a.what === "company" && a.choices.length);
+  // A site that is gone, parked, down for maintenance or somebody else's now: a second look would only find the same.
+  const hopeless = trouble === "off" || trouble === "not found" || trouble === "parked" || trouble === "away" || !!first.ask?.some((a) => a.what === "company" && a.choices.length);
   if ((sure && !o.always) || hopeless || !io.second) return { read: first, paid: false, trouble };
   o.first?.(first);
 

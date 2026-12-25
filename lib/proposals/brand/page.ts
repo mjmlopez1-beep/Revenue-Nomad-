@@ -577,9 +577,11 @@ export function readPage(o: Open, sheets: string[] | Sheet, domain: string, html
     text: css.color(para), ground: css.ground(bodyEl) ?? (top ? css.ground(top) : null),
     head: lettered("h1"), sub: lettered("h2") ?? lettered("h3"), body: letterOf(css, para)?.font ?? null,
     radius: [...radii].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
-    junk: junk ?? wall(text), thin: size < 40,
+    junk: junk ?? wall(text) ?? (size < 160 && ways < 8 && AWAY.test(`${words(find(root, (e) => e.tag === "title") ?? root, 300)} ${text}`) ? "maintenance" : null), thin: size < 40,
   };
 }
 const RANK: Record<Ui["as"], number> = { primary: 0, button: 1, accent: 2, theme: 3, part: 4, link: 5, secondary: 6, head: 7 };
+/** Words that say the site is closed for a while. Selling maintenance ("scheduled maintenance plans") is not that. */
+const AWAY = /\b(temporarily|briefly) (offline|unavailable|down|closed)\b|\b(site|website|page)( \S+){0,2} is( currently)? (offline|unavailable|down)\b|\b(under|undergoing)( \w+)? maintenance\b|\bmaintenance mode\b|\b(down|offline|closed|unavailable) for( \w+){0,2} (maintenance|repairs|upgrades?|updates?)\b|\b(scheduled|planned)( \w+)? (maintenance|outage|downtime)\b.{0,400}\b(back|patience|inconvenience)\b|\bbe right back\b|\bbe back( \w+)? (soon|shortly)\b/i;
 /** A page that is only a cookie notice. */
 const wall = (t: string): string | null => (t.length < 1200 && (t.match(/cookies?\b/gi)?.length ?? 0) >= 3 && /accept|agree|consent|preferences/i.test(t) && t.split(" ").length < 160 ? "cookie wall" : null);
