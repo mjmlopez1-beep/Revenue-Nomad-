@@ -13,7 +13,8 @@
  * To stop the old ones answering at all (they hold something that must not be shown): raise DETECT_FORMAT and take the
  * old version away. Versions 1 and before may never come back: they could name a person known only from one member's
  * Google account. Version 2 has no reader: two releases wrote different content under it (a sales build with and without
- * `first`), and a file does not say which.
+ * `first`), and a file does not say which. Version 3 has none either: it is shaped as version 4 is, but a "people moved"
+ * signal in it could come from a person who is on nobody's record since (lib/people/fromState.ts).
  */
 import { RADAR_KINDS } from "./types";
 import type { KeptPasses } from "./signals";
@@ -45,7 +46,7 @@ const entry = (x: unknown): boolean => {
 const moves = (x: unknown): boolean =>
   obj(x) && typeof x.total === "number" && typeof x.companies === "number" && obj(x.byStage) && Object.values(x.byStage).every((a) => obj(a) && Object.values(a).every((b) => obj(b) && Object.values(b).every((n) => typeof n === "number")));
 
-function read3(p: unknown): KeptPasses | null {
+function read4(p: unknown): KeptPasses | null {
   if (!obj(p) || Object.keys(p).sort().join() !== "counts,detect,fills,standing") return null;
   if (!Array.isArray(p.detect) || !p.detect.every(entry) || !Array.isArray(p.standing) || !p.standing.every(signal) || !moves(p.counts)) return null;
   if (!(p.fills instanceof Map) || ![...p.fills].every(([k, v]) => typeof k === "string" && Array.isArray(v) && v.every((x) => obj(x) && typeof x.fn === "string" && typeof x.ym === "string"))) return null;
@@ -53,6 +54,6 @@ function read3(p: unknown): KeptPasses | null {
 }
 
 export const READERS: Readonly<Record<string, PassReader>> = {
-  "2.3": { shape: "157423f8c38d1ec4", read: read3 },
+  "2.4": { shape: "157423f8c38d1ec4", read: read4 },
 };
 export const readerOf = (format: unknown): PassReader | null => (typeof format === "string" && Object.hasOwn(READERS, format) ? READERS[format] : null);
