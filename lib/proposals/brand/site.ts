@@ -342,7 +342,8 @@ export async function brandOf(website: string, o: BrandOpts = {}): Promise<Brand
       try {
         return await readNow(domain, kept, !!o.again, now, (r) => void (f.early = r));
       } catch (e) {
-        console.error("brand: a site could not be read", e instanceof Error ? e.message.slice(0, 120) : "error");
+        // What kind and where, never the message: it can hold the website, and whose client that is stays with the member.
+        console.error("brand: a site could not be read", e instanceof Error ? `${e.name} ${/([^/\\(\s]+:\d+):\d+\)?/.exec(e.stack ?? "")?.[1] ?? ""}` : "error");
         return busy();
       } finally {
         leave();
