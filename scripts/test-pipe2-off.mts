@@ -29,6 +29,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { dice } from "./dice.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const FILE = path.join(ROOT, "scripts/fixtures/pipe2-off.json");
@@ -217,8 +218,7 @@ const day = (ms: number) => iso(ms).slice(0, 10);
 /** A short sum of what is too long to keep. */
 const sum = (x: unknown) => createHash("sha1").update(typeof x === "string" ? x : JSON.stringify(x) ?? "").digest("base64url").slice(0, 6);
 /** The same dice in both checkouts. */
-let dice = 7;
-const rnd = () => (dice = (dice * 1103515245 + 12345) % 2147483648) / 2147483648;
+let rnd = dice(7);
 const pick = <X,>(a: readonly X[]) => a[Math.floor(rnd() * a.length)];
 const copy = <X,>(x: X): X => JSON.parse(JSON.stringify(x)) as X;
 
@@ -560,7 +560,7 @@ async function askTaps(): Promise<[string, string][]> {
 /* the rules that move a deal by themselves */
 let threw = 0;
 function askRules(): { rules: Said["rules"]; asked: number } {
-  dice = 11;
+  rnd = dice(11);
   const maybe = (p: number) => rnd() < p;
   const ago = (max: number) => iso(NOW - Math.round(rnd() * max * 24 * 60) * 60_000);
   let made = 0;
