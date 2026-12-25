@@ -191,6 +191,8 @@ export function termTotalWords(w: Pick<WonTerms, "schedule" | "once" | "total"> 
 export interface DealValue {
   amount: number;
   per: "month";
+  /** Merlin filled it from a proposal's fees (lib/proposals/pipelineHook.ts). A figure the member types has none. */
+  by?: "proposal";
 }
 /** The most a month a deal may be said to be worth (as the Won terms' monthly cap). */
 export const DEAL_VALUE_MAX = 500_000;

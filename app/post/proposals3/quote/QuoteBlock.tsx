@@ -18,7 +18,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLayer } from "../../../ui/layer";
-import { CADENCES, PER, QTY_NOTE, QUOTE_COLUMNS, TERMINATION, headline, money$, rowPrice, sectionsOf, subtotalWords, totals, type Cadence, type Discount, type Money, type MoneyPick, type MoneyRow, type MoneySection, type QuoteColumn } from "@/lib/proposals/p3/money";
+import { CADENCES, PER, QTY_NOTE, QUOTE_COLUMNS, TERMINATION, fromWords, headline, money$, rowPrice, sectionsOf, subtotalWords, totals, type Cadence, type Discount, type Money, type MoneyPick, type MoneyRow, type MoneySection, type QuoteColumn } from "@/lib/proposals/p3/money";
 import "./quote.css";
 
 const FREQ: Record<Cadence, string> = { "one-time": "One-time", monthly: "Monthly", quarterly: "Quarterly", annually: "Annually" };
@@ -96,11 +96,12 @@ export function TotalWidget({ m, pick, compact, edit }: { m: Money; pick: MoneyP
         </div>
       ))}
       {t.every.map((e) => (
-        <div key={e.cadence}>
+        <div key={`${e.cadence}${e.from}`}>
           <dt>{FREQ[e.cadence]}</dt>
           <dd>
             {money$(e.amount)}
             {SLASH[e.cadence]}
+            {fromWords(e.from)}
           </dd>
         </div>
       ))}

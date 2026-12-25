@@ -1203,7 +1203,7 @@ export async function publish3(token: string | null, id: string, a: { linkDays?:
     p.blocks = legacyBlocks(c).map((b, i) => ({ id: x.blocks[i]?.id ?? `b${i}`, blockId: b.kind === "terms" || b.kind === "investment" || b.kind === "cover" ? b.kind! : "custom", title: b.title, body: plainOf(b.text) }));
     p.pricing = legacyPricing(x.money, x.role);
     const t = totals(x.money);
-    const f = leadFee(t);
+    const f = leadFee(x.money);
     // Shared before with a monthly fee, and now without one: the old figure goes.
     if (f.cadence === "monthly") p.fields["pricing.monthlyFee"] = `$${f.amount.toLocaleString("en-US")}`;
     else delete p.fields["pricing.monthlyFee"];

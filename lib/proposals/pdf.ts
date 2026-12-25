@@ -13,7 +13,8 @@ import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { codePoints, pdfText, stampWhen, unicodeFont, type Ink } from "../documents/pdf";
 import { finishSeal, placeSeal } from "../seal";
-import { includedRows, priced } from "./pricing";
+import { priceWords } from "./p3/priceWords";
+import { includedRows } from "./pricing";
 import { arrange, parseText } from "./sections";
 import type { ChoiceRec, StoredSend } from "./types";
 
@@ -185,6 +186,7 @@ export async function buildProposalPdf(a: ProposalPdfInput): Promise<{ bytes: Ui
     }
   }
   const p = d.pricing;
+  const say = priceWords(d);
   if (g.invest.length || p) {
     rule(12);
     kicker("02 · Timeline and investment");
@@ -197,7 +199,7 @@ export async function buildProposalPdf(a: ProposalPdfInput): Promise<{ bytes: Ui
         const boxPage = page;
         y -= 10;
         text(opt.name, { size: 12, font: bold, color: INK, indent: 12, width: W - 2 * M - 24 });
-        text(priced(opt.price, opt.billing), { size: 15, font: bold, color: INK, indent: 12, gap: 2 });
+        text(say.option(opt), { size: 15, font: bold, color: INK, indent: 12, gap: 2 });
         if (opt.note) text(opt.note, { size: 9, color: MUTED, indent: 12 });
         if (opt.about) text(opt.about, { indent: 12, width: W - 2 * M - 24 });
         for (const t of opt.included) bullet(t, { indent: 12 });
@@ -208,16 +210,19 @@ export async function buildProposalPdf(a: ProposalPdfInput): Promise<{ bytes: Ui
       }
       if (choice.addOns.length) {
         text("Add-ons chosen", { font: bold, color: INK, gap: 2 });
-        for (const ad of choice.addOns) bullet(`${ad.name} · ${priced(ad.price, ad.billing)}`);
+        for (const ad of choice.addOns) bullet(`${ad.name} · ${say.addOn(ad)}`);
         y -= 4;
       } else if (p.addOns.length) text("No add-ons chosen.", { color: MUTED, gap: 4 });
-      need(40);
-      page.drawRectangle({ x: M, y: y - 34, width: W - 2 * M, height: 34, color: PINE });
+      // A version 3 total is its whole schedule: every line of it, never cut at the box's edge.
+      const sum = d.p3 ? wrap(ink, bold, choice.total, 12.5, W - 2 * M - 24) : [choice.total];
+      const more = (sum.length - 1) * 16;
+      need(40 + more);
+      page.drawRectangle({ x: M, y: y - 34 - more, width: W - 2 * M, height: 34 + more, color: PINE });
       drawRuns(page, ink, body, "Your investment", { x: M + 12, y: y - 13, size: 8.5, color: MINT });
-      drawRuns(page, ink, bold, choice.total, { x: M + 12, y: y - 28, size: 12.5, color: rgb(1, 1, 1) });
-      y -= 46;
+      sum.forEach((l, i) => drawRuns(page, ink, bold, l, { x: M + 12, y: y - 28 - i * 16, size: 12.5, color: rgb(1, 1, 1) }));
+      y -= 46 + more;
       const others = p.options.filter((o) => o.id !== choice.optionId);
-      if (others.length) text(`Also offered: ${others.map((o) => `${o.name} (${priced(o.price, o.billing)})`).join("; ")}.`, { size: 9, color: MUTED, gap: 4 });
+      if (others.length) text(`Also offered: ${others.map((o) => `${o.name} (${say.option(o)})`).join("; ")}.`, { size: 9, color: MUTED, gap: 4 });
       if (p.options.length > 1) {
         const rows = includedRows(p);
         if (rows.length) {

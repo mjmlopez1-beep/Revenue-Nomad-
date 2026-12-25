@@ -19,7 +19,8 @@ import { IconCheck } from "../ui/shared";
 import { Logo } from "../ui/Logo";
 import { Spot } from "../ui/fractions/art";
 import type { Choice, SignerView } from "@/lib/proposals/types";
-import { choiceRec, priced, startOption } from "@/lib/proposals/pricing";
+import { choiceRec, startOption } from "@/lib/proposals/pricing";
+import { priceWords } from "@/lib/proposals/p3/priceWords";
 import { dayOf } from "./doc";
 import { Parties, ProposalView, SealCard, memberState, totalWords } from "./ProposalView";
 import { DrawPad } from "./DrawPad";
@@ -264,7 +265,7 @@ export function SignView({ token, first }: { token: string; /** The link already
   const nameNo = name.trim() ? signerNameProblem(name) : null;
   const sigOk = method === "typed" ? nameOk : nameOk && !!png;
   const fromFirst = d.from.name.split(" ")[0] || d.from.name;
-  const picked = d.pricing && choice ? choiceRec(d.pricing, choice) : null;
+  const picked = d.pricing && choice ? priceWords(d).said(choiceRec(d.pricing, choice)) : null;
   const pickTo = (c: Choice) => {
     if (!open) return;
     // The sender's activity: the option picked, and each add-on turned on or off.
@@ -678,7 +679,8 @@ export function SignView({ token, first }: { token: string; /** The link already
     );
 
   /* ----- the summary beside the proposal ----- */
-  const t = picked ? totalWords(picked) : null;
+  const say = priceWords(d);
+  const t = picked ? totalWords(picked, say) : null;
   const pickedOpt = d.pricing && choice ? d.pricing.options.find((o) => o.id === choice.optionId) ?? null : null;
   const signedDone = v.status === "signed" && !v.awaitingMember;
   const side = (
@@ -690,12 +692,12 @@ export function SignView({ token, first }: { token: string; /** The link already
             <ul className="cv-lines">
               <li>
                 <span>{picked.option}</span>
-                <span>{priced(picked.price, picked.billing)}</span>
+                <span>{say.option({ id: picked.optionId, price: picked.price, billing: picked.billing })}</span>
               </li>
               {picked.addOns.map((a) => (
                 <li key={a.id}>
                   <span>{a.name}</span>
-                  <span>{priced(a.price, a.billing)}</span>
+                  <span>{say.addOn(a)}</span>
                 </li>
               ))}
             </ul>

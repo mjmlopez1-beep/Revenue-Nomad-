@@ -42,7 +42,7 @@ import type { DocSigner, StoredDocument } from "../documents/types";
 import { addonsOn, applyBeacon, emptyActivity, firstName, lastActivity, minWords, normalize, optionNow, optionsLooked, ordinal, parseBeacon, pricingVisits, timesWords, totalMs, totalVisits } from "./activity";
 import { alertWords, reminderInbox, type AlertFacts } from "./alerts";
 import { REMINDER_SAY, dueReminders, reminderNote, reminderRows, type LinkInfo } from "./reminders";
-import { daysTo, dayOfText, nextStartWords, renewalDue, renewalFields, shortDay, startDay, startSaid, startWritten, termEndOf, termsLine } from "./renewal";
+import { daysTo, dayOfText, feeSaid, nextStartWords, renewalDue, renewalFields, shortDay, startDay, startSaid, startWritten, termEndOf, termsLine } from "./renewal";
 import { engagedDue, suggest } from "./rules";
 import { deskEventsOf, deskTickOf, snapOf, type DeskEvent } from "./desk";
 import { gmailLink } from "../moveNote";
@@ -441,7 +441,7 @@ export async function afterSignerStep(token: unknown, origin?: string, nowMs = D
         if (it.alerts.done.includes(t.link)) return null;
         it.alerts.done.push(t.link);
         if (t.x.declined) return { ...b, kind: "signed", declined: { reason: t.x.declined.reason } };
-        const fee = String(docFields(t.p)["pricing.monthlyFee"] ?? "").trim() || null;
+        const fee = feeSaid(t.p);
         return { ...b, kind: "signed", adds: addonsOn(it), signed: { option: optionNow(it), fee, won: !!t.p.companyId, copyUrl: copyLink(origin, t.x) } };
       }
       const st = docStatus(t.d, nowMs);
@@ -533,7 +533,7 @@ export function afterFullySigned(itemId: string, o: { origin?: string; movePipel
       if (!x || it.alerts.done.includes(x.id)) return null;
       it.alerts.done.push(x.id);
       if (o.movePipeline) pipelineEvent(s, t.memberId, t.p.companyId, "signed", at);
-      const fee = String(docFields(t.p)["pricing.monthlyFee"] ?? "").trim() || null;
+      const fee = feeSaid(t.p);
       return { ...b, kind: "signed", adds: addonsOn(it), signed: { option: optionNow(it), fee, won: !!t.p.companyId, copyUrl: copyLink(o.origin, x) } };
     }
     const d = t.d!;
@@ -641,7 +641,7 @@ export async function closeTick(origin?: string, nowMs = Date.now()): Promise<{ 
                 signer: signed.signer.name,
                 kind: "renewal",
                 url: appPath({ kind: "proposal", itemId: p.id }, "&renew=1"),
-                renewal: { end, endWords: shortDay(end), days: Math.max(0, daysTo(end, nowMs)), terms: termsLine(docFields(p), a ? optionNow(a) : null) },
+                renewal: { end, endWords: shortDay(end), days: Math.max(0, daysTo(end, nowMs)), terms: termsLine(feeSaid(p), a ? optionNow(a) : null) },
               },
             });
           }
@@ -937,7 +937,7 @@ export async function inboxView(token: string | null, nowMs = Date.now()): Promi
         end,
         days,
         line: days > 0 ? `ends ${shortDay(end)}` : "ended",
-        terms: termsLine(docFields(p), it ? optionNow(it) : null),
+        terms: termsLine(feeSaid(p), it ? optionNow(it) : null),
       });
     }
   return {
