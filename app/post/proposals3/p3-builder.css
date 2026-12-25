@@ -23,9 +23,10 @@
 .pb-file > span:not(.brand-logo) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pb-file button { flex: none; border: 0; background: none; color: inherit; display: grid; place-items: center; cursor: pointer; padding: 2px; }
 .pb-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 14px 0 0; }
-.pb-chips button { border: 1px solid var(--m-line-2); background: color-mix(in srgb, var(--m-panel, #fff) 70%, transparent); color: var(--m-ink-2); border-radius: 999px; padding: 7px 13px; font: 500 var(--m-fs-14)/1 var(--m-f-text); cursor: pointer; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-chips button { border: 1px solid var(--m-line-2); background: color-mix(in srgb, var(--m-panel, #fff) 70%, transparent); color: var(--m-ink-2); border-radius: 999px; padding: 7px 13px; font: 500 var(--m-fs-14)/1 var(--m-f-text); cursor: pointer; max-width: min(340px, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pb-chips button:has(.brand-logo) { display: inline-flex; align-items: center; gap: 6px; } .pb-chips button > i { flex: none; font-style: normal; color: var(--m-muted); } .pb-chips button > span:not(.brand-logo) { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; margin: -.125em 0; }
-.pb-chips button:hover, .pb-chips button.on { border-color: var(--m-amethyst); color: var(--m-am-ink); background: var(--m-panel, #fff); }
+.pb-chips button.on { border-color: var(--m-amethyst); color: var(--m-am-ink); background: var(--m-panel, #fff); }
+@media (hover: hover) { .pb-chips button:hover { border-color: var(--m-amethyst); color: var(--m-am-ink); background: var(--m-panel, #fff); } }
 .pb-for { display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; margin-top: 26px; text-align: left; }
 .pb-for label, .pb-site span { display: block; font: 600 var(--m-fs-12)/1 var(--m-f-text); color: var(--m-ink-2); margin-bottom: 6px; }
 .pb-deal { position: relative; }
@@ -130,9 +131,3 @@ button.pb-case { cursor: pointer; } button.pb-case:hover { border-color: var(--m
 .pb-renew p { margin: 0; font-size: var(--m-fs-14); line-height: 1.45; }
 .pb-renew-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .pb-failed { margin: 0 0 14px; }
-/* A phone: nothing to tap is under 44px. */
-@media (max-width: 760px) {
-  .pb-full button, .pb-full input.p3-input { min-height: 44px; }
-  .pb-x, .pb-x.in, .pb-send, .pb-rm, .pb-file button { width: 44px; height: 44px; }
-  .pb-file { padding: 0 0 0 10px; }
-}

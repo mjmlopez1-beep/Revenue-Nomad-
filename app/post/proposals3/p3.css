@@ -114,7 +114,6 @@
 .p3-line li::after { content: ""; position: absolute; left: 11px; top: 24px; bottom: 0; width: 2px; background: var(--m-line); } .p3-line li:last-child::after { display: none; }
 .p3-line li.done::before { background: var(--m-forest-3); border-color: var(--m-forest-3); } .p3-line li.now::before { background: var(--m-gold); border-color: var(--m-gold); }
 .p3-line li > b { color: var(--m-ink); font-size: var(--m-fs-16); } .p3-line li > span { font-size: var(--m-fs-14); color: var(--m-muted); }
-@media (max-width: 760px) { .p3-one button { min-height: 44px; } .p3-one .p3-back { width: 44px; height: 44px; } }
 .p3-after { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding-top: 12px; border-top: 1px solid var(--m-line); }
 .p3-contract ol { margin: 0; padding-left: 20px; display: grid; gap: 10px; font-size: var(--m-fs-14); line-height: 1.5; } .p3-contract ol b { color: var(--m-ink); }
 

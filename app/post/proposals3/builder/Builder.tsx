@@ -214,7 +214,7 @@ export function BuilderStart({ list, start, onOpen, onClose }: { list: Proposals
           <button type="button" className={kind === "call" ? "on" : ""} onClick={() => (label && clear(), setKind("call"), box.current?.focus())}>Paste a call or notes</button>
           <button type="button" onClick={() => file.current?.click()}>Choose a file</button>
           <button type="button" className={kind === "bullets" ? "on" : ""} onClick={() => (label && clear(), setKind("bullets"), box.current?.focus())}>Five bullets</button>
-          {calls?.map((c) => <button key={c.noteId} type="button" onClick={() => void pickCall({ recorder: "granola", id: c.noteId, people: peopleIn(c.with) }, c.more)} title={when(c.when)}><BrandLogo brand="granola" size={15} named /><span>Granola: {callName(c)}</span><i>{calls.some((q) => q !== c && callName(q) === callName(c) && dayOf(q.when) === dayOf(c.when)) ? when(c.when) : dayOf(c.when)}</i></button>)}
+          {calls?.map((c) => <button key={c.noteId} type="button" className={call?.id === c.noteId ? "on" : ""} onClick={() => void pickCall({ recorder: "granola", id: c.noteId, people: peopleIn(c.with) }, c.more)} title={when(c.when)}><BrandLogo brand="granola" size={15} named /><span>Granola: {callName(c)}</span><i>{calls.some((q) => q !== c && callName(q) === callName(c) && dayOf(q.when) === dayOf(c.when)) ? when(c.when) : dayOf(c.when)}</i></button>)}
           <input ref={file} type="file" hidden accept=".txt,.vtt,.srt,.md,.docx,.pdf" onChange={(e) => e.target.files?.[0] && void take(e.target.files[0])} />
         </div>
         <div className="pb-for">

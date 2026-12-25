@@ -474,6 +474,8 @@ async function inBrowser() {
     await p.click('.pb-chips button:has-text("Renee Oduya")');
     await seen(p, ".pb-file");
     await shot(p, "crowded-call-390");
+    const lit = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>(".pb-chips button")].filter((e) => getComputedStyle(e).borderColor !== getComputedStyle(document.querySelectorAll(".pb-chips button")[1]!).borderColor).map((e) => e.innerText));
+    check("  the call that was picked is the one marked", lit.length === 1 && /Renee Oduya/.test(lit[0]), lit);
     const x = await p.locator('.pb-file button[aria-label="Remove it"]').boundingBox();
     const tag = await p.locator(".pb-file").boundingBox();
     check("  its remove button keeps its size, inside its tag", !!x && !!tag && x.width >= 43.5 && x.height >= 43.5 && x.x + x.width <= tag.x + tag.width + 1, [x, tag]);
