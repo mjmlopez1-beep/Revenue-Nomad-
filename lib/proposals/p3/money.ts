@@ -747,8 +747,6 @@ interface Mention {
   cond?: boolean;
   /** The other side's figure, or the member's, only repeated. */
   echo: boolean;
-  /** Answered with something short of a yes. */
-  cold?: boolean;
   /** Taken back by whoever said it. */
   back?: boolean;
   /** In another currency. */
@@ -831,7 +829,7 @@ function figuresOf(s: string): Raw[] {
   return out;
 }
 
-/* What says a figure is this work's fee. A row needs one of these, or the client's clear yes to a figure nothing speaks against. */
+/* What says a figure is this work's fee: enough to ask the member about it. The gate further down decides on a row. */
 
 const APPROX = String.raw`(?:(?:about|around|roughly|like|probably|maybe|only|just|more like|closer to|exactly|actually|still|now|also|kind of|a|an|a flat|flat|at|right at)\s+){0,3}`;
 const COPULA = String.raw`(?:'s|'re)?\s*(?:(?:is|are|was|will be|would be|'d be|comes? (?:out )?(?:to|at)|works out (?:to|at)|runs?|starts? at|sits? at|stays? at|of|at|to|goes (?:up |down )?to|:)\s*){0,2}`;
@@ -839,14 +837,10 @@ const FEE_NOUN = String.raw`(?:fees?|retainer|price|pricing|rate|investment|numb
 const ends = (p: string) => new RegExp(`${p}\\s*\\$?\\s*$`);
 /** "my fee is", "the monthly retainer would be", "your investment is"; not "your price", not "their fee". */
 const P_FEE = ends(String.raw`(?:\bmine(?:'s| is| would be)\s+${APPROX}|(?:^|\b(?:my|our|the|this|that|so|and|plus|a|total|for you|your(?= (?:investment|monthly fee|fee))|,)\s+)(?:(?:my|our|the|a|monthly|flat|base|total|full|standard|new|current|day|one[- ]time|engagement|setup|set-up|kick-?off|onboarding|advisory|project)\s+){0,3}${FEE_NOUN}(?:\s+for (?:this|that|it|you|a \w+ seat|the \w+ (?:seat|role|work|scope)|this \w+|(?:one|two|three|four|five) days?(?: a week)?|the first \w+ months?))?${COPULA}${APPROX})`);
-/** "The number is", "the rate is": whose, unless the talk was already about the fee. */
-const P_THE = /\b(?:the|this|that)\s+(?:number|rate|quote|ask|pricing)\b/;
 /** "We're at sixty thousand a month": how the business is doing, as often as a price. */
 const P_WE_ARE = /\bwe(?:'re| are|'d be| would be)(?: (?:now|still|currently|already|only|sitting|running|doing|about|around))?(?: at)?\s*\$?\s*$/;
 /** "I'd be", "I charge", "I'd do it for", "I could go to": a price is the only thing that verb can take here. */
 const P_FIRST = ends(String.raw`\b(?:i|we)(?:(?:'d| would|'ll| will| could| can| might|'m| am|'re| are)?\s+(?:(?:usually|normally|typically|also|probably|only|just|still|actually|then|be able to|have to|need to|want to|like to|love to)\s+){0,2}(?:be|do|charge|bill|invoice|quote|quoted|come in|come down|go|go (?:up|down|as low as)|ask|ask for|propose|suggest|land|take|accept|offer|stay|live with|agree to|drop|settle)|(?:'d| would)(?:\s+(?:probably|really|still|just))?\s+(?:need|want|say|have)|(?:'m| am| are|'re)(?:\s+(?:thinking|firm|asking|asking for|proposing|quoting|sitting|the same))?)(?:\s+(?:it|this|that|you|the same(?: thing| work| job)?|everything|the whole thing|all of (?:it|this|that)|somewhere|down))?(?:\s+(?:for|at|to|around|with|in at|down to))?\s+${APPROX}`);
-/** "I'd be with you two days a week at", "I'd come in Tuesdays for": the seller's own time, then the price. */
-const P_TIME = ends(String.raw`\b(?:i|we)(?:'d| would|'ll| will|'m| can| could)\s+(?:\w+\s+)?(?:be|come|work|start|join|help|run|sit|do)(?:\s+(?:with|you|your|team|the|a|an|and|half|one|two|three|four|five|six|nine|twelve|\d+|days?|week|weeks|months?|per|in|on|to|by|site|onsite|on-site|remotely?|person|this|it|that|part[- ]time|full[- ]time|as|fractional|interim|c[a-z]o|role|seat|work|scope|next|for|first|whole|thing|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|january|february|march|april|may|june|july|august|september|october|november|december|probably)){1,16}?\s+(?:at|for)\s+${APPROX}`);
 /** "you'd pay", "you'd be looking at", "it'll run you", "that puts you at": the price, said from the client's side of the table. */
 const P_YOU = ends(String.raw`\b(?:you(?:'d| would)\s+(?:be\s+)?(?:pay|paying|looking at|at)(?: me| us)?|(?:you\s+)?(?:pay|wire|send) me|it(?:'ll| will|'d| would)\s+(?:run|cost|set)\s+you(?: back)?|we(?:'re| are)\s+(?:looking at|talking)|that\s+(?:puts|gets) (?:you|us) (?:at|to))\s+${APPROX}`);
 /** "Two days is", "the full role is", "option one is", "the first three months are", "the audit is", "hands-on is". */
@@ -856,8 +850,6 @@ const P_IT = ends(String.raw`(?:^|\b(?:and|so|then|but|because|well|look|means|t
 const P_BARE = /^(?:\W{0,4}(?:okay|ok|well|so|then|no|yes|yeah|fine|maybe|say|about|around|honestly|look|sorry|and|but|or|probably|roughly|just|only|a|at|for|sure|alright|now|today|actually|ballpark|also|plus|a flat|flat|perfect|great|good|noted|right|between|from|somewhere|sorry no|scratch that|scrap that|no wait|wait|would|does|how does|how would|between you and me|meet in the middle|tell you what|you know what|call it|same)\b){0,12}\W*\$?$/;
 /** What comes right after says it: "a month is my price", "a month gets you two days", "a month fee", "dollar setup fee". */
 const T_FEE = new RegExp(String.raw`^${HOW_OFTEN}\W{0,4}(?:(?:is|'s|would be|was) (?:my|our|the|where i|what i|fair|right for|a fair)\b|(?:gets you|buys you|covers)\b|(?:for (?:the |a )?)?(?:dollar |flat |one[- ]time )?(?:monthly |setup |set-up |kick-?off |onboarding |project )?(?:fee|retainer|deposit)\b|(?:for the )?(?:dollar )?${PIECE_NOUN}\b)`);
-/** The seller's terms beside it: "two days a week, six months, thirty days' notice". */
-const TERMS = /\b(?:days? a week|days? per week|(?:\d+|two|three|four|five|six|nine|twelve|eighteen|few|couple of)[ -](?:months?|mo)\b|months?'? (?:to start|minimum|term|engagement|commitment)|minimum of|notice|month to month|to start with|billed|plus expenses|starting (?:in |on )?(?:january|february|march|april|may|june|july|august|september|october|november|december|monday)|retainer|all in\b|all-in|for (?:you|this|that)\b|equity)\b/;
 /** Money going somewhere else: a cost, a salary, a bill, somebody's price. */
 const SPENT = /\b(?:costs?|costing|charges?|charging|pays?|paid|paying|spends?|spent|spending|salary|wages?|earns?|makes?|rents?|bills?|lease|mortgage|tuition|payroll|hir(?:e|es|ing)|buy|software|subscription|licen[cs]es?|ads?|freelancers?|vendors?|tools?|premium|loan|insurance)\b/;
 /** A question about this work's price, and one about anything else's. */
@@ -887,7 +879,6 @@ interface Place {
   asked: string;
   haggling: boolean;
   bare: boolean;
-  reply: string;
   /** Another thing's price was just on the table. */
   elsewhere: boolean;
   full: string;
@@ -895,8 +886,6 @@ interface Place {
   asks: boolean;
   /** Nothing was said before that "it" could stand for. */
   fresh: boolean;
-  /** The end of what the other person had just said. */
-  topic: string;
 }
 /** Is this figure this work's fee? "own": the words say so. "open": nothing says so, nothing speaks against it. null: it is something else's. */
 function proofOf(before: string, after: string, p: Place): "own" | "open" | null {
@@ -912,8 +901,6 @@ function proofOf(before: string, after: string, p: Place): "own" | "open" | null
   // A question about something else was asked: only words that can't be the answer to it count.
   const oursAsked = ASKS_OURS.test(p.asked) && !ASKS_ANOTHER.test(p.asked);
   const elseAsked = !!p.asked && !oursAsked && (/\b(?:what|how|who|which|where)\b/.test(p.asked) || COUNTED.test(p.asked));
-  const unclaimed = P_THE.test(lead) && !/\bmy\b|\bour\b/.test(lead) && !p.haggling && !oursAsked && !TERMS.test(p.full);
-  if (unclaimed) return null;
   if (P_WE_ARE.test(smooth) && !p.haggling && !oursAsked) return null;
   if (P_FEE.test(clause) || P_FEE.test(smooth)) {
     if (p.asks && !/\b(?:my|our)\b/.test(lead)) return null;
@@ -924,9 +911,6 @@ function proofOf(before: string, after: string, p: Place): "own" | "open" | null
   if (P_YOU.test(smooth) && !against) return "own";
   if (elseAsked && !/\bi(?:'d| would)? (?:charge|bill)\b/.test(lead)) return null;
   if (P_FIRST.test(smooth)) return against && !P_FIRST.test(clause) ? null : /\bi(?:'d| would) (?:say|have|think)\b/.test(clause) && against ? null : "own";
-  if (P_TIME.test(smooth) && !against) return "own";
-  if (/\b(?:diagnostic|assessment|audit|workshop|kick ?-?off|set ?-?up|deposit)\b/.test(smooth) && !against && (P_IT.test(clause) || P_BARE.test(clause)) && !/\b(?:your|their)\b/.test(smooth)) return "own";
-  if (/\badd[- ]?on\b[\w\s-]{0,40}\b(?:at|for|is|would be)\s*\$?\s*$/.test(lead) && !against) return "own";
   if (P_SCOPE.test(smooth) || P_SCOPE.test(clause)) return against || /\b(?:your|their)\b/.test(lead) ? null : p.elsewhere ? "open" : "own";
   const it = P_IT.test(clause) || P_IT.test(smooth);
   const empty = P_BARE.test(clause) || P_BARE.test(smooth) || /\b(?:days?(?: a week)?|months?|weeks?|flat|a month|(?:months?|days?(?: a week)?|weeks?)(?: deal| term| engagement| minimum| commitment)? (?:at|for)|cash|commercials|total|once|one[- ]time|mornings|afternoons|(?:mon|tues|wednes|thurs|fri)days?)\W*$/.test(clause);
@@ -936,21 +920,12 @@ function proofOf(before: string, after: string, p: Place): "own" | "open" | null
   if (oursAsked) return "own";
   // "Google, five thousand a month": the word before the comma is what it is for.
   if (!it && !P_BARE.test(smooth) && !clause.trim() && !OURS.test(smooth) && !/\b(?:days?|weeks?|months?|mornings|afternoons|once|total|cash|flat|commercials|first|scope|work)\W*$/.test(smooth) && !p.haggling) return null;
-  // The rest of the sentence already named the fee.
-  if (/\b(?:my|our|the) (?:monthly |flat )?(?:fee|retainer|rate|price)\b|\bi (?:charge|bill|price)\b|\bi(?:'d| would) (?:be|do|come in|charge)\b|\bcommercials\b/.test(smooth) && !/\bbefore my fee\b/.test(smooth)) return "own";
   if (p.haggling) return "own";
   if (p.elsewhere) return null;
   const talk = `${p.before1} ${p.prior}`;
-  if (/\b(?:my|the|our|your) (?:fees?|retainer|rates?|pric(?:e|ing)|commercials)\b|\bso,? fee\b|\bprice this\b|\bi charge\b|\bhow i work\b/.test(talk) && !/\bseparate\b/.test(talk)) return "own";
-  if (SPENT.test(talk) && !TERMS.test(p.full)) return "open";
-  if (TERMS.test(p.full) || TERMS.test(p.prior)) return "own";
   if (p.bare && (COUNTED.test(p.full) || COUNTED.test(talk))) return null;
-  if (would && p.cad) return "own";
   // The first thing said about money, and nothing before it that "it" could be.
   if (p.cad && p.fresh) return "own";
-  // "It is eighteen thousand five hundred a month.", whole, in the member's own turn, with no other cost in the talk just before.
-  if (p.cad && !p.bare && /\bit(?: is|'s) (?:\w+ )?\$?\s*$/.test(lead) && !p.asks && !SPENT.test(`${talk} ${p.topic}`) && !REVENUE.test(p.topic.replace(/\b(?:pipeline|quota|target) (?:reviews?|meetings?|calls?|hygiene|setting)\b/g, ""))) return "own";
-  if (NO.test(p.reply) || FEE.test(talk)) return p.cad ? "own" : "open";
   return p.cad || !p.bare ? "open" : null;
 }
 
@@ -960,7 +935,6 @@ function mentionsIn(turns: Turn[], sides: Map<string, Side>): Mention[] {
   const texts = turns.map((t) => low(t.text));
   const sents = texts.map(sentencesIn);
   const lastOf = (k: number, n: number) => (k >= 0 ? sents[k].slice(-n).map((x) => x.text.slice(-300)).join(" . ") : "");
-  const firstOf = (k: number, n: number) => (k < turns.length ? sents[k].slice(0, n).map((x) => x.text.slice(0, 300)).join(" . ") : "");
   let elsewhere = -9;
   for (let k = 0; k < turns.length && out.length < PRICES; k++) {
     const side = sides.get(turns[k].who) ?? "unknown";
@@ -981,7 +955,6 @@ function mentionsIn(turns: Turn[], sides: Map<string, Side>): Mention[] {
       const undo = side === "client" ? -1 : s.text.search(TAKEN_BACK);
       if (!figs.length && undo < 0) continue;
       const prior = sents[k].slice(Math.max(0, q - 2), q).map((x) => x.text.slice(-300)).join(" . ");
-      const next = sents[k].slice(q + 1, q + 3).map((x) => x.text.slice(0, 300)).join(" . ");
       const shorts = new Set<number>();
       for (const f of figs) {
         const rest = s.text.slice(f.end, f.end + 300);
@@ -1047,7 +1020,7 @@ function mentionsIn(turns: Turn[], sides: Map<string, Side>): Mention[] {
         const known = f ? out.concat(found.slice(0, f)) : out;
         const earlier = known.filter((x) => x.amount === m.amount && !x.upTo);
         const haggling = known.some((x) => x.turn >= k - 8 && !x.foreign && x.proof === "own" && m.amount >= x.amount * 0.4 && m.amount <= x.amount * 2.5);
-        const place: Place = { prior, before1: turns[k - 1]?.who === turns[k].who && turns[k].who ? lastOf(k - 1, 1) : "", asked: q === 0 || (q === 1 && sents[k][0].text.length <= 60) ? asked : "", haggling, bare, reply: `${next} . ${firstOf(k + 1, 2)}`, elsewhere: elsewhere >= k - 1, full: s.text.slice(0, 600), cad: !!m.cadence, asks: m.asks, topic: q === 0 ? lastOf(k - 1, 2) : "", fresh: !prior && (k === 0 || texts.slice(Math.max(0, k - 2), k).every((t) => FILLER.test(t.slice(0, 200)) || /^\W*(?:hi|hey|hello)\b/.test(t))) };
+        const place: Place = { prior, before1: turns[k - 1]?.who === turns[k].who && turns[k].who ? lastOf(k - 1, 1) : "", asked: q === 0 || (q === 1 && sents[k][0].text.length <= 60) ? asked : "", haggling, bare, elsewhere: elsewhere >= k - 1, full: s.text.slice(0, 600), cad: !!m.cadence, asks: m.asks, fresh: !prior && (k === 0 || texts.slice(Math.max(0, k - 2), k).every((t) => FILLER.test(t.slice(0, 200)) || /^\W*(?:hi|hey|hello)\b/.test(t))) };
         if ((/\bif\b(?! (?:that|this|it) (?:works|helps|'s))/.test(m.before) && !optional && !/\bwhat if\b/.test(m.before)) || USUAL.test(m.before) || (BESIDE.test(own) && !optional)) m.soft = true;
         if (/^\W{0,3}(?:-?ish\b|or so\b)/.test(m.tail) || /\b(?:somewhere|maybe|perhaps|possibly|might be|not sure)\b[^,]*$/.test(near) || /\bor\W{0,2}$/.test(near)) m.soft = true;
         m.cond = /^[^,]*\b(?:if|as long as|provided|assuming)\b(?! (?:that|this|it) (?:works|helps|'s ok))/.test(m.tail);
@@ -1057,15 +1030,12 @@ function mentionsIn(turns: Turn[], sides: Map<string, Side>): Mention[] {
           if (REFUSES_IT.test(m.before)) {
             if (floor) continue;
             m.stance = roof ? "budget" : "refused";
-            // "We can't go above twelve" turns down the fifteen before it.
-            if (roof) for (const x of out) if (x.amount > m.amount && x.stance === "offered" && sides.get(turns[x.turn].who) !== side && pieceOf(x) < 0) (x.stance = "refused"), (x.set = k);
           } else if (met && !m.asks && (CLEARED.test(m.before) || CLEARED_AFTER.test(m.tail))) m.stance = "agreed";
           else if (TURNED_DOWN.test(m.tail) || WAVED.test(m.tail)) m.stance = "refused";
           else if (met && !m.asks && (SAYS_YES.test(m.before) || FITS.test(m.tail) || /\bwe can do\b/.test(m.before))) m.stance = "agreed";
           else if ((YOU_SAID.test(m.before) && !/\bif we said\b/.test(m.before)) || /\b(?:come|go|get|move) down\b.*\bfrom\s*\$?$/.test(m.before)) m.echo = true;
           else if (roof || BUDGET.test(own)) m.stance = "budget";
           else if (floor) continue;
-          else if (P_BARE.test(plainly(m.before)) && NO.test(next)) m.stance = "refused";
           else if (m.asks && m.cadence && (P_IT.test(plainly(m.before)) || /\bso\W*$/.test(m.before)) && !COUNTERS.test(own)) m.echo = true;
           else if ((COUNTERS.test(own) || (haggling && (SAYS_YES.test(m.before) || FITS.test(m.tail) || P_BARE.test(plainly(ownClause(m.before)))))) && !SPENT.test(m.before.replace(/\b(?:pay|spend)\b/g, ""))) m.stance = "asked";
           else {
@@ -1073,7 +1043,6 @@ function mentionsIn(turns: Turn[], sides: Map<string, Side>): Mention[] {
             if (!m.cadence || SPENT.test(m.before)) continue;
             (m.stance = "asked"), (m.proof = "open");
           }
-          if (bare && !BUDGET.test(own) && !haggling && !FEE.test(`${s.text} ${prior}`) && COUNTED.test(`${s.text} ${prior} ${lastOf(k - 1, 2)}`)) continue;
         } else {
           const theirs = earlier.find((x) => sides.get(turns[x.turn].who) === "client");
           const yesNow = COMMITS.test(m.before) || COMMITS.test(m.tail) || FITS.test(m.tail);
@@ -1084,7 +1053,6 @@ function mentionsIn(turns: Turn[], sides: Map<string, Side>): Mention[] {
           } else if (TURNED_DOWN.test(m.tail) && earlier.length) (m.stance = "refused"), (m.proof = "own");
           else if (WAVED.test(m.tail) || floor || roof || TURNED_DOWN.test(m.tail)) continue;
           else if (side === "unknown" && earlier.length && !m.asks && (CLEARED.test(m.before) || CLEARED_AFTER.test(m.tail))) (m.stance = "agreed"), (m.proof = "own");
-          else if (side === "unknown" && BUDGET.test(own)) (m.stance = "budget"), (m.proof = "own");
           else {
             const proof = m.foreign ? "open" : proofOf(m.before, m.after, place);
             if (!proof) {
@@ -1098,8 +1066,7 @@ function mentionsIn(turns: Turn[], sides: Map<string, Side>): Mention[] {
               const after = sents[k][q + 1];
               const committed = yesNow || (!!after && !after.asks && (YES.test(after.text) || /^\W*(?:let's (?:start|go|do)|deal|done)\b/.test(after.text)));
               const saidBack = P_BARE.test(plainly(ownClause(m.before))) || P_IT.test(plainly(m.before));
-              if (m.cond) m.soft = true;
-              else if (!m.asks && (committed || !saidBack)) m.stance = "agreed";
+              if (!m.asks && (committed || !saidBack)) m.stance = "agreed";
               else m.echo = theirs.stance !== "refused";
             } else if (side === "unknown" && earlier.length && !m.asks && (CLEARED.test(m.before) || CLEARED_AFTER.test(m.tail) || FITS.test(m.tail) || SAYS_YES.test(m.before))) m.stance = "agreed";
           }
@@ -1109,12 +1076,6 @@ function mentionsIn(turns: Turn[], sides: Map<string, Side>): Mention[] {
       // Taken back in the same breath or later: "forget I said that", "don't hold me to that".
       if (undo >= 0) for (const m of out) if (m.stance !== "refused" && m.stance !== "agreed" && m.turn >= k - 4 && (sides.get(turns[m.turn].who) ?? "unknown") === side && m.index < base + undo) m.back = true;
     }
-    // "You said twelve a month. That works for us": the yes is in the same breath.
-    for (const m of out)
-      if (m.turn === k && m.echo && side === "client") {
-        const then = sents[k].filter((x) => turns[k].index + x.index > m.index).slice(0, 2);
-        if (then.some((x) => !x.asks && YES.test(x.text) && !MAYBE.test(x.text.replace(YES, ""))) && !LATER.test(then.map((x) => x.text).join(" . "))) (m.stance = "agreed"), (m.echo = false);
-      }
     settle(turns, texts, sents, sides, out, k);
   }
   lastWord(out);
@@ -1155,10 +1116,6 @@ const LATER = /\b(?:check|run (?:it|this|that)|talk|ask|confirm|clear|take (?:it
 const NO = /(?<!\bnot )(?<!n't )(?<!\bnever )\b(?:(?:too|bit|little|pretty|really|awfully|very|quite|so) (?:much|high|rich|expensive|steep|pricey)|(?:that|this|it)(?:'s| is) (?:\w+ )?(?:steep|high|a lot|pricey|expensive|a stretch|a no\b|a non-?starter|a deal ?breaker)|(?:can't|cannot|couldn't|won't|can not|not going to|unable to) (?:do|afford|justify|swing|stretch to|manage|approve|pay|accept|make) (?:that|it|this)\b|can't (?:get there|go that (?:high|low)|stretch|afford)|no way|out of (?:our |the )?(?:budget|range|reach|question)|(?:over|above|beyond|outside) (?:our |the |my )?(?:budget|range|what we)|(?:that|this|it) (?:won't|doesn't|wouldn't|isn't going to|can't|is not going to|will not|does not)(?: really| quite)? (?:work|fly|happen|be possible)|hard no|have to pass|let's pass|not (?:doable|feasible|possible|a chance|going to (?:work|fly|happen))|way (?:over|above|beyond)|we(?:'ll| will|'d) pass|hard pass|no chance|non-?starter|deal ?breaker|walk away|(?:more|higher) than (?:we|i|what)|(?:don't|do not) think (?:that|it|this)(?:'s| is|'ll| will)? (?:works?|going to work|work|doable|possible))\b/;
 /** Short of a no, and no yes either: the price is still to be settled. */
 const COLD = /\b(?:no|nope|not|never|nobody|can't|cannot|couldn't|won't|wouldn't|unfortunately|afraid|ouch|oof|yikes|ooh|whoa|wow|gulp|hoping for|had in mind|were thinking|was thinking|expecting|half that|double|triple|less|lower|cheaper|sharpen|discount|negotia\w+|do better|better (?:price|number|rate)|best (?:price|you can)|come down|wiggle|flexib\w+|talk about (?:that|it|the price|the number)|otherwise|maybe|joke|kidding|seriously?|that much|we'll see|pass|steep|high|expensive|a lot|budget)\b|n't\b/;
-const WARM = /\b(?:in line with|as expected|not bad|no problem|no worries|expected more|not too bad|more than fair|won't be a problem|(?:less|lower|better) than i (?:thought|expected|feared))\b/;
-/** A word on it that says nothing against it. */
-const NEUTRAL = /\b(?:makes sense|helpful|good to know|clear|noted|understood?|i (?:see|hear you|follow)(?=\W*$|,)|thought|figured|expected|like (?:it|that)|love (?:it|that)|remember|think about|get back|check|need to (?:ask|run|talk|check)|have (?:a|one|another|two)|wonder|guess(?:ed)?)\b/;
-const GOOD = /\b(?:good|great|perfect\w*|fantastic|brilliant|lovely|excellent|cool|nice|sure|alright|all right|fine|you're on|worth|lets?|amazing|awesome|wonderful|super|deal|agreed|done|yes|absolutely|when|start|send|bravo)\b/;
 const FILLER = /^(?:\W{0,4}(?:um+|uh+|hm+|mm+|mhm|mm-hm+|yeah|yep|okay|ok|right|sure|so|well|oh|ah|got it|i see|i hear you|interesting|makes sense|cool|thanks|thank you|understood|noted|fair enough|sorry,? go on|go on)\b){1,8}\W{0,8}$/;
 const A_MONTH = /^\W{0,4}(?:yes\W+|per |a )?(?:month|quarter|year)?\W{0,4}$/;
 const PIECE: [RegExp, RegExp][] = [
@@ -1217,7 +1174,6 @@ function settle(turns: Turn[], texts: string[], sents: Sentence[][], sides: Map<
   }
   if (!open.length) return secondThought(turns, texts, sents, all, k, other, nod);
   const askedLast = open.filter((m) => m.asks && !m.upTo);
-  let answered = false;
   for (let i = 0; i < first.length; i++) {
     const s = first[i];
     if (s.asks) continue;
@@ -1233,7 +1189,6 @@ function settle(turns: Turn[], texts: string[], sents: Sentence[][], sides: Map<
     }
     if (NO.test(clause) || (named.length > 0 && /\b(?:skip|drop|leave out|don't need|do not need|without|hold off on|pass on|not the)\b/.test(clause)) || (i === 0 && /^\W*(?:no|nope|absolutely not|no thanks?|no,? sorry|sorry,? no|god no|not a chance|not really|not at all)\W*$/.test(clause)) || (i === 0 && askedLast.length && /^\W*(?:no|nope|sorry|unfortunately not|not really)\b/.test(clause))) {
       for (const m of open.filter(about)) (m.stance = "refused"), (m.set = k);
-      answered = true;
       // "The retainer works. The kickoff is too much": each piece has its own answer.
       if (named.length) continue;
       return;
@@ -1257,23 +1212,14 @@ function settle(turns: Turn[], texts: string[], sents: Sentence[][], sides: Map<
     }
     for (const m of hit) (m.stance = "agreed"), (m.set = k), (m.proof = "own");
     if (!named.length) return;
-    answered = true;
   }
-  // Neither a yes nor a no, but not warm: nobody has said yes to that figure.
-  const words = first.map((s) => s.text).join(" . ").slice(0, 400);
-  // A word on "that" or "it" that is no yes: "That made me choke a little."
-  const about = first.find((s) => !FILLER.test(s.text));
-  const remark = !!about && !about.asks && about.text.length < 90 && !NEUTRAL.test(about.text) && !(GOOD.test(about.text) && !COLD.test(about.text) && !/\bluck\b/.test(about.text) && (about.text.trim().split(/\s+/).length <= 4 || /\b(?:when|start|send|let's|next|works?|deal|worth)\b/.test(about.text))) && /[a-z]/.test(about.text) && !numbersIn(about.text).length;
-  // Another figure back is a counter, not a yes.
-  const counter = all.some((m) => m.turn === k && (m.stance === "asked" || m.stance === "budget"));
-  if (!answered && mine !== "member" && !counter && (remark || COLD.test(words)) && !YES.test(words) && !WARM.test(words)) for (const m of open) if (!m.upTo && sides.get(turns[m.turn].who) !== "client") m.cold = true;
 }
 /** A yes that comes after a no, with nothing new put in between: "Understood." "Okay, fine, we will do it." The price turned down last is the one taken. */
 function secondThought(turns: Turn[], texts: string[], sents: Sentence[][], all: Mention[], k: number, other: (j: number) => boolean, nod: (j: number) => boolean): void {
   if (!turns[k].who || all[all.length - 1].turn === k) return;
   let last: Mention | undefined;
   for (let i = all.length - 1; i >= 0 && !last; i--) if (!all[i].upTo && !all[i].echo && !all[i].back) last = all[i];
-  if (!last || last.stance === "agreed" || (last.stance !== "refused" && !last.cold) || k - (last.set ?? last.turn) > 6) return;
+  if (!last || last.stance === "agreed" || last.stance !== "refused" || k - (last.set ?? last.turn) > 6) return;
   // Something else was put since the no: the yes may be to that.
   for (let j = (last.set ?? last.turn) + 1; j < k; j++) if (other(j) && !nod(j) && (sents[j].some((s) => s.asks) || /\b(?:how about|what if|instead|could|pilot|start with|let's|i'd|i can|we can|option|trial|shorter|fewer|days?|weeks?)\b/.test(texts[j].slice(0, 2000)))) return;
   const first = sents[k].slice(0, 3).filter((s) => !s.asks);
@@ -1281,7 +1227,7 @@ function secondThought(turns: Turn[], texts: string[], sents: Sentence[][], all:
   const yes = first.some((s) => (YES.test(s.text) || /^\W*(?:\w+\W+){0,5}deal\W*$/.test(s.text)) && !MAYBE.test(s.text.replace(YES, "")));
   if (!yes || NO.test(said) || LATER.test(said) || /\b(?:monday|tuesday|wednesday|thursday|friday|date|call|meeting|agenda)\b/.test(said)) return;
   const at = last.set;
-  for (const m of all) if ((m.stance === "refused" || m.cold) && !m.upTo && (m === last || (at !== undefined && m.set === at))) (m.stance = "agreed"), (m.set = k), (m.cold = false), (m.proof = "own");
+  for (const m of all) if (m.stance === "refused" && !m.upTo && (m === last || (at !== undefined && m.set === at))) (m.stance = "agreed"), (m.set = k), (m.proof = "own");
 }
 const STEPS = new RegExp(`\\bmonths?\\s+${N}\\s+(?:to|through|-)\\s+${N}|\\bfirst\\s+${N}\\s+months|\\b(?:from|starting|after|in|until|by)\\s+(?:in\\s+)?month\\s+${N}|\\b(?:drops?|steps? (?:down|up)|goes (?:to|down|up)|after that|after\\s*$|afterwards?|thereafter|(?<!(?:ok|okay|well|alright|fine|right|so) )then)\\b(?! (?:let's|how|i\\b|we\\b|could|can|would|what))`);
 const phased = (m: Mention) => STEPS.test(`${m.before} ${m.after}`.trimEnd());
@@ -1425,16 +1371,11 @@ function gateOf(turns: Turn[], sides: Map<string, Side>, ms: Mention[], known: b
   };
 }
 /**
- * The fee rows, the term and the notice a call states, by rules alone. A figure is a row only when
- * something says it is this work's fee: the member's own words for it ("my fee", "I'd be", "it'd be",
- * "two days is"), an answer to a question about their price, or the client's clear yes. Everything
- * else is left out, so the member sees "to confirm" instead of a guess: a missing price is a
- * question, a wrong one is a mistake in front of a client. When no row was sure and one figure may
- * well be the fee, it is in `maybe`, for the member to be asked. `me` is the member's name as the
- * call has it: they sell, everyone else buys. Without it the seller is worked out from the talk, or
- * left unknown. The price is the one agreed, else the member's last offer nobody has cooled on. A
- * budget, a counter, a refusal, an old price, someone else's, one taken back and one in another
- * currency never make a row. Each row carries the call's timestamp when the line has one.
+ * The fee rows, the term and the notice a call states, by rules alone. A row is a price nobody can
+ * doubt (gateOf): agreed by a clear yes, or the member's own fee in so many words, the only one on
+ * the call and met with nothing cool. A wrong price is a mistake in front of a client, so any other
+ * figure that may well be the fee is `maybe`: "Is this your price?". `me` is the member's name as the
+ * call has it; without it nobody's side is certain, and there is no row.
  */
 export function moneyFromCall(text: string, me?: { name?: string; /** The member typed this text themselves: notes or bullets, with nobody speaking in it. */ notes?: boolean } | string | null): CallMoney {
   const turns = turnsOf(text);
@@ -1464,7 +1405,7 @@ export function moneyFromCall(text: string, me?: { name?: string; /** The member
     rows.push({ m, row: { id: "", label, amount: m.amount, cadence: once ? "one-time" : (m.cadence as Cadence), ...(sh.kind === "deposit" ? (/\bcredit/.test(m.sent) ? { credit: true } : {}) : sh.optional ? { optional: true, defaultOn: false } : {}), ...(step?.from && step.from > 1 ? { fromMonth: step.from } : {}), ...(step?.to ? { toMonth: step.to } : {}), source: src(m) } });
   }
   // An add-on, off until the client ticks it, comes along with a fee that is sure.
-  if (rows.length) for (const m of ms) if (m.own && shapeOf(m).optional && !m.upTo && !m.back && m.stance === "offered" && !m.cold && !rows.some((r) => r.m === m) && rows.some((r) => r.m.turn === m.turn || r.m.turn === m.turn - 1)) rows.push({ m, row: { id: "", label: "Add-on", amount: m.amount, cadence: m.cadence && m.cadence in EVERY ? (m.cadence as Cadence) : "one-time", optional: true, defaultOn: false, source: src(m) } });
+  if (rows.length) for (const m of ms) if (m.own && shapeOf(m).optional && !m.upTo && !m.back && m.stance === "offered" && !rows.some((r) => r.m === m) && rows.some((r) => r.m.turn === m.turn || r.m.turn === m.turn - 1)) rows.push({ m, row: { id: "", label: "Add-on", amount: m.amount, cadence: m.cadence && m.cadence in EVERY ? (m.cadence as Cadence) : "one-time", optional: true, defaultOn: false, source: src(m) } });
   rows.sort((a, b) => a.m.index - b.m.index);
   const t = unstamped(text).toLowerCase();
   const term = t.match(TERM_NAMED) ?? t.match(TERM_FOR);
@@ -1487,9 +1428,7 @@ export function moneyFromCall(text: string, me?: { name?: string; /** The member
   return { rows: list, termMonths: termMonths && termMonths > 0 ? termMonths : null, noticeDays: notice ? monthNo(notice[1]) : null, said: saidFrom(turns, sides, raw), ...(maybe ? { maybe } : {}), ...(gone.length ? { gone } : {}) };
 }
 const SPAN = new RegExp(`months?\\s+${N}\\s+(?:to|through|-)\\s+${N}`);
-const FIRST_MONTHS = new RegExp(`first\\s+${N}\\s+months`);
 const FROM_MONTH = new RegExp(`(?:from|starting|after|in)\\s+(?:in\\s+)?month\\s+${N}`);
-const RUNS = new RegExp(`\\b${N}\\s+months?\\s+at\\W*$`);
 const TERM_NAMED = new RegExp(`\\b${N}[\\s-]{1,3}months?\\b(?=[^.\\n]{0,40}\\b(?:term|to start|initial|minimum|engagement|commit))`);
 const TERM_FOR = new RegExp(`\\b(?:for|term of|initial term of|minimum of)\\s{1,3}${N}[\\s-]{1,3}months?\\b`);
 const NOTICE = /\b(\d{1,3}|thirty|sixty|ninety|fifteen)\s{1,3}days'?\s{1,3}(?:written\s{1,3})?notice/;
