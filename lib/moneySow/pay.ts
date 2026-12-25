@@ -322,7 +322,7 @@ export function pricesIn(f: FileText): Price[] {
     // "$12,000 a month during the move, then $4,500 a month": something else is paid before it.
     // "Months" over "1-3", in a column of its own.
     const spanOf = (): [number, number | null] | null => {
-      if (!b.cells || !top) return null;
+      if (!b.cells) return null;
       for (let j = 0; j < b.cells.length; j++) {
         const t = cellOf(b, j).match(/^\W*(\d{1,2})\s*(?:(?:-|to|through)\s*(\d{1,2})|(\+|onwards?|and on))\W*$/i);
         if (!t) continue;
@@ -364,6 +364,16 @@ export function pricesIn(f: FileText): Price[] {
     if (!was?.strong || p.strong || p.bare || p.role !== "fee" || was.role !== "fee" || p.per !== was.per || p.open || p.odd) return;
     const s = sentenceAt(f, p.at);
     if (was.at >= s.at && !blockAt(f, p.at)?.cells && !DOUBT.test(f.text.slice(s.at, s.end)) && !onlyIf(f, p.at)) p.strong = true;
+  });
+  // "1 to 3 | ... | $13,500 a month" over "4 to 9 | ... | $5,500 a month": one table's rows, month after month, so what holds for one holds for the other.
+  out.forEach((p, i) => {
+    for (const q of [out[i - 1], out[i + 1]]) {
+      if (!q?.strong || p.strong || p.role !== "fee" || q.role !== "fee" || p.per !== "month" || q.per !== "month" || !p.months || !q.months || p.open || p.odd || p.bare || onlyIf(f, p.at)) continue;
+      const [a, b] = [p, q].map((x) => f.blocks.findIndex((y) => x.at >= y.at && x.at < y.end));
+      if (Math.abs(a - b) !== 1 || !f.blocks[a].cells || f.blocks[a].cells!.length !== f.blocks[b].cells?.length || DOUBT.test(f.text.slice(f.blocks[a].at, f.blocks[a].end))) continue;
+      const [first, next] = a < b ? [p, q] : [q, p];
+      if (first.months![1] && next.months![0] === first.months![1] + 1) p.strong = true;
+    }
   });
   // "The price is $27,500. You pay $9,500 when we begin, $9,000 at week five and $9,000 at the end": the parts say what the whole is.
   for (const whole of out.filter((p) => p.role === "loose" && !p.per && !p.open && !p.odd && !p.bare)) {

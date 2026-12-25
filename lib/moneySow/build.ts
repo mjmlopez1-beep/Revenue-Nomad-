@@ -255,7 +255,7 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
   // By the week it is not: that is pay that comes in all the time, and which of the two they mean is asked.
   const comesTo = strong.some((p) => (p.role === "total" || p.role === "once") && tick.some((t) => t.per === "day" && p.cents > t.cents && Number.isInteger(p.cents / t.cents)));
   const byMonth = all.filter((p) => p.per === "month" && p.role === "fee" && !p.open);
-  if (tick.length && !comesTo && !strong.some((p) => p.per && !ticks(p)) && byMonth.every((p) => tick.some((t) => sameMoney(p, t)))) return ask("unit", [...tick, ...cents(byMonth), ...cents(strong.filter((p) => (p.role === "total" || p.role === "once") && !p.own && !tick.some((t) => t.cents === p.cents)))], "retainer");
+  if (tick.length && !comesTo && (byMonth.length ? !strong.some((p) => p.per && !ticks(p)) : !strong.some((p) => p.per)) && byMonth.every((p) => tick.some((t) => sameMoney(p, t)))) return ask("unit", [...tick, ...cents(byMonth), ...cents(strong.filter((p) => (p.role === "total" || p.role === "once") && !p.own && !tick.some((t) => t.cents === p.cents)))], "retainer");
   if (!strong.length) {
     if (open.length) return ask("open", open, open[0].per === "hour" ? "hourly" : open[0].per ? "retainer" : null);
     // Nothing says plainly which sum is the pay: those that stand where the price is given, or are a fee, are offered.

@@ -522,10 +522,15 @@ export const oneAndSame = (a: string, b: string): boolean => same(a, b) && (a.ma
 export function signersIn(f: FileText, own: Own): FoundName[] {
   const out: FoundName[] = [];
   const put = (raw: string, at: number, sure: boolean) => {
-    const t = raw.replace(/^\s*(?:(?:for and on behalf of|on behalf of|agreed|accepted|signed|for|by|client|customer|company)\b\s*:?\s*)+/i, "");
+    // "Signed by Renee Oduya for Norwood Dental": the company is the one after "for". Nothing past the end of the line is its name.
+    // Nor is the member's own name, in the column beside it.
+    const mark = Math.min(...[...own.people, ...own.firms].map((n) => raw.toLowerCase().indexOf(` ${n.toLowerCase()}`)).filter((i) => i > 0), raw.length);
+    const line = raw.slice(0, mark).replace(/\n[^]*$/, "");
+    const whom = line.search(/\s(?:for|on behalf of)\s+(?=\p{Lu})/u);
+    const t = (whom > 0 ? line.slice(whom) : line).replace(/^\s*(?:(?:for and on behalf of|on behalf of|agreed|accepted|signed|for|by|client|customer|company)\b\s*:?\s*)+/i, "");
     const got = firmOf(t);
     if (!got || nobody(got.name) || mine(got.name, own) || (!sure && !FIRM.test(t)) || isPerson(got.name)) return;
-    const from = at + raw.length - t.length + got.from;
+    const from = at + line.length - t.length + got.from;
     if (isOpen(f, from, from + got.name.length) || out.some((n) => oneAndSame(n.name, got.name))) return;
     out.push({ name: got.name, at: from, end: from + got.name.length });
   };

@@ -157,8 +157,8 @@ export const SAMPLES: Sample[] = [
       "Either party may end this Agreement with thirty (30) days' notice.",
     ],
     name: null,
-    rows: { notice: "30 days" },
-    asks: ["name", "amount", "start", "until", "early", "signed"],
+    rows: { early: "With 30 days' notice", notice: "30 days" },
+    asks: ["name", "amount", "start", "until", "signed"],
     said: { ...none, prices: [price("$[7,500]", "month", "a retainer of $[7,500] per month")], first_day: { date: "2027-01-01", quote: "begins on [January 1, 2027]" }, length: { number: 6, unit: "month", quote: "continues for [six] months" }, after: { what: "month_to_month", quote: "It then renews month to month." }, notice: { number: 30, unit: "day", quote: "with thirty (30) days' notice" } },
   },
   {
