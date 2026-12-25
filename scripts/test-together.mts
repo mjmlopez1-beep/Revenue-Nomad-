@@ -10,6 +10,7 @@
  *   4  the prizes for signing up wait until the first note went out, and only for a member who has the plan
  *   5  "Yes, I sent it" from Your first reply, taken back with the new Pipeline's Undo: the note is asked about again
  *   6  a signed SOW wins the deal that waited for it, whatever stage it was at, in one tap and with one Undo; nothing else does
+ *   7  Home's Follow up asks what Pipeline's Today asks: the same deals, words and order, and nothing the member set aside
  */
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,7 +39,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const month = (n: number) => ((d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1)).toISOString().slice(0, 7))(new Date(t0));
 const TOK = { VERA: "tok-together-vera-1", ROBIN: "tok-together-robin1", AVERY: "tok-together-avery1" };
 const ID = { VERA: "mem_tog_vera", ROBIN: "mem_tog_robin", AVERY: "mem_tog_avery" };
-const CO: [string, string][] = [["c_tonorwood", "Norwood Dental"], ["c_tolarkfield", "Larkfield Energy"], ["c_tojuniper", "Juniper Field"], ["c_tomillbrook", "Millbrook AI"], ["c_tokestrel", "Kestrel Bio"]];
+const CO: [string, string][] = [["c_tonorwood", "Norwood Dental"], ["c_tolarkfield", "Larkfield Energy"], ["c_tojuniper", "Juniper Field"], ["c_tomillbrook", "Millbrook AI"], ["c_tokestrel", "Kestrel Bio"], ["c_toalder", "Alderbrook Labs"], ["c_tobirch", "Birchwell Software"], ["c_todunmere", "Dunmere Freight"], ["c_toharbor", "Harborline Data"], ["c_topine", "Pinecrest Labs"], ["c_tocopper", "Coppervale Health"]];
 const dir = mkdtempSync(path.join(tmpdir(), "rn-together-"));
 writeFileSync(
   path.join(dir, "intel-seed.json"),
@@ -314,6 +315,68 @@ process.env.RN_MONEY = "1";
   const before = JSON.stringify(await entry());
   const second = await go(keep);
   eq("a second SOW, the first deal won long ago: nothing in Pipeline moves", [second.ok, JSON.stringify(await entry()) === before, (second as { deals?: true }).deals, (await seen()).clients], [true, true, undefined, 1]);
+}
+
+/* ---------- 7 ---------- */
+
+part("7. Home asks what Pipeline's Today asks");
+process.env.RN_MONEY = "1";
+{
+  const { performPipeline } = await import("../lib/pipelineActions");
+  const { followHead } = await import("../lib/dayTypes");
+  const on = (n: number) => iso(t0 + n * DAY).slice(0, 10);
+  const Priya = { to: { name: "Priya Raman", role: "COO" } };
+  const put = (id: string, co: string, stage: string, o: Parameters<typeof deal>[4], more: Record<string, unknown> = {}) => ({ ...(deal(id, co, stage, t0, { ...Priya, ...o }) as Record<string, unknown>), ...more });
+  const deals = [
+    put("d_ask", "c_tojuniper", "sent", { ago: 12, due: 3 }),
+    put("d_log", "c_tokestrel", "meeting", { ago: 6, due: 1 }, { meet: { day: on(-1), at: iso(t0 - 6 * DAY) } }),
+    put("d_call", "c_toalder", "meeting", { ago: 4, due: 0 }, { meet: { day: on(0), time: "14:00", at: iso(t0 - 4 * DAY) } }),
+    put("d_reply", "c_tobirch", "replied", { ago: 9, due: 7, out: 15 }),
+    put("d_later", "c_todunmere", "replied", { ago: 5, due: -4, out: 11 }, { remind: { day: on(4), at: iso(t0 - DAY) } }),
+    put("d_words", "c_toharbor", "sent", { ago: 9, due: 2 }, { remind: { day: on(0), text: "Send the case study", at: iso(t0 - 3 * DAY) } }),
+    put("d_slip", "c_tolarkfield", "proposal", { ago: 50, due: -5, value: 12000 }, { start: month(-1), months: 6 }),
+    put("d_back", "c_tomillbrook", "lost", { ago: 90 }, { backOn: on(-2), lostWhy: "timing" }),
+    put("d_new", "c_topine", "reach", { ago: 1 }),
+    won("d_won", "c_tocopper", { won: { pricing: "monthly", rate: 8500, hours: null, start: month(-2), months: 12, merlin: false, at: iso(t0 - 60 * DAY) } }),
+  ];
+  const start = () =>
+    T.tableInternals.mutate((s) => {
+      (s.pipeline ??= {})[ID.VERA] = { intros: [], entries: structuredClone(deals) as never };
+      delete s.money?.[ID.VERA];
+    });
+  const today = async () => today2.todayCards((await pipelineViewFor(TOK.VERA))!.entries, { today: iso(Date.now()).slice(0, 10), day: today2.dayReader("UTC") });
+  await start();
+  const cards = (await today()).filter((c) => c.step !== "start");
+  const day = await home0();
+  const rows = day.follow;
+  eq("the same deals in the same order, a deal with two things twice", rows.map((f) => f.entry), cards.map((c) => c.rec!.id));
+  eq("...every one that Today has: a start month that passed and a closed deal to check back on, too", rows.map((f) => f.entry).sort(), ["d_ask", "d_back", "d_call", "d_log", "d_reply", "d_slip", "d_words", "d_words"]);
+  eq("...in the same words, but a reminder, which names the company beside the member's own words", rows.map((f) => [f.title, f.why]), cards.map((c) => (c.step === "remind" ? ["Priya Raman at Harborline Data", "Send the case study"] : [c.title, c.label])));
+  eq("a button that Home opens itself is Today's own; the rest open the deal", rows.map((f) => f.button), cards.map((c) => (["call", "back"].includes(c.step) ? "Open the deal" : c.taps[0].t)));
+  check("the deal set aside for four days is on neither", !rows.some((f) => f.entry === "d_later") && !cards.some((c) => c.rec!.id === "d_later"));
+  eq("the target with no note stays in Home's own list", [day.targets.map((t) => t.entry), rows.some((f) => f.entry === "d_new")], [["d_new"], false]);
+  eq("the headline counts them, and says no order that isn't so", followHead(rows, day.asked), "8 things need you.");
+
+  // Each row's own way off Home, as the page does it: "Not now" moves the deal's day, "Hide" is for Home alone.
+  let bad = 0;
+  for (const f of rows) {
+    await start();
+    const act = (undo?: true) => performPipeline(TOK.VERA, (f.hide === "later" ? { type: "pipeline.snooze", id: f.entry } : f.hide === "deal" ? { type: "pipeline.hideLate", ids: [f.entry], ...(undo ? { undo } : {}) } : { type: "pipeline.hideRow", key: f.key, ...(undo ? { undo } : {}) }) as never);
+    await act();
+    const left = (await home0()).follow.map((r) => r.key);
+    const back = f.hide === "later" ? rows.map((r) => r.key) : (await act(true), (await home0()).follow.map((r) => r.key));
+    if (JSON.stringify(left) !== JSON.stringify(rows.map((r) => r.key).filter((k) => k !== f.key)) || JSON.stringify(back) !== JSON.stringify(rows.map((r) => r.key))) bad++, console.log("  ", f.key, f.hide, left, back);
+  }
+  eq("each row goes with its own button, alone, and Undo brings it back in its place", bad, 0);
+  await start();
+  await performPipeline(TOK.VERA, { type: "pipeline.snooze", id: "d_ask" } as never);
+  check("...and \"Not now\" on Home is \"Not now\" in Pipeline", !(await today()).some((c) => c.rec?.id === "d_ask"));
+
+  delete process.env.RN_PIPE2;
+  await start();
+  const was = await home0();
+  eq("with the new Pipeline off Home's list is its own, by days late", [was.asked, followHead(was.follow, was.asked), was.follow.filter((f) => f.kind === "late").every((f, i, xs) => !i || xs[i - 1].late >= f.late)], [undefined, `${was.follow.length} things need you, replies first.`, true]);
+  process.env.RN_PIPE2 = "1";
 }
 
 rmSync(dir, { recursive: true, force: true });

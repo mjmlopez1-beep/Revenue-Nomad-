@@ -529,7 +529,7 @@ function Follow({ day, pipe, n }: { day: HomeDay; pipe: PipelineView | null; n: 
   return (
     <section className="m-panel dl-box" aria-labelledby="dl-follow" data-day-follow={xs.length}>
       <Head n={n} tab="Follow up" cls="rust" id="dl-follow">
-        {followHead(xs)}
+        {followHead(xs, day.asked)}
       </Head>
       <ul className="dl-rows">
         {shown.map((f) => (

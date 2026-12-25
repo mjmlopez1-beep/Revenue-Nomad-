@@ -38,6 +38,7 @@ import { movesIn as caseReads } from "./caseShare/store";
 import { moveHead, moveLine } from "./caseShare/types";
 import { soonFor } from "./soon";
 import { isLate, nextOf } from "../app/post/pipeline/model";
+import { dayReader, todayCards, type TodayCard } from "./pipeToday";
 import { FREE_EMAILS, LAST_DAYS, PLAN_POOL, firstReply, noteTo, reachedSteps, type PlanStep, firstReplyOn, planPicks, type ReplyPlan } from "./firstReply";
 import { freeAgain, freeEmails, planTrial } from "./firstReplyServer";
 import { AWAY_DAYS, TARGETS_SHOWN, addedWords, type DayAway, type DayCo, type DayDeal, type DayFollow, type DayPick, type DayPipeline, type DayTarget, type DayWay, type HomeDay } from "./dayTypes";
@@ -137,6 +138,7 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
     more: mv.wire.more ?? 0,
     targets,
     follow: followOf(pipe, raw, today, nowMs, { off: new Set(Object.keys(log?.off ?? {})), cases: soonFor("evidence", m.email) ? [] : caseReads(s, m.id, nowMs), tz, answers }),
+    ...(pipe.pipe2 ? { asked: true as const } : {}),
     pipeline: stagesOf(pipe),
     market: { week: listed ? listed.total ?? listed.rows.length : 0, listed: listed ? listed.rows.length : 0 },
     network,
@@ -395,7 +397,67 @@ export function followOf(pipe: PipelineView, raw: ReadonlyMap<string, PipelineEn
   }
   // A reply first, then an answer about an intro, then late (the most days first), then today's, then the rest, the newest first.
   out.sort((a, b) => a.rank - b.rank || b.late - a.late || (a.rank <= 2 ? a.at.localeCompare(b.at) : b.at.localeCompare(a.at)) || a.key.localeCompare(b.key));
-  return out.map(({ rank: _r, at: _a, ...row }) => row); // eslint-disable-line @typescript-eslint/no-unused-vars
+  const rows = out.map(({ rank: _r, at: _a, ...row }) => row); // eslint-disable-line @typescript-eslint/no-unused-vars
+  return pipe.pipe2 ? askedOf(pipe.entries, rows, today, x) : rows;
+}
+
+/**
+ * With the new Pipeline on (RN_PIPE2) a deal is asked about in one voice: Home's rows are its Today's own cards (lib/pipeToday.ts),
+ * in its words and its order, so the two pages can't disagree. A deal the member set aside is on neither. After them come the
+ * rows Today has no card for: a proposal that was opened, a case study read, an intro ask with no deal. A target with no note is
+ * in Home's own list of targets.
+ */
+function askedOf(entries: readonly PipelineRec[], rows: readonly DayFollow[], today: string, x: { off: ReadonlySet<string>; tz?: string }): DayFollow[] {
+  const cards = todayCards(entries, { today, day: dayReader(x.tz) }).filter((c) => c.step !== "start");
+  const has = new Set(cards.flatMap((c) => c.recs ?? c.rec ?? []).map((r) => r.id));
+  return [
+    ...cards.map((c) => cardRow(c, rows, today)).filter((f) => !x.off.has(f.key) && !(f.key.startsWith("deal:") && entries.some((r) => r.id === f.entry && r.lateOff))),
+    ...rows.filter((f) => !f.entry || (f.kind === "event" && !has.has(f.entry))),
+  ];
+}
+/** News that waits on the member, and good: never in the color of something late. */
+const GOOD: readonly TodayCard["step"][] = ["reply", "answer", "yes", "sign"];
+function cardRow(c: TodayCard, rows: readonly DayFollow[], today: string): DayFollow {
+  const said = { title: c.title, why: c.label, tone: GOOD.includes(c.step) ? ("good" as const) : c.tone === "hot" ? ("late" as const) : ("quiet" as const), late: 0 };
+  // Several start months that passed together: Pipeline goes through them one by one.
+  if (!c.rec) return { ...said, key: `moved:all|${today.slice(0, 7)}`, kind: "late", act: "deal", button: "See the deals", hide: "row", entry: null, co: null };
+  const r = c.rec;
+  const base = { ...said, entry: r.id, co: coOf(r) };
+  const row = (since: string) => ({ key: `${c.step}:${r.id}|${since}`, hide: "row" as const });
+  const deal = { act: "deal" as const, button: "Open the deal" };
+  const note = { act: "note" as const, button: c.taps[0].t };
+  switch (c.step) {
+    case "remind":
+      // The member's own words, beside whatever the deal needs: a thing of its own, so "Your first reply" never speaks for it (lib/firstReply.ts underPlan).
+      return { ...base, title: whoAt(r), why: r.remind!.text ?? "You asked to be reminded", ...row(r.remind!.at), kind: "event", ...(r.stage === "reach" || r.stage === "won" ? deal : note) };
+    case "first":
+      return { ...base, key: `remind:${r.id}|${r.remind!.at}`, hide: "row", kind: "due", ...deal };
+    case "back":
+      return { ...base, ...row(r.backOn!), kind: "due", ...deal };
+    case "call":
+      return { ...base, ...row(today), kind: "due", ...deal };
+    case "log":
+      return { ...base, ...row(r.meet?.day ?? r.met ?? today), kind: "late", act: "deal", button: c.taps[0].t };
+    case "moved":
+      return { ...base, ...row(today.slice(0, 7)), kind: "late", act: "deal", button: c.taps[0].t };
+    case "track":
+      return { ...base, ...row(r.start!), kind: "due", ...note };
+    case "reply":
+      return { ...base, key: `deal:${r.id}`, hide: "deal", kind: "replied", ...note };
+    case "answer":
+      return { ...base, ...row(r.intro!.repliedAt!), kind: "intro", ...note, ...(r.intro!.conversation ? { act: "chat" as const, ref: r.intro!.conversation } : {}) };
+    case "yes":
+      return { ...base, ...row(r.intro!.askedAt ?? r.createdAt), kind: "intro", ...note };
+    case "sign":
+      return { ...base, ...row(r.paper!.signedAt ?? r.updatedAt), kind: "sign", act: "paper", button: c.taps[0].t, paper: r.paper!.kind, ref: r.paper!.id };
+    case "signed":
+      return { ...base, key: `deal:${r.id}`, hide: "later", kind: "due", late: c.rank === 3 ? c.order : 0, act: "deal", button: c.taps[0].t };
+    default: {
+      // A step with a day of its own: "Not now" moves it. An intro ask made on Merlin opens its conversation.
+      const chat = c.step === "nudge" ? rows.find((f) => f.entry === r.id && f.act === "chat") : undefined;
+      return { ...base, key: `deal:${r.id}`, hide: "later", kind: c.step === "nudge" ? "intro" : c.rank === 3 ? "late" : "due", late: c.rank === 3 ? c.order : 0, ...note, ...(chat ? { act: "chat" as const, ref: chat.ref } : {}) };
+    }
+  }
 }
 
 /* ---------- 4. the pipeline ---------- */

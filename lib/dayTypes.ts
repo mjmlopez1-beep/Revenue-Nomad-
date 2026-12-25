@@ -212,6 +212,8 @@ export interface HomeDay {
   more: number;
   targets: DayTarget[];
   follow: DayFollow[];
+  /** RN_PIPE2: `follow` is the new Pipeline's own Today, in its words and its order (lib/dayList.ts askedOf). */
+  asked?: true;
   pipeline: DayPipeline;
   /** The companies Crystal Ball lists for the last 7 days: exactly these open. `listed`: how many that page shows (Free: its top ones). */
   market: { week: number; listed: number };
@@ -314,9 +316,10 @@ export const PHONE_SHOWN = 2;
 export const PHONE_FOLLOW = 3;
 export const PHONE_LOGOS = 4;
 export const targetsHead = (n: number) => `${n0(n)} ${n === 1 ? "target is" : "targets are"} waiting for your first note.`;
-export function followHead(xs: readonly Pick<DayFollow, "late" | "kind">[]): string {
+/** `asked`: the new Pipeline's order (HomeDay.asked), which is not by days late. */
+export function followHead(xs: readonly Pick<DayFollow, "late" | "kind">[], asked = false): string {
   const n = xs.length;
-  const order = n < 2 ? "" : xs[0].kind === "replied" ? ", replies first" : xs.some((x) => x.late > 0) ? ", most overdue first" : "";
+  const order = n < 2 || asked ? "" : xs[0].kind === "replied" ? ", replies first" : xs.some((x) => x.late > 0) ? ", most overdue first" : "";
   return `${n0(n)} ${n === 1 ? "thing needs" : "things need"} you${order}.`;
 }
 /** "14 companies in play, worth $42K a month." Only what the member typed: some without a value reads "so far", none drops the money. */
