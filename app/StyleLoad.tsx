@@ -7,6 +7,11 @@
  * stylesheet goes into the head itself, in the order asked, and its code waits for it: the rest of the page carries on.
  */
 const WAIT_MS = 15_000;
+/** Those that couldn't be fetched. The build asks for each only once, so whoever asks again for the code they come with asks for them too. */
+const missed = new Set<string>();
+export const stylesMissed = () => missed.size > 0;
+/** Asks for them again; resolves when they are in, or failed again. */
+export const askMissedStyles = () => Promise.all([...missed].map((href) => loadStyle(href)));
 
 /** Adds the stylesheet once; resolves when it is in, or failed, or took too long (the page then draws without it, as before). */
 export function loadStyle(href: string, doc: Document = document): Promise<void> {
@@ -15,9 +20,18 @@ export function loadStyle(href: string, doc: Document = document): Promise<void>
     link.rel = "stylesheet";
     link.href = href;
     const late = setTimeout(done, WAIT_MS);
-    link.onload = link.onerror = () => {
+    const end = () => {
       clearTimeout(late);
       done();
+    };
+    link.onload = () => {
+      missed.delete(href);
+      end();
+    };
+    link.onerror = () => {
+      missed.add(href);
+      link.remove();
+      end();
     };
     doc.head.appendChild(link);
   });

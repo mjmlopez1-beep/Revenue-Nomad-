@@ -14,6 +14,7 @@ import { WayInPeople, wayInFrom } from "../../network/Network";
 import { useNetCompany } from "../../network/useNetwork";
 import { WarmthChip } from "../../network/parts";
 import dynamic from "next/dynamic";
+import onDemand from "../../onDemand";
 import { bestBuyer, buyerNoteMove, buyersOf, buyerWhat, findBuyer, knowSeatLine, moveSent, type BuyerOnFile } from "@/lib/moves";
 import { asAsk, markAsSent } from "../../pipelineStore";
 import { emailOnFile, firstOfName, openRole } from "./env";
@@ -22,7 +23,7 @@ import { AddPersonForm } from "./People";
 import { Reach } from "./Seats";
 
 // The note's sheet and its templates load the first time a note is drafted from the record.
-export const NoteSheet = dynamic(() => import("../../MoveNote").then((m) => m.NoteSheet), { ssr: false });
+export const NoteSheet = onDemand((loading) => dynamic(() => import("../../MoveNote").then((m) => m.NoteSheet), { ssr: false, loading }));
 
 
 /** [ux ws3] Someone held this seat (named, locked, or found with nobody named yet), so the record's "Your way in" lists it. Not an open role, not the member's own. */

@@ -21,6 +21,7 @@ import { Count, ListFailed } from "../loadState";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { onTargetsMode, setTargetsMode, targetsMode } from "./targetsMode";
 import dynamic from "next/dynamic";
+import onDemand from "../onDemand";
 import { openLookalikes, useApp } from "../shell/pages";
 import { CompaniesAsk } from "../CompaniesAsk";
 import { IcpSuggestCard } from "../IcpSuggest";
@@ -65,7 +66,7 @@ import { FactTap } from "./FactTap";
 import { factTappable } from "../company/sections/Facts";
 import { shown } from "../model";
 
-const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading: () => <Wait line="Loading the full table" shape="table" pills /> });
+const Workbench = onDemand((loading) => dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading }), { wait: () => <Wait line="Loading the full table" shape="table" pills what="The full table" /> });
 
 import { countedFn, hiringLine } from "@/lib/countRules";
 import { QF_WORDS, hasWayIn, idealTileWords, targetsScoped, targetsWords, type QF, type TabK, type Tile } from "./targetsModel";
