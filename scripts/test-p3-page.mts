@@ -50,19 +50,33 @@ await served(PORT, { RN_P3_TEMPLATES: "1" }, async ({ base, kept, log }) => {
     await p.locator(".tpl button", { hasText: "Back" }).first().click();
     await view("start");
 
+    await x.file("# Fractional CFO\nPrepared for Larkfield Energy\n## What we heard\nLarkfield Energy closes its books three weeks late.\n## The first 90 days\n- Read a year of bills and list what is late\n- Set up a ten week view of cash\n## Fees\nThe fee is £8,400 a month for 6 months.\n");
+    await view("check");
+    await shot("pounds");
+    const charge = await p.innerText("[data-tpl-charge]");
+    check("a price in pounds is shown in pounds, with one line that new ones ask for dollars", charge.includes("£8,400 a month") && !charge.includes("$") && (await p.innerText("[data-tpl-dollars]")).includes("will ask for your price"), charge);
+    await p.locator(".tpl button", { hasText: "Back" }).first().click();
+    await view("start");
+
     await x.pdf(won());
     await view("check");
     await shot("check");
     // A long list of open sections, on this height and on a small laptop's: nothing of it shows under the bar with "Looks right".
     const tall = p.viewportSize()!;
-    for (const height of w < 600 ? [tall.height] : [tall.height, 620]) {
-      await p.setViewportSize({ width: w, height });
+    for (const [wide, height] of w < 600 ? [[w, tall.height]] : [[w, tall.height], [w, 620], [900, 620]]) {
+      await p.setViewportSize({ width: wide, height });
+      if (wide !== w) await p.waitForTimeout(600);
       const under = await p.evaluate(async () => {
         const bar = document.querySelector<HTMLElement>(".tpl-foot")!;
         const out: string[] = [];
-        const end = document.documentElement.scrollHeight - innerHeight;
+        // The page's own column scrolls, not the window.
+        let box: Element | null = bar.parentElement;
+        while (box && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight + 1)) box = box.parentElement;
+        const on = box ?? document.documentElement;
+        const free = getComputedStyle(on).paddingBottom;
+        const end = on.scrollHeight - on.clientHeight;
         for (const y of [0, end / 3, end / 2, end - 40, end].map((n) => Math.max(0, Math.round(n)))) {
-          scrollTo({ top: y, behavior: "instant" });
+          on.scrollTo({ top: y, behavior: "instant" });
           await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
           const { top, bottom, left, right } = bar.getBoundingClientRect();
           for (let at = Math.max(0, top) + 2; at < innerHeight; at += 4)
@@ -71,12 +85,14 @@ await served(PORT, { RN_P3_TEMPLATES: "1" }, async ({ base, kept, log }) => {
               if (hit?.closest(".tpl-card")) out.push(`${y}: ${Math.round(at)} of ${innerHeight}, bar ${Math.round(top)} to ${Math.round(bottom)}`);
             }
         }
-        scrollTo({ top: 0, behavior: "instant" });
-        return { out: out.slice(0, 4), scrolls: end };
+        on.scrollTo({ top: 0, behavior: "instant" });
+        return { out: out.slice(0, 4), scrolls: end, free, on: on.className };
       });
-      check(`nothing of the sections shows under the bar, ${height} high`, under.out.length === 0 && (height > 700 || under.scrolls > 100), under);
+      check(`nothing of the sections shows under the bar, ${wide} by ${height}`, under.out.length === 0 && (height > 700 || under.scrolls > 100), under);
     }
+    if (tall.width >= 600) await shot("check-tablet");
     await p.setViewportSize(tall);
+    if (tall.width >= 600) await p.waitForTimeout(600);
     const own = await p.locator(".tpl-rows").innerText();
     check("their section titles, and the old client only as the reason beside a doubted line", own.includes("The first 90 days") && own.includes("How we work together") && !/Larkfield|Marcus/.test(own.replaceAll("May be about Larkfield Energy", "")), own);
     await p.click("[data-tpl-out]");
