@@ -122,16 +122,21 @@ async function rules() {
   const inv = (by, at, o = {}) => ({ id: `in_${by}_${at}`, by, to: "n:0", src: "one", at, self: true, path: "/join", ...o });
   const hanaBefore = "tok-hana-000001";
   await t.tableInternals.mutate((s) => {
-    s.grow = { cap: {}, pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {}, invites: [inv("mem_sal", "2026-12-24T10:00:00.000Z"), inv("mem_hana", "2026-12-24T10:00:00.000Z", { rec: "r:p1" }), inv("mem_ada", "2026-12-22T10:00:00.000Z"), inv("mem_gone", "2026-12-24T10:00:00.000Z")] };
+    s.grow = { cap: {}, pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {}, invites: [inv("mem_sal", "2026-12-24T10:00:00.000Z"), inv("mem_hana", "2026-12-24T10:00:00.000Z", { rec: "r:p1" }), inv("mem_ada", "2026-12-22T10:00:00.000Z"), inv("mem_gone", "2026-12-24T10:00:00.000Z"), inv("mem_nomail", "2026-12-24T10:00:00.000Z")] };
+    s.members.push({ ...s.members[0], id: "mem_nomail", name: "Nia Nomail", email: "", token: "tok-nia-0000001" });
   });
+  check("with email off nobody could sign in again, so nothing changes yet", (await si.renewSentLinks()) === null && (await t.memberForToken(fresh))?.id === "mem_sal" && !JSON.parse(onDisk()).grow.ownLink);
+  Object.assign(process.env, { RESEND_API_KEY: "re_made_up", RN_EMAIL_FROM: "Merlin <x@example.com>" });
   const waiting = await si.createSignIn("mem_sal", "signin");
   check("whoever sent one by hand from Warm paths gets a new link, once", (await si.renewSentLinks()) === 1 && !!JSON.parse(onDisk()).grow.ownLink);
   check("the link that left opens nothing, nor does one waiting in an inbox", (await t.memberForToken(fresh)) === null && (await si.redeemLink(waiting.token)) === null);
   check("an invite to someone on file, and one from before, change nothing", (await t.memberForToken(hanaBefore))?.id === "mem_hana" && (await t.memberForToken("tok-ada-0000001"))?.id === "mem_ada");
+  check("a member with no email on file keeps theirs: it is their only way in", (await t.memberForToken("tok-nia-0000001"))?.id === "mem_nomail");
   const again = await si.createSignIn("mem_sal", "signin");
   check("they sign in again by email", (await si.redeemLink(again.token))?.id === "mem_sal");
   await t.tableInternals.mutate((s) => void s.grow.invites.push(inv("mem_hana", new Date().toISOString())));
   check("an invite sent after that changes nothing", (await si.renewSentLinks()) === null && (await t.memberForToken(hanaBefore))?.id === "mem_hana");
+  for (const k of ["RESEND_API_KEY", "RN_EMAIL_FROM"]) delete process.env[k];
 
   console.log("\nThe email");
   const e = si.oneTimeEmail("Sal Starter", "https://post.example.com/?k=oABC", "042917", "signin");

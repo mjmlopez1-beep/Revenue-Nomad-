@@ -32,7 +32,7 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { claimsOn, once, tries } from "./db/claims";
 import { growOf } from "./growCore";
-import { escHtml, footerNote, mailButton, mailCode, mailH, mailLinkLine, mailP, mailShell, mailSmall, oneLine } from "./email";
+import { emailEnabled, escHtml, footerNote, mailButton, mailCode, mailH, mailLinkLine, mailP, mailShell, mailSmall, oneLine } from "./email";
 
 /** How long an emailed sign-in or join link and its code work (owner QA audit 2026-12-10, SEC-2: 15 minutes, once). */
 export const SIGNIN_TTL_MS = 15 * 60 * 1000;
@@ -292,20 +292,22 @@ const SENT_OWN_LINK_FROM = Date.parse("2026-12-23T03:00:00.000Z");
  * invite link belongs. Whoever got one could open the member's account, so every member who sent an invite themselves in
  * those days gets a new link: the old one opens nothing, and they sign in once more by email. An invite tells no page
  * apart, only that the member sent it by hand to someone with no record (Warm paths names nobody's record), so a few who
- * sent theirs from another page sign in once more too. Runs once, and once more if an older state is put back.
+ * sent theirs from another page sign in once more too. Nobody is locked out: with email off it waits, and a member with
+ * no address on file keeps their link and is counted. Runs once, and once more if an older state is put back.
  */
 export async function renewSentLinks(nowMs = Date.now()): Promise<number | null> {
-  if ((await loadState()).grow?.ownLink) return null;
+  if ((await loadState()).grow?.ownLink || !emailEnabled()) return null;
   return T.mutate((s, seed) => {
     const g = growOf(s);
     if (g.ownLink) return null;
     const who = new Set(g.invites.filter((x) => x.self && !x.rec && Date.parse(x.at) >= SENT_OWN_LINK_FROM).map((x) => x.by));
-    const known = [...who].filter((id) => !!memberById(seed, s, id));
-    for (const id of known) setToken(s, id, randomBytes(12).toString("base64url"));
+    const known = [...who].flatMap((id) => memberById(seed, s, id) ?? []);
+    const back = known.filter((m) => m.email?.includes("@"));
+    for (const m of back) setToken(s, m.id, randomBytes(12).toString("base64url"));
     g.ownLink = new Date(nowMs).toISOString();
-    // A count, never who.
-    console.log(`sign-in links: ${known.length} member${known.length === 1 ? "" : "s"} who sent an invite by hand got a new one`);
-    return known.length;
+    // Counts, never who.
+    console.log(`sign-in links: ${back.length} new for members who sent an invite by hand, ${known.length - back.length} kept (no email on file)`);
+    return back.length;
   });
 }
 
