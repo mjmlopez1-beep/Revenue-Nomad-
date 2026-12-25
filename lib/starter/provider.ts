@@ -68,6 +68,29 @@ export interface LookupOpts {
 const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : null);
 const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
 
+/** The most of one answer that is read. Real ones are a few thousand bytes; one that never ends must not fill the server's memory. */
+export const ANSWER_MAX = 1_000_000;
+/** An answer's JSON, read in pieces. null: it is not JSON, it broke off, or it is longer than ANSWER_MAX (the rest is never read). */
+async function answerOf(res: Response): Promise<unknown> {
+  const reader = res.body?.getReader();
+  if (!reader) return null;
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (let r = await reader.read(); !r.done; r = await reader.read()) {
+      size += r.value.length;
+      if (size > ANSWER_MAX) {
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      parts.push(r.value);
+    }
+    return JSON.parse(new TextDecoder().decode(Buffer.concat(parts)));
+  } catch {
+    return null;
+  }
+}
+
 /** The contact record in one capability result, however it is wrapped. */
 function contactOf(r: Record<string, unknown>): Record<string, unknown> | null {
   const d = obj(r.data);
@@ -105,7 +128,7 @@ export async function callCapability(alexandria: Record<string, unknown>, o: Loo
   } catch {
     return { ok: false, out: { s: "error", code: "network", credits: 0 } };
   }
-  const body = obj(ownKeys(await res.json().catch(() => null)));
+  const body = obj(ownKeys(await answerOf(res)));
   if (res.status === 402) return { ok: false, out: { s: "error", code: "key", credits: 0, spent: true } };
   if (res.status === 401 || res.status === 403) return { ok: false, out: { s: "error", code: "key", credits: 0 } };
   if (res.status === 429) return { ok: false, out: { s: "error", code: "rate", credits: 0 } };
@@ -182,7 +205,7 @@ export async function webSearch(query: string, o: LookupOpts & { searchUrl?: str
   } catch {
     return { s: "error", code: "network", credits: 0 };
   }
-  const body = obj(ownKeys(await res.json().catch(() => null)));
+  const body = obj(ownKeys(await answerOf(res)));
   if (res.status === 401 || res.status === 402 || res.status === 403) return { s: "error", code: "key", credits: 0 };
   if (res.status === 429) return { s: "error", code: "rate", credits: 0 };
   if (!res.ok || !body || body.success === false) return { s: "error", code: "provider", credits: 0 };
