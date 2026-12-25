@@ -118,7 +118,7 @@ import type {
 } from "./tableTypes";
 import { BEFORE_MAX, CLIENT_COUNTS, SIZE_NOT_ON_FILE, type ConfirmItem, type ConfirmQueue, type PlanView } from "./tableTypes";
 import type { DigestData, DigestHires, PostingCheckResult, ScanApplyResult, ScanCollectResult, ScanSourceResult } from "./scanTypes";
-import { companyHiring, countsAsDemand, handName, kindNow, OPP_KINDS, type OppClass, type OppKind, type PosterKind } from "./oppKind";
+import { companyHiring, countsAsDemand, handName, kindNow, OPP_KINDS, throughAnother, type OppClass, type OppKind, type PosterKind } from "./oppKind";
 import { followsHires, hireMonth, startMs } from "./hired";
 import { messageStats, reportedMessages, unreadCount, type MessagingState, type StoredConversation } from "./messageState";
 import { emptyConnector, type ConnectorState } from "./mcp/types";
@@ -6791,9 +6791,10 @@ function liveRole(e: EngNode, s: State, tracks: Tracks): boolean {
 function roleMarks(g: Graph, e: EngNode, s: State, tracks: Tracks, hidden: boolean): Pick<EngagementRec, "reportsTo" | "quiet" | "support"> {
   const said = tracks.get(e.id)?.said;
   const title = hidden ? null : live(e, s, "role");
+  const { kind } = oppOf(g, e, s, tracks);
   return {
-    ...(said?.reportsTo && !hidden ? { reportsTo: said.reportsTo } : {}),
-    ...(!liveRole(e, s, tracks) || !companyHiring(oppOf(g, e, s, tracks).kind) ? { quiet: true as const } : {}),
+    ...(said?.reportsTo && !hidden && !throughAnother(kind) ? { reportsTo: said.reportsTo } : {}),
+    ...(!liveRole(e, s, tracks) || !companyHiring(kind) ? { quiet: true as const } : {}),
     ...(title && roleLevel(title, live(e, s, "type")) === "support" ? { support: true as const } : {}),
   };
 }
@@ -18483,6 +18484,7 @@ async function savePostingsHere(outcomes: PostingOutcome[], nowIso?: string): Pr
     const now = nowIso ?? new Date().toISOString();
     const g = readGraph(seed, s);
     const hosts = hostsOnFile(seed, s);
+    const tracks = tracksOf(seed, s);
     let n = 0;
     for (const o of outcomes) {
       const r = s.scan.roles[o.key];
@@ -18495,7 +18497,7 @@ async function savePostingsHere(outcomes: PostingOutcome[], nowIso?: string): Pr
         continue;
       }
       r.readOk = true;
-      n += keepPosting(s, hosts, c, e, r, o.facts, o.url, now);
+      n += keepPosting(s, hosts, c, e, r, o.facts, o.url, now, throughAnother(oppOf(g, e, s, tracks).kind));
     }
     return n;
   }, { graph: true });
@@ -18503,9 +18505,9 @@ async function savePostingsHere(outcomes: PostingOutcome[], nowIso?: string): Pr
 /**
  * One posting's facts, put where they belong: the hours and the pay on the seat (over what the scan read from the board's
  * card, never over a member), and what it says of the company on the company, where nothing better is on file (keepFacts,
- * takeFact). A posting for somebody else says nothing about the company it is listed under.
+ * takeFact). A posting for somebody else (`through`: a recruiter's, a talent network's) says nothing about the company it is listed under.
  */
-function keepPosting(s: State, hosts: ReadonlyMap<string, string>, node: CompanyNode, e: EngNode, r: RoleTrack, f: PostingFacts, page: string, now: string): number {
+function keepPosting(s: State, hosts: ReadonlyMap<string, string>, node: CompanyNode, e: EngNode, r: RoleTrack, f: PostingFacts, page: string, now: string, through: boolean): number {
   let n = 0;
   r.said = {
     at: now,
@@ -18538,7 +18540,7 @@ function keepPosting(s: State, hosts: ReadonlyMap<string, string>, node: Company
     const fn = functionOf(f.department);
     if (fn && fn !== "Other") seat("function", fn);
   }
-  if (f.notTheirs) return n;
+  if (f.notTheirs || through) return n;
   const on = { page, at: now, from: "posting" as const };
   n += keepFacts(
     s,

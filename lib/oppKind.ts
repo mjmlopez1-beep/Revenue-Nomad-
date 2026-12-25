@@ -265,6 +265,8 @@ export const countsAsDemand = (kind: OppKind | null | undefined) => !kind || kin
  * the role lists, labeled "Through {poster}", and never adds to any company's hiring count or a count of companies.
  */
 export const companyHiring = (kind: OppKind | null | undefined) => !kind || kind === "direct";
+/** The company the listing is filed under is not the one the role is at: a recruiter's, a staffing firm's, a talent network's. What its text says of "the company" is somebody else's. */
+export const throughAnother = (kind: OppKind | null | undefined) => kind === "via" || kind === "firm" || kind === "network" || kind === "staffing" || kind === "marketplace";
 
 export function groupOf(kind: OppKind | null | undefined): OppGroup {
   if (countsAsDemand(kind)) return "demand";

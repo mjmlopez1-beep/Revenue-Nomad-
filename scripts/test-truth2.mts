@@ -55,6 +55,7 @@ const seed = {
     co("c_wool", "Tidewell", { industry: "IT Services", about: "Tidewell buys raw wool from forty hill farms and grades it by hand for carpet mills." }),
     co("c_supplier", "Seatbridge", { industry: "Media & Content", hq: "Miami, Florida", about: "A bench of retired sales executives who sit with family businesses for two quarters." }),
     co("c_unseen", "Evergate", { hq: "Seattle, Washington" }),
+    co("c_through", "Wrenfield Talent"),
     co("c_raised", "Stillgate", { hq: "Reno, Nevada" }),
     co("c_list", "Pinewell", { hq: "Portland, Oregon" }),
     co("c_quiet", "Ravenholt", { hq: "Omaha, Nebraska" }),
@@ -351,6 +352,8 @@ const sites: Record<string, Site> = {
     "/1": `<html><body><h1>Fractional VP Sales</h1><p>Larkfield Energy is a battery company headquartered in Austin, Texas. We are a team of 140 people. In 2024 we raised a $12M Series A.</p><p>You will report to our Co-Founder and CEO, Renee Oduya.</p><h3>Compensation</h3><p>$90 - $110 / hr</p><h3>Hours</h3><p>10-20 hours per week</p></body></html>`,
     "/2": `<html><body><h1>Fractional CMO</h1><p>Our client is seeking a fractional CMO. The company is headquartered in Reno, Nevada and has 900 employees.</p></body></html>`,
     "/3": `<html><body><h1>Fractional CFO</h1><p>Millbrook AI is a bookkeeping company headquartered in Tampa, Florida. We are a team of 30 people.</p><h3>Hours</h3><p>30 hours per week</p></body></html>`,
+    // A recruiter's listing that never says "our client": the place and the size are somebody else's all the same.
+    "/5": `<html><body><h1>Fractional CRO</h1><p>The company is headquartered in Reno, Nevada and has 900 employees.</p><p>You will report to the CEO.</p><h3>Compensation</h3><p>$200 / hr</p></body></html>`,
     "/4": `<html><body><h1>Warehouse associate</h1><p>$20 / hr</p></body></html>`,
   },
 };
@@ -488,6 +491,7 @@ const roles = [
   scanned(2, "Norwood Dental", "c_client", "Fractional CMO", "Marketing"),
   scanned(3, "Millbrook AI", "c_bare", "Fractional CFO", "Finance"),
   scanned(4, "Evergate", "c_unseen", "Fractional COO", "Operations"),
+  scanned(5, "Wrenfield Talent", "c_through", "Fractional CRO", "Sales", { kind: "via", poster: "staffing", kindWhy: "posted by a recruiter" }),
 ];
 const found = (r: typeof roles) => ({ roles: r, sources: [{ source: "Board", fetched: 20, matched: r.length }] }) as unknown as Parameters<typeof t.applyScan>[0];
 await t.applyScan(found(roles), iso(1));
@@ -496,7 +500,7 @@ const eng = (id: string, title: string) => info(id).engs.find((e) => (e.cells as
 const seatCell = (id: string, title: string, k: string) => (eng(id, title)?.cells as Record<string, { v?: string }> | undefined)?.[k]?.v ?? null;
 {
   const st = await loadState();
-  check("postings: the made-up scan opened four roles", ["c_post", "c_client", "c_bare", "c_unseen"].every((id) => info(id).engs.length > 0), Object.keys(st.scan.roles));
+  check("postings: the made-up scan opened five roles", ["c_post", "c_client", "c_bare", "c_unseen", "c_through"].every((id) => info(id).engs.length > 0), Object.keys(st.scan.roles));
   // A member who works there says the week is 12 hours.
   await T.mutate((s) => {
     const id = Object.values(s.scan.roles).find((r) => r.companyId === "c_bare")!.engagementId;
@@ -506,13 +510,13 @@ const seatCell = (id: string, title: string, k: string) => (eng(id, title)?.cell
 const { onePosting, readPostings, POSTINGS_NIGHT_MAX } = await import("../lib/facts/postings");
 {
   const got = await t.postingTargets(10);
-  eq("postings: each open one is due a read", got.map((x) => x.company).sort(), ["Evergate", "Larkfield Energy", "Millbrook AI", "Norwood Dental"]);
+  eq("postings: each open one is due a read", got.map((x) => x.company).sort(), ["Evergate", "Larkfield Energy", "Millbrook AI", "Norwood Dental", "Wrenfield Talent"]);
   eq("postings: a night reads no more than asked", (await t.postingTargets(2)).length, 2);
   check("postings: a night has a number", POSTINGS_NIGHT_MAX === 150, POSTINGS_NIGHT_MAX);
   const miss = await onePosting(got.find((x) => x.company === "Evergate")!, { fetch: fo, fetchPage });
   eq("postings: an address that is another job now says nothing", [miss.facts ?? null, miss.why], [null, "not this posting"]);
   const sum = await readPostings({ fetch: fo, fetchPage, delayMs: 0, now: () => NOW });
-  eq("postings: read, and counted", [sum.total, sum.read, sum.missed], [4, 3, 1]);
+  eq("postings: read, and counted", [sum.total, sum.read, sum.missed], [5, 4, 1]);
   await again();
   eq("postings: the pay with its unit and the week as a range", [seatCell("c_post", "Fractional VP Sales", "rate"), seatCell("c_post", "Fractional VP Sales", "hours")], ["$90–$110/hr", "10–20"]);
   eq("postings: whom the role reports to, a title and no name", eng("c_post", "Fractional VP Sales")?.reportsTo ?? null, "Co-Founder and CEO");
@@ -524,6 +528,16 @@ const { onePosting, readPostings, POSTINGS_NIGHT_MAX } = await import("../lib/fa
   check("postings: and that company is not the one that hires", eng("c_client", "Fractional CMO")?.kind === "via", eng("c_client", "Fractional CMO"));
   eq("postings: nobody's name comes from one", JSON.stringify((await loadState()).scan.roles).includes("Oduya"), false);
   eq("postings: none is read twice in a night", (await t.postingTargets(10)).length, 0);
+}
+
+{
+  const { readOf } = await import("../lib/read/theRead");
+  const { leaderStatus } = await import("../lib/read/leaderStatus");
+  const c = (id: string) => ({ ...info(id).c, people: info(id).people.map((x) => x.p), engagements: info(id).engs });
+  const need = (id: string, fn: string) => readOf({ c: c(id), name: null, fn, me: { proof: { cases: [], seats: [] } }, now: t0, routes: [] } as never);
+  eq("a recruiter's listing: its pay is the role's, its place, its size and its chief are nobody's here", [seatCell("c_through", "Fractional CRO", "rate"), cell("c_through", "hq"), cell("c_through", "employees"), eng("c_through", "Fractional CRO")?.reportsTo ?? null], ["$200/hr", null, null, null]);
+  eq("a role at somebody else is no need of this company's, its own is", [need("c_through", "Sales")?.roles.length, need("c_client", "Marketing")?.roles.length, need("c_post", "Sales")?.roles.length], [0, 0, 1]);
+  eq("  nor a leader's seat it wants to fill", [leaderStatus({ fn: "Sales", c: c("c_through") as never, now: t0 }).state, leaderStatus({ fn: "Sales", c: c("c_post") as never, now: t0 }).state], ["unchecked", "hiring"]);
 }
 
 /* ---------- 14. a site read over a posting, and a role the board no longer lists ---------- */

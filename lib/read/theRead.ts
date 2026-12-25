@@ -31,6 +31,7 @@ import { dayWords, fnWord, leadFnOf, leaderIn, leaderStatus, tenureWords, type C
 import { stageOf, strategy, type Hiring, type MatrixOut, type Stage } from "./matrix";
 import { sinceWords } from "../leaders/types";
 import { evergreenTitle, postingOld } from "../openings";
+import { throughAnother } from "../oppKind";
 import { seatCount } from "../evidence/seatCount";
 
 export interface RoleLine {
@@ -192,7 +193,8 @@ export function rolesOf(c: ReadIn["c"], fn: string | null, now = Date.now()): Ro
   };
   for (const e of c.engagements ?? []) {
     const open = e.opened ? !e.closed : !e.closed && (e.source === "Demand scan" || cellV(e.cells.status as { s: string; v?: string }) === "Open role");
-    if (!open || e.unseen || e.yours) continue;
+    // A role at somebody else (EngagementRec.quiet with its kind) is no need of this company's.
+    if (!open || e.unseen || e.yours || (e.quiet && throughAnother(e.kind))) continue;
     const f = cellV(e.cells.function as { s: string; v?: string });
     // A rate never rides along in a title: the member reads a role's rate where the plan opens it.
     const t0 = cellV(e.cells.role as { s: string; v?: string });
@@ -441,7 +443,7 @@ export function readOf(x: ReadIn): Read | null {
   } else {
     approach = { kind: "founder", name: top?.name ?? null, title: top?.title ?? null, personId: top?.id ?? null, warm: null };
     // Nobody named: the title the open role's own posting says it reports to, when it gives one.
-    const saysTo = top ? null : (x.c.engagements ?? []).find((e) => !!e.reportsTo && !e.closed)?.reportsTo ?? null;
+    const saysTo = top ? null : (x.c.engagements ?? []).find((e) => !!e.reportsTo && !e.closed && !throughAnother(e.kind))?.reportsTo ?? null;
     wl = saysTo
       ? { text: `Their ${saysTo} (name not on file)`, source: "From their job posting", confidence: "Likely" }
       : { text: top ? `${top.name}, ${top.title}` : "The founder or CEO (not on file yet)", source: top ? "From people on file" : "Nobody who decides is on file", confidence: top ? "Confirmed" : "Not known" };
