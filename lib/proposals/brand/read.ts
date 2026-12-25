@@ -81,6 +81,17 @@ async function fromSprite(file: string, id: string): Promise<Picture | null> {
   const s = cleanSvg(el, { styles: new Styles(sheetOf(css)), outside: (x) => at.get(x) ?? null });
   return s ? drawSvg(s) : null;
 }
+/** The file a picture service draws from ("/_next/image?url=%2Flogo.svg&w=384"), for a site that keeps readers out of the service. */
+function original(src: string): string | null {
+  const inner = /[?&](?:url|src|image)=([^&]+)/i.exec(src)?.[1];
+  if (!inner) return null;
+  try {
+    const to = new URL(decodeURIComponent(inner), src);
+    return /^https?:$/.test(to.protocol) ? to.href : null;
+  } catch {
+    return null;
+  }
+}
 async function drawLead(l: Lead, io: BrandIo): Promise<Picture | null> {
   if (l.svg) return drawSvg(l.svg);
   if (!l.src) return null;
@@ -89,7 +100,8 @@ async function drawLead(l: Lead, io: BrandIo): Promise<Picture | null> {
     return d ? drawAny(d.bytes, d.type) : null;
   }
   const [file, id] = l.src.split("#");
-  const f = await io.image(file);
+  const plain = original(file);
+  const f = (await io.image(file)) ?? (plain ? await io.image(plain) : null);
   if (!f) return null;
   if (id && f.type === "image/svg+xml") {
     const one = await fromSprite(Buffer.from(f.bytes).toString("utf8"), id);
