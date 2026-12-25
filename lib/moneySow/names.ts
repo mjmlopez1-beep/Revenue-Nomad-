@@ -29,6 +29,26 @@ const MID = "(?:of|the|and|for|de|la|du|von|van|&|at|\\+)";
 const LEGAL = "(?:inc(?:orporated)?|l\\.?l\\.?c|l\\.?l\\.?p|ltd|limited|corp(?:oration)?|co|company|plc|pllc|p\\.?c|gmbh|b\\.?v|pty|s\\.?a|ag|lp)";
 /** The same as it is written after a name, where capitals matter. */
 const ENDING = "(?:Inc(?:orporated)?|L\\.?L\\.?C|L\\.?L\\.?P|LTD|Ltd|Limited|INC|Corp(?:oration)?|CORP|Co|Company|PLC|Plc|plc|PLLC|P\\.?C|LP|GmbH|Pty)";
+/** Every match of `re` that has one of the words of `cue` in it or just past it. A name can start at any letter, so `re` only looks near those words: a long file stays fast. */
+function* near(text: string, cue: RegExp, re: RegExp): Generator<RegExpExecArray> {
+  let done = 0;
+  const spans: [number, number][] = [];
+  for (const m of text.matchAll(cue)) {
+    const [a, b] = [Math.max(0, m.index - 400), Math.min(text.length, m.index + 300)];
+    const last = spans[spans.length - 1];
+    if (last && a <= last[1]) last[1] = b;
+    else spans.push([a, b]);
+  }
+  for (const [a, b] of spans) {
+    const part = text.slice(0, b);
+    re.lastIndex = Math.max(a, done);
+    for (let m = re.exec(part); m; m = re.exec(part)) {
+      done = m.index + m[0].length;
+      yield m;
+      if (!m[0]) re.lastIndex++;
+    }
+  }
+}
 const NAME = `${CAP}(?:[ ]+(?:${MID}[ ]+)*${CAP}|[ ]*,[ ]*(?=${LEGAL}\\b)${LEGAL}\\.?){0,7}`;
 const TITLE = /\b(?:ceo|cfo|coo|cto|cro|cmo|cpo|cio|ciso|chro|chief|founder|president|partner|principal|owner|director|manager|administrator|officer|head of|vp|vice president|chair|treasurer|counsel|lead|mr|mrs|ms|dr)\b/i;
 const FIRM =
@@ -324,7 +344,7 @@ export function clientIn(f: FileText, own: Own): Client {
   // "Norwood Dental, LLC engages Vera Tran", "Company: Norwood Dental, Inc." over "Contractor: Vera Tran".
   const mineOf = [...own.people, ...own.firms].map((x) => x.trim()).filter((x) => x.length > 3).map(plain).join("|");
   if (mineOf) {
-    for (const m of f.text.matchAll(new RegExp(`(${NAME})(?:,?[ ]+${ENDING}\\.?)?,?\\s*(?:\\([^)]{0,40}\\)\\s*)?(?:hereby\\s+)?(?:engages|hires|retains|appoints)\\s+(?:the services of\\s+)?(?:${mineOf})`, "gu"))) if (!nobody(m[1]) && !mine(m[1], own) && !blockAt(f, m.index)?.order && !/^(?:The|This|Client|Company|Customer)\b/.test(m[1])) one(bare(m[1]), m.index);
+    for (const m of near(f.text, /\b(?:engages|hires|retains|appoints)\b/g, new RegExp(`(${NAME})(?:,?[ ]+${ENDING}\\.?)?,?\\s*(?:\\([^)]{0,40}\\)\\s*)?(?:hereby\\s+)?(?:engages|hires|retains|appoints)\\s+(?:the services of\\s+)?(?:${mineOf})`, "gu"))) if (!nobody(m[1]) && !mine(m[1], own) && !blockAt(f, m.index)?.order && !/^(?:The|This|Client|Company|Customer)\b/.test(m[1])) one(bare(m[1]), m.index);
     if (new RegExp(`(?:^|\\n)\\W*(?:contractor|consultant|advis[eo]r|provider)(?: name)?\\s*[:|]\\s*(?:${mineOf})`, "i").test(f.text))
       for (const m of f.text.matchAll(new RegExp(`(?:^|\\n)[ ]*(?:Company|COMPANY)(?: name)?[ ]*[:|][ ]*(${NAME})(?=[ ]*(?:,?[ ]*${ENDING}\\.?)?[ ]*(?:\\n|$))`, "gu"))) if (!nobody(m[1]) && !mine(m[1], own)) one(bare(m[1]), m.index + m[0].length - m[1].length);
   }
@@ -337,7 +357,7 @@ export function clientIn(f: FileText, own: Own): Client {
     one(bare(t), f.text.indexOf(t, l.at));
   });
   // "Harborline Data, a wholly owned subsidiary of Pinecrest Labs": two companies, and which of them pays is not for a rule to say.
-  for (const m of f.text.matchAll(new RegExp(`(${NAME})(?:,?\\s+${ENDING}\\.?)?,?\\s+(?:which\\s+)?(?:is\\s+)?(?:an?\\s+|the\\s+)?(?:[a-z-]+\\s+){0,2}(?:affiliate|subsidiary|division|parent(?:\\s+company)?)\\s+of\\s+(${NAME})`, "gu"))) {
+  for (const m of near(f.text, /\b(?:affiliate|subsidiary|division|parent)\b/g, new RegExp(`(${NAME})(?:,?\\s+${ENDING}\\.?)?,?\\s+(?:which\\s+)?(?:is\\s+)?(?:an?\\s+|the\\s+)?(?:[a-z-]+\\s+){0,2}(?:affiliate|subsidiary|division|parent(?:\\s+company)?)\\s+of\\s+(${NAME})`, "gu"))) {
     // "Between Vera Tran and Norwood Dental" is one run of capitals: the company is the end of it.
     const lead = m[1].match(/^.*\b(?:between|and|with|for)\s+/i)?.[0] ?? "";
     const child = m[1].slice(lead.length);
@@ -429,7 +449,7 @@ export function clientIn(f: FileText, own: Own): Client {
     for (const l of [...heads, ...foot]) put(sure, l.t, f.text.indexOf(l.t, l.at));
   }
   // "I will act as Norwood Dental's fractional CFO", "I'll join Kestrel Bio as your head of people": who the member works for.
-  for (const m of f.text.matchAll(new RegExp(`(?<=^|[.;,:\\n]\\s*)(?:[^.;\\n]{0,60}\\s)?(?:I|we)\\s*(?:'ll|\\s+will|\\s+shall|'d|\\s+would)\\s+(?:(?:act|serve|work|start)\\s+as|join|work (?:with|for))\\s+(?:the\\s+)?(${NAME})(?='s\\s|\\s+(?:as|from|for|on|starting|beginning)\\b|\\s*[.,])`, "gu"))) {
+  for (const m of near(f.text, /\b(?:as|join|work)\b/g, new RegExp(`(?<=^|[.;,:\\n]\\s*)(?:[^.;\\n]{0,60}\\s)?(?:I|we)\\s*(?:'ll|\\s+will|\\s+shall|'d|\\s+would)\\s+(?:(?:act|serve|work|start)\\s+as|join|work (?:with|for))\\s+(?:the\\s+)?(${NAME})(?='s\\s|\\s+(?:as|from|for|on|starting|beginning)\\b|\\s*[.,])`, "gu"))) {
     const at = m.index + m[0].length - m[1].length;
     const b = blockAt(f, at);
     if (!b || b.order || TITLE.test(m[1].replace(/'s\b[^]*$/, "")) || /\bif\b/i.test(m[0])) continue;
@@ -447,7 +467,7 @@ export function clientIn(f: FileText, own: Own): Client {
     if (pair && mine(pair[1], own) !== mine(pair[2], own)) put(maybe, mine(pair[1], own) ? pair[2] : pair[1], b.at + (mine(pair[1], own) ? pair[0].length - pair[2].length : 0));
   }
   // "Birchwell Software and Vera Tran signed an agreement on April 6, 2026".
-  for (const m of f.text.matchAll(new RegExp(`(?<=^|[.\\n]\\s*)(${NAME})\\s+and\\s+(${NAME})\\s+(?:have\\s+)?(?:signed|entered|agree[ds]?|made|extend(?:ed|s)?|renew(?:ed|s)?|amend(?:ed|s)?|continue[ds]?)\\b`, "gu"))) {
+  for (const m of near(f.text, /\b(?:signed|entered|agree[ds]?|made|extend(?:ed|s)?|renew(?:ed|s)?|amend(?:ed|s)?|continue[ds]?)\b/g, new RegExp(`(?<=^|[.\\n]\\s*)(${NAME})\\s+and\\s+(${NAME})\\s+(?:have\\s+)?(?:signed|entered|agree[ds]?|made|extend(?:ed|s)?|renew(?:ed|s)?|amend(?:ed|s)?|continue[ds]?)\\b`, "gu"))) {
     const [a, b] = [mine(m[1], own), mine(m[2], own)];
     if (a !== b && !blockAt(f, m.index)?.order) put(maybe, a ? m[2] : m[1], m.index + (a ? m[0].indexOf(m[2]) : 0));
   }
@@ -456,7 +476,7 @@ export function clientIn(f: FileText, own: Own): Client {
   // "The Client is Dunmere Freight Company".
   for (const m of f.text.matchAll(new RegExp(`\\b(?:[Cc]lient|[Cc]ustomer)(?:\\s+name)?\\s+is\\s+(?:the\\s+)?(${NAME})`, "gu"))) if (!blockAt(f, m.index)?.order && f.text.slice(sentenceAt(f, m.index).at, m.index).trim().length < 8) put(sure, m[1], m.index + m[0].length - m[1].length);
   // "Juniper Field will pay $225 per hour".
-  for (const m of f.text.matchAll(new RegExp(`(?<=^|[.\\n]\\s*)(${NAME})\\s+(?:(?:will|shall|agrees to)\\s+pay|pays)\\s+(?:[$€£]|(?:(?:the\\s+)?(?:consultant|contractor|advisor)|me|us)\\b)`, "gu"))) if (!blockAt(f, m.index)?.order) put(maybe, m[1], m.index);
+  for (const m of near(f.text, /\bpays?\b/g, new RegExp(`(?<=^|[.\\n]\\s*)(${NAME})\\s+(?:(?:will|shall|agrees to)\\s+pay|pays)\\s+(?:[$€£]|(?:(?:the\\s+)?(?:consultant|contractor|advisor)|me|us)\\b)`, "gu"))) if (!blockAt(f, m.index)?.order) put(maybe, m[1], m.index);
   // "Interim COO for Dunmere Freight", over a file that goes on to speak of Dunmere Freight. Said once, it is only offered.
   for (const b of f.blocks.slice(0, 4)) {
     const t = f.text.slice(b.at, b.end);
