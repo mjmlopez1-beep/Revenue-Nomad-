@@ -12,7 +12,7 @@
  * What never goes out: an address robots.txt closes (the caller asked that first), the page of one person or an address that
  * names one, anything about a person. The address alone is sent.
  *
- * What it may cost: PAID_PAGES_NIGHT pages a run, PAID_PAGES_COMPANY a company, only while the month's budget allows paid work
+ * What it may cost: PAID_NIGHT_MAX pages a run, PAID_COMPANY_MAX a company, only while the month's budget allows paid work
  * of the lowest priority (lib/worker/runs.ts paidOk). Every page is counted on the run (lib/worker/meter.ts notePaid). It
  * stops for the run when the key's credits are used up, the key is refused, or the service asks it three times to slow down.
  */
@@ -23,9 +23,9 @@ import { usdOfCredits } from "../worker/spend";
 import { onePersonsPage } from "../leaders/wide";
 
 /** Pages bought in one run, at most: at 1 credit a page and the price in lib/worker/spend.ts, 20 cents a night. */
-export const PAID_PAGES_NIGHT = 200;
+export const PAID_NIGHT_MAX = 200;
 /** Pages bought for one company in one run, at most: its home page, its team page and one more. */
-export const PAID_PAGES_COMPANY = 3;
+export const PAID_COMPANY_MAX = 3;
 const TIMEOUT_MS = 60_000;
 /** A page larger than this is cut there, as Merlin's own fetcher does (lib/leaders/types.ts LEADERS_MAX_BYTES). */
 const MAX_CHARS = 3_000_000;
@@ -70,7 +70,7 @@ export function paidReader(o: PaidOpts): PaidReader {
     } catch {
       return null;
     }
-    if (stopped || used.asked >= (o.most ?? PAID_PAGES_NIGHT) || !/^https?:$/.test(u.protocol) || u.username || u.password || onePersonsPage(url)) return null;
+    if (stopped || used.asked >= (o.most ?? PAID_NIGHT_MAX) || !/^https?:$/.test(u.protocol) || u.username || u.password || onePersonsPage(url)) return null;
     // Counted before the first wait, so four companies at a time never go over the night's number together.
     used.asked++;
     if (!(await o.allowed().catch(() => false))) {

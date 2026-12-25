@@ -170,7 +170,7 @@ import { viaWeb } from "./worker/remote";
 import { inWorker } from "./worker/role";
 import { ACTIVE_DAYS, CRYSTAL_DAYS, byTier, refreshDays, tiersOn, type Tier } from "./worker/tiers";
 import {
-  REFRESH_DAYS as LEADERS_REFRESH_DAYS, RETRY_DAYS as LEADERS_RETRY_DAYS, KNOWN_DAYS as LEADERS_KNOWN_DAYS, DAILY_BATCH as LEADERS_DAILY_BATCH, leadersReader, leadersEnabled, leadersProgress, fnKnow, memberRoles, reportsOf, teamReadAt, teamEvidence, pageKey, leaderDepartureOk, CONFIRM_MEMBERS, type TeamMiss,
+  REFRESH_DAYS as LEADERS_REFRESH_DAYS, RETRY_DAYS as LEADERS_RETRY_DAYS, KNOWN_DAYS as LEADERS_KNOWN_DAYS, DAILY_BATCH as LEADERS_DAILY_BATCH, leadersReader, WIDE_READER_VERSION, leadersEnabled, leadersProgress, fnKnow, memberRoles, reportsOf, teamReadAt, teamEvidence, pageKey, leaderDepartureOk, CONFIRM_MEMBERS, type TeamMiss,
   type CompanyLeads, type LeadLine, type LeaderReport, type LeadersOutcome, type LeadersRecord, type LeadersRunSummary, type LeadersTarget,
   LEADERS_SOURCE, LEADER_RELATIONSHIP, sitesTitle, REAL_PEOPLE_VERSION, type LeaderFn, type LeaderHow, type LeaderTop,
 } from "./leaders/types";
@@ -9517,7 +9517,6 @@ async function fullView(
         // A fractional service a firm named (not a leader's seat): fractional friendly, never a hire (isHire).
         ...(e.service ? { service: true } : {}),
         ...(track ? { opened: track.firstSeen.slice(0, 10), closed: track.closedAt ? track.closedAt.slice(0, 10) : null, ...roleTimes(track) } : {}),
-        ...(siteFactsOn() && isOpenRole(e, s, tracks) ? roleMarks(g, e, s, tracks, hidden) : {}),
         // What kind of opportunity a listing is (lib/oppKind.ts), only when it is not a direct client's: the group it shows in.
         ...(track || isOpenRole(e, s, tracks) ? oppView(oppOf(g, e, s, tracks), c.name) : {}),
       };
@@ -9538,6 +9537,8 @@ async function fullView(
     // Looked up by its exact name: named in this answer, as Unlock company would show it, and still locked in the tables.
     const foundNow = locked && !!found?.has(c.id);
     const hidden = locked && !foundNow;
+    // What its own posting and the last scan say of an open role (RN_SITE_FACTS=1), once it is known whether the company is open to the viewer.
+    if (siteFactsOn()) engs.forEach((e, n) => isOpenRole(e, s, tracks) && Object.assign(engRecs[n], roleMarks(g, e, s, tracks, hidden)));
     // An open role's posted hours are part of what its posting says: they show with the posting and
     // the posted rate (one purchase, or Unlock company at a hidden company), never before.
     engs.forEach((e, n) => {
@@ -18532,7 +18533,7 @@ function keepPosting(s: State, hosts: ReadonlyMap<string, string>, node: Company
     delete s.values[fkey(e.id, "hours")];
     delete s.verifications[fkey(e.id, "hours")];
   }
-  if (f.rate) seat("rate", cleanValue(fieldDef("engagement", "rate")!, f.rate).value);
+  if (f.rate) seat("rate", cleanValue(fieldDef("engagement", "rate")!, f.rate).value ?? null);
   if (f.department && !live(e, s, "function")) {
     const fn = functionOf(f.department);
     if (fn && fn !== "Other") seat("function", fn);
@@ -19656,16 +19657,20 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
           if (!functions[fn] && l.held) functions[fn] = l;
           else if (!functions[fn] && l.how === "team page" && !samePage(l) && nowMs - Date.parse(l.seenAt) <= LEADERS_KNOWN_DAYS * DAY_MS) functions[fn] = l;
         const found = Object.keys(functions).length > 0;
+        // The wider reader (RN_SITE_FACTS=1) reads more people on the very same page, and drops some an earlier one took: between
+        // the two, someone new or gone says nothing of the company. Only what one reader read twice is a change.
+        const by = prev?.by ?? 1;
+        const sameReader = by === leadersReader() || (!siteFactsOn() && by < WIDE_READER_VERSION);
         // A leader on file is gone: only when the last read and this one both read the site (a failure keeps what was on
         // file), the leader was read on a team page, and that same page was read again and showed people without them.
         // A page cut short or drawn by script shows nobody (lib/leaders/run.ts), so it never makes a leader "leave".
-        if (prev && leadersReadOk(prev) && o.team)
+        if (prev && sameReader && leadersReadOk(prev) && o.team)
           for (const [fn, l] of Object.entries(prev.functions))
             if (!functions[fn] && FUNCTIONS.includes(fn) && fn !== "Other" && l.how === "team page" && l.seenAt && l.seenAt < now && samePage(l))
               s.leaderDepartures.push({ companyId: o.companyId, fn, kind: l.kind, level: l.level, at: now, seenAt: l.seenAt });
         // People moves (RN_PEOPLE_MOVES=1, lib/people/moves.ts): a named leader the team page listed before and no longer
         // does, remembered so a move to another company can be matched by name and prior company. Names already on file only.
-        if (prev && leadersReadOk(prev) && o.team && peopleMovesEnabled()) {
+        if (prev && sameReader && leadersReadOk(prev) && o.team && peopleMovesEnabled()) {
           const before = [...Object.values(prev.functions).filter((l) => l.how === "team page" && samePage(l)), ...(prev.top ? [prev.top] : [])];
           const after = [...Object.values(functions), ...(o.top ? [o.top] : [])];
           if (before.some((l) => l.name)) s.peopleSeen = noteLeftPage(s.peopleSeen ?? [], o.companyId, before, after, now);
@@ -19678,7 +19683,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
           s.leaderArrivals = (s.leaderArrivals ?? []).filter((x) => nowMs - Date.parse(x.at) < 730 * DAY_MS);
           // A new CEO: the top leader by rank 0 on both reads, by a different name. Function Executive, never a name kept here.
           const topName = (t: LeaderTop | undefined) => (t && t.rank === 0 && t.name ? t.name.toLowerCase().replace(/[^a-z]+/g, " ").trim() : "");
-          if (topName(prev.top) && topName(o.top) && topName(prev.top) !== topName(o.top))
+          if (sameReader && topName(prev.top) && topName(o.top) && topName(prev.top) !== topName(o.top))
             s.leaderArrivals.push({ companyId: o.companyId, fn: "Executive", kind: o.top!.kind, level: "C-level", at: now });
           const olderRead = (prev.by ?? 1) < REAL_PEOPLE_VERSION;
           for (const [fn, l] of Object.entries(o.functions)) {
@@ -19687,6 +19692,8 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
             const since = /^\d{4}(-\d{2})?$/.test(l.since ?? "") ? l.since! : undefined;
             const sinceMs = since ? Date.UTC(Number(since.slice(0, 4)), since.length > 4 ? Number(since.slice(5, 7)) - 1 : 11, 1) : NaN;
             if (Number.isFinite(sinceMs) && nowMs - sinceMs > 365 * DAY_MS) continue;
+            // Read by another reader last time: new only when the page itself says since when.
+            if (!sameReader && !Number.isFinite(sinceMs)) continue;
             s.leaderArrivals.push({ companyId: o.companyId, fn, kind: l.kind, level: l.level, ...(since ? { since } : {}), at: now });
           }
         }

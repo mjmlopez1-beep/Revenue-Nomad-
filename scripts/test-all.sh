@@ -424,6 +424,8 @@ run leader-honest env HONEST_PORT="$PORT" npx tsx scripts/test-leader-honest.mts
 # Only people are people who decide (live audit, Dec 2026): made-up pages in many shapes (a homepage, product, pricing, customer or blog page makes nobody; a team page gives each person with their own one title), records an older reader left moved aside and never deleted, who decides on a fractional hire, a title naming another company, "their first" role, another company's job boards, "(opens in new tab)" in a name, find_clients led by the ideal client. Made-up data, no network.
 run not-people npx tsx scripts/test-not-people.mts
 run truth npx tsx scripts/test-truth.mts
+# What a company's own pages and its postings already say (RN_SITE_FACTS=1, off by default): where it is, how big, since when, what it raised, who leads there, a posting's pay and week, each with a look-alike that must not be taken; kept behind a member's own words, shown where such facts show, the line of companies to read, a whole night against made-up sites (huge, endless, looping pages), the paid page reader (off) and everything as before with the switch off.
+run truth2 env PORT="$PORT" npx tsx scripts/test-truth2.mts
 # Who decides when it is the COO: up to 200 people for every function, above that or with no size RevOps and Operations only,
 # the same on every page, path, tool and email (lib/decidesTitle.ts cooDecides).
 run coo npx tsx scripts/test-coo.mts

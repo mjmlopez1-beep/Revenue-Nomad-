@@ -107,7 +107,7 @@ export interface LeaderMore extends LeaderFn {
   fn?: string;
 }
 /** The most of them kept per company, the most senior first. */
-export const LEADERS_MORE_MOST = 8;
+export const LEADERS_MORE_MAX = 8;
 /** The company's top leader: its CEO, else its president, else a founder (`rank` 0, 1, 2). Kept only with a name. */
 export interface LeaderTop extends LeaderFn {
   name: string;
@@ -149,7 +149,7 @@ export interface LeadersRecord {
   teamAt?: string;
   /** The top leader (CEO, president or founder), with their name. */
   top?: LeaderTop;
-  /** Others the pages list with a leader's title (LEADERS_MORE_MOST of them). */
+  /** Others the pages list with a leader's title (LEADERS_MORE_MAX of them). */
   more?: LeaderMore[];
   /** The last read found people whose names were let go only because nobody knew the company to be in the United States: read again once that is known. */
   nameless?: true;

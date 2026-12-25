@@ -20,7 +20,7 @@
 import { sameName } from "../personName";
 import type { Candidate } from "./extract";
 import { ALSO_FN, levelRank, TOP_FN } from "./extract";
-import { LEADERS_MORE_MOST, type LeaderFn, type LeaderMore, type LeaderTop } from "./types";
+import { LEADERS_MORE_MAX, type LeaderFn, type LeaderMore, type LeaderTop } from "./types";
 
 const when = (c: { date?: string; since?: string }) => c.date ?? c.since ?? "";
 /** Two leaders who are not the same person: both named, and the names differ. */
@@ -87,7 +87,7 @@ export function pickTop(cands: Candidate[], seenAt: string): LeaderTop | undefin
 }
 
 /**
- * The others a company's own page lists with a leader's title (LEADERS_MORE_MOST of them): everyone named on a card who is
+ * The others a company's own page lists with a leader's title (LEADERS_MORE_MAX of them): everyone named on a card who is
  * neither a function's leader nor the top leader, founders first, then the most senior, then as the page lists them. One
  * line per person. A card that may be a customer's (Candidate.loose) gives nobody here.
  */
@@ -111,7 +111,7 @@ export function pickMore(cands: Candidate[], functions: Record<string, LeaderFn>
     seen.push(l);
     rank.set(l, isTop ? -1 : levelRank(c.level));
   }
-  return seen.map((l, i) => ({ l, i })).sort((a, b) => rank.get(a.l)! - rank.get(b.l)! || a.i - b.i).slice(0, LEADERS_MORE_MOST).map((x) => x.l);
+  return seen.map((l, i) => ({ l, i })).sort((a, b) => rank.get(a.l)! - rank.get(b.l)! || a.i - b.i).slice(0, LEADERS_MORE_MAX).map((x) => x.l);
 }
 
 /** A new read of a company over the one on file. */

@@ -7,7 +7,7 @@
  * Pure, no network; every pattern is bounded and every sentence short.
  */
 import { typesOf, ownObjects, readPage, type ReadPage } from "./html";
-import { headquarters, ownOrg, pageSays, placesOn, QUOTED, SAID, sentencesOf, siteNames, subjectOf, type FactPage, type Names, type PagePlaces } from "./place";
+import { headquarters, ownOrg, pageSays, placesOn, QUOTED, saysWho, sentencesOf, siteNames, subjectOf, type FactPage, type Names, type PagePlaces } from "./place";
 import type { RaiseFact, SiteFacts, SizeFact } from "./types";
 
 export type Size = Omit<SizeFact, "page" | "at"> & { about?: true };
@@ -248,7 +248,7 @@ export function factsIn(page: ReadPage, { names, site, kind, now }: { names: Nam
     const raised = t.length < 120 ? MONEY_RAISED.exec(t) : null;
     if (raised && !NOT_RAISED.test(t)) raise(moneyOf(raised[1], raised[2], raised[4]), { total: true, ...(raised[3] || raised[5] || /^(?:over|more)/i.test(t) ? { plus: true as const } : {}) });
     if (t.length < 12) return;
-    const quoted = QUOTED.test(t) || seen.slice(i + 1, i + 4).some((x) => x.text.length < 90 && SAID.test(x.text) && !x.heading);
+    const quoted = QUOTED.test(t) || seen.slice(i + 1, i + 4).some((x) => !x.heading && saysWho(x.text));
     // A headline cut in two ("Acme raises $12 million" / "in a second seed round") is read as one.
     const text = l.heading && seen[i + 1]?.heading && t.length + next.length < 160 && !/[.!?]$/.test(t) && /^\p{Ll}/u.test(next) ? `${t} ${next}` : t;
     for (const s of sentencesOf(text)) sentence(s, quoted, t.length > 40 ? prev : `${prev} ${t}`);

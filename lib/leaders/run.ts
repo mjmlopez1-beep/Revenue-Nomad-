@@ -38,7 +38,7 @@ import { articleLike, contactLink, onePersonsPage } from "./wide";
 import { paidReaderOn, siteFactsOn } from "../facts/types";
 import { readPage } from "../facts/html";
 import { botWall, emptyPage, heavyPage, plainMarkup } from "../facts/guard";
-import { blockedPage, PAID_PAGES_COMPANY, paidReader, type PaidReader } from "../facts/paid";
+import { blockedPage, PAID_COMPANY_MAX, paidReader, type PaidReader } from "../facts/paid";
 import { readPostings } from "../facts/postings";
 import { factsIn, foldFacts, type ReadAt } from "../facts/page";
 import type { FactPage } from "../facts/place";
@@ -135,12 +135,13 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   let bought = 0;
   /** With the paid reader on, a page our own fetcher came back from with nothing, after robots.txt allowed it. */
   const buy = async (url: string): Promise<Page | null> => {
-    if (!o.paid || bought >= PAID_PAGES_COMPANY) return null;
+    if (!o.paid || bought >= PAID_COMPANY_MAX) return null;
     bought++;
     const got = await o.paid(url);
     return got && { ok: true, url: got.url, host: new URL(got.url).hostname, status: 200, html: got.html, truncated: false };
   };
-  const shut = (p: Page) => (p.ok ? !heavyPage(p.html) && (pageJunk(p.html) === "bot challenge" ? botWall(readPage(p.html)) : emptyPage(readPage(p.html))) : blockedPage(p.reason));
+  const shut = (p: Page) =>
+    p.ok ? !heavyPage(p.html) && (pageJunk(p.html) === "bot challenge" ? botWall(readPage(p.html)) : /<script\b/i.test(p.html) && emptyPage(readPage(p.html))) : blockedPage(p.reason);
   if (o.paid && own && shut(home)) home = (await buy(home.ok ? home.url : own.href)) ?? home;
   if (!home.ok) return { ...res, status: home.kind, why: home.reason, robots: home.reason === "robots.txt disallows" ? 1 : 0 };
   const site = registrable(home.host);

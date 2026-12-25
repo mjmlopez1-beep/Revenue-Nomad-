@@ -376,7 +376,19 @@ const NOT_US = /^(?:support|customers?|clients?|staff|employees?|agents?|teams?|
 /** A line that quotes someone: "we" in it is not the company. */
 export const QUOTED = /^[\s]*["“”«']|[“”]/;
 /** Under a quote stands who said it. */
-export const SAID = /\b(?:ceo|coo|cfo|cto|cmo|founder|owner|president|director|manager|head|vp|lead|partner)\b.{0,60}(?:,|\bat\b|@|\||[–—-])/i;
+const SAID = /\b(?:ceo|coo|cfo|cto|cmo|founder|owner|president|director|manager|head|vp|lead|partner)\b.{0,60}(?:,|\bat\b|@|\||[–—-])/i;
+/** First words of a sentence about the job, never of who said something ("You will report to our CEO, ...", "Partner with the founder, ..."), when a small letter follows. */
+const JOB_LINE = new Set(
+  ("you your we our the this these as it its they there if and or in to for with on report reports reporting work working works join joining leading manage managing help helping build building act acting " +
+    "serve serving support supporting drive driving develop create own oversee collaborate coordinate ensure provide define set establish").split(" "),
+);
+const JOB_VERB = /^(?:lead|partner|direct)\s+(?:with|the|our|a|an|and|all|on|to)\b/i;
+/** Whether a line says who said the words above it: "Vera Tran, VP Sales at Birchwell". */
+export function saysWho(line: string): boolean {
+  if (line.length >= 90 || !SAID.test(line) || JOB_VERB.test(line)) return false;
+  const m = /^(\p{L}+)\s+(\p{L})/u.exec(line);
+  return !(m && JOB_LINE.has(m[1].toLowerCase()) && m[2] !== m[2].toUpperCase());
+}
 
 export const sentencesOf = (text: string): string[] =>
   text
@@ -611,7 +623,7 @@ export function placesOn(page: ReadPage, company: Names, site: string, kind: Fac
       }
     }
     if (t.length < 12) continue;
-    const quoted = QUOTED.test(t) || seen.slice(i + 1, i + 4).some((l) => l.text.length < 90 && SAID.test(l.text) && !l.heading);
+    const quoted = QUOTED.test(t) || seen.slice(i + 1, i + 4).some((l) => !l.heading && saysWho(l.text));
     for (const s of sentencesOf(t)) {
       const x = placeSaid(s, company, quoted);
       if (x) out.said.push(x);
