@@ -42,8 +42,8 @@ import { connectAskWords, connectDraft, connectLimit, connectStage, connectSubje
 import { landingOn } from "./landing";
 import { connectAct, mayKnow } from "./connectAsk";
 import { blockedWith, hiddenMember, isTest, linksOf, madeUp, pairOk } from "./paths/links";
-import { warmLayersOf } from "./paths/layers";
-import { foundFor, foundReady } from "./paths";
+import { layersReady, warmLayersSteps } from "./paths/layers";
+import { foundFor, foundReady, foundSteps } from "./paths";
 import { tieToPeer } from "./paths/find";
 import { contactEvidence, tieCmp, tieView, type TieGrade } from "./paths/tieLabel";
 import type { Evidence } from "./paths/rank";
@@ -51,7 +51,7 @@ import type { CoLayer } from "./paths/layers";
 import { worldOf } from "./paths/world";
 import { STARTER_BY } from "./starter/types";
 import { inCalifornia, nameMayShow, type PersonPlace } from "./california";
-import { matchesQuery, mergePeople, rankCandidates, type Candidate, type Merged, type OwnMail, type Skip } from "./growCandidates";
+import { matchesQuery, mergeSteps, rankCandidates, type Candidate, type Merged, type OwnMail, type Skip } from "./growCandidates";
 import { linkedinGo, type LinkedInGo } from "./linkedinLink";
 import { memberOfRecord, memberSeen, minePeople, type KnownMember, type MemberSeen, type SourcesHave } from "./growMine";
 import {
@@ -425,6 +425,7 @@ async function targetOf(seed: Seed, s: State, me: Member, q: { who?: string | nu
   }
   if (q.cand) {
     // The map's "Invite Pat to make this path stronger": resolved here, the address never left the server.
+    await layersReady(seed, s, me, nowMs);
     const t = nudgeTargets(seed, s, me, nowMs).get(String(q.cand).slice(0, 40));
     return t ? { name: t.name, email: t.email, path: `/?ref=${inviteCode(me.id)}`, fn: null, seatCos: [] as string[] } : null;
   }
@@ -539,8 +540,11 @@ export async function candidatesOf(
   o: { granola?: boolean } = {},
 ): Promise<{ list: HeldCandidate[]; found: number; skipped: Record<Skip, number>; members: KnownMember[]; have: SourcesHave }> {
   const g = s.grow;
+  await T.prepare(seed, s);
   const mined = await minePeople(seed, s, me, nowMs, o);
-  const merged = mergePeople(mined.people, { firmDomains: mined.firmDomains, self: me.email, nowMs });
+  const merged = await runSliced(mergeSteps(mined.people, { firmDomains: mined.firmDomains, self: me.email, nowMs }), "merge");
+  const byKey = new Map<string, Merged>();
+  for (const m of merged) if (!byKey.has(m.key)) byKey.set(m.key, m);
   const off = new Set([...(g?.noMail ?? []), ...(s.claimPilot?.stopped ?? [])]);
   const noInvite = new Set(g?.noInvite ?? []);
   const invited = invitedTest(s, me, nowMs);
@@ -548,7 +552,7 @@ export async function candidatesOf(
   const r = rankCandidates(merged, {
     idOf: (key) => {
       const id = candId(me.id, key);
-      byId.set(id, merged.find((m) => m.key === key)!);
+      byId.set(id, byKey.get(key)!);
       return id;
     },
     // Any address of theirs that was invited, or asked not to be emailed, counts for the person.
@@ -567,7 +571,7 @@ export async function candidatesOf(
   });
   // A box only for someone an email can really go to: on Merlin's record with no address anywhere is asked for one.
   const { heldAmong } = await import("./peers");
-  const held = heldAmong(seed, s, me, new Set(kept.filter((c) => c.who && !c.email).map((c) => c.who!)), nowMs);
+  const held = await heldAmong(seed, s, me, new Set(kept.filter((c) => c.who && !c.email).map((c) => c.who!)), nowMs);
   const list = kept.map((c) => ({ ...c, reach: c.email || (c.who && held.has(c.who)) ? ("email" as const) : c.linkedin ? ("linkedin" as const) : ("none" as const) }));
   return { list, found, skipped: r.skipped, members: mined.members, have: mined.have };
 }
@@ -1353,10 +1357,13 @@ async function tellKnown(to: string, about: string, reason: string, base: string
  * REINVITE_DAYS, nobody this member ever invited), and never anyone at a company outside the US or in California,
  * nor a profile known to be in California. Keyed by an id that names them for this member alone; the address stays here.
  */
-function nudgeTargets(seed: Seed, s: State, me: Member, nowMs: number): Map<string, { email: string; name: string; co: string }> {
+const nudgeTargets = (seed: Seed, s: State, me: Member, nowMs: number): Nudged => runSync(nudgeSteps(seed, s, me, nowMs));
+type Nudged = Map<string, { email: string; name: string; co: string }>;
+function* nudgeSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Nudged> {
+  let at = 0;
   const out = new Map<string, { email: string; name: string; co: string }>();
-  const L = warmLayersOf(seed, s, me, nowMs);
-  const f = foundFor(seed, s, me, nowMs);
+  const L = yield* warmLayersSteps(seed, s, me, nowMs);
+  const f = yield* foundSteps(seed, s, me, nowMs, true);
   const w = worldOf(seed, s, nowMs);
   const g = T.graph(seed, s);
   const members = memberEmails(seed, s);
@@ -1368,6 +1375,7 @@ function nudgeTargets(seed: Seed, s: State, me: Member, nowMs: number): Map<stri
     const geo = T.geoOf(g.companies.get(co), s);
     if (geo.country !== "United States" || inCalifornia(geo.region)) continue;
     for (const key of x.keys) {
+      if ((++at & 31) === 0) yield;
       const c = f.contacts.get(key);
       const email = cleanEmail(c?.email);
       if (!c || !email || c.member || seen.has(email)) continue;
@@ -1395,6 +1403,7 @@ export interface MapView extends GrowMap {
 const mapFor = (seed: Seed, s: State, me: Member, nowMs: number): MapView => runSync(mapSteps(seed, s, me, nowMs));
 /** The same for a page: everyone else is served between its steps, and while it works out who the member knows (the slow part). */
 async function mapReady(seed: Seed, s: State, me: Member, nowMs: number): Promise<MapView> {
+  await T.prepare(seed, s);
   await foundReady(seed, s, me, nowMs, true);
   return runSliced(mapSteps(seed, s, me, nowMs), "map");
 }
@@ -1402,7 +1411,7 @@ function* mapSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<MapVi
   const idx = T.memberIndex(seed, s);
   const g = T.graph(seed, s);
   const tracks = T.tracksOf(seed, s);
-  const L = warmLayersOf(seed, s, me, nowMs);
+  const L = yield* warmLayersSteps(seed, s, me, nowMs);
   yield;
   const targets = new Set([...(s.pipeline?.[me.id]?.entries ?? []).filter((e) => e.stage !== "lost").map((e) => e.companyId), ...(s.follows?.[me.id] ?? [])]);
   // DATA-9: the member's ideal client orders the list (a locked company reads its free facts alone, as its row shows).
@@ -1463,7 +1472,7 @@ function* mapSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<MapVi
       ...(icp ? ((p) => ({ fit: fitOrder(p), sizeMiss: p.parts.employees === false }))(practiceFit(icp, hidden ? { industries: one(T.live(c, s, "industry")), employees: one(T.live(c, s, "employees")) } : T.fitFactsOf(c, s))) : {}),
     });
   }
-  const nudges: MapNudge[] = [...nudgeTargets(seed, s, me, nowMs)].map(([cid, t]) => ({ id: cid, first: t.name.split(" ")[0], co: T.pubId(t.co) }));
+  const nudges: MapNudge[] = [...(yield* nudgeSteps(seed, s, me, nowMs))].map(([cid, t]) => ({ id: cid, first: t.name.split(" ")[0], co: T.pubId(t.co) }));
   const own = new Set([...T.memberOwnCompanyIds(seed, s, me.id)].map((x) => T.pubId(x)));
   const map = buildMap(frs, cos, own, L.counts.held, nowMs, nudges);
   // The number the network strip shows opens Fractionals' Connected list (lib/peers.ts connectedOf): the same people, so nobody hidden or blocked is counted.
@@ -1799,7 +1808,7 @@ export async function mapBells(nowMs = Date.now()): Promise<number> {
   const views = new Map<string, MapView>();
   for (const id of [...who].slice(0, 400)) {
     const m = idx.byId.get(id);
-    if (m && !s.closures?.[id]) views.set(id, mapFor(seed, s, m, nowMs));
+    if (m && !s.closures?.[id]) views.set(id, await mapReady(seed, s, m, nowMs));
   }
   const strongOf = (v: MapView) => v.cos.filter((c) => c.layer === 2).map((c) => c.id);
   // Only the maps that moved since the last look are written: a write builds every member's table again.

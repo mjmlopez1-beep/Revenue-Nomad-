@@ -47,7 +47,7 @@ import { NearMemo } from "../nearMemo";
 import { seatNameFor } from "../seatName";
 import { dropPinned, factsOf, foundFor, foundReady, pathsOn, shownName, useFoundBlind, who, type Found } from "./index";
 import { worldOf } from "./world";
-import { useLayersBlind, warmLayersOf, type WarmLayers } from "./layers";
+import { layersReady, useLayersBlind, warmLayersOf, warmLayersSteps, type WarmLayers } from "./layers";
 import {
   EST, HOW_ESTIMATED, NO_TOUCH, askStrength, WAY_BANDS, betweenWords, compareLevels, compareRoutes, levelOfEvidence, routeLevel, estRaw, evidenceWords, fitLevel, freshOf, initialsOf, isHigh, linkStrength, bandOf, relBandOf, mapPoint, monthDay, oddsFallback, oddsIdx, placeAxis, roundEst, splitLine, spreadBox, strongestOf, wayBandOf, wayCoarse, companyScore, routeTypeOf,
   type Evidence, type OddsBand, type PathBand, type Split, type Zone,
@@ -1742,7 +1742,7 @@ function* warmBuild(seed: Seed, s: State, m: Member, nowMs: number): Steps<{ vie
   yield;
   stepAt("layers");
   // The one layered number, and its companies: each is a row here, so what is counted can be listed.
-  const layers = warmLayersOf(seed, s, m, nowMs);
+  const layers = yield* warmLayersSteps(seed, s, m, nowMs);
   yield;
   stepAt("cores");
   const cores = yield* coresSteps(cx, L, layers.cos.keys(), true);
@@ -2104,6 +2104,7 @@ export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowM
               : `Step ${at} done.`;
   });
   const w2 = (await who(token))!;
+  await foundReady(w2.seed, w2.s, w2.m, nowMs, true);
   return { view: wayInOf(w2.seed, w2.s, w2.m, id, nowMs), message };
 }
 
@@ -2116,6 +2117,7 @@ export async function wayIn(token: string | null, pub: unknown, nowMs = Date.now
   if (!w) return null;
   const id = internalOf(w.seed, w.s, pub);
   if (!id) return { none: true };
+  await foundReady(w.seed, w.s, w.m, nowMs, true);
   // A copy: the kept answer is shared (wayInOf), and the peers' count is this read's own.
   const v = { ...wayInOf(w.seed, w.s, w.m, id, nowMs) };
   // How many peers serve companies like this one (Refer it to a fractional's own picks): a count only.
@@ -2134,6 +2136,7 @@ export async function getInView(token: string | null, nowMs = Date.now()): Promi
   if (!pathsOn()) return { on: false };
   const w = await who(token);
   if (!w) return null;
+  await layersReady(w.seed, w.s, w.m, nowMs);
   // The one warm-paths number in layers (lib/paths/layers.ts), five numbers: the map's rows stay as they are.
   return { ...getInOf(w.seed, w.s, w.m, nowMs), layers: warmLayersOf(w.seed, w.s, w.m, nowMs).counts };
 }

@@ -471,6 +471,8 @@ export async function pipelineViewFor(token: string | null, nowMs = Date.now()):
   // The state after it, whoever moved the deal: a message's own look at the pipeline may have, while this one waited, and then
   // nothing is left to move here and the state read first still has the deal where it was.
   const [seed2, s2] = await Promise.all([loadSeed(), loadState()]);
+  // A save on the way makes a new state, and its records' graph is worked out in steps too.
+  await T.prepare(seed2, s2);
   return pipelineViewOf(seed2, s2, me, nowMs);
 }
 
@@ -488,6 +490,7 @@ export async function pipelineStagesFor(memberId: string, nowMs = Date.now()): P
   if (!later) await detectNow(me.id, nowMs);
   // The state after it, as in pipelineViewFor.
   const now = await loadState();
+  await T.prepare(seed, now);
   const g = T.graph(seed, now);
   return { entries: (now.pipeline?.[me.id]?.entries ?? []).filter((e) => g.companies.has(e.companyId)).map((e) => ({ company: T.pubId(e.companyId), stage: e.stage })), later };
 }

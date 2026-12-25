@@ -23,12 +23,14 @@
  * worked out by then is worked out after the answer has gone, and the answer says `partial`.
  */
 import { networkOn } from "../google/types";
-import { passesFresh } from "../radar/signals";
+import { passToken, passesFresh } from "../radar/signals";
 import { noOf, Room } from "../room";
 import { carriedAcross, committedVersion } from "../table";
 import { goingNow, undatedSeat } from "../seatNow";
 import { tableInternals as T, type Member, type Seed, type State } from "../table";
-import { foundFor, hasSources, wonKey } from "./index";
+import { foundFor, foundReady, foundSteps, hasSources, wonKey } from "./index";
+import { runSliced } from "../radar/steps";
+import { STEP_EVERY, runSync, type Steps } from "../stepping";
 import { linksOf, type Links } from "./links";
 import { NO_LAYERS, lockedMatchesHidden, type WarmLayer, type WarmLayerCounts } from "./types";
 
@@ -184,7 +186,9 @@ const dealsKey = (seed: Seed, s: State, m: Member): string => `${wonKey(s, m.id)
 const carryKey = (day: string) => `${day}:${lockedMatchesHidden() ? "h" : "s"}:${networkOn() ? "g" : "-"}`;
 
 /** The member's warm paths in layers, once per state and day (a partial answer is not kept). */
-export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): WarmLayers {
+export const warmLayersOf = (seed: Seed, s: State, m: Member, nowMs = Date.now()): WarmLayers => runSync(warmLayersSteps(seed, s, m, nowMs));
+/** warmLayersOf in steps, for a reader that gives the thread back between them. */
+export function* warmLayersSteps(seed: Seed, s: State, m: Member, nowMs = Date.now()): Steps<WarmLayers> {
   const hit = warmLayersKept(seed, s, m, nowMs);
   if (hit) return hit;
   let per = memo.get(s);
@@ -196,8 +200,11 @@ export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()
     per.set(mk, none);
     return none;
   }
-  const deadline = performance.now() + sightBudget();
-  const f = foundFor(seed, s, m, nowMs);
+  // Kept for the states after only when the passes it may read were this hour's, and the same, from start to end.
+  const token = passToken(s);
+  let step = 0;
+  const f = yield* foundSteps(seed, s, m, nowMs, true);
+  yield;
   const g = T.graph(seed, s);
   const own = T.memberOwnCompanyIds(seed, s, m.id);
   const links = linksOf(seed, s, m);
@@ -223,6 +230,7 @@ export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()
     const c = f.contacts.get(key);
     const link = c?.member && links.has(c.member) ? c.member : null;
     for (const t of list) {
+      if ((++step & STEP_EVERY) === 0) yield;
       if (t.degree !== 1) continue;
       const x = at(t.target);
       if (!x) continue;
@@ -235,6 +243,7 @@ export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()
   }
   // Layer 2 through the seats of fractionals the member is connected with: their own seats, never a name match.
   for (const [id, k] of links) {
+    if ((++step & 7) === 0) yield;
     for (const seat of T.memberSeatIds(g, s, id)) {
       const e = g.engagements.get(seat);
       if (!e) continue;
@@ -249,6 +258,9 @@ export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()
   }
   // Layer 3: where a connection who turned it on can reach someone (never through the member themself).
   const sightFrom = sightFromOf(s, links);
+  yield;
+  // The time a read may spend on it is counted here alone: what other pages take between the steps above is not.
+  const deadline = performance.now() + sightBudget();
   let partial = false;
   for (const id of sightFrom) {
     const sight = sightOf(seed, s, id, nowMs, deadline);
@@ -279,12 +291,19 @@ export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()
     per.set(mk, out);
     const ver = committedVersion(s);
     // Read from a Crystal Ball pass from before (lib/radar/signals.ts passesFresh): never carried on.
-    if (ver !== null && passesFresh(s)) layersCarry.set(carryKey(mk), { ver, seed: noOf(seed), at: nowMs, v: out, deals: dealsKey(seed, s, m) });
+    if (ver !== null && passesFresh(s) && passToken(s) === token) layersCarry.set(carryKey(mk), { ver, seed: noOf(seed), at: nowMs, v: out, deals: dealsKey(seed, s, m) });
   }
   return out;
 }
 
 /** The five counts, from a loaded seed and state. */
+/** warmLayersOf for an async caller, ready when it returns: the member's ways in and their layers worked out in steps, the thread given back between them. */
+export async function layersReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<void> {
+  if (warmLayersKept(seed, s, m, nowMs)) return;
+  await foundReady(seed, s, m, nowMs, true);
+  await runSliced(warmLayersSteps(seed, s, m, nowMs), "layers");
+}
+
 export const warmLayerCounts = (seed: Seed, s: State, m: Member, nowMs = Date.now()): WarmLayerCounts => warmLayersOf(seed, s, m, nowMs).counts;
 
 /** "New this week": opened within the last 7 days (and never in the future). */

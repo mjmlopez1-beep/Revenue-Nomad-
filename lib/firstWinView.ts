@@ -19,8 +19,8 @@
  */
 import { loadSeed, loadState, memberForToken, firstWinMark, isAdmin, tableInternals as T, type Member } from "./table";
 import { memberView, forgetView, type MemberView } from "./mcp/view";
-import { foundFor, pathsOn } from "./paths";
-import { warmLayersOf } from "./paths/layers";
+import { foundFor, foundReady, pathsOn } from "./paths";
+import { layersReady, warmLayersOf } from "./paths/layers";
 import { blockedWith } from "./paths/links";
 import { decidesByTitle, sizeOnFile } from "./decidesTitle";
 import { opportunity, seatState, oppFn, type OppWay, type Opportunity } from "./opportunity";
@@ -133,6 +133,9 @@ export async function firstWinInput(member: Member, nowMs = Date.now(), mv?: Mem
   >();
   let peersOn = false;
   if (pathsOn()) {
+    await T.prepare(seed, s);
+    await foundReady(seed, s, member, nowMs, true);
+    await layersReady(seed, s, member, nowMs);
     const found = foundFor(seed, s, member, nowMs);
     const gone = blockedWith(s, member.id);
     for (const c of found.contacts.values()) {

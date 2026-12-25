@@ -19,8 +19,7 @@ import { networkView } from "./google";
 import { loadSeed, loadState, memberByToken, moveState, pinFreeMove, tableInternals as T, viewPatch } from "./table";
 import { blockedWith } from "./paths/links";
 import { companyInternalOf, warmPathAt } from "./paths/ways";
-import { foundReady } from "./paths";
-import { noWarmPath, warmLayersKept } from "./paths/layers";
+import { layersReady, noWarmPath, warmLayersKept } from "./paths/layers";
 import { handBack } from "./radar/steps";
 import type { CompanyRec, Me } from "./tableTypes";
 import type { RadarRow, RadarView } from "./radar/types";
@@ -214,7 +213,7 @@ export async function warmFor(token: string | null, pubs: string[], nowMs: numbe
     if (noWarmPath(seed, s, m)) return new Set();
     if (!warmLayersKept(seed, s, m, nowMs)) {
       await handBack();
-      await foundReady(seed, s, m, nowMs);
+      await layersReady(seed, s, m, nowMs);
       await handBack();
     }
     return new Set([...warmPathAt(seed, s, m, ids, nowMs)].map((id) => T.pubId(id)));

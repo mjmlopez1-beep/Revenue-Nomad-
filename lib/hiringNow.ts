@@ -24,8 +24,8 @@ import { memberRecs, stateVersion, tableInternals as T, type MemberRecs } from "
 import type { CompanyRec, EngagementRec } from "./tableTypes";
 import { lastWrite } from "./readShare";
 import { pathsOn } from "./paths/place";
-import { foundFor } from "./paths";
-import { warmLayersOf } from "./paths/layers";
+import { foundFor, foundReady } from "./paths";
+import { layersReady, warmLayersOf } from "./paths/layers";
 import { roleDateWords, roleDay } from "./roleDates";
 import { packCompany } from "./viewWire";
 import {
@@ -254,6 +254,12 @@ async function keptFor(token: string, asMember: boolean): Promise<Kept | null> {
 
 /* ---------- warm paths, the member's own ---------- */
 
+/** What warmOf and a company's drawer read, worked out in steps first: the thread is given back between them. */
+async function warmFirst(R: Kept["R"], nowMs: number): Promise<void> {
+  if (!pathsOn()) return;
+  await foundReady(R.seed, R.s, R.member, nowMs, true);
+  await layersReady(R.seed, R.s, R.member, nowMs);
+}
 /** The member's warm paths by company (public id): the people Warm Paths counts there (lib/paths/layers.ts), never who. */
 function warmOf(k: Kept, nowMs: number): (pub: string) => number {
   if (k.warm) return k.warm;
@@ -345,10 +351,12 @@ export async function hiringPage(token: string | null, ask: HireAsk, from = 0, n
   const nowMs = opts.nowMs ?? Date.now();
   const k = await keptFor(token, !!opts.asMember);
   if (!k) return null;
+  if (!k.warm && ask.chips.includes("warm")) await warmFirst(k.R, nowMs);
   const s = sortedFor(k, ask, nowMs);
   const start = Math.max(0, Math.min(Math.floor(from) || 0, s.rows.length));
   const size = Math.max(0, Math.min(Math.floor(n), HIRE_ROWS_MAX));
   const page = s.rows.slice(start, start + size);
+  if (!k.warm && page.length) await warmFirst(k.R, nowMs);
   const warm = page.length ? warmOf(k, nowMs) : () => 0;
   return {
     key: askKey(ask),
@@ -439,6 +447,7 @@ export async function hiringCompany(token: string | null, pub: string, opts: { a
   let warmN = 0;
   const ways: HireWay[] = [];
   if (pathsOn()) {
+    await warmFirst(R, nowMs);
     const L = warmLayersOf(R.seed, R.s, R.member, nowMs);
     const f = foundFor(R.seed, R.s, R.member, nowMs);
     const x = L.cos.get(id);

@@ -25,7 +25,7 @@ import { ownTitle } from "../memberName";
 import { publicNameOk, seatNameFor } from "../seatName";
 import { looksFractional } from "../growCore";
 import { handBack, inTurn } from "../radar/steps";
-import { foundFor, knownTally, nowClause, ownEmailFor, ownSightings, who, type Found } from "./index";
+import { foundFor, foundReady, knownTally, nowClause, ownEmailFor, ownSightings, who, type Found } from "./index";
 import { hiddenMember, isTest, linksOf } from "./links";
 import { contactEvidence, tieView } from "./tieLabel";
 import { companyInternalOf, routesOf, warm2On, warmAll, warmReady, wayInOf, type AllCo, type AllWay, type Built } from "./ways";
@@ -888,6 +888,7 @@ export async function w2Found(token: string | null, nowMs = Date.now()): Promise
   if (!warm2On()) return { on: false };
   const w = await who(token);
   if (!w) return null;
+  await foundReady(w.seed, w.s, w.m, nowMs, true);
   const f = foundFor(w.seed, w.s, w.m, nowMs);
   const g = T.graph(w.seed, w.s);
   const list = waitingFor(w.s, w.m.id, nowMs).map((x): W2Found => {

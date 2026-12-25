@@ -7,7 +7,7 @@
  *   askAnswers(s, memberId, intros)    intro id -> when the one asked last wrote back on Merlin, since the ask
  */
 import { buildMove } from "../moves";
-import { pathsOn } from "../paths";
+import { foundReady, pathsOn } from "../paths";
 import { companyInternalOf, wayInOf } from "../paths/ways";
 import { pipelineViewFor } from "../pipelineActions";
 import type { IntroRec, PipelineRec, PipelineView } from "../pipeline";
@@ -60,9 +60,11 @@ export async function companyRecords(token: string | null, pubs: readonly string
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
   if (!m) return out;
+  await T.prepare(seed, s);
   const today = localDay(nowMs, realZone(o.tz) ?? zoneOf(s, m.id));
   const recs = new Map((patch.companies ?? []).map((c) => [c.id, c] as const));
   const answers = askAnswers(seed, s, m.id, pipe.intros);
+  if (pathsOn()) await foundReady(seed, s, m, nowMs, true);
   for (const id of ids) {
     const rec = recs.get(id) ?? null;
     const deal = dealAt(pipe, id);

@@ -10,6 +10,7 @@
 import { WEIGHTS, abroadByEmail, domainSignal, gradeOf, meetTitleSignal, titleSignals, type Grade, type Signal } from "./fractionalSignals";
 import { foldLetters, spelledName } from "./likelyName";
 import { profileSlugOf } from "./linkedinLink";
+import { STEP_EVERY, runSync, type Steps } from "./stepping";
 
 /** Where Merlin saw someone, in the member's own sources. */
 export type SourceKey = "linkedin" | "contacts" | "calendar" | "gmail" | "granola" | "claude" | "csv";
@@ -164,7 +165,11 @@ const MAYBE_MAX = 3;
  * no different address or profile link (a name alone never matches anyone on Merlin's record). Then grade
  * each: the strongest signal, the record's first. People with no signal at LIKELY or more are dropped here.
  */
-export function mergePeople(people: readonly SourcePerson[], o: { firmDomains?: ReadonlySet<string>; self?: string | null; nowMs: number }): Merged[] {
+export const mergePeople = (people: readonly SourcePerson[], o: MergeOpts): Merged[] => runSync(mergeSteps(people, o));
+interface MergeOpts { firmDomains?: ReadonlySet<string>; self?: string | null; nowMs: number }
+/** mergePeople in steps, for the server: a member's 40,000 rows are never merged in one piece. */
+export function* mergeSteps(people: readonly SourcePerson[], o: MergeOpts): Steps<Merged[]> {
+  let at = 0;
   const parent: number[] = people.map((_, i) => i);
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
   const join = (a: number, b: number) => void (parent[find(a)] = find(b));
@@ -176,12 +181,13 @@ export function mergePeople(people: readonly SourcePerson[], o: { firmDomains?: 
     else join(i, had);
   };
   const self = cleanMail(o.self);
-  people.forEach((p, i) => {
+  for (const [i, p] of people.entries()) {
+    if ((++at & STEP_EVERY) === 0) yield;
     keyed(p.record ? `r|${p.record.key}` : null, i);
     keyed(p.member ? `m|${p.member}` : null, i);
     keyed(cleanMail(p.email) ? `e|${cleanMail(p.email)}` : null, i);
     keyed(p.slug ? `u|${p.slug.toLowerCase()}` : null, i);
-  });
+  }
   // Then the same full name, only where the two hold no different address or profile link (two people, one name).
   const marks = new Map<number, { e: Set<string>; u: Set<string> }>();
   const markOf = (r: number) => {
@@ -189,23 +195,26 @@ export function mergePeople(people: readonly SourcePerson[], o: { firmDomains?: 
     if (!m) marks.set(r, (m = { e: new Set(), u: new Set() }));
     return m;
   };
-  people.forEach((p, i) => {
+  for (const [i, p] of people.entries()) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const m = markOf(find(i));
     const e = cleanMail(p.email);
     if (e) m.e.add(e);
     if (p.slug) m.u.add(p.slug.toLowerCase());
-  });
+  }
   const clash = (a: Set<string>, b: Set<string>) => a.size > 0 && b.size > 0 && ![...a].some((x) => b.has(x));
   const byName = new Map<string, number[]>();
-  people.forEach((p, i) => {
+  for (const [i, p] of people.entries()) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const k = fullNameKey(p.name);
-    if (!k) return;
+    if (!k) continue;
     const l = byName.get(k);
     if (l) l.push(i);
     else byName.set(k, [i]);
-  });
+  }
   for (const idx of byName.values()) {
     for (let a = 1; a < idx.length; a++) {
+      if ((++at & STEP_EVERY) === 0) yield;
       for (let b = 0; b < a; b++) {
         const ra = find(idx[a]);
         const rb = find(idx[b]);
@@ -225,16 +234,18 @@ export function mergePeople(people: readonly SourcePerson[], o: { firmDomains?: 
   // Then an address with no name beside it (a calendar guest, someone they email): "pat.lee@" or "patlee@" joins Pat Lee
   // when exactly one person in the member's sources has that full name. A name two people share, or a first name alone,
   // is asked, never joined (the rule of the member's own ties, lib/likelyName.ts).
-  const maybe = askNameless(people, find, join, self);
+  const maybe = yield* askNameless(people, find, join, self);
   const groups = new Map<number, SourcePerson[]>();
-  people.forEach((p, i) => {
+  for (const [i, p] of people.entries()) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const r = find(i);
     const l = groups.get(r);
     if (l) l.push(p);
     else groups.set(r, [p]);
-  });
+  }
   const out: Merged[] = [];
   for (const [root, g] of groups) {
+    if ((++at & 31) === 0) yield;
     const name = flat(g.map((p) => p.name).find((n) => flat(n).includes(" ") && !flat(n).includes("@")) ?? g.find((p) => p.name)?.name ?? "").slice(0, 80);
     if (!name || name.includes("@")) continue;
     // The address: the member's own sources first (contacts, Gmail, calendar, files), never their own.
@@ -336,42 +347,51 @@ function ownMails(g: readonly SourcePerson[], self: string | null): OwnMail[] {
  * Addresses with no full name beside them, against the people who have one. Joins in place (the caller's union), and
  * answers the addresses to ask about, by person, the most recent first.
  */
-function askNameless(people: readonly SourcePerson[], find: (i: number) => number, join: (a: number, b: number) => void, self: string | null): Map<number, string[]> {
+function* askNameless(people: readonly SourcePerson[], find: (i: number) => number, join: (a: number, b: number) => void, self: string | null): Steps<Map<number, string[]>> {
+  let at = 0;
   const byFull = new Map<string, Set<number>>();
   const byFirst = new Map<string, Set<number>>();
   const named = new Set<number>();
   /** Known to Merlin by their own address, link or record: never joined to anyone by the look of an address. */
   const known = new Set<number>();
   const put = (m: Map<string, Set<number>>, k: string, r: number) => void (m.get(k) ?? m.set(k, new Set()).get(k)!).add(r);
-  people.forEach((p, i) => {
+  for (const [i, p] of people.entries()) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const r = find(i);
     if (p.record || p.member) known.add(r);
     const n = firstLast(p.name);
-    if (!n) return;
+    if (!n) continue;
     named.add(r);
     put(byFull, `${n[0]} ${n[1]}`, r);
     put(byFull, `${n[0]}${n[1]}`, r);
     put(byFirst, n[0], r);
-  });
+  }
   const joins: [number, number][] = [];
   const asks: { r: number; e: string; last: string }[] = [];
   const seen = new Set<string>();
-  people.forEach((p, i) => {
+  for (const [i, p] of people.entries()) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const e = cleanMail(p.email);
     const r = find(i);
-    if (!e || e === self || named.has(r) || known.has(r) || seen.has(e)) return;
+    if (!e || e === self || named.has(r) || known.has(r) || seen.has(e)) continue;
     seen.add(e);
     const local = e.split("@")[0].replace(/\+.*$/, "");
     // The name beside it, when there is one word of it, has to be their first name too.
     const one = flat(p.name).includes("@") ? "" : foldLetters(flat(p.name).toLowerCase()).replace(/[^a-z]/g, "");
     const spelled = spelledName(`${local}@x`)?.toLowerCase() ?? (/^[a-z]{5,}$/.test(local) ? local : null);
     const full = [...((spelled && byFull.get(spelled)) || [])].filter((x) => !one || (byFirst.get(one)?.has(x) ?? false));
-    if (full.length === 1) return void joins.push([i, full[0]]);
+    if (full.length === 1) {
+      joins.push([i, full[0]]);
+      continue;
+    }
     const last = dayOf(p.last) ?? "";
-    if (full.length) return void full.forEach((x) => asks.push({ r: x, e, last }));
+    if (full.length) {
+      full.forEach((x) => asks.push({ r: x, e, last }));
+      continue;
+    }
     const first = /^[a-z]{2,}$/.test(local) ? byFirst.get(local) : undefined;
     if (first && first.size <= FIRST_ONLY_MAX) first.forEach((x) => asks.push({ r: x, e, last }));
-  });
+  }
   for (const [a, b] of joins) join(a, b);
   const out = new Map<number, string[]>();
   for (const x of asks.sort((a, b) => b.last.localeCompare(a.last))) {

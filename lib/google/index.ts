@@ -1602,6 +1602,7 @@ export async function myNetworkForClaude(member: Member, nowMs = Date.now(), mos
   // Who the member knows at each company comes from their ways in (lib/paths knowsBy), so the two can never disagree: a
   // company where nobody has a way in of their own is claimed only as their client, or one they set aside.
   const paths = await import("../paths");
+  if (paths.pathsOn()) await paths.foundReady(seed, s, member, nowMs, true);
   const by = paths.pathsOn() ? paths.knowsBy(seed, s, member, nowMs) : null;
   const here = (id: string) => (by?.get(id) ?? []).filter((x) => !x.untouched);
   const all = companiesOf(seed, s, n, nowMs, member);

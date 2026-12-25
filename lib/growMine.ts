@@ -16,8 +16,9 @@
  */
 import { fractionalInternals as F, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { contactsReady } from "./paths";
+import { STEP_EVERY, runSliced } from "./radar/steps";
 import { personOfContact } from "./paths/find";
-import { worldOf } from "./paths/world";
+import { worldOf, worldReady } from "./paths/world";
 import { slugOf } from "./paths/match";
 import { blockedWith, hiddenMember, isTest, linksOf, pairOk } from "./paths/links";
 import { threadOfConv } from "./peersCore";
@@ -211,6 +212,7 @@ export async function minePeople(
   o: { granola?: boolean } = {},
 ): Promise<{ people: SourcePerson[]; firmDomains: Set<string>; have: SourcesHave; members: KnownMember[] }> {
   const S = s as WithAll;
+  await worldReady(seed, s, nowMs);
   const w = worldOf(seed, s, nowMs);
   const g = T.graph(seed, s);
   const rec = recordIndex(seed, s, nowMs);
@@ -222,43 +224,49 @@ export async function minePeople(
 
   // 1. The member's LinkedIn connections file: every row, with or without an address.
   const paths = S.paths?.[me.id];
-  for (const r of paths?.linkedin?.rows ?? []) {
-    const name = `${r.f ?? ""} ${r.l ?? ""}`.trim();
-    const slug = slugOf(r.u ? (r.u.includes("/") ? r.u : `https://www.linkedin.com/in/${r.u}`) : null) ?? r.u ?? null;
-    add({ src: "linkedin", file: true, name, email: r.e ?? null, title: r.p ?? null, company: r.c ?? null, slug, last: r.d ?? null, away: !!slug && w.caSlugs.has(slug) });
-  }
-  for (const r of paths?.csv?.rows ?? []) add({ src: "csv", file: true, name: r.n, email: r.e ?? null, title: r.t ?? null, company: r.c ?? null });
-
-  // 2. Google (Contacts, Calendar, Gmail headers) and what their own Claude or ChatGPT saved, at companies on Merlin and at none.
+  // In steps, the thread given back between them: a member can bring 40,000 rows.
+  let at = 0;
   const net = networkOn() ? S.network?.[me.id] : undefined;
-  const notThem = new Set(sameSaidOf(s, me.id).filter((x) => !x.yes).flatMap((x) => x.keys));
-  if (net)
-    for (const k of ["con", "cal", "gm", "claude"] as const) {
-      const src = net[k];
-      if (!src) continue;
-      const one = (p: NetPerson & { domain?: string }, company: string | null) => {
-        const notRel = (net.notPeople ?? []).includes(String(p.email ?? p.key ?? "").toLowerCase());
-        if (notRel) return;
-        add({
-          src: GOOGLE_SRC[k],
-          ...(k === "con" && p.saved ? { saved: true as const } : {}),
-          name: p.name ?? null,
-          email: p.email ?? null,
-          title: p.title ?? null,
-          company: p.org ?? company,
-          meetings: p.meetings ?? 0,
-          emails: (p.sent ?? 0) + (p.received ?? 0) + (p.emails ?? 0),
-          last: p.last ?? null,
-          claude: k === "claude" && p.rel === "fractional",
-        });
-      };
-      for (const [cid, co] of Object.entries(src.companies ?? {})) for (const p of co.people ?? []) one(p, g.companies.get(cid)?.name ?? null);
-      for (const p of src.loose ?? []) one(p, null);
-      // Kept for their name alone (a seat holder's, met or written to once): the same person when the member knows them another way.
-      // Never one the member said isn't them ("Is this your contact?", lib/paths/same.ts).
-      for (const p of src.sameName ?? []) if (!notThem.has(`g:${p.key}`)) one(p, null);
+  function* ownRows(): Generator<void, void> {
+    for (const r of paths?.linkedin?.rows ?? []) {
+      if ((++at & STEP_EVERY) === 0) yield;
+      const name = `${r.f ?? ""} ${r.l ?? ""}`.trim();
+      const slug = slugOf(r.u ? (r.u.includes("/") ? r.u : `https://www.linkedin.com/in/${r.u}`) : null) ?? r.u ?? null;
+      add({ src: "linkedin", file: true, name, email: r.e ?? null, title: r.p ?? null, company: r.c ?? null, slug, last: r.d ?? null, away: !!slug && w.caSlugs.has(slug) });
     }
-  for (const p of net?.claude?.fractionals ?? []) add({ src: "claude", name: p.name, email: p.email ?? null, title: p.title ?? null, company: p.company ?? null, emails: p.emails ?? 0, last: p.last ?? null, claude: true });
+    for (const r of paths?.csv?.rows ?? []) if ((++at & STEP_EVERY) !== 0 || (yield, true)) add({ src: "csv", file: true, name: r.n, email: r.e ?? null, title: r.t ?? null, company: r.c ?? null });
+
+    // 2. Google (Contacts, Calendar, Gmail headers) and what their own Claude or ChatGPT saved, at companies on Merlin and at none.
+    const notThem = new Set(sameSaidOf(s, me.id).filter((x) => !x.yes).flatMap((x) => x.keys));
+    if (net)
+      for (const k of ["con", "cal", "gm", "claude"] as const) {
+        const src = net[k];
+        if (!src) continue;
+        const one = (p: NetPerson & { domain?: string }, company: string | null) => {
+          const notRel = (net.notPeople ?? []).includes(String(p.email ?? p.key ?? "").toLowerCase());
+          if (notRel) return;
+          add({
+            src: GOOGLE_SRC[k],
+            ...(k === "con" && p.saved ? { saved: true as const } : {}),
+            name: p.name ?? null,
+            email: p.email ?? null,
+            title: p.title ?? null,
+            company: p.org ?? company,
+            meetings: p.meetings ?? 0,
+            emails: (p.sent ?? 0) + (p.received ?? 0) + (p.emails ?? 0),
+            last: p.last ?? null,
+            claude: k === "claude" && p.rel === "fractional",
+          });
+        };
+        for (const [cid, co] of Object.entries(src.companies ?? {})) for (const p of co.people ?? []) if ((++at & STEP_EVERY) !== 0 || (yield, true)) one(p, g.companies.get(cid)?.name ?? null);
+        for (const p of src.loose ?? []) if ((++at & STEP_EVERY) !== 0 || (yield, true)) one(p, null);
+        // Kept for their name alone (a seat holder's, met or written to once): the same person when the member knows them another way.
+        // Never one the member said isn't them ("Is this your contact?", lib/paths/same.ts).
+        for (const p of src.sameName ?? []) if (!notThem.has(`g:${p.key}`)) one(p, null);
+      }
+    for (const p of net?.claude?.fractionals ?? []) add({ src: "claude", name: p.name, email: p.email ?? null, title: p.title ?? null, company: p.company ?? null, emails: p.emails ?? 0, last: p.last ?? null, claude: true });
+  }
+  await runSliced(ownRows(), "mine");
 
   // 3. Granola: who was on the member's calls (asked only where the caller wants it: the sheet, not every Home draw).
   const gp = o.granola ? await granolaPeople(s, me, nowMs) : null;
@@ -292,26 +300,30 @@ export async function minePeople(
     return { key: `r:${gr.rid}`, why, away };
   }
   const memberOfPerson = (p: string) => groups[Number(p.slice(1))]?.member ?? null;
-  for (const x of out) {
-    if (x.record || x.member) continue;
-    const email = String(x.email ?? "").trim().toLowerCase() || null;
-    const m = (email && w.memberByEmail.get(email)) || (x.slug && w.memberBySlug.get(x.slug)) || null;
-    if (m && m !== me.id) {
-      x.member = m;
-      continue;
+  function* matched(): Generator<void, void> {
+    for (const x of out) {
+      if ((++at & STEP_EVERY) === 0) yield;
+      if (x.record || x.member) continue;
+      const email = String(x.email ?? "").trim().toLowerCase() || null;
+      const m = (email && w.memberByEmail.get(email)) || (x.slug && w.memberBySlug.get(x.slug)) || null;
+      if (m && m !== me.id) {
+        x.member = m;
+        continue;
+      }
+      if (m === me.id) continue;
+      const d = domainOfEmail(email);
+      const nk = fullNameKey(x.name);
+      const p = (x.slug && rec.bySlug.get(x.slug)) || (email && rec.byEmail.get(email)) || (d && nk ? rec.byFirmName.get(d)?.get(nk) : null) || null;
+      if (!p) continue;
+      const mem = memberOfPerson(p);
+      if (mem) {
+        if (mem !== me.id) x.member = mem;
+        continue;
+      }
+      x.record = recordOf(p);
     }
-    if (m === me.id) continue;
-    const d = domainOfEmail(email);
-    const nk = fullNameKey(x.name);
-    const p = (x.slug && rec.bySlug.get(x.slug)) || (email && rec.byEmail.get(email)) || (d && nk ? rec.byFirmName.get(d)?.get(nk) : null) || null;
-    if (!p) continue;
-    const mem = memberOfPerson(p);
-    if (mem) {
-      if (mem !== me.id) x.member = mem;
-      continue;
-    }
-    x.record = recordOf(p);
   }
+  await runSliced(matched(), "mine");
 
   // Members the member knows from their own sources: offered as "On Merlin, connect", never as an invite.
   const links = linksOf(seed, s, me);

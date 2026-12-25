@@ -37,12 +37,12 @@ import { askOf, asksBy, asksTo, withJoinEmail } from "./growCore";
 import { ActionError, inviteCode, fractionalInternals as F, isAdmin, carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
 import { baseSteps, fractionalRecords, recordSteps } from "./fractionals";
-import { runSync, STEP_EVERY, type Steps } from "./stepping";
+import { each, runSync, STEP_EVERY, type Steps } from "./stepping";
 import { handBack, runSliced } from "./radar/steps";
 import { timed } from "./slow";
 import { directoryCount } from "@/app/post/fractionalsModel";
 import { crystalCompanyIds, warmCrystal } from "./radar";
-import { contactsOf } from "./paths";
+import { contactsOf, contactsSteps } from "./paths";
 import { personOfContact } from "./paths/find";
 import { worldOf } from "./paths/world";
 import { linksOf, pairOk } from "./paths/links";
@@ -518,7 +518,7 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Peer
   const seenIds = new Set<string>();
   let contacts: ReturnType<typeof contactsOf>["contacts"] = [];
   try {
-    contacts = contactsOf(seed, s, me, nowMs).contacts;
+    contacts = (yield* contactsSteps(seed, s, me, nowMs)).contacts;
   } catch {
     contacts = [];
   }
@@ -613,6 +613,7 @@ export async function peersView(token: string | null, nowMs = Date.now()): Promi
   if (!me) return null;
   // A fractional they invited joined, or they joined from an invite: the team-up or referral waits first.
   if (await settleJoinsFor(seed, s, me.id)) [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  await T.prepare(seed, s);
   await warmCrystal(seed, s, me, nowMs).catch(() => undefined);
   return viewOf(seed, s, me, nowMs);
 }
@@ -646,6 +647,7 @@ export async function peersHome(token: string | null, nowMs = Date.now()): Promi
   const me = memberByToken(seed, token, s);
   if (!me) return null;
   if (await settleJoinsFor(seed, s, me.id)) [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  await T.prepare(seed, s);
   return homeOf(seed, s, me, nowMs);
 }
 
@@ -723,6 +725,7 @@ function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: 
 export async function peerPicks(token: string | null, companyPub: string, rolePub: string | null, forTeam = false, nowMs = Date.now()): Promise<PeerPicks | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
+  if (me) await T.prepare(seed, s);
   return me ? picksOf(seed, s, me, companyPub, rolePub, forTeam, nowMs) : null;
 }
 
@@ -919,6 +922,7 @@ export async function peerFind(token: string | null, companyPub: string, q: stri
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
+  await T.prepare(seed, s);
   if (String(q ?? "").trim().length >= FIND_MIN && !findAllowed(me.id, nowMs)) return { error: TOO_MANY_FINDS };
   return findOf(seed, s, me, companyPub, rolePub, intent, q, nowMs);
 }
@@ -982,6 +986,7 @@ export async function peerInviteTo(token: string | null, companyPub: string, who
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
+  await T.prepare(seed, s);
   const x = ctxOf(seed, s, me, nowMs);
   const companyId = x.pubCompany.get(companyPub);
   if (!companyId || x.hiddenCo(companyId)) return null;
@@ -1047,6 +1052,7 @@ export async function joinFind(token: string | null, q: string, nowMs = Date.now
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
+  await T.prepare(seed, s);
   if (String(q ?? "").trim().length >= FIND_MIN && !findAllowed(me.id, nowMs)) return { error: TOO_MANY_FINDS };
   return joinFindOf(seed, s, me, q, nowMs);
 }
@@ -1060,6 +1066,7 @@ export async function joinInviteTo(token: string | null, who: string, nowMs = Da
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
+  await T.prepare(seed, s);
   const x = ctxOf(seed, s, me, nowMs);
   const hit = inviteeOf(seed, s, x, who, nowMs) ?? inviteeOf(seed, s, x, who, nowMs, true);
   if (!hit) return null;
@@ -1127,11 +1134,11 @@ export function inviteeFor(
 }
 
 /** Of these records ("r:<record id>"), the ones an invite can go to by email now: an address in the member's own contacts, or one Merlin holds. Only yes or no, never the address. */
-export function heldAmong(seed: Seed, s: State, me: Member, whos: ReadonlySet<string>, nowMs: number): Set<string> {
+export async function heldAmong(seed: Seed, s: State, me: Member, whos: ReadonlySet<string>, nowMs: number): Promise<Set<string>> {
   // Nobody to look up: the directory is never built for it.
   if (!whos.size) return new Set();
-  const recs = recsOf(seed, s, me, nowMs).filter((r) => whos.has(`r:${r.id}`));
-  return new Set([...runSync(addressSteps(seed, s, me, recs, nowMs))].filter(([, a]) => !!a?.email).map(([id]) => `r:${id}`));
+  const recs = (await runSliced(recsSteps(seed, s, me, nowMs), "held")).filter((r) => whos.has(`r:${r.id}`));
+  return new Set([...(await runSliced(addressSteps(seed, s, me, recs, nowMs), "held"))].filter(([, a]) => !!a?.email).map(([id]) => `r:${id}`));
 }
 
 /**
@@ -1153,7 +1160,7 @@ export function* addressSteps(seed: Seed, s: State, me: Member, recs: Fractional
   function* ownSteps(): Steps<Map<string, string>> {
     const out = new Map<string, string>();
     try {
-      const contacts = contactsOf(seed, s, me, nowMs).contacts;
+      const contacts = (yield* contactsSteps(seed, s, me, nowMs)).contacts;
       if (contacts.length) {
         const w = worldOf(seed, s, nowMs);
         const groups = F.personIndex(F.viewGraph(seed, s), s).groups;
@@ -2038,7 +2045,7 @@ function* workTies(x: Ctx, seed: Seed, s: State, nowMs: number): Steps<Ties> {
   // Who the viewer knows already: a conversation, a connection, or their own contacts (the Fractionals page's own list).
   const talkedTo = new Set(x.convWith.keys());
   const known = new Set(people.filter((p) => p.connected || talkedTo.has(p.id) || (s.inviteJoins ?? []).some((j) => j.by === me.id && j.invitee === p.id && !j.skip)).map((p) => p.id));
-  for (const c of contactsOf(seed, s, me, nowMs).contacts) ((id) => id && known.add(id))(memberOfContact(seed, s, c, nowMs));
+  yield* each((yield* contactsSteps(seed, s, me, nowMs)).contacts, (c) => ((id) => id && known.add(id))(memberOfContact(seed, s, c, nowMs)));
   return { people: people.map(({ connected: _c, ...p }) => p), known, talked: talkedTo, myFn }; // eslint-disable-line @typescript-eslint/no-unused-vars
 }
 

@@ -24,6 +24,7 @@ import { networkOn, whenWords, type MemberNetwork, type NetSource, type Warmth }
 import { recentWorkLine } from "../warmNote";
 import { crystalCompanyIds, crystalRowsOf, warmCrystal } from "../radar";
 import { runSliced, runSync, stepAt } from "../radar/steps";
+import { STEP_EVERY, firstOf, type Steps } from "../stepping";
 import type { RadarSentRow } from "../radar/types";
 import { companyFacts } from "../radar/signals";
 import { icpIsEmpty, inIcp } from "../radar/match";
@@ -39,12 +40,12 @@ import { peerSeat, findAllSteps, isInviteOnly, leadersOfContact, neverInTouch, m
 import { firstWord, personKey } from "./match";
 import { contactEvidence, tieView } from "./tieLabel";
 import { linkMatch, ownDomains, pathsOn, placeConnection, placeContact, shownName } from "./place";
-import { askViews, asksOf, namesReady, forgetSame, saySame, sameSaidOf, unsaySame } from "./same";
+import { askViews, asksOf, asksSteps, namesReady, forgetSame, saySame, sameSaidOf, unsaySame } from "./same";
 import { directoryOf, directoryOfSteps, worldOf, worldSteps } from "./world";
 import { tieWarmth, tieWords, vouchKey } from "../linkedin/warmth";
 import { forgetSource } from "./plan";
 import { blockedWith, linksOf } from "./links";
-import { warmLayersOf } from "./layers";
+import { layersReady, warmLayersOf, warmLayersSteps } from "./layers";
 import { KNOW_WORDS } from "../growCore";
 import {
   AWAY_MAX, FILE_MAX_BYTES, IMPORTS_DAILY, TARGETS_MAX, addedWords, connectionKey, contactKey, fromFile, newCount, lockedMatchesHidden, lockedWaysWords, namesOnlyWords, untouchedWords, waysWords,
@@ -69,6 +70,7 @@ export async function who(token: string | null): Promise<{ seed: Seed; s: State;
   const m = memberByToken(seed, token, s);
   // Warm paths and a way in read the member's Crystal Ball: its whole-table passes are worked out in steps first.
   if (m) {
+    await T.prepare(seed, s);
     await warmCrystal(seed, s, m, Date.now()).catch(() => undefined);
     // Their ways in too, in steps: every view below reads them.
     await foundReady(seed, s, m).catch(() => undefined);
@@ -182,7 +184,7 @@ export async function setAway(token: string | null, key: unknown, on: boolean): 
   const w = await who(token);
   if (!w) throw new ActionError(SIGNED_OUT);
   const k = typeof key === "string" ? key.slice(0, 300) : "";
-  const all = contactsOf(w.seed, w.s, w.m).contacts;
+  const all = (await contactsReady(w.seed, w.s, w.m)).contacts;
   const hit = all.find((c) => c.key === k || (c.aliases ?? []).includes(k));
   if (!hit) throw new ActionError("That person isn't in what you brought in any more. Refresh the page.");
   const keys = [hit.key, ...(hit.aliases ?? [])];
@@ -211,7 +213,7 @@ export async function setSame(token: string | null, seat: unknown, pick: unknown
     await T.mutate((s) => unsaySame(s, w.m.id, pub, seatsOfName));
   } else {
     await namesReady(w.s, w.m.id);
-    const asks = asksOf(w.seed, w.s, w.m, contactsOf(w.seed, w.s, w.m).contacts);
+    const asks = asksOf(w.seed, w.s, w.m, (await contactsReady(w.seed, w.s, w.m)).contacts);
     const at = new Date().toISOString();
     await T.mutate((s) => void saySame(s, w.m, asks, pub, typeof pick === "string" ? pick.slice(0, 40) : null, at));
   }
@@ -259,15 +261,19 @@ export interface ContactSources {
  * for a pod the member said yes to with its Google switch on (lib/pods; scripts/test-own-names.mts). Someone the member
  * set aside or hid keeps every key they had in the full list.
  */
-export function filesContactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Contact[] {
-  const { contacts } = contactsOf(seed, s, m, nowMs, { google: false });
+export const filesContactsOf = (seed: Seed, s: State, m: Member, nowMs = Date.now()): Contact[] => runSync(filesContactsSteps(seed, s, m, nowMs));
+function* filesContactsSteps(seed: Seed, s: State, m: Member, nowMs: number): Steps<Contact[]> {
+  const { contacts } = yield* contactsSteps(seed, s, m, nowMs, { google: false });
   if (!networkOn() || !(s as WithPaths).network?.[m.id]) return contacts;
   const keysOf = new Map<string, string[]>();
-  for (const c of contactsOf(seed, s, m, nowMs).contacts) {
+  let at = 0;
+  for (const c of (yield* contactsSteps(seed, s, m, nowMs)).contacts) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const keys = [c.key, ...(c.aliases ?? [])];
     for (const k of keys) keysOf.set(k, keys);
   }
   for (const c of contacts) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const more = [c.key, ...(c.aliases ?? [])].flatMap((k) => keysOf.get(k) ?? [k]).filter((k) => k !== c.key);
     if (more.length) c.aliases = [...new Set(more)];
   }
@@ -278,15 +284,15 @@ export function filesContactsOf(seed: Seed, s: State, m: Member, nowMs = Date.no
  * contactsOf for an async caller (a scheduled job, a page): the member's Crystal Ball, which it reads, warmed in steps first,
  * so it is never worked out at once on the thread (2026-12-22: growTick's mutual sweep did, through Google's companies).
  */
-export async function contactsReady(seed: Seed, s: State, m: Member, nowMs = Date.now(), from: ContactSources = {}): Promise<ReturnType<typeof contactsOf>> {
+export async function contactsReady(seed: Seed, s: State, m: Member, nowMs = Date.now(), from: ContactSources = {}): Promise<Contacts> {
   await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
-  return contactsOf(seed, s, m, nowMs, from);
+  return runSliced(contactsSteps(seed, s, m, nowMs, from), "contacts");
 }
 
 /** filesContactsOf the same way: warmed in steps first. */
 export async function filesContactsReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<Contact[]> {
   if (networkOn() && (s as WithPaths).network?.[m.id]) await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
-  return filesContactsOf(seed, s, m, nowMs);
+  return runSliced(filesContactsSteps(seed, s, m, nowMs), "contacts");
 }
 
 /** Whether the member has anything contactsOf reads: a conversation, a Google network, a LinkedIn file or export, a contacts file. */
@@ -299,7 +305,11 @@ export function hasSources(s: State, memberId: string): boolean {
 }
 
 /** LinkedIn connections and Google contacts at companies on Merlin, plus the members the member has messaged. One entry a person. */
-export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), from: ContactSources = {}): { contacts: Contact[]; matched: number; csvMatched: number; byLink: number } {
+export const contactsOf = (seed: Seed, s: State, m: Member, nowMs = Date.now(), from: ContactSources = {}): Contacts => runSync(contactsSteps(seed, s, m, nowMs, from));
+type Contacts = { contacts: Contact[]; matched: number; csvMatched: number; byLink: number };
+/** contactsOf in steps: a member's 40,000 rows held the thread for half a second (2026-12-25). */
+export function* contactsSteps(seed: Seed, s: State, m: Member, nowMs = Date.now(), from: ContactSources = {}): Steps<Contacts> {
+  let at = 0;
   // Nothing of their own to place: nobody, without building every seat and company on file to say so.
   if (!hasSources(s, m.id)) return { contacts: [], matched: 0, csvMatched: 0, byLink: 0 };
   const w = worldOf(seed, s, nowMs);
@@ -397,12 +407,14 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
   const g0 = T.graph(seed, s);
   const seatIdOf = (companyId: string, pub: string) => [...g0.engagements.values()].find((e) => e.companyId === companyId && T.pubId(e.id) === pub)?.id ?? null;
   const cos = networkOn() && n && from.google !== false ? companiesOf(seed, s, n, nowMs, m) : [];
+  yield;
   const nameByKey = new Map(cos.flatMap((co) => co.people.filter((p) => p.seat && p.name).map((p) => [p.key, p.name!] as const)));
   if (n)
     // With the member: their own contacts who hold a seat they can see by name are placed at those companies ("You know this person").
     for (const co of cos) {
       if (co.set?.by === "you") continue;
       for (const p of co.people) {
+        if ((++at & STEP_EVERY) === 0) yield;
         // Merlin set the company aside (someone selling, a recruiter): only a fractional in a seat there is still theirs.
         if (co.set && !p.seat) continue;
         // Someone who came as an address alone, matched to a seat holder: at every company they have that seat's name (lib/google companiesOf).
@@ -433,6 +445,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
   let matched = 0;
   let byLink = 0;
   for (const r of rows) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const { name, email, companyId, member, link, key } = placeConnection(w, dir, own, m.id, r);
     if (link) byLink++;
     if (companyId) matched++;
@@ -456,6 +469,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
   // Pending invitations from the export: weaker ties than connections, placed by their profile link alone (linkMatch), never by a name.
   const connected = new Set(rows.map((r) => r.u).filter(Boolean));
   for (const inv of lix?.invites ?? []) {
+    if ((++at & STEP_EVERY) === 0) yield;
     if (connected.has(inv.u)) continue;
     const link = linkMatch(w, inv.u, m.id);
     if (!link) continue;
@@ -476,6 +490,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
   const crows: ContactRow[] = pathsOf(s, m.id)?.csv?.rows ?? [];
   let csvMatched = 0;
   for (const r of crows) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const { name, email, companyId, member, key } = placeContact(w, dir, own, r);
     if (companyId) csvMatched++;
     const said = saidOf.get(key);
@@ -487,7 +502,9 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
     });
   }
   // Never "never in touch" with someone whose name is on the member's own mail or meetings: at another address, or set aside.
+  yield;
   const heard = heardNames(n);
+  yield;
   if (heard.size) for (const c of out.values()) if (!c.met && !c.meetings && !c.emails && c.nameKey && heard.has(c.nameKey)) c.maybe = true;
   return { contacts: [...out.values()], matched, csvMatched, byLink };
 }
@@ -527,7 +544,9 @@ interface OwnSighting {
  * Calendar, at a company on Merlin or at none), their contacts file and their LinkedIn connections file. Addresses only,
  * never a message's words. People the member set aside and the member themself are left out.
  */
-export function ownSightings(s: State, m: Member): Map<string, OwnSighting[]> {
+export const ownSightings = (s: State, m: Member): Map<string, OwnSighting[]> => runSync(sightingsSteps(s, m));
+function* sightingsSteps(s: State, m: Member): Steps<Map<string, OwnSighting[]>> {
+  let at = 0;
   const out = new Map<string, OwnSighting[]>();
   const n = (s as WithPaths).network?.[m.id];
   const self = selfTest(m, n);
@@ -544,12 +563,12 @@ export function ownSightings(s: State, m: Member): Map<string, OwnSighting[]> {
     for (const src of [n.con, n.gm, n.cal, n.claude]) {
       if (!src) continue;
       for (const [companyId, co] of Object.entries(src.companies ?? {}))
-        for (const p of co.people ?? []) if (p.email) add(p.name, { email: p.email, companyId, first: p.first ?? null, last: p.last ?? null, meetings: p.meetings ?? 0, from: emailSourceOf(p.src) });
-      for (const p of src.loose ?? []) if (p.email) add(p.name, { email: p.email, companyId: null, first: p.first ?? null, last: p.last ?? null, meetings: p.meetings ?? 0, from: emailSourceOf(p.src) });
+        for (const p of co.people ?? []) if ((++at & STEP_EVERY) === 0 && (yield), p.email) add(p.name, { email: p.email, companyId, first: p.first ?? null, last: p.last ?? null, meetings: p.meetings ?? 0, from: emailSourceOf(p.src) });
+      for (const p of src.loose ?? []) if ((++at & STEP_EVERY) === 0 && (yield), p.email) add(p.name, { email: p.email, companyId: null, first: p.first ?? null, last: p.last ?? null, meetings: p.meetings ?? 0, from: emailSourceOf(p.src) });
     }
   const mine = pathsOf(s, m.id);
-  for (const r of mine?.csv?.rows ?? []) if (r.e) add(shownName(r.n), { email: r.e, companyId: null, first: null, last: null, meetings: 0, from: "csv" });
-  for (const r of mine?.linkedin?.rows ?? []) if (r.e) add(shownName(`${r.f} ${r.l}`), { email: r.e, companyId: null, first: null, last: null, meetings: 0, from: "linkedin" });
+  for (const r of mine?.csv?.rows ?? []) if ((++at & STEP_EVERY) === 0 && (yield), r.e) add(shownName(r.n), { email: r.e, companyId: null, first: null, last: null, meetings: 0, from: "csv" });
+  for (const r of mine?.linkedin?.rows ?? []) if ((++at & STEP_EVERY) === 0 && (yield), r.e) add(shownName(`${r.f} ${r.l}`), { email: r.e, companyId: null, first: null, last: null, meetings: 0, from: "linkedin" });
   return out;
 }
 
@@ -713,7 +732,7 @@ const foundKey = (m: Member, nowMs: number, google: boolean, hide = lockedMatche
 /** The member's ways in when they were worked out on this very state, else null: nothing is worked out. */
 export const foundOn = (s: State, m: Member, nowMs = Date.now()): Found | null => found.get(s, foundKey(m, nowMs, true)) ?? null;
 
-function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, google: boolean): Generator<void, Found> {
+export function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, google: boolean): Generator<void, Found> {
   // Google's part comes and goes with Your network (RN_GOOGLE): the answer is kept per switch too.
   const hide = lockedMatchesHidden();
   const k = foundKey(m, nowMs, google, hide);
@@ -737,7 +756,7 @@ function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, google: boo
     yield* directoryOfSteps(seed, s);
     yield;
     stepAt("contacts");
-    const got = google ? contactsOf(seed, s, m, nowMs) : { contacts: filesContactsOf(seed, s, m, nowMs), matched: 0, csvMatched: 0, byLink: 0 };
+    const got = google ? yield* contactsSteps(seed, s, m, nowMs) : { contacts: yield* filesContactsSteps(seed, s, m, nowMs), matched: 0, csvMatched: 0, byLink: 0 };
     yield;
     stepAt("me");
     // Someone the member said is not a relationship is no way in.
@@ -753,8 +772,9 @@ function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, google: boo
     // through someone from the member's own files wait until it is opened, and are only counted.
     const files = new Set(hide ? contacts.filter((c) => fromFile(c.src)).map((c) => c.key) : []);
     const lockedWays = new Set<string>();
-    for (const [k, l] of all.byContact) if (files.has(k)) for (const t of l) if (!me.visible(t.target)) lockedWays.add(t.target);
-    for (const [id, x] of all.byCompany) if (!lockedWays.has(id) && !me.visible(id) && x.paths.some((p) => !!p.via.key && files.has(p.via.key))) lockedWays.add(id);
+    let at = 0;
+    for (const [k, l] of all.byContact) if ((++at & STEP_EVERY) === 0 && (yield), files.has(k)) for (const t of l) if (!me.visible(t.target)) lockedWays.add(t.target);
+    for (const [id, x] of all.byCompany) if ((++at & STEP_EVERY) === 0 && (yield), !lockedWays.has(id) && !me.visible(id) && x.paths.some((p) => !!p.via.key && files.has(p.via.key))) lockedWays.add(id);
     let byCompany = all.byCompany;
     if (lockedWays.size) {
       const rest = (yield* findAllSteps(world, me, contacts.filter((c) => !files.has(c.key)))).byCompany;
@@ -766,6 +786,7 @@ function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, google: boo
     }
     const byContact = new Map<string, ContactTarget[]>();
     for (const [k, l] of all.byContact) {
+      if ((++at & STEP_EVERY) === 0) yield;
       const keep = files.has(k) ? l.filter((t) => me.visible(t.target)) : l;
       if (keep.length) byContact.set(k, keep);
     }
@@ -788,8 +809,10 @@ function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, google: boo
  * sources merged, never the member, never someone set aside, those at locked companies too. knownView, the import's
  * answer, Home, the nav, My Network, Warm Paths and the connector all read this count (lib/counts.ts peopleYouKnow).
  */
-export function knownTally(seed: Seed, s: State, m: Member, nowMs = Date.now()): PeopleCount {
-  const f = foundFor(seed, s, m, nowMs);
+export const knownTally = (seed: Seed, s: State, m: Member, nowMs = Date.now()): PeopleCount => runSync(knownTallySteps(seed, s, m, nowMs));
+export function* knownTallySteps(seed: Seed, s: State, m: Member, nowMs = Date.now()): Steps<PeopleCount> {
+  let at = 0;
+  const f = yield* foundSteps(seed, s, m, nowMs, true);
   const hide = lockedMatchesHidden();
   const p = pathsOf(s, m.id);
   const bySource = EMPTY_SOURCES();
@@ -797,6 +820,7 @@ export function knownTally(seed: Seed, s: State, m: Member, nowMs = Date.now()):
   let atLocked = 0;
   // f.contacts holds everyone but those set aside ("Not a relationship"): the same people knownView lists, by its rules.
   for (const c of f.contacts.values()) {
+    if ((++at & STEP_EVERY) === 0) yield;
     if (c.member === m.id || (c.nameKey && c.nameKey === f.me.nameKey)) continue;
     // At no company on Merlin (a seat holder they know is listed apart, never counted here).
     if (!c.companyId && !c.member) continue;
@@ -903,7 +927,9 @@ function strengthOf(c: Contact, nowMs: number): string {
  * member may see: a locked company by its facts with what opening it costs, the person on the
  * other side only when the member can see their name. Never a person key or an internal id.
  */
-export function introPlansOf(seed: Seed, s: State, m: Member, f: Found, nowMs = Date.now()): IntroPlanView[] {
+export const introPlansOf = (seed: Seed, s: State, m: Member, f: Found, nowMs = Date.now()): IntroPlanView[] => runSync(introPlansSteps(seed, s, m, f, nowMs));
+function* introPlansSteps(seed: Seed, s: State, m: Member, f: Found, nowMs: number): Steps<IntroPlanView[]> {
+  let at = 0;
   const g = T.graph(seed, s);
   const idx = T.memberIndex(seed, s);
   // Nobody the member knows with a way in: nothing to plan, and the Crystal Ball (the whole table) is not read.
@@ -964,6 +990,7 @@ export function introPlansOf(seed: Seed, s: State, m: Member, f: Found, nowMs = 
     if (!c) continue;
     const mine: { t: ContactTarget; fit: ListFit; r: number }[] = [];
     for (const t of list) {
+      if ((++at & 31) === 0) yield;
       if (held.has(t.target)) continue;
       // In a seat there now, or one with no dates: a peer to catch up with, never someone counted or asked for an introduction there (lib/paths/ties.ts).
       if (t.degree === 1 && (t.parts.kind === "seat" || t.parts.kind === "client") && (t.parts.active || t.parts.undated)) continue;
@@ -977,6 +1004,7 @@ export function introPlansOf(seed: Seed, s: State, m: Member, f: Found, nowMs = 
     const lines: IntroAskLine[] = [];
     let locked = 0;
     for (const { t, fit, r } of mine) {
+      if ((++at & 31) === 0) yield;
       const named = f.me.visible(t.target) ? (g.companies.get(t.target)?.name ?? null) : null;
       if (!named) locked++;
       if (targets.length >= INTRO_TARGETS_MAX) continue;
@@ -1023,8 +1051,12 @@ export async function pathsView(token: string | null, nowMs = Date.now()): Promi
   const { seed, s, m } = w;
   const p = pathsOf(s, m.id);
   await foundReady(seed, s, m, nowMs, true);
-  const f = foundFor(seed, s, m, nowMs);
-  const tally = knownTally(seed, s, m, nowMs);
+  return runSliced(pathsViewSteps(seed, s, m, p, nowMs), "paths");
+}
+function* pathsViewSteps(seed: Seed, s: State, m: Member, p: MemberPaths | undefined, nowMs: number): Steps<PathsAnswer> {
+  const f = yield* foundSteps(seed, s, m, nowMs, true);
+  const tally = yield* knownTallySteps(seed, s, m, nowMs);
+  yield;
   let ball = new Set<string>();
   // The Crystal Ball reads the whole table (seconds on the real seed after any change): only worth it when there is a way in to place.
   if (f.byCompany.size)
@@ -1036,7 +1068,10 @@ export async function pathsView(token: string | null, nowMs = Date.now()): Promi
   const views = (s.connector?.alerts?.[m.id] ?? []) as SavedSearch[];
   const counts: Record<string, { n: number; first: number }> = {};
   const targets: (TargetView & { r: number })[] = [];
+  let at = 0;
+  yield;
   for (const [id, x] of f.byCompany) {
+    if ((++at & 15) === 0) yield;
     const pub = T.pubId(id);
     counts[pub] = { n: x.n, first: x.first };
     const inBall = ball.has(id);
@@ -1045,6 +1080,10 @@ export async function pathsView(token: string | null, nowMs = Date.now()): Promi
     targets.push({ id: pub, name: f.me.visible(id) ? (T.graph(seed, s).companies.get(id)?.name ?? null) : null, facts: factsOf(seed, s, id), ball: inBall, view, best: x.paths[0], count: x.n, first: x.first, r: x.paths[0].score });
   }
   targets.sort((a, b) => b.r - a.r || Number(b.ball) - Number(a.ball) || b.count - a.count || a.id.localeCompare(b.id));
+  yield;
+  const people = yield* introPlansSteps(seed, s, m, f, nowMs);
+  // The one warm-paths number, in layers: the same the map, Home's tile, the weekly email and the bell show.
+  const warm = (yield* warmLayersSteps(seed, s, m, nowMs)).counts;
   return {
     on: true,
     // At companies on Merlin, from each file: the people you know (knownTally) that file brought, so a file's line and the
@@ -1056,10 +1095,9 @@ export async function pathsView(token: string | null, nowMs = Date.now()): Promi
     importsLeft: Math.max(0, IMPORTS_DAILY - importsToday(p, nowMs)),
     targets: targets.slice(0, TARGETS_MAX).map(({ r: _r, ...t }) => t), // eslint-disable-line @typescript-eslint/no-unused-vars
     counts,
-    people: introPlansOf(seed, s, m, f, nowMs),
+    people,
     lockedWays: f.lockedWays.size,
-    // The one warm-paths number, in layers: the same the map, Home's tile, the weekly email and the bell show.
-    warm: warmLayersOf(seed, s, m, nowMs).counts,
+    warm,
   };
 }
 
@@ -1074,6 +1112,7 @@ export async function companyLayers(token: string | null, companyPub: unknown, n
   const { seed, s, m } = w;
   const pub = typeof companyPub === "string" ? companyPub.slice(0, 80) : "";
   const none: CompanyLayerView = { id: pub, layer: null, know: 0, links: [], sight: [] };
+  await layersReady(seed, s, m, nowMs);
   const L = warmLayersOf(seed, s, m, nowMs);
   const x = [...L.cos].find(([id]) => T.pubId(id) === pub)?.[1];
   if (!x) return none;
@@ -1097,6 +1136,7 @@ export async function companyPaths(token: string | null, companyPub: unknown, no
   const w = await who(token);
   if (!w) return null;
   const pub = typeof companyPub === "string" ? companyPub.slice(0, 80) : "";
+  await foundReady(w.seed, w.s, w.m, nowMs, true);
   const f = foundFor(w.seed, w.s, w.m, nowMs);
   for (const [id, x] of f.byCompany) if (T.pubId(id) === pub) return { id: pub, paths: x.paths };
   return { id: pub, paths: [] };
@@ -1111,6 +1151,7 @@ export async function pathsLine(member: Member, companyPub: string, nowMs = Date
   const { companyInternalOf, waysTally } = await import("./ways");
   const id = companyInternalOf(seed, s, companyPub);
   if (!id) return {};
+  await foundReady(seed, s, member, nowMs, true);
   // The same routes ways_in lists, counted by the same function: never a second number.
   const n = waysTally(seed, s, member, id, nowMs);
   const said = [n.known ? `You have ${waysWords(n.known)}.` : "", untouchedWords(n.untouched)].filter(Boolean).join(" ");
@@ -1124,8 +1165,8 @@ export async function pathsLine(member: Member, companyPub: string, nowMs = Date
 export async function accountPathsLine(member: Member, nowMs = Date.now()): Promise<{ smart_ways_in?: string }> {
   if (!pathsOn()) return {};
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  const { warmOf } = await import("./ways");
-  const wc = warmOf(seed, s, member, nowMs).warmCount;
+  const { warmReady } = await import("./ways");
+  const wc = (await warmReady(seed, s, member, nowMs)).warmCount;
   if (!wc || !wc.companies) return {};
   const head = `${warmLine(wc.companies)} through your contacts, connections or a fellow fractional, the count Warm Paths shows.`;
   const open = wc.open ? `${wc.open.toLocaleString("en-US")} of them ${wc.open === 1 ? "is a company" : "are companies"} you can see: Warm Paths in Merlin lists them with who to ask.` : "";
@@ -1153,7 +1194,22 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
   if (!w) return null;
   const { seed, s, m } = w;
   await namesReady(s, m.id);
-  const { contacts } = contactsOf(seed, s, m, nowMs);
+  const { people, ...rest } = await runSliced(knownSteps(seed, s, m, nowMs), "known");
+  // One sentence on the member's recent work, from their own newest ready Evidence Bank case, while it is open to them.
+  let recent: string | null = null;
+  try {
+    const ev = await import("../evidence/store");
+    if (ev.evidenceOpen(s, m.id, nowMs)) recent = recentWorkLine(ev.readyAllIn(s, m.id)[0] ?? null);
+  } catch {
+    recent = null;
+  }
+  return { ...(recent ? { recent } : {}), people, ...rest };
+}
+function* knownSteps(seed: Seed, s: State, m: Member, nowMs: number): Steps<KnownView> {
+  let step = 0;
+  yield* worldSteps(seed, s, nowMs);
+  yield* directoryOfSteps(seed, s);
+  const { contacts } = yield* contactsSteps(seed, s, m, nowMs);
   const world = worldOf(seed, s, nowMs);
   const me = meOf(seed, s, m, nowMs);
   const away = awayOf(s, m.id);
@@ -1167,8 +1223,9 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
   const locked = new Set<string>();
   let lockedPeople = 0;
   // An address the member already has for someone with none on their entry (ownEmailFor), and their dated sightings.
-  const seenAll = ownSightings(s, m);
+  const seenAll = yield* sightingsSteps(s, m);
   for (const c of contacts) {
+    if ((++step & 31) === 0) yield;
     if (c.src.includes("messages")) messages++;
     // The member themself is never someone they know.
     if (c.member === m.id || (c.nameKey && c.nameKey === me.nameKey)) continue;
@@ -1253,23 +1310,16 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
       r: (c.warmth ? 10 - WARM_ORDER.indexOf(c.warmth) : 0) * 1e9 + (last ? Date.parse(`${last}T12:00:00Z`) / 1e3 : 0),
     });
   }
-  const asks = askViews(m, asksOf(seed, s, m, contacts, nowMs));
-  people.sort((a, b) => b.r - a.r || a.name.localeCompare(b.name));
-  // One sentence on the member's recent work, from their own newest ready Evidence Bank case, while it is open to them.
-  let recent: string | null = null;
-  try {
-    const ev = await import("../evidence/store");
-    if (ev.evidenceOpen(s, m.id, nowMs)) recent = recentWorkLine(ev.readyAllIn(s, m.id)[0] ?? null);
-  } catch {
-    recent = null;
-  }
+  const asks = askViews(m, yield* asksSteps(seed, s, m, contacts, nowMs));
+  const ordered = yield* firstOf(people, KNOWN_MAX, (a, b) => b.r - a.r || a.name.localeCompare(b.name));
+  // One count of warm paths at locked companies, the one Warm Paths and the import show (foundFor's lockedWays).
+  const lockedN = hide ? (yield* foundSteps(seed, s, m, nowMs, true)).lockedWays.size : locked.size;
+  const count = yield* knownTallySteps(seed, s, m, nowMs);
   return {
-    ...(recent ? { recent } : {}),
-    people: people.slice(0, KNOWN_MAX).map(({ r: _r, ...x }) => x), // eslint-disable-line @typescript-eslint/no-unused-vars
-    // One count of warm paths at locked companies, the one Warm Paths and the import show (foundFor's lockedWays).
-    locked: hide ? foundFor(seed, s, m, nowMs).lockedWays.size : locked.size,
+    people: ordered.map(({ r: _r, ...x }) => x), // eslint-disable-line @typescript-eslint/no-unused-vars
+    locked: lockedN,
     lockedPeople,
-    count: knownTally(seed, s, m, nowMs),
+    count,
     holders: holders.slice(0, KNOWN_MAX),
     ...(invited.length ? { invited } : {}),
     ...(asks.length ? { asks } : {}),

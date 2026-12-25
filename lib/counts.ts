@@ -10,23 +10,25 @@
  *   seatsOnFile      lib/countRules seatsOf, over the member's own view of the table
  */
 import { loadSeed, loadState, type Member } from "./table";
-import { knownTally, pathsOn } from "./paths";
-import { warmOf } from "./paths/ways";
+import { foundReady, knownTallySteps, pathsOn } from "./paths";
+import { warmReady } from "./paths/ways";
 import { memberView, type MemberView } from "./mcp/view";
+import { runSliced } from "./radar/steps";
 import { hiringOf, seatsOf, type HiringCount, type MemberCounts, type PeopleCount, type SeatCount, type WarmCount } from "./countRules";
 
 /** People you know at companies on Merlin (null while ways in are off, RN_PATHS=off). */
 export async function peopleYouKnow(member: Member, nowMs = Date.now()): Promise<PeopleCount | null> {
   if (!pathsOn()) return null;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  return knownTally(seed, s, member, nowMs);
+  await foundReady(seed, s, member, nowMs, true);
+  return runSliced(knownTallySteps(seed, s, member, nowMs), "tally");
 }
 
 /** Companies with a warm way in, open and locked together (null while ways in are off). */
 export async function warmPaths(member: Member, nowMs = Date.now()): Promise<WarmCount | null> {
   if (!pathsOn()) return null;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  return warmOf(seed, s, member, nowMs).warmCount ?? null;
+  return (await warmReady(seed, s, member, nowMs)).warmCount ?? null;
 }
 
 /** Companies hiring in the member's function now, with their open roles counted apart. */

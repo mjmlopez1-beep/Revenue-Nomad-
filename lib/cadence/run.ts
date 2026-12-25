@@ -40,6 +40,7 @@ import { radarPrefs, type RadarRow } from "../radar/types";
 import { radarUnsubscribeUrl, radarView, warmCrystal } from "../radar";
 import { homeNetwork } from "../peers";
 import { worldReady } from "../paths/world";
+import { layersReady } from "../paths/layers";
 import { podsOn } from "../pods/core";
 import { emailEnabled, sendEmail } from "../email";
 import { emailLinker } from "../emailIn";
@@ -240,6 +241,7 @@ export async function makeWeekly(seed: Seed, s: State, m: Member, base: string, 
   });
   let map: Parameters<typeof weeklyMail>[0]["map"] = null;
   await worldReady(seed, s, nowMs);
+  await layersReady(seed, s, m, nowMs);
   const { counts: c, partial } = mapCountsNow(seed, s, m, nowMs);
   if (!partial && mapWeekWords(c)) map = { paths: c.paths, fractionals: c.fractionals, newPaths: Math.min(c.newWeek, c.paths), newFr: Math.min(c.newFr, c.fractionals) };
   // The map isn't finished and there is no role to write about: not "nothing new" yet.

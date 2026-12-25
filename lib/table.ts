@@ -18362,6 +18362,7 @@ export async function digestList(nowIso: string | undefined, base: string, only?
       // The map reads the member's own Crystal Ball days only through their Google network (lib/google companiesOf).
       await (await import("./radar")).warmCrystal(seed, s, m, nowMs, !!s.network?.[m.id]);
       await (await import("./paths/world")).worldReady(seed, s, nowMs);
+      await (await import("./paths/layers")).layersReady(seed, s, m, nowMs);
       const mc = growMod.mapCountsOf(seed, s, m, nowMs);
       if (mc.newWeek > 0 || mc.newFr > 0) map = { fractionals: mc.fractionals, paths: mc.paths, known: mc.known, linked: mc.linked, sight: mc.sight, held: mc.held, newWeek: mc.newWeek, newFr: mc.newFr, url: linker("/?p=network") };
     } catch (e) {
