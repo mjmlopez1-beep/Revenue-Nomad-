@@ -267,15 +267,23 @@ export async function markCompany(company: string, mark: "right" | "wrong" | nul
 }
 
 /* ---------- who was shown it ---------- */
-/** Of these companies, the ones this member may be shown: SHOWN_MAX members a company, whoever came first. Being shown one takes a place. */
-export async function claimShown(member: string, companies: readonly string[], nowMs = Date.now()): Promise<Set<string>> {
-  if (!companies.length) return new Set();
+/**
+ * Writes down that this member is shown these companies, and answers with those of `others` they may be told of: SHOWN_MAX members a
+ * company, whoever came first, and being told takes a place. One at their `own` place is always told, and takes none.
+ */
+export async function claimShown(member: string, own: readonly string[], others: readonly string[], nowMs = Date.now()): Promise<Set<string>> {
+  if (!own.length && !others.length) return new Set();
   return inLane(async () => {
-    const r = await (await visitorsPool()).query<{ company: string }>(
-      `INSERT INTO visitor_shown AS v (company, member, first, last) SELECT c, $1, $3::date, $3::date FROM unnest($2::text[]) AS t(c)
-       WHERE EXISTS (SELECT 1 FROM visitor_shown x WHERE x.company = c AND x.member = $1) OR (SELECT count(*) FROM visitor_shown x WHERE x.company = c) < $4
-       ON CONFLICT (company, member) DO UPDATE SET last = greatest(v.last, excluded.last) RETURNING company`,
-      [member, [...new Set(companies)], dayOf(nowMs), SHOWN_MAX],
+    const p = await visitorsPool();
+    const day = dayOf(nowMs);
+    if (own.length)
+      await p.query("INSERT INTO visitor_shown AS v (company, member, first, last, place) SELECT DISTINCT c, $1, $3::date, $3::date, false FROM unnest($2::text[]) AS t(c) ON CONFLICT (company, member) DO UPDATE SET last = greatest(v.last, excluded.last)", [member, own, day]);
+    if (!others.length) return new Set<string>();
+    const r = await p.query<{ company: string }>(
+      `INSERT INTO visitor_shown AS v (company, member, first, last, place) SELECT DISTINCT c, $1, $3::date, $3::date, true FROM unnest($2::text[]) AS t(c)
+       WHERE EXISTS (SELECT 1 FROM visitor_shown x WHERE x.company = c AND x.member = $1 AND x.place) OR (SELECT count(*) FROM visitor_shown x WHERE x.company = c AND x.place) < $4
+       ON CONFLICT (company, member) DO UPDATE SET last = greatest(v.last, excluded.last), place = true RETURNING company`,
+      [member, others, day, SHOWN_MAX],
     );
     return new Set(r.rows.map((x) => x.company));
   });
@@ -283,7 +291,7 @@ export async function claimShown(member: string, companies: readonly string[], n
 /** Members who added a company to their pipeline, or wrote to it, once it was shown to them: the day they first did. For the second test. */
 export async function noteActed(nowMs = Date.now()): Promise<void> {
   const p = await visitorsPool();
-  const rows = (await p.query<{ member: string; company: string; first: string }>("SELECT member, company, first::text AS first FROM visitor_shown v WHERE NOT EXISTS (SELECT 1 FROM visitor_acted a WHERE a.member = v.member)")).rows;
+  const rows = (await p.query<{ member: string; company: string; first: string }>("SELECT member, company, first::text AS first FROM visitor_shown v WHERE member NOT LIKE 'gone:%' AND NOT EXISTS (SELECT 1 FROM visitor_acted a WHERE a.member = v.member)")).rows;
   if (!rows.length) return;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const { host } = tableInternals.sitesAndNames(seed, s);
@@ -581,7 +589,9 @@ export function flushVisitors(): Promise<void> {
 
 /* ---------- deleting ---------- */
 const OF_MEMBER = ["visitor_wrong", "visitor_told", "visitor_shown", "visitor_acted", "visitor_members"] as const;
-const WIPE = `WITH ${OF_MEMBER.map((x) => `${x}_gone AS (DELETE FROM ${x} WHERE member = ANY($1))`).join(", ")},
+// One of a company's SHOWN_MAX places stays taken, by nobody ("gone:"), so what one member closes never tells another of a company.
+const WIPE = `WITH ${OF_MEMBER.map((x) => `${x}_gone AS (DELETE FROM ${x} WHERE member = ANY($1)${x === "visitor_shown" ? " AND NOT place" : ""})`).join(", ")},
+  places AS (UPDATE visitor_shown SET member = 'gone:' || gen_random_uuid() WHERE member = ANY($1) AND place),
   sites AS (DELETE FROM visitor_sites WHERE member = ANY($1) AND kind = 'website' RETURNING key), pages AS (DELETE FROM visitor_pages WHERE member = ANY($1) RETURNING key, slug)
   DELETE FROM visitor_days d WHERE d.key IN (SELECT key FROM sites) OR EXISTS (SELECT 1 FROM pages p WHERE p.key = d.key AND p.slug = d.slug)`;
 /** A closed account's websites and their keys, its profile, and every day companies looked at either, now. False: Postgres did not answer, and the sweep does it. */
@@ -608,7 +618,7 @@ export async function sweepVisitors(nowMs = Date.now(), everyMs = SWEEP_MS): Pro
     try {
       const p = await visitorsPool();
       const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-      const ids = (await p.query<{ member: string }>(`SELECT member FROM visitor_sites WHERE kind = 'website' UNION SELECT member FROM visitor_pages ${OF_MEMBER.map((x) => `UNION SELECT member FROM ${x}`).join(" ")}`)).rows.map((r) => r.member);
+      const ids = (await p.query<{ member: string }>(`SELECT member FROM visitor_sites WHERE kind = 'website' UNION SELECT member FROM visitor_pages ${OF_MEMBER.map((x) => `UNION SELECT member FROM ${x}`).join(" ")}`)).rows.map((r) => r.member).filter((id) => !id.startsWith("gone:"));
       const byId = tableInternals.memberIndex(seed, s).byId;
       const gone = ids.filter((id) => !byId.get(id) || s.closures?.[id]);
       if (gone.length) await p.query(WIPE, [gone]);

@@ -427,10 +427,10 @@ await db.connect();
 const dir = mkdtempSync(path.join(tmpdir(), "rn-visitors-"));
 const ago = (d: number) => new Date(NOW - d * DAY).toISOString();
 const M = (id: string, name: string, more: object = {}) => ({ id, name, email: `${id.slice(2)}@${id.slice(2)}firm-made-up.co`, title: "Fractional CFO", token: `tok-${id}`, at: ago(60), ...more });
-/** Five in Finance with a profile each, one in Marketing without, the owner (the first admin), a second admin, and one who has not said what they do. Nine more in Finance fill the floor of 10 others. */
-const FILL = Array.from({ length: 9 }, (_, i) => `m_f${i + 1}`);
+/** Five in Finance with a profile each, one in Marketing without, the owner (the first admin), a second admin, and one who has not said what they do. Twelve more in Finance fill the floor of 10 others. */
+const FILL = Array.from({ length: 12 }, (_, i) => `m_f${i + 1}`);
 const PROFILES: Record<string, string> = { m_ana: "ana-asks", m_ben: "ben-books", m_cat: "cat-counts", m_eve: "eve-evens", m_gus: "gus-gains", m_own: "olive-owner", ...Object.fromEntries(FILL.map((id) => [id, `filler-${id.slice(3)}`])) };
-const PEOPLE = [...FILL.map((id) => M(id, `Filler ${"ABCDEFGHI"[Number(id.slice(3)) - 1]}`)), M("m_ana", "Ana Asks"), M("m_ben", "Ben Books"), M("m_cat", "Cat Counts"), M("m_eve", "Eve Evens"), M("m_gus", "Gus Gains"), M("m_dan", "Dan Deals", { title: "Fractional CMO" }), M("m_own", "Olive Owner", { email: "owner@merlin-people-made-up.co" }), M("m_adm", "Ada Admin", { email: "second@merlin-people-made-up.co", title: "Fractional COO" }), M("m_nia", "Nia New", { title: "Advisor" })];
+const PEOPLE = [...FILL.map((id) => M(id, `Filler ${"ABCDEFGHIJKL"[Number(id.slice(3)) - 1]}`)), M("m_ana", "Ana Asks"), M("m_ben", "Ben Books"), M("m_cat", "Cat Counts"), M("m_eve", "Eve Evens"), M("m_gus", "Gus Gains"), M("m_dan", "Dan Deals", { title: "Fractional CMO" }), M("m_own", "Olive Owner", { email: "owner@merlin-people-made-up.co" }), M("m_adm", "Ada Admin", { email: "second@merlin-people-made-up.co", title: "Fractional COO" }), M("m_nia", "Nia New", { title: "Advisor" })];
 const co = (id: string, name: string, website: string, industry = "SaaS") => ({ id, fields: { name, website, industry } });
 const seat = (id: string, companyId: string, more: object) => ({ id, companyId, verified: true, fields: { source: "Member", operator: "Ana Asks", role: "Fractional CFO", function: "Finance", type: "Fractional", start: "2025-06", ...more } });
 writeFileSync(path.join(dir, "seed.json"), JSON.stringify({
@@ -734,15 +734,16 @@ try {
 
   /* what others are told: one saved list a day, for 10 others or more */
   const others = async (id: string, ms = NOW) => { const v = await pageAt(id, ms); return `${v.peers ?? "all"}: ${names(v.others)}`; };
-  /** This many of the nine fillers go by Marketing here, this many are off, and the day's list is made anew. */
+  /** This many of the fillers go by Marketing here, this many are off, and the day's list is made anew. */
   const fill = async (marketing: number, off = 0) => {
-    await db.query("UPDATE visitor_members SET fn = CASE WHEN member = ANY($1) THEN 'Marketing' ELSE 'Finance' END WHERE member LIKE 'm\\_f_'", [FILL.slice(0, marketing)]);
-    await db.query("UPDATE visitor_pages SET live = NOT (member = ANY($1)) WHERE member LIKE 'm\\_f_'", [FILL.slice(FILL.length - off)]);
+    await db.query("UPDATE visitor_members SET fn = CASE WHEN member = ANY($1) THEN 'Marketing' ELSE 'Finance' END WHERE member LIKE 'm\\_f%'", [FILL.slice(0, marketing)]);
+    await db.query("UPDATE visitor_pages SET live = NOT (member = ANY($1)) WHERE member LIKE 'm\\_f%'", [FILL.slice(FILL.length - off)]);
     await remake();
   };
-  // Fourteen are linked: Ana, Ben, Cat, Eve, Gus and the nine. The owner's profile is an admin's, and no admin is one of them.
+  // Ana, Ben, Cat, Eve, Gus and the fillers are linked. The owner's profile is an admin's, and no admin is one of them.
+  const n = 5 + FILL.length;
   const byFloor: string[] = [];
-  for (const [marketing, off] of [[3, 0], [4, 0], [4, 3], [4, 4], [4, 5]]) {
+  for (const [marketing, off] of [[n - 11, 0], [n - 10, 0], [n - 10, n - 11], [n - 10, n - 10], [n - 10, n - 9]]) {
     await fill(marketing, off);
     byFloor.push(`${await others("m_gus")} / ${await others("m_dan")}`);
   }
@@ -886,15 +887,32 @@ try {
   await plans(false);
   check("on Free a company Merlin has no record of is not named, and one the member opened still is", names(v1.mine).includes("northwindlabs.example") && names(free.mine) === "Fernhill Data,Juniper Grid,Quarry Tools,locked,locked" && !/northwind/i.test(JSON.stringify(free)), names(free.mine));
 
-  // Ten members at most.
-  const crowd = await Promise.all(Array.from({ length: 12 }, (_, i) => S.claimShown(`m_x${i}`, ["popular.example"], NOW)));
+  // Ten members at most, of what looked at others.
+  await Promise.all(Array.from({ length: 12 }, (_, i) => S.claimShown(`m_z${i}`, ["popular.example"], [], NOW)));
+  const crowd = await Promise.all(Array.from({ length: 12 }, (_, i) => S.claimShown(`m_x${i}`, [], ["popular.example"], NOW)));
   const got = crowd.flatMap((x, i) => (x.size ? [`m_x${i}`] : []));
-  check("one company is shown to 10 members at most, and those keep it", C.SHOWN_MAX === 10 && got.length === 10 && (await S.claimShown(got[0], ["popular.example"], NOW)).size === 1 && (await S.claimShown("m_x99", ["popular.example"], NOW)).size === 0);
-  await db.query("INSERT INTO visitor_shown SELECT 'northwindlabs.example', 'm_y' || i, $1::date, $1::date FROM generate_series(1, 9) AS i", [T0]);
-  await visit(A(2), "cat-counts");
-  await S.flushVisitors();
-  check("so an eleventh is not told, at their own profile either", !by((await mine("m_cat")).j, "northwindlabs.example") && !JSON.stringify((await mine("m_cat")).j).includes("northwind") && JSON.stringify((await mine("m_ana")).j).includes("northwind"));
-  await db.query("DELETE FROM visitor_shown WHERE member LIKE 'm\\_x%' OR member LIKE 'm\\_y%'");
+  check("one company is told to 10 members at most as one that looked at others, and those keep it; the 12 it looked at took none of the ten", C.SHOWN_MAX === 10 && got.length === 10 && (await S.claimShown(got[0], [], ["popular.example"], NOW)).size === 1 && (await S.claimShown("m_z1", ["popular.example"], ["popular.example"], NOW)).size === 0);
+  await db.query("DELETE FROM visitor_shown WHERE company = 'popular.example'");
+  // Popular looked at three of the fillers. Nine members nobody here knows and Filler I are told; Gus is the eleventh, and Cat the one it looks at next.
+  await looked("popular.example", ["filler-4", "filler-5", "filler-6"]);
+  await db.query("INSERT INTO visitor_shown (company, member, first, last) SELECT 'popular.example', 'm_y' || i, $1::date, $1::date FROM generate_series(1, 9) AS i", [T0]);
+  await remake();
+  const tenth = (await others("m_f9")).includes("popular.example");
+  const eleventh = [await others("m_gus"), await others("m_cat")].map((x) => x.includes("popular.example"));
+  await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES ($1::date, 'popular.example', $2, 'cat-counts', 'Finance', 'profile')", [T0, key]);
+  const atCat = (await mine("m_cat")).j;
+  check("an eleventh is told of a company that looked at their own profile, always, and not of it at others", tenth && !eleventh.some(Boolean) && names(atCat.mine).includes("popular.example") && !names(atCat.others).includes("popular.example"), [tenth, eleventh, names(atCat.mine)]);
+  await close("tok-m_f9");
+  const taken = async () => (await rows("SELECT member FROM visitor_shown WHERE company = 'popular.example' AND place ORDER BY member")).map((r) => r.member as string);
+  const places = [await taken(), (await S.sweepVisitors(NOW, -Infinity), await taken()), (await S.sweepVisitors(NOW, -Infinity), await taken())];
+  check(
+    "a member who closes hands their place to nobody, and nothing says whose it was",
+    places[0].length === 10 && places[0].filter((x) => x.startsWith("gone:")).length === 1 && !places[0].includes("m_f9") && places[1].length === 10 && places[1].every((x) => /^gone:[0-9a-f-]{36}$/.test(x)) && places[2].join() === places[1].join() && !(await others("m_gus")).includes("popular.example"),
+    places,
+  );
+  await db.query("DELETE FROM visitor_shown WHERE company = 'popular.example'");
+  await db.query("DELETE FROM visitor_days WHERE company = 'popular.example'");
+  await remake();
 
   /* Slack, the bell and email */
   const bellOf = async (id: string) => ((await t.loadState()) as Any).inbox?.[id]?.filter((x: Any) => x.kind === "looking") ?? [];

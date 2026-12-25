@@ -6,7 +6,7 @@
  *  - A member's own client is never news to them: it shows at their own profile as "Your client", never at others, and never alerts.
  *  - While a member holds a seat at a company, no other fractional of that function is told the company looks. At a member's own profile
  *    only a seat on file does that: another member's private win, case or unconfirmed seat never empties their page.
- *  - Being shown a company takes one of its SHOWN_MAX places (claimShown), locked or not.
+ *  - Being told of a company at others takes one of its SHOWN_MAX places (claimShown), locked or not. One at their own place always shows.
  */
 import { loadSeed, loadState, tableInternals, type Member } from "../table";
 import { rnLinkOn } from "../rnlink/client";
@@ -90,7 +90,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true):
   };
   const mine = at.filter((r) => client(r.company) || !workThere(held.get(idOf(r.company) ?? ""), fn));
   const others = around.companies.filter((x) => !never.has(x) && !client(x));
-  const may = await claimShown(me.id, [...mine.map((r) => r.company), ...others], nowMs);
+  const may = await claimShown(me.id, mine.map((r) => r.company), others, nowMs);
 
   const g = T.graph(seed, s);
   const idx = T.memberIndex(seed, s);
@@ -110,7 +110,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true):
       { id: "profile", kind: "profile", website: null, linked, missing: !linked && noProfile(s, me.id), connected: !!page?.heard, on: page ? page.live : linked, status: page ? placeStatus(page.live, page.heard, nowMs) : "waiting" },
       ...sites.map((x) => ({ id: x.key, kind: "website" as const, website: x.host, linked: true, missing: false, connected: !!x.heard, on: x.live, status: placeStatus(x.live, x.heard, nowMs) })),
     ],
-    mine: mine.filter((r) => may.has(r.company)).map((r) => ({ ...r, company: seen(r.company), client: client(r.company) })),
+    mine: mine.map((r) => ({ ...r, company: seen(r.company), client: client(r.company) })),
     pool: others.filter((x) => may.has(x)).map((x) => ({ company: seen(x) })),
   };
 }
