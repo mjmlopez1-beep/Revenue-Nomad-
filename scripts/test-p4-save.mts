@@ -18,6 +18,7 @@
  * 10. What Merlin's answer makes up (a number, a name, a quote, a claim) is flagged and stops Share; what is on file, or typed, isn't.
  * 11. Pricing options, titles and refused figures in Merlin's words: checked, and never on trust.
  */
+import { diceInt } from "./dice.mjs";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -798,8 +799,7 @@ await section("8. The outline and the page change together", async () => {
   build = page();
 
   // A random walk, the same each run: whatever is done, each section keeps its own words and title.
-  let seed = 20261225;
-  const rnd = (n: number) => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) % n;
+  const rnd = diceInt(20261225);
   const POOL = ["Plan", "Plan", "Scope", "概要", "計画", "Scope "];
   const wrong: string[] = [];
   let steps = 0;
