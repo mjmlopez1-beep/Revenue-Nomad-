@@ -29,13 +29,16 @@
  *   npm run build && MONEYUI_PORT=7741 npx tsx scripts/test-money-ui.mts
  *   MONEYUI_W=390   that width alone          MONEYUI_ONLY=goal,day   those walks
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { applyMoney } from "../lib/moneyBook";
 import { moneyPage } from "../lib/moneyPage";
 import type { ClientView, MoneyOp, MoneyPage, MoneySource, PlanChoice } from "../lib/moneyTypes";
 import { dollars as usd } from "../lib/moneyWords";
 import { renewalPlan } from "../lib/moneyPlan";
+import { REFUSED } from "../lib/moneySow/words";
+import { READ_MAX_BYTES } from "../lib/proposals/reader";
 import { chromium, moneyApp, READER, type MoneyApp } from "./moneyApp.mts";
 import { moneyToken, nowOf, worldOf } from "./moneyWorld.mts";
 import { WORLDS } from "./moneyWorlds.mts";
@@ -420,6 +423,19 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
       async (t) => {
         const file = async (id: string, name: string) => ({ name, mimeType: "application/pdf", buffer: await pdfOf(SAMPLES.find((s) => s.id === id)!.text) });
         await t.open();
+        // One byte more than Merlin reads: said at once, and the file stays where it is.
+        const dir = mkdtempSync(path.join(tmpdir(), "sow-"));
+        const large = path.join(dir, "Larkfield SOW.pdf");
+        writeFileSync(large, "%PDF-1.7");
+        truncateSync(large, READ_MAX_BYTES + 1);
+        let sent = 0;
+        t.p.on("request", (r: any) => r.method() === "POST" && r.url().includes("/api/money/sow") && sent++);
+        await t.p.locator("input[type=file]").first().setInputFiles(large);
+        t.check("a file that is too large: said at once, and never sent", (await t.has('[data-file="no"] small', REFUSED.big)) && !sent, [await t.words('[data-file="no"]'), sent]);
+        await t.tidy("a file that is too large");
+        await t.tap("Remove");
+        await t.title("Upload your SOWs.");
+        rmSync(dir, { recursive: true, force: true });
         await t.p.locator("input[type=file]").first().setInputFiles([await file("retainer", "Coppervale SOW.pdf"), { name: "Photo of a page.pdf", mimeType: "application/pdf", buffer: await pictureOf() }]);
         t.check("before the first file is read, Merlin asks", await t.until(() => !!document.querySelector(".mo-say")), await t.one(".mo h1"));
         await t.tidy("the question before the first file");
@@ -498,6 +514,33 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.twin.tap({ op: "keepDraft", id: "h1", answers: { name: { value: "birchwellsoftware.com" }, amount: { value: "7k" }, start: { pick: 1 } } }).tap({ op: "dropDraft", id: "h2" });
         await t.home("Money after a hard one");
         await t.saved("a hard one");
+      },
+    ],
+    [
+      JAN4,
+      "joins",
+      async (t) => {
+        // New terms with clients who pay today: what they take the place of is said on the screen that keeps them, also while a question is open there.
+        const instead = '.mo [role=group] button[data-k="no"]';
+        await t.open();
+        await t.p.locator("[data-found] button").first().click();
+        await t.title("What notice must Norwood Dental give to opt out?");
+        t.check("a newer SOW says what it replaces", await t.has(instead, "Replaces $4,000 a month"), await t.words(instead));
+        await t.tidy("a newer SOW with a question");
+        await t.tap("30 days");
+        if (t.ph) await t.tap("It's extra work");
+        await t.tap("Save, next SOW");
+        await t.title("Who is this SOW with?");
+        t.check("nobody is named yet, so nothing is replaced", !(await t.words(instead)).length, await t.words(instead));
+        const box = t.p.locator(".mo [role=combobox]:visible").first();
+        await box.fill("Coppervale Health");
+        await box.press("Enter");
+        t.check("...and once they are, it says so", await t.has(instead, "Replaces $8,500 a month"), await t.words(instead));
+        await t.tidy("who a newer SOW is with");
+        await t.tap("Save");
+        t.twin.tap({ op: "keepDraft", id: "n1", answers: { notice: { pick: 1 } }, ...(t.ph ? { extra: true } : {}) }).tap({ op: "keepDraft", id: "n2", answers: { name: { value: "Coppervale Health" } } });
+        await t.home("Money after new terms with two clients");
+        await t.saved("new terms with two clients");
       },
     ],
     [
@@ -1178,7 +1221,16 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.undo(gone);
         const no = `${name} is on your list again, so nothing was undone.`;
         t.check("an Undo that can't be says why in one line", (await t.says(/nothing was undone/)) === no, await t.words(".toast .toast-t"));
-        await t.home("...and changes nothing", await t.app.api(t.key));
+        const now = (await t.app.api(t.key)) as MoneyPage;
+        await t.home("...and changes nothing", now);
+        // Taken off in another window while their page is open in this one: Money itself, never an empty page.
+        t.twin = new Twin(now.source);
+        await t.hush();
+        await t.client(name);
+        await t.app.api(t.key, { op: "removeClient", client: t.twin.who(name).id });
+        await t.changed(name, "They are leaving");
+        await t.tap("Save last day", ".mo-sheet");
+        await t.home("a client taken off in another window", (await t.app.api(t.key)) as MoneyPage);
       },
     ],
     [
@@ -1368,7 +1420,7 @@ async function sweep(t: Walk) {
 }
 
 /** Members whose walk holds Money against the engine itself, and looks at each of their screens. */
-const WALKED = new Set(["again", "missing", "wins", "yes", "waits", "lastDay"]);
+const WALKED = new Set(["again", "missing", "wins", "yes", "waits", "lastDay", "joins"]);
 
 /** Every short class name the walks have seen on Money's own elements ("n", "two", "hot"). A logo and the company box are the app's own pieces, with their own sheets. */
 const worn = new Set<string>();

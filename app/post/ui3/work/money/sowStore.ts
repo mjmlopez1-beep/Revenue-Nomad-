@@ -6,6 +6,7 @@
  * lives here only while it is sent. What comes back is a draft on the member's own Money, checked before it is kept.
  */
 import { useEffect, useSyncExternalStore } from "react";
+import { REFUSED } from "@/lib/moneySow/words";
 import { errorText } from "../../../../ui/shared";
 import { loadMoney } from "./store";
 
@@ -14,6 +15,8 @@ export const SOW_FILES = ".pdf,.doc,.docx,application/pdf,application/msword,app
 /** Files in one pick, and sent at the same time. */
 export const A_PICK = 10;
 const AT_ONCE = 3;
+/** The most a file may weigh, as the server has it (READ_MAX_BYTES, lib/proposals/reader): said before it is sent. */
+const BIG = 25 * 1024 * 1024;
 const URL = "/api/money/sow";
 const OFFLINE = "Merlin couldn't be reached. Check your connection and try again.";
 const POLL_MS = 4_000;
@@ -101,7 +104,7 @@ function next() {
 export function addFiles(list: File[]) {
   if (!list.length) return;
   if (!files.length) kept = 0;
-  files = [...files, ...list.slice(0, A_PICK).map((file, i) => ({ id: `${Date.now().toString(36)}${i}${Math.random().toString(36).slice(2, 6)}`, name: file.name, file, state: "wait" as const }))];
+  files = [...files, ...list.slice(0, A_PICK).map((file, i) => ({ id: `${Date.now().toString(36)}${i}${Math.random().toString(36).slice(2, 6)}`, name: file.name, file, ...(file.size > BIG ? { state: "no" as const, code: "big", say: REFUSED.big } : { state: "wait" as const }) }))];
   if (list.length > A_PICK) files = [...files, ...list.slice(A_PICK).map((file, i) => ({ id: `x${Date.now().toString(36)}${i}`, name: file.name, file, state: "no" as const, code: "many", say: `Merlin reads up to ${A_PICK} at a time.` }))];
   tell();
   next();

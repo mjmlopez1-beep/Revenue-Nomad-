@@ -388,6 +388,23 @@ export function useTop(key: string) {
   return ref;
 }
 
+/** How long a page waits for something Merlin may only just have been told: a deal marked as won a moment ago. */
+export const NEWS_MS = 5000;
+/**
+ * The page of one client or deal that isn't there: it leaves by itself. One that went while the page was open (answered, taken
+ * back by Undo, taken off in another window) leaves at once. One that was never there may still be on its way.
+ */
+export function useThere(there: boolean, leave: () => void) {
+  const seen = useRef(there);
+  const go = useRef(leave);
+  go.current = leave;
+  useEffect(() => {
+    if (there) return void (seen.current = true);
+    const t = setTimeout(() => go.current(), seen.current ? 0 : NEWS_MS);
+    return () => clearTimeout(t);
+  }, [there]);
+}
+
 /** Is the box at least this wide? (The schedule needs room for twelve amounts side by side.) Measured before the first paint, so nothing jumps. */
 export function useWide(ref: React.RefObject<HTMLElement | null>, min: number): boolean | null {
   const [wide, setWide] = useState<boolean | null>(null);

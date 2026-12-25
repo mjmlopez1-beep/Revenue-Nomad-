@@ -17,7 +17,7 @@ import { Who } from "./Client";
 import { Acts, MoveCard } from "./Home";
 import { Squares } from "./Months";
 import { useMo } from "./nav";
-import { B, Back, Card, Choices, DayChoice, Dollars, Fact, Instead, Lab, Logo, MonthBox, MonthCell, Num, Pair, dollars, monthWords, nextMonths, replacesOf, useTop } from "./parts";
+import { B, Back, Card, Choices, DayChoice, Dollars, Fact, Instead, Lab, Logo, MonthBox, MonthCell, Num, Pair, dollars, monthWords, nextMonths, replacesOf, useThere, useTop } from "./parts";
 import { money, refusal, whatIf } from "./store";
 import { TermForm } from "./TermForm";
 
@@ -55,6 +55,7 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
     const file = rest[1];
     return { plan: good?.ok ? good.plan : null, no: full.ok ? null : full, asksHours: file.ok && file.plan.needsHours };
   }, [page.source, id, months, tapped, hours, amount]); // eslint-disable-line react-hooks/exhaustive-deps
+  useThere(!!x, back);
   if (!x) return <Back to={backTo} onClick={back} />;
   if (note)
     return (
@@ -302,6 +303,7 @@ export function Won({ deal: id }: { deal: string }) {
   const [extra, setExtra] = useState(false);
   /** The question the form opens on, and why it had to. */
   const [change, setChange] = useState<{ at: string; say?: string } | null>(null);
+  useThere(!!face, home);
   if (!face) return <Back to={backTo} onClick={back} />;
   const instead = t.kind === "project" ? null : replaces;
   const op: MoneyOp = { op: "wonTerms", deal: id, signed, ...(typed ? { term: typed } : {}), ...(instead && extra ? { extra: true } : {}) };
@@ -362,22 +364,17 @@ export function Won({ deal: id }: { deal: string }) {
   );
 }
 
-/** How long a deal marked as won a moment ago is waited for. */
-const NEWS_MS = 5000;
 /** "Change it" on a deal that was won, and the same page by itself after a win that misses something (`missing`). */
 export function Agreed({ deal: id, missing }: { deal: string; missing?: boolean }) {
   const { back, backTo, home } = useMo();
   const { won, counts } = useDeal(id);
   // What is missing is told by Money's own page of the deal as won. Nothing is: Money itself shows its card.
-  const idle = !won || (!!missing && counts);
-  const go = useRef(home);
-  go.current = home;
+  const all = !!missing && counts;
+  useThere(won, home);
   useEffect(() => {
-    if (!idle) return;
-    const t = setTimeout(() => go.current(), won ? 0 : NEWS_MS);
-    return () => clearTimeout(t);
-  }, [idle, won]);
-  return idle ? <Back to={backTo} onClick={back} /> : <AgreedForm id={id} />;
+    if (all) home();
+  }, [all]); // eslint-disable-line react-hooks/exhaustive-deps
+  return !won || all ? <Back to={backTo} onClick={back} /> : <AgreedForm id={id} />;
 }
 /** What the deal last said, filled in. While its agreement misses something, that alone is asked, and what is on file stands under it. */
 function AgreedForm({ id }: { id: string }) {
@@ -482,10 +479,13 @@ function AgreedForm({ id }: { id: string }) {
 
 /** A deal whose month passed, by itself: where it stood and where it stands now, and its answers (page.late has them). */
 export function Moved({ deal: id }: { deal: string }) {
-  const { page, tabs } = useMo();
+  const { page, tabs, home } = useMo();
   const { deal, src } = useDeal(id);
   const m = page.late.find((x) => x.deal === id);
-  if (!m || !deal || !src) return <>{tabs}</>;
+  // Answered: Money itself, with the new numbers.
+  const there = !!m && !!deal && !!src;
+  useThere(there, home);
+  if (!there) return <>{tabs}</>;
   const cells = (from: string) =>
     page.months.map((x) => {
       const k = (Number(x.month.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(x.month.slice(5, 7)) - Number(from.slice(5, 7));

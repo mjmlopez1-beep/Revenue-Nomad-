@@ -16,7 +16,7 @@ import { useAppMaybe } from "../../../shell/pages";
 import { Who } from "./Client";
 import { Found } from "./Home";
 import { useMo } from "./nav";
-import { B, Back, Card, ClientField, Instead, Lab, Logo, replacesOf } from "./parts";
+import { B, Back, Card, ClientField, Instead, Lab, Logo, replacesOf, useThere } from "./parts";
 import { SOW_FILES, addFiles, useSow } from "./sowStore";
 import { loadMoney, onList } from "./store";
 import { TermForm } from "./TermForm";
@@ -203,7 +203,9 @@ export function Terms({ id, term }: { id: string; term: string | null }) {
   const instead = was ? null : replacesOf(x);
   // Typed wrong, or no website for the logo: fixed with the rest.
   const [who, setWho] = useState<CompanyValue | null>(x ? { name: x.face.name, website: x.face.site } : null);
-  if (!x || (term && !was)) return <Back to={backTo} onClick={back} />;
+  const there = !!x && (!term || !!was);
+  useThere(there, back);
+  if (!there) return <Back to={backTo} onClick={back} />;
   return (
     <TermForm
       face={x.face}

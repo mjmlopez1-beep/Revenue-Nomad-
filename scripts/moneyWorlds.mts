@@ -108,6 +108,17 @@ export const GUESS: SowDraft[] = [
   { ...HARD[0], id: "g1", file: "SOW signed.pdf", asks: [{ ...HARD[0].asks[0], guess: "birchwellsoftware.com" }], term: { ...HARD[0].term, cents: usd(6500), start: "2027-01-01" }, rows: [{ k: "amount", label: "Pays you", value: "$6,500 a month", page: 1 }, { k: "start", label: "Starts", value: "January 1, 2027", page: 1 }, ...HARD[0].rows] },
 ];
 
+/** New terms with clients on the list already. */
+export const NEWER: SowDraft[] = [
+  draft("n1", "Norwood Dental", "Norwood new terms.pdf", { kind: "retainer", cents: usd(5500), start: "2027-03-01", until: "2027-08-31", then: "monthly" }, [
+    { k: "amount", label: "Pays you", value: "$5,500 a month", page: 1 },
+    { k: "start", label: "Starts", value: "March 1, 2027", page: 1 },
+    { k: "until", label: "Locked in until", value: "August 31, 2027", page: 1 },
+    { k: "then", label: "After that", value: "Month to month", page: 2 },
+  ], DRAFTS[1].asks),
+  { ...HARD[0], id: "n2", file: "New agreement.pdf", asks: [HARD[0].asks[0]], term: { ...HARD[0].term, cents: usd(9350), start: "2027-04-01", until: "2027-09-30" }, rows: [{ k: "amount", label: "Pays you", value: "$9,350 a month", page: 1 }, { k: "start", label: "Starts", value: "April 1, 2027", page: 1 }, { k: "until", label: "Locked in until", value: "September 30, 2027", page: 2 }, ...HARD[0].rows.slice(1)] },
+];
+
 /** Each member, made fresh every time so a test can change one without touching the next. */
 export const WORLDS: Record<string, () => MoneySource> = {
   /** The drawings: two retainers, a project and a proposal, before a goal is set. */
@@ -165,4 +176,6 @@ export const WORLDS: Record<string, () => MoneySource> = {
   /** One project and nothing else: no monthly pay to draw. */
   once: () => base({ clients: [pinecrest()] }),
   drafts: () => base({ drafts: DRAFTS, sow: { agreed: true, left: 17, of: 20, resets: "January 1" } }),
+  /** New SOWs with two clients who pay today. One leaves a question open, the other doesn't say who it is with. */
+  joins: () => base({ clients: [coppervale(), norwood()], drafts: NEWER, sow: { agreed: true, left: 15, of: 20, resets: "January 1" } }),
 };

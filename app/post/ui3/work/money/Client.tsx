@@ -13,7 +13,7 @@ import { ASK, PICK, dayLong, everyWord, own as whose, said } from "@/lib/moneyWo
 import { usd } from "./chart";
 import { ONCE, Strip, beside } from "./Months";
 import { useMo } from "./nav";
-import { B, Back, Card, Choices, DayRow, DayChoice, Dollars, Logo, Low, MonthBox, MonthCell, Num, Pair, dollars, monthWords, nextMonths } from "./parts";
+import { B, Back, Card, Choices, DayRow, DayChoice, Dollars, Logo, Low, MonthBox, MonthCell, Num, Pair, dollars, monthWords, nextMonths, useThere } from "./parts";
 import { refusal, saying, whatIf } from "./store";
 
 /** The logo, the name and one line, over a client's own screens. */
@@ -320,6 +320,7 @@ export function ClientPage({ id, changed: open }: { id: string; changed?: boolea
   const [changed, setChanged] = useState(!!open);
   const x = [...page.clients, ...page.past].find((c) => c.id === id);
   const row = page.rows.find((r) => r.id === id);
+  useThere(!!x, back);
   if (!x) return <Back to={backTo} onClick={back} />;
   const year = row ? (
     <Card className="chart">
