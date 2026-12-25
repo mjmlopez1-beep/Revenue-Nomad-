@@ -24,7 +24,7 @@ import { rankedLines, type CaseLine } from "../../evidenceWire";
 import { forgetProposalIn, markUsedIn } from "../../evidence/store";
 import { MAX_TRANSCRIPT } from "../extract";
 import { pipelineEvent } from "../pipelineHook";
-import { ACCEPTED_FIXED, ProposalProblem, createProposal, deleteProposal, duplicateProposal, linkDaysOf, proposalInternals as PI, recOf, sendProposal, signLink, voidProposal } from "../store";
+import { ACCEPTED_FIXED, ProposalProblem, callDraftIn, createProposal, deleteProposal, duplicateProposal, linkDaysOf, proposalInternals as PI, recOf, sendProposal, signLink, voidProposal } from "../store";
 import { signerInCall, siteFromCall, SHARED_MAIL } from "../startCall";
 import type { LiveProblem, Progress } from "../live";
 import type { LinkDays, ProposalRec, SignerInfo, StoredProposal } from "../types";
@@ -269,7 +269,33 @@ export interface StartArgs {
   agree?: unknown;
   /** Skip Merlin: the labelled manual outline. */
   manual?: unknown;
+  /** The recorder's call this is from: { recorder, id, people?: [{ name, email }] }. One call has one draft: an unsent one opens again. */
+  call?: unknown;
 }
+/** The call as sent, checked: which one (null unless both parts read), and the people on it who aren't the member or at their own company. */
+function callOf(raw: unknown, me: { name: string; email: string }): { from: { recorder: string; id: string } | null; outside: { name: string; email: string }[] } {
+  const c = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  const from = typeof c.recorder === "string" && /^[a-z]{2,20}$/.test(c.recorder) && typeof c.id === "string" && /^[\w-]{1,80}$/.test(c.id) ? { recorder: c.recorder, id: c.id } : null;
+  const mine = me.email.toLowerCase();
+  const home = mine.split("@")[1] ?? "";
+  const seen = new Set<string>();
+  const outside = (Array.isArray(c.people) ? c.people : []).slice(0, 60).flatMap((p) => {
+    const q = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
+    const mail = typeof q.email === "string" ? line(q.email, 160).toLowerCase() : "";
+    const email = PI.EMAIL.test(mail) ? mail : "";
+    const name = typeof q.name === "string" ? line(q.name, 100) : "";
+    const key = email || norm(name);
+    if (!key || seen.has(key) || email === mine || (name && (norm(name) === norm(me.name) || (!email && sameName(name, me.name)))) || (email && !SHARED_MAIL.test(home) && email.split("@")[1] === home)) return [];
+    seen.add(key);
+    return [{ name, email }];
+  });
+  return { from, outside };
+}
+/** Two names for one person: the same, or a first name alone beside the full one. */
+const sameName = (a: string, b: string): boolean => {
+  const [x, y] = [norm(a).split(" "), norm(b).split(" ")];
+  return !!x[0] && x[0] === y[0] && (x.join(" ") === y.join(" ") || x.length === 1 || y.length === 1);
+};
 const KINDS = ["call", "notes", "bullets", "granola", "file"] as const;
 const FROM: Record<(typeof KINDS)[number], string> = { call: "Your call", notes: "Your notes", bullets: "Your bullets", granola: "Your Granola call", file: "Your file" };
 
@@ -277,6 +303,9 @@ const FROM: Record<(typeof KINDS)[number], string> = { call: "Your call", notes:
 export async function start3(token: string | null, a: StartArgs, origin?: string, nowMs = Date.now(), progress?: Progress): Promise<View3> {
   const { seed, s, me } = await who(token);
   PI.buildGate(s, me.id, nowMs, origin);
+  const { from: fromCall, outside } = callOf(a.call, me);
+  const had = fromCall ? callDraftIn(s, me.id, fromCall, true) : null;
+  if (had) return get3(token, had.id, origin, nowMs);
   const call = text(a.text, MAX_TRANSCRIPT + 1);
   const kind = (KINDS as readonly string[]).includes(String(a.kind)) ? (a.kind as (typeof KINDS)[number]) : "call";
   if (call.length < (kind === "bullets" ? 20 : 80)) throw new ProposalProblem(kind === "bullets" ? "Type a few bullets first: who it's for, the problem, the fee, the term." : "Paste the call or your notes first. A line or two isn't enough to work from.");
@@ -308,29 +337,16 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   const companyName = line(a.companyName, 120) || line(out?.company, 120);
   const picked = typeof a.companyId === "string" && a.companyId ? a.companyId : null;
   if (!picked && !companyName) throw new ProposalProblem("Which company is this for? Pick the deal, or type the company's name.");
-  const sName = line(out?.signer.name, 100) || ruled.name || "";
-  const sEmailRaw = [out?.signer.email?.trim().toLowerCase(), ruled.email].find((e) => !!e && EMAIL.test(e) && call.toLowerCase().includes(e)) ?? "";
+  const saidName = line(out?.signer.name, 100) || ruled.name || "";
+  const saidEmail = [out?.signer.email?.trim().toLowerCase(), ruled.email].find((e) => !!e && EMAIL.test(e) && call.toLowerCase().includes(e)) ?? "";
+  // What the call's words leave out comes from its invite, and only when one outside person was on it: never someone else's address.
+  const one = outside.length === 1 ? outside[0] : null;
+  const isOne = !!one && (saidName ? sameName(saidName, one.name) && (!saidEmail || !one.email || saidEmail === one.email) : !saidEmail || saidEmail === one.email);
+  const sName = saidName || (isOne ? one.name : "");
+  const sEmailRaw = saidEmail || (isOne ? one.email : "");
   const sTitle = line(out?.signer.title, 80) || (sName === ruled.name ? ruled.title ?? "" : "");
   const site = domainOf(a.site) ?? siteFromCall(call, me, sEmailRaw || undefined) ?? (sEmailRaw && !SHARED_MAIL.test(sEmailRaw.split("@")[1]) ? sEmailRaw.split("@")[1] : null);
   const brandJob = readBrand(site, nowMs);
-  const rec = await createProposal(
-    token,
-    {
-      templateId: null,
-      ...(picked ? { companyId: picked } : { companyName }),
-      companySite: picked ? null : site,
-      title: line(out?.title, 140) || (companyName ? `Proposal for ${companyName}` : ""),
-      blocks: [{ id: "p3", blockId: "custom", title: "Proposal", body: "This proposal is being built in Merlin." }],
-      ...(sName && sEmailRaw ? { signer: { name: sName, email: sEmailRaw, ...(sTitle ? { title: sTitle } : {}) } } : {}),
-      source: out ? "claude" : "manual",
-    },
-    origin,
-    nowMs,
-  );
-  const s1 = await loadState();
-  const stored = (s1.proposals ?? []).find((p) => p.id === rec.id)!;
-  const b = bank(seed, s1, me.id, stored.companyId, call);
-  const bs = bankSources(b.all);
   const callN = norm(call);
   const said = (label: string) => norm(label).split(" ").filter((w) => w.length > 3).every((w) => callN.includes(w));
   const ruleMoney = moneyFromCall(call);
@@ -341,45 +357,66 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   for (const r of money.rows) r.source = [...rows, ...ruleMoney.rows].find((q) => q.id === r.id)?.source ?? r.source;
   const quotes = (out?.quotes ?? []).filter((q) => q.text.trim().length >= 12 && callN.includes(norm(q.text))).slice(0, 14).map((q) => ({ at: line(q.at, 12), who: line(q.who, 60), text: line(q.text, 300) }));
   const kinds = out ? out.sections.filter((x) => (BLOCK_KINDS as readonly string[]).includes(x.kind) && !CODE_KINDS.includes(x.kind as BlockKind)).slice(0, 12) : [];
-  const x: P3 = {
-    v: 3,
-    stage: "outline",
-    by: out ? "merlin" : "manual",
-    ...(out ? {} : { manualWhy: why || "Merlin isn't available, so this is a manual outline." }),
-    role: line(out?.role, 60) || pitchOf(s1, me.id, stored.companyId) || PI.titleOf(s, me) || "Engagement",
-    outline: kinds.length ? kinds.map((k) => sec(k.kind as BlockKind, k.title, k.line)) : DEFAULT_SECTIONS.map((k) => sec(k, undefined, out ? "" : "Yours to write.")),
-    log: [],
-    money,
-    start: line(out?.start, 60) || null,
-    daysAWeek: (out?.days_a_week && allowed.has(numbersIn(out.days_a_week)[0]?.value) ? line(out.days_a_week, 40) : null) ?? daysSaid(call),
-    blocks: [],
-    proof: b.picks,
-    quotes,
-    src: { figures: [...new Set([...callFigures, ...bs.figures])].slice(0, 2000), lines: [...quotes.map((q) => norm(q.text)), ...bs.lines].slice(0, 200), used: [FROM[kind], ...(b.picks.length ? [`${b.picks.length} ${b.picks.length === 1 ? "case" : "cases"} from your Evidence Bank`] : []), ...(stored.companyId ? ["Company facts"] : []), "Your profile"], from: line(a.label, 80) || FROM[kind] },
-    flags: [],
-    removed: [],
-    brand: await brandJob,
-    site,
-    marks: {},
-    audit: [],
+  // The outline whole, worked out once the company is known, then saved with the proposal in one save: a stop leaves nothing, never an empty page.
+  const make = async (companyId: string | null) => {
+    const s1 = await loadState();
+    const b = bank(seed, s1, me.id, companyId, call);
+    const bs = bankSources(b.all);
+    const x: P3 = {
+      v: 3,
+      stage: "outline",
+      by: out ? "merlin" : "manual",
+      ...(out ? {} : { manualWhy: why || "Merlin isn't available, so this is a manual outline." }),
+      role: line(out?.role, 60) || pitchOf(s1, me.id, companyId) || PI.titleOf(s, me) || "Engagement",
+      outline: kinds.length ? kinds.map((k) => sec(k.kind as BlockKind, k.title, k.line)) : DEFAULT_SECTIONS.map((k) => sec(k, undefined, out ? "" : "Yours to write.")),
+      log: [],
+      money,
+      start: line(out?.start, 60) || null,
+      daysAWeek: (out?.days_a_week && allowed.has(numbersIn(out.days_a_week)[0]?.value) ? line(out.days_a_week, 40) : null) ?? daysSaid(call),
+      blocks: [],
+      proof: b.picks,
+      quotes,
+      src: { figures: [...new Set([...callFigures, ...bs.figures])].slice(0, 2000), lines: [...quotes.map((q) => norm(q.text)), ...bs.lines].slice(0, 200), used: [FROM[kind], ...(b.picks.length ? [`${b.picks.length} ${b.picks.length === 1 ? "case" : "cases"} from your Evidence Bank`] : []), ...(companyId ? ["Company facts"] : []), "Your profile"], from: line(a.label, 80) || FROM[kind] },
+      flags: [],
+      removed: [],
+      brand: await brandJob,
+      site,
+      marks: {},
+      audit: [],
+    };
+    withCodeSections(x);
+    for (const o of x.outline) log(x, now, `Section created: ${o.title}`);
+    log(x, now, x.money.rows.length ? `Pricing: ${x.money.rows.length} ${x.money.rows.length === 1 ? "row" : "rows"} from ${FROM[kind].toLowerCase()}${x.money.rows.some((r) => r.amount === null) ? ", some to confirm" : ""}` : "Pricing: no fee was stated, so it is to confirm");
+    if (x.proof.length) log(x, now, `Proof added: ${x.proof.length} ${x.proof.length === 1 ? "case study" : "case studies"}`);
+    if (sName) log(x, now, `Signer: ${sName}${sEmailRaw ? "" : ", email to confirm"}`);
+    if (x.brand?.source === "site") log(x, now, `Brand read from ${x.brand.domain}`);
+    audit(x, now, "created", `${out ? "Outline drafted by Merlin" : "Manual outline"} from ${FROM[kind].toLowerCase()}`);
+    return (d: State, p: StoredProposal) => {
+      p.p3 = structuredClone(x);
+      // Merlin wrote its outline: one new proposal, counted once (writing its page later doesn't count again).
+      if (out) countProposalIn(d, me.id, p.id, nowMs);
+      syncBank(d, p as P);
+      if ((sName || (isOne && sEmailRaw)) && !p.signer) p.signer = { name: sName, email: sName ? "" : sEmailRaw, ...(sTitle ? { title: sTitle } : {}) };
+      PI.touch(p, now);
+    };
   };
-  withCodeSections(x);
-  for (const o of x.outline) log(x, now, `Section created: ${o.title}`);
-  log(x, now, x.money.rows.length ? `Pricing: ${x.money.rows.length} ${x.money.rows.length === 1 ? "row" : "rows"} from ${FROM[kind].toLowerCase()}${x.money.rows.some((r) => r.amount === null) ? ", some to confirm" : ""}` : "Pricing: no fee was stated, so it is to confirm");
-  if (x.proof.length) log(x, now, `Proof added: ${x.proof.length} ${x.proof.length === 1 ? "case study" : "case studies"}`);
-  if (sName) log(x, now, `Signer: ${sName}${sEmailRaw ? "" : ", email to confirm"}`);
-  if (x.brand?.source === "site") log(x, now, `Brand read from ${x.brand.domain}`);
-  audit(x, now, "created", `${out ? "Outline drafted by Merlin" : "Manual outline"} from ${FROM[kind].toLowerCase()}`);
-  await T.mutate((d) => {
-    // Merlin wrote its outline: one new proposal, counted once (writing its page later doesn't count again).
-    if (out) countProposalIn(d, me.id, rec.id, nowMs);
-    const p = (d.proposals ?? []).find((y) => y.id === rec.id && y.memberId === me.id);
-    if (!p) return;
-    p.p3 = x;
-    syncBank(d, p as P);
-    if (sName && !p.signer) p.signer = { name: sName, email: "", ...(sTitle ? { title: sTitle } : {}) };
-    PI.touch(p, now);
-  });
+  const rec = await createProposal(
+    token,
+    {
+      templateId: null,
+      ...(picked ? { companyId: picked } : { companyName }),
+      companySite: picked ? null : site,
+      title: line(out?.title, 140) || (companyName ? `Proposal for ${companyName}` : ""),
+      blocks: [{ id: "p3", blockId: "custom", title: "Proposal", body: "This proposal is being built in Merlin." }],
+      ...(sName && sEmailRaw ? { signer: { name: sName, email: sEmailRaw, ...(sTitle ? { title: sTitle } : {}) } } : {}),
+      source: out ? "claude" : "manual",
+      ...(fromCall ? { fromCall } : {}),
+    },
+    origin,
+    nowMs,
+    // The same call started twice at once: the first one saved is the draft both open.
+    { make, ...(fromCall ? { already: (d: State, memberId: string) => callDraftIn(d, memberId, fromCall, true) } : {}) },
+  );
   progress?.step("ready", "Outline ready");
   return get3(token, rec.id, origin, nowMs);
 }
@@ -480,8 +517,15 @@ const standingOf = (s: State, memberId: string, notId: string): Record<string, s
   return last ? Object.fromEntries(["billing.dueDays", "terms.governingLaw", "provider.about"].flatMap((k) => (last.fields[k] ? [[k, last.fields[k]]] : []))) : {};
 };
 
-/** The outline becomes the block page. With Merlin: streamed, then checked. Manual: the sections as empty blocks to write (never sendable with blanks). */
-export async function build3(token: string | null, id: string, a: { text?: unknown; rev?: unknown; agree?: unknown }, origin?: string, nowMs = Date.now(), progress?: Progress): Promise<View3> {
+const BUILD_FAILED = "Merlin didn't finish the page. Your outline is just as you left it. Tap Build the page to try again.";
+const REBUILD_FAILED = "Merlin didn't finish the new page, so your page stays as it was. Try again in a minute.";
+const REBUILD_OFF = "Merlin can't write right now, so your page stays as it was. Edit it by hand, or try again later.";
+/**
+ * The outline becomes the block page. With Merlin: streamed, then checked. Manual: the sections as empty blocks to write
+ * (never sendable with blanks). The writing failing changes nothing: the outline, or the page already there, stays as it
+ * was and the member is told. Merlin not on for them at all, with no page yet: laid out by hand, since trying again can't help.
+ */
+export async function build3(token: string | null, id: string, a: { text?: unknown; rev?: unknown; agree?: unknown; /** Lay the sections out to write by hand, without Merlin. */ manual?: unknown }, origin?: string, nowMs = Date.now(), progress?: Progress): Promise<View3> {
   const { seed, s, me } = await who(token);
   const p0 = mine3(s, me, id);
   open(p0, nowMs);
@@ -490,7 +534,8 @@ export async function build3(token: string | null, id: string, a: { text?: unkno
   const standing = standingOf(s, me.id, id);
   let out: BuildOut | null = null;
   let failed = "";
-  if (x0.by === "merlin") {
+  if (x0.by === "merlin" && a.manual === true) failed = "You chose to write this one yourself.";
+  else if (x0.by === "merlin") {
     const ai = aiStateOf(s, me.id, nowMs);
     if (ai === "on" || ai === "consent") {
       await aiGate(token, s, me.id, a.agree, nowMs);
@@ -513,30 +558,38 @@ export async function build3(token: string | null, id: string, a: { text?: unkno
           nowMs,
           { progress, maxTokens: 12000 },
         );
-        progress?.step("write", "Page written", "done");
       } catch (e) {
         if ([499, 402, 403, 428].includes((e as { status?: number }).status ?? 0)) throw e;
-        failed = "Merlin didn't finish, so the sections are yours to write.";
+        out = null;
       }
-    } else failed = "Merlin isn't available right now, so the sections are yours to write.";
+      // An answer with none of the page's words in it is no page either.
+      const asked = x0.outline.filter((q) => !CODE_KINDS.includes(q.kind) && q.kind !== "terms");
+      if (!out || (asked.length && !out.blocks.some((b) => !!b.body.trim() && asked.some((q) => q.kind === b.block_id)))) throw new ProposalProblem(x0.stage === "page" ? REBUILD_FAILED : BUILD_FAILED, 502);
+      progress?.step("write", "Page written", "done");
+    } else if (x0.stage === "page") throw new ProposalProblem(REBUILD_OFF, 409);
+    else failed = "Merlin isn't available right now, so the sections are yours to write.";
   }
   progress?.step("check", "Checking every figure and quote against your sources", "active");
   const o = out;
   const v = await change(token, id, a.rev, origin, nowMs, (p, _s, now) => {
     const x = p.p3;
     const used = new Set<number>();
-    x.blocks = x.outline.flatMap((sct): P3Block[] => {
+    // On a page already written, a section this answer left out keeps its words as they are.
+    const kept = new Set<string>();
+    const blocks = x.outline.flatMap((sct): P3Block[] => {
       if (CODE_KINDS.includes(sct.kind)) return [codeBlock(x, sct)].flatMap((b) => b ?? []);
       if (sct.kind === "terms") return [{ id: rid("b"), kind: "terms", title: sct.title, heading: "Terms", body: termsBody(x, standing) }];
       const i = o ? o.blocks.findIndex((b, j) => !used.has(j) && b.block_id === sct.kind) : -1;
       if (i >= 0) used.add(i);
       const w = i >= 0 ? o!.blocks[i] : null;
+      const was = w && (w.body.trim() || (sct.kind === "cover" && w.heading.trim())) ? null : x.blocks.find((b) => b.kind === sct.kind && !kept.has(b.id) && !!(b.body.trim() || b.heading.trim()) && (b.kind !== "custom" || norm(b.title) === norm(sct.title)));
+      if (was) return kept.add(was.id), [{ ...was, title: sct.title }];
       const about = sct.kind === "operator" && !w?.body.trim() ? standing["provider.about"] ?? "" : "";
       return [{ id: rid("b"), kind: sct.kind, title: sct.title, heading: w ? text(w.heading, 200) : sct.kind === "cover" ? p.title : "", body: w ? text(w.body, 6000) : about, ...(w?.quotes.length ? { quotes: w.quotes.slice(0, 3).map((q) => ({ text: line(q.text, 300), who: line(q.who, 60) })) } : {}) }];
     });
-    const c = checkBlocks(x.blocks, x.src, x.money, call ? [norm(call)] : []);
-    x.blocks = c.blocks;
-    x.flags = c.flags;
+    const c = checkBlocks(blocks.filter((b) => !kept.has(b.id)), x.src, x.money, call ? [norm(call)] : []);
+    x.blocks = blocks.map((b) => c.blocks.find((q) => q.id === b.id) ?? b);
+    x.flags = [...x.flags.filter((f) => kept.has(f.block)), ...c.flags].map((f, i) => ({ ...f, id: `f${i + 1}` }));
     x.removed = c.removed.slice(0, 40);
     x.stage = "page";
     // The record of what was served: the cases given to Merlin for this page, each with its version.
@@ -865,18 +918,28 @@ export async function amend3(token: string | null, id: string, origin?: string, 
   if (!p0.p3.accepted) throw new ProposalProblem("Only an accepted proposal is amended. Change this one as it is.");
   if (p0.p3.amendedBy && (s.proposals ?? []).some((p) => p.id === p0.p3.amendedBy!.id)) return get3(token, p0.p3.amendedBy.id, origin, nowMs);
   const now = new Date(nowMs).toISOString();
-  const rec = await createProposal(token, { templateId: null, ...(p0.companyPub ? { companyId: p0.companyPub } : { companyName: p0.companyName }), title: `${p0.title} (amendment)`, blocks: [{ id: "p3", blockId: "custom", title: "Amendment", body: "This amendment is being built in Merlin." }], ...(p0.signer?.email ? { signer: p0.signer } : {}), source: "manual" }, origin, nowMs);
-  await T.mutate((d) => {
-    const old = (d.proposals ?? []).find((p) => p.id === id && p.memberId === me.id);
-    const p = (d.proposals ?? []).find((q) => q.id === rec.id && q.memberId === me.id);
-    if (!old?.p3 || !p) return;
-    const { accepted, contract, amendedBy, ...rest } = structuredClone(old.p3);
-    void contract, void amendedBy;
-    p.p3 = { ...rest, marks: {}, log: [{ at: now, text: `Amendment started from the proposal accepted ${accepted!.at.slice(0, 10)}` }], audit: [{ at: now, kind: "amendment", note: `Amends ${old.title}, accepted ${accepted!.at}` }], amends: { id: old.id, title: old.title, acceptedAt: accepted!.at } };
-    if (old.signer && !p.signer) p.signer = { ...old.signer };
-    old.p3.amendedBy = { id: p.id, at: now };
-    old.p3.audit.push({ at: now, kind: "amendment", note: `Amendment started: ${p.title}. This accepted version is unchanged.` });
-  });
+  const rec = await createProposal(
+    token,
+    { templateId: null, ...(p0.companyPub ? { companyId: p0.companyPub } : { companyName: p0.companyName }), title: `${p0.title} (amendment)`, blocks: [{ id: "p3", blockId: "custom", title: "Amendment", body: "This amendment is being built in Merlin." }], ...(p0.signer?.email ? { signer: p0.signer } : {}), source: "manual" },
+    origin,
+    nowMs,
+    {
+      already: (d, memberId) => {
+        const by = (d.proposals ?? []).find((p) => p.id === id && p.memberId === memberId)?.p3?.amendedBy;
+        return by && (d.proposals ?? []).find((p) => p.id === by.id && p.memberId === memberId);
+      },
+      make: async () => (d, p) => {
+        const old = (d.proposals ?? []).find((q) => q.id === id && q.memberId === me.id);
+        if (!old?.p3?.accepted) throw new ProposalProblem("That proposal changed. Open it again.", 409);
+        const { accepted, contract, amendedBy, ...rest } = structuredClone(old.p3);
+        void contract, void amendedBy;
+        p.p3 = { ...rest, marks: {}, log: [{ at: now, text: `Amendment started from the proposal accepted ${accepted!.at.slice(0, 10)}` }], audit: [{ at: now, kind: "amendment", note: `Amends ${old.title}, accepted ${accepted!.at}` }], amends: { id: old.id, title: old.title, acceptedAt: accepted!.at } };
+        if (old.signer && !p.signer) p.signer = { ...old.signer };
+        old.p3.amendedBy = { id: p.id, at: now };
+        old.p3.audit.push({ at: now, kind: "amendment", note: `Amendment started: ${p.title}. This accepted version is unchanged.` });
+      },
+    },
+  );
   return get3(token, rec.id, origin, nowMs);
 }
 
@@ -995,11 +1058,9 @@ export async function activity3(token: string | null, id: string, nowMs = Date.n
 export async function duplicate3(token: string | null, id: string, origin?: string, nowMs = Date.now()): Promise<View3> {
   const { s, me } = await who(token);
   mine3(s, me, id);
-  const rec = await duplicateProposal(token, id, origin, nowMs);
   const now = new Date(nowMs).toISOString();
-  await T.mutate((d) => {
-    const p = (d.proposals ?? []).find((q) => q.id === rec.id && q.memberId === me.id);
-    if (!p?.p3) return;
+  const rec = await duplicateProposal(token, id, origin, nowMs, (d, p) => {
+    if (!p.p3) return;
     const { accepted, contract, amends, amendedBy, served, archivedAt, caseDraft, ...rest } = p.p3;
     void accepted, void contract, void amends, void amendedBy, void served, void archivedAt, void caseDraft;
     p.p3 = { ...rest, marks: {}, log: [{ at: now, text: "Duplicated from an earlier proposal" }], audit: [{ at: now, kind: "created", note: `Duplicated from ${id}` }] };
@@ -1106,12 +1167,9 @@ export async function blank3(token: string | null, a: { companyId?: unknown; com
   if (a.template && !tpl) throw new ProposalProblem("That template isn't in your library anymore.", 409);
   const site = domainOf(a.site);
   const now = new Date(nowMs).toISOString();
-  const rec = await createProposal(token, { templateId: null, ...(picked ? { companyId: picked } : { companyName }), companySite: picked ? null : site, title: companyName ? `Proposal for ${companyName}` : "", blocks: [{ id: "p3", blockId: "custom", title: "Proposal", body: "This proposal is being built in Merlin." }], source: "manual" }, origin, nowMs);
   const brand = await readBrand(site, nowMs);
-  const s1 = await loadState();
-  const pitch = pitchOf(s1, me.id, (s1.proposals ?? []).find((p) => p.id === rec.id)?.companyId);
   const shape: SavedTemplate["blocks"] = tpl?.blocks.length ? tpl.blocks : [{ kind: "cover", title: "Cover" }, { kind: "summary", title: "Summary" }];
-  const x: P3 = { v: 3, stage: "page", by: "manual", manualWhy: tpl ? `Started from your template "${tpl.name}".` : "Started as a blank page.", role: pitch || PI.titleOf(s, me) || "Engagement", outline: [], log: [], money: cleanMoney({ rows: [], termMonths: null, noticeDays: null }), start: null, daysAWeek: null, blocks: [], proof: [], quotes: [], src: { figures: [], lines: [], used: ["Your typing", "Your profile"], from: tpl ? "A saved template" : "A blank page" }, flags: [], removed: [], brand, site, marks: {}, audit: [] };
+  const x: P3 = { v: 3, stage: "page", by: "manual", manualWhy: tpl ? `Started from your template "${tpl.name}".` : "Started as a blank page.", role: PI.titleOf(s, me) || "Engagement", outline: [], log: [], money: cleanMoney({ rows: [], termMonths: null, noticeDays: null }), start: null, daysAWeek: null, blocks: [], proof: [], quotes: [], src: { figures: [], lines: [], used: ["Your typing", "Your profile"], from: tpl ? "A saved template" : "A blank page" }, flags: [], removed: [], brand, site, marks: {}, audit: [] };
   const seen = new Set<string>();
   let n = 0;
   for (const b of shape) {
@@ -1130,9 +1188,14 @@ export async function blank3(token: string | null, a: { companyId?: unknown; com
   if (!x.blocks.some((b) => b.kind === "cover")) (x.outline.unshift(sec("cover")), x.blocks.unshift({ id: rid("b"), kind: "cover", title: "Cover", heading: "", body: "" }));
   log(x, now, tpl ? `Started from your template: ${tpl.name}` : "Started as a blank page");
   audit(x, now, "created", tpl ? "Started from a saved template (structure only)" : "Started as a blank page");
-  await T.mutate((d) => {
-    const p = (d.proposals ?? []).find((y) => y.id === rec.id && y.memberId === me.id);
-    if (p) (p.p3 = x), PI.touch(p, now);
+  const rec = await createProposal(token, { templateId: null, ...(picked ? { companyId: picked } : { companyName }), companySite: picked ? null : site, title: companyName ? `Proposal for ${companyName}` : "", blocks: [{ id: "p3", blockId: "custom", title: "Proposal", body: "This proposal is being built in Merlin." }], source: "manual" }, origin, nowMs, {
+    make: async (companyId) => {
+      const pitch = pitchOf(await loadState(), me.id, companyId);
+      return (_d, p) => {
+        p.p3 = structuredClone(pitch ? { ...x, role: pitch } : x);
+        PI.touch(p, now);
+      };
+    },
   });
   return get3(token, rec.id, origin, nowMs);
 }
