@@ -1798,7 +1798,7 @@ export async function updatePipeline(ctx: Ctx, a: { entry_id?: string; company_i
   if (what === "move" && !to) throw new ToolProblem("For move, give stage: one of Target, Sent, Replied, Meeting, Proposal, Won, Lost or Not now. Went quiet is Merlin's alone.");
   const act: Action | null =
     what === "move"
-      ? { type: "pipeline.move", id: e.id, stage: to! }
+      ? { type: "pipeline.move", id: e.id, stage: to!, from: e.stage }
       : what === "lost"
         ? { type: "pipeline.close", id: e.id, stage: "lost" }
         : what === "not_now"
