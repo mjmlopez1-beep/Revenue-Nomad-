@@ -56,7 +56,7 @@
  * (the server and the app both load it). Ids are made by the caller.
  */
 import { localDay } from "./localDay";
-import { dealNext, monthLong, moreFacts, nextAt, onDay, sendsNow, waitsOnMember, type NextFacts } from "./dealNext";
+import { callDay, daysFrom, dealNext, monthLong, moreFacts, nextAt, onDay, sendsNow, waitsOnMember, type NextFacts } from "./dealNext";
 import { isDay as realDay, isMonth, monthOf, monthsApart, sameDay } from "./money";
 
 /* ---------- stages and channels ---------- */
@@ -157,6 +157,11 @@ export interface PipelineTo {
   memberId?: string;
   /** The member says this person decides (RN_PIPE2, People on the deal's page). */
   decides?: true;
+  /** The member changed their name, their title or whether they decide (RN_PIPE2): that is the member's own work, whoever put the person in first (merlinActed). */
+  typed?: true;
+  /** When the member made them the one the deal is with (RN_PIPE2): a note that went out before then went to someone else (wroteToAt). `wrote`: the last one that did go to them, from an earlier time as the main person. */
+  since?: string;
+  wrote?: string;
 }
 
 export interface PipelineNote {
@@ -198,10 +203,16 @@ export interface DealPerson {
   role?: string;
   decides?: true;
   google?: true;
+  /** As on the main person (PipelineTo): changed by hand, and when the last note went to them while the deal was with them. */
+  typed?: true;
+  wrote?: string;
 }
 export interface DealCall {
   id: string;
+  /** When it was logged. */
   at: string;
+  /** The day the call was on, by the member's own calendar: yesterday's call logged today keeps yesterday (lib/dealNext.ts callDay). */
+  day?: string;
   how: CallHow;
   text?: string;
 }
@@ -227,6 +238,8 @@ export interface WonTerms {
   schedule?: { from: number; to: number; amount: number }[];
   once?: number;
   total?: number;
+  /** RN_PIPE2. A project paid once: `rate` is all of it, in the month work starts. Never a month's pay in a word, a total or the seat it becomes. */
+  project?: true;
 }
 /** "Total for the term: $102,000 (months 1 to 3 $18,500, months 4 to 6 $14,000, $4,500 once)", or null when the terms carry no schedule. */
 export function termTotalWords(w: Pick<WonTerms, "schedule" | "once" | "total"> | undefined | null): string | null {
@@ -258,6 +271,8 @@ export interface SeenSignals {
   msg?: string;
   /** The member's own seats at the company when Merlin first looked (a new one after that is a win). */
   seats?: string[];
+  /** RN_PIPE2: the day the member last said "Not now" to it. Said on the day of a call, the call no longer brings it back that day. */
+  put?: string;
 }
 
 export interface PipelineEntry {
@@ -300,7 +315,9 @@ export interface PipelineEntry {
    * deal as it was just before (JSON), or null when the tap created it. Kept for MARK_UNDO_MS, never shown.
    */
   markUndo?: {
+    /** When the tap was. On a copy the new Pipeline made it is long ago on purpose, and `tap` has the time (tapAt). */
     at: string;
+    tap?: string;
     prev: string | null;
     /** RN_PIPE2: `prev` holds only what the tap changed, and this the same after it, so Undo leaves alone what was typed since (undoTap). */
     post?: string;
@@ -331,6 +348,8 @@ export interface PipelineEntry {
   lostWhy?: LostWhy;
   backOn?: string;
   never?: true;
+  /** The closing those three were said about (its date): a later one starts with none of them (tidyDeal). */
+  shut?: string;
   remind?: DealRemind;
   meet?: DealMeet;
   people?: DealPerson[];
@@ -354,6 +373,13 @@ export interface WonPay {
 export const moneyOn = (): boolean => pipe2On() && process.env.RN_MONEY === "1";
 /** How long "Mark as sent" can be undone. */
 export const MARK_UNDO_MS = 10 * 60_000;
+/**
+ * The new Pipeline keeps only what a tap changed, and an older release puts a kept copy back as if it were the whole deal. So
+ * its copies carry a time long past, which that release (and this one with the switch off) reads as too late, and their own
+ * time in `tap`. Every reader of a copy's time asks undoAtOf.
+ */
+export const tapAt = (nowMs: number): { at: string; tap: string } => ({ at: iso(0), tap: iso(nowMs) });
+export const undoAtOf = (u: NonNullable<PipelineEntry["markUndo"]>): string => u.tap ?? u.at;
 
 export type IntroStatus = "asked" | "made" | "declined";
 /**
@@ -501,6 +527,13 @@ const nextDue = (stage: Stage, atMs: number) => (isOpen(stage) && stage !== "rea
 
 /** When a closed deal closed. */
 const closedAt = (e: PipelineEntry) => e.dates[e.stage] ?? e.updatedAt;
+/** Past the limit the oldest closed deals make room, never one with a day to check back still ahead: the member was promised that day. */
+function makeRoom(log: PipelineLog, nowMs: number) {
+  const over = log.entries.length - PIPELINE_LIMITS.entries;
+  if (over <= 0) return;
+  const closed = log.entries.filter((e) => !isOpen(e.stage) && e.stage !== "won" && !(e.backOn && e.backOn >= dayOf(nowMs))).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+  for (const c of closed.slice(0, over)) log.entries.splice(log.entries.indexOf(c), 1);
+}
 /**
  * The deal to carry on with when the member comes back to a company: the one closed last there, when it has a day to check
  * back (RN_PIPE2). None while another deal there is open or won.
@@ -509,7 +542,7 @@ export function backEntry(log: PipelineLog | undefined, companyId: string): Pipe
   const all = (log?.entries ?? []).filter((e) => e.companyId === companyId);
   if (!all.length || all.some((e) => isOpen(e.stage) || e.stage === "won")) return null;
   const last = all.reduce((a, b) => (closedAt(b) > closedAt(a) ? b : a));
-  return last.backOn && NEVER_AGAIN_STAGES.includes(last.stage) ? last : null;
+  return pipe2On() && last.backOn && NEVER_AGAIN_STAGES.includes(last.stage) ? last : null;
 }
 
 /** The open entry at a company, or the latest one. */
@@ -602,11 +635,7 @@ export function openEntry(
   };
   logLine(entry, `Sent ${CHANNEL_HOW[o.channel]}`, o.nowMs);
   log.entries.push(entry);
-  // The oldest closed entries make room past the limit.
-  if (log.entries.length > PIPELINE_LIMITS.entries) {
-    const closed = log.entries.filter((e) => !isOpen(e.stage) && e.stage !== "won").sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
-    for (const c of closed.slice(0, log.entries.length - PIPELINE_LIMITS.entries)) log.entries.splice(log.entries.indexOf(c), 1);
-  }
+  makeRoom(log, o.nowMs);
   return { entry, created: true };
 }
 
@@ -643,10 +672,7 @@ export function openLead(log: PipelineLog, o: { id: string; companyId: string; n
   };
   logLine(entry, "Target: a peer referred this to you", o.nowMs);
   log.entries.push(entry);
-  if (log.entries.length > PIPELINE_LIMITS.entries) {
-    const closed = log.entries.filter((e) => !isOpen(e.stage) && e.stage !== "won").sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
-    for (const c of closed.slice(0, log.entries.length - PIPELINE_LIMITS.entries)) log.entries.splice(log.entries.indexOf(c), 1);
-  }
+  makeRoom(log, o.nowMs);
   return { entry, created: true };
 }
 
@@ -708,10 +734,7 @@ export function routeEntry(log: PipelineLog, o: { id: string; companyId: string;
   };
   logLine(entry, "Target: you chose a route in", o.nowMs);
   log.entries.push(entry);
-  if (log.entries.length > PIPELINE_LIMITS.entries) {
-    const closed = log.entries.filter((e) => !isOpen(e.stage) && e.stage !== "won").sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
-    for (const c of closed.slice(0, log.entries.length - PIPELINE_LIMITS.entries)) log.entries.splice(log.entries.indexOf(c), 1);
-  }
+  makeRoom(log, o.nowMs);
   return { entry, created: true };
 }
 
@@ -756,10 +779,7 @@ export function addEntry(log: PipelineLog, o: { id: string; companyId: string; n
   };
   logLine(entry, o.source === "crystal" ? "Target: you added it from your Crystal Ball" : "Target: you added it from a list", o.nowMs);
   log.entries.push(entry);
-  if (log.entries.length > PIPELINE_LIMITS.entries) {
-    const closed = log.entries.filter((e) => !isOpen(e.stage) && e.stage !== "won").sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
-    for (const c of closed.slice(0, log.entries.length - PIPELINE_LIMITS.entries)) log.entries.splice(log.entries.indexOf(c), 1);
-  }
+  makeRoom(log, o.nowMs);
   return { entry, created: true };
 }
 
@@ -771,14 +791,39 @@ function settle(e: PipelineEntry, nowMs: number) {
   const s = e.stage;
   if (s !== "meeting" && s !== "proposal") delete e.meet;
   if (e.remind && (!e.remind.text || (!isOpen(s) && s !== "won"))) delete e.remind;
-  if (s !== "lost" && s !== "notnow") delete e.lostWhy, delete e.backOn, delete e.never;
+  if (s !== "lost" && s !== "notnow") delete e.lostWhy, delete e.backOn, delete e.never, delete e.shut;
   if (s !== "proposal") delete e.saidYes, delete e.moved, delete e.onTrack;
   // Back at Proposal with a month from the last time round: a month already over is asked for again, never counted as moved.
   else if (e.start && e.start < monthOf(firstToday(nowMs))) delete e.start;
 }
+/**
+ * What another release left behind on a deal it moved without knowing these fields (RN_PIPE2): an answer is about the stage, or
+ * the closing, it was given at, and never comes back as a fact at a later one. Two prices: the month's is the newer. Returns
+ * whether anything went.
+ */
+export function tidyDeal(e: PipelineEntry): boolean {
+  const had = Object.keys(e).length;
+  if (e.value && e.once) delete e.once;
+  const s = e.stage;
+  const asked = s === "lost" || s === "notnow";
+  if ((e.lostWhy || e.backOn || e.never || e.shut) && (!asked || (e.shut && e.shut !== e.dates[s]))) delete e.lostWhy, delete e.backOn, delete e.never, delete e.shut;
+  // A day apart is the same day somewhere: the yes is the member's own day, the stage's date is not.
+  if (e.saidYes && (s !== "proposal" || (e.dates.proposal && daysFrom(e.dates.proposal, e.saidYes) < -1))) delete e.saidYes;
+  if (e.meet && s !== "meeting" && s !== "proposal") delete e.meet;
+  return Object.keys(e).length !== had;
+}
 /** The earliest day it is anywhere at `nowMs`: nothing dated on or after it can be in any member's past. */
 const firstToday = (nowMs: number) => dayOf(nowMs - 12 * 3_600_000);
 
+/** The three ways a deal closes. */
+const SHUT: readonly Stage[] = ["lost", "notnow", "quiet"];
+/** Open again, or closed another way: the closing before is over, and its day is never read as this one's. */
+function forgetShut(e: PipelineEntry) {
+  for (const st of SHUT) {
+    delete e.dates[st];
+    delete e.via[st];
+  }
+}
 const LOG_WORDS: Record<Stage, string> = {
   reach: "Target",
   sent: "Back to Sent",
@@ -793,7 +838,10 @@ const LOG_WORDS: Record<Stage, string> = {
 /** Move an entry to a stage, with what it was detected from. The next follow-up is set from when it happened. */
 function moveTo(e: PipelineEntry, stage: Stage, via: Via, atMs: number, nowMs: number) {
   const back = LINE.indexOf(stage) >= 0 && LINE.indexOf(e.stage) > LINE.indexOf(stage);
+  forgetShut(e);
   e.stage = stage;
+  // Back at the start: the follow-ups of the last time round don't count towards going quiet again.
+  if (stage === "sent" || stage === "reach") e.follow = 0;
   if (!e.dates[stage] || back) e.dates[stage] = iso(atMs);
   e.via[stage] = via;
   e.due = nextDue(stage, Math.max(atMs, nowMs - 365 * DAY));
@@ -809,14 +857,21 @@ export function followedUp(e: PipelineEntry, via: Via, atMs: number, nowMs: numb
   if (e.remind && !e.remind.text) delete e.remind;
   // At Target the only thing to follow up is an intro ask: the next nudge is as far on as any other.
   e.due = e.stage === "reach" ? addBusinessDays(atMs, FOLLOW_UP_BUSINESS_DAYS) : nextDue(e.stage, atMs);
+  waitForRemind(e);
   logLine(e, `Followed up${via === "gmail" ? " (your Gmail)" : ""}`, nowMs);
 }
 
+/** A day the member picked themselves, later than the follow-up Merlin would set, is the day (RN_PIPE2): the board never calls late what Today puts away until then. */
+function waitForRemind(e: PipelineEntry) {
+  if (pipe2On() && e.remind?.text && e.due && e.remind.day > e.due && !e.meet) e.due = e.remind.day;
+}
+
 /** Snooze the follow-up: `days` calendar days on from the later of today and its due day. */
-export function snoozeFollowUp(e: PipelineEntry, days: number, nowMs: number) {
-  const today = dayOf(nowMs);
+export function snoozeFollowUp(e: PipelineEntry, days: number, nowMs: number, own?: string | null) {
+  const today = own ?? dayOf(nowMs);
   const from = e.due && e.due > today ? e.due : today;
   e.due = addDays(from, Math.max(1, Math.min(60, Math.floor(days))));
+  if (own) e.seen.put = own;
   logLine(e, `Follow-up moved to ${shortDay(e.due)}`, nowMs);
 }
 
@@ -885,10 +940,12 @@ export function reopenEntry(e: PipelineEntry, nowMs: number): boolean {
   delete e.dates[was];
   delete e.via[was];
   if (was === "won") unwin(e);
+  forgetShut(e);
   e.stage = back;
   e.due = nextDue(back, nowMs);
-  // Silence counts from now.
+  // Silence counts from now, and so do the follow-ups: it never goes quiet again on its first day back.
   e.lastOut = iso(nowMs);
+  if (back === "sent" || back === "reach") e.follow = 0;
   settle(e, nowMs);
   logLine(e, `Back to ${STAGE_WORDS[back]}`, nowMs);
   return true;
@@ -959,12 +1016,12 @@ export const planSeen = (e: Pick<PipelineEntry, "stage">, i?: Pick<IntroRecord, 
 /** The same for "Did you send the note?": every deal at the company, and the follow-ups that went out on it. */
 export const noteSeen = (es: readonly (Pick<PipelineEntry, "stage" | "follow"> & { intro?: Pick<IntroRecord, "status"> | null })[]): string => es.map((e) => `${planSeen(e, e.intro)}|${e.follow}`).sort().join(",");
 /** Put off minutes ago, by a second tap or on another screen, and still as that tap left it: the same answer again, with the first tap's Undo. */
-function putOff(e: PipelineEntry, nowMs: number): boolean {
+function putOff(e: PipelineEntry, nowMs: number, p2: boolean): boolean {
   const u = e.markUndo;
-  if (!u?.prev || nowMs - Date.parse(u.at) > MARK_UNDO_MS) return false;
+  if (!u?.prev || nowMs - Date.parse(p2 ? undoAtOf(u) : u.at) > MARK_UNDO_MS) return false;
   const was = JSON.parse(u.prev) as Partial<PipelineEntry>;
   // The new Pipeline keeps only what the tap changed: its day (and the log's line), and no other thing.
-  if (u.post) return "due" in was && was.due !== e.due && Object.keys({ ...was, ...JSON.parse(u.post) }).every((k) => k === "due" || k === "log");
+  if (u.post) return "due" in was && was.due !== e.due && Object.keys({ ...was, ...JSON.parse(u.post) }).every((k) => k === "due" || k === "log" || k === "seen");
   return was.due !== e.due && was.stage === e.stage && was.lastOut === e.lastOut;
 }
 /**
@@ -979,7 +1036,7 @@ export function planTap(log: PipelineLog, e: PipelineEntry, o: { do: PlanDo; see
   if (planSeen(e, intro) !== o.seen) return false;
   const asks = o.do === "wait" || o.do === "talk";
   if (asks && !o.key) return false;
-  if (o.do === "later" && putOff(e, nowMs)) return true;
+  if (o.do === "later" && putOff(e, nowMs, !!today)) return true;
   const was = beforeTap(e);
   const askWas = intro && JSON.stringify(intro);
   let done = true;
@@ -989,7 +1046,7 @@ export function planTap(log: PipelineLog, e: PipelineEntry, o: { do: PlanDo; see
   else if (o.do === "notnow" || o.do === "no") closeEntry(e, o.do === "no" ? "lost" : "notnow", nowMs);
   else if (o.do === "notReply") done = correctEntry(e, o.sig, nowMs);
   else if (o.do === "later") {
-    if ((done = isOpen(e.stage))) snoozeFollowUp(e, SNOOZE_FOLLOW_UP_DAYS, nowMs);
+    if ((done = isOpen(e.stage))) snoozeFollowUp(e, SNOOZE_FOLLOW_UP_DAYS, nowMs, today);
   } else if (!intro) done = false;
   else {
     markIntro(intro, o.do === "made" ? "made" : "declined", "asker", nowMs);
@@ -997,7 +1054,7 @@ export function planTap(log: PipelineLog, e: PipelineEntry, o: { do: PlanDo; see
   }
   if (!done) return false;
   if (today) checkBack(e, today);
-  e.markUndo = { at: iso(nowMs), prev: was, ...(today ? { prev: "{}", post: "{}" } : {}) };
+  e.markUndo = today ? { ...tapAt(nowMs), prev: "{}", post: "{}" } : { at: iso(nowMs), prev: was };
   if (today) keepUndo(e, was, nowMs);
   // With the new Pipeline on, only what this tap changed goes back: an answer the introducer gives meanwhile stays.
   if (askWas && (!today || askWas !== JSON.stringify(intro))) e.markUndo.intro = askWas;
@@ -1030,19 +1087,12 @@ export function undoBeside(log: PipelineLog, u: NonNullable<PipelineEntry["markU
 }
 /**
  * Take a tap back (MARK_UNDO_MS): the deal as it was, or out when the tap created it. Null when it is too late. With the new
- * Pipeline on, a tap keeps only what it changed, and undoTap takes it back.
+ * Pipeline on, a tap keeps only what it changed (`post`), and undoTap takes that back: here it would be the whole deal.
  */
 export function undoMark(log: PipelineLog, e: PipelineEntry, nowMs: number): PipelineEntry | "gone" | null {
   const u = e.markUndo;
-  if (!u || nowMs - Date.parse(u.at) > MARK_UNDO_MS) return null;
-  const note = openedAgain(log, e, u);
-  // Kept by the new Pipeline, which was switched off since: it holds only what the tap changed, never the whole deal.
-  if (u.post) {
-    if (!undoTap(e, nowMs)) return null;
-    undoBeside(log, u, note);
-    return e;
-  }
-  undoBeside(log, u, note);
+  if (!u || u.post || nowMs - Date.parse(u.at) > MARK_UNDO_MS) return null;
+  undoBeside(log, u, openedAgain(log, e, u));
   const k = log.entries.indexOf(e);
   if (u.prev === null) {
     log.entries.splice(k, 1);
@@ -1058,19 +1108,27 @@ export function setWonTerms(e: PipelineEntry, terms: Omit<WonTerms, "at">, nowMs
   logLine(e, `Terms: ${rateWords(e.won)}`, nowMs);
 }
 
-/** Dollars as a member types them: "9000", "$9,000", "9k", "9.5k" ($9,500). Not a number for anything else, 0 for nothing. */
+/**
+ * Dollars as a member types them: "9000", "$9,000", "9 000", "9k", "9.5k" ($9,500). One whole number and nothing else: "9,5k",
+ * "9.000" or "9000, 6" can be read two ways, so each is not a number, and is asked about. 0 for nothing.
+ */
 export const dollarsIn = (raw: unknown): number => {
-  const t = String(raw ?? "").replace(/[$,\s]/g, "");
-  return /k$/i.test(t) ? Number(t.slice(0, -1) || "x") * 1000 : Number(t);
+  if (typeof raw === "number") return raw;
+  const t = String(raw ?? "").trim();
+  if (!t) return 0;
+  const m = /^\+?\s*(?:\$\s*)?(\d+|\d{1,3}(?:,\d{3})+|\d{1,3}(?:\s\d{3})+)?(?:\.(\d*))?,?\s*(k)?\s*\$?$/i.exec(t);
+  if (!m || !(m[1] || m[2]) || (m[2] ?? "").length > (m[3] ? 3 : 2)) return NaN;
+  return Number(`${(m[1] ?? "0").replace(/[,\s]/g, "")}.${m[2] || "0"}`) * (m[3] ? 1000 : 1);
 };
 
 /** A Won entry's terms from what the member sent, or a problem in words. */
 export function cleanWon(raw: unknown, nowMs: number): { terms?: Omit<WonTerms, "at">; error?: string } {
   const x = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const pricing = x.pricing === "hourly" ? "hourly" : x.pricing === "monthly" ? "monthly" : null;
+  const project = x.pricing === "once";
+  const pricing = x.pricing === "hourly" ? "hourly" : x.pricing === "monthly" || project ? "monthly" : null;
   if (!pricing) return { error: "Pick hourly or monthly." };
   const rate = dollarsIn(x.rate);
-  if (!Number.isFinite(rate) || rate <= 0) return { error: pricing === "hourly" ? "Add the rate an hour, like 175." : "Add the rate a month, like 9000." };
+  if (!Number.isFinite(rate) || Math.round(rate) <= 0) return { error: project ? "Type what the project pays in dollars, like 15000." : pricing === "hourly" ? "Add the rate an hour, like 175." : "Add the rate a month, like 9000." };
   if (pricing === "hourly" ? rate > 5000 : rate > 500_000) return { error: "That rate looks too high. Check it and try again." };
   const hoursRaw = x.hours === undefined || x.hours === null || x.hours === "" ? null : Number(x.hours);
   if (hoursRaw !== null && (!Number.isFinite(hoursRaw) || hoursRaw <= 0 || hoursRaw > 80)) return { error: "Hours a week is a number from 1 to 80." };
@@ -1078,12 +1136,13 @@ export function cleanWon(raw: unknown, nowMs: number): { terms?: Omit<WonTerms, 
   const start = x.start === undefined || x.start === null || x.start === "" ? null : String(x.start);
   if (start !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(start)) return { error: "Pick the start month." };
   if (start !== null && (Number(start.slice(0, 4)) < 2000 || start > dayOf(nowMs + 3 * 366 * DAY).slice(0, 7))) return { error: "Pick a start month within the next three years." };
+  // Paid once: it has no hours and no length, whatever was typed before "Once" was picked.
+  if (project) return { terms: { pricing, rate: Math.round(rate), hours: null, start, months: 1, merlin: x.merlin === true, project: true } };
   const monthsRaw = x.months === undefined || x.months === null || x.months === "" ? null : Number(x.months);
   if (monthsRaw !== null && (!Number.isFinite(monthsRaw) || monthsRaw <= 0 || monthsRaw > 60)) return { error: "Expected length is a number of months, from 1 to 60." };
   return { terms: { pricing, rate: Math.round(rate), hours: hoursRaw === null ? null : Math.round(hoursRaw * 10) / 10, start, months: monthsRaw === null ? null : Math.round(monthsRaw), merlin: x.merlin === true } };
 }
 
-/** A month's worth of a Won deal: the monthly rate, or the hourly rate times the hours a week, 52 weeks over 12 months. */
 /**
  * A won engagement still going at `nowMs` (owner, Dec 15, 2026): its start month plus its months, from the Won terms.
  * No length typed: ongoing. No start: the month the terms were entered. No terms: still counted as going (nothing says
@@ -1098,17 +1157,20 @@ export function wonActive(w: Pick<WonTerms, "start" | "months" | "at"> | undefin
   return now.getUTCFullYear() * 12 + now.getUTCMonth() < startIdx + w.months;
 }
 
-export function monthlyValue(w: Pick<WonTerms, "pricing" | "rate" | "hours"> | undefined | null): number {
-  if (!w) return 0;
+/** A month's worth of a Won deal: the monthly rate, or the hourly rate times the hours a week, 52 weeks over 12 months. A project paid once pays no month. */
+export function monthlyValue(w: Pick<WonTerms, "pricing" | "rate" | "hours" | "project"> | undefined | null): number {
+  if (!w || w.project) return 0;
   if (w.pricing === "monthly") return Math.round(w.rate);
   return Math.round((w.rate * (w.hours ?? 0) * 52) / 12);
 }
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
-/** "$175/hr, 15 hrs a week" or "$9,000/mo". */
-export const rateWords = (w: Pick<WonTerms, "pricing" | "rate" | "hours">) =>
-  w.pricing === "hourly" ? `${money(w.rate)}/hr${w.hours ? `, ${w.hours} hrs a week` : ""}` : `${money(w.rate)}/mo`;
+/** "$175/hr, 15 hrs a week", "$9,000/mo", or "$15,000 once". */
+export const rateWords = (w: Pick<WonTerms, "pricing" | "rate" | "hours" | "project">) =>
+  w.project ? `${money(w.rate)} once` : w.pricing === "hourly" ? `${money(w.rate)}/hr${w.hours ? `, ${w.hours} hrs a week` : ""}` : `${money(w.rate)}/mo`;
 /** "$9,750 a month". */
 export const monthWords = (n: number) => `${money(n)} a month`;
+/** What a win pays, as a person says it: "$12,000 a month" (an hourly one worked out to a month), or "$15,000 once". */
+export const payWords = (w: Pick<WonTerms, "pricing" | "rate" | "hours" | "project">) => (w.project ? `${money(w.rate)} once` : monthWords(monthlyValue(w)));
 
 /** Through Merlin by default: the Won prompt's checkbox starts this way. */
 export const merlinByDefault = (e: Pick<PipelineEntry, "source" | "introId" | "lead">) => MERLIN_SOURCES.includes(e.source) || !!e.introId || !!e.lead;
@@ -1134,11 +1196,12 @@ export function wonSeatFields(w: Pick<WonTerms, "pricing" | "rate" | "hours" | "
  * A deal's value from what the member sent: dollars a month ("9000", "$9,000", "9k", "9.5k"), or null to
  * take it off ("" or null). A problem in words otherwise. Never a guess: only what they typed.
  */
-export function cleanValue(raw: unknown): { value?: DealValue | null; error?: string } {
+export function cleanValue(raw: unknown, once = false): { value?: DealValue | null; error?: string } {
   if (raw === null || raw === undefined || (typeof raw === "string" && !raw.trim())) return { value: null };
   const x = raw && typeof raw === "object" ? (raw as Record<string, unknown>).amount : raw;
-  const n = dollarsIn(String(x ?? "").replace(/\s/g, "").replace(/amonth$|\/mo(nth)?$|permonth$/i, ""));
-  if (!Number.isFinite(n) || n <= 0) return { error: "Type what it is worth a month in dollars, like 9000." };
+  // "a month" behind a month's price says nothing new. Behind a price paid once it does, so that one is asked about.
+  const n = dollarsIn(typeof x === "string" && !once ? x.trim().replace(/\s*(?:(?:an?|per)\s*month|\/\s*mo(?:nth)?)\.?$/i, "") : x);
+  if (!Number.isFinite(n) || Math.round(n) <= 0) return { error: "Type what it is worth a month in dollars, like 9000." };
   if (n > DEAL_VALUE_MAX) return { error: "That looks too high for a month. Check it and try again." };
   return { value: { amount: Math.round(n), per: "month" } };
 }
@@ -1296,6 +1359,7 @@ export function typedPrice(raw: unknown, once = false): unknown {
     .trim()
     .replace(/^(?:(?:about|around|roughly|approx(?:imately)?)\b\.?|~)\s*/i, "")
     .replace(/\bUS(?=\$)|\bUSD\b|\bdollars?\b/gi, "")
+    .replace(once ? /\s*,?\s*\b(?:once|in total|total|one[- ]time|flat(?: fee)?)\.?$/i : /$^/, "")
     .trim();
   if (!t) return raw;
   const [words, times] = (!once && PERIODS.find(([w]) => w.test(t))) || [];
@@ -1308,7 +1372,7 @@ export function cleanTerms(raw: { amount?: unknown; per?: unknown; start?: unkno
   if (raw.amount !== undefined) {
     const once = raw.per === "once";
     if (!once && raw.per !== undefined && raw.per !== "month") return { error: "Pick a month or once." };
-    const v = cleanValue(typedPrice(raw.amount, once));
+    const v = cleanValue(typedPrice(raw.amount, once), once);
     if (v.error) return { error: once ? (/too high/.test(v.error) ? "That looks too high. Check it and try again." : "Type what the project pays in dollars, like 15000.") : v.error };
     if (once && v.value) (out.once = v.value.amount), (out.value = null);
     else (out.value = v.value ?? null), (out.once = null);
@@ -1405,6 +1469,8 @@ function forward(e: PipelineEntry, stage: "sent" | "meeting" | "proposal", nowMs
 export function setRemind(e: PipelineEntry, o: { day: string | null; text?: string | null; call?: string | null }, nowMs: number): boolean {
   if (o.day === null) {
     if (!e.remind) return false;
+    // The follow-up that waited for that day is due when any other would be.
+    if (e.due === e.remind.day) e.due = e.meet?.day ?? nextDue(e.stage, nowMs);
     delete e.remind;
     logLine(e, "Reminder taken off", nowMs);
     return true;
@@ -1436,10 +1502,12 @@ export const NEEDS_TIME_DAYS = 14;
  * How a call went. They said yes: at Proposal, said yes and not signed. Wants a proposal: at Meeting, and it waits on the
  * member from today. Another call: three business days to set it up. Needs time: two weeks. No call: tomorrow. "Not a fit"
  * is saved here; the member closes the deal on the page that follows. A won deal keeps the call and nothing moves.
+ * `day`: the day the call was on (callOf), today when nobody knows better. Business days count from the member's own today. The
+ * same `id` again (its first answer was lost on the way) takes the first one's place, so one call is never kept twice.
  */
-export function logCall(e: PipelineEntry, c: { id: string; how: CallHow; text?: string | null }, nowMs: number, today: string): DealCall {
-  const call: DealCall = { id: c.id, at: iso(nowMs), how: c.how, ...(c.text ? { text: c.text } : {}) };
-  (e.calls ??= []).push(call);
+export function logCall(e: PipelineEntry, c: { id: string; how: CallHow; text?: string | null; day?: string }, nowMs: number, today: string): DealCall {
+  const call: DealCall = { id: c.id, at: iso(nowMs), day: c.day ?? today, how: c.how, ...(c.text ? { text: c.text } : {}) };
+  e.calls = [...(e.calls ?? []).filter((x) => x.id !== c.id), call];
   if (e.calls.length > PIPELINE_LIMITS.calls) e.calls.splice(0, e.calls.length - PIPELINE_LIMITS.calls);
   if (e.meet && e.meet.day <= today) delete e.meet;
   if (isOpen(e.stage) || e.stage === "quiet") {
@@ -1450,7 +1518,10 @@ export function logCall(e: PipelineEntry, c: { id: string; how: CallHow; text?: 
     else if (e.stage === "quiet") forward(e, "sent", nowMs);
     (c.how === "yes" ? seeSlip : sawSlip)(e, today);
     if (e.remind && !e.remind.text) delete e.remind;
-    e.due = e.stage === "reach" ? null : e.meet ? e.meet.day : c.how === "proposal" ? today : c.how === "time" ? addDays(today, NEEDS_TIME_DAYS) : c.how === "nocall" ? addBusinessDays(nowMs, 1) : nextDue(e.stage, nowMs);
+    const from = dayMs(today);
+    e.due = e.stage === "reach" ? null : e.meet ? e.meet.day : c.how === "proposal" ? today : c.how === "time" ? addDays(today, NEEDS_TIME_DAYS) : c.how === "nocall" ? addBusinessDays(from, 1) : nextDue(e.stage, from);
+    // They asked for a proposal, or said yes: that waits on the member now, whatever day they had picked before.
+    if (c.how !== "proposal" && c.how !== "yes") waitForRemind(e);
   }
   logLine(e, `Call logged: ${CALL_WORDS[c.how]}`, nowMs);
   return call;
@@ -1468,6 +1539,32 @@ export interface DealFace {
 /** The main person's id on the page: `to` has none of its own. */
 export const MAIN_PERSON = "main";
 /**
+ * One person under two spellings: every word of the shorter name is in the longer one ("Gwen Mailmark", "Gwen M. Mailmark").
+ * One shared word is not enough: "Zelda Voss" is not "Zelda Calmark".
+ */
+const kin = (a: string, b: string | null | undefined): boolean => {
+  const [x, y] = [a, b].map((n) => lower(n).split(/[^\p{L}]+/u).filter((w) => w.length > 1)).sort((p, q) => p.length - q.length);
+  return x.length > 0 && x.every((w) => y.includes(w));
+};
+/** When the last note went to the one the deal is with now. Null: none did, the member made them that after it had gone to someone else. */
+export const wroteToAt = (e: Pick<PipelineEntry, "to" | "dates" | "lastOut">): string | null => (e.to.since && e.to.since > e.lastOut ? e.to.wrote ?? null : e.lastOut || e.dates.sent || null);
+/** Nothing was ever sent to the one the deal is with now (RN_PIPE2): the next note is their first one. */
+export const newHere = (e: Pick<PipelineEntry, "to" | "dates" | "lastOut">): boolean => pipe2On() && !!e.to.name && !!e.to.since && wroteToAt(e) === null;
+/** Someone on the deal becomes the one it is with, and back: what is known about them goes along, and when the last note went to each. */
+const asMain = (e: PipelineEntry, p: DealPerson, nowMs: number): PipelineTo => ({
+  name: p.name,
+  ...(p.role ? { role: p.role } : {}),
+  ...(p.decides ? { decides: true } : {}),
+  ...(p.google ? { google: true } : {}),
+  ...(p.typed ? { typed: true } : {}),
+  ...(e.dates.sent && e.stage !== "reach" ? { since: iso(nowMs), ...(p.wrote ? { wrote: p.wrote } : {}) } : {}),
+});
+const asPerson = (e: PipelineEntry, id: string, name: string): DealPerson => {
+  const t = e.to;
+  const wrote = e.dates.sent && e.stage !== "reach" ? wroteToAt(e) : null;
+  return { id, name, ...(t.role ? { role: t.role } : {}), ...(t.decides ? { decides: true } : {}), ...(t.google ? { google: true } : {}), ...(t.typed ? { typed: true } : {}), ...(wrote ? { wrote } : {}) };
+};
+/**
  * Add someone, or change who is there (`id`: "main" or theirs). The first person on a deal is who it is with, but never while
  * it waits on an intro: nobody at the company was written to yet, and that is what the deal has to say (askIntro).
  */
@@ -1479,20 +1576,24 @@ export function setPerson(e: PipelineEntry, o: { id: string; fresh: boolean; nam
   const twin = o.fresh ? more.find((p) => lower(p.name) === lower(o.name)) : undefined;
   if (twin) return setPerson(e, { ...o, id: twin.id, fresh: false, role: o.role ?? twin.role ?? null, decides: o.decides || !!twin.decides }, nowMs);
   if (o.fresh ? !main && !(e.introId && (e.stage === "sent" || e.stage === "reach")) : o.id === MAIN_PERSON) {
-    // Another name is another person: what Merlin knew about the first (a seat on file, a member, their Google account) is not theirs.
-    if (lower(o.name) !== lower(e.to.name)) e.to = { name: o.name };
-    else e.to = { ...e.to, name: o.name };
+    const was = e.to;
+    const same = lower(o.name) === lower(was.name) || kin(o.name, was.name);
+    const differs = o.name !== was.name || o.role !== (was.role ?? null) || o.decides !== !!was.decides;
+    // Another name is another person: what Merlin knew about the first (a seat on file, a member, their Google account) is not theirs, and the note that went out was not to them.
+    e.to = same ? { ...was, name: o.name } : { name: o.name, ...(was.name && e.dates.sent && e.stage !== "reach" ? { since: iso(nowMs) } : {}) };
     if (o.role) e.to.role = o.role;
     else delete e.to.role;
     if (o.decides) e.to.decides = true;
     else delete e.to.decides;
+    if (differs) e.to.typed = true;
   } else if (o.fresh) {
     if (more.length + (main ? 1 : 0) >= DEAL_PEOPLE_MAX) return { error: `${DEAL_PEOPLE_MAX} people is the most one deal holds. Remove one first.` };
     e.people = [...more, { id: o.id, name: o.name, ...(o.role ? { role: o.role } : {}), ...(o.decides ? { decides: true as const } : {}) }];
   } else {
     const p = more.find((x) => x.id === o.id);
     if (!p) return { error: "That person isn't on this deal anymore." };
-    if (lower(o.name) !== lower(p.name)) delete p.google;
+    if (o.name !== p.name || o.role !== (p.role ?? null) || o.decides !== !!p.decides) p.typed = true;
+    if (lower(o.name) !== lower(p.name) && !kin(o.name, p.name)) delete p.google, delete p.wrote;
     p.name = o.name;
     if (o.role) p.role = o.role;
     else delete p.role;
@@ -1507,7 +1608,7 @@ export function dropPerson(e: PipelineEntry, id: string, nowMs: number): boolean
   if (id === MAIN_PERSON) {
     if (!e.to.name && !e.to.role) return false;
     const [next, ...rest] = e.people ?? [];
-    e.to = next ? { name: next.name, ...(next.role ? { role: next.role } : {}), ...(next.decides ? { decides: true } : {}), ...(next.google ? { google: true } : {}) } : {};
+    e.to = next ? asMain(e, next, nowMs) : {};
     if (rest.length) e.people = rest;
     else delete e.people;
   } else {
@@ -1523,10 +1624,10 @@ export function dropPerson(e: PipelineEntry, id: string, nowMs: number): boolean
 export function mainPerson(e: PipelineEntry, id: string, nowMs: number): boolean {
   const p = e.people?.find((x) => x.id === id);
   if (!p) return false;
-  const was = e.to;
-  e.to = { name: p.name, ...(p.role ? { role: p.role } : {}), ...(p.decides ? { decides: true } : {}), ...(p.google ? { google: true } : {}) };
+  const was = e.to.name ? asPerson(e, id, e.to.name) : null;
+  e.to = asMain(e, p, nowMs);
   const rest = e.people!.filter((x) => x.id !== id);
-  e.people = was.name ? [{ id, name: was.name, ...(was.role ? { role: was.role } : {}), ...(was.decides ? { decides: true as const } : {}), ...(was.google ? { google: true as const } : {}) }, ...rest] : rest;
+  e.people = was ? [was, ...rest] : rest;
   if (!e.people.length) delete e.people;
   e.updatedAt = iso(nowMs);
   return true;
@@ -1551,25 +1652,44 @@ export function setNote(e: PipelineEntry, key: string, text: string | null, nowM
   return true;
 }
 
+/** Change what was written down about a call, or clear it (`text` null): the call itself stays. False: it is not there anymore. */
+export function setCall(e: PipelineEntry, id: string, text: string | null, nowMs: number): boolean {
+  const c = e.calls?.find((x) => x.id === id);
+  if (!c) return false;
+  if (text) c.text = text;
+  else delete c.text;
+  e.updatedAt = iso(nowMs);
+  return true;
+}
+
 /** Months until Merlin asks about a closed deal again, when the member said nothing: the choice the page starts on. */
 export const CHECK_BACK_MONTHS = 3;
 /** A deal closed anywhere but on its own page (a menu on another page, the connector, a proposal the client declined): it gets the page's own start, so only "Never" is for good. */
 export function checkBack(e: PipelineEntry, today: string) {
-  if ((e.stage === "lost" || e.stage === "notnow") && !e.never && !e.backOn && e.lostWhy !== "cleared") e.backOn = sameDay(today, CHECK_BACK_MONTHS);
+  if ((e.stage === "lost" || e.stage === "notnow") && !e.never && !e.backOn && e.lostWhy !== "cleared") (e.backOn = sameDay(today, CHECK_BACK_MONTHS)), stamp(e);
+}
+/** Why a deal closed and when to check back are said about this closing (tidyDeal). */
+function stamp(e: PipelineEntry) {
+  const at = e.dates[e.stage];
+  if (at) e.shut = at;
 }
 /** Another deal still open at the same company: a closed one there can't open too. */
 export const otherOpen = (log: PipelineLog, e: PipelineEntry): PipelineEntry | null => log.entries.find((x) => x !== e && x.id !== e.id && x.companyId === e.companyId && isOpen(x.stage)) ?? null;
 /** The member's own words or people are on this deal: it is never dropped by an Undo of the tap that made it. */
 export const typedOn = (e: PipelineEntry): boolean => !!(e.notes.length || e.calls?.length || e.people?.length || e.remind || e.meet || e.value || e.once || e.pitch);
 
-/** "They signed": Won, with the terms the deal already had and the month work really starts. Its pay stays for the win's own sheet when no price was typed. */
-export function signDeal(e: PipelineEntry, start: string, nowMs: number) {
+/**
+ * "They signed": Won, with the terms the deal already had and the month work really starts (`start` null: moved there by hand,
+ * with no month said). Its pay stays for the win's own sheet when no price was typed. A project paid once stays one: all of it in
+ * that month, and never a month's pay.
+ */
+export function signDeal(e: PipelineEntry, start: string | null, nowMs: number) {
+  const once = !e.value && !!e.once;
   const price = e.value?.amount ?? e.once ?? null;
-  const months = e.once ? 1 : e.months ?? null;
+  const months = once ? 1 : e.months ?? null;
   moveEntry(e, "won", nowMs);
-  e.start = start;
-  // A project paid once is its price for one month: the same dollars in every total.
-  if (price) setWonTerms(e, { pricing: "monthly", rate: price, hours: null, start, months, merlin: merlinByDefault(e) }, nowMs);
+  if (start) e.start = start;
+  if (price) setWonTerms(e, { pricing: "monthly", rate: price, hours: null, start: e.start ?? null, months, merlin: merlinByDefault(e), ...(once ? { project: true as const } : {}) }, nowMs);
 }
 
 /** Close a deal, or change what was said when it closed: Lost with a reason or Not now, and when to check back. */
@@ -1580,6 +1700,7 @@ export function loseEntry(e: PipelineEntry, o: { stage?: ManualStage; why?: Lost
   else if (o.why === null) delete e.lostWhy;
   if (o.never) (e.never = true), delete e.backOn;
   else if (o.backOn) (e.backOn = o.backOn), delete e.never;
+  stamp(e);
   e.updatedAt = iso(nowMs);
 }
 /** An old target cleared from the list: Not now, kept in Closed, and its company may be suggested again after CLOSED_QUIET_DAYS. */
@@ -1587,6 +1708,7 @@ export function clearTarget(e: PipelineEntry, nowMs: number): boolean {
   if (e.stage !== "reach") return false;
   closeEntry(e, "notnow", nowMs);
   e.lostWhy = "cleared";
+  stamp(e);
   e.log[e.log.length - 1].text = "Cleared from your targets";
   return true;
 }
@@ -1611,21 +1733,22 @@ export function keepReal(e: PipelineEntry, today: string, nowMs: number): boolea
 }
 
 /** What "Already did it" was tapped on: the deal's stage, its day and when the member last wrote. The same tap twice, or from a tab that is behind, changes nothing more. */
-export const didSig = (e: Pick<PipelineEntry, "stage" | "due" | "lastOut" | "remind" | "did">): string => [e.stage, e.due ?? "", e.lastOut, e.remind?.at ?? "", e.did ?? ""].join("|");
+export const didSig = (e: Pick<PipelineEntry, "stage" | "due" | "lastOut" | "remind" | "did" | "calls">): string => [e.stage, e.due ?? "", e.lastOut, e.remind?.at ?? "", e.did ?? "", e.calls?.length ?? 0].join("|");
 export type DidWhat = "remind" | "back" | "log" | "track" | "step";
 /**
  * "Already did it" on a card of Today: the reminder is done, the member checked back (the deal is at Sent again), the call was
- * had, the month is still right, or the step itself went out (a follow-up like any other).
- * Null: that card is not this deal's anymore.
+ * had, the month is still right, or the step itself went out (a follow-up like any other). Returns what happened, in words
+ * (when it comes up next is said once Merlin has looked at the deal again, lib/pipelineActions.ts), or null: that card is not
+ * this deal's anymore.
  */
-export function didIt(e: PipelineEntry, what: DidWhat, o: { id: string; today: string; /** step: the introducer's answer it was tapped on. */ event?: string | null }, nowMs: number): string | null {
-  const next = () => (e.due && isOpen(e.stage) ? ` Merlin reminds you ${onDay(e.due, o.today)}.` : "");
+export function didIt(e: PipelineEntry, what: DidWhat, o: { id: string; today: string; /** log: the day the call was on. */ day?: string; /** step: the introducer's answer it was tapped on. */ event?: string | null }, nowMs: number): string | null {
   if (what === "remind") {
     if (!e.remind) return null;
+    // Come, or picked for later and the follow-up waited for it: the next one is when any other would be.
+    if (isOpen(e.stage) && e.due && (e.due <= o.today || e.due === e.remind.day)) e.due = e.meet && e.meet.day > o.today ? e.meet.day : nextDue(e.stage, nowMs);
     delete e.remind;
-    if (isOpen(e.stage) && e.due && e.due <= o.today) e.due = nextDue(e.stage, nowMs);
     logLine(e, "Reminder done", nowMs);
-    return `Done.${next()}`;
+    return "Done.";
   }
   if (what === "back") {
     if ((e.stage !== "lost" && e.stage !== "notnow") || !e.backOn) return null;
@@ -1633,12 +1756,12 @@ export function didIt(e: PipelineEntry, what: DidWhat, o: { id: string; today: s
     e.dates.sent = iso(nowMs);
     e.follow = 0;
     e.log[e.log.length - 1].text = "You checked back";
-    return `Back to Sent.${next()}`;
+    return "Back to Sent.";
   }
   if (!isOpen(e.stage)) return null;
   if (what === "log") {
-    logCall(e, { id: o.id, how: "done" }, nowMs, o.today);
-    return `Done.${next()}`;
+    logCall(e, { id: o.id, how: "done", ...(o.day ? { day: o.day } : {}) }, nowMs, o.today);
+    return "Done.";
   }
   if (what === "track") {
     if (e.stage !== "proposal" || !e.start) return null;
@@ -1647,10 +1770,10 @@ export function didIt(e: PipelineEntry, what: DidWhat, o: { id: string; today: s
     return "Done.";
   }
   if (o.event) e.did = o.event;
-  if (e.stage === "reach" && !e.introId) return wroteTo(e, nowMs) ? `Moved to Sent.${next()}` : null;
+  if (e.stage === "reach" && !e.introId) return wroteTo(e, nowMs) ? "Moved to Sent." : null;
   sawSlip(e, o.today);
   followedUp(e, "note", nowMs, nowMs);
-  return `Done.${next()}`;
+  return "Done.";
 }
 
 /* ---------- Undo, for what the new Pipeline does ---------- */
@@ -1691,7 +1814,7 @@ export function keepUndo(e: PipelineEntry, was: string, nowMs: number): void {
     if (k in before) prev[k] = before[k];
     if (k in after) post[k] = after[k];
   }
-  if (Object.keys(prev).length || Object.keys(post).length) e.markUndo = { at: iso(nowMs), prev: JSON.stringify(prev), post: JSON.stringify(post) };
+  if (Object.keys(prev).length || Object.keys(post).length) e.markUndo = { ...tapAt(nowMs), prev: JSON.stringify(prev), post: JSON.stringify(post) };
 }
 /**
  * Take the last tap back: each thing it changed goes back as it was, unless something changed it again since (another tab, a
@@ -1724,13 +1847,21 @@ export function undoTap(e: PipelineEntry, nowMs: number): boolean {
       else delete now[k];
     }
   }
+  // Terms typed on a win that is taken back go with it: only a won deal has any.
+  if (e.stage !== "won") delete e.won;
   delete e.markUndo;
   e.updatedAt = iso(nowMs);
   return true;
 }
-/** An Undo whose minutes are over is forgotten: it holds a copy of the deal, names included. */
-export function forgetUndo(log: PipelineLog, nowMs: number) {
-  for (const e of log.entries) if (e.markUndo && !(nowMs - Date.parse(e.markUndo.at) <= MARK_UNDO_MS)) delete e.markUndo;
+/** An Undo whose minutes are over is forgotten: it holds a copy of the deal, names included. Returns how many were. */
+export function forgetUndo(log: PipelineLog, nowMs: number): number {
+  let n = 0;
+  for (const e of log.entries)
+    if (e.markUndo && !(nowMs - Date.parse(undoAtOf(e.markUndo)) <= MARK_UNDO_MS)) {
+      delete e.markUndo;
+      n++;
+    }
+  return n;
 }
 
 /** The actions Add a deal and a deal's card send (lib/pipelineActions.ts takes them with the rest of "pipeline.*"). */
@@ -1738,11 +1869,8 @@ export type PipelineDealAction =
   /** Add a deal by hand at a company the member can see (its public id): its stage, value and the seat pitched. */
   | { type: "pipeline.deal"; companyId: string; stage?: MoveStage; value?: number | string | null; pitch?: string | null }
   /** Change what a deal is worth a month, or the seat pitched (null takes it off; left out keeps it). */
-  | { type: "pipeline.value"; id: string; value?: number | string | null; pitch?: string | null }
-  /**
-   * Undo the member's last tap on a deal (a few minutes): it goes back as it was, or out when the tap created it. `as`: the deal as
-   * the tap left it (dealAs). RN_PIPE2: `ids`, every deal one tap changed, and `at`, which tap (PipelineRec.undoAt).
-   */
+  | { type: "pipeline.value"; id: string; value?: number | string | null; pitch?: string | null; /** What the form showed (null: nothing): a change over another one is refused (CHANGED). */ was?: { value?: number | null; pitch?: string | null } }
+  /** Undo the member's last tap on a deal (a few minutes): it goes back as it was, or out when the tap created it. `as`: the deal as the tap left it (dealAs). RN_PIPE2: `ids`, every deal one tap changed, and `at`, which tap (PipelineRec.undoAt). */
   | { type: "pipeline.unsent"; id?: string; ids?: string[]; at?: string; as?: string }
   /** Home's Follow up: hide a row that is not a deal's own next move, by its key (lib/dayTypes.ts), or bring it back. */
   | { type: "pipeline.hideRow"; key: string; undo?: boolean }
@@ -1753,27 +1881,38 @@ export type PipelineDealAction =
   | { type: "pipeline.plan"; id: string; do: PlanDo; seen: string; key?: string; day?: string; time?: string | null; today?: string }
   /** A note from "Your first reply" was opened in Gmail or copied (noteOpened); `no`: "Not yet", or its Undo. */
   | { type: "pipeline.opened"; companyId: string; to?: PipelineTo; channel?: Channel; intro?: boolean; route?: string; follow?: string; no?: boolean; seen?: string }
-  /* RN_PIPE2, the new Pipeline. Days and months are the member's own, as their screen had them (`today` too). */
+  /*
+   * RN_PIPE2, the new Pipeline. Days and months are the member's own, as their screen had them (`today` too).
+   * `was`, `from`: what the page showed of the one thing a tap replaces. It is refused (CHANGED) when that has changed since, on
+   * another device or in another tab, and only then: a new note, call or reminder never is. `tap`: the opened form's own id, so
+   * the same form sent twice (its first answer was lost) is one note, call or person.
+   */
   /** What a proposal comes to: how much and per what, the month work starts, how long (null: ongoing). `stage`: move it to Proposal with them, or without any (Skip). Change month is this with a month alone. */
-  | { type: "pipeline.terms"; id: string; amount?: number | string | null; per?: "month" | "once"; start?: string; months?: number | null; stage?: "proposal"; today?: string }
+  | { type: "pipeline.terms"; id: string; amount?: number | string | null; per?: "month" | "once"; start?: string; months?: number | null; stage?: "proposal"; today?: string; was?: { price?: [value: number | null, once: number | null]; start?: string | null; months?: number | null } }
   /** "They signed": Won, with the month work really starts. */
   | { type: "pipeline.signed"; id: string; start: string; today?: string }
-  | { type: "pipeline.call"; id: string; how: CallHow; text?: string; today?: string }
+  | { type: "pipeline.call"; id: string; how: CallHow; text?: string; today?: string; tap?: string }
+  /** The words kept with a call: changed, or cleared (null). The call stays. */
+  | { type: "pipeline.callSet"; id: string; call: string; text: string | null; was?: string }
   | { type: "pipeline.remind"; id: string; day: string | null; text?: string | null; today?: string }
   | { type: "pipeline.meet"; id: string; day: string | null; time?: string | null; today?: string }
   /** Add someone (no `person`), change them, make them the main one, or take them off. */
-  | { type: "pipeline.person"; id: string; person?: string; name?: string; role?: string | null; decides?: boolean; main?: boolean; remove?: boolean }
-  | { type: "pipeline.noteSet"; id: string; note: string; text: string | null }
+  | { type: "pipeline.person"; id: string; person?: string; name?: string; role?: string | null; decides?: boolean; main?: boolean; remove?: boolean; tap?: string; /** The name the page showed for them. */ was?: string | null }
+  | { type: "pipeline.noteSet"; id: string; note: string; text: string | null; was?: string }
   /** Close it, or change why and when to check back on one that is closed. */
-  | { type: "pipeline.lose"; id: string; stage?: ManualStage; why?: LostWhy | null; backOn?: string | null; never?: boolean; today?: string }
+  | { type: "pipeline.lose"; id: string; stage?: ManualStage; why?: LostWhy | null; backOn?: string | null; never?: boolean; today?: string; from?: Stage }
   /** Old targets off the list. Targets they wrote to already. Proposals whose start month passed, still in play. */
   | { type: "pipeline.clear"; ids: string[] }
   | { type: "pipeline.wrote"; ids: string[]; today?: string }
   | { type: "pipeline.keep"; ids: string[]; today?: string }
   /** "Already did it" on a card of Today. `sig`: the deal as that card had it. */
   | { type: "pipeline.did"; id: string; what: DidWhat; sig: string; event?: string; today?: string };
+/** One more note than a deal holds (PIPELINE_LIMITS.notes): said, never the oldest one dropped without a word. */
+export const NOTES_FULL = `${PIPELINE_LIMITS.notes} notes is the most one deal holds. Delete one first.`;
+/** A tap on something that changed since the page showed it: said once, and nothing is saved. The page draws the deal as it is now, and what was typed stays. */
+export const CHANGED = "This deal changed on another device. Nothing was saved.";
 /** The ones only the new Pipeline has: refused while it is off. */
-export const PIPE2_ACTIONS: readonly string[] = ["pipeline.terms", "pipeline.signed", "pipeline.call", "pipeline.remind", "pipeline.meet", "pipeline.person", "pipeline.noteSet", "pipeline.lose", "pipeline.clear", "pipeline.wrote", "pipeline.keep", "pipeline.did"];
+export const PIPE2_ACTIONS: readonly string[] = ["pipeline.terms", "pipeline.signed", "pipeline.call", "pipeline.remind", "pipeline.meet", "pipeline.person", "pipeline.noteSet", "pipeline.callSet", "pipeline.lose", "pipeline.clear", "pipeline.wrote", "pipeline.keep", "pipeline.did"];
 
 /** "$71,500 a month in play" for Home's funnel and the board's line, or null with no value typed on an open deal. */
 export function openValueWords(v: Pick<PipelineView, "openMonthly">): string | null {
@@ -1858,8 +1997,9 @@ export const askWords = (channel: Channel) => `No reply seen. Did they reply ${c
  * booked ahead) is Meeting. Proposal, Won, Lost and Not now are never changed here. With nothing new
  * for QUIET_DAYS, or past the last follow-up, an entry at Sent goes quiet. Returns whether it changed.
  */
-export function detectEntry(e: PipelineEntry, sig: CompanySignals | undefined, nowMs: number, o: { gmail?: boolean; /** RN_PIPE2: a booked meeting's day is the deal's next day, and it moves when the meeting does. */ meets?: boolean; /** An intro ask is open there: when it went, that the one asked answered, and whether they are the person Merlin sees email with at the company. */ asked?: { at: string; answered: boolean; there: boolean } } = {}): boolean {
+export function detectEntry(e: PipelineEntry, sig: CompanySignals | undefined, nowMs: number, o: { gmail?: boolean; /** The member's own day: a call at 4:30 PM in Los Angeles is today's there, whatever day it is in UTC by then. Left out: the UTC day. */ today?: string; /** RN_PIPE2: a booked meeting's day is the deal's next day, and it moves when the meeting does. */ meets?: boolean; /** An intro ask is open there: when it went, that the one asked answered, and whether they are the person Merlin sees email with at the company. */ asked?: { at: string; answered: boolean; there: boolean } } = {}): boolean {
   let changed = false;
+  const today = o.today ?? dayOf(nowMs);
   const sentAt = e.dates.sent ?? e.createdAt;
   const after = (t: string | undefined, seen: string | undefined, floor: string) => !!t && t > floor && (!seen || t > seen);
   /** An email out within a day of the ask is the ask itself, to someone who works there. */
@@ -1905,7 +2045,7 @@ export function detectEntry(e: PipelineEntry, sig: CompanySignals | undefined, n
     const canMeet = e.stage === "sent" || e.stage === "replied" || e.stage === "quiet";
     if (canMeet) {
       const met = sig.metDay && sig.metDay > sentDay && (!e.seen.met || sig.metDay > e.seen.met) ? sig.metDay : null;
-      const next = !met && sig.nextDay && sig.nextDay >= dayOf(nowMs) && (!e.seen.next || sig.nextDay > e.seen.next) ? sig.nextDay : null;
+      const next = !met && sig.nextDay && sig.nextDay >= today && (!e.seen.next || sig.nextDay > e.seen.next) ? sig.nextDay : null;
       if (met || next) {
         if (met) e.seen.met = met;
         if (next) e.seen.next = next;
@@ -1914,11 +2054,19 @@ export function detectEntry(e: PipelineEntry, sig: CompanySignals | undefined, n
         if (o.meets && next) e.due = next;
         changed = true;
       }
-    } else if (o.meets && !e.meet && (e.stage === "meeting" || e.stage === "proposal") && sig.nextDay && sig.nextDay >= dayOf(nowMs) && sig.nextDay !== e.seen.next) {
+    } else if (o.meets && !e.meet && (e.stage === "meeting" || e.stage === "proposal") && sig.nextDay && sig.nextDay >= today && sig.nextDay !== e.seen.next) {
       e.seen.next = sig.nextDay;
       e.due = sig.nextDay;
       changed = true;
     }
+  }
+  // A call ahead is the day that counts: a note sent before it, or a follow-up put off past it, never takes the deal off the list on the day of the call.
+  // "Not now" on that very day is heard: the member has seen it.
+  const booked = sig?.nextDay && !e.calls?.some((c) => callDay(c) >= sig.nextDay!) ? sig.nextDay : undefined;
+  const ahead = o.meets && (e.stage === "meeting" || e.stage === "proposal") ? e.meet?.day ?? booked : undefined;
+  if (ahead && ahead >= today && e.due && e.due > ahead && !(ahead === today && e.seen.put === today)) {
+    e.due = ahead;
+    changed = true;
   }
   // Their own seat there, new since Merlin first looked: they won it.
   if (sig?.seats) {
@@ -1940,10 +2088,10 @@ export function detectEntry(e: PipelineEntry, sig: CompanySignals | undefined, n
   }
   // Went quiet only where a reply could have been seen: without one an email deal stays at Sent and asks (askReply).
   // Never while the one asked for an intro has answered: the next move is the member's.
-  // Nor while a reminder is set: the member said when to come back to it.
-  if (e.stage === "sent" && hasInbound(e, o.gmail ?? true) && !o.asked?.answered && !e.remind) {
+  // Nor while a reminder is set (RN_PIPE2): the member said when to come back to it.
+  if (e.stage === "sent" && hasInbound(e, o.gmail ?? true) && !o.asked?.answered && !(pipe2On() && e.remind)) {
     const quietDays = (nowMs - Date.parse(e.lastOut)) / DAY;
-    const pastLast = e.follow >= QUIET_AFTER_FOLLOW_UPS && !!e.due && e.due <= dayOf(nowMs);
+    const pastLast = e.follow >= QUIET_AFTER_FOLLOW_UPS && !!e.due && e.due <= today;
     if (pastLast || quietDays >= QUIET_DAYS) {
       moveTo(e, "quiet", "auto", nowMs, nowMs);
       changed = true;
@@ -1967,6 +2115,8 @@ export interface DetectInput {
   gmail?: boolean;
   /** RN_PIPE2: detectEntry `meets`. */
   meets?: boolean;
+  /** The member's own day (detectEntry `today`). */
+  today?: string;
 }
 
 /** An open ask, as detectEntry reads it. `there`: the person Merlin sees email with at the company is the one who was asked. */
@@ -1986,7 +2136,8 @@ export function detectAll(log: PipelineLog, x: DetectInput, nowMs: number): numb
     const asks = e.conversationId ? log.intros.some((i) => i.conversationId === e.conversationId && i.entryId === e.id) : false;
     const msgAt = e.conversationId && !asks ? x.replies?.get(e.conversationId) : undefined;
     const sig = msgAt ? { ...(base ?? {}), msgAt } : base;
-    if (detectEntry(e, sig, nowMs, { gmail: x.gmail, meets: x.meets, asked: askedAt(openAsk(log, e), base) })) n++;
+    if (x.meets && tidyDeal(e)) n++;
+    if (detectEntry(e, sig, nowMs, { gmail: x.gmail, meets: x.meets, today: x.today, asked: askedAt(openAsk(log, e), base) })) n++;
   }
   // Someone the member asked for an intro wrote back on Merlin: the ask says so, and the deal's next move is due now.
   for (const i of log.intros) {
@@ -1997,7 +2148,7 @@ export function detectAll(log: PipelineLog, x: DetectInput, nowMs: number): numb
     const first = !i.repliedAt;
     i.repliedAt = at;
     const e = log.entries.find((y) => y.id === i.entryId && y.introId === i.id);
-    if (e && (e.stage === "reach" || e.stage === "sent")) e.due = dayOf(nowMs);
+    if (e && (e.stage === "reach" || e.stage === "sent")) e.due = x.today ?? dayOf(nowMs);
     if (e && first) logLine(e, "The person you asked for an intro wrote back", nowMs);
     n++;
   }
@@ -2011,7 +2162,7 @@ export function detectAll(log: PipelineLog, x: DetectInput, nowMs: number): numb
       const to: PipelineTo = sig.person?.name || sig.person?.title ? { ...(sig.person.name ? { name: sig.person.name } : {}), ...(sig.person.title ? { role: sig.person.title } : {}), google: true } : {};
       const { entry } = openEntry(log, { id: x.newId(), companyId: id, channel: "email", to, source: "gmail", via: "gmail", nowMs, atMs: Date.parse(sig.outFirstAt) });
       entry.seen.out = sig.outAt;
-      detectEntry(entry, sig, nowMs, { gmail: x.gmail, meets: x.meets });
+      detectEntry(entry, sig, nowMs, { gmail: x.gmail, meets: x.meets, today: x.today });
       n++;
     }
   }
@@ -2182,14 +2333,19 @@ export interface GoogleForget {
  */
 export function merlinActed(e: PipelineEntry): boolean {
   return (
-    Object.values(e.via).some((v) => v === "note" || v === "message" || v === "proposal" || v === "seat") ||
+    Object.values(e.via).some((v) => v !== "gmail" && v !== "calendar" && v !== "auto") ||
+    !!e.value ||
+    !!e.pitch ||
+    // Someone the member typed in, or whose name, title or say they changed: theirs, though the name itself came from Google and goes.
+    (!!e.to.name && !e.to.google) ||
+    !!e.to.typed ||
     !!e.conversationId ||
     !!e.introId ||
     !!e.seatId ||
     !!e.won ||
     e.notes.length > 0 ||
     // What only the member types on the new Pipeline (RN_PIPE2): a call, a person, a reminder, a price, a yes, and why it closed and for how long.
-    !!(e.calls?.length || e.people?.some((p) => !p.google) || e.remind || e.meet || e.once || e.start || e.months || e.saidYes || e.lostWhy || e.backOn || e.never) ||
+    !!(e.calls?.length || e.people?.some((p) => !p.google || p.typed) || e.remind || e.meet || e.once || e.start || e.months || e.saidYes || e.lostWhy || e.backOn || e.never) ||
     // pipeline.followed logs a bare "Followed up"; one Gmail saw says "(your Gmail)".
     e.log.some((l) => l.text === "Followed up")
   );
@@ -2220,14 +2376,14 @@ export function forgetGoogle(log: PipelineLog, o: GoogleForget): { removed: numb
    */
   const names = [...[...o.names].filter((n) => n.includes(" ")), ...o.emails];
   const about = (text: string | undefined, off: readonly string[]) => !!text && ((low) => names.some((n) => namesIt(low, n)) || off.some((n) => namesIt(low, lower(n)) || namesIt(text, firstOf(n))))(text.toLowerCase());
-  const fromGoogle = (p: { name?: string | null; google?: boolean; memberId?: string; seatId?: string }, gmailOpened = false) =>
-    (o.google && !!p.google) || gmailOpened || (!p.memberId && !p.seatId && known(p.name));
+  const fromGoogle = (p: { name?: string | null; google?: boolean; memberId?: string; seatId?: string }) => (o.google && !!p.google) || (!p.memberId && !p.seatId && known(p.name));
   let removed = 0;
   let cleared = 0;
   const gone = new Set<string>();
   log.entries = log.entries.filter((e) => {
     const opened = o.gmail && (e.source === "gmail" || e.via.sent === "gmail");
-    if (opened && !merlinActed(e)) {
+    // Gmail put a deal like this in, and nobody touched it. One the member added stays, whoever they wrote to there.
+    if (o.gmail && e.source === "gmail" && !merlinActed(e)) {
       gone.add(e.id);
       removed++;
       return false;
@@ -2237,12 +2393,15 @@ export function forgetGoogle(log: PipelineLog, o: GoogleForget): { removed: numb
     delete e.markUndo;
     /** The people taken off this deal. */
     const off: string[] = [];
-    if (fromGoogle(e.to, opened)) {
+    if (fromGoogle(e.to) || (opened && !!e.to.google)) {
       if (e.to.name) off.push(e.to.name);
       delete e.to.name;
       delete e.to.role;
       delete e.to.google;
       delete e.to.decides;
+      delete e.to.typed;
+      delete e.to.since;
+      delete e.to.wrote;
     }
     if (e.people) {
       const left = e.people.filter((p) => (fromGoogle(p) ? (off.push(p.name), false) : true));
@@ -2258,6 +2417,8 @@ export function forgetGoogle(log: PipelineLog, o: GoogleForget): { removed: numb
       if (e.source === "gmail") e.source = "record";
     }
     if (o.calendar) {
+      // The day of a meeting only the calendar knew goes with it. One the member set themselves stays.
+      if (e.due && e.due === e.seen.next && e.meet?.day !== e.due && e.remind?.day !== e.due) e.due = nextDue(e.stage, Date.now());
       delete e.seen.met;
       delete e.seen.next;
     }
@@ -2303,9 +2464,9 @@ export function pipelineHidden(log: PipelineLog | undefined, nowMs: number, toda
   for (const e of log?.entries ?? []) {
     if (isOpen(e.stage) || e.stage === "won") continue;
     const by = last.get(e.companyId)!;
-    if (by.backOn) {
+    if (pipe2On() && by.backOn) {
       if (today < by.backOn) out.add(e.companyId);
-    } else if (by.lostWhy === "cleared") {
+    } else if (pipe2On() && by.lostWhy === "cleared") {
       if (lately(by)) out.add(e.companyId);
     } else if (NEVER_AGAIN_STAGES.includes(e.stage) || lately(e)) out.add(e.companyId);
   }
@@ -2344,6 +2505,12 @@ export interface FollowUpItem {
   more?: Partial<NextFacts>;
   /** RN_PIPE2: the day the member asked to be reminded has come, with their words or none. */
   remind?: { text: string | null };
+  /** RN_PIPE2: a closed deal, and its day to check back has come. */
+  back?: true;
+}
+/** A closed deal whose day to check back has come, on the member's own day (RN_PIPE2): one line on Today, Home, the company's page and in the follow-ups. Never while another deal there is open or won. */
+export function backDue(log: Pick<PipelineLog, "entries">, e: PipelineEntry, today: string): boolean {
+  return (e.stage === "lost" || e.stage === "notnow") && !e.never && !!e.backOn && e.backOn <= today && !log.entries.some((x) => x.id !== e.id && x.companyId === e.companyId && (isOpen(x.stage) || x.stage === "won"));
 }
 
 /**
@@ -2352,27 +2519,34 @@ export interface FollowUpItem {
  * `see`: what Merlin sees (as for detectAll), so the list is as of now even before the stored
  * entries are moved; without it the stored stages are read as they are. Nothing is written.
  */
-export function dueFollowUps(state: { pipeline?: Record<string, PipelineLog> }, memberId: string, nowMs: number = Date.now(), see?: Omit<DetectInput, "newAt" | "newId">, /** RN_PIPE2: the member's own day, and the days of the last and next meeting at a company, for a call or a start month that passed. `all`: reminders on a target or a client too, which have no follow-up of their own. */ own?: { today: string; days: (companyId: string) => { booked?: string; met?: string }; all?: boolean }): FollowUpItem[] {
+export function dueFollowUps(state: { pipeline?: Record<string, PipelineLog> }, memberId: string, nowMs: number = Date.now(), see?: Omit<DetectInput, "newAt" | "newId">, /** RN_PIPE2: the member's own day, and the days of the last and next meeting at a company, for a call or a start month that passed. `all`: reminders on a target or a client and closed deals to check back on too, which have no follow-up of their own. */ own?: { today: string; min?: number | null; days: (companyId: string) => { booked?: string; met?: string }; all?: boolean }): FollowUpItem[] {
   const stored = state.pipeline?.[memberId];
   if (!stored) return [];
   const log: PipelineLog = see ? (JSON.parse(JSON.stringify(stored)) as PipelineLog) : stored;
   if (see) detectAll(log, see, nowMs);
-  const today = dayOf(nowMs);
+  const today = own?.today ?? dayOf(nowMs);
   const reminds = (e: PipelineEntry) => !!own && !!e.remind && e.remind.day <= own.today;
+  const back = (e: PipelineEntry) => !!own?.all && backDue(log, e, own.today);
   return log.entries
-    .filter((e) => (isOpen(e.stage) && !!e.due && e.due <= today && !(e.stage === "sent" && quietBy(e, nowMs) && !openAsk(log, e)?.repliedAt) && !lateHidden(e)) || (own?.all && !e.due && (e.stage === "reach" || e.stage === "won") && reminds(e)))
+    .filter((e) => (isOpen(e.stage) && !!e.due && e.due <= today && !(e.stage === "sent" && quietBy(e, nowMs) && !openAsk(log, e)?.repliedAt) && !lateHidden(e)) || (own?.all && !e.due && (e.stage === "reach" || e.stage === "won") && reminds(e)) || back(e))
     .map((e) => {
       const sentAt = e.lastOut ?? e.dates.sent ?? e.createdAt;
       const stageAt = e.dates[e.stage] ?? sentAt;
       // Waiting on an intro: who to nudge is the person asked, not whoever the deal is for.
       const ask = openAsk(log, e);
       const to: PipelineTo = ask ? { ...(ask.introducer.name ? { name: ask.introducer.name } : {}), ...(ask.introducer.role ? { role: ask.introducer.role } : {}), ...(ask.introducer.google ? { google: true } : {}), ...(ask.introducer.memberId ? { memberId: ask.introducer.memberId } : {}) } : e.to;
-      return { entryId: e.id, companyId: e.companyId, stage: e.stage, channel: e.channel, to, ...(ask ? { ask: { at: ask.askedAt, ...(ask.repliedAt ? { repliedAt: ask.repliedAt } : {}) } } : {}), sentAt, stageAt, due: e.due ?? e.remind!.day, days: daysBetween(sentAt, nowMs), stageDays: daysBetween(stageAt, nowMs), follow: e.follow, ...(e.stage === "replied" ? { waits: waitsOnMember(e, e.lastOut) } : {}), ...(own ? { more: moreFacts({ ...e, ...own.days(e.companyId) }, own.today) } : {}), ...(reminds(e) ? { remind: { text: e.remind!.text ?? null } } : {}) };
+      return { entryId: e.id, companyId: e.companyId, stage: e.stage, channel: e.channel, to, ...(ask ? { ask: { at: ask.askedAt, ...(ask.repliedAt ? { repliedAt: ask.repliedAt } : {}) } } : {}), sentAt, stageAt, due: e.due ?? (reminds(e) ? e.remind!.day : e.backOn!), days: daysBetween(sentAt, nowMs), stageDays: metDays(e, today) ?? daysBetween(stageAt, nowMs), follow: e.follow, ...(e.stage === "replied" ? { waits: waitsOnMember(e, e.lastOut) } : {}), ...(own ? { more: { ...moreFacts({ ...e, ...own.days(e.companyId) }, own.today, own.min), ...(newHere(e) ? { fresh: true } : {}) } } : {}), ...(reminds(e) ? { remind: { text: e.remind!.text ?? null } } : {}), ...(back(e) ? { back: true as const } : {}) };
     })
     .sort((a, b) => a.due.localeCompare(b.due) || a.sentAt.localeCompare(b.sentAt));
 }
-/** An entry at Sent that would go quiet now (read without changing it). Never one with a reminder set. */
-const quietBy = (e: Pick<PipelineEntry, "follow" | "due" | "lastOut"> & Partial<Pick<PipelineEntry, "remind">>, nowMs: number) => !e.remind && ((e.follow >= QUIET_AFTER_FOLLOW_UPS && !!e.due && e.due <= dayOf(nowMs)) || (nowMs - Date.parse(e.lastOut)) / DAY >= QUIET_DAYS);
+/** Days since they last met, when a call logged there says so later than the day the deal came to Meeting (RN_PIPE2). Null: the stage's own day is the one. */
+function metDays(e: PipelineEntry, today: string): number | null {
+  if (e.stage !== "meeting") return null;
+  const day = (e.calls ?? []).filter((c) => c.how !== "nocall").map(callDay).sort().pop();
+  return day && day <= today && day > (e.dates.meeting ?? "").slice(0, 10) ? daysFrom(day, today) : null;
+}
+/** An entry at Sent that would go quiet now (read without changing it). Never one with a reminder set (RN_PIPE2). */
+const quietBy = (e: Pick<PipelineEntry, "follow" | "due" | "lastOut"> & Partial<Pick<PipelineEntry, "remind">>, nowMs: number) => !(pipe2On() && e.remind) && ((e.follow >= QUIET_AFTER_FOLLOW_UPS && !!e.due && e.due <= dayOf(nowMs)) || (nowMs - Date.parse(e.lastOut)) / DAY >= QUIET_DAYS);
 
 const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 /** "the CEO" from "CEO". */
@@ -2400,9 +2574,10 @@ export const meetDays = (sig: Pick<CompanySignals, "nextDay" | "metDay"> | undef
  * A follow-up in words: "Follow up with the CEO at Larkfield Robotics" and "Sent 3 days ago by
  * email." `company`: its name as the member may see it, else null ("a company in your pipeline").
  */
-export function followUpWords(f: Pick<FollowUpItem, "stage" | "channel" | "to" | "days" | "stageDays" | "follow" | "ask" | "waits" | "more" | "remind"> & { /** The deal's own proposal or contract, when the reader has it. */ paper?: NextFacts["paper"] }, company: string | null, names: "all" | "merlin" = "all"): { title: string; line: string } {
+export function followUpWords(f: Pick<FollowUpItem, "stage" | "channel" | "to" | "days" | "stageDays" | "follow" | "ask" | "waits" | "more" | "remind" | "back"> & { /** The deal's own proposal or contract, when the reader has it. */ paper?: NextFacts["paper"] }, company: string | null, names: "all" | "merlin" = "all"): { title: string; line: string } {
   // The member's own words come first, and stay on their own screens and in their own emails.
   if (f.remind && (f.remind.text || f.stage === "reach" || f.stage === "won")) return { title: `Your reminder about ${company ?? "a company in your pipeline"}`, line: names === "all" && f.remind.text ? `${f.remind.text}${/[.!?]$/.test(f.remind.text) ? "" : "."}` : "You asked to be reminded." };
+  if (f.back) return { title: `Check back with ${company ?? "a company in your pipeline"}`, line: "The day to check back is here." };
   const who = whoWords(f.to, f.channel, names);
   const followed = f.follow ? ` You followed up ${f.follow === 1 ? "once" : `${f.follow} times`}.` : "";
   // Outside the member's own screens only a fellow member is named.
@@ -2424,7 +2599,9 @@ export function followUpWords(f: Pick<FollowUpItem, "stage" | "channel" | "to" |
     case "signed":
       return { title, line: "They said yes. Nothing is signed yet." };
     case "moved":
-      return { title, line: "The month work was to start has passed." };
+      return { title, line: (f.more?.slipped?.times ?? 0) >= 2 ? `The start month has moved ${f.more!.slipped!.times} times.` : "The month work was to start has passed." };
+    case "again":
+      return { title, line: f.more?.how === "nocall" ? "The last call didn't happen." : "You said you would talk again." };
     default:
       return { title, line: f.stage === "replied" ? `They replied ${ago(f.stageDays)}.` : f.stage === "meeting" ? `You met ${ago(f.stageDays)}.` : f.stage === "proposal" ? `Sent ${ago(f.stageDays)}.${followed}` : `Sent ${ago(f.days)} ${CHANNEL_HOW[f.channel]}.${followed}` };
   }
@@ -2615,7 +2792,7 @@ export interface PipelineRec {
   name: string | null;
   stage: Stage;
   channel: Channel;
-  to: { label: string; name: string | null; role: string | null; google: boolean };
+  to: { label: string; name: string | null; role: string | null; google: boolean; /** Nothing was ever sent to them (newHere). */ fresh?: true };
   source: Source;
   /** The Won prompt's "Did this come through Merlin?" starts checked. */
   merlinDefault: boolean;
@@ -2681,7 +2858,7 @@ export interface PipelineRec {
   decides?: true;
   calls?: DealCall[];
   did?: string;
-  /** The tap Undo would take back (markUndo.at). */
+  /** The tap Undo would take back (undoAtOf). */
   undoAt?: string;
   /** When the member last wrote (ISO), and the deal as an "Already did it" on it is checked against (didSig). */
   lastOut?: string;

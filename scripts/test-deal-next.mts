@@ -256,8 +256,9 @@ console.log("\nOne deal walked through every stage, and every page asked");
   setPlanShow({ soon: ["proposals", "contracts"] as never });
   await edit((_e, s) => void (s.documents = (s.documents ?? []).filter((d) => d.id !== "docnext1")));
 
+  // `from`: the stage the page showed, as every page sends it. Without it a deal is never taken off Won.
   for (const [stage, view] of [["won", "Add it as your seat"], ["lost", null], ["notnow", null]] as const) {
-    await act({ type: "pipeline.move", id: x.d.id, stage });
+    await act({ type: "pipeline.move", id: x.d.id, stage, from: x.d.stage });
     x = await ask();
     check(`${P.STAGE_WORDS[stage]}: no page asks for another note`, x.list === "Open the deal" && x.record === "" && x.view === view && x.home === null && x.mail === null, shown(x));
   }

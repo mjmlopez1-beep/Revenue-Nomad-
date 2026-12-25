@@ -103,7 +103,8 @@ async function inProcess() {
   console.log("\nOne status and one next step at every stage (rules 1, 3)");
   const e0 = await deal(CO);
   for (const stage of WALK) {
-    await act({ type: "pipeline.move", id: e0.id, stage });
+    // `from`: the stage the page showed, as every page sends it. Without it a deal is never taken off Won.
+    await act({ type: "pipeline.move", id: e0.id, stage, from: (await deal(CO)).stage });
     const d = await deal(CO);
     const r = await rec(CO);
     const word = P.STAGE_WORDS[stage];
@@ -115,7 +116,7 @@ async function inProcess() {
     const warm = (await W.warmView(tok)) as { rows: { id: string; warm?: unknown; src: string | null }[] };
     if (stage === "won") check("Won: gone from Warm Paths", !warm.rows.some((x) => x.id === id(CO) && x.src !== "direct"), warm.rows.find((x) => x.id === id(CO)));
   }
-  await act({ type: "pipeline.move", id: e0.id, stage: "reach" });
+  await act({ type: "pipeline.move", id: e0.id, stage: "reach", from: (await deal(CO)).stage });
 
   console.log("\nOne way in (rule 2)");
   const all = [...PICKABLE, ...DEALS].map(([c]) => pub(c as string));
@@ -414,7 +415,10 @@ async function inBrowser() {
       const cid = deal.company;
       const WORD: Partial<Record<Stage, string>> = { reach: "In your targets", sent: "Sent", replied: "Replied", meeting: "Meeting", proposal: "Proposal", won: "Won" };
       const STEP: Partial<Record<Stage, string>> = { reach: "Write to Lena", sent: "Follow up", replied: "Write back", meeting: "Follow up", proposal: "Follow up", won: "Open the deal" };
-      const toStage = async (s: Stage) => void ((await at(CO)).stage !== s && (await api({ type: "pipeline.move", id: deal.id, stage: s })));
+      const toStage = async (s: Stage) => {
+        const from = (await at(CO)).stage;
+        if (from !== s) await api({ type: "pipeline.move", id: deal.id, stage: s, from });
+      };
       for (const s of (ph ? ["sent", "won"] : ["reach", "sent", "replied", "meeting", "proposal", "won"]) as Stage[]) {
         await toStage(s);
         await go(`/?c=${cid}`);
