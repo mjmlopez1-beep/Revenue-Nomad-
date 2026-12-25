@@ -23,8 +23,8 @@ import { googleConfigured } from "../google/config";
 import { networkOn, whenWords, type MemberNetwork, type NetSource, type Warmth } from "../google/types";
 import { recentWorkLine } from "../warmNote";
 import { crystalCompanyIds, crystalRowsOf, warmCrystal } from "../radar";
-import { runSliced, runSync, STEP_EVERY, stepAt } from "../radar/steps";
-import type { Steps } from "../stepping";
+import { inTurn, runSliced, runSync, STEP_EVERY, stepAt } from "../radar/steps";
+import { each, pick, type Steps } from "../stepping";
 import type { RadarSentRow } from "../radar/types";
 import { companyFacts } from "../radar/signals";
 import { icpIsEmpty, inIcp } from "../radar/match";
@@ -721,7 +721,12 @@ export async function foundReady(seed: Seed, s: State, m: Member, nowMs = Date.n
   if (!per) finding.set(s, (per = new Map()));
   const on = per.get(m.id);
   if (on) return void (await on);
-  const run = runSliced(foundSteps(seed, s, m, nowMs, true), "found").finally(() => per!.delete(m.id));
+  const run = (async () => {
+    // What the steps ask at once is made ready first: the table's own records, and the companies the member's file opens.
+    if (!foundNow(seed, s, m, nowMs, true)) await T.prepare(seed, s);
+    await opensReady(seed, s, m, nowMs);
+    return runSliced(foundSteps(seed, s, m, nowMs, true), "found");
+  })().finally(() => per!.delete(m.id));
   per.set(m.id, run);
   await run;
   // Counted for the log from what this read worked out (gaps.ts), after the page: nothing waits for it.
@@ -734,30 +739,36 @@ export async function foundReady(seed: Seed, s: State, m: Member, nowMs = Date.n
  */
 export async function waysReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<void> {
   await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
-  await opensReady(seed, s, m, nowMs);
   await foundReady(seed, s, m, nowMs, true);
+  // The state's own passes may have come in meanwhile, and their days are read with those: kept already, it costs nothing.
+  await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
+  // What reads them next, at once, begins a turn of its own.
+  await inTurn();
 }
 
 const foundKey = (m: Member, nowMs: number, google: boolean, hide = lockedMatchesHidden()) => `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}:${networkOn() ? (google ? "g" : "n") : "-"}:${hide ? "h" : "s"}`;
 /** The member's ways in when they were worked out on this very state, else null: nothing is worked out. */
 export const foundOn = (s: State, m: Member, nowMs = Date.now()): Found | null => found.get(s, foundKey(m, nowMs, true)) ?? null;
 
+/** The member's ways in when they are worked out already: on this very state, or on one before it that differs only in what they never read. */
+function foundNow(seed: Seed, s: State, m: Member, nowMs: number, google: boolean): Found | undefined {
+  const k = foundKey(m, nowMs, google);
+  const hit = found.get(s, k);
+  if (hit) return hit;
+  const was = foundCarry.get(k);
+  if (!was || !foundBlind || was.seed !== seed || !carriedAcross(was.ver, s, foundBlind, { came: true }) || was.won !== wonKey(s, m.id)) return undefined;
+  // Not written into this state's own memo: it holds the state it was built on. Asked for last, dropped last.
+  foundCarry.delete(k);
+  foundCarry.set(k, was);
+  return was.hit;
+}
 /** foundFor in steps, for work that is in steps itself. */
 export function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, google: boolean): Generator<void, Found> {
   // Google's part comes and goes with Your network (RN_GOOGLE): the answer is kept per switch too.
   const hide = lockedMatchesHidden();
   const k = foundKey(m, nowMs, google, hide);
-  let hit = found.get(s, k);
-  if (!hit) {
-    const was = foundCarry.get(k);
-    if (was && foundBlind && was.seed === seed && carriedAcross(was.ver, s, foundBlind, { came: true }) && was.won === wonKey(s, m.id)) {
-      foundCarried++;
-      // Not written into this state's own memo: it holds the state it was built on. Asked for last, dropped last.
-      foundCarry.delete(k);
-      foundCarry.set(k, was);
-      return was.hit;
-    }
-  }
+  let hit = foundNow(seed, s, m, nowMs, google);
+  if (hit && found.get(s, k) !== hit) foundCarried++;
   if (!hit) {
     // What they share is built first, each in a step of its own.
     stepAt("world");
@@ -772,8 +783,8 @@ export function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, goog
     stepAt("me");
     // Someone the member said is not a relationship is no way in.
     const away = awayOf(s, m.id);
-    const near = got.contacts.filter((c) => !isAway(c, away));
-    const contacts = near.filter((c) => !isInviteOnly(c));
+    const near = yield* pick(got.contacts, (c) => !isAway(c, away));
+    const contacts = yield* pick(near, (c) => !isInviteOnly(c));
     const me = meOf(seed, s, m, nowMs, google);
     const world = worldOf(seed, s, nowMs);
     yield;
@@ -781,25 +792,38 @@ export function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, goog
     const all = yield* findAllSteps(world, me, contacts);
     // A locked company keeps only the ways in that come from Google, messages or the directory; those
     // through someone from the member's own files wait until it is opened, and are only counted.
-    const files = new Set(hide ? contacts.filter((c) => fromFile(c.src)).map((c) => c.key) : []);
+    let at = 0;
+    const files = new Set<string>();
+    if (hide) yield* each(contacts, (c) => void (fromFile(c.src) && files.add(c.key)));
     const lockedWays = new Set<string>();
-    for (const [k, l] of all.byContact) if (files.has(k)) for (const t of l) if (!me.visible(t.target)) lockedWays.add(t.target);
-    for (const [id, x] of all.byCompany) if (!lockedWays.has(id) && !me.visible(id) && x.paths.some((p) => !!p.via.key && files.has(p.via.key))) lockedWays.add(id);
+    for (const [k, l] of all.byContact) {
+      if ((++at & STEP_EVERY) === 0) yield;
+      if (files.has(k)) for (const t of l) if (!me.visible(t.target)) lockedWays.add(t.target);
+    }
+    for (const [id, x] of all.byCompany) {
+      if ((++at & STEP_EVERY) === 0) yield;
+      if (!lockedWays.has(id) && !me.visible(id) && x.paths.some((p) => !!p.via.key && files.has(p.via.key))) lockedWays.add(id);
+    }
     let byCompany = all.byCompany;
     if (lockedWays.size) {
-      const rest = (yield* findAllSteps(world, me, contacts.filter((c) => !files.has(c.key)))).byCompany;
+      const rest = (yield* findAllSteps(world, me, yield* pick(contacts, (c) => !files.has(c.key)))).byCompany;
       byCompany = new Map();
       for (const [id, x] of all.byCompany) {
+        if ((++at & STEP_EVERY) === 0) yield;
         if (!lockedWays.has(id)) byCompany.set(id, x);
         else if (rest.has(id)) byCompany.set(id, rest.get(id)!);
       }
     }
     const byContact = new Map<string, ContactTarget[]>();
     for (const [k, l] of all.byContact) {
+      if ((++at & STEP_EVERY) === 0) yield;
       const keep = files.has(k) ? l.filter((t) => me.visible(t.target)) : l;
       if (keep.length) byContact.set(k, keep);
     }
-    hit = { byCompany, byContact, known: all.known, invites: near.filter(isInviteOnly), heard: heardNames((s as WithPaths).network?.[m.id]), contacts: new Map(contacts.map((c) => [c.key, c])), matched: got.matched, csvMatched: got.csvMatched, byLink: got.byLink, me, lockedWays };
+    const invites = yield* pick(near, isInviteOnly);
+    const byKey = new Map<string, Contact>();
+    yield* each(contacts, (c) => void byKey.set(c.key, c));
+    hit = { byCompany, byContact, known: all.known, invites, heard: heardNames((s as WithPaths).network?.[m.id]), contacts: byKey, matched: got.matched, csvMatched: got.csvMatched, byLink: got.byLink, me, lockedWays };
     const ver = committedVersion(s);
     // A draft's is kept too, for the change that reads it more than once: it goes with the next two states.
     found.set(s, k, hit);

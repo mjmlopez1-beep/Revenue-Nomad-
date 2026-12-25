@@ -551,6 +551,7 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Peer
   const knowOrder = (r: PeerRec) => (r.onMerlin ? 0 : 1) + (r.known?.from.includes("messages") ? 0 : 0.5);
   know.sort((a, b) => knowOrder(a) - knowOrder(b) || a.name.localeCompare(b.name));
 
+  yield;
   // Peers who serve your kind of clients: members in complementary functions, the viewer's Crystal Ball and kind of client first.
   const shape = x.shapeOf(me.id);
   const serveScored: { r: PeerRec; score: number }[] = [];
@@ -589,6 +590,10 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Peer
     (pid): pid is string => !!pid && ((m) => !!m && x.hidden(m.id))(x.memberByPub.get(pid)),
   );
   const serve = serveScored.slice(0, SECTION_MAX).map((x) => x.r);
+  yield;
+  // The page's own count (Find fractionals), by the page's own function: one card a person, and the members with no seat on file.
+  const everyone = directoryCount(recs, { know: knowShown, serve, inbox, sent, teams, unlisted });
+  yield;
   return {
     fn: myFn,
     know: knowShown,
@@ -601,8 +606,7 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Peer
     passesLeft: Math.max(0, PASS_DAILY - referredToday(x)),
     referred: referredOf(x),
     referOffer: ((o) => ({ cos: (o?.cos ?? []).map((id) => T.pubId(id)), until: o?.until && Date.parse(o.until) > nowMs ? o.until : null }))(x.p.offers?.[me.id]),
-    // The page's own count (Find fractionals), by the page's own function: one card a person, and the members with no seat on file.
-    everyone: directoryCount(recs, { know: knowShown, serve, inbox, sent, teams, unlisted }),
+    everyone,
     sources: { linkedin: !!(s as State & { paths?: Record<string, { linkedin?: unknown }> }).paths?.[me.id]?.linkedin, google: networkOn() && !!n?.google },
     muted: (x.p.mutes[me.id] ?? []).filter((id) => x.idx.byId.has(id)).map((id) => ({ id: T.pubId(id), name: x.nameOf(id) })),
     ...(unlisted.length ? { unlisted } : {}),

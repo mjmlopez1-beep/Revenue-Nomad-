@@ -13,6 +13,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { say, took } from "../slow";
+import { breathe, nextLoop, ownSlice, turnFrom } from "../stateCopy";
 export { STEP_EVERY, runSync } from "../stepping";
 
 /** The thread is given back after this long. */
@@ -22,7 +23,7 @@ const SLICE_MS = () => {
 };
 
 /** The thread back to everything waiting (a timer, a request, the save), then on. */
-export const handBack = (): Promise<void> => new Promise((r) => setImmediate(r));
+export const handBack = breathe;
 
 /** A stretch this long or longer is said in the log. */
 const STRETCH_SAY_MS = () => {
@@ -69,21 +70,10 @@ function stretchDone(name: string, t0: number, from: string, ended = false) {
 }
 
 /**
- * When the first run of this turn of the loop began. Every run in one turn shares one slice: a row of short ones (a pass, then
- * the next one, each under a slice) or ten answers that begin together would else hold the thread for all of them in one go.
- */
-let turnAt = 0;
-function turnFrom(): number {
-  if (turnAt) return turnAt;
-  const at = (turnAt = performance.now());
-  setImmediate(() => void (turnAt === at && (turnAt = 0)));
-  return at;
-}
-
-/**
  * Run the steps to the end, giving the thread back every SLICE_MS. `name`: the pass, for the log (a fixed name). Passes under
  * way together take one slice each turn of the loop (inTurn): with handBack every one of them ran in the same turn, a hold of
- * a slice for each member waiting.
+ * a slice for each member waiting. The slice is the turn's (lib/stateCopy.ts turnFrom): a row of short runs (a pass, then the
+ * next one, each under a slice) or ten answers that begin together would else hold the thread for all of them in one go.
  */
 export async function runSliced<T>(g: Generator<void, T>, name = "pass"): Promise<T> {
   const slice = SLICE_MS();
@@ -165,14 +155,14 @@ function takeTurn(): (() => void) | undefined {
 }
 let turning = false;
 function nextTurn() {
-  turnAt = 0;
+  ownSlice();
   const go = takeTurn();
   if (!go) {
     turning = false;
     return;
   }
   go();
-  setImmediate(nextTurn);
+  nextLoop(nextTurn);
 }
 export function inTurn(): Promise<void> {
   return new Promise((r) => {
@@ -185,7 +175,7 @@ export function inTurn(): Promise<void> {
     }
     if (!turning) {
       turning = true;
-      setImmediate(nextTurn);
+      nextLoop(nextTurn);
     }
   });
 }

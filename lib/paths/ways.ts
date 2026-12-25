@@ -1371,14 +1371,15 @@ export function waysTally(seed: Seed, s: State, m: Member, id: string, nowMs = D
  * behind Home's "Warm path" chip and the order of today's picks (lib/movesView.ts). A company the member can see needs a
  * route to act on (wayInOf, the same routes its card and its page show); one still locked says only that a path exists, and
  * never one from the member's own files (warmLayersOf leaves those out until it opens). A fellow fractional the member is
- * not connected with, or a cold note, is not a warm path. Empty while ways in are off.
+ * not connected with, or a cold note, is not a warm path. Empty while ways in are off. In steps: the member's layers, then one company at a time.
  */
-export function warmPathAt(seed: Seed, s: State, m: Member, ids: readonly string[], nowMs = Date.now()): Set<string> {
+export function* warmPathAt(seed: Seed, s: State, m: Member, ids: readonly string[], nowMs = Date.now()): Steps<Set<string>> {
   const out = new Set<string>();
   if (!pathsOn() || !ids.length) return out;
-  const { cos } = warmLayersOf(seed, s, m, nowMs);
+  const { cos } = yield* layersSteps(seed, s, m, nowMs);
   for (const id of ids) {
     if (!cos.has(id)) continue;
+    yield;
     const v = wayInOf(seed, s, m, id, nowMs);
     if (v.locked || v.routes.some(isWarmRoute)) out.add(id);
   }
