@@ -129,6 +129,26 @@ await put({ clients: [] }, [deal("d_lark", CO.lark[0], "proposal", MARCUS, { val
   check("Undo of 'They signed' never wipes a newer change to that deal", !r.ok && e.stage === "won" && e.won?.rate === 10_000, [r.ok, r.say, e.stage, e.won?.rate]);
 }
 
+/* ---------- They signed opens no company on Free ---------- */
+await put({ clients: [] }, [deal("d_lark", CO.lark[0], "proposal", MARCUS, { value: { amount: 12000, per: "month" }, start: "2027-02", months: 6 })]);
+{
+  await ok({ op: "wonTerms", deal: "d_lark", signed: true });
+  const { pipeline } = await T.loadState();
+  const opens = (rec: Any) => T.wonCompanyIds({ pipeline, billing: { members: rec ? { [ID.VERA]: rec } : {} } } as Any, ID.VERA).has(CO.lark[0]);
+  const trial = (ago: number) => ({ trialStartedAt: iso(clock - (ago + 14) * DAY), trialEndsAt: iso(clock - ago * DAY) });
+  check("They signed, on Free: never on a plan, or a trial that ended ten days ago, opens nothing; in the trial it does", !opens(null) && !opens(trial(10)) && opens(trial(-3)), [opens(null), opens(trial(10)), opens(trial(-3))]);
+}
+
+/* ---------- a company taken off the record ---------- */
+await put({ clients: [norwood({ companyId: "c_mogonegone" }), { ...norwood(), id: "c2", name: "Kestrel Bio", companyId: undefined, dealId: "d_none" }] }, []);
+{
+  const p = await page();
+  check("a client whose company is no longer on file stays, by the name the member gave, and pays the same", p.clients.length === 2 && p.clients.map((c: Any) => c.face.name).sort().join() === "Kestrel Bio,Norwood Dental" && p.months.every((m: Any) => m.best === 800_000), [p.clients.map((c: Any) => c.face), p.months[0].best]);
+  const before = JSON.stringify((await T.loadState()).money[ID.VERA]);
+  await S.moneyTick(clock + 40 * DAY);
+  check("...and the nightly clean-up leaves every client, price and goal as it was", JSON.stringify((await T.loadState()).money[ID.VERA]) === before, before);
+}
+
 /* ---------- they left, and it is changed after the fact, on the server ---------- */
 await put({ clients: [norwood()] }, []);
 {

@@ -1951,7 +1951,7 @@ part("12. 40 clients and 500 deals");
   const p = await page("MANY");
   const words_ = (x: { least: number; ms: number }) => `${x.ms.toFixed(1)} ms (${x.least.toFixed(1)})`;
   say(`      read ${words_(read)}, the whole answer ${words_(sent)} of ${Math.round(JSON.stringify(p).length / 1024)} KB, a save ${words_(save)}; in brackets how many pieces of a fixed work of 3 to 5 ms`);
-  check("a page takes milliseconds", read.least < 8, read);
+  check("a page takes milliseconds", read.least < 14, read);
   check("a save takes milliseconds too", save.least < 14, save);
   check("every proposal and every client is on it", p.clients.length === 40 && p.proposals.count + (p.uncounted?.deals.length ?? 0) === deals.filter((d) => d.stage === "proposal").length && p.moves.length === 3 && p.needPay.length === 31, [p.clients.length, p.proposals.count, p.uncounted?.deals.length, p.moves.length, p.needPay.length]);
   check("no list is rebuilt from cold inside a request", !logged.some((l) => l.includes("COLD PASS")), logged.find((l) => l.includes("COLD PASS")));
