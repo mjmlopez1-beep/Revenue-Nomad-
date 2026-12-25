@@ -44,11 +44,12 @@ if (what === "pro" || what === "heavy" || what === "trial") await both((w) => [z
 else if (what === "load" || what === "paging") await both((w) => [z("load.mts"), "--world", w, "--why", "--part", what === "load" ? "ten" : "paging", ...(small ? ["--over", "4"] : [])]);
 else if (what === "busy") {
   // Paging while somebody saves every 4 seconds, three goes on either code, as the live server waits before a refresh.
-  const w = await world(12_000), old = oldCopy();
-  for (let go = 1; go <= 3; go++)
+  const w = await world(12_000), old = process.env.ZZ_ONLY === "new" ? "" : oldCopy();
+  for (let go = 1; go <= (process.env.ZZ_ONLY ? 6 : 3); go++)
     for (const [name, cwd] of [["OLD", old], ["NEW", here]] as const) {
+      if (process.env.ZZ_ONLY === "new" && name === "OLD") continue;
       console.log(`\n===== ${name} CODE, go ${go}`);
-      await node(cwd, [z("load.mts"), "--world", w, "--part", "paging"], { ZZ_BUSY: "1", ZZ_WAVES: "1", ZZ_QUIET: "1" });
+      await node(cwd, [z("load.mts"), "--world", w, "--part", "paging", ...(process.env.ZZ_ONLY ? ["--why"] : [])], { ZZ_BUSY: "1", ZZ_WAVES: "1", ZZ_QUIET: "1" });
     }
 }
 else if (what === "first") await both((w) => [z("first.mts"), "--world", w]);
