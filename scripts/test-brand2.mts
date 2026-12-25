@@ -22,6 +22,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { MADE, MARKS, css, home, html, ioOf, logo, page, serve, sheet, site, svg, symbol, type Made, type Site } from "./brand-sites.mts";
+import { dice } from "./dice.mjs";
 
 const ROOT = path.join(import.meta.dirname, "..");
 const dir = mkdtempSync(path.join(tmpdir(), "rn-brand2-"));
@@ -64,13 +65,7 @@ const { itsSite } = await import("@/lib/proposals/brand/page");
 const sharp = (await import("sharp")).default;
 
 /** The same numbers every run. */
-let seed = 20261225;
-const rnd = () => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
+const rnd = dice(20261225);
 const pick = <T,>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)];
 const anyHex = () => `#${Math.floor(rnd() * 0x1000000).toString(16).padStart(6, "0")}`;
 const near = (a: string | undefined, b: string, d = 4) => !!a && apart(a, b) <= d;

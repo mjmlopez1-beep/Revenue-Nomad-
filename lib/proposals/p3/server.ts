@@ -364,7 +364,8 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
     src: { figures: [...new Set([...callFigures, ...bs.figures])].slice(0, 2000), lines: [...quotes.map((q) => norm(q.text)), ...bs.lines].slice(0, 200), used: [FROM[kind], ...(b.picks.length ? [`${b.picks.length} ${b.picks.length === 1 ? "case" : "cases"} from your Evidence Bank`] : []), ...(stored.companyId ? ["Company facts"] : []), "Your profile"], from: line(a.label, 80) || FROM[kind] },
     flags: [],
     removed: [],
-    ...(await brandJob)(stored.companyName),
+    // A website the call does not name was typed by the member, so it is taken at their word.
+    ...(await brandJob)(stored.companyName, !!domainOf(a.site) && !call.toLowerCase().includes(domainOf(a.site)!)),
     site,
     marks: {},
     audit: [],

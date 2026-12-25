@@ -410,12 +410,18 @@ part("9. A website that may be somebody else's");
 
   const own = await start("larkfield.example");
   check("a call that names the client's own website: their look, and no question", !!own.brand!.page.logo && near(own.brand!.main, "#0f2438") && !own.brand!.ask.length, own.brand!.ask);
+  const filled = await start("birchwell.example", "Larkfield Energy", { site: "birchwell.example" });
+  check("the builder's website field, filled in by Merlin from the call, is asked about all the same", filled.brand!.ask[0].say === q.say && !filled.brand!.page.logo, filled.brand!.ask);
   const hand = await post({ op: "blank", companyName: "Three Rivers Group", site: "larkfield.example" });
-  check("a website the member typed is taken at their word, whatever its name", !!hand.brand!.page.logo && !hand.brand!.ask.length, hand.brand!.ask);
+  const typed = await start("birchwell.example", "Three Rivers Group", { site: "www.larkfield.example/about" });
+  check("a website the member typed is taken at their word, whatever its name", !!hand.brand!.page.logo && !hand.brand!.ask.length && near(typed.brand!.main, "#0f2438") && !typed.brand!.ask.length, [hand.brand!.ask, typed.brand!.ask]);
+  await T.tableInternals.mutate((s) => void (s.proposals!.find((p) => p.id === hand.proposal.id)!.companyName = "Millbrook AI"));
+  const renamed = await get(hand.proposal.id);
+  check("  a yes is for that client: the same page for another one asks again", renamed.brand!.ask[0]?.say === "Is larkfield.example the website of Millbrook AI?" && !renamed.brand!.page.logo, renamed.brand!.ask);
 
   const before = srv.asked.length;
   const said: string[] = [];
-  for (const typed of ["https://www.linkedin.com/company/larkfield/about", "facebook.com/larkfield", "marcus@gmail.com", "docs.google.com/document/d/1"]) {
+  for (const typed of ["https://www.linkedin.com/company/larkfield/about", "facebook.com/larkfield", "marcus@gmail.com", "docs.google.com/document/d/1", "yelp.com/biz/larkfield", "squarespace.com"]) {
     const r = await say(own.proposal.id, { site: typed });
     if (r.status !== 400 || !/^[a-z.]+ is not the client's own website\. Type theirs, like their-site\.com\.$/.test(r.error ?? "")) said.push(`${typed}: ${r.status} ${r.error}`);
   }
@@ -425,7 +431,28 @@ part("9. A website that may be somebody else's");
   const profile = await post({ op: "blank", companyName: "Larkfield Energy", site: "linkedin.com/company/larkfield" });
   views.push(["a profile page as the website", profile.brand!]);
   check("  given with a new page: the clean look, and Merlin asks for the website", profile.status === 200 && !profile.brand!.page.logo && profile.brand!.ask[0].say === "What is the website of Larkfield Energy?" && !profile.brand!.ask[0].choices.length && profile.brand!.why === "linkedin.com is not the client's own website.", { ask: profile.brand!.ask, why: profile.brand!.why });
-  check("  and none of them was opened", !srv.asked.slice(before).some((x) => /linkedin|facebook|gmail|google/.test(x)) && !out.length, srv.asked.slice(before));
+  check("  and none of them was opened", !srv.asked.slice(before).some((x) => /linkedin|facebook|gmail|google|yelp/.test(x)) && !out.length, srv.asked.slice(before));
+  const hosted = await say(profile.proposal.id, { site: "cv-group.squarespace.com" });
+  check("  a page of their own at a site maker's address is taken", hosted.status === 200 && hosted.brand!.client.site === "cv-group.squarespace.com" && hosted.brand!.why === "cv-group.squarespace.com does not open.", [hosted.error, hosted.brand?.why]);
+
+  // The member's own firm: the website is a guess from their email address until they say so.
+  const firmIs = (name: string) => T.tableInternals.mutate((s) => {
+    delete s.p3lib!.mem_vera.own;
+    s.proposals!.find((p) => p.id === own.proposal.id)!.fields["provider.company"] = name;
+  });
+  await firmIs("Tran Advisory");
+  const guess = await say(own.proposal.id, { whose: "yours" });
+  views.push(["a firm by another name than the member's email", guess.brand!]);
+  check("an email at a company of another name: Merlin asks if that is the member's firm, and wears nothing of it", guess.brand!.ask[0]?.say === "Is coppervale.example the website of Tran Advisory?" && !guess.brand!.page.logo && !/coppervale health/i.test(JSON.stringify(guess.preview)) && guess.brand!.page.name === "Tran Advisory", { ask: guess.brand!.ask, name: guess.brand!.page.name });
+  check("  opened again it still asks", (await get(own.proposal.id)).brand!.ask[0]?.say === guess.brand!.ask[0].say);
+  const isIt = await say(own.proposal.id, guess.brand!.ask[0].choices[0].pick);
+  check("  a yes puts it on, for every proposal from then on", isIt.brand!.whose === "yours" && !!isIt.brand!.page.logo && !isIt.brand!.ask.length && (await T.loadState()).p3lib!.mem_vera.own!.site === "coppervale.example", isIt.brand!.ask);
+  for (const name of ["Coppervale", "Coppervale Health Advisors", ""]) {
+    await firmIs(name);
+    const y = await say(own.proposal.id, { whose: "yours" });
+    if (!y.brand!.page.logo || y.brand!.ask.length) said.push(`firm ${name}: ${JSON.stringify(y.brand!.ask)}`);
+  }
+  check("  a firm whose name agrees, or that has none on file, is not asked about", !said.length, said);
 }
 
 /* ===================================================================================== */

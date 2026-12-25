@@ -83,7 +83,9 @@ async function change(token: string | null, id: string, a: { whose?: unknown; si
     const w = wearers(d, me, p)[whose];
     // Another website is another brand: the look starts again from there.
     const { picks, said } = next(typed && typed !== w.site ? {} : w.picks, logos);
-    if (whose === "yours") ((d.p3lib ??= {})[me.id] ??= { blocks: [], templates: [] }).own = { site: site ?? "", picks, at: now };
+    // A website Merlin still asks about is not theirs yet.
+    const asked = !typed && read.ask?.some((q) => q.what === "company");
+    if (whose === "yours") ((d.p3lib ??= {})[me.id] ??= { blocks: [], templates: [] }).own = { site: asked ? "" : site ?? "", picks, at: now };
     else if (typed) x.site = typed;
     if (whose !== (x.look?.whose ?? "client")) I.log(x, now, whose === "yours" ? "The page wears your firm's look" : `The page wears ${p.companyName}'s look`);
     if (typed) I.log(x, now, read.source === "site" ? `Look read from ${typed}` : readingNow(typed) ? `Merlin is reading ${typed} for its look` : `No look found on ${typed}, so the page is plain`);
@@ -92,8 +94,8 @@ async function change(token: string | null, id: string, a: { whose?: unknown; si
     const page = pageOf({ ...w, site, picks, known: true }, read, at);
     const other = x.look && x.look.whose !== whose ? x.look.page : x.look?.other;
     // Typed by the member, or "Yes, it is": theirs from now on.
-    const theirs = whose === "client" && typed ? typed : x.look?.site;
-    x.look = { whose, picks: whose === "client" ? picks : x.look?.picks ?? {}, page, ...(theirs ? { site: theirs } : {}), ...(other ? { other } : {}) };
+    const theirs = whose === "client" && typed ? { site: typed, name: p.companyName } : x.look?.said;
+    x.look = { whose, picks: whose === "client" ? picks : x.look?.picks ?? {}, page, ...(theirs ? { said: theirs } : {}), ...(other ? { other } : {}) };
     x.brand = brandFor(read, site, page, at);
   });
 }
