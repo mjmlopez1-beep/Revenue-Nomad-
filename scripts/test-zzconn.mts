@@ -27,7 +27,7 @@ const world = async (n0: number, heavy0 = 30_000) => {
 };
 /** The code as it is without this work (the release branch's newest), beside this copy. */
 const oldCopy = () => {
-  const OLD = process.env.ZZ_OLD ?? "10f2c03d4ca8e1985e10456eb3842ebb653411fb";
+  const OLD = process.env.ZZ_OLD ?? "47f80b2cb3cf171005a5d508b384eb2755758b10";
   const old = path.join(tmp, "old");
   execFileSync("git", ["fetch", "--quiet", "--depth", "1", "origin", OLD], { stdio: "inherit" });
   execFileSync("git", ["worktree", "add", "--quiet", "--detach", old, "FETCH_HEAD"], { stdio: "inherit" });
