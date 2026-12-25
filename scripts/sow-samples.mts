@@ -132,7 +132,7 @@ export const SAMPLES: Sample[] = [
       "| Date: ____________________ | Date: ____________________",
     ],
     name: "Birchwell Software",
-    rows: { amount: "$6,000 a month", share: "In addition, the Client will pay the Consultant 10% of the revenue the Client collects from deals the Consultant...", start: "January 4, 2027", until: "April 3, 2027", then: "Renews only if you both agree" },
+    rows: { amount: "$6,000 a month", share: "10% of the revenue the Client collects from deals the Consultant closes, within 30 days of collection", start: "January 4, 2027", until: "April 3, 2027", then: "Renews only if you both agree" },
     asks: ["early", "signed"],
     said: {
       ...none,

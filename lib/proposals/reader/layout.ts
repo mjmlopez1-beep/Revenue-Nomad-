@@ -23,9 +23,12 @@ export interface Seg {
   bold: boolean;
   italic: boolean;
   face: string;
+  ink?: string;
   lead?: string;
   /** Begins a paragraph, though it follows on from the line above it. */
   start?: boolean;
+  /** A dot is drawn beside it: an item of a list. */
+  dot?: boolean;
   /** The pieces it was joined from, left to right. */
   bits?: { text: string; x: number; r: number }[];
 }
@@ -42,12 +45,17 @@ const NUMERIC = /^[$€£]?\s?[\d,.]+\s?(?:%|k|m|x|hrs?|hours?|days?|weeks?|mont
 const short = (t: string) => words(t).length <= 5 || NUMERIC.test(t);
 const med = (n: number[]) => [...n].sort((a, b) => a - b)[Math.floor(n.length / 2)] ?? 0;
 
+/** Cells of one row set in sizes of their own share most of their height, though not their baseline. */
+const beside = (a: Seg, b: Seg) => {
+  const [lo, hi] = [Math.min(a.size, b.size), Math.max(a.size, b.size)];
+  return hi > lo * 1.12 && hi <= lo * 1.7 && Math.min(a.y + a.size * 0.72, b.y + b.size * 0.72) - Math.max(a.y, b.y) >= lo * 0.72 * 0.55;
+};
 /** Pieces on the same line, top line first, each line left to right. */
 function rowsOf(segs: Seg[]): Seg[][] {
   const rows: Seg[][] = [];
   for (const s of [...segs].sort((a, b) => b.y - a.y || a.x - b.x)) {
     const r = rows.at(-1);
-    if (r && Math.abs(r[0].y - s.y) <= Math.max(1.5, Math.min(r[0].size, s.size) * 0.4)) r.push(s);
+    if (r && (Math.abs(r[0].y - s.y) <= Math.max(1.5, Math.min(r[0].size, s.size) * 0.4) || beside(r[0], s))) r.push(s);
     else rows.push([s]);
   }
   for (const r of rows) r.sort((a, b) => a.x - b.x);
@@ -67,7 +75,7 @@ function card(lines: Seg[]): Seg[] {
     const was = lines[i - 1];
     // "41%" over "of the week goes to bugs" is one statement; a name over what it says is a heading and its text.
     const number = was && /\d/.test(was.text) && words(was.text).length <= 3 && was.size > s.size * 1.2;
-    return { ...s, start: !was || (looks(was) !== looks(s) && !number) || (!number && was.y - s.y > Math.max(was.size, s.size) * 1.6) };
+    return { ...s, start: !was || s.dot || (looks(was) !== looks(s) && !number) || (!number && was.y - s.y > Math.max(was.size, s.size) * 1.6) };
   });
 }
 
@@ -135,7 +143,9 @@ function grids(segs: Seg[]): { made: Block[]; rest: Seg[] } {
         cols[at[0]] = { x: Math.min(cols[at[0]].x, row[0].x), r: Math.max(cols[at[0]].r, row[0].r) };
         continue;
       }
-      if (!evenRow(row)) break;
+      // Cells that stand right under three columns or more are a row, whatever the size of each.
+      const under3 = cols.length >= 3 && row.length >= 3 && row.every((s) => cols.some((c) => Math.abs(c.x - s.x) <= 4));
+      if (!evenRow(row) && !under3) break;
       const at = place(row, true);
       const fits = at && at.filter((k) => k >= 0).length >= Math.max(1, Math.ceil(row.length / 2));
       const same = at && row.length === cols.length && at.every((k, n) => k >= 0 && (Math.abs(cols[k].x - row[n].x) <= 4 || Math.abs(cols[k].r - row[n].r) <= 4 || Math.abs(cols[k].x + cols[k].r - row[n].x - row[n].r) <= 8));
@@ -214,7 +224,7 @@ function gridBlock(rowsIn: { segs: Seg[]; col: number[] }[], cols: Col[], capped
   const [lo, hi] = [Math.min(...between), Math.max(...between)];
   const firstLook = lookOf(rowsIn[0]);
   const multi = rowsIn.filter((q) => q.segs.length > 1);
-  const headed = multi.length > 1 && rowsIn[0].segs.every((s) => words(s.text).length <= 5) && rowsIn[0].segs.every((s) => s.bold || isCaps(s.text)) && !rowsIn[1].segs.every((s) => s.bold) && like(rowsIn[0].segs[0].size, rowsIn[1].segs[0].size, 1.3);
+  const headed = multi.length > 1 && rowsIn[0].segs.every((s) => words(s.text).length <= (isCaps(s.text) ? 8 : 5)) && rowsIn[0].segs.every((s) => s.bold || isCaps(s.text)) && !rowsIn[1].segs.every((s) => s.bold) && like(rowsIn[0].segs[0].size, rowsIn[1].segs[0].size, 1.3);
   const secondLook = headed ? lookOf(rowsIn[1]) : firstLook;
   const lower = rowsIn.slice(1).flatMap((q) => q.segs).filter((s) => /^[\p{Ll}(&]/u.test(s.text)).length;
   const later = rowsIn.slice(1).flatMap((q) => q.segs).length || 1;
@@ -228,7 +238,38 @@ function gridBlock(rowsIn: { segs: Seg[]; col: number[] }[], cols: Col[], capped
     if (fresh) talls.push(cols.map(() => []));
     q.segs.forEach((s, n) => talls.at(-1)![q.col[n]].push(s));
   });
+  // List items set in from the label over them ("WEEK 3" over its dots) are cards, however evenly they line up.
+  const over = (n: number) => rowsIn[0].segs[rowsIn[0].col.indexOf(n)];
+  if (headed && rowsIn.slice(1).every((q) => q.segs.every((s, n) => over(q.col[n]) && s.x > over(q.col[n]).x + s.size * 0.8))) {
+    const right = Math.max(...all.map((s) => s.r));
+    return blockOf(
+      order.flatMap((k, n) => {
+        const edge = n + 1 < order.length ? over(order[n + 1]).x : right;
+        const lines = talls.flatMap((t) => t[k]);
+        // The next word would have fit on the line above: a new item.
+        return card(lines).map((s, i) => ({ ...s, start: s.start || (i > 1 && /^[\p{Lu}\d]/u.test(s.text) && lines[i - 1].r + ((s.r - s.x) * (words(s.text)[0].length + 1)) / Math.max(1, s.text.length) < edge - s.size) }));
+      }),
+    );
+  }
   const say = (c: Seg[]) => c.map((s) => s.text).join(" ");
+  // A table with no lines drawn, each column in a look of its own all the way down ("01", the job, the weeks).
+  const full = rowsIn.filter((q) => q.segs.length >= Math.max(3, cols.length * 0.7));
+  const uneven = full.some((q) => !like(Math.max(...q.segs.map((s) => s.size)), Math.min(...q.segs.map((s) => s.size)), 1.45));
+  if (uneven && full.length >= 3 && order.every((k) => {
+    const down = full.slice(1).flatMap((q) => q.segs[q.col.indexOf(k)] ?? []);
+    return down.length >= 2 && like(Math.max(...down.map((s) => s.size)), Math.min(...down.map((s) => s.size)), 1.08) && down.every((s) => s.bold === down[0].bold);
+  })) {
+    const lines: Tall[] = [];
+    for (const q of rowsIn) {
+      if (!lines.length || full.includes(q)) lines.push(cols.map(() => []));
+      q.segs.forEach((s, n) => lines.at(-1)![q.col[n]].push(s));
+    }
+    return blockOf(lines.map((t) => {
+      const c = order.map((k) => t[k]).filter((x) => x.length);
+      const flat = c.flat();
+      return { ...flat[0], text: c.map(say).join(" | "), x: Math.min(...flat.map((s) => s.x)), r: Math.max(...flat.map((s) => s.r)), y: Math.min(...flat.map((s) => s.y)), size: Math.min(...flat.map((s) => s.size)), bold: flat.every((s) => s.bold), lead: undefined, start: true };
+    }));
+  }
   const body = headed ? talls.slice(1) : talls;
   const cells = body.flatMap((t) => order.slice(1).map((k) => t[k]).filter((c) => c.length).map(say));
   const mixed = talls.some((t) => t.some((c) => c.length > 1 && !like(Math.max(...c.map((s) => s.size)), Math.min(...c.map((s) => s.size)), 1.22))) || !like(Math.max(...all.map((s) => s.size)), Math.min(...all.map((s) => s.size)), 1.45);

@@ -30,6 +30,12 @@ export const Reading = z.object({
 });
 export type Reading = z.infer<typeof Reading>;
 
+/** How many of the values it gave were used as they were found in the file, and how many were not there. */
+export function refusedOf(r: Reading, c: Claims): number {
+  const not = [c.client, c.start, c.end, c.length, c.after, c.notice, c.hours, c.signed].filter((x) => x === "not there").length;
+  return not + r.prices.length - (c.prices?.length ?? 0);
+}
+
 type Place = { at: number; end: number };
 const AFTER = { month_to_month: "monthly", renews: "renews", ends: "ends" } as const;
 

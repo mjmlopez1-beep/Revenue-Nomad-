@@ -16,13 +16,13 @@ import { appsConnected } from "../mcp/oauth";
 import type { SowDraft, SowState } from "../moneyTypes";
 import { DRAFT } from "../moneyWords";
 import { aiConfigured } from "../proposals/aiConfig";
-import { budgetOf, chargeIn } from "../proposals/aiUsage";
+import { budgetOf, chargeIn, type SowRun } from "../proposals/aiUsage";
 import { Locked, NoText, NotRead, READ_MAX_BYTES, readLines } from "../proposals/reader";
 import { PDF_PAGES } from "../proposals/reader/pdfPages";
 import { loadSeed, loadState, memberByToken, tableInternals as T, zoneOf } from "../table";
 import { build, type Built } from "./build";
-import { check } from "./check";
-import { freshDrafts, SOW_DRAFTS_MAX } from "./draft";
+import { check, refusedOf } from "./check";
+import { asksLeft, freshDrafts, SOW_DRAFTS_MAX } from "./draft";
 import { siteIn } from "./names";
 import { ownNames } from "./own";
 import { readWithAnthropic, SOW_LETTERS_MAX, type SowReading } from "./reading";
@@ -129,7 +129,7 @@ export async function readSow(token: string | null, file: SowFile, o: { agree?: 
   const own = ownNames(s, me);
   try {
     f = await inTurn(() => wordsOf(file));
-    rules = build({ f, own, today });
+    rules = build({ f, own, today, fileName: file.name });
     if (!rules.ok) throw new No(rules.code);
   } catch (e) {
     if (e instanceof No) return refused(e);
@@ -151,20 +151,24 @@ export async function readSow(token: string | null, file: SowFile, o: { agree?: 
   let built = rules;
   let got: SowReading | null = null;
   let back = false;
+  let run: SowRun | undefined;
   let note: string | undefined;
   if (may && budgetOf(s, me.id, nowMs).open) {
     if (await takeRead(me.id, nowMs)) {
       got = await readWithAnthropic(f.text);
       back = !got;
-      const two = got && build({ f, own, today, claims: check(f, got.reading, today) });
+      const claims = got && check(f, got.reading, today);
+      const two = claims && build({ f, own, today, claims, fileName: file.name });
       if (two?.ok) built = two;
+      // What this reading took, in numbers, for Health's cost line (admin): nothing of the file, the client or the member.
+      if (got && claims && built.ok) run = { letters: f.text.length, secs: got.secs, stated: built.draft.rows.length, asked: asksLeft(built.draft as SowDraft), refused: refusedOf(got.reading, claims) };
     } else if (sowState(await loadState(), me.id, nowMs).left === 0) note = USED_UP(SOW_READS_MAX, sowState(s, me.id, nowMs).resets);
   }
   const { draft: d } = built as Extract<Built, { ok: true }>;
   const site = d.name ? siteIn(f.text, d.name) : undefined;
   const draft: SowDraft = { id: `sd_${randomBytes(6).toString("hex")}`, at: new Date(nowMs).toISOString(), from: "sow", file: fileName(file.name), key: keyOf(got ? "a" : "r", f.text), ...(site ? { site } : {}), ...d };
   const kept = await T.mutate((x, sd) => {
-    if (got) chargeIn(x, me.id, nowMs, got);
+    if (got) chargeIn(x, me.id, nowMs, { inTok: got.inTok, outTok: got.outTok, sow: run });
     if (back) giveBackIn(x, me.id, nowMs);
     // Signed out or closed while it was read: nothing is kept.
     if (memberByToken(sd, token, x)?.id !== me.id) return "signin" as const;

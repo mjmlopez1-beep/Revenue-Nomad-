@@ -573,7 +573,7 @@ export interface SowRow {
 /** A button under a question. `set` is what it puts on the agreement. */
 export interface SowChoice {
   label: string;
-  set: Partial<BookTerm> & { name?: string; months?: number };
+  set: Partial<BookTerm> & { name?: string; months?: number; weeks?: number };
   page?: number;
   words?: string;
 }
@@ -587,6 +587,8 @@ export interface SowAsk {
   choices: SowChoice[];
   type?: "date" | "money" | "name" | "days" | "hours";
   field?: string;
+  /** What to fill the field in with, to check: a client only the file's name or an address in it points at. */
+  guess?: string;
   /** Asked only once question `k` is answered, and not with one of these buttons. `free`: asked as well when `k` itself isn't. */
   when?: SowWhen | SowWhen[];
 }

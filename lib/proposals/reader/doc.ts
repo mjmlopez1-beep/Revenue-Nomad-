@@ -19,6 +19,8 @@ export interface DocLine {
   first: boolean;
   /** The family it is set in, without the weight ("Inter"). */
   face?: string;
+  /** The color it is set in, when that is not the color most of the file is in. */
+  ink?: string;
   /** The bold words it opens with when the rest of it is not bold ("Scope." in "Scope. I will lead the team"). */
   lead?: string;
 }
@@ -34,6 +36,8 @@ export interface Doc {
   pages: number;
   /** Whether a line's `page` is the page a person sees. A Word file says so only when it was saved with its page breaks; plain text never does. */
   pagesKnown: boolean;
+  /** Made as slides: wide pages with few words on each. */
+  slides?: boolean;
   /** What runs along the top and bottom of the pages (headers and footers), each once. Never part of a section. */
   edges: DocLine[];
   look: DocLook;

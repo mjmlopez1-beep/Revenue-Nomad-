@@ -88,7 +88,7 @@ export function hoursIn(raw: unknown): number | null {
   if (!c) return null;
   return Math.round((/\bweek|\/ ?wk\b/.test(c.s) ? (c.n * 52) / 12 : c.n) * 100) / 100;
 }
-function daysIn(raw: unknown): number | null {
+export function daysIn(raw: unknown): number | null {
   const c = countOf(raw);
   return c ? Math.round(c.n * (/\bweek/.test(c.s) ? 7 : /\bmonth/.test(c.s) ? 30 : /\byear/.test(c.s) ? 365 : 1)) : null;
 }

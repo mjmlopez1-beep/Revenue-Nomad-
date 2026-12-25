@@ -22,6 +22,8 @@ export interface ReadDoc {
   edges: string[];
   /** The file's own name, without its ending: many are named after the client. */
   file: string;
+  /** Parts its maker marked as their own ("Internal notes, remove before sending"). Their words are not here. */
+  internal: string[];
 }
 
 const PICTURE = "That is a picture. Try the PDF or Word file.";
@@ -57,6 +59,6 @@ export async function readLines(fileName: string, buf: Buffer): Promise<Doc> {
 
 export async function readDoc(fileName: string, buf: Buffer): Promise<ReadDoc> {
   const doc = await readLines(fileName, buf);
-  const { title, sections } = sectionsOf(doc);
-  return { title, sections, look: doc.look, pages: doc.pages, pagesKnown: doc.pagesKnown, edges: doc.edges.map((l) => l.text), file: fileName.replace(/^.*[\\/]/, "").replace(/\.[a-z\d]{1,8}$/i, "").slice(0, 160) };
+  const { title, sections, internal } = sectionsOf(doc);
+  return { title, sections, internal, look: doc.look, pages: doc.pages, pagesKnown: doc.pagesKnown, edges: doc.edges.map((l) => l.text), file: fileName.replace(/^.*[\\/]/, "").replace(/\.[a-z\d]{1,8}$/i, "").slice(0, 160) };
 }

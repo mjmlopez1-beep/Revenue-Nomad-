@@ -6,6 +6,7 @@
  * Nothing is filled in for the member: a draft with one question open is not an agreement yet. Pure: no server in it.
  */
 import { isDay, plusDays, sameDay } from "../money";
+import { centsOf, dayIn, daysIn, forMonths, hoursIn } from "../moneyBook";
 import { lookAt } from "../moneyLook";
 import type { BookTerm, MoneyBook, SourceClient, SowAnswers, SowAsk, SowChoice, SowDone, SowDraft, SowRow } from "../moneyTypes";
 import { AFTER_WORDS, CLIENT, dayFull, earlyWords, everyWord, FORM, FORM_MORE, hoursWord, noticeWords, said } from "../moneyWords";
@@ -18,7 +19,7 @@ export const DRAFT_DAYS = 14;
 /** The most drafts one member can have waiting. */
 export const SOW_DRAFTS_MAX = 60;
 
-type Set = Partial<BookTerm> & { name?: string; months?: number; site?: string };
+type Set = Partial<BookTerm> & { name?: string; months?: number; weeks?: number; site?: string };
 type Rel = NonNullable<SowDraft["rel"]>;
 const after = (day: string, s: Pick<Span, "n" | "unit">): string => {
   const m = monthsOf(s);
@@ -33,6 +34,7 @@ export function placed(term: Set, also: Partial<BookTerm> | undefined, rel: Rel 
   const t: Set = { ...term, start };
   if (rel?.length && !t.until) t.until = plusDays(after(start, rel.length), -1);
   if (t.months && !t.until) t.until = plusDays(sameDay(start, t.months), -1);
+  if (t.weeks && !t.until) t.until = plusDays(start, t.weeks * 7 - 1);
   if (rel?.steps?.length) t.steps = rel.steps.map((s) => ({ from: sameDay(start, s.month - 1), cents: s.cents }));
   if (rel?.earlyAfter && t.early !== undefined) t.earlyFrom = after(start, rel.earlyAfter);
   if (!also) return { term: t };
@@ -51,27 +53,33 @@ function asked(a: SowAsk, answers: SowAnswers, draft: Pick<SowDraft, "asks">): b
     return !!was && !("pick" in was && w.not?.includes(was.pick));
   });
 }
-/** "$8,500", "8500", "8.5k", 8500: what an amount means, in cents. Null: not an amount. */
-export function typedCents(v: string | number): number | null {
-  if (typeof v === "number") return Number.isFinite(v) && v > 0 && v < 1e8 ? Math.round(v * 100) : null;
-  const m = v.trim().match(/^\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*(k)?\s*(?:\/\s*(?:mo(?:nth)?|hr|hour)|a month|per month|an hour|per hour)?$/i);
-  if (!m) return null;
-  const n = (Number(m[1].replace(/,/g, "")) + Number(m[2] ?? 0)) * (m[3] ? 1000 : 1);
-  return n > 0 && n < 1e8 ? Math.round(n * 100) : null;
-}
-/** What was typed for a question, as the part of the agreement it is. Null: not an answer yet. */
+/** What was typed for a question, as the part of the agreement it is, read as Money's own forms read it (lib/moneyBook.ts): "2 weeks" is 14 days, "$120,000 a year" is $10,000 a month. Null: not an answer yet. */
 function typed(a: SowAsk, v: string | number, set: Set): Set | null {
   const s = String(v ?? "").trim();
-  if (a.type === "name") return s && s.length <= 120 ? { name: s.replace(/\s+/g, " ") } : null;
-  if (a.type === "date") return isDay(s) ? (a.k === "until" ? { until: s, months: undefined } : { start: s }) : /^\d{4}-\d{2}$/.test(s) && isDay(`${s}-01`) && a.k !== "until" ? { start: `${s}-01` } : null;
-  if (a.type === "money") {
-    const cents = typedCents(v);
-    return cents === null ? null : { cents, kind: set.kind ?? "retainer" };
+  if (a.type === "name") {
+    // "birchwellsoftware.com", where the file writes Birchwell Software.
+    const letters = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    const as = [...a.choices.map((c) => c.set.name), a.guess].find((n) => n && [letters(s), letters(s.replace(/^(?:https?:\/\/)?(?:www\.)?([^/]+)\.[a-z]{2,}(?:\/.*)?$/i, "$1"))].includes(letters(n)));
+    return s && s.length <= 120 ? { name: as ?? s.replace(/\s+/g, " ") } : null;
   }
-  const n = typeof v === "number" ? v : /^\d+(?:\.\d+)?(?:\s*(?:days?|hours?))?$/i.test(s) ? Number.parseFloat(s) : NaN;
-  if (!Number.isFinite(n) || n < 0) return null;
-  if (a.type === "days") return n <= 365 ? (a.k === "early" ? { early: Math.floor(n) } : { notice: Math.floor(n) }) : null;
-  if (a.type === "hours") return n <= 744 ? (a.k === "minHours" ? { minHours: n } : { hours: n }) : null;
+  if (a.type === "date") {
+    const day = dayIn(s, a.k === "until");
+    return !day ? null : a.k === "until" ? { until: day, months: undefined, weeks: undefined } : { start: day };
+  }
+  if (a.type === "money") {
+    const kind = set.kind ?? "retainer";
+    const r = centsOf(v);
+    const cents = typeof r === "string" ? null : kind === "retainer" ? forMonths(r, set.every ?? 1) : !r.per || (kind === "hourly" && r.per === "hour") ? r.cents : null;
+    return cents ? { cents, kind } : null;
+  }
+  if (a.type === "days") {
+    const n = daysIn(v);
+    return n === null || n > 365 ? null : a.k === "early" ? { early: n } : { notice: n };
+  }
+  if (a.type === "hours") {
+    const n = hoursIn(v);
+    return n === null || n > 744 ? null : a.k === "minHours" ? { minHours: n } : { hours: n };
+  }
   return null;
 }
 
@@ -126,7 +134,7 @@ function soFar(draft: SowDraft, answers: SowAnswers = {}, change: { set?: Partia
   const name = change.name?.trim() || (set.name ?? draft.name);
   const first = set.start ?? null;
   let also = draft.also;
-  if (first && (draft.rel || set.months)) ({ term: set, also } = placed(set, draft.also, draft.rel, first));
+  if (first && (draft.rel || set.months || set.weeks)) ({ term: set, also } = placed(set, draft.also, draft.rel, first));
   return { set, also, name, next, say, first };
 }
 
@@ -206,7 +214,7 @@ export function finishDraft(draft: SowDraft, answers: SowAnswers = {}, change: {
   if (so.next) return { ok: false, say: so.say ?? so.next.q };
   const name = so.name;
   if (!name?.trim()) return { ok: false, say: MISSING.name };
-  const { name: _n, months: _m, site: _s, ...set } = so.set;
+  const { name: _n, months: _m, weeks: _w, site: _s, ...set } = so.set;
   if (!set.kind || !set.cents) return { ok: false, say: MISSING.money };
   const term = tidyTerm({ id: `${draft.id}t`, ...set } as BookTerm);
   const site = change.site ?? draft.site;

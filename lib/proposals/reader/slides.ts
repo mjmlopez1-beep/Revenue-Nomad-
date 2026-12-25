@@ -296,6 +296,7 @@ export function readPptx(zip: Zip): Doc {
     lines,
     pages: page,
     pagesKnown: true,
+    slides: true,
     edges: [...edges.values()].slice(0, 60),
     title: givenTitle(plainXml(xml("docProps/core.xml").match(/<dc:title>([^<]{0,400})<\/dc:title>/)?.[1] ?? "")),
     look: { fills: [...fills].map(([h, a]) => ({ hex: `#${h}`, share: a / (W * H * Math.max(1, page)) })).sort((a, b) => b.share - a.share).slice(0, 8), faces: [...faces].map(([n, c]) => ({ name: n, share: c / total })).sort((a, b) => b.share - a.share).slice(0, 6) },

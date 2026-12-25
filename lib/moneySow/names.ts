@@ -72,6 +72,74 @@ function firmOf(raw: string): { name: string; from: number } | null {
   return best && { name: best.name, from: best.from };
 }
 
+/** "Birchwell Holdings LLC d/b/a Birchwell Software": the name people use comes after. */
+const DBA = new RegExp(`^(?:,?\\s*[A-Za-z.]{2,13}){0,2}[,\\s]*(?:an?\\s[^.;\\n]{3,60}?,?\\s+)?\\(?(?:[dD]/[bB]/[aA]|[dD]\\.[bB]\\.[aA]\\.?|[dD][bB][aA]|[dD]oing [bB]usiness [aA]s|DOING BUSINESS AS|[tT]rading [aA]s)\\s+(?:the\\s+)?["']?(${NAME})`, "u");
+const plain = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Every place a file writes a name, in any capitals and across a line break. */
+const places = (text: string, name: string) => [...text.matchAll(new RegExp(`(?<![\\p{L}\\d])${name.trim().split(/\s+/).map(plain).join("\\s+")}(?![\\p{L}\\d])`, "giu"))];
+const oftenest = (list: string[]): string | undefined => [...list.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0]?.[0];
+/** A name set in capitals, as the file writes it in a sentence. Where it never does, a long word keeps one capital, and "KSR HEALTH" stays as it is. */
+export function written(text: string, name: string): string {
+  if (/\p{Ll}/u.test(name) || !/\p{Lu}{4}/u.test(name)) return name;
+  const as = oftenest(places(text, name).map((m) => m[0].replace(/\s+/g, " ")).filter((x) => /^[\p{Lu}\d]/u.test(x) && /\p{Ll}/u.test(x)));
+  if (as) return as;
+  const w = name.split(" ");
+  const small = /^(?:OF|AND|THE|FOR)$/;
+  return w.length > 1 && w.every((x) => x === "&" || small.test(x) || (/^\p{Lu}{4,}$/u.test(x) && /[AEIOUY]/.test(x))) ? w.map((x, i) => (i && small.test(x) ? x.toLowerCase() : x[0] + x.slice(1).toLowerCase())).join(" ") : name;
+}
+
+/** Words of a file's name that are nobody's: what it is, which copy, whose job. */
+const FILE_WORDS = new Set("sow sows msa nda deck pitch quote estimate final signed unsigned executed countersigned copy clean redline rev revised new old latest scan scanned img image photo doc docx file untitled export download print pdf pptx md txt x cover leave seat sprint audit cio ops revops hr vp head finance fd nov dec oct sep sept aug jul jun apr mar feb jan".split(" "));
+const MAILBOX = /^(?:gmail|googlemail|outlook|hotmail|live|msn|yahoo|icloud|me|mac|aol|proton|protonmail|hey|fastmail|zoho|linkedin|calendly|docusign|dropbox|google|example|notion|loom|hubspot|adobe|zoom|wa|youtube|github|figma|canva)$/;
+/**
+ * Who the file's own name ("Birchwell Software SOW v2.pdf") or the one address in it ("ap@birchwellsoftware.com") points at. `at`:
+ * the file's words have that name too, as they write it there. Without it, only a guess to check: an address whose words nobody
+ * wrote apart stays an address, since "Birchwellsoftware" is nobody's name.
+ */
+export function guessed(f: FileText, fileName: string | undefined, own: Own): { name: string; at?: number } | null {
+  const ours = new Set([...own.people, ...own.firms].flatMap(words).filter((w) => w.length > 2));
+  /** As the file writes it: the whole of the name that starts there, in most places. */
+  const inFile = (name: string): { name: string; at?: number } | null => {
+    const found = places(f.text, name).flatMap((m) => {
+      const whole = f.text.slice(m.index, m.index + 90).match(new RegExp(`^${NAME}`, "u"))?.[0];
+      return whole && !blockAt(f, m.index)?.order ? [saidName(oneSentence(whole).replace(/['’]s\b[\s\S]*$/, ""))] : [];
+    });
+    const best = oftenest(found);
+    return best && !nobody(best) && !mine(best, own) ? { name: written(f.text, best), at: places(f.text, best)[0]?.index } : null;
+  };
+  const base = (fileName ?? "").replace(/^.*[\\/]/, "").replace(/\.[a-z\d]{1,5}$/i, "");
+  const runs: string[][] = [[]];
+  for (const t of base.split(/[\s_,()[\]+.–—-]+/).filter(Boolean)) {
+    const w = t.toLowerCase();
+    const run = runs[runs.length - 1];
+    if (/^(?:&|and|of)$/.test(w) && run.length) run.push(w);
+    else if (/\d/.test(w) || w.length < 3 || NOBODY.has(w) || FILE_WORDS.has(w) || ours.has(w)) runs.push([]);
+    else run.push(/\p{Lu}/u.test(t) ? t : t[0].toUpperCase() + t.slice(1));
+  }
+  for (const run of runs) {
+    while (/^(?:&|and|of)$/.test(run[run.length - 1] ?? "")) run.pop();
+    const name = run.join(" ");
+    if (!name || TOOLS.has(name.toLowerCase())) continue;
+    const said = inFile(name) ?? apart(f, name);
+    if (said) return said;
+    // One long word with no capital inside is several: "birchwellsoftware_sow.pdf" says no name.
+    if (!mine(name, own) && (run.length > 1 || name.length <= 10)) return { name: written(f.text, name) };
+  }
+  const hosts = new Set([...f.text.matchAll(/(?:@|\bwww\.|\bhttps?:\/\/(?:www\.)?)((?:[a-z0-9-]+\.)+[a-z]{2,})\b/gi)].map((m) => m[1].toLowerCase()));
+  const theirs = [...hosts].filter((h) => {
+    const label = h.split(".").slice(-2, -1)[0];
+    return !MAILBOX.test(label) && !TOOLS.has(label) && ![...ours].some((o) => o.length > 3 && label.includes(o));
+  });
+  return theirs.length === 1 ? (apart(f, theirs[0].split(".").slice(-2, -1)[0]) ?? { name: theirs[0] }) : null;
+}
+/** "birchwellsoftware", where the file writes Birchwell Software. */
+function apart(f: FileText, glued: string): { name: string; at: number } | null {
+  const letters = glued.replace(/[^\p{L}\p{N}]/gu, "");
+  if (letters.length < 5 || letters.length > 40) return null;
+  const m = new RegExp(`(?<![\\p{L}\\d@./-])${[...letters].map(plain).join("[\\s&'-]{0,3}")}(?![\\p{L}\\d.@-])`, "iu").exec(f.text);
+  return m && /^[\p{Lu}\d]/u.test(m[0]) && /\s/.test(m[0]) ? { name: written(f.text, m[0].replace(/\s+/g, " ")), at: m.index } : null;
+}
+
 const CLIENT_LABEL = /^(?:\W|\d)*(?:(?:the )?(?:client|customer|company|organization)(?: name| company)?|(?:prepared|created|written|designed|presented|proposed|submitted|proposal|sow|statement of work|services|agreement) (?:for|to)|for|to|sold to|bill(?:ed)? to)\s*:?\s*$/i;
 const INLINE = new RegExp(
   `\\b(?:(?:client|customer)(?: name| company)?\\s*:|(?:prepared|created|written|designed|presented|proposed|submitted)\\s+(?:for|to)\\s*:?|(?:proposal|statement of work|sow|agreement|retainer|services|plan)\\s+(?:for|to|with)\\s*:?|agreed (?:for|by)|accepted (?:for|by)|(?<=\\p{L}, )for|signed (?:for|on behalf of)|on behalf of|(?<=(?:^|\\n)\\s*)for\\s*:?)\\s+(?:the\\s+)?(?=${CAP})`,
@@ -111,14 +179,18 @@ function definedIn(f: FileText): Party[] {
   return out;
 }
 
+export const isPerson = (name: string): boolean => !FIRM.test(name) && (PERSON.test(name) || PAIR.test(name) || !/\s/.test(name));
 /** The client a file names. */
 export function clientIn(f: FileText, own: Own): Client {
   const sure: FoundName[] = [];
   const maybe: FoundName[] = [];
   const ours = new Set<string>();
   const put = (list: FoundName[], raw: string, at: number) => {
-    const got = firmOf(raw);
+    let got = firmOf(raw);
     if (!got) return;
+    const after = at + got.from + got.name.length;
+    const alias = f.text.slice(after, after + 170).match(DBA);
+    if (alias) got = { name: saidName(oneSentence(alias[1])), from: after + alias[0].length - alias[1].length - at };
     const from = at + got.from;
     const n: FoundName = { name: got.name, at: from, end: from + got.name.length };
     const b = blockAt(f, from);
@@ -192,6 +264,7 @@ export function clientIn(f: FileText, own: Own): Client {
   // A firm before a person: whoever signs is not who pays.
   const person = (n: { name: string }) => Number(!FIRM.test(n.name) && (PERSON.test(n.name) || PAIR.test(n.name)));
   for (const n of [...best, ...[...maybe].sort((a, b) => person(a) - person(b))]) if (!seen.some((x) => same(x.name, n.name))) seen.push({ name: n.name, at: n.at, end: n.end });
+  for (const n of seen.slice(0, 3)) n.name = written(f.text, n.name);
   return { sure: best.length === 1 ? seen[0] : null, maybe: seen.slice(0, 3) };
 }
 
