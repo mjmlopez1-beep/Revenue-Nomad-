@@ -36,7 +36,10 @@ import { leadLandingOn } from "./landing";
 import { askOf, asksBy, asksTo, withJoinEmail } from "./growCore";
 import { ActionError, inviteCode, fractionalInternals as F, isAdmin, carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
-import { fractionalRecords, memberRecords } from "./fractionals";
+import { baseSteps, fractionalRecords, recordSteps } from "./fractionals";
+import { runSync, STEP_EVERY, type Steps } from "./stepping";
+import { handBack, runSliced } from "./radar/steps";
+import { timed } from "./slow";
 import { directoryCount } from "@/app/post/fractionalsModel";
 import { crystalCompanyIds, warmCrystal } from "./radar";
 import { contactsOf } from "./paths";
@@ -99,17 +102,19 @@ function ctxOf(seed: Seed, s: State, me: Member, nowMs: number): Ctx {
   per.set(me.id, x);
   return x;
 }
-const recsMemo = new WeakMap<State, Map<string, ReturnType<typeof fractionalRecords>>>();
-function recsOf(seed: Seed, s: State, me: Member, nowMs: number): ReturnType<typeof fractionalRecords> {
-  if (!isCommittedState(s)) return fractionalRecords(seed, s, me, nowMs);
+const recsMemo = new WeakMap<State, Map<string, FractionalRec[]>>();
+const recsOf = (seed: Seed, s: State, me: Member, nowMs: number): FractionalRec[] => runSync(recsSteps(seed, s, me, nowMs));
+/** recsOf in steps (lib/stepping.ts), for a page. */
+function* recsSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<FractionalRec[]> {
+  if (!isCommittedState(s)) return yield* recordSteps(seed, s, me, nowMs);
   let per = recsMemo.get(s);
   if (!per) recsMemo.set(s, (per = new Map()));
   const k = `${me.id}:${Math.floor(nowMs / 60_000)}`;
-  let r = per.get(k);
-  if (!r) {
-    if (per.size >= PER_STATE) per.clear();
-    per.set(k, (r = fractionalRecords(seed, s, me, nowMs)));
-  }
+  const hit = per.get(k);
+  if (hit) return hit;
+  const r = yield* recordSteps(seed, s, me, nowMs);
+  if (per.size >= PER_STATE) per.clear();
+  per.set(k, r);
   return r;
 }
 function ctxBuild(seed: Seed, s: State, me: Member, nowMs: number) {
@@ -497,9 +502,13 @@ export function connectWaits(x: Ctx): { asks: ConnectedPerson[]; asked: Connecte
 
 /* ---------- the views ---------- */
 
-function viewOf(seed: Seed, s: State, me: Member, nowMs: number): PeersView {
+/** The Peers page, in steps: its records are the directory's, thousands of them. */
+const viewOf = (seed: Seed, s: State, me: Member, nowMs: number): Promise<PeersView> => runSliced(viewSteps(seed, s, me, nowMs), "peers");
+function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<PeersView> {
   const x = ctxOf(seed, s, me, nowMs);
-  const recs = recsOf(seed, s, me, nowMs);
+  yield;
+  const recs = yield* recsSteps(seed, s, me, nowMs);
+  yield;
   const byMember = new Map(recs.filter((r) => r.memberId).map((r) => [r.memberId!, r] as const));
   const byRid = new Map(recs.map((r) => [r.id, r] as const));
   const myFn = x.fnOfMember(me.id);
@@ -753,7 +762,7 @@ const fnScore = (fn: string | null, title: string, q: string) => {
  *  - the name doesn't read as a test account's.
  */
 function inviteSeat(x: Ctx, rec: FractionalRec, connect = false): { seatId: string; name: string } | null {
-  // The rules were read for the record already (lib/fractionals.ts recordsFor, lib/table.ts connectOk): `invite` (Connect)
+  // The rules were read for the record already (lib/fractionals.ts recordSteps, lib/table.ts connectOk): `invite` (Connect)
   // and `team` (team-up and referral) are there only when the viewer may invite them that way.
   const src = connect ? rec.invite : rec.team;
   if (rec.onMerlin || rec.you || rec.locked || !rec.name || !src) return null;
@@ -1122,61 +1131,62 @@ export function heldAmong(seed: Seed, s: State, me: Member, whos: ReadonlySet<st
   // Nobody to look up: the directory is never built for it.
   if (!whos.size) return new Set();
   const recs = recsOf(seed, s, me, nowMs).filter((r) => whos.has(`r:${r.id}`));
-  return new Set([...connectAddresses(seed, s, me, recs, nowMs)].filter(([, a]) => !!a?.email).map(([id]) => `r:${id}`));
+  return new Set([...runSync(addressSteps(seed, s, me, recs, nowMs))].filter(([, a]) => !!a?.email).map(([id]) => `r:${id}`));
 }
 
 /**
  * The Fractionals list's Connect, worked out once for every card the way one tap sends it (inviteeFor, then lib/grow.ts
  * targetOf): whether the record can be invited at all (inviteSeat), and the address the send would use, from the member's
  * own contacts first, else the one Merlin holds (heldEmail). One pass over the contacts for the whole list, never one per
- * card (the list can be ~1400 rows). The addresses stay on the server: lib/grow.ts connectReach turns them into a word.
- * `null`: the send path can't resolve the card (no Connect). `{ email: null }`: no address anywhere.
+ * card (thousands of rows). The addresses stay on the server: lib/grow.ts connectReach turns them into a word.
+ * `null`: the send path can't resolve the card (no Connect). `{ email: null }`: no address anywhere. In steps (lib/stepping.ts).
  */
-export function connectAddresses(seed: Seed, s: State, me: Member, recs: FractionalRec[], nowMs: number): Map<string, { email: string | null } | null> {
+export function* addressSteps(seed: Seed, s: State, me: Member, recs: FractionalRec[], nowMs: number): Steps<Map<string, { email: string | null } | null>> {
   const out = new Map<string, { email: string | null } | null>();
   const todo = recs.filter((r) => r.invite);
   if (!todo.length) return out;
   const x = ctxOf(seed, s, me, nowMs);
+  yield;
+  let n = 0;
   const okMail = (v: unknown) => (typeof v === "string" && /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v.trim()) ? v.trim() : null);
   // The member's own contacts matched to a record (reachOf's first part), once for the whole list.
-  let mine: Map<string, string> | null = null;
-  const mineOf = (rid: string) => {
-    if (!mine) {
-      mine = new Map();
-      try {
-        const contacts = contactsOf(seed, s, me, nowMs).contacts;
-        if (contacts.length) {
-          const w = worldOf(seed, s, nowMs);
-          const groups = F.personIndex(F.viewGraph(seed, s), s).groups;
-          for (const c of contacts) {
-            const person = c.member ? null : personOfContact(w, c);
-            const gr = person ? groups[Number(person.slice(1))] : undefined;
-            if (!gr || gr.member || !gr.rid || mine.has(gr.rid)) continue;
-            const e = okMail(c.email);
-            if (e) mine.set(gr.rid, e);
-          }
+  function* ownSteps(): Steps<Map<string, string>> {
+    const out = new Map<string, string>();
+    try {
+      const contacts = contactsOf(seed, s, me, nowMs).contacts;
+      if (contacts.length) {
+        const w = worldOf(seed, s, nowMs);
+        const groups = F.personIndex(F.viewGraph(seed, s), s).groups;
+        for (const c of contacts) {
+          if ((++n & STEP_EVERY) === 0) yield;
+          const person = c.member ? null : personOfContact(w, c);
+          const gr = person ? groups[Number(person.slice(1))] : undefined;
+          if (!gr || gr.member || !gr.rid || out.has(gr.rid)) continue;
+          const e = okMail(c.email);
+          if (e) out.set(gr.rid, e);
         }
-      } catch {
-        /* their own contacts couldn't be read: no address from them */
       }
+    } catch {
+      /* their own contacts couldn't be read: no address from them */
     }
-    return mine.get(rid) ?? null;
-  };
+    return out;
+  }
   // People on file by company and name (heldEmail's last step), indexed once.
-  let byName: Map<string, string> | null = null;
-  const byNameOf = (companyId: string, name: string) => {
-    if (!byName) {
-      byName = new Map();
-      for (const pn of x.g.contacts.values()) {
-        const v = okMail(T.live(pn, s, "email"));
-        if (!v) continue;
-        const k = `${pn.companyId}\u0000${normName(T.live(pn, s, "name") ?? "")}`;
-        if (!byName.has(k)) byName.set(k, v);
-      }
+  function* nameSteps(): Steps<Map<string, string>> {
+    const out = new Map<string, string>();
+    for (const pn of x.g.contacts.values()) {
+      if ((++n & STEP_EVERY) === 0) yield;
+      const v = okMail(T.live(pn, s, "email"));
+      if (!v) continue;
+      const k = `${pn.companyId}\u0000${normName(T.live(pn, s, "name") ?? "")}`;
+      if (!out.has(k)) out.set(k, v);
     }
-    return byName.get(`${companyId}\u0000${normName(name)}`) ?? null;
-  };
+    return out;
+  }
+  let mine: Map<string, string> | null = null;
+  let byName: Map<string, string> | null = null;
   for (const rec of todo) {
+    if ((++n & STEP_EVERY) === 0) yield;
     const ok = inviteSeat(x, rec, true);
     if (!ok) {
       out.set(rec.id, null);
@@ -1186,8 +1196,9 @@ export function connectAddresses(seed: Seed, s: State, me: Member, recs: Fractio
     const op = T.valueOf(e, s, "operator");
     const holder = op ? T.seatHolder(s, x.idx, e.id, op) : null;
     const starter = x.g.contacts.get(starterPersonId(e.id));
-    const held = okMail(holder?.email) ?? (starter ? okMail(T.live(starter, s, "email")) : null) ?? byNameOf(e.companyId, ok.name);
-    out.set(rec.id, { email: mineOf(rec.id) ?? held });
+    let held = okMail(holder?.email) ?? (starter ? okMail(T.live(starter, s, "email")) : null);
+    if (!held) held = (byName ??= yield* nameSteps()).get(`${e.companyId}\u0000${normName(ok.name)}`) ?? null;
+    out.set(rec.id, { email: (mine ??= yield* ownSteps()).get(rec.id) ?? held });
   }
   return out;
 }
@@ -1973,7 +1984,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
   }
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s)!;
-  return { message: out.message, peers: viewOf(seed, s, me, Date.now()) };
+  return { message: out.message, peers: await viewOf(seed, s, me, Date.now()) };
 }
 
 /** What the connector says about a lead (lib/mcp/peers.ts): never a locked company's name, never anyone's contacts. */
@@ -2001,18 +2012,18 @@ interface Ties {
 export const TIES_BLIND: ReadonlySet<string> = new Set(["pipeline", "routes", "routeStats", "moves", "personDrafts", "inbox", "money"]);
 export const forgetTies = () => tiesKept.clear();
 const tiesKept = new Room<{ ver: number; day: string; built: number; v: Ties }>("Home: fractional ties", 200, 8);
-function homeTies(x: Ctx, seed: Seed, s: State, nowMs: number): Ties {
+function* homeTies(x: Ctx, seed: Seed, s: State, nowMs: number): Steps<Ties> {
   const day = new Date(nowMs).toISOString().slice(0, 10);
   const ver = committedVersion(s);
   const was = tiesKept.get(x.me.id);
   if (was && ver !== null && was.built === noOf(seed) && was.day === day && carriedAcross(was.ver, s, TIES_BLIND)) return was.v;
-  const v = workTies(x, seed, s, nowMs);
+  const v = yield* workTies(x, seed, s, nowMs);
   if (ver !== null) tiesKept.set(x.me.id, { built: noOf(seed), ver, day, v });
   return v;
 }
-function workTies(x: Ctx, seed: Seed, s: State, nowMs: number): Ties {
+function* workTies(x: Ctx, seed: Seed, s: State, nowMs: number): Steps<Ties> {
   const me = x.me;
-  const recs = new Map(memberRecords(seed, s, me, nowMs).filter((r) => r.memberId && !r.locked && !r.you).map((r) => [r.memberId!, r] as const));
+  const recs = new Map((yield* recordSteps(seed, s, me, nowMs, true)).filter((r) => r.memberId && !r.locked && !r.you).map((r) => [r.memberId!, r] as const));
   // In the directory, signed in, never blocked or muted.
   const shows = (id: string) => !!id && x.peerOk(id) && !x.hidden(id) && !x.mutedBy(me.id, id);
   // Every member the directory shows, with their record when they have a seat on file. "Serves your kind of client" is the
@@ -2045,9 +2056,12 @@ export async function homeNetwork(token: string | null, o: { cos: { id: string; 
   const me = memberByToken(seed, token, s);
   if (!me) return null;
   const { nowMs } = o;
+  // Read by the ties below, over every fractional on file: worked out in steps first.
+  await timed("fractionals.base:all", () => runSliced(baseSteps(seed, s), "base"));
   const x = ctxOf(seed, s, me, nowMs);
   if (x.testish(me.id)) return null;
-  const { people, known, talked, myFn } = homeTies(x, seed, s, nowMs);
+  await handBack();
+  const { people, known, talked, myFn } = await runSliced(homeTies(x, seed, s, nowMs), "ties");
 
   const skip = new Set((o.skip ?? []).map((n) => normName(n)));
   const want = new Map(o.cos.map((c) => [c.id, c.target] as const));

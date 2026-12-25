@@ -414,11 +414,16 @@ async function inBrowser() {
         await page.waitForTimeout(500);
         check("Not now spends nothing", (await credit()) === c0 && (await page.locator(".tp-spend").count()) === 0);
         await lock.click();
+        const sends = (type: string) => (x: { postData(): string | null }) => (x.postData() ?? "").includes(`"type":"${type}"`);
+        const opened = page.waitForResponse((r) => sends("unlock")(r.request()), { timeout: 8000 }).then((r) => r.json(), () => null);
         await page.locator(".tp-spend button", { hasText: /^Open/ }).click();
         const toast = await page.waitForSelector(".toasts .toast-act .toast-btn:text('Undo')", { timeout: 8000 }).catch(() => null);
         await page.waitForTimeout(300);
         check("Open spends, and its toast has Undo", !!toast && (await credit()) === c0 - 3, await credit());
+        const asked = page.waitForRequest(sends("undoUnlock"), { timeout: 8000 }).then((r) => r.postDataJSON().action, () => null);
         await toast?.click();
+        const [was, sent] = [await opened, await asked];
+        check("its Undo names the unlock it came with: that unlock's own id, and its time", !!was?.undoId && sent?.undoId === was.undoId && sent?.at === was.undo, { was: [was?.undo, was?.undoId], sent });
         await page.waitForTimeout(1500);
         check("Undo gives the credits back", (await credit()) === c0, await credit());
         await ctx.close();

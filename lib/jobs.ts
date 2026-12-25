@@ -7,7 +7,7 @@
  * maybeFunding, maybeAbout, maybeWebsites): a job that is running is never started twice, and a check with
  * nothing due only reads the state in memory. Counts only here: never a company or a person.
  */
-import { loadState, maybeScan, scanRunning, tableInternals as T, type State } from "./table";
+import { loadSeed, loadState, maybeScan, scanRunning, tableInternals as T, type State } from "./table";
 import { maybeRadar, radarRunning } from "./radar";
 import { fundingRunning, maybeFunding } from "./funding/run";
 import { fundingEnabled } from "./funding/types";
@@ -44,6 +44,8 @@ export function runDueJobs(origin?: string, nowMs = Date.now()): Promise<Record<
   return look.run;
 }
 const LOOK_MAX_MS = 10 * 60_000;
+/** After a release, members' pages read the last one's Crystal Ball for a moment (lib/radar/signals.ts putPasses). No email, workflow or stored day does. */
+const thisRelease = async (nowMs: number) => (await import("./radar/signals")).pastStandIn(await loadSeed(), await loadState(), nowMs);
 
 async function lookOnce(on: (x: string) => void, origin: string | undefined, nowMs: number): Promise<Record<JobId, boolean>> {
   // The worker (RN_WORKER=1, lib/worker/role.ts) runs its own jobs' checks and nothing else.
@@ -54,6 +56,7 @@ async function lookOnce(on: (x: string) => void, origin: string | undefined, now
   }
   // A server that has just started draws its members' pages first.
   await import("./warm").then((w) => w.afterWarm());
+  await thisRelease(nowMs);
   const checks: Record<JobId, () => Promise<boolean> | boolean> = {
     scan: () => maybeScan(origin, nowMs),
     radar: () => maybeRadar(origin, nowMs),
@@ -105,6 +108,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("Google expiry", () => expireGoogle(nowMs));
   // A Revenue Nomad answer the member added nothing from goes 30 days after the lookup (lib/rnlink/expire.ts).
   await part("Revenue Nomad expiry", async () => (await import("./rnlink/expire")).expireUnlinked(nowMs));
+  // RN_RENEW_LINKS=<a moment>: everyone here since then gets a new sign-in link (lib/signin.ts renewLinks). Once.
+  if (process.env.RN_RENEW_LINKS) await part("new sign-in links", async () => (await import("./signin")).renewLinks(nowMs));
   // An account closed 30 days ago loses its personal data (lib/account.ts purgeDue).
   await part("account purge", async () => (await import("./account")).purgeDue(nowMs));
   // The steps members take (lib/steps, RN_EVENTS): whatever may no longer be kept goes, and what is past its time becomes weekly totals. Nothing while none were ever stored.
@@ -184,6 +189,7 @@ const ANSWER_MS = 20_000;
 export async function fastTick(nowMs = Date.now()): Promise<{ calls: number }> {
   if (!/^(1|on|true|yes)$/i.test(process.env.RN_CALL_TRIGGERS ?? "")) return { calls: 0 };
   try {
+    await thisRelease(nowMs);
     const s = await loadState();
     return { calls: (await alone("ticks", async () => (await import("./calls")).callTick(nowMs, s.integrations?.origin ?? undefined, { fast: true }))) ?? 0 };
   } catch (e) {

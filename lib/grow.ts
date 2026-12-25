@@ -30,6 +30,8 @@ import { ActionError, perform, inviteCode, loadSeed, loadState, memberByToken, n
 import { emailEnabled, sendEmail, type SendOpts } from "./email";
 import { publicBase } from "./links";
 import { ownTitle } from "./memberName";
+import { runSliced } from "./radar/steps";
+import { STEP_EVERY, runSync, type Steps } from "./stepping";
 import { clientKinds } from "./partners";
 import { REFERRAL_BONUS, functionOf } from "./tableFields";
 import { looksLikeTestAccount } from "./peersCore";
@@ -41,7 +43,7 @@ import { landingOn } from "./landing";
 import { connectAct, mayKnow } from "./connectAsk";
 import { blockedWith, hiddenMember, isTest, linksOf, madeUp, pairOk } from "./paths/links";
 import { warmLayersOf } from "./paths/layers";
-import { foundFor } from "./paths";
+import { foundFor, foundReady } from "./paths";
 import { tieToPeer } from "./paths/find";
 import { contactEvidence, tieCmp, tieView, type TieGrade } from "./paths/tieLabel";
 import type { Evidence } from "./paths/rank";
@@ -345,13 +347,18 @@ function refuseSend(seed: Seed, s: State, me: Member, email: string, nowMs: numb
  */
 export type ConnectReach = "send" | "ask" | "copy" | "none";
 export async function connectReach(seed: Seed, s: State, me: Member, recs: FractionalRecFull[], nowMs = Date.now()): Promise<Map<string, ConnectReach>> {
+  if (!recs.some((r) => r.invite)) return new Map();
+  const { addressSteps } = await import("./peers");
+  return runSliced(reachSteps(seed, s, me, addressSteps(seed, s, me, recs, nowMs), nowMs), "reach");
+}
+function* reachSteps(seed: Seed, s: State, me: Member, addresses: Steps<Map<string, { email: string | null } | null>>, nowMs: number): Steps<Map<string, ConnectReach>> {
   const out = new Map<string, ConnectReach>();
-  if (!recs.some((r) => r.invite)) return out;
-  const { connectAddresses } = await import("./peers");
-  const addr = connectAddresses(seed, s, me, recs, nowMs);
+  const addr = yield* addresses;
   const on = emailEnabled();
   const own = s.grow?.own?.[me.id] ?? {};
+  let n = 0;
   for (const [id, a] of addr) {
+    if ((++n & STEP_EVERY) === 0) yield;
     const key = `r:${id}`;
     if (!a) {
       out.set(id, "none");
@@ -1385,11 +1392,18 @@ export interface MapView extends GrowMap {
   partial?: boolean;
 }
 
-function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
+const mapFor = (seed: Seed, s: State, me: Member, nowMs: number): MapView => runSync(mapSteps(seed, s, me, nowMs));
+/** The same for a page: everyone else is served between its steps, and while it works out who the member knows (the slow part). */
+async function mapReady(seed: Seed, s: State, me: Member, nowMs: number): Promise<MapView> {
+  await foundReady(seed, s, me, nowMs, true);
+  return runSliced(mapSteps(seed, s, me, nowMs), "map");
+}
+function* mapSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<MapView> {
   const idx = T.memberIndex(seed, s);
   const g = T.graph(seed, s);
   const tracks = T.tracksOf(seed, s);
   const L = warmLayersOf(seed, s, me, nowMs);
+  yield;
   const targets = new Set([...(s.pipeline?.[me.id]?.entries ?? []).filter((e) => e.stage !== "lost").map((e) => e.companyId), ...(s.follows?.[me.id] ?? [])]);
   // DATA-9: the member's ideal client orders the list (a locked company reads its free facts alone, as its row shows).
   const icp = T.idealIcpOf(seed, s, me.id);
@@ -1422,7 +1436,9 @@ function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
     return { label: b.label, last: b.last, line: b.line, ...(b.via && !hidden ? { via: T.pubId(b.via) } : {}), ...(b.key && !hidden ? { key: b.key } : {}) };
   };
   const cos: MapCoIn[] = [];
+  let n = 0;
   for (const [id, x] of L.cos) {
+    if ((++n & STEP_EVERY) === 0) yield;
     const c = g.companies.get(id);
     if (!c) continue;
     const pub = T.pubId(id);
@@ -1433,7 +1449,7 @@ function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
       about: lockedAbout(T.live(c, s, "industry"), T.live(c, s, "employees")),
       target: targets.has(id) || targets.has(pub),
       layer: x.layer,
-      // A fractional is never joined to a company still locked to the member (the seat rule, lib/fractionals.ts wireSeats):
+      // A fractional is never joined to a company still locked to the member (the seat rule, lib/fractionals.ts wireSteps):
       // there the map counts the way and names nobody. A company a warm path opens (lib/paths/opens.ts) shows who.
       via: hidden ? [] : x.links.map((m) => T.pubId(m)),
       ...(hidden && x.links.length ? { viaN: x.links.length } : {}),
@@ -1459,7 +1475,7 @@ function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
 export async function growMap(token: string | null, nowMs = Date.now()): Promise<MapView | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
-  return me ? mapFor(seed, s, me, nowMs) : null;
+  return me ? mapReady(seed, s, me, nowMs) : null;
 }
 
 /** One member's map counts from a loaded seed and state (the weekly email): the same buildMap as the tile and the map. */
@@ -1526,7 +1542,7 @@ export async function growTile(token: string | null, nowMs = Date.now()) {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
-  const m = mapFor(seed, s, me, nowMs);
+  const m = await mapReady(seed, s, me, nowMs);
   // Granola is read on the sheet, not on every Home draw (its attendees join once it has been read: lib/growMine.ts).
   const c = await candidatesOf(seed, s, me, nowMs);
   const onMerlin = new Set([...c.members.map((x) => x.id), ...m.frs.map((f) => f.id)]).size;

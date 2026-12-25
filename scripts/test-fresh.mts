@@ -115,6 +115,19 @@ for (const k of ["names", "closures", "forgets", "grow", "flags", "ownEmails", "
   });
   if (!had) await mutate((s) => void delete s[k]);
 }
+/* A card about a new setting, seen or closed (State.grow.changes), is that member's own; the rest of grow, the switch it opens too, is everyone's at once. */
+{
+  const grow = (s: S) => ({ ...obj(s, "grow") }) as Record<string, unknown>;
+  await mutate((s) => void (s.grow = { ...grow(s), changes: {} }));
+  const T1 = await T.loadState();
+  const w1 = (await import("../lib/paths/world")).worldOf(await T.loadSeed(), T1);
+  const v1 = T.stateVersion();
+  await expect("a card about a new setting seen", [A], (s) => void (s.grow = { ...grow(s), changes: { ...((grow(s).changes as object) ?? {}), [A]: { shown: { steps: new Date().toISOString() } } } }));
+  check("  and nobody else's table or lists are made again for it", T.tableHolds(B, v1) && !T.tableHolds(A, v1), [T.tableHolds(B, v1), T.tableHolds(A, v1)]);
+  check("  nor what is worked out for everyone", (await import("../lib/paths/world")).worldOf(await T.loadSeed(), await T.loadState()) === w1);
+  await expect("a switch about recorded steps", "all", (s) => void (s.grow = { ...grow(s), steps: { off: { [A]: new Date().toISOString() } } }));
+  await expect("a card seen and a switch in one save", "all", (s) => void (s.grow = { ...grow(s), steps: {}, changes: { [B]: { closed: { steps: new Date().toISOString() } } } }));
+}
 await expect("a scan's run", "all", (s) => void (s.scan = { ...obj(s, "scan"), lastRunAt: new Date().toISOString() }));
 await expect("a private rate added", [], (s) => void (s.benchRates = [...arr(s, "benchRates"), { id: "b_fresh", memberId: A, fn: "Sales", kind: "monthly", amount: 9000, at: new Date().toISOString() }]));
 await expect("a private rate taken away", "all", (s) => void (s.benchRates = arr(s, "benchRates").filter((b) => b.id !== "b_fresh")));

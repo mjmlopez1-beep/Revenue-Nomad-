@@ -20,6 +20,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { oneDay } from "./oneDay.mjs";
+
+await oneDay(3); // what is kept is a day's, and its own clock goes 2 and a half minutes on
 
 const dir = mkdtempSync(path.join(tmpdir(), "rn-viewcache-"));
 const DAY = 24 * 60 * 60 * 1000;
@@ -88,6 +91,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
 async function main() {
   const t = await import("../lib/table");
   const W = await import("../lib/viewWire");
+  const { RN_REVENUE } = await import("../lib/tableFields");
   const TOK = Object.fromEntries(seed.members.map((m) => [m.id.slice(2), m.token])) as Record<"ann" | "bob" | "cal" | "hal" | "adm", string>;
   const pub = t.tableInternals.pubId;
   const act = (tok: string, a: unknown) => t.perform(tok, a as Parameters<typeof t.perform>[1], BASE);
@@ -236,6 +240,26 @@ async function main() {
     skew -= 24 * 3_600_000;
     await t.rebuildParts();
     check("and what they are given is what a whole build gives", kept === (await show(TOK.bob)));
+  }
+  // Right after a start each member's first visit is a save, so the tables asked for first are of states already left behind
+  // by the time they need the shared part (Dec 24, 2026: each built the whole of it, side by side).
+  {
+    const states = [await t.loadState()];
+    for (const [k, value] of RN_REVENUE.slice(0, 3).entries()) {
+      await act(TOK.adm, { type: "fill", entity: "company", id: pub(["c_delta", "c_echo", "c_bravo"][k]), field: "revenue", value });
+      states.push(await t.loadState());
+    }
+    check("four states, one after the other", new Set(states).size === 4);
+    for (const [say, order] of [["the oldest asked for first", states], ["the newest first", [...states].reverse()], ["each asked for three times", states.flatMap((s) => [s, s, s])]] as const) {
+      skew += t.SHARED_KEEP_MS + 1000;
+      const r0 = t.sharedViewStats();
+      const parts = await t.partsAt(order);
+      const r1 = t.sharedViewStats();
+      const by = (x: { id: string }[]) => JSON.stringify([...x].sort((a, b) => (a.id < b.id ? -1 : 1)));
+      check(`${say}: built whole once, and once more for each other state from it`, r1.builds - r0.builds === 1 && r1.patches - r0.patches === 3, r1);
+      check(`${say}: each state's records are the ones built whole of it`, parts.every((x) => by(x.kept) === by(x.whole)));
+      check(`${say}: and no two states read the same`, new Set(parts.map((x) => by(x.whole))).size === 4);
+    }
   }
   await parity("later on");
 
