@@ -248,12 +248,18 @@ export interface PipelineEntry {
    * deal as it was just before (JSON), or null when the tap created it. Kept for MARK_UNDO_MS, never shown.
    */
   markUndo?: {
+    /** When the tap was. It is long ago on purpose in a copy of only what changed, and `tap` has the time (tapAt). */
     at: string;
+    tap?: string;
     prev: string | null;
+    /** `prev` holds only what the tap changed, and this the same after it, so Undo leaves alone what happened since (undoTap). */
+    post?: string;
     /** The intro ask the tap recorded: it goes with the undo. */
     introId?: string;
     /** An answer given on Home's "Your first reply" (planTap): the intro ask as it was (JSON), and the question it put away. */
     intro?: string;
+    /** What came of that ask as the tap left it (JSON): anything newer stays. */
+    introTo?: string;
     off?: string;
     /** The note it answered for ("Yes, I sent it"), without who it was to: the deal and its intro ask have that. Undo asks again. */
     opened?: Omit<OpenedNote, "companyId" | "to">;
@@ -268,6 +274,12 @@ export interface PipelineEntry {
 }
 /** How long "Mark as sent" can be undone. */
 export const MARK_UNDO_MS = 10 * 60_000;
+/**
+ * A tap keeps only what it changed for Undo, and an older release puts a kept copy back as if it were the whole deal. So the
+ * copies carry a time long past, which that release reads as too late, and their own time in `tap`. Every reader of a copy's time asks undoAtOf.
+ */
+export const tapAt = (nowMs: number): { at: string; tap: string } => ({ at: iso(0), tap: iso(nowMs) });
+export const undoAtOf = (u: NonNullable<PipelineEntry["markUndo"]>): string => u.tap ?? u.at;
 
 export type IntroStatus = "asked" | "made" | "declined";
 /**
@@ -821,15 +833,16 @@ export const noteSeen = (es: readonly (Pick<PipelineEntry, "stage" | "follow"> &
  * `key`: the question's own (wait, talk). `seen`: planSeen when the card was drawn. False when the deal has moved on
  * since, or the answer doesn't fit it: nothing changes.
  */
-export function planTap(log: PipelineLog, e: PipelineEntry, o: { do: PlanDo; seen: string; key?: string; sig?: CompanySignals }, nowMs: number): boolean {
+export function planTap(log: PipelineLog, e: PipelineEntry, o: { do: PlanDo; seen: string; key?: string; /** The follow-up day the card had: "later" said twice puts it off once. */ due?: string | null; sig?: CompanySignals }, nowMs: number): boolean {
   const intro = e.introId ? log.intros.find((i) => i.id === e.introId) : undefined;
   if (planSeen(e, intro) !== o.seen) return false;
   const asks = o.do === "wait" || o.do === "talk";
   if (asks && !o.key) return false;
-  // Put off minutes ago, by a second tap or on another screen: one answer, with the first tap's Undo.
-  const was = o.do === "later" && e.markUndo?.prev && nowMs - Date.parse(e.markUndo.at) <= MARK_UNDO_MS ? (JSON.parse(e.markUndo.prev) as PipelineEntry) : null;
-  if (was && was.due !== e.due && was.stage === e.stage && was.lastOut === e.lastOut) return true;
-  const undo: NonNullable<PipelineEntry["markUndo"]> = { at: iso(nowMs), prev: JSON.stringify({ ...e, markUndo: undefined }), ...(intro ? { intro: JSON.stringify(intro) } : {}), ...(asks ? { off: o.key } : {}) };
+  // Said already, by a second tap or on another screen: one answer, with the first tap's Undo.
+  if (asks && log.off?.[o.key!]) return true;
+  if (o.do === "later" && (o.due === undefined ? putOff(e, nowMs) : e.due !== o.due)) return isOpen(e.stage);
+  const was = beforeTap(e);
+  const askWas = intro && JSON.stringify(intro);
   let done = true;
   if (asks) hideRow(log, o.key!, false, nowMs);
   else if (o.do === "replied" || o.do === "booked") done = moveEntry(e, o.do === "booked" ? "meeting" : "replied", nowMs);
@@ -842,35 +855,138 @@ export function planTap(log: PipelineLog, e: PipelineEntry, o: { do: PlanDo; see
     markIntro(intro, o.do === "made" ? "made" : "declined", "asker", nowMs);
     introAnswered(e, intro.status, nowMs);
   }
-  if (done) e.markUndo = undo;
-  return done;
+  if (!done) return false;
+  keepUndo(e, was, nowMs, { ...(intro && askWas !== JSON.stringify(intro) ? { intro: askWas, introTo: JSON.stringify(outcome(intro)) } : {}), ...(asks ? { off: o.key } : {}) });
+  return true;
 }
-/** What a member can change on a deal, as the page or the state has it. Its Undo from Home's plan stays ten minutes, and never takes back what they did there since (pipeline.unsent `as`). */
-export const dealAs = (e: { stage: Stage; follow: number; dates: Partial<Record<Stage, string>>; notes: readonly unknown[]; value?: DealValue | number | null; pitch?: string | null }): string =>
-  [e.stage, e.follow, ...Object.values(e.dates).sort(), e.notes.length, (typeof e.value === "object" ? e.value?.amount : e.value) ?? "", e.pitch ?? ""].join("|");
-/** Take a tap back (MARK_UNDO_MS): the deal as it was, or out when the tap created it. Null when it is too late. */
-export function undoTap(log: PipelineLog, e: PipelineEntry, nowMs: number): PipelineEntry | "gone" | null {
+/** Put off minutes ago and still as that tap left it (a page that doesn't say the day its card had). */
+function putOff(e: PipelineEntry, nowMs: number): boolean {
   const u = e.markUndo;
-  if (!u || nowMs - Date.parse(u.at) > MARK_UNDO_MS) return null;
+  if (!u?.prev || !u.post || nowMs - Date.parse(undoAtOf(u)) > MARK_UNDO_MS) return false;
+  const [was, left] = [JSON.parse(u.prev), JSON.parse(u.post)] as [Partial<PipelineEntry>, Partial<PipelineEntry>];
+  return "due" in left && left.due === e.due && was.due !== e.due && Object.keys({ ...was, ...left }).every((k) => k === "due" || k === "log");
+}
+/* ---------- Undo ---------- */
+
+type Bag = Record<string, unknown>;
+/** Lists on a deal are undone row by row, so what was typed since stays. */
+const LISTS = ["notes", "log", "people", "calls"] as const;
+type Row = { id?: string; at?: string; text?: string };
+const rowKey = (r: Row) => r.id ?? `${r.at}|${r.text}`;
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const copyOf = (e: PipelineEntry): Bag => {
+  const { markUndo: _drop, ...rest } = e;
+  return JSON.parse(JSON.stringify(rest)) as Bag;
+};
+/** The deal just before a tap, for keepUndo. */
+export const beforeTap = (e: PipelineEntry): string => JSON.stringify(copyOf(e));
+/** Keep, for a few minutes, only what a tap changed: `prev` as it was, `post` as the tap left it (of a list, only the rows it touched). */
+export function keepUndo(e: PipelineEntry, was: string, nowMs: number, beside: Pick<NonNullable<PipelineEntry["markUndo"]>, "introId" | "intro" | "introTo" | "off" | "opened"> = {}): void {
+  const before = JSON.parse(was) as Bag;
+  const after = copyOf(e);
+  const prev: Bag = {};
+  const post: Bag = {};
+  for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (k === "updatedAt" || same(before[k], after[k])) continue;
+    if ((LISTS as readonly string[]).includes(k)) {
+      const [a, b] = [(before[k] ?? []) as Row[], (after[k] ?? []) as Row[]];
+      prev[k] = a.flatMap((r, i) => (b.some((x) => same(x, r)) ? [] : [[i, r]]));
+      post[k] = b.filter((r) => !a.some((x) => same(x, r)));
+      continue;
+    }
+    if (k in before) prev[k] = before[k];
+    if (k in after) post[k] = after[k];
+  }
+  if (Object.keys(prev).length || Object.keys(post).length || Object.keys(beside).length) e.markUndo = { ...tapAt(nowMs), prev: JSON.stringify(prev), post: JSON.stringify(post), ...beside };
+}
+/**
+ * Take the last tap back: each thing it changed goes back as it was, unless something changed it again since (another tab, a
+ * reply that came in), which stays. A deal that has moved on to another stage since is left alone: false.
+ */
+export function undoTap(e: PipelineEntry, nowMs: number): boolean {
+  const u = e.markUndo;
+  if (!u?.post || u.prev === null) return false;
+  const prev = JSON.parse(u.prev) as Bag;
+  const post = JSON.parse(u.post) as Bag;
+  if ("stage" in post && post.stage !== e.stage) return false;
+  const now = e as unknown as Bag;
+  for (const k of new Set([...Object.keys(prev), ...Object.keys(post)])) {
+    if ((LISTS as readonly string[]).includes(k)) {
+      const was = (prev[k] ?? []) as [number, Row][];
+      const left = (post[k] ?? []) as Row[];
+      const rows: Row[] = [];
+      for (const r of (now[k] ?? []) as Row[]) {
+        const mine = left.some((x) => same(x, r));
+        const old = was.find(([, x]) => rowKey(x) === rowKey(r));
+        // The tap's own row goes; one it changed goes back as it was, unless it was changed again since.
+        if (mine && !old) continue;
+        rows.push(mine && old ? old[1] : r);
+      }
+      for (const [i, r] of was) if (!rows.some((x) => rowKey(x) === rowKey(r))) rows.splice(Math.min(i, rows.length), 0, r);
+      if (rows.length || k === "notes" || k === "log") now[k] = rows;
+      else delete now[k];
+    } else if (same(now[k], post[k])) {
+      if (k in prev) now[k] = prev[k];
+      else delete now[k];
+    }
+  }
+  // Terms typed on a win that is taken back go with it: only a won deal has any.
+  if (e.stage !== "won") delete e.won;
+  delete e.markUndo;
+  e.updatedAt = iso(nowMs);
+  return true;
+}
+/** The tap made this deal: Undo takes it out, while it still stands as the tap left it. */
+export function madeUndo(e: PipelineEntry, nowMs: number): void {
+  e.markUndo = { ...tapAt(nowMs), prev: null, post: JSON.stringify({ stage: e.stage, follow: e.follow, introId: e.introId ?? null }) };
+}
+/** The member wrote on a deal since their tap made it: it is never taken out from under them. */
+const typedOn = (e: PipelineEntry): boolean => !!(e.notes.length || e.value || e.pitch);
+/** What came of an ask, apart from what else is known of it (an answer, its conversation). */
+const outcome = (i: Partial<IntroRecord>) => ({ status: i.status, markedBy: i.markedBy, madeAt: i.madeAt, declinedAt: i.declinedAt });
+/** What a tap did beside its deal goes back with it. An ask that was answered since stays as it is, and so does a note opened since. */
+export function undoBeside(log: PipelineLog, e: PipelineEntry, u: NonNullable<PipelineEntry["markUndo"]>): void {
   // "Yes, I sent it" taken back: the question is there again, with who it was to as the deal or its ask has them.
-  if (u.opened) {
+  if (u.opened && !log.opened?.some((o) => o.companyId === e.companyId)) {
     const asked = u.opened.intro || (!e.to.name && !e.to.role) ? log.intros.find((i) => i.id === (u.introId ?? e.introId))?.introducer : null;
     const to = asked ?? e.to;
-    log.opened = [...(log.opened ?? []).filter((o) => o.companyId !== e.companyId), { ...u.opened, companyId: e.companyId, to: { ...(to.name ? { name: to.name } : {}), ...(to.role ? { role: to.role } : {}), ...(to.google ? { google: true } : {}), ...(to.memberId ? { memberId: to.memberId } : {}) } }];
+    log.opened = [...(log.opened ?? []), { ...u.opened, companyId: e.companyId, to: { ...(to.name ? { name: to.name } : {}), ...(to.role ? { role: to.role } : {}), ...(to.google ? { google: true } : {}), ...(to.memberId ? { memberId: to.memberId } : {}) } }];
   }
   if (u.introId) log.intros = log.intros.filter((i) => i.id !== u.introId);
   if (u.off && log.off) delete log.off[u.off];
-  if (u.intro) {
-    const was = JSON.parse(u.intro) as IntroRecord;
-    log.intros = log.intros.map((i) => (i.id === was.id ? was : i));
-  }
+  if (!u.intro) return;
+  const was = JSON.parse(u.intro) as IntroRecord;
+  const now = log.intros.find((i) => i.id === was.id);
+  if (!now || (u.introTo && !same(outcome(now), JSON.parse(u.introTo)))) return;
+  for (const k of ["status", "markedBy", "madeAt", "declinedAt"] as const) if (was[k] === undefined) delete now[k]; else (now as unknown as Bag)[k] = was[k];
+}
+/**
+ * Take a tap back (MARK_UNDO_MS): only what that tap changed, so whatever happened since stays. "gone": the tap made the deal, and
+ * it is out. "moved": the deal went on to something else since, and nothing changed. Null when it is too late.
+ */
+export function undoMark(log: PipelineLog, e: PipelineEntry, nowMs: number): PipelineEntry | "gone" | "moved" | null {
+  const u = e.markUndo;
+  if (!u || nowMs - Date.parse(undoAtOf(u)) > MARK_UNDO_MS) return null;
+  // The ask this tap recorded was answered, or came to something: it stays, and the deal with it.
+  const asked = u.introId ? log.intros.find((i) => i.id === u.introId) : null;
+  if (asked && (asked.status !== "asked" || asked.repliedAt)) return "moved";
   const k = log.entries.indexOf(e);
   if (u.prev === null) {
+    const left = u.post ? (JSON.parse(u.post) as { stage: Stage; follow: number; introId: string | null }) : null;
+    if (left && (left.stage !== e.stage || left.follow !== e.follow || left.introId !== (e.introId ?? null) || typedOn(e))) return "moved";
+    undoBeside(log, e, u);
     log.entries.splice(k, 1);
     for (const i of log.intros) if (i.entryId === e.id) delete i.entryId;
     return "gone";
   }
-  return (log.entries[k] = JSON.parse(u.prev) as PipelineEntry);
+  // A copy an older release made is the whole deal.
+  if (!u.post) {
+    undoBeside(log, e, u);
+    return (log.entries[k] = JSON.parse(u.prev) as PipelineEntry);
+  }
+  if (!undoTap(e, nowMs)) return "moved";
+  undoBeside(log, e, u);
+  return e;
 }
 
 /** Won terms, given after a win was detected (the Add it as your seat prompt). */
@@ -1052,12 +1168,12 @@ export type PipelineDealAction =
   | { type: "pipeline.deal"; companyId: string; stage?: MoveStage; value?: number | string | null; pitch?: string | null }
   /** Change what a deal is worth a month, or the seat pitched (null takes it off; left out keeps it). */
   | { type: "pipeline.value"; id: string; value?: number | string | null; pitch?: string | null }
-  /** Undo the member's "Mark as sent" (a few minutes): the deal goes back as it was, or out when the tap created it. `as`: the deal as the tap left it (dealAs). */
-  | { type: "pipeline.unsent"; id: string; as?: string }
+  /** Undo the member's "Mark as sent" (a few minutes): the deal goes back as it was, or out when the tap created it. `at`: the tap this Undo is for (PipelineRec.undoAt). */
+  | { type: "pipeline.unsent"; id: string; at?: string }
   /** Home's Follow up: hide a row that is not a deal's own next move, by its key (lib/dayTypes.ts), or bring it back. */
   | { type: "pipeline.hideRow"; key: string; undo?: boolean }
   /** Home's "Your first reply": one answer about a deal, as its card was drawn (planTap). Taken back with "pipeline.unsent". */
-  | { type: "pipeline.plan"; id: string; do: PlanDo; seen: string; key?: string }
+  | { type: "pipeline.plan"; id: string; do: PlanDo; seen: string; key?: string; due?: string | null }
   /** A note from "Your first reply" was opened in Gmail or copied (noteOpened); `no`: "Not yet", or its Undo. */
   | { type: "pipeline.opened"; companyId: string; to?: PipelineTo; channel?: Channel; intro?: boolean; route?: string; follow?: string; no?: boolean; seen?: string };
 
@@ -1879,6 +1995,8 @@ export interface PipelineRec {
   paper?: PaperRec;
   createdAt: string;
   updatedAt: string;
+  /** The tap Undo would take back (undoAtOf). */
+  undoAt?: string;
 }
 
 /**

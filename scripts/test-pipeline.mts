@@ -881,7 +881,7 @@ async function main() {
     await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_outr"), from: "record", mark: true } as never);
     await T.tableInternals.mutate((s) => {
       const e = s.pipeline!.mem_ana.entries.find((x) => x.id === outr!.id)!;
-      e.markUndo!.at = new Date(Date.now() - 11 * MIN).toISOString();
+      e.markUndo!.tap = new Date(Date.now() - 11 * MIN).toISOString();
     });
     return !!(await refused(PA.performPipeline(ANA, { type: "pipeline.unsent", id: outr!.id } as never))) && (await at(ANA, "c_outr"))?.stage === "sent";
   })());

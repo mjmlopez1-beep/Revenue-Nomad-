@@ -396,6 +396,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       ...(papers.has(e.companyId) ? { paper: papers.get(e.companyId)! } : {}),
       createdAt: e.createdAt,
       updatedAt: e.updatedAt,
+      ...(e.markUndo && nowMs - Date.parse(P.undoAtOf(e.markUndo)) <= P.MARK_UNDO_MS ? { undoAt: P.undoAtOf(e.markUndo) } : {}),
     });
     view.counts[e.stage]++;
     if (e.stage === "won" && P.wonActive(e.won, nowMs)) view.wonMonthly += P.monthlyValue(e.won);
@@ -626,8 +627,14 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const source: P.Source = crystal.has(cid) ? "crystal" : a.from === "network" ? "network" : "record";
         const opened = P.dropOpened(log, cid);
         const before = log.entries.find((x) => x.companyId === cid && (P.isOpen(x.stage) || x.stage === "quiet"));
-        const prev = before ? JSON.stringify({ ...before, markUndo: undefined }) : null;
+        const was = before ? P.beforeTap(before) : null;
         const stageWas = before?.stage ?? null;
+        /** For Undo: what this tap changed, or that it made the deal. */
+        const kept = (e: P.PipelineEntry, more: { introId?: string } = {}) => {
+          const beside = { ...more, ...(opened ? { opened } : {}) };
+          if (was && before === e) P.keepUndo(e, was, nowMs, beside);
+          else (P.madeUndo(e, nowMs), Object.assign(e.markUndo!, beside));
+        };
         if (asks) {
           // An ask for an intro, or a note to a fractional who held a seat there: the deal is Sent and waits on them, with
           // who was asked and when, and a day to nudge them (lib/pipeline.ts askIntro).
@@ -636,14 +643,14 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           const { intro, entry: e, created, again } = P.askIntro(log, { introId: newId(), entryId: newId(), companyId: cid, introducer, source, nowMs, conversationId: peer?.conversationId });
           if (a.week === true) P.weekOn(e, nowMs);
           const who = to.name ? T.firstName(to.name) : "them";
-          if (a.mark) e.markUndo = { at: new Date(nowMs).toISOString(), prev: created ? null : prev, ...(again ? {} : { introId: intro.id }), ...(opened ? { opened } : {}) };
+          if (a.mark) kept(e, again ? {} : { introId: intro.id });
           return `${stageWas !== e.stage ? "Moved to Sent." : "Logged."} You asked ${who}${e.stage === "sent" && e.due ? `, and Merlin reminds you on ${P.shortDay(e.due)}` : ""}.`;
         }
         const { entry: e, created } = P.openEntry(log, { id: newId(), companyId: cid, channel, to, source, via: "note", nowMs });
         if (a.week === true) P.weekOn(e, nowMs);
         if (a.mark) {
           // The member's own "Mark as sent": kept a few minutes for Undo, and said as what happened to the deal.
-          e.markUndo = { at: new Date(nowMs).toISOString(), prev: created ? null : prev, ...(opened ? { opened } : {}) };
+          kept(e);
           return created || stageWas !== e.stage ? "Moved to Sent." : e.stage === "sent" ? "Logged at Sent." : `Logged. It stays at ${P.STAGE_WORDS[e.stage]}.`;
         }
         return created ? `In your pipeline. Merlin moves it when they reply, and nudges you to follow up in ${a.week === true ? "a week" : "3 business days"}.` : "Logged in your pipeline.";
@@ -703,7 +710,9 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       case "pipeline.unsent": {
         // Undo "Mark as sent": the deal as it was before the tap, or out of the pipeline when the tap created it.
         const e = entry(a.id);
-        const was = firstReplyOn() && typeof a.as === "string" && a.as !== P.dealAs(e) ? null : P.undoTap(log, e, nowMs);
+        // `at`: the tap this button was under. A newer one, on another screen, is never taken back by it.
+        const was = typeof a.at === "string" && e.markUndo && P.undoAtOf(e.markUndo) !== a.at ? null : P.undoMark(log, e, nowMs);
+        if (was === "moved") throw new ActionError("That deal has moved on since. Nothing changed.");
         if (!was) throw new ActionError("That can't be undone anymore. Move the deal by hand.");
         return was === "gone" ? "Undone. It's out of your pipeline." : `Undone. Back to ${P.STAGE_WORDS[was.stage]}.`;
       }
@@ -713,7 +722,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const key = typeof a.key === "string" && ROW_KEY.test(a.key) ? a.key : undefined;
         if (!P.PLAN_DOS.includes(a.do)) throw new ActionError("Pick an answer.");
         const msgAt = e.conversationId ? rep0.get(e.conversationId) : undefined;
-        if (!P.planTap(log, e, { do: a.do, seen: String(a.seen ?? ""), key, sig: { ...sig0.get(e.companyId), ...(msgAt ? { msgAt } : {}) } }, nowMs)) movedOn(e.companyId, e.stage);
+        if (!P.planTap(log, e, { do: a.do, seen: String(a.seen ?? ""), key, ...(typeof a.due === "string" ? { due: a.due } : {}), sig: { ...sig0.get(e.companyId), ...(msgAt ? { msgAt } : {}) } }, nowMs)) movedOn(e.companyId, e.stage);
         return a.do === "later" ? `Snoozed to ${P.shortDay(e.due!)}.` : a.do === "wait" || a.do === "talk" ? "Saved." : `Moved to ${P.STAGE_WORDS[e.stage]}.`;
       }
       case "pipeline.opened": {
@@ -742,11 +751,11 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (!P.isOpen(e.stage)) throw new ActionError("That deal isn't open anymore.");
         // Said twice in half an hour is one follow-up. An answer to a reply that came since is not the same word again.
         if (nowMs - Date.parse(e.lastOut) < 30 * 60_000 && !(firstReplyOn() && (e.dates.replied ?? "") > e.lastOut)) return "Logged.";
-        const prev = JSON.stringify({ ...e, markUndo: undefined });
+        const was = P.beforeTap(e);
         P.followedUp(e, "note", nowMs, nowMs);
         const opened = P.dropOpened(log, e.companyId);
         // The member's own tap: taken back for a few minutes, as "Mark as sent" is.
-        e.markUndo = { at: new Date(nowMs).toISOString(), prev, ...(opened ? { opened } : {}) };
+        P.keepUndo(e, was, nowMs, opened ? { opened } : {});
         return `Followed up. Merlin nudges you again on ${P.shortDay(e.due ?? P.dayOf(nowMs))} if they haven't replied.`;
       }
       case "pipeline.snooze": {

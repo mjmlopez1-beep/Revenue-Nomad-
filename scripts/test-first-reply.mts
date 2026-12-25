@@ -378,15 +378,15 @@ async function rules() {
       made: (w) => (w.askIntro("a", "quarry", 0), undefined),
       declined: (w) => (w.askIntro("a", "quarry", 0), undefined),
     };
-    const flat = (w: ReturnType<typeof walk>) => JSON.stringify({ e: w.log.entries.map((e) => ({ ...e, markUndo: undefined })), i: w.log.intros, off: w.log.off ?? {} });
+    const flat = (w: ReturnType<typeof walk>) => JSON.stringify({ e: w.log.entries.map((e) => ({ ...e, markUndo: undefined, updatedAt: 0 })), i: w.log.intros, off: w.log.off ?? {} });
     const rows = P.PLAN_DOS.map((what) => {
       const w = walk();
       const key = setup[what](w);
       const [was, seen] = [flat(w), w.seen("a")];
       const did = P.planTap(w.log, w.by("a"), { do: what, seen, key, sig: { inAt: iso(at(3)) } }, at(4));
       const now = flat(w);
-      const back = P.undoTap(w.log, w.by("a"), at(4) + 5 * 60_000);
-      return { what, did, moved: now !== was, back: !!back && back !== "gone" && flat(w) === was, was, now: flat(w) };
+      const back = P.undoMark(w.log, w.by("a"), at(4) + 5 * 60_000);
+      return { what, did, moved: now !== was, back: !!back && typeof back === "object" && flat(w) === was, was, now: flat(w) };
     });
     fault(7, "every answer's Undo puts the deal, its dates, the introduction and the question back exactly", rows.length === 10 && rows.every((r) => r.did && r.moved && r.back), rows.filter((r) => !r.did || !r.moved || !r.back));
     const w = walk();
@@ -397,10 +397,32 @@ async function rules() {
     w.tap("a", "booked", 2, 4);
     const was = flat(w);
     fault(7, "a card left open on a laptop can't erase the call booked on the phone", ([0, 1, 2] as const).every((k) => !w.answer(2, 5, k, laptop)) && flat(w) === was && !!w.by("a").dates.meeting, w.by("a"));
-    fault(7, "too late to undo is said, and changes nothing", P.undoTap(w.log, w.by("a"), at(2, 4) + P.MARK_UNDO_MS + 1000) === null && flat(w) === was);
+    fault(7, "too late to undo is said, and changes nothing", P.undoMark(w.log, w.by("a"), at(2, 4) + P.MARK_UNDO_MS + 1000) === null && flat(w) === was);
     const gone = walk();
     P.openEntry(gone.log, { id: "n", companyId: "quarry", channel: "email", to: { name: "Omar Haddad" }, source: "crystal", via: "note", nowMs: at(1) }).entry.markUndo = { at: iso(at(1)), prev: null };
-    fault(7, "Undo on the note that made the deal takes the deal out", P.undoTap(gone.log, gone.by("n"), at(1) + 60_000) === "gone" && !gone.log.entries.length);
+    fault(7, "Undo on the note that made the deal takes the deal out", P.undoMark(gone.log, gone.by("n"), at(1) + 60_000) === "gone" && !gone.log.entries.length);
+    // Only what that tap changed goes back. Everything that happened since stays, whoever did it.
+    const since = (what: import("../lib/pipeline").PlanDo, key: string | undefined, then: (w: ReturnType<typeof walk>) => void) => {
+      const w = walk();
+      w.askIntro("a", "quarry", 0);
+      P.planTap(w.log, w.by("a"), { do: what, seen: w.seen("a"), key }, at(4));
+      then(w);
+      const said = P.undoMark(w.log, w.by("a"), at(4) + 5 * 60_000);
+      return { said: typeof said === "string" ? said : !!said, e: w.by("a"), i: w.log.intros[0], off: w.log.off ?? {} };
+    };
+    const byDana = (w: ReturnType<typeof walk>) => (P.markIntro(w.log.intros[0], "made", "introducer", at(4) + 60_000), P.introAnswered(w.by("a"), "made", at(4) + 60_000));
+    const later = since("later", undefined, byDana);
+    fault(7, "an introduction made after the tap stays when the tap is taken back", later.i.status === "made" && !!later.i.madeAt && later.i.markedBy === "introducer", later);
+    const wait = since("wait", "reply:a|x", byDana);
+    fault(7, "the same after \"Not yet\": the question may come back, the introduction stays", wait.i.status === "made" && !wait.off["reply:a|x"], wait);
+    const no = since("declined", undefined, (w) => (w.log.intros[0].repliedAt = iso(at(4) + 60_000)));
+    fault(7, "an answer the introducer gave meanwhile stays, and the ask waits again", no.i.status === "asked" && !!no.i.repliedAt && !no.i.declinedAt, no);
+    const two = walk();
+    two.note("a", "quarry", 0);
+    P.planTap(two.log, two.by("a"), { do: "wait", seen: two.seen("a"), key: "reply:a|x" }, at(3));
+    const first = P.undoAtOf(two.by("a").markUndo!);
+    P.planTap(two.log, two.by("a"), { do: "wait", seen: two.seen("a"), key: "reply:a|x" }, at(3) + 60_000);
+    fault(7, "\"Not yet\" said twice is one answer, with the first tap's Undo", P.undoAtOf(two.by("a").markUndo!) === first);
   }
 
   console.log("\n8. Who wrote");
@@ -654,7 +676,7 @@ async function rules() {
             } else {
               const which = any([0, 1, 2] as const);
               if (!w.answer(d, h + 1, which, a)) no("an answer to the card as it is, is taken", here);
-              else if (r() < 0.2 && P.undoTap(w.log, w.by(a.entry!), at(d, h + 1) + 60_000) === null) no("and can be undone", here);
+              else if (r() < 0.2 && P.undoMark(w.log, w.by(a.entry!), at(d, h + 1) + 60_000) === null) no("and can be undone", here);
               else if (a.kind !== "talk" && a.key in (w.log.off ?? {}) && w.plan(d, h + 2)?.ask?.key === a.key) no("a \"Not yet\" isn't asked again the same day", here);
             }
           } else if (fresh.length && x < 0.6) {
@@ -868,7 +890,7 @@ async function server() {
     await each("LONG", [["later", (v, e) => v.sent.some((r) => r.entry === e.id && r.act === null)], ["replied", (v) => v.state === "ask" && v.ask!.kind === "talk"]], (v) => v.sent.find((r) => r.act === "follow"));
     const a = (await plan("CAL"))!.ask!;
     await tap("CAL", "replied", a);
-    await change((s) => (s.pipeline[ID.CAL].entries.find((e: any) => e.id === a.entry).markUndo.at = new Date(Date.now() - P.MARK_UNDO_MS - 1000).toISOString()));
+    await change((s) => (s.pipeline[ID.CAL].entries.find((e: any) => e.id === a.entry).markUndo.tap = new Date(Date.now() - P.MARK_UNDO_MS - 1000).toISOString()));
     const late = await undo("CAL", a.entry!);
     fault(7, "after ten minutes Undo is refused, and says what to do", !late.ok && late.message === "That can't be undone anymore. Move the deal by hand.", late.message);
     const stale = await tap("CAL", "no", a);
@@ -877,29 +899,26 @@ async function server() {
     check("nobody else's deal can be answered", !(await act("LONG", { type: "pipeline.plan", id: a.entry, do: "no", seen: "replied|" })).ok);
     // The message with Undo stays on the page for minutes. What they did on the deal since, here or on the phone, is never taken back with it.
     const viewed = async (k: Who, id: string) => (await PA.pipelineViewFor(TOK[k]))!.entries.find((e) => e.id === id)!;
-    const steps: [string, Record<string, unknown>][] = [["a note", { type: "pipeline.note", text: "They ask about the start date" }], ["its value and the seat pitched", { type: "pipeline.value", value: 6000, pitch: "Fractional VP Sales" }], ["a call booked", { type: "pipeline.move", stage: "meeting" }], ["a follow-up", { type: "pipeline.followed" }]];
-    for (const [what, more] of steps) {
+    const own = async () => (await logOf("CAL")).entries.find((e: any) => e.id === a.entry)! as PipelineEntry;
+    const steps: [string, Record<string, unknown>, string, (e: PipelineEntry) => boolean][] = [
+      ["a note", { type: "pipeline.note", text: "They ask about the start date" }, "Undone. Back to Sent.", (e) => e.stage === "sent" && e.notes.length === 1],
+      ["its value and the seat pitched", { type: "pipeline.value", value: 6000, pitch: "Fractional VP Sales" }, "Undone. Back to Sent.", (e) => e.stage === "sent" && e.value?.amount === 6000 && !!e.pitch],
+      ["a call booked", { type: "pipeline.move", stage: "meeting" }, "That deal has moved on since. Nothing changed.", (e) => e.stage === "meeting"],
+      ["a follow-up", { type: "pipeline.followed" }, "That can't be undone anymore. Move the deal by hand.", (e) => e.stage === "replied" && e.follow > 0],
+    ];
+    for (const [what, more, says, stays] of steps) {
       await change((s) => (s.pipeline[ID.CAL].entries.find((e: any) => e.id === a.entry).stage !== "sent" && (P.moveEntry(s.pipeline[ID.CAL].entries.find((e: any) => e.id === a.entry), "sent", Date.now() - 60_000))));
-      const q = { entry: a.entry, seen: "sent|" };
-      const did = await tap("CAL", "replied", q);
-      const as = P.dealAs(await viewed("CAL", a.entry!));
+      const did = await tap("CAL", "replied", { entry: a.entry, seen: "sent|" });
+      const at = (await viewed("CAL", a.entry!)).undoAt;
       const phone = await act("CAL", { ...more, id: a.entry });
-      const now = JSON.stringify((await logOf("CAL")).entries.find((e: any) => e.id === a.entry));
-      const u = await act("CAL", { type: "pipeline.unsent", id: a.entry, as });
-      fault(7, `an old message's Undo after ${what} on the phone: refused in words, and nothing of it is lost`, did.ok && phone.ok && !u.ok && u.message === "That can't be undone anymore. Move the deal by hand." && JSON.stringify((await logOf("CAL")).entries.find((e: any) => e.id === a.entry)) === now, [did.message, phone.message, u.message]);
+      const u = await act("CAL", { type: "pipeline.unsent", id: a.entry, at });
+      fault(7, `an old message's Undo after ${what} on the phone: only its own tap goes back, and nothing newer is lost`, did.ok && !!at && phone.ok && u.message === says && stays(await own()), [did.message, phone.message, u.message, await own()]);
     }
     await change((s) => P.moveEntry(s.pipeline[ID.CAL].entries.find((e: any) => e.id === a.entry), "sent", Date.now() - 60_000));
     await tap("CAL", "replied", { entry: a.entry, seen: "sent|" });
-    const right = await act("CAL", { type: "pipeline.unsent", id: a.entry, as: P.dealAs(await viewed("CAL", a.entry!)) });
+    const right = await act("CAL", { type: "pipeline.unsent", id: a.entry, at: (await viewed("CAL", a.entry!)).undoAt });
     fault(7, "with nothing done since, the same Undo works", right.ok && right.message === "Undone. Back to Sent.", right.message);
-    const differ: unknown[] = [];
-    let read = 0;
-    for (const k of all) for (const e of (await PA.pipelineViewFor(TOK[k]))?.entries ?? []) {
-      read++;
-      const own = (await logOf(k)).entries.find((x: any) => x.id === e.id);
-      if (P.dealAs(e) !== P.dealAs(own)) differ.push([k, e.id, P.dealAs(e), P.dealAs(own)]);
-    }
-    check("the page and the server read every deal the same, one with a value and a seat pitched too", read >= 30 && !differ.length && (await logOf("CAL")).entries.some((e: any) => e.value && e.pitch), [read, differ]);
+    check("what Undo keeps is never in the member's view, only when the tap was", !/markUndo|"post"|"prev"/.test(JSON.stringify(await PA.pipelineViewFor(TOK.CAL))));
   }
 
   console.log("\nWho wrote");
@@ -1164,10 +1183,10 @@ async function server() {
     check("a reply from someone else is not put down to the one written to, with the switch off too", offDays.SEEN.follow.some((f) => f.title === "Someone at Quarry Analytics wrote back" && f.button === "Write back"), offDays.SEEN.follow);
     const refused = await act("NEW", { type: "unlock", entity: "contact", id: pub("p_lena"), field: "email", contactPrice: 3, free: true });
     check("a page that still says free is refused, never charged", !refused.ok && refused.message === FW.FREE_EMAIL_GONE, refused.message);
-    // "Mark as sent" and its Undo are as they were: what the page read of the deal is not asked.
+    // "Mark as sent" and its Undo, from a page of an older release too (it doesn't say which tap).
     await act("LONG", { type: "pipeline.sent", companyId: pub("c_lptidewater"), from: "network", to: { name: "Eli Novak" }, channel: "email", mark: true });
     const put = (await logOf("LONG")).entries.find((e: any) => e.companyId === "c_lptidewater");
-    const undone = await act("LONG", { type: "pipeline.unsent", id: put?.id, as: "an older page" });
+    const undone = await act("LONG", { type: "pipeline.unsent", id: put?.id });
     check("Mark as sent's own Undo is the one it was", undone.ok && undone.message === "Undone. It's out of your pipeline." && !(await logOf("LONG")).entries.some((e: any) => e.companyId === "c_lptidewater"), [put, undone.message]);
     const before = JSON.stringify((await T.loadState()).pipeline);
     const two = [await act("LONG", { type: "pipeline.plan", id: "frl1", do: "no", seen: "sent|" }), await act("LONG", { type: "pipeline.opened", companyId: pub("c_lpnorthwind"), to: { name: "Priya Raman" } })];

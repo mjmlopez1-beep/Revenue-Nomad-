@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { post, type Action } from "../ui/shared";
-import { dealAs, isOpen, type PipelineDealAction, type PipelineView } from "@/lib/pipeline";
+import { isOpen, type PipelineDealAction, type PipelineView } from "@/lib/pipeline";
 
 let view: PipelineView | null = null;
 let failed = false;
@@ -180,10 +180,12 @@ export async function planTap(toast: Toast, a: Omit<Extract<PipelineDealAction, 
   return ok;
 }
 async function withUndo(toast: Toast, action: Action, find: (e: PipelineView["entries"][number]) => boolean, undone?: () => void, say?: string): Promise<boolean> {
+  const was = new Set((view?.entries ?? []).map((e) => `${e.id}|${e.undoAt}`));
   const r = await post<{ message?: string; pipeline?: PipelineView }>({ action });
   if (r.error) return toast(r.error, true), false;
   setPipeline(r.pipeline);
-  const e = r.pipeline?.entries.find(find);
+  // Undo only for what this tap did: the same note said twice changed nothing. An answer given twice has the first one's.
+  const e = r.pipeline?.entries.find((x) => find(x) && !!x.undoAt && (action.type === ("pipeline.plan" as string) || !was.has(`${x.id}|${x.undoAt}`)));
   toast(say ?? (r.message || "Moved to Sent."), false, {
     ms: 9000,
     ...(e
@@ -191,7 +193,7 @@ async function withUndo(toast: Toast, action: Action, find: (e: PipelineView["en
           keep: true,
           action: {
             label: "Undo",
-            onClick: () => void pipelineAct({ type: "pipeline.unsent", id: e.id, as: dealAs(e) } as never).then((u) => (u.ok && undone?.(), toast(u.message || (u.ok ? "Undone." : "That didn't go through. Try again."), !u.ok))),
+            onClick: () => void pipelineAct({ type: "pipeline.unsent", id: e.id, at: e.undoAt } as never).then((u) => (u.ok && undone?.(), toast(u.message || (u.ok ? "Undone." : "That didn't go through. Try again."), !u.ok))),
           },
         }
       : {}),
