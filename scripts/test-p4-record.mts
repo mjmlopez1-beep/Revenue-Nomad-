@@ -813,8 +813,26 @@ console.log("16. A call is read whole, once, with its minutes beside it");
   const live = mk(S17 - 60 * MIN, { end: S17 + 290 * MIN });
   await reset([...Array.from({ length: 9 }, (_, i) => mk(S17 + i * MIN, { end: S17 + (30 + i) * MIN, turns: talk(S17 + i * MIN, 25), bare: true })), live]);
   const said17 = talk(S17 - 60 * MIN, 365);
+  live.turns = said17.filter(([ms]) => ms <= S17 + 301 * MIN);
+  const t17 = tools.length;
+  API._pace.reset();
+  await CALLS.callTick(S17 + 301 * MIN);
+  check("16X2 the watch's own calls are looked at before older ones", tools.slice(t17).find((x) => x.tool === "get_meeting_transcript")?.a.meeting_id === live.id);
   const w17 = await watch(S17 + 301 * MIN, S17 + 400 * MIN, (now) => void (live.turns = said17.filter(([ms]) => ms <= now)));
   check("16X a call running behind nine old ones is read, whole, when it ends", w17.length === 1 && w17[0] <= 25 && (await whole2()), w17);
+  // Begun an hour and a half before the watch did, no end on file, and still going.
+  const S18 = next();
+  const long18 = mk(S18);
+  const S19 = next();
+  const bare19 = mk(S19, { bare: true });
+  await reset([bare19]);
+  const said19 = talk(S19, 150);
+  const w19 = await watch(S19 + 100 * MIN, S19 + 210 * MIN, (now) => void (bare19.turns = said19.filter(([ms]) => ms <= now)));
+  check("16X4 the same with no times in it: it has grown, so it is going", w19.length === 1 && w19[0] >= 50 && (await whole2()), w19);
+  await reset([long18]);
+  const said18 = talk(S18, 150);
+  const w18 = await watch(S18 + 100 * MIN, S18 + 200 * MIN, (now) => void (long18.turns = said18.filter(([ms]) => ms <= now)));
+  check("16X3 a long call the watch's first look finds still going is read when it ends", w18.length === 1 && w18[0] >= 50 && (await whole2()), w18);
   // Four hours of call with no end on file, and one odd answer late in it.
   for (const [n, error] of [["16Y", "Internal error"], ["16Z", "rate limit exceeded"]] as const) {
     let bad = false;
@@ -843,6 +861,15 @@ Jordan Reyes (note creator) &lt;jor.p3@example.com&gt;, Renee Oduya from Dunmere
   check("17b   what people wrote inside is data: no name, time or address is taken from it", seenR[0].people.map((p) => p.email).sort().join() === "jor.p3@example.com,renee@dunmere-freight.example" && seenR[0].creator === null, seenR[0]);
   const on = MT.readMeetings({ text: "", data: { meetings: [{ id: "not_dunmerefreigh3", meeting_at: "2026-12-21T17:00:00-05:00", in_progress: true }], upcoming_meetings: [{ id: "evt_1" }] } });
   check("17c one Granola says is on now is marked so", on.length === 1 && on[0].going, on);
+  const plain17 = mcp;
+  world = [mk(Date.now() - 60 * MIN, { turns: talk(Date.now() - 60 * MIN, 20), summary: true })];
+  mcp = (t, a) => {
+    const r = plain17(t, a);
+    return t === "get_meetings" && typeof r === "string" ? r.replace('title="Discovery"', 'title="Discovery" in_progress="true"') : r;
+  };
+  const busy = await G.granolaTranscript("mem_jor", world[0].id).then(() => null, (e: Error & { code?: string }) => e.code);
+  mcp = plain17;
+  check("17h   and picked, it is still being written, whatever its last words", busy === "pending", busy);
   // Listed as upcoming, in progress, with an evt_ id; then, once over, as a call with its own id.
   const up = await go({ evt: "evt_discovery01" }, (s) => talk(s, 41), 130, (min, c) => {
     if (min >= 43) delete c.evt, (c.recorded = 41), (c.summary = min >= 44);
