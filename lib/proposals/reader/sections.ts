@@ -14,6 +14,8 @@ export interface Section {
   page: number;
   /** The small words set above its heading ("THE SITUATION" over a line that says what it is). */
   label?: string;
+  /** Its title's number in the file, when the words point to parts by number ("see Section 4"). */
+  no?: string;
 }
 
 const NUMBERED = /^\s*(?:(?:section|part|article|chapter)\s+)?(?:[A-H]\s?\.\s?\d{1,2}(?:\.\d{1,2})*[.):·–—-]?|\d{1,2}(?:\.\d{1,2})+|(?:\d{1,2}|[A-H]|[IVX]{1,5})\s*(?:[.):·]+|[–—-]+(?=\s)))\s*(?=\S)/i;
@@ -28,6 +30,24 @@ export const bare = (t: string) =>
     .replace(/^\s*0\d\s+(?=\p{L})/u, "")
     .replace(/[:\s]+$/, "")
     .trim();
+const CLAUSE_NO = /^\s*(?:(?:section|article|clause)\s+)?(\d{1,2}(?:\.\d{1,2})*)(?:\s*[.):]+|\s+(?=\p{Lu}))\s*(?=\S)/iu;
+/** A clause's own number: "4" of "4. Payment". */
+export const clauseNo = (t: string): string => CLAUSE_NO.exec(t.replace(/^(?:## |- )/, ""))?.[1] ?? "";
+/** "As set out in Section 4", and not "Section 4 of the Fair Work Act". */
+const POINTS_TO = /\b(?:sections?|clauses?|paragraphs?|articles?)\s+\d{1,2}(?:\.\d{1,2})*(?!\d)(?!\s+(?:of|in)\s+(?:the\s+)?[\p{L}\s]{0,40}(?:Act|Code|Law)\b)/iu;
+/**
+ * Do the headings of these lines keep their numbers? They do when the words point to one of them ("see Section 4"). `near`: these lines
+ * stand together, and a clause among them that is no heading keeps its number too.
+ */
+export const keepsNumbers = (lines: readonly string[], near = false): boolean =>
+  lines.some((l) => clauseNo(l)) && (lines.some((l) => !/^\s*(?:section|clause|article)\s+\d/i.test(l) && POINTS_TO.test(l)) || (near && lines.filter((l) => clauseNo(l) && words(l).length > 8).length > 0 && lines.filter((l) => clauseNo(l)).length > 2));
+/** "4. Payment", "5.1 What is not included". */
+export const numberedAs = (no: string, text: string): string => `${no}${no.includes(".") ? "" : "."} ${text}`;
+/** A heading as a part's body holds it, with its number when the others have theirs. */
+export const titled = (t: string, numbered: boolean): string => {
+  const [no, text] = [numbered ? clauseNo(t) : "", calm(bare(t))];
+  return no && text ? numberedAs(no, text) : text;
+};
 /** Sizes a hair apart (a scan, a rounding) are one size. */
 function evenSizes(lines: DocLine[]): DocLine[] {
   const sizes = [...new Set(lines.map((l) => l.size))].sort((a, b) => a - b);
@@ -141,10 +161,11 @@ const tooLong = (s: string) => s.length > LINE_MOST && (/[.!?;:]["”’)\]]*$/.
 /** Lines back into paragraphs and items. */
 function bodyOf(lines: DocLine[], heads: Map<number, Head>, from: number, to: number): string {
   const out: string[] = [];
+  const numbered = keepsNumbers(lines.map((l) => l.text)) || keepsNumbers(lines.slice(from, to).map((l) => l.text), true);
   for (let i = from; i < to; i++) {
     const h = heads.get(i);
     if (h && h.at + h.n <= to) {
-      out.push(`## ${calm(bare(h.text))}`);
+      out.push(`## ${titled(h.text, numbered)}`);
       i += h.n - 1;
       continue;
     }
@@ -522,6 +543,7 @@ export function sectionsOf(doc: Doc): { title: string; sections: Section[]; inte
     if (sections.length) sections[0].body += `\n${text}`;
     else sections.push({ title: "", body: text, page: 1 });
   }
+  const numbered = keepsNumbers(lines.map((l) => l.text));
   /** A bigger heading with nothing of its own ("02 The work") names what the parts under it are about. */
   let over: { text: string; rank: number } | null = null;
   opens.forEach((h, i) => {
@@ -539,7 +561,7 @@ export function sectionsOf(doc: Doc): { title: string; sections: Section[]; inte
     // "Scope of Services Continued", or the same heading again at the top of the next page, is one section.
     const again = prev && prev.title && title.toLowerCase().replace(CONTINUED, "") === prev.title.toLowerCase().replace(CONTINUED, "");
     if (again) prev.body = [prev.body, body].filter(Boolean).join("\n");
-    else sections.push({ title: title.replace(CONTINUED, "") || title, body, page: h.page, ...(label ? { label } : {}) });
+    else sections.push({ title: title.replace(CONTINUED, "") || title, body, page: h.page, ...(label ? { label } : {}), ...(numbered && clauseNo(h.text) ? { no: clauseNo(h.text) } : {}) });
   });
   tidySections(sections);
   for (const s of sections) s.body = unbroken(s.body);

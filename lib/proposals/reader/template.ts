@@ -12,7 +12,7 @@ import { WAITS, blanked, calledIn, cents, handlesWith, tally, tradeIn, weigh, ty
 import { CASH, MONEY, MONEY_SAID, partOf, type Part } from "./kinds";
 import { escName, namesIn, isTitled, type ClientNames, type OwnNames, type ReadNames, type Where } from "./names";
 import { amountsOf, fieldOf, inSteps, pricesOf, type OwnAmount, type PriceChoice, type PriceRead, type Priced } from "./price";
-import type { Section } from "./sections";
+import { numberedAs, type Section } from "./sections";
 import { signsOf } from "./signs";
 import { storiesOf, type Story } from "./stories";
 import { isWord, tradeWord, wordish } from "./vocab";
@@ -310,6 +310,7 @@ function clean(body: string, a: Around, count: Tally, small = false): Kept {
         lost = false;
         if (head) nth++;
         kept.push(head ? dateless(r.text) : r.text);
+        if (r.was) gone.push({ at: lines.length, s: kept.length, ...(mark ? { mark } : {}), text: r.was, names: [], why: "fact" });
         stayed += words(s).length;
         if (cut) gone.push({ at: lines.length, s: kept.length, text: cut.list, names: [], why: "fact" });
       }
@@ -568,13 +569,15 @@ function payRules(body: string, a: Around, count: Tally, price: PriceRead | null
   let over = "";
   /** The line before came out, or was the price: what only hangs on it ("and only once they are live") goes with it. */
   let hangs = false;
-  const put = (s: string, lead = "") => {
+  /** `row`: the row of the file these words are made of. */
+  const put = (s: string, lead = "", row?: string) => {
     hangs = true;
     const share = (SHARE.test(s) || (!!theirShare && s.search(theirShare) >= 0 && !new RegExp(PERCENT, "i").test(s.replace(theirShare, "")))) && !/\b(?:late|unpaid|overdue|interest|deposit|up ?front|balance)\b/i.test(s);
-    const rule = share || PAY_RULE.test(s) || BESIDE.test(s);
+    const rule = !!row || share || PAY_RULE.test(s) || BESIDE.test(s);
     const where = { titled: false, history: false, legal: rule };
     const b: Around = rule ? { ...a, rates: true } : { ...a, plain: true };
-    const seen = a.look?.(s, "line", where, count, b);
+    const seen0 = a.look?.(row ?? s, row ? "row" : "line", where, count, b);
+    const seen = row && seen0 && "text" in seen0 ? { text: seen0.text.replace(/\s*[.:]?\s+\|\s+/, ": ").replace(/ \| /g, ", ") } : seen0;
     const w = seen !== undefined ? seen : weigh(s, b, count, where);
     if (!w) return;
     if ("gone" in w) return void gone.push({ at: out.length, ...w.gone });
@@ -605,7 +608,15 @@ function payRules(body: string, a: Around, count: Tally, price: PriceRead | null
     if (text.includes(" | ")) {
       if (packs.length > 1 && packRow(text.split(" | ").map((c) => c.trim()))) continue;
       const cells = text.split(" | ").map((c) => c.trim()).filter(Boolean);
-      if (cells.length > 1 && /\p{L}/u.test(cells[0]) && (BESIDE.test(cells[0]) || (PAY_RULE.test(cells[0]) && !PRICE_WORD.test(cells[0]))) && !/^(?:sub-?)?total\b/i.test(cells[0])) put(`${cells[0].replace(/[.:]$/, "")}: ${cells.slice(1).join(", ")}`);
+      const says = `${cells[0]?.replace(/[.:]$/, "")}: ${cells.slice(1).join(", ")}`;
+      const sum = /^(?:sub-?)?total\b/i.test(cells[0] ?? "");
+      if (cells.length > 1 && /\p{L}/u.test(cells[0]) && (BESIDE.test(cells[0]) || (PAY_RULE.test(cells[0]) && !PRICE_WORD.test(cells[0]))) && !sum) put(says, "", text);
+      // A row that is no price: "First term | 2 months, then monthly". It stays when whoever read the file calls it the writer's, and is listed as out when nobody can tell.
+      else if (cells.length > 1 && !sum && !moneyIn(text).length && /\p{L}/u.test(cells[0]) && !text.split(" | ").every((c) => words(c).length <= 2 && !/\d/.test(c))) {
+        const seen = a.look?.(text, "row", { titled: false, history: false, legal: true }, tally(), { ...a, rates: true });
+        if (seen && "text" in seen) put(says, "", text);
+        else if (seen !== null) gone.push({ at: out.length, ...(seen && "gone" in seen ? seen.gone : { text: blanked(says, { names: a.names, part: "price" }, tally()), names: [], why: "fact" as const }) });
+      }
       continue;
     }
     for (const s0 of sentences(text)) {
@@ -943,7 +954,8 @@ function weighed(doc: TemplateDoc, own: OwnNames, client?: string | null, second
     const long = body.length > PART_MOST;
     const tag = s.label && second ? second.look(i, a)(s.label, "title", { titled: true, history: false, legal: false }, tally()) : undefined;
     const label = s.label && !forThem[i] && (tag === undefined || (!!tag && "text" in tag && tag.text === s.label)) ? smallOf(s.label, named.title, a) : "";
-    return { title: named.title, ...(label ? { label } : {}), part: s.part, from: long ? "new" : from, body: long ? "" : body, ...(rates.length && !long ? { rates } : {}), length: n, gone: gone.slice(0, 60), ...(spare && spare.length <= PART_MOST ? { spare } : {}), ...(long ? { long } : {}) };
+    const no = doc.sections[i].no;
+    return { title: no && !named.title.startsWith(no) ? numberedAs(no, named.title) : named.title, ...(label ? { label } : {}), part: s.part, from: long ? "new" : from, body: long ? "" : body, ...(rates.length && !long ? { rates } : {}), length: n, gone: gone.slice(0, 60), ...(spare && spare.length <= PART_MOST ? { spare } : {}), ...(long ? { long } : {}) };
   });
   // The client's own amounts and dates in the parts not kept are gone with them: count those too.
   known.forEach((s, i) => parts[i].from !== "yours" && blanked(s.body, { names, part: s.part }, count));

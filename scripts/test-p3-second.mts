@@ -382,7 +382,7 @@ async function main() {
     check("it can be saved as any template is", pendingParts(good).length === good.parts.length);
     for (const b of ["[name]", "[place]", "[your tool]", "[number]", "[date]", "[detail]", "[client contact]"]) check(`a page with ${b} left can't be shared`, !!blankWords(`One line with ${b} in it.`), blankWords(`One line with ${b} in it.`));
     const beside = shown(but({ "Move the job": "blank: job list = fact; out of = fact" }));
-    check("two blanks beside each other are one", body(beside, CALLED.plan).includes("Move the [detail] [your tool]"), body(beside, CALLED.plan));
+    check("blanks beside each other are one, of whatever kind", body(beside, CALLED.plan).includes("Move the [detail] and onto one shared page"), body(beside, CALLED.plan));
   }
 
   console.log("3. Where the parts start");
@@ -524,7 +524,7 @@ async function main() {
 
   console.log("7. Answers that can't be right");
   {
-    for (const [name, answer] of [["nothing", null], ["a list", []], ["words", "own"], ["a number", 7], ["an empty answer", {}], ["marks and nobody named", { ...right, client: { names: [], people: [], others: [], everyday: [] } }], ["names that are no list", { ...right, client: { names: "Larkfield Energy", people: 4, others: {}, everyday: null } }], ["a name and no marks", { ...right, lines: [] }], ["marks that are no list", { ...right, lines: { n: 1, is: "theirs" } }], ["marks that are no marks", { ...right, lines: [null, 7, "theirs", "all own", { n: 1, is: "theirs" }] }], ["every line called the writer's own", { ...right, lines: [`1-${units.length} own`] }]] as [string, unknown][])
+    for (const [name, answer] of [["nothing", null], ["a list", []], ["words", "own"], ["a number", 7], ["an empty answer", {}], ["names that are no list", { ...right, client: { names: "Larkfield Energy", people: 4, others: {}, everyday: null } }], ["a name and no marks", { ...right, lines: [] }], ["marks that are no list", { ...right, lines: { n: 1, is: "theirs" } }], ["marks that are no marks", { ...right, lines: [null, 7, "theirs", "all own", { n: 1, is: "theirs" }] }], ["every line called the writer's own", { ...right, lines: [`1-${units.length} own`] }]] as [string, unknown][])
       check(`${name}: the rules alone`, won.apply(answer) === null, won.apply(answer)?.theirs);
     const only = (...lines: string[]) => shown({ ...right, lines });
     const base = only("7 theirs");
@@ -626,6 +626,77 @@ async function main() {
     check("  with what they said, both sentences of it, and who said it", past.stories[0]?.quote === "She left the place tidier than she found it. We would ask her back tomorrow." && /Dana Whitfield/.test(past.stories[0]?.said ?? "") && past.stories[1]?.body.includes("two years on"), past.stories);
   }
 
+  console.log("10b. Marks that must not get lost");
+  {
+    /** `rows`: parts with their lines. `head`: the paper's own first line. */
+    const paper = async (name: string, rows: [string, string, string[]][], marks: Record<string, string>, who: Partial<Answer["client"]> = {}, client: string | null = null) => {
+      const file: FileRead = { doc: await readDoc(name, Buffer.from(rows.flatMap(([title, , lines]) => [`# ${title}`, ...lines.flatMap((l) => [l, ...(/^[-|]/.test(l) ? [] : [""])])]).join("\n"))), own: own0, client };
+      const by = templateOf(file.doc, file.own, client);
+      const { units: us, asked } = A.readingOf(file, by);
+      const at = (x: string) => us.find((u) => u.text.startsWith(x))?.n ?? 0;
+      const answer = { client: { names: [], people: [], others: [], everyday: [], ...who }, parts: rows.map(([title, is]) => ({ first: at(title), title: at(title), is })), lines: us.map((u) => `${u.n} ${Object.entries(marks).find(([k]) => u.text.startsWith(k))?.[1] ?? "own"}`), prices: [], stories: [] };
+      const got = S2.applySecond(file, us, file.doc.edges ?? [], asked.map(({ from, to }) => ({ from, to, answer })), by);
+      return { by, got, x: got?.template ?? by };
+    };
+    const HOW: [string, string, string[]] = ["How we work", "how", ["A short note reaches you every Friday.", "I answer within one working day."]];
+
+    // The client's name in the file's name only.
+    const PLAN: [string, string, string[]][] = [["What we heard", "heard", ["Renee is tired of finding out late."]], ["The first 90 days", "plan", ["- Write down what each bill is for", "- Move the parrots before the painters come", "- Leave one page that anyone can follow"]], HOW];
+    const parrots = { "Renee is": "theirs", "Move the parrots": "theirs" };
+    for (const [when, client] of [["before the question", null], ["after the member's answer", "Juniper Field"]] as const) {
+      const { got, x } = await paper("Juniper Field - Fractional COO Plan.md", PLAN, parrots, { people: ["Renee"] }, client);
+      check(`no line names the client, only the file's name: its marks count, ${when}`, !!got && !/parrots|Renee/.test(all(x)) && body(x, "The first 90 days").split("\n").length === 2, [!!got, body(x, "The first 90 days")]);
+      check(`  the reading did not say who it was, ${when}`, got?.who === false);
+    }
+    const nobody = await paper("plan.md", PLAN, parrots, { people: ["Renee"] });
+    check("  nor does the file's name: the marks count all the same, and nobody is made up", !!nobody.got && !/parrots/.test(all(nobody.x)) && nobody.x.client === null && nobody.x.ask.length === 0, [nobody.x.client, nobody.x.ask]);
+    check("one that names somebody no line knows read something else", (await paper("plan.md", PLAN, parrots, { names: ["Pinecrest Labs"] })).got === null);
+
+    // Names of everyday words.
+    const DESK: [string, string, string[]][] = [["What you get", "scope", ["- One way to answer for Kestrel and Summit alike", "- A weekly look at the Morning Board", "- Summit meetings of the leads stay under an hour", "- The numbers for Millbrook AI on one page", "- The goats sleep on Tuesday"]], HOW];
+    const goats = { "The goats": "theirs" };
+    const desk = await paper("Desk.md", DESK, goats, { names: ["Millbrook AI"], others: [{ text: "Kestrel", is: "company" }, { text: "Summit Paper", is: "company" }, { text: "Summit", is: "company" }, { text: "Morning Board", is: "product" }], everyday: [{ n: 4, word: "Summit" }] });
+    const got = body(desk.x, "What you get").split("\n");
+    check("a listed name of everyday words comes out where it has its capitals", !!desk.got && !/Kestrel|Summit alike|Morning Board/.test(got.join()) && got.some((l) => l.includes("[your tool]")), got);
+    const roles = await paper("Desk.md", DESK, goats, { names: ["Millbrook AI"], others: [{ text: "The Client", is: "company" }, { text: "Fractional COO", is: "product" }, { text: "Services Agreement", is: "product" }, { text: "Friday", is: "product" }] });
+    check("a role, a paper, a side of a contract and a day are nobody's name", !!roles.got && all(roles.x).includes("every Friday"), all(roles.x));
+    const PAIR: [string, string, string[]][] = [["What you get", "scope", ["- One price list that Dunmere and Granite both sign off", "- The numbers for Millbrook AI on one page", "- Every process on one page", "- The goats sleep on Tuesday"]], HOW];
+    const pair = await paper("Pair.md", PAIR, goats, { names: ["Millbrook AI"], others: [{ text: "Dunmere", is: "company" }] });
+    check("what the rules alone take out does not come back with half a pair", !/Granite/.test(all(pair.by)) && !!pair.got && !/Granite|Dunmere/.test(all(pair.x)), [all(pair.by).match(/.*Granite.*/)?.[0], all(pair.x)]);
+
+    // The price and the rules in one table.
+    const RULES = ["| Price | $5,000 a month |", "| --- | --- |", "| How it is billed | One sum, nothing on top |", "| Starting out | 3 months, then as long as it helps |", "| Going away | Three weeks of warning from either side |", "| Someone else | You meet a new person first |", "| Holidays | The parrots close in August |"];
+    const money = await paper("Terms.md", [["What you get", "scope", ["- The numbers for Millbrook AI on one page", "- Every process on one page"]], ["Fees", "price", RULES]], { "Holidays": "theirs" }, { names: ["Millbrook AI"] });
+    const deal = money.x.parts.find((p) => p.part === "price")!;
+    const placed = (w: string) => deal.body.includes(w) || deal.gone.some((g) => g.text.includes(w));
+    check("a rule of the writer's in a table that is also the price stays under it", ["nothing on top", "as long as it helps", "warning from either side", "meet a new person"].every((w) => deal.body.includes(w)), [deal.body, deal.gone]);
+    check("  and what is not theirs is out, and shown as out", !deal.body.includes("parrots") && placed("parrots"), deal.gone);
+    const rest = money.by.parts.find((p) => p.part === "price")!;
+    check("  the rules alone lose no row without a word either", ["nothing on top", "as long as it helps", "warning from either side", "meet a new person"].every((w) => rest.body.includes(w) || rest.gone.some((g) => g.text.includes(w))), [rest.body, rest.gone]);
+
+    // A contract.
+    const LONG = ["This is between Tran Advisory and Coppervale Health (the \"Ward\").", "**1. THE WORK.** Tran Advisory gives the Ward two days a week.", "2. HOW LONG. The work goes on until someone ends it, as Section 4 says, after 30 days of notice.", "**3. WHO HEARS WHAT.** The lead writes to the three aunts, with a page on the lift, the roof, the oxygen and the cat.", "4. THE END. Notice is given in writing.", "5. THINGS IN USE. The lift book, the roof sheet, the oxygen log and the cat diary.", "6. MONEY. The Ward pays each invoice within 15 days."];
+    const contract = await paper("Agreement.md", [["Consulting Agreement", "agreement", LONG]], { "3. WHO": "blank: to the three aunts = person; the lift = fact; the roof = place; the oxygen = product; the cat = fact", "The lead writes": "blank: to the three aunts = person; the lift = fact; the roof = place; the oxygen = product; the cat = fact", "5. THINGS": "blank: lift book = product; roof sheet = product; oxygen log = product; cat diary = product", "The lift book": "blank: lift book = product; roof sheet = product; oxygen log = product; cat diary = product", "1. THE": "blank: the Ward = company", "Tran Advisory gives": "blank: the Ward = company", "2. HOW": "blank: 30 days = number", "The work goes": "blank: 30 days = number", "6. MONEY": "blank: the Ward = company; 15 days = number", "The Ward pays": "blank: the Ward = company; 15 days = number" }, { names: ["Coppervale Health"] });
+    const text = body(contract.x, "Consulting Agreement");
+    check("every clause keeps its number when the words point to one", [1, 2, 3, 4, 5, 6].every((k) => new RegExp(`(?:^|\\n)(?:## )?${k}\\. `).test(text)), text);
+    check("blanks in a row are one, and the sentence still reads", /The lead writes to \[[^\]]+\], with a page on \[[^\]]+\]\./.test(text), text);
+    check("a clause of nothing but blanks is one blank that says what belongs there, and its words are listed as out", /5\. (?:THINGS IN USE\. |Things in use\n)\[what you agree here\]/.test(text) && contract.x.parts[0].gone.some((g) => /cat diary/.test(g.text)), [text, contract.x.parts[0].gone]);
+    check("  a page can't be shared with it", blankWords("5. [what you agree here]") === "add what you agree here", blankWords("5. [what you agree here]"));
+    check("what the contract calls the client is the client, and not one more blank", !/Ward/.test(text) && text.includes("gives [client] two days") && text.includes("[client] pays each invoice within 15 days"), text);
+    check("  so few are left to fill", (text.match(/\[(?!client\])[^\]]+\]/g) ?? []).length === 3, text.match(/\[[^\]]+\]/g));
+    const mine = await paper("Mail.md", [["The work", "plan", ["- The lead reports to [Marcus], with a page each week", "- Every process on one page"]], HOW, ["For whom", "heard", ["Coppervale Health asked for this."]]], { "Coppervale": "theirs" }, { names: ["Coppervale Health"], people: ["Marcus"] });
+    check("a name in the writer's own brackets leaves a blank, never a gap", /reports to \[[^\]]+\], with a page/.test(body(mine.x, "The work")), body(mine.x, "The work"));
+
+    // What the rules doubt.
+    const DOUBT: [string, string, string[]][] = [["What we heard", "heard", ["Coppervale Health loses a day a week."]], ["The first 90 days", "plan", ["- Read a month of bills", "- Walk the kiln floor with each crew lead", "- One page each Friday on what moved"]], HOW];
+    for (const as of ["plan", "terms"]) {
+      const d = await paper("Doubt.md", DOUBT.map(([a1, b1, c1]): [string, string, string[]] => [a1, b1 === "plan" ? as : b1, c1]), { "Coppervale": "theirs" }, { names: ["Coppervale Health"] });
+      const had = d.by.parts.flatMap((p) => p.doubt ?? []);
+      const has = d.x.parts.flatMap((p) => (p.doubt ?? []).map((q) => p.body.split("\n")[q.at]));
+      check(`a line the rules doubt is still pointed at when the reading calls it the writer's own (${as})`, had.length > 0 && had.every((h) => has.some((l) => l.includes(h.word))), [had, has]);
+    }
+  }
+
   console.log("11. The request");
   {
     const r = A.secondRequest(won.asked[0], WHO);
@@ -698,6 +769,48 @@ async function main() {
     check("  after a no the rules' own way goes on, with nothing sent", !q2.agree && (rulesAsk ? !q2.id : !!q2.id), [q2.ask, q2.id]);
     const q4 = q2.id ? q2 : await upload("Fernhollow", "no");
     check("  and the page is told to have every line checked. After a yes it is not", q4.alone === true && !!q4.id && !("alone" in q3), [q4.alone, q4.id, q3.alone]);
+
+    // Who it was for is asked after the reading too, when that names nobody. The reading waits for the answer: one upload is sent once.
+    const paper = ["# Fractional CFO", "# What we heard", "Kestrel Bio and Larkfield Energy share one desk, and vendors get paid three weeks late.", "# The first 90 days", "- Read a year of bills and list what is late", "- Put the desk back in order by the spring", "- Teach one person to run it without me", "# Fees", "The fee is $9,000 a month for 6 months."];
+    const send = (rows: string[]) => F.readTemplate3(DANA, "won.md", new Uint8Array(Buffer.from(rows.join("\n"))), undefined, NOW, "yes");
+    const nobody = (x: string) => {
+      const lines = linesIn(x);
+      const at = (y: string) => lines.find((l) => l.text.startsWith(y))?.n ?? 0;
+      const starts: [string, string][] = [["Fractional", "cover"], ["What we", "heard"], ["The first 90", "plan"], ["Fees", "price"], ["What we agree", "terms"]];
+      return { client: { names: [], people: [], others: [], everyday: [] }, parts: starts.filter(([y]) => at(y)).map(([y, is]) => ({ first: at(y), title: at(y), is })), lines: lines.map((l) => `${l.n} ${/^(?:Kestrel|Put the desk)/.test(l.text) ? "theirs" : "own"}`), prices: [{ name: "", pick: false, amounts: [{ n: at("The fee"), amount: "$9,000", per: "month", lasts: "6 months" }] }], stories: [] };
+    };
+    const readsNow = async () => (await recOf("mem_dana"))!.reads!.n;
+    const askedOnce = async (m: Mode, client = "Larkfield Energy") => {
+      const [from, n] = [sent.length, await readsNow()];
+      mode = m;
+      const q = await send(paper);
+      const one = sent.length - from;
+      const a = q.ask.length && q.key ? await F.answerTemplate3(DANA, { key: q.key, client, say: "yes" }, NOW) : null;
+      return { q, a, one, both: sent.length - from, reads: (await readsNow())! - n! };
+    };
+    const open1 = await askedOnce(nobody);
+    check("the reading names nobody: Merlin asks who it was for", open1.q.ask.length > 0 && !open1.q.id && !!open1.q.key, [open1.q.ask, open1.q.id]);
+    check("  the answer is put to the same reading: one request for the upload, one reading counted", open1.one === 1 && open1.both === 1 && open1.reads === 1, open1);
+    check("  and it is used: the client is out, the line about them too, and nobody is told to check every line", !!open1.a?.id && !("alone" in open1.a) && open1.a.client === "Larkfield Energy" && open1.a.priceSay === "$9,000 a month for 6 months" && !/Larkfield|Kestrel|Put the desk/.test(open1.a.rows.map((r) => `${r.title} ${r.body}`).join(" ")), open1.a);
+    const none1 = await askedOnce(nobody, "");
+    check("  none of the names shown: nothing is sent again", none1.both === 1 && none1.reads === 1, none1);
+    const lost = await askedOnce("words");
+    check("  nothing usable came back: it is sent once more with the answer, and only then", lost.one === 1 && lost.both === 2, lost);
+    const every = await askedOnce((x) => ({ ...nobody(x), lines: linesIn(x).map((l) => `${l.n} own`) }));
+    check("  a reading that finds no line of the client's is none: sent once more", every.one === 1 && every.both === 2, every);
+    mode = nobody;
+    const kept = await send(paper);
+    const size = F.tplHeld.count();
+    const wrote = JSON.stringify(await t.loadState());
+    check("  while it waits it is in memory only, and gone when they start over", size === 1 && !wrote.includes("share one desk") && !!kept.key && (await F.forgetTemplate3(DANA)).ok && F.tplHeld.count() === 0);
+
+    // Two requests for a long one: still one each.
+    const many = paper.concat("# What we agree on", ...Array.from({ length: 150 }, (_, i) => `- Go through step ${"abcdefghij"[i % 10]}${"klmnopqrst"[Math.floor(i / 10) % 10]}${"uv"[Math.floor(i / 100)]} with each team and write it down`));
+    const from2 = sent.length;
+    const long2 = await send(many);
+    const first2 = sent.length - from2;
+    if (long2.key) await F.answerTemplate3(DANA, { key: long2.key, client: "Larkfield Energy", say: "yes" }, NOW);
+    check("  a long one is two requests, one for each part, also after the question", first2 === 2 && long2.ask.length > 0 && sent.length - from2 === 2, [first2, sent.length - from2, long2.ask]);
     mode = RIGHT;
     await T.mutate((s) => (delete s.aiUsage!.mem_dana, void delete s.p3lib?.mem_dana));
   }

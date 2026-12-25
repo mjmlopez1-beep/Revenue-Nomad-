@@ -43,6 +43,19 @@ export const canName = (text: string): boolean => {
   const T = toks(text);
   return T.length > 0 && T.length <= 9 && text.length <= 80 && !T.every((x) => says0(x) && !(LIKE_CEO.test(x.t) && !/^(?:Ciso|Chro)$/.test(x.t)));
 };
+/** Words with a capital in any contract, or for any seat: whoever lists one of them as a name is wrong. */
+const NEVER = /^(?:clients?|customers?|company|consultants?|contractors?|providers?|vendors?|suppliers?|advis[eo]rs?|agency|firm|freelancer|operators?|part(?:y|ies)|agreements?|contracts?|proposals?|services?|deliverables?|work|products?|confidential|information|intellectual|property|fees?|payments?|invoices?|prices?|pricing|investment|terms?|termination|effective|dates?|days?|statements?|scope|sections?|exhibits?|schedules?|appendix|projects?|board|teams?|staff|people|management|managers?|leaders?|leadership|owners?|partners?|employees?|directors?|officers?|state|law|notices?|signatures?|plans?|phases?|steps?|weeks?|months?|quarters?|years?|goals?|results?|summary|overview|introduction|next|new|total|names?|titles?)$/i;
+/**
+ * A name someone wrote down who read the whole file. It may be made of everyday words only ("Summit" is a company, "Morning Board" is
+ * what they work in), so long as it has its capitals and is no role, no paper and no word any contract has.
+ */
+export const canList = (text: string): boolean => {
+  if (canName(text)) return true;
+  const T = toks(text);
+  if (!T.length || T.length > 6 || text.length > 60 || !T.every((x) => x.cap || LITTLE.test(x.t)) || !T.some((x) => x.cap && isWord(x.t))) return false;
+  if (T.every((x) => NEVER.test(bare(x.t)) || LITTLE.test(x.t) || LEGAL.test(x.t) || SERVED.test(x.t) || isShort(x.t) || isState(x.t) || isDay(x.t) || ROLE_WORD.test(x.t) || SHORT_ONLY.test(x.t))) return false;
+  return !TITLE.test(T.at(-1)!.t) && /\p{L}{3}/u.test(text.replace(new RegExp(ROLES, "giu"), " ").replace(new RegExp(PAPER, "gi"), " "));
+};
 /** A name standing in a line. */
 export interface Hit {
   from: number;
@@ -536,8 +549,8 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     put(f, { mine: 100, firm: 5, told: true });
   }
   // What someone read in the file counts beside what the rules find. A name of the member's own is never the client's, whoever says so.
-  const readOf = (xs: readonly string[] = []) => xs.filter((x) => canName(x) && !isMine(x));
-  const [readClient, readPeople, readOthers] = [readOf(read?.names), readOf(read?.people), readOf(read?.others)];
+  const readOf = (xs: readonly string[] = [], can = canName) => xs.filter((x) => can(x) && !isMine(x));
+  const [readClient, readPeople, readOthers] = [readOf(read?.names, canList), readOf(read?.people), readOf(read?.others)];
   const byRead = readClient.map((x) => (teach(x), put(x, { client: 100, firm: 5, told: true, direct: true }))).filter((w): w is Who => !!w);
   for (const x of readPeople) teach(x), put(x, { client: 9, person: 8, told: true }, "heard");
   for (const x of readOthers) teach(x), put(x, { client: 1, told: true });
