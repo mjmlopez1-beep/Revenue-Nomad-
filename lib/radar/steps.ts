@@ -138,8 +138,11 @@ export const besideAll = async <T>(fn: () => Promise<T>): Promise<T> => (await f
 export const forAll = <T>(fn: () => T): T => job.run(null, fn);
 /** Whether this runs in a long job (inOrder). */
 export const inJob = (): boolean => !!job.getStore();
+let shorts = 0;
 function takeTurn(): (() => void) | undefined {
-  if (jobTurns.size && (!jobLast || !turns.length)) {
+  const every = Number(process.env.ZZ_SHORT ?? 1);
+  if (jobTurns.size && (!turns.length || (Math.min(...jobTurns.keys()) > CALLS ? shorts >= every : !jobLast))) {
+    shorts = 0;
     const waiting = [...jobTurns.keys()];
     const calls = waiting.filter((n) => n > CALLS);
     const first = Math.min(...(calls.length && ++sinceCall >= CALL_EVERY ? calls : waiting));
@@ -151,6 +154,7 @@ function takeTurn(): (() => void) | undefined {
     return go;
   }
   jobLast = false;
+  shorts++;
   return turns.shift();
 }
 let turning = false;
