@@ -555,8 +555,9 @@ async function inBrowser() {
     gcalls = [{ ...GCALL, noteId: "not_longname000001", with: crowd.map((x, k) => (k ? x : { ...x, name: "Bartholomew-Maximilian Featherstonehaugh-Cholmondeley" })), more: 22 }];
     await p.goto(`${BASE}/?p=proposals&new=1`);
     await seen(p, '.pb-chips button:has-text("Granola")');
-    const long = p.locator('.pb-chips button:has-text("Granola") > span').last();
-    check("  a very long first name never hides how many more", /and 29 more$/.test(await long.innerText()) && (await long.evaluate((e: HTMLElement) => e.scrollWidth <= e.clientWidth + 1)), await long.innerText());
+    const long = p.locator('.pb-chips button:has-text("Granola") > u').last();
+    check("  a very long first name never hides how many more", (await long.innerText()) === "and 29 more" && (await long.evaluate((e: HTMLElement) => ((a, b) => a.right <= b.right && a.width > 40)(e.getBoundingClientRect(), e.closest("button")!.getBoundingClientRect()))), await long.innerText());
+    await shot(p, "long-name-390");
     gcalls = [GCALL];
     await p.context().close();
   });
