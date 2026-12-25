@@ -13,6 +13,7 @@
  * Every question goes through `Ask`, so nothing here reaches the network (sources.ts does) or knows a limit (store.ts does).
  * scripts/test-visitors.mts drives each rule.
  */
+import { REGIONS } from "../geo";
 import { hostOf } from "./core";
 
 /** Why a visit names no company. */
@@ -54,6 +55,8 @@ export interface OnFile {
   /** The website of the one company with exactly this name (nameKeyOf). Two of one name are no answer. */
   named(key: string): string | null;
   has(host: string): boolean;
+  /** Two companies of different names are on file with this website, and this name (nameKeyOf) is not the one Merlin shows for it: nobody can say which of them looked. */
+  unsure(host: string, key: string): boolean;
   /** What the company on file with this website does is never shown (a phone company, a school, a hotel), or null. */
   ruled(host: string): Ruled | null;
 }
@@ -62,7 +65,11 @@ export type Found = { s: "company"; host: string; how: How } | { s: "ruled"; why
 /* ---------- names ---------- */
 
 const LEGAL = /\b(inc|incorporated|llc|l l c|ltd|limited|corp|corporation|co|company|companies|lp|llp|plc|group|holdings?|the|usa|us|na)\b/g;
-const bare = (name: string) => name.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").replace(LEGAL, " ").trim().split(/\s+/).filter(Boolean);
+/** Letters that are more than a plain one with a mark on it, as they are written without them. */
+const PLAIN: Record<string, string> = { ß: "ss", æ: "ae", œ: "oe", ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", ı: "i" };
+/** A name's words, without accents. Letters of another script stay in it, so the rest of such a name is never taken for all of it. */
+const bare = (name: string) =>
+  name.toLowerCase().normalize("NFD").replace(/\p{M}+/gu, "").replace(/[ßæœøłđðþı]/g, (c) => PLAIN[c]).replace(/&/g, " and ").replace(/[^\p{L}\p{N}]+/gu, " ").replace(LEGAL, " ").trim().split(/\s+/).filter(Boolean);
 /** The name two spellings of one company share, for a look on file. */
 export const nameKeyOf = (name: string): string => bare(name).join(" ");
 const stemOf = (host: string): string => host.split(".")[0].replace(/[^a-z0-9]/g, "");
@@ -94,6 +101,8 @@ function providersOwn(host: string, name: string, own: string | null): boolean {
 
 const any = (list: string) => new RegExp(`\\b(?:${list})\\b`, "i");
 const end = (list: string) => new RegExp(`(?:^| )(?:${list})$`);
+/** Names other companies have too: only the whole name, or with the words of the trade ("Cogent Communications", never "Cogent Legal Partners"). */
+const whole = (list: string, words: string) => new RegExp(`^(?:${list})(?: (?:${words}|networks?|services?|systems?|technolog(?:y|ies)|international|of|north|americas?))*$`);
 /** What a name says of a trade is its last word ("Oak Ridge Fiber" is a provider, "Larkspur Fiber Arts" is not), these aside. */
 const TAIL = / (services?|solutions?|systems?|cooperative|coop|association|assn|providers?|division|operations|technology|technologies|international|global|americas?|partners|enterprises?)$/;
 function trade(name: string): string {
@@ -105,36 +114,45 @@ const TRADE = /^(telephone|telecoms?|telecommunications?|communications?|interne
 
 /** VPNs, and the filters that open links before a person does. */
 const FILTERS = any(
-  "vpn|zscaler|netskope|forcepoint|websense|palo alto networks|prisma access|iboss|cato networks|datacamp|m247|packethub|mullvad|surfshark|proton ag|tzulo|private layer|cloudflare|opendns|cisco|proofpoint|mimecast|barracuda|fortinet|check ?point software|menlo security|skyhigh|sophos|sonicwall|watchguard|trend micro|symantec|broadcom|mcafee|trellix|trustwave|webroot|dnsfilter|lightspeed systems|securly|goguardian|contentkeeper|linewize|perimeter 81|ericom|apple private relay|icloud",
+  "vpn|zscaler|netskope|forcepoint|websense|palo alto networks|prisma access|iboss|cato networks|datacamp|m247|packethub|mullvad|surfshark|proton ag|tzulo|private layer|cloudflare|opendns|cisco|proofpoint|mimecast|fortinet|check ?point software|menlo security|sophos|sonicwall|trend micro|symantec|broadcom|trellix|trustwave|webroot|dnsfilter|lightspeed systems|securly|goguardian|contentkeeper|linewize|perimeter 81|ericom|apple private relay|icloud",
 );
-const FILTERS_END = end("security|proxy|firewall|filters?|filtering");
+const FILTERS_WHOLE = whole("barracuda|skyhigh|watchguard|mcafee", "security|software|cloud");
+const FILTERS_END = end("security|proxy|firewall|filters?|filtering|web gateways?");
 const CLOUDS = any(
-  "amazon|aws|google|microsoft|azure|digitalocean|linode|akamai|fastly|vultr|choopa|constant company|ovh|hetzner|contabo|leaseweb|rackspace|softlayer|equinix|godaddy|ionos|dreamhost|hostgator|bluehost|namecheap|hostinger|liquid web|inmotion hosting|unified layer|alibaba|tencent|scaleway|quadranet|psychz|colocrossing|hostwinds",
+  "amazon|aws|google|microsoft|digitalocean|linode|fastly|vultr|choopa|constant company|ovh|hetzner|contabo|leaseweb|rackspace|softlayer|equinix|godaddy|ionos|dreamhost|hostgator|bluehost|namecheap|hostinger|liquid web|inmotion hosting|unified layer|alibaba|tencent|scaleway|quadranet|psychz|colocrossing|hostwinds",
 );
-const CLOUDS_END = end("oracle|hosting|webhosting|datacenters?|data cent(?:er|re)s?|colocation|colo|vps|cdn|servers?|racks?");
+const CLOUDS_WHOLE = whole("azure|akamai", "cloud|hosting|cdn");
+const CLOUDS_END = end("oracle|hosting|webhosting|datacenters?|data cent(?:er|re)s?|colocation|colo|vps|cdn|servers?|rack");
+const STATES = REGIONS["United States"].map((x) => x.toLowerCase());
 const PUBLIC = any(
-  "universit(?:y|ies)|school district|public schools?|public library|institute of technology|community college|board of education|army|navy network|air force|dod network|national guard|national laboratory|usda|nasa|k-?12|(?:county|city|town|village|township|borough|state|commonwealth|department|dept|library|college) of",
+  "universit(?:y|ies)|school district|public schools?|public library|institute of technology|community college|board of education|army|navy network|air force|dod network|national guard|national laboratory|usda|nasa|k-?12|polytechnic|montessori|education service center|sheriff.?s? (?:office|department|dept)|transit (?:agency|authority|district)|library (?:consortium|network)|(?:county|city|town|village|township|borough|commonwealth|department|dept|library|college) of|state of (?:" + STATES.join("|") + ")",
 );
-const PUBLIC_END = end("colleges?|schools?|academy|seminary|county|government|library|libraries|courts?|department|district|authority");
+const PUBLIC_END = end("colleges?|schools?|isd(?: \\d+)?|academy|seminary|county|government|library|libraries|(?<!(?:tennis|pickleball|basketball|squash|sports?|food) )courts?|department|district|authority|sheriffs?");
 /** Where the reader is a guest, not staff. */
-const GUESTS = any("guests?|wi-?fi|hotspots?|hotels?|motels?|resorts?|inns|hospitality|lodging|airports?|cowork(?:ing|s)?|co-working|shared offices?|executive suites|office suites|convention center|conference center|wework|regus|iwg|industrious|boingo|gogo|wayport|guest-tek|nomadix");
-const GUESTS_END = end("inn|suites|lodge|workspaces?");
+const GUESTS = any("guests?|wi-?fi|hotspots?|inns|cowork(?:ing|s)?|co-working|shared offices?|executive suites|office suites|convention center|conference center|wework|regus|iwg|industrious|boingo|gogo|wayport|guest-tek|nomadix");
+const GUESTS_END = end("inn|suites|lodge|workspaces?|business cent(?:er|re)s?|flexible offices?|bed and breakfast");
+const HOTELS = any("hotels?|motels?|resorts?|hospitality|lodging|airports?");
+/** The last word of a firm that sells to those: "Plum Hotel Supply". Any other name with one in it is taken for the place ("Larkspur Hotel Management"). */
+const SELLS_END = end("software|suppl(?:y|ies|iers?)|wear|apparel|uniforms?|linens?|furniture|furnishings|equipment|staffing|recruit(?:ing|ment|ers?)|consult(?:ing|ants?)|marketing|insurance|design|construction|freight|logistics|shuttles?|parking|laundry|magazine");
 /** The providers most people are on: known by name, so nothing more is asked about their networks. */
 const PROVIDERS = any(
-  "comcast|xfinity|verizon|at&t|t-mobile|uscellular|us cellular|cellco|centurylink|qwest|level 3|windstream|altice|cablevision|suddenlink|mediacom|wideopenwest|rcn|astound|ziply|metronet|breezeline|midcontinent|midco|cogent|zayo|hurricane electric|gtt|arelion|telia|crown castle|hughes network|viasat|starlink|space exploration|google fiber|earthlink|cable one|sparklight|hawaiian telcom|cincinnati bell|altafiber",
+  "comcast|xfinity|verizon|at&t|t-mobile|uscellular|us cellular|cellco|centurylink|qwest|windstream|altice|cablevision|suddenlink|wideopenwest|ziply|metronet|breezeline|zayo|hurricane electric|arelion|telia|crown castle|hughes network|viasat|starlink|space exploration|google fiber|earthlink|cable one|sparklight|hawaiian telcom|cincinnati bell|altafiber",
 );
-/** Names other companies have too: only the whole name, or with the words of the trade ("Charter Communications", never "Charter Oak"). */
-const PROVIDERS_WHOLE = /^(charter|spectrum|cox|frontier|optimum|sprint|lumen|sonic|grande|wow|tds|gci|ntt|tata|att|consolidated|hughes)( (communications?|cable|enterprises?|business|personal|telecom|telecommunications|wireless|internet|fiber|mobile|networks?|net|services?|systems?|technolog(y|ies)|parent|operating|of|north|america))*$/;
-const PROVIDERS_END = end("telephone|telecoms?|telecommunications?|telco|telcom|telephony|broadband|isp|dsl|cellular|cable|cablevision|cable tv|cable television|internet|wireless|fib(?:er|re)|satellite|wisp");
+const PROVIDERS_WHOLE = whole(
+  "charter|spectrum|cox|frontier|optimum|sprint|lumen|sonic|grande|wow|tds|gci|ntt|tata|att|consolidated|hughes|level 3|mediacom|rcn|astound|midcontinent|midco|cogent|gtt",
+  "communications?|cable|enterprises?|business|personal|telecom|telecommunications|telephony|broadband|wireless|internet|fiber|mobile|net|media|parent|operating",
+);
+const PROVIDERS_END = end("telephone|telecoms?|telecommunications?|telco|telcom|telephony|broadband|isp|dsl|cellular|(?<!(?:wire and|copper|steel) )cable|cablevision|cable tv|cable television|internet|wireless|(?<!(?:carbon|glass|natural|textile) )fib(?:er|re)|satellite|wisp");
 const TELEPHONE = any("telephone|telecommunications");
 
 /** A network that is no company's by its owner's name, or null. */
 export function ruledName(name: string): Ruled | null {
   const t = trade(name);
-  if (FILTERS.test(name) || FILTERS_END.test(t)) return "vpn";
-  if (!PROVIDERS.test(name) && (CLOUDS.test(name) || CLOUDS_END.test(t))) return "hosting";
+  const all = bare(name).join(" ");
+  if (FILTERS.test(name) || FILTERS_WHOLE.test(all) || FILTERS_END.test(t)) return "vpn";
+  if (!PROVIDERS.test(name) && (CLOUDS.test(name) || CLOUDS_WHOLE.test(all) || CLOUDS_END.test(t))) return "hosting";
   if (PUBLIC.test(name) || PUBLIC_END.test(t)) return "public";
-  return GUESTS.test(name) || GUESTS_END.test(t) ? "guest" : null;
+  return GUESTS.test(name) || GUESTS_END.test(t) || (HOTELS.test(name) && !SELLS_END.test(t)) ? "guest" : null;
 }
 /** An internet provider by its name: "known" for the large ones, "trade" for one its last word gives away. */
 export function providerName(name: string): "known" | "trade" | null {
@@ -154,6 +172,9 @@ const onList = (h: string, list: ReadonlySet<string>) => {
 };
 /** Schools, libraries, towns and counties live under a state's .us, whoever carries them. */
 const STATE_US = /(^|\.)(a[klrz]|c[aot]|d[ce]|fl|ga|gu|hi|i[adln]|k[sy]|la|m[adeinopst]|n[cdehjmvy]|o[hkr]|p[ar]|ri|s[cd]|t[nx]|ut|v[ait]|w[aivy]|fed|nsn|isa|dni)\.us$/;
+const STATE_SITE = new RegExp(`^stateof(?:${STATES.map((x) => x.replace(/ /g, "")).join("|")})`);
+/** A provider by its website's name. "fiber" and the like only with a word of the trade after them: fiberloomcrafts.com makes yarn. */
+const CARRIER_SITE = /(^|[.-])(?:(?:telecom|broadband)[a-z]*|(?:fiber|wireless|cable|isp)(?:net|link|works?|tel|internet|connect|online|one)?)\.[a-z.]+$/;
 /** A website, or an address's whole name, that is no buyer's, and why, or null. */
 export function ruledHost(host: string): Ruled | null {
   if (/(^|\.)revenuenomad\.com$/.test(host)) return "ours";
@@ -163,10 +184,10 @@ export function ruledHost(host: string): Ruled | null {
   if (/\.(edu|gov|mil)$/.test(host) || STATE_US.test(host)) return "public";
   const site = hostnameSite(host) ?? host;
   const stem = stemOf(site);
-  if (/^(city|town|county|village|state)of|(schools?|isd|k12|library|libraries|university|college|county)$/.test(stem)) return "public";
+  if (/^(city|town|county|village)of|(schools?|isd|k12|montessori|polytechnic|library|libraries|university|college|county)$/.test(stem) || STATE_SITE.test(stem)) return "public";
   if (/(hotels?|motels?|resorts?|airports?|coworking|cowork|wifi|hotspots?)$/.test(stem)) return "guest";
   if (/(^|[.-])(vpn|proxy)[.-]/.test(site)) return "vpn";
-  return /family$/.test(stem) || /(^|[.-])(telecom|broadband|fiber|wireless|cable|isp)[a-z]*\.(com|net|org|us)$/.test(site) ? "home" : null;
+  return /family$/.test(stem) || CARRIER_SITE.test(site) ? "home" : null;
 }
 /** The website an address's own name is on ("gw.office.fern.example" is fern.example's), or null when there is none to read. */
 export function hostnameSite(hostname: string | null | undefined): string | null {
@@ -180,8 +201,8 @@ export function hostnameSite(hostname: string | null | undefined): string | null
 const beforeSite = (h: string): string => h.slice(0, h.length - (hostnameSite(h) ?? h).length);
 /** One of the parts of that: "guest" in guest.fern.example, "scan" in scan3.fern.example. */
 const part = (list: string) => new RegExp(`(^|[.-])(${list})\\d*[.-]`);
-const GUEST_PART = part("guests?|wi-?fi|wlan|hotspot|visitors?|byod|lobby|captive|hotel|airport");
-const SCAN_PART = part("scan|scans|scanner|scanning|urlscan|filter|webfilter|swg|sandbox|crawl|crawler|spider|bots?|probe|preview");
+const GUEST_PART = part("guests?|guestnet|public|wi-?fi|wlan|hotspot|visitors?|byod|lobby|captive|hotel|airport");
+const SCAN_PART = part("scan|scans|scanner|scanning|urlscan|filter|webfilter|urlfilter|swg|sandbox|crawl|crawler|spider|bots?|probe|preview");
 /** What only a provider calls a line, a customer's: "ftth-44.res.quill.example". Never a word an office uses too (static, host, ip, dhcp, user). */
 const CUSTOMER_PART = /(^|[.-])(pool|ppp|pppoe|[avs]?dsl|cust|customers?|subscribers?|res|residential|cpe|ftt[bhpx]|[eg]?pon|docsis|hfc|catv|cmts|cgn|cgnat|broadband|dialup)[\d.-]/;
 /** An address whose own name rules it out, whoever owns the network: a list, a school, a guest's wifi, a filter, a customer's line. */
@@ -238,7 +259,8 @@ export async function whoseNetwork(address: string, ask: Ask, file: OnFile): Pro
   const ruled = (why: Ruled): Found => ({ s: "ruled", why });
   const believe = (host: string, how: How): Found => {
     const why = ruledHost(host) ?? file.ruled(host);
-    return why ? ruled(why) : { s: "company", host, how };
+    if (why) return ruled(why);
+    return file.unsure(host, nameKeyOf(name)) ? { s: "unconfirmed" } : { s: "company", host, how };
   };
   const n = await ask.network(address);
   if (!n) return LATER;

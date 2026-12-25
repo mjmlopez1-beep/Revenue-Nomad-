@@ -73,7 +73,7 @@ check("an IPv6 browser that changes its second half is the same visitor", C.netw
 /* ---------- 2. whose network it is ---------- */
 const net = (org: string | null, hostname: string | null = null, region: string | null = "Ohio", country: string | null = "US"): O.Network => ({ org, hostname, country, region });
 /** The companies on file: a name and its website, and what a website's company does when it is never shown. */
-const files = (names: Record<string, string> = { "fernhill data": "fernhill.example" }, never: Record<string, O.Ruled> = {}): O.OnFile => ({ named: (k) => names[k] ?? null, has: (h) => Object.values(names).includes(h), ruled: (h) => never[h] ?? null });
+const files = (names: Record<string, string> = { "fernhill data": "fernhill.example" }, never: Record<string, O.Ruled> = {}, shared: Record<string, string> = {}): O.OnFile => ({ named: (k) => names[k] ?? null, has: (h) => Object.values(names).includes(h), ruled: (h) => never[h] ?? null, unsure: (h, k) => h in shared && shared[h] !== k });
 interface Line {
   org: string | null;
   at?: string;
@@ -198,8 +198,19 @@ const COOP = { org: "AS64545 Quill Harbor Electric Cooperative", file: files({ "
 await names("a customer's line on a small provider's network is a home, though the source calls the provider a business and it is on file", ["ftth-44.res", "pool-7-20", "ppp12", "pppoe-3", "adsl-9", "vdsl4", "cust-31", "customer-8", "residential-2", "cpe-5", "fttb7", "gpon-3", "docsis-8", "dialup-4", "hfc-2.cmts1", "catv-6", "cgnat-1", "subscriber-9", "broadband-12", "dsl_pool_12"].flatMap((line) => [false, true].map((points) => [{ ...COOP, at: `${line}.quillharbor.example`, points, paid: ["quillharbor.example"] }, "home", "free"] as const)));
 await names("an office's own names for its lines are no customer's: its network is still its own", ["static-12", "host7", "ip-9", "dhcp-44", "user3", "client-2", "nat1", "ap3", "203-0-113-1", "office"].map((line) => [{ org: "AS64500 Fernhill Data, Inc.", at: `${line}.fernhill.example` }, "fernhill.example by network", "free"] as const));
 await names("a website that is itself called by such a word is not thrown out for it", ["pool.example", "public-larch.example", "captive-larch.example", "scan-larch.example", "house-larch.example"].map((site) => [{ org: ATT, at: `gw.${site}`, points: true, file: files({ larch: site }) }, `${site} by address`, "free"] as const));
+{
+  const file = files({ "elder foods": "elder.example", "elder retail stores": "elder.example" }, {}, { "elder.example": "elder foods" });
+  await names("a website two companies share on file names the one Merlin shows for it when the network's owner has that name, and else nobody", [
+    [{ org: "AS64548 Elder Foods Inc", file }, "elder.example by network", "free"],
+    [{ org: "AS64548 Elder Retail Stores Inc", file }, "unconfirmed", "free"],
+    [{ org: "AS64548 Elder Retail Stores Inc", site: "elder.example", file }, "unconfirmed", "free"],
+    [{ org: ATT, at: "gw.elder.example", points: true, file }, "unconfirmed", "free"],
+  ]);
+}
 check("a name shorter than a name is no match", !O.nameIsSite("HP Harbor", "hp.example") && O.nameIsSite("Fernhill Data, Inc.", "fernhilldata.example") && !O.nameIsSite("Data Fernhill", "fernhill-other.example"));
-const ORDINARY = ["Copperleaf Cloud Kitchens Inc", "Juniper Mobile Health Inc", "Wrenfield Communications Group", "Foxglove County Farms", "Ashgrove Public Affairs LLC", "Larkspur Fiber Arts Co", "Fernhill College Savings Co", "Driftwood Host Staffing Inc"];
+const ORDINARY = ["Copperleaf Cloud Kitchens Inc", "Juniper Mobile Health Inc", "Wrenfield Communications Group", "Foxglove County Farms", "Ashgrove Public Affairs LLC", "Larkspur Fiber Arts Co", "Fernhill College Savings Co", "Driftwood Host Staffing Inc",
+  "Plum Hotel Supply", "Juniper Hospitality Software Inc", "Foxglove Resort Wear Co", "Wrenfield Airport Parking LLC", "Azure Skies Travel", "Cogent Legal Partners", "Midco Plastics Inc", "Barracuda Boatworks", "Astound Bakery LLC", "Akamai Coffee Co",
+  "State of Mind Labs", "Larkspur Bike Racks", "Juniper Tennis Courts LLC", "Copperleaf Carbon Fiber", "Ashgrove Wire & Cable"];
 await names(
   "an ordinary company is not thrown out for one word in its name",
   ORDINARY.flatMap((x) => {
@@ -208,6 +219,26 @@ await names(
     return [[{ org: `AS64590 ${x}`, paid: [all] }, `${all} by sources`] as const, [{ org: `AS64590 ${x}`, at: `gw.${one}`, points: true, file: files({ [O.nameKeyOf(x)]: one }) }, `${one} by network`, "free"] as const];
   }),
 );
+await names("a website that only starts with such a word is no provider's, and one that is the word, or the word and its trade, is", [
+  ...["fiberloomcrafts", "cablecreekdairy", "wirelessgardenlighting", "stateofmindwellness"].map((x) => [{ org: "AS64592 Larch Works LLC", site: `${x}.example`, paid: [`${x}.example`] }, `${x}.example by sources`] as const),
+  ...["fiber", "fibernet", "cablelink", "isp", "telecomlarch", "larch-broadband"].map((x) => [{ org: "AS64592 Larch Works LLC", site: `${x}.example`, paid: [`${x}.example`] }, "home", "free"] as const),
+  ...["stateofohio", "larchmontessori"].map((x) => [{ org: "AS64592 Larch Works LLC", site: `${x}.example`, paid: [`${x}.example`] }, "public", "free"] as const),
+]);
+const word = (want: string, names: string[]) => names.map((x) => [{ org: `AS64591 ${x}`, file: files({ [O.nameKeyOf(x)]: "larch.example" }), paid: ["larch.example"] }, want, "free"] as const);
+await names("a place where people are guests, a provider, a host and a filter are still told by the same words", [
+  ...word("guest", ["Hotel Fernhill LLC", "Larkspur Hotel Management Inc", "Fernhill Resort and Spa", "Juniper Hospitality Group", "Fernhill Airport Lounge", "Foxglove Business Centers Inc", "Larkspur Flexible Offices", "Fernhill Bed and Breakfast"]),
+  ...word("home", ["Cogent Communications, LLC", "Midco", "Astound Broadband", "Level 3 Communications, Inc.", "Mediacom Communications Corp", "RCN", "Ridgeline Fiber", "Larkspur Cable", "Fernhill Wireless Internet"]),
+  ...word("hosting", ["Azure Cloud Services", "Akamai Technologies, Inc.", "Tiny Rack LLC"]),
+  ...word("vpn", ["Barracuda Networks Inc", "Skyhigh Security LLC", "Larkspur Secure Web Gateway"]),
+  ...word("public", ["State of Ohio", "The State of New Mexico", "Larkspur Municipal Court"]),
+]);
+await names("a school, a sheriff or a transit agency is public, though the source calls it a business", word("public", ["Juniper Montessori LLC", "Fernhill Polytechnic", "Larkspur ISD", "Copper Valley Transit Agency", "Fernhill County Sheriff's Office", "Region 40 Education Service Center", "Larkspur Library Consortium"]));
+await names("a guest's wifi and a filter are told by the address's own name, on the company's own website, and staff wifi is not one", [
+  ...["guestnet", "guestnet2.hq", "public-ap3", "public-wifi", "guest-wifi"].map((x) => [{ org: "AS64500 Fernhill Data, Inc.", at: `${x}.fernhill.example`, points: true }, "guest", "free"] as const),
+  [{ org: "AS64500 Fernhill Data, Inc.", at: "urlfilter2.fernhill.example", points: true }, "vpn", "free"],
+  [{ org: "AS64500 Fernhill Data, Inc.", at: "ap3.fernhill.example", points: true }, "fernhill.example by network", "free"],
+]);
+check("a name is the same with and without its accents, and one with letters of another script is never matched by the rest of it", O.nameKeyOf("Café Lumen Roasters") === O.nameKeyOf("Cafe Lumen Roasters Inc") && O.nameKeyOf("Ñand Labs Inc") === "nand labs" && O.nameKeyOf("Straße Łódź Ørsted") === "strasse lodz orsted" && O.nameKeyOf("北京 Fernhill Data") !== O.nameKeyOf("Fernhill Data") && O.nameIsSite("Café Lumen Roasters", "cafelumenroasters.example") && !O.nameIsSite("Ñand Labs", "andlabs.example"));
 await names("homes, phones, hosting, VPNs, universities, government, abroad and Revenue Nomad are never a company", [
   [{ org: "AS64502 Comcast Cable Communications, LLC", at: "c-203-0-113-1.hsd1.oh.comcast.net" }, "home", "free"], [{ org: "AS21928 T-Mobile USA, Inc." }, "home", "free"], [{ org: "AS701 Verizon Business", at: "pool-203-0-113-1.clmboh.fios.verizon.net" }, "home", "free"],
   [{ org: "AS3356 Level 3 Parent, LLC" }, "home", "free"], [{ org: "AS64503 Amazon.com, Inc.", at: "ec2.compute-1.amazonaws.com" }, "hosting", "free"], [{ org: "AS9009 M247 Europe SRL" }, "vpn", "free"], [{ org: "AS13335 Cloudflare, Inc." }, "vpn", "free"],
@@ -541,7 +572,10 @@ const seat = (id: string, companyId: string, more: object) => ({ id, companyId, 
 writeFileSync(path.join(dir, "seed.json"), JSON.stringify({
   builtAt: ago(90),
   members: PEOPLE,
-  companies: [co("c_fern", "Fernhill Data", "fernhill.example"), co("c_lark", "Larkspur Learning", "larkspur.example", "Education"), co("c_junip", "Juniper Grid", "junipergrid.example"), co("c_past", "Quarry Tools", "quarrytools.example"), co("c_inn", "Harbor House", "harborhouse.example", "Hotels & Resorts"), ...LOCKED.map(([id, site, name]) => co(id, name, site))],
+  companies: [co("c_fern", "Fernhill Data", "fernhill.example"), co("c_lark", "Larkspur Learning", "larkspur.example", "Education"), co("c_junip", "Juniper Grid", "junipergrid.example"), co("c_past", "Quarry Tools", "quarrytools.example"), co("c_inn", "Harbor House", "harborhouse.example", "Hotels & Resorts"),
+    // One name twice, one website twice, and one company twice.
+    co("c_birch1", "Birch Row Works", "birchrow.example"), co("c_birch2", "Birch Row Works", ""), co("c_elder1", "Elder Foods", "elder.example"), co("c_elder2", "Elder Retail Stores", "elder.example"), co("c_moss1", "Moss Landing", "mosslanding.example"), co("c_moss2", "Moss Landing Foods", "mosslanding.example"),
+    ...LOCKED.map(([id, site, name]) => co(id, name, site))],
   // Ana works at Juniper Grid now, and did at Quarry Tools.
   engagements: [seat("e_now", "c_junip", { status: "Active", end: "Ongoing" }), seat("e_was", "c_past", { status: "Ended", end: "2025-12" })],
   contacts: [],
@@ -797,6 +831,16 @@ try {
     await remake();
     await S.syncProfiles();
   };
+  {
+    const at = new Map(["Birch Row Works LLC", "Elder Foods Inc", "Elder Retail Stores Inc", "Moss Landing Foods LLC"].map((x, i) => [A(220 + i), x]));
+    for (const [a, x] of at) nets.set(a, net(`AS${64400 + Number(a.slice(-3))} ${x}`));
+    for (const a of at.keys()) await visit(a, "filler-12", NOW + 31 * DAY);
+    await S.flushVisitors();
+    const said = (await rows("SELECT DISTINCT company FROM visitor_days WHERE slug = 'filler-12' ORDER BY company")).map((r) => r.company).join();
+    check("on file: a name two companies have names neither, a website two share names the one it is shown as, and one company on file twice is still named", said === "elder.example,mosslanding.example", said);
+    await db.query("DELETE FROM visitor_days WHERE slug = 'filler-12'");
+    await db.query("DELETE FROM visitor_named WHERE company IN ('elder.example', 'mosslanding.example', 'birchrow.example')");
+  }
   for (const x of ["visitor_days", "visitor_named"]) await db.query(`DELETE FROM ${x} WHERE company LIKE 'examplemaker%'`);
   await backToToday();
 

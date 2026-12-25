@@ -24,6 +24,7 @@ import { DATA_DIR, isAdmin, loadSeed, loadState, tableInternals, testAccountIds,
 import { FUNCTIONS, functionOf, isSharedHost } from "../tableFields";
 import { ownDomains } from "../paths/place";
 import { inWorker } from "../worker/role";
+import { giveWay } from "../stateCopy";
 import { spendOf } from "../worker/runs";
 import { visitorSitesOn, visitorsOn } from "./env";
 import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, dayOf, hostOf, inUsZone, networkOf, publicAddress, settleFn, type Hit, type Settled } from "./core";
@@ -418,23 +419,46 @@ const RULED_INDUSTRY: Record<string, Ruled> = {
   "Telecommunications & Connectivity": "home", "Data Centers & Colocation": "hosting", "Higher Education": "public", "K-12 Schools & Districts": "public", "Federal Government": "public",
   "State & Local Government": "public", "Hotels & Resorts": "guest", "Coworking & Flexible Workspace": "guest", "Airlines & Aviation Services": "guest",
 };
-/** The one company on file with a name, by its website, or null: two of one name are no answer. */
-const namesKept = new WeakMap<object, Map<string, string | null>>();
-function onFile(seed: Seed, s: State): OnFile {
+/** Every company on file by its name (nameKeyOf), and the websites that two of them share. */
+interface Names {
+  /** A name's website. null: two companies have the name, or the one that does has no website. */
+  site: Map<string, string | null>;
+  /** The websites of two companies of different names, and the name Merlin shows each under: the first on file. */
+  shared: Map<string, string>;
+}
+const namesKept = new WeakMap<object, Promise<Names>>();
+/** "Fernhill" and "Fernhill Data" on one website are one company, on file twice. */
+const oneName = (a: string, b: string): boolean => `${a} `.startsWith(`${b} `) || `${b} `.startsWith(`${a} `);
+/** Read in steps: a visit never holds the server for the thousands of names on file. */
+async function readNames(g: ReturnType<typeof tableInternals.graph>, s: State, host: ReadonlyMap<string, string>): Promise<Names> {
+  const out: Names = { site: new Map(), shared: new Map() };
+  for (const c of g.companies.values()) {
+    const key = nameKeyOf(c.name);
+    const at = hostOf(tableInternals.live(c, s, "website"));
+    const shown = at ? g.companies.get(host.get(at) ?? "") : undefined;
+    const site = shown ? at : null;
+    const had = out.site.get(key);
+    if (key) out.site.set(key, had === undefined || had === site ? site : null);
+    const first = shown && shown.id !== c.id ? nameKeyOf(shown.name) : key;
+    if (site && !oneName(first, key)) out.shared.set(site, first);
+    const wait = giveWay();
+    if (wait) await wait;
+  }
+  return out;
+}
+async function onFile(seed: Seed, s: State): Promise<OnFile> {
   const T = tableInternals;
+  await T.warmSiteNames();
   const g = T.graph(seed, s);
   const { host } = T.sitesAndNames(seed, s);
-  let by = namesKept.get(g);
-  if (!by) {
-    by = new Map();
-    for (const [site, id] of host) {
-      const k = nameKeyOf(g.companies.get(id)?.name ?? "");
-      if (k) by.set(k, by.has(k) ? null : site);
-    }
-    namesKept.set(g, by);
-  }
+  if (!namesKept.has(g)) namesKept.set(g, readNames(g, s, host));
+  const names = await namesKept.get(g)!;
   return {
-    named: (key) => (key && by!.get(key)) || null,
+    named: (key) => (key && names.site.get(key)) || null,
+    unsure: (site, key) => {
+      const shown = names.shared.get(site);
+      return shown !== undefined && !(key && oneName(shown, key));
+    },
     has: (site) => host.has(site),
     ruled: (site) => {
       const c = g.companies.get(host.get(site) ?? "");
@@ -493,7 +517,7 @@ async function whose(address: string, hash: string, site: Site, nowMs: number, s
     pointsBack: (name, a) => from.pointsBack(name, a),
     company: async (a) => (await paid(HIT_PRICE, () => from.company(a)))?.sites ?? null,
   };
-  const asked = whoseNetwork(address, ask, onFile(seed, s)).then((x) => {
+  const asked = onFile(seed, s).then((file) => whoseNetwork(address, ask, file)).then((x) => {
     if (x.s === "later") return x;
     if (st.known.size >= KNOWN_MAX) st.known.clear();
     st.known.set(hash, x);
