@@ -252,9 +252,9 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   const title = doc.title.trim();
   if (title) rows.push({ text: title, titled: true, part: "cover", front: true, sec: -1 });
   // A Word file that Word itself never saved marks no pages: then everything stands on page one, and only its start is the front.
-  const flat = doc.sections.length > 4 && doc.sections.every((s) => s.page <= 1);
+  const unpaged = doc.sections.length > 4 && doc.sections.every((s) => s.page <= 1);
   doc.sections.forEach((s, i) => {
-    const front = i < 2 || (!flat && s.page <= 1);
+    const front = i < 2 || (!unpaged && s.page <= 1);
     if (s.label) rows.push({ text: s.label, titled: true, part: parts[i], front, sec: i });
     if (s.title) rows.push({ text: s.title, titled: isTitled(s.title), part: parts[i], front, sec: i });
     for (const l of s.body.split("\n")) if (l.trim()) rows.push({ text: l.replace(/^(?:## |- )/, ""), titled: l.startsWith("## ") || isTitled(l), part: parts[i], front, sec: i });
