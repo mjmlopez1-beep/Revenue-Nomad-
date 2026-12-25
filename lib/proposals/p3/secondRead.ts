@@ -59,10 +59,10 @@ These belong to the old client, even when nobody is named:
 These belong to the writer, even with a figure or a name in them:
 - their own hours, days, calls, visits, pages, steps, weeks, notice and way of billing;
 - their own past jobs, clients, results, team and tools;
-- the law and the courts a contract names;
+- the law, the courts, and any public rule, standard or kind of audit a line names;
 - any step or deliverable that a client in quite another trade could be given just as it is written.
 
-To decide, picture the next client, in another trade, reading the line. If they would ask "who is this about?", or learn something about another company, it is not "own". "You" and "your" do not make a line theirs, and neither does a job every company has (a founder, a controller, a head of sales).
+To decide, picture the next client, in another trade, reading the line. If they would ask "who is this about?", or learn something about another company, it is not "own". A goal or a promise can give it away: "Nobody hears of a new price from a guest any more" says that they did. So can a short item: "Help with the permit for the second kitchen" says that there is one. A goal that every company would want, such as "Every letter gets an answer within a week", gives nothing away. "You" and "your" do not make a line theirs, and neither does a job every company has (a founder, a controller, a head of sales).
 
 Words that were blanked before you stand in brackets: [client], [client contact], [name], [amount], [date], [number], [contact], [your tool]. The blanks are safe. What the rest of the line tells may not be: "[client contact] moves abroad in [date]" is theirs.
 
