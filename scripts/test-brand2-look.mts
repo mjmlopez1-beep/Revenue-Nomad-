@@ -169,7 +169,9 @@ const views: [string, BrandView, string?][] = [];
   check("  every word on it is readable", reads(b.page.theme));
   check("  the older fields say the same colors, for code that reads those", v.preview.brand.cover === b.page.theme.cover && v.p3.brand.cover === b.page.theme.cover);
   check("the client's tile is called what the member calls them", b.client.name === "Larkfield Energy" && b.client.site === "larkfield.example" && b.client.ready && !!b.client.logo);
-  const later = await get(id);
+  // Read in the background: the page says so ("soon") until it is done.
+  let later = await get(id);
+  for (const end = Date.now() + 20_000; later.brand!.soon && Date.now() < end; later = await get(id)) await new Promise((ok) => setTimeout(ok, 50));
   check("the member's own firm is found from their email, in the background, and shown on its tile", later.brand!.yours.site === "coppervale.example" && !!later.brand!.yours.logo && !later.brand!.soon, later.brand!.yours.site);
   check("  the client is not told of it: the member has not said it is right", !("other" in later.preview.brand));
   const dana = await draft("Norwood Dental", "norwood-dental.example", DANA);
