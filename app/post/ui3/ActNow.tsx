@@ -204,7 +204,7 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
   if (folded)
     return (
       <div className="op an-row an-fold" data-refer-fold>
-        <span className="an-fold-t">Off your list. Do you know someone it fits?</span>
+        <span className="an-fold-t">Do you know someone it fits?</span>
         <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => setRefer(true)} data-refer-fold-go>
           Refer it
         </button>

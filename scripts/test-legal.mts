@@ -116,7 +116,7 @@ async function main() {
     // Sending from Gmail (RN_SEND): 1.7 as published says never, so what turning it on changes is said above it, and only while it can be turned on.
     const on = textOf(renderToStaticMarkup(createElement(PrivacyView, { support: null, next: false, send: true })));
     const [top, was] = [on.slice(0, on.indexOf("Everything below is version 1.7")), on.slice(on.indexOf("Everything below is version 1.7"))];
-    check("1.7 with sending on: what the first tap turns on, the line beside the button, and what it changes in 1.7", top.includes("Merlin says what it turns on before Google asks.") && SEND_WORDS.ask.includes("sends this note from your Gmail") && top.includes("never goes by itself unless you also let Merlin read your Gmail headers") && top.includes("Without that, Merlin asks you on the day, and nothing goes until you approve it.") && top.includes("It is off until you tap it for the first time and say yes on Google's page.") && top.includes("never sends anything in your Google account. With your yes, that changes in one way") && top.includes("disconnecting Google takes your yes back"), top.slice(-1500));
+    check("1.7 with sending on: what the first tap turns on, the line beside the button, and what it changes in 1.7", top.includes("Merlin says what it turns on before Google asks.") && SEND_WORDS.ask.includes("sends this from your Gmail") && top.includes("never goes by itself unless you also let Merlin read your Gmail headers") && top.includes("Without that, Merlin asks you on the day, and nothing goes until you approve it.") && top.includes("It is off until you tap it for the first time and say yes on Google's page.") && top.includes("never sends anything in your Google account. With your yes, that changes in one way") && top.includes("disconnecting Google takes your yes back"), top.slice(-1500));
     check("1.7 as published is the same with sending on, and with it off nothing about it shows", was.includes("It never changes, sends or deletes anything in your Google account.") && !was.includes("gmail.send") && !ot.includes("gmail.send"));
   }
   check("what a 1.7 member may turn on is said above it, apart: names in pods off until they do, a count until then", ot.includes("What you can turn on yourself") && ot.includes(`It is off unless you turn it on. Then it works like this. ${POD_SEES} While it is off, a pod you said yes to sees how many people you know at each company, and where you know a fractional who worked there, never who.`) && ot.includes("Everything below is version 1.7 as it was published."));
@@ -162,7 +162,7 @@ async function main() {
       "Never their title, email, phone or anything else",
       "Never a person in California, outside the United States, or who asked to be removed",
       "What your Clay finds, if you connect Clay",
-      "It is private to you until you add it",
+      "Only you see it until you add it",
       "only when you tap Add to Merlin does it go into the exchange",
       "Nothing is added without your tap, and members can't export it",
       "Clay on Merlin stays off until Revenue Nomad switches it on",

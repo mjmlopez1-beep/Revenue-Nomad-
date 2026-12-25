@@ -109,7 +109,7 @@ export const SOON_PAGE: Record<SoonKey, SoonPage> = {
 };
 /** The page's button, and what it says once the member is on the list. */
 export const SOON_ASK = "Request beta access";
-export const SOON_ON_LIST = "You're on the list, and Merlin will email you when the beta opens.";
+export const SOON_ON_LIST = "Merlin will email you when the beta opens.";
 
 /**
  * Ultra, the third plan (stored and in code as "close"; owner decisions 2026-11-30 and 2026-12-12):
@@ -143,7 +143,7 @@ export const planShow = (): PlanShow => shown;
 export const setPlanShow = (x: PlanShow) => void (shown = { closeHidden: !!x.closeHidden, soon: [...x.soon] });
 
 /** What an API says to a member when they ask for a feature that is soon (403). */
-export const soonRefusal = (key: SoonKey) => `${SOON_PAGE[key].name} is coming soon, and what you already made is kept.`;
+export const soonRefusal = (key: SoonKey) => `${SOON_PAGE[key].name} is coming soon. Merlin kept what you made.`;
 /** The same, for an agent (lib/mcp): plain words, nothing to retry. */
 export const soonToolRefusal = (key: SoonKey) => `Coming soon: ${SOON_PAGE[key].name} isn't open on Merlin yet. The member can request beta access on its page in Merlin. What they already made is kept.`;
 

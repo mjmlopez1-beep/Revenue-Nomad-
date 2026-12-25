@@ -1000,7 +1000,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const fresh = await rotateToken(req.cookies.get(COOKIE)?.value ?? null);
     if (!fresh) return err(SIGNED_OUT, 401);
     // The new token goes into this device's cookie only (HttpOnly), never into the answer.
-    return withSession(req, NextResponse.json({ ok: true, message: "Signed out everywhere else, and your old sign-in link stopped working." }), fresh);
+    return withSession(req, NextResponse.json({ ok: true, message: "Your other devices are signed out. Your old sign-in link no longer works." }), fresh);
   }
 
   // The member's own permanent sign-in link, handed over only when they ask for it (Settings, after its confirm): the

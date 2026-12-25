@@ -282,7 +282,7 @@ export async function saveSignals(token: string | null, raw: unknown, nowMs = Da
     const mine = memIn(d, m.id);
     mine.prefs = cleanPrefs(raw, mine.prefs ? cleanPrefs(mine.prefs, mine.prefs) : DEFAULT_PREFS());
   });
-  return { message: "Saved.", view: await actNowView(token, nowMs) };
+  return { message: "Your signals are saved.", view: await actNowView(token, nowMs) };
 }
 
 /** A company by its public id, as the member's table names it: its internal id, or null. */
@@ -314,7 +314,7 @@ export async function hideCompany(token: string | null, pub: unknown, r: unknown
     if (ks.length > ACTNOW_LIMITS.hide) for (const k of ks.sort((a, b) => hide[a].at.localeCompare(hide[b].at)).slice(0, ks.length - ACTNOW_LIMITS.hide)) delete hide[k];
   });
   return {
-    message: r === "nofit" ? "Marked Not a fit, and off your Act now list until you bring it back in My signals." : "This company comes back if something new happens there, or once its signals go stale.",
+    message: r === "nofit" ? "It's off your Act now list. You can bring it back in My signals." : "This company will come back if something new happens there, or once its signals go stale.",
     view: await actNowView(token, nowMs),
   };
 }

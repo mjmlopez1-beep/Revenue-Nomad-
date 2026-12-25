@@ -48,7 +48,7 @@ export function ConnectedApps({ onHowTo, onApps }: { onHowTo?: () => void; onApp
       const j = await r.json().catch(() => ({}));
       if (r.ok) {
         setApps(j.apps ?? []);
-        toast(`${app.name} is disconnected and can't use your account any more.`);
+        toast(`${app.name} can't use your account any more.`);
       } else toast(errorText(r.status, j.error, "That didn't go through. Try again."), true);
     } catch {
       toast("Merlin couldn't be reached. Check your connection and try again.", true);

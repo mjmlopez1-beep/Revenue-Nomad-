@@ -80,7 +80,7 @@ export function ui3Setting<P extends Ui3Prof>(a: unknown, prof: P, x: { admin: b
     const p = { ...prof };
     if (v.ui3) p.ui3 = true;
     else delete p.ui3;
-    return { profile: p, message: v.ui3 ? "This is the new design, and you can go back from your menu." : "Back to the current design, and you can try the new one again from your menu." };
+    return { profile: p, message: v.ui3 ? "You're on the new design. You can go back from your menu." : "You're on the old design. You can try the new one from your menu." };
   }
   for (const key of ["ui3Save", "ui3Hide"] as const) {
     const f = v[key] as { id?: unknown; on?: unknown } | undefined;

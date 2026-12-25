@@ -614,7 +614,7 @@ export const INTRO_FIELD: FieldDef = {
   kind: "text",
   gated: true,
   placeholder: "A name, a firm, or how it came about",
-  hint: "Only you see this, and Merlin only counts it.",
+  hint: "Only you see this. Merlin counts it but never shows it.",
   say: "who introduced you",
 };
 

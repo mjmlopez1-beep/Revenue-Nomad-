@@ -608,7 +608,7 @@ section("reports", async () => {
   const nofill = await Fresh.act({ type: "report", ...ref });
   check("a new account with no fills can't report", nofill.json?.error === "Reporting opens once you've added a fact of your own. Add one first.", nofill.json);
   const r1 = await C.act({ type: "report", ...ref });
-  check("report says it is hidden for the reporter and goes to review", r1.json?.message === "Reported, so you won't see it now and an admin will review it." && r1.json?.cells?.[0]?.cell?.s === "reported", r1.json);
+  check("report says it is hidden for the reporter and goes to review", r1.json?.message === "You won't see it now. An admin will check it." && r1.json?.cells?.[0]?.cell?.s === "reported", r1.json);
   const again = await C.act({ type: "report", ...ref });
   check("reporting twice says 'You already reported this.'", again.json?.message === "You already reported this.", again.json);
   check("the reporter sees it under review", findCell(await C.view(), ref.entity, ref.id, ref.field)?.s === "reported");

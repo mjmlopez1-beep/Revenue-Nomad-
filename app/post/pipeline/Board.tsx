@@ -275,7 +275,7 @@ export function PipelineBoard() {
             <button type="button" className="mv-link" onClick={() => c.openPage("warm")}>
               Warm paths
             </button>
-            , where Merlin shows who can introduce you, and asking costs nothing.
+            , where Merlin shows who can introduce you. Asking is free.
           </p>
         )}
       </section>

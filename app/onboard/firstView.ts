@@ -259,7 +259,7 @@ export function widenLine(v: Pick<FirstView, "widened" | "first">, fn: string | 
 export function guessLine(v: Pick<FirstView, "f" | "guessed">, fn: string | null): string | null {
   if (!v.guessed || !v.f.hiredFn.length) return null;
   const nfn = namedFn(fn);
-  return `Not sure is fine, so this starts with ${andList(v.f.hiredFn)}, who often get hired before ${nfn ? `a fractional ${nfn} leader` : "you"}.`;
+  return `It starts with ${andList(v.f.hiredFn)}, who often get hired before ${nfn ? `a fractional ${nfn} leader` : "you"}.`;
 }
 
 /**

@@ -531,7 +531,7 @@ export async function performMessage(token: string | null, a: MessageAction, ori
           s.messageReports ??= [];
           if (s.messageReports.some((r) => r.messageId === m.id && r.by === me.id)) return { message: "You already reported this message.", convId: c.id };
           s.messageReports.push({ id: newId("mr"), conversationId: c.id, messageId: m.id, by: me.id, at: now, status: "open" });
-          return { message: "Reported, and an admin will read this one message and nothing else in the conversation.", convId: c.id };
+          return { message: "An admin will read this message and nothing else in the conversation.", convId: c.id };
         }
         case "message.read": {
           const c = mineConv(a.conversationId);
@@ -548,9 +548,9 @@ export async function performMessage(token: string | null, a: MessageAction, ori
           if (decision === "removed" && m) {
             m.removed = true;
             m.text = "";
-            return { message: "Removed, and both members now see that an admin took this message down." };
+            return { message: "Message removed. Both members can see an admin took it down." };
           }
-          return { message: "The message stays as it was." };
+          return { message: "The message stays up." };
         }
         default:
           throw new ActionError("That didn't go through. Refresh the page and try again.");

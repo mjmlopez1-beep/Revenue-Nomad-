@@ -174,7 +174,7 @@ try {
     const out = DM.dealMoves(list, NOW);
     check("2. at most 3, best first: a signature waiting on you, then an open today, then a stalled paper", out.length === 3 && out.map((x) => x.kind).join(",") === "countersign,opened,stalled", out);
     const opened = out.find((x) => x.kind === "opened")!;
-    check('2. "Your proposal to Driftwood was opened. Follow up today?" with a Follow up that opens the drafted follow-up', opened.title === "Your proposal to Driftwood was opened. Follow up today?" && opened.act === "followup" && opened.label === "Follow up" && opened.line === "Opened Dec 2, twice in all, not signed yet.", opened);
+    check('2. "Your proposal to Driftwood was opened. Follow up today?" with a Follow up that opens the drafted follow-up', opened.title === "Your proposal to Driftwood was opened. Follow up today?" && opened.act === "followup" && opened.label === "Follow up" && opened.line === "Opened Dec 2, twice so far.", opened);
     const all = DM.dealMoves(list, NOW, 9);
     check("2. only real events: a draft, a closed paper, a won deal, a deal with no paper and one sent yesterday give no move", !all.some((x) => ["f", "g", "e", "i", "h"].includes(x.id)) && all.length === 4, all.map((x) => [x.id, x.kind]));
     check("2. stalled N business days says how many, and never opened says so", all.find((x) => x.id === "d")?.title === "Your proposal to Quayside hasn't moved in 6 business days. Check in?" && all.find((x) => x.id === "b")?.title === "Your proposal to Larkspur hasn't been opened in 8 business days. Nudge them?", all.map((x) => x.title));

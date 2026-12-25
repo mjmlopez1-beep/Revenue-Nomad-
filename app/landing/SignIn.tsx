@@ -25,7 +25,7 @@ export const CODE_NEEDS_EMAIL = "Codes go in the box under your email. Type your
 /** The paste box's label and its toggle, with email on: the emailed link is what goes there. */
 export const PASTE_LABEL = "Paste the link from your email";
 /** The dialog's first line, before anything is sent: what comes by email, and what to type. */
-export const SIGN_IN_SUB = "Merlin emails you a 6-digit code, so there is no password.";
+export const SIGN_IN_SUB = "Merlin emails you a 6-digit code to sign in.";
 /** Said once the code was asked for. The same words for an address on Merlin and one that isn't (privacy). */
 export const CODE_SENT = "If that email is on Merlin, a 6-digit code is on its way. It works once, for 15 minutes. Check spam if it doesn't show up.";
 

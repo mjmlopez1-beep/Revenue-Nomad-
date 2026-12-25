@@ -276,7 +276,7 @@ export function HomePage(p: HomeProps) {
 
   // The greeting's line: today's moves, else what is new, in one sentence.
   const sub = (() => {
-    if (moveN > 0) return `${["", "One move", "Two moves", "Three moves"][Math.min(moveN, 3)]} for today, about ten minutes.`;
+    if (moveN > 0) return `${["", "One move", "Two moves", "Three moves"][Math.min(moveN, 3)]} for today. About ten minutes.`;
     const n = since && p.sinceAt ? since.radar : 0;
     if (n > 0 && sinceLow) return `${plural(n, "new company", "new companies")} in your ${FEATURE_NAME} ${sinceLow}.`;
     if (dayN > 0) return `${plural(dayN, "company", "companies")} in your ${FEATURE_NAME} today.`;

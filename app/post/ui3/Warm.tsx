@@ -614,7 +614,7 @@ function Ui3Warm1() {
 
 /** How long the drawing may take before the page says so (the route in words stays up). */
 export const MAP_SLOW_MS = 4000;
-export const MAP_SLOW_TEXT = "The map is taking a while, so here is your way in.";
+export const MAP_SLOW_TEXT = "The map is still loading. Your way in is below.";
 export const MAP_SLOW_NO_TEXT = "The map is taking a while.";
 
 /**

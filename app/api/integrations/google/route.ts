@@ -74,9 +74,9 @@ export const POST = guarded(async (req: NextRequest) => {
         if (limited(`google-sync:${key}`, 3, 60 * 60_000)) return fail("It's reading your calendar already. Give it a few minutes.", 429);
         return NextResponse.json({ view: await syncNow(token) }, { headers: noStore });
       case "disconnect":
-        return NextResponse.json({ view: await disconnectAll(token), message: "Google is disconnected, and everything Merlin kept about your network is deleted." }, { headers: noStore });
+        return NextResponse.json({ view: await disconnectAll(token), message: "Merlin deleted everything it kept from your Google account." }, { headers: noStore });
       case "drop-gmail":
-        return NextResponse.json({ view: await dropGmail(token), message: "Gmail is off, and what it found is deleted." }, { headers: noStore });
+        return NextResponse.json({ view: await dropGmail(token), message: "Merlin deleted what it found in your Gmail." }, { headers: noStore });
       case "forget-claude":
         return NextResponse.json({ view: await forgetClaude(token), message: "Deleted what Claude saved." }, { headers: noStore });
       case "seen-found":
@@ -86,7 +86,7 @@ export const POST = guarded(async (req: NextRequest) => {
       case "mark": {
         if (limited(`google-mark:${key}`, 120, 60 * 60_000)) return fail("That's a lot of changes at once. Give it a few minutes.", 429);
         const as = String(body.as ?? "");
-        const message = as === "undo" ? "Undone." : as === "rel" ? "Kept with your relationships." : "Set aside.";
+        const message = as === "undo" ? "Undone." : as === "rel" ? "Moved to your relationships." : "Set aside.";
         return NextResponse.json({ view: await markNetwork(token, body), message }, { headers: noStore });
       }
       default:

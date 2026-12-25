@@ -693,7 +693,7 @@ export function WayInPeople({ c, company }: { c: NetCompanyView; company: string
               Done
             </button>
           </div>
-          <SendPromise small off={<span className="nw-small">Merlin never sends for you, so you review and send it yourself.</span>} />
+          <SendPromise small off={<span className="nw-small">You review the note and send it yourself.</span>} />
         </div>
       )}
       <p className="nw-small">{c.people.every((x) => x.seat) ? `From your own contacts. ${onlyYou("this")}` : `Named for you free: you already know someone here. ${onlyYou("this")}`}</p>

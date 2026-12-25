@@ -119,7 +119,7 @@ export function useTargets() {
 export function watchWords(message: string | undefined, on: boolean): string {
   const m = /^(?:Following|Stopped following) (.+?)\.?$/.exec(message ?? "");
   const name = m?.[1] ?? "this company";
-  return on ? `Watching ${name}, and you hear when it moves.` : `Stopped watching ${name}.`;
+  return on ? `Merlin tells you when something changes at ${name}.` : `Stopped watching ${name}.`;
 }
 
 export function useCoActs() {

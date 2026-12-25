@@ -255,7 +255,7 @@ export async function connectGranola(token: string | null | undefined, rawKey: u
   });
   // A sign-in this key replaces: its tokens end at Granola too.
   if (was?.via === "oauth") void endAtGranola(was);
-  return { status: statusOf(s, w.m, nowMs), message: "Granola is connected, so you can pick a call when you start a proposal." };
+  return { status: statusOf(s, w.m, nowMs), message: "Granola is connected. You can pick a call when you start a proposal." };
 }
 
 /* ---------- Connect Granola: the sign-in ---------- */
@@ -379,9 +379,9 @@ export async function disconnectGranola(token: string | null | undefined, nowMs 
   const message =
     l?.via === "oauth"
       ? ended
-        ? "Granola is disconnected, and Merlin ended its access at Granola and deleted it here."
-        : "Granola is disconnected, and Merlin deleted its access. Granola may still list Merlin among your connected apps until you remove it there."
-      : `Granola is disconnected, and Merlin deleted your key. To turn it off in Granola too, revoke it under ${GRANOLA.where}.`;
+        ? "Merlin no longer has access to your Granola."
+        : "Merlin deleted its access to your Granola. Granola may still list Merlin among your connected apps until you remove it there."
+      : `Merlin deleted your Granola key. To turn it off in Granola too, revoke it under ${GRANOLA.where}.`;
   return { status: await statusNow(s, w.m, nowMs), message };
 }
 

@@ -190,7 +190,7 @@ export function QuoteAskSheet({ c, me, onClose }: { c: Study; me: { name: string
             Copy the note
           </button>
         </div>
-        <p className="m-small">Merlin never sends it, so you send it yourself.</p>
+        <p className="m-small">You send this yourself.</p>
       </div>
     </Drawer>
   );

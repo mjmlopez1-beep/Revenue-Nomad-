@@ -398,7 +398,7 @@ async function main() {
   const voiceFrom = rd.voice(null);
   check("the voice from the posts, by rules on the device: casual, contractions, exclamation marks sometimes, no phrase", !!voiceFrom && voiceFrom.formality === "casual" && voiceFrom.contractions === true && voiceFrom.exclamations === "sometimes" && voiceFrom.phrases.length === 0, voiceFrom);
   const im = await L.importExport(JORDAN, all);
-  check("the import says what came in, in counts", /Brought in 4 connections, 3 invited, warmth for 2,003 people, 4 roles to confirm as seats, 2 companies to follow, and only you see it\./.test(im.message), im.message);
+  check("the import says what came in, in counts", /Brought in 4 connections, 3 invited, warmth for 2,003 people, 4 roles to confirm as seats, 2 companies to follow\. Only you see this\./.test(im.message), im.message);
   const st = stateFile();
   check("the state holds no planted secret and no message, subject, title, attachment, note, description, post or given text", [...SECRETS, ...WORDS].every((x) => !st.includes(x)), [...SECRETS, ...WORDS].filter((x) => st.includes(x)));
   const s1 = await t.loadState();

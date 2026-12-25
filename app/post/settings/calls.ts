@@ -30,7 +30,7 @@ export async function runRemove(call: RemoveCall, apps: { id: string }[] = []): 
   switch (call.via) {
     case "google": {
       const r = await netAct(call.op);
-      return r.error ? { ok: false, error: r.error } : { ok: true, message: r.message ?? "Google is disconnected, and what it gave Merlin is deleted." };
+      return r.error ? { ok: false, error: r.error } : { ok: true, message: r.message ?? "Google is off. Merlin deleted what it had from there." };
     }
     case "paths": {
       const r = await pathsAct(call.op);
@@ -51,7 +51,7 @@ export async function runRemove(call: RemoveCall, apps: { id: string }[] = []): 
         const r = await send("/api/oauth/apps", { revoke: a.id });
         if (!r.ok) return r;
       }
-      return { ok: true, message: apps.length === 1 ? "Disconnected, and its access stopped." : "Disconnected, and their access stopped." };
+      return { ok: true, message: apps.length === 1 ? "That app can't use your Merlin account any more." : "Those apps can't use your Merlin account any more." };
     }
   }
 }

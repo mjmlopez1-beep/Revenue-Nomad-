@@ -862,7 +862,7 @@ export async function performGrow(token: string | null, raw: { type: string } & 
         return { message: `Merlin emailed ${first} your note.`, send: { inv: inv.id, to: inv.email!, mail, stop }, id: inv.id, ...(inv.typed ? { fix: true as const } : {}) };
       }
       const { mail, stop } = inviteMailOf(seed, s, me, inv, base, fav);
-      return { message: `Merlin emailed ${first} your invite, open for ${INVITE_OPEN_DAYS} days.`, send: { inv: inv.id, to: inv.email!, mail, stop }, id: inv.id };
+      return { message: `Merlin emailed ${first} your invite. It works for ${INVITE_OPEN_DAYS} days.`, send: { inv: inv.id, to: inv.email!, mail, stop }, id: inv.id };
     });
     if (out.send) {
       const ok = await deliver(out.send);

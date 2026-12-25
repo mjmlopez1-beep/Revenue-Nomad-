@@ -1412,7 +1412,7 @@ export function referEmail(o: { from: string; head: string; facts: string; line?
   const small = "A private page, no account needed.";
   const line = oneLine(o.line ?? "").slice(0, 140);
   const foot1 = `${first} asked Merlin to send you this. No reminder follows.`;
-  const foot2 = "Merlin, where fractionals send each other work, from Revenue Nomad.";
+  const foot2 = "Merlin, where fractionals send each other work. From Revenue Nomad.";
   const foot = footerNote();
   const text = [head, "", ...(line ? [line, ""] : []), ...(facts ? [facts, ""] : []), ...(why ? [`"${why}" ${first}`, ""] : []), `${SEE_LEAD}:`, link, "", small, "", "--", foot1, "Don't email me again:", stop, foot2, ...(foot ? [foot] : [])].join("\n");
   const body = mailAsk({ top: mailFace({ name: oneLine(o.from).slice(0, 60) }), head, line: line || facts || null, quote: why || null, href: link, button: SEE_LEAD, under: small, whole: leadLandingOn() });
@@ -1741,7 +1741,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         if (!l) throw new ActionError("That lead isn't there anymore.");
         if (l.joined) return { message: `${firstOf(l.name)} accepted it already.`, me: me.id };
         l.off ??= now;
-        return { message: "Turned off, and the link no longer opens.", me: me.id };
+        return { message: "The old link no longer opens.", me: me.id };
       }
       case "peer.linkAgain": {
         const l = (p.links ?? []).find((y) => y.id === String(a.id ?? "") && y.by === me.id);
@@ -1835,7 +1835,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         const mail = emailOk(them.id)
           ? { to: them.email, ...teamEmail({ first: firstOf(me.name), company: theirName, pair: pairWords, note, link: link(them.id, `/?p=peers&team=${t.id}`), settingsUrl: link(them.id, NOTIFICATIONS_PATH) }) }
           : undefined;
-        return { message: `Asked ${first} to team up, and you'll both see it in Peers and Messages.`, mail, convId: c.id, me: me.id };
+        return { message: `Asked ${first} to team up. The ask is in Peers and Messages.`, mail, convId: c.id, me: me.id };
       }
       case "peer.teamAnswer": {
         const t = p.teams.find((y) => y.id === String(a.id ?? "") && y.with === me.id);
@@ -1862,7 +1862,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
           if (had && (isOpen(had.stage) || had.stage === "quiet")) had.log.push({ at: now, text: `Teamed up with ${other}` });
           else openEntry(log, { id: newId("pl"), companyId: t.companyId, channel: "intro", to: {}, source: "peer", via: "message", nowMs, conversationId: t.conversationId }).entry.log.push({ at: now, text: `Teamed up with ${other}` });
         }
-        return { message: `You and ${first} are a team on this one, with your shared thread and note draft in Peers.`, me: me.id };
+        return { message: `You and ${first} are a team on this one. Your shared thread is in Peers.`, me: me.id };
       }
       case "peer.teamLeave": {
         const t = p.teams.find((y) => y.id === String(a.id ?? "") && (y.by === me.id || y.with === me.id));
@@ -1873,7 +1873,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         const c = (s.conversations ?? []).find((y) => y.id === t.conversationId);
         if (c && c.status === "open") Object.assign(c, { status: "closed", closedBy: me.id });
         const other = firstOf(x.idx.byId.get(t.by === me.id ? t.with : t.by)?.name ?? "They");
-        return { message: `You left the team, and ${other} keeps their own deal there.`, me: me.id };
+        return { message: `You left the team. ${other} keeps their deal there.`, me: me.id };
       }
       case "peer.teamDraft": {
         const t = p.teams.find((y) => y.id === String(a.id ?? "") && (y.by === me.id || y.with === me.id));
@@ -1882,7 +1882,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         const text = cleanText(a.text, DRAFT_MAX);
         if (!text) throw new ActionError("Write the note first.");
         t.draft = { text, by: me.id, at: now };
-        return { message: "Saved, and your teammate sees it too.", me: me.id };
+        return { message: "Your teammate can see your change.", me: me.id };
       }
       case "peer.circleJoin": {
         if (circleOfMember(p, me.id)) throw new ActionError("You're in a circle already. Leave it first to join another.");

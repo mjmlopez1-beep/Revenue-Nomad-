@@ -53,7 +53,7 @@ const CHOICE: Record<VerifyDone, { t: string; p: (named: boolean) => string }> =
     t: "This is me",
     p: (named) => `Claim the seat. It moves to Your seats, and the facts you add there earn credits.${named ? " If the name isn't yours as written, an admin checks first." : ""}`,
   },
-  right: { t: "I know this is right", p: () => "Two members confirming it makes it verified and earns no credit." },
+  right: { t: "I know this is right", p: () => "Two members confirming it verify the name. This earns no credit." },
   wrong: { t: "This is wrong", p: () => "The name comes off for everyone now, and whoever paid to see it gets the credit back." },
 };
 

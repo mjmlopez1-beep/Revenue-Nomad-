@@ -5365,7 +5365,7 @@ export const FREE_COMPANY_USED = "That was your free company today, so it cost n
 export const FRACTIONALS_FREE = "Fellow fractionals are free to see on Merlin, so nothing was spent.";
 /** The email finder (perform "findEmail"): people a member can look up a day, and its words. */
 export const FINDS_DAILY = 25;
-export const FOUND_EMAIL = "Found the email, and only you see it: it is never shared, sold or shown to anyone else on Merlin.";
+export const FOUND_EMAIL = "Only you see this email. It is never shared, sold or shown to anyone else on Merlin.";
 export const FIND_NONE_EMAIL = "Merlin has no email to find for this person.";
 export const FINDS_USED = `You've used the email finder ${FINDS_DAILY} times today. It finds more tomorrow.`;
 /** The trial: a request for more companies than today still opens (refused whole, nothing spent). */
@@ -11217,7 +11217,7 @@ export const UNDO_AFTER = "You've done more since that unlock, so it stays yours
 /** Said when a move names a company that isn't in the member's Crystal Ball. */
 export const MOVE_NOT_IN = `That company isn't in your ${FEATURE_NAME} any more, so it has no move. Refresh Home for today's.`;
 /** A fact an admin took off the table (review, or adminRemove): what happened to the credits. */
-const REMOVED = "Removed, and anyone who unlocked it got their credit back. It can be added again.";
+const REMOVED = "Anyone who unlocked it got their credit back. It can be added again.";
 
 /* What a seat can't say at once (see seatCheck in perform). */
 const OPEN_NO_DATES = "This role is still open, so it has no start or end yet.";
@@ -11235,11 +11235,11 @@ const endBeforeListed = (firstSeen: string) =>
 const monthBefore = (a: string, b: string) => (a.length === 4 || b.length === 4 ? a.slice(0, 4) < b.slice(0, 4) : a < b);
 
 /** A member's own seat where another member holds an active seat in the same function: it waits for that member to confirm it. */
-export const HELD_BY_OTHER = "Someone else holds this seat, and Merlin will ask them to confirm.";
+export const HELD_BY_OTHER = "Someone else holds this seat. Merlin will ask them to confirm.";
 /** Why a seat's credits wait (pendingSeats): said after "+4 when confirmed". */
 export const PENDING_WHY = "A seat at a company new to Merlin earns once another member confirms a fact on it, or an admin checks it.";
 /** A seat at a locked company picked from suggestions (pendingSeats.blind): the company stays locked until the seat is confirmed. */
-export const BLIND_PENDING = "Your seat is saved, and the company opens for you once another member confirms it, or an admin checks it.";
+export const BLIND_PENDING = "Your seat is saved. The company opens for you once another member confirms it, or an admin checks it.";
 /** The same wait for a seat named in set-up at a company already on file. */
 export const SETUP_PENDING_WHY = "A seat from your set-up earns once another member confirms a fact on it, or an admin checks it.";
 /** An Add that found everything it sent already on file. */
@@ -11269,7 +11269,7 @@ export const COMPANY_FIRST = "Unlock the company first.";
 /** A person's email or phone at a company still locked to the member (owner decision, Dec 16, 2026): never part of a company unlock, and only after it. */
 export const CONTACT_COMPANY_FIRST = "Unlock this company first to get emails and phones.";
 /** Said after a company unlock on Free: what it opened, and what it never does. */
-export const COMPANY_OPENS_ALL = `Everything on it is open now, with emails and phones ${CONTACT_SAY} each.`;
+export const COMPANY_OPENS_ALL = `You can see everything on it now. Emails and phones are ${CONTACT_SAY} each.`;
 /** Adding a fact by clicking into a locked company would open it for nothing (typing its name in Add still works). */
 export const COMPANY_LOCKED_ADD = `This company is locked. Unlock it for ${COMPANY_PRICE_SAY}, then add what you know.`;
 /** Add with a name people try a form with, or copy from an example ("Acme", "Test", "Your client"): see isPlaceholderCompany. */
@@ -12105,7 +12105,7 @@ export async function perform(
           if (a.entity === "engagement" && f.key === "role" && !hadFunction && valueOf(node, s, "function")) cells.push(changed(a.entity, node, "function"));
           for (const c of alsoChanged) cells.push(changed(c.entity, c.node, c.field));
           return {
-            message: `${claimed ? "Claimed, and it's on Your seats." : `${wasMine ? "Updated" : "Added"} ${say(a.entity, f.key)}.`}${credits(earned)}${capNote()}${claimNote()}`,
+            message: `${claimed ? "The seat is yours." : `${wasMine ? "Updated" : "Added"} ${say(a.entity, f.key)}.`}${credits(earned)}${capNote()}${claimNote()}`,
             id: outId(a.entity, node.id),
             capped,
             cells,
@@ -12170,7 +12170,7 @@ export async function perform(
             else if (eng) for (const f of SEAT_BUNDLE.includes(field) ? SEAT_BUNDLE : [field]) cells.push(changed("engagement", eng, f));
             else if (person) for (const f of PERSON_BUNDLE.includes(field) ? PERSON_BUNDLE : [field]) cells.push(changed("contact", person, f));
           }
-          return { message: back ? `Undone, and your ${back === 1 ? "credit is" : `${back} credits are`} back, and it's locked again.` : "Undone, and it's locked again.", cells };
+          return { message: back ? `Your ${back === 1 ? "credit is" : `${back} credits are`} back, and this is locked again.` : "This is locked again.", cells };
         }
         case "unlock":
         case "unlockMany": {
@@ -13074,7 +13074,7 @@ export async function perform(
           if (a.answer !== "yes") {
             p.icpSuggestOff = [...new Set([...(p.icpSuggestOff ?? []), id])].slice(-60);
             s.profiles[me.id] = p;
-            return { message: "Left as it was, and nothing filters by it." };
+            return { message: "Nothing changed." };
           }
           const had: Icp = p.icp ? { ...p.icp } : { industries: [], employees: [], revenue: [], countries: [] };
           const next: Icp = { ...had };
@@ -13083,7 +13083,7 @@ export async function perform(
           p.icpAt = new Date().toISOString();
           p.icpSource = { how: "client", companyId: id, kind: sug.kind };
           s.profiles[me.id] = p;
-          return { message: "Saved as your ideal client, and lists filtered by it change now." };
+          return { message: "Your lists now follow this ideal client." };
         }
         case "profile": {
           const p = { ...(s.profiles[me.id] ?? {}) };
@@ -13238,10 +13238,10 @@ export async function perform(
           s.reportLog.push({ memberId: me.id, ref: k, at: now });
           return {
             message: listed
-              ? "Reported, so you won't see it now and an admin will review it. Others still see it while the posting is listed."
+              ? "You won't see it now. An admin will check it. Others still see it while the posting is listed."
               : own || opts.authorWrong
-                ? "Reported, so members won't see it until an admin reviews it."
-                : "Reported, so you won't see it now and an admin will review it.",
+                ? "Members can't see it until an admin checks it."
+                : "You won't see it now. An admin will check it.",
             cells: [changed(a.entity, node, f.key)],
           };
         }
@@ -13299,7 +13299,7 @@ export async function perform(
           // Two members confirming a name from public profiles verify it. Confirming earns nothing (it came from our research, not a member).
           if (pubName && !wasVerified)
             return {
-              message: `${nameVerified(s, node.id) ? "Two members have confirmed the seat holder now, so it's verified." : "Confirmed the seat holder, and one more member makes it verified."} ${CONFIRM_SYSTEM_SAY}`,
+              message: `${nameVerified(s, node.id) ? "Two members have confirmed this name, so it's verified." : "You confirmed the name. One more member makes it verified."} ${CONFIRM_SYSTEM_SAY}`,
               cells: [changed(a.entity, node, f.key)],
             };
           // The real count: members who confirmed it. Our own records and the scan are not confirmations.
@@ -13310,7 +13310,7 @@ export async function perform(
             grant(s, cur.by, 1, "confirm", k, now);
           // Confirming a fact from Merlin's own records or research earns nothing: said plainly, never a silent 0.
           const tail = pays ? `${credits(paidNow)}${verifiedNow ? " It counts as verified now." : ""}${capNote()}` : isSystem(cur.by) ? ` ${CONFIRM_SYSTEM_SAY}` : " It's already verified, so confirming earns nothing until it opens again.";
-          return { message: `Confirmed ${say(a.entity, f.key)}, which makes ${n} confirmation${n > 1 ? "s" : ""}.${tail}`, cells: [changed(a.entity, node, f.key)] };
+          return { message: `Confirmed ${say(a.entity, f.key)}. ${n} ${n > 1 ? "members have" : "member has"} confirmed it.${tail}`, cells: [changed(a.entity, node, f.key)] };
         }
         case "proveContact": {
           // Blind confirm (owner rule, Dec 16, 2026): the member types a person's email or phone they can't see yet.
@@ -13391,7 +13391,7 @@ export async function perform(
             s.values[k] = { value: value!, by: me.id, at: now, status: "live", ...(f.key === "hq" ? { geo: normalizeHq(value!) } : {}) };
             delete s.verifications[k];
             if (s.confirms) delete s.confirms[k];
-            return { message: `Fixed ${say(a.entity, f.key)}, and it reads ${value} for everyone now.`, cells: [changed(a.entity, node, f.key)] };
+            return { message: `${capital(say(a.entity, f.key))} reads ${value} for everyone now.`, cells: [changed(a.entity, node, f.key)] };
           }
           if (a.type === "fix") {
             if (cur.by === me.id) throw new ActionError("You added this one. Edit it instead.");
@@ -13402,13 +13402,13 @@ export async function perform(
               if (!open) throw new ActionError(`That's what it says already. If it's right, tap This is right.`);
               // Their own fix put back to the fact as it is: the fix is taken back (it still counts toward today's fixes).
               delete fixes[k];
-              return { message: `Your fix is taken back, and ${say(a.entity, f.key)} reads ${cur.value} again.`, cells: [changed(a.entity, node, f.key)] };
+              return { message: `${capital(say(a.entity, f.key))} reads ${cur.value} again.`, cells: [changed(a.entity, node, f.key)] };
             }
             if (open) {
               if (open.value === value) return { message: "That's your fix already.", cells: [changed(a.entity, node, f.key)] };
               open.value = value!;
               open.at = now;
-              return { message: `Changed your fix to ${value}. Everyone else sees it once one more member agrees.`, cells: [changed(a.entity, node, f.key)] };
+              return { message: `You see ${value} now. Everyone else will once one more member agrees.`, cells: [changed(a.entity, node, f.key)] };
             }
             // The quiet limit: FIX_DAILY_MAX new fixes a UTC day, said at the moment it applies.
             const today = now.slice(0, 10);
@@ -13417,7 +13417,7 @@ export async function perform(
             s.fixLog.push({ memberId: me.id, ref: k, at: now });
             fixes[k] = { value: value!, by: me.id, at: now, was: cur.value, wasAt: cur.at, status: "open" };
             return {
-              message: `Fixed ${say(a.entity, f.key)} to ${value}. Everyone else sees it once one more member agrees, and you earn 1 credit then.`,
+              message: `You see ${value} now. Everyone else sees it once one more member agrees, and you earn 1 credit then.`,
               cells: [changed(a.entity, node, f.key)],
             };
           }
@@ -13504,7 +13504,7 @@ export async function perform(
             s.values[k] = { ...cur, status: "live", ...(kept.length ? { kept } : {}) };
             delete s.values[k].reporters;
             delete s.values[k].reportedBy;
-            return { message: "Kept, and it shows for everyone again." };
+            return { message: "Everyone can see it again." };
           }
           // Wrong data: the field reopens, the filler loses what it earned, unlockers get theirs back.
           removeFact(k, cur);
@@ -13650,7 +13650,7 @@ export async function perform(
             if (a.op === "forgetDismiss") {
               r.status = "dismissed";
               forgetTyped();
-              return { message: "Left as it was, so nothing came off." };
+              return { message: "Nothing changed." };
             }
             const n = nameOffIn(s, seed, r.name, r.company, now);
             r.status = "removed";
@@ -13677,7 +13677,7 @@ export async function perform(
               c.decidedAt = now;
               // They share the name and are someone else: never asked about it again.
               if (c.same) notMineOf();
-              return { message: "Declined, so the name on the seat stays as it was." };
+              return { message: "The name on the seat stays as it was." };
             }
             const cur = s.values[k];
             if (cur && cur.status === "live" && cur.memberId) throw new ActionError("A member already claimed this seat. Undo their claim first.");
@@ -13729,14 +13729,14 @@ export async function perform(
             for (const c of s.conversations ?? [])
               if (c.kind === "invite" && c.b === who.id && c.about.engagementId === e.id) (c.forSeat = c.about), (c.about = { companyId: "", engagementId: "" });
             personIdxs.delete(g);
-            return { message: `Undone, and the seat reads as it did before ${firstName(who.name)} claimed it.`, cells: ENG_KEYS.map((f) => changed("engagement", e, f)) };
+            return { message: `The seat is back to how it was before ${firstName(who.name)} claimed it.`, cells: ENG_KEYS.map((f) => changed("engagement", e, f)) };
           }
           const onFile = publicName(e, s)?.value ?? seedPublicName(seed, s, e.id);
           if (!onFile) throw new ActionError("There's no name from public profiles on this seat any more.");
           if (a.op === "verify") {
             names.verified[e.id] = now;
             settle("declined");
-            return { message: "Verified, so the name stays on the seat.", cells: [changed("engagement", e, "operator")] };
+            return { message: "The name stays on the seat.", cells: [changed("engagement", e, "operator")] };
           }
           const back = takeNameOff(s, e.id, "admin", now);
           return { message: `Removed the name.${back ? " Anyone who paid to see it got the credit back." : ""}`, cells: ENG_KEYS.map((f) => changed("engagement", e, f)) };
@@ -13804,7 +13804,7 @@ export async function perform(
           // A new account's rate can't help a group reach its floor (see benchTrust), so say when it starts to.
           // A rate from an account that does not count yet is in no figure (see benchPoints), so say when it will be.
           const young = trusted(me.id) ? "" : " Your rate counts in the benchmarks once two members confirm a fact you added.";
-          return { message: `Added to the benchmarks, and never shown with your name or the seat.${credits(earned)}${capNote()}${young}`, id, capped };
+          return { message: `Your rate is in the benchmarks, without your name or the seat.${credits(earned)}${capNote()}${young}`, id, capped };
         }
         case "benchRateRemove": {
           const i = s.benchRates.findIndex((b) => b.id === String(a.id) && b.by === me.id);
@@ -13938,7 +13938,7 @@ export async function perform(
               else names.claims.push({ memberId: me.id, engagementId: e.id, at: now, status: "pending", same: true, blind: true });
             }
             if (s.seatAsk?.[me.id]) delete s.seatAsk[me.id].code;
-            return { message: "Your seats are being checked, and show here once that is done." };
+            return { message: "Merlin is checking your seats. They'll show here when it's done." };
           }
           // Returned, never thrown: a wrong try is counted, so it has to be saved.
           const row = ((s.seatAsk ??= {})[me.id] ??= {});
@@ -14082,7 +14082,7 @@ export async function perform(
             const earned = taken ? ` The ${taken === 1 ? "credit" : `${taken} credits`} it earned came off your balance.` : "";
             const back = facts ? ` What you added to it came off too.${earned}` : earned;
             return {
-              message: removedSeat ? `Removed that seat.${back}` : `That seat is no longer linked to you, and your name is off it.${back}${reopened ? " The role is open again." : ""}`,
+              message: removedSeat ? `Removed that seat.${back}` : `Your name is off that seat.${back}${reopened ? " The role is open again." : ""}`,
               id: pubId(e.id),
               ...(removedSeat ? {} : { cells: ENG_KEYS.map((f) => changed("engagement", e, f)) }),
             };
@@ -14109,7 +14109,7 @@ export async function perform(
           }
           return {
             message: fromRecords
-              ? `Your name is off that seat, and Merlin will check its records.${reopened ? " The role is open again." : ""}`
+              ? `Your name is off that seat. Merlin will check its records.${reopened ? " The role is open again." : ""}`
               : `That seat is no longer linked to you.${hide ? " Members won't see the name on that seat until an admin reviews it." : ""}${reopened ? " The role is open again." : ""}`,
             id: pubId(e.id),
             cells: [...ENG_GATED, "status"].map((f) => changed("engagement", e, f)),
@@ -14190,7 +14190,7 @@ export async function perform(
             if (a.digest) delete p.digestOff;
             else p.digestOff = true;
             s.profiles[me.id] = p;
-            return { message: a.digest ? "The weekly email is on, and goes out when new roles open." : "The weekly email is off." };
+            return { message: a.digest ? "You'll get the weekly email when new roles open." : "You won't get the weekly email any more." };
           }
           if (typeof a.peerEmail === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };
@@ -14202,7 +14202,7 @@ export async function perform(
           if (typeof a.names === "boolean") {
             const proven = seed.members.some((m) => m.id === me.id) || !!s.members.find((m) => m.id === me.id)?.proven;
             if (!answerNames(s, me.id, a.names, proven, Date.now())) throw new ActionError("Connect Google first, then answer.");
-            return { message: a.names ? "Saved, and Merlin's emails to you can name people you know." : "Saved, and Merlin's scheduled emails leave your Google account out." };
+            return { message: a.names ? "Merlin's emails to you can name people you know." : "Merlin's scheduled emails will leave your Google account out." };
           }
           if (typeof a.podNames === "boolean") {
             if (!setNames(s, me.id, a.podNames, Date.now())) throw new ActionError("Names can't show in pods yet.");
@@ -14230,7 +14230,7 @@ export async function perform(
             if (a.inviteMonthly) delete p.inviteMonthlyOff;
             else p.inviteMonthlyOff = true;
             s.profiles[me.id] = p;
-            return { message: a.inviteMonthly ? "This email is on, once a month, when fractionals you know aren't on Merlin." : "Fractionals to invite is off." };
+            return { message: a.inviteMonthly ? "You'll get this email once a month, when fractionals you know aren't on Merlin." : "You won't get this email any more." };
           }
           if (typeof a.messageEmail === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };
@@ -14263,7 +14263,7 @@ export async function perform(
             if (p.radarEmail === "daily") delete p.radarEmail;
             s.profiles[me.id] = p;
             if (typeof a.radarSlack === "boolean")
-              return { message: a.radarSlack ? `${YOUR_FEATURE} posts to Slack again.` : `${YOUR_FEATURE} won't post to Slack, and the email is set apart.` };
+              return { message: a.radarSlack ? `${YOUR_FEATURE} posts to Slack again.` : `${YOUR_FEATURE} won't post to Slack. The email is set separately.` };
             return {
               message:
                 choice === "off"
@@ -14336,7 +14336,7 @@ export async function perform(
                   s.repSync = { tried };
                 }
               }
-              message = op ? "Saved, and Merlin reads your Reputation Index within a day." : "Your Revenue Nomad profile link is off your profile.";
+              message = op ? "Merlin will read your Reputation Index within a day." : "Your Revenue Nomad profile link is off your profile.";
             }
             s.profiles[me.id] = p;
             return { message };
@@ -14371,7 +14371,7 @@ export async function perform(
             }
             s.profiles[me.id] = p;
             const listed = p.fractionals === true && !p.nameHidden;
-            return { message: listed ? "Saved, and members see it on your card." : "Saved, and it shows on your card once you are in the Fractionals directory." };
+            return { message: listed ? "Members can see it on your card." : "Members will see it on your card once you are in the Fractionals directory." };
           }
           // "Sent with Merlin" on what they send clients (lib/sentWith.ts): Close members can turn it off.
           if (typeof a.sentWith === "boolean") {
@@ -14380,7 +14380,7 @@ export async function perform(
             if (a.sentWith) delete p.sentWithOff;
             else p.sentWithOff = true;
             s.profiles[me.id] = p;
-            return { message: a.sentWith ? "Sent with Merlin is on, at the foot of what you send clients." : "Sent with Merlin is off. What you send clients no longer shows it." };
+            return { message: a.sentWith ? "What you send clients now says Sent with Merlin at the foot." : "Sent with Merlin is off. What you send clients no longer shows it." };
           }
           // "Open to leads" on their card: off, nobody can pass them a company.
           if (typeof a.leads === "boolean") {
@@ -14388,7 +14388,7 @@ export async function perform(
             if (a.leads) delete p.leadsOff;
             else p.leadsOff = true;
             s.profiles[me.id] = p;
-            return { message: a.leads ? "You're open to leads, so a fractional can refer you a company." : "Leads are off, so nobody can refer you a company until you turn them on again." };
+            return { message: a.leads ? "Fractionals can refer you a company now." : "Nobody can refer you a company until you turn this back on." };
           }
           // "Show me in the Fractionals directory" (Referral partners' switch, `partners`, is the same one now).
           const show = typeof a.fractionals === "boolean" ? a.fractionals : typeof a.partners === "boolean" ? a.partners : null;
@@ -14477,7 +14477,7 @@ export async function perform(
               return { message: `Logged that you asked ${to.name ? firstName(to.name) : "them"}${entry.stage === "sent" && entry.due ? `, and Merlin reminds you on ${shortDay(entry.due)}` : ""}.` };
             }
             openEntry(pl, { id: plId(), companyId: co.id, channel, to, source: "move", via: "note", nowMs });
-            return { message: "In your pipeline, where Merlin nudges you to follow up in 3 business days." };
+            return { message: "Merlin will remind you to follow up in 3 business days." };
           }
           // Undo of a send just made: the entry it opened goes too, while nothing else happened to it.
           if (op === "undo") {
@@ -14512,7 +14512,7 @@ export async function perform(
             if (e instanceof NoteProblem) throw new ActionError(e.message);
             throw e;
           }
-          return { message: op === "add" ? "Note saved, and only you see it." : op === "edit" ? "Note changed." : "Note removed.", notes: notesOf(s.companyNotes, me.id, co.id) };
+          return { message: op === "add" ? "Only you see this note." : op === "edit" ? "Note changed." : "Note removed.", notes: notesOf(s.companyNotes, me.id, co.id) };
         }
         case "personDraft": {
           // The one drafted note to a person (lib/personDrafts.ts): the member's own words for it, kept for every page that drafts to them. Never sent.
@@ -14530,7 +14530,7 @@ export async function perform(
           const all = (s.voice ??= {});
           if (a.remove) {
             delete all[me.id];
-            return { message: "Your writing voice is removed, and notes go back to the plain template." };
+            return { message: "Your notes go back to the plain template." };
           }
           let style;
           try {
@@ -19812,7 +19812,7 @@ export async function shareCompany(memberToken: string | null, companyPub: unkno
     if (had) return { token: had[0], path: `/s/${had[0]}?ref=${ref}` };
     const today = new Date(now).toISOString().slice(0, 10);
     if (Object.values(shares).filter((x) => x.by === me.id && x.at.slice(0, 10) === today).length >= SHARE_DAILY)
-      throw new ActionError(`You've shared ${SHARE_DAILY} companies today, and you can share more tomorrow.`);
+      throw new ActionError(`You've shared ${SHARE_DAILY} companies today. You can share more tomorrow.`);
     let token = randomBytes(16).toString("base64url");
     while (shares[token]) token = randomBytes(16).toString("base64url");
     shares[token] = { by: me.id, companyId, at: new Date(now).toISOString() };

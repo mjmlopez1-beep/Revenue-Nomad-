@@ -391,7 +391,7 @@ function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, li
       const ended = current ? "" : " Add the month it ended on Your seats.";
       out.push({
         ...base, key: `a:${k}`, kind: "add", seatId: null, mayWait: held,
-        note: held ? HELD_BY_OTHER_WORDS : c ? `On Merlin, and your past seat is added.${ended}` : `New to Merlin, so the company and your past seat are added.${ended}`,
+        note: held ? HELD_BY_OTHER_WORDS : c ? `Your past seat is added.${ended}` : `Merlin added this company and your past seat.${ended}`,
       });
     }
   }
@@ -435,7 +435,7 @@ const midName = (n: string) => n.replace(/^(An?) /, (m) => m.toLowerCase());
 const fromWords = (from: string[]) => `From ${from.slice(0, 2).map(midName).join(", ")}${from.length > 2 ? ` and ${from.length - 2} more` : ""}`;
 
 /** Beside a claimed seat an admin checks first. */
-export const CHECKING_NOTE = "Once an admin checks the name, the seat is yours.";
+export const CHECKING_NOTE = "The seat is yours once an admin checks the name.";
 /** What a claimed seat's function is (Me.claimed): its title's, else the one on file. Null with none. */
 export const claimedFn = (me: Pick<Me, "claimed">): string | null =>
   fnFromTitles((me.claimed ?? []).map((x) => x.role ?? "")) ?? (me.claimed ?? []).map((x) => x.fn).find((f): f is string => !!f && f !== "Other" && FUNCTIONS.includes(f)) ?? null;
@@ -646,7 +646,7 @@ export const shownTitle = (pr: { title: string; fn: string | null }): string => 
 /* ---------- the three questions, when nothing is on file ---------- */
 
 /** A client where another member holds an active seat in the same function (lib/table.ts HELD_BY_OTHER says the same). */
-export const HELD_BY_OTHER_WORDS = "Someone else holds this seat, and Merlin will ask them to confirm.";
+export const HELD_BY_OTHER_WORDS = "Someone else holds this seat. Merlin will ask them to confirm.";
 
 /** The quick path asks for one to three past clients, by name or website. */
 export const QUICK_CLIENTS = 3;

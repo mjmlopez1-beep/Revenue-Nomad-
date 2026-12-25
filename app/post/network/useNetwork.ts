@@ -105,9 +105,9 @@ export const GOOGLE_PENDING =
   "Google is still checking Merlin, so it may turn your account away for now. Your LinkedIn connections file or a contacts CSV works without it.";
 
 export const NOTICE_WORDS: Record<GoogleNotice, string> = {
-  connected: "Google is connected, and Merlin takes a minute or two to map who you know.",
-  gmail: "Gmail is added, and Merlin is reading who you email with, headers only.",
-  denied: "Nothing was connected, because you picked Cancel at Google. Connect whenever you like.",
+  connected: "Merlin is finding who you know. It takes a minute or two.",
+  gmail: "Merlin is reading who you email with. It never reads what you wrote.",
+  denied: "You cancelled in Google, so nothing was connected. Connect whenever you like.",
   blocked: GOOGLE_BLOCKED,
   scopes: "Nothing was connected. Merlin needs Calendar or Contacts ticked on Google's page to find who you know.",
   failed: "Merlin couldn't connect Google, so nothing was saved. Try again in a moment.",

@@ -145,7 +145,7 @@ export function ShareRate({ refresh, inline, onDone, idp: idpGiven, revenue: rev
       return setErr(r.error);
     }
     setRate("");
-    toast(r.message || "Added to the benchmarks, and never shown with your name or the seat.");
+    toast(r.message || "Your rate is in the benchmarks, without your name or the seat.");
     await refresh();
     setBusy(false);
     onDone?.();

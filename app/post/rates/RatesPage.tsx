@@ -903,7 +903,7 @@ function RatesPageFull() {
           <button type="button" onClick={toAdd}>
             <span>
               <strong>Add a rate you know</strong>
-              <span>Private, and it places you on the chart.</span>
+              <span>See where you sit on the chart. Only you see your rate.</span>
             </span>
             <span className="rt-pill rt-pill-earn">Earn 1 credit</span>
           </button>
@@ -979,7 +979,7 @@ function RatesPageFull() {
             maxLength={200}
             onChange={(e) => (e.target.setCustomValidity(""), setQ(e.target.value))}
             aria-label="Ask Merlin what to charge"
-            placeholder="Ask Merlin with the client and the hours"
+            placeholder="Type a client and the hours"
           />
           <button type="submit" className="btn btn-pine">
             Ask

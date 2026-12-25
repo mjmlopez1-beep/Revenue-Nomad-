@@ -206,7 +206,7 @@ export function Ui3Workflows() {
     const Legacy = pageDef("alerts")?.component;
     return (
       <WorkMain group="Work" title="Workflows" cls="w3-wf">
-        <Band title="Workflows" sub="Tell Merlin what to watch and what to do, and nothing goes out without you." />
+        <Band title="Workflows" sub="Tell Merlin what to watch and what to do. You approve anything it sends." />
         <div className="w3-host">{Legacy ? <Legacy /> : null}</div>
       </WorkMain>
     );
@@ -217,7 +217,7 @@ export function Ui3Workflows() {
     <WorkMain group="Work" title={tab === "editor" && cur ? cur.name : "Workflows"} crumbs={tab === "editor" && cur ? [{ label: "Workflows", go: () => setTab("mine") }] : []} cls="w3-wf">
       {/* Every screen has its title (UX-21): the list's, or the name of the workflow open in the editor. */}
       {tab !== "editor" ? (
-        <Band title="Workflows" sub="Tell Merlin what to watch and what to do, and nothing goes out without you." />
+        <Band title="Workflows" sub="Tell Merlin what to watch and what to do. You approve anything it sends." />
       ) : (
         <Band title={cur?.name ?? "Workflow"} />
       )}
@@ -502,7 +502,7 @@ function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: stri
     const had = madeFrom(list.workflows, t.t);
     if (had) {
       setPrev(null);
-      toast(`You have ${t.t} already, and it's open.`);
+      toast(`You already had ${t.t}. Here it is.`);
       return onMade(had.id);
     }
     setBusy(t.k);
@@ -510,7 +510,7 @@ function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: stri
     setBusy(null);
     if (r.error) return toast(r.error, true);
     setPrev(null);
-    toast(`${t.t} is ready, and off until you make it live.`);
+    toast(`${t.t} is ready. Make it live to start it.`);
     onMade(r.id);
   };
   /** Turn it on: made (or the one made before), live and on in one tap; then a sample through it. */
@@ -550,7 +550,7 @@ function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: stri
     const r = await wf<{ id: string; message: string }>("POST", "", { op: "save", name: p.t, mode: "advanced", cap: null, warn: null, version: p.version() });
     setBusy(null);
     if (r.error) return toast(r.error, true);
-    toast(`${p.t} is ready, and off until you make it live.`);
+    toast(`${p.t} is ready. Make it live to start it.`);
     onMade(r.id);
   };
   const liveN = list.workflows.filter((x) => x.on && x.live).length;
@@ -567,7 +567,7 @@ function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: stri
           <h2 id="wf3-start-h" className="w-h4">
             Start free
           </h2>
-          <p className="w-help">{list.plan.paid ? "Merlin tells you, reminds you or sends you a list, and nothing goes to anyone else." : `On every plan. Free includes 1 live workflow${liveN ? ", and you have 1 on now" : ""}. Turn one on in a tap.`}</p>
+          <p className="w-help">{list.plan.paid ? "Merlin tells you, reminds you or sends you a list. Nobody else gets anything." : `On every plan. Free includes 1 live workflow${liveN ? ", and you have 1 on now" : ""}. Turn one on in a tap.`}</p>
           <div className="wf-tgrid">
             {startShown.map((st) => {
               const had = madeFrom(list.workflows, st.t);
@@ -904,7 +904,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
     if (r.error) return toast(r.error, true);
     // Live for the first time: on too, or Free's live limit said now, with the way through.
     if (!w.on && !w.live && !(await onOff.turn(id, true, { quiet: true }))) return void (await get(), reload());
-    toast(!running ? "Saved as ready, to run once Merlin starts running workflows." : w.live ? "Published, and new runs use these changes." : "Live, and Merlin starts watching now.");
+    toast(!running ? "It will run once Merlin starts running workflows." : w.live ? "New runs will use your changes." : "Your workflow is live.");
     await get();
     void reload();
   };
@@ -1625,9 +1625,9 @@ const NOTE_SAY = (n: RunNote): string | null =>
   n.status === "sent" || n.status === "replied"
     ? `Sent from your Gmail to ${n.to}${n.sentAt ? `, ${timeWords(n.sentAt)}` : ""}.`
     : n.status === "queued" || n.status === "sending"
-      ? `Approved, and it goes to ${n.to} from your Gmail in a moment.`
+      ? `Your note goes to ${n.to} in a moment.`
       : n.status === "grant"
-        ? "Approved, and it goes once Google has your permission to send."
+        ? "Your note goes once you let Merlin send from your Gmail."
         : n.status === "held" || n.status === "failed" || n.status === "unsure"
           ? n.note || "It didn't go out."
           : null;
@@ -1768,7 +1768,7 @@ function ApproveNote({ runId, note, gmail, onDone }: { runId: string; note: RunN
     }
     // Google's permission to send, asked once: there and back to this page, and the note goes.
     if (yes && r.grant) return void (window.location.href = `${r.grant}&back=${encodeURIComponent("/?p=alerts")}`);
-    toast(yes && !myself ? "Approved, and it goes from your Gmail in 30 seconds." : r.message);
+    toast(yes && !myself ? "Your note goes from your Gmail in 30 seconds." : r.message);
     await onDone();
     setBusy(false);
   };

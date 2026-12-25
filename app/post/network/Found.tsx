@@ -267,7 +267,7 @@ export function Found({
       <ul className="nf-next" aria-label="What happens from here">
         {aside > 0 && <li>{plural(aside, "company", "companies")} set aside as selling to you, recruiting or investing, each with why. Undo on Your network</li>}
         <li>Nothing goes on Merlin unless you add it. 0 meeting titles, notes or emails read</li>
-        <li>Read again once a day, still read-only</li>
+        <li>Read once a day</li>
       </ul>
     </div>
   );

@@ -25,7 +25,7 @@ export function acceptWords(inviter: string): string {
   const first = oneLine(String(inviter ?? "")).split(" ")[0];
   return first ? `Accept ${first}'s invite` : "Accept the invite";
 }
-export const FROM = "Merlin, where fractionals send each other work, from Revenue Nomad.";
+export const FROM = "Merlin, where fractionals send each other work. From Revenue Nomad.";
 
 function foot(lines: string[], stopUrl?: string, settingsUrl?: string, stopWords = "Don't email me again") {
   const note = footerNote();

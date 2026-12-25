@@ -14,4 +14,4 @@ export const LOCKED_LINE = "Pro opens every company, no credits.";
 export const LOCKED_PRO = "Open every company with Pro";
 /** The confirm queue: its title, and the cap said at the moment it applies. */
 export const CONFIRM_TITLE = "Confirm what you know";
-export const capWords = (cap: number) => `You've earned ${cap} credits today, and you can earn more tomorrow.`;
+export const capWords = (cap: number) => `You've earned ${cap} credits today. You can earn more tomorrow.`;

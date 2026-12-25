@@ -217,7 +217,7 @@ async function leaving() {
   const React = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
   const LA = await import("../app/post/LeavingAsk");
-  const ask = renderToStaticMarkup(React.createElement(LA.LeavingAsk, { picked: "price", onPick: () => {}, line: "Optional, and your plan is cancelled either way." }));
+  const ask = renderToStaticMarkup(React.createElement(LA.LeavingAsk, { picked: "price", onPick: () => {}, line: "You can skip this. Your plan is cancelled either way." }));
   check("the question: five buttons, the one picked pressed, and it says it is optional", (ask.match(/<button/g) ?? []).length === 5 && ask.includes('aria-pressed="true" data-reason="price"') && ask.includes("Optional."), ask);
   const css = src("app/post/leaving.css");
   check("big tap targets: at least 52px tall, 16px words", /\.lv-opt \{[^}]*min-height: 52px[^}]*font-size: 16px/.test(css));

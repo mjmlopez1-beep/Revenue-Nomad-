@@ -175,7 +175,7 @@ export function alertFor(items: AlertItem[], base: string): Alert | null {
     if (ms.length === 1 && !joins.length) {
       const m = ms[0];
       if (m.about === "invite")
-        return { kind, count: 1, headline: `${m.from} ${cameBy(m.company)}`, lines: ["You're connected as referral partners, and your note is the first message."], url: links.thread(base, m.conversationId) };
+        return { kind, count: 1, headline: `${m.from} ${cameBy(m.company)}`, lines: ["You're referral partners now. Your note is the first message."], url: links.thread(base, m.conversationId) };
       const about = m.about === "partners" ? "connecting as referral partners" : m.holder ? `your seat at ${m.company}` : `the seat at ${m.company}`;
       return { kind, count: 1, headline: `${m.from} sent you a message about ${about}`, lines: [`“${m.snippet}”`], url: links.thread(base, m.conversationId) };
     }

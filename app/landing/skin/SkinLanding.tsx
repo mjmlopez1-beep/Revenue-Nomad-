@@ -518,7 +518,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
               </div>
               <div>
                 <p className="mk-lead num">
-                  Every new member gets the {trialLabel} with no card, and it ends into Free on its own.
+                  Every new member gets the {trialLabel} with no card. It ends into Free on its own.
                 </p>
                 <p className="mk-body">{proStory()}</p>
               </div>

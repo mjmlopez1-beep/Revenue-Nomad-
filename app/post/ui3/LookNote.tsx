@@ -10,7 +10,7 @@ export const FromVisit = createContext(false);
 export function DontMention() {
   return useContext(FromVisit) ? (
     <p className="lk-dont" data-dont-mention>
-      Don&apos;t mention the visit, because Merlin can&apos;t tell who it was.
+      Don&apos;t mention the visit. Merlin can&apos;t tell who it was.
     </p>
   ) : null;
 }

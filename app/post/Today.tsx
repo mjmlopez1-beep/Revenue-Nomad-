@@ -272,7 +272,7 @@ function WarmPath({ i, seat, onOpen }: { i: CoInfo; seat: ReturnType<typeof warm
     line = `${holder} held their ${fn ?? ""} seat, and is on Merlin.`.replace("  ", " ");
     action = <MessageButton engagementId={seat.id} name={holder} company={i.c.name} role={shown(seat.cells.role)} fn={fn} now={seatGoing(seat)} />;
   } else if (holder && seat.invite) {
-    line = `${holder} held their ${fn ?? ""} seat and isn't on Merlin yet.`.replace("  ", " ");
+    line = `${holder} held their ${fn ?? ""} seat. They aren't on Merlin yet.`.replace("  ", " ");
     action = <InviteConnect e={seat} name={holder} company={i.c.name} />;
   } else line = holder ? `${holder} held their ${fn ?? ""} seat.`.replace("  ", " ") : "Open it to see who held a seat there.";
   return (

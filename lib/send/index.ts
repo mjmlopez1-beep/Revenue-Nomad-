@@ -455,13 +455,13 @@ export async function cancel(token: string | null, id: unknown, nowMs = Date.now
   const message = await T.mutate((d) => {
     const it = boxOf(d, m.id)?.items.find((x) => x.id === String(id ?? ""));
     if (!it) throw new ActionError(GONE);
-    if (it.status === "sending" || it.status === "sent") throw new ActionError("It went already and is in your Gmail Sent folder.");
+    if (it.status === "sending" || it.status === "sent") throw new ActionError("This note is already in your Gmail Sent folder.");
     if (it.status === "unsure") throw new ActionError(`${WORDS.unsure(firstOf(it.toName, it.to))} ${WORDS.unsureLook}`);
     if (it.status === "cancelled" || it.status === "replied" || it.status === "failed") return "That one isn't going out.";
     const was = it.status;
     close(it, "cancelled", null);
     it.sendAt = null;
-    return was === "draft" ? "Removed." : was === "scheduled" ? "Cancelled, so that follow-up won't go." : WORDS.undone;
+    return was === "draft" ? "Removed." : was === "scheduled" ? "That follow-up won't go out." : WORDS.undone;
   });
   disarm(String(id ?? ""));
   // A workflow's note: Undo after the tap stops what follows the send in its run; a draft removed here skips it (not at the next tick).
@@ -870,7 +870,7 @@ async function sendOne(memberId: string, id: string, nowMs: number): Promise<boo
       return false;
     }
     if ((silent || (e instanceof GoogleError && (e.status === 503 || e.status === 429))) && tries < 3) {
-      await settle("queued", "Gmail was busy, so Merlin tries again in a minute.", { tries, sendAt: iso(nowMs + 60_000) });
+      await settle("queued", "Gmail was busy. Merlin will try again in a minute.", { tries, sendAt: iso(nowMs + 60_000) });
       arm(memberId, id, nowMs + 60_000);
       return false;
     }
@@ -1014,7 +1014,7 @@ export async function stopSending(token: string | null): Promise<{ message: stri
     return shared ? null : was;
   });
   if (t) await revoke(t).catch(() => false);
-  return { message: "Merlin can't send from your Gmail now, and your notes stay here as drafts.", view: await sendViewFor(m.id) };
+  return { message: "Merlin can't send from your Gmail any more. Your drafts are still here.", view: await sendViewFor(m.id) };
 }
 
 /** Account closure's delete (lib/table.ts purgeMember): the whole outbox, the grant and every record. */

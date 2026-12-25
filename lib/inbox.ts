@@ -387,7 +387,7 @@ export async function performInbox(token: string | null, a: { type: string } & R
       logAlert(d, m.id, [{ at, alert, kind: "test", channel: "bell", count: 1 }]);
       return inboxOf(d, m.id);
     });
-    return { message: "Sent a test to the bell at the top of the page.", inbox };
+    return { message: "Merlin sent a test to your bell, at the top of the page.", inbox };
   }
   throw new ActionError("That didn't go through. Refresh the page and try again.");
 }

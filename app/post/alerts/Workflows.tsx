@@ -423,7 +423,7 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
     );
   }
   if (has("dm")) lines.push(`Who decides: ${creditWords(v.prices.person)} for their name and title. Nothing when nobody is on file, or you have them already.`);
-  if (has("draft")) lines.push("A note is a template in your voice: no credits. It waits in Messages as a draft, so nothing is sent.");
+  if (has("draft")) lines.push("A note is a template in your voice: no credits. It waits in Messages until you send it.");
   if (b.trigger === "call")
     lines.push(
       v.calls?.ai
@@ -654,7 +654,7 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
       <div className="al-b-foot">
         <strong>{say}</strong>
         <div className="al-b-go">
-          <span className="al-sub">{ready ? (ceil.total ? `${costWords(ceil.total)}. Turn it off any time.` : b.trigger === "call" ? "No credits, and nothing goes to the client." : "Free, and you can turn it off any time.") : info.funding && !v.funding ? "Funding filings aren't switched on yet." : "Pick what it watches and one thing to do."}</span>
+          <span className="al-sub">{ready ? (ceil.total ? `${costWords(ceil.total)}. Turn it off any time.` : b.trigger === "call" ? "No credits. Nothing goes to the client." : "Free. You can turn it off any time.") : info.funding && !v.funding ? "Funding filings aren't switched on yet." : "Pick what it watches and one thing to do."}</span>
           {b.id && !removing && (
             <button type="button" className="btn btn-sm wf-edit" disabled={busy} onClick={() => setRemoving(true)}>
               Remove

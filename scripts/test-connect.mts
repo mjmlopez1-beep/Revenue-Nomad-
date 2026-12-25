@@ -395,10 +395,10 @@ async function main() {
     check("a copied note counts as a send: 3 now", !!c3.id && r3?.invite?.n === 3, r3?.invite);
     await later("mem_robin", key, 25 * HOUR);
     const n3 = await note("mem_robin", { who: key });
-    check("at 3: You've sent 3, the most Merlin sends.", C.connectStage(r3!.invite!, Date.now()) === "capped" && n3?.connect?.limit === "You've sent 3, the most Merlin sends." && !n3.canSend, n3?.connect);
-    check("and a fourth is refused, even days later", /You've sent 3, the most Merlin sends\./.test(await refused(() => send("mem_robin", { who: key, how: "send", note: "Fourth" }))));
+    check("at 3: You've sent 3, and that's the limit for one person.", C.connectStage(r3!.invite!, Date.now()) === "capped" && n3?.connect?.limit === "You've sent 3, and that's the limit for one person." && !n3.canSend, n3?.connect);
+    check("and a fourth is refused, even days later", /You've sent 3, and that's the limit for one person\./.test(await refused(() => send("mem_robin", { who: key, how: "send", note: "Fourth" }))));
     check("the rule replaced one invite a person in 90 days: Mo can still send to Sam", (await note("mem_mo", { who: key }))?.canSend === true);
-    check("the limits as words", C.connectLimit("pending") === "You can send again tomorrow." && C.connectLimit("capped") === "You've sent 3, the most Merlin sends." && C.CONNECT_MAX === 3 && C.CONNECT_GAP_HOURS === 24);
+    check("the limits as words", C.connectLimit("pending") === "You can send again tomorrow." && C.connectLimit("capped") === "You've sent 3, and that's the limit for one person." && C.CONNECT_MAX === 3 && C.CONNECT_GAP_HOURS === 24);
     check("the sheet says the limit at the moment it applies", /\{limit && <span>\{limit\}<\/span>\}/.test(ui));
     // Don't invite me again, from Opal.
     const opal = (await recBy("mem_robin", "Opal Tern"))!;

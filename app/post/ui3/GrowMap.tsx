@@ -365,7 +365,7 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
           )}
           {m.partial && (
             <p className="gp-why" role="status" data-map-partial>
-              Some lines of sight are still coming in.
+              Merlin is still loading some of these.
             </p>
           )}
           {paths.length > 0 && k.paths > paths.length && (
@@ -719,7 +719,7 @@ function NudgeSheet({ x, room, onClose }: { x: MapNudge; room: number; onClose: 
     const r = await sendInvite({ cand: x.id, how: "send" });
     setBusy(false);
     if (r.error) return setErr(r.error);
-    setSent(r.message ?? `Sent, and Merlin lets you know when ${x.first} joins.`);
+    setSent(r.message ?? `Merlin tells you when ${x.first} joins.`);
   };
   return (
     <div className="m-scrim ui3 u3 gw-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

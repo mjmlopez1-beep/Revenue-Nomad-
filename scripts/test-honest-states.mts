@@ -187,7 +187,7 @@ try {
   {
     const lines = [
       "Search didn't load.", "Search is still loading.", "Your moves didn't load.", "Reading…", "Read. Your network is up to date.", "Google didn't answer. Try again in a few minutes.",
-      "The last read from Google didn't finish. Read again now to retry.", "Sending… retrying", "Your note is still going out, and Messages shows where it stands.", "Still working…",
+      "The last read from Google didn't finish. Read again now to retry.", "Sending… retrying", "Your note is still sending. You can check it in Messages.", "Still working…",
       "Still open when last checked Nov 15", "Unconfirmed", "Choose Pro and every company stays open, with no daily cap.", "Checkout didn't open. Nothing was charged. Try again in a minute.",
     ];
     check("no em dashes, no AI words, Merlin never says we", lines.every((l) => !/—/.test(l) && !/\b(AI|LLM|model)\b/.test(l) && !/\b(we|we're|our|us)\b/i.test(l)), lines.filter((l) => /—|\bwe\b|\bour\b/i.test(l)));

@@ -232,7 +232,7 @@ export function alertWords(f: AlertFacts, notifications: string): AlertOut {
       const to = cut(g.to, 80);
       const headline = `${by} passed ${cut(f.title, 120)} to ${to} to sign`;
       return {
-        slack: { kind: "proposal", count: 1, headline, lines: [`${firstName(to) || to} gets the signing link now, so follow up with them, not ${firstName(by) || by}.`], url: f.url, button: "See activity", footer: "Proposal alerts from Merlin. Change them in Notifications." },
+        slack: { kind: "proposal", count: 1, headline, lines: [`${firstName(to) || to} gets the signing link now. Follow up with them, not ${firstName(by) || by}.`], url: f.url, button: "See activity", footer: "Proposal alerts from Merlin. Change them in Notifications." },
         // The proposal's own email says it (lib/proposals/store.ts handOff): one email, not two.
         email: null,
         inbox: { kind: "passed", item: f.item, head: "Passed on:", text: `${firstName(by) || by} to ${to}` },

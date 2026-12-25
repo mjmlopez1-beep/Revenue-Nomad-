@@ -44,7 +44,7 @@ export function knownWords(n: KnownCounts): string {
 
 /** "Google added 8 people you know at 8 companies on Merlin. 2 of those companies fit you." */
 export function googleAddedWords(n: KnownCounts): string {
-  if (!n.people) return "Google is connected, and nobody in your contacts or calendar is at a company on Merlin yet.";
+  if (!n.people) return "Nobody in your Google contacts or calendar is at a company on Merlin yet.";
   return `Google added ${knownWords(n)}`;
 }
 

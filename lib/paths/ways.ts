@@ -1959,7 +1959,7 @@ export function planLinesOf(seed: Seed, s: State, m: Member, nowMs = Date.now())
       done: v.done,
       move: v.done ? `Meeting with ${people[people.length - 1]} booked` : waiting && p.nudge ? `Check in with ${whoNow}` : st ? st.title : r.title,
       line: v.done
-        ? "Every step is done, and the proposal is next."
+        ? "Every step is done. Send the proposal next."
         : waiting
           ? p.nudge
             ? `You asked ${whoNow} ${daysAgo(lastSent(p) ?? p.at, nowMs)}. No reply yet.${st?.nudge ? " A short nudge is drafted." : ""}`
@@ -2037,7 +2037,7 @@ export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowM
     const stats = ((s as WithRoutes).routeStats ??= {});
     if (op.do === "go") {
       const r = byId.get(String(op.route ?? ""));
-      if (!r) throw new ActionError("That route isn't there anymore, so here are your routes as they are now.");
+      if (!r) throw new ActionError("That route is gone. These are your routes now.");
       if (!had && Object.keys(mine).length >= Plan.PLAN_LIMITS.plans) throw new ActionError(`That's ${Plan.PLAN_LIMITS.plans} plans, the most at once. Drop one you're done with first.`);
       const b = next([r.view.id]);
       const res = Plan.go(had, r.shape, b?.view.id ?? null, nowMs);
@@ -2052,7 +2052,7 @@ export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowM
     if (op.do === "drop") {
       if (had) delete mine[id];
       if (!Object.keys(mine).length) delete plans(s)[w.m.id];
-      message = "Plan dropped, and your deal stays in your pipeline.";
+      message = "You dropped the plan. The deal is still in your pipeline.";
       return;
     }
     if (!had) throw new ActionError("Pick a route first.");
@@ -2100,7 +2100,7 @@ export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowM
           : op.answer === "nudged"
             ? "Nudge logged."
             : op.answer === "booked"
-              ? "Meeting booked, and your pipeline moves to Meeting when it's on your calendar."
+              ? "Your deal moves to Meeting when it's on your calendar."
               : `Step ${at} done.`;
   });
   const w2 = (await who(token))!;

@@ -495,7 +495,7 @@ async function main() {
   check("on a phone: the route top to bottom (rn-growy) and Other routes", /rn-growy/.test(phoneChoose) && /Other routes/.test(text(phoneChoose)) && !/rn-grow"/.test(phoneChoose));
   check("the plan at step 1: the drafted note and the action", /Drafted for you/.test(text(body(go1.view, "plan"))) && /Send to Casey on Merlin/.test(text(body(go1.view, "plan"))));
   const planHtml = body(s2.view, "plan");
-  check("the plan at step 2 after No reply yet: the nudge drafted, the link flowing, the person pulsing", /Got it\. Merlin drafted a short nudge/.test(text(planHtml)) && /rn-flow/.test(planHtml) && /rn-pulse/.test(planHtml) && /Send the nudge/.test(text(planHtml)) && /Casey can't help/.test(text(planHtml)), text(planHtml).slice(0, 500));
+  check("the plan at step 2 after No reply yet: the nudge drafted, the link flowing, the person pulsing", /Merlin drafted a short nudge/.test(text(planHtml)) && /rn-flow/.test(planHtml) && /rn-pulse/.test(planHtml) && /Send the nudge/.test(text(planHtml)) && /Casey can't help/.test(text(planHtml)), text(planHtml).slice(0, 500));
   check("the decision card (plan B) and what has happened, and Switch route", /Your decision/.test(text(planHtml)) && /If it stalls/.test(text(planHtml)) && /What's happened/.test(text(planHtml)) && /Switch route/.test(text(planHtml)) && /Asked Casey for an intro/.test(text(planHtml)));
   const pbHtml = body(s3.view, "choose");
   check("plan B: the banner says why, and plan B leads", /Casey couldn't help this time/.test(text(pbHtml)) && /Go with Ana's route/.test(text(pbHtml)));

@@ -163,7 +163,7 @@ export const POST = guarded(async (req: NextRequest) => {
         if (limited(`paths-same:${key}`, 240, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
         const undo = body.on === false;
         const known = await setSame(token, body.seat, body.pick, undo);
-        return NextResponse.json({ known, message: undo ? "Taken back." : body.pick ? "Saved, and only you see it." : "Saved, and Merlin won't ask again." }, { headers: noStore });
+        return NextResponse.json({ known, message: undo ? "Taken back." : body.pick ? "Only you see this answer." : "Merlin won't ask you that again." }, { headers: noStore });
       }
       case "way": {
         if (limited(`paths-way:${key}`, 120, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);

@@ -201,7 +201,7 @@ async function main() {
   const undo = await S.cancel(C, q1.id);
   await settle();
   const e1c = (await runsOf(wfEmail))[0];
-  check("D4: Undo says nothing was sent", undo.message === "Undone, so nothing was sent.", undo.message);
+  check("D4: Undo says nothing was sent", undo.message === "Merlin didn't send it.", undo.message);
   check("D4: after Undo the run stops at the approval, with why: no reply watch, no follow-up", e1c.status === "stopped" && !e1c.wait && e1c.nodes.find((q) => q.node === "s_send")?.out === "skipped" && /undid it in time\. Nothing was sent/.test(e1c.nodes.find((q) => q.node === "s_send")?.note ?? "") && e1c.nodes.find((q) => q.node === "s_reply")?.status === "stopped", e1c.nodes.map((q) => [q.node, q.status, q.out, q.note]));
   await S.sendDue(Date.now() + 5 * 60_000);
   await GR.graphTick(Date.now() + 5 * DAY);

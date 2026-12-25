@@ -716,7 +716,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
           {...earnMark(quick.label.amt, quick.label.words)}
           disabled={busy}
           aria-busy={busy}
-          title="Adds their name and this email to Merlin, where other members can open them, only when you tap."
+          title="Adds their name and this email to Merlin, for other members to open."
           onClick={async () => {
             setBusy(true);
             let ok = true;
@@ -933,7 +933,7 @@ export function AddToMerlin({ fact, value, earn, first, field }: { fact: { entit
       {...earnMark(earnAmt(earn, field, ui.me), `Add ${first ? `${first}'s` : "their"} ${what} to Merlin`)}
       disabled={busy}
       aria-busy={busy}
-      title="Shares it on Merlin, where other members can open it, only when you tap."
+      title="Shares it on Merlin, for other members to open."
       onClick={async () => {
         setBusy(true);
         await ui.act({ type: "fill", ...fact, value });

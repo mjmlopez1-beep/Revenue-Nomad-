@@ -205,7 +205,7 @@ export function WhenPick({ value, onChange, first, can }: { value: When; onChang
           {t}
         </button>
       ))}
-      {value !== "now" && <span className="sd-when-s">If {first} replies first, Merlin doesn&apos;t send it and tells you.</span>}
+      {value !== "now" && <span className="sd-when-s">If {first} replies first, Merlin holds the note and tells you.</span>}
     </div>
   );
 }

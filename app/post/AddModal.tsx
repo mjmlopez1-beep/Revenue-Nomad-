@@ -796,7 +796,7 @@ function EngagementForm({
                 value={v.introducedBy ?? ""}
                 onChange={(e) => set("introducedBy")(e.target.value)}
               />
-              <div className="am-hint">Only you see this, and Merlin only counts it.</div>
+              <div className="am-hint">Only you see this. Merlin counts it but never shows it.</div>
             </div>
           )}
         </section>
@@ -1144,7 +1144,7 @@ function KnownKind({ i, onPerson }: { i: CoInfo | null; onPerson: () => void }) 
       <ul>
         <li>Who hired for it, who it reported to, or who decides{ i ? ` at ${i.c.name}` : ""}. Each answer earns 1 credit, an email or phone {CONTACT_EARN}.</li>
         <li>The fractional who held it, invited with your link from Credits and usage. You each get {REFERRAL_BONUS} credits when they finish set-up. Joining alone earns nothing.</li>
-        <li>A name on a seat that looks wrong: Verify it on the seat, which earns no credit.</li>
+        <li>A name on a seat that looks wrong: Verify it on the seat. It earns no credit.</li>
       </ul>
       <button type="button" className="btn btn-volt" onClick={onPerson}>
         Add who hired for it

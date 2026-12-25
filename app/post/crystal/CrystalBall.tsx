@@ -927,7 +927,7 @@ function WhyPanel({
         ) : (
           <div className="cb-reasons">
             <strong>Why not {i.c.hidden && !i.c.shownName ? "this company" : nameOf(i)}?</strong>
-            <span className="cb-muted">Your reason takes it out of your ball and keeps it in Companies.</span>
+            <span className="cb-muted">The company leaves your ball but stays in Companies.</span>
             {!i.c.hidden && fn && (
               <div className="cb-reason cb-reason-ft">
                 <span className="cb-muted">{OUT_WORDS.fulltime.did}</span>
@@ -1057,7 +1057,7 @@ function TunePanel({
               ? "Merlin found no signal in that. Name one, such as roles, ended seats or growth, and say more or less."
               : n
                 ? `${plural(n, "weight")} changed.${moved !== null ? ` ${moved} of ${withCommas(rows.length)} companies moved place.` : ""}`
-                : "All weights are Normal, the order Merlin gives everyone with your ideal client."}
+                : "Every signal counts the same right now."}
           </span>
           {n > 0 && (
             <button type="button" className="cb-link" onClick={onReset}>
@@ -1257,7 +1257,7 @@ function IcpEditor({ needFn, missing, onDone, onCancel }: { needFn: boolean; mis
         </span>
       </div>
       {(needFn || missing) && chips("What do you do?", "Pick one", START_FNS, (x) => fn === x, (x) => setFn(x), true)}
-      {chips("Industries you want", "Optional: none is any.", industries, (x) => ind.includes(x), (x) => setInd(toggle(ind, x)))}
+      {chips("Industries you want", "Leave this empty to see any industry.", industries, (x) => ind.includes(x), (x) => setInd(toggle(ind, x)))}
       {chips("Company size, in people", "Optional", RN_EMPLOYEES, (x) => size.includes(x), (x) => setSize(toggle(size, x)))}
       <div className="cb-icp-acts">
         <button type="button" className="btn btn-pine" disabled={!fn || busy} aria-busy={busy} onClick={() => void save()}>

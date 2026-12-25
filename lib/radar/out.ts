@@ -31,7 +31,7 @@ export const OUT_WORDS: Record<OutReason, { t: string; did: string }> = {
   fulltime: { t: "They have a full-time leader in my function", did: "A fact: you earn 1 credit, and Merlin stops pointing members like you at it." },
   size: { t: "Too small or too big", did: "It stays out of your ball. Change the sizes in your ideal client to leave out companies like it." },
   kind: { t: "Wrong kind of company", did: "It stays out of your ball. Change the industries in your ideal client to leave out companies like it." },
-  known: { t: "I already know them", did: "It stays out of your ball and in Companies." },
+  known: { t: "I already know them", did: "You can still find it in Companies." },
   notnow: { t: "Not now", did: "It comes back when something new happens there." },
 };
 

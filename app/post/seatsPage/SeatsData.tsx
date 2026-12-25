@@ -193,7 +193,7 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
     if (d.kind === "column") {
       showCol(d.col);
       setFresh(new Set([d.col]));
-      return toast(`${columnOf("engagements", d.col)?.label ?? "The column"} shows now, free.`);
+      return toast(`${columnOf("engagements", d.col)?.label ?? "The column"} is showing now.`);
     }
     if (d.kind === "type") {
       t.setRecordType(d.type);

@@ -265,7 +265,7 @@ export function savedViewAction(
       id: a.id,
       message:
         a.on === false
-          ? "No more weekly email for this view, and it stays saved."
+          ? "You won't get a weekly email for this view. The view is still saved."
           : opts.live && !opts.live.email
             ? "Weekly email is on for this view. It starts once email is switched on; until then new matches show in the bell."
             : "Merlin emails you new matches each week.",
@@ -363,5 +363,5 @@ export function savedViewAction(
   const mailed = saved.email !== false;
   // A list saved with its own alert says where that alert goes; a view without one keeps its weekly email's words.
   if (saved.alert) return { list: [...list, saved], id, message: saved.alert.on ? `Saved "${name}". Its alert is on: ${howWords(alertOf(saved), opts.live)}.` : `Saved "${name}".` };
-  return { list: [...list, saved], id, message: !mailed || (opts.live && !opts.live.email) ? `Saved "${name}".` : `Saved "${name}", with new matches in your weekly email.` };
+  return { list: [...list, saved], id, message: !mailed || (opts.live && !opts.live.email) ? `Saved "${name}".` : `New matches for "${name}" will come in your weekly email.` };
 }

@@ -35,7 +35,7 @@ export function referralsHead(x: { leads: { who: { first: string } }[]; asks: { 
 /** Under You referred: the last one that paid, else how many went out. */
 export function referredHead(sent: Pick<LeadRec, "credited" | "who" | "at" | "answeredAt">[], n: number): string {
   const paid = sent.filter((l) => (l.credited ?? 0) > 0).sort((a, b) => (b.answeredAt ?? b.at).localeCompare(a.answeredAt ?? a.at))[0];
-  if (paid) return `${paid.who.first} took your referral, and you earned ${plural(paid.credited!, "credit")}.`;
+  if (paid) return `${paid.who.first} took your referral. You earned ${plural(paid.credited!, "credit")}.`;
   return n ? `You referred ${plural(n, "company", "companies")}.` : "Refer a company that isn't your fit.";
 }
 /** Where a referral the member sent stands, in one line. */

@@ -277,7 +277,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
           delete r.pausedUntil;
           delete r.pausedFrom;
         });
-        return { message: `The pause is off, ${paidName(rec.tier)} carries on, and the next charge comes on its usual day.` };
+        return { message: `${paidName(rec.tier)} is back on, and the next charge comes on its usual day.` };
       }
       default:
         throw new ActionError("That didn't go through. Refresh the page and try again.");

@@ -170,9 +170,9 @@ function nextOfRaw(r: PipelineRec, today: string): { title: string; due: string;
     case "won":
       return { title: r.seat ? "Your seat here is confirmed" : r.won ? "Add it as your seat" : "Add the terms and your seat", due: r.won?.start ? `Starts ${monthShort(r.won.start)}` : "", hot: false };
     case "lost":
-      return { title: "Closed, and you can reopen it any time", due: "", hot: false };
+      return { title: "You can reopen this deal any time", due: "", hot: false };
     case "notnow":
-      return { title: "Not now, and you can reopen it any time", due: "", hot: false };
+      return { title: "You can reopen this deal any time", due: "", hot: false };
     default:
       return { title: "No reply after your follow-ups", due: "", hot: false };
   }
@@ -361,7 +361,7 @@ export const ADD_DEAL_SAY = {
   none: "Type the company first. A name or a website works.",
   locked: "That company is on Merlin and still locked for you. Open it above, then add the deal.",
   value: "Fix the value above, then add the deal.",
-  fresh: "New to Merlin, and added with the deal.",
+  fresh: "This company is new to Merlin.",
 } as const;
 
 const foldDealCo = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");

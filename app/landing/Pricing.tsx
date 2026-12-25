@@ -50,7 +50,7 @@ export default function Pricing({ starter, onJoin, workflows = false }: { starte
             </div>
           ))}
         </div>
-        <p className="lp-price-trial num">{TRIAL_LABEL}, no card, and it ends into Free on its own.</p>
+        <p className="lp-price-trial num">{TRIAL_LABEL}, no card. It ends into Free on its own.</p>
         <p className="lp-price-opens">{OPENS_RULE}</p>
         <table className="lp-price-table">
           <thead>

@@ -291,7 +291,7 @@ async function freeSteps(cx: Ctx, keys: WfStepKey[], status: Map<WfStepKey, RunS
         w.drafts.unshift({ id, wf: f.id, at: new Date(nowMs).toISOString(), company: cx.pub!, companyName: now.name!, subject: oneLineWf(d.subject, 160), body: String(d.body).slice(0, WF_LIMITS.body) });
         capWorkflows(w, nowMs);
       });
-      put(k, "done", "A note is drafted in Messages, in your voice, and nothing is sent.", cur?.credits ?? 0);
+      put(k, "done", "Your draft note is in Messages.", cur?.credits ?? 0);
       continue;
     }
     if (k === "pipe" || k === "way") {
@@ -389,7 +389,7 @@ export async function approveRun(memberId: string, runId: string, yes: boolean, 
       const r = wfIn(d, memberId).runs.find((x) => x.id === runId);
       if (!r?.ask || r.ask.answer) return;
       r.ask = { ...r.ask, answer: "no", at };
-      r.steps = r.steps.map((x) => (x.status === "waiting" ? { ...x, status: "skipped", note: "You said no, so nothing was spent.", credits: 0 } : x));
+      r.steps = r.steps.map((x) => (x.status === "waiting" ? { ...x, status: "skipped", note: "You said no. You weren't charged.", credits: 0 } : x));
       settleAsk(d, memberId, runId, "no");
     });
     return "Nothing was spent.";

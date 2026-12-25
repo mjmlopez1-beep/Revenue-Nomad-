@@ -671,7 +671,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
               <h1 className="m-display as-h1" tabIndex={-1} ref={headRef}>
                 Let&apos;s set up your Merlin.
               </h1>
-              <p className="m-lede">Pick one way to start, which takes about a minute.</p>
+              <p className="m-lede">Pick one way to start. It takes about a minute.</p>
               {invited ? (
                 <p className="as-invite">
                   <span className="m-chip gold sm">+{REFERRAL_BONUS} credits</span>

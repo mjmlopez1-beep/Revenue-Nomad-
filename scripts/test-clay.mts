@@ -951,7 +951,7 @@ async function main() {
   const lk = link()!;
   const rv0 = fake.revoked.length;
   const d = await C.disconnectClay(JORDAN);
-  check("Disconnect: tokens revoked at Clay (refresh and access) and deleted here", fake.revoked.slice(rv0).includes(unseal(lk.refresh)!) && fake.revoked.slice(rv0).includes(unseal(lk.access)!) && !d.status.connected && /ended its access at Clay/.test(d.message), d);
+  check("Disconnect: tokens revoked at Clay (refresh and access) and deleted here", fake.revoked.slice(rv0).includes(unseal(lk.refresh)!) && fake.revoked.slice(rv0).includes(unseal(lk.access)!) && !d.status.connected && /no longer has access to your Clay/.test(d.message), d);
   await flush();
   check("what Jordan's Clay found stays Jordan's, private", (await C.clayValue("mem_jordan", "p", OWEN, "email")) === OWEN_EMAIL);
   check("not connected: a tap says connect first, with no call", (await C.findWithClay(jordan, { kind: "p", id: OWEN, field: "email" })).state === "not_connected");

@@ -370,7 +370,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
         {evCol && <td>{seatCase(e, name)}</td>}
         <td>
           {rate ? (
-            <Two t={rate} sub="On the seat, where Pro members see it" />
+            <Two t={rate} sub="Pro members see it on the seat" />
           ) : bench ? (
             <Two t="Benchmarks only" sub="Never shown with your name" />
           ) : canRate ? (
@@ -542,7 +542,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
                       <Two t={shown(e.cells.role) ?? `${shown(e.cells.function) ?? "A fractional"} seat`} sub={whenWords(e) ?? undefined} />
                     </td>
                     <td>
-                      <Two t="Waiting for a member" sub="It moves up once a member confirms it" tone="wait" />
+                      <Two t="Waiting for a member" sub="A member has to confirm it" tone="wait" />
                     </td>
                     <td colSpan={4}>
                       <Two t="Its locked facts open for you once it is confirmed" tone="muted" />

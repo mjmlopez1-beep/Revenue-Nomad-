@@ -343,7 +343,7 @@ export async function disconnectClay(token: string | null | undefined): Promise<
     delete (d as CState).clay?.[w.m.id];
     return d;
   });
-  const message = !l ? "Clay wasn't connected." : ended ? "Clay is disconnected, and Merlin ended its access at Clay and deleted it here." : "Clay is disconnected, and Merlin deleted its access. Clay may still list Merlin among your connected apps until you remove it there.";
+  const message = !l ? "Clay wasn't connected." : ended ? "Merlin no longer has access to your Clay." : "Merlin deleted its access to your Clay. Clay may still list Merlin among your connected apps until you remove it there.";
   return { status: await statusNow(s, w.m), message };
 }
 

@@ -65,7 +65,7 @@ export function ui2Setting<P extends { ui2?: boolean; stripsOff?: string[] }>(a:
     const p = { ...prof };
     if (x.ui2) p.ui2 = true;
     else delete p.ui2;
-    return { profile: p, message: x.ui2 ? "This is the new Merlin. Everything you had is still here, and you can go back from your menu." : "Back to the old look, and you can try the new one again from your menu." };
+    return { profile: p, message: x.ui2 ? "This is the new Merlin. You can go back from your menu." : "This is the old look. You can try the new one from your menu." };
   }
   const off = typeof x.stripOff === "string" ? x.stripOff : null;
   const on = typeof x.stripOn === "string" ? x.stripOn : null;

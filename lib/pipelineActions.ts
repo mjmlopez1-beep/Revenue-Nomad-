@@ -262,7 +262,7 @@ function proposalPaper(p: StoredProposal, nowMs: number): P.PaperRec {
     const who = firstName(x.signer?.name);
     if (x.signed) {
       const waiting = x.memberMode === "after" && !x.member;
-      state = waiting ? `Signed by ${who}, and you sign next` : "Signed by both";
+      state = waiting ? `Your turn to sign, after ${who}` : "Signed by both";
       tone = waiting ? "you" : "done";
     } else if (x.declined) (state = "Declined"), (tone = "closed");
     else if (x.voided) (state = "Taken back"), (tone = "closed");
@@ -295,7 +295,7 @@ function contractPaper(d: StoredDocument, nowMs: number): P.PaperRec {
   else if (d.sentAt && d.expiresAt && nowMs > Date.parse(d.expiresAt)) (state = "The link ended"), (tone = "closed");
   else if (d.sentAt) {
     const left = others.filter((x) => !x.signed);
-    if (!left.length && me && !me.signed) (state = "Signed by the client, and you sign next"), (tone = "you");
+    if (!left.length && me && !me.signed) (state = "Your turn to sign, after the client"), (tone = "you");
     else (state = left.length < others.length ? `Signed by ${others.length - left.length} of ${others.length}` : others.some((x) => x.viewedAt) ? "Opened" : "Sent, not opened yet"), (tone = "live");
   }
   log.sort((a, b) => b.at.localeCompare(a.at));
@@ -615,7 +615,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           // An ask for intros in general (an investor, another fractional) names no company: the intro alone.
           if (!asks) throw new ActionError("That company isn't on Merlin anymore.");
           P.addIntro(log, { id: newId(), companyId: null, introducer: { name: to.name ?? null, role: to.role ?? null, ...(to.google ? { google: true } : {}) }, nowMs });
-          return "Your ask is in your pipeline, to mark made when they introduce you.";
+          return "Tell Merlin in your pipeline when they introduce you.";
         }
         if (T.identityHidden(g, s, idx, tracks, me, cid)) throw new ActionError("Open the company first. Then your note is ready.");
         asDrawn(cid, a.seen);
@@ -639,9 +639,9 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (a.mark) {
           // The member's own "Mark as sent": kept a few minutes for Undo, and said as what happened to the deal.
           e.markUndo = { at: new Date(nowMs).toISOString(), prev: created ? null : prev };
-          return created || stageWas !== e.stage ? "Moved to Sent." : e.stage === "sent" ? "Logged at Sent." : `Logged, and it stays at ${P.STAGE_WORDS[e.stage]}.`;
+          return created || stageWas !== e.stage ? "Moved to Sent." : e.stage === "sent" ? "Logged at Sent." : `This deal stays at ${P.STAGE_WORDS[e.stage]}.`;
         }
-        return created ? `In your pipeline, where Merlin nudges you to follow up in ${a.week === true ? "a week" : "3 business days"}.` : "Logged in your pipeline.";
+        return created ? `Merlin will remind you to follow up in ${a.week === true ? "a week" : "3 business days"}.` : "Logged in your pipeline.";
       }
       case "pipeline.add": {
         // From a list (the workbench): each company the member can see waits at Target. A locked one is skipped and said.
@@ -700,7 +700,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const e = entry(a.id);
         const was = P.undoTap(log, e, nowMs);
         if (!was) throw new ActionError("That can't be undone anymore. Move the deal by hand.");
-        return was === "gone" ? "Undone, and it's out of your pipeline." : `Undone, and back to ${P.STAGE_WORDS[was.stage]}.`;
+        return was === "gone" ? "Removed from your pipeline." : `Moved back to ${P.STAGE_WORDS[was.stage]}.`;
       }
       case "pipeline.plan": {
         // Home's "Your first reply": the answer to its question, on the deal as the card had it. A deal that has moved on since keeps its place.
@@ -787,7 +787,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (!P.isMoveStage(a.stage)) throw new ActionError("Pick a stage: Target, Sent, Replied, Meeting, Proposal, Won, Lost or Not now.");
         if (e.stage === a.stage) return `It's at ${P.STAGE_WORDS[e.stage]} already.`;
         P.moveEntry(e, a.stage, nowMs);
-        return a.stage === "won" ? "Moved to Won. Add the terms and your seat when you're ready." : a.stage === "notnow" ? "Moved to Not now, so Merlin won't nudge you about it." : `Moved to ${P.STAGE_WORDS[a.stage]}.`;
+        return a.stage === "won" ? "Moved to Won. Add the terms and your seat when you're ready." : a.stage === "notnow" ? "Moved to Not now. No more reminders for this one." : `Moved to ${P.STAGE_WORDS[a.stage]}.`;
       }
       case "pipeline.correct": {
         const e = entry(a.id);
@@ -806,7 +806,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       case "pipeline.note": {
         const e = entry(a.id);
         if (!P.addNote(e, a.text, nowMs)) throw new ActionError("Write a note first.");
-        return "Note saved, and only you see it.";
+        return "Only you see this note.";
       }
       case "pipeline.won": {
         const e = entry(a.id);
@@ -845,7 +845,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const { intro, again } = P.askIntro(log, { introId: newId(), entryId: newId(), companyId: c.about.companyId, introducer: { memberId: other }, nowMs, conversationId: c.id });
         // Asked when the member's first message there went, so an answer already in is seen at once.
         if (!again && at0 && at0 < intro.askedAt) intro.askedAt = at0;
-        return again ? "That ask is logged already." : `Logged, and ${first} sees your ask here, and either of you can mark it made.`;
+        return again ? "That ask is logged already." : `${first} can see your ask here, and either of you can mark it made.`;
       }
       case "pipeline.introMark": {
         const status = a.status === "made" || a.status === "declined" || a.status === "asked" ? a.status : null;

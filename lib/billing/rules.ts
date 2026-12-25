@@ -70,11 +70,11 @@ export const TIER_NAME: Record<Tier, string> = { pro: "Pro", close: "Ultra" };
 /** What a tier costs per interval, in dollars. */
 export const tierPrice = (tier: Tier, interval: "month" | "year") => (tier === "close" ? (interval === "year" ? PRICES.closeYear : PRICES.closeMonth) : interval === "year" ? PRICES.year : PRICES.month);
 /** Pro sold as winning clients: the plans, the Pro welcome, the trial-ended card and the trial emails say it the same way. */
-export const PRO_STORY = "Find the company before it posts and get in through the person who held the seat, and on Ultra send the proposal they sign.";
+export const PRO_STORY = "Find the company before it posts and get in through the person who held the seat. Ultra adds the proposal they sign.";
 /** The same while Close is hidden (lib/soon.ts closeHiddenOn): Pro is the one paid plan, and it gets the contract signed. */
-export const PRO_STORY_PRO = "Find the company before it posts and get in through the person who held the seat, then send your contract and get it signed.";
+export const PRO_STORY_PRO = "Find the company before it posts and get in through the person who held the seat. Then send your contract and get it signed.";
 /** The same, while Proposals is "Coming soon" (lib/soon.ts): Close adds the contract they sign. */
-export const PRO_STORY_SOON = "Find the company before it posts and get in through the person who held the seat, and on Ultra send the contract they sign.";
+export const PRO_STORY_SOON = "Find the company before it posts and get in through the person who held the seat. Ultra adds the contract they sign.";
 /** The same while Proposals and Contracts are both "Coming soon" (owner, 2026-12-15): nothing about a proposal or a contract is sold. */
 export const PRO_STORY_BARE = "Find the company before it posts and get in through the person who held the seat.";
 /** Pro's story as shown now: Proposals and Contracts coming soon, Close hidden, Proposals coming soon, or as it always was. */
@@ -116,7 +116,7 @@ export const closeHidden = () => planShow().closeHidden;
  * is typed there (lib/billing/stripe.ts).
  */
 /** The beta link's one line on the landing page: the normal trial, never a price. */
-export const betaJoin = () => `The ${TRIAL_LABEL}, no card, and it ends into Free on its own.`;
+export const betaJoin = () => `The ${TRIAL_LABEL}, no card. It ends into Free on its own.`;
 /** Dollars as a price: "$59", "$29.50". Kept for the yearly price words below; no discount is said anywhere. */
 const dollars = (n: number) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
 /**

@@ -581,7 +581,7 @@ try {
     await look(p, "note-gmail", w);
     await p.locator("[data-w2-send=gmail]").click();
     await sleep(200);
-    check("the first time: one permission, in plain words", /Let Merlin send from your Gmail\?/.test(await sheet(p).innerText()) && /Only emails you tap Send on, and Google asks once\./.test(await sheet(p).innerText()));
+    check("the first time: one permission, in plain words", /Let Merlin send from your Gmail\?/.test(await sheet(p).innerText()) && /Merlin sends only the emails you tap Send on\. Google asks you once\./.test(await sheet(p).innerText()));
     await look(p, "note-gmail-permission", w);
     await p.getByRole("button", { name: "I'll send it myself" }).click();
     check("refused: their own mail or a copy, never a button that can't work", (await p.locator("[data-w2-send=gmail]").count()) === 0 && (await p.locator("[data-w2-send=copy]").count()) === 1);

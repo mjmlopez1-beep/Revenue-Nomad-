@@ -362,7 +362,7 @@ export function ActivityPanel({ kind, id, version, onOpen, quiet }: { kind: "pro
               ) : v.renewal.end ? (
                 <>
                   <p className="ac-p">
-                    {v.renewal.due ? `It ends ${longDay(v.renewal.end)}, a good moment to propose the next term.` : `It ends ${longDay(v.renewal.end)}. Merlin reminds you 30 days before.`}
+                    {v.renewal.due ? `It ends ${longDay(v.renewal.end)}. You could propose the next term now.` : `It ends ${longDay(v.renewal.end)}. Merlin reminds you 30 days before.`}
                   </p>
                   <div className="ac-row">
                     <button

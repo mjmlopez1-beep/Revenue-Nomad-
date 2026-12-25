@@ -89,7 +89,7 @@ const SEAT_Q: Record<string, { q: string; hint?: string }> = {
   employees: { q: "How many people worked there then?" },
   whyNow: { q: "What made them bring someone in when they did?", hint: "Pick all that fit." },
   endReason: { q: "Why did the seat end?" },
-  introducedBy: { q: "Who introduced you to them?", hint: "Only you see this, and Merlin only counts it." },
+  introducedBy: { q: "Who introduced you to them?", hint: "Only you see this. Merlin counts it but never shows it." },
 };
 const companyQ = (name: string): Record<string, { q: string; hint?: string }> => ({
   ownership: { q: `Who owns ${name}?` },

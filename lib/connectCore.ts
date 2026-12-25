@@ -56,7 +56,7 @@ export function connectStage(o: { at?: string | null; n?: number | null; connect
 
 /** Why another send can't go now, said at the moment it applies, or null. */
 export function connectLimit(stage: ConnectStage): string | null {
-  if (stage === "capped") return `You've sent ${CONNECT_MAX}, the most Merlin sends.`;
+  if (stage === "capped") return `You've sent ${CONNECT_MAX}, and that's the limit for one person.`;
   if (stage === "pending") return "You can send again tomorrow.";
   return null;
 }

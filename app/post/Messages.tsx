@@ -43,17 +43,17 @@ function contextLine(c: ConversationRec): string {
   if (c.kind === "partners") return c.started ? `You and ${c.with.first} are peers on Merlin.` : `${c.with.first} found you in Peers and wrote to you.`;
   if (c.kind === "team") {
     const co = c.about.company && c.about.company !== HIDDEN_COMPANY ? c.about.company : "a company";
-    return c.started ? `You asked ${c.with.first} to team up on ${co} in this shared thread.` : `${c.with.first} asked you to team up on ${co} in this shared thread.`;
+    return c.started ? `You asked ${c.with.first} to team up on ${co}.` : `${c.with.first} asked you to team up on ${co}.`;
   }
   const d = seatDetail(c);
   const at = `${c.about.company && c.about.company !== HIDDEN_COMPANY ? c.about.company : "a company that's hiring"}${d ? ` (${d})` : ""}`;
   // Opened by itself when the seat holder claimed their seat through the invite (Invite to connect).
   // Nothing shows yet that the seat is theirs: only that they came through the invite.
-  if (c.kind === "invite" && !c.about.companyId) return c.started ? `${c.with.first} joined Merlin through your invite, and you're connected.` : `You joined Merlin through ${c.with.first}'s invite, and you're connected.`;
+  if (c.kind === "invite" && !c.about.companyId) return c.started ? `${c.with.first} joined Merlin through your invite. You're connected.` : `You joined Merlin through ${c.with.first}'s invite. You're connected.`;
   if (c.kind === "invite")
     return c.started
-      ? `${c.with.first} claimed their seat at ${at} through your invite, and you're connected as referral partners.`
-      : `You claimed your seat at ${at} through ${c.with.first}'s invite, and you're connected as referral partners.`;
+      ? `${c.with.first} claimed their seat at ${at} through your invite. You're connected as referral partners.`
+      : `You claimed your seat at ${at} through ${c.with.first}'s invite. You're connected as referral partners.`;
   return c.started ? `You wrote to ${c.with.first} about their seat at ${at}.` : `${c.with.first} unlocked your seat at ${at} and wants to talk.`;
 }
 

@@ -388,7 +388,7 @@ export function NotesCard({ i, name, deal, items, today }: { i: CoInfo; name: st
       ) : null}
       {failed && notes === null ? (
         <p className="cop-sub" role="alert">
-          Your notes didn&apos;t load, but they are still saved.
+          Your notes didn&apos;t load. They are still saved.
         </p>
       ) : null}
       {rows.length ? (

@@ -208,7 +208,7 @@ export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; on
           </span>
         )}
         <span className="pl2-small">
-          {hint ?? "Optional: what you expect it to be worth a month."}{" "}
+          {hint ?? "What you expect it to be worth a month. You can skip this."}{" "}
           <button type="button" className="mv-link" onClick={() => c.openPage("rates")}>
             Rate benchmarks
           </button>

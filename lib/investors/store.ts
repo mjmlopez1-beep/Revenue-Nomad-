@@ -79,7 +79,7 @@ export function firmAction(s: Pick<State, "investors" | "profiles">, memberId: s
   }
   if (list.length >= INVESTORS_MAX) throw new FirmError(INVESTORS_MAX_SAY);
   save([...list, { firmId: f.id, rel, at: nowIso }]);
-  return { message: `Added ${f.name}, and its new companies reach you the day it buys them.`, id: f.id };
+  return { message: `Merlin will tell you when ${f.name} buys a company.`, id: f.id };
 }
 
 /** The member's own list, as their page and connector read it. */

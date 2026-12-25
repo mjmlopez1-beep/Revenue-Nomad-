@@ -765,7 +765,7 @@ async function main() {
   const pitchId = (await P.podView(RITA, POD)).talk.find((m) => m.pitch)!.pitch!.id;
   const rateSet = await P.podAct(RITA, { op: "rate", pod: POD, pitch: pitchId, amount: 7313, unit: "day" });
   const ritaPitch = (await P.podView(RITA, POD)).talk.find((m) => m.pitch)!.pitch!;
-  check("17. a member adds their own rate to their own role in a pitch, and reads it back", rateSet.message === "Your rate is saved, and only you see it." && ritaPitch.rate?.amount === 7313 && ritaPitch.rate.unit === "day" && ritaPitch.role?.seat === "CMO" && C.rateSay(ritaPitch.rate) === "$7,313 a day", ritaPitch);
+  check("17. a member adds their own rate to their own role in a pitch, and reads it back", rateSet.message === "Only you see your rate." && ritaPitch.rate?.amount === 7313 && ritaPitch.rate.unit === "day" && ritaPitch.role?.seat === "CMO" && C.rateSay(ritaPitch.rate) === "$7,313 a day", ritaPitch);
   const stored = (await t.loadState()).pods!.list.find((p) => p.id === POD)!.pitches.find((p) => p.id === pitchId)!;
   check("17. the rate is stored against that member alone", json(stored.rates) === json({ mem_rita: { amount: 7313, unit: "day" } }));
   // Everything /api/pods answers another member with, and their Messages, through the route itself.
