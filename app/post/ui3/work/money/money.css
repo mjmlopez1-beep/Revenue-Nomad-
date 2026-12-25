@@ -72,7 +72,8 @@
 .ui3 .mo .mo-row { display: flex; gap: 12px; align-items: center; }
 .ui3 .mo .mo-row > :not(.m-logo, img, svg) { flex: 1; min-width: 0; }
 .ui3 .mo .mo-row > .mo-faces { flex: none; display: flex; }
-.ui3 .mo .mo-faces > * + * { margin-left: -8px; box-shadow: 0 0 0 2px #fff; }
+.ui3 .mo .mo-faces { --ring: 0 0 0 2px #fff; }
+.ui3 .mo .mo-faces > * + * { margin-left: -8px; }
 .ui3 .mo .mo-card.tight { padding: 14px 16px; }
 .ui3 .mo .mo-card.table { padding: 14px 16px 6px; }
 .ui3 .mo .mo-card.slim { padding: 12px 16px; }

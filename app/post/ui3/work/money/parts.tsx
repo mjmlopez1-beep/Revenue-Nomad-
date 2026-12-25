@@ -13,22 +13,16 @@ import type { Face } from "@/lib/moneyTypes";
 import { BUTTON } from "@/lib/moneyWords";
 import { typedCaret, typedDollars } from "@/lib/pipeToday";
 import { CompanyField, type CompanyValue } from "../../../../ui/CompanyField";
-import { CompanyLogo } from "../../../../ui/shared";
 import { useAppMaybe } from "../../../shell/pages";
-import { avFs } from "../../parts";
-import { CoMark, useDialog } from "../parts";
+import { CoTile } from "../CoTile";
+import { useDialog } from "../parts";
 import { MONTHS } from "./Months";
 
-/** A client's own logo (the company on Merlin, or its website), else the letter tile. */
+/** A client's own logo (the company on Merlin, or its website), else one white letter on the client's own color. */
 export function Logo({ f, s = 42 }: { f: Face; s?: number }) {
   const app = useAppMaybe();
   const i = f.company ? app?.byId.get(f.company) : null;
-  if (i && !i.c.hidden) return <CoMark i={i} s={s} />;
-  return (
-    <span className="m-logo" style={{ "--s": `${s}px`, "--fs": avFs(s) } as CSSProperties} aria-hidden="true">
-      <CompanyLogo name={f.name || "?"} domain={f.site} seed={f.company ?? f.name} letters={s < 24 ? 1 : 2} />
-    </span>
-  );
+  return <CoTile i={i && !i.c.hidden ? i : null} id={f.company} name={f.name} site={f.site} s={s} />;
 }
 
 /** One client: a name or a website, in any form, with suggestions as it is typed. */

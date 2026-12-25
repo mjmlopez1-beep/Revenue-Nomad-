@@ -151,7 +151,7 @@ function LeavingSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
 }
 
 /** How often a price is paid, for the box it is typed in. */
-const each = (every: number | undefined): string => (({ 3: "each quarter", 6: "every 6 months", 12: "each year" }) as Record<number, string>)[every ?? 1] ?? "each month";
+const each = (every: number | null | undefined): string => (({ 3: "each quarter", 6: "every 6 months", 12: "each year" }) as Record<number, string>)[every ?? 1] ?? "each month";
 
 /** "They renewed": for how long, and at what price. Both start as they are now. */
 function RenewedSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
