@@ -78,7 +78,7 @@ function startOf(p: StoredProposal, at: string): string | null {
     return s ? startSaid(s.text, s.at, s.writtenAt)?.month ?? null : null;
   }
   const x = p.sends.find((y) => y.signed);
-  if (!x) return null;
+  if (!x?.doc) return null;
   const f = docFields(p);
   const text = x.doc.blocks.map((b) => b.text).join("\n");
   const said = [f["term.startDate"], f["start.date"]].map((v) => String(v ?? "").trim()).find((v) => v && text.includes(v));
