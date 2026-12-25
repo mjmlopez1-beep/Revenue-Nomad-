@@ -11,9 +11,9 @@
  *
  * Pure: no I/O and relative imports only.
  */
-import { clientMonths, cyclesOf, dealMonths, goalFor, growthThisYear, headOf, monthOf, monthsApart, moneyView, plusDays, plusMonths, quartersOf, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
-import { clientPay, committedDay, endOf, lastDaysOf, lockEnd, lookAt, nextStart, optOutOf, priceOn, replacedFrom, termPay, type Look, type OptOut } from "./moneyLook";
-import type { BookTerm, ClientView, DealView, Face, GoalView, MonthView, MoneyPage, MoneySource, MoveView, RowView, SourceDeal, Suggestion, TermInput, TermView } from "./moneyTypes";
+import { clientMonths, cyclesOf, dealMonths, dealsOnTop, goalFor, growthThisYear, headOf, monthOf, monthsApart, moneyView, plusDays, plusMonths, quartersOf, replacedFrom, takesOver, type ClientMonth, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
+import { clientPay, committedDay, dealTerm, endOf, endedOf, engineClient, finder, lastDaysOf, lockOf, lookAt, monthOfPay, nextStart, optOutOf, pauseNow, pauseOn, paysThen, priceOn, slipOf, termPay, type Look, type OptOut } from "./moneyLook";
+import type { BookTerm, ClientView, DealView, Face, GoalView, MonthView, MoneyPage, MoneySource, MoveView, RowView, SourceClient, SourceDeal, SowDraft, Suggestion, TermInput, TermView } from "./moneyTypes";
 import {
   ADD_PRICE,
   ADD_START,
@@ -36,6 +36,7 @@ import {
   daysBetween,
   dollars,
   earlyWords,
+  everyWord,
   gapWords,
   goalCard,
   headWords,
@@ -59,9 +60,10 @@ import {
 const FIRST = 3;
 /** Something due within this many days is brown. */
 const SOON = 14;
-/** How far ahead a client's end is talked about, and how long after it Money still asks about it. */
+/** How far ahead a client's end is talked about, and how long after it Money still asks about it. An end that came while they were on the list is asked about for longer: the member may have been away. */
 const AHEAD = 90;
 const AFTER = 90;
+const AWAY = 400;
 /** Up to this many opt-outs in one month are a card each. More of them are one card. */
 const APART = 3;
 
@@ -108,6 +110,8 @@ function goalView(steps: GoalStep[], months: MonthView[], gap: GapFacts | null, 
 const lastDay = (day: string, why: string, today: string): ClientView["lastDays"][number] => ({ day, words: dayLong(day, today), why });
 
 interface Seen {
+  /** As it is on file: `l.client` is the same as it counts today. */
+  on: SourceClient;
   l: Look;
   face: Face;
   opt: OptOut | null;
@@ -116,13 +120,17 @@ interface Seen {
   row: MoneyRow;
   /** The end of the locked time running now, for the agreement that pays most. */
   lock: string | null;
-  /** What a proposal to them adds to their own best case, where it takes the place of what they pay now. */
+  /** What the proposals to them add to their own best case. */
   offered: number;
+  /** What Best case loses while an agreement of theirs has waited too long for a signature. */
+  short: number;
 }
 
 function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
   const { l, opt, to, lock } = s;
   const c = l.client;
+  const now = monthOf(today);
+  const pause = pauseNow(c.pauses, now);
   const day = (d: string) => ({ day: d, words: dayLong(d, today) });
   const pay = clientPay(l, today);
   const t = l.pays[0];
@@ -145,13 +153,15 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
         : l.unsigned
           ? CLIENT.unsigned
           : l.paused
-            ? MOVE.onPause(c.paused!.to ?? null, today)
+            ? MOVE.onPause(pause!.to ?? null, today)
             : starts
               ? CLIENT.starts(starts, today)
               : t
                 ? to
                   ? CLIENT.committedTo(to, today)
-                  : CLIENT.monthly
+                  : lock
+                    ? CLIENT.lockedTo(lock, today)
+                    : CLIENT.monthly
                 : p?.until
                   ? CLIENT.project(p.until, today)
                   : CLIENT.monthly;
@@ -165,11 +175,15 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
         ? p?.until
           ? CLIENT.sub.project(dollars(sum(l.projects, (x) => x.cents)), p.until, today)
           : pay.pays
-        : starts
-          ? CLIENT.sub.starts(words, starts, today)
-          : lock
-            ? CLIENT.sub.locked(words, lock, today)
-            : CLIENT.sub.monthly(words);
+        : c.leaving
+          ? CLIENT.sub.leaving(words, c.leaving, today)
+          : starts
+            ? CLIENT.sub.starts(words, starts, today)
+            : l.unsigned
+              ? CLIENT.sub.unsigned(words)
+              : lock
+                ? CLIENT.sub.locked(words, lock, today)
+                : CLIENT.sub.monthly(words);
 
   const F = CLIENT.facts;
   const facts: ClientView["facts"] = [];
@@ -179,23 +193,25 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
   // Left on a day still ahead, and back later on another agreement: that day is theirs until then.
   const stops = last ?? (t?.left && t.left >= today ? t.left : undefined);
   if (stops) add(F.lastDay, dayLong(stops, today));
-  if (c.paused && !l.over && (!c.paused.to || c.paused.to >= monthOf(today))) add(F.paused, CLIENT.pausedValue(c.paused.from, c.paused.to ?? null, today));
+  if (pause && !l.over && (!pause.to || pause.to >= now)) add(F.paused, CLIENT.pausedValue(pause.from, pause.to ?? null, today));
   if (t && !l.over) {
     if (starts) add(F.starts, dayLong(starts, today));
     // The line over it says the locked time already: only another day is news.
     if (to && to !== lock && !stops) add(F.committedTo, dayLong(to, today));
     if (opt) add(F.optOut, dayLong(opt.by, today));
     const over = replacedFrom(c.terms, t);
-    if (!stops && !over && lock) {
-      const after = dayLong(plusDays(lock, 1), today);
-      if (t.then === "ends") add(F.ends, dayLong(lock, today));
-      else if (t.then === "renews") add(F.renews(renewMonths(t)), after);
-      else add(F.thenMonthly, dayLong(byMonth(t), today));
+    // The agreement that has the last word when the locked time ends: a renewal on file, or this one.
+    const at = lockOf(c.terms, t, today)?.term ?? t;
+    if (!stops && lock && (!over || at !== t)) {
+      if (at.then === "ends") add(F.ends, dayLong(lock, today));
+      else if (at.then === "renews") add(F.renews(renewMonths(at)), dayLong(plusDays(lock, 1), today));
+      else add(F.thenMonthly, dayLong(byMonth(at), today));
       if (t.early !== undefined) add(F.early, earlyWords(t, today));
     }
-    if (over && over > monthOf(today)) {
-      const n = c.terms.find((x) => x.replaces === t.id && !x.unsigned && monthOf(x.start ?? x.next ?? "9999-12") === over);
-      if (n) add(F.newPrice(over, today), termPay(n, today).pays);
+    if (over && over > now) {
+      const n = c.terms.find((x) => takesOver(x, t.id) && !x.unsigned && monthOf(x.start ?? x.next ?? "9999-12") === over);
+      // The same pay in a new term is no new price.
+      if (n && termPay(n, today).pays !== termPay(t, today).pays) add(F.newPrice(over, today), termPay(n, today).pays);
     } else {
       const step = [...(t.steps ?? [])].sort((a, b) => a.from.localeCompare(b.from)).find((x) => x.from > today && x.cents !== priceOn(t, today));
       if (step) add(F.newPrice(monthOf(step.from), today), termPay(t, step.from).pays);
@@ -208,20 +224,26 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
   if (!l.over) for (const x of l.projects) if (x.until) add(F.projectEnds, dayLong(x.until, today));
   for (const x of l.live) if (x.share) add(FORM.share, x.share);
 
-  const mine = moves.find((m) => m.client === c.id && m.kind !== "still" && m.kind !== "back");
+  const mine = moves.find((m) => m.client === c.id && !["still", "back", "won", "unsigned", "real"].includes(m.kind));
   const button = mine?.buttons[0];
-  const quiet = l.over || c.leaving || l.unsigned || !c.terms.length;
-  const next: ClientView["next"] = quiet
-    ? null
-    : button
-      ? { label: button.label, act: button.act, ...(button.months ? { months: button.months } : {}) }
-      : t
-        ? lock || starts
-          ? { label: BUTTON.plan, act: "plan" }
-          : { label: BUTTON.ask(6), act: "plan", months: 6 }
-        : p && p.want !== "nothing"
-          ? { label: p.want === "project" ? BUTTON.nextProject : BUTTON.retainer, act: "retainer" }
-          : null;
+  const fresh = c.terms.find((x) => x.fresh && x.deal);
+  const quiet = l.over || c.leaving || !c.terms.length;
+  const next: ClientView["next"] = fresh
+    ? { label: BUTTON.looksRight, act: "looksRight" }
+    : quiet
+      ? null
+      : l.waits.length
+        ? { label: BUTTON.signed, act: "signed" }
+        : button
+          ? { label: button.label, act: button.act, ...(button.months ? { months: button.months } : {}) }
+          : t
+            ? lock || starts
+              ? { label: BUTTON.plan, act: "plan" }
+              : { label: BUTTON.ask(6), act: "plan", months: 6 }
+            : p && p.want !== "nothing"
+              ? { label: p.want === "project" ? BUTTON.nextProject : BUTTON.retainer, act: "retainer" }
+              : null;
+  const instead = paysThen(c, { id: "", kind: "retainer" }, today);
 
   const T = CLIENT.type;
   return {
@@ -248,7 +270,9 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
     lastDays: l.over ? [lastDay(l.over, CLIENT.onFile, today)] : lastDaysOf(l, today).map((d) => lastDay(d.day, d.by ? CLIENT.toldBy(d.by, today) : CLIENT.toldToday, today)),
     renewsFrom: day(nextStart(l, today)),
     leaving: last ? day(last) : null,
-    paused: c.paused ? { from: c.paused.from, to: c.paused.to ?? null, words: CLIENT.paused(c.paused.from, c.paused.to ?? null, today) } : null,
+    paused: pause ? { from: pause.from, to: pause.to ?? null, words: CLIENT.paused(pause.from, pause.to ?? null, today) } : null,
+    replaces: instead ? { words: CLIENT.replaces(instead) } : null,
+    deal: fresh?.deal ?? null,
     terms: c.terms.map((x) => termView(x, !l.live.includes(x), today)),
   };
 }
@@ -316,46 +340,96 @@ export function termView(t: BookTerm, past: boolean, today: string): TermView {
 /* ---------- today's moves ---------- */
 
 const PICK_DAY: MoveView["buttons"][number] = { label: BUTTON.pickDay, act: "pickDay" };
-/** What one client asks for now. `asked`: a proposal to them is out already, so nothing more is asked of them. */
+/** The last day of a month. */
+const monthEnd = (month: string) => plusDays(`${plusMonths(month, 1)}-01`, -1);
+/** What one client asks for now. `asked`: a proposal to them is out already, so a project that ends needs no offer. */
 function clientMoves(s: Seen, asked: boolean, today: string): MoveView[] {
   const { l, opt, to, face } = s;
   const c = l.client;
   const now = monthOf(today);
-  if (!c.terms.length || c.leaving) return [];
-  const card = (o: Omit<MoveView, "client" | "deal" | "face" | "line"> & { line?: string }): MoveView => ({ client: c.id, deal: null, face, line: null, ...o });
+  if (!c.terms.length) return [];
+  const card = (o: Omit<MoveView, "client" | "deal" | "face" | "line"> & { line?: string; deal?: string }): MoveView => ({ client: c.id, deal: null, face, line: null, ...o });
   const out: MoveView[] = [];
 
+  // Won on the Pipeline page, and nobody has looked at it here yet. It counts already.
+  for (const deal of new Set(c.terms.flatMap((t) => (t.fresh && t.deal ? [t.deal] : [])))) {
+    const [t, fee] = c.terms.filter((x) => x.deal === deal).sort((a, b) => Number(a.kind === "project") - Number(b.kind === "project"));
+    const was = t.replaces ? paysThen({ ...c, leaving: undefined }, t, today) : null;
+    const line = MOVE.won.line(t, termPay(t, today).pays, today);
+    out.push(
+      card({
+        id: `won:${deal}`,
+        kind: "won",
+        deal,
+        label: was ? CLIENT.replaces(was) : MOVE.won.label,
+        hot: false,
+        title: c.terms.some((x) => x.deal !== deal) ? MOVE.won.terms(c.name) : MOVE.won.client(c.name),
+        line: fee ? MOVE.won.and(line, fee.cents) : line,
+        day: today,
+        until: null,
+        buttons: [{ label: BUTTON.looksRight, act: "looksRight" }, { label: BUTTON.changeIt, act: "changeIt" }, ...(was ? [{ label: BUTTON.extra, act: "extra" as const }] : [])],
+      }),
+    );
+  }
+
+  // Work by the month that ended by its own terms: asked about until it is answered.
+  const ended = c.leaving ? [] : endedOf(c, today);
+  if (ended.length) {
+    const last = endOf(ended[0])!;
+    const since = daysBetween(last, today);
+    const all = l.over === last;
+    const pays = ended.length === 1 ? termPay(ended[0], last).pays : `${dollars(sum(ended, (t) => monthOfPay(t, last)))} ${everyWord(1)}`;
+    const w = all ? { title: MOVE.still.title(c.name), yes: MOVE.still.yes, no: MOVE.still.no } : { title: MOVE.stillPays.title(c.name, pays), yes: MOVE.stillPays.yes, no: MOVE.stillPays.no };
+    if (since <= AFTER || (c.at.slice(0, 10) <= last && since <= AWAY))
+      out.push(card({ id: `still:${c.id}`, kind: "still", label: MOVE.endedOn(last, today), hot: true, title: w.title, day: last, until: null, buttons: [{ label: w.yes, act: "stillYes" }, { label: w.no, act: "stillNo" }] }));
+  }
+  if (c.leaving) return out;
   if (l.over) {
     const steady = c.terms.some((t) => t.kind !== "project");
-    const since = daysBetween(l.over, today);
-    if (steady && since <= AFTER)
-      out.push(card({ id: `still:${c.id}`, kind: "still", label: MOVE.endedOn(l.over, today), hot: true, title: MOVE.still.title(c.name), day: l.over, buttons: [{ label: MOVE.still.yes, act: "stillYes" }, { label: MOVE.still.no, act: "stillNo" }] }));
     const p = c.terms.find((t) => t.kind === "project" && t.until === l.over);
-    if (!steady && p && since <= AFTER / 3 && !asked) out.push(...projectCard(p, card, today));
+    if (!steady && p && daysBetween(l.over, today) <= AFTER / 3 && !asked) out.push(...projectCard(p));
     return out;
   }
-  if (c.paused && (c.paused.to ? c.paused.to === plusMonths(now, -1) && Number(today.slice(8, 10)) <= SOON : c.paused.from < now))
-    out.push(card({ id: `back:${c.id}`, kind: "back", label: MOVE.onPause(c.paused.to ?? null, today), hot: false, title: MOVE.back(c.name, null, today), day: `${now}-01`, buttons: [{ label: BUTTON.backOn, act: "backOn" }, PICK_DAY] }));
 
-  if (!asked && !l.unsigned) {
+  // Off, or off until last month: is work back on?
+  const off = pauseNow(c.pauses, now);
+  if (off && !off.back && (off.to ? off.to === plusMonths(now, -1) : off.from < now))
+    out.push(card({ id: `back:${c.id}`, kind: "back", label: MOVE.onPause(off.to ?? null, today), hot: false, title: MOVE.back(c.name, null, today), day: `${now}-01`, until: off.to ? monthEnd(now) : null, buttons: [{ label: BUTTON.backOn, act: "backOn" }, PICK_DAY] }));
+
+  // Said yes, not signed. A month that passed moves it, and the second time it is out of Best case until the member answers.
+  if (l.waits.length) {
+    const t = l.waits.find((x) => l.out.includes(x)) ?? l.waits[0];
+    const was = s.on.terms.find((x) => x.id === t.id)!;
+    const slip = slipOf(was, today);
+    const signed = { label: BUTTON.signed, act: "signed" as const };
+    const line = l.waits.length === 1 ? MOVE.won.line(t, termPay(t, today).pays, today) : (MOVE.together(sum(l.waits, (x) => (x.kind === "project" ? 0 : monthOfPay(x, today))), sum(l.waits, (x) => (x.kind === "project" ? x.cents : 0))) ?? undefined);
+    out.push(
+      l.out.length
+        ? card({ id: `real:${c.id}`, kind: "real", label: MOVE.movedTimes(slip.moved), hot: true, title: MOVE.real(c.name), line: s.short > 0 ? MOVE.outOf(s.short) : line, day: `${now}-01`, until: null, buttons: [{ label: BUTTON.stillReal, act: "stillReal" }, signed] })
+        : card({ id: `sign:${c.id}`, kind: "unsigned", label: slip.passed ? MOVE.notSigned(monthOf(was.start!), today) : CLIENT.unsigned, hot: slip.passed > 0, title: MOVE.didSign(c.name), line, day: slip.passed || !t.start ? `${now}-01` : t.start, until: null, buttons: [signed, PICK_DAY] }),
+    );
+  }
+
+  if (!l.unsigned) {
     const t = opt?.term ?? l.pays[0];
     const ends = l.pays.find((x) => x.then === "ends" && x.until && !x.unsigned && !x.left && !replacedFrom(c.terms, x));
+    const locked = t && !t.left ? lockOf(c.terms, t, today) : null;
     if (opt && opt.at === "month") {
       const left = daysBetween(today, opt.by);
-      if (left <= Math.max(31, AHEAD * ((opt.term.every ?? 1) > 1 ? 1 : 0)))
-        out.push(card({ id: `out:${c.id}`, kind: "opt-out", label: leftWords(today, opt.by), hot: left <= SOON, title: MOVE.optOut(c.name, opt.term.every, opt.by, today), day: opt.by, buttons: [{ label: BUTTON.ask(6), act: "plan", months: 6 }, PICK_DAY] }));
-    } else if (t && !t.left && lockEnd(t, today) && !ends) {
+      // A month that is off anyway is nothing they can opt out of.
+      if (left <= Math.max(31, AHEAD * ((opt.term.every ?? 1) > 1 ? 1 : 0)) && !pauseOn(c.pauses, monthOf(opt.from)))
+        out.push(card({ id: `out:${c.id}`, kind: "opt-out", label: leftWords(today, opt.by), hot: left <= SOON, title: MOVE.optOut(c.name, opt.term.every, opt.by, today), day: opt.by, until: opt.by, buttons: [{ label: BUTTON.ask(6), act: "plan", months: 6 }, PICK_DAY] }));
+    } else if (locked && !ends) {
       // Locked in: the day to talk by is the last one they can opt out on, whatever way out the contract has before it.
-      const lock = lockEnd(t, today)!;
-      const by = opt?.at === "end" ? opt.by : plusDays(lock, -(t.notice ?? 0));
+      const by = opt?.at === "end" ? opt.by : plusDays(locked.end, -(locked.term.notice ?? 0));
       const left = daysBetween(today, by);
       if (left >= 0 && left <= AHEAD)
-        out.push(card({ id: `renew:${c.id}`, kind: "renew", label: left <= SOON || !to ? leftWords(today, by) : MOVE.committedTo(to, today), hot: left <= SOON, title: MOVE.renew(c.name, by, today), day: by, buttons: [{ label: BUTTON.plan, act: "plan" }, PICK_DAY] }));
+        out.push(card({ id: `renew:${c.id}`, kind: "renew", label: left <= SOON || !to ? leftWords(today, by) : MOVE.committedTo(to, today), hot: left <= SOON, title: MOVE.renew(c.name, by, today), day: by, until: by, buttons: [{ label: BUTTON.plan, act: "plan" }, PICK_DAY] }));
     }
     if (ends) {
       const left = daysBetween(today, ends.until!);
       if (left <= AHEAD)
-        out.push(card({ id: `renew:${c.id}`, kind: "renew", label: left <= SOON ? leftWords(today, ends.until!) : MOVE.endsOn(ends.until!, today), hot: left <= SOON, title: MOVE.ends(c.name, ends.until!, today), day: ends.until!, buttons: [{ label: BUTTON.plan, act: "plan" }, PICK_DAY] }));
+        out.push(card({ id: `renew:${c.id}`, kind: "renew", label: left <= SOON ? leftWords(today, ends.until!) : MOVE.endsOn(ends.until!, today), hot: left <= SOON, title: MOVE.ends(c.name, ends.until!, today), day: ends.until!, until: ends.until!, buttons: [{ label: BUTTON.plan, act: "plan" }, PICK_DAY] }));
     }
   }
   // A project beside a retainer needs no retainer. Of two projects, the one that ends first is asked about first.
@@ -364,24 +438,51 @@ function clientMoves(s: Seen, asked: boolean, today: string): MoveView[] {
       ...l.projects
         .filter((p) => p.until && !p.unsigned && !p.left && daysBetween(today, p.until) <= AHEAD)
         .sort((a, b) => a.until!.localeCompare(b.until!))
-        .flatMap((p) => projectCard(p, card, today))
+        .flatMap(projectCard)
         .slice(0, 1),
     );
   return out;
 
-  function projectCard(p: BookTerm, make: typeof card, on: string): MoveView[] {
+  function projectCard(p: BookTerm): MoveView[] {
     if (p.want === "nothing") return [];
     const again = p.want === "project";
-    return [make({ id: `project:${p.id}`, kind: "project", label: MOVE.projectEnds(p.until!, on), hot: daysBetween(on, p.until!) <= SOON, title: again ? MOVE.nextProject(c.name) : MOVE.project(c.name), day: p.until!, buttons: [{ label: again ? BUTTON.nextProject : BUTTON.retainer, act: "retainer" }, PICK_DAY] })];
+    return [card({ id: `project:${p.id}`, kind: "project", label: MOVE.projectEnds(p.until!, today), hot: daysBetween(today, p.until!) <= SOON, title: again ? MOVE.nextProject(c.name) : MOVE.project(c.name), day: p.until!, until: plusDays(p.until!, AFTER / 3), buttons: [{ label: again ? BUTTON.nextProject : BUTTON.retainer, act: "retainer" }, PICK_DAY] })];
   }
 }
+/** Won deals that wait for one thing each: their price, then the month work starts, then a project's last day. */
+function askWin(v: Suggestion, face: Face, today: string): MoveView {
+  const t = v.term ?? {};
+  const once = t.kind === "project";
+  const [title, button] = !(Number(t.amount) > 0) ? [MOVE.won.pay(face.name), BUTTON.addPay] : !t.start ? [MOVE.won.start(face.name), BUTTON.addStart] : once ? [MOVE.won.end(face.name), BUTTON.addEnd] : [MOVE.won.pay(face.name), BUTTON.addPay];
+  return { id: `won:${v.id}`, kind: "won", client: null, deal: v.id, face, label: v.replaces?.words ?? MOVE.won.label, hot: false, title, line: null, day: today, until: null, buttons: [{ label: button, act: "changeIt" }] };
+}
 
-/** Month by month, more than three opt-outs in one of them are one card, "24 clients can opt out in January.", with everyone on it. */
+/** Month by month, more than three opt-outs in one of them are one card, "24 clients can opt out in January.", with everyone on it. So are more than three deals won. */
 function together(moves: readonly MoveView[], viewOf: ReadonlyMap<string, ClientView>, later: Readonly<Record<string, string>>, today: string): MoveView[] {
   const byMonth = new Map<string, MoveView[]>();
   for (const m of moves) if (m.kind === "opt-out") byMonth.set(monthOf(m.day), [...(byMonth.get(monthOf(m.day)) ?? []), m]);
   const joined = new Set<MoveView>();
   const cards: MoveView[] = [];
+  const wins = moves.filter((m) => m.kind === "won" && m.client);
+  if (wins.length > APART) {
+    for (const m of wins) joined.add(m);
+    if (!(later["won:all"] > today))
+      cards.push({
+        id: "won:all",
+        kind: "wins",
+        client: null,
+        deal: null,
+        clients: wins.map((m) => ({ id: m.client!, face: m.face!, pays: viewOf.get(m.client!)!.pays, day: m.day, until: viewOf.get(m.client!)!.line })),
+        face: null,
+        label: MOVE.won.label,
+        hot: false,
+        title: MOVE.won.many(wins.length),
+        line: null,
+        day: today,
+        until: null,
+        buttons: [{ label: BUTTON.seeThem, act: "clients" }, PICK_DAY],
+      });
+  }
   for (const [month, list] of byMonth) {
     if (list.length <= APART) continue;
     for (const m of list) joined.add(m);
@@ -400,6 +501,7 @@ function together(moves: readonly MoveView[], viewOf: ReadonlyMap<string, Client
       title: MOVE.optOuts(list.length, month, today),
       line: null,
       day: first,
+      until: list[list.length - 1].day,
       buttons: [{ label: BUTTON.seeThem, act: "clients" }],
     });
   }
@@ -408,40 +510,63 @@ function together(moves: readonly MoveView[], viewOf: ReadonlyMap<string, Client
 
 /* ---------- the page ---------- */
 
-export function moneyPage(source: MoneySource): MoneyPage {
+export const moneyPage = (source: MoneySource): MoneyPage => build(source).page;
+/** The card with this id as the page would show it today, whether it was put away or not. Null: there is none. */
+export const cardOf = (source: MoneySource, id: string): MoveView | null => build({ ...source, later: {} }).cards.find((m) => m.id === id) ?? null;
+/** Every card about one client today, put away or not. */
+export const cardsOf = (source: MoneySource, client: string): MoveView[] => build({ ...source, later: {} }).cards.filter((m) => m.client === client);
+/** Month to month: the money that can go, but doesn't end by itself. */
+const loose = (m: MoveView) => m.kind === "opt-out" || m.kind === "opt-outs";
+
+function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
   const { today } = source;
   const now = monthOf(today);
   const names = shortNames([...source.clients.map((c) => c.name), ...source.deals.map((d) => d.name), ...source.suggestions.map((s) => s.face.name)]);
   const faceOf = (v: { name: string; company?: string; site?: string }): Face => ({ name: v.name, short: names(v.name), company: v.company ?? null, site: v.site ?? null });
 
   // Proposals that count, the ones that can't yet, and the ones whose month passed twice: set aside until "Still real".
-  const won = new Set(source.clients.map((c) => c.dealId).filter(Boolean));
-  const open = source.deals.filter((d) => !won.has(d.id));
-  const priced = open.filter((d) => d.cents > 0 && !d.noStart);
+  const open = source.deals.filter((d) => !d.won);
+  const priced = source.deals.filter((d) => d.cents > 0 && !d.noStart);
   const slips = new Map(priced.map((d) => [d.id, dealMonths(d, today, [])]));
-  const slipped = (d: SourceDeal) => d.start < now;
+  const slipped = (d: SourceDeal) => d.start < now && !d.won;
   const doubted = new Set(priced.filter((d) => slipped(d) && slips.get(d.id)!.moved >= 2).map((d) => d.id));
   const out = priced.filter((d) => doubted.has(d.id));
   const counted = out.length ? priced.filter((d) => !doubted.has(d.id)) : priced;
 
   const looks = source.clients.map((c) => lookAt(c, today));
   const input: MoneyInput = { clients: looks.map((l) => l.e), deals: counted.map((d) => ({ ...d, name: d.id })), goal: source.goal };
-  const view = moneyView(input, today);
+  const twelve = Array.from({ length: 12 }, (_, k) => plusMonths(now, k));
+  const paid = new Map<string, ClientMonth[]>(looks.map((l) => [l.client.id, clientMonths(l.e, today, twelve)]));
+  const view = moneyView(input, today, 12, paid);
   const rowOf = new Map(view.rows.map((r) => [r.id, r]));
 
-  // What a client's own best case has from the proposals that would take the place of what they pay.
+  // What a client's own best case has from the proposals to them: what each would bring on top.
   const offered = new Map<string, number>();
-  for (const d of counted) if (d.replaces) offered.set(d.replaces, (offered.get(d.replaces) ?? 0) + sum(rowOf.get(d.id)!.cells, (x) => x.forecast));
+  for (const d of counted) if (d.client ?? d.replaces) offered.set((d.client ?? d.replaces)!, (offered.get((d.client ?? d.replaces)!) ?? 0) + sum(rowOf.get(d.id)!.cells, (x) => x.forecast));
 
   const months: MonthView[] = view.months.map((m) => ({ ...m, name: monthLong(m.month), short: monthShort(m.month), year: Number(m.month.slice(0, 4)), over: m.goal === null ? null : m.best - m.goal }));
-  const seen: Seen[] = looks.map((l) => {
-    const t = l.pays[0];
-    return { l, face: faceOf(l.client), opt: l.over ? null : optOutOf(l, today), to: l.client.terms.length ? committedDay(l, today) : null, row: rowOf.get(l.client.id)!, lock: t && !l.over ? lockEnd(t, today) : null, offered: offered.get(l.client.id) ?? 0 };
+  const best = (cells: readonly ClientMonth[]) => sum(cells, (x) => x.committed + x.stays + x.unsigned);
+  const seen: Seen[] = looks.map((l, k) => {
+    const [c, t] = [l.client, l.pays[0]];
+    return {
+      on: source.clients[k],
+      l,
+      face: faceOf(c),
+      opt: l.over ? null : optOutOf(l, today),
+      to: c.terms.length ? committedDay(l, today) : null,
+      row: rowOf.get(c.id)!,
+      lock: t && !l.over ? (lockOf(c.terms, t, today)?.end ?? null) : null,
+      offered: offered.get(c.id) ?? 0,
+      short: l.out.length ? best(clientMonths(engineClient(c, today), today, twelve)) - best(paid.get(c.id)!) : 0,
+    };
   });
+  const byId = new Map(looks.map((l) => [l.client.id, l.client]));
 
   const dealView = (d: SourceDeal): DealView => {
-    const slip = slips.get(d.id);
+    const slip = d.won ? undefined : slips.get(d.id);
     const start = slip?.start ?? d.start;
+    const with_ = d.replaces ? byId.get(d.replaces) : undefined;
+    const instead = with_ && !d.once ? paysThen(with_, { id: d.id, kind: "retainer", start: `${start}-01` }, today) : null;
     const last = d.once ? start : d.months ? plusMonths(start, d.months - 1) : null;
     return {
       id: d.id,
@@ -454,7 +579,9 @@ export function moneyPage(source: MoneySource): MoneyPage {
       moved: slip?.moved ?? 0,
       out: doubted.has(d.id),
       saidYes: !!d.saidYes,
-      client: d.replaces ?? null,
+      client: d.client ?? d.replaces ?? null,
+      replaces: instead ? { words: CLIENT.replaces(instead) } : null,
+      term: dealTerm(d, today),
       words: d.once ? ROW.once(d.cents, start, today) : last ? ROW.months(d.cents, start, last, today) : ROW.runsOn(d.cents, start, today),
     };
   };
@@ -462,21 +589,19 @@ export function moneyPage(source: MoneySource): MoneyPage {
   /* Moves: what a client asks for, and proposals whose month passed. */
   const asked = new Set(open.map((d) => d.replaces).filter(Boolean));
   const asks: MoveView[] = seen.flatMap((s) => clientMoves(s, asked.has(s.l.client.id), today));
-  /** What Best case would have with it: its own months, less what the client would pay in them anyway. A project is in no total. */
-  const adds = (d: SourceDeal): number => {
-    if (d.once) return 0;
-    const cells = dealMonths(d, today, view.months.map((m) => m.month)).cells;
-    const had = d.replaces ? rowOf.get(d.replaces)?.cells : undefined;
-    return sum(cells, (c) => {
-      const h = had?.[cells.indexOf(c)];
-      return c.cents ? Math.max(0, c.cents - (h?.committed ?? 0)) - (h?.forecast ?? 0) : 0;
-    });
+  /** What Best case would gain with these: as much as they bring on top of what counts without them. A project is in no total. */
+  const adds = (list: readonly SourceDeal[]): number => {
+    const steady = list.filter((d) => !d.once);
+    const same = new Set(steady.map((d) => d.replaces).filter(Boolean));
+    const beside = counted.filter((d) => !d.once && same.has(d.replaces));
+    const all = (deals: readonly SourceDeal[]) => sum([...dealsOnTop(deals, paid, today, twelve).values()], (cells) => sum(cells, (n) => n));
+    return all([...beside, ...steady]) - all(beside);
   };
   /** A deal whose month passed unsigned, as its own card. After the second time it is out of Best case until it is answered. */
   const single = (d: SourceDeal): MoveView => {
     const s = slips.get(d.id)!;
     const away = doubted.has(d.id);
-    const short = away ? adds(d) : 0;
+    const short = away ? adds([d]) : 0;
     return {
       id: `${away ? "real" : "moved"}:${d.id}`,
       kind: away ? "real" : "moved",
@@ -489,16 +614,35 @@ export function moneyPage(source: MoneySource): MoneyPage {
       title: away ? MOVE.real(d.name) : MOVE.moved(d.name, now, today),
       line: short > 0 ? MOVE.outOf(short) : MOVE.runs(d.cents, !!d.once, now, d.months, today),
       day: `${now}-01`,
+      until: null,
       buttons: [...(away ? [{ label: BUTTON.stillReal, act: "stillReal" as const }] : []), { label: BUTTON.signed, act: "signed" }, ...(away ? [] : [{ label: BUTTON.followUp, act: "followUp" as const }]), { label: BUTTON.month, act: "month" }, { label: BUTTON.lost, act: "lost" }],
     };
   };
   const slow = priced.filter(slipped).sort((a, b) => b.cents - a.cents || a.id.localeCompare(b.id));
   const late = slow.map(single);
   const all: MoveView[] = [...asks];
+  // They said yes: until the month work starts passes, the one thing to do is to say that they signed.
+  for (const d of open)
+    if (d.saidYes && !(slips.has(d.id) && slipped(d)))
+      all.push({
+        id: `sign:${d.id}`,
+        kind: "unsigned",
+        client: null,
+        deal: d.id,
+        deals: [dealView(d)],
+        face: faceOf(d),
+        label: CLIENT.unsigned,
+        hot: false,
+        title: MOVE.didSign(d.name),
+        line: d.cents > 0 && !d.noStart ? MOVE.runs(d.cents, !!d.once, d.start, d.months, today) : null,
+        day: d.noStart ? today : `${d.start}-01`,
+        until: null,
+        buttons: [{ label: BUTTON.signed, act: "signed" }, { label: BUTTON.followUp, act: "followUp" }, PICK_DAY],
+      });
   if (late.length === 1) all.push(late[0]);
   else if (late.length) {
     const was = new Set(slow.map((d) => d.start));
-    const short = sum(slow.filter((d) => doubted.has(d.id)), adds);
+    const short = adds(slow.filter((d) => doubted.has(d.id)));
     all.push({
       id: "moved:all",
       kind: "moved",
@@ -511,6 +655,7 @@ export function moneyPage(source: MoneySource): MoneyPage {
       title: MOVE.movedMany(slow.length, now, today),
       line: short > 0 ? MOVE.outOf(short) : MOVE.together(sum(slow, (d) => (d.once ? 0 : d.cents)), sum(slow, (d) => (d.once ? d.cents : 0))),
       day: `${now}-01`,
+      until: null,
       buttons: [{ label: BUTTON.oneByOne, act: "openDeal" }, { label: BUTTON.keep(now, today), act: "keep" }],
     });
   }
@@ -521,9 +666,15 @@ export function moneyPage(source: MoneySource): MoneyPage {
   const past = views.filter((c) => c.over).sort((a, b) => b.lastDays[0].day.localeCompare(a.lastDays[0].day) || b.cents - a.cents || a.id.localeCompare(b.id));
   const cents = (m: MoveView) => viewOf.get(m.client ?? "")?.cents ?? 0;
   const soonest = (a: MoveView, b: MoveView) => a.day.localeCompare(b.day) || cents(b) - cents(a) || a.id.localeCompare(b.id);
+  // Won deals that miss something, a few at a time, the newest first: the rest wait under "What does each client pay you?".
+  const wins = source.suggestions.filter((v) => v.from === "won" && !v.client).map((v) => askWin(v, { ...v.face, short: names(v.face.name) }, today));
+  all.push(...wins.slice(0, APART));
   const askedNow = all.filter((m) => !(source.later[m.id] > today)).sort(soonest);
   const due = together(askedNow, viewOf, source.later, today).sort(soonest);
-  const rest = due.slice(FIRST);
+  // The three places go to the money that ends first. Clients who pay month to month never take more than one of them.
+  const firm = due.filter((m) => !loose(m)).slice(0, FIRST);
+  const first = new Set([...firm, ...due.filter(loose).slice(0, 1)].slice(0, FIRST));
+  const rest = due.filter((m) => !first.has(m));
   const optOf = new Map(seen.map((s) => [s.l.client.id, s.opt?.from]));
   /** The clients the cards left out are about, when each of them is one who can leave. */
   const others = rest.flatMap((m) => m.clients?.map((c) => c.id) ?? (m.client && (m.kind === "opt-out" || m.kind === "renew") ? [m.client] : [""]));
@@ -555,7 +706,7 @@ export function moneyPage(source: MoneySource): MoneyPage {
       once,
       lines: {
         committed: c.leaving ? CLIENT.lastDay(c.leaving, today) : s.to ? ROW.committedTo(s.to, today) : ROW.committed,
-        forecast: s.l.unsigned ? ROW.unsigned : s.opt ? ROW.optOut(s.opt.by, today) : ROW.ifStays,
+        forecast: s.l.unsigned ? ROW.unsigned : s.opt && !c.leaving ? ROW.optOut(s.opt.by, today) : ROW.ifStays,
         once: ROW.project,
       },
       line: total ? ROW.sum(committed, 0) : ROW.sum(0, once),
@@ -570,7 +721,7 @@ export function moneyPage(source: MoneySource): MoneyPage {
     if (!total && !once) continue;
     const v = dealView(d);
     const forecast = d.saidYes ? ROW.unsigned : d.replaces ? ROW.newTerms : ROW.proposal;
-    rows.push({ id: d.id, kind: "deal", face: v.face, cells, sum: total, committed: 0, once, lines: { committed: ROW.committed, forecast, once: ROW.projectMaybe }, line: d.once ? ROW.oneTime : ROW.sum(0, 0), words: v.words, marks: [] });
+    rows.push({ id: d.id, kind: "deal", face: v.face, cells, sum: total, committed: 0, once, lines: { committed: ROW.committed, forecast, once: d.won ? ROW.project : ROW.projectMaybe }, line: d.once ? (d.won ? ROW.sum(0, once) : ROW.oneTime) : ROW.sum(0, 0), words: v.words, marks: [] });
   }
   const group = (r: RowView) => (r.sum ? (r.kind === "client" ? 0 : 1) : r.kind === "client" ? 2 : 3);
   rows.sort((a, b) => group(a) - group(b) || b.sum - a.sum || b.once - a.once || a.face.name.localeCompare(b.face.name) || a.id.localeCompare(b.id));
@@ -587,15 +738,13 @@ export function moneyPage(source: MoneySource): MoneyPage {
     const i = months.findIndex((m) => m.month === h.month);
     signers = h.deals.map((id) => shortOf.get(id)!);
     if (h.stay) {
-      const unsigned = seen.filter((s) => s.l.e.terms.some((t) => t.unsigned)).map((s) => ({ s, c: clientMonths(s.l.e, today, [h.month])[0] }));
-      const waits = new Map(unsigned.map(({ s, c }) => [s.l.client.id, c.unsigned]));
-      stay = seen.filter((s) => s.row.cells[i].forecast - (waits.get(s.l.client.id) ?? 0) > 0).map((s) => s.face.short);
-      const reach = months[i].committed + months[i].renewals + sum(h.deals, (id) => rowOf.get(id)!.cells[i].forecast);
-      if (!h.deals.length && reach < h.goal) signers = unsigned.filter((u) => u.c.unsigned > 0).map((u) => u.s.face.short);
+      // Who signs new terms is not also asked to stay on the old ones.
+      const signs = new Set(h.deals.flatMap((id) => [id, counted.find((d) => d.id === id)?.replaces ?? id]));
+      stay = seen.filter((s) => paid.get(s.l.client.id)![i].stays > 0 && !signs.has(s.l.client.id)).map((s) => s.face.short);
     }
   }
-  const paid = seen.filter((s) => s.l.client.terms.length);
-  const running = paid.filter((s) => !s.l.over);
+  const paying = seen.filter((s) => s.l.client.terms.length);
+  const running = paying.filter((s) => !s.l.over);
   const head = headWords(h, {
     today,
     deals: signers,
@@ -605,7 +754,7 @@ export function moneyPage(source: MoneySource): MoneyPage {
     running: running.length,
     only: running.length === 1 ? running[0].l.client.name : null,
     listed: source.clients.length,
-    paid: paid.length,
+    paid: paying.length,
     once: months.some((m) => m.once > 0),
     firstCommitted: months.find((m) => m.committed > 0)?.month ?? null,
     level: months.every((m) => m.committed === months[0].committed),
@@ -614,16 +763,18 @@ export function moneyPage(source: MoneySource): MoneyPage {
   /* The numbers on top. */
   const by = plusMonths(now, 3);
   const byAt = 3;
+  // What each client pays in that month and could still not: what is not committed then, and what ends by its own terms before it.
   const renew = running
-    .filter((s) => !s.l.client.leaving && !s.l.unsigned && s.l.pays.length && !(s.l.ahead && monthOf(s.l.pays[0].start ?? today) > by))
+    .filter((s) => !s.l.client.leaving)
     .map((s) => {
-      const kept = s.row.cells[byAt].committed;
-      return { s, cents: Math.max(0, sum(s.l.pays.filter((t) => !t.unsigned), (t) => clientPay({ ...s.l, pays: [t], projects: [], over: null }, today).cents) - kept) };
+      const c = s.l.client;
+      const over = c.terms.filter((t) => t.kind !== "project" && !t.unsigned && !t.left && (endOf(t) ?? "") >= today && monthOf(endOf(t)!) < by && !((cut) => cut && cut <= by)(replacedFrom(c.terms, t)) && !pauseOn(c.pauses, by));
+      return { s, cents: paid.get(c.id)![byAt].stays + sum(over, (t) => monthOfPay(t, endOf(t)!)) };
     })
     .filter((r) => r.cents > 0)
     .sort((a, b) => b.cents - a.cents);
   const renewals = { month: by, cents: sum(renew, (r) => r.cents), clients: renew.map((r) => r.s.l.client.id) };
-  const outNow = counted.map(dealView).sort((a, b) => b.cents - a.cents || a.id.localeCompare(b.id));
+  const outNow = counted.filter((d) => !d.won).map(dealView).sort((a, b) => b.cents - a.cents || a.id.localeCompare(b.id));
   const proposals = { count: outNow.length, cents: sum(outNow, (d) => (d.once ? 0 : d.cents)), once: sum(outNow, (d) => (d.once ? d.cents : 0)), deals: outNow };
   const grew = running.map((s) => growthThisYear([s.l.e], today));
   const growth = grew.some((n) => n !== 0) ? { cents: sum(grew, (n) => n), words: change(sum(grew, (n) => n)) } : null;
@@ -646,13 +797,13 @@ export function moneyPage(source: MoneySource): MoneyPage {
       return { id: c.id, client: true, from: "list" as const, face: faceOf(c), line: s?.line ?? null, term: s?.term ?? null, shared: s?.shared ?? false };
     });
   const paidFor = new Set(source.clients.filter((c) => c.terms.length).flatMap((c) => [`n:${c.name.toLowerCase()}`, ...(c.company ? [`c:${c.company}`] : [])]));
-  // A won deal is asked about until it is on a client, one they had before too. A seat, until its company has pay.
-  const onFile = new Set(source.clients.flatMap((c) => [c.dealId, ...c.terms.map((t) => t.id.replace(/^mt_/, ""))]));
+  // A won deal is asked about until it is on file. A seat, until its company has pay.
+  const onFile = new Set(source.clients.flatMap((c) => c.terms.map((t) => t.deal)));
   const handled = (s: Suggestion) => (s.from === "won" ? onFile.has(s.id) : paidFor.has(`n:${s.face.name.toLowerCase()}`) || (!!s.face.company && paidFor.has(`c:${s.face.company}`)));
   const fresh = source.suggestions.filter((s) => !used.has(s.id) && !handled(s)).map((s) => ({ ...s, face: { ...s.face, short: names(s.face.name) } }));
   const needPay = [...waiting, ...fresh];
 
-  const blank = open.filter((d) => !priced.includes(d));
+  const blank = open.filter((d) => !slips.has(d.id));
   const quarters = quartersOf(view.months).map((q) => {
     const of = months.filter((m) => `${m.year}-Q${Math.floor((Number(m.month.slice(5, 7)) - 1) / 3) + 1}` === q.quarter);
     return { quarter: q.quarter, label: q.quarter.slice(5), from: of[0].month, to: of[of.length - 1].month, whole: of.length === 3, committed: q.committed, best: q.best };
@@ -660,7 +811,7 @@ export function moneyPage(source: MoneySource): MoneyPage {
   // The same gap the headline's line is about, so the goal's own card says the same.
   const goal = goalView(source.goal, months, at ? gap : gapOf(months), today);
 
-  return {
+  const page: MoneyPage = {
     today,
     empty: h.k === "empty" && !source.clients.length,
     start: { title: START.title, already: fresh.length ? START.already(fresh.length) : null, private: START.private, ways: { sow: !!source.sow, app: !!source.sow } },
@@ -670,7 +821,7 @@ export function moneyPage(source: MoneySource): MoneyPage {
     months,
     quarters,
     rows,
-    moves: due.slice(0, FIRST),
+    moves: due.filter((m) => first.has(m)),
     more: rest.length ? { count: rest.length, words: moreWords(leaves ? others.length : rest.length, leaves, today), moves: rest } : null,
     clients,
     past,
@@ -684,11 +835,21 @@ export function moneyPage(source: MoneySource): MoneyPage {
     uncounted: blank.length ? { words: uncountedWords(blank.length, blank.some((d) => !(d.cents > 0)) ? ADD_PRICE : ADD_START), deals: blank.map((d) => ({ id: d.id, face: faceOf(d) })) } : null,
     late,
     leftOut: out.length ? { words: leftOutWords(out.length), deals: out.map(dealView) } : null,
-    drafts: source.drafts,
+    drafts: source.drafts.length ? withReplaces(source.drafts, looks.map((l) => l.client), today) : source.drafts,
     draftsWords: source.drafts.length ? DRAFT.found(source.drafts.length) : null,
     ...(source.sow ? { sow: source.sow } : {}),
     source,
   };
+  return { page, cards: [...due, ...askedNow, ...late, ...wins] };
+}
+/** On the check card of a client they have: what keeping it would take the place of. */
+function withReplaces(drafts: readonly SowDraft[], clients: readonly SourceClient[], today: string): SowDraft[] {
+  const find = finder(clients);
+  return drafts.map((d) => {
+    const c = clients.find((x) => x.id === d.clientId) ?? (d.name ? find({ name: d.name, ...(d.site ? { site: d.site } : {}) }) : undefined);
+    const instead = c && paysThen(c, { id: "", kind: d.term.kind ?? "retainer", start: d.term.start }, today);
+    return { ...d, replaces: instead ? { words: CLIENT.replaces(instead) } : null };
+  });
 }
 /** Who pays by the month first, then projects, then who has no pay yet, then who is gone. */
 const rank = (c: ClientView) => (c.over ? 3 : !c.pay ? 2 : c.type === CLIENT.type.project ? 1 : 0);

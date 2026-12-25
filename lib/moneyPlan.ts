@@ -9,7 +9,7 @@
  */
 import { monthOf, monthsApart, plusDays, renewsFor } from "./money";
 import { centsOf, hoursIn, monthsIn, wrongAmount } from "./moneyBook";
-import { endOf, lockEnd, lookAt, nextStart, priceOn, replacedFrom } from "./moneyLook";
+import { endOf, lockEnd, lockOf, lookAt, priceOn, renewalOf } from "./moneyLook";
 import type { BookTerm, MoneyAnswer, MoneyOp, MoneySource, PlanChoice, RenewalPlan } from "./moneyTypes";
 import { ASK, CLIENT, MONEY_LIMITS, NO, OFFER, PLAN, PLAN_FACTS, dollars, everyWord, planLine, rate, type PlanNoteFacts } from "./moneyWords";
 
@@ -56,8 +56,11 @@ export function renewalPlan(source: MoneySource, op: Extract<MoneyOp, { op: "ren
   if (hoursNow && hoursNow > MONEY_LIMITS.hours) return no(NO.tooManyHours, "hours");
 
   const l = lookAt(c, today);
-  const from = nextStart(l, today);
-  const base = l.pays[0] ?? (l.projects.length ? undefined : lastOf(c.terms.filter((t) => t.kind !== "project" && !replacedFrom(c.terms, t))));
+  // What is asked for comes after all that is agreed: a renewal on file is what the next one goes on from.
+  const g = renewalOf(c, today);
+  const base = g.again ?? g.base;
+  const lock = base ? lockOf(g.client.terms, base, base.start && base.start > today ? base.start : today) : null;
+  const from = g.again && lock ? plusDays(lock.end, 1) : g.from;
 
   /* After a project: one offer, at a price only the member knows. */
   if (!base) {
@@ -80,11 +83,12 @@ export function renewalPlan(source: MoneySource, op: Extract<MoneyOp, { op: "ren
   }
 
   /* A new term of what they pay by the month, or by the hour. A raise agreed already is not asked for twice. */
-  const t = base;
+  const t = lock?.term ?? base;
   const hourly = t.kind === "hourly";
   const every = t.every ?? 1;
   const long = months ?? usual(t);
-  const [now, next] = [priceOn(t, t.start && t.start > today ? t.start : today), priceOn(t, from)];
+  const running = l.pays[0] ?? t;
+  const [now, next] = [priceOn(running, running.start && running.start > today ? running.start : today), priceOn(t, from)];
   const hours = hoursNow ?? t.hours ?? null;
   // A quarter more of them, in fives: 34 hours a month is 10 more.
   const more = hours ? Math.max(5, Math.round(hours / 20) * 5) : 10;
@@ -115,7 +119,7 @@ export function renewalPlan(source: MoneySource, op: Extract<MoneyOp, { op: "ren
     needsHours: !hours,
     facts: [
       ...(first !== null && first !== now ? [{ label: PLAN_FACTS.started, value: show(usually("same", first)) }] : []),
-      { label: PLAN_FACTS.now, value: show(usually("same", now)) },
+      { label: l.pays.length > 1 ? PLAN_FACTS.one : PLAN_FACTS.now, value: show(usually("same", now)) },
       ...(on.amount ? [{ label: PLAN_FACTS.yes, value: on.amount, good: true as const }] : []),
     ],
     months: long,
@@ -133,7 +137,7 @@ export function renewalPlan(source: MoneySource, op: Extract<MoneyOp, { op: "ren
       months: long,
       pays: hourly && op.choice === "hours" ? `${dollars(on.cents!)} ${everyWord(1)}` : each(p),
       now: op.choice === "raise" && p > next ? each(next) : null,
-      ends: lockEnd(t, today) ?? endOf(t),
+      ends: lock?.end ?? lockEnd(t, today) ?? endOf(t),
       from,
       moreHours: op.choice === "hours" ? more : null,
       today,

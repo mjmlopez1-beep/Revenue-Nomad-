@@ -30,10 +30,13 @@ export function finishDraft(d: SowDraft, answers: SowAnswers, change: { set?: Pa
   let name = change.name ?? d.name;
   let term: Partial<BookTerm> = { ...d.term };
   for (const a of d.asks) {
-    if (a.when) {
-      const on = answers[a.when.k];
-      if (!on || ("pick" in on && a.when.not?.includes(on.pick))) continue;
-    }
+    if (
+      (Array.isArray(a.when) ? a.when : a.when ? [a.when] : []).some((w) => {
+        const on = answers[w.k];
+        return on ? "pick" in on && w.not?.includes(on.pick) : !w.free;
+      })
+    )
+      continue;
     const v = answers[a.k];
     const said = v && "pick" in v ? a.choices[v.pick]?.set : undefined;
     if (said) {
