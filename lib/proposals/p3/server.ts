@@ -170,7 +170,7 @@ function valueOf(x: P3): Value3 {
 function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: ReturnType<typeof PI.memberOf>, p: P, origin: string | undefined, nowMs: number): View3 {
   const { state, steps } = state3(p, nowMs);
   const b = bank(seed, s, me.id, p.companyId, "");
-  const ready = [...readyCheck(p.p3, p.signer, { ready: b.all.length }), ...termsClash(p.p3)];
+  const ready = [...readyCheck(p.p3, p.signer, { ready: b.all.length }), ...termsClash(p.p3), ...optionsToName(p.p3)];
   const send = [...p.sends].reverse().find((x) => x.version === p.version) ?? null;
   const from = { name: me.name, title: PI.titleOf(s, me), email: me.email };
   return {
@@ -199,7 +199,7 @@ export async function get3(token: string | null, id: string, origin?: string, no
   const { seed, s, me } = await who(token);
   return viewOf(seed, s, me, mine3(s, me, id), origin, nowMs);
 }
-async function change(token: string | null, id: string, rev: unknown, origin: string | undefined, nowMs: number, fn: (p: P, s: State, now: string) => void, o: { evenIfFixed?: boolean } = {}): Promise<View3> {
+async function change(token: string | null, id: string, rev: unknown, origin: string | undefined, nowMs: number, fn: (p: P, s: State, now: string, back: OutlineSection[]) => void, o: { evenIfFixed?: boolean } = {}): Promise<View3> {
   const { seed } = await who(token);
   const now = new Date(nowMs).toISOString();
   await T.mutate((s) => {
@@ -208,8 +208,10 @@ async function change(token: string | null, id: string, rev: unknown, origin: st
     if (rev !== undefined) PI.checkRev(p, rev);
     if (!o.evenIfFixed) open(p, nowMs);
     const fees = { termMonths: p.p3.money.termMonths, noticeDays: p.p3.money.noticeDays };
-    fn(p, s, now);
+    fn(p, s, now, p.p3.stage === "page" && !p.p3.accepted ? restoreSections(p.p3) : []);
     termsFollow(p.p3, fees, now);
+    // An option the member named, or took out, has nothing left to confirm.
+    p.p3.flags = p.p3.flags.filter((f) => f.at !== "option" || (p.p3.money.options ?? []).some((o) => o.id === f.block && NUMBERED.test(o.name)));
     syncBank(s, p);
     PI.touch(p, now);
   });
@@ -385,7 +387,8 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   const said = (label: string) => norm(label).split(" ").filter((w) => w.length > 3).every((w) => callN.includes(w));
   const ruleMoney = moneyFromCall(call, me);
   // A budget, a counter or a refused price is never a fee row, whoever wrote the row.
-  for (const v of notThePrice(ruleMoney)) allowed.delete(v);
+  const notPrice = notThePrice(ruleMoney);
+  for (const v of notPrice) allowed.delete(v);
   const opts = out ? optionsFrom(out.options) : [];
   const rows = out ? rowsFrom(out.money_rows, allowed, null, new Set(), said, opts) : ruleMoney.rows;
   const money: Money = cleanMoney({ options: opts, rows: rows.length ? rows : ruleMoney.rows, termMonths: (out && out.term_months > 0 && allowed.has(out.term_months) ? out.term_months : null) ?? ruleMoney.termMonths, noticeDays: (out && out.notice_days > 0 && allowed.has(out.notice_days) ? out.notice_days : null) ?? ruleMoney.noticeDays });
@@ -420,6 +423,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
       marks: {},
       audit: [],
     };
+    if (notPrice.length) x.src.notPrice = notPrice;
     withCodeSections(x);
     for (const o of x.outline) log(x, now, `Section created: ${o.title}`);
     log(x, now, x.money.rows.length ? `Pricing: ${x.money.rows.length} ${x.money.rows.length === 1 ? "row" : "rows"} from ${FROM[kind].toLowerCase()}${x.money.rows.some((r) => r.amount === null) ? ", some to confirm" : ""}` : "Pricing: no fee was stated, so it is to confirm");
@@ -434,6 +438,10 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
       if (out) countProposalIn(d, me.id, p.id, nowMs);
       syncBank(d, p as P);
       if ((sName || (isOne && sEmailRaw)) && !p.signer) p.signer = { name: sName, email: sName ? "" : sEmailRaw, ...(sTitle ? { title: sTitle } : {}) };
+      const src = known3(p, p.p3, me, PI.titleOf(d, me), standingOf(d, me.id, p.id));
+      checkOptions(p.p3, src, [call]);
+      // The title is on the client's page, the tab and the contract: one that says what no source does is the plain one.
+      if (out?.title && !saidIn(p.title, src, p.p3.money, [call])) (p.title = `Proposal for ${p.companyName || "your client"}`), log(p.p3, now, "Title kept plain: Merlin's own said something that isn't in your call or your cases");
       PI.touch(p, now);
     };
   };
@@ -458,9 +466,14 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   return get3(token, rec.id, origin, nowMs);
 }
 
+/** Where these words stand in the text, whole, or -1. */
+function standsAt(t: string, words: string, from = 0): number {
+  for (let i = t.indexOf(words, from); i >= 0 && words; i = t.indexOf(words, i + 1)) if (!/[\p{L}\p{N}]/u.test(t[i - 1] ?? "") && !/[\p{L}\p{N}]/u.test(t[i + words.length] ?? "")) return i;
+  return -1;
+}
 /**
- * The corrected outline, each section the one it was before: by its title, else, renamed, by its place among those of its
- * kind. A section taken out with another put in, as asked, is a new one.
+ * The corrected outline, each section the one it was before: by its title; else by the rename the member asked for ("Team
+ * to Crew"); else by its place among those of its kind, unless they asked for one out. A section put in is a new one.
  */
 function sectionsFrom(raw: EditOut["sections"], was: OutlineSection[], ins: string): OutlineSection[] {
   const list = raw.filter((k) => (BLOCK_KINDS as readonly string[]).includes(k.kind) && !CODE_KINDS.includes(k.kind as BlockKind)).slice(0, 12);
@@ -471,8 +484,23 @@ function sectionsFrom(raw: EditOut["sections"], was: OutlineSection[], ins: stri
     const o = left().find((q) => q.kind === k.kind && titleKey(q.title) === titleKey(k.title));
     if (o) own.set(i, o);
   });
-  // The titles that didn't match: a rename when as many of a kind went as came, unless the member asked for one out and another in.
-  if (!/\b(remove|delete|drop|cut|replace)\b/i.test(ins) || /\b(rename|retitle|call)\b/i.test(ins))
+  const asked = titleKey(ins);
+  const naming = /\b(rename|renamed|retitle|title|titled|heading|name)\b|\bcall (?:it|this|that|the)\b/.test(asked);
+  const takingOut = /\b(remove|delete|drop|cut|replace|swap|lose|take out|get rid of)\b/.test(asked);
+  /** How far apart "X to Y" has them, when it is a rename in the member's words. */
+  const apart = (o: OutlineSection, k: { title: string }) => {
+    const a = standsAt(asked, titleKey(o.title));
+    const b = a < 0 ? -1 : standsAt(asked, titleKey(k.title), a + titleKey(o.title).length);
+    const between = b < 0 ? "" : asked.slice(a + titleKey(o.title).length, b);
+    return /\b(to|with|as|into)\b/.test(between) && !/\b(add|remove|delete|drop|section on)\b/.test(between) && (naming || !takingOut) ? between.length : null;
+  };
+  let named = 0;
+  list.forEach((k, i) => {
+    if (own.has(i)) return;
+    const near = left().flatMap((o) => (o.kind === k.kind && apart(o, k) !== null ? [{ o, d: apart(o, k)! }] : [])).sort((a, b) => a.d - b.d)[0];
+    if (near) own.set(i, near.o), named++;
+  });
+  if (!takingOut || (naming && !named && !/\badd\b/.test(asked)))
     for (const kind of new Set(list.map((k) => k.kind))) {
       const fresh = list.flatMap((k, i) => (k.kind === kind && !own.has(i) ? [i] : []));
       const gone = left().filter((o) => o.kind === kind);
@@ -489,6 +517,8 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
   const ins = text(a.instruction, 600);
   if (ins.length < 3) throw new ProposalProblem("Type what to change, like \"remove the timeline\" or \"add an add-on\".");
   const typed = new Set(figuresIn(ins));
+  const x = structuredClone(p0.p3);
+  if (x.stage === "page") restoreSections(x), blocksOf(x);
   let next: { outline: OutlineSection[]; money: Money; role: string; start: string | null; daysAWeek: string | null; changes: string[] } | null = null;
   let said = "";
   const ai = aiStateOf(s, me.id, nowMs);
@@ -496,8 +526,6 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
     const capped = changeGate(s, me.id, id);
     if (capped) throw new ProposalProblem(capped, 429);
     await aiGate(token, s, me.id, a.agree, nowMs);
-    const x = structuredClone(p0.p3);
-    blocksOf(x);
     const out = await ask<EditOut>(me.id, EDIT_SYSTEM, JSON.stringify({ outline: { role: x.role, start: x.start ?? "", days_a_week: x.daysAWeek ?? "", term_months: x.money.termMonths ?? 0, notice_days: x.money.noticeDays ?? 0, sections: x.outline.filter((o) => !CODE_KINDS.includes(o.kind)).map((o) => ({ kind: o.kind, title: o.title, line: o.line })), options: (x.money.options ?? []).map((o) => ({ name: o.name, about: o.about ?? "" })), money_rows: x.money.rows.map((r) => ({ label: r.label, amount: r.amount ?? 0, cadence: r.cadence, from_month: r.fromMonth ?? 0, to_month: r.toMonth ?? 0, optional: !!r.optional, default_on: !!r.defaultOn, credit: !!r.credit, said_at: "", option: x.money.options?.find((o) => o.id === r.option)?.name ?? "" })) }, request: ins }), EDIT_SCHEMA, nowMs, { maxTokens: 4000 }).catch((e) => {
       if ((e as { status?: number }).status && [402, 403, 428].includes((e as { status: number }).status)) throw e;
       return null;
@@ -505,13 +533,15 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
     if (out) {
       await T.mutate((d) => void countChangeIn(d, me.id, id, nowMs));
       const allowed = new Set([...x.src.figures, ...x.money.rows.flatMap((r) => (r.amount ? [r.amount] : []))]);
+      // A fee row takes no figure the call named as something else, unless the member typed it.
+      const fee = new Set([...allowed].filter((v) => !x.src.notPrice?.includes(v) || x.money.rows.some((q) => q.amount === v)));
       const term = out.term_months > 0 && (out.term_months === x.money.termMonths || typed.has(out.term_months) || allowed.has(out.term_months)) ? out.term_months : x.money.termMonths;
       const notice = out.notice_days > 0 && (out.notice_days === x.money.noticeDays || typed.has(out.notice_days) || allowed.has(out.notice_days)) ? out.notice_days : x.money.noticeDays;
       const made = optionsFrom(out.options, x.money.options);
       const opts = made.length ? made : x.money.options ?? [];
       next = {
         outline: sectionsFrom(out.sections, x.outline, ins),
-        money: cleanMoney({ rows: rowsFrom(out.money_rows, allowed, x.money, typed, (l) => norm(l).split(" ").filter((w) => w.length > 3).some((w) => norm(ins).includes(w)), opts), termMonths: term, noticeDays: notice, options: opts }, x.money),
+        money: cleanMoney({ rows: rowsFrom(out.money_rows, fee, x.money, typed, (l) => norm(l).split(" ").filter((w) => w.length > 3).some((w) => norm(ins).includes(w)), opts), termMonths: term, noticeDays: notice, options: opts }, x.money),
         role: line(out.role, 60) || x.role,
         start: line(out.start, 60) || x.start,
         daysAWeek: line(out.days_a_week, 40) || x.daysAWeek,
@@ -521,7 +551,7 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
     } else said = "Merlin didn't answer, so Merlin tried it by its own rules. ";
   }
   if (!next) {
-    const r = editByRules({ outline: p0.p3.outline, money: p0.p3.money, start: p0.p3.start }, ins);
+    const r = editByRules({ outline: x.outline, money: p0.p3.money, start: p0.p3.start }, ins);
     if (!r) return { ...(await get3(token, id, origin, nowMs)), said: `${said}Merlin is off, so it understands only plain requests here: "remove the timeline", "add an add-on Board reporting $4,000 a month", "term 6 months", "start January 11". Or edit the outline by hand.` };
     next = { outline: r.outline, money: r.money, role: p0.p3.role, start: r.start, daysAWeek: p0.p3.daysAWeek, changes: r.changes };
   }
@@ -529,13 +559,16 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
   const v = await change(token, id, a.rev, origin, nowMs, (p, d, now) => {
     const x = p.p3;
     const pairs = blocksOf(x);
+    const options = structuredClone(x.money.options);
     x.outline = structuredClone(n.outline);
-    x.money = n.money;
+    x.money = structuredClone(n.money);
     x.role = n.role;
     x.start = n.start;
     x.daysAWeek = n.daysAWeek;
     x.src.figures = [...new Set([...x.src.figures, ...typed])];
     x.src.lines.push(norm(ins));
+    if (x.src.notPrice) x.src.notPrice = x.src.notPrice.filter((v) => !typed.has(v));
+    checkOptions(x, known3(p, x, me, PI.titleOf(d, me), standingOf(d, me.id, id)), [ins], options);
     withCodeSections(x);
     if (x.stage === "page") syncBlocks(x, pairs, standingOf(d, me.id, id));
     for (const c of n.changes) log(x, now, c);
@@ -581,44 +614,84 @@ function termsFollow(x: P3, was: Fixed, at: string): void {
   b.body = x.termsText = next;
 }
 const NUM = "(\\d{1,3}|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?|one|two|three|four|five|six|seven|eight|nine)";
+const LONG = `${NUM}[ -](month|year)s?\\b`;
+/** Ways a contract says how long this engagement runs, plainly. */
 const TERM_SAID = [
-  new RegExp(`\\b${NUM}[ -](month|year)s?'? (?:initial |minimum |fixed |first )?(?:term|commitment|engagement|contract|agreement)\\b`, "g"),
-  new RegExp(`\\b(?:(?:term|commitment)\\b(?:(?!\\b(?:notice|within|after|with|every)\\b)[^.]){0,30}?|(?:engagement|agreement|contract) (?:runs for|lasts for|lasts|is for|is) )\\b${NUM}[ -](month|year)s?\\b(?!'? (?:\\w+ )?notice)`, "g"),
-];
-const NOTICE_SAID = [
-  new RegExp(`\\b${NUM}[ -](?:calendar )?(day|week|month)(?:s'|'s|s)? (?:of )?(?:prior |written |advance |advanced )*notice\\b`, "g"),
-  new RegExp(`\\bnotice(?: period)?(?: of| is|:)?(?: at least)? ${NUM} (?:calendar )?(day|week|month)s?\\b`, "g"),
-];
+  `\\b${LONG}'? (?:initial |minimum |fixed )?(?:term|commitment|engagement|contract|agreement)\\b`,
+  `\\b(?:term|commitment|engagement|contract|agreement)(?: (?:will|shall))? (?:lasts?|runs?|continues?|is|be)(?: for)?(?: an?)?(?: (?:initial|minimum|fixed))?(?: (?:period|term) of)? ${LONG}`,
+  `\\b(?:initial|minimum|fixed)? ?term of ${LONG}`,
+  `\\bwe (?:will )?work together for ${LONG}`,
+  `^(?:- )?(?:initial |minimum |fixed )?(?:term|engagement|commitment|contract length)(?: length)?: ${LONG}`,
+  `^(?:- )?(?:a |the )?minimum (?:term )?(?:of|is) ${LONG}`,
+  `^(?:- )?${LONG} minimum\\b`,
+].map((t) => new RegExp(t, "g"));
+const NOTICE_SAID = [`\\b${NUM}[ -](?:calendar )?(day|week|month)(?:s'|'s|s)? (?:of )?(?:prior |written |advance |advanced )*(?:notice|notification)\\b`, `\\bnotice(?: period)?(?: of| is|:)?(?: at least)? ${NUM} (?:calendar )?(day|week|month)s?\\b`].map((t) => new RegExp(t, "g"));
+/** About something else, whatever its length: a duty that outlives the work, another contract, one part of the work, money, a breach. */
+const ELSEWHERE = /\b(confidential\w*|non-?\s?\w*solicit\w*|solicit\w*|non-?\s?compet\w*|compet\w*|non-?\s?disclosure|nda|your (?:\w+ ){0,2}(?:contract|agreement|commitment|term)|current|existing|previous|prior (?:contract|agreement)|other|another|vendor|supplier|software|licen[cs]e|subscription|lease|crm|first|then|after|once|phase|pilot|trial|option|optional|equity|vest\w*|warranty|insurance|payment|invoice\w*|cause|breach|cure|late|unpaid|non-?\s?payment|overdue|prices?|rates?|increase|scope|changes?|time off|leave of|vacation|holiday\w*|audits?|data|meetings?|sessions?|reviews?|reschedul\w*|old)\b/;
+/** About ending this engagement: said so, or nothing but the notice itself. */
+const ENDING = /\b(ends?|ending|terminat\w*|cancel\w*|leave|stop|exit|walk away|either (?:side|party|way)|notice period)\b|^(?:- )?(?:notice\b.{0,30}|.{0,30}\bnotice)[.;]?$/;
+/** The same length of time, near enough: 28 to 31 days are a month, and four weeks are. */
+const sameDays = (a: number, b: number) => a === b || [1, 2, 3, 4, 5, 6].some((n) => [a, b].every((d) => d >= 28 * n && d <= 31 * n));
 /**
- * The terms and the notices these words state, in months and in days. A renewal's length, and notice about a late
- * invoice, a breach or a price, are other things.
+ * Terms that plainly state another term or notice than the fees do: both are named, and Share waits until they agree.
+ * Only when the fees' own number is nowhere among the ones stated, and a sentence is plainly about this engagement's
+ * length or its ending. Anything less sure never stops Share.
  */
-function termsSay(body: string): { months: number[]; days: number[] } {
-  const out = { months: [] as number[], days: [] as number[] };
-  const read = (res: RegExp[], t: string, by: Record<string, number>) =>
-    res.flatMap((re) => [...t.matchAll(re)].flatMap((m) => {
-      const n = /^\d/.test(m[1]) ? Number(m[1]) : wordsToNumber(m[1]);
-      return n ? [n * by[m[2]]] : [];
-    }));
-  for (const t of body.toLowerCase().replace(/[‘’]/g, "'").replace(/\s*\(\d+\)/g, "").split(/(?<=[.;!?])\s+|\n+/)) {
-    out.months.push(...read(TERM_SAID, t.split(/\b(?:renew|extend|extension|additional|thereafter)/)[0], { month: 1, year: 12 }));
-    if (!/\b(breach|cure|late|unpaid|overdue|prices?|rates?|increase|meeting|session|reschedul\w*)\b/.test(t)) out.days.push(...read(NOTICE_SAID, t, { day: 1, week: 7, month: 30 }));
-  }
-  return out;
-}
-/** Terms that state another term or notice than the fees do: both are named, and Share waits until they agree. */
 function termsClash(x: P3): ReadyItem[] {
   const b = x.stage === "page" ? x.blocks.find((q) => q.kind === "terms") : undefined;
   if (!b) return [];
-  const said = termsSay(`${b.heading}\n${b.body}`);
+  const months: { n: number; plain: boolean }[] = [];
+  const days: typeof months = [];
+  const read = (to: typeof months, res: RegExp[], t: string, by: Record<string, number>, plain: boolean) => {
+    for (const re of res)
+      for (const m of t.matchAll(re)) {
+        const n = /^\d/.test(m[1]) ? Number(m[1]) : wordsToNumber(m[1]);
+        if (n) to.push({ n: n * by[m[2]], plain });
+      }
+  };
+  for (const t of b.body.toLowerCase().replace(/[‘’]/g, "'").replace(/\s*\(\d+\)/g, "").split(/(?<=[.;!?])\s+|\n+/)) {
+    const mine = t.split(/\b(?:renew|extend|extension|additional|thereafter)/)[0];
+    read(months, TERM_SAID, mine, { month: 1, year: 12 }, !ELSEWHERE.test(mine));
+    read(days, NOTICE_SAID, t, { day: 1, week: 7, month: 30 }, !ELSEWHERE.test(t) && ENDING.test(t));
+  }
   const { termMonths: term, noticeDays: notice } = x.money;
-  const months = term ? said.months.find((n) => n !== term) : undefined;
-  const days = notice ? said.days.find((n) => n !== notice) : undefined;
+  const said = (list: typeof months, is: (n: number) => boolean) => (list.some((q) => is(q.n)) ? undefined : list.find((q) => q.plain)?.n);
+  const m = term ? said(months, (n) => n === term) : undefined;
+  const d = notice ? said(days, (n) => sameDays(n, notice)) : undefined;
   const mo = (n: number) => `${n} ${n === 1 ? "month" : "months"}`;
   return [
-    ...(months ? [{ id: "terms-term", label: `Terms say ${mo(months)}, the fees say ${mo(term!)}`, at: b.id }] : []),
-    ...(days ? [{ id: "terms-notice", label: `Terms say ${days} days' notice, the fees say ${notice} days`, at: b.id }] : []),
+    ...(m ? [{ id: "terms-term", label: `Terms say ${mo(m)}, the fees say ${mo(term!)}`, at: b.id }] : []),
+    ...(d ? [{ id: "terms-notice", label: `Terms say ${d} days' notice, the fees say ${notice} days`, at: b.id }] : []),
   ];
+}
+/** The option names Merlin made up are plain ones until the member names them: Share waits for that. */
+const NUMBERED = /^Option \d$/;
+const optionsToName = (x: P3): ReadyItem[] => x.flags.flatMap((f) => (f.at === "option" ? (x.money.options ?? []).filter((o) => o.id === f.block).map((o) => ({ id: `option-${o.id}`, label: `${o.name}: name to confirm`, at: "money" })) : []));
+/** These words say nothing the sources don't. */
+const saidIn = (t: string, src: P3["src"], money: Money, extra: string[]): boolean => {
+  const c = checkBlocks([{ id: "o", kind: "custom", title: "Section", heading: "", body: t }], src, money, extra);
+  return !c.flags.length && !c.removed.length;
+};
+/**
+ * The options in Merlin's own words, checked as the page is. A description that says what no source does is left out; a name
+ * that does becomes "Option 1", with a flag. The ones there before (`was`) were checked, or typed by the member.
+ */
+function checkOptions(x: P3, src: P3["src"], extra: string[], was: Money["options"] = []): void {
+  const money = { ...x.money, options: undefined };
+  const fails = (t: string) => checkBlocks([{ id: "o", kind: "custom", title: "Option", heading: "", body: t }], src, money, extra);
+  (x.money.options ?? []).forEach((o, i) => {
+    const old = was.find((w) => w.id === o.id);
+    if (o.about && o.about !== old?.about) {
+      const c = fails(o.about);
+      if (c.flags.length || c.removed.length) delete o.about;
+    }
+    if (o.name === old?.name) return;
+    const c = fails(o.name);
+    if (!c.flags.length && !c.removed.length) return;
+    const f = c.flags[0];
+    o.name = `Option ${i + 1}`;
+    x.flags.push({ id: `option-${o.id}`, block: o.id, at: "option", text: `${o.name}: Merlin's name for it isn't in your call or your cases`, ...(f?.kind ? { kind: f.kind } : {}), ...(f?.words ? { words: f.words } : {}) });
+  });
 }
 /** A title to compare by, in any alphabet. */
 const titleKey = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
@@ -636,6 +709,22 @@ function sectionsOf(x: P3): Map<string, OutlineSection> {
     for (const b of blocks) if (!out.has(b.id) && left.length) take(b, 0);
   }
   return out;
+}
+/** A page from before the outline was kept in step may have lost a section: each block with words gets its own back, in its place. The sections put back. */
+function restoreSections(x: P3): OutlineSection[] {
+  const own = sectionsOf(x);
+  const back: OutlineSection[] = [];
+  let at = -1;
+  for (const b of x.blocks) {
+    const o = own.get(b.id);
+    if (o) at = x.outline.indexOf(o);
+    else if (!CODE_KINDS.includes(b.kind) && (b.body.trim() || b.heading.trim() || b.notes?.trim() || b.quotes?.length)) {
+      const made = sec(b.kind, b.title);
+      x.outline.splice(++at, 0, made);
+      back.push(made);
+    }
+  }
+  return back;
 }
 /**
  * The outline's sections by id, each with its block, before a change to either. A section takes its block's title (a
@@ -765,11 +854,11 @@ export async function build3(token: string | null, id: string, a: { text?: unkno
       return [{ id: rid("b"), kind: sct.kind, title: sct.title, heading: w ? text(w.heading, 200) : sct.kind === "cover" ? p.title : "", body: w ? text(w.body, 6000) : about, ...notes, ...(w?.quotes.length ? { quotes: w.quotes.slice(0, 3).map((q) => ({ text: line(q.text, 300), who: line(q.who, 60) })) } : {}) }];
     });
     x.src = known3(p, x, me, PI.titleOf(s, me), standing, { call, cases: bank(seed, s, me.id, p.companyId, "").all });
-    const c = checkBlocks(blocks.filter((b) => !kept.has(b.id)), x.src, x.money, [call, standing["provider.about"] ?? "", o ? "" : p.title].filter(Boolean));
+    const c = checkBlocks(blocks.filter((b) => !kept.has(b.id)), x.src, x.money, [call, standing["provider.about"] ?? ""].filter(Boolean));
     x.blocks = blocks.map((b) => c.blocks.find((q) => q.id === b.id) ?? b);
     const terms = c.blocks.find((b) => b.kind === "terms");
     if (terms) x.termsText = terms.body;
-    x.flags = [...x.flags.filter((f) => kept.has(f.block)), ...c.flags].map((f, i) => ({ ...f, id: `f${i + 1}` }));
+    x.flags = [...x.flags.filter((f) => kept.has(f.block) || f.at === "option"), ...c.flags].map((f, i) => ({ ...f, id: `f${i + 1}` }));
     x.removed = c.removed.slice(0, 40);
     x.stage = "page";
     // The record of what was served: the cases given to Merlin for this page, each with its version.
@@ -838,11 +927,12 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
   if (a.site !== undefined && !domainOf(a.site)) throw new ProposalProblem("Type the client's website, like larkfield.com.");
   const cases = a.proof !== undefined ? bank(seed, s, me.id, p0.companyId, "") : null;
   const standing = standingOf(s, me.id, id);
-  return change(token, id, a.rev, origin, nowMs, (p, _s, now) => {
+  return change(token, id, a.rev, origin, nowMs, (p, _s, now, back) => {
     const x = p.p3;
     const typed = (t: string) => {
       x.src.figures = [...new Set([...x.src.figures, ...figuresIn(t)])];
       x.src = knownTo(x.src, { texts: [t] });
+      if (x.src.notPrice) x.src.notPrice = x.src.notPrice.filter((v) => !figuresIn(t).includes(v));
       if (norm(t)) x.src.lines.push(norm(t));
       if (x.src.lines.length > 400) x.src.lines.splice(0, x.src.lines.length - 400);
     };
@@ -862,6 +952,12 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
     if (a.money !== undefined) {
       const was = x.money;
       x.money = cleanMoney(a.money, was);
+      // The options' words the member typed are theirs; the ones they left as Merlin wrote them aren't.
+      for (const o of x.money.options ?? []) {
+        const old = was.options?.find((q) => q.id === o.id);
+        const mine = [o.name, o.about ?? "", ...(o.features ?? [])].filter((t) => t && ![old?.name, old?.about, ...(old?.features ?? [])].includes(t));
+        if (mine.length) typed(mine.join(". "));
+      }
       const amounts = x.money.rows.flatMap((r) => (r.amount ? [r.amount] : []));
       x.src.figures = [...new Set([...x.src.figures, ...amounts])];
       log(x, now, `Pricing updated: ${x.money.rows.length} ${x.money.rows.length === 1 ? "row" : "rows"}${x.money.termMonths ? `, ${x.money.termMonths} month term` : ""}`);
@@ -904,6 +1000,8 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
         typed(`${String(o.title ?? "")} ${String(o.line ?? "")}`);
         return [{ id: old?.id ?? rid("s"), kind, title: line(o.title, 60) || old?.title || KIND_TITLE[kind], line: line(o.line, 200) }];
       });
+      // Sections only just put back weren't in what the member saw, so leaving them out isn't taking them out.
+      for (const o of back) if (!taken.has(o.id)) x.outline.splice(x.outline.findIndex((q) => q.id === was[was.findIndex((w) => w.id === o.id) - 1]?.id) + 1 || x.outline.length, 0, { ...o }), taken.add(o.id);
       for (const w of was) if (!x.outline.some((o) => o.id === w.id) && !CODE_KINDS.includes(w.kind) && w.kind !== "terms") log(x, now, `Section removed: ${w.title}`);
       for (const o of x.outline) if (!was.some((w) => w.id === o.id)) log(x, now, `Section created: ${o.title}`);
     }
@@ -936,7 +1034,8 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
         else delete b.layout;
       }
       if (Array.isArray(r.quotes)) b.quotes = b.quotes?.filter((_q, i) => (r.quotes as unknown[]).includes(i));
-      x.flags = x.flags.filter((f) => f.block !== b.id || `${b.heading}\n${b.body}`.includes("[to confirm]"));
+      // A flag on the title goes when the title is typed; one on the words, when none is left to confirm.
+      x.flags = x.flags.filter((f) => f.block !== b.id || (f.at === "title" ? r.title === undefined : `${b.heading}\n${b.body}`.includes("[to confirm]")));
     }
     if (a.useQuote !== undefined) {
       const r = (a.useQuote && typeof a.useQuote === "object" ? a.useQuote : {}) as Record<string, unknown>;
@@ -1016,7 +1115,7 @@ export async function publish3(token: string | null, id: string, a: { linkDays?:
   const p0 = mine3(s, me, id);
   if (p0.p3.accepted) throw new ProposalProblem(ACCEPTED_FIXED, 409);
   if (state3(p0, nowMs).state === "live") return get3(token, id, origin, nowMs);
-  const open0 = blocking([...readyCheck(p0.p3, p0.signer, { ready: 0 }), ...termsClash(p0.p3)]);
+  const open0 = blocking([...readyCheck(p0.p3, p0.signer, { ready: 0 }), ...termsClash(p0.p3), ...optionsToName(p0.p3)]);
   if (open0.length) throw new ProposalProblem(`${NOT_READY} Settle ${open0.length === 1 ? "this" : "these"} first: ${open0.slice(0, 5).map((r) => r.label).join("; ")}${open0.length > 5 ? `; and ${open0.length - 5} more` : ""}.`, 409);
   const now = new Date(nowMs).toISOString();
   await T.mutate((d) => {
