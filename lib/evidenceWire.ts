@@ -96,7 +96,7 @@ export const closeOn = (s: State, memberId: string, nowMs = Date.now()) => T.clo
  */
 export function rankedLines(seed: Seed, s: State, memberId: string, companyId: string | null): CaseLine[] {
   const fromSeat = new Set(casesIn(s, memberId).filter((c) => c.seatId).map((c) => c.id));
-  const all = readyAllIn(s, memberId);
+  const all = readyAllIn(seed, s, memberId);
   const m = companyId ? matchIn(seed, s, memberId, companyId) : null;
   if (!m) return all.map((i) => caseLine(i, fromSeat.has(i.caseId)));
   const byId = new Map(all.map((i) => [i.caseId, i]));
@@ -124,7 +124,7 @@ export async function proofFromCases(memberId: string, raw: unknown): Promise<{ 
   const ids = [...new Set(raw as string[])];
   if (!ids.length) return { ids: [], text: "" };
   try {
-    const items = readyItemsIn(await loadState(), memberId, ids);
+    const items = readyItemsIn(await loadSeed(), await loadState(), memberId, ids);
     return { ids, text: proofText(items) };
   } catch (e) {
     if (e instanceof EvidenceProblem) return { error: "That case isn't ready in your Evidence Bank anymore. Open Evidence Bank to finish it." };
@@ -158,8 +158,8 @@ export async function closestView(token: string | null, pubs: string[], nowMs = 
  * my card" on, the client hidden unless named, while they have Close): title and one outcome each,
  * CARD_MAX at most.
  */
-export function cardCases(s: State, memberId: string, nowMs = Date.now()): { title: string; outcome?: string }[] {
-  return cardIn(s, memberId, nowMs)
+export function cardCases(seed: Seed, s: State, memberId: string, nowMs = Date.now()): { title: string; outcome?: string }[] {
+  return cardIn(seed, s, memberId, nowMs)
     .slice(0, CARD_MAX)
     .map((i) => ({ title: i.title || i.client, ...(i.outcomes[0] ? { outcome: outcomeLine(i.outcomes[0]) } : {}) }));
 }

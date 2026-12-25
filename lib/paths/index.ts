@@ -1345,7 +1345,7 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
   let recent: string | null = null;
   try {
     const ev = await import("../evidence/store");
-    if (ev.evidenceOpen(s, m.id, nowMs)) recent = recentWorkLine(ev.readyAllIn(s, m.id)[0] ?? null);
+    if (ev.evidenceOpen(s, m.id, nowMs)) recent = recentWorkLine(ev.readyAllIn(seed, s, m.id)[0] ?? null);
   } catch {
     recent = null;
   }

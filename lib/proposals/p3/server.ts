@@ -20,6 +20,7 @@ import { caseReady } from "../../evidence/quality";
 import { loadSeed, loadState, tableInternals as T, type State } from "../../table";
 import { emailEnabled } from "../../email";
 import { sendFor } from "../../send";
+import { docAsPrinted } from "../../evidence/printed";
 import { rankedLines, type CaseLine } from "../../evidenceWire";
 import { forgetProposalIn, markUsedIn } from "../../evidence/store";
 import { MAX_TRANSCRIPT } from "../extract";
@@ -179,7 +180,7 @@ function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: Return
     link: send && state === "live" ? signLink(origin, send) : null,
     expiresAt: send?.expiresAt ?? null,
     views: send?.views ?? 0,
-    preview: send && state !== "draft" && send.doc.p3 ? structuredClone(send.doc.p3) : client3(p, from),
+    preview: send && state !== "draft" && send.doc.p3 ? structuredClone(docAsPrinted(seed, s, me.id, send.doc, { companyId: p.companyId, name: p.companyName }).p3!) : client3(p, from),
     ai: aiStateOf(s, me.id, nowMs),
     bank: b.rows.map((r) => ({ ...r, why: p.p3.proof.find((x) => x.id === r.id)?.why ?? r.why })),
     gmail: sendFor(s, me.id),
