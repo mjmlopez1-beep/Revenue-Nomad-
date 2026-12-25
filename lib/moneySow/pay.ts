@@ -315,7 +315,8 @@ export function pricesIn(f: FileText): Price[] {
     // First in its line or its cell, where the file gives its price, or under a line that says so.
     const first = b.cells ? /^\W*$/.test(pre) || PRICE_NAME.test(pre) : a.at - b.at < 3 || (a.at - s.at < 3 && !!label) || (a.at - b.at === pre.length && NAMED.test(pre));
     // How often a sum is paid stands right after it ("$4,250 every two weeks") or names it ("Bi-weekly fee: $4,250").
-    const beat = role === "not" || role === "old" || role === "extra" || per ? null : [post.slice(0, 60).split(/[.;]\s/)[0], pre.slice(-60), label].map((x) => (TWO_WEEKS.test(x) ? 26 : TWICE.test(x) ? 24 : null)).find(Boolean) ?? null;
+    // "$5,000, paid on the 1st and 15th of each month" is two sums a month, whatever "each month" says.
+    const beat = role === "not" || role === "old" || role === "extra" || (per && !(per === "month" && TWICE.test(post.slice(0, 60).split(/[.;]\s/)[0]) && !/^\W*(?:(?:a|per|each|every)\s+month|monthly|mo\b)/i.test(post))) ? null : [post.slice(0, 60).split(/[.;]\s/)[0], pre.slice(-60), label].map((x) => (TWO_WEEKS.test(x) ? 26 : TWICE.test(x) ? 24 : null)).find(Boolean) ?? null;
     const alone = (first || (pairs(all[i - 1], a) && !!out[out.length - 1]?.alone)) && !ODD_TIMES.test(post) && (pairs(all[i - 1], a) || priced || PRICE_NAME.test(head) || PRICE_NAME.test(label) || (!b.cells && NAMED.test(pre)));
     out.push({
       ...a,
@@ -328,7 +329,7 @@ export function pricesIn(f: FileText): Price[] {
       ...(open ? { open: true as const } : {}),
       ...(role === "once" && (besides || OWN.test(zone) || OWN.test(says)) ? { own: true as const } : {}),
       ...(alone ? { alone: true as const } : {}),
-      ...(beat ? { often: beat as 24 | 26 } : {}),
+      ...(beat ? { often: beat as 24 | 26, per: null } : {}),
       ...(!per && (beat || ODD_TIMES.test(post) || /\b(?:every|each)\s+(?:other|two|three|four|six|\d+)\s+(?:weeks?|months?)\s*\($/i.test(pre)) ? { times: true as const } : {}),
       ...(!b.cells && b.end - b.at - (a.end - a.at) < 12 ? { lone: true as const } : {}),
       ...(said ? { months: said } : {}),
