@@ -7,6 +7,7 @@
  * Without sharp (it comes with Next) nothing is measured and the caller asks instead.
  */
 import { apart, con, hexOf, lum, rgbOf, WHITE } from "./color";
+import { meter, piece, TooMuch } from "./fuel";
 import { boxOf, cleanSvg, reframe, type CleanSvg } from "./svg";
 
 type SharpFn = typeof import("sharp");
@@ -17,6 +18,18 @@ const loadSharp = () =>
     .catch(() => null));
 export const canDraw = async () => !!(await loadSharp());
 
+/** What cleaning one drawing from a stranger may cost: many times the heaviest real one, and a clock for what no count sees. */
+export const DRAWING_STEPS = 12_000_000;
+export const DRAWING_MS = 1_500;
+/** An SVG file made safe, or null: not one, or one that costs too much to read. */
+function cleaned(file: string): CleanSvg | null {
+  try {
+    return piece(meter(DRAWING_STEPS, DRAWING_MS), () => cleanSvg(file));
+  } catch (e) {
+    if (e instanceof TooMuch) return null;
+    throw e;
+  }
+}
 /** The most pixels a picture may hold before it is read. */
 const PIXELS_MOST = 40_000_000;
 /** A kept logo's height and width in pixels: sharp on any screen at the size a page draws it. */
@@ -273,7 +286,7 @@ const rawOf = async (sharp: SharpFn, b: Buffer, w: number, h: number): Promise<P
 
 /** An SVG (as it came, or cleaned) as a logo: cleaned, cut to its edges, measured. */
 export async function drawSvg(input: string | CleanSvg): Promise<(Drawn & { text: boolean }) | null> {
-  const c = typeof input === "string" ? cleanSvg(input) : input;
+  const c = typeof input === "string" ? cleaned(input) : input;
   const sharp = await loadSharp();
   if (!c || !sharp || c.w / c.h > 40 || c.h / c.w > 12) return null;
   try {
@@ -327,7 +340,7 @@ export async function logoPng(logo: { src: string; w: number; h: number } | null
   try {
     const bytes = Buffer.from(logo.src.slice(m[0].length), "base64");
     const [w, h] = [Math.max(1, Math.round(logo.w * scale)), Math.max(1, Math.round(logo.h * scale))];
-    const svg = m[1].toLowerCase() === "image/svg+xml" ? cleanSvg(bytes.toString("utf8")) : null;
+    const svg = m[1].toLowerCase() === "image/svg+xml" ? cleaned(bytes.toString("utf8")) : null;
     if (/svg/i.test(m[1]) && !svg) return null;
     const png = await sharp(svg ? Buffer.from(reframe(svg.svg, boxOf(svg.svg), w, h)) : bytes, { limitInputPixels: PIXELS_MOST }).resize(w, h, { fit: "inside" }).png({ compressionLevel: 9 }).toBuffer();
     return { png, w: logo.w, h: logo.h };
@@ -394,7 +407,7 @@ export async function iconColors(bytes: Uint8Array, type: string | null): Promis
     let p: Pixels | null = null;
     if (type === "image/x-icon") p = await icoPixels(sharp, Buffer.from(bytes));
     else if (type === "image/svg+xml") {
-      const c = cleanSvg(Buffer.from(bytes).toString("utf8").replace(/^\uFEFF/, ""));
+      const c = cleaned(Buffer.from(bytes).toString("utf8").replace(/^\uFEFF/, ""));
       if (c) p = await rawOf(sharp, Buffer.from(reframe(c.svg, boxOf(c.svg), 128, Math.max(1, Math.round((128 * c.h) / c.w)))), 128, 128);
     } else p = await rawOf(sharp, Buffer.from(bytes), 128, 128);
     return p ? colorsOf(p, undefined, 0.03) : [];

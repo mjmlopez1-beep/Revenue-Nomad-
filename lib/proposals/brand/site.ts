@@ -39,7 +39,7 @@ export const SOFT_MS = 10 * 60 * 1000;
 /** "Read it again" tapped twice in a minute reads once. */
 const AGAIN_MS = 60 * 1000;
 /** A change to what ./judge.ts looks at: every site is read again when it is next asked for, for free. The paid look keeps its own clock. */
-const BRAND_RULES = 1;
+const BRAND_RULES = 2;
 
 /** Our own read's time limit, and each request's in it. */
 const OWN_MS = 14_000;
@@ -174,6 +174,7 @@ function network() {
         if (p.ok) return (passing = false), { url: p.url, html: p.html };
         if (p.reason === "robots.txt disallows") return (refused = true), { trouble: "blocked" };
         if (/bot challenge|access denied/.test(p.reason)) return { trouble: "blocked" };
+        if (p.reason === "page too heavy") return { trouble: "heavy" };
         if (p.reason === "not html") return { trouble: "empty" };
         // It answered, so its twin host would say the same.
         if (p.kind !== "failed") return { trouble: "not found" };
@@ -281,11 +282,12 @@ async function readNow(domain: string, was: Kept | null, always: boolean, now: n
   const { read, paid, trouble } = await readSite(domain, { ...net.io, second }, new Date(now).toISOString(), { always, first });
   const passing = net.passing() && !paid;
   // What was known stays when this time showed less for a reason that says nothing of the brand: the site did not answer, shut us
-  // out, is down for maintenance or shows hardly a word, or the paid look, which found it, may not go again yet.
-  const mute = trouble === "blocked" || trouble === "away" || trouble === "empty";
+  // out, is down for maintenance, shows hardly a word or grew too heavy to read, or the paid look, which found it, may not go
+  // again yet.
+  const mute = trouble === "blocked" || trouble === "away" || trouble === "empty" || trouble === "heavy";
   const old = was?.read && sureOf(was.read) > sureOf(read) && (passing || mute || (was.paid && !paid)) ? was : null;
   const bill = billed ? { billed } : {};
-  const lasts = passing ? SOFT_MS : trouble === "away" ? UNSURE_MS : paid ? PAID_MS : sureOf(read) === 2 ? SURE_MS : net.refused() || trouble === "parked" || trouble === "not found" ? SHUT_MS : UNSURE_MS;
+  const lasts = passing ? SOFT_MS : trouble === "away" ? UNSURE_MS : paid ? PAID_MS : sureOf(read) === 2 ? SURE_MS : net.refused() || trouble === "parked" || trouble === "not found" || trouble === "heavy" ? SHUT_MS : UNSURE_MS;
   const kept: Kept = old ? { ...old, ...bill, rules: BRAND_RULES, until: now + (passing ? SOFT_MS : UNSURE_MS) } : { at: now, until: now + lasts, rules: BRAND_RULES, paid, read, ...bill };
   remember(domain, kept);
   // A failure that may pass is not written down, but what was paid is.
@@ -338,6 +340,12 @@ export async function brandOf(website: string, o: BrandOpts = {}): Promise<Brand
     if (fresh) return kept!.read!;
     const f: Flight = { early: null, done: Promise.resolve(null as never) };
     const busy = () => kept?.read ?? plain(domain, at, `Merlin is still reading ${domain}.`);
+    /** A read that broke off is not tried again at every opening of the page. */
+    const broke = () => {
+      const read = kept?.read ?? plain(domain, at, `${domain} could not be read just now.`);
+      remember(domain, { ...(kept ?? { at: now, rules: BRAND_RULES, paid: false }), read, until: now + SOFT_MS, rules: BRAND_RULES });
+      return read;
+    };
     f.done = (async () => {
       if (!(await place())) return busy();
       try {
@@ -345,7 +353,7 @@ export async function brandOf(website: string, o: BrandOpts = {}): Promise<Brand
       } catch (e) {
         // What kind and where, never the message: it can hold the website, and whose client that is stays with the member.
         console.error("brand: a site could not be read", e instanceof Error ? `${e.name} ${/([^/\\(\s]+:\d+):\d+\)?/.exec(e.stack ?? "")?.[1] ?? ""}` : "error");
-        return busy();
+        return broke();
       } finally {
         leave();
       }

@@ -1,9 +1,11 @@
 /**
  * The few parts of a style sheet that say what a company looks like: its named colors, a button's color and corners, a heading's
  * letters and size. Pure. A small cascade (selectors, media for a 1280px screen, custom properties), never a whole browser: a
- * selector it cannot read is left out.
+ * selector it cannot read is left out. A sheet is read once from its start to its end, and what grows with rules times elements
+ * is counted (./fuel.ts).
  */
 import { hexOf } from "./color";
+import { spend } from "./fuel";
 import { isEl, type El } from "./markup";
 
 /* ---------- colors as a style sheet writes them ---------- */
@@ -107,8 +109,10 @@ interface Rule {
   decl: Record<string, string>;
   strong: Record<string, true>;
   n: number;
-  /** Every class and "#id" that has to be further up the page: most rules are told by this alone. */
-  up: string[];
+  /** How many things it sets. */
+  size: number;
+  /** Every class and "#id" that has to be further up the page, each as its number (Sheet.ups): most rules are told by this alone. */
+  up: number[];
 }
 type Rules = Map<string, Rule[]>;
 export interface Sheet {
@@ -117,8 +121,12 @@ export interface Sheet {
   /** The same for what a page paints "before" or "after" an element. Pictures only. */
   drawn: Rules;
   rules: number;
+  /** The classes and "#ids" a rule looks for further up the page, numbered. */
+  ups: Map<string, number>;
 }
 const RULES_MOST = 40_000;
+/** A value longer than this is no color, no size and no font. */
+const VALUE_MOST = 400;
 
 const unescape_ = (s: string) => s.replace(/\\([0-9a-f]{1,6})\s?/gi, (_m, h: string) => String.fromCodePoint(Math.min(0x10ffff, parseInt(h, 16)) || 32)).replace(/\\(.)/g, "$1");
 /** The end of a block that starts at `i` (just past its "{"), skipping strings and comments. */
@@ -138,6 +146,21 @@ function blockEnd(s: string, i: number): number {
     else if (c === 125 && --d === 0) return i;
   }
   return s.length;
+}
+/** Text without its comments. One left open runs to the end, as in a browser. */
+function bared(s: string): string {
+  let i = s.indexOf("/*");
+  if (i < 0) return s;
+  let out = "";
+  let from = 0;
+  while (i >= 0) {
+    out += s.slice(from, i);
+    const e = s.indexOf("*/", i + 2);
+    if (e < 0) return out;
+    from = e + 2;
+    i = s.indexOf("/*", from);
+  }
+  return out + s.slice(from);
 }
 /** Does a media query hold on a 1280 by 800 screen with a mouse, in light mode? */
 export function mediaHolds(q: string): boolean {
@@ -160,6 +183,29 @@ export function mediaHolds(q: string): boolean {
 
 /** a-z, A-Z, 0-9, "-", "_" and everything past ASCII. */
 const inName = (c: number) => (c > 96 && c < 123) || c === 45 || (c > 47 && c < 58) || (c > 64 && c < 91) || c === 95 || c > 127;
+/** The inside of "[class*='btn' i]": its name, how it is compared, and with what. */
+function attrOf(raw: string): Part["attr"][number] | null {
+  const t = raw.trim();
+  const name = /^[\w-]+/.exec(t)?.[0];
+  if (!name) return null;
+  let v = t.slice(name.length).trim();
+  if (!v) return [name.toLowerCase(), "", ""];
+  const op = /^[~|^$*]?=/.exec(v)?.[0];
+  if (!op) return null;
+  v = v.slice(op.length).trim();
+  const q = v[0];
+  if (q === '"' || q === "'") {
+    const e = v.indexOf(q, 1);
+    const rest = e < 0 ? "" : v.slice(e + 1).trim();
+    if (rest && !/^[is]$/i.test(rest)) return null;
+    v = e < 0 ? v.slice(1) : v.slice(1, e);
+  } else {
+    const [word, flag, more] = v.split(/\s+/, 3);
+    if (more !== undefined || (flag !== undefined && !/^[is]$/i.test(flag))) return null;
+    v = word;
+  }
+  return [name.toLowerCase(), op, v];
+}
 function partOf(s: string): Part | null {
   const p: Part = { cls: [], attr: [], not: [], any: [] };
   let i = 0;
@@ -185,10 +231,9 @@ function partOf(s: string): Part | null {
       p.id = name();
     } else if (c === "[") {
       const e = s.indexOf("]", i);
-      if (e < 0) return null;
-      const m = /^\s*([\w-]+)\s*(?:([~|^$*]?=)\s*["']?([^"']*?)["']?\s*[is]?)?\s*$/.exec(s.slice(i + 1, e));
-      if (!m) return null;
-      p.attr.push([m[1].toLowerCase(), m[2] ?? "", m[3] ?? ""]);
+      const one = e < 0 ? null : attrOf(s.slice(i + 1, e));
+      if (!one) return null;
+      p.attr.push(one);
       i = e + 1;
     } else if (c === ":") {
       if (s[i + 1] === ":") return null;
@@ -281,22 +326,50 @@ function selOf(raw: string): Sel | null {
   return { parts, join, weight: parts.reduce((n, p) => n + w(p), 0) };
 }
 
+/** What a value may grow to once its variables are filled in, and what one written on an element may hold. */
+const STYLE_MOST = 2_000;
 /** The ways a page paints a picture without an <img>. */
 const PAINTS = ["background-image", "background", "mask-image", "-webkit-mask-image", "content"];
-const ADDRESS = /url\(\s*(?:"([^"]+)"|'([^']+)'|([^"')]+))\s*\)/i;
+/** Every address in a value ("url(logo.svg)"), in order: where it is written, and what it says. */
+function addresses(v: string): { from: number; to: number; at: string }[] {
+  const out: { from: number; to: number; at: string }[] = [];
+  const low = v.toLowerCase();
+  for (let i = low.indexOf("url("); i >= 0; ) {
+    let j = i + 4;
+    while (isSpace(v.charCodeAt(j))) j++;
+    const q = v[j] === '"' || v[j] === "'" ? v[j] : "";
+    let e = q ? v.indexOf(q, j + 1) : j;
+    if (!q) while (e < v.length && v[e] !== ")" && v[e] !== '"' && v[e] !== "'") e++;
+    if (e < 0) break;
+    let k = q ? e + 1 : e;
+    while (isSpace(v.charCodeAt(k))) k++;
+    const at = v.slice(q ? j + 1 : j, e).trim();
+    if (v[k] === ")" && at) out.push({ from: i, to: k + 1, at });
+    i = low.indexOf("url(", Math.max(k, i + 4));
+  }
+  return out;
+}
+const isSpace = (c: number) => c === 32 || c === 10 || c === 9 || c === 13 || c === 12;
 /** Addresses in a sheet start where the sheet is, not where the page is. */
-const rebase = (v: string, base: string) =>
-  v.replace(/url\(\s*(["']?)(?!data:|#)([^"')]+)\1\s*\)/gi, (whole, _q: string, u: string) => {
+function rebase(v: string, base: string): string {
+  let out = "";
+  let from = 0;
+  for (const u of addresses(v)) {
+    if (/^(data:|#)/i.test(u.at)) continue;
     try {
-      return `url("${new URL(u.trim(), base).href}")`;
+      const href = new URL(u.at, base).href;
+      out += `${v.slice(from, u.from)}url("${href}")`;
+      from = u.to;
     } catch {
-      return whole;
+      /* no address: it stays as it is */
     }
-  });
+  }
+  return out + v.slice(from);
+}
 /** The other sheets a sheet starts by naming: '@import url("base.css") screen;'. They come before it. */
 export function importsOf(css: string, base: string): string[] {
   const out: string[] = [];
-  let rest = css.slice(0, 20_000).replace(/\/\*[\s\S]*?\*\//g, "").trimStart();
+  let rest = bared(css.slice(0, 20_000)).trimStart();
   for (;;) {
     const m = /^@(?:charset|layer)\s[^;{]*;\s*/i.exec(rest) ?? /^@import\s+(?:url\(\s*)?["']?([^"')\s;]+)["']?\s*\)?([^;]*);?\s*/i.exec(rest);
     if (!m) return out;
@@ -310,10 +383,10 @@ export function importsOf(css: string, base: string): string[] {
   }
 }
 /** What a rule sets, of what is ever asked. */
-function declsOf(body: string, base?: string): Pick<Rule, "decl" | "strong"> | null {
+function declsOf(body: string, base?: string): Pick<Rule, "decl" | "strong" | "size"> | null {
   const decl: Record<string, string> = Object.create(null);
   const strong: Record<string, true> = Object.create(null);
-  let any = false;
+  let size = 0;
   for (const d of splitDecl(body)) {
     const k = d.indexOf(":");
     if (k < 1) continue;
@@ -325,24 +398,33 @@ function declsOf(body: string, base?: string): Pick<Rule, "decl" | "strong"> | n
       v = v.replace(/!\s*important$/i, "").trim();
       strong[key] = true;
     } else if (strong[key]) continue;
-    if (base && v.includes("url(")) v = rebase(v, base);
-    if (v.length > 400 || (key === "content" && !v.includes("url("))) continue;
+    if (v.length > VALUE_MOST || (key === "content" && !v.includes("url("))) continue;
+    if (base && v.includes("url(") && (v = rebase(v, base)).length > VALUE_MOST) continue;
     decl[key] = v;
-    any = true;
+    size++;
   }
-  return any ? { decl, strong } : null;
+  spend(10 * size);
+  return size ? { decl, strong, size } : null;
 }
 /** Style sheets, given in page order, as rules to look elements up in. One at a time, so a caller can let others in between. */
 export class Sheets {
   private rules: Rule[] = [];
   private drawn: Rule[] = [];
+  private ups = new Map<string, number>();
   /** `base` is the sheet's own address. A sheet written in the page has the page's. */
   add(css: string, base?: string): void {
     this.read(css, 0, base);
   }
+  /** A name a rule looks for further up the page, as its number. */
+  private numbered(name: string): number {
+    let k = this.ups.get(name);
+    if (k === undefined) this.ups.set(name, (k = this.ups.size));
+    return k;
+  }
   private read(s: string, depth: number, base?: string): void {
+    spend(s.length);
     let i = 0;
-    while (i < s.length && this.rules.length < RULES_MOST) {
+    while (i < s.length && this.rules.length + this.drawn.length < RULES_MOST) {
       while (i < s.length && isSpaceOrEnd(s.charCodeAt(i))) i++;
       if (s.startsWith("/*", i)) {
         const e = s.indexOf("*/", i + 2);
@@ -357,6 +439,9 @@ export class Sheets {
         else if (c === 34 || c === 39) {
           const e = s.indexOf(s[j], j + 1);
           j = e < 0 ? s.length : e;
+        } else if (c === 47 && s[j + 1] === "*") {
+          const e = s.indexOf("*/", j + 2);
+          j = e < 0 ? s.length : e + 1;
         } else if (c === 123 || c === 59) break;
       }
       if (j >= s.length) break;
@@ -364,7 +449,7 @@ export class Sheets {
         i = j + 1;
         continue;
       }
-      const head = s.slice(i, j).replace(/\/\*[\s\S]{0,2000}?\*\//g, "").trim();
+      const head = bared(s.slice(i, j)).trim();
       const end = blockEnd(s, j + 1);
       const body = s.slice(j + 1, end);
       i = end + 1;
@@ -377,15 +462,17 @@ export class Sheets {
       const d = declsOf(body, base);
       if (!d) continue;
       for (const one of splitTop(head, ",")) {
+        if (this.rules.length + this.drawn.length >= RULES_MOST) break;
         const beside = /::?(?:before|after)\s*$/i.exec(one);
         if (beside && !PAINTS.some((k) => d.decl[k]?.includes("url("))) continue;
         const sel = selOf(beside ? one.slice(0, beside.index) : one);
-        if (sel) (beside ? this.drawn : this.rules).push({ sel, ...d, n: this.rules.length + this.drawn.length + 1, up: sel.parts.slice(0, -1).flatMap((p) => (p.id ? [...p.cls, `#${p.id}`] : p.cls)) });
+        if (sel) (beside ? this.drawn : this.rules).push({ sel, ...d, n: this.rules.length + this.drawn.length + 1, up: sel.parts.slice(0, -1).flatMap((p) => (p.id ? [...p.cls, `#${p.id}`] : p.cls)).map((x) => this.numbered(x)) });
+        spend(40);
       }
     }
   }
   done(): Sheet {
-    return { byKey: byKey(this.rules), drawn: byKey(this.drawn), rules: this.rules.length };
+    return { byKey: byKey(this.rules), drawn: byKey(this.drawn), rules: this.rules.length, ups: this.ups };
   }
 }
 function byKey(rules: Rule[]): Rules {
@@ -447,7 +534,8 @@ function splitDecl(body: string): string[] {
 /* ---------- an element's own look ---------- */
 
 const classes = new WeakMap<El, Set<string>>();
-const classesOf = (el: El) => {
+/** An element's classes. */
+export const classesOf = (el: El): Set<string> => {
   let c = classes.get(el);
   if (!c) classes.set(el, (c = new Set((el.at.class ?? "").split(/\s+/).filter(Boolean))));
   return c;
@@ -460,7 +548,8 @@ function holds(p: Part, el: El): boolean {
   for (const x of p.cls) if (!c.has(x)) return false;
   for (const [k, op, v] of p.attr) {
     const a = el.at[k];
-    if (a === undefined) return false;
+    // A picture written out in letters, or a page's own data: nothing a sheet asks for by a word in it.
+    if (a === undefined || (op && a.length > 2_000)) return false;
     if (op === "=" ? a !== v : op === "~=" ? !a.split(/\s+/).includes(v) : op === "^=" ? !a.startsWith(v) : op === "$=" ? !a.endsWith(v) : op === "*=" ? !a.includes(v) : op === "|=" ? a !== v && !a.startsWith(`${v}-`) : false) return false;
   }
   if (p.first && el.up?.kids.find(isEl) !== el) return false;
@@ -470,6 +559,7 @@ function holds(p: Part, el: El): boolean {
   return true;
 }
 function matches(s: Sel, el: El): boolean {
+  spend(4);
   let k = s.parts.length - 1;
   if (!holds(s.parts[k], el)) return false;
   let x: El | null = el.up;
@@ -479,31 +569,41 @@ function matches(s: Sel, el: El): boolean {
       x = x.up;
       continue;
     }
-    while (x && !holds(s.parts[k], x)) x = x.up;
+    while (x && !holds(s.parts[k], x)) (x = x.up), spend(2);
     if (!x) return false;
     x = x.up;
   }
   return true;
 }
 
-const NOTHING = new Set<string>();
+/** What stands above an element, one bit for each name a rule looks for. Two names may share a bit: `matches` has the last word. */
+const BITS = 2_048;
+const NOTHING = new Uint32Array(BITS >> 5);
+const bit = (k: number): [number, number] => [(k % BITS) >> 5, 1 << (k & 31)];
+/** A chain of custom properties longer than this is no design. */
+const VARS_DEEP = 24;
 /** Reads what a page's style sheets say of an element. */
 export class Styles {
   private own = new Map<El, Record<string, string>>();
-  private over = new Map<El, Set<string>>();
+  private over = new Map<El, Uint32Array>();
+  /** Custom properties worked out, by the element that sets them. */
+  private vars = new Map<El, Map<string, string | null>>();
+  private deep = 0;
   constructor(private sheet: Sheet) {}
   /** The classes and "#ids" of everything an element is in. */
-  private above(el: El): Set<string> {
+  private above(el: El): Uint32Array {
     const up = el.up;
     if (!up) return NOTHING;
     let s = this.over.get(up);
     if (!s) {
-      s = this.above(up);
-      const c = classesOf(up);
-      if (c.size || up.at.id) {
-        s = new Set(s);
-        for (const x of c) s.add(x);
-        if (up.at.id) s.add(`#${up.at.id}`);
+      const far = (s = this.above(up));
+      for (const x of [...classesOf(up), ...(up.at.id ? [`#${up.at.id}`] : [])]) {
+        const k = this.sheet.ups.get(x);
+        if (k === undefined) continue;
+        const [i, b] = bit(k);
+        if (s[i] & b) continue;
+        if (s === far) (s = far.slice()), spend(30);
+        s[i] |= b;
       }
       this.over.set(up, s);
     }
@@ -520,8 +620,7 @@ export class Styles {
     return [this.of(el), ...(this.sheet.drawn.size ? [this.cascade(el, this.sheet.drawn)] : [])].flatMap((set) =>
       PAINTS.flatMap((k) => {
         const v = set[k] === undefined ? null : this.fill(el, set[k]);
-        const m = v ? ADDRESS.exec(v) : null;
-        return m ? [m[1] ?? m[2] ?? m[3].trim()] : [];
+        return (v ? addresses(v) : []).slice(0, 1).map((u) => u.at);
       }),
     );
   }
@@ -529,9 +628,12 @@ export class Styles {
     const found: Rule[] = [];
     const over = this.above(el);
     const look = (key: string) => {
-      rules: for (const r of from.get(key) ?? []) {
-        for (const x of r.up) if (!over.has(x)) continue rules;
-        if (matches(r.sel, el)) found.push(r);
+      const list = from.get(key);
+      if (!list) return;
+      spend(list.length);
+      rules: for (const r of list) {
+        for (const x of r.up) if (!(over[(x % BITS) >> 5] & (1 << (x & 31)))) continue rules;
+        if (matches(r.sel, el)) found.push(r), spend(20 * r.size);
       }
     };
     if (el.at.id) look(`#${el.at.id}`);
@@ -560,39 +662,57 @@ export class Styles {
       if (k < 1) continue;
       const name = d.slice(0, k).trim();
       const key = name.startsWith("--") ? name : name.toLowerCase();
-      if ((key.startsWith("--") || WANTED.has(key)) && !firm.has(key)) set(key, d.slice(k + 1).replace(/!\s*important$/i, "").trim());
+      const v = d.slice(k + 1).trim();
+      if ((key.startsWith("--") || WANTED.has(key)) && !firm.has(key) && v.length <= STYLE_MOST) set(key, v.replace(/!\s*important$/i, "").trim());
     }
     return out;
   }
-  /** A custom property as it reads on an element: the nearest one up the page. */
+  /**
+   * A custom property as it reads on an element: the nearest one up the page, worked out where it is set, and once, as a browser
+   * does. One that needs itself has no value.
+   */
   prop(el: El, name: string): string | null {
-    for (let x: El | null = el; x; x = x.up) {
-      const v = x.tag === "#root" ? undefined : this.of(x)[name];
-      if (v !== undefined) return v;
+    for (let x: El | null = el; x && x.tag !== "#root"; x = x.up) {
+      spend(3);
+      const v = this.of(x)[name];
+      if (v === undefined) continue;
+      if (!v.includes("var(")) return v;
+      let known = this.vars.get(x);
+      if (!known) this.vars.set(x, (known = new Map()));
+      const was = known.get(name);
+      if (was !== undefined) return was;
+      known.set(name, null);
+      const is = this.fill(x, v);
+      known.set(name, is);
+      return is;
     }
     return null;
   }
   /** A value with its variables filled in, or null when one is set nowhere. */
-  fill(el: El, v: string, depth = 0): string | null {
+  fill(el: El, v: string): string | null {
     if (!v.includes("var(")) return v;
-    if (depth > 8) return null;
-    let out = "";
-    let i = 0;
-    for (;;) {
-      const at = v.indexOf("var(", i);
-      if (at < 0) return out + v.slice(i);
-      out += v.slice(i, at);
-      let d = 1;
-      let j = at + 4;
-      for (; j < v.length && d; j++) d += v[j] === "(" ? 1 : v[j] === ")" ? -1 : 0;
-      const inner = v.slice(at + 4, j - 1);
-      const c = inner.indexOf(",");
-      const got = this.prop(el, (c < 0 ? inner : inner.slice(0, c)).trim());
-      const use = got !== null && got !== "" ? this.fill(el, got, depth + 1) : null;
-      const back = use ?? (c < 0 ? null : this.fill(el, inner.slice(c + 1).trim(), depth + 1));
-      if (back === null || out.length + back.length > 2000) return null;
-      out += back;
-      i = j;
+    if (this.deep > VARS_DEEP || v.length > STYLE_MOST) return null;
+    spend(20 + (v.length >> 2));
+    this.deep++;
+    try {
+      let out = "";
+      let i = 0;
+      for (;;) {
+        const at = v.indexOf("var(", i);
+        if (at < 0) return out + v.slice(i);
+        out += v.slice(i, at);
+        let d = 1;
+        let j = at + 4;
+        for (; j < v.length && d; j++) d += v[j] === "(" ? 1 : v[j] === ")" ? -1 : 0;
+        const inner = v.slice(at + 4, j - 1);
+        const c = inner.indexOf(",");
+        const back = this.prop(el, (c < 0 ? inner : inner.slice(0, c)).trim()) || (c < 0 ? null : this.fill(el, inner.slice(c + 1).trim()));
+        if (back === null || out.length + back.length > STYLE_MOST) return null;
+        out += back;
+        i = j;
+      }
+    } finally {
+      this.deep--;
     }
   }
   /** A property's own value on this element, filled in. */
@@ -640,7 +760,7 @@ export function colorIn(v: string): Css | null {
   return null;
 }
 export function lengthOf(v: string | null, em = 16): number | null {
-  if (!v) return null;
+  if (!v || v.length > 200) return null;
   const t = v.trim().toLowerCase();
   const one = /^(-?[\d.]+)(px|rem|em|pt|vw|vh|%)?$/.exec(t);
   if (one) {

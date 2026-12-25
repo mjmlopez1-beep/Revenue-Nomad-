@@ -47,7 +47,7 @@ export interface Facts {
   /** Why the page could not be read, in one of TROUBLE's words. */
   trouble?: Trouble | null;
 }
-export type Trouble = "no answer" | "not found" | "parked" | "blocked" | "off" | "empty" | "away";
+export type Trouble = "no answer" | "not found" | "parked" | "blocked" | "off" | "empty" | "away" | "heavy";
 
 /* ---------- the logo ---------- */
 
@@ -303,7 +303,7 @@ export function judge(f: Facts, at: string): BrandRead {
     ask.push(colorAsk(who, offer));
   }
   const nothing = !sure.color && !sure.logo;
-  const why = !ask.length ? null : f.trouble === "blocked" ? `${f.domain} does not let Merlin read it.` : f.trouble === "away" ? `${f.domain} is down for maintenance.` : f.trouble === "empty" || nothing ? `${f.domain} shows too little of the brand to be sure.` : null;
+  const why = !ask.length ? null : f.trouble === "blocked" ? `${f.domain} does not let Merlin read it.` : f.trouble === "away" ? `${f.domain} is down for maintenance.` : f.trouble === "heavy" ? `${f.domain} is too heavy for Merlin to read.` : f.trouble === "empty" || nothing ? `${f.domain} shows too little of the brand to be sure.` : null;
   return {
     v: 1, domain: f.domain, name, source: sure.color || logo ? "site" : "plain", logo, logos, colors, ...(main ? { main } : {}), ...(second ? { second: second.hex } : {}),
     look, sure, trust: { logo: round(trustLogo), color: round(trustColor), second: second ? (second.inLogo || second.inIcon ? 0.9 : 0.6) : 0, letters: letters.trust, corners: radius === null ? 0.3 : 0.85 },

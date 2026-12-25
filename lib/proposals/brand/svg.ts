@@ -5,8 +5,10 @@
  * Gone: scripts, event handlers, links, styles, fonts, text (its letters would be drawn in the wrong font), filters, animation,
  * and every address outside the file. What a style sheet says of a shape (its fill, that it is hidden) is written onto the
  * shape. Colors a drawing library cannot read (lab, oklch) become plain hex. A missing viewBox is added, so the logo scales.
+ * What is copied over and over (`use` in `use`) is counted as often as it is drawn: a small file is not a day's drawing.
  */
 import { cssColor, lengthOf, sheetOf, Styles } from "./css";
+import { spend } from "./fuel";
 import { isEl, parse, walk, type El } from "./markup";
 
 /** Tag and attribute names an SVG writes with capitals. */
@@ -29,6 +31,10 @@ const DATA_IMAGE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=\s]+$/
 const IN_MOST = 1_500_000;
 const OUT_MOST = 1_200_000;
 const SHAPES_MOST = 6_000;
+/** The most shapes there may be to draw once every copy is made. */
+const COPIES_MOST = 20_000;
+/** A paint is a name, a color or a part of the file: never longer. */
+const PAINT_MOST = 400;
 
 export interface CleanSvg {
   svg: string;
@@ -87,9 +93,11 @@ export function cleanSvg(input: string | El, o: SvgOpts = {}): CleanSvg | null {
   let size = 0;
 
   const paint = (el: El, k: (typeof PAINT)[number], raw: string, out: string[]) => {
+    if (raw.length > PAINT_MOST) return;
     const v = (styles?.fill(el, raw) ?? raw).trim();
     if (/^(none|transparent)$/i.test(v)) return void out.push(`${k}="none"`);
-    const ref = local(v.replace(/\)\s.*$/, ")"));
+    const end = v.indexOf(")");
+    const ref = end < 0 ? null : local(v.slice(0, end + 1));
     if (ref) return void out.push(`${k}="url(#${refer(ref)})"`);
     const c = /^currentcolor$/i.test(v) ? { hex: colorOf(el), a: 1 } : cssColor(v);
     if (!c) return;
@@ -107,12 +115,15 @@ export function cleanSvg(input: string | El, o: SvgOpts = {}): CleanSvg | null {
     return o.color ?? "#000000";
   };
   /** What the page's style sheets and the shape's own style say. */
+  const said = new Map<El, Record<string, string>>();
   const styleOf = (el: El): Record<string, string> => {
-    const own: Record<string, string> = Object.create(null);
+    let own = said.get(el);
+    if (own) return own;
+    said.set(el, (own = Object.create(null) as Record<string, string>));
     if (styles) Object.assign(own, styles.of(el));
     for (const d of (el.at.style ?? "").split(";")) {
       const k = d.indexOf(":");
-      if (k > 0) own[d.slice(0, k).trim().toLowerCase()] = d.slice(k + 1).replace(/!\s*important/i, "").trim();
+      if (k > 0 && d.length < 2 * PAINT_MOST) own[d.slice(0, k).trim().toLowerCase()] = d.slice(k + 1).replace(/!\s*important/i, "").trim();
     }
     return own;
   };
@@ -124,6 +135,7 @@ export function cleanSvg(input: string | El, o: SvgOpts = {}): CleanSvg | null {
     }
     const group = AS_GROUP.has(el.tag);
     if (!TAGS.has(el.tag) && !group) return "";
+    spend(200);
     const st = styleOf(el);
     if (/^none$/i.test(st.display ?? el.at.display ?? "") || /^hidden$/i.test(st.visibility ?? el.at.visibility ?? "")) return "";
     shapes++;
@@ -193,6 +205,7 @@ export function cleanSvg(input: string | El, o: SvgOpts = {}): CleanSvg | null {
     if (x) body = `<defs>${make(x, 1)}</defs>${body}`;
   }
   if (!shapes || !/<(path|rect|circle|ellipse|line|polyline|polygon|image|use)\b/.test(body) || size > OUT_MOST || shapes > SHAPES_MOST) return null;
+  if (/#i\d/.test(body) && toDraw(body) > COPIES_MOST) return null;
 
   const num = (v: string | undefined) => (v && !/%|vw|vh|auto|inherit/i.test(v) ? lengthOf(v) : null);
   let box = /^[\s,]*(-?[\d.]+(?:e-?\d+)?)[\s,]+(-?[\d.]+(?:e-?\d+)?)[\s,]+([\d.]+)[\s,]+([\d.]+)[\s,]*$/i.exec(top.at.viewbox ?? "")?.slice(1).map(Number) ?? null;
@@ -211,6 +224,28 @@ export function cleanSvg(input: string | El, o: SvgOpts = {}): CleanSvg | null {
     box = [0, 0, w && w > 0 ? w : 300, h && h > 0 ? h : 150];
   }
   return { svg: wrap(box, root.join(" "), body), w: box[2], h: box[3], text };
+}
+/** How many shapes a browser has to draw, every copy made: a `use` in a `use`, a clip in a clip. One that holds itself is never done. */
+function toDraw(body: string): number {
+  const top = parse(`<svg>${body}</svg>`);
+  const at = new Map<string, El>();
+  for (const x of walk(top)) if (x.at.id && !at.has(x.at.id)) at.set(x.at.id, x);
+  const known = new Map<El, number>();
+  const count = (el: El): number => {
+    const was = known.get(el);
+    if (was !== undefined) return was;
+    known.set(el, Infinity);
+    let n = 1;
+    for (const x of el.kids) if (isEl(x)) n += count(x);
+    for (const k of ["xlink:href", "clip-path", "mask", "fill", "stroke"]) {
+      const v = el.at[k];
+      const to = v ? at.get(hash(v) ?? local(v) ?? "") : undefined;
+      if (to && !to.tag.endsWith("gradient")) n += count(to);
+    }
+    known.set(el, n);
+    return n;
+  };
+  return count(top);
 }
 const n3 = (x: number) => String(Math.round(x * 1000) / 1000);
 const wrap = (b: number[], root: string, body: string) => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${b.map(n3).join(" ")}" width="${n3(b[2])}" height="${n3(b[3])}"${root ? ` ${root}` : ""}>${body}</svg>`;

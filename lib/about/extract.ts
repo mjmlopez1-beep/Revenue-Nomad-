@@ -47,12 +47,27 @@ export function decodeEntities(s: string): string {
   });
 }
 
+/**
+ * A text with everything from an `open` to the next `shut` made one space. One pass over it.
+ */
+function without(s: string, open: string, shut: string): string {
+  let out = "";
+  let from = 0;
+  for (;;) {
+    const a = s.indexOf(open, from);
+    const b = a < 0 ? -1 : s.indexOf(shut, a + open.length);
+    if (b < 0) return from ? out + s.slice(from) : s;
+    out += `${s.slice(from, a)} `;
+    from = b + shut.length;
+  }
+}
+
 /** Tags out, entities decoded, control and invisible characters out, whitespace to single spaces. */
 export function cleanText(raw: string): string {
-  let s = raw.replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]*>/g, " ");
+  let s = without(without(raw, "<!--", "-->"), "<", ">");
   // Twice: "&amp;amp;" and markup written as entities ("&lt;b&gt;") are common in meta tags.
   s = decodeEntities(s);
-  if (/[<&]/.test(s)) s = decodeEntities(s.replace(/<[^>]*>/g, " "));
+  if (/[<&]/.test(s)) s = decodeEntities(without(s, "<", ">"));
   return s
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f​-‏‪-‮⁠-⁤﻿]/g, "")
     .replace(/\s+/g, " ")
@@ -137,11 +152,26 @@ function findOrg(x: unknown, depth: number): string | null {
   return null;
 }
 
-/** The page without the parts that are never prose: scripts, styles, templates, forms, nav, header, footer, asides. */
+/** The page without the parts that are never prose: scripts, styles, templates, forms, nav, header, footer, asides. One pass over it. */
 function proseOf(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|template|svg|iframe|object|select|textarea|button|form|nav|header|footer|aside)\b[\s\S]*?<\/\1\s*>/gi, " ");
+  const s = without(html, "<!--", "-->");
+  const open = /<(script|style|noscript|template|svg|iframe|object|select|textarea|button|form|nav|header|footer|aside)\b/gi;
+  /** The end tag of each, and whether there is one further on. */
+  const ends = new Map<string, RegExp | null>();
+  let out = "";
+  let from = 0;
+  for (let m: RegExpExecArray | null; (m = open.exec(s)); ) {
+    const tag = m[1].toLowerCase();
+    const end = ends.has(tag) ? ends.get(tag) : new RegExp(`</${tag}\\s*>`, "gi");
+    if (!end) continue;
+    end.lastIndex = open.lastIndex;
+    const e = end.exec(s);
+    ends.set(tag, e ? end : null);
+    if (!e) continue;
+    out += `${s.slice(from, m.index)} `;
+    from = open.lastIndex = end.lastIndex;
+  }
+  return out + s.slice(from);
 }
 
 /** The first <p> in <main> (else in <body>) with at least PARA_MIN characters that passes the junk checks. */
@@ -159,7 +189,13 @@ function firstParagraph(html: string, name: string): string | null {
 
 /** The page title, cleaned. */
 export function titleOf(html: string): string {
-  return cleanText(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html)?.[1] ?? "");
+  const at = /<title\b/i.exec(html);
+  const from = at ? html.indexOf(">", at.index + at[0].length) + 1 : 0;
+  if (!from) return "";
+  const end = /<\/title\s*>/gi;
+  end.lastIndex = from;
+  const e = end.exec(html);
+  return e ? cleanText(html.slice(from, e.index)) : "";
 }
 
 /* ---------- what is not an About text ---------- */

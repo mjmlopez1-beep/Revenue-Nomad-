@@ -6,13 +6,17 @@
  *   2. Not sure of the logo or the color after that: a second look (./second.ts), which is paid for and so is asked for only
  *      when it is needed, may go out, and was not paid for lately.
  *   3. ./judge.ts says what is the company's own, how sure that is, and what to ask.
+ *
+ * A page is read in small pieces, with everyone else on the server let in between them, and may cost only so much (./fuel.ts):
+ * past that it is one Merlin cannot read, which is an answer like any other, and is kept like one.
  */
 import { registrable } from "../../about/fetch";
 import { importsOf, sheetOf, Sheets, Styles } from "./css";
+import { meter, piece, TooMuch, type Meter } from "./fuel";
 import { judge, type Facts, type FoundLogo, type Trouble } from "./judge";
 import { find, parse, walk } from "./markup";
-import { openPage, readPage, SHEETS_MOST, type Lead, type PageRead } from "./page";
-import { drawAny, drawSvg, flatsOf, iconColors, screenPixels, shareOf, type Drawn, type Pixels } from "./picture";
+import { openPage, reading, SHEETS_MOST, type Lead, type PageRead } from "./page";
+import { DRAWING_MS, DRAWING_STEPS, drawAny, drawSvg, flatsOf, iconColors, screenPixels, shareOf, type Drawn, type Pixels } from "./picture";
 import { both, pageOfBranding } from "./second";
 import { cleanSvg } from "./svg";
 import type { BrandRead } from "./types";
@@ -45,6 +49,11 @@ export interface SiteRead {
 const PICTURES_MOST = 8;
 /** All style sheets together, in letters: past this the rest says little and costs time. */
 const CSS_MOST = 2_500_000;
+/** What one page may cost: about four times the heaviest of 69 real ones, and a clock for what no count sees. */
+export const PAGE_STEPS = 30_000_000;
+const PAGE_MS = 4_000;
+/** How long a page is read before others on the server get their turn. */
+const TURN_MS = 12;
 
 /* ---------- pictures ---------- */
 
@@ -69,16 +78,18 @@ export function dataPicture(src: string): { bytes: Uint8Array; type: string | nu
 type Picture = Drawn & { text?: boolean };
 /** One drawing of a file that holds many ("/icons.svg#logo"). */
 async function fromSprite(file: string, id: string): Promise<Picture | null> {
-  const root = parse(file);
-  const at = new Map<string, ReturnType<typeof find>>();
-  const css: string[] = [];
-  for (const e of walk(root)) {
-    if (e.at.id && !at.has(e.at.id)) at.set(e.at.id, e);
-    if (e.tag === "style") css.push(e.kids.filter((k): k is string => typeof k === "string").join(""));
-  }
-  const el = at.get(id);
-  if (!el || !/^(symbol|svg)$/.test(el.tag)) return null;
-  const s = cleanSvg(el, { styles: new Styles(sheetOf(css)), outside: (x) => at.get(x) ?? null });
+  const s = piece(meter(DRAWING_STEPS, DRAWING_MS), () => {
+    const root = parse(file);
+    const at = new Map<string, ReturnType<typeof find>>();
+    const css: string[] = [];
+    for (const e of walk(root)) {
+      if (e.at.id && !at.has(e.at.id)) at.set(e.at.id, e);
+      if (e.tag === "style") css.push(e.kids.filter((k): k is string => typeof k === "string").join(""));
+    }
+    const el = at.get(id);
+    if (!el || !/^(symbol|svg)$/.test(el.tag)) return null;
+    return cleanSvg(el, { styles: new Styles(sheetOf(css)), outside: (x) => at.get(x) ?? null });
+  });
   return s ? drawSvg(s) : null;
 }
 /** The file a picture service draws from ("/_next/image?url=%2Flogo.svg&w=384"), for a site that keeps readers out of the service. */
@@ -116,6 +127,13 @@ const promise = (l: Lead) => (l.home ? 8 : 0) + (l.named ? 5 : 0) + (l.org ? 4 :
 
 /** Everyone else's turn. */
 const turn = () => new Promise<void>((done) => setImmediate(done));
+/** One page at a time is held open: reading is one thread's work, so two at once are no faster and twice the room. */
+let line: Promise<unknown> = Promise.resolve();
+const alone = <T>(run: () => Promise<T>): Promise<T> => {
+  const mine = line.then(run, run);
+  line = mine.catch(() => null);
+  return mine;
+};
 
 const TROUBLE: Record<string, Trouble> = { "parked domain": "parked", "bot challenge": "blocked", "access denied": "blocked", "login wall": "blocked", "cookie wall": "blocked", "not found": "not found", "account suspended": "not found", "placeholder page": "empty", "server default page": "empty", maintenance: "away" };
 /** A page that is a wall or an error holds somebody else's logo. A cookie notice or an empty page is still the company's own. */
@@ -171,7 +189,7 @@ export async function readSite(domain: string, io: BrandIo, at: string, o: ReadO
     return [];
   }
   type Css = { text: string; base?: string };
-  const sheetsOf = async (open: ReturnType<typeof openPage>): Promise<Css[]> => {
+  const sheetsOf = async (open: ReturnType<typeof openPage>, m: Meter): Promise<Css[]> => {
     const file = async (href: string): Promise<Css[]> => {
       const text = await io.css(href).catch(() => null);
       return text ? [{ text, base: href }] : [];
@@ -179,7 +197,7 @@ export async function readSite(domain: string, io: BrandIo, at: string, o: ReadO
     let more = SHEETS_MOST;
     // A sheet may start by naming others, which come before it. One step down: a sheet of sheets of sheets is nobody's.
     const withNamed = async (own: Css[], base: string): Promise<Css[]> => {
-      const named = own.flatMap((s) => importsOf(s.text, base)).slice(0, more);
+      const named = own.length ? piece(m, () => own.flatMap((s) => importsOf(s.text, base))).slice(0, more) : [];
       more -= named.length;
       return [...(await Promise.all(named.map(file))).flat(), ...own];
     };
@@ -188,16 +206,36 @@ export async function readSite(domain: string, io: BrandIo, at: string, o: ReadO
     return all.flat().filter((s) => s.text.length <= left && ((left -= s.text.length), true));
   };
 
-  /** A page read in steps, with everyone else on the server let in between them: a big one is a fifth of a second of work. */
-  const pageFrom = async (html: string, url: string): Promise<PageRead> => {
-    const open = openPage(html, url);
-    const sheets = new Sheets();
-    for (const s of await sheetsOf(open)) {
-      await turn();
-      sheets.add(s.text, s.base);
+  /** A page, or null when reading it costs more than one page may. */
+  const pageFrom = async (html: string, url: string): Promise<PageRead | null> => {
+    const m = meter(PAGE_STEPS, PAGE_MS);
+    try {
+      const open = piece(m, () => openPage(html, url));
+      const css = await sheetsOf(open, m);
+      return await alone(async () => {
+        const sheets = new Sheets();
+        for (const s of css) {
+          await turn();
+          piece(m, () => sheets.add(s.text, s.base));
+        }
+        await turn();
+        const steps = piece(m, () => reading(open, sheets.done(), domain, html));
+        for (;;) {
+          const s = piece(m, () => {
+            const till = performance.now() + TURN_MS;
+            for (;;) {
+              const one = steps.next();
+              if (one.done || performance.now() > till) return one;
+            }
+          });
+          if (s.done) return s.value;
+          await turn();
+        }
+      });
+    } catch (e) {
+      if (e instanceof TooMuch) return null;
+      throw e;
     }
-    await turn();
-    return readPage(open, sheets.done(), domain, html);
   };
 
   const home = await io.home(domain).catch(() => ({ trouble: "no answer" as Trouble }));
@@ -208,8 +246,8 @@ export async function readSite(domain: string, io: BrandIo, at: string, o: ReadO
   else {
     opened = registrable(new URL(home.url).hostname);
     page = await pageFrom(home.html, home.url);
-    trouble = page.junk ? TROUBLE[page.junk] ?? "blocked" : page.thin ? "empty" : null;
-    if (page.junk && NOT_THEIRS.test(page.junk)) page = null;
+    trouble = !page ? "heavy" : page.junk ? TROUBLE[page.junk] ?? "blocked" : page.thin ? "empty" : null;
+    if (page?.junk && NOT_THEIRS.test(page.junk)) page = null;
   }
   const first = judge(await facts(page, opened, trouble, null), at);
   const sure = first.sure.logo && first.sure.color;
@@ -230,7 +268,7 @@ export async function readSite(domain: string, io: BrandIo, at: string, o: ReadO
   if (more.html) {
     const p = await pageFrom(more.html, there.href);
     // A wall is told by the page that came, not by what was said of its brand.
-    seen = { ...both(p, seen), junk: p.junk ?? seen.junk };
+    if (p) seen = { ...both(p, seen), junk: p.junk ?? seen.junk };
   }
   const wall = !!seen.junk && NOT_THEIRS.test(seen.junk);
   const merged = wall ? page : page && opened === registrable(there.hostname) ? both(page, seen) : seen;

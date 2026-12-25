@@ -1,8 +1,10 @@
 /**
  * A small, forgiving reader of HTML and SVG, enough to find a logo, its link and the few elements whose look says what a brand
- * is. Pure. The markup comes from any website, so it is scanned by hand (no regular expression runs over the page), and the
- * tree has a fixed most of elements and depth.
+ * is. Pure. The markup comes from any website, so it is scanned by hand (no regular expression runs over the page), once from its
+ * start to its end, the tree has a fixed most of elements and depth, and walking it is counted (./fuel.ts).
  */
+import { spend } from "./fuel";
+
 export interface El {
   tag: string;
   /** Names in lower case, values with entities decoded. */
@@ -31,20 +33,39 @@ export const entities = (s: string): string =>
         return n > 31 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : " ";
       });
 
+/** Small letters, every one in its old place: "\u0130" alone would grow by one and move all that follows. */
+const small = (s: string): string => {
+  const t = s.toLowerCase();
+  return t.length === s.length ? t : s.replace(/[A-Z]+/g, (x) => x.toLowerCase());
+};
 const isName = (c: number) => (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c === 45 || c === 58 || c === 95;
 const isSpace = (c: number) => c === 32 || c === 10 || c === 9 || c === 13 || c === 12;
 
 export function parse(src: string): El {
   const root: El = { tag: "#root", at: Object.create(null), kids: [], up: null, i: 0 };
-  const lower = src.toLowerCase();
+  const lower = small(src);
+  /** How many of each tag are open here: an end tag nobody opened is passed by at once. */
+  const open = new Map<string, number>();
+  spend(src.length);
   let cur = root;
   let depth = 0;
   let count = 0;
   let svg = 0;
   let i = 0;
   const n = src.length;
+  const shut = () => {
+    if (cur.tag === "svg") svg--;
+    open.set(cur.tag, open.get(cur.tag)! - 1);
+    cur = cur.up!;
+    depth--;
+  };
+  /** Words, with the room between them made one space, beside the words before them. */
   const text = (t: string) => {
-    if (t && cur !== root) cur.kids.push(entities(t));
+    if (!t || cur === root) return;
+    const say = entities(t).replace(/\s+/g, " ");
+    const last = cur.kids.length - 1;
+    if (typeof cur.kids[last] === "string") cur.kids[last] += say;
+    else cur.kids.push(say);
   };
   while (i < n && count < ELEMENTS_MOST) {
     const lt = src.indexOf("<", i);
@@ -68,8 +89,8 @@ export function parse(src: string): El {
     if (c1 === 33 || c1 === 63) {
       // A doctype or an XML declaration. A doctype with its own entities ends at "]>".
       const e = src.indexOf(">", lt);
-      const b = src.indexOf("[", lt);
-      const end = b > 0 && b < e ? src.indexOf("]>", b) + 1 : e;
+      const b = e < 0 ? -1 : src.slice(lt, e).indexOf("[");
+      const end = b > 0 ? src.indexOf("]>", lt + b) + 1 : e;
       i = end <= 0 ? n : end + 1;
       continue;
     }
@@ -86,17 +107,9 @@ export function parse(src: string): El {
     if (closing) {
       const e = src.indexOf(">", j);
       i = e < 0 ? n : e + 1;
-      let x: El | null = cur;
-      while (x && x !== root && x.tag !== tag) x = x.up;
-      if (x && x !== root) {
-        while (cur !== x) {
-          if (cur.tag === "svg") svg--;
-          cur = cur.up!;
-          depth--;
-        }
-        if (cur.tag === "svg") svg--;
-        cur = cur.up!;
-        depth--;
+      if (open.get(tag)) {
+        while (cur.tag !== tag) shut();
+        shut();
       }
       continue;
     }
@@ -149,8 +162,8 @@ export function parse(src: string): El {
       let x: El | null = cur;
       for (let k = 0; x && x !== root && k < 4; k++, x = x.up) {
         if (x.tag === tag) {
-          while (cur !== x) (cur = cur.up!), depth--;
-          (cur = cur.up!), depth--;
+          while (cur !== x) shut();
+          shut();
           break;
         }
         if (x.tag === "ul" || x.tag === "ol" || x.tag === "table" || x.tag === "div") break;
@@ -169,6 +182,7 @@ export function parse(src: string): El {
     if (VOID.has(tag) || (self && (svg || tag === "svg" || tag.includes("-") || tag === "path" || tag === "use"))) continue;
     if (depth >= DEPTH_MOST) continue;
     if (tag === "svg") svg++;
+    open.set(tag, (open.get(tag) ?? 0) + 1);
     cur = el;
     depth++;
   }
@@ -181,6 +195,7 @@ export function* walk(el: El): Generator<El> {
   const next: El[] = [el];
   while (next.length) {
     const x = next.pop()!;
+    spend(4);
     yield x;
     for (let k = x.kids.length - 1; k >= 0; k--) {
       const y = x.kids[k];
@@ -193,7 +208,10 @@ export const find = (el: El, ok: (e: El) => boolean): El | null => {
   return null;
 };
 export const above = (el: El, ok: (e: El) => boolean): El | null => {
-  for (let x: El | null = el; x; x = x.up) if (ok(x)) return x;
+  for (let x: El | null = el; x; x = x.up) {
+    spend(1);
+    if (ok(x)) return x;
+  }
   return null;
 };
 /** Its words, on one line, at most `most` letters. Scripts, styles and drawings say nothing. */
@@ -204,12 +222,13 @@ export function words(el: El, most = 200): string {
     if (len > most || x.tag === "script" || x.tag === "style" || x.tag === "svg" || x.tag === "noscript" || x.tag === "template") return;
     for (const k of x.kids) {
       if (len > most) return;
+      spend(3);
       if (isEl(k)) {
         go(k);
         out.push(" ");
       } else {
-        // Letters are counted, not the room between them: some pages are mostly indentation.
-        const t = k.replace(/\s+/g, " ");
+        // Letters are counted, not the room between them: some pages are mostly indentation. No more is taken than can be shown.
+        const t = k.length > 2 * most + 60 ? k.slice(0, 2 * most + 60) : k;
         out.push(t);
         len += t === " " ? 0 : t.length;
       }

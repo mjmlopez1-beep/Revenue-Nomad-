@@ -4,13 +4,16 @@
  * text (./read.ts fetches them), and nothing here decides (./judge.ts does).
  *
  * Everything read is data from a stranger's website: the markup is scanned by ./markup.ts, an SVG is rebuilt by ./svg.ts, and
- * an address found here is fetched only under lib/about/fetch.ts's rules.
+ * an address found here is fetched only under lib/about/fetch.ts's rules. What the page says about an element (a class, a label)
+ * is cut to a length no honest one passes, what stands above an element is worked out once for each, and the rest is counted
+ * (./fuel.ts).
  */
 import { pageJunk } from "../../about/extract";
 import { registrable } from "../../about/fetch";
 import { parseOwn } from "../../ownKeys";
 import { apart, chroma, lum } from "./color";
-import { cssColor, lengthOf, sheetOf, Styles, type Sheet } from "./css";
+import { classesOf, cssColor, lengthOf, sheetOf, Styles, type Sheet } from "./css";
+import { spend } from "./fuel";
 import { above, find, isEl, parse, walk, words, type El } from "./markup";
 import { cleanSvg, type CleanSvg } from "./svg";
 
@@ -75,6 +78,10 @@ export interface PageRead {
 
 export const plain = (s: string): string => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "");
 const LEGAL = /[\s,]+(incorporated|inc|llc|l\.l\.c|ltd|limited|corp|corporation|company|co|plc|pllc|p\.?c|gmbh|llp|lp|pa)\.?$/i;
+/** A company's name is never longer than this. */
+const NAME_MOST = 160;
+/** A name without its "Inc.", twice: "Larkfield Energy Co., Inc.". */
+const bare = (n: string) => n.slice(0, NAME_MOST).replace(LEGAL, "").replace(LEGAL, "");
 const COMMON = new Set("the first american national united general global advanced premier professional north south east west central northern southern eastern western city county state family community great best your home smart digital modern total complete summit allied associated superior quality precision integrated innovative dental health medical care legal construction logistics school academy group services solutions systems software company technologies technology partners manufacturing industries international".split(" "));
 /** What is added round a name to get a web address nobody had: "getlarkfield", "larkfieldhq". */
 const ROUND = [/^(get|try|use|go|join|my|the|hello|with|we|meet|team|visit|shop|call)(?=[a-z0-9]{4})/, /(?<=[a-z0-9]{4})(hq|app|inc|llc|usa|us|co|corp|group|online|team|labs|io|ai|tech|software|company|systems|solutions|services)$/];
@@ -88,7 +95,7 @@ export function callsOf(domain: string, names: (string | null)[]): string[] {
   if (s.length >= 4) out.add(s);
   for (const n of names) {
     if (!n) continue;
-    const t = n.replace(LEGAL, "").replace(LEGAL, "");
+    const t = bare(n);
     const p = plain(t);
     if (p.length >= 2 && p.length <= 40) out.add(p);
     // Its first telling word, when the address starts with it too ("Larkfield" of Larkfield Energy at larkfieldenergy.example).
@@ -115,7 +122,6 @@ export function carries(label: string, calls: readonly string[]): boolean {
 /** Words that say what a company does, not which one it is, one or many of them. */
 const KINDS = new Set([...COMMON, ..."academies agency air auto bank brand capital care center centre charter church clinic cloud college companies company conditioning consulting cooling data design digital electric electrical energy engineering equipment farm finance financial food foundation freight heating holding home hospital hotel industrial insurance lab logistics management marketing material mechanical media motor network online physical plumbing power product property properties restaurant roofing sales school security solar solutions store studio supply technologies therapy transport trucking university usa water world".split(" ")]);
 const kind = (w: string) => KINDS.has(w) || KINDS.has(w.replace(/s$/, ""));
-const bare = (n: string) => n.replace(LEGAL, "").replace(LEGAL, "");
 const caps = (n: string) => n.split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toLowerCase()).join("");
 /**
  * Is this website that of the company the member calls `name`? Its address agrees ("larkfieldenergy", "getlarkfield", "le"), or
@@ -188,7 +194,7 @@ function ldOf(root: El): Ld {
     const o = v as Record<string, unknown>;
     const types = ([] as unknown[]).concat(o["@type"] ?? []).map(String);
     if (types.some((t) => /(Organization|Corporation|Company|Business|Store|Agency|Brand|School|Dentist|Attorney|Physician|Clinic|Service|Contractor|WebSite)$/i.test(t)) && !/product|review/i.test(types.join())) {
-      if (typeof o.name === "string") out.names.push(o.name);
+      if (typeof o.name === "string") out.names.push(o.name.trim().slice(0, NAME_MOST));
       const u = urlOf(o.logo);
       if (u) out.logos.push(u);
     }
@@ -217,6 +223,8 @@ export interface Open {
 }
 /** The most style sheets worth reading. */
 export const SHEETS_MOST = 8;
+/** The most links to one, and styles written in the page, that are looked at at all. */
+const LINKS_MOST = 400;
 /** Sheets that say nothing of the brand: icon fonts, sliders, forms, plug-ins, cookie bars. */
 const DULL = /font-?awesome|dashicons|(^|[/.-])icons?([/.-]|$)|swiper|slick|splide|owl\.|cookie|consent|gravity|contact-form|wp-includes|block-library|jquery|animate|lightbox|fancybox|popup|emoji|recaptcha|intl-tel|leaflet|mapbox|print|reviews?|chat|fonts\.(googleapis|gstatic)|datepicker|select2|calendar|video-js|aos\.|\/plugins\/(?!elementor|bb-|fusion|divi|js_composer|oxygen|bricks|beaver)/i;
 const TELLING = /uploads\/(elementor|bb-plugin|oxygen|avada|fusion|bricks)|\/themes?\/|global|main|style|custom|theme|brand|site|app\.|index|webflow|shared|bundle/i;
@@ -231,7 +239,9 @@ export function openPage(html: string, url: string): Open {
     /* a broken base is no base */
   }
   const sheets: Open["sheets"] = [];
+  const seen = new Set<string>();
   for (const e of walk(root)) {
+    if (sheets.length >= LINKS_MOST) break;
     if (e.tag === "style") {
       if (!/print/i.test(e.at.media ?? "")) sheets.push({ text: e.kids.join("") });
       continue;
@@ -242,13 +252,16 @@ export function openPage(html: string, url: string): Open {
     // A sheet marked "print" that turns itself on when it is in is a site's way to load it late.
     if (!sheet || (/^print$/i.test(e.at.media ?? "") && !e.at.onload) || /dark/i.test(e.at.media ?? "")) continue;
     const href = whole(e.at.href, from);
-    if (href && !sheets.some((s) => "href" in s && s.href === href)) sheets.push({ href });
+    if (!href || seen.has(href)) continue;
+    seen.add(href);
+    sheets.push({ href });
   }
   // Too many to read: the ones that sound like the site's own, kept in their order.
-  const links = sheets.filter((s): s is { href: string } => "href" in s);
   const own = registrable(u.hostname);
-  const worth = (h: string) => (DULL.test(h) ? -4 : 0) + (TELLING.test(h) ? 2 : 0) + (siteOf(h) === own ? 1 : 0);
-  const keep = new Set<object>([...links].sort((a, b) => worth(b.href) - worth(a.href)).filter((s) => !DULL.test(s.href) || links.length <= 3).slice(0, SHEETS_MOST));
+  const links = sheets
+    .filter((s): s is { href: string } => "href" in s)
+    .map((s) => ({ s, dull: DULL.test(s.href), worth: (DULL.test(s.href) ? -4 : 0) + (TELLING.test(s.href) ? 2 : 0) + (siteOf(s.href) === own ? 1 : 0) }));
+  const keep = new Set<object>(links.filter((x) => !x.dull || links.length <= 3).sort((a, b) => b.worth - a.worth).slice(0, SHEETS_MOST).map((x) => x.s));
   return { root, url: u, from, sheets: sheets.filter((s) => !("href" in s) || keep.has(s)) };
 }
 const siteOf = (h: string) => {
@@ -317,9 +330,22 @@ export const OTHERS = /partner|client|customer|award|badge|certif|accredit|membe
 const THEIR_ROW = /partner|client|customer|awards?\b|certif|accredit|trusted|as-?seen|featured-?in|testimonial|sponsor|marquee|carousel|logo-?(wall|cloud|grid|strip|row|slider|list|ticker|garden|farm)|logos/i;
 const CONSENT = /cookie|consent|gdpr|onetrust|\bot-|\bcky-|\bcmp\b|osano|termly|iubenda|hs-eu|truste|cc-window|\bchat\b|live-?chat|chat-?(widget|box|bot)|intercom|\bdrift-/i;
 const TOP_BAR = /(^|[\s_-])(site-?header|page-?header|header|navbar|nav-?bar|top-?bar|masthead|navigation|topnav|w-nav)([\s_-]|$)/i;
-const nameish = (e: El) => `${e.at.class ?? ""} ${e.at.id ?? ""}`;
-/** Inside a cookie notice or a chat box. The page itself may carry such a word ("cookies-not-set") and is not one. */
-const inNotice = (e: El) => !!above(e, (x) => x.tag !== "body" && x.tag !== "html" && CONSENT.test(nameish(x)));
+/** What an element calls itself: its classes and its id, as far as one written by hand goes. */
+const nameish = (e: El) => `${(e.at.class ?? "").slice(0, 700)} ${(e.at.id ?? "").slice(0, 100)}`;
+/** A label or a word on a picture, as far as anyone would read. */
+const SAID_MOST = 300;
+/** Is this so of an element, or of anything it stands in? Asked of every picture and every button, so worked out once for each. */
+function passing(so: (e: El) => boolean): (e: El | null) => boolean {
+  const known = new Map<El, boolean>();
+  const is = (e: El | null): boolean => {
+    if (!e) return false;
+    let a = known.get(e);
+    if (a === undefined) spend(20), known.set(e, (a = so(e) || is(e.up)));
+    return a;
+  };
+  return is;
+}
+const isPage = (e: El) => e.tag === "body" || e.tag === "html";
 
 /** The file's own name in an address, with what a picture service wraps round it taken off. */
 export function fileOf(src: string): string {
@@ -349,6 +375,7 @@ const blank = (s: string | undefined): boolean => !s || (/^data:image\/(gif|svg\
 const ofSet = (v: string | undefined): string | null => {
   if (!v) return null;
   const list = v
+    .slice(0, 20_000)
     .split(/,\s+|,(?=https?:|\/)/)
     .map((x) => /^(\S+)(?:\s+([\d.]+)([wx]))?$/.exec(x.trim()))
     .filter((m): m is RegExpExecArray => !!m)
@@ -396,12 +423,25 @@ function letterOf(css: Styles, el: El): Letter | null {
 /** Words a button that matters says. */
 const ASKS = /\b(get|request|book|start|contact|schedule|demo|quote|call|try|learn|talk|sign ?up|apply|donate|shop|buy|join|enroll|visit|tour|consult|appointment|free)\b/i;
 
+/** The most colors told apart on one page, and the most of its own named ones looked at. */
+const COLORS_MOST = 300;
+
+/** Reads a page to its end. */
 export function readPage(o: Open, sheets: string[] | Sheet, domain: string, html = ""): PageRead {
+  const steps = reading(o, sheets, domain, html);
+  for (;;) {
+    const s = steps.next();
+    if (s.done) return s.value;
+  }
+}
+/** The same in small steps, so whoever runs it can let others in between (./read.ts). */
+export function* reading(o: Open, sheets: string[] | Sheet, domain: string, html = ""): Generator<void, PageRead> {
   const { root, url, from } = o;
   const css = new Styles(Array.isArray(sheets) ? sheetOf(sheets) : sheets);
   const ld = ldOf(root);
   const name = nameOf(root, ld, domain);
   const calls = [...new Set([...callsOf(domain, [name, ...ld.names.slice(0, 2)]), ...callsOf(url.hostname, [name])])];
+  yield;
 
   const ids = new Map<string, El>();
   const all: El[] = [];
@@ -410,38 +450,60 @@ export function readPage(o: Open, sheets: string[] | Sheet, domain: string, html
     if (e.at.id && !ids.has(e.at.id)) ids.set(e.at.id, e);
   }
   const count = all.length || 1;
+  yield;
 
-  /* logos */
-  const leads: Lead[] = [];
-  const have = new Set<string>();
-  const inFooter = (e: El) => !!above(e, (x) => x.tag === "footer" || /(^|[\s_-])footer([\s_-]|$)/i.test(nameish(x)));
-  const inHeader = (e: El) => !!above(e, (x) => x.tag === "header" || x.at.role === "banner" || (x.tag !== "body" && x.tag !== "html" && TOP_BAR.test(nameish(x)))) && !inFooter(e);
+  /* where a thing stands */
+  const inFooter = passing((x) => x.tag === "footer" || /(^|[\s_-])footer([\s_-]|$)/i.test(nameish(x)));
+  const inBar = passing((x) => x.tag === "header" || x.at.role === "banner" || (!isPage(x) && TOP_BAR.test(nameish(x))));
+  const inHeader = (e: El) => inBar(e) && !inFooter(e);
+  /** Inside a cookie notice or a chat box. The page itself may carry such a word ("cookies-not-set") and is not one. */
+  const inNotice = passing((x) => !isPage(x) && CONSENT.test(nameish(x)));
+  const inText = passing((x) => x.tag === "p" || x.tag === "main");
+  const rows = new Map<El, boolean>();
+  const isRow = (x: El): boolean => {
+    let a = rows.get(x);
+    if (a === undefined) spend(20), rows.set(x, (a = THEIR_ROW.test(nameish(x))));
+    return a;
+  };
   const inTheirRow = (e: El): boolean => {
     for (let x = e.up, k = 0; x && k < 8 && !/^(body|main|html)$/.test(x.tag); x = x.up, k++) {
-      if (THEIR_ROW.test(nameish(x))) return true;
+      if (isRow(x)) return true;
       if (x.tag === "section") return false;
     }
     return false;
   };
-  const linkOf = (e: El) => above(e, (x) => x.tag === "a" && !!x.at.href);
+  const links = new Map<El, El | null>();
+  /** The link a thing is in, itself first. */
+  const linkOf = (e: El | null): El | null => {
+    if (!e) return null;
+    let a = links.get(e);
+    if (a === undefined) links.set(e, (a = e.tag === "a" && !!e.at.href ? e : linkOf(e.up)));
+    return a;
+  };
+
+  /* logos */
+  const leads: Lead[] = [];
+  const have = new Set<string>();
   const less = lessName(calls);
   let order = 0;
   let wordmark = false;
   const add = (e: El, src: string | null, svg: CleanSvg | null, more: string) => {
     order++;
+    spend(1_500);
     const round = linkOf(e);
     const link = round && !staysHere(round.at.href, url) ? round : null;
     const home = !!link && isHome(link.at.href, url);
     const near: string[] = [];
     for (let x: El | null = e, k = 0; x && k < 4 && x.tag !== "body" && x.tag !== "header"; x = x.up, k++) near.push(nameish(x));
     const file = src ? fileOf(src) : "";
-    const label = [e.at.alt, e.at.title, e.at["aria-label"], more, round?.at["aria-label"], round?.at.title].filter(Boolean).join(" ");
+    const alt = (e.at.alt ?? "").slice(0, SAID_MOST);
+    const label = [alt, ...[e.at.title, e.at["aria-label"], more, round?.at["aria-label"], round?.at.title].map((x) => (x ?? "").slice(0, SAID_MOST))].filter(Boolean).join(" ");
     const header = inHeader(e);
     // The company's name in a file's folder says nothing: only the file's own name counts.
     const named = carries(label, calls) || carries(file, calls);
     const logoish = LOGOISH.test(`${near.join(" ")} ${label} ${file}`);
     // A row of customers often links each logo to nowhere, which is the same page: the way home clears only the header's and the named.
-    const other = (OTHERS.test(less(`${file} ${e.at.alt ?? ""} ${near.slice(0, 3).join(" ")}`)) || (!header && inTheirRow(e))) && !(home && (header || named));
+    const other = (OTHERS.test(less(`${file} ${alt} ${near.slice(0, 3).join(" ")}`)) || (!header && inTheirRow(e))) && !(home && (header || named));
     // "larkfield-logo-user-bar" is Larkfield's logo, wherever it is used. "larkfield-logo-icon" may be its sign alone.
     const itsLogo = /logo/i.test(file) && carries(file, calls);
     const icon = (itsLogo ? ICON : NOT_LOGO).test(`${less(file.replace(/logo[-_ ]?icon|icon[-_ ]?logo/gi, ""))} ${itsLogo ? "" : nameish(e)}`) && !(home && logoish);
@@ -460,6 +522,7 @@ export function readPage(o: Open, sheets: string[] | Sheet, domain: string, html
     leads.push({ ...(src ? { src } : { svg: svg! }), home, named, org: false, header, logoish, icon, other, order });
   };
   for (const e of all) {
+    if (!(e.i & 31)) yield;
     const file = e.tag === "object" ? e.at.data : e.tag === "embed" ? e.at.src : undefined;
     if (e.tag === "img" || (e.tag === "input" && e.at.type === "image")) {
       const src = srcOf(e, from);
@@ -468,9 +531,9 @@ export function readPage(o: Open, sheets: string[] | Sheet, domain: string, html
     else if (e.tag === "svg" && !above(e.up ?? root, (x) => x.tag === "svg")) {
       const link = linkOf(e);
       const title = find(e, (x) => x.tag === "title");
-      const label = `${title ? title.kids.join("") : ""} ${e.at["aria-label"] ?? ""}`;
+      const label = `${title ? title.kids.join("") : ""} ${e.at["aria-label"] ?? ""}`.slice(0, SAID_MOST);
       // Only a drawing with a reason to be a logo is worth cleaning: a page holds hundreds of small icons.
-      const may = (link && isHome(link.at.href, url)) || carries(`${label} ${link?.at["aria-label"] ?? ""} ${link?.at.title ?? ""}`, calls) || (LOGOISH.test(`${nameish(e)} ${nameish(e.up ?? e)} ${label}`) && inHeader(e));
+      const may = (link && isHome(link.at.href, url)) || carries(`${label} ${(link?.at["aria-label"] ?? "").slice(0, SAID_MOST)} ${(link?.at.title ?? "").slice(0, SAID_MOST)}`, calls) || (LOGOISH.test(`${nameish(e)} ${nameish(e.up ?? e)} ${label}`) && inHeader(e));
       if (!may) continue;
       const sprite = find(e, (x) => x.tag === "use" && /^[^#]+#/.test(x.at.href ?? x.at["xlink:href"] ?? ""));
       const far = sprite ? whole(sprite.at.href ?? sprite.at["xlink:href"], from) : null;
@@ -494,11 +557,12 @@ export function readPage(o: Open, sheets: string[] | Sheet, domain: string, html
       wordmark = t.length > 1 && t.length <= 60 && carries(t, calls) && !find(e, (x) => x.tag === "img" || x.tag === "svg");
     }
   }
+  yield;
   // Three pictures or more that link home from the page's body, none with the company's name: other firms' logos with nowhere to go.
   const row = leads.filter((l) => l.home && !l.named && !l.header);
   if (row.length >= 3) for (const l of row) l.other = true;
   const meta = (k: string) => all.find((e) => e.tag === "meta" && (e.at.property ?? e.at.name ?? "").toLowerCase() === k)?.at.content;
-  const told = [...ld.logos, meta("og:logo"), ...all.filter((e) => /(^|\s)logo(\s|$)/.test(e.at.itemprop ?? "")).map((e) => e.at.content ?? e.at.src ?? e.at.href)];
+  const told = [...ld.logos.slice(0, 20), meta("og:logo"), ...all.filter((e) => !!e.at.itemprop && /(^|\s)logo(\s|$)/.test(e.at.itemprop.slice(0, 100))).slice(0, 20).map((e) => e.at.content ?? e.at.src ?? e.at.href)];
   for (const u of told) {
     const src = u ? whole(u, from) : null;
     if (!src) continue;
@@ -513,8 +577,9 @@ export function readPage(o: Open, sheets: string[] | Sheet, domain: string, html
 
   /* tab icon: a drawing or the largest first */
   const icons = all
-    .filter((e) => e.tag === "link" && !!e.at.href && /(^|\s)(icon|apple-touch-icon(-precomposed)?)(\s|$)/i.test(e.at.rel ?? "") && !/dark/i.test(e.at.media ?? ""))
-    .map((e) => ({ u: /^data:image\//i.test(e.at.href) ? e.at.href : whole(e.at.href, from), n: /apple/i.test(e.at.rel) ? 60 : /svg/i.test(`${e.at.type ?? ""}${e.at.href}`) ? 90 : Math.min(192, parseInt(/(\d+)x\d+/i.exec(e.at.sizes ?? "")?.[1] ?? "32", 10)) }))
+    .filter((e) => e.tag === "link" && !!e.at.href && /(^|\s)(icon|apple-touch-icon(-precomposed)?)(\s|$)/i.test((e.at.rel ?? "").slice(0, 100)) && !/dark/i.test(e.at.media ?? ""))
+    .slice(0, 60)
+    .map((e) => ({ u: /^data:image\//i.test(e.at.href) ? e.at.href : whole(e.at.href, from), n: /apple/i.test(e.at.rel) ? 60 : /svg/i.test(`${e.at.type ?? ""}${e.at.href}`) ? 90 : Math.min(192, parseInt(/(\d+)x\d+/i.exec((e.at.sizes ?? "").slice(0, 60))?.[1] ?? "32", 10)) }))
     .filter((x): x is { u: string; n: number } => !!x.u)
     .sort((a, b) => b.n - a.n)
     .map((x) => x.u);
@@ -523,16 +588,19 @@ export function readPage(o: Open, sheets: string[] | Sheet, domain: string, html
   const found: (Ui & { w: number })[] = [];
   const note = (hex: string | null | undefined, as: Ui["as"], w: number) => {
     if (!hex) return;
+    spend(8 * found.length);
     const near = found.find((x) => apart(x.hex, hex) < 3.5);
     if (near) {
       near.w += w;
       if (RANK[as] < RANK[near.as]) near.as = as;
-    } else found.push({ hex, as, w, ...(isStock(hex) ? { stock: true } : {}) });
+    } else if (found.length < COLORS_MOST) found.push({ hex, as, w, ...(isStock(hex) ? { stock: true } : {}) });
   };
   const top = all.find((e) => e.tag === "html");
   const bodyEl = all.find((e) => e.tag === "body") ?? top ?? root;
   const props: Record<string, string> = Object.assign(Object.create(null), top ? css.of(top) : null, css.of(bodyEl));
+  let own = 0;
   for (const k in props) {
+    if (!(++own & 63)) yield;
     if (!k.startsWith("--") || !/primary|brand|accent|main|theme|secondary|highlight|cta/i.test(k)) continue;
     // A slider, a player and WordPress itself bring their own.
     if (/^--(swiper|splide|slick|glide|flickity|plyr|vjs|pswp|wp-(admin|components|block)|fa-|toastify|iti|ot-|cc-|cky|onetrust|mapbox|fc-|fancybox)/i.test(k)) continue;
@@ -549,6 +617,7 @@ export function readPage(o: Open, sheets: string[] | Sheet, domain: string, html
   const radii = new Map<number, number>();
   let looked = 0;
   for (const e of all) {
+    if (!(e.i & 31)) yield;
     const isButton = e.tag === "button" || (e.tag === "input" && /submit|button/i.test(e.at.type ?? "")) || e.at.role === "button" || (/^(a|span|div)$/.test(e.tag) && /(^|[\s_-])(btn|button|cta)/i.test(e.at.class ?? ""));
     const isPart = !isButton && (/^(header|nav|footer|section)$/.test(e.tag) || (e.tag === "div" && !!(e.at.class || e.at.style)));
     if ((!isButton && !isPart && e.tag !== "a") || looked > 1800) continue;
@@ -572,11 +641,12 @@ export function readPage(o: Open, sheets: string[] | Sheet, domain: string, html
       radii.set(at, (radii.get(at) ?? 0) + w * (chroma(g) > 0.2 ? 2 : 1));
     }
   }
+  yield;
   // Some sites keep the heading tags for search engines and give the words people see the class "h1".
-  const headed = (e: El, tag: string) => e.tag === tag || new RegExp(`(^|\\s)${tag}(\\s|$)`).test(e.at.class ?? "");
-  const heads = all.filter((e) => ["h1", "h2", "h3"].some((t) => headed(e, t)) && words(e, 40).length > 2 && !inNotice(e));
+  const headed = (e: El, tag: string) => e.tag === tag || classesOf(e).has(tag);
+  const heads = all.filter((e) => (headed(e, "h1") || headed(e, "h2") || headed(e, "h3")) && words(e, 40).length > 2 && !inNotice(e));
   for (const e of heads.slice(0, 12)) note(css.color(e), "head", 0.4);
-  const link = all.find((e) => e.tag === "a" && !e.at.class && !!above(e, (x) => x.tag === "p" || x.tag === "main") && !!css.own_(e, "color"));
+  const link = all.find((e) => e.tag === "a" && !e.at.class && inText(e) && !!css.own_(e, "color"));
   note(link ? css.color(link) : null, "link", 1);
   // The button seen most is the site's own; the others only follow.
   const lead = found.filter((x) => x.as === "button").sort((a, b) => b.w - a.w)[0];
@@ -585,6 +655,8 @@ export function readPage(o: Open, sheets: string[] | Sheet, domain: string, html
     .sort((a, b) => rank(a) - rank(b) || b.w - a.w)
     .slice(0, 24)
     .map(({ hex, as, stock, w }) => ({ hex, as, n: Math.round(w * 10) / 10, ...(stock ? { stock } : {}) }));
+
+  yield;
 
   /* letters */
   const lettered = (tag: string) => {

@@ -48,10 +48,20 @@ const labOf = (c: readonly number[]): RGB => {
   const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 };
+/** The same few colors are held against each other thousands of times on one page. */
+const labs = new Map<string, RGB>();
+const labAt = (hex: string): RGB => {
+  let c = labs.get(hex);
+  if (!c) {
+    if (labs.size >= 4_000) labs.clear();
+    labs.set(hex, (c = labOf(rgbOf(hex))));
+  }
+  return c;
+};
 /** How different two colors look. Under 16 they are the same color to most people. */
 export function apart(a: string, b: string): number {
-  const p = labOf(rgbOf(a));
-  const q = labOf(rgbOf(b));
+  const p = labAt(a);
+  const q = labAt(b);
   return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
 }
 
