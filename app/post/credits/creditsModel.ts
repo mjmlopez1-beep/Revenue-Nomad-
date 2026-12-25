@@ -98,8 +98,8 @@ export type Line = LedgerRow & { wf?: string };
 
 const PRIVATE_RATE = "Private rate";
 const FREE_OPEN =
-  /^(Opened free (on|in your|from) |Free company of the day|Free .* company of the day|Today's first move, opened free)/;
-const REFUND_WORDS = /^(Refund for |You were right|Gave back )/;
+  /^(Opened free (on|in your|from) |Opened free, nothing was on file|Free company of the day|Free .* company of the day|Today's first move, opened free)/;
+const REFUND_WORDS = /^(Refund for |You were right|Gave back |Given back: )/;
 const PLAN_WORDS =
   /( credits for the month| credits for month \d+ of your year|^Bought \d+ credits|^Topped up to 0)/;
 

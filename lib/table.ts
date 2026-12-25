@@ -77,7 +77,7 @@ import { gunzipSync } from "zlib";
 import { createDecipheriv, createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { iconDomains } from "./companyIcons";
 import { BENCH_RATE_HELP, RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, parseRate, readRate } from "./rates";
-import { CONTACT_CONFIRMED_EARN, CONTACT_EARN, CONTACT_PRICE, CONTACT_SAY, OTHER_PRICE, creditsSay, earnsOfRef, isContactDetail, priceOf } from "./priceWords";
+import { CONTACT_CONFIRMED_EARN, CONTACT_EARN, CONTACT_PRICE, CONTACT_SAY, EMPTY_LINE, EMPTY_NO_MORE, EMPTY_REFUND, NOTHING_THERE, OTHER_PRICE, creditsSay, earnsOfRef, isContactDetail, priceOf } from "./priceWords";
 import { FREE_EMAILS, FREE_EMAIL_GONE, FREE_EMAIL_LINE } from "./firstReplyWords";
 import { freeEmails, planTrial } from "./firstReplyServer";
 import { contactPriceMoved, sayContactPrice, wasToldContactPrice } from "./contactPriceSeen";
@@ -242,6 +242,7 @@ import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY, CONTACT_SEEN_SAY, PROVE_LIMI
 import { displayCompanyName, LINK_NOTE, tidyCompanyName, withoutLinkNote } from "./companyDisplayName";
 import { namesAsideOn, nearStandIn, oldPortfolioReader, scrapKind, standInPhrase, withoutPageWords } from "./companyNet";
 import { bringBack, lookSteps, namesLine, portfolioName, settle, unsettle, type AsideKind } from "./notCompanies";
+import { noFacts } from "./emptyRow";
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
 import { outOfRoom } from "./keptDir";
@@ -5015,9 +5016,9 @@ function unlockRoom(s: State, memberId: string, nowMs: number): { left: number; 
   // Counted in credits: a company (COMPANY_PRICE) counts as that many unlocks, so day one's limit stays the starter credits.
   // An email or phone counts as one, whatever it costs (CONTACT_PRICE): the price went up, the number a member may open in a day did not go down.
   // The free company of the day counts the same as a paid one. A company opened free from Crystal Ball doesn't count (the member's own Crystal Ball bounds those),
-  // and nor do the trial's opens (TRIAL_OPENS_DAILY bounds those), or the free opens Pro had before it opened everything.
+  // and nor do the trial's opens (TRIAL_OPENS_DAILY bounds those), the free opens Pro had before it opened everything, or a company with nothing on file (why "empty").
   for (const l of linesOf(s, memberId))
-    if (l.memberId === memberId && l.reason === "unlock" && nowMs - Date.parse(l.at) < DAY && !CRYSTAL_WHY.has(l.why ?? "") && l.why !== "plan" && l.why !== "reply" && !(l.why === "free" && planOpenAt(s, memberId, l.at)))
+    if (l.memberId === memberId && l.reason === "unlock" && nowMs - Date.parse(l.at) < DAY && !CRYSTAL_WHY.has(l.why ?? "") && l.why !== "plan" && l.why !== "reply" && l.why !== "empty" && !(l.why === "free" && planOpenAt(s, memberId, l.at)))
       used += l.why === "free" ? COMPANY_PRICE : isContactRef(l.ref) ? 1 : Math.max(1, -l.delta);
   const joinedAt = s.members.find((m) => m.id === memberId)?.at;
   const firstDay = !!joinedAt && nowMs - Date.parse(joinedAt) < DAY;
@@ -7084,6 +7085,27 @@ function identityHidden(g: Graph, s: State, idx: MemberIndex, _tracks: Tracks, m
   // The committed state never changes, so its answer is kept. A draft inside mutate() changes in place: asked one company at a time.
   if (served(s)) return !knownCompanies(g, s, idx, me).has(companyId);
   return !knowsCompany(g, s, idx, me, companyId);
+}
+
+/** Nothing is on file at this company but who it is (lib/emptyRow.ts). `seats`, `people`, `raises`: how many it has, by whoever has them at hand. */
+const bareAt = (s: State, c: CompanyNode, seats: number, people: number, raises: number, nowMs: number): boolean =>
+  !seats && !people && !raises && noFacts(s, c.id, (f) => !!live(c, s, f), nowMs);
+/**
+ * Of these companies, the ones with nothing on file but who they are: each opens for 0 credits. The tables mark them by the
+ * same rule (CompanyRec.empty), so a page never says free where an unlock would charge. Goes through the table once.
+ */
+function bareCompanies(g: Graph, s: State, tracks: () => Tracks, ids: Iterable<string>, nowMs: number): Set<string> {
+  const out = new Set(ids);
+  if (!out.size) return out;
+  for (const p of g.contacts.values()) out.delete(p.companyId);
+  for (const e of g.engagements.values())
+    if (out.has(e.companyId) && !offBarRole(e, s, tracks(), peek(s.engagements).find((x) => x.id === e.id)?.by === "scan")) out.delete(e.companyId);
+  if (out.size) for (const r of raisesInState(s.funding && peek(s.funding))) out.delete(r.companyId);
+  for (const id of [...out]) {
+    const c = g.companies.get(id);
+    if (!c || !bareAt(s, c, 0, 0, 0, nowMs)) out.delete(id);
+  }
+  return out;
 }
 
 // Exact seat holders only. heldOf also includes inferred identities, which
@@ -9656,6 +9678,8 @@ async function fullView(
       id: pubId(c.id),
       name: hidden ? HIDDEN_COMPANY : c.name,
       hidden,
+      // Nothing is on file here but who it is: the page says so, and it opens for 0 credits.
+      ...(locked && bareAt(s, c, engs.length, people.length, raised?.length ?? 0, nowMs) ? { empty: true as const } : {}),
       // The trial names every company while it still opens companies today (as Crystal Ball does): the company stays locked
       // until opened (free, up to TRIAL_OPENS_DAILY a day), but the lists say which one it is. Free describes it.
       ...(hidden && trialNamesAll ? { shownName: c.name } : {}),
@@ -9840,6 +9864,11 @@ async function fullView(
         put(l, { at: l.at, delta: l.delta, reason: DUPLICATE_REFUND, company: companyNameOf(id), field: "" });
         continue;
       }
+      // Credits back for a company opened while nothing was on file there (namesPass): the whole line, with no company after it.
+      if (l.reason === "refund" && l.why === "empty") {
+        put(l, { at: l.at, delta: l.delta, reason: EMPTY_REFUND, company: "", field: "" });
+        continue;
+      }
       // A credit back for an unlock on a role that had already closed (applyScan).
       if (l.reason === "refund" && (l.why === "closed" || l.why === "removed" || l.why === "offbar")) {
         put(l, { at: l.at, delta: l.delta, reason: l.why === "closed" ? CLOSED_REFUND : l.why === "offbar" ? OFFBAR_REFUND : REMOVED_REFUND, company: companyNameOf(id), field: "" });
@@ -9853,6 +9882,11 @@ async function fullView(
       // Opened free from Crystal Ball (Trial and Pro), or Free's first move of the day, then the company (theirs now).
       if (l.reason === "unlock" && (l.why === "crystal" || l.why === "crystalFull")) {
         put(l, { at: l.at, delta: l.delta, reason: l.why === "crystal" ? CRYSTAL_LINE : CRYSTAL_FULL_LINE, company: companyNameOf(id), field: "" });
+        continue;
+      }
+      // A company with nothing on file, opened for 0 credits, then the company (theirs now).
+      if (l.reason === "unlock" && l.why === "empty") {
+        put(l, { at: l.at, delta: l.delta, reason: EMPTY_LINE, company: companyNameOf(id), field: "" });
         continue;
       }
       // Your first reply: the email of one of its picks, opened free.
@@ -12136,8 +12170,9 @@ export async function perform(
               if (a.entity !== "company" || a.field !== "identity") throw new ActionError(`Only a company opens from your ${FEATURE_NAME}.`);
               const co = nodeOf("company", a.id);
               if (!ball.has(co.id)) throw new ActionError(CRYSTAL_NOT_IN);
-              if (crystalMode !== "all") return crystalFull(co as CompanyNode, crystalMode, freeMoveOf(s, me.id, nowMs) === pubId(co.id));
-              crystalFree.add(co.id);
+              // One with nothing on file opens free below, and the day's free move stays.
+              if (crystalMode !== "all" && !bareCompanies(g, s, tracks, [co.id], nowMs).size) return crystalFull(co as CompanyNode, crystalMode, freeMoveOf(s, me.id, nowMs) === pubId(co.id));
+              if (crystalMode === "all") crystalFree.add(co.id);
             } else if (crystalMode === "all")
               for (const it of items) {
                 if (it.entity !== "company") continue;
@@ -12295,6 +12330,13 @@ export async function perform(
             if (waiting.length === before) take(waiting[0].it, waiting[0].node, true);
           }
           /*
+           * A company with nothing on file but who it is (owner order, Dec 25, 2026): it opens for 0 credits, on every plan, and
+           * takes no trial open, no free one and none of the day's unlocks. It stays theirs, whatever is added there later.
+           */
+          const bare = bareCompanies(g, s, tracks, todo.filter((t) => t.field === "identity").map((t) => t.node.id), nowMs);
+          const forNothing = todo.filter((t) => t.field === "identity" && bare.has(t.node.id));
+          if (forNothing.length) todo.splice(0, todo.length, ...todo.filter((t) => !forNothing.includes(t)));
+          /*
            * The trial: each company this opens, opens in full (State.planOpens), up to TRIAL_OPENS_DAILY a UTC day,
            * for 0 credits and outside the day's unlock limit. A request for more companies than today still opens is
            * refused whole (nothing is spent), in words that say how many still open: the bulk quote (lib/unlockQuote.ts)
@@ -12333,7 +12375,7 @@ export async function perform(
               free.splice(0, free.length, ...free.filter((x) => !freeCos.has(companyOf("engagement", x.node.id))));
             }
           }
-          if (!todo.length && !free.length) {
+          if (!todo.length && !free.length && !forNothing.length) {
             if (a.type === "unlock") throw new ActionError(acc === "open" ? "Nothing here is locked on your plan, so no credit was spent." : "Nothing here is locked, so no credit was spent.");
             return { message: "You can already see all of these, so no credits were spent." };
           }
@@ -12353,12 +12395,14 @@ export async function perform(
           const planGave = planned?.size && a.type === "unlock" && planned.has(String(a.id)) && planTrial(s, me.id, nowMs) ? freeEmails(peek(s.ledger), me.id) : null;
           const fromPlan = (t: { k: string; field: string }) => !!planGave && planGave.length < FREE_EMAILS && t.field === "email" && t.k === todo[0]?.k && !planGave.includes(t.k);
           // The page said it was free and it no longer is: refused, never charged.
-          if (a.type === "unlock" && a.free && !todo.some(fromPlan)) throw new ActionError(FREE_EMAIL_GONE);
+          if (a.type === "unlock" && a.free && a.entity !== "company" && !todo.some(fromPlan)) throw new ActionError(FREE_EMAIL_GONE);
           const units = (t: { k: string; field: string; node: Node }) => (fromBall(t) || fromTrial(t) || fromPlan(t) ? 0 : t.field === "identity" ? COMPANY_PRICE : OTHER_PRICE);
           /** What this one costs: the day's unlock limit counts it as `units`, an email or phone as one. */
           const cost = (t: { k: string; field: string; node: Node }) => (freeKs.has(t.k) || !units(t) ? 0 : priceOf(t.field));
           const need = todo.reduce((n, t) => n + cost(t), 0);
           const room = todo.reduce((n, t) => n + units(t), 0);
+          // The page said nothing was on file at this company, and something is by now: refused, never charged.
+          if (a.type === "unlock" && a.free && a.entity === "company" && need) throw new ActionError(EMPTY_NO_MORE);
           if (room) {
             // Accounts in their first 24 hours get a lower daily limit (unlockRoom).
             const { left, firstDay } = unlockRoom(s, me.id, nowMs);
@@ -12388,6 +12432,10 @@ export async function perform(
           // A page that still says an old price (two tabs, one left open): never charged more than it showed. It is told the
           // new price, and the next tap opens it (lib/contactPriceSeen.ts).
           if (opts.shownContact !== undefined && !opts.dryRun && opts.shownContact < CONTACT_PRICE && !toldPrice && todo.some((t) => isContactDetail(t.field) && cost(t))) throw new PriceMoved();
+          for (const t of forNothing) {
+            s.ledger.push({ memberId: me.id, delta: 0, reason: "unlock", ref: t.k, at: now, why: "empty" });
+            s.unlocks[t.k] = [...(s.unlocks[t.k] ?? []), me.id];
+          }
           for (const t of todo) {
             // The trial's opens: a line for the credit history, and the open kept apart from paid unlocks (State.planOpens).
             if (fromTrial(t)) {
@@ -12473,9 +12521,18 @@ export async function perform(
           if (ballOpened) message += ` ${ballOpened === 1 ? "The company" : `${ballOpened} companies`} opened free from your ${FEATURE_NAME}.`;
           // Free: what the company unlock opened, and what it never does.
           if (freeCos.size) message += ` ${COMPANY_OPENS_ALL}${freePlan ? ` ${RATES_PRO}.` : ""}`;
+          // What opened with nothing on it, said as that.
+          if (forNothing.length) {
+            const n = forNothing.length;
+            const also = !!todo.length || !!free.length;
+            const one = companyName(forNothing[0]);
+            const named = n > 1 ? `${n}${also ? " more" : ""} companies` : also ? `${one.charAt(0).toUpperCase()}${one.slice(1)}` : one;
+            message = also ? `${message} ${named} opened free. ${NOTHING_THERE}.` : `Opened ${named}. ${NOTHING_THERE}, so ${n === 1 ? "no credit was" : "no credits were"} spent.`;
+          }
           return {
             message,
             cells: [
+              ...forNothing.flatMap((t) => [...IDENTITY_FIELDS, "hq"].map((field) => changed("company", t.node, field))),
               ...todo.filter((t) => t.field !== "identity").map((t) => changed(t.entity, t.node, t.field)),
               ...came.map((x) => changed("engagement", x.node, x.field)),
               ...personAlso.map((x) => changed("contact", x.node, x.field)),
