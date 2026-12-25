@@ -85,7 +85,7 @@ import { VOICE_FIELDS, VoiceProblem, cleanVoice, styleOf, voiceRows } from "../v
 import { saveSetupDraft, saveVoice, setupDone, voiceOf } from "../table";
 import { DraftProblem, cleanSetupDraft, draftRows } from "../setupDraft";
 // Your pipeline (lib/pipeline.ts, lib/pipelineActions.ts): the member's own deals, moved by what Merlin sees.
-import { CHANNEL_WORDS, MOVE_STAGES, STAGE_WORDS, monthWords, whoWords, type MoveStage, type PipelineView } from "../pipeline";
+import { CHANNEL_WORDS, MOVE_STAGES, STAGE_WORDS, monthWords, pipe2On, whoWords, type MoveStage, type PipelineView } from "../pipeline";
 import { dueFollowUpsFor, pipelineViewFor } from "../pipelineActions";
 
 export interface Ctx {
@@ -1796,8 +1796,8 @@ export async function updatePipeline(ctx: Ctx, a: { entry_id?: string; company_i
   const what = String(a.action ?? "");
   const to = MOVE_BY_WORDS[String(a.stage ?? "").trim().toLowerCase()];
   if (what === "move" && !to) throw new ToolProblem("For move, give stage: one of Target, Sent, Replied, Meeting, Proposal, Won, Lost or Not now. Went quiet is Merlin's alone.");
-  // A win has its own terms and seat: only reopening takes it back, never a move the member didn't see it lose them by.
-  if (e.stage === "won" && (what === "move" ? to !== "won" : what === "lost" || what === "not_now")) throw new ToolProblem("That deal is won. Use reopen to take the win back, only when the member asks.");
+  // The new Pipeline (RN_PIPE2): a win has its own terms and seat, so only reopening takes it back. Off, as it always was.
+  if (pipe2On() && e.stage === "won" && (what === "move" ? to !== "won" : what === "lost" || what === "not_now")) throw new ToolProblem("That deal is won. Use reopen to take the win back, only when the member asks.");
   const act: Action | null =
     what === "move"
       ? { type: "pipeline.move", id: e.id, stage: to!, from: e.stage }

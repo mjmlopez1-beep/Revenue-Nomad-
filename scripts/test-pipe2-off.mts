@@ -185,7 +185,13 @@ const WANTED: Kind[] = [
           (MAILS.includes(page) && now === was.replace(/Send ACME a proposal~/g, "Send ACME your contract~")))),
     live: true,
   },
+  { n: "9", name: 'A page opened before a deal was won can\'t move it: "That deal is won now. Reload the page to move it."', why: "an old tab wiped a won deal's terms", looks: /^That deal is won now\./, is: () => false, live: true },
+  { n: "10", name: "A deal that goes back to Target or Sent, by hand or because they wrote or were written to, counts its follow-ups from 0", why: "it went quiet again on its first day back", looks: /^$/, is: () => false, live: true },
+  { n: "11", name: "A deal that comes back forgets the day it was closed, so closed again it shows the new day", why: "it showed the first closing day", looks: /^$/, is: () => false, live: true },
+  { n: "12", name: "With the calendar taken off, a deal due on the day of a meeting only the calendar knew is due on its ordinary day", why: "the day came from the calendar the member took off", looks: /^$/, is: () => false, live: true },
 ];
+/** Not words on a page: each has its own check below. */
+const APART = ["7", "9", "10", "11", "12"];
 
 /* ---------- one clock, one world ---------- */
 const T0 = Date.parse("2026-12-24T15:00:00.000Z");
@@ -437,6 +443,29 @@ async function askDeals() {
   return { asked: out, members, pipeline: [...pipeline].sort() };
 }
 
+/**
+ * Kinds 10 and 11: a deal moved back to Target or Sent counts its follow-ups from 0, and one that was closed or had gone quiet forgets
+ * that day when it moves. Those parts of such a deal are left out of what is compared, and checked by themselves below. `stood`: the
+ * stage each deal had before. `seen`: what Merlin saw may move it on from there, so when it goes quiet again differs too. Everything
+ * else of it, and every other deal, is compared whole.
+ */
+const CLOSED = ["lost", "notnow", "quiet"];
+function lessBack<T>(v: T, stood: ReadonlyMap<string, string>, seen = false): T {
+  // What is due after a look at Gmail: a deal that look took back to Sent may be due, or quiet, at another time.
+  if (Array.isArray(v)) return v.filter((x) => !(seen && x?.entryId && !x.dates && "follow" in x && x.stage === "sent")).map((x) => lessBack(x, stood, seen)) as T;
+  if (!v || typeof v !== "object") return v;
+  const o = v as Record<string, unknown>;
+  const [was, at] = [stood.get(String(o.entryId ?? o.id)), String(o.stage)];
+  const went = seen && Array.isArray(o.log) && o.log.some((l) => /^Back to (Sent|Target)/.test(l.text));
+  const [closed, start] = [(!!was && CLOSED.includes(was)) || went, !!was && was !== at && (at === "sent" || at === "reach")];
+  if (typeof o.entryId === "string" && !o.dates && "follow" in o && (closed || start || seen)) return { ...o, follow: "-", ...(closed ? { due: "-", days: "-" } : {}) } as T;
+  if (typeof o.id === "string" && o.dates && o.via && (closed || start)) {
+    const less = (d: unknown) => (closed ? Object.fromEntries(Object.entries(d as object).filter(([k]) => !CLOSED.includes(k) || (!seen && k === at))) : d);
+    return { ...o, follow: "-", dates: less(o.dates), via: less(o.via), ...(seen && closed ? { stage: "-", due: "-", log: "-" } : {}) } as T;
+  }
+  return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, lessBack(x, stood, seen)])) as T;
+}
+
 /* the taps */
 const TAPS_AT = Date.parse("2026-12-24T15:00:00.000Z");
 async function askTaps(): Promise<[string, string][]> {
@@ -498,7 +527,10 @@ async function askTaps(): Promise<[string, string][]> {
   const out: [string, string][] = [];
   const keep = copy((await T.loadState()).pipeline[me]);
   for (const [state, e, intros, more] of states)
-    for (const [tap, x] of taps) {
+    for (const [tap, y] of taps) {
+      // A page says where the deal stood when it moves it. Left out: kind 9.
+      const x = y.type === "pipeline.move" ? { ...y, from: (e as { stage: string }).stage } : y;
+      const stood = new Map([[id, (e as { stage: string }).stage]]);
       NOW = TAPS_AT;
       await T.tableInternals.mutate((s: { pipeline: Record<string, unknown> }) => void (s.pipeline[me] = copy({ entries: [e, ...(more ?? [])], intros: intros ?? [] })));
       const run = async (y: object) => {
@@ -510,7 +542,7 @@ async function askTaps(): Promise<[string, string][]> {
       };
       const left = async () => {
         const l = (await T.loadState()).pipeline[me];
-        return sum(flat(JSON.stringify([l.entries.map(({ markUndo: _m, ...rest }: Record<string, unknown>) => rest), l.intros, l.off ?? {}])));
+        return sum(flat(JSON.stringify([lessBack(l.entries.map(({ markUndo: _m, ...rest }: Record<string, unknown>) => rest), stood), l.intros, l.off ?? {}])));
       };
       const said = await run(x);
       const after = await left();
@@ -559,6 +591,7 @@ function askRules(): { rules: Said["rules"]; asked: number } {
   const rules = new Map<string, string[]>();
   for (let round = 0; round < 8; round++) {
     const answers = new Map<string, unknown[]>();
+    const stood = new Map<string, string>();
     const ask = (q: string, f: () => unknown) => {
       asked++;
       let v: unknown;
@@ -568,7 +601,7 @@ function askRules(): { rules: Said["rules"]; asked: number } {
         threw++;
         v = `threw: ${(e as Error).message}`;
       }
-      answers.set(q, [...(answers.get(q) ?? []), v instanceof Set ? [...v].sort() : v ?? "nothing"]);
+      answers.set(q, [...(answers.get(q) ?? []), v instanceof Set ? [...v].sort() : lessBack(v ?? "nothing", stood, /^(what Merlin sees|which follow-ups)/.test(q))]);
     };
     const log: Any = { entries: [], intros: [], ...(maybe(0.4) ? { off: { "answer:x|y": iso(NOW) } } : {}) };
     const signals = new Map<string, Any>();
@@ -598,6 +631,7 @@ function askRules(): { rules: Said["rules"]; asked: number } {
           ...(maybe(0.4) ? { person: { name: pick(["Omar Stone", "Priya Raman"]), title: "COO" } } : {}), ...(maybe(0.4) ? { seats: pick([[], ["se1"], ["se1", "se3"], ["se3"]]), seatFacts: { se3: { start: pick(["2026-12", "2024-01", null]), addedAt: ago(10), type: pick(["Fractional", "Full-time"]) } } } : {}),
         });
       log.entries.push(e);
+      stood.set(e.id, e.stage);
     }
     for (let k = 0; k < 12; k++) {
       const first = ago(12);
@@ -618,7 +652,11 @@ function askRules(): { rules: Said["rules"]; asked: number } {
     for (const [what, g, c, p] of [["all of it", true, true, true], ["Gmail", true, false, false], ["the calendar", false, true, false], ["contacts", false, false, true]] as const)
       ask(`Google taken off, ${what}`, () => {
         const l = copy(log);
-        return [P.forgetGoogle(l, { gmail: g, calendar: c, google: p, names: new Set(["omar stone", "priya raman"]), emails: new Set(["omar@example.com"]) }), l];
+        // Kind 12: the day of a meeting only the calendar knew goes with it.
+        const met = new Set(c ? l.entries.filter((e: Any) => e.due && e.due === e.seen.next).map((e: Any) => e.id) : []);
+        const n = P.forgetGoogle(l, { gmail: g, calendar: c, google: p, names: new Set(["omar stone", "priya raman"]), emails: new Set(["omar@example.com"]) });
+        for (const e of l.entries) if (met.has(e.id)) e.due = "-";
+        return [n, l];
       });
     for (const e0 of log.entries.slice(0, 24)) {
       const on = (q: string, f: (e: Any, l: Any) => unknown) =>
@@ -672,7 +710,7 @@ const { asked, members, pipeline } = await askDeals();
 const { rules, asked: ruleCount } = askRules();
 const prices = askPrices();
 console.log = say;
-rmSync(DIR, { recursive: true, force: true });
+process.on("exit", () => rmSync(DIR, { recursive: true, force: true }));
 const partsOf = (i: number) => [...new Set(asked.flatMap((a) => Object.keys(a.rest[i])))].sort();
 const restSum = (a: Asked, i: number, keys: string[]) => sum(plain(JSON.stringify(keys.map((k) => a.rest[i][k] ?? null))));
 if (threw) {
@@ -709,7 +747,7 @@ const dealWords = (s: Sit, doors: Doors) =>
     `Proposals and Contracts ${doors === "both closed" ? "coming soon" : doors === "both open" ? "open" : "with Contracts open"}`,
   ].join(", ");
 const nearest = (now: string) => {
-  const k = WANTED.filter((x) => x.n !== "7" && x.looks.test(now));
+  const k = WANTED.filter((x) => !APART.includes(x.n) && x.looks.test(now));
   return k.length ? `It reads like kind ${k.map((x) => x.n).join(" or ")}, which is not for such a deal.` : "None of the kinds named in this file reads like that: put it behind the switch, or name it.";
 };
 const title = (t: string) => t[0].toUpperCase() + t.slice(1);
@@ -769,7 +807,7 @@ const found = new Map<string, { n: number; eg: string }>();
   console.log(`What the pages say about ${asked.length.toLocaleString("en-US")} deals with every switch off, beside release ${old.release}`);
   check(`nothing differs but the kinds named in this file (${same.toLocaleString("en-US")} answers are the same)`, !wrong.size && old.deals.length === asked.length, old.deals.length !== asked.length ? [`This file asks about ${asked.length} deals, and ${old.deals.length} are recorded: record the release again.`] : [...wrong.values()].sort((x, y) => y.n - x.n).map((x) => `${x.line}${x.n > 1 ? ` The same on ${x.n - 1} more.` : ""}`));
   for (const { n, ...k } of WANTED) {
-    if (n === "7") continue;
+    if (APART.includes(n)) continue;
     const f = found.get(n);
     check(`${n}. ${k.name} (${f?.n ?? 0} answers${k.live ? "" : ", none with the pages as they are in the live app"})`, !!f && open.has(n) === k.live, [!f ? `Kind ${n} was not seen on any deal: take it off the list, or find out what put the old words back.` : k.live ? `Kind ${n} was not seen with both pages closed, as members have them.` : `Kind ${n} shows while the page it leads to is closed: ${f.eg}.`]);
   }
@@ -816,6 +854,8 @@ console.log("\nWays to type a price");
     list.forEach((now, i) => {
       if (was[i] === now) return;
       const k = /^[$ ]*(-?[\d,]*\.?\d*)\s*k(\/mo| a month)?$/i.exec(TYPED[i]);
+      // A price below nothing is no price.
+      if (/-/.test(TYPED[i]) && now === "0") return;
       const worth = k ? String(Math.round(Number(k[1].replace(/,/g, "")) * 1000)) : null;
       // A number with a "k" is that many thousand. By the hour that is far too much, and the sheet says so.
       if (worth && (now === worth || /^That (rate looks too high|looks too high for a month)\. Check it and try again\.$/.test(now))) right++;
@@ -825,6 +865,54 @@ console.log("\nWays to type a price");
   check(`only a price typed with a "k" reads otherwise, and it is that many thousand (${right})`, !wrong.length && right > 20, wrong);
   const read = (v: string) => [wordOf(old.prices["the price on a deal"].split(" ")[TYPED.indexOf(v)]), prices["the price on a deal"][TYPED.indexOf(v)]];
   check(`7. ${WANTED.find((k) => k.n === "7")!.name}`, read("9.5k").join() === "10,9500" && read("$9.55k a month")[1] === "9550" && read("9k").join() === "9000,9000", [`"9.5k" reads ${read("9.5k")[1]}, "$9.55k a month" reads ${read("$9.55k a month")[1]}, "9k" reads ${read("9k")[1]}.`]);
+}
+
+console.log("\nA won deal, and a deal that comes back");
+{
+  const me = W.ID.LONG;
+  const [won, A] = ["e9", W.DEALS[9][0] as string];
+  const kind = (n: string) => `${n}. ${WANTED.find((k) => k.n === n)!.name}`;
+  const terms = { pricing: "monthly", rate: 9000, hours: null, start: "2026-11", months: 6, merlin: true, at: iso(NOW - 3 * DAY) };
+  const put = () =>
+    T.tableInternals.mutate((s: { pipeline: Record<string, unknown> }) => void (s.pipeline[me] = { intros: [], entries: [{ id: won, companyId: A, stage: "won", channel: "email", source: "record", dates: { sent: iso(NOW - 20 * DAY), won: iso(NOW - 3 * DAY) }, via: { won: "you" }, to: { name: "Priya Raman" }, due: null, follow: 0, lastOut: iso(NOW - 10 * DAY), seen: {}, notes: [], log: [], won: terms, createdAt: iso(NOW - 30 * DAY), updatedAt: iso(NOW - 3 * DAY) }] }));
+  const now = async () => ((e) => [e.stage, e.won?.rate ?? null])((await T.loadState()).pipeline[me].entries[0]);
+  const act = (x: object) => PA.performPipeline(W.TOK.LONG, { id: won, ...x }).then((v: { message: string }) => v.message, (e: Error) => `Refused: ${e.message}`);
+  const to = (stage: string, from?: string) => act({ type: "pipeline.move", stage, ...(from ? { from } : {}) });
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const no = "Refused: That deal is won now. Reload the page to move it.";
+  await put();
+  const old = [await to("meeting", "proposal"), await to("lost"), await now()];
+  check(kind("9"), same(old, [no, no, ["won", 9000]]), [JSON.stringify(old)]);
+  const page = [await to("meeting", "won"), await now(), await to("won", "meeting"), (await now())[0]];
+  check("...a page that shows it Won moves it, and its Undo moves it back", same([page[0], (page[1] as unknown[])[0], page[3]], ["Moved to Meeting.", "meeting", "won"]), [JSON.stringify(page)]);
+  await put();
+  const member = { id: me, token: W.TOK.LONG };
+  const tool = await TOOLS.updatePipeline({ member }, { entry_id: won, action: "move", stage: "Meeting" }).then((v: { message: string }) => v.message, (e: Error) => `Refused: ${e.message}`);
+  const back = [(await now())[0], await TOOLS.updatePipeline({ member }, { entry_id: won, action: "move", stage: "Won" }).then((v: { message: string }) => v.message, (e: Error) => `Refused: ${e.message}`), (await now())[0]];
+  check("...the member's own assistant moves it, and moves it back", tool === "Moved to Meeting." && back[0] === "meeting" && back[2] === "won", [JSON.stringify([tool, back])]);
+  await put();
+  const RUN = await at("lib/workflows/graphRun.ts");
+  const node = (id: string, type: string, settings = {}) => ({ id, type, name: type, on: true, settings, pos: { x: 0, y: 0 } });
+  const ver = { v: 1, savedAt: iso(NOW), nodes: [node("t", "trig.leader"), node("m", "act.move", { stage: "meeting" })], edges: [{ id: "x", from: "t", out: "main", to: "m" }] };
+  const flow = { id: "wf_e9", name: "Move it", on: true, live: ver, draft: null, versions: [], cap: null, warn: null };
+  const ran = await RUN.startRun({ memberId: me, companyId: A, key: "k9", trigger: "leader", line: "A new leader", href: "/" }, flow, ver, { stored: false, nowMs: NOW });
+  const step = ran?.nodes.find((n: { node: string }) => n.node === "m");
+  check("...and a workflow's Move step moves it", (await now())[0] === "meeting" && step?.status === "done", [JSON.stringify([ran?.status, step, await now()])]);
+
+  {
+    const met = day(NOW + 8 * DAY);
+    const e = { id: "e12", companyId: A, stage: "replied", channel: "email", source: "record", dates: { sent: iso(NOW - 9 * DAY), replied: iso(NOW - 4 * DAY) }, via: {}, to: {}, due: met, follow: 0, lastOut: iso(NOW - 9 * DAY), seen: { next: met }, notes: [], log: [], createdAt: iso(NOW - 9 * DAY), updatedAt: iso(NOW) } as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    P.forgetGoogle({ entries: [e], intros: [] }, { gmail: false, calendar: true, google: false, names: new Set(), emails: new Set() });
+    check(kind("12"), !!e.due && e.due !== met && !e.seen.next, [`It is due ${e.due}, and the calendar said ${e.seen.next ?? "nothing"}.`]);
+  }
+  for (const stage of CLOSED) {
+    const e = { id: "e10", companyId: A, stage, channel: "email", source: "record", dates: { sent: iso(NOW - 40 * DAY), [stage]: iso(NOW - 9 * DAY) }, via: { [stage]: "you" }, to: {}, due: null, follow: 3, lastOut: iso(NOW - 30 * DAY), seen: {}, notes: [], log: [], createdAt: iso(NOW - 41 * DAY), updatedAt: iso(NOW - 9 * DAY) } as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    P.moveEntry(e, "sent", NOW);
+    const count = e.follow;
+    const day = e.dates[stage] ?? null;
+    P.moveEntry(e, "lost", NOW + DAY);
+    check(`${kind(stage === "quiet" ? "10" : "11")} (from ${P.STAGE_WORDS[stage]})`, count === 0 && day === null && e.dates.lost === iso(NOW + DAY), [`It counts ${count}, keeps ${day}, and closed again it says ${e.dates.lost}.`]);
+  }
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
