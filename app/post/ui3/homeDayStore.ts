@@ -9,6 +9,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { after, type DayTap, type HomeDay } from "@/lib/dayTypes";
 import { localDay, memberTimeZone } from "@/lib/localDay";
+import type { ReplyPlan } from "@/lib/firstReply";
 import { calmFetch } from "../../ui/shared";
 
 interface Pending {
@@ -51,28 +52,31 @@ export function dayTurned(shownDay: string | null, today: string, nowMs: number)
   return true;
 }
 
-/** Read the day again, waiting out a busy server (calmFetch). Reads can overlap: only the newest one that started lands. */
-export async function loadDay(): Promise<void> {
+/** Read the day again, waiting out a busy server (calmFetch). Reads can overlap: only the newest one that started lands. False: the page has the day from before. */
+export async function loadDay(): Promise<boolean> {
   const me = ++seq;
   try {
     const r = await calmFetch(`/api/table?home=1&tz=${encodeURIComponent(memberTimeZone())}${sinceAt ? `&since=${encodeURIComponent(sinceAt)}` : ""}`, { cache: "no-store" });
     if (!r.ok) throw new Error(String(r.status));
     const d = (await r.json()) as HomeDay;
     if (!Array.isArray(d.picks)) throw new Error("not a day");
-    if (me < landed) return;
+    if (me < landed) return true;
     landed = me;
     base = d;
     failed = false;
     readAt = Date.now();
     // A tap whose save was in before this read began is in the answer now.
     pending = pending.filter((p) => p.saved === null || p.saved > me);
+    tell();
+    return true;
   } catch {
-    if (me < landed) return;
+    if (me < landed) return true;
     // A day already on the page stays: what the member sees is still theirs. Only a first read that fails says so.
     failed = !base;
     pending = pending.filter((p) => p.saved === null);
+    tell();
+    return false;
   }
-  tell();
 }
 
 /** Show a tap at once, run its save, then read the day again. False: refused, and the page is as it was. */
@@ -123,6 +127,14 @@ export function useDay(on: boolean, since: string | null = null): { day: HomeDay
   }, [on, since]);
   return { day, failed: f };
 }
+
+/**
+ * Opening a company in the trial's last days can end the plan at that moment (the trial grows a week): what the member tapped stays
+ * on the page until the note it opens is closed.
+ */
+let held: ReplyPlan | null = null;
+export const holdPlan = (p: ReplyPlan | null): void => void (held !== p && ((held = p), subs.forEach((f) => f())));
+export const useHeldPlan = (): ReplyPlan | null => useSyncExternalStore(sub, () => held, () => null);
 
 /** The day on the page now, for a tap that just read it again. */
 export const dayNow = (): HomeDay | null => shown;

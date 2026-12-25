@@ -211,7 +211,9 @@ export function openedFor(seed: Seed, s: State, me: Member, nowMs: number) {
   const aside = s.moves?.[me.id]?.snoozed ?? {};
   const log = s.pipeline?.[me.id];
   const who = (o: P.OpenedNote): P.PipelineTo => {
-    const name = o.to.memberId ? T.memberNameById(seed, s, o.to.memberId, me.id) : o.to.name;
+    // A name from their Google goes with it, whichever release disconnected it.
+    const google = s.network?.[me.id];
+    const name = o.to.memberId ? T.memberNameById(seed, s, o.to.memberId, me.id) : o.to.google && !google?.google && !google?.gmail ? undefined : o.to.name;
     return { ...o.to, name: name && !removedAt(s, o.companyId, name) ? name : undefined };
   };
   return (log?.opened ?? [])
@@ -651,7 +653,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (a.mark) {
           // The member's own "Mark as sent": kept a few minutes for Undo, and said as what happened to the deal.
           kept(e);
-          return created || stageWas !== e.stage ? "Moved to Sent." : e.stage === "sent" ? "Logged at Sent." : `Logged. It stays at ${P.STAGE_WORDS[e.stage]}.`;
+          return created || stageWas !== e.stage ? "Moved to Sent." : e.stage === "sent" ? (firstReplyOn() ? `Your note${to.name ? ` to ${T.firstName(to.name)}` : ""} is saved as sent.` : "Logged at Sent.") : `Logged. It stays at ${P.STAGE_WORDS[e.stage]}.`;
         }
         return created ? `In your pipeline. Merlin moves it when they reply, and nudges you to follow up in ${a.week === true ? "a week" : "3 business days"}.` : "Logged in your pipeline.";
       }

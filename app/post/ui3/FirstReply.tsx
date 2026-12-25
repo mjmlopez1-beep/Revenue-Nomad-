@@ -27,7 +27,7 @@ import { step } from "../recorder";
 import { openSettings } from "../settings/at";
 import { markWay } from "./askRoute";
 import { setDealFocus } from "./dealFocus";
-import { dayNow, loadDay, tapDay } from "./homeDayStore";
+import { dayNow, holdPlan, loadDay, tapDay } from "./homeDayStore";
 import { readAnew } from "./recordStore";
 import { NextStepSheet } from "./NextStep";
 import { PlanNoteCtx, type UsedNote } from "./planNote";
@@ -45,6 +45,12 @@ const tell = (s: "shown" | "note") => {
   told.add(s);
   step("first_reply", { step: s });
 };
+/** Read when the plan is drawn, so a note opens at the tap whatever the connection does by then (onDemand.tsx says it when one can't be had). */
+const readNotes = () => {
+  for (const f of [() => import("./NextStepSheet"), () => import("../FollowUpSheet"), () => import("./Warm"), () => import("../MoveNote"), () => import("./CompanyPeople")]) void f().catch(() => {});
+};
+/** Between two reads of the day after an answer, when the first one failed. */
+const AGAIN_MS = 1500;
 /** A company just opened has its people and its free email read before its note shows; past this long the note opens anyway. */
 const OPENED_WAIT_MS = 5000;
 /** What the yes, the later and the no of each question save. */
@@ -104,17 +110,22 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   const ui = useUi();
   const oops = useToast();
   // What an answer did stays with its Undo beside the card, from here and from the sheets it opens.
-  const toast = useMemo(() => planToast(oops), [oops]);
+  const toast = useMemo(() => planToast(oops, c.me.id), [oops, c.me.id]);
+  const cRef = useRef(c);
+  cRef.current = c;
+  const root = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false);
   /** The company being opened for its note. */
   const [opening, setOpening] = useState<string | null>(null);
   // The note open now, by company: it stays open while the day is read again under it.
-  const [note, setNote] = useState<{ co: DayCo; tab: string; why: string; /** After an introduction: who the row named. */ to?: string; way?: PlanPick["way"]; swap?: true } | null>(null);
+  const [note, setNote] = useState<{ co: DayCo; tab: string; why: string; /** After an introduction: who the row named. */ to?: string; /** The row it was opened from. */ from?: string; way?: PlanPick["way"]; swap?: true } | null>(null);
   const [follow, setFollow] = useState<{ entry: string; title: string; why: string; paste: string } | null>(null);
   const [swap, setSwap] = useState(false);
   // "They replied" on a row that waits on an introduction: its own question first.
   const [asking, setAsking] = useState<string | null>(null);
-  useEffect(() => tell("shown"), []);
+  useEffect(() => (tell("shown"), readNotes()), []);
+  // Away from Home with a note open: nothing is held for a note that is gone.
+  useEffect(() => () => holdPlan(null), []);
   useMarkTrialShowing(p.state === "ending");
   const heading = useRef<HTMLHeadingElement>(null);
   const intro = (asking && p.sent.find((r) => r.entry === asking)?.intro) || null;
@@ -123,29 +134,44 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   const w = intro ? { head: intro.head, line: intro.line } : planHead(p);
 
   const once = async (f: () => Promise<unknown>) => {
-    if (busy) return;
+    if (busy || opening) return;
     setBusy(true);
     try {
       await f();
     } catch (e) {
+      setOpening(null);
       toast(e instanceof Error && e.message ? e.message : "That didn't save. Try again.", true);
     } finally {
       setBusy(false);
-      setOpening(null);
     }
+  };
+  /** A sheet closed: the page has the focus where it was, on the row that opened it, or on the headline when that row is gone. */
+  const closed = (id: string) => {
+    setOpening(null);
+    holdPlan(null);
+    const back = () => {
+      const on = document.activeElement;
+      if (on && on !== document.body) return;
+      (root.current?.querySelector<HTMLElement>(`[data-plan-for="${id}"]:not(:disabled)`) ?? heading.current)?.focus({ preventScroll: true });
+    };
+    setTimeout(back, 0);
+    void loadDay().then(() => setTimeout(back, 0));
   };
   /** The day as it is after an answer, and its headline said again. */
   const next = async (ok = true) => {
     setAsking(null);
-    await loadDay();
+    // The answer is in; the card for what comes next may take a second ask on a weak connection.
+    if (!(await loadDay()) && !(await new Promise((r) => setTimeout(r, AGAIN_MS)).then(loadDay)) && ok) toast("Your answer is saved. Reload the page to see what's next.");
     // The line that says what it did brings itself into view.
     if (ok) heading.current?.focus({ preventScroll: true });
   };
   const again = () => void loadDay();
 
   /* ----- answers ----- */
+  /** The follow-up day a card had: "Not now" said twice puts it off once. */
+  const due = (entry: string) => pipe?.entries.find((e) => e.id === entry)?.due ?? null;
   const tap = (r: { entry: string | null; seen: string; first: string; co: DayCo; key?: string }, what: PlanDo) =>
-    once(async () => next(await planTap(toast, { id: r.entry!, do: what, seen: r.seen, ...(r.key ? { key: r.key } : {}) }, planSaid(what, r.first, r.co.name), again)));
+    once(async () => next(await planTap(toast, { id: r.entry!, do: what, seen: r.seen, ...(r.key ? { key: r.key } : {}), ...(what === "later" && due(r.entry!) ? { due: due(r.entry!) } : {}) }, (day) => planSaid(what, r.first, r.co.name, day), again)));
   /** A note opened from here is kept until they say whether it went out (lib/pipeline.ts noteOpened): Home can ask on any device. */
   const opened = (companyId: string, n: UsedNote | { no: boolean; seen?: string }) => pipelineAct({ type: "pipeline.opened", companyId, ...n } as never, true);
   const sentIt = (a: PlanAsk) =>
@@ -162,7 +188,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   const notYet = (a: PlanAsk) =>
     once(async () => {
       const r = await opened(a.co.id, { no: true, seen: a.seen });
-      toast(r.ok ? `The ${a.note?.follow ? "follow-up" : "note"} to ${a.first} is still here.` : r.message, !r.ok, r.ok ? { keep: true, action: { label: "Undo", onClick: () => void opened(a.co.id, { no: false }).then(again) } } : undefined);
+      toast(r.ok ? `The ${a.note?.follow ? "follow-up" : "note"} to ${a.first} is still here.` : r.message, !r.ok, r.ok ? { keep: { do: { type: "pipeline.opened", companyId: a.co.id, no: false } as never } } : undefined);
       if (!r.ok) await loadPipeline(true);
       await next(r.ok);
     });
@@ -173,20 +199,32 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   }, [asking]);
 
   /* ----- the notes ----- */
+  /** Opened in another tab: this page's own record of the company follows a moment later. */
+  const isOpen = async (id: string) => {
+    for (let k = 0; k < 25 && cRef.current.byId.get(id)?.c.hidden; k++) await new Promise((r) => setTimeout(r, 200));
+  };
   const see = (x: PlanPick) =>
     once(async () => {
+      // The button says so until the note is on the screen.
+      setOpening(x.co.id);
+      const ends = c.me.plan?.trialEndsAt ?? null;
       if (x.open) {
-        setOpening(x.co.id);
-        // A company locked in the trial opens with one of the day's free opens first. A refusal there says why itself.
-        if ((await ui.unlock({ entity: "company", id: x.co.id, field: "identity" }, { from: "crystal", quiet: true })) !== true) return;
+        // In the trial's last days the tap can add a week, and with it the plan's last card goes: it stays until the note is closed.
+        if (p.state === "ending") holdPlan(p);
+        // A company locked in the trial opens with one of the day's free opens first. A refusal there says why itself, and the day is read again.
+        if ((await ui.unlock({ entity: "company", id: x.co.id, field: "identity" }, { from: "crystal", quiet: true, plan: true })) !== true) return setOpening(null), holdPlan(null), void loadDay();
         // Who is there, and whose email is free, come with it: both are read before the note is drawn.
-        await Promise.race([Promise.all([loadDay(), readAnew(x.co.id)]), new Promise((r) => setTimeout(r, OPENED_WAIT_MS))]);
+        await Promise.race([Promise.all([loadDay(), readAnew(x.co.id), isOpen(x.co.id)]), new Promise((r) => setTimeout(r, OPENED_WAIT_MS))]);
+        const later = cRef.current.me.plan?.trialEndsAt;
+        if (ends && later && later > ends) toast("Your trial is a week longer.", false, { behind: true });
       }
       const day = dayNow();
       // Nothing the plan can write there after all, and no other company left: what they opened shows, never a tap that does nothing.
-      if (day && !day.reply) return c.openCompany(x.co.id);
+      if (day && !day.reply && p.state !== "ending") return setOpening(null), c.openCompany(x.co.id);
       const now = day?.reply ?? p;
-      const y = now.picks.find((v) => v.co.id === x.co.id) ?? x;
+      // The last days' own card, kept for this note, had the company still locked: it is named now.
+      const name = cRef.current.byId.get(x.co.id)?.c.hidden === false ? cRef.current.byId.get(x.co.id)!.c.name : null;
+      const y = now.picks.find((v) => v.co.id === x.co.id && !v.co.locked) ?? (name ? { ...x, co: { ...x.co, name, locked: false }, why: x.why.replace(/^This company(?= · )/, name) } : x);
       tell("note");
       if (c.start.journey.next?.key === "draft") void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
       setNote({ co: y.co, tab: noteTab(now), why: y.why, way: y.way, swap: true });
@@ -197,8 +235,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
       setNote(null);
       await tapDay({ t: "notNow", id: co.id }, async () => {
         const r = await ui.act({ type: "move", id: co.id, op: "snooze" }, { quiet: true, silentError: true });
-        const back = () => void ui.act({ type: "move", id: co.id, op: "undo" }, { quiet: true, silentError: true }).then(again);
-        toast(r.ok ? `${co.name ?? "This company"} is set aside for ${SNOOZE_DAYS} days.` : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { keep: true, action: { label: "Undo", onClick: back } } : undefined);
+        toast(r.ok ? `${co.name ?? "This company"} is set aside for ${SNOOZE_DAYS} days.` : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { keep: { do: { type: "move", id: co.id, op: "undo" } } } : undefined);
         return r.ok;
       });
     });
@@ -207,7 +244,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   const goFollow = (entry: string, title: string, why: string, first: string, back: boolean) => (pipe?.entries.some((e) => e.id === entry) ? setFollow({ entry, title, why, paste: pasteLine(first, back) }) : goDeal(entry));
   const rowGo = (r: PlanSent) => {
     if (r.act === "read") return openConversation(c.openPage, r.chat!);
-    if (r.act === "write") return setNote({ co: r.co, tab: "Next note", why: `${r.co.name ?? "This company"} · ${cap(r.by!)} introduced you`, ...(r.named ? { to: r.who } : {}) });
+    if (r.act === "write") return setNote({ from: r.entry, co: r.co, tab: "Next note", why: `${r.co.name ?? "This company"} · ${cap(r.by!)} introduced you`, ...(r.named ? { to: r.who } : {}) });
     if (r.act === "open") return goDeal(r.entry);
     goFollow(r.entry, rowSay(r)!.say, r.when, r.first, r.act === "reply");
   };
@@ -216,7 +253,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
 
   /* ----- the parts ----- */
   const seeBtn = (x: PlanPick, lime: boolean, wide = false) => (
-    <button type="button" className={`m-btn ${lime ? "m-btn-primary" : "m-btn-secondary"}${wide ? " rp-wide" : ""}`} data-plan-see disabled={busy} aria-busy={opening === x.co.id} aria-label={opening === x.co.id ? undefined : `See note for ${x.co.name ?? "this company"}`} onClick={() => void see(x)}>
+    <button type="button" className={`m-btn ${lime ? "m-btn-primary" : "m-btn-secondary"}${wide ? " rp-wide" : ""}`} data-plan-see data-plan-for={x.co.id} disabled={busy || !!opening} aria-busy={opening === x.co.id} aria-label={opening === x.co.id ? undefined : `See note for ${x.co.name ?? "this company"}`} onClick={() => void see(x)}>
       {opening === x.co.id ? "Opening" : "See note"}
     </button>
   );
@@ -260,7 +297,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
               </span>
               <span className={`rp-do${g && !tight && (waits || r.act === "reply") ? " under" : ""}`}>
                 {g ? (
-                  <button type="button" className={`m-btn ${lime && !k ? "m-btn-primary" : "m-btn-secondary"}`} data-plan-go={r.act} aria-label={g.say} onClick={() => rowGo(r)}>
+                  <button type="button" className={`m-btn ${lime && !k ? "m-btn-primary" : "m-btn-secondary"}`} data-plan-go={r.act} data-plan-for={r.entry} aria-label={g.say} onClick={() => rowGo(r)}>
                     {g.label}
                   </button>
                 ) : null}
@@ -308,7 +345,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   const steps = planSteps(p);
 
   return (
-    <section className="fr" aria-labelledby="rp-h" data-first-reply={state}>
+    <section className="fr" aria-labelledby="rp-h" data-first-reply={state} ref={root}>
       {state === "ending" ? null : <PlanSaid live />}
       <article className={`rp-card${state === "won" ? " won" : ""}`}>
         <span className={`rp-tab${state === "won" ? " gold" : ""}`}>{state === "won" ? (p.won!.only ? "First reply" : "New reply") : state === "ending" ? `Trial ends ${p.ends}` : planTab(p)}</span>
@@ -408,8 +445,8 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
 
       <ToastVia value={toast}>
         {note ? (
-          <PlanNoteCtx.Provider value={{ tab: note.tab, why: note.why, skip: note.swap ? () => void skip(note.co) : null, used: (n) => void opened(note.co.id, n), notYet: () => void opened(note.co.id, { no: true }) }}>
-            <NextStepSheet key={note.co.id} id={note.co.id} rec={null} to={note.to} way={note.way} onClose={() => (setNote(null), void loadDay())} />
+          <PlanNoteCtx.Provider value={{ tab: note.tab, why: note.why, skip: note.swap ? () => void skip(note.co) : null, used: (n) => void opened(note.co.id, n), notYet: () => void opened(note.co.id, { no: true }), drawn: () => setOpening(null) }}>
+            <NextStepSheet key={note.co.id} id={note.co.id} rec={null} to={note.to} way={note.way} onClose={() => (setNote(null), closed(note.from ?? note.co.id))} />
           </PlanNoteCtx.Provider>
         ) : null}
         {fRec ? (
@@ -418,7 +455,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
               f={pipe?.due.find((x) => x.id === fRec.id) ?? null}
               rec={fRec}
               me={c.me}
-              onClose={() => (setFollow(null), void loadDay())}
+              onClose={() => (setFollow(null), closed(fRec.id))}
               onLater={fRow?.act === "follow" ? () => (setFollow(null), void tap(fRow, "later")) : undefined}
               onReplied={fRow?.waits ? () => (setFollow(null), replied(fRow)) : undefined}
             />

@@ -16,13 +16,13 @@
  * lib/dayList.ts builds the input; `firstReply` decides the state. Pure: relative imports only.
  */
 import type { DayCo, DayFollow, DayWay } from "./dayTypes";
-import { agoWords, factOf, firstName, leadSignal, waitsOnMember, type AskAnswer } from "./company/record";
+import { agoWords, factOf, leadSignal, waitsOnMember, type AskAnswer } from "./company/record";
 import { lastSend, noteSeen, planSeen, shortDay, type OpenedNote, type PipelineEntry, type PipelineRec, type PipelineView, type PlanDo } from "./pipeline";
 import type { Move } from "./moves";
 import type { CompanyRec } from "./tableTypes";
 import { sigAgeDays, type RadarRow } from "./radar/types";
 import { localDay } from "./localDay";
-import { PLAN_TAB, PLAN_TAB_NEXT, isJob, isName, noName, type PlanStep } from "./firstReplyWords";
+import { PLAN_TAB, PLAN_TAB_NEXT, callName, isJob, isName, noName, type PlanStep } from "./firstReplyWords";
 import { COMPANY_SAY } from "./priceWords";
 
 export * from "./firstReplyWords";
@@ -203,7 +203,7 @@ export function planWay(x: Pick<PickIn, "way" | "client" | "kind" | "warm" | "on
   const w = clientOf(x);
   if (!w || w.catchUp) return null;
   const to = noteTo(w);
-  const f = to ? firstName(to) : "";
+  const f = to ? callName(to) : "";
   if (w.kind === "locked") {
     // The names open with the company. What is said here is only that Merlin has someone to write to, and only where the tap finds them.
     const near = x.warm || x.kind === "know";
@@ -279,7 +279,7 @@ const coOf = (r: Pick<PipelineRec, "company" | "name">): DayCo => ({ id: r.compa
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 /** Who, in a sentence: "Omar", "the CFO", else the company, "this company" while it is locked. */
-const called = (who: string | null, co: DayCo): string => (who ? (noName(who) ? lower(who) : firstName(who)) : co.name ?? "this company");
+const called = (who: string | null, co: DayCo): string => (who ? (noName(who) ? lower(who) : callName(who)) : co.name ?? "this company");
 
 const MOVED = ["replied", "meeting", "proposal", "won"] as const;
 type Moved = (typeof MOVED)[number];

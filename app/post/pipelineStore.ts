@@ -160,13 +160,13 @@ export function askSent(toast: Toast, yes: () => unknown, before = ""): void {
   toast(before ? `${before} ${ASK_SENT}` : ASK_SENT, false, { ms: ASK_SENT_MS, behind: true, action: { label: ASK_SENT_YES, onClick: () => void yes() } });
 }
 
-type Toast = (text: string, err?: boolean, opts?: { action?: { label: string; onClick: () => void }; ms?: number; behind?: boolean }) => void;
+type Toast = (text: string, err?: boolean, opts?: { action?: { label: string; onClick: () => void }; ms?: number; behind?: boolean; keep?: { do: Action; way?: string } }) => void;
 /**
  * A drafted note's "Mark as sent": the deal moves to Sent (made at Sent when there is none) and the touch is
  * logged (pipeline.sent with `mark`), then "Moved to Sent." with Undo (pipeline.unsent puts it back as it was).
  */
-export async function markAsSent(toast: Toast, a: Extract<Action, { type: "pipeline.sent" }>, undone?: () => void): Promise<boolean> {
-  return withUndo(toast, { ...a, mark: true }, (e) => e.company === a.companyId && !["won", "lost", "notnow"].includes(e.stage), undone);
+export async function markAsSent(toast: Toast, a: Extract<Action, { type: "pipeline.sent" }>, undone?: () => void, way?: string): Promise<boolean> {
+  return withUndo(toast, { ...a, mark: true }, (e) => e.company === a.companyId && !["won", "lost", "notnow"].includes(e.stage), undone, undefined, way);
 }
 /** A follow-up or a nudge the member says went out (pipeline.followed), with the same Undo. `seen`: the deal as Home's plan had it (lib/pipeline.ts noteSeen). */
 export const markFollowed = (toast: Toast, id: string, undone?: () => void, seen?: string): Promise<boolean> => withUndo(toast, { type: "pipeline.followed", id, ...(seen ? { seen } : {}) }, (e) => e.id === id, undone);
@@ -174,26 +174,27 @@ export const markFollowed = (toast: Toast, id: string, undone?: () => void, seen
  * An answer on Home's "Your first reply" (lib/pipeline.ts planTap), about the deal as its card had it, with the same Undo. When the
  * deal has moved on since, the server says where it is, nothing changes, and it is read again.
  */
-export async function planTap(toast: Toast, a: Omit<Extract<PipelineDealAction, { type: "pipeline.plan" }>, "type">, say: string, undone: () => void): Promise<boolean> {
+export async function planTap(toast: Toast, a: Omit<Extract<PipelineDealAction, { type: "pipeline.plan" }>, "type">, say: string | ((due: string | null) => string), undone: () => void): Promise<boolean> {
   const ok = await withUndo(toast, { ...a, type: "pipeline.plan" } as never, (e) => e.id === a.id, undone, say);
   if (!ok) await loadPipeline(true);
   return ok;
 }
-async function withUndo(toast: Toast, action: Action, find: (e: PipelineView["entries"][number]) => boolean, undone?: () => void, say?: string): Promise<boolean> {
+async function withUndo(toast: Toast, action: Action, find: (e: PipelineView["entries"][number]) => boolean, undone?: () => void, say?: string | ((due: string | null) => string), way?: string): Promise<boolean> {
   const was = new Set((view?.entries ?? []).map((e) => `${e.id}|${e.undoAt}`));
   const r = await post<{ message?: string; pipeline?: PipelineView }>({ action });
   if (r.error) return toast(r.error, true), false;
   setPipeline(r.pipeline);
   // Undo only for what this tap did: the same note said twice changed nothing. An answer given twice has the first one's.
   const e = r.pipeline?.entries.find((x) => find(x) && !!x.undoAt && (action.type === ("pipeline.plan" as string) || !was.has(`${x.id}|${x.undoAt}`)));
-  toast(say ?? (r.message || "Moved to Sent."), false, {
+  const back = e ? ({ type: "pipeline.unsent", id: e.id, at: e.undoAt } as never as Action) : null;
+  toast(typeof say === "function" ? say(r.pipeline?.entries.find(find)?.due ?? null) : say ?? (r.message || "Moved to Sent."), false, {
     ms: 9000,
-    ...(e
+    ...(back
       ? {
-          keep: true,
+          keep: { do: back, ...(way ? { way } : {}) },
           action: {
             label: "Undo",
-            onClick: () => void pipelineAct({ type: "pipeline.unsent", id: e.id, at: e.undoAt } as never).then((u) => (u.ok && undone?.(), toast(u.message || (u.ok ? "Undone." : "That didn't go through. Try again."), !u.ok))),
+            onClick: () => void pipelineAct(back).then((u) => (u.ok && undone?.(), toast(u.message || (u.ok ? "Undone." : "That didn't go through. Try again."), !u.ok))),
           },
         }
       : {}),

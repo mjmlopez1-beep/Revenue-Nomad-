@@ -41,6 +41,12 @@ export const noName = (who: string): boolean => /^(the|[Tt]heir|[Ss]omeone|[Ww]h
 /** A person by name. The words say a role in full; a button says "they", so it stays short. */
 export const isName = (who: string | null | undefined): who is string => !!who && !noName(who);
 
+/** Who, by first name: "Dana" for "Dr. Dana Whitfield", and "Dr. Whitfield" where that is all there is. */
+export const callName = (n: string): string => {
+  const w = n.trim().split(/\s+/);
+  return !/^(dr|mr|mrs|ms|mx|miss|prof|rev|sir|dame)\.?$/i.test(w[0]) || w.length < 2 ? w[0] || n : w.length > 2 ? w[1] : w.join(" ");
+};
+
 /* The note it opens asks to meet a person by name. "Whoever leads Sales" can be the very seat that is empty. */
 /** A person on a way in, as its route has them (lib/paths/types.ts RouteNode). */
 type OnWay = { label: string; sub?: string | null; locked?: boolean; company?: boolean; at?: string };

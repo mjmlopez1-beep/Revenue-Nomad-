@@ -16,6 +16,7 @@
  * Someone already written to whose email Merlin lacks was written to somewhere else: Copy note is the button, and says where to paste it.
  */
 import dynamic from "next/dynamic";
+import onDemand from "./onDemand";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Me } from "@/lib/tableTypes";
 import type { FollowUpRec, PipelineRec } from "@/lib/pipeline";
@@ -45,7 +46,7 @@ import { openPlans } from "./Billing";
 import "./movenote.css";
 import { BrandLogo } from "../ui/BrandLogo";
 
-const CompanyNoteSheet = dynamic(() => import("./ui3/CompanyPeople").then((m) => m.CompanyNoteSheet), { ssr: false });
+const CompanyNoteSheet = onDemand((loading) => dynamic(() => import("./ui3/CompanyPeople").then((m) => m.CompanyNoteSheet), { ssr: false, loading }));
 
 /** Free: drafted follow-ups are Pro's (owner, Dec 16, 2026). Said in the sheet, where the draft would be. */
 export const FOLLOW_UP_PRO = "Pro drafts your follow-ups. Write yours below.";
@@ -169,7 +170,7 @@ function FollowUpNote({ f, rec, me, onClose, paper, onReplied, nudge = true, onM
       <SendPromise
         off={
           <span>
-            <b>Merlin drafts, you send.</b> Merlin never sends for you.
+            {plan ? "Nothing goes out until you press Send in your own mail." : <><b>Merlin drafts, you send.</b> Merlin never sends for you.</>}
           </span>
         }
       />
@@ -280,7 +281,7 @@ function FollowUpNote({ f, rec, me, onClose, paper, onReplied, nudge = true, onM
           <div className="mn-foot">
             <SendAsk />
             <div className="mn-acts">
-              {send.on && approveBtn(true)}
+              {send.on && (!plan || toAddr.trim()) ? approveBtn(true) : null}
               {!gmail && noEmail(plan ? "first" : undefined)}
               {planMail ? inGmail(true) : null}
               <OtherWays tuck={!!plan || tuck} label={plan ? PLAN_WAYS : undefined}>

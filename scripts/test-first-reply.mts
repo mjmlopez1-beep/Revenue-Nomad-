@@ -334,6 +334,7 @@ async function rules() {
     w.made("i", "made", 6);
     const p = w.plan(6, 1);
     fault(6, "an introduction made today leads two notes nobody asked about, and both stay in view", p!.state === "waiting" && p!.sent[0].act === "write" && say(p).head === "Dana introduced you." && p!.sent.length === 3 && p!.sent.slice(1).every((r) => r.act === "follow") && p!.picks.length === 1, [say(p), rowSays(p)]);
+    check("a title is not a first name", ["Dr. Dana Whitlock", "Dana Whitlock", "Dr. Whitlock", "Dana", "Mx Dana Whitlock"].map(FW.callName).join() === "Dana,Dana,Dr. Whitlock,Dana,Dana" && !/T\.firstName|firstName\(/.test(src("lib/firstReply.ts")));
     const ana = w.plan(6, 1, { decides: { halcyon: "Ana Reyesmade" } });
     fault(6, "an introduction made: the row is the client's, by the name on file or the company's, and says They replied", rowSays(p)[0] === "Halcyon Freight / Introduced today / write / They replied" && !p!.sent[0].named && rowSays(ana)[0] === "Ana Reyesmade / Halcyon Freight · introduced today / write / They replied" && ana!.sent[0].named && ana!.sent[0].first === "Halcyon Freight" && [p, ana].every((x) => x!.sent[0].by === "Dana" && say(x).head === say(p).head), [rowSays(p)[0], rowSays(ana)[0], ana!.sent[0]]);
     check("whoever introduced them is never the one that note is to, even when they turn out to decide", rowSays(w.plan(6, 1, { decides: { halcyon: "Dana Whitlock" } }))[0] === rowSays(p)[0], rowSays(w.plan(6, 1, { decides: { halcyon: "Dana Whitlock" } })));
@@ -927,6 +928,14 @@ async function server() {
     P.noteOpened(log, { companyId: "c2", to: { name: "Bea Moss" }, channel: "email" }, Date.now());
     P.forgetGoogle(log, { gmail: true, calendar: true, google: true, names: new Set(["bea moss"]), emails: new Set() });
     check("Google disconnected: nobody from Google is left in a note kept", log.opened!.every((o) => !o.to.name && !o.to.google), log.opened);
+    // Disconnected before this release: the name was left behind, and goes on no page.
+    {
+      const s0 = await T.loadState(), seed0 = await T.loadSeed(), mem = { id: ID.SENT } as never;
+      const was = structuredClone(s0) as any;
+      was.pipeline[ID.SENT].opened = [{ at: new Date().toISOString(), companyId: "c_lpnorthwind", to: { name: "Ann Leemade", google: true }, channel: "email" }];
+      const names = (net: any) => ((was.network = { ...was.network, [ID.SENT]: net }), PA.openedFor(seed0, was, mem, Date.now()).map((o: any) => o.to.name ?? null).join());
+      check("a name from Google left behind by an older release is never shown once Google is gone", names(undefined) === "" && names({ google: { at: "" } }) === "Ann Leemade", [names(undefined), names({ google: { at: "" } })]);
+    }
     const s = structuredClone(await T.loadState());
     purgeMember(s, await T.loadSeed(), ID.SENT, new Date().toISOString());
     check("an account closed: its notes and its answers are gone", !s.pipeline?.[ID.SENT] && JSON.stringify((await logOf("SENT")).opened).includes("Priya"));
@@ -1053,6 +1062,24 @@ async function server() {
     const added = await act("LONG", { type: "fill", entity: "contact", id: uma, field: "email", value: "uma@fernhilldata.example" });
     check("another member adds that person's email", added.ok, added.message);
     const t0 = (await plan("TRIAL"))!;
+    {
+      // g1-4: with the day's companies all opened, no locked one is offered: its button could do nothing.
+      const mine = structuredClone((await T.loadState()).planOpens?.[ID.TRIAL]);
+      await change((s) => (((s.planOpens ??= {})[ID.TRIAL] = { ...mine, ...Object.fromEntries(Array.from({ length: 40 }, (_, k) => [`c_spent${k}`, new Date().toISOString()])) })));
+      const left = (await T.buildView(TOK.TRIAL))!.me!.proOpens!.left;
+      const none = await plan("TRIAL");
+      check("the day's companies are all opened: the plan offers none that is still locked", left === 0 && t0.picks.some((x) => x.open) && !(none?.picks ?? []).some((x) => x.open), [left, none?.picks]);
+      await change((s) => (mine ? (s.planOpens[ID.TRIAL] = mine) : delete s.planOpens[ID.TRIAL]));
+      // Said in the last days: exactly the companies that are hidden once the trial is over.
+      const shown = async () => new Set((await T.buildView(TOK.DAY1))!.companies.filter((c: any) => !c.hidden).map((c: any) => c.id));
+      const [now, said] = [await shown(), (await plan("DAY1"))!.closes.n];
+      const bill = structuredClone((await T.loadState()).billing!.members[ID.DAY1]);
+      await change((s) => Object.assign(s.billing.members[ID.DAY1], { trialEndsAt: new Date(Date.now() - 60_000).toISOString() }));
+      const after = await shown();
+      await change((s) => (s.billing.members[ID.DAY1] = bill));
+      const lost = [...now].filter((id) => !after.has(id)).length;
+      check("the companies it says will lock again are the ones that do", said > 0 && said === lost, [said, lost, now.size, after.size]);
+    }
     for (const p of t0.picks) await act("TRIAL", { type: "unlock", entity: "company", id: p.co.id, field: "identity", from: "crystal" });
     const t1 = (await plan("TRIAL"))!;
     check("opened: the three stay, and the ones their notes go to are the free ones, nobody else", t1.picks.map((x) => x.co.id).sort().join() === t0.picks.map((x) => x.co.id).sort().join() && t1.free.people.length === 3 && t1.free.people.every((x) => [tom, ivo, uma, rae, gil].includes(x)), [t0.picks.map((x) => x.co.name), t1.picks.map((x) => x.co.name), t1.free]);
@@ -1089,9 +1116,11 @@ async function server() {
     check("free emails asked for in one go are never charged: nothing is spent, and they are still free", alone.ok && alone.message === "2 emails were left out because they open free on their own, so nothing was spent." && (await credits("TRIAL")) === c0 && (await plan("TRIAL"))!.free.people.includes(one), alone.message);
     const mixed = await T.perform(TOK.TRIAL, { type: "unlockMany", contactPrice: 3, items: [mail(one), mail(other)] } as never, undefined, { dryRun: true });
     check("beside one that costs credits, only that one is paid for", mixed.spent === 3 && /1 email was left out because it opens free on its own\.$/.test(mixed.message), [mixed.spent, mixed.message]);
+    const room = (await T.buildView(TOK.TRIAL))!.me!.unlocksLeft;
     const both = await Promise.all([act("TRIAL", email(one, { free: true })), act("TRIAL", email(one, { free: true }))]);
     const free = async () => (await lines("TRIAL")).filter((l: any) => l.why === "reply");
     fault(5, "two taps at once open one email, for 0 credits", both.some((r) => r.ok) && (await free()).length === 1 && (await free())[0].delta === 0 && (await credits("TRIAL")) === c0, [both.map((r) => r.message), await free()]);
+    check("and it uses none of the day's unlocks", room! > 0 && (await T.buildView(TOK.TRIAL))!.me!.unlocksLeft === room, room);
     const history = async (k: Who) => (await T.buildView(TOK[k]))!.ledger.filter((h: any) => h.reason === FW.FREE_EMAIL_LINE);
     const [line] = await history("TRIAL");
     check("the ledger and the member's history call it free", line?.delta === 0);
@@ -1355,7 +1384,7 @@ function sources() {
   console.log("\nThe code");
   const home = src("app/post/ui3/HomeLoop.tsx");
   const card = src("app/post/ui3/FirstReply.tsx");
-  check("the page draws the plan as it came: no sort and no rank", !/\.sort\(|\.filter\(/.test(card) && /if \(day\.reply\) return <PlanHome/.test(home));
+  check("the page draws the plan as it came: no sort and no rank", !/\.sort\(|\.filter\(/.test(card) && /const plan = day\.reply \?\? held;[\s\S]*if \(plan\) return <PlanHome/.test(home));
   check("the note, its sheet and its price are the app's own: the plan writes no note", !/draftFollowUp|personNote|buildMove/.test(card));
   fault(9, "one lime button on the card that leads: Reply, else Call booked", /p\.won!\.waits \? \(\s*<button type="button" className="m-btn m-btn-primary" data-plan-reply/.test(card) && /className=\{`m-btn \$\{p\.won!\.waits \? "m-btn-secondary" : "m-btn-primary"\}`\} data-plan-booked/.test(card));
   fault(5, "the button and the To line read the same list the server checks", /useFreeEmail\(field === "email" \? id : null\)/.test(src("app/post/ui.tsx")) && /freeEmailWords\(first\)/.test(src("app/post/MoveNote.tsx")));

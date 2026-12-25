@@ -78,7 +78,7 @@ export interface Ui {
    * the server checks it is in their Crystal Ball. Resolves true when it worked.
    */
   /** `asked`: the caller already asked before the spend (askSpend), so it isn't asked twice. */
-  unlock: (t: FactRef, opts?: { onWall?: () => void; from?: "crystal"; asked?: boolean; quiet?: boolean }) => Promise<boolean> | void;
+  unlock: (t: FactRef, opts?: { onWall?: () => void; from?: "crystal"; asked?: boolean; quiet?: boolean; /** Home's plan opens it for its note: open already (another tab) is open. */ plan?: true }) => Promise<boolean> | void;
   /** `confirmed`: the caller already asked the member (Unlock all's own question). `cost`: what the caller says it costs. */
   unlockMany: (items: FactRef[], opts?: { confirmed?: boolean; cost?: number }) => Promise<boolean>;
   /** Open the fact editor on an element. With `initial`, it edits the member's own value. */

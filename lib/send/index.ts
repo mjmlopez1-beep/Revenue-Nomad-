@@ -419,17 +419,21 @@ export async function approve(token: string | null, raw: ApproveInput, nowMs = D
     }
     // A workflow's note past its time limit: refused here, whether or not the scheduler has cancelled it yet.
     if (b.items.some((x) => x.status === "draft" && (x.id === String(a.id ?? "") || x.key === key) && x.expiresAt && Date.parse(x.expiresAt) <= nowMs)) throw new ActionError(WORDS.expired);
-    const waiting = b.items.filter((x) => x.status === "queued" || x.status === "sending" || x.status === "grant").length;
+    // Approved again before the last one went, to the same address about the same company: the new words take its place, and one email goes.
+    const again = !had && !a.id && !at && companyId && kind !== "workflow" && kind !== "agent" ? b.items.find((x) => (x.status === "queued" || x.status === "grant") && !x.ifNoReply && x.kind !== "workflow" && x.kind !== "agent" && x.to === to && x.companyId === companyId) ?? null : null;
+    const waiting = b.items.filter((x) => x !== again && (x.status === "queued" || x.status === "sending" || x.status === "grant")).length;
     if (!at && sentToday(b, nowMs) + waiting >= DAILY_CAP) throw new ActionError(WORDS.cap);
     // A note in the thread of one Merlin sent before: the same person, the same subject (with Re:).
     const prev = b.items
       .filter((x) => x.status === "sent" && x.to === to && x.threadId && x.subject && (!companyId || x.companyId === companyId) && bareSubject(x.subject) === bareSubject(subject))
       .sort((x, y) => Date.parse(y.sentAt ?? "") - Date.parse(x.sentAt ?? ""))[0];
-    const base = had ?? (a.id ? b.items.find((x) => x.id === String(a.id))! : null);
+    const base = had ?? again ?? (a.id ? b.items.find((x) => x.id === String(a.id))! : null);
     const it: OutboxItem = base ?? {
       id: newId(), key, status: "queued", to, toName, subject, body, kind, companyId, pipelineId, effect, createdAt: iso(nowMs), approvedAt: null, sendAt: null, sentAt: null,
     };
     Object.assign(it, { key, to, toName, subject, body, kind: base?.byAgent ? "agent" : kind, companyId: companyId ?? it.companyId, pipelineId: pipelineId ?? it.pipelineId, effect: effect ?? it.effect, approvedAt: iso(nowMs), note: null });
+    // It goes in its own words' thread, never in the one of the note it replaced.
+    if (again) delete it.threadId, delete it.inReplyTo, delete it.refs;
     if (prev) Object.assign(it, { threadId: prev.threadId, inReplyTo: prev.messageId ?? null, refs: [...(prev.refs ?? []), ...(prev.messageId ? [prev.messageId] : [])].slice(-10) });
     it.ifNoReply = !!at;
     it.stageAt = pipelineId ? d.pipeline?.[m.id]?.entries.find((x) => x.id === pipelineId)?.stage ?? null : null;
