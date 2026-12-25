@@ -240,6 +240,8 @@ const sheet = (p: any) =>
       covered: !!t && says.some((m) => m.top < t.bottom && m.bottom > t.top && m.left < t.right && m.right > t.left),
       fonts: [...new Set([...d.querySelectorAll<HTMLElement>("[data-plan-note] *, [data-plan-skip], [data-plan-marksent]")].map((x) => getComputedStyle(x).fontFamily.split(",")[0]))], own: getComputedStyle(d).fontFamily.split(",")[0],
       lime: [...d.querySelectorAll<HTMLElement>("a, button")].filter((x) => x.offsetParent && getComputedStyle(x).backgroundColor === LIME).map((x) => x.innerText.trim()),
+      /** Dark buttons: strong beside the lime one. */
+      dark: [...d.querySelectorAll<HTMLElement>("a, button")].filter((x) => x.offsetParent && ((q) => (q[3] ?? 1) > 0.5 && q[0] * 0.3 + q[1] * 0.59 + q[2] * 0.11 < 90)((getComputedStyle(x).backgroundColor.match(/[\d.]+/g) ?? []).map(Number))).map((x) => x.innerText.trim()),
       free: [...d.querySelectorAll<HTMLElement>('[data-contact-unlock="email"]')].map((x) => `${x.innerText.trim()}${"free" in x.dataset ? "|free" : ""}`),
       wide: d.scrollWidth - d.clientWidth,
     };
@@ -418,6 +420,12 @@ const taps: Record<string, () => Promise<void>> = {
       fault(20, `${w}: no message covers who it goes to`, !n.covered, n.to);
       if (w === PHONE) fault(11, "and the note still shows first on a phone", n.shows >= 200 && n.noteFirst, [n.shows, n.top]);
       await shot(x.p, "3b-free-email", false);
+      await x.p.click("[data-other-ways]");
+      await x.p.waitForTimeout(700);
+      const more = (await sheet(x.p))!;
+      fault(11, `${w}: every other way waits behind Other ways, none as strong as the lime button`, more.lime.join() === "Unlock email · free" && !more.dark.length && ["Copy note", `Find ${first} on LinkedIn`, "Mark as sent"].every((q) => more.buttons.includes(q)) && more.wide <= 0, [more.lime, more.dark, more.buttons, more.wide]);
+      await shot(x.p, "3c-other-ways", false);
+      await x.p.click("[data-other-ways]");
       await x.p.locator('[data-contact-unlock="email"][data-free]').first().click();
       const got = await x.p.waitForFunction(() => /@madeup\.example/.test(document.querySelector("[role=dialog], .m-sheet")?.textContent ?? "") || [...document.querySelectorAll("input")].some((i) => /@madeup\.example/.test(i.value)), null, { timeout: 15_000 }).then(() => true, () => false);
       const now = saved().ledger.filter((l: any) => l.memberId === ID.TRIAL);
@@ -495,7 +503,7 @@ const taps: Record<string, () => Promise<void>> = {
       await x.p.click("[data-other-ways]");
       await x.p.waitForTimeout(700);
       const m = (await sheet(x.p))!;
-      fault(11, `${w}: who it goes to, its subject and every other way to them wait behind Other ways`, /^To/.test(m.to ?? "") && /Subject/.test(m.text) && ["Find Marisol on LinkedIn", "Not now", "They replied", "Mark as sent"].every((q) => m.buttons.some((y: string) => y.startsWith(q))) && m.lime.join() === "Copy note" && m.wide <= 0, [m.to, m.buttons, m.lime, m.wide]);
+      fault(11, `${w}: who it goes to, its subject and every other way to them wait behind Other ways`, /^To/.test(m.to ?? "") && /Subject/.test(m.text) && ["Find Marisol on LinkedIn", "Not now", "They replied", "Mark as sent"].every((q) => m.buttons.some((y: string) => y.startsWith(q))) && m.lime.join() === "Copy note" && !m.dark.length && m.wide <= 0, [m.to, m.buttons, m.lime, m.dark, m.wide]);
       await shot(x.p, "5c-other-ways", false);
       await x.p.fill("#fu-to", "marisol@madeup.example");
       const typed = (await sheet(x.p))!;
@@ -634,6 +642,7 @@ async function introduced() {
   await x.p.waitForTimeout(700);
   const n = (await sheet(x.p))!;
   fault(6, "See note after an introduction opens the note to the one the row names", v.rows[0].who === "Ana Reyesmade" && /^A note to Ana/.test(n.title) && /Halcyon Freight · Dana introduced you/.test(n.plan ?? "") && /^Hi Ana\b/.test(n.note) && n.noteFirst, [v.rows[0], n.title, n.plan, n.note.slice(0, 200)]);
+  check("and the note opens with who made the introduction", /^Hi Ana,\s+Dana Whitmade suggested I reach out\. /.test(n.note) && (n.note.match(/introduce myself/g) ?? []).length <= 1, n.note.slice(0, 260));
   await shot(x.p, "9b-the-note-after", false);
   await x.p.keyboard.press("Escape");
   await x.p.waitForSelector("[data-plan-note]", { state: "detached", timeout: 10_000 });

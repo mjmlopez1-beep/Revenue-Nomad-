@@ -243,8 +243,12 @@ export function storyCtxOf(m: Move, me: MoveMe, f: Pick<NoteFacts, "kind" | "war
     const via = names.length ? `${who} is in your ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]}` : `${who} is someone you know`;
     tie = { kind: "known", lines: w ? historyLines(w.tie, nowMs) : [], via };
   }
+  // Introduced to them: who did it opens the note, unless the two have met, written or worked together before.
+  if (m.noteBy && !tie?.lines?.some((l) => !/introduce myself/.test(l))) tie = introTie(m.noteBy);
   return { company, proof: me.proof ?? null, tie };
 }
+/** The introduction a member says was made ("Yes, Dana did"): the note's opening, and its line in their own panel. */
+export const introTie = (by: string): StoryTie => ({ kind: "introMade", name: flat(by), via: `${flat(by).split(" ")[0]} introduced you` });
 
 /** A company's story from the move alone (no record at hand): its open role, with the posting's own day only. */
 function fallbackCompany(m: Move): StoryCompany {

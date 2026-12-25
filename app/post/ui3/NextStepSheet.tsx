@@ -30,7 +30,7 @@ import { useRecord } from "./recordStore";
 import { markRoute } from "./askRoute";
 import { setDealFocus } from "./dealFocus";
 import { usePlanNote } from "./planNote";
-import { meetAnyone, meetWords } from "@/lib/firstReplyWords";
+import { isName, meetAnyone, meetWords } from "@/lib/firstReplyWords";
 
 const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
 const AskSheet = dynamic(() => import("./Warm").then((m) => m.AskSheet), { ssr: false });
@@ -84,7 +84,10 @@ export function NextStepSheet({ id, rec: given, onClose: close, route, way, to, 
   if (route) return <WaySheet id={id} name={rec?.name ?? null} route={route} deal={deal} due={due} onClose={onClose} />;
   if (answer || closed || away || (step !== null && opened.current !== null && opened.current !== step)) return null;
   // The introducer said yes: the member's first note to who decides there. Never the same ask again.
-  if (deal?.intro?.yes && i && !i.c.hidden) return to && !noTo ? <PersonDraftSheet r={{ companyId: id, label: to, named: true }} onClose={onClose} onNone={() => setNoTo(true)} /> : <CompanyNoteSheet i={i} radar={null} onClose={onClose} />;
+  if (deal?.intro?.yes && i && !i.c.hidden) {
+    const intro = c.me.proof?.newer && isName(deal.intro.by) ? deal.intro.by : null;
+    return to && !noTo ? <PersonDraftSheet r={{ companyId: id, label: to, named: true }} by={intro} onClose={onClose} onNone={() => setNoTo(true)} /> : <CompanyNoteSheet i={i} radar={null} by={intro} onClose={onClose} />;
+  }
   if (deal && isOpen(deal.stage) && (deal.stage !== "reach" || asked)) return <FollowUpSheet f={due} rec={deal} me={c.me} onClose={onClose} />;
   if (by?.route) return <WaySheet id={id} name={rec?.name ?? i?.c.name ?? null} route={by.route} way={by} onClose={onClose} />;
   if (by?.record) return <RecordSheet id={id} way={by} onClose={onClose} onNone={none} />;

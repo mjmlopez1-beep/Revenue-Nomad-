@@ -36,6 +36,11 @@ export function noteTitle(first: string, title: string | null | undefined): stri
   return job && isJob(job) && full.length <= TITLE_FITS ? full : `A note to ${first}`;
 }
 
+/** A role, "Someone you know" or "A former member" in place of a name: kept whole. */
+export const noName = (who: string): boolean => /^(the|[Tt]heir|[Ss]omeone|[Ww]hoever)\s|^A former member$/.test(who);
+/** A person by name. The words say a role in full; a button says "they", so it stays short. */
+export const isName = (who: string | null | undefined): who is string => !!who && !noName(who);
+
 /* The note it opens asks to meet a person by name. "Whoever leads Sales" can be the very seat that is empty. */
 /** A person on a way in, as its route has them (lib/paths/types.ts RouteNode). */
 type OnWay = { label: string; sub?: string | null; locked?: boolean; company?: boolean; at?: string };
