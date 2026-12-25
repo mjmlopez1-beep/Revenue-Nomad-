@@ -99,6 +99,9 @@ const nextConfig: NextConfig = {
   // Unset everywhere else: `npm run build` and the Dockerfile check the types as they always did.
   typescript: { ignoreBuildErrors: process.env.RN_BUILD_SKIP_TYPES === "1" },
   env: codeHashes(),
+  // A PDF is opened in a thread of its own (lib/proposals/reader/pdfPages.ts), and the thread loads its engine from
+  // node_modules by itself: the standalone server keeps those files.
+  outputFileTracingIncludes: { "/api/proposals3": ["./node_modules/pdfjs-dist/package.json", "./node_modules/pdfjs-dist/legacy/build/pdf.mjs", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"] },
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
