@@ -27,7 +27,7 @@ import { kindLabel as radarKindLabel } from "@/lib/radar/format";
 import { seatTitle } from "../seatTitle";
 import { sendWords } from "./send";
 import { randomBytes } from "crypto";
-import { ActionError, FREE_COMPANY_USED, PRO_OPEN_FREE, aboutCells, connectorState, digestEnabled, inviteCode, loadState, onFreePlan, perform, savedViewsFull, updateConnector, viewPatch, type Member } from "../table";
+import { ActionError, FREE_COMPANY_USED, PRO_OPEN_FREE, aboutCells, connectorState, digestEnabled, inviteCode, loadSeed, loadState, onFreePlan, perform, savedViewsFull, updateConnector, viewPatch, type Member } from "../table";
 import { upgradeUrl } from "../plan";
 import { TRIAL_NAME, planName } from "../billing/rules";
 import type { Action, Cell, EngagementRec, IcpKey, Me, PersonRec, RateStat } from "../tableTypes";
@@ -38,8 +38,8 @@ import { clientAt, fitCount, fitFor } from "@/app/post/ui3/model";
 const IDEAL_OUT: Record<IcpKey, string> = { industries: "industries", sellsTo: "sells_to", customerSize: "customer_size", businessModel: "business_model", motion: "sales_motion", revenue: "revenue", employees: "employees", dealSize: "deal_size", salesCycle: "sales_cycle", countries: "countries" };
 import { CUSTOMER_SIZES, SELLS_TO_MAX, picksOf, PERSON_BUNDLE, FUNCTIONS, PRICING_MODELS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, BUSINESS_MODELS, OWNERSHIP_TYPES, WHY_NOW, END_REASONS, ENGAGEMENT_TYPES, HIRE_REASONS, SOURCED_VIA, STATUSES, RELATIONSHIPS, type Entity } from "../tableFields";
 import {
-  EMPTY_FILTERS, activeCount, applyFilters, countryOf, deriveAll, fitReason, fitTier, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, repeatHirer, lastClosedPosting, seatHeldNow, lockedInEngagement, lockedOf, mySeats, possibleWhy, revenueFirst, revenueFitOf, revenueLine, revenueRangeOf, rowsFor, shown, sortRows,
-  fractionalLeadFns, fullTimeLead,
+  EMPTY_FILTERS, activeCount, countryOf, deriveAll, fitReason, fitTier, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, repeatHirer, lastClosedPosting, seatHeldNow, lockedInEngagement, lockedOf, mySeats, possibleWhy, revenueFitOf, revenueLine, revenueRangeOf, rowsFor, shown,
+  fullTimeLead,
   type CoInfo, type FactRef, type Filters, type SortKey,
 } from "@/app/post/model";
 import { LEADERS_SOURCE, LEADERS_SOURCE_SAY, checkedWords, leadItems, ledFullTimeWords, monthYear } from "../leaders/types";
@@ -52,7 +52,11 @@ import { ask } from "../ask";
 import { filtersFromAsk } from "@/app/post/find/findModel";
 import { ALERT_MAX, alertMatches, alertOf, cleanCriteria, cleanListFields, describeAlert, pickFrom, type RoleFacts, type SavedSearch } from "./alerts";
 import { HuntError, alertPlanProblem, sameView, savedViewAction } from "../hunt";
-import { COUNTRIES_FIRST, inPlace, placeFilter } from "../geo";
+import { COUNTRIES_FIRST, placeFilter } from "../geo";
+import { runSliced } from "../radar/steps";
+import { STEP_EVERY, type Steps } from "../stepping";
+import { connFast, inSteps } from "./fast";
+import { searchSteps, searchWhole, type ListAsk } from "./searchList";
 import { forgetView, memberView, type MemberView } from "./view";
 import { rnAccountOf } from "../rnlink";
 import { spendGate } from "./log";
@@ -759,54 +763,27 @@ export async function searchCompanies(ctx: Ctx, a: SearchArgs): Promise<ToolOut>
     }
     q = "";
   }
-  const filtered = applyFilters(rowsFor("companies", mv.infos), f, tab, q, me);
-  let rows = filtered.rows;
-  if (place) rows = rows.filter((r) => inPlace({ country: r.i.c.country ?? null, region: r.i.c.region ?? null }, place!));
-  // The tab covers one of these; the others are checked here. fractional_friendly keeps its old meaning (the app no longer has that tab).
-  if (a.fractional_friendly) rows = a.hiring_now ? rows.filter((r) => r.i.c.friendly.fractional > 0) : rows.filter((r) => friendlyCo(r.i));
-  if (a.repeat_hirer && tab !== "repeat") rows = rows.filter((r) => repeatHirer(r.i));
-  if (a.following && tab !== "following") rows = rows.filter((r) => r.i.c.following);
-  if (a.unlocked && tab !== "unlocked") rows = rows.filter((r) => r.i.unlockedByMe);
-  if (hired) rows = rows.filter((r) => r.i.fnState.hired.includes(hired));
-  // "No Marketing yet": they hired fractionals in other functions and none in this one (the app's "No Marketing seat yet").
-  // A fractional or interim leader on the company's website counts as a fractional hire in that function.
-  if (notYet)
-    rows = rows.filter((r) => {
-      const frac = fractionalLeadFns(r.i);
-      return (r.i.fnState.hired.length > 0 || frac.length > 0) && !r.i.fnState.hired.includes(notYet) && !r.i.fnState.hiring.includes(notYet) && !frac.includes(notYet);
-    });
   // Recently hired lists the most recent hire first, unless another order was asked for.
   const sort: SortKey =
     a.sort === "recent_hire" ? "hired" : a.sort && ["fit", "newest", "name", "employees", "revenue"].includes(a.sort) ? (a.sort as SortKey) : hire ? "hired" : "fit";
-  rows = sortRows(rows, sort, false, q, { hire });
-  // "No Sales yet": a company whose website shows a full-time leader of that function has no opening there, so it comes after the ones with nobody on file.
-  if (notYet) rows = [...rows.filter((r) => !fullTimeLead(r.i, notYet)), ...rows.filter((r) => !!fullTimeLead(r.i, notYet))];
-  // A revenue range as asked: revenue is on file only as bands, so a band inside the range is a match and one that only
-  // overlaps it is a possible match. Matches first, each company labelled, and the counts said plainly (never one false exact count).
   const range = revenueRangeOf(f);
-  rows = revenueFirst(rows, f);
-  let matchN = 0;
-  let possibleN = 0;
-  if (range)
-    for (const r of rows) {
-      const fit = revenueFitOf(f, r.i.c);
-      if (fit === "match") matchN++;
-      else if (fit === "possible") possibleN++;
-    }
   const limit = clampLimit(a.limit, 10, 25);
   const offset = Math.max(0, Math.floor(Number(a.offset) || 0));
-  const page = rows.slice(offset, offset + limit);
+  // The rows that match, the page of them asked for and the counts said below (lib/mcp/searchList.ts), in steps.
+  const list: ListAsk = { f, tab, q, me, place, hiringNow: !!a.hiring_now, friendly: !!a.fractional_friendly, repeat: !!a.repeat_hirer, following: !!a.following, unlocked: !!a.unlocked, hired, notYet, sort, hire, offset, limit };
+  const all = rowsFor("companies", mv.infos);
+  const { total, page, matchN, possibleN, revenueBlank } = connFast() ? await runSliced(searchSteps(all, list), "mcp.search") : searchWhole(all, list);
   // How many matched only once something narrows the list: with nothing asked it would be every company on Merlin,
   // which a member never learns (owner decision 2026-12-13, lib/countRules.ts scopedCount).
   const narrowed = tab !== "all" || !!q.trim() || !!place || activeCount(f) > 0 || !!a.fractional_friendly || !!hired || !!notYet;
   return {
     ...(read ? { understood: read.understood, ...(read.notUsed.length ? { not_used: read.notUsed } : {}) } : {}),
-    ...(narrowed ? { total: rows.length } : {}),
+    ...(narrowed ? { total } : {}),
     ...(range ? { revenue_summary: revenueLine(f, matchN, possibleN, true), revenue_matches: matchN, revenue_possible: possibleN } : {}),
     // Companies with no revenue on file are left out of a revenue filter: how many, so it is never silent.
-    ...(f.revenue.length && !place && filtered.facets.revenueBlank ? { no_revenue_on_file: filtered.facets.revenueBlank } : {}),
+    ...(revenueBlank ? { no_revenue_on_file: revenueBlank } : {}),
     showing: page.length,
-    ...(offset + page.length < rows.length ? { next_offset: offset + page.length } : {}),
+    ...(offset + page.length < total ? { next_offset: offset + page.length } : {}),
     companies: page.map((r) => {
       const e = hire ? hireOfRow(r, hire.fns, hire.within) : null;
       const led = notYet ? fullTimeLead(r.i, notYet) : null;
@@ -820,7 +797,7 @@ export async function searchCompanies(ctx: Ctx, a: SearchArgs): Promise<ToolOut>
       const why = fit === "possible" ? possibleWhy(f, r.i.c) : null;
       return { ...companySummary(r.i, mv), ...(fit ? { revenue_fit: fit } : {}), ...(why ? { revenue_note: why } : {}), ...(e ? { recent_hire: recentHireOut(r.i, e) } : {}), ...(notYet ? { no_function_yet_note: note } : {}) };
     }),
-    ...(rows.length === 0
+    ...(total === 0
       ? {
           note: q
             ? "Nothing matched. Search reads company names, functions and industries, and the facts you can see. Names, roles and rates stay locked until unlocked, so search can't read them."
@@ -887,7 +864,15 @@ export interface RoleArgs {
   limit?: number;
 }
 
-export function openRoles(mv: MemberView, a: RoleArgs) {
+interface OpenRoles {
+  roles: { i: CoInfo; e: EngagementRec; at: string }[];
+  network: OpenRoles["roles"];
+  criteria: ReturnType<typeof cleanCriteria>["criteria"];
+  days: number | null;
+}
+/** The open roles that match, newest first. In steps: every seat on Merlin is read for it. */
+export const openRoles = (mv: MemberView, a: RoleArgs): Promise<OpenRoles> => inSteps(roleSteps(mv, a), "mcp.roles");
+function* roleSteps(mv: MemberView, a: RoleArgs): Steps<OpenRoles> {
   const fn = a.function ? listValue("function", FUNCTIONS, a.function) : undefined;
   const { criteria, problems } = cleanCriteria({ function: fn, industry: a.industry, employees: a.employees, revenue: a.revenue, hq: a.hq, fractional_friendly: a.fractional_friendly });
   if (problems.length) throw new ToolProblem(problems.join(". "));
@@ -900,7 +885,9 @@ export function openRoles(mv: MemberView, a: RoleArgs) {
   // One per company and role (the same role listed twice is one), and never a full-time job: this tool has no Full-time
   // filter, so every list it gives is fractional work (lib/matchRules.ts).
   const seen = new Set<string>();
-  for (const i of mv.infos)
+  let n = 0;
+  for (const i of mv.infos) {
+    if ((++n & STEP_EVERY) === 0) yield;
     for (const e of i.engs) {
       if (!isOpenRole(e)) continue;
       if (isFullTimeRole({ type: shown(e.cells.type), title: shown(e.cells.role) })) continue;
@@ -916,6 +903,7 @@ export function openRoles(mv: MemberView, a: RoleArgs) {
       seen.add(key);
       (demand ? out : network).push({ i, e, at });
     }
+  }
   out.sort((x, y) => y.at.localeCompare(x.at));
   network.sort((x, y) => y.at.localeCompare(x.at));
   return { roles: out, network, criteria, days };
@@ -964,7 +952,7 @@ export function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
 
 export async function listOpenRoles(ctx: Ctx, a: RoleArgs): Promise<ToolOut> {
   const mv = await memberView(ctx.member);
-  const { roles, network, days, criteria } = openRoles(mv, a);
+  const { roles, network, days, criteria } = await openRoles(mv, a);
   const limit = clampLimit(a.limit, 15, 40);
   const fn = a.function ? listValue("function", FUNCTIONS, a.function) : null;
   // How many only once something narrows the list: with nothing asked it is every open role on Merlin (owner decision 2026-12-13).
@@ -1506,15 +1494,20 @@ export interface AlertArgs {
 export async function alerts(ctx: Ctx, a: AlertArgs): Promise<ToolOut> {
   const mv = await memberView(ctx.member);
   const mine = (await connectorState()).alerts[ctx.member.id] ?? [];
-  const counts = (x: SavedSearch) => {
-    const all = openRoles(mv, { function: x.function, industry: x.industry, employees: x.employees, revenue: x.revenue, hq: x.hq, fractional_friendly: x.fractionalFriendly });
+  function* countSteps(x: SavedSearch): Steps<{ all: OpenRoles; week: number }> {
+    const all = yield* roleSteps(mv, { function: x.function, industry: x.industry, employees: x.employees, revenue: x.revenue, hq: x.hq, fractional_friendly: x.fractionalFriendly });
     // A view saved in the app can also name several functions or countries.
     if (x.functions?.length || x.country?.length) all.roles = all.roles.filter(({ i, e }) => alertMatches(x, roleFacts(i, e)));
     const week = all.roles.filter((r) => r.at >= new Date(Date.now() - 7 * 86_400_000).toISOString()).length;
     return { all, week };
-  };
-  const show = (x: SavedSearch) => {
-    const { all, week } = counts(x);
+  }
+  function* showSteps(xs: readonly SavedSearch[]): Steps<ToolOut[]> {
+    const out: ToolOut[] = [];
+    for (const x of xs) out.push(shownAs(x, yield* countSteps(x)));
+    return out;
+  }
+  const show = async (...xs: SavedSearch[]) => inSteps(showSteps(xs), "mcp.roles");
+  const shownAs = (x: SavedSearch, { all, week }: { all: OpenRoles; week: number }): ToolOut => {
     // The list fields are not criteria: they show on their own, and only on a list that has them (older searches read as before).
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { id, name, createdAt, place, email, kind, cols, starter, openedAt: _opened, alert, ...criteria } = x;
@@ -1537,7 +1530,7 @@ export async function alerts(ctx: Ctx, a: AlertArgs): Promise<ToolOut> {
     // Investors you work with alert on their own: a company one of them buys is a move the same day (signal investor-new-company).
     const firms = mv.view.me?.investors?.length ?? 0;
     return {
-      saved_searches: mine.map(show),
+      saved_searches: await show(...mine),
       delivery: emailNote(mv),
       ...(firms ? { investor_alerts: { investors: firms, signals: ["investor-new-company", "investor-add-on"], note: "A company an investor the member works with buys shows as a High move the same day, in todays_moves and the morning email." } } : {}),
     };
@@ -1578,7 +1571,7 @@ export async function alerts(ctx: Ctx, a: AlertArgs): Promise<ToolOut> {
       throw e;
     });
     if (!after) throw new ToolProblem("No saved search with that id. Use alerts with action list to see them.");
-    return { message: after.said || `Updated "${after.view.name}".`, saved_search: show(after.view) };
+    return { message: after.said || `Updated "${after.view.name}".`, saved_search: (await show(after.view))[0] };
   }
   if (a.action !== "save") throw new ToolProblem('action is "save", "list", "update" or "delete".');
   const { criteria, problems } = cleanCriteria(a);
@@ -1586,7 +1579,7 @@ export async function alerts(ctx: Ctx, a: AlertArgs): Promise<ToolOut> {
   if (!Object.keys(criteria).length) throw new ToolProblem("Say what to look for: a function, an industry, a size, a revenue band or a place.");
   // One list with the app's saved views: a search the member has already is not saved twice (lib/hunt.ts sameView).
   const dup = sameView(mine, { place: null, criteria });
-  if (dup) return { message: `You saved this search already, as "${dup.name}".`, saved_search: show(dup), delivery: emailNote(mv) };
+  if (dup) return { message: `You saved this search already, as "${dup.name}".`, saved_search: (await show(dup))[0], delivery: emailNote(mv) };
   if (mine.length >= ALERT_MAX) throw new ToolProblem(`You have ${ALERT_MAX} saved searches, which is the most. Delete one first.`);
   // Free keeps one saved view (lib/billing). Pro watches as many as they want.
   if (await savedViewsFull(ctx.member.id, mine.length))
@@ -1609,10 +1602,10 @@ export async function alerts(ctx: Ctx, a: AlertArgs): Promise<ToolOut> {
   await updateConnector((c) => {
     c.alerts[ctx.member.id] = [...(c.alerts[ctx.member.id] ?? []), saved].slice(-ALERT_MAX);
   });
-  const { all } = counts(saved);
+  const { all } = await inSteps(countSteps(saved), "mcp.roles");
   return {
     message: `Saved "${saved.name}".`,
-    saved_search: show(saved),
+    saved_search: (await show(saved))[0],
     open_now: all.roles.slice(0, 5).map(({ i, e }) => roleOut(i, e, mv)),
     delivery: emailNote(mv),
   };
