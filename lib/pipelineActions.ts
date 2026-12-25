@@ -29,7 +29,7 @@ import { withCommas } from "./withCommas";
 import { NOT_TAKING } from "./messages";
 import { pushInbox } from "./inbox";
 import { gated, type PlanRecord } from "./plan";
-import { firstReplyOn } from "./firstReplyWords";
+import { callName, firstReplyOn } from "./firstReplyWords";
 import { planTrial } from "./firstReplyServer";
 import { otherWrote } from "./paths/wrote";
 
@@ -653,7 +653,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (a.mark) {
           // The member's own "Mark as sent": kept a few minutes for Undo, and said as what happened to the deal.
           kept(e);
-          return created || stageWas !== e.stage ? "Moved to Sent." : e.stage === "sent" ? (firstReplyOn() ? `Your note${to.name ? ` to ${T.firstName(to.name)}` : ""} is saved as sent.` : "Logged at Sent.") : `Logged. It stays at ${P.STAGE_WORDS[e.stage]}.`;
+          return created || stageWas !== e.stage ? "Moved to Sent." : e.stage === "sent" ? (firstReplyOn() ? `Your note${to.name ? ` to ${callName(to.name)}` : ""} is saved as sent.` : "Logged at Sent.") : `Logged. It stays at ${P.STAGE_WORDS[e.stage]}.`;
         }
         return created ? `In your pipeline. Merlin moves it when they reply, and nudges you to follow up in ${a.week === true ? "a week" : "3 business days"}.` : "Logged in your pipeline.";
       }

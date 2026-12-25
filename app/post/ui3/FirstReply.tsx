@@ -233,6 +233,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
     once(async () => {
       setSwap(false);
       setNote(null);
+      holdPlan(null);
       await tapDay({ t: "notNow", id: co.id }, async () => {
         const r = await ui.act({ type: "move", id: co.id, op: "snooze" }, { quiet: true, silentError: true });
         toast(r.ok ? `${co.name ?? "This company"} is set aside for ${SNOOZE_DAYS} days.` : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { keep: { do: { type: "move", id: co.id, op: "undo" } } } : undefined);
