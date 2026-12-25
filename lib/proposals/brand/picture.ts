@@ -87,7 +87,7 @@ function between(x: string, a: string, b: string): boolean {
   const t = q.reduce((n, v, i) => n + (p[i] - v) * d[i], 0) / len;
   return t > 0.04 && t < 0.96 && Math.hypot(...q.map((v, i) => p[i] - (v + d[i] * t))) < 14;
 }
-/** The colors of a logo that touch its other colors all round and hardly ever the open ground: they read even when the ground has their color. */
+/** The colors of a logo that touch its other colors all round and hardly ever the open ground, and a white that only goes with the others: they read even when the ground has their color. */
 function innerOf(p: Pixels, on: Uint8Array, colors: [string, number][]): string[] {
   const list = colors.filter(([, s]) => s >= 0.02).slice(0, 6).map(([c]) => ({ c, v: rgbOf(c) }));
   if (list.length < 2) return [];
@@ -103,20 +103,52 @@ function innerOf(p: Pixels, on: Uint8Array, colors: [string, number][]): string[
     }
     return best;
   };
-  // Looked at two pixels away, past the soft edge.
   const out = list.map(() => ({ open: 0, held: 0 }));
   for (let y = 0; y < p.h; y += step)
     for (let x = 0; x < p.w; x += step) {
       const me = label(x, y);
       if (me < 0) continue;
-      for (const [dx, dy] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) {
+      for (const [dx, dy] of LOOKS) {
         const it = label(x + dx, y + dy);
         if (it < 0) out[me].open++;
         else if (it !== me) out[me].held++;
       }
     }
-  return list.filter((_, k) => out[k].held > 12 && out[k].held >= 9 * out[k].open).map(({ c }) => c);
+  /**
+   * White that goes with the other colors: the line round golden letters, the inside of a mark. It is there for a picture behind
+   * the logo and costs nothing on white. White letters stand alone, with open ground all round them.
+   */
+  const along = (white: number): boolean => {
+    const [gw, gh] = [Math.ceil(p.w / step), Math.ceil(p.h / step)];
+    const left = new Uint8Array(gw * gh);
+    for (let i = 0; i < left.length; i++) left[i] = label((i % gw) * step, Math.floor(i / gw) * step) === white ? 1 : 0;
+    let [all, beside] = [0, 0];
+    const stack: number[] = [];
+    for (let i = 0; i < left.length; i++) {
+      if (!left[i]) continue;
+      let [n, open, held] = [0, 0, 0];
+      stack.push(i);
+      left[i] = 0;
+      while (stack.length) {
+        const k = stack.pop()!;
+        const [gx, gy] = [k % gw, Math.floor(k / gw)];
+        n++;
+        for (const [dx, dy] of LOOKS) {
+          const it = label(gx * step + dx, gy * step + dy);
+          if (it < 0) open++;
+          else if (it !== white) held++;
+        }
+        for (const [q, there] of [[k - 1, gx > 0], [k + 1, gx < gw - 1], [k - gw, gy > 0], [k + gw, gy < gh - 1]] as const) if (there && left[q]) (left[q] = 0), stack.push(q);
+      }
+      all += n;
+      if (held >= 0.4 * (held + open)) beside += n;
+    }
+    return all > 0 && beside >= 0.9 * all;
+  };
+  return list.filter(({ c }, k) => out[k].held > 12 && (out[k].held >= 9 * out[k].open || (lum(c) > 0.75 && along(k)))).map(({ c }) => c);
 }
+/** Past the soft edge, on each side. */
+const LOOKS = [[3, 0], [-3, 0], [0, 3], [0, -3]] as const;
 /** The colors a page is painted in, biggest first, with the part each covers: only one exact shade over and over counts, so a photo adds none. */
 export function flatsOf(p: Pixels, least = 0.003): [string, number][] {
   const n = new Map<number, number>();

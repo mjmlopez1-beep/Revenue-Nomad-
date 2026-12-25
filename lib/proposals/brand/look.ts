@@ -157,10 +157,10 @@ export function shows(l: Pick<BrandLogo, "colors" | "box" | "inner" | "onLight" 
 }
 /** On this ground, does the whole logo show? A sliver (a highlight, an edge) may be lost. */
 export const SHOWS_AT = 0.95;
-/** The part of a logo that is white: gone on a white header. */
-const whitePart = (l: Pick<BrandLogo, "colors" | "box">): number => {
+/** The part of a logo that is white on its own: letters, gone on a white header. A white line round other letters is not. */
+const whitePart = (l: Pick<BrandLogo, "colors" | "box" | "inner">): number => {
   const all = (l.colors ?? []).reduce((n, [, s]) => n + s, 0) || 1;
-  return l.box ? 0 : (l.colors ?? []).reduce((n, [c, s]) => n + (con(c, WHITE) < 1.35 ? s : 0), 0) / all;
+  return l.box ? 0 : (l.colors ?? []).reduce((n, [c, s]) => n + (con(c, WHITE) < 1.35 && !l.inner?.includes(c) ? s : 0), 0) / all;
 };
 /** The size a logo is drawn at: every logo takes about the same room, whatever its shape. */
 export function logoSize(w: number, h: number): { w: number; h: number } {

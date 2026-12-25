@@ -165,6 +165,7 @@ part("2. What a member picks");
     ["dim green letters on a nearly black cover go on the white strip", where(stands([["#316b3b", 0.86], ["#f8ab25", 0.14]], "#231f20")), "#231f20 strip"],
     ["bright ones stay on it", where(stands([["#7cc98a", 0.86], ["#f8ab25", 0.14]], "#231f20")), "#231f20 cover"],
     ["a badge with white cut into it keeps the company's navy, on the strip", where(stands([["#0958a3", 0.42], ["#ffffff", 0.29], ["#f06224", 0.29]], "#002d55", ["#0a131c"], ["#ffffff"])), "#002d55 strip"],
+    ["teal letters and golden digits with a white line round them keep the company's teal, on the strip", where(stands([["#14606a", 0.26], ["#ffffff", 0.23], ["#d2ac3c", 0.3], ["#b6d795", 0.07], ["#5fa548", 0.06]], "#125f69", ["#0a1f3d"], ["#ffffff", "#d2ac3c"])), "#125f69 strip"],
     ["white letters beside a red mark, on a red cover: the site's black takes the cover, for white would lose them", where(stands([["#ffffff", 0.82], ["#bb0026", 0.18]], "#bb0026", ["#122124"])), "#122124 cover"],
   ];
   check(`where a logo stands: ${GROUNDS.map((g) => g[0]).join("; ")}`, GROUNDS.every(([, got, want]) => got === want), GROUNDS);
@@ -279,6 +280,14 @@ part("5. Traps real sites set");
   await t("  and still counts against somebody else's", carrier("insurance-carrier-logo.svg", "A carrier we work with"), (r) => !r.logo && !r.logos.length);
   const p = (name: string | null) => ({ name }) as Parameters<typeof sameCompany>[2];
   check("another address of the same company is the same company, and one that ended is not", sameCompany("getlarkfield.example", "larkfield.example", null) && sameCompany("larkfield-energy.example", "larkfield.example", null) && !sameCompany("harborline.example", "birchwell.example", p("Birchwell Software")) && !sameCompany("harborline.example", "birchwell.example", p("Harborline is now Birchwell")) && sameCompany("harborline.example", "hbl.example", p("Harborline Data")));
+  // Golden digits with a white line round them, for a picture behind: on white the line is not missed. White letters are.
+  const PETROL = "#125e66";
+  const medal = '<circle cx="20" cy="20" r="19" fill="#ffffff"/><circle cx="20" cy="20" r="15" fill="#d5b341"/><circle cx="20" cy="20" r="7" fill="#ffffff"/>';
+  const jubilee = site("coppervale.example", "Coppervale Health", { "/": html(page({ title: "Coppervale Health", logo: home('<img src="/logo.svg" alt="Coppervale Health">') })), "/site.css": css(sheet({ btn: PETROL })), "/logo.svg": svg(logo(medal, "coppervale", PETROL)) });
+  const years = await reading(jubilee);
+  const on = pageBrand(years);
+  const red = await drawAny(Buffer.from(logo(MARKS.leaf("#bb0026", "#ffffff"), "pinecrest", "#ffffff")), "image/svg+xml");
+  check("a white line round golden digits only goes with them: the cover keeps the company's color and the logo stands on white; white letters still count", !!years.logo?.inner?.includes(WHITE) && near(on.theme.cover, PETROL) && on.strip && !!red && !red.inner?.includes(WHITE), { inner: years.logo?.inner, colors: years.logo?.colors, cover: on.theme.cover, strip: on.strip, red: red?.inner });
 }
 
 /* ===================================================================================== */
