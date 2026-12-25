@@ -19,7 +19,7 @@ type Idx = ReturnType<typeof T.memberIndex>;
  * a company based in California also keeps its public names hidden here, so nothing that was hidden starts to show.
  */
 export function publicNameOk(g: Graph, s: State, companyId: string): boolean {
-  const geo = T.geoOf(g.companies.get(companyId), s);
+  const geo = T.namesGeo(g.companies.get(companyId), s);
   return geo.country === "United States" && geo.region !== "California";
 }
 

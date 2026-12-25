@@ -131,7 +131,7 @@ export function companyOrder(seed: Seed, s: State, g: G): CNode[] {
   for (const list of Object.values(s.follows)) for (const id of list) bump(id);
   const rows: { c: CNode; open: number; fit: number; views: number }[] = [];
   for (const c of g.companies.values()) {
-    if (T.geoOf(c, s).country !== US) continue;
+    if (T.namesGeo(c, s).country !== US) continue;
     if (!ownDomain(T.live(c, s, "website"))) continue;
     if (T.isFirmNode(c, s)) continue;
     const facts = icps.length ? T.fitFactsOf(c, s) : null;
@@ -160,7 +160,7 @@ function hiredFunctions(s: State, g: G, companyId: string): string[] {
 export function decisionMakersAt(s: State, g: G, c: CNode, here: PNode[], job: StarterState, priv: Set<string>): Target[] {
   const domain = ownDomain(T.live(c, s, "website"));
   if (!domain) return [];
-  const geo = T.geoOf(c, s);
+  const geo = T.namesGeo(c, s);
   const eligible: (Target & { title: string | null })[] = [];
   // People at this company asked for in an earlier run count toward its PER_COMPANY.
   const tried = new Set<string>();
@@ -247,7 +247,7 @@ export async function frTargets(o: { skip?: Iterable<string>; limit?: number } =
       if (!e || !v?.pub || v.status !== "live") continue;
       const name = v.value.trim();
       if (!name || name.split(/\s+/).length < 2 || T.keepsOut(priv, name)) continue;
-      const geo = T.geoOf(g.companies.get(e.companyId), s);
+      const geo = T.namesGeo(g.companies.get(e.companyId), s);
       if (neverWhy({ companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, e.companyId, name) })) continue;
       const now = seatRank(e, s);
       if (!pick || now > pick.now) pick = { seatId, companyId: e.companyId, name, now };
@@ -396,7 +396,7 @@ async function holdersWithoutSite(o: { sites?: boolean; note?: (why: CantWhy) =>
         cant = "out of view";
         continue;
       }
-      const geo = T.geoOf(g.companies.get(e.companyId), s);
+      const geo = T.namesGeo(g.companies.get(e.companyId), s);
       const why = neverWhy({ companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, e.companyId, name) });
       if (why) {
         cant = whyWords(why);
@@ -423,7 +423,7 @@ async function holdersWithoutSite(o: { sites?: boolean; note?: (why: CantWhy) =>
       for (const p of byCompany.get(companyId) ?? []) {
         const nv = T.valueOf(p, s, "name");
         if (!p.own && nv?.status === "live" && nameKey(nv.value) === nameKey(name)) {
-          const geo = T.geoOf(g.companies.get(companyId), s);
+          const geo = T.namesGeo(g.companies.get(companyId), s);
           const why = neverWhy({ ...placeOf(p, s), companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, companyId, name) });
           if (why) never = whyWords(why);
         }

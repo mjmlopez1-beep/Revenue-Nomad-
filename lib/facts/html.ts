@@ -34,7 +34,7 @@ export interface ReadPage {
 }
 
 /** Lines kept of one page, and the longest line read (a wall of text has no fact a sentence does not). */
-const LINES_KEPT = 12_000;
+const LINES_KEPT = 8_000;
 const LINE_CHARS = 6_000;
 /** Levels tracked: a page nested deeper keeps the zone it had there. */
 const DEPTH = 400;

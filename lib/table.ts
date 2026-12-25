@@ -4906,7 +4906,7 @@ function connectOk(s: State, g: Graph, idx: MemberIndex, me: Member, seats: EngN
     // Never across a block, either way, whether they have signed in or not: no Connect, and nothing that says why.
     const known = holder ?? shieldOf(s, e);
     if (known && ((s.blocks?.[me.id] ?? []).includes(known.id) || (s.blocks?.[known.id] ?? []).includes(me.id))) return false;
-    const geo = geoOf(g.companies.get(e.companyId), s);
+    const geo = namesGeo(g.companies.get(e.companyId), s);
     if (caCompany && inCalifornia(geo.region)) return false;
     if (geo.country && geo.country !== "United States") return false;
     if (geo.country === "United States") us = true;
@@ -15712,7 +15712,7 @@ export const tableInternals = {
   // Active demand (lib/oppKind.ts): only a direct client or a confirmed engagement through an intermediary counts as hiring now.
   demandRole, hiringRole, oppOf,
   // A role's country and region (lib/geo.ts), and the firms kept for review, as digestList reads them.
-  geoOf, firmsInReview,
+  geoOf, namesGeo, firmsInReview,
   // Plans (lib/billing): the value moment that extends a trial, the saved views Free alerts on, Free's limits, the member's opaque billing ref.
   valueMoment, alertViewsOf, freeNow, closeNow, freeCompaniesLeft, closeUseOf, keepOf, billingRef, balance, grantPlanCredits,
   // The founding offer (lib/billing/founding.ts): a member stamped from /founding gets the founding trial when one is due.
@@ -19565,7 +19565,7 @@ function starterChecks(seed: Seed, s: State, g: Graph) {
     if (!p || s.values[fkey(id, "email")]?.by !== STARTER_BY) continue;
     const name = valueOf(p, s, "name")?.value ?? "";
     if (!name || keepsOut(priv, name)) continue;
-    const geo = geoOf(g.companies.get(p.companyId), s);
+    const geo = namesGeo(g.companies.get(p.companyId), s);
     const ca = p.seedFields.california;
     const never = neverWhy({
       location: live(p, s, "location") ?? p.seedFields.location ?? p.seedFields.person_location ?? null,
@@ -19581,7 +19581,7 @@ function starterChecks(seed: Seed, s: State, g: Graph) {
 function starterPersonShows(s: State, g: Graph, companyId: string, id: string, priv: Set<string>): boolean {
   const name = s.values[fkey(id, "name")];
   if (!name || name.status !== "live" || keepsOut(priv, name.value)) return false;
-  const geo = geoOf(g.companies.get(companyId), s);
+  const geo = namesGeo(g.companies.get(companyId), s);
   return !neverWhy({ companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: leaderOff(s, companyId, name.value) });
 }
 /** An email from Merlin's starter set may show on this record (starterChecks). */

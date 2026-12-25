@@ -175,6 +175,8 @@ const TIED: RegExp[] = [
   new RegExp(String.raw`\b(?:you|the\s+(?:successful\s+|ideal\s+|right\s+)?candidate)(?:\s+(?:will|can|would|should|may)|['’](?:ll|d|re))?\s+(?:(?:be|expect|to|also|initially|typically|usually|generally|probably|likely|get|commit(?:\s+to)?|start(?:\s+(?:with|at))?)\s+){0,4}(?:work|working|paid|earn|make|receive|commit(?:ting)?(?:\s+to)?|spend|expect|start(?:\s+(?:with|at))?|available|put\s+in)\s*${SMALL}$`, "iu"),
   // "We pay", "We offer a retainer of", "We expect about", "We need a CFO for" is below.
   new RegExp(String.raw`(?:^|[,;.]\s*|\band\s+)we(?:\s+(?:will|can|would|are|have)|['’](?:ll|re|ve))?\s+(?:pay|paying|offer|offering|expect|expecting|estimate|anticipate|need|budgeted|envision|foresee|see\s+this\s+as)\s*${SMALL}$`, "iu"),
+  // "Join our team for", "Our team expects".
+  new RegExp(String.raw`(?:\bjoin\s+(?:us|our\s+team)|\bour\s+team\s+(?:expects|needs(?:\s+you)?|asks))\s*${SMALL}$`, "iu"),
   // "Expect 8 hours", "Plan on", "Approximately".
   new RegExp(String.raw`^(?:please\s+)?(?:expect(?:\s+to\s+(?:work|earn|spend))?|plan\s+(?:on|for)|requires?|requiring|must\s+be\s+available|available|ability\s+to\s+(?:work|commit(?:\s+to)?)|able\s+to\s+(?:work|commit(?:\s+to)?))\s*${SMALL}$`, "iu"),
   // "This role pays", "The engagement will start at".

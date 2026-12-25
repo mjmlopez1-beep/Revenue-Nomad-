@@ -256,7 +256,7 @@ export function claimPlan(seed: Seed, s: State, nowMs: number): { list: ClaimCan
     // Their place: every seat's company, and any record by their name there. California, abroad or opted out keeps them out.
     let never: ReturnType<typeof neverWhy> = null;
     for (const x of named) {
-      const geo = T.geoOf(g.companies.get(x.companyId), s);
+      const geo = T.namesGeo(g.companies.get(x.companyId), s);
       const opted = T.leaderOff(s, x.companyId, x.name);
       const places: { location: string | null; california: boolean | null }[] = [{ location: null, california: null }];
       for (const c of byCompany.get(x.companyId) ?? []) {

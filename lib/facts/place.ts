@@ -557,6 +557,8 @@ export function allOne(ps: readonly Place[]): Place | null {
 
 /** Who made the website, or runs it: their address may stand right under. */
 const MADE_BY = /\b(?:web\s?site|site|web|page|theme|template)?\s*(?:design(?:ed)?|develop(?:ed|ment)|buil[dt]|made|created|crafted|maintained|managed|hosted|powered)(?:\s+(?:and|&)\s+(?:develop(?:ed|ment)|buil[dt]|maintained|hosted|design(?:ed)?|managed))?\s+(?:with\s+\S{1,12}\s+)?by\b|\b(?:web\s?site|site|web\s?design)\s*(?:by|:)\s|\bregistered\s+agent\b/i;
+/** (Most lines have none of these words, and are done at once.) */
+const madeBy = (t: string) => /\bby\b|\bagent\b|\b(?:site|website|design)\b/i.test(t) && MADE_BY.test(t);
 /** The addresses in a run of lines: a line that holds one, or up to four short ones in a row that make one. */
 function addressesIn(lines: readonly Line[]): { place: Place; mail: boolean; main: boolean }[] {
   const out: { place: Place; mail: boolean; main: boolean }[] = [];
@@ -564,11 +566,11 @@ function addressesIn(lines: readonly Line[]): { place: Place; mail: boolean; mai
   let credit = -1;
   for (let i = 0; i < lines.length && out.length < PLACES_READ; i++) {
     // "Website by Birchwell Studio, 4 Mill St, Reno": the address there is theirs.
-    if (lines[i].text.length < 200 && MADE_BY.test(lines[i].text)) credit = i;
+    if (lines[i].text.length < 200 && madeBy(lines[i].text)) credit = i;
     if (lines[i].text.length > 260 || i <= used || (credit >= 0 && i - credit < 4)) continue;
     for (let n = 1; n <= 5 && i + n <= lines.length; n++) {
       const part = lines.slice(i, i + n);
-      if (part.some((l, k) => l.text.length > 260 || (k > 0 && MADE_BY.test(l.text)))) break;
+      if (part.some((l, k) => l.text.length > 260 || (k > 0 && madeBy(l.text)))) break;
       const text = part.map((l) => l.text).join(", ");
       if (text.length > 400) break;
       const a = addressIn(text);

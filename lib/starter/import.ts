@@ -142,7 +142,7 @@ export function importResults(data: Record<string, unknown>, nowIso?: string): P
         skip("company not on file");
         continue;
       }
-      const geo = T.geoOf(c, s);
+      const geo = T.namesGeo(c, s);
       if (geo.country !== US) {
         skip("company not in the United States");
         continue;
@@ -267,7 +267,7 @@ export function importResults(data: Record<string, unknown>, nowIso?: string): P
         const e = g.engagements.get(seatId);
         const v = T.valueOf(e, s, "operator");
         if (!e || !v?.pub || v.status !== "live" || nameKey(v.value) !== nameKey(name)) continue;
-        const geo = T.geoOf(g.companies.get(e.companyId), s);
+        const geo = T.namesGeo(g.companies.get(e.companyId), s);
         const never = neverWhy({ companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, e.companyId, v.value) });
         if (never) {
           why ??= neverWords[never];
@@ -283,7 +283,7 @@ export function importResults(data: Record<string, unknown>, nowIso?: string): P
         for (const p of atCompany.get(companyId2) ?? []) {
           const nv = T.valueOf(p, s, "name");
           if (p.own || nv?.status !== "live" || nameKey(nv.value) !== nameKey(name)) continue;
-          const geo = T.geoOf(g.companies.get(companyId2), s);
+          const geo = T.namesGeo(g.companies.get(companyId2), s);
           const ca = p.seedFields.california;
           const never = neverWhy({
             location: T.live(p, s, "location") ?? p.seedFields.location ?? p.seedFields.person_location ?? null,
@@ -369,7 +369,7 @@ export function importResults(data: Record<string, unknown>, nowIso?: string): P
         if (!e || !v?.pub || v.status !== "live") continue;
         if (nameKey(v.value) !== nameKey(name)) continue;
         nameSeen = true;
-        const geo = T.geoOf(g.companies.get(e.companyId), s);
+        const geo = T.namesGeo(g.companies.get(e.companyId), s);
         const never = neverWhy({ companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, e.companyId, v.value) });
         if (never) {
           why ??= neverWords[never];
