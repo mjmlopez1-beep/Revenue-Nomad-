@@ -39,7 +39,8 @@ import { editByRules } from "./rules";
 import { deskLineOf, deskViewOf, type DeskView } from "../../close/desk";
 import { disclosureText } from "../../close/types";
 import { READY, SELLS_LINE } from "./ready";
-import { PART_MOST, filled, pageText, priceWords, rowsFor, slimLibrary } from "./tpl";
+import { offerWords, shareWords } from "./priceSay";
+import { PART_MOST, filled, pageText, rowsFor, slimLibrary } from "./tpl";
 import { BLOCK_KINDS, BLOCK_LAYOUTS, CODE_KINDS, KIND_TITLE, SELLS_NAME, STATE_SAY, type BlockKind, type BlockLayout, type BlockStyle, type Client3, type OutlineSection, type P3, type P3Block, type P3Library, type P3Proof, type P3State, type SavedBlock, type SavedTemplate, type TplSells } from "./types";
 
 export const P3_OFF = "That isn't switched on.";
@@ -1129,6 +1130,9 @@ function startFrom(x: P3, t: SavedTemplate, o: { client: string; contact: string
     return labels.add(norm(name)), { title: name, bare: true };
   };
   const rules = own1(t.blocks.flatMap((b) => (b.kind === "investment" && b.body ? b.body.split("\n") : [])).join("\n")).split("\n").map((l) => l.replace(/^(?:## |- )/, "")).filter(Boolean);
+  // A share has no row of its own on the page: it is said with the rules on paying.
+  const shared = [t.price, ...(t.packs ?? []).map((k) => k.price)].find((p) => p?.share);
+  if (shared && !rules.some((r) => r.includes(`${shared.share!.pct}%`))) rules.unshift(`Plus ${shareWords(shared)}.`);
   const paying = rules.length ? `## Paying\n${rules.map((r) => `- ${r}`).join("\n")}` : "";
   const add = (kind: BlockKind, title: string, heading: string, body: string, b: { layout?: BlockLayout; style?: BlockStyle; bare?: true } = {}) => {
     const s1 = sec(kind, title, body ? "Your words, from your template" : "Written new for this client");
@@ -1227,7 +1231,7 @@ export async function sell3(token: string | null): Promise<{ kinds: Sell3[]; sen
   const mine = (s.proposals ?? []).filter((p): p is P => p.memberId === me.id && !!p.p3?.tpl);
   const kinds: Sell3[] = libOf(s, me.id).templates.filter((t) => t.sells).map((t) => {
     const of = mine.filter((p) => p.p3.tpl!.id === t.id && (p.sends.length > 0 || !!p.p3.accepted));
-    return { id: t.id, sells: t.sells!, name: t.name, line: [t.role, priceWords(t.price)].filter(Boolean).join(", ") || SELLS_LINE[t.sells!], sent: of.length, won: of.filter((p) => !!p.p3.accepted).length };
+    return { id: t.id, sells: t.sells!, name: t.name, line: [t.role, offerWords(t)].filter(Boolean).join(", ") || SELLS_LINE[t.sells!], sent: of.length, won: of.filter((p) => !!p.p3.accepted).length };
   });
   const rest: Sell3[] = READY.filter((k) => !kinds.some((x) => x.sells === k.sells)).map((k) => ({ id: null, sells: k.sells, name: SELLS_NAME[k.sells], line: k.line, sent: 0, won: 0 }));
   return { kinds: [...kinds, ...rest], sent: kinds.reduce((a, k) => a + k.sent, 0), won: kinds.reduce((a, k) => a + k.won, 0), work: bank(seed, s, me.id, null, "").all.length > 0 };

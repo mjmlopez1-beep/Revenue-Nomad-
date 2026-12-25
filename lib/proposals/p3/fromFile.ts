@@ -20,6 +20,7 @@ import { EVIDENCE_LIMITS, EvidenceProblem } from "../../evidence/types";
 import { loadState, tableInternals as T } from "../../table";
 import { NotRead, readDoc } from "../reader/index";
 import { plainRole } from "../reader/names";
+import type { PriceChoice } from "../reader/price";
 import { templateOf, type TemplateRead } from "../reader/template";
 import { ProposalProblem, proposalInternals as PI } from "../store";
 import { p3TemplatesFor } from "./flag";
@@ -27,8 +28,9 @@ import { READY } from "./ready";
 import { secondLook } from "./secondLook";
 import type { AGREE_READ } from "./secondReads";
 import { P3_OFF, p3Internals } from "./server";
-import { TPL_CHARS_MOST, TPL_PENDING_DAYS, TPL_TEMPLATES_MOST, blocksOf, changed, cleanPrice, pendingParts, priceWords, slimLibrary, takenWords, type TplChanges } from "./tpl";
-import { SELLS_NAME, TPL_SELLS, type Client3, type P3Library, type PendingPart, type PendingTemplate, type PriceRead, type SavedTemplate, type TplFrom, type TplSells } from "./types";
+import { choiceWords, offerWords } from "./priceSay";
+import { TPL_CHARS_MOST, TPL_PACKS_MOST, TPL_PENDING_DAYS, TPL_TEMPLATES_MOST, blocksOf, changed, cleanPacks, cleanPrice, pendingParts, slimLibrary, takenWords, type TplChanges } from "./tpl";
+import { SELLS_NAME, TPL_SELLS, type Client3, type P3Library, type PendingPart, type PendingTemplate, type PriceRead, type SavedTemplate, type TplFrom, type TplPack, type TplSells } from "./types";
 
 const { who, rid, line, pageOf } = p3Internals;
 /** Files are read two at a time on the whole server, and a few may wait. */
@@ -51,6 +53,12 @@ async function oneAtATime<R>(work: () => Promise<R>): Promise<R> {
   }
 }
 
+/** One amount that could be their price. For the member's own screen only: `line` is the file's line it stands in, and is never kept. */
+export interface PriceTap {
+  say: string;
+  price: PriceRead;
+  line: string;
+}
 /** One row of the check screen. For the member's own screen only: `gone` still says the old client's words. */
 export interface CheckRow {
   title: string;
@@ -71,7 +79,12 @@ export interface TemplateCheck {
   sells: TplSells;
   role: string;
   price: PriceRead | null;
-  priceSay: string;
+  /** Two or three packages the client picks from, each with its own price. */
+  packs: TplPack[];
+  /** "Which one is your price?": asked when the file gives no price, or more than one that could be it. Nothing is saved before the answer. */
+  asksPrice: boolean;
+  /** The amounts to pick from. None: the file gave no price at all. */
+  prices: PriceTap[];
   /** Their own rules on paying, kept under the price. */
   rules: string;
   rows: CheckRow[];
@@ -137,14 +150,28 @@ async function gate(token: string | null) {
 }
 
 const roleOf = (name: string) => (name === "My proposal" ? "" : line(name, 60));
-function checkOf(p: PendingTemplate, t: TemplateRead | null, bank: boolean): TemplateCheck {
+/** What the file says it costs, as the check shows it: one price, packages, or the amounts to pick from. */
+function pricesIn(t: Pick<TemplateRead, "price" | "prices">): { price: PriceRead | null; packs: TplPack[]; taps: PriceTap[] } {
+  const all = t.prices.flatMap((x: PriceChoice) => {
+    const price = cleanPrice(x.price);
+    return price ? [{ ...x, price }] : [];
+  });
+  const named = all.length > 1 && all.every((x) => x.name);
+  // The page holds three packages. With more of them, the member says which one is their price.
+  if (named && all.length <= TPL_PACKS_MOST) return { price: all.find((x) => x.pick)?.price ?? null, packs: cleanPacks(all), taps: [] };
+  const price = all.length ? null : cleanPrice(t.price);
+  return { price, packs: [], taps: price ? [] : all.slice(0, 4).map((x) => ({ say: x.name ? `${line(x.name, 60)}, ${choiceWords(x.price)}` : choiceWords(x.price), price: x.price, line: x.line.replace(/ \| /g, ": ").slice(0, 200) })) };
+}
+function checkOf(p: PendingTemplate, t: TemplateRead | null, bank: boolean, taps: PriceTap[] = []): TemplateCheck {
   return {
     id: p.id,
     source: p.source,
     sells: p.sells,
     role: p.role ?? "",
     price: p.price,
-    priceSay: priceWords(p.price),
+    packs: p.packs ?? [],
+    asksPrice: !!p.unpriced,
+    prices: taps,
     rules: p.parts.filter((x) => x.kind === "investment").map((x) => x.body).filter(Boolean).join("\n"),
     rows: p.parts.map((x, i) => {
       const part = t?.parts[i];
@@ -186,7 +213,7 @@ export async function readTemplate3(token: string | null, fileName: unknown, byt
     }
   });
   const bank = evidenceOpen(s, me.id, nowMs);
-  const asks = (ask: string[]): TemplateCheck => ({ id: "", source: "file", sells: rules.sells, role: "", price: null, priceSay: "", rules: "", rows: [], taken: "", client: null, stories: [], bank, still: [], ask });
+  const asks = (ask: string[]): TemplateCheck => ({ id: "", source: "file", sells: rules.sells, role: "", price: null, packs: [], asksPrice: false, prices: [], rules: "", rows: [], taken: "", client: null, stories: [], bank, still: [], ask });
   if (rules.ask.length) return asks(rules.ask.slice(0, 4));
   // A closer reader goes over the lines, if the member said it may. It can take a while, so no other file waits for it.
   const look = await secondLook(token, { doc, own, client: answered }, rules, say, nowMs);
@@ -197,6 +224,7 @@ export async function readTemplate3(token: string | null, fileName: unknown, byt
   if (t.left.length) throw new ProposalProblem("Merlin couldn't take the client out of that file. Try the Word file, or pick another one.", 422);
   const salt = randomBytes(12).toString("base64url");
   const role = roleOf(t.name);
+  const { price, packs, taps } = pricesIn(t);
   const pending: PendingTemplate = {
     id: rid("pt"),
     at: new Date(nowMs).toISOString(),
@@ -204,14 +232,16 @@ export async function readTemplate3(token: string | null, fileName: unknown, byt
     name: SELLS_NAME[t.sells],
     ...(role ? { role } : {}),
     sells: t.sells,
-    price: cleanPrice(t.price),
+    price,
+    ...(packs.length ? { packs } : {}),
+    ...(price || packs.length ? {} : { unpriced: true as const }),
     parts: pendingParts(t),
     stories: t.stories.slice(0, TPL_STORIES_MOST).map((x) => ({ title: line(x.title, EVIDENCE_LIMITS.title), body: x.body.slice(0, EVIDENCE_LIMITS.answer), ...(x.quote ? { quote: x.quote.slice(0, EVIDENCE_LIMITS.quote) } : {}), ...(x.said ? { said: line(x.said, 160) } : {}), ...(x.client ? { client: line(x.client, 120) } : {}) })),
     ...(t.maker ? { firm: line(t.maker, 80) } : {}),
     salt,
     marks: marksOf(t.old, salt),
   };
-  const out = checkOf(pending, t, bank);
+  const out = checkOf(pending, t, bank, taps);
   await write(token, nowMs, (l) => void (l.pending = pending));
   return out;
 }
@@ -229,6 +259,7 @@ export async function startKind3(token: string | null, kind: unknown, nowMs = Da
 }
 
 const GONE = "That upload isn't here anymore. Upload it again.";
+const ASK_PRICE = "Say what you charge first, or leave it blank.";
 function changesOf(raw: unknown): TplChanges {
   const r = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
   const nums = (v: unknown) => (Array.isArray(v) ? v : []).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < 400).slice(0, 400);
@@ -245,6 +276,7 @@ function changesOf(raw: unknown): TplChanges {
     back,
     drop: (Array.isArray(r.drop) ? r.drop : []).map((x) => line(x, 120)).filter(Boolean).slice(0, 60),
     ...(r.price !== undefined ? { price: cleanPrice(r.price) } : {}),
+    ...(r.packs !== undefined ? { packs: cleanPacks(r.packs) } : {}),
   };
 }
 
@@ -265,16 +297,20 @@ export async function keepTemplate3(token: string | null, a: { id?: unknown; cha
   const kept = await write(token, nowMs, (l, now) => {
     const p = l.pending;
     if (!p || p.id !== a.id) throw new ProposalProblem(GONE, 409);
+    // A price nobody confirmed is never saved, and never left out without a word.
+    if (p.unpriced && c.price === undefined && !c.packs?.length) throw new ProposalProblem(ASK_PRICE, 409);
     if (l.templates.length >= TPL_TEMPLATES_MOST) throw new ProposalProblem(`You have ${TPL_TEMPLATES_MOST} templates, the most there is. Remove one first.`, 409);
     const mine = changed(p.parts, c, (name) => marked(name, p));
     if (!mine.length) throw new ProposalProblem("Keep at least one section.");
     const sells = c.sells ?? p.sells;
-    const price = c.price !== undefined ? c.price : p.price;
+    // One price in place of the packages: they are gone, unless they came with it.
+    const packs = c.packs ?? (c.price !== undefined ? [] : (p.packs ?? []));
+    const price = packs.length ? (packs.find((x) => x.pick)?.price ?? null) : c.price !== undefined ? c.price : p.price;
     const blocks = blocksOf(mine);
     const long = blocks.reduce((n, b) => n + (b.body?.length ?? 0), 0);
     if (long > TPL_CHARS_MOST * 1.5) throw new ProposalProblem("That's more than one template holds. Set a long section to New each time.");
     const firm = p.firm && !(c.drop ?? []).some((d) => key(d) === key(p.firm!)) ? p.firm : undefined;
-    const t: SavedTemplate = { id: rid("lt"), name: SELLS_NAME[sells], blocks, at: now, sells, ...(price ? { price } : {}), ...(p.role ? { role: p.role } : {}), source: p.source, ...(firm ? { firm } : {}) };
+    const t: SavedTemplate = { id: rid("lt"), name: SELLS_NAME[sells], blocks, at: now, sells, ...(price ? { price } : {}), ...(packs.length ? { packs } : {}), ...(p.role ? { role: p.role } : {}), source: p.source, ...(firm ? { firm } : {}) };
     l.templates.unshift(t);
     delete l.pending;
     return { t, stories: p.stories };
@@ -298,7 +334,7 @@ export async function keepTemplate3(token: string | null, a: { id?: unknown; cha
 async function shown(token: string | null, t: SavedTemplate, stories: number): Promise<KeptTemplate> {
   const { seed, s, me } = await who(token);
   const l = s.p3lib?.[me.id] ?? { blocks: [], templates: [] };
-  return { template: slimLibrary({ blocks: [], templates: [t] }, true).templates[0], page: pageOf(seed, s, me, t), priceSay: priceWords(t.price), stories, library: slimLibrary(l, true) };
+  return { template: slimLibrary({ blocks: [], templates: [t] }, true).templates[0], page: pageOf(seed, s, me, t), priceSay: offerWords(t), stories, library: slimLibrary(l, true) };
 }
 /** One they saved earlier, to look at. */
 export async function openTemplate3(token: string | null, id: unknown): Promise<KeptTemplate> {

@@ -116,6 +116,9 @@ export function partNamed(title: string): Part | null {
 const SIGNS = /(?:^|\| ?)(?:## )?(?:signature|signed|by|name|title|date|print(?:ed)? name|accepted by|agreed(?: and accepted)?(?: by| for)?)\s*:?\s*(?=_{2,}|\||$)|(?:^|\| ?)(?:signature|by|name|title|date)\s*:\s*(?=\S)|_{8,}|\bin witness whereof\b/gim;
 const LEGAL = /\b(shall|hereby|herein|thereof|hereunder|pursuant|indemnif\w+|governing law|notwithstanding|severab\w+|whereas|covenants?|liab(?:le|ility)|warrant(?:s|y|ies)|assigns?|terminat\w+|breach|arbitration|jurisdiction|confidential information)\b/gi;
 export const MONEY = /(?:US)?[$€£]\s?\d+(?:,\d{2,3})*(?:\.\d+)?\s?(?:k|m|mm|million|billion)?\b/gi;
+const SAID_NUMBER = "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)";
+/** Money in words with what it buys: "nine and a half thousand a month". */
+export const MONEY_SAID = new RegExp(`\\b(?:half a|a|${SAID_NUMBER})[\\s-]+(?:(?:${SAID_NUMBER}|half|quarter|a|and)[\\s-]+){0,5}(?:hundred|thousand|grand)(?:[\\s-]+(?:${SAID_NUMBER}|hundred|and))*(?=\\s+(?:a|per|each|every)\\s+(?:month|week|day|hour|quarter|year)\\b)`, "gi");
 /** Money with what it buys: a month, an hour, the whole job. */
 const FEE = /[$€£]\s?\d[\d,.]*\s?k?(?:\s*(?:\||USD))?\s*(?:per|a|an|\/|each)?\s*\/?\s*(?:mo\b|month|hour|hr\b|week|day\b|quarter|year|project)|\bhours for [$€£]\s?\d|\b(?:monthly fee|monthly retainer|per month|per hour|hourly rate|day rate|fixed (?:fee|price)|retainer of|total (?:fee|price|investment|cost)|(?:fee|price|retainer|investment) (?:is|of)|in total)\b/gi;
 const SAID = /\b(?:when we (?:spoke|talked|met)|you (?:said|told|mentioned|asked|shared|described)|our (?:calls?|conversations?|meetings?|visit)|we (?:talked|spoke|met)\b|from our call|first call|based on (?:our|my|a review)|i (?:spent|saw|read)|this is what (?:i|we|they)|what they show)\b/gi;
@@ -174,8 +177,9 @@ export function partOf(title: string, body: string, place: PartPlace = {}): Part
   /** How thick a sign lies in the text: hits for each 100 words, held to a most. */
   const per = (re: RegExp, most: number, weight: number) => Math.min(most, (count(re, body) / Math.max(40, n)) * 100 * weight);
   const lines = Math.max(1, body.split("\n").length);
-  const fees = count(FEE, body);
-  const money = count(MONEY, body);
+  const inWords = count(MONEY_SAID, body);
+  const fees = count(FEE, body) + inWords;
+  const money = count(MONEY, body) + inWords;
   s.price += Math.min(7, fees * 2.4) * (n < 260 ? 1 : 0.6) + (money >= 2 && n < 160 ? 2 : 0) - (money ? 0 : 6);
   s.heard += per(SAID, 5, 1.6) + per(TROUBLE, 4, 0.7);
   s.outcomes += per(TARGET, 5, 0.9) - (count(RESULT, body) >= 2 && count(QUOTED, body) ? 3 : 0);

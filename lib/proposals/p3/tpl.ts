@@ -11,12 +11,14 @@ import { CALLED, PART_MOST, sentences, type TemplateRead } from "../reader/templ
 import { escName } from "../reader/names";
 import type { Part } from "../reader/kinds";
 import type { PriceRead } from "../reader/price";
-import { months, priceWords } from "./priceSay";
-import { SELLS_NAME, type BlockKind, type BlockLayout, type P3Library, type PendingPart, type SavedTemplate, type TplFrom, type TplSells } from "./types";
+import { SHARE_OF, billedBy, choiceWords, months, priceWords } from "./priceSay";
+import { SELLS_NAME, type BlockKind, type BlockLayout, type P3Library, type PendingPart, type SavedTemplate, type TplFrom, type TplPack, type TplSells } from "./types";
 
 /** All a template's words together. A long contract fits; a book does not. */
 export const TPL_CHARS_MOST = 80_000;
 export const TPL_TEMPLATES_MOST = 20;
+/** The page holds three side by side. */
+export const TPL_PACKS_MOST = 3;
 /** One upload waits this long for "Looks right". */
 export const TPL_PENDING_DAYS = 7;
 
@@ -109,6 +111,8 @@ export interface TplChanges {
   /** Names taken out of the words that stay. */
   drop?: string[];
   price?: PriceRead | null;
+  /** The packages as they left them. Fewer than two: none, and `price` stands alone. */
+  packs?: TplPack[];
 }
 /** A row of figures: "90+ bookkeepers | 11 carriers served". */
 const FIGURE = /^\W*\d[\d,.]*\s?(?:\+|%|x|k|m)?\s+\p{L}/iu;
@@ -180,11 +184,13 @@ export function cleanPrice(raw: unknown): PriceRead | null {
   const f = (r.first && typeof r.first === "object" ? r.first : {}) as Record<string, unknown>;
   const sh = (r.share && typeof r.share === "object" ? r.share : {}) as Record<string, unknown>;
   const out: PriceRead = {};
-  for (const k of ["monthly", "total", "hourly", "rate", "then"] as const) if (amount(r[k], 10_000_000)) out[k] = amount(r[k], 10_000_000);
+  for (const k of ["monthly", "total", "hourly", "daily", "weekly", "quarterly", "yearly", "rate", "then"] as const) if (amount(r[k], 10_000_000)) out[k] = amount(r[k], 10_000_000);
   if (amount(r.hours, 744)) out.hours = amount(r.hours, 744);
+  if (amount(r.days, 999)) out.days = Math.round(amount(r.days, 999)!);
   if (amount(r.months, 120)) out.months = Math.round(amount(r.months, 120)!);
-  if (amount(f.amount, 10_000_000)) out.first = { amount: amount(f.amount, 10_000_000)!, months: Math.round(amount(f.months, 120) ?? 1) };
-  if (amount(sh.pct, 100)) out.share = { pct: amount(sh.pct, 100)!, of: "revenue" };
+  if (amount(f.amount, 10_000_000)) out.first = { amount: amount(f.amount, 10_000_000)!, months: Math.round(amount(f.months, 120) ?? 1), ...(f.once === true ? { once: true as const } : {}) };
+  if (amount(sh.pct, 100)) out.share = { pct: amount(sh.pct, 100)!, of: SHARE_OF.find((w) => w === sh.of) ?? "revenue" };
+  if (r.sign === "£" || r.sign === "€" || r.sign === "CHF ") out.sign = r.sign;
   if (r.renews === "month" || r.renews === "quarter" || r.renews === "year") out.renews = r.renews;
   if (out.then) {
     // "Months 1 to 3: $9,000 a month. From month 4: $4,000": two steps of one price.
@@ -195,21 +201,49 @@ export function cleanPrice(raw: unknown): PriceRead | null {
     } else if (out.first || !out.monthly) out.monthly = out.then;
     delete out.then;
   }
-  return Object.keys(out).length ? out : null;
+  return billedBy(out) || out.first || out.share ? out : null;
 }
-/** The fee rows a page starts with: what they usually charge for this, theirs to change. */
-export function rowsFor(t: Pick<SavedTemplate, "price" | "role" | "sells">): { rows: Record<string, unknown>[]; termMonths: number | null } {
-  const p = t.price;
-  const label = t.role || (t.sells ? SELLS_NAME[t.sells] : "") || "Monthly fee";
-  if (!p) return { rows: [], termMonths: null };
-  const monthly = p.monthly ?? p.then ?? (p.hourly && p.hours ? p.hourly * p.hours : undefined);
-  const rows: Record<string, unknown>[] = [];
-  if (p.first && t.sells === "audit" && p.first.months <= 1) rows.push({ label: "Audit", amount: p.first.amount, cadence: "one-time" });
+/** Packages as they are kept: two or three, each with a name and an amount of its own, at most one recommended. */
+export function cleanPacks(raw: unknown): TplPack[] {
+  const out = (Array.isArray(raw) ? raw : []).slice(0, TPL_PACKS_MOST).flatMap((x): TplPack[] => {
+    const r = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    const name = String(r.name ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+    const price = cleanPrice(r.price);
+    return name && price && billedBy(price) ? [{ name, price, ...(r.pick === true ? { pick: true as const } : {}) }] : [];
+  });
+  out.forEach((p, i) => i !== out.findIndex((q) => q.pick) && delete p.pick);
+  return out.length > 1 ? out : [];
+}
+type FeeRow = { label: string; amount: number | null; cadence: "one-time" | "monthly" | "quarterly" | "annually"; fromMonth?: number; toMonth?: number };
+/** One price as the page's fee rows. The page adds up months, quarters and years, in dollars: anything else waits as an amount to fill in, with their price beside it. */
+function feeRows(p: PriceRead, label: string, sells?: TplSells): FeeRow[] {
+  const say = (x: PriceRead): FeeRow[] => [{ label: `${label}, ${choiceWords(x)}`, amount: null, cadence: "one-time" }];
+  if (p.sign) return say(p);
+  const monthly = p.monthly ?? p.then ?? (p.hourly && p.hours && !p.total ? p.hourly * p.hours : undefined);
+  const rows: FeeRow[] = [];
+  const apart = !!p.first && p.first.months <= 1 && (p.first.once || sells === "audit");
+  if (p.first && apart) rows.push({ label: sells === "audit" ? "Audit" : "Set-up", amount: p.first.amount, cadence: "one-time" });
   else if (p.first) rows.push({ label: monthly && p.first.months === 1 ? "First month" : `First ${months(p.first.months)}`, amount: p.first.amount, cadence: "monthly", toMonth: p.first.months });
-  if (monthly) rows.push({ label, amount: monthly, cadence: "monthly", ...(p.first && t.sells !== "audit" ? { fromMonth: p.first.months + 1 } : {}) });
-  else if (p.total && !p.first) rows.push({ label, amount: p.total, cadence: "one-time" });
-  else if (p.hourly) rows.push({ label: `${label}, ${priceWords({ hourly: p.hourly })}`, amount: null, cadence: "monthly" });
-  return { rows: rows.map((r) => ({ ...r, source: "member" })), termMonths: p.months ?? null };
+  if (monthly) rows.push({ label, amount: monthly, cadence: "monthly", ...(p.first && !apart ? { fromMonth: p.first.months + 1 } : {}) });
+  else if (p.quarterly) rows.push({ label, amount: p.quarterly, cadence: "quarterly" });
+  else if (p.total && !p.first) rows.push({ label: p.daily && p.days ? `${label}, ${p.days} days` : label, amount: p.total, cadence: "one-time" });
+  else if (p.yearly) rows.push({ label, amount: p.yearly, cadence: "annually" });
+  else if (billedBy(p)) rows.push(...say({ hourly: p.hourly, daily: p.daily, weekly: p.weekly }));
+  return rows;
+}
+/** The fee rows a page starts with: what they usually charge for this, theirs to change. Packages stay packages: the client picks one. */
+export function rowsFor(t: Pick<SavedTemplate, "price" | "packs" | "role" | "sells">): { rows: Record<string, unknown>[]; termMonths: number | null; options?: Record<string, unknown>[] } {
+  const label = t.role || (t.sells ? SELLS_NAME[t.sells] : "") || "Monthly fee";
+  const theirs = (rows: FeeRow[]) => rows.map((r) => ({ ...r, source: "member" }));
+  if (t.packs && t.packs.length > 1) {
+    const terms = new Set(t.packs.map((k) => k.price.months ?? null));
+    return {
+      rows: t.packs.flatMap((k, i) => theirs(feeRows(k.price, k.name, t.sells)).map((r) => ({ ...r, option: `o${i + 1}` }))),
+      termMonths: terms.size === 1 ? [...terms][0] : null,
+      options: t.packs.map((k, i) => ({ id: `o${i + 1}`, name: k.name, ...(k.pick ? { recommended: true } : {}) })),
+    };
+  }
+  return t.price ? { rows: theirs(feeRows(t.price, label, t.sells)), termMonths: t.price.months ?? null } : { rows: [], termMonths: null };
 }
 
 /** What a page can't be shared with. [client] and [client contact] are here for when no name was on file. */
@@ -268,6 +302,7 @@ export function slimLibrary(l: P3Library, on: boolean): P3Library {
       at: t.at,
       ...(on && t.sells ? { sells: t.sells } : {}),
       ...(on && t.price ? { price: t.price } : {}),
+      ...(on && t.packs ? { packs: t.packs } : {}),
       ...(on && t.role ? { role: t.role } : {}),
       ...(on && t.source ? { source: t.source } : {}),
     })),

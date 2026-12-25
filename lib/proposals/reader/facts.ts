@@ -6,7 +6,7 @@
  * can put it back with one tap. When it is not sure, it comes out. Pure.
  */
 import { words } from "./doc";
-import { MONEY, type Part } from "./kinds";
+import { MONEY, MONEY_SAID, type Part } from "./kinds";
 import { escName, plainRole, type ClientNames, type Where } from "./names";
 import { isCamel, isThing } from "./vocab";
 
@@ -205,7 +205,7 @@ export function blanked(text: string, a: Pick<Around, "names" | "part">, count: 
   t = swapAll(t, names.contact, plain.contact);
   t = t.replace(/(\[client\])(?:,? (?:Inc|LLC|Ltd|Co|Corp)\.?)/g, "$1").replace(/(\[client contact\])(?:\s+\1)+/g, "$1").replace(/(\[client\])(?:\s+\1)+/g, "$1");
   const own = part === "person" || part === "about";
-  if (!own) t = t.replace(new RegExp(MONEY.source, "gi"), (m) => (count.prices.add(String(cents(m))), `[amount]${/\s$/.test(m) ? " " : ""}`)).replace(SPELLED, "[amount]");
+  if (!own) t = t.replace(new RegExp(MONEY.source, "gi"), (m) => (count.prices.add(String(cents(m))), `[amount]${/\s$/.test(m) ? " " : ""}`)).replace(SPELLED, "[amount]").replace(MONEY_SAID, "[amount]");
   t = t.replace(REFERENCE, (m) => (/^(?:SOW|proposal|project|contract|account)\b/.test(m) && !/[\d]{3,}|-/.test(m) ? m : m.replace(/#?(?=[A-Z\d-]*\d)[A-Z\d]{2,}(?:[-/][A-Z\d]+)*$/, "[number]")));
   const date = (m: string) => (count.dates.add(m.toLowerCase().replace(/\s+/g, " ")), "[date]");
   if (!own) {

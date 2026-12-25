@@ -11,11 +11,11 @@ import { words, type DocLook } from "./doc";
 import { tally, tradeIn, blanked, weigh, type Around, type Gone, type Look, type Tally, type Weighed } from "./facts";
 import { MONEY, partOf, type Part } from "./kinds";
 import { escName, namesIn, isTitled, type ClientNames, type OwnNames } from "./names";
-import { priceOf, type PriceRead } from "./price";
+import { amountsOf, pricesOf, type PriceChoice, type PriceRead } from "./price";
 import type { Section } from "./sections";
 import { storiesOf, type Story } from "./stories";
 
-export type { Gone, OwnNames, PriceRead, Story };
+export type { Gone, OwnNames, PriceChoice, PriceRead, Story };
 /** Where a part's words come from in the next proposal. */
 export type From = "yours" | "new" | "match" | "sign";
 const FROM: Record<Part, From> = { cover: "new", letter: "new", heard: "new", outcomes: "new", next: "new", price: "new", proof: "match", sign: "sign", plan: "yours", how: "yours", scope: "yours", out: "yours", needs: "yours", risks: "yours", person: "yours", about: "yours", terms: "yours", agreement: "yours", other: "yours" };
@@ -57,7 +57,10 @@ export interface TemplateRead {
   parts: TemplatePart[];
   stories: Story[];
   taken: Taken;
+  /** One clear price, or the package they recommend. */
   price: PriceRead | null;
+  /** With names: the packages they offer. Without: every amount that could be the price, for the member to pick from. */
+  prices: PriceChoice[];
   look: DocLook;
   /** Anything of the old client still in the member's words after the blanks. Always empty when saved. */
   left: string[];
@@ -358,12 +361,12 @@ function roleIn(lines: string[], names: ClientNames): string | null {
 /** What the member sells with this proposal. */
 function sellsOf(price: PriceRead | null, title: string, text: string): Sells {
   const t = title.toLowerCase();
-  if (/\binterim\b|\bcover(?:ing)? for\b|\bwhile you (?:hire|search|look)\b/.test(t) || (text.match(/\binterim\b/gi) ?? []).length >= 3) return "cover";
+  if (/\binterim\b|\bcover(?:ing)? for\b|\b(?:c[a-z]o|leave|director|manager|lead|parental|maternity|sick) cover\b|\bcover proposal\b|\bwhile you (?:hire|search|look)\b/.test(t) || (text.match(/\binterim\b/gi) ?? []).length >= 3) return "cover";
   if (/\bsprint\b/.test(t) || (/\b(?:30|60|90)[- ]day\b/.test(t) && !price?.monthly)) return "sprint";
   const looksFirst = /\b(?:audit|assessment|diagnostic|discovery (?:phase|sprint)|health check|(?:opening|initial|first|paid) review)\b/i;
   if (price?.monthly && (price.first || looksFirst.test(t))) return "audit";
-  if (price?.monthly) return "retainer";
-  if (price?.hourly) return "advisory";
+  if (price?.monthly || price?.quarterly || price?.weekly) return "retainer";
+  if (price?.hourly || (price?.daily && !price.total)) return "advisory";
   if (price?.total) return looksFirst.test(t) ? "audit" : "project";
   return /\bretainer\b/i.test(text) ? "retainer" : "project";
 }
@@ -407,8 +410,8 @@ export function templateOf(doc: TemplateDoc, own: OwnNames = { people: [], firms
   });
   const names = namesIn(doc, known.map((s) => s.part), own, client);
   const count = tally();
-  const price = priceOf(known);
-  const fees = new Set([price?.monthly, price?.total, price?.hourly, price?.rate, price?.first?.amount, price?.then].filter((x): x is number => !!x));
+  const { price, prices } = pricesOf(known);
+  const fees = new Set([price, ...prices.map((x) => x.price)].flatMap((p) => (p ? amountsOf(p) : [])));
   const trade = new Set<string>();
   for (const s of known) if (["cover", "letter", "heard", "outcomes"].includes(s.part)) tradeIn(`${s.title} ${s.body}`, trade);
   tradeIn(`${doc.title} ${names.companies.join(" ")}`, trade);
@@ -484,11 +487,16 @@ export function templateOf(doc: TemplateDoc, own: OwnNames = { people: [], firms
   // A story told to the old client about someone else may still name the old client.
   const byLength = [...old].sort((a, b) => b.length - a.length);
   const nameless = (s: string) => byLength.reduce((x, n) => x.replace(new RegExp(`(?<![\\p{L}\\d])${escName(n)}(?![\\p{L}\\d])`, /\s/.test(n) ? "giu" : "gu"), "[client]"), s);
+  // A package keeps its own name, never the old client's in it: "Larkfield Starter" is "Starter".
+  const offer = (n: string, i: number) => {
+    const x = nameless(n).replace(/\[client\]/g, " ").replace(/\s+/g, " ").replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, "");
+    return /[\p{L}\d]/u.test(x) && !still(x).length ? x : `Package ${i + 1}`;
+  };
   const text = known.map((s) => s.body).join("\n");
   const role = roleIn([doc.title, ...known.flatMap((s) => [s.title, s.label ?? ""]), ...(known[0]?.body ?? "").split("\n"), ...(doc.edges ?? []), (doc.file ?? "").replace(/\.\w+$/, "").replace(/[-_]+/g, " "), ...text.split("\n").slice(0, 200)].filter(Boolean), names);
   return {
     name: role ?? "My proposal",
-    sells: sellsOf(price, `${doc.title} ${doc.file ?? ""} ${known.map((s) => s.title).join(" ")}`, text),
+    sells: sellsOf(price ?? prices[0]?.price ?? null, `${doc.title} ${doc.file ?? ""} ${known.map((s) => s.title).join(" ")}`, text),
     parts,
     stories: storiesOf(known.map((s, i) => ({ ...s, forThem: forThem[i] }))).map((s) => {
       const whose = names.strange(s.title, { titled: true, history: false, legal: false });
@@ -496,6 +504,7 @@ export function templateOf(doc: TemplateDoc, own: OwnNames = { people: [], firms
     }),
     taken: { companies: names.firms, people: names.persons, contacts: count.contacts.size, prices: count.prices.size, dates: count.dates.size, notes: count.notes + (doc.internal?.length ?? 0) },
     price,
+    prices: prices.map((x, i) => (x.name ? { ...x, name: offer(x.name, i) } : x)),
     look: doc.look,
     left,
     still: namesStaying(parts.filter((p) => p.body), names).slice(0, 20),

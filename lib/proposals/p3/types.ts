@@ -89,6 +89,12 @@ export interface TemplateBlock {
   /** The small label over it on the page, when the page has no name for its kind. None: its title stands alone. */
   label?: string;
 }
+/** One of the packages they sell, by their own name for it. `pick`: the one they recommend. */
+export interface TplPack {
+  name: string;
+  price: PriceRead;
+  pick?: true;
+}
 /** A saved template: the page's structure (titles, layouts, looks), never a client's name, fees, dates or words. From a file or one of Merlin's kinds, the member's own words too. */
 export interface SavedTemplate {
   id: string;
@@ -98,6 +104,8 @@ export interface SavedTemplate {
   /** What it sells, what they usually charge for it, and the seat it is for ("Fractional CFO"). */
   sells?: TplSells;
   price?: PriceRead;
+  /** Two or three packages the client picks from. Then `price` is the one they recommend, if any. */
+  packs?: TplPack[];
   role?: string;
   /** Where it came from: a page in Merlin, a file they uploaded, or one of Merlin's kinds. */
   source?: "page" | "file" | "merlin";
@@ -136,6 +144,9 @@ export interface PendingTemplate {
   role?: string;
   sells: TplSells;
   price: PriceRead | null;
+  packs?: TplPack[];
+  /** The file gave no price, or more than one amount that could be it: nothing is saved until the member said which. */
+  unpriced?: true;
   parts: PendingPart[];
   /** The work they have done for others, as the file tells it: saved to their Evidence Bank with the template. */
   stories: { title: string; body: string; quote?: string; said?: string; client?: string }[];
