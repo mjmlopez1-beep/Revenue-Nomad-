@@ -167,13 +167,14 @@ export async function performWorkflow(token: string | null, a: { type: string } 
           if (!cur && w.flows.length >= plan.flows)
             throw new ActionError(plan.flows === 1 ? "Free keeps one workflow. Change the one you have, or see what Pro includes." : `Your plan keeps ${plan.flows} workflows. Remove one first.`);
           if (cur) {
+            if (on && (!cur.on || cur.trigger !== c.trigger)) cur.onAt = at;
             Object.assign(cur, { ...c, name, on, updatedAt: at });
             if (c.trigger !== "call") delete cur.call;
             if (c.n === undefined) delete cur.n;
             if (cur.warn !== c.warn) delete cur.warned;
             return `Saved. ${on ? "It is on." : "It is off."}`;
           }
-          w.flows.push({ id: newWfId("wf"), ...c, name, on, createdAt: at, updatedAt: at } as Workflow);
+          w.flows.push({ id: newWfId("wf"), ...c, name, on, ...(on ? { onAt: at } : {}), createdAt: at, updatedAt: at } as Workflow);
           capWorkflows(w, nowMs);
           return on ? "It is on. Each run shows in Runs with what it did and what it cost." : "Saved, and off until you turn it on.";
         });
@@ -184,6 +185,7 @@ export async function performWorkflow(token: string | null, a: { type: string } 
         const msg = await T.mutate((d) => {
           const f = wfIn(d, m.id).flows.find((x) => x.id === a.id);
           if (!f) throw new ActionError("That workflow is gone.");
+          if (on && !f.on) f.onAt = at;
           f.on = on;
           f.updatedAt = at;
           return onOffWords(f.name, on);

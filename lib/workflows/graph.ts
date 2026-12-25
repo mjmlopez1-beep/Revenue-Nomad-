@@ -239,6 +239,8 @@ export interface GraphWorkflow {
   from?: "v1";
   /** Made in Simple mode (the new design, lib/workflows/simple.ts): it always has a monthly credit limit. */
   mode?: "simple";
+  /** When it was last switched on (off to on, or made on), never an edit. Absent on workflows from before it was kept: on all along, as far as anyone knows. */
+  onAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -338,7 +340,7 @@ export function fromLinear(f: Workflow): GraphWorkflow {
   });
   const edges: GEdge[] = nodes.slice(1).map((n, i) => ({ id: `e_${i + 1}`, from: nodes[i].id, out: "main", to: n.id }));
   const live: GraphVersion = { v: 1, nodes, edges, savedAt: f.updatedAt };
-  return { id: f.id, name: f.name, on: f.on, live, draft: null, versions: [], cap: f.cap, warn: f.warn, ...(f.warned ? { warned: f.warned } : {}), notifyOnFail: true, from: "v1", createdAt: f.createdAt, updatedAt: f.updatedAt };
+  return { id: f.id, name: f.name, on: f.on, live, draft: null, versions: [], cap: f.cap, warn: f.warn, ...(f.warned ? { warned: f.warned } : {}), notifyOnFail: true, from: "v1", ...(f.onAt ? { onAt: f.onAt } : {}), createdAt: f.createdAt, updatedAt: f.updatedAt };
 }
 
 /**

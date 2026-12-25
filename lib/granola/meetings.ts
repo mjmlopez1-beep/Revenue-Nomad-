@@ -95,6 +95,8 @@ function tagEnd(t: string, from: number): number {
     // A quote opens only after "=": the apostrophe in "Dana's" is a letter.
     else if ((c === '"' || c === "'") && t[i - 1] === "=") quote = c;
     else if (c === ">") return i + 1;
+    // Another tag opens: this one never closed.
+    else if (c === "<") return -1;
   }
   return -1;
 }
@@ -102,6 +104,15 @@ function tagEnd(t: string, from: number): number {
 function finder(t: string, needle: string): (from: number) => number {
   let at = -2;
   return (from) => (at === -1 || at >= from ? at : (at = t.indexOf(needle, from)));
+}
+/** The same for a pattern (with the g flag). */
+function matcher(t: string, re: RegExp): (from: number) => number {
+  let at = -2;
+  return (from) => {
+    if (at === -1 || at >= from) return at;
+    re.lastIndex = from;
+    return (at = re.exec(t)?.index ?? -1);
+  };
 }
 /** Each block of one of these names, whole, in order: a tag alone (<owner .../>), or up to its first close. */
 function blocksOf(body: string, names: string): string[] {
@@ -140,13 +151,20 @@ const STRAY = "<stray_close/>";
  */
 function withoutWords(text: string): string {
   const low = lower(text);
-  const re = /<(\/?)(summary|ai_summary|private_notes|context_for_agents|excerpt)(?=[\s/>])/g;
+  const re = /<(?:(\/?)(summary|ai_summary|private_notes|context_for_agents|excerpt)|meeting)(?=[\s/>])/g;
   const meetingEnd = finder(low, "</meeting>");
+  // One meeting ends and the next begins: a block still open there was cut off.
+  const nextMeeting = matcher(low, /<\/meeting>\s{0,200}<meeting[\s/>]/g);
   const out: string[] = [];
   let from = 0;
   for (let m = re.exec(low); m; m = re.exec(low)) {
-    out.push(text.slice(from, m.index));
     const open = tagEnd(low, m.index);
+    // A meeting's own tag, its title in it: a <summary> named there is the title's.
+    if (!m[2]) {
+      if (open > 0) re.lastIndex = open;
+      continue;
+    }
+    out.push(text.slice(from, m.index));
     if (m[1]) {
       out.push(STRAY);
       from = open < 0 ? m.index + m[0].length : open;
@@ -154,8 +172,15 @@ function withoutWords(text: string): string {
     else {
       const close = `</${m[2]}>`;
       let end = open < 0 ? -1 : low.indexOf(close, open);
-      // Never closed: the rest is somebody's words, as far as anyone can tell.
+      // Never closed, or not before the next meeting: words up to where their meeting ends. With no end either, all the rest is.
+      const cut = open < 0 ? -1 : nextMeeting(open);
+      if (cut >= 0 && (end < 0 || cut < end)) end = cut;
+      else if (end < 0) end = open < 0 ? -1 : meetingEnd(open);
       if (end < 0) return out.join("");
+      if (low.startsWith("</meeting>", end)) {
+        re.lastIndex = from = end;
+        continue;
+      }
       const stop = meetingEnd(end);
       if (stop > 0) end = Math.max(end, low.lastIndexOf(close, stop));
       if (m[2].endsWith("summary") && summaryIn(ent(text.slice(open, Math.min(end, open + 400)).replace(/<[^<>]*>/g, "").trim()))) out.push(HAD_SUMMARY);
@@ -167,7 +192,7 @@ function withoutWords(text: string): string {
   return out.join("");
 }
 /** The ids in a duplicate_recordings, however they are set out: only whole, well-formed ones, never the meeting's own. */
-const idsIn = (x: unknown, own: string): string[] => [...new Set((typeof x === "string" ? x : JSON.stringify(x ?? "")).slice(0, BLOCK_CAP).split(/[^A-Za-z0-9_-]+/).filter((i) => MEETING_ID.test(i) && i !== own))].slice(0, 50);
+const idsIn = (x: unknown, own: string): string[] => [...new Set((typeof x === "string" ? x : JSON.stringify(x ?? "")).slice(0, BLOCK_CAP).split(/[^A-Za-z0-9_-]+/).filter((i) => MEETING_ID.test(i) && i !== own))].slice(0, 10);
 
 /** People in a block of text: <participant name= email=/> tags, "Name <email>" pairs, then bare emails. */
 function peopleIn(body: string): { people: CallPerson[]; creator: string | null } {

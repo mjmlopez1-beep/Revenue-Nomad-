@@ -94,6 +94,8 @@ export interface Workflow {
   call?: CallOptions;
   /** Deal desk (lib/workflows/desk.ts): the trigger's threshold (days, times or hours). */
   n?: number;
+  /** When it was last switched on (off to on, or made on), never an edit. Absent on workflows from before it was kept: on all along, as far as anyone knows. */
+  onAt?: string;
   createdAt: string;
   updatedAt: string;
 }
