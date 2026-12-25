@@ -8,6 +8,7 @@
 import { createHmac } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { parseOwn } from "../ownKeys";
 import { demoWorld, type DemoVisits, type DemoWorld } from "./world";
 
 export const demoOn = (env: Record<string, string | undefined> = process.env): boolean => env.RN_DEMO === "1";
@@ -69,7 +70,7 @@ export async function startDemo(env: Record<string, string | undefined> = proces
   const held = existsSync(DATA_DIR) ? readdirSync(DATA_DIR).filter((f) => f !== "lost+found" && f !== "kept") : [];
   if (held.length && !held.includes(MARK)) throw new Error(`the test copy needs an empty folder: ${DATA_DIR} holds something else, and nothing was changed in it`);
   if (existsSync(mark) && held.includes("intel.json")) {
-    const at = String(JSON.parse(readFileSync(mark, "utf8")).at);
+    const at = String(parseOwn(readFileSync(mark, "utf8")).at);
     await demoVisits(demoWorld(Date.parse(at), demoToken(key)).visits, Date.parse(at), true);
     console.log(`test copy: the world made ${at.slice(0, 10)} is kept`);
     return "kept";
