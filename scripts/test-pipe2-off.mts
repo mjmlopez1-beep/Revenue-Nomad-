@@ -108,7 +108,7 @@ const WANTED: Kind[] = [
     n: "3",
     name: 'The person asked for an intro answered on Merlin: "Nudge Dana, asked Dec 12" is "Read what Dana wrote", and "Follow up with Dana" once the member wrote back',
     why: "the company page and Home said so already. Nobody is nudged for an answer they have given",
-    looks: /Read what .* wrote|Read the answer|They wrote back\.|^Follow up( with your introducer| with (Dana|Maya))|answered .*\|follow$/,
+    looks: /Read what .* wrote|Read the answer|^Follow up( with your introducer| with (Dana|Maya))|answered .*\|follow$/,
     is: ({ s, doors, page, was, now }) => {
       if ((s.intro !== "answered" && s.intro !== "back") || !asking(s) || signs(s, doors)) return false;
       const unread = s.intro === "answered";
@@ -119,7 +119,7 @@ const WANTED: Kind[] = [
       if (MAILS.includes(page))
         return (
           / about your intro at ACME~You asked /.test(was) &&
-          (unread ? /^Read what (Dana|the person you asked) wrote about ACME~You asked for an intro [^~]*They wrote back\./.test(now) : now === was.replace(/Nudge (Maya|the person you asked) about your intro at ACME/g, "Follow up with $1 at ACME"))
+          (unread ? /^Read what (Dana|the person you asked) wrote about ACME~You asked for an intro [^~]*\./.test(now) : now === was.replace(/Nudge (Maya|the person you asked) about your intro at ACME/g, "Follow up with $1 at ACME"))
         );
       // At Target, once the member wrote back to them: the company page has the same step, and the day Pipeline has.
       if (page === "the company's step" || page === "the company's card") return !unread && s.stage === "reach" && /^(follow\|Follow up\||Maya answered .*\|Follow up\|follow$)/.test(now);

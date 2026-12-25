@@ -56,7 +56,7 @@ const FORGET_ANSWER =
 /** A confirmation link opened and the name came off. */
 const FORGET_DONE = "If your name was on Merlin at that company, on a seat or read from the company's website, it's off now and stays off. Anyone who paid to see it got their credit back.";
 /** The link opened, and nothing there could come off. Said only to whoever proved an email there (the ask itself never tells), so nobody leaves thinking a name is gone. */
-const FORGET_NONE = "Merlin found no name like yours to take off at that company, so nothing changed. Check the spelling and ask again. If your name still shows there, write to support.";
+const FORGET_NONE = "Merlin found no name like yours to take off at that company. Check the spelling and ask again, or write to support if your name still shows there.";
 const FORGET_STALE = "That link has expired or was used already. Ask again from the Remove my name page and Merlin sends a new one.";
 
 const origin = (req: NextRequest) =>

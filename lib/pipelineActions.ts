@@ -1029,7 +1029,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
     /** Closed from anywhere but the deal's own page: it gets a day to check back, so only "Never" is for good. */
     const closes = (e: P.PipelineEntry) => p2 && P.checkBack(e, myDay());
     /** ...and what is said about it: the day Merlin asks again, or that it won't. */
-    const shut = (said: string, e: P.PipelineEntry) => `${said}${p2 && e.backOn && !P.isOpen(e.stage) ? ` Merlin reminds you to check back ${onDay(e.backOn, myDay())}.` : e.stage === "notnow" ? " No more reminders for this one." : ""}`;
+    const shut = (said: string, e: P.PipelineEntry) => (p2 && e.backOn && !P.isOpen(e.stage) ? `${said} Merlin reminds you to check back ${onDay(e.backOn, myDay())}.` : e.stage === "notnow" ? "Merlin won't nudge you about this deal anymore." : said);
     const companyOf = (pub: unknown) => [...g.companies.keys()].find((x) => T.pubId(x) === String(pub ?? "")) ?? null;
     const entry = (id: unknown) => {
       const e = log.entries.find((x) => x.id === String(id ?? ""));
@@ -1269,7 +1269,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           said = P.doneMove(e, nowMs) ?? "";
         });
         if (!said) throw new ActionError("That deal has no move to mark done.");
-        if (said.startsWith("Done")) return dueWords(e, "Done.", (day) => `Done. Merlin nudges you again on ${day}.`);
+        if (said.startsWith("Merlin nudges")) return dueWords(e, "Done.", (day) => `Merlin nudges you again on ${day}.`);
         const put = e.stage;
         const words = said;
         return tell(e, (d) => stands(d, put, words));

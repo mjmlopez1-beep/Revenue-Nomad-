@@ -666,7 +666,7 @@ export function DealWorth({ deal }: { deal: PipelineRec }) {
       <div className="co-card-h">
         <h2 id="co-worth-h">What it is worth</h2>
         <span className="co-sub">
-          {won ? `Won at ${money(deal.won!.monthly)} a month, from the terms.` : deal.value ? `${money(deal.value)} a month, as you typed it.` : "No value yet. Type what it is worth a month and Pipeline's totals count it."}
+          {won ? `Won at ${money(deal.won!.monthly)} a month, from the terms.` : deal.value ? `${money(deal.value)} a month, as you typed it.` : "Type what it is worth a month and Pipeline's totals count it."}
           {deal.pitch ? ` You pitch ${deal.pitch}.` : ""}
         </span>
       </div>
