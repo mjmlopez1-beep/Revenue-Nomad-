@@ -820,6 +820,8 @@ export async function build3(token: string | null, id: string, a: { text?: unkno
   const { seed, s, me } = await who(token);
   const p0 = mine3(s, me, id);
   open(p0, nowMs);
+  // Changed elsewhere: said before Merlin writes a page that couldn't be saved.
+  PI.checkRev(p0, a.rev);
   const x0 = p0.p3;
   const call = text(a.text, MAX_TRANSCRIPT);
   const standing = standingOf(s, me.id, id);
