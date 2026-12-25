@@ -120,12 +120,19 @@ check("a suite with no time yet is still dealt out", deal([...all, "made-up-suit
   check("lanes: on ports of their own", portOf("one") === "port 4600 4650" && portOf("two") === "port 5600 5650" && portOf("three") === "port 6600 6650", [portOf("one"), portOf("two"), portOf("three")]);
   check("lanes: one that measures speed waits until nothing runs beside it", ns("three.start") > ns("one.end") && /^3\| ok +three/m.test(side.stdout), side.stdout.slice(-900));
   check("lanes: a suite the workflow checks elsewhere keeps its own reason, and the failed one's log is there, seed and all", said(side).skippedSuites?.[0]?.reason?.startsWith("checked in the workflow's own job") && readJob(side.stdout).kept.broken?.includes("FAIL it broke") && said(side).failures?.[0]?.seed === "MADE_UP_SEED=7" && /^\d\| FAILED +broken/m.test(side.stdout), side.stdout.slice(-900));
-  // A check that something takes less than 2 seconds is only fair on a machine that does nothing else.
+  // A check that something takes less than 2 seconds is only fair on a machine that does nothing else. The time is known by its name
+  // or by where it came from (a clock's answer less an earlier one), and the limit may have a name of its own.
   const all1 = src.split("\n");
-  const bound = /(?:\b(?:ms|took|wall|p\d\d)|Ms|pct\(\w+, ?\d+\)|\.\.\.ms\))\s*<=?\s*([\d_.]+)(?:\s*\*\s*([\d_]+))?/g;
   const num = (x) => Number((x ?? "1").replace(/_/g, ""));
+  const quickIn = (text) => {
+    const limits = new Map([...text.matchAll(/^\s*const ([A-Z][A-Z_]*) = ([\d_]+);/gm)].map((m) => [m[1], m[2]]));
+    const times = [...text.matchAll(/\b(\w+) \+?= (?:Math\.\w+\()?(?:performance|Date)\.now\(\) - \w/g)].map((m) => m[1]);
+    const bound = new RegExp(`(?:\\b(?:${["ms", "took", "wall", "hold", "held", "ttfb", "p\\d\\d", ...times].join("|")})"?\\)?|Ms|(?:pct|median)\\([\\w, ]+\\)|\\.\\.\\.ms\\)|(?:performance|Date)\\.now\\(\\) - \\w+)\\s*<=?\\s*([\\d_.]+|[A-Z][A-Z_]*)(?:\\s*\\*\\s*([\\d_]+))?`, "g");
+    return text.split("\n").find((l) => /^\s*(?:if \(.*\) )?(?:check|ok|eq)\(/.test(l) && [...l.matchAll(bound)].some((m) => num(limits.get(m[1]) ?? m[1]) * num(m[2]) < 2000));
+  };
+  check("a time limit under 2 seconds is found however it is written", ["ms < 600", "performance.now() - t0 < 50", "worst.hold <= OTHER", 'mid("held") <= OTHER', "median(gaps) <= 1_50", "one < 5", "took < 2.7 * 150"].every((x) => quickIn(`const OTHER = 500;\nconst one = performance.now() - at;\ncheck("made up", ${x});`)) && !["ms < 3000", "Date.now() - t0 < 60_000", "worst.hold <= LATER", "rows < 5"].some((x) => quickIn(`const LATER = 5_000;\ncheck("made up", ${x});`)));
   const quick = readdirSync("scripts").filter((f) => /^test-.*\.m[tj]s$/.test(f) && f !== "test-ci-shards.mjs").flatMap((f) => {
-    const hit = readFileSync(`scripts/${f}`, "utf8").split("\n").find((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && [...l.matchAll(bound)].some((m) => num(m[1]) * num(m[2]) < 2000));
+    const hit = quickIn(readFileSync(`scripts/${f}`, "utf8"));
     const names = all1.filter((l) => !l.startsWith("#") && l.includes(`scripts/${f}`)).map((l) => l.match(/(?:^|\s)(?:run|serve) (\S+) /)?.[1]);
     return hit ? names.filter((s) => !ALONE.includes(s)).map((s) => `${s} (${f}): ${hit.trim().slice(0, 90)}`) : [];
   });
