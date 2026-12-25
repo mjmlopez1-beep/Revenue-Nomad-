@@ -654,7 +654,12 @@ function settle(reads: readonly Read[], cx: Ctx, n: NamesRead, changed: NameChan
     return { card, parts, b, cands: parts && b ? candsOf(parts, b, cx) : [] };
   });
   const byPlace = new Map<string, string[]>();
-  for (const x of asked) for (const c of x.cands) byPlace.set(c.src, [...(byPlace.get(c.src) ?? []), withoutPageWords(c.text)]);
+  for (const x of asked)
+    for (const c of x.cands) {
+      const texts = byPlace.get(c.src) ?? [];
+      if (!texts.length) byPlace.set(c.src, texts);
+      texts.push(withoutPageWords(c.text));
+    }
   const labels = new Map([...byPlace].map(([src, texts]) => [src, labelsOf(texts)]));
   /** Each text as it would name the card: what the net says it is, and what is left without the page's words. */
   const read = asked.map((x) => x.cands.map((c) => ({ ...c, kind: scrapKind(c.text), l: withoutLabels(withoutPageWords(c.text), labels.get(c.src)!, x.b!) })));
