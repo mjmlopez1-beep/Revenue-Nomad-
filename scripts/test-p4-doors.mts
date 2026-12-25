@@ -54,8 +54,8 @@ writeFileSync(
     contacts: [],
   }),
 );
-const bill = { trialStartedAt: iso(-5 * DAY), trialEndsAt: iso(400 * DAY) };
-const deal = (id: string, companyId: string, stage: string, more: object = {}) => ({ id, companyId, stage, createdAt: iso(-20 * DAY), updatedAt: iso(-2 * DAY), pitch: "Fractional CRO", ...more });
+const bill = { tier: "close", proUntil: iso(400 * DAY) };
+const deal = (id: string, companyId: string, stage: string, more: object = {}) => ({ id, companyId, stage, channel: "email", to: {}, source: "me", dates: { reach: iso(-20 * DAY), [stage]: iso(-2 * DAY) }, via: {}, due: null, follow: 0, lastOut: iso(-2 * DAY), seen: {}, notes: [], log: [], pitch: "Fractional CRO", updatedAt: iso(-2 * DAY), ...more });
 writeFileSync(
   path.join(world, "intel.json"),
   JSON.stringify({
@@ -70,7 +70,7 @@ writeFileSync(
     pipeline: { mem_jor: { entries: [deal("pl_du", "c_du", "meeting", { to: { name: "Marcus Bell", role: "CEO" } }), deal("pl_ha", "c_ha", "won")] } },
     evidence: {
       mem_jor: [
-        { id: "ev_forecast001", status: "ready", clientNamed: false, clientLabel: "A software company, $20M to $50M", title: "Forecast the board could trust", role: "Fractional CRO", fn: "Sales", start: "2025-01", end: "2025-09", hours: "20", size: "201–500", revenue: "$20M–$50M", motion: "Sales-led", industry: "Software", soldTo: "Finance teams", problems: ["Forecast accuracy"], workType: [], outcomes: [{ k: "Forecast miss", before: "31%", after: "8%" }], workedWith: [], answers: {}, text: "The forecast missed every quarter. I rebuilt the pipeline review and the forecast call. Forecast miss went from 31% to 8%.", createdAt: iso(-40 * DAY), updatedAt: iso(-40 * DAY) },
+        { id: "ev_forecast001", status: "ready", clientNamed: false, clientLabel: "A software company, $20M to $50M", title: "Forecast the board could trust", role: "Fractional CRO", fn: "Sales", start: "2025-01", end: "2025-09", hours: "20", size: "201–500", revenue: "$20M–$50M", motion: "Sales-led", industry: "Software", soldTo: "Finance teams", problems: ["Forecast accuracy"], workType: [], outcomes: [{ k: "Forecast miss", before: "31%", after: "8%" }], workedWith: [], answers: [], usedIn: [], files: [], text: "The forecast missed every quarter. I rebuilt the pipeline review and the forecast call. Forecast miss went from 31% to 8%.", createdAt: iso(-40 * DAY), updatedAt: iso(-40 * DAY) },
       ],
     },
   }),
@@ -143,13 +143,11 @@ async function inProcess() {
     return { id: (run.built as Record<string, string> | undefined)?.[step], ...notes[0] };
   };
   const wfStart = async (who: string, company: string) => {
-    const ver = { v: 1, at: iso(0), nodes: [{ id: "t", type: "trigger.funding", name: "", settings: {}, x: 0, y: 0 }, { id: "p", type: "act.proposal", name: "", settings: {}, x: 0, y: 0 }], edges: [{ id: "e", from: "t", to: "p", out: "main" }] } as never as import("../lib/workflows/graph").GraphVersion;
-    const r = await GR.startRun({ memberId: who, key: `k${Math.random()}`, trigger: "funding", at: iso(0), companyId: company, line: "News", href: "/" } as never, { id: "wf_g", name: "G", on: true, live: ver } as never, ver, { stored: false, origin: O, nowMs: Date.now() });
+    const ver = { v: 1, at: iso(0), nodes: [{ id: "t", type: "trig.manual", name: "", on: true, settings: {}, x: 0, y: 0 }, { id: "p", type: "act.proposal", name: "", on: true, settings: {}, x: 0, y: 0 }], edges: [{ id: "e", from: "t", to: "p", out: "main" }] } as never as import("../lib/workflows/graph").GraphVersion;
+    const r = await GR.startRun({ memberId: who, key: `k${Math.random()}`, trigger: "manual", at: iso(0), companyId: company, line: "News", href: "/" } as never, { id: "wf_g", name: "G", on: true, live: ver } as never, ver, { stored: false, origin: O, nowMs: Date.now() });
     const n = r?.nodes.find((x) => x.type === "act.proposal");
     return { id: r?.built?.proposal, status: n?.status, note: n?.note };
   };
-  const { triggers } = { triggers: Object.keys((await import("../lib/workflows/graph")).NODE_TYPES ?? {}) };
-  void triggers;
 
   console.log("\nVersion 3 off: the doors as they were");
   const off = await endedCall("mem_sam", "not_offcall0000001");
@@ -211,7 +209,7 @@ async function inProcess() {
   const signed = await SIGN.POST(new NextRequest(`${O}/api/sign`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": who.ip }, body: JSON.stringify({ token: tok, op: "sign", name: "Vera Tran", consent: true, hash: view.hash }) }));
   v = await P3.get3(JOR, acceptedId, O);
   check("the client accepted, and it waits for the member", signed.status === 200 && v.state === "awaiting_countersignature" && v.proposal.status === "client_signed", [signed.status, v.state, v.proposal.status]);
-  await T.flush?.();
+  await new Promise((r) => setTimeout(r, 1500));
 }
 
 /* ---------- the app ---------- */
