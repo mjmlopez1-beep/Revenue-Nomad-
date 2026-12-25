@@ -9,6 +9,7 @@
  *
  *  1. Contrast: every word reads on its ground at 4.5 to 1 or better, over 24,000 looks, the worst colors in every pairing.
  *  2. What a member picks: a color stays itself when words read on it, the logo is always where it can be seen, any hex they type.
+ *     A logo they give says the color when the website could not, and in many colors it is what they choose from.
  *  3. The free fonts: the files, their licenses, their sizes, and only the ones a page uses.
  *  4. Made-up companies: each gets its own look, or the question it should.
  *  5. Traps real sites set: other firms' logos, houses and menus, kit colors, hovers, a guard's script, a logo that won't open.
@@ -50,7 +51,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 }) as typeof fetch;
 
 const { WHITE, apart, chroma, colorName, con, lum, typedHex } = await import("@/lib/proposals/brand/color");
-const { TEXT_PAIRS, SHOWS_AT, dress, inUse, logoSize, nameFromDomain, older, pageBrand, reads, shows, theme, themeVars, PLAIN_LOOK } = await import("@/lib/proposals/brand/look");
+const { TEXT_PAIRS, SHOWS_AT, dress, inUse, logoSize, nameFromDomain, older, pageBrand, reads, shows, theme, themeVars, withLogo, PLAIN_LOOK } = await import("@/lib/proposals/brand/look");
 const { FACE, FONT_FILES, faceOf, fontFaces, fontName } = await import("@/lib/proposals/brand/fonts");
 const { FONT_KEYS, LOGO_FILE_MAX, LOGO_TOO_BIG } = await import("@/lib/proposals/brand/types");
 type BrandRead = import("@/lib/proposals/brand/types").BrandRead;
@@ -169,6 +170,52 @@ part("2. What a member picks");
   check("a long name is written short when the address starts the same; the member's own words win", pageBrand(long).name === "Larkfield" && pageBrand(long, {}, "Larkfield Energy").name === "Larkfield Energy" && pageBrand({ ...base, name: null }).name === "Larkfield" && nameFromDomain("www.larkfield-energy.example") === "Larkfield energy", [pageBrand(long).name, nameFromDomain("www.larkfield-energy.example")]);
   const sizes = [[400, 40], [40, 40], [900, 60], [30, 90], [1, 1]].map(([w, h]) => logoSize(w, h));
   check("any logo takes about the same room: at most 190 by 36", sizes.every((s) => s.w <= 190 && s.h <= 36 && s.w >= 1 && s.h >= 10), sizes);
+
+  // A website that was shut to Merlin, and the logo the member gave.
+  const shut: BrandRead = {
+    v: 1, domain: "coppervale.example", name: null, source: "plain", logo: null, logos: [], colors: [], look: PLAIN_LOOK, sure: { logo: false, color: false }, trust: { logo: 0, color: 0, second: 0, letters: 0, corners: 0 },
+    ask: [{ what: "logo", say: "Do you have a logo for Coppervale?", choices: [] }, { what: "color", say: "Which color belongs to Coppervale?", choices: [] }], why: "coppervale.example does not let Merlin read it.", at: iso(0),
+  };
+  const art = (colors: [string, number][], more: Partial<BrandLogo> = {}): BrandLogo => ({ id: "up", src: "data:image/png;base64,AA==", w: 200, h: 40, onLight: true, onDark: false, mark: false, from: "upload", colors, ...more });
+  const gave = (colors: [string, number][], more?: Partial<BrandLogo>): BrandPicks => ({ logo: "up", upload: art(colors, more) });
+  const told = (p: BrandPicks, r = shut) => {
+    const q = withLogo(r, p).ask?.find((x) => x.what === "color");
+    const t = pageBrand(r, p).theme;
+    return q ? `asks ${q.choices.map((c) => c.label).join(", ")}${t.cover === PLAIN_LOOK.deep ? "" : " on another cover"}` : `${t.cover} ${t.acc}`;
+  };
+  const GIVEN: [string, string, string][] = [
+    ["a green one: a green page", told(gave([["#0a7a4a", 1]])).split(" ")[0], "#0a7a4a"],
+    ["navy and orange: orange on navy", told(gave([["#0f2438", 0.6], ["#f2a52e", 0.4]])), "#0f2438 #f2a52e"],
+    ["navy alone: a navy page", told(gave([["#0f2438", 1]])).split(" ")[0], "#0f2438"],
+    ["navy with a red dot: still navy", told(gave([["#0f2438", 0.97], ["#b01020", 0.03]])).split(" ")[0], "#0f2438"],
+    ["yellow and black: yellow on black", told(gave([["#111111", 0.7], ["#ffe600", 0.3]])), "#111111 #ffe600"],
+    ["white letters on their own red: red", told(gave([["#c22b2b", 0.5], ["#ffffff", 0.5]], { box: "#c22b2b" })).split(" ")[0], "#c22b2b"],
+    ["black alone: asked", told(gave([["#111111", 1]])), "asks Black"],
+    ["a slate gray is a gray: asked", told(gave([["#334155", 1]])), "asks Blue"],
+    ["black with a red dot: asked, both to tap", told(gave([["#111111", 0.97], ["#d92027", 0.03]])), "asks Red, Black"],
+    ["white alone: asked as before", told(gave([["#ffffff", 1]])), "asks "],
+    ["four colors: asked, with those four", told(gave([["#d92027", 0.25], ["#1f7a4d", 0.25], ["#2456c7", 0.25], ["#f2c500", 0.25]])), "asks Red, Green, Blue, Yellow"],
+    ["a photo: asked", told(gave([["#2456c7", 0.6], ["#c9b28a", 0.4]], { photo: true })).split(" ")[0], "asks"],
+    ['"Use the name" after it: the color stays', told({ ...gave([["#0a7a4a", 1]]), logo: "none" }).split(" ")[0], "#0a7a4a"],
+    ["undone: as the website left it", told({ upload: art([["#0a7a4a", 1]]) }), "asks "],
+    ["one picked from those found says it the same way", told({ logo: "l2" }, { ...shut, logos: [art([["#111111", 1]], { id: "l1", from: "site" }), art([["#0a7a4a", 1]], { id: "l2", from: "site" })] }).split(" ")[0], "#0a7a4a"],
+    ["a color picked by hand wins", pageBrand(shut, { ...gave([["#0a7a4a", 1]]), main: "#5533aa" }).theme.cover, "#5533aa"],
+  ];
+  check(`a logo the member gave when the website could not say its color: ${GIVEN.map((g) => g[0]).join("; ")}`, GIVEN.every(([, got, want]) => got === want), GIVEN.filter(([, got, want]) => got !== want));
+  const both = withLogo(shut, gave([["#0a7a4a", 1]]));
+  check("  then there is no reason left to give, and what is in use is the logo's color", !both.why && both.sure.color && both.source === "site" && inUse(shut, gave([["#0a7a4a", 1]])).main === "#0a7a4a" && !!withLogo({ ...shut, ask: [{ what: "company", say: "What is the website of Coppervale?", choices: [] }] }, gave([["#0a7a4a", 1]])).why, both);
+  const stays = withLogo(base, gave([["#0a7a4a", 1]]));
+  check("  a website that was sure of its colors keeps them, with the logo's beside them to pick", pageBrand(base, gave([["#0a7a4a", 1]])).theme.cover === "#0f2438" && stays.main === "#0f2438" && stays.colors.map((c) => c.hex).join() === "#0f2438,#f2a52e,#0a7a4a", stays.colors);
+  let dim = 0;
+  let twice = 0;
+  for (let i = 0; i < 4000; i++) {
+    const n = 1 + Math.floor(rnd() * 5);
+    const p = gave(Array.from({ length: n }, (): [string, number] => [rnd() < 0.15 ? pick(["#ffffff", "#000000", "#e8ff2a", "#fbdce6"]) : anyHex(), Math.round((0.02 + rnd()) * 100) / 100]), rnd() < 0.2 ? { box: anyHex() } : {});
+    const x = pageBrand(shut, p);
+    if (!reads(x.theme)) dim++;
+    if (JSON.stringify(pageBrand(withLogo(shut, p), p)) !== JSON.stringify(x)) twice++;
+  }
+  check("  4,000 random logos: every word reads, and asking twice changes nothing", !dim && !twice, { dim, twice });
 }
 
 /* ===================================================================================== */

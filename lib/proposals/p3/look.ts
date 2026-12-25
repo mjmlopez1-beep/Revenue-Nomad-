@@ -15,8 +15,7 @@
 import { viewPatch, type State } from "../../table";
 import { ownSiteOf } from "../../starter/types";
 import { isSharedHost } from "../../tableFields";
-import { askWords } from "../brand/judge";
-import { PLAIN_LOOK, inUse, older, pageBrand } from "../brand/look";
+import { PLAIN_LOOK, askWords, inUse, older, pageBrand, withLogo } from "../brand/look";
 import { itsSite } from "../brand/page";
 import { brandOf, readingNow, storedBrand } from "../brand/site";
 import type { BrandAsk, BrandLogo, BrandPicks, BrandRead, BrandView, KeptLook, OwnBrand, PageBrand, Whose } from "../brand/types";
@@ -178,10 +177,12 @@ export interface LookNow {
 }
 /** A question about the look, for the ready check: optional, so it never holds a share back (the page is safe without it). */
 export const lookReady = (n: LookNow | null): { id: string; label: string; soft: true; at: "look" }[] => (n && !n.view.reading ? n.view.ask.slice(0, 1).map((q) => ({ id: "look", label: q.say, soft: true, at: "look" })) : []);
+/** The member gave the logo and the color is known: nothing is needed of a website any more. */
+const settled = (r: BrandRead, picks: BrandPicks) => picks.logo !== undefined && (picks.main !== undefined || r.sure.color);
 /** Questions the member has not settled yet, about the company by the name on the proposal. */
 const asks = (r: BrandRead, { picks, name, whose }: Wearer): BrandAsk[] =>
   (r.ask ?? [])
-    .filter((q) => (q.what === "logo" ? picks.logo === undefined : q.what === "color" ? picks.main === undefined : true))
+    .filter((q) => (q.what === "logo" ? picks.logo === undefined : q.what === "color" ? picks.main === undefined : !settled(r, picks)))
     .map((q) => {
       const who = name || r.name || (whose === "yours" ? "your firm" : "");
       if (!who || (q.what === "company" && !q.choices.length && !name)) return q;
@@ -214,8 +215,8 @@ export async function lookNow(s: State, me: Me, p: P, nowMs: number, o: NowOpts 
   };
   const [client, yours] = await Promise.all([one(w.client), one(w.yours)]);
   const [on, by] = whose === "yours" ? [yours, client] : [client, yours];
-  const { read } = on;
   const { picks, site } = on.w;
+  const read = withLogo(on.read, picks);
   // What was agreed stays as it was agreed, whatever the two websites say since.
   const agreed = x.accepted ? x.look : undefined;
   const page = agreed?.page ?? on.page;
@@ -239,7 +240,7 @@ export async function lookNow(s: State, me: Me, p: P, nowMs: number, o: NowOpts 
       logo,
       changed: (["main", "second", "logo", "letters", "corners"] as const).filter((k) => picks[k] !== undefined),
       ask: asks(read, on.w),
-      ...(read.why ? { why: read.why } : {}),
+      ...(read.why && !settled(read, picks) ? { why: read.why } : {}),
       ...(site && readingNow(site) ? { reading: site } : {}),
       ...(by.w.site && by.w.site !== site && readingNow(by.w.site) ? { soon: true } : {}),
     },

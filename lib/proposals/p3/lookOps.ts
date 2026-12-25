@@ -8,6 +8,7 @@
  * that the answer holds the best so far, says which site is still being read, and the editor asks again.
  */
 import { typedHex } from "../brand/color";
+import { withLogo } from "../brand/look";
 import { brandOf, readingNow } from "../brand/site";
 import { CORNERS, CORNERS_SAY, LETTERS, LETTERS_SAY, LOGO_TOO_BIG, type BrandPicks, type Corners, type Letters, type Whose } from "../brand/types";
 import { uploadedLogo } from "../brand/upload";
@@ -96,7 +97,7 @@ async function change(token: string | null, id: string, a: { whose?: unknown; si
     // Typed by the member, or "Yes, it is": theirs from now on.
     const theirs = whose === "client" && typed ? { site: typed, name: p.companyName } : x.look?.said;
     x.look = { whose, picks: whose === "client" ? picks : x.look?.picks ?? {}, page, ...(theirs ? { said: theirs } : {}), ...(other ? { other } : {}) };
-    x.brand = brandFor(read, site, page, at);
+    x.brand = brandFor(withLogo(read, picks), site, page, at);
   });
 }
 

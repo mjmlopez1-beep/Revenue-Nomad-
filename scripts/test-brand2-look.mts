@@ -11,7 +11,8 @@
  *  1. The switch off: every page and answer as before, and the ops refuse.
  *  2. A new proposal wears the client's own look. The member's firm is read in the background, and is not shown to a client.
  *  3. Each change of the panel: colors, a logo, letters, corners, a website in any form, everything back, and what it refuses.
- *  4. A question: asked by name, answered with one tap, never in the way of a share.
+ *  4. A question: asked by name, answered with one tap, never in the way of a share. A logo the member uploads answers for a site
+ *     that was shut, and for a company with no site.
  *  5. "Yours": the firm's own look, kept for every proposal, private to the member, gone with the account.
  *  6. What the client gets: the look as it was shown, frozen with the send, and nothing private in the raw answer.
  *  7. A site that is slow or shut to Merlin, and one that changed after the share or the acceptance.
@@ -264,6 +265,41 @@ part("4. A question");
   check("an address that opens another company: that company's brand is not used, and Merlin asks", !m.brand!.page.logo && m.brand!.ask[0].say === "Is birchwell.example the website of Harborline Data now?" && !m.brand!.page.theme.cover.startsWith("#e8"), m.brand!.ask);
   const yes = await post({ op: "brand", id: m.proposal.id, ...m.brand!.ask[0].choices[0].pick });
   check("  a yes reads that site", yes.brand!.client.site === "birchwell.example" && !!yes.brand!.page.logo && !yes.brand!.ask.length);
+
+  // The member's own copy of the logo, where the website gave none.
+  const png = async (mark: string, letters: string) => new Uint8Array(await sharp(Buffer.from(svg(logo(mark, "coppervale", letters)).body as string), { density: 200 }).png().toBuffer());
+  const green = await png(MARKS.ring("#0a7a4a"), "#0a7a4a");
+  const shut = await draft("Coppervale Health", "shut.example");
+  const given = await up(shut.proposal.id, green);
+  views.push(["a logo given for a site that was shut", given.brand!]);
+  const quiet = (x: Ans) => !x.brand!.ask.length && !x.brand!.why && !x.ready.some((r) => r.id === "look");
+  check("a site that was shut, and one upload: the page wears the logo and its color, with nothing left to ask or explain", shut.brand!.ask[0].say === "Do you have a logo for Coppervale Health?" && quiet(given) && near(given.brand!.page.theme.cover, "#0a7a4a") && near(given.brand!.main, "#0a7a4a") && given.brand!.logo === "up", { ask: given.brand!.ask, why: given.brand!.why, cover: given.brand!.page.theme.cover });
+  const next = await get(shut.proposal.id);
+  check("  the next visit shows the same page, and so does what is kept", JSON.stringify(next.brand!.page) === JSON.stringify(given.brand!.page) && JSON.stringify((await stored(shut.proposal.id)).p3!.look!.page) === JSON.stringify(given.brand!.page) && next.preview.brand.cover === given.brand!.page.theme.cover);
+  const words = await say(shut.proposal.id, { logo: "none" });
+  check('  "the name" in its place keeps the color', !words.brand!.page.logo && near(words.brand!.page.theme.cover, "#0a7a4a") && quiet(words));
+  const undone = await say(shut.proposal.id, { reset: true });
+  check("  undone, Merlin asks again, and the upload stays at hand", undone.brand!.ask[0]?.what === "logo" && undone.brand!.why === "shut.example does not let Merlin read it." && !undone.brand!.page.logo && undone.brand!.logos.some((l) => l.id === "up"), undone.brand!.ask);
+  const many = await up(shut.proposal.id, await png(MARKS.four("#d92027", "#1f7a4d", "#2456c7", "#f2c500"), "#111111"));
+  views.push(["a logo in many colors given", many.brand!]);
+  check("  a logo in many colors: its own colors are the ones to tap", many.brand!.ask.length === 1 && many.brand!.ask[0].say === "Which color belongs to Coppervale Health?" && many.brand!.ask[0].choices.map((c) => c.label).sort().join() === "Blue,Green,Red,Yellow", many.brand!.ask);
+  const tapped = await say(shut.proposal.id, many.brand!.ask[0].choices.find((c) => c.label === "Blue")!.pick);
+  check("  one tap, and nothing is left to ask", quiet(tapped) && near(tapped.brand!.page.theme.cover, "#2456c7"), [tapped.brand!.ask, tapped.brand!.page.theme.cover]);
+  const bare = await up(none.proposal.id, green);
+  views.push(["a logo given with no website", bare.brand!]);
+  check("a company with no website: its logo is enough, and Merlin stops asking for one", quiet(bare) && near(bare.brand!.page.theme.cover, "#0a7a4a") && bare.brand!.client.ready && bare.brand!.client.site === null, bare.brand!.ask);
+  const taken = await say(m.proposal.id, { site: "harborline-old.example" }).then((x) => up(x.proposal.id, green));
+  check("  an address that is another company's now: the same", quiet(taken) && !/birchwell/i.test(JSON.stringify(taken.preview)), taken.brand!.ask);
+  const which = await draft("Juniper Field", "icons.example");
+  const first = await say(which.proposal.id, which.brand!.ask[0].choices[0].pick);
+  check('"Which logo?" answered with one of those found: its color comes with it', which.brand!.ask[0].say === "Which logo belongs to Juniper Field?" && quiet(first) && near(first.brand!.page.theme.cover, "#cc2222"), [first.brand!.ask, first.brand!.page.theme.cover]);
+  const firm = await say(shut.proposal.id, { whose: "yours" }, DANA);
+  check("  not by another member", firm.status === 404);
+  const hers = await draft("Dunmere Freight", "dunmere.example", DANA);
+  await say(hers.proposal.id, { whose: "yours" }, DANA);
+  const own = await up(hers.proposal.id, green, "image/png", DANA);
+  check("a firm with no website: its logo is enough too, on every proposal", quiet(own) && near(own.brand!.page.theme.cover, "#0a7a4a") && own.brand!.yours.ready && (await T.loadState()).p3lib!.mem_dana.own!.site === "", own.brand!.ask);
+  await T.tableInternals.mutate((s) => void delete s.p3lib!.mem_dana.own);
 }
 
 /* ===================================================================================== */
@@ -563,6 +599,8 @@ part("11. The panel, drawn");
   check("while a website is being read the panel says which, and asks nothing", r.includes("Reading slow.example") && !r.includes('class="look-ask"'));
   const g = panel(at("a site that does not let Merlin in")[1]);
   check("a site shut to Merlin: the reason once, then what to do", (g.match(/does not let Merlin read it/g) ?? []).length === 1 && g.includes("Upload a logo") && g.includes("Use the name"));
+  const w = panel(at("no website yet")[1]);
+  check("no website: the field for it, and a logo in its place", /placeholder="Their website"/.test(w) && w.includes("Upload a logo") && !w.includes("Use the name"));
   check('nothing changed: no "Undo my look changes"; something changed: there it is', !panel(views[0][1]).includes("Undo my look changes") && panel(at("two changes in one")[1]).includes("Undo my look changes"));
   const live = panel(at("a live page")[1], at("a live page")[2]);
   check("a live page's panel shows the look and one line", !/<button|<input/.test(live) && live.includes("Move this proposal back to draft to change its look."));

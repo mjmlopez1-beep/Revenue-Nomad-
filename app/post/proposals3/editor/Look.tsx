@@ -225,10 +225,11 @@ function Question({ q, why, whose, send, upload, going, refuse, onColors, bad }:
         </div>
       ) : null}
       {q.what === "company" ? <Site whose={whose} send={(site) => send({ site })} refuse={refuse} /> : null}
-      {q.what === "logo" ? (
+      {/* A company with no website is told apart by its logo: the page takes its colors from that. */}
+      {q.what === "logo" || (q.what === "company" && !q.choices.length) ? (
         <div className="look-btns">
           <Upload send={upload} refuse={refuse} going={going} />
-          <button type="button" className="look-soft" onClick={() => send({ logo: "none" })}>Use the name</button>
+          {q.what === "logo" ? <button type="button" className="look-soft" onClick={() => send({ logo: "none" })}>Use the name</button> : null}
         </div>
       ) : null}
       {q.what === "color" ? <div className="look-btns"><button type="button" className="look-soft" onClick={onColors}>Another color</button></div> : null}

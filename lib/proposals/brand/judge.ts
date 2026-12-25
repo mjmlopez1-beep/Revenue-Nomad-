@@ -11,9 +11,9 @@
  * neutral look (PLAIN_LOOK) wherever nothing can be trusted.
  */
 import { registrable } from "../../about/fetch";
-import { apart, chroma, colorName, con, hueGap, lum, sameHue, strong, WHITE } from "./color";
+import { another, apart, chroma, con, hueGap, lum, sameHue, strong, WHITE } from "./color";
 import { FACE, faceOf, lettersOf, type FaceKey } from "./fonts";
-import { cornersOf, dress, nameFromDomain, PLAIN_LOOK } from "./look";
+import { MANY, askWords, colorAsk, cornersOf, dress, nameFromDomain, PLAIN_LOOK } from "./look";
 import { carries, isStock, plain, type Lead, type Letter, type PageRead, type Ui } from "./page";
 import { grounds, type Drawn } from "./picture";
 import type { BrandAsk, BrandChoice, BrandColor, BrandLogo, BrandLook, BrandRead, FontKey } from "./types";
@@ -104,8 +104,6 @@ const far = (a: string, b: string): number => {
   const d = apart(a, b);
   return chroma(a) > 0.15 && chroma(b) > 0.15 && hueGap(a, b) <= 12 ? d * 0.62 : d;
 };
-/** A logo in three colors or more (a rainbow, a set of squares): no one of them is the company's color. */
-const MANY = 3;
 function weigh(f: Facts, logo: FoundLogo | null): { cands: Cand[]; many: boolean } {
   const page = f.page;
   // A muted color (a sage, a plum, a dull gold) counts when it is much of the logo and the site uses it too. A slate gray is a gray.
@@ -173,11 +171,6 @@ function weigh(f: Facts, logo: FoundLogo | null): { cands: Cand[]; many: boolean
     .sort((a, b) => Number(b.own) - Number(a.own) || b.score - a.score);
   return { cands, many };
 }
-/** Is it another color to the eye? A darker red beside a red is not: it has to be another hue, or far lighter or darker. */
-const another = (a: string, b: string) => {
-  const d = apart(a, b);
-  return d > 48 || (d > 20 && (chroma(a) <= 0.12 || chroma(b) <= 0.12 || hueGap(a, b) > 24));
-};
 /** How sure that a color is the company's main one. */
 function colorTrust(c: Cand | undefined, many: boolean, rest: Cand[] = []): number {
   if (!c || !c.own) return 0.3;
@@ -233,22 +226,6 @@ function lettersFor(p: PageRead | null): { face: FaceKey; body: FontKey; trust: 
 }
 
 /* ---------- the verdict ---------- */
-
-/** A question's words, for a company by the name people know it by. */
-export const askWords = (what: BrandAsk["what"], who: string, choices: number): string =>
-  what === "color" ? `Which color belongs to ${who}?` : what === "company" ? `What is the website of ${who}?` : choices ? `Which logo belongs to ${who}?` : `Do you have a logo for ${who}?`;
-/** Labels a person can tell apart, for colors that would be called the same. */
-function named(list: string[]): string[] {
-  const out: string[] = [];
-  for (const [i, hex] of list.entries()) {
-    const n = colorName(hex);
-    const twin = out.findIndex((x) => x === n);
-    const low = n[0].toLowerCase() + n.slice(1);
-    const other = twin < 0 ? n : `${lum(hex) > lum(list[twin]) ? "Lighter" : "Darker"} ${low}`;
-    out[i] = out.includes(other) ? `Other ${low}` : other;
-  }
-  return out;
-}
 
 export function judge(f: Facts, at: string): BrandRead {
   const p = f.page;
@@ -323,9 +300,7 @@ export function judge(f: Facts, at: string): BrandRead {
     const offer = colors.map((c) => c.hex);
     // Nothing colorful at all: the shade of their words or their ground, so there is always one to tap.
     for (const c of [best?.l.colors[0]?.[0], p?.text, p?.ground]) if (offer.length < 2 && c && con(c, WHITE) > 1.3 && !offer.some((x) => apart(x, c) < 8)) offer.push(c);
-    const top = offer.slice(0, 4);
-    const labels = named(top);
-    ask.push({ what: "color", say: askWords("color", who, top.length), choices: top.map((hex, i) => ({ label: labels[i], hex, pick: { main: hex } })) });
+    ask.push(colorAsk(who, offer));
   }
   const nothing = !sure.color && !sure.logo;
   const why = !ask.length ? null : f.trouble === "blocked" ? `${f.domain} does not let Merlin read it.` : f.trouble === "away" ? `${f.domain} is down for maintenance.` : f.trouble === "empty" || nothing ? `${f.domain} shows too little of the brand to be sure.` : null;

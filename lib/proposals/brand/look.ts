@@ -4,15 +4,16 @@
  *
  *   dress()      main color and second color, to the cover's ground, the accent and the color of small marks
  *   theme()      ground, accent, letters and corners, to every value the style sheet reads (./types.ts BrandTheme)
+ *   withLogo()   a website that could not say its color, and a logo the member gave: the logo says it
  *   pageBrand()  what a website gave and what the member picked, to the finished look
  *
  * Whatever comes in, every word reads on its ground at 4.5 to 1 or better (TEXT_PAIRS). The colors are nudged the smallest
  * step that gets there, so a brand's own color stays itself whenever it can. scripts/test-brand2.mts proves it over thousands
  * of colors, white, black, neon yellow, pale pink and two equal ones among them.
  */
-import { BLACK, WHITE, apart, chroma, con, lum, mix, sameHue, strong, until } from "./color";
+import { BLACK, WHITE, another, apart, chroma, colorNames, con, hslOf, lum, mix, sameHue, strong, until } from "./color";
 import { FACE, FONT_FILES, faceOfFont, faceOfLetters, familyOf, lettersOf, type Face, type FaceKey } from "./fonts";
-import type { BrandLogo, BrandLook, BrandPicks, BrandRead, BrandTheme, Corners, FontKey, Letters, PageBrand } from "./types";
+import type { BrandAsk, BrandColor, BrandLogo, BrandLook, BrandPicks, BrandRead, BrandTheme, Corners, FontKey, Letters, PageBrand } from "./types";
 
 /** Words on their ground: what every look must hold at 4.5 to 1. Marks and hairlines are not in it. */
 export const TEXT_PAIRS: [keyof BrandTheme, keyof BrandTheme | "white"][] = [
@@ -170,6 +171,68 @@ export function logoSize(w: number, h: number): { w: number; h: number } {
   return { w: Math.max(1, Math.round(hh * a)), h: Math.max(1, Math.round(hh)) };
 }
 
+/* ---------- what Merlin asks, in words ---------- */
+
+/** A question's words, for a company by the name people know it by. */
+export const askWords = (what: BrandAsk["what"], who: string, choices: number): string =>
+  what === "color" ? `Which color belongs to ${who}?` : what === "company" ? `What is the website of ${who}?` : choices ? `Which logo belongs to ${who}?` : `Do you have a logo for ${who}?`;
+/** The question about the color, with up to 4 to tap. */
+export function colorAsk(who: string, colors: readonly string[]): BrandAsk {
+  const top = colors.slice(0, 4);
+  const labels = colorNames(top);
+  return { what: "color", say: askWords("color", who, top.length), choices: top.map((hex, i) => ({ label: labels[i], hex, pick: { main: hex } })) };
+}
+
+/* ---------- a logo the member gave ---------- */
+
+/** A logo in three colors or more (a rainbow, a set of squares): no one of them is the company's color. */
+export const MANY = 3;
+/** The logo the member said is the company's: one uploaded, or one picked from those found. "Use the name" leaves an uploaded one theirs. */
+const given = (read: BrandRead, p: BrandPicks): BrandLogo | null =>
+  (p.logo === "up" || p.logo === "none" ? p.upload : p.logo ? [read.logo, ...read.logos].find((l) => l?.id === p.logo) : null) ?? null;
+/** A color people would name in a logo: a strong one, or a navy or a forest that is much of it. A slate gray is a gray. */
+const named = ([c, s]: [string, number]) => strong(c) || (s >= 0.1 && chroma(c) >= 0.1 && hslOf(c)[1] >= 0.35);
+/** `list`, and what `more` adds to it. */
+const beside = (list: BrandColor[], more: BrandColor[]): BrandColor[] => more.reduce((a, c) => (a.some((x) => apart(x.hex, c.hex) < 8) ? a : [...a, c]), list);
+/**
+ * A website that was shut, gone or silent about its color: the logo the member gave says it, by the rule a found one is held to.
+ * In one color or two, the page wears them and there is nothing more to ask. In many, in black and white, or with only a dot of
+ * color, they are the ones to choose from. What a website was sure of stays, with the logo's colors beside it in the swatches.
+ */
+export function withLogo(read: BrandRead, picks: BrandPicks): BrandRead {
+  const l = given(read, picks);
+  if (!l?.colors?.length) return read;
+  // Like shades are one color. A gray or a black counts when it is much of the logo, and white is its ground.
+  const own: [string, number][] = [];
+  for (const [c, s] of l.colors) {
+    if (strong(c) ? s < 0.015 : s < 0.1 || con(c, WHITE) <= 1.3) continue;
+    const near = own.find(([x]) => apart(x, c) < 16);
+    if (near) near[1] += s;
+    else own.push([c, s]);
+  }
+  // The most of the logo leads. A navy behind a bright color of half its size or more goes after it.
+  const rank = (x: [string, number]) => (named(x) ? 1 : 0) + x[1] - (!strong(x[0]) && own.some(([c, s]) => strong(c) && s >= x[1] / 2) ? 1 : 0);
+  own.sort((a, b) => rank(b) - rank(a));
+  const theirs = own.map(([hex]): BrandColor => ({ hex, from: "logo" }));
+  if (read.sure.color) return { ...read, colors: beside(read.colors, theirs) };
+  const { main: _main, second: _second, why, ask = [], ...rest } = read;
+  const others = ask.filter((q) => q.what !== "color");
+  const [main, much] = own.find(named) ?? ["", 0];
+  if (much < 0.06 || l.photo || own.filter(([c, s]) => strong(c) && s >= 0.06).length >= MANY) {
+    const was = ask.flatMap((q) => (q.what === "color" ? q.choices : [])).flatMap((c) => (c.hex ? [{ hex: c.hex, from: "site" as const }] : []));
+    const colors = beside(theirs, read.colors);
+    return { ...read, colors, ask: [colorAsk(read.name || nameFromDomain(read.domain) || "the client", beside(beside(theirs, was), colors).map((c) => c.hex)), ...others] };
+  }
+  const second = own.find((x) => x[1] >= 0.05 && named(x) && another(x[0], main))?.[0];
+  const darks = own.map(([c]) => c).filter((c) => con(WHITE, c) >= 8);
+  return {
+    ...rest, source: "site", main, ...(second ? { second } : {}), colors: beside(theirs, read.colors),
+    look: { ...read.look, ...dress({ main, second, darks }), ...(darks.length ? { darks } : {}) },
+    sure: { ...read.sure, color: true }, trust: { ...read.trust, color: 0.8 },
+    ...(others.length ? { ask: others } : {}), ...(why && others.some((q) => q.what === "company") ? { why } : {}),
+  };
+}
+
 /* ---------- the finished look ---------- */
 
 const uniq = <T,>(a: T[]) => [...new Set(a)];
@@ -189,7 +252,8 @@ const short = (name: string, domain: string): string => {
   return first.length >= 4 && domain.replace(/[^a-z0-9]/g, "").includes(first.toLowerCase().replace(/[^a-z0-9]/g, "")) ? first : name;
 };
 
-export function pageBrand(read: BrandRead, picks: BrandPicks = {}, name?: string): PageBrand {
+export function pageBrand(from: BrandRead, picks: BrandPicks = {}, name?: string): PageBrand {
+  const read = withLogo(from, picks);
   const L = read.look;
   let deep = L.deep;
   let accent = L.accent;
@@ -231,7 +295,8 @@ export function older(p: PageBrand): { cover: string; onCover: string; accent: s
   return { cover: p.theme.cover, onCover: p.theme.on, accent, onAccent: wordsOn(accent), ink: p.theme.ink, paper: WHITE };
 }
 /** What is in use, as the editor marks it. */
-export const inUse = (read: BrandRead, picks: BrandPicks): { main: string; second: string; letters: Letters; corners: Corners } => {
+export const inUse = (from: BrandRead, picks: BrandPicks): { main: string; second: string; letters: Letters; corners: Corners } => {
+  const read = withLogo(from, picks);
   const main = picks.main ?? read.main ?? read.look.deep;
   return { main, second: picks.second ?? read.second ?? read.look.accent, letters: picks.letters ?? read.look.letters, corners: picks.corners ?? read.look.corners };
 };

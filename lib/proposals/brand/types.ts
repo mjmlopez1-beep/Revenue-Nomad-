@@ -64,6 +64,8 @@ export interface BrandLogo {
   inner?: string[];
   /** It comes on a solid ground of its own (a JPG, a filled box): that color. */
   box?: string;
+  /** A photo or a drawing from edge to edge: its colors are not the company's. */
+  photo?: true;
 }
 
 /** One tap on a question. `pick` is what to send back as it is: { op: "brand", id, rev, ...choice.pick }. */

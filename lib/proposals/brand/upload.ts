@@ -15,5 +15,5 @@ export async function uploadedLogo(bytes: Uint8Array): Promise<BrandLogo | { pro
   const type = sniffIcon(bytes);
   const d = await drawAny(bytes, type);
   if (!d) return { problem: LOGO_UNREAD };
-  return { id: "up", src: d.src, w: d.w, h: d.h, ...grounds(d), mark: !d.letters && !d.photo, from: "upload", colors: d.colors.slice(0, 6), ...(d.inner ? { inner: d.inner } : {}), ...(d.box ? { box: d.box } : {}) };
+  return { id: "up", src: d.src, w: d.w, h: d.h, ...grounds(d), mark: !d.letters && !d.photo, from: "upload", colors: d.colors.slice(0, 6), ...(d.inner ? { inner: d.inner } : {}), ...(d.box ? { box: d.box } : {}), ...(d.photo ? { photo: true } : {}) };
 }

@@ -84,6 +84,23 @@ export function colorName(hex: string): string {
   const say = tone && hue === "light blue" ? `${tone}blue` : tone + hue;
   return say[0].toUpperCase() + say.slice(1);
 }
+/** Labels a person can tell apart, for colors that would be called the same. */
+export function colorNames(list: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const [i, hex] of list.entries()) {
+    const n = colorName(hex);
+    const twin = out.findIndex((x) => x === n);
+    const low = n[0].toLowerCase() + n.slice(1);
+    const other = twin < 0 ? n : `${lum(hex) > lum(list[twin]) ? "Lighter" : "Darker"} ${low}`;
+    out[i] = out.includes(other) ? `Other ${low}` : other;
+  }
+  return out;
+}
+/** Is it another color to the eye? A darker red beside a red is not: it has to be another hue, or far lighter or darker. */
+export const another = (a: string, b: string): boolean => {
+  const d = apart(a, b);
+  return d > 48 || (d > 20 && (chroma(a) <= 0.12 || chroma(b) <= 0.12 || hueGap(a, b) > 24));
+};
 /** A hex as a member types it ("0AF", "#00aaff", " #00AAFF "), or null. */
 export function typedHex(raw: unknown): string | null {
   const t = String(raw ?? "").trim().toLowerCase().replace(/^#/, "");
