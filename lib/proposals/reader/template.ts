@@ -8,7 +8,7 @@
  * always gives the same template.
  */
 import { LINE_MOST, timed, words, type DocLook } from "./doc";
-import { WAITS, blanked, calledIn, cents, handlesWith, tally, tradeIn, weigh, type Around, type Gone, type Look, type Tally, type Weighed, undated } from "./facts";
+import { CONDITION, WAITS, blanked, calledIn, cents, handlesWith, tally, tradeIn, weigh, type Around, type Gone, type Look, type Tally, type Weighed, undated } from "./facts";
 import { CASH, MONEY, MONEY_SAID, partOf, type Part } from "./kinds";
 import { escName, namesIn, isTitled, type ClientNames, type OwnNames, type ReadNames, type Where } from "./names";
 import { amountsOf, fieldOf, inSteps, pricesOf, type OwnAmount, type PriceChoice, type PriceRead, type Priced } from "./price";
@@ -192,6 +192,8 @@ function byCell(row: string, a: Around, where: Where): { text: string; gone: Omi
   // The label stays or nothing does, and no cell is left empty.
   return left.every((c, i) => c || !cells[i].trim()) && gone.length ? { text: left.join(" | "), gone } : null;
 }
+/** A sentence that lost its first words still starts with a capital. */
+const begun = (was: string, now: string): string => (/^\p{Lu}/u.test(was) ? now.replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : now);
 /** Where a rule of the member's ends and what it was for begins: "each season, in step with what their bank asked for". */
 const TAIL = /,?\s+(?:(?:in step with|in line with|because|since|so that|to match|to suit|just as|given|which is (?:when|why|what|where|how))\b|(?:the way|as|like) (?=(?:you|we|they|\p{Lu}))|(?:out of|from|based on|with|by|on) (?=what (?:you|they|he|she|\p{Lu})))/gu;
 /** A sentence about the client in its last words only: the front of it stays, when it stands on its own. */
@@ -203,7 +205,9 @@ function headOnly(s: string, a: Around, where: Where): { text: string; gone: Omi
     const w = weigh(front, a, tally(), where);
     if (!w || !("text" in w) || /\[(?:name|detail)\]/.test(w.text)) continue;
     const tail = weigh(s.slice(m.index).replace(/^[\s,]+/, ""), a, tally(), where);
-    return { text: w.text, gone: { text: tail ? ("gone" in tail ? tail.gone.text : tail.text) : "", names: tail && "gone" in tail ? tail.gone.names : [], why: tail && "gone" in tail ? tail.gone.why : "fact" } };
+    // "... because nobody signs until Marcus is back": when the promise holds is not lost without a blank.
+    const text = CONDITION.test(s.slice(m.index)) ? w.text.replace(/\.?$/, (dot) => ` [detail]${dot}`) : w.text;
+    return { text, gone: { text: tail ? ("gone" in tail ? tail.gone.text : tail.text) : "", names: tail && "gone" in tail ? tail.gone.names : [], why: tail && "gone" in tail ? tail.gone.why : "fact" } };
   }
   return null;
 }
@@ -270,10 +274,10 @@ function clean(body: string, a: Around, count: Tally, small = false): Kept {
       // out of the line nobody knows which is which: all are plain blanks.
       const all = cash && w0 && "text" in w0 && (w0.text.match(new RegExp(CASH.source, "gi")) ?? []).length === cash.length ? cash : [];
       let k = 0;
-      const w = cash && w0 && "text" in w0 ? { text: w0.text.replace(new RegExp(CASH.source, "gi"), (m) => {
+      const w: Weighed | null = cash && w0 && "text" in w0 ? { text: w0.text.replace(new RegExp(CASH.source, "gi"), (m) => {
         const x = all[k++];
         return `[amount]${x ? `\uE010${own.push(x) - 1}\uE011` : ""}${/\s$/.test(m) ? " " : ""}`;
-      }) } : cash && w0 && "gone" in w0 ? { gone: { ...w0.gone, text: w0.gone.text.replace(new RegExp(CASH.source, "gi"), (m) => `[amount]${/\s$/.test(m) ? " " : ""}`) } } : w0;
+      }), ...("was" in w0 && w0.was ? { was: w0.was as string } : {}) } : cash && w0 && "gone" in w0 ? { gone: { ...w0.gone, text: w0.gone.text.replace(new RegExp(CASH.source, "gi"), (m) => `[amount]${/\s$/.test(m) ? " " : ""}`) } } : w0;
       // "5 Larkfield desks" in a row of figures counts the client's own people.
       const r: Weighed | null = figures && w && "text" in w && /\[client/.test(w.text) ? { gone: { text: unmarked(w.text), names: [], why: "fact" } } : w;
       if (!r) continue;
@@ -309,7 +313,7 @@ function clean(body: string, a: Around, count: Tally, small = false): Kept {
       } else {
         lost = false;
         if (head) nth++;
-        kept.push(head ? dateless(r.text) : r.text);
+        kept.push(head ? dateless(r.text) : begun(s, r.text));
         if (r.was) gone.push({ at: lines.length, s: kept.length, ...(mark ? { mark } : {}), text: r.was, names: [], why: "fact" });
         stayed += words(s).length;
         if (cut) gone.push({ at: lines.length, s: kept.length, text: cut.list, names: [], why: "fact" });
@@ -449,6 +453,26 @@ function paperName(title: string, body: string, doc: string): boolean {
 const FOR_THEM = /\bwould (?:like|love) to meet\b|\b(?:available|open|free|could start|can start) (?:from|in|on|as of)\b|\bwe (?:would|(?:'|’)d) (?:look|search) for\b|\bthe (?:person|leader|candidate) (?:we|you)\b|\bsomeone who\b|\bcandidates?\b|\bnotice period\b/i;
 const FOR_THEM_TITLE = /\bshort ?list\b|\b(?:people|persons?|leaders?|names?|ones?) (?:we|i)(?:'d|’d| would|'ll|’ll| will)? (?:put|bring|send|propose|recommend|suggest|want you to meet)\b|\bin front of you\b|\bthe right (?:person|leader|fit|hire|candidate|match)\b|\bwho (?:we|i)(?:'d|’d| would|'ll|’ll| will)? (?:look|search|find|bring|send|propose|recommend|suggest|put|have in mind)\b|\b(?:your new|proposed|recommended) (?:candidates?|placement|match|\p{L}+ (?:lead|leader))\b|\bcandidates?\b/iu;
 
+const HOLDS = /\b(?:unless|if|except\w*|provided|only when|until|as long as)\b/i;
+/** After a first term, more is said: "2 months, then monthly" is a rule, "for 2 months" is only the price's own length. */
+const AND_AFTER = /\b(?:then|after(?:wards?| that| which)?|until|unless|month[- ]to[- ]month|rolling|renew\w*|extend\w*|continu\w*)\b/i;
+/**
+ * The first row of a table that only names its columns: "Phase | What we do | Price" over rows where the last one holds money.
+ * `rows`: the rows under it, up to the end of the table.
+ */
+function namesColumns(cells: readonly string[], rows: readonly string[][]): boolean {
+  if (!cells.every((c) => !/\d/.test(c) && words(c).length <= 6 && !/[.!;]$/.test(c))) return false;
+  const under = rows.filter((r) => r.length === cells.length);
+  const priced = cells.map((_, i) => under.some((r) => moneyIn(r[i]).length > 0));
+  // The column that holds the money is called so. "Late payment | Work stops | Until it is paid" is a rule, whatever stands under it.
+  const called = (c: string, i: number) => priced[i] && words(c).length <= 4 && (PRICE_WORD.test(c) || /^(?:you|we|they) pay$/i.test(c));
+  if (!cells.some(called)) return false;
+  // "Billing | Monthly | In advance": a label of a rule, unless the column is plainly the price.
+  const rule = PAY_RULE.test(cells[0]) || BESIDE.test(cells[0]);
+  if (cells.length > 2) return !rule || cells.some((c, i) => i > 0 && called(c, i) && /^(?:(?:the|your|our|monthly|total) )?(?:prices?|costs?|fees?|amounts?|investment|total|rates?|you pay)$/i.test(c));
+  // Two columns can also be a label and what it says: "Billing | Once a month" over "Fee | $4,000". Only a column called its price is a head.
+  return !rule && cells.some((c, i) => i > 0 && called(c, i));
+}
 /** How they like to be paid, whatever the price: "Bills unpaid after 21 days grow by 4%." */
 const PAY_RULE = /\b(?:charg(?:e|es|ed|ing)|cost(?:s|ed)?|priced?|fees?|rates?|invoic\w*|bills?|billed|billing|unpaid|overdue|past due|late (?:fee|payment|charge)s?|net[- ]?\d+|due (?:on|within|upon|in|by|at)|payable|paid (?:in advance|up ?front|by|on|within|monthly)|in advance|up ?front|deposit|refund\w*|interest|expenses?|travel|out[- ]of[- ]pocket|reimburs\w*|sales tax|taxes|work (?:stops|pauses)|pauses?|suspend\w*|cancel\w*|notice|auto-?renew\w*|renews?|card|bank transfer|ach|wire|sent (?:out )?(?:on|by|each|every)|split)\b/i;
 /** What else they charge for: an extra day, travel, work that is not on the page. */
@@ -465,7 +489,10 @@ const OWED = /\b(?:owes?|charge[sd]?|bill(?:s|ed)?|invoice[sd]?|flat|fees?|penal
 const MOST = /\b(?:not (?:to )?exceed|maximum|max\.?|limit(?:ed|s)?|liab\w+|insur\w+|coverage|aggregate|occurrence|budget|in (?:all|total)|total(?:s|ling)?)\b/i;
 /** "$640 a day", "$45 each". */
 const PER = new RegExp(`(?:${MONEY.source})\\s*(?:\\/|an?\\b|per\\b|each\\b|every\\b|for (?:each|every)\\b)`, "i");
-const ownAmount = (say: string, a: Around): OwnAmount => {
+const ownAmount = (said: string, a: Around): OwnAmount => {
+  // "$640" in a paper priced in Canadian dollars is C$640: on a page in dollars the bare sign would say another amount.
+  const sign = a.prices?.find((p) => p.sign)?.sign;
+  const say = sign?.endsWith("$") && /^\$/.test(said) && !/[a-z]{3}$/i.test(said) ? `${sign}${said.slice(1).trim()}` : said;
   const v = /[%]|percent/i.test(say) ? 0 : cents(say);
   const is = (a.prices ?? []).map((p) => fieldOf(p, v)).find(Boolean);
   return is ? { say, is } : { say };
@@ -585,14 +612,19 @@ function payRules(body: string, a: Around, count: Tally, price: PriceRead | null
     // The words stay, with a blank for each amount. What they usually charge stands beside it.
     const own: string[] = [];
     const open = w.text.replace(amounts, (m) => (own.push(m.trim()), `[amount]${/\s$/.test(m) ? " " : ""}`)).replace(BIG, "[number]");
-    const t = `${lead}${open.trim()}`;
+    const t = `${lead}${begun(s, open.trim())}`;
     if (out.includes(t) || (t.match(/\[amount\]/g) ?? []).length !== own.length) return;
     out.push(t);
     rates.push(...own.map((say) => ownAmount(say, a)));
     hangs = false;
   };
   const upper = body.split("\n").filter((l) => /^(?:## |- )?\p{Lu}/u.test(l)).length;
-  for (const raw of unwrapped(body, false)) {
+  const all = unwrapped(body, false);
+  const cellsOf = (l: string) => l.split(" | ").map((c) => c.trim());
+  /** The words of a heading or a label, as they stand before the rule under it. */
+  const leads = (text: string) => (words(text).length <= (BESIDE.test(text) ? 4 : 2) && !/\d/.test(text) && !PRICE_WORD.test(text) ? `${text.replace(/[.:]$/, "")}: ` : "");
+  let head = "";
+  for (const [i, raw] of all.entries()) {
     const text = raw.replace(/^(?:## |- )/, "").trim();
     if (!text) continue;
     if (packs.length > 1 && !text.includes(" | ") && inPack(text, raw.startsWith("- "), raw.startsWith("## "))) continue;
@@ -602,12 +634,27 @@ function payRules(body: string, a: Around, count: Tally, price: PriceRead | null
     }
     // A heading over a rule belongs to it: "Travel" over "At cost, with receipts". So does a question over its answer.
     if (raw.startsWith("## ") || (/\?$/.test(text) && words(text).length <= 8)) {
-      over = /\?$/.test(text) ? `${text} ` : words(text).length <= (BESIDE.test(text) ? 4 : 2) && !/\d/.test(text) && !PRICE_WORD.test(text) ? `${text.replace(/[.:]$/, "")}: ` : "";
+      over = /\?$/.test(text) ? `${text} ` : leads(text);
+      continue;
+    }
+    // A label on a line of its own, and what it says on the next: a table that a page break took apart.
+    const next = all[i + 1]?.trim() ?? "";
+    if (!raw.startsWith("- ") && !text.includes(" | ") && !over && leads(text) && /^\p{Lu}/u.test(text) && !/[.!?;,]$/.test(text) && next && !/^(?:## |- )| \| /.test(next) && (words(next).length >= 3 || /\d/.test(next)) && !moneyIn(next).length) {
+      over = leads(text);
       continue;
     }
     if (text.includes(" | ")) {
       if (packs.length > 1 && packRow(text.split(" | ").map((c) => c.trim()))) continue;
-      const cells = text.split(" | ").map((c) => c.trim()).filter(Boolean);
+      // A table that goes on over a page says its columns once more.
+      if (text === head) continue;
+      if (!all[i - 1]?.includes(" | ")) {
+        const end = all.findIndex((l, k) => k > i && !l.includes(" | "));
+        if (namesColumns(cellsOf(text), all.slice(i + 1, end < 0 ? undefined : end).map(cellsOf))) {
+          head = text;
+          continue;
+        }
+      }
+      const cells = cellsOf(text).filter(Boolean);
       const says = `${cells[0]?.replace(/[.:]$/, "")}: ${cells.slice(1).join(", ")}`;
       const sum = /^(?:sub-?)?total\b/i.test(cells[0] ?? "");
       if (cells.length > 1 && /\p{L}/u.test(cells[0]) && (BESIDE.test(cells[0]) || (PAY_RULE.test(cells[0]) && !PRICE_WORD.test(cells[0]))) && !sum) put(says, "", text);
@@ -633,12 +680,14 @@ function payRules(body: string, a: Around, count: Tally, price: PriceRead | null
       // An hourly rate beside a monthly price has no row of its own on the page: its sentence stays, with the amount.
       const aside = cash.length > 0 && cash.every((v) => v === price?.rate || (v === price?.hourly && !!(price.monthly || price.total || price.quarterly || price.weekly || price.yearly)));
       const its = !aside && (!!said || cash.some((v) => a.fees.has(v))) && !(lead && lead.index < first);
-      const long = !cash.length && !!term && !PAY_RULE.test(s) && new RegExp(`\\b(?:${term}|${NUMBERS[term] ?? "\\0"})[- ]months?\\b`, "i").test(s) && words(s).length <= 9;
+      const long = !cash.length && !!term && !PAY_RULE.test(s) && new RegExp(`\\b(?:${term}|${NUMBERS[term] ?? "\\0"})[- ]months?\\b`, "i").test(s) && words(s).length <= 9 && !AND_AFTER.test(s);
       if (its || long) {
         const t = afterPrice(s);
+        // "$4,000 a month unless the work stops": when the price holds is new each time too, and the member sees it.
+        if (HOLDS.test(s) && !HOLDS.test(t)) gone.push({ at: out.length, text: blanked(s, { names: a.names, part: "price" }, tally()), names: [], why: "fact" });
         hangs = true;
         if (t) put(t);
-      } else if (words(s).length >= 3 && words(s).length <= 90) put(s, over);
+      } else if (words(s).length <= 90 && (words(s).length >= 3 || (over && (PAY_RULE.test(over + s) || BESIDE.test(over + s))))) put(s, over);
       over = "";
     }
   }

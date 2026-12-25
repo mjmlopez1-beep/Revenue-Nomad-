@@ -383,6 +383,8 @@ function onlyThen(s: string, called?: Set<string>): boolean {
   return REASON.test(s) || GOT.test(s) || EVENT.test(s) || SEASON.test(s) || BROKEN.test(s) || IN_YOURS.test(s) || [...s.matchAll(THAT_ONE)].some((m) => !NOT_ONE.test(m[1]));
 }
 
+/** Words that say when a promise holds. What they open can be blanked, and never goes without a trace. */
+export const CONDITION = /\b(?:unless|if|after|(?<!\b(?:for|at)\s)once(?=\s+(?!(?:a|an|per|each|every|more)\b)\p{L})|until|till|except\w*|provid(?:ed|ing)|when|whenever|before|as (?:long|soon) as|subject to|in case|without|within|during)\b/iu;
 const LEFT_OPEN = /\b(?:to|for|with|by|at|from|of|via|through|between|the|your|our|their)(?=\s*(?:[,;:)]|\.(?:\s|$)|$))/giu;
 /** "Reports to, with a note each Friday": where something came out behind a word that asks for it, a blank says so. */
 export function whole(was: string, left: string): string {
