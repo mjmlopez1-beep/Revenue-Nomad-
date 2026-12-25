@@ -9,7 +9,7 @@
  * the company it is listed under. Titles only: never a name, an email or a phone. Pure, no network.
  */
 import { typesOf, ownObjects, readPage, type Line } from "./html";
-import { factsIn, oneRaise, oneSize, oneYear, bandOf } from "./page";
+import { factsIn, oneRaise, oneSize, oneYear, bandOf, rangeOf, type Size } from "./page";
 import { headquarters, namePattern, onePlace, sentencesOf } from "./place";
 import type { PostingFacts } from "./types";
 
@@ -383,7 +383,7 @@ export function postingFacts(html: string, { company, title, url, now }: Posting
   if (called.length === 1) out.place = { ...called[0]!, how: "called" };
   else if (hq && !called.length) out.place = { ...hq.place, how: hq.how };
   const size = oneSize([...read.sizes, ...get("size").flatMap((v) => sizeLabel(v))]);
-  if (size && bandOf(size)) out.size = { n: size.n, ...(size.plus ? { plus: true as const } : {}) };
+  if (size && bandOf(size)) out.size = { n: size.n, ...(size.to ? { to: size.to } : {}), ...(size.plus ? { plus: true as const } : {}) };
   const year = oneYear([...read.founded, ...get("founded").flatMap((v) => (/^(?:1[6-9]|20)\d\d$/.test(v) && Number(v) <= Number(now.slice(0, 4)) ? [{ year: Number(v), sure: true }] : []))]);
   if (year) out.founded = year;
   const raise = oneRaise(read.raises);
@@ -409,10 +409,10 @@ export function postingFacts(html: string, { company, title, url, now }: Posting
 }
 
 /** "51-200 employees", "300+", "11 to 50". */
-function sizeLabel(v: string): { n: number; plus?: true; about?: true }[] {
+function sizeLabel(v: string): Size[] {
   const t = v.replace(/,(?=\d{3})/g, "").replace(/\b(?:employees|people|staff|team members)\b/gi, "").trim();
   const range = /^(\d{1,6})\s*(?:[-–—]|to)\s*(\d{1,6})$/.exec(t);
-  if (range) return bandOf({ n: Number(range[1]) }) === bandOf({ n: Number(range[2]) }) ? [{ n: Math.round((Number(range[1]) + Number(range[2])) / 2) }] : [];
+  if (range) return [rangeOf(Number(range[1]), Number(range[2]))].filter((z): z is Size => !!z);
   const one = /^(\d{1,6})\s*(\+)?$/.exec(t);
   return one ? [{ n: Number(one[1]), ...(one[2] ? { plus: true as const } : {}) }] : [];
 }

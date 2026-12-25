@@ -156,6 +156,14 @@ eq("size: how many people work there", factsOf(about("We are a team of 140 peopl
 eq("size: the people it serves are not its people", factsOf(about("More than 140 people use Alderbrook Labs every day, and we trained 300 employees at our customers.")).size?.n, null);
 eq("size: a floor that may be two sizes gives none", bandOf({ n: 45, plus: true }), null);
 eq("size: a floor well inside one size gives it", bandOf({ n: 60, plus: true }), "51–200");
+{
+  const staff = (numberOfEmployees: unknown) => {
+    const z = factsOf(page("<h1>Alderbrook Labs</h1>", { head: ld({ "@type": "Organization", name: "Alderbrook Labs", url: "https://alderbrooklabs.test", numberOfEmployees }) }), "home").size;
+    return z ? `${z.n}${z.to ? ` to ${z.to}` : ""}${z.plus ? "+" : ""} = ${bandOf(z)}` : null;
+  };
+  eq("size: a range in the page's own data stands as it is given", [staff({ minValue: 11, maxValue: 50 }), staff("50-200"), staff({ minValue: "1001", maxValue: "5000" }), staff({ value: 140 }), staff({ minValue: 500 })], ["11 to 50 = 11–50", "50 to 200 = 51–200", "1001 to 5000 = 1,001+", "140 = 51–200", "500+ = 501–1,000"]);
+  eq("  one that spans two sizes says neither, and its middle is nobody's number", [staff({ minValue: 10, maxValue: 200 }), staff({ minValue: 1, maxValue: 500 }), staff("500-5000")], [null, null, null]);
+}
 eq("year: founded in 2014", factsOf(about("Alderbrook Labs was founded in 2014 by two engineers.")).founded?.year, 2014);
 eq("year: a customer's year is not the company's", factsOf(about("Our customer Birchwell Software was founded in 1998 and has used us since last spring.")).founded?.year, null);
 eq("raise: the round the page names", (({ amount, currency, round }) => ({ amount, currency, round }))(factsOf(about("Alderbrook Labs raised a $12M Series A led by a venture fund in November 2024.")).raise ?? ({} as { amount?: number; currency?: string; round?: string })), { amount: 12_000_000, currency: "$", round: "Series A" });

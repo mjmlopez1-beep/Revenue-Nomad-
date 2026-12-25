@@ -267,28 +267,30 @@ export function factsIn(page: ReadPage, { names, site, kind, now }: { names: Nam
   }
   return out;
 }
-/** schema.org's numberOfEmployees: a number, "11-50", or a value with a lowest and a highest. A range is its middle, when that says one band. */
+/** schema.org's numberOfEmployees: a number, "11-50", or a value with a lowest and a highest. */
 function staffIn(x: unknown): Size | null {
   if (typeof x === "number" || (typeof x === "string" && /^\s*[\d,]+\s*\+?\s*$/.test(x))) return sizeOf(/\+/.test(String(x)) ? "over" : undefined, undefined, String(x).replace(/[^\d]/g, "") || "0", undefined);
   if (typeof x === "string") {
     const m = /^\s*([\d,]+)\s*[-–—]\s*([\d,]+)\s*$/.exec(x);
-    return m ? { n: Math.round((people(m[1]) + people(m[2])) / 2), about: true } : null;
+    return m ? rangeOf(people(m[1]), people(m[2])) : null;
   }
   if (!x || typeof x !== "object" || Array.isArray(x)) return null;
   const o = x as Record<string, unknown>;
   if (o.value !== undefined && typeof o.value !== "object") return staffIn(typeof o.value === "number" ? o.value : String(o.value));
   const lo = Number(o.minValue), hi = Number(o.maxValue);
-  if (lo > 0 && hi >= lo) return { n: Math.round((lo + hi) / 2), about: true };
-  return lo > 1 ? { n: lo, plus: true } : null;
+  return rangeOf(lo, hi) ?? (lo > 1 && !(hi > 0) ? { n: lo, plus: true } : null);
 }
+/** "11 to 50": both ends as the page gives them. */
+export const rangeOf = (lo: number, hi: number): Size | null => (lo > 0 && hi > lo ? { n: lo, to: hi } : lo > 0 && hi === lo ? { n: lo } : null);
 
 /* ---------- a company, out of its pages ---------- */
 
 const BANDS: [number, string][] = [[10, "1–10"], [50, "11–50"], [200, "51–200"], [500, "201–500"], [1_000, "501–1,000"], [Infinity, "1,001+"]];
 const band = (n: number) => BANDS.find(([top]) => n <= top)![1];
-/** The band a size on a page says, or null when it may be two ("45+", "about 50"). */
+/** The band a size on a page says, or null when it may be two ("45+", "about 50", "10 to 200"). "50 to 200" starts where the band below ends. */
 export function bandOf(z: Size | undefined): string | null {
   if (!z || !(z.n >= 1)) return null;
+  if (z.to) return band(z.n + 1) === band(z.to) ? band(z.to) : null;
   const lo = z.plus ? z.n + 1 : z.about ? z.n * 0.9 : z.n;
   const hi = z.plus ? z.n * 1.25 : z.about ? z.n * 1.1 : z.n;
   return band(lo) === band(hi) ? band(lo) : null;
@@ -299,7 +301,7 @@ export function oneSize(zs: readonly Size[]): Size | null {
   const floors = zs.filter((z) => z.plus);
   if (exact.length) {
     const at = exact.map((z) => bandOf(z) ?? "?");
-    if (new Set(at).size > 1 || floors.some((f) => f.n > exact[0].n * 1.1)) return null;
+    if (new Set(at).size > 1 || floors.some((f) => f.n > (exact[0].to ?? exact[0].n) * 1.1)) return null;
     return exact[0];
   }
   if (!floors.length) return null;
@@ -345,7 +347,7 @@ export function foldFacts(pages: readonly ReadAt[], at: string): SiteFacts {
   if (hq) out.place = { ...hq.place, how: hq.how, page: pages[hq.from].url, at };
   const from = <T>(pick: (r: PageRead) => T[], same: (x: T) => boolean): string => pages.find((p) => pick(p.read).some(same))!.url;
   const size = oneSize(pages.flatMap((p) => p.read.sizes));
-  if (size && bandOf(size)) out.size = { n: size.n, ...(size.plus ? { plus: true as const } : {}), page: from((r) => r.sizes, (z) => z.n === size.n), at };
+  if (size && bandOf(size)) out.size = { n: size.n, ...(size.to ? { to: size.to } : {}), ...(size.plus ? { plus: true as const } : {}), page: from((r) => r.sizes, (z) => z.n === size.n), at };
   const year = oneYear(pages.flatMap((p) => p.read.founded));
   if (year) out.founded = { year, page: from((r) => r.founded, (y) => y.year === year), at };
   const raise = oneRaise(pages.flatMap((p) => p.read.raises));

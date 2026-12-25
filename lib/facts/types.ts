@@ -44,6 +44,8 @@ export interface PlaceFact extends FactAt, Place {
 export interface SizeFact extends FactAt {
   /** People, as the page counts them. */
   n: number;
+  /** "11 to 50": the page gives a range, from `n` to this. */
+  to?: number;
   /** "over 200", "35+", "4,000+": the page gives a floor, not a count. */
   plus?: true;
 }
@@ -80,7 +82,7 @@ export const SITE_FACT_KEYS: readonly SiteFactKey[] = ["place", "size", "founded
 export interface PostingFacts {
   /** Where the company is based, by the posting's own words about it. Never the job's city. */
   place?: Place & { how: PlaceHow };
-  size?: { n: number; plus?: true };
+  size?: { n: number; to?: number; plus?: true };
   founded?: number;
   raise?: Omit<RaiseFact, "page" | "at">;
   /** One sentence that says what the company is, its own words. */
