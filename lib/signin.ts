@@ -285,28 +285,32 @@ function setToken(s: State, id: string, fresh: string) {
   if (s.signinWaits?.length) s.signinWaits = s.signinWaits.filter((x) => x.memberId !== id);
 }
 
-/** Warm paths' "Invite to Merlin" was first in a release after this moment. */
-const SENT_OWN_LINK_FROM = Date.parse("2026-12-23T03:00:00.000Z");
 /**
- * Until December 25, 2026, Warm paths' "Invite to Merlin" put the member's own sign-in link under their note, where their
- * invite link belongs. Whoever got one could open the member's account, so every member who sent an invite themselves in
- * those days gets a new link: the old one opens nothing, and they sign in once more by email. An invite tells no page
- * apart, only that the member sent it by hand to someone with no record (Warm paths names nobody's record), so a few who
- * sent theirs from another page sign in once more too. Nobody is locked out: with email off it waits, and a member with
- * no address on file keeps their link and is counted. Runs once, and once more if an older state is put back.
+ * RN_RENEW_LINKS=<a moment, like 2026-12-23>: everyone who used Merlin since then gets a new personal sign-in link, once. The
+ * old one opens nothing, on any device, and they sign in again by email. For a time when links may have reached someone else:
+ * until December 25, 2026, Warm paths' "Invite to Merlin" put the member's own sign-in link under their note, where their
+ * invite link belongs, and a note that was copied leaves no record of who sent one.
+ *
+ * Give a whole day: a visit is written at most every 6 hours, and always at the day's first (touch, lib/table.ts). Nobody is
+ * locked out: with email off it waits, and a member with no address on file keeps their link and is counted. Set again to
+ * another moment, it runs once more; and once more too if a state from before it is put back.
  */
-export async function renewSentLinks(nowMs = Date.now()): Promise<number | null> {
-  if ((await loadState()).grow?.ownLink || !emailEnabled()) return null;
+export async function renewLinks(nowMs = Date.now()): Promise<number | null> {
+  const from = Date.parse(process.env.RN_RENEW_LINKS?.trim() || "none");
+  if (!Number.isFinite(from) || from > nowMs || !emailEnabled()) return null;
+  const mark = new Date(from).toISOString();
+  if ((await loadState()).grow?.newLinks === mark) return null;
   return T.mutate((s, seed) => {
     const g = growOf(s);
-    if (g.ownLink) return null;
-    const who = new Set(g.invites.filter((x) => x.self && !x.rec && Date.parse(x.at) >= SENT_OWN_LINK_FROM).map((x) => x.by));
-    const known = [...who].flatMap((id) => memberById(seed, s, id) ?? []);
+    if (g.newLinks === mark) return null;
+    const here = Object.entries(s.seen ?? {}).filter(([, at]) => Date.parse(at) >= from);
+    const known = here.flatMap(([id]) => memberById(seed, s, id) ?? []);
     const back = known.filter((m) => m.email?.includes("@"));
     for (const m of back) setToken(s, m.id, randomBytes(12).toString("base64url"));
-    g.ownLink = new Date(nowMs).toISOString();
-    // Counts, never who.
-    console.log(`sign-in links: ${back.length} new for members who sent an invite by hand, ${known.length - back.length} kept (no email on file)`);
+    g.newLinks = mark;
+    // Counts, never who. An assistant connected since then stays connected: it is counted, to look at by hand.
+    const apps = (s.connector?.grants ?? []).filter((x) => Date.parse(x.createdAt) >= from).length;
+    console.log(`sign-in links: ${back.length} new, for everyone here since ${mark.slice(0, 10)}, ${known.length - back.length} kept (no email on file), ${apps} assistant${apps === 1 ? "" : "s"} connected since`);
     return back.length;
   });
 }
