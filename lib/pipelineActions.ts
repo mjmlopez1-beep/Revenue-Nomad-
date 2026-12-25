@@ -19,6 +19,7 @@
 import { randomBytes } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 import { localDay } from "./localDay";
+import { isLooking } from "./look";
 import * as P from "./pipeline";
 import type { Action, ActionResult } from "./tableTypes";
 import type { StoredProposal } from "./proposals/types";
@@ -175,9 +176,10 @@ function detectIn(s: State, memberId: string, see: P.DetectInput, nowMs: number)
 /**
  * Bring a member's pipeline up to date with what Merlin sees, writing only when something moved
  * (a dry run on a copy of their pipeline first). After a sync of their Google account, and before
- * their pipeline is shown.
+ * their pipeline is shown. An admin who is looking as a member changes nothing (lib/look.ts): their own view brings it up to date.
  */
 export async function detectNow(memberId: string, nowMs = Date.now()): Promise<number> {
+  if (isLooking(memberId)) return 0;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = T.memberIndex(seed, s).byId.get(memberId);
   if (!me) return 0;

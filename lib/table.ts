@@ -11382,8 +11382,8 @@ export async function perform(
   origin?: string,
   opts: { dryRun?: boolean; asMember?: boolean; claimLink?: boolean; ref?: string; /** The mark on a claim link Merlin emailed (claimMailKey). */ pk?: string; workflow?: string; /** The price of an email or phone the member was shown (0: the page did not say). Checked before one is charged. */ shownContact?: number; /** report: the member who added the fact says it is wrong (lib/grow.ts, "Wrong email?"). */ authorWrong?: boolean } = {},
 ): Promise<ActionResult & { spent?: number }> {
-  // Looking as a member, an admin has a member's rights: their own actions refuse here, and the rest go by a member's rules (asPlain).
-  if (opts.asMember && ADMIN_ACTIONS.has(String(a?.type)) && isAdmin(await memberForToken(token))) throw new AdminOnlyError(AS_MEMBER_SAY);
+  // Looking as a member, an admin has a member's rights: their own actions and every change to their deals refuse here, and the rest go by a member's rules (asPlain).
+  if (opts.asMember && (ADMIN_ACTIONS.has(String(a?.type)) || /^(move$|pipeline\.)/.test(String(a?.type))) && isAdmin(await memberForToken(token))) throw new AdminOnlyError(AS_MEMBER_SAY);
   if (a?.type === "scanNow") {
     if (opts.dryRun) throw new ActionError(UNKNOWN_ACTION);
     if (!isAdmin(await memberForToken(token))) throw new AdminOnlyError("Only admins can start a scan.");
