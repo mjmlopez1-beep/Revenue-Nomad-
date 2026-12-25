@@ -114,15 +114,17 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
       </main>
     );
 
+  // Slack isn't set up for Merlin on this server: the page offers the email alone, and never names Slack.
+  const noSlack = !!iv && !iv.slackApp && !waiting;
   return (
     <main className="as-ai as-step as-slack" data-slack={waiting ? "confirm" : "connect"}>
       <PathBar done={before4} next={4} step={4} />
       <span className="m-eyebrow forest">Daily picks</span>
       <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
-        Get your daily picks in Slack
+        {noSlack ? "Get your daily picks by email" : "Get your daily picks in Slack"}
       </h1>
       <p className="m-lede">{slackLine(me.plan)}</p>
-      <section className="as-card as-slack-card">
+      {noSlack ? null : <section className="as-card as-slack-card">
         <span className="as-slack-ic" aria-hidden>
           <BrandLogo brand="slack" size={30} named />
         </span>
@@ -134,19 +136,18 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
           <button type="button" className="m-btn m-btn-primary as-wide" onClick={() => void yesChannel()} disabled={!!busy} aria-busy={!!busy}>
             {busy ?? "Post there"}
           </button>
-        ) : iv && !iv.slackApp ? null : (
+        ) : (
           <a className="m-btn m-btn-primary as-wide" href={SLACK_START} data-slack-connect aria-disabled={!!busy || undefined}>
             Connect Slack
           </a>
         )}
-      </section>
+      </section>}
       {err ? (
         <p className="as-warn" role="alert">
           {err}
         </p>
       ) : null}
-      {/* Slack isn't set up for Merlin on this server: the email is the way, and the one lime. */}
-      {iv && !iv.slackApp && !waiting ? (
+      {noSlack ? (
         <button type="button" className="m-btn m-btn-primary as-wide" onClick={() => void byEmail()} disabled={!!busy} aria-busy={!!busy} data-slack-email>
           {busy ?? "Get them by email"}
         </button>
