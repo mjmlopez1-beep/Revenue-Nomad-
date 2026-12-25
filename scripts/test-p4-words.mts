@@ -835,5 +835,57 @@ console.log("6. The call brief keeps only what was said");
   check("  an evidence line that isn't the call's is left blank", b.insights[0].evidence === "bookings did not move" && b.insights[1].evidence === "", b.insights);
 }
 
+/* ---------- what a stranger broke ---------- */
+console.log("\nWhat a stranger broke");
+{
+  const { cleanCall, briefByRules } = await import("../lib/proposals/brief.ts");
+  const F = await import("../lib/proposals/p3/facts.ts");
+  const me = "Jordan Reyes";
+  // Somebody else's price, or one shaken later in words with no figure in them: never a row.
+  const NO_ROW: [string, string][] = [
+    ["an agency's retainer", "Vera: How does the agency bill you?\nJordan Reyes: The retainer is six thousand a month.\nVera: Okay, great."],
+    ["a partner's price", "Vera: What does your partner charge?\nJordan Reyes: The retainer is six thousand a month.\nVera: Okay, great."],
+    ["a media person", "Vera: You need a paid media person.\nJordan Reyes: I'd be at four thousand a month with them.\nVera: Yes, let's do that."],
+    ["half later", "Jordan Reyes: My fee is eight thousand a month.\nVera: Great.\nJordan Reyes: Since it's one day, call it half.\nVera: Perfect."],
+    ["percent off later", "Jordan Reyes: My fee is eight thousand a month.\nVera: Great.\nJordan Reyes: And I'll take ten percent off for you.\nVera: Perfect."],
+    ["a doubt later", "Jordan Reyes: My fee is eight thousand a month.\nVera: Great.\nVera: I'll have to think about whether we do this at all."],
+    ["a joke", "Jordan Reyes: My fee is fifteen thousand a month.\nVera: Perfect.\nVera: I'm kidding."],
+  ];
+  const rows = NO_ROW.filter(([, t]) => M.moneyFromCall(t, me).rows.length).map(([n]) => n);
+  check(`somebody else's price, or one shaken later, is never a row (${NO_ROW.length})`, !rows.length, rows);
+  const days = M.moneyFromCall("Jordan Reyes: My fee is eight thousand a month.\nVera: That works for us.\nJordan Reyes: I would be in two and a half days a week.", me);
+  check("  two and a half days a week shakes nothing", days.rows[0]?.amount === 8000, days.rows);
+  const said = ["The audit is four thousand one time.", "Set-up is five hundred one off.", "It is six thousand one day a week.", "It is ten thousand six months in a row."].map((t) => Math.max(...M.numbersIn(t).map((x) => x.value)));
+  check("four thousand one time is 4,000, never 4,001", said.join() === "4000,500,6000,10000", said);
+
+  // What is kept of a call holds no sentence, in scripts with no capitals too.
+  const TALK = ["我们正在失去三个销售董事会想在圣诞节前解雇哈里森：对", "المجلس يريد طرد المدير المالي: نعم", "取締役会はハリソンを解雇したがっている：はい", "Harrison Stole Company Money Twice: yes"];
+  const kept = TALK.filter((t) => F.namesHeard(`${t}\nVera: ok`).some((w) => w.length > 12 || w.split(" ").length > 3));
+  check(`talk before a colon is not kept as a speaker (${TALK.length})`, !kept.length, kept);
+  check("  a real speaker is, in any script", ["王芳", "юлия"].every((w) => F.namesHeard("王芳: 你好\nЮлия: Да\n王芳: 好\nЮлия: Нет").includes(w)));
+
+  // Papers and past titles nobody gave the writer.
+  const call = "Vera: Our CFO left in June, and we have nine leads.\nJordan Reyes: I am a former CFO, I ran finance for ten years.";
+  const src = CK.knownTo({ figures: M.figuresIn(call), lines: [] }, { call, self: [me] });
+  const at = (body: string) => CK.checkBlocks([{ id: "a", kind: "custom", title: "About", heading: "", body }], src, { rows: [], termMonths: null, noticeDays: null }, { call }).flags.length;
+  const LIES = ["Jordan is a certified HubSpot partner.", "Jordan is a licensed CPA.", "I am a CPA with an MBA.", "Jordan is a licensed attorney.", "Jordan wrote the book on customer success.", "Jordan has an extensive network of hospital buyers.", "I am a former VP of sales."];
+  const TRUE = ["I am a former CFO.", "Every lead is qualified before a call.", "You have a stronger pipeline with qualified buyers.", "The new head starts as the owner of the forecast."];
+  check(`invented papers and titles are to confirm (${LIES.length})`, LIES.every((t) => at(t)), LIES.filter((t) => !at(t)));
+  check(`  what the writer said on the call, and plain words, are not (${TRUE.length})`, TRUE.every((t) => !at(t)), TRUE.filter((t) => at(t)));
+
+  // The most text a call may have, made to hurt. Each took 20 seconds to 4 minutes; 5 leaves a slow machine room.
+  const rep = (u: string) => u.repeat(Math.ceil(400_000 / u.length)).slice(0, 400_000);
+  const half = rep("half of ");
+  const HURT: [string, () => unknown][] = [
+    ["days a week", () => M.daysAWeek(rep("A "))],
+    ["one price again and again", () => M.moneyFromCall(rep("Vera: ok\nJordan Reyes: my fee is $8,000 a month\n"), me)],
+    ["open tags", () => cleanCall(rep("<v A"))],
+    ["one long word", () => briefByRules(rep("a"), { name: me } as never, { company: "Alderbrook Labs" } as never)],
+    ["half of half", () => CK.checkBlocks(Array.from({ length: 12 }, (_, j) => ({ id: `a${j}`, kind: "custom" as const, title: "S", heading: "", body: half.slice(0, 6000) })), src, { rows: [], termMonths: null, noticeDays: null }, { call: half })],
+  ];
+  const slow = HURT.map(([n, f]) => { const t = performance.now(); f(); return [n, Math.round(performance.now() - t)] as const; });
+  check("no text of 400,000 characters holds the server for 5 seconds", slow.every(([, ms]) => ms < 5000), slow);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

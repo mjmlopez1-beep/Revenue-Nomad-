@@ -415,7 +415,7 @@ function spokenAt(text: string, ts: Token[], i: number): { value: number; next: 
       let k = at;
       if (word(k) === "and") k++;
       const t = word(k);
-      if (t !== undefined && (t in TENS || UNITS[t] >= 1)) {
+      if (t !== undefined && (t in TENS || UNITS[t] >= 1) && !(t === "one" && /^(?:time|off)$/.test(ts[k + 1]?.w ?? ""))) {
         at = k + 1;
         let r = TENS[t] ?? UNITS[t];
         const u = word(at);
@@ -1326,6 +1326,21 @@ function gateOf(turns: Turn[], sides: Map<string, Side>, ms: Mention[], known: b
   const yes = (t: string) => CLEAR_YES.test(t) || (YES.test(t) && t.trim().split(/\s+/).length <= 9 && ![MAYBE, LATER, COLD, NO, CONDITION].some((re) => re.test(t)) && !/\b(?:date|day|\w+day|time|term|notice|start|call|meeting|agenda|schedule)\b/.test(t));
   const easy = (k: number) => sents[k].length > 0 && sents[k].every((s) => JUST_TERMS.test(s.text) || EASY.test(s.text) || yes(s.text) || LOGISTICS.test(s.text));
   const nod = (k: number) => FILLER.test(texts[k]) || A_MONTH.test(texts[k]);
+  // What a turn does to every price before it, read once for all of them.
+  const shaken = turns.map((_, k) => side(k) === "unknown" || NO.test(texts[k]) || TAKEN_BACK.test(texts[k]) || UNSETTLED.test(texts[k]) || sents[k].some((s) => TURNS.test(s.text)));
+  const shakenLast = shaken.lastIndexOf(true);
+  const priced = new Set(ms.map((y) => y.index));
+  const loose = turns.flatMap((t, k) => numbersIn(texts[k]).map((x) => ({ index: t.index + x.index, value: x.value }))).filter((x) => !priced.has(x.index));
+  const cool = turns.map((_, k) => side(k) === "client" && (STILL.test(texts[k]) || numbersIn(texts[k]).some((x) => x.money)));
+  const coolLast = cool.lastIndexOf(true);
+  const buyers = new Set(turns.flatMap((t, k) => (side(k) === "client" ? [t.who] : [])));
+  /** The first thing each of the client's people says after turn k. */
+  const firstAfter = (k: number): number[] => {
+    const seen = new Set<string>();
+    const out: number[] = [];
+    for (let j = k + 1; j < turns.length && seen.size < buyers.size; j++) if (side(j) === "client" && !seen.has(turns[j].who)) seen.add(turns[j].who), out.push(j);
+    return out;
+  };
   /** The other side's answer to turn k: the first of their turns that is more than a nod, with nothing but nods between. */
   const answerTo = (k: number): number => {
     for (let j = k + 1, theirs = false; j < turns.length; j++) {
@@ -1363,12 +1378,11 @@ function gateOf(turns: Turn[], sides: Map<string, Side>, ms: Mention[], known: b
     const others = ms.filter((x) => x.amount !== m.amount && kind(x) === kind(m));
     const steps = others.length > 0 && !!stepOf(m) && others.every((x) => x.turn === m.turn && !!stepOf(x));
     if (!steps && (stepOf(m) || STEPS.test(m.sent) || others.some((x) => x.index > m.index || (x.turn === m.turn && x.stance !== "refused")))) return false;
-    const rest = turns.map((_, k) => k).filter((k) => k > m.turn);
-    if (rest.some((k) => side(k) === "unknown" || NO.test(texts[k]) || TAKEN_BACK.test(texts[k]) || sents[k].some((s) => TURNS.test(s.text)))) return false;
+    if (shakenLast > m.turn) return false;
     // A figure of about that size said after it, whatever it was for.
-    if ([m.turn, ...rest].some((k) => numbersIn(texts[k]).some((x) => turns[k].index + x.index > m.index && !ms.some((y) => y.index === turns[k].index + x.index) && x.value !== m.amount && x.value >= m.amount / 4 && x.value <= m.amount * 4))) return false;
+    if (loose.some((x) => x.index > m.index && x.value !== m.amount && x.value >= m.amount / 4 && x.value <= m.amount * 4)) return false;
     // Said about somebody else's work, or shaken later in words with no figure in them.
-    if (turns.some((_, k) => k <= m.turn && k >= m.turn - 2 && ANOTHERS.test(texts[k].slice(-SENTENCE))) || rest.some((k) => UNSETTLED.test(texts[k])) || UNSETTLED.test(m.after)) return false;
+    if ([m.turn, m.turn - 1, m.turn - 2].some((k) => k >= 0 && ANOTHERS.test(texts[k].slice(-SENTENCE))) || UNSETTLED.test(m.after)) return false;
     const reply = answerTo(m.turn);
     if (who === "client") return !m.asks || COUNTERS.test(m.sent) ? talks(m) && last(m) && plainYes(reply, m.amount) : false;
     if (!m.own) return false;
@@ -1379,7 +1393,7 @@ function gateOf(turns: Turn[], sides: Map<string, Side>, ms: Mention[], known: b
     // Agreed: the client's clear yes, right after, to a price the member put as their own.
     if ((explicit || talks(m)) && last(m) && plainYes(reply, m.amount)) return true;
     // Said in so many words, the only price on the call, and nobody was cool about it.
-    return explicit && !steps && !m.asks && ms.every((x) => x.amount === m.amount || shapeOf(x).optional) && rest.every((k) => side(k) !== "client" || (k === rest.find((j) => turns[j].who === turns[k].who) ? easy(k) : !STILL.test(texts[k]) && !numbersIn(texts[k]).some((x) => x.money)));
+    return explicit && !steps && !m.asks && ms.every((x) => x.amount === m.amount || shapeOf(x).optional) && coolLast <= m.turn && firstAfter(m.turn).every(easy);
   };
 }
 /**

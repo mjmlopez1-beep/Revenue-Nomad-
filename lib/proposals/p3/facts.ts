@@ -329,14 +329,24 @@ const SIZES: [RegExp, RegExp, number[]][] = [
   [/\b(?:tripl(?:e|ed|es|ing)|three-?fold|quadrupl\w+|ten-?fold|(?:three|four|five|six|ten|\d+) times (?:as|the|your|more|what|over))\b/gi, /\b(?:tripl\w+|quadrupl\w+|threefold|tenfold|times (?:as|the|your|more|what|over)|\dx)\b/, []],
   [/\b(?:dozens?|hundreds|thousands|millions|billions|countless|scores) (?:of|in|more)\b|\b(?:a|two|three) (?:dozen|decades?)\b|\bdecades? (?:of|in)\b/gi, /\b(?:dozens?|hundreds|thousands|millions|billions|decades?)\b/, []],
 ];
+/** The words said in one line with a size of this kind, worked out once for a set of sources. */
+const SIZED = new WeakMap<string[], Map<number, Set<string>>>();
+function sizedWith(lines: string[], i: number, src: RegExp): Set<string> {
+  const by = SIZED.get(lines) ?? new Map<number, Set<string>>();
+  SIZED.set(lines, by);
+  let had = by.get(i);
+  if (!had) by.set(i, (had = new Set(lines.filter((l) => src.test(l)).flatMap((l) => [...new Set(l.split(" "))].map(stem)))));
+  return had;
+}
 /** "Cut ramp in half", "doubled pipeline", "dozens of clients": a size nobody gave is a figure nobody gave. It is known when a source gives it about the same thing. */
 export function sizesNotSaid(text: string, lines: string[], k: FactMap): Hit[] {
   const out: Hit[] = [];
-  for (const [re, src, pct] of SIZES)
+  for (const [i, [re, src, pct]] of SIZES.entries())
     for (const m of text.matchAll(re)) {
       if (pct.some((p) => k.get(p)?.has("%"))) continue;
       const near = new Set(norm(`${text.slice(Math.max(0, m.index - 60), m.index).split(/[.!?\n]/).pop()} ${text.slice(m.index + m[0].length, m.index + m[0].length + 60).split(/[.!?\n]/)[0]}`).split(" ").filter((w) => w.length >= 4 && !STOPS.has(w)).map(stem));
-      if (lines.some((l) => src.test(l) && l.split(" ").some((w) => near.has(stem(w))))) continue;
+      const said = sizedWith(lines, i, src);
+      if ([...near].some((w) => said.has(w))) continue;
       out.push({ index: m.index, end: m.index + m[0].length, words: m[0] });
     }
   return out;
@@ -578,6 +588,8 @@ const PRAISE = [
   /\bproven\b(?! (?:wrong|out|right|by your|in the call|way to (?:lose|fail|miss|waste)))|\b(?:strong|long|excellent|solid|outstanding|exceptional|impressive|successful|our|my|perfect|clear) (?:\w+ )?track record\b|\btrack record of\b/i,
   /\b(?:featured|seen|quoted|published|covered) (?:in|on)\b(?= (?:the )?[A-Z])|\brecogni[sz]ed (?:as|for|by)\b|\branked (?:#|no\b|number|among|first|in the|as)\b|\bvoted\b|\b(?:number one|no\. ?1)\b|(?<!\w)#1\b|\b(?:perfect|flawless|spotless) (?:\w+ )?(?:record|rate|score)\b|\bsuccess rate\b|\brated \d/i,
   /\b(?:certified|accredited|board[- ]certified|licensed|patented|exclusive|official|preferred|authori[sz]ed) (?:partners?|providers?|experts?|consultants?|coach(?:es)?|advis[eo]rs?|practitioners?|specialists?|professionals?|agency|reseller|by)\b|\b(?:certified|accredited) (?:in|by)\b|\b(?:i am|i'm|we are|we're) (?:fully )?(?:certified|accredited)\b/i,
+  // Papers and past titles the writer is given: "a licensed CPA", "has an MBA", "a former CFO", "wrote the book on".
+  /\b(?:am|is|as|has|have|hold|holds|with|and|'m|'s|’m|’s) (?:(?:an?|the|also|both|fully|his|her|their|my) )*(?:[a-z-]+ )?(?:licen[sc]ed|certified|chartered|accredited)\b(?! (?:leads?|opportunit\w+|pipeline|buyers?|accounts?|meetings?|prospects?|deals?|demand|hires?|candidates?))|\b(?:am|is|as|has|have|hold|holds|with|and|an?|'m|'s|’m|’s) (?:an? )?(?:CPA|MBA|CFA|PhD|JD)\b|\b(?:am|is|as|'m|'s|’m|’s) (?:an? |the )?(?:attorney|lawyer)\b|\b(?:am|is|as|'m|'s|’m|’s) (?:an? |the )?(?:former|ex)[- ](?:[\w-]+ ){0,2}?(?:cfo|ceo|coo|cro|cmo|cto|vp|founder|partner|director|president|head|banker|investor|auditor)\b|\bwrote the book\b|\b(?:extensive|deep|vast|wide|large|strong|broad|unmatched) (?:\w+ )?network\b/i,
   /\bguarant(?:ee|ees|eed|eeing)\b|\brisk[- ]free\b|\brefund(?:s|ed|able)?\b|\bpay nothing\b|\bmoney[- ]back\b|\b(?:no|zero)[- ]risk\b|\bor you don't pay\b|\bnever (?:fails?|misses?|lost|failed|missed)\b|\bwithout fail\b|\bon time,? every time\b|\b(?:pays|paid|paying) for itself\b|\bwait(?:ing)? ?list\b|\bsure[- ]fire\b|\bcan't (?:fail|lose|miss)\b|\bcertain to\b/i,
   /\b(?:extensive|deep|vast|unmatched|broad|rich|wealth of|years of|decades of|hands-on) (?:\w+ ){0,2}?(?:experience|expertise)\b|\b(?:an? |the )?(?:recogni[sz]ed |leading |true |real |industry |seasoned |veteran )?(?:experts?|authority|veterans?) (?:in|on|at)\b|\b(?:seasoned|veteran|world-class|expert) (?:\w+ )?(?:operators?|executives?|leaders?|cros?|cfos?|cmos?|coos?|sellers?|advis[eo]rs?|consultants?)\b/i,
   /\b(?:our|my) (?:\w+ )?(?:clients|customers) (?:love|rave|say|swear|agree|trust|always|consistently|typically|usually|often|routinely|regularly|see|get|achieve|report|enjoy|renew|average)\b/i,

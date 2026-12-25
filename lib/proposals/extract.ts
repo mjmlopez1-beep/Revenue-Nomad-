@@ -53,7 +53,7 @@ export function parseTranscript(raw: string): Utterance[] {
   let speaker: string | null = null;
   const push = (sp: string | null, t: string) => {
     const clean = t
-      .replace(/<\/?[a-z][^>]*>/gi, "")
+      .replace(/<\/?[a-z][^<>]{0,200}>/gi, "")
       .replace(/&nbsp;/g, " ")
       .replace(/&amp;/g, "&")
       .replace(/\s+/g, " ")

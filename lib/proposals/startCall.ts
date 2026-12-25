@@ -165,7 +165,8 @@ export async function browserInflateRaw(data: Uint8Array): Promise<Uint8Array> {
 
 const SIGNER_TITLE = /\b(CEO|CFO|COO|CTO|CRO|CMO|CPO|Chief [A-Z][a-z]+(?: [A-Z][a-z]+)? Officer|Founder|Co-founder|Cofounder|President|Managing Director|General Manager|Owner|VP(?: of)? [A-Z][A-Za-z]+|Vice President(?: of)? [A-Z][A-Za-z]+|Head of [A-Z][A-Za-z]+)\b/;
 const PERSON = "([A-Z][a-z][a-z'’-]*(?: [A-Z][a-z][a-z'’-]*){1,2})";
-const EMAIL_G = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+/** Bounded, so a page of one long word is still read in one go. */
+const EMAIL_G = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}/g;
 /** Mail hosts many people share: an address there says nothing about the company. */
 export const SHARED_MAIL = /^(gmail|googlemail|yahoo|hotmail|outlook|live|icloud|me|aol|proton|protonmail|hey|fastmail|zoho|gmx|mail|yandex)\./i;
 
