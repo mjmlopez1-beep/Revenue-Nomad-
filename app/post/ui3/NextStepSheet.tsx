@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import onDemand, { SheetWait } from "../onDemand";
 import type { CompanyRecord } from "@/lib/company/record";
 import type { DayWay } from "@/lib/dayTypes";
 import { isOpen, type FollowUpRec, type PipelineRec } from "@/lib/pipeline";
@@ -32,8 +33,8 @@ import { setDealFocus } from "./dealFocus";
 import { usePlanNote } from "./planNote";
 import { isName, meetAnyone, meetWords } from "@/lib/firstReplyWords";
 
-const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
-const AskSheet = dynamic(() => import("./Warm").then((m) => m.AskSheet), { ssr: false });
+const FollowUpSheet = onDemand((loading) => dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false, loading }));
+const AskSheet = onDemand((loading) => dynamic(() => import("./Warm").then((m) => m.AskSheet), { ssr: false, loading }));
 
 export function NextStepSheet({ id, rec: given, onClose: close, route, way, to, onNone }: { id: string; rec: CompanyRecord | null; onClose: () => void; /** The way in to write from, in place of the record's own (Home's plan, past a fractional in their seat there). */ way?: DayWay; /** After an introduction: who decides there, as the page that opened it named them (Home's plan). */ to?: string; /** A way in other than the record's own (a person's row on the company page). */ route?: string | null; /** Nobody to write to from here: the company page opens the note to whoever decides. Else the company's page opens. */ onNone?: () => void }) {
   const c = useApp();
@@ -91,7 +92,7 @@ export function NextStepSheet({ id, rec: given, onClose: close, route, way, to, 
   if (deal && isOpen(deal.stage) && (deal.stage !== "reach" || asked)) return <FollowUpSheet f={due} rec={deal} me={c.me} onClose={onClose} />;
   if (by?.route) return <WaySheet id={id} name={rec?.name ?? i?.c.name ?? null} route={by.route} way={by} past={!!way} onClose={onClose} />;
   if (by?.record) return <RecordSheet id={id} way={by} onClose={onClose} onNone={none} />;
-  if (!rec && !late) return null;
+  if (!rec && !late) return <SheetWait />;
   return i ? <CompanyNoteSheet i={i} radar={null} onClose={onClose} /> : null;
 }
 
@@ -154,7 +155,7 @@ function WaySheet({ id, name, route: rid, way, past, deal, due, onClose }: { /**
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lost]);
   if (toDirect) return <PersonDraftSheet r={{ companyId: id, label: direct.label, named: true, sub: direct.sub ?? undefined }} onClose={onClose} onNone={() => setPlain(true)} />;
-  if (!route || !last) return null;
+  if (!route || !last) return <SheetWait />;
   if (route.wrote && deal && isOpen(deal.stage) && deal.stage !== "reach") return <FollowUpSheet f={due ?? null} rec={deal} me={c.me} onClose={onClose} />;
   if (peer && seat?.name) return <DraftSheet draft={peer} to={{ name: seat.name, role: seat.what }} hideWarmth onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
   if (warm && k) return <DraftSheet draft={warm} to={{ name: k.name, role: k.title }} hideWarmth={!relOfWarmth(k.warmth)} intro onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;

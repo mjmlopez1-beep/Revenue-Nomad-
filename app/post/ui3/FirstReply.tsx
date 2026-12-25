@@ -8,6 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
+import onDemand from "../onDemand";
 import type { DayCo } from "@/lib/dayTypes";
 import { PLAN_ROWS, TALK_ROWS, noteTab, numWord, pasteLine, planHead, planSaid, planSteps, planTab, planTiles, restOf, type PlanAsk, type PlanPick, type PlanSent, type ReplyPlan } from "@/lib/firstReply";
 import type { PipelineView, PlanDo } from "@/lib/pipeline";
@@ -35,7 +36,7 @@ import { DayLogo } from "./HomeLoop";
 import { Av } from "./parts";
 import { Ic } from "./icons";
 
-const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
+const FollowUpSheet = onDemand((loading) => dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false, loading }));
 
 /** Once a tab: the label alone, never who or which company (lib/steps/spec.ts). */
 const told = new Set<string>();

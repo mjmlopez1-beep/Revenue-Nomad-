@@ -19,6 +19,7 @@ import type { Crumb } from "../shell/Header";
 import { useApp } from "../shell/pages";
 import { Ui3GearMenu, Ui3More, Ui3MobileTop, Ui3Nav, Ui3TabBar, Ui3Top, useUi3Groups, useUi3Light, countsFor } from "./Shell";
 import nextDynamic from "next/dynamic";
+import onDemand from "../onDemand";
 import type { Ui3PageKey } from "./pages";
 import { retryImport } from "../retryImport";
 import { Loading } from "../states";
@@ -30,7 +31,7 @@ const PageOnItsWay = () => (
     <Loading big line="Loading the page" shape="list" head pills={false} />
   </PageShell>
 );
-const Ui3Page = nextDynamic(() => retryImport(() => import("./pages")).then((m) => m.Ui3Page), { ssr: false, loading: PageOnItsWay });
+const Ui3Page = onDemand((loading) => nextDynamic(() => retryImport(() => import("./pages")).then((m) => m.Ui3Page), { ssr: false, loading }), { wait: PageOnItsWay });
 import { menuCrumbs } from "./navGroups";
 import { usePodNav } from "../pods/podNav";
 import { PodRail } from "../pods/PodNav";
