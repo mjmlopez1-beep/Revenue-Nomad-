@@ -105,7 +105,7 @@ function attrsOf(tag: string): Record<string, string> {
 
 /** The content of the first <meta> whose name or property is one of `keys`. */
 function metaContent(html: string, keys: string[]): string | null {
-  const re = /<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
+  const re = /<meta\b(?:[^>"']|"[^"]*"|'[^']*'){0,600}>/gi;
   for (let m: RegExpExecArray | null; (m = re.exec(html)); ) {
     const a = attrsOf(m[0]);
     const k = (a.name ?? a.property ?? a.itemprop ?? "").toLowerCase().trim();

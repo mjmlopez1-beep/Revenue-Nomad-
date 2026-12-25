@@ -8,7 +8,7 @@
 const PAIRED = ["script", "style", "noscript", "template", "svg", "iframe", "object", "select", "textarea", "nav", "footer", "aside", "main", "head", "header", "button", "form", "a", "title", "h1", "h2", "h3", "h4", "h5", "h6"] as const;
 const PAIRED_AT = new Map<string, number>(PAIRED.map((t, i) => [t, i]));
 /** The most characters the readers may walk on one page beyond its own length: a few open tags on a long page is common, thousands are not. */
-const WALK = 40_000_000;
+const WALK = 150_000_000;
 /** The most tags on a page: beyond this it is no page a person reads. */
 const TAGS = 400_000;
 
@@ -55,8 +55,11 @@ export function heavyPage(html: string): boolean {
     while (k < n && k - at < 9 && (letter(html.charCodeAt(k)) || (html.charCodeAt(k) >= 48 && html.charCodeAt(k) <= 57))) k++;
     const p = PAIRED_AT.get(html.slice(at, k).toLowerCase());
     if (p === undefined) continue;
-    if (closing) open[p] = from[p] = 0;
-    else {
+    if (closing) {
+      // Only "</a>" closes: "</a x>" does not count, and in a script not even "</script >".
+      if (PAIRED[p] !== "script") while (k < n && /\s/.test(html[k])) k++;
+      if (html.charCodeAt(k) === 62) open[p] = from[p] = 0;
+    } else {
       open[p]++;
       from[p] += i;
     }

@@ -369,6 +369,14 @@ async function follow(start: URL, o: FetchOpts, max: number, kind: "html" | "rob
 
 /** How much of one robots.txt line is read: no real rule is longer. */
 const RULE_CHARS = 2_000;
+/** One robots.txt line as [line, key, value], without its comment; null when it is no rule. */
+function ruleLine(raw: string): [string, string, string] | null {
+  const line = raw.slice(0, RULE_CHARS).trim();
+  if (/[\r\u2028\u2029]/.test(line)) return null;
+  const at = line.indexOf(":");
+  const key = at < 0 ? "" : line.slice(0, at).trimEnd();
+  return /^[a-z-]+$/i.test(key) ? [line, key, line.slice(at + 1).split("#", 1)[0].trim()] : null;
+}
 
 /** Whether robots.txt lets our agent fetch "/": the group for merlin-about if there is one, else the one for *. */
 export function robotsAllowsRoot(txt: string): boolean {
@@ -376,7 +384,7 @@ export function robotsAllowsRoot(txt: string): boolean {
   let cur: (typeof groups)[number] | null = null;
   let lastWasAgent = false;
   for (const line of txt.split(/\r?\n/)) {
-    const m = /^\s*([a-z-]+)\s*:\s*(.*?)\s*(#.*)?$/i.exec(line.slice(0, RULE_CHARS));
+    const m = ruleLine(line);
     if (!m) continue;
     const key = m[1].toLowerCase();
     const val = m[2];
@@ -408,7 +416,7 @@ function robotsRules(txt: string): { allow: boolean; path: string }[] {
   let cur: (typeof groups)[number] | null = null;
   let lastWasAgent = false;
   for (const line of txt.split(/\r?\n/)) {
-    const m = /^\s*([a-z-]+)\s*:\s*(.*?)\s*(#.*)?$/i.exec(line.slice(0, RULE_CHARS));
+    const m = ruleLine(line);
     if (!m) continue;
     const key = m[1].toLowerCase();
     const val = m[2];

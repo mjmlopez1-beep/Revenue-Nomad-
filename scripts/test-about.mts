@@ -158,6 +158,15 @@ check("a long page whose tags close is read", longPages.every((r) => !heavyPage(
 const longest = longPages.map((r) => [r.x, Math.round(ms(() => read(r.h)))] as const);
 check("  each in under a second", longest.every((r) => r[1] < 1_000), longest);
 
+// A shop's own list of products inside a script, the way PHP writes it: its "<\\/a>" closes nothing, and the page is still read.
+const shop = `<html><body><p>${LONG}</p><script>var items = ${JSON.stringify(Array.from({ length: 400 }, (_, i) => ({ id: i, html: `<div class="card"><h3>Solar roof tile number ${i}</h3><a href="https://larkfield.test/shop/tile-${i}">See the tile</a><p>${"Slate look, forty year promise. ".repeat(9)}</p></div>` }))).replace(/\//g, "\\/")};</script></body></html>`;
+check("a shop page with a long list of products in a script is read", !heavyPage(shop) && extractAbout(shop, "Larkfield Energy").ok, shop.length);
+const halfClosed = ["<title></title x>", "<form></form x>", "<h1></h1 x>", "<script></script x>"].map((x) => ({ x, heavy: heavyPage(fill(x)) }));
+check("a closing tag that closes nothing does not count as one", halfClosed.every((r) => r.heavy), halfClosed);
+const quoted = fill('<meta "a>"', 512 * 1024);
+const quotedTook = heavyPage(quoted) ? 0 : ms(() => extractAbout(quoted, "Larkfield Energy"));
+check("quotes that hide a tag's end don't slow the reading", quotedTook < 3_000, Math.round(quotedTook));
+
 // Taking the tags out in one pass gives what the patterns gave.
 const oldText = (raw: string) => {
   let s = raw.replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]*>/g, " ");
@@ -200,6 +209,11 @@ for (const [ip, ok] of [
 eq("loopback only with the test allowance", [addressAllowed("127.0.0.1", true), addressAllowed("::1", true), addressAllowed("10.0.0.1", true)], [true, true, false]);
 eq("registrable domains", [registrable("www.acme.com"), registrable("shop.acme.co.uk"), registrable("acme.io")], ["acme.com", "acme.co.uk", "acme.io"]);
 eq("public names", [publicName("acme.com"), publicName("printer.local"), publicName("metadata.google.internal"), publicName("localhost"), publicName("10.0.0.1")], [true, false, false, false, false]);
+const spaced = `a:${" ".repeat(1_000)}x${" ".repeat(990)}\ry\n`.repeat(32);
+const robotsFrom = performance.now();
+eq("robots: long lines of spaces leave / alone", robotsAllowsRoot(spaced), true);
+check("  and are read at once", performance.now() - robotsFrom < 200, Math.round(performance.now() - robotsFrom));
+eq("robots: spaces and a comment round a rule", robotsAllowsRoot("  User-Agent : *  # all\n Disallow :  /   # nothing\n"), false);
 eq("robots: Disallow / for *", robotsAllowsRoot("User-agent: *\nDisallow: /\n"), false);
 eq("robots: Disallow / for our agent", robotsAllowsRoot("User-agent: Merlin-About\nDisallow: /\n\nUser-agent: *\nAllow: /\n"), false);
 eq("robots: our group allows though * does not", robotsAllowsRoot("User-agent: *\nDisallow: /\n\nUser-agent: merlin-about\nDisallow:\n"), true);
