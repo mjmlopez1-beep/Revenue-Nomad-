@@ -47,7 +47,7 @@ import {
 import { aiReadOpen, readWithAi } from "./read";
 import { templateChoices } from "../proposals/kit";
 import { p3For } from "../proposals/p3/flag";
-import { callDraftIn, updateProposal } from "../proposals/store";
+import { callAlready, openCallDraft, updateProposal } from "../proposals/store";
 
 export const callTriggersOn = () => /^(1|on|true|yes)$/i.test(process.env.RN_CALL_TRIGGERS ?? "");
 
@@ -154,6 +154,8 @@ export interface CallCtx {
   endedAt: string;
   minutes: number | null;
   names: string[];
+  /** The same people with their emails, when the recorder gave them (at most 8: EndedCall.people). */
+  people?: { name: string; email: string }[];
   company: CallCompany;
   /** The rules' kind, before the transcript. */
   ruled: CallKind;
@@ -288,7 +290,8 @@ export async function callTick(nowMs = Date.now(), origin?: string, o: { fast?: 
           }
           handled.push(c.id, ...(c.others ?? []));
           const minutes = Math.round((Date.parse(c.endedAt) - Date.parse(c.startedAt)) / 60_000);
-          const base: Omit<CallCtx, "reading"> = { recorder: r.key, id: c.id, ...(c.title ? { title: c.title } : {}), startedAt: c.startedAt, endedAt: c.endedAt, minutes: minutes > 0 && minutes < 12 * 60 ? minutes : null, names: c.participants.names, company, ruled, transcript, ...(unread ? { unread } : {}) };
+          // The people with their emails go along only when the list is whole (EndedCall.people keeps 8), so nobody is taken for the one who signs because others were cut.
+          const base: Omit<CallCtx, "reading"> = { recorder: r.key, id: c.id, ...(c.title ? { title: c.title } : {}), startedAt: c.startedAt, endedAt: c.endedAt, minutes: minutes > 0 && minutes < 12 * 60 ? minutes : null, names: c.participants.names, ...(c.people && c.participants.emails.length <= 8 ? { people: c.people } : {}), company, ruled, transcript, ...(unread ? { unread } : {}) };
           const call: CallCtx = { ...base, reading: makeReading(m, s, base, want, nowMs) };
           evs.push({ memberId, key: `call:${r.key}:${c.id}`, trigger: "call", at: c.endedAt, companyId: company.id, line: `Your call with ${company.label} ended`, href: company.pub && company.name ? `/?c=${encodeURIComponent(company.pub)}` : "/?p=alerts", call, ...({ fields: { "Pipeline stage": company.stage ?? null } } as object) });
         }
@@ -327,6 +330,12 @@ async function templateFor(s: State, m: Member, want: string | null, text: strin
   return bestTemplate(templateChoices(s, m.id, false), text).id;
 }
 
+/** Who was on the call, each with an email when it is known, and everyone who was named. */
+const peopleOf = (c: CallCtx): { name: string; email?: string }[] => {
+  const known = c.people ?? [];
+  return [...known, ...c.names.filter((n) => !known.some((p) => p.name === n)).map((name) => ({ name }))];
+};
+
 /** A proposal (or an SOW) drafted from the call: Merlin where it is on and agreed, else Merlin's rules. Never sent. */
 async function draftProposal(m: Member, cx: { call: CallCtx; templateId: string | null; sow: boolean; origin?: string; nowMs: number }): Promise<{ id: string; via: "merlin" | "rules"; opened?: boolean }> {
   const { call } = cx;
@@ -334,16 +343,15 @@ async function draftProposal(m: Member, cx: { call: CallCtx; templateId: string 
   // Version 3 on for this member (RN_PROPOSALS3): the proposal opens in its builder. An SOW keeps its own template below: version 3 has none.
   if (!cx.sow && p3For(m.email)) {
     const { callDoor3 } = await import("../proposals/p3/door");
-    const made = await callDoor3(m, { recorder: call.recorder, id: call.id, people: call.names.map((name) => ({ name })), text, companyId: call.company.pub, companyName: call.company.name ?? "", domain: call.company.domain }, cx.origin, cx.nowMs);
+    const made = await callDoor3(m, { recorder: call.recorder, id: call.id, people: peopleOf(call), text, companyId: call.company.pub, companyName: call.company.name ?? "", domain: call.company.domain }, cx.origin, cx.nowMs);
     if (made) return made;
   }
   const s = await loadState();
   // One call has one proposal: the member's own tap on it, or another workflow, may have made it already (an SOW is its own paper).
   const fromCall = { recorder: call.recorder, id: call.id };
-  const already = (d: State, memberId: string) => callDraftIn({ ...d, proposals: (d.proposals ?? []).filter((p) => !SOW_TITLE.test(p.title)) }, memberId, fromCall);
-  const had = cx.sow ? null : already(s, m.id);
+  const had = cx.sow ? null : await openCallDraft(m.id, fromCall, false, cx.origin, cx.nowMs);
   if (had) return { id: had.id, via: "rules", opened: true };
-  const own = cx.sow ? undefined : { fromCall, already };
+  const own = cx.sow ? undefined : { fromCall, already: callAlready(fromCall, false, cx.nowMs) };
   const callDate = dayWords(call.endedAt);
   const callWith = call.names[0] ?? "";
   let id: string | null = null;

@@ -86,6 +86,8 @@ import { DataTable, tableSortCols } from "./Tables";
 import { useSort } from "../ui/sortable";
 import { CardList } from "./Cards";
 import { Drawer } from "./Drawer";
+import { dropWantCompany } from "./WriteProposal";
+import { dropItem } from "./Activity";
 import { MyCredits, useCopy } from "./Credits";
 import { FitWhyCtx, IcpPill, IcpSheet, SaveViewSheet, SavedViewList, SavedViewsSheet, type ProfileEdit } from "./Hunt";
 import { HiredButton, HiredSentence } from "./Hired";
@@ -3302,6 +3304,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /** The new look's rail: proposals out now (GET /api/proposals?count=live), on Close, asked again when the member leaves Proposals. */
   const [liveProposals, setLiveProposals] = useState<number | null>(null);
   const onProposals = onScreen === "proposals";
+  // Off Proposals (or never there, the page still loading when they left): what was asked for there goes with it.
+  useEffect(() => {
+    if (!onProposals) dropWantCompany(), dropItem();
+  }, [onProposals, onScreen]);
   useEffect(() => {
     if (!ui2 || !closeOn || onProposals) return;
     let on = true;

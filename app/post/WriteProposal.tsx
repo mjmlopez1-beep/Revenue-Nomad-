@@ -35,6 +35,10 @@ export const startDone = () => {
  * React can start drawing the page, drop that try and draw it again, and a company taken by the first is lost.
  */
 export const peekWantCompany = () => want;
+/** The member is on another page now: a company they asked for and walked away from never opens later. */
+export const dropWantCompany = () => {
+  want = null;
+};
 
 /**
  * Evidence Bank's "Use in a new proposal": the cases picked there (two at most, Proof's most) go
