@@ -314,8 +314,18 @@ async function inBrowser() {
     await p.waitForTimeout(500);
     const was = await look(p);
     check("a part that shows nothing by itself takes nothing away when it can't be had", own.length > 0 && was.page && !was.dialogs, { own, ...was });
-    net.now = "on";
     const js = own.find((f) => f.endsWith(".js"))!;
+    // A release took its file away meanwhile. It asks by itself, and never reads the page again under what a member is typing.
+    net.now = "gone";
+    await p.evaluate(() => ((window as any).__same = true));
+    for (let i = 0; i < 3; i++) {
+      const asked = p.waitForResponse((r: any) => r.url().includes(js) && r.request().method() === "HEAD" && r.status() === 404, { timeout: 5_000 }).then(() => true, () => false);
+      await p.evaluate(() => window.dispatchEvent(new Event("online")));
+      if (!(await asked)) check("it asks again, and hears that the file is gone", false, { round: i });
+      await p.waitForTimeout(400);
+    }
+    check("a file that a release took away never reloads the page by itself", (await p.evaluate(() => (window as any).__same === true)) && (await look(p)).page);
+    net.now = "on";
     const came = p.waitForResponse((r: any) => r.url().includes(js) && r.ok(), { timeout: 5_000 }).then(() => true, () => false);
     await p.evaluate(() => window.dispatchEvent(new Event("online")));
     check("and is there once the connection is", await came);
