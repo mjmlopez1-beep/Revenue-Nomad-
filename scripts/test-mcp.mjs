@@ -27,6 +27,8 @@ const STARTER = Number(process.env.STARTER ?? 25);
 // while it is off, Proposals is "Coming soon" and the connector offers only send_document_for_signature of its tools.
 const PROPOSALS_ON = /^(1|on|true|yes)$/i.test((process.env.RN_PROPOSALS ?? "").trim());
 const CONTRACTS_ON = /^(1|on|true|yes)$/i.test((process.env.RN_CONTRACTS_OPEN ?? "").trim());
+// Clients from their SOW (lib/moneySow/flag.ts, off unless all three are "1"): one more tool.
+const SOW_ON = ["RN_PIPE2", "RN_MONEY", "RN_MONEY_SOW"].every((k) => process.env[k] === "1");
 const PROPOSAL_BUILDER_TOOLS = ["change_proposal", "create_or_update_proposal", "draft_proposal_from_call", "get_proposal", "get_proposal_kit", "list_proposal_templates", "send_proposal_for_signature"];
 const RUN = Date.now().toString(36);
 const MCP = `${BASE}/api/mcp`;
@@ -406,7 +408,7 @@ async function main() {
   check("a notification gets 202", note.status === 202, note.status);
   const list = await rpc(at, "tools/list");
   const names = (list.json?.result?.tools ?? []).map((t) => t.name).sort();
-  const want = ["add_company_fact", "add_my_seat", "add_person", "alerts", "change_proposal", "create_or_update_proposal", "draft_outreach", "draft_proposal_from_call", "find_clients", "find_company", "follow_company", "get_company", "get_proposal", "get_proposal_kit", "leads_passed_to_me", "list_evidence", "list_open_roles", "list_peers", "list_proposal_templates", "match_evidence", "my_account", "my_pipeline", "my_voice", "pass_lead", "prep_meeting", "rate_benchmarks", "save_evidence_case", "save_my_voice", "search_companies", "send_document_for_signature", "send_proposal_for_signature", "set_up_my_merlin", "todays_moves", "unlock", "update_pipeline", "ways_in", "weekly_changes"];
+  const want = ["add_company_fact", "add_my_seat", "add_person", "alerts", "change_proposal", "create_or_update_proposal", "draft_outreach", "draft_proposal_from_call", "find_clients", "find_company", "follow_company", "get_company", "get_proposal", "get_proposal_kit", "leads_passed_to_me", "list_evidence", "list_open_roles", "list_peers", "list_proposal_templates", "match_evidence", "my_account", "my_pipeline", "my_voice", "pass_lead", "prep_meeting", "rate_benchmarks", "save_evidence_case", "save_my_voice", "search_companies", "send_document_for_signature", "send_proposal_for_signature", "set_up_my_merlin", "todays_moves", "unlock", "update_pipeline", "ways_in", "weekly_changes", ...(SOW_ON ? ["add_my_clients"] : [])].sort();
   check("tools/list has every tool", JSON.stringify(names) === JSON.stringify(want), names);
   // Proposals and Contracts held back (lib/soon.ts, owner 2026-12-15): their tools stay listed, each described as Coming soon,
   // and a call answers "Coming soon" in plain words (lib/mcp/server.ts soonTools).

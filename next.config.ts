@@ -100,8 +100,20 @@ const nextConfig: NextConfig = {
   typescript: { ignoreBuildErrors: process.env.RN_BUILD_SKIP_TYPES === "1" },
   env: codeHashes(),
   // A PDF is opened in a thread of its own (lib/proposals/reader/pdfPages.ts), and the thread loads its engine from
-  // node_modules by itself: the standalone server keeps those files, for an SOW and for a won proposal.
-  outputFileTracingIncludes: Object.fromEntries(["/api/money/sow", "/api/proposals3"].map((r) => [r, ["./node_modules/pdfjs-dist/package.json", "./node_modules/pdfjs-dist/legacy/build/pdf.mjs", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"]])),
+  // node_modules by itself: the standalone server keeps those files, for an SOW and for a won proposal. So is the process a file is read in (below).
+  outputFileTracingIncludes: Object.fromEntries(["/api/money/sow", "/api/proposals3"].map((r) => [r, ["./.next/server/fileprocess.js", "./node_modules/zod/**/*.{js,cjs,json}", "./node_modules/pdfjs-dist/package.json", "./node_modules/pdfjs-dist/legacy/build/pdf.mjs", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"]])),
+  // The process a member's file is read in (lib/apart/child.ts), as one file beside the server's own: `.next/server/fileprocess.js`.
+  webpack(config, { isServer, nextRuntime }) {
+    if (isServer && nextRuntime === "nodejs") {
+      const entry = config.entry;
+      config.entry = async () => ({ ...(typeof entry === "function" ? await entry() : entry), fileprocess: { import: "./lib/apart/child.ts", runtime: false } });
+      const split = config.optimization?.splitChunks;
+      if (split?.chunks === "all") split.chunks = (chunk: { name?: string }) => chunk.name !== "fileprocess";
+    }
+    return config;
+  },
+  // Next builds in processes of its own unless the line above is there; it still does.
+  experimental: { webpackBuildWorker: true },
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },

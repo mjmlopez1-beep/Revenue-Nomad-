@@ -39,7 +39,7 @@ export interface Amount {
   at: number;
   end: number;
   words: string;
-  /** Written so it could be read two ways ("$12, 500"): never stated, only offered. */
+  /** Written so it could be read two ways ("$12, 500", "$8,5000"): never stated, only offered. */
   odd?: true;
   /** "7k a month": a sum only by the words after it. */
   bare?: true;
@@ -87,7 +87,7 @@ export function amountsIn(text: string): Amount[] {
     const after = text.slice(end, end + 6).match(/^\s?(CAD|AUD|NZD|SGD|HKD|USD)\b/)?.[1];
     if (cur === "USD" && after) cur = after as Cur;
     if (!Number.isFinite(n) || n <= 0) continue;
-    out.push({ cents: Math.round(n * 100), cur, at, end, words, ...(dots || /\d\s,|,\s\d/.test(raw) || /^(?: ?, ?|\.)\d/.test(text.slice(end, end + 3)) ? { odd: true as const } : {}) });
+    out.push({ cents: Math.round(n * 100), cur, at, end, words, ...(dots || /\d\s,|,\s\d/.test(raw) || /^(?: ?, ?|\.)?\d/.test(text.slice(end, end + 3)) ? { odd: true as const } : {}) });
   }
   return out;
 }
