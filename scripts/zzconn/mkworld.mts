@@ -4,7 +4,7 @@ import path from "node:path";
 import { arg, connWorld, has } from "./world.mts";
 const to = process.argv[2];
 if (existsSync(to)) throw new Error("there already");
-const W = await connWorld({ companies: arg("--companies", 12000), ...(has("--heavy") ? { heavy: arg("--heavy", 5), li: arg("--li", 30000) } : {}) });
+const W = await connWorld({ companies: arg("--companies", 12000), ...(has("--heavy") ? { heavy: arg("--heavy", 5), li: arg("--li", 30000) } : {}), net: has("--net") });
 mkdirSync(to, { recursive: true });
 cpSync(W.dataDir, path.join(to, "data"), { recursive: true });
 cpSync(W.seedFile, path.join(to, "seed.json"));

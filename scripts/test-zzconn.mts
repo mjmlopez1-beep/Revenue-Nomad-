@@ -21,18 +21,29 @@ const node = (cwd: string, args: string[], env: Record<string, string> = {}) =>
 const world = async (n0: number, heavy0 = 30_000) => {
   const n = small ? 200 : n0, heavy = small ? 500 : heavy0;
   const at = path.join(tmp, `w${n}`);
-  await node(here, [z("mkworld.mts"), at, "--companies", String(n), "--heavy", "5", "--li", String(heavy)]);
+  await node(here, [z("mkworld.mts"), at, "--companies", String(n), "--heavy", "5", "--li", String(heavy), "--net"]);
   await node(here, [z("settle.mts"), at]);
   return at;
 };
-if (what === "pro" || what === "heavy" || what === "trial") await node(here, [z("tools.mts"), "--world", await world(12_000), "--who", what === "pro" ? "2" : what === "heavy" ? "5" : "1", "--why"]);
-else if (what === "load") await node(here, [z("load.mts"), "--world", await world(12_000), ...(small ? ["--over", "4"] : [])]);
-else if (what === "cmp") {
+/** The code as it was (speed update 2 as it stood before this work), beside this copy. */
+const oldCopy = () => {
   const OLD = process.env.ZZ_OLD ?? "69ee42cd7930fc19cea206bb7d957a70b1acfa21";
   const old = path.join(tmp, "old");
   execFileSync("git", ["fetch", "--quiet", "--depth", "1", "origin", OLD], { stdio: "inherit" });
   execFileSync("git", ["worktree", "add", "--quiet", "--detach", old, "FETCH_HEAD"], { stdio: "inherit" });
   if (!existsSync(path.join(old, "node_modules"))) symlinkSync(path.join(here, "node_modules"), path.join(old, "node_modules"));
+  return old;
+};
+/** The same bench on the same world and machine: the old code, then the new. */
+const both = async (args: (w: string) => string[]) => {
+  const w = await world(12_000);
+  if (process.env.ZZ_ONLY !== "new") console.log("\n===== OLD CODE"), await node(oldCopy(), args(w));
+  if (process.env.ZZ_ONLY !== "old") console.log("\n===== NEW CODE"), await node(here, args(w));
+};
+if (what === "pro" || what === "heavy" || what === "trial") await both((w) => [z("tools.mts"), "--world", w, "--who", what === "pro" ? "2" : what === "heavy" ? "5" : "1", "--why"]);
+else if (what === "load") await both((w) => [z("load.mts"), "--world", w, ...(small ? ["--over", "4"] : [])]);
+else if (what === "cmp") {
+  const old = oldCopy();
   const runs: [number, number, number, Record<string, string>][] = [
     [600, 900, 1, { RN_ULTRA: "", RN_PROPOSALS: "", RN_CONTRACTS_OPEN: "" }],
     [600, 500, 2, { RN_ULTRA: "on", RN_PROPOSALS: "on", RN_CONTRACTS_OPEN: "on" }],

@@ -17,7 +17,8 @@ export const bearerOf = (id: string) => `tpat_madeup_${id}_0000000000`;
 /** `ACTIVE[k]`'s plan: 0 Free (trial over), 1 trial, 2 Pro, and Ultra for every third of the Pro ones. */
 export const planOf = (k: number): "free" | "trial" | "pro" | "ultra" => (k % 3 === 0 ? "free" : k % 3 === 1 ? "trial" : k % 9 === 5 ? "ultra" : "pro");
 
-export async function connWorld(o: { companies: number; heavy?: number; li?: number; billing?: boolean; about?: boolean }) {
+/** `net`: some members have Google connected (Calendar, Contacts, Gmail headers), as members do. */
+export async function connWorld(o: { companies: number; heavy?: number; li?: number; billing?: boolean; about?: boolean; net?: boolean }) {
   const { makeWorld, productionShape } = await import(path.join(ROOT, "scripts/perf-world.mts"));
   const F = await import(path.join(ROOT, "lib/tableFields.ts"));
   const N = o.companies;
@@ -56,6 +57,31 @@ export async function connWorld(o: { companies: number; heavy?: number; li?: num
   const FIRST = W.FIRST as string[];
   const rowsOf = (n: number, tag: string) => Array.from({ length: n }, (_, i) => ({ f: FIRST[i % 16], l: `Conn${tag}pf${i}`, u: `perf-h${tag}-${i}`, p: ["CEO", "VP Sales", "CFO", "Engineer"][i % 4], d: `20${10 + (i % 14)}-0${1 + (i % 9)}-11`, c: i % 3 === 0 ? `Perfco ${(i * 7919) % N} Labs` : `Elsewhere Co ${i}` }));
   const csvOf = (n: number, tag: string) => Array.from({ length: n }, (_, i) => ({ n: `${FIRST[(i + 5) % 16]} Csv${tag}pf${i}`, t: ["Head of Sales", "COO", "Founder"][i % 3], ...(i % 2 ? { e: `csv${tag}.${i}@perfco${(i * 6101) % N}.example` } : { c: `Perfco ${(i * 6101) % N} Labs` }) }));
+  const held = seed.engagements.filter((e: any) => e.fields.operator && !e.fields.source?.startsWith("Member"));
+  // With networks: seat holders with a name of their own, as real ones have (the perf world has 128 names for all of them).
+  const { letters } = await import(path.join(ROOT, "scripts/dice.mjs"));
+  if (o.net) held.forEach((e: any, i: number) => (e.fields.operator = `${(W.FIRST as string[])[i % 16]} Seat${letters(i)}pf`));
+  const dayAt = (n: number) => iso(-n).slice(0, 10);
+  /** A member's Google network: `cos` companies from the calendar, twice as many from their contacts, as many from Gmail, and people at no company. */
+  const netOf = (k: number, cos: number) => {
+    const person = (src: string, i: number, j: number, c: number) => {
+      // One in seven is someone who holds a seat somewhere, by the name on it.
+      const seat = (i + j) % 7 === 3 ? held[(k * 101 + i * 17 + j) % held.length] : null;
+      const e = `n${k}.${i}.${j}@perfco${c}.example`;
+      return { key: e, email: e, name: seat ? seat.fields.operator : `${FIRST[(i + j) % 16]} Net${k}pf${i}x${j}`, title: seat ? `Fractional ${seat.fields.function} Lead` : ["CEO", "VP Sales", "CFO", "Head of People", "Account Executive"][(i + j) % 5], meetings: src === "calendar" ? 1 + ((i + j) % 9) : 0, emails: src === "gmail" ? 2 + ((i + j) % 40) : 0, ...(src === "gmail" ? { sent: 1 + ((i + j) % 9), received: 1 + ((i + j) % 7), both: (i + j) % 3 !== 0 } : {}), ...(src === "contacts" ? { saved: true, org: `Perfco ${c} Labs` } : {}), first: dayAt(300 + ((i * 7 + j) % 400)), last: dayAt(1 + ((i * 11 + j) % 290)), src: [src] };
+    };
+    const source = (src: string, n: number, per: number, shift: number) => ({
+      at: iso(-0.1),
+      companies: Object.fromEntries(Array.from({ length: n }, (_, i) => {
+        const c = (k * 53 + shift + i * 13) % N;
+        const people = Array.from({ length: per }, (_, j) => person(src, i, j, c));
+        return [`c_pf${c}`, { domain: `perfco${c}.example`, people, meetings: src === "calendar" ? 4 + (i % 9) : 0, emails: src === "gmail" ? 9 + (i % 30) : 0, contacts: src === "contacts" ? per : 0, first: dayAt(400), last: dayAt(1 + (i % 200)), months: [dayAt(60).slice(0, 7), dayAt(120).slice(0, 7)] }];
+      })),
+      unmatched: 900, real: 140,
+      loose: Array.from({ length: 300 }, (_, i) => ({ ...person(src, i + 5000, 1, N + i), domain: `elsewhere${i}.example` })),
+    });
+    return { google: { token: "made-up", email: `net${k}@example.com`, scopes: ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/contacts.readonly"], connectedAt: iso(-30), syncedAt: iso(0), status: "ok" }, found: iso(-29), cal: source("calendar", cos, 3, 0), con: source("contacts", cos * 2, 2, 5), gm: source("gmail", cos, 2, 11) };
+  };
   const stages = ["reach", "sent", "replied", "meeting", "proposal"];
   [...ACTIVE, ADMIN].forEach((m, k) => {
     const plan = planOf(k);
@@ -72,6 +98,7 @@ export async function connWorld(o: { companies: number; heavy?: number; li?: num
     st.connector.log[m.id] = Array.from({ length: 600 }, (_, i) => ({ at: new Date(now - (600 - i) * 1_800_000).toISOString(), t: pick(["search_companies", "get_company", "list_open_roles", "my_account"], i), o: "ok", a: "Claude" }));
     const heavy = o.heavy === k;
     st.paths[m.id] = { linkedin: { at: iso(-2), rows: rowsOf(heavy ? o.li ?? 30_000 : 600 + 40 * k, `${k}`), skipped: 0 }, ...(heavy ? { csv: { at: iso(-2), rows: csvOf(Math.round((o.li ?? 30_000) / 3), `${k}`), skipped: 0 } } : {}), imports: [iso(-2)] };
+    if (o.net && [0, 1, 2, 5, 8].includes(k)) (st.network ??= {})[m.id] = netOf(k, Math.min(Math.floor(N / 14), heavy ? 600 : 150));
     st.follows[m.id] = Array.from({ length: 12 }, (_, i) => `c_pf${(k * 311 + i * 97) % N}`);
     const deals = heavy ? 200 : 12;
     st.pipeline[m.id] = { entries: Array.from({ length: deals }, (_, i) => {
@@ -83,7 +110,7 @@ export async function connWorld(o: { companies: number; heavy?: number; li?: num
   writeFileSync(W.seedFile, JSON.stringify(seed));
   writeFileSync(stateAt, JSON.stringify(st));
   const size = readFileSync(stateAt).length / 1e6;
-  const env = { ...W.env("http://127.0.0.1:4760"), RN_DATA_DIR: W.dataDir, RN_SLOW: "off", RN_LEADERS: "off", RN_ABOUT: "off", RN_ADMIN_EMAILS: ADMIN.email, ...(o.billing === false ? { RN_BILLING: "", STRIPE_SECRET_KEY: "", RN_CREDIT_SALES: "" } : {}) } as Record<string, string>;
+  const env = { ...W.env("http://127.0.0.1:4760"), RN_DATA_DIR: W.dataDir, RN_SLOW: "off", RN_LEADERS: "off", RN_ABOUT: "off", RN_ADMIN_EMAILS: ADMIN.email, ...(o.net ? { RN_GOOGLE: "1", RN_GOOGLE_CLIENT_ID: "made-up", RN_GOOGLE_CLIENT_SECRET: "made-up", RN_GOOGLE_KEY: Buffer.from("made-up-google-key-0000000000001").toString("base64") } : {}), ...(o.billing === false ? { RN_BILLING: "", STRIPE_SECRET_KEY: "", RN_CREDIT_SALES: "" } : {}) } as Record<string, string>;
   return { ...W, ACTIVE, ADMIN, env, size, seats: seed.engagements.length, people: seed.contacts.length } as any;
 }
 
