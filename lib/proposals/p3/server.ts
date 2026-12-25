@@ -387,7 +387,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   const brandJob = readBrand(site, nowMs);
   const callN = norm(call);
   const said = (label: string) => norm(label).split(" ").filter((w) => w.length > 3).every((w) => callN.includes(w));
-  const ruleMoney = moneyFromCall(call, me);
+  const ruleMoney = moneyFromCall(call, { name: me.name, notes: kind === "notes" || kind === "bullets" });
   // A budget, a counter or a refused price is never a fee row, whoever wrote the row.
   const notPrice = notThePrice(ruleMoney);
   for (const v of notPrice) allowed.delete(v);
@@ -427,7 +427,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
     };
     if (notPrice.length) x.src.notPrice = notPrice;
     // One figure that may be the fee, with nothing sure enough to say so: the member is asked, and nothing uses it until they answer.
-    const ask1 = x.money.rows.some((r) => r.amount) ? undefined : ruleMoney.maybe;
+    const ask1 = x.money.rows.some((r) => r.amount && (r.cadence !== "one-time" || ruleMoney.maybe?.cadence === "one-time")) ? undefined : ruleMoney.maybe;
     if (ask1) x.src.maybe = ask1.amount;
     withCodeSections(x);
     for (const o of x.outline) log(x, now, `Section created: ${o.title}`);
