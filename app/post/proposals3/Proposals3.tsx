@@ -69,7 +69,7 @@ export function Proposals3({ list, initial, onLegacy, onSub, reload, start, onSt
       <aside className="p3-offer" role="status" aria-label="Your new case study">
         <div>
           <b>Saved to your Evidence Bank: {fresh.title}</b>
-          <span>{!inBank ? "It is a draft. Mark it ready in your Evidence Bank and it will be offered in Proof." : fixed ? "This page is fixed, so it is not added here. It is offered in Proof on your next proposal." : "Add it to Proof on this proposal? The client sees it as the case holds it."}</span>
+          <span>{!inBank ? "Mark this draft ready in your Evidence Bank to offer it in Proof." : fixed ? "This page is fixed, so the case is offered in Proof on your next proposal." : "Add it to Proof on this proposal? The client sees it as the case holds it."}</span>
         </div>
         {inBank && !fixed ? <button type="button" className="m-btn m-btn-sm m-btn-primary" disabled={adding} onClick={() => void add()}>{adding ? "Adding" : "Add to Proof"}</button> : null}
         <button type="button" className="m-btn m-btn-sm m-btn-ghost" onClick={() => setFresh(null)}>{inBank && !fixed ? "Not now" : "OK"}</button>

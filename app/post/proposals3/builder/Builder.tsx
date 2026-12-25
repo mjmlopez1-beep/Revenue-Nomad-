@@ -97,7 +97,7 @@ export function DealPicker({ text, company, setCompany, deal, setDeal }: { text:
           </div>
         </div>
       ) : null}
-      <p className="pb-hint">{deal && renewal ? `A renewal for your won deal at ${company}. It stays Won.` : deal && !deals.some((d) => d.companyId === deal) ? "Your pipeline moves when they accept." : deal ? `Linked to your pipeline deal. ${match ?? ""}` : company.trim() ? "A new company. Your pipeline moves when they accept." : "Pick the deal this is for, or type a new company."}</p>
+      <p className="pb-hint">{deal && renewal ? `A renewal for your won deal at ${company}, which stays Won` : deal && !deals.some((d) => d.companyId === deal) ? "Your pipeline moves when they accept." : deal ? `Linked to your pipeline deal. ${match ?? ""}` : company.trim() ? "A new company. Your pipeline moves when they accept." : "Pick the deal this is for, or type a new company."}</p>
     </div>
   );
 }
@@ -191,7 +191,7 @@ export function BuilderStart({ list, start, onOpen, onClose }: { list: Proposals
     const r = await live({ op: "start3", text, kind, label, ...(deal ? { companyId: deal } : { companyName: company }), site, agree: agree || undefined, ...(manual ? { manual: true } : {}), ...(call ? { call } : {}) }, setBusy);
     let v: Res<View3> = r;
     // This call's draft was there already: it opened as it was, instead of a second one.
-    if (!r.error && r.opened) toast("This call's draft was there already. Here it is.");
+    if (!r.error && r.opened) toast("This call's draft was there already");
     // The cases picked in the Evidence Bank start Proof, in place of the closest ones.
     else if (!r.error && start?.caseIds?.length) {
       const p = await api({ op: "patch", id: r.proposal.id, rev: r.proposal.rev, proof: start.caseIds });
@@ -233,20 +233,20 @@ export function BuilderStart({ list, start, onOpen, onClose }: { list: Proposals
         {hint && (hint.signer || hint.fees.length) ? (
           <p className="pb-hint pb-found">
             {hint.signer ? `Signer found: ${hint.signer}. ` : call ? "" : "The signer isn't named in this, so you'll add them. "}
-            {hint.fees.length ? `Fees as said: ${hint.fees.slice(0, 3).join("; ")}.` : hint.maybe ? "A price was heard. You confirm it next." : "No fee is stated, so it will be to confirm."}
+            {hint.fees.length ? `Fees as said: ${hint.fees.slice(0, 3).join("; ")}.` : hint.maybe ? "You confirm the price from this call next." : "No fee is stated, so it will be to confirm."}
           </p>
         ) : null}
         {needOk ? (
           <label className="pb-ok">
             <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-            <span>Merlin reads this to write the outline. It keeps the outline, not the transcript.</span>
+            <span>Merlin reads this to write the outline, and never keeps the transcript.</span>
           </label>
         ) : null}
         {list.ai !== "on" ? <p className="pb-hint">{list.ai === "plan" ? "Drafting with Merlin is part of Ultra" : "Merlin is off for drafting today"}, so this will be a manual outline with the fees read from what you paste.</p> : null}
         {busy ? <p className="pb-hint" aria-live="polite">{busy}…</p> : null}
         {err ? <p className="p3-err" role="alert">{err}</p> : null}
         {list.ai === "on" ? <button type="button" className="pb-self" disabled={!!busy || text.trim().length < 20} onClick={() => void go(true)}>Outline it myself</button> : null}
-        <p className="pb-small">Merlin writes a short outline first. You correct it, then it builds the page. Nothing is sent to anyone.</p>
+        <p className="pb-small">Merlin writes a short outline for you to correct, then builds the page, and sends nothing.</p>
       </div>
     </div>
   );
@@ -312,7 +312,7 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
   // Merlin's first reply says what it assumed, from the outline itself (no AI call here).
   const assumed = x.by === "merlin"
     ? `I've written an outline for ${v.proposal.company.name || "your client"}. I assumed ${v.proposal.signer?.name ? `${v.proposal.signer.name} signs` : "the signer is still to confirm"}, ${x.src.ask ? "the price needs your yes" : x.money.rows.length ? `the fees are the ${x.money.rows.length} ${x.money.rows.length === 1 ? "row" : "rows"} said on the call` : "no fee was stated"}${x.start ? `, and the work starts ${x.start}` : ""}. Nothing here is invented: what the call didn't say is marked to confirm.`
-    : `This is a manual outline. ${x.manualWhy ?? ""} ${x.src.ask ? "The price needs your yes" : "The fees were read from what you gave"}; the sections are yours to write.`;
+    : `${x.manualWhy || "This is a manual outline."} You write the sections${x.src.ask ? " and confirm the price" : ""}.`;
   /** The prices heard and not confirmed, a line each. */
   const heard = x.src.ask ? scheduleLines({ ...x.money, rows: x.src.ask.rows }).filter((l) => !/^(Due at signing|Total scheduled|Initial term)/.test(l)) : [];
   const logs = (from: number, to: number) => (
@@ -341,7 +341,7 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
           {x.by === "merlin" && !callText ? (
             <div className="pb-again">
               <b>Paste the call again to build from all of it</b>
-              <p>Merlin doesn't keep transcripts. Without it, the page is written from this outline and the quoted lines.</p>
+              <p>Without it, the page is written from this outline and the quoted lines.</p>
               <textarea className="p3-input" rows={2} value={call} onChange={(e) => setCall(e.target.value)} aria-label="The call, pasted again" placeholder="Paste the transcript or your notes" />
             </div>
           ) : null}
@@ -434,7 +434,7 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
                 <span className="pb-num">+</span>
                 <div className="pb-card">
                   <h3>Proof</h3>
-                  <ul><li>{v.bank.length ? "No case is in this proposal yet." : "No case study yet. Merlin never makes one up."}</li></ul>
+                  <ul><li>{v.bank.length ? "No case is in this proposal yet." : "No case study is in your Evidence Bank yet."}</li></ul>
                   {v.bank.length ? <button type="button" className="pb-link" onClick={() => void patch({ proof: [v.bank[0].id] })}>Add {v.bank[0].title}</button> : <button type="button" className="pb-link" onClick={() => toEvidence(id)}>Add one</button>}
                 </div>
               </section>

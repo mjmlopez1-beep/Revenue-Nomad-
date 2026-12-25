@@ -65,18 +65,18 @@ export function Accepted({ v, setV, onBack, onGone }: { v: View3; setV: (v: View
           <section className="p3-card m-tabbed">
             <p className="m-eyebrow tab forest">Accepted</p>
             <h2>{v.proposal.company.name} said yes.</h2>
-            <p>The option they picked and your terms became the contract. This version is fixed: a later change is an amendment.</p>
+            <p>The option they picked and your terms are now the contract, and any later change is an amendment.</p>
             <ol className="p3-line">
               <li className="done"><b>Proposal accepted</b><span>{x.accepted.by}, {when(x.accepted.at)}{x.accepted.how === "by hand" ? ", marked by hand" : ""}. {x.accepted.lines.filter((l) => !/^Initial term/.test(l)).join(". ")}.</span></li>
               <li className={stepAt("countersign").done ? "done" : "now"}>
                 <b>{stepAt("countersign").label}</b>
                 <span>{x.contract.title}, built from the accepted option and your terms.</span>
-                {!stepAt("countersign").done && v.proposal.status === "client_signed" ? <Countersign p={v.proposal} line="You both get the sealed PDF once you do." onDone={async () => take(await open3(id), "Countersigned. You both get the signed PDF.")} /> : null}
+                {!stepAt("countersign").done && v.proposal.status === "client_signed" ? <Countersign p={v.proposal} line="You both get the sealed PDF once you do." onDone={async () => take(await open3(id), "Countersigned, and you both get the signed PDF.")} /> : null}
               </li>
               <li className="done"><b>Pipeline: {v.proposal.company.name} moved to Won</b><span>{barWords(x.accepted.money, x.accepted.pick).big}{pipelineValue(x.accepted.money, x.accepted.pick).monthly ? ", with the schedule above as its value" : ""}.</span></li>
               <li className={stepAt("deposit").done ? "done" : ""}>
                 <b>Deposit paid</b>
-                <span>{stepAt("deposit").done ? `Marked paid ${when(stepAt("deposit").at!)}.` : "You mark this when the money arrives. Merlin doesn't take payments."}</span>
+                <span>{stepAt("deposit").done ? `Marked paid ${when(stepAt("deposit").at!)}.` : "You mark this when the money arrives, since Merlin takes no payments."}</span>
                 <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => void mark(stepAt("deposit").done ? "deposit_unpaid" : "deposit_paid")}>{stepAt("deposit").done ? "Mark not paid" : "Mark deposit paid"}</button>
               </li>
               <li className={stepAt("started").done ? "done" : ""}>
@@ -87,7 +87,7 @@ export function Accepted({ v, setV, onBack, onGone }: { v: View3; setV: (v: View
             </ol>
             <div className="p3-after">
               <button type="button" className="m-btn m-btn-sm m-btn-secondary" disabled={!!busy} onClick={async () => { setBusy("Starting an amendment"); const r = await api({ op: "amend", id }); if (!r.error) (setBusy(null), setV(r), toast("Amendment started. The accepted version is unchanged.")); else take(r); }}>Make an amendment</button>
-              {x.marks.caseLater ? <span className="p3-note">A start for your case study: {x.caseDraft?.client}. {x.caseDraft?.problem ? `Problem: ${x.caseDraft.problem.slice(0, 140)}. ` : ""}{x.caseDraft?.term}. Results are yours to fill in. Nothing is in your bank until you add it. <button type="button" className="p3-mini" onClick={() => toCase(v)}>Open the Evidence Bank form, filled in</button></span> : <button type="button" className="m-btn m-btn-sm m-btn-ghost" onClick={() => void caseStudy()}>Save this as a case study</button>}
+              {x.marks.caseLater ? <span className="p3-note">A start for your case study: {x.caseDraft?.client}. {x.caseDraft?.problem ? `Problem: ${x.caseDraft.problem.slice(0, 140)}. ` : ""}{x.caseDraft?.term}. You fill in the results before it goes in your bank. <button type="button" className="p3-mini" onClick={() => toCase(v)}>Open the Evidence Bank form, filled in</button></span> : <button type="button" className="m-btn m-btn-sm m-btn-ghost" onClick={() => void caseStudy()}>Save this as a case study</button>}
             </div>
             {err ? <p className="p3-err" role="alert">{err}</p> : null}
           </section>

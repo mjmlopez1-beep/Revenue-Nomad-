@@ -332,7 +332,7 @@ const FROM: Record<(typeof KINDS)[number], string> = { call: "Your call", notes:
 
 /** The member stopped it: nothing more is saved. Checked inside the save too, so a stop at any moment before it is kept. */
 const stopped = (progress?: Progress): void => {
-  if (progress?.signal.aborted) throw new ProposalProblem("Stopped. Nothing was saved.", 499);
+  if (progress?.signal.aborted) throw new ProposalProblem("Stopped before anything was saved.", 499);
 };
 /** The same, as the first thing a save does: not stopped so far, and from here too late to stop. */
 const saving = (progress?: Progress): void => (stopped(progress), progress?.saving?.());
@@ -839,8 +839,8 @@ const standingOf = (s: State, memberId: string, notId: string): Record<string, s
   return last ? Object.fromEntries(["billing.dueDays", "terms.governingLaw", "provider.about"].flatMap((k) => (last.fields[k] ? [[k, last.fields[k]]] : []))) : {};
 };
 
-const BUILD_FAILED = "Merlin didn't finish the page. Your outline is just as you left it. Tap Try again, or Write it myself.";
-const BUILD_CANT = "Merlin can't write this page. Your outline is just as you left it. Tap Write it myself and fill in each section.";
+const BUILD_FAILED = "Merlin didn't finish the page, and your outline is just as you left it. Tap Try again, or Write it myself.";
+const BUILD_CANT = "Merlin can't write this page, and your outline is just as you left it. Tap Write it myself and fill in each section.";
 const REBUILD_FAILED = "Merlin didn't finish the new page, so your page stays as it was. Try again in a minute.";
 const REBUILD_CANT = "Merlin can't write this page again, so your page stays as it was. Edit it by hand.";
 const REBUILD_OFF = "Merlin can't write right now, so your page stays as it was. Edit it by hand, or try again later.";
@@ -1228,7 +1228,7 @@ export async function publish3(token: string | null, id: string, a: { linkDays?:
     const p = mine3(d, PI.memberOf(seed, d, token), id);
     p.p3.served = { given: p.p3.served?.given ?? [], shown: versionsOf(d, p.memberId, p.p3.proof.map((q) => q.id)) };
     log(p.p3, now, "Live: the link is ready to share");
-    audit(p.p3, now, "live", `Version ${p.version} went live. Nothing was emailed.`);
+    audit(p.p3, now, "live", `Version ${p.version} went live, with nothing emailed`);
   });
   return get3(token, id, origin, nowMs);
 }
@@ -1320,7 +1320,7 @@ export async function amend3(token: string | null, id: string, origin?: string, 
         p.p3 = { ...x, money: structuredClone(accepted.money), audit: [{ at: now, kind: "amendment", note: `Amends ${old.title}, accepted ${accepted.at}` }], amends: { id: old.id, title: old.title, acceptedAt: accepted.at } };
         if (old.signer && !p.signer) p.signer = { ...old.signer };
         old.p3.amendedBy = { id: p.id, at: now };
-        old.p3.audit.push({ at: now, kind: "amendment", note: `Amendment started: ${p.title}. This accepted version is unchanged.` });
+        old.p3.audit.push({ at: now, kind: "amendment", note: `Amendment started: ${p.title}, with this accepted version unchanged` });
       },
     },
   );

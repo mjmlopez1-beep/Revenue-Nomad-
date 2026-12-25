@@ -53,11 +53,11 @@ export function SharePanel({ v, busy, onClose, onLive, onMark, onDays, onFix, on
         <div className="ps-sheet">
           <div className="ps-art" aria-hidden><i style={{ background: br.cover }} /><b /><span><Ic n="link" s={22} /></span></div>
           <h2 id="ps-live-h">Set page to live?</h2>
-          <p>When a page is live, anyone you give the link to can open it, and Merlin starts counting their views. Merlin sends it to no one.</p>
+          <p>A live page opens for anyone you give the link to, and Merlin sends it to no one.</p>
           <ul>
             <li><Ic n="lock" s={15} /> The page is fixed while live. Take it back to draft to change it.</li>
             <li><Ic n="link" s={15} /> The share link will work{v.linkDays ? ` for ${v.linkDays} days` : ", with no end date"}.</li>
-            <li><Ic n="eye" s={15} /> Their views are counted. Yours and your previews never are.</li>
+            <li><Ic n="eye" s={15} /> Their views are counted, and yours never are.</li>
             <li><Ic n="mail" s={15} /> {s?.name || "The signer"} confirms {s?.email || "their email"} with a code before accepting.</li>
           </ul>
           <div className="ps-two">
@@ -105,7 +105,7 @@ export function SharePanel({ v, busy, onClose, onLive, onMark, onDays, onFix, on
           <button type="button" className="ps-row" onClick={() => setView("access")}><span className="ps-ico"><Ic n="lock" /></span><span><b>Access settings</b><em>Signer confirms by email code</em></span><Ic n="chev" s={15} /></button>
           {live && v.link ? (
             <>
-              <p className="ps-linklabel">The client's link. Merlin has not sent it to anyone.</p>
+              <p className="ps-linklabel">This is the client's link, for you to send.</p>
               <p className="ps-link" aria-label="The client's link">{v.link}</p>
               <button type="button" className="ps-btn solid ps-copy" onClick={onCopy}><Ic n="link" /> Copy link</button>
               {v.gmail && <button type="button" className="ps-btn ps-copy" onClick={onGmail}><Ic n="mail" /> Send from your Gmail</button>}
@@ -130,11 +130,11 @@ export function SharePanel({ v, busy, onClose, onLive, onMark, onDays, onFix, on
       ) : (
         <>
           <div className="ps-head"><button type="button" aria-label="Back" onClick={() => setView("main")}><Ic n="back" /></button><b>Access settings</b></div>
-          <p className="ps-sub">Anyone with the link can read the page. Only the signer can accept it.</p>
+          <p className="ps-sub">Anyone with the link can read the page, and only the signer can accept it.</p>
           <h4><Ic n="mail" s={15} /> Identification</h4>
           <p className="ps-who">{s?.name ? <><b>{s.name}</b>{s.title ? `, ${s.title}` : ""}<br />{s.email || "Email to confirm"}</> : "The signer is still to confirm."} <button type="button" className="pb-link" onClick={() => onFix("signer")}>Change</button></p>
           <h4><Ic n="lock" s={15} /> Security</h4>
-          <label className="ps-check"><input type="checkbox" checked readOnly disabled /><span><b>Email code for the signer</b><em>On as standard. Before accepting, the signer enters a code Merlin sends to their email.</em></span></label>
+          <label className="ps-check"><input type="checkbox" checked readOnly disabled /><span><b>Email code for the signer</b><em>Before accepting, the signer enters a code Merlin sends to their email.</em></span></label>
         </>
       )}
     </div>

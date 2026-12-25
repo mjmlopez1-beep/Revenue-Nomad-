@@ -958,7 +958,7 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
         ? await (await import("../proposals/p3/door")).companyDoor3(m, run.event.company, cx.origin, cx.nowMs)
         : await (await import("../proposals/quick")).quickProposal(m.token, { companyId: run.event.company }, cx.origin, cx.nowMs).then((r) => ({ id: r.proposal.id, opened: r.opened }));
       run.built = { ...(run.built ?? {}), proposal: q.id };
-      return void put(cx, n, "done", q.opened ? "Its proposal draft was there already: it is in Proposals." : "A proposal draft is in Proposals. Nothing is sent.", 0, { output: { Proposal: q.id } });
+      return void put(cx, n, "done", q.opened ? "Its proposal draft was there already: it is in Proposals." : "A proposal draft is ready in Proposals.", 0, { output: { Proposal: q.id } });
     }
     case "notify.me": {
       await newNode(cx, { ...n, type: "notify.bell" });

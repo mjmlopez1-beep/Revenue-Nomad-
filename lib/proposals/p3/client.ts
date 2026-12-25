@@ -183,7 +183,7 @@ export function contractOf(x: Omit<Offer3, "money">, a: P3Accepted, id: string, 
     { title: "Services", text: `${from} acts as ${opt ?? x.role}${x.daysAWeek ? `, ${x.daysAWeek}` : ""} for ${x.company}${x.start ? `, starting ${x.start}` : ""}. Scope as set out in the accepted proposal.` },
     { title: "Fees", text: `${fees.join(". ")}.` },
     ...(t.termMonths ? [{ title: "Term", text: `Initial term of ${t.termMonths} ${t.termMonths === 1 ? "month" : "months"}${a.money.noticeDays ? `; ${a.money.noticeDays} days' notice either way` : ""}. Total scheduled fees for the term: ${money$(t.termTotal ?? 0)}, subject to the agreed termination provisions.` }] : []),
-    { title: "Due at signing", text: t.creditTotal ? `${money$(t.dueAtSigning)}, credited against the first invoices. It is not charged again.` : `${money$(t.dueAtSigning)}.` },
+    { title: "Due at signing", text: t.creditTotal ? `${money$(t.dueAtSigning)}, credited against the first invoices and not charged again.` : `${money$(t.dueAtSigning)}.` },
     ...(x.terms ? [{ title: "Terms", text: x.terms.replace(/^[-•]\s+/gm, "").replace(/\n+/g, " ") }] : []),
   ];
   return { id, title: `${x.role || "Engagement"} agreement · ${x.company}`, createdAt: a.at, clauses };

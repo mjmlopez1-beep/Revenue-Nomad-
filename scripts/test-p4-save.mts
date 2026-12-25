@@ -657,13 +657,13 @@ await section("7. A build that fails changes nothing", async () => {
     onAi = stopNow;
     let e2 = await liveEnd({ op: "start3", text: CALL, companyName: "Alderbrook Labs" }, JOR);
     await settle();
-    check("stopped while the outline is written: nothing saved, nothing counted", /Nothing was saved/.test(e2.message ?? "") && (await all()).length === before && (await cnt()) === c0, { said: e2.message, more: (await all()).length - before });
+    check("stopped while the outline is written: nothing saved, nothing counted", /before anything was saved/.test(e2.message ?? "") && (await all()).length === before && (await cnt()) === c0, { said: e2.message, more: (await all()).length - before });
     const mid = (await all()).length;
     stopAtSave();
     e2 = await liveEnd({ op: "start3", text: CALL, companyName: "Alderbrook Labs", manual: true }, JOR);
     await settle();
     TI.mutate = realMutate;
-    check("  stopped as it is about to be saved: the same", /Nothing was saved/.test(e2.message ?? "") && (await all()).length === mid, (await all()).length - mid);
+    check("  stopped as it is about to be saved: the same", /before anything was saved/.test(e2.message ?? "") && (await all()).length === mid, (await all()).length - mid);
     const b0 = await P3.start3(JOR, { text: CALL, companyName: "Alderbrook Labs" }, O);
     const snap = JSON.stringify(await stored(b0.proposal.id));
     onAi = stopNow;

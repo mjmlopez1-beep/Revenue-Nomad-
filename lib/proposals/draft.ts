@@ -276,7 +276,7 @@ async function draftNow(
       msg = await stream.finalMessage();
     } else msg = await client.messages.create(params as Anthropic.MessageCreateParamsNonStreaming);
   } catch (e) {
-    if (progress?.signal.aborted) throw new ProposalProblem("Stopped. Nothing was saved.", 499);
+    if (progress?.signal.aborted) throw new ProposalProblem("Stopped before anything was saved.", 499);
     // The stream dropped part way: what was written whole is kept, as a draft to finish.
     const whole = progress ? sectionsSoFar(soFar, "block_id").filter((x) => x.done && x.body.trim()) : [];
     if (whole.length) {

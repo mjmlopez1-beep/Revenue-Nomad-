@@ -147,7 +147,7 @@ export function cancelJob(memberId: string, id: string): boolean {
   if (!j || j.status !== "running" || j.saved) return false;
   j.status = "cancelled";
   j.abort.abort();
-  push(j, { t: "error", message: "Stopped. Nothing was saved.", status: 499 });
+  push(j, { t: "error", message: "Stopped before anything was saved.", status: 499 });
   j.endedAt = Date.now();
   return true;
 }

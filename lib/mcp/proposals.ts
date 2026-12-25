@@ -460,7 +460,7 @@ async function thereAlready(ctx: Ctx, p: ProposalRec, a: FromCallArgs): Promise<
   const tell = left.not_applied ? " Tell the member what was not applied." : "";
   // Withdrawn before: opening it made it a draft again, under a new version.
   const back = p.status === "draft" && p.history.some((x) => x.status === "void");
-  const is = back ? "This call's draft was withdrawn before. It is a draft again, with the same words, and its old link stays closed." : "This call already had a draft, so this is that one, unchanged.";
+  const is = back ? "This call's withdrawn proposal is a draft again, with the same words, and its old link stays closed." : "This call already had a draft, so this is that one, unchanged.";
   if (p.p3) return { saved: true, already_there: true, ...pageOut(ctx, p), ...left, transcript_kept: false, next: `${is}${tell} Open it in Merlin to finish it.` };
   const out = await proposalOut(ctx, p);
   return {

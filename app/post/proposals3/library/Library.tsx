@@ -104,7 +104,7 @@ export function Panel({ v, tab, setTab, filter, setFilter, saved, block, locked,
           {filter === "all" || filter === "saved" ? (
             <section>
               <h3>Saved</h3>
-              {mine.length ? <div className="pl-grid">{mine.map((b) => <TileCard key={b.id} tile={{ t: "saved", id: b.id }} name={b.name} sub={b.title} art={b.layout === "timeline" ? "timeline" : b.layout === "features" ? "grid" : b.layout === "bio" ? "bio" : "text"} onInsert={onInsert} onDrop={() => onDropSaved(b.id)} locked={locked} />)}</div> : <p className="pl-none">{saved.length ? "Nothing matches." : "Blocks you save show here. Use the star on a block's toolbar."}</p>}
+              {mine.length ? <div className="pl-grid">{mine.map((b) => <TileCard key={b.id} tile={{ t: "saved", id: b.id }} name={b.name} sub={b.title} art={b.layout === "timeline" ? "timeline" : b.layout === "features" ? "grid" : b.layout === "bio" ? "bio" : "text"} onInsert={onInsert} onDrop={() => onDropSaved(b.id)} locked={locked} />)}</div> : <p className="pl-none">{saved.length ? "Nothing matches." : "Blocks you save with the star on their toolbar show here."}</p>}
             </section>
           ) : null}
         </div>
@@ -124,7 +124,7 @@ export function Panel({ v, tab, setTab, filter, setFilter, saved, block, locked,
                 </>
               )
             ) : (
-              <p className="pl-none">{locked ? "The page is fixed while it is live or accepted." : "Click a block on the page, then tell Merlin what to change in it. The fees, the success stories and Accept are built from your fee rows and cases, word for word."}</p>
+              <p className="pl-none">{locked ? "The page is fixed while it is live or accepted." : "Click a block on the page, then tell Merlin what to change in it."}</p>
             )}
           </section>
           <section>
@@ -138,7 +138,7 @@ export function Panel({ v, tab, setTab, filter, setFilter, saved, block, locked,
                     {!locked && block && !["investment", "proof", "accept", "cover"].includes(block.kind) ? <button type="button" className="pb-link" onClick={() => patch({ useQuote: { block: block.id, quote: i } }, "Quote added.")}>Use as a quote in {block.title}</button> : null}
                   </div>
                 ))}
-                <p className="pl-note">Only you see these. The transcript stays private to you.</p>
+                <p className="pl-note">Only you see these lines.</p>
               </div>
             ) : (
               <p className="pl-none">No lines were kept from the call.</p>

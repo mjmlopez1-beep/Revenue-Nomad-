@@ -248,7 +248,7 @@ export function CountersignDue() {
       {due.map((d) => (
         <div key={d.id} className="ms-due-row">
           <span>
-            <strong>{d.signer.split(" ")[0]} signed. Countersign to finish.</strong> {d.title}, signed {dayOf(d.signedAt)}.
+            <strong>Countersign to finish what {d.signer.split(" ")[0]} signed</strong> {d.title}, signed {dayOf(d.signedAt)}.
           </span>
           <a className="btn btn-sm" href={`/?p=proposals&pr=${encodeURIComponent(d.id)}&countersign=1`}>
             Countersign

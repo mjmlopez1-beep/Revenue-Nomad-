@@ -84,7 +84,7 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
       {/* The heading every page has (ui3/frames.tsx PageHead): the name, one line, and the page's action at the right (UX-6). */}
       <PageHead
         title="Proposals"
-        line="Give Merlin the call. It writes a short outline, you correct it, and it builds the page. Nothing is sent to anyone."
+        line="Give Merlin the call, correct its short outline, and it builds the page."
         actions={
             <div className="pl3-create">
               <button type="button" className="m-btn m-btn-primary" aria-expanded={create} onClick={() => setCreate(!create)}>Create new <span aria-hidden>▾</span></button>
@@ -151,7 +151,7 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
         <div className="ps-modal" role="dialog" aria-modal="true" aria-labelledby="pl3-start-h">
           <div className="ps-sheet left">
             <h2 id="pl3-start-h">{start.template ? "From a saved template" : "Blank page"}</h2>
-            <p>{start.template ? "The template gives the page its blocks and looks. The words, fees and dates are yours to add." : "A cover, a summary, the fees and Accept. Merlin writes nothing here."}</p>
+            <p>{start.template ? "The template gives the blocks and looks, and you add the words, fees and dates." : "You get a cover, a summary, the fees and Accept, all for you to write."}</p>
             {start.template ? (
               <div className="pl3-tpls" role="radiogroup" aria-label="Template">
                 {lib.templates.map((t) => <label key={t.id}><input type="radio" name="pl3-tpl" checked={start.template === t.id} onChange={() => setStart({ template: t.id })} /><span><b>{t.name}</b><em>{t.blocks.length} blocks · saved {day(t.at)}</em></span></label>)}
