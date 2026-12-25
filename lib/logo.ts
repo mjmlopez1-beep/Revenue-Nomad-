@@ -56,6 +56,7 @@ import { fetchHomepage, fetchImageAt, fetchJsonAt, fetchRobotsTxt, registrable, 
 import { decodeEntities } from "./about/extract";
 import { clientIp, limited } from "./rateLimit";
 import { DATA_DIR, logoDomain } from "./table";
+import { heavyPage } from "./about/heavy";
 import { parseOwn } from "./ownKeys";
 
 /** The landing page's logo ids start with this (lib/preview.ts PREVIEW_LOGO_PREFIX, kept here so the route needn't load the preview to tell). */
@@ -306,9 +307,16 @@ export function ldLogos(html: string, pageUrl: string): IconCandidate[] {
     }
     for (const k of ["@graph", "publisher", "brand", "parentOrganization", "author", "mainEntity", "isPartOf", "about"]) if (k in o) walk(o[k], depth + 1);
   };
-  for (const m of page.matchAll(/<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi)) {
+  const end = /<\/script>/gi;
+  const tags = /<script\b[^>]*>/gi;
+  for (let m = tags.exec(page); m; m = tags.exec(page)) {
+    if (!/type\s*=\s*["']?application\/ld\+json/i.test(m[0])) continue;
+    const from = (end.lastIndex = tags.lastIndex);
+    const close = end.exec(page);
+    if (!close) break;
+    tags.lastIndex = end.lastIndex;
     try {
-      walk(parseOwn(m[1].trim()), 0);
+      walk(parseOwn(page.slice(from, close.index).trim()), 0);
     } catch {
       /* a broken block is no logo */
     }
@@ -421,6 +429,28 @@ const SVG_NEVER = [
   /@import/i,
   /expression\s*\(/i,
 ];
+/** The most "url(" in an icon: a drawing with more is no icon. */
+const SVG_URLS = 2_000;
+/** The words of an SVG that are never drawn, taken out in one pass: from each <title>, <desc> or <metadata> to its own closing tag. */
+function withoutWords(text: string): string {
+  const open = /<(title|desc|metadata)\b/gi;
+  const endless = new Set<string>();
+  let out = "";
+  let at = 0;
+  for (let m = open.exec(text); m; m = open.exec(text)) {
+    const name = m[1].toLowerCase();
+    if (endless.has(name)) continue;
+    const close = new RegExp(`</${name}\\s*>`, "gi");
+    close.lastIndex = open.lastIndex;
+    if (!close.exec(text)) {
+      endless.add(name);
+      continue;
+    }
+    out += text.slice(at, m.index);
+    at = open.lastIndex = close.lastIndex;
+  }
+  return out + text.slice(at);
+}
 /** A data address an SVG may carry inside it: a raster image only. */
 const SVG_DATA = /^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=\s]*$/i;
 
@@ -429,21 +459,22 @@ const SVG_DATA = /^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=\s]*$/i;
  * or url() to anything outside itself (only "#id" and a raster data image), or the company's domain in its text, or when
  * it is a wordmark (wider than MAX_ASPECT) or says no size. Comments, <title>, <desc> and <metadata> are taken out (they
  * can name the company or its site), and the root gets a width and height (from its viewBox) so every browser draws it
- * at a known size. Served with a Content-Security-Policy that runs nothing (iconResponse).
+ * at a known size. One over MAX_BYTES, over SVG_URLS or whose tags don't close (heavyPage) is refused before it is read. Served with a Content-Security-Policy that runs nothing (iconResponse).
  */
 export function safeSvg(bytes: Uint8Array, domain?: string): Img | null {
+  if (bytes.length > MAX_BYTES) return null;
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
     return null;
   }
-  if (text.includes("\0")) return null;
+  if (text.includes("\0") || heavyPage(text) || text.split(/url\(/i).length - 1 > SVG_URLS) return null;
   text = text
     .replace(/^﻿/, "")
     .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<(title|desc|metadata)\b[^>]*\/>/gi, "")
-    .replace(/<(title|desc|metadata)\b[\s\S]*?<\/\1\s*>/gi, "");
+    .replace(/<(title|desc|metadata)\b[^>]*\/>/gi, "");
+  text = withoutWords(text);
   // An SVG file, nothing round it: an XML declaration and a DOCTYPE at most before its <svg>.
   if (!/^\s*(<\?xml[^>]*\?>\s*)?(<!DOCTYPE[^>[]*>\s*)?<svg[\s>]/i.test(text)) return null;
   if (SVG_NEVER.some((r) => r.test(text))) return null;
@@ -453,8 +484,7 @@ export function safeSvg(bytes: Uint8Array, domain?: string): Img | null {
     const v = (m[1] ?? m[2] ?? "").trim();
     if (!v.startsWith("#") && !SVG_DATA.test(v)) return null;
   }
-  for (const m of text.matchAll(/url\(\s*(['"]?)([^)'"]*)\1\s*\)/gi)) if (!m[2].trim().startsWith("#")) return null;
-  if (/url\(\s*['"]?\s*[^#\s)'"]/i.test(text)) return null;
+  if (/url\((?!\s*(?:['"]\s*)?#)/i.test(text)) return null;
   const root = /<svg\b[^>]*>/i.exec(text);
   if (!root || /<svg\b/i.exec(text)?.index !== root.index) return null;
   const tag = root[0];
