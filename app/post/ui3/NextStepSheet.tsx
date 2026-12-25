@@ -25,7 +25,7 @@ import { relOfWarmth } from "./model";
 import { catchUpRoute } from "@/lib/paths/ties";
 import { seatOfName } from "./coIntel";
 import { CompanyNoteSheet, holderDraft, useSeatKnown } from "./CompanyPeople";
-import { DraftSheet, PersonDraftSheet, personNote, useResolved } from "./PersonCard";
+import { DraftSheet, PersonDraftSheet, noteAhead, personNote, useResolved } from "./PersonCard";
 import { askedOf, dealOf } from "./dealState";
 import { useRecord } from "./recordStore";
 import { markRoute } from "./askRoute";
@@ -35,6 +35,8 @@ import { isName, meetAnyone, meetWords } from "@/lib/firstReplyWords";
 
 const FollowUpSheet = onDemand((loading) => dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false, loading }));
 const AskSheet = onDemand((loading) => dynamic(() => import("./Warm").then((m) => m.AskSheet), { ssr: false, loading }));
+/** The code of every note this sheet can open, before anyone taps: a note then opens whatever the connection does by then. */
+export const notesAhead = (): Promise<unknown> => (typeof window !== "undefined" ? Promise.allSettled([import("../FollowUpSheet"), import("./Warm"), noteAhead()]) : Promise.resolve());
 
 export function NextStepSheet({ id, rec: given, onClose: close, route, way, to, onNone }: { id: string; rec: CompanyRecord | null; onClose: () => void; /** The way in to write from, in place of the record's own (Home's plan, past a fractional in their seat there). */ way?: DayWay; /** After an introduction: who decides there, as the page that opened it named them (Home's plan). */ to?: string; /** A way in other than the record's own (a person's row on the company page). */ route?: string | null; /** Nobody to write to from here: the company page opens the note to whoever decides. Else the company's page opens. */ onNone?: () => void }) {
   const c = useApp();

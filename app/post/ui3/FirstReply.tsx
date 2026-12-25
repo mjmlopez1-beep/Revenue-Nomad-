@@ -29,7 +29,7 @@ import { markWay } from "./askRoute";
 import { setDealFocus } from "./dealFocus";
 import { dayNow, holdPlan, loadDay, tapDay } from "./homeDayStore";
 import { readAnew } from "./recordStore";
-import { NextStepSheet } from "./NextStep";
+import { NextStepSheet, stepAhead } from "./NextStep";
 import { PlanNoteCtx, type UsedNote } from "./planNote";
 import { PlanSaid, planToast } from "./planSaid";
 import { DayLogo } from "./HomeLoop";
@@ -47,8 +47,7 @@ const tell = (s: "shown" | "note") => {
 };
 /** Read when the plan is drawn, so a note opens at the tap whatever the connection does by then (onDemand.tsx says it when one can't be had). */
 const readNotes = () => {
-  // In the browser alone: a sheet's code stays out of the server's files.
-  if (typeof window !== "undefined") for (const f of [() => import("./NextStepSheet"), () => import("../FollowUpSheet"), () => import("./Warm"), () => import("../MoveNote"), () => import("./CompanyPeople")]) void f().catch(() => {});
+  if (typeof window !== "undefined") void Promise.allSettled([stepAhead(), import("../FollowUpSheet")]);
 };
 /** Between two reads of the day after an answer, when the first one failed. */
 const AGAIN_MS = 1500;
