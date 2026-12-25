@@ -25,6 +25,8 @@ export interface World {
   base: string;
   /** What the server has written, as it is on the disk. */
   kept: () => string;
+  /** What the server logged. */
+  log: () => string;
 }
 /** A server on a world of its own. `env` on top of the rebuilt Proposals. */
 export async function served(port: number, more: Record<string, string>, fn: (w: World) => Promise<void>): Promise<void> {
@@ -33,10 +35,12 @@ export async function served(port: number, more: Record<string, string>, fn: (w:
   W.writeWorld(dir);
   const env: Record<string, string | undefined> = { ...process.env, ...W.worldEnv(dir, base), RN_JOBS: "0", RN_PROPOSALS: "1", RN_PROPOSALS3: "1" };
   for (const k of [...W.WORLD_UNSET, "RN_P3_TEMPLATES", "RN_P3_SECOND", "DATABASE_URL"]) delete env[k];
-  const srv = spawn("node", ["node_modules/next/dist/bin/next", "start", "-p", String(port)], { cwd: ROOT, env: { ...env, ...more } as NodeJS.ProcessEnv, stdio: "ignore" });
+  const srv = spawn("node", ["node_modules/next/dist/bin/next", "start", "-p", String(port)], { cwd: ROOT, env: { ...env, ...more } as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"] });
+  let log = "";
+  for (const s of [srv.stdout, srv.stderr]) s.on("data", (x) => (log += x));
   try {
     for (let i = 0; i < 160 && !(await fetch(`${base}/api/health`).then((r) => r.ok, () => false)); i++) await nap(500);
-    await fn({ base, kept: () => readFileSync(path.join(dir, "intel.json"), "utf8") });
+    await fn({ base, kept: () => readFileSync(path.join(dir, "intel.json"), "utf8"), log: () => log });
   } catch (e) {
     check(`it stopped: ${String((e as Error)?.message ?? e).slice(0, 400)}`, false);
   } finally {
@@ -65,6 +69,14 @@ export async function opened(base: string, w: number, at = "/?p=proposals") {
       await view("start");
     },
     file: (text: string, name = "larkfield.md") => p.locator("[data-tpl-file]").setInputFiles({ name, mimeType: "text/markdown", buffer: Buffer.from(text) }),
+    /** The same words as a PDF, printed by the browser. */
+    async pdf(text: string) {
+      const q = await browser.newPage();
+      await q.setContent(text.split("\n").map((l) => (l.startsWith("#") ? `<h2>${l.replace(/^#+ /, "")}</h2>` : `<p>${l}</p>`)).join(""));
+      const buffer = await q.pdf({ format: "Letter" });
+      await q.close();
+      await p.locator("[data-tpl-file]").setInputFiles({ name: "larkfield.pdf", mimeType: "application/pdf", buffer });
+    },
     api: (body: object) => p.evaluate((b: object) => fetch("/api/proposals3", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.json()), body),
     async shot(n: string) {
       await nap(250);

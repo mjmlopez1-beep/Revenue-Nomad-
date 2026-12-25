@@ -1,7 +1,7 @@
 /**
  * The template screens in a browser (RN_P3_TEMPLATES, app/post/proposals3/template/Templates.tsx), on their own servers and a
  * made-up seed, phone and desk:
- *  - a proposal that won, uploaded, checked and saved without a key pressed; the old client is on no screen's own words and in nothing saved;
+ *  - a proposal that won, uploaded as a PDF, checked and saved without a key pressed; the old client is on no screen's own words and in nothing saved;
  *  - "Which one is your price?" and "Who was this for?", each answered with a tap;
  *  - a section left out, and a line put back;
  *  - Merlin's own kinds; a file that can't be read; no connection, with every tap still there;
@@ -13,7 +13,7 @@
 import { check, done, nap, opened, served, won } from "./p3PageWorld.mts";
 
 const PORT = Number(process.env.P3_PAGE_PORT ?? 4744);
-await served(PORT, { RN_P3_TEMPLATES: "1" }, async ({ base, kept }) => {
+await served(PORT, { RN_P3_TEMPLATES: "1" }, async ({ base, kept, log }) => {
   for (const w of [390, 1280]) {
     console.log(`\n${w} wide`);
     const x = await opened(base, w);
@@ -51,7 +51,7 @@ await served(PORT, { RN_P3_TEMPLATES: "1" }, async ({ base, kept }) => {
     await p.locator(".tpl button", { hasText: "Back" }).first().click();
     await view("start");
 
-    await x.file(won());
+    await x.pdf(won());
     await view("check");
     await shot("check");
     const own = await p.locator(".tpl-rows").innerText();
@@ -107,6 +107,7 @@ await served(PORT, { RN_P3_TEMPLATES: "1" }, async ({ base, kept }) => {
     check("  one of them is saved with two taps", /sprint is ready/.test(await p.innerText("h1")), await p.innerText("h1"));
     await p.context().close();
   }
+  check("the PDF was read in a thread of its own, in a real build", !/its thread did not start/.test(log()), log().slice(-400));
   await nap(1_500);
   check("on the disk: no old client of theirs", kept().includes("ten week view of cash") && !/Larkfield Energy|Marcus Bell/.test(kept()));
 });

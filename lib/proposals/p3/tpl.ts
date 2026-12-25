@@ -165,6 +165,25 @@ function edited(p: Pick<PendingPart, "body" | "rates" | "lines">, price: PriceRe
     .join("\n");
 }
 
+/** One line of a part on the check screen: `at` and `s` are how a tap names it (see `edited`). */
+export interface ShownLine {
+  at: number;
+  s?: number;
+  text: string;
+  head?: true;
+}
+/** A part's words as lines to tap. A long paragraph is shown by its sentences, so one bad sentence doesn't cost the rest. */
+export function linesOf(body: string, rates: PendingPart["rates"]): ShownLine[] {
+  return withRates(body, rates).split("\n").flatMap((raw, at): ShownLine[] => {
+    const mark = markOf(raw);
+    const text = raw.slice(mark.length).trim();
+    if (!text) return [];
+    if (mark === "## ") return [{ at, text, head: true }];
+    const said = mark || raw.includes(" | ") ? [] : sentences(text);
+    return said.length > 2 ? said.map((t, s) => ({ at, s, text: t })) : [{ at, text }];
+  });
+}
+
 /** What the member tapped on the check screen. Rows by their number, never by their words. */
 export interface TplChanges {
   /** What it sells, when Merlin read it wrong. */
@@ -192,14 +211,13 @@ export function changed(parts: PendingPart[], c: TplChanges, refuse: (name: stri
     if (c.off?.includes(i)) return [];
     const p = structuredClone(p0);
     const backs = [...new Map((c.back ?? []).filter((b) => b.p === i && p.lines?.[b.l] && (!b.names.length || b.names.length === p.lines[b.l].n) && !b.names.some((x) => refuse(x) || drop.some((d) => same(d, x)))).map((b) => [b.l, b])).values()];
+    // Every line of a part may have come out for one name. Said to be theirs, it is their part again. So is one they ask to keep.
+    if (p.from === "new" && p.kind !== "investment" && (backs.length || (c.from?.[i] === "yours" && p.spare))) Object.assign(p, { from: "yours", body: p.spare ?? "", rates: undefined });
     const cuts = p.from === "yours" || p.kind === "investment" ? (c.cut ?? []).filter((x) => x.p === i) : [];
-    // Every line of a part may have come out for one name. Said to be theirs, it is their part again.
-    if (backs.length && p.from === "new" && p.kind !== "investment") Object.assign(p, { from: "yours", body: p.spare ?? "", rates: undefined });
     p.body = edited(p, price, cuts, backs);
     delete p.rates;
     const want = c.from?.[i];
     if (want === "new" && p.from === "yours") (p.from = "new"), (p.body = "");
-    if (want === "yours" && p.from === "new" && p.spare) (p.from = "yours"), (p.body = p.spare);
     delete p.spare;
     delete p.lines;
     for (const d of drop) {

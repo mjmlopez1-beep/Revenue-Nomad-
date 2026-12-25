@@ -323,6 +323,16 @@ const run = async () => {
   await F.keepTemplate3(VERA, { id: c9.id, changes: { from: { [how]: "new" } } });
   check("a section written new each time keeps none of its words", !(await lib())!.templates[0].blocks.find((b) => b.title === "How we work together")?.body, (await lib())!.templates[0].blocks);
 
+  const LONG = ["# How we work together", "You get a short note every Friday. I am there two days a week. I answer within one working day.", "What you gain. The old way gets quicker.", "## Tools", "- One shared list", "- One shared inbox"];
+  const c10 = await read(["The fee is $4,100 a month.", "Bills are due within 15 days.", "An extra day costs $640."], LONG);
+  const at10 = (title: string) => c10.rows.findIndex((r) => r.title === title);
+  const say = (p: number, t: string) => c10.rows[p].lines!.filter((l) => l.text.includes(t)).map((l) => ({ p, at: l.at, ...(l.s === undefined ? {} : { s: l.s }) }));
+  const h10 = at10("How we work together");
+  check("each line can be tapped, and a long paragraph by its sentences", c10.rows[h10].lines!.length >= 5 && say(h10, "two days")[0]?.s === 1 && say(h10, "The old way")[0]?.s === undefined && c10.rows[at10("Fees")].lines!.map((l) => l.text).join(" ") === "Bills are due within 15 days. An extra day costs $640.", c10.rows.map((r) => r.lines));
+  await F.keepTemplate3(VERA, { id: c10.id, changes: { cut: [...say(h10, "two days"), ...say(h10, "The old way"), ...say(h10, "One shared"), ...say(at10("Fees"), "Bills")] } });
+  const t10 = JSON.stringify((await lib())!.templates[0].blocks);
+  check("what they tapped is out, label and all, and a rule on paying too", !/two days a week|What you gain|One shared|Bills are due/.test(t10) && !/## Tools/.test(t10) && /I answer within one working day/.test(t10) && /An extra day costs/.test(t10), t10);
+
   /* ================= 7. "Who was this for?" ================= */
   console.log("\nwho was this for");
   const open = docx(["# What we heard", "Alderbrook Labs closes its books three weeks late. Pinecrest Labs buys from the same desk.", "# The first 90 days", "- Read a year of bills and list what is late", "- Teach one person to run it without me", "# How we work together", "You get a short note every Friday: what moved, what is stuck, what I need from you.", "# Fees", "The fee is $6,300 a month."]);

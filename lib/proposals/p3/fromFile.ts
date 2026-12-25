@@ -31,7 +31,7 @@ import type { AGREE_READ } from "./secondReads";
 import type { FileRead } from "../reader/second";
 import { P3_OFF, p3Internals } from "./server";
 import { choiceWords, offerWords } from "./priceSay";
-import { TPL_CHARS_MOST, TPL_PACKS_MOST, TPL_PENDING_DAYS, TPL_TEMPLATES_MOST, blocksOf, changed, cleanPacks, cleanPrice, namesOpen, pendingParts, slimLibrary, takenWords, withRates, type TplChanges } from "./tpl";
+import { TPL_CHARS_MOST, TPL_PACKS_MOST, TPL_PENDING_DAYS, TPL_TEMPLATES_MOST, blocksOf, changed, cleanPacks, cleanPrice, namesOpen, pendingParts, slimLibrary, takenWords, withRates, linesOf, type ShownLine, type TplChanges } from "./tpl";
 import { SELLS_NAME, TPL_SELLS, type Client3, type P3Library, type PendingPart, type PendingTemplate, type PriceRead, type SavedTemplate, type TplFrom, type TplPack, type TplSells } from "./types";
 
 const { who, rid, line, pageOf } = p3Internals;
@@ -107,7 +107,9 @@ export interface CheckRow {
   /** Their words as they will be kept, or would be if they keep a part that is written new each time. */
   body: string;
   /** What came out. `l`: this line goes back with one tap. */
-  gone: { text: string; names: string[]; why: string; l?: number; pack?: true }[];
+  gone: { text: string; names: string[]; why: string; l?: number; at?: number; s?: number; pack?: true }[];
+  /** The words that stay, or would, line by line: one tap takes a line out. */
+  lines?: ShownLine[];
   /** Lines that stay, though a word in them may be about the old client. One tap takes each out. */
   doubt?: { at: number; s?: number; text: string; word: string }[];
   /** Written new each time, but their own words can stay instead. */
@@ -234,14 +236,16 @@ function checkOf(p: PendingTemplate, t: TemplateRead | null, bank: boolean, taps
       const gone = (part?.gone ?? []).map((g) => {
         const back = x.lines?.[l]?.text === g.text ? l++ : undefined;
         // A name that may be the old client's never goes back in: the line does, with a blank where the name stood.
-        return { text: g.text, names: namesOpen(g) && !g.names.some((n) => marked(n, p)) ? g.names : [], why: g.why, ...(back !== undefined ? { l: back } : {}), ...(g.pack ? { pack: true as const } : {}) };
+        return { text: g.text, names: namesOpen(g) && !g.names.some((n) => marked(n, p)) ? g.names : [], why: g.why, ...(back !== undefined ? { l: back, at: g.at, ...(g.s !== undefined ? { s: g.s } : {}) } : {}), ...(g.pack ? { pack: true as const } : {}) };
       });
       const words = withRates(x.body, x.rates);
       const lines = words.split("\n").map((q) => q.replace(/^(?:## |- )/, ""));
       const doubt = x.from === "yours" && x.body ? (part?.doubt ?? []).map((d) => ({ ...d, text: (d.s === undefined ? lines[d.at] : sentences(lines[d.at] ?? "")[d.s]) ?? d.text })) : [];
       // A first page is called what it is: its own title is the old file's name.
+      const tap = x.body ? linesOf(x.body, x.rates) : linesOf(x.spare ?? "", undefined);
       return {
         ...(doubt.length ? { doubt } : {}),
+        ...(tap.length ? { lines: tap } : {}),
         title: x.kind === "cover" ? "Opening" : x.title, from: x.from, body: words || x.spare || "", ...(x.kind === "investment" ? { price: true as const } : {}), gone, ...(x.spare && x.from === "new" ? { spare: true as const } : {}), ...((x as { long?: true }).long || part?.long ? { long: true as const } : {}) };
     }),
     taken: t ? takenWords(t.taken) : "",
