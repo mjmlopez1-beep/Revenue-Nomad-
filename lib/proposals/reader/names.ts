@@ -45,14 +45,31 @@ export const canName = (text: string): boolean => {
 };
 /** Words with a capital in any contract, or for any seat: whoever lists one of them as a name is wrong. */
 const NEVER = /^(?:clients?|customers?|company|consultants?|contractors?|providers?|vendors?|suppliers?|advis[eo]rs?|agency|firm|freelancer|operators?|part(?:y|ies)|agreements?|contracts?|proposals?|services?|deliverables?|work|products?|confidential|information|intellectual|property|fees?|payments?|invoices?|prices?|pricing|investment|terms?|termination|effective|dates?|days?|statements?|scope|sections?|exhibits?|schedules?|appendix|projects?|board|teams?|staff|people|management|managers?|leaders?|leadership|owners?|partners?|employees?|directors?|officers?|state|law|notices?|signatures?|plans?|phases?|steps?|weeks?|months?|quarters?|years?|goals?|results?|summary|overview|introduction|next|new|total|names?|titles?)$/i;
+const ROLE_NOUN = /^(?:v?C[A-Z]{1,3}O|(?:ceo|coo|cfo|cto|cmo|cro|cio|cpo|ciso|chro)|[se]?vp|(?:co-?)?founder|owner|president|chair(?:man|woman|person)?|treasurer|controller|bookkeeper|accountant|director|manager|head|lead|leader|leadership|supervisor|administrator|admin|officer|executive|exec|coordinator|assistant|recruiter|board|team|staff|SDR|BDR|AE|CSM|TAM|PM|PMO|VA)s?$/;
+const ROLE_OF = /^(?:revops|rev|ops|gtm|go-to-market|cx|ux|ui|qa|bi|seo|ppc|pr|sdr|bdr|ae|csm|l&d|dev|devops|bizops|finops|salesops|enablement|partnerships|analytics|communications|comms|chief|vice|managing|general|regional|senior|junior|deputy|interim|fractional|full-?time|part-?time|sales|marketing|finance|financial|accounting|people|hr|it|product|project|program|technology|technical|revenue|operations|operating|operational|office|account|customer|success|support|service|engineering|design|content|growth|data|brand|legal|security|commercial|department|team|board|business|hiring|human|resources|of|and|or|the|a|an|your|their|our|all|each|every)$/i;
+/** The short words jobs are named with. */
+const JOB_SHORT = /^(?:FP&A|P&L|R&D|M&A|L&D|RevOps|GTM|CX|UX|PR|SEO|(?:SDR|BDR|AE|CSM)s?)$/;
+/**
+ * "The owner", "your head of sales", "Department Heads": what someone does there. Every client has one, so it names nobody.
+ * `any`: whatever everyday word stands before it, as in "Plant Controller". That is no name either, and may still tell of their trade.
+ */
+export const isRole = (text: string, any = false): boolean => {
+  const T = text.replace(/['’‘ʼ]s\b/g, "").replace(/\b(?:FP&A|P&L|R&D|M&A)(?![\p{L}\d])/gu, "finance").split(/[\s,/&]+/).filter(Boolean);
+  const noun = (t: string) => ROLE_NOUN.test(t) || (/^\p{Lu}?\p{Ll}+$|^VPs?$/u.test(t) && ROLE_NOUN.test(t.toLowerCase()));
+  return T.length > 0 && T.length <= 9 && T.every((t) => noun(t) || ROLE_OF.test(t) || (any && isWord(t) && !/^acting$/i.test(t) && !isFirstName(t))) && (any ? noun(T.at(-1)!) : T.some(noun));
+};
 /**
  * A name someone wrote down who read the whole file. It may be made of everyday words only ("Summit" is a company, "Morning Board" is
  * what they work in), so long as it has its capitals and is no role, no paper and no word any contract has.
  */
-export const canList = (text: string): boolean => {
+const inCaps = (t: string) => /^\p{Lu}[\p{Lu}\d]+$/u.test(t);
+export const canList = (text: string, lines: readonly string[] = []): boolean => {
   if (canName(text)) return true;
   const T = toks(text);
-  if (!T.length || T.length > 6 || text.length > 60 || !T.every((x) => x.cap || LITTLE.test(x.t)) || !T.some((x) => x.cap && isWord(x.t))) return false;
+  // "Owner dashboard": only its first word is written large. In the middle of a sentence that capital makes it a name.
+  // A short form in capitals ("QA dashboard") has them wherever it stands.
+  const inside = !!T[0]?.cap && ((T.length > 1 && inCaps(T[0].t)) || lines.some((l) => [...l.matchAll(new RegExp(`(?<=[\\p{Ll}\\d,] )${esc(text)}(?![\\p{L}\\d])`, "gu"))].length > 0));
+  if (!T.length || T.length > 6 || text.length > 60 || !T.every((x) => x.cap || LITTLE.test(x.t) || inside) || !T.some((x) => x.cap && (isWord(x.t) || (T.length > 1 && inCaps(x.t))))) return false;
   if (T.every((x) => NEVER.test(bare(x.t)) || LITTLE.test(x.t) || LEGAL.test(x.t) || SERVED.test(x.t) || isShort(x.t) || isState(x.t) || isDay(x.t) || ROLE_WORD.test(x.t) || SHORT_ONLY.test(x.t))) return false;
   return !TITLE.test(T.at(-1)!.t) && /\p{L}{3}/u.test(text.replace(new RegExp(ROLES, "giu"), " ").replace(new RegExp(PAPER, "gi"), " "));
 };
@@ -996,7 +1013,8 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
       if (where.titled || taken(span) || run.every(says0) || run.some((x) => isTool(x.t) || isWide(x.t) || isDay(x.t) || mineWords.has(low(x.t)))) continue;
       out.push({ ...span, text: line.slice(span.from, span.to) });
     }
-    return out.sort((a, b) => a.from - b.from);
+    // "Fractional RevOps Lead": what someone does is nobody's name.
+    return out.filter((h) => !isRole(h.text) && !JOB_SHORT.test(h.text)).sort((a, b) => a.from - b.from);
   };
 
   const phoneMine = (p: string) => rows.some((r) => r.text.includes(p) && (mails.some((m) => ownSites.has(m.split("@")[1]) && r.text.toLowerCase().includes(m)) || own.people.some((o) => timesIn(r.text, o))));

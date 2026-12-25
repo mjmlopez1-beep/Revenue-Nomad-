@@ -157,10 +157,11 @@ export function partNamed(title: string): Part | null {
 /** Lines to sign on: a rule to write over, or "Name:", "Date:" at the start of a line or a cell. */
 const SIGNS = /(?:^|\| ?)(?:## )?(?:signature|signed|by|name|title|date|print(?:ed)? name|accepted by|agreed(?: and accepted)?(?: by| for)?)\s*:?\s*(?=_{2,}|\||$)|(?:^|\| ?)(?:signature|by|name|title|date)\s*:\s*(?=\S)|_{8,}|\bin witness whereof\b/gim;
 const LEGAL = /\b(shall|hereby|herein|thereof|hereunder|pursuant|indemnif\w+|governing law|notwithstanding|severab\w+|whereas|covenants?|liab(?:le|ility)|warrant(?:s|y|ies)|assigns?|terminat\w+|breach|arbitration|jurisdiction|confidential information)\b/gi;
-export const MONEY = /(?:US)?[$€£]\s?\d+(?:,\d{2,3})*(?:\.\d+)?\s?(?:k|m|mm|million|billion)?\b/gi;
+/** With the letters and the code that say which money it is: "C$8,400", "CAD 8,400", "$8,400 AUD". */
+export const MONEY = /(?:(?:\b(?:US|CA|AU|NZ|HK|SG|C|A|S|R)|\b(?:USD|CAD|AUD|NZD|HKD|SGD)\s?)?[$€£]|\b(?:CAD|AUD|NZD)\s?(?=\d))\s?\d+(?:,\d{2,3})*(?:\.\d+)?\s?(?:k|m|mm|million|billion)?\b(?:\s?(?:(?:CAD|AUD|NZD|HKD|SGD|USD)\b|\((?:CAD|AUD|NZD|HKD|SGD|USD)\)))?/gi;
 const COUNT_WORD = "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million)";
 /** An amount in words: "nine thousand dollars". */
-export const IN_WORDS = `\\b${COUNT_WORD}[\\s-]+(?:(?:${COUNT_WORD}|and)[\\s-]+){0,8}(?:dollars|euros|pounds)\\b`;
+export const IN_WORDS = `\\b${COUNT_WORD}[\\s-]+(?:(?:${COUNT_WORD}|and)[\\s-]+){0,8}(?:(?:US|Canadian|Australian|New Zealand)\\s)?(?:dollars|euros|pounds)\\b`;
 /** An amount as a contract says it, in words and then in figures: "four thousand dollars ($4,000.00)". Both are one amount. */
 export const CASH = new RegExp(`${IN_WORDS}\\s*\\(\\s*(?:${MONEY.source})\\s*\\)|${MONEY.source}`, "gi");
 const SAID_NUMBER = "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)";
