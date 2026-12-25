@@ -7,6 +7,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildWorld } from "./networkWorld.mts";
+import { oneDay } from "./oneDay.mjs";
+
+await oneDay(1); // "Today" for both of the people compared
 
 const dir = mkdtempSync(path.join(tmpdir(), "rn-connectreq-"));
 Object.assign(process.env, {
