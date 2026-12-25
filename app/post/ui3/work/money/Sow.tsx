@@ -15,7 +15,7 @@ import { CLIENT, DRAFT, many } from "@/lib/moneyWords";
 import type { CompanyValue } from "../../../../ui/CompanyField";
 import { HowThis } from "../../../HowThis";
 import { useMo } from "./nav";
-import { B, Back, Card, ClientField, DayCell, Dollars, Fact, Instead, Lab, Logo, Num, isDay, replacesOf, useTop } from "./parts";
+import { B, Back, Card, ClientField, DayCell, Dollars, Fact, Instead, Lab, Logo, Num, isDay, placeAt, replacesOf, useTop } from "./parts";
 import { SOW_FILES, addFiles, again, answerAgree, countKept, dropFile, startCount, useSow, type SowFile } from "./sowStore";
 import { onList } from "./store";
 import { TermForm } from "./TermForm";
@@ -451,7 +451,7 @@ function One({ d, wide, top, cant, list, over, answers, setAnswers, web, setWeb,
         foot={
           <div className="mo-links row center">
             {!renaming && (
-              <button type="button" className="mo-link" onClick={() => (setRenaming(true), window.scrollTo({ top: 0 }))}>
+              <button type="button" className="mo-link" onClick={() => (setRenaming(true), placeAt())}>
                 Change the company
               </button>
             )}

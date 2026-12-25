@@ -16,7 +16,7 @@ import { ASK, FORM, PICK } from "@/lib/moneyWords";
 import { Beside } from "./Beside";
 import { usd } from "./chart";
 import { useMo } from "./nav";
-import { Back, B, Card, Choices, DayBox, DayChoice, Dollars, Lab, ListBox, MonthBox, Num, Pair, asDollars, dayShort, dollars, isDay, monthWords, useTop } from "./parts";
+import { Back, B, Card, Choices, DayBox, DayChoice, Dollars, Lab, ListBox, MonthBox, Num, Pair, asDollars, dayShort, dollars, isDay, monthWords, placeAt, useTop } from "./parts";
 import { refusal, whatIf } from "./store";
 
 interface Draft {
@@ -218,7 +218,7 @@ export function TermForm({
   useEffect(() => {
     if (!at) return;
     const part = box.current?.querySelector(`[data-part="${at}"]`);
-    if (at === "amount" || !part) window.scrollTo({ top: 0 });
+    if (at === "amount" || !part) placeAt();
     else part.scrollIntoView({ block: "center" });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [moreEvery, setMoreEvery] = useState(d.every !== 1);

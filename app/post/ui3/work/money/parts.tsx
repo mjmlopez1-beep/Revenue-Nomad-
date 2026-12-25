@@ -426,6 +426,16 @@ export function Low({ title, onClose, children }: { title: string; onClose: () =
   );
 }
 
+/** Where the page stands: on a computer its main column scrolls, on a phone the window does. */
+export type Place = readonly [column: number, window: number];
+const column = () => document.querySelector(".mo")?.closest("main") ?? null;
+export const placeNow = (): Place => [column()?.scrollTop ?? 0, window.scrollY];
+export function placeAt([y, win]: Place = [0, 0]) {
+  const main = column();
+  if (main) main.scrollTop = y;
+  window.scrollTo({ top: win });
+}
+
 /** Focus goes to a screen's headline when it opens, so a keyboard and a screen reader start at its top. The page starts at the top too. */
 export function useTop(key: string) {
   const ref = useRef<HTMLHeadingElement>(null);
@@ -435,7 +445,7 @@ export function useTop(key: string) {
       first.current = false;
       return;
     }
-    window.scrollTo({ top: 0 });
+    placeAt();
     ref.current?.focus({ preventScroll: true });
   }, [key]);
   return ref;

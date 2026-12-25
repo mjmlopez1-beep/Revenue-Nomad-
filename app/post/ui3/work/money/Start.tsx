@@ -17,7 +17,7 @@ import { useAppMaybe } from "../../../shell/pages";
 import { Who } from "./Client";
 import { Found } from "./Home";
 import { useMo } from "./nav";
-import { B, Back, Card, ClientField, Instead, Lab, Logo, replacesOf, useThere } from "./parts";
+import { B, Back, Card, ClientField, Instead, Lab, Logo, placeAt, replacesOf, useThere } from "./parts";
 import { SOW_FILES, addFiles, useSow } from "./sowStore";
 import { loadMoney, onList } from "./store";
 import { TermForm } from "./TermForm";
@@ -242,7 +242,7 @@ export function Terms({ id, term }: { id: string; term: string | null }) {
         was ? (
           <div className="mo-links row center">
             {!renaming && (
-              <button type="button" className="mo-link" onClick={() => (setRenaming(true), window.scrollTo({ top: 0 }))}>
+              <button type="button" className="mo-link" onClick={() => (setRenaming(true), placeAt())}>
                 Change the company
               </button>
             )}

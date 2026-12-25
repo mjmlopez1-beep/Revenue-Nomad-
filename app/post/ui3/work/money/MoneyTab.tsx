@@ -18,7 +18,7 @@ import type { MoneyTabProps } from "../pipeline/new/moneySlot";
 import { ClientPage, LaterSheet, MonthSheet } from "./Client";
 import { Home, Moves, Outs } from "./Home";
 import { MoProvider, useMo, type Mo, type Route } from "./nav";
-import { B, Card, useWide } from "./parts";
+import { B, Card, placeAt, placeNow, useWide, type Place } from "./parts";
 import { Agreed, Each, Goal, Moved, Renewal, Won } from "./Plan";
 import { Sow } from "./Sow";
 import { Add, Ask, Pay, Terms, Ways } from "./Start";
@@ -85,10 +85,10 @@ export function MoneyTab({ tabs: bar, toBoard, openDeal, addDeal, at }: MoneyTab
   const here = stack[stack.length - 1];
 
   /* ---- where each screen was scrolled to ---- */
-  const scrolls = useRef<number[]>([]);
+  const scrolls = useRef<Place[]>([]);
   const step = useRef<"on" | "back" | null>(null);
   const go = useCallback((r: Route) => {
-    scrolls.current.push(window.scrollY);
+    scrolls.current.push(placeNow());
     step.current = "on";
     // "Something changed" is open once: Back to a client shows the client.
     setStack((s) => [...s.map((x) => (x.k === "client" && x.changed ? { k: x.k, id: x.id } : x)), r]);
@@ -122,7 +122,7 @@ export function MoneyTab({ tabs: bar, toBoard, openDeal, addDeal, at }: MoneyTab
     const how = step.current;
     step.current = null;
     if (!how) return;
-    window.scrollTo({ top: how === "back" ? (scrolls.current.pop() ?? 0) : 0 });
+    placeAt(how === "back" ? scrolls.current.pop() : undefined);
     box.current?.querySelector<HTMLElement>("h1[tabindex]")?.focus({ preventScroll: true });
   }, [key]);
 
