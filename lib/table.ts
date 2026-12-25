@@ -18917,10 +18917,14 @@ export function updateConnector<T>(fn: (c: ConnectorState, s: State) => T): Prom
     return fn(s.connector, s);
   });
 }
-/** A member by internal id (seed or joined), or null. The connector's tokens name a member this way. */
+/**
+ * A member by internal id (seed or joined), or null, with the token that works now (withToken): the index holds the
+ * seed's own, which stops working when the member gets a new sign-in link, and their connector read an empty table with it.
+ */
 export async function memberById(id: string): Promise<Member | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  return memberIndex(seed, s).byId.get(id) ?? null;
+  const m = memberIndex(seed, s).byId.get(id);
+  return m ? withToken(m, s) : null;
 }
 /** Whether the weekly email can go out at all (email set up and RN_DIGEST not 0). */
 export const digestEnabled = () => digestOn();
