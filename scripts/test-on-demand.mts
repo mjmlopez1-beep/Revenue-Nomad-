@@ -20,7 +20,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const PORT = Number(process.env.ON_DEMAND_PORT ?? 0);
 const SHOTS = process.env.ON_DEMAND_SHOTS ?? "";
 const ONLY = (process.env.ON_DEMAND_ONLY ?? "").split(",").filter(Boolean);
-const SAYS = "That didn't go through. Try again.";
+const SAYS = "That didn't go through.";
 const BROKE = "This page hit a problem";
 let passed = 0;
 let failed = 0;
@@ -226,7 +226,7 @@ async function inBrowser() {
   for (const w of [390, 1280])
     job("slow", async () => {
       const { ctx, p, net } = await open("LONG", w);
-      net.now = 1500;
+      net.now = SHOTS ? 5000 : 1500; // time enough for a picture of it
       await button(p, "Reply to Rhea").click();
       const came = await yes(p.waitForSelector('[data-sheet-frame="wait"]', { timeout: 1_400 }));
       const wait = await look(p);
@@ -255,7 +255,7 @@ async function inBrowser() {
     await button(p, "Reply to Rhea").click();
     const said = await yes(p.waitForSelector('[data-sheet-frame="late"]', { timeout: 14_000 }));
     const late = await p.evaluate(() => (document.querySelector("[data-sheet-frame]") as HTMLElement | null)?.innerText.replace(/\s+/g, " ").trim() ?? "");
-    check("past 12 seconds the frame says it takes longer than it should, with Try again", said && late === "This is taking longer than it should. Try again", late);
+    check("past 12 seconds the frame says Merlin is taking a while, with Try again", said && late === "Merlin is taking a while. Try again", late);
     await shot(p, "4-taking-long");
     await yes(button(p, "Try again").click({ timeout: 2_000 }));
     const ok = await yes(p.waitForSelector("#fu-body", { timeout: 30_000 }));
