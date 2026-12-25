@@ -31,6 +31,8 @@ export function dealWord(d: Pick<PipelineRec, "stage" | "intro"> | null | undefi
 }
 /** The one next step's button from the deal alone (lib/dealNext.ts, as the company's record says it too). Null at Target: the company's way in names it. */
 export const dealStep = (d: PipelineRec | null): string | null => (d ? dealNext(factsOf(d, { today: localDay() })).button : null);
+/** The proposal or contract the member signs next: the client signed, and the page it is signed on is open. */
+export const paperToSign = (d: PipelineRec | null) => (d?.paper && dealNext(factsOf(d, { today: localDay() })).key === "sign" ? d.paper : null);
 /** The step is on the deal itself (a call ahead, or one to log), so it opens the deal on Pipeline and never a drafted note. */
 export const stepOnDeal = (d: PipelineRec): boolean => ["call", "log"].includes(dealNext(factsOf(d, { today: localDay() })).key);
 

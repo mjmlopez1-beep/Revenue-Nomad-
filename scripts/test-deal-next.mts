@@ -83,15 +83,32 @@ console.log("The words, at every stage");
     ["Not now", { stage: "notnow" }, "Not now. Reopen it any time", "Open the deal", null, "Follow up at Kestrel Bio"],
     ["Went quiet", { stage: "quiet" }, "No reply after your follow-ups", "Open the deal", null, "Follow up at Kestrel Bio"],
   ];
-  const wrong = rows.flatMap(([name, f, title, button, plain, at]) => {
-    const n = N.dealNext(f);
-    return n.title === title && n.button === button && n.plain === plain && N.nextAt(f, CO) === at ? [] : [{ name, got: [n.title, n.button, n.plain, N.nextAt(f, CO)] }];
-  });
+  const off = (list: typeof rows) =>
+    list.flatMap(([name, f, title, button, plain, at]) => {
+      const n = N.dealNext(f);
+      return n.title === title && n.button === button && n.plain === plain && N.nextAt(f, CO) === at ? [] : [{ name, got: [n.title, n.button, n.plain, N.nextAt(f, CO)] }];
+    });
+  // The pages a proposal and a contract are made and signed on are open here.
+  setPlanShow({ soon: [] as never });
+  const wrong = off(rows);
   check(`${rows.length} rows, every stage in them, word for word`, !wrong.length && new Set(rows.map((r) => r[1].stage)).size === P.STAGES.length, wrong);
+  // "Coming soon", both of them: no step sends a member to a page that is closed. Signed by the client at Proposal, the line keeps saying whose turn it is.
+  setPlanShow({ soon: ["proposals", "contracts"] as never });
+  const shut: typeof rows = [
+    ["Meeting, a draft is there", { stage: "meeting", who: "Priya", named: true, paper: { kind: "proposal" }, sends: null }, "Follow up with Priya", "Follow up", "Follow up", "Follow up with Priya at Kestrel Bio"],
+    ["Sent, and the client signed", { stage: "sent", who: "Priya", named: true, paper: { kind: "contract", mine: true } }, "Follow up with Priya", "Follow up", "Follow up", "Follow up with Priya at Kestrel Bio"],
+    ["Replied, and the client signed", { stage: "replied", who: "Priya", named: true, waits: true, paper: { kind: "proposal", mine: true } }, "Book a meeting with Priya when you write back", "Reply to Priya", "Book a meeting", "Book a meeting with Priya at Kestrel Bio"],
+    ["The client signed the proposal", { stage: "proposal", paper: { kind: "proposal", mine: true } }, "Countersign the proposal", "Follow up", "Check in", "Check in on your proposal to Kestrel Bio"],
+    ["The client signed the contract", { stage: "proposal", paper: { kind: "contract", mine: true } }, "Sign the contract: you are next", "Follow up", "Check in", "Check in on your contract with Kestrel Bio"],
+  ];
+  const wrongShut = off(shut);
+  check("while Proposals and Contracts are coming soon, no button, email or tool sends a member to them", !wrongShut.length, wrongShut);
+  setPlanShow({ soon: [] as never });
   const said = rows.flatMap(([, f]) => ((n) => [n.title, n.plain, N.nextAt(f, CO)])(N.dealNext(f)));
   check("no em dash, never \"them\", and no line opens with a bare It or This", said.every((t) => !t || (!/[\u2013\u2014]/.test(t) && !/\bwith them\b/.test(t) && !/^(It|This|That)\b/.test(t))), said);
   const buttons = rows.map(([, f]) => N.dealNext(f).button).filter((b): b is string => !!b);
   check("every button is two to four words", buttons.every((b) => b.split(" ").length >= 2 && b.split(" ").length <= 4), buttons);
+  setPlanShow({ soon: ["proposals", "contracts"] as never });
 }
 
 /* ---------- 2. the two readers of a deal ---------- */
@@ -109,6 +126,8 @@ const rec = (stage: Stage, o: Partial<PipelineRec> = {}): PipelineRec =>
     [/^Follow up$/, /^(Follow up|No reply seen\. Did they reply\?|\w+ said yes$|Check in on your|Send (a|the|your) (proposal|contract)$)/],
     [/^Open the deal$/, /^(Closed\.|Not now\.|No reply after|Add |Your seat)/],
   ];
+  /** The one line that keeps its words beside "Follow up": signed by the client, at Proposal, while the page the member signs on is "Coming soon". */
+  const shut = (stage: Stage, paper: { kind: string; tone: string } | undefined, soon: readonly string[]) => stage === "proposal" && paper?.tone === "you" && soon.includes(`${paper.kind}s`);
   const intros = [undefined, { status: "asked" }, { status: "asked", repliedAt: "2026-12-16T09:00:00.000Z" }, { status: "asked", repliedAt: "2026-12-16T09:00:00.000Z", back: true }, { status: "made", yes: true }, { status: "declined" }] as const;
   const papers = [undefined, ...(["proposal", "contract"] as const).flatMap((kind) => (["draft", "live", "you", "done", "closed"] as const).map((tone) => ({ kind, tone, id: "p1", title: "x", state: "x", log: [] })))];
   let n = 0;
@@ -127,7 +146,7 @@ const rec = (stage: Stage, o: Partial<PipelineRec> = {}): PipelineRec =>
                 const title = MO.nextOf(d, TODAY).title;
                 const button = DS.dealStep(d);
                 const pair = SAME.find(([b]) => button !== null && b.test(button));
-                if (button === null ? stage !== "reach" : !pair || !pair[1].test(title)) bad.push([stage, follow, waits, i, paper?.kind, paper?.tone, title, button]);
+                if (shut(stage, paper, soon) ? button !== "Follow up" || !/^(Countersign the proposal|Sign the contract: you are next)$/.test(title) : button === null ? stage !== "reach" : !pair || !pair[1].test(title)) bad.push([stage, follow, waits, i, paper?.kind, paper?.tone, title, button]);
                 // The company's record says the button of the same deal, whichever page asks (at Target the way in names it).
                 if (P.isOpen(stage) && button) {
                   const ask = i?.status === "asked" ? { id: "i1", who: "Marcus Bell", askedAt: "2026-12-03T09:00:00.000Z", at: "2026-12-16T09:00:00.000Z", state: !("repliedAt" in i) ? ("asked" as const) : ("answered" as const), ...("repliedAt" in i && !("back" in i) ? { waiting: true as const } : {}) } : i?.status === "made" ? { id: "i1", who: "Marcus Bell", askedAt: "2026-12-03T09:00:00.000Z", at: "2026-12-16T09:00:00.000Z", state: "made" as const } : null;
@@ -227,9 +246,14 @@ console.log("\nOne deal walked through every stage, and every page asked");
     (s.documents ??= []).push({ id: "docnext1", memberId: ID.LONG, companyId: cid, title: "Services agreement", createdAt: at, updatedAt: at, sentAt: at, signers: [{ id: "sg1", name: "Ola Berg", email: "ola@example.com", signed: { at, name: "Ola Berg" } }, { id: "sg2", name: "Jordan Loopmade", email: "loop-long@example.com", sender: true }], fields: [], events: [] } as never);
   });
   x = await ask();
+  // Home's own row for a signature ("Stonebridge Ops signed your contract") is older than this rule and says its own words.
+  check("the client signed while Contracts is coming soon: no list, company page, email or tool sends the member to a closed page", oneButton({ ...x, home: null }, "Follow up") && x.line === "Sign the contract: you are next" && x.mail === "Check in on your contract with Stonebridge Ops" && x.view === "Check in, overdue" && x.d.paper?.tone === "you", shown(x));
+  setPlanShow({ soon: ["proposals"] as never });
+  x = await ask();
   check("the client signed the contract: Sign the contract everywhere (three pages said Follow up)", oneButton(x, "Sign the contract") && x.line === "Sign the contract: you are next" && x.mail === "Sign your contract with Stonebridge Ops" && x.view === "Sign the contract: you are next" && x.d.paper?.tone === "you", shown(x));
   const top = PM.topOf({ name: CO, locked: false, record: (await RS.companyRecords(tok, [pub(cid)])).get(pub(cid))!, deal: x.d, daysSince: () => 1 });
   check("...the company's page opens the contract", top.act === "sign" && top.head === "Stonebridge Ops signed your contract." && /case "sign":\s*\n\s*return deal\?\.paper \? openDealPaper\(c, deal\.paper\)/.test(src("app/post/ui3/company/Top.tsx")), top);
+  setPlanShow({ soon: ["proposals", "contracts"] as never });
   await edit((_e, s) => void (s.documents = (s.documents ?? []).filter((d) => d.id !== "docnext1")));
 
   for (const [stage, view] of [["won", "Add it as your seat"], ["lost", null], ["notnow", null]] as const) {
