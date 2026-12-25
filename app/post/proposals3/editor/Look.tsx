@@ -30,13 +30,14 @@ export interface LookPanelProps {
   fixed?: string;
 }
 
-/** The words of the panel, in one place (scripts/test-brand2.mts reads them). */
+/** The words of the panel, in one place (scripts/test-brand2-look.mts reads them). */
 export const LOOK_SAY = {
   whose: "Whose look?",
   yours: "Yours",
   kept: "Your firm's look is kept for every proposal.",
   noName: "Merlin needs a website. Type its address, like their-site.com.",
   file: "PNG, SVG, JPG or WebP, up to 2 MB.",
+  sending: "Sending your logo",
   colors: "Every word stays readable on any color.",
   hex: "Type a color as 6 letters and numbers, like #1f2a44.",
   how: "Merlin opens the company's home page and takes its logo, its colors, its letters and its corners. Many companies' letters are private, so the page uses free ones that feel the same. When Merlin is not sure of a logo or a color, it asks you. What you change on a client's look stays on this proposal.",
@@ -52,6 +53,7 @@ const ACCEPT = "image/png,image/svg+xml,image/jpeg,image/webp,.png,.svg,.jpg,.jp
 function useChanges(onChange: LookPanelProps["onChange"], onUpload: LookPanelProps["onUpload"]) {
   const [want, setWant] = useState<BrandChange>({});
   const [busy, setBusy] = useState(false);
+  const [file, setFile] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const line = useRef<(BrandChange | File)[]>([]);
   const going = useRef(false);
@@ -68,17 +70,26 @@ function useChanges(onChange: LookPanelProps["onChange"], onUpload: LookPanelPro
     going.current = true;
     setBusy(true);
     for (let next = line.current.shift(); next; next = line.current.shift()) {
+      setFile(next instanceof File);
       const bad = await (next instanceof File ? ends.current.onUpload(next) : ends.current.onChange(next));
       if (bad) (setErr(bad), (line.current = []));
     }
     going.current = false;
     setBusy(false);
+    setFile(false);
     setWant({});
   }, []);
-  return { want, busy, err, setErr, send };
+  return { want, busy, file, err, setErr, send };
 }
 
 /* ---------- small pieces ---------- */
+
+/** Why a change was not taken: beside what was tapped, and never out of sight. */
+function Bad({ say }: { say: string }) {
+  const at = useRef<HTMLParagraphElement>(null);
+  useEffect(() => at.current?.scrollIntoView({ block: "nearest" }), [say]);
+  return <p ref={at} className="look-bad" role="alert">{say}</p>;
+}
 
 function Part({ name, open, onOpen, more, children, change = "Change" }: { name: string; children: ReactNode; open?: boolean; onOpen?: () => void; more?: ReactNode; change?: string }) {
   const id = useId();
@@ -149,7 +160,7 @@ function Swatches({ name, colors, on, pick }: { name: string; colors: string[]; 
         </label>
         <input className="look-hex" value={text} placeholder={on} aria-label={`${name} as a code`} aria-invalid={bad} spellCheck={false} autoCapitalize="none" maxLength={9} onChange={(e) => (setText(e.target.value), setBad(false))} onBlur={typed} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), typed())} />
       </div>
-      {bad ? <p className="look-bad" role="alert">{LOOK_SAY.hex}</p> : null}
+      {bad ? <Bad say={LOOK_SAY.hex} /> : null}
     </div>
   );
 }
@@ -160,11 +171,11 @@ const Tick = () => (
 );
 
 /** "Upload a logo": the button, and the file it opens. A file too big says so before it is sent. */
-function Upload({ send, refuse }: { send: (f: File) => void; refuse: (why: string) => void }) {
+function Upload({ send, refuse, going }: { send: (f: File) => void; refuse: (why: string) => void; going: boolean }) {
   const file = useRef<HTMLInputElement>(null);
   return (
     <>
-      <button type="button" className="look-soft" onClick={() => file.current?.click()}>Upload a logo</button>
+      <button type="button" className="look-soft" disabled={going} onClick={() => file.current?.click()}>{going ? LOOK_SAY.sending : "Upload a logo"}</button>
       <input
         ref={file}
         type="file"
@@ -194,7 +205,7 @@ function Site({ whose, send, refuse }: { whose: Whose; send: (site: string) => v
 }
 
 /** One question, with its choices as buttons. The page has a safe look until it is answered. */
-function Question({ q, why, whose, send, upload, refuse, onColors }: { q: BrandAsk; why?: string; whose: Whose; send: (c: BrandChange) => void; upload: (f: File) => void; refuse: (why: string) => void; onColors: () => void }) {
+function Question({ q, why, whose, send, upload, going, refuse, onColors }: { q: BrandAsk; why?: string; whose: Whose; send: (c: BrandChange) => void; upload: (f: File) => void; going: boolean; refuse: (why: string) => void; onColors: () => void }) {
   return (
     <section className="look-ask" data-ask={q.what} aria-label={q.say}>
       <h4>{q.say}</h4>
@@ -213,7 +224,7 @@ function Question({ q, why, whose, send, upload, refuse, onColors }: { q: BrandA
       {q.what === "company" ? <Site whose={whose} send={(site) => send({ site })} refuse={refuse} /> : null}
       {q.what === "logo" ? (
         <div className="look-btns">
-          <Upload send={upload} refuse={refuse} />
+          <Upload send={upload} refuse={refuse} going={going} />
           <button type="button" className="look-soft" onClick={() => send({ logo: "none" })}>Use the name</button>
         </div>
       ) : null}
@@ -226,7 +237,7 @@ function Question({ q, why, whose, send, upload, refuse, onColors }: { q: BrandA
 
 export function LookPanel({ look, onChange, onUpload, fixed }: LookPanelProps) {
   const { page } = look;
-  const { want, busy, err, setErr, send } = useChanges(onChange, onUpload);
+  const { want, busy, file, err, setErr, send } = useChanges(onChange, onUpload);
   const [open, setOpen] = useState<null | "site" | "colors" | "logo">(null);
   const toggle = (k: "site" | "colors" | "logo") => () => (setErr(null), setOpen(open === k ? null : k));
   const change = (c: BrandChange) => void send(c);
@@ -235,7 +246,10 @@ export function LookPanel({ look, onChange, onUpload, fixed }: LookPanelProps) {
   const corners = want.corners ?? look.corners;
   const logo = want.logo ?? look.logo ?? "none";
   const site = look[look.whose].site;
-  const q = look.reading ? undefined : look.ask[0];
+  // A website just given is being read from the tap on, whatever the server says first.
+  const reading = want.site ?? look.reading;
+  const q = reading ? undefined : look.ask[0];
+  const bad = (at: typeof open) => (err && open === at ? <Bad say={err} /> : null);
   // The company's own plain letters stand for "Modern" when the page has them.
   const modern: FontKey = page.fonts.find((f) => f !== "fraunces" && f !== "archivo") ?? "jakarta";
   const faces: Record<(typeof LETTERS)[number], CSSProperties> = {
@@ -280,26 +294,28 @@ export function LookPanel({ look, onChange, onUpload, fixed }: LookPanelProps) {
         {whose === "yours" ? <p className="look-note">{LOOK_SAY.kept}</p> : null}
       </section>
 
-      {err ? <p className="look-bad" role="alert">{err}</p> : null}
-      {look.reading ? <p className="look-reading" role="status"><i aria-hidden="true" />Reading {look.reading}</p> : null}
-      {q ? <Question key={q.say} q={q} why={look.why} whose={look.whose} send={change} upload={(f) => void send(f)} refuse={setErr} onColors={() => setOpen("colors")} /> : null}
+      {bad(null)}
+      {reading ? <p className="look-reading" role="status"><i aria-hidden="true" />Reading {reading}</p> : null}
+      {q ? <Question key={q.say} q={q} why={look.why} whose={look.whose} send={change} upload={(f) => void send(f)} going={file} refuse={setErr} onColors={() => setOpen("colors")} /> : null}
 
       {q?.what === "company" && !site ? null : (
         <Part name="Website" open={open === "site"} onOpen={toggle("site")} more={
           <>
             <Site whose={look.whose} send={(s) => (setOpen(null), change({ site: s }))} refuse={setErr} />
+            {bad("site")}
             {site ? <button type="button" className="look-soft" onClick={() => (setOpen(null), change({ site }))}>Read again</button> : null}
           </>
         }>
           <span className="look-site">{want.site ?? site ?? "None yet"}</span>
         </Part>
       )}
-      {!q && look.why && !look.reading ? <p className="look-note">{look.why}</p> : null}
+      {!q && look.why && !reading ? <p className="look-note">{look.why}</p> : null}
 
       <Part name="Colors" open={open === "colors"} onOpen={toggle("colors")} more={
         <>
           <Swatches name="Main color" colors={list(main)} on={main} pick={(hex) => change({ main: hex })} />
           <Swatches name="Second color" colors={list(second)} on={second} pick={(hex) => change({ second: hex })} />
+          {bad("colors")}
           <p className="look-note">{LOOK_SAY.colors}</p>
         </>
       }>
@@ -318,7 +334,8 @@ export function LookPanel({ look, onChange, onUpload, fixed }: LookPanelProps) {
               <span>{page.name}</span>
             </button>
           </div>
-          <div className="look-btns"><Upload send={(f) => void send(f)} refuse={setErr} /></div>
+          <div className="look-btns"><Upload send={(f) => void send(f)} refuse={setErr} going={file} /></div>
+          {bad("logo")}
           <p className="look-note">{LOOK_SAY.file}</p>
         </>
       }>

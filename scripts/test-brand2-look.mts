@@ -77,7 +77,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { MADE, MARKS, logo, serve, svg } = await import("./brand-sites.mts");
 const { brandOf, brandTest, forgetBrands, storedBrand } = await import("@/lib/proposals/brand/site");
 const { TEXT_PAIRS, reads } = await import("@/lib/proposals/brand/look");
-const { con, WHITE } = await import("@/lib/proposals/brand/color");
+const { con } = await import("@/lib/proposals/brand/color");
 const { LETTERS, CORNERS, LOGO_FILE_MAX, LOGO_TOO_BIG } = await import("@/lib/proposals/brand/types");
 const { SAY } = await import("@/lib/proposals/p3/lookOps");
 const API = await import("../app/api/proposals3/route.ts");
@@ -361,7 +361,7 @@ part("7. Slow, shut, and changed since");
 
   const am = await post({ op: "amend", id: hand.proposal.id });
   const dup = await post({ op: "duplicate", id });
-  check("8. an amendment and a copy start in the look of the page they come from, and can change it", am.status === 200 && am.brand!.whose === "client" && !!am.brand!.page.logo && dup.status === 200 && !!dup.brand!.page.logo && (await say(dup.proposal.id, { letters: "classic" })).brand!.letters === "classic" && (await get(id)).brand!.letters !== "classic");
+  check("an amendment and a copy start in the look of the page they come from, and can change it", am.status === 200 && am.brand!.whose === "client" && !!am.brand!.page.logo && dup.status === 200 && !!dup.brand!.page.logo && (await say(dup.proposal.id, { letters: "classic" })).brand!.letters === "classic" && (await get(id)).brand!.letters !== "classic");
 }
 
 /* ===================================================================================== */
@@ -434,8 +434,11 @@ part("9. The panel, drawn");
   });
   check("  and only on the ground it was proven on", !both.length, both);
   check("  no word is faded", !rules.some(([, b]) => /opacity:\s*0?\.\d/.test(b)));
-  check("neither style sheet sets a font size by hand outside the six sizes where the app's own rule holds", !/font-size:\s*\d/.test(pcss.replace(/var\([^)]*\)/g, "")), pcss.match(/font-size:\s*\d[^;]*/g));
-  check("the panel's own words read on their grounds in Merlin's colors", con("#1f2a26", WHITE) > 4.5);
+  check("the panel's letters come in the app's own sizes only", !/font-size:\s*\d/.test(pcss.replace(/var\([^)]*\)/g, "")), pcss.match(/font-size:\s*\d[^;]*/g));
+  const app = readFileSync("app/post/ui3/skin.css", "utf8");
+  const tok = (k: string) => new RegExp(`--m-${k}:\\s*(#[0-9a-f]{6})`).exec(app)?.[1] ?? "none";
+  const own = [["ink", "panel"], ["ink", "bg-2"], ["ink", "forest-wash"], ["muted", "panel"], ["muted", "bg-2"], ["gold-ink", "gold-wash"], ["danger", "panel"], ["danger", "bg-2"]].map(([w, g]) => ({ w, g, con: con(tok(w), tok(g)) }));
+  check("the panel's own words read on their grounds in Merlin's colors", own.every((x) => x.con >= 4.5), own);
 
   const A = await import("@/lib/account");
   const had = !!(await T.loadState()).p3lib?.mem_dana.own;

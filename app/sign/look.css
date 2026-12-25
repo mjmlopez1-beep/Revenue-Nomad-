@@ -36,7 +36,7 @@
 .k-look.k-look .bg-cover .pe-h::first-line { color: var(--k-acc); }
 .k-look.k-look .pe-cover-in .pe-body { max-width: 620px; font-size: 18px; }
 .k-look.k-look .pe-cover-who { font: 500 17px/1.4 var(--k-body); letter-spacing: 0; text-transform: none; margin-bottom: 18px; opacity: 1; }
-.k-look.k-look .pe-prepared { font-size: 17px; opacity: 1; } .k-look.k-look .pe-dates { font-size: 15px; opacity: 1; }
+.k-look.k-look .pe-prepared { font-size: 17px; opacity: 1; } .k-look.k-look .pe-dates { font-size: 15px; opacity: 1; text-wrap: balance; }
 .k-look.k-look .bg-cover :is(.pe-cover-who, .pe-prepared, .pe-dates) { color: var(--k-on2); }
 .k-look.k-look .bg-cover .pe-body a { color: var(--k-acc); }
 
