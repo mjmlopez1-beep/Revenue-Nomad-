@@ -109,6 +109,10 @@ const PAY_BEFORE = new RegExp(`\\b(hourly|monthly|weekly|daily|annual|yearly)\\s
 /** Money that is not this job's pay: what clients pay or save, a budget to run, a sum to raise. */
 const NOT_PAY_BEFORE = /\b(?:clients?|customers?|patients?|users?|members|bill(?:s|ed|ing)?|charges?|charged|saves?|saving|worth|value|valued|manag(?:e|ed|ing)|budgets?|spend(?:s|ing)?|spent|revenue|sales|arr|mrr|donat\w*|bonus(?:es)?|commissions?|stipend|allowance|fund(?:ed|raising)?)\b[^.;:$€£]{0,40}$/i;
 const NOT_PAY_AFTER = /^\s*(?:\+\s*)?(?:in|of|on)?\s*(?:[\p{L}-]+\s+){0,3}(?:spend|budgets?|revenue|mrr|arr|sales|media|donations|savings|stipend|allowance|bonus|commission|subscription|plan)\b/iu;
+/** Money for the whole job, of which this role is a part: "$150,000 a year, full-time equivalent, pro-rated". */
+const WHOLE_JOB = /\b(?:full[\s-]?time equivalent|fte|pro[\s-]?rat(?:a|ed)|annuali[sz]ed|(?:on a|if) full[\s-]?time)\b/i;
+/** "$100/hr - $150/hr": the unit said twice is one range. */
+const TWICE = new RegExp(`((?:${CUR})\\s?(?:${AMT})\\s?k?)\\s*(?:\\/\\s*|per\\s+|an?\\s+)${UNIT}s?\\s*((?:[-–—]|to)\\s*(?:${CUR})\\s?(?:${AMT})\\s?k?\\s*(?:\\/\\s*|per\\s+|an?\\s+)\\2s?\\b)`, "giu");
 const UNIT_OF: Record<string, "hr" | "day" | "wk" | "mo" | "yr"> = { hour: "hr", hr: "hr", hourly: "hr", day: "day", daily: "day", week: "wk", wk: "wk", weekly: "wk", month: "mo", mo: "mo", monthly: "mo", year: "yr", yr: "yr", annum: "yr", annual: "yr", yearly: "yr" };
 /** What a person can be paid by the hour, day, week, month and year: outside it, the money is something else. */
 const SANE: Record<string, [number, number]> = { hr: [10, 1_500], day: [80, 15_000], wk: [100, 50_000], mo: [200, 150_000], yr: [5_000, 2_000_000] };
@@ -130,10 +134,11 @@ function payOf(sign: string, a: string, ka: string | undefined, b: string | unde
   return { lo, hi, unit: u, sign: sign.replace(/\s+/g, "").toUpperCase().replace(/^US(?:D)?\$$/, "$").replace(/^(AU|CA|NZ)D?\$$/, "$1$").replace(/^AU\$$/, "A$").replace(/^CA\$$/, "C$") };
 }
 /** Every pay a text gives. */
-export function paysIn(text: string): Pay[] {
+export function paysIn(raw: string): Pay[] {
+  const text = raw.replace(TWICE, "$1 $3");
   const out: Pay[] = [];
   const add = (p: Pay | null, from: number, to: number) => {
-    if (!p || NOT_PAY_BEFORE.test(text.slice(Math.max(0, from - 70), from)) || NOT_PAY_AFTER.test(text.slice(to, to + 60))) return;
+    if (!p || (p.unit === "yr" && WHOLE_JOB.test(text.slice(Math.max(0, from - 70), to + 70))) || NOT_PAY_BEFORE.test(text.slice(Math.max(0, from - 70), from)) || NOT_PAY_AFTER.test(text.slice(to, to + 60))) return;
     out.push(p);
   };
   for (const m of text.matchAll(PAY)) add(payOf(m[1], m[2], m[3], m[4], m[5], m[7]), m.index, m.index + m[0].length);
@@ -245,6 +250,9 @@ function kindOf(sentences: string[], subj: string): string | null {
 /* ---------- whose posting it is ---------- */
 
 const CLIENT = /\bour\s+client\b,?\s+(?:(?:[^.;:!?]{0,120}?,\s+)?(?:is|are)\s+(?:currently\s+|now\s+|actively\s+)?(?:seeking|looking|hiring|searching|recruiting|in need)|seeks|needs|requires|wants)\b|\b(?:on\s+behalf\s+of|hiring\s+for|recruiting\s+for|search(?:ing)?\s+for|for)\s+(?:a|an|our|one\s+of\s+our)\s+(?:[\p{L}-]+\s+){0,2}clients?\b(?=[^.;]{0,120}\b(?:seek|look|hir|recruit|search|need)|\s*[,.]|\s+in\b)/iu;
+/** The same without the word: "We are hiring on behalf of a fast-growing fintech", "One of our portfolio companies is looking for a CFO". */
+const FOR_ANOTHER =
+  /\b(?:hiring|recruiting|searching|looking|posting)\s+(?:for\s+)?(?:this\s+(?:role|position|job)\s+)?on\s+behalf\s+of\s+(?:an?|our|one\s+of\s+our)\s|\b(?:one\s+of\s+our|our|an?)\s+(?:[\p{L}-]+\s+){0,2}(?:portfolio|partner|client|member)\s+(?:compan(?:y|ies)|firms?|brands?|organi[sz]ations?)\b[^.;:!?]{0,60}?\b(?:(?:is|are)\s+(?:currently\s+|now\s+|actively\s+)?(?:seeking|looking|hiring|searching|recruiting|in\s+need)|seeks|needs)\b|\b(?:role|position|opportunity|engagement|job)\s+(?:is\s+)?(?:with|for|at)\s+(?:one\s+of\s+our|an?)\s+(?:[\p{L}-]+\s+){0,2}(?:portfolio|partner|client)\s+compan(?:y|ies)\b/iu;
 const ABOUT_HEAD = /^A(?:bout|BOUT)\s+(?:the\s+|The\s+|THE\s+)?(\p{Lu}[^.:!?]{1,60}?)(?:\s*\([^)]{0,80}\))?\s*:?$/u;
 const NOT_A_NAME = /^(?:role|position|job|team|opportunity|company|organi[sz]ation|business|client|you|us|work|engagement|project|contract|candidate|this|our|your|fractional jobs)\b/i;
 const TOKEN = /[\p{L}\p{N}]{3,}/gu;
@@ -255,7 +263,7 @@ const PHONE = /(?:\+?\d[\s().-]*){9,}/;
 
 /** "client": posted for a client of the poster. "other": the text is about another company, and the listed one is never named in it. */
 function whose(lines: Line[], company: string, text: string): "client" | "other" | null {
-  if (CLIENT.test(text)) return "client";
+  if (CLIENT.test(text) || FOR_ANOTHER.test(text)) return "client";
   const own = tokens(company);
   if (!own.length) return null;
   // The board's own line with the company's name is not the posting's text.

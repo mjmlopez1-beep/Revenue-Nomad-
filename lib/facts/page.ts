@@ -65,10 +65,13 @@ function wordsFor(names: Names): Subj {
   const L = String.raw`(?<![\p{L}\p{N}'’])`;
   const E = String.raw`(?![\p{L}\p{N}])`;
   const is = String.raw`(?:\s+(?:is|are|was|were|has been|have been)|['’]re)`;
+  // How many they are today: "we were a team of 3" is how it began.
+  const today = String.raw`(?:\s+(?:is|are)|['’]re)`;
   const u = "iu";
   const s: Subj = {
     sizes: [
-      new RegExp(`${L}${subj}(?:${is}(?:\\s+(?:now|proudly|currently))?|\\s+ha(?:s|ve)\\s+grown\\s+(?:in)?to)\\s+(?:a\\s+|an\\s+)?${ADJ}{0,4}(?:team|staff|company|group|crew|workforce)\\s+of\\s+${ABOUT_N}${NUM}(\\+)?${E}(?!\\s*(?:years|countries|offices|brands|companies|locations|%))`, u),
+      new RegExp(`${L}${subj}${today}(?:\\s+(?:now|currently|just|only|still))?\\s+an?\\s+${ADJ}{0,3}${ABOUT_N}${NUM}(\\+)?[\\s-](?:person|people|employee|member)\\s+(?:company|start-?up|firm|agency|business|organi[sz]ation|studio|team)${E}(?!\\s+(?:within|inside|at|in|of|for)\\b)`, u),
+      new RegExp(`${L}${subj}(?:${today}(?:\\s+(?:now|proudly|currently))?|\\s+ha(?:s|ve)\\s+grown\\s+(?:in)?to)\\s+(?:a\\s+|an\\s+)?${ADJ}{0,4}(?:team|staff|company|group|crew|workforce)\\s+of\\s+${ABOUT_N}${NUM}(\\+)?${E}(?!\\s*(?:years|countries|offices|brands|companies|locations|%))`, u),
       new RegExp(`${L}${subj}\\s+(?:now\\s+|currently\\s+|proudly\\s+)?(?:has|have|employs?)\\s+(?:grown\\s+to\\s+|a\\s+(?:team|staff)\\s+of\\s+)?${ABOUT_N}${NUM}(\\+)?\\s+${ADJ}{0,3}${EMP}`, u),
       new RegExp(`${L}(?:our${name ? `|${name}['’]s?` : ""}|the company['’]s)\\s+${ADJ}{0,4}(?:team|staff|workforce|crew|family)\\s+of\\s+${ABOUT_N}${NUM}(\\+)?\\s+${ADJ}{0,3}${EMP}`, u),
       new RegExp(`(?:^|[,;]\\s+|\\s(?=we\\s))${subj}${E}[^.;:!?"“”]{0,140}?,?\\s+with\\s+(?:a\\s+(?:team|staff)\\s+of\\s+)?${ABOUT_N}${NUM}(\\+)?\\s+${ADJ}{0,3}${EMP}`, u),
@@ -165,7 +168,7 @@ export function factsIn(page: ReadPage, { names, site, kind, now }: { names: Nam
   const sentence = (s: string, quoted: boolean, before = "") => {
     if (s.length < 8 || s.length > 700) return;
     if (!quoted && /\d/.test(s)) {
-      if (/employees|team|staff|people|professionals|crew|workforce|specialists|experts|associates|colleagues/i.test(s))
+      if (/employee|person|member|team|staff|people|professionals|crew|workforce|specialists|experts|associates|colleagues/i.test(s))
         for (const re of w.sizes) {
           const m = re.exec(s);
           if (!m || SERVED.test(s.slice(m.index + m[0].length)) || OTHERS.test(m[0].slice(0, m[0].lastIndexOf(m[3])))) continue;

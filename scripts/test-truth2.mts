@@ -154,6 +154,7 @@ eq("headquarters: two pages that call two places so are none", foldFacts([page("
 const about = (s: string) => page(`<h1>About Alderbrook Labs</h1><p>${s}</p>`);
 eq("size: how many people work there", factsOf(about("We are a team of 140 people across four states.")).size?.n, 140);
 eq("size: the people it serves are not its people", factsOf(about("More than 140 people use Alderbrook Labs every day, and we trained 300 employees at our customers.")).size?.n, null);
+eq("size: how many they are, and never how many they were", ["We are a 60-person company building tools for dentists.", "We are now a team of 60 people.", "When we started we were a team of 3 people.", "We are a 12-person team within a larger group."].map((x) => factsOf(page(`<h1>About us</h1><p>${x}</p>`)).size?.n ?? null), [60, 60, null, null]);
 eq("size: a floor that may be two sizes gives none", bandOf({ n: 45, plus: true }), null);
 eq("size: a floor well inside one size gives it", bandOf({ n: 60, plus: true }), "51–200");
 {
@@ -222,6 +223,8 @@ const post = (body: string, title = "Fractional VP Sales", company = "Larkfield 
 eq("posting: the pay as a range with its unit", post("<h3>Compensation</h3><p>$90 - $110 / hr</p>")?.rate, "$90–$110/hr");
 eq("posting: what clients pay is not the pay", post("<p>You will manage accounts that spend $5,000 per month and our clients pay $300 an hour.</p>")?.rate, null);
 eq("posting: the money and its unit read together", paysIn("The retainer is $2,000 to $4,000 per month.").map(payText), ["$2,000–$4,000/mo"]);
+eq("posting: a unit said twice is one range", post("<h3>Compensation</h3><p>$100/hr - $150/hr DOE</p>")?.rate, "$100–$150/hr");
+eq("posting: a year's pay for the whole job is not a part-time role's", [post("<p>Salary: $150,000 - $180,000 per year (full-time equivalent), pro-rated for 20 hours per week.</p>")?.rate ?? null, post("<p>Salary: $90,000 - $110,000 per year for 20 hours per week.</p>")?.rate ?? null], [null, "$90,000–$110,000/yr"]);
 eq("posting: hours a week", post("<h3>Hours</h3><p>10-20 hours per week</p>")?.hours, "10–20");
 check("posting: two different weeks give none", (() => { const f = post("<h3>Hours</h3><p>10 hours per week</p><p>We expect 30 hours a week from you.</p>"); return !!f && !f.hours && f.hoursOpen === true; })(), post("<h3>Hours</h3><p>10 hours per week</p><p>We expect 30 hours a week from you.</p>"));
 eq("posting: whom it reports to, a title and never a name", post("<p>You will report to our Co-Founder and CEO, Renee Oduya.</p>")?.reportsTo, "Co-Founder and CEO");
@@ -233,6 +236,11 @@ eq("posting: who reports to the role is not it", post("<p>The sales manager and 
 }
 eq("posting: for a client of the one that lists it", post("<p>Our client is seeking a fractional sales leader. The company is headquartered in Reno, Nevada.</p>", "Fractional VP Sales", "Seatbridge")?.notTheirs, "client");
 eq("posting: that one says nothing of the company it is listed under", post("<p>Our client is seeking a fractional sales leader. The company is headquartered in Reno, Nevada.</p>", "Fractional VP Sales", "Seatbridge")?.place, null);
+{
+  const whose = (t: string) => { const f = post(`<p>${t} The company is headquartered in Reno, Nevada.</p>`, "Fractional CFO", "Seatbridge"); return [f?.notTheirs ?? null, f?.place?.text ?? null]; };
+  eq("posting: the same when the word client is not there", [whose("We are hiring on behalf of a fast-growing fintech."), whose("One of our portfolio companies is looking for a fractional CFO."), whose("This role is with one of our portfolio companies.")], [["client", null], ["client", null], ["client", null]]);
+  eq("  speaking for clients, or for a portfolio, is the job itself", [whose("You will speak on behalf of our clients at events."), whose("You will help our portfolio companies plan their cash.")], [[null, "Reno, Nevada"], [null, "Reno, Nevada"]]);
+}
 eq("posting: work with clients is not work for one", post("<p>You will work with our clients to plan their sales.</p>")?.notTheirs, null);
 eq("posting: a page that is another job now gives nothing", postingFacts("<html><body><h1>Warehouse associate</h1><p>$20 / hr</p></body></html>", { company: "Larkfield Energy", title: "Fractional VP Sales", url: "https://jobs.example.test/1", now: NOW }), null);
 
