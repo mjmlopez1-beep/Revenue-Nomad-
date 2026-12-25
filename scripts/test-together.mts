@@ -301,7 +301,7 @@ process.env.RN_MONEY = "1";
 
   await start("proposal");
   const k = await go(keep);
-  const move = (stage: string) => performPipeline(TOK.VERA, { type: "pipeline.move", id: "d_lk", stage } as never) as Promise<{ refused?: boolean }>;
+  const move = async (stage: string) => performPipeline(TOK.VERA, { type: "pipeline.move", id: "d_lk", stage, from: (await T.loadState()).pipeline![ID.VERA].entries.find((e) => e.id === "d_lk")!.stage } as never) as Promise<{ refused?: boolean }>;
   await move("proposal");
   eq("moved back to Proposal by the member: the SOW's agreement stays on file, counted once, and nothing is asked", [await at(), await seen()], [["proposal"], ONE]);
   await go({ op: "setTerm", client: (k as { id: string }).id, term: (await T.loadState()).money![ID.VERA].clients[0].terms[0].id, set: { share: "2% of new revenue" } } as MoneyOp);
@@ -369,7 +369,7 @@ process.env.RN_MONEY = "1";
     if (JSON.stringify(left) !== JSON.stringify(rows.map((r) => r.key).filter((k) => k !== f.key)) || JSON.stringify(back) !== JSON.stringify(rows.map((r) => r.key))) bad++, console.log("  ", f.key, f.hide, left, back);
   }
   eq("each row goes with its own button, alone, and Undo brings it back in its place", bad, 0);
-  eq("a row that asks whether they replied has its yes, and no other row has it", rows.filter((f) => f.yes).map((f) => [f.entry, f.title.startsWith("Did ")]), rows.filter((f) => f.title.startsWith("Did ")).map((f) => [f.entry, true]));
+  eq("They replied stands on Home where Today has it, and nowhere else", rows.filter((f) => f.yes).map((f) => f.entry), (await today()).filter((c) => c.taps.some((t) => t.go === "replied")).map((c) => c.rec?.id));
   await start();
   await performPipeline(TOK.VERA, { type: "pipeline.snooze", id: "d_ask" } as never);
   check("...and \"Not now\" on Home is \"Not now\" in Pipeline", !(await today()).some((c) => c.rec?.id === "d_ask"));

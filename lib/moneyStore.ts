@@ -400,7 +400,7 @@ export function sweepMoney(s: State, memberId: string, nowMs: number): boolean {
 
 /** A deal's own Undo past its minutes. It holds what the tap changed, and on the new Pipeline only the member's next tap there clears it. */
 const lateUndo = (e: P.PipelineEntry, nowMs: number): boolean =>
-  !!e.markUndo && (P.pipe2On() || e.markUndo.post !== undefined) && !(nowMs - Date.parse(e.markUndo.at) <= P.MARK_UNDO_MS);
+  !!e.markUndo && (P.pipe2On() || e.markUndo.post !== undefined) && !(nowMs - Date.parse(P.undoAtOf(e.markUndo)) <= P.MARK_UNDO_MS);
 const SWEEP_MS = 60 * 60_000;
 let sweptAt = 0;
 /**
@@ -477,7 +477,7 @@ function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Me
     const e = was.deal && log?.entries.find((x) => x.id === was.deal!.id);
     if (was.deal) {
       // The deal as the tap left it, or changed since only beside what the tap did.
-      if (!e || (printOf(dealNow(e)) !== was.deal.now && e.markUndo?.at !== was.deal.mark.at)) return changed;
+      if (!e || (printOf(dealNow(e)) !== was.deal.now && (!e.markUndo || P.undoAtOf(e.markUndo) !== P.undoAtOf(was.deal.mark)))) return changed;
       const [prev, post] = [was.deal.mark.prev, was.deal.mark.post].map((v) => (v ? (parseOwn(v) as { stage?: P.Stage }) : {}));
       if (post.stage && post.stage !== e.stage) return changed;
       if (prev.stage && P.isOpen(prev.stage) && !P.isOpen(e.stage) && P.otherOpen(log!, e)) return { ok: false, say: NO.undoDeal(merlin.face(e.companyId)?.name ?? LOCKED) };
@@ -609,7 +609,7 @@ const dealNow = (e: P.PipelineEntry) => omit(e, "markUndo", "updatedAt");
 /** What a tap changed on a deal, as the Pipeline itself keeps it for Undo. */
 function undoOf(e: P.PipelineEntry, before: string, nowMs: number): Before["deal"] {
   P.keepUndo(e, before, nowMs);
-  return e.markUndo?.at === new Date(nowMs).toISOString() ? { id: e.id, mark: plainCopy(e.markUndo), now: printOf(dealNow(e)) } : undefined;
+  return e.markUndo && P.undoAtOf(e.markUndo) === new Date(nowMs).toISOString() ? { id: e.id, mark: plainCopy(e.markUndo), now: printOf(dealNow(e)) } : undefined;
 }
 
 /**

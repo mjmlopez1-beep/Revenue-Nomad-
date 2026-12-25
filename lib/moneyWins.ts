@@ -190,7 +190,7 @@ function follow(t: BookTerm, e: Entry, name: string, today: string): BookTerm {
 /** The Undo of the tap that closed this deal still runs, and brings the signature back: what it was before. */
 function mayReturn(e: Entry | undefined, nowMs: number): boolean {
   const u = e?.markUndo;
-  if (!u?.prev || !(nowMs - Date.parse(u.at) <= P.MARK_UNDO_MS)) return false;
+  if (!u?.prev || !(nowMs - Date.parse(P.undoAtOf(u)) <= P.MARK_UNDO_MS)) return false;
   return (parseOwn(u.prev) as { stage?: unknown } | null)?.stage === "won";
 }
 /** The agreement a deal made itself, not one typed by hand or kept from a paper that the deal was signed as. */
@@ -339,7 +339,7 @@ export function dealFrom(e: Entry, agreed: Agreed | undefined, face: OnFile | nu
 /* ---------- what goes ---------- */
 
 const keepsAgreed = (b: MoneyBook, id: string, e: Entry | undefined, nowMs: number): boolean =>
-  !!e && !b.clients.some((c) => c.terms.some((t) => t.deal === id)) && (P.isOpen(e.stage) || e.stage === "quiet" || e.stage === "won" || (!!e.markUndo && nowMs - Date.parse(e.markUndo.at) <= P.MARK_UNDO_MS));
+  !!e && !b.clients.some((c) => c.terms.some((t) => t.deal === id)) && (P.isOpen(e.stage) || e.stage === "quiet" || e.stage === "won" || (!!e.markUndo && nowMs - Date.parse(P.undoAtOf(e.markUndo)) <= P.MARK_UNDO_MS));
 /** Is something here only because a tap could still be undone, and no longer can be? */
 export function hasTakenBack(b: MoneyBook, entries: readonly Entry[], nowMs: number): boolean {
   if (!b.agreed && !b.clients.some((c) => c.terms.some((t) => t.deal))) return false;
