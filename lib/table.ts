@@ -9362,7 +9362,7 @@ export async function moveState(
   // "the seat may be open again" about their own seat reads as Merlin not knowing them (features audit F14).
   // A lead the member passed to a peer is the peer's now (unless the peer declined it): never a move of the member's (audit d1).
   const passed = (s.peers?.passes ?? []).filter((q) => q.by === me.id && q.status !== "declined").map((q) => q.companyId);
-  const hidden = new Set([...movesHidden(log, nowMs), ...pipelineHidden(s.pipeline?.[me.id], nowMs), ...memberOwnCompanyIds(seed, s, me.id), ...passed]);
+  const hidden = new Set([...movesHidden(log, nowMs), ...pipelineHidden(s.pipeline?.[me.id], nowMs, localDay(nowMs, tz)), ...memberOwnCompanyIds(seed, s, me.id), ...passed]);
   return { hidden: new Set([...hidden].map((id) => pubId(id))), month: movesThisMonth(log, nowMs), crystal: crystalOf(s, me.id, nowMs), free: freeMoveOf(s, me.id, nowMs), picked: new Set(pickedToday(s.pipeline?.[me.id], nowMs, tz).map((e) => pubId(e.companyId))), done: new Set(doneIds.map(([id]) => pubId(id))), doneToday: new Set(doneIds.filter(([, at]) => localDay(Date.parse(at), tz) === localDay(nowMs, tz)).map(([id]) => pubId(id))) };
 }
 

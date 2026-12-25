@@ -338,17 +338,33 @@ async function rules() {
       made: (w) => (w.askIntro("a", "quarry", 0), undefined),
       declined: (w) => (w.askIntro("a", "quarry", 0), undefined),
     };
-    const flat = (w: ReturnType<typeof walk>) => JSON.stringify({ e: w.log.entries.map((e) => ({ ...e, markUndo: undefined })), i: w.log.intros, off: w.log.off ?? {} });
-    const rows = P.PLAN_DOS.map((what) => {
+    // The new Pipeline's Undo (RN_PIPE2) keeps only what a tap changed, so a deal taken back is a deal touched now: its last change is not part of it.
+    const flat = (w: ReturnType<typeof walk>, pipe2 = false) => JSON.stringify({ e: w.log.entries.map((e) => ({ ...e, markUndo: undefined, ...(pipe2 ? { updatedAt: "" } : {}) })), i: w.log.intros, off: w.log.off ?? {} });
+    for (const pipe2 of [false, true]) {
+      const rows = P.PLAN_DOS.map((what) => {
+        const w = walk();
+        const key = setup[what](w);
+        const [was, seen] = [flat(w, pipe2), w.seen("a")];
+        const did = P.planTap(w.log, w.by("a"), { do: what, seen, key, sig: { inAt: iso(at(3)) } }, at(4), pipe2 ? localDay(at(4)) : null);
+        const now = flat(w, pipe2);
+        const u = w.by("a").markUndo!;
+        const back = pipe2 ? P.undoTap(w.by("a"), at(4) + 5 * 60_000) && (P.undoBeside(w.log, u), true) : !["gone", null].includes(P.undoMark(w.log, w.by("a"), at(4) + 5 * 60_000) as any);
+        return { what, did, moved: now !== was, back: back && flat(w, pipe2) === was, was, now: flat(w, pipe2) };
+      });
+      fault(7, `every answer's Undo puts the deal, its dates, the introduction and the question back exactly${pipe2 ? ", with the new Pipeline on too" : ""}`, rows.length === 10 && rows.every((r) => r.did && r.moved && r.back), rows.filter((r) => !r.did || !r.moved || !r.back));
+    }
+    {
+      // With the new Pipeline on, what came in between the tap and its Undo stays: a note they typed, an answer the introducer gave.
       const w = walk();
-      const key = setup[what](w);
-      const [was, seen] = [flat(w), w.seen("a")];
-      const did = P.planTap(w.log, w.by("a"), { do: what, seen, key, sig: { inAt: iso(at(3)) } }, at(4));
-      const now = flat(w);
-      const back = P.undoTap(w.log, w.by("a"), at(4) + 5 * 60_000);
-      return { what, did, moved: now !== was, back: !!back && back !== "gone" && flat(w) === was, was, now: flat(w) };
-    });
-    fault(7, "every answer's Undo puts the deal, its dates, the introduction and the question back exactly", rows.length === 10 && rows.every((r) => r.did && r.moved && r.back), rows.filter((r) => !r.did || !r.moved || !r.back));
+      w.askIntro("a", "quarry", 0);
+      const e = w.by("a");
+      P.planTap(w.log, e, { do: "wait", seen: w.seen("a"), key: F.askKey("a", e.lastOut) }, at(4), localDay(at(4)));
+      P.addNote(e, "Met her at a dinner", at(4, 1));
+      P.markIntro(askOf(w, "a")!, "made", "introducer", at(4) + 60_000);
+      const u = e.markUndo!;
+      const back = P.undoTap(e, at(4) + 5 * 60_000) && (P.undoBeside(w.log, u), true);
+      fault(7, "with the new Pipeline on, Undo keeps what came in since: a note, and the introducer's own answer", back && e.notes.length === 1 && askOf(w, "a")!.status === "made" && !Object.keys(w.log.off ?? {}).length, [back, e.notes, askOf(w, "a"), w.log.off]);
+    }
     const w = walk();
     w.note("a", "quarry", 0);
     const laptop = w.plan(2, 1)!.ask!;
@@ -357,10 +373,10 @@ async function rules() {
     w.tap("a", "booked", 2, 4);
     const was = flat(w);
     fault(7, "a card left open on a laptop can't erase the call booked on the phone", ([0, 1, 2] as const).every((k) => !w.answer(2, 5, k, laptop)) && flat(w) === was && !!w.by("a").dates.meeting, w.by("a"));
-    fault(7, "too late to undo is said, and changes nothing", P.undoTap(w.log, w.by("a"), at(2, 4) + P.MARK_UNDO_MS + 1000) === null && flat(w) === was);
+    fault(7, "too late to undo is said, and changes nothing", P.undoMark(w.log, w.by("a"), at(2, 4) + P.MARK_UNDO_MS + 1000) === null && flat(w) === was);
     const gone = walk();
     P.openEntry(gone.log, { id: "n", companyId: "quarry", channel: "email", to: { name: "Omar Haddad" }, source: "crystal", via: "note", nowMs: at(1) }).entry.markUndo = { at: iso(at(1)), prev: null };
-    fault(7, "Undo on the note that made the deal takes the deal out", P.undoTap(gone.log, gone.by("n"), at(1) + 60_000) === "gone" && !gone.log.entries.length);
+    fault(7, "Undo on the note that made the deal takes the deal out", P.undoMark(gone.log, gone.by("n"), at(1) + 60_000) === "gone" && !gone.log.entries.length);
   }
 
   console.log("\n8. Who wrote");
@@ -579,7 +595,7 @@ async function rules() {
             } else {
               const which = any([0, 1, 2] as const);
               if (!w.answer(d, h + 1, which, a)) no("an answer to the card as it is, is taken", here);
-              else if (r() < 0.2 && P.undoTap(w.log, w.by(a.entry!), at(d, h + 1) + 60_000) === null) no("and can be undone", here);
+              else if (r() < 0.2 && P.undoMark(w.log, w.by(a.entry!), at(d, h + 1) + 60_000) === null) no("and can be undone", here);
               else if (a.kind !== "talk" && a.key in (w.log.off ?? {}) && w.plan(d, h + 2)?.ask?.key === a.key) no("a \"Not yet\" isn't asked again the same day", here);
             }
           } else if (fresh.length && x < 0.6) {
@@ -711,7 +727,7 @@ async function server() {
     const told = P.planTap(log, d, { do: "made", seen: P.planSeen(d, log.intros[0]) }, Date.now()) && !!d.markUndo?.intro?.includes("Ann Lee");
     P.forgetGoogle(log, { gmail: true, calendar: true, google: true, names: new Set(["bea moss"]), emails: new Set() });
     check("Google disconnected: nobody from Google is left in a note kept", log.opened!.every((o) => !o.to.name && !o.to.google), log.opened);
-    check("nor in what a deal keeps for Undo, and the answer given stands", told && !/Ann Lee|Bea Moss/.test(JSON.stringify(log)) && log.intros[0].status === "made" && P.undoTap(log, d, Date.now()) === null, [told, log]);
+    check("nor in what a deal keeps for Undo, and the answer given stands", told && !/Ann Lee|Bea Moss/.test(JSON.stringify(log)) && log.intros[0].status === "made" && !P.undoTap(d, Date.now()) && P.undoMark(log, d, Date.now()) === null, [told, log]);
     const s = structuredClone(await T.loadState());
     purgeMember(s, await T.loadSeed(), ID.SENT, new Date().toISOString());
     check("an account closed: its notes and its answers are gone", !s.pipeline?.[ID.SENT] && JSON.stringify((await logOf("SENT")).opened).includes("Priya"));
@@ -719,6 +735,8 @@ async function server() {
 
   console.log("\nThe answers");
   {
+    /** The answers are given twice: on today's Pipeline, and with the new one on (RN_PIPE2), whose Undo keeps only what a tap changed. */
+    let on = "";
     /** Every answer a card has, one after another: what it saves, what the card says then, and Undo. */
     const each = async (k: Who, xs: [PlanDo, (v: NonNullable<HomeDay["reply"]>, e: any) => boolean][], at = (v: NonNullable<HomeDay["reply"]>): any => v.ask) => {
       for (const [what, ok] of xs) {
@@ -728,13 +746,16 @@ async function server() {
         const v = await plan(k);
         const e = (await logOf(k)).entries.find((x: any) => x.id === a.entry);
         const again = await tap(k, what, a);
-        if (["wait", "talk", "later"].includes(what)) fault(7, `${k}: "${what}" twice, on two screens, is the same answer once`, again.ok && again.message === t.message && JSON.stringify(await plan(k)) === JSON.stringify(v), [t.message, again.message]);
+        if (["wait", "talk", "later"].includes(what)) fault(7, `${on}${k}: "${what}" twice, on two screens, is the same answer once`, again.ok && again.message === t.message && JSON.stringify(await plan(k)) === JSON.stringify(v), [t.message, again.message]);
         const u = await undo(k, a.entry);
         const back = await plan(k);
-        fault(7, `${k}: "${what}" is saved, and Undo puts it all back`, t.ok && ok(v as any, e) && u.ok && JSON.stringify(back) === JSON.stringify(p0), [t.message, is({ reply: v } as any), v && say(v as any), e?.stage, u.message]);
-        if (!["wait", "talk", "later"].includes(what)) fault(7, `${k}: "${what}" twice is taken once, and says where the deal is`, !again.ok && /^[A-Z][\w ]+ is already at [A-Z][\w ]+, so nothing changed\.$/.test(again.message), again.message);
+        fault(7, `${on}${k}: "${what}" is saved, and Undo puts it all back`, t.ok && ok(v as any, e) && u.ok && JSON.stringify(back) === JSON.stringify(p0), [t.message, is({ reply: v } as any), v && say(v as any), e?.stage, u.message]);
+        if (!["wait", "talk", "later"].includes(what)) fault(7, `${on}${k}: "${what}" twice is taken once, and says where the deal is`, !again.ok && /^[A-Z][\w ]+ is already at [A-Z][\w ]+, so nothing changed\.$/.test(again.message), again.message);
       }
     };
+    for (const pipe2 of [false, true]) {
+    if (pipe2) process.env.RN_PIPE2 = "1";
+    on = pipe2 ? "the new Pipeline on, " : "";
     await each("CAL", [
       ["replied", (v, e) => v.state === "ask" && say(v as any).head === "Does Omar want to talk?" && e.stage === "replied"],
       ["wait", (v, e) => v.state === "waiting" && v.sent.length === 3 && e.stage === "sent"],
@@ -755,6 +776,21 @@ async function server() {
     await each("SEEN", [["notReply", (v, e) => v.state === "start" && e.stage === "sent" && v.n.notes === 2 && v.sent.some((r) => r.first === "Omar" && r.waits)]]);
     await each("AWAY", [["booked", (v, e) => v === null && e.stage === "meeting"]], (v) => v.won);
     await each("LONG", [["later", (v, e) => v.sent.some((r) => r.entry === e.id && r.act === null)], ["replied", (v) => v.state === "ask" && v.ask!.kind === "talk"]], (v) => v.sent.find((r) => r.act === "follow"));
+    }
+    {
+      // The new Pipeline is on: a deal a "no" closes gets its day to check back, as any other way to close it does, and Undo takes that off too.
+      for (const what of ["notnow", "no"] as const) {
+        const a = (await plan("TALK"))!.ask!;
+        await tap("TALK", what, a);
+        const e = (await logOf("TALK")).entries.find((x: any) => x.id === a.entry);
+        const back = e.backOn;
+        await undo("TALK", a.entry!);
+        const e2 = (await logOf("TALK")).entries.find((x: any) => x.id === a.entry);
+        check(`the new Pipeline on: "${what}" says when to check back, and Undo takes that off`, /^\d{4}-\d\d-\d\d$/.test(back ?? "") && !("backOn" in e2) && e2.stage === "replied", [back, e2]);
+      }
+      delete process.env.RN_PIPE2;
+      on = "";
+    }
     const a = (await plan("CAL"))!.ask!;
     await tap("CAL", "replied", a);
     await change((s) => (s.pipeline[ID.CAL].entries.find((e: any) => e.id === a.entry).markUndo.at = new Date(Date.now() - P.MARK_UNDO_MS - 1000).toISOString()));
@@ -779,6 +815,18 @@ async function server() {
   };
   const seen = await wordsAt("SEEN");
   fault(8, "someone else there wrote: the row, the button, the deal, the company's page and the bell name nobody", seen.other && seen.row === "Someone at Quarry Analytics wrote back" && [seen.button, seen.deal, seen.step].every((x) => x === "Write back") && seen.bell === "They wrote back at Quarry Analytics", seen);
+  {
+    // The same reply with the new Pipeline on: its own Today, its board and the deal's page read the one step (lib/dealNext.ts), so they name nobody either.
+    const { factsOf, stepCard } = await import("../lib/dealNext");
+    process.env.RN_PIPE2 = "1";
+    const w = await wordsAt("SEEN");
+    const e = (await PA.pipelineViewFor(TOK.SEEN))!.entries.find((x) => x.id === omar("SEEN"))!;
+    const card = [false, true].map((own) => stepCard(factsOf(e), "Quarry Analytics", { own }));
+    const t = await wordsAt("TALK");
+    delete process.env.RN_PIPE2;
+    fault(8, "the new Pipeline on, the same: nobody is named, on its own cards too", w.other && w.row === "Someone at Quarry Analytics wrote back" && [w.button, w.deal, w.step].every((x) => x === "Write back") && !/Omar/.test(JSON.stringify([w, card])), [w, card]);
+    fault(8, "the new Pipeline on: Omar wrote, so every one of them names Omar", !t.other && [t.button, t.deal, t.step].every((x) => x === "Reply to Omar"), t);
+  }
   const talk = await wordsAt("TALK");
   fault(8, "Omar wrote, as the member said: every one of them names Omar", !talk.other && talk.row === "Omar Haddad at Quarry Analytics replied" && [talk.button, talk.deal, talk.step].every((x) => x === "Reply to Omar") && talk.bell === "Omar Haddad wrote back from Quarry Analytics", talk);
   const at = Date.now();
