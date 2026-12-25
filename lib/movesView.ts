@@ -19,8 +19,9 @@ import { networkView } from "./google";
 import { loadSeed, loadState, memberByToken, moveState, pinFreeMove, tableInternals as T, viewPatch } from "./table";
 import { blockedWith } from "./paths/links";
 import { companyInternalOf, warmPathAt } from "./paths/ways";
-import { layersReady, noWarmPath, warmLayersKept } from "./paths/layers";
-import { handBack } from "./radar/steps";
+import { foundReady } from "./paths";
+import { noWarmPath, warmLayersKept } from "./paths/layers";
+import { runSliced } from "./radar/steps";
 import type { CompanyRec, Me } from "./tableTypes";
 import type { RadarRow, RadarView } from "./radar/types";
 import { MOVE_CANDIDATES, MOVES_LIVE_MAX, MOVES_MAX, buildMove, crystalList, freeFirst, hiringFirst, knowFrom, pickMoves, type KnowPerson, type Move, type MoveCandidate, type MoveWire, type MovesWire } from "./moves";
@@ -209,14 +210,10 @@ export async function warmFor(token: string | null, pubs: string[], nowMs: numbe
     const m = memberByToken(seed, token, s);
     if (!m) return new Set();
     const ids = pubs.flatMap((p) => companyInternalOf(seed, s, p) ?? []);
-    // What Warm Paths keeps for this member (carried across saves it never reads), the thread given back around it.
+    // What Warm Paths keeps for this member (carried across saves it never reads), else worked out with the thread given back between its steps.
     if (noWarmPath(seed, s, m)) return new Set();
-    if (!warmLayersKept(seed, s, m, nowMs)) {
-      await handBack();
-      await layersReady(seed, s, m, nowMs);
-      await handBack();
-    }
-    return new Set([...warmPathAt(seed, s, m, ids, nowMs)].map((id) => T.pubId(id)));
+    if (!warmLayersKept(seed, s, m, nowMs)) await foundReady(seed, s, m, nowMs);
+    return new Set([...(await runSliced(warmPathAt(seed, s, m, ids, nowMs), "moves.warm"))].map((id) => T.pubId(id)));
   } catch (e) {
     console.error("warm paths not read for today's picks", e);
     return new Set();

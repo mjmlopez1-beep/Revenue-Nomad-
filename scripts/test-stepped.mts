@@ -152,6 +152,8 @@ if (how) {
     const m = T.memberByToken(seed, people[4].token, s2)!;
     await Sig.freshPasses(seed, s2, now);
     Sig.taintState(s2);
+    // Their days on these passes are in, so the change below lands while the map itself is worked out, not before it began.
+    await (await import("../lib/radar")).warmCrystal(seed, s2, m, now);
     const one = W.warmReady(seed, s2, m, now);
     for (let i = 0; i < 3; i++) await S.handBack();
     Sig.untaintIfKept(seed, s2, now);

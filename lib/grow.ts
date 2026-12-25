@@ -42,7 +42,7 @@ import { connectAskWords, connectDraft, connectLimit, connectStage, connectSubje
 import { landingOn } from "./landing";
 import { connectAct, mayKnow } from "./connectAsk";
 import { blockedWith, hiddenMember, isTest, linksOf, madeUp, pairOk } from "./paths/links";
-import { layersReady, warmLayersSteps } from "./paths/layers";
+import { layersReady, layersSteps } from "./paths/layers";
 import { foundFor, foundReady, foundSteps } from "./paths";
 import { tieToPeer } from "./paths/find";
 import { contactEvidence, tieCmp, tieView, type TieGrade } from "./paths/tieLabel";
@@ -1362,7 +1362,7 @@ type Nudged = Map<string, { email: string; name: string; co: string }>;
 function* nudgeSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Nudged> {
   let at = 0;
   const out = new Map<string, { email: string; name: string; co: string }>();
-  const L = yield* warmLayersSteps(seed, s, me, nowMs);
+  const L = yield* layersSteps(seed, s, me, nowMs);
   const f = yield* foundSteps(seed, s, me, nowMs, true);
   const w = worldOf(seed, s, nowMs);
   const g = T.graph(seed, s);
@@ -1411,7 +1411,7 @@ function* mapSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<MapVi
   const idx = T.memberIndex(seed, s);
   const g = T.graph(seed, s);
   const tracks = T.tracksOf(seed, s);
-  const L = yield* warmLayersSteps(seed, s, me, nowMs);
+  const L = yield* layersSteps(seed, s, me, nowMs);
   yield;
   const targets = new Set([...(s.pipeline?.[me.id]?.entries ?? []).filter((e) => e.stage !== "lost").map((e) => e.companyId), ...(s.follows?.[me.id] ?? [])]);
   // DATA-9: the member's ideal client orders the list (a locked company reads its free facts alone, as its row shows).

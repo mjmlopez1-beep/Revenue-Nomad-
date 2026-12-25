@@ -47,6 +47,12 @@ type CompanyRec = import("../lib/tableTypes").CompanyRec;
 type ListInput = import("../lib/list/targets").ListInput;
 type MemberList = import("../lib/list/targets").MemberList;
 const tables = T.tableInternals;
+/**
+ * Crystal Ball's passes are this state's own from here on, and the pages asked for next are read off them. Passes from before may
+ * stand in until their refresh (lib/radar/signals.ts staleFor), and a page from each side of it ranks ways in differently: which of
+ * the two a page got was the machine's speed, and two pages that must be the same were not.
+ */
+const settled = async () => (await import("../lib/radar/signals")).freshPasses(await T.loadSeed(), await T.loadState(), Date.now());
 
 const asks = () => {
   const names = ["perfco 7", "labs", "saas", "austin", "zz no such", "11–50", "marketing", "a"];
@@ -461,6 +467,7 @@ async function change(): Promise<void> {
   Date.now = () => real() + past + off;
   const m = W.ACTIVE[6];
   // The ways in kept two minutes ago, and a change by somebody else since: a person who decides, at a company.
+  await settled();
   TP.forgetTargets(m.id);
   await TP.targetsPage(m.token, all, 0, 50, Date.now());
   const co = W.companies[7].id;
@@ -599,6 +606,8 @@ async function change(): Promise<void> {
   // All have been here today, so what a visit notes about them is saved.
   await get(first);
   await get(saver);
+  await settled();
+  TP.forgetTargets(back.id);
   const was = await get(back);
   await until(() => Q.viewLoad() === 0, 20_000);
   let open!: () => void;

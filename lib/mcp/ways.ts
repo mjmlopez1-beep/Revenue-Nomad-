@@ -16,10 +16,11 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { loadSeed, loadState } from "../table";
+import { loadSeed, loadState, tableInternals as T } from "../table";
 import { companyInternalOf, routesOf, wayInOf, waysTally } from "../paths/ways";
-import { asksAt, foundReady } from "../paths";
+import { asksAt, waysReady } from "../paths";
 import { HOW_ESTIMATED, WAY_BANDS, betweenWords } from "../paths/rank";
+import { connFast } from "./fast";
 import { ToolProblem, type Ctx, type ToolOut } from "./tools";
 
 type Run = (ctx: Ctx, work: () => Promise<ToolOut>) => Promise<CallToolResult>;
@@ -27,9 +28,11 @@ const SOMEONE = "someone you know";
 
 export async function waysIn(ctx: Ctx, a: { company_id?: string }): Promise<ToolOut> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  // The whole table's records in steps first: finding one company reads them at once.
+  if (connFast()) await T.prepare(seed, s);
   const id = companyInternalOf(seed, s, String(a.company_id ?? ""));
   if (!id) throw new ToolProblem("That company isn't on Merlin. Pass company_id from search_companies or get_company.");
-  await foundReady(seed, s, ctx.member, Date.now(), true);
+  if (connFast()) await waysReady(seed, s, ctx.member);
   const v = wayInOf(seed, s, ctx.member, id);
   if (v.locked)
     return {

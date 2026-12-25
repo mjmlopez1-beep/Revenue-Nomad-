@@ -130,7 +130,7 @@ async function main() {
   // count is on Warm Paths' strip (Network.tsx NetStrip, knownCount) and Home.
   check("10. the sidebar reads them (warm paths: the one layered number, rel21), and the people count is on Warm Paths' strip", /warmPathsTotal\(paths\.view\)/.test(shell) && !/network: \{ count:/.test(shell) && /people=\{peopleN\}/.test(src("app/post/ui3/Network.tsx")) && /const peopleN = knownCount\(k\.known\)/.test(src("app/post/ui3/Network.tsx")));
   const paths = src("lib/paths/index.ts");
-  check("10. Your network's locked count is Warm Paths' own (foundFor lockedWays)", /const lockedN = hide \? \(yield\* foundSteps\(seed, s, m, nowMs, true\)\)\.lockedWays\.size : locked\.size;/.test(paths) && /locked: lockedN\b/.test(paths));
+  check("10. Your network's locked count is Warm Paths' own (foundFor lockedWays)", /locked: hide \? foundFor\(seed, s, m, nowMs\)\.lockedWays\.size : locked\.size/.test(paths));
 
   /* ---------- one verb: Add to pipeline ---------- */
   const app = filesUnder(path.join(process.cwd(), "app")).filter((f) => !f.endsWith(path.join("post", "journey.ts")));

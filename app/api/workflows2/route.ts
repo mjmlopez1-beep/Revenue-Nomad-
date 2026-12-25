@@ -25,7 +25,9 @@ import { guarded } from "@/lib/apiGuard";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { V2Problem, answer, describeFor, getOne, hookCall, list, makeLive, remove, rename, retry, runNow, runOf, runs, save, setNodeOn, setOn, start, test, v2On } from "@/lib/workflows/v2";
+import { lookingNow } from "@/lib/look";
 import { parseOwn } from "@/lib/ownKeys";
+import { AS_MEMBER_SAY } from "@/lib/table";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -87,6 +89,8 @@ export const POST = guarded(async (req: NextRequest) => {
     return fail("That didn't go through. Refresh the page and try again.");
   }
   const at = publicOrigin(req);
+  // Seeing Merlin as a member, an admin changes none of their own deals, and a run can (lib/look.ts).
+  if (lookingNow() && (b?.op === "run" || b?.op === "retry" || (b?.op === "answer" && b.yes === true))) return fail(AS_MEMBER_SAY, 403);
   switch (b?.op) {
     case "save":
       return answerWith(() => save(token, b));
