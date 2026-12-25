@@ -1091,7 +1091,7 @@ export const POST = guarded(async (req: NextRequest) => {
     if (action.type === "profile") void memberClientIds(token).then((ids) => (ids.length ? import("@/lib/worker/dispatch").then((m) => m.startJob("about", { companyIds: [...ids] })) : null)).catch(() => {});
     if (patchless(action)) return sendJson(req, { ...out, version: viewVersion() });
     // What changed, as the member now sees it (viewPatch). Without it the answer still stands, and the page loads the table again.
-    const patch = await viewPatch(token, touchedIds(action, out), { asMember, since, benchmarks: BENCH_ACTIONS.has(action.type), found: action.type === "find" }).catch((e) => {
+    const patch = await viewPatch(token, touchedIds(action, out), { asMember, since, ...(action.type === "undoUnlock" ? { undone: String(action.at ?? "") } : {}), benchmarks: BENCH_ACTIONS.has(action.type), found: action.type === "find" }).catch((e) => {
       console.error("action answer without its records", e);
       return null;
     });
