@@ -8,7 +8,7 @@
  * botWall: a page behind a bot check says so and holds nothing else. Many ordinary pages carry the check's script beside
  * all their own words: those are read like any page.
  */
-import type { ReadPage } from "./html";
+import { readPage, type ReadPage } from "./html";
 
 /** Tags the readers follow to their closing tag. */
 const PAIRED = ["script", "style", "noscript", "template", "svg", "iframe", "object", "select", "textarea", "nav", "footer", "head", "header", "button", "form", "a", "title", "h1", "h2", "h3", "h4", "h5", "h6"] as const;
@@ -140,4 +140,16 @@ export function botWall(page: ReadPage): boolean {
   const own = page.lines.filter((l) => l.zone !== "hidden");
   const words = own.reduce((n, l) => n + l.text.length, 0);
   return words < 700 || own.length < 12 || (words < 3000 && own.some((l) => WALL.test(l.text)));
+}
+
+/** What a bot check leaves on an ordinary page it stands in front of: the marks of its script. */
+const CHECK_MARKS = /\bcf_chl_|\/cdn-cgi\/challenge-platform\/|cf-browser-verification|_incapsula_resource|px-captcha/gi;
+/**
+ * The page as the readers should see it: markup inside attributes written as text (plainMarkup), and, on a page with words
+ * of its own, a bot check's script no longer taken for the check itself. A page that is only the check stays one.
+ */
+export function ownPage(html: string): string {
+  const plain = plainMarkup(html);
+  if (plain.search(CHECK_MARKS) < 0 || botWall(readPage(plain))) return plain;
+  return plain.replace(CHECK_MARKS, " ");
 }

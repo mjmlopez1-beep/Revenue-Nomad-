@@ -31,6 +31,12 @@ import { isDue, settingOf } from "../schedule";
 import { backersOnSite, investorGraphEnabled } from "../investors/graph";
 import { descendants, parseHtml, textOf } from "../investors/dom";
 import { withCommas } from "../withCommas";
+import { siteFactsOn } from "../facts/types";
+import { readPage } from "../facts/html";
+import { factsIn, foldFacts, type ReadAt } from "../facts/page";
+import { heavyPage, ownPage } from "../facts/guard";
+import { linksOf } from "../leaders/extract";
+import { contactLink } from "../leaders/wide";
 import { doneToday, recordedRun } from "../worker/runs";
 import { noteTiers } from "../worker/meter";
 import { tierCounts, tiersOn, type Tier } from "../worker/tiers";
@@ -209,6 +215,12 @@ export async function aboutOne(t: AboutTarget, opts: FetchOpts = {}, fetchPage: 
     }
   }
   if (!page.ok) return { companyId: t.companyId, s: page.kind, why: page.reason, ...tried };
+  // With RN_SITE_FACTS on: a page built to hold the reader is not read, and a bot check's script on an ordinary page is no check.
+  const wide = siteFactsOn();
+  if (wide) {
+    if (heavyPage(page.html)) return { companyId: t.companyId, s: "skipped", why: "page too heavy", host: page.host, ...tried };
+    page = { ...page, html: ownPage(page.html) };
+  }
   let read = t;
   let found: AboutOutcome["site"];
   let login = !!known;
@@ -219,7 +231,7 @@ export async function aboutOne(t: AboutTarget, opts: FetchOpts = {}, fetchPage: 
     login = true;
     const alt = await marketingSite(t, page, opts, fetchPage);
     if (!alt) return { companyId: t.companyId, s: "skipped", why: "website is a login page", host: page.host, login: true, ...tried };
-    page = alt.page;
+    page = wide ? { ...alt.page, html: heavyPage(alt.page.html) ? "" : ownPage(alt.page.html) } : alt.page;
     read = { ...t, domain: alt.domain };
     found = { domain: alt.domain, url: alt.page.url, from: alt.from };
   }
@@ -232,6 +244,8 @@ export async function aboutOne(t: AboutTarget, opts: FetchOpts = {}, fetchPage: 
       sells = undefined;
     }
   }
+  // A site found only by trying other endings of the name (.io, .co, .com) may be another company of that name: no facts from it.
+  const facts = wide && found?.from !== "tld" ? await factsRead(read, page, opts, delayMs) : undefined;
   const got = extractAbout(page.html, t.name);
   // "<industry> software" in the About is who the company sells to, as plainly as a heading says it.
   if (sells && got.ok) {
@@ -241,7 +255,7 @@ export async function aboutOne(t: AboutTarget, opts: FetchOpts = {}, fetchPage: 
       sells = { ...sells, sellsTo: RN_INDUSTRIES.filter((i) => all.has(i)).slice(0, SELLS_TO_MAX) };
     }
   }
-  const more = { ...tried, ...(sells ? { sells } : {}), ...where, stack: stackOf(page.html), marks: marksOf(page.html, new Date().toISOString()), ...(investorGraphEnabled() ? await backersRead(read, page, opts, fetchPage === fetchHomepage ? undefined : fetchPage) : {}) };
+  const more = { ...tried, ...(sells ? { sells } : {}), ...where, ...(facts ? { facts } : {}), stack: stackOf(page.html), marks: marksOf(page.html, new Date().toISOString()), ...(investorGraphEnabled() ? await backersRead(read, page, opts, fetchPage === fetchHomepage ? undefined : fetchPage) : {}) };
   if (!got.ok) return { companyId: t.companyId, s: "skipped", why: got.reason, host: page.host, ...more };
   return { companyId: t.companyId, s: "filled", text: got.text, hash: hashText(got.text), host: page.host, ...more };
 
@@ -252,6 +266,44 @@ export async function aboutOne(t: AboutTarget, opts: FetchOpts = {}, fetchPage: 
     } catch {
       return null;
     }
+  }
+}
+
+/**
+ * What the homepage says of the company itself: where it is, its size, the year it was founded, the money it raised
+ * (lib/facts, RN_SITE_FACTS=1). With no headquarters on file and none on the homepage, the contact page it links to is read
+ * too: one more request, the same site only, robots.txt checked. Never throws; undefined when the pages say none of it.
+ */
+export async function factsRead(t: Pick<AboutTarget, "domain" | "name" | "placed">, home: Extract<Page, { ok: true }>, opts: FetchOpts = {}, delayMs = DELAY_MS): Promise<AboutOutcome["facts"]> {
+  try {
+    const o: FetchOpts = { ...opts, allow: opts.allow ?? testAllowance() };
+    const own = startUrl(t.domain, o.allow);
+    const site = registrable(home.host);
+    if (!own || registrable(own.hostname) !== site || pageJunk(home.html)) return undefined;
+    const at = new Date().toISOString();
+    const reads: ReadAt[] = [];
+    const take = (p: Extract<Page, { ok: true }>, kind: "home" | "contact") => reads.push({ read: factsIn(readPage(p.html), { names: [t.name], site: new URL(p.url).hostname, kind, now: at }), url: p.url });
+    take(home, "home");
+    if (!t.placed && !foldFacts(reads, at).place) {
+      const sameSite = (u: URL) => registrable(u.hostname) === site && (u.protocol === "http:" || u.protocol === "https:");
+      const link = linksOf(home.html, home.url, sameSite, (u, text) => (contactLink(u, text) ? "contact" : null)).find((l) => l.kind === "contact");
+      if (link) {
+        const u = new URL(link.url);
+        if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
+        const robots = await fetchRobotsTxt(new URL(`${u.protocol}//${u.host}`), o);
+        if (!robots || robotsAllowsPath(robots, `${u.pathname}${u.search}`)) {
+          const p = await fetchPageAt(link.url, o);
+          if (p.ok && sameSite(new URL(p.url)) && !heavyPage(p.html)) {
+            const html = ownPage(p.html);
+            if (!pageJunk(html)) take({ ...p, html }, "contact");
+          }
+        }
+      }
+    }
+    const said = foldFacts(reads, at);
+    return Object.keys(said).length ? said : undefined;
+  } catch {
+    return undefined;
   }
 }
 

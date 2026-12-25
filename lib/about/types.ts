@@ -97,6 +97,8 @@ export interface AboutTarget {
   site?: { domain: string; from: AboutSiteFrom };
   /** The company's tier (lib/worker/tiers.ts), with RN_TIERS on. */
   tier?: number;
+  /** A headquarters is on file (RN_SITE_FACTS=1): the contact page is not read for one. */
+  placed?: true;
 }
 
 /** What one company's try came to. `text` only when filled. */
@@ -121,6 +123,8 @@ export interface AboutOutcome {
   /** The investor graph (RN_INVESTOR_GRAPH=1) only: the backers the page names (lib/investors/graph.ts backersOnSite), and the page. */
   backers?: import("../investors/graph").SiteBacker[];
   backersUrl?: string;
+  /** What its pages say of the company itself: where it is, its size, the year founded, the money raised (RN_SITE_FACTS=1, lib/facts). */
+  facts?: import("../facts/types").SiteFacts;
 }
 
 /** The run under way in this process (one at a time), for Pilot metrics. */

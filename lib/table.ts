@@ -174,7 +174,7 @@ import {
   LEADERS_SOURCE, LEADER_RELATIONSHIP, sitesTitle, REAL_PEOPLE_VERSION, type LeaderFn, type LeaderHow, type LeaderTop,
 } from "./leaders/types";
 import { mergeFunctions, mergeTop } from "./leaders/pick";
-import { siteFactsOn, type PostingFacts, type SiteFacts } from "./facts/types";
+import { siteFactsOn, type PostingFacts, type PostingOutcome, type PostingSaid, type PostingTarget, type SiteFacts } from "./facts/types";
 import { bandOf } from "./facts/page";
 import { mayTake, mergeFacts, noFacts, outsideUs, type FactField, type Writer } from "./facts/keep";
 import { tidyTitle, tidyTitleAt } from "./titleTidy";
@@ -645,6 +645,11 @@ interface RoleTrack {
   kind?: OppKind;
   poster?: PosterKind;
   kindWhy?: string;
+  /** What the posting's own page said of the seat (lib/facts/posting.ts, RN_SITE_FACTS=1): the title it reports to, whose role it is. */
+  said?: PostingSaid;
+  /** When its page was last tried for that, and whether it was read. */
+  readAt?: string;
+  readOk?: true;
 }
 /** One job board, as the scan has known it. */
 interface BoardHealth {
@@ -6770,6 +6775,17 @@ function oppView(o: OppClass, posterName: string): Pick<EngagementRec, "kind" | 
 
 /** The kind the scan read from a listing's words (lib/oppKind.ts), kept on its track. A listing that reads direct now clears an older kind. */
 function keepKind(r: RoleTrack, raw: { kind?: unknown; poster?: unknown; kindWhy?: unknown }): void {
+  keepListingKind(r, raw);
+  applySaid(r);
+}
+/** A posting whose own page says the role is for another company than the one it is listed under (RN_SITE_FACTS=1): through that company, never its own opening. */
+function applySaid(r: RoleTrack): void {
+  if (!siteFactsOn() || !r.said?.notTheirs) return;
+  r.kind = "via";
+  r.poster ??= "firm";
+  r.kindWhy = r.said.notTheirs === "client" ? "The posting is for a client of the company that listed it" : "The posting is about another company";
+}
+function keepListingKind(r: RoleTrack, raw: { kind?: unknown; poster?: unknown; kindWhy?: unknown }): void {
   const kind = typeof raw.kind === "string" && (OPP_KINDS as readonly string[]).includes(raw.kind) ? (raw.kind as OppKind) : null;
   if (!kind || kind === "direct") {
     delete r.kind;
@@ -16004,6 +16020,11 @@ function leaderNameOff(s: State, g: Graph, companyId: string, name: string, now:
       delete rec.top;
       off = 1;
     }
+    if (rec.more?.some((l) => sameName(l.name, name))) {
+      rec.more = rec.more.filter((l) => !sameName(l.name, name));
+      if (!rec.more.length) delete rec.more;
+      off = 1;
+    }
     // What was moved aside (lib/leaders/real.ts setAside) keeps no name they asked to take off either.
     for (const [fn, l] of Object.entries(rec.aside?.functions ?? {})) if (l.name && sameName(l.name, name)) delete rec.aside!.functions![fn];
     if (rec.aside?.top && sameName(rec.aside.top.name, name)) delete rec.aside.top;
@@ -17077,7 +17098,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         if (hrs >= 1 && hrs <= 80 && lacks("hours")) put(r.engagementId, "hours", String(hrs));
         // The middle of a range the scan once stored ("16 to 23" as 20) comes off: nobody said that number.
         const oldHours = s.values[fkey(r.engagementId, "hours")];
-        if (raw.hoursOpen && oldHours?.by === "scan") {
+        if (raw.hoursOpen && oldHours?.by === "scan" && !(r.said && siteFactsOn())) {
           delete s.values[fkey(r.engagementId, "hours")];
           delete s.verifications[fkey(r.engagementId, "hours")];
         }
@@ -18382,6 +18403,131 @@ function keepFacts(s: State, node: CompanyNode, read: SiteFacts | undefined, now
   return n;
 }
 
+/** A posting read is read again after this long while it is open; one that could not be read is tried again sooner. */
+const POSTING_AGAIN_DAYS = 45;
+const POSTING_RETRY_DAYS = 10;
+/** Job sites that keep a posting behind a sign-in, and networks where people post: never opened for this. */
+const NOT_A_POSTING_PAGE = /(?:^|\.)(?:linkedin|indeed|glassdoor|ziprecruiter|facebook|instagram|twitter|x|reddit)\.com$/i;
+/** The open postings due a read for what they say (lib/facts/postings.ts): never read first, at the companies that matter most to members, newest first. */
+export async function postingTargets(limit: number, nowIso?: string): Promise<PostingTarget[]> {
+  if (!siteFactsOn()) return [];
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
+  const g = await viewGraphSliced(seed, s, breathe);
+  const steps = leadersWeightsSteps(seed, s, g);
+  let at = steps.next();
+  while (!at.done) {
+    await breathe();
+    at = steps.next();
+  }
+  const w = at.value;
+  const out: (PostingTarget & { w: number; read: number; day: string })[] = [];
+  for (const [key, r] of Object.entries(s.scan.roles)) {
+    if (r.closedAt) continue;
+    const age = r.readAt ? nowMs - Date.parse(r.readAt) : Infinity;
+    if (age < (r.readOk ? POSTING_AGAIN_DAYS : POSTING_RETRY_DAYS) * DAY) continue;
+    const c = g.companies.get(r.companyId);
+    const title = live(g.engagements.get(r.engagementId), s, "role");
+    if (!c || !title) continue;
+    const site = hostOf(live(c, s, "website"));
+    const links = [...new Set([r.url, ...(r.urls ?? [])].filter(Boolean).map((u) => (/^https?:\/\//i.test(u) ? u : `https://${u}`)))].filter((u) => !NOT_A_POSTING_PAGE.test(hostOf(u) ?? ""));
+    if (!links.length) continue;
+    // The company's own site or its applicant system first, then the board that listed it.
+    links.sort((a, b) => postingRank(a, site) - postingRank(b, site));
+    out.push({ key, company: c.name, title, urls: links.slice(0, 3), w: w.get(c.id) ?? 0, read: r.readAt ? 1 : 0, day: r.postedAt ?? r.firstSeen });
+  }
+  out.sort((a, b) => a.read - b.read || b.w - a.w || b.day.localeCompare(a.day) || a.key.localeCompare(b.key));
+  return out.slice(0, Math.max(0, limit)).map(({ w: _w, read: _r, day: _d, ...t }) => t);
+}
+/** Store what a batch of postings said (lib/facts/posting.ts). Returns how many facts went on the record. */
+export const savePostings = viaWeb("savePostings", savePostingsHere);
+async function savePostingsHere(outcomes: PostingOutcome[], nowIso?: string): Promise<number> {
+  if (!outcomes.length || !siteFactsOn()) return 0;
+  return mutate((s, seed) => {
+    const now = nowIso ?? new Date().toISOString();
+    const g = readGraph(seed, s);
+    const hosts = hostsOnFile(seed, s);
+    let n = 0;
+    for (const o of outcomes) {
+      const r = s.scan.roles[o.key];
+      const c = r && g.companies.get(r.companyId);
+      const e = r && g.engagements.get(r.engagementId);
+      if (!r || !c || !e) continue;
+      r.readAt = now;
+      if (!o.facts || !o.url) {
+        delete r.readOk;
+        continue;
+      }
+      r.readOk = true;
+      n += keepPosting(s, hosts, c, e, r, o.facts, o.url, now);
+    }
+    return n;
+  }, { graph: true });
+}
+/** Hours a week as a posting gives them: "15", or a range "10–20" (low below high, 80 at most). */
+const HOURS_SAID = /^(\d{1,2})(?:–(\d{1,2}))?$/;
+/**
+ * One posting's facts, put where they belong: the hours and the pay on the seat (over what the scan read from the board's
+ * card, never over a member), and what it says of the company on the company, where nothing better is on file (keepFacts,
+ * takeFact). A posting for somebody else says nothing about the company it is listed under.
+ */
+function keepPosting(s: State, hosts: ReadonlyMap<string, string>, node: CompanyNode, e: EngNode, r: RoleTrack, f: PostingFacts, page: string, now: string): number {
+  let n = 0;
+  r.said = {
+    at: now,
+    page,
+    ...(f.reportsTo ? { reportsTo: tidy(f.reportsTo, 80) } : {}),
+    ...(f.department ? { department: tidy(f.department, 60) } : {}),
+    ...(f.where ? { where: tidy(f.where, 80) } : {}),
+    ...(f.notTheirs ? { notTheirs: f.notTheirs } : {}),
+  };
+  applySaid(r);
+  const seat = (field: "hours" | "rate" | "function", value: string | null) => {
+    if (!value) return;
+    const k = fkey(e.id, field);
+    const v = s.values[k];
+    // What a person said stands. So does what the records hold, unless they read it from this very posting (an open role that came with them).
+    if (v ? v.status !== "live" || v.by !== "scan" || v.value === value : !!e.seedFields[field] && (r.source !== "seed" || e.seedFields[field] === value)) return;
+    s.values[k] = { value, by: "scan", at: now, status: "live" };
+    delete s.verifications[k];
+    n++;
+  };
+  const hours = HOURS_SAID.exec(f.hours ?? "");
+  const lo = Number(hours?.[1]);
+  const hi = Number(hours?.[2] ?? hours?.[1]);
+  if (hours && lo >= 1 && hi <= 80 && lo <= hi) seat("hours", lo === hi ? String(lo) : `${lo}–${hi}`);
+  else if (f.hoursOpen && s.values[fkey(e.id, "hours")]?.by === "scan") {
+    // The posting gives two different weeks, or leaves them open: a number the board's card gave is not kept.
+    delete s.values[fkey(e.id, "hours")];
+    delete s.verifications[fkey(e.id, "hours")];
+  }
+  if (f.rate) seat("rate", cleanValue(fieldDef("engagement", "rate")!, f.rate).value);
+  if (f.department && !live(e, s, "function")) {
+    const fn = functionOf(f.department);
+    if (fn && fn !== "Other") seat("function", fn);
+  }
+  if (f.notTheirs) return n;
+  const on = { page, at: now, from: "posting" as const };
+  n += keepFacts(
+    s,
+    node,
+    {
+      ...(f.place ? { place: { ...f.place, ...on } } : {}),
+      ...(f.size ? { size: { ...f.size, ...on } } : {}),
+      ...(f.founded ? { founded: { year: f.founded, ...on } } : {}),
+      ...(f.raise ? { raise: { ...f.raise, ...on } } : {}),
+    },
+    now,
+  );
+  if (f.ownership && takeFact(s, node, "ownership", f.ownership, "posting", now)) n++;
+  if (f.industry && takeFact(s, node, "industry", f.industry, "posting", now)) n++;
+  if (f.about && takeFact(s, node, "about", f.about, "posting", now)) n++;
+  // Its website, when none is on file and no other company here has it.
+  const host = f.website ? hostOf(f.website) : null;
+  if (host && !live(node, s, "website") && siteKey(host) === host && !hosts.has(host) && takeFact(s, node, "website", host, "posting", now)) n++;
+  return n;
+}
+
 /** Whether the website reader may write this fact about how a company sells: nobody else has (our records, a member, an admin's removal). */
 function siteMayWrite(s: State, node: CompanyNode, field: string): boolean {
   if (node.seedFields[field]) return false;
@@ -18454,6 +18600,7 @@ export async function aboutTargets(nowIso?: string): Promise<AboutTarget[]> {
       ...(li && !li.includes("/") && li !== due.domain ? { linkedinSite: li } : {}),
       ...(found ? { site: found } : {}),
       ...(tier ? { tier } : {}),
+      ...(siteFactsOn() && live(node, s, "hq") ? { placed: true as const } : {}),
     });
   }
   out.sort((a, b) => Number(!!a.prev) - Number(!!b.prev) || (a.prev?.at ?? "").localeCompare(b.prev?.at ?? ""));
@@ -18584,6 +18731,7 @@ async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | nu
         return "unchanged";
       }
       s.values[k] = { value: o.text, by: ABOUT_BY, at: now, status: "live" };
+      if (stored && !ours) delete s.verifications[k];
       about.companies[o.companyId] = status;
       industryFromAbout(node, o.text);
       return "filled";
@@ -19289,7 +19437,8 @@ function leadersDue(s: State, node: CompanyNode, nowMs: number, tier?: Tier): { 
   // Read by an older reader (lib/leaders/types.ts READER_VERSION): due again now, whatever its age.
   if ((prev.v ?? 1) < leadersReader()) return { domain, prev };
   // Read while nobody knew where the company was, so the names on its page were let go, and it is known to be in the United States now: read again.
-  if (siteFactsOn() && prev.nameless && namesAllowedAt(node, s)) return { domain, prev };
+  // (A read that failed since waits its turn like any other.)
+  if (siteFactsOn() && prev.nameless && prev.ok && namesAllowedAt(node, s)) return { domain, prev };
   const age = nowMs - Date.parse(prev.checkedAt);
   if (!Number.isFinite(age)) return { domain, prev };
   // With RN_TIERS on, the company's tier sets the clock (lib/worker/tiers.ts FIELD_DAYS.leaders); off, the fixed 75 and 30 days.

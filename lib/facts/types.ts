@@ -105,3 +105,23 @@ export interface PostingFacts {
   /** The role is for another company than the one on the listing: "client" (an agency's client) or "other" (the posting's own text is about another company). */
   notTheirs?: "client" | "other";
 }
+
+/** What a posting said of the seat itself, kept with the role (lib/table.ts RoleTrack.said). Titles only, never a name. */
+export interface PostingSaid extends Pick<PostingFacts, "reportsTo" | "department" | "where" | "notTheirs"> {
+  at: string;
+  page: string;
+}
+/** An open posting to read (lib/facts/postings.ts): the role's key, the company and title it is listed under, and its links, best first. */
+export interface PostingTarget {
+  key: string;
+  company: string;
+  title: string;
+  urls: string[];
+}
+/** What one posting's read came to: the page it was read on and what it says, or why not. */
+export interface PostingOutcome {
+  key: string;
+  url?: string;
+  facts?: PostingFacts;
+  why?: string;
+}

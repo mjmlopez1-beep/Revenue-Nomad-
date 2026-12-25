@@ -38,6 +38,7 @@ import { articleLike, contactLink, onePersonsPage } from "./wide";
 import { siteFactsOn } from "../facts/types";
 import { readPage } from "../facts/html";
 import { botWall, heavyPage, plainMarkup } from "../facts/guard";
+import { readPostings } from "../facts/postings";
 import { factsIn, foldFacts, type ReadAt } from "../facts/page";
 import type { FactPage } from "../facts/place";
 import { DAILY_BATCH, LEADERS_MAX_BYTES, leadersEnabled, leadersProgress, NEXT_BATCH, type LeaderFn, type LeadersOutcome, type LeadersRunSummary, type LeadersTarget } from "./types";
@@ -378,13 +379,15 @@ export function runLeaders(o: RunOpts = {}): Promise<LeadersRunSummary> {
     leadersProgress.running = true;
     leadersProgress.run = run;
     try {
+      const gate = hostGates();
+      const fetchOpts: FetchOpts = { ...o.fetch, hostGate: o.fetch?.hostGate ?? gate };
+      // What the open postings say of the seat and the company goes first (RN_SITE_FACTS=1, lib/facts/postings.ts): where a company is decides who may be named there.
+      if (siteFactsOn()) await readPostings({ fetch: fetchOpts, now, ...(o.delayMs !== undefined ? { delayMs: o.delayMs } : {}) }).catch((e) => console.error("postings: the run failed", e));
       let targets = await leadersTargets(run.startedAt);
       const cap = o.limit ?? (scope === "next" ? NEXT_BATCH : undefined);
       if (cap !== undefined) targets = targets.slice(0, Math.max(0, cap));
       run.total = targets.length;
       if (tiersOn()) noteTiers(tierCounts(targets, (t) => (t.tier ?? 5) as Tier));
-      const gate = hostGates();
-      const fetchOpts: FetchOpts = { ...o.fetch, hostGate: o.fetch?.hostGate ?? gate };
       const delay = o.delayMs ?? DELAY_MS;
       let pending: LeadersOutcome[] = [];
       let lastSave = Date.now();
