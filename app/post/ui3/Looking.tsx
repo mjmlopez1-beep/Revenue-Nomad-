@@ -380,12 +380,14 @@ const CLIENT_WORDS = { now: "Your client", past: "Past client" } as const;
 export function Card({ r, i, rec, today, on, onClick }: { r: LookingRow; i: CoInfo | null; rec: CompanyRecord | null; today: string; on: boolean; onClick: () => void }) {
   const own = isOwn(r);
   const way = r.locked || r.client ? (r.about.know ? KNOW : null) : wayTag(rec);
+  // A named one goes by the role's own title, as its page does. A locked one by its function alone: the title could give it away.
+  const said = whyOf(r, rec);
   // An earlier one says when it looked.
   const late = own && !r.dayCount;
   const line = late ? whereWords(r) : sizePlace(r.about) ?? (own ? whereWords(r) : r.locked ? null : r.about.kind);
   const tags = [
     r.client ? ["client", CLIENT_WORDS[r.client]] : null,
-    !r.client && r.about.hiring ? ["way", `Hiring a ${r.about.hiring}`] : null,
+    !r.client && r.about.hiring ? ["way", said && /^Hiring an? /.test(said) ? said : `Hiring a ${r.about.hiring}`] : null,
     own && !late && r.back ? ["again", "Back again"] : null,
     own && !late && readPricing(r) ? ["hot", "Read pricing"] : null,
     way ? ["way", way] : null,
