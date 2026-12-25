@@ -105,6 +105,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("Google expiry", () => expireGoogle(nowMs));
   // A Revenue Nomad answer the member added nothing from goes 30 days after the lookup (lib/rnlink/expire.ts).
   await part("Revenue Nomad expiry", async () => (await import("./rnlink/expire")).expireUnlinked(nowMs));
+  // RN_RENEW_LINKS=<a moment>: everyone here since then gets a new sign-in link (lib/signin.ts renewLinks). Once.
+  if (process.env.RN_RENEW_LINKS) await part("new sign-in links", async () => (await import("./signin")).renewLinks(nowMs));
   // An account closed 30 days ago loses its personal data (lib/account.ts purgeDue).
   await part("account purge", async () => (await import("./account")).purgeDue(nowMs));
   // Copies nobody can use any more (a deal kept for its Undo, a line about someone from a source deleted since): at the first look after a start, then once a day (lib/oldCopies.ts).
