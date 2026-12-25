@@ -21,7 +21,7 @@ import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, z
 import * as P from "./pipeline";
 import { callOf, dayNear, monthLong, moreFacts, onDay, timeWords, waitsOnMember, type NextFacts } from "./dealNext";
 import { monthOf } from "./money";
-import { localDay } from "./localDay";
+import { localDay, localMinutes } from "./localDay";
 import type { AskAnswer } from "./company/record";
 import type { Action, ActionResult } from "./tableTypes";
 import type { StoredProposal } from "./proposals/types";
@@ -149,9 +149,9 @@ function gmailSees(s: State, me: Member): boolean {
   return networkOn() && !!n?.gmail && n.gmail.status !== "reconnect" && !!n.gm && gmailOnPlan(s, me);
 }
 
-/** What detection reads for a member, from the committed state (its graph is built once and shared). */
-function seeFor(seed: Seed, s: State, me: Member, crystal: Set<string>): P.DetectInput {
-  return { signals: signalsFor(seed, s, me), replies: repliesFor(s, me.id), peers: peersFor(s, me.id), newAt: newAtFor(s, me, crystal), newId, gmail: gmailSees(s, me), ...(P.pipe2On() ? { meets: true } : {}) };
+/** What detection reads for a member, from the committed state (its graph is built once and shared), on the member's own day. */
+function seeFor(seed: Seed, s: State, me: Member, crystal: Set<string>, nowMs: number): P.DetectInput {
+  return { signals: signalsFor(seed, s, me), replies: repliesFor(s, me.id), peers: peersFor(s, me.id), newAt: newAtFor(s, me, crystal), newId, gmail: gmailSees(s, me), today: localDay(nowMs, zoneOf(s, me.id)), ...(P.pipe2On() ? { meets: true } : {}) };
 }
 
 /** Move one member's pipeline in `s` by what Merlin sees (`see`). Returns how many entries changed. */
@@ -179,17 +179,44 @@ function detectIn(s: State, memberId: string, see: P.DetectInput, nowMs: number)
 /**
  * Bring a member's pipeline up to date with what Merlin sees, writing only when something moved
  * (a dry run on a copy of their pipeline first). After a sync of their Google account, and before
- * their pipeline is shown.
+ * their pipeline is shown. `after`: run on their pipeline in the same change, when something moved.
  */
-export async function detectNow(memberId: string, nowMs = Date.now()): Promise<number> {
+export async function detectNow(memberId: string, nowMs = Date.now(), after?: (log: P.PipelineLog) => void): Promise<number> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = T.memberIndex(seed, s).byId.get(memberId);
   if (!me) return 0;
   // Their Crystal Ball (a tenth of a second or more of the thread after any change) only where it is read.
-  const see = seeFor(seed, s, me, mailOpens(s, me) ? await crystalOf(seed, s, me, nowMs) : new Set());
+  const see = seeFor(seed, s, me, mailOpens(s, me) ? await crystalOf(seed, s, me, nowMs) : new Set(), nowMs);
   const copy = { pipeline: s.pipeline?.[memberId] ? { [memberId]: structuredClone(s.pipeline[memberId]) } : {} } as State;
   if (!detectIn(copy, memberId, see, nowMs)) return 0;
-  return T.mutate((d) => detectIn(d, memberId, see, nowMs));
+  return T.mutate((d) => {
+    const n = detectIn(d, memberId, see, nowMs);
+    const log = d.pipeline?.[memberId];
+    if (n && log) after?.(log);
+    return n;
+  });
+}
+
+/**
+ * RN_PIPE2: what Merlin saw because a tap moved a deal (a booked call's day, the stage it went on to in the same breath) goes back
+ * with that tap: its Undo copy is made again, from the deal as it was before. A tap that moved nothing keeps the copy it made, so
+ * a reply Merlin found by itself meanwhile stays. `before`: P.beforeTap of each deal the tap touched. `tap`: when it was.
+ */
+function undoSeenToo(log: P.PipelineLog, before: ReadonlyMap<string, string>, tap: string, nowMs: number): void {
+  for (const e of log.entries) {
+    const u = e.markUndo;
+    if (!u?.post || P.undoAtOf(u) !== tap) continue;
+    // The tap made this deal: where it stands now is as the tap left it.
+    if (u.prev === null) {
+      u.post = JSON.stringify({ stage: e.stage });
+      continue;
+    }
+    const was = before.get(e.id);
+    if (!was || !("stage" in (JSON.parse(u.post) as object))) continue;
+    const beside = { ...(u.introId ? { introId: u.introId } : {}), ...(u.off ? { off: u.off } : {}), ...(u.intro ? { intro: u.intro } : {}) };
+    P.keepUndo(e, was, nowMs);
+    Object.assign(e.markUndo!, beside);
+  }
 }
 
 /* ---------- the view ---------- */
@@ -390,11 +417,12 @@ const answered = (i: P.IntroRecord, a: Answered | undefined): Pick<P.IntroRec, "
 /** A follow-up due on an ask, with its answer as above. */
 const askSaid = (f: P.FollowUpItem, a: Answered | undefined): P.FollowUpItem => (f.ask && a ? { ...f, ask: { at: f.ask.at, repliedAt: a.at, ...(a.back ? { back: true } : {}) } } : f);
 
-/** RN_PIPE2: the member's own day, and the days of the last and next meeting at a company on their calendar. Null while the new Pipeline is off. */
-function ownDays(s: State, me: Member, nowMs: number): { today: string; days: (companyId: string) => { booked?: string; met?: string } } | null {
+/** RN_PIPE2: the member's own day and the minutes gone by on their clock, and the days of the last and next meeting at a company on their calendar. Null while the new Pipeline is off. */
+function ownDays(s: State, me: Member, nowMs: number): { today: string; min: number; days: (companyId: string) => { booked?: string; met?: string } } | null {
   if (!P.pipe2On()) return null;
   const cal = s.network?.[me.id]?.cal?.companies ?? {};
-  return { today: localDay(nowMs, zoneOf(s, me.id)), days: (id) => ((c) => P.meetDays(c ? { metDay: c.last, nextDay: c.next } : undefined))(cal[id]) };
+  const zone = zoneOf(s, me.id);
+  return { today: localDay(nowMs, zone), min: localMinutes(nowMs, zone), days: (id) => ((c) => P.meetDays(c ? { metDay: c.last, nextDay: c.next } : undefined))(cal[id]) };
 }
 /** RN_PIPE2: what the new Pipeline keeps on a deal, as the page reads it: only what this deal has. */
 const moreOn = (e: P.PipelineEntry, days: { booked?: string; met?: string }): Partial<P.PipelineRec> => ({
@@ -414,7 +442,7 @@ const moreOn = (e: P.PipelineEntry, days: { booked?: string; met?: string }): Pa
   ...(e.to.decides ? { decides: true as const } : {}),
   ...(e.calls?.length ? { calls: e.calls } : {}),
   ...(e.did ? { did: e.did } : {}),
-  ...(e.markUndo ? { undoAt: e.markUndo.at } : {}),
+  ...(e.markUndo ? { undoAt: P.undoAtOf(e.markUndo) } : {}),
   lastOut: e.lastOut,
   sig: P.didSig(e),
 });
@@ -463,7 +491,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       stage: e.stage,
       channel: e.channel,
       // A peer's lead at Target: nobody written to yet.
-      to: { label: e.stage === "reach" && !toName && !e.to.role ? "nobody yet" : P.whoWords({ ...e.to, name: toName }, e.channel, "all"), name: toName, role: e.to.role ?? null, google: !!e.to.google },
+      to: { label: e.stage === "reach" && !toName && !e.to.role ? "nobody yet" : P.whoWords({ ...e.to, name: toName }, e.channel, "all"), name: toName, role: e.to.role ?? null, google: !!e.to.google, ...(P.newHere(e) ? { fresh: true as const } : {}) },
       source: e.source,
       merlinDefault: P.merlinByDefault(e),
       dates: e.dates,
@@ -472,7 +500,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       due: P.isOpen(e.stage) ? e.due : null,
       follow: e.follow,
       ...(e.stage === "replied" ? { waits: waitsOnMember(e, e.lastOut) } : {}),
-      next: ask ? P.askWords(e.channel) : P.nextStep(e, nowMs, P.openAsk(log, e) ? { repliedAt: said?.at, back: said?.back } : null, paperFact(e.companyId), own ? moreFacts({ ...e, ...days }, own.today) : {}),
+      next: ask ? P.askWords(e.channel) : P.nextStep(e, nowMs, P.openAsk(log, e) ? { repliedAt: said?.at, back: said?.back } : null, paperFact(e.companyId), own ? { ...moreFacts({ ...e, ...days }, own.today, own.min), ...(P.newHere(e) ? { fresh: true } : {}) } : {}),
       fix,
       ...(ask ? { ask: true } : {}),
       ...(P.isOpen(e.stage) && P.lateHidden(e) ? { lateOff: true as const } : {}),
@@ -563,12 +591,12 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
   return view;
 }
 
-/** GET /api/table?pipeline=1: brought up to date with what Merlin sees, then as the member sees it. Null when signed out. */
-export async function pipelineViewFor(token: string | null, nowMs = Date.now()): Promise<P.PipelineView | null> {
+/** GET /api/table?pipeline=1: brought up to date with what Merlin sees, then as the member sees it. Null when signed out. `look`: an admin looking as a member, which saves nothing. */
+export async function pipelineViewFor(token: string | null, nowMs = Date.now(), look = false): Promise<P.PipelineView | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
-  if (await detectNow(me.id, nowMs)) {
+  if (!look && (await detectNow(me.id, nowMs))) {
     const [seed2, s2] = await Promise.all([loadSeed(), loadState()]);
     return pipelineViewOf(seed2, s2, me, nowMs);
   }
@@ -616,7 +644,7 @@ export function followUpsOf(seed: Seed, s: State, me: Member, nowMs: number, nam
   if (!s.pipeline?.[me.id]?.entries?.length) return [];
   const nameOf = nameFor(seed, s, me);
   const own = ownDays(s, me, nowMs);
-  const items = P.dueFollowUps(s, me.id, nowMs, { signals: signalsFor(seed, s, me), replies: repliesFor(s, me.id), peers: peersFor(s, me.id), gmail: gmailSees(s, me), ...(own ? { meets: true } : {}) }, own ? { ...own, all: true } : undefined);
+  const items = P.dueFollowUps(s, me.id, nowMs, { signals: signalsFor(seed, s, me), replies: repliesFor(s, me.id), peers: peersFor(s, me.id), gmail: gmailSees(s, me), today: localDay(nowMs, zoneOf(s, me.id)), ...(own ? { meets: true } : {}) }, own ? { ...own, all: true } : undefined);
   const idx = T.memberIndex(seed, s);
   const papers = papersFor(s, me.id, nowMs);
   const log = s.pipeline?.[me.id] ?? P.emptyPipeline();
@@ -672,6 +700,26 @@ const ROW_KEY = /^[a-z]+:[\w:.|-]{1,160}$/i;
 type PipelineAction = Extract<Action, { type: `pipeline.${string}` }> | P.PipelineDealAction;
 
 const CLOSED = "That deal is closed. Reopen it first.";
+const TOO_LATE = "That can't be undone anymore. Move the deal by hand.";
+/**
+ * What a tap replaces, as its page showed it (`was`): something else by now is refused with words, and nothing is saved. Left out
+ * (an older page): as before. `next`: what the tap sets, so the same form sent twice (its first answer lost) goes through.
+ */
+function shown(was: unknown, now: unknown, next?: unknown): void {
+  if (was !== undefined && was !== now && now !== next) throw new ActionError(P.CHANGED);
+}
+/** The opened form's own id, sent with what it makes. */
+const tapId = (raw: unknown): string | null => (typeof raw === "string" && /^[\w-]{8,64}$/.test(raw) ? raw : null);
+const SAW: Partial<Record<P.Via, string>> = { calendar: " Your calendar has a meeting there.", gmail: " They wrote back already.", message: " They wrote back already.", seat: " Your seat there is on Merlin." };
+/** What a tap did (`said`, having put the deal at `put`), as the deal stands now: further on when a meeting there is on their calendar, or they answered already. */
+const stands = (d: P.PipelineEntry, put: P.Stage, said: string): string => (d.stage === put ? said : `Moved to ${P.STAGE_WORDS[d.stage]}.${SAW[d.via[d.stage]!] ?? ""}`);
+/** The deal's next day is a call's: one the member put in, or the next meeting there on their calendar (`booked`). */
+const callNext = (d: P.PipelineEntry, booked: string | undefined, today: string): boolean => !!d.due && d.due >= today && d.due === (d.meet?.day ?? booked);
+/** When a deal comes up next: its call, or the day Merlin reminds them of. "" for none. */
+const nextWords = (d: P.PipelineEntry, booked: string | undefined, today: string): string =>
+  !d.due || !P.isOpen(d.stage) ? "" : callNext(d, booked, today) ? ` Your next call is ${onDay(d.due, today)}.` : ` Merlin reminds you ${onDay(d.due, today)}.`;
+/** Past the limit the oldest closed deals made room (lib/pipeline.ts makeRoom): said, with the limit. */
+const roomWords = (gone: number): string => (gone > 0 ? ` Merlin keeps ${withCommas(P.PIPELINE_LIMITS.entries)} deals, so your oldest closed ${gone === 1 ? "one is" : `${withCommas(gone)} are`} gone.` : "");
 const TWO_OPEN = "You have another open deal there. Close that one first.";
 const targetsN = (n: number) => `${withCommas(n)} ${n === 1 ? "target" : "targets"}`;
 /** One of our own checks said no: its words, as every refusal here is said. */
@@ -686,8 +734,8 @@ function ok<V>(v: V | P.DealSay): V {
  */
 function undoNew(log: P.PipelineLog, raw: unknown[], at: unknown, nowMs: number): string {
   const ids = new Set(raw.slice(0, P.PIPELINE_LIMITS.entries).map(String));
-  const all = log.entries.filter((e) => ids.has(e.id) && e.markUndo && (typeof at !== "string" || e.markUndo.at === at));
-  if (!all.length) throw new ActionError("That can't be undone anymore. Move the deal by hand.");
+  const all = log.entries.filter((e) => ids.has(e.id) && e.markUndo && (typeof at !== "string" || P.undoAtOf(e.markUndo) === at));
+  if (!all.length) throw new ActionError(TOO_LATE);
   let done = 0;
   let two = 0;
   let said = "Undone.";
@@ -696,7 +744,7 @@ function undoNew(log: P.PipelineLog, raw: unknown[], at: unknown, nowMs: number)
     const was = e.stage;
     if (u.prev === null) {
       // The tap made this deal. It goes, unless they have answered or it moved on; one the member wrote on since waits at Target.
-      if (e.stage !== "sent") continue;
+      if (e.stage !== (u.post ? (JSON.parse(u.post) as { stage?: P.Stage }).stage : "sent")) continue;
       if (P.typedOn(e)) {
         P.moveEntry(e, "reach", nowMs);
         delete e.markUndo;
@@ -709,6 +757,14 @@ function undoNew(log: P.PipelineLog, raw: unknown[], at: unknown, nowMs: number)
       const back = (JSON.parse(u.prev) as Partial<P.PipelineEntry>).stage;
       if (back && P.isOpen(back) && !P.isOpen(e.stage) && P.otherOpen(log, e)) {
         two++;
+        continue;
+      }
+      // A copy from before the new Pipeline was on is the whole deal: it goes back whole, and what the tap did beside it too.
+      if (!u.post) {
+        const whole = P.undoMark(log, e, nowMs);
+        if (!whole || whole === "gone") continue;
+        if (whole.stage !== was) said = `Undone. Back to ${P.STAGE_WORDS[whole.stage]}.`;
+        done++;
         continue;
       }
       if (!P.undoTap(e, nowMs)) continue;
@@ -726,8 +782,26 @@ function undoNew(log: P.PipelineLog, raw: unknown[], at: unknown, nowMs: number)
  * The new Pipeline's actions (RN_PIPE2, lib/pipeline.ts has their rules). Each one is the member's own tap on their own deal,
  * says what happened in plain words, and can be undone for a few minutes (pipeline.unsent). Null: not one of these.
  */
-function performNew(a: PipelineAction, x: { log: P.PipelineLog; entry: (id: unknown) => P.PipelineEntry; nameOf: (companyId: string) => string | null; days: (companyId: string) => { booked?: string; met?: string }; day: (raw: unknown) => string; nowMs: number }): string | null {
-  const { log, entry, nowMs } = x;
+function performNew(
+  a: PipelineAction,
+  x: {
+    log: P.PipelineLog;
+    entry: (id: unknown) => P.PipelineEntry;
+    /** Keeps the deal as it is before this tap, for its Undo (undoSeenToo). */
+    hold: (e: P.PipelineEntry) => P.PipelineEntry;
+    /** Words about a deal, said again once Merlin has looked at it (performPipeline). `say` holds plain values only. */
+    tell: (e: P.PipelineEntry, say: (d: P.PipelineEntry) => string) => string;
+    nameOf: (companyId: string) => string | null;
+    /** Who the deal is with, as the page shows them. */
+    toName: (e: P.PipelineEntry) => string | null;
+    days: (companyId: string) => { booked?: string; met?: string };
+    day: (raw: unknown) => string;
+    /** Minutes gone by on the member's own clock today. */
+    min: number;
+    nowMs: number;
+  },
+): string | null {
+  const { log, entry, tell, nowMs } = x;
   const today = x.day("today" in a ? a.today : null);
   const live = (e: P.PipelineEntry) => {
     if (e.stage === "won") throw new ActionError("That deal is won already.");
@@ -738,6 +812,10 @@ function performNew(a: PipelineAction, x: { log: P.PipelineLog; entry: (id: unkn
     case "pipeline.terms": {
       const e = live(entry(a.id));
       const t = ok(P.cleanTerms(a, today));
+      const priced = (v: P.DealValue | null | undefined, once: number | null | undefined) => JSON.stringify([v?.amount ?? null, once ?? null]);
+      if (a.amount !== undefined && a.was?.price) shown(JSON.stringify(a.was.price), priced(e.value, e.once), priced(t.value, t.once));
+      if (a.start !== undefined) shown(a.was?.start, e.start ?? null, t.start);
+      if (a.months !== undefined) shown(a.was?.months, e.months ?? null, t.months);
       const moves = a.stage === "proposal" && e.stage !== "proposal";
       const changed = P.undoable(e, nowMs, () => {
         if (moves) P.moveEntry(e, "proposal", nowMs);
@@ -759,10 +837,28 @@ function performNew(a: PipelineAction, x: { log: P.PipelineLog; entry: (id: unkn
       if (!(P.CALL_HOW as readonly unknown[]).includes(a.how)) throw new ActionError("Pick how the call went.");
       if (e.stage === "lost" || e.stage === "notnow") throw new ActionError("That deal is closed. Reopen it first, then save the call.");
       const was = e.stage;
-      P.undoable(e, nowMs, () => P.logCall(e, { id: newId(), how: a.how, text: P.cleanNote(a.text) || null }, nowMs, today));
-      const moved = e.stage !== was ? ` The deal is at ${P.STAGE_WORDS[e.stage]} now.` : "";
-      if (e.stage === "won" || e.stage === "reach" || a.how === "proposal" || a.how === "nofit" || !e.due) return `Call saved.${moved}`;
-      return `Call saved.${moved} Merlin reminds you ${onDay(e.due, today)}.`;
+      const text = P.cleanNote(a.text) || null;
+      const id = tapId(a.tap) ?? newId();
+      const own = x.days(e.companyId);
+      // The same form sent again, its first answer lost on the way: that call is kept already.
+      const kept = e.calls?.find((c) => c.id === id);
+      if (!kept || kept.how !== a.how || (kept.text ?? null) !== text) {
+        // The call it is about: the one just past, or today's. Else it was today.
+        const call = callOf({ ...e, ...own }, today, x.min);
+        P.undoable(e, nowMs, () => P.logCall(e, { id, how: a.how, text, ...(kept?.day ? { day: kept.day } : call?.past ? { day: call.day } : {}) }, nowMs, today));
+      }
+      const waits = a.how === "proposal" || a.how === "nofit";
+      return tell(e, (d) => `Call saved.${d.stage !== was ? ` The deal is at ${P.STAGE_WORDS[d.stage]} now.` : ""}${waits ? "" : nextWords(d, own.booked, today)}`);
+    }
+    case "pipeline.callSet": {
+      const e = entry(a.id);
+      const c = e.calls?.find((y) => y.id === String(a.call ?? ""));
+      if (!c) throw new ActionError("That call isn't there anymore.");
+      const text = a.text === null ? null : P.cleanNote(a.text);
+      if (text === "") throw new ActionError("Write a note first.");
+      shown(a.was, c.text ?? "", text ?? "");
+      P.undoable(e, nowMs, () => P.setCall(e, c.id, text, nowMs));
+      return text === null ? "Note deleted. The call stays." : "Note saved. Only you see it.";
     }
     case "pipeline.remind": {
       const e = entry(a.id);
@@ -784,25 +880,33 @@ function performNew(a: PipelineAction, x: { log: P.PipelineLog; entry: (id: unkn
     case "pipeline.person": {
       const e = entry(a.id);
       const who = String(a.person ?? "");
+      const p = a.remove || a.main ? null : ok(P.cleanPerson(a));
+      // Who the page showed there: someone else is the main person by now, and this tap was not about them.
+      if (who) shown(a.was, who === P.MAIN_PERSON ? x.toName(e) : e.people?.find((y) => y.id === who)?.name ?? null, p?.name);
       if (a.remove || a.main) {
         const did = P.undoable(e, nowMs, () => (a.remove ? P.dropPerson(e, who, nowMs) : P.mainPerson(e, who, nowMs)));
         if (!did) throw new ActionError("That person isn't on this deal anymore.");
         return a.remove ? "Taken off this deal." : `${T.firstName(e.to.name ?? "They")} is the main person now.`;
       }
-      const p = ok(P.cleanPerson(a));
-      ok(P.undoable(e, nowMs, () => P.setPerson(e, { id: who || newId(), fresh: !who, ...p }, nowMs)) ?? {});
-      return who ? "Saved." : `${T.firstName(p.name)} is on this deal.`;
+      const id = who || (tapId(a.tap) ?? newId());
+      // The same form sent again changes the one it made, never a second.
+      const made = !who && !!e.people?.some((y) => y.id === id);
+      ok(P.undoable(e, nowMs, () => P.setPerson(e, { id, fresh: !who && !made, ...p! }, nowMs)) ?? {});
+      return who ? "Saved." : `${T.firstName(p!.name)} is on this deal.`;
     }
     case "pipeline.noteSet": {
       const e = entry(a.id);
       const text = a.text === null ? null : P.cleanNote(a.text);
       if (text === "") throw new ActionError("Write a note first.");
+      const n = e.notes.find((y) => P.noteKey(y) === String(a.note ?? ""));
+      if (n) shown(a.was, n.text, text);
       if (!P.undoable(e, nowMs, () => P.setNote(e, String(a.note ?? ""), text, nowMs))) throw new ActionError("That note isn't there anymore.");
       return text === null ? "Note deleted." : "Note saved. Only you see it.";
     }
     case "pipeline.lose": {
       const e = entry(a.id);
       if (e.stage === "won") throw new ActionError("That one is won.");
+      shown(a.from, e.stage, a.stage);
       if (a.stage !== undefined && a.stage !== "lost" && a.stage !== "notnow") throw new ActionError("Pick Lost or Not now.");
       if (a.why !== undefined && a.why !== null && !(P.LOST_WHY as readonly unknown[]).includes(a.why)) throw new ActionError("Pick why it ended.");
       const backOn = a.never || !a.backOn ? null : ok(P.cleanAhead(a.backOn, today));
@@ -820,9 +924,16 @@ function performNew(a: PipelineAction, x: { log: P.PipelineLog; entry: (id: unkn
       if (!ids.size) throw new ActionError("Tick the targets first.");
       // One that moved on since the list was drawn is left as it is.
       const at = log.entries.filter((e) => ids.has(e.id) && e.stage === "reach");
-      for (const e of at) P.undoable(e, nowMs, () => (a.type === "pipeline.clear" ? P.clearTarget(e, nowMs) : P.wroteTo(e, nowMs)));
       if (!at.length) throw new ActionError("Those targets have moved on already. Nothing changed.");
-      return a.type === "pipeline.clear" ? `Cleared ${targetsN(at.length)}. Find ${at.length === 1 ? "it" : "them"} in Closed.` : `Moved ${targetsN(at.length)} to Sent.${at[0].due ? ` Merlin reminds you ${onDay(at[0].due, today)}.` : ""}`;
+      for (const e of at) {
+        x.hold(e);
+        P.undoable(e, nowMs, () => (a.type === "pipeline.clear" ? P.clearTarget(e, nowMs) : P.wroteTo(e, nowMs)));
+      }
+      if (a.type === "pipeline.clear") return `Cleared ${targetsN(at.length)}. Find ${at.length === 1 ? "it" : "them"} in Closed.`;
+      const said = `Moved ${targetsN(at.length)} to Sent.`;
+      const one = at.length === 1;
+      const { booked } = x.days(at[0].companyId);
+      return tell(at[0], (d) => `${one ? stands(d, "sent", said) : said}${nextWords(d, booked, today)}`);
     }
     case "pipeline.keep": {
       const ids = new Set((Array.isArray(a.ids) ? a.ids : []).slice(0, P.PIPELINE_LIMITS.entries).map(String));
@@ -841,8 +952,13 @@ function performNew(a: PipelineAction, x: { log: P.PipelineLog; entry: (id: unkn
       const what = a.what;
       if (a.sig !== P.didSig(e)) return "That deal has moved on. Nothing changed.";
       if (what === "back" && P.otherOpen(log, e)) throw new ActionError(TWO_OPEN);
-      const said = P.undoable(e, nowMs, () => P.didIt(e, what, { id: newId(), today, event: typeof a.event === "string" ? a.event.slice(0, 60) : null }, nowMs));
-      return said ?? "That deal has moved on. Nothing changed.";
+      const own = x.days(e.companyId);
+      const call = what === "log" ? callOf({ ...e, ...own }, today, x.min) : null;
+      const said = P.undoable(e, nowMs, () => P.didIt(e, what, { id: newId(), today, ...(call?.past ? { day: call.day } : {}), event: typeof a.event === "string" ? a.event.slice(0, 60) : null }, nowMs));
+      if (!said) return "That deal has moved on. Nothing changed.";
+      if (what === "track") return said;
+      const put = e.stage;
+      return tell(e, (d) => `${stands(d, put, said)}${nextWords(d, own.booked, today)}`);
     }
     default:
       return null;
@@ -865,14 +981,39 @@ export async function performPipeline(token: string | null, raw: Action): Promis
   const corrects = a.type === "pipeline.correct" || (a.type === "pipeline.plan" && a.do === "notReply");
   const sig0 = corrects ? signalsFor(seed0, s0, me0) : new Map<string, P.CompanySignals>();
   const rep0 = corrects ? repliesFor(s0, me0.id) : new Map<string, string>();
-  const message = await T.mutate((s, seed): string => {
+  const p2 = P.pipe2On();
+  /** When this tap was: its Undo is told from another's by it. */
+  const tap = new Date(nowMs).toISOString();
+  /** The deals it touched, as they were before it (RN_PIPE2, undoSeenToo). */
+  const before = new Map<string, string>();
+  /** What is said about a deal, said again once Merlin has looked at it (below). */
+  let after: { id: string; say: (d: P.PipelineEntry) => string }[] = [];
+  let message = await T.mutate((s, seed): string => {
+    // A change can run twice (another one in its batch was refused): it starts from nothing each time.
+    before.clear();
+    after = [];
     const me = memberByToken(seed, token, s);
     if (!me) throw new ActionError(SIGNED_OUT);
     const log = ((s.pipeline ??= {})[me.id] ??= P.emptyPipeline());
     // The new Pipeline (RN_PIPE2): Undo keeps only what a tap changed, and a copy past its few minutes is forgotten.
-    const p2 = P.pipe2On();
     if (p2) P.forgetUndo(log, nowMs);
     const myDay = () => localDay(nowMs, zoneOf(s, me.id));
+    const hold = (e: P.PipelineEntry) => {
+      if (p2) before.set(e.id, P.beforeTap(e));
+      return e;
+    };
+    const tell = (e: P.PipelineEntry, say: (d: P.PipelineEntry) => string) => {
+      after.push({ id: e.id, say });
+      return say(e);
+    };
+    const daysAt = (cid: string) => ((c) => P.meetDays(c ? { metDay: c.last, nextDay: c.next } : undefined))(s.network?.[me.id]?.cal?.companies?.[cid]);
+    /** When a deal comes up again, in the tap's own words, or the call that comes first (RN_PIPE2). `did`: what the tap did. */
+    const dueWords = (e: P.PipelineEntry, did: string, words: (day: string) => string) => {
+      if (!p2) return words(P.shortDay(e.due ?? P.dayOf(nowMs)));
+      const today = myDay();
+      const { booked } = daysAt(e.companyId);
+      return tell(e, (d) => (callNext(d, booked, today) ? `${did} Your next call is ${onDay(d.due!, today)}.` : words(P.shortDay(d.due ?? today))));
+    };
     const keep = (e: P.PipelineEntry, run: () => void) => (p2 ? P.undoable(e, nowMs, run) : run());
     /** Closed from anywhere but the deal's own page: it gets a day to check back, so only "Never" is for good. */
     const closes = (e: P.PipelineEntry) => p2 && P.checkBack(e, myDay());
@@ -882,7 +1023,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
     const entry = (id: unknown) => {
       const e = log.entries.find((x) => x.id === String(id ?? ""));
       if (!e) throw new ActionError(GONE);
-      return e;
+      return hold(e);
     };
     /** Home's "Your first reply": the deal moved on after its card was drawn, so it keeps its place. */
     const movedOn = (cid: string | null, stage: P.Stage): never => {
@@ -897,14 +1038,17 @@ export async function performPipeline(token: string | null, raw: Action): Promis
     };
     if (P.PIPE2_ACTIONS.includes(a.type)) {
       if (!p2) throw new ActionError(UNKNOWN);
-      const cal = s.network?.[me.id]?.cal?.companies ?? {};
       const said = performNew(a, {
         log,
         entry,
+        hold,
+        tell,
         nowMs,
         nameOf: (cid) => (T.identityHidden(g, s, idx, tracks, me, cid) ? null : g.companies.get(cid)?.name ?? null),
-        days: (cid) => ((c) => P.meetDays(c ? { metDay: c.last, nextDay: c.next } : undefined))(cal[cid]),
+        toName: (e) => (e.to.memberId && idx.byId.has(e.to.memberId) ? T.memberNameById(seed, s, e.to.memberId, me.id) : e.to.name ?? null),
+        days: daysAt,
         day: (raw) => P.cleanToday(raw, myDay(), nowMs),
+        min: localMinutes(nowMs, zoneOf(s, me.id)),
       });
       if (said === null) throw new ActionError(UNKNOWN);
       return said;
@@ -926,15 +1070,20 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         asDrawn(cid, a.seen);
         const source: P.Source = crystal.has(cid) ? "crystal" : a.from === "network" ? "network" : "record";
         // The deal there now: open, quiet, or closed with a day to check back (it carries on, lib/pipeline.ts backEntry).
-        const before = log.entries.find((x) => x.companyId === cid && (P.isOpen(x.stage) || x.stage === "quiet")) ?? P.backEntry(log, cid);
-        const prev = before ? JSON.stringify({ ...before, markUndo: undefined }) : null;
-        const was = p2 && before ? P.beforeTap(before) : null;
-        const stageWas = before?.stage ?? null;
+        const there = log.entries.find((x) => x.companyId === cid && (P.isOpen(x.stage) || x.stage === "quiet")) ?? P.backEntry(log, cid);
+        const prev = there ? JSON.stringify({ ...there, markUndo: undefined }) : null;
+        const was = p2 && there ? P.beforeTap(there) : null;
+        if (there) hold(there);
+        const stageWas = there?.stage ?? null;
         /** What Undo puts back: the whole deal, or with the new Pipeline only what this tap changed. */
         const mark = (e: P.PipelineEntry, introId?: string) => {
           if (was) P.keepUndo(e, was, nowMs);
-          else e.markUndo = { at: new Date(nowMs).toISOString(), prev };
+          else e.markUndo = { at: tap, prev };
           if (introId && e.markUndo) e.markUndo.introId = introId;
+        };
+        /** ...or out it goes, when this tap made the deal. */
+        const made = (e: P.PipelineEntry, introId?: string) => {
+          e.markUndo = { ...(p2 ? { ...P.tapAt(nowMs), post: JSON.stringify({ stage: e.stage }) } : { at: tap }), prev: null, ...(introId ? { introId } : {}) };
         };
         if (asks) {
           // An ask for an intro, or a note to a fractional who held a seat there: the deal is Sent and waits on them, with
@@ -944,16 +1093,15 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           const { intro, entry: e, created, again } = P.askIntro(log, { introId: newId(), entryId: newId(), companyId: cid, introducer, source, nowMs, conversationId: peer?.conversationId });
           if (a.week === true) P.weekOn(e, nowMs);
           const who = to.name ? T.firstName(to.name) : "them";
-          if (a.mark) created ? (e.markUndo = { at: new Date(nowMs).toISOString(), prev: null, ...(again ? {} : { introId: intro.id }) }) : mark(e, again ? undefined : intro.id);
-          return `${stageWas !== e.stage ? "Moved to Sent." : "Logged."} You asked ${who}${e.stage === "sent" && e.due ? `, and Merlin reminds you on ${P.shortDay(e.due)}` : ""}.`;
+          if (a.mark) (created ? made : mark)(e, again ? undefined : intro.id);
+          return tell(e, (d) => `${stageWas !== d.stage ? stands(d, "sent", "Moved to Sent.") : "Logged."} You asked ${who}${d.stage === "sent" && d.due ? `, and Merlin reminds you on ${P.shortDay(d.due)}` : ""}.`);
         }
         const { entry: e, created } = P.openEntry(log, { id: newId(), companyId: cid, channel, to, source, via: "note", nowMs });
         if (a.week === true) P.weekOn(e, nowMs);
         if (a.mark) {
           // The member's own "Mark as sent": kept a few minutes for Undo, and said as what happened to the deal.
-          if (created) e.markUndo = { at: new Date(nowMs).toISOString(), prev: null };
-          else mark(e);
-          return created || stageWas !== e.stage ? "Moved to Sent." : e.stage === "sent" ? "Logged at Sent." : `Logged. It stays at ${P.STAGE_WORDS[e.stage]}.`;
+          (created ? made : mark)(e);
+          return tell(e, (d) => (created || stageWas !== d.stage ? stands(d, "sent", "Moved to Sent.") : d.stage === "sent" ? "Logged at Sent." : `Logged. It stays at ${P.STAGE_WORDS[d.stage]}.`));
         }
         return created ? `In your pipeline. Merlin moves it when they reply, and nudges you to follow up in ${a.week === true ? "a week" : "3 business days"}.` : "Logged in your pipeline.";
       }
@@ -967,6 +1115,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         let had = 0;
         let locked = 0;
         let gone = 0;
+        const n0 = log.entries.length;
         for (const pub of ids) {
           const cid = companyOf(pub);
           if (!cid) {
@@ -990,7 +1139,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           gone ? `${gone === 1 ? "1 isn't" : `${gone} aren't`} on Merlin anymore.` : "",
         ].filter(Boolean);
         if (!added && !woke && !had) throw new ActionError(parts.join(" ") || "Nothing to add.");
-        return parts.join(" ");
+        return `${parts.join(" ")}${p2 ? roomWords(n0 + added - log.entries.length) : ""}`;
       }
       case "pipeline.deal": {
         // Add a deal by hand (the Pipeline page's Add a deal): any company the member can see, at the stage they pick, with what they typed.
@@ -1000,16 +1149,21 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const v = P.cleanValue(a.value);
         if (v.error) throw new ActionError(v.error);
         if (a.stage !== undefined && !P.isMoveStage(a.stage)) throw new ActionError("Pick a stage: Target, Sent, Replied, Meeting, Proposal, Won, Lost or Not now.");
+        const n0 = log.entries.length;
         const { entry: e, created, woke } = P.addDeal(log, { id: newId(), companyId: cid, nowMs, stage: a.stage, value: v.value ?? null, pitch: P.cleanPitch(a.pitch), wake: p2 });
         if (woke) return `Back in your pipeline, at ${P.STAGE_WORDS[e.stage]}.`;
         if (!created) return `It's in your pipeline already, at ${P.STAGE_WORDS[e.stage]}.`;
-        return `Added at ${P.STAGE_WORDS[e.stage]}. Adding a deal never spends a credit.`;
+        const room = p2 ? roomWords(n0 + 1 - log.entries.length) : "";
+        return tell(e, (d) => `Added at ${P.STAGE_WORDS[d.stage]}. Adding a deal never spends a credit.${room}`);
       }
       case "pipeline.value": {
         // What the deal is worth a month, and the seat pitched: the member's own words, changed on the card.
         const e = entry(a.id);
         const v = a.value === undefined ? { value: undefined } : P.cleanValue(a.value);
         if (v.error) throw new ActionError(v.error);
+        // Only what changed is sent, with what the form showed for it: a page left open never puts an old price back over a newer one.
+        if (a.value !== undefined) shown(a.was?.value, e.value?.amount ?? null, v.value?.amount ?? null);
+        if (a.pitch !== undefined) shown(a.was?.pitch, e.pitch ?? null, P.cleanPitch(a.pitch));
         let changed = false;
         keep(e, () => (changed = P.setDeal(e, { value: v.value, pitch: a.pitch === undefined ? undefined : P.cleanPitch(a.pitch) }, nowMs)));
         if (!changed) return "Nothing to change.";
@@ -1019,8 +1173,9 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         // Undo "Mark as sent": the deal as it was before the tap, or out of the pipeline when the tap created it.
         if (p2) return undoNew(log, a.ids ?? [a.id], a.at, nowMs);
         const e = entry(a.id);
-        const was = P.undoMark(log, e, nowMs);
-        if (!was) throw new ActionError("That can't be undone anymore. Move the deal by hand.");
+        // `at`: the tap this button was under. A newer one, from another device, is never taken back by it.
+        const was = typeof a.at === "string" && e.markUndo && P.undoAtOf(e.markUndo) !== a.at ? null : P.undoMark(log, e, nowMs);
+        if (!was) throw new ActionError(TOO_LATE);
         return was === "gone" ? "Undone. It's out of your pipeline." : `Undone. Back to ${P.STAGE_WORDS[was.stage]}.`;
       }
       case "pipeline.plan": {
@@ -1030,7 +1185,10 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (!P.PLAN_DOS.includes(a.do)) throw new ActionError("Pick an answer.");
         const msgAt = e.conversationId ? rep0.get(e.conversationId) : undefined;
         if (!P.planTap(log, e, { do: a.do, seen: String(a.seen ?? ""), key, sig: { ...sig0.get(e.companyId), ...(msgAt ? { msgAt } : {}) } }, nowMs, p2 ? myDay() : null)) movedOn(e.companyId, e.stage);
-        return a.do === "later" ? `Snoozed to ${P.shortDay(e.due!)}.` : a.do === "wait" || a.do === "talk" ? "Saved." : `Moved to ${P.STAGE_WORDS[e.stage]}.`;
+        if (a.do === "wait" || a.do === "talk") return "Saved.";
+        if (a.do === "later") return dueWords(e, "Snoozed.", (day) => `Snoozed to ${day}.`);
+        const put = e.stage;
+        return tell(e, (d) => stands(d, put, `Moved to ${P.STAGE_WORDS[put]}.`));
       }
       case "pipeline.opened": {
         // A note from "Your first reply", opened or copied: kept until they say whether it went out. Off the plan nothing is kept.
@@ -1064,14 +1222,14 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           P.followedUp(e, "note", nowMs, nowMs);
         });
         // The member's own tap: taken back for a few minutes, as "Mark as sent" is.
-        if (!p2) e.markUndo = { at: new Date(nowMs).toISOString(), prev };
-        return `Followed up. Merlin nudges you again on ${P.shortDay(e.due ?? P.dayOf(nowMs))} if they haven't replied.`;
+        if (!p2) e.markUndo = { at: tap, prev };
+        return dueWords(e, "Followed up.", (day) => `Followed up. Merlin nudges you again on ${day} if they haven't replied.`);
       }
       case "pipeline.snooze": {
         const e = entry(a.id);
         if (!P.isOpen(e.stage)) throw new ActionError("That deal isn't open anymore.");
-        keep(e, () => P.snoozeFollowUp(e, P.SNOOZE_FOLLOW_UP_DAYS, nowMs));
-        return `Snoozed to ${P.shortDay(e.due!)}.`;
+        keep(e, () => P.snoozeFollowUp(e, P.SNOOZE_FOLLOW_UP_DAYS, nowMs, p2 ? myDay() : null));
+        return dueWords(e, "Snoozed.", (day) => `Snoozed to ${day}.`);
       }
       case "pipeline.hideLate": {
         // Home's Late card: "Hide this" on one deal, "Clear all" on every row shown, and Undo. Kept per member, deal and move.
@@ -1094,13 +1252,16 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       }
       case "pipeline.done": {
         const e = entry(a.id);
-        let said: string | null = null;
+        let said = "";
         keep(e, () => {
           if (p2) P.sawSlip(e, myDay());
-          said = P.doneMove(e, nowMs);
+          said = P.doneMove(e, nowMs) ?? "";
         });
         if (!said) throw new ActionError("That deal has no move to mark done.");
-        return said;
+        if (said.startsWith("Done")) return dueWords(e, "Done.", (day) => `Done. Merlin nudges you again on ${day}.`);
+        const put = e.stage;
+        const words = said;
+        return tell(e, (d) => stands(d, put, words));
       }
       case "pipeline.close": {
         const e = entry(a.id);
@@ -1112,11 +1273,13 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       }
       case "pipeline.reopen": {
         const e = entry(a.id);
+        shown(a.from, e.stage);
         if (p2 && P.otherOpen(log, e)) throw new ActionError(TWO_OPEN);
         let back = false;
         keep(e, () => (back = P.reopenEntry(e, nowMs)));
         if (!back) throw new ActionError("That one is still open.");
-        return `Back to ${P.STAGE_WORDS[e.stage]}.`;
+        const put = e.stage;
+        return tell(e, (d) => stands(d, put, `Back to ${P.STAGE_WORDS[put]}.`));
       }
       case "pipeline.move": {
         // The member moves it by hand, to any stage but Went quiet (Merlin's), on every plan.
@@ -1124,9 +1287,16 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (!P.isMoveStage(a.stage)) throw new ActionError("Pick a stage: Target, Sent, Replied, Meeting, Proposal, Won, Lost or Not now.");
         if (e.stage === a.stage) return `It's at ${P.STAGE_WORDS[e.stage]} already.`;
         const stage = a.stage;
+        // Off Won its terms go: only from a page that showed it there, never from one left open since before it was won.
+        if (e.stage === "won" && a.from !== "won") throw new ActionError("That deal is won now. Reload the page to move it.");
+        if (p2 && e.stage === "won" && (stage === "lost" || stage === "notnow")) throw new ActionError("That one is won.");
+        shown(a.from, e.stage);
         if (p2 && !P.isOpen(e.stage) && P.isOpen(stage) && P.otherOpen(log, e)) throw new ActionError(TWO_OPEN);
-        keep(e, () => (P.moveEntry(e, stage, nowMs), closes(e)));
-        return a.stage === "won" ? "Moved to Won. Add the terms and your seat when you're ready." : shut(`Moved to ${P.STAGE_WORDS[a.stage]}.`, e);
+        // Won by hand, from a menu or the member's own assistant: the price it had is what it pays.
+        keep(e, () => (p2 && stage === "won" ? P.signDeal(e, null, nowMs) : P.moveEntry(e, stage, nowMs), closes(e)));
+        if (stage === "won") return p2 && e.won ? `Moved to Won, at ${P.payWords(e.won)}.` : "Moved to Won. Add the terms and your seat when you're ready.";
+        const words = shut(`Moved to ${P.STAGE_WORDS[stage]}.`, e);
+        return tell(e, (d) => stands(d, stage, words));
       }
       case "pipeline.correct": {
         const e = entry(a.id);
@@ -1144,7 +1314,13 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       }
       case "pipeline.note": {
         const e = entry(a.id);
-        if (!P.addNote(e, a.text, nowMs, p2 ? newId() : undefined)) throw new ActionError("Write a note first.");
+        const id = p2 ? tapId(a.tap) ?? newId() : undefined;
+        // The same form sent again, its first answer lost on the way: one note, with the words it has now.
+        const kept = id ? e.notes.find((n) => n.id === id) : undefined;
+        if (p2 && !kept && e.notes.length >= P.PIPELINE_LIMITS.notes) throw new ActionError(P.NOTES_FULL);
+        const text = P.cleanNote(a.text);
+        if (kept && text) P.setNote(e, id!, text, nowMs);
+        else if (!P.addNote(e, a.text, nowMs, id)) throw new ActionError("Write a note first.");
         return "Note saved. Only you see it.";
       }
       case "pipeline.won": {
@@ -1152,8 +1328,12 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (e.stage !== "won") throw new ActionError("Move it to Won first. Merlin also marks a deal won when the proposal is signed, or when you add your seat there.");
         const w = P.cleanWon(a, nowMs);
         if (!w.terms) throw new ActionError(w.error!);
+        // The terms the form showed: others were saved meanwhile (another device, a proposal they signed), and these would take their place.
+        const t: Partial<P.WonTerms> = { ...e.won };
+        delete t.at;
+        if (JSON.stringify(t) !== JSON.stringify(w.terms)) shown(a.seen, e.won?.at ?? null);
         P.setWonTerms(e, w.terms, nowMs);
-        return `Saved: ${P.monthWords(P.monthlyValue(w.terms))}.`;
+        return `Saved: ${P.payWords(w.terms)}.`;
       }
       case "pipeline.seat": {
         const e = entry(a.id);
@@ -1217,12 +1397,19 @@ export async function performPipeline(token: string | null, raw: Action): Promis
     }
   });
   // What Merlin sees moves it on at once (a new entry's first look at the member's seats there, say).
-  await detectNow(me0.id, nowMs).catch(() => 0);
+  await detectNow(me0.id, nowMs, p2 ? (log) => undoSeenToo(log, before, tap, nowMs) : undefined).catch(() => 0);
   // The member's own Mark as sent: their workflows that start with "I mark a note sent" run (a reminder to follow up, say). Never sends anything.
   if (a.type === "pipeline.sent" && a.mark) await markedEvent(me0.id, String(a.companyId ?? ""), nowMs).catch(() => 0);
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s)!;
-  return { message, pipeline: pipelineViewOf(seed, s, me, nowMs) };
+  // The words are about the deal as it stands now, and Undo is only for what this tap changed: never the last change of another device.
+  const mine = s.pipeline?.[me.id]?.entries ?? [];
+  for (const { id, say } of after) {
+    const d = mine.find((e) => e.id === id);
+    if (d) message = say(d);
+  }
+  const ids = mine.filter((e) => e.markUndo && P.undoAtOf(e.markUndo) === tap).map((e) => e.id);
+  return { message, pipeline: pipelineViewOf(seed, s, me, nowMs), ...(ids.length ? { tap: { at: tap, ids } } : {}) };
 }
 
 /** "I mark a note sent" (lib/workflows, RN_WORKFLOWS_V2): one event for the company the member marked, named as they see it. */

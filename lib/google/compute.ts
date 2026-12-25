@@ -182,7 +182,9 @@ export function calendarSource(events: CalEvent[], dir: Directory, own: Set<stri
     if (list.length < 2 || list.length > MAX_ATTENDEES) continue;
     if (list.some((a) => a.self && a.responseStatus === "declined")) continue;
     const past = at <= nowMs;
-    const d = day(at);
+    // The day on the calendar itself: Google writes each time with its own offset, and 4:30 PM in Los Angeles is the next day by UTC.
+    const time = ev.start?.dateTime;
+    const d = time && /[+-]\d\d:?\d\d$/.test(time) ? time.slice(0, 10) : day(at);
     const seenCo = new Set<string>();
     // Per company at this meeting: how many of their people came, and whether one of them sent the invite (counts only).
     const sideOf = new Map<string, number>();

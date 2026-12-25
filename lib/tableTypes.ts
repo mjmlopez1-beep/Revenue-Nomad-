@@ -1776,12 +1776,13 @@ export type Action =
   /** Home's Late card: the late next move is done (lib/pipeline.ts doneMove). */
   | { type: "pipeline.done"; id: string }
   | { type: "pipeline.close"; id: string; stage: ManualStage }
-  | { type: "pipeline.move"; id: string; stage: MoveStage }
-  | { type: "pipeline.reopen"; id: string }
+  /** `from`: the stage the page showed. A deal is only moved off Won by a page that showed it there (its terms go with it). */
+  | { type: "pipeline.move"; id: string; stage: MoveStage; from?: Stage }
+  | { type: "pipeline.reopen"; id: string; from?: Stage }
   | { type: "pipeline.correct"; id: string }
   | { type: "pipeline.remove"; id: string }
-  | { type: "pipeline.note"; id: string; text: string }
-  | { type: "pipeline.won"; id: string; pricing: "hourly" | "monthly"; rate: number | string; hours?: number | string | null; start?: string | null; months?: number | string | null; merlin?: boolean }
+  | { type: "pipeline.note"; id: string; text: string; /** The opened form's own id (lib/pipeline.ts PipelineDealAction). */ tap?: string }
+  | { type: "pipeline.won"; id: string; pricing: "hourly" | "monthly" | "once"; rate: number | string; hours?: number | string | null; start?: string | null; months?: number | string | null; merlin?: boolean; /** The terms the form showed (WonTerms.at), null for none: refused when they were changed since. */ seen?: string | null }
   | { type: "pipeline.seat"; id: string; engagementId: string }
   | { type: "pipeline.intro"; conversationId: string }
   | { type: "pipeline.introMark"; id: string; status: "made" | "declined" | "asked" }
@@ -1966,6 +1967,8 @@ export type ActionResult = {
   undo?: string;
   /** Pipeline actions: the member's pipeline as it now stands (lib/pipeline.ts PipelineView). */
   pipeline?: PipelineView;
+  /** A pipeline action that can be taken back (pipeline.unsent): when the tap was, and the deals it changed. Left out: it changed nothing, so no Undo is offered. */
+  tap?: { at: string; ids: string[] };
   /** Peer actions: the Peers page as it now stands (lib/peersCore.ts PeersView). */
   peers?: PeersView;
   /** unlockMany with `quote: true`: what the run would spend. Nothing was spent. */
