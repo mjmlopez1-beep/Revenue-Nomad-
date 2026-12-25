@@ -547,7 +547,7 @@ export const FORM: Record<TermField, string> = {
 export const FORM_MORE = { projectEnds: "Project ends", started: "Started", notSigned: "Not yet" };
 export const noticeWords = (t: Pick<BookTerm, "notice" | "unsure">): string => (t.unsure?.includes("notice") ? "Not sure" : t.notice ? daysWord(t.notice) : "None");
 export const earlyWords = (t: Pick<BookTerm, "early" | "earlyFrom" | "unsure">, today: string): string =>
-  t.unsure?.includes("early") ? "Yes, notice not known" : t.early === undefined ? "No" : `${t.early ? `With ${noticeOf(t.early)}` : "Any day"}${t.earlyFrom && t.earlyFrom > today ? `, from ${dayLong(t.earlyFrom, today)}` : ""}`;
+  t.unsure?.includes("early") ? "Not sure" : t.early === undefined ? "No" : `${t.early ? `With ${noticeOf(t.early)}` : "Any day"}${t.earlyFrom && t.earlyFrom > today ? `, from ${dayLong(t.earlyFrom, today)}` : ""}`;
 
 /* ---------- the forms ---------- */
 

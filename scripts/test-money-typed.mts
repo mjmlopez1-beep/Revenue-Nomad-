@@ -7,6 +7,7 @@
  */
 import * as M from "../lib/moneyTyped";
 import { applyMoney } from "../lib/moneyBook";
+import { moneyPage } from "../lib/moneyPage";
 import type { MoneyOp, MoneySource } from "../lib/moneyTypes";
 let bad = 0, n = 0;
 const eq = (what: string, got: unknown, want: unknown) => { n++; if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log("BAD", what, JSON.stringify(got), "want", JSON.stringify(want)); } };
@@ -64,6 +65,12 @@ eq("a yearly amount is said back by the month", paid({ amount: "$120,000 per yr"
 eq("a day rate is asked again, by the month", paid({ amount: "$2,000 a day" }), "Type what Kestrel Bio pays a month, like $8,500.");
 eq("...and by the hour", paid({ kind: "hourly", amount: "$2,000 a day", hours: 10 }), "Type what an hour costs, like $250.");
 for (const amount of [{ toString: 1 }, {}, [1]]) eq(`an amount of ${JSON.stringify(amount)}`, paid({ amount }), "Type what Kestrel Bio pays you, like $8,500.");
+
+{
+  const r = tap({ op: "addClient", name: "Kestrel Bio", term: { amount: 4000, start: "2026-07-01", until: "2027-12-31", early: "unsure" } });
+  const c = r.ok ? moneyPage(r.source).clients[0] : null;
+  eq("Not sure whether they can leave early: their page says Not sure, never yes", c?.terms[0].rows.find((x) => /early/i.test(x.label))?.value, "Not sure");
+}
 
 /* ---------- 1,000 agreements in all ---------- */
 const full = { ...none, clients: Array.from({ length: 25 }, (_, i) => ({ id: `c${i}`, name: `Quillmere ${i} Labs`, from: "typed", at: "2026-06-01T00:00:00.000Z", terms: Array.from({ length: i ? 40 : 39 }, (_, j) => ({ id: `t${i}_${j}`, kind: "retainer", cents: 1000 + j, start: "2026-05-01", notice: 30 })) })) } as unknown as MoneySource;
