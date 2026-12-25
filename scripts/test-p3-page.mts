@@ -54,7 +54,7 @@ await served(PORT, { RN_P3_TEMPLATES: "1" }, async ({ base, kept, log }) => {
     await view("check");
     await shot("check");
     const own = await p.locator(".tpl-rows").innerText();
-    check("their section titles, and none with the old client in it", own.includes("The first 90 days") && own.includes("How we work together") && !/Larkfield|Marcus/.test(own), own);
+    check("their section titles, and the old client only as the reason beside a doubted line", own.includes("The first 90 days") && own.includes("How we work together") && !/Larkfield|Marcus/.test(own.replaceAll("May be about Larkfield Energy", "")), own);
     await p.click("[data-tpl-out]");
     await shot("out");
     const fern = p.locator(".tpl-lines li", { hasText: "Fern Hollow" });
@@ -113,8 +113,9 @@ await served(PORT, { RN_P3_TEMPLATES: "1" }, async ({ base, kept, log }) => {
   check("on the disk: no old client of theirs", kept().includes("ten week view of cash") && !/Larkfield Energy|Marcus Bell/.test(kept()));
 });
 
+// Nothing can leave: the only address the server may ask is one on this machine where nobody listens.
 console.log("\nAnthropic's question, and Settings");
-await served(PORT + 1, { RN_P3_TEMPLATES: "1", RN_P3_SECOND: "1", RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "made-up", HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }, async ({ base }) => {
+await served(PORT + 1, { RN_P3_TEMPLATES: "1", RN_P3_SECOND: "1", RN_AI_DRAFTS: "1", RN_AI_MODEL: "made-up", ANTHROPIC_API_KEY: "made-up", RN_AI_TEST_BASE_URL: "http://127.0.0.1:9" }, async ({ base }) => {
   const x = await opened(base, 390);
   await x.start();
   await x.file(won());
