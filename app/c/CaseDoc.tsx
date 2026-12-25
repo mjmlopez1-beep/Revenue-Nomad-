@@ -29,7 +29,7 @@ function Words({ t }: { t: string }) {
 export function CaseDoc({ c, f, talk }: { c: NonNullable<CasePage["case"]>; f: NonNullable<CasePage["from"]>; talk: ReactNode }) {
   const kit = c.kit!;
   const wins = kit.wins ?? [];
-  const long = kit.big.some((b) => b.n.length > 9);
+  const long = kit.big.some((b) => b.n.length > 7);
   const by = kit.review ? reviewedLine(kit.review) : (c.quote?.by ?? "");
   return (
     <main className="cd">
