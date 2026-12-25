@@ -911,7 +911,7 @@ export function gateContext(s: State, memberId: string, p: Pick<StoredProposal, 
 export async function sendProposal(
   token: string | null,
   id: string,
-  a: { signer?: unknown; message?: unknown; memberSign?: unknown; linkDays?: unknown; who?: Client; /** Proposals, rebuilt: make the link without emailing it (the member shares it themselves). */ quiet?: boolean },
+  a: { signer?: unknown; message?: unknown; memberSign?: unknown; linkDays?: unknown; who?: Client; /** Proposals, rebuilt: publish3 alone passes it, once the page is ready. The link is made and not emailed (the member shares it themselves). */ quiet?: boolean },
   origin?: string,
   nowMs = Date.now(),
 ): Promise<{ proposal: ProposalRec; message: string }> {
@@ -925,6 +925,8 @@ export async function sendProposal(
   if (a.memberSign !== undefined && !modeOf(a.memberSign)) throw new ProposalProblem("Pick how you sign: now, after they sign, or not at all.");
   // Their own signature: as picked here, else as kept on the proposal, else now when they have a saved one (none otherwise, as before).
   const p0 = mine(s0, me0, id);
+  // A rebuilt proposal is a page: it goes live from its own Share (publish3), which checks it whole and builds what is signed.
+  if (p0.p3 && !a.quiet) throw new ProposalProblem("This proposal is shared from its page on Merlin. Open it there and tap Share.", 409);
   // The link's length: as picked here, else as kept on the proposal (the connector sets it ahead), else 30 days.
   const days = a.linkDays === undefined || a.linkDays === null || a.linkDays === "" ? p0.linkDays ?? SIGN_DAYS : linkDaysOf(a.linkDays);
   const saved = await savedSignatureOf(s0, me0.id);

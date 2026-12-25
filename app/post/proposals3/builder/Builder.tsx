@@ -32,6 +32,11 @@ const peopleIn = (list: CallPerson[]) => list.map((p) => ({ name: p.name, email:
 const whoWords = (names: string[], more = 0): string => (names.length + more <= 2 || !names.length ? names.join(", ") : `${names[0]} and ${names.length - 1 + more} more`);
 const callName = (c: GranolaCall) => c.title || whoWords(c.with.map((w) => w.name || w.email).filter(Boolean), c.more) || "a call";
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+/** The names shorten when there is no room; how many more never does. */
+const Named = ({ words }: { words: string }) => {
+  const at = words.search(/ and \d+ more$/);
+  return at < 0 ? <span>{words}</span> : <><span>{words.slice(0, at)}</span><u>{words.slice(at + 1)}</u></>;
+};
 type Kind = "call" | "bullets" | "file" | "granola";
 
 /** The pipeline deal picker: the member's deals, the best match for what was pasted, or a new company typed. */
@@ -206,7 +211,7 @@ export function BuilderStart({ list, start, onOpen, onClose }: { list: Proposals
         <h1>Hello, {first}</h1>
         <p>What should the proposal say? Give Merlin the call, your notes, or five bullets.</p>
         <div className={`pb-box${over ? " over" : ""}`}>
-          {label ? <p className="pb-file">{call ? <BrandLogo brand="granola" size={15} named /> : <Ic n="doc" s={15} />} <span>{call ? callWords : label}</span> <button type="button" aria-label="Remove it" onClick={() => (clear(), setKind("call"))}><Ic n="x" s={13} /></button></p> : null}
+          {label ? <p className="pb-file">{call ? <BrandLogo brand="granola" size={15} named /> : <Ic n="doc" s={15} />} <Named words={call ? callWords : label} /> <button type="button" aria-label="Remove it" onClick={() => (clear(), setKind("call"))}><Ic n="x" s={13} /></button></p> : null}
           <textarea ref={box} rows={kind === "bullets" ? 6 : 4} value={kind === "file" || kind === "granola" ? "" : text} readOnly={kind === "file" || kind === "granola"} onChange={(e) => (setText(e.target.value), setCall(null))} onBlur={() => text !== peeked && void peek(text)} aria-label={kind === "bullets" ? "Five bullets" : "The call or your notes"} placeholder={kind === "file" || kind === "granola" ? `${text.split(/\s+/).length.toLocaleString("en-US")} words, ready to read.` : kind === "bullets" ? "- Who it's for\n- The problem\n- What you'd do\n- The fee and the term\n- When it starts" : "Paste the call or your notes, or drop a file here…"} />
           <button type="button" className="pb-send" aria-label={list.ai === "on" ? "Write the outline" : "Make the outline"} disabled={!ready} onClick={() => void go()}><Ic n="arrowUp" s={18} /></button>
         </div>
@@ -214,7 +219,7 @@ export function BuilderStart({ list, start, onOpen, onClose }: { list: Proposals
           <button type="button" className={kind === "call" ? "on" : ""} onClick={() => (label && clear(), setKind("call"), box.current?.focus())}>Paste a call or notes</button>
           <button type="button" onClick={() => file.current?.click()}>Choose a file</button>
           <button type="button" className={kind === "bullets" ? "on" : ""} onClick={() => (label && clear(), setKind("bullets"), box.current?.focus())}>Five bullets</button>
-          {calls?.map((c) => <button key={c.noteId} type="button" className={call?.id === c.noteId ? "on" : ""} onClick={() => void pickCall({ recorder: "granola", id: c.noteId, people: peopleIn(c.with) }, c.more)} title={when(c.when)}><BrandLogo brand="granola" size={15} named /><span>Granola: {callName(c)}</span><i>{calls.some((q) => q !== c && callName(q) === callName(c) && dayOf(q.when) === dayOf(c.when)) ? when(c.when) : dayOf(c.when)}</i></button>)}
+          {calls?.map((c) => <button key={c.noteId} type="button" className={call?.id === c.noteId ? "on" : ""} onClick={() => void pickCall({ recorder: "granola", id: c.noteId, people: peopleIn(c.with) }, c.more)} title={when(c.when)}><BrandLogo brand="granola" size={15} named /><Named words={`Granola: ${callName(c)}`} /><i>{calls.some((q) => q !== c && callName(q) === callName(c) && dayOf(q.when) === dayOf(c.when)) ? when(c.when) : dayOf(c.when)}</i></button>)}
           <input ref={file} type="file" hidden accept=".txt,.vtt,.srt,.md,.docx,.pdf" onChange={(e) => e.target.files?.[0] && void take(e.target.files[0])} />
         </div>
         <div className="pb-for">
@@ -271,10 +276,11 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
     // Changed somewhere else (409): the latest is loaded, so the next tap works, and the message stays.
     if (r.error && r.status === 409) {
       const now = await open3(id);
-      if (!now.error) {
+      if (now.error) r = { ...r, error: "This proposal changed in another tab or window. Reload the page to see the latest." };
+      else {
         setV(now);
         // It is a page now, or fixed: this screen goes, so its message goes with the member.
-        if (now.p3.stage !== "outline") toast(r.error, true);
+        if (now.p3.stage !== "outline") toast(r.error!, true);
       }
     }
     setBusy(null);

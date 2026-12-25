@@ -31,7 +31,7 @@ import type { LinkDays, ProposalRec, SignerInfo, StoredProposal } from "../types
 import { ASK_SCHEMA, ASK_SYSTEM, BUILD_SCHEMA, BUILD_SYSTEM, EDIT_SCHEMA, EDIT_SYSTEM, NoUseRetrying, OUTLINE_SCHEMA, OUTLINE_SYSTEM, aiGate, aiStateOf, ask, type AiState, type BuildOut, type EditOut, type OutlineOut } from "./ai";
 import { changeGate, countChangeIn, countProposalIn, newProposalGate } from "../aiUsage";
 import { domainOf, readBrand } from "./brand";
-import { blocking, checkBlocks, flagWords, knownTo, norm, readyCheck, type ReadyItem } from "./check";
+import { blocking, checkBlocks, flagWords, knownTo, norm, readyCheck, type Extra, type ReadyItem } from "./check";
 import { acceptIn, client3, fresh3, legacyBlocks, legacyPricing, state3, type Step3 } from "./client";
 import { p3For } from "./flag";
 import { cleanMoney, daysAWeek as daysSaid, figuresIn, moneyFromCall, notThePrice, numbersIn, scheduleLines, totals, wordsToNumber, type Money, type MoneyRow } from "./money";
@@ -426,9 +426,12 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
       audit: [],
     };
     if (notPrice.length) x.src.notPrice = notPrice;
+    // One figure that may be the fee, with nothing sure enough to say so: the member is asked, and nothing uses it until they answer.
+    const ask1 = x.money.rows.some((r) => r.amount) ? undefined : ruleMoney.maybe;
+    if (ask1) x.src.maybe = ask1.amount;
     withCodeSections(x);
     for (const o of x.outline) log(x, now, `Section created: ${o.title}`);
-    log(x, now, x.money.rows.length ? `Pricing: ${x.money.rows.length} ${x.money.rows.length === 1 ? "row" : "rows"} from ${FROM[kind].toLowerCase()}${x.money.rows.some((r) => r.amount === null) ? ", some to confirm" : ""}` : "Pricing: no fee was stated, so it is to confirm");
+    log(x, now, ask1 ? `Pricing: "${line(ask1.quote, 100)}" was said ${ask1.at ? `at ${ask1.at}` : `in ${FROM[kind].toLowerCase()}`}. Is this your price?` : x.money.rows.length ? `Pricing: ${x.money.rows.length} ${x.money.rows.length === 1 ? "row" : "rows"} from ${FROM[kind].toLowerCase()}${x.money.rows.some((r) => r.amount === null) ? ", some to confirm" : ""}` : "Pricing: no fee was stated, so it is to confirm");
     if (x.proof.length) log(x, now, `Proof added: ${x.proof.length} ${x.proof.length === 1 ? "case study" : "case studies"}`);
     if (sName) log(x, now, `Signer: ${sName}${sEmailRaw ? "" : ", email to confirm"}`);
     if (x.brand?.source === "site") log(x, now, `Brand read from ${x.brand.domain}`);
@@ -441,11 +444,11 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
       syncBank(d, p as P);
       if ((sName || (isOne && sEmailRaw)) && !p.signer) p.signer = { name: sName, email: sName ? "" : sEmailRaw, ...(sTitle ? { title: sTitle } : {}) };
       const src = known3(p, p.p3, me, PI.titleOf(d, me), standingOf(d, me.id, p.id));
-      checkOptions(p.p3, src, [call]);
-      checkWords(p.p3, src, [call], { role: out?.role ? "" : p.p3.role, start: null, rows: [] }, PI.titleOf(d, me));
+      checkOptions(p.p3, src, { call });
+      checkWords(p.p3, src, { call }, { role: out?.role ? "" : p.p3.role, start: null, rows: [] }, PI.titleOf(d, me));
       withCodeSections(p.p3);
       // The title is on the client's page, the tab and the contract: one that says what no source does is the plain one.
-      if (out?.title && !saidIn(p.title, src, p.p3.money, [call])) (p.title = `Proposal for ${p.companyName || "your client"}`), log(p.p3, now, "Title kept plain: Merlin's own said something that isn't in your call or your cases");
+      if (out?.title && !saidIn(p.title, src, p.p3.money, { call })) (p.title = `Proposal for ${p.companyName || "your client"}`), log(p.p3, now, "Title kept plain: Merlin's own said something that isn't in your call or your cases");
       PI.touch(p, now);
     };
   };
@@ -575,8 +578,8 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
     x.src.lines.push(norm(ins));
     x.src = knownTo(x.src, { texts: [ins] });
     if (x.src.notPrice) x.src.notPrice = x.src.notPrice.filter((v) => !typed.has(v));
-    checkOptions(x, known3(p, x, me, PI.titleOf(d, me), standingOf(d, me.id, id)), [ins], options);
-    checkWords(x, known3(p, x, me, PI.titleOf(d, me), standingOf(d, me.id, id)), [ins], was, PI.titleOf(d, me));
+    checkOptions(x, known3(p, x, me, PI.titleOf(d, me), standingOf(d, me.id, id)), { own: [ins] }, options);
+    checkWords(x, known3(p, x, me, PI.titleOf(d, me), standingOf(d, me.id, id)), { own: [ins] }, was, PI.titleOf(d, me));
     withCodeSections(x);
     if (x.stage === "page") syncBlocks(x, pairs, standingOf(d, me.id, id));
     for (const c of n.changes) log(x, now, c);
@@ -688,7 +691,7 @@ function termsClash(x: P3): ReadyItem[] {
 const NUMBERED = /^Option \d$/;
 const optionsToName = (x: P3): ReadyItem[] => x.flags.flatMap((f) => (f.at === "option" ? (x.money.options ?? []).filter((o) => o.id === f.block).map((o) => ({ id: `option-${o.id}`, label: `${o.name}: name to confirm`, at: "money" })) : []));
 /** These words say nothing the sources don't. */
-const saidIn = (t: string, src: P3["src"], money: Money, extra: string[]): boolean => {
+const saidIn = (t: string, src: P3["src"], money: Money, extra: Extra): boolean => {
   const c = checkBlocks([{ id: "o", kind: "custom", title: "Section", heading: "", body: t }], src, money, extra);
   return !c.flags.length && !c.removed.length;
 };
@@ -696,7 +699,7 @@ const saidIn = (t: string, src: P3["src"], money: Money, extra: string[]): boole
  * The options in Merlin's own words, checked as the page is. A description that says what no source does is left out; a name
  * that does becomes "Option 1", with a flag. The ones there before (`was`) were checked, or typed by the member.
  */
-function checkOptions(x: P3, src: P3["src"], extra: string[], was: Money["options"] = []): void {
+function checkOptions(x: P3, src: P3["src"], extra: Extra, was: Money["options"] = []): void {
   const money = { ...x.money, options: undefined };
   const fails = (t: string) => checkBlocks([{ id: "o", kind: "custom", title: "Option", heading: "", body: t }], src, money, extra);
   (x.money.options ?? []).forEach((o, i) => {
@@ -720,14 +723,14 @@ const PLAIN_FEE: Record<MoneyRow["cadence"], string> = { "one-time": "One-time f
  * The role, the start and the fees' names in Merlin's own words, checked the same way: the client reads them all. What was
  * there before (`was`) stays, and stands in for what fails; else the member's title, a start to confirm, a plain name.
  */
-function checkWords(x: P3, src: P3["src"], extra: string[], was: { role: string; start: string | null; rows: MoneyRow[] }, title: string): void {
+function checkWords(x: P3, src: P3["src"], extra: Extra, was: { role: string; start: string | null; rows: MoneyRow[] }, title: string): void {
   const ok = (t: string) => saidIn(t, src, x.money, extra);
   if (x.role !== was.role && !ok(x.role)) x.role = was.role || title || "Engagement";
   // A start is a fact whatever its words: with no date in it, every word of it was said.
-  const heard = ` ${[...extra.map(norm), ...src.lines].join(" ")} `;
+  const heard = ` ${[...[extra.call, ...(extra.own ?? [])].map((q) => norm(q ?? "")), ...src.lines].join(" ")} `;
   const said = (t: string) => ok(t) && (/\d/.test(t) || norm(t).split(" ").filter((q) => q.length > 3).every((q) => heard.includes(` ${q} `)));
   if (x.start && x.start !== was.start && !said(x.start)) x.start = was.start;
-  for (const row of x.money.rows) if (!was.rows.some((q) => q.label === row.label) && !saidIn(row.label, src, x.money, [...extra, FEE_WORDS])) row.label = PLAIN_FEE[row.cadence];
+  for (const row of x.money.rows) if (!was.rows.some((q) => q.label === row.label) && !saidIn(row.label, src, x.money, { ...extra, own: [...(extra.own ?? []), FEE_WORDS] })) row.label = PLAIN_FEE[row.cadence];
 }
 /** A title to compare by, in any alphabet. */
 const titleKey = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
@@ -892,7 +895,7 @@ export async function build3(token: string | null, id: string, a: { text?: unkno
       return [{ id: rid("b"), kind: sct.kind, title: sct.title, heading: w ? text(w.heading, 200) : sct.kind === "cover" ? p.title : "", body: w ? text(w.body, 6000) : about, ...notes, ...(w?.quotes.length ? { quotes: w.quotes.slice(0, 3).map((q) => ({ text: line(q.text, 300), who: line(q.who, 60) })) } : {}) }];
     });
     x.src = known3(p, x, me, PI.titleOf(s, me), standing, { call, cases: bank(seed, s, me.id, p.companyId, "").all });
-    const c = checkBlocks(blocks.filter((b) => !kept.has(b.id)), x.src, x.money, [call, standing["provider.about"] ?? ""].filter(Boolean));
+    const c = checkBlocks(blocks.filter((b) => !kept.has(b.id)), x.src, x.money, { call, own: [standing["provider.about"]] });
     x.blocks = blocks.map((b) => c.blocks.find((q) => q.id === b.id) ?? b);
     const terms = c.blocks.find((b) => b.kind === "terms");
     if (terms) x.termsText = terms.body;
@@ -1150,7 +1153,7 @@ export async function ask3(token: string | null, id: string, a: { block?: unknow
     if (!b) return;
     x.src.figures = [...new Set([...x.src.figures, ...figuresIn(ins)])];
     x.src.lines.push(norm(ins));
-    const c = checkBlocks([{ ...b, heading: text(out.heading, 200), body: text(out.body, 6000) }], known3(p, x, me, PI.titleOf(s, me), standingOf(s, me.id, id)), x.money, [`${b0.heading}\n${b0.body}`, ins]);
+    const c = checkBlocks([{ ...b, heading: text(out.heading, 200), body: text(out.body, 6000) }], known3(p, x, me, PI.titleOf(s, me), standingOf(s, me.id, id)), x.money, { own: [`${b0.heading}\n${b0.body}`, ins] });
     Object.assign(b, c.blocks[0]);
     x.flags = [...x.flags.filter((f) => f.block !== b.id), ...c.flags.map((f, i) => ({ ...f, id: `${b.id}-${i}` }))];
     x.removed = [...x.removed, ...c.removed].slice(-40);
@@ -1313,7 +1316,8 @@ export async function peek3(token: string | null, raw: unknown): Promise<{ signe
   const { me } = await who(token);
   const call = text(raw, MAX_TRANSCRIPT);
   const signer = signerInCall(call, me);
-  return { signer, site: siteFromCall(call, me, signer.email), fees: scheduleLines(moneyFromCall(call, me)).slice(0, 6), days: daysSaid(call) };
+  const money = moneyFromCall(call, me);
+  return { signer, site: siteFromCall(call, me, signer.email), fees: money.rows.length ? scheduleLines(money).slice(0, 6) : [], days: daysSaid(call) };
 }
 export interface Deal3 {
   /** The company's public id, to start the proposal on. */
