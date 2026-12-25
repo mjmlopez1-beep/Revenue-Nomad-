@@ -96,7 +96,8 @@
 .ui3 .mo .mo-fact:first-child { border: 0; padding-top: 0; }
 .ui3 .mo .mo-fact:last-child { padding-bottom: 0; }
 .ui3 .mo .mo-fact b { grid-column: 1; overflow-wrap: anywhere; }
-.ui3 .mo .mo-fact > :nth-child(3) { grid-row: 1 / 3; grid-column: 2; font-size: var(--m-fs-14); font-weight: 700; color: var(--mo-green); }
+.ui3 .mo .mo-fact q { grid-column: 1 / -1; font-size: var(--m-fs-14); line-height: 1.4; color: var(--mo-mute); overflow-wrap: anywhere; quotes: "\201C" "\201D"; }
+.ui3 .mo .mo-fact > :nth-child(3):not(q) { grid-row: 1 / 3; grid-column: 2; font-size: var(--m-fs-14); font-weight: 700; color: var(--mo-green); }
 .ui3 .mo .mo-pair { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 13px 0; border-top: 1px solid var(--mo-rule); font-weight: 700; }
 .ui3 .mo .mo-pair:first-child { border: 0; padding-top: 0; }
 .ui3 .mo .mo-pair:last-child { padding-bottom: 0; }

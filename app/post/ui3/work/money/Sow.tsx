@@ -46,7 +46,7 @@ function inputOfTerm(t: Partial<BookTerm>): TermInput {
 const Rows = ({ d, answers, today }: { d: SowDraft; answers: SowAnswers; today: string }) => (
   <>
     {rowsNow(d, answers, today).map((r) => (
-      <Fact key={r.k} label={r.label} value={r.value} end={r.page ? <span>{DRAFT.page(r.page)}</span> : undefined} />
+      <Fact key={r.k} label={r.label} value={r.value} end={r.page ? <span>{DRAFT.page(r.page)}</span> : undefined} words={r.words} />
     ))}
   </>
 );

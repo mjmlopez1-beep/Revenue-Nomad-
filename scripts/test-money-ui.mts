@@ -461,7 +461,10 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tap(no);
         t.check("only what the file leaves open is asked", await t.title("Can Coppervale Health leave before March 31?"), await t.one(".mo h1"));
         const facts = await t.words(".mo-fact");
-        t.check("every line that was read, with its page", ["Pays you $8,500 a month Page 2", "Locked in until March 31, 2027 Page 1", "After that Month to month Page 1"].every((f) => facts.includes(f)), facts);
+        t.check("every line that was read, with its page", ["Pays you $8,500 a month Page 2", "Locked in until March 31, 2027 Page 1", "After that Month to month Page 1"].every((f) => facts.some((x) => x.startsWith(`${f} `))), facts);
+        const flat = (x: string) => x.replace(/\s+/g, " ").trim().toLowerCase();
+        const quotes = await t.words(".mo-fact q");
+        t.check("...and the very line of the file it came from", quotes.length === facts.length && quotes.every((q) => flat(SAMPLES.find((x) => x.id === "retainer")!.text.join(" ")).includes(flat(q))), quotes);
         await t.tidy("the check of an SOW");
         const save = t.p.locator(".mo-b:visible", { hasText: /^\s*Save\s*$/ }).first();
         await save.click();
@@ -517,7 +520,8 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.check("nothing typed: the button says what it needs", await t.has(".mo-err", "Type the client's name first."), await t.words(".mo-err"));
         const box = t.p.locator('.mo [role=combobox]:visible').first();
         await box.fill("birchwellsoftware.com");
-        await box.press("Enter");
+        // On a phone the tap comes right after the last letter, before Merlin knows the company: the tap waits for it.
+        if (!t.ph) await box.press("Enter");
         await t.tap("Next question");
         t.check("the name that was typed is in the next question", await t.title("Which price did birchwellsoftware.com choose?"), await t.one(".mo h1"));
         const other = t.p.getByLabel("Or another amount", { exact: true }).first();
@@ -1256,6 +1260,21 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
     ],
   ],
   terms: [
+    [
+      JAN4,
+      "one",
+      async (t) => {
+        // A new name typed, and saved with the very next tap: it is the name.
+        await t.open();
+        await t.client("Coppervale Health");
+        await t.changed("Coppervale Health", "Fix a detail");
+        await t.tap("Change the company");
+        await t.p.locator(".mo .cf-change:visible").click();
+        await t.p.locator(".mo [role=combobox]:visible").first().fill("Dunmere Freight");
+        await t.tap("Save changes");
+        t.check("a name typed right before Save is kept", await t.until(() => /Dunmere Freight/.test(document.querySelector<HTMLElement>(".mo-who")?.innerText ?? "")), await t.words(".mo-who"));
+      },
+    ],
     [
       JAN4,
       "golden",

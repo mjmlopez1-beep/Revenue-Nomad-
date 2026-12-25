@@ -349,25 +349,24 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
 }
 
 /** New monthly terms that are out to them: in place of what they pay by then, or on top of it. Tapped the other way, it is taken back. */
-function Offers({ id }: { id: string }) {
+function useOffers(id: string): ReactNode[] {
   const { page, act } = useMo();
   const c = page.source.clients.find((x) => x.id === id);
-  if (!c) return null;
-  return page.source.deals.map((d) => {
+  if (!c) return [];
+  return page.source.deals.flatMap((d) => {
     const pays = d.client === id && !d.once && !d.won && d.cents > 0 ? paysThen(c, { id: d.id, kind: "retainer", start: `${d.start}-01` }, page.today) : null;
-    return (
-      pays && (
-        <Card key={d.id}>
-          <div data-offer={d.id}>
-            <Lab quiet>{d.saidYes ? CLIENT.unsigned : "Proposal out"}</Lab>
-            <h2 className="mo-h2" style={{ margin: "8px 0 12px" }}>
-              {usd(d.cents)} a month
-            </h2>
-            <Instead words={CLIENT.replaces(pays)} extra={!!d.extra} set={(extra) => extra !== !!d.extra && act({ op: "dealExtra", deal: d.id, extra })} />
-          </div>
-        </Card>
-      )
-    );
+    if (!pays) return [];
+    return [
+      <Card key={d.id}>
+        <div data-offer={d.id}>
+          <Lab quiet>{d.saidYes ? CLIENT.unsigned : "Proposal out"}</Lab>
+          <h2 className="mo-h2" style={{ margin: "8px 0 12px" }}>
+            {usd(d.cents)} a month
+          </h2>
+          <Instead words={CLIENT.replaces(pays)} extra={!!d.extra} set={(extra) => extra !== !!d.extra && act({ op: "dealExtra", deal: d.id, extra })} />
+        </div>
+      </Card>,
+    ];
   });
 }
 
@@ -380,6 +379,7 @@ export function ClientPage({ id, changed: open }: { id: string; changed?: boolea
   const x = [...page.clients, ...page.past].find((c) => c.id === id);
   const row = page.rows.find((r) => r.id === id);
   useThere(!!x, back);
+  const offers = useOffers(id);
   if (!x) return <Back to={backTo} onClick={back} />;
   const year = row ? (
     <Card className="chart">
@@ -397,7 +397,8 @@ export function ClientPage({ id, changed: open }: { id: string; changed?: boolea
           ))}
         </Card>
       )}
-      <Offers id={x.id} />
+      {/* On a computer they stand under the year. */}
+      {!(wide && year) && offers}
       {x.next && (
         <B go full onClick={() => press({ id: "", client: x.id, deal: x.deal, face: x.face }, x.next!)}>
           {x.next.label}
@@ -422,7 +423,14 @@ export function ClientPage({ id, changed: open }: { id: string; changed?: boolea
       </h1>
       {wide && year ? (
         <div className="mo-two page">
-          {year}
+          {offers.length > 0 ? (
+            <div>
+              {year}
+              {offers}
+            </div>
+          ) : (
+            year
+          )}
           <div>{facts}</div>
         </div>
       ) : (

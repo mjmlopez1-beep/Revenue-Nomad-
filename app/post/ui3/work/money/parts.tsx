@@ -25,13 +25,49 @@ export function Logo({ f, s = 42 }: { f: Face; s?: number }) {
   return <CoTile i={i && !i.c.hidden ? i : null} id={f.company} name={f.name} site={f.site} s={s} />;
 }
 
-/** One client: a name or a website, in any form, with suggestions as it is typed. */
+/**
+ * One client: a name or a website, in any form, with suggestions as it is typed. What was typed is settled a moment after the
+ * box is left (which company it is may still be on its way), and a tap on the lime button is sooner than that: the tap waits
+ * for the name, and then goes on by itself. So a name on the screen is never said to be missing, and never left behind.
+ */
 export function ClientField({ value, onChange, label, placeholder = "Client's name or website", autoFocus }: { value: CompanyValue | null; onChange: (v: CompanyValue | null) => void; label: string; placeholder?: string; autoFocus?: boolean }) {
   const app = useAppMaybe();
   const known = (app?.infos ?? []).filter((i) => !i.c.hidden && i.c.name).map((i) => ({ name: i.c.name, domain: i.domain }));
+  const typed = useRef("");
+  const tapped = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const hold = (e: MouseEvent) => {
+      const b = (e.target as Element | null)?.closest?.<HTMLElement>(".mo .mo-b.go");
+      // One letter is no name yet: the button says what it needs.
+      if (!b || typed.current.trim().length < 2) return;
+      e.preventDefault();
+      e.stopPropagation();
+      tapped.current = b;
+    };
+    document.addEventListener("click", hold, true);
+    return () => document.removeEventListener("click", hold, true);
+  }, []);
   return (
     <div className="mo-find">
-      <CompanyField value={value} known={known} label={label} placeholder={placeholder} autoFocus={autoFocus} onChange={onChange} />
+      <CompanyField
+        value={value}
+        known={known}
+        label={label}
+        placeholder={placeholder}
+        autoFocus={autoFocus}
+        // Typed on after the tap: it is taken back. (The field runs this as an effect, so it answers nothing.)
+        onDraft={(t) => {
+          typed.current = t;
+          if (t) tapped.current = null;
+        }}
+        onChange={(v) => {
+          const b = tapped.current;
+          tapped.current = null;
+          if (v) typed.current = "";
+          onChange(v);
+          if (v && b) setTimeout(() => b.isConnected && b.click(), 30);
+        }}
+      />
     </div>
   );
 }
@@ -56,13 +92,14 @@ export const Card = ({ children, className, label, style }: { children: ReactNod
   </section>
 );
 
-/** One fact on a card: its name, its value, and a page number or a button at the right. */
-export function Fact({ label, value, end }: { label: string; value: ReactNode; end?: ReactNode }) {
+/** One fact on a card: its name, its value, and a page number or a button at the right. `words`: the line of the file it was read from. */
+export function Fact({ label, value, end, words }: { label: string; value: ReactNode; end?: ReactNode; words?: string }) {
   return (
     <div className="mo-fact">
       <small>{label}</small>
       <b>{value}</b>
       {end}
+      {words && <q>{words}</q>}
     </div>
   );
 }
