@@ -380,6 +380,17 @@ const onDay = (s: Src, today: string): Src => ({ ...s, today });
 const kept = (s: Src) => text(s.clients.map(({ changed: _c, ...c }) => c));
 const usd = (p: MoneyPage) => [p.sum.committed / 100, p.sum.best / 100];
 const who = (p: MoneyPage, name: string) => [...p.clients, ...p.past].find((c) => c.face.name === name)!;
+part("2a. Two deals at one company");
+{
+  const wait = (more: object = {}) => ({ id: "c1", name: "Pinecrest Labs", site: "pinecrestlabs.example", from: "typed", at: iso(), terms: [{ id: "t1", kind: "retainer", cents: 550000, start: "2026-10-01", unsigned: true, ...more }] });
+  const open = (more: object = {}) => ({ id: "d1", name: "Pinecrest Labs", site: "pinecrestlabs.example", client: "c1", cents: 350000, start: "2026-10", ...more });
+  const asks = (clients: unknown[], deals: unknown[]) => moneyPage(src("2027-01-15", clients, deals)).moves.map((m) => m.title).sort();
+  eq("each question names its own pay", asks([wait()], [open()]), ["Is the $3,500 a month Pinecrest Labs deal still real?", "Is the $5,500 a month Pinecrest Labs deal still real?"]);
+  eq("...paid once: the amount alone", asks([wait()], [open({ once: true, cents: 500000 })]), ["Is the $5,000 Pinecrest Labs deal still real?", "Is the $5,500 a month Pinecrest Labs deal still real?"]);
+  eq("one deal alone is asked about by name", [asks([wait()], []), asks([], [open({ client: undefined })])], [["Is the Pinecrest Labs deal still real?"], ["Is the Pinecrest Labs deal still real?"]]);
+  eq("the same pay twice: each names its month", asks([wait({ start: "2027-03-01" })], [open({ cents: 550000, start: "2027-02", saidYes: "2027-01-10" })]), ["Did Pinecrest Labs sign for $5,500 a month from February?", "Did Pinecrest Labs sign for $5,500 a month from March?"]);
+}
+
 part("2b. They are leaving, whenever it is said");
 {
   const on = (day: string) => void (clock = RealDate.parse(`${day}T16:00:00Z`));
@@ -1699,9 +1710,9 @@ function diary(b: MoneyBook, deals: MoneyDeal[], today: string): Sums[] {
 }
 
 const pages: MoneyPage[] = [];
-part("8. 300 made-up books, counted a second way");
+part("8. 600 made-up books, counted a second way");
 {
-  const rnd = seeded(2027);
+  let rnd = seeded(2027);
   const pick = <V,>(...v: V[]): V => v[Math.floor(rnd() * v.length)];
   const int = (a: number, z: number) => a + Math.floor(rnd() * (z - a + 1));
   const maybe = <V,>(p: number, v: () => V): V | undefined => (rnd() < p ? v() : undefined);
@@ -1731,7 +1742,10 @@ part("8. 300 made-up books, counted a second way");
   const days: unknown[] = [];
   let [clients, agreements, cents] = [0, 0, 0];
   const start = RealDate.now();
-  for (let i = 0; i < 300; i++) {
+  for (let n0 = 0; n0 < 600; n0++) {
+    // The second 300 are a set that once had two questions about one company in the same words.
+    if (n0 === 300) rnd = seeded(Number(process.env.BOOKS) || 12);
+    const i = n0 % 300;
     const today = pick(TODAY, TODAY, "2027-01-31", "2027-02-28", "2027-01-01", "2026-12-31", "2027-01-15");
     clock = RealDate.parse(`${today}T17:00:00Z`);
     const list: BookClient[] = Array.from({ length: int(0, 5) }, (_, n) => {

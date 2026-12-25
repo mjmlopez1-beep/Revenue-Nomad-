@@ -79,7 +79,7 @@ async function walk(br: any, BASE: string, w: number) {
   const ph = w < 600;
   const dir = mkdtempSync(path.join(tmpdir(), "rn-pipe2-"));
   writePipeWorld(dir, T0);
-  const env = { ...process.env, ...worldEnv(dir, BASE), RN_PIPE2: "1", TZ: "UTC" } as NodeJS.ProcessEnv;
+  const env = { ...process.env, ...worldEnv(dir, BASE), RN_PIPE2: "1", TZ: "UTC", RN_PROPOSALS: "", RN_CONTRACTS_OPEN: "" } as NodeJS.ProcessEnv; // Both "Coming soon", as members have them
   for (const k of [...WORLD_UNSET, "RN_MONEY"]) delete env[k];
   let log = "";
   const server: ChildProcess = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env });
@@ -223,7 +223,11 @@ async function walk(br: any, BASE: string, w: number) {
       for (const b of [...up.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea")].filter(seen)) {
         const name = (b.getAttribute("aria-label") ?? b.innerText ?? "").trim() || (b as HTMLInputElement).labels?.[0]?.innerText || "";
         if (!name) out.push(`a ${b.tagName} with no name (${b.className})`);
-        const r = b.getBoundingClientRect();
+        const box = b.getBoundingClientRect();
+        // Where a tap lands: the button, and the room around it that is its own.
+        const more = getComputedStyle(b, "::after");
+        const room = more.content !== "none" && more.position === "absolute" && more.pointerEvents !== "none" ? -Math.min(0, parseFloat(more.top) || 0) - Math.min(0, parseFloat(more.bottom) || 0) : 0;
+        const r = { width: box.width, height: box.height + room };
         if (phone && !b.closest("nav[aria-label='Main']") && (r.width < 43.5 || r.height < 43.5)) out.push(`"${name.slice(0, 40)}" is ${Math.round(r.width)}x${Math.round(r.height)}`);
         if (b.tagName === "BUTTON" && b.scrollWidth > b.clientWidth + 1) out.push(`"${name.slice(0, 40)}" is cut at its side`);
       }
@@ -426,7 +430,12 @@ async function walk(br: any, BASE: string, w: number) {
       check(T("late first, then the next ones, each with its one line"), same(await words(p, `${where} .pn-deal`), ["Dunmere Freight No note, 14 days", "Birchwell Software No note, 5 days", "Alderbrook Labs Added yesterday"]), await words(p, `${where} .pn-deal`));
       check(T("...and only the late one is gold"), (await p.locator(`${where} .pn-deal.is-hot`).count()) === 1);
       check(T("the board ends with its deals: no Google line, no Add from a list"), !/Google|Add from a list/.test(await p.evaluate(() => document.querySelector<HTMLElement>(".pn")!.innerText)));
-      const dress = await p.evaluate((s: string) => [...document.querySelectorAll<HTMLElement>(`${s} .m-logo`)].map((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor, e.innerText.trim().length]; }), where);
+      const dress = await p.evaluate((s: string) => [...document.querySelectorAll<HTMLElement>(`${s} .m-logo:not(.locked)`)].map((e) => {
+        // The letter is the tile's own words, or drawn over a logo that never came.
+        const own = e.querySelector<HTMLElement>("span.logo");
+        const c = own ? getComputedStyle(own) : getComputedStyle(e, "::before");
+        return [c.color, getComputedStyle(e).backgroundColor, (own?.innerText ?? c.content.replace(/"/g, "")).trim().length];
+      }), where);
       check(T("a company with no logo is one white letter on a full color"), dress.length > 2 && dress.every((x: any) => x[0] === "rgb(255, 255, 255)" && x[1] !== "rgb(255, 255, 255)" && x[2] === 1), dress);
       await tidy(p, "The board");
       if (ph) await shot(p, "8-phone-board");
@@ -488,7 +497,7 @@ async function walk(br: any, BASE: string, w: number) {
         await p.locator('.pn-deal[data-deal="pv_s1"]').dragTo(p.locator('section.pn-col[data-col="proposal"]'));
         check(T("dragged to Proposal: there at once, and what was proposed is asked"), await sheetIs(p, "What did you propose to Harborline Data?"));
         await esc(p);
-        check(T("...and closed, it is at Proposal without a price"), (await gone(p, ".pn-bottom")) && ((d) => d.stage === "proposal" && d.value === null)(await dealOf("VERA", "pv_s1")));
+        check(T("...and closed, it is at Proposal without a price"), (await gone(p, ".pn-bottom")) && ((d) => d.stage === "proposal" && !d.start)(await dealOf("VERA", "pv_s1")));
         await hush(p);
         await api("VERA", { type: "pipeline.move", id: "pv_s1", stage: "sent", from: "proposal" });
         await p.reload({ waitUntil: "domcontentloaded" });
@@ -729,7 +738,7 @@ async function walk(br: any, BASE: string, w: number) {
       await pick(p, monthAt(T0, NEAR[1]), ".pn-bottom");
       check(T("...and gone the moment it is picked"), await gone(p, ".pn-say", 1500));
       await pick(p, 6, ".pn-bottom");
-      check(T("...what it comes to, as they pick"), await until(p, () => /\$54,000/.test(document.querySelector<HTMLElement>(".pn-sum")?.innerText ?? "")), await one(p, ".pn-sum"));
+      check(T("...what it comes to, as they pick"), await until(p, () => /\$54,000/.test(document.querySelector<HTMLElement>(".pn-sum")?.innerText ?? "")), await one(p, ".pn-signedline"));
       await tidy(p, "What was proposed");
       await shot(p, "p-proposal");
       await tap(p, "Save proposal");
@@ -780,7 +789,7 @@ async function walk(br: any, BASE: string, w: number) {
       await p.locator(".pn-money input").fill("lots of money");
       await pick(p, "6", ".pn-bottom");
       await tap(p, "Skip for now");
-      check(T("skipped with a price nobody can read: closed, and the length is kept"), (await gone(p, ".pn-bottom")) && ((e) => !e.value && !e.once && e.months === 6)(await dealOf("VERA", id)), await dealOf("VERA", id));
+      check(T("skipped with a price nobody can read: closed, and nothing half done is saved"), (await gone(p, ".pn-bottom")) && ((e) => !e.value && !e.once && !e.months && e.stage === "proposal")(await dealOf("VERA", id)), await dealOf("VERA", id));
       check(T("the other is whole"), same(((e) => [e.value, e.start, e.months])(await dealOf("VERA", "pv_m1")), [9000, monthAt(T0, NEAR[1]), 3]), await dealOf("VERA", "pv_m1"));
       await openDeal(p, "proposal", "pv_m1");
       await p.locator("[data-price]").click();
@@ -874,13 +883,13 @@ async function walk(br: any, BASE: string, w: number) {
       await hush(p);
       await tap(p, "They signed", '[data-card^="moved:"]');
       check(T("They signed asks the real start month, this one first"), (await sheetIs(p, "When does work start at Larkfield Energy?")) && (await words(p, ".pn-bottom .pn-choices button"))[0] === mon(0), await words(p, ".pn-bottom .pn-choices button"));
-      check(T("...no month is chosen for them, and what is won is said"), (await chosen(p)) === "" && (await has(p, ".pn-sum", "$12,000 a month, for 6 months.")), [await chosen(p), await words(p, ".pn-bottom .pn-sum")]);
+      check(T("...no month is chosen for them, and what is won is said"), (await chosen(p)) === "" && (await has(p, ".pn-signedline", "$12,000 a month, for 6 months.")), [await chosen(p), await words(p, ".pn-bottom .pn-signedline")]);
       await tap(p, "Mark as won");
       check(T("...none picked: said, and nothing is won"), (await has(p, ".pn-say", "Pick the month work starts.")) && (await dealOf("PASSED", "pp_p1")).stage === "proposal", await words(p, ".pn-say"));
       await tidy(p, "They signed");
       await shot(p, "p-they-signed");
       await pick(p, monthAt(T0, 0), ".pn-bottom");
-      check(T("...the months it runs, once one is picked"), await has(p, ".pn-sum", `$12,000 a month, ${mon(0)} to ${mon(5)}.`), await words(p, ".pn-bottom .pn-sum"));
+      check(T("...the months it runs, once one is picked"), await has(p, ".pn-signedline", `$12,000 a month, ${mon(0)} to ${mon(5)}.`), await words(p, ".pn-bottom .pn-signedline"));
       await tap(p, "Mark as won");
       const terms = await until(p, () => /Dollars a month/.test(document.querySelector<HTMLElement>(".pl-won")?.innerText ?? ""), undefined, 12_000);
       check(T("...then the terms of the win, started from the deal"), terms && (await p.locator(".pl-won input").first().inputValue()) === "12000" && (await p.locator('.pl-won input[type="month"]').inputValue()) === monthAt(T0, 0), await words(p, ".pl-won"));
@@ -909,7 +918,7 @@ async function walk(br: any, BASE: string, w: number) {
       await go(two);
       await two.waitForSelector('[data-card^="moved:"]');
       const s = (await cards(two)).find((k) => k.key.startsWith("moved:"))!;
-      check(T("its month passed twice: is it still real, and Still real first"), same([s.lab, s.t, s.line, s.taps, s.did], ["Moved 2 times", "Is the Larkfield Energy deal still real?", `$12,000 a month, ${mon(0)} to ${mon(5)}.`, ["Still real", "They signed", "Change month", "Deal is lost"], ""]), s);
+      check(T("its month passed twice: is it still real, and Still real first"), same([s.lab, s.t, s.line, s.taps, s.did], ["Moved 2 times", "Is the Larkfield Energy deal still real?", `$12,000 a month, now ${mon(0)} to ${mon(5)}.`, ["Still real", "They signed", "Change month", "Deal is lost"], ""]), s);
       await tidy(two, "The month passed twice");
       await shot(two, "p-moved-twice");
       await openDeal(two, "proposal", "pw_p1");
@@ -971,7 +980,7 @@ async function walk(br: any, BASE: string, w: number) {
       if (ph) await o.locator('.pn-tabs button[data-tab="board"]').click();
       await o.locator("[data-intros]").click();
       await h1(o, "2 intro asks have no answer yet.");
-      const asks = await cards(o);
+      const asks = (await cards(o)).filter((k) => k.key.startsWith("intro:"));
       check(T("an ask: when, who, and three answers"), same(asks.map((k) => [k.lab, k.t, k.taps]), [["Asked 9 days ago", "Did Bea Lund introduce you to anyone?", ["Yes, Bea did", "Bea said no"]], ["Asked 8 days ago", "Did Sam Whitlow introduce you at Juniper Field?", ["Nudge Sam", "Yes, Sam did", "Sam said no"]]]), asks);
       await tidy(o, "Two asks");
       await shot(o, "p-intros");
@@ -1082,7 +1091,7 @@ async function walk(br: any, BASE: string, w: number) {
 
       const e = await open("NEW");
       await go(e);
-      check(T("no deals: the first one, two ways to add it"), (await head(e)) === "Merlin tells you the next step each day." && (await has(e, ".pn-firstcard h2", "Which company do you want to win?")) && same(await words(e, ".pn-firstcard button"), ["Add a deal", "See companies that fit"]) && !(await words(e, ".pn-top, .pn-find")).length, await words(e, ".pn-firstcard"));
+      check(T("no deals: the first one, two ways to add it"), (await head(e)) === "Merlin tells you the next step each day." && (await has(e, ".pn-firstcard h2", "Which company do you want to win?")) && same(await words(e, ".pn-firstcard button"), ["Add a deal", "See companies that fit"]) && !(await words(e, ".pn-tools, .pn-find")).length, await words(e, ".pn-firstcard"));
       await tidy(e, "No deals yet");
       await shot(e, "p-no-deals");
       await tap(e, "Add a deal", ".pn-firstcard");

@@ -87,7 +87,7 @@ const month = (amount: number) => ({ value: { amount, per: "month" } });
 
 export function writePipeWorld(dir: string, t0 = Date.now()): void {
   const full = { industry: "SaaS", employees: "51-200", businessModel: "B2B", motion: "Inside sales", customerSize: "Mid-market", dealSize: "$15K–$50K", salesCycle: "30–90 days", hq: "Denver, CO" };
-  const co = ([id, name]: readonly [string, string]) => ({ id, fields: { name, website: `${name.toLowerCase().replace(/[^a-z0-9]+/g, "")}.example`, ...full } });
+  const co = ([id, name]: readonly [string, string]) => ({ id, fields: { name, website: `${name.toLowerCase().replace(/[^a-z0-9]+/g, "")}.example`, ...full, ...(id === CO.harbor[0] ? { hq: "Austin, TX" } : {}) } });
   const who = Object.keys(PTOK) as PWho[];
   const NAME = "Vera Tran";
   const seed = {
