@@ -4,6 +4,7 @@
  *
  *  1. The same answers: search_companies' page and counts in steps (lib/mcp/searchList.ts) against how it was, over 400
  *     made-up asks; and every read tool with RN_CONN_FAST=off against on, on the trial, Pro and Ultra, byte for byte.
+ *     Somebody members never see (in California by their own place on file) is named in no answer of the whole suite.
  *  2. No read tool holds the one thread longer than 100 ms at a stretch at 12,000 companies: nothing kept, and after somebody
  *     else saved; for a member with 15,000 connections and Google connected too. The thread's own processor time, so a busy
  *     machine doesn't fail it.
@@ -73,6 +74,15 @@ const BIG = 5;
       sellsTo: [at(F.RN_INDUSTRIES, i * 11), at(F.RN_INDUSTRIES, i * 17 + 3)].join("; "), customerSize: at(F.CUSTOMER_SIZES, i), businessModel: at(F.BUSINESS_MODELS, (i / 2) | 0), dealSize: at(F.RN_DEAL_SIZES, (i / 5) | 0), salesCycle: at(F.RN_SALES_CYCLES, (i / 7) | 0),
     }),
   );
+  // One company in seventeen has somebody in California by their own place on file, named on the seat there too: on nobody's record (lib/table.ts Graph.hidden).
+  const seatOf = new Map<string, Record<string, unknown>>(seed.engagements.map((e: { id: string }) => [e.id, e]));
+  seed.contacts.forEach((p: { id: string; engagementId: string; fields: Record<string, string> }) => {
+    const i = Number(p.id.slice(4));
+    if (i % 17 !== 3) return;
+    Object.assign(p.fields, { name: `${at(w.FIRST, i)} Hiddenpf${i}`, location: "San Diego, CA", email: `hidden${i}@perfco${i}.example` });
+    const e = i >= 600 && seatOf.get(p.engagementId);
+    if (e) Object.assign(e, { holderFrom: "public profile", holderKey: `pk_ca${i}`, fields: { ...(e.fields as object), operator: p.fields.name } });
+  });
   const sha = (t: string) => createHash("sha256").update(t).digest("hex");
   st.connector = { clients: [], grants: [], alerts: {}, agent: {}, log: {} };
   st.paths = {};
@@ -109,6 +119,47 @@ const { limited } = await import("../lib/rateLimit");
 const { runSync } = await import("../lib/stepping");
 const { NextRequest } = await import("next/server");
 const route = await import("../app/api/mcp/route");
+
+/* ---------- 3a. whose turn it is ---------- */
+
+{
+  // First of all, while nothing else runs in this process: what a real call leaves under way takes its turns in the same line.
+  // besideAll (lib/radar/steps.ts): short calls first, a page every other turn, a member's first list three of four of the rest.
+  const slice = process.env.RN_SLICE_MS;
+  process.env.RN_SLICE_MS = "0.001";
+  const ran: string[] = [];
+  const ended: string[] = [];
+  function* work(name: string, n: number): Generator<void, string> {
+    for (let i = 0; i < n; i++) {
+      ran.push(name);
+      const t = performance.now();
+      while (performance.now() - t < 0.2);
+      yield;
+    }
+    return name;
+  }
+  const run = (name: string, n: number) => Steps.runSliced(work(name, n), "t").then((x) => ended.push(x));
+  const long = ["a", "b", "c"].map((x) => Steps.besideAll(() => run(x, 60)));
+  // All three are at it before anybody else comes, however busy the machine is.
+  while (new Set(ran).size < 3) await new Promise((r) => setImmediate(r));
+  const from = ran.length;
+  let shortAt = Infinity;
+  const short = Steps.besideAll(async () => void (shortAt = ran.length));
+  const page = run("page", 10);
+  const list = Steps.inOrder(() => run("list", 30));
+  await Promise.all([...long, short, page, list]);
+  const between = ran.slice(from, ran.lastIndexOf("page")).filter((x) => x !== "page").length;
+  check("a short call never stands behind the long ones", shortAt - from <= 10, `${shortAt - from} stretches before it`);
+  check("a page has every other turn beside them", between <= 20, `${between} stretches of theirs in a page's 10`);
+  check("a member's first list ends before the long calls that came first", ended.filter((x) => x !== "page")[0] === "list", ended.join(" "));
+  // The other way round: what a call works out may be what a page waits for, so it never waits for the last of many lists.
+  ended.length = 0;
+  await Promise.all([...["l1", "l2", "l3"].map((x) => Steps.inOrder(() => run(x, 30))), Steps.besideAll(() => run("call", 10))]);
+  check("and a call never waits for all of the lists: it has one of every four of their turns", ended.indexOf("call") >= 0 && ended.indexOf("call") < 3, ended.join(" "));
+  if (slice === undefined) delete process.env.RN_SLICE_MS;
+  else process.env.RN_SLICE_MS = slice;
+}
+
 const seed = await T.loadSeed();
 await T.loadState();
 await T.tableInternals.prepare(seed, await T.loadState());
@@ -128,6 +179,9 @@ const startOver = (id: string) => {
   }
 };
 let ip = 0;
+/** Every answer of this suite is looked through for somebody members never see (check 1). */
+let asked = 0;
+const named: string[] = [];
 /** One tool call as Claude makes it: signed in, through the connector's own route. */
 async function call(m: Who, name: string, args: unknown = {}): Promise<string> {
   startOver(m.id);
@@ -140,7 +194,10 @@ async function call(m: Who, name: string, args: unknown = {}): Promise<string> {
   );
   const j = JSON.parse(await res.text());
   if (!j.result) throw new Error(`${name}: ${res.status} ${JSON.stringify(j).slice(0, 300)}`);
-  return (j.result.content as { text: string }[]).map((c) => c.text).join("\n");
+  const text = (j.result.content as { text: string }[]).map((c) => c.text).join("\n");
+  asked++;
+  if (/hiddenpf|hidden\d+@/i.test(text)) named.push(`${name} ${JSON.stringify(args)}`);
+  return text;
 }
 let saves = 0;
 /** Somebody else adds a fact about a company: what every kept answer is thrown away for. */
@@ -288,6 +345,22 @@ const label = ([tool, args]: [string, unknown]) => `${tool}${Object.keys(args as
   check("every read tool says the same with RN_CONN_FAST=off, on the trial, Pro, Ultra and Free", !wrong.length && same > 75, wrong.length ? `${wrong.length} differ. ${wrong[0]}` : `${same} answers`);
 }
 
+{
+  // Somebody in California by their own place on file: never named, on any plan, also when asked for by their company or their own id.
+  const pub = T.tableInternals.pubId;
+  const hidden = T.tableInternals.graph(seed, await T.loadState()).hidden.size;
+  let others = 0;
+  for (const plan of ["trial", "pro", "ultra"]) {
+    const m = by(plan, 1);
+    for (const i of [615, 649, 683]) {
+      const [c, p] = [pub(`c_pf${i}`), pub(`p_pf${i}`)];
+      for (const [t, a] of [["get_company", { company: c }], ["ways_in", { company_id: c }], ["prep_meeting", { company: c }], ["draft_outreach", { company: c }], ["draft_outreach", { person_id: p }], ["unlock", { entity: "person", id: p, field: "email" }]] as [string, unknown][]) await call(m, t, a);
+    }
+    if (/ c616\b/.test(await call(m, "get_company", { company: pub("c_pf616") }))) others++;
+  }
+  check("somebody in California is named in no answer, asked by their company or their own id; the person at the next company is", !named.length && hidden > N / 20 && others === 3, `${named.length} of ${asked} answers name one of ${hidden}, ${named.slice(0, 3).join("; ")}; ${others} of 3 name the other`);
+}
+
 /* ---------- 2. no read tool holds the thread ---------- */
 
 {
@@ -358,41 +431,6 @@ const label = ([tool, args]: [string, unknown]) => `${tool}${Object.keys(args as
   }
   check(`ten calls side by side from three members: the thread is never held longer than ${BAR} ms`, least <= BAR, `${Math.round(least)} ms`);
   check("and a page's next stretch waits for one or two of theirs, never for all ten", wait <= 2 * BAR, `${Math.round(wait)} ms`);
-}
-{
-  // besideAll (lib/radar/steps.ts): short calls first, a page every other turn, a member's first list three of four of the rest.
-  const slice = process.env.RN_SLICE_MS;
-  process.env.RN_SLICE_MS = "0.001";
-  const ran: string[] = [];
-  const ended: string[] = [];
-  function* work(name: string, n: number): Generator<void, string> {
-    for (let i = 0; i < n; i++) {
-      ran.push(name);
-      const t = performance.now();
-      while (performance.now() - t < 0.2);
-      yield;
-    }
-    return name;
-  }
-  const run = (name: string, n: number) => Steps.runSliced(work(name, n), "t").then((x) => ended.push(x));
-  const long = ["a", "b", "c"].map((x) => Steps.besideAll(() => run(x, 60)));
-  await new Promise((r) => setTimeout(r, 3));
-  const from = ran.length;
-  let shortAt = Infinity;
-  const short = Steps.besideAll(async () => void (shortAt = ran.length));
-  const page = run("page", 10);
-  const list = Steps.inOrder(() => run("list", 30));
-  await Promise.all([...long, short, page, list]);
-  const between = ran.slice(from, ran.lastIndexOf("page")).filter((x) => x !== "page").length;
-  check("a short call never stands behind the long ones", shortAt - from <= 10, `${shortAt - from} stretches before it`);
-  check("a page has every other turn beside them", between <= 20, `${between} stretches of theirs in a page's 10`);
-  check("a member's first list ends before the long calls that came first", from > 0 && ended.filter((x) => x !== "page")[0] === "list", ended.join(" "));
-  // The other way round: what a call works out may be what a page waits for, so it never waits for the last of many lists.
-  ended.length = 0;
-  await Promise.all([...["l1", "l2", "l3"].map((x) => Steps.inOrder(() => run(x, 30))), Steps.besideAll(() => run("call", 10))]);
-  check("and a call never waits for all of the lists: it has one of every four of their turns", ended.indexOf("call") >= 0 && ended.indexOf("call") < 3, ended.join(" "));
-  if (slice === undefined) delete process.env.RN_SLICE_MS;
-  else process.env.RN_SLICE_MS = slice;
 }
 {
   // One clock a turn (lib/stateCopy.ts): ten runs that begin together and four tables beside them, every piece a millisecond.
@@ -473,6 +511,8 @@ const label = ([tool, args]: [string, unknown]) => `${tool}${Object.keys(args as
   delete process.env.RN_CONN_FAST;
   check("RN_CONN_FAST=off: around every call, as before", wrote() > off);
 }
+
+check("and nobody members never see is named in any answer since", !named.length, `${named.length} of ${asked} answers: ${named.slice(0, 3).join("; ")}`);
 
 // Nothing may be left to write once the made-up world's folder is gone.
 await L.flushAgentLog();

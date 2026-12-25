@@ -116,3 +116,6 @@ export function knownLine(m: KnownMove, companyName: string | null, locked?: str
   const fn = m.leader.fn && m.leader.fn !== "Other" ? ` ${m.leader.fn}` : "";
   return `${who} is a new${fn} leader at ${companyName}`;
 }
+
+/** Who a line knownLine made names (a workflow's reminder puts its own words before it), or null when it names nobody. */
+export const knownName = (line: string): string | null => /^(?:Follow up: )?(.+?), someone you know, is a new\b/.exec(line)?.[1] ?? null;
