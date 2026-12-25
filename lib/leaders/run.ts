@@ -374,7 +374,9 @@ export function runLeaders(o: RunOpts = {}): Promise<LeadersRunSummary> {
       const worker = async () => {
         while (next < targets.length) {
           const t = targets[next++];
-          pending.push(await leadersOne(t, { fetch: fetchOpts, delayMs: delay, now: now(), fetchHome: o.fetchHome }));
+          // The read first, then the list: a save swaps the list while a read is on its way.
+          const read = await leadersOne(t, { fetch: fetchOpts, delayMs: delay, now: now(), fetchHome: o.fetchHome });
+          pending.push(read);
           if (pending.length >= BATCH || Date.now() - lastSave >= SAVE_EVERY_MS) void save();
           if (delay > 0 && next < targets.length) await new Promise((r) => setTimeout(r, delay));
         }
