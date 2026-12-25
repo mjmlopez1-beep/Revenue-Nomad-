@@ -20,7 +20,7 @@ import { askMissedStyles, stylesMissed } from "../StyleLoad";
 import { useLayer } from "../ui/layer";
 import { IconX } from "../ui/shared";
 import { Bone, Bones } from "./bones";
-import { CodeMissed, LOADING_PATIENCE_MS } from "./states";
+import { CodeMissed, LOADING_PATIENCE_MS, LOADING_SLOW_WORDS } from "./states";
 import "./onDemand.css";
 
 export const MISSED_WORDS = "That didn't go through. Try again.";
@@ -64,34 +64,34 @@ function useStanding() {
 }
 
 /**
- * A sheet's frame: bones while it is on its way, or the words and Try again. Until the sheet can't be had it is no dialog: focus
- * stays on the button that opened it, where the sheet gives it back when it closes.
+ * A sheet's frame: bones while it is on its way, or what it says and Try again. Until the sheet can't be had it is no dialog:
+ * focus stays on the button that opened it, where the sheet gives it back when it closes.
  */
-function Frame({ again, dialog }: { again?: () => void; dialog?: boolean }) {
+function Frame({ says, again, dialog }: { says?: string; again?: () => void; dialog?: boolean }) {
   const { close, history, className } = useContext(Stand);
   const ref = useRef<HTMLDivElement>(null);
   const title = useId();
   useStanding();
   useLayer(ref, dialog ? { onEscape: close, first: (root) => root, back: history } : { onEscape: close, tab: "free", take: false });
   return createPortal(
-    <div className="tp-sheet-wrap tp-sheet-dialog" onClick={close} data-sheet-frame={again ? "missed" : "wait"}>
+    <div className="tp-sheet-wrap tp-sheet-dialog" onClick={close} data-sheet-frame={dialog ? "missed" : says ? "late" : "wait"}>
       <div
         ref={ref}
         tabIndex={-1}
         className={`tp-sheet${className ? ` ${className}` : ""}`}
-        {...(dialog ? { role: "dialog", "aria-modal": true, "aria-labelledby": title } : { role: "status", "aria-busy": !again })}
+        {...(dialog ? { role: "dialog", "aria-modal": true, "aria-labelledby": title } : { role: "status", "aria-busy": !says })}
         onClick={(e) => e.stopPropagation()}
       >
         <span className="tp-sheet-grab" aria-hidden />
         <div className="tp-sheet-head">
           <div className="tp-sheet-title" id={title}>
-            {again ? MISSED_WORDS : <><span className="sr-only">Loading</span><Bone w={180} h={20} /></>}
+            {says ?? <><span className="sr-only">Loading</span><Bone w={180} h={20} /></>}
           </div>
           <button type="button" className="tp-iconbtn tp-iconbtn-dark" aria-label="Done" onClick={close}>
             <IconX />
           </button>
         </div>
-        {again ? (
+        {says ? (
           <div className="tp-sheet-foot">
             <button type="button" className="btn btn-pine" data-retry onClick={again}>
               Try again
@@ -108,7 +108,7 @@ function Frame({ again, dialog }: { again?: () => void; dialog?: boolean }) {
   );
 }
 
-/** A sheet on its way: its code, or what it opens with. Past a loader's patience (states.tsx) it says so, and still opens the moment it is here. */
+/** A sheet on its way: its code, or what it opens with. Past a loader's patience it says so (states.tsx), and still opens the moment it is here. */
 export function SheetWait() {
   const [at, setAt] = useState<"soon" | "wait" | "late">(() => (standing > 0 ? "wait" : "soon"));
   useEffect(() => {
@@ -116,7 +116,8 @@ export function SheetWait() {
     const t = setTimeout(() => setAt(at === "soon" ? "wait" : "late"), at === "soon" ? FRAME_AFTER_MS : LOADING_PATIENCE_MS);
     return () => clearTimeout(t);
   }, [at]);
-  return at === "soon" ? null : <Frame again={at === "late" ? () => setAt("wait") : undefined} />;
+  if (at === "soon") return null;
+  return at === "late" ? <Frame says={LOADING_SLOW_WORDS} again={() => setAt("wait")} /> : <Frame />;
 }
 
 /** In place of a part that shows nothing by itself (it listens for the page). */
@@ -183,7 +184,7 @@ export default function onDemand<P extends object>(make: (loading: () => JSX.Ele
     const missed =
       wait === null ? <Quiet again={again} />
       : wait ? <CodeMissed.Provider value={again}><Wait /></CodeMissed.Provider>
-      : <Frame again={again} dialog />;
+      : <Frame says={MISSED_WORDS} again={again} dialog />;
     return (
       <Stand.Provider value={stand}>
         <Caught key={ask.n} onMiss={onMiss} missed={missed}>
