@@ -123,7 +123,7 @@ export function lengthsIn(f: FileText): Length[] {
     if (/\b(?:the|after|during|in|within|for the)\s+(?:first|initial|last|final|next|preceding|previous|remaining)\s+$/i.test(pre) && !/^\s+(?:\w+\s+)?(?:term|period)\b/i.test(post)) continue;
     if (/\b(?:after|following|before)\s+(?:a\s+|the\s+)?(?:further\s+)?$/i.test(pre)) continue;
     const zone = `${pre.slice(-90)} ${post.slice(0, 90)}`;
-    if (NOT_LONG.test(name) || (!label && (NOT_LONG.test(zone) || NOT_LONG.test(partAt(f, s.at)?.title ?? "")))) continue;
+    if (NOT_LONG.test(name) || (!label && (NOT_LONG.test(zone) || (!name && NOT_LONG.test(partAt(f, s.at)?.title ?? ""))))) continue;
     // "for three years after this Agreement ends": duties that outlast it.
     if (/^\s*(?:after\b|afterwards?\b|following\b|from the (?:end|date of termination))/i.test(post)) continue;
     // "renews for successive twelve month terms", "extend by three months".
@@ -131,8 +131,11 @@ export function lengthsIn(f: FileText): Length[] {
     if (aside(f, s.at) && !label) continue;
     const part = inPart(f, s.at);
     const told = PAST.test(pre);
+    // "We would try it for six months. After that it carries on from month to month": the months before are the term.
+    const then = !told && /\bfor\s+(?:an?\s+)?(?:first\s+|initial\s+)?$/i.test(pre) && /^\s*[.;]?\s*$/.test(post) && /^\s*(?:after (?:that|which|this)|afterwards?|thereafter|then|from (?:then|there) on)\b[^.;]{0,90}\b(?:month[- ]to[- ]month|by the month|monthly|renew\w*|rolls?)\b/i.test(f.text.slice(sen.end, sen.end + 160));
     const said =
       label ||
+      then ||
       (!told &&
         // "The initial term is three months", "this SOW runs for six months".
         (new RegExp(`\\b${THING}\\b[^.;]{0,60}\\b(?:is|of|for|be|runs?|lasts?|continues?|spans?|covers?)\\b[^.;]{0,30}$`, "i").test(pre) ||
@@ -289,6 +292,12 @@ export function daysIn(f: FileText, today: string): Days {
       if (s) starts.push(s);
       return;
     }
+    // "Weeks 1 and 2, January 4 to 15": the first of them, offered.
+    if (d.d !== undefined && !off && /^\W*(?:weeks?|months?|phase|step)\s+(?:1|one)\b[^.;]{0,20}$/i.test(f.text.slice(b.at, d.at))) {
+      const s = found(f, d, false, o);
+      if (s) starts.push(s);
+      return;
+    }
     // "Six months from February 2, 2026".
     if (/\b(?:months?|weeks?|days?|year)\s*,?\s+from\s+(?:\w+day,?\s+)?$/i.test(pre) && !aside(f, d.at)) {
       const s = found(f, d, !PAST.test(pre) && !NOT_LONG.test(`${name} ${pre}`), o);
@@ -426,7 +435,7 @@ export function noticesIn(f: FileText): FoundNotice[] {
       /^(?:'s?|s')?\s*(?:of\s+)?(?:(?:prior|advance|advanced|written|email|e-mail|clear|or more|calendar|business|in|and)[\s,]+)*(?:notice|notification)\b/i.test(post) ||
       /\b(?:notice|notification)\s+(?:period\s+)?(?:\w+\s+){0,3}?(?:of|is|:|at least|(?:not|no) (?:less|fewer|later) than)\s+(?:at least\s+|(?:not|no) (?:less|fewer) than\s+)?$/i.test(pre) ||
       (/\b(?:notice|notif(?:y|ies|ication))\b[^.;]{0,120}\b(?:at least|(?:not|no) (?:less|fewer|later) than)\s+$/i.test(pre) && /^\s*(?:\([^)]*\)\s*)?(?:prior|before|in advance|ahead)\b/i.test(post)) ||
-      (/^(?:\W|\d|written |cancell?ation |termination )*notice(?: period| required| to (?:end|leave|terminate|opt out))?\b/i.test(name) && /^[\s.,]*$/.test(b.cells ? post.replace(/\|[^]*/, "") : post));
+      (/^(?:\W|\d|written |cancell?ation |termination )*notice(?: period| required| to (?:end|leave|terminate|opt out))?\b/i.test(name) && /^[\s.,]*$|^,?\s*(?:on|from|by|for|either|each|both|in)\b(?:(?!\b(?:payment|invoice)\b)[^.;]){0,50}[.;]?\s*$/i.test(b.cells ? post.replace(/\|[^]*/, "") : post));
     if (!isNotice) continue;
     // "within 30 days of written notice" is time to mend a breach, not a way out.
     if (/\bwithin\s+(?:the\s+)?$/i.test(pre) || /^\s*(?:after|of|following)\s+(?:receiv|receipt|written notice|the notice|such notice)/i.test(post)) continue;
@@ -434,7 +443,7 @@ export function noticesIn(f: FileText): FoundNotice[] {
     const parts = text.split(/;\s|\s\((?:[a-z]|i+|\d)\)\s/i);
     if (parts.length > 1) text = parts.find((p) => p.includes(f.text.slice(s.at, s.end))) ?? text;
     if (NOT_OUT.test(text) && !ANYTIME.test(text)) continue;
-    const labelled = /notice/i.test(name) && !!b.cells;
+    const labelled = /notice/i.test(name) && (!!b.cells || /\b(?:either|both|each) (?:side|party|way|of us|sides|parties)\b/i.test(text));
     const exits = EXIT.test(text) || labelled || EXIT.test(name);
     const renewal = RENEWAL.test(text) && /\b(?:not (?:to )?renew\w*|non-?renew\w*|unless|before|prior to|intent\w*|opt|does not wish|decline)\b/i.test(text) && !ANYTIME.test(text);
     if (!exits && !renewal) continue;
