@@ -14,10 +14,14 @@ import { z } from "zod";
 import { BUSY_MESSAGE, DOWN_MESSAGE, isBusy, isDown } from "../apiGuard";
 import { limited } from "../rateLimit";
 import { memberRead, noteTrip } from "../usageGuard";
-import { agentAccessOpen, billingVisit, touch } from "../table";
+import { forgetReads } from "../readShare";
+import { besideAll } from "../radar/steps";
+import { connFast } from "./fast";
+import { opensReady } from "../paths/opens";
+import { agentAccessOpen, billingVisit, loadSeed, loadState, touch } from "../table";
 import { upgradeUrl } from "../plan";
 import { AGENT_PLAN, closeTierName } from "../billing/rules";
-import { BUSINESS_MODELS, OWNERSHIP_TYPES, WHY_NOW, END_REASONS, ENGAGEMENT_TYPES, FUNCTIONS, HIRE_REASONS, PRICING_MODELS, RELATIONSHIPS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, SOURCED_VIA, STATUSES, OPEN_LINE, TRIAL_OPENS_DAILY } from "../tableFields";
+import { BUSINESS_MODELS, OWNERSHIP_TYPES, WHY_NOW, END_REASONS, ENGAGEMENT_TYPES, FUNCTIONS, HIRE_REASONS, PRICING_MODELS, RELATIONSHIPS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, SOURCED_VIA, STATUSES, OPEN_LINE, EMPTY_OPENS_DAILY, TRIAL_OPENS_DAILY } from "../tableFields";
 import { COUNTRIES_FIRST } from "../geo";
 import { COMPANY_SAY, CREDIT_RULES, CONTACT_CONFIRMED_SAY, CONTACT_EARN_SAY, CONTACT_SAY, EARN_CAP_SAY, EARN_WINDOW, OTHER_EARN_SAY, FIND_SAY, creditsSay } from "../priceWords";
 import { ALERT_EVERY, ALERT_TRIGGERS, LIST_KINDS } from "./alerts";
@@ -70,7 +74,7 @@ How the exchange works
 - Plans: ${OPEN_LINE} On Pro and Ultra every company, seat, holder, rate, end month, posting and person (name, title and LinkedIn profile) shows with no credit and no daily cap, and only a person's email and phone cost ${CONTACT_SAY} each. The trial is the same for up to ${TRIAL_OPENS_DAILY} companies a UTC day, each opened in full for 0 credits (past that, more open tomorrow; nothing is spent). On Free the rules below apply. my_account says which plan the member is on. The email finder is a member's private tool in the Merlin app: what it finds is never in the exchange, never sold, and never shown to anyone else, here included.
 - On Free: a company's facts open with the company, never one at a time. Unlocking a company costs ${COMPANY_SAY} and opens everything on it but rates: every seat fact (who held each seat and the role, end months, postings) and its people's names, titles and LinkedIn profiles. Free shows no rates at all: what a seat paid, an open role's posted rate and the rate benchmarks read "${RATES_PRO}" (they show on the trial, Pro and Ultra). The member's own rates always show to them. A person's email and phone are never part of a company unlock: each costs ${CONTACT_SAY}, on every plan, and only once the company is open to the member. Adding a missing email or phone earns ${CONTACT_EARN_SAY}, and any other missing fact ${OTHER_EARN_SAY} (${EARN_CAP_SAY}). An email or phone Merlin already holds earns nothing. When another member confirms an email or phone the member added, the member who added it earns ${CONTACT_CONFIRMED_SAY}, once, within the same cap. Confirming a fact another member added earns 1 credit too, in the Merlin app: the first 3 members for a new fact, then 1 member every 12 months once it is verified (never their own fact, once each time it is open, within the same cap ${EARN_WINDOW}). If a fact they confirmed is proven wrong within 90 days, that credit is taken back. Confirming earns only before the member can see the value: never on a fact they paid credits to see, and never on a person's email or phone once it shows. Before an email or phone shows, the member can type the one they have in the Merlin app: a match earns 1 credit under the same rules and shows it, a miss earns nothing and shows nothing. Free facts are always visible: a company's industry, size, revenue and HQ region, and a seat's function, type, status, start, why they hired, hours a week, and its end month while the seat is still going.
 - On Free every company is a "Locked company" (known by its id) until the member unlocks it for ${COMPANY_SAY} (on Free, Today's first move, the top of the member's Crystal Ball and the only move todays_moves gives on Free, opens for 0 credits with all but rates, emails and phones, in the Merlin app only, and every other company is described, never named; in the trial a company opens in full for 0 credits, up to ${TRIAL_OPENS_DAILY} a day; on Pro and Ultra nothing is locked. my_account says which applies), which opens its name, website, logo and LinkedIn, the job posting of its open roles (with the posted hours when the posting gave them), who held each seat, end months and its people, all but rates, emails and phones. A company the member added to, held a seat at, or paid for anything at is already theirs. So is a company the member has a warm path into, with no credit, for as long as the path is there: someone in the connections they uploaded who is on Merlin's record at that company, someone they know there from their connected Google, or a fractional they are connected with on Merlin who held a seat there. A match to the company's name alone opens nothing, and nor does a second-hand introduction. Never tell the member a company will open before it has. Before that its industry, size, revenue, HQ region, which functions it hired fractionals for and when, and its open roles' titles, functions and listed dates show. Describe a locked company by those facts and its id, never guess its name. Each open role says whether a rate was posted ("No rate posted", or "on file"): never promise a rate that isn't there.
-- ${CREDIT_RULES.empty} Such a company reads nothing_on_file: it takes none of a day's opens either, and it costs ${COMPANY_SAY} on Free again once a fact is there, for whoever has not opened it. Say plainly that Merlin knows nothing about it yet, and never offer it as a lead.
+- ${CREDIT_RULES.empty} Such a company reads nothing_on_file: a member opens up to ${EMPTY_OPENS_DAILY} of them a UTC day (past that, more open tomorrow; nothing is spent), outside the trial's opens and the day's unlocks, and it costs ${COMPANY_SAY} on Free again once a fact is there, for whoever has not opened it. Say plainly that Merlin knows nothing about it yet, and never offer it as a lead.
 - At a locked company, its people, who held its seats, and every email and phone there open only after the company. unlock refuses them before with "Unlock this company first to get emails and phones." Unlock the company first.
 - When the member names a company in full or gives its website, find_company finds it even while it is locked, named for that answer only (${FIND_SAY}). It stays locked in the lists: unlocking it keeps it named. Never use find_company to guess at names: a part of a name finds nothing.
 - Fellow fractionals are free on every plan: who held a seat and the role they held show at no charge once the member can see the company, and the Fractionals page never costs a credit. Only a fractional who keeps out of the directory stays locked: there 1 credit opens who held the seat and the role together, and their name and role then show on every other seat of theirs at no charge. A person's email and phone keep their price. A seat with nobody named yet (seat_holder "Nobody named yet") has no one to unlock, and its role shows free or locked like any other fact.
@@ -121,6 +125,8 @@ async function run(ctx: T.Ctx, work: () => Promise<T.ToolOut>, opts: { anyPlan?:
   // A visit, as in the app (written at most once per 6 hours).
   void touch(ctx.member.token).catch(() => {});
   void billingVisit(ctx.member.token, ctx.origin).catch(() => {});
+  // The companies the member's own file opens, in steps: whichever tool reads their table first asks for them at once.
+  if (connFast()) await Promise.all([loadSeed(), loadState()]).then(([seed, s]) => opensReady(seed, s, ctx.member)).catch(() => undefined);
   try {
     return text(await work());
   } catch (e) {
@@ -129,6 +135,26 @@ async function run(ctx: T.Ctx, work: () => Promise<T.ToolOut>, opts: { anyPlan?:
     if (isDown(e)) return text({ error: DOWN_MESSAGE }, true);
     console.error("connector tool failed", e);
     return text({ error: "Something went wrong on our side. Try again in a moment." }, true);
+  }
+}
+
+/** The tool says it only reads, and nothing of the member's own changes with it (draft_outreach notes which of their cases a draft used). */
+const onlyReads = (name: string, config: unknown): boolean => !!(config as { annotations?: { readOnlyHint?: boolean } }).annotations?.readOnlyHint && name !== "draft_outreach";
+/**
+ * One tool call beside everybody else (lib/radar/steps.ts besideAll): however many calls are under way, together they get every
+ * other turn of the server's one thread at most, and a page opened meanwhile has the rest. Before and after a tool that may
+ * change something, the member's kept pages are forgotten, as the app does around anything that is not a read
+ * (lib/apiGuard.ts), so the app shows the change at once; a tool that only reads leaves them be.
+ */
+async function beside<X>(memberId: string, reads: boolean, call: () => Promise<X>): Promise<X> {
+  // As before: the route forgets them around every request (app/api/mcp/route.ts).
+  if (!connFast()) return call();
+  if (reads) return besideAll(call);
+  forgetReads(memberId);
+  try {
+    return await besideAll(call);
+  } finally {
+    forgetReads(memberId);
   }
 }
 
@@ -168,7 +194,8 @@ export function makeServer(ctx: T.Ctx): McpServer {
   // Each description leads with what the tool returns and when to use it (lib/mcp/routing.ts), and each answer ends
   // with up to two next moves (static words, never data), so assistants pick the right tool and keep going.
   (server as unknown as { registerTool: typeof register }).registerTool = (name, config, cb) =>
-    register(name, routed(name, config), (...a: unknown[]) => agentCall({ memberId: ctx.member.id, app: ctx.app, page, base: publicBase() ?? ctx.origin }, name, a.length > 1 ? a[0] : undefined, () => cb(...a)).then((r) => nextMoves(name, r)));
+    register(name, routed(name, config), (...a: unknown[]) =>
+      beside(ctx.member.id, onlyReads(name, config), () => agentCall({ memberId: ctx.member.id, app: ctx.app, page, base: publicBase() ?? ctx.origin }, name, a.length > 1 ? a[0] : undefined, () => cb(...a))).then((r) => nextMoves(name, r)));
 
   server.registerTool(
     "search_companies",

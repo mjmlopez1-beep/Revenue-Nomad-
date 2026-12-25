@@ -62,7 +62,8 @@ for (const k of ["RN_ABOUT", "RN_SCAN_TEST", "RN_ABOUT_TEST_PORT", "RESEND_API_K
 const { extractAbout, capText, cleanText, junkReason, pageJunk } = await import("../lib/about/extract");
 const { addressAllowed, fetchHomepage, publicName, registrable, robotsAllowsRoot, sniffIcon, testAllowance, MAX_BYTES, TIMEOUT_MS, ABOUT_UA } = await import("../lib/about/fetch");
 const { heavyPage } = await import("../lib/about/heavy");
-const { iconCandidates, manifestLink } = await import("../lib/logo");
+const { iconCandidates, ldLogos, manifestLink, safeSvg } = await import("../lib/logo");
+const { nameFromHtml } = await import("../lib/proposals/addCompany");
 
 let passed = 0;
 let failed = 0;
@@ -167,6 +168,35 @@ check("a closing tag that closes nothing does not count as one", halfClosed.ever
 const quoted = fill('<meta "a>"', 512 * 1024);
 const quotedTook = heavyPage(quoted) ? 0 : ms(() => extractAbout(quoted, "Larkfield Energy"));
 check("quotes that hide a tag's end don't slow the reading", quotedTook < 3_000, Math.round(quotedTook));
+
+// The logo's own readers and the name reader, each on what is slow to read and on an ordinary file.
+const svgOf = (inner: string) => safeSvg(new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${inner}</svg>`), "larkfield.test");
+const SVG_FILL = 90 * 1024;
+const badSvgs = ["url(", "url( ", "url(#", "<desc>", "<metadata>", "<title>", "<!--", "<a ", " href=", "<desc></desc x>"].map((x) => x.repeat(Math.floor(SVG_FILL / x.length))).concat(`url(${" ".repeat(3_000)}`, `url(${" ".repeat(SVG_FILL)}`);
+const svgTook = badSvgs.map((x) => [x.slice(0, 12), Math.round(ms(() => svgOf(x)))] as const);
+check("an SVG icon made to be slow is read or refused at once", svgTook.every((r) => r[1] < 300), svgTook);
+check("  one with thousands of url( is refused, and one bigger than an icon may be", !svgOf('<path fill="url(#g)"/>'.repeat(2_001)) && !svgOf(`<!--${"a".repeat(100 * 1024)}--><path d="M0 0h24v24z"/>`));
+const svgText = (x: string) => ((r) => (r ? Buffer.from(r.body).toString("utf8") : null))(svgOf(x));
+const plainSvg = svgText('<title>Larkfield</title><desc>A <title>roof</title></desc><metadata>x</metadata><!-- made by hand --><path fill="url(#g)" d="M0 0h24v24z"/><path style="fill:url( \'#g\' )" d="M1 1h2v2z"/><title>open');
+check("  an ordinary one is kept, without its title, description and notes", !!plainSvg && plainSvg.includes('fill="url(#g)"') && !/Larkfield|roof|made by hand|metadata/.test(plainSvg), plainSvg);
+const ldScript = (o: unknown) => `<script type="application/ld+json">${JSON.stringify(o)}</script>`;
+const org = { "@type": "Organization", logo: "/logo.png" };
+const badLd = [`<script ${"type=application/ld+json ".repeat(8_000)}>${"a".repeat(250_000)}`, `${'<script type="application/ld+json">'.repeat(3_000)}`, `<script type=${" ".repeat(200_000)}>`];
+const ldTook = badLd.map((x) => [x.slice(0, 40), Math.round(ms(() => ldLogos(x, "https://larkfield.test/")))] as const);
+check("a page's logo data made to be slow is read at once", ldTook.every((r) => r[1] < 300), ldTook);
+const ldPage = `<script>var a = 1;</script><script async type='application/ld+json' id="x">{oops</script>${ldScript(org)}<script type=application/ld+json>${JSON.stringify({ "@graph": [{ ...org, logo: { url: "https://larkfield.test/b.svg" } }] })}</script>${ldScript({ "@type": "Brand", logo: "/c.png" })}<script type="application/ld+json">{}`;
+check("  an ordinary page's logos are all found, in order", ldLogos(ldPage, "https://larkfield.test/").map((c) => c.url).join() === "https://larkfield.test/logo.png,https://larkfield.test/b.svg,https://larkfield.test/c.png", ldLogos(ldPage, "https://larkfield.test/"));
+const badNames = [`<meta ${'property="og:site_name" '.repeat(4_000)}${'content="a" '.repeat(8_000)}>`, `<meta ${'content="a" '.repeat(9_000)}${'property="og:site_name" '.repeat(4_000)}>`, "<meta ".repeat(33_000), "<title ".repeat(28_000), "<title>".repeat(28_000)];
+const nameTook = badNames.map((x) => [x.slice(0, 30), Math.round(ms(() => nameFromHtml(x)))] as const);
+check("a homepage made to be slow gives its name, or none, at once", nameTook.every((r) => r[1] < 300), nameTook);
+const siteNames = [
+  '<meta charset="utf-8"><meta property="og:title" content="Solar roofs"><meta property="og:site_name" content="Larkfield Energy"><title>Home</title>',
+  '<meta content="Larkfield Energy" data-x="1" property=\'og:site_name\'/>',
+  '<META class=a\nPROPERTY="og:site_name" id="n" CONTENT="Larkfield &amp; Sons > Energy">',
+  '<meta content="Larkfield > Energy" property="og:site_name"><title>Home</title>',
+  '<meta property="og:site_name"><meta property="og:title" content="Solar roofs"><title class="t">Home | Larkfield Energy</title>',
+].map(nameFromHtml);
+check("  ordinary homepages give theirs", siteNames.join("|") === "Larkfield Energy|Larkfield Energy|Larkfield & Sons > Energy|Larkfield > Energy|Larkfield Energy", siteNames);
 
 // Taking the tags out in one pass gives what the patterns gave.
 const oldText = (raw: string) => {

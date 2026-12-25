@@ -11,6 +11,7 @@
  *  - the mark on the lists and the price of an unlock are one rule, for every company there is
  *  - Free, the trial (also with its opens of the day used) and Pro: an empty one opens for 0 credits and takes no free
  *    company, no trial open and none of the day's unlocks; what is opened is the member's for good
+ *  - 40 a member a UTC day on any plan, in one call or many, in the app or the connector: the 41st is refused and writes nothing
  *  - many at once: they count as 0 in the quote and in the run, whatever else is asked for with them
  *  - the first fact gives it its price again, for whoever has not opened it; a page left open never charges for "free"
  *  - the connector and the member's credit list say the same
@@ -52,7 +53,7 @@ const FULL = "tok-empty-full-01";
 const PRO = "tok-empty-rene-01";
 
 async function main() {
-  const { COMPANY_FACTS, COMPANY_PRICE, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, HIDDEN_COMPANY } = await import("../lib/tableFields");
+  const { COMPANY_FACTS, COMPANY_PRICE, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, EMPTY_OPENS_DAILY, EMPTY_OPENS_USED, HIDDEN_COMPANY } = await import("../lib/tableFields");
   const PW = await import("../lib/priceWords");
 
   /* ---------- the made-up world ---------- */
@@ -266,15 +267,42 @@ async function main() {
   eq("asked for with their website and LinkedIn page: still 0", [q2!.cost, q2!.stop], [0, null]);
   const run2 = await act(FREE, { type: "unlockMany", items: whole });
   eq("  and run so", [run2.ok, room(await view(FREE))], [true, b1]);
-  // More than a day's unlocks, and more than the trial opens in a day: neither limit is theirs.
+  // 40 a member a day (UTC), and no more: one account can never walk off with every empty company's name.
   const lots = Array.from({ length: 130 }, (_, k) => bare(20 + k));
-  for (const [label, token] of [["Free", FREE], ["the trial with today's opens used", FULL], ["Free without a credit", POOR]] as const) {
+  const wrote = async (id: string) => { const s = await T.loadState(); return JSON.stringify([s.ledger.length, Object.entries(s.unlocks).filter(([, who]) => who.includes(id)).length]); };
+  const emptyLines = async (id: string) => (await lines(id)).filter((l) => l.why === "empty").length;
+  eq("the limit is the trial's: 40 a day, in the words the order gives", [EMPTY_OPENS_DAILY, EMPTY_OPENS_USED], [40, "You opened 40 today. More open tomorrow."]);
+  for (const [label, token, id] of [["the trial with today's opens used", FULL, "m_full"], ["Free without a credit", POOR, "m_paul"]] as const) {
     const before = room(await view(token));
+    const had = await emptyLines(id);
+    const left = 40 - had;
+    const was = await wrote(id);
+    const over = await act(token, { type: "unlockMany", items: items(...lots.slice(0, left + 1)) });
+    check(`${label}: one call for one more than today's 40 is refused whole, and says how many are left`, had === 1 && !over.ok && over.error === `You can open ${left} more companies with nothing on file today (40 a day). More open tomorrow.`, said(over));
+    eq("  nothing opened, nothing written", await wrote(id), was);
     const q = await Q.quoteUnlock(token, items(...lots));
-    eq(`${label}: 130 empty ones, more than a day's unlocks, are quoted at 0 and all fit`, [q!.cost, q!.fits, q!.stop], [0, 130, null]);
-    for (const b of Q.batchesOf(items(...lots))) await act(token, { type: "unlockMany", items: b });
+    eq("  130 asked for: the quote offers the ones that fit, at 0", [q!.cost, q!.fits, q!.stop], [0, left, over.ok ? "" : over.error]);
+    const most = await act(token, { type: "unlockMany", items: items(...lots.slice(0, left - 1)) });
+    // Two taps at once on the last one: one opens.
+    const two = await Promise.all([act(token, unlock(lots[60], { free: true })), act(token, unlock(lots[61], { free: true }))]);
+    eq("  two taps at once on the last one open one", [most.ok, two.filter((r) => r.ok).length, await emptyLines(id)], [true, 1, 40]);
+    const full = await wrote(id);
+    for (const [how, a] of [["alone", unlock(lots[70], { free: true })], ["from an older page", unlock(lots[70])], ["in a list", { type: "unlockMany", items: items(lots[70]) }], ["with 40 more", { type: "unlockMany", items: items(...lots.slice(70, 111)) }]] as const) {
+      const r = await act(token, a);
+      check(`  the 41st, ${how}: refused, nothing written`, !r.ok && r.error === EMPTY_OPENS_USED && (await wrote(id)) === full, said(r));
+    }
+    const ctx = { member: (await T.memberForToken(token))!, origin: BASE };
+    for (const confirm of [false, true]) {
+      forgetView(id);
+      const r = await tools.unlock(ctx, { entity: "company", id: pub(lots[70]), field: "identity", confirm }).then(() => "opened", (e: Error) => e.message);
+      eq(`  the 41st through the connector${confirm ? ", confirmed" : ", asked for the price"}: the same words, nothing written`, [r, (await wrote(id)) === full], [EMPTY_OPENS_USED, true]);
+    }
     const after = await view(token);
-    eq(`${label}: all 130 open and nothing is used`, [lots.filter((id) => !coOf(after, id).hidden).length, room(after)], [130, before]);
+    eq("  the 40 stay open, and no credit, open or unlock is used", [lots.filter((x) => !coOf(after, x).hidden).length, coOf(after, bare(1)).hidden ?? false, room(after)], [39, false, before]);
+    // The day after: yesterday's no longer count.
+    await T.tableInternals.mutate((s) => void (s.ledger = s.ledger.map((l) => (l.memberId === id && l.why === "empty" ? { ...l, at: ago(1) } : l))));
+    const next = await act(token, unlock(lots[70], { free: true }));
+    eq("  the next day it opens again, and yesterday's stay open", [next.ok, lots.filter((x) => !coOf(after, x).hidden).length, !coOf(await view(token), lots[0]).hidden], [true, 39, true]);
   }
   const overTrial = await Q.quoteUnlock(FULL, items("c_seat00001", bare(10)));
   check("the trial with today's opens used: a company with something on it still stops a run, in the same words as before", overTrial!.fits === 0 && overTrial!.stop === TRIAL_OPENS_USED, overTrial);

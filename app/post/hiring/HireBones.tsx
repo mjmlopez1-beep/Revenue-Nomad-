@@ -2,6 +2,8 @@
  * Hiring now's placeholders: the list's own shape while its rows are on their way, and the whole page's while its code
  * loads (shell/pages.tsx). Never a word of waiting, never a turning wheel.
  */
+import { useContext } from "react";
+import { CodeMissed, Failed } from "../states";
 import "./hiring.css";
 
 export function HireBones({ rows = 6 }: { rows?: number }) {
@@ -31,6 +33,15 @@ export function HireBones({ rows = 6 }: { rows?: number }) {
 
 /** The whole page's placeholder while its code is on its way. */
 export function HiringWait() {
+  const again = useContext(CodeMissed);
+  if (again)
+    return (
+      <div className="u3 u3p hn2">
+        <div className="hn2-wrap">
+          <Failed what="Hiring now" retry={again} />
+        </div>
+      </div>
+    );
   return (
     <div className="u3 u3p hn2 hn2-wait" aria-busy="true" data-hire-wait>
       <div className="hn2-wrap">

@@ -69,6 +69,7 @@ import { readySelfDescribed } from "./about/synonyms";
 import { companyStory as companyStoryOf } from "./outreachStory";
 import { photoShows, picFor } from "./pictureCore";
 import type { SetupDraft } from "./setupDraft";
+import { changesDeals } from "./look";
 import { publicBase } from "./links";
 import { localDay, realZone } from "./localDay";
 import { closeSync, fsyncSync, openSync, promises as fs, renameSync, statSync, writeFileSync } from "fs";
@@ -104,7 +105,7 @@ import { careersView, noteCareerRoles, readPosting, type CareerRec, type RawRole
 import {
   ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, functionOf, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
   stripInvisible, tidy, picksOf, HIDDEN_COMPANY, COMPANY_NAME_MAX, FIND_MIN, FIND_HINT, FIND_NONE, RN_REVENUE, currentValue, standardIndustries, standardList, siteKey, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE,
-  SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, REVEAL_DAILY_FREE, REVEAL_DAILY_PRO, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, trialCapped, PAID_DETAILS, PEERS_FREE, RATES_PRO_SAY, RATES_PRO, NAME_HIDDEN, OPENS_RULE, type Entity,
+  SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, REVEAL_DAILY_FREE, REVEAL_DAILY_PRO, EMPTY_OPENS_DAILY, emptyOpensOver, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, trialCapped, PAID_DETAILS, PEERS_FREE, RATES_PRO_SAY, RATES_PRO, NAME_HIDDEN, OPENS_RULE, type Entity,
   FIX_DAILY_MAX, FIX_LIMIT_SAY, fixable,
 } from "./tableFields";
 import { normalizeHq, type Geo } from "./geo";
@@ -124,7 +125,7 @@ import { emptyConnector, type ConnectorState } from "./mcp/types";
 import { alertMatches } from "./mcp/alerts";
 import { HuntError, cleanIcp, savedViewAction, savedViewsOut } from "./hunt";
 import { pillPlace } from "../app/onboard/place";
-import { nameKey, sameName } from "./personName";
+import { nameKey, isAllOfKey, nameKeys, ownKeys, plainNameKey, plainPerson, removalCovers, removalKeys, sameName } from "./personName";
 import { chatLiveOn, noteChats } from "./chatLive";
 import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, nameAsSeenBy, nameForOthers, nameShowOf, recentNameChanges, seeLine, tidyDisplayName, type NameChange } from "./memberName";
 import { neverAName } from "./nameWords";
@@ -180,7 +181,7 @@ import { likelyEmail } from "./leaders/likely";
 import { companyFunding, fundingAdminStats, fundingProgress, type FundingState } from "./funding/types";
 import { raisesByCompany, raisesInState } from "./funding/raises";
 import { MAX_ACTIVE, inSlot, viewLoad } from "./viewQueue";
-import { sized, timed, took } from "./slow";
+import { sized, timed, timedSteps, took } from "./slow";
 import { runSync, STEP_EVERY, together, type Steps } from "./stepping";
 import { forceFresh, noteCommit } from "./fresh";
 import { breathe, cloneSliced, giveWay, stringifySliced } from "./stateCopy";
@@ -890,8 +891,9 @@ export interface State extends MessagingState {
   leaders?: Record<string, LeadersRecord>;
   /**
    * People who asked to be removed (Remove my name) at a company, by internal company id: one-way
-   * keys of their name (leaderKey), never the name. A leader read from the website under one of
-   * them is never kept or shown there again.
+   * keys of their name, never the name. Kept since Dec 25, 2026 as the plain name (lib/personName.ts
+   * removalKeys: no title, degree or "Jr."), before that as it was typed. A leader read from the website
+   * under one of them is never kept or shown there again (askedOff).
    */
   leadersRemoved?: Record<string, string[]>;
   /**
@@ -1251,6 +1253,8 @@ export interface ForgetReq {
   decidedAt?: string;
   /** How many names came off when an admin took it off. */
   n?: number;
+  /** Nobody typed this one: an old mark at this company fits this name and somebody else's (settleOldMarks). */
+  old?: string;
 }
 export interface ForgetState {
   queue: ForgetReq[];
@@ -2034,6 +2038,10 @@ async function loadServed(): Promise<State> {
       const back = refundOngoingEnds(s, seedNow);
       if (back) console.log(`Gave back ${back} credit${back === 1 ? "" : "s"} spent on end months that read Ongoing, which are free now.`);
       // People in California, and people who asked for their name to go, are on nobody's record. Said at every start of the live app, a zero too: numbers, never a name.
+      if (!inWorker()) {
+        const old = settleOldMarks(s, seedNow, new Date().toISOString());
+        if (old.theirs || old.open) console.log(`Old requests to take a name off, settled at start: ${old.theirs} people. Waiting for an admin: ${old.open}.`);
+      }
       const off = closeHidden(s, seedNow);
       if (!inWorker() && (off.california || off.asked || (!seedNow.demo && !madeUpMembers(seedNow.members))))
         console.log(
@@ -2101,6 +2109,9 @@ async function loadServed(): Promise<State> {
       // The dry run copies the whole state to count: not while members wait for their first page after a start.
       else if (!inWorker()) (setTimeout(() => void loadState().then((on) => runSliced(countMergesSteps(on, seedNow, new Date().toISOString(), pubId), "companies.twice")).then(said).catch(() => undefined), 90_000) as { unref?: () => void }).unref?.();
     }
+    // Someone who asked to be taken off and is back on file under another form of their name (namesOffAgain). A count only, never a name.
+    const offAgain = seedNow && !inWorker() && Object.keys(s.leadersRemoved ?? {}).length ? namesOffAgain(s, seedNow, new Date().toISOString()) : null;
+    if (offAgain !== null) console.log(`Names taken off again at start: ${offAgain}`);
     // The test records the owner's audit found (DATA-5), removed once (lib/testCleanup.ts). Nothing of them here: marked, and never looked for again.
     // Something to remove: it goes through a save of its own right after this load, a backup first.
     let cleanupDue = false;
@@ -2113,7 +2124,8 @@ async function loadServed(): Promise<State> {
       } else cleanupDue = true;
     }
     // The read models' version (lib/views/version.ts): kept from the file it was counted in, never from a backup.
-    if (!inWorker()) checkLoaded(s, { fromFile: stateFrom?.origin === "file", writtenMs: await fs.stat(STATE_PATH).then((x) => x.mtimeMs, () => null) });
+    // Names that came off just now are in answers made before: a new line, so none of those is served.
+    if (!inWorker()) checkLoaded(s, { fromFile: stateFrom?.origin === "file" && !offAgain, writtenMs: await fs.stat(STATE_PATH).then((x) => x.mtimeMs, () => null) });
     else workerCarry(s, seedNow);
     const from = inWorker() ? "file" : await originOf(DATA_DIR, stateFrom?.origin ?? "file");
     serve(s);
@@ -2262,17 +2274,17 @@ function closeHidden(s: State, seed: Seed, now = new Date().toISOString()) {
   /** Every fact that closes, with the person it is about. */
   const refs = new Map<string, string>();
   for (const p of peopleOnFile(seed, s)) {
-    const why = hiddenAs(ca, s, p);
+    const why = hiddenAs(ca, seed, s, p);
     if (!why) continue;
     n[why]++;
     for (const f of PERSON_KEYS) refs.set(fkey(p.id, f), p.id);
     if (why === "asked") personAskedOff(s, p.id, now);
   }
   if (ca.seats.size) {
-    const members = new Set([...seed.members, ...s.members].map((m) => nameKey(m.name)).filter(Boolean));
+    const members = membersNames(seed, s);
     for (const e of seed.engagements) {
       // A seat a member took, or one under a member's own name, keeps its holder (graphSteps).
-      if (!ca.seats.has(e.id) || s.values[fkey(e.id, "operator")] || members.has(nameKey(e.fields.operator ?? ""))) continue;
+      if (!ca.seats.has(e.id) || s.values[fkey(e.id, "operator")] || members(e.fields.operator)) continue;
       n.seats++;
       // With the name goes what takeNameOff gives back: the fractional bought through the seat, and the records made from it.
       for (const f of ["operator", "person"]) refs.set(fkey(e.id, f), e.id);
@@ -2292,13 +2304,25 @@ function closeHidden(s: State, seed: Seed, now = new Date().toISOString()) {
   return n;
 }
 
+/** A change, and then, when it put somebody new on file where a name came off once, whether an old mark is theirs (settleOldMarks). */
+function withNewPeople<T>(s: State, seed: Seed, fn: (s: State, seed: Seed) => T): T {
+  const had = s.contacts.length;
+  const out = fn(s, seed);
+  if (s.contacts.length > had && s.leadersRemoved) {
+    const seatCo = (id: string | null | undefined) => (id ? (seed.engagements.find((e) => e.id === id) ?? s.engagements.find((e) => e.id === id))?.companyId : undefined);
+    const at = new Set(s.contacts.slice(had).map((p) => p.companyId ?? seatCo(p.engagementId)).filter((c): c is string => !!c && !!s.leadersRemoved?.[c]?.length));
+    if (at.size) settleOldMarks(s, seed, new Date().toISOString(), at);
+  }
+  return out;
+}
+
 function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean; graph?: boolean; ownGraph?: boolean; by?: () => string } = {}): Promise<T> {
   // The worker never writes the state: its changes go to the web process, the one writer (lib/worker/remote.ts viaWeb).
   if (inWorker()) return Promise.reject(new Error("The worker never writes the state. Send the change to the web process (lib/worker/remote.ts viaWeb)."));
   const now = nameNow();
   const by = opts.by ?? (now ? () => now : undefined);
   const p = new Promise<T>((resolve, reject) => {
-    queue.push({ fn, by, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
+    queue.push({ fn: (s, seed) => withNewPeople(s, seed, fn), by, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
     // The writer's loop goes on after this change, for everyone: it never starts inside a member's aside, nor at the turn of the first list that saved.
     if (!flushing) asideNow.exit(() => forAll(() => void flush()));
   });
@@ -2426,6 +2450,28 @@ const keptKey = <T,>(f: (x: string) => T) => {
 };
 const siteKept = keptKey((x) => siteKey(x));
 const nameKept = keptKey((x) => keyOfCompany(x));
+const holderKept = keptKey((x) => nameKey(x));
+/** Every name and website on file has its key worked out (kept by the text itself), once a start: a lookup by name and Add compare them all. */
+let keysOf: Seed | null = null;
+function* companyKeysSteps(seed: Seed, g: Graph, s: State): Steps<void> {
+  if (keysOf === seed) return;
+  let n = 0;
+  for (const c of g.companies.values()) {
+    siteKept(live(c, s, "website"));
+    nameKept(c.name);
+    if ((++n & STEP_EVERY) === 0) yield;
+  }
+  keysOf = seed;
+}
+/** Steps a waiting change needs: the thread given back every GRAPH_SLICE_MS, in no line behind the members' lists. */
+async function beforeChange<T>(steps: Steps<T>): Promise<T> {
+  const due = graphDue();
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+    if (due()) await breathe().then(due.on);
+  }
+}
 async function prepareForChange(own: boolean): Promise<void> {
   try {
     const [c, sd] = await Promise.all([loadServed(), loadSeed()]);
@@ -2438,23 +2484,16 @@ async function prepareForChange(own: boolean): Promise<void> {
       }
       // The public ids of the same records, from the kept graph's list.
       await breathe();
-      const ids = new Map(pubIndexOf(await viewGraphSliced(sd, c, breathe)));
+      const ids = new Map(await beforeChange(pubIndexSteps(await viewGraphSliced(sd, c, breathe))));
       spare = { seed: sd, s: c, g: r.value, ids };
-      await breathe();
-      let n = 0;
-      for (const co of r.value.companies.values()) {
-        siteKept(live(co, c, "website"));
-        nameKept(co.name);
-        if ((++n & 511) === 0) await breathe();
-      }
       await breathe();
     }
     // The ids a change reads, each from the kept graph: made here, not inside the first save after a change.
     if (graphKept(sd, c)) {
       const kept = viewGraph(sd, c);
-      pubIndexOf(kept);
-      await breathe();
-      companyIndex(kept);
+      await beforeChange(pubIndexSteps(kept));
+      await beforeChange(companyIndexSteps(kept));
+      await beforeChange(companyKeysSteps(sd, kept, c));
       await breathe();
     }
     if (graphKept(sd, c) && memberIndexes.get(c)?.seed === sd) return;
@@ -2463,9 +2502,10 @@ async function prepareForChange(own: boolean): Promise<void> {
     timed("state.prep", () => memberIndex(sd, c));
     await breathe();
     if (g.engagements.size && graphSeeds.has(g)) await runSliced(personIndexSteps(g, c), "state.people");
-    pubIndexOf(g);
+    await beforeChange(pubIndexSteps(g));
+    await beforeChange(companyIndexSteps(g));
+    await beforeChange(companyKeysSteps(sd, g, c));
     await breathe();
-    companyIndex(g);
   } catch {
     // The change itself reports what failed.
   }
@@ -3034,20 +3074,20 @@ const everyoneOf = (g: Graph): PersonNode[] => [...g.contacts.values(), ...g.hid
 
 /**
  * Who a seed's research places in California (lib/california.ts): their records, by the place each one keeps, with every other record of
- * the same person (the same first and last name at the same company, or the same LinkedIn profile), and the seats that carry their name
+ * the same person (the same name at the same company, with or without a title, a degree or "Jr.", or the same LinkedIn profile), and the seats that carry their name
  * from public profiles. Worked out once a seed. graphSteps takes them all off what members see.
  */
 interface Californians {
   people: Set<string>;
   seats: Set<string>;
-  /** The companies they are at, each with the name there (nameKey), and their LinkedIn profiles: how another record is known to be theirs. */
+  /** The companies they are at, each with the name there (removalKeys), and their LinkedIn profiles: how another record is known to be theirs. */
   at: Set<string>;
   names: Set<string>;
   slugs: Set<string>;
 }
 const californiansKept = new WeakMap<Seed, Californians>();
 const isCalifornian = (x: Californians, companyId: string, name: string | undefined, linkedin?: string) =>
-  (!!name && x.at.has(companyId) && x.names.has(`${companyId} ${nameKey(name)}`)) || (!!linkedin && x.slugs.size > 0 && x.slugs.has(slugOf(linkedin) ?? ""));
+  (!!name && x.at.has(companyId) && ownKeys(name).some((k) => x.names.has(`${companyId} ${k}`))) || (!!linkedin && x.slugs.size > 0 && x.slugs.has(slugOf(linkedin) ?? ""));
 function californians(seed: Seed): Californians {
   const hit = californiansKept.get(seed);
   if (hit) return hit;
@@ -3063,10 +3103,10 @@ function californians(seed: Seed): Californians {
     for (const p of found) {
       x.people.add(p.id);
       const co = coOf(p);
-      const k = nameKey(p.fields.name ?? "");
-      if (co && k) {
+      const names = removalKeys(p.fields.name ?? "");
+      if (co && names.length) {
         x.at.add(co);
-        x.names.add(`${co} ${k}`);
+        for (const k of names) x.names.add(`${co} ${k}`);
       }
       const slug = slugOf(p.fields.linkedin);
       if (slug) x.slugs.add(slug);
@@ -3082,13 +3122,20 @@ function californians(seed: Seed): Californians {
   }
   return x;
 }
+/** Is this a member's name? By a key that is theirs alone, so somebody else's degree or title is no match. */
+function membersNames(seed: Seed, s: State): (name: string | undefined) => boolean {
+  let keys: Set<string> | null = null;
+  return (name) => !!name && ownKeys(name).some((k) => (keys ??= new Set([...seed.members, ...s.members].flatMap((m) => removalKeys(m.name)))).has(k));
+}
 /** Why a person on file is on nobody's record (Graph.hidden). Nothing when they show like anyone else. */
-function hiddenAs(ca: Californians, s: State, p: Node & { companyId: string }): PersonNode["hidden"] {
+function hiddenAs(ca: Californians, seed: Seed, s: State, p: Node & { companyId: string }): PersonNode["hidden"] {
   if (ca.people.has(p.id)) return "california";
   if (!ca.people.size && !s.leadersRemoved?.[p.companyId]?.length) return undefined;
   const name = valueOf(p, s, "name")?.value;
   if (isCalifornian(ca, p.companyId, name, valueOf(p, s, "linkedin")?.value)) return "california";
-  return askedOff(s, p.companyId, name) ? "asked" : undefined;
+  if (!name) return undefined;
+  // For good (closeHidden gives the credits back at the next start), so only by a key that is theirs alone, or an old mark that fits nobody else there.
+  return askedOff(s, p.companyId, name, ownKeys(name)) || oldMarkIsTheirs(s, seed, p.companyId, name) ? "asked" : undefined;
 }
 /** Everyone on file by research or by hand, as the graph reads them, each with the company they are at: for a pass over the state with no graph to ask. */
 function* peopleOnFile(seed: Seed, s: State): Generator<Node & { companyId: string }> {
@@ -3097,8 +3144,9 @@ function* peopleOnFile(seed: Seed, s: State): Generator<Node & { companyId: stri
   for (const p of seed.contacts ?? []) yield { id: p.id, seedFields: p.fields, companyId: at(p) };
   for (const p of peek(s.contacts)) yield { id: p.id, seedFields: {}, companyId: at(p) };
 }
-/** Everyone on file at a person's company (graph() fills it, putPerson adds to it): one list a company, the person included. */
-const personPeers = new WeakMap<Node, PersonNode[]>();
+/** Everyone on file at a person's company (graph() fills it, putPerson adds to it): one list a company, the person included. A property, as GRAPH_OF is. */
+const PEERS = Symbol("peers");
+type PeersOf = { [PEERS]?: PersonNode[] };
 
 /** Placeholder company names (isPlaceholderCompany), remembered by name: the graph is built on every view and action. */
 const placeholderNames = new Map<string, boolean>();
@@ -3219,16 +3267,17 @@ function graph(seed: Seed, s: State): Graph {
   while (!r.done) r = steps.next();
   return r.value;
 }
-const GRAPH_SLICE_MS = 20;
-/** True once GRAPH_SLICE_MS have gone by since it last said so. */
+const GRAPH_SLICE_MS = 10;
+/** True once GRAPH_SLICE_MS have gone by since it last said so, or since `on()`: a loop that stopped goes on, and what others did meanwhile is not its own time. */
 const graphDue = () => {
   let since = performance.now();
-  return () => {
+  const due = () => {
     const now = performance.now();
     if (now - since < GRAPH_SLICE_MS) return false;
     since = now;
     return true;
   };
+  return Object.assign(due, { on: () => void (since = performance.now()) });
 };
 function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   // A draft a change is making (mutate): read as it is now, with no draft made for each record read (lib/cow.ts readOf).
@@ -3263,21 +3312,21 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
     return !memberHoldsSeat(s, seats);
   };
   for (const c of seed.companies) {
-    if ((++step & 127) === 0 && due()) yield;
+    if ((++step & 127) === 0 && due()) yield, due.on();
     if (!out.has(c.id) && (seedAside?.[c.id] || placeholderOut(c.id, c.fields.name ?? ""))) out.add(c.id);
   }
   for (const c of s.companies) {
-    if ((++step & 127) === 0 && due()) yield;
+    if ((++step & 127) === 0 && due()) yield, due.on();
     if (!out.has(c.id) && ((aside && c.aside) || placeholderOut(c.id, c.name))) out.add(c.id);
   }
   yield;
   // The name shown is the brand alone, capitalised (lib/companyDisplayName.ts, owner audit 2026-12-03): the stored name is kept as it was.
   for (const c of seed.companies) {
-    if ((++step & 127) === 0 && due()) yield;
+    if ((++step & 127) === 0 && due()) yield, due.on();
     if (!out.has(c.id)) g.companies.set(c.id, { id: c.id, seedFields: correctedFields(c, s), name: displayCompanyName(c.fields.name ?? "") });
   }
   for (const c of s.companies) {
-    if ((++step & 127) === 0 && due()) yield;
+    if ((++step & 127) === 0 && due()) yield, due.on();
     if (g.companies.has(c.id) || out.has(c.id)) continue;
     // A name a member typed is shown as they typed it ("TEST - delete me" stays whole, never "TEST"): only a name read
     // off a website or a scan has a tagline to drop (CLAUDE.md: when a member tells us about their own work, we take it).
@@ -3293,22 +3342,18 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   let publicNames = 0;
   // A name on the seed that is a greeting or a page's words ("Welcome Read", lib/nameWords.ts) shows as nobody named, and a
   // person's as no name (scripts/clean-bad-names.mjs takes them off the seed). A member's own name always stays.
-  let members: Set<string> | null = null;
-  const isMember = (n: string | undefined) => {
-    members ??= new Set([...seed.members, ...s.members].map((m) => nameKey(m.name)).filter(Boolean));
-    return !!n && members.has(nameKey(n));
-  };
+  const isMember = membersNames(seed, s);
   const badName = (n: string | undefined) => !!n && pageWordsName(n) && !isMember(n);
   // The one place that keeps a person out of what members see: in California (lib/california.ts), or off at their own word (Remove my name).
   const ca = californians(seed);
   const addPerson = (p: PersonNode) => {
-    const off = hiddenAs(ca, s, p);
+    const off = hiddenAs(ca, seed, s, p);
     if (off) g.hidden.set(p.id, { ...p, hidden: off });
     else g.contacts.set(p.id, p);
   };
   const touchedPerson = (id: string) => PERSON_KEYS.some((f) => !!s.values[`${id}.${f}`] || !!s.unlocks[`${id}.${f}`]?.length || !!s.verifications?.[`${id}.${f}`]?.length);
   for (const e of seed.engagements) {
-    if ((++step & 4095) === 0) yield;
+    if ((++step & 127) === 0 && due()) yield, due.on();
     if (out.has(e.companyId)) continue;
     {
       const bad = badName(e.fields.operator) || (ca.seats.has(e.id) && !isMember(e.fields.operator));
@@ -3319,13 +3364,15 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
     }
   }
   yield;
-  for (const e of s.engagements)
+  for (const e of s.engagements) {
+    if ((++step & 127) === 0 && due()) yield, due.on();
     if (!g.engagements.has(e.id) && !out.has(e.companyId))
       g.engagements.set(e.id, { id: e.id, seedFields: e.source ? { source: e.source } : {}, companyId: e.companyId, verified: false, source: e.source ?? "Member added" });
+  }
   const companyOfEng = (eid: string | null | undefined) => (eid ? g.engagements.get(eid)?.companyId : undefined);
   yield;
   for (const p of seed.contacts ?? []) {
-    if ((++step & 4095) === 0) yield;
+    if ((++step & 127) === 0 && due()) yield, due.on();
     const companyId = p.companyId ?? companyOfEng(p.engagementId);
     if (!companyId || out.has(companyId)) continue;
     // A page's heading, or the company's own name, saved as a person there ("Media Kit", "Acme Engineering" as Acme's CEO): nobody,
@@ -3335,6 +3382,7 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   }
   let starterPriv: Set<string> | null = null;
   for (const p of s.contacts) {
+    if ((++step & 127) === 0 && due()) yield, due.on();
     const companyId = p.companyId ?? companyOfEng(p.engagementId);
     if (!companyId || out.has(companyId) || g.contacts.has(p.id) || g.hidden.has(p.id)) continue;
     // A person Merlin's starter set added (lib/starter/import.ts) is on the record only while the rules let them show:
@@ -3351,10 +3399,11 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   // Everyone on file at each company, for the same person on two records there (samePersonHeld).
   const atCompany = new Map<string, PersonNode[]>();
   for (const p of g.contacts.values()) {
+    if ((++step & 127) === 0 && due()) yield, due.on();
     let list = atCompany.get(p.companyId);
     if (!list) atCompany.set(p.companyId, (list = []));
     list.push(p);
-    personPeers.set(p, list);
+    (p as PeersOf)[PEERS] = list;
   }
   yield;
   // The switch: unverified names from public profiles show only while the table is under the
@@ -3362,6 +3411,7 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   // is free again, and they can be claimed as unnamed seats). Verified and claimed names stay.
   if (publicNames && !publicNamesOn(seed, s, g)) {
     for (const e of g.engagements.values()) {
+      if ((++step & 127) === 0 && due()) yield, due.on();
       if (e.holderFrom !== PUBLIC_PROFILE || s.values[fkey(e.id, "operator")] || nameVerified(s, e.id)) continue;
       const { operator: _name, ...rest } = e.seedFields; // eslint-disable-line @typescript-eslint/no-unused-vars
       e.seedFields = rest;
@@ -3377,21 +3427,28 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   yield;
   // Fractionals: each seat knows its graph, so a cell can find the fractional it belongs to (personIndex).
   graphSeeds.set(g, seed);
-  for (const e of g.engagements.values()) engGraphs.set(e, g);
-  // Every record knows its graph too, so a cell can tell whether the trial opened its company (planSees). A property, not
-  // a WeakMap: a graph is built for every action, and tens of thousands of WeakMap entries a build slowed every action down.
-  for (const e of g.engagements.values()) (e as GraphOf)[GRAPH_OF] = g;
-  for (const p of g.contacts.values()) (p as GraphOf)[GRAPH_OF] = g;
-  for (const p of g.hidden.values()) (p as GraphOf)[GRAPH_OF] = g;
-  for (const c of g.companies.values()) (c as GraphOf)[GRAPH_OF] = g;
+  for (const e of g.engagements.values()) {
+    if ((++step & 127) === 0 && due()) yield, due.on();
+    (e as SeatGraphOf)[SEAT_GRAPH] = g;
+  }
+  // Every record knows its graph too, so a cell can tell whether the trial opened its company (planSees). Properties, not
+  // WeakMaps: a graph is built for every action, and tens of thousands of WeakMap entries a build slowed every action down.
+  // A WeakMap that outgrows its table also makes the whole of it again inside one set(), which held the thread for 100 ms.
+  for (const all of [g.engagements, g.contacts, g.hidden, g.companies])
+    for (const x of all.values()) {
+      if ((++step & 127) === 0 && due()) yield, due.on();
+      (x as GraphOf)[GRAPH_OF] = g;
+    }
   return g;
 }
 
 /* ---------- one record per fractional (Fractionals, lib/fractionals.ts) ---------- */
 
-/** The seed and the graph each seat was built in, for personIndex (a cell is read from its node alone). */
+/** The seed of each graph, and the graph each seat was built in, for personIndex (a cell is read from its node alone). */
 const graphSeeds = new WeakMap<Graph, Seed>();
-const engGraphs = new WeakMap<Node, Graph>();
+const SEAT_GRAPH = Symbol("seat's graph");
+type SeatGraphOf = { [SEAT_GRAPH]?: Graph };
+const seatGraph = (node: Node | undefined): Graph | undefined => (node as SeatGraphOf | undefined)?.[SEAT_GRAPH];
 /** The graph each record (company, seat or person) was built in: a symbol, so it is never sent or saved. */
 const GRAPH_OF = Symbol("graph");
 type GraphOf = { [GRAPH_OF]?: Graph };
@@ -3494,7 +3551,7 @@ function* makePersonIndex(g: Graph, s: State): Steps<PersonIdx> {
 }
 /** The fractional a seat belongs to, read from the graph its node was built in. */
 function personOf(s: State, node: Node | undefined): { p: PersonIdx; gr: PersonGroup; g: Graph } | null {
-  const g = node ? engGraphs.get(node) : undefined;
+  const g = seatGraph(node);
   if (!g || !graphSeeds.has(g)) return null;
   const p = personIndex(g, s);
   const gi = p.groupOf.get(node!.id);
@@ -3581,7 +3638,7 @@ function memberNameById(seed: Seed, s: State, id: string | null | undefined, vie
 }
 /** The member index for the state a seat's node was built in (cellOf without one). */
 function idxOfNode(s: State, node: Node | undefined): MemberIndex | null {
-  const g = node ? engGraphs.get(node) : undefined;
+  const g = seatGraph(node);
   const seed = g ? graphSeeds.get(g) : undefined;
   return seed ? memberIndex(seed, s) : null;
 }
@@ -3620,19 +3677,30 @@ export const SEAT_CODE_SENDS = 3;
 
 /** The records nobody holds, by the name on them (nameKey), for the state the index was built on. */
 const openByName = new WeakMap<PersonIdx, Map<string, number[]>>();
+const openNaming = new WeakMap<PersonIdx, Steps<Map<string, number[]>>>();
+/** The same in steps (lib/stepping.ts), one run for every caller waiting on it: every name on file is read. */
+function openNameSteps(s: State, g: Graph): Steps<Map<string, number[]>> {
+  const p = personIndex(g, s);
+  return together(openNaming, p, () => openByName.get(p), function* () {
+    const ix = new Map<string, number[]>();
+    for (let gi = 0; gi < p.groups.length; gi++) {
+      if ((gi & STEP_EVERY) === STEP_EVERY) yield;
+      const gr = p.groups[gi];
+      if (gr.member) continue;
+      const v = valueOf(g.engagements.get(gr.seats[0]), s, "operator");
+      const k = v ? holderKept(v.value) : "";
+      if (!k) continue;
+      const l = ix.get(k);
+      if (l) l.push(gi);
+      else ix.set(k, [gi]);
+    }
+    openByName.set(p, ix);
+    return ix;
+  });
+}
 function openRecords(s: State, g: Graph, name: string): PersonGroup[] {
   const p = personIndex(g, s);
-  let ix = openByName.get(p);
-  if (!ix) {
-    ix = new Map();
-    p.groups.forEach((gr, gi) => {
-      if (gr.member) return;
-      const v = valueOf(g.engagements.get(gr.seats[0]), s, "operator");
-      const k = v ? nameKey(v.value) : "";
-      if (k) ix!.set(k, [...(ix!.get(k) ?? []), gi]);
-    });
-    openByName.set(p, ix);
-  }
+  const ix = openByName.get(p) ?? runSync(openNameSteps(s, g));
   return (ix.get(nameKey(name)) ?? []).map((i) => p.groups[i]);
 }
 /** The member's own record, or none. */
@@ -3872,7 +3940,7 @@ export function seatCodeAsk(seed: Seed, s: State, memberId: string, nowMs: numbe
 
 /** The company of a seat is open to the member (identityHidden reads the state the seat was built in). */
 function seatCompanySeen(s: State, me: Member, node: Node): boolean {
-  const g = engGraphs.get(node);
+  const g = seatGraph(node);
   const seed = g ? graphSeeds.get(g) : undefined;
   if (!g || !seed) return false;
   // identityHidden reads no tracks.
@@ -4450,18 +4518,20 @@ const companyByPub = new WeakMap<Graph, Map<string, string>>();
  * action's answer can carry that company without it.
  */
 const companyOfPub = new Map<string, string>();
-function companyIndex(g: Graph): Map<string, string> {
-  let ix = companyByPub.get(g);
-  if (!ix) {
-    ix = new Map();
-    for (const c of g.companies.values()) ix.set(pubId(c.id), c.id);
-    for (const e of g.engagements.values()) ix.set(pubId(e.id), e.companyId);
-    for (const p of g.contacts.values()) ix.set(pubId(p.id), p.companyId);
+const companyIndexGoing = new WeakMap<Graph, Steps<Map<string, string>>>();
+/** The index in steps, one run for everyone waiting on it. */
+const companyIndexSteps = (g: Graph): Steps<Map<string, string>> =>
+  together(companyIndexGoing, g, () => companyByPub.get(g), function* () {
+    const ix = new Map<string, string>();
+    let n = 0;
+    for (const c of g.companies.values()) if ((ix.set(pubId(c.id), c.id), (++n & STEP_EVERY) === 0)) yield;
+    for (const all of [g.engagements, g.contacts])
+      for (const x of all.values()) if ((ix.set(pubId(x.id), x.companyId), (++n & STEP_EVERY) === 0)) yield;
     for (const [pub, co] of ix) companyOfPub.set(pub, co);
     companyByPub.set(g, ix);
-  }
-  return ix;
-}
+    return ix;
+  });
+const companyIndex = (g: Graph): Map<string, string> => companyByPub.get(g) ?? runSync(companyIndexSteps(g));
 
 /* ---------- company facts from research: firmographics and place ---------- */
 
@@ -5260,7 +5330,7 @@ function unlockRoom(s: State, memberId: string, nowMs: number): { left: number; 
   // Counted in credits: a company (COMPANY_PRICE) counts as that many unlocks, so day one's limit stays the starter credits.
   // An email or phone counts as one, whatever it costs (CONTACT_PRICE): the price went up, the number a member may open in a day did not go down.
   // The free company of the day counts the same as a paid one. A company opened free from Crystal Ball doesn't count (the member's own Crystal Ball bounds those),
-  // and nor do the trial's opens (TRIAL_OPENS_DAILY bounds those), the free opens Pro had before it opened everything, or a company with nothing on file (why "empty").
+  // and nor do the trial's opens (TRIAL_OPENS_DAILY bounds those), the free opens Pro had before it opened everything, or a company with nothing on file (why "empty": EMPTY_OPENS_DAILY bounds those).
   for (const l of linesOf(s, memberId))
     if (l.memberId === memberId && l.reason === "unlock" && nowMs - Date.parse(l.at) < DAY && !CRYSTAL_WHY.has(l.why ?? "") && l.why !== "plan" && l.why !== "reply" && l.why !== "empty" && !(l.why === "free" && planOpenAt(s, memberId, l.at)))
       used += l.why === "free" ? COMPANY_PRICE : isContactRef(l.ref) ? 1 : Math.max(1, -l.delta);
@@ -5350,6 +5420,13 @@ function trialOpensToday(s: State, memberId: string, nowMs: number): number {
 }
 /** Companies the trial still opens in full today. */
 const trialOpensLeft = (s: State, memberId: string, nowMs: number) => Math.max(0, TRIAL_OPENS_DAILY - trialOpensToday(s, memberId, nowMs));
+/** Companies with nothing on file the member still opens for nothing today (UTC day), by the ledger's own lines: on any plan. */
+function emptyOpensLeft(s: State, memberId: string, nowMs: number): number {
+  const today = new Date(nowMs).toISOString().slice(0, 10);
+  let used = 0;
+  for (const l of linesOf(s, memberId)) if (l.memberId === memberId && l.reason === "unlock" && l.why === "empty" && l.at.slice(0, 10) === today) used++;
+  return Math.max(0, EMPTY_OPENS_DAILY - used);
+}
 /** The member was on the trial, Pro or Close when this happened (with billing live): a free open then was the plan's, not theirs for good. */
 const planOpenAt = (s: State, memberId: string, at: string) => billingLive() && planOf(planRec(s, memberId), Date.parse(at)) !== "free";
 /**
@@ -5800,7 +5877,14 @@ function prepare(seed: Seed, s: State): Promise<void> | void {
       await pause();
       timed("table.prep", () => memberIndex(seed, s));
       await pause();
-      if (g.engagements.size && graphSeeds.has(g)) await runSliced(personIndexSteps(g, s), "table.people");
+      if (g.engagements.size && graphSeeds.has(g)) {
+        await runSliced(personIndexSteps(g, s), "table.people");
+        await runSliced(openNameSteps(s, g), "table.people");
+      }
+      await runSliced(memberKeysSteps(s), "table.index");
+      // The ids that answers and changes look records up by.
+      await runSliced(companyIndexSteps(g), "table.index");
+      await runSliced(pubIndexSteps(g), "table.index");
       await pause();
       timed("table.prep", () => tracksOf(seed, s));
       await pause();
@@ -6597,7 +6681,7 @@ const DAY_MS = 24 * 3600_000;
  * A company's website, or for a LinkedIn company page its LinkedIn too, is this site key. A LinkedIn
  * link is compared by its company page (linkedin.com/company/<slug>), never by linkedin.com alone.
  */
-const siteIs = (c: Node, s: State, site: string) => siteKey(live(c, s, "website")) === site || (site.startsWith("linkedin.com/") && siteKey(live(c, s, "linkedin")) === site);
+const siteIs = (c: Node, s: State, site: string) => siteKept(live(c, s, "website")) === site || (site.startsWith("linkedin.com/") && siteKey(live(c, s, "linkedin")) === site);
 
 /** The companies whose name or website (or LinkedIn company page) is exactly this text (as Add matches companies), at most 3. */
 function exactMatches(g: Graph, s: State, raw: unknown): Node[] {
@@ -6609,7 +6693,7 @@ function exactMatches(g: Graph, s: State, raw: unknown): Node[] {
   if (!key && !site) return [];
   const out: Node[] = [];
   for (const c of g.companies.values()) {
-    if ((key && keyOfCompany(c.name) === key) || (site && siteIs(c, s, site))) out.push(c);
+    if ((key && nameKept(c.name) === key) || (site && siteIs(c, s, site))) out.push(c);
     if (out.length >= 3) break;
   }
   return out;
@@ -7273,7 +7357,7 @@ function samePersonHeld(s: State, me: Member | null, node: Node | undefined, ent
   if (!me || !node || entity !== "contact") return false;
   const bundle = PERSON_BUNDLE.includes(key);
   if (!bundle && !PERSON_DETAILS.includes(key)) return false;
-  const peers = personPeers.get(node);
+  const peers = (node as PeersOf)[PEERS];
   if (!peers || peers.length < 2) return false;
   const p = node as PersonNode;
   const name = valueOf(p, s, "name");
@@ -7480,23 +7564,36 @@ export function wonCompanyIds(s: Pick<State, "pipeline" | "proposals" | "documen
  * its own few. A draft inside a change is read as it is.
  */
 const keysByMember = new WeakMap<object, Map<string, string[]>>();
-function byMember<V>(all: Record<string, V> | undefined, keep: boolean, id: string, whoOf: (v: V) => readonly string[]): readonly string[] {
-  if (!all) return [];
-  if (!keep) return Object.keys(all).filter((k) => whoOf(all[k]).includes(id));
-  let m = keysByMember.get(all);
-  if (!m) {
-    keysByMember.set(all, (m = new Map()));
-    for (const k in all)
+const keysGoing = new WeakMap<object, Steps<Map<string, string[]>>>();
+const byMemberSteps = <V>(all: Record<string, V>, whoOf: (v: V) => readonly string[]): Steps<Map<string, string[]>> =>
+  together(keysGoing, all, () => keysByMember.get(all), function* () {
+    const m = new Map<string, string[]>();
+    let at = 0;
+    for (const k in all) {
+      if ((++at & 1023) === 0) yield;
       for (const who of new Set(whoOf(all[k]))) {
         const list = m.get(who);
         if (list) list.push(k);
         else m.set(who, [k]);
       }
-  }
-  return m.get(id) ?? [];
+    }
+    keysByMember.set(all, m);
+    return m;
+  });
+function byMember<V>(all: Record<string, V> | undefined, keep: boolean, id: string, whoOf: (v: V) => readonly string[]): readonly string[] {
+  if (!all) return [];
+  if (!keep) return Object.keys(all).filter((k) => whoOf(all[k]).includes(id));
+  return (keysByMember.get(all) ?? runSync(byMemberSteps(all, whoOf))).get(id) ?? [];
 }
-const valueKeysBy = (s: State, id: string) => byMember(s.values, served(s), id, (v) => [v.by]);
-const unlockKeysOf = (s: State, id: string) => byMember(s.unlocks, served(s), id, (v) => v);
+const adderOf = (v: FieldValue): readonly string[] => [v.by];
+const holdersOf = (v: string[]): readonly string[] => v;
+const valueKeysBy = (s: State, id: string) => byMember(s.values, served(s), id, adderOf);
+const unlockKeysOf = (s: State, id: string) => byMember(s.unlocks, served(s), id, holdersOf);
+/** Both lists of a served state, in steps, before a member's table asks for theirs (prepare). */
+function* memberKeysSteps(s: State): Steps<void> {
+  if (s.values) yield* byMemberSteps(s.values, adderOf);
+  if (s.unlocks) yield* byMemberSteps(s.unlocks, holdersOf);
+}
 function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<string> {
   if (served(s)) {
     const hit = knownKept.get(s)?.get(me.id);
@@ -8132,20 +8229,26 @@ const OWN_ONLY = new Set(["paths", "network", "routes", "routeStats", "pipeline"
  * (lib/radar/signals.ts passKept) are kept across such a change instead of worked out again after every write
  * (2026-12-07: they ran after each of many writes a minute, seconds each on the real seed). False when unsure.
  */
-export function sameRecords(seed: Seed, a: State, b: State): boolean {
+export const sameRecords = (seed: Seed, a: State, b: State): boolean => runSync(sameRecordsSteps(seed, a, b));
+/** sameRecords in steps, for a reader that can wait (lib/radar/signals.ts): the answer is kept, so whoever asks next has it at once. */
+export function* sameRecordsSteps(seed: Seed, a: State, b: State): Steps<boolean> {
   if (a === b) return true;
   // Neither state ever changes once served, so the answer for the two is kept: a page after a save asks several times.
-  if (!served(a) || !served(b)) return compareRecords(seed, a, b);
+  if (!served(a) || !served(b)) return yield* compareSteps(seed, a, b);
   let kept = sameKept.get(b);
-  if (kept?.seed !== seed) sameKept.set(b, (kept = { seed, by: new WeakMap() }));
-  let same = kept.by.get(a);
-  if (same === undefined) kept.by.set(a, (same = compareRecords(seed, a, b)));
-  return same;
+  if (kept?.seed !== seed) sameKept.set(b, (kept = { seed, by: new WeakMap(), going: new WeakMap() }));
+  const { by, going } = kept;
+  // Everyone who asks at once pushes the one comparison on.
+  return yield* together(going, a, () => by.get(a), function* () {
+    const same = yield* compareSteps(seed, a, b);
+    by.set(a, same);
+    return same;
+  });
 }
-const sameKept = new WeakMap<State, { seed: Seed; by: WeakMap<State, boolean> }>();
-function compareRecords(seed: Seed, a: State, b: State): boolean {
+const sameKept = new WeakMap<State, { seed: Seed; by: WeakMap<State, boolean>; going: WeakMap<State, Steps<boolean>> }>();
+function* compareSteps(seed: Seed, a: State, b: State): Steps<boolean> {
   try {
-    const c = nobodyChanges(a, b, viewGraph(seed, a), viewGraph(seed, b), OWN_ONLY);
+    const c = yield* nobodyChanges(a, b, yield* viewGraphSteps(seed, a), yield* viewGraphSteps(seed, b), OWN_ONLY);
     return !!c && c.size === 0;
   } catch {
     return false;
@@ -8197,18 +8300,27 @@ const showsOf = (p: Profile | undefined) => `${p?.fractionals ?? ""}|${!!p?.part
  * nobodyChanges between two served states, kept for the pair: the shared part and each kept viewer's records ask the
  * same question after a save. Kept with the later state, and the earlier one only named weakly: a state must never
  * keep the one before it alive (each would keep the next, and every state ever served would stay in memory). Read the
- * answer, never change it.
+ * answer, never change it. In steps, as nobodyChanges is: it looks at every fact, seat and person of both states.
  */
 const changesOf = new WeakMap<State, { a: WeakRef<State>; ga: WeakRef<Graph>; gb: Graph; out: Set<string> | null }>();
-function changesKept(a: State, b: State, ga: Graph, gb: Graph): Set<string> | null {
-  if (!served(a) || !served(b)) return nobodyChanges(a, b, ga, gb);
-  const k = changesOf.get(b);
-  if (k && k.a.deref() === a && k.ga.deref() === ga && k.gb === gb) return k.out;
-  const out = nobodyChanges(a, b, ga, gb);
-  changesOf.set(b, { a: new WeakRef(a), ga: new WeakRef(ga), gb, out });
-  return out;
+/** The comparisons under way, by the later state, then the earlier: everyone who asks at once pushes the one run on. */
+const changesGoing = new WeakMap<State, WeakMap<State, Steps<Set<string> | null>>>();
+function* changesKept(a: State, b: State, ga: Graph, gb: Graph): Steps<Set<string> | null> {
+  if (!served(a) || !served(b)) return yield* nobodyChanges(a, b, ga, gb);
+  let going = changesGoing.get(b);
+  if (!going) changesGoing.set(b, (going = new WeakMap()));
+  const kept = () => {
+    const k = changesOf.get(b);
+    return k && k.a.deref() === a && k.ga.deref() === ga && k.gb === gb ? k.out : undefined;
+  };
+  return yield* together(going, a, kept, function* () {
+    const out = yield* nobodyChanges(a, b, ga, gb);
+    changesOf.set(b, { a: new WeakRef(a), ga: new WeakRef(ga), gb, out });
+    return out;
+  });
 }
-function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: ReadonlySet<string>): Set<string> | null {
+function* nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: ReadonlySet<string>): Steps<Set<string> | null> {
+  let step = 0;
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   const out = new Set<string>();
   /** Members who joined or signed in for the first time between a and b (whoseSeats). */
@@ -8280,7 +8392,15 @@ function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: Rea
     if (BY_RECORD.has(key)) {
       const xa = (x ?? {}) as Record<string, Record<string, unknown> | string[]>;
       const ya = (y ?? {}) as Record<string, Record<string, unknown> | string[]>;
-      for (const k of new Set([...Object.keys(xa), ...Object.keys(ya)])) {
+      const xk = Object.keys(xa);
+      yield;
+      const yk = Object.keys(ya);
+      yield;
+      // Every record's key in either, as they stand in the first, then the ones only the second has.
+      for (let i = 0; i < xk.length + yk.length; i++) {
+        if ((++step & STEP_EVERY) === 0) yield;
+        const k = i < xk.length ? xk[i] : yk[i - xk.length];
+        if (i >= xk.length && Object.hasOwn(xa, k)) continue;
         const u = xa[k];
         const v = ya[k];
         const same = Array.isArray(u) || Array.isArray(v) ? Array.isArray(u) && Array.isArray(v) && u.length === v.length && u.every((m, i) => m === v[i]) : sameFact(u as Record<string, unknown>, v as Record<string, unknown>);
@@ -8302,19 +8422,30 @@ function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: Rea
   for (const id of ib0) if (!ia0.has(id)) who.add(id);
   // The same companies, seats and people in both, in the same order (the table's order breaks ties by it).
   if (ga.companies.size !== gb.companies.size || ga.engagements.size !== gb.engagements.size) return null;
+  yield;
   const ia = ga.companies.keys();
-  for (const id of gb.companies.keys()) if (ia.next().value !== id) return null;
+  for (const id of gb.companies.keys()) {
+    if ((++step & STEP_EVERY) === 0) yield;
+    if (ia.next().value !== id) return null;
+  }
   // And each seat and person still at the company it was at.
-  for (const e of gb.engagements.values()) if (ga.engagements.get(e.id)?.companyId !== e.companyId) return null;
+  for (const e of gb.engagements.values()) {
+    if ((++step & STEP_EVERY) === 0) yield;
+    if (ga.engagements.get(e.id)?.companyId !== e.companyId) return null;
+  }
   // A person new on the record only at a company built again already (a person added, above).
   for (const c of gb.contacts.values()) {
+    if ((++step & STEP_EVERY) === 0) yield;
     const was = ga.contacts.get(c.id);
     if (!was && !c.engagementId && out.has(c.companyId)) continue;
     if (was?.companyId !== c.companyId || was?.engagementId !== c.engagementId) return null;
   }
-  for (const id of ga.contacts.keys()) if (!gb.contacts.has(id)) return null;
+  for (const id of ga.contacts.keys()) {
+    if ((++step & STEP_EVERY) === 0) yield;
+    if (!gb.contacts.has(id)) return null;
+  }
   // sameRecords (alsoBlind) keeps whole-table passes across a change: a member joining stays a change for those.
-  if (who.size && (alsoBlind || !whoseSeats(who, a, b, ga, gb, out))) return null;
+  if (who.size && (alsoBlind || !(yield* whoseSeats(who, a, b, ga, gb, out)))) return null;
   return out;
 }
 /**
@@ -8326,7 +8457,8 @@ function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: Rea
  * on either state, is built again, with every seat of the same fractional (their record hangs on all of them). More
  * than that is only slower. False when it can't tell (a seed it doesn't know): build it whole.
  */
-function whoseSeats(who: Set<string>, a: State, b: State, ga: Graph, gb: Graph, out: Set<string>): boolean {
+function* whoseSeats(who: Set<string>, a: State, b: State, ga: Graph, gb: Graph, out: Set<string>): Steps<boolean> {
+  let step = 0;
   const pairs = [[ga, a], [gb, b]] as const;
   const keys = new Set<string>();
   for (const [g, s] of pairs) {
@@ -8350,7 +8482,9 @@ function whoseSeats(who: Set<string>, a: State, b: State, ga: Graph, gb: Graph, 
     const idx = memberIndex(seed, s);
     const seedOf = new Map<string, string | undefined>();
     for (const e of seed.engagements) if (e.fields.operator) seedOf.set(e.id, e.fields.operator);
+    yield;
     for (const e of g.engagements.values()) {
+      if ((++step & STEP_EVERY) === 0) yield;
       const v = valueOf(e, s, "operator");
       const holder = v ? seatHolder(s, idx, e.id, v) : null;
       if ((holder && who.has(holder.id)) || (v?.memberId && who.has(v.memberId)) || named(v?.value) || named(seedOf.get(e.id))) reached.add(e.id);
@@ -8534,7 +8668,7 @@ function sharedPart(seed: Seed, s: State, whole = false, st: PartStore = NOBODY_
     const prev = before ? await before.p.catch(() => null) : null;
     await pauseFor(s)?.();
     // Open's records hang on more than the state's facts (viewerClass): `before` was kept only while that read the same.
-    const changed = prev && prev.s !== s ? timed("table.changes", () => changesKept(prev.s, s, viewGraph(seed, prev.s), g)) : null;
+    const changed = prev && prev.s !== s ? await runSliced(timedSteps("table.changes", changesKept(prev.s, s, viewGraph(seed, prev.s), g)), "table.changes") : null;
     await pauseFor(s)?.();
     if (prev && changed && changed.size <= NOBODY_PATCH_MAX) {
       st.patches++;
@@ -8565,13 +8699,16 @@ function sharedPart(seed: Seed, s: State, whole = false, st: PartStore = NOBODY_
     // The part in use before, whose records are kept where they read the same: what was made from each (its bytes, its
     // compressed block, its copy with a name for the trial) stays good, where a rebuild every few minutes made it all again.
     const last = await st.last?.catch(() => null);
-    let k = 0;
+    const pause = pauseFor(s);
     for (const id of g.companies.keys()) {
       const rec = byPub.get(pubId(id));
       if (!rec) continue;
       const was = last?.get(id);
       recs.set(id, was && sameBytes(was, rec) ? was : rec);
-      if ((++k & 63) === 0) await pauseFor(s)?.();
+      // The clock is read at every record: their bytes lie outside the heap, and past its limit each new one has the collector
+      // work for some milliseconds first, so 64 of them in a row held the thread for over 100 ms.
+      const w = was && pause?.();
+      if (w) await w;
     }
     return { seed, s, at: nowMs, day, recs, stats: v.stats };
   });
@@ -8876,16 +9013,20 @@ async function memberView(seed: Seed, s: State, me: Member, asMember = false, be
   const g = viewGraph(seed, s);
   await pauseFor(s)?.();
   const marks = await marksOf(g, s);
+  if (bench) await benchAhead(seed, g, s);
   const own = timed("table.own", () => ownCompanies(g, s, memberIndex(seed, s), me, undefined, marks));
   const v = await fullView(seed, s, me, asMember, own, bench);
-  await pauseFor(s)?.();
+  const pause = pauseFor(s);
+  await pause?.();
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const companies: CompanyRec[] = [];
   let facts = part.stats.facts ?? 0;
   // The trial, while it still opens companies today: a company not opened yet carries its name for the lists (as fullView does).
   const nowMs = Date.now();
   const trialNames = accessFor(s, me.id, nowMs) === "trial" && trialOpensLeft(s, me.id, nowMs) > 0;
+  let k = 0;
   for (const [id, rec] of part.recs) {
+    if ((++k & 255) === 0) await pause?.();
     const r = own.has(id) ? mine.get(pubId(id)) : undefined;
     if (!r) {
       companies.push(trialNames && rec.hidden ? withShownName(rec, g.companies.get(id)?.name) : rec);
@@ -8896,6 +9037,7 @@ async function memberView(seed: Seed, s: State, me: Member, asMember = false, be
   }
   // fullView's facts for `only` count its companies and the facts hidden only for this viewer (they reported them): the latter stay.
   const hiddenForMe = (v.stats.facts ?? 0) - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
+  await pause?.();
   return { ...v, companies: withAlone(orderForMember(part, companies), v.companies), stats: { ...part.stats, facts: facts + hiddenForMe, openedWeek: v.stats.openedWeek } };
 }
 
@@ -8967,7 +9109,7 @@ function viewerPart(seed: Seed, s: State, me: Member, asMember: boolean): Promis
     const own = timed("table.own", () => ownMarked(g, s, idx, me, marks));
     const prev = before ? await before.p.catch(() => null) : null;
     await pauseFor(s)?.();
-    let changed = prev && prev.s !== s && prev.cls === cls ? timed("table.changes", () => changesKept(prev.s, s, viewGraph(seed, prev.s), g)) : null;
+    let changed = prev && prev.s !== s && prev.cls === cls ? await runSliced(timedSteps("table.changes", changesKept(prev.s, s, viewGraph(seed, prev.s), g)), "table.changes") : null;
     await pauseFor(s)?.();
     if (prev && changed) {
       changed = new Set(changed);
@@ -9019,15 +9161,19 @@ async function viewerView(seed: Seed, s: State, me: Member, asMember: boolean, m
   const g = viewGraph(seed, s);
   await pauseFor(s)?.();
   const marks = await marksOf(g, s);
+  await benchAhead(seed, g, s);
   const own = timed("table.own", () => ownMarked(g, s, memberIndex(seed, s), me, marks));
   const v = await fullView(seed, s, me, asMember, own, true, false, null, metrics ? "whole" : "plain");
-  await pauseFor(s)?.();
+  const pause = pauseFor(s);
+  await pause?.();
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const companies: CompanyRec[] = [];
   let facts = 0;
   let friendly = 0;
   let open = 0;
+  let k = 0;
   for (const [id, rec] of part.recs) {
+    if ((++k & 255) === 0) await pause?.();
     const r = (own.has(id) ? mine.get(pubId(id)) : undefined) ?? rec;
     companies.push(r);
     facts += r.facts.known + r.facts.locked;
@@ -9188,7 +9334,10 @@ async function openView(seed: Seed, s: State, me: Member, sharedCodes: boolean, 
   let facts = 0;
   let friendly = 0;
   let open = 0;
+  const pause = pauseFor(s);
+  let k = 0;
   for (const [id, rec] of part.recs) {
+    if ((++k & 255) === 0) await pause?.();
     const r = (own.has(id) ? mine.get(pubId(id)) : undefined) ?? (sharedCodes ? rec : withCode(rec, from, to));
     companies.push(r);
     facts += r.facts.known + r.facts.locked;
@@ -9234,6 +9383,7 @@ export async function aboutCells(token: string | null, ids: string[], opts: { as
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const { me, asMember } = viewerFor(seed, token, s, opts.asMember);
   if (!me) return null;
+  await prepare(seed, s);
   const g = viewGraph(seed, s);
   const ix = companyIndex(g);
   const cos = new Set<string>();
@@ -11085,7 +11235,7 @@ function namesStats(seed: Seed, s: State, g: Graph, idx: MemberIndex): NonNullab
     });
   const forget = (s.forgets?.queue ?? [])
     .filter((x) => x.status === "pending")
-    .map((x) => ({ id: x.id, name: x.name, company: x.company, email: x.email ?? null, at: x.at }));
+    .map((x) => ({ id: x.id, name: x.name, company: x.company, email: x.email ?? null, at: x.at, ...(x.old ? { old: true as const } : {}) }));
   return { shown: publicNamesOn(seed, s, g), on: !s.names?.hide, limit: namesUntil(), seats: seatCount(seed, s, g), onFile, unverified, claimed, removed, claims, forget };
 }
 
@@ -11174,7 +11324,7 @@ function rateStat(pts: RatePoint[], kind: "monthly" | "hourly"): RateStat {
 async function benchAhead(seed: Seed, g: Graph, s: State): Promise<void> {
   if (s !== stateCache || (benchCache?.s === s && benchCache.seed === seed)) return;
   await pauseFor(s)?.();
-  benchPoints(seed, g, s);
+  await runSliced(together(benchGoing, s, () => (benchPointsCache?.s === s && benchPointsCache.seed === seed ? benchPointsCache : undefined), () => benchPointsSteps(seed, g, s)), "table.rates");
   await breathe();
   benchmarks(seed, g, s);
   await breathe();
@@ -11185,6 +11335,7 @@ const inRange = (kind: "monthly" | "hourly", amount: number) => (kind === "hourl
 
 /** Every rate point that counts, with the number of rates on file, kept until the state or the seed changes. */
 let benchPointsCache: { seed: Seed; s: State; pts: RatePoint[]; total: number } | null = null;
+const benchGoing = new WeakMap<State, Steps<{ pts: RatePoint[]; total: number }>>();
 /** The benchmarks as a member with no rate of their own sees them (the same for all of them). */
 let benchCache: { seed: Seed; s: State; b: Benchmarks } | null = null;
 
@@ -11195,8 +11346,10 @@ let benchCache: { seed: Seed; s: State; b: Benchmarks } | null = null;
  * email, and four throwaway accounts around one honest rate would otherwise make a group of five
  * whose median is that rate. `total` counts every rate on file, theirs included.
  */
-function benchPoints(seed: Seed, g: Graph, s: State): { pts: RatePoint[]; total: number } {
+const benchPoints = (seed: Seed, g: Graph, s: State): { pts: RatePoint[]; total: number } => runSync(benchPointsSteps(seed, g, s));
+function* benchPointsSteps(seed: Seed, g: Graph, s: State): Steps<{ pts: RatePoint[]; total: number }> {
   if (benchPointsCache && benchPointsCache.s === s && benchPointsCache.seed === seed) return benchPointsCache;
+  let step = 0;
   const pts: RatePoint[] = [];
   let total = 0;
   const trusted = trustOf(seed, s);
@@ -11230,6 +11383,7 @@ function benchPoints(seed: Seed, g: Graph, s: State): { pts: RatePoint[]; total:
 
   const publicBy = new Map<string, string>(); // engagement id -> who added its live public rate
   for (const e of g.engagements.values()) {
+    if ((++step & STEP_EVERY) === 0) yield;
     const v = valueOf(e, s, "rate");
     if (!v || v.status !== "live") continue;
     // A budget posted on a job board is what a client offered, not what a fractional was paid.
@@ -11254,7 +11408,8 @@ function benchPoints(seed: Seed, g: Graph, s: State): { pts: RatePoint[]; total:
     add(String(x.fn ?? ""), x.revenue ?? null, { kind: "hourly", amount: Math.round(hourly) }, Number.isFinite(hours) && hours > 0 ? hours : null, true, `x:${i}`, true);
   }
   const out = { seed, s, pts, total };
-  if (s === stateCache) benchPointsCache = out;
+  // The state served now; or, while there are none for that one, the one asked about (a save landed between two steps).
+  if (s === stateCache || (served(s) && benchPointsCache?.s !== stateCache)) benchPointsCache = out;
   return out;
 }
 
@@ -11643,18 +11798,22 @@ function seatsLike(seats: readonly EngNode[], s: State, fields: Record<string, s
 const GRAPH_WRITERS = new Set(["add", "addPerson", "suggestAdd"]);
 /** Public id -> internal id for every seat, person and company of a graph, kept per graph (a graph a change reads is never added to). */
 const pubIndexes = new WeakMap<Graph, Map<string, string>>();
-function pubIndexOf(g: Graph): Map<string, string> {
-  const hit = pubIndexes.get(g) ?? spareIds.get(g);
-  if (hit) return hit;
+const pubIndexGoing = new WeakMap<Graph, Steps<Map<string, string>>>();
+function* pubIdsSteps(g: Graph): Steps<Map<string, string>> {
   const m = new Map<string, string>();
-  for (const id of g.engagements.keys()) m.set(pubId(id), id);
-  for (const id of g.contacts.keys()) m.set(pubId(id), id);
-  for (const id of g.hidden.keys()) m.set(pubId(id), id);
-  for (const id of g.companies.keys()) m.set(pubId(id), id);
-  // A graph an action adds to (GRAPH_WRITERS) is its own: its map is too, so a record added later is never in a kept one.
-  if (keptGraphs.has(g)) pubIndexes.set(g, m);
+  let n = 0;
+  for (const all of [g.engagements, g.contacts, g.hidden, g.companies]) for (const id of all.keys()) if ((m.set(pubId(id), id), (++n & STEP_EVERY) === 0)) yield;
   return m;
 }
+/** A kept graph's, in steps, one run for everyone waiting on it. */
+const pubIndexSteps = (g: Graph): Steps<Map<string, string>> =>
+  together(pubIndexGoing, g, () => pubIndexes.get(g), function* () {
+    const m = yield* pubIdsSteps(g);
+    pubIndexes.set(g, m);
+    return m;
+  });
+// A graph an action adds to (GRAPH_WRITERS) is its own: its map is too, so a record added later is never in a kept one.
+const pubIndexOf = (g: Graph): Map<string, string> => pubIndexes.get(g) ?? spareIds.get(g) ?? runSync(keptGraphs.has(g) ? pubIndexSteps(g) : pubIdsSteps(g));
 
 export async function perform(
   token: string | null,
@@ -11662,8 +11821,8 @@ export async function perform(
   origin?: string,
   opts: { dryRun?: boolean; asMember?: boolean; claimLink?: boolean; ref?: string; /** The mark on a claim link Merlin emailed (claimMailKey). */ pk?: string; workflow?: string; /** The price of an email or phone the member was shown (0: the page did not say). Checked before one is charged. */ shownContact?: number; /** report: the member who added the fact says it is wrong (lib/grow.ts, "Wrong email?"). */ authorWrong?: boolean } = {},
 ): Promise<ActionResult & { spent?: number }> {
-  // Looking as a member, an admin has a member's rights: their own actions refuse here, and the rest go by a member's rules (asPlain).
-  if (opts.asMember && ADMIN_ACTIONS.has(String(a?.type)) && isAdmin(await memberForToken(token))) throw new AdminOnlyError(AS_MEMBER_SAY);
+  // Looking as a member, an admin has a member's rights: their own actions and every change to their deals refuse here, and the rest go by a member's rules (asPlain).
+  if (opts.asMember && (ADMIN_ACTIONS.has(String(a?.type)) || changesDeals(a)) && isAdmin(await memberForToken(token))) throw new AdminOnlyError(AS_MEMBER_SAY);
   if (a?.type === "scanNow") {
     if (opts.dryRun) throw new ActionError(UNKNOWN_ACTION);
     if (!isAdmin(await memberForToken(token))) throw new AdminOnlyError("Only admins can start a scan.");
@@ -12320,9 +12479,9 @@ export async function perform(
         s.contacts.push({ id: pid, engagementId, companyId, by: me.id, at: now });
         const node: PersonNode = { id: pid, seedFields: {}, companyId, engagementId, source: "Member added" };
         g.contacts.set(pid, node); // a second person with this name in the same Add is a repeat
-        const peers = [...g.contacts.values()].map((x) => personPeers.get(x)).find((l) => l?.[0]?.companyId === companyId);
+        const peers = [...g.contacts.values()].map((x) => (x as PeersOf)[PEERS]).find((l) => l?.[0]?.companyId === companyId);
         if (peers) peers.push(node);
-        personPeers.set(node, peers ?? [node]);
+        (node as PeersOf)[PEERS] = peers ?? [node];
         for (const [k, v] of fields) earned += setValue(node, "contact", k, v);
         return { node: node as Node, earned, merged: false, kept: 0, typed };
       }
@@ -12693,9 +12852,14 @@ export async function perform(
           /*
            * A company with nothing on file but who it is (owner order, Dec 25, 2026): it opens for 0 credits, on every plan, and
            * takes no trial open, no free one and none of the day's unlocks. It stays theirs, whatever is added there later.
+           * At most EMPTY_OPENS_DAILY a UTC day, those of this request counted: one that asks for more is refused whole.
            */
           const bare = bareCompanies(g, s, tracks, todo.filter((t) => t.field === "identity").map((t) => t.node.id), nowMs);
           const forNothing = todo.filter((t) => t.field === "identity" && bare.has(t.node.id));
+          if (forNothing.length) {
+            const left = emptyOpensLeft(s, me.id, nowMs);
+            if (forNothing.length > left) throw new ActionError(emptyOpensOver(left));
+          }
           if (forNothing.length) todo.splice(0, todo.length, ...todo.filter((t) => !forNothing.includes(t)));
           /*
            * The trial: each company this opens, opens in full (State.planOpens), up to TRIAL_OPENS_DAILY a UTC day,
@@ -13967,6 +14131,8 @@ export async function perform(
             };
             if (a.op === "forgetDismiss") {
               r.status = "dismissed";
+              // Not who the old mark is about: said once, and kept one-way.
+              if (r.old) (s.leadersRemoved?.[r.old] ?? []).push(NOT_THEM + nameMark(r.old, plainPerson(r.name)));
               forgetTyped();
               return { message: "Left as it was. Nothing came off." };
             }
@@ -15981,7 +16147,7 @@ export const tableInternals = {
     return pause ? viewGraphSliced(seed, s, pause) : viewGraph(seed, s);
   },
   graphSteps: viewGraphSteps,
-  pauseFor, signedIn, isSystem, valueOf, live, cellOf, identityHidden, tracksOf, pubId, inboxKey, firstName, ID_KEY,
+  pauseFor, signedIn, isSystem, valueOf, live, cellOf, identityHidden, tracksOf, pubId, pubIndexOf, inboxKey, firstName, ID_KEY,
   // What every table reads first on a served state (its graph, facts by record, members, fractionals...), worked out in steps and kept.
   prepare: (seed: Seed, s: State): Promise<void> | void => prepare(seed, s),
   // Your network's "Your seat" card: who is already on file at the member's own seat company; the seat a seat guess's Confirm claims.
@@ -16003,7 +16169,7 @@ export const tableInternals = {
   // How a Crystal Ball company opens for the member today (its email's buttons say the same).
   crystalOf, freeMoveOf,
   // Own sites (lib/ownsites): Undo takes every found email back, with refunds; members whose own choice keeps them out of view are never read.
-  refundOwnEmails, privateMemberKeys,
+  refundOwnEmails, privateMemberKeys, keepsOut: (priv: Set<string>, name: string) => keepsOut(priv, name),
   // Peers (lib/peers.ts): a passed lead's company opens for the peer free; the passer's credits go within the daily earning cap.
   giftCompany, grant, knownCompanies, seenCompanies, releaseHeld,
   // Open data on paid plans: what the member's plan opens (accessOf), the trial's opens.
@@ -16327,15 +16493,18 @@ export async function nameOffByToken(token: unknown, how: "notme" | "remove", me
 /**
  * The public Remove my name page: a name and a company. Every name from public profiles on a seat
  * at that company (matched by its name or website, as Add matches companies) that is the same
- * person (sameName) and nobody has verified or claimed comes off at once, with refunds. Returns how
- * many came off. The page answers the same whatever this returns, so it can't be used to look up names.
+ * person (removalCovers: with or without a title, a degree or "Jr." on either side) and nobody has
+ * verified or claimed comes off at once, with refunds. Returns how many came off. The page answers the same whatever this returns, so it can't be used to look up names.
  */
 export async function nameOffByName(nameRaw: unknown, companyRaw: unknown): Promise<number> {
   const name = tidy(nameRaw, 80);
   const company = tidy(companyRaw, 120);
-  if (name.length < 3 || company.length < 2) return 0;
+  if (!nameLongEnough(name) || company.length < 2) return 0;
   return mutate((s, seed) => nameOffIn(s, seed, name, company, new Date().toISOString()));
 }
+
+/** Three letters, or two in a script that writes a whole name in two. */
+const nameLongEnough = (name: string) => name.length >= 3 || (name.length === 2 && !/[\p{Script=Latin}\P{L}]/u.test(name));
 
 /** The companies a typed name or website matches (as Add matches companies), with its company key and site key. */
 function companiesNamed(s: State, g: Graph, company: string): { at: Set<string>; key: string | null; site: string | null } {
@@ -16347,7 +16516,7 @@ function companiesNamed(s: State, g: Graph, company: string): { at: Set<string>;
 
 /** nameOffByName inside a write: what comes off, and how many. Member-claimed and verified names stay. */
 function nameOffIn(s: State, seed: Seed, name: string, company: string, now: string): number {
-  if (name.length < 3 || company.length < 2) return 0;
+  if (!nameLongEnough(name) || company.length < 2) return 0;
   const g = graph(seed, s);
   const { at, key, site } = companiesNamed(s, g, company);
   // A prospect (outreach only, no seat): their own firm by name or website. Their email goes, and their site is never read again.
@@ -16356,15 +16525,16 @@ function nameOffIn(s: State, seed: Seed, name: string, company: string, now: str
   for (const e of seed.engagements) {
     if (!at.has(e.companyId) || nameVerified(s, e.id)) continue;
     const onFile = seedPublicName(seed, s, e.id);
-    if (!onFile || !sameName(onFile, name)) continue;
+    if (!onFile || !removalCovers(name, onFile)) continue;
     takeNameOff(s, e.id, "public", now);
     n++;
   }
-  n += suggestedOff(s, at, name, now);
+  n += suggestedOff(s, (cid, x) => at.has(cid) && removalCovers(name, x), now).length;
   // Anyone of that name on file there, by research or by a member's hand, is on nobody's record from here on: the graph asks for the mark leaderNameOff leaves.
   for (const p of peopleOnFile(seed, s)) {
-    if (!at.has(p.companyId) || !sameName(valueOf(p, s, "name")?.value ?? "", name)) continue;
-    if (!askedOff(s, p.companyId, name)) n++;
+    const onFile = at.has(p.companyId) ? valueOf(p, s, "name")?.value : undefined;
+    if (!onFile || !removalCovers(name, onFile)) continue;
+    if (!askedOff(s, p.companyId, onFile, ownKeys(onFile))) n++;
     personAskedOff(s, p.id, now);
   }
   for (const cid of at) n += leaderNameOff(s, g, cid, name, now);
@@ -16407,7 +16577,7 @@ function forgetEmailOk(s: State, seed: Seed, name: string, company: string, emai
   for (const w of sites) if (domain === w || domain.endsWith(`.${w}`)) return true;
   // Their own address on file: from their own website (a prospect's firm, or a seat holder's own site).
   for (const [k, p] of Object.entries(seed.ownSiteProspects ?? {})) {
-    if (!p?.name || !sameName(p.name, name)) continue;
+    if (!p?.name || !removalCovers(name, p.name)) continue;
     if (!((key && p.firm && keyOfCompany(p.firm) === key) || (site && siteKey(p.site) === site))) continue;
     if (s.ownEmails?.[k]?.email?.toLowerCase() === inbox) return true;
   }
@@ -16415,7 +16585,7 @@ function forgetEmailOk(s: State, seed: Seed, name: string, company: string, emai
     if (!ids.has(p.companyId)) continue;
     const who = live(p, s, "name") ?? p.seedFields.name;
     const mail = live(p, s, "email") ?? p.seedFields.email;
-    if (who && mail && sameName(String(who), name) && String(mail).toLowerCase() === inbox) return true;
+    if (who && mail && removalCovers(name, String(who)) && String(mail).toLowerCase() === inbox) return true;
   }
   return false;
 }
@@ -16441,8 +16611,8 @@ export async function forgetAsk(nameRaw: unknown, companyRaw: unknown, emailRaw:
       f.links[forgetHash(token)] = { name, company, at: now };
       return { confirm: { to: email, token } };
     }
-    // The same name and company already waiting: one request.
-    const same = f.queue.find((x) => x.status === "pending" && sameName(x.name, name) && keyOfCompany(x.company) === keyOfCompany(company));
+    // The same name and company already waiting: one request. Two people with one degree are two ("Marcus Bell MBA", "Marcus Green MBA").
+    const same = f.queue.find((x) => x.status === "pending" && (sameName(x.name, name) || !nameKey(name)) && plainNameKey(x.name) === plainNameKey(name) && keyOfCompany(x.company) === keyOfCompany(company));
     if (!same) {
       f.queue.push({ id: `fq_${randomBytes(6).toString("base64url")}`, name, company, ...(mailOk ? { email } : {}), at: now, status: "pending" });
       if (f.queue.length > FORGET_MAX) f.queue.splice(0, f.queue.length - FORGET_MAX);
@@ -16494,14 +16664,16 @@ export async function clayNameAt(companyPub: string, name: string): Promise<{ ca
  * Remove my name for someone a member added from their own connections file or CSV (Suggested
  * additions, lib/paths/suggest.ts): the record goes with every fact on it, and whoever paid to see
  * it gets the credit back. Remove my name's mark (leaderNameOff) keeps them from being suggested again.
+ * `theirs` says whose name comes off at a company. Returns who came off, by company.
  */
-function suggestedOff(s: State, at: Set<string>, name: string, now: string): number {
-  let n = 0;
+function suggestedOff(s: State, theirs: (companyId: string, name: string) => boolean, now: string): { companyId: string; name: string }[] {
+  const off: { companyId: string; name: string }[] = [];
   const gone = new Set<string>();
   for (const p of s.contacts) {
-    if ((p as { via?: string }).via !== "suggest" || !p.companyId || !at.has(p.companyId)) continue;
+    if ((p as { via?: string }).via !== "suggest" || !p.companyId) continue;
     const v = s.values[fkey(p.id, "name")];
-    if (!v || !sameName(v.value, name)) continue;
+    if (!v || !theirs(p.companyId, v.value)) continue;
+    off.push({ companyId: p.companyId, name: v.value });
     for (const f of ["name", "title", "relationship"]) {
       const k = fkey(p.id, f);
       if (f !== "relationship") refundPaid(s, k, now, "name");
@@ -16509,53 +16681,94 @@ function suggestedOff(s: State, at: Set<string>, name: string, now: string): num
       delete s.verifications[k];
     }
     gone.add(p.id);
-    n++;
   }
   if (gone.size) s.contacts = s.contacts.filter((p) => !gone.has(p.id));
-  return n;
+  return off;
 }
 
 /**
  * Remove my name for a leader read from the company's website: their name and title come off the
- * company's record (State.leaders) and stay off on every later read (State.leadersRemoved holds a
- * one-way key, never the name), their record there goes, and whoever paid to see anything on it
+ * company's record (State.leaders) and stay off on every later read (State.leadersRemoved holds
+ * one-way keys, never the name), their record there goes, and whoever paid to see anything on it
  * gets the credit back. The mark is kept even when no one of that name is on file, so a later read
- * never keeps them. Returns 1 when someone of that name came off.
+ * never keeps them. The page may print the name with a title, a degree or "Jr." that they left out, or
+ * without one they typed: it comes off all the same (removalCovers). Returns 1 when someone of that name came off.
  */
 function leaderNameOff(s: State, g: Graph, companyId: string, name: string, now: string): number {
-  const key = leaderKey(companyId, name);
-  if (!key) return 0;
+  if (!removalKeys(name).length) return 0;
+  keepAskedOff(s, companyId, name);
+  const names = leaderNamesOff(s, companyId, (x) => removalCovers(name, x));
+  let off = names.length ? 1 : 0;
+  // Their record is made from the name as the page prints it: as they typed it, and as it stood there.
+  for (const pid of new Set([name, ...names].map((x) => leaderPersonId(companyId, x)))) if (pid !== NO_NAME_ID && (leaderRecordOff(s, pid, now) || g.contacts.get(pid)?.site)) off = 1;
+  return off;
+}
+/** Keep that whoever goes by this name asked to be taken off at this company: the plain name's one-way keys, 200 a company at most. */
+function keepAskedOff(s: State, companyId: string, name: string): void {
+  const due = removalKeys(name).map((k) => nameMark(companyId, k)).filter((k) => !s.leadersRemoved?.[companyId]?.includes(k));
+  if (!due.length) return;
   const marks = ((s.leadersRemoved ??= {})[companyId] ??= []);
-  if (!marks.includes(key)) marks.push(key);
+  marks.push(...due);
   if (marks.length > 200) marks.splice(0, marks.length - 200);
+}
+/** The name, title and page come off every leader at a company whose name `theirs` says yes to, wherever the state holds it. Returns the names that showed. */
+function leaderNamesOff(s: State, companyId: string, theirs: (name: string) => boolean): string[] {
+  const names: string[] = [];
   const rec = s.leaders?.[companyId];
-  let off = 0;
   if (rec) {
     for (const [fn, l] of Object.entries(rec.functions)) {
-      if (!l.name || !sameName(l.name, name)) continue;
+      if (!l.name || !theirs(l.name)) continue;
+      names.push(l.name);
       const { name: _n, title: _t, page: _p, ...rest } = l; // eslint-disable-line @typescript-eslint/no-unused-vars
       rec.functions[fn] = rest;
-      off = 1;
     }
-    if (rec.top && sameName(rec.top.name, name)) {
+    if (rec.top && theirs(rec.top.name)) {
+      names.push(rec.top.name);
       delete rec.top;
-      off = 1;
     }
     // What was moved aside (lib/leaders/real.ts setAside) keeps no name they asked to take off either.
-    for (const [fn, l] of Object.entries(rec.aside?.functions ?? {})) if (l.name && sameName(l.name, name)) delete rec.aside!.functions![fn];
-    if (rec.aside?.top && sameName(rec.aside.top.name, name)) delete rec.aside.top;
+    for (const [fn, l] of Object.entries(rec.aside?.functions ?? {})) if (l.name && theirs(l.name)) delete rec.aside!.functions![fn];
+    if (rec.aside?.top && theirs(rec.aside.top.name)) delete rec.aside.top;
+    if (rec.aside?.seen?.some((r) => theirs(r.n))) rec.aside.seen = rec.aside.seen.filter((r) => !theirs(r.n));
   }
-  // Nor does the list of who the company's site named before (people moves), there or moved aside.
-  const them = (r: { n: string; companyId: string }) => r.companyId === companyId && sameName(r.n, name);
-  if (s.peopleSeen?.some(them)) s.peopleSeen = s.peopleSeen.filter((r) => !them(r));
-  if (rec?.aside?.seen?.some(them)) rec.aside.seen = rec.aside.seen.filter((r) => !them(r));
-  // Their record on Merlin: what members added to it and paid for goes with it, the credit back.
-  const pid = leaderPersonId(companyId, name);
-  if (g.contacts.get(pid)?.site || Object.keys(s.unlocks).some((k) => k.startsWith(`${pid}.`)) || Object.keys(s.values).some((k) => k.startsWith(`${pid}.`))) {
-    recordOff(s, pid, now);
-    off = 1;
+  // Nor do the people the page listed before (people moves): "someone you worked with" is a name too.
+  if (s.peopleSeen?.some((r) => r.companyId === companyId && theirs(r.n))) s.peopleSeen = s.peopleSeen.filter((r) => r.companyId !== companyId || !theirs(r.n));
+  return names;
+}
+/** A website leader's record goes: what members added to it and paid for on it, the credit back. Whether there was anything. */
+function leaderRecordOff(s: State, pid: string, now: string): boolean {
+  if (!Object.keys(s.unlocks).some((k) => k.startsWith(`${pid}.`)) && !Object.keys(s.values).some((k) => k.startsWith(`${pid}.`))) return false;
+  recordOff(s, pid, now);
+  return true;
+}
+/**
+ * As the state loads: a name that is on file although its person asked to be taken off there. Until Dec 25, 2026 a removal
+ * held only for the name as it was typed, so "Marcus Bell" came back with the page's "Marcus Bell, MBA". It comes off
+ * again as Remove my name takes it off (the leaders, a seat's name from public profiles, a suggested person), credits
+ * back. An old mark typed with a degree or a title can fit somebody else too ("marcus mba" is any Marcus with an MBA): a
+ * seat, a suggested person and what members put on a record go only for a key that is theirs alone (ownKeys). A leader
+ * from the website stays unnamed for either, as before. Runs on every start and finds nothing twice. Returns how many
+ * people, each counted once a company.
+ */
+function namesOffAgain(s: State, seed: Seed, now: string): number {
+  const people = new Set<string>();
+  const off = (companyId: string, name: string) => people.add(`${companyId} ${plainNameKey(name, true) || nameKey(name)}`);
+  const surely = (companyId: string, name: string) => askedOff(s, companyId, name, ownKeys(name));
+  for (const cid of Object.keys(s.leadersRemoved ?? {}))
+    for (const name of leaderNamesOff(s, cid, (x) => askedOff(s, cid, x))) {
+      if (surely(cid, name)) leaderRecordOff(s, leaderPersonId(cid, name), now);
+      off(cid, name);
+    }
+  for (const e of seed.engagements) {
+    if (!s.leadersRemoved?.[e.companyId] || e.holderFrom !== PUBLIC_PROFILE || nameVerified(s, e.id)) continue;
+    const name = seedPublicName(seed, s, e.id);
+    if (!name || !surely(e.companyId, name)) continue;
+    // A firm's seats lose what the state kept about them on every start (purgeFirms), this too: off it stays, and it is not news.
+    if (!s.names?.removed?.[e.id]) off(e.companyId, name);
+    takeNameOff(s, e.id, "public", now);
   }
-  return off;
+  for (const x of suggestedOff(s, surely, now)) off(x.companyId, x.name);
+  return people.size;
 }
 
 /* ---------- Referral partners (app/post/Partners.tsx) ---------- */
@@ -18484,7 +18697,7 @@ export function runScan(
       const digests = await sendDigests(result.at, origin).catch((e) => (console.error("digest failed", e), 0));
       // About texts for the companies without one, from their own websites (RN_ABOUT=1), in the background.
       if (aboutEnabled() && settingOf((await loadState().catch(() => null))?.schedule, "about").every !== "off")
-        void import("./worker/dispatch").then((m) => m.startJob("about", { limit: ABOUT_DAILY_LIMIT })).catch((e) => console.error("about run failed", e));
+        void import("./worker/dispatch").then((m) => m.startJob("about", { limit: ABOUT_DAILY_LIMIT, wait: true })).catch((e) => console.error("about run failed", e));
       const failed = found.sources.filter((x) => x.error).length;
       console.log(
         `scan: ${found.all.length} roles from ${found.sources.length} sources (${failed} failed), opened ${result.opened}, still open ${result.stillOpen}, ` +
@@ -19307,10 +19520,11 @@ const isFirmNode = (node: CompanyNode, s: State) => {
 const LEADER_NAMES_COUNTRY = "United States";
 const leaderMayShow = (l: { california?: true }) => nameMayShow({ california: l.california === true });
 const namesAllowedAt = (c: Node | undefined, s: State) => !!c && geoOf(c, s).country === LEADER_NAMES_COUNTRY;
-/** A person at a company as a one-way key of their first and last name (nameKey): the record's id and Remove my name's mark. Never the name. */
+/** A name's key (lib/personName.ts) at a company, one way: never the name. */
+const nameMark = (companyId: string, k: string) => (k ? createHmac("sha256", ID_KEY).update(`leader:${companyId}:${k}`).digest("base64url").slice(0, 20) : "");
+/** A person at a company as a one-way key of their first and last name (nameKey), as the page prints it: the record's id. */
 function leaderKey(companyId: string, name: string): string {
-  const k = nameKey(name);
-  return k ? createHmac("sha256", ID_KEY).update(`leader:${companyId}:${k}`).digest("base64url").slice(0, 20) : "";
+  return nameMark(companyId, nameKey(name));
 }
 /**
  * Before the stored clean-up (setAside): someone it would move whom a member has is held where they are. Has: their record
@@ -19348,23 +19562,123 @@ function holdMembersLeaders(s: State, seed: Seed, nameOf: (companyId: string) =>
 }
 /** The record id of a leader from the website: built from the company and the person's key, so it holds no name. */
 const leaderPersonId = (companyId: string, name: string) => `p_site_${leaderKey(companyId, name)}`;
-/** They asked to be removed at this company (Remove my name, State.leadersRemoved). */
-const leaderOff = (s: State, companyId: string, name: string) => {
-  const k = leaderKey(companyId, name);
-  return !k || (s.leadersRemoved?.[companyId] ?? []).includes(k);
-};
-/** The same mark for anyone on file there, by hand or by research: a name of one word gives no key, and no mark is theirs. */
-const askedOff = (s: State, companyId: string, name: string | undefined): boolean => {
+/** The id a name without a first and last name in a to z would make: nobody's. */
+const NO_NAME_ID = "p_site_";
+/**
+ * Did whoever goes by this name ask to be taken off at this company (Remove my name, State.leadersRemoved)? The one place
+ * that says so. A mark holds no name, so nothing can be put right in one: the name is looked up under every key it may have
+ * been kept by (lib/personName.ts nameKeys), as it is written and plain, without the title, degree or "Jr." a page adds and
+ * drops. An old mark typed with a degree fits more than one person; `keys` says how surely it has to be theirs: all of a name's
+ * keys to leave a website's leader unnamed, ownKeys before anything of a person goes for good. Marks kept at a copy of the company before it became this one (lib/companyMerge.ts) were made with the copy's id.
+ */
+function marksIds(s: State, companyId: string): string[] {
+  const ids = [companyId];
+  for (let i = 0; i < ids.length; i++) for (const m of s.companyMerges ?? []) if (m.to === ids[i] && !ids.includes(m.from)) ids.push(m.from);
+  return ids;
+}
+function askedOff(s: State, companyId: string, name: string | undefined, keys?: readonly string[]): boolean {
   const marks = s.leadersRemoved?.[companyId];
-  const k = name && marks?.length ? leaderKey(companyId, name) : "";
-  return !!k && marks!.includes(k);
-};
+  if (!name || !marks?.length) return false;
+  const ids = marksIds(s, companyId);
+  return (keys ?? nameKeys(name)).some((k) => ids.some((id) => marks.includes(nameMark(id, k))));
+}
+/** What an old mark (one kept before Dec 25, 2026) came to, beside it in State.leadersRemoved: whose it is is known, an admin was asked, and who it is not. */
+const [SETTLED, LISTED, NOT_THEM] = ["=", "?", "~"];
+/** The old mark at this company that fits a name only as it is written ("marcus mba" for "Marcus Bell MBA"), and could be somebody else's. */
+function oldMarkFor(s: State, companyId: string, name: string): string | null {
+  const marks = s.leadersRemoved?.[companyId];
+  const k = marks?.length ? nameKey(name) : "";
+  if (!k || ownKeys(name).includes(k)) return null;
+  return marksIds(s, companyId).map((id) => nameMark(id, k)).find((m) => marks!.includes(m)) ?? null;
+}
+const recordsAt = new WeakMap<Seed, Map<string, string[]>>();
+/** Every name on file at a company, on its seats and its people, those already taken off too. */
+function namesAt(s: State, seed: Seed, companyId: string): string[] {
+  let by = recordsAt.get(seed);
+  if (!by) {
+    recordsAt.set(seed, (by = new Map()));
+    const seatAt = new Map(seed.engagements.map((e) => [e.id, e.companyId]));
+    const put = (c: string | null | undefined, id: string, n: string | undefined) => void (c && by!.set(c, [...(by!.get(c) ?? []), id, n ?? ""]));
+    for (const e of seed.engagements) put(e.companyId, `${e.id}.operator`, e.fields.operator);
+    for (const p of seed.contacts ?? []) put(p.companyId ?? seatAt.get(p.engagementId ?? ""), `${p.id}.name`, p.fields.name);
+  }
+  const out: string[] = [];
+  const here = by.get(companyId) ?? [];
+  const seats = new Set<string>();
+  for (let i = 0; i < here.length; i += 2) {
+    out.push(here[i + 1], s.values[here[i]]?.value ?? "");
+    if (here[i].endsWith(".operator")) seats.add(here[i].slice(0, -9));
+  }
+  for (const e of s.engagements) if (e.companyId === companyId) seats.add(e.id), out.push(s.values[`${e.id}.operator`]?.value ?? "");
+  for (const p of s.contacts) if (p.companyId === companyId || (!p.companyId && p.engagementId && seats.has(p.engagementId))) out.push(s.values[`${p.id}.name`]?.value ?? "");
+  return out.filter(Boolean);
+}
+/** The people on file at a company an old mark fits, one name each: never one an admin said it isn't. */
+function peopleOfMark(s: State, seed: Seed, companyId: string, mark: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const n of namesAt(s, seed, companyId))
+    if (oldMarkFor(s, companyId, n) === mark && !s.leadersRemoved![companyId].includes(NOT_THEM + nameMark(companyId, plainPerson(n)))) out.set(plainPerson(n), out.get(plainPerson(n)) ?? n);
+  return out;
+}
+/**
+ * Whether an old mark that fits a name only as it is written is this person's. It holds a first word and a last one, so
+ * "Marcus Bell MBA" and "Marcus Green MBA" fit the same. Theirs when nobody else on file there fits it, or when those two
+ * words are the whole name ("Marcus Ma"). Otherwise an admin says (settleOldMarks), and nobody goes on a guess.
+ */
+function oldMarkIsTheirs(s: State, seed: Seed, companyId: string, name: string): boolean {
+  const mark = oldMarkFor(s, companyId, name);
+  const marks = s.leadersRemoved?.[companyId] ?? [];
+  if (!mark || marks.includes(SETTLED + mark) || marks.includes(NOT_THEM + nameMark(companyId, plainPerson(name)))) return false;
+  return isAllOfKey(name) || (!marks.includes(LISTED + mark) && peopleOfMark(s, seed, companyId, mark).size === 1);
+}
+/**
+ * Old marks looked at once each, at every start and when somebody new comes on file: one that is one person's alone is kept
+ * under their plain name too, so it holds whatever is written around it later. One that fits two or more is an admin's to
+ * settle, each name a request of its own in Pilot metrics. Returns how many people were settled, and how many wait.
+ */
+function settleOldMarks(s: State, seed: Seed, now: string, only?: ReadonlySet<string>): { theirs: number; open: number } {
+  const n = { theirs: 0, open: 0 };
+  for (const cid of only ?? Object.keys(s.leadersRemoved ?? {})) {
+    if (!s.leadersRemoved?.[cid]?.length) continue;
+    const found = new Set<string>();
+    for (const name of namesAt(s, seed, cid)) {
+      const mark = oldMarkFor(s, cid, name);
+      if (mark && !s.leadersRemoved[cid].includes(SETTLED + mark)) found.add(mark);
+    }
+    for (const mark of found) {
+      const people = [...peopleOfMark(s, seed, cid, mark).values()];
+      const theirs = people.filter((x) => oldMarkIsTheirs(s, seed, cid, x));
+      for (const x of theirs) {
+        if (!askedOff(s, cid, x, ownKeys(x))) n.theirs++;
+        keepAskedOff(s, cid, x);
+      }
+      const marks = s.leadersRemoved[cid];
+      if (people.length === 1 && theirs.length) {
+        marks.push(SETTLED + mark);
+        continue;
+      }
+      if (people.length > 1 && !marks.includes(LISTED + mark)) marks.push(LISTED + mark);
+      const company = live({ id: cid, seedFields: seed.companies.find((c) => c.id === cid)?.fields ?? {} }, s, "name") ?? s.companies.find((c) => c.id === cid)?.name;
+      for (const x of people) {
+        if (askedOff(s, cid, x, ownKeys(x)) || !company) continue;
+        n.open++;
+        const f = (s.forgets ??= emptyForgets());
+        // The public page's own requests are never pushed out of a full list by these.
+        if (f.queue.some((r) => r.old === cid && r.status === "pending" && plainPerson(r.name) === plainPerson(x)) || f.queue.length >= FORGET_MAX / 2) continue;
+        f.queue.push({ id: `fq_${randomBytes(6).toString("base64url")}`, name: x, company, at: now, status: "pending", old: cid });
+      }
+    }
+  }
+  return n;
+}
+/** Never shown at this company: they asked to be removed, or it is no first and last name at all. */
+const leaderOff = (s: State, companyId: string, name: string) => !nameKey(name) || askedOff(s, companyId, name);
 /** A name Merlin never puts forward at this company: they asked for it to go, or the research places them in California (californians). */
 const nameKeptOff = (seed: Seed, s: State, companyId: string, name: string) => leaderOff(s, companyId, name) || isCalifornian(californians(seed), companyId, name);
 /**
  * Members whose profile keeps them out of view (Profile.fractionals false, or Referral partners
- * off, which Fractionals reads as hidden too), as name keys: a leader of that name read from a
- * website isn't shown, so a fractional who is a member keeps their own choice.
+ * off, which Fractionals reads as hidden too), as name keys (removalKeys): a leader of that name read
+ * from a website isn't shown (keepsOut), so a fractional who is a member keeps their own choice.
  */
 function privateMemberKeys(seed: Seed, s: State): Set<string> {
   const out = new Set<string>();
@@ -19372,12 +19686,13 @@ function privateMemberKeys(seed: Seed, s: State): Set<string> {
     const p = s.profiles[m.id];
     // A closed account keeps out of view like a member who said no (State.closures).
     if (s.closures?.[m.id] || (p && (p.fractionals === false || p.partnersOff))) {
-      const k = nameKey(m.name);
-      if (k) out.add(k);
+      for (const k of removalKeys(m.name)) out.add(k);
     }
   }
   return out;
 }
+/** Whether a name is one of those members': with or without a title, a degree or "Jr." on either side. */
+const keepsOut = (priv: Set<string>, name: string) => priv.size > 0 && nameKeys(name).some((k) => priv.has(k));
 /** The named leaders of a record: the top leader first, then each function's in the order functions are listed. */
 function namedLeaders(rec: Pick<LeadersRecord, "functions" | "top">): (LeaderFn & { name: string; title: string })[] {
   const out: (LeaderFn & { name: string; title: string })[] = [];
@@ -19397,7 +19712,7 @@ function namedLeaders(rec: Pick<LeadersRecord, "functions" | "top">): (LeaderFn 
 function keepNamesWhereAllowed(s: State, seed: Seed, node: Node | undefined, companyId: string, rec: Pick<LeadersRecord, "functions" | "top">, priv?: Set<string>): number {
   const allowed = namesAllowedAt(node, s);
   const hidden = priv ?? privateMemberKeys(seed, s);
-  const ok = (name: string, l: { california?: true }) => allowed && leaderMayShow(l) && !nameKeptOff(seed, s, companyId, name) && !hidden.has(nameKey(name));
+  const ok = (name: string, l: { california?: true }) => allowed && leaderMayShow(l) && !nameKeptOff(seed, s, companyId, name) && !keepsOut(hidden, name);
   for (const [fn, l] of Object.entries(rec.functions)) {
     if (!l.name || ok(l.name, l)) continue;
     const { name: _n, title: _t, page: _p, ...rest } = l; // eslint-disable-line @typescript-eslint/no-unused-vars
@@ -19450,7 +19765,7 @@ function ownSitePeople(seed: Seed, s: State, g: Graph) {
       const v = valueOf(e, s, "operator");
       if (!e || !v?.pub || v.status !== "live") continue;
       priv ??= privateMemberKeys(seed, s);
-      if (priv.has(nameKey(v.value))) continue;
+      if (keepsOut(priv, v.value)) continue;
       const id = ownPersonId(seatId);
       if (g.contacts.has(id)) continue;
       peers.push(id);
@@ -19483,7 +19798,7 @@ function starterSeatPeople(seed: Seed, s: State, g: Graph) {
     const ev = s.values[fkey(starterPersonId(seatId), "email")];
     if (!e || !v?.pub || v.status !== "live" || !ev) continue;
     priv ??= privateMemberKeys(seed, s);
-    if (priv.has(nameKey(v.value))) continue;
+    if (keepsOut(priv, v.value)) continue;
     const id = starterPersonId(seatId);
     if (g.contacts.has(id)) continue;
     g.contacts.set(id, {
@@ -19510,7 +19825,7 @@ function starterChecks(seed: Seed, s: State, g: Graph) {
     const p = g.contacts.get(id);
     if (!p || s.values[fkey(id, "email")]?.by !== STARTER_BY) continue;
     const name = valueOf(p, s, "name")?.value ?? "";
-    if (!name || priv.has(nameKey(name))) continue;
+    if (!name || keepsOut(priv, name)) continue;
     const geo = geoOf(g.companies.get(p.companyId), s);
     const ca = p.seedFields.california;
     const never = neverWhy({
@@ -19526,7 +19841,7 @@ function starterChecks(seed: Seed, s: State, g: Graph) {
 /** A person Merlin's starter set added (State.contacts by STARTER_BY) may be on the record now: the rules asked again on read. */
 function starterPersonShows(s: State, g: Graph, companyId: string, id: string, priv: Set<string>): boolean {
   const name = s.values[fkey(id, "name")];
-  if (!name || name.status !== "live" || priv.has(nameKey(name.value))) return false;
+  if (!name || name.status !== "live" || keepsOut(priv, name.value)) return false;
   const geo = geoOf(g.companies.get(companyId), s);
   return !neverWhy({ companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: leaderOff(s, companyId, name.value) });
 }
@@ -19549,7 +19864,7 @@ function ownEmailHeld(s: State, me: Member | null, node: Node | undefined, entit
 function ownProspectOff(s: State, seed: Seed, name: string, companyKey: string | null, site: string | null, now: string): number {
   let n = 0;
   for (const [k, p] of Object.entries(seed.ownSiteProspects ?? {})) {
-    if (!p?.name || !sameName(p.name, name)) continue;
+    if (!p?.name || !removalCovers(name, p.name)) continue;
     const firmMatch = !!companyKey && !!p.firm && keyOfCompany(p.firm) === companyKey;
     const siteMatch = !!site && siteKey(p.site) === site;
     if (!firmMatch && !siteMatch) continue;
@@ -19611,7 +19926,7 @@ function* leaderPeople(seed: Seed, s: State, g: Graph): Generator<void, void, vo
   let byCompany: Map<string, PersonNode[]> | null = null;
   const added: PersonNode[] = [];
   for (const [cid, rec] of Object.entries(s.leaders ?? {})) {
-    if ((++step & 127) === 0 && due()) yield;
+    if ((++step & 127) === 0 && due()) yield, due.on();
     if (!rec.top && !Object.values(rec.functions).some((l) => l.name)) continue;
     const c = g.companies.get(cid);
     if (!c || !namesAllowedAt(c, s)) continue;
@@ -19626,7 +19941,7 @@ function* leaderPeople(seed: Seed, s: State, g: Graph): Generator<void, void, vo
     }
     const here = byCompany.get(cid) ?? [];
     for (const l of namedLeaders(rec)) {
-      if (!leaderMayShow(l) || nameKeptOff(seed, s, cid, l.name) || priv.has(nameKey(l.name))) continue;
+      if (!leaderMayShow(l) || nameKeptOff(seed, s, cid, l.name) || keepsOut(priv, l.name)) continue;
       if (here.some((p) => !p.site && sameName(valueOf(p, s, "name")?.value ?? "", l.name))) continue;
       const id = leaderPersonId(cid, l.name);
       if (g.contacts.has(id)) continue;
@@ -19646,7 +19961,7 @@ function* leaderPeople(seed: Seed, s: State, g: Graph): Generator<void, void, vo
   }
   // A likely email: at least LIKELY_MIN emails members added at the company's own domain, all one pattern.
   for (const node of added) {
-    if ((++step & 127) === 0 && due()) yield;
+    if ((++step & 127) === 0 && due()) yield, due.on();
     if (byField(s, "values", node.id, "email")) continue;
     const domain = siteKey(live(g.companies.get(node.companyId), s, "website"));
     if (!domain || domain.includes("/")) continue;
@@ -19688,7 +20003,7 @@ function nameSeatsFromPages(seed: Seed, s: State, g: Graph): boolean {
   let named = false;
   for (const [cid, ls] of wanted)
     for (const l of ls) {
-      if (nameKeptOff(seed, s, cid, l.name!) || priv.has(nameKey(l.name!))) continue;
+      if (nameKeptOff(seed, s, cid, l.name!) || keepsOut(priv, l.name!)) continue;
       const here = seats.get(cid) ?? [];
       // Already the holder of a seat there, in any function: never put on a second one.
       if (here.some((e) => sameName(valueOf(e, s, "operator")?.value ?? "", l.name!))) continue;

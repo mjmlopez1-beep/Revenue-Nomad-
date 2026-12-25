@@ -305,6 +305,15 @@ export const COMPANY_PRICE_SAY = `${COMPANY_PRICE} credits`;
  * is unchanged: credits are give to get (lib/table.ts accessOf).
  */
 export const TRIAL_OPENS_DAILY = 40;
+/**
+ * Companies with nothing on file a member opens for 0 credits in a UTC day, on any plan (owner order, Dec 25, 2026): as many as the
+ * trial opens. With no limit one account could take the name and website of every such company there is.
+ */
+export const EMPTY_OPENS_DAILY = TRIAL_OPENS_DAILY;
+/** Said when they are used, and when one request asks for more than are left. Refused whole: nothing opens. */
+export const EMPTY_OPENS_USED = `You opened ${EMPTY_OPENS_DAILY} today. More open tomorrow.`;
+export const emptyOpensOver = (left: number) =>
+  left > 0 ? `You can open ${left} more ${left === 1 ? "company" : "companies"} with nothing on file today (${EMPTY_OPENS_DAILY} a day). More open tomorrow.` : EMPTY_OPENS_USED;
 /** The facts that still cost credits (CONTACT_PRICE each) on Pro and Close (and in the trial): a person's email and phone. */
 export const PAID_DETAILS = ["email", "phone"] as const;
 /** The one line, everywhere the plans are described (landing, billing, Credits, onboarding, the connector). */

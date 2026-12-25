@@ -7,7 +7,7 @@
  *
  *   - Free's company of the day, or Today's first move (free on Free): the same button, "Unlock free" with what is left.
  *   - The trial, which names its companies already: "See who decides", with "39 left today" under it.
- *   - Nothing on file there (CompanyRec.empty): "Open it free" on every plan, outside the day's opens and limits.
+ *   - Nothing on file there (CompanyRec.empty): "Open it free" on every plan, outside the day's opens and unlocks, up to EMPTY_OPENS_DAILY a day.
  *   - Short of the price: the label stays, and the tap opens the ways to get credits (ZeroCredits), never a silent no.
  *   - Today's unlock limit reached: the label stays, and the tap says the limit at that moment.
  *

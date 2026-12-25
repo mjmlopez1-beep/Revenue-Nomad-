@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { clientIp, limited } from "@/lib/rateLimit";
-import { memberForToken } from "@/lib/table";
+import { lookingNow } from "@/lib/look";
+import { AS_MEMBER_SAY, memberForToken } from "@/lib/table";
 import { ProposalProblem, countersignDue, liveCount, countersignProposal, createProposal, deleteProposal, duplicateProposal, getProposal, linkProposal, listProposals, sendProposal, updateProposal, voidProposal } from "@/lib/proposals/store";
 import { deleteMySignature, getMySignature, myTitle, setMySignature } from "@/lib/proposals/memberSig";
 import { agreeToAi, draftWithClaude } from "@/lib/proposals/draft";
@@ -135,6 +136,8 @@ export const POST = guarded(async (req: NextRequest) => {
   const who = { ip: clientIp(req), ua: (req.headers.get("user-agent") ?? "").slice(0, 300) };
   if (b.op !== "draft" && b.op !== "quick" && text.length > MAX_BODY) return err(TOO_MUCH(typeof b.op === "string" ? b.op : ""), 413);
   if (!SOON_OPEN.has(String(b.op)) && soonFor("proposals", me.email)) return err(soonRefusal("proposals"), SOON_STATUS);
+  // Seeing Merlin as a member, an admin changes none of their own deals (lib/look.ts).
+  if (lookingNow() && (b.op === "send" || b.op === "countersign")) return err(AS_MEMBER_SAY, 403);
   switch (b.op) {
     case "create":
       return answer(() =>

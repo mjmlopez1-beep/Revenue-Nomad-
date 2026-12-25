@@ -3,7 +3,7 @@
  * a name, a website, a LinkedIn page and a logo. Nearly all of them came from an investor's portfolio page. Being listed
  * there is no fact here: that page says no more than the name.
  *
- * Such a company opens for 0 credits, for everyone, and takes none of a day's opens (lib/table.ts "unlock"). The lists say
+ * Such a company opens for 0 credits, for everyone, and takes none of the trial's opens or the day's unlocks, up to EMPTY_OPENS_DAILY a UTC day (lib/table.ts "unlock"). The lists say
  * so (CompanyRec.empty), and put it last on Free. What members paid for one before is given back (lib/notCompanies.ts).
  * Its first fact gives it a price again, for whoever has not opened it by then.
  */

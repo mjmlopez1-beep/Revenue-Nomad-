@@ -20,6 +20,7 @@ import { Failed, Loading, reloadPage } from "../states";
 import { setCompanyIntent } from "../ui3/companyIntent";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import dynamic from "next/dynamic";
+import onDemand from "../onDemand";
 import { LINE, MOVE_STAGES, STAGE_WORDS, isMoveStage, type MoveStage, type PipelineRec, type PipelineView } from "@/lib/pipeline";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { CompanyLogo, IconChevron, IconPlus, IconX, LockedName, useToast } from "../../ui/shared";
@@ -69,9 +70,9 @@ import { AddDeal, AddFromList } from "./AddDeal";
 import "../workbench/workbench.css";
 import "./board.css";
 
-const WonSheet = dynamic(() => import("../WonSheet").then((m) => m.WonSheet), { ssr: false });
+const WonSheet = onDemand((loading) => dynamic(() => import("../WonSheet").then((m) => m.WonSheet), { ssr: false, loading }));
 // The first note, drafted in place over the board (features audit F29), as the deal drawer's Write your note.
-const CompanyNoteSheet = dynamic(() => import("../ui3/CompanyPeople").then((m) => m.CompanyNoteSheet), { ssr: false });
+const CompanyNoteSheet = onDemand((loading) => dynamic(() => import("../ui3/CompanyPeople").then((m) => m.CompanyNoteSheet), { ssr: false, loading }));
 
 type Panel = { kind: "deal"; id: string } | { kind: "example"; i: number } | { kind: "add" } | { kind: "pick" } | null;
 const EX_KEY = "pipeline-examples";

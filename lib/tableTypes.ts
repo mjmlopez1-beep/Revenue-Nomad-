@@ -278,7 +278,7 @@ export interface CompanyRec {
   hidden?: boolean;
   /**
    * Nothing is on file here but the company's name, website, LinkedIn page and logo (lib/emptyRow.ts), and the viewer has
-   * not opened it: it opens for 0 credits, on every plan, and takes none of a day's opens. The page says "Nothing is on
+   * not opened it: it opens for 0 credits, on every plan, outside the trial's opens and the day's unlocks, up to EMPTY_OPENS_DAILY a UTC day. The page says "Nothing is on
    * file here yet." and "Open it free". Left out everywhere else.
    */
   empty?: true;
@@ -1347,7 +1347,7 @@ export interface AdminStats {
     removed: number;
     claims: { memberId: string; member: string; engagementId: string; company: string; seat: string | null; onFile: string; /** The name on file is theirs too, and nothing showed they are that person. */ same?: true; at: string }[];
     /** Remove my name requests from the public page that no email could confirm, oldest first: an admin takes the name off or leaves it. */
-    forget?: { id: string; name: string; company: string; email: string | null; at: string }[];
+    forget?: { id: string; name: string; company: string; email: string | null; at: string; /** An older request that fits this name and somebody else's there. */ old?: true }[];
   };
   /** Members who hit zero credits while trying to unlock, and how many times. */
   /**

@@ -58,9 +58,12 @@ const SHARES: readonly Co[] = [
 const SHORT = ["Harbour signage software", "Association Software", "Payroll for seasonal crews", "Robots that pick soft fruit", "Compliance Suite", "Marketing Platform", "Cloud cost management for ports", "Workforce Tools"];
 const names = (cos: readonly Co[]) => cos.map(([n]) => n);
 const EIGHT = WORDS.slice(0, 8);
+const ODD: readonly Co[] = [["Seed 2000", "seedtwothousand.com"], ["Growth 1999", "growthnineteen.com"], ["NSE: North Sea Energy", "northseaenergy.com"], ["Bright Thumbnail", "brightthumb.com"], ...EXITS.slice(0, 3)];
 /** `want`: exactly these companies, in any order. None: the page is left unread. */
 export const HARD_PAGES: readonly { what: string; html: string; want: readonly string[] }[] = [
   { what: "everyday words in real names", html: page(WORDS, named), want: names(WORDS) },
+  { what: "real names shaped like a round, a ticker and a picture's label", html: page(ODD, named), want: names(ODD) },
+  { what: "the same, and no website or logo backs them", html: page(ODD, ([n], i) => `<div class="card"><a href="/companies/cv-${600 + i}"><img src="/l/x.png" alt=""><h4>${n}</h4></a></div>`), want: names(ODD) },
   { what: "long names of schools, clubs and public bodies", html: page(LONG, named), want: names(LONG) },
   { what: "long names, and nothing else on the card says who it is", html: page(LONG, ([n], i) => `<div class="card"><a href="/companies/cv-${200 + i}"><img src="/l/x.png" alt=""><h4>${n}</h4></a></div>`), want: names(LONG) },
   { what: "a roll-up: three names that start the same, three that end the same", html: page(ROLL, named), want: names(ROLL) },

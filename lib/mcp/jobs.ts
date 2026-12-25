@@ -196,7 +196,7 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
   const read = T.queryFilters(a.query, fn);
   const narrow = { industry: a.industry?.length ? a.industry : read?.f.industry.length ? read.f.industry : undefined, employees: a.employees?.length ? a.employees : read?.f.employees.length ? read.f.employees : undefined, revenue: a.revenue?.length ? a.revenue : read?.f.revenue.length ? read.f.revenue : undefined };
   if (fn) {
-    const { roles } = T.openRoles(mv, { function: fn, since_days: 60, ...narrow, hq: a.hq });
+    const { roles } = await T.openRoles(mv, { function: fn, since_days: 60, ...narrow, hq: a.hq });
     for (const { i, e } of roles) {
       // A listing through an intermediary is filed under the poster, never the client: no company hiring (lib/oppKind.ts companyHiring).
       if (!companyHiring(e.kind)) continue;

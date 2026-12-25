@@ -512,7 +512,10 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
       else byContact.set(r.via.key, [t]);
     }
   }
-  for (const l of byContact.values()) l.sort((a, b) => b.score - a.score || a.target.localeCompare(b.target));
+  for (const l of byContact.values()) {
+    if ((++step & STEP_EVERY) === 0) yield;
+    l.sort((a, b) => b.score - a.score || a.target.localeCompare(b.target));
+  }
   return { byCompany: out, byContact, known };
 }
 
@@ -529,7 +532,10 @@ export interface PathRaw {
   contact: Contact | null;
   directory: WPerson | null;
 }
-export const PATH_RAW = new WeakMap<PathView, PathRaw>();
+const PATH_RAW = Symbol("path raw");
+type RawOf = { [PATH_RAW]?: PathRaw };
+/** A property by a symbol, so it is never sent. A weak map of every member's paths held the thread whenever it outgrew its table. */
+export const pathRaw = (view: PathView): PathRaw | undefined => (view as RawOf)[PATH_RAW];
 
 /** How well the member knows a contact, for a note to a fellow fractional: from dates and sources on file alone. */
 export const tieToPeer = (c: Contact, nowMs: number): PeerTie =>
@@ -568,6 +574,6 @@ function viewOf(r: Raw, target: string | null, me: Me, key: string): PathView {
     },
     note: noteOf(parts, { ...me.words, voice: me.voice }),
   };
-  PATH_RAW.set(view, { target: r.target, degree: r.degree, q: r.q, parts: r.parts, contact: c, directory: d?.directory ?? null });
+  (view as RawOf)[PATH_RAW] = { target: r.target, degree: r.degree, q: r.q, parts: r.parts, contact: c, directory: d?.directory ?? null };
   return view;
 }
