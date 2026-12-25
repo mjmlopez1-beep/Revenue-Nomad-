@@ -47,7 +47,8 @@ const NOTICES = [0, 30, 60];
 const EARLIES = [15, 30, 60];
 const draftOf = (t: TermInput | null): Draft => ({
   kind: t?.kind ?? "retainer",
-  start: t?.start ?? null,
+  // A deal says a month: work starts on its first day until another is picked.
+  start: t?.start ? (t.start.length === 7 ? `${t.start}-01` : t.start) : null,
   amount: text(t?.amount),
   every: t?.every ?? 1,
   hours: t?.hours == null ? "" : String(t.hours),
@@ -67,8 +68,8 @@ const draftOf = (t: TermInput | null): Draft => ({
   want: t?.want ?? null,
 });
 const said = (v: string | number | null): v is string | number => v !== null && v !== "";
-/** The answers, as the form sends them. What the kind of pay has no use for is left out. */
-function inputOf(d: Draft): TermInput {
+/** The answers, as the form sends them. What the kind of pay has no use for is left out. `started`: the first day of work was asked, and the months count from it. */
+function inputOf(d: Draft, started = false): TermInput {
   const t: TermInput = { kind: d.kind, amount: d.amount, ...(d.start ? { start: d.start } : {}) };
   if (d.kind === "project") {
     if (d.until) t.until = d.until;
@@ -90,7 +91,7 @@ function inputOf(d: Draft): TermInput {
     if (d.then === "renews" && said(d.renew)) t.renewMonths = d.renew;
   } else if (d.lock === "monthly") {
     t.until = null;
-    if (d.next) t.next = d.next;
+    if (d.next && !(started && d.start)) t.next = d.next;
   }
   if (said(d.notice)) t.notice = d.notice;
   return t;
@@ -121,6 +122,7 @@ export function TermForm({
   op,
   save,
   onSave,
+  who,
   top,
   last,
   foot,
@@ -147,6 +149,8 @@ export function TermForm({
   save: string;
   /** Passed the rules: save it and go on at once. Null: nothing was changed. */
   onSave: (op: MoneyOp | null) => void;
+  /** The client this is about, over the headline: a page of their own. */
+  who?: ReactNode;
   /** Something above the questions (the client's name, when a file's draft is being changed). */
   top?: ReactNode;
   /** One more answer under the questions, for these answers. */
@@ -154,7 +158,7 @@ export function TermForm({
   foot?: ReactNode;
 }) {
   const [d, setD] = useState<Draft>(() => draftOf(start));
-  const [was] = useState<TermInput>(() => inputOf(draftOf(start)));
+  const [was] = useState<TermInput>(() => inputOf(draftOf(start), started));
   const [bad, setBad] = useState<{ field: string; say: string } | null>(say ? { field: at ?? "", say } : null);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -169,7 +173,7 @@ export function TermForm({
     setD((x) => ({ ...x, ...p }));
     setBad(null);
   };
-  const input = useMemo(() => inputOf(d), [d]);
+  const input = useMemo(() => inputOf(d, started), [d, started]);
   const sent = edit ? changed(was, input) : input;
   const err = (...f: string[]) => (bad && f.includes(bad.field) ? bad.say : null);
 
@@ -207,11 +211,13 @@ export function TermForm({
     onSave(op(sent));
   };
 
+  const more = last?.(input);
   return (
     <Beside then={then}>
     <div className="mo-narrow" ref={box}>
       <Back to={backTo} onClick={back} />
       {over && <p className="mo-over">{over}</p>}
+      {who}
       <h1 className="mo-h1" ref={head} tabIndex={-1}>
         {title ?? ASK.pays(face.name)}
       </h1>
@@ -348,7 +354,7 @@ export function TermForm({
               )}
             </>
           )}
-          {d.lock === "monthly" && <DayBox q={ASK.next} near={today} value={d.next} onChange={(next) => set({ next })} error={err("next")} />}
+          {d.lock === "monthly" && !(started && d.start) && <DayBox q={ASK.next} near={today} value={d.next} onChange={(next) => set({ next })} error={err("next")} />}
           <div data-part="notice">
             <Choices
               q={ASK.notice}
@@ -361,7 +367,8 @@ export function TermForm({
           </div>
         </>
       )}
-      {last?.(input)}
+      {/* No question over it: room says that it belongs to the whole agreement, not to the notice. */}
+      {more && <div style={{ marginTop: 24 }}>{more}</div>}
       {pairs.length > 0 && <Card className="tight">{pairs}</Card>}
       {bad && !["amount", "until", "months", "next", "steps", ...(started ? ["start"] : []), ...(d.noticeOther ? ["notice"] : [])].includes(bad.field) && (
         <p className="mo-err" role="alert">

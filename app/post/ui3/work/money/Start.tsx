@@ -222,7 +222,7 @@ export function Terms({ id, term }: { id: string; term: string | null }) {
         if (other) void act({ op: "rename", client: id, name: who.name, ...(who.website ? { site: who.website } : {}) }, { quiet: !!op });
         if (op) void act(op);
       }}
-      top={was ? <ClientField label="Client" value={who} onChange={setWho} /> : <Who x={x} />}
+      {...(was ? { top: <ClientField label="Client" value={who} onChange={setWho} /> } : { who: <Who x={x} /> })}
       last={(t) => instead && t.kind !== "project" && <Instead words={instead} extra={extra} set={setExtra} />}
       foot={
         was && x.terms.length > 1 ? (

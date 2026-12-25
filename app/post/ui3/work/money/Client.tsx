@@ -205,6 +205,7 @@ function PauseSheet({ x, was, onClose }: { x: ClientView; was?: ClientView["paus
   const on = back && back > from ? back : plusMonths(from, 1);
   const last = known === "yes" ? plusMonths(on, -1) : null;
   const op: MoneyOp = { op: "pause", client: x.id, from, to: last, ...(was ? { was: was.from } : {}) };
+  const same = !!was && from === was.from && last === was.to;
   return (
     <Low title={ASK.pause(x.face.name)} onClose={onClose}>
       <MonthBox q="First month off" from={was && was.from < now ? was.from : now} near={page.today} value={from} onChange={setFrom} />
@@ -218,8 +219,8 @@ function PauseSheet({ x, was, onClose }: { x: ClientView; was?: ClientView["paus
         set={setKnown}
       />
       {known === "yes" && <MonthBox q="First month back" from={plusMonths(from, 1)} near={page.today} value={on} onChange={setBack} />}
-      <After op={op} label="With the pause" />
-      <Save op={op} same={!!was && from === was.from && last === was.to} onDone={onClose}>
+      <After op={same ? null : op} label="With the pause" />
+      <Save op={op} same={same} onDone={onClose}>
         Save pause
       </Save>
     </Low>
