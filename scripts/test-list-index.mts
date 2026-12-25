@@ -482,7 +482,13 @@ async function change(): Promise<void> {
   check(`and the page asking behind them has this visit's (${asks2} asks)`, asks2 > 0 && !PG.waysFromBefore(now2.targets.waysAge, Date.now() - visit), [asks2, now2.targets.waysAge]);
   TP.forgetTargets(m.id);
   const clean = (await TP.targetsPage(m.token, all, 0, 50, Date.now()))!;
-  check("which are the ones worked out from nothing", JSON.stringify(clean.targets.rows) === JSON.stringify(now2.targets.rows) && JSON.stringify(clean.targets.counts) === JSON.stringify(now2.targets.counts));
+  // What differs, field by field, when something does: this is a matter of timing, and a second run may not show it.
+  const unlike = {
+    rows: clean.targets.rows.flatMap((a, i) => { const b = now2.targets.rows[i] as unknown as Record<string, unknown> | undefined; const x = a as unknown as Record<string, unknown>; return [...new Set([...Object.keys(x), ...Object.keys(b ?? {})])].filter((f) => JSON.stringify(x[f]) !== JSON.stringify(b?.[f])).map((f) => [i, f, x[f], b?.[f]]); }).slice(0, 6),
+    counts: Object.entries(clean.targets.counts).filter(([f, v]) => JSON.stringify(v) !== JSON.stringify((now2.targets.counts as unknown as Record<string, unknown>)[f])).map(([f, v]) => [f, v, (now2.targets.counts as unknown as Record<string, unknown>)[f]]),
+    n: [clean.targets.rows.length, now2.targets.rows.length],
+  };
+  check("which are the ones worked out from nothing", JSON.stringify(clean.targets.rows) === JSON.stringify(now2.targets.rows) && JSON.stringify(clean.targets.counts) === JSON.stringify(now2.targets.counts), unlike);
   check("the page's waits outlast the server's minute between two of a member's", PG.WAYS_WAITS_MS.reduce((a, b) => a + b, 0) > 60_000 + 10_000);
   Date.now = real;
 }
