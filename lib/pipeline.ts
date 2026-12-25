@@ -965,15 +965,18 @@ export function dealMonthly(e: Pick<PipelineEntry, "stage" | "won" | "value">): 
 /**
  * Add a deal by hand (Add a deal): the company waits at Target, as one added from a list does
  * (addEntry), then moves to the stage the member picked (moveEntry, as "You marked it"), with the
- * value and the seat pitched they typed. A company with an open deal keeps it as it is (`created`
- * false): nothing is moved or changed there.
+ * value and the seat pitched they typed. A company with an open deal keeps it where it is (`created`
+ * false), with the value and the seat typed now.
  */
 export function addDeal(
   log: PipelineLog,
   o: { id: string; companyId: string; nowMs: number; stage?: MoveStage; value?: DealValue | null; pitch?: string | null },
 ): { entry: PipelineEntry; created: boolean } {
   const r = addEntry(log, { id: o.id, companyId: o.companyId, nowMs: o.nowMs, source: "record" });
-  if (!r.created) return r;
+  if (!r.created) {
+    setDeal(r.entry, { value: o.value ?? undefined, pitch: o.pitch ?? undefined }, o.nowMs);
+    return r;
+  }
   r.entry.log[r.entry.log.length - 1].text = "Target: you added the deal";
   if (o.value) r.entry.value = o.value;
   if (o.pitch) r.entry.pitch = o.pitch;
@@ -1470,9 +1473,18 @@ const lower = (v: string | null | undefined) => String(v ?? "").trim().toLowerCa
  * status, without that person's name and title. Returns the counts.
  */
 export function forgetGoogle(log: PipelineLog, o: GoogleForget): { removed: number; cleared: number } {
-  const known = (at: string | null, name: string | null | undefined) => !!name && (o.names.has(lower(name)) || o.emails.has(lower(name))) && !o.also?.has(alsoKey(at, name));
-  const fromGoogle = (at: string | null, p: { name?: string | null; google?: boolean; memberId?: string; seatId?: string }, gmailOpened = false) =>
-    (o.google && !!p.google) || gmailOpened || (!p.memberId && !p.seatId && known(at, p.name));
+  type Who = { name?: string | null; role?: string | null; google?: boolean; memberId?: string; seatId?: string };
+  /** Takes someone from Google off, in place: true when anything went. Who the member has from elsewhere too keeps the name, without Google's mark and the title that came with it. */
+  const takeOff = (at: string | null, p: Who, gmailOpened = false): boolean => {
+    const known = !!p.name && (o.names.has(lower(p.name)) || o.emails.has(lower(p.name)));
+    if (!((o.google && p.google) || gmailOpened || (!p.memberId && !p.seatId && known))) return false;
+    const stays = !!p.name && !!o.also?.has(alsoKey(at, p.name));
+    if ((stays && !p.google) || (!p.name && !p.role && !p.google)) return false;
+    if (!stays) delete p.name;
+    delete p.role;
+    delete p.google;
+    return true;
+  };
   let removed = 0;
   let cleared = 0;
   const gone = new Set<string>();
@@ -1486,11 +1498,7 @@ export function forgetGoogle(log: PipelineLog, o: GoogleForget): { removed: numb
     const before = JSON.stringify(e);
     // The deal and its intro as they were before the last tap, kept for its Undo: that goes whole, and the tap stands.
     delete e.markUndo;
-    if (fromGoogle(e.companyId, e.to, opened && (!!o.email || !!e.to.google))) {
-      delete e.to.name;
-      delete e.to.role;
-      delete e.to.google;
-    }
+    takeOff(e.companyId, e.to, opened && (!!o.email || !!e.to.google));
     for (const st of Object.keys(e.via) as Stage[]) if ((o.gmail && e.via[st] === "gmail") || (o.calendar && e.via[st] === "calendar")) delete e.via[st];
     if (o.gmail) {
       delete e.seen.out;
@@ -1508,15 +1516,10 @@ export function forgetGoogle(log: PipelineLog, o: GoogleForget): { removed: numb
     if (JSON.stringify(e) !== before) cleared++;
     return true;
   });
-  if (log.opened) log.opened = log.opened.map((x) => (fromGoogle(x.companyId, x.to) && (x.to.name || x.to.role || x.to.google) ? (cleared++, { ...x, to: {} }) : x));
+  if (log.opened) log.opened = log.opened.map((x) => ((to) => (takeOff(x.companyId, to) ? (cleared++, { ...x, to }) : x))({ ...x.to }));
   for (const i of log.intros) {
     if (i.entryId && gone.has(i.entryId)) delete i.entryId;
-    if (!i.introducer.memberId && fromGoogle(i.companyId, i.introducer) && (i.introducer.name || i.introducer.role || i.introducer.google)) {
-      delete i.introducer.name;
-      delete i.introducer.role;
-      delete i.introducer.google;
-      cleared++;
-    }
+    if (!i.introducer.memberId && takeOff(i.companyId, i.introducer)) cleared++;
   }
   return { removed, cleared };
 }

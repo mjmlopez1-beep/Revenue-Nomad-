@@ -425,27 +425,24 @@ function peopleOf(srcs: (SourceData | undefined)[]): { names: Set<string>; email
 const peopleIn = (srcs: (SourceData | undefined)[]) => srcs.flatMap((src) => (src ? [...Object.values(src.companies).flatMap((c) => c.people), ...(src.loose ?? []), ...(src.sameName ?? [])] : []));
 
 type Going = "everything" | "google" | "gmail";
-/** What stays when the reads go: nothing only they named is in it. */
-interface Kept {
-  /** The notes the member started (lib/personDrafts.ts) that go, by key. */
-  notes: string[];
-  /** Who stays on a deal or an intro ask, though the reads name them too (lib/pipeline.ts alsoKey). */
-  people: Set<string>;
-}
-/** A name as two sources of it are compared. */
-const spell = (name: string | null | undefined) => asDraftName(shownName(name ?? ""));
+/** A name as two sources of it are compared: loosely in a to z, and as written in any other script. Empty for no name at all. */
+const spell = (name: string | null | undefined) => {
+  const n = shownName(name ?? "").normalize("NFC").replace(/\s+/g, " ").trim().toLowerCase();
+  return /(?![a-z])\p{L}/u.test(n.normalize("NFKD").replace(/\p{M}/gu, "")) ? n : asDraftName(n);
+};
 /** The same for a whole list, in small steps. */
 async function spelled(names: (string | null | undefined)[]): Promise<Set<string>> {
   const out = new Set<string>();
   for (let i = 0; i < names.length; i++) {
     if (i % 500 === 499) await giveWay();
-    out.add(spell(names[i]));
+    const n = spell(names[i]);
+    if (n) out.add(n);
   }
   return out;
 }
 
 /**
- * Of these (a company's public id and a name, as personDraftKey spells them), the ones the member has from somewhere other than
+ * Of these (a company's public id and a name, as spell has it), the ones the member has from somewhere other than
  * the reads that go: someone left in their network or in their own files, and at that company, someone on its record as they
  * see it or on a proposal or contract of theirs.
  */
@@ -472,20 +469,22 @@ async function alsoKnown(seed: Seed, s: State, memberId: string, what: Going, ke
   return new Set(keys.filter((k) => have.has(k) || have.has(draftName(k))));
 }
 
-/** What of the member's own work goes and stays with these reads. Worked out before the save that deletes them (forgetIn). */
-async function keptFrom(seed: Seed, s: State, memberId: string, what: Going): Promise<Kept> {
+/**
+ * Who stays on a deal or an intro ask (lib/pipeline.ts alsoKey) though these reads name them too. Worked out before the save
+ * that deletes them (forgetIn).
+ */
+async function keptFrom(seed: Seed, s: State, memberId: string, what: Going): Promise<Set<string>> {
   const n = netOf(s, memberId);
-  const drafts = Object.keys(s.personDrafts?.[memberId] ?? {});
   const log = s.pipeline?.[memberId];
   const on = [...(log?.entries ?? []).map((e) => ({ at: e.companyId as string | null, p: e.to })), ...(log?.opened ?? []).map((x) => ({ at: x.companyId as string | null, p: x.to })), ...(log?.intros ?? []).map((i) => ({ at: i.companyId, p: i.introducer }))]
-    .filter((x) => x.p.name && !x.p.google)
-    .map((x) => ({ key: `${x.at ? T.pubId(x.at) : ""}|${spell(x.p.name)}`, also: P.alsoKey(x.at, x.p.name!) }));
-  if (!n || (!drafts.length && !on.length)) return { notes: [], people: new Set() };
+    .filter((x) => x.p.name)
+    .map((x) => ({ marked: !!x.p.google, key: `${x.at ? T.pubId(x.at) : ""}|${spell(x.p.name)}`, also: P.alsoKey(x.at, x.p.name!) }));
+  if (!n || !on.length) return new Set();
   const goes = await spelled(peopleIn(what === "gmail" ? [n.gm] : [n.cal, n.con, n.gm]).map((p) => p.name));
-  const notes = drafts.filter((k) => goes.has(draftName(k)));
-  const people = on.filter((x) => goes.has(draftName(x.key)));
-  const known = await alsoKnown(seed, s, memberId, what, [...notes, ...people.map((x) => x.key)]);
-  return { notes: notes.filter((k) => !known.has(k)), people: new Set(people.filter((x) => known.has(x.key)).map((x) => x.also)) };
+  // Someone marked as from Google goes with the mark, whether or not the reads still have them.
+  const people = on.filter((x) => x.marked || goes.has(draftName(x.key)));
+  const known = await alsoKnown(seed, s, memberId, what, people.map((x) => x.key));
+  return new Set(people.filter((x) => known.has(x.key)).map((x) => x.also));
 }
 
 /**
@@ -500,7 +499,8 @@ async function keptFrom(seed: Seed, s: State, memberId: string, what: Going): Pr
  * "Detected from"). Smart ways in (lib/paths), "You know this person", Your way in, moves and Crystal Ball's
  * "You know someone" are worked out from the network when asked for and never kept, so they go
  * with it, and so does a plan for a way in whose route went through someone from Google (State.routes), a line of the bell about
- * someone only Google knew (lib/notify/knownForget.ts) and the notes the member started to them (keptFrom).
+ * someone only Google knew (lib/notify/knownForget.ts) and a contact from Google set aside (State.paths away). A note the member
+ * wrote is their own and stays (State.personDrafts).
  * The LinkedIn import (State.paths) is the member's own upload, with its own Delete.
  */
 /** What the member said about a contact goes with the contact (lib/paths/same.ts): only answers about people still in their network stay. */
@@ -510,12 +510,24 @@ function pruneSame(n: MemberNetwork): void {
   n.same = n.same.map((x) => ({ ...x, keys: x.keys.filter((k) => left.has(k.slice(2))) })).filter((x) => x.keys.length);
   if (!n.same.length) delete n.same;
 }
-function forgetIn(s: State, memberId: string, what: Going, kept: Kept) {
+/** The contacts from Google the member set aside (lib/paths, by address) go once nobody left in their network is them. */
+function pruneAway(s: State, memberId: string): void {
+  const all = (s as State & { paths?: Record<string, MemberPaths> }).paths;
+  const p = all?.[memberId];
+  if (!p?.away) return;
+  const n = netOf(s, memberId);
+  const left = n ? poolOf({ ...n }) : null;
+  const rest = p.away.filter((k) => !k.startsWith("g:") || !!left?.has(k.slice(2)));
+  if (rest.length === p.away.length) return;
+  if (rest.length) p.away = rest;
+  else delete p.away;
+  if (!Object.keys(p).length) delete all![memberId];
+}
+function forgetIn(s: State, memberId: string, what: Going, also: Set<string>) {
   const n = netOf(s, memberId);
   const gmailOnly = what === "gmail";
-  for (const k of kept.notes) delete s.personDrafts?.[memberId]?.[k];
   const log = s.pipeline?.[memberId];
-  if (log) P.forgetGoogle(log, { gmail: true, calendar: !gmailOnly, google: !gmailOnly, ...peopleOf(gmailOnly ? [n?.gm] : [n?.cal, n?.con, n?.gm]), also: kept.people });
+  if (log) P.forgetGoogle(log, { gmail: true, calendar: !gmailOnly, google: !gmailOnly, ...peopleOf(gmailOnly ? [n?.gm] : [n?.cal, n?.con, n?.gm]), also });
   // Your way in (lib/paths/plan.ts): a plan whose route went through someone from Google goes with it.
   if (!gmailOnly) forgetRouteSource(s.routes, memberId, "google");
   access.delete(`${memberId}:gmail`);
@@ -525,6 +537,7 @@ function forgetIn(s: State, memberId: string, what: Going, kept: Kept) {
       delete n.gm;
       pruneSame(n);
     }
+    pruneAway(s, memberId);
     forgetKnown(s, memberId);
     return;
   }
@@ -535,6 +548,7 @@ function forgetIn(s: State, memberId: string, what: Going, kept: Kept) {
   forgetGrant(s, memberId);
   if (what === "google" && (n?.claude || n?.waiting)) netsOf(s)[memberId] = { ...(n.claude ? { claude: n.claude } : {}), ...(n.waiting ? { waiting: n.waiting } : {}), ...(n.asked ? { asked: n.asked } : {}) };
   else delete netsOf(s)[memberId];
+  pruneAway(s, memberId);
   // Last, once the network is gone: the bell's lines about someone only Google knew.
   forgetKnown(s, memberId);
 }
@@ -559,7 +573,7 @@ export async function expireRevoked(nowMs = Date.now(), only?: string): Promise<
   if (!todo.length) return 0;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const goingOf = (n: MemberNetwork | undefined) => (n?.google?.status === "reconnect" && goneExpired(n.google.goneAt, nowMs) ? "google" : n?.gmail?.status === "reconnect" && goneExpired(n.gmail.goneAt, nowMs) ? "gmail" : null);
-  const kept = new Map<string, Kept>();
+  const kept = new Map<string, Set<string>>();
   for (const id of todo) {
     const what = goingOf(netOf(s, id));
     if (what) kept.set(id, await keptFrom(seed, s, id, what));
@@ -573,7 +587,7 @@ export async function expireRevoked(nowMs = Date.now(), only?: string): Promise<
       for (const l of [n.google, n.gmail]) if (l?.status === "reconnect" && !l.goneAt) l.goneAt = new Date(nowMs).toISOString();
       const what = goingOf(n);
       if (!what) continue;
-      forgetIn(d, id, what, kept.get(id) ?? { notes: [], people: new Set() });
+      forgetIn(d, id, what, kept.get(id) ?? new Set());
       k++;
     }
     return k;

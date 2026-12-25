@@ -746,7 +746,7 @@ async function main() {
     ((s.alertWatch ??= Inbox.emptyWatch()).members.mem_ana ??= { keys: [] }).daily = [{ ...knew("c_corv", "Priya Raman", "Corvid Health"), name: "Someone you know changed jobs", email: true, yes: true }];
     ((s as { paths?: Record<string, unknown> }).paths ??= {}).mem_ana = { csv: { at: iso(-DAY), rows: [{ n: "Lin Okafor", c: "Elsewhere Co" }], skipped: 0 } };
   });
-  for (const [c, name] of [["c_corv", "Priya Raman"], ["c_tall", "Pella Quist"]]) await act(ANA, { type: "personDraft", op: "save", key: personDraftKey(pub(c), name)!, subject: "Hello", body: `For ${name}: a note I started.` });
+  for (const [c, name] of [["c_corv", "Priya Raman"], ["c_tall", "Pella Quist"]]) await act(ANA, { type: "personDraft", op: "save", key: personDraftKey(pub(c), name)!, subject: "Hello", body: "A note I started." });
   const drafts = async () => Object.keys((await T.personDraftsFor(ANA))!.drafts);
   const bell = (m: string) => (JSON.parse(stateFile()).inbox?.[m] ?? []).filter((x: { kind: string }) => x.kind === "known").map((x: { line: string }) => x.line) as string[];
   check("set-up: the bell names Dana and Lin, and she has a note to Priya and one to Pella", bell("mem_ana").length === 2 && (await drafts()).length === 2, [bell("mem_ana"), await drafts()]);
@@ -759,8 +759,8 @@ async function main() {
   const s1 = stateFile();
   check("no name, email or title from Google is left anywhere in the state", !has(s1, GOOGLE_PEOPLE).length, has(s1, GOOGLE_PEOPLE));
   check("her network is gone, Bo's stays", !JSON.parse(s1).network?.mem_ana && !!JSON.parse(s1).network?.mem_bo);
-  check("the bell's line about Dana, the one waiting for the morning and the note to Priya are gone", !bell("mem_ana").some((l) => /Dana/.test(l)) && !JSON.parse(s1).alertWatch.members.mem_ana?.daily?.length && !(await drafts()).some((k) => /priya/.test(k)), [bell("mem_ana"), await drafts()]);
-  check("  the line about Lin, whom her contacts file has, and the note to Pella, on Tallgrass's record, stay", bell("mem_ana").length === 1 && /^Lin Okafor, someone you know, is a new Sales leader at Dune Analytics$/.test(bell("mem_ana")[0]) && (await drafts()).length === 1, [bell("mem_ana"), await drafts()]);
+  check("the bell's line about Dana, and the one waiting for the morning are gone", !bell("mem_ana").some((l) => /Dana/.test(l)) && !JSON.parse(s1).alertWatch.members.mem_ana?.daily?.length, bell("mem_ana"));
+  check("  the line about Lin, whom her contacts file has, and both notes, which she wrote herself, stay", bell("mem_ana").length === 1 && /^Lin Okafor, someone you know, is a new Sales leader at Dune Analytics$/.test(bell("mem_ana")[0]) && (await drafts()).length === 2, [bell("mem_ana"), await drafts()]);
   await Paths.deleteContacts(ANA);
   check("  her contacts file deleted: the line about Lin goes with it", bell("mem_ana").length === 0, bell("mem_ana"));
   const av1 = await view(ANA);
