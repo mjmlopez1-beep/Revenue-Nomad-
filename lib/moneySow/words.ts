@@ -43,7 +43,7 @@ export const Q = {
   project: (name: string): string => `How much does ${said(name)} pay for the project?`,
   which: (name: string): string => `Which price did ${said(name)} choose?`,
   inDollars: (name: string, words: string): string => `${said(name)} pays ${words}. How much is that in US dollars?`,
-  perMonth: (name: string, words: string): string => `${said(name)} pays ${words}. How much is that each month?`,
+  perMonth: (name: string, words: string): string => `${name === "this client" ? "This client" : said(name)} pays ${words}. How much is that each month?`,
   before: (name: string, day: string): string => `How much does ${said(name)} pay each month before ${day}?`,
   hours: (name: string): string => `How many hours does ${said(name)} use in a usual month?`,
   minHours: (name: string): string => `What are the fewest hours ${said(name)} pays for?`,

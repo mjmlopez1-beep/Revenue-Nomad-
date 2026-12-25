@@ -166,7 +166,7 @@ export function nextAsk(draft: SowDraft, answers: SowAnswers = {}): SowAsk | nul
   const by = so.next.k === "amount" && draft.asks.some((a) => a.k === "kind") ? so.set.kind : undefined;
   const a = by === "hourly" ? { ...so.next, q: Q.hourly(NOBODY), field: FIELD.hour } : by === "project" ? { ...so.next, q: Q.project(NOBODY), field: FIELD.project } : so.next;
   const who = so.name ?? draft.name;
-  return { ...a, ...(who ? { q: a.q.replace(NOBODY, said(who)) } : {}), need: needOf(a) };
+  return { ...a, ...(who ? { q: a.q.replace(new RegExp(NOBODY, "i"), said(who)) } : {}), need: needOf(a) };
 }
 /** What a client with no name yet is called in a question. */
 export const NOBODY = "this client";
