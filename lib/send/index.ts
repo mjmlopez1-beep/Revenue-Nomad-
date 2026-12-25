@@ -27,6 +27,7 @@ import { recordCalifornian } from "../california";
 import { covered } from "../policy/agree";
 import { pushInbox } from "../inbox";
 import { gmailMessageId, gmailReplied, gmailSend } from "./gmail";
+import { otherWrote } from "../paths/wrote";
 import { newMessageId, rawOf } from "./mime";
 import {
   BODY_MAX, DAILY_CAP, GRANT_WAIT_MS, KEEP_SENT_DAYS, OPEN_STATUSES, OUTBOX_MAX, SCOPE_SEND, SEND_ENV, SUBJECT_MAX, UNDO_MS, WORDS, bareSubject, cleanAddress, firstOf,
@@ -53,6 +54,8 @@ const saidYes = (b: MemberOutbox | undefined) => !!b?.yes && grantOk(b);
 export interface OutboxItem {
   id: string;
   key: string;
+  /** Keys of the drafts it took the place of while it waited (approve). */
+  keys?: string[];
   status: SendStatus;
   to: string;
   toName: string | null;
@@ -409,7 +412,7 @@ export async function approve(token: string | null, raw: ApproveInput, nowMs = D
     const b = ensureBox(d, m.id);
     trim(b, nowMs);
     // One send per draft: the same key again (a double tap, a second tab) is the same note.
-    const had = b.items.find((x) => x.key === key && x.status !== "cancelled" && x.status !== "failed" && x.status !== "draft" && nowMs - Date.parse(x.createdAt) < KEEP_SENT_DAYS * DAY);
+    const had = b.items.find((x) => (x.key === key || x.keys?.includes(key)) && x.status !== "cancelled" && x.status !== "failed" && x.status !== "draft" && nowMs - Date.parse(x.createdAt) < KEEP_SENT_DAYS * DAY);
     // A held note (the cap, the permission gone, no way to check for a reply), or one still waiting on Google's
     // permission (the member said no there, or came back), goes again on the member's new tap, as it reads now.
     if (had && had.status !== "held" && had.status !== "grant") return { it: had, again: true };
@@ -419,17 +422,23 @@ export async function approve(token: string | null, raw: ApproveInput, nowMs = D
     }
     // A workflow's note past its time limit: refused here, whether or not the scheduler has cancelled it yet.
     if (b.items.some((x) => x.status === "draft" && (x.id === String(a.id ?? "") || x.key === key) && x.expiresAt && Date.parse(x.expiresAt) <= nowMs)) throw new ActionError(WORDS.expired);
-    const waiting = b.items.filter((x) => x.status === "queued" || x.status === "sending" || x.status === "grant").length;
+    // Approved again before the last one went, to the same address about the same company: the new words take its place, and one email goes.
+    const again = !had && !a.id && !at && companyId && kind !== "workflow" && kind !== "agent" ? b.items.find((x) => (x.status === "queued" || x.status === "grant") && !x.ifNoReply && x.kind !== "workflow" && x.kind !== "agent" && x.to === to && x.companyId === companyId) ?? null : null;
+    const waiting = b.items.filter((x) => x !== again && (x.status === "queued" || x.status === "sending" || x.status === "grant")).length;
     if (!at && sentToday(b, nowMs) + waiting >= DAILY_CAP) throw new ActionError(WORDS.cap);
     // A note in the thread of one Merlin sent before: the same person, the same subject (with Re:).
     const prev = b.items
       .filter((x) => x.status === "sent" && x.to === to && x.threadId && x.subject && (!companyId || x.companyId === companyId) && bareSubject(x.subject) === bareSubject(subject))
       .sort((x, y) => Date.parse(y.sentAt ?? "") - Date.parse(x.sentAt ?? ""))[0];
-    const base = had ?? (a.id ? b.items.find((x) => x.id === String(a.id))! : null);
+    const base = had ?? again ?? (a.id ? b.items.find((x) => x.id === String(a.id))! : null);
     const it: OutboxItem = base ?? {
       id: newId(), key, status: "queued", to, toName, subject, body, kind, companyId, pipelineId, effect, createdAt: iso(nowMs), approvedAt: null, sendAt: null, sentAt: null,
     };
+    // The key it had: that draft asked for again (a retry) is this note, never one more.
+    if (again && again.key !== key) again.keys = [...(again.keys ?? []), again.key].slice(-10);
     Object.assign(it, { key, to, toName, subject, body, kind: base?.byAgent ? "agent" : kind, companyId: companyId ?? it.companyId, pipelineId: pipelineId ?? it.pipelineId, effect: effect ?? it.effect, approvedAt: iso(nowMs), note: null });
+    // It goes in its own words' thread, never in the one of the note it replaced.
+    if (again) delete it.threadId, delete it.inReplyTo, delete it.refs;
     if (prev) Object.assign(it, { threadId: prev.threadId, inReplyTo: prev.messageId ?? null, refs: [...(prev.refs ?? []), ...(prev.messageId ? [prev.messageId] : [])].slice(-10) });
     it.ifNoReply = !!at;
     it.stageAt = pipelineId ? d.pipeline?.[m.id]?.entries.find((x) => x.id === pipelineId)?.stage ?? null : null;
@@ -608,14 +617,15 @@ function disarm(id: string) {
   timers.delete(id);
 }
 
-/** Has the person written back since the note this follow-up follows (or since it was approved)? Null: Merlin can't tell. */
-async function repliedSince(s: State, memberId: string, it: OutboxItem, mine: Set<string>): Promise<boolean | null> {
+/** Has the person written back since the note this follow-up follows (or since it was approved)? "other": someone else there did, or it isn't known who. Null: Merlin can't tell. */
+async function repliedSince(s: State, memberId: string, it: OutboxItem, mine: Set<string>): Promise<"them" | "other" | false | null> {
   // What Your pipeline already saw (a reply on Merlin, Gmail headers, a meeting): the deal moved past Sent.
   const e = it.pipelineId ? s.pipeline?.[memberId]?.entries.find((x) => x.id === it.pipelineId) : null;
+  const by = (x: NonNullable<typeof e>) => (otherWrote(s, memberId, x) ? "other" : "them");
   const since = Date.parse(it.approvedAt ?? it.createdAt);
   const LATER = ["replied", "meeting", "proposal", "won"];
-  if (e && e.stage !== it.stageAt && LATER.includes(e.stage) && LATER.indexOf(e.stage) > LATER.indexOf(String(it.stageAt ?? ""))) return true;
-  if (e?.dates?.replied && Date.parse(e.dates.replied) > since) return true;
+  if (e && e.stage !== it.stageAt && LATER.includes(e.stage) && LATER.indexOf(e.stage) > LATER.indexOf(String(it.stageAt ?? ""))) return by(e);
+  if (e?.dates?.replied && Date.parse(e.dates.replied) > since) return by(e);
   const ml = metaLink(s, memberId);
   // Only Gmail's headers, read now, in the thread of the note before can say nobody replied. Without that permission
   // (gmail.send alone can't read mail), or with no such thread, Merlin can't tell, and never takes that for a no.
@@ -623,7 +633,8 @@ async function repliedSince(s: State, memberId: string, it: OutboxItem, mine: Se
   const prevSent = boxOf(s, memberId)?.items.find((x) => x.threadId === it.threadId && x.status === "sent" && x.messageId === it.inReplyTo);
   const after = Date.parse(prevSent?.sentAt ?? it.approvedAt ?? it.createdAt);
   const acc = await accessWith(ml.key, ml.link, ml.kind, ml.own);
-  return gmailReplied(acc, it.threadId, after - 1000, mine);
+  const from = await gmailReplied(acc, it.threadId, after - 1000, mine);
+  return !from ? false : from === String(it.to).trim().toLowerCase() ? "them" : "other";
 }
 
 /** Do what the same note used by hand does: the move sent, the company in the pipeline, the follow-up counted. */
@@ -808,7 +819,7 @@ async function sendOne(memberId: string, id: string, nowMs: number): Promise<boo
   if (problem) return void (await settle("cancelled", problem)), false;
   const mine = new Set([m.email, b.grant!.email, netOf(s, memberId)?.google?.email, netOf(s, memberId)?.gmail?.email].map((x) => String(x ?? "").toLowerCase()).filter(Boolean));
   if (it.ifNoReply) {
-    let r: boolean | null;
+    let r: Awaited<ReturnType<typeof repliedSince>>;
     try {
       r = await repliedSince(s, memberId, it, mine);
     } catch {
@@ -819,7 +830,7 @@ async function sendOne(memberId: string, id: string, nowMs: number): Promise<boo
       return false;
     }
     if (r) {
-      const first = firstOf(it.toName, it.to);
+      const first = r === "other" ? "Someone there" : firstOf(it.toName, it.to);
       await settle("replied", WORDS.replied(first));
       await T.mutate((d) => {
         pushInbox(d as never, memberId, [{ id: `send:replied:${id}`, at: iso(nowMs), kind: "workflow", line: WORDS.replied(first), sub: "Your follow-up was cancelled.", href: "/?p=messages" }]);

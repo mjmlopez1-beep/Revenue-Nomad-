@@ -10,7 +10,7 @@
  * by side, and a tap changes nobody else's page.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -53,6 +53,13 @@ const served = path.join(dir, "served");
 mkdirSync(served);
 await oneDay();
 writeFirstReplyWorld(served);
+{
+  // The member who won a client set four companies aside: the note left is about one still locked, two days before the trial ends.
+  const [f, back] = [path.join(served, "intel.json"), new Date(Date.now() + 5 * 86_400_000).toISOString()];
+  const s = JSON.parse(readFileSync(f, "utf8"));
+  ((s.moves ??= {})[ID.WIN] ??= {}).snoozed = Object.fromEntries(["c_lpnorthwind", "c_lpbrightline", "c_lpfernhill", "c_lpcobaltrob"].map((c) => [c, back]));
+  writeFileSync(f, JSON.stringify(s));
+}
 const BASE = `http://localhost:${PORT}`;
 const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: "production", TZ: "UTC", ...firstReplyEnv(served, BASE), RN_RADAR: "0", RN_JOBS: "0" };
 const srv: ChildProcess = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -260,14 +267,14 @@ const WANT: [Who, string, string, string, RegExp][] = [
   ["TRIAL", "1-locked-day-one", "start", "Get your first client reply.", /Three notes are ready, and Merlin knows who to write to\..*Northwind Labs.*Posted \d+ days ago See note/],
   ["NEW", "2-day-one", "start", "Get your first client reply.", /Three notes are ready to send\..*Priya can introduce you See note.*Swap a company/],
   ["SENT", "4-did-you-send-it", "ask", "Did you send the note to Priya?", /You opened the note about Northwind Labs yesterday\..*Yes, I sent it Not yet/],
-  ["LONG", "5-sent-and-waiting", "waiting", "3 notes sent. Follow up with two people.", /Marisol Vega Halcyon Freight · sent 6 days ago Follow up They replied June Park Alder Systems · sent 5 days ago Follow up They replied Omar Haddad Quarry Analytics · sent yesterday They replied/],
+  ["LONG", "5-sent-and-waiting", "waiting", "Follow up with two people.", /Marisol Vega Halcyon Freight · sent 6 days ago Follow up They replied June Park Alder Systems · sent 5 days ago Follow up They replied Omar Haddad Quarry Analytics · sent yesterday They replied/],
   ["CAL", "6-did-they-reply", "ask", "Did Omar reply?", /You wrote to Omar at Quarry Analytics .*Yes, Omar replied Not yet Omar said no/],
   ["TALK", "7-they-want-to-talk", "ask", "Does Omar want to talk?", /Omar at Quarry Analytics replied\. .*Yes, Omar does Omar said not now Omar said no/],
-  ["SEEN", "8-someone-else-wrote", "ask", "Someone at Quarry Analytics wrote back.", /They wrote today\. Do they want to talk\? .*Yes, they do They said not now They said no That wasn't a reply/],
-  ["MADE", "9-introduced", "waiting", "3 notes sent. Dana introduced you.", /Ana Reyesmade Halcyon Freight · introduced today See note They replied/],
-  ["AWAY", "10-win", "won", "Omar replied. That's your first one.", /Four notes, six days\..*Reply to Omar Call booked already Open Quarry Analytics.*Two more to write to today.*Waiting for a reply/],
+  ["SEEN", "8-someone-else-wrote", "ask", "Someone at Quarry Analytics wrote back today.", /Do they want to talk\? .*Yes, they do They said not now They said no That wasn't a reply/],
+  ["MADE", "9-introduced", "waiting", "Dana introduced you.", /Ana Reyesmade Halcyon Freight · introduced today See note They replied/],
+  ["AWAY", "10-win", "won", "You got your first reply from Omar.", /Reply to Omar Call booked already Open Quarry Analytics.*Two more to write to today.*Waiting for a reply/],
   ["DAY1", "11-last-days", "ending", "You have three conversations going.", /\d companies you opened will lock again, these three included\..*Keep .*a month See what stays on Free/],
-  ["WIN", "12-last-days-client-won", "ending", "You won Quarry Analytics.", /Your client stays open\. \d other companies will lock again\..*Keep .*a month See what stays on Free/],
+  ["WIN", "12-last-days-client-won", "ending", "You won Quarry Analytics.", /Your client stays open, and \d other companies will lock again\..*Keep .*a month See what stays on Free/],
   ["PAID", "13-paid", "ask", "Does Marisol want to talk?", /Marisol at Halcyon Freight replied/],
 ];
 /** Where Gmail reading is on offer, Merlin says so under the question it could answer itself. */
@@ -286,7 +293,7 @@ async function gmail() {
     );
     const card = x.p.locator("[data-plan-connect]");
     const v = await look(x.p);
-    check(`${w}: Merlin offers to spot replies, in one line and one tap`, (await card.innerText()).replace(/\s+/g, " ").trim() === "Let Merlin spot replies Reads who wrote and when. Never the words. Connect Gmail" && v.state === "ask" && v.lime.length === 1 && !v.cut.length && !v.over.length && !v.small.length && !v.low.length && v.edges.length === 1, [await card.innerText(), v.cut, v.over, v.small, v.low, v.edges]);
+    check(`${w}: Merlin offers to spot replies, in one line and one tap`, (await card.innerText()).replace(/\s+/g, " ").trim() === "Let Merlin spot replies Reads who wrote and when, never the words. Connect Gmail" && v.state === "ask" && v.lime.length === 1 && !v.cut.length && !v.over.length && !v.small.length && !v.low.length && v.edges.length === 1, [await card.innerText(), v.cut, v.over, v.small, v.low, v.edges]);
     const at = await card.evaluate((e: HTMLElement) => {
       const [c, t, q] = [e, e.querySelector<HTMLElement>(".rp-t") ?? e.querySelector<HTMLElement>("b")!, e.querySelector<HTMLElement>("button")!].map((y) => y.getBoundingClientRect());
       return { under: q.top >= t.bottom - 1, wide: Math.round(q.width), room: Math.round(c.width - 2 * parseFloat(getComputedStyle(e).paddingLeft) - 2) };
@@ -389,7 +396,7 @@ const taps: Record<string, () => Promise<void>> = {
     check("Undo: the question is back", (await until(y.p, (v) => v.state === "ask")).head === asked.head);
     await y.p.click("[data-plan-yes]");
     const out = await until(y.p, (v) => v.state === "start" && v.rows.length === 1);
-    fault(3, "Yes: the introduction asked for waits, with They replied", out.state === "start" && out.rows.length === 1 && out.rows[0].acts.join() === "They replied" && out.head.startsWith("1 note sent."), [out.head, out.rows]);
+    fault(3, "Yes: the introduction asked for waits, with They replied", out.state === "start" && out.rows.length === 1 && out.rows[0].acts.join() === "They replied" && out.head === "1 note sent, 2 to go.", [out.head, out.rows]);
     await y.p.click("[data-plan-replied]");
     const intro = await until(y.p, (v) => v.state === "ask");
     fault(3, "They replied, on an introduction, first asks if it was made", /^Did \w+ introduce you\?$/.test(intro.head), intro.head);
@@ -468,9 +475,9 @@ const taps: Record<string, () => Promise<void>> = {
     const x = await open("TALK", PHONE, (p) => p.clock.install());
     await x.p.click("[data-plan-notyet]");
     const v = await until(x.p, (q) => q.state === "waiting");
-    fault(1, "Omar said not now: nothing is celebrated, that deal is closed and the plan goes on", v.state === "waiting" && !v.rows.some((r: any) => /Omar/.test(r.who)) && v.rows.length === 2 && !/first one|First reply/.test(v.text), [v.state, v.head, v.rows]);
+    fault(1, "Omar said not now: nothing is celebrated, that deal is closed and the plan goes on", v.state === "waiting" && !v.rows.some((r: any) => /Omar/.test(r.who)) && v.rows.length === 2 && !/first reply from|First reply/.test(v.text), [v.state, v.head, v.rows]);
     const s = await strip(x.p);
-    fault(7, "what was answered stands over the card with its Undo, on one line, and covers nothing", s?.say === "Saved. Omar said not now." && s.lines === 1 && s.n === 1 && s.seen && !s.over.length && !s.toasts && s.taps.every((q: number) => q >= 43.5), s);
+    fault(7, "what was answered stands over the card with its Undo, on one line, and covers nothing", s?.say === "Saved that Omar said not now." && s.lines === 1 && s.n === 1 && s.seen && !s.over.length && !s.toasts && s.taps.every((q: number) => q >= 43.5), s);
     await shot(x.p, "7b-not-now");
     await x.p.clock.fastForward("05:00");
     fault(7, "five minutes later it is still there", (await strip(x.p))?.say === s?.say, await strip(x.p));
@@ -478,7 +485,7 @@ const taps: Record<string, () => Promise<void>> = {
     fault(7, "Undo: Omar's question is back", (await until(x.p, (q) => q.head === "Does Omar want to talk?")).head === "Does Omar want to talk?");
     await x.p.click("[data-plan-yes]");
     const won = await until(x.p, (q) => q.state === "won" && q.lime.length > 0);
-    fault(1, "a yes is the one thing celebrated", won.state === "won" && won.head === "Omar replied. That's your first one." && won.lime.join() === "Reply to Omar", [won.state, won.head, won.lime]);
+    fault(1, "a yes is the one thing celebrated", won.state === "won" && won.head === "You got your first reply from Omar." && won.lime.join() === "Reply to Omar", [won.state, won.head, won.lime]);
     const next = await strip(x.p);
     await x.p.clock.fastForward("10:00");
     fault(7, "the next answer takes its place, and it goes when it can't be taken back anymore", next?.n === 1 && next.say !== s?.say && next.on === "rp-h" && (await strip(x.p)) === null, [next, await strip(x.p)]);
@@ -515,18 +522,34 @@ const taps: Record<string, () => Promise<void>> = {
       fault(3, `${w}: "They replied" is behind Other ways on a follow-up, and asks if they want to talk`, v.head === "Does Marisol want to talk?", [v.state, v.head]);
       await undo(x.p);
       const back = await until(x.p, (q) => q.state === "waiting");
-      fault(7, `${w}: Undo: Marisol waits again`, back.head === "3 notes sent. Follow up with two people." && back.rows.length === 3, [back.head, back.rows]);
+      fault(7, `${w}: Undo: Marisol waits again`, back.head === "Follow up with two people." && back.rows.length === 3, [back.head, back.rows]);
       await x.ctx.close();
     }
   },
   /** Someone else there wrote. */
   async other() {
     const x = await open("SEEN", PHONE);
+    const day = /api\/table\?home=1/;
+    await x.p.route(day, (r: any) => r.abort());
     await x.p.click("[data-plan-fix]");
+    await x.p.waitForFunction(() => /Reload the page/.test([...document.querySelectorAll<HTMLElement>(".toast")].map((q) => q.innerText).join(" ")), null, { timeout: 15_000 }).catch(() => {});
+    const lost = await said(x.p);
+    check("the answer went in and what comes next didn't load: it says so, and how to go on", /Your answer is saved\. Reload the page to see what's next\./.test(lost), lost);
+    const line = (await strip(x.p))?.say;
+    await x.p.unroute(day);
+    await home(x.p);
     const v = await until(x.p, (q) => q.state !== "ask");
-    fault(8, "That wasn't a reply: the note waits again", v.head === "2 notes sent. One more to go." && v.rows.some((r: any) => r.who === "Omar Haddad" && r.acts.join() === "They replied"), [v.head, v.rows]);
+    fault(8, "That wasn't a reply: the note waits again", v.head === "2 notes sent, 1 to go." && v.rows.some((r: any) => r.who === "Omar Haddad" && r.acts.join() === "They replied"), [v.head, v.rows]);
+    fault(7, "over a reload of the page the line and its Undo are still there", !!line && (await strip(x.p))?.say === line, [line, await strip(x.p)]);
+    await x.ctx.setOffline(true);
     await undo(x.p);
-    fault(8, "Undo: the question is back", (await until(x.p, (q) => q.state === "ask")).head === "Someone at Quarry Analytics wrote back.");
+    await x.p.waitForTimeout(2_000);
+    fault(7, "an Undo that didn't go through, the connection gone: it says so, and the Undo is still there", (await strip(x.p))?.say === line && /[Tt]ry again\./.test(await said(x.p)), [await strip(x.p), await said(x.p)]);
+    await x.ctx.setOffline(false);
+    await undo(x.p);
+    await x.p.waitForFunction(() => !document.querySelector("[data-plan-said='1']"), null, { timeout: 15_000 }).catch(() => {});
+    fault(7, "once it went through, the line goes", (await strip(x.p)) === null);
+    fault(8, "Undo: the question is back", (await until(x.p, (q) => q.state === "ask")).head === "Someone at Quarry Analytics wrote back today.");
     await x.ctx.close();
   },
   /** Set aside, and the last days' Free list. */
@@ -561,6 +584,50 @@ const taps: Record<string, () => Promise<void>> = {
     await c.ctx.close();
   },
 };
+/** The connection drops: a tap keeps the page, says what didn't load, and works again after. */
+async function offline() {
+  const x = await open("NEW", PHONE);
+  await x.p.waitForTimeout(3_000);
+  await x.ctx.setOffline(true);
+  const see = x.p.locator("[data-plan-see]").nth(2);
+  await see.click();
+  const busy = await see.evaluate((q: HTMLButtonElement) => [q.innerText.trim(), q.disabled]);
+  check("the button says Opening until its note is drawn", busy[0] === "Opening" && busy[1] === true, busy);
+  await x.p.waitForFunction(() => !!document.querySelector("[data-plan-note]") || /note didn't load/.test([...document.querySelectorAll<HTMLElement>(".toast")].map((q) => q.innerText).join(" ")), null, { timeout: 25_000 }).catch(() => {});
+  const [note, words, v] = [await x.p.locator("[data-plan-note]").count(), await said(x.p), await look(x.p)];
+  check("offline, See note keeps Home and says the note didn't load", v.state === "start" && v.h1 === 1 && !/hit a problem/.test(await x.p.evaluate(() => document.body.innerText)) && (note === 1 || /The note didn't load\. Try again\./.test(words)), [note, words, v.head]);
+  await shot(x.p, "3d-no-connection", false);
+  await x.ctx.setOffline(false);
+  await x.p.keyboard.press("Escape");
+  await x.p.waitForFunction(() => document.querySelectorAll("[data-plan-see]:not(:disabled)").length === 3, null, { timeout: 10_000 }).catch(() => {});
+  const n = await seeNote(x.p, 2);
+  check("back online the same tap opens it", !!n.plan && n.note.length > 40, [n.title, n.plan]);
+  // Closed: a keyboard goes on from the row it came from.
+  await x.p.keyboard.press("Escape");
+  await x.p.waitForSelector("[data-plan-note]", { state: "detached", timeout: 10_000 });
+  await x.p.waitForTimeout(1_500);
+  const on = await x.p.evaluate(() => [document.activeElement?.getAttribute("data-plan-for") ?? document.activeElement?.tagName, document.querySelectorAll<HTMLElement>("[data-plan-see]")[2]?.dataset.planFor]);
+  check("a note closed puts the focus back on its own row", !!on[1] && on[0] === on[1], on);
+  await x.ctx.close();
+}
+/** Two days before the trial ends, a client won: the note about a company still locked opens, and the week it adds is said. */
+async function lastNote() {
+  const x = await open("WIN", PHONE);
+  const v = await look(x.p);
+  await x.p.locator("[data-plan-see]").first().click();
+  await x.p.waitForSelector("[data-plan-note], h1.cop-name", { timeout: 25_000 }).catch(() => {});
+  await x.p.waitForTimeout(700);
+  const n = await sheet(x.p);
+  const words = await said(x.p);
+  check("in the last days a locked company opens its note, not its page", v.state === "ending" && !!n?.plan && /Mapleton Cloud/.test(n.plan) && n.note.length > 40, [v.state, v.picks, n?.title, n?.plan, x.p.url()]);
+  check("and the week the tap added is said", /Your trial is a week longer\./.test(words), words);
+  await shot(x.p, "12d-the-last-note", false);
+  await x.p.keyboard.press("Escape");
+  await x.p.waitForSelector("[data-plan-note]", { state: "detached", timeout: 10_000 }).catch(() => {});
+  const after = await until(x.p, (q) => q.state !== "ending");
+  check("closed, Home is the day's own again", after.state !== "ending" && after.h1 === 1, [after.state, after.h1]);
+  await x.ctx.close();
+}
 async function swap() {
   const x = await open("NEW", COMPUTER);
   const was = await look(x.p);
@@ -702,8 +769,10 @@ try {
     if (part("look")) await sideBySide(looks);
     console.log(`  looked at in ${Math.round((Date.now() - t0) / 1000)} s`);
     // Members the taps change were looked at first. "note" changes the picks' member last, so swap goes before it; so does "late".
-    const run = Object.entries({ ...taps, longName, longPrice: async () => (await longPrice(), await lateAnswer()), elsewhere: async () => (await introduced(), await elsewhere()), note: async () => (await swap(), await taps.note()), late: async () => (await gmail(), await taps.late()) });
+    const run = Object.entries({ ...taps, longName, longPrice: async () => (await longPrice(), await lateAnswer()), elsewhere: async () => (await introduced(), await elsewhere()), note: async () => (await offline(), await swap(), await taps.note()), late: async () => (await gmail(), await taps.late()) });
     await sideBySide(run.filter(([k]) => part("tap") || ONLY.includes(k)).map(([, f]) => f));
+    // It adds a week to that member's trial, so it comes after everything else.
+    if (part("tap") || ONLY.includes("lastNote")) await sideBySide([lastNote]);
     check("no page broke", !errors.length, errors);
     check("no line of the server's log says a cold pass or an error", !/COLD PASS|Unhandled|TypeError/.test(log), log.split("\n").filter((l) => /COLD PASS|Unhandled|TypeError/.test(l)).slice(0, 5));
     if (!ONLY.length) check("every fault a page can show has its own checks", ON_PAGE.every((n) => covered.has(n)), ON_PAGE.filter((n) => !covered.has(n)).map((n) => `${n}: ${FAULTS[n]}`));

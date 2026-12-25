@@ -744,7 +744,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
   ) : null;
   const ownNote = ownWords && note ? (
     <p className="m-small" data-note-kept style={{ marginTop: 8 }}>
-      Your version of this note is kept. It opens the same way wherever you write to {note.to.split(" ")[0]}.{" "}
+      Your version of this note is kept.{plan ? "" : ` It opens the same way wherever you write to ${note.to.split(" ")[0]}.`}{" "}
       <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => change(note.subject, note.body)}>
         Use Merlin&apos;s draft again
       </button>
@@ -802,7 +802,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
                   Mark as sent
                 </button>
                 <PlanNoteSkip />
-                <p className="m-small">Merlin drafts, you send. Nothing goes out until you press Send in your own mail.</p>
+                <p className="m-small">Nothing goes out until you press Send in your own mail.</p>
               </OtherWays>
             </div>
           </>

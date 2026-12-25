@@ -732,8 +732,9 @@ async function main() {
   await sync("mem_ana");
   const outr0 = await at(ANA, "c_outr");
   check("set-up: Gmail opens an entry at Outerbank by itself, to Oli, and she does nothing with it", outr0?.source === "gmail" && outr0.to.name === "Oli Example" && outr0.notes.length === 0, outr0);
-  // Minutes before, she marks a note to Priya as sent: the deal keeps itself for Undo as it was, Priya in it.
+  // Minutes before, she marks a note to Priya as sent. An older release kept the whole deal for its Undo, Priya in it (now only what the tap changed is kept).
   await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_corv"), from: "network", to: { name: "Priya Raman", google: true }, mark: true } as never);
+  await T.tableInternals.mutate((s) => void ((e) => (e.markUndo = { at: new Date().toISOString(), prev: JSON.stringify({ ...e, markUndo: undefined }) }))(s.pipeline!.mem_ana.entries.find((e) => e.companyId === "c_corv")!));
   check("set-up: the deal kept for Undo has Priya in it", !!raw("c_corv")?.markUndo?.prev?.includes("Priya Raman"), raw("c_corv")?.markUndo);
   // What else names them because she knows them: the bell's lines, one waiting for the morning's email, and a note she started.
   // Lin is in her contacts file too, and Pella held the seat at Tallgrass.
@@ -892,7 +893,7 @@ async function main() {
   check("Mark as sent with no deal: one made at Sent, the touch logged, said \"Moved to Sent.\"", outr?.stage === "sent" && !!outr.dates.sent && r.message === "Moved to Sent.", [outr?.stage, r.message]);
   check("the Undo it keeps is never in the member's view", !JSON.stringify(r.pipeline).includes("markUndo"));
   r = await PA.performPipeline(ANA, { type: "pipeline.unsent", id: outr!.id } as never);
-  check("Undo: the deal the tap made is gone again", !(await at(ANA, "c_outr")) && /Undone/.test(r.message), r.message);
+  check("Undo: the deal the tap made is gone again", !(await at(ANA, "c_outr")) && /out of your pipeline/.test(r.message), r.message);
   check("Undo twice is refused, nothing else changes", !!(await refused(PA.performPipeline(ANA, { type: "pipeline.unsent", id: outr!.id } as never))));
   await PA.performPipeline(ANA, { type: "pipeline.add", companyIds: [pub("c_outr")] } as never);
   outr = await at(ANA, "c_outr");
@@ -902,12 +903,12 @@ async function main() {
   check("Mark as sent moves it to Sent, the same deal", moved?.id === outr!.id && moved?.stage === "sent" && r.message === "Moved to Sent.", [moved?.stage, r.message]);
   r = await PA.performPipeline(ANA, { type: "pipeline.unsent", id: outr!.id } as never);
   const back = await at(ANA, "c_outr");
-  check("Undo puts it back at Target, as it was", back?.id === outr!.id && back?.stage === "reach" && !back.dates.sent && /Back to Target/.test(r.message), [back?.stage, r.message]);
+  check("Undo puts it back at Target, as it was", back?.id === outr!.id && back?.stage === "reach" && !back.dates.sent && /back at Target/.test(r.message), [back?.stage, r.message]);
   check("an Undo past its few minutes is refused", await (async () => {
     await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_outr"), from: "record", mark: true } as never);
     await T.tableInternals.mutate((s) => {
       const e = s.pipeline!.mem_ana.entries.find((x) => x.id === outr!.id)!;
-      e.markUndo!.at = new Date(Date.now() - 11 * MIN).toISOString();
+      e.markUndo!.tap = new Date(Date.now() - 11 * MIN).toISOString();
     });
     return !!(await refused(PA.performPipeline(ANA, { type: "pipeline.unsent", id: outr!.id } as never))) && (await at(ANA, "c_outr"))?.stage === "sent";
   })());
@@ -924,12 +925,17 @@ async function main() {
     };
     const deals = async () => Object.fromEntries(Object.entries((await T.loadState()).pipeline!).map(([id, l]) => [id, l.entries.map((e) => ({ ...e, markUndo: undefined }))]));
     const copy = async (m: string, c: string) => (await T.loadState()).pipeline![m].entries.find((e) => e.companyId === c)?.markUndo;
-    // Cy tapped twice about someone from a Google account that is not connected anymore; Ana's tap at Tallgrass is from this minute.
+    // Her last note there went out hours ago: the same note said again within minutes changes nothing, and keeps nothing for Undo.
+    const tallTap = async () => {
+      await T.tableInternals.mutate((s) => void (s.pipeline!.mem_ana.entries.find((e) => e.companyId === "c_tall")!.lastOut = iso(-3 * HOUR)));
+      await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_tall"), from: "record", mark: true } as never);
+    };
+    // Cy tapped twice about someone from a Google account that is not connected anymore, on an older release that kept the whole deal; Ana's tap at Tallgrass is from this minute.
     const noa = { type: "pipeline.sent", companyId: pub("c_pine"), from: "network", to: { name: "Noa Aldermade", google: true }, mark: true } as never;
     await PA.performPipeline(CY, noa);
     await PA.performPipeline(CY, noa);
-    await T.tableInternals.mutate((s) => void (s.pipeline!.mem_cy.entries.find((e) => e.companyId === "c_pine")!.markUndo!.at = new Date(Date.now() - 3 * DAY).toISOString()));
-    await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_tall"), from: "record", mark: true } as never);
+    await T.tableInternals.mutate((s) => void ((e) => (e.markUndo = { at: new Date(Date.now() - 3 * DAY).toISOString(), prev: JSON.stringify({ ...e, markUndo: undefined }) }))(s.pipeline!.mem_cy.entries.find((e) => e.companyId === "c_pine")!));
+    await tallTap();
     // Cy's bell still names Noa too, and has a line about Lin, who is in his contacts file. Mem_gone's account was deleted before its purge reached a lead he referred.
     const line = (who: string, c: string) => ({ id: `known:lead:${pub(c)}:Ops:${today}`, at: iso(-HOUR), kind: "known" as const, line: `${who}, someone you know, is a new Ops leader at Somewhere`, sub: "From your own contacts", href: `/?c=${pub(c)}`, alert: "known" });
     await T.tableInternals.mutate((s) => {
@@ -939,13 +945,13 @@ async function main() {
       ((s.peers ??= { passes: [], teams: [], circles: [], mutes: {}, seen: {} } as never) as { links?: unknown[] }).links = [{ id: "ll_1", key: "k", by: "mem_gone", companyId: "c_dune", name: "Dale Birchmade", email: "dale@birchmade.example", why: "w", at: iso(-50 * DAY), exp: iso(-43 * DAY) }];
     });
     const was = JSON.stringify(await deals());
-    check("set-up: two copies past their time, one of them with someone in it, and one from this minute", !!(await copy("mem_cy", "c_pine"))?.prev?.includes("Noa Aldermade") && !!(await copy("mem_ana", "c_outr")) && !!(await copy("mem_ana", "c_tall")));
+    check("set-up: two copies past their time, one of them with someone in it, and one from this minute", !!(await copy("mem_cy", "c_pine"))?.prev?.includes("Noa Aldermade") && !!(await copy("mem_ana", "c_outr")) && !!(await copy("mem_ana", "c_tall")), [await copy("mem_cy", "c_pine"), await copy("mem_ana", "c_outr"), await copy("mem_ana", "c_tall")]);
     const first = await look();
     check("the first look after a start takes both off, every member's, and leaves the deals as they are", first?.undo === 2 && !(await copy("mem_cy", "c_pine")) && !(await copy("mem_ana", "c_outr")) && JSON.stringify(await deals()) === was, first);
     check("  the line about Noa goes, the one about Lin stays, and the deleted account's referred lead goes", first?.lines === 1 && first.accounts === 1 && bell("mem_cy").length === 1 && /^Lin/.test(bell("mem_cy")[0]) && !stateFile().includes("Dale Birchmade"), [first, bell("mem_cy")]);
     check("the log says how many, and nobody's name", said.length === 1 && said[0] === "Old copies deleted: 2 copies of a deal past its ten minutes of Undo, at 2 members (1 with someone from a Google account disconnected since); 1 line about someone known from a source deleted since, at 1 member; what was left of 1 deleted account. What a member typed or did keeps 0 deals at 0 members (0 with Gmail connected now) when their Google goes.", said);
-    check("a copy still in its ten minutes stays, and Undo works", (await PA.performPipeline(ANA, { type: "pipeline.unsent", id: (await at(ANA, "c_tall"))!.id } as never)).message.startsWith("Undone."));
-    await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_tall"), from: "record", mark: true } as never);
+    check("a copy still in its ten minutes stays, and Undo works", (await PA.performPipeline(ANA, { type: "pipeline.unsent", id: (await at(ANA, "c_tall"))!.id } as never)).message === "The deal is back at Sent.");
+    await tallTap();
     const N = Date.now();
     check("once a day: nothing more that day, and the next day's look takes the rest", (await look(N + 23 * HOUR)) === null && !!(await copy("mem_ana", "c_tall")) && (await look(N + 25 * HOUR))?.undo === 1 && !(await copy("mem_ana", "c_tall")) && said.length === 2, said);
     // 800 members with 5 each: many small changes, and the thread is never held for 100 ms of work.

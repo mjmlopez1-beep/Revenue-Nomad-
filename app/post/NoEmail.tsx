@@ -145,10 +145,12 @@ function NoEmailSheet({ first, personId, locked, clayAt, find: theirs, onUsed, w
   const lead = given ?? (canSee ? "see" : canFind ? "find" : strongFirst ? "clay" : theirs ? "linkedin" : "copy");
   const on = (opt: string) => !part || (part === "first") === (opt === lead);
   const copy = on("copy") ? copyNote : undefined;
+  // Under a note from Home's plan the To line has said that Merlin has the email, and the button says its price.
+  const bare = !!locked && (!!free || part === "first");
   const find = on("linkedin") ? theirs : null;
   return (
-    <div className={`ne ne-sheet${locked && free ? " ne-bare" : ""}`} data-noemail role="status">
-      {part === "rest" || (locked && free) ? null : (
+    <div className={`ne ne-sheet${bare ? " ne-bare" : ""}`} data-noemail role="status">
+      {part === "rest" || bare ? null : (
       <span className="ne-t" data-noemail-why>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
           <rect x="3" y="5" width="18" height="14" rx="2" />

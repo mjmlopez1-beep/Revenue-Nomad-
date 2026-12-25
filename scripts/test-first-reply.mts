@@ -173,7 +173,7 @@ async function rules() {
   console.log("\nThe states");
   const day1 = walk().plan(0);
   check("day one: three picks and one more to swap in", day1!.state === "start" && day1!.picks.length === 3 && day1!.swap && say(day1).head === "Get your first client reply." && say(day1).line === "Three notes are ready to send." && say(day1).tab === "Your first reply", [say(day1), day1]);
-  fault(18, "\"ready to send\" is said only when everyone on the card has an email", say(walk({ mail: false }).plan(0)).line === "Merlin drafts each note. You send it.", say(walk({ mail: false }).plan(0)));
+  fault(18, "\"ready to send\" is said only when everyone on the card has an email", say(walk({ mail: false }).plan(0)).line === "Merlin drafts each note, and you send it.", say(walk({ mail: false }).plan(0)));
   const two = walk({ picks: 2 }).plan(0)!;
   check("fewer than three: what there is, and the words and the bar say two", two.picks.length === 2 && !two.swap && say(two).line === "Two notes are ready to send." && say(two).bar === "2 notes > Reply > Call" && say(two).note === "Note 1 of 2", say(two));
   check("none: no plan, so today's Home", walk({ picks: 0 }).plan(0) === null);
@@ -184,7 +184,7 @@ async function rules() {
     w.note("c", "halcyon", 5, "Marisol Vega");
     for (const d of [2, 3]) w.answer(d, 1, 1);
     const p = w.plan(6);
-    check("three sent: who to follow up with, the longest wait first, and one next note", p!.state === "waiting" && say(p).head === "3 notes sent. Follow up with two people." && p!.picks.length === 1, [say(p), p]);
+    check("three sent: who to follow up with, the longest wait first, and one next note", p!.state === "waiting" && say(p).head === "Follow up with two people." && p!.picks.length === 1, [say(p), p]);
     fault(20, "each row names the person, their company and the day", rowSays(p).join("; ") === "Omar Haddad / Quarry Analytics · sent 6 days ago / follow / They replied; June Park / Alder Systems · sent 5 days ago / follow / They replied; Marisol Vega / Halcyon Freight · sent yesterday / - / They replied", rowSays(p));
   }
 
@@ -227,7 +227,7 @@ async function rules() {
     const yes = w.copy();
     yes.answer(2, 3, 0);
     const v = yes.plan(2, 4);
-    check("a yes: the first reply, who, how many notes and days, and two more to write to", v!.state === "won" && say(v).head === "Omar replied. That's your first one." && say(v).line === "Two notes, two days." && v!.picks.length === 2 && say(v).bar === "✓ 2 notes > ✓ Reply > Call", say(v));
+    check("a yes: the first reply, who, how many notes, and two more to write to", v!.state === "won" && say(v).head === "You got your first reply from Omar." && say(v).line === null && v!.picks.length === 2 && say(v).bar === "✓ 2 notes > ✓ Reply > Call", say(v));
     const lost = yes.copy();
     P.closeEntry(lost.by("a"), "lost", at(3));
     fault(1, "that deal lost later on Pipeline: the plan is still here every day", span(3, 13).every((d) => ((p) => !!p && !p.won && has(p, "b"))(lost.plan(d, 1))), span(3, 13).map((d) => say(lost.plan(d, 1)).head));
@@ -333,7 +333,8 @@ async function rules() {
     w.note("c", "quarry", 0, "Omar Haddad", { h: 2 });
     w.made("i", "made", 6);
     const p = w.plan(6, 1);
-    fault(6, "an introduction made today leads two notes nobody asked about, and both stay in view", p!.state === "waiting" && p!.sent[0].act === "write" && say(p).head === "3 notes sent. Dana introduced you." && p!.sent.length === 3 && p!.sent.slice(1).every((r) => r.act === "follow") && p!.picks.length === 1, [say(p), rowSays(p)]);
+    fault(6, "an introduction made today leads two notes nobody asked about, and both stay in view", p!.state === "waiting" && p!.sent[0].act === "write" && say(p).head === "Dana introduced you." && p!.sent.length === 3 && p!.sent.slice(1).every((r) => r.act === "follow") && p!.picks.length === 1, [say(p), rowSays(p)]);
+    check("a title is not a first name", ["Dr. Dana Whitlock", "Dana Whitlock", "Dr. Whitlock", "Dana", "Mx Dana Whitlock"].map(FW.callName).join() === "Dana,Dana,Dr. Whitlock,Dana,Dana" && !/T\.firstName|firstName\(/.test(src("lib/firstReply.ts")));
     const ana = w.plan(6, 1, { decides: { halcyon: "Ana Reyesmade" } });
     fault(6, "an introduction made: the row is the client's, by the name on file or the company's, and says They replied", rowSays(p)[0] === "Halcyon Freight / Introduced today / write / They replied" && !p!.sent[0].named && rowSays(ana)[0] === "Ana Reyesmade / Halcyon Freight · introduced today / write / They replied" && ana!.sent[0].named && ana!.sent[0].first === "Halcyon Freight" && [p, ana].every((x) => x!.sent[0].by === "Dana" && say(x).head === say(p).head), [rowSays(p)[0], rowSays(ana)[0], ana!.sent[0]]);
     check("whoever introduced them is never the one that note is to, even when they turn out to decide", rowSays(w.plan(6, 1, { decides: { halcyon: "Dana Whitlock" } }))[0] === rowSays(p)[0], rowSays(w.plan(6, 1, { decides: { halcyon: "Dana Whitlock" } })));
@@ -347,7 +348,7 @@ async function rules() {
     m.askIntro("i", "halcyon", 0, { memberId: "m1" }, { conversationId: "cv1" });
     m.note("b", "alder", 0, "June Park", { h: 1 });
     const r = m.plan(5, 1);
-    fault(6, "so does an answer to read", r!.state === "waiting" && r!.sent[0].act === "read" && r!.sent[0].chat === "cv1" && say(r).head === "2 notes sent. Dana wrote back.", [say(r), rowSays(r)]);
+    fault(6, "so does an answer to read", r!.state === "waiting" && r!.sent[0].act === "read" && r!.sent[0].chat === "cv1" && say(r).head === "Dana wrote back.", [say(r), rowSays(r)]);
     const q = walk();
     for (const [k, id] of ["a", "b", "c"].entries()) q.note(id, ["quarry", "alder", "halcyon"][k], 0, ["Omar Haddad", "June Park", "Marisol Vega"][k], { h: k });
     const day = q.plan(4, 3);
@@ -378,18 +379,17 @@ async function rules() {
       made: (w) => (w.askIntro("a", "quarry", 0), undefined),
       declined: (w) => (w.askIntro("a", "quarry", 0), undefined),
     };
-    // The new Pipeline's Undo (RN_PIPE2) keeps only what a tap changed, so a deal taken back is a deal touched now: its last change is not part of it.
-    const flat = (w: ReturnType<typeof walk>, pipe2 = false) => JSON.stringify({ e: w.log.entries.map((e) => ({ ...e, markUndo: undefined, ...(pipe2 ? { updatedAt: "" } : {}) })), i: w.log.intros, off: w.log.off ?? {} });
+    // A deal taken back is a deal touched now: its last change is not part of it. The same with the new Pipeline on.
+    const flat = (w: ReturnType<typeof walk>) => JSON.stringify({ e: w.log.entries.map((e) => ({ ...e, markUndo: undefined, updatedAt: 0 })), i: w.log.intros, off: w.log.off ?? {} });
     for (const pipe2 of [false, true]) {
       const rows = P.PLAN_DOS.map((what) => {
         const w = walk();
         const key = setup[what](w);
-        const [was, seen] = [flat(w, pipe2), w.seen("a")];
+        const [was, seen] = [flat(w), w.seen("a")];
         const did = P.planTap(w.log, w.by("a"), { do: what, seen, key, sig: { inAt: iso(at(3)) } }, at(4), pipe2 ? localDay(at(4)) : null);
-        const now = flat(w, pipe2);
-        const u = w.by("a").markUndo!;
-        const back = pipe2 ? P.undoTap(w.by("a"), at(4) + 5 * 60_000) && (P.undoBeside(w.log, u), true) : !["gone", null].includes(P.undoMark(w.log, w.by("a"), at(4) + 5 * 60_000) as any);
-        return { what, did, moved: now !== was, back: back && flat(w, pipe2) === was, was, now: flat(w, pipe2) };
+        const now = flat(w);
+        const back = P.undoMark(w.log, w.by("a"), at(4) + 5 * 60_000);
+        return { what, did, moved: now !== was, back: !!back && typeof back === "object" && flat(w) === was, was, now: flat(w) };
       });
       fault(7, `every answer's Undo puts the deal, its dates, the introduction and the question back exactly${pipe2 ? ", with the new Pipeline on too" : ""}`, rows.length === 10 && rows.every((r) => r.did && r.moved && r.back), rows.filter((r) => !r.did || !r.moved || !r.back));
     }
@@ -414,8 +414,7 @@ async function rules() {
       P.planTap(w.log, e, { do: "wait", seen: w.seen("a"), key: F.askKey("a", e.lastOut) }, at(4), localDay(at(4)));
       P.addNote(e, "Met her at a dinner", at(4, 1));
       P.markIntro(askOf(w, "a")!, "made", "introducer", at(4) + 60_000);
-      const u = e.markUndo!;
-      const back = P.undoTap(e, at(4) + 5 * 60_000) && (P.undoBeside(w.log, u), true);
+      const back = P.undoMark(w.log, e, at(4) + 5 * 60_000) === e;
       fault(7, "with the new Pipeline on, Undo keeps what came in since: a note, and the introducer's own answer", back && e.notes.length === 1 && askOf(w, "a")!.status === "made" && !Object.keys(w.log.off ?? {}).length, [back, e.notes, askOf(w, "a"), w.log.off]);
     }
     const w = walk();
@@ -430,6 +429,110 @@ async function rules() {
     const gone = walk();
     P.openEntry(gone.log, { id: "n", companyId: "quarry", channel: "email", to: { name: "Omar Haddad" }, source: "crystal", via: "note", nowMs: at(1) }).entry.markUndo = { at: iso(at(1)), prev: null };
     fault(7, "Undo on the note that made the deal takes the deal out", P.undoMark(gone.log, gone.by("n"), at(1) + 60_000) === "gone" && !gone.log.entries.length);
+    // Only what that tap changed goes back. Everything that happened since stays, whoever did it.
+    const since = (what: import("../lib/pipeline").PlanDo, key: string | undefined, then: (w: ReturnType<typeof walk>) => void) => {
+      const w = walk();
+      w.askIntro("a", "quarry", 0);
+      P.planTap(w.log, w.by("a"), { do: what, seen: w.seen("a"), key }, at(4));
+      then(w);
+      const said = P.undoMark(w.log, w.by("a"), at(4) + 5 * 60_000);
+      return { said: typeof said === "string" ? said : !!said, e: w.by("a"), i: w.log.intros[0], off: w.log.off ?? {} };
+    };
+    const byDana = (w: ReturnType<typeof walk>) => (P.markIntro(w.log.intros[0], "made", "introducer", at(4) + 60_000), P.introAnswered(w.by("a"), "made", at(4) + 60_000));
+    const later = since("later", undefined, byDana);
+    fault(7, "an introduction made after the tap stays when the tap is taken back", later.i.status === "made" && !!later.i.madeAt && later.i.markedBy === "introducer", later);
+    const wait = since("wait", "reply:a|x", byDana);
+    fault(7, "the same after \"Not yet\": the question may come back, the introduction stays", wait.i.status === "made" && !wait.off["reply:a|x"], wait);
+    const no = since("declined", undefined, (w) => (w.log.intros[0].repliedAt = iso(at(4) + 60_000)));
+    fault(7, "an answer the introducer gave meanwhile stays, and the ask waits again", no.i.status === "asked" && !!no.i.repliedAt && !no.i.declinedAt, no);
+    const two = walk();
+    two.note("a", "quarry", 0);
+    P.planTap(two.log, two.by("a"), { do: "wait", seen: two.seen("a"), key: "reply:a|x" }, at(3));
+    const first = P.undoAtOf(two.by("a").markUndo!);
+    P.planTap(two.log, two.by("a"), { do: "wait", seen: two.seen("a"), key: "reply:a|x" }, at(3) + 60_000);
+    fault(7, "\"Not yet\" said twice is one answer, with the first tap's Undo", P.undoAtOf(two.by("a").markUndo!) === first);
+  }
+
+  console.log("\nThe second review's points");
+  {
+    const day = (s: string | null | undefined) => s?.slice(0, 10);
+    // a1-8, a6-3: what Dana was asked is no note to Omar.
+    const w = walk();
+    w.note("a", "quarry", 0);
+    w.askIntro("a", "quarry", 5);
+    w.made("a", "declined", 6);
+    check("asking for an introduction is no note to the one written to: the row keeps the note's own day", rowSays(w.plan(6, 2))[0]?.includes("sent 6 days ago") && day(P.lastSend(w.by("a"))) === day(iso(at(0))), rowSays(w.plan(6, 2)));
+    const ask = walk();
+    ask.askIntro("a", "quarry", 0);
+    P.followedUp(ask.by("a"), "note", at(3), at(3), "nudge");
+    check("a nudge is the last word to whoever was asked, and no note to the company", day(P.lastSend(ask.by("a"), true)) === day(iso(at(3))) && P.noteOut(ask.by("a")) === null && rowSays(ask.plan(4))[0]?.includes("asked yesterday"), rowSays(ask.plan(4)));
+    // a2-2: "Yes, I sent it" minutes after a reopen, or an introduction, is a note.
+    const re = walk();
+    re.note("a", "quarry", 0);
+    P.closeEntry(re.by("a"), "lost", at(4));
+    P.reopenEntry(re.by("a"), at(5));
+    re.note("a", "quarry", 5, "Omar Haddad", { h: 0.1 });
+    check("a note minutes after the deal was reopened counts", re.by("a").follow === 1 && P.lastSend(re.by("a")) === iso(at(5, 0.1)), re.by("a"));
+    const yes = walk();
+    yes.note("a", "quarry", 0);
+    yes.askIntro("a", "quarry", 4);
+    yes.made("a", "made", 5);
+    yes.note("a", "quarry", 5, "Omar Haddad", { h: 0.1 });
+    check("a note minutes after the introduction counts, and the row is no longer the introduction's", yes.by("a").follow === 1 && yes.plan(5, 1)!.sent[0].act !== "write", [yes.by("a"), rowSays(yes.plan(5, 1))]);
+    yes.note("a", "quarry", 5, "Omar Haddad", { h: 0.2 });
+    check("the same note said twice in half an hour is still one", yes.by("a").follow === 1, yes.by("a").follow);
+    // a1-6: it went quiet long before the trial.
+    const old = walk();
+    old.note("a", "quarry", -40);
+    P.detectEntry(old.by("a"), { inAt: undefined } as never, at(-5), { gmail: true });
+    const quiet = old.by("a").stage;
+    old.note("a", "quarry", 1);
+    const counted = old.plan(1, 2)!.n.notes;
+    old.tap("a", "replied", 2);
+    check("a company that went quiet before the trial and is written to again counts, and so does its answer", quiet === "quiet" && counted === 1 && old.plan(2, 1)!.ask?.kind === "talk", [quiet, counted, old.plan(2, 1)?.state]);
+    // a1-7: nothing to do before its day.
+    const said = walk();
+    said.note("a", "quarry", 0);
+    said.note("b", "alder", 0, "June Park");
+    said.tap("a", "replied", 1);
+    said.answer(1, 1, 0);
+    said.tap("b", "replied", 2);
+    said.answer(2, 1, 0);
+    P.followedUp(said.by("a"), "note", at(2, 2), at(2, 2));
+    const on = (d: number) => said.plan(d, 3)!.sent.find((r) => r.entry === "a")?.act;
+    check("a deal answered says See deal until its day, then Follow up", on(2) === "open" && on(7) === "follow", [on(2), on(7), said.by("a").due]);
+    // a1-9: one question a day.
+    const q = walk();
+    q.note("a", "quarry", 0);
+    P.noteOpened(q.log, { companyId: "northwind", to: { name: "Priya Raman" } }, at(3));
+    const first = q.plan(4)!.ask!.kind;
+    q.log.opened![0].no = iso(at(4, 1));
+    check("\"Not yet\" on a note is the day's one question", first === "sent" && q.plan(4, 2)!.state !== "ask" && q.plan(5, 2)!.ask?.kind === "reply", [first, q.plan(4, 2)?.state, q.plan(5, 2)?.ask?.kind]);
+    const m = walk();
+    m.note("a", "quarry", 0);
+    m.askIntro("b", "halcyon", 1);
+    P.markIntro(askOf(m, "b")!, "made", "asker", at(5));
+    P.introAnswered(m.by("b"), "made", at(5));
+    m.note("b", "halcyon", 5, "Ana Reyesmade", { h: 1 });
+    check("so is an introduction the member said was made", m.plan(5, 2)!.state !== "ask" && m.plan(6, 2)!.ask?.kind === "reply", [m.plan(5, 2)?.state, m.plan(6, 2)?.ask]);
+    // a1-12: one place a deal.
+    const twice = walk();
+    twice.note("a", "quarry", 0);
+    twice.tap("a", "replied", 2);
+    P.noteOpened(twice.log, { companyId: "quarry", to: { name: "Omar Haddad" }, follow: "a" }, at(2, 1));
+    const lead = twice.plan(2, 2)!;
+    check("\"Does Omar want to talk?\" has no \"Did you send the follow-up to Omar?\" beside it", lead.ask?.kind === "talk" && !lead.also, [lead.ask, lead.also]);
+    const last = (n: number) => {
+      const e = walk({ days: 8 });
+      e.note("a", "quarry", 0);
+      e.tap("a", "replied", 1);
+      e.answer(1, 1, 0);
+      if (n > 1) (e.note("b", "alder", 0, "June Park"), e.tap("b", "replied", 2), e.answer(2, 1, 0));
+      P.noteOpened(e.log, { companyId: "quarry", to: { name: "Omar Haddad" }, follow: "a" }, at(2, 2));
+      return e.plan(6, 3)!;
+    };
+    const [one, two] = [last(1), last(2)];
+    check("in the last days a deal is a conversation or a question, never both, and the only one stays a conversation", one.state === "ending" && one.talks.map((r) => r.entry).join() === "a" && !one.also && two.talks.map((r) => r.entry).join() === "b" && two.also?.entry === "a", [one.talks, one.also, two.talks, two.also]);
   }
 
   console.log("\n8. Who wrote");
@@ -451,11 +554,11 @@ async function rules() {
     const w = walk({ gmail: true, other: ["a"] });
     P.detectEntry(w.note("a", "quarry", 0), { outAt: iso(at(0)), outFirstAt: iso(at(0)), inAt: iso(at(1)) }, at(1), { gmail: true });
     const p = w.plan(1, 1);
-    fault(8, "someone else wrote: no name is put to it, and \"That wasn't a reply\" is there", say(p).head === "Someone at Quarry Analytics wrote back." && say(p).line === "They wrote today. Do they want to talk?" && say(w.plan(3, 1)).line === "They wrote on Tuesday. Do they want to talk?" && asks(p) === "Yes, they do|They said not now|They said no" && p!.ask!.fix === true && !/Omar/.test(JSON.stringify([p!.ask, p!.won])), [say(p), p!.ask]);
+    fault(8, "someone else wrote: no name is put to it, and \"That wasn't a reply\" is there", say(p).head === "Someone at Quarry Analytics wrote back today." && say(p).line === "Do they want to talk?" && say(w.plan(3, 1)).head === "Someone at Quarry Analytics wrote back on Tuesday." && asks(p) === "Yes, they do|They said not now|They said no" && p!.ask!.fix === true && !/Omar/.test(JSON.stringify([p!.ask, p!.won])), [say(p), p!.ask]);
     fault(8, "\"That wasn't a reply\": the note is waiting again, and the same email never comes back as one", ((c) => P.planTap(c.log, c.by("a"), { do: "notReply", seen: c.seen("a"), sig: { inAt: iso(at(1)) } }, at(1, 2)) && c.plan(1, 3)!.sent[0]?.waits === true && !P.detectEntry(c.by("a"), { outAt: iso(at(0)), outFirstAt: iso(at(0)), inAt: iso(at(1)) }, at(1, 4), { gmail: true }))(w.copy()));
     w.answer(1, 1, 0);
     const v = w.plan(1, 2);
-    fault(8, "nor on the card after a yes", say(v).head === "Quarry Analytics replied. That's your first one." && !v!.won!.named, [say(v), v!.won]);
+    fault(8, "nor on the card after a yes", say(v).head === "You got your first reply from Quarry Analytics." && !v!.won!.named, [say(v), v!.won]);
     check("their own reply is still put down to them, with the same way out", ((c) => say(c.plan(1, 1)).head === "Does Omar want to talk?" && c.plan(1, 1)!.ask!.fix === true)(((c) => (P.detectEntry(c.note("a", "quarry", 0), { outAt: iso(at(0)), outFirstAt: iso(at(0)), inAt: iso(at(1)) }, at(1), { gmail: true }), c))(walk({ gmail: true }))));
   }
 
@@ -511,7 +614,7 @@ async function rules() {
     const v = w.plan(12);
     fault(13, "a client won leads", say(v).head === "You won Quarry Analytics." && v!.win?.name === "Quarry Analytics" && !v!.talks.some((r) => r.entry === "a"), [say(v), v!.win]);
     // The client stays open whatever the plan, so it is not among the ones that lock (lib/table.ts knownCompanies).
-    fault(13, "and the first thing to know is that the client stays open", lock(EIGHT.slice(1)) === "Your client stays open. 7 other companies will lock again." && lock(["halcyon"]) === "Your client stays open. 1 other company will lock again." && lock([]) === "Your client stays open. Opening another company will cost 3 credits.", [lock(EIGHT.slice(1)), lock(["halcyon"]), lock([])]);
+    fault(13, "and the first thing to know is that the client stays open", lock(EIGHT.slice(1)) === "Your client stays open, and 7 other companies will lock again." && lock(["halcyon"]) === "Your client stays open, and 1 other company will lock again." && lock([]) === "Your client stays open, and another company will cost 3 credits.", [lock(EIGHT.slice(1)), lock(["halcyon"]), lock([])]);
     const many = walk();
     for (const [k, id] of ["quarry", "halcyon", "alder", "tide"].entries()) (many.note(id, id, 5, `P${k} Mademate`), P.moveEntry(many.by(id), "replied", at(7, k)));
     const m4 = many.plan(12, 0, { closes: EIGHT });
@@ -546,12 +649,12 @@ async function rules() {
     const d2 = q.plan(2, 1);
     fault(15, "nobody named: the whole company replies", say(d2).head === "Did Quarry Analytics reply?" && say(d2).line === "Your note went out on Monday." && asks(d2) === "Yes, they did|Not yet|They said no", [say(d2), asks(d2)]);
     q.answer(2, 1, 1);
-    fault(15, "and is followed up with", say(q.plan(4)).head === "1 note sent. Follow up with Quarry Analytics." && rowSays(q.plan(4))[0] === "Quarry Analytics / Sent 4 days ago / follow / They replied" && !q.plan(4)!.sent[0].named, [say(q.plan(4)), rowSays(q.plan(4))]);
+    fault(15, "and is followed up with", say(q.plan(4)).head === "Follow up with Quarry Analytics." && rowSays(q.plan(4))[0] === "Quarry Analytics / Sent 4 days ago / follow / They replied" && !q.plan(4)!.sent[0].named, [say(q.plan(4)), rowSays(q.plan(4))]);
     const l = walk();
     l.note("a", "locked", 0, null);
     const l2 = l.plan(2, 1);
     l.answer(2, 1, 1);
-    fault(15, "a locked company is \"this company\"", say(l2).head === "Did this company reply?" && say(l.plan(4)).head === "1 note sent. Follow up with this company." && l.plan(4)!.sent[0].who === "This company", [say(l2), say(l.plan(4))]);
+    fault(15, "a locked company is \"this company\"", say(l2).head === "Did this company reply?" && say(l.plan(4)).head === "Follow up with this company." && l.plan(4)!.sent[0].who === "This company", [say(l2), say(l.plan(4))]);
     const c = walk();
     c.note("a", "quarry", 0, null, { role: "Head of Sales" });
     const c2 = c.plan(2, 1);
@@ -856,6 +959,14 @@ async function server() {
     P.forgetGoogle(log, { gmail: true, calendar: true, google: true, names: new Set(["bea moss"]), emails: new Set() });
     check("Google disconnected: nobody from Google is left in a note kept", log.opened!.every((o) => !o.to.name && !o.to.google), log.opened);
     check("nor in what a deal keeps for Undo, and the answer given stands", told && !/Ann Lee|Bea Moss/.test(JSON.stringify(log)) && log.intros[0].status === "made" && !P.undoTap(d, Date.now()) && P.undoMark(log, d, Date.now()) === null, [told, log]);
+    // Disconnected before this release: the name was left behind, and goes on no page.
+    {
+      const s0 = await T.loadState(), seed0 = await T.loadSeed(), mem = { id: ID.SENT } as never;
+      const was = structuredClone(s0) as any;
+      was.pipeline[ID.SENT].opened = [{ at: new Date().toISOString(), companyId: "c_lpnorthwind", to: { name: "Ann Leemade", google: true }, channel: "email" }];
+      const names = (net: any) => ((was.network = { ...was.network, [ID.SENT]: net }), PA.openedFor(seed0, was, mem, Date.now()).map((o: any) => o.to.name ?? null).join());
+      check("a name from Google left behind by an older release is never shown once Google is gone", names(undefined) === "" && names({ google: { at: "" } }) === "Ann Leemade", [names(undefined), names({ google: { at: "" } })]);
+    }
     const s = structuredClone(await T.loadState());
     purgeMember(s, await T.loadSeed(), ID.SENT, new Date().toISOString());
     check("an account closed: its notes and its answers are gone", !s.pipeline?.[ID.SENT] && JSON.stringify((await logOf("SENT")).opened).includes("Priya"));
@@ -890,7 +1001,7 @@ async function server() {
       ["no", (v, e) => v.state !== "won" && e.stage === "lost" && !v.sent.some((r) => r.entry === e.id) && v.n.notes === 3],
     ]);
     await each("TALK", [
-      ["talk", (v, e) => v.state === "won" && say(v as any).head === "Omar replied. That's your first one." && e.stage === "replied"],
+      ["talk", (v, e) => v.state === "won" && say(v as any).head === "You got your first reply from Omar." && e.stage === "replied"],
       ["notnow", (v, e) => v.state === "waiting" && !v.won && e.stage === "notnow" && !v.sent.some((r) => r.entry === e.id) && v.sent.length === 2],
       ["no", (v, e) => v.state === "waiting" && !v.won && e.stage === "lost" && v.sent.length === 2],
     ]);
@@ -953,7 +1064,7 @@ async function server() {
     }
     const a = (await plan("CAL"))!.ask!;
     await tap("CAL", "replied", a);
-    await change((s) => (s.pipeline[ID.CAL].entries.find((e: any) => e.id === a.entry).markUndo.at = new Date(Date.now() - P.MARK_UNDO_MS - 1000).toISOString()));
+    await change((s) => (s.pipeline[ID.CAL].entries.find((e: any) => e.id === a.entry).markUndo.tap = new Date(Date.now() - P.MARK_UNDO_MS - 1000).toISOString()));
     const late = await undo("CAL", a.entry!);
     fault(7, "after ten minutes Undo is refused, and says what to do", !late.ok && late.message === "That can't be undone anymore. Move the deal by hand.", late.message);
     const stale = await tap("CAL", "no", a);
@@ -962,29 +1073,26 @@ async function server() {
     check("nobody else's deal can be answered", !(await act("LONG", { type: "pipeline.plan", id: a.entry, do: "no", seen: "replied|" })).ok);
     // The message with Undo stays on the page for minutes. What they did on the deal since, here or on the phone, is never taken back with it.
     const viewed = async (k: Who, id: string) => (await PA.pipelineViewFor(TOK[k]))!.entries.find((e) => e.id === id)!;
-    const steps: [string, Record<string, unknown>][] = [["a note", { type: "pipeline.note", text: "They ask about the start date" }], ["its value and the seat pitched", { type: "pipeline.value", value: 6000, pitch: "Fractional VP Sales" }], ["a call booked", { type: "pipeline.move", stage: "meeting" }], ["a follow-up", { type: "pipeline.followed" }]];
-    for (const [what, more] of steps) {
+    const own = async () => (await logOf("CAL")).entries.find((e: any) => e.id === a.entry)! as PipelineEntry;
+    const steps: [string, Record<string, unknown>, string, (e: PipelineEntry) => boolean][] = [
+      ["a note", { type: "pipeline.note", text: "They ask about the start date" }, "The deal is back at Sent.", (e) => e.stage === "sent" && e.notes.length === 1],
+      ["its value and the seat pitched", { type: "pipeline.value", value: 6000, pitch: "Fractional VP Sales" }, "The deal is back at Sent.", (e) => e.stage === "sent" && e.value?.amount === 6000 && !!e.pitch],
+      ["a call booked", { type: "pipeline.move", stage: "meeting" }, "That deal has moved on since, so nothing changed.", (e) => e.stage === "meeting"],
+      ["a follow-up", { type: "pipeline.followed" }, "That can't be undone anymore. Move the deal by hand.", (e) => e.stage === "replied" && e.follow > 0],
+    ];
+    for (const [what, more, says, stays] of steps) {
       await change((s) => (s.pipeline[ID.CAL].entries.find((e: any) => e.id === a.entry).stage !== "sent" && (P.moveEntry(s.pipeline[ID.CAL].entries.find((e: any) => e.id === a.entry), "sent", Date.now() - 60_000))));
-      const q = { entry: a.entry, seen: "sent|" };
-      const did = await tap("CAL", "replied", q);
-      const as = P.dealAs(await viewed("CAL", a.entry!));
+      const did = await tap("CAL", "replied", { entry: a.entry, seen: "sent|" });
+      const at = (await viewed("CAL", a.entry!)).undoAt;
       const phone = await act("CAL", { ...more, id: a.entry });
-      const now = JSON.stringify((await logOf("CAL")).entries.find((e: any) => e.id === a.entry));
-      const u = await act("CAL", { type: "pipeline.unsent", id: a.entry, as });
-      fault(7, `an old message's Undo after ${what} on the phone: refused in words, and nothing of it is lost`, did.ok && phone.ok && !u.ok && u.message === "That can't be undone anymore. Move the deal by hand." && JSON.stringify((await logOf("CAL")).entries.find((e: any) => e.id === a.entry)) === now, [did.message, phone.message, u.message]);
+      const u = await act("CAL", { type: "pipeline.unsent", id: a.entry, at });
+      fault(7, `an old message's Undo after ${what} on the phone: only its own tap goes back, and nothing newer is lost`, did.ok && !!at && phone.ok && u.message === says && stays(await own()), [did.message, phone.message, u.message, await own()]);
     }
     await change((s) => P.moveEntry(s.pipeline[ID.CAL].entries.find((e: any) => e.id === a.entry), "sent", Date.now() - 60_000));
     await tap("CAL", "replied", { entry: a.entry, seen: "sent|" });
-    const right = await act("CAL", { type: "pipeline.unsent", id: a.entry, as: P.dealAs(await viewed("CAL", a.entry!)) });
-    fault(7, "with nothing done since, the same Undo works", right.ok && right.message === "Undone. Back to Sent.", right.message);
-    const differ: unknown[] = [];
-    let read = 0;
-    for (const k of all) for (const e of (await PA.pipelineViewFor(TOK[k]))?.entries ?? []) {
-      read++;
-      const own = (await logOf(k)).entries.find((x: any) => x.id === e.id);
-      if (P.dealAs(e) !== P.dealAs(own)) differ.push([k, e.id, P.dealAs(e), P.dealAs(own)]);
-    }
-    check("the page and the server read every deal the same, one with a value and a seat pitched too", read >= 30 && !differ.length && (await logOf("CAL")).entries.some((e: any) => e.value && e.pitch), [read, differ]);
+    const right = await act("CAL", { type: "pipeline.unsent", id: a.entry, at: (await viewed("CAL", a.entry!)).undoAt });
+    fault(7, "with nothing done since, the same Undo works", right.ok && right.message === "The deal is back at Sent.", right.message);
+    check("what Undo keeps is never in the member's view, only when the tap was", !/markUndo|"post"|"prev"/.test(JSON.stringify(await PA.pipelineViewFor(TOK.CAL))));
   }
 
   console.log("\nWho wrote");
@@ -1051,6 +1159,24 @@ async function server() {
     const added = await act("LONG", { type: "fill", entity: "contact", id: uma, field: "email", value: "uma@fernhilldata.example" });
     check("another member adds that person's email", added.ok, added.message);
     const t0 = (await plan("TRIAL"))!;
+    {
+      // g1-4: with the day's companies all opened, no locked one is offered: its button could do nothing.
+      const mine = structuredClone((await T.loadState()).planOpens?.[ID.TRIAL]);
+      await change((s) => (((s.planOpens ??= {})[ID.TRIAL] = { ...mine, ...Object.fromEntries(Array.from({ length: 40 }, (_, k) => [`c_spent${k}`, new Date().toISOString()])) })));
+      const left = (await T.buildView(TOK.TRIAL))!.me!.proOpens!.left;
+      const none = await plan("TRIAL");
+      check("the day's companies are all opened: the plan offers none that is still locked", left === 0 && t0.picks.some((x) => x.open) && !(none?.picks ?? []).some((x) => x.open), [left, none?.picks]);
+      await change((s) => (mine ? (s.planOpens[ID.TRIAL] = mine) : delete s.planOpens[ID.TRIAL]));
+      // Said in the last days: exactly the companies that are hidden once the trial is over.
+      const shown = async () => new Set((await T.buildView(TOK.DAY1))!.companies.filter((c: any) => !c.hidden).map((c: any) => c.id));
+      const [now, said] = [await shown(), (await plan("DAY1"))!.closes.n];
+      const bill = structuredClone((await T.loadState()).billing!.members[ID.DAY1]);
+      await change((s) => Object.assign(s.billing.members[ID.DAY1], { trialEndsAt: new Date(Date.now() - 60_000).toISOString() }));
+      const after = await shown();
+      await change((s) => (s.billing.members[ID.DAY1] = bill));
+      const lost = [...now].filter((id) => !after.has(id)).length;
+      check("the companies it says will lock again are the ones that do", said > 0 && said === lost, [said, lost, now.size, after.size]);
+    }
     for (const p of t0.picks) await act("TRIAL", { type: "unlock", entity: "company", id: p.co.id, field: "identity", from: "crystal" });
     const t1 = (await plan("TRIAL"))!;
     check("opened: the three stay, and the ones their notes go to are the free ones, nobody else", t1.picks.map((x) => x.co.id).sort().join() === t0.picks.map((x) => x.co.id).sort().join() && t1.free.people.length === 3 && t1.free.people.every((x) => [tom, ivo, uma, rae, gil].includes(x)), [t0.picks.map((x) => x.co.name), t1.picks.map((x) => x.co.name), t1.free]);
@@ -1081,9 +1207,17 @@ async function server() {
     const other = [tom, ivo, uma, rae, gil].find((x) => !t2.free.people.includes(x))!;
     const no = await act("TRIAL", email(other, { free: true }));
     check("someone the plan doesn't show is never free, whatever the page says: refused, nothing spent", !no.ok && no.message === FW.FREE_EMAIL_GONE && (await credits("TRIAL")) === c0, no);
+    // Bought with others, by a page that hasn't read the plan or an older one: the free one is left out and stays free (a4-4).
+    const mail = (id: string) => ({ entity: "contact", id, field: "email" });
+    const alone = await act("TRIAL", { type: "unlockMany", contactPrice: 3, items: [mail(one), mail(two)] });
+    check("free emails asked for in one go are never charged: nothing is spent, and they are still free", alone.ok && alone.message === "2 emails were left out because they open free on their own, so nothing was spent." && (await credits("TRIAL")) === c0 && (await plan("TRIAL"))!.free.people.includes(one), alone.message);
+    const mixed = await T.perform(TOK.TRIAL, { type: "unlockMany", contactPrice: 3, items: [mail(one), mail(other)] } as never, undefined, { dryRun: true });
+    check("beside one that costs credits, only that one is paid for", mixed.spent === 3 && /1 email was left out because it opens free on its own\.$/.test(mixed.message), [mixed.spent, mixed.message]);
+    const room = (await T.buildView(TOK.TRIAL))!.me!.unlocksLeft;
     const both = await Promise.all([act("TRIAL", email(one, { free: true })), act("TRIAL", email(one, { free: true }))]);
     const free = async () => (await lines("TRIAL")).filter((l: any) => l.why === "reply");
     fault(5, "two taps at once open one email, for 0 credits", both.some((r) => r.ok) && (await free()).length === 1 && (await free())[0].delta === 0 && (await credits("TRIAL")) === c0, [both.map((r) => r.message), await free()]);
+    check("and it uses none of the day's unlocks", room! > 0 && (await T.buildView(TOK.TRIAL))!.me!.unlocksLeft === room, room);
     const history = async (k: Who) => (await T.buildView(TOK[k]))!.ledger.filter((h: any) => h.reason === FW.FREE_EMAIL_LINE);
     const [line] = await history("TRIAL");
     check("the ledger and the member's history call it free", line?.delta === 0);
@@ -1260,14 +1394,14 @@ async function server() {
       const gone = both.flatMap((x) => x.off.filter((p) => !x.on.some((q) => q.id === p.id)).map((p) => [x.k, p.name, said(x.k, p)]));
       check("nobody the plan names is offered again as someone to connect with, and nobody else goes", !twice.length && gone.length > 0 && gone.every((x) => x[2]), [twice, gone]);
     }
-    check("a reply is named after the one written to, as before", offDays.SEEN.follow.some((f) => f.title === "Omar Haddad at Quarry Analytics replied" && f.button === "Reply to Omar"), offDays.SEEN.follow);
+    check("a reply from someone else is not put down to the one written to, with the switch off too", offDays.SEEN.follow.some((f) => f.title === "Someone at Quarry Analytics wrote back" && f.button === "Write back"), offDays.SEEN.follow);
     const refused = await act("NEW", { type: "unlock", entity: "contact", id: pub("p_lena"), field: "email", contactPrice: 3, free: true });
     check("a page that still says free is refused, never charged", !refused.ok && refused.message === FW.FREE_EMAIL_GONE, refused.message);
-    // "Mark as sent" and its Undo are as they were: what the page read of the deal is not asked.
+    // "Mark as sent" and its Undo, from a page of an older release too (it doesn't say which tap).
     await act("LONG", { type: "pipeline.sent", companyId: pub("c_lptidewater"), from: "network", to: { name: "Eli Novak" }, channel: "email", mark: true });
     const put = (await logOf("LONG")).entries.find((e: any) => e.companyId === "c_lptidewater");
-    const undone = await act("LONG", { type: "pipeline.unsent", id: put?.id, as: "an older page" });
-    check("Mark as sent's own Undo is the one it was", undone.ok && undone.message === "Undone. It's out of your pipeline." && !(await logOf("LONG")).entries.some((e: any) => e.companyId === "c_lptidewater"), [put, undone.message]);
+    const undone = await act("LONG", { type: "pipeline.unsent", id: put?.id });
+    check("Mark as sent's own Undo is the one it was", undone.ok && undone.message === "The deal is out of your pipeline." && !(await logOf("LONG")).entries.some((e: any) => e.companyId === "c_lptidewater"), [put, undone.message]);
     const before = JSON.stringify((await T.loadState()).pipeline);
     const two = [await act("LONG", { type: "pipeline.plan", id: "frl1", do: "no", seen: "sent|" }), await act("LONG", { type: "pipeline.opened", companyId: pub("c_lpnorthwind"), to: { name: "Priya Raman" } })];
     check("its two actions are refused as any unknown one is, and nothing is saved", two.every((r) => !r.ok && r.message === "That isn't something Merlin can do yet. Reload the page and try again.") && JSON.stringify((await T.loadState()).pipeline) === before, two);
@@ -1277,8 +1411,7 @@ async function server() {
 
 /**
  * Off, everyone's day, pipeline and account are the same bytes as with the switch on and the plan taken out. Taken out with it, on
- * purpose: the member whose reply came from someone else (that row names nobody), the mark that lets the note writer use its newer
- * words (proof.newer), and, for whoever has a plan, the fractionals to connect with, who are never people the plan names already
+ * purpose: the mark that lets the note writer use its newer words (proof.newer), and, for whoever has a plan, the fractionals to connect with, who are never people the plan names already
  * ("Who sees it" has that check). (version: a stamp of each start.)
  */
 async function sameBytes() {
@@ -1289,7 +1422,7 @@ async function sameBytes() {
     const { homeDay } = await import(${JSON.stringify(path.join(ROOT, "lib/dayList.ts"))});
     const { pipelineViewFor } = await import(${JSON.stringify(path.join(ROOT, "lib/pipelineActions.ts"))});
     const { buildView } = await import(${JSON.stringify(path.join(ROOT, "lib/table.ts"))});
-    const out = {}; for (const [k, t] of ${JSON.stringify(Object.entries(TOK).filter(([k]) => k !== "SEEN"))}) {
+    const out = {}; for (const [k, t] of ${JSON.stringify(Object.entries(TOK))}) {
       const d = await homeDay(t, "UTC", NOW); delete d.reply; if (${JSON.stringify(Object.keys(TOK).filter((k) => k !== "CALM" && k !== "FREE"))}.includes(k)) delete d.network;
       const v = await buildView(t); delete v.me?.plan?.freeEmails; delete v.me?.proof?.newer; delete v.version;
       out[k] = [d, await pipelineViewFor(t, NOW), v];
@@ -1332,11 +1465,12 @@ async function policy() {
   const React = (await import("react")).default;
   (globalThis as any).React = React;
   const { renderToString } = await import("react-dom/server");
-  const { OPENED_LINE, PrivacyView } = await import("../app/privacy/Privacy");
-  const html = (more: object) => renderToString(React.createElement(PrivacyView, { support: null, ...more }));
+  const { LATEST_LINE, OPENED_LINE, PrivacyView } = await import("../app/privacy/Privacy");
+  const html = (more: object) => renderToString(React.createElement(PrivacyView, { support: null, ...more })).replace(/<!-- -->/g, "");
   const [off, on, old, oldOn] = [html({}), html({ firstReply: true }), html({ next: false }), html({ next: false, firstReply: true })];
-  const line = `<li>${OPENED_LINE.replace(/'/g, "&#x27;")}<!-- -->.</li>`;
-  check("on, the policy has one line on the notes opened: what is kept, what for, never the words, and how long", on.split(line).length === 2 && on.replace(line, "") === off && /^Notes you open from Your first reply: the company, who the note is to, how it goes out and when you opened it/.test(OPENED_LINE) && /Never what the note says\./.test(OPENED_LINE) && OPENED_LINE.endsWith(`after ${P.OPENED_KEEP_DAYS} days if you don't`), OPENED_LINE);
+  const LATEST = `${LATEST_LINE}, `;
+  const line = `<li>${OPENED_LINE.replace(/'/g, "&#x27;")}.</li>`;
+  check("on, the policy has one line on the notes opened: what is kept, what for, never the words, and how long", on.split(line).length === 2 && on.replace(line, "").replace(LATEST, "") === off && on.split(LATEST).length === 2 && /^Notes you open from Your first reply: the company, who the note is to, how it goes out and when you opened it/.test(OPENED_LINE) && /Never what the note says\./.test(OPENED_LINE) && OPENED_LINE.endsWith(`after ${P.OPENED_KEEP_DAYS} days if you don't`), OPENED_LINE);
   check("the version from before stays as it was published, on or off", old === oldOn && !old.includes("Your first reply"));
   check("the page asks the switch, and the data flows say the same", /<PrivacyView [^\n]*firstReply=\{firstReplyOn\(\)\}/.test(src("app/privacy/page.tsx")) && /deleted when they say it went out, when the deal it follows up closes or goes, and 14 days after it was opened at the latest/.test(src("docs/data-flows.md")));
 }
@@ -1347,7 +1481,7 @@ function sources() {
   console.log("\nThe code");
   const home = src("app/post/ui3/HomeLoop.tsx");
   const card = src("app/post/ui3/FirstReply.tsx");
-  check("the page draws the plan as it came: no sort and no rank", !/\.sort\(|\.filter\(/.test(card) && /if \(day\.reply\) return <PlanHome/.test(home));
+  check("the page draws the plan as it came: no sort and no rank", !/\.sort\(|\.filter\(/.test(card) && /const plan = day\.reply \?\? held;[\s\S]*if \(plan\) return <PlanHome/.test(home));
   check("the note, its sheet and its price are the app's own: the plan writes no note", !/draftFollowUp|personNote|buildMove/.test(card));
   fault(9, "one lime button on the card that leads: Reply, else Call booked", /p\.won!\.waits \? \(\s*<button type="button" className="m-btn m-btn-primary" data-plan-reply/.test(card) && /className=\{`m-btn \$\{p\.won!\.waits \? "m-btn-secondary" : "m-btn-primary"\}`\} data-plan-booked/.test(card));
   fault(5, "the button and the To line read the same list the server checks", /useFreeEmail\(field === "email" \? id : null\)/.test(src("app/post/ui.tsx")) && /freeEmailWords\(first\)/.test(src("app/post/MoveNote.tsx")));
@@ -1376,6 +1510,12 @@ function words() {
     const seen = steps();
     P.detectEntry(g.by("a"), { metDay: iso(at(2)).slice(0, 10) } as never, at(3), { gmail: true });
     const met = steps();
+    // Disconnected, what Google saw has no mark left: it is still no step of theirs.
+    P.forgetGoogle(g.log, { gmail: true, calendar: true, google: true, names: new Set(), emails: new Set() } as never);
+    const after = steps();
+    P.followedUp(g.by("a"), "gmail", at(4), at(4));
+    P.forgetGoogle(g.log, { gmail: true, calendar: true, google: true, names: new Set(), emails: new Set() } as never);
+    check("after Disconnect and delete everything, what Google saw is still not recorded", after === "sent" && steps() === "sent", [after, steps(), g.by("a").log]);
     check("a step is the member's own tap: what only Gmail or the calendar saw is never recorded", none === "" && seen === "sent" && met === "sent" && g.by("a").stage === "meeting", [none, seen, met, g.by("a")]);
   }
   check("the steps recorded are fixed labels, in order, by the plan's own rule", ((w) => {
@@ -1383,7 +1523,7 @@ function words() {
     const got = [steps()];
     w.note("a", "quarry", 0);
     got.push(steps());
-    P.followedUp(w.by("a"), "note", at(3), at(3));
+    P.followedUp(w.by("a"), "note", at(3), at(3), "you");
     w.tap("a", "replied", 4);
     got.push(steps());
     w.answer(4, 1, 0);

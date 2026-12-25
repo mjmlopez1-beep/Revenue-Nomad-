@@ -11659,7 +11659,8 @@ export async function perform(
   const toldPrice = !!teller && wasToldContactPrice(teller);
   // Your first reply: whose email its plan offers this member free now (lib/firstReplyServer.ts). Asked before the change, decided again inside it.
   // A dry run (the connector's "what would this cost") asks too: it says 0 for the email that would open for 0.
-  const planned = a?.type === "unlock" && a.entity === "contact" && a.field === "email" ? await (await import("./firstReplyServer")).planPeople(token) : null;
+  const mailIn = (it: unknown) => ((x) => x?.entity === "contact" && x.field === "email")(it as { entity?: unknown; field?: unknown } | null);
+  const planned = firstReplyOn() && ((a?.type === "unlock" && mailIn(a)) || (a?.type === "unlockMany" && Array.isArray(a.items) && a.items.some(mailIn))) ? await (await import("./firstReplyServer")).planPeople(token) : null;
   // This unlock's undo id: one a request, so a change that runs again in its batch (flush's replay) is remembered once.
   const undoId = a?.type === "unlock" || a?.type === "unlockMany" ? randomBytes(12).toString("base64url") : null;
   /** The action, for the log's slow line. */
@@ -12626,6 +12627,18 @@ export async function perform(
               free.splice(0, free.length, ...free.filter((x) => !freeCos.has(companyOf("engagement", x.node.id))));
             }
           }
+          /**
+           * Your first reply: whose email its plan shows now opens for 0 credits. Only in the trial, once a person and FREE_EMAILS a
+           * member, ever, by the ledger's own lines inside this change: two taps at once open one, and spend nothing.
+           * One that was wrong and has a new one on file is locked again (freeAgain): the new one is free too, and is the same one of the three.
+           */
+          const planGave = planned?.size && planTrial(s, me.id, nowMs) ? freeEmails(peek(s.ledger), me.id) : null;
+          const givenFree = (t: { k: string; entity: Entity; node: Node; field: string }) => !!planGave && t.entity === "contact" && t.field === "email" && planned!.has(pubId(t.node.id)) && (planGave.length < FREE_EMAILS || planGave.includes(t.k));
+          // Asked for among others, one that is free on its own is never bought, whatever page asked: it is left out, and still free.
+          const apart = a.type === "unlockMany" ? todo.filter(givenFree) : [];
+          if (apart.length) todo.splice(0, todo.length, ...todo.filter((t) => !apart.includes(t)));
+          const apartSay = apart.length ? `${apart.length === 1 ? "1 email was left out because it opens" : `${apart.length} emails were left out because they open`} free on ${apart.length === 1 ? "its" : "their"} own.` : "";
+          if (apart.length && !todo.length && !free.length) return { message: `${apartSay.slice(0, -1)}, so nothing was spent.` };
           if (!todo.length && !free.length) {
             if (a.type === "unlock") throw new ActionError(acc === "open" ? "Nothing here is locked on your plan, so no credit was spent." : "Nothing here is locked, so no credit was spent.");
             return { message: "You can already see all of these, so no credits were spent." };
@@ -12639,18 +12652,12 @@ export async function perform(
           const opensLeft = acc === "credits" ? freeCompaniesLeft(s, me.id, nowMs) : 0;
           const freeKs = new Set(todo.filter((t) => t.field === "identity" && !fromBall(t)).slice(0, opensLeft).map((t) => t.k));
           const freeK = freeKs.size ? [...freeKs][0] : null;
-          /**
-           * Your first reply: the email of a person its plan shows now opens for 0 credits. Only in the trial, once a person and
-           * FREE_EMAILS a member, ever, by the ledger's own lines inside this change: two taps at once open one, and spend nothing.
-           * One that was wrong and has a new one on file is locked again (freeAgain): the new one is free too, and is the same one of the three.
-           */
-          const planGave = planned?.size && a.type === "unlock" && planned.has(String(a.id)) && planTrial(s, me.id, nowMs) ? freeEmails(peek(s.ledger), me.id) : null;
-          const fromPlan = (t: { k: string; field: string }) => !!planGave && (planGave.length < FREE_EMAILS || planGave.includes(t.k)) && t.field === "email" && t.k === todo[0]?.k;
+          const fromPlan = (t: { k: string; entity: Entity; node: Node; field: string }) => a.type === "unlock" && t.k === todo[0]?.k && givenFree(t);
           // The page said it was free and it no longer is, or it asked for several at once: refused, never charged.
           if ((a as { free?: unknown }).free && !todo.some(fromPlan)) throw new ActionError(FREE_EMAIL_GONE);
-          const units = (t: { k: string; field: string; node: Node }) => (fromBall(t) || fromTrial(t) || fromPlan(t) ? 0 : t.field === "identity" ? COMPANY_PRICE : OTHER_PRICE);
+          const units = (t: { k: string; entity: Entity; field: string; node: Node }) => (fromBall(t) || fromTrial(t) || fromPlan(t) ? 0 : t.field === "identity" ? COMPANY_PRICE : OTHER_PRICE);
           /** What this one costs: the day's unlock limit counts it as `units`, an email or phone as one. */
-          const cost = (t: { k: string; field: string; node: Node }) => (freeKs.has(t.k) || !units(t) ? 0 : priceOf(t.field));
+          const cost = (t: { k: string; entity: Entity; field: string; node: Node }) => (freeKs.has(t.k) || !units(t) ? 0 : priceOf(t.field));
           const need = todo.reduce((n, t) => n + cost(t), 0);
           const room = todo.reduce((n, t) => n + units(t), 0);
           if (room) {
@@ -12763,6 +12770,7 @@ export async function perform(
             // Never "with everything on it": a person's email and phone still cost CONTACT_PRICE each (fresh-eyes trial-decider-email-1).
             message = only ? `Opened ${named}. ${line}` : `${message} ${named === "the company" ? "The company" : named} opened. ${line}`;
           }
+          if (apartSay) message += ` ${apartSay}`;
           const opensFree = todo.find(fromPlan);
           if (opensFree) message += " No credit spent.";
           if (ballOpened) message += ` ${ballOpened === 1 ? "The company" : `${ballOpened} companies`} opened free from your ${FEATURE_NAME}.`;

@@ -70,6 +70,8 @@ import { NextStepSheet } from "./NextStep";
 import { isOpen } from "@/lib/pipeline";
 
 const NoteSheet = onDemand((loading) => dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false, loading }));
+/** Its code, before anyone taps. Asked for from this file: the build cuts the files by who asks. */
+export const noteAhead = (): Promise<unknown> => (typeof window !== "undefined" ? import("../MoveNote") : Promise.resolve());
 
 /** Who a card is about: whatever the list has, resolved against the record and the member's own contacts. */
 export interface PersonRef {

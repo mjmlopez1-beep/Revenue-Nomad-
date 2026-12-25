@@ -359,12 +359,12 @@ export function NoteSheet({
         more
         off={
           <span>
-            <b>Merlin drafts, you send.</b> Merlin never sends for you.
+            {plan ? null : <><b>Merlin drafts, you send.</b> Merlin never sends for you.</>}
             <span className="mn-promise-more">
               {" "}
               {onMerlin
                 ? "Message on Merlin goes to their Merlin inbox when you press it. The mail buttons open a draft in your own mail."
-                : "This opens as a draft in your own mail, and nothing goes out until you press Send there. Merlin never reads your email."}
+                : plan ? "Nothing goes out until you press Send in your own mail." : "This opens as a draft in your own mail, and nothing goes out until you press Send there. Merlin never reads your email."}
             </span>
           </span>
         }
@@ -385,7 +385,7 @@ export function NoteSheet({
               ? to.from === "your own contacts" ? "from your own contacts" : "a contact you unlocked"
               : !to?.email && own && toAddr.trim().toLowerCase() === own.email.toLowerCase()
                 ? RECIPIENT_WORDS[own.from]
-                : !to?.email && buyer?.email === "locked"
+                : !to?.email && !plan && buyer?.email === "locked"
                   ? `${first}'s email is on the record, ${freeEmail ? FREE_SAY : CONTACT_SAY}. Or type an address you have.`
                   : null
           }
@@ -405,7 +405,7 @@ export function NoteSheet({
               {buyer?.email === "locked"
                 ? freeEmail
                   ? freeEmailWords(first)
-                  : `${lockedEmailWords(first)} Or copy the note.`
+                  : plan ? lockedEmailWords(first) : `${lockedEmailWords(first)} Or copy the note.`
                 : to
                   ? `No email yet for ${first}.`
                   : facts.kind === "roleCold" || m.open
@@ -450,7 +450,8 @@ export function NoteSheet({
                 {busy ? "Sending" : "Message on Merlin"}
               </button>
             )}
-            {sendable && (
+            {/* From Home's plan the one strong button does something: with no address yet, getting it comes first. */}
+            {sendable && (!plan || !!toAddr.trim()) && (
               <button type="button" className={`btn${posting && !plan ? "" : " btn-pine"} mn-go sd-approve`} disabled={approve.busy} aria-busy={approve.busy} onClick={approveIt}>
                 <SendIcon /> {approve.busy ? "Sending" : "Approve and send"}
               </button>
@@ -546,7 +547,7 @@ export function NoteSheet({
         </div>
         {ownWords && (
           <p className="mn-kept" data-note-kept>
-            Your version of this note is kept. It opens the same way wherever you write to {first ?? "them"}.{" "}
+            Your version of this note is kept.{plan ? "" : ` It opens the same way wherever you write to ${first ?? "them"}.`}{" "}
             <button type="button" className="mn-kept-reset" onClick={() => change(drafted.current.subject, drafted.current.body)}>
               Use Merlin&apos;s draft again
             </button>

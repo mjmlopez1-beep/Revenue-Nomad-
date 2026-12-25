@@ -335,6 +335,7 @@
 .rp-why { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--m-muted); font-family: inherit; font-size: var(--m-fs-14); font-weight: 500; line-height: 1.4; }
 /* The sheet's one way on is lime at every size, like the button that opened it: a free email, or whatever leads a sheet opened from the plan. */
 .mn-foot:not(:has(.btn-pine)) .ppl-earn.cu-btn[data-free],
+.mn-sheet:has([data-plan-note]) .mn-foot:not(:has(.btn-pine)) .mn-acts > .ne .ppl-earn.cu-btn:not(:disabled),
 .mn-sheet:has([data-plan-note]) .mn-foot:not(:has(.btn-pine)) :is(.ne-btn.ne-primary, .ne-clay-strong .cy-btn:not([disabled])) { border-color: transparent; background: var(--volt); box-shadow: none; color: var(--pine); font-size: var(--m-fs-16); font-weight: 700; }
 .mn-foot:not(:has(.btn-pine)) .ppl-earn.cu-btn[data-free]:hover:not(:disabled) { background: var(--volt-hover); }
 .mn-fields.rp-first .mn-body { border-bottom: 1px solid var(--line); }

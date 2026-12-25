@@ -64,7 +64,7 @@ export async function oldCopiesTick(nowMs = Date.now()): Promise<{ undo: number;
       const entries = d.pipeline?.[id]?.entries;
       let n = 0;
       peek(entries ?? []).forEach((e, i) => {
-        // undoAtOf: with RN_PIPE2 a copy's own `at` is the year 1970, so every Undo would go at once.
+        // Its own time (undoAtOf): `at` is long past on purpose in a copy of only what the tap changed, and that Undo still works.
         if (!e.markUndo || nowMs - Date.parse(undoAtOf(e.markUndo)) <= MARK_UNDO_MS) return;
         if (!seen.has(e.id) && !s.network?.[id]?.google && /"google":true/.test(`${e.markUndo.prev} ${e.markUndo.intro}`)) google++;
         seen.add(e.id);

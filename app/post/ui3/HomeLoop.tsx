@@ -44,7 +44,7 @@ import { useMarket } from "./marketData";
 import { setCrystalView } from "./crystalView";
 import { setDealFocus, setPipelineFilter } from "./dealFocus";
 import { useOncePerSession } from "./HomeMoves";
-import { loadDay, sawDay, tapDay, useDay } from "./homeDayStore";
+import { loadDay, sawDay, tapDay, useDay, useHeldPlan } from "./homeDayStore";
 import { FirstReply } from "./FirstReply";
 import { PlanSaid } from "./planSaid";
 import * as shareApi from "./work/evidence/share/api";
@@ -60,6 +60,7 @@ export function HomeLoop({ since = null }: { /** The member's last visit before 
   const c = useApp();
   const pipe = usePipeline(true).view;
   const { day, failed } = useDay(true, since);
+  const held = useHeldPlan();
 
   // A deal changed anywhere (a note marked sent in its sheet, a move on Pipeline): the day follows. A target whose note
   // went out leaves Your targets the moment the pipeline says so, before the day is read again.
@@ -92,7 +93,8 @@ export function HomeLoop({ since = null }: { /** The member's last visit before 
     );
 
   // In the trial, until the first reply: the plan leads, and what is left of the loop waits quietly under it.
-  if (day.reply) return <PlanHome day={underPlan(day)} plan={day.reply} pipe={pipe} />;
+  const plan = day.reply ?? held;
+  if (plan) return <PlanHome day={underPlan({ ...day, reply: plan })} plan={plan} pipe={pipe} />;
   const one = firstTarget(day);
   if (one) return <FirstTarget day={day} t={one} />;
 

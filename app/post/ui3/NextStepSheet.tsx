@@ -26,7 +26,7 @@ import { relOfWarmth } from "./model";
 import { catchUpRoute } from "@/lib/paths/ties";
 import { seatOfName } from "./coIntel";
 import { CompanyNoteSheet, holderDraft, useSeatKnown } from "./CompanyPeople";
-import { DraftSheet, PersonDraftSheet, personNote, useResolved } from "./PersonCard";
+import { DraftSheet, PersonDraftSheet, noteAhead, personNote, useResolved } from "./PersonCard";
 import { askedOf, dealOf, paperToSign, stepOnDeal } from "./dealState";
 import { openDealPaper } from "./dealPaper";
 import { useRecord } from "./recordStore";
@@ -37,9 +37,12 @@ import { isName, meetAnyone, meetWords } from "@/lib/firstReplyWords";
 
 const FollowUpSheet = onDemand((loading) => dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false, loading }));
 const AskSheet = onDemand((loading) => dynamic(() => import("./Warm").then((m) => m.AskSheet), { ssr: false, loading }));
+/** The code of every note this sheet can open, before anyone taps: a note then opens whatever the connection does by then. */
+export const notesAhead = (): Promise<unknown> => (typeof window !== "undefined" ? Promise.allSettled([import("../FollowUpSheet"), import("./Warm"), noteAhead()]) : Promise.resolve());
 
 export function NextStepSheet({ id, rec: given, onClose: close, route, way, to, onNone }: { id: string; rec: CompanyRecord | null; onClose: () => void; /** The way in to write from, in place of the record's own (Home's plan, past a fractional in their seat there). */ way?: DayWay; /** After an introduction: who decides there, as the page that opened it named them (Home's plan). */ to?: string; /** A way in other than the record's own (a person's row on the company page). */ route?: string | null; /** Nobody to write to from here: the company page opens the note to whoever decides. Else the company's page opens. */ onNone?: () => void }) {
   const c = useApp();
+  const toast = useToast();
   // Closed once, whoever closes it: a page with several notes to write moves on by one.
   const gone = useRef(false);
   const onClose = useCallback(() => {
@@ -50,7 +53,11 @@ export function NextStepSheet({ id, rec: given, onClose: close, route, way, to, 
   // Tapped before the page had the company's record: it is on its way, and the note waits for the person it names.
   const own = useRecord(id);
   const rec = given ?? own;
-  const by = way ?? rec?.wayIn ?? null;
+  // From Home's plan the note keeps the way in it opened with: a record read again under it never puts another note in place of words being typed.
+  const plan = !!usePlanNote();
+  const held = useRef<DayWay | null>(null);
+  if (plan && !held.current) held.current = way ?? rec?.wayIn ?? null;
+  const by = plan ? held.current : way ?? rec?.wayIn ?? null;
   const [late, setLate] = useState(false);
   // Nobody by that name to write to after all: the note to whoever decides.
   const [noTo, setNoTo] = useState(false);
@@ -72,6 +79,12 @@ export function NextStepSheet({ id, rec: given, onClose: close, route, way, to, 
     if (opened.current === null) opened.current = step;
     else if (opened.current !== step) onClose();
   }, [step, onClose]);
+  // From Home's plan: no record, no note to someone else in its place.
+  const lost = plan && late && !by && !rec && !route && !deal;
+  useEffect(() => {
+    if (lost) (toast(NOTE_LOST, true), onClose());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lost]);
   const answer = (asked?.repliedAt ? asked.conversation : null) ?? (key === "answer" ? rec?.status.ask?.conversation : null) ?? null;
   // Nothing to draft from here: the company's own page has every way to reach it.
   const closed = !!deal && (!isOpen(deal.stage) || (!route && stepOnDeal(deal)));
@@ -97,10 +110,11 @@ export function NextStepSheet({ id, rec: given, onClose: close, route, way, to, 
   if (deal && isOpen(deal.stage) && (deal.stage !== "reach" || asked)) return <FollowUpSheet f={due} rec={deal} me={c.me} onClose={onClose} />;
   if (by?.route) return <WaySheet id={id} name={rec?.name ?? i?.c.name ?? null} route={by.route} way={by} past={!!way} onClose={onClose} />;
   if (by?.record) return <RecordSheet id={id} way={by} onClose={onClose} onNone={none} />;
-  if (!rec && !late) return <SheetWait />;
+  if (!rec && (!late || plan)) return <SheetWait />;
   return i ? <CompanyNoteSheet i={i} radar={null} onClose={onClose} /> : null;
 }
 
+const NOTE_LOST = "The note didn't load. Try again.";
 /** How long a tapped step waits for the record before it opens the note to whoever decides. */
 const RECORD_WAIT_MS = 6000;
 
@@ -131,18 +145,28 @@ function WaySheet({ id, name, route: rid, way, past, deal, due, onClose }: { /**
   const c = useApp();
   const toast = useToast();
   const { data, failed, off } = useWayIn(id);
-  const route = data?.routes.find((r) => r.id === rid) ?? data?.routes.find((r) => !past || !catchUpRoute(r)) ?? null;
-  const known = useKnown().known;
+  const plan = !!usePlanNote();
+  const know = useKnown();
+  const known = know.known;
+  const found = data?.routes.find((r) => r.id === rid) ?? data?.routes.find((r) => !past || !catchUpRoute(r)) ?? null;
+  // From Home's plan the note keeps the route and the person it opened with, whatever is read again under it.
+  const kept = useRef<typeof found>(null);
+  if (plan && !kept.current) kept.current = found;
+  const route = plan ? kept.current : found;
   const via = route && route.between > 0 ? route.nodes[1] : null;
   const last = route ? route.nodes[route.nodes.length - 1] : null;
-  const { k } = useResolved({ companyId: null, label: via?.label ?? null, named: !!via && !via.locked && !via.company });
+  const { k: k0 } = useResolved({ companyId: null, label: via?.label ?? null, named: !!via && !via.locked && !via.company });
+  const settled = !via || !!known || know.off || know.failed;
+  const first = useRef<{ k: typeof k0 } | null>(null);
+  if (plan && route && settled && !first.current) first.current = { k: k0 };
+  const k = plan ? first.current?.k ?? null : k0;
   const i = c.byId.get(id) ?? null;
   // In a seat there now: the catch-up note, whoever they are to the member. Never an ask for an introduction.
   const seat = useMemo(() => (i && via && route && catchUpRoute(route) ? seatOfName(i, via.label) : null), [i, via, route]);
   const mine = useSeatKnown(i, seat);
   const peer = useMemo(() => (i && seat ? holderDraft(i, seat, "merlin", mine) : null), [i, seat, mine]);
   // From Home's plan the ask names who to meet: "whoever leads Sales" can be the very seat that is empty.
-  const meet = usePlanNote() && route && i ? meetWords(route.nodes, i.c.name) ?? meetAnyone(i.c.name) : null;
+  const meet = plan && route && i ? meetWords(route.nodes, i.c.name) ?? meetAnyone(i.c.name) : null;
   const warm = useMemo(() => {
     const n = via && !via.at?.startsWith("h") && k && i && !i.c.hidden ? personNote(c.me, i, null, k, null, { intro: true, recent: known?.recent ?? null, signal: null }) : null;
     return n && meet ? { ...n, m: { ...n.m, noteMeet: meet } } : n;
@@ -150,17 +174,17 @@ function WaySheet({ id, name, route: rid, way, past, deal, due, onClose }: { /**
   const [plain, setPlain] = useState(false);
   // The route didn't load (a busy minute, a dropped connection): a note straight to someone needs only their name, and the record has it.
   const direct = way && (way.kind === "know" || way.kind === "write") ? way.nodes.find((n) => n.role === "decides") ?? null : null;
-  const missed = failed || off || (!!data && !route);
+  const missed = !(plan && route) && (failed || off || (!!data && !route));
   const toDirect = missed && !!direct && !!i && !i.c.hidden && !plain;
   const lost = missed && !toDirect;
   useEffect(() => {
     if (!lost) return;
-    toast("Your way in didn't load. Try again.", true);
+    toast(plan ? NOTE_LOST : "Your way in didn't load. Try again.", true);
     onClose();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lost]);
   if (toDirect) return <PersonDraftSheet r={{ companyId: id, label: direct.label, named: true, sub: direct.sub ?? undefined }} onClose={onClose} onNone={() => setPlain(true)} />;
-  if (!route || !last) return <SheetWait />;
+  if (!route || !last || (plan && !settled)) return <SheetWait />;
   if (route.wrote && deal && isOpen(deal.stage) && deal.stage !== "reach") return <FollowUpSheet f={due ?? null} rec={deal} me={c.me} onClose={onClose} />;
   if (peer && seat?.name) return <DraftSheet draft={peer} to={{ name: seat.name, role: seat.what }} hideWarmth onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
   if (warm && k) return <DraftSheet draft={warm} to={{ name: k.name, role: k.title }} hideWarmth={!relOfWarmth(k.warmth)} intro onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;

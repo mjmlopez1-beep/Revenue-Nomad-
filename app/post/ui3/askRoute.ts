@@ -24,7 +24,7 @@ export async function markRoute(toast: Toast, companyId: string, route: RouteVie
 }
 /** The same from Warm paths' own cards (warm2), which know the way in by its id and the person. */
 export async function markWay(toast: Toast, companyId: string, w: { id: string; help: boolean; to: { name?: string | null; role?: string | null; google?: boolean } }, /** From Warm paths (RN_WARM2): follow up in a week. */ week = false, /** From Home's plan: the company's deals as it had them (lib/pipeline.ts noteSeen). */ seen?: string): Promise<boolean> {
-  const ok = await markAsSent(toast, { type: "pipeline.sent", companyId, from: "network", to: w.to, ...asAsk(w.help), ...(week ? { week } : {}), ...(seen === undefined ? {} : { seen }) }, () => void wayPost(companyId, { do: "drop" }));
+  const ok = await markAsSent(toast, { type: "pipeline.sent", companyId, from: "network", to: w.to, ...asAsk(w.help), ...(week ? { week } : {}), ...(seen === undefined ? {} : { seen }) }, () => void wayPost(companyId, { do: "drop" }), companyId);
   if (!ok) return false;
   await keepWay(companyId, w.id, week);
   return true;

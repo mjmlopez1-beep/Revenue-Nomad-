@@ -952,7 +952,7 @@ async function main() {
   const dayAgo = (n: number) => new Date(Date.now() - n * DAY).toISOString().slice(0, 10);
   const deal = (i: number, companyId: string, stage: string, due: string, to: Record<string, unknown>) => ({
     id: `pl_t${i}`, companyId, stage, channel: "email", to, source: "move", dates: { sent: new Date(Date.now() - 5 * DAY).toISOString(), ...(stage !== "sent" ? { [stage]: new Date(Date.now() - 3 * DAY).toISOString() } : {}) },
-    via: { sent: "note" }, due, follow: 0, lastOut: new Date(Date.now() - 5 * DAY).toISOString(), seen: {}, notes: [{ at: nowIso(), text: "Private note about the deal" }], log: [],
+    via: { sent: "note", ...(stage !== "sent" ? { [stage]: "you" } : {}) }, due, follow: 0, lastOut: new Date(Date.now() - 5 * DAY).toISOString(), seen: {}, notes: [{ at: nowIso(), text: "Private note about the deal" }], log: [],
     createdAt: new Date(Date.now() - 5 * DAY).toISOString(), updatedAt: new Date(Date.now() - 3 * DAY).toISOString(),
   });
   await T.mutate((d) => {
