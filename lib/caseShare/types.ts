@@ -74,6 +74,12 @@ export interface ShareLink {
   doneAt?: string;
   /** The last return alert (at most one each RETURN_ALERT_MS). */
   backAlertAt?: string;
+  /** The end of a short address, /c/<words>-<short> (RN_PULSE_CASE): 12 letters and digits, picked at random. */
+  short?: string;
+  /** Seconds each part of the page was in front of a reader (SECTIONS ids). */
+  parts?: Record<string, number>;
+  /** A reader tapped Talk to <member>: when, and which reader. */
+  asks?: ShareOpen[];
 }
 
 /** State.caseShare: by member id. */
@@ -107,6 +113,10 @@ export const MOVE_FRESH_MS = 3 * 86_400_000;
 /** Home shows at most this many. */
 export const MOVES_SHOWN = 3;
 
+/** Taps on Talk to <member> a link keeps, and how long the same reader's next one is the same ask. */
+export const ASKS_KEPT = 20;
+export const ASK_AGAIN_MS = 86_400_000;
+
 /** The page's sections, in order, with the words the member reads ("Read to the problem"). */
 export const SECTIONS = [
   { id: "top", label: "the top" },
@@ -122,6 +132,28 @@ export const SECTION_IDS: readonly string[] = SECTIONS.map((s) => s.id);
 /** A page token: 32 characters of base64url. */
 export const TOKEN_RE = /^[A-Za-z0-9_-]{32}$/;
 export const isShareToken = (t: unknown): t is string => typeof t === "string" && TOKEN_RE.test(t);
+/** A short address's end: letters and digits that can't be mistaken for each other. 12 of them are 59 bits. */
+export const SHORT_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
+export const SHORT_RE = /(?:^|-)([a-hjkmnp-z2-9]{12})$/;
+/** What a page's address may be: a token, or words that end in a short one (only while `kit`, RN_PULSE_CASE). */
+export const isPageKey = (t: unknown, kit: boolean): t is string => isShareToken(t) || (kit && typeof t === "string" && (t as string).length <= 90 && /^[a-z0-9-]+$/.test(t) && SHORT_RE.test(t));
+/** Words in an address: "Alderbrook Labs" is "alderbrook-labs". */
+export const slugWords = (t: string, max = 28): string =>
+  t
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, max)
+    .replace(/^-+|-+$/g, "");
+/** The words before the random end: the client while it is named, then the buyer's first name. */
+export const addressWords = (client: string | null | undefined, buyer: string): string => [slugWords(client ?? ""), slugWords(buyer.trim().split(/\s+/)[0] ?? "", 20)].filter(Boolean).join("-");
+/** "Dana, Larkfield Energy" or "Dana at Larkfield Energy": who a link is for, from one field. */
+export function whoFor(raw: string): { name: string; company: string } {
+  const t = raw.replace(/\s+/g, " ").trim();
+  const m = /^(.+?)(?:\s*,\s*|\s+(?:at|from)\s+)(.+)$/i.exec(t);
+  return m ? { name: m[1].trim(), company: m[2].trim() } : { name: t, company: "" };
+}
 /** A link's handle. */
 export const LINK_ID_RE = /^sl_[A-Za-z0-9_-]{12}$/;
 
@@ -170,6 +202,9 @@ export interface LinkView {
   reached: string[];
   firstAt: string | null;
   lastAt: string | null;
+  /** Only with RN_PULSE_CASE: seconds by part, in page order, and the newest time a reader asked to talk (null once Mark done). */
+  parts?: { id: SectionId; secs: number }[];
+  askedAt?: string | null;
 }
 
 /** GET /api/case-share?caseId=. Without Pro: canUse false, the words and the upgrade link. */
@@ -192,6 +227,8 @@ export interface ShareMove {
   lastAt: string;
   newReaders: number;
   caseTitle: string;
+  /** They tapped Talk to <member> (RN_PULSE_CASE). */
+  asked?: true;
 }
 
 /** The public page's facts: the case as the prospect may read it, and who sent it. Nothing else. */
@@ -209,11 +246,13 @@ export interface CasePageCase {
   took: string;
   quote: { text: string; by: string } | null;
   workType: string[];
+  /** Only with RN_PULSE_CASE: the numbers to show big, the results' words when none of them does, and the client's review behind the quote. */
+  kit?: { big: { n: string; k: string }[]; words: string; review: { by: string; first: string; on: string; again: boolean } | null };
 }
 export interface CasePage {
   status: "ok" | "off";
   case?: CasePageCase;
-  from?: { name: string; title: string; first: string; initials: string };
+  from?: { name: string; title: string; first: string; initials: string; photo?: string };
 }
 
 /* ---------- small helpers (pure) ---------- */
@@ -270,7 +309,8 @@ export function forwardLine(newReaders: number): string | null {
 }
 
 /** The Home move's headline: "Dana Park opened your case study twice." */
-export function moveHead(m: Pick<ShareMove, "name" | "opens">): string {
+export function moveHead(m: Pick<ShareMove, "name" | "opens" | "asked">): string {
+  if (m.asked) return `${m.name} wants to talk.`;
   return `${m.name} opened your case study${m.opens > 1 ? ` ${times(m.opens)}` : ""}.`;
 }
 /** The Home move's one line: "4 min on it, last opened today." */
@@ -278,6 +318,51 @@ export function moveLine(m: Pick<ShareMove, "secs" | "lastAt" | "newReaders">, n
   const when = dayWords(m.lastAt, nowMs, tzMin).replace(/^last /, "");
   return `${secsWords(m.secs).replace(/^under a minute$/, "Under a minute")} on it, last opened ${when}.${m.newReaders > 0 ? " Likely forwarded." : ""}`.replace(/^(\w)/, (x) => x.toUpperCase());
 }
+
+/* ---------- a link for each buyer, in words (RN_PULSE_CASE) ---------- */
+
+export const firstOf = (name: string): string => name.trim().split(/\s+/)[0] ?? "";
+export const possessive = (name: string): string => `${name}${/\s.*s$/i.test(name) ? "'" : "'s"}`;
+/** "today", "yesterday", "last Tuesday", "on Dec 3". */
+const whenWords = (iso: string, nowMs: number, tzMin: number) => dayWords(iso, nowMs, tzMin).replace(/^(?=[A-Z])/, "on ");
+/** The headline on a buyer's card: "Priya's link was opened again today". */
+export function buyerHead(l: Pick<LinkView, "to" | "on" | "opens" | "returns" | "lastAt" | "askedAt">, nowMs: number, tzMin = 0): string {
+  const who = firstOf(l.to.name);
+  if (!l.on) return `${possessive(who)} link is off`;
+  if (l.askedAt) return `${who} wants to talk`;
+  if (!l.opens || !l.lastAt) return `${possessive(who)} link is not opened yet`;
+  return `${possessive(who)} link was opened ${l.returns ? "again " : ""}${whenWords(l.lastAt, nowMs, tzMin)}`;
+}
+/** "1 minute", "under a minute". */
+export function minuteWords(secs: number): string {
+  if (secs < 60) return "under a minute";
+  const m = Math.round(secs / 60);
+  return `${m} ${m === 1 ? "minute" : "minutes"}`;
+}
+/** The line under it: "Larkfield Energy · 2 visits · 4 minutes · 1 new reader". */
+export function buyerLine(l: Pick<LinkView, "to" | "opens" | "secs" | "newReaders">): string {
+  return [l.to.company ?? "", ...(l.opens ? [`${l.opens} ${l.opens === 1 ? "visit" : "visits"}`, minuteWords(l.secs)] : []), l.newReaders ? `${l.newReaders} new ${l.newReaders === 1 ? "reader" : "readers"}` : ""].filter(Boolean).join(" · ");
+}
+/** A part's name as the member reads it beside its minutes. The top is the headline and the big numbers, so it is the results. */
+export function partName(id: SectionId, me: string, reviewer: string | null): string {
+  return id === "problem" ? "Before" : id === "did" ? `What ${me} did` : id === "quote" ? (reviewer ? `${possessive(reviewer)} review` : "The quote") : id === "end" ? "The end" : "Results";
+}
+/** Parts as bars: the ones read, longest first, at most four; the top and the results are one. */
+export function partBars(parts: LinkView["parts"], me: string, reviewer: string | null): { name: string; secs: number; share: number }[] {
+  const by = new Map<string, number>();
+  for (const p of parts ?? []) if (p.id !== "end" && p.secs > 0) by.set(partName(p.id, me, reviewer), (by.get(partName(p.id, me, reviewer)) ?? 0) + p.secs);
+  const top = Math.max(1, ...by.values());
+  return [...by.entries()].map(([name, secs]) => ({ name, secs, share: Math.max(0.04, secs / top) })).sort((a, b) => b.secs - a.secs).slice(0, 4);
+}
+/** "2 min", "40 sec". */
+export const shortTime = (secs: number): string => (secs < 60 ? `${Math.max(1, Math.round(secs))} sec` : `${Math.round(secs / 60)} min`);
+/** Under a review: "Reviewed by Renee Oduya, COO, September 8, 2026". */
+export function reviewedLine(r: { by: string; on: string }): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(r.on);
+  const month = m ? ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][Number(m[2]) - 1] : undefined;
+  return `Reviewed by ${r.by.replace(/^The /, "the ") || "the client"}${m && month ? `, ${month} ${Number(m[3])}, ${m[1]}` : ""}`;
+}
+export const TOLD_BY = (first: string) => `Results as told by ${first}, who can see when this page is opened`;
 
 /** A prospect's company as typed: a website reads as its host ("www.acme.com/about" reads "acme.com"). */
 export function companyWords(raw: unknown): string {

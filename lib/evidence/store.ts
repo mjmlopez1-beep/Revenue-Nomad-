@@ -29,6 +29,8 @@ import { caseMotionOf, rankCases, scoreCase, type CompanyFacts } from "./match";
 import { closestCase, type ClosestProof, type ProofCase } from "./closest";
 import { allTags, cleanTags, fitTags, suggestTags } from "./tags";
 import { nameMayShow } from "../california";
+import { pulseCaseOn } from "../pulse/flags";
+import { rnLinkOn } from "../rnlink/client";
 import { NEEDS_WORDS, caseHasContent, caseReady, shownStatus } from "./quality";
 import { closeTierMonth, closeTierName, closeTierYear } from "../billing/rules";
 import {
@@ -52,6 +54,7 @@ import {
   outcomeLine,
   type CaseAnswers,
   type CaseMatch,
+  type CaseReview,
   type CaseView,
   type EvidenceCase,
   type EvidenceList,
@@ -175,8 +178,28 @@ export function quoteOut(c: EvidenceCase): { text: string; by: string } | undefi
   if (!c.quote?.text) return undefined;
   return { text: safeText(c, c.quote.text), by: safeText(c, quoteByOut(c)) };
 }
+/** The client's review behind a case's quote: only while the quote is still theirs, word for word. Edited, it is the member's own quote again. */
+export function reviewOf(c: Pick<EvidenceCase, "quote" | "rn">): CaseReview | null {
+  const r = c.rn?.review;
+  const q = c.quote;
+  return r && q && q.text === r.text && q.by === r.by && q.title === r.title ? r : null;
+}
+/** The numbers a Revenue Nomad case shows big: only while the sentence each stands in is still among the member's words. */
+export const bigOf = (c: Pick<EvidenceCase, "rn" | "answers">) => (c.rn?.big ?? []).filter((b) => c.answers.numbers.includes(b.from));
 /** Usable in proposals, matching and the card: ready, and checked by the member when their agent saved it. */
 export const usable = (c: EvidenceCase) => caseReady(c) && !c.review;
+
+function rnView(c: EvidenceCase): NonNullable<CaseView["rn"]> {
+  const r = reviewOf(c);
+  const o = c.outcomes[0];
+  const b = bigOf(c)[0];
+  return {
+    readAt: c.rn!.readAt,
+    result: o?.before && o.after ? outcomeLine(o) : b ? (b.k.startsWith("first ") ? `First ${b.n} ${b.k.slice(6)}` : `${b.n} ${b.k}`) : "",
+    review: r ? { by: r.by, title: r.title, on: r.on, again: r.again } : null,
+    had: !!c.rn!.had,
+  };
+}
 
 /** A case for its own member's page. `reveal`: the client's name too, for the member's own eye (never through the connector). */
 export function caseView(c: EvidenceCase, reveal = false): CaseView {
@@ -214,6 +237,7 @@ export function caseView(c: EvidenceCase, reveal = false): CaseView {
     review: !!c.review,
     blanks: blanksIn(...caseWords(c)),
     checks: [...(c.checks ?? [])],
+    ...(reveal && c.rn && pulseCaseOn() ? { rn: rnView(c) } : {}),
     text: out(c.text),
     textBy: c.textBy,
     showOnCard: c.showOnCard,
@@ -432,13 +456,19 @@ const blank = (id: string, nowIso: string): EvidenceCase => ({
 
 const aiState = (s: State, memberId: string) => ({ on: aiConfigured() && T.closeNow(s, memberId), agreed: !!s.evidenceAi?.[memberId] });
 
+/** Whether the member's Revenue Nomad profile can be read into case studies (their sign-in email's own, or not looked up yet), and when it last was. */
+function rnState(s: State, memberId: string): { can: boolean; readAt: string | null } {
+  const r = s.rnlink?.[memberId];
+  return { can: rnLinkOn() && (!r?.at || (r.found && !r.mine && !!r.data?.profileUrl)), readAt: r?.read?.at ?? null };
+}
+
 /** GET /api/evidence: the member's cases, newest first. Without Close: the words, the link and how many are kept. */
 export async function listEvidence(token: string | null, o: { reveal?: boolean; origin?: string } = {}, nowMs = Date.now()): Promise<EvidenceList> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = meOf(seed, s, token);
   const mine = mineIn(s, me.id);
   const tags = { categories: fitTags().categories.map((c) => c.name), tags: allTags() };
-  const common = { limit: L.cases, tags, problems: [...PROBLEMS], motions: [...CASE_MOTIONS], ai: aiState(s, me.id) };
+  const common = { limit: L.cases, tags, problems: [...PROBLEMS], motions: [...CASE_MOTIONS], ai: aiState(s, me.id), ...(pulseCaseOn() ? { kit: { rn: rnState(s, me.id) } } : {}) };
   if (!T.closeNow(s, me.id, nowMs)) return { canUse: false, plan: CLOSE_EVIDENCE, upgrade: upgradeUrl(base(o.origin), "evidence"), kept: mine.length, cases: [], ...common, tags: { categories: tags.categories, tags: [] }, ai: { on: false, agreed: common.ai.agreed } };
   const earns = earnsIn(seed, s, me, nowMs);
   const cases = [...mine].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0)).map((c) => ({ ...caseView(c, !!o.reveal), ...(earns.has(c.id) ? { earns: earns.get(c.id)! } : {}) }));
@@ -1118,3 +1148,6 @@ export const tagsFor = (text: string) => suggestTags(text);
 
 /** For tests. */
 export const evidenceInternals = { companyFactsIn, scoreCase, mapsOf };
+
+/** For lib/evidence/fromRn.ts, which writes cases by the same rules. */
+export const caseParts = { allOf, applyPatch, blank, gate, meOf, newId, seatFor, seatRecordsIn };
