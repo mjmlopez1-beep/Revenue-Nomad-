@@ -69,15 +69,15 @@ export function legacyPricing(m: Money, role: string): Pricing {
   return {
     options: opts.map((o, i) => {
       const pick: MoneyPick = { optionId: m.options && m.options.length > 1 ? o.id : null, on: [] };
-      // Two billings exist there: a quarterly or yearly fee reads "once", as add-ons do, and the schedule in words says how often.
-      const f = leadFee(totals(m, pick));
+      // Two billings exist there, so a quarterly or yearly fee is stored as "once": whatever shows a price reads its words from the frozen fees (priceWords.ts).
+      const f = leadFee(m, pick);
       const lines = scheduleLines(m, pick);
       return { id: o.id, name: o.name, price: f.amount, billing: f.cadence === "monthly" ? ("month" as const) : ("once" as const), note: lines.slice(0, 2).join(". ").slice(0, 120), included: lines, ...(i === 0 ? { recommended: true } : {}) };
     }),
     addOns: addOnsOf(m),
   };
 }
-/** What the client may turn on, as the signed record's add-ons: each optional row, and each optional section as one. A quarterly or yearly fee reads "once" there; the schedule in words carries its real frequency. */
+/** What the client may turn on, as the signed record's add-ons: each optional row, and each optional section as one. A quarterly or yearly fee is stored as "once" there; what is shown reads priceWords.ts. */
 function addOnsOf(m: Money) {
   const first = (rows: Money["rows"]) => rows.find((r) => rowPrice(m, r) > 0 && r.cadence !== "one-time");
   return [
@@ -97,7 +97,7 @@ export function choiceRec3(c: Client3, choice: Choice): ChoiceRec {
   const m = moneyOfClient(c.money);
   const pick = pickOfChoice(m, choice);
   const t = totals(m, pick);
-  const f = leadFee(t);
+  const f = leadFee(m, pick);
   const name = m.options?.find((o) => o.id === pick.optionId)?.name ?? c.role ?? "Engagement";
   const addOns = addOnsOf(m).filter((a) => pick.on.includes(a.id));
   const names = addOns.map((a) => a.name);

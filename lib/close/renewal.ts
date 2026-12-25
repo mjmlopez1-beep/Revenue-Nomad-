@@ -7,6 +7,9 @@
  * start (term.startDate or start.date, else the day it was signed) plus term.initialMonths. With
  * neither, the member is asked once on the signed proposal (lib/close/server.ts setRenewalEnd).
  */
+import { docFields } from "../proposals/library";
+import { leadWords } from "../proposals/p3/money";
+import type { StoredProposal } from "../proposals/types";
 
 const DAY = 86_400_000;
 export const RENEW_DAYS = 30;
@@ -298,11 +301,20 @@ export function renewalFields(f: Record<string, string>, end: string, nowMs: num
   return out;
 }
 
-/** "You're on Operator at $12,000 a month." from the signed fields and the option picked, when known. */
-export function termsLine(f: Record<string, string>, option: string | null): string | null {
-  const fee = String(f["pricing.monthlyFee"] ?? "").trim();
-  if (option && fee) return `You're on ${option} at ${fee} a month.`;
-  if (fee) return `You're at ${fee} a month.`;
+/**
+ * The fee a signed proposal runs at, in words: "$12,000 a month". Proposals, rebuilt: the option and add-ons that were
+ * accepted, with how often they are billed, never the fee the page opened on. Every other proposal: its monthly fee field.
+ */
+export function feeSaid(p: Pick<StoredProposal, "fields" | "version" | "signer" | "p3">): string | null {
+  if (p.p3) return p.p3.accepted ? leadWords(p.p3.accepted.money, p.p3.accepted.pick) : null;
+  const fee = String(docFields(p)["pricing.monthlyFee"] ?? "").trim();
+  return fee ? `${fee} a month` : null;
+}
+
+/** "You're on Operator at $12,000 a month." from the fee that was signed (feeSaid) and the option picked, when known. */
+export function termsLine(fee: string | null, option: string | null): string | null {
+  if (option && fee) return `You're on ${option} at ${fee}.`;
+  if (fee) return `You're at ${fee}.`;
   if (option) return `You're on ${option}.`;
   return null;
 }

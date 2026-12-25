@@ -37,6 +37,7 @@ export interface AlertFacts {
   totalMs?: number;
   mostRead?: string | null;
   skipped?: string[];
+  /** `fee`: in words, with how often ("$12,000 a month"). */
   signed?: { option: string | null; fee: string | null; won: boolean; copyUrl: string | null };
   declined?: { reason: string };
   renewal?: { end: string; endWords: string; days: number; terms: string | null };
@@ -198,7 +199,7 @@ export function alertWords(f: AlertFacts, notifications: string): AlertOut {
         };
       }
       const g = f.signed!;
-      const what2 = g.option ? `${g.option}${g.fee ? `, ${g.fee} a month` : ""}` : g.fee ? `${cut(f.title, 100)}, ${g.fee} a month` : cut(f.title, 100);
+      const what2 = g.option ? `${g.option}${g.fee ? `, ${g.fee}` : ""}` : g.fee ? `${cut(f.title, 100)}, ${g.fee}` : cut(f.title, 100);
       const adds = f.adds?.length ? `, plus ${andList(f.adds)}` : "";
       return {
         slack: {

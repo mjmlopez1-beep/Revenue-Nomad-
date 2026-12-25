@@ -9,6 +9,7 @@
 import { useState } from "react";
 import { useToast } from "../../ui/shared";
 import type { View3 } from "@/lib/proposals/p3/server";
+import { pipelineValue } from "@/lib/proposals/p3/money";
 import { barWords } from "../../sign/Client3";
 import { Countersign } from "../MySignature";
 import { api, open3, toEvidence, when, type Res } from "./api";
@@ -72,7 +73,7 @@ export function Accepted({ v, setV, onBack, onGone }: { v: View3; setV: (v: View
                 <span>{x.contract.title}, built from the accepted option and your terms.</span>
                 {!stepAt("countersign").done && v.proposal.status === "client_signed" ? <Countersign p={v.proposal} line="You both get the sealed PDF once you do." onDone={async () => take(await open3(id), "Countersigned. You both get the signed PDF.")} /> : null}
               </li>
-              <li className="done"><b>Pipeline: {v.proposal.company.name} moved to Won</b><span>{barWords(x.accepted.money, x.accepted.pick).big}, with the schedule above as its value.</span></li>
+              <li className="done"><b>Pipeline: {v.proposal.company.name} moved to Won</b><span>{barWords(x.accepted.money, x.accepted.pick).big}{pipelineValue(x.accepted.money, x.accepted.pick).monthly ? ", with the schedule above as its value" : ""}.</span></li>
               <li className={stepAt("deposit").done ? "done" : ""}>
                 <b>Deposit paid</b>
                 <span>{stepAt("deposit").done ? `Marked paid ${when(stepAt("deposit").at!)}.` : "You mark this when the money arrives. Merlin doesn't take payments."}</span>

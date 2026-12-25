@@ -114,9 +114,11 @@ export function proposalToPipeline(state: State, memberId: string, companyId: st
   // Opened by the proposal: who it went to, as the member typed it on the proposal.
   if (p?.signer && !e.to.name && !e.to.memberId) e.to = { ...e.to, name: p.signer.name, ...(p.signer.title ? { role: p.signer.title } : {}) };
   // The proposal's monthly value fills the deal's own value when the member gave none (code's sum of the fees, never a guess).
+  // Accepted: what Merlin filled in when it was sent gives way to what they took, or to nothing (a one-time option has no monthly value). The member's own figure stays.
+  if (p?.p3 && kind === "signed" && e.value?.by === "proposal") delete e.value;
   if (p && !e.value && kind !== "declined") {
     const monthly = p.p3 ? (kind === "signed" ? wonOf3(p.p3)?.rate ?? 0 : pipelineValue(p.p3.money).monthly) : wonTermsOf(p)?.rate ?? 0;
-    if (monthly > 0 && monthly <= P.DEAL_VALUE_MAX) e.value = { amount: Math.round(monthly), per: "month" };
+    if (monthly > 0 && monthly <= P.DEAL_VALUE_MAX) e.value = { amount: Math.round(monthly), per: "month", ...(p.p3 ? { by: "proposal" as const } : {}) };
   }
   if (kind === "signed" && p && !e.won) {
     // Proposals, rebuilt: the value from the accepted money rows (the first month's fee, the term), never one figure read out of the text.

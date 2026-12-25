@@ -53,7 +53,7 @@ const moneyOf = (c: Client3): Money => ({ ...c.money, rows: c.money.rows.map((r)
 /** The bar's two lines: the first period's fee, and what else. Never a fee times the term as the headline. */
 export function barWords(m: Money, pick: MoneyPick): { big: string; small: string } {
   const t = totals(m, pick);
-  const f = leadFee(t);
+  const f = leadFee(m, pick);
   const step = f.from > 1 ? `from month ${f.from}` : t.periods.length > 1 ? `then ${money$(t.periods[1].amount)} from month ${t.periods[1].from}` : "";
   return {
     big: `${money$(f.amount)} ${PER[f.cadence]}`,
