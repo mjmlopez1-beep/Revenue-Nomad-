@@ -590,7 +590,7 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
         if (busy) return;
         setBusy(true);
         await tapDay({ t: "followed", key: f.key, to: "meeting" }, async () => {
-          const r = await pipelineAct({ type: "pipeline.move", id: f.entry!, stage: "meeting" });
+          const r = await pipelineAct({ type: "pipeline.move", id: f.entry!, stage: "meeting", from: "replied" });
           toast(r.message, !r.ok);
           return r.ok;
         });
@@ -620,7 +620,7 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
           me={c.me}
           {...(f.kind === "event" && f.paper ? { paper: f.paper } : {})}
           onClose={() => setNote(false)}
-          onReplied={rec.ask ? () => (setNote(false), void tapDay({ t: "followed", key: f.key, to: "replied" }, async () => ((r) => (toast(r.message, !r.ok), r.ok))(await pipelineAct({ type: "pipeline.move", id: rec.id, stage: "replied" })))) : undefined}
+          onReplied={rec.ask ? () => (setNote(false), void tapDay({ t: "followed", key: f.key, to: "replied" }, async () => ((r) => (toast(r.message, !r.ok), r.ok))(await pipelineAct({ type: "pipeline.move", id: rec.id, stage: "replied", from: rec.stage })))) : undefined}
         />
       ) : null}
     </li>
@@ -909,7 +909,7 @@ function AddValue({ id, name, onClose }: { id: string; name: string; onClose: ()
     if (!amount) return box.current?.focus();
     if (id.startsWith("new:")) return toast("One moment. That deal is still saving.", true);
     await tapDay({ t: "value", id, amount }, async () => {
-      const r = await pipelineAct({ type: "pipeline.value", id, value: amount } as never);
+      const r = await pipelineAct({ type: "pipeline.value", id, value: amount, was: { value: null } } as never);
       toast(r.message, !r.ok);
       return r.ok;
     });

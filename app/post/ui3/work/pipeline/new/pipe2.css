@@ -18,6 +18,7 @@
 /* Focus goes to a page's headline when it opens (kit.tsx Page): heard, not outlined. */
 .ui3.ui3 .pn.pn .pn-h1:focus, .ui3.ui3 .pn.pn [data-page-h]:focus { outline: none; }
 .ui3.ui3 .pn.pn .pn-line { margin-top: 4px; font-size: var(--m-fs-16); line-height: 1.4; color: var(--m-muted); text-wrap: balance; }
+.ui3.ui3 .pn.pn :is(.pn-line, .pn-row-t small).is-hot { color: var(--m-gold-ink); }
 .ui3.ui3 .pn.pn .pn-link { min-height: 44px; padding: 0; font: 700 var(--m-fs-16)/1.3 var(--m-f-text); color: var(--m-garden); text-align: left; }
 /* Under a mouse only: a finger would leave the line there after its tap. */
 @media (hover: hover) {
@@ -47,8 +48,9 @@
 /* The logo on a card opens the deal. */
 .ui3.ui3 .pn.pn .pn-mark { flex: none; display: grid; place-items: center; min-width: 44px; min-height: 44px; margin: -1px; padding: 0; border-radius: 12px; }
 /* "Already did it": there on every card, quieter than its two buttons. */
-.ui3.ui3 .pn.pn .pn-did { flex: none; min-height: 44px; margin: -9px -8px -9px auto; padding: 0 8px; border-radius: 10px; font: 600 var(--m-fs-14)/1.2 var(--m-f-text); color: var(--m-muted); white-space: nowrap; }
-.ui3.ui3 .pn.pn .pn-did:hover { color: var(--m-ink); }
+.ui3.ui3 .pn.pn .pn-did { flex: none; min-height: 44px; margin: -9px -8px -9px auto; padding: 0 8px; border-radius: 10px; font: 700 var(--m-fs-14)/1.2 var(--m-f-text); color: var(--m-garden); white-space: nowrap; }
+/* "1 of 4": deals that moved together, answered one at a time. */
+.ui3.ui3 .pn.pn .pn-of { margin-left: auto; font: 600 var(--m-fs-14)/1.2 var(--m-f-text); color: var(--m-muted); }
 /* The first button takes the room that is left. Two that don't fit in one row (a small phone, a long name) stand one over the other. */
 .ui3.ui3 .pn.pn .pn-taps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
 .ui3.ui3 .pn.pn .pn-taps .m-btn { flex: 1 0 auto; max-width: 100%; height: auto; min-height: 46px; padding: 8px 16px; white-space: normal; text-align: center; text-wrap: balance; }
@@ -83,6 +85,7 @@
 .ui3.ui3 .pn.pn .pn-row-t { flex: 1; min-width: 0; text-align: left; }
 .ui3.ui3 .pn.pn .pn-row-t b { display: block; font: 700 var(--m-fs-16)/1.3 var(--m-f-text); color: var(--m-ink); overflow-wrap: anywhere; }
 .ui3.ui3 .pn.pn .pn-row-t small { display: block; margin-top: 1px; line-height: 1.4; }
+.ui3.ui3 .pn.pn .pn-later { display: block; margin: 10px auto 0; text-align: center; }
 .ui3.ui3 .pn.pn .pn-row .m-btn { flex: none; min-height: 44px; padding: 0 14px; }
 /* A button as long as the name beside it goes under the name on a phone. */
 @media (max-width: 760px) {
@@ -115,22 +118,16 @@
 .ui3.ui3 .pn.pn .pn-deal.is-hot { padding: 13px; border: 2px solid var(--pn-late); }
 .ui3.ui3 .pn.pn .pn-deal-n { display: flex; align-items: center; gap: 8px; }
 .ui3.ui3 .pn.pn .pn-deal-n b { font: 700 var(--m-fs-16)/1.25 var(--m-f-text); color: var(--m-ink); overflow-wrap: anywhere; }
+.ui3.ui3 .pn.pn .pn-deal-w { display: block; margin-top: 4px; font: 500 var(--m-fs-12)/1.4 var(--m-f-text); color: var(--m-muted); }
+.ui3.ui3 .pn.pn .pn-deal[aria-busy="true"] { opacity: .55; }
 .ui3.ui3 .pn.pn .pn-deal-f { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; margin-top: 9px; font: 600 var(--m-fs-14)/1.35 var(--m-f-text); color: var(--m-muted); }
 .ui3.ui3 .pn.pn .pn-deal-f > :last-child:not(:first-child) { flex: none; }
 .ui3.ui3 .pn.pn .is-hot > .pn-deal-f > :first-child { font-weight: 700; color: var(--m-gold-ink); }
 .ui3.ui3 .pn.pn .pn-deal-s { display: block; margin-top: 6px; font: 600 var(--m-fs-12)/1.4 var(--m-f-text); color: var(--m-muted); }
 .ui3.ui3 .pn.pn .pn-deal-s:empty { display: none; }
 .ui3.ui3 .pn.pn .pn-see { margin-top: 4px; }
-.ui3.ui3 .pn.pn .pn-fromlist { display: block; margin-top: 8px; }
 .ui3.ui3 .pn.pn .pn-empty { padding: 18px 4px; font-size: var(--m-fs-16); line-height: 1.45; color: var(--m-muted); text-wrap: balance; }
 .ui3.ui3 .pn.pn .pn-introlink { margin-top: 16px; }
-.ui3.ui3 .pn.pn .pn-introlink + .pn-sees { margin-top: 8px; }
-/* Whether Google moves the cards: one short line and its small button in one row. */
-.ui3.ui3 .pn.pn .pn-sees { display: flex; align-items: center; gap: 12px; margin-top: 20px; }
-.ui3.ui3 .pn.pn .pn-sees p { font-size: var(--m-fs-14); line-height: 1.4; color: var(--m-muted); text-wrap: balance; }
-.ui3.ui3 .pn.pn .pn-sees button { flex: none; min-height: 44px; padding: 0 14px; border: 1px solid var(--m-line); border-radius: 12px; background: var(--m-panel); font: 700 var(--m-fs-14)/1.2 var(--m-f-text); color: var(--m-ink); white-space: nowrap; }
-.ui3.ui3 .pn.pn .pn-sees button:hover { border-color: var(--m-line-2); }
-.ui3.ui3 .pn.pn.is-phone .pn-sees { justify-content: space-between; }
 
 /* ---------- a page inside: one deal, or one question ---------- */
 .ui3.ui3 .pn.pn .pn-page { padding-top: 8px; }
@@ -141,7 +138,9 @@
 .ui3.ui3 .pn.pn .pn-dh small { display: block; }
 .ui3.ui3 .pn.pn .pn-dh .m-btn { flex: none; min-height: 46px; padding: 0 16px; }
 /* The seat under the name: as small as its words, as easy to tap as any button. */
-.ui3.ui3 .pn.pn .pn-seat { display: block; max-width: 100%; min-height: 44px; margin: -11px 0; padding: 0; font: 500 var(--m-fs-14)/1.3 var(--m-f-text); color: var(--m-muted); text-align: left; overflow-wrap: anywhere; }
+.ui3.ui3 .pn.pn .pn-seat { position: relative; display: block; max-width: 100%; min-height: 0; margin: 2px 0 0; padding: 0; font: 500 var(--m-fs-14)/1.3 var(--m-f-text); color: var(--m-muted); text-align: left; overflow-wrap: anywhere; }
+.ui3.ui3 .pn.pn .pn-seat::after { content: ""; position: absolute; inset: -11px 0; }
+.ui3.ui3 .pn.pn .pn-seat.is-add { font-weight: 700; color: var(--m-garden); }
 .ui3.ui3 .pn.pn .pn-seat:hover { color: var(--m-ink); }
 .ui3.ui3 .pn.pn .pn-worth { flex: none; font: 700 var(--m-fs-16)/1.3 var(--m-f-text); color: var(--m-ink); }
 .ui3.ui3 .pn.pn .pn-stage { display: block; width: 100%; margin-top: 8px; padding: 8px 0 0; text-align: left; }
@@ -189,7 +188,7 @@
 .ui3.ui3 .pn.pn .pn-in { display: block; width: 100%; min-height: 50px; margin-top: 14px; padding: 12px 14px; border: 1.5px solid var(--m-line-2); border-radius: 12px; background: var(--m-panel); font: 500 var(--m-fs-16)/1.4 var(--m-f-text); color: var(--m-ink); }
 .ui3.ui3 .pn.pn .pn-in::placeholder { color: var(--m-muted); opacity: 1; }
 .ui3.ui3 .pn.pn .pn-in:focus-visible, .ui3.ui3 .pn.pn .pn-find input:focus-visible { outline: none; border-color: var(--m-garden); box-shadow: inset 0 0 0 1px var(--m-garden); border-radius: 12px; }
-.ui3.ui3 .pn.pn textarea.pn-in { min-height: 118px; resize: vertical; }
+.ui3.ui3 .pn.pn textarea.pn-in { min-height: 96px; max-height: 40vh; resize: none; }
 .ui3.ui3 .pn.pn .pn-q + .pn-in { margin-top: 8px; }
 .ui3.ui3 .pn.pn .pn-lb { display: block; margin-top: 16px; }
 .ui3.ui3 .pn.pn .pn-lb > span { display: block; font: 700 var(--m-fs-16)/1.3 var(--m-f-text); color: var(--m-ink); }
@@ -199,7 +198,7 @@
 .ui3.ui3 .pn.pn .pn-pair { display: flex; gap: 9px; margin-top: 14px; }
 .ui3.ui3 .pn.pn .pn-pair > .pn-big { width: auto; margin-top: 0; }
 .ui3.ui3 .pn.pn .pn-pair > .pn-big:first-child { flex: 1; }
-.ui3.ui3 .pn.pn .pn-two { display: grid; grid-template-columns: 1fr 1.15fr; gap: 9px; margin-top: 16px; }
+.ui3.ui3 .pn.pn .pn-two { display: grid; grid-template-columns: 1fr 1.3fr; gap: 9px; margin-top: 16px; }
 .ui3.ui3 .pn.pn .pn-two > * { margin-top: 0; }
 .ui3.ui3 .pn.pn .pn-money { position: relative; }
 .ui3.ui3 .pn.pn .pn-money > span { position: absolute; left: 14px; top: 0; bottom: 0; display: grid; place-items: center; font: 700 var(--m-fs-20)/1 var(--m-f-text); color: var(--m-ink); pointer-events: none; }
@@ -227,21 +226,28 @@
 /* ---------- the sheet from the bottom ---------- */
 .ui3.ui3 .pn.pn .pn-scrim { background: rgba(10, 33, 28, .55); }
 .ui3.ui3 .pn.pn .pn-bottom { position: relative; width: min(480px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); padding: 28px 24px 24px; border-radius: 20px; background: var(--m-bg); box-shadow: var(--m-sh-3); overflow-y: auto; overscroll-behavior: contain; animation: m-up .18s ease-out; }
-.ui3.ui3 .pn.pn .pn-bottom > .pn-h1 { padding-right: 40px; }
-.ui3.ui3 .pn.pn .pn-bottom > .pn-lab { margin-bottom: 10px; }
+.ui3.ui3 .pn.pn .pn-grip > .pn-h1 { padding-right: 40px; }
+.ui3.ui3 .pn.pn .pn-grip > .pn-lab { margin-bottom: 10px; }
+/* The button that saves a question. With the keyboard up it stands right above it, on the page's own ground. */
+.ui3.ui3 .pn.pn .pn-dock.is-up { z-index: 6; background: var(--m-bg); padding: 1px 0 10px; }
+.ui3.ui3 .pn.pn .pn-dock.is-up.is-page { position: fixed; left: 0; right: 0; padding: 1px 16px 10px; box-shadow: 0 -1px 0 var(--m-line); }
+.ui3.ui3 .pn.pn .pn-dock.is-up:is(.is-side, .is-sheet) { position: sticky; bottom: 0; }
+.ui3.ui3 .pn.pn .pn-dock.is-up .pn-big { margin-top: 10px; }
 .ui3.ui3 .pn.pn .pn-x { position: absolute; z-index: 1; top: 14px; right: 12px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: var(--m-muted); }
 .ui3.ui3 .pn.pn .pn-x:hover { background: var(--m-quiet); color: var(--m-ink); }
 .ui3.ui3 .pn.pn .pn-x svg { width: 18px; height: 18px; }
 @media (max-width: 760px) {
   .ui3.ui3 .pn.pn .pn-bottom { width: 100%; max-height: 92vh; max-height: 92dvh; padding: 32px 16px calc(24px + env(safe-area-inset-bottom, 0px)); border-radius: 26px 26px 0 0; }
   .ui3.ui3 .pn.pn .pn-bottom::before { content: ""; position: absolute; top: 12px; left: calc(50% - 22px); width: 44px; height: 5px; border-radius: 99px; background: color-mix(in srgb, var(--m-line) 60%, var(--m-line-2)); }
-  .ui3.ui3 .pn.pn .pn-x { top: 20px; right: 6px; }
-  .ui3.ui3 .pn.pn textarea.pn-in { resize: none; }
+  .ui3.ui3 .pn.pn .pn-x { top: 22px; right: 6px; }
+  /* Pulled down by its top, the sheet closes: the page under it doesn't scroll meanwhile. */
+  .ui3.ui3 .pn.pn .pn-grip { margin: -32px -16px 0; padding: 32px 16px 0; touch-action: none; }
 }
 
 /* ---------- a computer ---------- */
 .ui3.ui3 .pn.pn .pn-side { padding: 20px 24px 32px; background: var(--m-bg); overflow-y: auto; }
-.ui3.ui3 .pn.pn .pn-side > .pn-page { padding: 0; }
+.ui3.ui3 .pn.pn .pn-side > .pn-page, .ui3.ui3 .pn.pn .pn-side > div > .pn-page { padding: 0; }
+.ui3.ui3 .pn.pn .pn-side[data-low] > .pn-x { top: 20px; }
 .ui3.ui3 .pn.pn .pn-side :is(.pn-back, .pn-page > .pn-h1) { max-width: calc(100% - 44px); }
 .ui3.ui3 .pn.pn .pn-side .pn-dh { padding-right: 44px; }
 .ui3.ui3 .pn.pn .pn-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 24px 0 0; }
@@ -257,6 +263,15 @@
 .ui3.ui3 .pn.pn .pn-todo > .pn-card > .pn-taps { margin-top: auto; padding-top: 13px; }
 .ui3.ui3 .pn.pn .pn-todo > .pn-card > .pn-did { align-self: center; min-height: 36px; margin: 4px 0 -10px; }
 .ui3.ui3 .pn.pn .pn-todo .pn-group button { min-height: 40px; font-size: var(--m-fs-14); }
+/* The shared card and the next two beside it, one over the other. */
+.ui3.ui3 .pn.pn .pn-todo.is-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ui3.ui3 .pn.pn .pn-todo.is-wide > div { display: grid; gap: 12px; align-content: stretch; }
+.ui3.ui3 .pn.pn .pn-todo.is-wide > div > .pn-card { display: flex; flex-direction: column; margin: 0; }
+.ui3.ui3 .pn.pn .pn-todo.is-wide > div > .pn-card > .pn-taps { margin-top: auto; padding-top: 13px; }
+.ui3.ui3 .pn.pn .pn-todo.is-wide > div > .pn-card > .pn-did { align-self: center; min-height: 36px; margin: 4px 0 -10px; }
+.ui3.ui3 .pn.pn .pn-todo + .pn-todo { margin-top: 12px; }
+/* A long reminder in the member's own words is cut at two lines; its deal's page has all of it. */
+.ui3.ui3 .pn.pn .pn-card[data-card^="remind"] h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 /* Two to a row, or one where a card is too narrow for two of them. */
 .ui3.ui3 .pn.pn .pn-todo .pn-taps.is-grid { grid-template-columns: repeat(auto-fit, minmax(max(124px, 40%), 1fr)); }
 .ui3.ui3 .pn.pn .pn-todo .pn-taps.is-grid .m-btn { padding: 8px 4px; }
@@ -273,7 +288,7 @@
 .ui3.ui3 .pn.pn .pn-board .pn-deal-n { gap: 7px; }
 .ui3.ui3 .pn.pn .pn-board .pn-deal b { font-size: var(--m-fs-14); letter-spacing: -.01em; }
 .ui3.ui3 .pn.pn .pn-board .pn-deal-f { gap: 0 6px; font-size: var(--m-fs-12); }
-.ui3.ui3 .pn.pn .pn-board .pn-empty { padding: 4px; font-size: var(--m-fs-14); }
+.ui3.ui3 .pn.pn .pn-board .pn-empty { padding: 4px 7px; font-size: var(--m-fs-14); }
 /* All five stages also stand side by side on a small laptop with the menu open, and on a tablet. */
 @media (max-width: 1100px) {
   .ui3.ui3 .pn.pn .pn-board { gap: 6px; }
@@ -284,11 +299,17 @@
 }
 .ui3.ui3 .pn.pn .pn-more { display: block; width: 100%; min-height: 44px; font: 700 var(--m-fs-14)/1.3 var(--m-f-text); color: var(--m-garden); text-align: center; }
 .ui3.ui3 .pn.pn .pn-colside { padding: 4px; font: 600 var(--m-fs-14)/1.4 var(--m-f-text); color: var(--m-ink-2); }
-.ui3.ui3 .pn.pn .pn-shutgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: start; margin-top: 18px; }
+.ui3.ui3 .pn.pn .pn-shutgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; align-items: start; margin-top: 18px; }
 .ui3.ui3 .pn.pn .pn-shutgrid > .pn-card { margin: 0; }
 .ui3.ui3 .pn.pn .pn-found { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 18px; }
 .ui3.ui3 .pn.pn .pn-found .pn-deal { margin: 0; }
 .ui3.ui3 .pn.is-phone .pn-found { display: block; margin-top: 0; }
 .ui3.ui3 .pn.is-phone .pn-found .pn-deal { margin-bottom: 10px; }
+.ui3.ui3 .pn.pn .pn-firstcard { max-width: 480px; margin-top: 18px; }
+/* On a computer a link stands right after its words. */
+.ui3.ui3 .pn.pn:not(.is-phone) .pn-after { justify-content: flex-start; gap: 16px; }
+.ui3.ui3 .pn.pn .pn-smallask .pn-pair { margin-top: 10px; }
+/* The smallest phones: two answers to a row, so no word is cut. */
+@media (max-width: 379px) { .ui3.ui3 .pn.pn .pn-choices:is([data-cols="3"], [data-cols="4"]) { grid-template-columns: 1fr 1fr; } }
 /* Motion is only the sheet's and the panel's own; none for who asked for less. */
 @media (prefers-reduced-motion: reduce) { .ui3.ui3 .pn.pn :is(.pn-bottom, .pn-scrim, .pn-side) { animation: none; } }

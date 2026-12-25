@@ -13,7 +13,7 @@
  *                    in the pipeline yet. A company they can see adds free; a locked one opens
  *                    first, asked and priced before anything is spent (ui.unlock).
  */
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { LINE, STAGE_WORDS, pitchesFor, type MoveStage } from "@/lib/pipeline";
 import type { Benchmarks, CompanyRec } from "@/lib/tableTypes";
 import { COMPANY_PRICE } from "@/lib/tableFields";
@@ -53,7 +53,7 @@ const STARTS: MoveStage[] = [...LINE] as MoveStage[];
 
 /* ---------- Add a deal ---------- */
 
-export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; onAdded: (companyId: string) => void; stageAt: Map<string, string> }) {
+export function AddDeal({ top, onClose, onAdded, stageAt }: { /** The new Pipeline: the other way to add one, over the form. */ top?: ReactNode; onClose: () => void; onAdded: (companyId: string) => void; stageAt: Map<string, string> }) {
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
@@ -143,6 +143,7 @@ export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; on
       </div>
       {/* A div, not a form: Add <Name> to Merlin inside it is a form of its own. */}
       <div className="pl2-dr-body pl2-form">
+        {top}
         <span className="pl2-lab" id="pl2-aco-l">
           Company
         </span>
@@ -246,7 +247,7 @@ const LIST_WORDS: Record<ListKey, string> = { opened: "Open to you", icp: "Your 
 /** Rows a list shows at once. */
 const LIST_ROWS = 8;
 
-export function AddFromList({ first, inPipeline, onClose, onAdded }: { first: boolean; inPipeline: Set<string>; onClose: () => void; onAdded: (companyId: string) => void }) {
+export function AddFromList({ first, title = "Add from a list", top, inPipeline, onClose, onAdded }: { first: boolean; title?: string; /** The new Pipeline: the other way to add one, over the lists. */ top?: ReactNode; inPipeline: Set<string>; onClose: () => void; onAdded: (companyId: string) => void }) {
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
@@ -284,10 +285,10 @@ export function AddFromList({ first, inPipeline, onClose, onAdded }: { first: bo
   };
   const saved = (c.me.savedViews ?? []).filter((v) => v.place);
   return (
-    <aside className="pl2-drawer" aria-label="Add from a list">
+    <aside className="pl2-drawer" aria-label={title}>
       <div className="pl2-dr-head">
         <span className="pl2-dr-t">
-          <strong>Add from a list</strong>
+          <strong>{title}</strong>
           <span className="pl2-dr-sub">Companies on your lists, not in your pipeline yet</span>
         </span>
         <button type="button" className="pl2-x" aria-label="Close" onClick={onClose}>
@@ -295,6 +296,7 @@ export function AddFromList({ first, inPipeline, onClose, onAdded }: { first: bo
         </button>
       </div>
       <div className="pl2-dr-body">
+        {top}
         <span className="pl2-small">Each one goes in your pipeline, free when you can see it. Add a value a month on its card when you know it.</span>
         {lists.length > 0 ? (
           <>

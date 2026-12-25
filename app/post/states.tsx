@@ -15,7 +15,7 @@
  * again (a tap is never held back by the page's read guard, app/ui/netGuard.ts), and without one the page is read again.
  * That is a moment Merlin speaks, so the bones give way to the crystal ball (ball.tsx), the words and the button.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { failedBusy } from "../ui/netGuard";
 import { BallArt } from "./ball";
 import { Bones, type BoneShape } from "./bones";
@@ -24,6 +24,8 @@ import "./states.css";
 /** How long a loader may stay before it offers Try again. Longer than any honest read on a slow connection. */
 export const LOADING_PATIENCE_MS = 12_000;
 export const LOADING_SLOW_WORDS = "This is taking longer than it should.";
+/** Asks again for a page's code that couldn't be fetched (onDemand.tsx). Set around the page's own loader, which then says so where it stands. */
+export const CodeMissed = createContext<(() => void) | null>(null);
 
 export function Loading({
   line = "Loading",
@@ -34,6 +36,7 @@ export function Loading({
   rows,
   head,
   pills,
+  what,
 }: {
   /** What is loading, for a screen reader ("Loading your companies"). Never drawn. */
   line?: string;
@@ -48,6 +51,8 @@ export function Loading({
   head?: string | boolean;
   /** A list's row of filters above it. */
   pills?: boolean;
+  /** A part of a page or a sheet: its own name, for when its code can't be fetched ("Your invite link didn't load."). */
+  what?: string;
 }) {
   const [slow, setSlow] = useState(false);
   // Each ask gets its own patience: Try again starts the wait over.
@@ -56,6 +61,8 @@ export function Loading({
     const t = setTimeout(() => setSlow(true), LOADING_PATIENCE_MS);
     return () => clearTimeout(t);
   }, [asks]);
+  const again = useContext(CodeMissed);
+  if (again) return <Failed what={what ?? (typeof head === "string" ? head : "This page")} retry={again} />;
   return (
     <div className={`st-loading u3-wait bn${slow ? " st-state" : ""}${big ? " big" : ""}`} role="status" aria-busy data-state="loading" data-shape={shape} data-loading={mark} data-slow={slow || undefined}>
       <span className="sr-only">{line}</span>

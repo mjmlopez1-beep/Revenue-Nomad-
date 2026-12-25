@@ -4,6 +4,7 @@
  * renewals and new prices, the goal, growth, the last days themselves, a client's row, cards, and what to ask for at a renewal.
  * No server, no files, no clock: about two seconds. Names are made up. npx tsx scripts/test-money-taps.mts
  */
+import { dice } from "./dice.mjs";
 import { applyMoney } from "../lib/moneyBook";
 import { moneyPage } from "../lib/moneyPage";
 import { renewalPlan } from "../lib/moneyPlan";
@@ -81,8 +82,7 @@ const NORWOOD = { op: "addClient", name: N, term: { amount: "$4,000", notice: 30
 
 /* ---------- 2. any client: out and back, paused and back, the form saved as it is, renewed twice ---------- */
 {
-  let seed = 20270104;
-  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const rnd = dice(20270104);
   const pick = <T,>(...v: T[]): T => v[Math.floor(rnd() * v.length)];
   const day = (from: number, to: number) => new Date(Date.UTC(2027, 0, 4) + Math.floor(from + rnd() * (to - from)) * 86_400_000).toISOString().slice(0, 10);
   const wrong: Record<string, Any[]> = { stay: [], form: [], pause: [] };

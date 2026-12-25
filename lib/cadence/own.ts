@@ -55,7 +55,7 @@ export async function ownRead(seed: Seed, s: State, m: Member, nowMs: number): P
   const log = s.pipeline?.[m.id];
   if (log) {
     const mine = structuredClone(log) as PipelineLog;
-    forgetGoogle(mine, { gmail: true, calendar: true, google: true, ...people });
+    forgetGoogle(mine, { gmail: true, calendar: true, google: true, ...people, email: true });
     parts.pipeline = { ...s.pipeline, [m.id]: mine };
   }
   const routes = (s as { routes?: Parameters<typeof forgetSource>[0] }).routes;
