@@ -2231,10 +2231,10 @@ function closeHidden(s: State, seed: Seed, now = new Date().toISOString()) {
     if (why === "asked") personAskedOff(s, p.id, now);
   }
   if (ca.seats.size) {
-    const members = new Set([...seed.members, ...s.members].map((m) => nameKey(m.name)).filter(Boolean));
+    const members = membersNames(seed, s);
     for (const e of seed.engagements) {
       // A seat a member took, or one under a member's own name, keeps its holder (graphSteps).
-      if (!ca.seats.has(e.id) || s.values[fkey(e.id, "operator")] || members.has(nameKey(e.fields.operator ?? ""))) continue;
+      if (!ca.seats.has(e.id) || s.values[fkey(e.id, "operator")] || members(e.fields.operator)) continue;
       n.seats++;
       // With the name goes what takeNameOff gives back: the fractional bought through the seat, and the records made from it.
       for (const f of ["operator", "person"]) refs.set(fkey(e.id, f), e.id);
@@ -2996,20 +2996,20 @@ const everyoneOf = (g: Graph): PersonNode[] => [...g.contacts.values(), ...g.hid
 
 /**
  * Who a seed's research places in California (lib/california.ts): their records, by the place each one keeps, with every other record of
- * the same person (the same first and last name at the same company, or the same LinkedIn profile), and the seats that carry their name
+ * the same person (the same name at the same company, with or without a title, a degree or "Jr.", or the same LinkedIn profile), and the seats that carry their name
  * from public profiles. Worked out once a seed. graphSteps takes them all off what members see.
  */
 interface Californians {
   people: Set<string>;
   seats: Set<string>;
-  /** The companies they are at, each with the name there (nameKey), and their LinkedIn profiles: how another record is known to be theirs. */
+  /** The companies they are at, each with the name there (removalKeys), and their LinkedIn profiles: how another record is known to be theirs. */
   at: Set<string>;
   names: Set<string>;
   slugs: Set<string>;
 }
 const californiansKept = new WeakMap<Seed, Californians>();
 const isCalifornian = (x: Californians, companyId: string, name: string | undefined, linkedin?: string) =>
-  (!!name && x.at.has(companyId) && x.names.has(`${companyId} ${nameKey(name)}`)) || (!!linkedin && x.slugs.size > 0 && x.slugs.has(slugOf(linkedin) ?? ""));
+  (!!name && x.at.has(companyId) && ownKeys(name).some((k) => x.names.has(`${companyId} ${k}`))) || (!!linkedin && x.slugs.size > 0 && x.slugs.has(slugOf(linkedin) ?? ""));
 function californians(seed: Seed): Californians {
   const hit = californiansKept.get(seed);
   if (hit) return hit;
@@ -3025,10 +3025,10 @@ function californians(seed: Seed): Californians {
     for (const p of found) {
       x.people.add(p.id);
       const co = coOf(p);
-      const k = nameKey(p.fields.name ?? "");
-      if (co && k) {
+      const names = removalKeys(p.fields.name ?? "");
+      if (co && names.length) {
         x.at.add(co);
-        x.names.add(`${co} ${k}`);
+        for (const k of names) x.names.add(`${co} ${k}`);
       }
       const slug = slugOf(p.fields.linkedin);
       if (slug) x.slugs.add(slug);
@@ -3043,6 +3043,11 @@ function californians(seed: Seed): Californians {
     for (const id of (k ? seatsByKey(seed).get(k) : null) ?? [e.id]) x.seats.add(id);
   }
   return x;
+}
+/** Is this a member's name? By a key that is theirs alone, so somebody else's degree or title is no match. */
+function membersNames(seed: Seed, s: State): (name: string | undefined) => boolean {
+  let keys: Set<string> | null = null;
+  return (name) => !!name && ownKeys(name).some((k) => (keys ??= new Set([...seed.members, ...s.members].flatMap((m) => removalKeys(m.name)))).has(k));
 }
 /** Why a person on file is on nobody's record (Graph.hidden). Nothing when they show like anyone else. */
 function hiddenAs(ca: Californians, s: State, p: Node & { companyId: string }): PersonNode["hidden"] {
@@ -3247,11 +3252,7 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   let publicNames = 0;
   // A name on the seed that is a greeting or a page's words ("Welcome Read", lib/nameWords.ts) shows as nobody named, and a
   // person's as no name (scripts/clean-bad-names.mjs takes them off the seed). A member's own name always stays.
-  let members: Set<string> | null = null;
-  const isMember = (n: string | undefined) => {
-    members ??= new Set([...seed.members, ...s.members].map((m) => nameKey(m.name)).filter(Boolean));
-    return !!n && members.has(nameKey(n));
-  };
+  const isMember = membersNames(seed, s);
   const badName = (n: string | undefined) => !!n && pageWordsName(n) && !isMember(n);
   // The one place that keeps a person out of what members see: in California (lib/california.ts), or off at their own word (Remove my name).
   const ca = californians(seed);

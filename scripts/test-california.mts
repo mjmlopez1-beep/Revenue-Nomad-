@@ -12,7 +12,8 @@
  * California is on nobody's page, connector answer or search, there or on another record of theirs,
  * with nothing to open; what a member typed about them shows to that member alone; what was paid to
  * open one came back at the start, once, with the counts in the log; everyone else reads as before.
- * Remove my name reaches the same people. Every person, company and place here is made up.
+ * Remove my name reaches the same people. A title, a degree or "Jr." on one record and not on another still makes them one
+ * person, and never makes somebody else of that first or last name theirs. Every person, company and place here is made up.
  *
  *   npx tsx scripts/test-california.mts
  */
@@ -78,6 +79,15 @@ console.log = (...x: unknown[]) => {
 };
 const counts = () => logged.find((l) => l.startsWith("People on file no member sees:")) ?? "";
 
+/** Someone in California, the same person as another place writes them, and somebody else at that company. */
+const TITLED = [
+  ["Marcus Bell MBA", "Marcus Bell", "Marcus Green MBA"],
+  ["Renee Oduya", "Renee Oduya, PhD", "Renee Whitfield PhD"],
+  ["Dr. Vera Tran", "Vera Tran", "Dr. Nina Tran"],
+  ["Paul Whitlock", "Dr. Paul Whitlock", "Dr. Ruth Whitlock"],
+  ["Omar Reyes Jr.", "Omar Reyes", "Omar Lind Jr."],
+  ["Kit Arlen", "Kit Arlen Jr.", "Kit Mercer Jr."],
+];
 if (!AGAIN) {
   const person = (id: string, companyId: string, name: string, fields: Record<string, string>, seat?: string) => ({
     id,
@@ -101,6 +111,8 @@ if (!AGAIN) {
         { id: "m_ada", name: "Ada Admin", email: "ada@example.com", title: "Founder", token: "tok-ada-ca" },
         { id: "m_sal", name: "Sal Seller", email: "sal@example.com", title: "Fractional VP Sales", token: "tok-sal-ca" },
         { id: "m_mo", name: "Mo Marketer", email: "mo@example.com", title: "Fractional CMO", token: "tok-mo-ca" },
+        // Shares a first name and a degree with someone in California.
+        { id: "m_grant", name: "Marcus Grant MBA", email: "grant@example.com", title: "Fractional COO", token: "tok-grant-ca" },
         { id: "m_nia", name: "Nia Newcomer", email: "nia@example.com", title: "Fractional CFO", token: "tok-nia-ca" },
       ],
       companies: [
@@ -108,11 +120,14 @@ if (!AGAIN) {
         company("c_birchwell", "Birchwell Software", "Denver, CO"),
         company("c_coppervale", "Coppervale Health", "San Francisco, CA"),
         company("c_dunmere", "Dunmere Freight", "Chicago, IL"),
+        company("c_kestrel", "Kestrel Bio", "Boston, MA"),
       ],
       engagements: [
         seat("e_lena", "c_alderbrook", "Lena Fogarty", "pk_lena"),
         seat("e_lena2", "c_coppervale", "Lena Fogarty", "pk_lena"),
         seat("e_otis", "c_birchwell", "Otis Lark", "pk_otis"),
+        seat("e_bell", "c_kestrel", "Marcus Bell MBA", "pk_bell"),
+        seat("e_green", "c_kestrel", "Marcus Green MBA", "pk_green"),
       ],
       contacts: [
         // In California, each by one of the ways the research writes it down.
@@ -127,6 +142,8 @@ if (!AGAIN) {
         person("p_cole", "c_coppervale", "Cole Barton", { location: "Reno, Nevada" }),
         person("p_nils", "c_birchwell", "Nils Arden", {}),
         person("p_nora", "c_dunmere", "Nora Quist", { california: "no" }),
+        // A degree, a title and "Jr.": in California, the same person written without or with it, and somebody else who has it too.
+        ...TITLED.flatMap(([ca, same, other], i) => [person(`p_ca${i}`, "c_kestrel", ca, { location: "Fresno, California" }), person(`p_same${i}`, "c_kestrel", same, {}), person(`p_other${i}`, "c_kestrel", other, { location: "Austin, Texas" })]),
       ],
     }),
   );
@@ -135,7 +152,7 @@ if (!AGAIN) {
   writeFileSync(
     path.join(dir, "intel.json"),
     JSON.stringify({
-      ledger: [paid("m_sal", "p_lena.email", -3), paid("m_mo", "p_piotr.email", -1), paid("m_mo", "e_lena.operator", -1), paid("m_sal", "p_tessa.email", -3), { memberId: "m_mo", delta: 1, reason: "fill", ref: "p_lena.phone", at: iso(-3) }],
+      ledger: [paid("m_sal", "p_lena.email", -3), paid("m_mo", "p_piotr.email", -1), paid("m_mo", "e_lena.operator", -1), paid("m_sal", "p_tessa.email", -3), ...TITLED.map((_, i) => paid("m_sal", `p_other${i}.email`, -1)), { memberId: "m_mo", delta: 1, reason: "fill", ref: "p_lena.phone", at: iso(-3) }],
       contacts: [
         // Sal added Piotr by hand, and Mo added someone nobody knows more about.
         { id: "p_hand", companyId: "c_birchwell", engagementId: null, by: "m_sal", at: iso(-3) },
@@ -149,12 +166,13 @@ if (!AGAIN) {
         "p_hana.email": typed("hana@dunmere.test", "m_mo"),
       },
       unlocks: {
-        ...Object.fromEntries(["c_alderbrook", "c_birchwell", "c_coppervale", "c_dunmere"].map((c) => [`${c}.identity`, ["m_sal", "m_mo", "m_nia"]])),
+        ...Object.fromEntries(["c_alderbrook", "c_birchwell", "c_coppervale", "c_dunmere", "c_kestrel"].map((c) => [`${c}.identity`, ["m_sal", "m_mo", "m_nia"]])),
         "p_lena.email": ["m_sal"],
         "p_piotr.email": ["m_mo"],
         "e_lena.operator": ["m_mo"],
         "p_tessa.email": ["m_sal"],
         "p_nils.email": [],
+        ...Object.fromEntries(TITLED.map((_, i) => [`p_other${i}.email`, ["m_sal"]])),
       },
       leaders: {
         c_alderbrook: {
@@ -180,7 +198,7 @@ const peopleOf = (v: V, co: string) => {
   const c = v.companies.find((x) => x.id === T.pubId(co))!;
   return [...new Map([...(c.people ?? []), ...c.engagements.flatMap((e) => e.people)].map((p) => [p.id, p])).values()];
 };
-const recOf = (v: V, id: string) => v.companies.flatMap((c) => peopleOf(v, ["c_alderbrook", "c_birchwell", "c_coppervale", "c_dunmere"].find((x) => T.pubId(x) === c.id)!)).find((p) => p.id === T.pubId(id));
+const recOf = (v: V, id: string) => v.companies.flatMap((c) => peopleOf(v, ["c_alderbrook", "c_birchwell", "c_coppervale", "c_dunmere", "c_kestrel"].find((x) => T.pubId(x) === c.id)!)).find((p) => p.id === T.pubId(id));
 const cell = (c: unknown) => (c as { s: string; v?: string } | undefined) ?? { s: "none" };
 const refused = async (tok: string, a: Record<string, unknown>): Promise<string> => {
   try {
@@ -216,6 +234,19 @@ const seatOf = (v: V, id: string) => v.companies.flatMap((c) => c.engagements).f
 check("a seat under their name from public profiles names nobody, there and at their other companies", ["e_lena", "e_lena2"].every((id) => cell(seatOf(nia, id)?.cells.operator).s === "empty"), ["e_lena", "e_lena2"].map((id) => seatOf(nia, id)?.cells.operator));
 check("  another holder's seat keeps its name", cell(seatOf(nia, "e_otis")?.cells.operator).s !== "empty", seatOf(nia, "e_otis")?.cells.operator);
 
+console.log("\nA degree, a title or Jr. on one side only");
+const kestrel = peopleOf(nia, "c_kestrel").map((p) => p.id);
+const still = (k: string) => TITLED.map((x, i) => ({ who: x[k === "p_ca" ? 0 : k === "p_same" ? 1 : 2], on: kestrel.includes(T.pubId(`${k}${i}`)) }));
+check("someone in California is on nobody's record, whichever way another place writes them", [...still("p_ca"), ...still("p_same")].every((x) => !x.on), [...still("p_ca"), ...still("p_same")].filter((x) => x.on));
+check("somebody else with the same degree, title or Jr., and the same first or last name, stays on theirs", still("p_other").every((x) => x.on), still("p_other").filter((x) => !x.on));
+{
+  const s = await table.loadState();
+  const kept = TITLED.map((x, i) => [x[2], (s.unlocks[`p_other${i}.email`] ?? []).includes("m_sal") && !s.ledger.some((l) => l.reason === "refund" && l.ref === `p_other${i}.email`)] as const);
+  check("  and what was paid to open them stays open, nothing given back", kept.every((x) => x[1]), kept.filter((x) => !x[1]));
+  const seatWords = ["e_bell", "e_green"].map((id) => cell(seatOf(nia, id)?.cells.operator).s);
+  check("  the seat of the one in California names nobody, though a member has that first name and degree; the other seat keeps its name", seatWords[0] === "empty" && seatWords[1] !== "empty", seatWords);
+}
+
 console.log("\nNothing to open or pay for");
 const never = await refused("tok-nia-ca", { type: "unlock", entity: "contact", id: T.pubId("p_never_there"), field: "email" });
 const niaHad = await credits("tok-nia-ca");
@@ -231,7 +262,7 @@ check("the 3 credits Sal paid for an email, and the 1 and 1 Mo paid for another 
 const sal = await view("tok-sal-ca");
 check("  what Sal opened closed with it, and the email of someone outside California stays open", !recOf(sal, "p_lena") && cell(recOf(sal, "p_tessa")?.cells.email).v === "tessa@alderbrook.test" && (await back("m_sal", "p_tessa.email")) === 0, recOf(sal, "p_tessa")?.cells.email);
 check("  the credit history says where they came from", sal.ledger.some((l) => l.delta === 3 && l.reason === "refund" && l.company === "Alderbrook Labs"), sal.ledger);
-check("one line at the start, with counts and no name", /^People on file no member sees: 6 in California by their own location, 0 who asked for their name to go, and 2 seats without the name of one in California\. Opened for credits before: 3 of them\. Credits given back: 5, 5 at this start\.$/.test(counts()), counts());
+check("one line at the start, with counts and no name", /^People on file no member sees: 18 in California by their own location, 0 who asked for their name to go, and 3 seats without the name of one in California\. Opened for credits before: 3 of them\. Credits given back: 5, 5 at this start\.$/.test(counts()), counts());
 
 console.log("\nWhat a member typed is theirs alone");
 const mo = await view("tok-mo-ca");
