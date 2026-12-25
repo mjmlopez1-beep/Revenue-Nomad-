@@ -165,6 +165,7 @@ run zzconn-trial npx tsx scripts/test-zzconn.mts trial
 run zzconn-load npx tsx scripts/test-zzconn.mts load
 run zzconn-holds node --expose-gc --max-old-space-size=3500 --import tsx scripts/zzconn/holds.mts
 run zzconn-paging npx tsx scripts/test-zzconn.mts paging
+run zzconn-busy npx tsx scripts/test-zzconn.mts busy
 run zzconn-cmp npx tsx scripts/test-zzconn.mts cmp
 run zzconn-first npx tsx scripts/test-zzconn.mts first
 run zzconn-pages npx tsx scripts/test-zzconn.mts pages

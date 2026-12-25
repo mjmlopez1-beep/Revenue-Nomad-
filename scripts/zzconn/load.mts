@@ -58,6 +58,11 @@ const timed = async (f: () => Promise<unknown>) => { const t = performance.now()
 const mid = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
 
 const part = str("--part");
+// As the live server has it (lib/warm.ts): Crystal Ball's refresh waits until no page has been drawn for half a second, 15 seconds at most.
+if (process.env.ZZ_QUIET) {
+  const [RS, VQ, SG] = [await L("lib/readShare.ts"), await L("lib/viewQueue.ts"), await L("lib/radar/signals.ts")];
+  SG.useQuiet(async () => { const until = Date.now() + 15_000; let still = 0; while (Date.now() < until && still < 5) { still = RS.heavyLoad() + VQ.viewLoad() > 0 ? 0 : still + 1; await wait(100); } });
+}
 /* 1. Ten calls side by side, three members. */
 for (const how of part === "paging" ? [] : ["after somebody saved", "again at once"]) {
   const holds: string[] = [];
@@ -91,12 +96,14 @@ for (const [name, f] of part === "paging" ? [] : PAGES) {
 
 /* 3. One assistant pages through the list as it was seen live: 45 calls, up to five side by side; then with somebody saving every few seconds. */
 const stateAt = path.join(W.dataDir, "intel.json");
-for (const busy of part === "ten" ? [] : [false, true]) {
+for (const busy of part === "ten" ? [] : process.env.ZZ_BUSY ? [true] : [false, true]) {
   await T.saved(); await wait(300);
   let saves = 0, last = statSync(stateAt).ino, stop = false;
   const look = setInterval(() => { const i = statSync(stateAt, { throwIfNoEntry: false })?.ino; if (i && i !== last) saves++, (last = i); }, 40);
   const others = busy ? (async () => { while (!stop) { await somebodySaves(); await wait(4000); } })() : null;
   const times: number[] = [];
+  const waves: string[] = [];
+  const SG = await L("lib/radar/signals.ts");
   const over = arg("--over", 50) * 1000;
   const r = await looked(async () => {
     const t0 = performance.now();
@@ -104,6 +111,7 @@ for (const busy of part === "ten" ? [] : [false, true]) {
     while (asked < 45) {
       const k = Math.min(45 - asked, [5, 1, 3, 1, 5, 2][Math.floor(asked / 3) % 6]);
       times.push(...(await Promise.all(Array.from({ length: k }, (_, j) => timed(() => C.call(A[2], "search_companies", { offset: (asked + j) * 25, limit: 25, ...(asked % 2 ? { industry: ["Enterprise Software", "Cybersecurity"] } : {}) }))))));
+      if (process.env.ZZ_WAVES) waves.push(`${((performance.now() - t0) / 1000).toFixed(1)} s: ${k} calls, slowest ${Math.round(Math.max(...times.slice(-k)))} ms; passes' refresh ${JSON.stringify(SG.refreshStats())}`);
       asked += k;
       const due = (asked / 45) * over - (performance.now() - t0);
       if (due > 0) await wait(due);
@@ -115,6 +123,7 @@ for (const busy of part === "ten" ? [] : [false, true]) {
   clearInterval(look);
   console.log(`\nan assistant pages through the list, 45 calls in ${Math.round(r.wall / 1000)} s, ${busy ? "somebody saving every 4 s" : "nobody else saving"}: an answer in ${Math.round(mid(times))} ms (middle), ${Math.round(p95(times))} (95th of 100), ${Math.round(Math.max(...times))} (slowest); ${holdWords(r.holds)}; the state saved whole ${saves} times; ${Math.round(r.cpu)} ms of processor`);
   for (const x of r.says) console.log(`      ${x}`);
+  for (const x of waves) console.log(`   wave ${x}`);
 }
 void planOf;
 process.exit(0);

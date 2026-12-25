@@ -42,6 +42,15 @@ const both = async (args: (w: string) => string[]) => {
 };
 if (what === "pro" || what === "heavy" || what === "trial") await both((w) => [z("tools.mts"), "--world", w, "--who", what === "pro" ? "2" : what === "heavy" ? "5" : "1", "--why"]);
 else if (what === "load" || what === "paging") await both((w) => [z("load.mts"), "--world", w, "--why", "--part", what === "load" ? "ten" : "paging", ...(small ? ["--over", "4"] : [])]);
+else if (what === "busy") {
+  // Paging while somebody saves every 4 seconds, three goes on either code, as the live server waits before a refresh.
+  const w = await world(12_000), old = oldCopy();
+  for (let go = 1; go <= 3; go++)
+    for (const [name, cwd] of [["OLD", old], ["NEW", here]] as const) {
+      console.log(`\n===== ${name} CODE, go ${go}`);
+      await node(cwd, [z("load.mts"), "--world", w, "--part", "paging"], { ZZ_BUSY: "1", ZZ_WAVES: "1", ZZ_QUIET: "1" });
+    }
+}
 else if (what === "first") await both((w) => [z("first.mts"), "--world", w]);
 else if (what === "pages") await both((w) => [z("pages.mts"), "--world", w, "--times", "5", "--short", "1"]);
 else if (what === "cmp") {
