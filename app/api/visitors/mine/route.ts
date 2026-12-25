@@ -63,7 +63,7 @@ export const POST = guarded(async (req: NextRequest) => {
       if (!(await rightCompany(me.id, b.ref))) return err(AGAIN);
     } else if (b?.op === "site") {
       const r = await addWebsite(me.id, site, Date.now(), typeof b.id === "string" ? b.id : null);
-      if (!r.ok) return err(r.why === "heard" ? AGAIN : r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : "Type your own website, like yourname.com.");
+      if (!r.ok) return err(r.why === "heard" ? "Merlin already hears from that website, so it stays." : r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : "Type your own website, like yourname.com.");
     } else return err(AGAIN);
     return await answer(req, me);
   } catch {

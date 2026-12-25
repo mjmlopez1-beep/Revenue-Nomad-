@@ -376,7 +376,7 @@ check("a place works, waits for its line, or is off", C.placeStatus(true, back(1
   check("its words say the code's own numbers", !numbers.length && !/\u2014|\bAI\b/.test(words), numbers);
   const facts = has(
     "never at whom", "fractionals in every function together", "a company you work with shows to you as your client.", "The day you first acted on one, by adding it to your pipeline or writing to it", "The list others are told from: once a day Merlin saves the company", "No member is in it",
-    "the day it was last heard from, never the time", `The names of the companies go ${C.VISITORS_KEEP_DAYS} days after their last visit.`, "a fingerprint that can't be read back", "every browser that opens the page asks Merlin for it", "public number", "public directory of names",
+    "the day it was last heard from, never the time", `The names of the companies go ${C.VISITORS_KEEP_DAYS} days after their last visit.`, "that word stays with a scrambled form of the name", "every browser that opens the page asks Merlin for it", "public number", "public directory of names",
   );
   check("they name everything that is kept: what others are told and from which saved list, who acted and until when, and the day a place was last heard from", !facts.length && !/shows to you alone|Both are deleted/.test(words), facts);
 }
@@ -1213,9 +1213,9 @@ try {
   const righted = (await mine("m_ana", { op: "site", website: "thirty.example", id: three.id })).j;
   const passed = await fromRight();
   for (let i = 0; i < 100 && !(await rows("SELECT heard FROM visitor_sites WHERE key = $1", [three.id]))[0].heard; i++) await new Promise((r) => setTimeout(r, 20));
-  const late = (await mine("m_ana", { op: "site", website: "forty.example", id: three.id })).status;
+  const late = await mine("m_ana", { op: "site", website: "forty.example", id: three.id });
   const sitesOf = (v: Any) => v.places.filter((p: Any) => p.kind === "website").map((p: Any) => p.website).sort().join();
-  check("a website typed wrong can be put right by its own member, in the same place, until it was heard from", refused === 403 && passed === 204 && otherId === 400 && late === 400 && sitesOf(righted) === "anaasks.example,thirty.example,two.example" && sitesOf((await mine("m_ana")).j) === "anaasks.example,thirty.example,two.example", [refused, passed, otherId, late, sitesOf(righted)]);
+  check("a website typed wrong can be put right by its own member, in the same place, until it was heard from", refused === 403 && passed === 204 && otherId === 400 && late.status === 400 && late.j.error === "Merlin already hears from that website, so it stays." && sitesOf(righted) === "anaasks.example,thirty.example,two.example" && sitesOf((await mine("m_ana")).j) === "anaasks.example,thirty.example,two.example", [refused, passed, otherId, late, sitesOf(righted)]);
   const twoId = righted.places.find((p: Any) => p.website === "two.example").id;
   check("put right to one they have already, there is one of it", sitesOf((await mine("m_ana", { op: "site", website: "anaasks.example", id: twoId })).j) === "anaasks.example,thirty.example");
   check("nobody turns another member's website off", (await mine("m_ben", { op: "place", id: placeA.id, on: false })).status === 400);

@@ -491,6 +491,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
   };
   const own = view.places.filter((p) => p.kind === "website");
   const waits = own.find((p) => p.status === "waiting") ?? null;
+  const editing = !!waits && !waits.connected && edit === waits.id;
   const mail = waits?.line ? `mailto:?subject=${encodeURIComponent(`One line for ${waits.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line to every page of ${waits.website}, just before </head>:\n\n${waits.line}\n\nIf the website blocks scripts written in its pages, use this one instead:\n\n${waits.plain}\n\nThank you.`)}` : null;
   const copy = (line: string) => void copyText(line).then((ok) => toast(ok ? "Copied. Paste it just before </head> on your website." : line, !ok));
   return (
@@ -515,7 +516,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
             </li>
           ))}
         </ul>
-        {view.sites && waits && edit !== waits.id ? (
+        {view.sites && waits && !editing ? (
           <>
             <button type="button" className="m-btn m-btn-primary" onClick={() => copy(waits.line!)}>
               Copy the line
@@ -535,14 +536,14 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
               </button>
             )}
           </>
-        ) : view.sites && (edit || !own.length) ? (
-          <form onSubmit={(e) => (e.preventDefault(), void send({ op: "site", website: site, ...(edit ? { id: edit } : {}) }).then((ok) => ok && setEdit(null)))}>
+        ) : view.sites && (editing || !own.length) ? (
+          <form onSubmit={(e) => (e.preventDefault(), void send({ op: "site", website: site, ...(editing ? { id: edit } : {}) }).then((ok) => ok && setEdit(null)))}>
             <label className="lk-label" htmlFor="lk-site">
               Your website
             </label>
             <input id="lk-site" className="lk-in-site" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} placeholder="yourname.com" value={site} onChange={(e) => setSite(e.target.value)} />
             <button type="submit" className="m-btn m-btn-primary" disabled={busy || !site.trim()}>
-              {edit ? "Save my website" : "Add my website"}
+              {editing ? "Save my website" : "Add my website"}
             </button>
           </form>
         ) : null}
