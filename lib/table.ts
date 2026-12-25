@@ -10845,8 +10845,9 @@ function benchPoints(seed: Seed, g: Graph, s: State): { pts: RatePoint[]; total:
   for (const e of g.engagements.values()) {
     const v = valueOf(e, s, "rate");
     if (!v || v.status !== "live") continue;
-    // A budget posted on a job board is what a client offered, not what a fractional was paid.
-    if (isSystem(v.by) && e.source === "Demand scan") continue;
+    // A budget posted on a job board is what a client offered, not what a fractional was paid. The scan writes no other
+    // rate, so one it put on an open role that came with the records, or that a member added, is a budget too.
+    if (isSystem(v.by) && (e.source === "Demand scan" || (v.by === "scan" && siteFactsOn()))) continue;
     const r = readRate(v.value, live(e, s, "pricing"));
     if (!r) continue;
     publicBy.set(e.id, v.by);

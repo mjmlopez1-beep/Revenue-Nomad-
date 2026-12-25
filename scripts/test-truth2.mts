@@ -627,6 +627,20 @@ const { onePosting, readPostings, POSTINGS_NIGHT_MAX } = await import("../lib/fa
   eq("  nor a leader's seat it wants to fill", [leaderStatus({ fn: "Sales", c: c("c_through") as never, now: t0 }).state, leaderStatus({ fn: "Sales", c: c("c_post") as never, now: t0 }).state], ["unchecked", "hiring"]);
 }
 
+{
+  // What a posting offers is a budget. On a seat that came with the records the scan's rate is one too, and no paid rate; the records' own rate is.
+  const rates = async (by: string | null) => {
+    await T.mutate((s) => {
+      if (by) s.values["e_two1.rate"] = { value: "$150/hr", by, at: iso(1), status: "live" };
+      else delete s.values["e_two1.rate"];
+    });
+    return (await t.benchmarksNow()).rows.find((r) => r.function === "Marketing" && r.revenue === "All")!.hourly.n;
+  };
+  const none = await rates(null);
+  eq("postings: a posted pay counts as nobody's paid rate, the records' own does", [(await rates("scan")) - none, (await rates("seed")) - none], [0, 1]);
+  await rates(null);
+}
+
 /* ---------- 14. a site read over a posting, and a role the board no longer lists ---------- */
 
 await t.saveLeaders([outcome("c_bare", "Millbrook AI", says("Millbrook AI", "Orlando, Florida", 32, three))], null, NOW);
