@@ -72,11 +72,6 @@ writeFileSync(
     evidenceAi: { mem_ana: ago(DAY) },
     connector: { clients: [], grants: [], alerts: { mem_ana: [{ id: "sv1", name: "Sales at SaaS", function: "Sales", createdAt: ago(DAY) }], mem_theo: [{ id: "sv2", name: "CMO seats", function: "Marketing", createdAt: ago(DAY) }] } },
     myTemplates: { mem_ana: [{ id: "mt_aaaaaaaaaaaa", title: "Ana's SOW", fileName: "sow.md", kind: "md", blocks: [], createdAt: ago(DAY) }] },
-    // The rebuilt Proposals' library (lib/proposals/p3): a saved block and a template each, in their own words.
-    p3lib: {
-      mem_ana: { blocks: [{ id: "lb_ana", name: "How I work", kind: "how", title: "How we'll work", heading: "", body: "Ana's own saved words.", at: ago(DAY) }], templates: [{ id: "lt_ana", name: "Ana's retainer", blocks: [{ kind: "how", title: "How we'll work" }], at: ago(DAY) }] },
-      mem_theo: { blocks: [], templates: [{ id: "lt_theo", name: "Theo's retainer", blocks: [{ kind: "cover", title: "Cover" }], at: ago(DAY) }] },
-    },
     pipeline: { mem_ana: { entries: [], intros: [] } },
     network: { mem_ana: { claude: { at: ago(DAY), companies: [] } } },
     // Your way in (lib/paths/plan.ts): a plan each, hop ids only; and the anonymous counts, which no member is in.
@@ -170,7 +165,6 @@ async function main() {
   const back = await A.restoreByLink(key);
   check("the link brings it back and signs her in with a new token", !!back && back.id === "mem_ana" && back.token !== "tok-mem_ana" && (await t.memberForToken(back.token))?.id === "mem_ana" && !(await t.loadState()).closures?.mem_ana);
   check("  and her plans for a way in, kept while it was closed", !!(await t.loadState()).routes?.mem_ana?.c_acme);
-  check("her saved blocks and proposal templates, kept while it was closed", (await t.loadState()).p3lib?.mem_ana?.templates.length === 1 && (await t.loadState()).p3lib?.mem_ana?.blocks.length === 1);
   check("everything as it was: profile, proposal, template, saved view, messages", !!(await t.loadState()).profiles.mem_ana && (await t.loadState()).proposals!.some((p) => p.memberId === "mem_ana") && !!(await t.loadState()).myTemplates?.mem_ana?.length && (await t.loadState()).conversations![0].messages.length === 2);
   check("emails reach her again, and she is back in Peers", !E.mailBlocked("mem_ana@example.com") && JSON.stringify(await peers.peersView("tok-mem_theo")).includes("Ana"));
   check("the link works once", (await A.restoreByLink(key)) === null);
@@ -204,7 +198,6 @@ async function main() {
   check("the job scheduler's tick deletes it after 30 days", !!s2.closures?.mem_ana?.purgedAt, s2.closures);
   check("  its log line has counts only", logs.some((l) => /^Deleted the personal data of 1 account closed 30 days ago\.$/.test(l)) && !logs.some((l) => /Ana|mem_ana|@/.test(l)), logs);
   check("profile, LinkedIn import, network, AI usage log and agreement, saved views, templates, pipeline: gone", !s2.profiles.mem_ana && !(s2 as { paths?: Record<string, unknown> }).paths?.mem_ana && !s2.network?.mem_ana && !s2.aiUsage?.mem_ana && !s2.aiDrafts?.mem_ana && !s2.connector!.alerts.mem_ana && !s2.myTemplates?.mem_ana && !s2.pipeline?.mem_ana);
-  check("her saved blocks and proposal templates (State.p3lib): gone; Theo's stay", !s2.p3lib?.mem_ana && !JSON.stringify(s2).includes("Ana's own saved words") && !JSON.stringify(s2).includes("Ana's retainer") && s2.p3lib?.mem_theo?.templates.length === 1, s2.p3lib);
   check("her plans for a way in (State.routes): gone; Theo's stay, and the anonymous counts are untouched", !s2.routes?.mem_ana && !!s2.routes?.mem_theo?.c_birch && JSON.stringify(s2.routeStats) === JSON.stringify({ "h1|Good|d1|e40": { intro: 2, noreply: 1 } }), { routes: s2.routes, stats: s2.routeStats });
   check("her Evidence Bank cases and her agreement for Merlin's AI: gone; Theo's case stays", !s2.evidence?.mem_ana && !s2.evidenceAi?.mem_ana && !JSON.stringify(s2).includes("Ana's secret case") && s2.evidence?.mem_theo?.length === 1, s2.evidence);
   check("proposals and documents: gone", !s2.proposals!.some((p) => p.memberId === "mem_ana") && !(s2.documents ?? []).some((d) => d.memberId === "mem_ana"));

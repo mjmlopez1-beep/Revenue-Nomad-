@@ -10,6 +10,7 @@
  *
  *   LEADERS_PORT=4953 npx tsx scripts/test-leaders.mts
  */
+import { diceInt } from "./dice.mjs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -204,8 +205,7 @@ const oldRule = (rule: string, p: string) => {
   const body = (end ? rule.slice(0, -1) : rule).split("*").map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
   return new RegExp(`^${body}${end ? "$" : ""}`).test(p);
 };
-let dice = 7;
-const roll = (n: number) => (dice = (dice * 1103515245 + 12345) & 0x7fffffff) % n;
+const roll = diceInt(7);
 const some = (of: string[], most: number) => Array.from({ length: roll(most) }, () => of[roll(of.length)]).join("");
 const ruleOdd: unknown[] = [];
 for (let i = 0; i < 20_000; i++) {

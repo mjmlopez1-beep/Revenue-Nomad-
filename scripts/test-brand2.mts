@@ -451,7 +451,8 @@ part("7. A logo file is data");
   }
   // What one upload may leave behind, whatever it is made of.
   const noise = Buffer.alloc(1600 * 500 * 4);
-  for (let i = 0, x = 7; i < noise.length; i++) noise[i] = i % 4 === 3 ? 255 : (x = (x * 1103515245 + 12345) & 0x7fffffff) >> 16;
+  const grain = dice(7);
+  for (let i = 0; i < noise.length; i++) noise[i] = i % 4 === 3 ? 255 : Math.floor(grain() * 256);
   const loud = await sharp(noise, { raw: { width: 1600, height: 500, channels: 4 } }).png().toBuffer();
   const dots = Array.from({ length: 6000 }, (_, i) => `<circle cx="${(i * 37) % 800}.${i % 97}" cy="${(i * 53) % 240}" r="${1 + (i % 9)}" fill="#${((i * 2654435) & 0xffffff).toString(16).padStart(6, "0")}"/>`).join("");
   const kept = await Promise.all([loud, await sharp(loud).flatten().jpeg({ quality: 90 }).toBuffer(), Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 240">${dots}</svg>`), Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 500"><rect width="300" height="500" fill="#224488"/><image width="1600" height="500" href="data:image/png;base64,${loud.toString("base64").slice(0, 1_500_000)}"/></svg>`)].filter((b) => b.length <= LOGO_FILE_MAX).map((b) => uploadedLogo(new Uint8Array(b))));
