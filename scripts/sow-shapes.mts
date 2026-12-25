@@ -4846,4 +4846,78 @@ We expect the assignment to last until you appoint a permanent CFO, which you ho
 Either of us may end it by giving four weeks' notice.
 = client: ? | early: With 28 days' notice | notice: 28 days
 ? name [Coppervale Health] | amount [$14,000 a month / $10,000 a month] | start [January 25, 2027] | until | then | signed
+== o1
+# Statement of Work No. 4
+between Norwood Dental Partners, LLC and Tran Advisory LLC
+Effective date: January 18, 2027
+Role: Fractional Chief Marketing Officer
+Commitment: approximately 12 hours per week
+Fee: $7,250 per month, invoiced on the first of each month, payable within 14 days
+Initial term: four months
+After the initial term this SOW renews automatically for successive one month terms
+Either party may end this SOW with fifteen (15) days' notice
+= client: Norwood Dental Partners | amount: $7,250 a month | start: January 18, 2027 | until: May 17, 2027 | then: Renews for 1 month | notice: 15 days
+? early [No / Yes, 15 days' notice / Not sure] | signed
+== o2
+# Agreement for fractional finance services
+Kestrel Bio, Inc. ("Company") engages Vera Tran ("Advisor").
+1. The Advisor starts on March 1, 2027.
+2. The Company pays the Advisor $5,500 on the first business day of each month.
+3. The Company also reimburses software costs of up to $300 a month with receipts.
+4. The first three months may not be cancelled. After that, either side may cancel with 30 days' written notice.
+5. This agreement has no end date.
+= client: Kestrel Bio | amount: $5,500 a month | notice: 30 days
+? start [March 1, 2027] | until | then | early [No / Yes, 30 days' notice / Not sure] | signed
+== o3
+# Proposal: fractional RevOps for Birchwell Software
+Hi Dana, here is what we discussed.
+What I'll do: clean up HubSpot, build a forecast, and train your two managers.
+What it costs: $6,400 a month.
+When: February 1 through July 31, 2027.
+How we stop: 30 days' notice from either of us, any time after April.
+Vera
+= client: ? | amount: $6,400 a month | notice: 30 days
+? name [Birchwell Software] | start [February 1, 2027] | until | then | early [No / Yes, 30 days' notice / Not sure] | signed
+== o4
+# Master Services Agreement and Statement of Work
+Client: Millbrook AI Inc.
+Contractor: Vera Tran
+Section 1: The Contractor will act as Chief Financial Officer, part time.
+Section 2: The Client will pay $165 per hour. The Client guarantees 40 hours each month.
+Section 3: This agreement starts on February 15, 2027 and stays in force until ended by either party on 30 days' written notice.
+Section 4: Invoices are sent monthly and are due in 30 days.
+= client: Millbrook AI | amount: $165 an hour, about 40 hours a month | start: February 15, 2027 | until: Month to month | notice: 30 days
+? minHours [None / 40 hours] | signed
+== o5
+# Interim COO engagement
+Client: Dunmere Freight Company
+Weekly fee: $4,200
+Weeks: 14, from January 11, 2027
+Total: $58,800
+Either party can stop with 2 weeks' notice.
+= client: Dunmere Freight Company | early: With 14 days' notice | notice: 14 days
+? amount [$58,800 once] | start | until | then | signed
+== o6
+# SOW: pricing project
+For: Juniper Field Company
+Price: $24,000 fixed fee
+50% on signing ($12,000), 50% on delivery ($12,000)
+Start: February 8, 2027
+Delivery: April 30, 2027
+Change orders are billed at $175 an hour.
+= client: Juniper Field Company | amount: $24,000 once | start: February 8, 2027
+? until | signed
+== o7
+# Engagement summary
+Pinecrest Labs will pay Vera Tran a retainer of $8,000 per month plus 5% of net new revenue closed by Vera Tran.
+The retainer runs for six months from January 4, 2027. We review it in month five.
+Notice: 30 days, both ways.
+= client: ? | amount: $8,000 a month | share: 5% of net new revenue closed by Vera Tran | start: January 4, 2027 | until: July 3, 2027
+? name [Pinecrest Labs] | then | early | notice | signed
+== o8
+# SOW between Alderbrook Labs and Tran Advisory
+Phase 1 (January 11 to February 26, 2027): diagnosis, $15,000 flat.
+Phase 2 (from March 1, 2027): retainer of $6,000 per month, month to month, 30 days' notice.
+= client: Alderbrook Labs | notice: 30 days
+? amount [$6,000 a month / $15,000 once] | start [January 11, 2027] | until | then | early [No / Yes, 30 days' notice / Not sure] | signed
 `);

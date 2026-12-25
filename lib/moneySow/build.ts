@@ -404,7 +404,9 @@ export function build(x: BuildIn): Built {
     const free = noMinimum(f);
     if (least.length === 1 && !free) (term.minHours = least[0].n), seen("minHours", least[0]);
     else if (free && !least.length) (term.minHours = 0), seen("minHours", free);
-    else if (least.length || LEAST.test(f.text)) asks.push({ k: "minHours", q: Q.minHours(N), tab: least.length ? TAB.two : TAB.none, choices: [choice(CHOICE.none, { minHours: 0 }), ...least.slice(0, 2).map((h) => choice(`${h.n} hours`, { minHours: h.n }, h))], type: "hours", field: FIELD.hours });
+    // "The Client guarantees 40 hours each month": who promises them is the member's to say, with the number to tap.
+    const said = least.length ? least : hoursIn(f).filter((h) => { const at = sentenceAt(f, h.at); return h.is === "usual" && LEAST.test(f.text.slice(at.at, at.end)); });
+    if (term.minHours === undefined && (least.length || LEAST.test(f.text))) asks.push({ k: "minHours", q: Q.minHours(N), tab: least.length ? TAB.two : said.length ? TAB.check : TAB.none, choices: [choice(CHOICE.none, { minHours: 0 }), ...said.filter((h, i) => said.findIndex((x) => x.n === h.n) === i).slice(0, 2).map((h) => choice(`${h.n} hours`, { minHours: h.n }, h))], type: "hours", field: FIELD.hours });
   }
 
   /* the first day */
