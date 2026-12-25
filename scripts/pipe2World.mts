@@ -77,7 +77,7 @@ export function made(id: string, companyId: string, t0: number, { at, due, to, .
   const first = Math.max(...Object.values(at));
   return {
     id, companyId, stage, channel: "email", to: to ?? {}, source: "record",
-    dates: Object.fromEntries(stages.map((k) => [k, when(at[k]!)])), via: { [stage]: "you" },
+    dates: Object.fromEntries(stages.map((k) => [k, when(at[k]!)])), via: Object.fromEntries(stages.map((k) => [k, "you"])),
     due: due === undefined ? null : dayOf(t0 + due * DAY), follow: 0, lastOut: when(at.sent ?? outs[0] ?? first), seen: { seats: [] }, notes: [],
     log: stages.filter((k) => SAID[k]).map((k) => ({ at: when(at[k]!), text: SAID[k] })),
     createdAt: when(first), updatedAt: when(at[stage]!), ...o,
