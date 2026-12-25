@@ -69,7 +69,8 @@ export function renewalPlan(source: MoneySource, op: Extract<MoneyOp, { op: "ren
     const said = priced(ask);
     if (typeof said === "string") return no(said, "amount");
     const price = said.cents || null;
-    const long = months ?? 6;
+    // "Ongoing" is one of the answers: a retainer that runs on.
+    const long = op.months === null ? null : (months ?? 6);
     const amount = price ? dollars(price) : null;
     const plan: RenewalPlan = {
       client: c.id,
@@ -77,7 +78,8 @@ export function renewalPlan(source: MoneySource, op: Extract<MoneyOp, { op: "ren
       ask: ask === "project" ? ASK.projectPrice : ASK.retainerPrice,
       choices: [{ id: "same", title: OFFER[ask], line: ask === "project" ? OFFER.once : OFFER.months(long), cents: price, amount, on: true }],
       needsHours: false,
-      facts: [{ label: PLAN_FACTS.project, value: dollars(t.cents) }, ...(amount ? [{ label: PLAN_FACTS.yes, value: amount, good: true as const }] : [])],
+      // A project's one price is what was just typed: there is nothing to add up.
+      facts: price && ask === "retainer" ? [{ label: PLAN_FACTS.yes, value: OFFER.comesTo(price, long), good: true }] : [],
       months: long,
       note: null,
     };

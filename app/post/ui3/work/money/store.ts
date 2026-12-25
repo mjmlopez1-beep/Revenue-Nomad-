@@ -8,6 +8,7 @@
  * that never arrived, is taken off again and its sentence is shown. Taps are sent one after another, so a quick second one is
  * never overtaken by the first. The member's own, from their own session only.
  */
+import { loadPipeline } from "../../../pipelineStore";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { applyMoney } from "@/lib/moneyBook";
 import { moneyPage } from "@/lib/moneyPage";
@@ -93,16 +94,19 @@ const dayHere = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 const newKey = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
-const send = async (body: object): Promise<MoneyAnswer> => {
+const sendOnce = async (body: object): Promise<MoneyAnswer | null> => {
   try {
     const r = await fetch("/api/money", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, body: JSON.stringify(body) });
     const j = (await r.json().catch(() => null)) as MoneyAnswer | { error?: string } | null;
     if (j && "ok" in j) return j;
     return { ok: false, say: errorText(r.status, j?.error, REFUSED) };
   } catch {
-    return { ok: false, say: OFFLINE };
+    return null;
   }
 };
+/** An answer that got lost on the way may still have been saved. The same tap with the same key is sent once more: the server does it once. */
+const AGAIN_MS = 1200;
+const send = async (body: object): Promise<MoneyAnswer> => (await sendOnce(body)) ?? (await new Promise((r) => setTimeout(r, AGAIN_MS)), await sendOnce(body)) ?? { ok: false, say: OFFLINE };
 
 /** One tap. The page has it before this answers; the answer says whether it stayed. */
 export function money(op: MoneyOp): Promise<MoneyAnswer> {
@@ -124,6 +128,8 @@ export function money(op: MoneyOp): Promise<MoneyAnswer> {
     going = going.filter((x) => x !== g);
     if (a.page) take(a.page);
     redraw();
+    // The tap changed a deal too: the board is on the same screen.
+    if (a.ok && a.deals) void loadPipeline(true);
     return a;
   });
 }
@@ -182,7 +188,10 @@ export function useMoney(): { page: MoneyPage | null; failed: string | null } {
   return { page, failed: bad };
 }
 
-/** A tap with its toast: what was done, with Undo when there is one, or the sentence that says why not. */
+/**
+ * A tap with its toast: what was done, with Undo when there is one, or the sentence that says why not. `quiet`: the page shows
+ * it by itself. Not when a deal in Pipeline moved with it: that is on another page, so it is said, with the one Undo for both.
+ */
 export function useAct() {
   const toast = useToast();
   return useCallback(
@@ -190,9 +199,9 @@ export function useAct() {
       const a = await money(op);
       if (!a.ok) {
         toast(a.say, true);
-      } else if (!o.quiet && a.say) {
+      } else if ((!o.quiet || a.deals) && a.say) {
         const undo = a.undo;
-        toast(a.say, false, undo ? { action: { label: "Undo", onClick: () => void money({ op: "undo", id: undo }).then((u) => !u.ok && toast(u.say, true)) } } : undefined);
+        toast(a.say, false, undo ? { action: { label: "Undo", onClick: () => void money({ op: "undo", id: undo }).then((u) => !u.ok && toast(u.say, true)) }, ms: 9000 } : undefined);
       }
       return a;
     },

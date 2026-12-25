@@ -673,20 +673,24 @@ export const PICK = {
 export const PLAN: Record<PlanChoice, string> = { same: "Same terms", raise: "Raise your rate", hours: "Add hours" };
 /** "6 more months", "10% more", "10 more a month". */
 export const planLine = (choice: PlanChoice, n: number): string => (choice === "same" ? `${group(n)} more ${n === 1 ? "month" : "months"}` : choice === "raise" ? `${num(n)}% more` : `${num(n)} more a month`);
-export const PLAN_FACTS = { started: "You started at", now: "Now", /** Of several agreements, the one this is about. */ one: "This agreement now", yes: "If they say yes", project: "This project" };
+export const PLAN_FACTS = { started: "You started at", now: "Now", /** Of several agreements, the one this is about. */ one: "This agreement now", yes: "If they say yes" };
 /** After a project: one offer, at a price the member types. */
 export const OFFER = {
   title: "What will you offer?",
   retainer: "Monthly retainer",
   project: "New project",
-  months: (n: number): string => `For ${monthsWord(n)}`,
+  /** Null: with no end. */
+  months: (n: number | null): string => (n ? `For ${monthsWord(n)}` : "Ongoing"),
+  /** What it comes to: "$36,000 over 6 months", or "$6,000 a month" with no end. */
+  comesTo: (cents: number, n: number | null): string => (n ? `${dollars(cents * n)} over ${monthsWord(n)}` : `${dollars(cents)} a month`),
   once: "One price",
 };
 /** What a renewal note may say: each is on the member's own Money page. */
 export interface PlanNoteFacts {
   /** What is asked for. After a project: "retainer", or "project" for a new one. */
   ask: PlanChoice | "retainer" | "project";
-  months: number;
+  /** Null: a retainer with no end. */
+  months: number | null;
   /** "$9,350 a month", "$15,000". Null: no price yet, so the note names none. */
   pays: string | null;
   /** What they pay now, when the ask changes it. */
@@ -701,13 +705,13 @@ export interface PlanNoteFacts {
 /** The note in plain words, sentence by sentence: the reason, the ask, a call. The server puts it in the member's own voice. */
 export function planNote(f: PlanNoteFacts): { subject: string; sentences: [string, string, string] } {
   const from = dayLong(f.from, f.today);
-  const long = monthsWord(f.months);
+  const long = f.months ? monthsWord(f.months) : "";
   const call = "Do you have 15 minutes this week to talk it over?";
   if (f.ask === "retainer" || f.ask === "project") {
     const why = `Our project ${f.ends && f.ends < f.today ? "ended" : "ends"}${f.ends ? ` ${dayLong(f.ends, f.today)}` : " soon"}, and I'd like to keep working with you.`;
     return {
       subject: "After our project",
-      sentences: [why, f.ask === "project" ? `I'd like to start a new project from ${from}${f.pays ? `, for ${f.pays}` : ""}.` : `I suggest a monthly retainer${f.pays ? ` of ${f.pays}` : ""} for ${long}, from ${from}.`, call],
+      sentences: [why, f.ask === "project" ? `I'd like to start a new project from ${from}${f.pays ? `, for ${f.pays}` : ""}.` : `I suggest a monthly retainer${f.pays ? ` of ${f.pays}` : ""}${long ? ` for ${long}` : ""}, from ${from}.`, call],
     };
   }
   const why = f.ends ? `Our current term ${f.ends < f.today ? "ended" : "ends"} ${dayLong(f.ends, f.today)}, and I'd like to plan the next one with you.` : "We work month to month now, and I'd like to plan further ahead with you.";

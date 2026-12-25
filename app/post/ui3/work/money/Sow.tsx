@@ -8,19 +8,21 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { hostOf, nameFromHost } from "@/lib/companyDirectory";
 import { paysThen } from "@/lib/moneyLook";
-import { asksLeft, finishDraft, nextAsk, rowsNow } from "@/lib/moneySow/draft";
+import { askAt, asksLeft, finishDraft, nextAsk, rowsNow } from "@/lib/moneySow/draft";
+import { LINE, fileShort } from "@/lib/moneySow/words";
 import type { BookTerm, Face, SowAnswers, SowAsk, SowDraft, TermInput } from "@/lib/moneyTypes";
 import { CLIENT, DRAFT, many } from "@/lib/moneyWords";
 import type { CompanyValue } from "../../../../ui/CompanyField";
+import { Bone } from "../../../bones";
 import { HowThis } from "../../../HowThis";
 import { useMo } from "./nav";
-import { B, Back, Card, ClientField, DayCell, Dollars, Fact, Instead, Lab, Logo, Num, isDay, replacesOf } from "./parts";
+import { B, Back, Card, ClientField, DayCell, Dollars, Fact, Instead, Lab, Logo, Num, isDay, replacesOf, useTop } from "./parts";
 import { SOW_FILES, addFiles, again, answerAgree, countKept, dropFile, startCount, useSow, type SowFile } from "./sowStore";
 import { onList } from "./store";
 import { TermForm } from "./TermForm";
 
 type Answer = SowAnswers[string];
-const faceOf = (d: SowDraft, name = d.name): Face => ({ name: name ?? "New client", short: (name ?? "They").split(" ")[0], company: null, site: d.site ?? null });
+const faceOf = (d: SowDraft, name = d.name): Face => ({ name: name ?? "?", short: (name ?? "They").split(" ")[0], company: null, site: d.site ?? null });
 
 /** What was read, as the form takes it. */
 function inputOfTerm(t: Partial<BookTerm>): TermInput {
@@ -80,7 +82,7 @@ function useInstead(d: SowDraft, answers: SowAnswers, ends: boolean): string | n
 }
 
 /** One question's answers: the buttons, and a box when it can be typed too. */
-function AskBox({ a, on, set, who, setWho }: { a: SowAsk; on: Answer | undefined; set: (v: Answer | undefined) => void; who: CompanyValue | null; setWho: (v: CompanyValue | null) => void }) {
+function AskBox({ a, step, on, set, who, setWho }: { a: SowAsk; /** "Question 1 of 3", when there are more. */ step: string | null; on: Answer | undefined; set: (v: Answer | undefined) => void; who: CompanyValue | null; setWho: (v: CompanyValue | null) => void }) {
   const { page } = useMo();
   const picked = on && "pick" in on ? on.pick : null;
   const typed = on && "value" in on ? String(on.value) : "";
@@ -89,7 +91,10 @@ function AskBox({ a, on, set, who, setWho }: { a: SowAsk; on: Answer | undefined
   const cols = cells === 1 ? 1 : cells === 2 || cells === 4 || a.choices.some((c) => c.label.length > 12) ? 2 : 3;
   return (
     <>
-      <Lab hot>{a.tab}</Lab>
+      <div className="mo-step">
+        <Lab hot>{a.tab}</Lab>
+        {step && <small>{step}</small>}
+      </div>
       {cells > 0 && (
         <div className={`mo-ch mo-c${cols}${cols === 2 && cells % 2 ? " odd" : ""}`} role="group" aria-label={a.q} style={{ marginTop: 14 }}>
           {a.choices.map((c, i) => (
@@ -114,24 +119,31 @@ const filled = (v: Answer | undefined) => !!v && ("pick" in v || String(v.value)
 
 /** Refused for what the file is: the same file again is the same answer. */
 const SAME = ["picture", "locked", "old", "empty", "big", "long", "type", "broken", "invoice", "none"];
-function FileRow({ f }: { f: SowFile }) {
+const mayAgain = (f: SowFile) => !SAME.includes(f.code ?? "");
+/** `type`: opens the form, for a file whose terms can be typed in. */
+function FileRow({ f, type }: { f: SowFile; type: () => void }) {
   if (f.state !== "no")
     return (
       <div className="mo-fl" data-file={f.state}>
-        <i className="mo-spin" aria-hidden="true" />
+        {f.state === "reading" && <i className="mo-spin" role="img" aria-label="Reading" />}
         <span className="n">
           <b>{f.name}</b>
-          <small>Reading</small>
         </span>
+        {f.state !== "reading" && <small>Waiting</small>}
       </div>
     );
   return (
     <div className="mo-fl bad" data-file="no" role="alert">
       <span className="n">
         <b>{f.name}</b>
-        <small>{f.say}</small>
+        <small>{f.short ?? f.say}</small>
         <span className="two">
-          {!SAME.includes(f.code ?? "") && (
+          {f.type && (
+            <button type="button" className="mo-link" onClick={type}>
+              Type it in
+            </button>
+          )}
+          {mayAgain(f) && (
             <button type="button" className="mo-link" onClick={() => again(f.id)}>
               {f.code === "many" ? "Read this one" : "Try again"}
             </button>
@@ -155,6 +167,50 @@ function Drop({ title }: { title: string }) {
   );
 }
 
+/** One file that could not be used, on a phone: what it is, and the ways on. */
+function BadFile({ f, top, type }: { f: SowFile; top: ReactNode; type: () => void }) {
+  return (
+    <div className="mo-narrow" data-file="no">
+      {top}
+      <h1 className="mo-h1" tabIndex={-1} role="alert">
+        {f.title ?? f.say}
+      </h1>
+      {f.line && <p className="mo-line">{f.line}</p>}
+      {mayAgain(f) ? (
+        <B go full onClick={() => again(f.id)}>
+          {f.code === "many" ? "Read this one" : "Try again"}
+        </B>
+      ) : (
+        f.type && (
+          <B go full onClick={type}>
+            Type it in
+          </B>
+        )
+      )}
+      <label className={`mo-b full mo-pickfile${mayAgain(f) || f.type ? "" : " go"}`}>
+        Pick another file
+        <input
+          type="file"
+          className="mo-file"
+          aria-label="Pick another file"
+          accept={SOW_FILES}
+          multiple
+          onChange={(e) => {
+            const next = [...(e.target.files ?? [])];
+            e.target.value = "";
+            if (next.length) (dropFile(f.id), addFiles(next));
+          }}
+        />
+      </label>
+      <div className="mo-links row center">
+        <button type="button" className="mo-link" onClick={() => dropFile(f.id)}>
+          Remove
+        </button>
+      </div>
+    </div>
+  );
+}
+
 interface Kept {
   answers: SowAnswers;
   /** On top of what this client pays already, not in place of it. */
@@ -172,6 +228,8 @@ export function Sow({ id }: { id?: string }) {
   const [sites, setSites] = useState<Record<string, string | null>>({});
   const [at, setAt] = useState<string | null>(id ?? null);
   const [change, setChange] = useState(false);
+  /** The files that could not be read are open, on a phone. */
+  const [see, setSee] = useState(false);
   /** Kept or taken off here: gone from the list before the server says so. */
   const [gone, setGone] = useState<string[]>([]);
   const drafts = useMemo(() => page.drafts.filter((d) => !gone.includes(d.id)), [page.drafts, gone]);
@@ -183,6 +241,7 @@ export function Sow({ id }: { id?: string }) {
     if (!files.length) startCount();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const top = <Back to={backTo} onClick={back} />;
+  const typeIn = () => go({ k: "add" });
 
   if (agree)
     return (
@@ -214,7 +273,7 @@ export function Sow({ id }: { id?: string }) {
           <button key={x.id} type="button" className="mo-fl" data-draft={x.id} aria-current={x.id === d?.id ? "true" : undefined} onClick={() => (setAt(x.id), setChange(false))}>
             <Logo f={faceOf(x, name)} />
             <span className="n">
-              <b>{name ?? "New client"}</b>
+              <b>{name ?? LINE.noName}</b>
               <small>{x.file ?? `From ${x.app ?? "Claude"}`}</small>
             </span>
             <Lab hot={asks > 0}>{askWords(asks)}</Lab>
@@ -222,28 +281,74 @@ export function Sow({ id }: { id?: string }) {
         );
       })}
       {[...busy, ...bad].map((f) => (
-        <FileRow key={f.id} f={f} />
+        <FileRow key={f.id} f={f} type={typeIn} />
       ))}
     </>
   );
-  if (!d)
+  const cant = many(bad.length, "file") + " couldn't be read.";
+  if (!wide && see && d && bad.length)
+    return bad.length === 1 ? (
+      <BadFile f={bad[0]} top={<Back to="Your check" onClick={() => setSee(false)} />} type={typeIn} />
+    ) : (
+      <div className="mo-narrow">
+        <Back to="Your check" onClick={() => setSee(false)} />
+        <h1 className="mo-h1" tabIndex={-1}>
+          {cant}
+        </h1>
+        {bad.map((f) => (
+          <FileRow key={f.id} f={f} type={typeIn} />
+        ))}
+      </div>
+    );
+  if (!d) {
+    if (!wide && !busy.length && bad.length === 1) return <BadFile f={bad[0]} top={top} type={typeIn} />;
+    const title = (
+      <h1 className="mo-h1" tabIndex={-1} aria-live="polite">
+        {busy.length ? `Merlin is reading ${busy.length === 1 ? "your SOW" : `${busy.length} SOWs`}.` : bad.length ? cant : "Upload your SOWs."}
+      </h1>
+    );
+    // Only a file that was not sent yet needs the page: the rest are read whatever happens to it.
+    const stay = files.some((f) => f.state === "wait") && <p className="mo-line">Keep Merlin open until all are read.</p>;
+    // A computer has the two columns of the check from the start: nothing moves when the first SOW is read.
+    if (wide && busy.length)
+      return (
+        <>
+          {top}
+          {title}
+          {stay}
+          <div className="mo-sowtwo">
+            <div>
+              <Drop title="Drop more SOWs here" />
+              {list}
+            </div>
+            <Card className="mo-bones">
+              {[70, 55, 62, 48, 58].map((w) => (
+                <div key={w} aria-hidden="true">
+                  <Bone w="26%" h={12} soft />
+                  <Bone w={`${w}%`} h={16} soft />
+                </div>
+              ))}
+            </Card>
+          </div>
+        </>
+      );
     return (
       <div className="mo-narrow">
         {top}
-        <h1 className="mo-h1" tabIndex={-1} aria-live="polite">
-          {busy.length ? `Merlin is reading ${busy.length === 1 ? "your SOW" : `${busy.length} SOWs`}.` : bad.length ? "Add the SOW again, or type it in." : "Upload your SOWs."}
-        </h1>
+        {title}
+        {stay}
         <div style={{ marginTop: 16 }}>
           {!busy.length && <Drop title={bad.length ? "Pick another file" : "Pick your SOWs"} />}
           {list}
         </div>
-        {!busy.length && (
-          <B full onClick={() => go({ k: "add" })}>
+        {!busy.length && !bad.some((f) => f.type) && (
+          <B full onClick={typeIn}>
             Type it in
           </B>
         )}
       </div>
     );
+  }
 
   /** This one is done with: the next takes its place at once, and it comes back if the save is refused. */
   const leave = (op: Parameters<typeof act>[0], quiet: boolean) => {
@@ -261,6 +366,16 @@ export function Sow({ id }: { id?: string }) {
       key={d.id}
       d={d}
       top={top}
+      cant={
+        !wide && bad.length > 0 ? (
+          <p className="mo-cant" role="alert">
+            {cant}{" "}
+            <button type="button" className="mo-link" onClick={() => setSee(true)}>
+              See {bad.length === 1 ? "it" : "them"}
+            </button>
+          </p>
+        ) : null
+      }
       list={list}
       over={of > 1 ? DRAFT.of(kept + 1, of, d.from === "app" ? "Client" : "SOW") : null}
       answers={all[d.id] ?? {}}
@@ -282,7 +397,7 @@ export function Sow({ id }: { id?: string }) {
 }
 
 /** One SOW: its open question, or everything that was read. */
-function One({ d, wide, top, list, over, answers, setAnswers, web, setWeb, change, setChange, last, note, keep, drop }: { d: SowDraft; wide: boolean; top: ReactNode; list: ReactNode; over: string | null; answers: SowAnswers; setAnswers: (a: SowAnswers) => void; web: string | null; setWeb: (w: string | null) => void; change: boolean; setChange: (on: boolean) => void; last: boolean; /** One plain line that came back with the file. */ note: string | null; keep: (k: Kept) => void; drop: () => void }) {
+function One({ d, wide, top, cant, list, over, answers, setAnswers, web, setWeb, change, setChange, last, note, keep, drop }: { d: SowDraft; wide: boolean; top: ReactNode; /** Files that could not be read, said over the headline. */ cant: ReactNode; list: ReactNode; over: string | null; answers: SowAnswers; setAnswers: (a: SowAnswers) => void; web: string | null; setWeb: (w: string | null) => void; change: boolean; setChange: (on: boolean) => void; last: boolean; /** One plain line that came back with the file. */ note: string | null; keep: (k: Kept) => void; drop: () => void }) {
   const { page } = useMo();
   const open = nextAsk(d, answers);
   /** A name the file only points at is there to check, and one tap goes on. */
@@ -290,12 +405,15 @@ function One({ d, wide, top, list, over, answers, setAnswers, web, setWeb, chang
   const [now, setNow] = useState<Answer | undefined>(() => first(open));
   /** In the box of "Who is this SOW with?". */
   const [who, setWho] = useState<CompanyValue | null>(() => guessOf(open));
-  /** Changed by hand under "Change something". */
+  /** Changed by hand under "Change something", and whether its box is open. */
   const [other, setOther] = useState<CompanyValue | null | undefined>(undefined);
+  const [renaming, setRenaming] = useState(false);
   /** Why what was typed is no answer yet. */
   const [bad, setBad] = useState<string | null>(null);
   useEffect(() => (setNow(first(open)), setWho(guessOf(open))), [open?.k]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setBad(null), [now]);
+  // The next question is a new screen: from its top, and read out.
+  const head = useTop(open?.k ?? "check");
   const name = nameIn(d, answers);
   const site = other?.website ?? web ?? d.site ?? null;
   const face = { ...faceOf(d, name), site };
@@ -305,7 +423,13 @@ function One({ d, wide, top, list, over, answers, setAnswers, web, setWeb, chang
   const [extra, setExtra] = useState(false);
   const instead = useInstead(d, rest, !open || (asksLeft(d, answers) <= 1 && (!more || more.k === open.k)));
   const mine = { ...(other && other.name !== name ? { name: other.name } : {}), ...(site && site !== d.site ? { site } : {}), ...(instead && extra ? { extra: true } : {}) };
-  const next = d.from === "app" ? "Save, next client" : "Save, next SOW";
+  const app = d.from === "app";
+  const next = app ? "Save, next client" : "Save, next SOW";
+  const off = (
+    <button type="button" className="mo-link" onClick={drop}>
+      Remove this {app ? "client" : "SOW"}
+    </button>
+  );
 
   if (change) {
     // Every question is answered here: the agreement as it would be saved, what was typed too.
@@ -319,17 +443,31 @@ function One({ d, wide, top, list, over, answers, setAnswers, web, setWeb, chang
         edit
         today={page.today}
         back={() => setChange(false)}
-        backTo="Your check"
+        backTo={over ?? (app ? "Your check" : "Your SOW")}
         op={(set) => ({ op: "keepDraft", id: d.id, ...(Object.keys(answers).length ? { answers } : {}), set, ...mine })}
         save={last ? "Save" : next}
         onSave={(o) => keep({ answers, ...(o?.op === "keepDraft" && o.set ? { set: o.set } : {}), ...mine })}
         last={(t) => instead && t.kind !== "project" && <Instead words={instead} extra={extra} set={setExtra} />}
-        top={<ClientField label="Client" value={other === undefined ? (name ? { name, website: site } : null) : other} onChange={setOther} />}
+        top={renaming && <ClientField label="Client" value={other === undefined ? (name ? { name, website: site } : null) : other} onChange={setOther} autoFocus />}
+        foot={
+          <div className="mo-links row center">
+            {!renaming && (
+              <button type="button" className="mo-link" onClick={() => (setRenaming(true), window.scrollTo({ top: 0 }))}>
+                Change the company
+              </button>
+            )}
+            {off}
+          </div>
+        }
       />
     );
   }
 
+  const { at: nth, of, left } = askAt(d, answers);
+  const step = of > 1 ? `Question ${nth} of ${of}` : null;
+  const goesOn = filled(now) ? !!more && more.k !== open?.k : left > 1;
   const answer = () => {
+    if (!filled(now)) return setBad(open!.need ?? "Pick an answer first.");
     // The same question again: what was typed can't be read, and Merlin says why.
     if (more && more.k === open!.k) {
       const why = finishDraft(d, rest);
@@ -345,8 +483,8 @@ function One({ d, wide, top, list, over, answers, setAnswers, web, setWeb, chang
     </p>
   );
   const main = open ? (
-    <B go full={!wide} disabled={!filled(now)} onClick={answer}>
-      {more && more.k !== open.k ? "Next question" : last ? "Save" : next}
+    <B go full={!wide} onClick={answer}>
+      {goesOn ? "Next question" : last ? "Save" : next}
     </B>
   ) : (
     <B go full={!wide} onClick={() => keep({ answers, ...mine })}>
@@ -354,16 +492,16 @@ function One({ d, wide, top, list, over, answers, setAnswers, web, setWeb, chang
     </B>
   );
   const title = open ? open.q : DRAFT.right(face.name);
-  const off = (
-    <button type="button" className="mo-link" onClick={drop}>
-      Not a client
-    </button>
-  );
+  // Until the client is known the file's name says which SOW this is.
+  const file = !name && d.file ? fileShort(d.file) : null;
+  const line = file ? (over ? `${over}: ${file}` : file) : over;
+  // A question has the line that came with the file; the check says what is kept.
+  const kept = open ? note : d.from === "sow" ? (wide ? "Merlin keeps these terms, not your files." : DRAFT.kept) : null;
   if (wide)
     return (
       <>
         {top}
-        <h1 className="mo-h1" tabIndex={-1}>
+        <h1 className="mo-h1" ref={head} tabIndex={-1}>
           {title}
         </h1>
         <div className="mo-sowtwo">
@@ -374,7 +512,7 @@ function One({ d, wide, top, list, over, answers, setAnswers, web, setWeb, chang
           <Card>
             {open && (
               <div className="mo-openq">
-                <AskBox a={open} on={now} set={setNow} who={who} setWho={setWho} />
+                <AskBox a={open} step={step} on={now} set={setNow} who={who} setWho={setWho} />
                 {wrong}
               </div>
             )}
@@ -386,22 +524,23 @@ function One({ d, wide, top, list, over, answers, setAnswers, web, setWeb, chang
               {main}
               {!open && <B onClick={() => setChange(true)}>{DRAFT.change}</B>}
             </div>
-            <div className="mo-links row">{off}</div>
+            {open && <div className="mo-links row center">{off}</div>}
           </Card>
         </div>
-        {(note || d.from === "sow") && <p className="mo-foot left">{note ?? "Merlin keeps these terms, not your files."}</p>}
+        {kept && <p className="mo-foot left">{kept}</p>}
       </>
     );
   return (
     <div className="mo-narrow">
       {top}
-      {over && <p className="mo-over">{over}</p>}
-      <h1 className="mo-h1" tabIndex={-1}>
+      {cant}
+      {line && <p className="mo-over">{line}</p>}
+      <h1 className="mo-h1" ref={head} tabIndex={-1}>
         {title}
       </h1>
       {open && (
         <Card>
-          <AskBox a={open} on={now} set={setNow} who={who} setWho={setWho} />
+          <AskBox a={open} step={step} on={now} set={setNow} who={who} setWho={setWho} />
           {wrong}
         </Card>
       )}
@@ -415,8 +554,8 @@ function One({ d, wide, top, list, over, answers, setAnswers, web, setWeb, chang
           {DRAFT.change}
         </B>
       )}
-      {note ? <p className="mo-foot">{note}</p> : d.from === "sow" && !open && <p className="mo-foot">{DRAFT.kept}</p>}
-      <div className="mo-links row center">{off}</div>
+      {kept && <p className="mo-foot">{kept}</p>}
+      {open && <div className="mo-links row center">{off}</div>}
     </div>
   );
 }

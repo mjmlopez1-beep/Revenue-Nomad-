@@ -320,12 +320,16 @@ function First() {
 }
 
 /** Before the first answer: the page's own shape, still. */
-const Waiting = () => (
-  <div aria-hidden="true" className="mo-wait">
-    <div className="mo-bone" style={{ width: 170, height: 18 }} />
-    <div className="mo-bone" style={{ width: 150, height: 42, marginTop: 8 }} />
-    <div className="mo-bone" style={{ width: "88%", height: 24, marginTop: 14 }} />
-    <div className="mo-bone" style={{ height: 300, marginTop: 14, borderRadius: 18 }} />
-    <div className="mo-bone" style={{ height: 150, marginTop: 12, borderRadius: 18 }} />
-  </div>
-);
+const Waiting = () => {
+  const box = (height: number, width?: string) => <div className="mo-bone" style={{ height, width, borderRadius: 18 }} />;
+  return (
+    <div aria-hidden="true" className="mo-wait">
+      <div className="mo-bone" style={{ width: "88%", maxWidth: 620, height: 28 }} />
+      <div className="mo-wait three">{[1, 2, 3].map((k) => <div key={k}>{box(96)}</div>)}</div>
+      <div className="mo-wait two">
+        {box(420)}
+        {box(195)}
+      </div>
+    </div>
+  );
+};
