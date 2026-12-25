@@ -33,12 +33,14 @@ import { changeGate, countChangeIn, countProposalIn, newProposalGate } from "../
 import { domainOf, readBrand } from "./brand";
 import { blocking, checkBlocks, norm, readyCheck, type ReadyItem } from "./check";
 import { acceptIn, client3, legacyBlocks, legacyPricing, state3, type Step3 } from "./client";
-import { p3For } from "./flag";
+import { p3For, p3TemplatesFor } from "./flag";
 import { cleanMoney, daysAWeek as daysSaid, figuresIn, moneyFromCall, numbersIn, scheduleLines, totals, type Money, type MoneyRow } from "./money";
 import { editByRules } from "./rules";
 import { deskLineOf, deskViewOf, type DeskView } from "../../close/desk";
 import { disclosureText } from "../../close/types";
-import { BLOCK_KINDS, BLOCK_LAYOUTS, CODE_KINDS, KIND_TITLE, STATE_SAY, type BlockKind, type BlockLayout, type BlockStyle, type Client3, type OutlineSection, type P3, type P3Block, type P3Library, type P3Proof, type P3State, type SavedBlock, type SavedTemplate } from "./types";
+import { READY, SELLS_LINE } from "./ready";
+import { PART_MOST, filled, pageText, priceWords, rowsFor, slimLibrary } from "./tpl";
+import { BLOCK_KINDS, BLOCK_LAYOUTS, CODE_KINDS, KIND_TITLE, SELLS_NAME, STATE_SAY, type BlockKind, type BlockLayout, type BlockStyle, type Client3, type OutlineSection, type P3, type P3Block, type P3Library, type P3Proof, type P3State, type SavedBlock, type SavedTemplate, type TplSells } from "./types";
 
 export const P3_OFF = "That isn't switched on.";
 export const LIVE_FIXED = "It's live. Take it back to draft to change it, then share the new link.";
@@ -680,7 +682,8 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
       if (!b) throw new ProposalProblem("That block isn't there anymore. Reload the page.", 409);
       if (r.title !== undefined) b.title = line(r.title, 60) || b.title;
       if (r.heading !== undefined) (b.heading = text(r.heading, 200)), typed(b.heading);
-      if (r.body !== undefined) (b.body = text(r.body, 6000)), typed(b.body);
+      // A contract kept in a template runs long: a page started from one holds all of it.
+      if (r.body !== undefined) (b.body = text(r.body, x.tpl ? PART_MOST : 6000)), typed(b.body);
       if (r.notes !== undefined) b.notes = text(r.notes, 2000) || undefined;
       if (r.style !== undefined) {
         const st = cleanStyle(r.style);
@@ -968,14 +971,14 @@ export interface Row3 {
   desk: { last: string; line: string | null } | null;
 }
 /** The member's rebuilt proposals for the list: each with its value (by code), views and when the client last opened it. */
-export async function list3(token: string | null, nowMs = Date.now()): Promise<{ rows: Row3[]; library: P3Library }> {
+export async function list3(token: string | null, nowMs = Date.now()): Promise<{ rows: Row3[]; library: P3Library; /** Templates from a proposal that won are on for this member. */ templates?: true }> {
   const { s, me } = await who(token);
   const rows = (s.proposals ?? []).filter((p): p is P => p.memberId === me.id && !!p.p3).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((p) => {
     const st = state3(p, nowMs).state;
     const send = [...p.sends].reverse().find((q) => q.version === p.version) ?? p.sends[p.sends.length - 1];
     return { id: p.id, title: p.title, client: p.companyName, state: st, say: STATE_SAY[st], stage: p.p3.stage, value: valueOf(p.p3), views: send?.views ?? 0, lastViewed: send?.viewedAt ?? null, updatedAt: p.updatedAt, archived: !!p.p3.archivedAt, canDelete: !PI.isSigned(p) && !p.p3.accepted && st !== "live", desk: p.sends.length ? deskLineOf(s.close?.items?.[p.id], { done: doneOf(p), nowMs }) : null };
   });
-  return { rows, library: libOf(s, me.id) };
+  return { rows, library: slimLibrary(libOf(s, me.id), p3TemplatesFor(me.email)), ...(p3TemplatesFor(me.email) ? { templates: true as const } : {}) };
 }
 /** Accepted (here or by hand) or declined: the accept form can't be left unfinished any more. */
 const doneOf = (p: P) => !!p.p3.accepted || p.sends.some((x) => x.signed || x.declined) || !!p.p3.marks.hand;
@@ -1040,13 +1043,15 @@ async function lib(token: string | null, nowMs: number, fn: (l: P3Library, s: St
     const me = PI.memberOf(seed, s, token);
     const l = ((s.p3lib ??= {})[me.id] ??= { blocks: [], templates: [] });
     fn(l, s, me.id, now);
-    return structuredClone(l);
+    return slimLibrary(structuredClone(l), p3TemplatesFor(me.email));
   });
 }
 export async function library3(token: string | null): Promise<P3Library> {
   const { s, me } = await who(token);
-  return libOf(s, me.id);
+  return slimLibrary(libOf(s, me.id), p3TemplatesFor(me.email));
 }
+/** For fromFile.ts: the same way in, ids and lines. */
+export const p3Internals = { who, rid, line };
 /** Save one block to the library, words and look. The fees, the cases and Accept are built by code, so they are not saved. */
 export async function saveBlock3(token: string | null, id: string, a: { block?: unknown; name?: unknown }, nowMs = Date.now()): Promise<P3Library> {
   return lib(token, nowMs, (l, s, memberId, now) => {
@@ -1095,9 +1100,51 @@ function pitchOf(s: State, memberId: string, companyId: string | null | undefine
   return deal ? line(deal.pitch, 60) : "";
 }
 
+/**
+ * A page from a template that holds words (RN_P3_TEMPLATES): the member's own, with this client's name in them, what they
+ * usually charge, and the cases that fit. The parts written new each time are empty and wait for them.
+ */
+function startFrom(x: P3, t: SavedTemplate, o: { client: string; contact: string; about: string; picks: P3Proof[] }): void {
+  x.role = t.role || x.role;
+  x.tpl = { id: t.id, name: t.name, ...(t.sells ? { sells: t.sells } : {}) };
+  x.money = cleanMoney({ ...rowsFor(t), noticeDays: null });
+  x.proof = o.picks;
+  const labels = new Set<string>();
+  const label = (raw: string) => {
+    let l = line(raw, 52) || "More";
+    for (let k = 2; labels.has(norm(l)); k++) l = `${line(raw, 48) || "More"} ${k}`;
+    labels.add(norm(l));
+    return l;
+  };
+  const rules = t.blocks.flatMap((b) => (b.kind === "investment" && b.body ? b.body.split("\n") : [])).map((l) => l.replace(/^(?:## |- )/, "")).filter(Boolean);
+  const paying = rules.length ? `## Paying\n${rules.map((r) => `- ${r}`).join("\n")}` : "";
+  const add = (kind: BlockKind, title: string, heading: string, body: string, b: { layout?: BlockLayout; style?: BlockStyle } = {}) => {
+    const s1 = sec(kind, title, body ? "Your words, from your template" : "Written new for this client");
+    const code = CODE_KINDS.includes(kind) ? codeBlock(x, s1) : null;
+    if (CODE_KINDS.includes(kind) && !code) return;
+    const st = cleanStyle(b.style);
+    x.outline.push(s1);
+    x.blocks.push(code ? { ...code, ...(kind === "proof" && heading ? { heading } : {}) } : { id: rid("b"), kind, title: s1.title, heading, body, ...(b.layout ? { layout: b.layout } : {}), ...(st ? { style: st } : {}) });
+  };
+  for (const b of t.blocks) {
+    if (!(BLOCK_KINDS as readonly string[]).includes(b.kind) || (b.kind !== "custom" && x.blocks.some((q) => q.kind === b.kind))) continue;
+    const own = b.from === "yours" && b.body ? pageText(filled(b.body, o.client, o.contact)) : "";
+    if (b.kind === "cover") add("cover", "Cover", t.role ? `${t.role} for ${o.client}` : `Proposal for ${o.client}`, "", b);
+    else if (b.kind === "terms") add("terms", KIND_TITLE.terms, b.title, [paying, own].filter(Boolean).join("\n"), { layout: "text" });
+    else if (b.kind === "operator") add("operator", KIND_TITLE.operator, b.title, own || o.about, own ? b : {});
+    else if (b.kind === "custom") add("custom", label(b.label || b.title), b.title, own, b);
+    else add(b.kind, KIND_TITLE[b.kind], CODE_KINDS.includes(b.kind) && b.kind !== "proof" ? "" : b.title, own, b);
+  }
+  if (paying && !x.blocks.some((b) => b.kind === "terms")) add("terms", KIND_TITLE.terms, "Terms", paying, { layout: "text" });
+  const said = x.blocks.map((b) => `${b.heading}\n${b.body}`).join("\n");
+  x.src.figures = [...new Set([...figuresIn(said), ...x.money.rows.flatMap((r) => (r.amount ? [r.amount] : []))])].slice(0, 2000);
+  x.src.lines = said.split("\n").map(norm).filter((l) => l.length > 12).slice(0, 200);
+  x.src.used = ["Your template", ...(x.proof.length ? [`${x.proof.length} ${x.proof.length === 1 ? "case" : "cases"} from your Evidence Bank`] : []), "Your profile"];
+}
+
 /** A page started without a call: blank, or from a saved template's structure. Manual, so it can't be shared with blanks. Nothing is invented. */
 export async function blank3(token: string | null, a: { companyId?: unknown; companyName?: unknown; site?: unknown; template?: unknown }, origin?: string, nowMs = Date.now()): Promise<View3> {
-  const { s, me } = await who(token);
+  const { seed, s, me } = await who(token);
   PI.buildGate(s, me.id, nowMs, origin);
   const picked = typeof a.companyId === "string" && a.companyId ? a.companyId : null;
   const companyName = line(a.companyName, 120);
@@ -1112,9 +1159,17 @@ export async function blank3(token: string | null, a: { companyId?: unknown; com
   const pitch = pitchOf(s1, me.id, (s1.proposals ?? []).find((p) => p.id === rec.id)?.companyId);
   const shape: SavedTemplate["blocks"] = tpl?.blocks.length ? tpl.blocks : [{ kind: "cover", title: "Cover" }, { kind: "summary", title: "Summary" }];
   const x: P3 = { v: 3, stage: "page", by: "manual", manualWhy: tpl ? `Started from your template "${tpl.name}".` : "Started as a blank page.", role: pitch || PI.titleOf(s, me) || "Engagement", outline: [], log: [], money: cleanMoney({ rows: [], termMonths: null, noticeDays: null }), start: null, daysAWeek: null, blocks: [], proof: [], quotes: [], src: { figures: [], lines: [], used: ["Your typing", "Your profile"], from: tpl ? "A saved template" : "A blank page" }, flags: [], removed: [], brand, site, marks: {}, audit: [] };
-  const seen = new Set<string>();
+  // A template that holds the member's words fills the page with them. Any other gives its structure, as before.
+  const words = !!tpl && p3TemplatesFor(me.email) && tpl.blocks.some((b) => b.from);
+  if (words && tpl) {
+    const stored = (s1.proposals ?? []).find((p) => p.id === rec.id);
+    const client = stored?.companyName || companyName;
+    const contact = picked ? await import("../../pipelineActions").then((m) => m.pipelineViewOf(seed, s1, me).entries.find((e) => e.company === picked)?.to.name ?? "") : "";
+    startFrom(x, tpl, { client, contact, about: standingOf(s1, me.id, rec.id)["provider.about"] ?? "", picks: bank(seed, s1, me.id, stored?.companyId ?? null, "").picks });
+  }
+  const seen = new Set<string>(words ? x.blocks.map((b) => b.kind) : []);
   let n = 0;
-  for (const b of shape) {
+  for (const b of words ? [] : shape) {
     if (!(BLOCK_KINDS as readonly string[]).includes(b.kind) || (b.kind !== "custom" && seen.has(b.kind)) || b.kind === "proof") continue;
     seen.add(b.kind);
     const o = sec(b.kind, b.kind === "custom" ? `Section ${++n}` : b.title, "");
@@ -1129,12 +1184,38 @@ export async function blank3(token: string | null, a: { companyId?: unknown; com
     }
   if (!x.blocks.some((b) => b.kind === "cover")) (x.outline.unshift(sec("cover")), x.blocks.unshift({ id: rid("b"), kind: "cover", title: "Cover", heading: "", body: "" }));
   log(x, now, tpl ? `Started from your template: ${tpl.name}` : "Started as a blank page");
-  audit(x, now, "created", tpl ? "Started from a saved template (structure only)" : "Started as a blank page");
+  audit(x, now, "created", words ? "Started from a saved template" : tpl ? "Started from a saved template (structure only)" : "Started as a blank page");
   await T.mutate((d) => {
     const p = (d.proposals ?? []).find((y) => y.id === rec.id && y.memberId === me.id);
-    if (p) (p.p3 = x), PI.touch(p, now);
+    if (p) (p.p3 = x), words && syncBank(d, p as P), PI.touch(p, now);
   });
   return get3(token, rec.id, origin, nowMs);
+}
+
+/* ---------- what you sell: the member's templates, and how each one does ---------- */
+
+export interface Sell3 {
+  /** Null for one of Merlin's kinds the member has not set up. */
+  id: string | null;
+  sells: TplSells;
+  name: string;
+  /** "$12,000 a month for 6 months", else what the kind is. */
+  line: string;
+  /** Proposals started from it that reached a client, and the ones they said yes to. */
+  sent: number;
+  won: number;
+}
+/** The kinds a member sells, each with what it costs and how often it wins, then Merlin's they have not used. Counted from their own proposals. */
+export async function sell3(token: string | null): Promise<{ kinds: Sell3[]; sent: number; won: number }> {
+  const { s, me } = await who(token);
+  if (!p3TemplatesFor(me.email)) throw new ProposalProblem(P3_OFF, 404);
+  const mine = (s.proposals ?? []).filter((p): p is P => p.memberId === me.id && !!p.p3?.tpl);
+  const kinds: Sell3[] = libOf(s, me.id).templates.filter((t) => t.sells).map((t) => {
+    const of = mine.filter((p) => p.p3.tpl!.id === t.id && (p.sends.length > 0 || !!p.p3.accepted));
+    return { id: t.id, sells: t.sells!, name: t.name, line: [t.role, priceWords(t.price)].filter(Boolean).join(", ") || SELLS_LINE[t.sells!], sent: of.length, won: of.filter((p) => !!p.p3.accepted).length };
+  });
+  const rest: Sell3[] = READY.filter((k) => !kinds.some((x) => x.sells === k.sells)).map((k) => ({ id: null, sells: k.sells, name: SELLS_NAME[k.sells], line: k.line, sent: 0, won: 0 }));
+  return { kinds: [...kinds, ...rest], sent: kinds.reduce((a, k) => a + k.sent, 0), won: kinds.reduce((a, k) => a + k.won, 0) };
 }
 
 export type { LiveProblem };

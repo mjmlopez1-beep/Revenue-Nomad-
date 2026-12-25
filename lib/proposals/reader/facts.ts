@@ -20,6 +20,12 @@ export interface Gone {
   /** Those names, in order: for the member's own screen only, never saved. */
   names: string[];
   why: Why;
+  /** It names the old client's own people: it never goes back. */
+  theirs?: true;
+  /** Its mark, when it was an item of a list ("- "). */
+  mark?: string;
+  /** How many sentences of its line stay and stood before it. Absent: nothing of its line stays. */
+  s?: number;
 }
 export interface Tally {
   prices: Set<string>;
@@ -225,6 +231,7 @@ export function weigh(line: string, a: Around, count: Tally, where: Where): { te
   t = blanked(t, a, count);
   const out: string[] = [];
   let why: Why | null = null;
+  let theirs = false;
   let shown = t;
   const hide = (s: string, spans: { from: number; to: number; text: string }[]) => {
     let x = s;
@@ -253,6 +260,7 @@ export function weigh(line: string, a: Around, count: Tally, where: Where): { te
     if (fine) t = shown = merged;
     else {
       why = "name";
+      theirs = true;
       shown = hide(t, apart);
     }
   }
@@ -284,6 +292,6 @@ export function weigh(line: string, a: Around, count: Tally, where: Where): { te
       else if ((s.match(BLANK) ?? []).length >= 4) why = "fact";
     } else if (a.part === "terms" && (ODDS.test(s) || countsTheirs(s))) why = "fact";
   }
-  if (why) return { gone: { text: back(shown).trim(), names: out, why } };
+  if (why) return { gone: { text: back(shown).trim(), names: out, why, ...(theirs ? { theirs } : {}) } };
   return { text: back(t) };
 }

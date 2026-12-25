@@ -10,7 +10,7 @@
 import { words, type DocLook } from "./doc";
 import { tally, tradeIn, blanked, weigh, type Around, type Gone, type Tally } from "./facts";
 import { MONEY, partOf, type Part } from "./kinds";
-import { namesIn, isTitled, type ClientNames, type OwnNames } from "./names";
+import { escName, namesIn, isTitled, type ClientNames, type OwnNames } from "./names";
 import { priceOf, type PriceRead } from "./price";
 import type { Section } from "./sections";
 import { storiesOf, type Story } from "./stories";
@@ -20,7 +20,7 @@ export type { Gone, OwnNames, PriceRead, Story };
 export type From = "yours" | "new" | "match" | "sign";
 const FROM: Record<Part, From> = { cover: "new", letter: "new", heard: "new", outcomes: "new", next: "new", price: "new", proof: "match", sign: "sign", plan: "yours", how: "yours", scope: "yours", out: "yours", needs: "yours", risks: "yours", person: "yours", about: "yours", terms: "yours", agreement: "yours", other: "yours" };
 /** What a part is called when its own title is about the old client. */
-const CALLED: Record<Part, string> = { cover: "Cover", letter: "Letter", heard: "What we heard", outcomes: "Where this takes you", plan: "The plan", how: "How we work", scope: "What you get", out: "What is not included", needs: "What we need from you", risks: "Assumptions", person: "Who you work with", about: "About us", proof: "Results", price: "Investment", terms: "Terms", agreement: "Agreement", sign: "Signature", next: "Next steps", other: "Section" };
+export const CALLED: Record<Part, string> = { cover: "Cover", letter: "Letter", heard: "What we heard", outcomes: "Where this takes you", plan: "The plan", how: "How we work", scope: "What you get", out: "What is not included", needs: "What we need from you", risks: "Assumptions", person: "Who you work with", about: "About us", proof: "Results", price: "Investment", terms: "Terms", agreement: "Agreement", sign: "Signature", next: "Next steps", other: "Section" };
 
 export interface TemplatePart {
   title: string;
@@ -69,6 +69,8 @@ export interface TemplateRead {
   maker: string | null;
   /** Not sure: the companies said most, for the member to pick from. Empty when it is sure, or when no name is likely. */
   ask: string[];
+  /** Every way the file writes the old client and their people. For the check before saving only: never sent, never kept as they are. */
+  old: string[];
 }
 /** A long agreement is kept whole up to here; past it, the part is left out and the member is told. */
 export const PART_MOST = 60_000;
@@ -108,6 +110,7 @@ function clean(body: string, a: Around, count: Tally): Kept {
     const head = mark === "## ";
     const row = text.includes(" | ");
     const kept: string[] = [];
+    const first = gone.length;
     // A row of figures ("90+ bookkeepers | 11 carriers served") is weighed one by one.
     const figures = row && !head && text.split(" | ").length >= 2 && text.split(" | ").every((c) => /^\W*\d[\d,.]*\s?(?:\+|%|x|k|m)?\s+\p{L}/iu.test(c));
     for (const s of figures ? text.split(" | ") : head || row ? [text] : sentences(text)) {
@@ -122,7 +125,7 @@ function clean(body: string, a: Around, count: Tally): Kept {
           const t = r.gone.why === "name" ? headless(r.gone.text) || dateless(r.gone.text) : "";
           kept.push(/\p{L}/u.test(t) && !/\[amount\]/.test(t) ? t : text.match(STEP)?.[0] ?? `Part ${nth}`);
           if (r.gone.why !== "name") gone.push({ at: lines.length, ...r.gone });
-        } else gone.push({ at: lines.length, ...r.gone });
+        } else gone.push({ at: lines.length, s: kept.length, ...(mark ? { mark } : {}), ...r.gone });
       } else {
         if (head) nth++;
         kept.push(head ? dateless(r.text) : r.text);
@@ -133,16 +136,20 @@ function clean(body: string, a: Around, count: Tally): Kept {
     const last = gone.at(-1);
     if (!head && !row && last?.at === lines.length && kept.length === 1 && words(kept[0]).length <= 4 && text.startsWith(kept[0].slice(0, 6))) {
       stayed -= words(kept[0]).length;
-      const first = gone.find((g) => g.at === lines.length)!;
-      first.text = `${kept.pop()} ${first.text}`;
+      const lead = gone.find((g) => g.at === lines.length)!;
+      lead.text = `${kept.pop()} ${lead.text}`;
     }
     const joined = kept.join(figures ? " | " : " ").replace(/\s{2,}/g, " ").trim();
     if (joined && /\p{L}|\d/u.test(joined)) lines.push({ text: `${mark}${joined}`, head, row });
-    else if (head) lines.push({ text: "", head, row });
+    else {
+      for (const g of gone.slice(first)) delete g.s;
+      if (head) lines.push({ text: "", head, row });
+    }
   }
   // Headings that stand together ("Week 1", "Read the bills") go or stay with what is under them.
   const out: string[] = [];
   const moved = new Map<number, number>();
+  const stands = new Set<number>();
   for (let i = 0; i < lines.length; ) {
     let h = i;
     while (h < lines.length && lines[h].head) h++;
@@ -160,13 +167,14 @@ function clean(body: string, a: Around, count: Tally): Kept {
       for (const l of over) out.push(l.text);
       for (let k = h; k < z; k++) {
         moved.set(k, out.length);
-        if (lines[k].text) out.push(lines[k].text);
+        if (lines[k].text) out.push(lines[k].text), stands.add(k);
       }
     }
     i = Math.max(z, i + 1);
   }
   moved.set(lines.length, out.length);
   gone.sort((a, b) => a.at - b.at);
+  for (const g of gone) if (!stands.has(g.at)) delete g.s;
   return { body: out.join("\n"), gone: gone.map((g) => ({ ...g, at: moved.get(g.at) ?? out.length })), stayed, could };
 }
 /** "Phase 1 - Learn the queue (July 2026)": the month was the old client's. */
@@ -355,13 +363,19 @@ export function templateOf(doc: { title: string; sections: Section[]; look: DocL
   }
   const kept = parts.filter((p) => p.body || p.spare).map((p) => `${p.title}\n${p.body}\n${p.spare ?? ""}`).join("\n");
   const left = [...new Set([...parts.map((p) => p.title), ...kept.split("\n")].flatMap(still))];
+  // A story told to the old client about someone else may still name the old client.
+  const byLength = [...old].sort((a, b) => b.length - a.length);
+  const nameless = (s: string) => byLength.reduce((x, n) => x.replace(new RegExp(`(?<![\\p{L}\\d])${escName(n)}(?![\\p{L}\\d])`, /\s/.test(n) ? "giu" : "gu"), "[client]"), s);
   const text = known.map((s) => s.body).join("\n");
   const role = roleIn([doc.title, ...known.flatMap((s) => [s.title, s.label ?? ""]), ...(known[0]?.body ?? "").split("\n"), ...(doc.edges ?? []), (doc.file ?? "").replace(/\.\w+$/, "").replace(/[-_]+/g, " "), ...text.split("\n").slice(0, 200)].filter(Boolean), names);
   return {
     name: role ?? "My proposal",
     sells: sellsOf(price, `${doc.title} ${doc.file ?? ""} ${known.map((s) => s.title).join(" ")}`, text),
     parts,
-    stories: storiesOf(known.map((s, i) => ({ ...s, forThem: forThem[i] }))),
+    stories: storiesOf(known.map((s, i) => ({ ...s, forThem: forThem[i] }))).map((s) => {
+      const whose = names.strange(s.title, { titled: true, history: false, legal: false });
+      return { ...s, title: nameless(s.title), body: nameless(s.body), ...(s.quote ? { quote: nameless(s.quote) } : {}), ...(whose.length === 1 ? { client: whose[0].text } : {}) };
+    }),
     taken: { companies: names.firms, people: names.persons, contacts: count.contacts.size, prices: count.prices.size, dates: count.dates.size, notes: count.notes + (doc.internal?.length ?? 0) },
     price,
     look: doc.look,
@@ -371,5 +385,6 @@ export function templateOf(doc: { title: string; sections: Section[]; look: DocL
     client: names.client,
     maker: names.maker,
     ask: names.sure || client === "" ? [] : names.maybe,
+    old: [...new Set([...old, ...names.contacts])],
   };
 }

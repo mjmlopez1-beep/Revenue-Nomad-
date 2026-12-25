@@ -4,8 +4,10 @@ import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { ProposalProblem } from "@/lib/proposals/store";
-import { p3For } from "@/lib/proposals/p3/flag";
-import { P3_OFF, activity3, amend3, archive3, ask3, blank3, deals3, delete3, dropSaved3, duplicate3, edit3, get3, insertSaved3, library3, list3, mark3, patch3, peek3, publish3, readFile3, saveBlock3, saveTemplate3 } from "@/lib/proposals/p3/server";
+import { p3For, p3TemplatesFor } from "@/lib/proposals/p3/flag";
+import { keepTemplate3, readTemplate3, startKind3 } from "@/lib/proposals/p3/fromFile";
+import { READ_MAX_BYTES } from "@/lib/proposals/reader/index";
+import { P3_OFF, activity3, amend3, archive3, ask3, blank3, deals3, delete3, dropSaved3, duplicate3, edit3, get3, insertSaved3, library3, list3, mark3, patch3, peek3, publish3, readFile3, saveBlock3, saveTemplate3, sell3 } from "@/lib/proposals/p3/server";
 import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
@@ -54,6 +56,12 @@ async function answer(work: () => Promise<unknown>) {
  * POST { op: "dropSaved", saved }                  Remove a saved block or template.
  * POST { op: "activity", id }                      Deal desk: what the client did on the shared page (the member's alone; facts in words).
  * POST (a file, any type but JSON) ?name=FILE     A dropped .txt, .vtt, .srt, .docx or .pdf as text: { text, label }. Not kept.
+ *
+ * Templates from a proposal that won (RN_P3_TEMPLATES, lib/proposals/p3/fromFile.ts). Off: these answer as any unknown op does.
+ * POST (a file) ?op=template&name=FILE[&client=NAME]   TemplateCheck: what Merlin read, to check. `client` answers "Who was this for?" ("" for none of the names shown).
+ * POST { op: "startKind", kind }                   One of Merlin's six kinds, to check the same way.
+ * POST { op: "keepTemplate", id, changes? }        "Looks right": saved, and the stories go to the Evidence Bank as private drafts.
+ * POST { op: "sell" }                              What the member sells: each kind, its price, how many were sent and won.
  */
 export const GET = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
@@ -75,6 +83,17 @@ export const POST = guarded(async (req: NextRequest) => {
   if (limited(`p3:${me.id}`, 240, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
   const o = origin(req);
   const type = req.headers.get("content-type") ?? "";
+  const templates = p3TemplatesFor(me.email);
+  if (!/json/i.test(type) && templates && req.nextUrl.searchParams.get("op") === "template") {
+    const client = req.nextUrl.searchParams.get("client");
+    // The answer to "Who was this for?" sends the same file again, so it has a count of its own.
+    if (limited(`p3-tpl${client === null ? "" : "-who"}:${me.id}`, 10, 10 * 60_000)) return err("That's 10 files in 10 minutes. Try the next one in a few minutes.", 429);
+    const big = "That file is over 25 MB. Save a smaller copy and try again.";
+    if (Number(req.headers.get("content-length") ?? 0) > READ_MAX_BYTES) return err(big, 413);
+    const bytes = new Uint8Array(await req.arrayBuffer());
+    if (bytes.length > READ_MAX_BYTES) return err(big, 413);
+    return answer(() => readTemplate3(token, req.nextUrl.searchParams.get("name"), bytes, client));
+  }
   if (!/json/i.test(type)) {
     if (Number(req.headers.get("content-length") ?? 0) > MAX_FILE) return err("That file is over 12 MB. Paste the text, or drop a smaller copy.", 413);
     const bytes = new Uint8Array(await req.arrayBuffer());
@@ -92,6 +111,9 @@ export const POST = guarded(async (req: NextRequest) => {
   }
   if (!b || typeof b !== "object" || Array.isArray(b)) return err("That didn't go through. Refresh the page and try again.");
   const id = typeof b.id === "string" ? b.id.slice(0, 60) : "";
+  if (templates && b.op === "startKind") return answer(() => startKind3(token, b.kind));
+  if (templates && b.op === "keepTemplate") return answer(() => keepTemplate3(token, { id, changes: b.changes }));
+  if (templates && b.op === "sell") return answer(() => sell3(token));
   switch (b.op) {
     case "deals":
       return answer(() => deals3(token, b.text));
