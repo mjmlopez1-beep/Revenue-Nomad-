@@ -6,7 +6,7 @@
  */
 import { TODAY_SHOWS, dollars, nextUp, uncountedOf, type TodayCard } from "@/lib/pipeToday";
 import { CardBox, Taps, focusNew } from "./kit";
-import { Mark, nameOf, titleOf, useHost } from "./host";
+import { Mark, nameOf, titleOf, useHost, whole } from "./host";
 
 /** `grid`: one of three side by side, too narrow for "Already did it" beside its label, so there it stands under the buttons. */
 export function TaskCard({ card, grid }: { card: TodayCard; grid?: boolean }) {
@@ -24,7 +24,7 @@ export function TaskCard({ card, grid }: { card: TodayCard; grid?: boolean }) {
       id={card.key}
       lab={card.label}
       tone={card.tone}
-      title={card.title}
+      title={whole(card.title, r)}
       line={card.line}
       onOpen={open}
       busy={h.busy(card.key)}

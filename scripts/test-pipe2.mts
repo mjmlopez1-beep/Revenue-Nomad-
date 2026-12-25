@@ -298,6 +298,8 @@ console.log("\nOne deal's page");
   check("who is on it, the main person first", same(TD.facesOf(kestrel).map((f) => [f.name, TD.faceLine(f)]), [["Priya Raman", "COO, decides"], ["Tom Ash", ""]]), TD.facesOf(kestrel));
   const told = TD.historyOf(rec("Kestrel Bio", "replied", { who: "Priya Raman", log: [{ at: at("2026-12-14", 14), text: "Sent by email" }, { at: at("2026-12-18"), text: "They replied (your Gmail)" }, { at: at("2026-12-19"), text: "Call logged: Call again" }], notes: [{ id: "n1", at: at("2026-12-20"), text: "Budget is set in January" }, { at: at("2026-12-16"), text: "An older note" }], calls: [{ id: "c1", at: at("2026-12-19"), how: "again", text: "Wants numbers" }] }));
   check("the history in plain words, newest first, with calls and the member's notes", same(told.map((h) => [h.text, h.sub ?? null, h.note ?? null]), [["Budget is set in January", null, "n1"], ["Call with Priya: call again", "Wants numbers", null], ["Priya wrote back", null, null], ["An older note", null, `at:${at("2026-12-16")}`], ["You sent a note", null, null]]), told);
+  const paid = TD.historyOf(rec("Kestrel Bio", "won", { log: [{ at: at("2026-12-14"), text: "Terms: $9,000/mo" }, { at: at("2026-12-15"), text: "Terms: $175/hr, 15 hrs a week" }] })).map((h) => h.text);
+  check("...and what a win pays, without short forms", same(paid, ["Terms: $175 an hour, 15 hours a week", "Terms: $9,000 a month"]), paid);
 }
 
 /* ---------- 3. days and months ---------- */
