@@ -46,7 +46,7 @@ import { directoryOf, directoryOfSteps, worldOf, worldSteps } from "./world";
 import { tieWarmth, tieWords, vouchKey } from "../linkedin/warmth";
 import { forgetSource } from "./plan";
 import { blockedWith, linksOf } from "./links";
-import { layersReady, layersSteps, warmLayersOf } from "./layers";
+import { layersSteps, warmLayersOf } from "./layers";
 import { opensReady } from "./opens";
 import { KNOW_WORDS } from "../growCore";
 import {
@@ -1170,7 +1170,6 @@ export async function companyLayers(token: string | null, companyPub: unknown, n
   const { seed, s, m } = w;
   const pub = typeof companyPub === "string" ? companyPub.slice(0, 80) : "";
   const none: CompanyLayerView = { id: pub, layer: null, know: 0, links: [], sight: [] };
-  await layersReady(seed, s, m, nowMs);
   const L = warmLayersOf(seed, s, m, nowMs);
   const x = [...L.cos].find(([id]) => T.pubId(id) === pub)?.[1];
   if (!x) return none;

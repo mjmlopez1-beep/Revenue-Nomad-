@@ -47,7 +47,7 @@ import { NearMemo } from "../nearMemo";
 import { seatNameFor } from "../seatName";
 import { dropPinned, factsOf, foundFor, foundReady, pathsOn, shownName, useFoundBlind, who, type Found } from "./index";
 import { worldOf } from "./world";
-import { layersReady, layersSteps, useLayersBlind, warmLayersOf, type WarmLayers } from "./layers";
+import { layersSteps, useLayersBlind, warmLayersOf, type WarmLayers } from "./layers";
 import {
   EST, HOW_ESTIMATED, NO_TOUCH, askStrength, WAY_BANDS, betweenWords, compareLevels, compareRoutes, levelOfEvidence, routeLevel, estRaw, evidenceWords, fitLevel, freshOf, initialsOf, isHigh, linkStrength, bandOf, relBandOf, mapPoint, monthDay, oddsFallback, oddsIdx, placeAxis, roundEst, splitLine, spreadBox, strongestOf, wayBandOf, wayCoarse, companyScore, routeTypeOf,
   type Evidence, type OddsBand, type PathBand, type Split, type Zone,
@@ -2151,7 +2151,6 @@ export async function getInView(token: string | null, nowMs = Date.now()): Promi
   if (!pathsOn()) return { on: false };
   const w = await who(token);
   if (!w) return null;
-  await layersReady(w.seed, w.s, w.m, nowMs);
   // The one warm-paths number in layers (lib/paths/layers.ts), five numbers: the map's rows stay as they are.
   return { ...getInOf(w.seed, w.s, w.m, nowMs), layers: warmLayersOf(w.seed, w.s, w.m, nowMs).counts };
 }

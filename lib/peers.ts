@@ -36,7 +36,7 @@ import { leadLandingOn } from "./landing";
 import { askOf, asksBy, asksTo, withJoinEmail } from "./growCore";
 import { ActionError, inviteCode, fractionalInternals as F, isAdmin, carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
-import { baseSteps, fractionalRecords, recordSteps } from "./fractionals";
+import { baseSteps, recordSteps } from "./fractionals";
 import { runSync, STEP_EVERY, type Steps } from "./stepping";
 import { handBack, runSliced } from "./radar/steps";
 import { timed } from "./slow";
@@ -117,6 +117,11 @@ function* recsSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Frac
   if (per.size >= PER_STATE) per.clear();
   per.set(k, r);
   return r;
+}
+/** What a pick, a search and an invite read of the whole table (the member's Crystal Ball, the directory's records), in steps: call it, then read them on the same state. */
+async function recsReady(seed: Seed, s: State, me: Member, nowMs: number): Promise<void> {
+  await warmCrystal(seed, s, me, nowMs).catch(() => undefined);
+  await runSliced(recsSteps(seed, s, me, nowMs), "peers.picks");
 }
 function ctxBuild(seed: Seed, s: State, me: Member, nowMs: number) {
   const g = T.graph(seed, s);
@@ -734,11 +739,7 @@ export async function peerPicks(token: string | null, companyPub: string, rolePu
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
-  // What the picks read of the whole table, in steps first: the member's Crystal Ball and the directory's records.
-  if (connFast()) {
-    await warmCrystal(seed, s, me, nowMs).catch(() => undefined);
-    await runSliced(recsSteps(seed, s, me, nowMs), "peers.picks");
-  }
+  if (connFast()) await recsReady(seed, s, me, nowMs);
   return picksOf(seed, s, me, companyPub, rolePub, forTeam, nowMs);
 }
 
@@ -843,7 +844,7 @@ function findOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: s
     });
   }
   const mine = (x.p.invites ?? []).filter((i) => i.by === me.id && i.companyId === companyId);
-  for (const rec of fractionalRecords(seed, s, me, nowMs)) {
+  for (const rec of recsOf(seed, s, me, nowMs)) {
     const ok = inviteSeat(x, rec);
     if (!ok) continue;
     const title = rec.title ?? "";
@@ -935,8 +936,8 @@ export async function peerFind(token: string | null, companyPub: string, q: stri
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
-  await T.prepare(seed, s);
   if (String(q ?? "").trim().length >= FIND_MIN && !findAllowed(me.id, nowMs)) return { error: TOO_MANY_FINDS };
+  await recsReady(seed, s, me, nowMs);
   return findOf(seed, s, me, companyPub, rolePub, intent, q, nowMs);
 }
 
@@ -946,7 +947,7 @@ function inviteeOf(seed: Seed, s: State, x: Ctx, whoRaw: unknown, nowMs: number,
   // "r:<record id>" (a fractional's card), or "s:<seat id>" (a seat holder's row on a company): the same person's record.
   if (!who.startsWith("r:") && !who.startsWith("s:")) return null;
   const id = who.slice(2);
-  const rec = fractionalRecords(seed, s, x.me, nowMs).find((r) => (who.startsWith("r:") ? r.id === id : (!!r.invite?.seat && r.invite.seat === id) || r.seats.some((st) => st.id === id)));
+  const rec = recsOf(seed, s, x.me, nowMs).find((r) => (who.startsWith("r:") ? r.id === id : (!!r.invite?.seat && r.invite.seat === id) || r.seats.some((st) => st.id === id)));
   const ok = rec ? inviteSeat(x, rec, connect) : null;
   return rec && ok ? { rec, ...ok } : null;
 }
@@ -999,7 +1000,7 @@ export async function peerInviteTo(token: string | null, companyPub: string, who
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
-  await T.prepare(seed, s);
+  await recsReady(seed, s, me, nowMs);
   const x = ctxOf(seed, s, me, nowMs);
   const companyId = x.pubCompany.get(companyPub);
   if (!companyId || x.hiddenCo(companyId)) return null;
@@ -1047,7 +1048,7 @@ function joinFindOf(seed: Seed, s: State, me: Member, qRaw: string, nowMs: numbe
   }
   const mine = (x.p.invites ?? []).filter((i) => i.by === me.id);
   const marked = new Set(s.profiles[me.id]?.journey?.invited ?? []);
-  for (const rec of fractionalRecords(seed, s, me, nowMs)) {
+  for (const rec of recsOf(seed, s, me, nowMs)) {
     // Anyone the member may invite, by a team-up's seat or by Connect's (the Invite a fractional sheet invites by Connect).
     const ok = inviteSeat(x, rec) ?? inviteSeat(x, rec, true);
     if (!ok) continue;
@@ -1065,8 +1066,8 @@ export async function joinFind(token: string | null, q: string, nowMs = Date.now
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
-  await T.prepare(seed, s);
   if (String(q ?? "").trim().length >= FIND_MIN && !findAllowed(me.id, nowMs)) return { error: TOO_MANY_FINDS };
+  await recsReady(seed, s, me, nowMs);
   return joinFindOf(seed, s, me, q, nowMs);
 }
 
@@ -1079,7 +1080,7 @@ export async function joinInviteTo(token: string | null, who: string, nowMs = Da
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
-  await T.prepare(seed, s);
+  await recsReady(seed, s, me, nowMs);
   const x = ctxOf(seed, s, me, nowMs);
   const hit = inviteeOf(seed, s, x, who, nowMs) ?? inviteeOf(seed, s, x, who, nowMs, true);
   if (!hit) return null;
