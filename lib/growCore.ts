@@ -805,7 +805,7 @@ export function linkAsk(first: string, company: string | null, about: string): s
 /** Layer 1, someone not on Merlin yet: "Invite Pat to make this path stronger". */
 export const nudgeWords = (first: string) => `Invite ${firstOf(first)} to make this path stronger`;
 /** The map's one line about layer 3 and the setting behind it, in the legend beside "Their line of sight" (12 words at most: a card's lines are short). */
-export const SIGHT_MAP_LINE = "Fractionals choose this in Settings. You never see who.";
+export const SIGHT_MAP_LINE = "Fractionals turn this on in Settings. It doesn't show who they know.";
 
 /**
  * Who each count of fractionals counts, named exactly (QA retest, Dec 17, 2026: "You know 19" in the directory beside

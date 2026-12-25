@@ -74,9 +74,9 @@ export const POST = guarded(async (req: NextRequest) => {
         if (limited(`google-sync:${key}`, 3, 60 * 60_000)) return fail("It's reading your calendar already. Give it a few minutes.", 429);
         return NextResponse.json({ view: await syncNow(token) }, { headers: noStore });
       case "disconnect":
-        return NextResponse.json({ view: await disconnectAll(token), message: "Merlin deleted everything it kept from your Google account." }, { headers: noStore });
+        return NextResponse.json({ view: await disconnectAll(token), message: "Merlin deleted what it had from your Google account." }, { headers: noStore });
       case "drop-gmail":
-        return NextResponse.json({ view: await dropGmail(token), message: "Merlin deleted what it found in your Gmail." }, { headers: noStore });
+        return NextResponse.json({ view: await dropGmail(token), message: "Merlin deleted what it had from your Gmail." }, { headers: noStore });
       case "forget-claude":
         return NextResponse.json({ view: await forgetClaude(token), message: "Deleted what Claude saved." }, { headers: noStore });
       case "seen-found":
