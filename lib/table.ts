@@ -78,6 +78,8 @@ import { createDecipheriv, createHash, createHmac, randomBytes, randomInt, timin
 import { iconDomains } from "./companyIcons";
 import { BENCH_RATE_HELP, RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, parseRate, readRate } from "./rates";
 import { CONTACT_CONFIRMED_EARN, CONTACT_EARN, CONTACT_PRICE, CONTACT_SAY, OTHER_PRICE, creditsSay, earnsOfRef, isContactDetail, priceOf } from "./priceWords";
+import { FREE_EMAILS, FREE_EMAIL_GONE, FREE_EMAIL_LINE } from "./firstReplyWords";
+import { freeEmails, planTrial } from "./firstReplyServer";
 import { contactPriceMoved, sayContactPrice, wasToldContactPrice } from "./contactPriceSeen";
 import { BACKUP_FILE, holdUploads, readMaybeGzip, snapshot } from "./backup";
 import { storageReportCached } from "./storage";
@@ -250,6 +252,7 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
+import { lookingOpen, visitorsOn } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
 import { landingOn, leadLandingOn } from "./landing";
 setPipelineHook(proposalToPipeline);
@@ -440,8 +443,10 @@ export interface LedgerEntry {
    * opens): opened in full in the trial (delta 0, State.planOpens holds the open), not counted
    * toward the day's unlock limit; only TRIAL_OPENS_DAILY bounds those. held (fills): an email or phone
    * Merlin already held elsewhere, saved for 0, so its confirmation pays its adder nothing either (payContactAdder).
+   * reply (an email): the email of a pick in Your first reply, free in the trial (delta 0, lib/firstReply.ts
+   * FREE_EMAILS a member, ever). It counts toward no limit, pays nobody, and there is nothing to give back.
    */
-  why?: "held" | "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan" | "wrong" | "fixed";
+  why?: "held" | "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan" | "wrong" | "fixed" | "reply";
   /**
    * A confirmation's credit taken back because the fact was proven wrong (why "wrong", on the
    * reversal), and on the verify row it took back: `back` marks it so it is never taken twice.
@@ -5041,7 +5046,7 @@ function unlockRoom(s: State, memberId: string, nowMs: number): { left: number; 
   // The free company of the day counts the same as a paid one. A company opened free from Crystal Ball doesn't count (the member's own Crystal Ball bounds those),
   // and nor do the trial's opens (TRIAL_OPENS_DAILY bounds those), or the free opens Pro had before it opened everything.
   for (const l of linesOf(s, memberId))
-    if (l.memberId === memberId && l.reason === "unlock" && nowMs - Date.parse(l.at) < DAY && !CRYSTAL_WHY.has(l.why ?? "") && l.why !== "plan" && !(l.why === "free" && planOpenAt(s, memberId, l.at)))
+    if (l.memberId === memberId && l.reason === "unlock" && nowMs - Date.parse(l.at) < DAY && !CRYSTAL_WHY.has(l.why ?? "") && l.why !== "plan" && l.why !== "reply" && !(l.why === "free" && planOpenAt(s, memberId, l.at)))
       used += l.why === "free" ? COMPANY_PRICE : isContactRef(l.ref) ? 1 : Math.max(1, -l.delta);
   const joinedAt = s.members.find((m) => m.id === memberId)?.at;
   const firstDay = !!joinedAt && nowMs - Date.parse(joinedAt) < DAY;
@@ -6218,6 +6223,8 @@ export function isAdmin(m: Member | null): boolean {
   if (adminList?.env !== env) adminList = { env, emails: env.toLowerCase().split(",").map((x) => x.trim()).filter(Boolean) };
   return adminList.emails.includes(m.email.toLowerCase());
 }
+/** The owner: the first address in RN_ADMIN_EMAILS. For what no other admin sees (the companies Who's looking named, lib/visitors). */
+export const isOwner = (m: Member | null): boolean => isAdmin(m) && !!m?.email && adminList?.emails[0] === m.email.toLowerCase();
 
 /* ---------- joining ---------- */
 
@@ -9899,6 +9906,11 @@ async function fullView(
         put(l, { at: l.at, delta: l.delta, reason: l.why === "crystal" ? CRYSTAL_LINE : CRYSTAL_FULL_LINE, company: companyNameOf(id), field: "" });
         continue;
       }
+      // Your first reply: the email of one of its picks, opened free.
+      if (l.reason === "unlock" && l.why === "reply") {
+        put(l, { at: l.at, delta: l.delta, reason: FREE_EMAIL_LINE, company: companyNameOf(id), field: "" });
+        continue;
+      }
       // A fractional bought on Fractionals: no company to name (it opened none).
       if ((l.reason === "unlock" || l.reason === "refund") && field === "person" && !l.why) {
         put(l, { at: l.at, delta: l.delta, reason: l.reason, company: "", field: FRACTIONAL_LABEL });
@@ -10069,6 +10081,8 @@ async function fullView(
       ...(signalsFor(me.email) ? { signals: true as const } : {}),
       // The one-screen Proposals (RN_PROPOSALS2): left out while it is off.
       ...(proposals2On() ? { proposals2: true as const } : {}),
+      // Who's looking in Crystal Ball (RN_VISITORS): left out while it is off, and for someone Revenue Nomad has no profile for. Always there for an admin.
+      ...(visitorsOn() && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
       // Close hidden (RN_CLOSE_HIDDEN): Pro is the one paid plan for them. Left out for an admin.
@@ -11420,6 +11434,8 @@ export async function perform(
   // The member was told today's price of an email or phone a moment ago, on a page that still shows the old one: read once, before the change.
   const teller = opts.shownContact !== undefined ? (await memberForToken(token))?.id ?? null : null;
   const toldPrice = !!teller && wasToldContactPrice(teller);
+  // Your first reply: whose email its plan offers this member free now (lib/firstReplyServer.ts). Asked before the change, decided again inside it.
+  const planned = a?.type === "unlock" && a.entity === "contact" && a.field === "email" && !opts.dryRun ? await (await import("./firstReplyServer")).planPeople(token) : null;
   /** The action, for the log's slow line. */
   let doing = "action";
   const out = await mutate((s, seed): ActionResult & { refused?: string; connected?: string; connectedAll?: string[] } => {
@@ -12390,7 +12406,15 @@ export async function perform(
           const opensLeft = acc === "credits" ? freeCompaniesLeft(s, me.id, nowMs) : 0;
           const freeKs = new Set(todo.filter((t) => t.field === "identity" && !fromBall(t)).slice(0, opensLeft).map((t) => t.k));
           const freeK = freeKs.size ? [...freeKs][0] : null;
-          const units = (t: { field: string; node: Node }) => (fromBall(t) || fromTrial(t) ? 0 : t.field === "identity" ? COMPANY_PRICE : OTHER_PRICE);
+          /**
+           * Your first reply: the email of a person its plan shows now opens for 0 credits. Only in the trial, once a person and
+           * FREE_EMAILS a member, ever, by the ledger's own lines inside this change: two taps at once open one, and spend nothing.
+           */
+          const planGave = planned?.size && a.type === "unlock" && planned.has(String(a.id)) && planTrial(s, me.id, nowMs) ? freeEmails(peek(s.ledger), me.id) : null;
+          const fromPlan = (t: { k: string; field: string }) => !!planGave && planGave.length < FREE_EMAILS && t.field === "email" && t.k === todo[0]?.k && !planGave.includes(t.k);
+          // The page said it was free and it no longer is: refused, never charged.
+          if (a.type === "unlock" && a.free && !todo.some(fromPlan)) throw new ActionError(FREE_EMAIL_GONE);
+          const units = (t: { k: string; field: string; node: Node }) => (fromBall(t) || fromTrial(t) || fromPlan(t) ? 0 : t.field === "identity" ? COMPANY_PRICE : OTHER_PRICE);
           /** What this one costs: the day's unlock limit counts it as `units`, an email or phone as one. */
           const cost = (t: { k: string; field: string; node: Node }) => (freeKs.has(t.k) || !units(t) ? 0 : priceOf(t.field));
           const need = todo.reduce((n, t) => n + cost(t), 0);
@@ -12431,7 +12455,7 @@ export async function perform(
               ((s.planOpens ??= {})[me.id] ??= {})[t.node.id] = now;
               continue;
             }
-            s.ledger.push({ memberId: me.id, delta: cost(t) ? -cost(t) : 0, reason: "unlock", ref: t.k, at: now, ...(freeKs.has(t.k) ? { why: "free" as const } : fromBall(t) ? { why: "crystal" as const } : {}) });
+            s.ledger.push({ memberId: me.id, delta: cost(t) ? -cost(t) : 0, reason: "unlock", ref: t.k, at: now, ...(freeKs.has(t.k) ? { why: "free" as const } : fromBall(t) ? { why: "crystal" as const } : fromPlan(t) ? { why: "reply" as const } : {}) });
             s.unlocks[t.k] = [...(s.unlocks[t.k] ?? []), me.id];
           }
           /** Open a fact at no further charge. False when there is nothing there. At a company the trial opened, it shows through the open (nothing is recorded). */
@@ -12505,6 +12529,7 @@ export async function perform(
             // Never "with everything on it": a person's email and phone still cost CONTACT_PRICE each (fresh-eyes trial-decider-email-1).
             message = only ? `Opened ${named}. ${line}` : `${message} ${named === "the company" ? "The company" : named} opened. ${line}`;
           }
+          if (planGave && !need && todo.length === 1 && todo[0].field === "email") message += " No credit spent.";
           if (ballOpened) message += ` ${ballOpened === 1 ? "The company" : `${ballOpened} companies`} opened free from your ${FEATURE_NAME}.`;
           // Free: what the company unlock opened, and what it never does.
           if (freeCos.size) message += ` ${COMPANY_OPENS_ALL}${freePlan ? ` ${RATES_PRO}.` : ""}`;
@@ -16545,6 +16570,7 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
     proStartsAt: proStartsLater(rec, nowMs) ? rec!.proStartsAt! : null,
     topup: !!process.env.STRIPE_PRICE_TOPUP?.trim(),
     notLooking: prof.looking === false,
+    ...(planTrial(s, memberId, nowMs) ? { freeEmails: Math.max(0, FREE_EMAILS - freeEmails(linesOf(s, memberId), memberId).length) } : {}),
     annualLine: annualLine(hourlyOf(ownRate(s, memberId))),
     prices: { month: PRICES.month, year: PRICES.year, closeMonth: PRICES.closeMonth, closeYear: PRICES.closeYear, topup: PRICES.topup, topupCredits: TOPUP_CREDITS, proCredits: PRO_CREDITS },
     // A founding account (lib/billing/founding.ts): Pro monthly shows at its founding price. Never set for anyone else.
@@ -18291,7 +18317,9 @@ export async function digestList(nowIso: string | undefined, base: string, only?
     // Real counts only (buildMap), and only a week with something new on the map (lib/growCore.ts mapWeekWords).
     let map: DigestData["map"];
     try {
-      await (await import("./radar")).warmCrystal(seed, s, m, nowMs);
+      // The map reads the member's own Crystal Ball days only through their Google network (lib/google companiesOf).
+      await (await import("./radar")).warmCrystal(seed, s, m, nowMs, !!s.network?.[m.id]);
+      await (await import("./paths/world")).worldReady(seed, s, nowMs);
       const mc = growMod.mapCountsOf(seed, s, m, nowMs);
       if (mc.newWeek > 0 || mc.newFr > 0) map = { fractionals: mc.fractionals, paths: mc.paths, known: mc.known, linked: mc.linked, sight: mc.sight, held: mc.held, newWeek: mc.newWeek, newFr: mc.newFr, url: linker("/?p=network") };
     } catch (e) {

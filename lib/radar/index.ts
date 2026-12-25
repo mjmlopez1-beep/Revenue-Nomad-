@@ -504,7 +504,7 @@ async function daysInSteps(c: Ctx, m: Member, wanted: string[], opts: { standing
  * member), the whole-table passes they read are worked out first in steps (lib/radar/signals.ts warmPasses), giving the
  * thread back as they go. The days that follow then read the passes from the memo. Same answer; nothing held for seconds.
  */
-async function warmDayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): Promise<void> {
+async function warmDayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}, days = true): Promise<void> {
   if (!isCommittedState(c.s) || !wanted.length) return;
   const memo = dayRowsMemoOf(c);
   const k = `${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`;
@@ -530,13 +530,16 @@ async function warmDayRows(c: Ctx, m: Member, wanted: string[], opts: { standing
   await runSliced(beforeSteps(c.seed, c.s, fn), "before");
   await warmPasses(c.seed, c.s, Math.min(...wanted.map(dayStart)), c.nowMs);
   await inTurn();
-  await daysInSteps(c, m, wanted, opts);
+  if (days) await daysInSteps(c, m, wanted, opts);
 }
-/** The same for the companies in a member's Crystal Ball (crystalCompanyIds, crystalRowsOf): call it, then read them, at the same moment. */
-export async function warmCrystal(seed: Seed, s: State, m: Member, nowMs: number): Promise<void> {
+/**
+ * The same for the companies in a member's Crystal Ball (crystalCompanyIds, crystalRowsOf): call it, then read them, at the same
+ * moment. `days` false: only the passes they share, for a reader that does not read this member's own days.
+ */
+export async function warmCrystal(seed: Seed, s: State, m: Member, nowMs: number, days = true): Promise<void> {
   // ctxOf reads the graph, members and tracks: worked out in steps first when this state's are not kept yet.
   if (isCommittedState(s)) await T.prepare(seed, s);
-  await warmDayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
+  await warmDayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true }, days);
 }
 /**
  * What a start works out first (lib/warm.ts): the whole-table passes, and, for a member (by id), the days Home shows them,

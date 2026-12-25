@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { useApp, stripGone } from "../shell/pages";
 import { useToast, errorText, IconX } from "../../ui/shared";
 import { openPlans } from "../Billing";
+import { setCrystalView } from "../ui3/crystalView";
 import { listAct, starterLists } from "../find/lists";
 import { alertOn } from "../getStarted";
 import type { Action } from "@/lib/tableTypes";
@@ -159,7 +160,7 @@ export function AlertsPage() {
     setClose((x) => (x ? { ...x, prefs: r } : x));
   };
   const listAlert = (id: string, alert: Partial<ListAlert>) => act(listAct({ op: "alert", id, list: { alert } }));
-  const fixed = async (key: "follows" | "known", patch: Record<string, boolean>) => {
+  const fixed = async (key: "follows" | "known" | "looking", patch: Record<string, boolean>) => {
     await act({ type: "alerts.fixed", key, ...patch });
     loadAv();
   };
@@ -190,6 +191,7 @@ export function AlertsPage() {
         return void act({ type: "settings", digest: on });
       case "follows":
       case "known":
+      case "looking":
         return void fixed(r.kind, { on });
       case "message":
         return void act({ type: "settings", messageEmail: on });
@@ -222,6 +224,7 @@ export function AlertsPage() {
         return void (ch.key === "email" ? act({ type: "settings", digest: on }) : integOp({ op: "alerts", roles: on }));
       case "follows":
       case "known":
+      case "looking":
         return void fixed(r.kind, { [ch.key]: on, ...(on ? { on: true } : {}) });
       case "message":
         return void (ch.key === "email" ? act({ type: "settings", messageEmail: on }) : integOp({ op: "alerts", message: on }));
@@ -485,7 +488,7 @@ export function AlertsPage() {
                     onChip={flipChip}
                     onEvery={setEvery}
                     onTrigger={setTriggers}
-                    openRow={(r) => (r.list ? c.table.openView(r.list) : r.kind === "radar" ? c.openPage("radar") : r.kind === "proposal" ? c.openPage("proposals") : r.kind === "message" ? c.openPage("messages") : r.kind === "seat" ? c.openPage("seats") : r.kind === "known" ? c.openPage("warm") : null)}
+                    openRow={(r) => (r.list ? c.table.openView(r.list) : r.kind === "radar" ? c.openPage("radar") : r.kind === "proposal" ? c.openPage("proposals") : r.kind === "message" ? c.openPage("messages") : r.kind === "seat" ? c.openPage("seats") : r.kind === "known" ? c.openPage("warm") : r.kind === "looking" ? (setCrystalView("looking"), c.openPage("radar")) : null)}
                   />
                 ))}
               </div>

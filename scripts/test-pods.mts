@@ -1111,6 +1111,11 @@ async function main() {
   check("every count says 1 company, 1 way in, 1 person: no number in front of a fixed plural", bareHits.length === 0, bareHits);
   check("the plural helper: 1 company, 2 companies, 1 way in, 1,204 people", C.count(1, "company", "companies") === "1 company" && C.count(2, "company", "companies") === "2 companies" && C.plural(1, "way in", "ways in") === "way in" && C.count(1204, "person", "people") === "1,204 people");
   check('Reach by pod-mate lists most reach first and says so ("Most reach first"), never "Sorted by name"', /byReach = \[\.\.\.pod\.members\]\.sort\(\(a, b\) => reachOf\(b\.id\) - reachOf\(a\.id\)/.test(pageSrc) && pageSrc.includes("Most reach first") && (pageSrc.match(/Sorted by name/g) ?? []).length === 1);
+  // Chart audit, Dec 24, 2026: a long first name and its words ran behind the company's logo; "Worked there" was one green on the ring and another on the line.
+  check("Who's closest: a long name and its words take two lines, an ordinary one takes one", C.closestLine("Maximiliana-Josephine", "knows") > C.CLOSEST_ROOM && C.closestLine("Bartholomew", "knows") > C.CLOSEST_ROOM && (["inside", "worked", "two", "none"] as const).every((l) => C.closestLine("Frieda", l) <= C.CLOSEST_ROOM) && C.closestLine("You", "knows") <= C.CLOSEST_ROOM);
+  const viz = readFileSync("app/post/pods/PodViz.tsx", "utf8");
+  const podsCss = readFileSync("app/post/pods/pods.css", "utf8");
+  check("  each line is its ring's own color", (["inside", "worked"] as const).every((l) => { const line = new RegExp(`${l}: "(#[0-9a-f]{6})"`).exec(viz)?.[1]; return !!line && new RegExp(`\\.pd-ring-${l} \\{ border-color: (#[0-9a-f]{6}|var\\(--pd-[a-z]+\\))`).exec(podsCss)?.[1] !== undefined && (l !== "worked" || podsCss.includes(`.pd-ring-worked { border-color: ${line}`)); }));
   check("no straight lines on the network map or Who's closest (no <line>, no L segments)", !/<line\b/.test(pageSrc) && !/["'`]M[^"'`]* L/.test(pageSrc));
 }
 

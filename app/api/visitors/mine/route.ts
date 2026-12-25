@@ -1,0 +1,72 @@
+import { NextRequest, NextResponse } from "next/server";
+import { guarded } from "@/lib/apiGuard";
+import { publicOrigin } from "@/lib/mcp/http";
+import { limited } from "@/lib/rateLimit";
+import { bodyOf } from "@/lib/ownKeys";
+import { memberForToken, type Member } from "@/lib/table";
+import { visitorsOn } from "@/lib/visitors/env";
+import { lookingCount, lookingView } from "@/lib/visitors/read";
+import { addWebsite, rightCompany, setPlace, syncProfiles, wrongCompany } from "@/lib/visitors/store";
+import { SITES_MAX, hostOf } from "@/lib/visitors/core";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+const NO_STORE = { "cache-control": "no-store" };
+const err = (message: string, status = 400) => NextResponse.json({ error: message }, { status, headers: NO_STORE });
+const AGAIN = "That didn't go through. Try again.";
+
+async function member(req: NextRequest): Promise<Member | Response> {
+  if (!visitorsOn()) return new Response(null, { status: 404, headers: NO_STORE });
+  return (await memberForToken(req.cookies.get("rn_table")?.value ?? null)) ?? err("You're signed out. Sign in again.", 401);
+}
+const answer = async (req: NextRequest, me: Member) => NextResponse.json(await lookingView(me, publicOrigin(req)), { headers: NO_STORE });
+
+/**
+ * Crystal Ball's "Who's looking" (lib/visitors/read.ts lookingView): the signed-in member's own, and only theirs. 404 with RN_VISITORS off.
+ *
+ * GET                                  the companies, and the places Merlin looks.
+ * GET ?count=1                         { n }: the number on the tab.
+ * POST { op: "place", id, on }         one of their places on or off.
+ * POST { op: "wrong", website }        "Wrong company?": they don't see it again, and it is a vote.
+ * POST { op: "right", website }        Undo of that.
+ * POST { op: "site", website }         their own website (RN_VISITORS_SITES).
+ * Each POST answers with the view as it is now.
+ */
+export const GET = guarded(async (req: NextRequest) => {
+  const me = await member(req);
+  if (me instanceof Response) return me;
+  if (limited(`looking:${me.id}`, 120, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
+  if (req.nextUrl.searchParams.get("count") === "1") return lookingCount(me).then((n) => NextResponse.json({ n }, { headers: NO_STORE }), () => err(AGAIN, 503));
+  return answer(req, me).catch(() => err(AGAIN, 503));
+});
+
+export const POST = guarded(async (req: NextRequest) => {
+  const me = await member(req);
+  if (me instanceof Response) return me;
+  if (limited(`looking-set:${me.id}`, 60, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
+  if (Number(req.headers.get("content-length") ?? 0) > 2_000) return err(AGAIN, 413);
+  const b = (await bodyOf(req).catch(() => null)) as { op?: unknown; id?: unknown; on?: unknown; website?: unknown } | null;
+  const site = typeof b?.website === "string" ? b.website.trim().slice(0, 300) : "";
+  try {
+    if (b?.op === "place" && typeof b.id === "string" && typeof b.on === "boolean") {
+      // A profile linked a moment ago is not on the list yet: the list is made, then it is set.
+      if (!(await setPlace(me.id, b.id, b.on))) {
+        if (b.id === "profile") await syncProfiles();
+        if (b.id !== "profile" || !(await setPlace(me.id, b.id, b.on))) return err(AGAIN);
+      }
+    } else if (b?.op === "wrong" && site) {
+      // Only one they see by name. Any other gets the same answer, so a guess never says which company a locked one is.
+      const v = await lookingView(me, publicOrigin(req));
+      if (!v || ![...v.mine, ...v.others].some((r) => r.website === hostOf(site)) || !(await wrongCompany(me, site))) return err(AGAIN);
+    } else if (b?.op === "right" && site) {
+      if (!(await rightCompany(me, site))) return err(AGAIN);
+    } else if (b?.op === "site") {
+      const r = await addWebsite(me.id, site);
+      if (!r.ok) return err(r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : "Type your own website, like yourname.com.");
+    } else return err(AGAIN);
+    return await answer(req, me);
+  } catch {
+    return err(AGAIN, 503);
+  }
+});

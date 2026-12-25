@@ -33,7 +33,7 @@ export function dealStep(d: PipelineRec | null): string | null {
   if (a) return a.repliedAt ? "Read the answer" : `Nudge ${firstOf(a.by)}`;
   if (!d || d.stage === "reach") return null;
   if (!isOpen(d.stage)) return "Open the deal";
-  return d.stage === "replied" && !d.follow ? (d.to.name ? `Reply to ${firstOf(d.to.name)}` : "Write back") : "Follow up";
+  return d.stage === "replied" && !d.follow ? (d.to.name && !d.other ? `Reply to ${firstOf(d.to.name)}` : "Write back") : "Follow up";
 }
 
 /** The next step's button. A company not in the pipeline yet says its way in ("Ask Priya"): adding it has its own button. */

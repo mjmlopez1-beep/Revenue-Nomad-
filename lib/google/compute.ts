@@ -17,6 +17,7 @@ import {
 } from "./types";
 import { personKind } from "./judge";
 import { foldLetters, likelyKeys, nameInAddress } from "../likelyName";
+import { firstReplyOn } from "../firstReplyWords";
 import { runSync, STEP_EVERY, type Steps } from "../stepping";
 
 /* ---------- the companies to match against ---------- */
@@ -150,6 +151,8 @@ function finish(accs: Map<string, Acc>, companies: Map<string, NetCompany>, nowM
     c.people = people.slice(0, PEOPLE_MAX);
     people.slice(PEOPLE_MAX).forEach(byName);
     if (people.length > PEOPLE_MAX) c.more = people.length - PEOPLE_MAX;
+    // Someone counted and not kept leaves no address behind: only that it was someone else.
+    if (c.inBy && !c.people.some((p) => p.key === c.inBy)) c.inBy = "";
     if (c.months) c.months = [...new Set(c.months)].sort().slice(-30);
     out[id] = c;
   }
@@ -382,7 +385,10 @@ export function gmailSource(msgs: GmailMeta[], self: Set<string>, dir: Directory
       if (out) {
         if (!c.outAt || atIso > c.outAt) c.outAt = atIso;
         if (!c.outFirstAt || atIso < c.outFirstAt) c.outFirstAt = atIso;
-      } else if (!c.inAt || atIso > c.inAt) c.inAt = atIso;
+      } else if (!c.inAt || atIso > c.inAt) {
+        c.inAt = atIso;
+        if (firstReplyOn()) c.inBy = email;
+      }
       companies.set(acc.company, c);
     }
   };

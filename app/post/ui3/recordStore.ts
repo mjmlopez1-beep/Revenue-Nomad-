@@ -31,6 +31,15 @@ const failed = new Set<string>();
 const RETRY_MS = [2000, 6000, 15_000];
 let tries = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
+/** Who waits for a company's next answer (readAnew). */
+const waits = new Map<string, (() => void)[]>();
+const answered = (ids: readonly string[]) => {
+  for (const id of ids) {
+    const fs = waits.get(id);
+    waits.delete(id);
+    fs?.forEach((f) => f());
+  }
+};
 
 async function flush() {
   timer = null;
@@ -50,6 +59,7 @@ async function flush() {
     // Asked for and not answered: the page that needs one says so (company/Top.tsx).
     for (const id of ids) void (recs.has(id) ? failed.delete(id) : failed.add(id));
     tell();
+    answered(ids);
   } catch {
     // Asked again a little later, a few times; until then each page keeps its own words, and the company page offers Try again.
     // After that, the next page that draws it asks.
@@ -58,6 +68,7 @@ async function flush() {
       if (!recs.has(id)) failed.add(id);
     }
     tell();
+    answered(ids);
     if (tries < RETRY_MS.length) setTimeout(() => ask(ids), RETRY_MS[tries++]);
   }
 }
@@ -74,6 +85,12 @@ export function askAgain(id: string): void {
   failed.delete(id);
   tell();
   ask([id], true);
+}
+/** Forget this company's record and read it again: it was just opened, so the one on hand still has it locked. Done when the answer is in, or the read failed. */
+export function readAnew(id: string): Promise<void> {
+  recs.delete(id);
+  askAgain(id);
+  return new Promise((done) => waits.set(id, [...(waits.get(id) ?? []), done]));
 }
 /** The last read of this company did not come back, and there is no record to show. */
 export const useRecordFailed = (id: string): boolean => useSyncExternalStore(sub, () => failed.has(id), () => false);

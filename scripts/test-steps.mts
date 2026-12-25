@@ -3,7 +3,7 @@
  *
  *   RN_TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres npx tsx scripts/test-steps.mts
  *
- *  1. The list: 12 events, every field a fixed word or a yes or no; anything else refused whole; what a page may not say.
+ *  1. The list: 13 events, every field a fixed word or a yes or no; anything else refused whole; what a page may not say.
  *  2. Off (no flag, or no DATABASE_URL): no connection, no table, nothing kept in memory, the page told nothing.
  *  3. Who: stored only when the flag is on, the member's day has come (or they joined knowing) and their switch is on. Never a
  *     test or team account, a closed one, one never emailed, or a step from before their day.
@@ -89,7 +89,7 @@ const PAGE = { name: "page", place: "pipeline", data: { empty: false } };
 try {
   /* 1. the list */
   const kinds = Object.values(STEPS).flatMap((s) => Object.values({ ...s.must, ...("may" in s ? s.may : {}) })) as (readonly string[] | "bool")[];
-  check("12 events, and every field of every one is a yes or no or a fixed word of 1 to 20 plain letters", Object.keys(STEPS).length === 12 && kinds.length > 12 && kinds.every((k) => k === "bool" || k.every((w) => /^[a-z0-9_]{1,20}$/.test(w))));
+  check("13 events, and every field of every one is a yes or no or a fixed word of 1 to 20 plain letters", Object.keys(STEPS).length === 13 && kinds.length > 12 && kinds.every((k) => k === "bool" || k.every((w) => /^[a-z0-9_]{1,20}$/.test(w))));
   check("places and apps are fixed words, and none is a signing or public page", [...PLACES, ...APPS, ...ACTIONS].every((w) => /^[a-z0-9_]+$/.test(w)) && !PLACES.some((p) => /^sign(ed)?$|claim|share|landing|privacy|^c$|^s$/.test(p)));
   const good = cleanStep(PAGE, "page");
   check("a page opened is taken as it is", JSON.stringify(good) === JSON.stringify(PAGE), good);

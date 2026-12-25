@@ -23,7 +23,7 @@ import { trialEnd } from "@/lib/trialEnd";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ProposalRec, ProposalsView, TemplateChoice } from "@/lib/proposals/types";
 import type { ActivityView, CloseInboxView } from "@/lib/close/types";
-import { minWords } from "@/lib/close/activity";
+import { minWords, mostRead } from "@/lib/close/activity";
 import { PRICES, TRIAL_DAYS, TRIAL_NAME } from "@/lib/billing/rules";
 import { TileLogo, errorText, useToast } from "../../ui/shared";
 import { useAppMaybe } from "../shell/pages";
@@ -826,12 +826,17 @@ export function ProposalsHome({
 }
 
 /** One proposal's reading, beside the table (the full panel is on the proposal, Activity.tsx). */
+/** Beside the table, the sections read longest: this many until the member asks for them all. */
+const SECTIONS_FIRST = 6;
+
 function OneActivity({ p, row, act, onAct, onOpen, onPreview }: { p: ProposalRec; row: Row; act: ActivityView | null; onAct: (v: ActivityView) => void; onOpen: () => void; onPreview: () => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [all, setAll] = useState(false);
   const sent = p.status !== "draft";
   const s = act?.suggestion ?? null;
-  const max = Math.max(1, ...(act?.sections ?? []).map((x) => x.ms));
+  const read = (act?.sections ?? []).filter((x) => x.ms > 0);
+  const max = Math.max(1, ...read.map((x) => x.ms));
   const live = p.status === "sent" || p.status === "viewed";
   const flip = async (key: string, on: boolean) => {
     setBusy(true);
@@ -882,19 +887,26 @@ function OneActivity({ p, row, act, onAct, onOpen, onPreview }: { p: ProposalRec
             </span>
           </div>
           <span className="pz-k">Where they spent their time</span>
-          {act.sections.filter((x) => x.ms > 0).length ? (
-            act.sections
-              .filter((x) => x.ms > 0)
-              .slice(0, 6)
-              .map((x) => (
-                <div key={x.id} className="pz-barrow" data-top={x.top || undefined}>
-                  <span>{x.label}</span>
-                  <span className="pz-barline" aria-hidden>
-                    <span style={{ width: `${Math.max(3, Math.round((x.ms / max) * 100))}%` }} />
-                  </span>
-                  <span>{minWords(x.ms)}</span>
-                </div>
-              ))
+          {read.length ? (
+            <>
+              <ul className="pz-bars">
+                {(all ? read : mostRead(read, SECTIONS_FIRST)).map((x) => (
+                  <li key={x.id} className="pz-barrow" data-top={x.top || undefined}>
+                    <span>{x.label}</span>
+                    <span>{minWords(x.ms)}</span>
+                    <span className="pz-barline" aria-hidden>
+                      <span style={{ width: `${((x.ms / max) * 100).toFixed(1)}%` }} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {/* The longest reads first come into view; the rest are one tap away, and said (never a silent cut). */}
+              {!all && read.length > SECTIONS_FIRST && (
+                <button type="button" className="tp-flink" onClick={() => setAll(true)}>
+                  See all {read.length} sections
+                </button>
+              )}
+            </>
           ) : (
             <span className="pz-note">Nothing read yet. Merlin shows each section here once they open it.</span>
           )}
