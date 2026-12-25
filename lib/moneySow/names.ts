@@ -275,7 +275,10 @@ export function clientIn(f: FileText, own: Own): Client {
   const ours = new Set<string>();
   // An agency and its client: which of the two pays is asked.
   let unsure = /\b(?:end|agency(?:'s)?)[- ]client\b/i.test(f.text);
-  const put = (list: FoundName[], raw: string, at: number) => {
+  const put = (list: FoundName[], raw: string, at: number): void => {
+    // "Signed for the Customer LARKFIELD GROUP, INC.", from two lines: the first word says who they are.
+    const role = raw.match(/^(?:Customer|Client|Company|Buyer)\s+(?=\p{Lu}{2})/u)?.[0].length ?? 0;
+    if (role) return put(list, raw.slice(role), at + role);
     let got = firmOf(raw);
     if (!got) return;
     // "Client: Norwood Dental Start date: October 1", all on one line: what stands before the second colon is a label, not more of the name.
@@ -547,7 +550,7 @@ export function signersIn(f: FileText, own: Own): FoundName[] {
     const mark = Math.min(...[...own.people, ...own.firms].map((n) => raw.toLowerCase().indexOf(` ${n.toLowerCase()}`)).filter((i) => i > 0), raw.length);
     const line = raw.slice(0, mark).replace(/\n[^]*$/, "");
     const whom = line.search(/\s(?:for|on behalf of)\s+(?=\p{Lu})/u);
-    const t = (whom > 0 ? line.slice(whom) : line).replace(/^\s*(?:(?:for and on behalf of|on behalf of|agreed|accepted|signed|for|by|client|customer|company)\b\s*:?\s*)+/i, "");
+    const t = (whom > 0 ? line.slice(whom) : line).replace(/^\s*(?:(?:for and on behalf of|on behalf of|agreed|accepted|signed|for|by|(?:the\s+)?(?:client|customer|company))\b\s*:?\s*)+/i, "");
     const got = firmOf(t);
     if (!got || nobody(got.name) || mine(got.name, own) || (!sure && !FIRM.test(t)) || isPerson(got.name)) return;
     const from = at + line.length - t.length + got.from;
