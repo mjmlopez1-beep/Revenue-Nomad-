@@ -373,6 +373,29 @@ async function main() {
   check("  the same with a file that does not have her", leftIn({ csv: { rows: [{ n: "Ann Leeson" }] } }).join("/") === want.join("/"), leftIn({ csv: { rows: [{ n: "Ann Leeson" }] } }));
   check("  with a file that has her, everything stays", leftIn({ csv: { rows: [{ n: "Ann Lee" }] } })[0] === "k1,k2,k3,k4", leftIn({ csv: { rows: [{ n: "Ann Lee" }] } }));
 
+  /* ---------- Gmail goes, and Google Contacts still has them ---------- */
+  console.log("\nDrop Gmail, with the person in Google Contacts too");
+  {
+    const m = members[1];
+    const who = (key: string, name: string) => ({ key, email: key, name, src: ["contacts"] });
+    const [only, both, away] = ["Tilda Fromcontacts", theirs(m.id), "Rufus Fromgmail"];
+    const cos = { c_value: only, c_seat: both, c_note: away };
+    const nameAt = async (c: string) => (await dealAt(m.id, c))?.to;
+    await change((s) => {
+      for (const [c, name] of Object.entries(cos)) s.pipeline[m.id].entries.find((e: Entry) => e.companyId === c).to = { name, role: "Titled Fromgoogle", google: true };
+      const people = Object.values(cos).map((name, i) => ({ ...who(`p${i}@guest.example`, name), src: ["gmail"] }));
+      s.network[m.id] = { google: link(m), gmail: link(m), con: { at: out, unmatched: 0, real: 0, companies: {}, loose: [who("p0@guest.example", only), who("p1@guest.example", both)] }, gm: { at: out, unmatched: 0, real: 0, companies: {}, loose: people } };
+    });
+    await G.dropGmail(m.token);
+    const [a, b, c] = [await nameAt("c_value"), await nameAt("c_seat"), await nameAt("c_note")];
+    check("someone only Google Contacts still has keeps the name and Google's mark, so the assistant leaves the name out", a?.name === only && a.google === true && !a.role, a);
+    check("  someone in the member's own file too keeps the name without the mark", b?.name === both && !b.google && !b.role, b);
+    check("  someone only Gmail had goes", !!c && !c.name && !c.google && !c.role, c);
+    await G.disconnectAll(m.token);
+    const [a2, b2] = [await nameAt("c_value"), await nameAt("c_seat")];
+    check("  Disconnect after that takes the first name too, and leaves the second", !!a2 && !a2.name && !a2.google && b2?.name === both, [a2, b2]);
+  }
+
   /* ---------- the rule alone: Gmail's own moves over time ---------- */
   console.log("\nGmail, the calendar and silence over time");
   const t0 = Date.parse("2026-11-02T12:00:00Z");
