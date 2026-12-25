@@ -41,7 +41,7 @@ const sizeOf = (over: string | undefined, about: string | undefined, num: string
 const ADJ = String.raw`(?:(?:full[- ]time|dedicated|talented|passionate|global|remote|distributed|growing|diverse|experienced|skilled|amazing|world-class|small|lean|nimble|tight-knit|close-knit|international|fully|strong|in-house|incredible|great|highly|committed|creative|expert|friendly|hard-?working|multidisciplinary|cross-functional|local|now|and),?\s+)`;
 /** People of the company's own. "People" may also be those it serves, "specialists" a network's. */
 const STAFF = String.raw`(?:employees|team\s?members|team\s?mates|staff(?:\s+members)?|colleagues)`;
-const EMP = String.raw`(?:employees|team\s?members|team\s?mates|staff(?:\s+members)?|professionals|colleagues|associates|specialists|experts|people(?=\s*(?:[.,;!)]|$|across|in\b|around|worldwide|globally|on\b|working|strong|and growing|and counting|inside|throughout|based|who (?:work|make|build))))`;
+const EMP = String.raw`(?:employees|team\s?members|team\s?mates|staff(?:\s+members)?|professionals|colleagues|associates|specialists|experts|people(?=\s*(?:[.,;!)]|$|across|in\b|around|worldwide|globally|on\b|works?\b|working|strong|and growing|and counting|inside|throughout|based|who (?:work|make|build))))`;
 /** Behind the number, words that make it the people served, not the people who work there. */
 const SERVED = /^\s*(?:using|use|served|trained|helped|reached|attending|who (?:use|trust|love|rely)|on (?:our|the) (?:platform|waitlist|list|app)|signed|enrolled|placed|hired|at (?:our|their|your) (?:customers|clients)|of our (?:customers|clients))/i;
 /**
@@ -60,7 +60,7 @@ const INSIDE = /^[^.;:!?]{0,40}?\b(?:inside|within|at|under)\s+(?:the\s+)?\p{Lu}
 /** Not who works there: "a team of 4 founders". */
 const FEW = /^\s*(?:[\p{L}-]+\s+){0,2}?(?:(?:co-?)?founders|partners|advis[eo]rs|investors|volunteers|students|interns|friends|siblings|brothers|sisters|parents)\b/iu;
 /** Two companies counted as one. */
-const TOGETHER = /\b(?:together|combined|jointly|collectively|alongside)\b/i;
+const TOGETHER = /\b(?:together|combined|jointly|collectively|alongside)\b|\bwith\s+(?:our|its|the|their)\s+(?:parent|partners?|affiliates?|sister|network|group|franchise\w*|contractors?)\b|\band\s+(?:independent\s+|our\s+)?(?:contractors?|freelancers?|consultants|volunteers|partners|affiliates|franchise\w*)\b/i;
 /** Before the number, words that make it somebody else's size ("companies with 50 to 500 employees"). */
 const OTHERS = /\b(?:companies|businesses|organi[sz]ations|teams|firms|clients?|customers?|employers|startups|brands|enterprises|agencies|partners?|members?)\s+(?:(?:with|of|that have|who have|employing|having)\s+)?(?:over|more than|up to|at least|about|around|from|between|fewer than|less than|under)?\s*$/i;
 
@@ -136,7 +136,7 @@ function makeWords(names: Names): Subj {
 const ROUND = /\b(pre-?\s?seed|seed|series\s+[a-h](?![\p{L}])|angel|bridge)\b/iu;
 const FUNDS = /\b(?:funding|financing|fund\s?raise|venture|equity|investors?|investments?|round|vcs?|seed|series\s+[a-h](?![\p{L}])|raised (?:from|to date|in total|so far))\b/iu;
 /** Money that is not raised for the company itself. */
-const NOT_RAISED = /\b(?:loans?|lending|debt|grants?|donations?|donated|charit(?:y|ies|able)|scholarships?|revenue|sales|arr|gmv|savings|saved|assets|valuation|valued|acquisition|acquired|acquires|contracts?|customers?|clients?|deals?|transactions?|ipo|market|founder investment|our founders|for (?:our )?(?:companies|startups|founders|entrepreneurs|clients|partners|causes|members|others)|portfolio|fund ii|fund iii|new fund|first fund|second fund|debut fund)\b/i;
+const NOT_RAISED = /\b(?:loans?|lending|debt|grants?|donations?|donated|charit(?:y|ies|able)|scholarships?|revenue|sales|arr|gmv|savings|saved|assets|valuation|valued|acquisition|acquired|acquires|contracts?|customers?|clients?|deals?|transactions?|ipo|market|founder investment|our founders|for (?:our |the |local |real estate |energy |infrastructure |community |growing |other |early-stage |small )*(?:projects?|properties|propert\w+|developments?|brands|businesses|communities|schools|companies|startups|founders|entrepreneurs|clients|partners|causes|members|others)|portfolio|fund ii|fund iii|new fund|first fund|second fund|debut fund)\b/i;
 const roundName = (raw: string): string => {
   const t = raw.toLowerCase().replace(/\s+/g, " ");
   if (/^pre/.test(t)) return "Pre-seed";

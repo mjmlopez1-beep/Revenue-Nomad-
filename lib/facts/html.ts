@@ -63,12 +63,28 @@ const attr = (attrs: string, name: keyof typeof ATTR): string => {
   return m ? m[1] ?? m[2] ?? m[3] ?? "" : "";
 };
 
+/** A class that takes words out of sight: for screen readers only, or not shown at all. "hidden md:block" is shown on a wide screen. */
+const UNSEEN_CLASS = /(?:^|\s)(?:sr-only|visually-?hidden|screen-reader-text|screen-reader-only|u-hidden|is-hidden|d-none|hide|invisible|w-condition-invisible|elementor-screen-only|a11y-hidden|hidden)(?=\s|$)/i;
+const SHOWN_WIDER = /(?:^|\s)(?:(?:sm|md|lg|xl|2xl|xs|min-\[[^\]\s]+\]):(?:block|flex|grid|inline(?:-\w+)?|table|visible|not-sr-only|contents)|d-(?:sm|md|lg|xl|xxl)-(?:block|flex|grid|inline(?:-\w+)?|table))(?=\s|$)/i;
+const UNSEEN_STYLE = /display\s*:\s*none|visibility\s*:\s*hidden|(?:^|[;\s])font-size\s*:\s*0(?:px|em|rem|%|pt)?\s*(?:;|!|$)|(?:text-indent|left|top|right|margin-left)\s*:\s*-\d{4,}|clip\s*:\s*rect\(\s*(?:0|1px)|clip-path\s*:\s*inset\(\s*(?:50|100)%/i;
+/** Faded out: many sites start a part like that and bring it in as it scrolls into view, so only without a sign of that. */
+const FADED = /(?:^|[;\s])opacity\s*:\s*0(?:\.0+)?\s*(?:;|!|$)/i;
+const COMES_IN = /transform|translate|transition|will-change|animat|data-(?:w-id|aos|framer|scroll|sr|gsap|motion|reveal|wow)|\b(?:fade|reveal|wow|aos|framer|motion|gsap)/i;
+/** Whether a visitor sees nothing of this element, by its own attributes. */
+function unseen(attrs: string): boolean {
+  if (!attrs) return false;
+  if (/(?:^|\s)hidden(?:\s|=|$)/i.test(attrs.replace(/"[^"]*"|'[^']*'/g, '""')) && !/\bhidden\s*=\s*["']?(?:false|until-found)/i.test(attrs)) return true;
+  if (/style/i.test(attrs) && (UNSEEN_STYLE.test(attr(attrs, "style")) || (FADED.test(attr(attrs, "style")) && !COMES_IN.test(attrs)))) return true;
+  if (!/class/i.test(attrs)) return false;
+  const c = attr(attrs, "class");
+  return UNSEEN_CLASS.test(c) && !SHOWN_WIDER.test(c);
+}
+
 /** The zone an element opens, when it opens one. */
 function zoneOf(tag: string, attrs: string): Zone | null {
-  if (tag === "footer" || tag === "nav" || tag === "header") return /(?:^|\s)hidden(?:\s|$)/i.test(attrs) ? "hidden" : tag;
+  if (unseen(attrs)) return "hidden";
+  if (tag === "footer" || tag === "nav" || tag === "header") return tag;
   if (!attrs) return null;
-  if (/(?:^|\s)hidden(?:\s|=|$)/i.test(attrs) && !/\bhidden\s*=\s*["']?(?:false|until-found)/i.test(attrs)) return "hidden";
-  if (/display\s*:\s*none/i.test(attr(attrs, "style"))) return "hidden";
   const role = attr(attrs, "role").toLowerCase();
   if (role === "contentinfo") return "footer";
   if (role === "navigation" || role === "menu") return "nav";
@@ -118,8 +134,10 @@ export function readPage(html: string): ReadPage {
     }
     cut = false;
   };
+  // An inline tag nobody sees (a screen reader's "is headquartered in ..."): its words are no words of the page. How deep it is open.
+  let dark: { tag: string; open: number; level: number } | null = null;
   const add = (s: string) => {
-    if (!s || buf.length > LINE_CHARS) return;
+    if (dark || !s || buf.length > LINE_CHARS) return;
     // Two words in tags of their own with no space between them ("Main St" "Austin") are two words; one word in pieces ("H" "ello") is one.
     if (cut && buf && /[\p{Ll}\d.,)]$/u.test(buf.slice(-2)) && /^[\p{Lu}\d(]/u.test(s)) buf += " ";
     buf += s.length > LINE_CHARS ? s.slice(0, LINE_CHARS) : s;
@@ -195,6 +213,9 @@ export function readPage(html: string): ReadPage {
       continue;
     }
     if (INLINE.has(tag)) {
+      if (dark) {
+        if (tag === dark.tag && (dark.open += close ? -1 : 1) <= 0) dark = null;
+      } else if (!close && attrs && html.charCodeAt(e - 1) !== 47 && unseen(attrs)) dark = { tag, open: 1, level: stack.length };
       cut = true;
       continue;
     }
@@ -203,6 +224,8 @@ export function readPage(html: string): ReadPage {
       else cut = true;
       continue;
     }
+    // A closing tag around it ends it too: one never closed hides no more than its own block.
+    if (dark && close && stack.length <= dark.level) dark = null;
     flush();
     if (/^h[1-6]$/.test(tag)) level = close ? 0 : Number(tag[1]);
     if (tag === "a") link = !close && !MAP_LINK.test(attr(attrs, "href").trim());

@@ -9,6 +9,7 @@
  * the company it is listed under. Titles only: never a name, an email or a phone. Pure, no network.
  */
 import { typesOf, ownObjects, readPage, type Line } from "./html";
+import { toAProgram } from "./orders";
 import { ownWords } from "./others";
 import { factsIn, oneRaise, oneSize, oneYear, bandOf, rangeOf, type Size } from "./page";
 import { headquarters, namePattern, NOT_SUBJECT, onePlace, sentencesOf, supposes } from "./place";
@@ -100,11 +101,30 @@ function labelled(lines: Line[]): Map<Label, string[]> {
 
 /* ---------- pay ---------- */
 
-const CUR = String.raw`(?:(?:US|USD|CA|CAD|C|AU|AUD|A|NZ|NZD)\s?)?\$|€|£`;
+// "A $120 rate" is no Australian dollar, and "HK$900", "R$ 300" is no dollar at all: the letters in front belong to the sign.
+const CUR = String.raw`(?<![\p{L}\d])(?:(?:US|USD|CA|CAD|C|AU|AUD|A|NZ|NZD)\$|(?:USD|CAD|AUD|NZD|US)\s\$)|(?<![\p{L}$])(?<!\b(?:HK|R|S|MX|NT|SG|HKD|SGD|MXN|BRL|TWD)\s)\$|€|£`;
+/** A money named by its letters beside the number: "$120 CAD per hour", "$120 per hour (AUD)". Every other one than these is not read. */
+const CODES = "USD|CAD|AUD|NZD|HKD|SGD|MXN|BRL|TWD|JMD|TTD|BZD|FJD|BSD|BBD|EUR|GBP|INR|PHP|ZAR|CHF|SEK|NOK|DKK";
+const CODE_SIGN: Record<string, string> = { USD: "$", CAD: "C$", AUD: "A$", NZD: "NZ$", EUR: "€", GBP: "£" };
+const CODE_IN = new RegExp(`\\b(${CODES})\\b|\\b(canadian|australian|new zealand|hong kong|singapore|jamaican)\\s+dollars?\\b`, "gi");
+const LAND_CODE: Record<string, string> = { canadian: "CAD", australian: "AUD", "new zealand": "NZD", "hong kong": "HKD", singapore: "SGD", jamaican: "JMD" };
+/** The sign with the money's own name taken in: null when the words name one Merlin does not read, or two. */
+function signOf(sign: string, near: string, whole: string): string | null {
+  const codes = (t: string) => new Set([...t.matchAll(CODE_IN)].map((m) => (m[1] ? m[1].toUpperCase() : LAND_CODE[m[2].toLowerCase()])));
+  if (sign !== "$") {
+    const c = codes(near);
+    return [...c].every((x) => CODE_SIGN[x] === sign) ? sign : null;
+  }
+  const here = codes(near);
+  // "All amounts are in CAD", anywhere in the posting.
+  const c = here.size ? here : codes(whole);
+  if (!c.size) return "$";
+  return c.size === 1 ? CODE_SIGN[[...c][0]] ?? null : c.has("USD") && !here.size ? "$" : null;
+}
 const AMT = String.raw`\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d{1,7}(?:\.\d{1,2})?`;
-const SUMS = String.raw`(${CUR})\s?(${AMT})\s?(k)?(?![\p{L}\d])(?:\s*(?:USD|CAD|AUD|NZD))?(?:\s*(?:[-–—]|to|and)\s*(?:${CUR})?\s?(${AMT})\s?(k)?(?![\p{L}\d]))?\s*(\+)?`;
+const SUMS = String.raw`(${CUR})\s?(${AMT})\s?(k)?(?![\p{L}\d])(?:\s*(?:${CODES}))?(?:\s*(?:[-–—]|to|and)\s*(?:${CUR})?\s?(${AMT})\s?(k)?(?![\p{L}\d]))?\s*(\+)?`;
 const UNIT = String.raw`(hour|hr|month|mo|week|wk|day|year|yr|annum)`;
-const PAY = new RegExp(`${SUMS}\\s*(?:USD|CAD|AUD|NZD)?\\s*(?:\\/\\s*|per\\s+|an?\\s+|p\\.?)${UNIT}s?\\b`, "giu");
+const PAY = new RegExp(`${SUMS}\\s*\\(?(?:${CODES})?\\)?\\s*(?:\\/\\s*|per\\s+|an?\\s+|p\\.?)${UNIT}s?\\b`, "giu");
 /** "The hourly rate range for this role is $90 – $110": the unit stands before the money. */
 const PAY_BEFORE = new RegExp(`\\b(hourly|monthly|weekly|daily|annual|yearly)\\s+(?:base\\s+)?(?:pay|rate|salary|retainer|fee|compensation)(?:\\s+range)?(?:\\s+(?:for|of)\\s+(?:this|the)\\s+(?:role|position|job|engagement|contract))?\\s*(?:is|will be|:|of|ranges? from|between|starts? at)?\\s*${SUMS}(?!\\s*(?:\\/|per\\b|an?\\s+(?:hour|month)))`, "giu");
 /** Money that is not this job's pay: what clients pay or save, a budget to run, a sum to raise. */
@@ -138,20 +158,81 @@ function payOf(sign: string, a: string, ka: string | undefined, b: string | unde
   if (hi < lo) [lo, hi] = [hi, lo];
   const [least, most] = SANE[u];
   if (!(lo >= least && hi <= most) || hi > lo * 5) return null;
-  return { lo, hi, unit: u, sign: sign.replace(/\s+/g, "").toUpperCase().replace(/^US(?:D)?\$$/, "$").replace(/^(AU|CA|NZ)D?\$$/, "$1$").replace(/^AU\$$/, "A$").replace(/^CA\$$/, "C$") };
+  return { lo, hi, unit: u, sign: sign.replace(/\s+/g, "").toUpperCase().replace(/^US(?:D)?\$$/, "$").replace(/^(AU|CA|NZ)D?\$$/, "$1$$").replace(/^AU\$$/, "A$").replace(/^CA\$$/, "C$") };
 }
-/** Every pay a text gives. */
-export function paysIn(raw: string): Pay[] {
+/** All that may stand before the money or the hours in a line that is the posting's own field: "Contract, remote, 10 hours a week, $140/hr". */
+const FIELD_WORDS = new Set(
+  ("a an the of is are will be to and or for at from up about around approximately approx roughly between estimated expected flexible minimum maximum min max starting start starts plus with on per x " +
+    "contract contractor part full time parttime fulltime freelance consultant consulting independent temporary permanent ongoing long short term fractional interim remote hybrid onsite site in person " +
+    "role position job engagement commitment workload work working time hours hour hrs hr h week weekly wk month monthly mo day daily days year yearly annual annually pay paid rate rates range base " +
+    "compensation comp salary retainer fee usd us cad aud nzd gbp eur equity w c corp us based month months monday friday mondays fridays through this our your").split(" "),
+);
+/** The role as the one spoken of: "This role", "The position", "Our fractional CFO engagement". Never the one before it, or one like it. */
+const THIS_ROLE = String.raw`(?:this|the|our)\s+(?!(?:[\p{L}-]+\s+){0,2}?(?:previous|prior|last|former|similar|other|next|average|typical|market)\b)(?:[\p{L}-]+\s+){0,3}?(?:role|position|job|engagement|contract|opportunity|commitment|assignment|workload)`;
+const SMALL = String.raw`(?:(?:a|an|the|you|up|to|from|of|at|for|in|is|be|about|around|approximately|roughly|between|only|just|least|most|on|average|total|competitive|flat|fixed|starting|hourly|monthly|weekly|daily|base|expected|estimated|rate|rates|pay|retainer|fee|salary|range|hours|time|commitment|minimum|maximum|initially|typically|usually|generally|ideally)\s*[,:]?\s*)*`;
+const TIED: RegExp[] = [
+  // "You will work", "you'd be paid", "You can expect to earn".
+  new RegExp(String.raw`\b(?:you|the\s+(?:successful\s+|ideal\s+|right\s+)?candidate)(?:\s+(?:will|can|would|should|may)|['’](?:ll|d|re))?\s+(?:(?:be|expect|to|also|initially|typically|usually|generally|probably|likely|get|commit(?:\s+to)?|start(?:\s+(?:with|at))?)\s+){0,4}(?:work|working|paid|earn|make|receive|commit(?:ting)?(?:\s+to)?|spend|expect|start(?:\s+(?:with|at))?|available|put\s+in)\s*${SMALL}$`, "iu"),
+  // "We pay", "We offer a retainer of", "We expect about", "We need a CFO for" is below.
+  new RegExp(String.raw`(?:^|[,;.]\s*|\band\s+)we(?:\s+(?:will|can|would|are|have)|['’](?:ll|re|ve))?\s+(?:pay|paying|offer|offering|expect|expecting|estimate|anticipate|need|budgeted|envision|foresee|see\s+this\s+as)\s*${SMALL}$`, "iu"),
+  // "Expect 8 hours", "Plan on", "Approximately".
+  new RegExp(String.raw`^(?:please\s+)?(?:expect(?:\s+to\s+(?:work|earn|spend))?|plan\s+(?:on|for)|requires?|requiring|must\s+be\s+available|available|ability\s+to\s+(?:work|commit(?:\s+to)?)|able\s+to\s+(?:work|commit(?:\s+to)?))\s*${SMALL}$`, "iu"),
+  // "This role pays", "The engagement will start at".
+  new RegExp(String.raw`(?:^|[,;(]\s*|\b(?:while|as|and|that|so)\s+)${THIS_ROLE}(?:\s*,[^,]{2,60},)?(?:\s+(?:is|are|was|will|would|can|may|pays?|offers?|requires?|needs?|starts?|begins?|runs?|be|being|estimated|expected|anticipated|designed|budgeted|paid|to|compensated|remote|part[- ]time|fractional|contract|and|a|an|require|start|pay|involve|involves|calls?|averages?|average|total|takes?|take|has|have|with|comes?|come|ongoing|flexible|hybrid|full[- ]time|roughly|not|exceed))*\s*[,:–—-]?\s*${SMALL}$`, "iu"),
+  // "The hourly rate is", "Compensation:", "Our budget for this role is", "Weekly hours:".
+  new RegExp(String.raw`^\W*(?:(?:the|our|your)\s+)?(?:(?:expected|base|hourly|monthly|weekly|annual|target|starting|estimated|total|cash|proposed|time|anticipated|initial)\s+)*(?:rates?|pay|compensation|comp|salary|retainer|budget|hours|commitment|workload|availability|schedule)(?:\s+range)?(?:\s+(?:for|of|in)\s+(?:${THIS_ROLE}|this|the\s+role))?\s*(?:is|are|will\s+be|would\s+be|ranges?|starts?|begins?|can\s+be)?\s*[:–—-]?\s*${SMALL}$`, "iu"),
+];
+const WANTED = /\b(?:hiring|looking\s+(?:for|to\s+(?:hire|add|bring\s+on|engage))|seeking|in\s+search\s+of|searching\s+for|(?:we|company|client|team)\s+(?:needs?|wants?)|seeks)\s+(?:to\s+(?:hire|add|engage)\s+)?(.{3,200})$/iu;
+const WANTED_ONE = /\b(?:fractional|interim|leader|executive|operator|someone|professional|expert|consultant|head|chief)\b/i;
+/** The person hired and nobody they in turn run: "a CFO to manage a bookkeeper working 20 hours". */
+const AND_OTHERS = /\b(?:who|whose|manag\w+|supervis\w+|oversee\w*|alongside|with\s+(?:a|an|our|two|three|several)\s+\p{L}+|support\w*\s+(?:by|from)|replac\w+|separate|another|also)\b/iu;
+/**
+ * Whether the money or the hours at a place in a sentence are this role's, by what stands before them. Only the ways a
+ * posting says it count: a field of its own, "you will work", "we pay", "this role pays", "the hourly rate is", "we are
+ * hiring a CFO at". Whatever else a sentence says, a price, a client's hours, a colleague's pay, is nobody's here.
+ */
+function ofThisRole(sentence: string, at: number, title: string): boolean {
+  const own = wordsOf(title);
+  const before = sentence.slice(0, at).trimEnd();
+  if (before.length > 300) return false;
+  // What another sum or another number of hours says before this one is part of the same field.
+  const plain = before.replace(/[$€£]?\s?\d[\d,.]*\s?k?\+?/g, " ");
+  const ws = bare(plain).split(" ").filter(Boolean);
+  if (ws.length <= 14 && !/^(?:an?|our|one)\s+(?:\p{L}+\s+)?(?:contractor|consultant)\b/iu.test(before) && ws.every((w) => FIELD_WORDS.has(w) || own.has(w))) return true;
+  const last = before.replace(/^.*[;•|]\s*/s, "");
+  if (TIED.some((re) => re.test(last))) return true;
+  // "The CFO will be paid".
+  const subject = /^(?:the|our|your|this)\s+((?:[\p{L}/-]+\s+){1,5}?)(?:is|will|would|can|works?|pays?)\b(?:\s+(?:be|expected|to|paid|work|commit|available|pay))*\s*(.*)$/iu.exec(last);
+  if (subject && [...wordsOf(subject[1])].some((w) => own.has(w)) && [...wordsOf(subject[1])].every((w) => own.has(w) || FIELD_WORDS.has(w)) && new RegExp(`^${SMALL}$`, "iu").test(subject[2])) return true;
+  const want = WANTED.exec(last);
+  return !!want && !AND_OTHERS.test(want[1]) && (WANTED_ONE.test(want[1]) || [...wordsOf(want[1])].some((w) => own.has(w)));
+}
+
+/** Every pay a text gives. `title`: the job's title, when the text is the posting's own words and not a board's field: then only what the words tie to this role counts. */
+export function paysIn(raw: string, title?: string, whole = raw): Pay[] {
   const text = raw.replace(TWICE, "$1 $3");
   const out: Pay[] = [];
-  const add = (p: Pay | null, from: number, to: number, plus?: string) => {
-    if (!p || (p.unit === "yr" && WHOLE_JOB.test(text.slice(Math.max(0, from - 70), to + 70))) || NOT_PAY_BEFORE.test(text.slice(Math.max(0, from - 70), from)) || OTHERS_PAY.test(text.slice(Math.max(0, from - 90), from)) || NOT_PAY_AFTER.test(text.slice(to, to + 60))) return;
+  const add = (m: RegExpMatchArray, sign: string, p: Pay | null, plus?: string) => {
+    const from = m.index!, to = from + m[0].length;
+    if (!p || (p.unit === "yr" && WHOLE_JOB.test(text.slice(Math.max(0, from - 70), to + 70))) || NOT_PAY_BEFORE.test(text.slice(Math.max(0, from - 70), from).replace(/\bbudgets?\s+(?:for|of)\s+(?:this|the)\s+(?:role|position|engagement)\b/gi, "")) || OTHERS_PAY.test(text.slice(Math.max(0, from - 90), from)) || NOT_PAY_AFTER.test(text.slice(to, to + 60))) return;
+    if (title !== undefined) {
+      const [s, here] = sentenceAt(text, from);
+      if (!ofThisRole(s, here, title)) return;
+    }
+    const real = signOf(sign, text.slice(Math.max(0, from - 6), to + 14), whole);
+    if (!real) return;
     const before = text.slice(Math.max(0, from - 30), from) + text.slice(from, to).split(/(?:(?:US|USD|CA|CAD|C|AU|AUD|A|NZ|NZD)\s?)?[$€£]/)[0];
     const end = p.hi > p.lo ? undefined : MOST.test(before) ? "most" : plus || LEAST.test(before) ? "least" : undefined;
-    out.push(end ? { ...p, end } : p);
+    out.push({ ...p, sign: real, ...(end ? { end } : {}) });
   };
-  for (const m of text.matchAll(PAY)) add(payOf(m[1], m[2], m[3], m[4], m[5], m[7]), m.index, m.index + m[0].length, m[6]);
-  for (const m of text.matchAll(PAY_BEFORE)) add(payOf(m[2], m[3], m[4], m[5], m[6], m[1]), m.index, m.index + m[0].length, m[7]);
+  for (const m of text.matchAll(PAY)) {
+    const p = payOf(m[1], m[2], m[3], m[4], m[5], m[7]);
+    add(m, p?.sign ?? "", p, m[6]);
+  }
+  for (const m of text.matchAll(PAY_BEFORE)) {
+    const p = payOf(m[2], m[3], m[4], m[5], m[6], m[1]);
+    add(m, p?.sign ?? "", p, m[7]);
+  }
   return out;
 }
 const sum = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -168,6 +249,20 @@ function onePay(board: Pay[], words: Pay[]): Pay | null {
 
 /* ---------- hours ---------- */
 
+/** The sentence a place in a text stands in, and where in it. */
+function sentenceAt(text: string, at: number): [string, number] {
+  const from = text.lastIndexOf("\n", at) + 1;
+  const end = text.indexOf("\n", at);
+  const line = text.slice(from, end < 0 ? undefined : end);
+  let start = 0;
+  for (const s of sentencesOf(line)) {
+    const k = line.indexOf(s, start);
+    if (k < 0 || k > at - from) break;
+    start = k;
+    if (at - from < k + s.length) return [s, at - from - k];
+  }
+  return [line.slice(start), at - from - start];
+}
 const N_HOURS = String.raw`(\d{1,3})(?:\s*(?:[-–—]|to)\s*(\d{1,3}))?\s*(\+)?\s*(?:hrs?|hours?)`;
 const HOURS_WEEK = new RegExp(`\\b${N_HOURS}\\.?\\s*(?:of work\\s*)?(?:\\/|per|a|each|every)\\s*(?:week|wk)\\b|\\b${N_HOURS}\\s+weekly\\b`, "gi");
 const HOURS_MONTH = new RegExp(`\\b${N_HOURS}\\s*(?:\\/|per|a|each|every)\\s*(?:month|mo)\\b`, "i");
@@ -187,7 +282,7 @@ const week = (a: string, b: string | undefined, plus: string | undefined): Hours
   if (plus) return "open"; // "20+ hours" gives a floor, not a week
   return lo >= 1 && hi >= lo && hi <= 60 ? { lo, hi } : null;
 };
-function hoursIn(board: string[], words: string): Hours {
+function hoursIn(board: string[], words: string, title: string): Hours {
   const seen: Hours[] = [];
   for (const v of board) {
     if (NOT_FIXED.test(v)) seen.push("open");
@@ -197,7 +292,7 @@ function hoursIn(board: string[], words: string): Hours {
       if (m) seen.push(week(m[1], m[2], m[3]));
     }
   }
-  for (const m of words.matchAll(HOURS_WEEK)) if (!NOT_HOURS_BEFORE.test(words.slice(Math.max(0, m.index - 100), m.index)) && !NOT_HOURS_AFTER.test(words.slice(m.index + m[0].length, m.index + m[0].length + 30))) seen.push(week(m[1] ?? m[4], m[2] ?? m[5], m[3] ?? m[6]));
+  for (const m of words.matchAll(HOURS_WEEK)) if (ofThisRole(...sentenceAt(words, m.index), title) && !NOT_HOURS_BEFORE.test(words.slice(Math.max(0, m.index - 100), m.index)) && !NOT_HOURS_AFTER.test(words.slice(m.index + m[0].length, m.index + m[0].length + 30))) seen.push(week(m[1] ?? m[4], m[2] ?? m[5], m[3] ?? m[6]));
   const said = seen.filter((x): x is Week | "open" => !!x);
   if (!said.length) return null;
   if (said.includes("open")) return "open";
@@ -215,6 +310,13 @@ const ONE_TITLE = String.raw`(?:chief\s+(?:[a-z]+\s+){1,2}officer|c[a-z]{1,2}o|c
 const TITLES = String.raw`${ONE_TITLE}(?:\s*(?:\/|&|and|,)\s*${ONE_TITLE}){0,2}`;
 const TITLE_FIRST = new RegExp(`^(?:the\\s+|our\\s+|a\\s+|an\\s+)?(${TITLES})(?![\\p{L}\\p{N}])`, "iu");
 const REPORTS = new RegExp(String.raw`\b(?:you(?:['’]d|['’]ll|\s+will|\s+would)?\s+report|(?:the\s+(?:role|position|successful candidate|(?:fractional\s+)?[\p{L}]{2,20})|this\s+(?:role|position)|role|position)\s+(?:will\s+)?reports?|reporting)\s+(?:directly\s+)?(?:in)?to\s+([^.;:!?]{2,120})`, "giu");
+/** "The controller reports to the CFO" says nothing of this role: a job named there has to be this one. */
+function reportsHere(said: string, title: string): boolean {
+  const who = /^the\s+(.{2,40}?)\s+(?:will\s+)?reports?\b/iu.exec(said)?.[1];
+  if (!who || /\b(?:role|position|successful candidate)$/i.test(who)) return true;
+  const own = wordsOf(title);
+  return [...wordsOf(who)].some((w) => own.has(w));
+}
 /** "Jane Doe, our CEO": the title behind a name, with the name left out. */
 const AFTER_NAME = new RegExp(`^(?:\\p{Lu}[\\p{L}'’.-]+\\s+){1,4}?\\p{Lu}[\\p{L}'’.-]+\\s*(?:,|\\()\\s*(?:the\\s+|our\\s+)?(${TITLES})(?![\\p{L}\\p{N}])`, "u");
 const AFTER_NAME_I = new RegExp(`(?:,|\\()\\s*(?:the\\s+|our\\s+)?(${TITLES})(?![\\p{L}\\p{N}])`, "iu");
@@ -354,7 +456,7 @@ export function postingFacts(html: string, { company, title, url, now }: Posting
   let body = bodyOf(shown, title);
   // A page that hides the posting behind its own script still says it in its data.
   const job = jobs.find((j) => bare(String(j.title ?? "")) === bare(title)) ?? (jobs.length === 1 && !body.found && bare(String(jobs[0].title ?? "")).startsWith(bare(title)) ? jobs[0] : undefined);
-  if (!body.found && job && typeof job.description === "string") body = { lines: readPage(`<div>${job.description}</div>`).lines, found: true };
+  if (!body.found && job && typeof job.description === "string") body = { lines: ownWords(readPage(`<div>${job.description}</div>`)).lines.filter((l) => l.zone !== "hidden"), found: true };
   if (!body.found) return null;
   const lines = body.lines;
   const labels = labelled(lines);
@@ -374,9 +476,9 @@ export function postingFacts(html: string, { company, title, url, now }: Posting
     const p = cur && lo > 0 && hi > 0 && UNIT_OF[String(v.unitText ?? "").toLowerCase()] ? payOf(cur, String(lo), undefined, String(hi), undefined, String(v.unitText)) : null;
     if (p) data.push(p);
   }
-  const pay = onePay([...get("pay").flatMap(paysIn), ...data], paysIn(words));
+  const pay = onePay([...get("pay").flatMap((v) => paysIn(v, undefined, words)), ...data], paysIn(words, title));
   if (pay) out.rate = payText(pay);
-  const hours = hoursIn(get("hours"), text);
+  const hours = hoursIn(get("hours"), text, title);
   if (hours === "open") out.hoursOpen = true;
   else if (hours) out.hours = hours.hi > hours.lo ? `${hours.lo}–${hours.hi}` : String(hours.lo);
   const limits = [...new Set(get("where").map(where).filter((x): x is string => !!x))];
@@ -393,7 +495,7 @@ export function postingFacts(html: string, { company, title, url, now }: Posting
   if (other) return { ...out, notTheirs: other };
 
   // From here on the words are the company's own, about itself.
-  const said = [...new Set([...get("reports").map(titleFirst), ...[...text.matchAll(REPORTS)].map((m) => titleFirst(m[1]))].filter((x): x is string => !!x))];
+  const said = [...new Set([...get("reports").map(titleFirst), ...[...text.matchAll(REPORTS)].filter((m) => reportsHere(m[0], title)).map((m) => titleFirst(m[1]))].filter((x): x is string => !!x))];
   if (said.length) out.reportsTo = said[0];
   const dept = get("department")[0];
   if (dept && dept.length <= 40 && /^[\p{L}\s&/,-]+$/u.test(dept)) out.department = dept;

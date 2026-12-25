@@ -568,7 +568,7 @@ function addressesIn(lines: readonly Line[]): { place: Place; mail: boolean; mai
     if (lines[i].text.length > 260 || i <= used || (credit >= 0 && i - credit < 4)) continue;
     for (let n = 1; n <= 5 && i + n <= lines.length; n++) {
       const part = lines.slice(i, i + n);
-      if (part.some((l) => l.text.length > 260)) break;
+      if (part.some((l, k) => l.text.length > 260 || (k > 0 && MADE_BY.test(l.text)))) break;
       const text = part.map((l) => l.text).join(", ");
       if (text.length > 400) break;
       const a = addressIn(text);
@@ -761,6 +761,8 @@ export function placesOn(page: ReadPage, company: Names, site: string, kind: Fac
   if (kind === "contact") out.contact = inMain.map((a) => a.place);
   if (inMain.length > 1 && !allOne(inMain.map((a) => a.place))) out.several = true;
   if (out.data.length > 1 && !allOne(out.data)) out.several = true;
+  // On a homepage, "Headquarters: Lyon, France" alone is as often a customer's card: its own address has to say the same.
+  if (kind === "home") out.said = out.said.filter((s) => !s.bare || [...out.data, ...out.footer].some((p) => samePlace(p, s.place)));
   return out;
 }
 

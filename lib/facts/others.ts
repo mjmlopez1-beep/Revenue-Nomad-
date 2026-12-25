@@ -6,6 +6,7 @@
  */
 import { sectionOf } from "../leaders/outside";
 import type { Line, ReadPage } from "./html";
+import { toAProgram } from "./orders";
 import { namePattern } from "./place";
 
 const CUSTOMERS =
@@ -30,7 +31,7 @@ export function othersWords(page: ReadPage, firms = false): Set<Line> {
       if (customersPart(l.text) || (firms && FIRMS.test(l.text.trim()))) under = under ? Math.min(under, l.level) : l.level;
       else if (under && l.level <= under) under = 0;
     }
-    if (l.said || under) out.add(l);
+    if (l.said || under || toAProgram(l.text)) out.add(l);
   }
   return out;
 }
