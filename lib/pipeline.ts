@@ -2401,7 +2401,8 @@ export function forgetGoogle(log: PipelineLog, o: GoogleForget): { removed: numb
     }
     if (o.calendar) {
       // The day of a meeting only the calendar knew goes with it. One the member set themselves stays.
-      if (e.due && e.due === e.seen.next && e.meet?.day !== e.due && e.remind?.day !== e.due) e.due = nextDue(e.stage, Date.now());
+      const own = !!e.due && (e.meet?.day === e.due || e.remind?.day === e.due || e.log.some((l) => l.text === `Follow-up moved to ${shortDay(e.due!)}`));
+      if (e.due && e.due === e.seen.next && !own) e.due = nextDue(e.stage, Date.now());
       delete e.seen.met;
       delete e.seen.next;
     }
