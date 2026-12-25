@@ -119,6 +119,11 @@ function byTheMonth(f: FileText): (p: Price) => boolean {
 }
 const PICK = /\b(?:option|package|tier|plan|choice|alternative)\b/i;
 const Q_WORDS = ["first", "second", "third", "fourth"];
+/** "Jan 2027", alone in the first column. */
+const cellDay = (t: string): string | null => {
+  const d = datesIn(t);
+  return d.length === 1 && d[0].y !== undefined && !d[0].odd && t.trim().length < 24 ? dayOf(d[0])?.day ?? null : null;
+};
 /** "January to March 2027 | $6,000", "April to June 2027 | $7,500": each row has its own first day, one after the other. */
 function risingRows(f: FileText, prices: Price[], today: string): { main: Price; steps: Pay["steps"]; rows: { at: number; end: number }[] } | null {
   const days = daysIn(f, today);
@@ -132,7 +137,7 @@ function risingRows(f: FileText, prices: Price[], today: string): { main: Price;
     const q = head.match(/\bq([1-4])\s*,?\s*(?:of\s+)?(20\d\d)\b/i) ?? head.match(/\b(first|second|third|fourth) quarter,?\s*(?:of\s+)?(20\d\d)\b/i);
     const n = q ? (/\d/.test(q[1]) ? Number(q[1]) : Q_WORDS.indexOf(q[1].toLowerCase()) + 1) : 0;
     const starts = inRow(days.starts);
-    const from = q ? `${q[2]}-${String(n * 3 - 2).padStart(2, "0")}-01` : starts.length === 1 ? starts[0].day : null;
+    const from = q ? `${q[2]}-${String(n * 3 - 2).padStart(2, "0")}-01` : starts.length === 1 ? starts[0].day : cellDay(f.text.slice(b.cells[0].at, b.cells[0].end));
     if (!from) continue;
     list.push({ p, from, to: inRow(days.ends)[0]?.day ?? null, at: b.at, end: b.end });
   }
@@ -270,7 +275,7 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
     let rows: Pay["rows"];
     if (monthly.length > 1) {
       const rising = risingRows(f, by("month"), today);
-      const plan = rising ?? scheduleOf(monthly);
+      const plan = rising ?? scheduleOf(f, monthly);
       if (!plan) return ask("options", monthly, "retainer");
       rows = rising?.rows;
       main = plan.main;
@@ -351,7 +356,20 @@ function sameMoney(a: Price, b: Price): boolean {
   return Number.isInteger(n * 2) && n >= 4 && n <= (small.per === "hour" ? 2_500 : 31);
 }
 /** Prices that follow each other: "months 1 to 3 at $6,000, then $8,500". Null: they are options, or two prices for one thing. */
-function scheduleOf(list: Price[]): { main: Price; steps: Pay["steps"] } | null {
+function scheduleOf(f: FileText, prices: Price[]): { main: Price; steps: Pay["steps"] } | null {
+  // "$6,000 per month through March 31, 2027, and $6,900 per month from April 1, 2027": the second starts the day after the first ends.
+  const list = prices.map((p) => {
+    if (p.from || p.months || prices.length !== 2 || PICK.test(sentence(f, p.at))) return p;
+    const before = prices.find((x) => x !== p && x.at < p.at);
+    if (!before || sentenceAt(f, before.at).at !== sentenceAt(f, p.at).at) return p;
+    const rest = f.text.slice(p.end, sentenceAt(f, p.at).end);
+    const d = datesIn(rest)[0];
+    const last = datesIn(f.text.slice(before.end, p.at))[0];
+    if (!d || d.odd || d.y === undefined || !last || last.odd || last.y === undefined) return p;
+    if (!/^\W*(?:(?:a|per|each|every)\s+month|monthly|\/\s?mo(?:nth)?)?\W*(?:from|starting|beginning|as of|effective)\s+(?:on\s+)?$/i.test(rest.slice(0, d.at)) || !/\b(?:through|until|till|to)\s+$/i.test(f.text.slice(before.end, before.end + last.at))) return p;
+    const [a, b] = [dayOf(last)?.day, dayOf(d)?.day];
+    return a && b && a < b && apart(b, a) <= 1 ? { ...p, from: d } : p;
+  });
   const base = list.filter((p) => !p.from && (!p.months || p.months[0] === 1));
   const later = list.filter((p) => !base.includes(p));
   if (base.length !== 1 || !later.length) return null;
@@ -441,7 +459,7 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
   const family = !x.client && found.sure ? familyOf(f, found.sure.name).filter((n) => found.sure!.name.toLowerCase() !== n.toLowerCase()) : [];
   const signs = (n: string) => f.lines.some((l, i) => l.at >= f.text.length * 0.4 && f.lines[i + 1] && /^(?:by|signature|signed|name|\/s\/|its|authori[sz]ed)\b|^\/s\//i.test(f.text.slice(f.lines[i + 1].at, f.lines[i + 1].at + 24)) && nearName(saidName(f.text.slice(l.at, f.lines[i + 1].at).trim()), n) && saidName(f.text.slice(l.at, f.lines[i + 1].at).trim()).toLowerCase() === n.toLowerCase());
   const split = family.length > 0 && !signs(found.sure!.name);
-  const who = split ? { sure: null, maybe: [found.sure!, ...family.map((n) => ({ name: n, at: f.text.indexOf(n), end: f.text.indexOf(n) + n.length })).filter((n) => n.at >= 0), ...found.maybe] } : doubt?.names.length ? { sure: null, maybe: [...(found.sure ? [found.sure] : []), ...found.maybe] } : found;
+  const who = split ? { sure: null, maybe: [found.sure!, ...family.map((n) => ({ name: n, at: f.text.indexOf(n), end: f.text.indexOf(n) + n.length })).filter((n) => n.at >= 0), ...found.maybe] } : doubt?.names.length ? { sure: null, maybe: [...doubt.names.map((n) => ({ name: n, at: Math.max(0, f.text.replace(/\n/g, " ").indexOf(n)), end: Math.max(0, f.text.replace(/\n/g, " ").indexOf(n)) + n.length })), ...found.maybe] } : found;
   // A line about another company ("Pinecrest Labs. A six month retainer") says nothing about this one.
   const elsewhere = (at: number): boolean => ofOthers(f, at, x.own, x.client ?? who.sure?.name ?? null);
   const pay = changed(f, payIn(f, C, elsewhere, ["amount", "steps", "also"].some(unsure), today), today);
@@ -581,7 +599,7 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
   const inside = (d: FoundDay, rows: { at: number; end: number }[]) => rows.some((r) => d.at >= r.at && d.at < r.end);
   const stepped = new Set(pay.steps.map((s) => s.from));
   const all = daysIn(f, today);
-  const daysRead = { ...all, starts: all.starts.filter((d) => !inside(d, table.slice(1)) && !(AMENDS.test(head.slice(0, 400)) && stepped.has(d.day))), ends: all.ends.filter((d) => !inside(d, table.slice(0, -1))) };
+  const daysRead = { ...all, starts: all.starts.filter((d) => !inside(d, table.slice(1)) && !((d.priced || AMENDS.test(head.slice(0, 400))) && stepped.has(d.day))), ends: all.ends.filter((d) => !inside(d, table.slice(0, -1))) };
   const two = ["start", "until", "also"].some(unsure) ? null : apartRows(f, pay, daysRead, C);
   const only = (d: FoundDay): Settled<string> => ({ sure: { v: d.day, key: d.day, at: d.at, end: d.end, strong: true }, why: "none", offers: [] });
   // "$6,000 in January and $4,000 a month from February": something is paid before that day.
