@@ -251,11 +251,20 @@ check(
     W.wayTag(way("intro", "Lena Fischer", "via", "You're connected with Lena, who holds their RevOps seat now.")) === "You're connected with Lena" && W.wayTag(way("intro", "Lena Fischer", "via", "Lena Fischer works there now.")) === null && W.wayTag(way("write", "Omar Haddad", "decides", "Omar Haddad decides there.")) === null && W.wayTag(null) === null,
 );
 check("why now is the record's own line, without the name twice", W.whyShort("Copperleaf Logistics is hiring a Fractional CFO.", "Copperleaf Logistics") === "Hiring a Fractional CFO" && W.whyShort("Copperleaf Logistics raised $4M in October.", "Copperleaf Logistics") === "Raised $4M in October" && W.whyShort("New CEO at Copperleaf Logistics.", "Copperleaf Logistics") === "New CEO");
+/** Switched on ahead of the policy, as a suite may: with a database on this machine. */
+const HERE = { RN_VISITORS: "1", DATABASE_URL: "postgres://x:y@127.0.0.1:5432/x", RN_VISITORS_POLICY: "draft" };
+{
+  const { visitorsOn } = await import("../lib/visitors/env");
+  const { visitorsInForce } = await import("../lib/policy/visitors");
+  const at = (url: string) => visitorsOn({ ...HERE, DATABASE_URL: url });
+  check("the switch alone turns nothing on until the policy that names it is in force", visitorsOn({ ...HERE, RN_VISITORS_POLICY: undefined }) === visitorsInForce() && !visitorsInForce({ version: "1.9", starts: "2026-12-24" }, "2027-02-01") && !visitorsInForce({ version: "1.10", starts: "2027-01-05" }, "2027-01-04") && visitorsInForce({ version: "1.10", starts: "2027-01-05" }, "2027-01-05"));
+  check("a suite's way round it works with a database on the same machine and no other", at(HERE.DATABASE_URL) && at("postgresql://localhost/x") && at("postgres://x@[::1]:5432/x") && !["postgres://x:y@db.example.com:5432/x", "postgres://x:127.0.0.1@db.example.com/x", "postgres://x:y@127.0.0.1.example.com/x", "postgres://db.example.com/x?host=127.0.0.1", "postgres://x:y@127.0.0.1:5432/x?host=db.example.com", "x", ""].some(at) && !visitorsOn({ ...HERE, RN_VISITORS_POLICY: "1" }));
+}
 check("a place works, waits for its line, or is off", C.placeStatus(true, back(13), NOW) === "working" && C.placeStatus(true, null, NOW) === "waiting" && C.placeStatus(true, back(14), NOW) === "waiting" && C.placeStatus(false, T0, NOW) === "off");
 {
-  const on = { RN_VISITORS: "1", DATABASE_URL: "x" };
+  const on = HERE;
   const has = { found: true, imported: {} };
-  check("the tab is there for a member with a profile, or who can add one, and not for one Revenue Nomad has none for", lookingOpen(has, false, on) && lookingOpen(undefined, true, on) && lookingOpen({ at: T0, found: true }, true, on) && !lookingOpen({ at: T0, found: false }, true, on) && !lookingOpen(undefined, false, on) && lookingOpen({ at: T0, found: false }, true, { ...on, RN_VISITORS_SITES: "1" }) && !lookingOpen(has, true, { DATABASE_URL: "x" }));
+  check("the tab is there for a member with a profile, or who can add one, and not for one Revenue Nomad has none for", lookingOpen(has, false, on) && lookingOpen(undefined, true, on) && lookingOpen({ at: T0, found: true }, true, on) && !lookingOpen({ at: T0, found: false }, true, on) && !lookingOpen(undefined, false, on) && lookingOpen({ at: T0, found: false }, true, { ...on, RN_VISITORS_SITES: "1" }) && !lookingOpen(has, true, { ...on, RN_VISITORS: undefined }));
   check("an old answer that was let go is not a no: the tab stays", lookingOpen({ at: "", found: false }, true, on));
 }
 
@@ -432,11 +441,13 @@ const FILL = Array.from({ length: 12 }, (_, i) => `m_f${i + 1}`);
 const PROFILES: Record<string, string> = { m_ana: "ana-asks", m_ben: "ben-books", m_cat: "cat-counts", m_eve: "eve-evens", m_gus: "gus-gains", m_own: "olive-owner", ...Object.fromEntries(FILL.map((id) => [id, `filler-${id.slice(3)}`])) };
 const PEOPLE = [...FILL.map((id) => M(id, `Filler ${"ABCDEFGHIJKL"[Number(id.slice(3)) - 1]}`)), M("m_ana", "Ana Asks"), M("m_ben", "Ben Books"), M("m_cat", "Cat Counts"), M("m_eve", "Eve Evens"), M("m_gus", "Gus Gains"), M("m_dan", "Dan Deals", { title: "Fractional CMO" }), M("m_own", "Olive Owner", { email: "owner@merlin-people-made-up.co" }), M("m_adm", "Ada Admin", { email: "second@merlin-people-made-up.co", title: "Fractional COO" }), M("m_nia", "Nia New", { title: "Advisor" })];
 const co = (id: string, name: string, website: string, industry = "SaaS") => ({ id, fields: { name, website, industry } });
+/** Ten more on file that no member opened, in the order of their names. */
+const LOCKED = ["Alder", "Birch", "Cedar", "Dogwood", "Elm", "Fir", "Gum", "Hazel", "Ivy", "Juneberry"].map((x) => [`c_tree_${x.toLowerCase()}`, `${x.toLowerCase()}works.example`, `${x} Works`] as const);
 const seat = (id: string, companyId: string, more: object) => ({ id, companyId, verified: true, fields: { source: "Member", operator: "Ana Asks", role: "Fractional CFO", function: "Finance", type: "Fractional", start: "2025-06", ...more } });
 writeFileSync(path.join(dir, "seed.json"), JSON.stringify({
   builtAt: ago(90),
   members: PEOPLE,
-  companies: [co("c_fern", "Fernhill Data", "fernhill.example"), co("c_lark", "Larkspur Learning", "larkspur.example", "Education"), co("c_junip", "Juniper Grid", "junipergrid.example"), co("c_past", "Quarry Tools", "quarrytools.example"), co("c_inn", "Harbor House", "harborhouse.example", "Hotels & Resorts")],
+  companies: [co("c_fern", "Fernhill Data", "fernhill.example"), co("c_lark", "Larkspur Learning", "larkspur.example", "Education"), co("c_junip", "Juniper Grid", "junipergrid.example"), co("c_past", "Quarry Tools", "quarrytools.example"), co("c_inn", "Harbor House", "harborhouse.example", "Hotels & Resorts"), ...LOCKED.map(([id, site, name]) => co(id, name, site))],
   // Ana works at Juniper Grid now, and did at Quarry Tools.
   engagements: [seat("e_now", "c_junip", { status: "Active", end: "Ongoing" }), seat("e_was", "c_past", { status: "Ended", end: "2025-12" })],
   contacts: [],
@@ -450,7 +461,7 @@ writeFileSync(path.join(dir, "intel.json"), JSON.stringify({
   integrations: { members: { m_ana: { slack: { kind: "slack", url: "https://hooks.slack.com/services/T000/B000/madeup", addedAt: ago(5) } } }, stats: { sent: {}, failed: 0, connects: 1, removes: 0 } },
 }));
 for (const k of Object.keys(process.env)) if (/^(RN_(?!TEST_DATABASE_URL)|DATABASE_URL|RESEND_|FIRECRAWL|STRIPE)/.test(k)) delete process.env[k];
-Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "owner@merlin-people-made-up.co, second@merlin-people-made-up.co", RN_JOBS: "0", RN_PUBLIC_URL: "https://merlin.example.com", RN_LOGO_LOOKUP: "off", RN_LOG_IP_HEADERS: "1", RESEND_API_KEY: "made-up", RN_EMAIL_FROM: "Merlin <alerts@merlin.example>" });
+Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "owner@merlin-people-made-up.co, second@merlin-people-made-up.co", RN_JOBS: "0", RN_VISITORS_POLICY: "draft", RN_PUBLIC_URL: "https://merlin.example.com", RN_LOGO_LOOKUP: "off", RN_LOG_IP_HEADERS: "1", RESEND_API_KEY: "made-up", RN_EMAIL_FROM: "Merlin <alerts@merlin.example>" });
 
 const slack: { text: string; raw: string }[] = [];
 const mails: { to: unknown; subject: string; text: string; html: string }[] = [];
@@ -514,7 +525,7 @@ try {
   const readsLinks = async () => (await t.nobodyReads()).includes("rnlink");
   check("off: no page has the tab, and building one reads nobody's Revenue Nomad link", !(await tabOf("m_ana")) && !(await tabOf("m_own")) && !(await readsLinks()));
   Object.assign(process.env, { DATABASE_URL: url });
-  check("a database alone does not turn it on, nor does the build or the worker", !Env.visitorsOn() && !Env.visitorsOn({ RN_VISITORS: "1", DATABASE_URL: url, NEXT_PHASE: "phase-production-build" }) && !Env.visitorsOn({ RN_VISITORS: "1", DATABASE_URL: url, RN_ROLE: "worker" }) && (await Tick.visitorsTick()) === 0 && (await rows("SELECT to_regclass('visitor_days') AS t"))[0].t === null);
+  check("a database alone does not turn it on, nor does the build or the worker", !Env.visitorsOn() && Env.visitorsOn({ ...HERE, DATABASE_URL: url }) && !Env.visitorsOn({ ...HERE, NEXT_PHASE: "phase-production-build" }) && !Env.visitorsOn({ ...HERE, RN_ROLE: "worker" }) && (await Tick.visitorsTick()) === 0 && (await rows("SELECT to_regclass('visitor_days') AS t"))[0].t === null);
   process.env.RN_VISITORS = "1";
   check("on: the tab is there for a member with a profile and for an admin, by their own link alone", (await tabOf("m_ana")) && (await tabOf("m_adm")) && !(await tabOf("m_dan")) && (await readsLinks()) && /\blookingOpen\(s\.rnlink\?\.\[me\.id\], /.test(src("lib/table.ts")));
 
@@ -893,6 +904,22 @@ try {
   const got = crowd.flatMap((x, i) => (x.size ? [`m_x${i}`] : []));
   check("one company is told to 10 members at most as one that looked at others, and those keep it; the 12 it looked at took none of the ten", C.SHOWN_MAX === 10 && got.length === 10 && (await S.claimShown(got[0], [], ["popular.example"], NOW)).size === 1 && (await S.claimShown("m_z1", ["popular.example"], ["popular.example"], NOW)).size === 0);
   await db.query("DELETE FROM visitor_shown WHERE company = 'popular.example'");
+  // Ten companies on file that nobody opened looked at Ana today, and at three others yesterday.
+  const inOrder = LOCKED.map(([id]) => t.tableInternals.pubId(id));
+  await looked("aa-first.example", ["filler-4", "filler-5", "filler-6"]);
+  await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) SELECT d::date, c, $3, x, 'Finance', 'profile' FROM unnest($1::text[]) AS c, unnest($2::text[], $4::text[]) AS t(x, d)", [LOCKED.map((x) => x[1]), ["ana-asks", "filler-4", "filler-5", "filler-6"], key, [T0, ...Array(3).fill(C.dayOf(Y))]]);
+  await remake();
+  const inList = (await mine("m_ana")).j;
+  const lockedIn = (list: Any[]) => list.filter((r) => inOrder.includes(r.id)).map((r) => r.id);
+  const lastNamed = (list: Any[]) => list.findLastIndex((r) => !r.locked) < list.findIndex((r) => r.locked);
+  check(
+    "a locked company's place in either list says nothing of its name: they come after the named ones, in no order of their names or websites",
+    [inList.mine, inList.others].every((list) => lockedIn(list).length === 10 && lockedIn(list).join() !== inOrder.join() && lockedIn(list).join() !== inOrder.toReversed().join()) && lastNamed(inList.others) && lastNamed(inList.mine.filter((r: Any) => r.latest === T0 && r.dayCount === 1)) && inList.others[0].website === "aa-first.example",
+    [inOrder, lockedIn(inList.mine), lockedIn(inList.others)],
+  );
+  await db.query("DELETE FROM visitor_days WHERE company = 'aa-first.example' OR company = ANY($1)", [LOCKED.map((x) => x[1])]);
+  await db.query("DELETE FROM visitor_shown WHERE company = 'aa-first.example' OR company = ANY($1)", [LOCKED.map((x) => x[1])]);
+  await remake();
   // Popular looked at three of the fillers. Nine members nobody here knows and Filler I are told; Gus is the eleventh, and Cat the one it looks at next.
   await looked("popular.example", ["filler-4", "filler-5", "filler-6"]);
   await db.query("INSERT INTO visitor_shown (company, member, first, last) SELECT 'popular.example', 'm_y' || i, $1::date, $1::date FROM generate_series(1, 9) AS i", [T0]);
@@ -1120,6 +1147,16 @@ try {
   check("a name the owner said is wrong stays wrong, however old", (await left60("visitor_named")) === "kept.example,larkspur.example", await left60("visitor_named"));
   check("and the page, the line and the visits answer 404", (await mine("m_ben")).status === 404 && (await hit(H("ben-books"))) === 404);
   process.env.RN_VISITORS = "1";
+  // What memory holds of an address goes on the scheduler's tick, with no visitor to come and make it go.
+  const { limitsHeld } = await import("../lib/rateLimit");
+  await hit(H("ben-books"), { ip: A(1) });
+  for (let i = 0; i < 100 && !S.visitorsHeld().today; i++) await new Promise((r) => setTimeout(r, 20));
+  await S.flushVisitors();
+  const inMemory = () => [limitsHeld("visitors:") > 0, limitsHeld("visitors-site:") > 0, S.visitorsHeld().today > 0, S.visitorsHeld().answers > 0].join();
+  const memory = [inMemory()];
+  // The key was last made for a visit on day 31, above.
+  for (const ms of [61_000, DAY, 62 * DAY]) (await Tick.visitorsTick(Date.now() + ms), memory.push(inMemory()));
+  check("the two limits by address and by site let go a minute later, who came today a day later, and every answer and its key after 30 days", memory.join("; ") === "true,true,true,true; false,false,true,true; false,false,false,true; false,false,false,false", memory);
   process.env.DATABASE_URL = "postgres://nobody@127.0.0.1:1/none";
   said.length = 0;
   check("Postgres away: a visit is dropped, the page says try again, and nothing throws", [403, 204].includes(await hit(H("ben-books"))) && (await mine("m_ben")).status === 503 && (await mine("m_ben", undefined, "?count=1")).status === 503 && (await Tick.visitorsTick(NOW + 2 * DAY)) === 0 && !leak.test(said.join("\n")));

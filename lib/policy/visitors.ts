@@ -4,7 +4,7 @@
  * To release it, the owner's word first, then one place: POLICY in core.ts, its version to VISITORS_SINCE and its start date to that
  * day. The part, the services and the line under "Changes" then show on /privacy and /data by themselves (visitorsInPolicy).
  * Before that, settle there who the page says 1.9 still covers: today it knows only the current version and 1.7.
- * RN_VISITORS stays off until this is out and revenuenomad.com's own policy has its paragraph.
+ * Until it is out, RN_VISITORS=1 turns nothing on. It also stays unset until revenuenomad.com's own policy has its paragraph.
  *
  * Every sentence is what the code does: scripts/test-visitors.mts holds the numbers to it, and the words that promise.
  */
@@ -13,6 +13,8 @@ import { POOL_DAYS, POOL_PEOPLE, SHOWN_MAX, VISITORS_KEEP_DAYS } from "../visito
 
 export const VISITORS_SINCE = "1.10";
 export const visitorsInPolicy = (version: string = POLICY.version): boolean => atLeast(version, VISITORS_SINCE);
+/** It is released and its day has come: until then RN_VISITORS turns nothing on (lib/visitors/env.ts). */
+export const visitorsInForce = (p: { version: string; starts: string } = POLICY, today = new Date().toISOString().slice(0, 10)): boolean => visitorsInPolicy(p.version) && p.starts <= today;
 
 export const VISITORS_PART = {
   title: "Companies that look at fractionals",

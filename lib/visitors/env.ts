@@ -1,13 +1,25 @@
 /**
  * Companies looking at fractionals (lib/visitors): RN_VISITORS=1 with a DATABASE_URL, in the web process, never while `next build`
- * runs. Off by default: the routes answer 404, and nothing is recorded, looked up or worked out.
+ * runs, and only once the Privacy Policy that names it is in force (lib/policy/visitors.ts). Off by default: the routes answer 404, and
+ * nothing is recorded, looked up or worked out.
  */
+import { visitorsInForce } from "../policy/visitors";
 import { inWorker } from "../worker/role";
 
 type Env = Record<string, string | undefined>;
 /** A member adding their own website: a second switch, off for the first release (revenuenomad.com alone). */
 export const visitorSitesOn = (env: Env = process.env): boolean => visitorsOn(env) && env.RN_VISITORS_SITES === "1";
-export const visitorsOn = (env: Env = process.env): boolean => env.RN_VISITORS === "1" && !!env.DATABASE_URL && env.NEXT_PHASE !== "phase-production-build" && !inWorker(env);
+export const visitorsOn = (env: Env = process.env): boolean => env.RN_VISITORS === "1" && !!env.DATABASE_URL && env.NEXT_PHASE !== "phase-production-build" && !inWorker(env) && (visitorsInForce() || aheadOfPolicy(env));
+/** A suite's way round the policy: RN_VISITORS_POLICY=draft, with a database on this very machine. Nobody's real visits are ever in one. */
+const aheadOfPolicy = (env: Env): boolean => {
+  if (env.RN_VISITORS_POLICY !== "draft") return false;
+  try {
+    const u = new URL(env.DATABASE_URL!);
+    return /^postgres(ql)?:$/.test(u.protocol) && ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname) && !u.searchParams.has("host");
+  } catch {
+    return false;
+  }
+};
 /**
  * Whether Who's looking is there for a member: they have a place to look at, or can add one. `link`: their Revenue Nomad profile as Merlin
  * has it (State.rnlink). Someone Revenue Nomad has no profile for would open a page they can do nothing on, so there is no tab. An old
