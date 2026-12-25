@@ -289,7 +289,11 @@ export function Pipe2({ view }: { view: PipelineView }) {
     if (what === "call") return go({ k: "call", id });
     if (what === "terms") return setSheet({ k: "terms", id, ...(r.stage === "proposal" ? {} : { move: true as const }) });
     if (what === "wrote") return void act({ type: "pipeline.wrote", ids: [id] }, { key });
-    void act({ type: "pipeline.did", id, what, sig: r.sig ?? "", ...(what === "sign" && r.paper?.signedAt ? { event: r.paper.signedAt } : {}) }, { key });
+    // Both have signed then: it is a win, and the one thing left is when work starts.
+    if (what === "sign") return tap("signed", r);
+    // On an introducer's answer: which one, so a newer one is never taken for read.
+    const event = what === "step" && r.intro?.repliedAt && !r.intro.back ? { event: r.intro.repliedAt } : {};
+    void act({ type: "pipeline.did", id, what, sig: r.sig ?? "", ...event }, { key });
   };
   const host: Host = {
     c,

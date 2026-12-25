@@ -354,7 +354,7 @@ export function askAnswers(seed: Seed, s: State, memberId: string, intros: reado
       const other = c.a === memberId ? c.b : c.a;
       if (i.conversation ? c.id !== i.conversation : nameKey(idx.byId.get(other)?.name ?? "") !== nameKey(i.who)) continue;
       const said = c.messages.filter((m) => m.by === other && m.at > i.askedAt).pop();
-      if (said && (!best || said.at > best.at)) best = { at: said.at, conversation: c.id, waiting: !c.messages.some((m) => m.by === memberId && m.at > said.at) };
+      if (said && (!best || said.at > best.at)) best = { at: said.at, conversation: c.id, waiting: !c.messages.some((m) => m.by === memberId && m.at > said.at), ...(P.pipe2On() && (c.readAt[c.a === memberId ? "a" : "b"] ?? "") >= said.at ? { read: true as const } : {}) };
     }
     if (best) out.set(i.id, best);
   }
@@ -365,8 +365,8 @@ export function askAnswers(seed: Seed, s: State, memberId: string, intros: reado
 type Answered = { at: string; conversation?: string; back: boolean };
 /**
  * The answers to the member's open asks, by intro: read once here, so the deal, Intros, the company's page and the emails can
- * never tell a member two things. From their conversations, else as Merlin saw it come in. RN_PIPE2: a follow-up they marked
- * since counts as theirs ("Already did it" on the answer's own card).
+ * never tell a member two things. From their conversations, else as Merlin saw it come in. RN_PIPE2: done with, too, when they
+ * said "Already did it" on the answer's own card (PipelineEntry.did), or marked a follow-up after opening it.
  */
 function answersOf(seed: Seed, s: State, me: Member, log: P.PipelineLog): Map<string, Answered> {
   const out = new Map<string, Answered>();
@@ -380,8 +380,9 @@ function answersOf(seed: Seed, s: State, me: Member, log: P.PipelineLog): Map<st
     if (!at) continue;
     const e = byIntro.get(i.id);
     const conversation = i.conversationId ?? a?.conversation;
-    // Off, only the member's own message answers them: a follow-up they marked says nothing about whether they read the answer.
-    out.set(i.id, { at, ...(conversation ? { conversation } : {}), back: (!!a && !a.waiting) || (P.pipe2On() && !!e && e.follow > 0 && e.lastOut > at) });
+    // Off, only the member's own message answers them. On, a follow-up marked says nothing about an answer that was never opened.
+    const seen = (!a || !!a.read) && !!e && e.follow > 0 && e.lastOut > at;
+    out.set(i.id, { at, ...(conversation ? { conversation } : {}), back: (!!a && !a.waiting) || (P.pipe2On() && (seen || e?.did === at)) });
   }
   return out;
 }
