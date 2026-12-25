@@ -74,13 +74,13 @@ export async function oldCopiesTick(nowMs = Date.now()): Promise<{ undo: number;
     });
     const lines = await clean(Object.keys({ ...s.inbox, ...s.alertWatch?.members, ...s.workflows }).filter((id) => !s.network?.[id]?.google), forgetKnown);
     const accounts = await clean(Object.keys(s.closures ?? {}).filter((id) => s.closures![id].purgedAt), (d, id) => (T.purgeRest(d, id) ? 1 : 0));
+    const kept = keptDeals(s);
     const say = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
     console.log(
       `Old copies deleted: ${say(undo.gone, "copy", "copies")} of a deal past its ten minutes of Undo, at ${say(undo.members, "member")} (${google} with someone from a Google account disconnected since); ` +
-        `${say(lines.gone, "line")} about someone known from a source deleted since, at ${say(lines.members, "member")}; what was left of ${say(accounts.gone, "deleted account")}.`,
+        `${say(lines.gone, "line")} about someone known from a source deleted since, at ${say(lines.members, "member")}; what was left of ${say(accounts.gone, "deleted account")}. ` +
+        `What a member typed or did keeps ${say(kept.deals, "deal")} at ${say(kept.members, "member")} (${kept.on} with Gmail connected now) when their Google goes.`,
     );
-    const kept = keptDeals(s);
-    console.log(`Deals that stay when a member's Google goes, by what the member did on them alone: ${say(kept.deals, "deal")} at ${say(kept.members, "member")} (${kept.on} with Gmail connected now).`);
     return { undo: undo.gone, lines: lines.gone, accounts: accounts.gone };
   } catch (e) {
     // Tried again at the next look.

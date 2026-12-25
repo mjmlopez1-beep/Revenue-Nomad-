@@ -920,7 +920,7 @@ async function main() {
     const first = await look();
     check("the first look after a start takes both off, every member's, and leaves the deals as they are", first?.undo === 2 && !(await copy("mem_cy", "c_pine")) && !(await copy("mem_ana", "c_outr")) && JSON.stringify(await deals()) === was, first);
     check("  the line about Noa goes, the one about Lin stays, and the deleted account's referred lead goes", first?.lines === 1 && first.accounts === 1 && bell("mem_cy").length === 1 && /^Lin/.test(bell("mem_cy")[0]) && !stateFile().includes("Dale Birchmade"), [first, bell("mem_cy")]);
-    check("the log says how many, and nobody's name", said.length === 1 && said[0] === "Old copies deleted: 2 copies of a deal past its ten minutes of Undo, at 2 members (1 with someone from a Google account disconnected since); 1 line about someone known from a source deleted since, at 1 member; what was left of 1 deleted account.", said);
+    check("the log says how many, and nobody's name", said.length === 1 && said[0] === "Old copies deleted: 2 copies of a deal past its ten minutes of Undo, at 2 members (1 with someone from a Google account disconnected since); 1 line about someone known from a source deleted since, at 1 member; what was left of 1 deleted account. What a member typed or did keeps 0 deals at 0 members (0 with Gmail connected now) when their Google goes.", said);
     check("a copy still in its ten minutes stays, and Undo works", (await PA.performPipeline(ANA, { type: "pipeline.unsent", id: (await at(ANA, "c_tall"))!.id } as never)).message.startsWith("Undone."));
     await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_tall"), from: "record", mark: true } as never);
     const N = Date.now();

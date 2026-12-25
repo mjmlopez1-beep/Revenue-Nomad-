@@ -288,7 +288,7 @@ async function main() {
     console.log = log;
   }
   const kept = CASES.filter((c) => !c.goes && !inMail.includes(id(c).slice(2))).length;
-  check("the log counts the deals this keeps, and says no more than numbers", said.some((l) => l.includes(`: ${kept * members.length} deals at ${members.length} members`)) && !said.some((l) => /Fromgoogle|Alderbrook|mem_/.test(l)), said);
+  check("the log counts the deals this keeps, and says no more than numbers", said.some((l) => l.includes(`keeps ${kept * members.length} deals at ${members.length} members (${members.length} with Gmail connected now)`)) && !said.some((l) => /Fromgoogle|Alderbrook|mem_/.test(l)), said);
 
   /* ---------- Google goes, each member's own way ---------- */
   const gone = Date.now();
