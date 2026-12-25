@@ -10,11 +10,10 @@ import Anthropic from "@anthropic-ai/sdk";
 import { parseOwn } from "../ownKeys";
 import { aiModel, aiTestBase } from "../proposals/aiConfig";
 import { Reading } from "./check";
+export { SOW_LETTERS_MAX } from "./text";
 
 /** How long one file is waited for, both tries together. After that Merlin's own reading is used. */
 export const SOW_WAIT_MS = 60_000;
-/** The most letters of one file that are sent: about 60 full pages. Past it a file is refused, never cut. */
-export const SOW_LETTERS_MAX = 240_000;
 /** Room for its thinking and the answer. An answer is about 600 tokens. */
 export const OUT_TOKENS = 8000;
 

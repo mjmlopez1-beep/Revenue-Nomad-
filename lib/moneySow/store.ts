@@ -2,7 +2,6 @@
  * What Merlin keeps of a member's SOWs, in their own Money (State.money[memberId], private to them): that they agreed to have
  * them read, how many were read this month (reads.ts), and the drafts still to be checked. Never a file, and never its text.
  */
-import { createHash } from "crypto";
 import { bookIn } from "../moneyStore";
 import type { SowDraft } from "../moneyTypes";
 import { monthOf } from "../proposals/aiUsage";
@@ -30,12 +29,6 @@ export function giveBackIn(d: State, memberId: string, nowMs: number): void {
   if (b && n > 1) b.sowReads = { month: monthOf(nowMs), n: n - 1 };
   else if (b && n === 1) delete b.sowReads;
 }
-
-/**
- * Whose words they are: the same file sent twice is one draft. "a": Anthropic read it too, "r": Merlin's rules alone, "c": sent
- * by Claude or ChatGPT. Only the words count, never the file's name, and they can't be read back from it.
- */
-export const keyOf = (by: "a" | "r" | "c", words: string): string => by + createHash("sha256").update(words.replace(/[^\S\n]+/g, " ").trim()).digest("hex").slice(0, 24);
 
 /** Puts drafts in the member's Money, each in the place of an earlier one of the same words. The ones there was no room for come back. Inside a save. */
 export function addDraftsIn(d: State, memberId: string, drafts: readonly SowDraft[], nowMs: number): SowDraft[] {

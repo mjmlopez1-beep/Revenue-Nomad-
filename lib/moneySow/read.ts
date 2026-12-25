@@ -1,7 +1,7 @@
 /**
  * One SOW, from the file a member picked to a draft on their own Money (POST /api/money/sow):
  *
- *   1. Its words come out here, on Merlin's own server (lib/proposals/reader). A picture, a password, an old Word file: said so.
+ *   1. Its words come out on Merlin's own server (open.ts), in a process of their own that is stopped after 10 seconds. A picture, a password, an old Word file: said so.
  *   2. Merlin's rules read them. An invoice, or a file with no client and no pay, stops here: nothing is sent anywhere.
  *   3. Once the member said yes, and while readings are left, Anthropic reads the words too (reading.ts), and every value it
  *      gives has to stand in the file (check.ts). No yes, none left, no answer: the rules alone, and more of it is a question.
@@ -10,117 +10,26 @@
  */
 import { randomBytes } from "crypto";
 import { NEW_CHAT } from "@/app/onboard/connectApps";
-import { pdfjsNode } from "../documents/pdfjsNode";
+import { aside } from "../apart/files";
 import { localDay } from "../localDay";
 import { appsConnected } from "../mcp/oauth";
 import type { SowDraft, SowState } from "../moneyTypes";
 import { DRAFT } from "../moneyWords";
 import { aiConfigured } from "../proposals/aiConfig";
 import { chargeIn, type SowRun } from "../proposals/aiUsage";
-import { Locked, NoText, NotRead, READ_MAX_BYTES, readLines } from "../proposals/reader";
-import { LINES_MOST } from "../proposals/reader/doc";
-import { PDF_PAGES } from "../proposals/reader/pdfPages";
 import { loadSeed, loadState, memberByToken, tableInternals as T, zoneOf } from "../table";
-import { build, type Built } from "./build";
-import { check, refusedOf } from "./check";
 import { asksLeft, freshDrafts, SOW_DRAFTS_MAX } from "./draft";
-import { siteIn } from "./names";
+import { keyOf } from "./key";
+import { No, type Ruled, type SowFile } from "./open";
 import { ownNames } from "./own";
-import { readWithAnthropic, SOW_LETTERS_MAX, type SowReading } from "./reading";
+import { readWithAnthropic, type SowReading } from "./reading";
 import { SOW_READS_MAX, sowState } from "./reads";
-import { addDraftsIn, agreeIn, giveBackIn, keyOf, takeRead } from "./store";
-import { fileText, pieces, type FileText } from "./text";
-import { AGREE, APP_SAY, notUsed, REFUSED, USED_UP, type NotUsed, type Refusal } from "./words";
+import { addDraftsIn, agreeIn, giveBackIn, takeRead } from "./store";
+import type { FileText } from "./text";
+import { AGREE, APP_SAY, notUsed, USED_UP, type NotUsed, type Refusal } from "./words";
 
-/** The longest SOW read, in pages. Past it a file is refused, never cut: the terms could be on the page left out. */
-export const SOW_PAGES_MAX = 60;
-
-export interface SowFile {
-  name: string;
-  buf: Buffer;
-}
 export type SowAnswer = { ok: true; id: string; name: string | null; note?: string } | ({ ok: false; agree?: typeof AGREE } & NotUsed);
-
-/** A file that can't be used, and the sentence the member reads. */
-class No extends Error {
-  constructor(
-    public code: Refusal,
-    public say: string = REFUSED[code],
-  ) {
-    super(code);
-  }
-}
 const refused = (n: No, file?: string): SowAnswer => ({ ok: false, ...notUsed(n.code, file && fileName(file), n.say) });
-
-/* ---------- its words ---------- */
-
-const wide = (s: string) => Buffer.from(s, "utf16le");
-const PICTURE = /^(?:\x89PNG|\xff\xd8\xff|GIF8|RIFF|II\*\0|MM\0\*|.{4}ftyphei)/s;
-/** What stops a file before it is opened: nothing in it, too big, a password on a Word file, a Word file from before 2007. */
-function turnedAway({ buf }: SowFile): Refusal | null {
-  if (!buf.length) return "empty";
-  if (buf.length > READ_MAX_BYTES) return "big";
-  const head = buf.subarray(0, 512).toString("latin1");
-  if (PICTURE.test(head)) return "picture";
-  // A Word file with a password, and one from before 2007, open with the same four bytes.
-  if (buf.length > 8 && buf.readUInt32BE(0) === 0xd0cf11e0) return buf.includes(wide("EncryptedPackage")) ? "locked" : buf.includes(wide("WordDocument")) ? "old" : null;
-  if (/^\s*\{\\rtf/.test(head)) return "old";
-  return /^\s*<(?:!doctype|html|\?xml)\b/i.test(head) ? "type" : null;
-}
-/** Files opened at the same moment on the whole server. Opening one is heavy work, so the others wait their turn. */
-const AT_ONCE = 2;
-let opened = 0;
-const waiting: (() => void)[] = [];
-async function inTurn<T>(open: () => Promise<T>): Promise<T> {
-  if (opened >= AT_ONCE) await new Promise<void>((go) => waiting.push(go));
-  else opened++;
-  try {
-    return await open();
-  } finally {
-    const next = waiting.shift();
-    if (next) next();
-    else opened--;
-  }
-}
-/** The pages of a long PDF, counted without reading them. */
-async function pagesOf(buf: Buffer): Promise<number> {
-  const task = (await pdfjsNode()).getDocument({ data: new Uint8Array(buf), verbosity: 0 });
-  try {
-    return (await task.promise).numPages;
-  } catch {
-    return PDF_PAGES;
-  } finally {
-    await task.destroy().catch(() => {});
-  }
-}
-/** A file of plain text, with its longest lines cut: the reader takes it line by line. Any other file as it is. */
-function cutLines(buf: Buffer): Buffer {
-  const wide = buf[0] === 0xff && buf[1] === 0xfe;
-  if (buf.subarray(0, 1024).includes("%PDF-") || (buf.length > 4 && buf.readUInt32LE(0) === 0x04034b50) || (!wide && buf.subarray(0, 4096).includes(0))) return buf;
-  const text = buf.toString(wide ? "utf16le" : "utf8");
-  if (text.length > SOW_LETTERS_MAX * 2) throw new No("long");
-  return Buffer.from(text.split(/\r\n?|\n/).flatMap(pieces).join("\n"));
-}
-async function wordsOf(file: SowFile): Promise<FileText> {
-  const no = turnedAway(file);
-  if (no) throw new No(no);
-  let doc;
-  try {
-    doc = await readLines(file.name, cutLines(file.buf));
-  } catch (e) {
-    if (e instanceof Locked) throw new No("locked");
-    if (e instanceof NoText) throw new No("picture");
-    // Its own sentence says what the file is ("an Apple file") or what went wrong, and what to do.
-    if (e instanceof NotRead) throw /^Upload\b/.test(e.message) ? new No("type") : new No("broken", e.message);
-    throw e;
-  }
-  if (doc.pages > SOW_PAGES_MAX || doc.lines.length >= LINES_MOST || (doc.pages >= PDF_PAGES && file.buf.subarray(0, 1024).includes("%PDF-") && (await pagesOf(file.buf)) > SOW_PAGES_MAX)) throw new No("long");
-  const f = fileText(doc);
-  if (f.text.length > SOW_LETTERS_MAX) throw new No("long");
-  // A scan with a stamp on each page ("Envelope ID 1234") has a few words, and none of them are the SOW.
-  if (f.text.length < Math.min(doc.pages, 10) * 120 && !/\d{3}/.test(f.text.replace(/\b[\dA-F-]{12,}\b/gi, ""))) throw new No("picture");
-  return f;
-}
 
 /* ---------- the whole of it ---------- */
 
@@ -133,13 +42,14 @@ export async function readSow(token: string | null, file: SowFile, o: { agree?: 
   const me = memberByToken(seed, token, s);
   if (!me) return refused(new No("signin"));
   let f: FileText;
-  let rules: Built;
-  const today = localDay(nowMs, zoneOf(s, me.id));
-  const own = ownNames(s, me);
+  let rules: Ruled;
+  const by = { today: localDay(nowMs, zoneOf(s, me.id)), own: ownNames(s, me) };
+  // Its words and the rules that read them, in a process of their own (lib/apart): a file made to never end is stopped there.
+  const no = { late: () => new No("slow"), full: () => new No("wait"), who: me.id };
   try {
-    f = await inTurn(() => wordsOf(file));
-    rules = build({ f, own, today, fileName: file.name });
-    if (!rules.ok) throw new No(rules.code);
+    const got = await aside("firstRead", [file, by], no);
+    if (got.no) return refused(new No(got.no.code, got.no.say), file.name);
+    ({ f, ...rules } = got);
   } catch (e) {
     if (e instanceof No) return refused(e, file.name);
     throw e;
@@ -166,15 +76,14 @@ export async function readSow(token: string | null, file: SowFile, o: { agree?: 
     if (await takeRead(me.id, nowMs)) {
       got = await readWithAnthropic(f.text);
       back = !got;
-      const claims = got && check(f, got.reading, today);
-      const two = claims && build({ f, own, today, claims, fileName: file.name });
-      if (two?.ok) built = two;
+      // Stopped there: the rules' own answer stands, and more of it is a question.
+      const two = got && (await aside("secondRead", [f, file.name, by, got.reading], no).catch(() => null));
+      if (two?.draft) built = { draft: two.draft, site: two.site };
       // What this reading took, in numbers, for Health's cost line (admin): nothing of the file, the client or the member.
-      if (got && claims && built.ok) run = { letters: f.text.length, secs: got.secs, stated: built.draft.rows.length, asked: asksLeft({ ...built.draft, at: new Date(nowMs).toISOString() }), refused: refusedOf(got.reading, claims) };
+      if (got && two) run = { letters: f.text.length, secs: got.secs, stated: built.draft.rows.length, asked: asksLeft({ ...built.draft, at: new Date(nowMs).toISOString() }), refused: two.refused };
     } else if (sowState(await loadState(), me.id, nowMs).left === 0) note = USED_UP(SOW_READS_MAX, sowState(s, me.id, nowMs).resets);
   }
-  const { draft: d } = built as Extract<Built, { ok: true }>;
-  const site = d.name ? siteIn(f.text, d.name) : undefined;
+  const { draft: d, site } = built;
   const draft: SowDraft = { id: `sd_${randomBytes(6).toString("hex")}`, at: new Date(nowMs).toISOString(), from: "sow", file: fileName(file.name), key: keyOf(got ? "a" : "r", f.text), ...(site ? { site } : {}), ...d };
   const kept = await T.mutate((x, sd) => {
     if (got) chargeIn(x, me.id, nowMs, { inTok: got.inTok, outTok: got.outTok, sow: run });

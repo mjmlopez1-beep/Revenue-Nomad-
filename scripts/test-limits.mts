@@ -266,10 +266,10 @@ const REGISTERED: [string, string, string][] = [
   // Clients from their SOW (RN_MONEY_SOW): each one is walked in scripts/test-money-sow.mts, with the words the member reads.
   ["SOW_READS_MAX", "lib/moneySow/reads.ts", "SOWs Anthropic reads for one member a month. Past it Merlin's own rules read the file, and say so."],
   ["SOW_SITE_READS_MAX", "lib/moneySow/reads.ts", "The same for everyone together: a cap on the cost."],
-  ["SOW_PAGES_MAX", "lib/moneySow/read.ts", "Pages of one file (\"This file is over 60 pages. Upload the SOW on its own.\")."],
-  ["SOW_LETTERS_MAX", "lib/moneySow/reading.ts", "Letters of one file, about 60 full pages: the same words."],
+  ["SOW_PAGES_MAX", "lib/moneySow/text.ts", "Pages of one file (\"This file is over 60 pages. Upload the SOW on its own.\")."],
+  ["SOW_LETTERS_MAX", "lib/moneySow/text.ts", "Letters of one file, about 60 full pages: the same words."],
   ["SOW_DRAFTS_MAX", "lib/moneySow/draft.ts", "Clients waiting to be checked (\"You have 60 clients waiting to be checked. Check a few, then add more.\")."],
-  ["APP_CLIENTS_MAX", "lib/moneySow/app.ts", "Clients in one add_my_clients call from the member's Claude or ChatGPT."],
+  ["APP_CLIENTS_MAX", "lib/moneySow/sent.ts", "Clients in one add_my_clients call from the member's Claude or ChatGPT."],
   ["DRAFT_VALUES_MAX", "lib/setupDraft.ts", "Values a set-up draft field takes."],
   // Won proposals gone over for a template (RN_P3_SECOND): each one is walked in scripts/test-p3-second.mts. Past any of them Merlin's own rules do it alone, and nobody is turned away.
   ["PROPOSAL_READS_MAX", "lib/proposals/p3/secondReads.ts", "Won proposals Anthropic goes over for one member a month."],

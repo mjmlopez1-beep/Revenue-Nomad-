@@ -49,6 +49,10 @@ export interface FileText {
   other?: FileText;
 }
 
+/** The longest SOW read, in pages. Past it a file is refused, never cut: the terms could be on the page left out. */
+export const SOW_PAGES_MAX = 60;
+/** And in letters: about 60 full pages. No more than this is ever sent. */
+export const SOW_LETTERS_MAX = 240_000;
 /** The longest quote a member is shown or a draft keeps. */
 export const QUOTE_LETTERS = 160;
 
@@ -231,9 +235,14 @@ function textOf(doc: Doc & { edges?: DocLine[]; pagesKnown?: boolean }, fresh: b
   const open = [...apart(brackets, [...boxes, ...changed]), ...boxes, ...changed].sort((x, y) => x.at - y.at);
   return { raw, text, blocks, lines, open, ...underHeads(doc, blocks, text), parts: partsOf(doc, text), pages: doc.pages, pagesKnown: doc.pagesKnown ?? false, title: doc.title };
 }
+/**
+ * A run of brackets and spaces, cut to 40. The rules read a bracket as a space, and look at a run of them from every one of its
+ * places: 10,000 in a line were minutes.
+ */
+export const shortRuns = (s: string): string => s.replace(/[\s[\]]{40,}/g, (m) => m.slice(0, 40));
 /** Sentences sent on their own, by the member's Claude or ChatGPT, each a paragraph: there is no file and no page to point at. */
 export const quotesText = (quotes: readonly string[]): FileText =>
-  fileText({ lines: [...new Set(quotes.map((q) => q.replace(/\s+/g, " ").trim()).filter(Boolean))].map((text) => ({ text, page: 1, size: 11, bold: false, italic: false, first: true })), pages: 1, pagesKnown: false, edges: [], look: { fills: [], faces: [] }, title: "" });
+  fileText({ lines: [...new Set(quotes.map((q) => shortRuns(q.replace(/\s+/g, " ").trim())).filter(Boolean))].map((text) => ({ text, page: 1, size: 11, bold: false, italic: false, first: true })), pages: 1, pagesKnown: false, edges: [], look: { fills: [], faces: [] }, title: "" });
 /** Not settled in the file: inside square brackets, or with brackets in it. */
 export const isOpen = (f: FileText, at: number, end: number): boolean => {
   // They never overlap, so the last one to start before the end is the only one that can reach it.
