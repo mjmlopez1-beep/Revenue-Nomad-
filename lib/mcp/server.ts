@@ -17,7 +17,8 @@ import { memberRead, noteTrip } from "../usageGuard";
 import { forgetReads } from "../readShare";
 import { besideAll } from "../radar/steps";
 import { connFast } from "./fast";
-import { agentAccessOpen, billingVisit, touch } from "../table";
+import { opensReady } from "../paths/opens";
+import { agentAccessOpen, billingVisit, loadSeed, loadState, touch } from "../table";
 import { upgradeUrl } from "../plan";
 import { AGENT_PLAN, closeTierName } from "../billing/rules";
 import { BUSINESS_MODELS, OWNERSHIP_TYPES, WHY_NOW, END_REASONS, ENGAGEMENT_TYPES, FUNCTIONS, HIRE_REASONS, PRICING_MODELS, RELATIONSHIPS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, SOURCED_VIA, STATUSES, OPEN_LINE, TRIAL_OPENS_DAILY } from "../tableFields";
@@ -123,6 +124,8 @@ async function run(ctx: T.Ctx, work: () => Promise<T.ToolOut>, opts: { anyPlan?:
   // A visit, as in the app (written at most once per 6 hours).
   void touch(ctx.member.token).catch(() => {});
   void billingVisit(ctx.member.token, ctx.origin).catch(() => {});
+  // The companies the member's own file opens, in steps: whichever tool reads their table first asks for them at once.
+  if (connFast()) await Promise.all([loadSeed(), loadState()]).then(([seed, s]) => opensReady(seed, s, ctx.member)).catch(() => undefined);
   try {
     return text(await work());
   } catch (e) {

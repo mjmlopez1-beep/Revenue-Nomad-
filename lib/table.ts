@@ -8343,13 +8343,16 @@ function sharedPart(seed: Seed, s: State, whole = false, st: PartStore = NOBODY_
     // The part in use before, whose records are kept where they read the same: what was made from each (its bytes, its
     // compressed block, its copy with a name for the trial) stays good, where a rebuild every few minutes made it all again.
     const last = await st.last?.catch(() => null);
-    let k = 0;
+    const pause = pauseFor(s);
     for (const id of g.companies.keys()) {
       const rec = byPub.get(pubId(id));
       if (!rec) continue;
       const was = last?.get(id);
       recs.set(id, was && sameBytes(was, rec) ? was : rec);
-      if ((++k & 63) === 0) await pauseFor(s)?.();
+      // The clock is read at every record: their bytes lie outside the heap, and past its limit each new one has the collector
+      // work for some milliseconds first, so 64 of them in a row held the thread for over 100 ms.
+      const w = was && pause?.();
+      if (w) await w;
     }
     return { seed, s, at: nowMs, day, recs, stats: v.stats };
   });

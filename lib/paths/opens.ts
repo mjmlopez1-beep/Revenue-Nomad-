@@ -140,20 +140,30 @@ function filesKept(seed: Seed, s: State, m: Member, nowMs: number): { open: Set<
   fileKept.set(m.id, kept);
   return kept;
 }
+const readying = new Map<string, Promise<void>>();
 /**
  * The member's file answer worked out in steps and kept, before a read that asks for it at once: a file of 30,000 people held
- * the thread for half a second, the first time in every ten minutes. Nothing to do while the last one still stands.
+ * the thread for half a second, the first time in every ten minutes. Everyone who asks meanwhile waits for the same one.
+ * Nothing to do while the last one stands; it is made again a little early (a tenth of its time, a minute at most), so it
+ * does not run out between this and the read.
  */
 export async function opensReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<void> {
   const p = pathsOf(s, m.id);
   if (!pathsOn() || !isCommittedState(s) || (!p?.linkedin?.rows.length && !p?.csv?.rows.length)) return;
   const key = fileStamp(seed, s, m);
-  const stands = () => ((hit) => !!hit && hit.key === key && nowMs - hit.at < ttl() && nowMs >= hit.at)(fileKept.get(m.id));
-  if (stands()) return;
-  // The table's own records first: the steps read them at once.
-  await T.prepare(seed, s);
-  const f = await runSliced(filesSteps(seed, s, m, nowMs), "opens");
-  if (!stands()) fileKept.set(m.id, { key, at: nowMs, ...f });
+  const hit = fileKept.get(m.id);
+  if (hit && hit.key === key && nowMs - hit.at < ttl() - Math.min(60_000, ttl() / 10) && nowMs >= hit.at) return;
+  const k = `${m.id}|${key}`;
+  let on = readying.get(k);
+  if (!on) {
+    on = (async () => {
+      // The table's own records first: the steps read them at once.
+      await T.prepare(seed, s);
+      fileKept.set(m.id, { key, at: nowMs, ...(await runSliced(filesSteps(seed, s, m, nowMs), "opens")) });
+    })().finally(() => readying.delete(k));
+    readying.set(k, on);
+  }
+  await on;
 }
 /** For the checks: forget every kept file answer. */
 export const forgetWarmOpens = () => fileKept.clear();

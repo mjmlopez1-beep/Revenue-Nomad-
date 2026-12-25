@@ -45,7 +45,6 @@ import { crystalCompanyIds, warmCrystal } from "./radar";
 import { connFast } from "./mcp/fast";
 import { contactsOf, contactsSteps } from "./paths";
 import { personOfContact } from "./paths/find";
-import { opensReady } from "./paths/opens";
 import { worldOf } from "./paths/world";
 import { linksOf, pairOk } from "./paths/links";
 import { picFor } from "./pictureCore";
@@ -623,8 +622,6 @@ export async function peersView(token: string | null, nowMs = Date.now()): Promi
   // A fractional they invited joined, or they joined from an invite: the team-up or referral waits first.
   if (await settleJoinsFor(seed, s, me.id)) [seed, s] = await Promise.all([loadSeed(), loadState()]);
   await warmCrystal(seed, s, me, nowMs).catch(() => undefined);
-  // The companies the member's own file opens, in steps: the directory's records ask for them at once.
-  await opensReady(seed, s, me, nowMs);
   return viewOf(seed, s, me, nowMs);
 }
 
@@ -738,7 +735,6 @@ export async function peerPicks(token: string | null, companyPub: string, rolePu
   // What the picks read of the whole table, in steps first: the member's Crystal Ball and the directory's records.
   if (connFast()) {
     await warmCrystal(seed, s, me, nowMs).catch(() => undefined);
-    await opensReady(seed, s, me, nowMs);
     await runSliced(recsSteps(seed, s, me, nowMs), "peers.picks");
   }
   return picksOf(seed, s, me, companyPub, rolePub, forTeam, nowMs);

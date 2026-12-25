@@ -912,7 +912,7 @@ export const asksAt = async (seed: Seed, s: State, m: Member, companyId: string)
   if (!per) asksKept.set(s, (per = new WeakMap()));
   let asks = per.get(f);
   if (!asks) {
-    per.set(f, (asks = opensReady(seed, s, m, nowMs).then(() => runSliced(asksSteps(seed, s, m, contacts(), nowMs), "asks"))));
+    per.set(f, (asks = runSliced(asksSteps(seed, s, m, contacts(), nowMs), "asks")));
     asks.catch(() => per!.delete(f));
   }
   return at(await asks);
