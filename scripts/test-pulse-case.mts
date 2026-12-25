@@ -255,12 +255,13 @@ async function inProcess() {
     ["a piece that never closes", '<script>self.__next_f.push([1,"' + "a".repeat(200_000)],
     ["names that reach into an object's own parts", `<script>self.__next_f.push([1,${JSON.stringify('1:{"__proto__":{"engagements":[]},"constructor":1}\n2:{"engagements":"$1:constructor:prototype","reviews":[]}\n')}])</script>`],
   ] as const) {
-    const t = Date.now();
+    // Its own processor time, not the clock: the suite beside this one can't slow it.
+    const t = process.cpuUsage();
     let r: unknown = "threw";
     try {
       r = P.readRnPage(html);
     } catch {}
-    check(`${name}: nothing found, and quickly`, Array.isArray(r) && r.length === 0 && Date.now() - t < 1500, r);
+    check(`${name}: nothing found, and quickly`, Array.isArray(r) && r.length === 0 && process.cpuUsage(t).user < 1_500_000, r);
   }
 
   say("\n2. The rules");
@@ -528,7 +529,7 @@ async function served() {
   const shots = process.env.SHOTS_DIR;
   if (shots) mkdirSync(shots, { recursive: true });
   try {
-    if (!pw) return;
+    if (!pw) throw new Error("no browser");
     const browser = await pw.chromium.launch();
     try {
       for (const width of [390, 1280]) {
