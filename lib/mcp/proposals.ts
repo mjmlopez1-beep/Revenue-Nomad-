@@ -33,6 +33,7 @@ import { adviceFromView } from "../proposals/rates";
 import { KEY_FIELDS, proposalKit } from "../proposals/kit";
 import { templatesOf } from "../proposals/mine";
 import { loadState } from "../table";
+import { p3For } from "../proposals/p3/flag";
 import { problemsInWords, sendProblems } from "../proposals/sendCheck";
 import { CLOSE_BUILD, ProposalProblem, STALE, callAlready, createProposal, docFields, getProposal, linkDaysOf, listProposals, openCallDraft, sendProposal, updateProposal } from "../proposals/store";
 import { PricingProblem, cleanPricing, priced } from "../proposals/pricing";
@@ -205,6 +206,21 @@ async function proposalOut(ctx: Ctx, p: ProposalRec): Promise<ToolOut> {
   };
 }
 
+/** A proposal in the rebuilt Proposals is a page the member builds and shares on Merlin: here, only what it is and where it opens. */
+const pageOut = (ctx: Ctx, p: ProposalRec): ToolOut => ({
+  proposal_id: p.id,
+  title: p.title,
+  company: p.company.name || "Not named yet",
+  status: p.p3?.say ?? p.status,
+  edit_on_merlin: linkOf(ctx, p.id),
+  next: "Open it in Merlin to finish it.",
+});
+const linkOf = (ctx: Ctx, id: string) => `${ctx.origin.replace(/\/$/, "")}/?p=proposals&pr=${encodeURIComponent(id)}`;
+/** No tool here writes or sends one: its words, fees and link are the page's. */
+function notAPage(ctx: Ctx, p: ProposalRec): void {
+  if (p.p3) throw new ToolProblem(`This proposal is a page on Merlin, so it is changed and shared there. Nothing was changed or sent. Open it in Merlin to finish it: ${linkOf(ctx, p.id)}`);
+}
+
 export async function getProposalTool(ctx: Ctx, a: { proposal_id?: string }): Promise<ToolOut> {
   if (!a.proposal_id) {
     const v = await wrap(() => listProposals(ctx.member.token, ctx.origin));
@@ -214,7 +230,8 @@ export async function getProposalTool(ctx: Ctx, a: { proposal_id?: string }): Pr
       ...(v.proposals.length ? {} : { note: "No proposals yet. Start one with create_or_update_proposal." }),
     };
   }
-  return proposalOut(ctx, await wrap(() => getProposal(ctx.member.token, a.proposal_id!, ctx.origin)));
+  const p = await wrap(() => getProposal(ctx.member.token, a.proposal_id!, ctx.origin));
+  return p.p3 ? pageOut(ctx, p) : proposalOut(ctx, p);
 }
 
 /** The options and add-ons as Claude reads them back: each with its id, name and price in words. */
@@ -294,6 +311,7 @@ export async function createOrUpdateProposal(ctx: Ctx, a: UpsertArgs): Promise<T
     if (a.pricing !== undefined || a.link_days !== undefined) p = await wrap(() => updateProposal(token, p.id, extras(p), ctx.origin));
   } else {
     const cur = await wrap(() => getProposal(token, a.proposal_id!, ctx.origin));
+    notAPage(ctx, cur);
     p = await wrap(() =>
       updateProposal(
         token,
@@ -339,6 +357,7 @@ export async function sendForSignature(
 ): Promise<ToolOut> {
   const token = ctx.member.token;
   const p = await wrap(() => getProposal(token, String(a.proposal_id ?? ""), ctx.origin));
+  notAPage(ctx, p);
   const signer = a.signer_email || a.signer_name ? { name: a.signer_name ?? p.signer?.name ?? "", email: a.signer_email ?? p.signer?.email ?? "", ...(a.signer_title ? { title: a.signer_title } : p.signer?.title ? { title: p.signer.title } : {}) } : p.signer;
   const v = await wrap(() => listProposals(token, ctx.origin));
   const days = a.link_days === undefined ? p.linkDays : await wrap(async () => linkDaysOf(a.link_days));
@@ -416,41 +435,83 @@ export interface FromCallArgs {
   signer?: { name: string; email?: string; title?: string };
 }
 
-/** This call's draft, as it stands: nothing was read, made or changed. */
-async function thereAlready(ctx: Ctx, p: ProposalRec): Promise<ToolOut> {
+const sameWords = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, " ") === b.trim().toLowerCase().replace(/\s+/g, " ");
+/** What was asked for that this proposal doesn't have, each with how to get it. Never applied in silence, never dropped in silence. */
+async function notApplied(ctx: Ctx, p: ProposalRec, a: FromCallArgs): Promise<ToolOut> {
+  const out: string[] = [];
+  if (a.template?.trim()) {
+    const t = await templateIdOf(ctx, a.template).catch(() => undefined);
+    if (p.p3) out.push(`The template "${a.template}": this proposal is a page on Merlin, and the member adds their saved sections to it there.`);
+    else if (t !== p.templateId) out.push(`The template "${a.template}": this draft keeps the one it has. Rewrite its sections with create_or_update_proposal and its proposal_id, or start a separate proposal with create_or_update_proposal and template_id.`);
+  }
+  const co = a.company_id ? a.company_id !== p.company.id : !!a.company_name?.trim() && !sameWords(a.company_name, p.company.name);
+  if (co) out.push(`The company${a.company_name ? ` "${a.company_name}"` : ""}: this proposal is for ${p.company.name || "a company not named yet"}. ${p.p3 ? "Start one for the other company on Merlin." : "Change it with create_or_update_proposal, its proposal_id and company_id or company_name."}`);
+  if (a.signer?.email && p.signer?.email.toLowerCase() !== a.signer.email.trim().toLowerCase()) out.push(`Who signs (${a.signer.email}): ${p.p3 ? "set it on the page, on Merlin." : "set it with create_or_update_proposal, its proposal_id and signer."}`);
+  return out.length ? { not_applied: out } : {};
+}
+
+/** This call's draft, as it stands: nothing was read or written into it. */
+async function thereAlready(ctx: Ctx, p: ProposalRec, a: FromCallArgs): Promise<ToolOut> {
+  const left = await notApplied(ctx, p, a);
+  const tell = left.not_applied ? " Tell the member what was not applied." : "";
+  // Withdrawn before: opening it made it a draft again, under a new version.
+  const back = p.status === "draft" && p.history.some((x) => x.status === "void");
+  const is = back ? "This call's draft was withdrawn before. It is a draft again, with the same words, and its old link stays closed." : "This call already had a draft, so this is that one, unchanged.";
+  if (p.p3) return { saved: true, already_there: true, ...pageOut(ctx, p), ...left, transcript_kept: false, next: `${is}${tell} Open it in Merlin to finish it.` };
   const out = await proposalOut(ctx, p);
   return {
     saved: true,
     already_there: true,
     ...out,
+    ...left,
     blanks_to_settle: (out.blanks as string[]).map((k) => ({ key: k, label: fieldLabel(k) })),
     transcript_kept: false,
-    next: "This call already had a draft, so this is that one, unchanged. Show it to the member and carry on from it.",
+    next: `${is}${tell} Show it to the member and carry on from it.`,
   };
+}
+
+/** The same from the rebuilt Proposals, on for this member: the outline every other door makes, one a call. */
+async function pageFromCall(ctx: Ctx, a: FromCallArgs, note: string, transcript: string, people: { name: string; email?: string }[]): Promise<ToolOut> {
+  const { callDoor3 } = await import("../proposals/p3/door");
+  const them = a.signer?.name ? [{ name: a.signer.name, ...(a.signer.email ? { email: a.signer.email } : {}) }] : people;
+  const made = await wrap(() =>
+    callDoor3(ctx.member, { recorder: "granola", id: note, people: them, text: transcript, companyId: a.company_id ?? null, companyName: a.company_name ?? "", domain: siteFromCall(transcript, ctx.member, them.length === 1 ? them[0].email : undefined) }, ctx.origin),
+  );
+  if (!made) throw new ToolProblem("Pass the company (company_id, or company_name) and the call's whole text: Merlin needs both to start this proposal. Nothing was made.");
+  const p = await wrap(() => getProposal(ctx.member.token, made.id, ctx.origin));
+  if (made.opened) return thereAlready(ctx, p, a);
+  const left = await notApplied(ctx, p, a);
+  return { saved: true, ...pageOut(ctx, p), ...left, transcript_kept: false, next: `The proposal's outline is on Merlin.${left.not_applied ? " Tell the member what was not applied." : ""} Open it in Merlin to finish it.` };
 }
 
 /** A draft from a call: Merlin's own rules read it (no model), the lines found and what was agreed fill the template. */
 export async function draftFromCall(ctx: Ctx, a: FromCallArgs, own?: import("../proposals/draft").FromCall): Promise<ToolOut> {
   let transcript = typeof a.transcript === "string" ? a.transcript : "";
   let callWith: { name?: string; email?: string } | undefined;
+  let people: { name: string; email?: string }[] = [];
+  let stood: ReturnType<ReturnType<typeof callAlready>> = null;
+  const byTool = !own;
   // One call has one draft: a Granola call's is looked up before the call is read, and kept with the draft made from it.
   const note = String(a.granola_note_id ?? "").trim();
   if (!own && /^[\w-]{1,80}$/.test(note)) {
     const fromCall = { recorder: "granola", id: note };
     const had = await openCallDraft(ctx.member.id, fromCall, false, ctx.origin);
-    if (had) return thereAlready(ctx, had);
-    own = { fromCall, already: callAlready(fromCall) };
+    if (had) return thereAlready(ctx, had, a);
+    const find = callAlready(fromCall);
+    own = { fromCall, already: (s, memberId) => (stood = find(s, memberId)) };
   }
   if (!transcript.trim() && a.granola_note_id) {
     if (!granola) throw new ToolProblem("Merlin can't read Granola notes for this member yet. Read the call in Granola yourself and pass its text as transcript.");
     const got = await granola(ctx.member.id, String(a.granola_note_id));
     if (!got?.transcript?.trim()) throw new ToolProblem("That Granola note has no transcript Merlin can read. Pass the call's text as transcript instead.");
     transcript = got.transcript;
+    people = (got.attendees ?? []).map((x) => ({ name: x.name ?? "", ...(x.email ? { email: x.email } : {}) }));
     callWith = got.attendees?.find((x) => x.email?.toLowerCase() !== ctx.member.email.toLowerCase() && x.name);
   }
   // Read here for this call only: never stored, never logged. Only the lines found are kept.
   transcript = transcript.replace(/\r\n?/g, "\n").slice(0, MAX_TRANSCRIPT);
   if (transcript.trim().length < 40) throw new ToolProblem("Pass the call's transcript (or the notes on what was agreed) as transcript, or a granola_note_id. A few words isn't enough to draft from.");
+  if (byTool && p3For(ctx.member.email)) return pageFromCall(ctx, a, own ? note : "", transcript, people);
   await proposalsLeft(ctx);
   const templateId = await templateIdOf(ctx, a.template);
   const ex = extract(transcript, ctx.member.name);
@@ -482,6 +543,8 @@ export async function draftFromCall(ctx: Ctx, a: FromCallArgs, own?: import("../
       own ? { already: own.already } : {},
     ),
   );
+  // Another door made this call's draft while this one was being read: that one, never passed off as new.
+  if (byTool && stood) return thereAlready(ctx, p, a);
   await countProposal(ctx.member.id, p.id);
   const out = await proposalOut(ctx, p);
   const blanks = out.blanks as string[];
@@ -525,6 +588,7 @@ export async function changeProposalTool(ctx: Ctx, a: ChangeArgs): Promise<ToolO
   const v = await wrap(() => listProposals(token, ctx.origin));
   if (!v.canBuild) throw new ToolProblem(`${CLOSE_BUILD} ${upgradeUrl((publicBase() ?? ctx.origin ?? "").replace(/\/$/, ""), "proposals")}`);
   const p = await wrap(() => getProposal(token, String(a.proposal_id ?? ""), ctx.origin));
+  notAPage(ctx, p);
   let c: ChangeProposal;
   if (a.sections?.length || (a.fields && Object.keys(a.fields).length)) {
     c = await wrap(() => checkChange(token, p.id, { changes: (a.sections ?? []).map((x) => ({ id: x.section_id ?? x.title, title: x.title, body: x.body, summary: x.summary })), fields: a.fields ?? {}, instruction: a.instruction }));
