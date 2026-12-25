@@ -1078,7 +1078,7 @@ part("4. Their own seats and won deals");
   check("one tap and its pay is in, linked to the company and the seat", client(p, "Dunmere Freight").best === 750000 * 12 && p.needPay.length === 3 && ((c) => c.companyId === CO.dunmere[0] && c.seatId === dun.id && c.from === "typed")((await book("SEATS"))!.clients[0]), (await book("SEATS"))!.clients[0]);
   await ok({ op: "addClient", name: "Harborline Data" }, "SEATS");
   p = await page("SEATS");
-  check("typed by hand, it is that seat's client: one line, with what is on file", p.needPay.length === 3 && ((x) => x?.client && x.line === "Fractional VP Sales" && x.term?.amount === 250 && x.shared)(p.needPay.find((x) => x.face.name === "Harborline Data")) && p.needPayWords === "1 client needs pay", p.needPay);
+  check("typed by hand, it is that seat's client: one line, with what is on file", p.needPay.length === 3 && ((x) => x?.client && x.line === "Fractional VP Sales" && x.term?.amount === 250 && x.shared)(p.needPay.find((x) => x.face.name === "Harborline Data")) && p.needPayWords === "3 clients need pay", p.needPay);
   await ok({ op: "removeClient", client: (await book("SEATS"))!.clients[0].id }, "SEATS");
   await ok({ op: "removeClient", client: (await book("SEATS"))!.clients[0].id }, "SEATS");
   p = await page("SEATS");
