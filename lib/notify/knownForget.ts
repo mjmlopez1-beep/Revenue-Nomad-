@@ -17,7 +17,7 @@ function namesNow(s: State, memberId: string): Set<string> {
   for (const r of peek(peek(files?.linkedin)?.rows) ?? []) names.add(`${r.f} ${r.l}`.trim());
   for (const r of peek(peek(files?.csv)?.rows) ?? []) names.add(r.n);
   for (const src of [net?.cal, net?.con, net?.gm])
-    for (const c of Object.values(peek(peek(src)?.companies) ?? {})) for (const p of peek(peek(c).people) ?? []) names.add(p.name);
+    for (const c of Object.values(peek(peek(src)?.companies) ?? {})) for (const p of peek(peek(c).people) ?? []) if (p.name) names.add(p.name);
   return names;
 }
 
