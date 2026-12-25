@@ -7,14 +7,16 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { hostOf, nameFromHost } from "@/lib/companyDirectory";
+import { paysThen } from "@/lib/moneyLook";
 import { asksLeft, finishDraft, nextAsk, rowsNow } from "@/lib/moneySow/draft";
 import type { BookTerm, Face, SowAnswers, SowAsk, SowDraft, TermInput } from "@/lib/moneyTypes";
-import { DRAFT, many } from "@/lib/moneyWords";
+import { CLIENT, DRAFT, many } from "@/lib/moneyWords";
 import type { CompanyValue } from "../../../../ui/CompanyField";
 import { HowThis } from "../../../HowThis";
 import { useMo } from "./nav";
 import { B, Back, Card, ClientField, DayCell, Dollars, Fact, Instead, Lab, Logo, Num, isDay, replacesOf } from "./parts";
 import { SOW_FILES, addFiles, again, answerAgree, countKept, dropFile, startCount, useSow, type SowFile } from "./sowStore";
+import { onList } from "./store";
 import { TermForm } from "./TermForm";
 
 type Answer = SowAnswers[string];
@@ -61,6 +63,21 @@ function nameIn(d: SowDraft, answers: SowAnswers): string | null {
 }
 /** What only the file's name or an address in it points at, in the box to check. */
 const guessOf = (a: SowAsk | null): CompanyValue | null => (a?.type === "name" && a.guess ? { name: hostOf(a.guess) ?? a.guess, website: null } : null);
+
+/** "Replaces $4,000 a month": what keeping these answers takes the place of. Who the SOW is with may itself be one of them, so it is asked of the list again. `ends`: nothing else is asked after this. */
+function useInstead(d: SowDraft, answers: SowAnswers, ends: boolean): string | null {
+  const { page } = useMo();
+  const given = JSON.stringify(answers);
+  return useMemo(() => {
+    if (!ends) return null;
+    const done = finishDraft(d, answers);
+    if (!done.ok) return replacesOf(d);
+    const id = onList({ op: "keepDraft", id: d.id, ...(given === "{}" ? {} : { answers }) });
+    const c = page.source.clients.find((x) => x.id === id);
+    const pays = c && paysThen(c, { id: "", kind: done.term.kind, start: done.term.start }, page.today);
+    return pays ? CLIENT.replaces(pays) : null;
+  }, [d, given, ends, page]); // eslint-disable-line react-hooks/exhaustive-deps
+}
 
 /** One question's answers: the buttons, and a box when it can be typed too. */
 function AskBox({ a, on, set, who, setWho }: { a: SowAsk; on: Answer | undefined; set: (v: Answer | undefined) => void; who: CompanyValue | null; setWho: (v: CompanyValue | null) => void }) {
@@ -282,8 +299,11 @@ function One({ d, wide, top, list, over, answers, setAnswers, web, setWeb, chang
   const name = nameIn(d, answers);
   const site = other?.website ?? web ?? d.site ?? null;
   const face = { ...faceOf(d, name), site };
+  const rest = open && now ? { ...answers, [open.k]: now } : answers;
+  const more = open && now ? nextAsk(d, rest) : null;
+  /** Work on top of what they pay now, not in place of it: asked on the screen that keeps the SOW. */
   const [extra, setExtra] = useState(false);
-  const instead = replacesOf(d);
+  const instead = useInstead(d, rest, !open || (asksLeft(d, answers) <= 1 && (!more || more.k === open.k)));
   const mine = { ...(other && other.name !== name ? { name: other.name } : {}), ...(site && site !== d.site ? { site } : {}), ...(instead && extra ? { extra: true } : {}) };
   const next = d.from === "app" ? "Save, next client" : "Save, next SOW";
 
@@ -303,13 +323,12 @@ function One({ d, wide, top, list, over, answers, setAnswers, web, setWeb, chang
         op={(set) => ({ op: "keepDraft", id: d.id, ...(Object.keys(answers).length ? { answers } : {}), set, ...mine })}
         save={last ? "Save" : next}
         onSave={(o) => keep({ answers, ...(o?.op === "keepDraft" && o.set ? { set: o.set } : {}), ...mine })}
+        last={(t) => instead && t.kind !== "project" && <Instead words={instead} extra={extra} set={setExtra} />}
         top={<ClientField label="Client" value={other === undefined ? (name ? { name, website: site } : null) : other} onChange={setOther} />}
       />
     );
   }
 
-  const rest = open && now ? { ...answers, [open.k]: now } : answers;
-  const more = open && now ? nextAsk(d, rest) : null;
   const answer = () => {
     // The same question again: what was typed can't be read, and Merlin says why.
     if (more && more.k === open!.k) {
@@ -362,7 +381,7 @@ function One({ d, wide, top, list, over, answers, setAnswers, web, setWeb, chang
             <div>
               <Rows d={d} answers={answers} today={page.today} />
             </div>
-            {!open && instead && <Instead words={instead} extra={extra} set={setExtra} />}
+            {instead && <Instead words={instead} extra={extra} set={setExtra} />}
             <div className="mo-acts" style={{ marginTop: 18 }}>
               {main}
               {!open && <B onClick={() => setChange(true)}>{DRAFT.change}</B>}
@@ -389,7 +408,7 @@ function One({ d, wide, top, list, over, answers, setAnswers, web, setWeb, chang
       <Card>
         <Rows d={d} answers={answers} today={page.today} />
       </Card>
-      {!open && instead && <Instead words={instead} extra={extra} set={setExtra} />}
+      {instead && <Instead words={instead} extra={extra} set={setExtra} />}
       {main}
       {!open && (
         <B full onClick={() => setChange(true)}>

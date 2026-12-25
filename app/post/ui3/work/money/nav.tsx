@@ -26,7 +26,7 @@ export type Route =
   | { k: "goal" }
   | { k: "won"; deal: string }
   /** What was agreed on a won deal, changed, or what is still missing of it. */
-  | { k: "agreed"; deal: string }
+  | { k: "agreed"; deal: string; missing?: boolean }
   | { k: "moved"; deal: string }
   /** Several deals whose month passed together, one card each: "Go one by one". */
   | { k: "each"; ids: string[] }

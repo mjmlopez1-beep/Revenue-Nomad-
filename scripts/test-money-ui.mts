@@ -29,13 +29,16 @@
  *   npm run build && MONEYUI_PORT=7741 npx tsx scripts/test-money-ui.mts
  *   MONEYUI_W=390   that width alone          MONEYUI_ONLY=goal,day   those walks
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { applyMoney } from "../lib/moneyBook";
 import { moneyPage } from "../lib/moneyPage";
 import type { ClientView, MoneyOp, MoneyPage, MoneySource, PlanChoice } from "../lib/moneyTypes";
 import { dollars as usd } from "../lib/moneyWords";
 import { renewalPlan } from "../lib/moneyPlan";
+import { REFUSED } from "../lib/moneySow/words";
+import { READ_MAX_BYTES } from "../lib/proposals/reader";
 import { chromium, moneyApp, READER, type MoneyApp } from "./moneyApp.mts";
 import { moneyToken, nowOf, worldOf } from "./moneyWorld.mts";
 import { WORLDS } from "./moneyWorlds.mts";
@@ -209,8 +212,13 @@ const untidy = (phone: boolean): string[] => {
 /* ---------- the same member in this process ---------- */
 
 let taps = 0;
+/** Every card there is: those on Money, and those behind "See them". */
+const cardsNow = (x: MoneyPage) => [...x.moves, ...(x.more?.moves ?? [])];
+
 /** Every tap made on the screen is made here too, by the code the server runs: the page it comes to is what the screen must say. */
 class Twin {
+  /** The sentence that answered the last tap. */
+  said = "";
   constructor(public s: MoneySource) {}
   get page(): MoneyPage {
     return moneyPage(this.s);
@@ -219,6 +227,7 @@ class Twin {
     const r = applyMoney(this.s, op, { id: `twin${++taps}`, at: new Date(nowOf(this.s.today)).toISOString() });
     if (!r.ok) throw new Error(`${op.op} is refused here: ${r.say}`);
     this.s = r.source;
+    this.said = r.say;
     return this;
   }
   who(name: string): ClientView {
@@ -296,7 +305,7 @@ class Walk {
     // A sheet that is still sliding in is measured once it is there.
     await this.p.evaluate(() => Promise.race([Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 1200))]));
     const bad = await this.p.evaluate(untidy, this.ph);
-    const seen: string[] = await this.p.evaluate(() => [...document.querySelectorAll(".mo *")].filter((e) => !e.closest(".m-logo, .cf")).map((e) => [...e.classList]).filter((l) => l.every((c) => c.startsWith("mo-") || !c.includes("-"))).flat());
+    const seen: string[] = await this.p.evaluate(() => [...document.querySelectorAll(".mo *")].filter((e) => !e.closest(".m-logo, .cf, .cf-picked")).map((e) => [...e.classList]).filter((l) => l.every((c) => c.startsWith("mo-") || !c.includes("-"))).flat());
     for (const c of seen) if (!c.includes("-")) worn.add(c);
     this.check(`${where}: fits, reads and taps as it should`, !bad.length, bad);
   }
@@ -327,8 +336,9 @@ class Walk {
     const all = await this.words(".toast .toast-t");
     return all.find((t) => re.test(t)) ?? all.join(" | ");
   }
-  async undo() {
-    await this.p.locator(".toast-btn", { hasText: "Undo" }).last().click();
+  /** Undo in the toast that answers the last tap: the one before it may still be up. */
+  async undo(say = this.twin.said) {
+    await this.p.locator(".toast", { hasText: say }).last().locator(".toast-btn", { hasText: "Undo" }).click();
   }
   async hush() {
     for (const x of await this.p.locator(".toast-x").all()) await x.click().catch(() => {});
@@ -413,6 +423,19 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
       async (t) => {
         const file = async (id: string, name: string) => ({ name, mimeType: "application/pdf", buffer: await pdfOf(SAMPLES.find((s) => s.id === id)!.text) });
         await t.open();
+        // One byte more than Merlin reads: said at once, and the file stays where it is.
+        const dir = mkdtempSync(path.join(tmpdir(), "sow-"));
+        const large = path.join(dir, "Larkfield SOW.pdf");
+        writeFileSync(large, "%PDF-1.7");
+        truncateSync(large, READ_MAX_BYTES + 1);
+        let sent = 0;
+        t.p.on("request", (r: any) => r.method() === "POST" && r.url().includes("/api/money/sow") && sent++);
+        await t.p.locator("input[type=file]").first().setInputFiles(large);
+        t.check("a file that is too large: said at once, and never sent", (await t.has('[data-file="no"] small', REFUSED.big)) && !sent, [await t.words('[data-file="no"]'), sent]);
+        await t.tidy("a file that is too large");
+        await t.tap("Remove");
+        await t.title("Upload your SOWs.");
+        rmSync(dir, { recursive: true, force: true });
         await t.p.locator("input[type=file]").first().setInputFiles([await file("retainer", "Coppervale SOW.pdf"), { name: "Photo of a page.pdf", mimeType: "application/pdf", buffer: await pictureOf() }]);
         t.check("before the first file is read, Merlin asks", await t.until(() => !!document.querySelector(".mo-say")), await t.one(".mo h1"));
         await t.tidy("the question before the first file");
@@ -495,6 +518,33 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
     ],
     [
       JAN4,
+      "joins",
+      async (t) => {
+        // New terms with clients who pay today: what they take the place of is said on the screen that keeps them, also while a question is open there.
+        const instead = '.mo [role=group] button[data-k="no"]';
+        await t.open();
+        await t.p.locator("[data-found] button").first().click();
+        await t.title("What notice must Norwood Dental give to opt out?");
+        t.check("a newer SOW says what it replaces", await t.has(instead, "Replaces $4,000 a month"), await t.words(instead));
+        await t.tidy("a newer SOW with a question");
+        await t.tap("30 days");
+        if (t.ph) await t.tap("It's extra work");
+        await t.tap("Save, next SOW");
+        await t.title("Who is this SOW with?");
+        t.check("nobody is named yet, so nothing is replaced", !(await t.words(instead)).length, await t.words(instead));
+        const box = t.p.locator(".mo [role=combobox]:visible").first();
+        await box.fill("Coppervale Health");
+        await box.press("Enter");
+        t.check("...and once they are, it says so", await t.has(instead, "Replaces $8,500 a month"), await t.words(instead));
+        await t.tidy("who a newer SOW is with");
+        await t.tap("Save");
+        t.twin.tap({ op: "keepDraft", id: "n1", answers: { notice: { pick: 1 } }, ...(t.ph ? { extra: true } : {}) }).tap({ op: "keepDraft", id: "n2", answers: { name: { value: "Coppervale Health" } } });
+        await t.home("Money after new terms with two clients");
+        await t.saved("new terms with two clients");
+      },
+    ],
+    [
+      JAN4,
       "guess",
       async (t) => {
         await t.open();
@@ -558,8 +608,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tap("Change goal");
         await t.tap("Clear my goal");
         await t.home("no goal again", plain);
-        await t.says(/goal/i);
-        await t.undo();
+        await t.undo(new Twin(t.twin.s).tap({ op: "clearGoal" }).said);
         await t.home("Undo brings the goal back");
         await t.saved("Undo");
       },
@@ -588,7 +637,6 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tidy("a new price");
         await t.tap("Save new price");
         await page("a new price");
-        await t.says(/./);
         await t.undo();
         t.twin = new Twin(t.app.source(t.key));
         await page("Undo");
@@ -619,6 +667,29 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.saved("a renewal");
       },
     ],
+    [
+      JAN4,
+      "late",
+      async (t) => {
+        // Told in January that a contract which ended September 30 was renewed: from the day after it ended, unless that term would be over by now.
+        const name = "Harborline Data";
+        const starts = () => t.one(".mo-sheet .mo-pair");
+        await t.open();
+        await t.home("a contract that ended in September");
+        await t.p.locator(t.ph ? `[data-past] [data-client="${t.twin.who(name).id}"]` : `.mo-table[data-past] tr[data-client="${t.twin.who(name).id}"] .who`).click();
+        await t.p.waitForSelector(".mo-who");
+        await t.changed(name, "They renewed");
+        await t.sheet(`How long did ${name} renew for?`);
+        const six = await starts();
+        await t.tap("3 months", ".mo-sheet");
+        t.check("the first day goes with the length that is picked", same([six, await starts()], ["Starts October 1", "Starts January 1"]), [six, await starts()]);
+        await t.tidy("a renewal told late");
+        await t.tap("Save renewal");
+        t.twin.tap({ op: "renewed", client: t.twin.who(name).id, months: 3 });
+        t.check("a renewal told late: the client's page", await t.title(t.twin.who(name).title), await t.one(".mo h1:not(.w-sr)"));
+        await t.saved("a renewal told late");
+      },
+    ],
   ],
   day: [
     [
@@ -644,7 +715,6 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tap("Save last day");
         t.check("their page says the last day", (await t.title(t.twin.who(name).title)) && (await t.has(".mo-pair", "Last day February 13")), await t.words(".mo-pair"));
         await t.saved("their last day");
-        await t.says(/./);
         await t.undo();
         t.twin = new Twin(t.app.source(t.key));
         t.check("Undo puts the year back", await t.title(t.twin.who(name).title), await t.one(".mo h1:not(.w-sr)"));
@@ -735,12 +805,15 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.title("Your note is ready to send.");
         const note = await t.p.getByLabel("Message").inputValue();
         t.check("the note asks for that price, in words the member can change", note.includes("$9,350") && !/undefined|\{|\[|\u2014/.test(note), note);
-        t.check("...and nothing was sent or saved", (await t.one(".mo-foot")).length > 0);
-        await t.saved("a renewal note");
+        t.check("...and nothing was sent", (await t.one(".mo-foot")).length > 0);
         await t.tidy("the note");
         await t.back("Your choices");
         await t.back();
-        await t.home("Money, as it was");
+        // Its card has done its work: the next one comes when the next day to act on does.
+        const plain = t.twin.page;
+        t.twin = new Twin((await t.app.api(t.key)).source);
+        t.check("a written note puts its card away, and no number changes", same(t.twin.page.sum, plain.sum) && plain.moves.some((m) => m.kind === "renew") && !cardsNow(t.twin.page).some((m) => m.kind === "renew"), cardsNow(t.twin.page).map((m) => m.title));
+        await t.home("Money after a note");
         // After a project: a retainer to offer, at a price that is typed.
         await t.tap("Draft retainer");
         await t.type("What will the retainer cost each month?", "6000");
@@ -793,7 +866,6 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.twin.tap({ op: "wonTerms", deal, signed: true, term: { amount: "$12,500" } });
         await t.home("another price");
         await t.saved("another price");
-        await t.says(/./);
         await t.undo();
         t.twin = new Twin(t.app.source(t.key));
         await t.home("Undo: the deal's own price");
@@ -884,6 +956,15 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.check("the way back is Money", (await t.one(".mo-back")).endsWith("Money"), await t.one(".mo-back"));
         t.check("what the deal says is filled in", (await t.words(".mo-fact")).slice(0, 2).join("; ") === "Pays you $12,000 a month Change; Starts March 1, 2027 Change", await t.words(".mo-fact"));
         await t.tidy("Did they sign?");
+        await t.p.getByRole("button", { name: "Change: what they pay" }).click();
+        await t.tap("+ Paid quarterly or yearly");
+        await t.tap("Every quarter");
+        await t.type("How much each quarter?", "36000");
+        await t.tap("Use these terms");
+        t.check("a price says its rhythm", await t.has(".mo-fact", "Pays you $36,000 a quarter Change"), await t.words(".mo-fact"));
+        await t.back();
+        await t.p.locator('[data-move="moved"] [data-act="signed"]').first().click();
+        t.check("...and what was not saved is not there", await t.has(".mo-fact", "Pays you $12,000 a month Change"), await t.words(".mo-fact"));
         const was = t.twin;
         const d = was.s.deals[0];
         t.twin = new Twin(was.s).tap({ op: "wonTerms", deal, signed: true, term: { kind: "retainer", amount: d.cents / 100, start: "2027-03-01", months: d.months! } });
@@ -894,7 +975,6 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.saved("they signed");
         const row = async () => ((await (await fetch(`${t.app.base}/api/table?pipeline=1`, { headers: { cookie: t.cookie } })).json()).entries as any[]).find((e) => e.id === deal)?.stage;
         t.check("the deal is won on the board too", (await row()) === "won", await row());
-        await t.says(/./);
         await t.undo();
         t.twin = was;
         await t.home("Undo: a proposal again");
@@ -920,6 +1000,26 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.back();
         await t.home("Money after they signed");
         await t.saved("they signed");
+      },
+    ],
+    [
+      JAN4,
+      "waits",
+      async (t) => {
+        const name = "Coppervale Health";
+        const id = t.twin.who(name).id;
+        await t.open();
+        await t.home("new terms agreed with a client, and not signed");
+        await t.client(name);
+        t.check("their page says what waits", (await t.words(".mo-pair")).includes("Not signed yet $9,350 from April 1"), await t.words(".mo-pair"));
+        t.check("...and what it adds", (await t.words(".mo-legend li")).join() === "$850 more if they sign", await t.words(".mo-legend li"));
+        await t.tidy("one client, new terms not signed");
+        await t.tap("They signed");
+        t.twin.tap({ op: "signed", client: id });
+        t.check("signed: their year is the new terms'", await t.title(t.twin.who(name).title), await t.one(".mo h1:not(.w-sr)"));
+        t.check("...and nothing waits", await t.gone(".mo-legend"));
+        await t.back();
+        await t.home("Money on the new terms");
       },
     ],
     [
@@ -994,8 +1094,11 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         const x = t.twin.page;
         await t.open();
         await t.home("40 clients");
-        const card = [...x.moves, ...(x.more?.moves ?? [])].find((m) => m.kind === "opt-outs")!;
-        t.check("those who can opt out in one month share one card", !!card && x.moves.filter((m) => m.kind === "opt-out").length < 4, x.moves.map((m) => m.title));
+        const card = cardsNow(x).find((m) => m.kind === "opt-outs")!;
+        t.check("those who can opt out in one month share one card", !!card && cardsNow(x).filter((m) => m.kind === "opt-out").length < 4, cardsNow(x).map((m) => m.title));
+        // The contracts that end come first (three places): with many of them this card is one tap further.
+        const near = await t.p.locator('[data-move="opt-outs"] .mo-acts button').count();
+        if (!near) await t.p.locator(".mo-quiet", { hasText: x.more!.words }).locator("button").click();
         await t.p.locator('[data-move="opt-outs"] .mo-acts button').first().click();
         t.check("a plain list, one line each", (await t.title(card.title)) && (await t.words(t.ph ? ".mo-cl" : ".mo-table tbody tr")).length === Math.min(card.clients!.length, 30), await t.one(".mo h1"));
         if (t.ph) t.check("...the soonest day first, with what they pay", same((await t.words(".mo-cl .n small")).slice(0, 3), card.clients!.slice(0, 3).map((c) => c.until)), await t.words(".mo-cl .n small"));
@@ -1003,7 +1106,8 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.p.locator(t.ph ? ".mo-cl" : ".mo-table .who").first().click();
         await t.p.waitForSelector(".mo-who");
         await t.back("Opt-outs");
-        await t.back();
+        await t.back(near ? undefined : "Moves");
+        if (!near) await t.back();
         await t.home("back on Money");
         if (x.more) {
           await t.p.locator(".mo-quiet", { hasText: x.more.words }).locator("button").click();
@@ -1057,8 +1161,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
       async (t) => {
         await t.open();
         await t.home("the last day to opt out is today");
-        await t.p.locator('[data-move="opt-out"] [data-act="pickDay"]').first().click();
-        t.check("no day is left to pick, and Merlin says so", (await t.says(/last day/)) === "Today is the last day to act on this." && !(await t.p.locator(".mo-sheet").count()), await t.words(".toast .toast-t"));
+        t.check("no day is left to pick, so the card doesn't offer one", same(await t.words('[data-move="opt-out"] button'), ["Ask for 6 months"]), await t.words('[data-move="opt-out"] button'));
       },
     ],
   ],
@@ -1126,7 +1229,6 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         const kept = t.twin;
         t.twin = new Twin(kept.s).tap({ op: "removeClient", client: x.id });
         await t.home("Money without them");
-        await t.says(/./);
         await t.undo();
         t.twin = kept;
         await t.home("Undo brings them back, money and all");
@@ -1136,12 +1238,22 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.client(name);
         await t.changed(name, `Remove ${name}`);
         await t.tap("Take them off");
-        await t.says(/off your list|removed|gone/i);
+        const gone = new Twin(t.twin.s).tap({ op: "removeClient", client: x.id }).said;
+        t.check("the answer to a client taken off", (await t.says(/off your list/)) === gone, await t.words(".toast .toast-t"));
         await t.app.api(t.key, { op: "addClient", name, term: { kind: "retainer", amount: "7000", until: null, next: "2027-02-01", notice: 30 } });
-        await t.undo();
+        await t.undo(gone);
         const no = `${name} is on your list again, so nothing was undone.`;
         t.check("an Undo that can't be says why in one line", (await t.says(/nothing was undone/)) === no, await t.words(".toast .toast-t"));
-        await t.home("...and changes nothing", await t.app.api(t.key));
+        const now = (await t.app.api(t.key)) as MoneyPage;
+        await t.home("...and changes nothing", now);
+        // Taken off in another window while their page is open in this one: Money itself, never an empty page.
+        t.twin = new Twin(now.source);
+        await t.hush();
+        await t.client(name);
+        await t.app.api(t.key, { op: "removeClient", client: t.twin.who(name).id });
+        await t.changed(name, "They are leaving");
+        await t.tap("Save last day", ".mo-sheet");
+        await t.home("a client taken off in another window", (await t.app.api(t.key)) as MoneyPage);
       },
     ],
     [
@@ -1331,7 +1443,7 @@ async function sweep(t: Walk) {
 }
 
 /** Members whose walk holds Money against the engine itself, and looks at each of their screens. */
-const WALKED = new Set(["again", "missing", "wins", "yes", "lastDay"]);
+const WALKED = new Set(["again", "missing", "wins", "yes", "waits", "lastDay", "joins", "late"]);
 
 /** Every short class name the walks have seen on Money's own elements ("n", "two", "hot"). A logo and the company box are the app's own pieces, with their own sheets. */
 const worn = new Set<string>();

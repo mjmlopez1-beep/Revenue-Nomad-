@@ -8,15 +8,15 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { ClientView, MonthView, MoveView } from "@/lib/moneyTypes";
 import { BUTTON } from "@/lib/moneyWords";
-import { usd } from "./chart";
+import { signsOf, usd } from "./chart";
 import { Sky } from "./Months";
 import { useMo } from "./nav";
 import { B, Back, Card, Lab, Logo } from "./parts";
 
-/** The colors on this chart, in words: only the ones it shows. One proposal is named: "Forecast: Larkfield signs". */
+/** The colors on this chart, in words: only the ones it shows. One that waits for a signature is named: "Forecast: Larkfield signs". */
 export function useLegend(months: MonthView[]) {
   const { page } = useMo();
-  const deals = page.rows.filter((r) => r.kind === "deal" && r.sum > 0);
+  const deals = page.rows.filter((r) => r.cells.some((_, i) => signsOf(r, i)));
   const has = (k: "committed" | "renewals" | "pipeline") => months.some((m) => m[k] > 0);
   return [
     ...(has("committed") ? [{ tone: "c" as const, t: "Committed" }] : []),

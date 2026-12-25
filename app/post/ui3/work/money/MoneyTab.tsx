@@ -60,8 +60,9 @@ function asked(at: MoneyTabProps["at"], deals: readonly PipelineRec[] | undefine
   if (at?.signed) {
     const r = deals?.find((x) => x.id === at.signed);
     if (r?.stage !== "won") return { k: "won", deal: at.signed };
-    const all = (r.once || r.value || r.won?.monthly) && r.start && (r.once || r.months);
-    return all ? null : { k: "agreed", deal: at.signed };
+    // A start with no length runs on. A project needs its last day, which a deal never says.
+    const all = !r.once && (r.value || r.won?.monthly) && r.start;
+    return all ? null : { k: "agreed", deal: at.signed, missing: true };
   }
   return at?.moved ? { k: "moved", deal: at.moved } : at?.client ? { k: "client", id: at.client } : null;
 }
@@ -295,7 +296,7 @@ function Screen({ r }: { r: Route }) {
     case "won":
       return <Won deal={r.deal} />;
     case "agreed":
-      return <Agreed deal={r.deal} />;
+      return <Agreed deal={r.deal} missing={r.missing} />;
     case "moved":
       return <Moved deal={r.deal} />;
     case "each":

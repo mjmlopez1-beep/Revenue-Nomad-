@@ -97,7 +97,8 @@
 .ui3 .mo .mo-pair { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 13px 0; border-top: 1px solid var(--mo-rule); font-weight: 700; }
 .ui3 .mo .mo-pair:first-child { border: 0; padding-top: 0; }
 .ui3 .mo .mo-pair:last-child { padding-bottom: 0; }
-.ui3 .mo .mo-pair b { text-align: right; }
+.ui3 .mo .mo-pair > span { flex: none; max-width: 62%; }
+.ui3 .mo .mo-pair b { text-align: right; text-wrap: balance; }
 .ui3 .mo .mo-pair b.good { color: var(--mo-green); }
 .ui3 .mo .mo-dot { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 8px; vertical-align: -1px; background: var(--mo-c); }
 .ui3 .mo .mo-dot.r { background: var(--mo-r); }
@@ -280,7 +281,9 @@
 .ui3 .mo .mo-tiles .mo-card { margin: 0; padding: 14px 16px; }
 .ui3 .mo .mo-tiles .mo-n { font-size: var(--m-fs-28); letter-spacing: -.8px; margin-top: 2px; }
 .ui3 .mo .mo-two { display: grid; grid-template-columns: 1.45fr 1fr; gap: 12px; align-items: stretch; }
-.ui3 .mo .mo-two > .mo-card { margin: 0; }
+.ui3 .mo .mo-two > .mo-card { margin: 0; display: flex; flex-direction: column; }
+/* As tall as the two cards beside it: its button stands on the same line as theirs. */
+.ui3 .mo .mo-two > .mo-card > :nth-last-child(2) { margin-bottom: auto; }
 .ui3 .mo .mo-two.one { grid-template-columns: minmax(0, 1fr); }
 .ui3 .mo .mo-many { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; margin-top: 16px; }
 .ui3 .mo .mo-many .mo-card { margin: 0; display: flex; flex-direction: column; }
@@ -333,6 +336,7 @@
 .ui3 .mo .mo-yc .v small { font-weight: 500; }
 .ui3 .mo .mo-yc .m-logo + div b { overflow-wrap: anywhere; }
 .ui3 .mo .mo-who { display: flex; gap: 12px; align-items: center; margin-bottom: 20px; }
+.ui3 .mo .mo-who small { text-wrap: balance; }
 .ui3 .mo .mo-who b { display: block; font-size: var(--m-fs-20); line-height: 1.2; overflow-wrap: anywhere; }
 .ui3 .mo .mo-sch { --who: 170px; --end: 84px; margin-top: 16px; padding: 16px; }
 .ui3 .mo .mo-sg { display: grid; grid-template-columns: var(--who) minmax(0, 1fr) var(--end); align-items: center; font-size: var(--m-fs-14); }

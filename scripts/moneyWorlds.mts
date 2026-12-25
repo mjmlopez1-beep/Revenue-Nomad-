@@ -108,6 +108,17 @@ export const GUESS: SowDraft[] = [
   { ...HARD[0], id: "g1", file: "SOW signed.pdf", asks: [{ ...HARD[0].asks[0], guess: "birchwellsoftware.com" }], term: { ...HARD[0].term, cents: usd(6500), start: "2027-01-01" }, rows: [{ k: "amount", label: "Pays you", value: "$6,500 a month", page: 1 }, { k: "start", label: "Starts", value: "January 1, 2027", page: 1 }, ...HARD[0].rows] },
 ];
 
+/** New terms with clients on the list already. */
+export const NEWER: SowDraft[] = [
+  draft("n1", "Norwood Dental", "Norwood new terms.pdf", { kind: "retainer", cents: usd(5500), start: "2027-03-01", until: "2027-08-31", then: "monthly" }, [
+    { k: "amount", label: "Pays you", value: "$5,500 a month", page: 1 },
+    { k: "start", label: "Starts", value: "March 1, 2027", page: 1 },
+    { k: "until", label: "Locked in until", value: "August 31, 2027", page: 1 },
+    { k: "then", label: "After that", value: "Month to month", page: 2 },
+  ], DRAFTS[1].asks),
+  { ...HARD[0], id: "n2", file: "New agreement.pdf", asks: [HARD[0].asks[0]], term: { ...HARD[0].term, cents: usd(9350), start: "2027-04-01", until: "2027-09-30" }, rows: [{ k: "amount", label: "Pays you", value: "$9,350 a month", page: 1 }, { k: "start", label: "Starts", value: "April 1, 2027", page: 1 }, { k: "until", label: "Locked in until", value: "September 30, 2027", page: 2 }, ...HARD[0].rows.slice(1)] },
+];
+
 /** Each member, made fresh every time so a test can change one without touching the next. */
 export const WORLDS: Record<string, () => MoneySource> = {
   /** The drawings: two retainers, a project and a proposal, before a goal is set. */
@@ -149,10 +160,14 @@ export const WORLDS: Record<string, () => MoneySource> = {
     }),
   /** Five deals won in one good week: one card. */
   wins: () => base({ clients: [coppervale(), ...["Larkfield Energy", "Kestrel Bio", "Dunmere Freight", "Harborline Data", "Alderbrook Labs"].map((n, k) => fresh(deal(n, { cents: usd(4000 + k * 1000), start: "2027-02", months: 6 })))] }),
-  /** Two said yes and have not signed: a deal, and new terms that are on file already. */
+  /** New terms on file with a client who pays today, not signed: what they add is on top until then. */
+  waits: () => base({ clients: [client("Coppervale Health", now, { ...now, cents: usd(9350), start: "2027-04-01", until: "2027-09-30", signed: undefined, unsigned: true, replaces: "t1" }), norwood()] }),
+  /** Two said yes and have not signed: a deal, and a client who pays nothing yet. */
   yes: () => base({ clients: [coppervale(), client("Kestrel Bio", { cents: usd(9000), start: "2027-03-01", until: "2027-08-31", then: "monthly", notice: 30, unsigned: true })], deals: [{ ...larkfield(), saidYes: "2027-01-02" }] }),
   /** A client who pays today said yes to new terms: what they pay stays until they sign, and only the difference is on top. */
   offer: () => base({ clients: [coppervale(), norwood()].map((c, k) => (k ? c : { ...c, id: "c-copper" })), deals: [{ ...deal("Coppervale Health", { cents: usd(9350), start: "2027-04", months: 6 }), saidYes: "2027-01-02", client: "c-copper", replaces: "c-copper" }] }),
+  /** A contract that ended in September, and nobody said yet that they renewed. */
+  late: () => base({ clients: [client("Harborline Data", { cents: usd(8000), start: "2026-04-01", until: "2026-09-30", then: "ends", notice: 30 }), coppervale()] }),
   /** One is off until March, the other was off until last month. */
   paused: () => base({ clients: [{ ...coppervale(), pauses: [{ from: "2027-01", to: "2027-02" }] }, { ...norwood(), pauses: [{ from: "2026-11", to: "2026-12" }] }] }),
   /** Today is the last day they can opt out of their next month. */
@@ -163,4 +178,6 @@ export const WORLDS: Record<string, () => MoneySource> = {
   /** One project and nothing else: no monthly pay to draw. */
   once: () => base({ clients: [pinecrest()] }),
   drafts: () => base({ drafts: DRAFTS, sow: { agreed: true, left: 17, of: 20, resets: "January 1" } }),
+  /** New SOWs with two clients who pay today. One leaves a question open, the other doesn't say who it is with. */
+  joins: () => base({ clients: [coppervale(), norwood()], drafts: NEWER, sow: { agreed: true, left: 15, of: 20, resets: "January 1" } }),
 };
