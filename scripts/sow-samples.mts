@@ -215,8 +215,9 @@ export const SAMPLES: Sample[] = [
       "| Consultant: Vera Tran | Date: December 15, 2026",
     ],
     name: "Coppervale Health",
-    rows: { amount: "$9,500 a month", start: "January 1, 2027", until: "December 31, 2027", then: "Month to month" },
-    asks: ["early", "notice", "signed"],
+    // January 1 is when the new price holds. The work began before: when is asked, with that day to tap.
+    rows: { amount: "$9,500 a month", until: "December 31, 2027", then: "Month to month" },
+    asks: ["start", "early", "notice", "signed"],
     said: { ...none, client: { name: "Coppervale Health, Inc.", quote: "between Coppervale Health, Inc. (\"Client\")" }, prices: [price("$9,500", "month", "the monthly fee increases from $8,500 to $9,500 per month")], first_day: { date: "2027-01-01", quote: "Effective January 1, 2027" }, last_day: { date: "2027-12-31", quote: "The term is extended through December 31, 2027." }, after: { what: "month_to_month", quote: "After that this SOW continues month to month." } },
   },
   {
