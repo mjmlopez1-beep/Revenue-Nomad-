@@ -8,7 +8,7 @@
  *     else saved; for a member with 15,000 connections and Google connected too. The thread's own processor time, so a busy
  *     machine doesn't fail it.
  *  3. Ten calls side by side from three members: the same, and a page beside them has its turn; a member's first list ends
- *     before calls that came first, and still a call never waits for all of the lists.
+ *     before calls that came first, and still a call never waits for all of the lists. Work in pieces shares one clock a turn.
  *  4. The agent log: calls that only read save nothing, show in the member's own log at once, and a stop writes them; one that
  *     spent credits is written within 15 seconds.
  *  5. A tool that only reads leaves the member's kept pages be; one that changes something forgets them, before and after.
@@ -150,27 +150,36 @@ const somebodySaves = async () => {
 };
 const by = (plan: string, n = 0) => w.ACTIVE.filter((_, k) => planOf(k) === plan)[n];
 
-/** The longest the thread was held while `f` ran: its own processor time between two turns of a 5 ms timer. */
 const cpuMs = () => {
   const c = (process as unknown as { threadCpuUsage(): { user: number; system: number } }).threadCpuUsage();
   return (c.user + c.system) / 1000;
 };
+/**
+ * The longest the thread was held while `f` ran: its own processor time in one turn of the loop. Every turn, not a timer: on
+ * a virtual machine a timer's own clock can stand still for 100 ms while the loop goes round.
+ */
 async function hold<X>(f: () => Promise<X>): Promise<{ v: X; ms: number; took: number }> {
   let last = cpuMs();
   let ms = 0;
+  let on = true;
   const see = () => {
     const c = cpuMs();
     ms = Math.max(ms, c - last);
     last = c;
   };
-  const t = setInterval(see, 5);
+  const turn = () => {
+    if (!on) return;
+    see();
+    setImmediate(turn);
+  };
+  setImmediate(turn);
   const t0 = performance.now();
   try {
     const v = await f();
     see();
     return { v, ms, took: performance.now() - t0 };
   } finally {
-    clearInterval(t);
+    on = false;
   }
 }
 const BAR = 100;
@@ -289,8 +298,12 @@ const label = ([tool, args]: [string, unknown]) => `${tool}${Object.keys(args as
   const all: string[] = [];
   let slowest = 0;
   /** What reads the people a member knows. */
-  const KNOWS = ["get_company", "my_account", "my_network", "list_peers", "ways_in", "draft_outreach", "find_clients"];
-  for (const [m, x] of [...READS.map((x) => [m0, x] as const), ...READS.filter((x) => KNOWS.includes(x[0])).map((x) => [big, x] as const)]) {
+  const KNOWS = ["get_company", "my_account", "my_network", "list_peers", "ways_in", "draft_outreach", "find_clients", "find_company"];
+  // And the two that ask before they change anything, or only note that they were asked: a lookup by name, and the price of an email.
+  const person = /"(p_[A-Za-z0-9_-]{12})"/.exec(await call(other, "get_company", { company: co }))?.[1];
+  const ASKS: [string, unknown][] = [["find_company", { name: "Perfco 77 Labs" }], ...(person ? [["unlock", { entity: "person", id: person, field: "email" }] as [string, unknown]] : [])];
+  for (const x of ASKS) await call(other, x[0], x[1]);
+  for (const [m, x] of [...[...READS, ...ASKS].map((x) => [m0, x] as const), ...[...READS, ...ASKS].filter((x) => KNOWS.includes(x[0])).map((x) => [big, x] as const)]) {
     const said = `${label(x)}${m === big ? " (the member with the most contacts)" : ""}`;
     // The least of a few goes each time: a collection of garbage in one of them is not the tool's.
     let first = Infinity;
@@ -380,6 +393,31 @@ const label = ([tool, args]: [string, unknown]) => `${tool}${Object.keys(args as
   check("and a call never waits for all of the lists: it has one of every four of their turns", ended.indexOf("call") >= 0 && ended.indexOf("call") < 3, ended.join(" "));
   if (slice === undefined) delete process.env.RN_SLICE_MS;
   else process.env.RN_SLICE_MS = slice;
+}
+{
+  // One clock a turn (lib/stateCopy.ts): ten runs that begin together and four tables beside them, every piece a millisecond.
+  const { giveWay } = await import("../lib/stateCopy");
+  const spin = () => {
+    const c = cpuMs();
+    while (cpuMs() - c < 1);
+  };
+  function* work(n: number): Generator<void, void> {
+    for (let i = 0; i < n; i++) yield spin();
+  }
+  const table = async (n: number) => {
+    for (let i = 0; i < n; i++) {
+      spin();
+      await giveWay(20);
+    }
+  };
+  const all = () => hold(() => Promise.all([...Array.from({ length: 10 }, () => Steps.handBack().then(() => Steps.runSliced(work(40), "t"))), ...Array.from({ length: 4 }, () => table(60))]));
+  let on = Infinity;
+  for (let go = 0; go < 4 && on > BAR; go++) on = Math.min(on, (await all()).ms);
+  process.env.RN_CONN_FAST = "off";
+  const off = (await all()).ms;
+  delete process.env.RN_CONN_FAST;
+  check(`work in pieces that carries on in the same turn shares one clock: never ${BAR} ms together`, on <= BAR, `${Math.round(on)} ms`);
+  check("with RN_CONN_FAST=off each has its own, as before: the check sees what it is for", off > on * 1.5, `${Math.round(off)} ms`);
 }
 
 /* ---------- 4. the agent log ---------- */

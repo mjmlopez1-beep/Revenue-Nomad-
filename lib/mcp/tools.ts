@@ -27,7 +27,7 @@ import { kindLabel as radarKindLabel } from "@/lib/radar/format";
 import { seatTitle } from "../seatTitle";
 import { sendWords } from "./send";
 import { randomBytes } from "crypto";
-import { ActionError, FREE_COMPANY_USED, PRO_OPEN_FREE, aboutCells, connectorState, digestEnabled, inviteCode, loadState, onFreePlan, perform, savedViewsFull, updateConnector, viewPatch, type Member } from "../table";
+import { ActionError, FREE_COMPANY_USED, PRO_OPEN_FREE, aboutCells, connectorState, digestEnabled, inviteCode, loadSeed, loadState, onFreePlan, perform, savedViewsFull, updateConnector, viewPatch, type Member } from "../table";
 import { upgradeUrl } from "../plan";
 import { TRIAL_NAME, planName } from "../billing/rules";
 import type { Action, Cell, EngagementRec, IcpKey, Me, PersonRec, RateStat } from "../tableTypes";
@@ -55,6 +55,7 @@ import { HuntError, alertPlanProblem, sameView, savedViewAction } from "../hunt"
 import { COUNTRIES_FIRST, placeFilter } from "../geo";
 import { runSliced } from "../radar/steps";
 import { STEP_EVERY, type Steps } from "../stepping";
+import { opensReady } from "../paths/opens";
 import { connFast, inSteps } from "./fast";
 import { searchSteps, searchWhole, type ListAsk } from "./searchList";
 import { forgetView, memberView, type MemberView } from "./view";
@@ -828,6 +829,8 @@ export async function findCompanyByName(ctx: Ctx, a: { name: string }): Promise<
   if (r.found === "none" || !r.ids?.length) {
     return { found: false, message: r.message, next: "Only a company's exact full name or its website finds it. Ask the member for the full name or the website, or add it with add_my_seat or add_company_fact." };
   }
+  // The companies the member's own file opens, in steps: their record of this one asks for them at once.
+  if (connFast()) await opensReady(await loadSeed(), await loadState(), ctx.member);
   const patch = await viewPatch(ctx.member.token, r.ids, { asMember: true, found: true });
   const mv = await memberView(ctx.member);
   const base = publicBase() ?? ctx.origin;

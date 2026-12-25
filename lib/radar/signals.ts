@@ -64,6 +64,7 @@ import {
 import { fnKnow, leaderDepartureOk, teamReadAt } from "../leaders/types";
 import { datedByDay, leadershipByCompany, waveFindings, waveFindingsSteps, type WaveFinding, type WaveInfo } from "./wave1";
 import { forAll, STEP_EVERY, runSliced, runSync, stepAt } from "./steps";
+import { together } from "../stepping";
 import { timed } from "../slow";
 import { isNewHolding, newsDay } from "../investors/types";
 import { peopleMovesEnabled } from "../people/moves";
@@ -884,21 +885,22 @@ function* readTableSteps(seed: Seed, s: State, nowMs: number, hiMs = nowMs): Gen
 }
 /** Each company's seats, in the graph's order. Kept for a served state's graph, in steps where the reader can wait (readTableSteps): read it, never change it. */
 const seatsKept = new WeakMap<object, Map<string, EngNode[]>>();
+const seatsGoing = new WeakMap<object, Generator<void, Map<string, EngNode[]>>>();
 function* seatsSteps(seed: Seed, s: State): Generator<void, Map<string, EngNode[]>> {
   const g = T.graph(seed, s);
-  const keep = isCommittedState(s);
-  const hit = keep ? seatsKept.get(g) : undefined;
-  if (hit) return hit;
-  let step = 0;
-  const by = new Map<string, EngNode[]>();
-  for (const e of g.engagements.values()) {
-    if ((++step & STEP_EVERY) === 0) yield;
-    const l = by.get(e.companyId);
-    if (l) l.push(e);
-    else by.set(e.companyId, [e]);
-  }
-  if (keep) seatsKept.set(g, by);
-  return by;
+  const make = function* () {
+    let step = 0;
+    const by = new Map<string, EngNode[]>();
+    for (const e of g.engagements.values()) {
+      if ((++step & STEP_EVERY) === 0) yield;
+      const l = by.get(e.companyId);
+      if (l) l.push(e);
+      else by.set(e.companyId, [e]);
+    }
+    if (isCommittedState(s)) seatsKept.set(g, by);
+    return by;
+  };
+  return yield* isCommittedState(s) ? together(seatsGoing, g, () => seatsKept.get(g), make) : make();
 }
 function readShared(seed: Seed, s: State, nowMs: number, hiMs: number) {
   const g = T.graph(seed, s);

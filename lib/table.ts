@@ -6402,7 +6402,7 @@ function exactMatches(g: Graph, s: State, raw: unknown): Node[] {
   if (!key && !site) return [];
   const out: Node[] = [];
   for (const c of g.companies.values()) {
-    if ((key && keyOfCompany(c.name) === key) || (site && siteIs(c, s, site))) out.push(c);
+    if ((key && nameKept(c.name) === key) || (site && siteIs(c, s, site))) out.push(c);
     if (out.length >= 3) break;
   }
   return out;
@@ -7880,15 +7880,16 @@ export function* sameRecordsSteps(seed: Seed, a: State, b: State): Steps<boolean
   // Neither state ever changes once served, so the answer for the two is kept: a page after a save asks several times.
   if (!served(a) || !served(b)) return yield* compareSteps(seed, a, b);
   let kept = sameKept.get(b);
-  if (kept?.seed !== seed) sameKept.set(b, (kept = { seed, by: new WeakMap() }));
-  let same = kept.by.get(a);
-  if (same === undefined) {
-    same = yield* compareSteps(seed, a, b);
-    kept.by.set(a, same);
-  }
-  return same;
+  if (kept?.seed !== seed) sameKept.set(b, (kept = { seed, by: new WeakMap(), going: new WeakMap() }));
+  const { by, going } = kept;
+  // Everyone who asks at once pushes the one comparison on.
+  return yield* together(going, a, () => by.get(a), function* () {
+    const same = yield* compareSteps(seed, a, b);
+    by.set(a, same);
+    return same;
+  });
 }
-const sameKept = new WeakMap<State, { seed: Seed; by: WeakMap<State, boolean> }>();
+const sameKept = new WeakMap<State, { seed: Seed; by: WeakMap<State, boolean>; going: WeakMap<State, Steps<boolean>> }>();
 function* compareSteps(seed: Seed, a: State, b: State): Steps<boolean> {
   try {
     const c = yield* nobodyChanges(a, b, yield* viewGraphSteps(seed, a), yield* viewGraphSteps(seed, b), OWN_ONLY);
@@ -7946,13 +7947,21 @@ const showsOf = (p: Profile | undefined) => `${p?.fractionals ?? ""}|${!!p?.part
  * answer, never change it. In steps, as nobodyChanges is: it looks at every fact, seat and person of both states.
  */
 const changesOf = new WeakMap<State, { a: WeakRef<State>; ga: WeakRef<Graph>; gb: Graph; out: Set<string> | null }>();
+/** The comparisons under way, by the later state, then the earlier: everyone who asks at once pushes the one run on. */
+const changesGoing = new WeakMap<State, WeakMap<State, Steps<Set<string> | null>>>();
 function* changesKept(a: State, b: State, ga: Graph, gb: Graph): Steps<Set<string> | null> {
   if (!served(a) || !served(b)) return yield* nobodyChanges(a, b, ga, gb);
-  const k = changesOf.get(b);
-  if (k && k.a.deref() === a && k.ga.deref() === ga && k.gb === gb) return k.out;
-  const out = yield* nobodyChanges(a, b, ga, gb);
-  changesOf.set(b, { a: new WeakRef(a), ga: new WeakRef(ga), gb, out });
-  return out;
+  let going = changesGoing.get(b);
+  if (!going) changesGoing.set(b, (going = new WeakMap()));
+  const kept = () => {
+    const k = changesOf.get(b);
+    return k && k.a.deref() === a && k.ga.deref() === ga && k.gb === gb ? k.out : undefined;
+  };
+  return yield* together(going, a, kept, function* () {
+    const out = yield* nobodyChanges(a, b, ga, gb);
+    changesOf.set(b, { a: new WeakRef(a), ga: new WeakRef(ga), gb, out });
+    return out;
+  });
 }
 function* nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: ReadonlySet<string>): Steps<Set<string> | null> {
   let step = 0;
@@ -8640,16 +8649,20 @@ async function memberView(seed: Seed, s: State, me: Member, asMember = false, be
   const g = viewGraph(seed, s);
   await pauseFor(s)?.();
   const marks = await marksOf(g, s);
+  if (bench) await benchAhead(seed, g, s);
   const own = timed("table.own", () => ownCompanies(g, s, memberIndex(seed, s), me, undefined, marks));
   const v = await fullView(seed, s, me, asMember, own, bench);
-  await pauseFor(s)?.();
+  const pause = pauseFor(s);
+  await pause?.();
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const companies: CompanyRec[] = [];
   let facts = part.stats.facts ?? 0;
   // The trial, while it still opens companies today: a company not opened yet carries its name for the lists (as fullView does).
   const nowMs = Date.now();
   const trialNames = accessFor(s, me.id, nowMs) === "trial" && trialOpensLeft(s, me.id, nowMs) > 0;
+  let k = 0;
   for (const [id, rec] of part.recs) {
+    if ((++k & 255) === 0) await pause?.();
     const r = own.has(id) ? mine.get(pubId(id)) : undefined;
     if (!r) {
       companies.push(trialNames && rec.hidden ? withShownName(rec, g.companies.get(id)?.name) : rec);
@@ -8660,6 +8673,7 @@ async function memberView(seed: Seed, s: State, me: Member, asMember = false, be
   }
   // fullView's facts for `only` count its companies and the facts hidden only for this viewer (they reported them): the latter stay.
   const hiddenForMe = (v.stats.facts ?? 0) - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
+  await pause?.();
   return { ...v, companies: orderForMember(part, companies), stats: { ...part.stats, facts: facts + hiddenForMe, openedWeek: v.stats.openedWeek } };
 }
 
@@ -8783,15 +8797,19 @@ async function viewerView(seed: Seed, s: State, me: Member, asMember: boolean, m
   const g = viewGraph(seed, s);
   await pauseFor(s)?.();
   const marks = await marksOf(g, s);
+  await benchAhead(seed, g, s);
   const own = timed("table.own", () => ownMarked(g, s, memberIndex(seed, s), me, marks));
   const v = await fullView(seed, s, me, asMember, own, true, false, null, metrics ? "whole" : "plain");
-  await pauseFor(s)?.();
+  const pause = pauseFor(s);
+  await pause?.();
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const companies: CompanyRec[] = [];
   let facts = 0;
   let friendly = 0;
   let open = 0;
+  let k = 0;
   for (const [id, rec] of part.recs) {
+    if ((++k & 255) === 0) await pause?.();
     const r = (own.has(id) ? mine.get(pubId(id)) : undefined) ?? rec;
     companies.push(r);
     facts += r.facts.known + r.facts.locked;
@@ -10926,7 +10944,7 @@ function rateStat(pts: RatePoint[], kind: "monthly" | "hourly"): RateStat {
 async function benchAhead(seed: Seed, g: Graph, s: State): Promise<void> {
   if (s !== stateCache || (benchCache?.s === s && benchCache.seed === seed)) return;
   await pauseFor(s)?.();
-  await runSliced(benchPointsSteps(seed, g, s), "table.rates");
+  await runSliced(together(benchGoing, s, () => (benchPointsCache?.s === s && benchPointsCache.seed === seed ? benchPointsCache : undefined), () => benchPointsSteps(seed, g, s)), "table.rates");
   await breathe();
   benchmarks(seed, g, s);
   await breathe();
@@ -10937,6 +10955,7 @@ const inRange = (kind: "monthly" | "hourly", amount: number) => (kind === "hourl
 
 /** Every rate point that counts, with the number of rates on file, kept until the state or the seed changes. */
 let benchPointsCache: { seed: Seed; s: State; pts: RatePoint[]; total: number } | null = null;
+const benchGoing = new WeakMap<State, Steps<{ pts: RatePoint[]; total: number }>>();
 /** The benchmarks as a member with no rate of their own sees them (the same for all of them). */
 let benchCache: { seed: Seed; s: State; b: Benchmarks } | null = null;
 
