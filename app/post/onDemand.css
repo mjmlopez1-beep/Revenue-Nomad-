@@ -1,0 +1,2 @@
+/* What takes a sheet's frame's place stands where it stood (onDemand.tsx): no second slide, no flash of the page behind. */
+html[data-sheet-here] :is(.tp-sheet-wrap, .tp-sheet, .tp-modal, .m-scrim, .m-sheet) { animation-duration: 0s !important; }

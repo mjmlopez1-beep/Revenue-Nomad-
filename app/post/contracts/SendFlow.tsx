@@ -23,6 +23,7 @@ import type { Contracts2View } from "@/lib/documents/contracts2";
 import { PDF_ONLY, WHO_SAY, blankRow, missingSignature, modeOf, rowsFor, rowsProblem, type WhoMode, type WhoRow } from "@/lib/documents/whoSigns";
 import { IconCheck, IconX } from "../../ui/shared";
 import { dapi } from "../DocBuilder";
+import { MISSED_WORDS } from "../onDemand";
 import { readUpload, starterFile } from "./ContractsHome";
 import { Prepare, colourOf, type PrepSigner } from "./Prepare";
 import { SendStep, Switch, type SendResult } from "./SendSheet";
@@ -89,7 +90,8 @@ export function SendFlow({ view, init, phone, onClose, onSent, toast }: { view: 
   const example = async () => {
     setErr(null);
     setBusy("upload");
-    const r = await readUpload(await starterFile("two-column", view.me.name), view.canClose);
+    const f = await starterFile("two-column", view.me.name);
+    const r = f ? await readUpload(f, view.canClose) : { error: MISSED_WORDS };
     setBusy(null);
     took(r, true);
   };
