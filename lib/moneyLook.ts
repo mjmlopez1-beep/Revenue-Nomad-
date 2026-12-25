@@ -106,7 +106,7 @@ export function slipOf(t: BookTerm, today: string): { term: BookTerm; passed: nu
   const shift = (day: string) => sameDay(day, passed);
   // A term is so many months long: from a later first day it ends so many months later.
   const until = t.until && (t.kind === "project" ? shift(t.until) : plusDays(shift(plusDays(t.until, 1)), -1));
-  return { term: { ...t, start: shift(t.start!), ...(until ? { until } : {}), ...(t.steps ? { steps: t.steps.map((s) => ({ ...s, from: shift(s.from) })) } : {}) }, passed, moved, out: moved >= 2 };
+  return { term: { ...t, start: shift(t.start!), ...(until ? { until } : {}), ...(t.next ? { next: shift(t.next) } : {}), ...(t.steps ? { steps: t.steps.map((s) => ({ ...s, from: shift(s.from) })) } : {}) }, passed, moved, out: moved >= 2 };
 }
 /** The client as it counts today: what waits for a signature is in the month it has moved to. */
 export function asCounted<C extends Pick<SourceClient, "terms">>(c: C, today: string): C {

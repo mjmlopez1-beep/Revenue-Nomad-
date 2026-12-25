@@ -483,8 +483,14 @@ function keptOf(h: Here, seen: Seen, now: MoneySource, op: MoneyOp): MoneyBook {
       if (found && !linked.has(found)) companyId = found;
     }
     const seatId = companyId ? (c?.seatId ?? offers.find((o) => o.seatId && o.companyId === companyId)?.seatId) : undefined;
-    // An agreement whose signature was taken back waits here for as long as that can be undone.
-    const waits = (away.get(n.id) ?? []).filter((t) => !n.terms.some((x) => x.id === t.id));
+    // An agreement whose signature was taken back waits here for as long as that can be undone. Signed again, it has no more to wait for, nor has what went on from it.
+    const signed = new Set(n.terms.map((t) => t.deal));
+    const waits: BookTerm[] = [];
+    const gone = new Set<string>();
+    for (const t of away.get(n.id) ?? []) {
+      if ((t.deal && signed.has(t.deal)) || (!t.deal && t.replaces && gone.has(t.replaces)) || n.terms.some((x) => x.id === t.id)) gone.add(t.id);
+      else waits.push(t);
+    }
     const known = shown.get(n.id);
     const dealId = n.dealId ?? (known && !known.dealId ? c?.dealId : undefined);
     return { ...rest, terms: waits.length ? [...n.terms, ...waits] : n.terms, ...(dealId ? { dealId } : {}), ...(companyId ? { companyId } : {}), ...(seatId ? { seatId } : {}) };
