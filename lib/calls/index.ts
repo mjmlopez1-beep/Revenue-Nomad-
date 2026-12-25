@@ -41,7 +41,7 @@ import {
 } from "../workflows/types";
 import { connectedRecorders, readTranscript, recorderOf, RECORDERS } from "./providers";
 import {
-  CALL_WATCH, claudeLink, claudePrompt, deckByRules, followupByRules, isSalesKind, kindByRules, kindByWords, readByRules, readyLine, slidesText, summaryByRules,
+  CALL_WATCH, backOnFrom, claudeLink, claudePrompt, deckByRules, followupByRules, isSalesKind, kindByRules, kindByWords, readByRules, readyLine, slidesText, summaryByRules,
   type CallKind, type EndedCall, type RecorderKey, type RulesReading, type Slide,
 } from "./types";
 import { aiReadOpen, readWithAi } from "./read";
@@ -215,9 +215,11 @@ export function paceAfter(p: CallPace | undefined, outcome: "found" | "empty" | 
   return { nextAt: nowMs + (nowMs - activeAt >= CALL_PACE.quietAfterMs ? CALL_PACE.quietMs : CALL_PACE.everyMs), fails: 0, activeAt };
 }
 const paces = new Map<string, CallPace>();
+/** The calls whose transcript read hung, per member and recorder, the last to hang last. This process only. */
+const hungReads = new Map<string, string[]>();
 /** Tests: the pace of a member's recorder, and a clean slate. */
 export const callPaceOf = (memberId: string, recorder: string) => paces.get(`${memberId}:${recorder}`);
-export const resetCallPace = () => paces.clear();
+export const resetCallPace = () => (paces.clear(), hungReads.clear());
 /**
  * Look for calls that ended and run the workflows they set off. Cheap when nobody has a call
  * workflow on; nothing while the switches are off. Never throws. Resolves with the runs made.
@@ -243,7 +245,7 @@ export async function callTick(nowMs = Date.now(), origin?: string, o: { fast?: 
         const pk = `${memberId}:${r.key}`;
         if (o.fast && (paces.get(pk)?.nextAt ?? 0) > nowMs) continue;
         const cur = s.workflows![memberId].calls?.[r.key];
-        const sinceMs = cur ? Math.max(Date.parse(cur.at) - CALL_WATCH.overlapMs, nowMs - CALL_WATCH.lookBackMs) : nowMs - CALL_WATCH.firstLookMs;
+        const sinceMs = cur ? Math.max(Date.parse(cur.at) - CALL_WATCH.overlapMs, nowMs - CALL_WATCH.lookBackMs, backOnFrom(s.workflows![memberId], r.key, nowMs) ?? 0) : nowMs - CALL_WATCH.firstLookMs;
         let list: EndedCall[];
         try {
           list = await r.listEndedSince(m, sinceMs, nowMs - CALL_WATCH.settleMs, CALL_WATCH.perTick * 2);
@@ -257,11 +259,13 @@ export async function callTick(nowMs = Date.now(), origin?: string, o: { fast?: 
         const paceWas = paces.get(pk);
         paces.set(pk, paceAfter(paces.get(pk), list.some((x) => !seen.has(x.id)) ? "found" : "empty", nowMs));
         const handled: string[] = [];
-        for (const c of list.filter((x) => !seen.has(x.id)).slice(0, CALL_WATCH.perTick)) {
+        // A call whose read hung is read after the others, the last to hang last: it never stands in their way.
+        const hung = hungReads.get(pk) ?? [];
+        for (const c of list.filter((x) => !seen.has(x.id)).sort((a, b) => hung.indexOf(a.id) - hung.indexOf(b.id)).slice(0, CALL_WATCH.perTick)) {
           const company = await companyOfCall(seed, s, m, c);
           const ruled = kindByRules({ title: c.title, external: c.participants.domains.length, stage: company.stage });
           if (ruled === "internal") {
-            handled.push(c.id);
+            handled.push(c.id, ...(c.others ?? []));
             continue;
           }
           let transcript: string | null = null;
@@ -270,16 +274,19 @@ export async function callTick(nowMs = Date.now(), origin?: string, o: { fast?: 
             transcript = await readTranscript(r, m, c.id);
           } catch (e) {
             const code = (e as { code?: string })?.code ?? "";
-            // Not answering at all: nothing more is asked of this recorder until its pace says so, so nobody else's calls wait on it.
+            // Not answering at all: nothing more is asked of this recorder until its pace says so, so nobody else's calls wait on it. For a few hours after the call, then it is listed as unread.
             if (code === "timeout") {
               paces.set(pk, paceAfter(paceWas, "failed", nowMs));
-              break;
+              if (nowMs - Date.parse(c.endedAt) < CALL_WATCH.pendingMs) {
+                hungReads.set(pk, [...hung.filter((x) => x !== c.id), c.id].slice(-20));
+                break;
+              }
             }
             // Still being written, or the recorder didn't answer this once: the next tick tries again, for a few hours after the call.
             if (["pending", "not_found", "busy", "server", "unreachable", "bad_answer"].includes(code) && nowMs - Date.parse(c.endedAt) < CALL_WATCH.pendingMs) continue;
             unread = e instanceof Error && e.message ? e.message : `${r.name} didn't give the transcript.`;
           }
-          handled.push(c.id);
+          handled.push(c.id, ...(c.others ?? []));
           const minutes = Math.round((Date.parse(c.endedAt) - Date.parse(c.startedAt)) / 60_000);
           const base: Omit<CallCtx, "reading"> = { recorder: r.key, id: c.id, ...(c.title ? { title: c.title } : {}), startedAt: c.startedAt, endedAt: c.endedAt, minutes: minutes > 0 && minutes < 12 * 60 ? minutes : null, names: c.participants.names, company, ruled, transcript, ...(unread ? { unread } : {}) };
           const call: CallCtx = { ...base, reading: makeReading(m, s, base, want, nowMs) };
