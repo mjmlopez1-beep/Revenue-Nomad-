@@ -198,6 +198,9 @@ export const AGREE = {
   more: "Anthropic does not train on them. You check every term before it is saved. If you say no, Merlin reads what it can by itself and asks you for the rest.",
 };
 
+/** Why nothing was saved of what an app sent, in words the app can act on. */
+export class AppProblem extends Error {}
+
 /** "Say this to Claude: Find my signed SOWs and add my clients to Merlin." */
 export const APP_SAY = "Find my signed SOWs and add my clients to Merlin.";
 export const cur = (c: Cur): string => CUR_NAME[c];

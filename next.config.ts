@@ -102,7 +102,7 @@ const nextConfig: NextConfig = {
   // An SOW's PDF is read in a thread that loads pdf.js by its path (lib/proposals/reader/pdfPages.ts): the self-contained
   // server has those files only when they are named here. Without them the PDF is read in the server's own thread.
   // So is the process it is read in (the file below).
-  outputFileTracingIncludes: { "/api/money/sow": ["./.next/server/fileprocess.js", "./node_modules/pdfjs-dist/legacy/build/pdf.mjs", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"] },
+  outputFileTracingIncludes: { "/api/money/sow": ["./.next/server/fileprocess.js", "./node_modules/zod/**/*.{js,cjs,json}", "./node_modules/pdfjs-dist/legacy/build/pdf.mjs", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"] },
   // The process a member's file is read in (lib/apart/child.ts), as one file beside the server's own: `.next/server/fileprocess.js`.
   webpack(config, { isServer, nextRuntime }) {
     if (isServer && nextRuntime === "nodejs") {

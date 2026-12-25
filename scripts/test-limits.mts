@@ -265,7 +265,7 @@ const REGISTERED: [string, string, string][] = [
   ["SOW_PAGES_MAX", "lib/moneySow/text.ts", "Pages of one file (\"This file is over 60 pages. Upload the SOW on its own.\")."],
   ["SOW_LETTERS_MAX", "lib/moneySow/text.ts", "Letters of one file, about 60 full pages: the same words."],
   ["SOW_DRAFTS_MAX", "lib/moneySow/draft.ts", "Clients waiting to be checked (\"You have 60 clients waiting to be checked. Check a few, then add more.\")."],
-  ["APP_CLIENTS_MAX", "lib/moneySow/app.ts", "Clients in one add_my_clients call from the member's Claude or ChatGPT."],
+  ["APP_CLIENTS_MAX", "lib/moneySow/sent.ts", "Clients in one add_my_clients call from the member's Claude or ChatGPT."],
   ["DRAFT_VALUES_MAX", "lib/setupDraft.ts", "Values a set-up draft field takes."],
   ["MAX_TEXT", "lib/linkedin/read.ts", "Characters read from a LinkedIn file."],
   ["MAX_SMALL", "lib/linkedin/read.ts", "Characters in a small LinkedIn field."],

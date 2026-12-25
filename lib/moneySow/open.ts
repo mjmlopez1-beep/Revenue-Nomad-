@@ -9,7 +9,7 @@ import { PDF_PAGES } from "../proposals/reader/pdfPages";
 import { build, type Built } from "./build";
 import { check, refusedOf, type Reading } from "./check";
 import { siteIn, type Own } from "./names";
-import { fileText, pieces, SOW_LETTERS_MAX, SOW_PAGES_MAX, type FileText } from "./text";
+import { fileText, pieces, shortRuns, SOW_LETTERS_MAX, SOW_PAGES_MAX, type FileText } from "./text";
 import { REFUSED, type Refusal } from "./words";
 
 export interface SowFile {
@@ -74,8 +74,7 @@ export async function wordsOf(file: SowFile): Promise<FileText> {
     throw e;
   }
   if (doc.pages > SOW_PAGES_MAX || doc.lines.length >= LINES_MOST || (doc.pages >= PDF_PAGES && file.buf.subarray(0, 1024).includes("%PDF-") && (await pagesOf(file.buf)) > SOW_PAGES_MAX)) throw new No("long");
-  // A run of brackets is read as spaces, and the rules look at each one from every other.
-  for (const l of [...doc.lines, ...doc.edges]) l.text = l.text.replace(/[\s[\]]{40,}/g, (m) => m.slice(0, 40));
+  for (const l of [...doc.lines, ...doc.edges]) l.text = shortRuns(l.text);
   const f = fileText(doc);
   if (f.text.length > SOW_LETTERS_MAX) throw new No("long");
   // A scan with a stamp on each page ("Envelope ID 1234") has a few words, and none of them are the SOW.

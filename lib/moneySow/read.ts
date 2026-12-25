@@ -19,11 +19,12 @@ import { aiConfigured } from "../proposals/aiConfig";
 import { chargeIn, type SowRun } from "../proposals/aiUsage";
 import { loadSeed, loadState, memberByToken, tableInternals as T, zoneOf } from "../table";
 import { asksLeft, freshDrafts, SOW_DRAFTS_MAX } from "./draft";
+import { keyOf } from "./key";
 import { No, type Ruled, type SowFile } from "./open";
 import { ownNames } from "./own";
 import { readWithAnthropic, type SowReading } from "./reading";
 import { SOW_READS_MAX, sowState } from "./reads";
-import { addDraftsIn, agreeIn, giveBackIn, keyOf, takeRead } from "./store";
+import { addDraftsIn, agreeIn, giveBackIn, takeRead } from "./store";
 import type { FileText } from "./text";
 import { AGREE, APP_SAY, notUsed, USED_UP, type NotUsed, type Refusal } from "./words";
 

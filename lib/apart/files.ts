@@ -8,8 +8,8 @@
  */
 import path from "node:path";
 import { apart } from "./apart";
-import type { Jobs, Said } from "./jobs";
-import { Locked, NoText, NotRead } from "../proposals/reader/doc";
+import type { Jobs } from "./jobs";
+import { saidAgain, type Said } from "./said";
 
 /** How long one file may take. A full SOW of 60 pages takes about a second. */
 export const FILE_MS = 10_000;
@@ -32,7 +32,6 @@ const files = apart<{ job: keyof Jobs; args: unknown[]; ms: number }, { got: unk
 export const filePid = files.pid;
 
 type Out<J extends keyof Jobs> = Awaited<ReturnType<Jobs[J]>>;
-const SAID = { Locked, NoText, NotRead };
 /**
  * `late`: what to throw for a file that was stopped. `full`: for one too many waiting. Without it, `late`'s.
  * Anything else that goes wrong is thrown as an error that names the job and nothing of the file.
@@ -43,6 +42,6 @@ export async function aside<J extends keyof Jobs>(job: J, args: Parameters<Jobs[
   if (a.why === "full") throw (no.full ?? no.late)();
   if (a.why) throw new Error(`file process: ${job} ${a.why}`);
   const out = a.out!;
-  if ("said" in out) throw new SAID[out.said](out.words);
+  if ("said" in out) throw saidAgain(out);
   return out.got as Out<J>;
 }

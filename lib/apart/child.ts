@@ -3,7 +3,8 @@
  * `.next/server/fileprocess.js`; the checks run it as it is here. It is given one file at a time and keeps nothing of it.
  */
 import { Worker } from "node:worker_threads";
-import { JOBS, saidOf } from "./jobs";
+import { JOBS } from "./jobs";
+import { saidOf } from "./said";
 
 const stop = () => process.kill(process.pid, "SIGKILL");
 process.on("disconnect", stop);

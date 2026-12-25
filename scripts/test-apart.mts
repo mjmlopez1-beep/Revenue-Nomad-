@@ -2,7 +2,7 @@
  * A member's file is read in a process of its own (lib/apart, `.next/server/fileprocess.js`): files made to hold Merlin for
  * minutes are read or stopped there, while the server answers everyone else. In process, no server, no network.
  *
- *  1. Ten made-up files, each under 100 KB: an answer in time, and the server's own thread never still for a second.
+ *  1. Ten made-up files, each under 100 KB, and what an app sends of its own: an answer in time, and the server's own thread never still for a second.
  *  2. The process: one at a time, stopped when late, a fresh one after, turns between members, nothing of the server's settings.
  *  3. The same answers and the same errors as reading here, for a real SOW and for files that can't be read.
  *  4. The built app has the process as one file, and it reads a file (after `npm run build`).
@@ -15,6 +15,7 @@ import path from "node:path";
 import { apart, type Kind } from "../lib/apart/apart";
 import { aside, FILE_MS, filePid, FILES_WAITING_MOST } from "../lib/apart/files";
 import { firstRead, secondRead } from "../lib/moneySow/open";
+import { AppProblem } from "../lib/moneySow/words";
 import { amountsIn } from "../lib/moneySow/values";
 import { Locked, NotRead, readDoc } from "../lib/proposals/reader";
 import { SAMPLES, wordOf, zipOf } from "./sow-samples.mts";
@@ -77,6 +78,16 @@ async function main() {
     check(`  and the server's own thread never stood still for a second`, r.stood < 1_000, r);
     console.log(`   ${what}: ${r.got}, ${Math.round(r.took)} ms, still ${Math.round(r.stood)} ms`);
   }
+
+  // The same rules read what the member's Claude or ChatGPT sends: ten clients, every sentence as long as it may be.
+  for (const x of ["[", "[ ] ", "$8,500 a month ", "End on 9 days notice. "]) {
+    const quote = (k: number) => k + x.repeat(600).slice(0, 590);
+    const clients = Array.from({ length: 10 }, (_, i) => ({ client: `Norwood ${i}`, prices: Array.from({ length: 8 }, (_, k) => ({ amount: "$8,500", per: "month", quote: quote(k) })), notice: { number: 30, unit: "day", quote: quote(8) }, length: { number: 6, unit: "month", quote: quote(9) } }));
+    const r = await still(() => aside("readClients", [{ clients }, by], no).then((g) => g.drafts.length + g.left.length > 0, () => false));
+    check(`an app's ten clients in sentences of ${JSON.stringify(x)}: read in seconds, off the server's thread`, r.got && r.took < 9_000 && r.stood < 1_000, r);
+  }
+  const odd = await aside("readClients", [{ clients: [], who: "someone else" }, by], no).then(() => null, (e: Error) => e);
+  check("  and what can't be used is said back in the same words", odd instanceof AppProblem && /Nothing was saved\.$/.test(odd.message), String(odd));
 
   console.log("2. The process");
   {
