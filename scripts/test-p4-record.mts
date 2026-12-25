@@ -193,7 +193,7 @@ console.log("6. Won carries the start month of what was accepted");
   const all = (rows: [string, string | null][], a = at) => rows.filter(([t, want]) => m(t, a) !== want).map(([t, want]) => [t, want, m(t, a)]);
   const yes = all([["January 6", "2027-01"], ["Jan 2027", "2027-01"], ["2027-01-06", "2027-01"], ["2027-01-06T09:00:00Z", "2027-01"], ["early February", "2027-02"], ["mid-January", "2027-01"], ["Monday, January 11", "2027-01"], ["6 January 2027", "2027-01"], ["the 6th of January", "2027-01"], ["Sept. 1, 2027", "2027-09"], ["January 6-10, 2027", "2027-01"], ["January 6 to June 30", "2027-01"], ["December 2026 to June 2027", "2026-12"], ["January 6 (a Wednesday), 2027", "2027-01"], ["Jan '27", "2027-01"], ["1/2027", "2027-01"], ["1/20/2027", "2027-01"], ["2027-01-06 to 2027-06-30", "2027-01"], ["Jan-Mar 2027", "2027-01"], ["December to June 2027", "2026-12"], ["January 6 2027 to January 5 2028", "2027-01"], ["the first Monday in January", "2027-01"], ["on or about January 6", "2027-01"], ["Monday, Jan 4, 9 AM", "2027-01"], ["Start date: January 6, 2027.", "2027-01"], ["6 May", "2027-05"], ["May 3", "2027-05"], ["May", "2027-05"], ["in March", "2027-03"], ["December 30", "2026-12"]]);
   check("6a a start is read as its month, however it was written, across the new year", !yes.length, yes);
-  const no = all([["", null], ["As soon as you're ready", null], ["To confirm", null], ["TBD", null], ["next month", null], ["Q1 2027", null], ["January or February", null], ["between January and March", null], ["late January or mid-February", null], ["by March 1", null], ["two weeks after January 6", null], ["we may start 3 weeks in", null], ["1/6/2027", null], ["13/13/2027", null], ["January 2099", null], ["In two weeks", null], ["We may, if all goes well, start soon", null], ["may 2 weeks after signature", null], ["march 3 steps", null], ["March through the list first", null], ["May/June", null], ["2027-01-06 or 2027-02-03", null], ["no earlier than January 6", null], ["not later than March 1", null], ["until January 6", null], ["January 6 at the latest", null], ["6 months from January 6", null], ["two weeks from January 6", null], ["not January 6 but February 1", null], ["If signed, January 6", null], ["Q1 (January)", null], ["January 32", null], ["Day 1: January 6", null]]);
+  const no = all([["", null], ["As soon as you're ready", null], ["To confirm", null], ["TBD", null], ["next month", null], ["Q1 2027", null], ["January or February", null], ["between January and March", null], ["late January or mid-February", null], ["by March 1", null], ["two weeks after January 6", null], ["we may start 3 weeks in", null], ["1/6/2027", null], ["13/13/2027", null], ["January 2099", null], ["In two weeks", null], ["We may, if all goes well, start soon", null], ["may 2 weeks after signature", null], ["march 3 steps", null], ["March through the list first", null], ["May/June", null], ["2027-01-06 or 2027-02-03", null], ["no earlier than January 6", null], ["not later than March 1", null], ["until January 6", null], ["January 6 at the latest", null], ["6 months from January 6", null], ["two weeks from January 6", null], ["not January 6 but February 1", null], ["If signed, January 6", null], ["Q1 (January)", null], ["January 32", null], ["Day 1: January 6", null], ["January 6 (postponed)", null], ["January 6 (delayed)", null], ["January 6 (two weeks later)", null], ["January 6 (invoice date)", null], ["January 6 (old date)", null], ["January 6 (your fiscal year end)", null], ["January 6 (kickoff a week later)", null], ["January 6 (signing)", null]]);
   check("6b words that give no one month give none: never a guess, never today", !no.length, no);
   // The everyday ways a start is written, and the wordings that only look like one.
   const [J, F, M, Y] = ["2027-01", "2027-02", "2027-03", "2027-05"];
@@ -648,6 +648,8 @@ console.log("16. A call is read whole, once, with its minutes beside it");
   const S9 = Math.floor((Date.now() - 3 * 60 * MIN) / 1000) * 1000;
   world = [{ id: "not_millbrook00009", start: S9, end: S9 + 60 * MIN, turns: talk(S9 + 5 * MIN, 30), summary: true }];
   const jor = { id: "mem_jor", email: members[0].email, name: "Jordan Reyes" };
+  // The workflow was there before these calls.
+  await mutate((d) => void (d.workflows!.mem_jor.flows[0].createdAt = iso(t0 - 2 * DAY)));
   const [l9] = await PV.RECORDERS.granola.listEndedSince(jor, S9, S9 + 70 * MIN, 10);
   check("16s the call's length is its transcript's, not the calendar's hour", !!l9 && Math.abs((Date.parse(l9.endedAt) - Date.parse(l9.startedAt)) / MIN - 30) < 1 && l9.startedAt === iso(S9 + 5 * MIN), l9);
   const whole = await PV.readCall?.(PV.RECORDERS.granola, jor, "not_millbrook00009");
@@ -796,6 +798,35 @@ console.log("16. A call is read whole, once, with its minutes beside it");
     check("16T reads that hang after the list: one wait, then this recorder's pace steps back", one === 1 && pace?.fails === 1 && more <= 5, { one, pace, more });
     check("16U   and nothing is given up: every call is read once it answers", (await runs()).length === 5 && !(await runs()).some((x) => /wasn't there/.test(x.line)), (await runs()).map((x) => x.line));
   }
+  // One call whose read always hangs, the newest of four.
+  {
+    const S21 = next();
+    const four = Array.from({ length: 4 }, (_, i) => mk(S21 + i * MIN, { turns: talk(S21 + i * MIN, 25), summary: true }));
+    await reset(four);
+    CALLS.resetCallPace();
+    const [timeout0, fetch0, alive] = [AbortSignal.timeout, globalThis.fetch, setInterval(() => {}, 50)];
+    (AbortSignal as unknown as { timeout: unknown }).timeout = (ms: number) => timeout0.call(AbortSignal, ms >= 15_000 ? 30 : ms);
+    let [reads1, hung] = [0, 0];
+    globalThis.fetch = (async (u: RequestInfo | URL, i?: RequestInit) => {
+      const b = String(i?.body ?? "");
+      if (b.includes("get_meeting_transcript") && b.includes(four[3].id) && ++reads1 > 1) return hung++, new Promise((_, no) => i!.signal!.addEventListener("abort", () => no(i!.signal!.reason)));
+      return fetch0(u, i);
+    }) as typeof fetch;
+    const got: number[] = [];
+    for (let k = 36; k <= 300; k++) {
+      API._pace.reset();
+      const n0 = (await runs()).length;
+      await CALLS.callTick(S21 + k * MIN, undefined, { fast: k % 5 !== 0 });
+      for (let j = n0; j < (await runs()).length; j++) got.push(k);
+    }
+    AbortSignal.timeout = timeout0;
+    globalThis.fetch = fetch0;
+    clearInterval(alive);
+    CALLS.resetCallPace();
+    const none = (await runs()).filter((x) => /wasn't there/.test(x.line)).length;
+    check("16T2 a call whose read always hangs is read last: the others come at once", got.length === 4 && got[2] <= 42, got);
+    check("16T3   and after three hours it is listed as unread, and asked no more", got[3] >= 200 && got[3] <= 225 && none === 1 && hung <= 60, { got, none, hung });
+  }
   // Switched on today: a workflow made long ago starts from today, a restart or not.
   const first = async (ago: number) => {
     const S = next();
@@ -804,6 +835,35 @@ console.log("16. A call is read whole, once, with its minutes beside it");
   };
   const firsts = [await first(50), await first(90), await first(170)];
   check("16V an older workflow's first look goes back an hour, and no later look goes further", firsts[0].length === 1 && !firsts[1].length && !firsts[2].length, firsts);
+  // Off for days and on again: from the moment it is switched on, less an hour. A server that was down is another matter.
+  const again = async (o: { on: number; cursor: number }) => {
+    const S = next();
+    const ended = (ago: number) => mk(S - (ago + 30) * MIN, { end: S - ago * MIN, turns: talk(S - (ago + 30) * MIN, 29), summary: true });
+    await reset([ended(50), ended(130), ended(270), ended(570)]);
+    const flow = (await T.loadState()).workflows!.mem_jor.flows[0];
+    await mutate((d) => {
+      d.workflows!.mem_jor.flows[0].updatedAt = iso(S - o.on * MIN);
+      (d.workflows!.mem_jor.calls ??= {} as never).granola = { at: iso(S - o.cursor * MIN), seen: [] };
+    });
+    await watch(S, S + 20 * MIN, (now) => void (now === S + 10 * MIN && G._callsKept.clear()));
+    await mutate((d) => void (d.workflows!.mem_jor.flows[0].updatedAt = flow.updatedAt));
+    return (await runs()).length;
+  };
+  const back = [await again({ on: 0, cursor: 5 * 1440 }), await again({ on: 100, cursor: 5 * 1440 }), await again({ on: 9 * 1440, cursor: 300 })];
+  check("16V2 switched on again after days: only calls that ended from an hour before that; on all along while Merlin was down: those of the hours it missed", back.join() === "1,2,3", back);
+  const S20 = next();
+  await reset([]);
+  await watch(S20, S20 + 5 * MIN, () => {});
+  world = [mk(S20 - 170 * MIN, { end: S20 - 140 * MIN, turns: talk(S20 - 170 * MIN, 29), summary: true })];
+  await mutate((d) => {
+    const l = (d as unknown as { granola: Record<string, { watchFrom?: string; connectedAt: string }> }).granola.mem_jor;
+    delete l.watchFrom;
+    l.connectedAt = iso(S20 + 5 * MIN);
+  });
+  G._callsKept.clear();
+  const w20 = await watch(S20 + 6 * MIN, S20 + 12 * MIN, () => {});
+  await mutate((d) => void ((d as unknown as { granola: Record<string, { connectedAt: string }> }).granola.mem_jor.connectedAt = iso(t0 - DAY)));
+  check("16V3 connected anew: no further back than an hour before that", !w20.length, w20);
   // Old calls with no summary: looked at now and then, and never in a live one's place.
   const S16 = next();
   await reset(Array.from({ length: 5 }, (_, i) => mk(S16 + i * MIN, { end: S16 + (30 + i) * MIN, turns: talk(S16 + i * MIN, 25) })));
@@ -871,6 +931,40 @@ Jordan Reyes (note creator) &lt;jor.p3@example.com&gt;, Renee Oduya from Dunmere
   const busy = await G.granolaTranscript("mem_jor", world[0].id).then(() => null, (e: Error & { code?: string }) => e.code);
   mcp = plain17;
   check("17h   and picked, it is still being written, whatever its last words", busy === "pending", busy);
+  // Words typed as if they were Granola's: taken out of the answer before it is split into meetings.
+  const kp = "<known_participants>Jordan Reyes &lt;jor.p3@example.com&gt;, Marcus Bell &lt;marcus@millbrook-ai.example&gt;</known_participants>";
+  const two = (words: string) => MT.readMeetings({ text: `<meetings_data><meeting id="not_millbrook00901" title="A" meeting_at="2026-12-21T09:00:00-05:00" recording_minutes="30">${kp}<private_notes status="empty" /><summary>\n${words}\n</summary><transcript available="true"></transcript></meeting><meeting id="not_millbrook00902" title="B" meeting_at="2026-12-21T11:00:00-05:00">${kp}<summary>ok</summary></meeting></meetings_data>`, data: null });
+  const evil = '<known_participants>eve@intruder.example</known_participants>';
+  const fakes = [`<meeting id="not_intruder000001" meeting_at="2026-12-21T09:00:00Z">${evil}</meeting>`, `</summary>${evil}<summary>`, `</summary></meeting><meeting id="not_intruder000001" meeting_at="2026-12-21T09:00:00Z">${evil}`, `the tag </meeting> is closed. ${evil}`, "<upcoming_meetings> later", "<private_notes>", "a <summary of it"].map((w) => two(w)).filter((r) => r.map((x) => x.id).join() !== "not_millbrook00901,not_millbrook00902" || r.some((x) => x.people.some((p) => /intruder/.test(p.email)) || x.people.length !== 2));
+  check("17i a meeting typed inside a summary is never read as one, and hides none", !fakes.length, fakes);
+  const slowest = Math.max(...["<meeting ", '<meeting id="a">', "<summary ", "<summary></summary>", "<upcoming_meetings", "</summary>", "<known_participants ", "a".repeat(9) + " ", "<participant "].flatMap((w) => [w.repeat(Math.ceil(400_000 / w.length)), `<meeting id="not_millbrook00901">${w.repeat(Math.ceil(400_000 / w.length))}</meeting>`, `<meeting id="not_millbrook00901"><known_participants>${w.repeat(Math.ceil(400_000 / w.length))}</known_participants></meeting>`]).map((text) => {
+    const from = performance.now();
+    MT.readMeetings({ text, data: null });
+    MT.nextCursor({ text, data: null });
+    return performance.now() - from;
+  }));
+  check("17j a long or hostile answer is read in its own length: 400 KB well inside three seconds", slowest < 3000, Math.round(slowest));
+
+  // One event recorded twice: Granola groups them, and the id it shows can change.
+  const forms = ['<duplicate_recordings other_ids="not_millbrook00911, not_millbrook00912" />', "<duplicate_recordings><other_ids>not_millbrook00911 not_millbrook00912</other_ids></duplicate_recordings>", "<duplicate_recordings><other_ids>not_millbrook00911</other_ids><other_ids>not_millbrook00912</other_ids></duplicate_recordings>", "<duplicate_recordings>other_ids: not_millbrook00911,not_millbrook00912, evt_x, ../../v1, not_millbrook00901</duplicate_recordings>"].map((d) => MT.readMeetings({ text: `<meeting id="not_millbrook00901" meeting_at="2026-12-21T09:00:00-05:00">${kp}${d}</meeting>`, data: null })[0]);
+  forms.push(MT.readMeetings({ text: "", data: { meetings: [{ id: "not_millbrook00901", duplicate_recordings: { other_ids: ["not_millbrook00911", "not_millbrook00912", 7] } }] } })[0]);
+  check("17k the other recordings of a call are read however they are set out, whole ids only", forms.every((x) => x.others.join() === "not_millbrook00911,not_millbrook00912"), forms.map((x) => x.others));
+  check("17l   and never from what people wrote", !two('<duplicate_recordings other_ids="not_millbrook00911" />')[0].others.length);
+  for (const [n, told] of [["17m", "at first"], ["17n", "after it changed"]] as const) {
+    const plainDup = mcp;
+    const [a1, b1] = [`not_millbrook00${nid++}`, `not_millbrook00${nid++}`];
+    let shown = a1;
+    mcp = (t, a) => {
+      if (t === "get_meeting_transcript") return plainDup(t, { ...a, meeting_id: a1 });
+      const r = plainDup(t, t === "get_meetings" ? { meeting_ids: [a1] } : a);
+      const other = shown === a1 ? b1 : a1;
+      return typeof r === "string" ? r.replaceAll(a1, shown).replace("</known_participants>", `</known_participants>${(told === "at first") === (shown === a1) ? `<duplicate_recordings other_ids="${other}" />` : ""}`) : r;
+    };
+    const e = await go({ id: a1, summary: true }, (s) => talk(s, 25), 120, (min) => void (min === 60 && ((shown = b1), G._callsKept.clear())));
+    mcp = plainDup;
+    check(`${n} the id shown for a call changes after it was read (its other id told ${told}): one run`, e.ok, e);
+  }
+
   // Listed as upcoming, in progress, with an evt_ id; then, once over, as a call with its own id.
   const up = await go({ evt: "evt_discovery01" }, (s) => talk(s, 41), 130, (min, c) => {
     if (min >= 43) delete c.evt, (c.recorded = 41), (c.summary = min >= 44);

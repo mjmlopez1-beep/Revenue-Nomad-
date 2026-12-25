@@ -8,13 +8,14 @@
  * <known_participants>, <folders/>, <private_notes status/>, <summary> in Markdown, <transcript
  * available/> and <context_for_agents>. One not over yet is under <upcoming_meetings> with an evt_ id,
  * ends_at and sometimes in_progress, and no summary. What people wrote inside (the summary, the notes,
- * the context) is data: only whether there is a summary is read from it, never a name, a time or an address.
+ * the context) is data: it comes out of the answer before anything is read, and only whether there was a
+ * summary is kept. Every pass goes forward once, so a long or a hostile answer costs its length, not more.
  *
  * Both shapes are read here, tolerantly: a field Merlin can't find is
  * left out, never guessed. Pure functions, no network, for scripts/test-granola.mts.
  */
 import type { CallTime } from "../calls/types";
-import type { CallPerson } from "./types";
+import { MEETING_ID, type CallPerson } from "./types";
 
 export interface Meeting {
   id: string;
@@ -23,6 +24,8 @@ export interface Meeting {
   offset: number | null;
   /** From its start to its end on file; with no end, how long was recorded. A length, never a sign that it is over: a call that began late is still going then. */
   minutes: number | null;
+  /** Other recordings of the same event, when the answer groups them (duplicate_recordings): the id shown for a call can change between them. */
+  others: string[];
   /** Granola says it is on now. */
   going: boolean;
   title: string;
@@ -39,7 +42,7 @@ export interface TranscriptPage {
   unavailable: string | null;
 }
 
-const EMAIL = /[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
+const EMAIL = /[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
 const ent = (x: string) =>
   x
     .replace(/&lt;/g, "<")
@@ -75,13 +78,96 @@ function attrs(s: string): Record<string, string> {
   for (const m of s.matchAll(/([A-Za-z_][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) out[m[1].toLowerCase()] = ent(m[2] ?? m[3] ?? "");
   return out;
 }
+/** The most of an answer that is read (characters): many times what Granola sends for ten meetings with their summaries. */
+const ANSWER_CAP = 1_000_000;
+/** The most of one tag, and of one block of names, that is read. */
+const TAG_CAP = 4000;
+const BLOCK_CAP = 20_000;
+/** Small letters for A to Z only, so every place in the text stays where it was. */
+const lower = (t: string) => t.replace(/[A-Z]/g, (c) => c.toLowerCase());
+/** Where the tag that opens at `from` ends (just past its ">"), a ">" inside quotes left alone. -1: no end near. */
+function tagEnd(t: string, from: number): number {
+  const stop = Math.min(t.length, from + TAG_CAP);
+  let quote = "";
+  for (let i = from + 1; i < stop; i++) {
+    const c = t[i];
+    if (quote) quote = c === quote ? "" : quote;
+    // A quote opens only after "=": the apostrophe in "Dana's" is a letter.
+    else if ((c === '"' || c === "'") && t[i - 1] === "=") quote = c;
+    else if (c === ">") return i + 1;
+  }
+  return -1;
+}
+/** The next `needle` at or after a place, remembered: once there is none, it is never looked for again. */
+function finder(t: string, needle: string): (from: number) => number {
+  let at = -2;
+  return (from) => (at === -1 || at >= from ? at : (at = t.indexOf(needle, from)));
+}
+/** Each block of one of these names, whole, in order: a tag alone (<owner .../>), or up to its first close. */
+function blocksOf(body: string, names: string): string[] {
+  const low = lower(body);
+  const re = new RegExp(`<(${names})(?=[\\s/>])`, "g");
+  const closes = new Map<string, (from: number) => number>();
+  const out: string[] = [];
+  for (let m = re.exec(low); m && out.length < 100; m = re.exec(low)) {
+    const open = tagEnd(low, m.index);
+    if (open < 0) continue;
+    const close = `</${m[1]}>`;
+    if (!closes.has(m[1])) closes.set(m[1], finder(low, close));
+    const end = low[open - 2] === "/" ? -1 : closes.get(m[1])!(open);
+    out.push(body.slice(m.index, Math.min(end < 0 ? open : end + close.length, m.index + BLOCK_CAP)));
+    re.lastIndex = end < 0 ? open : end + close.length;
+  }
+  return out;
+}
 const child = (body: string, ...names: string[]) => {
   for (const n of names) {
-    const m = new RegExp(`<${n}\\b[^>]*>([\\s\\S]*?)</${n}>`, "i").exec(body);
-    if (m) return ent(m[1].replace(/<[^>]+>/g, "").trim());
+    const b = blocksOf(body, n)[0];
+    const text = b ? ent(b.replace(/<[^<>]*>/g, "").trim()) : "";
+    if (text) return text;
   }
   return "";
 };
+
+/** Left where a summary was, and where a block of people's words closed that never opened. */
+const HAD_SUMMARY = "<has_summary/>";
+const STRAY = "<stray_close/>";
+/**
+ * The answer without what people wrote: the summaries, notes, context and excerpts come out whole,
+ * before it is split into meetings, so a <meeting> or an <upcoming_meetings> typed in one is never
+ * read as Granola's. A block that closes itself and opens again runs to its last close in that
+ * meeting; a close with no opening marks its meeting as one that words made up.
+ */
+function withoutWords(text: string): string {
+  const low = lower(text);
+  const re = /<(\/?)(summary|ai_summary|private_notes|context_for_agents|excerpt)(?=[\s/>])/g;
+  const meetingEnd = finder(low, "</meeting>");
+  const out: string[] = [];
+  let from = 0;
+  for (let m = re.exec(low); m; m = re.exec(low)) {
+    out.push(text.slice(from, m.index));
+    const open = tagEnd(low, m.index);
+    if (m[1]) {
+      out.push(STRAY);
+      from = open < 0 ? m.index + m[0].length : open;
+    } else if (open > 0 && low[open - 2] === "/") from = open;
+    else {
+      const close = `</${m[2]}>`;
+      let end = open < 0 ? -1 : low.indexOf(close, open);
+      // Never closed: the rest is somebody's words, as far as anyone can tell.
+      if (end < 0) return out.join("");
+      const stop = meetingEnd(end);
+      if (stop > 0) end = Math.max(end, low.lastIndexOf(close, stop));
+      if (m[2].endsWith("summary") && summaryIn(ent(text.slice(open, Math.min(end, open + 400)).replace(/<[^<>]*>/g, "").trim()))) out.push(HAD_SUMMARY);
+      from = end + close.length;
+    }
+    re.lastIndex = from;
+  }
+  out.push(text.slice(from));
+  return out.join("");
+}
+/** The ids in a duplicate_recordings, however they are set out: only whole, well-formed ones, never the meeting's own. */
+const idsIn = (x: unknown, own: string): string[] => [...new Set((typeof x === "string" ? x : JSON.stringify(x ?? "")).slice(0, BLOCK_CAP).split(/[^A-Za-z0-9_-]+/).filter((i) => MEETING_ID.test(i) && i !== own))].slice(0, 50);
 
 /** People in a block of text: <participant name= email=/> tags, "Name <email>" pairs, then bare emails. */
 function peopleIn(body: string): { people: CallPerson[]; creator: string | null } {
@@ -93,7 +179,7 @@ function peopleIn(body: string): { people: CallPerson[]; creator: string | null 
     const was = people.get(e);
     if (!was || (!was.name && name)) people.set(e, { name: name.trim().replace(/^["']|["']$/g, "").slice(0, 80), email: e });
   };
-  for (const m of body.matchAll(/<(participant|attendee|person|invitee|creator|note_creator|owner)\b([^>]*?)\/?>(?:([^<]*)<\/\1>)?/gi)) {
+  for (const m of body.matchAll(/<(participant|attendee|person|invitee|creator|note_creator|owner)\b([^<>]*?)\/?>(?:([^<]*)<\/\1>)?/gi)) {
     const a = attrs(m[2]);
     const email = a.email || (m[3] ?? "").match(EMAIL)?.[0] || "";
     const name = a.name || (m[3] ?? "").replace(EMAIL, "").replace(/[<>()]/g, "").trim();
@@ -102,7 +188,7 @@ function peopleIn(body: string): { people: CallPerson[]; creator: string | null 
     add(ent(name), email);
   }
   // The rest as plain text: other tags out, then entities decoded ("Dana &lt;dana@...&gt;" is "Dana <dana@...>").
-  const plain = ent(body.replace(/<(participant|attendee|person|invitee|creator|note_creator|owner)\b[^>]*?\/?>(?:[^<]*<\/\1>)?/gi, " ").replace(/<\/?[A-Za-z_][^<>]*>/g, "\n"));
+  const plain = ent(body.replace(/<(participant|attendee|person|invitee|creator|note_creator|owner)\b[^<>]*?\/?>(?:[^<]*<\/\1>)?/gi, " ").replace(/<\/?[A-Za-z_][^<>]*>/g, "\n")).replace(/[^\S\n]+/g, " ");
   for (const m of plain.matchAll(/([^\n<>,;()"]{1,80}?)\s*<([^<>\s]+@[^<>\s]+)>/g)) add(m[1].replace(/^[\s\-*:]+/, ""), m[2]);
   for (const m of plain.matchAll(EMAIL)) add("", m[0]);
   return { people: [...people.values()], creator };
@@ -135,7 +221,7 @@ function meetingOfJson(o: Record<string, unknown>): Meeting | null {
   const dur = typeof o.duration_minutes === "number" ? Math.round(o.duration_minutes) : null;
   const going = o.in_progress === true || o.in_progress === "true";
   const summary = [o.summary, o.summary_text, o.summary_markdown, o.ai_summary].some((x) => summaryIn(str(x)));
-  return { id, when, offset, minutes: dur && dur > 0 && dur <= 720 ? dur : minutesBetween(when, end) ?? recordedMinutes(o.recording_minutes), going, title: str(o.title ?? o.name).slice(0, 300), people: dedupe(people), creator, summary };
+  return { id, when, offset, minutes: dur && dur > 0 && dur <= 720 ? dur : minutesBetween(when, end) ?? recordedMinutes(o.recording_minutes), others: idsIn([o.duplicate_recordings, o.other_ids], id), going, title: str(o.title ?? o.name).slice(0, 300), people: dedupe(people), creator, summary };
 }
 const dedupe = (ps: CallPerson[]) => {
   const m = new Map<string, CallPerson>();
@@ -151,24 +237,37 @@ function meetingsOfJson(data: unknown): Meeting[] | null {
   return list.map((x) => (x && typeof x === "object" ? meetingOfJson(x as Record<string, unknown>) : null)).filter((x): x is Meeting => !!x);
 }
 
-function meetingsOfXml(text: string): Meeting[] {
-  // Upcoming meetings (evt_...) come in their own block: never a call that happened.
-  const past = text.replace(/<upcoming_meetings\b[\s\S]*?<\/upcoming_meetings>/gi, "");
+function meetingsOfXml(raw: string): Meeting[] {
+  // What people wrote comes out first; then the upcoming meetings (evt_...), in their own block: never a call that happened.
+  let text = withoutWords(raw);
+  for (let at = lower(text).indexOf("<upcoming_meetings"), n = 0; at >= 0 && n < 5; at = lower(text).indexOf("<upcoming_meetings"), n++) {
+    const open = tagEnd(text, at);
+    const close = lower(text).indexOf("</upcoming_meetings>", at);
+    text = text.slice(0, at) + (open > 0 && text[open - 2] === "/" ? text.slice(open) : close < 0 ? "" : text.slice(close + 20));
+  }
+  const low = lower(text);
+  const re = /<(meeting|note|document)(?=[\s/>])/g;
+  const ends = new Map(["meeting", "note", "document"].map((n) => [n, finder(low, `</${n}>`)]));
   const out: Meeting[] = [];
-  // A title may hold a ">", and a meeting may be one tag with nothing inside.
-  for (const m of past.matchAll(/<(meeting|note|document)(?=[\s/>])((?:"[^"]*"|'[^']*'|\/(?!>)|[^>"'/])*)(?:\/>|>([\s\S]*?)<\/\1>)/gi)) {
-    const a = attrs(m[2]);
-    const whole = m[3] ?? "";
-    // The words people wrote come out first: no name, time or address is read from them.
-    const body = whole.replace(/<(summary|ai_summary|private_notes|context_for_agents|excerpt|transcript)\b(?:"[^"]*"|[^>"])*?(?:\/>|>[\s\S]*<\/\1>)/gi, "");
-    const id = a.id || a.meeting_id || a.note_id || child(body, "id", "meeting_id");
+  for (let m = re.exec(low); m && out.length < 200; m = re.exec(low)) {
+    // A title may hold a ">", and a meeting may be one tag with nothing inside.
+    const open = tagEnd(low, m.index);
+    if (open < 0) continue;
+    const a = attrs(text.slice(m.index, open));
+    const alone = low[open - 2] === "/";
+    const close = alone ? -1 : ends.get(m[1])!(open);
+    const body = close < 0 ? "" : text.slice(open, close);
+    re.lastIndex = close < 0 ? open : close;
+    // Words that closed their own block and went on as if they were Granola.
+    if ((!alone && close < 0) || body.includes(STRAY)) continue;
+    const id = (a.id || a.meeting_id || a.note_id || child(body, "id", "meeting_id")).trim();
     if (!id) continue;
     const { when, offset } = whenOf(a.meeting_at || a.start || a.date || a.scheduled_start || child(body, "meeting_at", "start", "date") || a.created_at || child(body, "created_at"));
     const end = validIso(a.end || a.meeting_end || a.scheduled_end || a.ends_at || child(body, "end", "meeting_end"));
-    const blocks = [...body.matchAll(/<(known_participants|participants|attendees|creator|note_creator|owner)\b[^>]*>([\s\S]*?)<\/\1>|<(?:creator|note_creator|owner|participant)\b[^>]*\/>/gi)].map((x) => x[0]).join("\n");
-    const { people, creator } = peopleIn(blocks || "");
+    const { people, creator } = peopleIn(blocksOf(body, "known_participants|participants|attendees|creator|note_creator|owner|participant").join("\n").slice(0, BLOCK_CAP));
     const dur = Number(a.duration_minutes || a.minutes || "");
-    out.push({ id: id.trim(), when, offset, summary: summaryIn(child(whole, "summary", "ai_summary")), going: a.in_progress === "true", minutes: dur > 0 && dur <= 720 ? Math.round(dur) : minutesBetween(when, end) ?? recordedMinutes(a.recording_minutes), title: (a.title || child(body, "title")).slice(0, 300), people, creator });
+    const others = idsIn([a.duplicate_recordings, a.other_ids, ...blocksOf(body, "duplicate_recordings|other_ids")].join(" "), id);
+    out.push({ id, when, offset, summary: body.includes(HAD_SUMMARY), others, going: a.in_progress === "true", minutes: dur > 0 && dur <= 720 ? Math.round(dur) : minutesBetween(when, end) ?? recordedMinutes(a.recording_minutes), title: (a.title || child(body, "title")).slice(0, 300), people, creator });
   }
   return out;
 }
@@ -176,14 +275,15 @@ function meetingsOfXml(text: string): Meeting[] {
 /** search_meetings and get_meetings: the meetings in the answer, upcoming ones left out. */
 export function readMeetings(a: { text: string; data: unknown }): Meeting[] {
   const fromJson = meetingsOfJson(a.data);
-  const list = fromJson ?? meetingsOfXml(a.text);
+  const list = fromJson ?? meetingsOfXml(a.text.slice(0, ANSWER_CAP));
   return list.filter((m) => !/^evt_/i.test(m.id));
 }
 
+const cursorIn = (t: string) => (/<next_cursor>([^<]{1,2100})<\/next_cursor>/i.exec(t)?.[1] ?? /next_cursor="([^"]{1,2100})"/i.exec(t)?.[1] ?? "").trim();
 /** The cursor for the next page of search_meetings, when Granola gave one. */
 export function nextCursor(a: { text: string; data: unknown }): string | null {
   const o = a.data && typeof a.data === "object" ? (a.data as Record<string, unknown>) : null;
-  const c = o ? str(o.next_cursor) : (/<next_cursor>([^<]+)<\/next_cursor>/i.exec(a.text)?.[1] ?? /next_cursor="([^"]+)"/i.exec(a.text)?.[1] ?? "").trim();
+  const c = o ? str(o.next_cursor) : cursorIn(withoutWords(a.text.slice(0, ANSWER_CAP)));
   return c && c.length <= 2048 ? c : null;
 }
 
@@ -201,10 +301,13 @@ export function readTranscriptPage(a: { text: string; data: unknown }): Transcri
     return { text, next: one.truncated === false ? null : next, unavailable: !text.trim() ? reason || (t === null ? "no_transcript" : null) : null };
   }
   const t = a.text;
-  const un = /<transcript_unavailable\b([^>]*)\/?>/i.exec(t);
-  const wrap = /<transcript\b([^>]*)>([\s\S]*?)<\/transcript>/i.exec(t);
+  const un = /<transcript_unavailable\b([^<>]*)\/?>/i.exec(t);
+  // To its last close: what people said may hold the tag too.
+  const head = /<transcript\b([^<>]*)>/i.exec(t);
+  const last = head ? lower(t).lastIndexOf("</transcript>") : -1;
+  const wrap = head && last >= head.index + head[0].length ? [head[0], head[1], t.slice(head.index + head[0].length, last)] : null;
   const at = wrap ? attrs(wrap[1]) : {};
-  const body = wrap ? ent(wrap[2]) : ent(t.replace(/<\/?[a-z_]+\b[^>]*>/gi, ""));
+  const body = wrap ? ent(wrap[2]) : ent(t.replace(/<\/?[a-z_]+\b[^<>]*>/gi, ""));
   const nx = Number(at.next_offset || /next_offset["']?\s*[:=]\s*["']?(\d+)/i.exec(t)?.[1] || "");
   const truncated = (at.truncated || /truncated["']?\s*[:=]\s*["']?(true|false)/i.exec(t)?.[1] || "").toLowerCase();
   return { text: un && !body.trim() ? "" : body, next: truncated === "false" || !(nx > 0) ? null : nx, unavailable: un ? attrs(un[1]).reason || "no_transcript" : null };
