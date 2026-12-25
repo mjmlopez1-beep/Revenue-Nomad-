@@ -1262,7 +1262,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
   terms: [
     [
       JAN4,
-      "golden",
+      "one",
       async (t) => {
         // A new name typed, and saved with the very next tap: it is the name.
         await t.open();
@@ -1272,7 +1272,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.p.locator(".mo .cf-change:visible").click();
         await t.p.locator(".mo [role=combobox]:visible").first().fill("Dunmere Freight");
         await t.tap("Save changes");
-        t.check("a name typed right before Save is kept", await t.has(".mo-who", "Dunmere Freight"), await t.words(".mo-who"));
+        t.check("a name typed right before Save is kept", await t.until(() => /Dunmere Freight/.test(document.querySelector<HTMLElement>(".mo-who")?.innerText ?? "")), await t.words(".mo-who"));
       },
     ],
     [
