@@ -113,7 +113,8 @@ export const whole = (title: string, r?: Pick<PipelineRec, "name"> | null): stri
 /** The seat they pitch by default: the title on their own profile. Null with none there. */
 export const mySeat = (h: Host): string | null => (h.c.me.title && h.c.me.title !== "Member" ? h.c.me.title : null);
 /** Who a deal is with, by first name: "Priya". */
-export const firstOf = (r: PipelineRec) => r.to.name?.trim().split(/\s+/)[0] ?? null;
+/** Their first name; nobody when someone else there wrote back (RN_FIRST_REPLY). */
+export const firstOf = (r: PipelineRec) => (r.other ? null : r.to.name?.trim().split(/\s+/)[0] ?? null);
 
 export function Mark({ r, s = 42 }: { r: PipelineRec; s?: number }) {
   const { c } = useHost();
