@@ -23,10 +23,12 @@
  * 10. rel21: the sidebar's Warm Paths count is the map's number (Free too), read from ways in, held until it is in.
  * 13. fix3: the count the import's answer, My Network and Home say is that number too, its open and locked parts add
  *     up, and every open company where the member knows someone is in Warm Paths' list, whether or not it fits.
+ * 14. The map of every company: a name never covers another company, and nothing in the list or the bar is cut off.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { dice } from "./dice.mjs";
 
 let passed = 0;
 let failed = 0;
@@ -462,6 +464,62 @@ async function main() {
     check("Fay (Free, nothing paid for): the companies her warm paths open are named, the one without a real path waits locked", fayWv.warmCount!.locked === 1 && fayWv.warmCount!.open === fayWv.warmCount!.companies - 1 && JSON.stringify(fayWv).includes("Patfield") && !JSON.stringify(fayWv).includes("Sightline"), { n: fayWv.warmCount, list: UM.warmList(fayWv).length });
     const ways = read("lib/paths/ways.ts");
     check("the count is worked out from the layers, never from the list's own rows", /const warmCount = warmCountOf\(layers, cx\.f\.me\.visible, cores\.length\);/.test(ways) && /coresSteps\(cx, L, layers\.cos\.keys\(\), true\)/.test(ways));
+  }
+
+  console.log("\n14. The map of every company: names, the list's rows and the plan line are never cut off or covered");
+  {
+    const N = await import("../app/post/network/mapNames");
+    const K = await import("../lib/paths/rank");
+    const NAMES = ["Alderbrook Labs", "Birchwell Software", "Coppervale Health", "Dunmere Freight", "Harborline Data", "Juniper Field", "Kestrel Bio", "Larkfield Energy", "Millbrook AI", "Norwood Dental", "Pinecrest Labs", "Mapleton Regional Logistics Partners"];
+    const rnd = dice(7);
+    // A mark is 32px wide on a field 540px high; a name's letters are at most 7.2px wide.
+    const face = (m: { x: number; y: number }, w: number) => [(m.x / 100) * w - 16, N.FIELD_H * (1 - m.y / 100) - 16, (m.x / 100) * w + 16, N.FIELD_H * (1 - m.y / 100) + 16];
+    const nameBox = (m: { x: number; y: number; name: string }, { side, dx }: { side: string; dx: number }, w: number) => {
+      const [x, y, l] = [(m.x / 100) * w, N.FIELD_H * (1 - m.y / 100), m.name.length * 7.2 + 8];
+      return side === "right" ? [x + 22, y - 9, x + 22 + l, y + 9] : side === "left" ? [x - 22 - l, y - 9, x - 22, y + 9] : side === "under" ? [x + dx - l / 2, y + 20, x + dx + l / 2, y + 38] : [x + dx - l / 2, y - 38, x + dx + l / 2, y - 20];
+    };
+    const over = (a: number[], b: number[]) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 0 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0;
+    const bad: string[] = [];
+    let maps = 0;
+    let shown = 0;
+    const clear = { few: 0, full: 0 };
+    for (const w of [420, 660, 1100])
+      for (const n of [1, 2, 6, 13, 24])
+        for (let k = 0; k < 12; k++) {
+          const marks = K.spreadBox(Array.from({ length: n }, (_, i) => ({ id: `m${i}`, name: NAMES[(i + k) % NAMES.length], x: 8 + rnd() * 86, y: 19 + rnd() * 62, box: [3, 95, 19, 81] as [number, number, number, number] })), 7.5);
+          const picked = marks[Math.floor(rnd() * n)].id;
+          const got = N.mapNames(marks, picked, w);
+          maps++;
+          shown += got.size;
+          if (!got.has(picked)) bad.push(`${n} at ${w}: the picked one has no name`);
+          if (got.size > N.NAMED) bad.push(`${n} at ${w}: ${got.size} names`);
+          for (const [id, spot] of got) {
+            const m = marks.find((x) => x.id === id)!;
+            const b = nameBox(m, spot, w);
+            const covers = marks.filter((x) => x.id !== id && over(b, face(x, w))).length;
+            if (b[0] < 0 || b[2] > w || b[1] < 0 || b[3] > N.FIELD_H) bad.push(`${n} at ${w}: ${m.name} ${spot.side} leaves the map`);
+            if (id === picked) clear[n === 24 ? "full" : "few"] += covers || w < 660 ? 0 : 1;
+            else if (covers) bad.push(`${n} at ${w}: ${m.name} ${spot.side}`);
+          }
+        }
+    check(`${maps} made-up maps, 1 to 24 companies on three widths: the picked company is always named, no other name covers a company, and none leaves the map`, maps === 180 && bad.length === 0, bad.slice(0, 6));
+    // The picked company always shows its name. With 24 on the map there may be no free side left: it takes the one covering the least.
+    check(`on a computer the picked company's name covers nobody, with up to 13 on the map (${clear.few} of 96 maps)`, clear.few === 96, clear.few);
+    check(`...and with 24 on it, nobody on most maps (${clear.full} of 24)`, clear.full >= 20, clear.full);
+    check(`names still show (${(shown / maps).toFixed(1)} a map)`, shown / maps > 3, shown);
+    // The best company often stands at the right edge, with others just left of it: its name goes under, leaning in.
+    const edge = N.mapNames([{ id: "a", name: "Dunmere Freight", x: 93, y: 62.7 }, { id: "b", x: 81.1, y: 67.3 }, { id: "c", x: 77.3, y: 60.8 }, { id: "d", x: 71.3, y: 65.5 }], "a", 624).get("a")!;
+    check("a picked company at the map's right edge has its whole name on the map", edge.side === "under" && edge.dx < 0, edge);
+    const warm = { at: 90, words: "Warm intro" };
+    check(
+      "a word along the bottom gives way to the picked company's own only where they would touch",
+      N.givesWay(73, "Good path to Warm intro", warm, 624) && !N.givesWay(29, "Long shot", warm, 624) && !N.givesWay(73, "Good path", warm, 1100) && N.givesWay(6.5, "No route", { at: 10, words: "No way in yet" }, 624) && !N.givesWay(73, "Good path to Warm intro", null, 624),
+    );
+    const page = read("app/post/network/WarmPaths.tsx");
+    const css = read("app/post/network/warm.css");
+    check("the name on the map is the name alone: the way in is on the line below and in the list", /<span className=\{cx\("wp-mlab", named\.get\(r\.id\)!\.side, on && "on"\)\} style=\{[^>]*\} aria-hidden>\s*\{nameOf\(r\)\}\s*<\/span>/.test(page));
+    check("a long company name in the list gives way, never the way in beside it", /\.wp-est \{\s*flex: none;/.test(css));
+    check("the plan line wraps on a phone", /@media \(max-width: 760px\) \{[\s\S]*\.wp-plan-bar \{\s*border-radius: 12px;\s*white-space: normal;/.test(css));
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);

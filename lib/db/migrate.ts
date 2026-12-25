@@ -12,6 +12,7 @@ import { readModelTables } from "../views/schema";
 import { schemaExact } from "./exact";
 import { anyClaims, schemaClaims } from "./claims";
 import { schemaSteps } from "../steps/env";
+import { schemaVisitors } from "../visitors/env";
 
 export interface Migration {
   version: number;
@@ -33,6 +34,9 @@ export const READ_MODEL_MIGRATIONS: Migration[] = [{ version: 1000, name: "read 
 
 /** The steps members take (lib/steps), run only when they are on. */
 export const STEPS_MIGRATIONS: Migration[] = [{ version: 2000, name: "steps and their weekly totals", sql: schemaSteps }];
+
+/** Companies looking at fractionals (lib/visitors), run only when it is on. */
+export const VISITORS_MIGRATIONS: Migration[] = [{ version: 2100, name: "companies looking at fractionals, by day", sql: schemaVisitors }];
 
 export async function migrate(pool: Pool, list: Migration[] = MIGRATIONS): Promise<{ applied: number[] }> {
   const client = await pool.connect();

@@ -54,37 +54,93 @@
   line-height: 21px;
   color: var(--body-ink);
 }
+/* The range: drawn in place, so its words are the page's own size on every screen. */
 .ch-range {
-  display: block;
-  width: 100%;
-  height: auto;
+  position: relative;
+  height: 62px;
   margin-top: 4px;
-  overflow: visible;
+}
+.ch-range > span {
+  position: absolute;
 }
 .ch-range-track {
-  fill: var(--surface-2);
+  left: 0;
+  right: 0;
+  top: 27px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-2);
 }
 .ch-range-mid {
-  fill: #93ab9f;
+  top: 23px;
+  height: 16px;
+  min-width: 6px;
+  border-radius: 4px;
+  background: #93ab9f;
+}
+.ch-range-ask {
+  top: 21px;
+  height: 20px;
+  min-width: 6px;
+  box-sizing: border-box;
+  border: 2px dashed var(--pine);
+  border-radius: 4px;
+  background: rgba(7, 63, 47, 0.14);
 }
 .ch-range-med {
-  fill: var(--pine);
+  top: 18px;
+  width: 3px;
+  height: 26px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--pine);
 }
-.ch-range-you {
-  fill: var(--volt);
-  stroke: #fff;
-  stroke-width: 2.5;
+.ch-range-lbl,
+.ch-range-tick {
+  transform: translateX(-50%);
+  font-family: var(--font-num);
+  font-size: var(--m-fs-12);
+  line-height: 16px;
+  white-space: nowrap;
 }
 .ch-range-lbl {
-  font-family: var(--font-num);
-  font-size: var(--m-fs-12);
+  top: 0;
   font-weight: 700;
-  fill: var(--ink);
+  color: var(--ink);
 }
 .ch-range-tick {
-  font-family: var(--font-num);
-  font-size: var(--m-fs-12);
-  fill: var(--muted);
+  bottom: 0;
+  color: var(--muted);
+}
+.ch-range-tick[data-end="start"] {
+  transform: none;
+}
+.ch-range-tick[data-end="end"] {
+  transform: translateX(-100%);
+}
+/* The member's own rate: a dot, or an arrow at the end it lies past. */
+.ch-you {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--volt);
+}
+.ch-you[data-off] {
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+}
+.ch-range > .ch-you {
+  top: 23px;
+}
+.ch-range > .ch-you[data-off] {
+  top: 22px;
 }
 .ch-key {
   display: grid;
@@ -219,11 +275,4 @@
 }
 .ch-share-form .tp-bm-share-lead {
   margin-top: 0;
-}
-/* Merlin's range from "What should I charge" (Rate benchmarks), over the middle half. */
-.ch-range-ask {
-  fill: rgba(7, 63, 47, 0.14);
-  stroke: var(--pine);
-  stroke-width: 2;
-  stroke-dasharray: 5 3;
 }

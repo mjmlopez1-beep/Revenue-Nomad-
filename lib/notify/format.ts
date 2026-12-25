@@ -25,6 +25,8 @@ export interface Alert {
   url: string;
   /** The button's words in Slack (default "Open in Merlin"). The radar's says "See the 2 companies". */
   button?: string;
+  /** Slack only: a second button beside it, never the green one. */
+  second?: { text: string; url: string };
   /** The small line under a Slack post (default: where to change alerts). */
   footer?: string;
   /**
@@ -384,7 +386,10 @@ export function slackBody(a: Alert) {
   const asks = a.ask ? askLinks(a.ask) : null;
   const askButtons = asks && asks.claude.length <= SLACK_LIMITS.url && asks.chatgpt.length <= SLACK_LIMITS.url ? [button("Ask Claude", asks.claude, "ask_claude"), button("Ask ChatGPT", asks.chatgpt, "ask_chatgpt")] : [];
   const openButton = url && url.length <= SLACK_LIMITS.url ? [button(a.button || "Open in Merlin", url, "open", true)] : [];
-  const main = openButton.length || askButtons.length ? [{ type: "actions", elements: [...openButton, ...askButtons] }] : [];
+  const secondUrl = a.second ? httpUrl(a.second.url) : "";
+  const secondButton = a.second && secondUrl && secondUrl.length <= SLACK_LIMITS.url ? [button(a.second.text, secondUrl, "second")] : [];
+  const buttons = [...openButton, ...secondButton, ...askButtons];
+  const main = buttons.length ? [{ type: "actions", elements: buttons }] : [];
   const blocks: Record<string, unknown>[] = [{ type: "header", text: plain(a.headline, SLACK_LIMITS.header) }];
   const entries = a.entries ?? [];
   if (entries.length) {

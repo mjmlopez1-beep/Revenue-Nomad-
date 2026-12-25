@@ -774,6 +774,8 @@ console.log("\nThe API's routes");
     "api/admin/test-members",
     // The read models (lib/views): an admin's cookie only, never as "See it as a member"; counts, ages and times by kind only.
     "api/admin/views",
+    // Who's looking (lib/visitors, RN_VISITORS): an admin's cookie only, never as "See it as a member"; counts only, and the companies named with Right or Wrong for the owner alone. 404 while off.
+    "api/admin/visitors",
     // Agent access (lib/mcp/log.ts): the member's cookie for their own agents' switches, spend limit and log.
     "api/agent",
     "api/ask",
@@ -866,6 +868,9 @@ console.log("\nThe API's routes");
     // The steps members take (lib/steps, RN_EVENTS): the member's own cookie, names of steps only.
     "api/steps",
     "api/table", "api/table/jobs", "api/table/live", "api/table/lookup", "api/table/names", "api/table/scan", "api/table/unsubscribe",
+    // Who's looking (lib/visitors, RN_VISITORS): api/visitors takes one page view from a registered site's own page (its key and its origin; the
+    // address is never kept); script is the site's line, public on purpose; mine is the member's cookie, their own companies and places only. 404 while off.
+    "api/visitors", "api/visitors/mine", "api/visitors/script",
     // Workflows v2 (lib/workflows/v2.ts, RN_WORKFLOWS_V2): the member's cookie and Merlin's own origin; off (404) unless switched on.
     // ?hook=: an incoming webhook, that workflow's own secret is the only key.
     "api/workflows2",

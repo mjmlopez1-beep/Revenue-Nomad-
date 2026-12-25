@@ -3,7 +3,8 @@
  * 2026-12-15). Kept outside the page, so any button in the app ("Like my past clients", Ask Merlin's "lookalikes")
  * opens Crystal Ball on Lookalikes, and the page follows it while it is open.
  */
-export type CrystalView = "signals" | "lookalikes";
+/** "looking": Who's looking (Looking.tsx), only for a member whose Me.visitors is set (RN_VISITORS). */
+export type CrystalView = "signals" | "lookalikes" | "looking";
 
 let view: CrystalView = "signals";
 const subs = new Set<() => void>();

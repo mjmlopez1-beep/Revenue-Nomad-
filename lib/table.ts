@@ -78,6 +78,8 @@ import { createDecipheriv, createHash, createHmac, randomBytes, randomInt, timin
 import { iconDomains } from "./companyIcons";
 import { BENCH_RATE_HELP, RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, parseRate, readRate } from "./rates";
 import { CONTACT_CONFIRMED_EARN, CONTACT_EARN, CONTACT_PRICE, CONTACT_SAY, OTHER_PRICE, creditsSay, earnsOfRef, isContactDetail, priceOf } from "./priceWords";
+import { FREE_EMAILS, FREE_EMAIL_GONE, FREE_EMAIL_LINE } from "./firstReplyWords";
+import { freeEmails, planTrial } from "./firstReplyServer";
 import { contactPriceMoved, sayContactPrice, wasToldContactPrice } from "./contactPriceSeen";
 import { BACKUP_FILE, holdUploads, readMaybeGzip, snapshot } from "./backup";
 import { storageReportCached } from "./storage";
@@ -85,7 +87,7 @@ import { emailEnabled, sendEmail, setMailBlock } from "./email";
 import { renderDigest } from "./digest";
 import { MAX_ROLES, collectOpenRoles, scanSources, type ScanSource } from "./scan/collect";
 import { paidBack, removeScreenedOut } from "./scan/remove";
-import { isBelowLead, isEntryLevel, keepsNonGtm } from "./seniority";
+import { TEACHING_WORK, isBelowLead, isEntryLevel, juniorPay, keepsNonGtm } from "./seniority";
 import { POLICY } from "./policy/core";
 import { cadenceOn } from "./cadence/core";
 import { answerNames, namesFor } from "./policy/names";
@@ -97,6 +99,7 @@ import { NAMES_SWITCH, STEPS_SWITCH } from "./policy/words";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
+import { evergreenTitle, postingOld } from "./openings";
 import { careersView, noteCareerRoles, readPosting, type CareerRec, type RawRole } from "./read/careers";
 import {
   ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, functionOf, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
@@ -168,11 +171,11 @@ import { ACTIVE_DAYS, CRYSTAL_DAYS, byTier, refreshDays, tiersOn, type Tier } fr
 import {
   REFRESH_DAYS as LEADERS_REFRESH_DAYS, RETRY_DAYS as LEADERS_RETRY_DAYS, KNOWN_DAYS as LEADERS_KNOWN_DAYS, DAILY_BATCH as LEADERS_DAILY_BATCH, READER_VERSION as LEADERS_READER_VERSION, leadersEnabled, leadersProgress, fnKnow, memberRoles, reportsOf, teamReadAt, teamEvidence, pageKey, leaderDepartureOk, CONFIRM_MEMBERS, type TeamMiss,
   type CompanyLeads, type LeadLine, type LeaderReport, type LeadersOutcome, type LeadersRecord, type LeadersRunSummary, type LeadersTarget,
-  LEADERS_SOURCE, LEADER_RELATIONSHIP, REAL_PEOPLE_VERSION, type LeaderFn, type LeaderHow, type LeaderTop,
+  LEADERS_SOURCE, LEADER_RELATIONSHIP, sitesTitle, REAL_PEOPLE_VERSION, type LeaderFn, type LeaderHow, type LeaderTop,
 } from "./leaders/types";
 import { mergeFunctions, mergeTop } from "./leaders/pick";
 import { tidyTitle, tidyTitleAt } from "./titleTidy";
-import { TOP_SEAT, falseLeaders, noAside, oneTitle, pageHeading, putBack, setAside } from "./leaders/real";
+import { TOP_SEAT, falseLeaders, noAside, notAPerson, oneTitle, pageHeading, putBack, setAside } from "./leaders/real";
 import { likelyEmail } from "./leaders/likely";
 import { companyFunding, fundingAdminStats, fundingProgress, type FundingState } from "./funding/types";
 import { raisesByCompany, raisesInState } from "./funding/raises";
@@ -247,6 +250,7 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
+import { lookingOpen, visitorsOn } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
 import { landingOn, leadLandingOn } from "./landing";
 setPipelineHook(proposalToPipeline);
@@ -437,8 +441,10 @@ export interface LedgerEntry {
    * opens): opened in full in the trial (delta 0, State.planOpens holds the open), not counted
    * toward the day's unlock limit; only TRIAL_OPENS_DAILY bounds those. held (fills): an email or phone
    * Merlin already held elsewhere, saved for 0, so its confirmation pays its adder nothing either (payContactAdder).
+   * reply (an email): the email of a pick in Your first reply, free in the trial (delta 0, lib/firstReply.ts
+   * FREE_EMAILS a member, ever). It counts toward no limit, pays nobody, and there is nothing to give back.
    */
-  why?: "held" | "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan" | "wrong" | "fixed";
+  why?: "held" | "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan" | "wrong" | "fixed" | "reply";
   /**
    * A confirmation's credit taken back because the fact was proven wrong (why "wrong", on the
    * reversal), and on the verify row it took back: `back` marks it so it is never taken twice.
@@ -2892,6 +2898,20 @@ function pageWordsName(name: string): boolean {
   }
   return v;
 }
+/** A person on file from a page or a set of ours who is nobody (lib/leaders/real.ts notAPerson), remembered as pageWordsName is. */
+const nobodyKept = new Map<string, boolean>();
+function nobodyThere(name: string | undefined, title: string | undefined, c: CompanyNode | undefined): boolean {
+  if (!name) return false;
+  const site = c?.seedFields.website ?? "";
+  const k = `${name}\u0001${title ?? ""}\u0001${c?.name ?? ""}\u0001${site}`;
+  let v = nobodyKept.get(k);
+  if (v === undefined) {
+    v = notAPerson(name, title, c?.name, site);
+    if (nobodyKept.size > 50_000) nobodyKept.clear();
+    nobodyKept.set(k, v);
+  }
+  return v;
+}
 /**
  * A seed company's fields as everything reads them (owner, Dec 16, 2026: "Why isn't this fixed when I already told you
  * it's wrong?"). Two corrections from what is on file, only where no member, admin or the website reader set the
@@ -3041,11 +3061,13 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   // A name on the seed that is a greeting or a page's words ("Welcome Read", lib/nameWords.ts) shows as nobody named, and a
   // person's as no name (scripts/clean-bad-names.mjs takes them off the seed). A member's own name always stays.
   let members: Set<string> | null = null;
-  const badName = (n: string | undefined) => {
-    if (!n || !pageWordsName(n)) return false;
+  const isMember = (n: string | undefined) => {
     members ??= new Set([...seed.members, ...s.members].map((m) => nameKey(m.name)).filter(Boolean));
-    return !members.has(nameKey(n));
+    return !!n && members.has(nameKey(n));
   };
+  const badName = (n: string | undefined) => !!n && pageWordsName(n) && !isMember(n);
+  const PERSON_KEYS = ["name", "title", "relationship", "linkedin", "email", "phone"];
+  const touchedPerson = (id: string) => PERSON_KEYS.some((f) => !!s.values[`${id}.${f}`] || !!s.unlocks[`${id}.${f}`]?.length || !!s.verifications?.[`${id}.${f}`]?.length);
   for (const e of seed.engagements) {
     if ((++step & 4095) === 0) yield;
     if (out.has(e.companyId)) continue;
@@ -3066,7 +3088,11 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   for (const p of seed.contacts ?? []) {
     if ((++step & 4095) === 0) yield;
     const companyId = p.companyId ?? companyOfEng(p.engagementId);
-    if (companyId && !out.has(companyId)) g.contacts.set(p.id, { id: p.id, seedFields: badName(p.fields.name) ? withoutKey(p.fields, "name") : p.fields, companyId, engagementId: p.engagementId ?? null, source: p.source ?? "Demand scan" });
+    if (!companyId || out.has(companyId)) continue;
+    // A page's heading, or the company's own name, saved as a person there ("Media Kit", "Acme Engineering" as Acme's CEO): nobody,
+    // so no decision maker, note, path, search or list. Kept where a member did something with the record, and any name of a member.
+    if (nobodyThere(p.fields.name, p.fields.title, g.companies.get(companyId)) && !isMember(p.fields.name) && !touchedPerson(p.id)) continue;
+    g.contacts.set(p.id, { id: p.id, seedFields: badName(p.fields.name) ? withoutKey(p.fields, "name") : p.fields, companyId, engagementId: p.engagementId ?? null, source: p.source ?? "Demand scan" });
   }
   let starterPriv: Set<string> | null = null;
   for (const p of s.contacts) {
@@ -3075,11 +3101,13 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
     // A person Merlin's starter set added (lib/starter/import.ts) is on the record only while the rules let them show:
     // not in California, the company in the United States, not taken off with Remove my name, not a member out of view.
     if (p.by === STARTER_BY && !starterPersonShows(s, g, companyId, p.id, (starterPriv ??= privateMemberKeys(seed, s)))) continue;
+    if (p.by === STARTER_BY && nobodyThere(s.values[`${p.id}.name`]?.value, s.values[`${p.id}.title`]?.value, g.companies.get(companyId))) continue;
     g.contacts.set(p.id, { id: p.id, seedFields: {}, companyId, engagementId: p.engagementId ?? null, source: p.by === STARTER_BY ? STARTER_PERSON_SOURCE : "Member added" });
   }
   // Leaders named on each company's own website: decision makers on the record, like any other person there.
   yield;
   if (s.leaders) yield* leaderPeople(seed, s, g);
+  if (s.leaders && nameSeatsFromPages(seed, s, g)) publicNames++;
   yield;
   // Everyone on file at each company, for the same person on two records there (samePersonHeld).
   const atCompany = new Map<string, PersonNode[]>();
@@ -4938,7 +4966,7 @@ function unlockRoom(s: State, memberId: string, nowMs: number): { left: number; 
   // The free company of the day counts the same as a paid one. A company opened free from Crystal Ball doesn't count (the member's own Crystal Ball bounds those),
   // and nor do the trial's opens (TRIAL_OPENS_DAILY bounds those), or the free opens Pro had before it opened everything.
   for (const l of linesOf(s, memberId))
-    if (l.memberId === memberId && l.reason === "unlock" && nowMs - Date.parse(l.at) < DAY && !CRYSTAL_WHY.has(l.why ?? "") && l.why !== "plan" && !(l.why === "free" && planOpenAt(s, memberId, l.at)))
+    if (l.memberId === memberId && l.reason === "unlock" && nowMs - Date.parse(l.at) < DAY && !CRYSTAL_WHY.has(l.why ?? "") && l.why !== "plan" && l.why !== "reply" && !(l.why === "free" && planOpenAt(s, memberId, l.at)))
       used += l.why === "free" ? COMPANY_PRICE : isContactRef(l.ref) ? 1 : Math.max(1, -l.delta);
   const joinedAt = s.members.find((m) => m.id === memberId)?.at;
   const firstDay = !!joinedAt && nowMs - Date.parse(joinedAt) < DAY;
@@ -6108,6 +6136,8 @@ export function isAdmin(m: Member | null): boolean {
   if (adminList?.env !== env) adminList = { env, emails: env.toLowerCase().split(",").map((x) => x.trim()).filter(Boolean) };
   return adminList.emails.includes(m.email.toLowerCase());
 }
+/** The owner: the first address in RN_ADMIN_EMAILS. For what no other admin sees (the companies Who's looking named, lib/visitors). */
+export const isOwner = (m: Member | null): boolean => isAdmin(m) && !!m?.email && adminList?.emails[0] === m.email.toLowerCase();
 
 /* ---------- joining ---------- */
 
@@ -6711,6 +6741,16 @@ function isOpenRole(e: EngNode, s: State, tracks: Tracks): boolean {
   return status ? status === "Open role" : e.source === "Demand scan";
 }
 
+/**
+ * An open role that says someone is hiring now (app/post/model.ts isLiveRole, the same rule): the last scan saw it, it was
+ * listed in the last 180 days or their board still lists it, and it is a job rather than an open application (lib/openings.ts).
+ */
+function liveRole(e: EngNode, s: State, tracks: Tracks): boolean {
+  if (!isOpenRole(e, s, tracks)) return false;
+  const t = tracks.get(e.id);
+  return !(t && (isUnseen(t) || postingOld(t.postedAt ?? t.firstSeen, Date.now(), t.lastSeen))) && !evergreenTitle(live(e, s, "role"));
+}
+
 /** A listing's kind as the view carries it: nothing for a direct client's, the kind, its why and the intermediary's name for the rest. */
 function oppView(o: OppClass, posterName: string): Pick<EngagementRec, "kind" | "kindWhy" | "through"> {
   if (o.kind === "direct") return {};
@@ -6760,7 +6800,7 @@ function oppOf(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: Tracks
  * and an individual contributor contract are open on file but never a company hiring now.
  */
 function demandRole(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: Tracks): boolean {
-  return isOpenRole(e, s, tracks) && countsAsDemand(oppOf(g, e, s, tracks).kind);
+  return liveRole(e, s, tracks) && countsAsDemand(oppOf(g, e, s, tracks).kind);
 }
 /**
  * The company the role is filed under is hiring: an open role at a direct client only (lib/oppKind.ts companyHiring).
@@ -6768,7 +6808,7 @@ function demandRole(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: T
  * company hiring, in Crystal Ball, a company's counts or any count of companies.
  */
 function hiringRole(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: Tracks): boolean {
-  return isOpenRole(e, s, tracks) && companyHiring(oppOf(g, e, s, tracks).kind);
+  return liveRole(e, s, tracks) && companyHiring(oppOf(g, e, s, tracks).kind);
 }
 /**
  * An open role the scan added that fails the seniority bar (lib/seniority.ts): outside GTM and
@@ -6779,7 +6819,7 @@ function offBarRole(e: EngNode, s: State, tracks: Tracks, byScan: boolean): bool
   const t = tracks.get(e.id);
   // DATA-3: an entry-level job ("Entry Level Sales Representative", "NO EXPERIENCE REQUIRED") is never a fractional
   // leadership role, wherever it came from: left out at read as well as at intake. A seat a member holds stays.
-  if (isEntryLevel(live(e, s, "role")) && isOpenRole(e, s, tracks) && !selfHeld(s, e.id)) return true;
+  if ((isEntryLevel(live(e, s, "role")) || TEACHING_WORK.test(live(e, s, "role") ?? "") || juniorPay(live(e, s, "role"), live(e, s, "rate"))) && isOpenRole(e, s, tracks) && !selfHeld(s, e.id)) return true;
   if (!byScan || !t || t.source === "seed" || t.closedAt || selfHeld(s, e.id)) return false;
   return !keepsNonGtm(live(e, s, "role"), live(e, s, "function"));
 }
@@ -7207,13 +7247,15 @@ function friendliness(g: Graph, s: State, tracks: Tracks, companyId: string, eng
     if (isOpenRole(e, s, tracks)) {
       // A talent network's, a firm's or a staffing firm's listing is no hiring signal at the poster, and neither is a
       // listing through an intermediary for a client it does not name (lib/oppKind.ts companyHiring): on file, never counted here.
-      if (!companyHiring(oppOf(g, e, s, tracks).kind)) continue;
+      // Nor is a posting over 180 days old that nobody has seen lately, one the last scan no longer saw, or an open application (liveRole).
+      if (!liveRole(e, s, tracks) || !companyHiring(oppOf(g, e, s, tracks).kind)) continue;
       open++;
       if (fn) hiring.add(fn);
       continue;
     }
     if (e.source === "Demand scan" && !live(e, s, "operator")) {
-      postings++;
+      // The same for one that came down: a posting for a client, or a network's own, never says this company went looking.
+      if (companyHiring(oppOf(g, e, s, tracks).kind)) postings++;
       continue;
     }
     // A fractional service a firm named (outsourced accounting, freelance marketers): a past seat on
@@ -9525,7 +9567,7 @@ async function fullView(
     // The About is the longest text on a record and only an open record shows it: the table carries a marker, GET ?about= the text.
     if (!withAbout && cells.about?.s === "value") cells.about = ABOUT_LATER();
     const leads = leadsOf(s, c.id, hidden, me?.id);
-    const careers = careersView(s.careerRoles?.[c.id], hidden, c.name);
+    const careers = careersView(s.careerRoles?.[c.id], hidden, c.name, nowMs);
     const raised = raisesBy.get(c.id);
     const funding = raised ? companyFunding(raised, hidden) : undefined;
     const warmWhy = !hidden && me && !(isAdmin(me) && !asMember) ? warmOpenFor(g, s, idx, me, c.id) : null;
@@ -9732,6 +9774,11 @@ async function fullView(
         put(l, { at: l.at, delta: l.delta, reason: l.why === "crystal" ? CRYSTAL_LINE : CRYSTAL_FULL_LINE, company: companyNameOf(id), field: "" });
         continue;
       }
+      // Your first reply: the email of one of its picks, opened free.
+      if (l.reason === "unlock" && l.why === "reply") {
+        put(l, { at: l.at, delta: l.delta, reason: FREE_EMAIL_LINE, company: companyNameOf(id), field: "" });
+        continue;
+      }
       // A fractional bought on Fractionals: no company to name (it opened none).
       if ((l.reason === "unlock" || l.reason === "refund") && field === "person" && !l.why) {
         put(l, { at: l.at, delta: l.delta, reason: l.reason, company: "", field: FRACTIONAL_LABEL });
@@ -9902,6 +9949,8 @@ async function fullView(
       ...(signalsFor(me.email) ? { signals: true as const } : {}),
       // The one-screen Proposals (RN_PROPOSALS2): left out while it is off.
       ...(proposals2On() ? { proposals2: true as const } : {}),
+      // Who's looking in Crystal Ball (RN_VISITORS): left out while it is off, and for someone Revenue Nomad has no profile for. Always there for an admin.
+      ...(visitorsOn() && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
       // Close hidden (RN_CLOSE_HIDDEN): Pro is the one paid plan for them. Left out for an admin.
@@ -10260,7 +10309,7 @@ function freshnessOf(seed: Seed, s: State, g: Graph, tracks: Tracks, nowMs: numb
   const openRoles: { posted: string | null }[] = [];
   for (const e of g.engagements.values()) {
     const t = tracks.get(e.id);
-    if (isOpenRole(e, s, tracks) && !(t && isUnseen(t))) openRoles.push({ posted: t?.postedAt ?? t?.firstSeen ?? null });
+    if (liveRole(e, s, tracks)) openRoles.push({ posted: t?.postedAt ?? t?.firstSeen ?? null });
   }
   return freshness({ nowMs, companies: g.companies.keys(), facts, openRoles });
 }
@@ -11244,6 +11293,8 @@ export async function perform(
   // The member was told today's price of an email or phone a moment ago, on a page that still shows the old one: read once, before the change.
   const teller = opts.shownContact !== undefined ? (await memberForToken(token))?.id ?? null : null;
   const toldPrice = !!teller && wasToldContactPrice(teller);
+  // Your first reply: whose email its plan offers this member free now (lib/firstReplyServer.ts). Asked before the change, decided again inside it.
+  const planned = a?.type === "unlock" && a.entity === "contact" && a.field === "email" && !opts.dryRun ? await (await import("./firstReplyServer")).planPeople(token) : null;
   /** The action, for the log's slow line. */
   let doing = "action";
   const out = await mutate((s, seed): ActionResult & { refused?: string; connected?: string; connectedAll?: string[] } => {
@@ -12214,7 +12265,15 @@ export async function perform(
           const opensLeft = acc === "credits" ? freeCompaniesLeft(s, me.id, nowMs) : 0;
           const freeKs = new Set(todo.filter((t) => t.field === "identity" && !fromBall(t)).slice(0, opensLeft).map((t) => t.k));
           const freeK = freeKs.size ? [...freeKs][0] : null;
-          const units = (t: { field: string; node: Node }) => (fromBall(t) || fromTrial(t) ? 0 : t.field === "identity" ? COMPANY_PRICE : OTHER_PRICE);
+          /**
+           * Your first reply: the email of a person its plan shows now opens for 0 credits. Only in the trial, once a person and
+           * FREE_EMAILS a member, ever, by the ledger's own lines inside this change: two taps at once open one, and spend nothing.
+           */
+          const planGave = planned?.size && a.type === "unlock" && planned.has(String(a.id)) && planTrial(s, me.id, nowMs) ? freeEmails(peek(s.ledger), me.id) : null;
+          const fromPlan = (t: { k: string; field: string }) => !!planGave && planGave.length < FREE_EMAILS && t.field === "email" && t.k === todo[0]?.k && !planGave.includes(t.k);
+          // The page said it was free and it no longer is: refused, never charged.
+          if (a.type === "unlock" && a.free && !todo.some(fromPlan)) throw new ActionError(FREE_EMAIL_GONE);
+          const units = (t: { k: string; field: string; node: Node }) => (fromBall(t) || fromTrial(t) || fromPlan(t) ? 0 : t.field === "identity" ? COMPANY_PRICE : OTHER_PRICE);
           /** What this one costs: the day's unlock limit counts it as `units`, an email or phone as one. */
           const cost = (t: { k: string; field: string; node: Node }) => (freeKs.has(t.k) || !units(t) ? 0 : priceOf(t.field));
           const need = todo.reduce((n, t) => n + cost(t), 0);
@@ -12255,7 +12314,7 @@ export async function perform(
               ((s.planOpens ??= {})[me.id] ??= {})[t.node.id] = now;
               continue;
             }
-            s.ledger.push({ memberId: me.id, delta: cost(t) ? -cost(t) : 0, reason: "unlock", ref: t.k, at: now, ...(freeKs.has(t.k) ? { why: "free" as const } : fromBall(t) ? { why: "crystal" as const } : {}) });
+            s.ledger.push({ memberId: me.id, delta: cost(t) ? -cost(t) : 0, reason: "unlock", ref: t.k, at: now, ...(freeKs.has(t.k) ? { why: "free" as const } : fromBall(t) ? { why: "crystal" as const } : fromPlan(t) ? { why: "reply" as const } : {}) });
             s.unlocks[t.k] = [...(s.unlocks[t.k] ?? []), me.id];
           }
           /** Open a fact at no further charge. False when there is nothing there. At a company the trial opened, it shows through the open (nothing is recorded). */
@@ -12329,6 +12388,7 @@ export async function perform(
             // Never "with everything on it": a person's email and phone still cost CONTACT_PRICE each (fresh-eyes trial-decider-email-1).
             message = only ? `Opened ${named}. ${line}` : `${message} ${named === "the company" ? "The company" : named} opened. ${line}`;
           }
+          if (planGave && !need && todo.length === 1 && todo[0].field === "email") message += " No credit spent.";
           if (ballOpened) message += ` ${ballOpened === 1 ? "The company" : `${ballOpened} companies`} opened free from your ${FEATURE_NAME}.`;
           // Free: what the company unlock opened, and what it never does.
           if (freeCos.size) message += ` ${COMPANY_OPENS_ALL}${freePlan ? ` ${RATES_PRO}.` : ""}`;
@@ -15249,7 +15309,7 @@ export function storyCompanyFor(
     ...(withRead
       ? (() => {
           const leads = leadsOf(s, companyId, !named, withRead.viewer, nowMs);
-          const careers = careersView(s.careerRoles?.[companyId], !named, c.name);
+          const careers = careersView(s.careerRoles?.[companyId], !named, c.name, nowMs);
           return { people: contacts.filter((p) => !p.engagementId || !g.engagements.has(p.engagementId)).map(personRec), ...(leads ? { leads } : {}), ...(careers ? { careers } : {}) };
         })()
       : {}),
@@ -15402,7 +15462,7 @@ export const tableInternals = {
   // The founding offer (lib/billing/founding.ts): a member stamped from /founding gets the founding trial when one is due.
   startTrialIn,
   // The next-client radar (lib/radar) reads hires and open roles the way the table does, and records its product signals.
-  belowLead, offBarRole, isUnseen, addSignal,
+  belowLead, offBarRole, isUnseen, liveRole, addSignal,
   // How a Crystal Ball company opens for the member today (its email's buttons say the same).
   crystalOf, freeMoveOf,
   // Own sites (lib/ownsites): Undo takes every found email back, with refunds; members whose own choice keeps them out of view are never read.
@@ -16371,6 +16431,7 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
     proStartsAt: proStartsLater(rec, nowMs) ? rec!.proStartsAt! : null,
     topup: !!process.env.STRIPE_PRICE_TOPUP?.trim(),
     notLooking: prof.looking === false,
+    ...(planTrial(s, memberId, nowMs) ? { freeEmails: Math.max(0, FREE_EMAILS - freeEmails(linesOf(s, memberId), memberId).length) } : {}),
     annualLine: annualLine(hourlyOf(ownRate(s, memberId))),
     prices: { month: PRICES.month, year: PRICES.year, closeMonth: PRICES.closeMonth, closeYear: PRICES.closeYear, topup: PRICES.topup, topupCredits: TOPUP_CREDITS, proCredits: PRO_CREDITS },
     // A founding account (lib/billing/founding.ts): Pro monthly shows at its founding price. Never set for anyone else.
@@ -16754,6 +16815,11 @@ const hostOf = (raw: unknown) => {
 };
 const urlKey = (u: string) => u.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[/?#]+$/, "");
 
+/** A title that is not a GTM seat whatever word it holds: fundraising, billing, recruiting, teaching, or "Talent Acquisition" (its "acquisition" is no growth). */
+const notGtmTitle = (title: string | null | undefined): boolean => {
+  const t = ` ${String(title ?? "").toLowerCase()} `;
+  return /\btalent acquisition\b/.test(t) || NOT_GTM_DESPITE_WORDS.some(([re]) => re.test(t));
+};
 /**
  * The function of a role the scan stores: the board's own label when it is one of the table's
  * functions (FUNCTIONS), else the one its title names (functionOf). A board's Executive or Other
@@ -16764,6 +16830,7 @@ function scanFunction(title: string, boardFn: unknown): string | null {
   const board = typeof boardFn === "string" && FUNCTIONS.includes(boardFn) ? boardFn : null;
   // A board that files marketing work under Sales gives way to the title (data audit 2026-12-12: an SEO Specialist as Sales).
   if (board === "Sales" && fromTitle === "Marketing" && MARKETING_WORK.test(` ${title.toLowerCase()} `)) return fromTitle;
+  if (board && fromTitle && GTM_FUNCTIONS.includes(board) && notGtmTitle(title)) return fromTitle;
   if (board && !((board === "Executive" || board === "Other") && fromTitle && fromTitle !== board)) return board;
   return fromTitle;
 }
@@ -16774,8 +16841,9 @@ function scanFunction(title: string, boardFn: unknown): string | null {
  * whose function is empty or Executive, and whose title now names a function outside GTM
  * (Finance, Technology, Operations, People, Legal, Product), gets that one. Only a function from
  * the scan or our records changes (or a gap is filled): one a member set stays. The fact is dated
- * with the role, so the record doesn't read as just updated. Runs on every load of the state and
- * changes nothing the second time. Returns how many roles it changed.
+ * with the role, so the record doesn't read as just updated. A seat that is closed or past moves only when its title is
+ * plainly another department's. Runs on every load of the state and changes nothing the second time. Returns how many roles
+ * it changed.
  */
 export function remapScanFunctions(s: State, seed: Seed): number {
   const seedEng = new Map(seed.engagements.map((e) => [e.id, e.fields]));
@@ -16787,15 +16855,17 @@ export function remapScanFunctions(s: State, seed: Seed): number {
     return sv ? { value: sv, by: "seed", at: "" } : null;
   };
   let changed = 0;
+  const followed = new Set<string>();
   for (const t of buildTracks(seed, s).values()) {
     if (t.closedAt) continue;
+    followed.add(t.engagementId);
     const k = fkey(t.engagementId, "function");
     // A function under review (reported) or removed is left alone.
     if (s.values[k] && s.values[k].status !== "live") continue;
     const cur = read(t.engagementId, "function");
     const role = read(t.engagementId, "role");
     // A fundraising, investor relations, billing or recruiting title the scan once filed under a GTM function takes its own.
-    const misfiled = !!cur && isSystem(cur.by) && GTM_FUNCTIONS.includes(cur.value) && NOT_GTM_DESPITE_WORDS.some(([re]) => re.test(` ${String(role?.value ?? "").toLowerCase()} `));
+    const misfiled = !!cur && isSystem(cur.by) && GTM_FUNCTIONS.includes(cur.value) && notGtmTitle(role?.value);
     // Marketing work the scan once filed as Sales (an SEO Specialist, a content lead) takes Marketing.
     const marketing = !!cur && isSystem(cur.by) && cur.value === "Sales" && MARKETING_WORK.test(` ${String(role?.value ?? "").toLowerCase()} `) && functionOf(role?.value) === "Marketing";
     if (cur && !misfiled && !marketing && (cur.value !== "Executive" || !isSystem(cur.by))) continue;
@@ -16803,6 +16873,21 @@ export function remapScanFunctions(s: State, seed: Seed): number {
     // A GTM title already read as its function (the view fills an empty one from the title): only the functions outside GTM were missing.
     if (!fn || fn === "Executive" || (GTM_FUNCTIONS.includes(fn) && !marketing)) continue;
     s.values[k] = { value: fn, by: "scan", at: role?.at || t.firstSeen, status: "live" };
+    delete s.verifications[k];
+    changed++;
+  }
+  // Every other seat on file, closed or past (re-check, Dec 24, 2026: a Head of Talent Acquisition filed under Growth): only
+  // a title that is plainly another department's moves, and only a function our records or a scan set.
+  for (const id of new Set([...seed.engagements.map((e) => e.id), ...s.engagements.map((e) => e.id)])) {
+    if (followed.has(id)) continue;
+    const k = fkey(id, "function");
+    if (s.values[k] && s.values[k].status !== "live") continue;
+    const cur = read(id, "function");
+    if (!cur || !isSystem(cur.by) || !GTM_FUNCTIONS.includes(cur.value)) continue;
+    const role = read(id, "role");
+    const fn = notGtmTitle(role?.value) ? functionOf(role?.value) : null;
+    if (!fn || fn === cur.value || GTM_FUNCTIONS.includes(fn)) continue;
+    s.values[k] = { value: fn, by: "scan", at: role?.at || cur.at || seed.builtAt, status: "live" };
     delete s.verifications[k];
     changed++;
   }
@@ -16972,6 +17057,21 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         delete r.missAt;
         delete r.absentAt;
         keepKind(r, raw);
+        // A fact the posting gives that the record still lacks, the rate first. Whatever is on the record stays.
+        const known = g.engagements.get(r.engagementId);
+        const lacks = (f: string) => !!known && !valueOf(known, s, f);
+        if (raw.rate && lacks("rate")) {
+          const rate = cleanValue(def("rate"), raw.rate).value;
+          if (rate) put(r.engagementId, "rate", rate);
+        }
+        const hrs = Math.round(Number(raw.hoursPerWeek));
+        if (hrs >= 1 && hrs <= 80 && lacks("hours")) put(r.engagementId, "hours", String(hrs));
+        // The middle of a range the scan once stored ("16 to 23" as 20) comes off: nobody said that number.
+        const oldHours = s.values[fkey(r.engagementId, "hours")];
+        if (raw.hoursOpen && oldHours?.by === "scan") {
+          delete s.values[fkey(r.engagementId, "hours")];
+          delete s.verifications[fkey(r.engagementId, "hours")];
+        }
         if (!r.postedAt && raw.postedAt) r.postedAt = iso(raw.postedAt, "") || null;
         if (!r.closedAt) {
           res.stillOpen++;
@@ -19009,6 +19109,46 @@ function* leaderPeople(seed: Seed, s: State, g: Graph): Generator<void, void, vo
 }
 
 /**
+ * A seat that says "Nobody named yet" where the company's own team page names its fractional: "Fractional CMO" on the page,
+ * and one fractional Marketing seat going there now with no holder. The name goes on the seat as one from a public page does
+ * (unverified, a member can still claim it, off with the names switch). Only a title that says fractional or interim itself,
+ * and only one such seat: a plain "CMO" may be the full-time leader who took over, so that seat stays unnamed. True when it named one.
+ */
+function nameSeatsFromPages(seed: Seed, s: State, g: Graph): boolean {
+  const wanted = new Map<string, LeaderFn[]>();
+  for (const [cid, rec] of Object.entries(s.leaders ?? {})) {
+    const c = g.companies.get(cid);
+    const ls = Object.values(rec.functions).filter((l) => l.name && l.kind !== "full-time" && /\b(?:fractional|interim)\b/i.test(l.title ?? "") && leaderMayShow(l));
+    if (ls.length && c && namesAllowedAt(c, s)) wanted.set(cid, ls);
+  }
+  if (!wanted.size) return false;
+  const priv = privateMemberKeys(seed, s);
+  const tracks = buildTracks(seed, s);
+  const seats = new Map<string, EngNode[]>();
+  for (const e of g.engagements.values()) {
+    if (!wanted.has(e.companyId) || e.service || isOpenRole(e, s, tracks)) continue;
+    if (!goingNow(live(e, s, "status"), live(e, s, "start"), live(e, s, "end"))) continue;
+    seats.set(e.companyId, [...(seats.get(e.companyId) ?? []), e]);
+  }
+  let named = false;
+  for (const [cid, ls] of wanted)
+    for (const l of ls) {
+      if (leaderOff(s, cid, l.name!) || priv.has(nameKey(l.name!))) continue;
+      const here = seats.get(cid) ?? [];
+      // Already the holder of a seat there, in any function: never put on a second one.
+      if (here.some((e) => sameName(valueOf(e, s, "operator")?.value ?? "", l.name!))) continue;
+      const fn = functionOf(l.title);
+      const mine = here.filter((e) => fn && fnOf(e, s) === fn);
+      const e = mine.length === 1 ? mine[0] : null;
+      if (!e || e.source !== SEAT_SCAN || e.seedFields.operator || s.values[fkey(e.id, "operator")]) continue;
+      e.seedFields = { ...e.seedFields, operator: l.name! };
+      e.holderFrom = PUBLIC_PROFILE;
+      named = true;
+    }
+  return named;
+}
+
+/**
  * Each company's tier (lib/worker/tiers.ts): the best any member gives it, worked out once for everybody, so one read
  * of a company serves every member. Kept per served state (a draft's is its own).
  */
@@ -19122,10 +19262,12 @@ const LEADERS_CB_WEIGHT = 6;
 const LEADERS_ICP_WEIGHT = 3;
 
 /**
- * Companies due a read of their leadership pages, the most useful first: a company read by an
- * older reader (READER_VERSION), then companies on a member's Crystal Ball, with members' reports,
- * an open role, member activity or in a member's profile (the heaviest first), then the rest;
- * inside each, never read before ahead of read longest ago.
+ * Companies due a read of their leadership pages, the most useful first: companies on a member's Crystal Ball, with
+ * members' reports, an open role, member activity or in a member's profile, then the rest. Inside each, one never read
+ * goes ahead of one read by an older reader (READER_VERSION), and that ahead of one that is only old; then the heaviest,
+ * then read longest ago. A new reader used to put every company read before in front of the ones nobody had ever looked
+ * at, so with DAILY_BATCH a day those waited behind each new version (fact check, Dec 2026: 7 of 10 companies "not checked
+ * yet"). What an older reader stored is checked as the state loads (setAside), so it can wait.
  */
 export async function leadersTargets(nowIso?: string): Promise<LeadersTarget[]> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -19148,11 +19290,10 @@ export async function leadersTargets(nowIso?: string): Promise<LeadersTarget[]> 
   const oldRead = (t: LeadersTarget) => !!t.prev && (t.prev.v ?? 1) < LEADERS_READER_VERSION;
   out.sort(
     (a, b) =>
-      // Read by an older reader first (a better reader re-reads what the old one read, in the first daily batch), then by weight.
-      Number(oldRead(b)) - Number(oldRead(a)) ||
       Number(b.w > 0) - Number(a.w > 0) ||
-      b.w - a.w ||
       Number(!!a.prev) - Number(!!b.prev) ||
+      Number(oldRead(b)) - Number(oldRead(a)) ||
+      b.w - a.w ||
       (a.prev?.checkedAt ?? "").localeCompare(b.prev?.checkedAt ?? "") ||
       a.companyId.localeCompare(b.companyId),
   );
@@ -19313,7 +19454,7 @@ function leadsOf(s: State, companyId: string, hidden: boolean, viewer?: string, 
   const said = s.leaderReports?.[companyId] ?? {};
   const fns = FUNCTIONS.flatMap((fn): LeadLine[] => {
     const l = r?.functions[fn];
-    if (l) return [{ fn, level: l.level, kind: l.kind, ...(l.since ? { since: l.since } : {}), how: l.how, ...(hidden ? {} : { url: l.url }) }];
+    if (l) return [{ fn, level: l.level, kind: l.kind, ...(l.since ? { since: l.since } : {}), how: l.how, ...(sitesTitle(fn, l.level, l.title) ? { title: hidden ? `${fn} leader` : tidyTitle(l.title!) } : {}), ...(hidden ? {} : { url: l.url }) }];
     // Members say a full-time leader is in place there (the website names nobody in the function): "Members say: full-time CRO".
     const k = fnKnow(r, said[fn], fn, nowMs);
     if (k.s !== "full-time" || k.how !== "members") return [];

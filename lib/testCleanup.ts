@@ -156,6 +156,7 @@ function removeCompanies(seed: Seed, s: State, drop: Set<string>, now: string): 
     for (const e of log.entries) if (drop.has(e.companyId)) deals.add(e.id);
     log.entries = log.entries.filter((e) => !deals.has(e.id));
     log.intros = log.intros.filter((i) => !(i.companyId && drop.has(i.companyId)) && !(i.entryId && deals.has(i.entryId)) && !(i.conversationId && gone.has(i.conversationId)));
+    if (log.opened) log.opened = log.opened.filter((o) => !drop.has(o.companyId));
   }
   // Notes on them; a case study there keeps its words and loses the link (lib/evidence/types.ts).
   for (const id of drop) {

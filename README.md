@@ -80,19 +80,39 @@ Without the private seed the app runs on labeled demo data (`/?k=demo`). The wee
 
 ## Checks on GitHub
 
-Every push runs all the suites of `scripts/test-all.sh` there (`.github/workflows/ci.yml`). To run only some of them, on GitHub's machines instead of yours:
+Every push runs all the suites of `scripts/test-all.sh` there (`.github/workflows/ci.yml`), in 7 jobs at once:
+
+- 5 jobs share the suites. Each runs three side by side (`LANES=3 bash scripts/test-ci.sh`), dealt out by the seconds each suite took last time (`scripts/suite-seconds.json`). A suite that measures speed waits until nothing runs beside it (`ALONE` in `scripts/ci-shards.mjs`). The last of the 5 is the result `test`: after its own share it waits for the others and the types (`scripts/ci-join.mjs`), and puts all their reports together.
+- 1 job, the result `test (production defaults)`, runs the suites that depend on the feature flags once more, with production's flags.
+- 1 job checks the types and makes the whole production build.
+
+The two results are the ones to look at. `test` fails when any other job but production's did not pass, and when a suite is missing, ran twice, was skipped or cancelled.
+
+- A push that only saves work says `[skip ci]` in its newest commit's message, and runs nothing.
+- A newer push to an `agent-*` branch stops that branch's older run. A release's run is never stopped.
+- To run a failed job again, choose "Re-run failed jobs" on GitHub, never the one job: `test` failed with it and has to look again.
+- A release of a commit that already passed on its own branch runs nothing again. Both results name the run that proved it (`scripts/ci-proven.mjs`).
+- `bash scripts/try-suites.sh --run <run id>` reads a full run too: each job's minutes, and for a failed suite the reason, its seed and its whole log.
+- After adding slow suites, deal them out anew: save a green run's `SUMMARY_JSON` lines as files, then `node scripts/ci-shards.mjs times <files>`.
+
+### Only some suites
 
 ```bash
 bash scripts/try-suites.sh "copy short-cards"    # "db-*" is every suite whose name fits; LIST_SUITES=1 bash scripts/test-all.sh lists the names
 ```
 
-It pushes what you have committed, plus one empty commit that names the suites, to `agent-try-<your branch without "agent-">`, and your own branch stays as it is. `.github/workflows/try.yml` builds that and runs just those suites, in one to four jobs. The answer comes about 2 minutes after the push plus the time the suites take: `ok` or `FAILED` for each, what failed and the last 40 lines of its log. It exits 0 only when every one passed. A newer try from the same branch stops the older one.
+It pushes what you have committed, plus one empty commit that names the suites, to `agent-try-<your branch without "agent-">`, and your own branch stays as it is. `.github/workflows/try.yml` builds that and runs just those suites, in one or two jobs. The answer comes about 2 minutes after the push plus the time the suites take: `ok` or `FAILED` for each, what failed, the last 40 lines of its log and the file that holds all of it. It exits 0 only when every one passed. A newer try from the same branch stops the older one.
 
+- Four jobs of tries run at once, whoever asked. The next ones wait their turn ("pending"), so a full run always finds its machines.
 - If the wait is cut off, `bash scripts/try-suites.sh --run <run id>` picks it up again.
 - The build there leaves the type check out. Ask for the suite `types` to have it.
 - `PROD_DEFAULTS=1 bash scripts/try-suites.sh "plg today"` runs them with production's flags, as the job "test (production defaults)" does.
 - The repository is public: a commit that holds a private file is refused before the push.
 - A try proves only what it ran. A release still needs a green CI.
+
+### A suite that draws at random
+
+It takes its seed from `seedOf("MY_SEED")` in `scripts/dice.mjs`, which prints it. The runner puts the seed beside the result, for example `FAILED  list-index  1 failed (LIST_SEED=483920)`. The same draw runs again with `LIST_SEED=483920 npx tsx scripts/test-list-index.mts`.
 
 ## API
 

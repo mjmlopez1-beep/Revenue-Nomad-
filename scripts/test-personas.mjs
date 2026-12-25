@@ -729,7 +729,7 @@ async function personaTrial(r, device) {
     const c0 = await creditsOf(r.token);
     const gate = p.getByRole("button", { name: /^Open company free/ });
     const all = p.getByRole("button", { name: /^Open all \d+/ });
-    const allLabel = (await all.filter({ visible: true }).first().innerText().catch(() => "")).replace(/\s+/g, " ");
+    const allLabel = (await all.filter({ visible: true }).count()) ? (await all.filter({ visible: true }).first().innerText().catch(() => "")).replace(/\s+/g, " ") : "";
     // The trial opens a company in full for 0 credits (lib/table.ts): Open all's estimate says so too (display.ts openAllCost).
     if (/\d+ credits?/.test(allLabel) && !/email|phone/i.test(allLabel)) r.promise(`on the trial (a company opens in full for 0 credits) the record offers "${allLabel}"`);
     if (await gate.filter({ visible: true }).count()) await r.tap(gate, "Open free (the trial)");

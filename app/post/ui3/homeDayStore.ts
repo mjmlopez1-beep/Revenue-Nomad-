@@ -122,3 +122,10 @@ export function useDay(on: boolean, since: string | null = null): { day: HomeDay
   }, [on, since]);
   return { day, failed: f };
 }
+
+/** The day on the page now, for a tap that just read it again. */
+export const dayNow = (): HomeDay | null => shown;
+
+/** The email of this person opens free: Your first reply's day says so, and the server checks it again when it is opened. */
+export const freeEmailNow = (id: string | null): boolean => !!id && !!shown?.reply?.free.left && shown.reply.free.people.includes(id);
+export const useFreeEmail = (id: string | null): boolean => useSyncExternalStore(sub, () => freeEmailNow(id), () => false);
