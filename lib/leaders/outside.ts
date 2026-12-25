@@ -47,12 +47,15 @@ const STAFF = new RegExp(
   `^${LEAD}(?:(?:core|full|whole|entire|executive|senior|global|company|founding|extended|management|leadership|operations|us|full-time)\\s+)*(?:team|staff|leadership|leaders|leadership team|management|management team|executives?|founders?|founding team|people|employees|crew|partners|who we are|${FNS})(?:\\s+(?:team|staff|leadership|department))?$`,
 );
 
+/** Two groups under one heading ("Our Board & Advisors", "Investors and Board"): read as the board is, by the wider reading only (lib/leaders/wide.ts). */
+const GROUP = String.raw`(?:board(?: of (?:directors|trustees|advis(?:or|er)s))?|directors|trustees|investors?|backers|partners|observers|advis(?:or|er)s|advisory(?: board)?|mentors)`;
+const MIXED = new RegExp(String.raw`^${LEAD}${GROUP}(?:\s*,\s*${GROUP})*\s*(?:&|\band\b)\s*(?:our\s+)?${GROUP}$`);
 /** What a heading says of the people under it, or null when it is no heading of people. */
-export function sectionOf(line: string): Section | null {
+export function sectionOf(line: string, wide = false): Section | null {
   const t = flat(line);
   if (!t || t.length > 90) return null;
   if (OUTSIDE.test(t) || SAYS.test(t)) return "outside";
-  if (BOARD.test(t)) return "board";
+  if (BOARD.test(t) || (wide && MIXED.test(t))) return "board";
   return STAFF.test(t) ? "staff" : null;
 }
 

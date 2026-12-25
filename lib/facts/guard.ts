@@ -1,0 +1,86 @@
+/**
+ * Before any reader sees a page: would it hold the worker, and is it a page at all?
+ *
+ * The leaders and About readers look for pairs ("<a ...>" up to "</a>") and for a tag's end. On a page built against that
+ * (a hundred thousand links that never close) each start is followed to the end of the page, and one page would keep the
+ * worker for minutes. heavyPage adds up, in one pass, how far those readers would walk, and such a page is not read.
+ *
+ * botWall: a page behind a bot check says so and holds nothing else. Many ordinary pages carry the check's script beside
+ * all their own words: those are read like any page.
+ */
+import type { ReadPage } from "./html";
+
+/** Tags the readers follow to their closing tag. */
+const PAIRED = ["script", "style", "noscript", "template", "svg", "iframe", "object", "select", "textarea", "nav", "footer", "head", "header", "button", "form", "a", "title", "h1", "h2", "h3", "h4", "h5", "h6"] as const;
+const PAIRED_AT = new Map<string, number>(PAIRED.map((t, i) => [t, i]));
+/** The most characters the readers may walk on one page beyond its own length: a few open tags on a long page is common, thousands are not. */
+const WALK = 40_000_000;
+/** The most tags on a page: beyond this it is no page a person reads. */
+const TAGS = 400_000;
+
+const letter = (c: number) => (c >= 97 && c <= 122) || (c >= 65 && c <= 90);
+
+/** Reading this page would take far longer than its length says: tags that never close, or a tag that never ends. */
+export function heavyPage(html: string): boolean {
+  const n = html.length;
+  /** Openings since the last closing tag of each kind: how many, and where they stand added up. */
+  const open = new Array<number>(PAIRED.length).fill(0);
+  const from = new Array<number>(PAIRED.length).fill(0);
+  let tags = 0;
+  let walk = 0;
+  let comments = 0;
+  let commentsAt = 0;
+  // Tags whose ">" has not come yet: each of them is followed up to it.
+  let loose = 0;
+  let looseAt = 0;
+  for (let i = 0; i < n; i++) {
+    const c = html.charCodeAt(i);
+    if (c === 62) {
+      if (loose) walk += loose * i - looseAt;
+      loose = looseAt = 0;
+      if (comments && i >= 2 && html.charCodeAt(i - 1) === 45 && html.charCodeAt(i - 2) === 45) comments = commentsAt = 0;
+      continue;
+    }
+    if (c !== 60) continue;
+    const next = html.charCodeAt(i + 1);
+    if (next === 33) {
+      if (html.charCodeAt(i + 2) === 45 && html.charCodeAt(i + 3) === 45) {
+        comments++;
+        commentsAt += i;
+      }
+      continue;
+    }
+    const closing = next === 47;
+    let k = i + (closing ? 2 : 1);
+    if (!letter(html.charCodeAt(k))) continue;
+    if (++tags > TAGS) return true;
+    const at = k;
+    while (k < n && k - at < 9 && (letter(html.charCodeAt(k)) || (html.charCodeAt(k) >= 48 && html.charCodeAt(k) <= 57))) k++;
+    const p = PAIRED_AT.get(html.slice(at, k).toLowerCase());
+    if (!closing) {
+      loose++;
+      looseAt += i;
+    }
+    if (p === undefined) continue;
+    if (closing) open[p] = from[p] = 0;
+    else {
+      open[p]++;
+      from[p] += i;
+    }
+    if (walk > WALK) return true;
+  }
+  if (loose) walk += loose * n - looseAt;
+  if (comments) walk += comments * n - commentsAt;
+  for (let p = 0; p < open.length; p++) walk += open[p] * n - from[p];
+  return walk > WALK;
+}
+
+const WALL = /\bjust a moment\b|\bchecking (?:if the site connection is secure|your browser)\b|\bverify(?:ing)? (?:that )?you are (?:a )?human\b|\benable javascript and cookies to continue\b|\battention required\b|\bddos protection\b|\baccess (?:to this page )?(?:has been )?denied\b|\bunusual traffic\b|\bare you a robot\b/i;
+
+/** The page is a bot check and nothing else: it says so, or it has next to no words of its own. */
+export function botWall(page: ReadPage): boolean {
+  if (WALL.test(page.title)) return true;
+  const own = page.lines.filter((l) => l.zone !== "hidden");
+  const words = own.reduce((n, l) => n + l.text.length, 0);
+  return words < 700 || own.length < 12 || (words < 3000 && own.some((l) => WALL.test(l.text)));
+}

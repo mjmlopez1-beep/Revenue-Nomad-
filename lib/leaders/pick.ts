@@ -19,8 +19,8 @@
  */
 import { sameName } from "../personName";
 import type { Candidate } from "./extract";
-import { levelRank, TOP_FN } from "./extract";
-import type { LeaderFn, LeaderTop } from "./types";
+import { ALSO_FN, levelRank, TOP_FN } from "./extract";
+import { LEADERS_MORE_MOST, type LeaderFn, type LeaderMore, type LeaderTop } from "./types";
 
 const when = (c: { date?: string; since?: string }) => c.date ?? c.since ?? "";
 /** Two leaders who are not the same person: both named, and the names differ. */
@@ -58,7 +58,7 @@ const out = (c: Candidate & { page?: string }, seenAt: string): LeaderFn => ({
 /** Each function's leader from one read of a company's pages. The top leader is not a function (pickTop). */
 export function pickFunctions(cands: Candidate[], seenAt: string): Record<string, LeaderFn> {
   const byFn = new Map<string, Candidate[]>();
-  for (const c of cands) if (c.fn !== TOP_FN) byFn.set(c.fn, [...(byFn.get(c.fn) ?? []), c]);
+  for (const c of cands) if (c.fn !== TOP_FN && c.fn !== ALSO_FN) byFn.set(c.fn, [...(byFn.get(c.fn) ?? []), c]);
   const res: Record<string, LeaderFn> = {};
   for (const [fn, cs] of byFn) {
     const team = bestTeam(cs.filter((c) => c.how === "team page"));
@@ -84,6 +84,33 @@ export function pickTop(cands: Candidate[], seenAt: string): LeaderTop | undefin
   const press = newestPress(at.filter((c) => c.how === "press release"));
   const pick = team ? (press && press.since && !others(team, press) ? { ...team, since: press.since } : team) : press!;
   return { ...(out(pick, seenAt) as LeaderTop), rank };
+}
+
+/**
+ * The others a company's own page lists with a leader's title (LEADERS_MORE_MOST of them): everyone named on a card who is
+ * neither a function's leader nor the top leader, founders first, then the most senior, then as the page lists them. One
+ * line per person. A card that may be a customer's (Candidate.loose) gives nobody here.
+ */
+export function pickMore(cands: Candidate[], functions: Record<string, LeaderFn>, top: LeaderTop | undefined, seenAt: string): LeaderMore[] {
+  const have = [...Object.values(functions), ...(top ? [top] : [])].map((l) => l.name).filter((n): n is string => !!n);
+  const seen: LeaderMore[] = [];
+  const rank = new Map<LeaderMore, number>();
+  for (const c of cands) {
+    if (c.how !== "team page" || c.loose || !c.name || !c.title) continue;
+    const isTop = c.fn === TOP_FN;
+    const is = seen.find((x) => sameName(x.name, c.name));
+    if (is) {
+      // Their title may lead a function and say founder too: the function stays with the line, the founder decides its place.
+      if (isTop) rank.set(is, -1);
+      else if (!is.fn && c.fn !== ALSO_FN) is.fn = c.fn;
+      continue;
+    }
+    if (have.some((n) => sameName(n, c.name))) continue;
+    const l = { ...(out(c, seenAt) as LeaderMore), ...(isTop || c.fn === ALSO_FN ? {} : { fn: c.fn }) };
+    seen.push(l);
+    rank.set(l, isTop ? -1 : levelRank(c.level));
+  }
+  return seen.map((l, i) => ({ l, i })).sort((a, b) => rank.get(a.l)! - rank.get(b.l)! || a.i - b.i).slice(0, LEADERS_MORE_MOST).map((x) => x.l);
 }
 
 /** A new read of a company over the one on file. */

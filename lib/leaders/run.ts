@@ -32,8 +32,14 @@ import { fetchHomepage, fetchPageAt, fetchRobotsTxt, fetchXmlAt, registrable, ro
 import { claimLeadersDay, leadersTargets, loadState, saveLeaders } from "../table";
 import { isDue, settingOf } from "../schedule";
 import { extractLeaders, linkKind, linksOf, nameTokens, normUrl, sitemapLocs, type Candidate, type LinkKind } from "./extract";
-import { pickFunctions, pickTop } from "./pick";
-import { peoplePage } from "./real";
+import { pickFunctions, pickMore, pickTop } from "./pick";
+import { pageSort, peoplePage } from "./real";
+import { articleLike, contactLink, onePersonsPage } from "./wide";
+import { siteFactsOn } from "../facts/types";
+import { readPage } from "../facts/html";
+import { botWall, heavyPage } from "../facts/guard";
+import { factsIn, foldFacts, type ReadAt } from "../facts/page";
+import type { FactPage } from "../facts/place";
 import { DAILY_BATCH, LEADERS_MAX_BYTES, leadersEnabled, leadersProgress, NEXT_BATCH, type LeaderFn, type LeadersOutcome, type LeadersRunSummary, type LeadersTarget } from "./types";
 import { withCommas } from "../withCommas";
 import { doneToday, recordedRun } from "../worker/runs";
@@ -69,7 +75,7 @@ export const GUESSES: { path: string; kind: Exclude<LinkKind, "release">; p: num
 
 interface Item {
   url: string;
-  kind: LinkKind;
+  kind: LinkKind | "contact";
   from: "link" | "sitemap" | "guess";
   /** A guess's place in the order. */
   p?: number;
@@ -81,7 +87,15 @@ interface Item {
  * about pages and more guesses wait; once a press page was read, more press pages do. Anything
  * under MIN_PRIORITY is not read at all.
  */
-function priority(it: Item, st: { team: boolean; press: boolean }): number {
+function priority(it: Item, st: { team: boolean; press: boolean; wide?: boolean; placed?: boolean; factPages?: number }): number {
+  if (st.wide) {
+    // The contact page is asked only where the company is, and only while nothing else has said it.
+    if (it.kind === "contact") return st.placed ? 0 : 40;
+    // The page of one person waits behind the list they are on and the About page, and says nothing once a list was read.
+    if (it.kind === "team" && it.from !== "guess" && onePersonsPage(it.url)) return st.team ? 0 : 30;
+    // An About page is still read after the team page, while nothing has said where the company is: that is where it stands.
+    if (it.kind === "about" && it.from !== "guess" && st.team && !st.placed && !st.factPages) return 45;
+  }
   if (it.from === "guess") return (it.kind === "team" || it.kind === "about") && st.team ? 0 : it.kind === "press" && st.press ? 0 : it.p ?? 0;
   const base = it.kind === "team" ? (st.team ? 20 : 100) : it.kind === "release" ? 70 : it.kind === "about" ? (st.team ? 5 : 60) : st.press ? 5 : 50;
   return base - (it.from === "sitemap" ? 5 : 0);
@@ -118,9 +132,14 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   const site = registrable(home.host);
   // A homepage that ends up on another company's site (an acquirer, a parked page) is not this company's.
   if (!own || registrable(own.hostname) !== site) return { ...res, status: "skipped", why: "redirects to another site" };
-  // A parked domain, a bot wall or a login page holds no leaders (lib/about/extract.ts pageJunk).
+  // With RN_SITE_FACTS on, the wider reading: more of the people on a page, and what the pages say of the company (lib/facts).
+  const wide = siteFactsOn();
+  // A page built to hold the reader is not read at all.
+  if (wide && heavyPage(home.html)) return { ...res, status: "skipped", why: "page too heavy" };
+  // A parked domain, a bot wall or a login page holds no leaders (lib/about/extract.ts pageJunk). An ordinary page that only
+  // carries a bot check's script is no wall.
   const junk = pageJunk(home.html);
-  if (junk) return { ...res, status: "skipped", why: junk };
+  if (junk && !(wide && junk === "bot challenge" && !botWall(readPage(home.html)))) return { ...res, status: "skipped", why: junk };
   const sameSite = (u: URL) => registrable(u.hostname) === site && (u.protocol === "http:" || u.protocol === "https:");
 
   // robots.txt once per host, each page's own path checked against it.
@@ -150,7 +169,7 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   const via = new Map<string, string>();
   const seen = new Set<string>([normUrl(new URL(home.url))]);
   const queue: Item[] = [];
-  const push = (url: string, kind: LinkKind, from: Item["from"], p?: number, on = home.url) => {
+  const push = (url: string, kind: Item["kind"], from: Item["from"], p?: number, on = home.url) => {
     let u: URL;
     try {
       u = new URL(url);
@@ -164,7 +183,27 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
     via.set(key, on);
     queue.push({ url: u.href, kind, from, ...(p !== undefined ? { p } : {}) });
   };
-  for (const l of linksOf(home.html, home.url, sameSite)) push(l.url, l.kind, "link");
+  /** A page's links into the queue. The wider reading leaves articles out ("How to build a team") and takes the contact page in. */
+  const follow = (html: string, url: string, on?: string) => {
+    for (const l of linksOf(html, url, sameSite, wide ? (u, text) => (contactLink(u, text) ? "contact" : null) : undefined))
+      if (!wide || l.kind === "release" || l.kind === "press" || l.kind === "contact" || !articleLike(l.url, l.text)) push(l.url, l.kind, "link", undefined, on);
+  };
+  follow(home.html, home.url);
+  /** What each page says of the company itself (lib/facts): its own pages only, never the press or a blog. */
+  const facts: ReadAt[] = [];
+  const factKind = (url: string, kind: Item["kind"] | "home"): FactPage | null => {
+    const sort = pageSort(url);
+    return kind === "home" || sort === "home" ? "home" : kind === "contact" ? "contact" : sort === "people" ? "people" : sort === "about" ? "about" : sort === "other" && kind === "about" ? "about" : null;
+  };
+  const readFactsOf = (html: string, url: string, kind: Item["kind"] | "home") => {
+    const k = wide ? factKind(url, kind) : null;
+    if (k) facts.push({ read: factsIn(readPage(html), { names: [t.name], site: new URL(url).hostname, kind: k, now: o.now ?? new Date().toISOString() }), url });
+    return k;
+  };
+  const placed = () => !!t.placed || !!foldFacts(facts, "").place;
+  readFactsOf(home.html, home.url, "home");
+  // Its people only under a plain team heading, or named as this very company's founder: never a customer (lib/leaders/wide.ts).
+  if (wide) cands.push(...extractLeaders(home.html, home.url, false, names, undefined, t.name, true));
 
   try {
     // No team page linked from the homepage: the sitemap may list one (it is not a page read).
@@ -190,7 +229,7 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
 
     let budget = PAGE_CAP;
     let guessMisses = 0;
-    const st = { team: res.team, press: false };
+    const st = { team: res.team, press: false, ...(wide ? { wide, placed: placed(), factPages: 0 } : {}) };
     while (budget > 0 && queue.length) {
       queue.sort((a, b) => priority(b, st) - priority(a, st));
       if (priority(queue[0], st) < MIN_PRIORITY) break;
@@ -212,11 +251,15 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
       if (!page.ok) continue;
       // A page that redirected off the company's own site is not read.
       if (!sameSite(new URL(page.url))) continue;
+      if (wide && heavyPage(page.html)) continue;
       res.pages++;
+      const about = readFactsOf(page.html, page.url, it.kind);
+      if (wide) Object.assign(st, { placed: placed(), factPages: (st.factPages ?? 0) + (about === "about" ? 1 : 0) });
+      if (it.kind === "contact") continue;
       if (it.kind === "press" || it.kind === "release") st.press = res.press = true;
       if (normUrl(new URL(page.url)) !== normUrl(new URL(it.url))) via.set(normUrl(new URL(page.url)), via.get(normUrl(new URL(it.url))) ?? home.url);
       const cards = { cards: 0 };
-      const got = extractLeaders(page.html, page.url, it.kind === "release", names, cards, t.name);
+      const got = extractLeaders(page.html, page.url, it.kind === "release", names, cards, t.name, wide);
       // Its people count only on a page of the company's people: "a team page" is never a homepage or a product page.
       const theirs = peoplePage(page.url, page.html);
       cands.push(...got);
@@ -229,7 +272,7 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
           teamUrl ??= page.url;
         }
       } else if (theirs && it.kind === "team" && !miss) miss = { url: page.url, why: page.truncated ? "too large" : "no names" };
-      for (const l of linksOf(page.html, page.url, sameSite)) push(l.url, l.kind, "link", undefined, page.url);
+      follow(page.html, page.url, page.url);
     }
   } catch (e) {
     if (e instanceof Refused) return { ...res, status: "skipped", why: e.message };
@@ -259,6 +302,12 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   res.functions = pickFunctions(kept, seenAt);
   const top = pickTop(kept, seenAt);
   if (top) res.top = top;
+  if (wide) {
+    const more = pickMore(kept, res.functions, top, seenAt);
+    if (more.length) res.more = more;
+    const said = foldFacts(facts.map((f) => ({ ...f, url: safeUrl(f.url) })), seenAt);
+    if (Object.keys(said).length) res.facts = said;
+  }
   res.status = Object.keys(res.functions).length ? "found" : "none";
   if (res.status === "none") res.why = "no leaders found";
   return res;

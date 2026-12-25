@@ -19,6 +19,8 @@ import { companysOwnName, oneTitle, pageHeading, pageSort, peoplePage, pressPage
 import { sectionOf, type Section } from "./outside";
 import { namesOtherCompany } from "../titleCompany";
 import { tidyTitle } from "../titleTidy";
+import { readPage } from "../facts/html";
+import { BARE_RANK, companyFirst, creatorHere, jobsHere, longQuote, OUTSIDER, ownLetters, partCards, plainCards, startHere, titleNamesUs } from "./wide";
 
 /**
  * One function's leader read on a page. `date`: the press release's day ("2024-11-05") or month, to
@@ -36,10 +38,14 @@ export interface Candidate {
   name?: string;
   title?: string;
   top?: number;
+  /** The card may be a customer's (a quotation stands right over it): read as before, and never one of the others (pick.ts pickMore). */
+  loose?: true;
 }
 
 /** The function key of the company's top leader (a CEO, president or founder): never one of FUNCTIONS. */
 export const TOP_FN = "Top leader";
+/** The function key of a leader's title Merlin has no function for ("Chief of Staff", "Head of Risk"): a person who leads there, never who leads a function. Only the wider reading gives it (lib/leaders/wide.ts). */
+export const ALSO_FN = "Also there";
 
 /* ---------- titles ---------- */
 
@@ -225,15 +231,33 @@ function pressName(raw: string): string | undefined {
 }
 
 const OPENS_WITH_JOB = /^(?:(?:co-?)?founder|chief|c[efomrti]o|president|(?:senior |executive )?vice president|head of|director of)\b/i;
+/** The line may be one person's own title: short, no sentence, no list. */
+function mayBeTitle(t: string): boolean {
+  // A line that opens with a job may run longer ("Founder and Chief Executive Officer of Acme, and Chair of the Board").
+  if (!t || t.length > 90 || t.split(/\s+/).length > (OPENS_WITH_JOB.test(t) ? 15 : 10)) return false;
+  // Their own single job title: never a list of who something is for ("For: VP Strategy, Chief of Staff, COO").
+  if (!oneTitle(t)) return false;
+  if (/[.!?]\s*\S/.test(t) || /\b(?:is|was|has|have|leads|led|joined|joins|brings|oversees|serves|spent|worked|appoints?|appointed|names|named|promotes|promoted|hires|hired|welcomes|welcomed|announces)\b/i.test(t)) return false;
+  return true;
+}
 /** A line that reads as a title: short, no sentence, and it classifies (a function's leader, or the top leader). */
 function titleLine(s: string): ReturnType<typeof classifyAll> {
   const t = s.trim();
-  // A line that opens with a job may run longer ("Founder and Chief Executive Officer of Acme, and Chair of the Board").
-  if (!t || t.length > 90 || t.split(/\s+/).length > (OPENS_WITH_JOB.test(t) ? 15 : 10)) return [];
-  // Their own single job title: never a list of who something is for ("For: VP Strategy, Chief of Staff, COO").
-  if (!oneTitle(t)) return [];
-  if (/[.!?]\s*\S/.test(t) || /\b(?:is|was|has|have|leads|led|joined|joins|brings|oversees|serves|spent|worked|appoints?|appointed|names|named|promotes|promoted|hires|hired|welcomes|welcomed|announces)\b/i.test(t)) return [];
-  return classifyAll(t);
+  return mayBeTitle(t) ? classifyAll(t) : [];
+}
+/**
+ * titleLine as the wider reading has it (lib/leaders/wide.ts): a second job at the parent leads no function here, "Creator
+ * of Acme" made Acme, and a leader's title with no function of ours is still a leader's title.
+ */
+function wideLine(s: string, company: string | null | undefined, site: string | null): ReturnType<typeof classifyAll> {
+  const t = s.trim();
+  if (!mayBeTitle(t) || companyFirst(t, company)) return [];
+  const got = classifyAll(jobsHere(t, company));
+  if (got.length) return got;
+  if (creatorHere(t, company, site)) return [{ fn: TOP_FN, level: "C-level", kind: "full-time", top: 2 }];
+  if (NOT_NOW.test(t) || OUTSIDER.test(t) || BARE_RANK.test(t)) return [];
+  const level = levelOf(seniorityOf(spellOut(t)));
+  return level ? [{ fn: ALSO_FN, level, kind: kindOf(t) }] : [];
 }
 
 /* ---------- reading the HTML ---------- */
@@ -482,8 +506,8 @@ const ANY_TITLE = /\b(?:chief|officer|c[a-z]{1,3}o|president|chair(?:man|woman|p
 const anyTitle = (s: string) => s.length <= 90 && s.split(/\s+/).length <= 10 && !/[.!?]\s*\S/.test(s) && ANY_TITLE.test(s) && oneTitle(s);
 
 /** Name-and-title cards on a page (a name line beside a title line, or "Jane Doe, CEO"), counted only. */
-export function personCards(html: string): number {
-  const lines = cardLines(html).map((x) => x.text);
+export function personCards(html: string, cards = cardLines(html)): number {
+  const lines = cards.map((x) => x.text);
   let n = 0;
   for (let k = 0; k < lines.length; k++) {
     const l = lines[k];
@@ -507,9 +531,59 @@ export function personCards(html: string): number {
  * or about page, never a homepage or a product page), appointment lines anywhere but those two, a real name with one
  * person's own title, and never a title at another company (`company` is whose site this is).
  */
-export function extractLeaders(html: string, url: string, release = false, names?: Set<string>, stats?: { cards: number }, company?: string | null): Candidate[] {
-  const got = [...(peoplePage(url, html) ? cardLeaders(html, url, names, stats, company) : []), ...(pressPage(url, release) ? pressLeaders(html, url, release, names) : [])];
-  return got.filter((c) => !c.title || (oneTitle(c.title) && !namesOtherCompany(c.title, company)));
+export function extractLeaders(html: string, url: string, release = false, names?: Set<string>, stats?: { cards: number }, company?: string | null, wide = false): Candidate[] {
+  const people = peoplePage(url, html);
+  const got = [
+    ...(people ? cardLeaders(html, url, names, stats, company, wide) : wide ? partLeaders(html, url, names, company) : []),
+    ...(pressPage(url, release) ? pressLeaders(html, url, release, names) : []),
+  ];
+  return got.filter((c) => !c.title || (oneTitle(c.title) && (!namesOtherCompany(c.title, company) || (wide && ownLetters(c.title, company, siteOf(url))))));
+}
+
+/**
+ * The people in one part of a page that is not a page of people (lib/leaders/wide.ts partCards), and whoever a card on it
+ * names as this very company's founder or CEO ("Vera Tran, creator of Acme" on Acme's home page). Never a customer's title.
+ */
+function partLeaders(html: string, url: string, names: Set<string> | undefined, company: string | null | undefined): Candidate[] {
+  const sort = pageSort(url);
+  if (sort === "sells" || sort === "reads") return [];
+  const page = readPage(html);
+  const site = siteOf(url);
+  const cards = partCards(page, { name: looksLikeName, title: anyTitle, noise: (t) => CARD_NOISE.test(t) });
+  const lines = page.lines.filter((l) => l.zone === "main" && !CARD_NOISE.test(l.text));
+  for (let k = 0; k + 1 < lines.length; k++) {
+    const [name, title] = [lines[k].text, lines[k + 1].text];
+    if (looksLikeName(name) && !cards.some((c) => c.name === name) && (creatorHere(title, company, site) || titleNamesUs(title, company))) cards.push({ name, title, text: [] });
+  }
+  const out: Candidate[] = [];
+  for (const { name, title, text } of cards) {
+    if (companysOwnName(name, company, title, site)) continue;
+    const found = wideLine(title, company, site);
+    if (!found.length) continue;
+    addNames(names, name);
+    const who = keptName(name);
+    const printed = keptTitle(title);
+    if (!who || !printed) continue;
+    const said = text.map((t) => startHere(t, joinedIn(t), sameJobAs(found))).find((x) => !!x);
+    for (const c of found) out.push({ ...c, ...(said ? { since: said } : {}), how: "team page", url, name: who, title: printed });
+  }
+  return out;
+}
+/** Whether a job named in a text is the one on the card. */
+const sameJobAs = (found: ReturnType<typeof classifyAll>) => (role: string) => {
+  const r = classifyAll(role);
+  return !r.length || r.some((x) => found.some((f) => f.fn === x.fn));
+};
+/** A first name with initials after it ("Sunil W H"), and the whole name as the text right under it opens ("Sunil Wagh has ..."): the page's own words, never a guess. */
+function nameByInitials(short: string, under: (string | undefined)[]): string | null | undefined {
+  const m = /^(\p{Lu}[\p{L}'’-]{2,})((?:\s+\p{Lu}\.?){1,3})$/u.exec(short.trim());
+  if (!m) return undefined;
+  const letters = m[2].replace(/[^\p{Lu}]/gu, "");
+  for (const t of under) {
+    const w = new RegExp(String.raw`^(?:(?:mr|ms|mrs|dr)\.?\s+)?${m[1]}\s+(\p{Lu}[\p{L}'’-]+)\b`, "u").exec(t ?? "");
+    if (w && letters.includes(w[1][0])) return `${m[1]} ${w[1]}`;
+  }
+  return null;
 }
 
 const siteOf = (url: string): string | null => {
@@ -520,10 +594,15 @@ const siteOf = (url: string): string | null => {
   }
 };
 /** The leaders on a page's name-and-title cards and in its JSON-LD. */
-function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { cards: number }, company?: string | null): Candidate[] {
+function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { cards: number }, company?: string | null, wide = false): Candidate[] {
   const out: Candidate[] = [];
+  const site = siteOf(url);
+  // The wider reading (lib/leaders/wide.ts) takes bylines and initials out of the cards first, and knows more titles.
+  const titled = wide ? (s: string) => wideLine(s, company, site) : titleLine;
+  const cards = wide ? plainCards(cardLines(html), company, site) : cardLines(html);
+  const count = personCards(html, cards);
   // Person cards of any title (a CEO and a founder too): two or more make an about page a team page.
-  if (stats) stats.cards += personCards(html);
+  if (stats) stats.cards += count;
   // JSON-LD Person: a name and a jobTitle.
   for (const d of jsonLd(html)) {
     walk(d, (o) => {
@@ -538,12 +617,11 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
       if (pageHeading(name) || companysOwnName(name, company, job, siteOf(url)) || !oneTitle(job) || (works && namesOtherCompany(`CEO at ${works}`, company))) return;
       const since = typeof o.startDate === "string" ? dateIn(o.startDate) : null;
       const who = keptName(name);
-      for (const c of classifyAll(job)) out.push({ ...c, ...(since ? { since: monthOf(since) } : {}), how: "team page", url, ...(who ? { name: who, title: keptTitle(job) } : {}) });
+      for (const c of ((all) => (all.length || !wide ? all : titled(job)))(classifyAll(wide ? jobsHere(job, company) : job))) out.push({ ...c, ...(since ? { since: monthOf(since) } : {}), how: "team page", url, ...(who ? { name: who, title: keptTitle(job) } : {}) });
     });
   }
   const ldCount = out.length;
   // Team cards: a title next to a name (the line before or after), or "Jane Doe, Chief Revenue Officer" on one line.
-  const cards = cardLines(html);
   const lines = cards.map((x) => x.text);
   const nameAt = (k: number) => k >= 0 && k < lines.length && looksLikeName(lines[k]);
   // Whose section each line is in: an adviser, a speaker or a customer is not staff, whatever their title (lib/leaders/outside.ts).
@@ -551,8 +629,8 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
   const at: (Section | null)[] = [];
   let section: Section | null = /(?:^|\/)(?:board|board-of-directors|directors)\/?(?:$|[?#])/i.test(url) ? "board" : null;
   for (let n = 0; n < lines.length; n++) {
-    const s = sectionOf(lines[n]);
-    if (s && (cards[n].heading || !((n > 0 && sectionOf(lines[n - 1])) || (n + 1 < lines.length && sectionOf(lines[n + 1]))))) section = s;
+    const s = sectionOf(lines[n], wide);
+    if (s && (cards[n].heading || !((n > 0 && sectionOf(lines[n - 1], wide)) || (n + 1 < lines.length && sectionOf(lines[n + 1], wide))))) section = s;
     at.push(section);
   }
   const outside = new Set<string>();
@@ -570,7 +648,7 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
   let before = 0;
   let after = 0;
   for (let n = 0; n < lines.length; n++) {
-    if (!titleLine(lines[n]).length) continue;
+    if (!titled(lines[n]).length) continue;
     if (nameAt(n - 1) && !nameAt(n + 1)) before++;
     else if (nameAt(n + 1) && !nameAt(n - 1)) after++;
   }
@@ -586,15 +664,17 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
     let printed = line;
     // "Jane Doe, CEO" first: the name on the line is whose title it is, whoever comes next.
     const split = /^(.{4,40}?)\s*(?:,|\s[–\u2014|·-]\s|:)\s*(.{2,90})$/.exec(line);
-    if (split && looksLikeName(split[1]) && (titleLine(split[2]).length || runsBoth(split[2]).length)) {
-      found = titleLine(split[2]);
-      if (!found.length) found = runsBoth(split[2]);
+    // "Sunil W H, Chief Technology Officer": the text under it may give the whole name, else the seat has nobody named.
+    const short = wide && split && !looksLikeName(split[1]) ? nameByInitials(split[1], [lines[n + 1], lines[n + 2]]) : undefined;
+    if (split && (looksLikeName(split[1]) || short !== undefined) && (titled(split[2]).length || runsBoth(split[2]).length)) {
+      found = titled(split[2]);
+      if (!found.length || found.every((c) => c.fn === ALSO_FN)) found = runsBoth(split[2]).length ? runsBoth(split[2]) : found;
       named = true;
-      addNames(names, split[1]);
-      who = keptName(split[1]);
+      addNames(names, short ?? split[1]);
+      who = keptName(short === undefined ? split[1] : (short ?? undefined));
       printed = split[2];
     } else {
-      found = titleLine(line);
+      found = titled(line);
       // Only right under a name, and never a heading: between two cards those words name a department.
       if (!found.length && nameAt(n - 1) && nameFirst && !cards[n].heading) found = runsBoth(line);
       named = found.length > 0 && (nameAt(n - 1) || nameAt(n + 1));
@@ -605,22 +685,24 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
       }
     }
     if (!named) continue;
-    if (who && companysOwnName(who, company, printed, siteOf(url))) continue;
+    if (who && companysOwnName(who, company, printed, site)) continue;
     for (const k of [n - 1, n + 1]) if (nameAt(k)) addNames(names, lines[k]);
+    // A quotation right over the card: it may be a customer's, unless the page says it is the staff's part.
+    const loose = wide && at[n] !== "staff" && (longQuote(lines[n - 1]) || (nameAt(n - 1) && longQuote(lines[n - 2])));
     // "Joined in 2024" in the card's next few lines, before the next card starts.
     let since: string | null = null;
     for (let k = n + 1; k < Math.min(lines.length, n + 5); k++) {
-      if (titleLine(lines[k]).length || (looksLikeName(lines[k]) && k > n + 1)) break;
-      since = joinedIn(lines[k]);
+      if (titled(lines[k]).length || (looksLikeName(lines[k]) && k > n + 1)) break;
+      since = wide ? startHere(lines[k], joinedIn(lines[k]), sameJobAs(found)) : joinedIn(lines[k]);
       if (since) break;
     }
     const title = keptTitle(printed);
     // A director of the board may run another company's sales: only a CEO, a president or a founder is read from that section.
     const theirs = at[n] === "board" ? found.filter((c) => c.top !== undefined) : found;
-    for (const c of theirs) out.push({ ...c, ...(since ? { since } : {}), how: "team page", url, ...(who && title ? { name: who, title } : {}) });
+    for (const c of theirs) out.push({ ...c, ...(since ? { since } : {}), how: "team page", url, ...(who && title ? { name: who, title } : {}), ...(loose ? { loose: true as const } : {}) });
   }
   // The page's data may hold people the page itself no longer shows (an older staff list): where it shows its people, only they count.
-  const shown = personCards(html) >= 2 ? new Set(nameTokens(lines.join(" "))) : null;
+  const shown = count >= 2 ? new Set(nameTokens(lines.join(" "))) : null;
   const onPage = (name: string) => !shown || nameTokens(bareName(name)).every((w) => shown.has(w));
   const fromData = out.splice(0, ldCount).filter((c) => !c.name || (onPage(c.name) && !isOutside(c.name)));
   out.unshift(...fromData);
@@ -629,8 +711,8 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
   // Each counts only where the cards' text gave nothing for that function, so one leader is never read twice.
   const fromText = new Set(out.map((c) => c.fn));
   const extra = (title: string, name: string) => {
-    if (!looksLikeName(name) || isOutside(name) || companysOwnName(name, company, title, siteOf(url))) return;
-    const found = titleLine(title);
+    if (!looksLikeName(name) || isOutside(name) || companysOwnName(name, company, title, site)) return;
+    const found = titled(title).filter((c) => c.fn !== ALSO_FN);
     if (!found.length) return;
     addNames(names, name);
     const who = keptName(name);
@@ -667,10 +749,10 @@ function pressLeaders(html: string, url: string, release: boolean, names?: Set<s
 /* ---------- links ---------- */
 
 export type LinkKind = "team" | "about" | "press" | "release";
-export interface PageLink {
+export interface PageLink<K extends string = LinkKind> {
   url: string;
   text: string;
-  kind: LinkKind;
+  kind: K;
 }
 
 const NOT_A_PAGE = /\.(?:pdf|jpe?g|png|gif|webp|svg|zip|docx?|xlsx?|pptx?|mp4|mp3|mov|xml|json|rss|ics|css|js)$/i;
@@ -702,9 +784,9 @@ export function linkKind(url: URL, text: string): LinkKind | null {
   return null;
 }
 
-/** The links on a page that stay on the site (`sameSite` decides) and may lead to its leaders, each once. */
-export function linksOf(html: string, base: string, sameSite: (u: URL) => boolean): PageLink[] {
-  const out: PageLink[] = [];
+/** The links on a page that stay on the site (`sameSite` decides) and may lead to its leaders, each once. `also` names a kind of its own for a link that is none of those (the contact page, run.ts). */
+export function linksOf<K extends string = LinkKind>(html: string, base: string, sameSite: (u: URL) => boolean, also?: (u: URL, text: string) => K | null): PageLink<LinkKind | K>[] {
+  const out: PageLink<LinkKind | K>[] = [];
   const seen = new Set<string>();
   const re = /<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi;
   for (let m: RegExpExecArray | null; (m = re.exec(html)) && out.length < 400; ) {
@@ -723,7 +805,7 @@ export function linksOf(html: string, base: string, sameSite: (u: URL) => boolea
     const key = normUrl(u);
     if (seen.has(key)) continue;
     const text = cleanText(m[2]).slice(0, 160);
-    const kind = linkKind(u, text);
+    const kind = linkKind(u, text) ?? also?.(u, text) ?? null;
     if (!kind) continue;
     seen.add(key);
     out.push({ url: u.href, text, kind });

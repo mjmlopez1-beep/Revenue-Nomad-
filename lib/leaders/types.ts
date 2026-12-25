@@ -11,6 +11,8 @@
  * to be removed (Remove my name), and never for a member whose profile keeps them out of view.
  */
 
+import type { SiteFacts } from "../facts/types";
+
 /** How the record names the source. */
 export const LEADERS_SOURCE = "Company website";
 /** A person read from the company's website, as the app labels their source (PersonRec.source is LEADERS_SOURCE). */
@@ -86,6 +88,19 @@ export interface LeaderFn {
    */
   held?: true;
 }
+/**
+ * Someone else the company's own page lists with a leader's title, beside each function's leader and the top leader: a
+ * second VP in a function, a Chief of Staff, a co-founder. Shown as a person who works there. Never a reason to say who
+ * leads a function, or that nobody does. Read only with RN_SITE_FACTS on (lib/facts/types.ts), and only with a name.
+ */
+export interface LeaderMore extends LeaderFn {
+  name: string;
+  title: string;
+  /** The function their title leads, when Merlin has one for it. */
+  fn?: string;
+}
+/** The most of them kept per company, the most senior first. */
+export const LEADERS_MORE_MOST = 8;
 /** The company's top leader: its CEO, else its president, else a founder (`rank` 0, 1, 2). Kept only with a name. */
 export interface LeaderTop extends LeaderFn {
   name: string;
@@ -127,6 +142,8 @@ export interface LeadersRecord {
   teamAt?: string;
   /** The top leader (CEO, president or founder), with their name. */
   top?: LeaderTop;
+  /** Others the pages list with a leader's title (LEADERS_MORE_MOST of them). */
+  more?: LeaderMore[];
   /** The team or leadership page the last team read was on (never an address that spells a name). */
   teamUrl?: string;
   /**
@@ -186,6 +203,8 @@ export interface LeadersTarget {
   prev: LeadersRecord | null;
   /** The company's tier (lib/worker/tiers.ts), with RN_TIERS on. */
   tier?: number;
+  /** Where the company is, is on file already: its contact page is not asked for it. Set only with RN_SITE_FACTS on. */
+  placed?: boolean;
 }
 
 /** What one company's read came to. */
@@ -208,6 +227,9 @@ export interface LeadersOutcome {
   teamMiss?: Omit<TeamMiss, "at">;
   /** The pages that showed people this read (normUrl): a leader on file is gone only from a page read again here. */
   shown?: string[];
+  /** With RN_SITE_FACTS on: the others these pages list with a leader's title, and what the pages say of the company itself. */
+  more?: LeaderMore[];
+  facts?: SiteFacts;
 }
 
 /** One function's leader as the view sends it (CompanyRec.leads). `url` is left out at a hidden company. */
