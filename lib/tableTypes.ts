@@ -490,7 +490,7 @@ export interface Me {
   asMember?: boolean;
   /**
    * Invite code for referrals. The personal sign-in token is never in the view (owner QA audit 2026-12-10, SEC-1): the
-   * cookie that carries it is HttpOnly, and the page asks for the link only when the member says so (POST { myLink: true }).
+   * cookie that carries it is HttpOnly, and the page asks for the link only when the member says so (POST { myLink: "settings" }).
    */
   inviteCode: string;
   /** Members who joined from my invite link. */
@@ -644,6 +644,8 @@ export interface Me {
   ui3Hidden?: string[];
   /** The one-screen Proposals is on (RN_PROPOSALS2, lib/proposals/flag.ts). Left out while it is off. */
   proposals2?: true;
+  /** Who's looking in Crystal Ball (RN_VISITORS, lib/visitors). Left out while it is off. */
+  visitors?: true;
   /** Workflows v2 is on for this member (RN_WORKFLOWS_V2, lib/workflows/v2mode.ts): /api/workflows2 answers. Left out while it is off. */
   wf2?: true;
   /**
@@ -732,6 +734,8 @@ export interface PlanView {
   topup: boolean;
   /** "Not now" to "Are you looking for a new client?": the softer pitch, never a hard sell. */
   notLooking: boolean;
+  /** Your first reply (lib/firstReply.ts): how many emails its picks may still open free. Absent when it isn't for them. */
+  freeEmails?: number;
   /** The annual plan framed by their own rate ("Less than an hour of your time a month."), when they have a rate. */
   annualLine: string | null;
   prices: { month: number; year: number; closeMonth: number; closeYear: number; topup: number; topupCredits: number; proCredits: number };
@@ -1489,7 +1493,7 @@ export type Action =
    * credits; Free opens one a UTC day in full (Me.crystal). Refused for a company not in it.
    * `contactPrice`: what the page says an email or phone costs. One is never charged more than the page showed (lib/contactPriceSeen.ts).
    */
-  | { type: "unlock"; entity: Entity; id: string; field: string; from?: "crystal"; contactPrice?: number }
+  | { type: "unlock"; entity: Entity; id: string; field: string; from?: "crystal"; contactPrice?: number; /** The page showed this email free (Your first reply): it opens for 0 credits or is refused, never charged. */ free?: true }
   /**
    * The email finder, a member's private tool: show this member the email Merlin found for a person (Cell.find), free.
    * Only they ever see it (State.finds): never another member, the exchange or the connector for anyone else.
@@ -1517,11 +1521,13 @@ export type Action =
    */
   | { type: "unlockMany"; items: { entity: Entity; id: string; field: string }[]; from?: "crystal"; quote?: boolean; contactPrice?: number }
   /**
-   * Take back an unlock just made (`at`: the ActionResult.undo the unlock answered with). Within
-   * UNLOCK_UNDO_MS only, and only while nothing came after it (another credit spent or earned, a
-   * message to someone it opened): its credits come back and what it opened locks again.
+   * Take back an unlock just made: `undoId` and `at` are the ActionResult.undoId and undo the unlock
+   * answered with. Within UNLOCK_UNDO_MS only, and only while nothing came after it (another credit
+   * spent or earned, a message to someone it opened): its credits come back and what it opened locks
+   * again. The id alone names it. Without one (a page from before undo ids) the time does, only while
+   * a single unlock of the member's has that time.
    */
-  | { type: "undoUnlock"; at: string }
+  | { type: "undoUnlock"; at: string; undoId?: string }
   /**
    * Add a company (one click from a URL) and optionally an engagement and people there.
    * A company is never duplicated: same website, else same name, is the same company.
@@ -1764,8 +1770,8 @@ export type Action =
    *  - intro: the member asked the other member in a conversation for an intro at the seat's company.
    *    introMark: either side marks an intro made, declined or back to asked.
    */
-  | { type: "pipeline.sent"; companyId: string; channel?: Channel; to?: { name?: string | null; role?: string | null; google?: boolean }; from?: "network" | "record"; intro?: boolean; /** Sent from Warm paths (RN_WARM2): follow up in a week. */ week?: boolean; /** The member's "Mark as sent": answered "Moved to Sent." and kept for Undo (pipeline.unsent). */ mark?: boolean }
-  | { type: "pipeline.followed"; id: string }
+  | { type: "pipeline.sent"; companyId: string; channel?: Channel; to?: { name?: string | null; role?: string | null; google?: boolean }; from?: "network" | "record"; intro?: boolean; /** Sent from Warm paths (RN_WARM2): follow up in a week. */ week?: boolean; /** The member's "Mark as sent": answered "Moved to Sent." and kept for Undo (pipeline.unsent). */ mark?: boolean; /** "Yes, I sent it" on Home's plan: refused when the company's deal has moved on since (lib/pipeline.ts noteSeen). */ seen?: string }
+  | { type: "pipeline.followed"; id: string; seen?: string }
   | { type: "pipeline.snooze"; id: string }
   /** Home's Late card: hide these deals' late reminders until their next move changes (Hide this, Clear all), or `undo` that. */
   | { type: "pipeline.hideLate"; ids: string[]; undo?: boolean }
@@ -1811,8 +1817,8 @@ export type Action =
   | { type: "invite"; engagementId: string; note?: string }
   /** The bell's inbox (lib/inbox.ts): mark lines read (every line without `ids`). */
   | { type: "inbox.read"; ids?: string[] }
-  /** An alert that is no list (lib/inbox.ts FIXED_KEYS): Companies you follow, Someone you know changed jobs. */
-  | { type: "alerts.fixed"; key: "follows" | "known"; on?: boolean; email?: boolean; slack?: boolean; bell?: boolean }
+  /** An alert that is no list (lib/inbox.ts FIXED_NAMES): Companies you follow, Someone you know changed jobs, A company looked at you. */
+  | { type: "alerts.fixed"; key: "follows" | "known" | "looking"; on?: boolean; email?: boolean; slack?: boolean; bell?: boolean }
   /** Send a test of one alert to the bell (Alerts, "Send a test"). */
   | { type: "alerts.test"; alert: string }
   /**
@@ -1958,8 +1964,10 @@ export type ActionResult = {
   version?: string;
   /** The "move" action: today's moves as they now stand (the next best in place of the one done or snoozed), with their records in `companies`. */
   moves?: MovesWire;
-  /** An unlock that spent credits: pass it back as undoUnlock's `at` to take the unlock back (within UNLOCK_UNDO_MS). */
+  /** An unlock that spent credits: when it was made. Pass it back as undoUnlock's `at`, with `undoId`, to take the unlock back (within UNLOCK_UNDO_MS). */
   undo?: string;
+  /** With `undo`: this unlock's own id. Two unlocks can share a time, never an id. */
+  undoId?: string;
   /** Pipeline actions: the member's pipeline as it now stands (lib/pipeline.ts PipelineView). */
   pipeline?: PipelineView;
   /** Peer actions: the Peers page as it now stands (lib/peersCore.ts PeersView). */

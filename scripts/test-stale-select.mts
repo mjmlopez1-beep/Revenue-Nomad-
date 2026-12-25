@@ -120,6 +120,9 @@ try {
   const rangeBtn = (label: RegExp) => page.locator("main .cb-range button", { hasText: label }).first();
   const cbReady = () => page.waitForFunction(() => !!document.querySelector("main .cb-range") && !document.querySelector("main .cb-body[data-pending]"), null, { timeout: 30_000 }).catch(() => null);
 
+  /** The page the address names has drawn, whichever it is: Back and Forward pass the company's page too, and that one has no ranges. */
+  const drawn = () => page.waitForFunction(() => ((document.querySelector("main") as HTMLElement | null)?.innerText.trim().length ?? 0) > 100 && !document.querySelector("main .st-loading, main [data-state='loading'], main [data-pending]"), null, { timeout: 30_000 }).catch(() => null);
+
   /* ----- Crystal Ball ----- */
   await page.goto(`${srv.base}/?p=radar&range=30d`, { waitUntil: "load" });
   await cbReady();
@@ -157,11 +160,11 @@ try {
     await settle(500);
   }
   if (!page.url().startsWith(srv.base)) await page.goForward().catch(() => null);
-  await cbReady();
+  await drawn();
   await whole("browser Back three times: whole", async () => page.url().startsWith(srv.base));
   await page.goForward().catch(() => null);
   await page.goForward().catch(() => null);
-  await cbReady();
+  await drawn();
   await whole("and Forward: whole");
 
   // Table and tuning: a row picked, back to the overview, another range.

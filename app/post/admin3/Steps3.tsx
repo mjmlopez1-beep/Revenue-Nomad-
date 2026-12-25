@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DoneKey, Person, PersonPage } from "@/lib/admin3";
-import { FEATURES, NEXT_WORDS, REASON_WORDS, TIME_COUNTS, cameWords, fixText, placeWords, problemOf, problemWords, stepWords, usesOf, visitWords, type Problem, type Product, type StepRow, type Visit } from "@/lib/steps/words";
+import { FEATURES, NEXT_WORDS, PLAN_STEP_WORDS, REASON_WORDS, TIME_COUNTS, cameWords, fixText, placeWords, problemOf, problemWords, stepWords, usesOf, visitWords, type Problem, type Product, type StepRow, type Visit } from "@/lib/steps/words";
 import { Ic, type IconName } from "../ui3/icons";
 import { Bar, Chev, Face, Faces, Head, Line, PersonRow, Tab, What, asked, plural } from "./Portal3";
 import type { TimeIn } from "@/lib/steps/read";
@@ -69,6 +69,20 @@ export function dayStrip(visits: Visit[], now: number): { key: string; came: boo
   const first = [...came].sort()[0] ?? "";
   return Array.from({ length: DAYS }, (_, i) => daysBefore(dayKey(now), DAYS - 1 - i)).filter((k) => first && k >= first).map((key) => ({ key, came: came.has(key) }));
 }
+/** The strip, read out: the days they came. */
+export const daysSay = (days: { key: string; came: boolean }[]): string => {
+  const came = days.filter((d) => d.came).map((d) => day(d.key));
+  return came.length ? `Visited ${came.join(", ")}` : `No visit since ${day(days[0].key)}`;
+};
+/** How a problem is going: "4 times this week, 2 last week." */
+export function weekSay(weeks: { n: number }[]): string {
+  const say = (n: number, times: string) => (n ? (n === 1 ? "once" : `${n.toLocaleString("en-US")}${times}`) : "none");
+  const now = say(weeks.at(-1)?.n ?? 0, " times");
+  const before = weeks.at(-2);
+  return `${now[0].toUpperCase()}${now.slice(1)} this week${before ? `, ${say(before.n, "")} last week` : ""}.`;
+}
+/** Its bars, read out: every week with its count. */
+export const weeksSay = (weeks: { week: string; n: number }[]): string => weeks.map((q, i) => `${i === weeks.length - 1 ? "This week" : `Week of ${day(q.week)}`}: ${q.n.toLocaleString("en-US")}`).join(", ");
 /** What got in their way, the most often first. */
 function stuckOf(visits: Visit[], now: number) {
   const by = new Map<string, { n: number; first: string; last: string; visit: string }>();
@@ -105,10 +119,16 @@ export function StuckCard({ id, visits, now }: { id: string; visits: Visit[] | n
       {days.length > 2 ? (
         <article className="a3-card" data-a3-days>
           <h2>{`Visited on ${n} of the last ${days.length} days.`}</h2>
-          <div className="a3-days" aria-hidden="true">
-            {days.map((d) => (
-              <i key={d.key} className={d.came ? "a3-on" : ""} />
-            ))}
+          <div className="a3-days" role="img" aria-label={daysSay(days)}>
+            <div style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 20px))` }}>
+              {days.map((d) => (
+                <i key={d.key} className={d.came ? "a3-on" : ""} title={`${day(d.key)}, ${d.came ? "visited" : "no visit"}`} />
+              ))}
+            </div>
+            <p>
+              <small>{day(days[0].key)}</small>
+              <small>Today</small>
+            </p>
           </div>
         </article>
       ) : null}
@@ -330,6 +350,7 @@ export function ProductPage({ by, product: d, set, now, who }: { by: Map<string,
       />
       <article className="a3-card" data-a3-features>
         <Tab tone="moss">Features</Tab>
+        {d.features.length ? (
         <div>
           <div className="a3-fth" aria-hidden="true">
             <span />
@@ -354,7 +375,7 @@ export function ProductPage({ by, product: d, set, now, who }: { by: Map<string,
                         <b className="a3-num">{n}</b>
                         <small>{label}</small>
                       </span>
-                      {n ? <i style={{ width: `${(n / most) * 100}%` }} /> : null}
+                      <i style={{ width: `${(n / most) * 100}%`, minWidth: n ? 3 : 0 }} />
                     </>
                   );
                   return n ? (
@@ -369,6 +390,9 @@ export function ProductPage({ by, product: d, set, now, who }: { by: Map<string,
             ))}
           </ul>
         </div>
+        ) : (
+          <h2>No one has opened a feature yet.</h2>
+        )}
         <What>Found: opened its page, or did something with it from another page. Tried: did something with it. Used again: did something on two or more days.</What>
       </article>
       {d.time.month !== null ? (
@@ -378,6 +402,20 @@ export function ProductPage({ by, product: d, set, now, who }: { by: Map<string,
           <Three t={d.time} />
           {d.time.who.length ? <a className="a3-more" href="#/f/time/week">{`See who, this week: ${d.time.who.length}`}</a> : null}
           <What>{TIME_COUNTS}</What>
+        </article>
+      ) : null}
+      {d.plan ? (
+        <article className="a3-card" data-a3-plan>
+          <Tab tone="moss">Your first reply</Tab>
+          <h2>{`${plural(d.plan.find((x) => x.step === "reply")?.n ?? 0, "trial member")} got a reply.`}</h2>
+          <ol className="a3-fun a3-lad">
+            {d.plan.map((x) => (
+              <li key={x.step} data-a3-step={x.step}>
+                <Bar label={PLAN_STEP_WORDS[x.step]} n={x.n} of={Math.max(...d.plan!.map((y) => y.n))} />
+              </li>
+            ))}
+          </ol>
+          <What>Trial members who reached each step of the plan on Home. The note, follow-up, reply and call come from their pipeline, wherever they marked it.</What>
         </article>
       ) : null}
       {d.problems.length ? (
@@ -514,13 +552,14 @@ export function ProblemPage({ k, by, now, changed }: { k: string; by: Map<string
           </ul>
         </article>
         <div className="a3-stack">
-          <article className="a3-card">
+          <article className="a3-card" data-a3-weeks>
             <Tab tone="rust">By week</Tab>
-            <div className="a3-wk" role="img" aria-label={`Times, by week: ${x.weeks.map((q) => q.n).join(", ")}`}>
+            <h2>{weekSay(x.weeks)}</h2>
+            <div className="a3-wk" role="img" aria-label={weeksSay(x.weeks)}>
               {x.weeks.map((q, i) => (
-                <span key={q.week}>
-                  <em>{q.n || ""}</em>
-                  <i className={q.n ? "" : "a3-z"} style={{ height: `${Math.max(2, (q.n / top) * 88)}px` }} />
+                <span key={q.week} className={q.n ? "" : "a3-z"}>
+                  <em>{q.n.toLocaleString("en-US")}</em>
+                  <i style={{ height: `${q.n ? Math.max(4, (q.n / top) * 88) : 2}px` }} />
                   <small>{i === x.weeks.length - 1 ? "Now" : day(q.week)}</small>
                 </span>
               ))}

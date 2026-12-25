@@ -403,6 +403,8 @@ async function main() {
   const wfPage = readFileSync(path.join(ROOT, "app/post/ui3/work/workflows/WorkflowsPage.tsx"), "utf8");
   check("…and the page's status reads running before it says Live", /: running \? \{ words: "Live"/.test(wfPage) && /list\.running === false &&/.test(wfPage));
   check("the spending panel shows the monthly limit only when a step can spend", /\{ceiling \? \(\s*<>\s*<div className="wf3-cap">/.test(wfPage));
+  const PL = await import("../app/post/ui3/work/workflows/plan");
+  check("  what is left is said in words: 1 credit, never 1 credits; nothing left; a limit of 0 asks every time", PL.capLeft(59, 60) === "1 credit remaining this month" && PL.capLeft(12, 60) === "48 credits remaining this month" && PL.capLeft(70, 60) === "0 credits remaining this month" && PL.capLeft(0, 0) === "Merlin asks before spending any credit.");
   check("workflow copy: in-app notifications, never the bell; never 'up to 0 credits'; the trigger keeps its capital I", !/in the bell|the bell says/.test(wfPage) && /x\.ceiling \? `up to/.test(wfPage) && /TRIG_LABEL\[t\]\.charAt\(0\)\.toLowerCase\(\)/.test(wfPage));
 
   for (const k of ["RN_BILLING", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICE_MONTH", "STRIPE_PRICE_YEAR"]) delete process.env[k];

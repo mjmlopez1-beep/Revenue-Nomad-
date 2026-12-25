@@ -23,7 +23,7 @@ import { detectSignalsSliced, fundingCompanies } from "../radar/signals";
 import { fundingSource } from "../radar/sources/funding";
 import { knownLine } from "./known";
 import { hasKnownSources, lockedWords, movesToTell, newLeadersIn } from "./knownView";
-import { emptyWatch, fixedPref, logAlert, pushInbox, WATCH_KEYS, type FixedPref, type InboxEntry, type QueuedLine } from "../inbox";
+import { emptyWatch, FIXED_NAMES, fixedPref, logAlert, pushInbox, WATCH_KEYS, type FixedPref, type InboxEntry, type QueuedLine } from "../inbox";
 import { renderAlertEmail } from "../digest";
 import { agentAsk, askAboutLine } from "../agentAsk";
 
@@ -434,11 +434,11 @@ export async function alertOffByLink(m: unknown, keys: unknown, sig: unknown): P
         names.push("Act now this week");
         continue;
       }
-      if (key === "follows" || key === "known") {
+      if (key === "follows" || key === "known" || key === "looking") {
         d.alertPrefs ??= {};
         const cur = fixedPref(d, member.id, key);
         d.alertPrefs[member.id] = { ...(d.alertPrefs[member.id] ?? {}), [key]: { ...cur, on: false } };
-        names.push(key === "follows" ? "Companies you follow" : "Someone you know changed jobs");
+        names.push(FIXED_NAMES[key]);
         continue;
       }
       const id = key.startsWith("list:") ? key.slice(5) : "";

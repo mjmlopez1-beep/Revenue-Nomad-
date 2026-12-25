@@ -16,8 +16,11 @@ export const SENT_YES = "Yes, I sent it";
 export const SENT_NOT_YET = "Not yet";
 export const sentHead = (first: string | null | undefined) => (first ? `Did you send the note to ${first}?` : "Did you send the note?");
 
-/** The question's state for one sheet. `yes`: what the sheet's own Mark as sent does. `onClose`: closes the sheet. */
-export function useSentAsk(yes: () => unknown, onClose: () => void) {
+/**
+ * The question's state for one sheet. `yes`: what the sheet's own Mark as sent does. `onClose`: closes the sheet. `page`: opened
+ * from Home's plan, which keeps the question itself (planNote.tsx), so no bar asks it a second time.
+ */
+export function useSentAsk(yes: () => unknown, onClose: () => void, page: { notYet: () => void } | null = null) {
   const toast = useToast();
   /** What just happened ("Note copied"), while the question is open. */
   const [said, setSaid] = useState<string | null>(null);
@@ -25,11 +28,11 @@ export function useSentAsk(yes: () => unknown, onClose: () => void) {
     open: said !== null,
     said: said ?? "",
     ask: (before = "") => setSaid(before.replace(/\.$/, "")),
-    notYet: () => setSaid(null),
+    notYet: () => (setSaid(null), page?.notYet()),
     yes: () => (setSaid(null), void yes()),
     /** Closed without an answer: the bar asks instead. */
     close: () => {
-      if (said !== null) askSent(toast, yes);
+      if (said !== null && !page) askSent(toast, yes);
       onClose();
     },
   };

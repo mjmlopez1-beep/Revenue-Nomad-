@@ -49,6 +49,8 @@ export interface MovesAnswer {
   picks: { wire: MoveWire; added: boolean }[];
   /** The member's own record of every company looked at today, the picks among them. */
   recs: CompanyRec[];
+  /** Asked for (`pool`): the open moves and the next ranked companies after them, best first. */
+  pool?: { move: Move; wire: MoveWire }[];
 }
 
 /**
@@ -63,7 +65,7 @@ export interface MovesAnswer {
  * when the caller has it (Home), else in the last zone their browser sent (lib/table.ts zoneOf), so the morning email,
  * Slack, Crystal Ball's page and the connector turn over when Home does.
  */
-export async function movesFor(token: string | null, opts: { rv?: RadarView | null; nowMs?: number; tz?: string | null } = {}): Promise<MovesAnswer | null> {
+export async function movesFor(token: string | null, opts: { rv?: RadarView | null; nowMs?: number; tz?: string | null; /** The next ranked companies too, up to this many (`pool`): Your first reply picks from them (lib/firstReply.ts). The day's own moves are the same with or without it. */ pool?: number } = {}): Promise<MovesAnswer | null> {
   const nowMs = opts.nowMs ?? Date.now();
   const rv = opts.rv ?? (await radarView(token));
   if (!rv) return null;
@@ -128,7 +130,8 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
     });
   // One ranking for the picks still open and the ones added today; each added one keeps its place, so the day's list is
   // MOVES_MAX long in all: adding a company never slides a fourth in (Not now does).
-  const ranked = rankedMoves(candsOf(rows), patch.me, nowMs, MOVES_MAX + st.picked.size);
+  const deep = rankedMoves(candsOf(rows), patch.me, nowMs, Math.max(MOVES_MAX, opts.pool ?? 0) + st.picked.size);
+  const ranked = deep.slice(0, MOVES_MAX + st.picked.size);
   const slots = Math.max(0, MOVES_MAX - st.picked.size);
   const cands = candsOf(rows.filter((r) => !st.picked.has(r.id)));
   let picked = ranked.filter((x) => !st.picked.has(x.wire.id)).slice(0, slots);
@@ -196,6 +199,7 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
     ...(patch.version ? { version: patch.version } : {}),
     radar: rv,
     best,
+    ...(opts.pool ? { pool: [...deep.filter((x) => !st.picked.has(x.wire.id)), ...live].slice(0, opts.pool) } : {}),
   };
 }
 

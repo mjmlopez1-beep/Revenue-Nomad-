@@ -155,6 +155,8 @@ export interface StoryIn {
    * theirs: who they are (me.as) and their proof (their own seats and results, chosen as without it).
    */
   about?: string | null;
+  /** mode "intro": who to be introduced to, by name ("Tom, your CEO"). Left out, whoever leads the function. */
+  meet?: string | null;
   nowMs?: number;
 }
 
@@ -623,7 +625,7 @@ function askLine(i: StoryIn, t: Trigger | null): { text: string; cites: string[]
   const fn = fnOk(i.about) ?? fnOk(i.me.fn);
   if (i.mode === "intro") {
     const where = co.name ? ` at ${co.name}` : "";
-    return { text: `Would you be open to introducing me to whoever leads ${fn ?? "this"}${where}? I can send a short note you can forward.`, cites: ["ask"] };
+    return { text: `Would you be open to introducing me to ${i.meet ?? `whoever leads ${fn ?? "this"}${where}`}? I can send a short note you can forward.`, cites: ["ask"] };
   }
   // Never the hours on file (a posting's or a past seat's): a generic part-time offer.
   if (t && t.kind === "role" && !isPrivate(t)) return { text: `If a part-time version could cover it while you hire, ${PLAN}`, cites: ["ask"] };

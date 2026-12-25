@@ -27,12 +27,15 @@ import type { AskAnswer } from "./company/record";
 import type { Action, ActionResult } from "./tableTypes";
 import type { StoredProposal } from "./proposals/types";
 import type { StoredDocument } from "./documents/types";
-import { networkOn } from "./google/types";
+import { networkOn, type NetPerson } from "./google/types";
 import { gmailTester } from "./google/config";
 import { withCommas } from "./withCommas";
 import { NOT_TAKING } from "./messages";
 import { pushInbox } from "./inbox";
 import { gated, type PlanRecord } from "./plan";
+import { firstReplyOn } from "./firstReplyWords";
+import { planTrial } from "./firstReplyServer";
+import { foldLetters, likelyKeys, nameInAddress } from "./likelyName";
 
 const SIGNED_OUT = "You're signed out. Sign in again to see your pipeline.";
 const GONE = "That isn't in your pipeline anymore.";
@@ -202,6 +205,41 @@ function nameFor(seed: Seed, s: State, me: Member) {
     if (!c) return null;
     return T.identityHidden(g, s, idx, tracks, me, companyId) ? null : c.name;
   };
+}
+
+/** The notes opened from "Your first reply" and not settled yet, each with its company as the member sees it. One they set aside since is not asked about. */
+export function openedFor(seed: Seed, s: State, me: Member, nowMs: number) {
+  const nameOf = nameFor(seed, s, me);
+  const aside = s.moves?.[me.id]?.snoozed ?? {};
+  return (s.pipeline?.[me.id]?.opened ?? [])
+    .filter((o) => nowMs - Date.parse(o.at) < P.OPENED_KEEP_DAYS * 86_400_000 && !(Date.parse(aside[o.companyId] ?? "") > nowMs))
+    .map(({ companyId, ...o }) => ({ ...o, co: { id: T.pubId(companyId), name: nameOf(companyId), locked: nameOf(companyId) === null } }));
+}
+
+/** Two names that read like one person's: "Omar" and "Omar Haddad", "Bob Reyes" and "Robert Reyes". */
+function sameName(a: string, b: string): boolean {
+  const w = (v: string) => foldLetters(v.toLowerCase()).split(/[^\p{L}]+/u).filter(Boolean);
+  const [x, y] = [w(a), w(b)];
+  if (!x.length || !y.length) return false;
+  if (x.length === 1 || y.length === 1) return x[0] === y[0];
+  const keys = new Set(likelyKeys(a));
+  return x.join(" ") === y.join(" ") || likelyKeys(b).some((k) => keys.has(k));
+}
+/**
+ * The reply Merlin saw in the member's Gmail came from someone at the company who is not the one they wrote to, as far as the
+ * names on the emails say. Without a name to go by, an address the member wrote to is taken to be them.
+ */
+function otherWrote(s: State, meId: string, e: P.PipelineEntry, to: string | null): boolean {
+  if (e.stage !== "replied" || e.via.replied !== "gmail" || !to) return false;
+  const c = s.network?.[meId]?.gm?.companies[e.companyId];
+  if (!c?.people.length) return false;
+  const them = (p: NetPerson) => ((n) => (n ? sameName(n, to) : (p.sent ?? 0) > 0))(p.name ?? nameInAddress(p.email ?? p.key));
+  // Who wrote at that very time (someone Merlin counts and doesn't keep is another person when the one written to is kept), else whether the one written to has written at all.
+  if (c.inBy !== undefined && c.inAt && Date.parse(c.inAt) === Date.parse(e.dates.replied ?? "")) {
+    const by = c.people.find((p) => p.key === c.inBy);
+    return by ? !them(by) : c.people.some(them);
+  }
+  return !c.people.some((p) => (p.received ?? 0) > 0 && them(p));
 }
 
 /* ---------- the member's own proposals and contracts, by company ---------- */
@@ -437,6 +475,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       fix,
       ...(ask ? { ask: true } : {}),
       ...(P.isOpen(e.stage) && P.lateHidden(e) ? { lateOff: true as const } : {}),
+      ...(firstReplyOn() && otherWrote(s, me.id, e, toName) ? { other: true as const } : {}),
       notes: own ? e.notes.map((n) => ({ ...n, id: P.noteKey(n) })) : e.notes,
       log: e.log.slice(-30),
       ...(e.won ? { won: { ...e.won, monthly: P.monthlyValue(e.won) } } : {}),
@@ -625,6 +664,9 @@ function peerAt(seed: Seed, s: State, meId: string, companyId: string, name: str
   return null;
 }
 
+/** The key of a row or a question put away (lib/pipeline.ts hideRow). */
+const ROW_KEY = /^[a-z]+:[\w:.|-]{1,160}$/i;
+
 /** Every "pipeline.*" action: the shared ones (lib/tableTypes.ts) and Add a deal's own (lib/pipeline.ts PipelineDealAction). */
 type PipelineAction = Extract<Action, { type: `pipeline.${string}` }> | P.PipelineDealAction;
 
@@ -670,7 +712,7 @@ function undoNew(log: P.PipelineLog, raw: unknown[], at: unknown, nowMs: number)
       }
       if (!P.undoTap(e, nowMs)) continue;
     }
-    if (u.introId) log.intros = log.intros.filter((i) => i.id !== u.introId);
+    P.undoBeside(log, u);
     if (e.stage !== was) said = `Undone. Back to ${P.STAGE_WORDS[e.stage]}.`;
     done++;
   }
@@ -808,6 +850,8 @@ function performNew(a: PipelineAction, x: { log: P.PipelineLog; entry: (id: unkn
 
 export async function performPipeline(token: string | null, raw: Action): Promise<ActionResult> {
   const a = raw as PipelineAction;
+  // Home's "Your first reply" is not here while its switch is off: neither are its two actions.
+  if ((a.type === "pipeline.plan" || a.type === "pipeline.opened") && !firstReplyOn()) throw new ActionError(UNKNOWN);
   const nowMs = Date.now();
   const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
   const me0 = memberByToken(seed0, token, s0);
@@ -817,8 +861,9 @@ export async function performPipeline(token: string | null, raw: Action): Promis
   const g = T.graph(seed0, s0);
   const idx = T.memberIndex(seed0, s0);
   const tracks = T.tracksOf(seed0, s0);
-  const sig0 = a.type === "pipeline.correct" ? signalsFor(seed0, s0, me0) : new Map<string, P.CompanySignals>();
-  const rep0 = a.type === "pipeline.correct" ? repliesFor(s0, me0.id) : new Map<string, string>();
+  const corrects = a.type === "pipeline.correct" || (a.type === "pipeline.plan" && a.do === "notReply");
+  const sig0 = corrects ? signalsFor(seed0, s0, me0) : new Map<string, P.CompanySignals>();
+  const rep0 = corrects ? repliesFor(s0, me0.id) : new Map<string, string>();
   const message = await T.mutate((s, seed): string => {
     const me = memberByToken(seed, token, s);
     if (!me) throw new ActionError(SIGNED_OUT);
@@ -835,6 +880,17 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       const e = log.entries.find((x) => x.id === String(id ?? ""));
       if (!e) throw new ActionError(GONE);
       return e;
+    };
+    /** Home's "Your first reply": the deal moved on after its card was drawn, so it keeps its place. */
+    const movedOn = (cid: string | null, stage: P.Stage): never => {
+      throw new ActionError(`${(cid && !T.identityHidden(g, s, idx, tracks, me, cid) && g.companies.get(cid)?.name) || "That deal"} is already at ${P.STAGE_WORDS[stage]}, so nothing changed.`);
+    };
+    /** Its "Did you send the note?", answered about the company's deals as the card had them (lib/pipeline.ts noteSeen). */
+    const asDrawn = (cid: string | null, seen: unknown) => {
+      if (typeof seen !== "string") return;
+      const es = log.entries.filter((e) => e.companyId === cid);
+      const last = [...es].sort((x, y) => y.updatedAt.localeCompare(x.updatedAt))[0];
+      if (last && P.noteSeen(es.map((e) => ({ stage: e.stage, follow: e.follow, intro: log.intros.find((i) => i.id === e.introId) }))) !== seen) movedOn(cid, last.stage);
     };
     if (P.PIPE2_ACTIONS.includes(a.type)) {
       if (!p2) throw new ActionError(UNKNOWN);
@@ -864,6 +920,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           return "Your ask is in your pipeline. Mark it made when they introduce you.";
         }
         if (T.identityHidden(g, s, idx, tracks, me, cid)) throw new ActionError("Open the company first. Then your note is ready.");
+        asDrawn(cid, a.seen);
         const source: P.Source = crystal.has(cid) ? "crystal" : a.from === "network" ? "network" : "record";
         // The deal there now: open, quiet, or closed with a day to check back (it carries on, lib/pipeline.ts backEntry).
         const before = log.entries.find((x) => x.companyId === cid && (P.isOpen(x.stage) || x.stage === "quiet")) ?? P.backEntry(log, cid);
@@ -959,25 +1016,42 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         // Undo "Mark as sent": the deal as it was before the tap, or out of the pipeline when the tap created it.
         if (p2) return undoNew(log, a.ids ?? [a.id], a.at, nowMs);
         const e = entry(a.id);
-        const u = e.markUndo;
-        if (!u || nowMs - Date.parse(u.at) > P.MARK_UNDO_MS) throw new ActionError("That can't be undone anymore. Move the deal by hand.");
-        const k = log.entries.indexOf(e);
-        if (u.introId) log.intros = log.intros.filter((i) => i.id !== u.introId);
-        if (u.prev === null) {
-          log.entries.splice(k, 1);
-          for (const i of log.intros) if (i.entryId === e.id) delete i.entryId;
-          return "Undone. It's out of your pipeline.";
+        const was = P.undoMark(log, e, nowMs);
+        if (!was) throw new ActionError("That can't be undone anymore. Move the deal by hand.");
+        return was === "gone" ? "Undone. It's out of your pipeline." : `Undone. Back to ${P.STAGE_WORDS[was.stage]}.`;
+      }
+      case "pipeline.plan": {
+        // Home's "Your first reply": the answer to its question, on the deal as the card had it. A deal that has moved on since keeps its place.
+        const e = entry(a.id);
+        const key = typeof a.key === "string" && ROW_KEY.test(a.key) ? a.key : undefined;
+        if (!P.PLAN_DOS.includes(a.do)) throw new ActionError("Pick an answer.");
+        const msgAt = e.conversationId ? rep0.get(e.conversationId) : undefined;
+        if (!P.planTap(log, e, { do: a.do, seen: String(a.seen ?? ""), key, sig: { ...sig0.get(e.companyId), ...(msgAt ? { msgAt } : {}) } }, nowMs, p2 ? myDay() : null)) movedOn(e.companyId, e.stage);
+        return a.do === "later" ? `Snoozed to ${P.shortDay(e.due!)}.` : a.do === "wait" || a.do === "talk" ? "Saved." : `Moved to ${P.STAGE_WORDS[e.stage]}.`;
+      }
+      case "pipeline.opened": {
+        // A note from "Your first reply", opened or copied: kept until they say whether it went out. Off the plan nothing is kept.
+        const cid = companyOf(a.companyId);
+        const at = log.opened?.find((x) => x.companyId === cid);
+        if (typeof a.no === "boolean") {
+          if (a.no) asDrawn(cid, a.seen);
+          if (at && a.no) at.no = new Date(nowMs).toISOString();
+          else if (at) delete at.no;
+          return a.no ? "Saved." : "It's back.";
         }
-        const was = JSON.parse(u.prev) as P.PipelineEntry;
-        log.entries[k] = was;
-        return `Undone. Back to ${P.STAGE_WORDS[was.stage]}.`;
+        if (!cid || !planTrial(s, me.id, nowMs) || T.identityHidden(g, s, idx, tracks, me, cid)) return "";
+        const follow = a.follow ? entry(a.follow) : null;
+        P.noteOpened(log, { companyId: cid, to: P.cleanTo(a.to), ...(P.isChannel(a.channel) ? { channel: a.channel } : {}), ...(a.intro ? { intro: true } : {}), ...(typeof a.route === "string" && a.route ? { route: a.route.slice(0, 200) } : {}), ...(follow?.companyId === cid ? { follow: follow.id } : {}) }, nowMs);
+        return "";
       }
       case "pipeline.followed": {
         const e = entry(a.id);
+        asDrawn(e.companyId, a.seen);
         // The new Pipeline: a note to one that went quiet opens it again where it was.
         const woke = p2 && e.stage === "quiet";
         if (!P.isOpen(e.stage) && !woke) throw new ActionError("That deal isn't open anymore.");
-        if (!woke && nowMs - Date.parse(e.lastOut) < 30 * 60_000) return "Logged.";
+        // Said twice in half an hour is one follow-up. An answer to a reply that came since is not the same word again.
+        if (!woke && nowMs - Date.parse(e.lastOut) < 30 * 60_000 && !((p2 || firstReplyOn()) && (e.dates.replied ?? "") > e.lastOut)) return "Logged.";
         if (woke && P.otherOpen(log, e)) throw new ActionError(TWO_OPEN);
         const prev = JSON.stringify({ ...e, markUndo: undefined });
         keep(e, () => {
@@ -1011,7 +1085,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       case "pipeline.hideRow": {
         // Home's Follow up: a row about an event (a proposal opened, an intro ask, a case study read) taken off, or back. The member's own.
         const key = String(a.key ?? "");
-        if (!/^[a-z]+:[\w:.|-]{1,160}$/i.test(key)) throw new ActionError("That row isn't there anymore.");
+        if (!ROW_KEY.test(key)) throw new ActionError("That row isn't there anymore.");
         P.hideRow(log, key, !!a.undo, nowMs);
         return a.undo ? "It's back." : "Hidden.";
       }
@@ -1138,7 +1212,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         return status === "made" ? (by === "introducer" ? `Thanks. ${first} sees the intro is made.` : "Intro made. It's in your pipeline.") : status === "declined" ? "Marked declined." : "Back to asked.";
       }
       default:
-        throw new ActionError("That isn't something Merlin can do yet. Reload the page and try again.");
+        throw new ActionError(UNKNOWN);
     }
   });
   // What Merlin sees moves it on at once (a new entry's first look at the member's seats there, say).

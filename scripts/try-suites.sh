@@ -3,7 +3,7 @@
 #
 #   bash scripts/try-suites.sh "copy short-cards"     names as LIST_SUITES=1 bash scripts/test-all.sh prints them; "db-*" is every one that fits
 #   bash scripts/try-suites.sh --run <run id>         wait for a run already started, and print what it said: a try, or a full run of CI
-#   PROD_DEFAULTS=1 bash scripts/try-suites.sh "plg"  with production's flags, as the jobs "production defaults" run them
+#   PROD_DEFAULTS=1 bash scripts/try-suites.sh "plg"  with production's flags, as the job "test (production defaults)" runs them
 #
 # It pushes HEAD (what is committed, nothing else) plus one empty commit that names the suites to
 # agent-try-<this branch without "agent-">, where .github/workflows/try.yml builds it and runs them in one or two jobs. Your

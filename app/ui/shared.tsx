@@ -25,8 +25,9 @@ export type ActResult = {
   capped?: boolean;
   /** The "move" action: today's moves as they now stand. */
   moves?: MovesWire;
-  /** An unlock that spent credits: what undoUnlock takes back (ActionResult.undo). */
+  /** An unlock that spent credits: what undoUnlock takes back, its time and its own id (ActionResult.undo, undoId). */
   undo?: string;
+  undoId?: string;
   /** seatAsk's code (ActionResult.seatCode). */
   seatCode?: import("@/lib/tableTypes").ActionResult["seatCode"];
 };
@@ -300,9 +301,9 @@ export const SERVER_PROBLEM = "Something went wrong in Merlin. Try again.";
 /** What a failed answer says to the member: plain words for a server problem (500 and up), else its own sentence, else `fallback`. */
 export const errorText = (status: number, error: unknown, fallback: string): string => (status >= 500 ? SERVER_PROBLEM : typeof error === "string" && error.trim() ? error : fallback);
 
-export async function post<T = Record<string, unknown>>(body: unknown): Promise<T & { error?: string }> {
+export async function post<T = Record<string, unknown>>(body: unknown, /** The same tap opens another app: the save goes through even if this page is put away. */ leaving = false): Promise<T & { error?: string }> {
   try {
-    const r = await fetch("/api/table", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, body: JSON.stringify(body) });
+    const r = await fetch("/api/table", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, body: JSON.stringify(body), ...(leaving ? { keepalive: true } : {}) });
     const j = await r.json().catch(() => ({}));
     return r.ok ? j : { ...j, error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
@@ -311,12 +312,13 @@ export async function post<T = Record<string, unknown>>(body: unknown): Promise<
 }
 
 /**
- * The member's own permanent sign-in link, read only at the moment they ask for it (POST { myLink: true }). The table
+ * The member's own permanent sign-in link, read only at the moment they ask for it (POST { myLink: "settings" }). The table
  * never carries the token (owner QA audit 2026-12-10, SEC-1), so no page holds the link until then. Null when it
- * could not be read.
+ * could not be read. Whoever opens the link is signed in as the member, so it is for Settings' Copy alone and leaves this
+ * file only on the clipboard: an invite or a note carries inviteUrl (app/post/earnBack.ts).
  */
-export async function myLink(): Promise<string | null> {
-  const r = await post<{ link?: string }>({ myLink: true });
+async function myLink(): Promise<string | null> {
+  const r = await post<{ link?: string }>({ myLink: "settings" });
   return typeof r.link === "string" && r.link ? r.link : null;
 }
 
