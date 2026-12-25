@@ -978,7 +978,8 @@ run busy-page npx tsx scripts/test-busy-page.mts
 # The Postgres mirror, phase A (scripts/test-db-mirror.mts, lib/db/README.md): against a real Postgres (RN_TEST_DATABASE_URL; CI's
 # postgres service). Backfill, a change that matches, deletes, a burst of 200 writes that coalesce, Postgres down mid-run with
 # every request answered and the JSON written, a full resync, flag off or no DATABASE_URL opening no connection, the match
-# check spotting hand-made drift, and p95 of POST /api/table with the mirror within 10% of without. Servers on PORT and PORT+1.
+# check spotting hand-made drift, and p95 of POST /api/table with the mirror within 10% of without, and the average too: one server that
+# leaves the mirror out and takes it up again, in rounds of 20 saves each way. Servers on PORT and PORT+1.
 run db-mirror env MIRROR_PORT="$PORT" npx tsx scripts/test-db-mirror.mts
 # A deploy's restart with the mirror on (scripts/test-db-restart.mts, 2026-12-21): writes under load then SIGTERM, every
 # answered write in the JSON file and Postgres matching it at the next start; a quiet restart matching; a company whose facts read
