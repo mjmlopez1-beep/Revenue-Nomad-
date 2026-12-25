@@ -599,6 +599,24 @@ async function longPrice() {
     await x.ctx.close();
   }
 }
+/** An answer in the last days: what it did stands with its Undo under the card that asks for money, and the price keeps its place. */
+async function lateAnswer() {
+  const x = await open("DAY1", PHONE);
+  const was = await price(x.p);
+  await x.p.locator("[data-plan-sent] [data-plan-replied]").first().click();
+  const v = await until(x.p, (q) => q.head === "You have four conversations going.");
+  await x.p.waitForTimeout(300);
+  const s = await strip(x.p);
+  const at = await x.p.evaluate(() => ["[data-first-reply] .rp-card", "[data-plan-said='1']"].map((q) => document.querySelector(q)!.getBoundingClientRect()).map((r) => [Math.round(r.top), Math.round(r.bottom)]));
+  fault(7, "an answer in the last days: what it did stands in sight with its Undo, under the card that asks for money", v.state === "ending" && !!s && /^Saved\. |replied/.test(s.say) && s.n === 1 && s.seen && !s.over.length && !s.toasts && at[1][0] >= at[0][1], [v.head, s, at]);
+  await shot(x.p, "11c-an-answer", false);
+  await x.p.evaluate(() => window.scrollTo(0, 0));
+  const now = await price(x.p);
+  fault(12, "and the price is still on a phone's first screen, one line lower at most", now.seen && now.scrolled === 0 && now.keep <= now.bar && now.keep - was.keep <= 48, [was, now]);
+  await undo(x.p);
+  fault(7, "Undo: three conversations again", (await until(x.p, (q) => q.head === "You have three conversations going.")).state === "ending");
+  await x.ctx.close();
+}
 /** After an introduction: the first note goes to the one its row names, and a client who answers the introduction itself is one tap. */
 async function introduced() {
   const x = await open("MADE", PHONE);
@@ -663,7 +681,7 @@ try {
     if (part("look")) await sideBySide(looks);
     console.log(`  looked at in ${Math.round((Date.now() - t0) / 1000)} s`);
     // Members the taps change were looked at first. "note" changes the picks' member last, so swap goes before it; so does "late".
-    const run = Object.entries({ ...taps, longName, longPrice, elsewhere: async () => (await introduced(), await elsewhere()), note: async () => (await swap(), await taps.note()), late: async () => (await gmail(), await taps.late()) });
+    const run = Object.entries({ ...taps, longName, longPrice: async () => (await longPrice(), await lateAnswer()), elsewhere: async () => (await introduced(), await elsewhere()), note: async () => (await swap(), await taps.note()), late: async () => (await gmail(), await taps.late()) });
     await sideBySide(run.filter(([k]) => part("tap") || ONLY.includes(k)).map(([, f]) => f));
     check("no page broke", !errors.length, errors);
     check("no line of the server's log says a cold pass or an error", !/COLD PASS|Unhandled|TypeError/.test(log), log.split("\n").filter((l) => /COLD PASS|Unhandled|TypeError/.test(l)).slice(0, 5));

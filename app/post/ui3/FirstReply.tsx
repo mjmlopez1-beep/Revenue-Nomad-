@@ -3,8 +3,8 @@
 /**
  * "Your first reply" (lib/firstReply.ts has the plan and its words): the top of a trial member's Home until one real reply is in.
  * Everything on it comes from the day (lib/dayList.ts), and every answer is saved on the deal as its card had it, with Undo
- * (lib/pipeline.ts planTap) in a line above the card (planSaid.tsx). It holds the page's one lime button; what is under it is
- * quiet (homeLoop.css).
+ * (lib/pipeline.ts planTap) in a line above the card (planSaid.tsx), in the last days under it: the price keeps its place on a
+ * phone's first screen. It holds the page's one lime button; what is under it is quiet (homeLoop.css).
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
@@ -102,7 +102,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   const c = useApp();
   const ui = useUi();
   const oops = useToast();
-  // What an answer did stays with its Undo above the card, from here and from the sheets it opens.
+  // What an answer did stays with its Undo beside the card, from here and from the sheets it opens.
   const toast = useMemo(() => planToast(oops), [oops]);
   const [busy, setBusy] = useState(false);
   /** The company being opened for its note. */
@@ -137,7 +137,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   const next = async (ok = true) => {
     setAsking(null);
     await loadDay();
-    // The line above the card brings itself into view.
+    // The line that says what it did brings itself into view.
     if (ok) heading.current?.focus({ preventScroll: true });
   };
   const again = () => void loadDay();
@@ -305,7 +305,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
 
   return (
     <section className="fr" aria-labelledby="rp-h" data-first-reply={state}>
-      <PlanSaid live />
+      {state === "ending" ? null : <PlanSaid live />}
       <article className={`rp-card${state === "won" ? " won" : ""}`}>
         <span className={`rp-tab${state === "won" ? " gold" : ""}`}>{state === "won" ? (p.won!.only ? "First reply" : "New reply") : state === "ending" ? `Trial ends ${p.ends}` : planTab(p)}</span>
         <h1 className="rp-h" id="rp-h" ref={heading} tabIndex={-1} data-day-head>
@@ -358,6 +358,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
         ) : null}
         {state === "ending" ? <Ending p={p}>{p.talks.length ? rows(p.talks, false, true) : null}</Ending> : null}
       </article>
+      {state === "ending" ? <PlanSaid live /> : null}
 
       {p.also && !intro ? (
         <article className="rp-card" data-plan-also>

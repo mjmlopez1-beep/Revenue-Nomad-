@@ -253,8 +253,8 @@
 /* The loop owns lime on Home: the path and plan cards under it are quiet (skin.css, one main action a section). */
 .ui3[data-skin="merlin"] .lt-summary .dl-under :is(.m-btn-primary, .btn-pine, .btn-volt):not(.m-sheet *, [role="dialog"] *) { background: var(--m-quiet); color: #0b1d18; border-color: transparent; box-shadow: none; }
 
-/* What an answer did, with its Undo (planSaid.tsx): a line of the page over the card, so it covers nothing. Drawn empty it takes no room. */
-.ui3 .rp-said { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 52px; padding: 4px 4px 4px 16px; border-radius: 12px; background: var(--m-ink); color: #fbf9f4; font: 600 var(--m-fs-14)/1.35 var(--m-f-text); scroll-margin-top: 80px; }
+/* What an answer did, with its Undo (planSaid.tsx): a line of the page beside the card, so it covers nothing. Drawn empty it takes no room. */
+.ui3 .rp-said { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 52px; padding: 4px 4px 4px 16px; border-radius: 12px; background: var(--m-ink); color: #fbf9f4; font: 600 var(--m-fs-14)/1.35 var(--m-f-text); scroll-margin: 80px 0 16px; }
 .ui3 .rp-said.none { position: absolute; min-height: 0; padding: 0; }
 .ui3 .rp-said > [role="status"] { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .ui3 .rp-said > [data-plan-undo] { flex: none; min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--m-action); font: 700 var(--m-fs-14)/1 var(--m-f-text); cursor: pointer; }
@@ -360,6 +360,8 @@
 @media (max-width: 640px) {
   /* The same edge as the boxes under it. */
   .ui3 .rp-card { padding: 16px; }
+  /* Clear of the bar at the bottom. */
+  .ui3 .rp-said { scroll-margin-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
   .ui3 .rp-h { font-size: var(--m-fs-28); }
   /* Two buttons, or one with a name on it, on their own line under the words. */
   .ui3 .rp-rows .rp-do.under { grid-column: 2 / -1; justify-content: flex-start; }
