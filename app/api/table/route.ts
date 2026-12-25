@@ -883,8 +883,9 @@ async function practiceAtSignIn(memberId: string, proven: boolean): Promise<void
  * POST { emailMe: true }              signed in: email myself a one-time link (another device).
  * POST { rotateLink: true }           signed in: "Sign out on other devices" (a new personal token, set in this device's
  *                                     cookie only; the answer never carries it).
- * POST { myLink: true }               signed in: { link }, the member's own permanent sign-in link, for Settings' Copy
- *                                     after its confirm. The table never carries the token.
+ * POST { myLink: "settings" }         signed in: { link }, the member's own permanent sign-in link, for Settings' Copy
+ *                                     after its confirm. The table never carries the token. (Not `true`: a page opened before
+ *                                     Dec 25, 2026 asked that way to put the link in an invite, and gets nothing now.)
  * POST { join: { name, email, ref, beta?, sent?, founding? } } join (founding: true from /founding, lib/billing/founding.ts). With email switched on, we email a sign-in link
  *                                     (that's the email check); without it, you're in at once
  *                                     (the answer carries `me`, so onboarding opens before the table),
@@ -1000,7 +1001,7 @@ export const POST = guarded(async (req: NextRequest) => {
 
   // The member's own permanent sign-in link, handed over only when they ask for it (Settings, after its confirm): the
   // table never carries the token (owner QA audit 2026-12-10, SEC-1), so nothing on the page holds it until then.
-  if (body.myLink === true) {
+  if (body.myLink === "settings") {
     const me = await memberForToken(req.cookies.get(COOKIE)?.value ?? null);
     if (!me) return err(SIGNED_OUT, 401);
     if (limited(`mylink:${me.id}`, 20, 60 * 60_000)) return err("That's 20 in an hour, which is the limit. Try again in an hour.", 429);

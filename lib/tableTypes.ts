@@ -490,7 +490,7 @@ export interface Me {
   asMember?: boolean;
   /**
    * Invite code for referrals. The personal sign-in token is never in the view (owner QA audit 2026-12-10, SEC-1): the
-   * cookie that carries it is HttpOnly, and the page asks for the link only when the member says so (POST { myLink: true }).
+   * cookie that carries it is HttpOnly, and the page asks for the link only when the member says so (POST { myLink: "settings" }).
    */
   inviteCode: string;
   /** Members who joined from my invite link. */
