@@ -11,6 +11,9 @@
  *    Meanwhile the page's own asks (a poll, a retry loop, a card that mounts) get "this didn't load" at once,
  *    without reaching the server. A tap or a key press (the browser's user activation: Retry, Try again) always
  *    asks again at once.
+ *  - "busy, come back in 2 seconds" (a 503 with Retry-After) is neither a failure nor an answer: the page's own asks wait
+ *    until the server said to come back, and then reach it, however long it stays busy. Counted as failures, four of them
+ *    held the page's reads for five minutes, long after the server was free (speed update 2, 2026-12-24).
  *  - a hidden tab's background polls rest: a read the page asks for again within POLL_REST_MS of the same one's answer
  *    while the tab is hidden waits until the tab is shown again (and is asked once then, however many times the page asked).
  *    The rest is bounded (qa-perf REL-2): it ends by itself once POLL_REST_MS has passed since that answer, and a tap
@@ -43,6 +46,30 @@ export const POLL_REST_MS = 60_000;
 export const DUP_WARN_MS = 2000;
 /** The words of a read held back or given up: plain, the page's own error line says what didn't load. */
 export const HELD_WORDS = "This didn't load. Retry.";
+/** Waits are spread by a quarter either way (app/ui/shared.tsx calmFetch): the earliest of them is never held back. */
+const BUSY_REST = 750;
+/** The seconds after which a busy server asks to be asked again (a 503 with Retry-After in seconds), else null. */
+export const busyFor = (r: Pick<Response, "status" | "headers">): number | null => {
+  const s = Number(r.headers.get("retry-after"));
+  return r.status === 503 && s > 0 && Number.isFinite(s) ? s : null;
+};
+
+/** After the first screen, a whole table that failed is asked for again after these waits, then the page says so (app/Root.tsx fullFailed). */
+export const FULL_RETRY_MS = [2000, 5000, 15000];
+/**
+ * How long until the page asks for a table that failed again, or null when it does not by itself. `waitS`: the seconds the server
+ * asked for. `tries`: the asks that failed before this one while the first screen waits for the table, else null. The longer of the
+ * two waits; past the last one only a server that said to come back is asked again.
+ */
+export const fullRetryMs = (waitS: number | null, tries: number | null): number | null => {
+  const own = tries === null ? 0 : FULL_RETRY_MS[Math.min(tries, FULL_RETRY_MS.length - 1)];
+  if (waitS) return Math.max(Math.min(waitS, 120) * 1000, own);
+  return tries !== null && tries < FULL_RETRY_MS.length ? own : null;
+};
+
+/** Why the page's last failed read failed: the server said it was busy, or it could not be reached (states.tsx Failed says which). */
+let lastFailedBusy = false;
+export const failedBusy = () => lastFailedBusy;
 
 /** What the guard reads from the page: the clock, whether the tab is hidden, whether the member just tapped. */
 export interface GuardEnv {
@@ -92,8 +119,11 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
   /** When each address last went to the network, for the repeat warning (only kept when env.warn is given). */
   const lastSent = new Map<string, number>();
 
-  const failed = (key: string) => {
+  /** `busyS`: the server is busy and said when to come back. Its reads rest until then, and nothing is counted. */
+  const failed = (key: string, busyS: number | null = null) => {
     const h = health.get(key) ?? { fails: 0, until: 0 };
+    lastFailedBusy = busyS !== null;
+    if (busyS !== null) return void health.set(key, { fails: h.fails, until: env.now() + Math.min(busyS * BUSY_REST, HOLD_MS) });
     h.fails++;
     h.until = env.now() + (h.fails > RETRIES ? HOLD_MS : BACKOFF_MS * 2 ** (h.fails - 1));
     health.set(key, h);
@@ -122,7 +152,7 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
     return base(url, { ...rest, method: "GET", signal: ac.signal }).then(
       (r) => {
         clearTimeout(timer);
-        if (r.status >= 500 || r.status === 429) failed(key);
+        if (r.status >= 500 || r.status === 429) failed(key, busyFor(r));
         else {
           health.delete(key);
           if (r.ok) {

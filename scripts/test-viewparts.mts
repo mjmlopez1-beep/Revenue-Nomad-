@@ -27,6 +27,9 @@ import { diceInt, seedOf } from "./dice.mjs";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { oneDay } from "./oneDay.mjs";
+
+await oneDay(1); // the kept records are a day's
 
 const dir = mkdtempSync(path.join(tmpdir(), "rn-viewparts-"));
 const DAY = 24 * 60 * 60 * 1000;
