@@ -382,7 +382,54 @@ part("8. A draft from before the switch");
 }
 
 /* ===================================================================================== */
-part("9. The panel, drawn");
+part("9. A website that may be somebody else's");
+{
+  const TALK = (site: string) => `[00:01] Vera Tran: Thanks for the time, Marcus. The notes are on ${site} for both of us.
+[00:12] Marcus Bell: Good. Sixty quotes are open today and nobody follows up on them. We want one person on it two days a week.
+[00:40] Vera Tran: Then I would start with the sixty, and have a next step on each one in two weeks.`;
+  const start = (site: string, companyName = "Larkfield Energy", more: object = {}) => S3.start3(VERA, { text: TALK(site), kind: "call", companyName, manual: true, ...more });
+  const seen = (v: View3) => JSON.stringify([v.preview, { ...v.brand!, why: "", ask: [], client: { ...v.brand!.client, site: "" } }]);
+  const f = await start("birchwell.example");
+  views.push(["a website found in a call", f.brand!]);
+  const q = f.brand!.ask[0];
+  check("a call that names somebody else's website: Merlin asks if it is the client's, and says whose name is on it", f.p3.site === "birchwell.example" && q.say === "Is birchwell.example the website of Larkfield Energy?" && q.choices.map((c) => c.label).join() === "Yes, it is" && f.brand!.why === "The name on it is Birchwell Software.", { ask: f.brand!.ask, why: f.brand!.why });
+  const p3 = (await stored(f.proposal.id)).p3!;
+  check("  nothing of that company is on the page, in the panel's swatches and logos, or kept", !/birchwell/i.test(seen(f)) && !f.brand!.colors.length && !f.brand!.logos.length && f.preview.brand.page!.name === "Larkfield Energy" && !/birchwell/i.test(JSON.stringify([p3.look, { ...p3.brand, domain: "" }])) && p3.brand!.source === "neutral", seen(f).slice(0, 300));
+  check("  the ready check has the question, and it holds nothing back", f.ready.some((r) => r.id === "look" && r.label === q.say && !!(r as { soft?: boolean }).soft));
+  const long = await start("birchwell.example", "Larkfield Energy Cooperative of the Three Rivers Valley");
+  check("  a client's long name is written as it is, never the name on that website", long.preview.brand.page!.name === "Larkfield Energy Cooperative of the Three Rivers Valley", long.preview.brand.page!.name);
+  const picked = await say(f.proposal.id, { main: "#1f7a4d" });
+  check("  a color picked meanwhile goes on, and brings nothing of theirs along", near(picked.brand!.main, "#1f7a4d") && !/birchwell/i.test(seen(picked)) && picked.brand!.ask[0].say === q.say);
+  const reads0 = srv.asked.length;
+  const yes = await say(f.proposal.id, q.choices[0].pick);
+  check('  "Yes, it is": the look goes on at once, with the color picked, and the website is not opened again', !!yes.brand!.page.logo && !yes.brand!.ask.some((a) => a.what === "company") && near(yes.brand!.main, "#1f7a4d") && srv.asked.length === reads0, { ask: yes.brand!.ask, asked: srv.asked.slice(reads0) });
+  const back = await get(f.proposal.id);
+  check("  it stays so on the next visit", !!back.brand!.page.logo && !back.brand!.ask.some((a) => a.what === "company"));
+  const right = await say(long.proposal.id, { site: "larkfield.example" });
+  check("  or the right website typed instead: their look, and no question", right.brand!.client.site === "larkfield.example" && near(right.brand!.main, "#0f2438") && !right.brand!.ask.length, right.brand!.ask);
+
+  const own = await start("larkfield.example");
+  check("a call that names the client's own website: their look, and no question", !!own.brand!.page.logo && near(own.brand!.main, "#0f2438") && !own.brand!.ask.length, own.brand!.ask);
+  const hand = await post({ op: "blank", companyName: "Three Rivers Group", site: "larkfield.example" });
+  check("a website the member typed is taken at their word, whatever its name", !!hand.brand!.page.logo && !hand.brand!.ask.length, hand.brand!.ask);
+
+  const before = srv.asked.length;
+  const said: string[] = [];
+  for (const typed of ["https://www.linkedin.com/company/larkfield/about", "facebook.com/larkfield", "marcus@gmail.com", "docs.google.com/document/d/1"]) {
+    const r = await say(own.proposal.id, { site: typed });
+    if (r.status !== 400 || !/^[a-z.]+ is not the client's own website\. Type theirs, like their-site\.com\.$/.test(r.error ?? "")) said.push(`${typed}: ${r.status} ${r.error}`);
+  }
+  const firm = await say(own.proposal.id, { whose: "yours", site: "linkedin.com/in/vera" });
+  const after = await get(own.proposal.id);
+  check("a profile page, a shared document or a mail host is not a website of theirs: refused in words, and nothing changes", !said.length && firm.error === "linkedin.com is not your firm's own website. Type yours, like your-firm.com." && after.brand!.client.site === "larkfield.example" && !!after.brand!.page.logo, [said, firm.error]);
+  const profile = await post({ op: "blank", companyName: "Larkfield Energy", site: "linkedin.com/company/larkfield" });
+  views.push(["a profile page as the website", profile.brand!]);
+  check("  given with a new page: the clean look, and Merlin asks for the website", profile.status === 200 && !profile.brand!.page.logo && profile.brand!.ask[0].say === "What is the website of Larkfield Energy?" && !profile.brand!.ask[0].choices.length && profile.brand!.why === "linkedin.com is not the client's own website.", { ask: profile.brand!.ask, why: profile.brand!.why });
+  check("  and none of them was opened", !srv.asked.slice(before).some((x) => /linkedin|facebook|gmail|google/.test(x)) && !out.length, srv.asked.slice(before));
+}
+
+/* ===================================================================================== */
+part("10. The panel, drawn");
 {
   const panel = (look: BrandView, fixed?: string) => renderToStaticMarkup(h(LookPanel, { look, fixed, onChange: async () => null, onUpload: async () => null }));
   const wordsOf = (html: string) => html.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<svg[\s\S]*?<\/svg>/g, "").split(/<[^>]+>/).map((x) => x.replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/&quot;/g, '"').trim()).filter(Boolean);

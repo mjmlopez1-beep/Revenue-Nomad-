@@ -60,6 +60,7 @@ const { cleanSvg } = await import("@/lib/proposals/brand/svg");
 const { canDraw, drawAny, logoPng, measure } = await import("@/lib/proposals/brand/picture");
 const { uploadedLogo, LOGO_UNREAD } = await import("@/lib/proposals/brand/upload");
 const { sameCompany } = await import("@/lib/proposals/brand/judge");
+const { itsSite } = await import("@/lib/proposals/brand/page");
 const sharp = (await import("sharp")).default;
 
 /** The same numbers every run. */
@@ -280,6 +281,10 @@ part("5. Traps real sites set");
   await t("a word in the company's own name never counts against its logo (a carrier's is not \"a carrier we work with\")", carrier("dunmere-carriers-logo-user-bar.svg"), (r) => !!r.logo && near(r.main, "#0a6b45"));
   await t("  and still counts against somebody else's", carrier("insurance-carrier-logo.svg", "A carrier we work with"), (r) => !r.logo && !r.logos.length);
   const p = (name: string | null) => ({ name }) as Parameters<typeof sameCompany>[2];
+  const own1: [string, string, string | null][] = [["Larkfield Energy", "larkfield.example", null], ["Larkfield Energy", "getlarkfield.example", null], ["Larkfield Energy", "le.example", null], ["Larkfield Energy, Inc.", "larkfieldenergy.co.uk", null], ["Coppervale Health", "cv-group.example", "Coppervale"], ["CVH", "cv-group.example", "Coppervale Valley Health"], ["Dunmere & Sons Freight", "dunmereandsons.example", null], ["The Juniper Field School", "juniperfield.example", null], ["Kestrel Bio", "kestrel-bio.example", null], ["Millbrook AI", "millbrook.squarespace.com", null]];
+  const not1: [string, string, string | null][] = [["Larkfield Energy", "birchwell.example", "Birchwell Software"], ["Larkfield Energy", "energydata.example", "Energy Data"], ["Norwood Dental", "pinecrest.example", "Pinecrest Dental Group"], ["Harborline Data", "calendly.com", "Calendly"], ["Coppervale Health", "zoom.us", "Zoom"], ["Pinecrest Schools", "norwoodschools.example", "Norwood Schools"], ["Dunmere Air Conditioning", "birchwell.example", "Birchwell Air Conditioning and Plumbing"], ["Larkfield Energy", "linkedin.com", null]];
+  const mixed = [...own1.filter((x) => !itsSite(...x)), ...not1.filter((x) => itsSite(...x))];
+  check("a website is a company's when its address or the name on it agrees, whatever trade they share", !mixed.length, mixed);
   const coded = await reading(site("fairviewsmiles.example", "Norwood Dental", { "/": html(page({ title: "Norwood Dental | Dentist in Fairview", head: '<meta name="application-name" content="xqzt"><meta name="apple-mobile-web-app-title" content="Site Builder Pro">', logo: home("Norwood Dental") })) }));
   check("a site maker's own code is not the company's name", coded.name === "Norwood Dental", coded.name);
   check("another address of the same company is the same company, and one that ended is not", sameCompany("getlarkfield.example", "larkfield.example", null) && sameCompany("larkfield-energy.example", "larkfield.example", null) && !sameCompany("harborline.example", "birchwell.example", p("Birchwell Software")) && !sameCompany("harborline.example", "birchwell.example", p("Harborline is now Birchwell")) && sameCompany("harborline.example", "hbl.example", p("Harborline Data")));

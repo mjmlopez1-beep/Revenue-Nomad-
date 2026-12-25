@@ -364,7 +364,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
     src: { figures: [...new Set([...callFigures, ...bs.figures])].slice(0, 2000), lines: [...quotes.map((q) => norm(q.text)), ...bs.lines].slice(0, 200), used: [FROM[kind], ...(b.picks.length ? [`${b.picks.length} ${b.picks.length === 1 ? "case" : "cases"} from your Evidence Bank`] : []), ...(stored.companyId ? ["Company facts"] : []), "Your profile"], from: line(a.label, 80) || FROM[kind] },
     flags: [],
     removed: [],
-    ...(await brandJob),
+    ...(await brandJob)(stored.companyName),
     site,
     marks: {},
     audit: [],
@@ -607,7 +607,7 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
   const { seed, s, me } = await who(token);
   const p0 = mine3(s, me, id);
   open(p0, nowMs);
-  const look = a.site !== undefined ? await clientLook(domainOf(a.site), nowMs) : null;
+  const look = a.site !== undefined ? (await clientLook(domainOf(a.site), nowMs))(p0.companyName, true) : null;
   const brand = look?.brand;
   if (a.site !== undefined && !domainOf(a.site)) throw new ProposalProblem("Type the client's website, like larkfield.com.");
   const cases = a.proof !== undefined ? bank(seed, s, me.id, p0.companyId, "") : null;
@@ -1120,7 +1120,7 @@ export async function blank3(token: string | null, a: { companyId?: unknown; com
   const site = domainOf(a.site);
   const now = new Date(nowMs).toISOString();
   const rec = await createProposal(token, { templateId: null, ...(picked ? { companyId: picked } : { companyName }), companySite: picked ? null : site, title: companyName ? `Proposal for ${companyName}` : "", blocks: [{ id: "p3", blockId: "custom", title: "Proposal", body: "This proposal is being built in Merlin." }], source: "manual" }, origin, nowMs);
-  const look = await clientLook(site, nowMs);
+  const look = (await clientLook(site, nowMs))(rec.company.name, true);
   const s1 = await loadState();
   const pitch = pitchOf(s1, me.id, (s1.proposals ?? []).find((p) => p.id === rec.id)?.companyId);
   const shape: SavedTemplate["blocks"] = tpl?.blocks.length ? tpl.blocks : [{ kind: "cover", title: "Cover" }, { kind: "summary", title: "Summary" }];

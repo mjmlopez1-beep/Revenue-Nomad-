@@ -274,6 +274,8 @@ export interface KeptLook {
   picks: BrandPicks;
   /** The finished look as last made, so opening a proposal never waits on a website. */
   page: PageBrand;
+  /** The client's website, once the member said it is theirs: typed it, or tapped "Yes, it is". Until then its name must agree. */
+  site?: string;
   /**
    * The other of the two brands, finished the same way: the member's own firm's when the page wears the client's, and the
    * client's when it wears theirs. Absent until it is known: a firm's look Merlin only guessed at never goes to a client.

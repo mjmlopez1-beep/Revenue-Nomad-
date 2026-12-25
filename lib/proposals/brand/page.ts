@@ -112,6 +112,27 @@ export function carries(label: string, calls: readonly string[]): boolean {
   return calls.some((c) => (c.length >= 4 ? n.includes(c) : alone.includes(c)));
 }
 
+/** Words that say what a company does, not which one it is, one or many of them. */
+const KINDS = new Set([...COMMON, ..."academies agency air auto bank brand capital care center centre charter church clinic cloud college companies company conditioning consulting cooling data design digital electric electrical energy engineering equipment farm finance financial food foundation freight heating holding home hospital hotel industrial insurance lab logistics management marketing material mechanical media motor network online physical plumbing power product property properties restaurant roofing sales school security solar solutions store studio supply technologies therapy transport trucking university usa water world".split(" ")]);
+const kind = (w: string) => KINDS.has(w) || KINDS.has(w.replace(/s$/, ""));
+const bare = (n: string) => n.replace(LEGAL, "").replace(LEGAL, "");
+const caps = (n: string) => n.split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toLowerCase()).join("");
+/**
+ * Is this website that of the company the member calls `name`? Its address agrees ("larkfieldenergy", "getlarkfield", "le"), or
+ * `on`, the name its own page gives, does. A website named in a call is as often a tool they use, or the link the call was on.
+ */
+export function itsSite(name: string, domain: string, on: string | null): boolean {
+  const same = (a: string, b: string): boolean => {
+    const [p, q] = [a, b].map((x) => plain(bare(x)));
+    if (!p || !q) return false;
+    const words = bare(a).split(/[\s&,/+-]+/).map(plain).filter((w) => w.length >= 4 && !kind(w));
+    return p === q || (caps(a).length >= 2 && caps(a) === q) || (p.length >= 4 && !kind(p) && q.includes(p)) || words.some((w) => q.startsWith(w) || (w.length >= 5 && q.includes(w)));
+  };
+  const labels = domain.toLowerCase().split(".").slice(0, -1).filter((l) => !/^(www|com?|org|net|ac|gov|edu)$/.test(l));
+  const calls = [domain, ...labels, ...labels.map((l) => ROUND.reduce((s, re) => s.replace(re, ""), plain(l))).filter((l) => l.length >= 4)];
+  return [...calls, ...(on ? [on] : [])].some((x) => same(name, x) || same(x, name));
+}
+
 const BLAND = /^(home|homepage|home ?page|welcome|official (web)?site|index|main|untitled|website|my (web)?site|blog|new home|landing( page)?|just another wordpress site|front ?page|menu)$/i;
 /** The company's name as its own site writes it, or null. */
 function nameOf(root: El, ld: Ld, domain: string): string | null {

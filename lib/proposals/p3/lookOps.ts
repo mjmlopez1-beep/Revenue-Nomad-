@@ -8,12 +8,12 @@
  * that the answer holds the best so far, says which site is still being read, and the editor asks again.
  */
 import { typedHex } from "../brand/color";
-import { brandOf, readingNow, storedBrand } from "../brand/site";
+import { brandOf, readingNow } from "../brand/site";
 import { CORNERS, CORNERS_SAY, LETTERS, LETTERS_SAY, LOGO_TOO_BIG, type BrandPicks, type Corners, type Letters, type Whose } from "../brand/types";
 import { uploadedLogo } from "../brand/upload";
 import { ProposalProblem } from "../store";
 import { p3BrandOn } from "./flag";
-import { brandFor, pageOf, siteTyped, wearers } from "./look";
+import { brandFor, pageOf, readOf, sharedSite, siteTyped, wearers } from "./look";
 import { P3_OFF, p3Internals as I, type View3 } from "./server";
 
 /** How long the panel waits for a website before it shows the best so far. */
@@ -21,6 +21,7 @@ const WAIT_MS = 5_000;
 
 export const SAY = {
   site: { client: "Type the client's website, like their-site.com.", yours: "Type your firm's website, like your-firm.com." },
+  shared: { client: (site: string) => `${site} is not the client's own website. Type theirs, like their-site.com.`, yours: (site: string) => `${site} is not your firm's own website. Type yours, like your-firm.com.` },
   color: "Type a color as 6 letters and numbers, like #1f2a44.",
   logo: "That logo isn't there anymore. Pick another, or upload one.",
   letters: "Pick Modern, Classic or Bold letters.",
@@ -71,11 +72,12 @@ async function change(token: string | null, id: string, a: { whose?: unknown; si
   const had = wearers(s, me, p0)[whose];
   const typed = a.site === undefined ? null : siteTyped(a.site);
   if (a.site !== undefined && !typed) throw new ProposalProblem(SAY.site[whose]);
+  if (typed && sharedSite(typed, had.name)) throw new ProposalProblem(SAY.shared[whose](typed));
   const site = typed ?? had.site;
-  // A website typed is read now (the same one again: read again). Else what is kept, or a read in the background.
-  const read = !site ? null : typed ? await brandOf(typed, { again: typed === had.site, waitMs: WAIT_MS, nowMs }) : (await storedBrand(site)) ?? (await brandOf(site, { waitMs: WAIT_MS, nowMs }));
-  const logos = [read?.logo, ...(read?.logos ?? [])].flatMap((l) => (l ? [l.id] : []));
   const at = new Date(nowMs).toISOString();
+  // A website typed is read now: the one in use typed again is read again, and "Yes, it is" is about one just read. Else what is kept.
+  const read = typed ? await brandOf(typed, { again: typed === had.site && had.said, waitMs: WAIT_MS, nowMs }) : (await readOf(had, nowMs, WAIT_MS)).read;
+  const logos = [read.logo, ...read.logos].flatMap((l) => (l ? [l.id] : []));
   return I.change(token, id, a.rev, origin, nowMs, (p, d, now) => {
     const x = p.p3;
     const w = wearers(d, me, p)[whose];
@@ -84,12 +86,14 @@ async function change(token: string | null, id: string, a: { whose?: unknown; si
     if (whose === "yours") ((d.p3lib ??= {})[me.id] ??= { blocks: [], templates: [] }).own = { site: site ?? "", picks, at: now };
     else if (typed) x.site = typed;
     if (whose !== (x.look?.whose ?? "client")) I.log(x, now, whose === "yours" ? "The page wears your firm's look" : `The page wears ${p.companyName}'s look`);
-    if (typed) I.log(x, now, read?.source === "site" ? `Look read from ${typed}` : readingNow(typed) ? `Merlin is reading ${typed} for its look` : `No look found on ${typed}, so the page is plain`);
+    if (typed) I.log(x, now, read.source === "site" ? `Look read from ${typed}` : readingNow(typed) ? `Merlin is reading ${typed} for its look` : `No look found on ${typed}, so the page is plain`);
     for (const t of said) I.log(x, now, t);
     // The look as it is after this change. The next opening (./look.ts lookNow) makes both brands again from the same picks.
     const page = pageOf({ ...w, site, picks, known: true }, read, at);
     const other = x.look && x.look.whose !== whose ? x.look.page : x.look?.other;
-    x.look = { whose, picks: whose === "client" ? picks : x.look?.picks ?? {}, page, ...(other ? { other } : {}) };
+    // Typed by the member, or "Yes, it is": theirs from now on.
+    const theirs = whose === "client" && typed ? typed : x.look?.site;
+    x.look = { whose, picks: whose === "client" ? picks : x.look?.picks ?? {}, page, ...(theirs ? { site: theirs } : {}), ...(other ? { other } : {}) };
     x.brand = brandFor(read, site, page, at);
   });
 }

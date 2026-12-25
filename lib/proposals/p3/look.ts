@@ -12,8 +12,10 @@
  * (State.p3lib[member].own), private to them, and every proposal that wears "Yours" uses it.
  */
 import type { State } from "../../table";
+import { isSharedHost } from "../../tableFields";
 import { askWords } from "../brand/judge";
 import { PLAIN_LOOK, inUse, older, pageBrand } from "../brand/look";
+import { itsSite } from "../brand/page";
 import { brandOf, readingNow, storedBrand } from "../brand/site";
 import type { BrandAsk, BrandLogo, BrandPicks, BrandRead, BrandView, KeptLook, OwnBrand, PageBrand, Whose } from "../brand/types";
 import { SHARED_MAIL } from "../startCall";
@@ -69,16 +71,42 @@ export interface Wearer {
   /** Written when neither the member nor the website gives a name. */
   spare: string;
   site: string | null;
+  /** The member said this website is the one. Else its address, or the name on it, must agree with `name`. */
+  said: boolean;
   picks: BrandPicks;
   /** The member has said this brand is right: a client's always, their own firm's once they picked "Yours" or changed it. */
   known: boolean;
 }
 export function wearers(s: State, me: Me, p: P): Record<Whose, Wearer> {
   const own = s.p3lib?.[me.id]?.own;
+  const site = domainOf(p.p3.site);
   return {
-    client: { whose: "client", name: p.companyName, spare: "", site: domainOf(p.p3.site), picks: p.p3.look?.picks ?? {}, known: true },
-    yours: { whose: "yours", name: String(p.fields["provider.company"] ?? "").trim(), spare: me.name, site: ownSite(own, me), picks: own?.picks ?? {}, known: !!own },
+    client: { whose: "client", name: p.companyName, spare: "", site, said: !!site && p.p3.look?.site === site, picks: p.p3.look?.picks ?? {}, known: true },
+    yours: { whose: "yours", name: String(p.fields["provider.company"] ?? "").trim(), spare: me.name, site: ownSite(own, me), said: true, picks: own?.picks ?? {}, known: !!own },
   };
+}
+const manyShare = (site: string) => isSharedHost(site) || SHARED_MAIL.test(site);
+/** A page on a site many share (a profile, a mail host): no company's own website, unless it is that very company. It is not even opened. */
+export const sharedSite = (site: string, name: string): boolean => manyShare(site) && !(name && itsSite(name, site, null));
+/**
+ * A website that may be somebody else's: a tool named in the call, or a profile page. Nothing on it is worn or shown until the
+ * member says it is theirs, or gives the right one.
+ */
+function doubted(w: Wearer, read: BrandRead, at: string): BrandRead {
+  if (w.said || !w.site || read.ask?.some((q) => q.what === "company")) return read;
+  const blank = noSite(w.name, w.whose, at);
+  if (sharedSite(w.site, w.name)) return { ...blank, why: `${w.site} is not the client's own website.` };
+  if (!w.name || itsSite(w.name, w.site, read.name)) return read;
+  return { ...blank, ...(read.name ? { why: `The name on it is ${read.name}.` } : {}), ask: [{ what: "company", say: `Is ${w.site} the website of ${w.name}?`, choices: [{ label: "Yes, it is", pick: { site: w.site } }] }] };
+}
+/** What a wearer's website says of them. `known`: it was read before. `waitMs` null: a website never read stays so for now. */
+export async function readOf(w: Wearer, nowMs: number, waitMs: number | null): Promise<{ read: BrandRead; known: boolean }> {
+  const at = new Date(nowMs).toISOString();
+  if (!w.site) return { read: noSite(w.name || w.spare, w.whose, at), known: false };
+  if (!w.said && sharedSite(w.site, w.name)) return { read: doubted(w, unread(w.site, null, at), at), known: true };
+  const kept = await storedBrand(w.site);
+  const now = kept ?? (waitMs === null ? null : await brandOf(w.site, { waitMs, nowMs }));
+  return { read: now ? doubted(w, now, at) : unread(w.site, null, at), known: !!kept };
 }
 
 /** The name to write beside a mark or alone, when the member's own words are short enough for it. */
@@ -94,20 +122,34 @@ export function pageOf(w: Wearer, read: BrandRead | null, at: string): PageBrand
 /** The look as the older fields say it, for code that reads those. */
 export const brandFor = (read: BrandRead | null, site: string | null, page: PageBrand, at: string): Brand => ({ domain: site, source: read?.source === "site" ? "site" : "neutral", ...older(page), logo: null, from: read?.logo ? ["logo"] : [], at });
 
-/** What a new proposal wears, or one whose client's website was changed. With the switch off: the colors as they were read before, and no `look`. */
-export async function clientLook(site: string | null, nowMs: number): Promise<{ brand: Brand; look?: KeptLook }> {
-  if (!p3BrandOn()) return { brand: await readBrand(site, nowMs) };
+/**
+ * The client's website, read while the rest of a new proposal is made: then what the proposal wears, once the client's name is
+ * known. `byHand`: the member typed this website as the client's. With the switch off: the colors as they were read before.
+ */
+export async function clientLook(site: string | null, nowMs: number): Promise<(name: string, byHand?: boolean) => { brand: Brand; look?: KeptLook }> {
+  if (!p3BrandOn()) {
+    const brand = await readBrand(site, nowMs);
+    return () => ({ brand });
+  }
   const at = new Date(nowMs).toISOString();
   const domain = domainOf(site);
-  const read = domain ? await brandOf(domain, { waitMs: FIRST_MS, nowMs }) : null;
-  const page = pageOf({ whose: "client", name: "", spare: "", site: domain, picks: {}, known: true }, read, at);
-  return { brand: brandFor(read, domain, page, at), look: { whose: "client", picks: {}, page } };
+  const found = domain && !manyShare(domain) ? await brandOf(domain, { waitMs: FIRST_MS, nowMs }) : null;
+  return (name, byHand = false) => {
+    const said = byHand && !!domain && !sharedSite(domain, name);
+    const w: Wearer = { whose: "client", name, spare: "", site: domain, said, picks: {}, known: true };
+    const read = domain ? doubted(w, found ?? unread(domain, null, at), at) : null;
+    const page = pageOf(w, read, at);
+    return { brand: brandFor(read, domain, page, at), look: { whose: "client", picks: {}, page, ...(said ? { site: domain } : {}) } };
+  };
 }
 
 /** The client's website, changed by hand: their look starts again from there. A page in the member's own firm's look keeps it. */
 export function newSite(x: P3, n: { brand: Brand; look?: KeptLook }): void {
   x.site = n.brand.domain;
-  if (n.look && x.look?.whose === "yours") return void (x.look = { ...x.look, picks: {}, other: n.look.page });
+  if (n.look && x.look?.whose === "yours") {
+    const { site: _, ...rest } = x.look;
+    return void (x.look = { ...rest, picks: {}, other: n.look.page, ...(n.look.site ? { site: n.look.site } : {}) });
+  }
   x.brand = n.brand;
   if (n.look) x.look = n.look;
   else delete x.look;
@@ -146,11 +188,9 @@ export async function lookNow(s: State, me: Me, p: P, nowMs: number, o: NowOpts 
   const w = wearers(s, me, p);
   const had: BrandRead | null = x.look || x.brand?.source !== "site" ? null : asBefore(x.brand, p.companyName, at);
   const one = async (y: Wearer): Promise<{ w: Wearer; read: BrandRead; page: PageBrand }> => {
-    const kept = y.site ? await storedBrand(y.site) : null;
-    const now = kept ?? (y.site && o.read ? await brandOf(y.site, { waitMs: y.whose === whose ? o.waitMs ?? 0 : 0, nowMs }) : null);
-    const read = now ?? (y.site ? unread(y.site, null, at) : noSite(y.name || y.spare, y.whose, at));
+    const { read, known } = await readOf(y, nowMs, !o.read ? null : y.whose === whose ? o.waitMs ?? 0 : 0);
     // Never read, or lost: the page keeps the look it had.
-    if (!kept && read.source === "plain") {
+    if (!known && read.source === "plain") {
       const last = x.look && y.whose === whose ? x.look.page : x.look?.other;
       if (last && y.site) return { w: y, read, page: { ...last, name: nameFor(y, read) ?? last.name } };
       if (had && y.whose === "client") return { w: y, read: { ...had, ...(read.why ? { why: read.why } : {}) }, page: pageOf(y, had, at) };
@@ -171,7 +211,7 @@ export async function lookNow(s: State, me: Me, p: P, nowMs: number, o: NowOpts 
   for (const hex of [picks.main, picks.second]) if (hex && !colors.some((c) => c.hex === hex)) colors.push({ hex, from: "yours" });
   const tile = (y: typeof on) => ({ name: y.w.name || y.page.name, site: y.w.site, ready: !!y.w.site || !!y.page.logo, logo: y.page.logo?.src ?? null, deep: y.page.theme.cover, strip: y.page.strip });
   return {
-    look: { whose, picks: w.client.picks, page, ...(other ? { other } : {}) },
+    look: { whose, picks: w.client.picks, page, ...(x.look?.site ? { site: x.look.site } : {}), ...(other ? { other } : {}) },
     brand: brandFor(read, site, page, at),
     view: {
       whose,
@@ -194,7 +234,8 @@ export async function lookNow(s: State, me: Me, p: P, nowMs: number, o: NowOpts 
 export const wearing = (p: P, n: LookNow): P => ({ ...p, p3: { ...p.p3, look: n.look, brand: n.brand } });
 /** Put on a stored proposal the look it was just shown in. A change that came in between (another tab) stays. */
 export function wear(x: P3, n: LookNow | null): void {
-  if (!n || (x.look && (x.look.whose !== n.look.whose || JSON.stringify(x.look.picks) !== JSON.stringify(n.look.picks)))) return;
+  const chosen = (l: KeptLook) => JSON.stringify([l.whose, l.site ?? null, l.picks]);
+  if (!n || (x.look && chosen(x.look) !== chosen(n.look))) return;
   x.look = n.look;
   x.brand = n.brand;
 }
