@@ -1233,6 +1233,8 @@ console.log("\nOne tap, one answer");
   // As the connector and a workflow send it.
   const won = await act({ type: "pipeline.move", id: d.id, stage: "won", from: "proposal" });
   check("Won through a connector or a workflow keeps the price", (await stored(d.id)).won?.rate === 9000 && /\$9,000 a month/.test(won.message), [(await stored(d.id)).won, won.message]);
+  const said = await TOOLS.updatePipeline({ member: { id: me, token: tok } } as never, { entry_id: d.id, action: "move", stage: "Meeting" }).then(() => "", (x: Error) => x.message);
+  check("...and the connector is told to reopen a win, never moves one by a stage", /^That deal is won\. Use reopen/.test(said) && (await stored(d.id)).stage === "won", said);
   const n = await put("sent");
   for (let i = 0; i < P.PIPELINE_LIMITS.notes; i++) await edit(n.id, (e) => void e.notes.push({ id: `full${i}`, at: new Date(clock - (100 - i) * 60_000).toISOString(), text: `Note ${i}` } as never));
   later(1000);
