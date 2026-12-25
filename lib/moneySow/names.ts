@@ -215,6 +215,21 @@ export function ofOthers(f: FileText, at: number, own: Own, client: string | nul
   });
 }
 
+/**
+ * A name that runs over the end of a line: "Prepared for Norwood Dental" with "The retainer is $4,000" under it is not
+ * "Norwood Dental The". The whole of it only where the file writes it whole somewhere, or a legal ending says so. Null: it could be either.
+ */
+function onLine(f: FileText, name: string, at: number): string | null {
+  const end = at + name.length;
+  const cut = f.lines.find((l) => l.at > at && l.at < end)?.at;
+  if (cut === undefined || f.text.slice(at, end) !== name) return name;
+  const [first, rest] = [f.text.slice(at, cut).replace(/[\s,&]+$/, ""), f.text.slice(cut, end)];
+  if (nobody(rest) || STARTS.test(`${rest} X`)) return first;
+  if (new RegExp(`^,?\\s+${LEGAL}\\b`, "i").test(f.text.slice(end, end + 16))) return name;
+  const whole = (n: string) => places(f.text, n).filter((m) => m.index !== at && !f.lines.some((l) => l.at > m.index && l.at < m.index + m[0].length));
+  if (whole(name).length) return name;
+  return whole(first).length ? first : null;
+}
 /** Nothing else on its line. */
 const alone = (f: FileText, n: { name: string; at: number }): boolean => {
   const b = blockAt(f, n.at);
@@ -247,6 +262,13 @@ export function clientIn(f: FileText, own: Own): Client {
     // "Birchwell Software", with "Vera Tran" right under it: the member is no part of the client's name.
     const us = [...own.people, ...own.firms].map((x) => x.trim()).find((x) => /\s/.test(x) && got!.name.toLowerCase().endsWith(` ${x.toLowerCase()}`));
     if (us && !/\s(?:and|&|x|for|from|at|with|by)$/i.test(got.name.slice(0, -us.length - 1))) got = { ...got, name: got.name.slice(0, -us.length - 1) };
+    const line = onLine(f, got.name, at + got.from);
+    if (!line) {
+      const first = got.name.slice(0, f.lines.find((l) => l.at > at + got!.from)!.at - at - got.from).trim();
+      for (const x of [first, got.name]) if (!nobody(x) && !mine(x, own)) (unsure = true), maybe.push({ name: x, at: at + got.from, end: at + got.from + x.length });
+      return;
+    }
+    got = { ...got, name: line };
     const after = at + got.from + got.name.length;
     const alias = f.text.slice(after, after + 170).match(DBA);
     if (alias) got = { name: saidName(oneSentence(alias[1])), from: after + alias[0].length - alias[1].length - at };
