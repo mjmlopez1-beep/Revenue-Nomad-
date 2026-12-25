@@ -325,7 +325,12 @@ export const MOVE = {
     if (!months) return `${dollars(cents)} a month now runs from ${from}.`;
     return months === 1 ? `${dollars(cents)} now counts in ${from}.` : `${dollars(cents)} a month now runs ${from} to ${monthWord(monthLast(start, months), today)}.`;
   },
-  real: (name: string): string => (name === LOCKED ? "Is this deal still real?" : `Is the ${said(name)} deal still real?`),
+  /** With two of them at one company, each says its pay, and its month when the pay is the same too: "Is the $3,500 a month Pinecrest Labs deal from March still real?" */
+  real: (name: string, pay?: string, month?: string): string => {
+    const which = month ? ` from ${month}` : "";
+    if (name === LOCKED) return pay ? `Is the ${pay} deal${which} still real?` : "Is this deal still real?";
+    return `Is the ${pay ? `${pay} ` : ""}${said(name)} deal${which} still real?`;
+  },
   outOf: (cents: number): string => `${dollars(cents)} is out of Best case until you answer.`,
   back: (name: string, month: string | null, today: string): string => `Is work back on at ${said(name)}${month ? ` in ${monthWord(month, today)}` : ""}?`,
   /** One agreement of theirs ended, and they are still paying another. */
@@ -351,7 +356,7 @@ export const MOVE = {
     end: (name: string): string => (name === LOCKED ? "When does this project end?" : `When does the ${said(name)} project end?`),
   },
   /** They said yes, and nothing is signed. */
-  didSign: (name: string): string => `Did ${said(name)} sign?`,
+  didSign: (name: string, pay?: string, month?: string): string => `Did ${said(name)} sign${pay ? ` for ${pay}` : ""}${month ? ` from ${month}` : ""}?`,
   onPause: (to: string | null, today: string): string => (to ? `On pause to ${monthWord(to, today)}` : "On pause"),
 };
 /** The buttons under them, 2 to 4 words. */
