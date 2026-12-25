@@ -419,7 +419,7 @@ export interface MoneyPage {
   late: MoveView[];
   /** Deals that passed their month twice: out of Best case until "Still real". "1 deal left out". */
   leftOut: { words: string; deals: DealView[] } | null;
-  /** Waiting to be checked, whole, as lib/moneySow/ made them (14 days), nothing internal in them. "3 clients found. Check them." */
+  /** Waiting to be checked, whole, as lib/moneySow/ made them (14 days), nothing internal in them. "3 clients are ready to check." */
   drafts: SowDraft[];
   draftsWords: string | null;
   /** Only with RN_MONEY_SOW=1: whether reading was agreed to, and how many are left this month. */

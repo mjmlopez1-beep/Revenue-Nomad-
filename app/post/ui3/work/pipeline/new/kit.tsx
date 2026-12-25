@@ -7,11 +7,12 @@
  *
  * Money's tab is drawn with them too, so nothing here knows a deal.
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { typedCaret, typedDollars } from "@/lib/pipeToday";
 import { openBackEntry } from "../../../../../ui/layer";
 import { useLayer } from "../../../../ui";
 import { WIc } from "../../icons";
+import { Place, putKeyboardAway, useRoom } from "./keyboard";
 import "./pipe2.css";
 
 export type TabKey = "today" | "board" | "money";
@@ -61,7 +62,7 @@ export function Taps({ items, busy, plain }: { items: TapItem[]; busy?: boolean;
 }
 
 /** One card: its logo and color label in one row, one headline that states the fact, at most one short line, then the buttons. */
-export function CardBox({ lab, tone, mark, side, end, title, line, onOpen, children, taps, busy, cls, id }: { lab?: ReactNode; tone?: LabTone; mark?: ReactNode; /** At the right of the label. */ side?: ReactNode; /** Under the buttons. */ end?: ReactNode; title?: ReactNode; line?: ReactNode; /** A tap on the headline opens it too. */ onOpen?: () => void; children?: ReactNode; taps?: TapItem[]; busy?: boolean; cls?: string; id?: string }) {
+export function CardBox({ lab, tone, mark, side, end, title, line, lineHot, onOpen, children, taps, busy, cls, id }: { lab?: ReactNode; tone?: LabTone; mark?: ReactNode; /** At the right of the label. */ side?: ReactNode; /** Under the buttons. */ end?: ReactNode; title?: ReactNode; line?: ReactNode; /** The line is gold too: the deal's own page, where the card is late. */ lineHot?: boolean; /** A tap on the headline opens it too. */ onOpen?: () => void; children?: ReactNode; taps?: TapItem[]; busy?: boolean; cls?: string; id?: string }) {
   return (
     <section className={`pn-card${cls ? ` ${cls}` : ""}`} data-card={id} aria-busy={busy || undefined}>
       {(mark || lab || side) && (
@@ -76,7 +77,7 @@ export function CardBox({ lab, tone, mark, side, end, title, line, onOpen, child
           {title}
         </h2>
       )}
-      {line && <p className="pn-line">{line}</p>}
+      {line && <p className={`pn-line${lineHot ? " is-hot" : ""}`}>{line}</p>}
       {children}
       {taps && <Taps items={taps} busy={busy} />}
       {end}
@@ -89,11 +90,11 @@ export interface Choice<K> {
   t: string;
 }
 /** The answers to one question, as big buttons. One is on at a time; none is until it is tapped, unless `on` says so. */
-export function Choices<K extends string | number>({ items, on, set, cols = 2, label }: { items: Choice<K>[]; on: K | null; set: (k: K) => void; cols?: 2 | 3 | 4; /** What is asked, when no headline right above says it. */ label: string }) {
+export function Choices<K extends string | number>({ items, on, set, cols = 2, label, busy }: { items: Choice<K>[]; on: K | null; set: (k: K) => void; cols?: 2 | 3 | 4; /** What is asked, when no headline right above says it. */ label: string; /** The one that is on is being saved: the others wait. */ busy?: boolean }) {
   return (
-    <div className="pn-choices" data-cols={cols} role="group" aria-label={label}>
+    <div className="pn-choices" data-cols={cols} role="group" aria-label={label} aria-busy={busy || undefined}>
       {items.map((x) => (
-        <button key={x.k} type="button" data-k={x.k} aria-pressed={on === x.k} onClick={() => set(x.k)}>
+        <button key={x.k} type="button" data-k={x.k} aria-pressed={on === x.k} disabled={busy && on !== x.k} onClick={() => set(x.k)}>
           {x.t}
         </button>
       ))}
@@ -138,7 +139,7 @@ export function DollarsIn({ value, set, label, placeholder = "9,000" }: { value:
         value={value}
         onChange={(e) => {
           const raw = e.target.value;
-          const next = typedDollars(raw);
+          const next = typedDollars(raw, value);
           caret.current = typedCaret(next, raw, e.target.selectionStart ?? raw.length);
           // Only a comma was typed or taken: nothing is drawn again, and the caret still has its place.
           if (next === value) queueMicrotask(place);
@@ -149,14 +150,52 @@ export function DollarsIn({ value, set, label, placeholder = "9,000" }: { value:
   );
 }
 
-/** The full-width button at the end of a question. Lime unless `soft`. */
+/** A save that takes longer than this says so on its button. */
+const SAVING_MS = 700;
+/** The full-width button at the end of a question. Lime unless `soft`. `busy`: the question is being saved. The button that was tapped says "Saving". */
 export function Big({ soft, danger, busy, children, onClick, type = "button" }: { soft?: boolean; danger?: boolean; busy?: boolean; children: ReactNode; onClick?: (e: MouseEvent<HTMLButtonElement>) => void; type?: "button" | "submit" }) {
+  const tapped = useRef(false);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) return void ((tapped.current = false), setSlow(false));
+    const t = setTimeout(() => setSlow(true), SAVING_MS);
+    return () => clearTimeout(t);
+  }, [busy]);
   return (
-    <button type={type} className={`m-btn pn-big ${soft || danger ? "m-btn-secondary" : "m-btn-primary"}${danger ? " is-danger" : ""}`} disabled={busy} aria-busy={busy || undefined} onClick={onClick}>
-      {children}
+    <button
+      type={type}
+      className={`m-btn pn-big ${soft || danger ? "m-btn-secondary" : "m-btn-primary"}${danger ? " is-danger" : ""}`}
+      disabled={busy}
+      aria-busy={busy || undefined}
+      onClick={(e) => {
+        tapped.current = true;
+        onClick?.(e);
+      }}
+    >
+      {slow && tapped.current ? "Saving" : children}
     </button>
   );
 }
+
+/** A box for a few lines: it grows with the words, up to a good part of the screen. At its limit it says so. */
+export function WordsIn({ value, set, label, placeholder, max, focus }: { value: string; set: (v: string) => void; label: string; placeholder: string; max: number; focus?: boolean }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    // Its own borders are not in scrollHeight.
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, [value]);
+  return (
+    <>
+      <textarea ref={ref} rows={1} className="pn-in" data-autofocus={focus || undefined} aria-label={label} placeholder={placeholder} value={value} maxLength={max} onChange={(e) => set(e.target.value)} />
+      <AtMost value={value} max={max} />
+    </>
+  );
+}
+/** "1,000 letters is the most.", only once a box is full. */
+export const AtMost = ({ value, max }: { value: string; max: number }) => (value.length >= max ? <p className="pn-hint" role="status">{max.toLocaleString("en-US")} letters is the most.</p> : null);
 
 /** What is missing or went wrong, said where the member is looking and read out. */
 export const Say = ({ children }: { children?: ReactNode }) => (
@@ -166,14 +205,14 @@ export const Say = ({ children }: { children?: ReactNode }) => (
 );
 
 /** A row to tick: a target to clear, or one the member wrote to. The whole row is the tap. */
-export function TickRow({ mark, name, line, on, onTap }: { mark?: ReactNode; name: string; line: string; on: boolean; onTap: () => void }) {
+export function TickRow({ mark, name, line, hot, on, onTap }: { mark?: ReactNode; name: string; line: string; /** The line says something is late: gold, as on the board. */ hot?: boolean; on: boolean; onTap: () => void }) {
   return (
     <li>
       <button type="button" className="pn-tick" role="checkbox" aria-checked={on} onClick={onTap}>
         {mark}
         <span className="pn-row-t">
           <b>{name}</b>
-          <small>{line}</small>
+          <small className={hot ? "is-hot" : undefined}>{line}</small>
         </span>
         <span className="pn-box" aria-hidden="true">
           {on && <WIc n="check" />}
@@ -249,7 +288,7 @@ export function BackKeeper({ onBack }: { onBack: () => void }) {
 }
 
 /** On a computer a page opens in this panel at the right, over the board. Escape goes one step back, a tap outside closes it all. `at`: which page is in it; the next one starts at its top. */
-export function SidePage({ label, at, onStep, onClose, restore, children }: { label: string; at: string; onStep: () => void; onClose: () => void; restore?: () => HTMLElement | null; children: ReactNode }) {
+export function SidePage({ label, at, low, onStep, onClose, restore, children }: { label: string; at: string; /** The page starts with a way back or a company, not with its question: the x stands level with that. */ low?: boolean; onStep: () => void; onClose: () => void; restore?: () => HTMLElement | null; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const step = useRef(onStep);
   step.current = onStep;
@@ -262,15 +301,43 @@ export function SidePage({ label, at, onStep, onClose, restore, children }: { la
   return (
     <>
       {/* Pressing here moves no focus: it goes back to the deal the panel was opened from, and never to the page itself. */}
-      <div className="w-drawer-scrim" onMouseDown={(e) => e.preventDefault()} onClick={onClose} />
-      <div ref={ref} tabIndex={-1} className="w-drawer pn-side" role="dialog" aria-modal="true" aria-label={label}>
+      <div className="w-drawer-scrim" onMouseDown={(e) => e.preventDefault()} onClick={() => putKeyboardAway() || onClose()} />
+      <div ref={ref} tabIndex={-1} className="w-drawer pn-side" data-low={low || undefined} role="dialog" aria-modal="true" aria-label={label}>
         <button type="button" className="pn-x" aria-label="Close" onClick={onClose}>
           <WIc n="x" />
         </button>
-        {children}
+        <Place.Provider value="side">{children}</Place.Provider>
       </div>
     </>
   );
+}
+
+/** Pulled down this far, a sheet closes. */
+const PULL_PX = 80;
+/** The top of a sheet on a phone is a grip: pulled down far enough it closes, less springs back. */
+function usePull(close: () => void) {
+  const from = useRef<{ y: number; id: number } | null>(null);
+  const [dy, setDy] = useState(0);
+  const end = (e: PointerEvent<HTMLElement>) => {
+    if (from.current?.id !== e.pointerId) return;
+    const far = e.type === "pointerup" && e.clientY - from.current.y > PULL_PX;
+    from.current = null;
+    setDy(0);
+    if (far) close();
+  };
+  return {
+    dy,
+    grip: {
+      onPointerDown: (e: PointerEvent<HTMLElement>) => {
+        if (e.button !== 0 || !window.matchMedia("(max-width: 760px)").matches) return;
+        from.current = { y: e.clientY, id: e.pointerId };
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      },
+      onPointerMove: (e: PointerEvent<HTMLElement>) => from.current?.id === e.pointerId && setDy(Math.max(0, e.clientY - from.current.y)),
+      onPointerUp: end,
+      onPointerCancel: end,
+    },
+  };
 }
 
 /**
@@ -292,17 +359,29 @@ export function Bottom({ lab, title, onClose, back = true, children }: { lab?: R
     root?.scrollTo?.({ top: 0 });
     (root?.querySelector<HTMLElement>("[data-autofocus]") ?? root?.querySelector<HTMLElement>("h1"))?.focus({ preventScroll: true });
   }, [title]);
+  const room = useRoom();
+  const { dy, grip } = usePull(() => close.current());
   return (
-    <div className="m-scrim pn-scrim" onMouseDown={(e) => e.target === e.currentTarget && (e.preventDefault(), onClose())}>
-      <div ref={ref} className="pn-bottom" role="dialog" aria-modal="true" aria-labelledby={id}>
+    <div
+      className="m-scrim pn-scrim"
+      style={room ? { bottom: "auto", height: room.height, transform: `translateY(${room.top}px)` } : undefined}
+      onMouseDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        if (!putKeyboardAway()) onClose();
+      }}
+    >
+      <div ref={ref} className="pn-bottom" role="dialog" aria-modal="true" aria-labelledby={id} style={room || dy ? { ...(room ? { maxHeight: room.height - 12 } : {}), ...(dy ? { transform: `translateY(${dy}px)` } : {}) } : undefined}>
         <button type="button" className="pn-x" aria-label="Close" onClick={onClose}>
           <WIc n="x" />
         </button>
-        {lab && <Lab>{lab}</Lab>}
-        <h1 className="pn-h1" id={id} tabIndex={-1}>
-          {title}
-        </h1>
-        {children}
+        <header className="pn-grip" {...grip}>
+          {lab && <Lab>{lab}</Lab>}
+          <h1 className="pn-h1" id={id} tabIndex={-1}>
+            {title}
+          </h1>
+        </header>
+        <Place.Provider value="sheet">{children}</Place.Provider>
       </div>
     </div>
   );

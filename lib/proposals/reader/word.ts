@@ -111,6 +111,8 @@ interface Para {
   opening: boolean;
   page: number;
   boxes: DocLine[];
+  /** Holds a change nobody has accepted. */
+  tracked?: true;
 }
 interface Run {
   look: Look;
@@ -141,6 +143,8 @@ function bodyLines(x: string, st: ReturnType<typeof stylesOf>, tally: Tally): { 
   let fresh = true;
   let skip: { name: string; deep: number } | null = null;
   let sdt = 0;
+  /** Inside words put in as a tracked change. */
+  let added = 0;
   let [inP, inMark, inR, inT, endPage] = [false, false, false, false, false];
   /** Where a paragraph stood when a text box opened inside it. */
   const held: [boolean, boolean, boolean, boolean][] = [];
@@ -157,6 +161,7 @@ function bodyLines(x: string, st: ReturnType<typeof stylesOf>, tally: Tally): { 
     if (!p || !r || !r.text) return;
     const l: Look = { ...st.base, ...st.at(p.id ?? st.normal), ...st.at(r.style), ...r.look };
     if (l.hidden || l.struck) return;
+    if (added && /[\p{L}\p{N}]/u.test(r.text)) p.tracked = true;
     const t = l.caps ? r.text.toUpperCase() : r.text;
     const n = t.trim().length;
     if (n) {
@@ -196,7 +201,7 @@ function bodyLines(x: string, st: ReturnType<typeof stylesOf>, tally: Tally): { 
           if (!text) return;
           total++;
           const heavy = p.bold > p.n * 0.7 && !(lead && t.length > lead.length + 12);
-          sink.push({ text, page: p.page, size: [...p.sizes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? look.size ?? 11, bold: heavy, italic: p.italic > p.n * 0.7, first: k === 0, ...(level ? { level } : {}), ...((list && !level && k === 0) || mark ? { item: true } : {}), ...(p.face ? { face: p.face } : {}), ...(k === 0 && lead && lead.length < t.length && lead.length <= 90 && /\p{L}{2}/u.test(lead) ? { lead: lead.replace(BULLET, "") } : {}) });
+          sink.push({ text, page: p.page, size: [...p.sizes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? look.size ?? 11, bold: heavy, italic: p.italic > p.n * 0.7, first: k === 0, ...(p.tracked ? { tracked: true as const } : {}), ...(level ? { level } : {}), ...((list && !level && k === 0) || mark ? { item: true } : {}), ...(p.face ? { face: p.face } : {}), ...(k === 0 && lead && lead.length < t.length && lead.length <= 90 && /\p{L}{2}/u.test(lead) ? { lead: lead.replace(BULLET, "") } : {}) });
         });
     }
     sink.push(...p.boxes);
@@ -212,7 +217,7 @@ function bodyLines(x: string, st: ReturnType<typeof stylesOf>, tally: Tally): { 
       // A tall cell, or one with a heading over its text, is a page or a card laid out with a table: read each cell on its own.
       const tall = cells.some((c) => c.length > 4 || words(say(c)).length > 45 || (c.length > 1 && cells.length > 1 && c.some((l) => l.level || l.bold !== c[0].bold || Math.abs(l.size - c[0].size) > 1)));
       if (cells.length === 1 || tall) for (const c of cells) sink.push(...c);
-      else sink.push({ ...cells[0][0], text: cells.map(say).join(" | "), item: undefined, level: undefined, lead: undefined, first: true, bold: cells.flat().every((l) => l.bold) });
+      else sink.push({ ...cells[0][0], text: cells.map(say).join(" | "), item: undefined, level: undefined, lead: undefined, first: true, bold: cells.flat().every((l) => l.bold), ...(cells.flat().some((l) => l.tracked) ? { tracked: true as const } : {}) });
     }
   };
   walk(x, {
@@ -226,6 +231,7 @@ function bodyLines(x: string, st: ReturnType<typeof stylesOf>, tally: Tally): { 
         return;
       }
       if (name === "w:sdt") sdt += closed ? 0 : 1;
+      else if ((name === "w:ins" || name === "w:moveTo") && !inP && !inR) added += closed ? 0 : 1;
       else if (name === "w:docPartGallery" && sdt && /table of contents/i.test(attr(tag, "w:val") ?? "")) skip = { name: "w:sdt", deep: 1 };
       else if (name === "w:p") {
         if (!closed) {
@@ -285,6 +291,7 @@ function bodyLines(x: string, st: ReturnType<typeof stylesOf>, tally: Tally): { 
         return;
       }
       if (name === "w:sdt" && sdt) sdt--;
+      else if ((name === "w:ins" || name === "w:moveTo") && !inP && !inR && added) added--;
       else if (name === "w:t") inT = false;
       else if (name === "w:pPr") inP = inMark = false;
       else if (name === "w:rPr") inP ? (inMark = false) : (inR = false);
@@ -308,6 +315,10 @@ function bodyLines(x: string, st: ReturnType<typeof stylesOf>, tally: Tally): { 
       }
     },
     text(t) {
+      if (skip && (skip.name === "w:del" || skip.name === "w:moveFrom") && /[\p{L}\p{N}]/u.test(t)) {
+        const p = paras.at(-1);
+        if (p) p.tracked = true;
+      }
       if (skip || !inT) return;
       const r = runs.at(-1);
       if (r) r.text += plainXml(t);

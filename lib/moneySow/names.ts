@@ -27,6 +27,8 @@ export interface Client {
 const CAP = "(?:[\\p{Lu}][\\p{L}\\d&'./+-]*|\\d+[\\p{Lu}][\\p{L}\\d]*|[a-z]{1,2}[\\p{Lu}][\\p{L}\\d]+)";
 const MID = "(?:of|the|and|for|de|la|du|von|van|&|at|\\+)";
 const LEGAL = "(?:inc(?:orporated)?|l\\.?l\\.?c|l\\.?l\\.?p|ltd|limited|corp(?:oration)?|co|company|plc|pllc|p\\.?c|gmbh|b\\.?v|pty|s\\.?a|ag|lp)";
+/** The same as it is written after a name, where capitals matter. */
+const ENDING = "(?:Inc(?:orporated)?|L\\.?L\\.?C|L\\.?L\\.?P|LTD|Ltd|Limited|INC|Corp(?:oration)?|CORP|Co|Company|PLC|Plc|plc|PLLC|P\\.?C|LP|GmbH|Pty)";
 const NAME = `${CAP}(?:[ ]+(?:${MID}[ ]+)*${CAP}|[ ]*,[ ]*(?=${LEGAL}\\b)${LEGAL}\\.?){0,7}`;
 const TITLE = /\b(?:ceo|cfo|coo|cto|cro|cmo|cpo|cio|ciso|chro|chief|founder|president|partner|principal|owner|director|manager|administrator|officer|head of|vp|vice president|chair|treasurer|counsel|lead|mr|mrs|ms|dr)\b/i;
 const FIRM =
@@ -231,6 +233,8 @@ function onLine(f: FileText, name: string, at: number): string | null {
   if (new RegExp(`^,?\\s+${LEGAL}\\b`, "i").test(f.text.slice(end, end + 16))) return name;
   const whole = (n: string) => places(f.text, n).filter((m) => m.index !== at && !f.lines.some((l) => l.at > m.index && l.at < m.index + m[0].length));
   if (whole(name).length) return name;
+  // Cut at the same place more than once, and what is left says it is a company: "Harborline Data" over "Studio", twice.
+  if (FIRM.test(rest) || (/\s/.test(rest.trim()) && places(f.text, name).length > 1)) return name;
   return whole(first).length ? first : null;
 }
 /** Nothing else on its line. */
@@ -309,6 +313,35 @@ export function clientIn(f: FileText, own: Own): Client {
     if (!pair || me(pair[1]) === me(pair[2])) continue;
     if (me(pair[2])) put(sure, pair[1], b.at);
     else put(sure, pair[2], b.at + pair[0].length - pair[2].length);
+  }
+  const bare = (x: string) => x.replace(new RegExp(`,?\\s+${LEGAL}\\.?$`, "i"), "");
+  const one = (x: string, at: number) => { if (!new RegExp(`^${LEGAL}\\.?$`, "i").test(x.trim())) put(sure, x, at); };
+  // "Norwood Dental, LLC engages Vera Tran", "Company: Norwood Dental, Inc." over "Contractor: Vera Tran".
+  const mineOf = [...own.people, ...own.firms].map((x) => x.trim()).filter((x) => x.length > 3).map(plain).join("|");
+  if (mineOf) {
+    for (const m of f.text.matchAll(new RegExp(`(${NAME})(?:,?[ ]+${ENDING}\\.?)?,?\\s*(?:\\([^)]{0,40}\\)\\s*)?(?:hereby\\s+)?(?:engages|hires|retains|appoints)\\s+(?:the services of\\s+)?(?:${mineOf})`, "gu"))) if (!nobody(m[1]) && !mine(m[1], own) && !blockAt(f, m.index)?.order && !/^(?:The|This|Client|Company|Customer)\b/.test(m[1])) one(bare(m[1]), m.index);
+    if (new RegExp(`(?:^|\\n)\\W*(?:contractor|consultant|advis[eo]r|provider)(?: name)?\\s*[:|]\\s*(?:${mineOf})`, "i").test(f.text))
+      for (const m of f.text.matchAll(new RegExp(`(?:^|\\n)[ ]*(?:Company|COMPANY)(?: name)?[ ]*[:|][ ]*(${NAME})(?=[ ]*(?:,?[ ]*${ENDING}\\.?)?[ ]*(?:\\n|$))`, "gu"))) if (!nobody(m[1]) && !mine(m[1], own)) one(bare(m[1]), m.index + m[0].length - m[1].length);
+  }
+  // "KESTREL BIO, LLC" with "By:" or "Signature:" right under it: the company that signs.
+  f.lines.forEach((l, i) => {
+    const next = f.lines[i + 1];
+    if (!next || l.at < f.text.length * 0.4 || !/^(?:by|signature|signed|name|\/s\/|its|authori[sz]ed)\b|^\/s\//i.test(f.text.slice(next.at, next.at + 24))) return;
+    const t = f.text.slice(l.at, next.at).replace(/^\s*(?:for|client|customer|company)\s*:?\s+/i, "").trim();
+    if (t.length > 70 || !FIRM.test(t) || !new RegExp(`^${NAME}(?:,?\\s+${ENDING}\\.?)?$`, "u").test(t)) return;
+    one(bare(t), f.text.indexOf(t, l.at));
+  });
+  // "Harborline Data, a wholly owned subsidiary of Pinecrest Labs": two companies, and which of them pays is not for a rule to say.
+  for (const m of f.text.matchAll(new RegExp(`(${NAME})(?:,?\\s+${ENDING}\\.?)?,?\\s+(?:which\\s+)?(?:is\\s+)?(?:an?\\s+|the\\s+)?(?:[a-z-]+\\s+){0,2}(?:affiliate|subsidiary|division|parent(?:\\s+company)?)\\s+of\\s+(${NAME})`, "gu"))) {
+    // "Between Vera Tran and Norwood Dental" is one run of capitals: the company is the end of it.
+    const lead = m[1].match(/^.*\b(?:between|and|with|for)\s+/i)?.[0] ?? "";
+    const child = m[1].slice(lead.length);
+    if (blockAt(f, m.index)?.order || mine(child, own) || mine(m[2], own) || nobody(child) || nobody(m[2])) continue;
+    // "Between Vera Tran and Norwood Dental, a division of Coppervale Health": the one it is with is named, unless the parent is said to be the client.
+    if (!sure.some((n) => same(n.name, saidName(m[2]))) && (lead || /\b(?:between|and|with|client\s*:|for)\s+$/i.test(f.text.slice(Math.max(0, m.index - 24), m.index))) && !new RegExp(`\\b(?:client|customer|prepared for|bill to|pa(?:id|ys?) by|signed (?:for|by))\\b[^.;\\n]{0,40}${plain(m[2])}|${plain(m[2])}[^.;\\n]{0,30}\\b(?:will |shall )?(?:pays?|signs?)\\b`, "i").test(f.text)) continue;
+    unsure = true;
+    put(maybe, child, m.index + lead.length);
+    put(maybe, m[2], m.index + m[0].length - m[2].length);
   }
   const defined = definedIn(f);
   for (const d of defined) if (OURS.test(d.role)) for (const x of [firmOf(d.raw)?.name, ...d.raw.split(",").map((y) => saidName(y))]) if (x && x.length > 3 && x.length < 60 && /^\p{Lu}/u.test(x) && !nobody(x)) ours.add(x);
@@ -454,6 +487,24 @@ export function clientIn(f: FileText, own: Own): Client {
     }
   for (const n of seen.slice(0, 3)) n.name = written(f.text, n.name);
   return { sure: best.length === 1 && !unsure ? seen[0] : null, maybe: seen.slice(0, 3) };
+}
+
+/**
+ * Other companies of the same family, each written with its own legal ending: "Kestrel Bio Holdings, Inc." beside "Kestrel Bio, LLC".
+ * One of them signs and pays, and the name they share doesn't say which.
+ */
+export function familyOf(f: FileText, name: string): string[] {
+  const first = name.split(/\s+/)[0];
+  if (first.length < 4) return [];
+  const out = new Map<string, string>();
+  for (const m of f.text.matchAll(new RegExp(`(?<![\\p{L}\\d])(${plain(first)}(?:[ ]+(?:&[ ]+|of[ ]+)?\\p{Lu}[\\p{L}'&-]*){0,5}?),?[ ]+(?:${LEGAL})(?![\\p{L}])`, "giu"))) {
+    if (blockAt(f, m.index)?.order) continue;
+    const n = saidName(m[1]);
+    // "Marcus Norwood Norwood Dental, LLC": a person's name on the line before.
+    if (n.length > name.length && n.toLowerCase().endsWith(` ${name.toLowerCase()}`)) continue;
+    out.set(n.toLowerCase(), out.get(n.toLowerCase()) && /\p{Ll}/u.test(out.get(n.toLowerCase())!) ? out.get(n.toLowerCase())! : n);
+  }
+  return out.size > 1 ? [...out.values()].map((n) => written(f.text, n)) : [];
 }
 
 /**

@@ -33,10 +33,11 @@ function namesByKey(seed: Seed, s: State): Map<string, string> {
   const links = seed.ownSites ?? {};
   // A member whose own choice keeps them out of view (Fractionals, Referral partners) is never read.
   const priv = T.privateMemberKeys(seed, s);
+  const ca = T.californianSeats(seed);
   const out = new Map<string, string>();
   for (const e of seed.engagements) {
     const k = e.holderKey;
-    if (!k || !links[k] || out.has(k)) continue;
+    if (!k || !links[k] || out.has(k) || ca.has(e.id)) continue;
     const name = e.holderFrom === "public profile" ? e.fields.operator : "";
     if (!name || s.values[`${e.id}.operator`] || priv.has(nameKey(name))) continue;
     out.set(k, name);

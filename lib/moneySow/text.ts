@@ -40,7 +40,7 @@ export interface FileText {
   /** The part of the file each place is in ("price", "terms", "proof"): a hint only, never a value. */
   parts: { at: number; part: Part; named: boolean; title: string }[];
   lines: { at: number; page: number }[];
-  /** What stands in square brackets: a draft's open points ("[30] days", "$[8,500]", "[Client]"). */
+  /** What stands in square brackets, a draft's open points ("[30] days", "$[8,500]", "[Client]"), and a paragraph with a change nobody has accepted. */
   open: { at: number; end: number }[];
   pages: number;
   pagesKnown: boolean;
@@ -185,6 +185,7 @@ function textOf(doc: Doc & { edges?: DocLine[]; pagesKnown?: boolean }, fresh: b
   let raw = "";
   const blocks: Block[] = [];
   const lines: FileText["lines"] = [];
+  const changed: FileText["open"] = [];
   const add = (l: DocLine, edge: boolean, anew = false) => {
     // Words nobody can see (a hidden line in a 1 point letter) are not part of what the two sides agreed to.
     const t = l.text.replace(/\s+/g, " ").trim();
@@ -216,6 +217,7 @@ function textOf(doc: Doc & { edges?: DocLine[]; pagesKnown?: boolean }, fresh: b
     }
     raw += t;
     b.end = raw.length;
+    if (l.tracked) changed.push({ at: raw.length - t.length, end: raw.length });
   };
   doc.lines.forEach((l, i) => add(l, false, fresh[i]));
   for (const l of doc.edges ?? []) add(l, true);
@@ -224,7 +226,9 @@ function textOf(doc: Doc & { edges?: DocLine[]; pagesKnown?: boolean }, fresh: b
   const text = forms.text;
   for (const b of blocks) b.order = ORDER.test(text.slice(b.at, b.end));
   const brackets = [...raw.matchAll(/\[[^[\]\n]{0,200}\]/g)].map((m) => ({ at: m.index, end: m.index + m[0].length }));
-  const open = [...brackets.filter((x) => !forms.open.some((o) => x.at < o.end && x.end > o.at)), ...forms.open].sort((x, y) => x.at - y.at);
+  const apart = (list: FileText["open"], over: FileText["open"]) => list.filter((x) => !over.some((o) => x.at < o.end && x.end > o.at));
+  const boxes = apart(forms.open, changed);
+  const open = [...apart(brackets, [...boxes, ...changed]), ...boxes, ...changed].sort((x, y) => x.at - y.at);
   return { raw, text, blocks, lines, open, ...underHeads(doc, blocks, text), parts: partsOf(doc, text), pages: doc.pages, pagesKnown: doc.pagesKnown ?? false, title: doc.title };
 }
 /** Sentences sent on their own, by the member's Claude or ChatGPT, each a paragraph: there is no file and no page to point at. */

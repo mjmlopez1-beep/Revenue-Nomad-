@@ -17,6 +17,9 @@ export const payWords = (cents: number, per: Per | null, cur: Cur = "USD"): stri
   return per ? `${sum} ${EVERY[per]}` : sum;
 };
 
+/** "$4,250 every two weeks", said back as the file says it. */
+export const oftenWords = (cents: number, often: 24 | 26, c: Cur = "USD"): string => `${payWords(cents, null, c)} ${often === 26 ? "every two weeks" : "twice a month"}`;
+
 export const TAB = {
   none: "Not in the SOW",
   open: "Not settled yet",
@@ -41,6 +44,7 @@ export const Q = {
   which: (name: string): string => `Which price did ${said(name)} choose?`,
   inDollars: (name: string, words: string): string => `${said(name)} pays ${words}. How much is that in US dollars?`,
   perMonth: (name: string, words: string): string => `${said(name)} pays ${words}. How much is that each month?`,
+  before: (name: string, day: string): string => `How much does ${said(name)} pay each month before ${day}?`,
   hours: (name: string): string => `How many hours does ${said(name)} use in a usual month?`,
   minHours: (name: string): string => `What are the fewest hours ${said(name)} pays for?`,
   later: (name: string): string => `Does ${said(name)} pay more later?`,
@@ -180,7 +184,7 @@ export function notUsed(code: Refusal, file?: string | null, say: string = REFUS
 }
 
 /** Said on a question when the month's readings are used: Merlin read the SOW alone, so more of it is asked. */
-export const USED_UP = (of: number, day: string): string => `${of} SOWs read this month. More from ${day}.`;
+export const USED_UP = (of: number, day: string): string => `${of} SOWs read this month, more from ${day}.`;
 
 /** Asked once, before the first file is read. */
 export const AGREE = {

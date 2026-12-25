@@ -512,7 +512,7 @@ export function goalCard(g: GapFacts, today: string): string {
 /* ---------- drafts: an SOW that was read, or what an app sent ---------- */
 
 export const DRAFT = {
-  found: (n: number): string => (n === 1 ? "1 client found. Check the terms." : `${group(n)} clients found. Check them.`),
+  found: (n: number): string => (n === 1 ? "1 client is ready to check." : `${group(n)} clients are ready to check.`),
   of: (k: number, n: number, thing = "SOW"): string => `${thing} ${group(k)} of ${group(n)}`,
   right: (name: string): string => `Is this right for ${said(name)}?`,
   yes: "Looks right",

@@ -25,7 +25,7 @@ const quoted = (props: Record<string, unknown>) => ({ anyOf: [{ type: "object", 
 export const SOW_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["client", "signer", "prices", "first_day", "last_day", "length", "after", "notice", "hours", "signed"],
+  required: ["client", "signer", "prices", "first_day", "last_day", "length", "after", "notice", "early", "hours", "signed"],
   properties: {
     client: quoted({ name: str }),
     signer: quoted({ name: str }),
@@ -38,6 +38,7 @@ export const SOW_SCHEMA = {
     length: quoted({ number: { type: "number" }, unit: units }),
     after: quoted({ what: { type: "string", enum: ["month_to_month", "renews", "ends"] } }),
     notice: quoted({ number: { type: "number" }, unit: units }),
+    early: quoted({ can: { type: "boolean" } }),
     hours: quoted({ number: { type: "number" } }),
     signed: quoted({ date: str }),
   },
@@ -47,14 +48,15 @@ export const SOW_SYSTEM = `You read a statement of work, proposal or agreement b
 
 Every term comes with "quote": the exact words of the file that say it, copied letter for letter from one place, 200 letters at most, with nothing left out or changed. The value must be written in those words. If the file does not say a term in so many words, return null for it. Never work a value out, never guess, never fill in what is usual.
 
-- client: the company the writer works for. Not the writer or the writer's own firm. Null if it is a blank or a placeholder such as [Client].
+- client: the company that signs and pays. Where a parent, an affiliate or a brand is named beside it, the one in the signature block. Not the writer or the writer's own firm. Null if it is a blank or a placeholder such as [Client].
 - signer: the person who signs for the client.
 - prices: each amount the client pays the writer under this file as it now stands, as written ("$8,500"). per: how often it is paid; "once" for a one-time or fixed fee; "total" for the sum of the whole contract. from_month and to_month: the months it is paid for, counted from the first, when the file says so ("months 2 to 12"), else null. If the file offers options, list each one. Leave out: a price that was replaced, extra work beyond the scope, expenses, budgets, insurance, late fees, the client's own numbers, and any share of revenue or bonus.
 - first_day: the first day of work or the effective date, "YYYY-MM-DD", or "YYYY-MM" when only the month is given.
 - last_day: the last day, in the same form, only when the file writes that date itself.
 - length: how long the first term runs ("6 months"). Not the length of a renewal, a notice, or a part of the term.
 - after: what happens when that term ends. month_to_month: it goes on by the month. renews: it renews by itself for another term. ends: it ends, or goes on only if both agree again.
-- notice: how much notice the client gives to end the agreement or stop it renewing. Not payment terms such as "net 30", not time to fix a breach, not notice of a price change.
+- notice: how much notice the client gives to end the agreement or stop it renewing. Not payment terms such as "net 30", not time to fix a breach, not notice of a price change. A sentence that says no reason is needed is not a notice of no days.
+- early: whether the client can end the agreement before the first term is over, for no special cause. can: true or false. Null if the file does not say, or allows it only for a breach.
 - hours: the hours in a usual month, only when the client pays by the hour or the file names them for each month.
 - signed: the later of the two signature dates, only when both sides have signed and dated it. An empty signature line is not signed.
 

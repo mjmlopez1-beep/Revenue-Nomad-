@@ -169,7 +169,7 @@ export function dealNext(f: NextFacts): DealNext {
     case "proposal":
       if (doubted(f)) return { key: "moved", title: "See if this deal is still real", button: "Follow up", plain: "See if this deal is still real" };
       if (f.slipped) return { key: "moved", title: "Ask for a new start month", button: "Follow up", plain: "Ask for a new start month" };
-      if (f.said) return { key: "signed", title: "They said yes. Get it signed", button: "Follow up", plain: "Get it signed" };
+      if (f.said) return { key: "signed", title: "Get the deal signed", button: "Follow up", plain: "Get it signed" };
       // Signed by the client while the page it is signed on is "Coming soon": the line says whose turn it is, and no button leads there.
       return { key: "check", title: f.paper?.mine ? PAPER[f.paper.kind].sign : `Check in on your ${f.paper?.kind ?? "proposal"}`, button: "Follow up", plain: "Check in" };
     case "won":
@@ -322,9 +322,9 @@ export function stepCard(f: NextFacts, co: string | null, o: { own?: boolean; on
     case "answer":
       return { title: `Read what ${by} wrote${own ? "" : ` about ${name}`}.`, button: "Read the answer" };
     case "yes":
-      return { title: `${cap(by)} said yes. ${own ? "Write your first note." : `Write to ${name}.`}`, button: "Write a note" };
+      return { title: `Write ${own ? "your first note" : `to ${name}`} now that ${by} said yes.`, button: "Write a note" };
     case "reply":
-      return { title: They ? `${They} is waiting for you to write back.` : "They are waiting for you to write back.", button: "Write back" };
+      return { title: They ? `${They} is waiting for you to write back.` : "They are waiting for you to write back.", button: who && f.named ? `Reply to ${who}` : "Write back" };
     case "book":
       return { title: `${f.fresh ? writeTo(f).title : `Follow up${withWho(f)}`}${at}${on} to book a meeting.`, button: f.fresh ? "Draft a note" : "Draft follow-up" };
     case "send": {
@@ -343,7 +343,7 @@ export function stepCard(f: NextFacts, co: string | null, o: { own?: boolean; on
     case "again":
       return { title: `Set up another call with ${who ? `${who}${at}` : own ? "them" : name}${on}.`, button: "Draft a note" };
     case "signed":
-      return { title: `${They ?? "They"} said yes. Get it signed.`, button: "They signed" };
+      return { title: They ? `${They} said yes but has not signed yet.` : "They said yes but have not signed yet.", button: "They signed" };
     case "moved":
       if (doubted(f)) return { title: own || !co ? "Is this deal still real?" : `Is the ${co} deal still real?`, button: "Still real" };
       return { title: own ? `The start moved to ${f.slipped!.to}.` : `${cap(name)} moved to ${f.slipped!.to}.`, button: "They signed" };
