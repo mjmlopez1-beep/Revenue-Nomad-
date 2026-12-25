@@ -40,7 +40,7 @@ import { baseSteps, fractionalRecords, recordSteps } from "./fractionals";
 import { runSync, STEP_EVERY, type Steps } from "./stepping";
 import { handBack, runSliced } from "./radar/steps";
 import { timed } from "./slow";
-import { directoryCount } from "@/app/post/fractionalsModel";
+import { directoryCountSteps } from "@/app/post/fractionalsModel";
 import { crystalCompanyIds, warmCrystal } from "./radar";
 import { connFast } from "./mcp/fast";
 import { contactsOf, contactsSteps } from "./paths";
@@ -592,7 +592,7 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Peer
   const serve = serveScored.slice(0, SECTION_MAX).map((x) => x.r);
   yield;
   // The page's own count (Find fractionals), by the page's own function: one card a person, and the members with no seat on file.
-  const everyone = directoryCount(recs, { know: knowShown, serve, inbox, sent, teams, unlisted });
+  const everyone = yield* directoryCountSteps(recs, { know: knowShown, serve, inbox, sent, teams, unlisted });
   yield;
   return {
     fn: myFn,
