@@ -5,6 +5,7 @@
  * how many there are, then what the money can't count yet. The same cards stand over the board on a computer.
  */
 import { TODAY_SHOWS, dollars, nextUp, uncountedOf, type TodayCard } from "@/lib/pipeToday";
+import { useDay } from "../../../homeDayStore";
 import { CardBox, Taps, focusNew } from "./kit";
 import { Mark, nameOf, titleOf, useHost, whole } from "./host";
 
@@ -65,6 +66,7 @@ export function TaskList({ cards, all, onAll, grid }: { cards: readonly TodayCar
   return (
     <>
       {next && <p className="pn-line pn-none">{next}</p>}
+      {!cards.length && <NotesReady />}
       <div className={grid ? "pn-todo" : undefined} data-n={shown.length}>
         {shown.map((k) => (
           <TaskCard key={k.key} card={k} grid={grid} />
@@ -89,6 +91,19 @@ export function TaskList({ cards, all, onAll, grid }: { cards: readonly TodayCar
         </div>
       )}
     </>
+  );
+}
+
+/** Nothing due on a deal while "Your first reply" on Home has notes to send (RN_FIRST_REPLY): the way there, so Today is no dead end. */
+function NotesReady() {
+  const { c } = useHost();
+  const n = useDay(true).day?.reply?.picks.length ?? 0;
+  if (!n) return null;
+  return (
+    <section className="pn-card pn-firstcard">
+      <h2>{n === 1 ? "One note is ready to send." : `${n} notes are ready to send.`}</h2>
+      <Taps items={[{ t: n === 1 ? "See the note" : "See the notes", go: () => c.openPage("today") }]} />
+    </section>
   );
 }
 

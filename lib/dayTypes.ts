@@ -192,6 +192,8 @@ export interface DayDeal extends DayCo {
   entry: string;
   /** What the member typed it is worth a month, a Won deal's own terms, or null: not known, never guessed. */
   value: number | null;
+  /** RN_PIPE2: a project with one price, so it needs no monthly one. */
+  once?: true;
 }
 export interface DayStage {
   key: Stage;
@@ -252,7 +254,8 @@ export const inPlay = (p: DayPipeline) => openStages(p).reduce((n, s) => n + s.d
 export const worth = (xs: readonly Pick<DayDeal, "value">[]) => xs.reduce((n, x) => n + (x.value ?? 0), 0);
 export const hasPipeline = (p: DayPipeline) => p.some((s) => s.deals.length > 0);
 /** Open deals with no value typed, the furthest along first. */
-export const unvalued = (p: DayPipeline): DayDeal[] => [...openStages(p)].reverse().flatMap((s) => s.deals.filter((x) => x.value === null));
+/** `asked` (HomeDay.asked): the new Pipeline asks for a price at Proposal and not before, and so does Home. */
+export const unvalued = (p: DayPipeline, asked = false): DayDeal[] => [...openStages(p)].reverse().flatMap((s) => (asked && s.key !== "proposal" ? [] : s.deals.filter((x) => x.value === null && !x.once)));
 /** The closest deal to a win (the furthest stage, its latest deal), and the stage it lands in next. Null for one with no name to say. */
 export function landsNext(p: DayPipeline): { stage: Stage; name: string } | null {
   for (let k = p.length - 2; k >= 0; k--) {
@@ -332,14 +335,14 @@ export function pipelineHead(p: DayPipeline): string {
 /** Beside the headline: what the member's won deals still going bring in a month, from their terms. Null with none on file. */
 export const wonWords = (p: DayPipeline): string | null => ((v) => (v > 0 && inPlay(p) ? `${moneyShort(v)} a month won` : null))(worth(wonDeals(p)));
 /** Under a stage: its money, or that there is none on file. Nothing for an empty stage: a zero there would read as known. */
-export function stageMoney(s: DayStage): string | null {
+export function stageMoney(s: DayStage, asked = false): string | null {
   if (!s.deals.length) return null;
   const known = s.deals.filter((x) => x.value !== null).length;
-  if (!known) return s.key === "won" ? "No terms yet" : "No value yet";
-  const missing = s.deals.length - known;
+  if (!known) return s.key === "won" ? "No terms yet" : asked ? null : "No value yet";
+  const missing = asked && s.key !== "won" ? 0 : s.deals.length - known;
   return `${moneyShort(worth(s.deals))} a month${missing ? `, ${n0(missing)} ${s.key === "won" ? "without terms" : "without a value"}` : ""}`;
 }
-export const unvaluedLine = (n: number) => `${n0(n)} ${n === 1 ? "deal has" : "deals have"} no value yet.`;
+export const unvaluedLine = (n: number, asked = false) => (asked ? `${n0(n)} ${n === 1 ? "proposal needs" : "proposals need"} a price.` : `${n0(n)} ${n === 1 ? "deal has" : "deals have"} no value yet.`);
 export const landsWords = (name: string) => `${name} lands here next`;
 /** Crystal Ball's own list for the last 7 days: the button opens exactly that many. */
 export const signalsButton = (m: HomeDay["market"]): string | null => (!m.week ? null : m.listed < m.week ? `See your top ${n0(m.listed)}` : m.week === 1 ? "See 1 signal" : `See all ${n0(m.week)} signals`);

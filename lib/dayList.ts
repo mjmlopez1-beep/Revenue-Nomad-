@@ -462,7 +462,7 @@ function cardRow(c: TodayCard, rows: readonly DayFollow[], today: string): DayFo
 
 /* ---------- 4. the pipeline ---------- */
 
-export function stagesOf(pipe: Pick<PipelineView, "entries">, nowMs = Date.now()): DayPipeline {
+export function stagesOf(pipe: Pick<PipelineView, "entries" | "pipe2">, nowMs = Date.now()): DayPipeline {
   const at = (r: PipelineRec) => r.dates[r.stage] ?? r.updatedAt;
   return LINE.map((key: Stage) => ({
     key,
@@ -470,7 +470,7 @@ export function stagesOf(pipe: Pick<PipelineView, "entries">, nowMs = Date.now()
       .filter((r) => r.stage === key)
       .sort((a, b) => at(b).localeCompare(at(a)) || a.id.localeCompare(b.id))
       // A won deal counts its own terms and nothing else; one whose term is over brings in nothing now. Its client in Money says its own pay.
-      .map((r): DayDeal => ({ ...coOf(r), entry: r.id, value: key === "won" ? (r.pays ? r.pays.monthly : r.won ? (wonActive(r.won, nowMs) ? monthlyValue(r.won) : 0) : null) : r.value })),
+      .map((r): DayDeal => ({ ...coOf(r), entry: r.id, value: key === "won" ? (r.pays ? r.pays.monthly : r.won ? (wonActive(r.won, nowMs) ? monthlyValue(r.won) : 0) : null) : r.value, ...(pipe.pipe2 && r.once ? { once: true as const } : {}) })),
   }));
 }
 

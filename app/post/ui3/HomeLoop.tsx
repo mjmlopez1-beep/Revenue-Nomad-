@@ -845,7 +845,7 @@ function Pipeline({ day, n }: { day: HomeDay; n: number }) {
   const c = useApp();
   const p = day.pipeline;
   const next = landsNext(p);
-  const none = unvalued(p).filter((x) => !!x.name);
+  const none = unvalued(p, day.asked).filter((x) => !!x.name);
   const won = wonWords(p);
   const logos = useMedia(PHONE) ? PHONE_LOGOS : LOGOS_SHOWN;
   const [adding, setAdding] = useState(false);
@@ -859,7 +859,7 @@ function Pipeline({ day, n }: { day: HomeDay; n: number }) {
       </div>
       <ul className="dl-stages">
         {p.map((s) => {
-          const money = stageMoney(s);
+          const money = stageMoney(s, day.asked);
           return (
             <li key={s.key} data-stage={s.key} data-stage-n={s.deals.length}>
               <button type="button" className="dl-stage-t" onClick={() => c.openPage("pipeline")} aria-label={`${STAGE_WORDS[s.key]}: ${s.deals.length}. Open your pipeline`}>
@@ -887,12 +887,12 @@ function Pipeline({ day, n }: { day: HomeDay; n: number }) {
       </ul>
       {none.length ? (
         adding ? (
-          <AddValue key={none[0].entry} id={none[0].entry} name={none[0].name!} onClose={() => setAdding(false)} />
+          <AddValue key={none[0].entry} id={none[0].entry} name={none[0].name!} price={day.asked} onClose={() => setAdding(false)} />
         ) : (
           <div className="dl-value">
-            <span>{unvaluedLine(none.length)}</span>
+            <span>{unvaluedLine(none.length, day.asked)}</span>
             <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-add-value onClick={() => setAdding(true)}>
-              Add value
+              {day.asked ? "Add a price" : "Add value"}
             </button>
           </div>
         )
@@ -902,7 +902,7 @@ function Pipeline({ day, n }: { day: HomeDay; n: number }) {
 }
 
 /** What one deal is worth a month, in the member's own number. Saved, the next one without a value asks. */
-function AddValue({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {
+function AddValue({ id, name, price, onClose }: { id: string; name: string; /** The new Pipeline's own word for it. */ price?: boolean; onClose: () => void }) {
   const toast = useToast();
   const [v, setV] = useState("");
   const box = useRef<HTMLInputElement>(null);
@@ -920,13 +920,13 @@ function AddValue({ id, name, onClose }: { id: string; name: string; onClose: ()
   };
   return (
     <form className="dl-value" data-value-form onSubmit={(e) => (e.preventDefault(), void save())}>
-      <label htmlFor="dl-v">What is {name} worth a month?</label>
+      <label htmlFor="dl-v">{price ? `What would ${name} pay a month?` : `What is ${name} worth a month?`}</label>
       <span className="dl-money">
         <span aria-hidden="true">$</span>
         <input ref={box} id="dl-v" inputMode="numeric" autoComplete="off" placeholder="9,000" value={digits ? Number(digits).toLocaleString("en-US") : ""} onChange={(e) => setV(e.target.value)} />
       </span>
       <button type="submit" className="m-btn m-btn-secondary" disabled={!Number(digits)}>
-        Save value
+        {price ? "Save price" : "Save value"}
       </button>
       <button type="button" className="dl-link" onClick={onClose}>
         Not now

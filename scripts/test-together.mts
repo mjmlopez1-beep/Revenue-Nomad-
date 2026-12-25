@@ -379,6 +379,17 @@ process.env.RN_MONEY = "1";
   process.env.RN_PIPE2 = "1";
 }
 
+console.log("\n8. A deal's price on Home");
+{
+  const D = await import("../lib/dayTypes");
+  const deal = (entry: string, value: number | null, once?: true) => ({ entry, value, ...(once ? { once } : {}) });
+  const p = [["reach", [deal("a", null)]], ["sent", [deal("b", null), deal("c", 8_000)]], ["replied", []], ["meeting", []], ["proposal", [deal("d", null), deal("e", null, true)]], ["won", []]].map(([key, deals]) => ({ key, deals })) as unknown as Parameters<typeof D.unvalued>[0];
+  const of = (key: string, asked?: boolean) => D.stageMoney(p.find((s) => s.key === key)!, asked);
+  eq("Home asks for a price where Pipeline does: at Proposal, and not for a project with one price", [D.unvalued(p, true).map((x) => x.entry), D.unvaluedLine(1, true)], [["d"], "1 proposal needs a price."]);
+  eq("...and says nothing about a price nobody has asked for", [of("reach", true), of("sent", true)], [null, "$8K a month"]);
+  eq("with the new Pipeline off, as before", [D.unvalued(p).length >= 3, D.unvaluedLine(3), of("reach"), of("sent")], [true, "3 deals have no value yet.", "No value yet", "$8K a month, 1 without a value"]);
+}
+
 rmSync(dir, { recursive: true, force: true });
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
