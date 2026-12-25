@@ -27,7 +27,8 @@
  * Logs carry counts only.
  */
 import { createHash, createHmac, timingSafeEqual } from "crypto";
-import { ActionError, digestList, isAdmin, isAside, stateUnder, loadSeed, loadState, memberByToken, normName, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
+import { ActionError, digestList, isAdmin, isAside, stateUnder, loadSeed, loadState, memberByToken, normName, tableInternals as T, viewPatch, zoneOf, type Member, type Seed, type State } from "../table";
+import { localDay } from "../localDay";
 import { gateOf, mapCountsNow } from "../grow";
 import { CAP_DAYS, growOf, mapWeekWords, type CapKind } from "../growCore";
 import { homeDay } from "../dayList";
@@ -382,7 +383,7 @@ async function one(id: string, kind: SchedKind, slot: string, tz: string, base: 
 function noted(d: State, id: string, kind: SchedKind, at: string, subject: string, nowMs: number) {
   if (kind === "crystal") {
     const r = (d.radar ??= { lastRunAt: null, lastRunDay: null, members: {}, stats: { runs: 0, sent: 0, emails: 0, slack: 0, instant: 0 } });
-    (r.members[id] ??= { sent: {} }).lastMailAt = at;
+    Object.assign((r.members[id] ??= { sent: {} }), { lastMailAt: at, lastMailDay: localDay(Date.parse(at), zoneOf(d, id)) });
     r.stats.emails++;
     pushInbox(d, id, [{ id: `radar:mail:${at.slice(0, 10)}`, at, kind: "radar", line: subject, sub: "Crystal Ball", href: "/?p=radar", alert: "radar" }]);
   }

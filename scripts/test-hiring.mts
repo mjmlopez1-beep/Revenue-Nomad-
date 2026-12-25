@@ -235,7 +235,7 @@ async function main() {
   check("ways in say In your network, never LinkedIn", /In your network/.test(srv) && !/"[^"]*LinkedIn[^"]*"/.test(srv) && !/LinkedIn/.test(said));
   check("the Free upgrade card", /Free plan/.test(page) && /Company names and rates are on Pro/.test(page) && /Upgrade to Pro/.test(page));
   check("the old Hiring now is gone: no second page, no flag", !existsSync(new URL("../app/post/hiring/hiringModel.ts", import.meta.url)) && !existsSync(new URL("../app/post/hiring/RoleDrawer.tsx", import.meta.url)) && !/hiringModel|RoleDrawer/.test(read("app/post/shell/pages.tsx")));
-  check("the shell's wait for the page is its placeholders", /loading: HiringWait/.test(read("app/post/shell/pages.tsx")));
+  check("the shell's wait for the page is its placeholders", /wait: HiringWait/.test(read("app/post/shell/pages.tsx")));
 
   console.log(`\n${passes} passed, ${failures} failed`);
   process.exit(failures ? 1 : 0);

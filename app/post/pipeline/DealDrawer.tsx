@@ -14,6 +14,7 @@ import { CoLink } from "../CoLink";
 import { setCompanyIntent } from "../ui3/companyIntent";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import onDemand from "../onDemand";
 import { LINE, STAGE_WORDS, isOpen, termTotalWords, type FollowUpRec, type MoveStage, type PipelineRec, type PipelineView } from "@/lib/pipeline";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { CompanyLogo, IconX, LockedName, useToast } from "../../ui/shared";
@@ -32,9 +33,9 @@ import { openItem } from "../Activity";
 import { openContract } from "../contracts/open";
 import { proposalFor } from "../WriteProposal";
 
-const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
+const FollowUpSheet = onDemand((loading) => dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false, loading }));
 // The first note, drafted in place over the board (features audit F29): the same sheet as the company page's note to whoever decides.
-const NextStepSheet = dynamic(() => import("../ui3/NextStepSheet").then((m) => m.NextStepSheet), { ssr: false });
+const NextStepSheet = onDemand((loading) => dynamic(() => import("../ui3/NextStepSheet").then((m) => m.NextStepSheet), { ssr: false, loading }));
 
 export function DealDrawer({
   r,

@@ -19,9 +19,11 @@ import { MODEL_CHOICES, MOTION_CHOICES, toggleSells, type SellsChoice } from "@/
 import { Sheet, UiCtx } from "./ui";
 import { HideNameSwitch, PartnersSwitch, RadarSwitch } from "./PartnersSwitch";
 import dynamic from "next/dynamic";
+import onDemand from "./onDemand";
+import { Loading } from "./states";
 
 /** Your writing voice (Voice.tsx) loads with the sheet that shows it, not with the app. */
-const VoiceSection = dynamic(() => import("./Voice").then((m) => m.VoiceSection), { ssr: false });
+const VoiceSection = onDemand((loading) => dynamic(() => import("./Voice").then((m) => m.VoiceSection), { ssr: false, loading }), { wait: () => <Loading line="Loading your writing voice" shape="lines" what="Your writing voice" /> });
 import "./hunt.css";
 import { withCommas } from "@/lib/withCommas";
 
