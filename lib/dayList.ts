@@ -385,8 +385,8 @@ export function stagesOf(pipe: Pick<PipelineView, "entries">, nowMs = Date.now()
     deals: pipe.entries
       .filter((r) => r.stage === key)
       .sort((a, b) => at(b).localeCompare(at(a)) || a.id.localeCompare(b.id))
-      // A won deal counts its own terms and nothing else; one whose term is over brings in nothing now.
-      .map((r): DayDeal => ({ ...coOf(r), entry: r.id, value: key === "won" ? (r.won ? (wonActive(r.won, nowMs) ? monthlyValue(r.won) : 0) : null) : r.value })),
+      // A won deal counts its own terms and nothing else; one whose term is over brings in nothing now. Its client in Money says its own pay.
+      .map((r): DayDeal => ({ ...coOf(r), entry: r.id, value: key === "won" ? (r.pays ? r.pays.monthly : r.won ? (wonActive(r.won, nowMs) ? monthlyValue(r.won) : 0) : null) : r.value })),
   }));
 }
 

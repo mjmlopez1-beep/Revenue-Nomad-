@@ -340,6 +340,14 @@ export interface PipelineEntry {
 }
 /** The new Pipeline (RN_PIPE2=1, server-read): the app learns it from the view. Off, nothing below reads or writes its fields. */
 export const pipe2On = (): boolean => process.env.RN_PIPE2 === "1";
+/** What the client of a won deal pays, from Money: the client's id there, the words ("$4,000 a month"), what that comes to this month in dollars, the month it starts, and the day it was over. */
+export interface WonPay {
+  client: string;
+  says: string;
+  monthly: number;
+  start?: string;
+  over?: string;
+}
 /** Money, the new Pipeline's third tab (RN_MONEY=1 on top of RN_PIPE2=1). The app learns it from the view too. */
 export const moneyOn = (): boolean => pipe2On() && process.env.RN_MONEY === "1";
 /** How long "Mark as sent" can be undone. */
@@ -2583,6 +2591,8 @@ export interface PipelineRec {
   notes: PipelineNote[];
   log: PipelineNote[];
   won?: WonTerms & { monthly: number };
+  /** With Money on: what the client of a deal they won pays, as Money says it now (lib/moneyStore.ts wonPay), so one price is said everywhere. */
+  pays?: WonPay;
   /** The member's seat it became (public id). */
   seat?: string;
   /** The intro it came through: who made it, and its status. */

@@ -140,7 +140,8 @@ export const targetAge = (r: PipelineRec, x: Ctx): number => Math.max(0, daysFro
 export const OLD_TARGET_DAYS = 14;
 
 /** What a price comes to on a screen: "$9,000", "$15,000 once". Null: none yet. */
-export function priceOf(r: Pick<PipelineRec, "stage" | "value" | "once" | "won">): string | null {
+export function priceOf(r: Pick<PipelineRec, "stage" | "value" | "once" | "won" | "pays">): string | null {
+  if (r.stage === "won" && r.pays) return r.pays.says.replace(/ a month$/, "");
   if (r.stage === "won" && r.won) return dollars(r.won.monthly);
   if (r.once) return `${dollars(r.once)} once`;
   return r.value ? dollars(r.value) : null;
@@ -447,6 +448,7 @@ export function findDeals(entries: readonly PipelineRec[], q: string, x: Ctx): B
 /** Why a closed deal closed, and when Merlin asks again: "Bad timing, back Mar 24". */
 export function closedLine(r: PipelineRec, x: Ctx): string {
   const on = x.day(r.dates[r.stage] ?? r.updatedAt);
+  if (r.stage === "won" && r.pays) return r.pays.over ? `Won, ended ${shortDay(r.pays.over)}` : `Won, ${r.pays.says}`;
   if (r.stage === "won") return r.won ? `Won, ${dollars(r.won.monthly)} a month` : `Won ${shortDay(on)}`;
   if (r.stage === "quiet") return `Quiet since ${shortDay(r.lastOut ? x.day(r.lastOut) : on)}`;
   if (r.lostWhy === "cleared") return `Cleared ${shortDay(on)}`;
@@ -493,6 +495,20 @@ export function dealCard(r: PipelineRec, x: Ctx): DealCard {
   const f = facts(r, x);
   const key = dealNext(f).key;
   const on = x.day(r.dates[r.stage] ?? r.updatedAt);
+  // Their client in Money: its price and everything that changes it are there, so this page says Money's words and opens it.
+  if (r.stage === "won" && r.pays) {
+    const { says, start, over } = r.pays;
+    return {
+      label: `Won ${shortDay(on)}`,
+      tone: "due",
+      title: over ? `Ended ${shortDay(over)}.` : `${says}${start ? ` ${start > monthOf(today) ? "from" : "since"} ${monthLong(start, today)}` : ""}.`,
+      taps: [
+        { t: "See in Money", go: "win" },
+        { t: r.name === null ? "Open the company" : `Open ${r.name}`, go: "open" },
+      ],
+      did: null,
+    };
+  }
   if (r.stage === "won") {
     const say = stepCard(f, r.name, { own: true });
     return {

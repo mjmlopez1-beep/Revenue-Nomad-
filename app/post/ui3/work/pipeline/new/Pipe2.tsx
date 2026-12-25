@@ -232,7 +232,9 @@ export function Pipe2({ view }: { view: PipelineView }) {
     later(() => setOver({ k: "write", id: r.id }));
   };
   const won = (id: string) => {
-    if (money && deal(id)?.stage !== "won") return shut(), setTabKey("money"), setMoneyAt({ signed: id });
+    const r = deal(id);
+    if (money && r?.stage !== "won") return shut(), setTabKey("money"), setMoneyAt({ signed: id });
+    if (money && r?.pays) return shut(), setTabKey("money"), setMoneyAt({ client: r.pays.client });
     later(() => setOver({ k: "won", id }));
   };
   const tap: Host["tap"] = (what, r, o = {}) => {

@@ -16,6 +16,13 @@ export function planTrial(s: Pick<State, "billing" | "profiles">, memberId: stri
   return plan === "free" ? null : { from: rec.trialStartedAt, ends: rec.trialEndsAt, ...(plan === "trial" ? {} : { paid: true as const }) };
 }
 
+/** While the plan is theirs and no first note of it went out, the prizes for signing up wait (lib/keepsakes, the first-earn overlay): nothing lies over the one thing to do. */
+export const prizesWait = (s: Pick<State, "billing" | "profiles" | "pipeline">, memberId: string, nowMs: number): boolean => {
+  const plan = planTrial(s, memberId, nowMs);
+  const log = s.pipeline?.[memberId];
+  return !!plan && !log?.entries.some((e) => (e.dates.sent ?? "") >= plan.from) && !log?.intros.some((i) => i.askedAt >= plan.from);
+};
+
 /** The emails the plan opened free for them so far, ever: the ledger's own lines. */
 export const freeEmails = (lines: Iterable<{ memberId: string; reason: string; why?: string; ref: string }>, memberId: string): string[] => {
   const out: string[] = [];

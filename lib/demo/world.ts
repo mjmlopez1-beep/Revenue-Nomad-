@@ -46,10 +46,10 @@ const COMPANIES: Co[] = [
   // Hiring a sales leader now.
   ["c_dmalder", "Alderbrook Labs", "SaaS", "51–200", "$5M–$20M", "Denver, CO", "Inside sales", "Mid-market", "$15K–$50K", "30–90 days", "Alderbrook Labs makes quality checks for food makers, from intake to shelf.", ["Lena Ortiz", "CEO"]],
   ["c_dmtallowby", "Tallowby Systems", "SaaS", "51–200", "$5M–$20M", "Raleigh, NC", "Inside sales", "Mid-market", "$15K–$50K", "30–90 days", "Tallowby Systems runs billing and usage reports for telecom resellers.", ["Omar Haddad", "CEO"]],
-  ["c_dmquillmere", "Quillmere Labs", "Enterprise Software", "51–200", "$5M–$20M", "Chicago, IL", "Enterprise sales", "Mid-market", "$50K–$150K", "3–6 months", "Quillmere Labs keeps contracts, renewals and risk in one place for legal teams.", ["June Park", "CEO"]],
-  ["c_dmosterfell", "Osterfell Systems", "SaaS", "11–50", "$1M–$5M", "Nashville, TN", "Inside sales", "Mid-market", "$15K–$50K", "30–90 days", "Osterfell Systems plans shifts for hospitals and care homes.", ["Eli Novak", "CEO"]],
+  ["c_dmquillmere", "Quillmere Labs", "SaaS", "51–200", "$5M–$20M", "Chicago, IL", "Inside sales", "Mid-market", "$15K–$50K", "30–90 days", "Quillmere Labs keeps contracts, renewals and risk in one place for legal teams.", ["June Park", "CEO"]],
+  ["c_dmosterfell", "Osterfell Systems", "SaaS", "51–200", "$5M–$20M", "Nashville, TN", "Inside sales", "Mid-market", "$15K–$50K", "30–90 days", "Osterfell Systems plans shifts for hospitals and care homes.", ["Eli Novak", "CEO"]],
   ["c_dmpellwick", "Pellwick Data", "SaaS", "51–200", "$5M–$20M", "Atlanta, GA", "Inside sales", "Mid-market", "$15K–$50K", "30–90 days", "Pellwick Data matches invoices to payments for finance teams.", ["Marisol Vega", "CEO"]],
-  ["c_dmjessamere", "Jessamere Software", "SMB Software", "11–50", "$1M–$5M", "Phoenix, AZ", "Inside sales", "Mid-market", "$15K–$50K", "30–90 days", "Jessamere Software books, bills and reminds for home service companies.", ["Ira Holt", "CEO"]],
+  ["c_dmjessamere", "Jessamere Software", "SaaS", "51–200", "$5M–$20M", "Phoenix, AZ", "Inside sales", "Mid-market", "$15K–$50K", "30–90 days", "Jessamere Software books, bills and reminds for home service companies.", ["Ira Holt", "CEO"]],
   // Hiring in Marketing and Finance.
   ["c_dmhollowick", "Hollowick Pay", "Payments & Fintech Infrastructure", "51–200", "$5M–$20M", "New York, NY", "Inside sales", "Mid-market", "$15K–$50K", "30–90 days", "Hollowick Pay lets clinics and schools take payment over time.", ["Mina Cho", "CEO"]],
   ["c_dmvellmoor", "Vellmoor Foods", "Food & Beverage CPG", "51–200", "$20M–$50M", "Madison, WI", "Channel", "SMB", "Under $15K", "30–90 days", "Vellmoor Foods makes oat milk and sells it to coffee shops and grocers.", ["Rhea Stone", "CEO"]],
@@ -63,19 +63,25 @@ const COMPANIES: Co[] = [
   ["c_dmkettlewyn", "Kettlewyn Energy", "Climate / Clean Tech", "51–200", "$5M–$20M", "Tulsa, OK", "Enterprise sales", "Mid-market", "$50K–$150K", "3–6 months", "Kettlewyn Energy puts heat pumps in schools and city buildings.", ["Bo Marchetti", "CEO"]],
 ];
 const NAME = Object.fromEntries(COMPANIES.map((c) => [c[0], c[1]]));
-/** Open roles: company, title, function, type, days since it was posted. */
+/** Open roles: company, title, function, type, days since it was posted. Three or more a function, so a new member in Sales, Marketing or Finance has three first picks. */
 const HIRING: [string, string, string, string, number][] = [
-  ["c_dmalder", "VP of Sales", "Sales", "Full-time", 4],
   ["c_dmtallowby", "Fractional VP Sales", "Sales", "Fractional", 2],
-  ["c_dmquillmere", "Head of Sales", "Sales", "Full-time", 6],
   ["c_dmosterfell", "Fractional CRO", "Sales", "Fractional", 3],
+  ["c_dmalder", "Fractional VP of Sales", "Sales", "Fractional", 4],
+  ["c_dmjessamere", "Fractional Head of Sales", "Sales", "Fractional", 5],
+  ["c_dmquillmere", "Fractional Head of Sales", "Sales", "Fractional", 6],
   ["c_dmpellwick", "Director of Sales", "Sales", "Full-time", 11],
-  ["c_dmjessamere", "Fractional Head of Sales", "Sales", "Fractional", 8],
   ["c_dmhollowick", "Fractional CMO", "Marketing", "Fractional", 3],
+  ["c_dmquillmere", "Fractional CMO", "Marketing", "Fractional", 4],
   ["c_dmvellmoor", "VP of Marketing", "Marketing", "Full-time", 5],
+  ["c_dmjessamere", "Fractional VP of Marketing", "Marketing", "Fractional", 6],
   ["c_dmcindermoor", "Fractional CFO", "Finance", "Fractional", 4],
+  ["c_dmalder", "Fractional CFO", "Finance", "Fractional", 5],
+  ["c_dmtallowby", "Fractional Finance lead", "Finance", "Fractional", 6],
   ["c_dmsedgewyn", "VP of Finance", "Finance", "Full-time", 9],
 ];
+/** The role's own id: the first at a company goes by the company alone. */
+const roleId = (k: number): string => ((co) => `e_dmr${co.slice(4)}${((n) => (n ? n + 1 : ""))(HIRING.slice(0, k).filter((r) => r[0] === co).length)}`)(HIRING[k][0]);
 
 /* ---------- fellow fractionals ---------- */
 
@@ -169,7 +175,7 @@ export function demoWorld(nowMs: number, token: (who: string) => string): DemoWo
   const member = (mid: string, name: string, title: string, who = mid) => ({ id: mid, name, email: `${name.split(" ")[0].toLowerCase()}@${name.toLowerCase().replace(/[^a-z]+/g, "")}.example`, title, token: token(who) });
   const companies = COMPANIES.map(([cid, name, industry, employees, revenue, hq, motion, customerSize, dealSize, salesCycle, about]) => ({ id: cid, fields: { name, website: site(name), industry, employees, revenue, hq, businessModel: industry === "Food & Beverage CPG" ? "B2B2C" : "B2B", motion, customerSize, dealSize, salesCycle, about } }));
   const engagements = [
-    ...HIRING.map(([companyId, role, fn, type]) => ({ id: `e_dmr${companyId.slice(4)}`, companyId, verified: false, fields: { source: "Demand scan", role, function: fn, type, status: "Open role", posting: `https://jobs.${site(NAME[companyId])}/${role.toLowerCase().replace(/[^a-z]+/g, "-")}` } })),
+    ...HIRING.map(([companyId, role, fn, type], k) => ({ id: roleId(k), companyId, verified: false, fields: { source: "Demand scan", role, function: fn, type, status: "Open role", posting: `https://jobs.${site(NAME[companyId])}/${role.toLowerCase().replace(/[^a-z]+/g, "-")}` } })),
     ...SEATS.map(([companyId, operator, role, fn, type, from, to, rate, hours], k) => ({
       id: `e_dms${String(k + 1).padStart(2, "0")}`, companyId, verified: true,
       fields: { source: "Member", operator, role, function: fn, type, status: to === null ? "Active" : "Ended", start: month(-from), end: to === null ? "Ongoing" : month(-to), pricing: type === "Project" ? "Project fee" : "Monthly retainer", ...(rate ? { rate } : {}), ...(hours ? { hours: String(hours) } : {}), reason: ["Build the first sales motion", "Scale an existing team", "Move off founder-led sales", "Replace a departed leader"][k % 4] },
@@ -341,7 +347,7 @@ export function demoWorld(nowMs: number, token: (who: string) => string): DemoWo
       events: [], payments: [], ended: [],
     },
     radar: { lastRunAt: null, lastRunDay: null, members: {}, stats: { runs: 0, sent: 0, emails: 0, slack: 0, instant: 0 } },
-    scan: { lastRunAt: ago(0, 3 * 3_600_000), sources: [], roles: Object.fromEntries(HIRING.map(([companyId, , , , d]) => [`dm:${companyId}`, { engagementId: `e_dmr${companyId.slice(4)}`, companyId, firstSeen: ago(d), lastSeen: ago(0, 6 * 3_600_000), closedAt: null, url: `https://jobs.${site(NAME[companyId])}/`, source: "board", postedAt: ago(d) }])) },
+    scan: { lastRunAt: ago(0, 3 * 3_600_000), sources: [], roles: Object.fromEntries(HIRING.map(([companyId, , , , d], k) => [`dm:${roleId(k)}`, { engagementId: roleId(k), companyId, firstSeen: ago(d), lastSeen: ago(0, 6 * 3_600_000), closedAt: null, url: `https://jobs.${site(NAME[companyId])}/`, source: "board", postedAt: ago(d) }])) },
   };
 
   /* ----- a company looked at Vera's page this week ----- */

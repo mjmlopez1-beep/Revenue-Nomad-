@@ -22,6 +22,7 @@ import * as P from "./pipeline";
 import { callOf, dayNear, monthLong, moreFacts, onDay, timeWords, waitsOnMember, type NextFacts } from "./dealNext";
 import { monthOf } from "./money";
 import { dropDeal } from "./moneyWins";
+import { wonPay } from "./moneyStore";
 import { localDay } from "./localDay";
 import type { AskAnswer } from "./company/record";
 import type { Action, ActionResult } from "./tableTypes";
@@ -441,6 +442,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
   const own = ownDays(s, me, nowMs);
   if (own) view.pipe2 = true;
   if (P.moneyOn()) view.money = true;
+  const pays = P.moneyOn() && log.entries.some((e) => e.stage === "won") ? wonPay(seed, s, me, nowMs) : null;
   for (const e of log.entries) {
     if (!g.companies.has(e.companyId)) continue;
     const days = own?.days(e.companyId) ?? {};
@@ -481,6 +483,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       notes: own ? e.notes.map((n) => ({ ...n, id: P.noteKey(n) })) : e.notes,
       log: e.log.slice(-30),
       ...(e.won ? { won: { ...e.won, monthly: P.monthlyValue(e.won) } } : {}),
+      ...(e.stage === "won" && pays?.has(e.id) ? { pays: pays.get(e.id)! } : {}),
       ...(e.seatId ? { seat: T.pubId(e.seatId) } : {}),
       ...(intro ? { intro: { id: intro.id, by: introWho(intro), status: intro.status, ...(intro.introducer.memberId ? { member: true } : {}), askedAt: intro.askedAt, ...answered(intro, said), ...(P.saidYes(e, intro) ? { yes: true as const } : {}) } } : {}),
       ...(e.lead ? { lead: { id: e.lead.passId, by: T.memberNameById(seed, s, e.lead.by, me.id) } } : {}),

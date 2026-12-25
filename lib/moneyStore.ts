@@ -20,7 +20,7 @@ import { localDay } from "./localDay";
 import { monthOf, plusDays } from "./money";
 import { applyMoney, nameIn, typedText, type MoneyCtx } from "./moneyBook";
 import { freshDrafts, sweepDrafts } from "./moneyDrafts";
-import { finder, paysThen, sameName, type Named } from "./moneyLook";
+import { clientPay, finder, lookAt, paysThen, sameName, type Named } from "./moneyLook";
 import { cardsOf, moneyPage } from "./moneyPage";
 import { renewalPlan } from "./moneyPlan";
 import { moneySowOn } from "./moneySow/flag";
@@ -256,6 +256,26 @@ function hereOf(seed: Seed, s: State, me: Member, day: unknown, nowMs: number): 
   const zone = zoneOf(s, me.id);
   const sow = sowOf(s, me.id, nowMs);
   return { book: s.money?.[me.id] ?? { clients: [] }, entries: s.pipeline?.[me.id]?.entries ?? [], merlin: merlinFor(seed, s, me), zone, today: P.cleanToday(day, localDay(nowMs, zone), nowMs), nowMs, ...(sow ? { sow } : {}) };
+}
+/**
+ * What the client of each deal they won pays now, by the deal's id: the member's own Pipeline and Home say Money's number and
+ * lead to it, never a second price beside it. It goes on their own pages only: no email, no other member and no admin reads it.
+ */
+export function wonPay(seed: Seed, s: State, me: Member, nowMs: number): Map<string, P.WonPay> {
+  const h = hereOf(seed, s, me, undefined, nowMs);
+  const out = new Map<string, P.WonPay>();
+  for (const c of sourceOf(h).source.clients) {
+    const deals = [c.dealId, ...c.terms.map((t) => t.deal)].filter((id): id is string => !!id);
+    if (!deals.length) continue;
+    const l = lookAt(c, h.today);
+    const pay = clientPay(l, h.today);
+    if (!pay.pays) continue;
+    const start = l.pays[0]?.start;
+    // A project's sum comes once: it is no month's pay.
+    const monthly = l.over || !l.pays.length ? 0 : Math.round(pay.cents / 100);
+    for (const id of deals) out.set(id, { client: c.id, says: pay.pays, monthly, ...(start ? { start: monthOf(start) } : {}), ...(l.over ? { over: l.over } : {}) });
+  }
+  return out;
 }
 /** The served state, with the lists every page reads first made ready in steps, never all at once inside a request. */
 async function served(): Promise<{ seed: Seed; s: State }> {
