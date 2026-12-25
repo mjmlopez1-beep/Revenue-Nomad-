@@ -24,7 +24,7 @@ import { finder, paysThen, sameName, type Named } from "./moneyLook";
 import { cardsOf, moneyPage } from "./moneyPage";
 import { renewalPlan } from "./moneyPlan";
 import type { Agreed, BookClient, BookTerm, MoneyAnswer, MoneyBook, MoneyOp, MoneyPage, MoneySource, MoneyTap, SourceClient, SourceDeal, SowState, Suggestion, TermInput } from "./moneyTypes";
-import { booked, dealFrom, dropTakenBack, hasTakenBack, saysOf, signingOf, stampOf, wonAt, type OnFile } from "./moneyWins";
+import { booked, dealFrom, dropTakenBack, hasTakenBack, saysOf, signedAs, signingOf, stampOf, wonAt, type OnFile } from "./moneyWins";
 import { CLIENT, LOCKED, NO, SAY, START, planNote } from "./moneyWords";
 import { plainNote } from "./moveNote";
 import { parseOwn } from "./ownKeys";
@@ -172,11 +172,12 @@ function monthAt(iso: string, zone: string): string {
   const [a, b] = [-14, 14].map((h) => new Date(ms + h * 3_600_000).toISOString().slice(0, 7));
   return a === b ? a : monthOf(localDay(ms, zone));
 }
-/** A page's source, its suggestions with what they stand for, and the agreements that count nowhere since their signature was taken back. */
+/** A page's source, its suggestions with what they stand for, the agreements that count nowhere since their signature was taken back, and the ones on file for deals still on their way. */
 interface Seen {
   source: MoneySource;
   offers: Offer[];
   away: Map<string, BookTerm[]>;
+  signed: Map<string, string>;
 }
 /**
  * Everything one member's Money is worked out from, nothing internal in it but what `outside` takes off. Their won deals are
@@ -217,7 +218,9 @@ function sourceOf(h: Here): Seen {
     }
   }
 
-  const deals = entries.flatMap((e) => (e.stage === "proposal" ? (dealFrom(e, book.agreed?.[e.id], merlin.face(e.companyId), clientAt, today) ?? []) : []));
+  const pageOf = (e: P.PipelineEntry) => ((f) => (f ? clientAt(f) : undefined))(merlin.face(e.companyId));
+  const signed = clients.length ? signedAs(entries, book, pageOf, today) : new Map<string, string>();
+  const deals = entries.flatMap((e) => (e.stage === "proposal" && !signed.has(e.id) ? (dealFrom(e, book.agreed?.[e.id], merlin.face(e.companyId), clientAt, today) ?? []) : []));
   // A project that was won stays in its month until its last day is known.
   for (const { e, term } of wins) {
     const d = term.kind === "project" && Number(term.amount) > 0 && term.start ? dealFrom(e, book.agreed?.[e.id], merlin.face(e.companyId), clientAt, today) : null;
@@ -227,6 +230,7 @@ function sourceOf(h: Here): Seen {
   return {
     offers,
     away,
+    signed,
     source: {
       today,
       clients,
@@ -432,7 +436,7 @@ function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Me
   }
 
   const ctx: MoneyCtx = { id: key && !h.entries.some((e) => e.id === key) ? key : randomBytes(8).toString("hex"), at: iso };
-  const from = op.op === "wonTerms" || op.op === "dealExtra" ? withDeal(seen.source, op.deal, h) : seen.source;
+  const from = op.op === "wonTerms" || op.op === "dealExtra" ? withDeal(seen, op.deal, h) : seen.source;
   const r = applyMoney(from, op, ctx);
   if (!r.ok) return r;
 
@@ -457,12 +461,13 @@ function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Me
   save(next, r.id);
   return { ok: true, say: r.say, ...id, undo };
 }
-/** "They signed" about a deal still on its way: it is a proposal for this tap. */
-function withDeal(source: MoneySource, id: string, h: Here): MoneySource {
+/** "They signed" about a deal still on its way: it is a proposal for this tap. `own`: the agreement on file it was signed as. */
+function withDeal({ source, signed }: Seen, id: string, h: Here): MoneySource {
   const e = h.entries.find((x) => x.id === id);
   if (!e || source.deals.some((x) => x.id === id) || !(P.isOpen(e.stage) || e.stage === "quiet")) return source;
   const deal = dealFrom(e, h.book.agreed?.[id], h.merlin.face(e.companyId), finder(source.clients), h.today);
-  return deal ? { ...source, deals: [...source.deals, deal] } : source;
+  const own = signed.get(id);
+  return deal ? { ...source, deals: [...source.deals, own ? { ...deal, own } : deal] } : source;
 }
 
 /** The record after a tap. Every client it did not touch stays as it is on file, internal ids and all; a won deal nobody touched here is not in it at all. */
@@ -645,8 +650,8 @@ export async function moneyTap(token: string | null, body: unknown): Promise<Mon
     return { ok: true, say: SAY.plan, page: moneyPage(outside({ ...source, later: { ...source.later, ...later } })), id: op.client, plan: { ...r.plan, note } };
   }
   if (raw.dry) {
-    const { source } = sourceOf(h);
-    const r = op.op === "undo" ? ({ ok: false, say: NO.op } as const) : applyMoney(op.op === "wonTerms" || op.op === "dealExtra" ? withDeal(source, op.deal, h) : source, op, { id: "dry", at: new Date(nowMs).toISOString() });
+    const seen = sourceOf(h);
+    const r = op.op === "undo" ? ({ ok: false, say: NO.op } as const) : applyMoney(op.op === "wonTerms" || op.op === "dealExtra" ? withDeal(seen, op.deal, h) : seen.source, op, { id: "dry", at: new Date(nowMs).toISOString() });
     return r.ok ? { ok: true, say: r.say, page: moneyPage(outside(r.source)), dry: true, ...(r.id ? { id: r.id } : {}) } : r;
   }
 

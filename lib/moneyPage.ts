@@ -11,8 +11,8 @@
  *
  * Pure: no I/O and relative imports only.
  */
-import { clientMonths, cyclesOf, dealMonths, dealsOnTop, goalFor, growthThisYear, headOf, monthOf, monthsApart, moneyView, plusDays, plusMonths, quartersOf, replacedFrom, takesOver, type ClientMonth, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
-import { clientPay, committedDay, dealTerm, endOf, endedOf, engineClient, finder, lastDaysOf, lockOf, lookAt, monthOfPay, nextStart, optOutOf, pauseNext, pauseNow, pauseOn, paysThen, priceOn, slipOf, termPay, type Look, type OptOut } from "./moneyLook";
+import { clientMonths, cyclesOf, dealMonths, dealsOnTop, goalFor, growthThisYear, headOf, monthOf, monthsApart, moneyView, plusDays, plusMonths, quartersOf, replacedFrom, settled, takesOver, type ClientMonth, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
+import { BACK_MONTHS, clientPay, committedDay, dealTerm, endOf, endedOf, engineClient, finder, lastDaysOf, lockOf, lookAt, monthOfPay, nextStart, optOutOf, pauseNext, pauseNow, pauseOn, paysThen, priceOn, slipOf, termPay, type Look, type OptOut } from "./moneyLook";
 import type { BookTerm, ClientView, DealView, Face, GoalView, MonthView, MoneyPage, MoneySource, MoveView, RowView, SourceClient, SourceDeal, SowDraft, Suggestion, TermInput, TermView } from "./moneyTypes";
 import {
   ADD_PRICE,
@@ -223,6 +223,13 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
     }
   }
   if (!l.over) for (const x of l.projects) if (x.until) add(F.projectEnds, dayLong(x.until, today));
+  // Beside what they pay now: the agreement that "They signed" is about.
+  if (!l.unsigned)
+    for (const w of l.waits) {
+      const p = termPay(w, today);
+      const pays = p.per === everyWord(1) ? p.amount : p.pays;
+      add(F.waits, w.start && w.start > today ? CLIENT.sub.starts(pays, w.start, today) : pays);
+    }
   for (const x of l.live) if (x.share) add(FORM.share, x.share);
 
   const mine = moves.find((m) => m.client === c.id && !["still", "back", "won", "unsigned", "real"].includes(m.kind));
@@ -393,10 +400,10 @@ function clientMoves(s: Seen, asked: boolean, today: string): MoveView[] {
     return out;
   }
 
-  // Off, or off until last month: is work back on?
+  // Off with no end known, or a pause that is over: is work back on? Asked until it is answered, for three months.
   const off = pauseNow(c.pauses, now);
-  if (off && !off.back && (off.to ? off.to === plusMonths(now, -1) : off.from < now))
-    out.push(card({ id: `back:${c.id}`, kind: "back", label: MOVE.onPause(off.to ?? null, today), hot: false, title: MOVE.back(c.name, null, today), day: `${now}-01`, until: off.to ? monthEnd(now) : null, buttons: [{ label: BUTTON.backOn, act: "backOn" }, PICK_DAY] }));
+  if (off && !off.back && (off.to ? off.to < now && off.to >= plusMonths(now, -BACK_MONTHS) : off.from < now))
+    out.push(card({ id: `back:${c.id}`, kind: "back", label: MOVE.onPause(off.to ?? null, today), hot: false, title: MOVE.back(c.name, null, today), day: off.to ? `${plusMonths(off.to, 1)}-01` : `${now}-01`, until: off.to ? monthEnd(plusMonths(off.to, BACK_MONTHS)) : null, buttons: [{ label: BUTTON.backOn, act: "backOn" }, PICK_DAY] }));
 
   // Said yes, not signed. A month that passed moves it, and the second time it is out of Best case until the member answers.
   if (l.waits.length) {
@@ -686,7 +693,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
   const rows: RowView[] = [];
   for (const s of seen) {
     const c = s.l.client;
-    const cells = s.row.cells.map(({ committed, forecast, once }) => ({ committed, forecast, once }));
+    const cells = s.row.cells.map(({ committed, forecast, once, signs }) => ({ committed, forecast, once, ...(signs ? { signs } : {}) }));
     const committed = sum(cells, (x) => x.committed);
     const total = committed + sum(cells, (x) => x.forecast);
     const once = sum(cells, (x) => x.once);
@@ -723,7 +730,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
     if (!total && !once) continue;
     const v = dealView(d);
     const forecast = d.saidYes ? ROW.unsigned : d.replaces ? ROW.newTerms : ROW.proposal;
-    rows.push({ id: d.id, kind: "deal", face: v.face, cells, sum: total, committed: 0, once, lines: { committed: ROW.committed, forecast, once: d.won ? ROW.project : ROW.projectMaybe }, line: d.once ? (d.won ? ROW.sum(0, once) : ROW.oneTime) : ROW.sum(0, 0), words: v.words, marks: [] });
+    rows.push({ id: d.id, kind: "deal", face: v.face, cells, sum: total, committed: 0, once, lines: { committed: ROW.committed, forecast, once: d.won ? ROW.project : ROW.projectMaybe }, line: d.once ? (d.won ? ROW.sum(0, once) : ROW.oneTime) : ROW.sum(0, 0), words: v.words, marks: [], ...((d.client ?? d.replaces) && total ? { more: true as const } : {}) });
   }
   const group = (r: RowView) => (r.sum ? (r.kind === "client" ? 0 : 1) : r.kind === "client" ? 2 : 3);
   rows.sort((a, b) => group(a) - group(b) || b.sum - a.sum || b.once - a.once || a.face.name.localeCompare(b.face.name) || a.id.localeCompare(b.id));
@@ -764,14 +771,14 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
 
   /* The numbers on top. */
   const by = plusMonths(now, 3);
-  const byAt = 3;
-  // What each client pays in that month and could still not: what is not committed then, and what ends by its own terms before it.
+  // What each client pays in that month and could still not: a month they can still drop, and what ends by its own terms before it.
   const renew = running
     .filter((s) => !s.l.client.leaving)
     .map((s) => {
       const c = s.l.client;
-      const over = c.terms.filter((t) => t.kind !== "project" && !t.unsigned && !t.left && (endOf(t) ?? "") >= today && monthOf(endOf(t)!) < by && !((cut) => cut && cut <= by)(replacedFrom(c.terms, t)) && !pauseOn(c.pauses, by));
-      return { s, cents: paid.get(c.id)![byAt].stays + sum(over, (t) => monthOfPay(t, endOf(t)!)) };
+      const pays = pauseOn(c.pauses, by) ? [] : c.terms.filter((t) => t.kind !== "project" && !t.unsigned && !t.left && !t.off?.includes(by) && !((cut) => cut && cut <= by)(replacedFrom(c.terms, t)));
+      const over = pays.filter((t) => (endOf(t) ?? "") >= today && monthOf(endOf(t)!) < by);
+      return { s, cents: sum(pays, (t) => sum(cyclesOf(t, by, by).filter((x) => x.months.includes(by) && !settled(x, today)), (x) => x.cents)) + sum(over, (t) => monthOfPay(t, endOf(t)!)) };
     })
     .filter((r) => r.cents > 0)
     .sort((a, b) => b.cents - a.cents);

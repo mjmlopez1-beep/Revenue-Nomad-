@@ -427,6 +427,8 @@ export const CLIENT = {
     hours: "Usual hours",
     minHours: "Fewest hours",
     aMonth: (n: number): string => `${num(n)} a month`,
+    /** A new agreement beside what they pay now: "$9,350 from April 1". */
+    waits: "Not signed yet",
   },
   none: "None",
   /** Why a last day is ready to tap: they said so in time, they say so today, or it is the one on file. */

@@ -507,14 +507,15 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
     return withTerm(on, joined(on.terms.filter((x) => x.id !== n.id), n, today, extra));
   };
   /**
-   * An agreement told again from the same month with other details, or signed after it had waited for that (from the same month or
-   * at the same pay), is the one on file put right, not one more beside it. What nobody said this time stays. The agreement of
-   * another deal keeps its own place.
+   * An agreement told again from the same month with other details, signed after it had waited for that, or moved to another month
+   * at the same pay before it began, is the one on file put right, not one more beside it. What nobody said this time stays. The
+   * agreement of another deal keeps its own place.
    */
   const putRight = (c: SourceClient, t: BookTerm): BookTerm => {
     if (!isSteady(t) || !t.start || c.terms.some((x) => x.id === t.id)) return t;
     const pay = (x: BookTerm) => `${x.kind} ${x.cents} ${x.every ?? 1}`;
-    const same = (x: BookTerm) => (startMonth(x) === startMonth(t) ? x.unsigned || !t.unsigned : x.unsigned && !t.unsigned && pay(x) === pay(t));
+    const ahead = (x: BookTerm) => !!x.start && x.start > today;
+    const same = (x: BookTerm) => (x.unsigned || !t.unsigned) && (startMonth(x) === startMonth(t) || (pay(x) === pay(t) && (x.unsigned || (ahead(x) && ahead(t)))));
     const all = underneath(c.terms, t, today).filter((x) => !x.left && !(x.deal && t.deal && x.deal !== t.deal) && same(x));
     if (all.length !== 1) return t;
     const [x] = all;
@@ -894,6 +895,15 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       const won = suggested(op.deal);
       if (!deal && !won) return no(NO.deal);
       const name = deal?.name ?? won!.face.name;
+      // Its agreement is on file already, kept or typed before the deal was moved: that is what they signed.
+      const [on0, own] = deal?.own ? ((c) => [c, c?.terms.find((t) => t.id === deal.own)] as const)(source.clients.find((c) => c.terms.some((t) => t.id === deal.own))) : [undefined, undefined];
+      if (on0 && own && !op.extra) {
+        if (!op.signed) return own.unsigned ? yes(source, SAY.saidYes(on0.name), on0.id) : no(NO.signedAlready(on0.name));
+        const r = readTerm(own, { ...set, ...(typed && set.unsigned !== undefined ? { unsigned: false } : {}) }, { id: own.id, name: on0.name, today });
+        if (!r.ok) return no(r.say, r.field);
+        const t: BookTerm = { ...signedNow(typed ? joined(on0.terms.filter((x) => x.id !== own.id), r.term, today) : slipOf(own, today).term), deal: op.deal };
+        return yes(put({ ...withTerm(on0, t), dealId: on0.dealId ?? op.deal }, { ...source, deals: source.deals.filter((d) => d !== deal) }), SAY.signed(on0.name), on0.id);
+      }
       const last: TermInput = { ...(deal ? dealTerm(deal, today) : won!.term) };
       // Another way to pay picked on the form: of what was said, the month work starts still holds, and how long, but for a project.
       const long = last.months && set.kind !== "project" && last.kind !== "project" ? { months: last.months } : {};

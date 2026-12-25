@@ -410,7 +410,8 @@ export interface MoneyRow {
   id: string;
   name: string;
   kind: "client" | "deal";
-  cells: { month: string; committed: number; forecast: number; once: number }[];
+  /** `signs`: what of a client's forecast waits for their signature. */
+  cells: { month: string; committed: number; forecast: number; once: number; signs?: number }[];
 }
 export interface MoneyView {
   /** Twelve months, this one first: a deal that moves to this month is always in the picture. */
@@ -460,7 +461,7 @@ export function moneyView(input: MoneyInput, today: string, count = 12, paid?: R
 
   for (const c of input.clients) {
     const cells = byClient.get(c.id)!;
-    rows.push({ id: c.id, name: c.name, kind: "client", cells: cells.map((x) => ({ month: x.month, committed: x.committed, forecast: x.stays + x.unsigned, once: x.once })) });
+    rows.push({ id: c.id, name: c.name, kind: "client", cells: cells.map((x) => ({ month: x.month, committed: x.committed, forecast: x.stays + x.unsigned, once: x.once, ...(x.unsigned ? { signs: x.unsigned } : {}) })) });
     for (const x of cells) {
       const t = total.get(x.month)!;
       t.committed += x.committed;

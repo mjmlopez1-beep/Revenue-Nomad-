@@ -2,7 +2,9 @@
  * A member's deals, as their own Money counts them (server only: it reads the Pipeline's own record).
  *
  *   booked(...)     the clients as they count today: every won deal is one agreement with one client, however it came in
+ *   signedAs(...)   deals still on their way whose agreement is on file already
  *   dealFrom(...)   a proposal, with what was agreed about it in Money
+ *   tieDeal(...)    a won deal's own terms are about to change: what it was signed as is noted first (lib/pipelineActions.ts)
  *   dropDeal(...)   a deal taken out of the pipeline leaves nothing here (lib/pipelineActions.ts)
  *
  * The rules (owner and lead, Dec 24, 2026):
@@ -14,9 +16,9 @@
  *   Pay typed in Money stays in Money: nothing here writes a price on a deal.
  */
 import { peek } from "./cow";
-import { monthOf, monthsApart, plusDays, plusMonths } from "./money";
+import { dealMonths, monthOf, monthsApart, plusDays, plusMonths } from "./money";
 import { dealTerm, dealWith, goesOn, readTerm } from "./moneyBook";
-import { finder, joined, monthOfPay, paysThen } from "./moneyLook";
+import { asCounted, asLeft, finder, joined, monthOfPay, underneath } from "./moneyLook";
 import type { Agreed, BookTerm, MoneyBook, SourceClient, SourceDeal, Suggestion, TermInput } from "./moneyTypes";
 import { lastDayOf } from "./moneyWords";
 import { parseOwn } from "./ownKeys";
@@ -104,18 +106,59 @@ function whole(e: Entry, x: { term: TermInput; plan?: Plan }, name: string, toda
   if (start && x.plan?.steps) t.steps = x.plan.steps.map((s) => ({ from: `${plusMonths(monthOf(start), s.month - 1)}-01`, cents: Math.round(s.amount * 100) }));
   return start && x.plan?.once ? [t, { id: `${t.id}_2`, kind: "project", cents: Math.round(x.plan.once * 100), start, until: lastDayOf(start, 1), want: "nothing", deal: e.id, fresh: true }] : [t];
 }
-/** Is this agreement, typed by hand, the very work the deal was won for? The same pay from the same month for as long; with no price on the deal, one put on file since the deal was opened. */
-function sameWork(c: SourceClient, t: BookTerm, e: Entry, x: TermInput, today: string): boolean {
-  if (t.deal || t.left || (t.kind === "project") !== (x.kind === "project")) return false;
+/**
+ * Is this agreement, typed by hand or read from a SOW, the very work the deal is about? The same facts are. So is one put on file
+ * since that starts in the deal's month, or that pays its price from another one: what was agreed after the proposal is the
+ * newest, whatever else has changed. Pay of more than twice as much, or less than half, is other work. For a deal still on its
+ * way, what ran before the proposal went out is their present pay, never this. Anything else with this client is asked about.
+ */
+function sameWork(c: Pick<SourceClient, "at">, t: BookTerm, e: Entry, x: TermInput, today: string): "same" | "near" | null {
+  if (t.deal || t.left || (t.kind === "project") !== (x.kind === "project")) return null;
   const from = typeof x.start === "string" ? monthOf(x.start) : null;
-  const opened = e.createdAt.slice(0, 10);
-  if (!(Number(x.amount) > 0)) return c.at >= e.createdAt || (!!t.start && t.start >= opened);
+  const typed = c.at >= e.createdAt;
+  const out = (e.dates.proposal ?? e.createdAt).slice(0, 10);
+  const after = !!t.start && (t.start >= out || (typed && monthOf(t.start) === monthOf(out)));
+  if (e.stage !== "won" && !after) return null;
+  const since = after || typed;
+  const near = (yes: boolean) => (yes ? "near" : null);
+  const asks = Math.round(Number(x.amount) * 100);
+  if (!(asks > 0)) return near(since);
   const day = t.start && t.start > today ? t.start : today;
-  const pays = t.kind === "project" ? t.cents : t.kind === "hourly" ? t.cents : monthOfPay({ ...t, steps: undefined }, day);
-  if (t.kind === "hourly" ? x.kind !== "hourly" || Math.round(Number(x.amount) * 100) !== pays : x.kind === "hourly" || Math.round(Number(x.amount) * 100) !== pays) return false;
-  if (t.kind === "project") return !from || !t.start || (from >= monthOf(t.start) && (!t.until || from <= monthOf(t.until)));
-  if (from && (!t.start || monthOf(t.start) !== from)) return false;
-  return !x.months || (!!t.until && !!t.start && lastDayOf(t.start, Number(x.months)) === t.until);
+  const alike = (a: number, b: number) => a > 0 && b > 0 && a <= 2 * b && b <= 2 * a;
+  if (t.kind === "project") {
+    const inside = !from || !t.start || (from >= monthOf(t.start) && (!t.until || from <= monthOf(t.until)));
+    return t.cents !== asks ? near(inside && alike(t.cents, asks) && (from ? since : after)) : inside ? "same" : near(after);
+  }
+  // By the hour it is the price of an hour, and by the month what the usual hours come to.
+  const hourly = t.kind === "hourly" && x.kind === "hourly";
+  const plain = { ...t, steps: undefined };
+  const [has, wants] = hourly ? [t.cents, asks] : [monthOfPay(plain, day), x.kind === "hourly" ? asks * (Number(x.hours) || 0) : Math.round(asks / (Number(x.every) || 1))];
+  const starts = !from || (!!t.start && monthOf(t.start) === from);
+  if (has !== wants) return near(starts && alike(has, wants) && (from ? since : after));
+  // The same pay: for as long, for longer, or from a month that has moved. Work that began well before the deal's month is other work.
+  if (starts) return !x.months || (!!t.until && !!t.start && lastDayOf(t.start, Number(x.months)) === t.until) ? "same" : near(since);
+  return near(after && monthsApart(from!, monthOf(t.start!)) >= -1);
+}
+/** The agreement on file the deal was signed as: the very same facts first. */
+function ownOf(c: Pick<SourceClient, "terms" | "at"> | undefined, e: Entry, x: TermInput, today: string): BookTerm | undefined {
+  const all = c?.terms.map((t) => ({ t, how: sameWork(c, t, e, x, today) })) ?? [];
+  return (all.find((w) => w.how === "same") ?? all.find((w) => w.how))?.t;
+}
+/**
+ * Deals still on their way whose agreement is on file already: the SOW was kept, or the client typed by hand, before the deal was
+ * moved. That work is no proposal any more. By deal, the agreement's id.
+ */
+export function signedAs(entries: readonly Entry[], book: MoneyBook, clientOf: (e: Entry) => SourceClient | undefined, today: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const taken = new Set<BookTerm>();
+  const open = entries.flatMap((e) => ((c) => (e.stage === "proposal" && c?.terms.length && !book.agreed?.[e.id]?.extra ? [{ e, c, x: withAgreed(e, book.agreed?.[e.id]).term }] : []))(clientOf(e)));
+  // One agreement is one deal's: the very same facts come first.
+  for (const how of ["same", "near"] as const)
+    for (const { e, c, x } of open) {
+      const t = out.has(e.id) ? undefined : c.terms.find((y) => !taken.has(y) && sameWork(c, y, e, x, today) === how);
+      if (t) out.set(e.id, t.id), taken.add(t);
+    }
+  return out;
 }
 /** What was typed on the deal since the agreement was last touched goes onto it, part by part. */
 function follow(t: BookTerm, e: Entry, name: string, today: string): BookTerm {
@@ -233,7 +276,7 @@ export function booked(book: MoneyBook, clients: readonly SourceClient[], entrie
     const agreed = book.agreed?.[e.id];
     const x = withAgreed(e, agreed);
     const c = find(f) ?? shown[place.get(`mc_${e.id}`) ?? -1];
-    const twin = c?.terms.find((t) => sameWork(c, t, e, x.term, today));
+    const twin = agreed?.extra ? undefined : ownOf(c, e, x.term, today);
     if (c && twin) {
       // Typed by hand already: one agreement, and now it is signed.
       put({ ...c, terms: c.terms.map((t) => (t === twin ? { ...(omit(t, "unsigned", "moved", "begun") as BookTerm), deal: e.id } : t)) });
@@ -279,9 +322,11 @@ export function dealFrom(e: Entry, agreed: Agreed | undefined, face: OnFile | nu
     const r = dealWith(d, dealTerm(d, today), term, agreed.extra, face.name, today);
     if ("deal" in r) d = { ...(omit(r.deal, "saidYes") as SourceDeal), ...(e.saidYes ? { saidYes: e.saidYes } : {}) };
   }
-  // Offered to a client who pays by the month: in place of what they pay then, unless it is extra work.
-  const pays = c && !d.once && !d.extra && paysThen(c, { id: d.id, kind: "retainer", start: `${d.start}-01` }, today);
-  return { ...(omit(d, "replaces") as SourceDeal), ...(pays ? { replaces: c.id } : {}) };
+  // Offered to a client who pays by the month: in place of all they pay from then on, unless it is extra work.
+  const from = dealMonths(d, today, []).start;
+  const now = c && asLeft(asCounted(c, today));
+  const pays = now && !d.once && !d.extra && !(now.leaving && now.leaving < `${from}-01`) && underneath(now.terms, { id: d.id, kind: "retainer", cents: d.cents, start: `${from}-01`, ...(d.months ? { until: lastDayOf(`${from}-01`, d.months), then: "ends" as const } : {}) }, today).length > 0;
+  return { ...(omit(d, "replaces") as SourceDeal), ...(pays ? { replaces: now.id } : {}) };
 }
 
 /* ---------- what goes ---------- */
@@ -308,6 +353,19 @@ export function dropTakenBack(b: MoneyBook, entries: readonly Entry[], nowMs: nu
     b.agreed = Object.fromEntries(Object.entries(b.agreed).filter(([id]) => keepsAgreed(b, id, deals.get(id), nowMs)));
     if (!Object.keys(b.agreed).length) delete b.agreed;
   }
+}
+/**
+ * The terms of a won deal are about to be typed on the deal (lib/pipelineActions.ts, pipeline.won). An agreement kept or typed by
+ * hand that the deal was signed as is tied to it first, with what the deal says now: so what is typed next is known to be the newest.
+ */
+export function tieDeal(s: State, memberId: string, e: Entry, today: string): void {
+  const held = peek(s.money)?.[memberId];
+  if (!held || e.stage !== "won" || held.agreed?.[e.id]?.extra || held.clients.some((c) => c.terms.some((t) => t.deal === e.id))) return;
+  const c = held.clients.find((x) => x.companyId === e.companyId);
+  const own = ownOf(c, e, withAgreed(e, held.agreed?.[e.id]).term, today);
+  if (!c || !own) return;
+  const terms = c.terms.map((t) => (t === own ? { ...(omit(t, "unsigned", "moved", "begun") as BookTerm), deal: e.id, ...stampOf(e) } : t));
+  s.money![memberId].clients = held.clients.map((x) => (x === c ? { ...x, terms, dealId: x.dealId ?? e.id } : x));
 }
 /** The deal was taken out of the pipeline (lib/pipelineActions.ts, pipeline.remove; there is no Undo of that): what it left in Money goes with it, in the same change. With Money off too. */
 export function dropDeal(s: State, memberId: string, id: string): void {
