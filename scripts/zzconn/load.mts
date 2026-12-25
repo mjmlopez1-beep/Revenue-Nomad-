@@ -5,7 +5,7 @@
  */
 import { rmSync, statSync } from "node:fs";
 import path from "node:path";
-import { ROOT, arg, openWorld, p95, planOf, str, watch, type Hold } from "./world.mts";
+import { ROOT, arg, has, openWorld, p95, planOf, profiled, str, watch, type Hold } from "./world.mts";
 const W = await openWorld(str("--world"));
 const N = W.companies.length;
 process.once("exit", () => rmSync(W.dir, { recursive: true, force: true }));
@@ -30,6 +30,12 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let n = 0;
 const somebodySaves = () => T.tableInternals.mutate((d: any) => void (d.values[`${W.companies[(++n * 37) % N].id}.customerSize`] = { value: ["SMB", "Mid-market"][n % 2], by: W.WRITER.id, at: new Date().toISOString(), status: "live" }));
 const holdWords = (hs: Hold[]) => { const byWall = [...hs].sort((a, b) => b.ms - a.ms), byCpu = [...hs].sort((a, b) => b.cpu - a.cpu); return `longest hold ${Math.round(byWall[0]?.ms ?? 0)} ms (${Math.round(byCpu[0]?.cpu ?? 0)} of processor), ${hs.filter((h) => h.cpu >= 100).length} of 100 ms or more`; };
+/** --why: what was in the longest holds, and what the thread did over the whole run. */
+const looked = async <T,>(f: () => Promise<T>, whole = false) => {
+  if (!has("--why")) return { ...(await watch(f)), says: [] as string[] };
+  const r = await profiled(f, 3);
+  return { ...r, says: [...r.why.filter((_, i) => r.holds[i].cpu >= 80 || r.holds[i].ms >= 90), ...(whole ? [r.all] : [])] };
+};
 const A = W.ACTIVE;
 console.log(`${N} companies, state ${W.size.toFixed(1)} MB; node ${process.version}`);
 /* What everyone shares and each of the members' own lists get made first: the server has been up for a while. */
@@ -57,9 +63,9 @@ for (const how of ["after somebody saved", "again at once"]) {
   const times: number[] = [];
   for (let i = 0; i < 3; i++) {
     if (how.startsWith("after")) { await somebodySaves(); await T.saved(); await wait(80); }
-    const r = await watch(() => Promise.all(TEN.map(([k, tool, a]) => timed(() => C.call(A[k], tool, a)))));
+    const r = await looked(() => Promise.all(TEN.map(([k, tool, a]) => timed(() => C.call(A[k], tool, a)))), i === 2);
     times.push(...r.v);
-    holds.push(`${holdWords(r.holds)}; all ten in ${Math.round(r.wall)} ms, ${Math.round(r.cpu)} of processor`);
+    holds.push(`${holdWords(r.holds)}; all ten in ${Math.round(r.wall)} ms, ${Math.round(r.cpu)} of processor`, ...r.says.map((x) => `   ${x}`));
     await wait(80);
   }
   console.log(`\nten calls side by side, ${how}: an answer in ${Math.round(mid(times))} ms (middle), ${Math.round(p95(times))} (95th of 100), ${Math.round(Math.max(...times))} (slowest)`);
@@ -91,7 +97,7 @@ for (const busy of [false, true]) {
   const others = busy ? (async () => { while (!stop) { await somebodySaves(); await wait(4000); } })() : null;
   const times: number[] = [];
   const over = arg("--over", 50) * 1000;
-  const r = await watch(async () => {
+  const r = await looked(async () => {
     const t0 = performance.now();
     let asked = 0;
     while (asked < 45) {
@@ -101,12 +107,13 @@ for (const busy of [false, true]) {
       const due = (asked / 45) * over - (performance.now() - t0);
       if (due > 0) await wait(due);
     }
-  });
+  }, true);
   stop = true;
   await others;
   await wait(200);
   clearInterval(look);
   console.log(`\nan assistant pages through the list, 45 calls in ${Math.round(r.wall / 1000)} s, ${busy ? "somebody saving every 4 s" : "nobody else saving"}: an answer in ${Math.round(mid(times))} ms (middle), ${Math.round(p95(times))} (95th of 100), ${Math.round(Math.max(...times))} (slowest); ${holdWords(r.holds)}; the state saved whole ${saves} times; ${Math.round(r.cpu)} ms of processor`);
+  for (const x of r.says) console.log(`      ${x}`);
 }
 void planOf;
 process.exit(0);

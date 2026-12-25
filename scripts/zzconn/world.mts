@@ -119,33 +119,67 @@ let statOk = true;
 try { statOk = Number(readFileSync(STAT, "utf8").split(" ")[0]) > 0; } catch { statOk = false; }
 if (!statOk) console.log("NOTE: no schedstat here, so processor time is the clock's");
 const cpuMs = () => (statOk ? Number(readFileSync(STAT, "utf8").split(" ")[0]) / 1e6 : performance.now());
+/** The thread's own processor time, cheap enough to read at every turn of the loop. */
+const turnCpu = () => {
+  const f = (process as unknown as { threadCpuUsage?: () => { user: number; system: number } }).threadCpuUsage;
+  if (!f) return cpuMs();
+  const c = f.call(process);
+  return (c.user + c.system) / 1000;
+};
 export type Hold = { from: number; ms: number; cpu: number };
-/** The longest turns of the loop while `f` runs (a 10 ms timer): wall, and the thread's own CPU (the fair one on a shared machine). */
+/** How often the loop went round so far. */
+const rounds = () => (performance.nodeTiming as unknown as { uvMetricsInfo?: { loopCount: number } }).uvMetricsInfo?.loopCount ?? 0;
+/**
+ * The longest turns of the loop while `f` runs: wall, and the thread's own CPU (the fair one on a shared machine). Read at
+ * every turn, not by a timer: on a virtual machine a timer's own (coarse) clock can stand still for 100 ms while the loop
+ * goes round, and the turns in between read as one hold. With nothing to do it looks every 5 ms.
+ */
 export async function watch<T>(f: () => Promise<T>): Promise<{ v: T; wall: number; cpu: number; holds: Hold[] }> {
-  const EVERY = 10;
   let last = performance.now();
-  let lastCpu = cpuMs();
+  let lastCpu = turnCpu();
+  let lastRound = rounds();
+  let on = true;
+  let quiet = 0;
+  let asleep = false;
+  let missed = 0;
   const holds: Hold[] = [];
   const see = () => {
     const n = performance.now();
-    const c = cpuMs();
-    if (n - last - EVERY > 5) holds.push({ from: last, ms: Math.max(0, n - last - EVERY), cpu: c - lastCpu });
+    const c = turnCpu();
+    const l = rounds();
+    if (n - last > 15) {
+      if (!asleep || l - lastRound <= 2) holds.push({ from: last, ms: n - last, cpu: c - lastCpu });
+      else missed++;
+    }
+    quiet = n - last < 0.3 ? quiet + 1 : asleep && n - last < 7 ? quiet : 0;
     last = n;
     lastCpu = c;
+    lastRound = l;
   };
-  const tick = setInterval(see, EVERY);
+  const turn = () => {
+    if (!on) return;
+    see();
+    asleep = quiet > 5;
+    if (asleep) setTimeout(turn, 5);
+    else setImmediate(turn);
+  };
+  setImmediate(turn);
   const t0 = performance.now();
-  const c0 = cpuMs();
-  const v = await f();
-  const wall = performance.now() - t0;
-  see();
-  clearInterval(tick);
-  holds.sort((a, b) => b.cpu - a.cpu);
-  return { v, wall, cpu: cpuMs() - c0, holds };
+  const c0 = turnCpu();
+  try {
+    const v = await f();
+    const wall = performance.now() - t0;
+    see();
+    holds.sort((a, b) => b.cpu - a.cpu);
+    if (missed) console.log(`   (${missed} times the timer that wakes the measuring was late while the loop went round)`);
+    return { v, wall, cpu: turnCpu() - c0, holds };
+  } finally {
+    on = false;
+  }
 }
 
 /** The CPU profile of `f`, and what ran inside its longest turns (by the app's own function names). */
-export async function profiled<T>(f: () => Promise<T>, tops = 2): Promise<{ v: T; wall: number; cpu: number; holds: Hold[]; why: string[] }> {
+export async function profiled<T>(f: () => Promise<T>, tops = 2): Promise<{ v: T; wall: number; cpu: number; holds: Hold[]; why: string[]; all: string }> {
   const { Session } = await import("node:inspector/promises");
   const ses = new Session();
   ses.connect();
@@ -165,12 +199,16 @@ export async function profiled<T>(f: () => Promise<T>, tops = 2): Promise<{ v: T
     const self = new Map<string, number>();
     let t = profile.startTime;
     const from = hr0 + h.from * 1000;
-    const to = from + (h.ms + 10) * 1000;
+    const to = from + h.ms * 1000;
     let all = 0;
+    let n0 = 0;
+    let gap = 0;
     for (let i = 0; i < profile.samples.length; i++) {
       t += profile.timeDeltas[i];
       if (t < from || t > to) continue;
       const d = profile.timeDeltas[i] / 1000;
+      n0++;
+      gap = Math.max(gap, d);
       const seen = new Set<string>();
       const leaf = node.get(profile.samples[i])!;
       if (leaf.callFrame.functionName === "(idle)") continue;
@@ -186,9 +224,27 @@ export async function profiled<T>(f: () => Promise<T>, tops = 2): Promise<{ v: T
     }
     const top = [...by].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${k} ${Math.round(v)}`).join(", ");
     const leafs = [...self].sort((a, b) => b[1] - a[1]).slice(0, 7).map(([k, v]) => `${k} ${Math.round(v)}`).join(", ");
-    return `${Math.round(h.ms)} ms (${Math.round(h.cpu)} cpu, ${Math.round(all)} sampled): ${top} | self: ${leafs}`;
+    return `${Math.round(h.ms)} ms (${Math.round(h.cpu)} cpu, ${Math.round(all)} sampled in ${n0}, longest gap ${Math.round(gap)}): ${top} | self: ${leafs}`;
   });
-  return { ...r, why };
+  // The whole run: what the thread did, by the app's own function names (a name counts all it calls).
+  const by = new Map<string, number>();
+  let busy = 0;
+  for (let i = 0; i < profile.samples.length; i++) {
+    const leaf = node.get(profile.samples[i])!;
+    if (leaf.callFrame.functionName === "(idle)") continue;
+    const d = profile.timeDeltas[i] / 1000;
+    busy += d;
+    const seen = new Set<string>();
+    if (leaf.callFrame.functionName === "(garbage collector)") by.set("(garbage collector)", (by.get("(garbage collector)") ?? 0) + d);
+    for (let n: number | undefined = leaf.id; n !== undefined; n = up.get(n)) {
+      const fr = node.get(n)!.callFrame;
+      if (!fr.url.includes("/lib/") && !fr.url.includes("/app/")) continue;
+      const k = `${fr.functionName || "(anonymous)"}@${fr.url.split("/").slice(-2).join("/").replace(/\?.*$/, "")}`;
+      if (!seen.has(k)) seen.add(k), by.set(k, (by.get(k) ?? 0) + d);
+    }
+  }
+  const all = `${Math.round(busy)} ms in all: ${[...by].sort((a, b) => b[1] - a[1]).slice(0, 45).map(([k, v]) => `${k} ${Math.round(v)}`).join(", ")}`;
+  return { ...r, why, all };
 }
 export const p95 = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.ceil(xs.length * 0.95) - 1)] ?? 0;
 

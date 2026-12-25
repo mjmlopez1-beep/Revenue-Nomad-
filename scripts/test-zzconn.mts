@@ -1,6 +1,6 @@
 /**
  * Benches of the connector on GitHub's quiet machines (made-up world only). They always end as failed, so that their whole log
- * is shown. npx tsx scripts/test-zzconn.mts pro | heavy | trial | load | cmp
+ * is shown. npx tsx scripts/test-zzconn.mts pro | heavy | trial | load | first | cmp
  */
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, symlinkSync } from "node:fs";
@@ -41,7 +41,8 @@ const both = async (args: (w: string) => string[]) => {
   if (process.env.ZZ_ONLY !== "old") console.log("\n===== NEW CODE"), await node(here, args(w));
 };
 if (what === "pro" || what === "heavy" || what === "trial") await both((w) => [z("tools.mts"), "--world", w, "--who", what === "pro" ? "2" : what === "heavy" ? "5" : "1", "--why"]);
-else if (what === "load") await both((w) => [z("load.mts"), "--world", w, ...(small ? ["--over", "4"] : [])]);
+else if (what === "load") await both((w) => [z("load.mts"), "--world", w, "--why", ...(small ? ["--over", "4"] : [])]);
+else if (what === "first") await both((w) => [z("first.mts"), "--world", w]);
 else if (what === "cmp") {
   const old = oldCopy();
   const runs: [number, number, number, Record<string, string>][] = [
