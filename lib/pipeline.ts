@@ -333,7 +333,7 @@ export interface PipelineEntry {
   meet?: DealMeet;
   people?: DealPerson[];
   calls?: DealCall[];
-  /** "Already did it" on a step Merlin reads from somewhere else (a contract to sign): the event it was said about. */
+  /** "Already did it" on an introducer's answer: the answer it was said about (IntroRec.repliedAt). A newer one is news again. */
   did?: string;
   createdAt: string;
   updatedAt: string;
@@ -1556,13 +1556,13 @@ export function keepReal(e: PipelineEntry, today: string, nowMs: number): boolea
 
 /** What "Already did it" was tapped on: the deal's stage, its day and when the member last wrote. The same tap twice, or from a tab that is behind, changes nothing more. */
 export const didSig = (e: Pick<PipelineEntry, "stage" | "due" | "lastOut" | "remind" | "did">): string => [e.stage, e.due ?? "", e.lastOut, e.remind?.at ?? "", e.did ?? ""].join("|");
-export type DidWhat = "remind" | "back" | "log" | "sign" | "track" | "step";
+export type DidWhat = "remind" | "back" | "log" | "track" | "step";
 /**
  * "Already did it" on a card of Today: the reminder is done, the member checked back (the deal is at Sent again), the call was
- * had, the month is still right, a contract is signed elsewhere, or the step itself went out (a follow-up like any other).
+ * had, the month is still right, or the step itself went out (a follow-up like any other).
  * Null: that card is not this deal's anymore.
  */
-export function didIt(e: PipelineEntry, what: DidWhat, o: { id: string; today: string; /** sign: the event it answers. */ event?: string | null }, nowMs: number): string | null {
+export function didIt(e: PipelineEntry, what: DidWhat, o: { id: string; today: string; /** step: the introducer's answer it was tapped on. */ event?: string | null }, nowMs: number): string | null {
   const next = () => (e.due && isOpen(e.stage) ? ` Merlin reminds you ${onDay(e.due, o.today)}.` : "");
   if (what === "remind") {
     if (!e.remind) return null;
@@ -1590,12 +1590,7 @@ export function didIt(e: PipelineEntry, what: DidWhat, o: { id: string; today: s
     e.updatedAt = iso(nowMs);
     return "Done.";
   }
-  if (what === "sign") {
-    if (!o.event) return null;
-    e.did = o.event;
-    e.updatedAt = iso(nowMs);
-    return "Done.";
-  }
+  if (o.event) e.did = o.event;
   if (e.stage === "reach" && !e.introId) return wroteTo(e, nowMs) ? `Moved to Sent.${next()}` : null;
   sawSlip(e, o.today);
   followedUp(e, "note", nowMs, nowMs);

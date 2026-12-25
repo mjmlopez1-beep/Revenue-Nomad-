@@ -68,6 +68,8 @@ export interface AskAnswer {
   at: string;
   conversation: string;
   waiting: boolean;
+  /** RN_PIPE2: the member opened the conversation since. */
+  read?: true;
 }
 /** The ask on a company: the latest one the member made there that was not declined. `answers`: intro id -> when they last wrote back since. */
 export function askOf(intros: readonly IntroRec[], companyId: string, entry: string | null, answers: ReadonlyMap<string, AskAnswer> = new Map()): AskState | null {

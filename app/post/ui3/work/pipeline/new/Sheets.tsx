@@ -7,7 +7,7 @@
  */
 import { useState, type ReactNode } from "react";
 import { addsToBest, boardLine, dollars, oldTargets, proposalTotal, startMonths, toStart, uncountedOf, dealCard } from "@/lib/pipeToday";
-import { monthLong } from "@/lib/dealNext";
+import { monthLong, paperOpens } from "@/lib/dealNext";
 import { OPEN_STAGES, PIPELINE_LIMITS, STAGE_WORDS, cleanValue, isOpen, noteKey, pitchesFor, startNow, typedPrice, type PipelineRec, type Stage } from "@/lib/pipeline";
 import { useToast } from "../../../../../ui/shared";
 import { benchHint } from "../../../../pipeline/AddDeal";
@@ -16,7 +16,6 @@ import { openWay } from "../../../../network/useWays";
 import { openContract } from "../../../../contracts/open";
 import { SharePodButton } from "../../../../pods/SharePod";
 import { proposalFor } from "../../../../WriteProposal";
-import { openDealPaper } from "../../../dealPaper";
 import { Big, Bottom, Choices, DollarsIn, Say, Seg, TickRow, useMore } from "./kit";
 import { Mark, nameOf, titleOf, useHost, type Host, type Sh } from "./host";
 import { useForm } from "./Ask";
@@ -465,7 +464,7 @@ function MoreBody({ r }: { r: PipelineRec }) {
     r.stage !== "won" && r.stage !== "lost" ? ["Deal is lost", go(() => h.go({ k: "lose", id: r.id }))] : null,
     !open && r.stage !== "won" ? ["Reopen the deal", go(() => h.tap("reopen", r))] : null,
     r.name ? ["See who can introduce you", go(() => openWay(r.company))] : null,
-    r.paper ? [r.paper.kind === "contract" ? "Open the contract" : "Open the proposal", go(() => openDealPaper(c, r.paper!))] : live && !proposalsSoon() ? ["Write a proposal", go(() => proposalFor(c, r.company))] : live && !paperSoon() ? ["Send your contract", go(() => openContract(c))] : null,
+    r.paper ? (paperOpens(r.paper) ? [r.paper.kind === "contract" ? "Open the contract" : "Open the proposal", go(() => h.tap("paper", r))] : null) : live && !proposalsSoon() ? ["Write a proposal", go(() => proposalFor(c, r.company))] : live && !paperSoon() ? ["Send your contract", go(() => openContract(c))] : null,
     r.name && r.stage !== "won" ? ["Refer to a fractional", go(() => h.pass(r.company))] : null,
     ...r.fix.filter((f): f is keyof typeof FIXES => f in FIXES).map((f): [string, () => void] => [FIXES[f], go(() => void h.act({ type: "pipeline.correct", id: r.id }))]),
     [r.name ? `Open ${r.name}` : "Open the company", go(() => h.tap("open", r))],
