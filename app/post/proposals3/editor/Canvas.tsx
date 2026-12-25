@@ -305,7 +305,7 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
     const author = v.preview.author;
     return (
       <div className={`pe-in pe-l-${layout}`}>
-        {layout === "title" ? null : <p className="pe-label">{b.title}</p>}
+        {layout === "title" || b.bare ? null : <p className="pe-label">{b.title}</p>}
         {heading("h2")}
         {layout === "timeline" ? (
           <Timeline b={b} edit={edit} save={save} />

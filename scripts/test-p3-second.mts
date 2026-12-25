@@ -160,7 +160,7 @@ const WON = [
   "",
   "# The first 90 days, before the sale",
   "- Sit with each team for a morning before I change anything",
-  "- Read the last ten invoices that went wrong and find the first cause",
+  "- Put the ten loudest complaints in order and find the first cause",
   "- The night crew eats at the depot, so nobody plans a call before nine",
   "- Move the job list out of Quillbase and onto one shared page",
   "- I keep the list of open risks in Stackwell, your order system",
@@ -240,8 +240,8 @@ async function main() {
   console.log("\n1. The lines");
   {
     eq("each has the next number", lines.map((l) => l.n), lines.map((_, i) => i + 1));
-    check("the sample has what the rest of this needs", ["The first 90 days", "Read the last ten", "The night crew", "I keep the list", "Teach [client contact]", "Ask [name]", "Invoices are due", "Notices go"].every((x) => lines.some((l) => l.text.startsWith(x))), lines.map((l) => l.text));
-    check("a line the rules took out is asked about too, and says so", !lines.find((l) => l.text.startsWith("Read the last ten"))!.kept && !lines.find((l) => l.text.startsWith("A plan for the two"))!.kept && lines.find((l) => l.text.startsWith("The night crew"))!.kept);
+    check("the sample has what the rest of this needs", ["The first 90 days", "Put the ten", "The night crew", "I keep the list", "Teach [client contact]", "Ask [name]", "Invoices are due", "Notices go"].every((x) => lines.some((l) => l.text.startsWith(x))), lines.map((l) => l.text));
+    check("a line the rules took out is asked about too, and says so", !lines.find((l) => l.text.startsWith("Put the ten"))!.kept && !lines.find((l) => l.text.startsWith("A plan for the two"))!.kept && lines.find((l) => l.text.startsWith("The night crew"))!.kept);
     const said = lines.map((l) => l.text).join("\n");
     check("no name of the old client, no address, no phone, no price and no file name", !OLD.test(said) && !/@|555|9,000|\.md/.test(said), said);
     check("a clause is one in the terms, in the agreement and in the rules on paying", lines.filter((l) => l.contract).length === 5 && lines.filter((l) => l.contract).every((l) => l.of === "terms" || l.of === "price"), lines.filter((l) => l.contract));
@@ -261,7 +261,7 @@ async function main() {
   {
     const words = all(good);
     check("the private lines are out", !/night crew|worth before|dispatchers|depot|sale\b|Quarry/.test(words), words);
-    check("a line of the member's own that the rules took out is back, in its place", body(good, CALLED.plan).split("\n")[1] === "- Read the last ten invoices that went wrong and find the first cause", body(good, CALLED.plan));
+    check("a line of the member's own that the rules took out is back, in its place", body(good, CALLED.plan).split("\n")[1] === "- Put the ten loudest complaints in order and find the first cause", body(good, CALLED.plan));
     check("a title with something of theirs in it is Merlin's own word", !!good.parts.find((p) => p.title === CALLED.plan) && !good.parts.some((p) => /sale/.test(p.title)), good.parts.map((p) => p.title));
     eq("the terms keep every clause, with words blanked", body(good, "Terms").split("\n"), ["- Either side can stop with 30 days of notice", "- What I make for you is yours once it is paid for", "- What you tell me stays private, [detail] included", "- Notices go by mail to the office on [place]"]);
     eq("so do the rules on paying", body(good, "Fees"), "Invoices are due within 15 days, or [detail].");
@@ -287,8 +287,8 @@ async function main() {
       check(`${name}: that line stays as the rules had it`, body(apply(but("Move the job list", m)), CALLED.plan).includes("Move the job list out of [your tool] and onto one shared page"));
     const kept = apply(but("Move the job list", blank(["the old ledger", "product"])));
     check("words that don't stand in the line change nothing", same(kept, good) && !all(kept).includes("ledger"));
-    check("nor when the line was out: it stays out", !all(apply(but("Read the last ten", blank(["the first reason", "fact"])))).includes("Read the last ten"));
-    check("one word right and one that isn't there: a line that was out stays out", !all(apply(but("Read the last ten", blank(["invoices", "fact"], ["the first reason", "fact"])))).includes("Read the last ten"));
+    check("nor when the line was out: it stays out", !all(apply(but("Put the ten", blank(["the first reason", "fact"])))).includes("Put the ten"));
+    check("one word right and one that isn't there: a line that was out stays out", !all(apply(but("Put the ten", blank(["complaints", "fact"], ["the first reason", "fact"])))).includes("Put the ten"));
     check("letter for letter: other capitals are other words", body(apply(but("Move the job list", blank(["Shared Page", "fact"]))), CALLED.plan).includes("one shared page"));
     check("half a word is no word", body(apply(but("Sit with each", blank(["morn", "fact"]))), CALLED.plan).includes("for a morning before"));
     const odd = apply({ lines: rightFor(lines).lines.map((x) => ({ ...x, text: "Merlin made this sentence up.", line: "And this one.", say: ["And this."] })) });
@@ -421,7 +421,7 @@ async function main() {
     const was = sent.length;
     const part = await L.secondLook(VERA, long, longRules, undefined, NOW);
     mode = MARK_ALL;
-    check("one piece of two came: its marks count, the other's lines stay", nth === 1 && sent.length - was === 3 && !all(part.template).includes("The night crew") !== all(part.template).includes("A plan for the two") && part.template !== longRules, [sent.length - was, S.linesFor(long).length]);
+    check("one piece of two came: its marks count, the other's lines stay", nth === 1 && sent.length - was === 3 && all(longRules).includes("before the sale") && !all(part.template).includes("before the sale") && all(part.template).includes("The night crew"), [nth, sent.length - was, S.linesFor(long).length]);
 
     await T.mutate((s) => void ((s.aiUsage ??= {}).mem_dana = { month: iso(NOW).slice(0, 7), usedMicros: 0, packMicros: 0, log: [], reads: { agreedAt: iso(NOW - DAY) } }));
     during = async () => {
