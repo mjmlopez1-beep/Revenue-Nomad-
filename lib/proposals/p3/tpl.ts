@@ -10,7 +10,8 @@
 import { CALLED, PART_MOST, sentences, type TemplateRead } from "../reader/template";
 import { escName } from "../reader/names";
 import type { Part } from "../reader/kinds";
-import type { PriceRead } from "../reader/price";
+import { cents } from "../reader/facts";
+import { amountIn, inSteps, type OwnAmount, type PriceRead } from "../reader/price";
 import { SHARE_OF, billedBy, choiceWords, months, priceWords } from "./priceSay";
 import { SELLS_NAME, type BlockKind, type BlockLayout, type P3Library, type PendingPart, type SavedTemplate, type TplFrom, type TplPack, type TplSells } from "./types";
 
@@ -34,11 +35,18 @@ export const labelFor = (part: Part, title: string): string => {
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 export const same = (a: string, b: string) => plain(a) === plain(b);
 
+/** All the lines that can go back, together. Far more than a proposal has. */
+const BACK_CHARS = 60_000;
 /** What the reader found, as parts that wait for "Looks right": scrubbed words, and the lines one tap can put back. */
-export function pendingParts(t: Pick<TemplateRead, "parts">): (PendingPart & { long?: true })[] {
+export function pendingParts(t: Pick<TemplateRead, "parts" | "priceAt">): (PendingPart & { long?: true })[] {
+  let room = BACK_CHARS;
   const out = t.parts.map((p, i): PendingPart & { long?: true } => {
     const kind = p.part === "cover" && i > 0 ? "summary" : KIND[p.part];
-    const lines = p.gone.filter((g) => g.why === "name" && !g.theirs && g.names.length > 0 && g.names.length === (g.text.match(/\[name\]/g) ?? []).length);
+    const lines = p.long || kind === "cover" || kind === "proof" || kind === "accept" ? [] : p.gone.flatMap((g) => {
+      const n = namesOpen(g);
+      if (!/\p{L}{2}/u.test(g.text.replace(/\[[^\]]*\]/g, "")) || (room -= g.text.length) < 0) return [];
+      return [{ text: g.text, at: g.at, ...(g.s !== undefined ? { s: g.s } : {}), ...(g.mark ? { mark: g.mark } : {}), n }];
+    });
     return {
       title: p.title.replace(/\s+/g, " ").trim().slice(0, 120) || CALLED[p.part],
       called: CALLED[p.part],
@@ -48,8 +56,9 @@ export function pendingParts(t: Pick<TemplateRead, "parts">): (PendingPart & { l
       body: p.body,
       ...(p.spare ? { spare: p.spare } : {}),
       ...(p.rates?.length ? { rates: p.rates } : {}),
-      ...(lines.length ? { lines: lines.map((g) => ({ text: g.text, at: g.at, ...(g.s !== undefined ? { s: g.s } : {}), ...(g.mark ? { mark: g.mark } : {}), n: g.names.length })) } : {}),
+      ...(lines.length ? { lines } : {}),
       ...(p.long ? { long: true as const } : {}),
+      ...(t.priceAt === i ? { priced: true as const } : {}),
     };
   });
   // Too much for one template: the longest part goes first, and the member is told.
@@ -69,10 +78,22 @@ export function pendingParts(t: Pick<TemplateRead, "parts">): (PendingPart & { l
   return out;
 }
 
-/** Their rules on paying with their own amounts in them: "Extra days are [amount]" is "Extra days are $640". */
-export function withRates(body: string, rates: string[] | undefined): string {
+/** The names of a line that came out which may be the member's own: each has its blank in the words. None when they are the old client's. */
+export const namesOpen = (g: { text: string; names: string[]; why: string; theirs?: boolean }): number => (g.why === "name" && !g.theirs && g.names.length === (g.text.match(/\[name\]/g) ?? []).length ? g.names.length : 0);
+
+/**
+ * Their words with their own amounts in them: "Extra days are [amount]" is "Extra days are $640". An amount that is the
+ * price itself follows the price they confirmed (`now`), and is a blank when that price has no such part.
+ */
+export function withRates(body: string, rates: OwnAmount[] | undefined, now?: PriceRead | null): string {
   let n = 0;
-  return rates?.length ? body.replace(/\[amount\]/g, () => rates[n++] ?? "[amount]") : body;
+  return rates?.length ? body.replace(/\[amount\]/g, () => rateSaid(rates[n++], now)) : body;
+}
+function rateSaid(r: OwnAmount | undefined, now?: PriceRead | null): string {
+  if (!r) return "[amount]";
+  if (!r.is || now === undefined) return r.say;
+  const v = amountIn(now, r.is);
+  return v === null ? "[amount]" : v === cents(r.say) ? r.say : `${now?.sign ?? "$"}${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 }
 
 /** A name's place in someone's words, whatever case it is written in. */
@@ -91,19 +112,52 @@ export function without(body: string, name: string): string {
     })
     .join("\n");
 }
-/** A line that came out goes back where it stood, with its names in place of the blanks. */
-function put(body: string, g: { text: string; at: number; s?: number; mark?: string }, names: string[]): string {
-  const lines = body ? body.split("\n") : [];
+/**
+ * A part as the member left it: their own amounts in it, the lines they took out gone, and the lines they put back where they stood,
+ * with their names in place of the blanks. Lines and sentences are counted as they were shown.
+ */
+function edited(p: Pick<PendingPart, "body" | "rates" | "lines">, price: PriceRead | null | undefined, cuts: { at: number; s?: number }[], backs: { l: number; names: string[] }[]): string {
   let n = 0;
-  const text = g.text.replace(/\[name\]/g, () => names[n++] ?? "[name]");
-  const at = Math.min(g.at, lines.length);
-  if (g.s !== undefined && lines[at] !== undefined && !lines[at].includes(" | ") && markOf(lines[at]) !== "## ") {
-    const mark = markOf(lines[at]);
-    const said = sentences(lines[at].slice(mark.length));
-    said.splice(Math.min(g.s, said.length), 0, text);
-    lines[at] = mark + said.join(" ");
-  } else lines.splice(at, 0, `${g.mark ?? ""}${text}`);
-  return lines.join("\n");
+  const rows = (p.body ? p.body.split("\n") : []).map((raw) => {
+    const mark = markOf(raw);
+    const whole = raw.includes(" | ") || mark === "## ";
+    const from = n;
+    const text = p.rates?.length ? raw.replace(/\[amount\]/g, () => rateSaid(p.rates![n++], price)) : raw;
+    let k = from;
+    const says = (whole ? [raw.slice(mark.length)] : sentences(raw.slice(mark.length))).map((s) => (p.rates?.length ? s.replace(/\[amount\]/g, () => rateSaid(p.rates![k++], price)) : s));
+    return { mark, whole, says: says as (string | null)[], text, changed: false };
+  });
+  for (const c of cuts) {
+    const r = rows[c.at];
+    if (!r) continue;
+    r.changed = true;
+    if (c.s === undefined || r.whole) r.says = r.says.map(() => null);
+    else if (c.s < r.says.length) r.says[c.s] = null;
+  }
+  /** A small heading whose every line came out says nothing on its own. */
+  rows.forEach((r, i) => {
+    if (r.mark !== "## ") return;
+    const under: typeof rows = [];
+    for (let k = i + 1; k < rows.length && rows[k].mark !== "## "; k++) under.push(rows[k]);
+    if (under.length && under.every((x) => x.changed && x.says.every((s) => s === null))) (r.changed = true), (r.says = [null]);
+  });
+  // From the last line up, so an earlier one still stands where it did.
+  for (const b of [...backs].sort((x, y) => p.lines![y.l].at - p.lines![x.l].at || y.l - x.l)) {
+    const g = p.lines![b.l];
+    let k = 0;
+    const text = b.names.length ? g.text.replace(/\[name\]/g, () => b.names[k++] ?? "[name]") : g.text;
+    const at = Math.min(g.at, rows.length);
+    const r = rows[at];
+    if (g.s !== undefined && r && !r.whole) (r.changed = true), r.says.splice(Math.min(g.s, r.says.length), 0, text);
+    else rows.splice(at, 0, { mark: g.mark ?? "", whole: true, says: [text], text, changed: true });
+  }
+  return rows
+    .flatMap((r) => {
+      if (!r.changed) return [r.text];
+      const left = r.says.filter((s): s is string => !!s).join(" ").trim();
+      return left ? [r.mark + left] : [];
+    })
+    .join("\n");
 }
 
 /** What the member tapped on the check screen. Rows by their number, never by their words. */
@@ -114,29 +168,30 @@ export interface TplChanges {
   from?: Record<number, "yours" | "new">;
   /** Parts left out of the template. */
   off?: number[];
-  /** Lines put back: the part, the line, and the names for its blanks. */
+  /** Lines put back: the part, the line, and the names for its blanks. No names: it goes back with its blanks. */
   back?: { p: number; l: number; names: string[] }[];
+  /** Lines taken out: the part, the line of its words, and the sentence of that line. */
+  cut?: { p: number; at: number; s?: number }[];
   /** Names taken out of the words that stay. */
   drop?: string[];
   price?: PriceRead | null;
   /** The packages as they left them. Fewer than two: none, and `price` stands alone. */
   packs?: TplPack[];
 }
-/** A row of figures: "90+ bookkeepers | 11 carriers served". */
+/** A row of figures: "40+ teams | 9 rollouts led". */
 const FIGURE = /^\W*\d[\d,.]*\s?(?:\+|%|x|k|m)?\s+\p{L}/iu;
 /** The parts as the member left them. `refuse` says no to a name that is the old client's. */
-export function changed(parts: PendingPart[], c: TplChanges, refuse: (name: string) => boolean): PendingPart[] {
+export function changed(parts: PendingPart[], c: TplChanges, refuse: (name: string) => boolean, price?: PriceRead | null): PendingPart[] {
   const drop = (c.drop ?? []).filter((x) => x.trim().length >= 2);
   return parts.flatMap((p0, i) => {
     if (c.off?.includes(i)) return [];
     const p = structuredClone(p0);
-    p.body = withRates(p.body, p.rates);
-    delete p.rates;
+    const backs = [...new Map((c.back ?? []).filter((b) => b.p === i && p.lines?.[b.l] && (!b.names.length || b.names.length === p.lines[b.l].n) && !b.names.some((x) => refuse(x) || drop.some((d) => same(d, x)))).map((b) => [b.l, b])).values()];
+    const cuts = p.from === "yours" || p.kind === "investment" ? (c.cut ?? []).filter((x) => x.p === i) : [];
     // Every line of a part may have come out for one name. Said to be theirs, it is their part again.
-    const backs = (c.back ?? []).filter((b) => b.p === i && p.lines?.[b.l] && b.names.length === p.lines[b.l].n && !b.names.some((x) => refuse(x) || drop.some((d) => same(d, x))));
-    if (backs.length && p.from === "new" && p.kind !== "investment") (p.from = "yours"), (p.body = p.spare ?? "");
-    // From the last line up, so an earlier one still stands where it did.
-    for (const b of backs.sort((x, y) => p.lines![y.l].at - p.lines![x.l].at || y.l - x.l)) p.body = put(p.body, p.lines![b.l], b.names);
+    if (backs.length && p.from === "new" && p.kind !== "investment") Object.assign(p, { from: "yours", body: p.spare ?? "", rates: undefined });
+    p.body = edited(p, price, cuts, backs);
+    delete p.rates;
     const want = c.from?.[i];
     if (want === "new" && p.from === "yours") (p.from = "new"), (p.body = "");
     if (want === "yours" && p.from === "new" && p.spare) (p.from = "yours"), (p.body = p.spare);
@@ -155,18 +210,27 @@ export function changed(parts: PendingPart[], c: TplChanges, refuse: (name: stri
 export function blocksOf(parts: PendingPart[]): SavedTemplate["blocks"] {
   const seen = new Set<BlockKind>();
   const out: SavedTemplate["blocks"] = [];
-  for (const p of parts) {
+  // Their price stood inside another part ("Terms"): on the page it has a place of its own, right after that part.
+  const alone = !parts.some((p) => p.kind === "investment");
+  const fee: SavedTemplate["blocks"][number] = { kind: "investment", title: "Investment", from: "yours" };
+  parts.forEach((p, i) => {
+    if (alone && i > 0 && parts[i - 1].priced && !seen.has("investment")) seen.add("investment"), out.push(fee);
     let kind = p.kind;
     if (seen.has(kind) && ONCE.includes(kind)) {
       const first = out.find((b) => b.kind === kind)!;
       // Their rules on paying may stand in two places. The page signs once, and shows its stories once.
       if (kind === "investment" && p.body && !first.body?.includes(p.body)) first.body = [first.body, p.body].filter(Boolean).join("\n");
-      if (["investment", "accept", "proof", "cover"].includes(kind) || !p.body) continue;
+      if (["investment", "accept", "proof", "cover"].includes(kind) || !p.body) return;
       kind = "custom";
     }
     seen.add(kind);
     const layout = kind !== "custom" && p.from === "yours" ? layoutFor(kind, p.body) : undefined;
     out.push({ kind, title: p.title, from: p.from, ...(p.body ? { body: p.body } : {}), ...(layout ? { layout } : {}), ...(kind === "custom" ? { label: p.kind === "custom" ? p.label : labelFor("other", p.title) } : {}) });
+  });
+  if (alone && !seen.has("investment")) {
+    // Nobody knows where it stood: before what happens next and the signing.
+    const at = out.findIndex((b) => b.kind === "accept" || (b.kind === "custom" && [b.label ?? "", b.title].some((x) => LABEL.next!.some((y) => same(x, y)))));
+    out.splice(at < 0 ? out.length : at, 0, fee);
   }
   return out;
 }
@@ -202,16 +266,11 @@ export function cleanPrice(raw: unknown): PriceRead | null {
   if (amount(sh.pct, 100)) out.share = { pct: amount(sh.pct, 100)!, of: SHARE_OF.find((w) => w === sh.of) ?? "revenue" };
   if (r.sign === "£" || r.sign === "€" || r.sign === "CHF ") out.sign = r.sign;
   if (r.renews === "month" || r.renews === "quarter" || r.renews === "year") out.renews = r.renews;
-  if (out.then) {
-    // "Months 1 to 3: $9,000 a month. From month 4: $4,000": two steps of one price.
-    if (!out.first && out.monthly && out.months && out.monthly !== out.then) {
-      out.first = { amount: out.monthly, months: out.months };
-      out.monthly = out.then;
-      delete out.months;
-    } else if (out.first || !out.monthly) out.monthly = out.then;
-    delete out.then;
-  }
-  return billedBy(out) || out.first || out.share ? out : null;
+  if (amount(r.term, 120)) out.term = Math.round(amount(r.term, 120)!);
+  // "Months 1 to 3: $9,000 a month. From month 4: $4,000": two steps of one price.
+  const kept = inSteps(out);
+  if (!kept.months) delete kept.months;
+  return billedBy(kept) || kept.first || kept.share ? kept : null;
 }
 /** Packages as they are kept: two or three, each with a name and an amount of its own, at most one recommended. */
 export function cleanPacks(raw: unknown): TplPack[] {

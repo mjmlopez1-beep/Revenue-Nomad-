@@ -158,6 +158,11 @@ export function partNamed(title: string): Part | null {
 const SIGNS = /(?:^|\| ?)(?:## )?(?:signature|signed|by|name|title|date|print(?:ed)? name|accepted by|agreed(?: and accepted)?(?: by| for)?)\s*:?\s*(?=_{2,}|\||$)|(?:^|\| ?)(?:signature|by|name|title|date)\s*:\s*(?=\S)|_{8,}|\bin witness whereof\b/gim;
 const LEGAL = /\b(shall|hereby|herein|thereof|hereunder|pursuant|indemnif\w+|governing law|notwithstanding|severab\w+|whereas|covenants?|liab(?:le|ility)|warrant(?:s|y|ies)|assigns?|terminat\w+|breach|arbitration|jurisdiction|confidential information)\b/gi;
 export const MONEY = /(?:US)?[$€£]\s?\d+(?:,\d{2,3})*(?:\.\d+)?\s?(?:k|m|mm|million|billion)?\b/gi;
+const COUNT_WORD = "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million)";
+/** An amount in words: "nine thousand dollars". */
+export const IN_WORDS = `\\b${COUNT_WORD}[\\s-]+(?:(?:${COUNT_WORD}|and)[\\s-]+){0,8}(?:dollars|euros|pounds)\\b`;
+/** An amount as a contract says it, in words and then in figures: "four thousand dollars ($4,000.00)". Both are one amount. */
+export const CASH = new RegExp(`${IN_WORDS}\\s*\\(\\s*(?:${MONEY.source})\\s*\\)|${MONEY.source}`, "gi");
 const SAID_NUMBER = "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)";
 /** Money in words with what it buys: "six and a half thousand a month". */
 export const MONEY_SAID = new RegExp(`\\b(?:half a|a|${SAID_NUMBER})[\\s-]+(?:(?:${SAID_NUMBER}|half|quarter|a|and)[\\s-]+){0,5}(?:hundred|thousand|grand)(?:[\\s-]+(?:${SAID_NUMBER}|hundred|and))*(?=\\s+(?:a|per|each|every)\\s+(?:month|week|day|hour|quarter|year)\\b)`, "gi");

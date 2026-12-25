@@ -1,20 +1,27 @@
 /** Notes in plain text or Markdown into lines, so they read like any other file. */
-import { BULLET, givenTitle, LINES_MOST, NoText, tidy, words, type Doc, type DocLine } from "./doc";
+import { BULLET, givenTitle, inPieces, LINES_MOST, NoText, TEXT_MOST, tidy, words, type Doc, type DocLine } from "./doc";
 import { partNamed } from "./kinds";
 
-/** The words behind Markdown's marks: bold, italics, code, links and pictures. */
+/**
+ * The words behind Markdown's marks: bold, italics, code, links and pictures. How far a mark reaches is bounded, so that a line of marks
+ * that never close is read as fast as any other.
+ */
 const unmark = (t: string) =>
-  t
-    // Struck through: no longer said.
-    .replace(/~~(?=\S)[^~]+?(?<=\S)~~|<(s|del|strike)\b[^>]*>.*?<\/\1>/gi, "")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-    .replace(/\[([^\]]+)\]\((?:https?:|mailto:|#|\/)[^)]*\)/g, "$1")
-    .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "$2")
-    .replace(/(?<![\p{L}\d*])\*(?=\S)([^*]+?)(?<=\S)\*(?![\p{L}\d*])/gu, "$1")
-    .replace(/(?<![\p{L}\d_])_(?=\S)([^_]+?)(?<=\S)_(?![\p{L}\d_])/gu, "$1")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/<\/?(?:b|i|u|em|strong|br|p|div|span)\b[^>]*>/gi, " ")
-    .trim();
+  !/[*_~`<[]/.test(t)
+    ? t.trim()
+    : t
+        // Struck through: no longer said.
+        .replace(/~~(?=\S)[^~]{1,1200}?(?<=\S)~~|<(s|del|strike)\b[^<>]{0,200}>.{0,1200}?<\/\1>/gi, "")
+        .replace(/!\[[^\][]{0,300}\](?:\([^()]{0,1500}\)|\[[^\][]{0,120}\])/g, "")
+        .replace(/\[([^\][]{1,600})\]\((?:https?:|mailto:|#|\/)[^()]{0,1500}\)/g, "$1")
+        .replace(/(\*\*|__)(?=\S)(.{1,1200}?)(?<=\S)\1/g, "$2")
+        .replace(/(?<![\p{L}\d*])\*(?=\S)([^*]{1,1200}?)(?<=\S)\*(?![\p{L}\d*])/gu, "$1")
+        .replace(/(?<![\p{L}\d_])_(?=\S)([^_]{1,1200}?)(?<=\S)_(?![\p{L}\d_])/gu, "$1")
+        .replace(/`([^`]{1,1200})`/g, "$1")
+        .replace(/<\/?(?:b|i|u|em|strong|br|p|div|span)\b[^<>]{0,300}>/gi, " ")
+        .trim();
+/** A picture written into the file as letters, as some editors save Markdown: "[image1]: <data:image/png;base64,...>". */
+const PICTURE = /^[ \t]*\[[^\]\n[]{1,80}\]:[ \t]*<?data:[^\n]*$|!\[[^\]\n[]{0,300}\]\(data:[^)\n]*\)/gm;
 
 /** The lines a mail starts with: "From: ...", "Sent: ...", "Subject: ...". */
 const MAIL = /^\**(?:from|sent|to|cc|bcc|date|subject|reply-to|attachments?|importance)\**\s*:/i;
@@ -76,7 +83,7 @@ export function readPlain(text: string): Doc {
     return "";
   });
   let first = true;
-  const { rows, aside } = oneMail(src.split("\n"));
+  const { rows, aside } = oneMail(src.replace(PICTURE, "").slice(0, TEXT_MOST).split("\n").flatMap(inPieces));
   const titles = titleRows(rows);
   for (let k = 0; k < rows.length && lines.length < LINES_MOST; k++) {
     const t = tidy(rows[k]);

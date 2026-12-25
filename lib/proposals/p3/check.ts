@@ -19,7 +19,7 @@ export function moneyFigures(m: Money): number[] {
   const picks = [{ optionId: m.options?.[0]?.id ?? null, on: [] as string[] }, ...(m.options ?? []).map((o) => ({ optionId: o.id, on: m.rows.filter((r) => r.optional).map((r) => r.id) }))];
   for (const p of picks) {
     const t = totals(m, p);
-    for (const x of [t.dueAtSigning, t.termTotal, t.onceTotal, t.creditTotal, t.firstMonth, ...t.periods.map((q) => q.amount)]) if (x) out.add(x);
+    for (const x of [t.dueAtSigning, t.termTotal, t.onceTotal, t.creditTotal, t.firstMonth, ...t.periods.map((q) => q.amount), ...t.after.map((q) => q.amount)]) if (x) out.add(x);
   }
   if (m.termMonths) out.add(m.termMonths);
   if (m.noticeDays) out.add(m.noticeDays);
@@ -91,6 +91,12 @@ export interface ReadyItem {
 const EMAIL = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 const UNSETTLED = /\[to confirm\]|\bto confirm\b|\bTBD\b|\bTBC\b/i;
 
+/** The template's price in someone's words, when the page doesn't charge that anymore: "$9,000". Null when the two agree. */
+function oldPrice(words: string, fees: number[], m: Money): string | null {
+  const now = new Set(moneyFigures(m));
+  const hit = numbersIn(words).find((n) => n.money && fees.includes(n.value) && !now.has(n.value));
+  return hit ? words.slice(hit.index, hit.end).trim() : null;
+}
 /** What must be settled before sharing (Present is allowed with open items). `evidence`: the member has ready cases. */
 export function readyCheck(p3: P3, signer: { name: string; email: string } | null, evidence: { ready: number }): ReadyItem[] {
   const out: ReadyItem[] = [];
@@ -105,6 +111,8 @@ export function readyCheck(p3: P3, signer: { name: string; email: string } | nul
       if (!/[A-Za-z0-9]/.test(b.body) && b.kind !== "cover") out.push({ id: `empty-${b.id}`, label: `${b.title}: write it`, at: b.id });
       else if (b.kind === "cover" && !/[A-Za-z0-9]/.test(b.heading)) out.push({ id: `empty-${b.id}`, label: "Cover: write the headline", at: b.id });
       else if (UNSETTLED.test(words)) out.push({ id: `confirm-${b.id}`, label: `${b.title}: a figure to confirm`, at: b.id });
+      // Their own words say the price once more ("What we charge: $9,000 a month"), and the page's price is another one now.
+      else if (p3.tpl?.fees && oldPrice(words, p3.tpl.fees, p3.money)) out.push({ id: `price-${b.id}`, label: `${b.heading || b.title}: still says ${oldPrice(words, p3.tpl.fees, p3.money)}`, at: b.id });
       // A page from a template waits until each of its blanks is answered.
       else if (p3.tpl && blankWords(words)) out.push({ id: `blank-${b.id}`, label: `${b.heading || b.title}: ${blankWords(words)}`, at: b.id });
     }

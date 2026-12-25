@@ -10,7 +10,7 @@
  */
 import { numbersIn, wordsToNumber } from "../p3/money";
 import { SHARE_OF, choiceWords } from "../p3/priceSay";
-import { words } from "./doc";
+import { inTime, words } from "./doc";
 import { partNamed, type Part } from "./kinds";
 
 export interface PriceRead {
@@ -32,6 +32,8 @@ export interface PriceRead {
   days?: number;
   /** How many months the first term runs. */
   months?: number;
+  /** Beside `then`, where `months` is how long the first amount holds: the first term, when the paper says one. */
+  term?: number;
   /** A first month, a first few, or an audit, at a price of their own. `once`: paid once, on top of the months. */
   first?: { amount: number; months: number; once?: true };
   /** What a month costs once the first term is over. */
@@ -61,6 +63,8 @@ export interface PriceChoice {
 export interface Priced {
   price: PriceRead | null;
   prices: PriceChoice[];
+  /** The part the price stands in, by its number. */
+  at?: number;
 }
 export interface PricePart {
   title: string;
@@ -100,6 +104,7 @@ function valueOf(num: string, scale = ""): number {
 }
 /** Every amount of money in a line, in digits or in words, in order. */
 export function coinsIn(text: string): Coin[] {
+  inTime();
   const out: Coin[] = [];
   const add = (at: number, raw: string, v: number, sign?: Coin["sign"]) => {
     if (!(v > 0) || out.some((c) => at < c.end && at + raw.length > c.at)) return;
@@ -344,7 +349,7 @@ function between(text: string): number | null {
 const NOT_TERM_BEFORE = /\b(?:past|last|previous|within|in under|notice|warranty|after(?:wards)?|grew|since|earlier|later|cliff|vest\w*|secre\w*|confiden\w*|surviv\w*)\b|\b(?:every|each|in)\s*$/i;
 const NOT_TERM_AFTER = /^[\s,.;:|)]*(?:ago|old|notice|later|earlier|after(?:wards)?|warranty|cliff|vest\w*|in a row|if (?:they|you|we|he|she))\b/i;
 /** How long the first term runs, in months. Only from words about the term: never "a 10-month plan", "the past year" or "in eight months". */
-function termOf(rows: Row[]): number | undefined {
+function termOf(rows: Row[], skip?: RegExp): number | undefined {
   let best: { n: number; w: number } | null = null;
   const take = (n: number, w: number) => n >= 1 && n <= 36 && w >= 5 && (!best || w > best.w) && (best = { n, w });
   for (const r of rows) {
@@ -352,6 +357,7 @@ function termOf(rows: Row[]): number | undefined {
     if (/\b(?:vest\w*|cliff|stock options)\b/i.test(`${r.above} ${r.text}`)) continue;
     const near = (r.part === "price" ? 3 : r.part === "terms" ? 2.5 : r.part === "agreement" ? 1 : 0) + (r.part === "proof" || r.part === "person" || r.part === "about" || r.part === "heard" ? -9 : 0);
     for (const [re, w] of TERM) {
+      if (re === skip) continue;
       const m = r.text.match(re);
       if (!m) continue;
       if (w < 8 && (NOT_TERM_BEFORE.test(r.text.slice(Math.max(0, m.index! - 24), m.index!)) || NOT_TERM_AFTER.test(r.text.slice(m.index! + m[0].length)))) continue;
@@ -594,7 +600,7 @@ export function pricesOf(parts: PricePart[]): Priced {
     const packs = packsOf(p, k, all, billed);
     if (!packs.length) continue;
     const prices = packs.map((x) => ({ ...choice(rest({ [FIELD[x.a.unit as Exclude<Unit, "each">]]: x.a.v }), x.a), name: x.name, ...(x.pick ? { pick: true as const } : {}) }));
-    return { price: prices.find((x) => x.pick)?.price ?? null, prices };
+    return { price: prices.find((x) => x.pick)?.price ?? null, prices, at: k };
   }
 
   // The same amount said twice is one amount. Said once with what it buys and once without, it is the same too.
@@ -668,6 +674,11 @@ export function pricesOf(parts: PricePart[]): Priced {
     if (f) (f.unit = "month"), link(f, top, false), (then = { early: f, late: top });
   }
 
+  // "Month 1: $7,700. Month 2 onward: $3,500. Billed at $175 an hour": the rate behind a price that is whole without it.
+  const main = then ? [then.early, then.late] : once ? [once.month] : [];
+  for (const h of main.length ? per.filter((g) => g.unit === "hour" && !g.soft && root(g) !== root(main[0])) : [])
+    if (main.every((g) => times(g.v / h.v, Math.round((g.v / h.v) * 2) / 2)) && h.all.every((a) => main[0].all.some((x) => x.k === a.k)) && !/\b(?:or|either|instead|option|alternative\w*)\b/i.test(nearOf(h))) link(h, main[0], false);
+
   const comps = [...new Set(groups.map(root))].map((r) => {
     const gs = groups.filter((g) => root(g) === r);
     const live = gs.filter((g) => !g.soft);
@@ -686,7 +697,12 @@ export function pricesOf(parts: PricePart[]): Priced {
         const n = then.early.all.map((a) => a.line.match(new RegExp(`\\b(?:months?|mos?\\.?) (?:1|one)\\s*(?:-|–|—|to|through)\\s*(${N})\\b`, "i"))?.[1] ?? a.line.match(new RegExp(`\\bfirst (${N}) months\\b`, "i"))?.[1]).find(Boolean);
         const early = n ? count(n) : /\bfirst month\b|\bmonth (?:1|one)\b/i.test(nearOf(then.early)) ? 1 : 0;
         if (early === 1) out.first = { amount: then.early.v, months: 1 };
-        else (out.monthly = then.early.v), (out.then = then.late.v);
+        else {
+          out.monthly = then.early.v;
+          out.then = then.late.v;
+          const term = termOf(rows, TERM[0][0]);
+          if (term) out.term = term;
+        }
       }
     } else {
       for (const u of ["quarter", "week", "day", "hour", "year"] as const) if (best(u) && !out.quarterly && !out.weekly && !out.daily && !out.hourly) out[FIELD[u]] = best(u).v;
@@ -712,12 +728,38 @@ export function pricesOf(parts: PricePart[]): Priced {
   const able = real.filter((c) => c.w >= COULD && !c.soft).sort((a, b) => b.w - a.w);
   // "A pilot at $7,500, and if we both like it $6,000 a month": one time first, a month after. Which one is the price?
   const later = able.length === 1 && able[0].gs.every((g) => g.unit === "once") ? real.filter((c) => c.soft && c.w >= COULD && c.gs.some((g) => g.unit === "month")) : [];
-  if (able.length === 1 && !later.length) return { price: rest(build(able[0].gs)), prices: [] };
+  if (able.length === 1 && !later.length) return { price: rest(build(able[0].gs)), prices: [], at: strong(able[0].gs)?.k };
   const could = (able.length ? [...able, ...later] : real.filter((c) => c.w >= 1).sort((a, b) => b.w - a.w)).slice(0, 4).sort((a, b) => a.at - b.at);
-  if (could.length) return { price: null, prices: could.map((c) => choice(rest(build(c.gs)), strong(c.gs))) };
+  if (could.length) return { price: null, prices: could.map((c) => choice(rest(build(c.gs)), strong(c.gs))), at: strong(could[0].gs)?.k };
   // Lines with no sum, or only a share: what they add up to is asked, never taken.
   return share ? { price: rest({}), prices: [] } : { price: null, prices: [] };
 }
 
+/** "Months 1 to 3: $9,000. From month 4: $4,000" said as two steps of one price: the first months, then what holds from there on. */
+export function inSteps(p: PriceRead): PriceRead {
+  const { then, term, ...rest } = p;
+  if (!then) return rest;
+  if (!rest.first && rest.monthly && rest.months && rest.monthly !== then) return { ...rest, first: { amount: rest.monthly, months: rest.months }, monthly: then, months: term };
+  return { ...rest, ...(rest.first || !rest.monthly ? { monthly: then } : {}) };
+}
 /** Every amount in a price. */
+/** The parts of a price an amount in the member's own words can be. "sum": the first term added up. */
+export type PriceField = "monthly" | "total" | "hourly" | "daily" | "weekly" | "quarterly" | "yearly" | "rate" | "first" | "then" | "sum";
+/** An amount of the member's own in their words. With `is` it is the price itself, and follows the price they confirm. */
+export interface OwnAmount {
+  say: string;
+  is?: PriceField;
+}
+const ONES = ["monthly", "total", "hourly", "daily", "weekly", "quarterly", "yearly", "rate", "then"] as const;
+/** What one part of a price comes to, or null when it has none. */
+export function amountIn(p: PriceRead | null | undefined, f: PriceField): number | null {
+  if (!p) return null;
+  if (f === "first") return p.first?.amount ?? null;
+  if (f !== "sum") return p[f] ?? null;
+  if (!p.monthly || !p.months) return p.total ?? null;
+  if (!p.first) return p.monthly * p.months;
+  return p.first.once ? p.first.amount + p.monthly * p.months : p.first.amount * p.first.months + p.monthly * Math.max(0, p.months - p.first.months);
+}
+/** Which part of a price this amount is. */
+export const fieldOf = (p: PriceRead | null | undefined, v: number): PriceField | null => (p && v ? (ONES.find((f) => p[f] === v) ?? (p.first?.amount === v ? "first" : amountIn(p, "sum") === v ? "sum" : null)) : null);
 export const amountsOf = (p: PriceRead): number[] => [p.monthly, p.total, p.hourly, p.daily, p.weekly, p.quarterly, p.yearly, p.rate, p.first?.amount, p.then].filter((x): x is number => !!x);

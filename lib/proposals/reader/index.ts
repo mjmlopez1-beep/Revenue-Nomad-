@@ -1,5 +1,5 @@
 /** Any proposal a member uploads, into its lines and then its sections. What it is comes from the file itself, not its name. */
-import { Locked, NoText, NotRead, type Doc, type DocLine, type DocLook } from "./doc";
+import { fitted, Locked, NoText, NotRead, timed, type Doc, type DocLine, type DocLook } from "./doc";
 import { readPdf } from "./pdf";
 import { readPlain } from "./plain";
 import { sectionsOf, type Section } from "./sections";
@@ -41,6 +41,10 @@ function whatItIs(fileName: string, buf: Buffer): string {
 
 /** Every line of a file with its page, before it is cut into sections. Throws NotRead, NoText or Locked, each with a sentence a member can act on. */
 export async function readLines(fileName: string, buf: Buffer): Promise<Doc> {
+  const doc = await linesOf(fileName, buf);
+  return { ...doc, lines: fitted(doc.lines), edges: fitted(doc.edges) };
+}
+async function linesOf(fileName: string, buf: Buffer): Promise<Doc> {
   if (!buf.length) throw new NotRead("That file is empty. Pick another one.");
   if (buf.length > READ_MAX_BYTES) throw new NotRead("That file is over 25 MB. Save a smaller copy and try again.");
   if (buf.subarray(0, 1024).includes("%PDF-")) return readPdf(buf);
@@ -53,12 +57,12 @@ export async function readLines(fileName: string, buf: Buffer): Promise<Doc> {
   if (/\.(?:gdoc|gslides|csv)$/i.test(fileName)) throw new NotRead(whatItIs(fileName, buf));
   // Words saved as they are: no zero bytes, unless it says it is written two bytes a letter.
   const wide = buf[0] === 0xff && buf[1] === 0xfe;
-  if (wide || !buf.subarray(0, 4096).includes(0)) return readPlain((wide ? buf.toString("utf16le") : buf.toString("utf8")).slice(0, 2_000_000));
+  if (wide || !buf.subarray(0, 4096).includes(0)) return readPlain(wide ? buf.toString("utf16le") : buf.toString("utf8"));
   throw new NotRead(whatItIs(fileName, buf));
 }
 
 export async function readDoc(fileName: string, buf: Buffer): Promise<ReadDoc> {
   const doc = await readLines(fileName, buf);
-  const { title, sections, internal } = sectionsOf(doc);
+  const { title, sections, internal } = timed(() => sectionsOf(doc));
   return { title, sections, internal, look: doc.look, pages: doc.pages, pagesKnown: doc.pagesKnown, edges: doc.edges.map((l) => l.text), file: fileName.replace(/^.*[\\/]/, "").replace(/\.[a-z\d]{1,8}$/i, "").slice(0, 160) };
 }

@@ -5,7 +5,7 @@
  * everyone uses. What this file decides is whose a name is, from the signs a proposal gives: who it was
  * prepared for, who is greeted, who signs, whose address it carries, where it is said. Pure.
  */
-import { words } from "./doc";
+import { inTime, words } from "./doc";
 import type { Part } from "./kinds";
 import type { Section } from "./sections";
 import { isCamel, isDay, isFirstName, isPlace, isShort, isState, isStateName, isTool, isWide, isWord, wordish } from "./vocab";
@@ -49,6 +49,8 @@ export interface ClientNames {
   contact: string[];
   /** The client's other people. */
   people: string[];
+  /** Whoever the member sends to do the work ("your Fractional Head of People, Renee Oduya"), when that is not the member. */
+  sent?: string[];
   /** Of those, the ones who are surely people: a line about one of them can stay with a blank. The rest may be what the client works in. */
   real: Set<string>;
   /** Of all of these, the ones that are plain words in this file too ("Will", "Grant"): only where they stand like a name. */
@@ -123,13 +125,21 @@ const FIRMISH = setOf("academy advisors advisory agency alliance associates asso
 const PUBLIC_OF = /^(?:city|town|village|county|borough|township|parish|university|bank|port|state|diocese|church|college|school|academy|museum)$/i;
 /** Words with a capital that name a role, a paper or a part of it, never a company. */
 const GENERIC = setOf("account accountant accounting accounts act action addendum additional administrator adviser advisor advisory agenda agreement ai all analysis analytics annual appendix approach area article assessment assistant associate assumptions attachment audit author authorized average back background balance base benefits bill billing billings board book books brand briefing budget build business buyer calendar call campaign capital case cash certificate certified chair chairman channel charter check checklist chief claims client clients close closing coach code commission committee communications community company compliance conditions confidential consultant consultants consulting content contents contract contractor control controller controls copy corporate cost costs counsel cover creative credit culture current customer customers dashboard data date day days deal debt deck deep deliverable deliverables delivery demand department deputy design development digital direct director disclosure discovery dive document draft due effective email employee employees engagement engineer engineering entity estimated evidence executive exhibit expenses external fee fees field file final finance financial firm first fiscal five flow forecast founder four fractional friday front fund funding general generation goal goals governance growth guide half handbook head health hire hiring home hour hourly hours human ideal implementation income individual information initial insurance intellectual interim internal investment invoice invoices issue item items key kickoff kit labor launch law laws lead leader leaders leadership ledger legal level license list loan local location manager managers management manual market marketing master material materials measure meeting meetings member members metrics milestone minutes model monday month monthly months month-end morning mutual net new next north note notes notice number numbers objective objectives office officer officers on onboarding one operating operations operator option options organization other our outcome outcomes outreach outsourced overview owner page pages paper part partner partners partnership parties party path payable payment payments payroll people performance period personnel phase phone pipeline plan planning playbook policy position practice president price pricing principal priorities priority privacy process procurement product products professional profile profit program project projects property proposal provider public purchase purpose quality quarter quarterly question questions rate rates receivable recommendations record records recruiter recruiting reference references regulations rep reporting report reports representative request research resource resources response responsibilities results retainer retention revenue review reviews risk risks road roadmap role room rule rules safety sales schedule school scope score scorecard second section sections security senior series service services session sheet signature small social software solution sponsor sprint staff stage stages standard standards start statement status step steps strategic strategy subject success summary supervisor supplier support survey system systems table task tasks tax team teams technical technology template term termination terms test third thursday time timeline title tool tools top total track training transfer transition treasurer tuesday two under update updates user users vendor vendors version vice view virtual visit week weekly weeks welcome wednesday work worker workers working workshop workstream workstreams writer year yearly years your zero");
-const generic = (t: string) => GENERIC.has(low(t)) || GENERIC.has(low(t).replace(/s$/, "")) || low(t).split("-").every((p) => GENERIC.has(p));
+const SERVED = /^(?:managed|outsourced|integrated|professional|dedicated|certified|licensed|bundled|general|virtual|fractional|interim|part-time|full-time|on-demand)$/i;
+/** The seat a proposal like this one offers, and how a paper says who holds it. */
+const SEAT = /\b(?:fractional|interim|outsourced|virtual|part[- ]time|acting)\s+\p{L}/iu;
+const SEAT_NAMED = "(?:fractional|interim|outsourced|virtual|part[- ]time|acting)\\s+(?:[\\p{L}&-]+\\s+){0,4}?[\\p{L}&-]+";
+const SEAT_BEFORE = new RegExp(`\\b${SEAT_NAMED}\\s*(?:\\(|,|:|–|—|-|\\|)?\\s*(?:(?:is|will be|would be|today is|starts as)\\s+)?$`, "iu");
+const SEAT_AFTER = new RegExp(`^(?:['’‘ʼ]s)?\\s*(?:,|\\(|–|—|-|\\||\\bas\\b|\\bis\\b|\\bwill be\\b|\\b(?:serves?|acts?|works?|joins|steps in|starts) as\\b|\\b(?:will|would) (?:serve|act|work|join|step in|start) as\\b)\\s*(?:(?:your|the|an?|our|(?:\\S+\\s+){0,3}?\\S*['’‘ʼ]s)\\s+)?${SEAT_NAMED}`, "iu");
+/** Whether a name between these two pieces of a line holds the seat on offer. */
+export const seated = (before: string, after: string): boolean => SEAT_BEFORE.test(before.slice(-90)) || SEAT_AFTER.test(after.slice(0, 110));
+const generic = (t: string) => SERVED.test(t) || GENERIC.has(low(t)) || GENERIC.has(low(t).replace(/s$/, "")) || low(t).split("-").every((p) => GENERIC.has(p));
 /** What a title says of the paper itself: taken away, what is left is who it was for. */
 const PAPER = "\\b(?:statement|scope) of work\\b|\\b(?:sow|msa|rfp|v\\d+(?:\\.\\d+)?|final|signed|draft|copy|proposal|agreement|contract|partnership|outline|letter|engagement|retainer|services?|plan|roadmap|deck|presentation|quote|estimate|overview|pitch|response|template|updated?|revised|version|prepared|submitted|presented|confidential)\\b";
 const ROLES = "\\b(?:(?:fractional|interim|outsourced|virtual|part[- ]time|on[- ]demand|embedded)\\s+)?(?:(?:chief\\s+(?:\\p{L}+\\s+){1,3}?officer)|(?:head|vp|vice president|director)\\s+of\\s+(?:\\p{L}+(?:\\s+(?:&|and)\\s+\\p{L}+)?)|v?c[a-z]{1,3}o\\b|(?:sales|marketing|finance|people|product|technology|revenue|operations|hr|human resources|security|customer success|design|content|growth|brand|engineering|data)\\s+(?:leadership|leader|director|manager|lead|partner|support|help|advisor)|controller|leader(?:ship)?|recruit(?:er|ing)|bookkeep(?:er|ing)|revops|rev ops)\\b";
 export const TITLE = /\b(?:CEO|CFO|COO|CTO|CRO|CMO|CPO|CIO|CISO|CHRO|chief|founder|cofounder|co-founder|president|partner|principal|owner|director|manager|administrator|officer|controller|superintendent|clerk|mayor|head of|vp|vice president|chair|treasurer|counsel|lead)\b/i;
 
-export const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+export const EMAIL = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 export const PHONE = /(?<![\d$.,/-])(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]{1,2}\d{3}[\s.-]\d{4}(?![\d-])/g;
 export const SITE = /\b(?:https?:\/\/|www\.)[^\s|,;)\]]+|\b(?:[a-z0-9-]{2,}\.)+(?:com|org|net|io|co|ai|gov|edu|us|biz|info|health|app|dev|example)\b(?:\/[^\s|,;)\]]*)?/gi;
 export const STREET = /\b\d{1,6}\s+(?:[NSEW]\.?\s+)?(?:[\p{Lu}][\p{L}'’.]+\s+){1,4}(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Dr|Lane|Ln|Way|Court|Ct|Place|Pl|Parkway|Pkwy|Highway|Hwy|Circle|Suite|Square|Terrace|Trail)\b\.?(?:,?\s*(?:Suite|Ste|Unit|Studio|Floor|#)\.?\s*[\w-]+)?(?:[,\s|]+[\p{Lu}][\p{L}\s]{2,24},?\s+[A-Z]{2}\s+\d{5}(?:-\d{4})?)?/gu;
@@ -284,7 +294,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   for (const m of all.matchAll(/(?<![\p{L}\d@./#_:-])\p{Ll}[\p{L}'’-]*(?![\p{L}\d]|[.@/_:-]\p{L})/gu)) small.add(low(m[0]));
   // "Weekly Business Review (WBR)" explains itself. "Kestrel Bio Holdings (KBH)" is a name.
   const explained = new Set<string>();
-  for (const m of all.matchAll(/((?:[\p{L}-]+[\s/&]+){2,6})\(([\p{Lu}]{2,6})s?\)/gu)) {
+  for (const m of all.matchAll(/(?<![\p{L}-])((?:[\p{L}-]{1,40}[\s/&]{1,3}){2,6})\(([\p{Lu}]{2,6})s?\)/gu)) {
     const w = words(m[1].replace(/[/&]/g, " ")).slice(-m[2].length);
     if (w.length === m[2].length && w.every((x, i) => x[0].toUpperCase() === m[2][i] && isWord(x))) explained.add(m[2].toLowerCase());
   }
@@ -328,16 +338,19 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   type Found = Hit & { toks: Tok[]; person: boolean };
   /** Every name in a line, whole: "Dr. Dana Whitfield-Bell", "Norwood Dental Group, LLC". */
   function hits(text: string, titled: boolean): Found[] {
+    inTime();
     const T = toks(text);
     const out: Found[] = [];
     const gap = (k: number) => text.slice(T[k].to, T[k + 1]?.from ?? T[k].to);
     const near = (k: number) => /^[ \u00a0]$/.test(gap(k));
     const lone = (x: Tok) => /^\p{Lu}\.?$/u.test(text.slice(x.from, x.to)) && x.t !== "I" && x.t !== "A";
+    // No name has more than ten words: a longer row of capitals is a list, or a file made to keep the server busy.
+    const LONG = 9;
     for (let i = 0; i < T.length; i++) {
       if (!nameAt(T[i], titled) || SITE_WORD.test(T[i].t)) continue;
       let a = i;
       let b = i;
-      while (a > 0 && near(a - 1)) {
+      while (a > 0 && b - a < LONG && near(a - 1)) {
         const p = T[a - 1];
         // "(Grant Oduya, Will Tran)": a first name that is a plain word too, before a last name that is nothing else.
         if (HONOR.test(p.t) || (p.cap && isFirstName(p.t) && a === i && !isFirstName(T[a].t) && !isCamel(T[a].t)) || (lone(p) && !(a > 1 && near(a - 2) && MARKED.test(T[a - 2].t)) && !generic(T[a].t))) a--;
@@ -346,7 +359,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
         else if (/^\d+$/.test(p.t) && p.opens) a--;
         else break;
       }
-      while (b + 1 < T.length && !/['’‘ʼ]s$/.test(T[b].t)) {
+      while (b + 1 < T.length && b - a < LONG && !/['’‘ʼ]s$/.test(T[b].t)) {
         const n = T[b + 1];
         const g = gap(b);
         const next = /^[ \u00a0]$/.test(g) && n.cap;
@@ -400,7 +413,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     let w = book.get(key);
     if (!w) {
       const soft = !toks(clean).some((x) => strong(kind(x.t)));
-      // "Long Table" and "Long Table Marketing" are one company.
+      // "Juniper Field" and "Juniper Field Studio" are one company.
       const kin = soft ? [...book.values()].find((x) => x.soft && (x.key.startsWith(`${key} `) || key.startsWith(`${x.key} `) || (key.includes(" ") && x.key.endsWith(` ${key}`)) || (x.key.includes(" ") && key.endsWith(` ${x.key}`)))) : undefined;
       w = kin ?? { key, forms: new Map(), client: 0, mine: 0, person: 0, firm: 0, zones: new Map(), told: false, soft };
       if (!kin) book.set(key, w);
@@ -573,7 +586,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
       (r.front || r.part === "letter" ? r.text.match(/^(\p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}'’-]+)?(?:,? (?:and|&) \p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}'’-]+)?)?)\s*(?:,|:|\s[-–—])\s*(?:hi\b|hello\b|hey\b|thanks\b|thank you\b|here(?:'|’)?s?\b|it was\b|good (?:morning|afternoon|to)\b|as promised\b|you asked\b|I\b|we\b)/u) : null);
     if (hi) for (const p of hi[1].split(/\s+(?:and|&)\s+|,\s*/)) {
       const x = leadName(p);
-      if (!x || isMine(x)) continue;
+      if (!x || isMine(x) || !toks(x).some((q) => strong(kind(q.t)) || isFirstName(q.t))) continue;
       teach(x);
       put(x, { client: 8, person: 8, told: true }, "letter");
       // Whose letter it is stands above the greeting.
@@ -741,7 +754,17 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
 
   /* ----- the answer ----- */
   const isPerson = (w: Who) => (w.sort ? w.sort === "person" : w.person > w.firm);
-  const theirs = [...book.values()].filter((w) => w.client >= w.mine);
+  // "A people desk led by Renee Oduya as your Fractional Head of People": whoever holds the seat on offer is the member's own, and for the next client someone else.
+  const sent = new Set<Who>();
+  for (const r of rows) {
+    if (!SEAT.test(r.text) || ["heard", "letter", "proof"].includes(r.part)) continue;
+    for (const h of hits(r.text, r.titled)) {
+      const w = h.person && !isMine(h.text) ? book.get(keyOf(h.text)) : undefined;
+      if (!w || w.mine >= 5 || h.toks.filter((x) => !HONOR.test(x.t)).length < 2) continue;
+      if (seated(r.text.slice(0, h.from), r.text.slice(h.to))) sent.add(w);
+    }
+  }
+  const theirs = [...book.values()].filter((w) => w.client >= w.mine && !sent.has(w));
   const firms = theirs.filter((w) => !isPerson(w) && (w.sort !== "place" || w.told)).sort((a, b) => b.client - a.client);
   const count = (w: Who) => [...w.zones.values()].reduce((a, b) => a + b, 0);
   let top: Who | null = firms[0] ?? null;
@@ -819,9 +842,10 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   const contactWho = lead && (lead.told || lead.client > 0.5) ? lead : null;
   const long = (s: Iterable<string>) => [...new Set(s)].filter((x) => x.trim().length >= 2).sort((a, b) => b.length - a.length);
 
-  const mine = [...book.values()].filter((w) => w.mine > 0 && w.mine > w.client);
+  const mine = [...book.values()].filter((w) => w.mine > 0 && w.mine > w.client && !sent.has(w));
   const wordsOf = (w: Who) => [...w.forms.keys()].flatMap((f) => toks(f).map((x) => low(x.t)));
   const mineWords = new Set([...mine.flatMap(wordsOf), ...ownWords]);
+  const sentWords = new Set([...sent].flatMap(wordsOf));
   /** Names said only where the member tells of their own past: theirs to keep once the client is known. */
   const past = new Set([...book.values()].filter((w) => !w.told && w.zones.size && zonesOf(w).every((p) => p === "person" || p === "about" || p === "proof")).flatMap(wordsOf));
   const softNames = new Set([...softs.keys()].filter((s) => !isMine(s)).map((s) => s.toLowerCase()));
@@ -831,6 +855,8 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     const wider = line.slice(0, h.from).match(/\b(?:north|south|new|west|rhode|district of|puerto|british)\s+$/i)?.[0] ?? "";
     const after = line.slice(h.to).match(/^\s+(?:island|dakota|carolina|virginia|hampshire|jersey|mexico|york|columbia|rico)\b/i)?.[0] ?? "";
     if (isStateName(h.text) || isStateName(`${wider}${h.text}`) || isStateName(`${h.text}${after}`)) return true;
+    // "Any hearing takes place in New Haven County."
+    if ((/\b(?:County|Parish|Borough|District)\b/.test(h.text) || /^\s*(?:County|Parish|Borough|District|State)\b/.test(line.slice(h.to))) && /\b(?:courts?|laws?|hearings?|venue|jurisdiction|arbitrat\w+|mediat\w+|disputes?|governed|heard)\b/i.test(line)) return true;
     // Whoever settles a fight, and the laws by name: "Green Mountain Arbitration Association (GMAA)".
     if (/\b(?:Arbitration|Mediation|Court|Courts|Tribunal|Act|Code|Statutes?|Bar Association|Law)\b/.test(h.text) || /^\s+(?:(?:Arbitration|Mediation|Dispute|District|Superior|Supreme|Circuit|County|Labor|Uniform|Privacy|Copyright)\s+)*(?:Arbitration|Mediation|Association|Courts?|Tribunal|Act|Code|Statutes?|Laws?)\b/.test(line.slice(h.to)) || /(?:Arbitration|Mediation|Court|Tribunal|Act|Code)[\p{L} ]{0,30}\(\s*["“]?$/u.test(line.slice(0, h.from))) return true;
     return /^[\p{Lu}\s&/-]{4,}$/u.test(h.text) && !inner.some((x) => mid.has(x) || firmWords.has(x) || named.has(x)) && /^\s*(?:\d+(?:\.\d+)*[.)]?\s*)?[\p{Lu}\s,&/;-]*$/u.test(line.slice(0, h.from));
@@ -848,7 +874,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     const first = out.length;
     for (const h of hits(line, where.titled)) {
       const inner = h.toks.filter((x) => strong(kind(x.t))).map((x) => low(x.t));
-      if (inner.every((x) => mineWords.has(x) && !firmWords.has(x))) continue;
+      if (inner.every((x) => (mineWords.has(x) || (where.history && sentWords.has(x))) && !firmWords.has(x))) continue;
       if (where.legal && lawful(line, h, inner)) continue;
       if (where.history && sure && inner.every((x) => (past.has(x) || mineWords.has(x)) && !firmWords.has(x))) continue;
       if (first && out.slice(0, first).some((o) => h.from < o.to && h.to > o.from)) continue;
@@ -877,6 +903,28 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
       }
       // Said of the client as well, or theirs by the word before it ("Dana's Harvest Board").
       if (softNames.has(s.toLowerCase()) || /['’‘ʼ]s\s+$/.test(line.slice(0, i))) out.push({ ...span, text: s });
+    }
+    // A short line is written like a title. The plain words that are someone's name elsewhere in the file are here too.
+    if (where.titled && !where.history) for (const s of softNames) {
+      const at = new RegExp(`(?<![\\p{L}\\d])${esc(s)}(?![\\p{L}\\d])`, "giu");
+      for (const m of line.matchAll(at)) {
+        const span = { from: m.index!, to: m.index! + m[0].length };
+        if (!/\s/.test(s) || oursSoft(m[0]) || taken(span) || toks(m[0]).some((x) => !x.cap && !LITTLE.test(x.t))) continue;
+        out.push({ ...span, text: m[0] });
+      }
+    }
+    // "Dunmere and Silver Kettle": what stands beside a name, with a capital and an "and" between them, is a name too.
+    const JOINT = /^(?:,? and |,? or | & |, )(?:the )?(?=\p{Lu})/u;
+    for (const o of [...out]) {
+      const join = line.slice(o.to).replace(/^['’‘ʼ]s?/, "").match(JOINT);
+      const at = join ? T.findIndex((x) => x.from >= o.to + join[0].length && x.cap) : -1;
+      if (at < 0 || T[at].from > o.to + 8 + (join?.[0].length ?? 0)) continue;
+      let b = at;
+      while (T[b + 1]?.cap && /^ $/.test(line.slice(T[b].to, T[b + 1].from))) b++;
+      const run = T.slice(at, b + 1);
+      const span = { from: run[0].from, to: run.at(-1)!.to };
+      if (where.titled || taken(span) || run.every(says0) || run.some((x) => isTool(x.t) || isWide(x.t) || isDay(x.t) || mineWords.has(low(x.t)))) continue;
+      out.push({ ...span, text: line.slice(span.from, span.to) });
     }
     return out.sort((a, b) => a.from - b.from);
   };
@@ -930,11 +978,12 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     companies: long(companies).slice(0, 40),
     contact: contactWho ? long(formsOf(contactWho)) : [],
     people: long(clientPeople.filter((w) => w !== contactWho).flatMap(formsOf)).slice(0, 60),
+    ...(sent.size ? { sent: long([...sent].flatMap(formsOf)) } : {}),
     real: new Set(clientPeople.filter((w) => w !== contactWho && isReal(w)).flatMap(formsOf)),
     plain: new Set([...(contactWho ? formsOf(contactWho) : []), ...clientPeople.flatMap(formsOf)].filter((f) => !/\s/.test(f) && isWord(f))),
     contacts: long(contacts).slice(0, 60),
     ownContacts: long(ownContacts).slice(0, 20),
-    persons: [...new Set([...(contactWho ? [contactWho] : []), ...clientPeople.filter((w) => w !== contactWho)].map((w) => [...w.forms.keys()].map((f) => f.replace(/^(?:dr|mr|ms|mrs|mx|prof|rev|hon)\.?\s+/i, "")).sort((a, b) => toks(b).length - toks(a).length || b.length - a.length)[0]))].slice(0, 40),
+    persons: [...new Set([...(contactWho ? [contactWho] : []), ...clientPeople.filter((w) => w !== contactWho), ...sent].map((w) => [...w.forms.keys()].map((f) => f.replace(/^(?:dr|mr|ms|mrs|mx|prof|rev|hon)\.?\s+/i, "")).sort((a, b) => toks(b).length - toks(a).length || b.length - a.length)[0]))].slice(0, 40),
     firms: [...kin].map(best),
     own: { people: long([...own.people, ...mine.filter(isPerson).flatMap(formsOf)]), firms: long([...own.firms, ...mine.filter((w) => !isPerson(w)).flatMap((w) => [...w.forms.keys()])]) },
     maybe,

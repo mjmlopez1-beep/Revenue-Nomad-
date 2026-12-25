@@ -5,9 +5,10 @@
  * the old client, or names someone Merlin can't place, comes out whole and is shown to the member, who
  * can put it back with one tap. When it is not sure, it comes out. Pure.
  */
-import { words } from "./doc";
-import { MONEY, MONEY_SAID, type Part } from "./kinds";
-import { escName, everyday, plainRole, type ClientNames, type Where } from "./names";
+import { inTime, words } from "./doc";
+import { CASH, IN_WORDS, MONEY, MONEY_SAID, type Part } from "./kinds";
+import { escName, everyday, plainRole, seated, type ClientNames, type Where } from "./names";
+import type { PriceRead } from "./price";
 import { isCamel, isThing } from "./vocab";
 
 /** Why a line came out. */
@@ -49,10 +50,10 @@ const TWO = new RegExp(`\\b(?:${MONTHS})${RANGE}(?:${MONTHS})\\b`, "g");
 /** A month that can be nothing else, in the middle of a sentence or before a colon. */
 const LONE = /(?<=[\p{Ll},] )(?:January|February|April|June|July|August|September|October|November|December)(?! \p{Lu}|[\p{L}\d])|^(?:January|February|March|April|May|June|July|August|September|October|November|December)(?=\s*(?::|\||–|—|-\s))/gu;
 const HOLIDAY = /\b(?:Labor Day|Memorial Day|Independence Day|Veterans Day|Columbus Day|Presidents?['’]? Day|Martin Luther King(?: Jr\.?)?(?: Day)?|MLK Day|Juneteenth|Thanksgiving(?: Day)?|Christmas(?: Day| Eve)?|New Year['’]?s?(?: Day| Eve)?|Easter|Halloween|Hanukkah|Fourth of July|July Fourth)\b/g;
-const YEAR = new RegExp(`(?<![\\d$€£,.#-])${Y}(?![\\d,]|\\.\\d|%|\\s*(?:hours|days|people|rows|square))`, "g");
+const YEAR = new RegExp(`(?<![\\d$€£,.#-])${Y}(?!\\d|[,.]\\d|%|\\s*(?:hours|days|people|rows|square))`, "g");
 const QUARTER = /\bQ[1-4]\b(?!\s*(?:review|planning|plan|goals|check))/g;
 /** Money in words: "nine thousand dollars". */
-const SPELLED = /\b(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|and)[\s-]+){1,8}dollars\b(?:\s*\(\s*\[amount\]\s*\))?/gi;
+const SPELLED = new RegExp(`${IN_WORDS}(?:\\s*\\(\\s*\\[amount\\]\\s*\\))?`, "gi");
 /** A month written small where nothing else can stand: the whole of a cell, or after a dot ("Month 1 · june"). */
 const SMALL_MONTH = /(?<=^|[·|:]\s*)(?:january|february|march|april|may|june|july|august|september|october|november|december)(?=\s*(?:$|[·|:]))/g;
 /** The paper's own numbers: "RFP 2026-14", "PO #4471". */
@@ -179,6 +180,8 @@ export interface Around {
   called?: Set<string>;
   /** What the member charges: those amounts are theirs to blank, not the client's. */
   fees: Set<number>;
+  /** The price, or the amounts that could be it: an amount in their words that is one of them follows it. */
+  prices?: PriceRead[];
   /** A rule on paying ("An extra day costs $640"): its amounts are the member's own and stay as they are. */
   rates?: true;
   /** A line of the price part that is no rule on paying: weighed like any other. */
@@ -197,10 +200,14 @@ export function tradeIn(text: string, into: Set<string> = new Set()): Set<string
 
 /** "Will we need more people?": a plain word that opens a sentence is no one's name, unless a name's work follows it. */
 const opensPlain = (before: string, after: string) => /(?:^|[.!?:;|•·–—"“”(>]\s*|\s-\s)$/.test(before) && !/^(?:['’‘ʼ]s?\b|,| (?:and|&) \p{Lu}| \p{Lu}\p{Ll}| (?:is|has|will|can|owns?|runs?|keeps?|signs?|says?)\b)/u.test(after);
-const swapAll = (t: string, names: string[], to: string, plain?: Set<string>) => {
+const swapAll = (t: string, names: string[], to: string, plain?: Set<string>, only?: (before: string, after: string) => boolean) => {
   // One word is matched as it is written, or in capitals: "LARK" is a company, "lark" is a bird.
   for (const nm of names) {
     const many = /\s/.test(nm);
+    if (only) {
+      t = t.replace(new RegExp(`(?<![\\p{L}\\d\\[])${escName(nm)}(['’‘ʼ]s?(?![\\p{L}]))?(?![\\p{L}\\d]|-\\p{L})`, "gu"), (m: string, s: string | undefined, at: number) => (only(t.slice(0, at), t.slice(at + nm.length)) ? `${to}${s ? "’s" : ""}` : m));
+      continue;
+    }
     if (plain?.has(nm)) {
       t = t.replace(new RegExp(`(?<![\\p{L}\\d\\[])${escName(nm)}(['’‘ʼ]s?(?![\\p{L}]))?(?![\\p{L}\\d]|-\\p{L})`, "gu"), (m: string, s: string | undefined, at: number) => (opensPlain(t.slice(0, at), t.slice(at + nm.length)) ? m : `${to}${s ? "’s" : ""}`));
       continue;
@@ -231,6 +238,8 @@ export function blanked(text: string, a: Pick<Around, "names" | "part">, count: 
   for (const h of handlesWith(t, names.companies)) t = t.replace(h, "[detail]");
   t = swapAll(t, names.companies, plain.client);
   t = swapAll(t, names.contact, plain.contact, names.plain);
+  // Whoever the member sends is someone else for each client. Where the member tells of their own people, only the line that gives them the seat.
+  if (names.sent?.length && part !== "proof") t = swapAll(t, names.sent, "[name]", undefined, part === "person" || part === "about" ? seated : undefined);
   // The rest of a longer name beside its blank: "[client] Harbor Tools, LLC", and the short name in brackets behind it.
   t = t.replace(/\[client\](?:\s+\p{Lu}[\p{L}&'’.-]*){1,5},?\s+(?:Inc|LLC|LLP|Ltd|Limited|Corp|Corporation|PLC|GmbH)\b\.?/gu, "[client]").replace(/\[client\]\s*\(\s*(?:the\s+)?["“”']?\[client\]["“”']?\s*\)/g, "[client]");
   t = t.replace(/(\[client\])(?:,? (?:Inc|LLC|Ltd|Co|Corp)\.?)/g, "$1").replace(/(\[client contact\])(?:\s+\1)+/g, "$1").replace(/(\[client\])(?:\s+\1)+/g, "$1");
@@ -248,12 +257,12 @@ export function blanked(text: string, a: Pick<Around, "names" | "part">, count: 
 /** Something they have, have bought or are about to: "the customer you have now", "the labs bought later". */
 const HAVE = /\b(?:you|they) (?:already |just |now )?(?:have|own|run|use|sell|buy|make|serve|bought|opened|hired|lost|signed|won|started) (?:now|today|already|so far|last|this|since|at the moment)\b|\b(?:bought|acquired|opened|hired|added|signed) (?:later|next|soon|since|last|this)\b|\bas (?:it|they|each(?: one)?|the deal) (?:closes?|opens?|joins?|comes? (?:in|on))\b/i;
 /** How someone of theirs talks or is: "Marcus's favorite saying", "a loud, sporty crew". */
-const MANNER = /\[client(?: contact)?\]’s\s+(?:\p{L}+\s+){0,3}(?:sayings?|motto|words|habits?|style|temper|rule of thumb|way of|favou?rite|questions?|test|bar|advice|view|take|worry|worries|fear)\b|\bnot only \[client contact\]|\bfits? (?:in with |in to |into |with )?(?:a|an|the|your|their|this)\b[^.]*\b(?:crew|team|group|culture|office|shop|people|staff|family|bunch|floor|room|place)\b/iu;
+const MANNER = /\[client(?: contact)?\]’s\s+(?:\p{L}+\s+){0,3}(?:sayings?|motto|words|habits?|style|temper|rules?(?= (?:is|are|was|were)\b)|rule of thumb|way of|favou?rite|questions?|test|bar|advice|view|take|worry|worries|fear)\b|\bnot only \[client contact\]|\bfits? (?:in with |in to |into |with )?(?:a|an|the|your|their|this)\b[^.]*\b(?:crew|team|group|culture|office|shop|people|staff|family|bunch|floor|room|place)\b/iu;
 /**
  * What any client has, so a line may name it: "[client]'s team", "[client]'s data". Anything else of theirs ("their bank
  * covenant", "their two depots") is a fact of the old one, and would be said of the next.
  */
-const ANYONES = /^(?:(?:own|existing|current|internal|in-house|entire|whole|full|senior|executive|management|finance|financial|sales|marketing|people|hr|it|operations|operating|product|leadership|support|customer|success|data|brand|legal|accounting|daily|day-to-day|key|written|prior|sole|express|reasonable|chief|information|security|technology)\s+)*(?:teams?|staff|leaders?|leadership|management|board(?: of directors)?|people|employees?|personnel|managers?|directors?|officers?|executives?|founders?|owners?|side|names?|behalf|approval|consent|permission|request|expense|cost|discretion|responsibilit\w+|obligations?|duties|use|benefit|needs?|goals?|objectives?|priorities|expectations?|business|organi[sz]ation|company|operations?|offices?|premises|(?:web)?site|data|information|records?|files?|documents?|documentation|systems?|tools?|software|accounts?|books?|materials?|property|policies|procedures|process(?:es)?|brand|logo|voice|values|culture|mission|success|growth|contacts?|representatives?|designee|point of contact|sponsor|counsel|attorneys?|accountants?|auditors?|advis[eo]rs?|calendar|schedule|feedback|reviews?|signature|address|input|questions?|work|projects?|plans?|budget|pipeline|customers?|clients?|market|industry)(?![\p{L}-])/iu;
+const ANYONES = /^(?:(?:fractional|interim|outsourced|virtual|part[- ]time|acting)\s+(?:head|vp|vice president|director|chief|manager|lead(?:er)?|controller|partner|advis[eo]r|v?c[a-z]{1,3}o\b|\p{L}+(?:\s+\p{L}+)?\s+(?:lead(?:er)?|manager|director|officer|team|partner))|(?:own|existing|current|internal|in-house|entire|whole|full|senior|executive|management|finance|financial|sales|marketing|people|hr|it|operations|operating|product|leadership|support|customer|success|data|brand|legal|accounting|daily|day-to-day|key|written|prior|sole|express|reasonable|chief|information|security|technology)\s+)*(?:teams?|staff|leaders?|leadership|management|board(?: of directors)?|people|employees?|personnel|managers?|directors?|officers?|executives?|founders?|owners?|side|names?|behalf|approval|consent|permission|request|expense|cost|discretion|responsibilit\w+|obligations?|duties|use|benefit|needs?|goals?|objectives?|priorities|expectations?|business|organi[sz]ation|company|operations?|offices?|premises|(?:web)?site|data|information|records?|files?|documents?|documentation|systems?|tools?|software|accounts?|books?|materials?|property|policies|procedures|process(?:es)?|brand|logo|voice|values|culture|mission|success|growth|contacts?|representatives?|designee|point of contact|sponsor|counsel|attorneys?|accountants?|auditors?|advis[eo]rs?|calendar|schedule|feedback|reviews?|signature|address|input|questions?|work|projects?|plans?|budget|pipeline|customers?|clients?|market|industry)(?![\p{L}-])/iu;
 const THEIRS = /\[client\]’s\s+([^\s,.;:)][^,.;:)]*)/gu;
 /** "5 [client] desks": how many of something they had. */
 const COUNTED = new RegExp(`(?<![\\p{L}\\d$€£#./-])${NUM}(?:\\s+of)?(?:\\s+the)?\\s+\\[client\\](?:’s)?\\s+(?!(?:will|shall|may|must|can|should|has|have|is|are|agrees?|pays?|owns?|and|or)\\b)\\p{L}{3,}`, "iu");
@@ -280,6 +289,8 @@ const REASON = /\bbecause (?:that(?:(?:'|’)?s| is)|this is|it(?:'|’)s) (?:wh
 const GOT = new RegExp(`\\byou(?:(?:'|’)ve| have)(?: already)?(?: got| had)? (?:only |just |about |over |nearly )?${NUM}\\b(?!\\s+(?:${"free |spare |quiet |clear |full |good |whole "}?)?(?:hours?|days?|weeks?|months?|minutes?|questions?|options?|choices?|ways?|things?|decisions?|copies|copy|of (?:us|me))\\b)`, "iu");
 /** Money raised, a company bought or sold: "a one page story for the round". */
 const EVENT = /\b(?:for|before|after|during|until|till|ahead of|around|since|by) (?:the|your|this|that) (?:\p{Ll}+ )?(?:raise|round|fundraise|fundraising|merger|acquisition|takeover|buy-?out|ipo|listing|spin-?off|exit)\b/iu;
+/** "If this waits until May.": what comes after it is what the old client had to fear. */
+export const WAITS = /^(?:and |but )?if (?:this|it|we|you|nothing|all this|none of this) (?:waits?|slips?|sits?|slides?|drags?|stays? (?:as|like)|does(?:n(?:'|’)t| not) (?:happen|start|change|move)|do(?:n(?:'|’)t| not) (?:start|act|move|change))\b/i;
 /** "Before school starts", "after harvest": the year of one trade. */
 const SEASON = /\b(?:before|after|when|once|until|during|by) (?:the )?(?:(?:school|term|semester|season|harvest|planting) (?:starts?|begins?|opens?|ends?|is (?:in|over|out))|harvest|planting|calving|semester)\b/i;
 /** Something of theirs that was in pieces: "The broken import from the old shop". */
@@ -311,7 +322,7 @@ const PLACED_AS = /^(?:phase|step|part|week|month|day|stage|sprint|section|exhib
 /** Said of one job only. The rules above ask what the client has or does; these ask what could only be true that once. */
 function onlyThen(s: string, called?: Set<string>): boolean {
   if (called?.size) for (const x of calledIn(s)) if (called.has(x)) return true;
-  if (NAMED_JOB.test(s)) return true;
+  if (NAMED_JOB.test(s) || WAITS.test(s)) return true;
   const inc = INCLUDES.exec(s);
   if (inc && words(inc[1]).some((w) => !everyday(w) && !BLAND.test(w))) return true;
   return REASON.test(s) || GOT.test(s) || EVENT.test(s) || SEASON.test(s) || BROKEN.test(s) || IN_YOURS.test(s) || [...s.matchAll(THAT_ONE)].some((m) => !NOT_ONE.test(m[1]));
@@ -319,6 +330,7 @@ function onlyThen(s: string, called?: Set<string>): boolean {
 
 /** One sentence, item or row: what is left of it, or why it came out. In a contract nothing comes out: a name is blanked, the clause stays. */
 export function weigh(line: string, a: Around, count: Tally, where: Where): { text: string } | { gone: Omit<Gone, "at"> } | null {
+  inTime();
   const holes: string[] = [];
   const legal = a.part === "terms" || a.part === "agreement" || (a.part === "price" && !a.plain);
   const own = a.part === "person" || a.part === "about";
@@ -340,7 +352,7 @@ export function weigh(line: string, a: Around, count: Tally, where: Where): { te
     return `\uE000${holes.length - 1}\uE001`;
   });
   if (noted) t = t.replace(/\s{2,}/g, " ").replace(/\s+([,.;:])/g, "$1").replace(/^[\s,.;:–—-]+$/, "").trim();
-  if (a.rates) t = t.replace(new RegExp(MONEY.source, "gi"), (m) => `\uE000${holes.push(m) - 1}\uE001`);
+  if (a.rates) t = t.replace(new RegExp(CASH.source, "gi"), (m) => `\uE000${holes.push(m) - 1}\uE001`);
   // The member's own phone and address stay as they are.
   for (const c of a.names.ownContacts) t = t.split(c).reduce((x, y) => `${x}\uE000${holes.push(c) - 1}\uE001${y}`);
   const back = (s: string) => s.replace(/\uE000(\d+)\uE001/g, (_m, i: string) => holes[Number(i)]);

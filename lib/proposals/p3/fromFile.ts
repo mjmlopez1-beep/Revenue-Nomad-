@@ -3,9 +3,10 @@
  *
  *   readTemplate3   the uploaded file, read here on this server (lib/proposals/reader). The file itself is never kept.
  *                   What comes back is the member's own words with the old client taken out. When Merlin is not sure
- *                   whose proposal it was, it asks first and keeps nothing. No outside service sees any of it, unless
+ *                   whose proposal it was, it asks first and saves nothing. No outside service sees any of it, unless
  *                   RN_P3_SECOND is on and the member said yes: then its lines, names taken out, are gone over once
  *                   more (secondLook.ts).
+ *   answerTemplate3 their answer to a question on the way ("Who was this for?"), from what was read a moment ago
  *   startKind3      one of Merlin's six kinds, through the same check
  *   keepTemplate3   "Looks right": the template is saved with what the member tapped, and their stories go to their
  *                   Evidence Bank as private drafts
@@ -21,7 +22,7 @@ import { loadState, tableInternals as T } from "../../table";
 import { NotRead, readDoc } from "../reader/index";
 import { plainRole } from "../reader/names";
 import type { PriceChoice } from "../reader/price";
-import { templateOf, type TemplateRead } from "../reader/template";
+import { templateOf, type TemplateDoc, type TemplateRead } from "../reader/template";
 import { ProposalProblem, proposalInternals as PI } from "../store";
 import { p3TemplatesFor } from "./flag";
 import { READY } from "./ready";
@@ -29,7 +30,7 @@ import { secondLook } from "./secondLook";
 import type { AGREE_READ } from "./secondReads";
 import { P3_OFF, p3Internals } from "./server";
 import { choiceWords, offerWords } from "./priceSay";
-import { TPL_CHARS_MOST, TPL_PACKS_MOST, TPL_PENDING_DAYS, TPL_TEMPLATES_MOST, blocksOf, changed, cleanPacks, cleanPrice, pendingParts, slimLibrary, takenWords, withRates, type TplChanges } from "./tpl";
+import { TPL_CHARS_MOST, TPL_PACKS_MOST, TPL_PENDING_DAYS, TPL_TEMPLATES_MOST, blocksOf, changed, cleanPacks, cleanPrice, namesOpen, pendingParts, slimLibrary, takenWords, withRates, type TplChanges } from "./tpl";
 import { SELLS_NAME, TPL_SELLS, type Client3, type P3Library, type PendingPart, type PendingTemplate, type PriceRead, type SavedTemplate, type TplFrom, type TplPack, type TplSells } from "./types";
 
 const { who, rid, line, pageOf } = p3Internals;
@@ -53,6 +54,41 @@ async function oneAtATime<R>(work: () => Promise<R>): Promise<R> {
   }
 }
 
+/**
+ * What was read from a file, while the member answers one question about it, so that a phone sends the file once. In this server's memory and
+ * nowhere else: never in the store, a file, a log or an error. It still names the old client. So it is there for the member who sent it only,
+ * under a key nobody can guess, one each, and it is gone when they answer, when they start over, and after five minutes at the latest.
+ * Gone already, or never kept because the server holds enough: the page sends the file again, and nobody is asked anything twice.
+ */
+export const TPL_HELD_MS = 5 * 60_000;
+/** Letters of one reading, and of all of them together. */
+export const TPL_HELD_MOST = { one: 1_500_000, all: 12_000_000 };
+const held = new Map<string, { key: string; doc: TemplateDoc; size: number; ends: ReturnType<typeof setTimeout> }>();
+function letGo(member: string): void {
+  const h = held.get(member);
+  if (h) clearTimeout(h.ends), held.delete(member);
+}
+function hold(member: string, doc: TemplateDoc, ms = TPL_HELD_MS): string | undefined {
+  letGo(member);
+  const size = JSON.stringify(doc).length;
+  let all = size;
+  for (const h of held.values()) all += h.size;
+  if (size > TPL_HELD_MOST.one || all > TPL_HELD_MOST.all) return undefined;
+  const key = randomBytes(24).toString("base64url");
+  const ends = setTimeout(() => held.get(member)?.key === key && held.delete(member), ms);
+  ends.unref?.();
+  held.set(member, { key, doc, size, ends });
+  return key;
+}
+function take(member: string, key: unknown): TemplateDoc | null {
+  const h = held.get(member);
+  if (!h || typeof key !== "string" || h.key !== key) return null;
+  letGo(member);
+  return h.doc;
+}
+/** For the suite: how many readings wait, and one put there for less than five minutes. */
+export const tplHeld = { count: () => held.size, hold, take };
+
 /** One amount that could be their price. For the member's own screen only: `line` is the file's line it stands in, and is never kept. */
 export interface PriceTap {
   say: string;
@@ -65,8 +101,10 @@ export interface CheckRow {
   from: TplFrom;
   /** Their words as they will be kept, or would be if they keep a part that is written new each time. */
   body: string;
-  /** What came out. `l`: this line goes back with one tap, once its names are theirs. */
+  /** What came out. `l`: this line goes back with one tap. */
   gone: { text: string; names: string[]; why: string; l?: number }[];
+  /** Lines that stay, though a word in them may be about the old client. One tap takes each out. */
+  doubt?: { at: number; s?: number; text: string; word: string }[];
   /** Written new each time, but their own words can stay instead. */
   spare?: true;
   /** Too long to keep. */
@@ -104,6 +142,8 @@ export interface TemplateCheck {
   ask: string[];
   /** Asked once, before a closer reader sees the words. Nothing was sent yet, and nothing is kept. */
   agree?: typeof AGREE_READ;
+  /** With a question: what to answer with, so the file isn't sent again. Missing, or too late: the page sends the file with the answer. */
+  key?: string;
 }
 
 const key = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
@@ -181,11 +221,14 @@ function checkOf(p: PendingTemplate, t: TemplateRead | null, bank: boolean, taps
       const part = t?.parts[i];
       let l = 0;
       const gone = (part?.gone ?? []).map((g) => {
-        const back = x.lines?.[l]?.text === g.text && x.lines[l].n === g.names.length ? l++ : undefined;
-        return { text: g.text, names: g.theirs ? [] : g.names, why: g.why, ...(back !== undefined ? { l: back } : {}) };
+        const back = x.lines?.[l]?.text === g.text ? l++ : undefined;
+        return { text: g.text, names: namesOpen(g) ? g.names : [], why: g.why, ...(back !== undefined ? { l: back } : {}) };
       });
+      const doubt = x.from === "yours" && x.body ? (part?.doubt ?? []) : [];
       // A first page is called what it is: its own title is the old file's name.
-      return { title: x.kind === "cover" ? "Opening" : x.title, from: x.from, body: withRates(x.body, x.rates) || x.spare || "", ...(x.kind === "investment" ? { price: true as const } : {}), gone, ...(x.spare && x.from === "new" ? { spare: true as const } : {}), ...((x as { long?: true }).long || part?.long ? { long: true as const } : {}) };
+      return {
+        ...(doubt.length ? { doubt } : {}),
+        title: x.kind === "cover" ? "Opening" : x.title, from: x.from, body: withRates(x.body, x.rates) || x.spare || "", ...(x.kind === "investment" ? { price: true as const } : {}), gone, ...(x.spare && x.from === "new" ? { spare: true as const } : {}), ...((x as { long?: true }).long || part?.long ? { long: true as const } : {}) };
     }),
     taken: t ? takenWords(t.taken) : "",
     client: t?.client ?? null,
@@ -203,25 +246,56 @@ function checkOf(p: PendingTemplate, t: TemplateRead | null, bank: boolean, taps
 export async function readTemplate3(token: string | null, fileName: unknown, bytes: Uint8Array, client?: string | null, nowMs = Date.now(), say?: string | null): Promise<TemplateCheck> {
   const { s, me } = await gate(token);
   PI.buildGate(s, me.id, nowMs);
-  const lib = s.p3lib?.[me.id];
-  const site = me.email.split("@")[1]?.toLowerCase() ?? "";
-  const own = { people: [me.name], firms: [...new Set([firmInTitle(PI.titleOf(s, me)), ...(lib?.templates ?? []).map((x) => x.firm ?? "")].filter(Boolean))], sites: site ? [site] : [] };
-  const answered = client === undefined || client === null ? null : line(client, 120);
-  const { doc, rules } = await oneAtATime(async () => {
+  letGo(me.id);
+  const doc = await oneAtATime(async () => {
     try {
-      const doc = await readDoc(line(fileName, 200) || "file", Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
-      return { doc, rules: templateOf(doc, own, answered) };
+      return await readDoc(line(fileName, 200) || "file", Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
     } catch (e) {
       if (e instanceof NotRead) throw new ProposalProblem(e.message, 422);
       throw e;
     }
   });
+  return made(token, { s, me }, doc, client, nowMs, say);
+}
+/** Too late to answer from memory: the page sends the file with the same answer, and says nothing about it. */
+export const READ_AGAIN = 410;
+/** Their answer to the question before: the same reading, with the client they named or the "yes" or "no" they said. */
+export async function answerTemplate3(token: string | null, a: { key?: unknown; client?: unknown; say?: unknown }, nowMs = Date.now()): Promise<TemplateCheck> {
+  const { s, me } = await gate(token);
+  PI.buildGate(s, me.id, nowMs);
+  const doc = take(me.id, a.key);
+  if (!doc) throw new ProposalProblem("Pick your file once more.", READ_AGAIN);
+  return made(token, { s, me }, doc, typeof a.client === "string" ? a.client : null, nowMs, typeof a.say === "string" ? a.say : null);
+}
+/** They started over: what was read is gone at once. */
+export async function forgetTemplate3(token: string | null): Promise<{ ok: true }> {
+  const { me } = await gate(token);
+  letGo(me.id);
+  return { ok: true };
+}
+async function made(token: string | null, { s, me }: Pick<Awaited<ReturnType<typeof gate>>, "s" | "me">, doc: TemplateDoc, client: string | null | undefined, nowMs: number, say?: string | null): Promise<TemplateCheck> {
+  const lib = s.p3lib?.[me.id];
+  const site = me.email.split("@")[1]?.toLowerCase() ?? "";
+  const own = { people: [me.name], firms: [...new Set([firmInTitle(PI.titleOf(s, me)), ...(lib?.templates ?? []).map((x) => x.firm ?? "")].filter(Boolean))], sites: site ? [site] : [] };
+  const answered = client === undefined || client === null ? null : line(client, 120);
+  let rules: TemplateRead;
+  try {
+    rules = templateOf(doc, own, answered);
+  } catch (e) {
+    if (e instanceof NotRead) throw new ProposalProblem(e.message, 422);
+    throw e;
+  }
   const bank = evidenceOpen(s, me.id, nowMs);
   const asks = (ask: string[]): TemplateCheck => ({ id: "", source: "file", sells: rules.sells, role: "", price: null, priceSay: "", packs: [], asksPrice: false, prices: [], rules: "", rows: [], taken: "", client: null, stories: [], bank, still: [], ask });
-  if (rules.ask.length) return asks(rules.ask.slice(0, 4));
+  /** A question on the way: the reading waits in memory for the answer. */
+  const wait = (c: TemplateCheck): TemplateCheck => {
+    const key = hold(me.id, doc);
+    return key ? { ...c, key } : c;
+  };
+  if (rules.ask.length) return wait(asks(rules.ask.slice(0, 4)));
   // A closer reader goes over the lines, if the member said it may. It can take a while, so no other file waits for it.
   const look = await secondLook(token, { doc, own, client: answered }, rules, say, nowMs);
-  if (look.agree) return { ...asks([]), agree: look.agree };
+  if (look.agree) return wait({ ...asks([]), agree: look.agree });
   const t = look.template;
   if (!t.parts.some((p) => p.body || p.from !== "yours")) throw new ProposalProblem("Merlin found no sections in that file. Try the Word or PDF you sent.", 422);
   // The reader takes the old client out of every line that stays. If one is still there, nothing is kept.
@@ -271,13 +345,18 @@ function changesOf(raw: unknown): TplChanges {
   const back = (Array.isArray(r.back) ? r.back : []).slice(0, 400).flatMap((b) => {
     const q = (b && typeof b === "object" ? b : {}) as Record<string, unknown>;
     const names = (Array.isArray(q.names) ? q.names : []).map((x) => line(x, 80)).filter(Boolean).slice(0, 8);
-    return Number.isInteger(q.p) && Number.isInteger(q.l) && names.length ? [{ p: Number(q.p), l: Number(q.l), names }] : [];
+    return Number.isInteger(q.p) && Number.isInteger(q.l) ? [{ p: Number(q.p), l: Number(q.l), names }] : [];
+  });
+  const cut = (Array.isArray(r.cut) ? r.cut : []).slice(0, 400).flatMap((b) => {
+    const q = (b && typeof b === "object" ? b : {}) as Record<string, unknown>;
+    return [q.p, q.at].every((n) => Number.isInteger(n) && Number(n) >= 0) ? [{ p: Number(q.p), at: Number(q.at), ...(Number.isInteger(q.s) && Number(q.s) >= 0 ? { s: Number(q.s) } : {}) }] : [];
   });
   return {
     ...((TPL_SELLS as readonly unknown[]).includes(r.sells) ? { sells: r.sells as TplSells } : {}),
     from,
     off: nums(r.off),
     back,
+    cut,
     drop: (Array.isArray(r.drop) ? r.drop : []).map((x) => line(x, 120)).filter(Boolean).slice(0, 60),
     ...(r.price !== undefined ? { price: cleanPrice(r.price) } : {}),
     ...(r.packs !== undefined ? { packs: cleanPacks(r.packs) } : {}),
@@ -304,12 +383,13 @@ export async function keepTemplate3(token: string | null, a: { id?: unknown; cha
     // A price nobody confirmed is never saved, and never left out without a word.
     if (p.unpriced && c.price === undefined && !c.packs?.length) throw new ProposalProblem(ASK_PRICE, 409);
     if (l.templates.length >= TPL_TEMPLATES_MOST) throw new ProposalProblem(`You have ${TPL_TEMPLATES_MOST} templates, the most there is. Remove one first.`, 409);
-    const mine = changed(p.parts, c, (name) => marked(name, p));
-    if (!mine.length) throw new ProposalProblem("Keep at least one section.");
     const sells = c.sells ?? p.sells;
     // One price in place of the packages: they are gone, unless they came with it.
     const packs = c.packs ?? (c.price !== undefined ? [] : (p.packs ?? []));
     const price = packs.length ? (packs.find((x) => x.pick)?.price ?? null) : c.price !== undefined ? c.price : p.price;
+    // With packages nobody knows which price the client takes, so the price said in their own words is a blank again.
+    const mine = changed(p.parts, c, (name) => marked(name, p), packs.length ? null : price);
+    if (!mine.length) throw new ProposalProblem("Keep at least one section.");
     const blocks = blocksOf(mine);
     const long = blocks.reduce((n, b) => n + (b.body?.length ?? 0), 0);
     if (long > TPL_CHARS_MOST * 1.5) throw new ProposalProblem("That's more than one template holds. Set a long section to New each time.");

@@ -4,7 +4,7 @@
  * the candidates are grouped by how they look, and the group whose words best name a proposal's parts
  * ("What we heard", "Fees", "Next steps") is taken as the section headings. Pure.
  */
-import { calm, isCaps, words, type Doc, type DocLine } from "./doc";
+import { calm, isCaps, LINE_MOST, words, type Doc, type DocLine } from "./doc";
 import { partNamed } from "./kinds";
 
 export interface Section {
@@ -136,6 +136,8 @@ function sectionStyle(heads: Head[], lines: DocLine[], pages: number): Set<strin
 
 const join = (a: string, b: string) => (/[a-z]-$/.test(a) && /^[a-z]/.test(b) ? a.slice(0, -1) + b : `${a} ${b}`);
 
+/** A paragraph that goes on for pages is cut where a sentence ends. */
+const tooLong = (s: string) => s.length > LINE_MOST && (/[.!?;:]["”’)\]]*$/.test(s.slice(-8)) || s.length > LINE_MOST * 2);
 /** Lines back into paragraphs and items. */
 function bodyOf(lines: DocLine[], heads: Map<number, Head>, from: number, to: number): string {
   const out: string[] = [];
@@ -151,7 +153,7 @@ function bodyOf(lines: DocLine[], heads: Map<number, Head>, from: number, to: nu
     if (l.item) out.push(`- ${l.text}`);
     // "Workstream 7" or a bold line under a bullet is the next thing, not the rest of the bullet.
     else if (out.length && out.at(-1)!.startsWith("- ") && (STEP_WORD.test(l.text) || (l.bold && i > from && !lines[i - 1].bold))) out.push(l.text);
-    else if (out.length && !l.first && !out.at(-1)!.startsWith("## ") && !l.text.includes(" | ") && !out.at(-1)!.includes(" | ")) out[out.length - 1] = join(out.at(-1)!, l.text);
+    else if (out.length && !l.first && !out.at(-1)!.startsWith("## ") && !l.text.includes(" | ") && !out.at(-1)!.includes(" | ") && !tooLong(out.at(-1)!)) out[out.length - 1] = join(out.at(-1)!, l.text);
     else out.push(l.text);
   }
   return out.join("\n");
@@ -164,11 +166,11 @@ function withoutContents(lines: DocLine[]): DocLine[] {
   if (at < 0) return lines;
   const page = lines[at].page;
   const rest = lines.filter((l) => l.page === page);
-  const listed = rest.filter((l) => /(?:\.{3,}|\s|\|)\s*\d{1,3}$/.test(l.text) || words(l.text).length <= 8).length;
+  const listed = rest.filter((l) => /(?:\.{3}|\s|\|)\s*\d{1,3}$/.test(l.text.slice(-40)) || words(l.text).length <= 8).length;
   return listed >= rest.length * 0.7 && rest.length >= 4 ? lines.filter((l) => l.page !== page) : lines;
 }
 
-const entry = (t: string) => bare(t.replace(/ \| /g, " ")).toLowerCase().replace(/(?:[.\s…]*)\b\d{1,3}$/, "").replace(/[^\p{L}\d]+/gu, " ").trim();
+const entry = (t: string) => bare(t.replace(/ \| /g, " ")).toLowerCase().replace(/(?<![.\s…])[.\s…]*\b\d{1,3}$/, "").replace(/[^\p{L}\d]+/gu, " ").trim();
 /** The headings listed once more, one a line, with no title over the list (a page's own index, an agenda): it goes. */
 function withoutIndex(lines: DocLine[], heads: Head[]): DocLine[] {
   const at = new Map<string, number>();
@@ -415,6 +417,7 @@ function bySlide(lines: DocLine[], inside: Map<number, Head>, base: number): Sec
   return out;
 }
 
+const STEP_ROW = /^(?:step|phase|stage|sprint|weeks?|months?|workstream|milestone|track)\s+(?:\d|one\b|two\b|three\b|four\b|five\b|six\b)[^|]*\| [^|]{1,40}$/i;
 /** "and 3% of every" over a heading "order you ship.": bold words that only wrapped are one sentence again. */
 function unbroken(body: string): string {
   const L = body.split("\n");
@@ -423,6 +426,8 @@ function unbroken(body: string): string {
     const a = out.at(-1) ?? "";
     // A line that opens with a quote mark and never closes it goes on, however short it is.
     const quoted = /^["“][^"”]+$/.test(a);
+    // "Step 3 - Read the letters | Do first" over its own list is that list's heading, with its mark.
+    if (l.startsWith("- ") && STEP_ROW.test(a) && a.split(" | ").length === 2) out[out.length - 1] = `## ${a.replace(" | ", " · ")}`;
     if (/^## \p{Ll}/u.test(l) && words(l).length <= (quoted ? 16 : 7) && !a.startsWith("## ") && (quoted || words(a).length >= 6) && !a.includes(" | ") && !/[.!?:;]["”’)\]]*$/.test(a)) out[out.length - 1] = `${a} ${l.slice(3)}`;
     else out.push(l);
     return out;

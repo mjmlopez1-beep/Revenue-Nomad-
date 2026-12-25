@@ -26,7 +26,7 @@ const isQuote = (t: string) => /^[“"]/.test(t) && words(t).length >= 4;
 const QUOTE_AFTER = /^(.{12,}?)\s+[“"]([^”"]{20,600})[”"]\s*(?:[-–—~|]\s*)?(\p{Lu}[^.!?]{2,80})?\.?$/u;
 /** "5x", "$6.4M", "3 hires": a figure set large, not the name of anyone's work. */
 const FIGURE = /^[$€£]?\s?\d[\d,.]*\s?(?:%|x|k|m|\+|percent)?(?:\s+\S+){0,2}$/i;
-/** "Lucinda Harrow, partner, Fenn & Harrow": who said the words above. */
+/** "Renee Oduya, partner, Oduya & Bell": who said the words above. */
 const SAYER = (t: string) => words(t).length <= 14 && !/[.!?]$/.test(t.replace(/\b(?:Inc|Co|Ltd|Corp|Jr|Sr)\.$/, "")) && (TITLE.test(t) || /,/.test(t) || /^[-–—~]/.test(t)) && /^[-–—~\s]*(?:Dr\. |Managing |Senior |Former )?\p{Lu}/u.test(t);
 const FORM = /\b(?:policy number|certificate|insured|insurer|holder|coverage|liability limit|naic|w-?9|taxpayer|ein\b|duns|references? available|contact person|phone|telephone|email)\b/i;
 const DID = /\b(?:went|grew|rose|fell|dropped|cut|moved|improved|increased|reduced|saved|raised|doubled|tripled|brought|closed|hired|built|rebuilt|helped|won|launched|led|ran|prepared|made|killed|took|takes|stopped|put|gave|turned|opened|designed|set up|worked|trained|created|delivered|replaced|now)\b/i;
