@@ -6,7 +6,7 @@
  * fractional like the member next, ranked, with High, Medium or Low (never a number, BUILD_PLAN part
  * 8), the two or three signals behind each (their real kinds, lib/radar), when a hire is likely, the
  * suggested move and the member's way in. A right panel explains the picked company signal by
- * signal, with a timeline, its fit, who leads the member's function there, and "Not for me" (Why
+ * signal, each with when it was, its fit, who leads the member's function there, and "Not for me" (Why
  * not, lib/radar/out.ts). Its Tune tab leans the ball toward the signals the member cares about
  * (lib/radar/tune.ts, Profile.radarTune), in plain words, and says how it reaches them.
  *
@@ -66,7 +66,8 @@ import { firstOf, ownOf } from "../firstVisit";
 import { plural } from "../hooks";
 import { fitCount, fitFor, fitMissing } from "../ui3/model";
 import { fitMissingWords } from "@/lib/idealClient";
-import { dateWords, sigLine, stillWords, groupCounts, kindLabel, latestAt, moveOf, movedCount, newSince, rangesNote, sinceWords, sourcesLine, timeline, TL_EDGE, whenLong, whenWords, withStep, type WayFacts } from "./crystalModel";
+import { leaderOfRec, type LeaderStatus } from "@/lib/read/leaderStatus";
+import { dateWords, sigLine, sigSaid, groupCounts, latestAt, moveOf, movedCount, newSince, rangesNote, sinceWords, sourcesLine, whenLong, whenWords, withStep, type WayFacts } from "./crystalModel";
 import "../workbench/workbench.css";
 import "./crystal.css";
 import { withCommas } from "@/lib/withCommas";
@@ -647,7 +648,7 @@ export function CrystalBallPage() {
                       </span>
                     );
                   if (id === "cb-band") return rr.band ? <LikelihoodChip band={rr.band} /> : null;
-                  if (id === "cb-why") return <WhyCell row={rr} fn={fn} today={today} />;
+                  if (id === "cb-why") return <WhyCell row={rr} fn={fn} lead={leaderOfRec(r.i.c, fn)} today={today} />;
                   if (id === "cb-when") return <span className="cb-when">{whenWords(rr.h, rr.sigs ?? [], today) ?? "Not dated"}</span>;
                   if (id === "cb-move") {
                     const m = moveOf(rr, wayOf(r.i));
@@ -761,11 +762,11 @@ export function CrystalBallPage() {
 
 /* ---------- a row's Why now ---------- */
 
-function WhyCell({ row, fn, today }: { row: RadarRow; fn: string | null; today: string }) {
+function WhyCell({ row, fn, lead, today }: { row: RadarRow; fn: string | null; lead: LeaderStatus | null; today: string }) {
   const sigs: RadarSigView[] = row.sigs?.length ? row.sigs : row.kinds.map((k, n) => ({ kind: k, line: row.lines[n] ?? row.lines[0] ?? "" }));
-  const labels = [...new Set(sigs.map((x) => kindLabel(x.kind, fn)))];
-  const lead = sigs[0];
-  const when = lead?.ongoing ? stillWords(lead.checked, today) : dateWords(lead?.at ?? row.day, today);
+  const labels = [...new Set(sigs.map((x) => sigSaid(x, fn, lead, today).label))];
+  const first = sigs[0] ? sigSaid(sigs[0], fn, lead, today) : null;
+  const when = sigs[0]?.ongoing ? first?.when ?? "" : dateWords(sigs[0]?.at ?? row.day, today);
   return (
     <span className="cb-why">
       <span className="cb-why-chips">
@@ -776,7 +777,7 @@ function WhyCell({ row, fn, today }: { row: RadarRow; fn: string | null; today: 
         ))}
         {labels.length > 2 && <span className="cb-sig more">+{labels.length - 2}</span>}
       </span>
-      <span className="cb-why-line">{sigLine(lead?.whyNow || lead?.line || "", when)}</span>
+      <span className="cb-why-line">{sigLine(first?.line ?? "", when)}</span>
     </span>
   );
 }
@@ -824,7 +825,7 @@ function WhyPanel({
   // DATA-2: the same fit, count and wording as the list's ring (ui3/model.ts fitFor, fitCount): never a second score here.
   const fit3 = fitFor(i, ui.me);
   const fitLine = fit3.client ? `${fit3.client.words}.` : [`${fitCount(fit3)}${fit3.of ? `, ${fit3.band.toLowerCase()}` : ""}.`, fit3.of ? fitMissingWords(fitMissing(fit3)) : ""].filter(Boolean).join(" ");
-  const tl = timeline(sigs, view.today);
+  const read = leaderOfRec(i.c, fn);
   const lead = fn ? i.leads.find((l) => l.fn === fn) : null;
   const teamAt = i.c.leads?.teamAt;
   const leadWords = !fn
@@ -866,21 +867,24 @@ function WhyPanel({
       <section className="cb-p-sec" aria-label="What put it in your ball">
         <h3>What put it here</h3>
         <ol className="cb-p-sigs">
-          {sigs.map((x, k) => (
-            <li key={k}>
-              <span className="cb-dot" aria-hidden>
-                {k + 1}
-              </span>
-              <span>
-                <span className="cb-p-sig-h">
-                  <strong>{kindLabel(x.kind, fn)}</strong>
-                  {x.at ? <span className="cb-muted">{dateWords(x.at, view.today)}</span> : x.ongoing ? <span className="cb-muted">{stillWords(x.checked, view.today)}</span> : null}
-                  {x.weight && <span className={`cb-weight w-${x.weight.toLowerCase()}`}>{x.band ? STRENGTH_WORD[x.band] : x.weight}</span>}
+          {sigs.map((x, k) => {
+            const said = sigSaid(x, fn, read, view.today);
+            return (
+              <li key={k}>
+                <span className="cb-dot" aria-hidden>
+                  {k + 1}
                 </span>
-                <span className="cb-p-sig-l">{x.whyNow || x.line}</span>
-              </span>
-            </li>
-          ))}
+                <span>
+                  <span className="cb-p-sig-h">
+                    <strong>{said.label}</strong>
+                    {said.when && <span className="cb-muted">{said.when}</span>}
+                    {x.weight && <span className={`cb-weight w-${x.weight.toLowerCase()}`}>{x.band ? STRENGTH_WORD[x.band] : x.weight}</span>}
+                  </span>
+                  <span className="cb-p-sig-l">{said.line}</span>
+                </span>
+              </li>
+            );
+          })}
         </ol>
         <p className="cb-muted">{sourcesLine(sigs)}</p>
         <p className="cb-p-fit">
@@ -891,32 +895,6 @@ function WhyPanel({
             <strong>Who leads {fn} there.</strong> {leadWords}
           </p>
         )}
-      </section>
-
-      <section className="cb-p-sec" aria-label="Signals over time">
-        <h3>
-          Timeline <span className="cb-muted cb-legend"><span className="cb-key sig" aria-hidden /> Signal</span>
-        </h3>
-        <div className="cb-tl" role="img" aria-label={`${plural(sigs.length, "signal")} in the last 12 months.${whenLong(row.h) ? ` ${whenLong(row.h)}.` : ""}`}>
-          <div className="cb-tl-box" style={{ height: sigs.length * 20 + 14 }}>
-            {sigs.map((_, k) => (
-              <span key={`l${k}`} className="cb-tl-lane" style={{ top: k * 20 + 8 }} />
-            ))}
-            {tl.dots.map((x, k) =>
-              x === null ? null : (
-                <span key={`d${k}`} className="cb-tl-dot" style={{ top: k * 20, left: `calc(${(x * 100).toFixed(1)}% - 9px)` }}>
-                  {k + 1}
-                </span>
-              ),
-            )}
-            <span className="cb-tl-now" style={{ left: `${((1 - TL_EDGE) * 100).toFixed(1)}%` }} />
-          </div>
-          <div className="cb-tl-axis">
-            <span>12 months ago</span>
-            <span>6 months ago</span>
-            <strong>Today</strong>
-          </div>
-        </div>
       </section>
 
       <section className="cb-p-sec" aria-label="Your move">

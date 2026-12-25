@@ -483,7 +483,8 @@ async function browser() {
         for (const m of seed.members.slice(40, 90)) {
           if (m.email === who.email) continue;
           await find.fill(m.email);
-          await sheet.locator("[data-on-merlin='1']").first().waitFor({ timeout: 2500 }).catch(() => {});
+          // The sheet's answer for this address, whichever it is: on Merlin, or not yet.
+          await sheet.locator("[data-on-merlin]").first().waitFor({ timeout: 6000 }).catch(() => {});
           const on = sheet.locator("[data-on-merlin='1']").first();
           if (!(await on.count())) continue;
           if ((await on.getAttribute("data-standing")) === "connected" || (await on.locator("[data-member-connect='asked']").count())) before = m.name;

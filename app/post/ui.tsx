@@ -27,7 +27,8 @@ import { owedLine } from "./ledger";
 import { MonthYear } from "./MonthYear";
 import { ProOffer, sendSignal, type ProWhere } from "./ProOffer";
 import { CreditsWall, GetCredits, UpgradeNote, openPlans } from "./Billing";
-import { CAPPED_PRO, CAPPED_SHORT, PRICE_SAY, CONTACT_PRICE, earnsOf, isContactDetail, priceOf } from "@/lib/priceWords";
+import { useFreeEmail } from "./ui3/homeDayStore";
+import { CAPPED_PRO, CAPPED_SHORT, FREE_SAY, PRICE_SAY, CONTACT_PRICE, earnsOf, isContactDetail, priceOf } from "@/lib/priceWords";
 import { InvitePanel } from "./Invite";
 import { SEAT_YIELD, tappedWhat, wallBack } from "./earnBack";
 import { companyLater, freeCompanyNow, marksConfirmed, proOpensUsed, unlockFreeWords } from "./display";
@@ -586,18 +587,23 @@ export function ContactUnlock({
   useEffect(() => {
     if (credits >= CONTACT_PRICE) setZero(false);
   }, [credits]);
-  const broke = credits < CONTACT_PRICE;
-  const later = !broke && ui.me.unlocksLeft === 0;
-  const price = plural(CONTACT_PRICE, "credit");
+  // Your first reply: this one email opens free (the server decides, and says so in the day).
+  const free = useFreeEmail(field === "email" ? id : null);
+  const broke = !free && credits < CONTACT_PRICE;
+  const later = !free && !broke && ui.me.unlocksLeft === 0;
+  const price = free ? FREE_SAY : plural(CONTACT_PRICE, "credit");
   const first = who || ui.firstNameOf?.(id);
   const what = first ? `${first}'s ${field}` : `this ${field}${at ? ` at ${at}` : ""}`;
   const source = cell?.s === "locked" ? lockSource(cell) : "";
   const say = later ? "You've used today's opens. Opens again tomorrow" : `Unlock ${what} for ${price}`;
-  const word = field === "email" ? "Unlock email" : "Unlock phone";
+  const word = `Unlock ${field}${free ? " · free" : ""}`;
+  // Free: no pill, because no credits are spent.
+  const freeLook: { cost?: null; "data-free"?: string } = free ? { cost: null, "data-free": "" } : {};
   return (
     <span className="tp-cell cu" data-cell={k} ref={ref}>
       <CreditButton
         cost={later ? null : CONTACT_PRICE}
+        {...freeLook}
         className="cu-btn"
         data-contact-unlock={field}
         disabled={flags.busy}
@@ -612,7 +618,7 @@ export function ContactUnlock({
           setZero(true);
         }}
       >
-        {flags.busy ? "Unlocking" : later ? "Opens tomorrow" : named ? word : "Unlock"}
+        {flags.busy ? "Unlocking" : later ? "Opens tomorrow" : named || free ? word : "Unlock"}
       </CreditButton>
       {zero && ref.current && <ZeroCredits anchor={ref.current} id={id} need={CONTACT_PRICE} onClose={() => setZero(false)} />}
     </span>

@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, firstTarget, morePicks, nextWords, openPicks, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
+import { underPlan, type ReplyPlan } from "@/lib/firstReply";
 import { STAGE_WORDS, type PipelineView } from "@/lib/pipeline";
 import { MORE_MOVES_LINE } from "@/lib/moves";
 import { picTitle } from "@/lib/paths/ties";
@@ -43,6 +44,7 @@ import { setCrystalView } from "./crystalView";
 import { setDealFocus, setPipelineFilter } from "./dealFocus";
 import { useOncePerSession } from "./HomeMoves";
 import { loadDay, sawDay, tapDay, useDay } from "./homeDayStore";
+import { FirstReply } from "./FirstReply";
 import * as shareApi from "./work/evidence/share/api";
 import "./homeLoop.css";
 
@@ -87,6 +89,8 @@ export function HomeLoop({ since = null }: { /** The member's last visit before 
       <DayBones />
     );
 
+  // In the trial, until the first reply: the plan leads, and what is left of the loop waits quietly under it.
+  if (day.reply) return <PlanHome day={underPlan(day)} plan={day.reply} pipe={pipe} />;
   const one = firstTarget(day);
   if (one) return <FirstTarget day={day} t={one} />;
 
@@ -126,6 +130,31 @@ export function HomeLoop({ since = null }: { /** The member's last visit before 
       {nums[2] ? <Targets day={day} n={no(2)} /> : null}
       {net ? <Network net={net} n={no(3)} /> : null}
       {nums[4] ? <Pipeline day={day} n={no(4)} /> : null}
+    </div>
+  );
+}
+
+/** Your first reply (FirstReply.tsx) at the top, then the loop's own sections that have something in them: no numbers, no lime. */
+function PlanHome({ day, plan, pipe }: { day: HomeDay; plan: ReplyPlan; pipe: PipelineView | null }) {
+  const away = awayWords(day.away);
+  return (
+    <div className="dl" data-day={day.day}>
+      {away ? (
+        <p className="dl-away" data-day-away>
+          {away}
+        </p>
+      ) : null}
+      <FirstReply plan={plan} pipe={pipe} />
+      <div className="dl dl-quiet">
+        {day.follow.length ? (
+          <div className="dl-top one">
+            <Follow day={day} pipe={pipe} n={0} />
+          </div>
+        ) : null}
+        {day.targets.length ? <Targets day={day} n={0} /> : null}
+        {day.network ? <Network net={day.network} n={0} /> : null}
+        {hasPipeline(day.pipeline) ? <Pipeline day={day} n={0} /> : null}
+      </div>
     </div>
   );
 }
