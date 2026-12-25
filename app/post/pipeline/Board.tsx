@@ -316,7 +316,7 @@ export function PipelineBoard() {
                       onToggleMove={() => setMoving(moving === x.r.id ? null : x.r.id)}
                       onMove={(s) => void move(x.r, s)}
                       onUnlock={() => void openLocked(x.r)}
-                      freeOpen={!!c.me.proOpens && c.me.proOpens.left > 0}
+                      freeOpen={!!byCo.get(x.r.company)?.c.empty || (!!c.me.proOpens && c.me.proOpens.left > 0)}
                     />
                   ) : (
                     <ExampleDeal key={`ex${x.i}`} x={x.x} on={panel?.kind === "example" && panel.i === x.i} onOpen={() => setPanel({ kind: "example", i: x.i })} />

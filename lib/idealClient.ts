@@ -329,6 +329,8 @@ export function practiceFit(icp: Icp | null | undefined, facts: FitFacts): Pract
 }
 /** For ordering only (never shown): the band first, then how many criteria match, then fewer misses. */
 export const fitOrder = (f: Pick<PracticeFit, "matched" | "known" | "band">) => BAND_RANK[f.band] * 10_000 + f.matched * 100 - (f.known - f.matched);
+/** A locked company with nothing on file (CompanyRec.empty) comes after every other one: with nothing known it has no miss, and would stand above each company whose facts don't fit. */
+export const EMPTY_ORDER = -1_000_000;
 
 /* ---------- learning from the member's own clients ---------- */
 

@@ -1211,11 +1211,13 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const firstUnlock = me.unlocked === 0;
   const flagOn = (which: "busy" | "flash", keys: string[]) => cellFlags.set((f) => ({ [which]: new Set([...f[which], ...keys]) }));
   const flagOff = (which: "busy" | "flash", keys: string[]) => cellFlags.set((f) => ({ [which]: new Set([...f[which]].filter((k) => !keys.includes(k))) }));
+  /** A locked company with nothing on file (CompanyRec.empty): it opens for 0 credits on every plan, outside the day's opens and limits. */
+  const nothingAt = useStable((id: string) => !!(ownerOf.get(id)?.c ?? foundById.get(id)?.c)?.empty);
   /**
    * What an unlock will likely cost, before the server says: a company COMPANY_PRICE (free while a free open is left, or from Crystal Ball), an email or phone CONTACT_PRICE, any other fact 1.
    * An open role's posting at a locked company buys the company (buysCompany), so it is quoted as the company.
    */
-  const costOf = (t: FactRef, from?: "crystal") => (t.field === "identity" || buysCompany(ownerOf.get(t.id), t) ? (from === "crystal" || freeCompanyNow(me) ? 0 : COMPANY_PRICE) : priceOf(t.field));
+  const costOf = (t: FactRef, from?: "crystal") => (t.field === "identity" || buysCompany(ownerOf.get(t.id), t) ? (from === "crystal" || freeCompanyNow(me, { empty: nothingAt(t.id) }) ? 0 : COMPANY_PRICE) : priceOf(t.field));
   const firstNameOf = useStable((id: string): string | null => {
     const name = ownerOf.get(id)?.people.find((x) => x.p.id === id)?.p.cells.name;
     return name?.s === "value" ? name.v.trim().split(/\s+/)[0] || null : null;
@@ -1236,17 +1238,20 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   };
   /** The unlock opens a company: at the trial's daily cap the server refuses it, so nothing is asked or quoted (price.ts). */
   const opensCompany = (t: FactRef) => t.field === "identity" || buysCompany(ownerOf.get(t.id), t);
-  const unlock = useStable(async (t: FactRef, opts?: { onWall?: () => void; from?: "crystal"; asked?: boolean; quiet?: boolean; plan?: true }): Promise<boolean> => {
+  const unlock = useStable(async (t: FactRef, opts?: { onWall?: () => void; from?: "crystal"; asked?: boolean; quiet?: boolean; empty?: boolean; plan?: true }): Promise<boolean> => {
     const k = cellKey(t.id, t.field);
-    if (opensCompany(t) && !companyOpensNow(me)) return (await tellCapped(), false);
+    // Nothing is on file there: nothing is asked, on any plan, and the server refuses it rather than charge if a fact came in since.
+    const empty = t.field === "identity" && (!!opts?.empty || nothingAt(t.id));
+    if (opensCompany(t) && !companyOpensNow(me, { empty })) return (await tellCapped(), false);
     // Your first reply's free email: nothing is asked, and the server refuses it rather than charge if it is not free after all.
-    const free = t.entity === "contact" && t.field === "email" && freeEmailNow(t.id);
+    const freeEmail = t.entity === "contact" && t.field === "email" && freeEmailNow(t.id);
+    const free = freeEmail || empty;
     if (!free && !opts?.asked && !(await confirmSpend(costOf(t, opts?.from), whatOf(t)))) return false;
     flagOn("busy", [k]);
     // The question stays up and busy until the server answers, with "Still working…" past 8 s (audit b18).
     const r = await holdSpend(act({ type: "unlock", contactPrice: CONTACT_PRICE, entity: t.entity, id: t.id, field: t.field, ...(opts?.from ? { from: opts.from } : {}), ...(free ? { free: true as const } : {}) }, { quiet: true, silentError: true }));
     flagOff("busy", [k]);
-    if (free) void loadDay();
+    if (freeEmail) void loadDay();
     if (!r.ok && opts?.plan && /^Nothing here is locked/.test(r.message)) return window.dispatchEvent(new Event("merlin:paths-changed")), true;
     if (!r.ok) {
       // Out of credits on the server (the balance here was behind another tab): the zero-credits popover says what to add, not a red toast.
@@ -1259,7 +1264,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // A member's first unlock is a moment: its toast carries the open lock (Fractions, quiet on a dark surface).
     const first = firstUnlock ? { art: <Spot name="unlocked" size={44} on="pine" ember /> } : undefined;
     // Credits spent: the toast always comes, with Undo. Day 1's card (quiet) says it in place: "1 credit used · 35 → 34".
-    if (opts?.quiet || free) {
+    if (opts?.quiet || freeEmail) {
       /* the caller shows it: a free email takes its place on the note's To line, which a message would cover */
     } else if (r.undo) spent(firstUnlock ? `${r.message} It stays unlocked for you.` : r.message, r);
     else if (t.field === "identity" || (/^Unlocked/.test(r.message) && !plain)) toast(r.message, false, first);
@@ -1272,7 +1277,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   });
   const unlockMany = useStable(async (items: FactRef[], opts?: { confirmed?: boolean; cost?: number }) => {
     const keys = items.map((t) => cellKey(t.id, t.field));
-    if (items.some(opensCompany) && !companyOpensNow(me)) return (await tellCapped(), false);
+    if (items.some((t) => opensCompany(t) && !companyOpensNow(me, { empty: nothingAt(t.id) }))) return (await tellCapped(), false);
     const cost = opts?.cost ?? items.reduce((n, t) => n + costOf(t), 0);
     if (!opts?.confirmed && !(await confirmSpend(cost, items.length === 1 ? whatOf(items[0]) : `these ${items.length} facts`))) return false;
     flagOn("busy", keys);
@@ -1382,7 +1387,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /** A company still locked to the member (or named once by a search) that fits their ideal client: Free's locked pair shows there (LockedPair.tsx). */
   const fitsLocked = useStable((id: string) => {
     const c = ownerOf.get(id)?.c ?? foundById.get(id)?.c;
-    return !!c && (!!c.hidden || (!!c.found && !c.unlocked)) && fitsIcp(me.icp, c);
+    return !!c && !c.empty && (!!c.hidden || (!!c.found && !c.unlocked)) && fitsIcp(me.icp, c);
   });
   /** The member holds this seat: only the seat holder adds facts about a seat. */
   const holdsSeat = useStable((id: string) => !!ownerOf.get(id)?.engs.some((e) => e.id === id && e.yours));
@@ -1390,7 +1395,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     setEditor(null);
     setPop(null);
     if (o?.companyId && isHidden(o.companyId)) {
-      toast(`This company is locked. Unlock it for ${COMPANY_PRICE_SAY}, then add what you know.`);
+      toast(nothingAt(o.companyId) ? "This company is locked. Open it free, then add what you know." : `This company is locked. Unlock it for ${COMPANY_PRICE_SAY}, then add what you know.`);
       return;
     }
     setAddOpts(o ?? {});
@@ -2022,6 +2027,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       emptyAt,
       isHidden,
       fitsLocked,
+      nothingAt,
       holdsSeat,
       seats: seatStats,
       openSeats,

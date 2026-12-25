@@ -204,6 +204,8 @@ run rates-credits npx tsx scripts/test-rates-credits.mts
 run lock npx tsx scripts/test-company-lock.mts
 # Free's company unlock and rates (scripts/test-free-unlock.mts, owner decisions Dec 16, 2026): on Free a company is 3 credits with every fact on it and one ledger row, no fact sold on its own; email and phone never part of it, refused while the company is locked ("Unlock this company first to get emails and phones.") on the server, the connector and the app, 1 credit each after; no rates on Free (seat and posted rates read "Rates are on Pro", the benchmarks refused in the view and the connector), the member's own rate shown; Pro and the trial unchanged. In process, billing live with made-up Stripe settings.
 run free-unlock npx tsx scripts/test-free-unlock.mts
+# A company with nothing on file costs nothing, on every plan (lib/emptyRow.ts; owner order, Dec 25, 2026): the lists' mark and the price are one rule, no limit of the day is used, and no list leads with one.
+run empty-rows npx tsx scripts/test-empty-rows.mts
 # Landing preview described, share links, public rate pages with the floor, lock source and age, Not for me reasons (scripts/test-grow.mts). Over HTTP too, signed out.
 serve grow npx tsx scripts/test-grow.mts
 # Fixing a company fact: shown to its maker at once, to everyone once a second member agrees; credits, the daily 5, the lock unchanged.
@@ -305,6 +307,10 @@ run funding npx tsx scripts/test-funding.mts
 run investor-follow npx tsx scripts/test-investor-follow.mts
 # The investor graph (lib/investors/graph.ts, RN_INVESTOR_GRAPH=1, RN_INVESTOR_HISTORY=1): firms found on a company's own site, on a portfolio page's co-investor line and in the admin's import, each firm once (by domain, else name), a long import in parts (each firm whole for whoever reads in between, the list started over after a crash or a restart between two), a new firm's portfolio page found from its homepage, the 30-day and daily cadence, the reverse lookup, the member's history firms and the companies sharing a backer, the history signal for that member alone shown outside the ideal client and tagged, the "Shares a backer" warm path, admin counts only, counts-only logs, both switches off. In process, made-up firms, no network.
 run invgraph npx tsx scripts/test-invgraph.mts
+# Rows on file that are no company: counted at every start, set aside with RN_NAMES_ASIDE=1 (lib/notCompanies.ts).
+run names-aside npx tsx scripts/test-names-aside.mts
+# The admin's list of them: admins only, the numbers of the start's log line, 50 at a time, and "Keep it" through every later start (lib/notCompaniesAdmin.ts).
+run names-admin npx tsx scripts/test-names-admin.mts
 # People moves (lib/people/moves.ts, RN_PEOPLE_MOVES=1): who a member worked with at their own seats (with overlap), moves from their connections file, team pages and Google contacts, the people-move signal for that member alone shown outside the ideal client and tagged, the "Someone you worked with works here now" warm path, California names hidden, a team page's leavers kept only with the switch on, counts-only logs. In process, made-up people, no network.
 run people-moves npx tsx scripts/test-people-moves.mts
 run seniority npx tsx scripts/test-seniority.mts

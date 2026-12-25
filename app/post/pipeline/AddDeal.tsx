@@ -100,7 +100,7 @@ export function AddDeal({ top, onClose, onAdded, stageAt }: { /** The new Pipeli
     setPicked({ fresh: v, name: v.name });
   };
   const openFound = async (r: CompanyRec) => {
-    const ok = await ui.unlock({ entity: "company", id: r.id, field: "identity" });
+    const ok = await ui.unlock({ entity: "company", id: r.id, field: "identity" }, { empty: !!r.empty });
     if (ok) pickRec(r);
   };
   const hint = benchHint(c.view.benchmarks, c.me.function ?? null, picked && "id" in picked ? picked.i : undefined);
@@ -163,7 +163,7 @@ export function AddDeal({ top, onClose, onAdded, stageAt }: { /** The new Pipeli
               <span className="pl2-sub">On Merlin, still locked for you</span>
             </span>
             <button type="button" className="pl2-open" onClick={() => void openFound(lockedRec)}>
-              Open · {ui.me.proOpens && ui.me.proOpens.left > 0 ? "free" : `${COMPANY_PRICE} credits`}
+              Open · {lockedRec.empty || (ui.me.proOpens && ui.me.proOpens.left > 0) ? "free" : `${COMPANY_PRICE} credits`}
             </button>
           </span>
         )}
@@ -322,10 +322,10 @@ export function AddFromList({ first, title = "Add from a list", top, inPipeline,
                       type="button"
                       className={`pl2-addbtn${isIn ? " in" : ""}`}
                       disabled={isIn || busy === i.c.id}
-                      aria-label={isIn ? `${lock ? "This company" : i.c.name} is in your pipeline` : lock ? `Open this locked company (${freeOpen ? "free on your plan" : `${COMPANY_PRICE} credits`}) and add it to your pipeline` : `Add ${i.c.name} to your pipeline`}
+                      aria-label={isIn ? `${lock ? "This company" : i.c.name} is in your pipeline` : lock ? `Open this locked company (${i.c.empty ? "free" : freeOpen ? "free on your plan" : `${COMPANY_PRICE} credits`}) and add it to your pipeline` : `Add ${i.c.name} to your pipeline`}
                       onClick={() => void add(i)}
                     >
-                      {isIn ? "In pipeline" : lock ? `Add · ${freeOpen ? "free" : `${COMPANY_PRICE} credits`}` : "Add"}
+                      {isIn ? "In pipeline" : lock ? `Add · ${i.c.empty || freeOpen ? "free" : `${COMPANY_PRICE} credits`}` : "Add"}
                     </button>
                   </li>
                 );

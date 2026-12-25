@@ -7,6 +7,7 @@
  *
  *   - Free's company of the day, or Today's first move (free on Free): the same button, "Unlock free" with what is left.
  *   - The trial, which names its companies already: "See who decides", with "39 left today" under it.
+ *   - Nothing on file there (CompanyRec.empty): "Open it free" on every plan, outside the day's opens and limits.
  *   - Short of the price: the label stays, and the tap opens the ways to get credits (ZeroCredits), never a silent no.
  *   - Today's unlock limit reached: the label stays, and the tap says the limit at that moment.
  *
@@ -14,6 +15,7 @@
  */
 import { useRef, useState } from "react";
 import { COMPANY_PRICE } from "@/lib/tableFields";
+import { OPEN_EMPTY } from "@/lib/priceWords";
 import { cellKey, type CoInfo } from "../model";
 import { useUi, ZeroCredits } from "../ui";
 import { useToast } from "../../ui/shared";
@@ -37,14 +39,15 @@ export function UnlockCoButton({ i, crystal = false, className = "m-btn m-btn-pr
   const me = ui.me;
   const busy = ui.busy.has(cellKey(id, "identity"));
   // Opened from Crystal Ball while its free open is left (Free's first move today, the trial's): free, and the server checks it.
-  const ball = crystal ? crystalButton(me, undefined, id) : null;
+  const bare = !!i.c.empty;
+  const ball = crystal && !bare ? crystalButton(me, undefined, id) : null;
   const fromBall = ball?.kind === "crystal";
-  const free = fromBall || freeCompanyNow(me);
-  const later = !fromBall && companyLater(me);
+  const free = fromBall || freeCompanyNow(me, i.c);
+  const later = !fromBall && companyLater(me, i.c);
   const left = me.proOpens ? Math.max(0, me.proOpens.left) : 1;
   // The trial never pays credits for a company: its button says what is left of today's free opens, 0 included (the tap then says when more open).
   // The trial names its companies already: the button says what opening adds (TRIAL_OPEN), never as if it showed the name.
-  const label = fromBall && me.crystal === "one" ? ball.label : me.proOpens ? TRIAL_OPEN : free ? `Unlock free · ${left} left today` : UNLOCK_BTN;
+  const label = bare ? OPEN_EMPTY : fromBall && me.crystal === "one" ? ball.label : me.proOpens ? TRIAL_OPEN : free ? `Unlock free · ${left} left today` : UNLOCK_BTN;
   const go = async () => {
     if (busy) return;
     if (later) return toast(UNLOCK_LIMIT_SAY, false);
@@ -57,12 +60,12 @@ export function UnlockCoButton({ i, crystal = false, className = "m-btn m-btn-pr
   };
   return (
     <>
-      <button ref={ref} type="button" className={className} data-co-unlock aria-describedby={me.proOpens ? "co-open-left" : undefined} aria-busy={busy || undefined} onClick={() => void go()}>
+      <button ref={ref} type="button" className={className} data-co-unlock aria-describedby={me.proOpens && !bare ? "co-open-left" : undefined} aria-busy={busy || undefined} onClick={() => void go()}>
         <Ic n="lock" />
         {/* The ui3 glossary (head.ts openSay): Open the verb, never Unlock (button audit #14). */}
         {openSay(busy ? "Unlocking" : label, true)}
       </button>
-      {me.proOpens ? (
+      {me.proOpens && !bare ? (
         <small className="cop-left" id="co-open-left">
           {trialLeftWords(left)}
         </small>

@@ -9,6 +9,7 @@
  * date) is in State.websites, which only admins ever see.
  */
 import { companyFirm } from "../firmRemoval";
+import { INVESTOR_BY } from "../investors/types";
 import { isPlaceholderCompany } from "../scan/clean";
 import { siteKey } from "../tableFields";
 import { loadSeed, loadState, tableInternals as T, type State } from "../table";
@@ -79,7 +80,7 @@ export function dueAgain(prev: WebsiteStatus | null | undefined, nowMs: number):
 
 /** A company members added lately is read first: the low-priority queue the next run picks up. */
 const QUEUE_DAYS = 60;
-const SYSTEM_BY = new Set(["seed", "scan", "website", WEBSITE_FOUND_BY]);
+const SYSTEM_BY = new Set(["seed", "scan", "website", WEBSITE_FOUND_BY, INVESTOR_BY]);
 
 /**
  * Companies to read now, in order: those members added lately (newest first), then the rest never

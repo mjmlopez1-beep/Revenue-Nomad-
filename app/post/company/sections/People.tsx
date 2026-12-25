@@ -70,7 +70,7 @@ export function PersonCard({ p, inSeat, anchor = true }: { p: PersonRec; inSeat?
  */
 function ContactFirst({ companyId }: { companyId: string }) {
   const ui = useUi();
-  const price = planPrice(ui.me, "company");
+  const price = planPrice(ui.me, "company", { empty: !!ui.nothingAt?.(companyId) });
   const busy = ui.busy.has(cellKey(companyId, "identity"));
   const label = price.free ? `Open company · ${price.tag.toLowerCase()}` : price.capped ? price.tag : UNLOCK_COMPANY;
   return (

@@ -43,6 +43,18 @@ export const COMPANY_SAY = creditsSay(COMPANY_PRICE);
 export const CONTACT_SAY = creditsSay(CONTACT_PRICE);
 /** An email Your first reply opens free (lib/firstReply.ts). */
 export const FREE_SAY = "free";
+/**
+ * A company with nothing on file but its name, website, LinkedIn page and logo opens for 0 credits, on every plan, and
+ * takes none of a day's opens (owner order, Dec 25, 2026; lib/emptyRow.ts, CompanyRec.empty): the line and the button
+ * where it is locked, the credit history's lines, and what a page left open is told when something was added there since.
+ */
+export const NOTHING_HERE = "Nothing is on file here yet.";
+/** The same, said of a company from somewhere else: the message that it opened, and the connector's answers. */
+export const NOTHING_THERE = "Nothing is on file there yet";
+export const OPEN_EMPTY = "Open it free";
+export const EMPTY_LINE = "Opened free, nothing was on file";
+export const EMPTY_REFUND = "Given back: nothing was on file";
+export const EMPTY_NO_MORE = `Something was added here since, so opening this company costs ${COMPANY_SAY} now. Nothing was spent.`;
 /** What adding a missing email or phone earns: "3 credits". */
 export const CONTACT_EARN_SAY = creditsSay(CONTACT_EARN);
 /** What another member's confirmation of it adds: "1 more". */
@@ -76,6 +88,8 @@ export const CREDIT_RULES = {
   freeCompany: `On Free, opening a company costs ${COMPANY_SAY}, with everything on it but rates, emails and phones.`,
   /** A warm path opens the company (lib/paths/opens.ts). No source is named: the landing page reads this too. */
   warm: "A company where you know someone opens with no credit: a person in your own connections who is on Merlin's record there, or a fractional you are connected with on Merlin who worked there.",
+  /** A company with nothing on file (CompanyRec.empty). */
+  empty: "A company with nothing on file yet opens free, on every plan.",
   contact: `An email or phone number costs ${CONTACT_SAY} on every plan, where one is on file, once the company is open.`,
   earn: `Adding a missing email or phone number earns ${CONTACT_EARN_SAY}, and ${CONTACT_CONFIRMED_SAY} when another member confirms it. Any other missing fact earns ${OTHER_EARN_SAY}, and so does confirming one another member added, ${EARN_CAP_SAY}.`,
   find: `Looking a company up by its full name or website is ${FIND_SAY}.`,

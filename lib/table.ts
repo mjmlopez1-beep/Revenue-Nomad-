@@ -78,7 +78,7 @@ import { gunzipSync } from "zlib";
 import { createDecipheriv, createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { iconDomains } from "./companyIcons";
 import { BENCH_RATE_HELP, RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, parseRate, readRate } from "./rates";
-import { CONTACT_CONFIRMED_EARN, CONTACT_EARN, CONTACT_PRICE, CONTACT_SAY, OTHER_PRICE, creditsSay, earnsOfRef, isContactDetail, priceOf } from "./priceWords";
+import { CONTACT_CONFIRMED_EARN, CONTACT_EARN, CONTACT_PRICE, CONTACT_SAY, EMPTY_LINE, EMPTY_NO_MORE, EMPTY_REFUND, NOTHING_THERE, OTHER_PRICE, creditsSay, earnsOfRef, isContactDetail, priceOf } from "./priceWords";
 import { FREE_EMAILS, FREE_EMAIL_GONE, FREE_EMAIL_LINE, firstReplyOn } from "./firstReplyWords";
 import { freeEmails, planTrial, prizesWait } from "./firstReplyServer";
 import { contactPriceMoved, sayContactPrice, wasToldContactPrice } from "./contactPriceSeen";
@@ -157,7 +157,7 @@ import { cleanTune, tunedCount, type RadarTune } from "./radar/tune";
 import { ABOUT_BY, ABOUT_SOURCE, REFRESH_DAYS as ABOUT_REFRESH_DAYS, RETRY_DAYS as ABOUT_RETRY_DAYS, ABOUT_DAILY_LIMIT, SITE_SELL_FIELDS, aboutEnabled, aboutProgress, sellsEnabled, type AboutOutcome, type AboutRunSummary, type AboutState, type AboutStatus, type AboutTarget, type SellFacts } from "./about/types";
 import { WEBSITE_FOUND_BY, WEBSITE_FOUND_SOURCE, type WebsitesState } from "./websites/types";
 // Investors you work with (lib/investors): the firms a member follows and the companies their portfolios hold.
-import { INVESTOR_BY, INVESTOR_SOURCE, type InvestorsState, type MemberInvestor } from "./investors/types";
+import { INVESTOR_BY, INVESTOR_SOURCE, sameAs, type InvestorsState, type MemberInvestor } from "./investors/types";
 import { FirmError, firmAction, firmMatchesOf, followedFirms, importFirmRows, investorAdminOf, investorViewsOf, noteCoInvestors, noteSiteBackers, savePortfolioRead, type CoResolve } from "./investors/store";
 import { historyFirms, investorGraphEnabled, parseFirmCsv, sisterCompanies, type FirmRow, type HistoryFirm, type SisterCompany } from "./investors/graph";
 import { noteLeftPage, peopleMovesEnabled } from "./people/moves";
@@ -181,7 +181,7 @@ import { bandOf } from "./facts/page";
 import { noAbout } from "./facts/noAbout";
 import { factsKnownLine, hoursOf, saidRaiseLine, sameRaise, type FactsKnown } from "./facts/words";
 import { calledDecider } from "./decidesTitle";
-import { mayTake, mergeFacts, noFacts, outsideUs, type FactField, type Writer } from "./facts/keep";
+import { mayTake, mergeFacts, noFacts as noSiteFacts, outsideUs, type FactField, type Writer } from "./facts/keep";
 import { tidyTitle, tidyTitleAt } from "./titleTidy";
 import { TOP_SEAT, falseLeaders, noAside, notAPerson, oneTitle, pageHeading, putBack, setAside, setStrangersAside } from "./leaders/real";
 import { likelyEmail } from "./leaders/likely";
@@ -251,6 +251,9 @@ import { errorHealth } from "./errorRate";
 import { inCalifornia, nameMayShow, recordCalifornian } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY, CONTACT_SEEN_SAY, PROVE_LIMIT_SAY, PROVE_MISS_SAY, PROVE_TRIES, proveNorm, proveOk, type ProveField } from "./confirmWords";
 import { displayCompanyName, LINK_NOTE, tidyCompanyName, withoutLinkNote } from "./companyDisplayName";
+import { namesAsideOn, nearStandIn, oldPortfolioReader, scrapKind, standInPhrase, withoutPageWords } from "./companyNet";
+import { bringBack, lookSteps, namesLine, portfolioName, settle, unsettle, type AsideKind } from "./notCompanies";
+import { noFacts } from "./emptyRow";
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
 import { outOfRoom } from "./keptDir";
@@ -373,6 +376,14 @@ interface Added {
   by: string;
   at: string;
 }
+/** A company on file. `by` is a member id, "scan", "portfolio" and the like: whoever added it. */
+export interface CompanyRow extends Added {
+  name: string;
+  /** The portfolio reader's better reading of a name it wrote here itself (lib/investors/store.ts). `name` stays as it was; this one shows while RN_NAMES_ASIDE is on. */
+  clean?: string;
+  /** Names no company, or is a second copy of one (lib/notCompanies.ts): left out of the list while RN_NAMES_ASIDE is on, never deleted. `to`: the company it is a copy of. */
+  aside?: { at: string; kind: AsideKind; to?: string };
+}
 export interface FieldValue {
   value: string;
   by: string; // member id, "seed", "scan" (the weekly scan; treated like seed), "website" (an About text read from the company's site, lib/about; treated like seed), or "found" (a website Merlin found, lib/websites; treated like seed, never marked for members), or "starter" (an email from Merlin's starter set, lib/starter: sold like a member's, nobody earns for adding it)
@@ -457,8 +468,10 @@ export interface LedgerEntry {
    * Merlin already held elsewhere, saved for 0, so its confirmation pays its adder nothing either (payContactAdder).
    * reply (an email): the email of a pick in Your first reply, free in the trial (delta 0, lib/firstReply.ts
    * FREE_EMAILS a member, ever). It counts toward no limit, pays nobody, and there is nothing to give back.
+   * empty (a company's unlock): nothing was on file there but who it is, so it opened for nothing (delta 0,
+   * nothingOnFile) and counts toward no limit. On a refund: what such a company cost before that was so.
    */
-  why?: "held" | "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan" | "wrong" | "fixed" | "reply";
+  why?: "empty" | "held" | "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan" | "wrong" | "fixed" | "reply";
   /**
    * A confirmation's credit taken back because the fact was proven wrong (why "wrong", on the
    * reversal), and on the verify row it took back: `back` marks it so it is never taken twice.
@@ -707,7 +720,7 @@ export interface State extends MessagingState {
   /** Members who hide their name on their seats (Profile.nameHidden), kept apart so reading a cell costs nothing when nobody does. */
   namesHidden?: string[];
   /** `by` is a member id, or "scan" for a company the weekly scan added. */
-  companies: (Added & { name: string })[];
+  companies: CompanyRow[];
   /** `source` is set for engagements the weekly scan added ("Demand scan"). */
   engagements: (Added & { companyId: string; source?: string })[];
   contacts: (Added & { engagementId: string | null; companyId?: string })[];
@@ -824,7 +837,11 @@ export interface State extends MessagingState {
   digest: { lastSentAt: string | null; sent: number; members: Record<string, string> };
   /** One-time changes already applied. starterFloor: the starter balance the floor was last applied at. */
   /** testCleanup: the one-time removal of the audit's test records ran (lib/testCleanup.ts): when, and the counts. testCleanupPart: a run that has not finished. */
-  flags: { starterFloor?: number; closeTier?: boolean; reachStage?: boolean; rnSignIn?: boolean; planOpens?: boolean; testCleanup?: CleanupMark; testCleanupPart?: CleanupPart };
+  /** namesAside: rows that name no company are set aside (lib/notCompanies.ts, RN_NAMES_ASIDE=1). aside: the marks of an import's rows, which carry none themselves. keptRows: rows an admin said stay as they are (when), for good. */
+  flags: {
+    starterFloor?: number; closeTier?: boolean; reachStage?: boolean; rnSignIn?: boolean; planOpens?: boolean; testCleanup?: CleanupMark; testCleanupPart?: CleanupPart;
+    namesAside?: true; aside?: Record<string, { at: string; kind: AsideKind }>; keptRows?: Record<string, string>;
+  };
   /** The Claude connector: connected apps (token hashes only) and saved searches. See lib/mcp. */
   connector?: ConnectorState;
   /** Fractional firms kept because a member holds a seat there (lib/firmRemoval.ts), for an admin to review. */
@@ -1921,6 +1938,30 @@ function stateFailed(e: unknown): never {
   throw error;
 }
 
+/**
+ * Rows on file that name no company, and names with a page's words on them (lib/notCompanies.ts): looked for at every start,
+ * in slices, and told in one line of counts. Only RN_NAMES_ASIDE=1 sets them aside, gives back what they cost and tidies the
+ * names; without it nothing changes, and what an earlier start had set aside is back.
+ */
+async function namesPass(s: State, seed: Seed): Promise<void> {
+  try {
+    const on = namesAsideOn();
+    const back = !on && unsettle(s);
+    const steps = lookSteps(seed, s, pubId);
+    let r = steps.next();
+    while (!r.done) {
+      await breathe();
+      r = steps.next();
+    }
+    const did = on ? settle(s, r.value, new Date().toISOString()) : null;
+    console.log(namesLine(r.value, on));
+    // The list reads otherwise than the last commit left it: no answer kept from before is of this state (lib/views/version.ts).
+    if (back || (did && did.marked + did.back + did.named + did.refunds > 0)) delete s.rev;
+  } catch (e) {
+    console.error(`Company names pass skipped: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 export async function loadState(): Promise<State> {
   const aside = asideNow.getStore();
   return aside?.on ? aside.s : loadServed();
@@ -2076,6 +2117,8 @@ async function loadServed(): Promise<State> {
       leadersKeptSaid = kept;
       if (n.companies || keptNews || titles) console.log(`leaders: false people hidden ${n.people}, team reads that were not a team page ${n.teamReads}, at ${n.companies} companies, arrivals ${news.length}, left because a member has them ${kept}, titles tidied ${titles}`);
     } else if (titles) console.log(`leaders: titles tidied ${titles}`);
+    // Texts that are no company, and a page's words on a company's name (lib/notCompanies.ts). The web process alone goes through them.
+    if (seedNow && !inWorker()) await namesPass(s, seedNow);
     // Open roles filed as Executive or with no function, before the scan knew the functions outside GTM, take the one their title names.
     if (seedNow) {
       const remapped = remapScanFunctions(s, seedNow);
@@ -3223,9 +3266,12 @@ function withoutKey<T extends object>(o: T, k: string): T {
   delete copy[k];
   return copy as T;
 }
-/** Companies with a placeholder name kept because a member holds a seat there, for an admin to review. */
-function placeholdersInReview(g: Graph): { companyId: string; name: string }[] {
-  return [...g.companies.values()].filter((c) => placeholderName(c.name)).map((c) => ({ companyId: c.id, name: c.name }));
+/**
+ * Companies with a placeholder name kept because a member holds a seat there, and names one letter off a stand-in with no
+ * website ("Self Employd", lib/companyNet.ts nearStandIn), for an admin to review.
+ */
+function placeholdersInReview(g: Graph, s: State): { companyId: string; name: string }[] {
+  return [...g.companies.values()].filter((c) => placeholderName(c.name) || nearStandIn(c.name, live(c, s, "website"))).map((c) => ({ companyId: c.id, name: c.name }));
 }
 
 /** Companies whose name reads oddly (companyNameFlag, lib/scan/clean.ts), for an admin to review. They stay in the table. */
@@ -3284,6 +3330,9 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
     const madeUp = madeUpMembers(seed.members);
     for (const m of [...seed.members, ...s.members]) if (!testIds.has(m.id) && looksLikeTestAccount(m, madeUp)) testIds.add(m.id);
   }
+  // Rows that name no company at all, while RN_NAMES_ASIDE=1 (lib/notCompanies.ts): marked at a start, never deleted.
+  const aside = !!s.flags.namesAside;
+  const seedAside = aside ? s.flags.aside : undefined;
   const placeholderOut = (id: string, name: string) => {
     if (!placeholderName(name)) return false;
     const seats = [...seed.engagements.filter((e) => e.companyId === id), ...s.engagements.filter((e) => e.companyId === id)].map((e) => e.id);
@@ -3295,11 +3344,11 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   };
   for (const c of seed.companies) {
     if ((++step & 127) === 0 && due()) yield;
-    if (!out.has(c.id) && placeholderOut(c.id, c.fields.name ?? "")) out.add(c.id);
+    if (!out.has(c.id) && (seedAside?.[c.id] || placeholderOut(c.id, c.fields.name ?? ""))) out.add(c.id);
   }
   for (const c of s.companies) {
     if ((++step & 127) === 0 && due()) yield;
-    if (!out.has(c.id) && placeholderOut(c.id, c.name)) out.add(c.id);
+    if (!out.has(c.id) && ((aside && c.aside) || placeholderOut(c.id, c.name))) out.add(c.id);
   }
   yield;
   // The name shown is the brand alone, capitalised (lib/companyDisplayName.ts, owner audit 2026-12-03): the stored name is kept as it was.
@@ -3312,8 +3361,11 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
     if (g.companies.has(c.id) || out.has(c.id)) continue;
     // A name a member typed is shown as they typed it ("TEST - delete me" stays whole, never "TEST"): only a name read
     // off a website or a scan has a tagline to drop (CLAUDE.md: when a member tells us about their own work, we take it).
+    // The portfolio reader is no member either: its rows go by their names without a page's words, once those are set aside.
+    const tidied = aside && c.by === INVESTOR_BY && !s.flags.keptRows?.[c.id];
     const typed = c.by !== "scan" && c.by !== "review";
-    const node: CompanyNode = { id: c.id, seedFields: { name: c.name }, name: typed ? c.name.replace(LINK_NOTE, " ").replace(/\s+/g, " ").trim() || c.name : displayCompanyName(c.name) };
+    const name = tidied ? portfolioName(c) : typed ? c.name.replace(LINK_NOTE, " ").replace(/\s+/g, " ").trim() || c.name : displayCompanyName(c.name);
+    const node: CompanyNode = { id: c.id, seedFields: { name: tidied ? name : c.name }, name };
     if (c.by === "scan") researchFill(seed, s, node);
     g.companies.set(c.id, node);
   }
@@ -5285,9 +5337,9 @@ function unlockRoom(s: State, memberId: string, nowMs: number): { left: number; 
   // Counted in credits: a company (COMPANY_PRICE) counts as that many unlocks, so day one's limit stays the starter credits.
   // An email or phone counts as one, whatever it costs (CONTACT_PRICE): the price went up, the number a member may open in a day did not go down.
   // The free company of the day counts the same as a paid one. A company opened free from Crystal Ball doesn't count (the member's own Crystal Ball bounds those),
-  // and nor do the trial's opens (TRIAL_OPENS_DAILY bounds those), or the free opens Pro had before it opened everything.
+  // and nor do the trial's opens (TRIAL_OPENS_DAILY bounds those), the free opens Pro had before it opened everything, or a company with nothing on file (why "empty").
   for (const l of linesOf(s, memberId))
-    if (l.memberId === memberId && l.reason === "unlock" && nowMs - Date.parse(l.at) < DAY && !CRYSTAL_WHY.has(l.why ?? "") && l.why !== "plan" && l.why !== "reply" && !(l.why === "free" && planOpenAt(s, memberId, l.at)))
+    if (l.memberId === memberId && l.reason === "unlock" && nowMs - Date.parse(l.at) < DAY && !CRYSTAL_WHY.has(l.why ?? "") && l.why !== "plan" && l.why !== "reply" && l.why !== "empty" && !(l.why === "free" && planOpenAt(s, memberId, l.at)))
       used += l.why === "free" ? COMPANY_PRICE : isContactRef(l.ref) ? 1 : Math.max(1, -l.delta);
   const joinedAt = s.members.find((m) => m.id === memberId)?.at;
   const firstDay = !!joinedAt && nowMs - Date.parse(joinedAt) < DAY;
@@ -6732,26 +6784,32 @@ export async function firmMatches(token: string | null, text: unknown): Promise<
 /**
  * lib/table.ts's own company resolution, for a portfolio company: the company with this website, else this name
  * (legal suffixes, case and accents aside, keyOfCompany), else a new company with its website, added by the portfolio
- * reader (INVESTOR_BY). A placeholder name or a fractional firm is never added. The companies on file are gone through
- * once (sitesAndNames, worked out in steps before the save): one search of them all for each company of a page held the
- * thread for seconds (Dec 24, 2026).
+ * reader (INVESTOR_BY). A placeholder name or a fractional firm is never added, nor a page's words that name no company
+ * (lib/companyNet.ts: "Series A, 1998"), and the words around a real name come off first. The companies on file are gone
+ * through once (sitesAndNames, worked out in steps before the save): one search of them all for each company of a page
+ * held the thread for seconds (Dec 24, 2026).
  */
 function portfolioResolver(seed: Seed, s: State, nowIso: string): CoResolve {
   let on: SiteNames | null = null;
   /** Added by this read: met again after everything on file, in the order they came. */
   const madeSite = new Map<string, string>();
   const madeName = new Map<string, string>();
+  /** Where each company's row is, looked up once a read renames one. Rows are only ever added at the end here. */
+  let rows: Map<string, number> | null = null;
+  const net = !oldPortfolioReader();
+  const clean = (name: string) => (net ? withoutPageWords(name) : name);
   return {
     find: (name, site) => {
       on ??= sitesAndNames(seed, s);
       const host = siteKey(site);
-      const key = keyOfCompany(name);
-      return (host && (on.site.get(host) ?? madeSite.get(host))) || (key && (on.name.get(key) ?? madeName.get(key))) || null;
+      const key = keyOfCompany(clean(name));
+      return (host && (on.site.get(host) ?? madeSite.get(host))) || (key && (on.name.get(key) ?? madeName.get(key) ?? (net ? on.tidied.get(key) : undefined))) || null;
     },
     create: (raw, site) => {
-      const name = tidy(tidyCompanyName(tidy(raw, COMPANY_NAME_MAX)), COMPANY_NAME_MAX);
+      const name = tidy(tidyCompanyName(clean(tidy(raw, COMPANY_NAME_MAX))), COMPANY_NAME_MAX);
       const key = keyOfCompany(name);
       if (name.length < 2 || !key || placeholderName(name) || companyFirm(name)) return null;
+      if (net && (scrapKind(name, site) || standInPhrase(name))) return null;
       const id = newId("c", name);
       s.companies.push({ id, name, by: INVESTOR_BY, at: nowIso });
       const host = siteKey(site);
@@ -6760,12 +6818,30 @@ function portfolioResolver(seed: Seed, s: State, nowIso: string): CoResolve {
       if (!madeName.has(key)) madeName.set(key, id);
       return id;
     },
+    // Only a row this reader added, under the very words it took there: a name anyone else gave is never touched. A row left
+    // out for those words (lib/notCompanies.ts) comes back under its name.
+    rename: (id, was, now) => {
+      if (!rows) {
+        rows = new Map();
+        for (const [i, c] of peek(s.companies).entries()) if (!rows.has(c.id)) rows.set(c.id, i);
+      }
+      const at = rows.get(id);
+      const row = at === undefined ? undefined : peek(s.companies)[at];
+      const name = tidy(tidyCompanyName(clean(now)), COMPANY_NAME_MAX);
+      if (!row || row.by !== INVESTOR_BY || name.length < 2 || sameAs(row.name) !== sameAs(tidyCompanyName(was))) return false;
+      if (row.name !== name && row.clean !== name) s.companies[at!].clean = name;
+      // A copy stays the company on file it is a copy of.
+      if (row.aside && row.aside.kind !== "copy" && row.aside.kind !== "standin") bringBack(s, id);
+      return true;
+    },
   };
 }
 /** The first company on file with each website (siteKey), with each name (keyOfCompany) and at each host. */
 interface SiteNames {
   site: Map<string, string>;
   name: Map<string, string>;
+  /** Rows the portfolio reader added with a page's words on the name, by the name without them ("View Alder Pump company page"). */
+  tidied: Map<string, string>;
   /** By the website's own host (hostOf): a career feed's domain. */
   host: Map<string, string>;
   /** Every LinkedIn page on file, in lower case. */
@@ -6773,7 +6849,7 @@ interface SiteNames {
 }
 const siteNamesKept = new WeakMap<State, SiteNames & { g: Graph }>();
 function* siteNamesSteps(g: Graph, s: State): Generator<void, SiteNames> {
-  const out: SiteNames = { site: new Map(), name: new Map(), host: new Map(), linkedin: new Set() };
+  const out: SiteNames = { site: new Map(), name: new Map(), tidied: new Map(), host: new Map(), linkedin: new Set() };
   const due = graphDue();
   for (const c of g.companies.values()) {
     const website = live(c, s, "website");
@@ -6786,6 +6862,12 @@ function* siteNamesSteps(g: Graph, s: State): Generator<void, SiteNames> {
     const key = keyOfCompany(c.name);
     if (key && !out.name.has(key)) out.name.set(key, c.id);
     if (due()) yield;
+  }
+  for (const c of s.companies) {
+    if (c.by !== INVESTOR_BY || !g.companies.has(c.id)) continue;
+    const name = c.clean ?? withoutPageWords(c.name);
+    const key = name === c.name ? "" : keyOfCompany(name);
+    if (key && !out.tidied.has(key)) out.tidied.set(key, c.id);
   }
   if (served(s)) siteNamesKept.set(s, { ...out, g });
   return out;
@@ -6901,12 +6983,12 @@ export async function importInvestorFirmsFromEnv(nowIso = new Date().toISOString
 }
 
 /** The firms the portfolio reader may read, each with whether any member follows it. Read only. */
-export async function investorTargets(): Promise<{ id: string; website: string | null; portfolioUrl: string | null; followed: boolean; history?: true; lastRead?: { at: string } }[]> {
+export async function investorTargets(): Promise<{ id: string; website: string | null; portfolioUrl: string | null; followed: boolean; history?: true; lastRead?: { at: string; v?: number } }[]> {
   const s = await loadState();
   const followed = followedFirms(s);
   // The investor graph: a firm behind any member's own seat company is read every 2 days (READ_HISTORY_DAYS).
   const history = investorGraphEnabled() ? historyFirmIds(await loadSeed(), s) : new Set<string>();
-  return Object.values(s.investors?.firms ?? {}).map((f) => ({ id: f.id, website: f.website, portfolioUrl: f.portfolioUrl ?? null, followed: followed.has(f.id), ...(history.has(f.id) ? { history: true as const } : {}), ...(f.lastRead ? { lastRead: { at: f.lastRead.at } } : {}) }));
+  return Object.values(s.investors?.firms ?? {}).map((f) => ({ id: f.id, website: f.website, portfolioUrl: f.portfolioUrl ?? null, followed: followed.has(f.id), ...(history.has(f.id) ? { history: true as const } : {}), ...(f.lastRead ? { lastRead: { at: f.lastRead.at, ...(f.lastRead.v ? { v: f.lastRead.v } : {}) } } : {}) }));
 }
 
 /** The reader's run, noted (its counts) and when it started: the schedule's due check reads lastRunAt. */
@@ -7376,6 +7458,28 @@ function identityHidden(g: Graph, s: State, idx: MemberIndex, _tracks: Tracks, m
   // The committed state never changes, so its answer is kept. A draft inside mutate() changes in place: asked one company at a time.
   if (served(s)) return !knownCompanies(g, s, idx, me).has(companyId);
   return !knowsCompany(g, s, idx, me, companyId);
+}
+
+/** Nothing is on file at this company but who it is (lib/emptyRow.ts). `seats`, `people`, `raises`: how many it has, by whoever has them at hand. */
+const bareAt = (s: State, c: CompanyNode, seats: number, people: number, raises: number, nowMs: number): boolean =>
+  !seats && !people && !raises && noFacts(s, c.id, (f) => !!live(c, s, f), nowMs);
+/**
+ * Of these companies, the ones with nothing on file but who they are: each opens for 0 credits. The tables mark them by the
+ * same rule (CompanyRec.empty), so a page never says free where an unlock would charge. Goes through the table once at most.
+ */
+function bareCompanies(g: Graph, s: State, tracks: () => Tracks, ids: Iterable<string>, nowMs: number): Set<string> {
+  // Its own facts first: nearly every company has one, and then nobody's seats and people are gone through.
+  const out = new Set<string>();
+  for (const id of ids) {
+    const c = g.companies.get(id);
+    if (c && bareAt(s, c, 0, 0, 0, nowMs)) out.add(id);
+  }
+  if (!out.size) return out;
+  for (const p of g.contacts.values()) out.delete(p.companyId);
+  for (const e of g.engagements.values())
+    if (out.has(e.companyId) && !offBarRole(e, s, tracks(), peek(s.engagements).find((x) => x.id === e.id)?.by === "scan")) out.delete(e.companyId);
+  if (out.size) for (const r of raisesInState(s.funding && peek(s.funding))) out.delete(r.companyId);
+  return out;
 }
 
 // Exact seat holders only. heldOf also includes inferred identities, which
@@ -9675,11 +9779,11 @@ function belowLead(title: string | null): boolean {
 
 /**
  * The table's order: the friendliest first; locked companies after the named ones of the same
- * score, in the order of their public ids (an order by the real name, or the seed's, which is
+ * score, those with nothing on file (CompanyRec.empty) last, in the order of their public ids (an order by the real name, or the seed's, which is
  * close to it, would say where each name falls); named ones by name.
  */
 const companyOrder = (a: CompanyRec, b: CompanyRec) =>
-  b.friendly.score - a.friendly.score || Number(!!a.hidden) - Number(!!b.hidden) || (a.hidden && b.hidden ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.name.localeCompare(b.name));
+  b.friendly.score - a.friendly.score || Number(!!a.hidden) - Number(!!b.hidden) || Number(!!a.empty) - Number(!!b.empty) || (a.hidden && b.hidden ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.name.localeCompare(b.name));
 
 /**
  * The table as `me` sees it. `only`: build just these companies (internal ids), for an action's
@@ -10006,6 +10110,8 @@ async function fullView(
       id: pubId(c.id),
       name: hidden ? HIDDEN_COMPANY : c.name,
       hidden,
+      // Nothing is on file here but who it is: the page says so, and it opens for 0 credits.
+      ...(locked && bareAt(s, c, engs.length, people.length, raised?.length ?? 0, nowMs) ? { empty: true as const } : {}),
       // The trial names every company while it still opens companies today (as Crystal Ball does): the company stays locked
       // until opened (free, up to TRIAL_OPENS_DAILY a day), but the lists say which one it is. Free describes it.
       ...(hidden && trialNamesAll ? { shownName: c.name } : {}),
@@ -10192,6 +10298,11 @@ async function fullView(
         put(l, { at: l.at, delta: l.delta, reason: DUPLICATE_REFUND, company: companyNameOf(id), field: "" });
         continue;
       }
+      // Credits back for a company opened while nothing was on file there (namesPass): the whole line, with no company after it.
+      if (l.reason === "refund" && l.why === "empty") {
+        put(l, { at: l.at, delta: l.delta, reason: EMPTY_REFUND, company: "", field: "" });
+        continue;
+      }
       // A credit back for an unlock on a role that had already closed (applyScan).
       if (l.reason === "refund" && (l.why === "closed" || l.why === "removed" || l.why === "offbar")) {
         put(l, { at: l.at, delta: l.delta, reason: l.why === "closed" ? CLOSED_REFUND : l.why === "offbar" ? OFFBAR_REFUND : REMOVED_REFUND, company: companyNameOf(id), field: "" });
@@ -10205,6 +10316,11 @@ async function fullView(
       // Opened free from Crystal Ball (Trial and Pro), or Free's first move of the day, then the company (theirs now).
       if (l.reason === "unlock" && (l.why === "crystal" || l.why === "crystalFull")) {
         put(l, { at: l.at, delta: l.delta, reason: l.why === "crystal" ? CRYSTAL_LINE : CRYSTAL_FULL_LINE, company: companyNameOf(id), field: "" });
+        continue;
+      }
+      // A company with nothing on file, opened for 0 credits, then the company (theirs now).
+      if (l.reason === "unlock" && l.why === "empty") {
+        put(l, { at: l.at, delta: l.delta, reason: EMPTY_LINE, company: companyNameOf(id), field: "" });
         continue;
       }
       // Your first reply: the email of one of its picks, opened free.
@@ -10983,8 +11099,8 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
     firmReview: [...(seed.firmReview ?? []), ...(s.firmReview ?? [])]
       .filter((r, i, all) => g.companies.has(r.companyId) && all.findIndex((x) => x.companyId === r.companyId) === i)
       .map((r) => ({ companyId: pubId(r.companyId), company: r.name, reason: r.reason, at: r.at }))
-      // A placeholder name kept only because a member holds a seat there (see graph).
-      .concat(placeholdersInReview(g).map((r) => ({ companyId: pubId(r.companyId), company: r.name, reason: "placeholder name", at: "" })))
+      // A placeholder name kept only because a member holds a seat there (see graph), or a name one letter off one.
+      .concat(placeholdersInReview(g, s).map((r) => ({ companyId: pubId(r.companyId), company: r.name, reason: "placeholder name", at: "" })))
       // A name that may be real but reads oddly (a bare domain, digits only, 1 or 2 characters): listed, never left out.
       .concat(odd.map((r) => ({ companyId: pubId(r.companyId), company: r.name, reason: `name is ${r.flag}`, at: "" }))),
     walls: { members: walled.size, hits },
@@ -12530,8 +12646,9 @@ export async function perform(
               if (a.entity !== "company" || a.field !== "identity") throw new ActionError(`Only a company opens from your ${FEATURE_NAME}.`);
               const co = nodeOf("company", a.id);
               if (!ball.has(co.id)) throw new ActionError(CRYSTAL_NOT_IN);
-              if (crystalMode !== "all") return crystalFull(co as CompanyNode, crystalMode, freeMoveOf(s, me.id, nowMs) === pubId(co.id));
-              crystalFree.add(co.id);
+              // One with nothing on file opens free below, and the day's free move stays.
+              if (crystalMode !== "all" && !bareCompanies(g, s, tracks, [co.id], nowMs).size) return crystalFull(co as CompanyNode, crystalMode, freeMoveOf(s, me.id, nowMs) === pubId(co.id));
+              if (crystalMode === "all") crystalFree.add(co.id);
             } else if (crystalMode === "all")
               for (const it of items) {
                 if (it.entity !== "company") continue;
@@ -12689,6 +12806,13 @@ export async function perform(
             if (waiting.length === before) take(waiting[0].it, waiting[0].node, true);
           }
           /*
+           * A company with nothing on file but who it is (owner order, Dec 25, 2026): it opens for 0 credits, on every plan, and
+           * takes no trial open, no free one and none of the day's unlocks. It stays theirs, whatever is added there later.
+           */
+          const bare = bareCompanies(g, s, tracks, todo.filter((t) => t.field === "identity").map((t) => t.node.id), nowMs);
+          const forNothing = todo.filter((t) => t.field === "identity" && bare.has(t.node.id));
+          if (forNothing.length) todo.splice(0, todo.length, ...todo.filter((t) => !forNothing.includes(t)));
+          /*
            * The trial: each company this opens, opens in full (State.planOpens), up to TRIAL_OPENS_DAILY a UTC day,
            * for 0 credits and outside the day's unlock limit. A request for more companies than today still opens is
            * refused whole (nothing is spent), in words that say how many still open: the bulk quote (lib/unlockQuote.ts)
@@ -12738,8 +12862,8 @@ export async function perform(
           const apart = a.type === "unlockMany" ? todo.filter(givenFree) : [];
           if (apart.length) todo.splice(0, todo.length, ...todo.filter((t) => !apart.includes(t)));
           const apartSay = apart.length ? `${apart.length === 1 ? "1 email was left out because it opens" : `${apart.length} emails were left out because they open`} free on ${apart.length === 1 ? "its" : "their"} own.` : "";
-          if (apart.length && !todo.length && !free.length) return { message: `${apartSay.slice(0, -1)}, so nothing was spent.` };
-          if (!todo.length && !free.length) {
+          if (apart.length && !todo.length && !free.length && !forNothing.length) return { message: `${apartSay.slice(0, -1)}, so nothing was spent.` };
+          if (!todo.length && !free.length && !forNothing.length) {
             if (a.type === "unlock") throw new ActionError(acc === "open" ? "Nothing here is locked on your plan, so no credit was spent." : "Nothing here is locked, so no credit was spent.");
             return { message: "You can already see all of these, so no credits were spent." };
           }
@@ -12754,12 +12878,14 @@ export async function perform(
           const freeK = freeKs.size ? [...freeKs][0] : null;
           const fromPlan = (t: { k: string; entity: Entity; node: Node; field: string }) => a.type === "unlock" && t.k === todo[0]?.k && givenFree(t);
           // The page said it was free and it no longer is, or it asked for several at once: refused, never charged.
-          if ((a as { free?: unknown }).free && !todo.some(fromPlan)) throw new ActionError(FREE_EMAIL_GONE);
+          if ((a as { free?: unknown }).free && !(a.type === "unlock" && a.entity === "company") && !todo.some(fromPlan)) throw new ActionError(FREE_EMAIL_GONE);
           const units = (t: { k: string; entity: Entity; field: string; node: Node }) => (fromBall(t) || fromTrial(t) || fromPlan(t) ? 0 : t.field === "identity" ? COMPANY_PRICE : OTHER_PRICE);
           /** What this one costs: the day's unlock limit counts it as `units`, an email or phone as one. */
           const cost = (t: { k: string; entity: Entity; field: string; node: Node }) => (freeKs.has(t.k) || !units(t) ? 0 : priceOf(t.field));
           const need = todo.reduce((n, t) => n + cost(t), 0);
           const room = todo.reduce((n, t) => n + units(t), 0);
+          // The page said nothing was on file at this company, and something is by now: refused, never charged.
+          if (a.type === "unlock" && a.free && a.entity === "company" && need) throw new ActionError(EMPTY_NO_MORE);
           if (room) {
             // Accounts in their first 24 hours get a lower daily limit (unlockRoom).
             const { left, firstDay } = unlockRoom(s, me.id, nowMs);
@@ -12789,6 +12915,10 @@ export async function perform(
           // A page that still says an old price (two tabs, one left open): never charged more than it showed. It is told the
           // new price, and the next tap opens it (lib/contactPriceSeen.ts).
           if (opts.shownContact !== undefined && !opts.dryRun && opts.shownContact < CONTACT_PRICE && !toldPrice && todo.some((t) => isContactDetail(t.field) && cost(t))) throw new PriceMoved();
+          for (const t of forNothing) {
+            s.ledger.push({ memberId: me.id, delta: 0, reason: "unlock", ref: t.k, at: now, why: "empty" });
+            s.unlocks[t.k] = [...(s.unlocks[t.k] ?? []), me.id];
+          }
           for (const t of todo) {
             // The trial's opens: a line for the credit history, and the open kept apart from paid unlocks (State.planOpens).
             if (fromTrial(t)) {
@@ -12876,10 +13006,19 @@ export async function perform(
           if (ballOpened) message += ` ${ballOpened === 1 ? "The company" : `${ballOpened} companies`} opened free from your ${FEATURE_NAME}.`;
           // Free: what the company unlock opened, and what it never does.
           if (freeCos.size) message += ` ${COMPANY_OPENS_ALL}${freePlan ? ` ${RATES_PRO}.` : ""}`;
+          // What opened with nothing on it, said as that.
+          if (forNothing.length) {
+            const n = forNothing.length;
+            const also = !!todo.length || !!free.length;
+            const one = companyName(forNothing[0]);
+            const named = n > 1 ? `${n}${also ? " more" : ""} companies` : also ? `${one.charAt(0).toUpperCase()}${one.slice(1)}` : one;
+            message = also ? `${message} ${named} opened free. ${NOTHING_THERE}.` : `Opened ${named}. ${NOTHING_THERE}, so ${n === 1 ? "no credit was" : "no credits were"} spent.`;
+          }
           return {
             message,
             ...(opensFree ? { freeEmail: { left: Math.max(0, FREE_EMAILS - new Set([...planGave!, opensFree.k]).size), ...(planGave!.includes(opensFree.k) ? { again: true as const } : {}) } } : {}),
             cells: [
+              ...forNothing.flatMap((t) => [...IDENTITY_FIELDS, "hq"].map((field) => changed("company", t.node, field))),
               ...todo.filter((t) => t.field !== "identity").map((t) => changed(t.entity, t.node, t.field)),
               ...came.map((x) => changed("engagement", x.node, x.field)),
               ...personAlso.map((x) => changed("contact", x.node, x.field)),
@@ -18976,9 +19115,9 @@ const membersSpoke = (s: State, k: string): boolean => {
  */
 function keepFacts(s: State, node: CompanyNode, read: SiteRead | undefined, reader: FactReader, now: string): number {
   const keys: SiteFactKey[] = [...(partOn("place") ? (["place"] as const) : []), ...(partOn("size") ? (["size", "founded", "raise"] as const) : [])];
-  if (!read || !keys.length || (noFacts(read) && !read.seen?.length)) return 0;
+  if (!read || !keys.length || (noSiteFacts(read) && !read.seen?.length)) return 0;
   const prev = s.siteFacts?.[node.id];
-  if (!prev && noFacts(read)) return 0;
+  if (!prev && noSiteFacts(read)) return 0;
   const shown = partOn("people") && !!s.leaders?.[node.id] && namesAllowedAt(node, s);
   const facts = mergeFacts(prev, read, reader, Date.parse(now), keys);
   const put = { ...facts.put };

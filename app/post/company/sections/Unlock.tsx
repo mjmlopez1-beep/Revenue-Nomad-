@@ -6,7 +6,7 @@
  */
 import { useRef, useState } from "react";
 import { COMPANY_PRICE, PAID_DETAILS, TRIAL_OPENS_USED, fieldDef } from "@/lib/tableFields";
-import { CAPPED_SHORT, CONTACT_PRICE, OTHER_PRICE } from "@/lib/priceWords";
+import { CAPPED_SHORT, CONTACT_PRICE, NOTHING_HERE, OPEN_EMPTY, OTHER_PRICE } from "@/lib/priceWords";
 import { COMPANY_FILL, OPEN_ROLE_BUNDLE, cellKey, seatBundled, type CoInfo, type FactRef } from "../../model";
 import { Sheet, ZeroCredits, GET_COMPANY_CREDITS, needsSpendConfirm, useUi, usePine } from "../../ui";
 import { sendSignal } from "../../ProOffer";
@@ -50,6 +50,8 @@ export interface Plan {
   units: number;
   /** It buys the company (the free company of the day can pay for that part). */
   company: boolean;
+  /** Nothing is on file at that company (CompanyRec.empty): opening it costs nothing and takes no open of the day. */
+  empty?: boolean;
   what: string;
 }
 /**
@@ -69,6 +71,7 @@ export function planOf(i: CoInfo, freePlan = false, freeMail: readonly string[] 
   let cost = 0;
   let contacts = 0;
   let company = false;
+  const price = i.c.empty ? 0 : COMPANY_PRICE;
   const pairs = new Set<string>();
   const counts = new Map<string, number>();
   for (const t of items) {
@@ -78,14 +81,14 @@ export function planOf(i: CoInfo, freePlan = false, freeMail: readonly string[] 
     counts.set(k, (counts.get(k) ?? 0) + 1);
     // On Free everything at a company still to buy opens with it, for COMPANY_PRICE once.
     if (buys || (t.entity === "company" && ["identity", "website", "linkedin", "about"].includes(t.field) && (i.c.hidden || found))) {
-      if (!company) cost += COMPANY_PRICE;
+      if (!company) cost += price;
       company = true;
       continue;
     }
     const e = t.entity === "engagement" ? engs.get(t.id) : undefined;
     if (e && OPEN_ROLE_BUNDLE.includes(t.field) && openRole(e)) {
       if (i.c.hidden || found) {
-        if (!company) cost += COMPANY_PRICE;
+        if (!company) cost += price;
         company = true;
         continue;
       }
@@ -103,7 +106,7 @@ export function planOf(i: CoInfo, freePlan = false, freeMail: readonly string[] 
     return n === 1 ? `${/^[aeiou]/i.test(one) ? "an" : "a"} ${one}` : `${n} ${many}`;
   });
   const what = parts.length ? `${listOf(parts)}.` : "";
-  return { items, facts: items.length, cost, units: cost - contacts * (CONTACT_PRICE - 1), company, what: what.charAt(0).toUpperCase() + what.slice(1) };
+  return { items, facts: items.length, cost, units: cost - contacts * (CONTACT_PRICE - 1), company, ...(i.c.empty ? { empty: true } : {}), what: what.charAt(0).toUpperCase() + what.slice(1) };
 }
 
 /**
@@ -134,9 +137,9 @@ export function UnlockAll({ plan, bar }: { plan: Plan; bar?: boolean }) {
   // The trial prices it as the server does (display.ts openAllCost): the company and what comes with it for 0 credits, within the day's opens.
   const trial = openAllCost(plan, ui.me);
   if (trial.blocked) return <span className="tp-unlockall tp-unlock-short tp-small muted">{TRIAL_OPENS_USED}</span>;
-  const onTrial = !!ui.me.proOpens && plan.company;
+  const onTrial = !!ui.me.proOpens && plan.company && !plan.empty;
   // The free company of the day pays for the company: those credits aren't needed, though it still counts toward the day's unlocks.
-  const cost = onTrial ? trial.cost : plan.cost - (plan.company && freeCompanyNow(ui.me) ? COMPANY_PRICE : 0);
+  const cost = onTrial ? trial.cost : plan.cost - (plan.company && !plan.empty && freeCompanyNow(ui.me) ? COMPANY_PRICE : 0);
   // The trial's opens are outside the day's unlock limit; only its paid details count there.
   if (cost > ui.me.credits || (onTrial ? plan.units - (plan.cost - cost) : plan.units) > left)
     return (
@@ -275,15 +278,16 @@ export function UnlockCompany({ id, rate, roles, bar, short }: { id: string; rat
   const [zero, setZero] = useState(false);
   const busy = ui.busy.has(cellKey(id, "identity"));
   // The free company of the day (any plan): no credits needed while it is left and the day's limit has room.
-  const free = freeCompanyNow(ui.me);
+  const bare = { empty: !!ui.nothingAt?.(id) };
+  const free = freeCompanyNow(ui.me, bare);
   // The trial's companies for today are used: it opens tomorrow (the trial never pays credits for a company).
-  const trialUsed = proOpensUsed(ui.me);
+  const trialUsed = proOpensUsed(ui.me, bare);
   const broke = !free && !trialUsed && ui.me.credits < COMPANY_PRICE;
   // Today's unlocks are used up (a company counts as COMPANY_PRICE of them, the free one too): the button says when, and spends nothing.
-  const later = companyLater(ui.me) || trialUsed;
-  const label = free ? (short && ui.me.proOpens ? OPEN_FREE_SHORT : unlockFreeWords(ui.me)) : UNLOCK_COMPANY;
+  const later = companyLater(ui.me, bare) || trialUsed;
+  const label = bare.empty ? OPEN_EMPTY : free ? (short && ui.me.proOpens ? OPEN_FREE_SHORT : unlockFreeWords(ui.me)) : UNLOCK_COMPANY;
   // What it opens, in a few words. On Free: everything on the company but rates, emails and phones (owner decision, Dec 16, 2026).
-  const included = planKind(ui.me) === "free" ? COMPANY_INCLUDES : !roles ? "Name, website and logo" : rate ? "Job posting and rate included" : "Job posting included";
+  const included = bare.empty ? NOTHING_HERE.replace(/\.$/, "") : planKind(ui.me) === "free" ? COMPANY_INCLUDES : !roles ? "Name, website and logo" : rate ? "Job posting and rate included" : "Job posting included";
   // Short of the price: "Get 3 credits" opens the ways to get them (earn one, the top-up, Pro).
   const say = useOpenSay();
   // Free, at a locked company that fits their ideal client: the two choices side by side (LockedPair.tsx), the zero-credit case included.
@@ -297,7 +301,7 @@ export function UnlockCompany({ id, rate, roles, bar, short }: { id: string; rat
         className={`btn ${pine}${bar ? " tp-uc-bar" : ""}`}
         disabled={busy || later}
         aria-busy={busy}
-        aria-label={busy || later || broke ? text : say(`${free ? `Unlock company free. ${unlockFreeWords(ui.me)}` : UNLOCK_ROLE_SAY}. ${included}.`)}
+        aria-label={busy || later || broke ? text : say(`${bare.empty ? OPEN_EMPTY : free ? `Unlock company free. ${unlockFreeWords(ui.me)}` : UNLOCK_ROLE_SAY}. ${included}.`)}
         onClick={() => {
           if (free || ui.me.credits >= COMPANY_PRICE) return ui.unlock({ entity: "company", id, field: "identity" }, { onWall: () => setZero(true) });
           sendSignal("wall", "identity");
@@ -307,7 +311,7 @@ export function UnlockCompany({ id, rate, roles, bar, short }: { id: string; rat
         {bar && !busy && !later && !broke ? (
           // A phone's sticky bar: the price on one line, what comes with it on a small second line.
           <span className="tp-ua-two">
-            <span>{say(free ? unlockFreeWords(ui.me) : UNLOCK_ROLE_SHORT)}</span>
+            <span>{say(free ? unlockFreeWords(ui.me, bare) : UNLOCK_ROLE_SHORT)}</span>
             <span className="tp-ua-cost">{included}</span>
           </span>
         ) : (

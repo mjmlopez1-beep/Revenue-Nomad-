@@ -19,7 +19,7 @@
 import { registrable } from "../about/fetch";
 import { cleanText } from "../about/extract";
 import { descendants, elKids, parseHtml, textOf, type El } from "./dom";
-import { firmHost, firmNameFromHost, foldFirm, FIRM_NAME_MAX, type BackerMention, type FirmSource, type InvestorRec, type InvestorsState, type PortfolioCo } from "./types";
+import { companyOf, firmHost, firmNameFromHost, foldFirm, FIRM_NAME_MAX, type BackerMention, type FirmSource, type InvestorRec, type InvestorsState, type PortfolioCo } from "./types";
 
 /* ---------- switches ---------- */
 
@@ -438,7 +438,9 @@ export function backerIndex(st: InvestorsState | undefined): Map<string, Backer[
   const hit = indexKept.get(st);
   if (hit) return hit;
   const out = new Map<string, Map<string, Backer>>();
-  const put = (companyId: string, b: Backer) => {
+  const put = (heldAs: string, b: Backer) => {
+    const companyId = companyOf(st, heldAs);
+    if (companyId === null) return;
     let m = out.get(companyId);
     if (!m) out.set(companyId, (m = new Map()));
     const was = m.get(b.firmId);
@@ -451,6 +453,7 @@ export function backerIndex(st: InvestorsState | undefined): Map<string, Backer[
   };
   for (const f of Object.values(st.firms)) {
     for (const c of f.companies as PortfolioCo[]) {
+      if (c.scrap) continue; // a page's words, no company
       put(c.companyId, {
         firmId: f.id,
         firstSeen: c.firstSeen,

@@ -22,12 +22,16 @@
  *    "Acquired Dec 2026"). Nothing guessed.
  *  - A page that lists too few companies, or mostly links that are no company, is no read at all (ok: false, why).
  *  - A grid drawn by script from JSON in the page (a JSON script tag, __NEXT_DATA__) is read from that JSON.
+ *  - Names are settled over the whole page, not card by card (settle, Dec 25, 2026): a sale note, a funding round, a
+ *    page's label or what a firm does never names a company, and a page's own words come off a name
+ *    (lib/companyNet.ts). RN_PORTFOLIO_READER=old reads as before that day.
  */
 import { fetchHomepage, fetchPageAt, fetchRobotsTxt, registrable, robotsAllowsPath, testAllowance, type FetchOpts, type Page } from "../about/fetch";
 import { cleanText } from "../about/extract";
 import { byId, descendants, elKids, ownTextOf, parseHtml, textOf, tokensOf, type El } from "./dom";
 import { firmNameFromHost, foldFirm, type PortfolioItem } from "./types";
 import { statedCoInvestors, statedStake } from "./graph";
+import { noScraps, oldPortfolioReader, readsAsLine, scrapKind, siteSays, withoutPageWords, type ScrapKind } from "../companyNet";
 import { parseOwn } from "../ownKeys";
 
 /** A portfolio page can be long (a grid of logos): read up to this much of it. */
@@ -194,7 +198,26 @@ interface Card {
   coInvestors?: string[];
   stake?: PortfolioItem["stake"];
 }
-type CardRead = { card: Card } | { junk: string } | null;
+/** What a card holds to be named by: its texts where they stand, the website its link goes to, its own page and its logos. */
+interface Parts {
+  el: El;
+  data: Record<string, unknown> | null;
+  heading?: El;
+  titled?: El;
+  anchors: El[];
+  imgs: El[];
+  text: string;
+  /** Its short labels, 60 characters or fewer. */
+  labels: string[];
+  site?: string;
+  detail?: URL;
+}
+type CardRead = { card: Card; parts: Parts } | { junk: string } | null;
+/** A card, and what it can be named by (none for one read from the page's own JSON). */
+interface Read {
+  card: Card;
+  parts?: Parts;
+}
 
 /** JSON a script grid keeps on its card (data-fields='{"title":...}'). */
 function cardData(e: El): Record<string, unknown> | null {
@@ -230,6 +253,16 @@ function altName(alt: string, firmCores: readonly string[]): string {
   const keep = parts.filter((p) => !firmCores.some((c) => foldFirm(p).replace(/ /g, "").includes(c)));
   return keep.length === 1 ? goodName(keep[0]) : parts.length === 1 ? goodName(parts[0]) : "";
 }
+/** An address's words as typed. One written wrong ("%E0%A4%A") stays as it is: it never stops the page being read. */
+const decoded = (t: string): string => {
+  try {
+    return decodeURIComponent(t);
+  } catch {
+    return t;
+  }
+};
+/** The last part of a page's address: "/companies/alder-pump/" -> "alder-pump". */
+const lastPart = (u: URL): string => decoded(u.pathname.replace(/\/+$/, "").split("/").pop() ?? "");
 const slugName = (slug: string) => slug.split(/[-_]+/).filter(Boolean).map((w) => (w.length <= 3 && /^[a-z]+$/.test(w) && !/[aeiou]/.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))).join(" ");
 
 interface Ctx {
@@ -308,7 +341,7 @@ function readCard(e: El, cx: Ctx): CardRead {
   let name = named;
   let from: Card["from"] = "card";
   if (!name && detail) {
-    name = goodName(slugName(decodeURIComponent(detail.pathname.replace(/\/+$/, "").split("/").pop() ?? "")));
+    name = goodName(slugName(lastPart(detail)));
     from = "slug";
   }
   if (!name && data?.["slug"]) {
@@ -347,6 +380,7 @@ function readCard(e: El, cx: Ctx): CardRead {
       ...(coInvestors.length ? { coInvestors } : {}),
       ...(stake ? { stake } : {}),
     },
+    parts: { el: e, data, heading, titled, anchors, imgs, text, labels, site, detail },
   };
 }
 
@@ -411,6 +445,35 @@ export interface PortfolioPage {
   items: PortfolioItem[];
   /** How the page read (counts only): cards in the grid, cards that were no company, and where names came from. */
   stats: { cards: number; junk: number; named: number; fromSlug: number; fromHost: number; dropped: number; status: number; source: "grid" | "json" | "none" };
+  /**
+   * How its names were settled, each card named otherwise than before, and the companies the reader before this one takes
+   * from the same page (none of the three with RN_PORTFOLIO_READER=old).
+   */
+  names?: NamesRead;
+  changed?: NameChange[];
+  before?: PortfolioItem[];
+}
+/** How a page's names came out: counts only, for the run's one log line (lib/investors/run.ts). */
+export interface NamesRead {
+  /** Companies taken. */
+  taken: number;
+  /** Cards whose own words named no company, by what the words were. */
+  left: Record<ScrapKind, number>;
+  /** Names with the page's words taken off. */
+  cut: number;
+  /** Cards named by their page's address, by their logo, and by words only their website or logo backs. */
+  byPage: number;
+  byLogo: number;
+  bySite: number;
+  /** Cards nothing names: left out. */
+  none: number;
+}
+export const noNames = (): NamesRead => ({ taken: 0, left: noScraps(), cut: 0, byPage: 0, byLogo: 0, bySite: 0, none: 0 });
+/** A card's words as they were taken for a name before, and its name now. Null: they name nobody, and what they are. */
+export interface NameChange {
+  was: string;
+  now: string | null;
+  kind?: ScrapKind;
 }
 
 const toItem = (c: Card): PortfolioItem => ({
@@ -423,6 +486,274 @@ const toItem = (c: Card): PortfolioItem => ({
   ...(c.coInvestors?.length ? { coInvestors: c.coInvestors } : {}),
   ...(c.stake ? { stake: c.stake } : {}),
 });
+
+/* ---------- names, settled over the whole page (Dec 25, 2026) ---------- */
+
+/** One of a card's texts, by where it stands on the card: a heading, a link's words, a logo's text. */
+interface Cand {
+  src: string;
+  text: string;
+}
+const wordsOf = (t: string): string[] => foldFirm(t).split(" ").filter(Boolean);
+/** Words every page uses around its companies. */
+const PAGE_WORD = /^(?:view|visit|see|description|company|page|details|profile|website|site|investors?|image|picture|photo|thumbnail|thumb|logo|hover|acquired|acq|by|seed|series|stage|round|status|active|exited|current|former|founded)$/;
+/** The page words that belong to a link or a picture: what is left beside them is what the link or the picture shows. */
+const LINK_WORD = /^(?:view|visit|see|company|page|details|profile|website|site|image|picture|photo|thumbnail|thumb|logo)$/;
+/** One word alone that is a label and hardly ever part of a name. */
+const LONE_LABEL = /^(?:description|hover|website|thumbnail|thumb|image|picture|photo|view|visit)$/;
+/** Words a logo's file carries beside the company's: dropped from its start, and from its end. */
+const FILE_HEAD = /^(?:logo|logos|img|image|images|photo|picture|pic|icon|cropped|thumb|thumbnail|untitled|asset|assets|download|file|portfolio|company|the)$/;
+const FILE_TAIL = /^(?:logo\w*|wordmark|img|image|images|photo|picture|pic|icon|thumb|thumbnail|white|black|dark|light|colou?r\w*|grey|gray|blue|green|red|rgb|cmyk|transparent|final|copy|new|old|web|website|small|large|big|horizontal|vertical|stacked|primary|secondary|scaled|cropped|default|placeholder|hover|sm|md|lg|xl|x|v?\d+x?|\d+x\d+|e\d+)$/;
+/** What a logo's file says ("alder-pump-logo-white@2x.png" -> "alder pump"), or "" when it says nothing ("logo.svg", an id). */
+function fileSays(img: El): string {
+  const src = [img.attrs.src, img.attrs["data-src"], img.attrs["data-lazy-src"], img.attrs["data-original"]].find((x) => x && !/^\s*data:/i.test(x)) ?? "";
+  const file = decoded(src.split(/[?#]/)[0].split("/").pop() ?? "").replace(/\.[a-z0-9]{2,5}$/i, "");
+  let w = file.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  // An id the site gave the file ("5e7a1c2b3d4e", a hash): letters and digits mixed, 8 long or more.
+  w = w.filter((x) => !(x.length >= 8 && /\d/.test(x) && /[a-z]/.test(x)));
+  const at = w.findIndex((x, i) => i > 0 && /^logo/.test(x) && !FILE_HEAD.test(w[i - 1]));
+  if (at > 0) w = w.slice(0, at);
+  while (w.length && FILE_HEAD.test(w[0])) w.shift();
+  while (w.length && FILE_TAIL.test(w[w.length - 1])) w.pop();
+  return w.some((x) => /[a-z]{3}/.test(x) || /^(?=.*[a-z])(?=.*\d)/.test(x)) ? w.join(" ") : "";
+}
+
+/** The card's other words for who it is: its website, its own page's address and its logos' files. */
+interface Backing {
+  /** The website's name and the logos' files: what the page's title did not make. */
+  hard: string[];
+  all: string[];
+  files: string[];
+}
+const spaced = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+function backingOf(p: Parts, common: ReadonlySet<string>): Backing {
+  const files = [...new Set(p.imgs.map(fileSays).filter((f) => f && !common.has(f)))];
+  const hard = [...(p.site ? [spaced(labelOf(p.site))] : []), ...files].filter(Boolean);
+  const page = p.detail ? spaced(lastPart(p.detail)) : "";
+  return { hard, all: page ? [...hard, page] : hard, files };
+}
+/** The words of a text one of these holds too: whole, or run together ("alderpump" holds "alder"). */
+const shared = (t: string, by: readonly string[]): string[] => wordsOf(t).filter((w) => w.length >= 2 && by.some((x) => x.split(" ").includes(w) || (w.length >= 3 && x.replace(/ /g, "").includes(w))));
+/**
+ * The card's other words back a text. A line needs half its words in the website or the logo's file: "Payroll for seasonal
+ * crews" at harvestpayroll.com has one of three, and stays a line. The page's address is made from its title, so it never
+ * backs a line.
+ */
+function backed(t: string, b: Backing): boolean {
+  if (!readsAsLine(t)) return shared(t, b.all).some((w) => w.length >= 3 && !PAGE_WORD.test(w)) || b.all.some((x) => x.length >= 3 && wordsOf(t).join("") === x.replace(/ /g, ""));
+  const own = (w: string) => w.length >= 3 && !/^(?:and|the|for|with|from|that|your|our)$/.test(w);
+  const words = wordsOf(t).filter(own);
+  return words.length > 0 && shared(t, b.hard).filter(own).length * 2 >= words.length;
+}
+/** One element's words, never several run together ("Alder Pump Healthcare IT"): its shortest piece that holds every word the card's other words hold too. */
+function onePiece(e: El, b: Backing): string {
+  const whole = textOf(e, 200);
+  const need = [...new Set(shared(whole, b.all))];
+  if (!need.length) return whole;
+  let best = whole;
+  for (const x of [e, ...descendants(e).slice(0, 200)])
+    for (const t of [ownTextOf(x), textOf(x, 200)]) {
+      if (!t || t.length >= best.length) continue;
+      const w = new Set(wordsOf(t));
+      if (need.every((n) => w.has(n))) best = t;
+    }
+  return best;
+}
+/** Every text the card could be named by, in the order the reader has always asked them. */
+function candsOf(p: Parts, b: Backing, cx: Ctx): Cand[] {
+  const out: Cand[] = [];
+  const put = (src: string, text: string | undefined) => void (text && goodName(text) && out.push({ src, text }));
+  if (p.data) put("data", nameIn(p.data));
+  put("data-title", p.el.attrs["data-title"] ?? p.el.attrs["data-name"] ?? p.el.attrs["data-company"]);
+  if (p.heading) put("heading", onePiece(p.heading, b));
+  if (p.titled) put("titled", onePiece(p.titled, b));
+  for (const a of p.anchors.slice(0, 40)) {
+    put("link title", a.attrs.title);
+    put("link label", a.attrs["aria-label"]);
+    put("link", onePiece(a, b));
+  }
+  for (const i of p.imgs) {
+    // "Logo of Alder Pump with blue text": the picture described, for someone who can't see it.
+    put("logo", altName((i.attrs.alt ?? "").replace(/^logo\s+of\s+(.+?)(?:\s+(?:with|in|on)\s+.*)?$/i, "$1"), cx.firmCores));
+    put("logo", altName(i.attrs.title ?? "", cx.firmCores));
+  }
+  if (p.text.length <= 50 && (p.site || p.detail || p.imgs.length)) put("text", p.text);
+  return out;
+}
+
+/** A year reads as one word, and so does a round's letter: "Series A 1998" and "Series B 2004" start with the same label. */
+const token = (w: string) => (/^(?:19|20)\d\d$/.test(w) ? "#" : /^[a-h]$/.test(w) ? "@" : w);
+interface Labels {
+  head: string[];
+  tail: string[];
+}
+/** The page's own words: two to five words, half of them page words, that start or end three or more cards' texts. One word alone, on half of them. */
+function labelsOf(texts: readonly string[]): Labels {
+  const find = (end: boolean) => {
+    const n = new Map<string, number>();
+    for (const t of texts) {
+      const w = wordsOf(t).map(token);
+      for (let k = 1; k <= Math.min(5, w.length); k++) {
+        const run = (end ? w.slice(-k) : w.slice(0, k)).join(" ");
+        n.set(run, (n.get(run) ?? 0) + 1);
+      }
+    }
+    const label = (run: string, c: number) => {
+      const w = run.split(" ");
+      if (c < ITEMS_MIN) return false;
+      return w.length === 1 ? LONE_LABEL.test(run) && c >= texts.length / 2 : w.filter((x) => PAGE_WORD.test(x)).length * 2 >= w.length;
+    };
+    return [...n].filter(([run, c]) => label(run, c)).map(([run]) => run).sort((a, b) => b.length - a.length);
+  };
+  return { head: find(false), tail: find(true) };
+}
+/** A text without the page's label at its start and at its end. `link`: every word cut belongs to a link or a picture. */
+function withoutLabels(t: string, l: Labels, b: Backing): { text: string; cut: string | null; link: boolean } {
+  let words = t.split(/\s+/);
+  const gone: string[] = [];
+  for (const [runs, end] of [[l.head, false], [l.tail, true]] as const) {
+    for (const run of runs) {
+      const k = run.split(" ").length;
+      const w = words.filter((x) => wordsOf(x).length);
+      if (w.length < k) continue;
+      const got = end ? w.slice(-k) : w.slice(0, k);
+      if (got.map((x) => token(wordsOf(x).join(""))).join(" ") !== run) continue;
+      // Words its website or its logo holds too are its name's: "View Street Bakery" at viewstreet.com.
+      if (shared(got.join(" "), b.hard).length >= k) continue;
+      words = end ? w.slice(0, -k) : w.slice(k);
+      gone.push(run);
+      break;
+    }
+  }
+  const cut = gone.join(" ");
+  return { text: words.join(" ").trim(), cut: cut || null, link: !!cut && cut.split(" ").every((x) => LINK_WORD.test(x)) };
+}
+/** What a label that was cut off says of the card. */
+const labelKind = (cut: string): ScrapKind => (/\bacq/.test(cut) ? "sale" : /\b(?:seed|series)\b/.test(cut) ? "round" : "label");
+const SOLD = /\bacq(?:uired|\.)\s+by\b[:\s]+(\S.*)$/i;
+/** "cv-204", "1187": a number names nobody. */
+const NUMBER_ONLY = /^(?:[a-z]{1,9}[\s-]+)?\d+$/i;
+
+/**
+ * Who each card is, told from the whole page (Dec 25, 2026). A card's texts are asked in the order they always were, each
+ * without the page's own words, and one that is a sale note, a round, a label, a ticker or a line saying what the firm
+ * does is passed over. Then the card's other words are asked: its page's address, its logo's file, its website. A card
+ * nothing names is left out. `n` counts; `changed` lists each card whose words were a name before and are not, or not whole.
+ */
+function settle(reads: readonly Read[], cx: Ctx, n: NamesRead, changed: NameChange[]): Card[] {
+  // A picture, or a page's address, that three different cards share says nothing about any of them.
+  const shares = (of: (p: Parts) => string[], by: (p: Parts) => string): ReadonlySet<string> => {
+    const seen = new Map<string, Set<string>>();
+    for (const { parts: p } of reads) for (const x of new Set(p ? of(p) : [])) if (x) seen.set(x, (seen.get(x) ?? new Set()).add(by(p!)));
+    return new Set([...seen].filter(([, cards]) => cards.size >= ITEMS_MIN).map(([x]) => x));
+  };
+  const files = shares((p) => p.imgs.map(fileSays), (p) => p.detail?.href ?? p.site ?? p.text);
+  const pages = shares((p) => (p.detail ? [lastPart(p.detail)] : []), (p) => p.detail!.href);
+  const asked = reads.map(({ card, parts }) => {
+    const b = parts ? backingOf(parts, files) : null;
+    return { card, parts, b, cands: parts && b ? candsOf(parts, b, cx) : [] };
+  });
+  const byPlace = new Map<string, string[]>();
+  for (const x of asked)
+    for (const c of x.cands) {
+      const texts = byPlace.get(c.src) ?? [];
+      if (!texts.length) byPlace.set(c.src, texts);
+      texts.push(withoutPageWords(c.text));
+    }
+  const labels = new Map([...byPlace].map(([src, texts]) => [src, labelsOf(texts)]));
+  /** Each text as it would name the card: what the net says it is, and what is left without the page's words. */
+  const read = asked.map((x) => x.cands.map((c) => ({ ...c, kind: scrapKind(c.text), l: withoutLabels(withoutPageWords(c.text), labels.get(c.src)!, x.b!) })));
+  // A place where a quarter of the texts (three or more) are lines says what the firms do: its short texts too ("Compliance
+  // Suite"). The net's own finds are no part of it: three long sale notes among names say nothing about the names.
+  const lines = new Map<string, number>();
+  for (const [i, x] of asked.entries()) for (const c of read[i]) if (!c.kind && !(c.l.cut && labelKind(c.l.cut) !== "label") && readsAsLine(c.l.text) && !backed(c.l.text, x.b!)) lines.set(c.src, (lines.get(c.src) ?? 0) + 1);
+  const saysWhat = new Set([...lines].filter(([src, c]) => c >= ITEMS_MIN && c >= byPlace.get(src)!.length / 4).map(([src]) => src));
+
+  return asked.flatMap(({ card, parts, b, cands }, i): Card[] => {
+    /** What the first of its texts passed over is, and every one of them, folded. */
+    const passed: { kind: ScrapKind | null; texts: Set<string> } = { kind: null, texts: new Set() };
+    const pass = (text: string, kind: ScrapKind) => {
+      passed.kind ??= kind;
+      passed.texts.add(foldFirm(text));
+    };
+    const nobody = (kind: ScrapKind): Card[] => {
+      n.none++;
+      n.left[kind]++;
+      if (card.from === "card") changed.push({ was: card.name, now: null, kind });
+      return [];
+    };
+    const renamed = (name: string) => {
+      if (passed.kind) n.left[passed.kind]++;
+      if (card.from === "card" && foldFirm(card.name) !== foldFirm(name)) changed.push({ was: card.name, now: name, ...(passed.kind ? { kind: passed.kind } : {}) });
+    };
+    if (!parts || !b) {
+      // From the page's own JSON: its text is all there is.
+      const kind = scrapKind(card.name, card.site);
+      if (kind) return nobody(kind);
+      const name = goodName(withoutPageWords(card.name));
+      if (!name || name === card.name) return [card];
+      n.cut++;
+      renamed(name);
+      return [{ ...card, name }];
+    }
+    // Sold to someone else: never news, whatever the card is named by. Bought by the firm itself is its deal.
+    const buyer = [...cands.map((c) => c.text), ...parts.labels]
+      .filter((t) => !siteSays(t, parts.site))
+      .map((t) => SOLD.exec(t)?.[1] ?? "")
+      .find((to) => to && !cx.firmCores.some((c) => foldFirm(to).replace(/ /g, "").includes(c)));
+    const named = (name: string, from: Card["from"], by?: "byPage" | "byLogo" | "bySite"): Card[] => {
+      if (by) n[by]++;
+      renamed(name);
+      const { site: _before, ...rest } = card;
+      const site = parts.site && (from === "host" || siteAgrees(name, parts.site)) ? { site: parts.site } : {};
+      return [{ ...rest, name, from, ...site, ...(buyer ? { status: "realized" as const } : {}) }];
+    };
+    for (const c of read[i]) {
+      // The logo's text, once its other words were passed over, settles who it is.
+      const logo = passed.kind && c.src === "logo" ? ("byLogo" as const) : undefined;
+      // Its own website says the whole of it ("Acquired by Design" at acquiredbydesign.com): its name, whatever it looks like.
+      const own = siteSays(c.text, parts.site) ? goodName(c.text) : "";
+      if (own) return named(own, "card", logo);
+      if (c.kind) {
+        pass(c.text, c.kind);
+        continue;
+      }
+      const { text, cut, link } = c.l;
+      const stands = backed(text, b);
+      // What is left of "Acquired by" is the buyer, never the company.
+      if (cut && !(link && text) && !stands) {
+        pass(c.text, labelKind(cut));
+        continue;
+      }
+      const line = readsAsLine(text) || saysWhat.has(c.src);
+      if (line && !stands) {
+        pass(c.text, "line");
+        continue;
+      }
+      const name = goodName(text);
+      const still = name ? scrapKind(name) : "label";
+      if (still) {
+        pass(c.text, still);
+        continue;
+      }
+      if (name !== goodName(c.text)) n.cut++;
+      return named(name, "card", logo ?? (line || (cut && !link) ? "bySite" : undefined));
+    }
+    // Nothing in its words names it: its page's address, then its logo's file. One made from the words just passed over names nobody either.
+    const says = (t: string) => {
+      const name = goodName(slugName(t.replace(/ /g, "-")));
+      return name && !scrapKind(name) && !readsAsLine(name) && !NUMBER_ONLY.test(name) && !passed.texts.has(foldFirm(name)) ? name : "";
+    };
+    const at = parts.detail ? lastPart(parts.detail) : str(parts.data?.["slug"]);
+    const address = pages.has(at) ? "" : says(at);
+    if (address) return named(address, "slug", "byPage");
+    const logo = b.files.map(says).find(Boolean);
+    if (logo) return named(logo, "slug", "byLogo");
+    // Its website, a last resort (portfolioOf). The buyer's never names the company sold.
+    if (parts.site && !(buyer && siteAgrees(buyer, parts.site))) return named(firmNameFromHost(parts.site), "host");
+    return nobody(passed.kind ?? "label");
+  });
+}
 
 /** Cards to items: each company once (by website, else name), a status or fact stated anywhere kept. */
 function merge(cards: Card[]): Card[] {
@@ -503,7 +834,11 @@ function jsonCards(root: El, cx: Ctx): Card[] {
  */
 export function portfolioOf(html: string, base: string, firmSites: string | readonly string[], o: { graph?: boolean } = {}): PortfolioPage {
   const stats: PortfolioPage["stats"] = { cards: 0, junk: 0, named: 0, fromSlug: 0, fromHost: 0, dropped: 0, status: 0, source: "none" };
-  const no = (why: string): PortfolioPage => ({ ok: false, why, items: [], stats });
+  let names: NamesRead | null = oldPortfolioReader() ? null : noNames();
+  const changed: NameChange[] = [];
+  let before: PortfolioItem[] = [];
+  const settled = () => (names ? { names, changed, before } : {});
+  const no = (why: string): PortfolioPage => ({ ok: false, why, items: [], stats, ...settled() });
   let page: URL;
   try {
     page = new URL(base);
@@ -517,15 +852,15 @@ export function portfolioOf(html: string, base: string, firmSites: string | read
   // The portfolio grid: the run of look-alike cards with the most companies in it, and its twins (the same cards under another tab).
   const scored = groupsOf(root).map((g) => {
     const reads = g.cards.map((c) => readCard(c, cx));
-    const cards = reads.flatMap((r) => (r && "card" in r ? [r.card] : []));
+    const cards = reads.flatMap((r): Read[] => (r && "card" in r ? [r] : []));
     const junk = reads.filter((r) => r && "junk" in r).length;
-    const score = cards.reduce((n, c) => n + (c.from === "card" ? 1 : c.from === "slug" ? 0.8 : 0.4), 0) - junk;
+    const score = cards.reduce((n, { card: c }) => n + (c.from === "card" ? 1 : c.from === "slug" ? 0.8 : 0.4), 0) - junk;
     return { g, cards, junk, score, look: g.look };
   });
   const best = scored.filter((s) => s.cards.length >= 1).sort((a, b) => b.score - a.score || b.cards.length - a.cards.length)[0];
-  let cards: Card[] = [];
+  const reads: Read[] = [];
   if (best && best.score > 0) {
-    cards.push(...best.cards);
+    reads.push(...best.cards);
     stats.cards += best.g.cards.length;
     stats.junk += best.junk;
     // Twins: a card of exactly the same look elsewhere on the page (the same grid under another tab, or split by sector).
@@ -544,33 +879,54 @@ export function portfolioOf(html: string, base: string, firmSites: string | read
       for (const x of outermost) {
         const r = readCard(x, cx);
         stats.cards++;
-        if (r && "card" in r) cards.push(r.card);
+        if (r && "card" in r) reads.push(r);
         else if (r) stats.junk++;
       }
     }
     stats.source = "grid";
   }
-  const fromJson = jsonCards(root, cx);
-  if (fromJson.length > cards.filter((c) => c.from === "card").length) {
+  const json = jsonCards(root, cx);
+  /** The page's JSON names more companies than its cards do. */
+  const byJson = (grid: Card[], fromJson: Card[]) => fromJson.length > grid.filter((c) => c.from === "card").length;
+  const plain = reads.map((r) => r.card);
+  const gridJunk = stats.junk;
+  let cards = plain;
+  let fromJson = json;
+  if (names) {
+    // The same cards as the reader before this one names them: a company new under one of these is a deal, not a better reading.
+    const old = byJson(plain, json) ? keep(json, 0) : keep(plain, gridJunk);
+    before = old.why ? [] : old.cards.map(toItem);
+    const jsonNames = noNames();
+    cards = settle(reads, cx, names, changed);
+    fromJson = settle(json.map((card) => ({ card })), cx, jsonNames, changed);
+    if (byJson(cards, fromJson)) names = jsonNames;
+  }
+  if (byJson(cards, fromJson)) {
     cards = fromJson;
     stats.cards = fromJson.length;
     stats.junk = 0;
     stats.source = "json";
   }
-  cards = merge(cards).slice(0, ITEMS_MAX);
-  if (stats.junk > cards.length) return no("mostly links that are no company");
-  const named = cards.filter((c) => c.from !== "host");
-  // Names from a host are a last resort: dropped when most cards name their company; a page of only those is no read.
-  if (named.length >= cards.length / 2) {
-    stats.dropped = cards.length - named.length;
-    cards = named;
-  } else if (cards.length) return no("company names not on the page");
+  const kept = keep(cards, stats.junk);
+  cards = kept.cards;
+  stats.dropped = kept.dropped;
   stats.named = cards.filter((c) => c.from === "card").length;
   stats.fromSlug = cards.filter((c) => c.from === "slug").length;
   stats.fromHost = cards.filter((c) => c.from === "host").length;
   stats.status = cards.filter((c) => c.status).length;
-  if (cards.length < ITEMS_MIN) return no(cards.length ? "too few companies on the page" : "no portfolio grid on the page");
-  return { ok: true, items: cards.map(toItem), stats };
+  if (kept.why) return no(kept.why);
+  if (names) names.taken = cards.length;
+  return { ok: true, items: cards.map(toItem), stats, ...settled() };
+}
+/** The cards a page's companies come from, each once, and why the page is no list of companies when it isn't one. `junk`: its cards that are no company at all. */
+function keep(all: Card[], junk: number): { cards: Card[]; dropped: number; why?: string } {
+  const cards = merge(all).slice(0, ITEMS_MAX);
+  if (junk > cards.length) return { cards: [], dropped: 0, why: "mostly links that are no company" };
+  const named = cards.filter((c) => c.from !== "host");
+  // Names from a host are a last resort: dropped when most cards name their company; a page of only those is no read.
+  if (named.length < cards.length / 2) return { cards: [], dropped: 0, why: "company names not on the page" };
+  const why = named.length >= ITEMS_MIN ? {} : { why: named.length ? "too few companies on the page" : "no portfolio grid on the page" };
+  return { cards: named, dropped: cards.length - named.length, ...why };
 }
 /** One element inside the other (or the same). */
 function related(a: El, b: El): boolean {
@@ -633,6 +989,11 @@ export interface PortfolioRead {
   /** The page read. */
   url?: string;
   items: PortfolioItem[];
+  /** How the names came out, and the cards named otherwise than before, on the page read or on the pages left unread (NameChange). */
+  names?: NamesRead;
+  changed?: NameChange[];
+  /** The companies the reader before this one takes from the page read: the first read by this one tells of no others (lib/investors/store.ts). */
+  before?: PortfolioItem[];
 }
 
 export interface ReadOpts {
@@ -662,13 +1023,18 @@ export async function readPortfolio(domain: string, o: ReadOpts = {}): Promise<P
   const getPage = o.fetchPage ?? fetchPageAt;
   const firmSite = registrable(domain.toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0]);
   let lastWhy = "";
+  /** The pages left unread: what their cards said counts all the same. */
+  let left: { names: NamesRead; changed: NameChange[] } | null = null;
   try {
     const tryPage = async (url: string, home: string): Promise<PortfolioRead | null> => {
       const p = await getPage(url, pageOpts);
       if (!p.ok) return null;
       const r = portfolioOf(p.html, p.url, [...new Set([registrable(p.host), home, firmSite])], o.graph ? { graph: true } : {});
-      if (!r.ok) lastWhy = r.why ?? lastWhy;
-      return r.ok ? { ok: true, url: p.url, items: r.items } : null;
+      const settled = r.names ? { names: r.names, changed: r.changed ?? [] } : {};
+      if (r.ok) return { ok: true, url: p.url, items: r.items, ...settled, ...(r.before ? { before: r.before } : {}) };
+      lastWhy = r.why ?? lastWhy;
+      if (r.names && (!left || (r.changed?.length ?? 0) > left.changed.length)) left = { names: r.names, changed: r.changed ?? [] };
+      return null;
     };
     if (o.known) {
       const r = await tryPage(o.known, firmSite);
@@ -686,7 +1052,7 @@ export async function readPortfolio(domain: string, o: ReadOpts = {}): Promise<P
       const r = await tryPage(url, site);
       if (r) return r;
     }
-    return { ok: false, why: lastWhy || "no portfolio page found", items: [] };
+    return { ok: false, why: lastWhy || "no portfolio page found", items: [], ...(left ?? {}) };
   } catch (e) {
     return { ok: false, why: e instanceof Error ? e.message.slice(0, 80) : "error", items: [] };
   }

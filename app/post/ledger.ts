@@ -12,6 +12,7 @@
 import type { LedgerRow, Me } from "@/lib/tableTypes";
 import { ALL_FIELDS, HIDDEN_COMPANY } from "@/lib/tableFields";
 import { fieldText } from "./hooks";
+import { EMPTY_LINE } from "@/lib/priceWords";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { FREE_EMAIL_LINE } from "@/lib/firstReplyWords";
 
@@ -34,7 +35,7 @@ const PRIVATE_RATE = "Private rate";
 const FREE_COMPANY = "Free company of the day";
 /** The trial (and Pro and Close before they opened everything): a company opened free, named by the plan it opened on (lib/table.ts openedFreeLine). They don't count toward the day's unlocks. */
 const PRO_OPEN = /^Opened free (on|in your) /;
-/** A company opened free from Crystal Ball on Trial or Pro, and Free's first move of the day (lib/table.ts CRYSTAL_LINE, CRYSTAL_FULL_LINE). */
+/** A company opened free from Crystal Ball on Trial or Pro, Free's first move of the day (lib/table.ts CRYSTAL_LINE, CRYSTAL_FULL_LINE), and one with nothing on file (EMPTY_LINE). */
 const CRYSTAL = `Opened free from ${FEATURE_NAME}`;
 const CRYSTAL_FULL = "Today's first move, opened free";
 const thing = (label: string) => SAY.get(label) ?? `the ${fieldText(label)}`;
@@ -59,6 +60,7 @@ function lineOf(l: LedgerRow, earnCap: number): { text: string; note?: string } 
     case FREE_COMPANY:
     case CRYSTAL:
     case CRYSTAL_FULL:
+    case EMPTY_LINE:
       // The free company of the day, or one opened free from Crystal Ball: no credits, and the company is theirs like a paid one.
       return { text: `${l.reason}${l.company && !locked ? `: ${l.company}` : ""}` };
     case FREE_EMAIL_LINE:

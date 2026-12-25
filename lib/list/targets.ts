@@ -20,7 +20,7 @@ import { countedFn, hiringFit, hiringRole } from "../countRules";
 import { ownCompanyIds } from "../matchRules";
 import { raisedWithin } from "../funding/types";
 import { coFitFacts, deriveAll, icpEmpty, icpKeyOf, icpMatch, isFirm, openSince, type CoInfo } from "@/app/post/model";
-import { fitOrder, practiceFit } from "../idealClient";
+import { EMPTY_ORDER, fitOrder, practiceFit } from "../idealClient";
 import { freshIso, isGoodFit, isWarm, openRole } from "@/app/post/ui3/model";
 import type { QF, TabK, TargetsAsk, TargetsCounts } from "@/app/post/ui3/targetsModel";
 import type { WarmRow } from "../paths/types";
@@ -170,7 +170,7 @@ export function* memberListSteps(companies: readonly CompanyRec[], me: Me, x: Li
       // The one test of "hiring for the member" (lib/countRules.ts hiringNowTest), in its two parts: the role's only where there is one to ask about.
       if (p.hiring && (!counted || r.mine) && !isFirm(c) && hiringRole(i, me)) m |= HIRE;
     }
-    return [client ? -1 : p.order, m];
+    return [client ? -1 : c.empty ? EMPTY_ORDER : p.order, m];
   };
 
   // Only some records are others, each in its place, and all else is as it was: those are asked about alone.

@@ -9,7 +9,8 @@
  */
 import { importInvestorFirmsFromEnv, investorTargets, loadState, noteInvestorRun, saveInvestorRead } from "../table";
 import { isDue, settingOf } from "../schedule";
-import { readPortfolio, type ReadOpts } from "./read";
+import { SCRAP_KINDS, scrapCounts } from "../companyNet";
+import { noNames, readPortfolio, type NamesRead, type ReadOpts } from "./read";
 import { RUN_BATCH, firmDue, investorsEnabled, investorsProgress } from "./types";
 import { investorGraphEnabled } from "./graph";
 import { noteJobRun } from "../worker/runs";
@@ -26,6 +27,16 @@ export interface InvestorsRun {
   discovered?: number;
   noSite?: number;
 }
+
+/** One firm's names added to the run's. */
+function addNames(all: NamesRead, n: NamesRead): void {
+  for (const k of SCRAP_KINDS) all.left[k] += n.left[k];
+  for (const k of ["taken", "cut", "byPage", "byLogo", "bySite", "none"] as const) all[k] += n[k];
+}
+/** The run's one line: how the names on the pages it read came out. Counts only, never a name. */
+export const readerLine = (r: Pick<InvestorsRun, "firms" | "read">, n: NamesRead): string =>
+  `portfolio reader: firms ${r.firms}, pages read ${r.read}, names taken ${n.taken}, texts left out ${SCRAP_KINDS.reduce((m, k) => m + n.left[k], 0)} (${scrapCounts(n.left)}), ` +
+  `page words taken off ${n.cut}, cards named by their page ${n.byPage}, by logo ${n.byLogo}, by website ${n.bySite}, by nothing ${n.none}`;
 
 /** Read every due firm now. `read` replaces the reader (tests). Never throws. */
 export async function runInvestors(o: { nowMs?: number; read?: ReadOpts; delayMs?: number; limit?: number } = {}): Promise<InvestorsRun> {
@@ -45,6 +56,8 @@ export async function runInvestors(o: { nowMs?: number; read?: ReadOpts; delayMs
       .sort((a, b) => Number(b.followed) - Number(a.followed) || Number(!!b.history) - Number(!!a.history))
       .slice(0, o.limit ?? RUN_BATCH);
     res.firms = due.length;
+    const names = noNames();
+    let settled = false;
     for (const [i, f] of due.entries()) {
       if (i && (o.delayMs ?? DELAY_MS) > 0) await new Promise((r) => setTimeout(r, o.delayMs ?? DELAY_MS));
       const r = await readPortfolio(f.website!, { ...o.read, known: f.portfolioUrl, ...(graph ? { graph: true } : {}) });
@@ -52,7 +65,9 @@ export async function runInvestors(o: { nowMs?: number; read?: ReadOpts; delayMs
       if (graph) res.discovered! += kept.discovered ?? 0;
       if (r.ok) (res.read++, (res.found += kept.added));
       else res.failed++;
+      if (r.ok && r.names) (addNames(names, r.names), (settled = true));
     }
+    if (settled) console.log(readerLine(res, names));
     await noteInvestorRun(startedAt, res);
     await noteJobRun("investors", startedAt, { done: res.read + res.failed, failed: res.failed, read: res.read, got: res.found });
   } catch (e) {

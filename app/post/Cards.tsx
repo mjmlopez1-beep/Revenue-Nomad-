@@ -15,12 +15,12 @@ import { memo } from "react";
 import type { EngagementRec, Me } from "@/lib/tableTypes";
 import { COMPANY_PRICE_SAY } from "@/lib/tableFields";
 import { AddPill, CompanyLogo, IconLock, IconStar, LockedName, LockedSite, fmtMonth, val } from "../ui/shared";
-import { bestFit, cardSeat, coverOf, hireOfRow, isOpenRole, personBothLocked, personCoverOf, personNoun, isUnheldOpenRole, known, seatBothLocked, seatNoun, seatWhat, type HireCtx, type Row, type Tab } from "./model";
+import { bestFit, cardSeat, coverOf, hireOfRow, isOpenRole, personBothLocked, personCoverOf, personNoun, isUnheldOpenRole, known, seatBothLocked, seatNoun, seatWhat, type CoInfo, type HireCtx, type Row, type Tab } from "./model";
 import { YourSeat, contactSource, earnNote, useCellUi } from "./ui";
 import { Fit, FnChips, HeldBy, HireLine, LOCKED_TIP, RowFact, SignalLines, UnlockedTag, type SignalRows } from "./Tables";
 import { RoleDate } from "./RoleDate";
 import { freeCompanyNow, proOpensUsed, unlockFreeWords } from "./display";
-import { CAPPED_SHORT } from "@/lib/priceWords";
+import { CAPPED_SHORT, OPEN_EMPTY } from "@/lib/priceWords";
 import { useFitWhy } from "./Hunt";
 import { kindLabel } from "@/lib/oppKind";
 
@@ -101,17 +101,17 @@ function Fact({ label, sub, children }: { label: string; /** Small, under the la
  * record, and the record's sticky bar has "Unlock company · 3 credits". `roles`: an open role
  * here, whose job posting comes with the company.
  */
-function HiddenLine({ rate, roles = true }: { rate: boolean; roles?: boolean }) {
+function HiddenLine({ c, rate, roles = true }: { c: CoInfo["c"]; rate: boolean; roles?: boolean }) {
   // The free company of the day: the card says so, and the record's button spends nothing.
   const ui = useCellUi();
-  const free = freeCompanyNow(ui.me);
+  const free = freeCompanyNow(ui.me, c);
   // The rate only when the posting gave one: a card never promises a rate that isn't there (C49).
   return (
     <div className="tp-pcard-hidden">
       <IconLock />
       <span>
-        {!roles ? "Open company" : rate ? "Open company, job posting and rate" : "Open company and job posting"}
-        <span className="tp-pcard-hidden-cost">: {proOpensUsed(ui.me) ? CAPPED_SHORT : free ? unlockFreeWords(ui.me).replace(/^(Open company · |Unlock )/, "") : COMPANY_PRICE_SAY}</span>
+        {c.empty ? OPEN_EMPTY : !roles ? "Open company" : rate ? "Open company, job posting and rate" : "Open company and job posting"}
+        {!c.empty && <span className="tp-pcard-hidden-cost">: {proOpensUsed(ui.me) ? CAPPED_SHORT : free ? unlockFreeWords(ui.me).replace(/^(Open company · |Unlock )/, "") : COMPANY_PRICE_SAY}</span>}
       </span>
     </div>
   );
@@ -198,7 +198,7 @@ const CompanyCard = memo(function CompanyCard({ r, me, onOpen, miss: showMiss, h
       )}
       {c.hidden && hired ? (
         // A locked company that hired: who held the seat opens after the company, in its record. [ux ws3] The unlock line on the top card only.
-        top && <HiddenLine rate={i.engs.some((x) => isOpenRole(x) && (x.cells.rate?.s === "locked" || x.cells.rate?.s === "value"))} roles={i.engs.some(isOpenRole)} />
+        top && <HiddenLine c={i.c} rate={i.engs.some((x) => isOpenRole(x) && (x.cells.rate?.s === "locked" || x.cells.rate?.s === "value"))} roles={i.engs.some(isOpenRole)} />
       ) : c.hidden ? (
         <>
           {e && isOpenRole(e) && e.cells.role?.s === "value" && (
@@ -214,7 +214,7 @@ const CompanyCard = memo(function CompanyCard({ r, me, onOpen, miss: showMiss, h
               </Fact>
             </div>
           )}
-          {top && <HiddenLine rate={!!e && isOpenRole(e) && (e.cells.rate?.s === "locked" || e.cells.rate?.s === "value")} roles={!!e && isOpenRole(e)} />}
+          {top && <HiddenLine c={i.c} rate={!!e && isOpenRole(e) && (e.cells.rate?.s === "locked" || e.cells.rate?.s === "value")} roles={!!e && isOpenRole(e)} />}
         </>
       ) : (
         <div className="tp-pfacts">
@@ -352,7 +352,7 @@ const EngCard = memo(function EngCard({ r, me, onOpen, top }: { r: Row; me: Me; 
               </Fact>
             </div>
           )}
-          {top && <HiddenLine rate={openRole && (e.cells.rate?.s === "locked" || e.cells.rate?.s === "value")} roles={openRole} />}
+          {top && <HiddenLine c={i.c} rate={openRole && (e.cells.rate?.s === "locked" || e.cells.rate?.s === "value")} roles={openRole} />}
           {e.cells.rate?.s === "value" && (
             <div className="tp-pfacts">
               <Fact label="Posted rate">

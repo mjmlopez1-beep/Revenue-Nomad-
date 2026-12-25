@@ -20,6 +20,9 @@ const has = (k: string) => process.argv.includes(k);
 globalThis.fetch = (async () => new Response("no network in the coverage audit", { status: 599 })) as typeof fetch;
 process.env.RN_SCHEDULER = "0";
 process.env.RN_LOGO_LOOKUP = "off";
+// --json prints one JSON object and nothing else there: a start's own lines (lib/table.ts namesPass) go to stderr.
+const say = console.log;
+if (has("--json")) console.log = console.error;
 
 async function main() {
   const t = await import("../lib/table");
@@ -36,7 +39,7 @@ async function main() {
   const { members: _m, ...rest } = cov;
   void _m;
   if (has("--json")) {
-    console.log(JSON.stringify({ ...rest, functions: fns, gaps: ranks.map((r) => ({ id: r.id, unblocked: Math.round(r.unblocked * 100) / 100, cost: Math.round(r.cost * 100) / 100, score: Math.round(r.score * 1000) / 1000 })) }));
+    say(JSON.stringify({ ...rest, functions: fns, gaps: ranks.map((r) => ({ id: r.id, unblocked: Math.round(r.unblocked * 100) / 100, cost: Math.round(r.cost * 100) / 100, score: Math.round(r.score * 1000) / 1000 })) }));
     return;
   }
   const pct = (x: number) => `${Math.round(x * 100)}%`;

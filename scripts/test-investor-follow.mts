@@ -264,7 +264,8 @@ const EIGHT = ["Acme Polymers", "Bluegill Foods", "Cedar Ridge Tooling", "Dunmor
 const pageA = (names: string[]) => `<html><body><main><section class="portfolio-grid">${names.map((n) => wallCard(n, `${foldName(n)}.example`)).join("")}</section></main></body></html>`;
 // The redesign: new markup (a script-drawn grid), and every company now named with its legal suffix.
 const pageB = (names: string[]) => `<html><body><main><div class="companies">${names.map((n) => `<div class="co-tile" data-fields="${fields({ title: `${n}, Inc.`, status: "Current" })}"><img src="/x.png" alt=""></div>`).join("")}</div></main></body></html>`;
-const fresh = () => ({ investors: { firms: { fz: { id: "fz", name: "Northwind Partners", website: NW, by: "seed", at: isoAt(Date.now()), companies: [] as import("../lib/investors/types").PortfolioCo[], lastRead: undefined as undefined | { at: string; ok: boolean; rebased?: string } } } } });
+const sigOf = async () => sig.detectSignals(await t.loadSeed(), await t.loadState(), Date.now() - 30 * 86_400_000, Date.now()).filter((x) => rtypes.isInvestorKind(x.kind));
+const fresh = () => ({ investors: { firms: { fz: { id: "fz", name: "Northwind Partners", website: NW, by: "seed", at: isoAt(Date.now()), companies: [] as import("../lib/investors/types").PortfolioCo[], lastRead: undefined as undefined | { at: string; ok: boolean; rebased?: string; v?: number } } } } });
 const readOf = (html: string) => {
   const r = read.portfolioOf(html, `https://${NW}/portfolio`, NW);
   return { ok: r.ok, url: `https://${NW}/portfolio`, items: r.items };
@@ -288,6 +289,43 @@ store.savePortfolioRead(big as never, "fz", { ok: true, url: `https://${NW}/port
 store.savePortfolioRead(big as never, "fz", { ok: true, url: `https://${NW}/portfolio`, items: [...FORTY, ...SEVEN].map((name) => ({ name })) }, isoAt(t0 + 86_400_000), co);
 const bigNews = big.investors.firms.fz.companies.filter((c) => types.isNewHolding(c, Date.now()));
 eq(`seven new against forty on file: no re-baseline, but at most ${types.SIGNALS_PER_READ_MAX} become news, the rest kept quiet`, [!!big.investors.firms.fz.lastRead?.rebased, bigNews.length, big.investors.firms.fz.companies.filter((c) => c.quiet).length], [false, 5, 2]);
+
+/* ---------- a page's words are no company (lib/companyNet.ts) ---------- */
+
+console.log("\nA page's words name no company: the 12 shapes that let them in, and the look-alikes that stay whole");
+const net = await import("../lib/companyNet");
+const made = await import("./portfolio-pages.mts");
+const byName = (xs: readonly string[]) => [...xs].sort();
+const took = (html: string) => read.portfolioOf(html, made.PAGE_AT, made.PAGE_FIRM);
+eq("12 shapes of scrap, 18 hard pages", [made.SCRAP_PAGES.length, made.HARD_PAGES.length], [12, 18]);
+for (const p of made.SCRAP_PAGES) {
+  const r = took(p.html);
+  eq(`${p.shape}: ${p.reads ? "its six companies, by name" : "left unread, as only websites could name them"}`, [r.ok, byName(r.items.map((x) => x.name))], p.reads ? [true, byName(made.SCRAP_NAMES)] : [false, []]);
+}
+for (const p of [...made.HARD_PAGES, ...made.MORE_PAGES]) eq(p.what, byName(took(p.html).items.map((x) => x.name)), byName(p.want));
+{
+  process.env.RN_PORTFOLIO_READER = "old";
+  const rs = made.SCRAP_PAGES.map((p) => took(p.html));
+  delete process.env.RN_PORTFOLIO_READER;
+  check("RN_PORTFOLIO_READER=old reads as before: a page's words are taken for names again on all 12", rs.every((r) => r.items.some((x) => !made.SCRAP_NAMES.includes(x.name))) && rs.every((r) => !r.names && !r.changed && !r.before), rs.map((r) => r.items.length));
+}
+
+console.log("\nThe net: what is no company, what loses a page's words, what stays whole");
+for (const [x, kind] of [
+  ["Acquired by Bigbarn", "sale"], ["Freedonia Freedonia Freedonia ACQ. BY BIGBARN", "sale"], ["Seed, 1999 Acquired by Bigbarn", "round"], ["Series A, 1998", "round"], ["Series G Active", "round"],
+  ["Payroll for seasonal crews. Jo Roe Seed Active", "round"], ["DESCRIPTION Software for dental clinics Company page", "label"], ["View company page", "label"], ["Website Investors Jo Roe", "label"],
+  ["IPO: NYSE: BBRN", "ticker"], ["IPO: NASDAQ; Acquired by Bigbarn", "ticker"],
+] as const)
+  eq(`no company: "${x}"`, net.scrapKind(x), kind);
+for (const x of ["View Alder Pump company page", "Alder Pump Image Thumbnail", "of Alder Pump with blue text", "Alder Pump * Website", "Alder Pump Alder Pump 2024", "Alder Pump (ACQUIRED)", "Alder Pump was acquired by Bigbarn", "Alder Pump, formerly Copperfen"])
+  eq(`"${x}" is Alder Pump`, [net.withoutPageWords(x), net.scrapKind(x)], ["Alder Pump", null]);
+const WHOLE = ["Acquired Taste Kitchens", "Acquire Robotics", "Seedling Foods", "Seed & Stone", "Series Eight Studio", "Growth Orchards", "Green Thumb Gardens", "Thumbprint Labs", "The Website People", "View Street Bakery", "Walla Walla Foods 1952", "NDA Marine", "Bank of the Freedonian Coast", "Fernholt College", "St. Brannock's Rowing Club", "Harbor Dental Austin", "Harbor Dental Dallas", "Harbor Dental Houston", "Kafka Labs", "Stealth Bikes", "Company of Wolves"];
+eq("names that only look like it stay whole", WHOLE.filter((x) => net.withoutPageWords(x) !== x || net.scrapKind(x) || net.standInPhrase(x)), []);
+eq("a sale note its own website says in full is a name", [net.scrapKind("Acquired by Design"), net.scrapKind("Acquired by Design", "https://www.acquiredbydesign.com/about")], ["sale", null]);
+eq("a stand-in by exact phrase", ["Client Under an NDA", "Under NDA", "NDA (fintech)", "Mon propre compte", "Travailleur autonome", "NDA Marine", "NDA (Northern Dairy Alliance)", "Ind\u00e9pendant"].map(net.standInPhrase), [true, true, true, true, true, false, false, false]);
+eq("one letter off a stand-in counts with no website alone", [net.nearStandIn("Self Employd"), net.nearStandIn("Self Employd", "selfemployd.com"), net.nearStandIn("Self Employed"), net.nearStandIn("Alder Pump")], [true, false, false, false]);
+
+eq("the run's line: counts, never a name", run.readerLine({ firms: 3, read: 2, found: 0, failed: 1 }, { ...took(made.SCRAP_PAGES[0].html).names! }), "portfolio reader: firms 3, pages read 2, names taken 6, texts left out 6 (sale notes 6, rounds 0, labels 0, what it does 0, tickers 0), page words taken off 0, cards named by their page 0, by logo 6, by website 0, by nothing 0");
 
 /* ---------- the diff and the signal ---------- */
 
@@ -375,7 +413,9 @@ eq("the day's view line", present.viewLine(ms), `Added to Northfield Capital's p
 /* ---------- the job ---------- */
 
 console.log("\nThe job: daily for followed firms, every 30 days for the rest, off unless switched on");
-eq("due: a followed firm after a day, another after 30", [types.firmDue({ lastRead: { at: iso(NOW - 2 * 86_400_000) } }, true, NOW), types.firmDue({ lastRead: { at: iso(NOW - 2 * 86_400_000) } }, false, NOW), types.firmDue({ lastRead: { at: iso(NOW - 31 * 86_400_000) } }, false, NOW), types.firmDue({}, false, NOW)], [true, false, true, true]);
+const lastRead = (ms: number, v: number | undefined = types.READER_V) => ({ lastRead: { at: iso(NOW - ms), ...(v ? { v } : {}) } });
+eq("due: a followed firm after a day, another after 30", [types.firmDue(lastRead(2 * 86_400_000), true, NOW), types.firmDue(lastRead(2 * 86_400_000), false, NOW), types.firmDue(lastRead(31 * 86_400_000), false, NOW), types.firmDue({}, false, NOW)], [true, false, true, true]);
+eq("  a firm the reader before this one read is due at once, followed or not", [types.firmDue({ lastRead: { at: iso(NOW - 60_000) } }, false, NOW), types.firmDue({ lastRead: { at: iso(NOW - 60_000), v: types.READER_V - 1 } }, true, NOW), types.firmDue(lastRead(60_000), false, NOW)], [true, true, false]);
 check("a scheduled job like the others", (schedule.JOBS as readonly string[]).includes("investors"));
 check("  off by default: the due check does nothing", (await run.maybeInvestors(NOW)) === false);
 const runRes = await run.runInvestors({ nowMs: NOW + 2 * 86_400_000, delayMs: 0, read: fake({ "https://northfieldcap.com/": `<a href="/portfolio">Portfolio</a>`, "https://northfieldcap.com/portfolio": PORTFOLIO_2, "https://brambleton-partners.com/": "<p>No portfolio here</p>" }) });
@@ -396,6 +436,80 @@ eq("  and another member's none", ((await tools.myAccount({ member: nate, origin
 const al = (await tools.alerts({ member: rita, origin: "https://merlin.example.com" }, { action: "list" } as never)) as { investor_alerts?: { signals: string[] } };
 eq("alerts names the investor signals", al.investor_alerts?.signals, ["investor-new-company", "investor-add-on"]);
 check("every surface knows the kinds", rtypes.RADAR_KINDS.includes("investor-new-company") && rtypes.RADAR_KINDS.includes("investor-add-on"));
+
+/* ---------- the change of reader ---------- */
+
+console.log("\nThe first read by this reader is quiet: what only it reads better is no deal");
+{
+  const HP = "harborpine.com";
+  const hp = (await t.perform("tok-rita", { type: "investor", op: "add", name: "Harbor Pine Partners", website: HP, rel: "know" })).id!;
+  const readPage = (html: string) => read.readPortfolio(HP, fake({ [`https://${HP}/`]: `<a href="/portfolio">Portfolio</a>`, [`https://${HP}/portfolio`]: html }));
+  const day = 86_400_000;
+  const at = (daysAgo: number) => isoAt(Date.now() - daysAgo * day);
+  process.env.RN_PORTFOLIO_READER = "old";
+  const before = await readPage(made.twelvePage());
+  await t.saveInvestorRead(hp, before, at(9));
+  delete process.env.RN_PORTFOLIO_READER;
+  const firm = async () => (await t.loadState()).investors!.firms[hp];
+  const row = async (name: string) => (await t.loadState()).companies.find((c) => c.name === name);
+  eq("the reader before this one took 12 names, 4 of them the page's words", [before.items.length, (await firm()).companies.map((c) => c.name).filter((n) => made.TWELVE_WAS.includes(n)).length, (await firm()).readBy ?? null], [12, 4, null]);
+  const was = (await firm()).companies.find((c) => c.name === "View Dunmarrow Labs company page")!.companyId;
+  const rowsBefore = (await t.loadState()).companies.length;
+  // A failed fetch says nothing of any name.
+  await t.saveInvestorRead(hp, { ok: false, why: "blocked", items: [] }, at(8));
+  eq("a page that did not come marks nothing", [(await firm()).companies.filter((c) => c.scrap || c.goneAt).length, (await firm()).readBy ?? null], [0, null]);
+  const now = await readPage(made.twelvePage(true));
+  await t.saveInvestorRead(hp, now, at(1));
+  const f = await firm();
+  const news = f.companies.filter((c) => types.isNewHolding(c, Date.now())).map((c) => c.name);
+  eq("a company that did join the page since is news, and it alone", news, ["Underhill Kites"]);
+  const told = (await sigOf()).filter((x) => x.inv?.firmId === hp);
+  eq("  and the one signal", told.map((x) => x.kind), ["investor-new-company"]);
+  eq("every company of the page is held under its own name", byName(f.companies.filter((c) => !c.goneAt && !c.scrap).map((c) => c.name)), byName([...made.TWELVE_ARE.slice(0, 11), "Underhill Kites"]));
+  eq("one gone from the page is an exit, never a mistake of the reader's", f.companies.filter((c) => c.goneAt).map((c) => [c.name, !!c.scrap]), [["Thornbury Clocks", false]]);
+  eq("a sale note, a round and a line are marked as what they are, and no buyer is held", [f.companies.filter((c) => c.scrap).map((c) => [c.name, c.scrap!.kind]), f.companies.some((c) => /^bigbarn/i.test(c.name))], [[["Acquired by Bigbarn", "sale"], ["Series A, 2012", "round"], ["Software for dental clinics", "line"]], false]);
+  eq("a page's words come off a name on its own row, with no second row made", [(await row("View Dunmarrow Labs company page"))?.clean, f.companies.find((c) => c.name === "Dunmarrow Labs")?.companyId === was, await row("Dunmarrow Labs")], ["Dunmarrow Labs", true, undefined]);
+  eq("  the companies nothing had named are added, and the one that joined", (await t.loadState()).companies.slice(rowsBefore).map((c) => c.name), ["Alder Pump", "Birchline Foods", "Copperfen", "Underhill Kites"]);
+  const again = await readPage(made.twelvePage(true));
+  const state1 = JSON.stringify((await firm()).companies);
+  const r2 = await t.saveInvestorRead(hp, again, at(0.5));
+  eq("the same page read again: nothing new, nothing gone, nothing changed", [r2.added, r2.gone, JSON.stringify((await firm()).companies) === state1], [0, 0, true]);
+  await t.perform("tok-rita", { type: "investor", op: "remove", firmId: hp });
+
+  // Lines only a website could name: the page stays unread, and what the reader before took from it is marked all the same.
+  const lines = made.SCRAP_PAGES.find((p) => !p.reads)!;
+  const st = fresh();
+  process.env.RN_PORTFOLIO_READER = "old";
+  store.savePortfolioRead(st as never, "fz", { ...took(lines.html), url: made.PAGE_AT }, at(9), co);
+  delete process.env.RN_PORTFOLIO_READER;
+  const held = st.investors.firms.fz.companies.length;
+  store.savePortfolioRead(st as never, "fz", { ...took(lines.html), url: made.PAGE_AT }, at(1), co);
+  eq("a page left unread still says which of its names were none", [held > 0, st.investors.firms.fz.companies.filter((c) => c.scrap?.kind === "label").length === held, st.investors.firms.fz.lastRead?.ok], [true, true, false]);
+  eq("  and they count nowhere", store.investorViewsOf({ investors: st.investors, profiles: { m1: { investors: [{ firmId: "fz", rel: "know", at: at(9) }] } } } as never, "m1")[0].companies, 0);
+}
+{
+  // The reader before this one kept a card's website on some: the row under those words is that company's, and it takes the name.
+  const renamed: string[] = [];
+  const by = { find: () => null, create: (n: string) => `co_${foldName(n)}`, rename: (id: string, w: string, n: string) => (renamed.push(`${id}: ${w} > ${n}`), true) };
+  const st = fresh();
+  st.investors.firms.fz.companies = [{ companyId: "co_line", name: "Payroll for seasonal crews", site: "harvestpayroll.com", firstSeen: isoAt(Date.now() - 9e8), source: { kind: "portfolio", url: "" }, base: true }];
+  st.investors.firms.fz.lastRead = { at: isoAt(Date.now() - 9e8), ok: true };
+  const page = { ok: true, url: made.PAGE_AT, items: [{ name: "Harvest Payroll", site: "harvestpayroll.com" }], changed: [{ was: "Payroll for seasonal crews", now: "Harvest Payroll", kind: "line" as const }], before: [{ name: "Payroll for seasonal crews", site: "harvestpayroll.com" }] };
+  store.savePortfolioRead(st as never, "fz", page, isoAt(Date.now()), by);
+  const h = st.investors.firms.fz.companies;
+  eq("a line with the company's own website on its card: the same row, by its name, and no news", [h.map((c) => [c.companyId, c.name, c.was, !!c.scrap, types.isNewHolding(c, Date.now())]), renamed.at(-1)], [[["co_line", "Harvest Payroll", "Payroll for seasonal crews", false, false]], "co_line: Payroll for seasonal crews > Harvest Payroll"]);
+  eq("a press release's sale note adds nobody, and a page's words come off its company", [
+    store.savePressHolding(st as never, "fz", { name: "Acquired by Bigbarn", url: "https://x.example/1" }, isoAt(Date.now()), by),
+    store.savePressHolding(st as never, "fz", { name: "Pinlow (acquired by Bigbarn)", url: "https://x.example/2" }, isoAt(Date.now()), by), st.investors.firms.fz.companies.at(-1)!.name,
+  ], [false, true, "Pinlow"]);
+}
+
+console.log("\nWhat a member types about their own work is never held to these patterns");
+for (const name of ["Acquired by Grandmill", "Series A, 1998", "Under NDA", "View Alder Pump company page", "Self Employd"]) {
+  const r = await t.perform("tok-nate", { type: "add", company: name } as never).catch((e: Error) => e);
+  const co = (await t.loadState()).companies.find((c) => c.name === name);
+  check(`Add takes "${name}" as typed`, !(r instanceof Error) && co?.by === "m2", r instanceof Error ? r.message : co);
+}
 
 /* ---------- the words ---------- */
 

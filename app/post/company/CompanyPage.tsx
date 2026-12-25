@@ -35,7 +35,7 @@ import { COMPANY_GTM, fitReason, fnGap, namedFn, shown, type CoInfo, type SeatIn
 import { Pro, useUi } from "../ui";
 import { planPrice } from "../price";
 import { planKind, proOpensUsed } from "../display";
-import { cappedCount, CONTACT_SAY } from "@/lib/priceWords";
+import { cappedCount, CONTACT_SAY, NOTHING_HERE } from "@/lib/priceWords";
 import { Fit } from "../Tables";
 import { plural, useMedia } from "../hooks";
 import { CrystalOpen } from "../CrystalOpen";
@@ -324,7 +324,15 @@ export function CompanyRecord(props: CompanyRecordProps) {
 
   // A company found by its exact name is named for this answer only and still unbought: the same gate opens it
   // (on the trial for 0 credits). Without it, "Open all" priced each fact on its own (7 credits on the trial).
-  const gates = (c.hidden || (c.found && !c.unlocked)) && (
+  const gates = (c.hidden || (c.found && !c.unlocked)) && (c.empty ? (
+    // Nothing is on file there: no list of what opens, no price. One line and the button (lib/emptyRow.ts).
+    <section className="co-gates" id="co-gates" aria-label="Open this company">
+      <div className="co-gate-go tp-dactions">
+        <UnlockCompany id={c.id} rate={false} roles={false} />
+        <span className="co-sub">{NOTHING_HERE}</span>
+      </div>
+    </section>
+  ) : (
     <section className="co-gates" id="co-gates" aria-label="Open this company">
       <div className="co-gate">
         <span className="co-gate-h">
@@ -386,7 +394,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
         <Pro where="hidden_company" variant="line" />
       </div>
     </section>
-  );
+  ));
 
   const panel = (() => {
     switch (tab) {

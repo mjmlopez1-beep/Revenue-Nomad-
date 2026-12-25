@@ -21,7 +21,8 @@ import { routeLabel } from "@/lib/paths/rank";
 import { companyHiring } from "@/lib/oppKind";
 import { roleClass } from "@/lib/roleLevel";
 import type { ClientMark, IcpKey, Me } from "@/lib/tableTypes";
-import { ICP_FACT, ICP_KEYS, ICP_WORDS, fitBand, fitCountFull, fitCountWords, fitOrder, matchedSellsFacts, practiceFit, type FitBand } from "@/lib/idealClient";
+import { NOTHING_HERE } from "@/lib/priceWords";
+import { EMPTY_ORDER, ICP_FACT, ICP_KEYS, ICP_WORDS, fitBand, fitCountFull, fitCountWords, fitOrder, matchedSellsFacts, practiceFit, type FitBand } from "@/lib/idealClient";
 import type { Warmth } from "@/lib/google/types";
 import { alsoDerive, coFitFacts, icpKeyOf, isFullTimeJob, isOpenSeat, namedFn, openSince, regionOf, repeatHirer, shown, type CoInfo } from "../model";
 import type { EngagementRec } from "@/lib/tableTypes";
@@ -176,7 +177,7 @@ function fitNow(i: CoInfo, me: Pick<Me, "icp" | "function" | "clients">, client:
   // Out of every criterion asked, once anything asked is on file; the band and the order read what is on file (p.band).
   // DATA-2 (owner decision 2026-12-10): `of` is every part asked. The parts not on file are named beside the count
   // (fitCountNamed), never counted as a miss. The band reads matched, on file and asked (p.band).
-  return { n: p.matched, of: p.known ? p.asked : 0, asked: p.asked, traits, signals, band: p.band, order: fitOrder(p), client: null, sells: matchedSellsFacts(me.icp, facts) };
+  return { n: p.matched, of: p.known ? p.asked : 0, asked: p.asked, traits, signals, band: p.band, order: i.c.empty ? EMPTY_ORDER : fitOrder(p), client: null, sells: matchedSellsFacts(me.icp, facts) };
 }
 // With the table's first download, a slice at a time (model.ts deriveInSlices): the lists then only read them.
 alsoDerive((i, me) => (fitFor(i, me), void openRole(i, me.function ?? null)));
@@ -237,6 +238,7 @@ export function predicted<R extends Pick<RadarRow, "kinds" | "lines" | "notes" |
 
 /** "Industry · City": the strongest line under a name. A locked company says its free facts instead. */
 export function coLine(i: CoInfo): string {
+  if (i.c.empty) return NOTHING_HERE;
   if (i.c.hidden) return i.teaser || "Details open with the company";
   const ind = shown(i.c.cells.industry);
   const hq = shown(i.c.cells.hq);
