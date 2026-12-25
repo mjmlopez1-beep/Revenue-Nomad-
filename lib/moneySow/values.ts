@@ -41,6 +41,8 @@ export interface Amount {
   words: string;
   /** Written so it could be read two ways ("$12, 500"): never stated, only offered. */
   odd?: true;
+  /** "7k a month": a sum only by the words after it. */
+  bare?: true;
 }
 const CODE: Record<string, Cur> = { "us$": "USD", usd: "USD", "c$": "CAD", "ca$": "CAD", "cad$": "CAD", cad: "CAD", "a$": "AUD", "au$": "AUD", aud: "AUD", "nz$": "NZD", nzd: "NZD", "s$": "SGD", sgd: "SGD", "hk$": "HKD", hkd: "HKD", "€": "EUR", eur: "EUR", euro: "EUR", euros: "EUR", "£": "GBP", gbp: "GBP", pounds: "GBP", "pounds sterling": "GBP", chf: "CHF", "₹": "INR", inr: "INR", "¥": "JPY", jpy: "JPY", $: "USD", dollars: "USD", "us dollars": "USD", "u.s. dollars": "USD" };
 const NUM = "\\d{1,3}(?:'\\d{3})+(?:\\.\\d{1,2})?|\\d{1,3}(?:\\s?,\\s?\\d{3})+(?:\\.\\d{1,2})?|\\d{1,3}(?:[.\\u00a0 ]\\d{3})+(?:,\\d{1,2})?(?=\\s?(?:€|EUR|euros?|CHF)\\b|\\s?€)|\\d{1,3}(?:\\.\\d{3})+(?:,\\d{2})?(?![\\d.])|\\d+(?:\\.\\d{1,2})?";
@@ -48,7 +50,8 @@ const BIG = "(?:\\s?(?:k|K|thousand|mm|MM|M|million|bn|billion)\\b)?";
 const MONEY = new RegExp(
   `(?<![\\p{L}\\d])((?:US|C(?:AD?)?|AU?|NZ|S|HK)?\\$|(?:USD|CAD|AUD|NZD|SGD|HKD|EUR|GBP|CHF|INR|JPY)\\s?\\$?|[€£¥₹])\\s?(${NUM})(${BIG})` +
     `|(?<![\\p{L}\\d$€£¥₹.,])(${NUM})(${BIG})\\s?(€|£|(?:USD|CAD|AUD|NZD|SGD|HKD|EUR|GBP|CHF|INR|JPY|US dollars|U\\.S\\. dollars|dollars|euros?|pounds sterling|pounds)\\b)` +
-    `|(?<![\\p{L}\\d])(${NUMBER_WORDS})(?:\\s+US|\\s+U\\.S\\.)?\\s+dollars\\b`,
+    `|(?<![\\p{L}\\d])(${NUMBER_WORDS})(?:\\s+US|\\s+U\\.S\\.)?\\s+dollars\\b` +
+    `|(?<![\\p{L}\\d$€£¥₹.,-])(\\d{1,3}(?:\\.\\d{1,2})?)\\s?k(?=\\s*(?:/|per\\s|an?\\s|each\\s|every\\s)\\s*(?:month|mo|quarter|year)\\b|\\s+monthly\\b)`,
   "giu"
 );
 const scale = (s: string) => (/^\s?(?:k|thousand)$/i.test(s) ? 1e3 : /^\s?(?:bn|billion)$/i.test(s) ? 1e9 : /\S/.test(s) ? 1e6 : 1);
@@ -68,6 +71,10 @@ export function amountsIn(text: string): Amount[] {
     if (m[7]) {
       const n = wordsToNumber(m[7]);
       if (n) out.push({ cents: n * 100, cur: "USD", at, end, words });
+      continue;
+    }
+    if (m[8]) {
+      if (Number(m[8])) out.push({ cents: Math.round(Number(m[8]) * 100_000), cur: "USD", at, end, words, bare: true });
       continue;
     }
     const mark = (m[1] ?? m[6]).toLowerCase().replace(/\s/g, m[6] ? " " : "").replace(/^(usd|cad|aud|nzd|sgd|hkd|eur|gbp|chf|inr|jpy)\$$/, "$1");
@@ -132,14 +139,14 @@ const DATE = new RegExp(
   [
     // Monday, April 5, 2027 | April 5 | Apr. 5th, 2027
     `(?<![\\p{L}\\d])(?:(${WEEK})\\.?,?\\s+)?(${MON})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?!\\s?[-–]\\s?\\d|\\d|,\\d{3}(?!\\d)|:\\d|\\s?%)(?:(?:,?\\s+(?=\\d)|,(?=(?:19|20)\\d{2}))(\\d{4})(?!\\d))?`,
-    // 5 April 2027 | 1st day of October, 2026
-    `(?<![\\p{L}\\d.,/$-])(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:day\\s+of\\s+)?(${MON})\\.?,?(?:\\s+(\\d{4})(?!\\d))`,
+    // 5 April 2027 | 5th of April 2027 | 1st day of October, 2026 | 5-Apr-2027
+    `(?<![\\p{L}\\d.,/$-])(\\d{1,2})(?:st|nd|rd|th)?[\\s-]+(?:(?:day\\s+)?of\\s+)?(${MON})\\.?,?(?:[\\s-]+(\\d{4})(?!\\d))`,
     // October 2026
     `(?<![\\p{L}\\d])(${MON})\\.?,?\\s+(\\d{4})(?!\\d)`,
     // 2026-10-01
     `(?<![\\d-])(\\d{4})-(\\d{2})-(\\d{2})(?![\\d-])`,
     // 10/1/2026 | 10.1.26
-    `(?<![\\d./-])(\\d{1,2})([/.-])(\\d{1,2})\\14(\\d{4}|\\d{2})(?![\\d./-])`,
+    `(?<![\\d./-])(\\d{1,2})([/.-])(\\d{1,2})\\14(\\d{4}|\\d{2})(?![\\d/-]|\\.\\d)`,
     // Monday 5 April. "Weeks 2 to 10 March 8" is March 8.
     `(?<![\\p{L}\\d.,/$-])(\\d{1,2})(st|nd|rd|th)?\\s+(?:of\\s+)?(${MON})\\b(?!\\.?,?\\s+\\d)`,
   ].join("|"),
@@ -193,15 +200,15 @@ const lastOf = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate(
 /** A written date as a day. `year`: how the year is known. */
 export interface Day {
   day: string;
-  /** Written there; told by the day of the week beside it; or the next one after the file's own date. */
-  year: "said" | "weekday" | "next";
+  /** Written there; told by the day of the week beside it; the next one after the file's own date; or only the nearest to today, to offer. */
+  year: "said" | "weekday" | "next" | "guess";
 }
 /**
  * The day a written date means. With no year written: the weekday beside it settles it ("Monday, April 5" is 2027, not 2026 or
  * 2028), else the first such date on or after the file's own date (`dated`), else null: it is asked. A month alone is its first
  * day, or its last with `end`.
  */
-export function dayOf(w: Written, o: { dated?: string | null; end?: boolean; around?: string } = {}): Day | null {
+export function dayOf(w: Written, o: { dated?: string | null; end?: boolean; around?: string; guess?: boolean } = {}): Day | null {
   const d = (y: number) => w.d ?? (o.end ? lastOf(y, w.m) : 1);
   if (w.y !== undefined) return real(w.y, w.m, d(w.y)) ? { day: dayAt(w.y, w.m, d(w.y)), year: "said" } : null;
   const near = o.dated ?? o.around;
@@ -211,7 +218,12 @@ export function dayOf(w: Written, o: { dated?: string | null; end?: boolean; aro
     const years = [y0 - 2, y0 - 1, y0, y0 + 1, y0 + 2].filter((y) => real(y, w.m, d(y)) && weekdayOf(dayAt(y, w.m, d(y))) === w.weekday);
     return years.length === 1 ? { day: dayAt(years[0], w.m, d(years[0])), year: "weekday" } : null;
   }
-  if (!o.dated) return null;
+  if (!o.dated) {
+    if (!o.guess || w.d === undefined) return null;
+    const far = (y: number) => Math.abs(Date.parse(dayAt(y, w.m, d(y))) - Date.parse(near));
+    const y = [y0 - 1, y0, y0 + 1].filter((x) => real(x, w.m, d(x))).sort((a, b) => far(a) - far(b))[0];
+    return y ? { day: dayAt(y, w.m, d(y)), year: "guess" } : null;
+  }
   for (const y of [y0, y0 + 1]) if (real(y, w.m, d(y)) && dayAt(y, w.m, d(y)) >= o.dated) return { day: dayAt(y, w.m, d(y)), year: "next" };
   return null;
 }

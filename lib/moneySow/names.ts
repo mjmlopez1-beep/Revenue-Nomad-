@@ -4,7 +4,7 @@
  * A name only used a lot is offered, never stated, and "[Client name]" is nobody. Pure.
  */
 import { nearName, saidName } from "./same";
-import { blockAt, isOpen, partAt, type FileText } from "./text";
+import { blockAt, isOpen, partAt, sentenceAt, type FileText } from "./text";
 
 export interface Own {
   /** The member's own name, and the names of their firm. */
@@ -33,7 +33,7 @@ const FIRM =
 const PERSON = /^(?:(?:Mr|Ms|Mrs|Mx|Dr)\.?\s+)?[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}]\.?)?(?:\s+[\p{Lu}][\p{L}'-]+){1,2}$/u;
 /** Words that stand where a name should and are not one: a template's own, a heading, a role. */
 const NOBODY = new Set(
-  "the a an our your my this that these those we i you it us me client customer company consultant contractor provider advisor vendor firm party parties name names organization business employer statement work sow agreement proposal services service scope fees fee term terms date effective project engagement fractional interim part-time full-time chief executive officer finance financial marketing sales revenue operations technology people product growth security cfo cmo cro coo cto chro ciso cpo monthly retainer hours signature signed title page version confidential attention from to tbd tba n/a na january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday what how when who why where yes no month week day year overview summary background investment pricing deliverables timeline next steps approach goals about included not is state laws law united states exhibit schedule section appendix attachment amendment order form master renewal invoice number address email phone website by between among and with dear hi hello consulting advisory contract letter amended restated its print printed signatory authorized accepted agreed whereas re subject note paid pay payment billing notice after either each both all any if then there here only also at on or of prepared submitted created written presented proposed sent issued draft two three four five six seven eight nine ten eleven twelve".split(" "),
+  "the a an our your my this that these those we i you it us me client customer company consultant contractor provider advisor vendor firm party parties name names organization business employer statement work sow agreement proposal services service scope fees fee term terms date effective project engagement fractional interim part-time full-time chief executive officer finance financial marketing sales revenue operations technology people product growth security cfo cmo cro coo cto chro ciso cpo monthly retainer hours signature signed title page version confidential attention from to tbd tba n/a na january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday what how when who why where yes no month week day year overview summary background investment pricing deliverables timeline next steps approach goals about included not is state laws law united states exhibit schedule section appendix attachment amendment order form master renewal invoice number address email phone website by between among and with dear hi hello consulting advisory contract letter amended restated its print printed signatory authorized accepted agreed whereas re subject note paid pay payment billing notice after either each both all any if then there here only also at on or of prepared submitted created written presented proposed sent issued draft two three four five six seven eight nine ten eleven twelve phase stage part option package pilot board directors leadership management team teams committee spring summer fall autumn winter season holiday launch strategy planning development coaching mentoring support training hiring recruiting fundraising bookkeeping accounting revops gtm success".split(" "),
 );
 /** Tools and big names a proposal mentions often. Never the client on frequency alone. */
 const TOOLS = new Set("hubspot salesforce stripe slack google meta facebook instagram linkedin quickbooks netsuite excel notion asana jira shopify klaviyo zoom microsoft amazon aws azure github zapier gong outreach apollo figma soc hipaa gdpr crm erp arr mrr kpi kpis okr okrs roi seo ads ceo cfo cmo cro coo cto ai api irs gst vat hr it usd us uk eu q1 q2 q3 q4 granola claude chatgpt merlin docusign".split(" "));
@@ -92,7 +92,7 @@ export function written(text: string, name: string): string {
   if (as) return as;
   const w = name.split(" ");
   const small = /^(?:OF|AND|THE|FOR)$/;
-  return w.length > 1 && w.every((x) => x === "&" || small.test(x) || (/^\p{Lu}{4,}$/u.test(x) && /[AEIOUY]/.test(x))) ? w.map((x, i) => (i && small.test(x) ? x.toLowerCase() : x[0] + x.slice(1).toLowerCase())).join(" ") : name;
+  return w.length > 1 && w.every((x, i) => x === "&" || small.test(x) || (x === "CO" && i === w.length - 1) || (/^\p{Lu}{4,}$/u.test(x) && /[AEIOUY]/.test(x))) ? w.map((x, i) => (i && small.test(x) ? x.toLowerCase() : x[0] + x.slice(1).toLowerCase())).join(" ") : name;
 }
 
 /** Words of a file's name that are nobody's: what it is, which copy, whose job. */
@@ -186,6 +186,26 @@ function definedIn(f: FileText): Party[] {
   return out;
 }
 
+/** Told of an earlier time: "I wrote the growth plan for Pinecrest Labs last year". */
+const BEFORE_NOW = /\b(?:was|were|had|did|ran|led|wrote|built|made|helped|joined|used to|last year|previously|(?:in|since) (?:19|20)\d\d)\b/i;
+/** "Last year I wrote the growth plan for Pinecrest Labs": the sentence tells of somebody else's work, up to here. */
+const toldOf = (f: FileText, at: number): boolean => { const lead = f.text.slice(sentenceAt(f, at).at, at); return BEFORE_NOW.test(lead) && /\b(?:I|we)\b/i.test(lead); };
+/** What a title is of when it says who for: "Interim COO for Dunmere Freight", "Year two for Kestrel Bio". */
+const TITLED = /\b(?:sow|statement|work|proposal|plan|agreement|retainer|sprint|cover|project|program(?:me)?|audit|engagement|support|services?|leadership|leader|advis\w+|interim|fractional|seat|role|year|months?|weeks?|days?|help|finance|marketing|sales|revenue|revops|operations|people|product|pricing|cfo|cmo|coo|cro|cto|chro|cpo|ciso)\b/i;
+/** A paragraph about another company than the client: "Pinecrest Labs. A six month retainer". Never in a table, whose rows hold only a few words. */
+export function ofOthers(f: FileText, at: number, own: Own, client: string | null): boolean {
+  const b = blockAt(f, at);
+  if (!b || b.cells || b.edge || !client) return false;
+  const sen = sentenceAt(f, at);
+  const s = f.text.slice(Math.max(b.at, sen.at - 240), Math.min(b.end, sen.end + 120));
+  const first = words(client).find((w) => w.length >= 4) ?? client.toLowerCase();
+  if (words(s).includes(first) || /\b(?:this|our)\s+(?:sow|statement of work|agreement|engagement|contract|proposal)\b/i.test(s)) return false;
+  return [...s.matchAll(new RegExp(`(?<![\\p{L}\\d])${NAME}`, "gu"))].some((m) => {
+    const n = saidName(oneSentence(m[0]));
+    return /\s/.test(n) && FIRM.test(n) && !nobody(n) && !TITLE.test(n) && !mine(n, own) && !maybeMine(n, own) && !same(n, client) && !words(n).some((w) => TOOLS.has(w));
+  });
+}
+
 /** Nothing else on its line. */
 const alone = (f: FileText, n: { name: string; at: number }): boolean => {
   const b = blockAt(f, n.at);
@@ -207,7 +227,7 @@ export function clientIn(f: FileText, own: Own): Client {
     const from = at + got.from;
     const n: FoundName = { name: got.name, at: from, end: from + got.name.length };
     const b = blockAt(f, from);
-    if (!b || b.order || isOpen(f, n.at, n.end) || mine(n.name, own) || words(n.name).every((w) => TOOLS.has(w))) return;
+    if (!b || b.order || isOpen(f, n.at, n.end) || (list === sure && partAt(f, from)?.part === "proof") || mine(n.name, own) || words(n.name).every((w) => TOOLS.has(w))) return;
     if ([...ours].some((o) => same(o, n.name))) return;
     if (maybeMine(n.name, own)) {
       if (list === sure) (unsure = true), maybe.push(n);
@@ -233,7 +253,13 @@ export function clientIn(f: FileText, own: Own): Client {
   }
   const defined = definedIn(f);
   for (const d of defined) if (OURS.test(d.role)) for (const x of [firmOf(d.raw)?.name, ...d.raw.split(",").map((y) => saidName(y))]) if (x && x.length > 3 && x.length < 60 && /^\p{Lu}/u.test(x) && !nobody(x)) ours.add(x);
-  for (const d of defined) if (THEIRS.test(d.role) || (/^company$/i.test(d.role) && !defined.some((x) => THEIRS.test(x.role)))) put(sure, d.raw, d.at);
+  for (const d of defined) {
+    if (!(THEIRS.test(d.role) || (/^company$/i.test(d.role) && !defined.some((x) => THEIRS.test(x.role))))) continue;
+    // "Coppervale Health, Inc. on behalf of its subsidiary Norwood Dental": which of the two is it? Both are offered.
+    const two = d.raw.match(/\b(?:on behalf of|(?:parent|subsidiary|affiliate|division) of)\b[^\p{Lu}]*/iu);
+    if (two) (unsure = true), put(maybe, d.raw.slice(two.index! + two[0].length), d.at + two.index! + two[0].length), put(maybe, d.raw.slice(0, two.index), d.at);
+    else put(sure, d.raw, d.at);
+  }
   f.blocks.forEach((b, k) => {
     if (b.order) return;
     const t = f.text.slice(b.at, b.end);
@@ -260,7 +286,12 @@ export function clientIn(f: FileText, own: Own): Client {
     // "Dana Whitfield, for Coppervale Health": a signature line. Anywhere else the words are only a hint.
     if (/^for\s/i.test(m[0]) && f.text[m.index - 1] === " " && !(partAt(f, from)?.part === "sign" || from > f.text.length * 0.7)) continue;
     // "The proposal with Tran Advisory" can be the client writing about the member.
-    const strong = !/\bwith\b/i.test(m[0]) && (from < 2500 || /agreed|accepted|signed|behalf|client|customer|^for\s/i.test(m[0]));
+    // In the middle of a paragraph the words have to be about this paper: "this proposal for", "my plan for". Not "I wrote the plan for".
+    const start = Math.max(b.at, f.lines.findLast((l) => l.at <= m.index)?.at ?? 0);
+    const lead = f.text.slice(sentenceAt(f, m.index).at, m.index);
+    const here = /^(?:client|customer|agreed|accepted|signed|on behalf|for)\b/i.test(m[0]) || (!BEFORE_NOW.test(lead) && !/\b(?:I|we)\s+(?:\w+ly\s+)?$/i.test(lead) && (m.index - start < 16 || (b.end - b.at < 90 && !/\b(?:I|we)\b/i.test(lead)) || /\b(?:this|the|my|our|following|attached|enclosed|here is)\s+(?:[\w-]+\s+){0,4}$|\b(?:submit|present|offer|send|share|enclose|attach)\w*\b[^.;]{0,40}\b(?:proposal|statement of work|sow|plan)\b[^.;]{0,60}$/i.test(lead)));
+    const strong = here && !/\bwith\b/i.test(m[0]) && (from < 2500 || /agreed|accepted|signed|behalf|client|customer|^for\s/i.test(m[0]));
+    if (!strong && toldOf(f, m.index)) continue;
     put(strong ? sure : maybe, rest.match(new RegExp(`^${NAME}(?:,\\s*[^.;]{0,60})?`, "u"))?.[0] ?? "", from);
   }
   for (const m of f.text.matchAll(BETWEEN)) {
@@ -268,6 +299,15 @@ export function clientIn(f: FileText, own: Own): Client {
     const [a, b] = [m[1], m[2]].map((x) => ({ raw: x, at: m.index + m[0].indexOf(x), me: mine(x, own) || [...ours].some((o) => same(o, x)) }));
     if (a.me !== b.me) put(sure, a.me ? b.raw : a.raw, a.me ? b.at : a.at);
     else if (!a.me) put(maybe, a.raw, a.at), put(maybe, b.raw, b.at);
+  }
+  // "Interim COO for Dunmere Freight", over a file that goes on to speak of Dunmere Freight. Said once, it is only offered.
+  for (const b of f.blocks.slice(0, 4)) {
+    const t = f.text.slice(b.at, b.end);
+    const m = b.cells || t.length > 130 ? null : t.match(new RegExp(`^((?:(?!\\bfor\\b).){3,90}?)\\bfor\\s+(?:the\\s+)?(${NAME})\\s*(?:$|[.,:;(|-])`, "iu"));
+    if (!m || !/^[\p{Lu}\d]/u.test(m[2]) || !TITLED.test(m[1]) || BEFORE_NOW.test(m[1])) continue;
+    const at = b.at + t.indexOf(m[2], m[1].length);
+    const again = places(f.text, saidName(oneSentence(m[2]))).filter((p) => p.index > b.end && partAt(f, p.index)?.part !== "proof" && !blockAt(f, p.index)?.order).length;
+    put(again > 1 || (again > 0 && FIRM.test(m[2])) ? sure : maybe, m[2], at);
   }
   // Alone on a line of the cover, and used all through: likely, but it could be the writer's own firm.
   const mails = [...f.text.matchAll(/@([\w.-]+)/g)].map((m) => m[1].toLowerCase().replace(/[^a-z0-9]/g, ""));
@@ -303,6 +343,15 @@ export function clientIn(f: FileText, own: Own): Client {
     // "Coppervale", used all through, and "Coppervale Health" alone on the cover: the whole of it is offered.
     else if (!best.length && n.name.length > had.name.length && alone(f, n)) Object.assign(had, { name: n.name, at: n.at, end: n.end });
   }
+  // Nobody yet: a company the file names in passing ("I would be glad to help Larkfield Energy"), to tap.
+  if (!seen.length)
+    for (const m of f.text.slice(0, 6000).matchAll(new RegExp(`(?<![\\p{L}\\d])${NAME}`, "gu"))) {
+      const got = firmOf(m[0]);
+      const at = m.index + (got?.from ?? 0);
+      const b = got && blockAt(f, at);
+      if (!got || !b || b.order || b.edge || !/\s/.test(got.name) || !FIRM.test(got.name) || TITLE.test(got.name) || mine(got.name, own) || maybeMine(got.name, own) || partAt(f, at)?.part === "proof" || toldOf(f, at) || isOpen(f, at, at + got.name.length) || words(got.name).some((w) => TOOLS.has(w)) || seen.some((x) => same(x.name, got.name))) continue;
+      seen.push({ name: got.name, at, end: at + got.name.length });
+    }
   for (const n of seen.slice(0, 3)) n.name = written(f.text, n.name);
   return { sure: best.length === 1 && !unsure ? seen[0] : null, maybe: seen.slice(0, 3) };
 }
