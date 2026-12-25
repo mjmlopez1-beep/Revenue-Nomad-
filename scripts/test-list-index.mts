@@ -10,6 +10,8 @@
 import { dice, seedOf } from "./dice.mjs";
 import { rmSync } from "node:fs";
 import path from "node:path";
+import v8 from "node:v8";
+import vm from "node:vm";
 import { makeWorld, productionShape } from "./perf-world.mts";
 import { samples, typeIn, type Walk } from "./type-samples.mts";
 
@@ -504,6 +506,39 @@ async function change(): Promise<void> {
   await TP.targetsPage(W.ACTIVE.at(-1)!.token, all);
   check("and whoever asked last is among them", TP.targetsStats().made === s0);
   delete process.env.RN_LIST_MB;
+}
+/* ---------- and the cap counts what the lists really hold: the heap says so ---------- */
+{
+  v8.setFlagsFromString("--expose-gc");
+  const gc = vm.runInNewContext("gc") as () => void;
+  const inUse = async () => {
+    for (let k = 0; k < 3; k++) {
+      gc();
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    return process.memoryUsage().heapUsed;
+  };
+  const all = TM.targetsAsk({ tab: "all" });
+  // One on Free, one in the trial and one on Pro follow 600 companies each: as many records are built for each of them alone.
+  const three = W.ACTIVE.slice(3, 6);
+  await tables.mutate((s) => void (s.follows = { ...s.follows, ...Object.fromEntries(three.map((m) => [m.id, W.companies.slice(0, 600).map((c) => c.id)])) }));
+  // The others' after theirs: nothing else holds on to a table of these three.
+  for (const m of [...three, ...W.ACTIVE.slice(6, 10)]) {
+    TP.forgetTargets(m.id);
+    await TP.targetsPage(m.token, all);
+  }
+  await new Promise((r) => setTimeout(r, 500));
+  const seen: { member: string; counted: number; held: number }[] = [];
+  let was = await inUse();
+  for (const m of three) {
+    const counted = TP.targetsStats().bytes;
+    TP.forgetTargets(m.id);
+    const now = await inUse();
+    seen.push({ member: m.id, counted: counted - TP.targetsStats().bytes, held: was - now });
+    was = now;
+  }
+  const mb = (n: number) => (n / 1e6).toFixed(1);
+  check(`a member's lists count toward the cap at what the heap gives back without them (${seen.map((x) => `${mb(x.counted)} counted, ${mb(x.held)} MB held`).join("; ")})`, seen.every((x) => x.held > 2e6 && x.counted > x.held * 0.7 && x.counted < x.held * 1.5), seen);
 }
 // The lists made ahead after a start (lib/warm.ts): a page always goes first.
 {
