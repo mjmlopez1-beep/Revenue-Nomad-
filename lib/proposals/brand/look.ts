@@ -244,6 +244,8 @@ export const nameFromDomain = (d: string): string => {
   return s ? s[0].toUpperCase() + s.slice(1) : "";
 };
 
+/** The clean look, with a name in letters. */
+export const nameOnly = (name: string): PageBrand => pageBrand({ v: 1, domain: "", name: null, source: "plain", logo: null, logos: [], colors: [], look: PLAIN_LOOK, sure: { logo: false, color: false }, trust: { logo: 0, color: 0, second: 0, letters: 0, corners: 0 }, at: "" }, {}, name);
 /** A name short enough to stand beside a mark: "Larkfield" of "Larkfield Heating and Cooling Services". */
 const NAME_ROOM = 26;
 const short = (name: string, domain: string): string => {

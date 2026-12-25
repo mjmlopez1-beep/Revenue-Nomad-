@@ -47,18 +47,21 @@ export function namesIt(name: string, r: Pick<BrandRead, "says">): boolean {
   if (s.logo && holds(s.logo, name)) return !s.page.some((t) => OVER.test(t) && !OVER.test(name));
   return s.page.some((t) => holds(t, name)) && !s.page.some((t) => OVER.test(t) && !OVER.test(name));
 }
-/** The same client under a name put right ("Larkfeild", "Larkfield Inc"), and not another one. */
+/** The very same name: capitals, accents, spaces and a legal ending apart. */
+export const oneName = (a: string, b: string): boolean => wordsOf(bare(a)).join("") === wordsOf(bare(b)).join("");
+/** A shorter word is too often a word of its own once two letters change places ("Trail", "Trial"). */
+const SWAP_LEAST = 8;
+/**
+ * The same client under a name put right ("Larkfeild", "Larkfield Inc"), and not another one. Names one letter apart are two
+ * companies as often as not, so only two neighbors that changed places in one long word are a slip of the keys.
+ */
 export function sameClient(a: string, b: string): boolean {
-  const [p, q] = [a, b].map((n) => wordsOf(bare(n)).join(""));
-  if (p === q) return true;
-  // How many letters apart: two at most, one in a short name.
-  const far = Math.min(p.length, q.length) < 8 ? 1 : 2;
-  if (Math.min(p.length, q.length) < 5 || Math.abs(p.length - q.length) > far) return false;
-  let row = Array.from({ length: q.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= p.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= q.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (p[i - 1] === q[j - 1] ? 0 : 1));
-    row = next;
-  }
-  return row[q.length] <= far;
+  if (oneName(a, b)) return true;
+  const [p, q] = [a, b].map((n) => wordsOf(bare(n)));
+  const off = p.flatMap((w, i) => (w === q[i] ? [] : [i]));
+  if (p.length !== q.length || off.length !== 1) return false;
+  const [x, y] = [p[off[0]], q[off[0]]];
+  let i = 0;
+  while (i < x.length && x[i] === y[i]) i++;
+  return x.length >= SWAP_LEAST && x.slice(0, i) + (x[i + 1] ?? "") + x[i] + x.slice(i + 2) === y;
 }

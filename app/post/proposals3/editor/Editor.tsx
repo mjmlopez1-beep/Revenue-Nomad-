@@ -220,7 +220,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
           </aside>
         )}
         <main className="pe-stage">
-          {x.by === "manual" && !locked && !preview ? <p className="pe-banner gold">{/^Started /.test(x.manualWhy ?? "") ? "" : `${x.manualWhy ?? ""} `}Fill in every section before you share this page.</p> : null}
+          {x.by === "manual" && !locked && !preview && hard.length ? <p className="pe-banner gold">{/^Started /.test(x.manualWhy ?? "") ? "" : `${x.manualWhy ?? ""} `}Fill in every section before you share this page.</p> : null}
           {preview ? <p className="pe-banner">Preview as the client. This is what {v.proposal.signer?.name || "they"} will see. It is not the live link and is not counted as a view. <button type="button" onClick={() => setPreview(false)}>Back to editing</button></p> : v.state === "live" ? <p className="pe-banner live">Live. Your own visits and previews are not counted. Move it back to draft (in the page menu) to change it.</p> : null}
           {canvas(!locked && !preview)}
         </main>
@@ -235,7 +235,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
             {v.brand ? <section id="p3-look" className="p3-card m-tabbed"><p className="m-eyebrow tab">Look</p><Look3 v={v} take={take} /></section> : <section className="p3-card m-tabbed p3-brand">
               <p className="m-eyebrow tab">Their look</p>
               <div className="p3-swatches">{[v.preview.brand.cover, v.preview.brand.accent, v.preview.brand.ink, v.preview.brand.paper].map((c, i) => <i key={i} style={{ background: c }} title={c} />)}</div>
-              <p className="p3-note">{x.brand?.source === "site" ? `Read from ${x.brand.domain} (${x.brand.from.join(", ")}), contrast-checked.` : "Merlin's neutral look. Add their website to use their colours and logo."}</p>
+              <p className="p3-note">{x.brand?.source === "site" ? `Read from ${x.brand.domain} (${x.brand.from.join(", ")}), contrast-checked.` : "Merlin's neutral look. Add their website to use their colors and logo."}</p>
               {locked ? null : <SiteForm site={x.site ?? ""} onSave={(s) => (setBusy("Reading their site"), void patch({ site: s }))} />}
             </section>}
           </div>

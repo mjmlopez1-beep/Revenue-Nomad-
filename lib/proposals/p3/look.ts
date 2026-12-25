@@ -19,7 +19,7 @@ import { isSharedHost } from "../../tableFields";
 import { PLAIN_LOOK, askWords, inUse, older, pageBrand, withLogo } from "../brand/look";
 import { onPicks, packLook, printOf, unpack, unpackLook } from "../brand/logos";
 import { itsSite } from "../brand/page";
-import { namesIt, sameClient } from "../brand/whose";
+import { namesIt, oneName, sameClient } from "../brand/whose";
 import { brandOf, readingNow, storedBrand } from "../brand/site";
 import type { BrandAsk, BrandLogo, BrandPicks, BrandRead, BrandView, KeptLook, OwnBrand, PageBrand, Whose } from "../brand/types";
 import { SHARED_MAIL, sitesIn } from "../startCall";
@@ -77,7 +77,7 @@ export interface Wearer {
   site: string | null;
   /** The address was given by the member, or stands on the client's record. Its page still has to name the client. */
   said: boolean;
-  /** The member answered: this website is the one. */
+  /** The member answered: this website is the one, for the client by this very name. */
   sure: boolean;
   picks: BrandPicks;
   /** The member has said this brand is right: a client's always, their own firm's once they picked "Yours" or changed it. */
@@ -89,7 +89,7 @@ export function wearers(s: State, me: Me, p: P): Record<Whose, Wearer> {
   const l = p.p3.look && unpackLook(p.p3.look);
   const said = !!site && l?.said?.site === site && sameClient(l.said.name, p.companyName);
   return {
-    client: { whose: "client", name: p.companyName, spare: "", site, said, sure: said && !!l?.said?.sure, picks: l && sameClient(l.for ?? p.companyName, p.companyName) ? l.picks : {}, known: true },
+    client: { whose: "client", name: p.companyName, spare: "", site, said, sure: said && !!l?.said?.sure && oneName(l.said.name, p.companyName), picks: l && sameClient(l.for ?? p.companyName, p.companyName) ? l.picks : {}, known: true },
     yours: { whose: "yours", name: String(p.fields["provider.company"] ?? "").trim(), spare: me.name, site: ownSite(own, me), said: !!own?.site, sure: !!own?.site, picks: own ? onPicks(own.picks, unpack) : {}, known: !!own },
   };
 }

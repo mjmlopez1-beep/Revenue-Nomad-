@@ -87,6 +87,7 @@ const { unpackLook, forgetLogos, pack, sweepLogos } = await import("@/lib/propos
 const { SAY } = await import("@/lib/proposals/p3/lookOps");
 const API = await import("../app/api/proposals3/route.ts");
 const SIGN = await import("../app/api/sign/route.ts");
+const OLD = await import("../app/api/proposals/route.ts");
 const S3 = await import("@/lib/proposals/p3/server");
 const T = await import("@/lib/table");
 const { LookPanel, LOOK_SAY } = await import("@/app/post/proposals3/editor/Look");
@@ -474,6 +475,25 @@ part("7c. Whose website it is");
   check("a copy whose client is another one has nothing of the first: no logo, no color, and Merlin asks", !other.brand!.page.logo && other.brand!.main !== "#d2203a" && !other.brand!.logos.length && !JSON.stringify(other.preview).includes("d2203a") && other.brand!.ask.length > 0, [other.brand!.logo, other.brand!.main, other.brand!.ask]);
   const shared = await post({ op: "publish", id: copy.proposal.id });
   check("  nor is anything of the first shared", shared.state === "live" && !/d2203a|Larkfield Energy"/.test(JSON.stringify(((await sign(shared.link!)) as { doc?: { p3?: { brand?: unknown } } }).doc?.p3?.brand)), shared.error);
+
+  // The same through the older door: a copy made and renamed there, for a client one letter away.
+  const older = (body: Record<string, unknown>) => call(OLD as never, "/api/proposals", JSON.stringify(body), "application/json", VERA) as unknown as Promise<{ id?: string; proposal?: { id: string }; error?: string; link?: string }>;
+  const idOf = (r: { id?: string; proposal?: { id: string } }) => r.proposal?.id ?? r.id ?? "";
+  await say(wide.proposal.id, { site: "larkfield.example" });
+  const first = await get(wide.proposal.id);
+  const twin = idOf(await older({ op: "duplicate", id: wide.proposal.id }));
+  const named = await older({ op: "update", id: twin, companyName: "Parkfield Energy" });
+  const park = await get(twin);
+  const theirs = /d2203a|0f2438|f2a52e|logo:/i;
+  check("a copy renamed to a client one letter away has nothing of the first, and Merlin asks", !!first.brand!.page.logo && !!twin && !named.error && park.proposal.company.name === "Parkfield Energy" && !park.brand!.page.logo && !park.brand!.logos.length && !theirs.test(JSON.stringify(park.preview.brand)) && park.brand!.ask[0]?.say === "Is larkfield.example the website of Parkfield Energy?", { named: named.error, name: park.proposal.company.name, ask: park.brand!.ask, logo: !!park.brand!.page.logo });
+  const { client3 } = await import("@/lib/proposals/p3/client");
+  const raw = (await T.loadState()).proposals!.find((p) => p.id === twin)!;
+  const straight = client3(raw as never, { name: "Vera Tran", title: "", email: "" });
+  check("  nor does the page built from it without a visit to the editor", straight.brand.page!.name === "Parkfield Energy" && !straight.brand.page!.logo && !theirs.test(JSON.stringify(straight.brand)), straight.brand);
+  const yes = await say(twin, park.brand!.ask[0].choices[0].pick);
+  await older({ op: "update", id: twin, companyName: "Larkfeild Energy" });
+  const again = await get(twin);
+  check('  a "Yes, it is" said for one name is not carried to the next', !!yes.brand!.page.logo && again.brand!.ask[0]?.say === "Is larkfield.example the website of Larkfeild Energy?" && !again.brand!.page.logo, again.brand!.ask);
 
   // Out with a client, or agreed, before the switch: it stays as it was, and Merlin reads nothing for it.
   process.env.RN_P3_BRAND = "0";

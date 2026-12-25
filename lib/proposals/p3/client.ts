@@ -7,7 +7,8 @@
  * sources; the look; the author. Presenter notes, the call's lines, sources, the change log, flags
  * and Merlin's reasons are never read here, so they cannot reach a client response.
  */
-import { older } from "../brand/look";
+import { nameOnly, older } from "../brand/look";
+import { sameClient } from "../brand/whose";
 import type { PageBrand } from "../brand/types";
 import type { Choice, ChoiceRec, FrozenDoc, Pricing, StoredProposal, StoredSend } from "../types";
 import { NEUTRAL } from "./brand";
@@ -34,7 +35,9 @@ const wears = (w: PageBrand): PageBrand => ({ name: w.name, theme: { ...w.theme 
 export function client3(p: Pick<StoredProposal, "companyName" | "fields"> & { p3: P3 }, from: { name: string; title: string; email?: string }): Client3 {
   const x = p.p3;
   const b = x.brand ?? { ...NEUTRAL, at: "" };
-  const look = p3BrandOn() ? x.look : undefined;
+  const kept = p3BrandOn() ? x.look : undefined;
+  // Chosen for another client (a copy, renamed): nothing of theirs goes along, only the name on the proposal.
+  const look = kept?.whose === "client" && kept.for && !x.accepted && !sameClient(kept.for, p.companyName) ? { ...kept, page: nameOnly(p.companyName) } : kept;
   const m = x.money;
   return {
     v: 3,
