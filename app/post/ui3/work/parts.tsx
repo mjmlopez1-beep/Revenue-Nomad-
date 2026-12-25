@@ -264,8 +264,8 @@ export function Empty({ art: _art, title, children, act }: { art?: WorkArt; titl
   return <StEmpty className="w-empty" title={title} line={children} action={act} />;
 }
 
-/** A page that didn't load: the app's one error state (states.tsx Failed), with Try again. */
-export function Failed({ what, error, retry }: { what: string; error: string; retry: () => void }) {
+/** A page that didn't load: the app's one error state (states.tsx Failed), with Try again. `error`: its own words, else why reads fail now. */
+export function Failed({ what, error, retry }: { what: string; error?: string; retry: () => void }) {
   return <StFailed what={what} line={error} retry={retry} />;
 }
 
