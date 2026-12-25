@@ -3,8 +3,8 @@
  *
  *   npx tsx scripts/test-who-replied.mts
  *
- * The bell, the morning email, the Pipeline card, the company's page, Home and the way in, with RN_FIRST_REPLY off and on. Every
- * person and company is made up (scripts/firstReplyWorld.mts).
+ * The bell, the morning email, the Pipeline card, the company's page, Home and the way in, with RN_FIRST_REPLY off and on. And
+ * once an introduction was made, nothing asks for it again. Every person and company is made up (scripts/firstReplyWorld.mts).
  */
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -39,7 +39,8 @@ const { dealLines } = await import("../lib/inbox");
 const { nextOf } = await import("../app/post/pipeline/model");
 const { topOf } = await import("../app/post/ui3/company/pageModel");
 const { noteSentTo } = await import("../lib/paths/wrote");
-const { mutate, pubId } = T.tableInternals;
+const { draftFollowUp } = await import("../lib/pipelineNote");
+const { mutate } = T.tableInternals;
 
 const CO = "c_lpquarryan";
 const [LENA, OMARS] = ["lena@quarryanalytics.example", "omar@quarryanalytics.example"];
@@ -139,6 +140,20 @@ check("only a role, and the one written to answered: the CEO", r.card === "Book 
 await at("sent");
 r = await says();
 check("back at Sent, the follow-up is to Omar", /Omar/.test(r.mail) && /Omar/.test(r.card), r);
+
+console.log("\nThe introduction was made");
+{
+  const v = (await PA.pipelineViewFor(TOK.MADE)) as PipelineView;
+  const e = v.entries.find((x) => x.id === "frm1")!;
+  const base = { to: null, company: e.name ?? "the company", stage: e.stage, channel: e.channel, days: 5, follow: e.follow, me: { first: "Harper", name: "Harper Firstmade", fn: "Sales" }, nudge: true };
+  const n = draftFollowUp({ ...base, intro: e.intro } as Parameters<typeof draftFollowUp>[0]);
+  check("Follow up never asks for that introduction again", e.channel === "intro" && !!e.intro?.yes && !/introduction|my ask|my note/i.test(n.body) && n.body.length > 60, n);
+  check("...it is a first note that says who introduced them", /^Dana (Whitmade )?suggested I reach out/m.test(n.body), n.body);
+  const later = draftFollowUp({ ...base, follow: 1, intro: { ...e.intro, yes: undefined } } as Parameters<typeof draftFollowUp>[0]);
+  check("...nor does a later follow-up on that deal", !/introduction|my ask/i.test(later.body) && /my note/.test(later.body), later.body);
+  const open = draftFollowUp({ ...base, intro: { ...e.intro, status: "asked", yes: undefined } } as Parameters<typeof draftFollowUp>[0]);
+  check("...while it is not answered, the nudge still asks", /making the introduction/.test(open.body), open.body);
+}
 
 rmSync(dir, { recursive: true, force: true });
 console.log(`\n${passed} passed, ${failed} failed`);

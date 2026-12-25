@@ -14,6 +14,7 @@
  *
  * Opened from Home's plan (ui3/planNote.tsx) it is the note first, one button to send it, and everything else behind Other ways.
  */
+import dynamic from "next/dynamic";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Me } from "@/lib/tableTypes";
 import type { FollowUpRec, PipelineRec } from "@/lib/pipeline";
@@ -42,10 +43,19 @@ import { openPlans } from "./Billing";
 import "./movenote.css";
 import { BrandLogo } from "../ui/BrandLogo";
 
+const CompanyNoteSheet = dynamic(() => import("./ui3/CompanyPeople").then((m) => m.CompanyNoteSheet), { ssr: false });
+
 /** Free: drafted follow-ups are Pro's (owner, Dec 16, 2026). Said in the sheet, where the draft would be. */
 export const FOLLOW_UP_PRO = "Pro drafts your follow-ups. Write yours below.";
 
-export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = true, onMaybe, onLater }: { /** Always a draft (lib/pipelineNote.ts nudge): never "Nothing new to add yet". */ nudge?: boolean; /** Copied or opened in their mail, not sent: the page asks "Did you send it?", and nothing is logged here. */ onMaybe?: () => void; /** "Not now", beside the draft. */ onLater?: () => void; /** Merlin can't see a reply on this deal (PipelineRec.ask): the member says it came, and the deal moves to Replied. */ onReplied?: () => void; f: FollowUpRec | null; rec: PipelineRec; me: Me; onClose: () => void; /** Home's next move on a deal: the note is about this proposal or contract. */ paper?: "proposal" | "contract" }) {
+type FollowUpProps = Parameters<typeof FollowUpNote>[0];
+/** Introduced there and nothing written yet: the first note to whoever decides, as every page's next step opens it (ui3/NextStepSheet.tsx). A locked company's is written below. */
+export function FollowUpSheet(p: FollowUpProps) {
+  const i = useAppMaybe()?.byId.get(p.rec.company) ?? null;
+  return p.rec.intro?.yes && i && !i.c.hidden ? <CompanyNoteSheet i={i} radar={null} onClose={p.onClose} /> : <FollowUpNote {...p} />;
+}
+
+function FollowUpNote({ f, rec, me, onClose, paper, onReplied, nudge = true, onMaybe, onLater }: { /** Always a draft (lib/pipelineNote.ts nudge): never "Nothing new to add yet". */ nudge?: boolean; /** Copied or opened in their mail, not sent: the page asks "Did you send it?", and nothing is logged here. */ onMaybe?: () => void; /** "Not now", beside the draft. */ onLater?: () => void; /** Merlin can't see a reply on this deal (PipelineRec.ask): the member says it came, and the deal moves to Replied. */ onReplied?: () => void; f: FollowUpRec | null; rec: PipelineRec; me: Me; onClose: () => void; /** Home's next move on a deal: the note is about this proposal or contract. */ paper?: "proposal" | "contract" }) {
   const toast = useToast();
   const plan = usePlanNote();
   const company = rec.name ?? "the company";
@@ -60,7 +70,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
   const draft = useMemo(() => {
     const story = info && !info.c.hidden ? { company: companyStory(info.c, null, fn), proof: me.proof ?? null, sentDay: (f?.sentAt ?? rec.dates.sent ?? null)?.slice(0, 10) ?? null, as: fn ? `a fractional ${fn} leader` : "a fractional leader" } : null;
     return draftFollowUp(
-      { to: to0, company, stage: ask ? "sent" : rec.stage, channel: ask ? "intro" : rec.channel, days: f?.days ?? 0, follow: rec.follow, me: { first: firstOf(me.name), name: me.name, fn }, ...(paper ? { paper } : {}), story, nudge },
+      { to: to0, company, stage: ask ? "sent" : rec.stage, channel: ask ? "intro" : rec.channel, intro: rec.intro ?? null, days: f?.days ?? 0, follow: rec.follow, me: { first: firstOf(me.name), name: me.name, fn }, ...(paper ? { paper } : {}), story, nudge },
       me.voice ?? null,
     );
   }, [rec, f, me, company, fn, paper, info, nudge, to0, ask]);
@@ -193,7 +203,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
   if (draft.gate && !freePlan)
     return (
       <Sheet
-        title={ask ? `A nudge to ${toFirst}` : `A follow-up to ${toFirst ?? (rec.other ? company : rec.to.label)}`}
+        title={ask ? `A nudge to ${toFirst}` : rec.intro?.yes ? `Your first note to ${toFirst ?? company}` : `A follow-up to ${toFirst ?? (rec.other ? company : rec.to.label)}`}
         onClose={onClose}
         dialog
         className="mn-sheet"
@@ -212,7 +222,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
     );
   return (
     <Sheet
-      title={plan?.title ?? (ask ? `A nudge to ${toFirst}` : `A follow-up to ${toFirst ?? (rec.other ? company : rec.to.label)}`)}
+      title={plan?.title ?? (ask ? `A nudge to ${toFirst}` : rec.intro?.yes ? `Your first note to ${toFirst ?? company}` : `A follow-up to ${toFirst ?? (rec.other ? company : rec.to.label)}`)}
       onClose={onClose}
       dialog
       className="mn-sheet"
@@ -284,7 +294,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
         <div className={`mn-fields${plan ? " rp-first" : ""}`}>
           {plan ? null : address}
           <label className="sr-only" htmlFor="fu-body">
-            Your follow-up
+            {rec.intro?.yes ? "Your note" : "Your follow-up"}
           </label>
           <textarea ref={box} id="fu-body" className="mn-body" value={body} rows={6} maxLength={2000} onChange={(e) => setBody(e.target.value)} />
           {plan ? address : null}
