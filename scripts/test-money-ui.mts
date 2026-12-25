@@ -915,31 +915,25 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.home("Money");
         const plain = t.twin.page;
         const id = t.twin.who("Norwood Dental").id;
-        // The answer takes two seconds: the screen doesn't wait for it.
-        let hold = 2000;
+        // The server hears of the tap only once the screen has shown it: a screen that waits for the answer never shows it.
+        let line: "held" | "open" | "dead" = "held";
         await t.p.route("**/api/money", async (r: any) => {
           if (r.request().method() !== "POST") return r.continue();
-          if (hold < 0) return r.abort();
-          await new Promise((f) => setTimeout(f, hold));
-          return r.continue();
+          while (line === "held") await new Promise((f) => setTimeout(f, 25));
+          return line === "dead" ? r.abort() : r.continue();
         });
         await t.client("Norwood Dental");
         await t.changed("Norwood Dental", "They are leaving");
         const day = await t.p.evaluate(() => document.querySelector<HTMLElement>('.mo-sheet .mo-opt[aria-pressed="true"]')?.dataset.last);
         t.twin.tap({ op: "leaving", client: id, day: day! });
         const want = t.twin.who("Norwood Dental").title;
-        const ms = await t.p.evaluate(async (w: string) => {
-          const b = [...document.querySelectorAll<HTMLElement>(".mo-sheet button")].find((e) => e.innerText.trim() === "Save last day")!;
-          const t0 = performance.now();
-          b.click();
-          while (performance.now() - t0 < 1900 && [...document.querySelectorAll<HTMLElement>(".mo h1")].every((e) => e.innerText.replace(/\s+/g, " ").trim() !== w)) await new Promise((r) => requestAnimationFrame(r));
-          return Math.round(performance.now() - t0);
-        }, want);
-        t.check("a save shows at once, before the server has answered", ms < 400, `${ms} ms`);
+        await t.tap("Save last day", ".mo-sheet");
+        t.check("a save shows at once, before the server has answered", await t.title(want), await t.words(".mo h1"));
+        line = "open";
         await t.says(/./);
         await t.saved("the slow save");
         await t.hush();
-        hold = -1;
+        line = "dead";
         await t.changed("Norwood Dental", "They are staying");
         t.check("a tap that never arrived says so in a plain sentence", /couldn't be reached\. Check your connection/.test(await t.says(/reached/)), await t.words(".toast .toast-t"));
         t.check("...and the numbers go back", (await t.title(want)) && !same(plain.sum, t.twin.page.sum));
