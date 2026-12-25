@@ -7092,19 +7092,20 @@ const bareAt = (s: State, c: CompanyNode, seats: number, people: number, raises:
   !seats && !people && !raises && noFacts(s, c.id, (f) => !!live(c, s, f), nowMs);
 /**
  * Of these companies, the ones with nothing on file but who they are: each opens for 0 credits. The tables mark them by the
- * same rule (CompanyRec.empty), so a page never says free where an unlock would charge. Goes through the table once.
+ * same rule (CompanyRec.empty), so a page never says free where an unlock would charge. Goes through the table once at most.
  */
 function bareCompanies(g: Graph, s: State, tracks: () => Tracks, ids: Iterable<string>, nowMs: number): Set<string> {
-  const out = new Set(ids);
+  // Its own facts first: nearly every company has one, and then nobody's seats and people are gone through.
+  const out = new Set<string>();
+  for (const id of ids) {
+    const c = g.companies.get(id);
+    if (c && bareAt(s, c, 0, 0, 0, nowMs)) out.add(id);
+  }
   if (!out.size) return out;
   for (const p of g.contacts.values()) out.delete(p.companyId);
   for (const e of g.engagements.values())
     if (out.has(e.companyId) && !offBarRole(e, s, tracks(), peek(s.engagements).find((x) => x.id === e.id)?.by === "scan")) out.delete(e.companyId);
   if (out.size) for (const r of raisesInState(s.funding && peek(s.funding))) out.delete(r.companyId);
-  for (const id of [...out]) {
-    const c = g.companies.get(id);
-    if (!c || !bareAt(s, c, 0, 0, 0, nowMs)) out.delete(id);
-  }
   return out;
 }
 

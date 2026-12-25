@@ -99,7 +99,7 @@ const WHO = "(?:client|company|customer|employer|name|project|business|organi[sz
 const UNDER_NDA = new RegExp(`^(?:(?:the |my |our |a )?${WHO} )?(?:is |are )?(?:currently )?(?:under|covered by|bound by|protected by|due to|per|subject to) (?:an? |the )?${NDA}$|^${NDA}(?: ${WHO})?$|^${WHO} ${NDA}$|^(?:confidential|private|undisclosed) ${NDA}$`);
 /** "NDA (fintech)", "Fintech client (under NDA)": the note says nobody is named. "NDA (Northern Dairy Alliance)" says who NDA is. */
 const NDA_NOTE = new RegExp(`^${NDA} \\((?!n\\w* d\\w* a\\w*).+\\)$|\\((?:under )?(?:an? )?${NDA}\\)$`);
-/** Working for oneself, in French. "L'Independant" is a newspaper, and stays. */
+/** Working for oneself, in French. "Independant" alone is not here: a company may be called that. */
 const SELF_FR = new Set(["mon propre compte", "a mon compte", "a mon propre compte", "pour mon compte", "pour mon propre compte", "a son compte", "travailleur autonome", "travailleuse autonome", "travailleur independant", "travailleuse independante", "auto entrepreneur", "auto entrepreneuse", "autoentrepreneur", "micro entrepreneur", "entrepreneur individuel", "entreprise individuelle"]);
 const plainWords = (t: string) => flat(t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9()]+/g, " "));
 /** A name with none of these is no stand-in: nearly every name, told in one look. */
