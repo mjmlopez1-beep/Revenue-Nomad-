@@ -171,6 +171,13 @@ export interface EngagementRec {
   /** The title the open role's own posting says it reports to (lib/facts/posting.ts, RN_SITE_FACTS=1): a title, never a name. Left out at a locked company. */
   reportsTo?: string;
   /**
+   * An open role on file that is no sign of this company hiring now (RN_SITE_FACTS=1): the last scan of its board did not
+   * list it, it was posted too long ago, or its own posting is for another company. Never "Hiring now". Left out otherwise.
+   */
+  quiet?: true;
+  /** A title that names a leader's rank for work that is not leading a function ("Piano Teacher / Music Director", lib/roleLevel.ts "support"), with RN_SITE_FACTS on. Left out at a locked company. */
+  support?: true;
+  /**
    * The seat's title reads below Lead: a Manager or Staff title ("Fractional Finance Manager",
    * "Fractional Content Engineer", isBelowLead in lib/seniority.ts). The server reads the stored
    * title, whether or not the viewer can see it, and sends only this flag, never the title.
@@ -1461,7 +1468,7 @@ export interface AdminStats {
      * background batch, how many days it takes to read every company due at that batch, and the
      * UTC day it last ran.
      */
-    coverage?: { sites: number; known: number; withTeam: number; lastReadAt: string | null; reports: number; dailyBatch: number; daysToCover: number; lastDaily: string | null };
+    coverage?: { sites: number; known: number; withTeam: number; lastReadAt: string | null; reports: number; dailyBatch: number; daysToCover: number; lastDaily: string | null; /** With RN_SITE_FACTS on: lib/facts/words.ts factsKnownLine. */ facts?: { companies: number; hq: number; hire: number } };
     reasons: { why: string; n: number }[];
   };
   /** Funding events from SEC Form D filings (lib/funding), counts only: the last run, all runs, events in the last 30 days. `enabled`: RN_FUNDING=1. */

@@ -32,6 +32,7 @@ import { backersOnSite, investorGraphEnabled } from "../investors/graph";
 import { descendants, parseHtml, textOf } from "../investors/dom";
 import { withCommas } from "../withCommas";
 import { siteFactsOn } from "../facts/types";
+import { noAbout } from "../facts/noAbout";
 import { readPage } from "../facts/html";
 import { factsIn, foldFacts, type ReadAt } from "../facts/page";
 import { heavyPage, ownPage } from "../facts/guard";
@@ -257,6 +258,8 @@ export async function aboutOne(t: AboutTarget, opts: FetchOpts = {}, fetchPage: 
   }
   const more = { ...tried, ...(sells ? { sells } : {}), ...where, ...(facts ? { facts } : {}), stack: stackOf(page.html), marks: marksOf(page.html, new Date().toISOString()), ...(investorGraphEnabled() ? await backersRead(read, page, opts, fetchPage === fetchHomepage ? undefined : fetchPage) : {}) };
   if (!got.ok) return { companyId: t.companyId, s: "skipped", why: got.reason, host: page.host, ...more };
+  // A notice about an old name, or a list of headlines, says nothing of what the company does.
+  if (wide && noAbout(got.text)) return { companyId: t.companyId, s: "skipped", why: "not a description", host: page.host, ...more };
   return { companyId: t.companyId, s: "filled", text: got.text, hash: hashText(got.text), host: page.host, ...more };
 
   async function readKnown(domain: string): Promise<Extract<Page, { ok: true }> | null> {

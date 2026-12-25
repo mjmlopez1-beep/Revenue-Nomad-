@@ -35,15 +35,16 @@ import { extractLeaders, linkKind, linksOf, nameTokens, normUrl, sitemapLocs, ty
 import { pickFunctions, pickMore, pickTop } from "./pick";
 import { pageSort, peoplePage } from "./real";
 import { articleLike, contactLink, onePersonsPage } from "./wide";
-import { siteFactsOn } from "../facts/types";
+import { paidReaderOn, siteFactsOn } from "../facts/types";
 import { readPage } from "../facts/html";
-import { botWall, heavyPage, plainMarkup } from "../facts/guard";
+import { botWall, emptyPage, heavyPage, plainMarkup } from "../facts/guard";
+import { blockedPage, PAID_PAGES_COMPANY, paidReader, type PaidReader } from "../facts/paid";
 import { readPostings } from "../facts/postings";
 import { factsIn, foldFacts, type ReadAt } from "../facts/page";
 import type { FactPage } from "../facts/place";
 import { DAILY_BATCH, LEADERS_MAX_BYTES, leadersEnabled, leadersProgress, NEXT_BATCH, type LeaderFn, type LeadersOutcome, type LeadersRunSummary, type LeadersTarget } from "./types";
 import { withCommas } from "../withCommas";
-import { doneToday, recordedRun } from "../worker/runs";
+import { doneToday, paidOk, recordedRun } from "../worker/runs";
 import { noteTiers } from "../worker/meter";
 import { tierCounts, tiersOn, type Tier } from "../worker/tiers";
 
@@ -110,6 +111,8 @@ export interface OneOpts {
   now?: string;
   /** Replaces the homepage read (tests). */
   fetchHome?: (domain: string, o: FetchOpts) => Promise<Page>;
+  /** The paid page reader (lib/facts/paid.ts), only with its own switch on: asked for a page this site kept from our fetcher or drew by script. */
+  paid?: PaidReader["read"];
 }
 
 /**
@@ -128,8 +131,18 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   } catch (e) {
     return { ...res, status: "failed", why: e instanceof Error ? e.message.slice(0, 80) : "error" };
   }
-  if (!home.ok) return { ...res, status: home.kind, why: home.reason, robots: home.reason === "robots.txt disallows" ? 1 : 0 };
   const own = startUrl(t.domain, opts.allow);
+  let bought = 0;
+  /** With the paid reader on, a page our own fetcher came back from with nothing, after robots.txt allowed it. */
+  const buy = async (url: string): Promise<Page | null> => {
+    if (!o.paid || bought >= PAID_PAGES_COMPANY) return null;
+    bought++;
+    const got = await o.paid(url);
+    return got && { ok: true, url: got.url, host: new URL(got.url).hostname, status: 200, html: got.html, truncated: false };
+  };
+  const shut = (p: Page) => (p.ok ? !heavyPage(p.html) && (pageJunk(p.html) === "bot challenge" ? botWall(readPage(p.html)) : emptyPage(readPage(p.html))) : blockedPage(p.reason));
+  if (o.paid && own && shut(home)) home = (await buy(home.ok ? home.url : own.href)) ?? home;
+  if (!home.ok) return { ...res, status: home.kind, why: home.reason, robots: home.reason === "robots.txt disallows" ? 1 : 0 };
   const site = registrable(home.host);
   // A homepage that ends up on another company's site (an acquirer, a parked page) is not this company's.
   if (!own || registrable(own.hostname) !== site) return { ...res, status: "skipped", why: "redirects to another site" };
@@ -243,6 +256,8 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
         continue;
       }
       await pause();
+      // A page the site links to that came back with nothing: bought, with the paid reader on. Never a guess, never the press.
+      if (o.paid && it.from !== "guess" && (it.kind === "team" || it.kind === "about" || it.kind === "contact") && shut(page)) page = (await buy(it.url)) ?? page;
       // A guessed address that isn't there (a 404) costs a guess, not a page: up to GUESS_MISSES of them, so the common
       // addresses (/leadership, /team, /our-team, /management, /about, /about-us) all get their turn.
       if (!page.ok && it.from === "guess" && guessMisses < GUESS_MISSES) {
@@ -328,6 +343,8 @@ export interface RunOpts {
   concurrency?: number;
   now?: () => string;
   fetchHome?: (domain: string, o: FetchOpts) => Promise<Page>;
+  /** The paid page reader's own fetch (tests). */
+  paidFetch?: typeof fetch;
   onBatch?: (run: LeadersRunSummary) => void;
 }
 
@@ -389,6 +406,8 @@ export function runLeaders(o: RunOpts = {}): Promise<LeadersRunSummary> {
       run.total = targets.length;
       if (tiersOn()) noteTiers(tierCounts(targets, (t) => (t.tier ?? 5) as Tier));
       const delay = o.delayMs ?? DELAY_MS;
+      // The paid page reader, only behind its own switch and the month's budget (lib/facts/paid.ts).
+      const paid = paidReaderOn() ? paidReader({ apiKey: process.env.FIRECRAWL_API_KEY!, allowed: () => paidOk("discretionary"), ...(o.paidFetch ? { fetch: o.paidFetch } : {}) }) : null;
       let pending: LeadersOutcome[] = [];
       let lastSave = Date.now();
       let saving: Promise<void> = Promise.resolve();
@@ -430,7 +449,7 @@ export function runLeaders(o: RunOpts = {}): Promise<LeadersRunSummary> {
       const worker = async () => {
         while (next < targets.length) {
           const t = targets[next++];
-          pending.push(await leadersOne(t, { fetch: fetchOpts, delayMs: delay, now: now(), fetchHome: o.fetchHome }));
+          pending.push(await leadersOne(t, { fetch: fetchOpts, delayMs: delay, now: now(), fetchHome: o.fetchHome, ...(paid ? { paid: paid.read } : {}) }));
           if (pending.length >= BATCH || Date.now() - lastSave >= SAVE_EVERY_MS) void save();
           if (delay > 0 && next < targets.length) await new Promise((r) => setTimeout(r, delay));
         }
@@ -439,6 +458,7 @@ export function runLeaders(o: RunOpts = {}): Promise<LeadersRunSummary> {
       await save();
       await saving;
       run.endedAt = now();
+      if (paid) console.log(`paid pages: ${paid.used.asked} asked, ${paid.used.read} read, ${paid.used.credits} credits`);
       await saveLeaders([], run, run.endedAt).catch((e) => console.error("leaders: saving the run failed", e));
       console.log(
         `leaders: ${withCommas(run.total)} companies, read ${run.read}, found ${run.found}, ${run.functions} functions (${run.fractional} fractional or interim, ${run.fullTime} full-time), ${run.named ?? 0} named leaders kept, skipped ${run.skipped}, failed ${run.failed}, ${run.pages} pages, ${((Date.now() - t0) / 1000).toFixed(1)}s`,

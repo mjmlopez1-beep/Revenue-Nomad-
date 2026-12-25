@@ -142,6 +142,9 @@ export function botWall(page: ReadPage): boolean {
   return words < 700 || own.length < 12 || (words < 3000 && own.some((l) => WALL.test(l.text)));
 }
 
+/** A page drawn by script: it came back, and next to nothing is written on it. */
+export const emptyPage = (page: ReadPage): boolean => page.lines.reduce((n, l) => n + (l.zone === "hidden" ? 0 : l.text.length), 0) < 200;
+
 /** What a bot check leaves on an ordinary page it stands in front of: the marks of its script. */
 const CHECK_MARKS = /\bcf_chl_|\/cdn-cgi\/challenge-platform\/|cf-browser-verification|_incapsula_resource|px-captcha/gi;
 /**

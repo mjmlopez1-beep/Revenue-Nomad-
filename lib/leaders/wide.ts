@@ -11,7 +11,7 @@
 import type { ReadPage } from "../facts/html";
 import { nameWordsOf } from "../nameWords";
 import { otherCompanyIn, readsAsCompany, sameCompanyName } from "../titleCompany";
-import { companysOwnName, pageSort } from "./real";
+import { companysOwnName, pageSort, strangersPage } from "./real";
 import { sectionOf } from "./outside";
 
 /* ---------- the lines of a card ---------- */
@@ -82,7 +82,7 @@ export function titleNamesUs(title: string, company: string | null | undefined):
 const JOB_LAST = /\b(?:lead|head|officer|director|manager|chief|president|ceo|coo|cfo|cto|cmo|cro|cpo|counsel|partner|chair)$/i;
 /**
  * Whether a title is held at another company (lib/titleCompany.ts), with what that rule takes for one and is none: a second
- * job after a comma ("Founder, CEO & Clinical Lead"), and this company's own group written in letters. At Larkfield Energy
+ * job after a comma ("Founder, CEO & Sales Lead"), and this company's own group written in letters. At Larkfield Energy
  * Partners "CEO, ILEP" is the association around LEP: three letters at least, so two companies never meet on "AI" or "US".
  */
 export function heldElsewhere(title: string, company: string | null | undefined, site: string | null): boolean {
@@ -111,7 +111,7 @@ export const BARE_RANK = /^(?:(?:senior|corporate|group|first|regional|assistant
 const JOINED_AS = /\bjoin\w*\b[^.;]{0,60}?\bas\s+(?:an?\s+|the\s+|our\s+|its\s+)?([^.;,]{2,60})/i;
 const NOT_STAFF = /\b(?:consult\w+|contractor|advis\w+|freelanc\w+|intern|fractional|part[\s-]time|volunteer|investor|board)\b/i;
 /**
- * The start a card's text gives for the job on it. "Joined as a consultant in early 2025 and came on full-time in 2026" is
+ * The start a card's text gives for the job on it. "Joined as an adviser in spring 2024, full-time since 2026" is
  * 2026; one who joined in another job started this one on a day the page does not give. `plain` is the date as read today.
  */
 export function startHere(text: string, plain: string | null, sameJob: (role: string) => boolean): string | null {
@@ -191,6 +191,7 @@ export function onePersonsPage(url: string): boolean {
 /** An article by its address or its link: a date in the path, a long line of words, a headline. */
 export function articleLike(url: string, text: string): boolean {
   const sort = pageSort(url);
+  if (strangersPage(url)) return true;
   if (sort === "people" || sort === "home") return false;
   let path = "";
   try {

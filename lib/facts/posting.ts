@@ -38,7 +38,7 @@ interface Body {
   /** The page has a line with the job's own title: it is this posting, not a list of jobs or a page that moved on. */
   found: boolean;
 }
-/** Words a title can gain or lose when a poster edits it ("Growth & Creator Manager", "Growth Manager"). */
+/** Words a title can gain or lose when a poster edits it ("Sales & Events Manager", "Sales Manager"). */
 const wordsOf = (s: string) => new Set(bare(s).split(" ").filter((w) => w && !/^(?:and|of|the|a|for|fractional|interim|part|time|contract|remote|new)$/.test(w)));
 function bodyOf(lines: Line[], title: string): Body {
   const t = bare(title);
@@ -205,7 +205,7 @@ const caps = (t: string) =>
     .split(/(\s+|\/)/)
     .map((w) => (/^(?:ceo|coo|cfo|cto|cmo|cro|cpo|cio|cco|cso|chro|cdo|clo|vp|svp|evp|hr)$/i.test(w) ? w.toUpperCase() : /^(?:of|and|the)$/i.test(w) ? w.toLowerCase() : /^\p{Ll}/u.test(w) ? w[0].toUpperCase() + w.slice(1) : w))
     .join("");
-/** The title a stretch of text opens with: "Chief Operating Officer, working closely with the CEO" gives "Chief Operating Officer". */
+/** The title a stretch of text opens with: "Finance Director, side by side with the founder" gives "Finance Director". */
 function titleFirst(raw: string): string | null {
   const t = flat(raw).replace(/^(?:either|both)\s+/i, "");
   const m = TITLE_FIRST.exec(t);

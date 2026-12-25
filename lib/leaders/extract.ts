@@ -576,7 +576,7 @@ const sameJobAs = (found: ReturnType<typeof classifyAll>) => (role: string) => {
   const r = classifyAll(role);
   return !r.length || r.some((x) => found.some((f) => f.fn === x.fn));
 };
-/** A first name with initials after it ("Sunil W H"), and the whole name as the text right under it opens ("Sunil Wagh has ..."): the page's own words, never a guess. */
+/** A first name with initials after it ("Marcus B T"), and the whole name as the text right under it opens ("Marcus Bell has ..."): the page's own words, never a guess. */
 function nameByInitials(short: string, under: (string | undefined)[]): string | null | undefined {
   const m = /^(\p{Lu}[\p{L}'’-]{2,})((?:\s+\p{Lu}\.?){1,3})$/u.exec(short.trim());
   if (!m) return undefined;
@@ -666,7 +666,7 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
     let printed = line;
     // "Jane Doe, CEO" first: the name on the line is whose title it is, whoever comes next.
     const split = /^(.{4,40}?)\s*(?:,|\s[–\u2014|·-]\s|:)\s*(.{2,90})$/.exec(line);
-    // "Sunil W H, Chief Technology Officer": the text under it may give the whole name, else the seat has nobody named.
+    // "Marcus B T, VP Sales": the text under it may give the whole name, else the seat has nobody named.
     const short = wide && split && !looksLikeName(split[1]) ? nameByInitials(split[1], [lines[n + 1], lines[n + 2]]) : undefined;
     if (split && (looksLikeName(split[1]) || short !== undefined) && (titled(split[2]).length || runsBoth(split[2]).length)) {
       found = titled(split[2]);

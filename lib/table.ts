@@ -108,7 +108,8 @@ import {
   FIX_DAILY_MAX, FIX_LIMIT_SAY, fixable,
 } from "./tableFields";
 import { normalizeHq, type Geo } from "./geo";
-import { STANDARD_FIELDS, readsAsSoftware, refineIndustry, toStandard } from "./industryMap";
+import { roleLevel } from "./roleLevel";
+import { STANDARD_FIELDS, industryByWords, readsAsSoftware, refineIndustry, sendsPeople, toStandard } from "./industryMap";
 import { siteDisagrees, verifiedSite } from "./siteCheck";
 import { companyFirm, memberHoldsSeat, purgeFirms, seedFirmIds, stateFirms, type FirmReview, type PurgeStats, type RemovedFirms } from "./firmRemoval";
 import type {
@@ -176,10 +177,12 @@ import {
 import { mergeFunctions, mergeTop } from "./leaders/pick";
 import { siteFactsOn, type PostingFacts, type PostingOutcome, type PostingSaid, type PostingTarget, type SiteFacts } from "./facts/types";
 import { bandOf } from "./facts/page";
-import { hoursOf, saidRaiseLine, sameRaise } from "./facts/words";
+import { noAbout } from "./facts/noAbout";
+import { factsKnownLine, hoursOf, saidRaiseLine, sameRaise, type FactsKnown } from "./facts/words";
+import { calledDecider } from "./decidesTitle";
 import { mayTake, mergeFacts, noFacts, outsideUs, type FactField, type Writer } from "./facts/keep";
 import { tidyTitle, tidyTitleAt } from "./titleTidy";
-import { TOP_SEAT, falseLeaders, noAside, notAPerson, oneTitle, pageHeading, putBack, setAside } from "./leaders/real";
+import { TOP_SEAT, falseLeaders, noAside, notAPerson, oneTitle, pageHeading, putBack, setAside, setStrangersAside } from "./leaders/real";
 import { likelyEmail } from "./leaders/likely";
 import { companyFunding, fundingAdminStats, fundingProgress, type FundingState } from "./funding/types";
 import { raisesByCompany, raisesInState } from "./funding/raises";
@@ -2066,6 +2069,12 @@ async function loadServed(): Promise<State> {
       // The dry run copies the whole state to count: not while members wait for their first page after a start.
       else if (!inWorker()) (setTimeout(() => void loadState().then(fold).catch(() => undefined), 90_000) as { unref?: () => void }).unref?.();
     }
+    // With RN_SITE_FACTS on, what an earlier read took wrongly goes at once, not when its company's turn comes: people from a
+    // page of advisers or an event's speakers, and a website's notice or list of headlines kept as an About. Counts only.
+    if (seedNow && siteFactsOn()) {
+      const c = tidyOldReads(s);
+      if (c.people || c.abouts) console.log(`site facts: people read from a page of advisers or speakers hidden ${c.people}, texts that were no About taken off ${c.abouts}.`);
+    }
     // The test records the owner's audit found (DATA-5), removed once (lib/testCleanup.ts). Nothing of them here: marked, and never looked for again.
     // Something to remove: it goes through a save of its own right after this load, a backup first.
     let cleanupDue = false;
@@ -2082,6 +2091,7 @@ async function loadServed(): Promise<State> {
     else workerCarry(s, seedNow);
     const from = inWorker() ? "file" : await originOf(DATA_DIR, stateFrom?.origin ?? "file");
     serve(s);
+    if (seedNow) sayFactsKnown();
     // The Postgres mirror (phase A, lib/db/README.md): off unless RN_DB_MIRROR=1 and DATABASE_URL; never waits.
     if (!inWorker()) mirrorLoaded(s, from);
     // As loaded: on the disk already (a repair made on load goes out with the first change, as ever).
@@ -2941,7 +2951,7 @@ function nobodyThere(name: string | undefined, title: string | undefined, c: Com
  * (test-viewparts), and Warm paths and a way in must not read it (test-fresh).
  * The seed's own object is never changed: a copy, kept while what it is read from is the same.
  */
-const correctedKept = new Map<string, { about: string; sellsTo: string; indFree: boolean; webFree: boolean; fields: Record<string, string> }>();
+const correctedKept = new Map<string, { about: string; sellsTo: string; indFree: boolean; webFree: boolean; wide: boolean; fields: Record<string, string> }>();
 function correctedFields(c: SeedCompany, s: State): Record<string, string> {
   const f = c.fields;
   const val = (k: string) => s.values[fkey(c.id, k)];
@@ -2951,22 +2961,31 @@ function correctedFields(c: SeedCompany, s: State): Record<string, string> {
   const sellsTo = sellsV ? (sellsV.status === "live" ? sellsV.value : "") : (f.sellsTo ?? "");
   const indFree = !val("industry");
   const webFree = !val("website");
+  // With RN_SITE_FACTS on: a starter text that is no About (a notice, a list of headlines) is not one, and a label the company's own words do not back goes.
+  const wide = siteFactsOn();
   // What it is worked out from, compared part by part (the About is the longest text on file: joining it into one key
   // for every company copied megabytes of text on every graph build).
   const hit = correctedKept.get(c.id);
-  if (hit && hit.about === about && hit.sellsTo === sellsTo && hit.indFree === indFree && hit.webFree === webFree && correctedSame.get(hit.fields) === f) return hit.fields;
+  if (hit && hit.about === about && hit.sellsTo === sellsTo && hit.indFree === indFree && hit.webFree === webFree && hit.wide === wide && correctedSame.get(hit.fields) === f) return hit.fields;
   let out: Record<string, string> = f;
   const copy = () => (out === f ? (out = { ...f }) : out);
+  const none = wide && noAbout(about);
+  if (none && !aboutV && f.about) delete copy().about;
   if (indFree && f.industry) {
-    const next = refineIndustry(f.industry, `${f.name ?? ""} ${about}`, { sellsTo, linkedinIndustry: f.linkedinIndustry ?? null, siteText: f.siteTitle ?? null });
+    const sig = { sellsTo, linkedinIndustry: f.linkedinIndustry ?? null, siteText: f.siteTitle ?? null };
+    const next = wide ? industryByWords(f.industry, f.name ?? "", none ? "" : about, sig) : refineIndustry(f.industry, `${f.name ?? ""} ${about}`, sig);
     if (next) Object.assign(copy(), { industry: next, industryWas: f.industry });
+    else if (next === "") {
+      copy().industryWas = f.industry;
+      delete copy().industry;
+    }
   }
   if (webFree && f.website) {
     const v = verifiedSite({ website: f.website, linkedin: f.linkedin, linkedinWebsite: f.linkedinWebsite });
     if (v) Object.assign(copy(), { website: v.domain, websiteWas: f.website, websiteFrom: v.from });
   }
   if (correctedKept.size > 100_000) correctedKept.clear();
-  correctedKept.set(c.id, { about, sellsTo, indFree, webFree, fields: out });
+  correctedKept.set(c.id, { about, sellsTo, indFree, webFree, wide, fields: out });
   correctedSame.set(out, f);
   return out;
 }
@@ -6768,6 +6787,17 @@ function liveRole(e: EngNode, s: State, tracks: Tracks): boolean {
   return !(t && (isUnseen(t) || postingOld(t.postedAt ?? t.firstSeen, Date.now(), t.lastSeen))) && !evergreenTitle(live(e, s, "role"));
 }
 
+/** What an open role's record says with RN_SITE_FACTS on (EngagementRec.reportsTo, quiet, support). Nothing from its title or its posting at a locked company. */
+function roleMarks(g: Graph, e: EngNode, s: State, tracks: Tracks, hidden: boolean): Pick<EngagementRec, "reportsTo" | "quiet" | "support"> {
+  const said = tracks.get(e.id)?.said;
+  const title = hidden ? null : live(e, s, "role");
+  return {
+    ...(said?.reportsTo && !hidden ? { reportsTo: said.reportsTo } : {}),
+    ...(!liveRole(e, s, tracks) || !companyHiring(oppOf(g, e, s, tracks).kind) ? { quiet: true as const } : {}),
+    ...(title && roleLevel(title, live(e, s, "type")) === "support" ? { support: true as const } : {}),
+  };
+}
+
 /** A listing's kind as the view carries it: nothing for a direct client's, the kind, its why and the intermediary's name for the rest. */
 function oppView(o: OppClass, posterName: string): Pick<EngagementRec, "kind" | "kindWhy" | "through"> {
   if (o.kind === "direct") return {};
@@ -9487,7 +9517,7 @@ async function fullView(
         // A fractional service a firm named (not a leader's seat): fractional friendly, never a hire (isHire).
         ...(e.service ? { service: true } : {}),
         ...(track ? { opened: track.firstSeen.slice(0, 10), closed: track.closedAt ? track.closedAt.slice(0, 10) : null, ...roleTimes(track) } : {}),
-        ...(track?.said?.reportsTo && !track.closedAt && !hidden && siteFactsOn() ? { reportsTo: track.said.reportsTo } : {}),
+        ...(siteFactsOn() && isOpenRole(e, s, tracks) ? roleMarks(g, e, s, tracks, hidden) : {}),
         // What kind of opportunity a listing is (lib/oppKind.ts), only when it is not a direct client's: the group it shows in.
         ...(track || isOpenRole(e, s, tracks) ? oppView(oppOf(g, e, s, tracks), c.name) : {}),
       };
@@ -9610,7 +9640,8 @@ async function fullView(
       ...(hidden && trialNamesAll ? { shownName: c.name } : {}),
       iconDomain: hidden ? null : icons[c.id] ?? null,
       cells,
-      friendly: friendliness(g, s, tracks, c.id, engs, operators, reviewFirms.has(c.id), me?.id ?? null),
+      // (With RN_SITE_FACTS on, a company whose own words say it sends its people into others is a supplier: its fractionals are its product, never its hires.)
+      friendly: friendliness(g, s, tracks, c.id, engs, operators, reviewFirms.has(c.id) || (siteFactsOn() && sendsPeople(live(c, s, "about"))), me?.id ?? null),
       country: geo.country,
       region: geo.region,
       engagements: engRecs,
@@ -18468,8 +18499,6 @@ async function savePostingsHere(outcomes: PostingOutcome[], nowIso?: string): Pr
     return n;
   }, { graph: true });
 }
-/** Hours a week as a posting gives them: "15", or a range "10–20" (low below high, 80 at most). */
-const HOURS_SAID = /^(\d{1,2})(?:–(\d{1,2}))?$/;
 /**
  * One posting's facts, put where they belong: the hours and the pay on the seat (over what the scan read from the board's
  * card, never over a member), and what it says of the company on the company, where nothing better is on file (keepFacts,
@@ -18496,10 +18525,8 @@ function keepPosting(s: State, hosts: ReadonlyMap<string, string>, node: Company
     delete s.verifications[k];
     n++;
   };
-  const hours = HOURS_SAID.exec(f.hours ?? "");
-  const lo = Number(hours?.[1]);
-  const hi = Number(hours?.[2] ?? hours?.[1]);
-  if (hours && lo >= 1 && hi <= 80 && lo <= hi) seat("hours", lo === hi ? String(lo) : `${lo}–${hi}`);
+  const hours = hoursOf(f.hours);
+  if (hours) seat("hours", hours.lo === hours.hi ? String(hours.lo) : `${hours.lo}–${hours.hi}`);
   else if (f.hoursOpen && s.values[fkey(e.id, "hours")]?.by === "scan") {
     // The posting gives two different weeks, or leaves them open: a number the board's card gave is not kept.
     delete s.values[fkey(e.id, "hours")];
@@ -18532,6 +18559,28 @@ function keepPosting(s: State, hosts: ReadonlyMap<string, string>, node: Company
   return n;
 }
 
+/** What an earlier read stored that this one would not (RN_SITE_FACTS=1): people of somebody else, a text that is no About. Each company is due a read again. */
+function tidyOldReads(s: State): { people: number; abouts: number } {
+  let people = 0;
+  let abouts = 0;
+  const gone = new Set<string>();
+  for (const [id, rec] of Object.entries(s.leaders ?? {})) for (const seat of setStrangersAside(rec)) people++, gone.add(`${id}|${seat === TOP_SEAT ? "Executive" : seat}`);
+  // "A new leader" said of one of them goes with them: every signal reads State.leaderArrivals.
+  if (gone.size && s.leaderArrivals?.length) s.leaderArrivals = s.leaderArrivals.filter((x) => !gone.has(`${x.companyId}|${x.fn}`));
+  for (const [id, st] of Object.entries(s.about?.companies ?? {})) {
+    const k = fkey(id, "about");
+    const v = s.values[k];
+    if (st.s !== "filled" || !v || v.by !== ABOUT_BY || v.status !== "live" || !noAbout(v.value)) continue;
+    delete s.values[k];
+    delete s.verifications[k];
+    delete st.hash;
+    st.s = "skipped";
+    st.why = "about already on file";
+    abouts++;
+  }
+  return { people, abouts };
+}
+
 /** Whether the website reader may write this fact about how a company sells: nobody else has (our records, a member, an admin's removal). */
 function siteMayWrite(s: State, node: CompanyNode, field: string): boolean {
   if (node.seedFields[field]) return false;
@@ -18561,6 +18610,8 @@ function aboutDue(s: State, node: CompanyNode, nowMs: number, tier?: Tier): { do
     const posted = !!stored && postedLine(stored);
     if (stored && !posted && (stored.by !== ABOUT_BY || stored.status !== "live")) return false;
     if (!prev || !Number.isFinite(age)) return true;
+    // The text on file turned out to be no About (correctedFields): the site is asked now.
+    if (!stored && siteFactsOn() && prev.why === "about already on file") return true;
     if (stored && !posted) return age >= REFRESH_DAYS * DAY;
     return prev.s === "filled" || age >= RETRY_DAYS * DAY;
   })();
@@ -18754,7 +18805,8 @@ async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | nu
       if (stored && !posted && (stored.by !== ABOUT_BY || stored.status !== "live")) return;
       const current = stored?.status === "live" ? stored.value : node.seedFields.industry ?? null;
       const base = stored && !posted ? node.seedFields.industry ?? null : current;
-      const next = refineIndustry(base, `${node.name} ${text}`, { sellsTo: live(node, s, "sellsTo"), linkedinIndustry: node.seedFields.linkedinIndustry ?? null, siteText: node.seedFields.siteTitle ?? null });
+      const sig = { sellsTo: live(node, s, "sellsTo"), linkedinIndustry: node.seedFields.linkedinIndustry ?? null, siteText: node.seedFields.siteTitle ?? null };
+      const next = siteFactsOn() ? industryByWords(base, node.name, text, sig) || null : refineIndustry(base, `${node.name} ${text}`, sig);
       if (next && next !== current) {
         s.values[k] = { value: next, by: ABOUT_BY, at: now, status: "live" };
         delete s.verifications[k];
@@ -19469,6 +19521,11 @@ function* leadersWeightsSteps(seed: Seed, s: State, g: Graph): Generator<void, M
   for (const e of s.engagements) if (!isSystem(e.by)) bump(e.companyId, 1);
   for (const list of Object.values(s.follows)) for (const id of list) bump(id, 1);
   for (const [k, who] of Object.entries(s.unlocks)) if (who.length) bump(companyOf(k.slice(0, k.lastIndexOf("."))), 1);
+  // With RN_SITE_FACTS on, a company on a member's list goes with the ones on a Crystal Ball: an open deal in a pipeline, a card on a pod's board.
+  if (siteFactsOn()) {
+    for (const log of Object.values(s.pipeline ?? {})) for (const e of log?.entries ?? []) if (OPEN_STAGES.includes(e.stage)) bump(e.companyId, LEADERS_CB_WEIGHT);
+    for (const pod of s.pods?.list ?? []) for (const c of pod.board?.cards ?? []) if (!c.archived) bump(c.companyId, LEADERS_CB_WEIGHT);
+  }
   for (const [k, v] of Object.entries(s.values)) if (!isSystem(v.by)) bump(companyOf(k.slice(0, k.lastIndexOf("."))), 1);
   // Crystal Ball first: a company on a member's Crystal Ball (the days kept, LEADERS_CB_WEIGHT), one members said has a
   // full-time leader (the read confirms it), then one in a member's Ideal Fractional Profile (LEADERS_ICP_WEIGHT).
@@ -19749,6 +19806,36 @@ function payLeaderBack(s: State, companyId: string, functions: LeadersRecord["fu
   }
 }
 
+/** Of how many companies Merlin knows where they are, and somebody named there who can hire (their top, or the head of a function). Counts only. */
+async function factsKnown(s: State, g: Graph, pause: (() => Promise<void> | void) | null = null): Promise<FactsKnown> {
+  const hire = new Set<string>();
+  let hq = 0;
+  let n = 0;
+  for (const c of g.contacts.values()) {
+    if (pause && (++n & 511) === 0) await pause();
+    if (!c.companyId || hire.has(c.companyId) || !live(c, s, "name")) continue;
+    const co = g.companies.get(c.companyId);
+    if (co && calledDecider(live(c, s, "title"), null, co.name, live(co, s, "employees"))) hire.add(c.companyId);
+  }
+  for (const node of g.companies.values()) {
+    if (pause && (++n & 511) === 0) await pause();
+    if (live(node, s, "hq")) hq++;
+  }
+  return { companies: g.companies.size, hq, hire: hire.size };
+}
+/** The start of the server says how much of the list Merlin knows (RN_SITE_FACTS=1), once, a while after the first page is served. */
+let factsSaid = false;
+function sayFactsKnown(): void {
+  if (factsSaid || inWorker() || !siteFactsOn() || process.env.NEXT_PHASE === "phase-production-build") return;
+  factsSaid = true;
+  const say = async () => {
+    const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    console.log(factsKnownLine(await factsKnown(s, await viewGraphSliced(seed, s, breathe), breathe)));
+  };
+  (setTimeout(() => void say().catch(() => undefined), FACTS_SAID_AFTER_MS) as { unref?: () => void }).unref?.();
+}
+const FACTS_SAID_AFTER_MS = 60_000;
+
 /** Pilot metrics: the run under way (or the last one), and what is on file. */
 async function leadersStats(s: State, g: Graph, nowMs: number, pause: (() => Promise<void> | void) | null = null): Promise<NonNullable<AdminStats["leaders"]>> {
   // A count over every company: on a served state (it never changes in place) the thread is given back as it goes (pause).
@@ -19799,13 +19886,14 @@ async function leadersStats(s: State, g: Graph, nowMs: number, pause: (() => Pro
   }
   for (const [id, byFn] of Object.entries(s.leaderReports ?? {})) if (g.companies.has(id)) for (const list of Object.values(byFn)) coverage.reports += reportsOf(list).length;
   took("admin.leaders", stretch);
+  const facts = siteFactsOn() ? { facts: await factsKnown(s, g, pause) } : {};
   return {
     enabled: leadersEnabled(),
     running: leadersProgress.running,
     run: leadersProgress.run ?? s.leadersRun ?? null,
     onFile,
     due,
-    coverage: { ...coverage, dailyBatch: LEADERS_DAILY_BATCH, daysToCover: Math.ceil(due / LEADERS_DAILY_BATCH), lastDaily: s.leadersDaily?.day ?? null },
+    coverage: { ...coverage, dailyBatch: LEADERS_DAILY_BATCH, daysToCover: Math.ceil(due / LEADERS_DAILY_BATCH), lastDaily: s.leadersDaily?.day ?? null, ...facts },
     reasons: [...reasons].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([why, n]) => ({ why, n })),
   };
 }

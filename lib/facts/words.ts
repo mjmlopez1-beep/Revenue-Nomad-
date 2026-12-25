@@ -12,6 +12,17 @@ export function saidRaiseLine(r: RaiseFact): string {
 export const sameRaise = (r: Pick<RaiseFact, "amount" | "currency">, filed: readonly { sold: number | null }[]): boolean =>
   r.currency === "$" && filed.some((x) => !!x.sold && Math.abs(x.sold - r.amount) <= r.amount * 0.03);
 
+/** How much of the list Merlin knows, for the start of the server's log and the admin page: counts only. */
+export interface FactsKnown {
+  companies: number;
+  /** With a headquarters on file. */
+  hq: number;
+  /** With somebody named who can hire: the top of the company or the head of a function. */
+  hire: number;
+}
+const whole = (n: number) => n.toLocaleString("en-US");
+export const factsKnownLine = (k: FactsKnown): string => `Merlin knows the headquarters of ${whole(k.hq)} of ${whole(k.companies)} companies, someone who can hire at ${whole(k.hire)}.`;
+
 /** Hours a week as the record holds them: "15", or a range a posting gave ("10–20"). Low and high, or null. */
 export function hoursOf(v: unknown): { lo: number; hi: number } | null {
   const m = /^\s*(\d{1,2})(?:\s*[–-]\s*(\d{1,2}))?\s*$/.exec(String(v ?? ""));

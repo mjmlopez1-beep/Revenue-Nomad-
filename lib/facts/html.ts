@@ -186,7 +186,7 @@ export function readPage(html: string): ReadPage {
     if (!close) {
       if (stack.length >= DEPTH) over++;
       else {
-        const own = zone === "hidden" ? null : zoneOf(tag, attrs);
+        const own: Zone | null = zone === "hidden" ? null : zoneOf(tag, attrs);
         // A menu or a header inside the footer is still the footer; a hidden part stays hidden.
         const z: Zone = own === "hidden" ? "hidden" : zone === "footer" ? "footer" : own ?? zone;
         stack.push({ tag, zone: z });

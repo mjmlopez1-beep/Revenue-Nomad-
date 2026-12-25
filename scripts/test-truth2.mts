@@ -1,0 +1,295 @@
+/**
+ * What a company's own pages and its postings already say (RN_SITE_FACTS=1): where it is, how big, since when, what it
+ * raised, who leads there, and on a posting the pay, the hours and whom the role reports to. One block per rule, each with a
+ * look-alike beside it that must NOT be taken: wrong is worse than missing.
+ *
+ *   npx tsx scripts/test-truth2.mts      exits 1 on any failure
+ *
+ * In process, on made-up pages and a made-up world in a temporary folder. The only server is a small one on this machine
+ * that plays the companies' websites; nothing leaves the machine.
+ */
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const dir = mkdtempSync(path.join(tmpdir(), "rn-truth2-"));
+const DAY = 86_400_000;
+const t0 = Date.now();
+const iso = (days: number) => new Date(t0 - days * DAY).toISOString();
+const day = (days: number) => iso(days).slice(0, 10);
+const NOW = iso(0);
+
+let passed = 0;
+let failed = 0;
+function check(name: string, ok: boolean, detail?: unknown) {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `\n      got ${JSON.stringify(detail)?.slice(0, 900)}`}`);
+}
+const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.stringify(got ?? null) === JSON.stringify(want ?? null), got ?? null);
+
+/* ---------- the made-up world ---------- */
+
+const co = (id: string, name: string, extra = {}) => ({ id, fields: { name, website: `${id.slice(2)}.test`, ...extra } });
+const seed = {
+  builtAt: iso(200),
+  members: [
+    { id: "m1", name: "Vera Tran", email: "vera@example.com", title: "Fractional VP Sales", token: "tok-vera" },
+    { id: "m2", name: "Marcus Bell", email: "marcus@example.com", title: "Fractional CMO", token: "tok-marcus" },
+  ],
+  companies: [
+    co("c_none", "Alderbrook Labs"),
+    co("c_typed", "Birchwell Software"),
+    co("c_recs", "Coppervale Health", { hq: "Dallas, Texas", employees: "11–50" }),
+    co("c_state", "Dunmere Freight", { hq: "Texas" }),
+    co("c_abroad", "Harborline Data", { hq: "United States" }),
+    co("c_later", "Juniper Field"),
+    co("c_people", "Kestrel Bio", { hq: "Denver, Colorado" }),
+    co("c_post", "Larkfield Energy", { hq: "Austin, Texas" }),
+    co("c_bare", "Millbrook AI"),
+    co("c_client", "Norwood Dental", { hq: "Boston, Massachusetts" }),
+    co("c_events", "Pinecrest Labs", { hq: "Chicago, Illinois" }),
+    co("c_notice", "Larkmere", { industry: "SaaS", about: "This page has moved. Larkmere now answers its mail at a new address." }),
+    co("c_news", "Oldgate", { industry: "Nonprofit & Associations" }),
+    co("c_wool", "Tidewell", { industry: "IT Services", about: "Tidewell buys raw wool from forty hill farms and grades it by hand for carpet mills." }),
+    co("c_supplier", "Seatbridge", { industry: "Media & Content", hq: "Miami, Florida", about: "A bench of retired sales executives who sit with family businesses for two quarters." }),
+    co("c_unseen", "Evergate", { hq: "Seattle, Washington" }),
+    co("c_raised", "Stillgate", { hq: "Reno, Nevada" }),
+    co("c_list", "Pinewell", { hq: "Portland, Oregon" }),
+    co("c_quiet", "Ravenholt", { hq: "Omaha, Nebraska" }),
+  ],
+  engagements: [
+    { id: "e_sup1", companyId: "c_supplier", verified: false, fields: { source: "Seat scan", type: "Fractional", function: "Marketing", role: "Fractional CMO", start: "2025-01", status: "Active" } },
+    { id: "e_sup2", companyId: "c_supplier", verified: false, fields: { source: "Seat scan", type: "Fractional", function: "Sales", role: "Fractional VP Sales", start: "2025-02", status: "Active" } },
+    { id: "e_two1", companyId: "c_recs", verified: false, fields: { source: "Seat scan", type: "Fractional", function: "Marketing", role: "Fractional CMO", start: "2025-01", status: "Active" } },
+    { id: "e_two2", companyId: "c_recs", verified: false, fields: { source: "Seat scan", type: "Fractional", function: "Sales", role: "Fractional VP Sales", start: "2025-02", status: "Active" } },
+  ],
+  contacts: [],
+};
+Object.assign(process.env, {
+  RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_ID_SECRET: "truth2-test", RN_STARTER_CREDITS: "25", RN_LOGO_LOOKUP: "off", RN_LEADERS: "1", RN_ABOUT: "1", RN_FUNDING: "1",
+  RN_BILLING: "1", RN_SITE_FACTS: "1", RN_SCAN_TEST: "1",
+});
+for (const k of ["RN_REQUIRE_SEED", "RN_INTEL_SEED_KEY", "RN_SCAN", "RESEND_API_KEY", "RN_PAID_READER", "FIRECRAWL_API_KEY", "RN_TIERS", "DATABASE_URL"]) delete process.env[k];
+const realFetch = globalThis.fetch;
+/** Every request anything here makes goes to the made-up server or nowhere. */
+globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
+  const url = String(u instanceof Request ? u.url : u);
+  if (/^http:\/\/(?:127\.0\.0\.1|localhost)(?::|\/)/.test(url)) return realFetch(u, init);
+  return new Response("{}", { status: 404 });
+}) as typeof fetch;
+
+const pageOf = (id: string, p = "/team") => `https://${id.slice(2)}.test${p}`;
+const lead = (id: string, name: string, title: string, level: string, extra = {}) => ({ name, title, level, kind: "full-time", how: "team page", url: pageOf(id), page: pageOf(id), seenAt: iso(5), ...extra });
+const rec = (id: string, functions: object, extra = {}) => ({ status: Object.keys(functions).length ? "found" : "none", checkedAt: iso(5), readAt: iso(5), ok: true, v: 6, by: 6, team: true, teamAt: iso(5), teamUrl: pageOf(id), functions, ...extra });
+const live = (value: string, by = "m1", at = iso(1)) => ({ value, by, at, status: "live" });
+const trial = { trialStartedAt: iso(60), trialEndsAt: iso(39), proUntil: iso(-20), interval: "month", paidSince: iso(39), subscriptionId: "sub_m1", tier: "pro" };
+const state = {
+  ledger: [], unlocks: Object.fromEntries(seed.companies.map((c) => [`${c.id}.identity`, ["m1"]])), seen: { m1: iso(1) },
+  billing: { members: { m1: trial }, events: [], payments: [], ended: [] },
+  profiles: { m1: { function: "Sales", title: "Fractional VP Sales", onboarded: true } },
+  pipeline: { m1: { entries: [{ id: "d1", companyId: "c_list", stage: "Prospect", at: iso(3) }] } },
+  values: {
+    "c_typed.hq": live("Tulsa, Oklahoma"), "c_typed.employees": live("51–200"), "c_typed.about": live("Payroll for bakeries, said by a member."),
+    // What an earlier read of its website kept: the page's list of headlines.
+    "c_news.about": live("Latest news May 4, 2026 Oldgate opens a second boathouse May 2, 2026 Ten new rowers join April 28, 2026 The spring regatta in pictures", "website", iso(30)),
+  },
+  about: { companies: { c_news: { s: "filled", at: iso(30), hash: "x" }, c_notice: { s: "skipped", why: "about already on file", at: iso(5) } } },
+  leaders: {
+    // An earlier read took an advisory board and an event's speakers for the company's own people.
+    c_events: rec("c_events", { Marketing: lead("c_events", "Ines Marlow", "CMO", "C-level", { url: pageOf("c_events", "/leadership-summit"), page: pageOf("c_events", "/leadership-summit") }), Sales: lead("c_events", "Owen Pryce", "VP Sales", "VP") }),
+    c_people: rec("c_people", { Sales: lead("c_people", "Tess Arden", "Chief Revenue Officer", "C-level", { url: pageOf("c_people", "/advisory-board"), page: pageOf("c_people", "/advisory-board") }) }),
+  },
+};
+writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
+writeFileSync(path.join(dir, "intel.json"), JSON.stringify(state));
+
+/* ---------- pages ---------- */
+
+const page = (body: string, o: { title?: string; head?: string; footer?: string } = {}) =>
+  `<!doctype html><html><head><title>${o.title ?? "Alderbrook Labs"}</title>${o.head ?? ""}</head><body><nav><a href="/product">Product</a><a href="/about">About</a></nav><main>${body}</main><footer>${o.footer ?? "© Alderbrook Labs"}</footer></body></html>`;
+const ld = (x: object) => `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", ...x })}</script>`;
+
+const { readFacts, foldFacts, bandOf, oneRaise } = await import("../lib/facts/page");
+type Kind = "home" | "about" | "people" | "contact" | "other";
+const factsOf = (html: string, kind: Kind = "about", name = "Alderbrook Labs", site = "alderbrooklabs.test") => foldFacts([{ read: readFacts(html, { names: [name], site, kind, now: NOW }), url: `https://${site}/${kind}` }], NOW);
+const placeOf = (html: string, kind: Kind = "about") => factsOf(html, kind).place?.text ?? null;
+
+/* ---------- 1. headquarters ---------- */
+
+eq("headquarters: the page calls it that", placeOf(page("<h1>About us</h1><p>Alderbrook Labs is headquartered in Denver, Colorado, with a team across the country.</p>")), "Denver, Colorado");
+eq("headquarters: a customer's place is not the company's", placeOf(page("<h1>Our customers</h1><p>Birchwell Software, headquartered in Denver, Colorado, uses Alderbrook Labs every day.</p>")), null);
+eq("headquarters: the page's own data (Organization)", placeOf(page("<h1>Alderbrook Labs</h1>", { head: ld({ "@type": "Organization", name: "Alderbrook Labs", url: "https://alderbrooklabs.test", address: { "@type": "PostalAddress", addressLocality: "Austin", addressRegion: "TX", addressCountry: "US" } }) }), "home"), "Austin, Texas");
+eq("headquarters: data about somebody else is left alone", placeOf(page("<h1>Alderbrook Labs</h1>", { head: ld({ "@type": "Organization", name: "Birchwell Software", url: "https://birchwell.test", address: { "@type": "PostalAddress", addressLocality: "Austin", addressRegion: "TX", addressCountry: "US" } }) }), "home"), null);
+eq("headquarters: the one address in the footer", placeOf(page("<h1>Alderbrook Labs</h1>", { footer: "Alderbrook Labs · 120 Main Street, Suite 4, Boulder, CO 80302 · © 2026" }), "home"), "Boulder, Colorado");
+eq("headquarters: two addresses in the footer and none marked is none", placeOf(page("<h1>Alderbrook Labs</h1>", { footer: "<p>120 Main Street, Boulder, CO 80302</p><p>9 King Street, Miami, FL 33101</p>" }), "home"), null);
+eq("headquarters: two offices, one called headquarters: that one", placeOf(page("<h1>Contact</h1><h3>Headquarters</h3><p>120 Main Street, Boulder, CO 80302</p><h3>Sales office</h3><p>9 King Street, Miami, FL 33101</p>"), "contact"), "Boulder, Colorado");
+eq("headquarters: an office list with none marked main is none", placeOf(page("<h1>Our offices</h1><h3>Boulder</h3><p>120 Main Street, Boulder, CO 80302</p><h3>Miami</h3><p>9 King Street, Miami, FL 33101</p>"), "contact"), null);
+eq("headquarters: \"a Delaware corporation\" is never one", placeOf(page("<h1>Terms</h1><p>Alderbrook Labs, Inc. is a Delaware corporation. These terms are governed by the laws of the State of Delaware.</p>")), null);
+eq("headquarters: a job's city is not one", placeOf(page("<h1>Careers</h1><h3>Account Executive</h3><p>Location: Phoenix, Arizona</p><h3>Designer</h3><p>Based in Tampa, Florida</p>")), null);
+eq("headquarters: two pages that call two places so are none", foldFacts([page("<p>Alderbrook Labs is headquartered in Denver, Colorado.</p>"), page("<p>Alderbrook Labs is headquartered in Tampa, Florida.</p>")].map((h, i) => ({ read: readFacts(h, { names: ["Alderbrook Labs"], site: "alderbrooklabs.test", kind: "about", now: NOW }), url: `https://alderbrooklabs.test/${i}` })), NOW).place ?? null, null);
+{
+  const f = factsOf(page("<p>Alderbrook Labs is headquartered in Denver, Colorado.</p>"));
+  check("headquarters: kept with its page and its day", f.place?.page === "https://alderbrooklabs.test/about" && f.place.at === NOW && f.place.country === "United States", f.place);
+}
+
+/* ---------- 2. size, year, raise ---------- */
+
+const about = (s: string) => page(`<h1>About Alderbrook Labs</h1><p>${s}</p>`);
+eq("size: how many people work there", factsOf(about("We are a team of 140 people across four states.")).size?.n, 140);
+eq("size: the people it serves are not its people", factsOf(about("More than 140 people use Alderbrook Labs every day, and we trained 300 employees at our customers.")).size?.n, null);
+eq("size: a floor that may be two sizes gives none", bandOf({ n: 45, plus: true }), null);
+eq("size: a floor well inside one size gives it", bandOf({ n: 60, plus: true }), "51–200");
+eq("year: founded in 2014", factsOf(about("Alderbrook Labs was founded in 2014 by two engineers.")).founded?.year, 2014);
+eq("year: a customer's year is not the company's", factsOf(about("Our customer Birchwell Software was founded in 1998 and has used us since last spring.")).founded?.year, null);
+eq("raise: the round the page names", (({ amount, currency, round }) => ({ amount, currency, round }))(factsOf(about("Alderbrook Labs raised a $12M Series A led by a venture fund in November 2024.")).raise ?? ({} as { amount?: number; currency?: string; round?: string })), { amount: 12_000_000, currency: "$", round: "Series A" });
+eq("raise: what customers raised is not the company's", factsOf(about("Our customers have raised $400 million with Alderbrook Labs, and one closed a $12M Series A.")).raise, null);
+eq("raise: two rounds nobody can order are none", oneRaise([{ amount: 5_000_000, currency: "$" }, { amount: 9_000_000, currency: "$" }]), null);
+
+/* ---------- 3. who leads there ---------- */
+
+const { extractLeaders } = await import("../lib/leaders/extract");
+const { pickFunctions, pickMore, pickTop } = await import("../lib/leaders/pick");
+const wide = await import("../lib/leaders/wide");
+const real = await import("../lib/leaders/real");
+const card = (n: string, t: string) => `<div class="card"><h3>${n}</h3><p>${t}</p></div>`;
+const peopleOn = (html: string, url = "https://kestrelbio.test/team", company = "Kestrel Bio") => {
+  const c = extractLeaders(html, url, false, undefined, undefined, company, true);
+  const fns = pickFunctions(c, NOW);
+  const top = pickTop(c, NOW);
+  return { fns: Object.fromEntries(Object.entries(fns).map(([k, l]) => [k, l.name])), top: top?.name ?? null, more: pickMore(c, fns, top, NOW).map((x) => `${x.name}, ${x.title}`) };
+};
+{
+  const got = peopleOn(page(`<h1>Our team</h1>${card("Renee Oduya", "Co-Founder & CEO")}${card("Tomas Lindqvist", "Co-Founder & COO")}${card("Priya Nandakumar", "VP of Marketing")}${card("Jonah Whitlock", "Marketing Manager")}`));
+  check("people: the CEO and each function's leader", got.top === "Renee Oduya" && got.fns.Marketing === "Priya Nandakumar", got);
+  check("people: a co-founder stays, a manager is nobody's leader", JSON.stringify(got).includes("Tomas Lindqvist") && !JSON.stringify(got).includes("Jonah Whitlock"), got);
+}
+{
+  const got = peopleOn(page(`<h1>Our team</h1><h2>Leadership</h2>${card("Renee Oduya", "Chief Executive Officer")}<h2>Advisory board</h2>${card("Milo Farrow", "Chief Revenue Officer")}<h2>Investors</h2>${card("Greta Solberg", "Managing Partner")}<h2>What our customers say</h2>${card("Arlo Finch", "VP Sales")}`));
+  check("people: advisers, investors and customers are never staff", got.top === "Renee Oduya" && !got.fns.Sales && !/Milo|Greta|Arlo/.test(JSON.stringify(got)), got);
+}
+{
+  const got = peopleOn(page(`<h1>Our team</h1>${card("Renee Oduya", "CEO")}${card("Milo Farrow", "VP Sales at Birchwell Software")}`));
+  check("people: a job at another company is not here", got.top === "Renee Oduya" && !got.fns.Sales, got);
+}
+check("right page: an event's page is nobody's team", real.strangersPage("https://kestrelbio.test/leadership-summit") && real.strangersPage("https://kestrelbio.test/events/speakers") && real.strangersPage("https://kestrelbio.test/advisory-board"));
+check("right page: a team page is one", !["https://kestrelbio.test/team", "https://kestrelbio.test/about/leadership", "https://kestrelbio.test/our-people", "https://kestrelbio.test/company"].some((u) => real.strangersPage(u)));
+check("right page: an article is passed over", wide.articleLike("https://kestrelbio.test/2025/03/how-to-build-a-team", "How to build a team") && wide.articleLike("https://kestrelbio.test/leadership-summit", "Leadership Summit"));
+check("right page: the team page is not an article", !wide.articleLike("https://kestrelbio.test/team", "Team") && !wide.articleLike("https://kestrelbio.test/about", "About us"));
+check("right page: one person's page is told from the list", wide.onePersonsPage("https://kestrelbio.test/team/renee-oduya") && !wide.onePersonsPage("https://kestrelbio.test/team") && !wide.onePersonsPage("https://kestrelbio.test/team/sales-leadership"));
+
+/* ---------- 4. a posting ---------- */
+
+const { postingFacts, paysIn, payText } = await import("../lib/facts/posting");
+const post = (body: string, title = "Fractional VP Sales", company = "Larkfield Energy") => postingFacts(`<html><body><h1>${title}</h1>${body}</body></html>`, { company, title, url: "https://jobs.example.test/1", now: NOW });
+eq("posting: the pay as a range with its unit", post("<h3>Compensation</h3><p>$90 - $110 / hr</p>")?.rate, "$90–$110/hr");
+eq("posting: what clients pay is not the pay", post("<p>You will manage accounts that spend $5,000 per month and our clients pay $300 an hour.</p>")?.rate, null);
+eq("posting: the money and its unit read together", paysIn("The retainer is $2,000 to $4,000 per month.").map(payText), ["$2,000–$4,000/mo"]);
+eq("posting: hours a week", post("<h3>Hours</h3><p>10-20 hours per week</p>")?.hours, "10–20");
+check("posting: two different weeks give none", (() => { const f = post("<h3>Hours</h3><p>10 hours per week</p><p>We expect 30 hours a week from you.</p>"); return !!f && !f.hours && f.hoursOpen === true; })(), post("<h3>Hours</h3><p>10 hours per week</p><p>We expect 30 hours a week from you.</p>"));
+eq("posting: whom it reports to, a title and never a name", post("<p>You will report to our Co-Founder and CEO, Renee Oduya.</p>")?.reportsTo, "Co-Founder and CEO");
+eq("posting: who reports to the role is not it", post("<p>The sales manager and two account executives report to you.</p>")?.reportsTo, null);
+{
+  const f = post("<p>Larkfield Energy is a battery software company headquartered in Austin, Texas. We are a team of 140 people. In 2024 we raised a $12M Series A.</p><p>Location: Phoenix, Arizona</p>");
+  check("posting: the company's place, size and raise, in its own words", f?.place?.text === "Austin, Texas" && f.size?.n === 140 && f.raise?.amount === 12_000_000 && !!f.about?.startsWith("Larkfield Energy is a battery"), f);
+  eq("posting: the job's city is never the headquarters", post("<h3>Location</h3><p>Phoenix, Arizona</p>")?.place, null);
+}
+eq("posting: for a client of the one that lists it", post("<p>Our client is seeking a fractional sales leader. The company is headquartered in Reno, Nevada.</p>", "Fractional VP Sales", "Seatbridge")?.notTheirs, "client");
+eq("posting: that one says nothing of the company it is listed under", post("<p>Our client is seeking a fractional sales leader. The company is headquartered in Reno, Nevada.</p>", "Fractional VP Sales", "Seatbridge")?.place, null);
+eq("posting: work with clients is not work for one", post("<p>You will work with our clients to plan their sales.</p>")?.notTheirs, null);
+eq("posting: a page that is another job now gives nothing", postingFacts("<html><body><h1>Warehouse associate</h1><p>$20 / hr</p></body></html>", { company: "Larkfield Energy", title: "Fractional VP Sales", url: "https://jobs.example.test/1", now: NOW }), null);
+
+/* ---------- 5. pages built to hold the reader ---------- */
+
+const { heavyPage, botWall, emptyPage, ownPage } = await import("../lib/facts/guard");
+const { readPage } = await import("../lib/facts/html");
+const timed = (name: string, ms: number, f: () => unknown) => {
+  const a = performance.now();
+  f();
+  const took = performance.now() - a;
+  check(`${name}: read or passed over in under ${ms} ms`, took < ms, Math.round(took));
+};
+const deep = "<div>".repeat(200_000) + "Alderbrook Labs is headquartered in Denver, Colorado." + "</div>".repeat(200_000);
+const links = '<a href="/x">'.repeat(120_000);
+timed("hostile: 200,000 tags inside each other", 4_000, () => heavyPage(deep) || factsOf(deep));
+check("hostile: 120,000 links that never close are not read", heavyPage(`<html><body>${links}</body></html>`));
+check("hostile: an ordinary long page is read", !heavyPage(page("<p>Alderbrook Labs makes tools.</p>".repeat(20_000))));
+timed("hostile: 3 MB of one word", 4_000, () => factsOf(`<html><body>${"a".repeat(3_000_000)}</body></html>`));
+timed("hostile: numbers without an end", 4_000, () => post(`<p>${"$1,000 ".repeat(100_000)}</p>`));
+timed("hostile: a posting of open brackets", 4_000, () => post(`<p>${"(".repeat(200_000)}</p>`));
+check("bot check: a page that is only the check is one", botWall(readPage("<html><head><title>Just a moment...</title></head><body>Checking your browser</body></html>")));
+check("bot check: its script on an ordinary page is no wall", !botWall(readPage(page("<h1>Alderbrook Labs</h1>" + Array.from({ length: 30 }, (_, i) => `<p>We build a tool that helps team number ${i} plan the week and share it with everyone.</p>`).join("")))) && !/cdn-cgi/.test(ownPage(page(Array.from({ length: 30 }, (_, i) => `<p>We build a tool that helps team number ${i} plan the week and share it with everyone.</p>`).join("") + '<script src="/cdn-cgi/challenge-platform/x.js"></script>'))));
+check("empty: a page drawn by script is told", emptyPage(readPage('<html><body><div id="root"></div><script src="/app.js"></script></body></html>')) && !emptyPage(readPage(page("<p>" + "Alderbrook Labs makes tools for small teams. ".repeat(10) + "</p>"))));
+
+/* ---------- 6. texts and labels ---------- */
+
+const { noAbout } = await import("../lib/facts/noAbout");
+const { industryByWords, refineIndustry, sendsPeople } = await import("../lib/industryMap");
+check("no description: a notice about an old name, a list of headlines", noAbout(seed.companies.find((c) => c.id === "c_notice")!.fields.about as string) && noAbout("Latest news Oldgate opens a second boathouse May 2, 2026 Ten new rowers join"));
+check("no description: a real one that names its old name or a date stays", !noAbout("Birchwell Software, called Birch Labs until last year, makes payroll software for bakeries.") && !noAbout("Founded October 3, 2014, Birchwell Software makes payroll software.") && !noAbout("News for people who build: Larkfield Daily publishes stories about energy."));
+const label = (cur: string, name: string, words: string) => industryByWords(cur, name, words);
+const labels: [string, string, string, string, string | null, string, string | null][] = [
+  // what, label, name, the company's words -> label wanted; look-alike's words -> label wanted
+  ["a studio that builds websites", "SaaS", "Pinewell", "Pinewell designs handcrafted websites for wineries, museums and mountain hotels.", "Advertising & Media Agencies", "Pinewell crafts custom websites from ready templates, no code needed.", null],
+  ["who runs the funds", "IT Services", "Larkfield Energy", "We run three small funds for private equity in wind and tide power.", "Private Equity & Venture Capital", "One cloud platform where private equity firms see how each wind park does.", "SaaS"],
+  ["nothing about technology", "IT Services", "Tidewell", "Tidewell buys raw wool from forty hill farms and grades it by hand for carpet mills.", "", "Tidewell repairs the computers and phone lines of town halls and village schools.", null],
+  ["its own platform", "Professional Services", "Harborline Data", "Harborline Data's berth planning platform tells port crews which ship docks next.", "SaaS", "Harborline Data's planners choose a platform with every port and stay until the first ship docks.", null],
+  ["care for patients", "SaaS", "Norwood Dental", "Norwood offers patients gum treatments at a flat price.", "Health Care", "Norwood offers treatments and patients calendars for clinics in small towns.", null],
+  ["a product with intelligence in it", "IT Services", "Millbrook AI", "Millbrook's AI driven night watch listens for leaks in water mains.", "Deep Tech / AI", "Millbrook is a managed IT services provider that keeps the servers of three counties running.", null],
+  ["people sent into companies", "Media & Content", "Seatbridge", "A bench of retired sales executives who sit with family businesses for two quarters.", "Consulting & Advisory", "A bench of film specialists who sit with brands and shoot their stories.", null],
+];
+for (const [what, cur, name, words, want, other, stays] of labels) {
+  eq(`industry: ${what}`, label(cur, name, words), want);
+  eq(`industry: the look-alike of ${what}`, label(cur, name, other), stays);
+}
+check("industry: the older rule is untouched (switch off)", refineIndustry("IT Services", `Tidewell ${labels[2][3]}`) === null);
+check("supplier: people sent into companies, never a company that hires them", sendsPeople(labels[6][3]) && !sendsPeople("Seatbridge is looking for a team of specialists for its new mill."));
+
+/* ---------- 7. a job board several companies share ---------- */
+
+const { ownPostings } = await import("../lib/scan/sources/ats");
+const job = (title: string, description: string) => ({ title, url: "https://boards.greenhouse.io/harborline/jobs/1", description, company: "Harborline.ai", companyUrl: "https://harborline.ai", source: "careers:greenhouse", kind: "listing" as const });
+const ai = { name: "Harborline.ai", domain: "harborline.ai" };
+eq("job board: a brand's board, only the postings that name this company's site", ownPostings([job("Browser engineer", "Read www.harborline.org/mission or write to jobs@harborline.org"), job("Designer", "See harborline.org and harborline.ai"), job("Research lead", "You will work on harborline.ai")], ai).map((j) => j.title), ["Research lead"]);
+eq("job board: a board that names no other site comes back whole", ownPostings([job("Engineer", "Come work with us"), job("Designer", "harborline.ai is hiring")], ai).length, 2);
+
+/* ---------- 8. the money check of the paid reader ---------- */
+
+const { paidReader, blockedPage } = await import("../lib/facts/paid");
+const { siteFactsOn, paidReaderOn } = await import("../lib/facts/types");
+{
+  const asked: string[] = [];
+  const answer = (o: object, status = 200) => (async (_u: string, init?: RequestInit) => (asked.push(String(init?.body)), new Response(JSON.stringify(o), { status }))) as unknown as typeof fetch;
+  const good = { success: true, data: { rawHtml: "<html><body><h1>Team</h1></body></html>", metadata: { creditsUsed: 1, statusCode: 200, url: "https://kestrelbio.test/team" } } };
+  const p = paidReader({ apiKey: "k", allowed: async () => true, fetch: answer(good), most: 2 });
+  const one = await p.read("https://kestrelbio.test/team?ref=mail#x");
+  check("paid reader: one page, the address alone goes out", one?.html.includes("Team") === true && JSON.parse(asked[0]).url === "https://kestrelbio.test/team" && Object.keys(JSON.parse(asked[0])).join() === "url,formats", asked);
+  eq("paid reader: never the page of one person", [await p.read("https://kestrelbio.test/team/renee-oduya"), asked.length], [null, 1]);
+  await p.read("https://kestrelbio.test/about");
+  eq("paid reader: a night's number is the most", [await p.read("https://kestrelbio.test/contact"), asked.length, p.used.credits], [null, 2, 2]);
+  const broke = paidReader({ apiKey: "k", allowed: async () => false, fetch: answer(good) });
+  eq("paid reader: no page once the month's budget says no", [await broke.read("https://kestrelbio.test/team"), asked.length], [null, 2]);
+  const spent = paidReader({ apiKey: "k", allowed: async () => true, fetch: answer({}, 402) });
+  await spent.read("https://kestrelbio.test/team");
+  await spent.read("https://kestrelbio.test/about");
+  eq("paid reader: credits used up stop the run", asked.length, 3);
+  const gone = paidReader({ apiKey: "k", allowed: async () => true, fetch: answer({ data: { rawHtml: "<html>Not found</html>", metadata: { statusCode: 404 } } }) });
+  eq("paid reader: a page that is not there says nothing, and is counted", [await gone.read("https://kestrelbio.test/team"), gone.used.credits], [null, 1]);
+  check("paid reader: asked only for a page the site kept back, never for one robots.txt closes", blockedPage("bot challenge") && blockedPage("http 403") && !blockedPage("robots.txt disallows") && !blockedPage("not found") && !blockedPage("http 404"));
+  check("paid reader: off without its own switch, its key and the readers' switch", !paidReaderOn({ RN_SITE_FACTS: "1", FIRECRAWL_API_KEY: "k" }) && !paidReaderOn({ RN_SITE_FACTS: "1", RN_PAID_READER: "1" }) && !paidReaderOn({ RN_PAID_READER: "1", FIRECRAWL_API_KEY: "k" }) && paidReaderOn({ RN_SITE_FACTS: "1", RN_PAID_READER: "1", FIRECRAWL_API_KEY: "k" }));
+  check("the switch is off by default", !siteFactsOn({}) && !siteFactsOn({ RN_SITE_FACTS: "0" }) && siteFactsOn({ RN_SITE_FACTS: "1" }));
+}
+
+/* ---------- 9. how it reads on the record ---------- */
+
+const words = await import("../lib/facts/words");
+eq("raise line: the words of the filings' lines, with its own source", words.saidRaiseLine({ amount: 12_000_000, currency: "$", round: "Series A", on: "2024-11", page: "x", at: NOW }), "Raised $12M (Series A) · Nov 2024 · company website");
+eq("raise line: from a posting, everything raised so far", words.saidRaiseLine({ amount: 40_000_000, currency: "$", total: true, plus: true, page: "x", at: NOW, from: "posting" }), "Raised over $40M in all · job posting");
+eq("hours: one number, a range, and what is neither", [words.hoursOf("15"), words.hoursOf("10–20"), words.hoursOf("20–10"), words.hoursOf("90"), words.hoursOf("part time")], [{ lo: 15, hi: 15 }, { lo: 10, hi: 20 }, null, null, null]);
+eq("counts: the line on the admin page and at the start", words.factsKnownLine({ companies: 7480, hq: 5120, hire: 3010 }), "Merlin knows the headquarters of 5,120 of 7,480 companies, someone who can hire at 3,010.");
+
+export { check, eq, seed, state, iso, day, dir, DAY, NOW, page, ld, card, createServer };
+export type { IncomingMessage, ServerResponse };
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

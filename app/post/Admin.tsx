@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { AdminStats, View } from "@/lib/tableTypes";
 import { IconChevron, Num } from "../ui/shared";
 import { useUi } from "./ui";
+import { factsKnownLine } from "@/lib/facts/words";
 import { FUNDING_RULE_WORDS, FUNDING_SKIP_WORDS, type FundingRule, type FundingSkip } from "@/lib/funding/types";
 import "./pages.css";
 import "./verify.css";
@@ -411,6 +412,7 @@ function LeadersRead({ a, refresh }: { a: AdminStats; refresh: () => Promise<voi
       {x.coverage && (
         <>
           <h3 className="tp-pm-h3">Coverage</h3>
+          {x.coverage.facts && <p className="tp-small tp-pm-foot">{factsKnownLine(x.coverage.facts)}</p>}
           <Rows
             items={[
               ["Companies with a website to read", n0(x.coverage.sites)],

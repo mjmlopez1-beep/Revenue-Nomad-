@@ -96,16 +96,17 @@ export function pickMore(cands: Candidate[], functions: Record<string, LeaderFn>
   const seen: LeaderMore[] = [];
   const rank = new Map<LeaderMore, number>();
   for (const c of cands) {
-    if (c.how !== "team page" || c.loose || !c.name || !c.title) continue;
+    const name = c.name;
+    if (c.how !== "team page" || c.loose || !name || !c.title) continue;
     const isTop = c.fn === TOP_FN;
-    const is = seen.find((x) => sameName(x.name, c.name));
+    const is = seen.find((x) => sameName(x.name, name));
     if (is) {
       // Their title may lead a function and say founder too: the function stays with the line, the founder decides its place.
       if (isTop) rank.set(is, -1);
       else if (!is.fn && c.fn !== ALSO_FN) is.fn = c.fn;
       continue;
     }
-    if (have.some((n) => sameName(n, c.name))) continue;
+    if (have.some((n) => sameName(n, name))) continue;
     const l = { ...(out(c, seenAt) as LeaderMore), ...(isTop || c.fn === ALSO_FN ? {} : { fn: c.fn }) };
     seen.push(l);
     rank.set(l, isTop ? -1 : levelRank(c.level));

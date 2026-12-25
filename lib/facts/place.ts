@@ -616,7 +616,7 @@ export function placesOn(page: ReadPage, company: Names, site: string, kind: Fac
       const x = placeSaid(s, company, quoted);
       if (x) out.said.push(x);
     }
-    // "Offices in New York, London and Toronto": a list with none marked.
+    // "Offices in Denver, Leeds and Toronto": a list with none marked.
     if (/\boffices?\s+(?:in|across|located in)\b/i.test(t)) {
       const m = /\boffices?\s+(?:in|across|located in)\s+(.{4,160})/i.exec(t);
       const p = m ? placeAt(m[1]) : null;
