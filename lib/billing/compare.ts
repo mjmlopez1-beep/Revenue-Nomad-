@@ -323,6 +323,8 @@ export function planCards(show: PlanShow = planShow()): PlanCard[] {
 
 /** A cell in the feature table: included, not included, or a few words. */
 export type FeatureCell = boolean | string;
+const CONTACT_ROW = "Email and phone numbers";
+const CREDITS_ROW = "Credits each month";
 /** [label, Free, Pro, Ultra]: every feature, short labels, for "Compare every feature". */
 export function featureRows(show: PlanShow = planShow()): [string, FeatureCell, FeatureCell, FeatureCell][] {
   const proHas = show.closeHidden;
@@ -332,8 +334,8 @@ export function featureRows(show: PlanShow = planShow()): [string, FeatureCell, 
   return [
     ["Companies, seats, people", `First move each day, others ${COMPANY_PRICE} credits`, true, true],
     ["Seat and posted rates", false, true, true],
-    ["Email and phone numbers", `${CONTACT_SAY} each, where added`, `${CONTACT_SAY} each, where added`, `${CONTACT_SAY} each, where added`],
-    ["Credits each month", false, String(PRO_CREDITS), String(PRO_CREDITS)],
+    [CONTACT_ROW, `${CONTACT_SAY} each, where added`, `${CONTACT_SAY} each, where added`, `${CONTACT_SAY} each, where added`],
+    [CREDITS_ROW, false, String(PRO_CREDITS), String(PRO_CREDITS)],
     [EARN_ROW, true, true, true],
     ["Saved lists", String(FREE_SAVED_VIEWS), "Unlimited", "Unlimited"],
     ["Alerts as they happen", false, true, true],
@@ -348,4 +350,19 @@ export function featureRows(show: PlanShow = planShow()): [string, FeatureCell, 
     ["Proposals from your call", false, false, props],
     ["Messages and fellow fractionals", true, true, true],
   ];
+}
+
+/** A cell of the Free list: what Free has, or "lock" for what needs Pro. */
+export type FreeCell = FeatureCell | "lock";
+/**
+ * "What stays on Free", in the trial's last days (app/post/Billing.tsx FreeTable): the comparison's own rows as two short lists. The
+ * second starts with the main thing Pro gives, and a lock marks what goes; the credits keep their number.
+ */
+export function freeList(show: PlanShow = planShow()): { stays: [string, FreeCell][]; pro: [string, FreeCell][] } {
+  const rows = featureRows(show);
+  const short = (what: string, free: FeatureCell): [string, FreeCell] => (what === EARN_ROW ? ["Earn credits for facts you add", free] : what === CONTACT_ROW ? [what, `${CONTACT_SAY} each, on Pro too`] : [what, free]);
+  return {
+    stays: rows.flatMap(([what, free]) => (free ? [short(what, free)] : [])),
+    pro: [["All companies, seats and people", "lock"], ...rows.flatMap(([what, free, pro]): [string, FreeCell][] => (free || !pro || pro === SOON_TAG ? [] : [[what, what === CREDITS_ROW ? pro : "lock"]]))],
+  };
 }

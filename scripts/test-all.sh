@@ -273,6 +273,8 @@ run company-record npx tsx scripts/test-company-record.mts
 run home-loop env HOME_LOOP_PORT="$PORT" npx tsx scripts/test-home-loop.mts
 # Your first reply (scripts/test-first-reply.mts, owner 2026-12-24, the approved pictures): a pick needs a real signal and a real way in; follow up on the deal's own day, the one Pipeline and the morning email say; Merlin sees the reply or asks; every answer with its Undo; the last days; three emails free, once each, only the plan's own, only in the trial, safe against two taps; three hundred made-up trials of two weeks; RN_FIRST_REPLY off leaves Home as it was. In process.
 run first-reply npx tsx scripts/test-first-reply.mts
+# Who a reply is put down to (scripts/test-who-replied.mts, Dec 25, 2026): someone else at the company answers, and the bell, the morning email, the Pipeline card, the company page and Home name nobody
+run who-replied npx tsx scripts/test-who-replied.mts
 # Its page (scripts/test-first-reply-page.mts): every state on a phone and a computer, one lime button, nothing cut or said twice, the note first on its sheet, a free email at a company that was locked, and every answer with its Undo. Chromium at 390 and 1280 on a server of its own, a made-up world (scripts/firstReplyWorld.mts).
 run first-reply-page env FIRST_REPLY_PORT="$PORT" npx tsx scripts/test-first-reply-page.mts
 # The parts of the app whose code is fetched when they open (scripts/test-on-demand.mts, app/post/onDemand.tsx): offline, slow, or from before a release, the page stays and the sheet or the page says it didn't go through, with Try again; back online it opens with its own look, and the button has focus again once it is closed. The source's rules, then Chromium at 390 and 1280 on a server of its own, a made-up world (scripts/homeLoopWorld.mts).
@@ -888,6 +890,11 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_ULTRA=off
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
   STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
   serve short-cards npx tsx scripts/test-short-cards.mts
+# The same screens with the first reply plan on Home (RN_FIRST_REPLY): its cards keep the same rules.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_ULTRA=off RN_PROPOSALS=off RN_CLOSE_HIDDEN=1 RN_SOON=proposals,evidence RN_WORKFLOWS=1 RN_PROPOSALS2=1 RN_CONTRACTS2=1 RN_SCHEDULER=0 RN_FIRST_REPLY=1 \
+  RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
+  STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
+  serve short-cards-plan npx tsx scripts/test-short-cards.mts
 # How you get in (scripts/test-wayin.mts; owner, Dec 16, 2026, "UI issue"): one seat title everywhere ("Chief Marketing Officer -
 # Fractional" is "Fractional CMO", 27 variants), "Joshua is their Fractional CMO" with "Since May 2026" under it, a cold note never
 # counted as a way in and said by name ("Write to Alharith directly"), a named fractional who worked there leading a cold note on the

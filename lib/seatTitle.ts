@@ -90,6 +90,8 @@ function tidyCase(s: string): string {
 
 /** The role alone in its short form ("CMO", "VP of Sales"), for a sentence that says "fractional" itself. Empty with none. */
 export const shortSeatRole = (raw: string | null | undefined): string => tidyCase(shorten(bareSeatRole(raw)));
+/** "Chief Revenue Officer" reads "CRO", as it does everywhere a card is small. Any other title stays as it is on file. */
+export const shortTitle = (t: string | null | undefined): string | null => (t && /^(chief|vice president)\b/i.test(t) ? shortSeatRole(t) || t : (t ?? null));
 
 /**
  * The seat's title: "Fractional" once, then the role in its short form. `fn` (the seat's function) is the fallback when

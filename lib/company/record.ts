@@ -24,7 +24,7 @@ import { STAGE_WORDS, isOpen, shortDay, type IntroRec, type PipelineRec, type St
 import { dealNext, factsOf, type NextFacts } from "../dealNext";
 import { sigAgeDays, sigRuleAge, type RadarRow, type RadarSigView } from "../radar/types";
 import { gapWords, leaderOfRec } from "../read/leaderStatus";
-import { shortSeatRole } from "../seatTitle";
+import { shortTitle } from "../seatTitle";
 import { isLate, nextOf } from "../../app/post/pipeline/model";
 import type { DayWay } from "../dayTypes";
 
@@ -158,8 +158,6 @@ export function signalWords(row: Pick<RadarRow, "sigs" | "kinds">, open: Move["o
 
 /** "CRO · decides" reads "CRO"; "Decides" says nothing the node's place doesn't. */
 const subOf = (n: RouteNode): string | null => (n.seat ? (n.at === "held" ? n.seat.replace(/^Fractional\b/, "Past") : n.seat) : null) ?? shortTitle(n.sub?.replace(/\s*·\s*decides\b.*$/i, "").replace(/^(decides|whoever decides)\b.*$/i, "").trim() || null);
-/** "Chief Revenue Officer" reads "CRO", as it does everywhere a card is small (lib/seatTitle.ts). */
-const shortTitle = (t: string | null): string | null => (t && /^(chief|vice president)\b/i.test(t) ? shortSeatRole(t) || t : t);
 const isNamed = (n: RouteNode | undefined): boolean => !!n && !n.locked && !n.company;
 const lc = (v: string) => (/^(Their|The|A|An|Whoever)\b/.test(v) ? v.charAt(0).toLowerCase() + v.slice(1) : v);
 
@@ -272,6 +270,13 @@ export function wayInTo(x: RecordInput): DayWay {
   }
   return r;
 }
+/**
+ * The way to the client itself: the same rule without the fractionals in a seat there now. Home's plan asks a client for a reply,
+ * so at a company where the way in is a hello to a fellow fractional, its note goes to whoever decides, or can bring them in.
+ */
+export function clientWay(x: RecordInput): DayWay {
+  return wayInTo(x.ways ? { ...x, ways: { ...x.ways, routes: x.ways.routes.filter((r) => !catchUpRoute(r)) } } : x);
+}
 
 /* ---------- the next step ---------- */
 
@@ -313,6 +318,8 @@ export interface CompanyRecord {
   status: CompanyStatus;
   reason: { line: string; signal: string } | null;
   wayIn: DayWay;
+  /** Where `wayIn` is a fractional in their seat there: the way to the client itself. Only for Home's plan, which asks for it. */
+  client?: DayWay;
   nextStep: NextStep;
 }
 /** Why now, in one sentence, with its signal's age. Null with no signal and no open role on file. */

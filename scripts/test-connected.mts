@@ -198,7 +198,7 @@ async function inProcess() {
   await T.tableInternals.mutate((s) => {
     const now = Date.now();
     const n = ((s.network ??= {})[ID.LONG] = { google: { email: "x@example.com", status: "ok", at: new Date(now).toISOString() }, gmail: { token: "x", scopes: [], email: "x@example.com", status: "ok", connectedAt: new Date(now).toISOString() } } as never) as Record<string, unknown>;
-    n.gm = { at: new Date(now).toISOString(), companies: { [nd[0]]: { domain: "porthaven.example", people: [{ key: "k", name: "Zed Googlemade", sent: 1, src: ["gmail"] }], outAt: new Date(now - 9 * 86_400_000).toISOString(), outFirstAt: new Date(now - 9 * 86_400_000).toISOString(), inAt: new Date(now - 60_000).toISOString() } } };
+    n.gm = { at: new Date(now).toISOString(), companies: { [nd[0]]: { domain: "porthaven.example", people: [{ key: "k", name: "Zed Googlemade", sent: 1, received: 1, src: ["gmail"] }], outAt: new Date(now - 9 * 86_400_000).toISOString(), outFirstAt: new Date(now - 9 * 86_400_000).toISOString(), inAt: new Date(now - 60_000).toISOString() } } };
     n.cal = { at: new Date(now).toISOString(), companies: { [nd[1]]: { domain: "quarry.example", people: [], meetings: 1, last: new Date(now - 3 * 3_600_000).toISOString().slice(0, 10), months: [] } } };
     for (const e of s.pipeline![ID.LONG].entries) if (e.companyId === nd[0]) e.to = { name: "Zed Googlemade", role: "CEO", google: true };
     for (const e of s.pipeline![ID.LONG].entries) if (e.companyId === nd[1]) e.dates.sent = new Date(now - 9 * 86_400_000).toISOString();

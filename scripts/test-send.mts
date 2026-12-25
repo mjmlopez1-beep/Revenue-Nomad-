@@ -334,6 +334,23 @@ async function main() {
   const again = await S.approve(JORDAN, dd);
   check("tapping the sent note again sends nothing", again.again && again.item.status === "sent" && (await S.sendDue(Date.now() + 31_000, "mem_jordan")) === 0);
 
+  // Approved twice within its 30 seconds, with other words: the new words take the first one's place, and one email goes.
+  {
+    const n = sentMail.length;
+    const one = await S.approve(JORDAN, draft({ key: "twice:1", body: "The first words. Jordan" }));
+    const two = await S.approve(JORDAN, draft({ key: "twice:2", body: "The better words. Jordan" }));
+    const retry = await S.approve(JORDAN, draft({ key: "twice:1", body: "The first words. Jordan" }));
+    check("the first tap asked again is that same note, with the new words", retry.again && retry.item.id === two.item.id && box()!.items.find((x) => x.id === two.item.id)!.body === "The better words. Jordan", retry.item);
+    const other = await S.approve(JORDAN, draft({ key: "twice:3", to: "pat@friendly.example", toName: "Pat Friendly", body: "To someone else. Jordan" }));
+    check("a second approval to the same person at the same company replaces the one still waiting", two.item.id === one.item.id && two.item.status === "queued" && other.item.id !== one.item.id && box()!.items.filter((x) => x.key.startsWith("twice:")).length === 2, [one.item, two.item, other.item]);
+    await S.sendDue(Date.now() + 31_000, "mem_jordan");
+    const went = JSON.stringify(sentMail.slice(n)), said = (w: string) => went.includes(w) || went.includes(Buffer.from(w).toString("base64").slice(0, 16));
+    check("one email goes to them, with the new words", sentMail.length === n + 2 && box()!.items.find((x) => x.key === "twice:2")!.status === "sent" && !said("The first words"), [sentMail.length - n, went.slice(0, 600)]);
+    const three = await S.approve(JORDAN, draft({ key: "twice:4", body: "Later on. Jordan" }));
+    check("one that went already is never replaced: the next is a note of its own", three.item.id !== two.item.id);
+    await S.cancel(JORDAN, three.item.id);
+  }
+
   /* ---------- 5. who it may go to ---------- */
   console.log("\nWho a note may go to");
   const why = async (to: string) => (await problem(S.approve(JORDAN, draft({ to }))))?.message ?? null;
@@ -359,7 +376,7 @@ async function main() {
   });
   const last = await S.approve(JORDAN, draft({ key: "cap:50" }));
   check("the 50th in 24 hours is taken", last.item.status === "queued");
-  check("the 51st is refused in words (the 50th waiting counts)", (await problem(S.approve(JORDAN, draft({ key: "cap:51" }))))?.message === types.WORDS.cap);
+  check("the 51st is refused in words (the 50th waiting counts)", (await problem(S.approve(JORDAN, draft({ key: "cap:51", to: "pat@friendly.example", toName: "Pat Friendly" }))))?.message === types.WORDS.cap);
   await S.sendDue(Date.now() + 31_000, "mem_jordan");
   check("at 50 a note already queued is held, never sent", (await (async () => {
     await T.mutate((d) => {
@@ -430,7 +447,7 @@ async function main() {
   console.log("\nRecords and privacy");
   const rows = H.sendRows(await t.loadState(), Date.now());
   const rowsJ = JSON.stringify(rows);
-  check("Health: counts only (sent, members, undone, replied)", rows.find((r) => /sent from members' Gmail, 30 days/.test(r.label))?.n === 4 && rows.find((r) => /gave Merlin permission/.test(r.label))?.n === 1 && rows.find((r) => /held back on a reply/.test(r.label))?.n === 1 && !/dana|cedar|jordan|@/i.test(rowsJ), rows);
+  check("Health: counts only (sent, members, undone, replied)", rows.find((r) => /sent from members' Gmail, 30 days/.test(r.label))?.n === 6 && rows.find((r) => /gave Merlin permission/.test(r.label))?.n === 1 && rows.find((r) => /held back on a reply/.test(r.label))?.n === 1 && !/dana|cedar|jordan|@/i.test(rowsJ), rows);
   const ex = JSON.stringify(await t.exportState());
   check("the export never carries an outbox", !ex.includes("outbox") && !ex.includes("dana@cedarpine.example"));
   check("no token, code or note text in any log line", !logged.some((l) => /REFRESH-|ACCESS-|code-send|Would 20 minutes|one more nudge/.test(l)), logged.filter((l) => /REFRESH-|ACCESS-|code-send|Would 20 minutes|one more nudge/.test(l)));

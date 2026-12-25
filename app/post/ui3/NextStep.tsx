@@ -16,3 +16,5 @@ export function useNextStep(ids: readonly string[]) {
   const sheet: ReactNode = open ? <NextStepSheet key={open} id={open} rec={records.get(open) ?? null} onClose={() => setOpen(null)} /> : null;
   return { records, go: (id: string) => setOpen(id), sheet };
 }
+/** Its code and every note's, before anyone taps (Home's plan). In the browser alone: a sheet's code stays out of the server's files. */
+export const stepAhead = (): Promise<unknown> => (typeof window !== "undefined" ? import("./NextStepSheet").then((m) => m.notesAhead()) : Promise.resolve());

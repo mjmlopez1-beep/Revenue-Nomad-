@@ -59,10 +59,10 @@ export async function gmailMessageId(access: string, id: string): Promise<string
 const addressIn = (v: string) => (/<([^<>\s]+@[^<>\s]+)>/.exec(v)?.[1] ?? v).trim().toLowerCase();
 
 /**
- * Whether anyone other than the member wrote in the thread after `afterMs`: the From header and the
- * time of each message, nothing else.
+ * Who other than the member wrote in the thread after `afterMs`: the From header and the
+ * time of each message, nothing else. Null when nobody did.
  */
-export async function gmailReplied(access: string, threadId: string, afterMs: number, mine: Set<string>): Promise<boolean> {
+export async function gmailReplied(access: string, threadId: string, afterMs: number, mine: Set<string>): Promise<string | null> {
   const j = (await call(`${bases().gmail}/gmail/v1/users/me/threads/${encodeURIComponent(threadId)}?format=metadata&metadataHeaders=From&fields=messages(internalDate,labelIds,payload/headers)`, access)) as {
     messages?: { internalDate?: string; labelIds?: string[]; payload?: { headers?: { name?: string; value?: string }[] } }[];
   };
@@ -71,7 +71,7 @@ export async function gmailReplied(access: string, threadId: string, afterMs: nu
     if ((m.labelIds ?? []).includes("DRAFT")) continue;
     const from = (m.payload?.headers ?? []).find((h) => String(h.name ?? "").toLowerCase() === "from");
     const who = addressIn(String(from?.value ?? ""));
-    if (who && !mine.has(who)) return true;
+    if (who && !mine.has(who)) return who;
   }
-  return false;
+  return null;
 }

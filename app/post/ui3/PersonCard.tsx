@@ -70,6 +70,8 @@ import { NextStepSheet } from "./NextStep";
 import { isOpen } from "@/lib/pipeline";
 
 const NoteSheet = onDemand((loading) => dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false, loading }));
+/** Its code, before anyone taps. Asked for from this file: the build cuts the files by who asks. */
+export const noteAhead = (): Promise<unknown> => (typeof window !== "undefined" ? import("../MoveNote") : Promise.resolve());
 
 /** Who a card is about: whatever the list has, resolved against the record and the member's own contacts. */
 export interface PersonRef {
@@ -667,12 +669,13 @@ export function DraftBtn({ r, className = "", children, open: shown, onClose }: 
  * The drafted note to a person a page names (Warm Paths' "Discuss opportunity" to someone the member knows who decides):
  * the same note as their card's Draft a note. `onNone`: nobody to write to was found by that name.
  */
-export function PersonDraftSheet({ r, onClose, onNone, onMaybe }: { r: PersonRef; onClose: () => void; onNone: () => void; onMaybe?: (act: SentAct) => void }) {
+export function PersonDraftSheet({ r, by, onClose, onNone, onMaybe }: { r: PersonRef; /** Who introduced the member to them: the note opens with it. */ by?: string | null; onClose: () => void; onNone: () => void; onMaybe?: (act: SentAct) => void }) {
   const c = useApp();
   const { i, p, k } = useResolved(r);
   const card = useMemo(() => cardOf({ me: c.me, co: i ? cardCo(i) : null, p, known: k, label: r.label, named: r.named, sub: r.sub }), [c.me, i, p, k, r.label, r.named, r.sub]);
   const own = useRecipientEmail({ companyId: i?.c.id ?? null, name: card.named ? card.label : null, personId: p?.id ?? null });
   const n = noteOf(c.me, card, i, p, k, own?.email ?? null);
+  if (n && by) n.m.noteBy = by;
   const none = !n;
   useEffect(() => {
     if (none) onNone();

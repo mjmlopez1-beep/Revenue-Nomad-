@@ -1236,7 +1236,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   };
   /** The unlock opens a company: at the trial's daily cap the server refuses it, so nothing is asked or quoted (price.ts). */
   const opensCompany = (t: FactRef) => t.field === "identity" || buysCompany(ownerOf.get(t.id), t);
-  const unlock = useStable(async (t: FactRef, opts?: { onWall?: () => void; from?: "crystal"; asked?: boolean; quiet?: boolean }): Promise<boolean> => {
+  const unlock = useStable(async (t: FactRef, opts?: { onWall?: () => void; from?: "crystal"; asked?: boolean; quiet?: boolean; plan?: true }): Promise<boolean> => {
     const k = cellKey(t.id, t.field);
     if (opensCompany(t) && !companyOpensNow(me)) return (await tellCapped(), false);
     // Your first reply's free email: nothing is asked, and the server refuses it rather than charge if it is not free after all.
@@ -1247,6 +1247,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     const r = await holdSpend(act({ type: "unlock", contactPrice: CONTACT_PRICE, entity: t.entity, id: t.id, field: t.field, ...(opts?.from ? { from: opts.from } : {}), ...(free ? { free: true as const } : {}) }, { quiet: true, silentError: true }));
     flagOff("busy", [k]);
     if (free) void loadDay();
+    if (!r.ok && opts?.plan && /^Nothing here is locked/.test(r.message)) return window.dispatchEvent(new Event("merlin:paths-changed")), true;
     if (!r.ok) {
       // Out of credits on the server (the balance here was behind another tab): the zero-credits popover says what to add, not a red toast.
       if (opts?.onWall && /^You're out of credits/.test(r.message)) opts.onWall();

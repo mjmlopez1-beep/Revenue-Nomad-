@@ -41,7 +41,8 @@ import { useLayer, useUi } from "../ui";
 import { PLAN_WAYS, PlanNoteSkip, PlanNoteTop, usePlanNote } from "./planNote";
 import { OtherWays } from "../send/Send";
 import { asksFirst } from "@/lib/paths/ties";
-import { askByName, meetWords } from "@/lib/firstReplyWords";
+import { askByName, meetWords, noteTitle, titleOf } from "@/lib/firstReplyWords";
+import { shortTitle } from "@/lib/seatTitle";
 import { asAsk } from "../pipelineStore";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { freeCompanyNow, planStateWords } from "../display";
@@ -679,6 +680,8 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
   const routeNote = step?.note ? (plan && route.between > 0 ? { ...step.note, body: askByName(step.note.body, meetWords(route.nodes, company), company) } : step.note) : null;
   // Their address: the route's own, else the member's own for them from any source (app/post/recipient.ts).
   const noteName = routeNote && !/^(their|whoever)\b/i.test(routeNote.to) ? routeNote.to : null;
+  // From Home's plan a note straight to them has the title every such note has (MoveNote.tsx); an ask keeps its own.
+  const planTitle = plan && noteName && route.between === 0 ? noteTitle(noteName.split(" ")[0], shortTitle(titleOf(route.nodes[route.nodes.length - 1]))) : null;
   // Enrich with Clay for them where there is no address: their record, or the member's own contact (app/post/recipient.ts).
   const clayAt = useClayTarget({ companyId, name: noteName });
   const own = useRecipientEmail({ given: routeNote?.email, companyId, name: noteName, clayAt });
@@ -741,7 +744,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
   ) : null;
   const ownNote = ownWords && note ? (
     <p className="m-small" data-note-kept style={{ marginTop: 8 }}>
-      Your version of this note is kept. It opens the same way wherever you write to {note.to.split(" ")[0]}.{" "}
+      Your version of this note is kept.{plan ? "" : ` It opens the same way wherever you write to ${note.to.split(" ")[0]}.`}{" "}
       <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => change(note.subject, note.body)}>
         Use Merlin&apos;s draft again
       </button>
@@ -764,7 +767,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
         {plan ? (
           <div className="rp-ask-top">
             <h2 className="m-h2" id="wp-ask-h" tabIndex={-1}>
-              {step?.title ?? `A note about ${company}`}
+              {planTitle ?? step?.title ?? `A note about ${company}`}
             </h2>
             <button type="button" className="m-iconbtn sm plain" aria-label="Close" onClick={onClose}>
               <Ic n="x" />
@@ -799,7 +802,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
                   Mark as sent
                 </button>
                 <PlanNoteSkip />
-                <p className="m-small">Merlin drafts, you send. Nothing goes out until you press Send in your own mail.</p>
+                <p className="m-small">Nothing goes out until you press Send in your own mail.</p>
               </OtherWays>
             </div>
           </>

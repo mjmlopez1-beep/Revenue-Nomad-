@@ -159,9 +159,10 @@ type TapDone = { at: string; ids: string[] };
 /** What Merlin says when the connection is gone (app/ui/shared.tsx post): the tap can be tried again as it was. */
 const OFFLINE = /^Merlin (?:couldn't be reached|is taking too long)/;
 const undoOf = (toast: Toast, tap: TapDone | undefined, undone?: () => void) => (tap?.ids.length ? { action: { label: "Undo", onClick: () => undoTap(toast, tap, undone) } } : {});
+const takeBack = (tap: TapDone): Action => ({ type: "pipeline.unsent", id: tap.ids[0], ids: tap.ids, at: tap.at }) as never;
 /** Take back one tap on the deals it changed. With no connection the button stays: that change can still be taken back. */
 const undoTap = (toast: Toast, tap: TapDone, undone?: () => void) =>
-  void pipelineAct({ type: "pipeline.unsent", id: tap.ids[0], ids: tap.ids, at: tap.at } as never).then((u) => {
+  void pipelineAct(takeBack(tap)).then((u) => {
     if (u.ok) undone?.();
     toast(u.message || (u.ok ? "Undone." : "That didn't go through. Try again."), !u.ok, u.ok || !OFFLINE.test(u.message) ? undefined : { ms: UNDO_MS, ...undoOf(toast, tap, undone) });
   });
@@ -207,13 +208,13 @@ export function askSent(toast: Toast, yes: () => unknown, before = ""): void {
   toast(before ? `${before} ${ASK_SENT}` : ASK_SENT, false, { ms: ASK_SENT_MS, behind: true, action: { label: ASK_SENT_YES, onClick: () => void yes() } });
 }
 
-type Toast = (text: string, err?: boolean, opts?: { action?: { label: string; onClick: () => void }; ms?: number; behind?: boolean }) => void;
+type Toast = (text: string, err?: boolean, opts?: { action?: { label: string; onClick: () => void }; ms?: number; behind?: boolean; keep?: { do: Action; way?: string } }) => void;
 /**
  * A drafted note's "Mark as sent": the deal moves to Sent (made at Sent when there is none) and the touch is
  * logged (pipeline.sent with `mark`), then "Moved to Sent." with Undo (pipeline.unsent puts it back as it was).
  */
-export async function markAsSent(toast: Toast, a: Extract<Action, { type: "pipeline.sent" }>, undone?: () => void): Promise<boolean> {
-  return withUndo(toast, { ...a, mark: true }, undone);
+export async function markAsSent(toast: Toast, a: Extract<Action, { type: "pipeline.sent" }>, undone?: () => void, way?: string): Promise<boolean> {
+  return withUndo(toast, { ...a, mark: true }, undone, undefined, way);
 }
 /** A follow-up or a nudge the member says went out (pipeline.followed), with the same Undo. `seen`: the deal as Home's plan had it (lib/pipeline.ts noteSeen). */
 export const markFollowed = (toast: Toast, id: string, undone?: () => void, seen?: string): Promise<boolean> => withUndo(toast, { type: "pipeline.followed", id, ...(seen ? { seen } : {}) }, undone);
@@ -221,15 +222,18 @@ export const markFollowed = (toast: Toast, id: string, undone?: () => void, seen
  * An answer on Home's "Your first reply" (lib/pipeline.ts planTap), about the deal as its card had it, with the same Undo. When the
  * deal has moved on since, the server says where it is, nothing changes, and it is read again.
  */
-export async function planTap(toast: Toast, a: Omit<Extract<PipelineDealAction, { type: "pipeline.plan" }>, "type">, say: string, undone: () => void): Promise<boolean> {
+export async function planTap(toast: Toast, a: Omit<Extract<PipelineDealAction, { type: "pipeline.plan" }>, "type">, say: string | ((due: string | null) => string), undone: () => void): Promise<boolean> {
   const ok = await withUndo(toast, { ...a, type: "pipeline.plan" } as never, undone, say);
   if (!ok) await loadPipeline(true);
   return ok;
 }
-async function withUndo(toast: Toast, action: Action, undone?: () => void, say?: string): Promise<boolean> {
+async function withUndo(toast: Toast, action: Action, undone?: () => void, say?: string | ((due: string | null) => string), way?: string): Promise<boolean> {
   const r = await post<{ message?: string; pipeline?: PipelineView; tap?: TapDone }>({ action });
   if (r.error) return toast(r.error, true), false;
   setPipeline(r.pipeline);
-  toast(say ?? (r.message || "Moved to Sent."), false, { ms: UNDO_MS, ...undoOf(toast, r.tap, undone) });
+  // Undo only for what this tap did: the same note said twice changed nothing. An answer given twice has the first one's.
+  const plan = (action.type as string) === "pipeline.plan" ? r.pipeline?.entries.find((x) => x.id === (action as unknown as { id: string }).id) : undefined;
+  const tap = r.tap?.ids.length ? r.tap : plan?.undoAt ? { at: plan.undoAt, ids: [plan.id] } : undefined;
+  toast(typeof say === "function" ? say(plan?.due ?? null) : say ?? (r.message || "Moved to Sent."), false, { ms: UNDO_MS, ...(tap ? { keep: { do: takeBack(tap), ...(way ? { way } : {}) } } : {}), ...undoOf(toast, tap, undone) });
   return true;
 }

@@ -106,7 +106,8 @@ export function topOf(x: { name: string | null; locked: boolean; record: Pick<Co
   const facts = deal && x.today && isOpen(deal.stage) ? factsOf(deal, { today: x.today }) : null;
   const step = facts ? dealNext(facts).key : null;
   if (facts && step && OWN_STEPS.has(step)) return { tab: "Next step", head: stepCard(facts, x.name).title, act: step === "again" ? "follow" : "deal", button: step === "again" ? button : step === "log" ? "Log the call" : "Open the deal", notNow: step === "call" ? null : "later" };
-  const to = deal?.to.name ? firstName(deal.to.name) : null;
+  // Someone else there answered: the meeting and the proposal are with the company, not with the one first written to.
+  const to = deal?.to.name && !deal.other ? firstName(deal.to.name) : null;
   const at = status.at ? agoWords(x.daysSince(status.at)) : null;
   const when = at ? ` ${at}` : "";
   const head =
