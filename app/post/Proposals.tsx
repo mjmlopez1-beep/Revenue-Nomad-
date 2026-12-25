@@ -40,7 +40,7 @@ import { useMedia } from "./hooks";
 import { openPlans } from "./Billing";
 import { DocText, dayOf } from "../sign/doc";
 import type { CoInfo } from "./model";
-import { dropWantCases, peekWantCases, startDone, startProposal, takeWantCompany } from "./WriteProposal";
+import { dropWantCases, peekWantCases, startDone, startProposal, peekWantCompany } from "./WriteProposal";
 import { StartSheet, TEMPLATE_ACCEPT, uploadTemplate } from "./ProposalStart";
 import { AddBlock, AlertGrid, AutoText, CallPanel, ProposalStatus, RatePanel, SendPanel, SendSheet, SendStatus, SignerCard, api } from "./ProposalParts";
 import { DocBuilder } from "./DocBuilder";
@@ -48,7 +48,7 @@ import { ContractsHome } from "./contracts/ContractsHome";
 import { ChangeItPanel, VersionsList, VersionsSheet } from "./ChangeIt";
 import { withChange, type ChangeProposal } from "@/lib/proposals/changeShape";
 import { LinkCompany } from "./ProposalLink";
-import { ActivityPanel, takeItem, useOpenItem } from "./Activity";
+import { ActivityPanel, itemDone, peekItem, useOpenItem } from "./Activity";
 import { fixesFor } from "./proposalFixes";
 import { okToLeave as leaveOk, useLeaveGuard } from "./leaveGuard";
 import { PricingEditor } from "./PricingEditor";
@@ -146,12 +146,12 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
   const [data, setData] = useState<ProposalsView | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A proposal the address named (the connector's edit link), or the company "Write a proposal" was pressed on.
-  const [openId, setOpenId] = useState<string | null>(() => takeItem("pr") ?? startProposal());
-  const [openDoc, setOpenDoc] = useState<string | null>(() => takeItem("dc"));
+  const [openId, setOpenId] = useState<string | null>(() => peekItem("pr") ?? startProposal());
+  const [openDoc, setOpenDoc] = useState<string | null>(() => peekItem("dc"));
   // The bell or Home opened one while Proposals was already open.
   useOpenItem(useCallback((x: { pr?: string; dc?: string }) => (x.pr ? (setOpenDoc(null), setOpenId(x.pr)) : (setOpenId(null), setOpenDoc(x.dc ?? null))), []));
   const [starting, setStarting] = useState<{ companyId: string | null; mode?: StartMode; templateId?: string } | null>(() => {
-    const c = takeWantCompany();
+    const c = peekWantCompany();
     // Evidence Bank's Use in a new proposal opens the start too, with the cases for Proof.
     return c ? { companyId: c } : typeof window !== "undefined" && (subNow().new || peekWantCases()) ? { companyId: null } : null;
   });
@@ -207,7 +207,7 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
   const open = data?.proposals.find((p) => p.id === openId) ?? null;
   const doc = data?.documents.find((x) => x.id === openDoc) ?? null;
   useEffect(() => {
-    if (data) startDone();
+    if (data) startDone(), itemDone();
   }, [data]);
   // A link to a proposal or document that isn't there (deleted, or not this member's): said, and the list instead.
   useEffect(() => {
@@ -300,7 +300,24 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
   // The new design's breadcrumb follows the screen (RN_UI3 only: onSub is absent otherwise).
   useEffect(() => onSub?.(open ? open.company.name || open.title : starting && data?.canBuild ? "New proposal" : contract ? "Send a contract" : null), [onSub, open, starting, contract, data?.canBuild]);
   // Proposals, rebuilt (RN_PROPOSALS3, on for this member): its own intake, outline, editor and states. A proposal made the earlier way still opens in the editor below.
-  if (data?.v3 && !openDoc && !starting && !(openId && data.proposals.some((p) => p.id === openId && !p.p3))) return <Proposals3 list={data} initial={openId} onLegacy={setOpenId} onSub={onSub} reload={() => void reload()} />;
+  // A new proposal asked for elsewhere (Today, Pipeline, a company, the Evidence Bank) opens its builder on that company or those cases.
+  if (data?.v3 && !openDoc && !(openId && data.proposals.some((p) => p.id === openId && !p.p3))) {
+    const co = starting?.companyId ? infos.find((i) => i.c.id === starting.companyId) : undefined;
+    return (
+      <>
+        {starting && !data.canBuild && <CloseBuildPrompt />}
+        <Proposals3
+          list={data}
+          initial={openId}
+          start={starting && data.canBuild ? { companyId: starting.companyId, companyName: co && !co.c.hidden ? co.c.name : "", caseIds: peekWantCases() ?? [] } : null}
+          onStarted={() => (dropWantCases(), setStarting(null))}
+          onLegacy={setOpenId}
+          onSub={onSub}
+          reload={() => void reload()}
+        />
+      </>
+    );
+  }
   if (open && data)
     return (
       <Editor
