@@ -94,7 +94,6 @@ import { teamReadAt } from "../leaders/types";
 import { dayOf, rowsOf, viewLine, type CardContext, type MemberSignal } from "./present";
 import { EMAIL_FOLLOW_UPS, renderRadarEmail, type EmailFollowUp } from "./format";
 import { followUpsOf } from "../pipelineActions";
-import { opensReady } from "../paths/opens";
 import { fundingSource, type FundingSource } from "./sources/funding";
 import { FUNDING_HISTORY_MAX, raiseSignals } from "../funding/types";
 import { isDue, settingOf } from "../schedule";
@@ -934,8 +933,6 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
   // The page's ranges read today's open roles too (and, on a member's first day, what is still true today); a day asked
   // for by its link (an email's, Slack's) lists what it listed, and the latest day Home reads is the deliveries' and events'.
   const wanted = ranged ? kept : inKeep && !list.includes(asked!) ? [...list, asked!] : list;
-  // The companies the member's own file opens, in steps: which rows are named asks for them at once.
-  await opensReady(seed, s, m, nowMs);
   await warmDayRows(c, m, wanted, { standing: ranged });
   const { p, ready, byDay, raw, icpOut } = dayRows(c, m, wanted, { standing: ranged });
   // How recent a signal must be (types.ts sigInRange, bandByAge; owner audit 2026-12-03): every row reads the strength its
