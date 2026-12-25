@@ -45,7 +45,7 @@ export const CONTACT_SAY = creditsSay(CONTACT_PRICE);
 export const FREE_SAY = "free";
 /**
  * A company with nothing on file but its name, website, LinkedIn page and logo opens for 0 credits, on every plan, and
- * takes none of a day's opens (owner order, Dec 25, 2026; lib/emptyRow.ts, CompanyRec.empty): the line and the button
+ * takes none of the trial's opens or the day's unlocks, up to EMPTY_OPENS_DAILY a UTC day (owner order, Dec 25, 2026; lib/emptyRow.ts, CompanyRec.empty): the line and the button
  * where it is locked, the credit history's lines, and what a page left open is told when something was added there since.
  */
 export const NOTHING_HERE = "Nothing is on file here yet.";

@@ -1211,7 +1211,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const firstUnlock = me.unlocked === 0;
   const flagOn = (which: "busy" | "flash", keys: string[]) => cellFlags.set((f) => ({ [which]: new Set([...f[which], ...keys]) }));
   const flagOff = (which: "busy" | "flash", keys: string[]) => cellFlags.set((f) => ({ [which]: new Set([...f[which]].filter((k) => !keys.includes(k))) }));
-  /** A locked company with nothing on file (CompanyRec.empty): it opens for 0 credits on every plan, outside the day's opens and limits. */
+  /** A locked company with nothing on file (CompanyRec.empty): it opens for 0 credits on every plan, outside the day's opens and unlocks, up to EMPTY_OPENS_DAILY a day. */
   const nothingAt = useStable((id: string) => !!(ownerOf.get(id)?.c ?? foundById.get(id)?.c)?.empty);
   /**
    * What an unlock will likely cost, before the server says: a company COMPANY_PRICE (free while a free open is left, or from Crystal Ball), an email or phone CONTACT_PRICE, any other fact 1.

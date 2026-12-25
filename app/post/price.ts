@@ -14,7 +14,7 @@
  *   Billing off    the free pilot: a company COMPANY_PRICE credits, then a fact at a time, 1 credit.
  *   Every plan     a person's email or phone is CONTACT_PRICE, only once their company is open.
  *   Every plan     who held a seat is free once the company is open (PEERS_FREE).
- *   Every plan     a company with nothing on file opens for nothing (CompanyRec.empty), outside the day's opens and limits.
+ *   Every plan     a company with nothing on file opens for nothing (CompanyRec.empty), outside the day's opens and unlocks, up to EMPTY_OPENS_DAILY a day.
  *
  * Rows, dialogs, Crystal Ball, People, Rates and Credits read their price here, so a member never
  * sees "1 credit" beside something their plan opens free, or a quote the server would refuse.

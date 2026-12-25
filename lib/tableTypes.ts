@@ -287,7 +287,7 @@ export interface CompanyRec {
   hidden?: boolean;
   /**
    * Nothing is on file here but the company's name, website, LinkedIn page and logo (lib/emptyRow.ts), and the viewer has
-   * not opened it: it opens for 0 credits, on every plan, and takes none of a day's opens. The page says "Nothing is on
+   * not opened it: it opens for 0 credits, on every plan, outside the trial's opens and the day's unlocks, up to EMPTY_OPENS_DAILY a UTC day. The page says "Nothing is on
    * file here yet." and "Open it free". Left out everywhere else.
    */
   empty?: true;

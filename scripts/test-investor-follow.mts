@@ -297,7 +297,7 @@ const net = await import("../lib/companyNet");
 const made = await import("./portfolio-pages.mts");
 const byName = (xs: readonly string[]) => [...xs].sort();
 const took = (html: string) => read.portfolioOf(html, made.PAGE_AT, made.PAGE_FIRM);
-eq("12 shapes of scrap, 18 hard pages", [made.SCRAP_PAGES.length, made.HARD_PAGES.length], [12, 18]);
+eq("12 shapes of scrap, 20 hard pages", [made.SCRAP_PAGES.length, made.HARD_PAGES.length], [12, 20]);
 for (const p of made.SCRAP_PAGES) {
   const r = took(p.html);
   eq(`${p.shape}: ${p.reads ? "its six companies, by name" : "left unread, as only websites could name them"}`, [r.ok, byName(r.items.map((x) => x.name))], p.reads ? [true, byName(made.SCRAP_NAMES)] : [false, []]);
@@ -315,10 +315,12 @@ for (const [x, kind] of [
   ["Acquired by Bigbarn", "sale"], ["Freedonia Freedonia Freedonia ACQ. BY BIGBARN", "sale"], ["Seed, 1999 Acquired by Bigbarn", "round"], ["Series A, 1998", "round"], ["Series G Active", "round"],
   ["Payroll for seasonal crews. Jo Roe Seed Active", "round"], ["DESCRIPTION Software for dental clinics Company page", "label"], ["View company page", "label"], ["Website Investors Jo Roe", "label"],
   ["IPO: NYSE: BBRN", "ticker"], ["IPO: NASDAQ; Acquired by Bigbarn", "ticker"],
+  ["Growth, 2024", "round"], ["Series A 1998", "round"], ["Pre-Seed 2021", "round"], ["NYSE: BBRN", "ticker"], ["HKG: 0700", "ticker"], ["NYSE: BB.A Acquired by Bigbarn", "ticker"], ["IPO: June 2019", "ticker"], ["Freedonia Freedonia Freedonia NSE: BBRN", "ticker"],
 ] as const)
   eq(`no company: "${x}"`, net.scrapKind(x), kind);
 for (const x of ["View Alder Pump company page", "Alder Pump Image Thumbnail", "of Alder Pump with blue text", "Alder Pump * Website", "Alder Pump Alder Pump 2024", "Alder Pump (ACQUIRED)", "Alder Pump was acquired by Bigbarn", "Alder Pump, formerly Copperfen"])
   eq(`"${x}" is Alder Pump`, [net.withoutPageWords(x), net.scrapKind(x)], ["Alder Pump", null]);
+for (const x of ["Seed 2000", "Growth 1999", "NSE: North Sea Energy", "Bright Thumbnail"]) eq(`"${x}" is a company, and keeps its whole name`, [net.scrapKind(x), net.withoutPageWords(x)], [null, x]);
 const WHOLE = ["Acquired Taste Kitchens", "Acquire Robotics", "Seedling Foods", "Seed & Stone", "Series Eight Studio", "Growth Orchards", "Green Thumb Gardens", "Thumbprint Labs", "The Website People", "View Street Bakery", "Walla Walla Foods 1952", "NDA Marine", "Bank of the Freedonian Coast", "Fernholt College", "St. Brannock's Rowing Club", "Harbor Dental Austin", "Harbor Dental Dallas", "Harbor Dental Houston", "Kafka Labs", "Stealth Bikes", "Company of Wolves"];
 eq("names that only look like it stay whole", WHOLE.filter((x) => net.withoutPageWords(x) !== x || net.scrapKind(x) || net.standInPhrase(x)), []);
 eq("a sale note its own website says in full is a name", [net.scrapKind("Acquired by Design"), net.scrapKind("Acquired by Design", "https://www.acquiredbydesign.com/about")], ["sale", null]);

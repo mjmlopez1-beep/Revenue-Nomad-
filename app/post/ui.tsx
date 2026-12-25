@@ -91,7 +91,7 @@ export interface Ui {
   isHidden: (id: string) => boolean;
   /** A company still locked to the member that fits their ideal client (app/post/model.ts fitsIcp): on Free its unlock offers Pro beside the credits (LockedPair.tsx). */
   fitsLocked?: (id: string) => boolean;
-  /** A locked company with nothing on file (CompanyRec.empty): it opens for 0 credits on every plan, outside the day's opens and limits. */
+  /** A locked company with nothing on file (CompanyRec.empty): it opens for 0 credits on every plan, outside the day's opens and unlocks, up to EMPTY_OPENS_DAILY a day. */
   nothingAt?: (id: string) => boolean;
   /** The member holds this seat (EngagementRec.yours): only its holder adds facts about a seat. */
   holdsSeat: (engagementId: string) => boolean;

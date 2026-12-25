@@ -28,13 +28,21 @@ export const scrapCounts = (n: Record<ScrapKind, number>): string => SCRAP_KINDS
 const YEAR = "(?:19|20)\\d\\d";
 const ROUND = "(?:pre-?\\s?seed|seed|series\\s+[a-h]|growth)";
 const EXCHANGE = "(?:NASDAQ|NYSE|LSE|LON|TSXV?|ASX|NSE|BSE|BZX|EPA|ETR|AMS|HKG|IPO)";
-/** Any case, but the ticker: in capitals only ("Ipo: a studio" is a name somebody could give). */
+/**
+ * What stands after "NYSE:" when it is a listing and not a name: another exchange, a short code in capitals or digits that ends
+ * there or before a sale note, or, after "IPO:", when it was. "NSE: North Sea Energy" is a company with its own initials.
+ */
+const LISTED = `(?:${EXCHANGE}\\b|[A-Z0-9][A-Z0-9.-]{0,7}(?=\\s*(?:$|[;,()/|])|\\s+(?:[Aa]cq|ACQ))|(?:(?:Q[1-4]|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\.?)\\s+)?${YEAR}$)`;
+/**
+ * Any case, but the ticker: in capitals only ("Ipo: a studio" is a name somebody could give). Seed and growth are everyday words:
+ * with a year they are a round only behind a comma ("Seed, 1999"), as "Seed 2000" and "Growth 1999" can be what a company is called.
+ */
 const NET: readonly (readonly [ScrapKind, RegExp])[] = [
   ["sale", /^(?:(.{2,40}?)(?:\s+\1){2}\s+)?acq(?:uired|\.)?\s+by\b\s*:?\s*\S/i],
-  ["round", new RegExp(`^${ROUND}\\s*,?\\s*${YEAR}\\b`, "i")],
+  ["round", new RegExp(`^(?:(?:pre-?\\s?seed|series\\s+[a-h])\\s*,?|(?:seed|growth)\\s*,)\\s*${YEAR}\\b`, "i")],
   ["round", new RegExp(`\\S\\s+${ROUND}\\s+(?:active|acquired|exited|ipo|public)$|^${ROUND}\\s+(?:active|acquired|exited)$|^${ROUND}\\s+M&A\\s*:`, "i")],
   ["label", /^description\b.+\bcompany page$|^(?:view\s+)?company (?:page|details|profile)$|^website investors?\b/i],
-  ["ticker", new RegExp(`^(?:(.{2,40}?)(?:\\s+\\1){2}\\s+)?${EXCHANGE}\\s*:\\s*\\S`)],
+  ["ticker", new RegExp(`^(?:(.{2,40}?)(?:\\s+\\1){2}\\s+)?${EXCHANGE}\\s*:\\s*${LISTED}`)],
 ];
 /** A text with none of these words is in no part of the net: nearly every name, told in one look. */
 const MAYBE = /\bacq|seed|series|growth|company|website|:/i;
@@ -61,7 +69,8 @@ export function scrapKind(name: string, site?: string | null): Exclude<ScrapKind
 const PAGE_WORDS: readonly (readonly [RegExp, string])[] = [
   [/^view\s+(.+?)\s+company\s+(?:page|details|profile)$/i, "$1"],
   [/^(.+?)\s+[\u2014\u2013-]\s+view company (?:page|details|profile)$/i, "$1"],
-  [/^(?!the\b|a\b)(.+?)\s+(?:image\s+)?thumbnail(?:\s+image)?$/i, "$1"],
+  // "Thumbnail" alone may be the company's own word ("Bright Thumbnail"): the page's is an image thumbnail.
+  [/^(?!the\b|a\b)(.+?)\s+(?:image\s+thumbnail(?:\s+image)?|thumbnail\s+image)$/i, "$1"],
   [/^(?:logo\s+)?of\s+(.+?)\s+(?:with|in|on)\s+(?:an?\s+)?[a-z]+(?:\s+[a-z]+)?\s+(?:text|letters|lettering|background)$/i, "$1"],
   [/^(.+?)\s+\*\s*website$/i, "$1"],
   [new RegExp(`^(.{3,}?)\\s+\\1\\s+${YEAR}$`, "i"), "$1"],

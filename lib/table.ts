@@ -105,7 +105,7 @@ import { careersView, noteCareerRoles, readPosting, type CareerRec, type RawRole
 import {
   ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, functionOf, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
   stripInvisible, tidy, picksOf, HIDDEN_COMPANY, COMPANY_NAME_MAX, FIND_MIN, FIND_HINT, FIND_NONE, RN_REVENUE, currentValue, standardIndustries, standardList, siteKey, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE,
-  SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, REVEAL_DAILY_FREE, REVEAL_DAILY_PRO, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, trialCapped, PAID_DETAILS, PEERS_FREE, RATES_PRO_SAY, RATES_PRO, NAME_HIDDEN, OPENS_RULE, type Entity,
+  SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, REVEAL_DAILY_FREE, REVEAL_DAILY_PRO, EMPTY_OPENS_DAILY, emptyOpensOver, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, trialCapped, PAID_DETAILS, PEERS_FREE, RATES_PRO_SAY, RATES_PRO, NAME_HIDDEN, OPENS_RULE, type Entity,
   FIX_DAILY_MAX, FIX_LIMIT_SAY, fixable,
 } from "./tableFields";
 import { normalizeHq, type Geo } from "./geo";
@@ -5380,7 +5380,7 @@ function unlockRoom(s: State, memberId: string, nowMs: number): { left: number; 
   // Counted in credits: a company (COMPANY_PRICE) counts as that many unlocks, so day one's limit stays the starter credits.
   // An email or phone counts as one, whatever it costs (CONTACT_PRICE): the price went up, the number a member may open in a day did not go down.
   // The free company of the day counts the same as a paid one. A company opened free from Crystal Ball doesn't count (the member's own Crystal Ball bounds those),
-  // and nor do the trial's opens (TRIAL_OPENS_DAILY bounds those), the free opens Pro had before it opened everything, or a company with nothing on file (why "empty").
+  // and nor do the trial's opens (TRIAL_OPENS_DAILY bounds those), the free opens Pro had before it opened everything, or a company with nothing on file (why "empty": EMPTY_OPENS_DAILY bounds those).
   for (const l of linesOf(s, memberId))
     if (l.memberId === memberId && l.reason === "unlock" && nowMs - Date.parse(l.at) < DAY && !CRYSTAL_WHY.has(l.why ?? "") && l.why !== "plan" && l.why !== "reply" && l.why !== "empty" && !(l.why === "free" && planOpenAt(s, memberId, l.at)))
       used += l.why === "free" ? COMPANY_PRICE : isContactRef(l.ref) ? 1 : Math.max(1, -l.delta);
@@ -5470,6 +5470,13 @@ function trialOpensToday(s: State, memberId: string, nowMs: number): number {
 }
 /** Companies the trial still opens in full today. */
 const trialOpensLeft = (s: State, memberId: string, nowMs: number) => Math.max(0, TRIAL_OPENS_DAILY - trialOpensToday(s, memberId, nowMs));
+/** Companies with nothing on file the member still opens for nothing today (UTC day), by the ledger's own lines: on any plan. */
+function emptyOpensLeft(s: State, memberId: string, nowMs: number): number {
+  const today = new Date(nowMs).toISOString().slice(0, 10);
+  let used = 0;
+  for (const l of linesOf(s, memberId)) if (l.memberId === memberId && l.reason === "unlock" && l.why === "empty" && l.at.slice(0, 10) === today) used++;
+  return Math.max(0, EMPTY_OPENS_DAILY - used);
+}
 /** The member was on the trial, Pro or Close when this happened (with billing live): a free open then was the plan's, not theirs for good. */
 const planOpenAt = (s: State, memberId: string, at: string) => billingLive() && planOf(planRec(s, memberId), Date.parse(at)) !== "free";
 /**
@@ -12933,9 +12940,14 @@ export async function perform(
           /*
            * A company with nothing on file but who it is (owner order, Dec 25, 2026): it opens for 0 credits, on every plan, and
            * takes no trial open, no free one and none of the day's unlocks. It stays theirs, whatever is added there later.
+           * At most EMPTY_OPENS_DAILY a UTC day, those of this request counted: one that asks for more is refused whole.
            */
           const bare = bareCompanies(g, s, tracks, todo.filter((t) => t.field === "identity").map((t) => t.node.id), nowMs);
           const forNothing = todo.filter((t) => t.field === "identity" && bare.has(t.node.id));
+          if (forNothing.length) {
+            const left = emptyOpensLeft(s, me.id, nowMs);
+            if (forNothing.length > left) throw new ActionError(emptyOpensOver(left));
+          }
           if (forNothing.length) todo.splice(0, todo.length, ...todo.filter((t) => !forNothing.includes(t)));
           /*
            * The trial: each company this opens, opens in full (State.planOpens), up to TRIAL_OPENS_DAILY a UTC day,
