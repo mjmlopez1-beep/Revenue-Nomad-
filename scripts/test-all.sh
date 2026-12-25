@@ -183,6 +183,8 @@ RN_MCP_TEST=1 RN_OPENAI_APPS_CHALLENGE=qa-openai-challenge-token serve mcp-direc
 run prices npx tsx scripts/test-prices.mts
 # An email or phone costs 3 and earns 3 (Dec 23, 2026): the charge, the refusals, undo, the cap, and that no file types the number again.
 run contact-price npx tsx scripts/test-contact-price.mts
+# Undo takes back the one unlock it was tapped on (scripts/test-undo-unlock.mts, the credits review of Dec 25, 2026): 40 members a kind with two unlocks in one millisecond (two paid emails, a paid and a free one, Open all and a single email, a company and an email there or elsewhere, the trial's opens), each undone by its own id: its own credits back, what it opened locked, the other one open and paid; a page from before undo ids (it sends the time), Undo beside a refused request, too late, another member's id. In process on a clock that stands still, then over HTTP on a server of its own, with a restart in between and the ledger read from the disk.
+run undo-unlock env UNDO_PORT="$PORT" npx tsx scripts/test-undo-unlock.mts
 # The messaging audit (2026-12-06): the trial cap never quotes a refused charge, one plan-aware price, one journey,
 # one Crystal Ball scale, empty states that agree, honest role dates, a footer the wordmark never covers.
 run msgfix npx tsx scripts/test-msgfix.mts
@@ -297,7 +299,7 @@ run opp-kinds npx tsx scripts/test-opp-kinds.mts
 run funding npx tsx scripts/test-funding.mts
 # Investors you work with (lib/investors): the firm field (a name or website in any form, suggestions, an unknown firm added), the member's private list, the portfolio reader on fixture pages, the diff (a first read is a baseline, an unchanged page is no news, a new company is), investor-new-company and investor-add-on (High for a follower above an open role, capped and unnamed for anyone else), Free's lock rules, the RevOps private equity path, the job, admin counts, my_account and alerts, the words. In process, made-up firms, no network.
 run investor-follow npx tsx scripts/test-investor-follow.mts
-# The investor graph (lib/investors/graph.ts, RN_INVESTOR_GRAPH=1, RN_INVESTOR_HISTORY=1): firms found on a company's own site, on a portfolio page's co-investor line and in the admin's import, each firm once (by domain, else name), a new firm's portfolio page found from its homepage, the 30-day and daily cadence, the reverse lookup, the member's history firms and the companies sharing a backer, the history signal for that member alone shown outside the ideal client and tagged, the "Shares a backer" warm path, admin counts only, counts-only logs, both switches off. In process, made-up firms, no network.
+# The investor graph (lib/investors/graph.ts, RN_INVESTOR_GRAPH=1, RN_INVESTOR_HISTORY=1): firms found on a company's own site, on a portfolio page's co-investor line and in the admin's import, each firm once (by domain, else name), a long import in parts (each firm whole for whoever reads in between, the list started over after a crash or a restart between two), a new firm's portfolio page found from its homepage, the 30-day and daily cadence, the reverse lookup, the member's history firms and the companies sharing a backer, the history signal for that member alone shown outside the ideal client and tagged, the "Shares a backer" warm path, admin counts only, counts-only logs, both switches off. In process, made-up firms, no network.
 run invgraph npx tsx scripts/test-invgraph.mts
 # People moves (lib/people/moves.ts, RN_PEOPLE_MOVES=1): who a member worked with at their own seats (with overlap), moves from their connections file, team pages and Google contacts, the people-move signal for that member alone shown outside the ideal client and tagged, the "Someone you worked with works here now" warm path, California names hidden, a team page's leavers kept only with the switch on, counts-only logs. In process, made-up people, no network.
 run people-moves npx tsx scripts/test-people-moves.mts
@@ -385,6 +387,8 @@ run viewcache npx tsx scripts/test-viewcache.mts
 run viewparts npx tsx scripts/test-viewparts.mts
 # An admin's table from shared records (lib/table.ts partsFor, ADMIN_PARTS; scripts/test-admin-table.mts): admins on every plan, as admins and looking as a member, get the table built whole for them, whoever asked first and after 90 random things; nothing made for an admin reaches a member, and no locked name; Pilot metrics (GET /api/admin/metrics) answer admins alone, and no packed table carries them. In process, billing on with made-up keys.
 run admin-table npx tsx scripts/test-admin-table.mts
+# Work given back in steps (lib/stepping.ts; scripts/test-stepped.mts): every page of five members, asked for all at once with the thread given back at every chance, is the page worked out in one go, before and after a follow, a fact and a hidden name. In process, two servers' worth, a made-up world.
+run stepped npx tsx scripts/test-stepped.mts
 # An admin looking as a member (lib/table.ts asPlain, perform; scripts/test-as-member.mts): admin-only actions refuse in one plain line and change nothing, a fix is a member's fix, prices and locks are that plan's, their own unlocks, follows and saves work, and the normal admin view is as before. In process, billing on with made-up keys.
 run as-member npx tsx scripts/test-as-member.mts
 # Who sees an email or a phone somebody found or paid for (lib/table.ts cellOf, fullView; scripts/test-whosees.mts): made-up members each own addresses nobody else does, and every viewer (admin, seen as a member, Pro, Close, trial, ended trial, never on one, signed out) asks the table, company page, search, connector, Clay, Home, Slack and the export, and every email Merlin sends is built and read (subject, text, HTML); nobody is sent another member's, a locked company never shows one the finder found, and the table as kept is the one built whole for every view.
@@ -700,7 +704,7 @@ run coldreaders npx tsx scripts/test-cold-readers.mts
 run coldemails npx tsx scripts/test-cold-emails.mts
 # Crystal Ball's shared passes from before while the newest state's are worked out (scripts/test-stale-passes.mts): under commits nobody waits on a pass; once commits stop every reader equals a fresh answer; a closure, a firm in review, a name taken down, an opt-out, a privacy setting, a company removed or merged never served from before; a member's own acts from the current state on the next read. In process, made-up world.
 run stalepasses npx tsx scripts/test-stale-passes.mts
-# No stretch of the thread over 200 ms in Crystal Ball's passes in steps on a world shaped like production's table (scripts/test-stretch.mts, scripts/bench-stretch.mts), under the Dockerfile's heap cap; the slow log names a long stretch by pass and step and counts the collector. In process, made-up world.
+# No stretch of the thread over 200 ms in Crystal Ball's passes in steps on a world shaped like production's table (scripts/test-stretch.mts, scripts/bench-stretch.mts), under a heap cap of 1,024 MB; the slow log names a long stretch by pass and step and counts the collector. In process, made-up world.
 run stretch npx tsx scripts/test-stretch.mts
 # One table build per member at a time, latest wins (scripts/test-latest-wins.mts, lib/viewQueue.ts shared): ten asks on one state build once, asks across five writes during a build build twice (never side by side), each caller gets its state or newer, other keys run side by side, a failure blocks nothing. In process.
 run latestwins npx tsx scripts/test-latest-wins.mts
@@ -970,11 +974,14 @@ run func env FUNC_PORT="$PORT" npx tsx scripts/test-func.mts
 run buttons env BUTTONS_PORT="$PORT" npx tsx scripts/test-buttons.mts
 # Phase 0, trust (scripts/test-honest-states.mts, owner audit 2026-12-15, items 0.4 to 0.6): a failed load never reads as an empty result (search, Home's best move, Google's Read again now, a Gmail send that retries, a save that hangs); Crystal Ball's open roles say when they were last checked; a company or seat nobody confirmed reads Unconfirmed and stays out of the counts; Find, the trial's last days and a Stripe refusal say what the plan really does. In process, on a made-up world.
 run honest-states npx tsx scripts/test-honest-states.mts
+# A busy server on the page's side (scripts/test-busy-page.mts, speed update 2, 2026-12-24), with a made-up clock and server: "come back in 2 seconds" is no failure and no answer, so a page waits that long and draws, never five minutes; Home and Companies ask again by themselves; rows past the first 200 stay when the list is read again; "Show more" says when it failed; the whole table waits the longer of the two; the words say Merlin is busy.
+run busy-page npx tsx scripts/test-busy-page.mts
 
 # The Postgres mirror, phase A (scripts/test-db-mirror.mts, lib/db/README.md): against a real Postgres (RN_TEST_DATABASE_URL; CI's
 # postgres service). Backfill, a change that matches, deletes, a burst of 200 writes that coalesce, Postgres down mid-run with
 # every request answered and the JSON written, a full resync, flag off or no DATABASE_URL opening no connection, the match
-# check spotting hand-made drift, and p95 of POST /api/table with the mirror within 10% of without. Servers on PORT and PORT+1.
+# check spotting hand-made drift, and p95 of POST /api/table with the mirror within 10% of without, and the average too: one server that
+# leaves the mirror out and takes it up again, in rounds of 20 saves each way. Servers on PORT and PORT+1.
 run db-mirror env MIRROR_PORT="$PORT" npx tsx scripts/test-db-mirror.mts
 # A deploy's restart with the mirror on (scripts/test-db-restart.mts, 2026-12-21): writes under load then SIGTERM, every
 # answered write in the JSON file and Postgres matching it at the next start; a quiet restart matching; a company whose facts read

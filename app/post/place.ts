@@ -9,10 +9,11 @@
  */
 import type { Me, SavedViewRec } from "@/lib/tableTypes";
 import { radarRangeOf, sigDayOf } from "@/lib/radar/types";
+import { count, runSync, type Steps } from "@/lib/stepping";
 import { firstViewPlace } from "../onboard/place";
 import {
-  EMPTY_FILTERS, RECORD_TYPES, SORTS, TYPE_PARAM, activeCount, applyFilters, decodeFilters, encodeFilters, hasRoleDates, hireCounts, hiredOn, icpApplies, icpEmpty, icpMatch, mySeats, namedFn,
-  newThisWeek, placeFilters, rowsFor, seatsHeld, seatsMissing, shown, sortFor, sortRows, splitByFn, tabOf,
+  EMPTY_FILTERS, RECORD_TYPES, SORTS, TYPE_PARAM, activeCount, decodeFilters, encodeFilters, filterSteps, hasRoleDates, hireCounts, hiredOn, icpApplies, icpEmpty, icpMatch, mySeats, namedFn,
+  newThisWeek, placeFilters, rowsFor, seatsHeld, seatsMissing, shown, sortFor, sortRows, sortRowsFirst, splitByFn, tabOf,
   type CoInfo, type Facets, type Filters, type HireCtx, type RecordType, type Row, type SortKey, type Tab, type ToggleKey,
 } from "./model";
 import { holderSeen, personSeen, stepOneKind, type StepOne } from "./getStarted";
@@ -255,7 +256,7 @@ export const weekN = (rows: Row[], fn: string | null) =>
   rows.filter((r) => (r.e ? [r.e] : r.i.engs).some((e) => newThisWeek(e) && (!fn || shown(e.cells.function) === fn))).length;
 
 /** What listAt and placeRows share: the filters in play and the rows they keep. */
-function listCore(infos: CoInfo[], me: Me, place: Place, off: Set<string>, rowsOnly = false) {
+function* listCore(infos: CoInfo[], me: Me, place: Place, off: Set<string>, rowsOnly = false) {
   const recordType = place.t;
   const filters = place.f;
   const q = place.q;
@@ -270,7 +271,9 @@ function listCore(infos: CoInfo[], me: Me, place: Place, off: Set<string>, rowsO
   const hireFn = tab === "hiring" ? namedFn(me.function) : null;
   const allRows = rowsFor(recordType, infos);
   // `rowsOnly` (placeRows: a count in the sidebar): the rows without the count of every filter option, which nothing reads there.
-  const { rows: filtered, facets: facets0 } = rowsOnly ? { rows: applyFilters(allRows, eff, tab, q, me, true).rows, facets: null as unknown as Facets } : applyFilters(allRows, eff, tab, q, me);
+  const { rows: filtered, facets: facets0 } = rowsOnly
+    ? { rows: (yield* filterSteps(allRows, eff, tab, q, me, true)).rows, facets: null as unknown as Facets }
+    : yield* filterSteps(allRows, eff, tab, q, me);
   const fnSplit = hireFn ? splitByFn(filtered, hireFn) : null;
   // Hiring now's numbers come from one place (model.ts hireCounts): the sidebar, the first screen and the page agree.
   const hc = hireFn && !allFns && !q.trim() ? hireCounts(allRows, eff, me, { q, open: filtered }) : null;
@@ -285,7 +288,7 @@ function listCore(infos: CoInfo[], me: Me, place: Place, off: Set<string>, rowsO
  * The sidebar's Hiring now count and each saved view's matches (TradingPost) are these.
  */
 export function placeRows(infos: CoInfo[], me: Me, place: Place, off: Set<string>): Row[] {
-  const c = listCore(infos, me, place, off, true);
+  const c = runSync(listCore(infos, me, place, off, true));
   return c.hireList ?? c.filtered;
 }
 
@@ -294,43 +297,51 @@ export function placeRows(infos: CoInfo[], me: Me, place: Place, off: Set<string
  * mounts there (no search widened, "Only my profile" off, no record frozen in place): its rows in
  * order and the counts the first screen shows.
  */
-export function listAt(infos: CoInfo[], me: Me, place: Place, off: Set<string>): { rows: Row[]; first: FirstList } {
-  const { recordType, filters, q, searching, tab, allFns, presetOn, unpreset, eff, hireFn, allRows, filtered, facets0, fnSplit, liftRows, lifted, hireList } = listCore(infos, me, place, off);
+export const listAt = (infos: CoInfo[], me: Me, place: Place, off: Set<string>): { rows: Row[]; first: FirstList } => runSync(listSteps(infos, me, place, off));
+/**
+ * listAt in steps (lib/stepping.ts): the server gives its thread back between them. `most`: only the list's first `most`
+ * rows are put in order and given back (first.n still counts every row).
+ */
+export function* listSteps(infos: CoInfo[], me: Me, place: Place, off: Set<string>, most = Infinity): Steps<{ rows: Row[]; first: FirstList }> {
+  const { recordType, filters, q, searching, tab, allFns, presetOn, unpreset, eff, hireFn, allRows, filtered, facets0, fnSplit, liftRows, lifted, hireList } = yield* listCore(infos, me, place, off);
   const sort = sortFor(recordType, place.s ?? placeSortDefault(me, tab, filters, off));
   const hireCtx: HireCtx | null = hiredOn(eff) ? { fns: eff.hiredFn, within: eff.hiredWithin } : null;
-  const other = presetOn.length ? applyFilters(allRows, tab === "all" ? unpreset : filters, tab, q, me).facets : null;
+  const other = presetOn.length ? (yield* filterSteps(allRows, tab === "all" ? unpreset : filters, tab, q, me)).facets : null;
   const facets = presetFacets(facets0, other, tab);
   const typeCounts = {} as Record<RecordType, number>;
   const f2 = lifted ? { ...eff, icp: false } : eff;
   for (const t of RECORD_TYPES) {
     if (t.key === recordType) typeCounts[t.key] = (hireList ?? filtered).length;
     else {
-      const rows = applyFilters(rowsFor(t.key, infos), f2, tab, q, me, true).rows;
+      const rows = (yield* filterSteps(rowsFor(t.key, infos), f2, tab, q, me, true)).rows;
       typeCounts[t.key] = hireList && hireFn ? (hireList.length || lifted ? splitByFn(rows, hireFn).mine.length : 0) : rows.length;
     }
   }
   const narrowed = q.trim() && (icpApplies(eff, tab, me) || activeCount(eff) > 0);
-  const outside = narrowed ? Math.max(0, applyFilters(allRows, EMPTY_FILTERS, tab, q, me, true).rows.length - filtered.length) : 0;
-  const rows = sortRows(hireList ?? filtered, sort, tab === "needs", q, { me, fnFirst: hireFn, hire: hireCtx });
+  const outside = narrowed ? Math.max(0, (yield* filterSteps(allRows, EMPTY_FILTERS, tab, q, me, true)).rows.length - filtered.length) : 0;
+  const listed = hireList ?? filtered;
+  const by = { me, fnFirst: hireFn, hire: hireCtx };
+  const rows = most < listed.length ? yield* sortRowsFirst(listed, most, sort, tab === "needs", q, by) : sortRows(listed, sort, tab === "needs", q, by);
+  yield;
   const myFn = namedFn(me.function);
   const hiringLift =
     tab === "hiring" || !myFn || allFns || searching || facets.hiringMine > 0 || !icpApplies(unpreset, "hiring", me)
       ? 0
-      : splitByFn(applyFilters(allRows, { ...unpreset, icp: false }, "hiring", q, me, true).rows, myFn).mine.length;
+      : splitByFn((yield* filterSteps(allRows, { ...unpreset, icp: false }, "hiring", q, me, true)).rows, myFn).mine.length;
   let icpSplit: FirstList["icpSplit"] = null;
   if (icpApplies(eff, tab, me)) {
-    const listed = hireList ?? filtered;
-    let match = 0;
-    for (const r of listed) if (icpMatch(me.icp, r.i.c) === "match") match++;
+    const match = yield* count(listed, (r) => icpMatch(me.icp, r.i.c) === "match");
     icpSplit = { match, maybe: listed.length - match };
   }
   const seats = mySeats(infos, me);
+  yield;
   const kind = stepOneKind(infos);
+  yield;
   return {
     rows,
     first: {
       key: listKeyOf({ t: recordType, tab, sort, q, eff, filters, presetOn, all: allFns, fitOnly: false, wide: false }),
-      n: rows.length,
+      n: listed.length,
       facets,
       typeCounts,
       // No totals of companies, seats or people: a member never learns how big Merlin is (owner decision 2026-12-13).
@@ -341,7 +352,7 @@ export function listAt(infos: CoInfo[], me: Me, place: Place, off: Set<string>):
       has: { industry: infos.some((i) => i.c.cells.industry?.s === "value"), roles: infos.some(hasRoleDates) },
       hire:
         hireFn && fnSplit
-          ? { others: fnSplit.others.length, lift: liftRows?.length ?? 0, mine: fnSplit.mine.length, fresh: hireList ? weekN(hireList, hireFn) : 0, freshAll: weekN(rows, null) }
+          ? { others: fnSplit.others.length, lift: liftRows?.length ?? 0, mine: fnSplit.mine.length, fresh: hireList ? weekN(hireList, hireFn) : 0, freshAll: weekN(listed, null) }
           : null,
     },
   };

@@ -1532,11 +1532,13 @@ export type Action =
    */
   | { type: "unlockMany"; items: { entity: Entity; id: string; field: string }[]; from?: "crystal"; quote?: boolean; contactPrice?: number }
   /**
-   * Take back an unlock just made (`at`: the ActionResult.undo the unlock answered with). Within
-   * UNLOCK_UNDO_MS only, and only while nothing came after it (another credit spent or earned, a
-   * message to someone it opened): its credits come back and what it opened locks again.
+   * Take back an unlock just made: `undoId` and `at` are the ActionResult.undoId and undo the unlock
+   * answered with. Within UNLOCK_UNDO_MS only, and only while nothing came after it (another credit
+   * spent or earned, a message to someone it opened): its credits come back and what it opened locks
+   * again. The id alone names it. Without one (a page from before undo ids) the time does, only while
+   * a single unlock of the member's has that time.
    */
-  | { type: "undoUnlock"; at: string }
+  | { type: "undoUnlock"; at: string; undoId?: string }
   /**
    * Add a company (one click from a URL) and optionally an engagement and people there.
    * A company is never duplicated: same website, else same name, is the same company.
@@ -1973,8 +1975,10 @@ export type ActionResult = {
   version?: string;
   /** The "move" action: today's moves as they now stand (the next best in place of the one done or snoozed), with their records in `companies`. */
   moves?: MovesWire;
-  /** An unlock that spent credits: pass it back as undoUnlock's `at` to take the unlock back (within UNLOCK_UNDO_MS). */
+  /** An unlock that spent credits: when it was made. Pass it back as undoUnlock's `at`, with `undoId`, to take the unlock back (within UNLOCK_UNDO_MS). */
   undo?: string;
+  /** With `undo`: this unlock's own id. Two unlocks can share a time, never an id. */
+  undoId?: string;
   /** Pipeline actions: the member's pipeline as it now stands (lib/pipeline.ts PipelineView). */
   pipeline?: PipelineView;
   /** Peer actions: the Peers page as it now stands (lib/peersCore.ts PeersView). */

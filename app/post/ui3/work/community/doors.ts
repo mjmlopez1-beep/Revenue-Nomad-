@@ -7,7 +7,7 @@
  * member is connected with, then the directory's own order. One card a person, one card a company, at most DOORS_MAX.
  *
  * A seat counts as "now" only when Merlin knows it is going (FractionalRec.seats now): a seat with no dates reads as past.
- * A seat at a company locked to the member carries no company id at all (lib/fractionals.ts wireSeats, owner decision
+ * A seat at a company locked to the member carries no company id at all (lib/fractionals.ts wireSteps, owner decision
  * 2026-12-10), so it is never matched to a target here, and never named.
  */
 import type { FractionalRec } from "@/lib/tableTypes";
