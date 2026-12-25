@@ -37,6 +37,8 @@ const members = [M("mem_ana", "Ana Ruiz", "Fractional VP Sales"), M("mem_theo", 
 members[2].email = "admin-closure@example.com";
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: ago(30 * DAY), members, companies, engagements, contacts: [] }));
 
+/** A lead referred by email (lib/peersCore.ts LeadLink). */
+const link = (id: string, by: string, name: string, email: string) => ({ id, key: `key_${id}`, by, companyId: "c_birch", name, email, why: "They fit", at: ago(20 * DAY), exp: ago(10 * DAY) });
 const ICP = { industries: ["SaaS"], employees: ["51–200"], revenue: [], countries: ["United States"] };
 const prof = (fn: string, title: string) => ({ onboarded: true, function: fn, title, fractionals: true, icp: ICP });
 writeFileSync(
@@ -78,6 +80,17 @@ writeFileSync(
       mem_theo: { c_birch: { route: "r00000000000000bb", hops: ["h00000000000000b1"], at: ago(DAY), step: 1, steps: 3, planB: null, est: 35, log: [{ at: ago(DAY), k: "chose", r: "r00000000000000bb" }], outcomes: [] } },
     },
     routeStats: { "h1|Good|d1|e40": { intro: 2, noreply: 1 } },
+    // What she left in smaller places, and Theo's own beside it: a set-up draft, saved proposal blocks, a shared company card, a lead
+    // referred by email, a company page's offer she put away, and the email her sign-up replaced.
+    setupDrafts: { mem_ana: { at: ago(DAY), note: "Ana's set-up draft" }, mem_theo: { at: ago(DAY), note: "Theo's set-up draft" } },
+    p3lib: { mem_ana: { blocks: [{ id: "b1", title: "Ana's saved block" }], templates: [] } },
+    shares: { shareofana: { by: "mem_ana", companyId: "c_acme", at: ago(DAY) }, shareoftheo: { by: "mem_theo", companyId: "c_acme", at: ago(DAY) } },
+    peers: {
+      passes: [], teams: [], circles: [], mutes: {}, seen: {},
+      links: [link("ll_ana", "mem_ana", "Dale Birchmade", "dale@birchmade.example"), link("ll_theo", "mem_theo", "Pia Oakmade", "pia@oakmade.example"), { ...link("ll_joined", "mem_theo", "Rue Homemade", "rue@anahome.example"), joined: "mem_ana" }],
+      offers: { mem_ana: { cos: ["c_birch"], n: 1 }, mem_theo: { cos: [], n: 0 } },
+    },
+    emailHistory: { "p_1.email": [{ value: "ana.old@anahome.example", by: "import", at: ago(9 * DAY), until: ago(DAY), member: "mem_ana", why: "practice" }], "p_2.email": [{ value: "theo.old@theohome.example", by: "import", at: ago(9 * DAY), until: ago(DAY), member: "mem_theo", why: "practice" }] },
   }),
 );
 
@@ -196,6 +209,9 @@ async function main() {
   const ck = cm?.kept.employees as { value: { by: string }; verifications: string[] } | undefined;
   check("a company record she added that was merged into the one on file: kept, attributed to nobody", cm?.record.by === t.FORMER_MEMBER && ck?.value.by === t.FORMER_MEMBER && JSON.stringify(ck?.verifications) === JSON.stringify(["mem_theo"]) && !JSON.stringify(s2.companyMerges).includes("mem_ana"), s2.companyMerges);
   check("  and Theo still sees it", JSON.stringify((await t.buildView(theoTok, { fresh: true })).companies.find((x) => x.name === "Birchway Health")).includes("birchway-health"));
+  const small = ["Ana's set-up draft", "Ana's saved block", "shareofana", "Dale Birchmade", "dale@birchmade.example", "rue@anahome.example", "ana.old@anahome.example"];
+  check("her set-up draft, saved blocks, shared cards, referred leads, the lead she joined through and her replaced email: gone", !small.some((x) => JSON.stringify(s2).includes(x)) && !s2.peers?.offers?.mem_ana, small.filter((x) => JSON.stringify(s2).includes(x)));
+  check("  Theo's stay", ["Theo's set-up draft", "shareoftheo", "pia@oakmade.example", "theo.old@theohome.example"].every((x) => JSON.stringify(s2).includes(x)) && !!s2.peers?.offers?.mem_theo);
   check("Theo's own data untouched", !!s2.profiles.mem_theo && !!s2.connector!.alerts.mem_theo && !!(s2 as { paths?: Record<string, unknown> }).paths?.mem_theo);
   check("no trace of her address or her name in the state", !JSON.stringify(s2).includes("mem_ana@example.com") && !JSON.stringify(s2.closures).includes("Ana"));
   check("it can't come back after: not by the link, not by an admin", (await A.restoreByLink(keyLast)) === null && /can't come back|isn't closed/.test((await refusedMsg(A.adminRestore("tok-mem_admin", pub("mem_ana")))) ?? ""));

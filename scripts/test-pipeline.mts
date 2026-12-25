@@ -237,6 +237,10 @@ async function main() {
   const PA = await import("../lib/pipelineActions");
   const tools = await import("../lib/mcp/tools");
   const { movesFor } = await import("../lib/movesView");
+  const Known = await import("../lib/notify/known");
+  const Inbox = await import("../lib/inbox");
+  const Paths = await import("../lib/paths");
+  const { personDraftKey } = await import("../lib/personDrafts");
 
   const ORIGIN = "https://post.example.com";
   const ANA = "tok-ana-pipe";
@@ -728,6 +732,24 @@ async function main() {
   await sync("mem_ana");
   const outr0 = await at(ANA, "c_outr");
   check("set-up: Gmail opens an entry at Outerbank by itself, to Oli, and she does nothing with it", outr0?.source === "gmail" && outr0.to.name === "Oli Example" && outr0.notes.length === 0, outr0);
+  // Minutes before, she marks a note to Priya as sent: the deal keeps itself for Undo as it was, Priya in it.
+  await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_corv"), from: "network", to: { name: "Priya Raman", google: true }, mark: true } as never);
+  check("set-up: the deal kept for Undo has Priya in it", !!raw("c_corv")?.markUndo?.prev?.includes("Priya Raman"), raw("c_corv")?.markUndo);
+  // What else names them because she knows them: the bell's lines, one waiting for the morning's email, and a note she started.
+  // Lin is in her contacts file too, and Pella held the seat at Tallgrass.
+  const knew = (c: string, name: string, company: string) => ({
+    id: `known:lead:${pub(c)}:Sales:${today}`, at: iso(-HOUR), kind: "known" as const, sub: "From your own contacts", href: `/?c=${pub(c)}`, alert: "known",
+    line: Known.knownLine({ leader: { key: c, companyId: c, companyName: company, nameKey: "", fn: "Sales", at: iso(-HOUR), californian: false }, person: { name, nameKey: "", companyId: null, company: null, src: "google" } }, company),
+  });
+  await T.tableInternals.mutate((s) => {
+    Inbox.pushInbox(s, "mem_ana", [knew("c_lark", "Dana Whitfield", "Larkfield Robotics"), knew("c_dune", "Lin Okafor", "Dune Analytics")]);
+    ((s.alertWatch ??= Inbox.emptyWatch()).members.mem_ana ??= { keys: [] }).daily = [{ ...knew("c_corv", "Priya Raman", "Corvid Health"), name: "Someone you know changed jobs", email: true, yes: true }];
+    ((s as { paths?: Record<string, unknown> }).paths ??= {}).mem_ana = { csv: { at: iso(-DAY), rows: [{ n: "Lin Okafor", c: "Elsewhere Co" }], skipped: 0 } };
+  });
+  for (const [c, name] of [["c_corv", "Priya Raman"], ["c_tall", "Pella Quist"]]) await act(ANA, { type: "personDraft", op: "save", key: personDraftKey(pub(c), name)!, subject: "Hello", body: `For ${name}: a note I started.` });
+  const drafts = async () => Object.keys((await T.personDraftsFor(ANA))!.drafts);
+  const bell = (m: string) => (JSON.parse(stateFile()).inbox?.[m] ?? []).filter((x: { kind: string }) => x.kind === "known").map((x: { line: string }) => x.line) as string[];
+  check("set-up: the bell names Dana and Lin, and she has a note to Priya and one to Pella", bell("mem_ana").length === 2 && (await drafts()).length === 2, [bell("mem_ana"), await drafts()]);
   check("set-up: every one of those people is in her state before", GOOGLE_PEOPLE.every((w) => stateFile().includes(w)), GOOGLE_PEOPLE.filter((w) => !stateFile().includes(w)));
   const stages0 = Object.fromEntries((await view(ANA)).entries.map((e) => [e.company, { stage: e.stage, dates: e.dates }]));
   const larkRaw0 = raw("c_lark")!;
@@ -737,6 +759,10 @@ async function main() {
   const s1 = stateFile();
   check("no name, email or title from Google is left anywhere in the state", !has(s1, GOOGLE_PEOPLE).length, has(s1, GOOGLE_PEOPLE));
   check("her network is gone, Bo's stays", !JSON.parse(s1).network?.mem_ana && !!JSON.parse(s1).network?.mem_bo);
+  check("the bell's line about Dana, the one waiting for the morning and the note to Priya are gone", !bell("mem_ana").some((l) => /Dana/.test(l)) && !JSON.parse(s1).alertWatch.members.mem_ana?.daily?.length && !(await drafts()).some((k) => /priya/.test(k)), [bell("mem_ana"), await drafts()]);
+  check("  the line about Lin, whom her contacts file has, and the note to Pella, on Tallgrass's record, stay", bell("mem_ana").length === 1 && /^Lin Okafor, someone you know, is a new Sales leader at Dune Analytics$/.test(bell("mem_ana")[0]) && (await drafts()).length === 1, [bell("mem_ana"), await drafts()]);
+  await Paths.deleteContacts(ANA);
+  check("  her contacts file deleted: the line about Lin goes with it", bell("mem_ana").length === 0, bell("mem_ana"));
   const av1 = await view(ANA);
   check("the entry only Gmail opened (Outerbank) is gone", !av1.entries.some((e) => e.company === pub("c_outr")));
   const kept = ["c_lark", "c_corv", "c_salt", "c_tall", "c_harb", "c_copp", "c_pine", "c_bfin", "c_dune"];
@@ -885,6 +911,67 @@ async function main() {
     });
     return !!(await refused(PA.performPipeline(ANA, { type: "pipeline.unsent", id: outr!.id } as never))) && (await at(ANA, "c_outr"))?.stage === "sent";
   })());
+
+  console.log("\nold copies go: a deal kept for its Undo once the ten minutes are over, a line about someone from a source deleted since");
+  {
+    const { oldCopiesTick } = await import("../lib/oldCopies");
+    const said: string[] = [];
+    /** One look of the timer, and what it said in the log. */
+    const look = async (ms = Date.now()) => {
+      const log = console.log;
+      console.log = (...x: unknown[]) => void said.push(x.join(" "));
+      return oldCopiesTick(ms).finally(() => (console.log = log));
+    };
+    const deals = async () => Object.fromEntries(Object.entries((await T.loadState()).pipeline!).map(([id, l]) => [id, l.entries.map((e) => ({ ...e, markUndo: undefined }))]));
+    const copy = async (m: string, c: string) => (await T.loadState()).pipeline![m].entries.find((e) => e.companyId === c)?.markUndo;
+    // Cy tapped twice about someone from a Google account that is not connected anymore; Ana's tap at Tallgrass is from this minute.
+    const noa = { type: "pipeline.sent", companyId: pub("c_pine"), from: "network", to: { name: "Noa Aldermade", google: true }, mark: true } as never;
+    await PA.performPipeline(CY, noa);
+    await PA.performPipeline(CY, noa);
+    await T.tableInternals.mutate((s) => void (s.pipeline!.mem_cy.entries.find((e) => e.companyId === "c_pine")!.markUndo!.at = new Date(Date.now() - 3 * DAY).toISOString()));
+    await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_tall"), from: "record", mark: true } as never);
+    // Cy's bell still names Noa too, and has a line about Lin, who is in his contacts file. Mem_gone's account was deleted before its purge reached a lead he referred.
+    const line = (who: string, c: string) => ({ id: `known:lead:${pub(c)}:Ops:${today}`, at: iso(-HOUR), kind: "known" as const, line: `${who}, someone you know, is a new Ops leader at Somewhere`, sub: "From your own contacts", href: `/?c=${pub(c)}`, alert: "known" });
+    await T.tableInternals.mutate((s) => {
+      Inbox.pushInbox(s, "mem_cy", [line("Noa Aldermade", "c_pine"), line("Lin Okafor", "c_dune")]);
+      ((s as { paths?: Record<string, unknown> }).paths ??= {}).mem_cy = { csv: { at: iso(-DAY), rows: [{ n: "Lin Okafor", c: "Elsewhere Co" }], skipped: 0 } };
+      (s.closures ??= {}).mem_gone = { at: iso(-40 * DAY), by: "member", purgeAt: iso(-10 * DAY), purgedAt: iso(-10 * DAY) } as never;
+      ((s.peers ??= { passes: [], teams: [], circles: [], mutes: {}, seen: {} } as never) as { links?: unknown[] }).links = [{ id: "ll_1", key: "k", by: "mem_gone", companyId: "c_dune", name: "Dale Birchmade", email: "dale@birchmade.example", why: "w", at: iso(-50 * DAY), exp: iso(-43 * DAY) }];
+    });
+    const was = JSON.stringify(await deals());
+    check("set-up: two copies past their time, one of them with someone in it, and one from this minute", !!(await copy("mem_cy", "c_pine"))?.prev?.includes("Noa Aldermade") && !!(await copy("mem_ana", "c_outr")) && !!(await copy("mem_ana", "c_tall")));
+    const first = await look();
+    check("the first look after a start takes both off, every member's, and leaves the deals as they are", first?.undo === 2 && !(await copy("mem_cy", "c_pine")) && !(await copy("mem_ana", "c_outr")) && JSON.stringify(await deals()) === was, first);
+    check("  the line about Noa goes, the one about Lin stays, and the deleted account's referred lead goes", first?.lines === 1 && first.accounts === 1 && bell("mem_cy").length === 1 && /^Lin/.test(bell("mem_cy")[0]) && !stateFile().includes("Dale Birchmade"), [first, bell("mem_cy")]);
+    check("the log says how many, and nobody's name", said.length === 1 && said[0] === "Old copies deleted: 2 copies of a deal past its ten minutes of Undo, at 2 members (1 with someone from a Google account disconnected since); 1 line about someone known from a source deleted since, at 1 member; what was left of 1 deleted account. What a member typed or did keeps 0 deals at 0 members (0 with Gmail connected now) when their Google goes.", said);
+    check("a copy still in its ten minutes stays, and Undo works", (await PA.performPipeline(ANA, { type: "pipeline.unsent", id: (await at(ANA, "c_tall"))!.id } as never)).message.startsWith("Undone."));
+    await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_tall"), from: "record", mark: true } as never);
+    const N = Date.now();
+    check("once a day: nothing more that day, and the next day's look takes the rest", (await look(N + 23 * HOUR)) === null && !!(await copy("mem_ana", "c_tall")) && (await look(N + 25 * HOUR))?.undo === 1 && !(await copy("mem_ana", "c_tall")) && said.length === 2, said);
+    // 800 members with 5 each: many small changes, and the thread is never held for 100 ms of work.
+    const one = structuredClone((await T.loadState()).pipeline!.mem_ana.entries.find((e) => e.companyId === "c_tall")!);
+    await T.tableInternals.mutate((s) => {
+      for (let m = 0; m < 800; m++) s.pipeline![`mem_many${m}`] = { intros: [], entries: Array.from({ length: 5 }, (_, k) => ({ ...one, id: `m${m}k${k}`, markUndo: { at: iso(-DAY), prev: JSON.stringify(one) } })) };
+    });
+    let hold = 0;
+    let on = true;
+    let c = process.cpuUsage();
+    const turn = () => {
+      const d = process.cpuUsage(c);
+      hold = Math.max(hold, (d.user + d.system) / 1000);
+      c = process.cpuUsage();
+      if (on) setImmediate(turn);
+    };
+    turn();
+    const many = await look(N + 50 * HOUR);
+    on = false;
+    check("4,000 of them: all gone, never 100 ms of work at a time", many?.undo === 4000 && hold < 100 && !!said.at(-1)?.startsWith("Old copies deleted: 4,000 copies of a deal past its ten minutes of Undo, at 800 members (0 with"), [many, Math.round(hold), said.at(-1)]);
+    await T.tableInternals.mutate((s) => {
+      for (const id of Object.keys(s.pipeline!)) if (id.startsWith("mem_many")) delete s.pipeline![id];
+    });
+    const jobs = readFileSync(path.join(process.cwd(), "lib/jobs.ts"), "utf8");
+    check("the timer's look runs it", /await part\("old copies", async \(\) => \(await import\("\.\/oldCopies"\)\)\.oldCopiesTick\(nowMs\)\);/.test(jobs));
+  }
   const PS = readFileSync(path.join(process.cwd(), "app/post/pipelineStore.ts"), "utf8");
   const PC = readFileSync(path.join(process.cwd(), "app/post/ui3/PersonCard.tsx"), "utf8");
   const NW = readFileSync(path.join(process.cwd(), "app/post/ui3/Network.tsx"), "utf8");

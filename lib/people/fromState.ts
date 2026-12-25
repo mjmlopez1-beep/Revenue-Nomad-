@@ -45,19 +45,20 @@ function* sharedSteps(g: G, s: State): Generator<void, Shared> {
     if (!Object.hasOwn(s.leaders!, companyId) || !g.companies.has(companyId)) continue;
     const seen = new Set<string>();
     for (const l of [...Object.values(rec.functions ?? {}), ...(rec.top ? [rec.top] : [])]) {
-      if (!l.name || seen.has(l.name)) continue;
+      if (!l.name || seen.has(l.name) || T.nameKeptOff(g, s, companyId, l.name)) continue;
       seen.add(l.name);
       leaders.push({ companyId, name: l.name, ...(l.title ? { title: l.title } : {}), ...(l.since ? { since: l.since } : {}), seenAt: l.seenAt, ...(l.california ? { california: true } : {}) });
     }
   }
   const people: PersonOnFile[] = [];
-  for (const p of g.contacts.values()) {
+  for (const p of T.everyoneOf(g)) {
     if ((++n & 127) === 0) yield;
+    if (p.hidden === "asked") continue;
     const name = T.live(p, s, "name") ?? p.seedFields.name;
     if (!p.companyId || !name) continue;
     const title = T.live(p, s, "title") ?? p.seedFields.title;
     const location = T.live(p, s, "location") ?? p.seedFields.location;
-    people.push({ companyId: p.companyId, name, ...(title ? { title } : {}), ...(location ? { location } : {}) });
+    people.push({ companyId: p.companyId, name, ...(title ? { title } : {}), ...(location ? { location } : {}), ...(p.hidden ? { california: true } : {}) });
   }
   let names: Map<string, string> | null = null;
   function* nameSteps(): Generator<void, void> {
