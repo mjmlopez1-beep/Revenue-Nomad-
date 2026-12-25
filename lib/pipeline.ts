@@ -845,6 +845,9 @@ export function planTap(log: PipelineLog, e: PipelineEntry, o: { do: PlanDo; see
   if (done) e.markUndo = undo;
   return done;
 }
+/** What a member can change on a deal, as the page or the state has it. Its Undo from Home's plan stays ten minutes, and never takes back what they did there since (pipeline.unsent `as`). */
+export const dealAs = (e: { stage: Stage; follow: number; dates: Partial<Record<Stage, string>>; notes: readonly unknown[]; value?: DealValue | number | null; pitch?: string | null }): string =>
+  [e.stage, e.follow, ...Object.values(e.dates).sort(), e.notes.length, (typeof e.value === "object" ? e.value?.amount : e.value) ?? "", e.pitch ?? ""].join("|");
 /** Take a tap back (MARK_UNDO_MS): the deal as it was, or out when the tap created it. Null when it is too late. */
 export function undoTap(log: PipelineLog, e: PipelineEntry, nowMs: number): PipelineEntry | "gone" | null {
   const u = e.markUndo;
@@ -1049,8 +1052,8 @@ export type PipelineDealAction =
   | { type: "pipeline.deal"; companyId: string; stage?: MoveStage; value?: number | string | null; pitch?: string | null }
   /** Change what a deal is worth a month, or the seat pitched (null takes it off; left out keeps it). */
   | { type: "pipeline.value"; id: string; value?: number | string | null; pitch?: string | null }
-  /** Undo the member's "Mark as sent" (a few minutes): the deal goes back as it was, or out when the tap created it. */
-  | { type: "pipeline.unsent"; id: string }
+  /** Undo the member's "Mark as sent" (a few minutes): the deal goes back as it was, or out when the tap created it. `as`: the deal as the tap left it (dealAs). */
+  | { type: "pipeline.unsent"; id: string; as?: string }
   /** Home's Follow up: hide a row that is not a deal's own next move, by its key (lib/dayTypes.ts), or bring it back. */
   | { type: "pipeline.hideRow"; key: string; undo?: boolean }
   /** Home's "Your first reply": one answer about a deal, as its card was drawn (planTap). Taken back with "pipeline.unsent". */

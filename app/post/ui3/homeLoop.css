@@ -253,6 +253,14 @@
 /* The loop owns lime on Home: the path and plan cards under it are quiet (skin.css, one main action a section). */
 .ui3[data-skin="merlin"] .lt-summary .dl-under :is(.m-btn-primary, .btn-pine, .btn-volt):not(.m-sheet *, [role="dialog"] *) { background: var(--m-quiet); color: #0b1d18; border-color: transparent; box-shadow: none; }
 
+/* What an answer did, with its Undo (planSaid.tsx): a line of the page over the card, so it covers nothing. Drawn empty it takes no room. */
+.ui3 .rp-said { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 52px; padding: 4px 4px 4px 16px; border-radius: 12px; background: var(--m-ink); color: #fbf9f4; font: 600 var(--m-fs-14)/1.35 var(--m-f-text); scroll-margin-top: 80px; }
+.ui3 .rp-said.none { position: absolute; min-height: 0; padding: 0; }
+.ui3 .rp-said > [role="status"] { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.ui3 .rp-said > [data-plan-undo] { flex: none; min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--m-action); font: 700 var(--m-fs-14)/1 var(--m-f-text); cursor: pointer; }
+.ui3 .rp-said > [data-plan-undo]:hover { background: rgba(255, 255, 255, 0.1); }
+.ui3 .rp-said > .toast-x { width: 44px; height: 44px; margin: 0; }
+.ui3 .rp-said > button:focus-visible { outline: 2px solid var(--m-action); outline-offset: -2px; }
 /* Your first reply (FirstReply.tsx), at the top of a trial member's Home: one card, its steps, its rows, one lime. Its edge is the one the cards under it keep. */
 .ui3 .fr { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .ui3 .rp-card { display: flex; flex-direction: column; align-items: stretch; gap: 14px; min-width: 0; padding: 22px; border: 1px solid var(--m-line); border-radius: var(--m-r-lg); background: #fff; }
@@ -263,8 +271,7 @@
 .ui3 .rp-h:focus { outline: none; }
 .ui3 .rp-h2 { margin: 0; font: 800 var(--m-fs-20)/1.25 var(--m-f-display); color: var(--m-ink); text-wrap: balance; }
 .ui3 .rp-p { margin: 0; font: 500 var(--m-fs-16)/1.4 var(--m-f-text); color: var(--m-muted); text-wrap: balance; }
-/* The first step has the longest words ("1 of 3 notes"): on a phone it gets the room to say them on one line. */
-.ui3 .rp-steps { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; list-style: none; margin: 4px 0 0; padding: 0; }
+.ui3 .rp-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; list-style: none; margin: 4px 0 0; padding: 0; }
 .ui3 .rp-steps li { display: flex; align-items: center; gap: 8px; min-width: 0; padding-top: 12px; border-top: 4px solid var(--m-line); font: 600 var(--m-fs-14)/1.2 var(--m-f-text); color: var(--m-muted); }
 .ui3 .rp-steps i { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--m-quiet); color: #4e5c56; font: 700 var(--m-fs-12)/1 var(--m-f-text); }
 .ui3 .rp-steps i svg { width: 12px; height: 12px; }
@@ -289,6 +296,9 @@
 .ui3 .rp-rows .m-btn, .ui3 .rp-con .m-btn { padding: 0 14px; font-size: var(--m-fs-14); white-space: nowrap; }
 .ui3 .rp-do { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .ui3 .rp-do .m-btn { max-width: 100%; }
+/* The last days' conversations: one button each, all one width. */
+.ui3 .rp-tight .rp-do .m-btn { width: 104px; padding: 0 8px; }
+.ui3 .rp-tight + .rp-link { margin: -8px 0; }
 /* The lime button is as wide as the quiet ones over and under it: their border counts. */
 .ui3 .rp-do .m-btn-primary { border: 1px solid transparent; }
 .rp-link { align-self: center; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; max-width: 100%; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--m-muted); font-family: inherit; font-size: var(--m-fs-14); font-weight: 600; line-height: 1.2; white-space: nowrap; cursor: pointer; }
@@ -314,6 +324,9 @@
 .ui3 .rp-card.won .rp-steps .done { border-top-color: #8fcbaa; }
 .ui3 .rp-card.won .rp-steps .done i { background: #8fcbaa; color: var(--m-forest); }
 .rp-card.won .rp-link, .rp-card.won .rp-link:hover:not(:disabled) { color: #c5d4cc; }
+/* Its lime button is the brightest thing on it. */
+.ui3[data-skin="merlin"] .rp-card.won .m-btn-secondary { border-color: #5e7a6e; background: transparent; color: #fbf9f4; }
+.ui3[data-skin="merlin"] .rp-card.won .m-btn-secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
 /* On the note it opened: its place and why now on one line, then the note itself, then who it goes to. */
 .rp-note { display: flex; align-items: center; gap: 10px; min-width: 0; margin: 0; }
 .rp-why { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--m-muted); font-family: inherit; font-size: var(--m-fs-14); font-weight: 500; line-height: 1.4; }
@@ -322,7 +335,11 @@
 .mn-sheet:has([data-plan-note]) .mn-foot:not(:has(.btn-pine)) :is(.ne-btn.ne-primary, .ne-clay-strong .cy-btn:not([disabled])) { border-color: transparent; background: var(--volt); box-shadow: none; color: var(--pine); font-size: var(--m-fs-16); font-weight: 700; }
 .mn-foot:not(:has(.btn-pine)) .ppl-earn.cu-btn[data-free]:hover:not(:disabled) { background: var(--volt-hover); }
 .mn-fields.rp-first .mn-body { border-bottom: 1px solid var(--line); }
-.mn-fields.rp-first .mn-field:last-child { border-bottom: 0; }
+.mn-fields.rp-first .mn-field:last-child, .mn-fields.rp-more .mn-field:last-child { border-bottom: 0; }
+/* A follow-up to someone whose email Merlin lacks: where the note goes, and Copy note as wide as the note. */
+.rp-paste { margin: 0; color: var(--m-muted, #5b6a64); font-family: inherit; font-size: var(--m-fs-14); font-weight: 500; line-height: 1.4; }
+.mn-acts > .rp-copy { flex: 1 1 100%; justify-content: center; }
+.sd-ways > .rp-more { flex: 1 1 100%; }
 .sd-ways > .mn-promise { flex-basis: 100%; }
 .ui3 .wp-ask .rp-ask-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .ui3 .wp-ask .rp-note + textarea { margin-top: 12px; }
@@ -330,8 +347,11 @@
 @media (min-width: 768px) {
   .mn-foot .ppl-earn.cu-btn[data-free] { min-height: 48px; }
 }
+@media (min-width: 641px) {
+  /* The first button of every row is one width, so what stands beside it lines up. */
+  .ui3 .rp-rows .rp-do .m-btn { min-width: 104px; }
+}
 @media (min-width: 761px) {
-  .ui3 .rp-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ui3 .rp-asks { flex-direction: row; flex-wrap: wrap; align-items: center; }
   .ui3 .rp-asks .m-btn { min-width: 208px; }
   .ui3 .rp-card > .rp-link { align-self: flex-start; margin-left: -12px; }
@@ -346,6 +366,18 @@
   .ui3 .rp-rows .rp-do.under .m-btn { flex: 1 1 0; min-width: 0; padding: 0 8px; }
   .ui3 .rp-rows .m-btn { padding: 0 12px; }
   .ui3 .rp-tiles li { padding: 14px 10px; }
+  /* "1 of 3 notes" is the one label too long for a third of the card. */
+  .ui3 .rp-steps[data-wide] { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); }
+  /* Name, company and day each have one line: three rows, the counts and the price fit on the first screen. */
+  .ui3 .rp-tight .rp-t b, .ui3 .rp-tight .rp-when > span > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .ui3 .rp-tight .rp-when > span { flex-direction: column; margin-left: 0; }
+  .ui3 .rp-tight .rp-when > span > span { max-width: 100%; padding-left: 0; }
+  .ui3 .rp-tight .rp-when i { display: none; }
+  /* "moved to Meeting 3 days ago": where both don't fit, the day falls to a second line nobody sees. */
+  .ui3 .rp-tight .rp-when > span > span:has(> span) { height: 1.35em; white-space: normal; }
+  .ui3 .rp-tight .rp-when > span > span > span { display: inline-block; }
+  .ui3 .rp-con { grid-template-columns: 44px minmax(0, 1fr); }
+  .ui3 .rp-con .m-btn { grid-column: 1 / -1; }
 }
 /* The plan holds Home's lime: every section under it is quiet. */
 .ui3[data-skin="merlin"] .dl-quiet :is(.m-btn-primary, .btn-pine, .btn-volt):not(.m-sheet *, [role="dialog"] *) { background: var(--m-quiet); color: #0b1d18; border-color: transparent; box-shadow: none; }

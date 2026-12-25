@@ -341,6 +341,7 @@ export function NoteSheet({
       findFree={ways.findFree}
       copy={() => void copy()}
       part={part}
+      free={freeEmail}
     />
   );
   const markSent = (
@@ -403,7 +404,7 @@ export function NoteSheet({
             <span className="mn-v mn-v-none">
               {buyer?.email === "locked"
                 ? freeEmail
-                  ? `${freeEmailWords(first)} Or copy the note.`
+                  ? freeEmailWords(first)
                   : `${lockedEmailWords(first)} Or copy the note.`
                 : to
                   ? `No email yet for ${first}.`

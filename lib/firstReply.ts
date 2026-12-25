@@ -552,6 +552,8 @@ export const planTiles = (n: ReplyPlan["n"]): { n: number; label: string }[] =>
     { n: n.replies, label: n.replies === 1 ? "reply" : "replies" },
     { n: n.calls, label: n.calls === 1 ? "call" : "calls" },
   ].filter((v) => v.n > 0);
+/** On a follow-up to someone Merlin has no email for: where it goes. `back`: they wrote last. */
+export const pasteLine = (first: string, back: boolean): string => (back ? `Paste the note where ${first} wrote to you.` : `Paste the note where you wrote to ${first}.`);
 /** What an answer did, on the message with its Undo: who said it, or which company moved. */
 export function planSaid(d: PlanDo, first: string, co: string | null): string {
   const deal = co ?? "This company";

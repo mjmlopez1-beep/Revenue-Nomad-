@@ -723,7 +723,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       case "pipeline.unsent": {
         // Undo "Mark as sent": the deal as it was before the tap, or out of the pipeline when the tap created it.
         const e = entry(a.id);
-        const was = P.undoTap(log, e, nowMs);
+        const was = firstReplyOn() && typeof a.as === "string" && a.as !== P.dealAs(e) ? null : P.undoTap(log, e, nowMs);
         if (!was) throw new ActionError("That can't be undone anymore. Move the deal by hand.");
         return was === "gone" ? "Undone. It's out of your pipeline." : `Undone. Back to ${P.STAGE_WORDS[was.stage]}.`;
       }

@@ -407,11 +407,13 @@ import { TOAST_MERGE_MS, mergeToastText } from "../post/nudges"; // [ux ws3]
  * A toast can carry one action ("Undo") and its own time on screen. The action closes the
  * toast when tapped. Without opts a toast is text only, as before.
  */
-export type ToastOpts = { action?: { label: string; onClick: () => void }; ms?: number; /** A small picture before the words (a first unlock): the caller draws it, so nothing is loaded for it here. */ art?: ReactNode; /** Never over an open sheet: hidden while one is up, back when it closes (globals.css .toast-behind). */ behind?: boolean; /** This toast alone: the ones still up go (the design switch says one thing at a time). */ only?: boolean; /** At the top of the page, pushing it down, so it can never cover a button (the ask about another device). */ flow?: boolean };
+export type ToastOpts = { action?: { label: string; onClick: () => void }; ms?: number; /** Its Undo works for ten minutes: Home's plan keeps it that long (post/ui3/planSaid.tsx). */ keep?: boolean; /** A small picture before the words (a first unlock): the caller draws it, so nothing is loaded for it here. */ art?: ReactNode; /** Never over an open sheet: hidden while one is up, back when it closes (globals.css .toast-behind). */ behind?: boolean; /** This toast alone: the ones still up go (the design switch says one thing at a time). */ only?: boolean; /** At the top of the page, pushing it down, so it can never cover a button (the ask about another device). */ flow?: boolean };
 type Toast = { id: number; text: string; err?: boolean; action?: ToastOpts["action"]; art?: ReactNode; behind?: boolean; flow?: boolean };
 export type ToastFn = (text: string, err?: boolean, opts?: ToastOpts) => void;
 const ToastCtx = createContext<ToastFn>(() => {});
 export const useToast = () => useContext(ToastCtx);
+/** Around a part of a page whose messages show somewhere else on it (post/ui3/planSaid.tsx). */
+export const ToastVia = ToastCtx.Provider;
 
 /** A toast younger than this survives a page change: it is the answer to the tap that changed the page. */
 export const TOAST_KEEP_ON_LEAVE_MS = 900;

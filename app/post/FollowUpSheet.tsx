@@ -13,6 +13,7 @@
  * Mark as sent does. Off: exactly as before.
  *
  * Opened from Home's plan (ui3/planNote.tsx) it is the note first, one button to send it, and everything else behind Other ways.
+ * Someone already written to whose email Merlin lacks was written to somewhere else: Copy note is the button, and says where to paste it.
  */
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Me } from "@/lib/tableTypes";
@@ -79,6 +80,10 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
   // To: what the member typed, else the last note's address, else the member's own for them from any source (app/post/recipient.ts).
   const own = useRecipientEmail({ companyId: rec.company, name: to0, personId: ways.personId, clayAt: ways.clayAt });
   const toAddr = to ?? thread?.to ?? own?.email ?? "";
+  // Typing an address by hand keeps the sheet as it is under their fingers.
+  const [typed, setTyped] = useState(false);
+  const [waysOpen, setWaysOpen] = useState(false);
+  const paste = !!plan?.paste && (typed || (!ways.locked && !(thread?.to ?? own?.email)));
   const [when, setWhen] = useState<When>("now");
   const subjectOut = thread && subject === draft.subject ? `Re: ${thread.subject.replace(/^\s*re:\s*/i, "")}` : subject;
   const wait = canWait(send.view, rec.company, toAddr, subjectOut);
@@ -142,8 +147,9 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
       addAt={ways.addAt}
       findFree={ways.findFree}
       onUsed={() => used()}
-      copy={plan ? () => void copy() : undefined}
+      copy={plan && !paste ? () => void copy() : undefined}
       part={part}
+      lead={paste ? "copy" : undefined}
     />
   );
   const promise = (
@@ -175,7 +181,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
   // Who it goes to and its subject: over the note, or under it from Home's plan, where the note comes first.
   const address = (
     <>
-      <ToInput id="fu-to" value={toAddr} onChange={setTo} name={to0} from={send.on && thread && toAddr.trim().toLowerCase() === thread.to ? "Goes in the same Gmail thread as your last note" : null} />
+      <ToInput id="fu-to" value={toAddr} onChange={(v) => (setTo(v), paste && setTyped(true))} name={to0} from={send.on && thread && toAddr.trim().toLowerCase() === thread.to ? "Goes in the same Gmail thread as your last note" : null} />
       <div className="mn-field">
         <label className="mn-k" htmlFor="fu-subject">
           Subject
@@ -184,6 +190,46 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
       </div>
     </>
   );
+  const approveBtn = (lead: boolean) => (
+    <button type="button" className={`btn${lead ? " btn-pine" : ""} mn-go sd-approve`} disabled={approve.busy} aria-busy={approve.busy} onClick={approveIt}>
+      <SendIcon /> {approve.busy ? "Sending" : "Approve and send"}
+    </button>
+  );
+  const whenPick = <WhenPick value={when} onChange={setWhen} first={toFirst ?? "they"} can={wait} />;
+  const inMail = gmail ? (
+    <a className="mn-other" href={mailtoLink(toAddr, send.on ? subjectOut : subject, body)} onClick={() => used()}>
+      Another mail app
+    </a>
+  ) : null;
+  // Where the note goes, then Copy note; its To, its subject and every other way to them wait behind Other ways.
+  const pasteFoot = paste ? (
+    <div className="mn-foot">
+      <SendAsk />
+      <p className="rp-paste" data-plan-paste>
+        {plan!.paste}
+      </p>
+      <div className="mn-acts">
+        <button type="button" className="btn btn-pine mn-go rp-copy" onClick={() => void copy()}>
+          Copy note
+        </button>
+        <OtherWays tuck label={PLAN_WAYS} onOpen={setWaysOpen}>
+          {waysOpen ? <div className="mn-fields rp-more">{address}</div> : null}
+          {gmail ? null : noEmail("rest")}
+          {send.on && gmail ? whenPick : null}
+          {send.on && gmail ? approveBtn(false) : null}
+          {gmail ? (
+            <a className="btn mn-go" href={gmail} target="_blank" rel="noreferrer" onClick={() => used()}>
+              <BrandLogo brand="gmail" size={16} named /> Open in Gmail
+            </a>
+          ) : null}
+          {inMail}
+          {answers}
+          {markSent}
+          {promise}
+        </OtherWays>
+      </div>
+    </div>
+  ) : null;
   if (sentAsk.open)
     return (
       <Sheet title={sentHead(toFirst)} onClose={sentAsk.close} dialog className="mn-sheet" footer={<SentButtons onYes={sentAsk.yes} onNotYet={sentAsk.notYet} />}>
@@ -217,50 +263,44 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
       dialog
       className="mn-sheet"
       footer={
-        <div className="mn-foot">
-          <SendAsk />
-          <div className="mn-acts">
-            {send.on && (
-              <button type="button" className="btn btn-pine mn-go sd-approve" disabled={approve.busy} aria-busy={approve.busy} onClick={approveIt}>
-                <SendIcon /> {approve.busy ? "Sending" : "Approve and send"}
-              </button>
-            )}
-            {!gmail && noEmail(plan ? "first" : undefined)}
-            {planMail ? (
-              <a className="btn btn-pine mn-go" href={gmail!} target="_blank" rel="noreferrer" onClick={() => used()}>
-                <BrandLogo brand="gmail" size={16} named /> Open in Gmail
-              </a>
-            ) : null}
-            <OtherWays tuck={!!plan || tuck} label={plan ? PLAN_WAYS : undefined}>
-            {plan && !gmail ? noEmail("rest") : null}
-            {gmail && !planMail ? (
-              <a className={`btn${send.on ? "" : " btn-pine"} mn-go`} href={gmail} target="_blank" rel="noreferrer" onClick={() => used()}>
-                <BrandLogo brand="gmail" size={16} named /> Open in Gmail
-              </a>
-            ) : null}
-            {plan && !gmail ? null : (
-              <button type="button" className="btn mn-go" onClick={() => void copy()}>
-                Copy note
-              </button>
-            )}
-            {gmail && (
-              <a className="mn-other" href={mailtoLink(toAddr, send.on ? subjectOut : subject, body)} onClick={() => used()}>
-                Another mail app
-              </a>
-            )}
-            {plan ? answers : null}
-            {(plan || tuck) && markSent}
-            {plan ? promise : null}
-            </OtherWays>
-          </div>
-          {plan ? null : (
-            <div className="mn-last">
-              {promise}
-              {answers}
-              {!tuck && markSent}
+        pasteFoot ?? (
+          <div className="mn-foot">
+            <SendAsk />
+            <div className="mn-acts">
+              {send.on && approveBtn(true)}
+              {!gmail && noEmail(plan ? "first" : undefined)}
+              {planMail ? (
+                <a className="btn btn-pine mn-go" href={gmail!} target="_blank" rel="noreferrer" onClick={() => used()}>
+                  <BrandLogo brand="gmail" size={16} named /> Open in Gmail
+                </a>
+              ) : null}
+              <OtherWays tuck={!!plan || tuck} label={plan ? PLAN_WAYS : undefined}>
+              {plan && !gmail ? noEmail("rest") : null}
+              {gmail && !planMail ? (
+                <a className={`btn${send.on ? "" : " btn-pine"} mn-go`} href={gmail} target="_blank" rel="noreferrer" onClick={() => used()}>
+                  <BrandLogo brand="gmail" size={16} named /> Open in Gmail
+                </a>
+              ) : null}
+              {plan && !gmail ? null : (
+                <button type="button" className="btn mn-go" onClick={() => void copy()}>
+                  Copy note
+                </button>
+              )}
+              {inMail}
+              {plan ? answers : null}
+              {(plan || tuck) && markSent}
+              {plan ? promise : null}
+              </OtherWays>
             </div>
-          )}
-        </div>
+            {plan ? null : (
+              <div className="mn-last">
+                {promise}
+                {answers}
+                {!tuck && markSent}
+              </div>
+            )}
+          </div>
+        )
       }
     >
       <div className="mn">
@@ -287,9 +327,9 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
             Your follow-up
           </label>
           <textarea ref={box} id="fu-body" className="mn-body" value={body} rows={6} maxLength={2000} onChange={(e) => setBody(e.target.value)} />
-          {plan ? address : null}
+          {plan && !paste ? address : null}
         </div>
-        {send.on && <WhenPick value={when} onChange={setWhen} first={toFirst ?? "they"} can={wait} />}
+        {send.on && !paste && whenPick}
         {approve.err && (
           <p className="mn-warn" role="alert">
             {approve.err}

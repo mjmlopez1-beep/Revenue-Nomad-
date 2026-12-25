@@ -35,7 +35,7 @@ import { meetAnyone, meetWords } from "@/lib/firstReplyWords";
 const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
 const AskSheet = dynamic(() => import("./Warm").then((m) => m.AskSheet), { ssr: false });
 
-export function NextStepSheet({ id, rec: given, onClose: close, route, onNone }: { id: string; rec: CompanyRecord | null; onClose: () => void; /** A way in other than the record's own (a person's row on the company page). */ route?: string | null; /** Nobody to write to from here: the company page opens the note to whoever decides. Else the company's page opens. */ onNone?: () => void }) {
+export function NextStepSheet({ id, rec: given, onClose: close, route, to, onNone }: { id: string; rec: CompanyRecord | null; onClose: () => void; /** After an introduction: who decides there, as the page that opened it named them (Home's plan). */ to?: string; /** A way in other than the record's own (a person's row on the company page). */ route?: string | null; /** Nobody to write to from here: the company page opens the note to whoever decides. Else the company's page opens. */ onNone?: () => void }) {
   const c = useApp();
   // Closed once, whoever closes it: a page with several notes to write moves on by one.
   const gone = useRef(false);
@@ -48,6 +48,8 @@ export function NextStepSheet({ id, rec: given, onClose: close, route, onNone }:
   const own = useRecord(id);
   const rec = given ?? own;
   const [late, setLate] = useState(false);
+  // Nobody by that name to write to after all: the note to whoever decides.
+  const [noTo, setNoTo] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setLate(true), RECORD_WAIT_MS);
     return () => clearTimeout(t);
@@ -81,7 +83,7 @@ export function NextStepSheet({ id, rec: given, onClose: close, route, onNone }:
   if (route) return <WaySheet id={id} name={rec?.name ?? null} route={route} deal={deal} due={due} onClose={onClose} />;
   if (answer || closed || away || (step !== null && opened.current !== null && opened.current !== step)) return null;
   // The introducer said yes: the member's first note to who decides there. Never the same ask again.
-  if (deal?.intro?.yes && i && !i.c.hidden) return <CompanyNoteSheet i={i} radar={null} onClose={onClose} />;
+  if (deal?.intro?.yes && i && !i.c.hidden) return to && !noTo ? <PersonDraftSheet r={{ companyId: id, label: to, named: true }} onClose={onClose} onNone={() => setNoTo(true)} /> : <CompanyNoteSheet i={i} radar={null} onClose={onClose} />;
   if (deal && isOpen(deal.stage) && (deal.stage !== "reach" || asked)) return <FollowUpSheet f={due} rec={deal} me={c.me} onClose={onClose} />;
   if (rec?.wayIn.route) return <WaySheet id={id} name={rec.name} route={rec.wayIn.route} way={rec.wayIn} onClose={onClose} />;
   if (rec?.wayIn.record) return <RecordSheet id={id} way={rec.wayIn} onClose={onClose} onNone={none} />;
