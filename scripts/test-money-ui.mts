@@ -31,9 +31,10 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { applyMoney } from "../lib/moneyBook";
 import { moneyPage } from "../lib/moneyPage";
-import type { ClientView, MoneyOp, MoneyPage, MoneySource } from "../lib/moneyTypes";
+import type { ClientView, MoneyOp, MoneyPage, MoneySource, PlanChoice } from "../lib/moneyTypes";
 import { dollars as usd } from "../lib/moneyWords";
-import { chromium, moneyApp, type MoneyApp } from "./moneyApp.mts";
+import { renewalPlan } from "../lib/moneyPlan";
+import { chromium, moneyApp, READER, type MoneyApp } from "./moneyApp.mts";
 import { moneyToken, nowOf, worldOf } from "./moneyWorld.mts";
 import { WORLDS } from "./moneyWorlds.mts";
 import { SAMPLES, pdfOf, pictureOf } from "./sow-samples.mts";
@@ -56,8 +57,8 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const readHome = () => {
   const t = (e: Element | null | undefined) => (e as HTMLElement | null)?.innerText.replace(/\s+/g, " ").trim() ?? "";
   const all = (s: string, in_: ParentNode = document) => [...in_.querySelectorAll<HTMLElement>(s)].filter((e) => e.getClientRects().length);
-  const row = (e: HTMLElement) => [t(e.querySelector(".n b") ?? e.querySelector(".who span:last-child")), t(e.querySelector(".n small")), t(e.querySelector(".v"))];
-  const cells = (e: HTMLElement) => [t(e.querySelector(".who span:last-child")), ...[...e.querySelectorAll("td")].map(t)];
+  const row = (e: HTMLElement) => [t(e.querySelector(".n b") ?? e.querySelector(".who > span:last-child")), t(e.querySelector(".n small")), t(e.querySelector(".v"))];
+  const cells = (e: HTMLElement) => [t(e.querySelector(".who > span:last-child")), ...[...e.querySelectorAll("td")].map(t)];
   return {
     title: t(all(".mo h1")[0]),
     line: t(all(".mo-line.strong")[0]),
@@ -374,7 +375,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tap("Month to month");
         await t.day("When does the next month start?", "2027-01-14");
         await t.tap("30 days");
-        t.check("what the answers come to, before they are saved", same(await t.words(".mo-pair"), ["Committed Jan 14 to Feb 13", "Forecast Feb 14 on"]), await t.words(".mo-pair"));
+        t.check("what the answers come to, before they are saved", same(await t.words(".mo-narrow .mo-pair"), ["Committed Jan 14 to Feb 13", "Forecast Feb 14 on"]), await t.words(".mo-narrow .mo-pair"));
         await t.tidy("how a client pays");
         await t.tap("Save, next client");
         await t.title("How does Quillmere & Sons pay you?");
@@ -382,7 +383,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.type("What does an hour cost?", "250");
         await t.type("Hours in a usual month", "25");
         await t.type("Fewest hours they pay for", "10");
-        t.check("by the hour: what is sure and what is usual", same(await t.words(".mo-pair"), ["Committed $2,500 a month", "Forecast $3,750 a month"]), await t.words(".mo-pair"));
+        t.check("by the hour: what is sure and what is usual", same(await t.words(".mo-narrow .mo-pair"), ["Committed $2,500 a month", "Forecast $3,750 a month"]), await t.words(".mo-narrow .mo-pair"));
         await t.tap("Show my money");
         t.twin.tap({ op: "setTerm", client: t.twin.who("Norwood Dental").id, set: { kind: "retainer", amount: "$4,000", until: null, next: "2027-01-14", notice: 30 } });
         t.twin.tap({ op: "setTerm", client: t.twin.who("Quillmere & Sons").id, set: { kind: "hourly", amount: "$250", hours: "25", minHours: "10" } });
@@ -406,20 +407,91 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         const [yes, no] = await t.words(".mo-b");
         t.check("...with two answers", !!yes && !!no, [yes, no]);
         await t.tap(no);
-        t.check("one client at a time, by name", await t.title("Is this right for Coppervale Health?"), await t.one(".mo h1"));
+        t.check("only what the file leaves open is asked", await t.title("Can Coppervale Health leave before March 31?"), await t.one(".mo h1"));
         const facts = await t.words(".mo-fact");
         t.check("every line that was read, with its page", ["Pays you $8,500 a month Page 2", "Locked in until March 31, 2027 Page 1", "After that Month to month Page 1"].every((f) => facts.includes(f)), facts);
         await t.tidy("the check of an SOW");
-        await t.tap("Looks right");
+        const save = t.p.locator(".mo-b:visible", { hasText: /^\s*Save\s*$/ }).first();
+        t.check("no answer yet: Save waits for it", await save.isDisabled());
+        await t.p.locator('.mo [role=group] button[data-k="0"]:visible').first().click();
+        await save.click();
         const bad = await t.until(() => [...document.querySelectorAll('[data-file="no"]')].some((e) => e.getClientRects().length));
         t.check("a file that can't be read says why, in words, with a way on", bad && (await t.words('[data-file="no"] small')).every((s) => /[a-z] [a-z]/.test(s) && s.endsWith(".")) && (await t.words('[data-file="no"] .mo-link')).includes("Remove"), await t.words('[data-file="no"]'));
         await t.tidy("a file that can't be read");
         await t.tap("Remove");
         await t.back();
-        const page = (await t.app.api(t.key)) as MoneyPage;
+        let page = (await t.app.api(t.key)) as MoneyPage;
+        for (let k = 0; k < 40 && page.sum.best === 0; k++) (await t.p.waitForTimeout(100), (page = await t.app.api(t.key)));
         t.check("the money is what the SOW says", page.sum.committed === 2_550_000 && page.sum.best === 10_200_000, page.sum);
         t.check("...and nothing of the file but its terms is kept", !JSON.stringify(page).includes("weekly pipeline review"));
         await t.home("Money after an SOW", page);
+      },
+    ],
+    [
+      JAN4,
+      "drafts",
+      async (t) => {
+        await t.open();
+        await t.p.locator("[data-found] button").first().click();
+        t.check("one client at a time, by name", (await t.title("Is this right for Coppervale Health?")) && (t.ph ? (await t.one(".mo-over")) === "SOW 1 of 3" : (await t.words(".mo-fl[data-draft]")).length === 3), [await t.one(".mo h1"), await t.one(".mo-over")]);
+        await t.tidy("Is this right?");
+        await t.tap("Change something");
+        await t.title("What is different for Coppervale Health?");
+        await t.type("How much each month?", "9k");
+        await t.tap("Save, next SOW");
+        t.check("the next one takes its place", await t.title("What notice must Norwood Dental give to opt out?"), await t.one(".mo h1"));
+        await t.tap("30 days");
+        await t.tap("Save, next SOW");
+        await t.title("Is this right for Pinecrest Labs?");
+        await t.tap("Looks right");
+        t.twin.tap({ op: "keepDraft", id: "s1", set: { amount: "$9,000" } }).tap({ op: "keepDraft", id: "s2", answers: { notice: { pick: 1 } } }).tap({ op: "keepDraft", id: "s3" });
+        await t.home("Money after three SOWs");
+        await t.saved("three SOWs");
+      },
+    ],
+    [
+      JAN4,
+      "hard",
+      async (t) => {
+        await t.open();
+        await t.p.locator("[data-found] button, .mo-quiet button").first().click();
+        await t.title("Who is this SOW with?");
+        await t.tidy("Who is this SOW with?");
+        const box = t.p.locator('.mo [role=combobox]:visible').first();
+        await box.fill("birchwellsoftware.com");
+        await box.press("Enter");
+        await t.tap("Next question");
+        await t.title("Which price did this client choose?");
+        const other = t.p.getByLabel("Or another amount", { exact: true }).first();
+        t.check("two prices were read: the box for another shows no third one", (await other.getAttribute("placeholder")) === "$", await other.getAttribute("placeholder"));
+        await t.tidy("Which price?");
+        await other.fill("7k");
+        await other.blur();
+        await t.tap("Next question");
+        await t.title("When does work for this client start?");
+        await t.tidy("When does work start?");
+        await t.p.locator('.mo [role=group] button[data-k="1"]:visible').first().click();
+        await t.tap("Save, next SOW");
+        t.check("what Claude sent is next", await t.title("Is this right for Kestrel Bio?"), await t.one(".mo h1"));
+        await t.tap("Not a client");
+        t.twin.tap({ op: "keepDraft", id: "h1", answers: { name: { value: "birchwellsoftware.com" }, amount: { value: "7k" }, start: { pick: 1 } } }).tap({ op: "dropDraft", id: "h2" });
+        await t.home("Money after a hard one");
+        await t.saved("a hard one");
+      },
+    ],
+    [
+      JAN4,
+      "guess",
+      async (t) => {
+        await t.open();
+        await t.p.locator("[data-found] button, .mo-quiet button").first().click();
+        await t.title("Who is this SOW with?");
+        t.check("the address in the file is in the box, whole, and one tap saves it", (await t.words(".cf-picked strong")).join() === "birchwellsoftware.com" && !(await t.p.locator(".mo-b:visible", { hasText: /^\s*Save\s*$/ }).first().isDisabled()), await t.words(".cf-picked"));
+        await t.tidy("a name to check");
+        await t.tap("Save");
+        t.twin.tap({ op: "keepDraft", id: "g1", answers: { name: { value: "birchwellsoftware.com" } } });
+        await t.home("Money with a client known by an address");
+        await t.saved("an address");
       },
     ],
   ],
@@ -614,13 +686,29 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
       async (t) => {
         await t.open();
         await t.tap("Plan renewal");
-        t.check("three choices, each with its price", (await t.title("What will you ask for?")) && (await t.words("[data-choice]")).length === 3, await t.words("[data-choice]"));
+        const id = t.twin.who("Coppervale Health").id;
+        /** The helper as the engine has it: the choices with their prices, and the facts under them. */
+        const helper = async (what: string, op: { choice?: PlanChoice; hours?: string }) => {
+          const r = renewalPlan(t.twin.s, { op: "renewalPlan", client: id, ...op });
+          if (!r.ok) return t.check(`${what}: ${r.say}`, false);
+          const want = { choices: r.plan.choices.map((c) => [c.title, c.line, c.amount].filter(Boolean).join(" ")), facts: r.plan.facts.map((f) => `${f.label} ${f.value}`) };
+          const read = async () => ({ choices: await t.words("[data-choice]"), facts: await t.words(".mo-narrow .mo-pair") });
+          let got = await read();
+          for (let k = 0; k < 30 && !same(got, want); k++) (await t.p.waitForTimeout(100), (got = await read()));
+          t.check(what, same(got, want), { got, want });
+        };
+        await t.title("What will you ask for?");
+        await helper("three choices, each with its price", {});
         await t.tidy("the renewal helper");
         await t.p.locator('[data-choice="raise"]').click();
-        t.check("what they would pay follows the choice", (await t.words(".mo-pair")).includes("If they say yes $9,350"), await t.words(".mo-pair"));
+        await helper("what they would pay follows the choice", { choice: "raise" });
         await t.p.locator('[data-choice="hours"]').click();
-        await t.type("How many hours a month now?", "20");
-        t.check("more hours are priced from the hours there are", (await t.words(".mo-pair")).some((s) => /^If they say yes \$1\d,\d{3}$/.test(s)), await t.words(".mo-pair"));
+        const box = t.p.getByLabel("How many hours a month now?", { exact: true });
+        t.check("hours that are not on file are asked for", await box.isVisible());
+        await box.pressSequentially("20");
+        t.check("...and the box stays while they are typed", (await box.inputValue()) === "20");
+        await helper("more hours are priced from the hours there are", { choice: "hours", hours: "20" });
+        await t.tidy("Add hours");
         await t.p.locator('[data-choice="raise"]').click();
         await t.tap("Draft renewal");
         await t.title("Your note is ready to send.");
@@ -635,7 +723,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         // After a project: a retainer to offer, at a price that is typed.
         await t.tap("Draft retainer");
         await t.type("What will the retainer cost each month?", "6000");
-        t.check("one offer, at the price that was typed", (await t.words(".mo-opt")).length === 1 && (await t.words(".mo-pair")).includes("If they say yes $6,000 a month"), await t.words(".mo-pair"));
+        t.check("one offer, at the price that was typed", (await t.words(".mo-opt")).length === 1 && (await t.words(".mo-narrow .mo-pair")).includes("If they say yes $6,000 a month"), await t.words(".mo-narrow .mo-pair"));
         await t.tidy("a retainer after a project");
       },
     ],
@@ -645,21 +733,40 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
       JAN4,
       "golden",
       async (t) => {
+        // On the deal's own page. Its sheet asks when work starts, and that is all: Money is not a second form.
         const deal = t.twin.s.deals[0].id;
         await t.open({ money: false });
         if (t.ph) await t.p.locator('.pn-tabs button[data-tab="board"]').click();
         if (t.ph) await t.p.locator('.pn-pills button[data-pill="proposal"]').click();
         await t.p.locator(`.pn-deal[data-deal="${deal}"]:visible`).first().click();
         await t.p.waitForSelector(".pn-dh [data-page-h]");
-        await t.tap("They signed", ".pn");
-        t.check('"They signed" on the deal opens Money at it', await t.title("Did Larkfield Energy sign?"), await t.words(".pn h1"));
-        t.check("what the deal says is filled in", (await t.words(".mo-fact")).slice(0, 2).join("; ") === "Pays you $12,000 a month Change; Starts February 1, 2027 Change", await t.words(".mo-fact"));
+        await t.tap("More", ".pn");
+        await t.tap("They signed", ".pn-bottom");
+        await t.has(".pn-bottom h1", "When does work start at Larkfield Energy?");
+        await t.tap("Mark as won", ".pn-bottom");
+        await t.p.waitForSelector(".mo h1");
+        let page = (await t.app.api(t.key)) as MoneyPage;
+        t.check("a won deal opens Money itself, with nothing asked twice", (await t.title(page.head.title)) && !(await t.words(".mo h1")).some((h) => /^Did /.test(h)), await t.words(".mo h1"));
+        page = await t.app.api(t.key);
+        await t.home("Money after a win on the board", page);
+        await t.tidy("Money after a win on the board");
+      },
+    ],
+    [
+      MAR2,
+      "moved",
+      async (t) => {
+        const deal = t.twin.s.deals[0].id;
+        await t.open();
+        await t.p.locator('[data-move="moved"] [data-act="signed"]').first().click();
+        t.check('"They signed" on Money\'s own card asks for the terms', await t.title("Did Larkfield Energy sign?"), await t.words(".mo h1"));
+        t.check("what the deal says is filled in", (await t.words(".mo-fact")).slice(0, 2).join("; ") === "Pays you $12,000 a month Change; Starts March 1, 2027 Change", await t.words(".mo-fact"));
         await t.tidy("Did they sign?");
         const was = t.twin;
         const d = was.s.deals[0];
-        t.twin = new Twin(was.s).tap({ op: "wonTerms", deal, signed: true, term: { kind: "retainer", amount: d.cents / 100, start: d.start, months: d.months! } });
+        t.twin = new Twin(was.s).tap({ op: "wonTerms", deal, signed: true, term: { kind: "retainer", amount: d.cents / 100, start: "2027-03-01", months: d.months! } });
         const plus = t.twin.page.sum.committed - was.page.sum.committed;
-        t.check("what that adds to the year is said before the tap", plus === 7_200_000 && (await t.words(".mo-pair")).includes(`Signed +${usd(plus)}`), await t.words(".mo-pair"));
+        t.check("what that adds to the year is said before the tap", plus === 7_200_000 && (await t.words(".mo-narrow .mo-pair")).includes(`Signed +${usd(plus)}`), await t.words(".mo-narrow .mo-pair"));
         await t.tap("Add to signed");
         await t.home("Money after they signed");
         await t.saved("they signed");
@@ -982,7 +1089,7 @@ async function main() {
     for (const day of [...new Set(jobs.map((j) => j.day))].sort()) {
       const todo = jobs.filter((j) => j.day === day);
       const t0 = Date.now();
-      const app = await moneyApp(br, PORT, day, todo.map((j) => j.key));
+      const app = await moneyApp(br, PORT, day, todo.map((j) => j.key), READER);
       try {
         await Promise.all(
           Array.from({ length: AT_ONCE }, async () => {

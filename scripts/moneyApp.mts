@@ -36,6 +36,9 @@ export interface MoneyApp {
   stop(): Promise<void>;
 }
 
+/** The second reader of an SOW is set up, so Merlin asks before the first file. Its address answers nothing: no word of a file leaves this machine. */
+export const READER = { RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "test-key-not-real", RN_AI_MODEL: "test-model", RN_AI_TEST_BASE_URL: "http://127.0.0.1:9" };
+
 export async function moneyApp(br: any, port: number, day: string, keys: readonly string[], more: Record<string, string> = {}): Promise<MoneyApp> {
   const base = `http://localhost:${port}`;
   const dir = mkdtempSync(path.join(tmpdir(), "rn-moneyui-"));

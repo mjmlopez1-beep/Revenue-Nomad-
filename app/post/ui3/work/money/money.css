@@ -129,8 +129,10 @@
 .ui3 .mo .mo-ch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
 .ui3 .mo .mo-ch.c1 { grid-template-columns: minmax(0, 1fr); margin-top: 9px; }
 .ui3 .mo .mo-ch.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-/* A website is one long word: it goes on in a second line, never "birchwellsoftware.c…". */
+/* A website is one long word: a little more room for it, and a second line when it needs one, never "birchwellsoftware.c…". */
+.ui3 .mo .mo-find .cf-picked { gap: 9px; }
 .ui3 .mo .mo-find .cf-picked strong { white-space: normal; overflow-wrap: anywhere; }
+.ui3 .mo .mo-find .cf-picked .cf-change { padding-inline: 4px; }
 .ui3 .mo .mo-ch.clong { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
 .ui3 .mo .mo-ch.odd > :last-child { grid-column: 1 / -1; }
 .ui3 .mo .mo-ch small { font-weight: 600; }
@@ -311,6 +313,7 @@
 .ui3 .mo .mo-pairs small { font-weight: 600; }
 .ui3 .mo .mo-pairs small.c::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 7px; vertical-align: -1px; background: var(--mo-c); }
 .ui3 .mo .mo-quiet { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 13px 16px; border-radius: 14px; background: var(--mo-none); font-weight: 600; }
+.ui3 .mo .mo-quiet > button { flex: none; white-space: nowrap; }
 
 /* ---------- twelve months ---------- */
 .ui3 .mo .mo-card.month { margin-top: 12px; }
