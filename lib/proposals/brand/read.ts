@@ -51,7 +51,7 @@ const PICTURES_MOST = 8;
 const CSS_MOST = 2_500_000;
 /** What one page may cost: about four times the heaviest of 69 real ones, and a clock for what no count sees. */
 export const PAGE_STEPS = 30_000_000;
-const PAGE_MS = 4_000;
+const PAGE_MS = 6_000;
 /** How long a page is read before others on the server get their turn. */
 const TURN_MS = 12;
 

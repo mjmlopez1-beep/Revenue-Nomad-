@@ -287,7 +287,7 @@ async function readNow(domain: string, was: Kept | null, always: boolean, now: n
   const mute = trouble === "blocked" || trouble === "away" || trouble === "empty" || trouble === "heavy";
   const old = was?.read && sureOf(was.read) > sureOf(read) && (passing || mute || (was.paid && !paid)) ? was : null;
   const bill = billed ? { billed } : {};
-  const lasts = passing ? SOFT_MS : trouble === "away" ? UNSURE_MS : paid ? PAID_MS : sureOf(read) === 2 ? SURE_MS : net.refused() || trouble === "parked" || trouble === "not found" || trouble === "heavy" ? SHUT_MS : UNSURE_MS;
+  const lasts = passing ? SOFT_MS : trouble === "away" ? UNSURE_MS : paid ? PAID_MS : sureOf(read) === 2 ? SURE_MS : net.refused() || trouble === "parked" || trouble === "not found" ? SHUT_MS : UNSURE_MS;
   const kept: Kept = old ? { ...old, ...bill, rules: BRAND_RULES, until: now + (passing ? SOFT_MS : UNSURE_MS) } : { at: now, until: now + lasts, rules: BRAND_RULES, paid, read, ...bill };
   remember(domain, kept);
   // A failure that may pass is not written down, but what was paid is.

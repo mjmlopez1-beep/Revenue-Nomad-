@@ -24,7 +24,7 @@ export const spend = (steps: number): void => {
 };
 
 /** One piece may take this long, whatever is left: everyone else on the server waits for it. */
-const PIECE_MS = 1_500;
+const PIECE_MS = 2_500;
 const room: { run?: () => unknown } = {};
 let clock: { script: vm.Script; at: vm.Context } | null = null;
 /** Does one piece of a page's work, never past what is left to it. A clock stops what the count cannot. */
