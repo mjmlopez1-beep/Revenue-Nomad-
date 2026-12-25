@@ -180,7 +180,14 @@ function changed(f: FileText, was: Pay, today: string): Pay {
   if (two.length === 2 && news.length === 1 && two.every((p) => p.per === "month" && p.cur === "USD" && !p.open && !p.odd) && (AMENDS.test(top) || /\b(?:new|revised|updated)\b/i.test(f.text.slice(sentenceAt(f, news[0].at).at, news[0].at)))) pay = { main: { cents: news[0].cents, kind: "retainer", p: news[0] }, steps: [], once: null, ask: null };
   const out = change(f, pay, today);
   // An amendment has an old price and a new one, not two to choose from.
-  if (out === pay) return was.ask?.why === "options" && AMENDS.test(top) ? { ...was, ask: { ...was.ask, why: "clash" } } : was;
+  if (out === pay && was.ask?.why === "options" && AMENDS.test(top)) return { ...was, ask: { ...was.ask, why: "clash" } };
+  // The price being replaced is offered beside the new one: it may still be what they pay.
+  if (out === pay && was.ask?.why === "check" && AMENDS.test(top)) {
+    const offers = was.ask.offers;
+    const olds = pricesIn(f).filter((p) => p.role === "old" && !p.open && !p.odd && offers.some((x) => x.per === p.per && x.cur === p.cur && x.cents !== p.cents));
+    return olds.length ? { ...was, ask: { ...was.ask, why: "clash", offers: [...offers, ...olds.slice(0, 1)] } } : was;
+  }
+  if (out === pay) return was;
   return out;
 }
 function change(f: FileText, pay: Pay, today: string): Pay {
@@ -215,7 +222,8 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
   // What the second reader calls the pay makes a sum said less plainly count, if the rules see nothing against it.
   const backed = new Set(theirs.filter(({ c, p }) => p && !p.odd && !p.open && !c.open && (c.per === "once" || c.per === "total" ? !p.per : p.per === c.per)).map(({ p }) => p!));
   const ok = (p: Price) => !p.open && !p.odd && (p.strong || backed.has(p));
-  const strong = all.filter(ok);
+  // "Price: $20,000. Half is due on signing": a sum named as the price, which the second reader calls the whole of it.
+  const strong = all.filter(ok).map((p) => (p.role === "loose" && p.alone && !p.per && theirs.some((x) => x.p === p && (x.c.per === "total" || x.c.per === "once")) ? { ...p, role: "total" as const } : p));
   const open = all.filter((p) => (p.open || p.odd) && ["fee", "total", "once", "loose"].includes(p.role));
   const by = (per: Per) => strong.filter((p) => p.role === "fee" && p.per === per);
   const cents = (list: Price[]) => [...new Map(list.map((p) => [p.cents, p])).values()];
@@ -599,7 +607,7 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
   const inside = (d: FoundDay, rows: { at: number; end: number }[]) => rows.some((r) => d.at >= r.at && d.at < r.end);
   const stepped = new Set(pay.steps.map((s) => s.from));
   const all = daysIn(f, today);
-  const daysRead = { ...all, starts: all.starts.filter((d) => !inside(d, table.slice(1)) && !((d.priced || AMENDS.test(head.slice(0, 400))) && stepped.has(d.day))), ends: all.ends.filter((d) => !inside(d, table.slice(0, -1))) };
+  const daysRead = { ...all, starts: all.starts.filter((d) => !inside(d, table.slice(1)) && !((d.priced || pay.main?.p.role === "old" || AMENDS.test(head.slice(0, 400))) && stepped.has(d.day))), ends: all.ends.filter((d) => !inside(d, table.slice(0, -1))) };
   const two = ["start", "until", "also"].some(unsure) ? null : apartRows(f, pay, daysRead, C);
   const only = (d: FoundDay): Settled<string> => ({ sure: { v: d.day, key: d.day, at: d.at, end: d.end, strong: true }, why: "none", offers: [] });
   // "$6,000 in January and $4,000 a month from February": something is paid before that day.

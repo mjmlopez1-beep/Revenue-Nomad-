@@ -2,7 +2,7 @@
  * One name, written two ways: "Norwood Dental, LLC" and "Norwood Dental". Pure, and safe in the browser.
  */
 /** Left off a name in a sentence. "Dunmere Supply Co" keeps its "Co": that is what people call it. */
-const LEGAL_END = /[\s,]+(?:inc(?:orporated)?|l\.?l\.?c|l\.?l\.?p|ltd|limited|corp(?:oration)?|plc|pllc|p\.?c|gmbh|b\.?v|pty)\.?$/i;
+const LEGAL_END = /[\s,]+(?:inc(?:orporated)?|l\.?l\.?c|l\.?l\.?p|ltd|limited|corp(?:oration)?|plc|pllc|p\.?c|gmbh|b\.?v|pty|l\.?p)\.?$/i;
 /** A name as a person says it: "Norwood Dental, LLC" is "Norwood Dental". */
 export function saidName(raw: string): string {
   // "Bell-" at the end of one line and "Oduya" on the next.

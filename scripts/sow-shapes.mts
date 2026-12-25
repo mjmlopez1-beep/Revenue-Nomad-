@@ -2297,7 +2297,7 @@ Month one is a ramp-up at half days: $4,000. From month two the fee is $8,000 a 
 Change order 1 to the SOW between Vera Tran and Pinecrest Labs.
 Added work: weekly board reporting, $1,500 a month, from March 1, 2027. The original fee of $8,000 a month and all other terms do not change.
 = client: Pinecrest Labs
-? amount [$1,500 a month] | start [March 1, 2027] | until | then | early | notice | signed
+? amount [$1,500 a month / $8,000 a month] | start [March 1, 2027] | until | then | early | notice | signed
 == kickoff
 Client: Alderbrook Labs
 We kick off the week of February 8, 2027. The monthly retainer is $6,200, payable on receipt. This is a month-to-month agreement with 15 days' notice.
@@ -2581,7 +2581,7 @@ The monthly fee becomes $7,500 instead of $6,000.
 The agreement now runs until December 31, 2027.
 All other parts of the agreement stay as they are.
 = client: ? | until: December 31, 2027
-? name [Birchwell Software] | amount [$7,500 a month] | start | then | early | notice | signed
+? name [Birchwell Software] | amount [$7,500 a month / $6,000 a month] | start | then | early | notice | signed
 == long6
 # Engagement letter
 Client: Dunmere Freight
@@ -2785,8 +2785,8 @@ Vera,
 Confirming the renewal. Same scope, same day, new price: $7,800 a month starting March 1, 2027, up from $7,200. We will sign for a year this time. Usual 60 days if either of us wants out.
 Dana Whitfield
 Norwood Dental
-= client: ? | amount: $7,800 a month | start: March 1, 2027
-? name [Norwood Dental] | until | then | early | notice | signed
+= client: ? | amount: $7,200 a month | steps: $7,800 a month
+? name [Norwood Dental] | start | until | then | early | notice | signed
 == live6
 # Interim CFO assignment
 Client: Pinecrest Labs
@@ -3393,8 +3393,8 @@ This First Amendment, effective February 1, 2027, changes the Statement of Work 
 1. Section 3 (Fees) is replaced: the monthly fee is $9,250 in place of $8,000.
 2. Section 4 (Term) is replaced: the term now ends on July 31, 2027.
 3. All other terms stay the same.
-= client: Coppervale Health | until: July 31, 2027
-? amount [$9,250 a month / $8,000 a month] | start [February 1, 2027] | then | early | notice | signed
+= client: Coppervale Health | amount: $8,000 a month | steps: $9,250 a month | until: July 31, 2027
+? start | then | early | notice | signed
 == full5
 # Fractional CMO agreement
 Client: Pinecrest Labs

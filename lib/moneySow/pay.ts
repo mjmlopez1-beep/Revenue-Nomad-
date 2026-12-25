@@ -238,6 +238,9 @@ export function pricesIn(f: FileText): Price[] {
         const gap = f.text.slice(x, y);
         let at = -1;
         for (const m of gap.matchAll(/[;,|]\s|\s(?:and|then|plus|but|or)\s|(?<!\b(?:comes?|adds? up|works? out|amounts?|equal|up|brings? (?:it|that)))\sto\s/gi)) at = m.index + (/^\s(?:to|or)\s$/i.test(m[0]) ? 0 : m[0].length);
+        // "$8,800 a month instead of $8,000 a month", "the fee of $9,000 is replaced with a monthly fee of $6,000".
+        const swap = at < 0 ? gap.match(/\s(?:instead of|in place of|rather than|up from|down from)\s|\breplaced\s+(?:with|by)\s/i) : null;
+        if (swap) at = swap.index! + (/^\s/.test(swap[0]) ? 0 : swap[0].length);
         return at < 0 ? y : x + at;
       };
       if (before && before.at >= s.at && before.end <= a.at) from = cut(before.end, a.at);
@@ -283,10 +286,12 @@ export function pricesIn(f: FileText): Price[] {
     const rose = !!all[i - 1] && /\bfrom\s*$/i.test(f.text.slice(Math.max(s.at, all[i - 1].at - 8), all[i - 1].at)) && /^[^$€£.;]{0,40}\bto\s*(?:US)?$/i.test(f.text.slice(all[i - 1].end, a.at));
     // "The monthly fee goes from $6,500 to $7,150": the words before the first are about both.
     if (rose && !per && !total && !once) per = BEFORE.find(([re]) => re.test(f.text.slice(s.at, all[i - 1].at)))?.[1] ?? null;
+    // "The monthly fee is $9,250 in place of $8,000": both are paid as often.
+    if (!per && !total && !once && !!all[i - 1] && all[i - 1].at >= s.at && /^\s*(?:instead of|in place of|rather than|up from|down from)\s*$/i.test(pre)) per = out[out.length - 1]?.per ?? null;
     const fee = Math.min(near(zone, at, end, FEE), has(FEE, says) ? 25 : Infinity, rose && has(FEE, whole) ? 25 : Infinity);
     const other = Math.min(near(zone, at, end, OTHER), short(label) && has(OTHER, label) && !b.cells ? 10 : Infinity);
     // "~~$8,000~~ $7,200 a month": struck through.
-    const old = (/~~\s*$/.test(pre) && /^[^~]{0,20}~~/.test(post)) || /\b(?:was|previously|formerly|up from|down from|instead of)\s*:?\s*$/i.test(f.text.slice(Math.max(from, a.at - 24), a.at)) || /\(\s*(?:was|previously|formerly|up from|down from|instead of)\s*:?\s*$/i.test(f.text.slice(Math.max(s.at, a.at - 24), a.at)) || /\b(?:previous(?:ly)?|prior|former(?:ly)?|old|original(?:ly)?|existing|instead of|in place of|replac(?:es|ing)(?: the)?)\b[^$.;]{0,60}$/i.test(pre) || /\b(?:was|were|had been|up from|down from)\s*$/i.test(pre) || (/\bfrom\s*$/i.test(pre) && !!all[i + 1] && /^[^$€£.;]{0,40}\bto\s*(?:US)?$/i.test(f.text.slice(a.end, all[i + 1].at)));
+    const old = (/~~\s*$/.test(pre) && /^[^~]{0,20}~~/.test(post)) || /\b(?:was|previously|formerly|up from|down from|instead of)\s*:?\s*$/i.test(f.text.slice(Math.max(from, a.at - 24), a.at)) || /\(\s*(?:was|previously|formerly|up from|down from|instead of)\s*:?\s*$/i.test(f.text.slice(Math.max(s.at, a.at - 24), a.at)) || /\b(?:previous(?:ly)?|prior|former(?:ly)?|old|original(?:ly)?|existing|instead of|in place of|replac(?:es|ing)(?: the)?)\b[^$.;]{0,60}$/i.test(pre) || /\b(?:was|were|had been|up from|down from|rather than)\s*$/i.test(pre) || (!!all[i + 1] && /^[^$€£.;]{0,30}\b(?:is|are|will be|shall be) (?:hereby )?replaced (?:with|by)\b/i.test(post)) || (/\bfrom\s*$/i.test(pre) && !!all[i + 1] && /^[^$€£.;]{0,40}\bto\s*(?:US)?$/i.test(f.text.slice(a.end, all[i + 1].at)));
     // Its own words up to it, and those of the whole sentence when it is the first sum there: "For this work I charge ... ($6,000)".
     const twin = !!all[i - 1] && all[i - 1].cents === a.cents && a.at - all[i - 1].end < 4 && a.at - all[i - 1].end >= 0;
     const lead = b.cells ? pre : f.text.slice(s.at, twin ? all[i - 1].at : a.at);

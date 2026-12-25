@@ -157,7 +157,7 @@ export function check(f: FileText, r: Reading, today: string): Claims {
   }
   if (r.notice) {
     const days = daysOf({ n: r.notice.number, unit: r.notice.unit });
-    out.notice = at(r.notice.quote, days, (t) => spansIn(t).find((s) => daysOf(s) === days) ?? null, ABOUT.notice);
+    out.notice = at(r.notice.quote, days, (t) => spansIn(t).find((s) => daysOf(s) === days || (!!s.business && s.unit === "day" && s.unit === r.notice!.unit && s.n === r.notice!.number)) ?? null, ABOUT.notice);
     // "Net 30" and "payable within 30 days" are not a way out.
     if (out.notice && out.notice !== "not there") {
       const s = sentenceAt(f, out.notice.at);
