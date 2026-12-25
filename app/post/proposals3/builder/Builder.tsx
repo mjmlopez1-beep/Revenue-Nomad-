@@ -29,7 +29,7 @@ import { QuoteBlock } from "../quote/QuoteBlock";
 type PickedCall = NonNullable<Start3["call"]>;
 const peopleIn = (list: CallPerson[]) => list.map((p) => ({ name: p.name, email: p.email })).filter((p) => p.name || p.email);
 /** Who was on a call, short: two names at most, then how many more. */
-const whoWords = (names: string[], more = 0): string => (names.length + more <= 2 || !names.length ? names.join(", ") : `${names[0].length > 26 ? `${names[0].slice(0, 25).trim()}…` : names[0]} and ${names.length - 1 + more} more`);
+const whoWords = (names: string[], more = 0): string => (names.length + more <= 2 || !names.length ? names.join(", ") : `${names[0].length > 20 ? `${names[0].slice(0, 19).trim()}…` : names[0]} and ${names.length - 1 + more} more`);
 const callName = (c: GranolaCall) => c.title || whoWords(c.with.map((w) => w.name || w.email).filter(Boolean), c.more) || "a call";
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 type Kind = "call" | "bullets" | "file" | "granola";
