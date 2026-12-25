@@ -25,7 +25,7 @@ const made = (name, sha, patch) => {
   mkdirSync(dir, { recursive: true });
   sh(`git cat-file -e ${sha}^{tree} 2>/dev/null || git fetch --quiet --depth 1 origin ${sha}; git archive ${sha} | tar -x -C ${dir}; cp -al node_modules ${dir}/node_modules 2>/dev/null || cp -a node_modules ${dir}/node_modules`);
   copyFileSync("scripts/test-db-mirror.mts", path.join(dir, "scripts/test-db-mirror.mts"));
-  writeFileSync(path.join(dir, "scripts/zz-old-mirror.mts"), sh(`git show ${old}:scripts/test-db-mirror.mts`));
+  writeFileSync(path.join(dir, "scripts/zz-old-mirror.mts"), sh(`git cat-file -e ${old}^{tree} 2>/dev/null || git fetch --quiet --depth 1 origin ${old}; git show ${old}:scripts/test-db-mirror.mts`));
   patch?.(dir);
   if (!process.env.MIR_NO_BUILD) sh("npm run build", dir, { RN_BUILD_SKIP_TYPES: "1", NEXT_TELEMETRY_DISABLED: "1" });
   console.log(`${name} (${sha.slice(0, 8)}) built at ${Math.round((Date.now() - T0) / 1000)} s`);
