@@ -60,6 +60,9 @@ export const schemaVisitorsSaved = (): string[] => [
   `CREATE TABLE IF NOT EXISTS visitor_members (member text PRIMARY KEY, fn text NOT NULL DEFAULT '', next text, since date, lost date)`,
   // One of the SHOWN_MAX places; false: it looked at the member themselves, which takes none.
   `ALTER TABLE visitor_shown ADD COLUMN IF NOT EXISTS place boolean NOT NULL DEFAULT true`,
+  // The owner's word on a name, right or wrong, by the company's fingerprint under a key that is not in Postgres: the name goes, the word stays.
+  `CREATE TABLE IF NOT EXISTS visitor_marks (print text PRIMARY KEY, mark text NOT NULL)`,
+  `ALTER TABLE visitor_named DROP COLUMN IF EXISTS marked`,
   // The day a profile was linked, or last switched on: for others only days from then on count.
   `ALTER TABLE visitor_pages ADD COLUMN IF NOT EXISTS since date NOT NULL DEFAULT '2000-01-01'`,
   `DO $$ BEGIN

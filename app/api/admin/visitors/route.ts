@@ -15,7 +15,7 @@ import { isAdmin, isOwner, loadState, memberForToken, type Member } from "@/lib/
 import { hostOf } from "@/lib/visitors/core";
 import { visitorsOn } from "@/lib/visitors/env";
 import { plainLine, siteLine } from "@/lib/visitors/script";
-import { markCompany, namedCompanies, paidLimits, profilesKey, visitorScore } from "@/lib/visitors/store";
+import { creditLimits, markCompany, namedCompanies, profilesKey, visitorScore } from "@/lib/visitors/store";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -37,7 +37,7 @@ async function answer(req: NextRequest, me: Member) {
   const [score, key, s, names] = await Promise.all([visitorScore(30), profilesKey(), loadState(), isOwner(me) ? namedCompanies() : null]);
   const origin = baseOf(s) || req.nextUrl.origin;
   const lines = key ? { line: siteLine(origin, key, true), plain: plainLine(origin, key, true) } : { line: null, plain: null };
-  return NextResponse.json({ ...score, limits: paidLimits(), ...lines, ...(names ? { names } : {}) }, { headers: NO_STORE });
+  return NextResponse.json({ ...score, limits: creditLimits(), ...lines, ...(names ? { names } : {}) }, { headers: NO_STORE });
 }
 
 export const GET = guarded(async (req: NextRequest) => {

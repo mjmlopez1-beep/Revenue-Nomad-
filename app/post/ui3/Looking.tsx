@@ -478,6 +478,8 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [site, setSite] = useState("");
+  /** The website being corrected: one that was never heard from. */
+  const [edit, setEdit] = useState<string | null>(null);
   const profile = useAddProfile(set);
   const send = async (body: object) => {
     setBusy(true);
@@ -513,7 +515,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
             </li>
           ))}
         </ul>
-        {view.sites && waits ? (
+        {view.sites && waits && edit !== waits.id ? (
           <>
             <button type="button" className="m-btn m-btn-primary" onClick={() => copy(waits.line!)}>
               Copy the line
@@ -527,15 +529,20 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
                 Copy the plain line
               </button>
             </HowThis>
+            {waits.connected ? null : (
+              <button type="button" className="lk-text" onClick={() => (setSite(waits.website!), setEdit(waits.id))}>
+                Change the website
+              </button>
+            )}
           </>
-        ) : view.sites && !own.length ? (
-          <form onSubmit={(e) => (e.preventDefault(), void send({ op: "site", website: site }))}>
+        ) : view.sites && (edit || !own.length) ? (
+          <form onSubmit={(e) => (e.preventDefault(), void send({ op: "site", website: site, ...(edit ? { id: edit } : {}) }).then((ok) => ok && setEdit(null)))}>
             <label className="lk-label" htmlFor="lk-site">
               Your website
             </label>
             <input id="lk-site" className="lk-in-site" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} placeholder="yourname.com" value={site} onChange={(e) => setSite(e.target.value)} />
             <button type="submit" className="m-btn m-btn-primary" disabled={busy || !site.trim()}>
-              Add my website
+              {edit ? "Save my website" : "Add my website"}
             </button>
           </form>
         ) : null}

@@ -30,7 +30,7 @@ const answer = async (req: NextRequest, me: Member) => NextResponse.json(await l
  * POST { op: "place", id, on }         one of their places on or off.
  * POST { op: "wrong", website }        "Wrong company?": they don't see it until they show it again, and it is one vote.
  * POST { op: "right", ref }            Undo of that, and "Show again": `ref` is the hidden one's own.
- * POST { op: "site", website }         their own website (RN_VISITORS_SITES).
+ * POST { op: "site", website, id? }    their own website (RN_VISITORS_SITES). `id`: in place of this one, typed wrong and never heard from.
  * Each POST answers with the view as it is now.
  */
 export const GET = guarded(async (req: NextRequest) => {
@@ -62,8 +62,8 @@ export const POST = guarded(async (req: NextRequest) => {
     } else if (b?.op === "right" && typeof b.ref === "string") {
       if (!(await rightCompany(me.id, b.ref))) return err(AGAIN);
     } else if (b?.op === "site") {
-      const r = await addWebsite(me.id, site);
-      if (!r.ok) return err(r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : "Type your own website, like yourname.com.");
+      const r = await addWebsite(me.id, site, Date.now(), typeof b.id === "string" ? b.id : null);
+      if (!r.ok) return err(r.why === "heard" ? AGAIN : r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : "Type your own website, like yourname.com.");
     } else return err(AGAIN);
     return await answer(req, me);
   } catch {

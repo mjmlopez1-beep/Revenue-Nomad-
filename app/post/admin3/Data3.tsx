@@ -234,7 +234,7 @@ export function LookingCard({ d }: { d: Score }) {
         {ruled.map((x) => (
           <Line key={x.k} icon="x" title={RULED_WORDS[x.k]} n={num(x.n)} />
         ))}
-        <Line icon="coin" title="Firecrawl credits" sub={`Stops at ${d.limits.day} paid answers a day, ${d.limits.month} a month`} n={num(sum((x) => x.credits))} />
+        <Line icon="coin" title="Firecrawl credits" sub={`Stops at ${num(d.limits.day)} a day, ${num(d.limits.month)} a month`} n={num(sum((x) => x.credits))} />
       </ul>
       {d.line ? (
         <div className="a3-acts">
