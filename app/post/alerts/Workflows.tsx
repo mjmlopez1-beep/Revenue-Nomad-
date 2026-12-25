@@ -620,7 +620,7 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
       </div>
       <div className="al-b-cost">
         <span className="al-kicker">WHAT A RUN COSTS</span>
-        <strong>{ceil.total ? costWords(ceil.total) : "Free. Every step is free."}</strong>
+        <strong>{ceil.total ? costWords(ceil.total) : "Every step is free."}</strong>
         {lines.map((l) => (
           <span key={l}>{l}</span>
         ))}

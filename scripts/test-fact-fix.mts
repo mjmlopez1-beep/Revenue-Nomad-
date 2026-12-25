@@ -138,7 +138,7 @@ eq("a value the same as now is a Confirm", await refused("tok-m4", { type: "fix"
 console.log("\nA second member agrees");
 const [b1, b2, b3] = [await credits("m1"), await credits("m2"), await credits("m3")];
 const agreed = await table.perform("tok-m3", { type: "pickFix", ...T("c_acme", "industry"), pick: "fix" });
-eq("the picker is told it changed for everyone, and what they earned", agreed.message, "Thanks. The industry reads SaaS for everyone now. You earned 1 credit.");
+eq("the picker is told it changed for everyone, and what they earned", agreed.message, "The industry reads SaaS for everyone now. You earned 1 credit.");
 for (const who of ["m1", "m2", "m3", "m4"]) {
   const c = await cellOf(who, "c_acme", "industry");
   check(`  ${who} sees SaaS, with no fix waiting`, c?.s === "value" && c.v === "SaaS" && !c.fix, c);
@@ -165,7 +165,7 @@ console.log("\nPicking the fact as it is");
 // Ada's fix at Keepwell (Freight & Trucking to Retail): Otto picks Freight & Trucking.
 const [k1, k4] = [await credits("m1"), await credits("m4")];
 const kept = await table.perform("tok-m4", { type: "pickFix", ...T("c_keep", "industry"), pick: "old" });
-eq("the picker is told it stays", kept.message, "Thanks. The industry stays Freight & Trucking. You earned 1 credit.");
+eq("the picker is told it stays", kept.message, "The industry stays Freight & Trucking. You earned 1 credit.");
 const keptCell = await cellOf("m1", "c_keep", "industry");
 check("the fixer sees the fact as it is again, with no fix", keptCell?.s === "value" && keptCell.v === "Freight & Trucking" && !keptCell.fix, keptCell);
 eq("the fixer earns nothing, the picker 1", [(await credits("m1")) - k1, (await credits("m4")) - k4], [0, 1]);

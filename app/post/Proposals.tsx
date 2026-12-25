@@ -1158,7 +1158,7 @@ function Editor({
     if (r.error) return toast(r.error, true);
     if (op === "delete") return toast("Deleted."), onGone(p.id);
     if (op === "duplicate") return toast("A copy to work on."), onOpen(r);
-    take(r), onSaved(r), toast("Voided. The link stopped working.");
+    take(r), onSaved(r), toast("Voided, and the link stopped working.");
   };
 
   const t = templateDef(p.templateId);

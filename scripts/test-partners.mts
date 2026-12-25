@@ -497,7 +497,7 @@ if (up) {
   // Connected, but nothing the inviter sees says they hold the seat before it is proven.
   const c0 = im.conversations?.[0];
   check("the inviter's conversation names no seat and no company yet", c0?.about.companyId === "" && c0.about.engagementId === "" && c0.about.company === "" && c0.about.seat === null && c0.about.years === null, c0?.about);
-  check("and says only that they joined", contextLine(c0, "invite") === "Pella joined Merlin through your invite. You are connected." && !/seat|claimed/i.test(contextLine(c0, "invite") + aboutLine(c0, "invite")), contextLine(c0, "invite"));
+  check("and says only that they joined", contextLine(c0, "invite") === "Pella joined Merlin through your invite, and you are connected." && !/seat|claimed/i.test(contextLine(c0, "invite") + aboutLine(c0, "invite")), contextLine(c0, "invite"));
   const ps1 = seatOf(await ivy.view(), "e_pt_pella")!;
   check("the seat is nobody's yet for them", !ps1.cells.operator.member, ps1.cells.operator);
   // The link Merlin emailed to the address on file proves the seat: it is theirs, and the same conversation is about it.

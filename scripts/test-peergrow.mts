@@ -327,7 +327,7 @@ async function main() {
     check("nothing pre-picked: the rows carry no picked state", list.every((x) => !("picked" in x) && !("checked" in x)));
     check("a seat holder's line says so", list.find((x) => x.name === "Eve Five")?.line === "Held a seat at Openfield Robotics");
     check("the button: Invite all N, or Invite K once ticked", C.inviteButton(14, 0) === "Invite all 14" && C.inviteButton(14, 3) === "Invite 3");
-    check("the room line: Merlin sends 50 today. More tomorrow.", C.roomWords(50, 60) === "Merlin sends 50 today. More tomorrow." && C.roomWords(50, 10) === null && /More tomorrow/.test(C.roomWords(0, 3) ?? ""));
+    check("the room line: Merlin sends 50 today, and more tomorrow.", C.roomWords(50, 60) === "Merlin sends 50 today, and more tomorrow." && C.roomWords(50, 10) === null && /more tomorrow/.test(C.roomWords(0, 3) ?? ""));
     check("the sent screen: N invites sent, and the rest tomorrow", C.sentWords(50, 10).head === "50 invites sent" && /More tomorrow/.test(C.sentWords(50, 10).more ?? "") && C.sentWords(1, 0).head === "1 invite sent" && C.sentWords(1, 0).more === null);
 
     // On the server: Cy brings in a contacts file with 60 fractionals, 5 who aren't, Ann (a member) and Pat (invited before, now closed).

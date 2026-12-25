@@ -792,7 +792,7 @@ async function main() {
     const said = [cnC.message, kpC.message, psC.message, rsC.message].join(" | ");
     check(
       "  on Ultra, cancel, keep, pause and resume name Close",
-      /^Cancelled\. You keep Ultra until /.test(cnC.message ?? "") && kpC.message === "Ultra carries on. Nothing changes." && /You keep Ultra until .*, and Ultra comes back on /.test(psC.message ?? "") && /^The pause is off\. Ultra carries on/.test(rsC.message ?? "") && !/\bPro\b/.test(said),
+      /^Cancelled\. You keep Ultra until /.test(cnC.message ?? "") && kpC.message === "Ultra carries on." && /You keep Ultra until .*, and Ultra comes back on /.test(psC.message ?? "") && /^The pause is off, Ultra carries on/.test(rsC.message ?? "") && !/\bPro\b/.test(said),
       said,
     );
     const diCloseV = (await meOf(DI)).plan!;

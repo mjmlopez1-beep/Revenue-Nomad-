@@ -55,7 +55,7 @@ export function firmAction(s: Pick<State, "investors" | "profiles">, memberId: s
     const rel = relOf(a.rel);
     if (!rel) throw new FirmError(`Pick one: ${INVESTOR_RELS.map((r) => INVESTOR_REL_WORDS[r]).join(", ")}.`);
     save(list.map((x) => (x.firmId === id ? { ...x, rel } : x)));
-    return { message: `Saved. ${f.name}: ${INVESTOR_REL_WORDS[rel]}.`, id };
+    return { message: `Saved ${f.name}: ${INVESTOR_REL_WORDS[rel]}.`, id };
   }
   const rel = relOf(a.rel);
   if (!rel) throw new FirmError(`Pick how you know them: ${INVESTOR_RELS.map((r) => INVESTOR_REL_WORDS[r]).join(", ")}.`);

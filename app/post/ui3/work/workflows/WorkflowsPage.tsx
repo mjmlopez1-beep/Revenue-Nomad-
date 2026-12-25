@@ -904,7 +904,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
     if (r.error) return toast(r.error, true);
     // Live for the first time: on too, or Free's live limit said now, with the way through.
     if (!w.on && !w.live && !(await onOff.turn(id, true, { quiet: true }))) return void (await get(), reload());
-    toast(!running ? "Saved as ready. It runs once Merlin starts running workflows." : w.live ? "Published. New runs use these changes." : "Live. Merlin starts watching now.");
+    toast(!running ? "Saved as ready, to run once Merlin starts running workflows." : w.live ? "Published, and new runs use these changes." : "Live, and Merlin starts watching now.");
     await get();
     void reload();
   };
@@ -1625,9 +1625,9 @@ const NOTE_SAY = (n: RunNote): string | null =>
   n.status === "sent" || n.status === "replied"
     ? `Sent from your Gmail to ${n.to}${n.sentAt ? `, ${timeWords(n.sentAt)}` : ""}.`
     : n.status === "queued" || n.status === "sending"
-      ? `Approved. It goes to ${n.to} from your Gmail in a moment.`
+      ? `Approved, and it goes to ${n.to} from your Gmail in a moment.`
       : n.status === "grant"
-        ? "Approved. It goes once Google has your permission to send."
+        ? "Approved, and it goes once Google has your permission to send."
         : n.status === "held" || n.status === "failed" || n.status === "unsure"
           ? n.note || "It didn't go out."
           : null;
@@ -1768,7 +1768,7 @@ function ApproveNote({ runId, note, gmail, onDone }: { runId: string; note: RunN
     }
     // Google's permission to send, asked once: there and back to this page, and the note goes.
     if (yes && r.grant) return void (window.location.href = `${r.grant}&back=${encodeURIComponent("/?p=alerts")}`);
-    toast(yes && !myself ? "Approved. It goes from your Gmail in 30 seconds." : r.message);
+    toast(yes && !myself ? "Approved, and it goes from your Gmail in 30 seconds." : r.message);
     await onDone();
     setBusy(false);
   };

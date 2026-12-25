@@ -595,7 +595,7 @@ export function Everyone({ view, openCompany, filter, setFilter }: { view: Netwo
         <p className="nw-muted">
           {filter.hidden
             ? "What is set aside: people selling to you, recruiters, investors (they are under People who can introduce you), and what you said is not a relationship."
-            : "Every person at a company on Merlin, and the people you really know at companies that aren't on it yet. Mark anyone who isn't a relationship: Merlin remembers it on every read."}
+            : "Every person at a company on Merlin, and the people you really know at companies that aren't on it yet. Mark anyone who isn't a relationship."}
         </p>
       </div>
       <div className="np-filters">

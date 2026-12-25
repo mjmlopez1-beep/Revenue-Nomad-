@@ -210,7 +210,7 @@ const fnFrom = (file: string, name: string, uses: Record<string, unknown> = {}) 
   check("the facts step names the set-up's facts", /^You added 3 facts, your set-up included\./.test(r), r);
 
   const JF = await import("../app/landing/JoinForm");
-  eq("the join page promises what happens next", JF.LAND_LINE, "New to Merlin? One minute of set-up, then your first company.");
+  eq("the join page promises what happens next", JF.LAND_LINE, "New to Merlin? Set-up takes about a minute.");
 }
 
 console.log(`${passes} passed, ${fails} failed`);

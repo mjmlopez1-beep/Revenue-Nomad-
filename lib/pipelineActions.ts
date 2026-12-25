@@ -639,9 +639,9 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (a.mark) {
           // The member's own "Mark as sent": kept a few minutes for Undo, and said as what happened to the deal.
           e.markUndo = { at: new Date(nowMs).toISOString(), prev: created ? null : prev };
-          return created || stageWas !== e.stage ? "Moved to Sent." : e.stage === "sent" ? "Logged at Sent." : `Logged. It stays at ${P.STAGE_WORDS[e.stage]}.`;
+          return created || stageWas !== e.stage ? "Moved to Sent." : e.stage === "sent" ? "Logged at Sent." : `Logged, and it stays at ${P.STAGE_WORDS[e.stage]}.`;
         }
-        return created ? `In your pipeline. Merlin moves it when they reply, and nudges you to follow up in ${a.week === true ? "a week" : "3 business days"}.` : "Logged in your pipeline.";
+        return created ? `In your pipeline, where Merlin nudges you to follow up in ${a.week === true ? "a week" : "3 business days"}.` : "Logged in your pipeline.";
       }
       case "pipeline.add": {
         // From a list (the workbench): each company the member can see waits at Target. A locked one is skipped and said.
@@ -700,7 +700,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const e = entry(a.id);
         const was = P.undoTap(log, e, nowMs);
         if (!was) throw new ActionError("That can't be undone anymore. Move the deal by hand.");
-        return was === "gone" ? "Undone. It's out of your pipeline." : `Undone. Back to ${P.STAGE_WORDS[was.stage]}.`;
+        return was === "gone" ? "Undone, and it's out of your pipeline." : `Undone, and back to ${P.STAGE_WORDS[was.stage]}.`;
       }
       case "pipeline.plan": {
         // Home's "Your first reply": the answer to its question, on the deal as the card had it. A deal that has moved on since keeps its place.
@@ -787,7 +787,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (!P.isMoveStage(a.stage)) throw new ActionError("Pick a stage: Target, Sent, Replied, Meeting, Proposal, Won, Lost or Not now.");
         if (e.stage === a.stage) return `It's at ${P.STAGE_WORDS[e.stage]} already.`;
         P.moveEntry(e, a.stage, nowMs);
-        return a.stage === "won" ? "Moved to Won. Add the terms and your seat when you're ready." : a.stage === "notnow" ? "Moved to Not now. Merlin won't nudge you about it." : `Moved to ${P.STAGE_WORDS[a.stage]}.`;
+        return a.stage === "won" ? "Moved to Won. Add the terms and your seat when you're ready." : a.stage === "notnow" ? "Moved to Not now, so Merlin won't nudge you about it." : `Moved to ${P.STAGE_WORDS[a.stage]}.`;
       }
       case "pipeline.correct": {
         const e = entry(a.id);
@@ -845,7 +845,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const { intro, again } = P.askIntro(log, { introId: newId(), entryId: newId(), companyId: c.about.companyId, introducer: { memberId: other }, nowMs, conversationId: c.id });
         // Asked when the member's first message there went, so an answer already in is seen at once.
         if (!again && at0 && at0 < intro.askedAt) intro.askedAt = at0;
-        return again ? "That ask is logged already." : `Logged. ${first} sees your ask here, and either of you can mark it made.`;
+        return again ? "That ask is logged already." : `Logged, and ${first} sees your ask here, and either of you can mark it made.`;
       }
       case "pipeline.introMark": {
         const status = a.status === "made" || a.status === "declined" || a.status === "asked" ? a.status : null;

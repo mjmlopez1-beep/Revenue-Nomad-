@@ -196,7 +196,7 @@ async function madeUpSeat(token, fn, revenue, extra = {}, top = {}) {
   const told = await share(victim, FN, REV, "$7,350/mo");
   check(
     "the answer to a shared rate no longer says nobody sees it",
-    told.ok && told.message.startsWith("Added to the benchmarks. Your rate is never shown with your name or the seat.") && !/Nobody sees/.test(told.message),
+    told.ok && told.message.startsWith("Added to the benchmarks, and never shown with your name or the seat.") && !/Nobody sees/.test(told.message),
     told,
   );
   check("a seed member's answer has no note about new accounts", told.ok && !/7 days/.test(told.message), told.message);

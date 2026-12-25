@@ -323,7 +323,7 @@ export function ClayAdd({ fact, value, at, who }: { fact: { entity: "contact"; i
         setBusy(true);
         const r = await ui.act({ type: "fill", ...fact, value }, { quiet: true });
         setBusy(false);
-        if (r.ok) toast(!amt ? "Added to Merlin." : amt.later ? `Added. It earns ${creditsWord(amt.credits)} once it's checked.` : `Added. +${creditsWord(amt.credits)}`);
+        if (r.ok) toast(!amt ? "Added to Merlin." : amt.later ? `Added, and it earns ${creditsWord(amt.credits)} once it's checked.` : `Added. +${creditsWord(amt.credits)}`);
       }}
     >
       {busy ? "Adding" : "Add to Merlin"}

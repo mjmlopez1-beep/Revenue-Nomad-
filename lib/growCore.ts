@@ -521,7 +521,7 @@ export function sentWords(sent: number, waiting: number): { head: string; more: 
 /** The line above the invite screen's button when not everyone fits today: "Merlin sends 50 today. More tomorrow." */
 export function roomWords(room: number, want: number): string | null {
   if (room <= 0) return `You sent ${MANY_DAILY} today, and you can send more tomorrow.`;
-  return want > room ? `Merlin sends ${num(room)} today. More tomorrow.` : null;
+  return want > room ? `Merlin sends ${num(room)} today, and more tomorrow.` : null;
 }
 
 /* ---------- Flow 2: you already know each other ---------- */

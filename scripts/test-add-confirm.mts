@@ -151,7 +151,7 @@ async function main() {
   check("the toast after: Added. +1 credit", M.addedWords(1, false) === "Added. +1 credit" && M.addedWords(2, false) === "Added. +2 credits" && M.addedWords(0, false) === "Added to Merlin.");
   const clayUi = read("app/post/clay/Clay.tsx");
   check("the Clay box's button: one tap, a typed fill, Add to Merlin with its credit coin, and Added with what it earned", /export function ClayAdd/.test(clayUi) && /ui\.act\(\{ type: "fill", \.\.\.fact, value \}/.test(clayUi) && /: "Add to Merlin"\}/.test(clayUi) && /const amt = earnAmt\(earn, fact\.field, ui\.me\)/.test(clayUi) && /earnMark\(amt, `Add/.test(clayUi) && /Added\. \+\$\{creditsWord\(amt\.credits\)\}/.test(clayUi));
-  check("the Clay box reads Private to you until you add it", /Private to you until you add it/.test(read("lib/clay/types.ts")) && /Found with your Clay\. Private to you until you add it\./.test(read("app/post/ui3/personModel.ts")));
+  check("the Clay box reads Private to you until you add it", /, private to you until you add it/.test(read("lib/clay/types.ts")) && /Found with your Clay, private to you until you add it\./.test(read("app/post/ui3/personModel.ts")));
   const noName = M.addWhoOf({ companyId: LARK, company: "Larkspur Analytics", name: null, tags: ["decides"] });
   check("no name to add them by: the plain form", noName === null);
 

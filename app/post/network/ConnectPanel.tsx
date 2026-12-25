@@ -97,7 +97,7 @@ export const warmWord = (w: Warmth | null) => (w ? WARM_WORD[w] : "Cold");
 function statusOf(k: SourceKey, paths: PathsView | null, google: { on: boolean; configured: boolean; connected: boolean; read: string | null }): string | null {
   if (k === "google") {
     if (!google.on) return "Not on for Merlin yet";
-    if (google.connected) return google.read ? `Connected. Read ${google.read}` : "Connected";
+    if (google.connected) return google.read ? `Connected, read ${google.read}` : "Connected";
     return google.configured ? null : "Not set up on Merlin yet";
   }
   const info = k === "linkedin" ? paths?.linkedin : paths?.csv;

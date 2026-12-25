@@ -288,7 +288,7 @@ export async function sendTest(token: string | null, field: Field): Promise<{ me
     return viewOf(d, m);
   });
   if (!r.ok) throw new ActionError(`The test didn't go through. ${problemWords(r.error, d0.kind) ?? ""}`.trim());
-  return { message: field === "slack" ? "Sent. Check Slack for the test message." : "Sent. Check your tool for the test message.", view };
+  return { message: field === "slack" ? "Check Slack for the test message." : "Check your tool for the test message.", view };
 }
 
 /** Turn alerts on or off. Unknown keys are ignored. */
@@ -323,10 +323,10 @@ export async function removeDest(token: string | null, field: Field): Promise<{ 
   });
   const words =
     field !== "slack"
-      ? "Removed. That webhook won't get any more alerts."
+      ? "Removed, and that webhook won't get any more alerts."
       : viaApp
-        ? "Removed. Slack won't get any more alerts. You can also remove Merlin Alerts from your Slack's apps."
-        : "Removed. Slack won't get any more alerts.";
+        ? "Removed, and Slack won't get any more alerts. You can also remove Merlin Alerts from your Slack's apps."
+        : "Removed, and Slack won't get any more alerts.";
   return { message: words, view };
 }
 

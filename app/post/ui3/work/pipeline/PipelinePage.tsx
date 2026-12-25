@@ -207,7 +207,7 @@ export function Ui3Pipeline() {
   const nFilter = (k: FilterKey) => deals.filter((r) => passes(k, r, today, routes.get(r.company))).length;
   const openCount = deals.filter((r) => (OPEN as readonly string[]).includes(r.stage)).length;
   // Counted from the cards' own words (dueCounts): "due today" only of a card that says "Due today", "late" of one that says late.
-  const sub = !deals.length ? "Every company you are trying to win, from the first note to signed." : dueSummaryWords(dueCounts(deals, today)) ?? "Nothing is due today. Every next move is on its way.";
+  const sub = !deals.length ? "Every company you are trying to win, from the first note to signed." : dueSummaryWords(dueCounts(deals, today)) ?? "Nothing is due today.";
   const first = deals.length === 0;
   /** No money in the pipeline yet: nothing open with a value, nothing proposed, nothing won. The full cards wait for it. */
   const noMoney = m.open === 0 && m.props === 0 && m.won === 0;

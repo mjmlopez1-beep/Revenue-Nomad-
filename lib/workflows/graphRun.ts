@@ -422,7 +422,7 @@ async function segment(cx: Cx, S: G.GNode[]): Promise<"ok" | "discard" | "failed
           for (const x of toBuy) {
             const n = nodeByStep(cx, paid, x.key);
             run.bought.push(n.id);
-            put(cx, n, "done", x.key === "open" ? "Opened the company. It is yours to see now." : x.key === "dm" ? "Opened who decides: their name and title are on the company's page." : x.key === "email" ? "Opened their email: it is on the company's page, for you to write from." : "Opened the company for the note.", q.per[x.key] ?? 0);
+            put(cx, n, "done", x.key === "open" ? "Opened the company." : x.key === "dm" ? "Opened who decides: their name and title are on the company's page." : x.key === "email" ? "Opened their email: it is on the company's page, for you to write from." : "Opened the company for the note.", q.per[x.key] ?? 0);
           }
           await refreshCompany(cx);
         } catch (e) {
@@ -1545,7 +1545,7 @@ export function answerRunFull(memberId: string, runId: string, yes: boolean, ori
         return said("Google asks you once for the permission to send. Open your outbox to finish.", { grant: a.grant, outbox: a.item.id });
       }
       await resumeBy(cx, "sent", "You approved it: it goes from your Gmail.");
-      return said("Approved. It goes from your Gmail in 30 seconds: Undo is in your outbox.", { outbox: a.item.id, sendAt: a.item.sendAt });
+      return said("Approved, and it goes from your Gmail in 30 seconds: Undo is in your outbox.", { outbox: a.item.id, sendAt: a.item.sendAt });
     }
     return said(await capAnswer(cx, yes));
   });

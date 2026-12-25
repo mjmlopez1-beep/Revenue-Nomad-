@@ -608,7 +608,7 @@ section("reports", async () => {
   const nofill = await Fresh.act({ type: "report", ...ref });
   check("a new account with no fills can't report", nofill.json?.error === "Reporting opens once you've added a fact of your own. Add one first.", nofill.json);
   const r1 = await C.act({ type: "report", ...ref });
-  check("report says it is hidden for the reporter and goes to review", r1.json?.message === "Reported. You won't see it now, and an admin will review it." && r1.json?.cells?.[0]?.cell?.s === "reported", r1.json);
+  check("report says it is hidden for the reporter and goes to review", r1.json?.message === "Reported, so you won't see it now and an admin will review it." && r1.json?.cells?.[0]?.cell?.s === "reported", r1.json);
   const again = await C.act({ type: "report", ...ref });
   check("reporting twice says 'You already reported this.'", again.json?.message === "You already reported this.", again.json);
   check("the reporter sees it under review", findCell(await C.view(), ref.entity, ref.id, ref.field)?.s === "reported");
@@ -1456,7 +1456,7 @@ section("settings", async () => {
   const E = await member("Eli Email", ip(140));
   check("the weekly email is on by default", (await E.view()).me.digest === true);
   const off = await E.act({ type: "settings", digest: false });
-  check("settings turns the weekly email off", off.status === 200 && off.json?.message === "The weekly email is off. Merlin won't send another one." && (await E.view()).me.digest === false, off.json);
+  check("settings turns the weekly email off", off.status === 200 && off.json?.message === "The weekly email is off." && (await E.view()).me.digest === false, off.json);
   check("settings does not change onboarding", (await E.view()).me.onboarded === true);
   const on = await E.act({ type: "settings", digest: true });
   const ev = await E.view();

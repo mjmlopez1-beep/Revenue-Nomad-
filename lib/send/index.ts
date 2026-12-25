@@ -461,7 +461,7 @@ export async function cancel(token: string | null, id: unknown, nowMs = Date.now
     const was = it.status;
     close(it, "cancelled", null);
     it.sendAt = null;
-    return was === "draft" ? "Removed." : was === "scheduled" ? "Cancelled. That follow-up won't go." : WORDS.undone;
+    return was === "draft" ? "Removed." : was === "scheduled" ? "Cancelled, so that follow-up won't go." : WORDS.undone;
   });
   disarm(String(id ?? ""));
   // A workflow's note: Undo after the tap stops what follows the send in its run; a draft removed here skips it (not at the next tick).

@@ -361,7 +361,7 @@ async function main() {
   check("each plan has a short what-you-get line", compare.PLANS.every((p) => p.line.length > 20 && p.line.length < 130));
   const table = text(renderToStaticMarkup(React.createElement(B.CompareTable, { current: "free" })));
   check("the comparison table shows the three plans and the rows", ["Compare every feature", "Free Pro Ultra", "Proposals from your call", "Contracts and e-signature", "Evidence Bank", "Claude or ChatGPT, no daily cap", "Alerts as they happen"].every((x) => table.includes(x)), table.slice(0, 400));
-  check("VALUE_LINE sells winning the client", B.VALUE_LINE === "Find the company before it posts and get in through the person who held the seat. Ultra adds the proposal they sign.");
+  check("VALUE_LINE sells winning the client", B.VALUE_LINE === "Find the company before it posts and get in through the person who held the seat, and on Ultra send the proposal they sign.");
   const welcome = text(renderToStaticMarkup(React.createElement(B.ProWelcome, { plan: (await view(PRO)).me!.plan!, onSeen: () => {} })));
   check("the Pro welcome is a short card: one line, Got it, the new rows behind What Pro opens", /Everything here is yours ?\./.test(welcome) && /Every company, seat, rate and person is open to you\./.test(welcome) && !welcome.includes(rules.PRO_STORY) && /What Pro opens/.test(welcome) && /Companies, seats, rates and people\. Everything opens/.test(welcome) && !/Proposals and e-signature/.test(welcome), welcome.slice(0, 300));
   const cardsFree = text(renderToStaticMarkup(React.createElement(B.PlanCards, { plan: (await view(FREE)).me!.plan!, from: "billing" })));

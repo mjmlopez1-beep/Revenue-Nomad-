@@ -51,7 +51,7 @@ export async function runRemove(call: RemoveCall, apps: { id: string }[] = []): 
         const r = await send("/api/oauth/apps", { revoke: a.id });
         if (!r.ok) return r;
       }
-      return { ok: true, message: apps.length === 1 ? "Disconnected. Its access stopped." : "Disconnected. Their access stopped." };
+      return { ok: true, message: apps.length === 1 ? "Disconnected, and its access stopped." : "Disconnected, and their access stopped." };
     }
   }
 }

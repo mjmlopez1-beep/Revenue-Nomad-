@@ -215,7 +215,7 @@ async function main() {
   });
   const q3 = await t.confirmQueueFor("tok-dana-after");
   check("the queue reads 25 earned today, at the cap", q3?.earned === 25 && q3.cap === 25, { earned: q3?.earned, cap: q3?.cap });
-  check("the cap's words, said at that moment", A.capWords(25) === "You've earned 25 credits today. More tomorrow.");
+  check("the cap's words, said at that moment", A.capWords(25) === "You've earned 25 credits today, and you can earn more tomorrow.");
   const fitItem = q3!.items.find((x) => x.why === "fit")!;
   const bal2 = (await t.buildView("tok-dana-after")).me!.credits;
   await t.perform("tok-dana-after", { type: "verify", entity: fitItem.entity, id: fitItem.id, field: fitItem.field } as never);

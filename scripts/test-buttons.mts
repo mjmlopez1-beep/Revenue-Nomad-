@@ -90,7 +90,7 @@ console.log("1. The source, one check per fix");
   check("#23 Home's free card opens the plans for its own state, not More credits", /plans: trial \? "trial" : "locked"/.test(src("app/post/display.ts")) && /openPlans\(w\.plans\)/.test(src("app/post/ui3/HomeMoves.tsx")));
 
   const root = src("app/Root.tsx");
-  check("#26 Busy: the second refusal says still busy", /BUSY_AGAIN = "Still busy\. Merlin will try again in a few seconds\."/.test(root) && /busyOnce/.test(root));
+  check("#26 Busy: the second refusal says still busy", /BUSY_AGAIN = "Merlin is still busy and will try again in a few seconds\."/.test(root) && /busyOnce/.test(root));
 
   const rates = src("app/post/rates/RatesPage.tsx");
   check("#28 Rates: Add your rate goes to the form and an empty Ask says why", /Type a question first\./.test(rates) && /getElementById\("rt-add"\)/.test(rates));

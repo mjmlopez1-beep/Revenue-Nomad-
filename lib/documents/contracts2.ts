@@ -184,7 +184,7 @@ export async function remindNow(token: string | null, id: string, origin?: strin
   if (p0) {
     const x0 = currentSend(p0);
     const st = statusOf(p0, nowMs);
-    if (!x0 || (st !== "sent" && st !== "viewed")) throw new ProposalProblem(st === "client_signed" ? "They signed. It's your turn: Sign now." : "It isn't waiting for anyone.");
+    if (!x0 || (st !== "sent" && st !== "viewed")) throw new ProposalProblem(st === "client_signed" ? "They signed, so it's your turn to sign." : "It isn't waiting for anyone.");
     if (soon(x0.remindedAt)) throw new ProposalProblem(`You reminded ${first(x0.signer.name)} today. You can again tomorrow.`, 429);
     const mail = proposalEmail({ signer: x0.signer.name, member: me.name, memberTitle, title: x0.doc.title, company: x0.doc.company, link: signLink(origin, x0), expiresAt: x0.expiresAt, note: REMIND_NOTE });
     if (!(await sendEmail(x0.signer.email, `Reminder: ${mail.subject}`, mail.text, mail.html, me.email ? { replyTo: me.email } : {}))) throw new ProposalProblem("The reminder didn't go out. Try again in a moment.", 502);

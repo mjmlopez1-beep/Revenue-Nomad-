@@ -238,7 +238,7 @@ function Payoff({ kind }: { kind: AppKind }) {
       </span>
       {network && (base || counts.at) ? (
         <div className="st-payoff-counts" role="status" aria-live="polite">
-          {base && !landed ? <span className="st-faint">Waiting for {name}. The numbers update here by themselves.</span> : null}
+          {base && !landed ? <span className="st-faint">Waiting for {name}, and the numbers update here by themselves.</span> : null}
           <dl>
             <div>
               <dt>Contacts and connections at companies on Merlin</dt>

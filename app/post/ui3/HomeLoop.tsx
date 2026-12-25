@@ -332,7 +332,7 @@ function PickRow({ p }: { p: DayPick }) {
     run(async () => {
       await tapDay({ t: "notNow", id }, async () => {
         const r = await ui.act({ type: "move", id, op: "snooze" }, { quiet: true, silentError: true });
-        toast(r.ok ? "Not now. Merlin can show it again in 7 days." : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void ui.act({ type: "move", id, op: "undo" }, { quiet: true, silentError: true }).then(() => loadDay()) } } : undefined);
+        toast(r.ok ? "Merlin can show it again in 7 days." : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void ui.act({ type: "move", id, op: "undo" }, { quiet: true, silentError: true }).then(() => loadDay()) } } : undefined);
         return r.ok;
       });
     });

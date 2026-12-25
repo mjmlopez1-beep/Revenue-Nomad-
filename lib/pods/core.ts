@@ -92,13 +92,13 @@ export const shareCopy = (names: boolean): ShareCopy =>
       }
     : {
         ask: "Let your pod count who you know?",
-        line: "Pod-mates see a count at each company, Google contacts included. Never who.",
+        line: "Pod-mates see a count at each company, Google contacts included, never who.",
         sampleLead: "3 people",
         sampleRest: "you know at one company",
         yes: "Yes, count them",
         how: "Change it any time in What you share. A count shows only when you and the pod-mate both said yes. Who you know stays private.",
         switchLabel: "Count who I know for my pod",
-        saidYes: "Your pod sees how many people you know at each company. Never who.",
+        saidYes: "Your pod sees how many people you know at each company, never who.",
         saidNo: "Your pod sees nobody you know.",
         reachNote: "Your pod shares counts here. Who each pod-mate knows stays private.",
         previewNone: "Nothing yet. Connect Google or upload your connections in Warm Paths.",

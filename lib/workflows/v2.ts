@@ -262,7 +262,7 @@ export async function makeLive(token: string | null, id: unknown, nowMs = Date.n
     x.draft = null;
     x.updatedAt = at;
     if (G.triggerOf(x.live)?.type === "trig.webhook" && !x.hook) x.hook = randomBytes(18).toString("base64url");
-    return { id: x.id, message: x.on ? "Live. New runs use it now." : "Live. Turn it on to start." };
+    return { id: x.id, message: x.on ? "Live, and new runs use it now." : "Live once you turn it on." };
   });
 }
 
@@ -339,7 +339,7 @@ export async function remove(token: string | null, id: unknown) {
     w.graphs = (w.graphs ?? []).filter((x) => x.id !== g.id);
     w.flows = w.flows.filter((x) => x.id !== g.id);
     w.reminders = w.reminders.filter((r) => r.wf !== g.id);
-    return { message: "Removed. Its runs stay in the log for 90 days, and what it spent stays in your credit history." };
+    return { message: "Removed, but its runs stay in the log for 90 days, and what it spent stays in your credit history." };
   });
 }
 

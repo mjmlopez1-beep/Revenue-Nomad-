@@ -171,7 +171,7 @@ export async function performWorkflow(token: string | null, a: { type: string } 
             if (c.trigger !== "call") delete cur.call;
             if (c.n === undefined) delete cur.n;
             if (cur.warn !== c.warn) delete cur.warned;
-            return `Saved. ${on ? "It is on." : "It is off."}`;
+            return `Saved, and it is ${on ? "on" : "off"}.`;
           }
           w.flows.push({ id: newWfId("wf"), ...c, name, on, createdAt: at, updatedAt: at } as Workflow);
           capWorkflows(w, nowMs);
@@ -197,7 +197,7 @@ export async function performWorkflow(token: string | null, a: { type: string } 
           if (k < 0) throw new ActionError("That workflow is gone already.");
           const [f] = w.flows.splice(k, 1);
           w.reminders = w.reminders.filter((r) => r.wf !== f.id);
-          return "Removed. Its runs stay in the log for 90 days, and what it spent stays in your credit history.";
+          return "Removed, but its runs stay in the log for 90 days, and what it spent stays in your credit history.";
         });
         return answer(msg);
       }

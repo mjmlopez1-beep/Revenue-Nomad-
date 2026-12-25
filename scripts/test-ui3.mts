@@ -395,7 +395,7 @@ async function main() {
     const day = "2026-12-02";
     const tr = [{ id: "a", sigs: [{ at: day }] }, { id: "b", sigs: [{ at: "2026-06-01" }] }];
     check("P2.5 Today shows only today's signals", cm.todayOnly(tr, day).rows.map((r) => r.id).join() === "a" && !cm.todayOnly(tr, day).none);
-    check("P2.5 with none today: the latest, and it says so", cm.todayOnly([tr[1]], day).rows.length === 1 && cm.todayOnly([tr[1]], day).none && rt.NO_SIGNALS_TODAY === "No new signals today. Showing your latest." && /\{NO_SIGNALS_TODAY\}/.test(read("app/post/ui3/Crystal.tsx")) && /view\?\.range === "today" \? todayOnly/.test(read("app/post/ui3/Crystal.tsx")));
+    check("P2.5 with none today: the latest, and it says so", cm.todayOnly([tr[1]], day).rows.length === 1 && cm.todayOnly([tr[1]], day).none && rt.NO_SIGNALS_TODAY === "No new signals today, so these are your latest." && /\{NO_SIGNALS_TODAY\}/.test(read("app/post/ui3/Crystal.tsx")) && /view\?\.range === "today" \? todayOnly/.test(read("app/post/ui3/Crystal.tsx")));
     // 7. Companies: an opened company keeps its row, marked; Open free is one request.
     const md = await import("../app/post/ui3/model");
     const L = ["a", "b", "c", "d"].map((id) => ({ id }));

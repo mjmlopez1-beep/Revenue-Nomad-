@@ -657,7 +657,7 @@ section("seat", async () => {
   const uPaid = uBuy?.status === 200;
   if (uPaid) check("unlocking a seat holder counts in Me.holdersUnlocked (Get started step 1)", uBuy.json?.me?.holdersUnlocked >= 1 && (await U.view()).me.holdersUnlocked >= 1, uBuy.json?.me);
   const sNot = await S.act({ type: "notMine", engagementId: own.id });
-  check("this isn't me on a name from our records says so", sNot.status === 200 && sNot.json?.message === "Got it. Your name is off that seat. Merlin will check its records.", { status: sNot.status, msg: sNot.json?.message });
+  check("this isn't me on a name from our records says so", sNot.status === 200 && sNot.json?.message === "Your name is off that seat, and Merlin will check its records.", { status: sNot.status, msg: sNot.json?.message });
   const others = engOf(await U.view(), own.id)?.cells.operator;
   check("the name is hidden for everyone, so nobody can buy it", others?.s === "reported", others?.s);
   if (uPaid) check("whoever paid to see the name gets the credit back at once", (await U.view()).me.credits === uBefore, { uBefore, now: (await U.view()).me.credits });
@@ -689,7 +689,7 @@ section("report", async () => {
   const [free1, free2, free3, conf] = seedFacts(pv, 4);
   const un = await P.act({ type: "unlock", ...paidFact });
   const rep = await P.act({ type: "report", ...paidFact });
-  check("a member who unlocked a fact can report it without having added one", un.status === 200 && rep.status === 200 && rep.json?.message === "Reported. You won't see it now, and an admin will review it.", rep.json);
+  check("a member who unlocked a fact can report it without having added one", un.status === 200 && rep.status === 200 && rep.json?.message === "Reported, so you won't see it now and an admin will review it.", rep.json);
   const freeRep = await P.act({ type: "report", ...free1 });
   check("a free fact still needs a fact added first", freeRep.status === 400 && freeRep.json?.error === "Reporting opens once you've added a fact of your own. Add one first.", freeRep.json);
 
@@ -787,7 +787,7 @@ section("keep", async () => {
   check("neither reporter can report it again", c2.status === 400 && c2.json?.error === KEPT && d2.status === 400 && d2.json?.error === KEPT, [c2.json, d2.json]);
   check("it stays visible to them", findCell(await C.view(), t.entity, t.id, t.field)?.s === "value" && findCell(await D.view(), t.entity, t.id, t.field)?.s === "value");
   const e1 = await E.act({ type: "report", ...t });
-  check("a member who had not reported it still can", e1.status === 200 && e1.json?.message === "Reported. You won't see it now, and an admin will review it.", e1.json);
+  check("a member who had not reported it still can", e1.status === 200 && e1.json?.message === "Reported, so you won't see it now and an admin will review it.", e1.json);
 });
 
 // LOGIC-13: a rate is paid once per seat, whichever way it is shared.
@@ -999,7 +999,7 @@ section("twin", async () => {
   if (!target) return skip("twin: the holder's report", "the member's seats have no free fact from our records");
   const field = FREE_SEAT.find((f) => target.cells[f]?.s === "value" && target.cells[f].from === "records");
   const rep = await S.act({ type: "report", entity: "engagement", id: target.id, field });
-  check("the holder's report on a fact on their own seat still hides it for everyone", rep.status === 200 && rep.json?.message === "Reported. Members won't see it until an admin reviews it." && engOf(await Z.view(), target.id)?.cells[field]?.s === "reported", rep.json);
+  check("the holder's report on a fact on their own seat still hides it for everyone", rep.status === 200 && rep.json?.message === "Reported, so members won't see it until an admin reviews it." && engOf(await Z.view(), target.id)?.cells[field]?.s === "reported", rep.json);
   const not = await S.act({ type: "notMine", engagementId: own.id });
   check("and This isn't me still works for them", not.status === 200, not.json);
 });

@@ -934,7 +934,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
     [
       `+${REFERRAL_BONUS}`,
       "plus",
-      `Someone you invited finishes set-up. They get ${REFERRAL_BONUS} too.`,
+      `Someone you invited finishes set-up, and they get ${REFERRAL_BONUS} too.`,
     ],
   ];
   const rulesCard = (

@@ -206,7 +206,7 @@ check("a view of any function still follows hires (a window stays on)", new URLS
 // Not sure: the suggested functions stand in, and it says so.
 const fv6 = firstView(deriveAll(plenty), ME, { fn: "Sales", icp: US, before: [], suggested: ["Marketing", "RevOps", "Finance"] });
 check("Not sure uses the suggested functions", fv6.guessed && fv6.f.hiredFn.join() === "Marketing,RevOps,Finance" && fv6.rows.length === 6, fv6.f.hiredFn);
-check("and says so in one line", guessLine(fv6, "Sales") === "Not sure is fine. This starts with Marketing, RevOps and Finance, who often get hired before a fractional Sales leader.", guessLine(fv6, "Sales"));
+check("and says so in one line", guessLine(fv6, "Sales") === "Not sure is fine, so this starts with Marketing, RevOps and Finance, who often get hired before a fractional Sales leader.", guessLine(fv6, "Sales"));
 check("a picked answer has no such line", guessLine(fv1, "Sales") === null && !fv1.guessed);
 check("the sentence names the suggested functions", firstViewLine(fv6, "Sales").includes("a fractional Marketing, RevOps or Finance leader"), firstViewLine(fv6, "Sales"));
 // A catch-all function has no "no fractional <fn> yet" part.

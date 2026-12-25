@@ -489,7 +489,7 @@ async function main() {
     const from = sentMail.length;
     const v = (await route("GET", undefined, {}, EVE)).j.view as { ask?: true; granted: boolean };
     check("their button shows, and the page knows to say what the first tap turns on", v.ask === true && !v.granted && !(await S.sendView(BO))!.ask);
-    check("the line: one line, names the note, whose Gmail, and that Google asks", types.WORDS.ask === "Merlin sends this note from your Gmail when you approve it. Google asks you once." && types.WORDS.ask.split(" ").length <= 16);
+    check("the line: one line, names the note, whose Gmail, and that Google asks", types.WORDS.ask === "Merlin sends this note from your Gmail when you approve it, and Google asks you once." && types.WORDS.ask.split(" ").length <= 16);
     const bare = await route("POST", { op: "approve", draft: note("eve:bare") }, {}, EVE);
     const later0 = await route("POST", { op: "approve", draft: note("eve:bare2", { at: iso(Date.now() + 2 * DAY) }) }, {}, EVE);
     check("no yes: an approval that never came from beside the line is refused, a follow-up for later too, and nothing is kept", bare.status === 400 && later0.status === 400 && !eb()?.items.length, [bare.j, later0.j]);

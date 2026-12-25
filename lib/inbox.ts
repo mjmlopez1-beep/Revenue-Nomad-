@@ -377,7 +377,7 @@ export async function performInbox(token: string | null, a: { type: string } & R
       d.alertPrefs[m.id] = { ...(d.alertPrefs[m.id] ?? {}), [k]: next };
       return alertsOf(d, m.id, null);
     });
-    return { message: alerts.prefs[k]?.on ? `Saved. ${FIXED_NAMES[k]} is on.` : `${FIXED_NAMES[k]} is off.`, alerts };
+    return { message: alerts.prefs[k]?.on ? `${FIXED_NAMES[k]} is on.` : `${FIXED_NAMES[k]} is off.`, alerts };
   }
   if (a.type === "alerts.test") {
     const alert = oneLine(a.alert, 80) || "test";

@@ -358,7 +358,7 @@ function QuickStarts(p: Home2Props) {
         <h2 id="h2-starts" className="h2-h2">
           {first ? "Already here for you" : "Quick starts"}
         </h2>
-        <span className="h2-sub">{first ? "Merlin's own data. Free to look around before you add anything." : "The five things members do most from Home"}</span>
+        <span className="h2-sub">{first ? "Merlin's own data, free to look around before you add anything." : "The five things members do most from Home"}</span>
       </div>
       <div className="h2-starts-grid">
         {cards.map((c) => (

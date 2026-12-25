@@ -12105,7 +12105,7 @@ export async function perform(
           if (a.entity === "engagement" && f.key === "role" && !hadFunction && valueOf(node, s, "function")) cells.push(changed(a.entity, node, "function"));
           for (const c of alsoChanged) cells.push(changed(c.entity, c.node, c.field));
           return {
-            message: `${claimed ? "Claimed. It's on Your seats." : `${wasMine ? "Updated" : "Added"} ${say(a.entity, f.key)}.`}${credits(earned)}${capNote()}${claimNote()}`,
+            message: `${claimed ? "Claimed, and it's on Your seats." : `${wasMine ? "Updated" : "Added"} ${say(a.entity, f.key)}.`}${credits(earned)}${capNote()}${claimNote()}`,
             id: outId(a.entity, node.id),
             capped,
             cells,
@@ -13238,10 +13238,10 @@ export async function perform(
           s.reportLog.push({ memberId: me.id, ref: k, at: now });
           return {
             message: listed
-              ? "Reported. You won't see it now, and an admin will review it. Others still see it while the posting is listed."
+              ? "Reported, so you won't see it now and an admin will review it. Others still see it while the posting is listed."
               : own || opts.authorWrong
-                ? "Reported. Members won't see it until an admin reviews it."
-                : "Reported. You won't see it now, and an admin will review it.",
+                ? "Reported, so members won't see it until an admin reviews it."
+                : "Reported, so you won't see it now and an admin will review it.",
             cells: [changed(a.entity, node, f.key)],
           };
         }
@@ -13938,7 +13938,7 @@ export async function perform(
               else names.claims.push({ memberId: me.id, engagementId: e.id, at: now, status: "pending", same: true, blind: true });
             }
             if (s.seatAsk?.[me.id]) delete s.seatAsk[me.id].code;
-            return { message: "Your seats are being checked. They show here once that is done." };
+            return { message: "Your seats are being checked, and show here once that is done." };
           }
           // Returned, never thrown: a wrong try is counted, so it has to be saved.
           const row = ((s.seatAsk ??= {})[me.id] ??= {});
@@ -13986,7 +13986,7 @@ export async function perform(
           memberIndexCache = null;
           personIdxs.delete(g);
           const left = NAME_CHANGES_MAX - recentNameChanges(p.nameLog, nowMs);
-          return { message: `Saved. ${seeLine(nameForOthers(name, p), p)}${left === 0 ? " That was your last change for 30 days." : ` You can change it ${left === 1 ? "once more" : `${left} more times`} in 30 days.`}` };
+          return { message: `${seeLine(nameForOthers(name, p), p)}${left === 0 ? " That was your last change for 30 days." : ` You can change it ${left === 1 ? "once more" : `${left} more times`} in 30 days.`}` };
         }
         case "notMine": {
           personIdxs.delete(g); // who holds the seat is about to change: read the fractionals again after it
@@ -14190,7 +14190,7 @@ export async function perform(
             if (a.digest) delete p.digestOff;
             else p.digestOff = true;
             s.profiles[me.id] = p;
-            return { message: a.digest ? "The weekly email is on. It goes out when new roles open." : "The weekly email is off. Merlin won't send another one." };
+            return { message: a.digest ? "The weekly email is on, and goes out when new roles open." : "The weekly email is off." };
           }
           if (typeof a.peerEmail === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };
@@ -14230,7 +14230,7 @@ export async function perform(
             if (a.inviteMonthly) delete p.inviteMonthlyOff;
             else p.inviteMonthlyOff = true;
             s.profiles[me.id] = p;
-            return { message: a.inviteMonthly ? "On. It comes once a month, when fractionals you know aren't on Merlin." : "Off. Merlin won't send Fractionals to invite again." };
+            return { message: a.inviteMonthly ? "This email is on, once a month, when fractionals you know aren't on Merlin." : "Fractionals to invite is off." };
           }
           if (typeof a.messageEmail === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };
@@ -14380,7 +14380,7 @@ export async function perform(
             if (a.sentWith) delete p.sentWithOff;
             else p.sentWithOff = true;
             s.profiles[me.id] = p;
-            return { message: a.sentWith ? "Sent with Merlin is on. It shows at the foot of what you send clients." : "Sent with Merlin is off. What you send clients no longer shows it." };
+            return { message: a.sentWith ? "Sent with Merlin is on, at the foot of what you send clients." : "Sent with Merlin is off. What you send clients no longer shows it." };
           }
           // "Open to leads" on their card: off, nobody can pass them a company.
           if (typeof a.leads === "boolean") {
@@ -14388,7 +14388,7 @@ export async function perform(
             if (a.leads) delete p.leadsOff;
             else p.leadsOff = true;
             s.profiles[me.id] = p;
-            return { message: a.leads ? "You're open to leads. A fractional can refer you a company." : "Leads are off. Nobody can refer you a company until you turn them on again." };
+            return { message: a.leads ? "You're open to leads, so a fractional can refer you a company." : "Leads are off, so nobody can refer you a company until you turn them on again." };
           }
           // "Show me in the Fractionals directory" (Referral partners' switch, `partners`, is the same one now).
           const show = typeof a.fractionals === "boolean" ? a.fractionals : typeof a.partners === "boolean" ? a.partners : null;
@@ -14512,7 +14512,7 @@ export async function perform(
             if (e instanceof NoteProblem) throw new ActionError(e.message);
             throw e;
           }
-          return { message: op === "add" ? "Note saved. Only you see it." : op === "edit" ? "Note changed." : "Note removed.", notes: notesOf(s.companyNotes, me.id, co.id) };
+          return { message: op === "add" ? "Note saved, and only you see it." : op === "edit" ? "Note changed." : "Note removed.", notes: notesOf(s.companyNotes, me.id, co.id) };
         }
         case "personDraft": {
           // The one drafted note to a person (lib/personDrafts.ts): the member's own words for it, kept for every page that drafts to them. Never sent.
@@ -19812,7 +19812,7 @@ export async function shareCompany(memberToken: string | null, companyPub: unkno
     if (had) return { token: had[0], path: `/s/${had[0]}?ref=${ref}` };
     const today = new Date(now).toISOString().slice(0, 10);
     if (Object.values(shares).filter((x) => x.by === me.id && x.at.slice(0, 10) === today).length >= SHARE_DAILY)
-      throw new ActionError(`You've shared ${SHARE_DAILY} companies today. More tomorrow.`);
+      throw new ActionError(`You've shared ${SHARE_DAILY} companies today, and you can share more tomorrow.`);
     let token = randomBytes(16).toString("base64url");
     while (shares[token]) token = randomBytes(16).toString("base64url");
     shares[token] = { by: me.id, companyId, at: new Date(now).toISOString() };

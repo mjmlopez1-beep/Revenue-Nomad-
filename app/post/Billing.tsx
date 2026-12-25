@@ -1220,7 +1220,7 @@ export function useStripeReturn(plan: PlanView | undefined, refresh: () => Promi
     const top = q.get("topup") === "1";
     if (!paid && !top) return;
     const bought = q.get("plan");
-    toast(paid ? paidThanks(plan && (bought === "close" || bought === "pro") ? { ...plan, paidTier: bought } : plan) : "Thanks. Your credits are on the way.");
+    toast(paid ? paidThanks(plan && (bought === "close" || bought === "pro") ? { ...plan, paidTier: bought } : plan) : "Your credits are on the way.");
     void refresh();
     try {
       const u = new URL(window.location.href);

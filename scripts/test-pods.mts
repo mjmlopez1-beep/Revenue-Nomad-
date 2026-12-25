@@ -765,7 +765,7 @@ async function main() {
   const pitchId = (await P.podView(RITA, POD)).talk.find((m) => m.pitch)!.pitch!.id;
   const rateSet = await P.podAct(RITA, { op: "rate", pod: POD, pitch: pitchId, amount: 7313, unit: "day" });
   const ritaPitch = (await P.podView(RITA, POD)).talk.find((m) => m.pitch)!.pitch!;
-  check("17. a member adds their own rate to their own role in a pitch, and reads it back", rateSet.message === "Your rate is saved. Only you see it." && ritaPitch.rate?.amount === 7313 && ritaPitch.rate.unit === "day" && ritaPitch.role?.seat === "CMO" && C.rateSay(ritaPitch.rate) === "$7,313 a day", ritaPitch);
+  check("17. a member adds their own rate to their own role in a pitch, and reads it back", rateSet.message === "Your rate is saved, and only you see it." && ritaPitch.rate?.amount === 7313 && ritaPitch.rate.unit === "day" && ritaPitch.role?.seat === "CMO" && C.rateSay(ritaPitch.rate) === "$7,313 a day", ritaPitch);
   const stored = (await t.loadState()).pods!.list.find((p) => p.id === POD)!.pitches.find((p) => p.id === pitchId)!;
   check("17. the rate is stored against that member alone", json(stored.rates) === json({ mem_rita: { amount: 7313, unit: "day" } }));
   // Everything /api/pods answers another member with, and their Messages, through the route itself.
@@ -826,7 +826,7 @@ async function main() {
   const sharedDeal = await P.podAct(SAM, { op: "shareDeal", pod: POD, company: pub(NORTH) });
   const northCard = (await t.loadState()).pods!.list.find((p) => p.id === POD)!.board.cards.find((c) => c.companyId === NORTH && !c.archived)!;
   const samCard = (await P.podView(SAM, POD)).board.cards.find((c) => c.id === northCard.id);
-  check("16. Share with pod puts the deal's company on the pod's board at the deal's stage, the member as owner", /^Shared with .+\. On the board in Meeting\.$/.test(sharedDeal.message) && northCard.by === "mem_sam" && json(northCard.for) === json(["mem_sam"]) && samCard?.column === "meeting" && samCard.mine && (await boardCos()).length === n16 + 1, samCard);
+  check("16. Share with pod puts the deal's company on the pod's board at the deal's stage, the member as owner", /^Shared with .+, on the board in Meeting\.$/.test(sharedDeal.message) && northCard.by === "mem_sam" && json(northCard.for) === json(["mem_sam"]) && samCard?.column === "meeting" && samCard.mine && (await boardCos()).length === n16 + 1, samCard);
   check("16. sharing it again adds nothing", /board already, in Meeting/.test((await P.podAct(SAM, { op: "shareDeal", pod: POD, company: pub(NORTH) })).message) && (await boardCos()).filter((c) => c === NORTH).length === 1);
   const boCard = (await P.podView(BO, POD)).board.cards.find((c) => c.id === samCard!.id)!;
   check("16. a pod-mate the company is locked for sees the shared deal described, never named", boCard.company.locked && boCard.company.name === "SaaS company of 51 to 200 people" && !/Northwind/.test(await api(BO, `?pod=${POD}`)) && !/Northwind/.test(json(await M.listConversations(BO))), boCard);

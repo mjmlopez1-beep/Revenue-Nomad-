@@ -379,9 +379,9 @@ export async function disconnectGranola(token: string | null | undefined, nowMs 
   const message =
     l?.via === "oauth"
       ? ended
-        ? "Granola is disconnected. Merlin ended its access at Granola and deleted it here."
-        : "Granola is disconnected. Merlin deleted its access. Granola may still list Merlin among your connected apps until you remove it there."
-      : `Granola is disconnected. Merlin deleted your key. To turn it off in Granola too, revoke it under ${GRANOLA.where}.`;
+        ? "Granola is disconnected, and Merlin ended its access at Granola and deleted it here."
+        : "Granola is disconnected, and Merlin deleted its access. Granola may still list Merlin among your connected apps until you remove it there."
+      : `Granola is disconnected, and Merlin deleted your key. To turn it off in Granola too, revoke it under ${GRANOLA.where}.`;
   return { status: await statusNow(s, w.m, nowMs), message };
 }
 

@@ -360,7 +360,7 @@ export function chargeWorking(b: Benchmarks, a: ChargeAsk & { fn: string }, own:
     return {
       steps,
       big: `Ask ${moneyRange(rf.median, rf.p75)} ${per0}`,
-      sub: a.kind === "hourly" ? "Open at the high end. Keep the middle as your floor. Quote a set number of hours, so the total is clear." : "Open at the high end. Keep the middle as your floor.",
+      sub: a.kind === "hourly" ? "Open at the high end and keep the middle as your floor. Quote a set number of hours, so the total is clear." : "Open at the high end and keep the middle as your floor.",
       lands: `${lands}, with Merlin's range marked on the chart.`,
       band: g.ranged === g.shown ? { from: rf.median, to: rf.p75 } : null,
       answered: true,

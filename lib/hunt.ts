@@ -265,7 +265,7 @@ export function savedViewAction(
       id: a.id,
       message:
         a.on === false
-          ? "No more weekly email for this view. It stays saved."
+          ? "No more weekly email for this view, and it stays saved."
           : opts.live && !opts.live.email
             ? "Weekly email is on for this view. It starts once email is switched on; until then new matches show in the bell."
             : "Merlin emails you new matches each week.",

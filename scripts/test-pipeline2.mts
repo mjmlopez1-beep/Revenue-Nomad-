@@ -123,7 +123,7 @@ async function main() {
   });
   check("next move at Sent names who it went to", M.nextOf(rec({ due: "2026-11-23" }), "2026-11-23").title === "Follow up with Dana" && M.nextOf(rec({ due: "2026-11-23" }), "2026-11-23").hot);
   check("a locked deal at Target opens first", M.nextOf(rec({ stage: "reach", name: null }), "2026-11-23").title === "Open the company, then write a note");
-  check("a proposal waiting on the member is due today", M.nextOf(rec({ stage: "proposal", paper: { kind: "proposal", id: "p", title: "t", state: "Signed by Dana. You sign next", tone: "you", log: [] } }), "2026-11-23").title === "Countersign the proposal");
+  check("a proposal waiting on the member is due today", M.nextOf(rec({ stage: "proposal", paper: { kind: "proposal", id: "p", title: "t", state: "Signed by Dana, and you sign next", tone: "you", log: [] } }), "2026-11-23").title === "Countersign the proposal");
   check("the way in: an intro, a lead, a route; none chosen is null", M.wayOf(rec({ intro: { id: "i", by: "Rita Okafor", status: "made" } })) === "Through Rita Okafor's intro" && M.wayOf(rec({ lead: { id: "l", by: "Ana Lindqvist" } })) === "Referred to you by Ana" && M.wayOf(rec({}), { via: "via Casey → Rita" }) === "Your route via Casey → Rita" && M.wayOf(rec({})) === null);
   const list = [rec({ id: "1", name: "Bravo", monthly: 9000, due: "2026-11-30" }), rec({ id: "2", name: "Alpha", monthly: 12000, due: "2026-11-20" }), rec({ id: "3", name: null, monthly: 0, due: null })];
   check("sort by value: highest first", M.sortDeals(list, "value").map((r) => r.id).join() === "2,1,3");
@@ -193,7 +193,7 @@ async function main() {
     pr.sends = [send({ memberMode: "after", signed: { name: "Dana Whitfield", at: iso(-3_600_000), ip: "", ua: "", consent: "", consentVersion: "", hash: "", email: "" } })];
   });
   p = (await PA.pipelineViewFor(JOR))!.entries.find((e) => e.id === ost.id)!.paper;
-  check("signed by the client, countersign mode: waiting on the member", p?.state === "Signed by Dana. You sign next" && p.tone === "you", p);
+  check("signed by the client, countersign mode: waiting on the member", p?.state === "Signed by Dana, and you sign next" && p.tone === "you", p);
   const next = M.nextOf((await PA.pipelineViewFor(JOR))!.entries.find((e) => e.id === ost.id)!, P.dayOf(NOW));
   check("and its next move is to countersign, due today", next.title === "Countersign the proposal" && next.hot);
   await T.tableInternals.mutate((s) => {

@@ -183,7 +183,7 @@ async function inProcess() {
   const B = await import("../app/post/Billing");
   check(
     "the thanks after checkout names the plan bought",
-    B.paidThanks(plan) === `Thanks. ${C} is yours.` && B.paidThanks({ ...plan, paidTier: "pro", tier: "pro" }) === "Thanks. Pro is yours." && B.paidThanks({ ...plan, name: "trial", paidTier: null, firstChargeAt: iso(5 * DAY) }) === "Thanks. Pro is yours. Nothing is charged until your trial ends.",
+    B.paidThanks(plan) === `${C} is yours.` && B.paidThanks({ ...plan, paidTier: "pro", tier: "pro" }) === "Pro is yours." && B.paidThanks({ ...plan, name: "trial", paidTier: null, firstChargeAt: iso(5 * DAY) }) === "Pro is yours, and nothing is charged until your trial ends.",
     [B.paidThanks(plan)],
   );
   const NM = await import("../app/post/navModel");

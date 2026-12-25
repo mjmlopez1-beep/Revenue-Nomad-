@@ -314,7 +314,7 @@ export async function hideCompany(token: string | null, pub: unknown, r: unknown
     if (ks.length > ACTNOW_LIMITS.hide) for (const k of ks.sort((a, b) => hide[a].at.localeCompare(hide[b].at)).slice(0, ks.length - ACTNOW_LIMITS.hide)) delete hide[k];
   });
   return {
-    message: r === "nofit" ? "Marked Not a fit. It stays off your Act now list until you bring it back in My signals." : "Not now. It comes back if something new happens there, or once its signals go stale.",
+    message: r === "nofit" ? "Marked Not a fit, and off your Act now list until you bring it back in My signals." : "This company comes back if something new happens there, or once its signals go stale.",
     view: await actNowView(token, nowMs),
   };
 }

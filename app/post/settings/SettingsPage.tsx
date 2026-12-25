@@ -590,7 +590,7 @@ function ProfileSec({ draft, setDraft, say, onPrivacy, onRnCard }: { draft?: Pro
     setBusy(false);
     if (!ok) return say(msg || "That didn't go through. Leave out emails, links and phone numbers, then try again.", true);
     setDraft(undefined);
-    say(nameChanged && msg ? msg : "Profile saved. Your card is up to date.");
+    say(nameChanged && msg ? msg : "Profile saved.");
   };
   const field = (k: keyof ProfileDraft, label: string, ph: string, hint: string, max: number) => (
     <label className="st-field">

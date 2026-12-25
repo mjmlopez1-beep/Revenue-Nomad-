@@ -145,7 +145,7 @@ const without = (h: Has, t: Tap): Has => {
 const BASE = "https://post.example.com";
 const TOO_LATE = "It's too late to undo that unlock, so it stays yours.";
 const AFTER = "You've done more since that unlock, so it stays yours.";
-const said = (cost: number) => `Undone. Your ${cost === 1 ? "credit is" : `${cost} credits are`} back, and it's locked again.`;
+const said = (cost: number) => `Undone, and your ${cost === 1 ? "credit is" : `${cost} credits are`} back, and it's locked again.`;
 
 await oneDay(6);
 const t0 = RealDate.now();

@@ -85,7 +85,7 @@ export function GatePanel({ gate, companyId, onDone }: { gate: Gate; companyId: 
     else if ((k === "decider" || k === "unlock") && companyId) ui.openCompany(companyId);
     else if (k === "follow" && companyId) {
       const r = (await ui.act({ type: "follow", companyId, on: true } as never, { quiet: true })) as { ok?: boolean } | undefined;
-      toast(r?.ok === false ? "That didn't go through. Try again." : "Following. You'll hear when something changes there.", r?.ok === false);
+      toast(r?.ok === false ? "That didn't go through. Try again." : "Following, and you'll hear when something changes there.", r?.ok === false);
     }
     onDone();
   };
@@ -290,7 +290,7 @@ export function NoteSheet({
     const effect0: SendEffect = sendAs?.effect ?? { type: "pipeline.sent", companyId: m.id, from: "record", ...moveSent(m), channel: m.do === "intro" ? "intro" : "email" };
     const effect: SendEffect = help && effect0 && (effect0.type === "pipeline.sent" || effect0.type === "move") ? { ...effect0, ...asAsk(help) } : effect0;
     void approve.go(
-      !addr ? "Add their email address to send it." : !subject.trim() ? "Add a subject." : !body.trim() ? "The note is empty." : !linkKept ? `Keep the link in it. It's how ${first} claims the seat.` : {
+      !addr ? "Add their email address to send it." : !subject.trim() ? "Add a subject." : !body.trim() ? "The note is empty." : !linkKept ? `Keep the link in it, so ${first} can claim the seat.` : {
         key: draftKey(`note:${facts.kind}:${m.id}`, addr, subject, body),
         to: addr,
         toName: to?.name ?? null,

@@ -175,7 +175,7 @@ function Referred({ peers, busy, run, onRefer }: { peers: PeersView; busy: strin
         {referredHead(peers.sent, list.length)}
       </h2>
       {/* The daily limit at the moment it applies, never as a standing rule. */}
-      {peers.passesLeft <= 3 && <p className="cmx-mut">{peers.passesLeft === 0 ? "No referrals left today. More tomorrow." : `${peers.passesLeft} of ${PASS_DAILY} referrals left today.`}</p>}
+      {peers.passesLeft <= 3 && <p className="cmx-mut">{peers.passesLeft === 0 ? "No referrals left today, and more tomorrow." : `${peers.passesLeft} of ${PASS_DAILY} referrals left today.`}</p>}
       {list.length > 0 && (
         <ul className="cmx-list">
           {(all ? list : list.slice(0, FEW)).map((l) => {

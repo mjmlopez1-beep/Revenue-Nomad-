@@ -551,7 +551,7 @@ export function TeamBlockOffer({ company, has, onAdd }: { company: string | null
   const add = () => {
     const b = makeBlock("team_rates");
     const line = (name: string, fn: string | null) => `- ${name}${fn ? `, fractional ${fn} lead` : ""}: what you'll own, and the hours or days each month.`;
-    onAdd({ ...b, title: "Your team", body: [`One proposal, one team. ${t.with.first} and I work as one, each leading our own part.`, line(ui.me.name, t.me.fn), line(t.with.name, t.with.fn), "Price: state the team's monthly fee, and each person's share of the work."].join("\n") });
+    onAdd({ ...b, title: "Your team", body: [`${t.with.first} and I work as one team, each leading our own part.`, line(ui.me.name, t.me.fn), line(t.with.name, t.with.fn), "Price: state the team's monthly fee, and each person's share of the work."].join("\n") });
   };
   return (
     <button type="button" className="btn pp-wide pe-teamblock" onClick={add}>

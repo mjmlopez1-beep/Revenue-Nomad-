@@ -204,7 +204,7 @@ async function main() {
   const h2 = render({ workflows: true, google: false, closeHidden: true, soon: ["proposals", "evidence"] }, "/beta");
   const w2 = text(h2);
   const panel2 = text(h2.match(/<div class="mk-panel" data-beta[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? "");
-  check("the beta link: the panel says they are joining the beta, with the normal trial (betaJoin), once", panel2 === `You're joining the Merlin beta. ${betaJoin()}` && betaJoin() === "The 14-day Pro trial, no card. It ends into Free on its own." && w2.split("joining the Merlin beta").length === 2, panel2);
+  check("the beta link: the panel says they are joining the beta, with the normal trial (betaJoin), once", panel2 === `You're joining the Merlin beta. ${betaJoin()}` && betaJoin() === "The 14-day Pro trial, no card, and it ends into Free on its own." && w2.split("joining the Merlin beta").length === 2, panel2);
   check("the beta link: no beta price, percent, half price or discount anywhere on the page", !/\$29\.50|\$39\.50|\$295\b|\$395\b|\d+% off|half price|discount/i.test(w2) && !/data-beta-line|mk-beta/.test(h2), w2.match(/.{30}(\$29\.50|% off|half price|discount).{30}/gi));
   check("the beta link: the plans show the normal prices", w2.includes(`$${PRICES.month} a month, or $${PRICES.year} a year`));
   check("joining from the beta page still uses the shared form (it sends the beta mark)", /betaNow\(\)/.test(read("app/landing/JoinForm.tsx")));

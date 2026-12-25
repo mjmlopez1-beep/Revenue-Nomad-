@@ -816,7 +816,7 @@ function Record({
         </p>
         <p className="fr-rtags">
           {r.you ? (
-            <span className="fr-tag fr-tag-on">{r.hidden ? "Your record. You're hidden from other members." : "Your record"}</span>
+            <span className="fr-tag fr-tag-on">{r.hidden ? "Your record, hidden from other members" : "Your record"}</span>
           ) : r.onMerlin ? (
             <span className="fr-tag fr-tag-on">
               <IconCheck size={12} /> On Merlin{r.since ? ` since ${fmtMonth(r.since.slice(0, 7))}` : ""}

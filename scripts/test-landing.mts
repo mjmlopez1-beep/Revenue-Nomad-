@@ -750,7 +750,7 @@ async function walk(br: any, w: number) {
       const back = await visit(claimPath("wait"), (await p.context().cookies()).find((c: any) => c.name === "rn_table")?.value);
       await back.locator(".cl-h").waitFor();
       const said = await text(back, ".cl-card");
-      want("waiting: the claim page says what happens next, and goes on to set-up", /Porthaven Soft/.test(said) && /An admin checks that the seat is yours\. Then it shows on Your seats\./.test(said) && /Set up Merlin/.test(said), said);
+      want("waiting: the claim page says what happens next, and goes on to set-up", /Porthaven Soft/.test(said) && /Once an admin checks that the seat is yours, it shows on Your seats\./.test(said) && /Set up Merlin/.test(said), said);
       await shot(back, "waiting-claimpage");
       await back.context().close();
       await setUp(p, { own: /Porthaven Soft.*Being checked/, shots: "waiting" });

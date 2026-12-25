@@ -255,7 +255,7 @@ async function main() {
   {
     const before = mails.length;
     const r = await act("mem_ana", { type: "peer.refer", companyId: ACME, name: "Pat Lane", email: PAT, why: "You'd be great as their Finance leader.", way: false, roleId: pub("e_acme_role") });
-    check("Sent. Merlin emailed Pat the lead.", r.message === "Sent. Merlin emailed Pat the lead.", r.message);
+    check("Merlin emailed Pat the lead.", r.message === "Merlin emailed Pat the lead.", r.message);
     await new Promise((res) => setTimeout(res, 80));
     const m = mails.slice(before);
     check("one email, to Pat", m.length === 1 && m[0]!.to === PAT, m.map((x) => x.to));
@@ -418,7 +418,7 @@ async function main() {
     check("the offer is in the company page's More menu, with its reason under it (owner, Dec 22, 2026: no card of its own)", ((m) => /label: "Refer it to a fractional", sub: offer\?\.kind === "outside" \? offer\.head/.test(m) && /label: "Bring in a partner", sub: offer\?\.kind === "partner" \? offer\.head/.test(m) && /referOfferFor\(/.test(m))(readFileSync(path.join(process.cwd(), "app/post/ui3/Company.tsx"), "utf8")) && !/ReferOfferCard/.test(rec));
     check("no \"Pass\" wording on the F4 screens", !/\bPass (it|a lead|to a|this)\b|Leads you passed/.test(all));
     check("You referred, with Turn off and Send new link", /You referred/.test(said("app/post/ui3/work/community/ReferralsView.tsx")) && /Turn off/.test(said("app/post/ui3/work/community/ReferralsView.tsx")) && /Send new link/.test(said("app/post/ui3/work/community/ReferralsView.tsx")));
-    check("Act now's Not a fit folds to Know someone it fits? with Refer it", /Off your list\. Know someone it fits\?/.test(said("app/post/ui3/ActNow.tsx")) && /data-refer-fold/.test(said("app/post/ui3/ActNow.tsx")));
+    check("Act now's Not a fit folds to Know someone it fits? with Refer it", /Off your list\. Do you know someone it fits\?/.test(said("app/post/ui3/ActNow.tsx")) && /data-refer-fold/.test(said("app/post/ui3/ActNow.tsx")));
     check("the private page is noindex, and its Accept posts (never a GET that changes state)", /robots:\s*\{\s*index:\s*false/.test(readFileSync(path.join(root, "app/l/[key]/page.tsx"), "utf8")) && /method="post"/i.test(readFileSync(path.join(root, "app/l/[key]/page.tsx"), "utf8")) && /export async function POST/.test(readFileSync(path.join(root, "app/l/[key]/accept/route.ts"), "utf8")));
     check("the join settles referred leads at sign-in", /settleLeadLinks\(memberId\)/.test(readFileSync(path.join(root, "app/api/table/route.ts"), "utf8")));
   }

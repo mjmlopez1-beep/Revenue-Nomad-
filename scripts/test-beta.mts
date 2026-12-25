@@ -146,9 +146,9 @@ async function main() {
   const gone = ["BETA_OFF", "BETA_MONTHS", "BETA_COUPON_ID", "BETA_COUPON_YEAR_ID", "betaMonth", "betaYear", "betaLine", "betaSay", "betaHead", "betaOffer", "betaGets", "usdPrice"];
   check("the rules have no beta price, coupon or offer line", gone.every((k) => !(k in R)), gone.filter((k) => k in R));
   R.showPlans({ closeHidden: true, soon: [] });
-  check("the beta link's line is the normal trial, no price: Close hidden", R.betaJoin() === "The 14-day Pro trial, no card. It ends into Free on its own.", R.betaJoin());
+  check("the beta link's line is the normal trial, no price: Close hidden", R.betaJoin() === "The 14-day Pro trial, no card, and it ends into Free on its own.", R.betaJoin());
   R.showPlans({ closeHidden: false, soon: [] });
-  check("and Close shown", R.betaJoin() === "The 14-day Ultra trial, no card. It ends into Free on its own.", R.betaJoin());
+  check("and Close shown", R.betaJoin() === "The 14-day Ultra trial, no card, and it ends into Free on its own.", R.betaJoin());
   check("no price, percent, discount or em dash in it", !/\$|%|off|discount|half|\u2014/i.test(R.betaJoin()));
 
   /* ---------- 3. no coupon at Stripe ---------- */

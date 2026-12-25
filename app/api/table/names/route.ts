@@ -166,8 +166,8 @@ export const POST = guarded(async (req: NextRequest) => {
             ? "This seat is claimed by a member now, so its name is theirs. Write to support if that's wrong."
             : "There's no name on this seat, so there was nothing to take off."
         : r.done
-          ? "Thanks for telling Merlin. That name is off the seat, so nobody is shown as holding it."
-          : "Thanks for telling Merlin. It leaves this seat for whoever held it.";
+          ? "That name is off the seat, so nobody is shown as holding it."
+          : "Merlin leaves this seat for whoever held it.";
     return NextResponse.json({ ok: true, done: r.done, message }, { headers: { "cache-control": "no-store" } });
   }
 
@@ -188,7 +188,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const r = await nameOffSeat(t, body.seat);
     if (!r.done && r.why === "invalid") return err(BAD_LINK);
     return NextResponse.json(
-      { ok: true, done: r.done, message: r.done ? "Thanks. That seat's name is off, so it isn't yours on Merlin." : "That seat is claimed by a member now, so its name is theirs." },
+      { ok: true, done: r.done, message: r.done ? "That seat's name is off, so it isn't yours on Merlin." : "That seat is claimed by a member now, so its name is theirs." },
       { headers: { "cache-control": "no-store" } },
     );
   }

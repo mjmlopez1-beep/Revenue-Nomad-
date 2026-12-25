@@ -240,7 +240,7 @@ export async function disconnectFathom(token: string | null | undefined): Promis
   const w = await who(token);
   if (!w) throw new FathomProblem("You're signed out. Sign in again.", 401, "signed_out");
   await T.mutate((d) => void delete (d as FState).fathom?.[w.m.id]);
-  return { status: statusOf(await loadState(), w.m.id), message: "Fathom is disconnected. Merlin deleted your key." };
+  return { status: statusOf(await loadState(), w.m.id), message: "Fathom is disconnected, and Merlin deleted your key." };
 }
 /** Account closure (lib/account.ts): the key goes at once. */
 export function forgetFathomIn(s: State, memberId: string): void {
