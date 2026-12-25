@@ -79,7 +79,8 @@ writeFileSync(
   }),
 );
 for (const k of Object.keys(process.env)) if (/^(RN_(?!TEST_DATABASE_URL)|DATABASE_URL|RESEND_)/.test(k)) delete process.env[k];
-Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "m_admin@merlin-people.co", RN_JOBS: "0", RN_PUBLIC_URL: "https://merlin.example.com" });
+// The one-time removal of test records starts by itself after the load and saves a mark in its own time: no part of this suite.
+Object.assign(process.env, { RN_TEST_CLEANUP: "off", RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "m_admin@merlin-people.co", RN_JOBS: "0", RN_PUBLIC_URL: "https://merlin.example.com" });
 
 const rows = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
 const has = async (t: string) => (await rows("SELECT to_regclass($1) AS t", [t]))[0].t !== null;

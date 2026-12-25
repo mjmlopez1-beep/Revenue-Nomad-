@@ -78,7 +78,7 @@ export const QUADRANTS: Record<Zone, { title: string; hint: string }> = {
   go: { title: "Warm path now", hint: "Fits you better, and someone you know can introduce you." },
   find: { title: "No path yet", hint: "Fits you better, but nobody you know can introduce you yet. Connect your network, or ask a fellow fractional." },
   warm: { title: "Stay in touch", hint: "A looser fit, but you know someone close to it." },
-  watch: { title: "Watching", hint: "A looser fit, and you don't know anyone there yet." },
+  watch: { title: "Watching", hint: "A looser fit, and no strong way in yet." },
 };
 const SRC_TAG: Record<WaySource, string> = {
   google: "Google",

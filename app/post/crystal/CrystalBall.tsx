@@ -1057,7 +1057,7 @@ function TunePanel({
               ? "Merlin found no signal in that. Name one, such as roles, ended seats or growth, and say more or less."
               : n
                 ? `${plural(n, "weight")} changed.${moved !== null ? ` ${moved} of ${withCommas(rows.length)} companies moved place.` : ""}`
-                : "Every signal counts the same right now."}
+                : "Every signal is set to Normal."}
           </span>
           {n > 0 && (
             <button type="button" className="cb-link" onClick={onReset}>

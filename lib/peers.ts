@@ -40,9 +40,10 @@ import { baseSteps, fractionalRecords, recordSteps } from "./fractionals";
 import { runSync, STEP_EVERY, type Steps } from "./stepping";
 import { handBack, runSliced } from "./radar/steps";
 import { timed } from "./slow";
-import { directoryCount } from "@/app/post/fractionalsModel";
+import { directoryCountSteps } from "@/app/post/fractionalsModel";
 import { crystalCompanyIds, warmCrystal } from "./radar";
-import { contactsOf } from "./paths";
+import { connFast } from "./mcp/fast";
+import { contactsOf, contactsSteps } from "./paths";
 import { personOfContact } from "./paths/find";
 import { worldOf } from "./paths/world";
 import { linksOf, pairOk } from "./paths/links";
@@ -187,10 +188,11 @@ function ctxBuild(seed: Seed, s: State, me: Member, nowMs: number) {
   /** A record someone made to try Merlin ("Northwind Test Company", lib/scan/clean.ts isTestRecordName): never named, or counted as a company both know, for a real member (DATA-5). */
   const testCo = (companyId: string) => !meTest && isTestRecordName(g.companies.get(companyId)?.seedFields.name ?? g.companies.get(companyId)?.name);
   const companyName = (companyId: string) => (g.companies.has(companyId) && !hiddenCo(companyId) && !testCo(companyId) ? g.companies.get(companyId)!.name : null);
-  const pubCompany = new Map<string, string>();
-  for (const id of g.companies.keys()) pubCompany.set(T.pubId(id), id);
-  const pubSeat = new Map<string, string>();
-  for (const id of g.engagements.keys()) pubSeat.set(T.pubId(id), id);
+  // One list of ids for everyone who reads this graph, a company's and a seat's told apart by the graph itself.
+  const ids = T.pubIndexOf(g);
+  const among = (all: ReadonlyMap<string, unknown>) => ({ get: (pub: string): string | undefined => ((id) => (id !== undefined && all.has(id) ? id : undefined))(ids.get(pub)) });
+  const pubCompany = among(g.companies);
+  const pubSeat = among(g.engagements);
   const memberByPub = new Map(idx.all.map((m) => [T.pubId(m.id), m] as const));
   return { seed, s, me, nowMs, g, idx, tracks, p, testish, testCo, hiddenCo, blocked, mutedBy, prof, fnOfMember, titleOf, shapeOf, hidden, leadsOff, convWith, related, workedWith, peerOk, nameOf, companyKind, companyName, pubCompany, pubSeat, memberByPub, lastAt };
 }
@@ -518,13 +520,16 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Peer
   const seenIds = new Set<string>();
   let contacts: ReturnType<typeof contactsOf>["contacts"] = [];
   try {
-    contacts = contactsOf(seed, s, me, nowMs).contacts;
+    contacts = (yield* contactsSteps(seed, s, me, nowMs)).contacts;
   } catch {
     contacts = [];
   }
+  yield;
   const w = contacts.length ? worldOf(seed, s, nowMs) : null;
   const groups = F.personIndex(F.viewGraph(seed, s), s).groups;
+  let at = 0;
   for (const c of contacts) {
+    if ((++at & STEP_EVERY) === 0) yield;
     let memberId = c.member && c.member !== me.id ? c.member : null;
     let rec: FractionalRec | undefined;
     if (!memberId && w) {
@@ -546,6 +551,7 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Peer
   const knowOrder = (r: PeerRec) => (r.onMerlin ? 0 : 1) + (r.known?.from.includes("messages") ? 0 : 0.5);
   know.sort((a, b) => knowOrder(a) - knowOrder(b) || a.name.localeCompare(b.name));
 
+  yield;
   // Peers who serve your kind of clients: members in complementary functions, the viewer's Crystal Ball and kind of client first.
   const shape = x.shapeOf(me.id);
   const serveScored: { r: PeerRec; score: number }[] = [];
@@ -584,6 +590,10 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Peer
     (pid): pid is string => !!pid && ((m) => !!m && x.hidden(m.id))(x.memberByPub.get(pid)),
   );
   const serve = serveScored.slice(0, SECTION_MAX).map((x) => x.r);
+  yield;
+  // The page's own count (Find fractionals), by the page's own function: one card a person, and the members with no seat on file.
+  const everyone = yield* directoryCountSteps(recs, { know: knowShown, serve, inbox, sent, teams, unlisted });
+  yield;
   return {
     fn: myFn,
     know: knowShown,
@@ -596,8 +606,7 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Peer
     passesLeft: Math.max(0, PASS_DAILY - referredToday(x)),
     referred: referredOf(x),
     referOffer: ((o) => ({ cos: (o?.cos ?? []).map((id) => T.pubId(id)), until: o?.until && Date.parse(o.until) > nowMs ? o.until : null }))(x.p.offers?.[me.id]),
-    // The page's own count (Find fractionals), by the page's own function: one card a person, and the members with no seat on file.
-    everyone: directoryCount(recs, { know: knowShown, serve, inbox, sent, teams, unlisted }),
+    everyone,
     sources: { linkedin: !!(s as State & { paths?: Record<string, { linkedin?: unknown }> }).paths?.[me.id]?.linkedin, google: networkOn() && !!n?.google },
     muted: (x.p.mutes[me.id] ?? []).filter((id) => x.idx.byId.has(id)).map((id) => ({ id: T.pubId(id), name: x.nameOf(id) })),
     ...(unlisted.length ? { unlisted } : {}),
@@ -723,7 +732,13 @@ function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: 
 export async function peerPicks(token: string | null, companyPub: string, rolePub: string | null, forTeam = false, nowMs = Date.now()): Promise<PeerPicks | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
-  return me ? picksOf(seed, s, me, companyPub, rolePub, forTeam, nowMs) : null;
+  if (!me) return null;
+  // What the picks read of the whole table, in steps first: the member's Crystal Ball and the directory's records.
+  if (connFast()) {
+    await warmCrystal(seed, s, me, nowMs).catch(() => undefined);
+    await runSliced(recsSteps(seed, s, me, nowMs), "peers.picks");
+  }
+  return picksOf(seed, s, me, companyPub, rolePub, forTeam, nowMs);
 }
 
 /* ---------- search in the sheets, and inviting a fractional who isn't on Merlin yet ---------- */
@@ -1153,7 +1168,7 @@ export function* addressSteps(seed: Seed, s: State, me: Member, recs: Fractional
   function* ownSteps(): Steps<Map<string, string>> {
     const out = new Map<string, string>();
     try {
-      const contacts = contactsOf(seed, s, me, nowMs).contacts;
+      const { contacts } = yield* contactsSteps(seed, s, me, nowMs);
       if (contacts.length) {
         const w = worldOf(seed, s, nowMs);
         const groups = F.personIndex(F.viewGraph(seed, s), s).groups;
@@ -2038,7 +2053,11 @@ function* workTies(x: Ctx, seed: Seed, s: State, nowMs: number): Steps<Ties> {
   // Who the viewer knows already: a conversation, a connection, or their own contacts (the Fractionals page's own list).
   const talkedTo = new Set(x.convWith.keys());
   const known = new Set(people.filter((p) => p.connected || talkedTo.has(p.id) || (s.inviteJoins ?? []).some((j) => j.by === me.id && j.invitee === p.id && !j.skip)).map((p) => p.id));
-  for (const c of contactsOf(seed, s, me, nowMs).contacts) ((id) => id && known.add(id))(memberOfContact(seed, s, c, nowMs));
+  let at = 0;
+  for (const c of (yield* contactsSteps(seed, s, me, nowMs)).contacts) {
+    if ((++at & STEP_EVERY) === 0) yield;
+    ((id) => id && known.add(id))(memberOfContact(seed, s, c, nowMs));
+  }
   return { people: people.map(({ connected: _c, ...p }) => p), known, talked: talkedTo, myFn }; // eslint-disable-line @typescript-eslint/no-unused-vars
 }
 

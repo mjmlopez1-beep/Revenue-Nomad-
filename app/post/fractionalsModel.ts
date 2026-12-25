@@ -13,6 +13,7 @@ import { NAME_HIDDEN } from "@/lib/tableFields";
 import type { FractionalRec, Pic } from "@/lib/tableTypes";
 import { LEVELS, levelRank, shortCountry } from "@/lib/fractionalsCore";
 import { CONTACTS_VIEW } from "@/lib/growCore";
+import { runSync, STEP_EVERY, type Steps } from "@/lib/stepping";
 
 /**
  * The address the app opened with, read once when the app's code loads (the table rewrites the
@@ -748,10 +749,14 @@ const foldName = (n: string) => n.normalize("NFKD").replace(/\p{M}/gu, "").toLow
  * Only what the page shows is merged: a locked record (no name) and a member's record stay as they
  * are, and nothing about what was bought changes (each seat keeps its own record on the server).
  */
-export function onePerPerson<R extends FractionalRec>(records: readonly R[]): R[] {
+export const onePerPerson = <R extends FractionalRec>(records: readonly R[]): R[] => runSync(onePerPersonSteps(records));
+/** The same, in steps: every record on file is thousands (lib/peers.ts counts them on the server). */
+export function* onePerPersonSteps<R extends FractionalRec>(records: readonly R[]): Steps<R[]> {
   const by = new Map<string, number>();
   const out: R[] = [];
+  let n = 0;
   for (const r of records) {
+    if ((++n & STEP_EVERY) === 0) yield;
     const k = !r.onMerlin && !r.memberId && !r.locked && !r.you && r.name && r.name.trim().split(/\s+/).length >= 2 ? foldName(r.name) : null;
     const at = k ? by.get(k) : undefined;
     if (at === undefined) {
@@ -801,8 +806,8 @@ export interface PeersLike {
  * that hold no seat on file (withPeers). Two places counting it their own way disagreed by the people who hold
  * more than one seat (fix3 #5: 217 on the page, 221 in Messages).
  */
-export function directoryRecords<R extends FractionalRec>(records: readonly R[], peers: PeersLike | null): FractionalRec[] {
-  const list: FractionalRec[] = onePerPerson(records);
+export const directoryRecords = <R extends FractionalRec>(records: readonly R[], peers: PeersLike | null): FractionalRec[] => withPeersOf(onePerPerson(records), peers);
+function withPeersOf(list: FractionalRec[], peers: PeersLike | null): FractionalRec[] {
   if (!peers) return list;
   const picBy = new Map((peers.connected ?? []).map((p) => [p.id, p.pic ?? undefined]));
   const extra: PeerLike[] = [
@@ -814,4 +819,9 @@ export function directoryRecords<R extends FractionalRec>(records: readonly R[],
   return withPeers(list, extra, peers.unlisted ?? []);
 }
 /** How many fractionals the directory lists, the viewer's own card left out. */
-export const directoryCount = (records: readonly FractionalRec[], peers: PeersLike | null): number => directoryRecords(records, peers).filter((r) => !r.you).length;
+export const directoryCount = (records: readonly FractionalRec[], peers: PeersLike | null): number => runSync(directoryCountSteps(records, peers));
+export function* directoryCountSteps(records: readonly FractionalRec[], peers: PeersLike | null): Steps<number> {
+  const list = yield* onePerPersonSteps(records);
+  yield;
+  return withPeersOf(list, peers).filter((r) => !r.you).length;
+}

@@ -14,7 +14,11 @@ import { z } from "zod";
 import { BUSY_MESSAGE, DOWN_MESSAGE, isBusy, isDown } from "../apiGuard";
 import { limited } from "../rateLimit";
 import { memberRead, noteTrip } from "../usageGuard";
-import { agentAccessOpen, billingVisit, touch } from "../table";
+import { forgetReads } from "../readShare";
+import { besideAll } from "../radar/steps";
+import { connFast } from "./fast";
+import { opensReady } from "../paths/opens";
+import { agentAccessOpen, billingVisit, loadSeed, loadState, touch } from "../table";
 import { upgradeUrl } from "../plan";
 import { AGENT_PLAN, closeTierName } from "../billing/rules";
 import { BUSINESS_MODELS, OWNERSHIP_TYPES, WHY_NOW, END_REASONS, ENGAGEMENT_TYPES, FUNCTIONS, HIRE_REASONS, PRICING_MODELS, RELATIONSHIPS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, SOURCED_VIA, STATUSES, OPEN_LINE, TRIAL_OPENS_DAILY } from "../tableFields";
@@ -123,6 +127,8 @@ async function run(ctx: T.Ctx, work: () => Promise<T.ToolOut>, opts: { anyPlan?:
   // A visit, as in the app (written at most once per 6 hours).
   void touch(ctx.member.token).catch(() => {});
   void billingVisit(ctx.member.token, ctx.origin).catch(() => {});
+  // The companies the member's own file opens, in steps: whichever tool reads their table first asks for them at once.
+  if (connFast()) await Promise.all([loadSeed(), loadState()]).then(([seed, s]) => opensReady(seed, s, ctx.member)).catch(() => undefined);
   try {
     return text(await work());
   } catch (e) {
@@ -131,6 +137,26 @@ async function run(ctx: T.Ctx, work: () => Promise<T.ToolOut>, opts: { anyPlan?:
     if (isDown(e)) return text({ error: DOWN_MESSAGE }, true);
     console.error("connector tool failed", e);
     return text({ error: "Something went wrong on our side. Try again in a moment." }, true);
+  }
+}
+
+/** The tool says it only reads, and nothing of the member's own changes with it (draft_outreach notes which of their cases a draft used). */
+const onlyReads = (name: string, config: unknown): boolean => !!(config as { annotations?: { readOnlyHint?: boolean } }).annotations?.readOnlyHint && name !== "draft_outreach";
+/**
+ * One tool call beside everybody else (lib/radar/steps.ts besideAll): however many calls are under way, together they get every
+ * other turn of the server's one thread at most, and a page opened meanwhile has the rest. Before and after a tool that may
+ * change something, the member's kept pages are forgotten, as the app does around anything that is not a read
+ * (lib/apiGuard.ts), so the app shows the change at once; a tool that only reads leaves them be.
+ */
+async function beside<X>(memberId: string, reads: boolean, call: () => Promise<X>): Promise<X> {
+  // As before: the route forgets them around every request (app/api/mcp/route.ts).
+  if (!connFast()) return call();
+  if (reads) return besideAll(call);
+  forgetReads(memberId);
+  try {
+    return await besideAll(call);
+  } finally {
+    forgetReads(memberId);
   }
 }
 
@@ -170,7 +196,8 @@ export function makeServer(ctx: T.Ctx): McpServer {
   // Each description leads with what the tool returns and when to use it (lib/mcp/routing.ts), and each answer ends
   // with up to two next moves (static words, never data), so assistants pick the right tool and keep going.
   (server as unknown as { registerTool: typeof register }).registerTool = (name, config, cb) =>
-    register(name, routed(name, config), (...a: unknown[]) => agentCall({ memberId: ctx.member.id, app: ctx.app, page, base: publicBase() ?? ctx.origin }, name, a.length > 1 ? a[0] : undefined, () => cb(...a)).then((r) => nextMoves(name, r)));
+    register(name, routed(name, config), (...a: unknown[]) =>
+      beside(ctx.member.id, onlyReads(name, config), () => agentCall({ memberId: ctx.member.id, app: ctx.app, page, base: publicBase() ?? ctx.origin }, name, a.length > 1 ? a[0] : undefined, () => cb(...a))).then((r) => nextMoves(name, r)));
 
   server.registerTool(
     "search_companies",

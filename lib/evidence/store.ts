@@ -918,6 +918,8 @@ export async function matchEvidence(token: string | null, a: { companyId?: unkno
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = meOf(seed, s, token);
   gate(s, me.id, nowMs, o.origin);
+  // Every company and seat on file, made in steps where nobody has asked for them since the last change (lib/table.ts prepare).
+  await T.prepare(seed, s);
   if (Array.isArray(a.companyIds)) return { rows: matchRowsIn(seed, s, me.id, a.companyIds.filter((x): x is string => typeof x === "string")) };
   const id = companyIdOf(seed, s, a.companyId);
   const m = id ? matchIn(seed, s, me.id, id) : null;

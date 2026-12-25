@@ -584,7 +584,7 @@ async function walk(br: any, w: number) {
     await sheet.locator("[data-shares='1']").waitFor();
     const first = HOLD(20).split(" ")[0];
     check(T("the name opens one field, theirs, with the cursor in it"), (await p.evaluate(() => (document.activeElement as HTMLElement)?.dataset.inviteEmail !== undefined)) && ((await rowOf(HOLD(20)).innerText()) as string).includes(`${first}'s email`));
-    check(T("it says others can unlock it, and the credit"), /Other members can now unlock this contact\.\s*\+\d credit/.test((await rowOf(HOLD(20)).innerText()).replace(/\s+/g, " ")), await rowOf(HOLD(20)).innerText());
+    check(T("it says others can unlock it, and the credit"), /Other members can unlock this contact once you send\.\s*\+\d credit/.test((await rowOf(HOLD(20)).innerText()).replace(/\s+/g, " ")), await rowOf(HOLD(20)).innerText());
     await shot("3-field");
     await field.fill("not an email");
     await field.press("Enter");
