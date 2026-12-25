@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { post, type Action } from "../ui/shared";
 import { isOpen, type PipelineDealAction, type PipelineView } from "@/lib/pipeline";
+import { localDay } from "@/lib/localDay";
 
 let view: PipelineView | null = null;
 let failed = false;
@@ -106,11 +107,13 @@ export function useOpenDealIds(): ReadonlySet<string> {
     return ids;
   }, [v, a]);
 }
+/** The stages a company can be added again from. With the new Pipeline on, one that went quiet too: adding it wakes its deal (lib/pipelineActions.ts). */
+const backIn = (v: { pipe2?: true } | null | undefined): readonly string[] => (v?.pipe2 ? ["lost", "notnow", "quiet"] : ["lost", "notnow"]);
 /** One set for the same pipeline and the same companies on their way, whoever asks: lists built from it are then built once (ui3/data.ts sharedLists). */
 let idsKept: { v: unknown; a: ReadonlySet<string>; ids: ReadonlySet<string> } | null = null;
-function targetIdsOf(v: { entries: { stage: string; company: string }[] } | null | undefined, a: ReadonlySet<string>): ReadonlySet<string> {
+function targetIdsOf(v: { entries: { stage: string; company: string }[]; pipe2?: true } | null | undefined, a: ReadonlySet<string>): ReadonlySet<string> {
   if (idsKept && idsKept.v === v && idsKept.a === a) return idsKept.ids;
-  const ids = new Set([...(v?.entries ?? []).filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company), ...a]);
+  const ids = new Set([...(v?.entries ?? []).filter((e) => !backIn(v).includes(e.stage)).map((e) => e.company), ...a]);
   idsKept = { v, a, ids };
   return ids;
 }
@@ -120,7 +123,7 @@ function targetIdsOf(v: { entries: { stage: string; company: string }[] } | null
  * on its way is never sent twice, and on a refusal they come off again with the server's reason.
  */
 export async function addTargets(ids: string[]): Promise<{ ok: boolean; message: string }> {
-  const on = new Set((view?.entries ?? []).filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company));
+  const on = new Set((view?.entries ?? []).filter((e) => !backIn(view).includes(e.stage)).map((e) => e.company));
   const fresh = [...new Set(ids)].filter((id) => !adding.has(id) && !on.has(id));
   if (!fresh.length) return { ok: true, message: "Already in your pipeline." };
   adding = new Set([...adding, ...fresh]);
@@ -140,6 +143,31 @@ export async function pipelineAct(action: Action, leaving = false): Promise<{ ok
   const r = await post<{ message?: string; pipeline?: PipelineView }>({ action }, leaving);
   if (r.error) return { ok: false, message: r.error };
   setPipeline(r.pipeline);
+  return { ok: true, message: r.message ?? "" };
+}
+
+/** Take back one tap on the deals it changed. `at`: which tap (PipelineRec.undoAt), so an old button never undoes a newer one. */
+const undoTap = (toast: Toast, ids: string[], at: string | undefined, undone?: () => void) =>
+  void pipelineAct({ type: "pipeline.unsent", ids, ...(at ? { at } : {}) } as never).then((u) => (u.ok && undone?.(), toast(u.message || (u.ok ? "Undone." : "That didn't go through. Try again."), !u.ok)));
+/** How long Undo stays up. */
+export const UNDO_MS = 9000;
+/**
+ * A tap on the new Pipeline (RN_PIPE2): sent with the member's own day, said in the server's words, with Undo for every deal
+ * that one tap changed. `quiet`: a page that says a refusal itself, where the member is looking.
+ */
+export async function tapDeal(toast: Toast, action: Action | PipelineDealAction, quiet = false): Promise<{ ok: boolean; message: string }> {
+  const was = new Map((view?.entries ?? []).map((e) => [e.id, e.undoAt]));
+  const r = await post<{ message?: string; pipeline?: PipelineView }>({ action: { ...action, today: localDay() } as never });
+  if (r.error) {
+    if (!quiet) toast(r.error, true);
+    return { ok: false, message: r.error };
+  }
+  setPipeline(r.pipeline);
+  // Another tab may have changed a deal since the last read: this tap's are the ones with the newest mark.
+  const fresh = (r.pipeline?.entries ?? []).filter((e) => e.undoAt && e.undoAt !== was.get(e.id));
+  const at = fresh.map((e) => e.undoAt!).sort().pop();
+  const ids = fresh.filter((e) => e.undoAt === at).map((e) => e.id);
+  toast(r.message || "Saved.", false, { ms: UNDO_MS, ...(ids.length ? { action: { label: "Undo", onClick: () => undoTap(toast, ids, at) } } : {}) });
   return { ok: true, message: r.message ?? "" };
 }
 
@@ -190,7 +218,7 @@ async function withUndo(toast: Toast, action: Action, find: (e: PipelineView["en
       ? {
           action: {
             label: "Undo",
-            onClick: () => void pipelineAct({ type: "pipeline.unsent", id: e.id } as never).then((u) => (u.ok && undone?.(), toast(u.message || (u.ok ? "Undone." : "That didn't go through. Try again."), !u.ok))),
+            onClick: () => (e.undoAt ? undoTap(toast, [e.id], e.undoAt, undone) : void pipelineAct({ type: "pipeline.unsent", id: e.id } as never).then((u) => (u.ok && undone?.(), toast(u.message || (u.ok ? "Undone." : "That didn't go through. Try again."), !u.ok)))),
           },
         }
       : {}),

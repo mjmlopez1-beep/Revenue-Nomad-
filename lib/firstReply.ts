@@ -16,7 +16,8 @@
  * lib/dayList.ts builds the input; `firstReply` decides the state. Pure: relative imports only.
  */
 import type { DayCo, DayFollow, DayWay } from "./dayTypes";
-import { agoWords, factOf, firstName, waitsOnMember, type AskAnswer } from "./company/record";
+import { agoWords, factOf, firstName, type AskAnswer } from "./company/record";
+import { waitsOnMember } from "./dealNext";
 import { SNOOZE_FOLLOW_UP_DAYS, noteSeen, planSeen, shortDay, type OpenedNote, type PipelineEntry, type PipelineRec, type PipelineView, type PlanDo } from "./pipeline";
 import type { Move } from "./moves";
 import type { CompanyRec } from "./tableTypes";
