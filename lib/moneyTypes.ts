@@ -313,6 +313,8 @@ export type MoneyAnswer =
       id?: string;
       /** For `{ op: "undo", id }`. Absent when there is nothing to undo. */
       undo?: string;
+      /** A deal in the Pipeline changed with it: what shows the Pipeline reads it again. */
+      deals?: true;
       /** renewalPlan. */
       plan?: RenewalPlan;
       dry?: true;

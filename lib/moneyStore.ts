@@ -372,7 +372,7 @@ export function sweepMoney(s: State, memberId: string, nowMs: number): boolean {
 
 /* ---------- a tap ---------- */
 
-type Done = { ok: true; say: string; id?: string; undo?: string } | { ok: false; say: string; field?: Extract<MoneyAnswer, { ok: false }>["field"] };
+type Done = { ok: true; say: string; id?: string; undo?: string; deals?: true } | { ok: false; say: string; field?: Extract<MoneyAnswer, { ok: false }>["field"] };
 
 /** One tap on the change's own draft of the state. Refused: nothing is written. */
 function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Merlin, day: unknown, nowMs: number): Done {
@@ -433,7 +433,7 @@ function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Me
     if (e && was.deal) (e.markUndo = was.deal.mark), P.undoTap(e, nowMs);
     book.taps = taps.map((x) => (x === t ? { ...omit(x, "prev"), undone: true as const } : x));
     save(book, t.made);
-    return did;
+    return { ...did, ...(was.deal ? { deals: true as const } : {}) };
   }
 
   const ctx: MoneyCtx = { id: key && !h.entries.some((e) => e.id === key) ? key : randomBytes(8).toString("hex"), at: iso };
@@ -442,7 +442,8 @@ function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Me
   if (!r.ok) return r;
 
   const next = keptOf(h, { ...seen, source: from }, r.source, op);
-  const deal = op.op === "wonTerms" ? tellPipeline(d, me.id, op.deal, r.source, today, nowMs) : op.op === "stillReal" && "deal" in op && op.deal ? keepDeal(d, me.id, op.deal, today, nowMs) : undefined;
+  const won = op.op === "wonTerms" ? undefined : winWith(d, me.id, h, seen.source, r.source, next);
+  const deal = op.op === "wonTerms" ? tellPipeline(d, me.id, op.deal, r.source, today, nowMs) : op.op === "stillReal" && "deal" in op && op.deal ? keepDeal(d, me.id, op.deal, today, nowMs) : won;
   // The deal's own words as they are now: what is typed on it later is told from them.
   const deals = new Map(dealsNow().map((e) => [e.id, e]));
   if (op.op === "wonTerms" || op.op === "dealExtra") {
@@ -458,9 +459,10 @@ function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Me
   if (!parts.length && !deal) return { ok: true, say: r.say, ...id };
   const undo = randomBytes(8).toString("hex");
   const before: Before = { parts, ...(deal ? { deal } : {}) };
-  next.taps = [...taps, { key: mark, id: undo, at: iso, say: r.say, ...(r.id ? { made: r.id } : {}), prev: JSON.stringify(before) }];
+  const say = won ? `${r.say} ${SAY.dealWon}` : r.say;
+  next.taps = [...taps, { key: mark, id: undo, at: iso, say, ...(r.id ? { made: r.id } : {}), prev: JSON.stringify(before) }];
   save(next, r.id);
-  return { ok: true, say: r.say, ...id, undo };
+  return { ok: true, say, ...id, undo, ...(deal ? { deals: true as const } : {}) };
 }
 /** "They signed" about a deal still on its way: it is a proposal for this tap. `own`: the agreement on file it was signed as. */
 function withDeal({ source, signed }: Seen, id: string, h: Here): MoneySource {
@@ -579,6 +581,31 @@ function tellPipeline(d: State, memberId: string, id: string, now: MoneySource, 
     P.signDeal(e, monthOf(t.start ?? t.next ?? today), nowMs);
   }
   return undoOf(e, before, nowMs);
+}
+
+/**
+ * A signed agreement came on file that a deal was waiting for: a SOW that was kept, a client typed by hand, "They signed" on one
+ * that had not. That deal is won in the same change, whatever stage it was at, so no page shows it as still open, and one Undo
+ * takes back both. Only an agreement this tap brought or signed does that: never a new price, a name or a last day. No deal, or
+ * one that is won already: nothing in the Pipeline moves.
+ */
+function winWith(d: State, memberId: string, h: Here, was: MoneySource, now: MoneySource, next: MoneyBook): Before["deal"] {
+  const signed = (list: readonly SourceClient[]) => new Map(list.flatMap((c) => c.terms.flatMap((t) => (t.unsigned ? [] : [[t.id, t] as const]))));
+  const [before, after] = [signed(was.clients), signed(now.clients)];
+  if (![...after.keys()].some((id) => !before.has(id))) return undefined;
+  const at = finder(now.clients);
+  const own = signedAs(h.entries, next, (e) => ((f) => (f ? at(f) : undefined))(h.merlin.face(e.companyId)), h.today);
+  const [id, term] = [...own].find(([, t]) => after.has(t) && !before.has(t)) ?? [];
+  const e = id && d.pipeline?.[memberId]?.entries.find((x) => x.id === id);
+  if (!e) return undefined;
+  const t = after.get(term!)!;
+  const prev = P.beforeTap(e);
+  // Pay typed in Money stays in Money: the deal is won at its own price, and learns only the month work starts.
+  P.signDeal(e, monthOf(t.start ?? t.next ?? h.today), h.nowMs);
+  // One deal, one agreement. It keeps its own id: moved back or lost, the deal leaves it on file as the member's own.
+  next.clients = next.clients.map((c) => (c.terms.some((x) => x.id === term) ? { ...c, dealId: c.dealId ?? id, terms: c.terms.map((x) => (x.id === term ? { ...x, deal: id } : x)) } : c));
+  if (next.agreed) next.agreed = omit(next.agreed, id!);
+  return undoOf(e, prev, h.nowMs);
 }
 
 /** "Still real" on Money is the very tap of the Pipeline's own card: one record, on the deal itself. Returns that change's own Undo. */

@@ -145,13 +145,13 @@ function ownOf(c: Pick<SourceClient, "terms" | "at"> | undefined, e: Entry, x: T
   return (all.find((w) => w.how === "same") ?? all.find((w) => w.how))?.t;
 }
 /**
- * Deals still on their way whose agreement is on file already: the SOW was kept, or the client typed by hand, before the deal was
- * moved. That work is no proposal any more. By deal, the agreement's id.
+ * Deals still on their way, at any stage, whose agreement is on file already: the SOW was kept, or the client typed by hand,
+ * before the deal was moved. That work is no proposal any more. By deal, the agreement's id.
  */
 export function signedAs(entries: readonly Entry[], book: MoneyBook, clientOf: (e: Entry) => SourceClient | undefined, today: string): Map<string, string> {
   const out = new Map<string, string>();
   const taken = new Set<BookTerm>();
-  const open = entries.flatMap((e) => ((c) => (e.stage === "proposal" && c?.terms.length && !book.agreed?.[e.id]?.extra ? [{ e, c, x: withAgreed(e, book.agreed?.[e.id]).term }] : []))(clientOf(e)));
+  const open = entries.flatMap((e) => ((c) => ((P.isOpen(e.stage) || e.stage === "quiet") && c?.terms.length && !book.agreed?.[e.id]?.extra ? [{ e, c, x: withAgreed(e, book.agreed?.[e.id]).term }] : []))(clientOf(e)));
   // One agreement is one deal's: the very same facts come first.
   for (const how of ["same", "near"] as const)
     for (const { e, c, x } of open) {
