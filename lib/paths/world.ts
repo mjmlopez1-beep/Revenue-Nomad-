@@ -16,7 +16,7 @@ import { isSmall } from "./evidence";
 import { goingNow, ranksNow, statedNow, undatedSeat } from "../seatNow";
 import { nameCo, personKey, slugOf } from "./match";
 import { operatorsOf } from "./operators";
-import { californian } from "../california";
+import { californian, recordCalifornian } from "../california";
 
 const memo = new WeakMap<State, { month: number; w: World }>();
 /**
@@ -103,11 +103,16 @@ export function worldOf(seed: Seed, s: State, nowMs = Date.now()): World {
   const leaderByNameCo = new Map<string, WLeader[]>();
   // A profile link that belongs to someone in California by their own location (lib/california.ts): never matched by it.
   const caSlugs = new Set<string>();
-  for (const p of g.contacts.values()) {
+  for (const p of T.everyoneOf(g)) {
     if (!companies.has(p.companyId)) continue;
     const nameKey = personKey(T.live(p, s, "name"));
     const slug = slugOf(T.live(p, s, "linkedin"));
     if (!nameKey && !slug) continue;
+    // On nobody's record: no way in goes through them.
+    if (p.hidden) {
+      if (slug && p.hidden === "california") caSlugs.add(slug);
+      continue;
+    }
     const l: WLeader = { id: p.id, companyId: p.companyId, nameKey, slug, rel: T.live(p, s, "relationship"), title: T.live(p, s, "title") ?? null, seat: p.engagementId ?? null };
     push(leadersAt, p.companyId, l);
     if (slug && placeCalifornian(p.seedFields)) caSlugs.add(slug);
@@ -153,7 +158,7 @@ export function worldOf(seed: Seed, s: State, nowMs = Date.now()): World {
  * A person record says they are in California by their own location: a location their record
  * carries ("San Diego, CA"), or a yes an import kept. Records rarely carry one; unknown is no.
  */
-export const placeCalifornian = (f: Record<string, string> | undefined) => californian({ location: f?.location, california: f?.california === "true" || f?.california === "yes" });
+export const placeCalifornian = (f: Record<string, string> | undefined) => recordCalifornian(f);
 
 const dirs = new WeakMap<State, Directory>();
 /** The last one, facts alone: carried to the next state as the world is (it reads less of the same: the companies' names and websites). */

@@ -655,6 +655,7 @@ check("Remove my name: the email no longer shows, nothing to buy", !a2 || a2.cel
 const ca0 = await credits("tok-sal-st");
 if (a2) await refused(() => table.perform("tok-sal-st", { type: "unlock", entity: "contact", id: a2.id, field: "email" }, BASE));
 check("  no credit moves", (await credits("tok-sal-st")) === ca0);
+check("  the email the starter set had for them is deleted, and they are on nobody's record", !JSON.stringify(stateOnDisk()).includes("avery@boltfreight.test") && !a2);
 await table.nameOffByName("Avery Quinlan", "Clientco A");
 check("Remove my name for a fractional: their starter record goes", !recOf(await view("tok-sal-st"), "p_starter_e_fr0"));
 check("  the email on it is deleted, and Sal has the 3 credits back", !JSON.stringify(stateOnDisk()).includes("avery@quinlanadvisory.test") && (await credits("tok-sal-st")) === ca0 + 3, { ca0, after: await credits("tok-sal-st") });
@@ -666,7 +667,7 @@ const statusText = JSON.stringify(status);
 eq("the status holds no name, email or domain", leaks(statusText), []);
 check("  and no company ids from the run's record", status.last!.companiesDone.length === 0 && status.last!.fractionalsDone.length === 0);
 eq("  counts by group: tried, sent, found, credits", [status.ledger.dm.hit, status.ledger.fr.hit, status.last!.by.dm.sent], [3, 1, 0]);
-check("  emails on file now from the starter set (a member's correction replaced one, Remove my name took one off)", status.onFile.dm === 2 && status.onFile.fr === 0 && status.onFile.fp === 3, status.onFile);
+check("  emails on file now from the starter set (a member's correction replaced one, Remove my name took off a decision maker's and a fractional's)", status.onFile.dm === 1 && status.onFile.fr === 0 && status.onFile.fp === 3, status.onFile);
 eq("  and by profile link: the ledger by outcome", status.ledger.fp, { hit: 3, miss: 0, rejected: 4, error: 0 });
 eq("  fractional emails on file in total, toward 1,000: the starter set's and their own websites'", status.fractionalEmails, { starter: 3, ownSites: 1, total: 4, goal: 1000 });
 const words = types.runWords(done2!);
