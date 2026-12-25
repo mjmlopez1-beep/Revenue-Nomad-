@@ -383,6 +383,19 @@ async function inBrowser() {
     check("  Back with something typed asks first, and stays", /Leave without drafting/.test(asked) && (await p.locator(".pb-start").count()) === 1, asked);
     await p.context().close();
   });
+  // A slower machine: React may drop its first drawing of the page and start again. The company asked for is still there (it was lost in 1 tap of 3).
+  await guard("the same tap on slower machines", async () => {
+    const got: string[] = [];
+    for (const rate of [1, 3, 5, 7, 3, 5]) {
+      const p = await open("/?p=pipeline", 1280);
+      await (await p.context().newCDPSession(p)).send("Emulation.setCPUThrottlingRate", { rate });
+      await p.click('text="Dunmere Freight" >> visible=true');
+      await p.click('button:has-text("Start a proposal"):visible');
+      got.push((await seen(p, ".pb-start", 10_000)) ? await company(p) : "the list");
+      await p.context().close();
+    }
+    check("  on slower machines too, every time", got.every((x) => x === "Dunmere Freight"), got);
+  });
   await guard("a won deal's company", async () => {
     const p = await open(`/?c=${encodeURIComponent(pubOf("c_ha"))}`, 1280);
     await p.click('button[aria-label*="More" i]:visible');

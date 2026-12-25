@@ -28,13 +28,13 @@ export function startProposal(): string | null {
 }
 export const startDone = () => {
   startUsed = true;
-};
-/** The company "Write a proposal" was pressed on, once. */
-export const takeWantCompany = () => {
-  const c = want;
   want = null;
-  return c;
 };
+/**
+ * The company "Write a proposal" was pressed on, until the page has opened on it (startDone). Read, never taken:
+ * React can start drawing the page, drop that try and draw it again, and a company taken by the first is lost.
+ */
+export const peekWantCompany = () => want;
 
 /**
  * Evidence Bank's "Use in a new proposal": the cases picked there (two at most, Proof's most) go
