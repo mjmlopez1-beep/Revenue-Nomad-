@@ -25,8 +25,9 @@ export type ActResult = {
   capped?: boolean;
   /** The "move" action: today's moves as they now stand. */
   moves?: MovesWire;
-  /** An unlock that spent credits: what undoUnlock takes back (ActionResult.undo). */
+  /** An unlock that spent credits: what undoUnlock takes back, its time and its own id (ActionResult.undo, undoId). */
   undo?: string;
+  undoId?: string;
   /** seatAsk's code (ActionResult.seatCode). */
   seatCode?: import("@/lib/tableTypes").ActionResult["seatCode"];
 };

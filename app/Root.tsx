@@ -886,7 +886,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       // Follow flips at once; the answer brings the company as the server now has it.
       const flip = a.type === "follow" ? a : null;
       if (flip) setView((v) => (v ? { ...v, companies: v.companies.map((c) => (c.id === flip.companyId ? { ...c, following: flip.on } : c)) } : v));
-      const r = await post<{ message: string; id?: string; capped?: boolean; moves?: ActResult["moves"]; undo?: string; seatCode?: ActResult["seatCode"] } & ActPatch>({ action: a });
+      const r = await post<{ message: string; id?: string; capped?: boolean; moves?: ActResult["moves"]; undo?: string; undoId?: string; seatCode?: ActResult["seatCode"] } & ActPatch>({ action: a });
       if (r.error) {
         // Already unlocked for this member, from another device or tab: no mistake. A calm word, and the table as it is now.
         if (alreadyOpen(r.error)) {
@@ -905,14 +905,13 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       if (!opts?.quiet && r.message) toast(r.message);
       if (FULL_REFRESH.has(a.type)) await refresh();
       else {
-        // The answer carries what changed: show it, and download the table again only when others changed it too (settle).
-        setView((v) => (v ? patchView(v, r) : v));
-        // An unlock taken back: its lines leave the credit history too.
+        // An unlock taken back: the credit history's lines of its time go first, and the answer brings back any that stay (another unlock's).
         const undone = a.type === "undoUnlock" ? a.at : null;
-        if (undone) setView((v) => (v ? { ...v, ledger: v.ledger.filter((l) => l.at !== undone) } : v));
+        // The answer carries what changed: show it, and download the table again only when others changed it too (settle).
+        setView((v) => (v ? patchView(undone ? { ...v, ledger: v.ledger.filter((l) => l.at !== undone) } : v, r) : v));
         settle(r);
       }
-      return { ok: true, message: r.message, id: r.id, capped: r.capped, ...(r.moves ? { moves: r.moves } : {}), ...(r.undo ? { undo: r.undo } : {}), ...(r.seatCode ? { seatCode: r.seatCode } : {}) };
+      return { ok: true, message: r.message, id: r.id, capped: r.capped, ...(r.moves ? { moves: r.moves } : {}), ...(r.undo ? { undo: r.undo, undoId: r.undoId } : {}), ...(r.seatCode ? { seatCode: r.seatCode } : {}) };
     },
     [refresh, settle, sync, toast],
   );
