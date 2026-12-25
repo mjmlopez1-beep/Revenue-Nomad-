@@ -1244,16 +1244,26 @@ async function walk(br: any, BASE: string, w: number, off = false) {
     if (on(9, "An open page and a deal that moved since")) {
       const p = await open("VERA");
       const id = "pv_r1";
-      const company = (await dealOf("VERA", id)).company;
+      const { company, stage: left } = await dealOf("VERA", id);
       const page = async () => {
         await p.goto(`${BASE}/?c=${encodeURIComponent(company)}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
         await p.waitForSelector(".cop-moreb", { timeout: 40_000 });
       };
+      const stages = async () => {
+        await page();
+        await p.click(".cop-moreb");
+        await p.locator('[role="menuitem"]', { hasText: "Change the deal" }).click();
+        await p.waitForSelector('[data-co-deal] [data-move][aria-checked="true"]');
+        return p.locator('[data-co-deal] [data-move][aria-checked="true"]').getAttribute("data-move");
+      };
+      // Part 4 leaves this deal at Proposal, and run alone it is at Replied: the page shows where it is, then it goes to Replied.
+      const shown = await stages();
+      check(T("the page shows the stage the deal is at"), shown === left, [shown, left]);
+      if (left !== "replied") {
+        await api("VERA", { type: "pipeline.move", id, stage: "replied", from: left });
+        await stages();
+      }
       // The deal goes back to Sent in another tab. This page still shows Replied.
-      await page();
-      await p.click(".cop-moreb");
-      await p.locator('[role="menuitem"]', { hasText: "Change the deal" }).click();
-      await p.waitForSelector('[data-co-deal] [data-move="replied"][aria-checked="true"]');
       await api("VERA", { type: "pipeline.move", id, stage: "sent", from: "replied" });
       const meet = p.locator('[data-co-deal] [data-move="meeting"]');
       await meet.click();
