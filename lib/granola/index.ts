@@ -592,7 +592,7 @@ async function callsByMcp(c: McpClient, f: Filter, own: Set<string>, titles: boo
   let cursor: string | null = null;
   for (let page = 0; page < 2; page++) {
     const a = await tool(c, "search_meetings", cursor ? { cursor } : args);
-    for (const x of readMeetings(a)) if (MEETING_ID.test(x.id) && !found.has(x.id)) found.set(x.id, x);
+    for (const x of readMeetings(a)) if (MEETING_ID.test(x.id) && !x.going && !found.has(x.id)) found.set(x.id, x);
     cursor = nextCursor(a);
     if (!cursor || found.size >= CALLS_MAX) break;
   }
@@ -835,13 +835,14 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
     mcp: async (c) => {
       const found = new Map<string, Meeting>();
       const a = await tool(c, "search_meetings", { from_date: new Date(fromMs).toISOString(), to_date: new Date(nowMs).toISOString(), limit: 20, attended_only: true });
-      for (const x of readMeetings(a)) if (MEETING_ID.test(x.id) && !found.has(x.id)) found.set(x.id, x);
+      for (const x of readMeetings(a)) if (MEETING_ID.test(x.id) && !x.going && !found.has(x.id)) found.set(x.id, x);
       const bare = [...found.values()].filter((x) => !othersOf(x, own).length || !x.when || x.minutes === null).slice(0, 10);
       if (bare.length) {
         const b = await tool(c, "get_meetings", { meeting_ids: bare.map((x) => x.id), attachments: "none", max_participants: 20 });
         for (const x of readMeetings(b)) {
           const was = found.get(x.id);
-          if (was) found.set(x.id, { ...was, when: was.when ?? x.when, minutes: was.minutes ?? x.minutes, title: was.title || x.title, people: x.people.length ? x.people : was.people, creator: was.creator ?? x.creator });
+          if (was && x.going) found.delete(x.id);
+          else if (was) found.set(x.id, { ...was, when: was.when ?? x.when, minutes: was.minutes ?? x.minutes, title: was.title || x.title, people: x.people.length ? x.people : was.people, creator: was.creator ?? x.creator });
         }
       }
       return done(
@@ -974,6 +975,8 @@ const PAGE_CHARS = 40_000;
 async function readByMcp(c: McpClient, m: Member, id: string, titles: boolean): Promise<Read> {
   const meta = readMeetings(await tool(c, "get_meetings", { meeting_ids: [id], attachments: "none", max_participants: 20 })).find((x) => x.id === id);
   if (!meta) throw new G.GranolaError("not_found", 404);
+  // On now, by Granola's own word.
+  if (meta.going) throw new G.GranolaError("pending", 409);
   const call = callOfMeeting(meta, ownOf(m), { kind: "recent" }, titles);
   const attendees = call?.with ?? [];
   const named = attendees.filter((p) => p.name);

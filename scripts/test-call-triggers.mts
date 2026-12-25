@@ -96,7 +96,7 @@ for (const k of ["RN_CALL_TRIGGERS", "RN_FREE_COMPANY", "RN_DIGEST", "RN_SCAN", 
 const UNIQUE = "purple forecast spreadsheet";
 const UNIQUE2 = "seventeen warehouse whiteboards";
 const UNIQUE3 = "lavender pipeline audit";
-const turn = (at: number, who: string, text: string) => `[${new Date(at).toISOString().slice(11, 19)}] ${who}: ${text}`;
+const turn = (at: number, who: string, text: string) => `[${new Date(at - 5 * 3_600_000).toISOString().slice(11, 19)}] ${who}: ${text}`;
 interface FakeMeeting {
   id: string;
   title: string;
@@ -135,7 +135,7 @@ const meetings: FakeMeeting[] = [
     ],
   },
 ];
-const gMeeting = (n: FakeMeeting) => `<meeting id="${n.id}" title="${n.title}" meeting_at="${iso(n.start)}" meeting_end="${iso(n.start + n.minutes * MIN)}">\n<known_participants total="${n.people.length}">\n${n.people.map((p) => `${p.name} &lt;${p.email}&gt;`).join("\n")}\n</known_participants>\n<excerpt>Summary SECRETSUMMARY</excerpt>\n<summary>SECRETSUMMARY</summary>\n</meeting>`;
+const gMeeting = (n: FakeMeeting) => `<meeting id="${n.id}" title="${n.title}" meeting_at="${iso(n.start - 5 * 3_600_000).slice(0, 19)}-05:00" recording_minutes="${n.minutes}" created_at="${iso(n.start)}" updated_at="${iso(n.start + n.minutes * MIN)}" url="https://notes.granola.example/d/${n.id}">\n<known_participants total="${n.people.length}">\n${n.people.map((p) => `${p.name} &lt;${p.email}&gt;`).join("\n")}\n</known_participants>\n<folders />\n<private_notes status="empty" />\n<summary>\n### What they want\n- SECRETSUMMARY\n</summary>\n<transcript available="true"></transcript>\n<context_for_agents>Jordan works with SECRETSUMMARY.</context_for_agents>\n</meeting>`;
 const gTranscript = (n: FakeMeeting) => n.lines.map(([who, text], i) => turn(n.start + i * MIN, who, text)).join("\n");
 
 // Fathom: Riley's call with Larkspur Learning (open to Riley), a recap agreed.
@@ -234,7 +234,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       }
       if (m.params?.name === "get_meetings") {
         const hit = meetings.filter((n) => ((a.meeting_ids as string[]) ?? []).includes(n.id));
-        return out(`<meetings>\n${hit.map(gMeeting).join("\n")}\n</meetings>`);
+        return out(`<meetings_data count="${hit.length}">\n${hit.map(gMeeting).join("\n")}\n</meetings_data>`);
       }
       if (m.params?.name === "get_meeting_transcript") {
         const n = meetings.find((x) => x.id === a.meeting_id);
