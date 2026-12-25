@@ -19,11 +19,10 @@ import { createHash, randomBytes } from "crypto";
 import { evidenceOpen, saveCase } from "../../evidence/store";
 import { EVIDENCE_LIMITS, EvidenceProblem } from "../../evidence/types";
 import { loadState, tableInternals as T } from "../../table";
-import { aside } from "../../apart/files";
-import { NotRead } from "../reader/index";
+import { NotRead, readDoc } from "../reader/index";
 import { plainRole } from "../reader/names";
 import type { PriceChoice } from "../reader/price";
-import { sentences, type TemplateRead } from "../reader/template";
+import { sentences, templateOf, type TemplateRead } from "../reader/template";
 import { ProposalProblem, proposalInternals as PI } from "../store";
 import { p3TemplatesFor } from "./flag";
 import { READY } from "./ready";
@@ -55,9 +54,6 @@ async function oneAtATime<R>(work: () => Promise<R>): Promise<R> {
     else reading--;
   }
 }
-
-/** The reader and its rules run in a process of their own (lib/apart): a file made to never end is stopped there after 10 seconds. */
-const tooSlow = (who: string) => ({ late: () => new NotRead("That file took too long to read. Try the Word file, or a shorter PDF."), full: () => new ProposalProblem("Merlin is reading a few files. Try again in a minute.", 429), who });
 
 /**
  * What was read from a file, while the member answers one question about it, so that a phone sends the file once. In this server's memory and
@@ -278,7 +274,7 @@ export async function readTemplate3(token: string | null, fileName: unknown, byt
   letGo(me.id);
   const doc = await oneAtATime(async () => {
     try {
-      return await aside("readDoc", [line(fileName, 200) || "file", Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)], tooSlow(me.id));
+      return await readDoc(line(fileName, 200) || "file", Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
     } catch (e) {
       if (e instanceof NotRead) throw new ProposalProblem(e.message, 422);
       throw e;
@@ -309,7 +305,7 @@ async function made(token: string | null, { s, me }: Pick<Awaited<ReturnType<typ
   const answered = client === undefined || client === null ? null : line(client, 120);
   let rules: TemplateRead;
   try {
-    rules = await aside("templateOf", [doc, own, answered], tooSlow(me.id));
+    rules = templateOf(doc, own, answered);
   } catch (e) {
     if (e instanceof NotRead) throw new ProposalProblem(e.message, 422);
     throw e;

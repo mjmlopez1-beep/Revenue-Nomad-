@@ -6,7 +6,7 @@
  * The process starts with the first piece of work, goes when idle, holds nothing of the server's settings, and never keeps the
  * server up. It says `{ ready: true }` once, then answers each message with `{ out }`, or `{ failed: true }`.
  *
- * Who uses it: lib/apart/files.ts (what is read out of a member's file), lib/proposals/brand/drawing.ts (an SVG made into pixels).
+ * Who uses it: lib/apart/files.ts (what is read out of a member's file).
  */
 import { spawn, type ChildProcess } from "node:child_process";
 
