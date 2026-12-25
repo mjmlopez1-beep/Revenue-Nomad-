@@ -16,7 +16,9 @@
  *  6. What the client gets: the look as it was shown, frozen with the send, and nothing private in the raw answer.
  *  7. A site that is slow or shut to Merlin, and one that changed after the share or the acceptance.
  *  8. A draft from before the switch, a copy, an amendment.
- *  9. The panel drawn in every state: its words, its buttons, and the page's style sheet.
+ *  9. A website Merlin found that may be somebody else's: asked about, never worn. One on file, one typed, one that is nobody's.
+ * 10. A hundred taps drawn at random: what the member said stays, and each brand keeps its own changes.
+ * 11. The panel drawn in every state: its words, its buttons, and the page's style sheet.
  */
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,6 +26,7 @@ import path from "node:path";
 import Module, { register } from "node:module";
 import type { BrandChange, BrandView } from "../lib/proposals/brand/types";
 import type { View3 } from "../lib/proposals/p3/server";
+import { dice } from "./dice.mjs";
 
 (Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
   m.exports = {};
@@ -258,7 +261,7 @@ part("4. A question");
   check("no website on file: Merlin asks for it by name", none.brand!.ask[0].say === "What is the website of Pinecrest Labs?" && !none.brand!.client.ready && none.canShare, none.brand!.ask);
   const m = await draft("Harborline Data", "harborline-old.example");
   views.push(["an address that is another company's now", m.brand!]);
-  check("an address that opens another company: that company's brand is not used, and Merlin asks", !m.brand!.page.logo && m.brand!.ask[0].say === "Is birchwell.example the company's website now?" && !m.brand!.page.theme.cover.startsWith("#e8"), m.brand!.ask);
+  check("an address that opens another company: that company's brand is not used, and Merlin asks", !m.brand!.page.logo && m.brand!.ask[0].say === "Is birchwell.example the website of Harborline Data now?" && !m.brand!.page.theme.cover.startsWith("#e8"), m.brand!.ask);
   const yes = await post({ op: "brand", id: m.proposal.id, ...m.brand!.ask[0].choices[0].pick });
   check("  a yes reads that site", yes.brand!.client.site === "birchwell.example" && !!yes.brand!.page.logo && !yes.brand!.ask.length);
 }
@@ -470,6 +473,9 @@ part("9. A website that may be somebody else's");
   check("  opened again it still asks", (await get(own.proposal.id)).brand!.ask[0]?.say === guess.brand!.ask[0].say);
   const isIt = await say(own.proposal.id, guess.brand!.ask[0].choices[0].pick);
   check("  a yes puts it on, for every proposal from then on", isIt.brand!.whose === "yours" && !!isIt.brand!.page.logo && !isIt.brand!.ask.length && (await T.loadState()).p3lib!.mem_vera.own!.site === "coppervale.example", isIt.brand!.ask);
+  const gone = await say(own.proposal.id, { site: "harborline-old.example" });
+  const restyled = await say(own.proposal.id, { letters: "classic" });
+  check("  one they typed stays theirs while Merlin asks where it went, whatever else is changed", gone.brand!.ask[0]?.say === "Is birchwell.example the website of Tran Advisory now?" && restyled.brand!.yours.site === "harborline-old.example" && (await T.loadState()).p3lib!.mem_vera.own!.site === "harborline-old.example" && restyled.brand!.letters === "classic", { ask: gone.brand!.ask, site: restyled.brand!.yours.site });
   for (const name of ["Coppervale", "Coppervale Health Advisors", ""]) {
     await firmIs(name);
     const y = await say(own.proposal.id, { whose: "yours" });
@@ -479,7 +485,53 @@ part("9. A website that may be somebody else's");
 }
 
 /* ===================================================================================== */
-part("10. The panel, drawn");
+part("10. A hundred taps");
+{
+  const roll = dice(20261225);
+  const one = <X,>(a: readonly X[]): X => a[Math.floor(roll() * a.length)];
+  const hex = () => one(["#ff0000", "#000000", "#ffffff", "#e8ff2a", "#f7d9e3", `#${Math.floor(roll() * 0xffffff).toString(16).padStart(6, "0")}`]);
+  // Half of them moved, parked or gone: Merlin asks, and the member goes on changing things.
+  const sites = Object.values(MADE).map((m) => m.domain);
+  const oneSite = () => one(roll() < 0.5 ? sites : ["harborline-old.example", "parked.example", "nowhere.example"]);
+  const wrong: string[] = [];
+  let taps = 0;
+  for (let n = 0; n < 6; n++) {
+    const site = oneSite();
+    const { id } = (await post({ op: "blank", companyName: "Pinecrest Labs", site }, DANA)).proposal;
+    const firm = (await T.loadState()).p3lib!.mem_dana.own!;
+    let whose: "client" | "yours" = "client";
+    const want = { client: { site, picks: new Set<string>() }, yours: { site: firm.site, picks: new Set(Object.keys(firm.picks).filter((k) => k !== "upload")) } };
+    for (let t = 0; t < 17; t++) {
+      const c: BrandChange = roll() < 0.3 ? { whose: one(["client", "yours"] as const) } : {};
+      whose = c.whose ?? whose;
+      const w = want[whose];
+      const kind = one(["site", "main", "second", "logo", "letters", "corners", "reset"] as const);
+      if (kind === "site") {
+        c.site = oneSite();
+        if (c.site !== w.site) w.picks.clear();
+        w.site = c.site;
+      } else if (kind === "reset") (c.reset = true), w.picks.clear();
+      else {
+        const back = roll() < 0.25;
+        Object.assign(c, { [kind]: back ? null : kind === "logo" ? "none" : kind === "letters" ? one(LETTERS) : kind === "corners" ? one(CORNERS) : hex() });
+        if (back) w.picks.delete(kind);
+        else w.picks.add(kind);
+      }
+      taps++;
+      const said = await say(id, c, DANA);
+      const next = await get(id, DANA);
+      for (const { status, brand: b, preview } of [said, next]) {
+        const ok = status === 200 && !!b && b.whose === whose && b.client.site === want.client.site && b.yours.site === want.yours.site && [...b.changed].sort().join() === [...w.picks].sort().join() && !(w.picks.has("logo") && b.page.logo) && !!b.page.name && reads(b.page.theme) && JSON.stringify(b.page) === JSON.stringify(preview.brand.page);
+        if (!ok) wrong.push(`${JSON.stringify(c)}: ${status} ${JSON.stringify([b?.whose, b?.client.site, b?.yours.site, b?.changed, want.client.site, want.yours.site, [...w.picks]])}`);
+      }
+      if (!said.brand?.reading && !next.brand?.reading && JSON.stringify(said.brand?.page) !== JSON.stringify(next.brand?.page)) wrong.push(`${JSON.stringify(c)}: another page on the next visit`);
+    }
+  }
+  check(`${taps} taps drawn at random: what the member said stays, each brand keeps its own changes, every word reads, and the next visit shows the same page`, taps > 100 && !wrong.length, wrong.slice(0, 4));
+}
+
+/* ===================================================================================== */
+part("11. The panel, drawn");
 {
   const panel = (look: BrandView, fixed?: string) => renderToStaticMarkup(h(LookPanel, { look, fixed, onChange: async () => null, onUpload: async () => null }));
   const wordsOf = (html: string) => html.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<svg[\s\S]*?<\/svg>/g, "").split(/<[^>]+>/).map((x) => x.replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/&quot;/g, '"').trim()).filter(Boolean);

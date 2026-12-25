@@ -83,8 +83,8 @@ async function change(token: string | null, id: string, a: { whose?: unknown; si
     const w = wearers(d, me, p)[whose];
     // Another website is another brand: the look starts again from there.
     const { picks, said } = next(typed && typed !== w.site ? {} : w.picks, logos);
-    // A website Merlin still asks about is not theirs yet.
-    const asked = !typed && read.ask?.some((q) => q.what === "company");
+    // A website Merlin guessed and still asks about is not theirs yet. One they typed stays theirs, whatever it does today.
+    const asked = !typed && !w.said && read.ask?.some((q) => q.what === "company");
     if (whose === "yours") ((d.p3lib ??= {})[me.id] ??= { blocks: [], templates: [] }).own = { site: asked ? "" : site ?? "", picks, at: now };
     else if (typed) x.site = typed;
     if (whose !== (x.look?.whose ?? "client")) I.log(x, now, whose === "yours" ? "The page wears your firm's look" : `The page wears ${p.companyName}'s look`);

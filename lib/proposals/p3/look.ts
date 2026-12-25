@@ -178,13 +178,14 @@ export interface LookNow {
 }
 /** A question about the look, for the ready check: optional, so it never holds a share back (the page is safe without it). */
 export const lookReady = (n: LookNow | null): { id: string; label: string; soft: true; at: "look" }[] => (n && !n.view.reading ? n.view.ask.slice(0, 1).map((q) => ({ id: "look", label: q.say, soft: true, at: "look" })) : []);
-/** Questions the member has not settled yet, about the company by the name on the proposal. "Is x.example their website now?" names the site, and stays. */
+/** Questions the member has not settled yet, about the company by the name on the proposal. */
 const asks = (r: BrandRead, { picks, name, whose }: Wearer): BrandAsk[] =>
   (r.ask ?? [])
     .filter((q) => (q.what === "logo" ? picks.logo === undefined : q.what === "color" ? picks.main === undefined : true))
     .map((q) => {
       const who = name || r.name || (whose === "yours" ? "your firm" : "");
-      return !who || (q.what === "company" && (q.choices.length || !name)) ? q : { ...q, say: askWords(q.what, who, q.choices.length) };
+      if (!who || (q.what === "company" && !q.choices.length && !name)) return q;
+      return { ...q, say: q.what === "company" && q.choices.length ? q.say.replace("the company's website", `the website of ${who}`) : askWords(q.what, who, q.choices.length) };
     });
 
 export interface NowOpts {
