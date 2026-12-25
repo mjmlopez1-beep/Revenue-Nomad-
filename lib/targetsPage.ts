@@ -129,8 +129,9 @@ const LISTS = 300;
 const listsMax = () => ((n) => (Number.isFinite(n) && n > 0 ? n : 256))(Number(process.env.RN_LIST_MB)) * 1_000_000;
 /**
  * Ways in from before stand after somebody else's change while new ones are worked out behind the page, as Crystal Ball's passes do
- * (owner decision, 2026-12-22: nobody waits on them), for a member who asked in the last WAYS_STALE_MS. Never past a change of
- * the member's own, or one that gates privacy or money.
+ * (owner decision, 2026-12-22: nobody waits on them). A list made again takes them for WAYS_STALE_MS at most. A list kept from
+ * before is answered at once with the ones it has, older too (a member back after a break): the answer says their age (waysAge), and
+ * new ones are worked out behind it. Never past a change of the member's own, or one that gates privacy or money.
  */
 export const WAYS_STALE_MS = 10 * 60_000;
 type Ways = { version: number; startedAt: number; at: number; day: number; x: Pick<ListInput, "counts" | "warm" | "lockedAt">; pathsOn: boolean };
