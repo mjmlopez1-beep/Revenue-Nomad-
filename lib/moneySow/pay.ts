@@ -47,6 +47,8 @@ const BEFORE: [RegExp, Per][] = [
   [/^\W*(?:monthly|(?:per|each|every|a) month)\s*[:|=]\s*$/i, "month"],
   [/^\W*(?:hourly|per hour)\s*[:|=]\s*$/i, "hour"],
   [/^\W*(?:yearly|annually|annual|(?:per|each) year)\s*[:|=]\s*$/i, "year"],
+  // "Monthly advisory: $3,500": by the month, but "Monthly payroll: $88,000" is not the pay, so nothing more than that.
+  [/^\W*monthly(?:\s+[a-z][\w-]*){1,3}\s*[:|=]\s*$/i, "month"],
   [new RegExp(`\\b(?:billed|charged|invoiced|payable|paid|due)\\s+monthly\\s*(?:,|at|for|:)?\\s*$`, "i"), "month"],
   [new RegExp(`(?<!\\b(?:semi|bi)[- ]?)\\b(?:monthly\\s+(?:[a-z'-]+\\s+){0,3}?${PAYS}|${PAYS}\\s+(?:per|each|every|a)\\s+(?:calendar\\s+)?month|(?:each|every|per)\\s+(?:calendar\\s+)?month)\\b[^$€£]{0,90}$`, "i"), "month"],
   [new RegExp(`\\b(?:hourly\\s+(?:[a-z'-]+\\s+){0,2}?${PAYS}|${PAYS}\\s+(?:per|an)\\s+hour)\\b[^$€£]{0,60}$`, "i"), "hour"],
@@ -266,7 +268,7 @@ export function pricesIn(f: FileText): Price[] {
     if (rose && !per && !total && !once) per = BEFORE.find(([re]) => re.test(f.text.slice(s.at, all[i - 1].at)))?.[1] ?? null;
     const fee = Math.min(near(zone, at, end, FEE), has(FEE, says) ? 25 : Infinity, rose && has(FEE, whole) ? 25 : Infinity);
     const other = Math.min(near(zone, at, end, OTHER), short(label) && has(OTHER, label) && !b.cells ? 10 : Infinity);
-    // "~~$7,500~~ $6,750 a month": struck through.
+    // "~~$8,000~~ $7,200 a month": struck through.
     const old = (/~~\s*$/.test(pre) && /^[^~]{0,20}~~/.test(post)) || /\b(?:was|previously|formerly|up from|down from|instead of)\s*:?\s*$/i.test(f.text.slice(Math.max(from, a.at - 24), a.at)) || /\(\s*(?:was|previously|formerly|up from|down from|instead of)\s*:?\s*$/i.test(f.text.slice(Math.max(s.at, a.at - 24), a.at)) || /\b(?:previous(?:ly)?|prior|former(?:ly)?|old|original(?:ly)?|existing|instead of|in place of|replac(?:es|ing)(?: the)?)\b[^$.;]{0,60}$/i.test(pre) || /\b(?:was|were|had been|up from|down from)\s*$/i.test(pre) || (/\bfrom\s*$/i.test(pre) && !!all[i + 1] && /^[^$€£.;]{0,40}\bto\s*(?:US)?$/i.test(f.text.slice(a.end, all[i + 1].at)));
     // Its own words up to it, and those of the whole sentence when it is the first sum there: "For this work I charge ... ($6,000)".
     const twin = !!all[i - 1] && all[i - 1].cents === a.cents && a.at - all[i - 1].end < 4 && a.at - all[i - 1].end >= 0;
@@ -305,7 +307,7 @@ export function pricesIn(f: FileText): Price[] {
       ...(open ? { open: true as const } : {}),
       ...(role === "once" && (besides || OWN.test(zone) || OWN.test(says)) ? { own: true as const } : {}),
       ...(alone ? { alone: true as const } : {}),
-      ...(!per && ODD_TIMES.test(post) ? { times: true as const } : {}),
+      ...(!per && (ODD_TIMES.test(post) || /\b(?:every|each)\s+(?:other|two|three|four|six|\d+)\s+(?:weeks?|months?)\s*\($/i.test(pre)) ? { times: true as const } : {}),
       ...(!b.cells && b.end - b.at - (a.end - a.at) < 12 ? { lone: true as const } : {}),
       ...(said ? { months: said } : {}),
       ...(day && grows ? { from: day } : {}),
