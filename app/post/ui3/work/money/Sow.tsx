@@ -323,7 +323,7 @@ export function Sow({ id }: { id?: string }) {
             <Card className="mo-bones">
               {[70, 55, 62, 48, 58].map((w) => (
                 <div key={w} aria-hidden="true">
-                  <div className="mo-bone" style={{ width: "26%", height: 12 }} />
+                  <div className="mo-bone tag" />
                   <div className="mo-bone" style={{ width: `${w}%`, height: 16 }} />
                 </div>
               ))}

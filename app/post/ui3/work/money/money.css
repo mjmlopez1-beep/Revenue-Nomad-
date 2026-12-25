@@ -248,6 +248,8 @@
 .ui3 .mo .mo-goal { stroke: var(--mo-ink); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .ui3 .mo .mo-mark-on { fill: #0c1f1a; opacity: .08; }
 .ui3 .mo .mo-tip { position: absolute; z-index: 6; display: grid; gap: 5px; padding: 12px 14px; border-radius: 14px; background: #fff; border: 1px solid var(--mo-field); box-shadow: 0 10px 28px rgba(12, 31, 26, .16); font-size: var(--m-fs-14); pointer-events: none; }
+.ui3 .mo .mo-tip.over { bottom: calc(100% - 14px); }
+.ui3 .mo .mo-tip.under { top: 100%; }
 .ui3 .mo .mo-tip-h { font-size: var(--m-fs-14); }
 .ui3 .mo .mo-tip > span { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--mo-ink-2); font-weight: 600; }
 .ui3 .mo .mo-tip > :is(.c, .r, .p, .o) > span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; background: var(--tone, transparent); box-shadow: inset 0 0 0 1.5px var(--rim, transparent); }
@@ -440,6 +442,8 @@
 
 /* ---------- before the first answer: the page's own shape, still ---------- */
 .ui3 .mo .mo-bone { background: #efede4; border-radius: 12px; }
+.ui3 .mo .mo-bone.mo-bone.head { width: 88%; max-width: 620px; height: 28px; }
+.ui3 .mo .mo-bone.tag { width: 26%; height: 12px; }
 .ui3 .mo .mo-bone.opt { height: 70px; border-radius: 14px; }
 .ui3 .mo .mo-wait { display: grid; gap: 12px; }
 .ui3 .mo .mo-wait .mo-bone { width: 100%; }
