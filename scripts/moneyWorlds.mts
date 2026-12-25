@@ -123,6 +123,19 @@ export const NEWER: SowDraft[] = [
 
 /** Each member, made fresh every time so a test can change one without touching the next. */
 export const WORLDS: Record<string, () => MoneySource> = {
+  /** December: today's month under the goal, January just under it, then four months from August. What is missing belongs to the four. */
+  added: () =>
+    base({
+      today: "2026-12-25",
+      clients: [
+        client("Coppervale Health", { cents: usd(8500), start: "2026-10-01", until: "2027-03-31", then: "monthly", notice: 30 }),
+        client("Norwood Dental", { cents: usd(4000), next: "2027-01-14", start: "2026-10-14", notice: 30 }),
+        client("Birchwell Software", { cents: usd(6000), start: "2027-01-04", until: "2027-04-03", then: "ends", notice: 30 }),
+        pinecrest(),
+      ],
+      deals: [larkfield()],
+      goal: goal(20000, "2026-12"),
+    }),
   /** The drawings: two retainers, a project and a proposal, before a goal is set. */
   golden: () => base({ clients: [coppervale(), norwood(), pinecrest()], deals: [larkfield()] }),
   goal: () => base({ clients: [coppervale(), norwood(), pinecrest()], deals: [larkfield()], goal: goal(20000) }),
