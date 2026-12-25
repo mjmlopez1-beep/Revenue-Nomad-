@@ -24,6 +24,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { oneDay } from "./oneDay.mjs";
+
+await oneDay(1); // 40 companies a day on the trial
 
 const dir = mkdtempSync(path.join(tmpdir(), "rn-crystal-"));
 const HOUR = 60 * 60 * 1000;
