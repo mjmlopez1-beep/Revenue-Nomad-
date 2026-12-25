@@ -83,6 +83,11 @@ export interface PulseWeek {
   praise: WeekPraise[];
   left: WeekLeft[];
   sent: { person: string; name: string; at: string }[];
+  /** "Send it by itself" (RN_PULSE_AUTO): when it goes unless the member stops it, and that they were told. */
+  goesAt?: string;
+  told?: true;
+  /** It waits for the member's own tap: a doubt, or they stopped it. */
+  held?: true;
 }
 export interface PulsePerson {
   id: string;
@@ -111,6 +116,10 @@ export interface PulseClient {
   /** Who at the client was on a call, to add with one tap. */
   seen: { name: string; email: string }[];
   send: SendHow;
+  /** Who gets it by itself: the people the member picked when they turned that on. */
+  autoTo?: string[];
+  /** The day they did. */
+  autoAt?: string;
   /** Newest last. */
   weeks: PulseWeek[];
 }
@@ -142,6 +151,23 @@ export function rangeWords(w: { start: string; end: string }): string {
 export const goesOut = (l: Pick<WeekLine, "see" | "ask">): boolean => l.see && !l.ask;
 /** Nothing on the week waits for the member: what "Send it by itself" needs. */
 export const nothingToAnswer = (w: PulseWeek): boolean => !w.ask.length && !w.lines.some((l) => l.ask) && w.lines.some((l) => goesOut(l) && l.kind !== "next");
+
+/** The same with every question on the page, who said a kind word included: only then may a week go with no tap. */
+export const nothingLeft = (w: PulseWeek): boolean => nothingToAnswer(w) && w.praise.every((p) => p.by !== undefined);
+/** When this week goes by itself; null when it waits for a tap. */
+export const goingAt = (c: Pick<PulseClient, "on" | "send">, w: PulseWeek): string | null => (c.on && c.send === "auto" && w.state === "ready" && w.told && !w.held ? (w.goesAt ?? null) : null);
+/** Back to "I check it first": sending by itself needs a new yes. */
+export function checkFirst(c: PulseClient): void {
+  c.send = "check";
+  delete c.autoTo;
+  delete c.autoAt;
+  for (const w of c.weeks) {
+    delete w.goesAt;
+    delete w.told;
+  }
+}
+export const firstName = (n: string): string => n.trim().split(/\s+/)[0] ?? "";
+export const and = (n: string[]): string => (n.length > 2 ? `${n.slice(0, -1).join(", ")} and ${n.at(-1)}` : n.join(" and "));
 
 export const LEFT_WORDS: Record<LeftKind, [string, string]> = {
   one: ["1-on-1", "1-on-1s"],
@@ -197,6 +223,8 @@ export interface WeekView {
   sentTo: string[];
   sentAt: string | null;
   by: string;
+  /** It goes by itself then (ISO), unless stopped. */
+  goesAt: string | null;
 }
 export interface PulseClientView {
   id: string;
@@ -207,6 +235,7 @@ export interface PulseClientView {
   people: { id: string; name: string; email: string; stopped: boolean }[];
   seen: { name: string; email: string }[];
   send: SendHow;
+  autoTo: string[];
   week: WeekView | null;
 }
 export interface PulseView {
@@ -234,7 +263,7 @@ export function settleRestored(all: PulseState | undefined, at: string): boolean
     if (!list.some((c) => c.on || c.people.length || c.send !== "check")) continue;
     did = true;
     stopReading(all, m, at);
-    for (const c of list) (c.people = []), (c.send = "check");
+    for (const c of list) (c.people = []), checkFirst(c);
   }
   return did;
 }
@@ -244,6 +273,7 @@ export function stopReading(all: PulseState | undefined, memberId: string, at: s
     if (c.on) {
       c.on = false;
       c.offAt = at;
+      if (c.send === "auto") checkFirst(c);
     }
 }
 export function forgetCompanyPulse(all: PulseState | undefined, companyId: string): void {
@@ -262,6 +292,7 @@ export function mergeCompanyPulse(all: PulseState | undefined, from: string, to:
     }
     // A yes for one of them is a yes for that one only: both must be on to go on being read.
     kept.on = kept.on && old.on;
+    if (kept.send === "auto" || old.send === "auto") checkFirst(kept), checkFirst(old);
     kept.weeks = [...old.weeks.filter((w) => !kept.weeks.some((x) => x.start === w.start)), ...kept.weeks].sort((a, b) => (a.start < b.start ? -1 : 1)).slice(-PULSE_KEEP.weeks);
     for (const p of old.people) {
       const same = kept.people.find((x) => x.email === p.email);

@@ -1,7 +1,8 @@
 /**
  * The weekly pulse's own look (RN_PULSE), on the job scheduler's tick: from 2 pm on Friday where the member is, each client
  * they said yes to is read once for the week, so it waits for them at 3. A week that couldn't be read is tried again every
- * half hour until Sunday ends. Nothing is sent: the member's bell says the week is ready.
+ * half hour until Sunday ends. The member's bell says the week is ready, and nothing is sent, unless they turned on "Send it by
+ * itself" (auto.ts, RN_PULSE_AUTO).
  *
  * Cheap when nothing is due: the state in memory is looked at, and nothing else.
  */
@@ -10,7 +11,8 @@ import { pushInbox } from "../inbox";
 import { linkOf } from "../granola";
 import { localDay, localHour } from "../localDay";
 import { recordedRun } from "../worker/runs";
-import { pulseOn } from "./flags";
+import { autoLook, sureToGo } from "./auto";
+import { pulseAutoOn, pulseOn } from "./flags";
 import { pulseOf, readClient } from "./store";
 import { weekOf, type PulseClient } from "./types";
 
@@ -46,12 +48,12 @@ function dueIn(s: State, nowMs: number): { memberId: string; clientId: string; n
 export async function pulseTick(nowMs = Date.now(), origin?: string): Promise<number> {
   if (!pulseOn() || going) return 0;
   const due = dueIn(await loadState(), nowMs).slice(0, PULSE_TICK.perLook);
-  if (!due.length) return 0;
+  if (!due.length && !pulseAutoOn()) return 0;
   going = true;
   let done = 0;
   let failed = 0;
   try {
-    await recordedRun(
+    if (due.length) await recordedRun(
       "pulse",
       async () => {
         for (const d of due) {
@@ -61,8 +63,10 @@ export async function pulseTick(nowMs = Date.now(), origin?: string): Promise<nu
             done++;
             if (r.state === "ready")
               await T.mutate((s) => {
-                const w = pulseOf(s, d.memberId).find((c) => c.id === d.clientId)?.weeks.at(-1);
-                if (w) pushInbox(s, d.memberId, [{ id: `pulse:${w.id}`, at: new Date(nowMs).toISOString(), kind: "case", line: `Your week at ${d.name} is ready`, href: "/?p=evidence" }]);
+                const c = pulseOf(s, d.memberId).find((x) => x.id === d.clientId);
+                const w = c?.weeks.at(-1);
+                // One that goes by itself has its own words, in the look below.
+                if (c && w && !(c.send === "auto" && pulseAutoOn())) pushInbox(s, d.memberId, [{ id: `pulse:${w.id}`, at: new Date(nowMs).toISOString(), kind: "case", line: `Your week at ${d.name} is ready`, href: "/?p=evidence" }]);
               });
           } catch (e) {
             failed++;
@@ -73,6 +77,7 @@ export async function pulseTick(nowMs = Date.now(), origin?: string): Promise<nu
       },
       () => ({ done, failed }),
     );
+    if (pulseAutoOn()) await autoLook(nowMs, origin);
   } finally {
     going = false;
   }

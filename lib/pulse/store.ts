@@ -36,7 +36,10 @@ import { readWeek, tidy, type Goal } from "./read";
 import {
   PULSE_KEEP as K,
   goesOut,
+  checkFirst,
+  goingAt,
   mailOf,
+  nothingLeft,
   rangeWords,
   weekOf,
   type LineKind,
@@ -126,6 +129,7 @@ export function pulseViewIn(s: State, memberId: string): PulseView {
         people: c.people.map((p) => ({ id: p.id, name: p.name, email: p.email, stopped: !!p.stoppedAt })),
         seen: c.seen.filter((x) => !c.people.some((p) => p.email === x.email)),
         send: c.send === "auto" && !pulseAutoOn() ? "check" : c.send,
+        autoTo: pulseAutoOn() ? autoPeople(c).map((p) => p.id) : [],
         week: w
           ? {
               id: w.id,
@@ -139,6 +143,7 @@ export function pulseViewIn(s: State, memberId: string): PulseView {
               sentTo: [...new Set(w.sent.map((x) => x.name))],
               sentAt: w.sent.at(-1)?.at ?? null,
               by: w.by === "agent" ? (w.app ?? "Your agent") : "Merlin",
+              goesAt: pulseAutoOn() ? goingAt(c, w) : null,
             }
           : null,
       };
@@ -197,6 +202,7 @@ export async function turnOff(token: string | null, id: unknown, o: Opts = {}, n
     if (c.on) {
       c.on = false;
       c.offAt = iso(nowMs);
+      if (c.send === "auto") checkFirst(c);
     }
   });
 }
@@ -337,6 +343,9 @@ export async function readClient(memberId: string, clientId: string, o: { sure?:
       for (const x of ones) if (!w.left.some((l) => l.call === x.id)) w.left.push({ id: newId("px"), kind: "one", call: x.id, what: `${oneLine(x.title, K.title)}` });
       for (const x of got.left) if (w.left.length < K.left) w.left.push({ id: newId("px"), kind: x.kind, ...(x.what ? { what: x.what } : {}), call: x.call });
       w.readAt = iso(nowMs);
+      // The member was told of the week as it was: a new reading starts the hour again.
+      delete w.goesAt;
+      delete w.told;
       w.state = w.lines.length || w.praise.length ? "ready" : "quiet";
       const dom = domainFor(seed, d, live.companyId);
       for (const x of calls) for (const p of x.with) if (dom && (p.email.endsWith(`@${dom}`) || p.email.endsWith(`.${dom}`)) && p.name && live.seen.length < K.seen && !live.seen.some((y) => y.email === p.email)) live.seen.push({ name: oneLine(p.name, K.name), email: p.email.slice(0, 200) });
@@ -465,10 +474,26 @@ export async function setGoal(token: string | null, id: unknown, raw: unknown, o
     else delete c.goal;
   });
 }
-export async function setHow(token: string | null, id: unknown, raw: unknown, o: Opts = {}, nowMs = Date.now()) {
+/** Who gets it by itself now: picked when it was turned on, still on the list, and not stopped. */
+export const autoPeople = (c: PulseClient): PulseClient["people"] => (c.send === "auto" ? c.people.filter((p) => !p.stoppedAt && c.autoTo?.includes(p.id)) : []);
+/** `to`: with "auto", the people it goes to by itself. None: refused. */
+export async function setHow(token: string | null, id: unknown, raw: unknown, o: Opts & { to?: unknown } = {}, nowMs = Date.now()) {
   return change(token, o, nowMs, (s, me) => {
     if (raw !== "check" && raw !== "none" && !(raw === "auto" && pulseAutoOn())) throw new PulseProblem(PULSE_WORDS.off);
-    clientOf(s, me.id, id).send = raw as SendHow;
+    const c = clientOf(s, me.id, id);
+    if (raw !== "auto") {
+      checkFirst(c);
+      c.send = raw as SendHow;
+      return;
+    }
+    if (!c.on) throw new PulseProblem(PULSE_WORDS.yes, 409);
+    const to = Array.isArray(o.to) ? o.to : [];
+    const who = c.people.filter((p) => !p.stoppedAt && to.includes(p.id)).map((p) => p.id);
+    if (!who.length) throw new PulseProblem(PULSE_WORDS.who);
+    checkFirst(c);
+    c.send = "auto";
+    c.autoTo = who;
+    c.autoAt = iso(nowMs);
   });
 }
 export async function addPerson(token: string | null, id: unknown, a: { name?: unknown; email?: unknown }, o: Opts = {}, nowMs = Date.now()) {
@@ -497,6 +522,16 @@ export async function removePerson(token: string | null, id: unknown, person: un
     // One who stopped the emails stays on the list as stopped, so the emails can't start again by adding them anew.
     if (p?.stoppedAt) throw new PulseProblem(PULSE_WORDS.stopped(firstOf(p.name)), 409);
     c.people = c.people.filter((x) => x !== p && x.id !== p?.id);
+  });
+}
+
+/** "Stop it": this week waits for the member's own tap. The weeks after it still go by themselves. */
+export async function holdWeek(token: string | null, a: At, o: Opts = {}, nowMs = Date.now()) {
+  return change(token, o, nowMs, (s, me) => {
+    const { w } = openWeek(s, me.id, a);
+    delete w.goesAt;
+    delete w.told;
+    w.held = true;
   });
 }
 
@@ -552,7 +587,7 @@ export async function sendWeek(token: string | null, a: At & { to?: unknown }, o
   const names = await sendTo(me0.id, String(a.id ?? ""), String(a.week ?? ""), ids, o, nowMs);
   return { ...pulseViewIn(await loadState(), me0.id), sentNow: names };
 }
-export async function sendTo(memberId: string, clientId: string, weekId: string, ids: string[], o: Opts, nowMs: number): Promise<string[]> {
+export async function sendTo(memberId: string, clientId: string, weekId: string, ids: string[], o: Opts & { alone?: boolean }, nowMs: number): Promise<string[]> {
   if (!emailEnabled()) throw new PulseProblem(PULSE_WORDS.mailOff, 503);
   const origin = (publicBase() ?? o.origin ?? "").replace(/\/$/, "");
   const go = await T.mutate((s, seed) => {
@@ -563,6 +598,8 @@ export async function sendTo(memberId: string, clientId: string, weekId: string,
     const c = clientOf(s, memberId, clientId);
     const w = weekIn(c, weekId);
     if (w.state === "kept" || w.state === "quiet") throw new PulseProblem(w.state === "quiet" ? PULSE_WORDS.empty : PULSE_WORDS.went, 409);
+    // With no tap: the member's yes, the hour and every line are looked at again, in the write that marks it sent.
+    if (o.alone && !(pulseAutoOn() && w.state === "ready" && nothingLeft(w) && Date.parse(goingAt(c, w) ?? "") <= nowMs && autoPeople(c).length === ids.length && granolaLinked(s, memberId))) throw new PulseProblem(PULSE_WORDS.week, 409);
     if (!ids.length) throw new PulseProblem(PULSE_WORDS.who);
     const to = ids.map((id) => c.people.find((p) => p.id === id)).filter((p) => !!p);
     if (!to.length) throw new PulseProblem(PULSE_WORDS.who);

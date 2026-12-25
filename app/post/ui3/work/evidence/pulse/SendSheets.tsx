@@ -6,13 +6,12 @@
  */
 import { useState, type FormEvent } from "react";
 import { useApp } from "../../../../shell/pages";
-import { PULSE_KEEP, type PulseClientView, type SendHow, type WeekMail } from "@/lib/pulse/types";
+import { PULSE_KEEP, and, type PulseClientView, type SendHow, type WeekMail } from "@/lib/pulse/types";
 import { Av, Sheet } from "../../parts";
 import type { Do } from "./PulseArea";
 
 const firstOf = (n: string) => n.trim().split(/\s+/)[0] ?? "";
 const MARK = { done: ["\u2713", "Done", ""], going: ["\u2192", "Under way", "p"], not: ["\u00B7", "Not started", "n"], else: ["+", "Also done", "w"], team: ["\u2605", "Your team", ""] } as const;
-const and = (n: string[]) => (n.length > 2 ? `${n.slice(0, -1).join(", ")} and ${n.at(-1)}` : n.join(" and "));
 
 export function SendSheets({ c, mail, waiting, act, busy, onClose, auto }: { c: PulseClientView; mail: WeekMail; waiting: number; act: Do; busy: string | null; onClose: () => void; auto: boolean }) {
   const [step, setStep] = useState<"mail" | "who">("mail");
@@ -109,7 +108,7 @@ function MailSheet({ c, mail, waiting, act, busy, onClose, onNext }: { c: PulseC
 
 function WhoSheet({ c, act, busy, onClose, auto }: { c: PulseClientView; act: Do; busy: string | null; onClose: () => void; auto: boolean }) {
   const can = c.people.filter((p) => !p.stopped);
-  const [on, setOn] = useState<ReadonlySet<string>>(() => new Set(can.map((p) => p.id)));
+  const [on, setOn] = useState<ReadonlySet<string>>(() => new Set(c.send === "auto" && c.autoTo.length ? c.autoTo : can.map((p) => p.id)));
   const [form, setForm] = useState<{ name: string; email: string } | null>(can.length || c.seen.length ? null : { name: "", email: "" });
   const [how, setHow] = useState<SendHow>(c.send);
   const [err, setErr] = useState<string | null>(null);
@@ -128,14 +127,17 @@ function WhoSheet({ c, act, busy, onClose, auto }: { c: PulseClientView; act: Do
       if (!n.delete(id)) n.add(id);
       return n;
     });
-  const choose = (k: SendHow) => (setHow(k), k !== c.send ? void act({ op: "how", id: c.id, how: k }) : undefined);
+  // "Send it by itself" is not kept by the choice alone: the button says who gets it, and that tap turns it on.
+  const choose = (k: SendHow) => (setHow(k), k !== c.send && k !== "auto" ? void act({ op: "how", id: c.id, how: k }) : undefined);
+  const turnOn = how === "auto" && !(c.send === "auto" && to.length === c.autoTo.length && to.every((p) => c.autoTo.includes(p.id)));
   const go = async () => {
     const week = c.week!.id;
     if (how === "none") return void ((await act({ op: "keep", id: c.id, week }, (a) => (a.kept ? `${a.kept} ${a.kept === 1 ? "win is" : "wins are"} in your record` : "The week is kept"))) && onClose());
     if (!to.length) return setErr("Pick who gets it.");
+    if (turnOn) return void ((await act({ op: "how", id: c.id, how: "auto", to: to.map((p) => p.id) }, `${and(to.map((p) => firstOf(p.name)))} ${to.length > 1 ? "get" : "gets"} your week on Fridays`)) && onClose());
     if (await act({ op: "send", id: c.id, week, to: to.map((p) => p.id) }, (a) => `${and((a.sentNow ?? []).map(firstOf))} got your week`)) onClose();
   };
-  const opts: [SendHow, string, string][] = [["check", "I check it first", "Ready to review on Friday at 3"], ...(auto ? ([["auto", "Send it by itself", "Goes on Friday at 3 unless you stop it"]] as [SendHow, string, string][]) : []), ["none", "Don't send it", "Merlin still keeps every win"]];
+  const opts: [SendHow, string, string][] = [["check", "I check it first", "Ready to review on Friday at 3"], ...(auto ? ([["auto", "Send it by itself", "Merlin tells you an hour before and waits when unsure"]] as [SendHow, string, string][]) : []), ["none", "Don't send it", "Merlin still keeps every win"]];
   return (
     <Sheet title="Who gets it, and when?" onClose={onClose}>
       <div className="w-field" data-pulse-who>
@@ -201,7 +203,7 @@ function WhoSheet({ c, act, busy, onClose, auto }: { c: PulseClientView; act: Do
         </p>
       ) : null}
       <button type="button" className="m-btn m-btn-primary by-wide" data-send disabled={!!busy || (how !== "none" && !to.length)} onClick={() => void go()}>
-        {how === "none" ? "Keep the wins" : to.length ? (busy === "send" ? "Sending" : to.length > 2 ? `Send to ${to.length} people` : `Send to ${and(to.map((p) => firstOf(p.name)))}`) : "Pick who gets it"}
+        {how === "none" ? "Keep the wins" : turnOn && to.length ? "Turn it on" : to.length ? (busy === "send" ? "Sending" : to.length > 2 ? `Send to ${to.length} people` : `Send to ${and(to.map((p) => firstOf(p.name)))}`) : "Pick who gets it"}
       </button>
     </Sheet>
   );

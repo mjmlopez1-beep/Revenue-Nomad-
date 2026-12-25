@@ -13,9 +13,10 @@
  *   5  The member's answers: who did it, "Was this Larkfield Energy?", what was left out, praise.
  *   6  The email: to the people tapped, once, in the member's name; the wins kept; stopping it.
  *   7  Friday: read by itself, never sent by itself. A quiet week, an old week.
+ *   7b "Send it by itself" (RN_PULSE_AUTO, part 4): only a sure week, only after the hour, and every way it stops.
  *   8  The member's own Claude: no yes, no cost, nothing sent.
  *   9  What goes and what stays: Granola disconnected, a merged company, a backup put back, a closed account.
- *  10  The words. 11 Served.
+ *  10  The words. 11 Served. 12 Served with part 4 on.
  */
 import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -229,16 +230,101 @@ async function inProcess() {
   check("a quiet week says so, and asks nothing to be sent", q.weeks.at(-1)!.state === "quiet" && (await refused(P.sendWeek(V, { id, week: q.weeks.at(-1)!.id, to: [a2.personId] }, {}, next + 7 * DAY + HOUR)))?.message === P.PULSE_WORDS.empty && f.mails.length === before);
   check("the week nobody opened is kept as wins, for the member alone", q.weeks.at(-2)!.state === "kept" && (await W.winsView(V, {}, FRI)).clients[0].wins.filter((x) => x.day > day(FRI)).every((x) => x.see === "you"));
 
+  say("\n7b. Send it by itself");
+  // Each week is made ready by hand, as the Friday reading leaves it: the same Friday each time, with a week of its own.
+  const autoWeek = async (n: number, change: (w: Awaited<ReturnType<typeof lark>>["weeks"][number]) => void = () => undefined, hour = 20.5) => {
+    const t = FRI - 20 * HOUR + 14 * DAY + hour * HOUR;
+    const wk = Y.weekOf(day(t));
+    await T.tableInternals.mutate((s) => {
+      const c = s.pulse!.mem_vera.find((x) => x.id === id)!;
+      const w: (typeof c.weeks)[number] = { id: `pw_auto${n}`, ...wk, state: "ready", readAt: new Date(t).toISOString(), by: "merlin", calls: [{ id: "k1", title: "Weekly sales sync", day: wk.start, names: [] }], ask: [], not: [], lines: [{ id: "l1", kind: "goal", state: "done", what: "Ten demos held", who: "you", call: "k1", see: true }], praise: [], left: [], sent: [] };
+      change(w);
+      c.weeks = [...c.weeks.filter((x) => x.start < wk.start), w];
+    });
+    return t;
+  };
+  const last = async () => (await lark()).weeks.at(-1)!;
+  const bell = async () => JSON.stringify((await state()).inbox?.mem_vera ?? []);
+  const auto = (to: unknown) => P.setHow(V, id, "auto", { to }, FRI);
+  check("switched off: it can't be turned on", (await refused(auto([a2.personId])))?.message === P.PULSE_WORDS.off);
+  switchTo(process.env, 4);
+  check("it needs someone to get it, and not one who stopped", (await refused(auto([])))?.message === P.PULSE_WORDS.who && (await refused(auto([a1.personId])))?.message === P.PULSE_WORDS.who && (await lark()).send === "check");
+  const a2email = "marcus@larkfield.example";
+  const n1 = f.mails.length;
+  const t0 = await autoWeek(3);
+  await K.pulseTick(t0);
+  await K.pulseTick(t0 + HOUR);
+  check("a client it isn't turned on for never goes", (await last()).state === "ready" && !(await last()).goesAt && f.mails.length === n1);
+  await auto([a2.personId]);
+  const t1 = await autoWeek(4);
+  await K.pulseTick(t1);
+  const told = f.mails.at(-1)!;
+  const v1 = (await P.pulseView(V, {}, t1)).clients.find((c) => c.id === id)!;
+  check("a sure week: the member alone is told, by email and by the bell", f.mails.length === n1 + 1 && told.to.includes("vera.pulserig@example.com") && / gets your week at Larkfield Energy at \d+:\d\d [AP]M/.test(told.subject) && (await bell()).includes(told.subject), told);
+  check("that email holds no line of the week", !`${told.text}${told.html}`.includes("Ten demos"));
+  check("it goes one hour after that, and the page says when", v1.week!.goesAt === new Date(t1 + HOUR).toISOString());
+  await K.pulseTick(t1 + HOUR - 60_000);
+  check("not a minute before the hour is over", f.mails.length === n1 + 1);
+  await K.pulseTick(t1 + HOUR);
+  await K.pulseTick(t1 + HOUR + 60_000);
+  check("then once, to the person picked, in the member's name", f.mails.length === n1 + 2 && f.mails.at(-1)!.to.includes(a2email) && f.mails.at(-1)!.text.includes("Ten demos held") && f.mails.at(-1)!.reply === "vera.pulserig@example.com" && (await last()).state === "sent", f.mails.at(-1));
+  let k = 5;
+  const waits = async (name: string, change: Parameters<typeof autoWeek>[1], during?: (t: number) => Promise<unknown>, hour?: number, mails = 0, later = HOUR) => {
+    const was = f.mails.length;
+    const t = await autoWeek(k++, change, hour);
+    await K.pulseTick(t);
+    await during?.(t);
+    await K.pulseTick(t + later);
+    await K.pulseTick(t + later + HOUR);
+    const w = await last();
+    check(name, w.state === "ready" && !w.goesAt && f.mails.length === was + mails && !f.mails.slice(was).some((m) => m.to.includes(a2email)), { w, mails: f.mails.length - was });
+  };
+  const cur = async () => ({ id, week: (await last()).id });
+  await waits("a line left to answer: it waits", (w) => void (w.lines[0].ask = "right"));
+  await waits("a call not known to be theirs: it waits", (w) => void w.ask.push({ id: "k2", title: "New note", day: w.start }));
+  await waits("a kind word with nobody's name: it waits", (w) => void w.praise.push({ id: "p1", quote: "Great week", call: "k1" }));
+  await waits("answered later, it still waits for the tap", (w) => void (w.lines[0].ask = "right"), async (t) => P.changeLine(V, { ...(await cur()), line: "l1", right: true }, {}, t));
+  await waits("read by the member's own Claude: it waits", (w) => ((w.by = "agent"), void (w.app = "Claude")));
+  await waits("too late on Friday to give an hour's notice: it waits", undefined, undefined, 24.5);
+  await waits("stopped in the hour: it waits", undefined, async (t) => P.holdWeek(V, await cur(), {}, t), undefined, 1);
+  await waits("a doubt that came up in the hour: it waits", undefined, async () => T.tableInternals.mutate((s) => void (s.pulse!.mem_vera.find((c) => c.id === id)!.weeks.at(-1)!.lines[0].ask = "who")), undefined, 1);
+  await waits("Merlin was down past the hour: it waits", undefined, undefined, undefined, 1, 5 * HOUR);
+  f.break.mail = true;
+  await waits("the member couldn't be told: it waits", undefined);
+  f.break.mail = false;
+  const was = f.mails.length;
+  const t2 = await autoWeek(k++);
+  await K.pulseTick(t2);
+  switchTo(process.env, 3);
+  await K.pulseTick(t2 + HOUR);
+  check("switched back off in the hour: nothing goes, and the page says nothing of it", f.mails.length === was + 1 && (await P.pulseView(V, {}, t2)).clients.find((c) => c.id === id)!.week!.goesAt === null);
+  switchTo(process.env, 4);
+  await waits("back to checking first in the hour: it waits", undefined, async (t) => P.setHow(V, id, "check", {}, t), undefined, 1);
+  check("and turning it on again needs the people again", !(await lark()).autoTo);
+  await auto([a2.personId]);
+  await waits("the person taken off the list in the hour: it waits", undefined, async (t) => P.removePerson(V, id, a2.personId, {}, t), undefined, 1);
+  const back2 = await P.addPerson(V, id, { name: "Marcus Bell", email: a2email }, {}, FRI);
+  await auto([back2.personId]);
+  await waits("the client turned off in the hour: it waits, and it is checked first from then on", undefined, async (t) => P.turnOff(V, id, {}, t), undefined, 1);
+  check("reading turned on again doesn't bring it back", (await P.sayYes(V, { client: "Larkfield Energy" }, {}, FRI)).clients.find((c) => c.id === id)!.send === "check");
+  await auto([back2.personId]);
+  const on = { m: [{ ...(await lark()) }] };
+  Y.stopReading(on, "m", "2026-01-01");
+  check("Granola disconnected or a backup put back: it needs a new yes", on.m[0].send === "check" && !on.m[0].autoTo);
+  await P.setHow(V, id, "check", {}, FRI);
+  switchTo(process.env, 3);
+
   say("\n8. The member's own Claude");
   const ctx = { member: T.tableInternals.memberIndex(await T.loadSeed(), await state()).byId.get("mem_vera")!, origin: "https://post.example.com", app: "Claude" } as unknown as Parameters<typeof weeklyPulseTool>[0];
   const asks = f.asked.length;
+  const mailed = f.mails.length;
   const kit = (await weeklyPulseTool(ctx, { client: "Coppervale Health" })) as { client: string; goals: string[] };
   check("asked with the client alone it answers what to read for, and makes nothing", kit.client === "Coppervale Health" && (await mine()).length === 1, kit);
   const now = day(Date.now());
   const own = (await weeklyPulseTool(ctx, { client: "Coppervale Health", lines: [{ kind: "other", what: "3 demos held", who: "me", call_title: "Pipeline review", call_day: now }, { kind: "other", what: "20% discount agreed", call_title: "Pipeline review", call_day: now }, { kind: "other", what: "No call behind it", call_title: "", call_day: now }] })) as { lines_saved: number; kept_private: number };
   const cop = (await mine()).find((c) => c.name === "Coppervale Health")!;
   check("its week waits for the member: private lines left out, a line with no call not taken", own.lines_saved === 1 && own.kept_private === 1 && cop.weeks[0].by === "agent" && cop.weeks[0].app === "Claude", own);
-  check("no yes is taken from it, nothing read or sent by Merlin", !cop.on && f.asked.length === asks && f.mails.length === before);
+  check("no yes is taken from it, nothing read or sent by Merlin", !cop.on && f.asked.length === asks && f.mails.length === mailed);
 
   say("\n9. What goes and what stays");
   const exp = await T.exportState();
@@ -423,8 +509,97 @@ async function served() {
   }
 }
 
+/** Part 4 on its own server: turning it on, the card in the hour before, and stopping it. The week and its hour are written by hand, so it runs on any day. */
+async function servedAuto() {
+  say("\n12. Served: send it by itself");
+  const PORT = Number(process.env.PULSE_WEEK_PORT || process.env.PORT || 5896);
+  const sdir = newDir("pulseweek-auto");
+  const { weekOf } = await import("../lib/pulse/types");
+  const now = Date.now();
+  const wk = weekOf(day(now));
+  const line = (id: string, what: string, detail?: string) => ({ id, kind: "goal", state: "done", what, ...(detail ? { detail } : {}), who: "you", call: "k1", see: true });
+  const week = { id: "pw_a", ...wk, state: "ready", readAt: new Date(now).toISOString(), by: "merlin", calls: [{ id: "k1", title: "Weekly sales sync", day: wk.start, names: [] }], ask: [], not: [], lines: [line("l1", "12 meetings booked", "Most came from phone calls"), line("l2", "Dealer list ready")], praise: [], left: [], sent: [] };
+  const person = (id: string, name: string, email: string) => ({ id, name, email, addedAt: week.readAt, stop: id.repeat(16).slice(0, 32) });
+  const client = { id: "pc_a", companyId: "c_lark", name: "Larkfield Energy", on: true, yesAt: week.readAt, names: [], people: [person("p1", "Renee Oduya", "renee@larkfield.example"), person("p2", "Marcus Bell", "marcus@larkfield.example")], seen: [] };
+  const goesAt = new Date(now + 50 * 60_000).toISOString();
+  writeData(sdir, { pulse: { mem_vera: [{ ...client, send: "check", weeks: [week] }], mem_dana: [{ ...client, send: "auto", autoTo: ["p1"], weeks: [{ ...week, goesAt, told: true }] }] } });
+  const f = await startFakes([]);
+  const pw = findPlaywright();
+  const shots = shotsDir();
+  const srv = await startApp(PORT, sdir, 4, f.env);
+  try {
+    if (!pw) throw new Error("no browser");
+    const browser = await pw.chromium.launch();
+    try {
+      for (const width of [390, 1280]) {
+        for (const who of ["vera", "dana"]) {
+          const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 800 }, deviceScaleFactor: 2, userAgent: WEB, timezoneId: "UTC" });
+          await ctx.addCookies([{ name: "rn_table", value: tok(who), url: srv.base }]);
+          const p = await ctx.newPage();
+          await watchNotices(p);
+          const api = (body: unknown) => p.evaluate((b) => fetch("/api/pulse", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.json()), body) as Promise<{ clients: { send: string; autoTo: string[]; week: { goesAt: string | null } }[] }>;
+          const shot = async (name: string) => {
+            if (!shots) return;
+            await p.waitForTimeout(500);
+            await p.screenshot({ path: path.join(shots, `${name}-${width}.png`) });
+          };
+          await p.goto(`${srv.base}/?p=evidence`);
+          const card = p.locator("[data-pulse-week]");
+          await card.waitFor({ timeout: 30_000 });
+          if (who === "vera") {
+            await card.getByRole("button", { name: "See Renee's email" }).click();
+            await p.getByRole("button", { name: "Choose who gets it" }).click();
+            await p.locator('[data-how="auto"]').click();
+            await p.getByRole("button", { name: "Marcus Bell", exact: true }).click();
+            check(`the choice alone turns nothing on at ${width}`, (await api({ op: "list" })).clients[0].send === "check");
+            check(`at ${width}: no sideways scroll`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+            await shot("q1-choose");
+            await p.locator("[data-send]", { hasText: "Turn it on" }).click();
+            await p.locator("[data-pulse-who]").waitFor({ state: "detached" });
+            const v = (await api({ op: "list" })).clients[0];
+            check("the button does, for the people picked, and sends nothing", v.send === "auto" && v.autoTo.join() === "p1" && f.mails.length === 0, v);
+            await api({ op: "how", id: "pc_a", how: "check" });
+          } else if (width === 390) {
+            check("the card says who gets it and when", /Renee gets your week at \d+:\d\d [AP]M/.test(await card.innerText()), await card.innerText());
+            await shot("q2-goes");
+          } else {
+            await shot("q2-goes");
+            await card.locator("[data-hold]").click();
+            await card.locator("[data-hold]").waitFor({ state: "detached" });
+            const v = (await api({ op: "list" })).clients[0];
+            check("one tap stops this week, and the weeks after it still go", v.week.goesAt === null && v.send === "auto" && /Your week is ready for Renee/.test(await card.innerText()), v);
+            await shot("q3-stopped");
+          }
+          const said = await noticesTwice(p);
+          check(`every notice is one sentence, said once (${who}, ${width})`, said.bad.length === 0, said);
+          await ctx.close();
+        }
+      }
+      if (shots) {
+        const { goesEmail } = await import("../lib/pulse/mail");
+        const m = goesEmail({ client: "Larkfield Energy", to: "Renee", time: "3:05 PM EST", url: "https://post.example.com/?p=evidence" });
+        for (const width of [390, 1280]) {
+          const e = await browser.newPage({ viewport: { width, height: 700 }, deviceScaleFactor: 2 });
+          await e.setContent(m.html);
+          await e.screenshot({ path: path.join(shots, `q4-told-${width}.png`) });
+          await e.close();
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await srv.stop();
+    f.stop();
+    if (!process.env.SHOTS_DIR) rmSync(sdir, { recursive: true, force: true });
+  }
+}
+
 await inProcess();
-if (process.env.PULSE_WEEK_HTTP !== "0") await served();
+if (process.env.PULSE_WEEK_HTTP !== "0") {
+  await served();
+  await servedAuto();
+}
 rmSync(dir, { recursive: true, force: true });
 say(`\n${count.passes} passed, ${count.failures} failed`);
 process.exit(count.failures ? 1 : 0);

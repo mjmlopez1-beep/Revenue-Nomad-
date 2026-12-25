@@ -3,7 +3,7 @@
  * what the member saw on the preview (mailOf). Nothing in it counts opens: no picture from Merlin and no address of its own
  * but the one that stops it.
  */
-import { MAIL, escHtml, footerNote, mailFootLink, mailH, oneLine } from "../email";
+import { MAIL, escHtml, footerNote, mailButton, mailFootLink, mailH, mailShell, oneLine } from "../email";
 import { artShell } from "../emailArt";
 import type { MailRow, WeekMail } from "./types";
 
@@ -22,6 +22,18 @@ const row = (r: MailRow) => {
   return `<tr><td width="40" valign="top" style="padding:12px 0;border-top:1px solid ${MAIL.line}"><div role="img" aria-label="${MARK_WORDS[r.mark]}" style="width:28px;height:28px;border-radius:14px;background:${bg};color:${fg};font:700 14px/28px ${MAIL.font};text-align:center">${m}</div></td><td valign="top" style="padding:14px 0 12px;border-top:1px solid ${MAIL.line};font:700 16px/22px ${MAIL.font};color:${MAIL.ink}">${escHtml(r.what)}${r.detail ? `<div style="font:400 14px/20px ${MAIL.font};color:${MAIL.muted}">${escHtml(r.detail)}</div>` : ""}</td></tr>`;
 };
 const table = (rows: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px">${rows}</table>`;
+
+/** To the member, an hour before their week goes by itself: who gets it and when, and the page that stops it. No line of the week is in it. */
+export function goesEmail(o: { client: string; to: string; time: string; url: string }): { subject: string; text: string; html: string } {
+  const subject = oneLine(`${o.to} ${/ and /.test(o.to) ? "get" : "gets"} your week at ${o.client} at ${o.time}`);
+  const why = "You turned on “Send it by itself” for this client.";
+  const note = footerNote();
+  return {
+    subject,
+    text: [subject, "", `See it or stop it: ${o.url}`, "", "--", why, ...(note ? [note] : [])].join("\n"),
+    html: mailShell({ title: subject, preheader: "See it or stop it", body: [mailH(escHtml(subject)), mailButton(o.url, "See or stop it")].join("\n"), link: o.url, art: "week", footer: [escHtml(why), ...(note ? [escHtml(note)] : [])] }),
+  };
+}
 
 export function weekEmail(o: { member: string; mail: WeekMail; stop: string }): { subject: string; text: string; html: string } {
   const m = o.mail;

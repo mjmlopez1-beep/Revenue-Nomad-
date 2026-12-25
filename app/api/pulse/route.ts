@@ -32,6 +32,7 @@ const err = (message: string, status = 400, upgrade?: string) => NextResponse.js
  * POST { op: "line" | "add" | "in" | "praise", id, week, ... }           the week's lines
  * POST { op: "goal" | "how" | "person" | "unperson", id, ... }           what they work toward, who gets the email and how
  * POST { op: "send", id, week, to: [person id] }                         the email, now, to the people tapped
+ * POST { op: "hold", id, week }                                          it doesn't go by itself this week (RN_PULSE_AUTO)
  * POST { op: "keep", id, week }                                          no email: the wins are kept
  */
 export const POST = guarded(async (req: NextRequest) => {
@@ -79,7 +80,9 @@ export const POST = guarded(async (req: NextRequest) => {
       case "goal":
         return P.setGoal(token, b.id, b.goal, o);
       case "how":
-        return P.setHow(token, b.id, b.how, o);
+        return P.setHow(token, b.id, b.how, { ...o, to: b.to });
+      case "hold":
+        return P.holdWeek(token, b, o);
       case "person":
         return P.addPerson(token, b.id, b, o);
       case "unperson":

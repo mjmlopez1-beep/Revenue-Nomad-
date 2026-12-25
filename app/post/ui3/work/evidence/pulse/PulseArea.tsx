@@ -20,7 +20,7 @@ import { HowThis } from "../../../../HowThis";
 import type { SeatLite } from "../../../../evidence/evidenceModel";
 import { possessive } from "@/lib/caseShare/types";
 import { clientFor, dayWords } from "@/lib/wins/types";
-import { LEFT_WORDS, PULSE_KEEP, mailOf, type PulseClientView, type PulseView, type WeekLine, type WeekView } from "@/lib/pulse/types";
+import { LEFT_WORDS, PULSE_KEEP, and, mailOf, type PulseClientView, type PulseView, type WeekLine, type WeekView } from "@/lib/pulse/types";
 import { Chips, Sheet, Switch } from "../../parts";
 import { failed, pulse, type Answer, type LineFields } from "./api";
 import { SendSheets } from "./SendSheets";
@@ -29,6 +29,7 @@ import "../wins/wins.css";
 import "./pulse.css";
 
 const firstOf = (n: string) => n.trim().split(/\s+/)[0] ?? "";
+const timeOf = (at: string) => new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 /** Who the week is for, by first name; null while nobody at the client is known. */
 export const contactOf = (c: PulseClientView): string | null => firstOf(c.people.find((p) => !p.stopped)?.name ?? c.seen[0]?.name ?? "") || null;
@@ -136,7 +137,7 @@ function StartCard({ view, seats, act, busy, bare, onDone }: { view: PulseView; 
           </button>
         )}
         <HowThis>
-          <p>Merlin writes the week from your calls with that client. You check every line, and it goes only when you tap send.</p>
+          <p>Merlin writes the week from your calls with that client. You check every line, and it goes only when you tap send{view.auto ? " or turn on “Send it by itself”" : ""}.</p>
           {own}
         </HowThis>
       </>
@@ -220,6 +221,8 @@ function WeekCard({ c, view, act, busy, onAdd }: { c: PulseClientView; view: Pul
       ? `${w.sentTo.map(firstOf).join(" and ")} ${w.sentTo.length > 1 ? "have" : "has"} your week`
       : w.state === "kept"
         ? `Your week at ${c.name} is in your wins`
+        : w.goesAt
+          ? `${and(c.people.filter((p) => c.autoTo.includes(p.id)).map((p) => firstOf(p.name)))} ${c.autoTo.length > 1 ? "get" : "gets"} your week at ${timeOf(w.goesAt)}`
         : w.lines.length
           ? them
             ? `Your week is ready for ${them}`
@@ -280,9 +283,15 @@ function WeekCard({ c, view, act, busy, onAdd }: { c: PulseClientView; view: Pul
           <button type="button" className="m-btn m-btn-primary by-wide" onClick={() => setSend(true)}>
             {them ? `See ${possessive(them)} email` : "See the email"}
           </button>
-          <button type="button" className="m-btn m-btn-secondary by-wide" onClick={() => setLine({})}>
-            Add a line
-          </button>
+          {w!.goesAt ? (
+            <button type="button" className="m-btn m-btn-secondary by-wide" data-hold disabled={!!busy} onClick={() => void act({ op: "hold", id: c.id, week: w!.id }, "This week waits for you")}>
+              Stop it
+            </button>
+          ) : (
+            <button type="button" className="m-btn m-btn-secondary by-wide" onClick={() => setLine({})}>
+              Add a line
+            </button>
+          )}
         </div>
       ) : null}
       {readable && (!w || w.state === "quiet") ? (
