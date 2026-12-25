@@ -1352,7 +1352,7 @@ export interface AdminStats {
     removed: number;
     claims: { memberId: string; member: string; engagementId: string; company: string; seat: string | null; onFile: string; /** The name on file is theirs too, and nothing showed they are that person. */ same?: true; at: string }[];
     /** Remove my name requests from the public page that no email could confirm, oldest first: an admin takes the name off or leaves it. */
-    forget?: { id: string; name: string; company: string; email: string | null; at: string }[];
+    forget?: { id: string; name: string; company: string; email: string | null; at: string; /** An older request that fits this name and somebody else's there. */ old?: true }[];
   };
   /** Members who hit zero credits while trying to unlock, and how many times. */
   /**

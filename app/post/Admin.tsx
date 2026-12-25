@@ -810,10 +810,10 @@ function ForgetRequestRow({ r, refresh }: { r: ForgetRow; refresh: () => Promise
     <li className="tp-pm-item tp-pm-claim" data-forget={r.id}>
       <div className="tp-pm-item-h">
         {r.name}
-        <span className="tp-pm-item-at"> asks to come off at {r.company}</span>
+        <span className="tp-pm-item-at">{r.old ? ` may have asked to come off at ${r.company}` : ` asks to come off at ${r.company}`}</span>
       </div>
       <div className="tp-pm-item-l">
-        {r.email ? `Gave ${r.email}, which isn't at that company or on file for them.` : "Gave no email."} {stamp(r.at, "–")}.
+        {r.old ? "An older request fits more than one name there" : r.email ? `Gave ${r.email}, which isn't at that company or on file for them` : "Gave no email"}. {stamp(r.at, "–")}.
       </div>
       <div className="tp-pm-ask-acts">
         <button type="button" className="btn btn-sm btn-pine" disabled={!!busy} aria-busy={busy === "forgetRemove"} onClick={() => void run("forgetRemove")}>

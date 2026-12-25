@@ -125,7 +125,7 @@ import { emptyConnector, type ConnectorState } from "./mcp/types";
 import { alertMatches } from "./mcp/alerts";
 import { HuntError, cleanIcp, savedViewAction, savedViewsOut } from "./hunt";
 import { pillPlace } from "../app/onboard/place";
-import { nameKey, nameKeys, ownKeys, plainNameKey, removalCovers, removalKeys, sameName } from "./personName";
+import { nameKey, isAllOfKey, nameKeys, ownKeys, plainNameKey, plainPerson, removalCovers, removalKeys, sameName } from "./personName";
 import { chatLiveOn, noteChats } from "./chatLive";
 import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, nameAsSeenBy, nameForOthers, nameShowOf, recentNameChanges, seeLine, tidyDisplayName, type NameChange } from "./memberName";
 import { neverAName } from "./nameWords";
@@ -1256,6 +1256,8 @@ export interface ForgetReq {
   decidedAt?: string;
   /** How many names came off when an admin took it off. */
   n?: number;
+  /** Nobody typed this one: an old mark at this company fits this name and somebody else's (settleOldMarks). */
+  old?: string;
 }
 export interface ForgetState {
   queue: ForgetReq[];
@@ -2015,6 +2017,10 @@ async function loadServed(): Promise<State> {
       const back = refundOngoingEnds(s, seedNow);
       if (back) console.log(`Gave back ${back} credit${back === 1 ? "" : "s"} spent on end months that read Ongoing, which are free now.`);
       // People in California, and people who asked for their name to go, are on nobody's record. Said at every start of the live app, a zero too: numbers, never a name.
+      if (!inWorker()) {
+        const old = settleOldMarks(s, seedNow, new Date().toISOString());
+        if (old.theirs || old.open) console.log(`Old requests to take a name off, settled at start: ${old.theirs} people. Waiting for an admin: ${old.open}.`);
+      }
       const off = closeHidden(s, seedNow);
       if (!inWorker() && (off.california || off.asked || (!seedNow.demo && !madeUpMembers(seedNow.members))))
         console.log(
@@ -2255,7 +2261,7 @@ function closeHidden(s: State, seed: Seed, now = new Date().toISOString()) {
   /** Every fact that closes, with the person it is about. */
   const refs = new Map<string, string>();
   for (const p of peopleOnFile(seed, s)) {
-    const why = hiddenAs(ca, s, p);
+    const why = hiddenAs(ca, seed, s, p);
     if (!why) continue;
     n[why]++;
     for (const f of PERSON_KEYS) refs.set(fkey(p.id, f), p.id);
@@ -2285,13 +2291,25 @@ function closeHidden(s: State, seed: Seed, now = new Date().toISOString()) {
   return n;
 }
 
+/** A change, and then, when it put somebody new on file where a name came off once, whether an old mark is theirs (settleOldMarks). */
+function withNewPeople<T>(s: State, seed: Seed, fn: (s: State, seed: Seed) => T): T {
+  const had = s.contacts.length;
+  const out = fn(s, seed);
+  if (s.contacts.length > had && s.leadersRemoved) {
+    const seatCo = (id: string | null | undefined) => (id ? (seed.engagements.find((e) => e.id === id) ?? s.engagements.find((e) => e.id === id))?.companyId : undefined);
+    const at = new Set(s.contacts.slice(had).map((p) => p.companyId ?? seatCo(p.engagementId)).filter((c): c is string => !!c && !!s.leadersRemoved?.[c]?.length));
+    if (at.size) settleOldMarks(s, seed, new Date().toISOString(), at);
+  }
+  return out;
+}
+
 function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean; graph?: boolean; ownGraph?: boolean; by?: () => string } = {}): Promise<T> {
   // The worker never writes the state: its changes go to the web process, the one writer (lib/worker/remote.ts viaWeb).
   if (inWorker()) return Promise.reject(new Error("The worker never writes the state. Send the change to the web process (lib/worker/remote.ts viaWeb)."));
   const now = nameNow();
   const by = opts.by ?? (now ? () => now : undefined);
   const p = new Promise<T>((resolve, reject) => {
-    queue.push({ fn, by, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
+    queue.push({ fn: (s, seed) => withNewPeople(s, seed, fn), by, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
     // The writer's loop goes on after this change, for everyone: it never starts inside a member's aside, nor at the turn of the first list that saved.
     if (!flushing) asideNow.exit(() => forAll(() => void flush()));
   });
@@ -3076,13 +3094,14 @@ function californians(seed: Seed): Californians {
   return x;
 }
 /** Why a person on file is on nobody's record (Graph.hidden). Nothing when they show like anyone else. */
-function hiddenAs(ca: Californians, s: State, p: Node & { companyId: string }): PersonNode["hidden"] {
+function hiddenAs(ca: Californians, seed: Seed, s: State, p: Node & { companyId: string }): PersonNode["hidden"] {
   if (ca.people.has(p.id)) return "california";
   if (!ca.people.size && !s.leadersRemoved?.[p.companyId]?.length) return undefined;
   const name = valueOf(p, s, "name")?.value;
   if (isCalifornian(ca, p.companyId, name, valueOf(p, s, "linkedin")?.value)) return "california";
-  // For good (closeHidden gives the credits back at the next start), so only by a key that is theirs alone.
-  return askedOff(s, p.companyId, name, name ? ownKeys(name) : []) ? "asked" : undefined;
+  if (!name) return undefined;
+  // For good (closeHidden gives the credits back at the next start), so only by a key that is theirs alone, or an old mark that fits nobody else there.
+  return askedOff(s, p.companyId, name, ownKeys(name)) || oldMarkIsTheirs(s, seed, p.companyId, name) ? "asked" : undefined;
 }
 /** Everyone on file by research or by hand, as the graph reads them, each with the company they are at: for a pass over the state with no graph to ask. */
 function* peopleOnFile(seed: Seed, s: State): Generator<Node & { companyId: string }> {
@@ -3296,7 +3315,7 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   // The one place that keeps a person out of what members see: in California (lib/california.ts), or off at their own word (Remove my name).
   const ca = californians(seed);
   const addPerson = (p: PersonNode) => {
-    const off = hiddenAs(ca, s, p);
+    const off = hiddenAs(ca, seed, s, p);
     if (off) g.hidden.set(p.id, { ...p, hidden: off });
     else g.contacts.set(p.id, p);
   };
@@ -11044,7 +11063,7 @@ function namesStats(seed: Seed, s: State, g: Graph, idx: MemberIndex): NonNullab
     });
   const forget = (s.forgets?.queue ?? [])
     .filter((x) => x.status === "pending")
-    .map((x) => ({ id: x.id, name: x.name, company: x.company, email: x.email ?? null, at: x.at }));
+    .map((x) => ({ id: x.id, name: x.name, company: x.company, email: x.email ?? null, at: x.at, ...(x.old ? { old: true as const } : {}) }));
   return { shown: publicNamesOn(seed, s, g), on: !s.names?.hide, limit: namesUntil(), seats: seatCount(seed, s, g), onFile, unverified, claimed, removed, claims, forget };
 }
 
@@ -13904,6 +13923,8 @@ export async function perform(
             };
             if (a.op === "forgetDismiss") {
               r.status = "dismissed";
+              // Not who the old mark is about: said once, and kept one-way.
+              if (r.old) (s.leadersRemoved?.[r.old] ?? []).push(NOT_THEM + nameMark(r.old, plainPerson(r.name)));
               forgetTyped();
               return { message: "Left as it was. Nothing came off." };
             }
@@ -19628,12 +19649,105 @@ const NO_NAME_ID = "p_site_";
  * drops. An old mark typed with a degree fits more than one person; `keys` says how surely it has to be theirs: all of a name's
  * keys to leave a website's leader unnamed, ownKeys before anything of a person goes for good. Marks kept at a copy of the company before it became this one (lib/companyMerge.ts) were made with the copy's id.
  */
+function marksIds(s: State, companyId: string): string[] {
+  const ids = [companyId];
+  for (let i = 0; i < ids.length; i++) for (const m of s.companyMerges ?? []) if (m.to === ids[i] && !ids.includes(m.from)) ids.push(m.from);
+  return ids;
+}
 function askedOff(s: State, companyId: string, name: string | undefined, keys?: readonly string[]): boolean {
   const marks = s.leadersRemoved?.[companyId];
   if (!name || !marks?.length) return false;
-  const ids = [companyId];
-  for (let i = 0; i < ids.length; i++) for (const m of s.companyMerges ?? []) if (m.to === ids[i] && !ids.includes(m.from)) ids.push(m.from);
+  const ids = marksIds(s, companyId);
   return (keys ?? nameKeys(name)).some((k) => ids.some((id) => marks.includes(nameMark(id, k))));
+}
+/** What an old mark (one kept before Dec 25, 2026) came to, beside it in State.leadersRemoved: whose it is is known, an admin was asked, and who it is not. */
+const [SETTLED, LISTED, NOT_THEM] = ["=", "?", "~"];
+/** The old mark at this company that fits a name only as it is written ("marcus mba" for "Marcus Bell MBA"), and could be somebody else's. */
+function oldMarkFor(s: State, companyId: string, name: string): string | null {
+  const marks = s.leadersRemoved?.[companyId];
+  const k = marks?.length ? nameKey(name) : "";
+  if (!k || ownKeys(name).includes(k)) return null;
+  return marksIds(s, companyId).map((id) => nameMark(id, k)).find((m) => marks!.includes(m)) ?? null;
+}
+const recordsAt = new WeakMap<Seed, Map<string, string[]>>();
+/** Every name on file at a company, on its seats and its people, those already taken off too. */
+function namesAt(s: State, seed: Seed, companyId: string): string[] {
+  let by = recordsAt.get(seed);
+  if (!by) {
+    recordsAt.set(seed, (by = new Map()));
+    const seatAt = new Map(seed.engagements.map((e) => [e.id, e.companyId]));
+    const put = (c: string | null | undefined, id: string, n: string | undefined) => void (c && by!.set(c, [...(by!.get(c) ?? []), id, n ?? ""]));
+    for (const e of seed.engagements) put(e.companyId, `${e.id}.operator`, e.fields.operator);
+    for (const p of seed.contacts ?? []) put(p.companyId ?? seatAt.get(p.engagementId ?? ""), `${p.id}.name`, p.fields.name);
+  }
+  const out: string[] = [];
+  const here = by.get(companyId) ?? [];
+  const seats = new Set<string>();
+  for (let i = 0; i < here.length; i += 2) {
+    out.push(here[i + 1], s.values[here[i]]?.value ?? "");
+    if (here[i].endsWith(".operator")) seats.add(here[i].slice(0, -9));
+  }
+  for (const e of s.engagements) if (e.companyId === companyId) seats.add(e.id), out.push(s.values[`${e.id}.operator`]?.value ?? "");
+  for (const p of s.contacts) if (p.companyId === companyId || (!p.companyId && p.engagementId && seats.has(p.engagementId))) out.push(s.values[`${p.id}.name`]?.value ?? "");
+  return out.filter(Boolean);
+}
+/** The people on file at a company an old mark fits, one name each: never one an admin said it isn't. */
+function peopleOfMark(s: State, seed: Seed, companyId: string, mark: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const n of namesAt(s, seed, companyId))
+    if (oldMarkFor(s, companyId, n) === mark && !s.leadersRemoved![companyId].includes(NOT_THEM + nameMark(companyId, plainPerson(n)))) out.set(plainPerson(n), out.get(plainPerson(n)) ?? n);
+  return out;
+}
+/**
+ * Whether an old mark that fits a name only as it is written is this person's. It holds a first word and a last one, so
+ * "Marcus Bell MBA" and "Marcus Green MBA" fit the same. Theirs when nobody else on file there fits it, or when those two
+ * words are the whole name ("Marcus Ma"). Otherwise an admin says (settleOldMarks), and nobody goes on a guess.
+ */
+function oldMarkIsTheirs(s: State, seed: Seed, companyId: string, name: string): boolean {
+  const mark = oldMarkFor(s, companyId, name);
+  const marks = s.leadersRemoved?.[companyId] ?? [];
+  if (!mark || marks.includes(SETTLED + mark) || marks.includes(NOT_THEM + nameMark(companyId, plainPerson(name)))) return false;
+  return isAllOfKey(name) || (!marks.includes(LISTED + mark) && peopleOfMark(s, seed, companyId, mark).size === 1);
+}
+/**
+ * Old marks looked at once each, at every start and when somebody new comes on file: one that is one person's alone is kept
+ * under their plain name too, so it holds whatever is written around it later. One that fits two or more is an admin's to
+ * settle, each name a request of its own in Pilot metrics. Returns how many people were settled, and how many wait.
+ */
+function settleOldMarks(s: State, seed: Seed, now: string, only?: ReadonlySet<string>): { theirs: number; open: number } {
+  const n = { theirs: 0, open: 0 };
+  for (const cid of only ?? Object.keys(s.leadersRemoved ?? {})) {
+    if (!s.leadersRemoved?.[cid]?.length) continue;
+    const found = new Set<string>();
+    for (const name of namesAt(s, seed, cid)) {
+      const mark = oldMarkFor(s, cid, name);
+      if (mark && !s.leadersRemoved[cid].includes(SETTLED + mark)) found.add(mark);
+    }
+    for (const mark of found) {
+      const people = [...peopleOfMark(s, seed, cid, mark).values()];
+      const theirs = people.filter((x) => oldMarkIsTheirs(s, seed, cid, x));
+      for (const x of theirs) {
+        if (!askedOff(s, cid, x, ownKeys(x))) n.theirs++;
+        keepAskedOff(s, cid, x);
+      }
+      const marks = s.leadersRemoved[cid];
+      if (people.length === 1 && theirs.length) {
+        marks.push(SETTLED + mark);
+        continue;
+      }
+      if (people.length > 1 && !marks.includes(LISTED + mark)) marks.push(LISTED + mark);
+      const company = live({ id: cid, seedFields: seed.companies.find((c) => c.id === cid)?.fields ?? {} }, s, "name") ?? s.companies.find((c) => c.id === cid)?.name;
+      for (const x of people) {
+        if (askedOff(s, cid, x, ownKeys(x)) || !company) continue;
+        n.open++;
+        const f = (s.forgets ??= emptyForgets());
+        // The public page's own requests are never pushed out of a full list by these.
+        if (f.queue.some((r) => r.old === cid && r.status === "pending" && plainPerson(r.name) === plainPerson(x)) || f.queue.length >= FORGET_MAX / 2) continue;
+        f.queue.push({ id: `fq_${randomBytes(6).toString("base64url")}`, name: x, company, at: now, status: "pending", old: cid });
+      }
+    }
+  }
+  return n;
 }
 /** Never shown at this company: they asked to be removed, or it is no first and last name at all. */
 const leaderOff = (s: State, companyId: string, name: string) => !nameKey(name) || askedOff(s, companyId, name);
