@@ -7,7 +7,7 @@
  *   statusOf(deal, ask, ...)        Target, Sent, Replied, Meeting, Proposal, Won, Lost, Not now; an intro ask says "Asked Dana, 6 days ago"
  *   reasonOf / factOf / signalWords why now, and the signal's real age
  *   wayInTo(input)                  the person, why, the button
- *   nextStepOf(status, way, ...)    one step, its label and its day
+ *   nextStepOf(status, way, ...)    one step, its label and its day (a deal's own step: lib/dealNext.ts)
  *
  * The way in, in order: someone the member knows who decides; someone they know at the company or in its seat (a fractional in
  * their seat now is someone to catch up with, never asked for an introduction); someone who can introduce them, on evidence
@@ -21,6 +21,7 @@ import { linkedInPeopleSearch, wayIn, type KnowPerson, type Move, type MoveMe } 
 import { canIntroduce, catchUpRoute, followAct, headlineRoute, helloRoute, metFirst, peerAct, thereNow, wayLine } from "../paths/ties";
 import type { RouteNode, RouteView, WayInView } from "../paths/types";
 import { STAGE_WORDS, isOpen, shortDay, type IntroRec, type PipelineRec, type Stage } from "../pipeline";
+import { dealNext, factsOf, type NextFacts } from "../dealNext";
 import { sigAgeDays, sigRuleAge, type RadarRow, type RadarSigView } from "../radar/types";
 import { gapWords, leaderOfRec } from "../read/leaderStatus";
 import { shortSeatRole } from "../seatTitle";
@@ -74,6 +75,8 @@ export function askOf(intros: readonly IntroRec[], companyId: string, entry: str
   if (!mine) return null;
   // Their answer as the member's own conversations have it, else as Merlin saw it come in (IntroRec.repliedAt).
   const said = answers.get(mine.id) ?? (mine.repliedAt ? { at: mine.repliedAt, conversation: mine.conversation ?? "", waiting: true } : undefined);
+  // The member answered them since (a message, or a follow-up they marked): nothing is left to read.
+  const waiting = !!said?.waiting && !mine.back;
   const conversation = mine.conversation || said?.conversation;
   return {
     id: mine.id,
@@ -81,7 +84,7 @@ export function askOf(intros: readonly IntroRec[], companyId: string, entry: str
     askedAt: mine.askedAt,
     ...(mine.status === "made" ? { state: "made" as const, at: mine.madeAt ?? mine.askedAt } : said ? { state: "answered" as const, at: said.at } : { state: "asked" as const, at: mine.askedAt }),
     ...(conversation ? { conversation } : {}),
-    ...(mine.status === "asked" && said?.waiting ? { waiting: true as const } : {}),
+    ...(mine.status === "asked" && waiting ? { waiting: true as const } : {}),
   };
 }
 
@@ -271,7 +274,7 @@ export function wayInTo(x: RecordInput): DayWay {
 /* ---------- the next step ---------- */
 
 export interface NextStep {
-  key: "open" | "add" | "write" | "ask" | "find" | "nudge" | "answer" | "reply" | "follow" | "none";
+  key: "open" | "add" | "write" | "ask" | "find" | "nudge" | "answer" | "reply" | "follow" | "sign" | "none";
   /** The button, two to four words. "" for none. */
   label: string;
   /** The day it is due (YYYY-MM-DD), and how many days late it is. */
@@ -280,22 +283,24 @@ export interface NextStep {
 }
 const NONE: NextStep = { key: "none", label: "", due: null, late: 0 };
 
-/** They wrote last: nothing went out from the member since the reply came in. */
-export const waitsOnMember = (r: Pick<PipelineRec, "stage" | "dates" | "follow">, lastOut: string | null = null): boolean => r.stage === "replied" && !!r.dates.replied && !(r.follow > 0 && !!lastOut && lastOut > r.dates.replied);
+/** The ask as the one next step reads it (lib/dealNext.ts). */
+const askFact = (a: AskState): NextFacts["intro"] => ({ by: firstName(a.who), state: a.waiting ? "answered" : a.state === "answered" ? "back" : a.state === "made" ? "yes" : "asked" });
 
-/** One step for the company: what the member does next, whatever page they are on. */
+/** One step for the company: what the member does next, whatever page they are on. A deal's own step is lib/dealNext.ts's. */
 export function nextStepOf(x: { name: string | null; status: CompanyStatus; way: DayWay; deal?: PipelineRec | null; today: string; lastOut?: string | null }): NextStep {
   if (x.status.key === "none") return x.name ? { ...NONE, key: "add", label: "Add to targets" } : { ...NONE, key: "open", label: "Open the company" };
   const deal = x.deal ?? null;
   const ask = x.status.ask;
-  const due = deal?.due ?? null;
-  const late = deal && isLate(deal, x.today) ? nextOf(deal, x.today).late : 0;
-  if (ask?.waiting) return { key: "answer", label: "Read the answer", due, late };
-  if (ask?.state === "asked") return { key: "nudge", label: `Nudge ${firstName(ask.who)}`, due, late };
-  if (x.status.key === "reach") return { key: x.way.catchUp ? "write" : x.way.kind === "intro" || x.way.kind === "held" ? "ask" : x.way.kind === "find" ? "find" : x.way.kind === "locked" ? "open" : "write", label: x.way.button, due: null, late: 0 };
+  // Nothing out yet (or the introduction was made and the first note is theirs to write): the way in's own button.
+  if (x.status.key === "reach" && (!ask || ask.state === "made")) return { key: x.way.catchUp ? "write" : x.way.kind === "intro" || x.way.kind === "held" ? "ask" : x.way.kind === "find" ? "find" : x.way.kind === "locked" ? "open" : "write", label: x.way.button, due: null, late: 0 };
   if (!isOpen(x.status.key)) return NONE;
-  if (deal && waitsOnMember(deal, x.lastOut)) return { key: "reply", label: deal.to.name && !deal.other ? `Reply to ${firstName(deal.to.name)}` : "Write back", due, late };
-  return { key: "follow", label: "Follow up", due, late };
+  const n = dealNext({ ...(deal ? factsOf(deal, { lastOut: x.lastOut, today: x.today }) : {}), stage: x.status.key, ...(ask ? { intro: askFact(ask) } : {}) });
+  return {
+    key: n.key === "nudge" ? (ask?.state === "asked" ? "nudge" : "follow") : n.key === "answer" || n.key === "reply" || n.key === "sign" ? n.key : "follow",
+    label: n.button ?? "Follow up",
+    due: deal?.due ?? null,
+    late: deal && isLate(deal, x.today) ? nextOf(deal, x.today).late : 0,
+  };
 }
 
 /* ---------- the record ---------- */
