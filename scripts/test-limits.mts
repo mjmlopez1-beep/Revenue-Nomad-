@@ -336,6 +336,7 @@ const REGISTERED: [string, string, string][] = [
   ["PAID_COMPANY_MAX", "lib/facts/paid.ts", "Pages bought for one company in one run."],
   ["MAX_CHARS", "lib/facts/paid.ts", "Characters of a bought page read."],
   ["LEADERS_MORE_MAX", "lib/leaders/types.ts", "People kept beside each function's leader (RN_SITE_FACTS)."],
+  ["CARD_LINES_MAX", "lib/leaders/extract.ts", "Lines of one page read for people (RN_SITE_FACTS): a longer page gives nobody."],
   ["EVIDENCE_LIMITS", "lib/evidence/types.ts", "Cases and their parts kept."],
   ["CLIENT_MAX", "lib/mcp/oauth.ts", "Registered connector clients kept."],
   ["ALERT_MAX", "lib/mcp/alerts.ts", "Saved views a member keeps (refused in words)."],

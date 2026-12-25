@@ -213,6 +213,13 @@ const peopleOn = (html: string, url = "https://kestrelbio.test/team", company = 
   check("people: a job at another company is not here", got.top === "Renee Oduya" && !got.fns.Sales, got);
 }
 {
+  {
+    // Forty thousand cards on one page: a second or so, and nobody from it. A long real page is read whole.
+    const long = (n: number) => { const t = Date.now(); const got = peopleOn(page(`<h1>Our team</h1>${card("Renee Oduya", "Chief Executive Officer")}${card("Marcus Bell", "VP of Sales").repeat(n)}`)); return { top: got.top, ms: Date.now() - t }; };
+    const [huge, big] = [long(40_000), long(900)];
+    check("people: a page of tens of thousands of cards is not walked", huge.top === null && huge.ms < 6_000, huge);
+    check("  a long page is", big.top === "Renee Oduya", big);
+  }
   // Somebody else's people on a company's own team page: each trap beside the shape of a team that looks like it.
   const boss = card("Renee Oduya", "Chief Executive Officer");
   const everyone = (body: string) => { const g = peopleOn(page(body)); return [g.top, ...Object.values(g.fns), ...g.more.map((x) => x.split(",")[0])].filter(Boolean).sort(); };

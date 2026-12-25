@@ -19,7 +19,7 @@ import { companysOwnName, oneTitle, pageHeading, pageSort, peoplePage, pressPage
 import { sectionOf, type Section } from "./outside";
 import { namesOtherCompany } from "../titleCompany";
 import { tidyTitle } from "../titleTidy";
-import { readPage } from "../facts/html";
+import { readPage, type ReadPage } from "../facts/html";
 import { madeUpPeople } from "../facts/guard";
 import { ownWords } from "../facts/others";
 import { BARE_RANK, companyFirst, creatorHere, heldElsewhere, jobsHere, longQuote, OUTSIDER, partCards, partnersPart, partnersTitle, plainCards, spokenFor, startHere, titleNamesUs, withoutDegree } from "./wide";
@@ -544,11 +544,14 @@ export function personCards(html: string, cards = cardLines(html)): number {
  * or about page, never a homepage or a product page), appointment lines anywhere but those two, a real name with one
  * person's own title, and never a title at another company (`company` is whose site this is).
  */
+/** The lines of a page still read for people by the wider reading: a real one has some two thousand at most, one of tens of thousands of cards only keeps the worker. */
+const CARD_LINES_MAX = 6_000;
 export function extractLeaders(html: string, url: string, release = false, names?: Set<string>, stats?: { cards: number }, company?: string | null, wide = false): Candidate[] {
-  if (wide && madeUpPeople(html)) return [];
+  const page = wide ? readPage(html) : null;
+  if (page && (page.lines.length > CARD_LINES_MAX || madeUpPeople(html))) return [];
   const people = peoplePage(url, html);
   const got = [
-    ...(people ? cardLeaders(html, url, names, stats, company, wide) : wide ? partLeaders(html, url, names, company) : []),
+    ...(people ? cardLeaders(html, url, names, stats, company, page) : page ? partLeaders(page, url, names, company) : []),
     ...(pressPage(url, release) ? pressLeaders(html, url, release, names) : []),
   ];
   const elsewhere = (title: string) => (wide ? heldElsewhere(title, company, siteOf(url)) : namesOtherCompany(title, company));
@@ -560,10 +563,10 @@ export function extractLeaders(html: string, url: string, release = false, names
  * The people in one part of a page that is not a page of people (lib/leaders/wide.ts partCards), and whoever a card on it
  * names as this very company's founder or CEO ("Vera Tran, creator of Acme" on Acme's home page). Never a customer's title.
  */
-function partLeaders(html: string, url: string, names: Set<string> | undefined, company: string | null | undefined): Candidate[] {
+function partLeaders(whole: ReadPage, url: string, names: Set<string> | undefined, company: string | null | undefined): Candidate[] {
   const sort = pageSort(url);
   if (sort === "sells" || sort === "reads") return [];
-  const page = ownWords(readPage(html));
+  const page = ownWords(whole);
   const site = siteOf(url);
   const cards = partCards(page, { name: looksLikeName, title: anyTitle, noise: (t) => CARD_NOISE.test(t) });
   const lines = page.lines.filter((l) => l.zone === "main" && !CARD_NOISE.test(l.text));
@@ -610,8 +613,9 @@ const siteOf = (url: string): string | null => {
   }
 };
 /** The leaders on a page's name-and-title cards and in its JSON-LD. */
-function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { cards: number }, company?: string | null, wide = false): Candidate[] {
+function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { cards: number }, company?: string | null, page: ReadPage | null = null): Candidate[] {
   const out: Candidate[] = [];
+  const wide = page !== null;
   const site = siteOf(url);
   // The wider reading (lib/leaders/wide.ts) takes bylines and initials out of the cards first, and knows more titles.
   const titled = wide ? (s: string) => wideLine(s, company, site) : titleLine;
@@ -664,7 +668,7 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
     amongPartners.push(wide && (s ? partnersPart(lines[n]) : (amongPartners[n - 1] ?? false)));
   }
   // Who is named only among what customers say, by the names of the page's own parts and its headings.
-  const spoken = wide ? spokenFor(readPage(html), (l) => ((who) => (who && looksLikeName(who) ? keyOf(who) : null))(looksLikeName(l) ? l : /^(.{4,40}?)\s*(?:,|\s[–\u2014|·-]\s|:)\s*.{2,90}$/.exec(l)?.[1]), anyTitle) : null;
+  const spoken = page ? spokenFor(page, (l) => ((who) => (who && looksLikeName(who) ? keyOf(who) : null))(looksLikeName(l) ? l : /^(.{4,40}?)\s*(?:,|\s[–\u2014|·-]\s|:)\s*.{2,90}$/.exec(l)?.[1]), anyTitle) : null;
   const outside = new Set<string>();
   const staff = new Set<string>();
   for (let n = 0; n < lines.length; n++) {
