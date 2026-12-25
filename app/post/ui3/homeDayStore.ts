@@ -128,5 +128,18 @@ export function useDay(on: boolean, since: string | null = null): { day: HomeDay
 export const dayNow = (): HomeDay | null => shown;
 
 /** The email of this person opens free: Your first reply's day says so, and the server checks it again when it is opened. */
-export const freeEmailNow = (id: string | null): boolean => !!id && !!shown?.reply?.free.left && shown.reply.free.people.includes(id);
+export const freeEmailNow = (id: string | null): boolean => !!id && freePeople().includes(id);
 export const useFreeEmail = (id: string | null): boolean => useSyncExternalStore(sub, () => freeEmailNow(id), () => false);
+const NOBODY: readonly string[] = [];
+const freePeople = () => shown?.reply?.free.people ?? NOBODY;
+let asking = false;
+/** Everyone whose email opens free now: a company's "Open all" leaves theirs out. For a member it is for, the day is read where Home was not open yet. */
+export function useFreePeople(plan: { freeEmails?: number } | null | undefined): readonly string[] {
+  const on = plan?.freeEmails !== undefined;
+  useEffect(() => {
+    if (!on || base || asking) return;
+    asking = true;
+    void loadDay().finally(() => (asking = false));
+  }, [on]);
+  return useSyncExternalStore(sub, freePeople, () => NOBODY);
+}

@@ -1357,6 +1357,18 @@ export function routesOf(seed: Seed, s: State, m: Member, id: string, nowMs = Da
   return routesAt(cx, id, fitNum(fitOfCo(cx, L, id))).all;
 }
 
+/**
+ * A company still locked for the member: whom could they write to the moment it opens? "warm": someone they know, who is there or can
+ * bring them in, a fractional in their seat there left out. "named": who decides, with a name on file. Null: nobody, so Home's plan
+ * doesn't offer it, since the tap would find no note. Only which of the three leaves here, never who.
+ */
+export function onceOpen(seed: Seed, s: State, m: Member, id: string, nowMs = Date.now()): "warm" | "named" | null {
+  const cx = cxOf(seed, s, m, nowMs);
+  if (pathsOn() && routesAt(cx, id, 0).all.some((b) => isWarmRoute(b.view) && !catchUpRoute(b.view) && headlineRoute(b.view))) return "warm";
+  const top = pickLeader(cx, id);
+  return top && shownName(T.live(cx.g.contacts.get(top.l.id), s, "name") ?? "") ? "named" : null;
+}
+
 /** A company's ways in, counted once for the connector (get_company's line and ways_in): through people they know, through LinkedIn connections never in touch, and in all. */
 export function waysTally(seed: Seed, s: State, m: Member, id: string, nowMs = Date.now()): { known: number; untouched: number; all: number } {
   const all = routesOf(seed, s, m, id, nowMs);

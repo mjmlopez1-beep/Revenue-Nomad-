@@ -38,6 +38,8 @@ interface Row extends Step {
   member: string;
   visit: string;
   app: string;
+  /** Stored only while the member has no such step on file since then. */
+  once?: number;
 }
 interface Shared {
   queue: Row[];
@@ -104,8 +106,9 @@ const appOf = (a: string | undefined) => (a && (APPS as readonly string[]).inclu
 /**
  * A step a member took. Returns at once and never throws: the row waits in memory, and whether it may be stored is asked when
  * it is written. `visit` and `app` come from the page; a step the server finishes takes the member's own visit of the last 30 minutes.
+ * `once`: a step counted once since then, whatever restarted in between.
  */
-export function noteStep(member: string | null | undefined, raw: unknown, o: { from?: "page" | "server"; visit?: string; app?: string; at?: number } = {}): void {
+export function noteStep(member: string | null | undefined, raw: unknown, o: { from?: "page" | "server"; visit?: string; app?: string; at?: number; once?: number } = {}): void {
   try {
     if (!member || !stepsOn()) return;
     const step = cleanStep(raw, o.from ?? "server");
@@ -118,7 +121,7 @@ export function noteStep(member: string | null | undefined, raw: unknown, o: { f
     } else if (v && at - v.at > VISIT_QUIET_MS) v = undefined;
     const app = appOf(o.app) ?? v?.app ?? "";
     if (st.queue.length >= STEPS_WAITING_MAX) return void st.counts.dropped++;
-    st.queue.push({ ...step, at, member, visit: app === "connector" ? "" : (v?.id ?? ""), app });
+    st.queue.push({ ...step, at, member, visit: app === "connector" ? "" : (v?.id ?? ""), app, ...(o.once === undefined ? {} : { once: o.once }) });
     flushIn(st.queue.length >= STEPS_FLUSH_AT ? 0 : STEPS_FLUSH_MS);
   } catch {
     /* a step is never worth an error */
@@ -175,13 +178,14 @@ export function flushSteps(): Promise<void> {
         st.counts.notAllowed += took.length - rows.length;
         n = rows.length;
         if (!n) continue;
-        await p.query(
+        const put = await p.query(
           `INSERT INTO steps (at, member, visit, name, place, app, release, word, data)
            SELECT to_timestamp(a / 1000.0), m, v, n, p, d, $9, w, j::jsonb
-           FROM unnest($1::float8[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[]) AS t(a, m, v, n, p, d, w, j)`,
-          [rows.map((r) => r.at), rows.map((r) => r.member), rows.map((r) => r.visit), rows.map((r) => r.name), rows.map((r) => r.place), rows.map((r) => r.app), rows.map(weekWord), rows.map((r) => JSON.stringify(r.data)), releaseNow()],
+           FROM unnest($1::float8[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $10::float8[]) AS t(a, m, v, n, p, d, w, j, o)
+           WHERE o IS NULL OR NOT EXISTS (SELECT 1 FROM steps x WHERE x.member = m AND x.name = n AND x.data = j::jsonb AND x.at >= to_timestamp(o / 1000.0))`,
+          [rows.map((r) => r.at), rows.map((r) => r.member), rows.map((r) => r.visit), rows.map((r) => r.name), rows.map((r) => r.place), rows.map((r) => r.app), rows.map(weekWord), rows.map((r) => JSON.stringify(r.data)), releaseNow(), rows.map((r) => r.once ?? null)],
         );
-        st.counts.written += n;
+        st.counts.written += put.rowCount ?? n;
       } catch (e) {
         st.counts.dropped += n;
         say("Postgres did not take the last steps; they are dropped", e);

@@ -45,6 +45,7 @@ import { setDealFocus, setPipelineFilter } from "./dealFocus";
 import { useOncePerSession } from "./HomeMoves";
 import { loadDay, sawDay, tapDay, useDay } from "./homeDayStore";
 import { FirstReply } from "./FirstReply";
+import { PlanSaid } from "./planSaid";
 import * as shareApi from "./work/evidence/share/api";
 import "./homeLoop.css";
 
@@ -101,6 +102,8 @@ export function HomeLoop({ since = null }: { /** The member's last visit before 
   const away = awayWords(day.away);
   return (
     <div className="dl" data-day={day.day}>
+      {/* The plan's last answer ended it: its Undo is still here. */}
+      <PlanSaid />
       <div className="dl-title">
         {away ? (
           <p className="dl-away" data-day-away>
@@ -167,6 +170,7 @@ function FirstTarget({ day, t }: { day: HomeDay; t: DayTarget }) {
   const slack = c.start.journey.steps.find((x) => x.key === "slack");
   return (
     <div className="dl dl-one" data-day={day.day} data-day-first>
+      <PlanSaid />
       <div className="dl-title">
         <h1 className="dl-h1" data-day-head>
           {dayHead(day)}

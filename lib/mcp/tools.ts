@@ -29,6 +29,8 @@ import { sendWords } from "./send";
 import { randomBytes } from "crypto";
 import { ActionError, FREE_COMPANY_USED, PRO_OPEN_FREE, aboutCells, connectorState, digestEnabled, inviteCode, loadState, onFreePlan, perform, savedViewsFull, updateConnector, viewPatch, type Member } from "../table";
 import { upgradeUrl } from "../plan";
+import { planPeople } from "../firstReplyServer";
+import { FREE_EMAILS, FREE_EMAIL_GONE } from "../firstReplyWords";
 import { TRIAL_NAME, planName } from "../billing/rules";
 import type { Action, Cell, EngagementRec, IcpKey, Me, PersonRec, RateStat } from "../tableTypes";
 import { ICP_KEYS, ICP_NEW_KEYS, icpList, sourceWords } from "../idealClient";
@@ -1239,47 +1241,74 @@ async function afterChange(ctx: Ctx, entity: Entity, id: string): Promise<ToolOu
   return i && p ? { company: { id: i.c.id, name: i.c.name }, person: personOut(p.p, p.e?.id, !!i.c.hidden) } : undefined;
 }
 
+/** An email that opens free in the member's trial (Your first reply), in the words of a quote: it uses one of the three, or none when it takes a wrong one's place. */
+const freeEmailQuote = (f: { left: number; again?: true } | undefined): string =>
+  !f ? "" : f.again ? " It is free: the email the member opened free there was wrong, and this is the new one." : ` It uses one of the member's ${FREE_EMAILS} free emails, and ${f.left ? `${f.left} ${f.left === 1 ? "is" : "are"}` : "none is"} left after it.`;
+
+/** Emails a quote called free, by member and person, until when: confirmed, such an email opens for 0 credits or is quoted again, never charged. */
+const quotedFree = new Map<string, number>();
+
 export async function unlock(ctx: Ctx, a: { entity: string; id: string; field: string; confirm?: boolean }): Promise<ToolOut> {
   const mv = await memberView(ctx.member);
   const me = mv.view.me!;
-  const { items, what, target } = unlockItems(mv, String(a.entity ?? ""), String(a.id ?? ""), String(a.field ?? ""));
+  const { items: asked, what, target } = unlockItems(mv, String(a.entity ?? ""), String(a.id ?? ""), String(a.field ?? ""));
+  // Your first reply: an email that opens free on its own is never bought with the rest (lib/table.ts "unlock").
+  const isMail = (t: { entity: Entity; field: string }) => t.entity === "contact" && t.field === "email";
+  const freeOnes = asked.length > 1 && asked.some(isMail) ? await planPeople(ctx.member.token) : null;
+  const paid = freeOnes?.size ? asked.filter((t) => !(isMail(t) && freeOnes.has(t.id))) : asked;
+  const items = paid.length ? paid : asked.slice(0, 1);
+  const apart = asked.length - items.length;
+  const apartSay = apart ? ` Left out: ${apart} ${apart === 1 ? "email that opens" : "emails that open"} free on ${apart === 1 ? "its" : "their"} own (field: email).` : "";
   if (!items.length) return { spent: 0, message: `Nothing to unlock: you can already see ${what}, or nobody has added it yet.`, credits: me.credits };
   const capped = items.slice(0, 60);
   // Trial and Pro: a company in the member's Crystal Ball opens free. The server checks it against their Crystal Ball again.
   const ball = capped.some((t) => t.entity === "company" && t.field === "identity" && mv.ball.has(t.id));
   const action: Action = capped.length === 1 ? { type: "unlock", ...capped[0], ...(ball ? { from: "crystal" as const } : {}) } : { type: "unlockMany", items: capped, ...(ball ? { from: "crystal" as const } : {}) };
   const ballSay = ball ? ` The company is in the member's ${FEATURE_NAME}, so on their plan it opens free (0 credits).` : "";
-  const more = items.length > capped.length ? ` This covers the first 60 of ${items.length}. Unlock again for the rest.` : "";
+  const more = `${items.length > capped.length ? ` This covers the first 60 of ${items.length}. Unlock again for the rest.` : ""}${apartSay}`;
   try {
     // Agent access (lib/mcp/log.ts): the daily spend limit for the member's agents, checked on the quote before any spend.
     const gate = spendGate();
     // An email or phone is spent on only after this member was quoted today's price (an agent that kept the old one in mind asks again).
     const key = `mcp:${ctx.member.id}`;
     const contact = capped.some((t) => isContactDetail(t.field));
-    if (!a.confirm || (contact && !wasToldContactPrice(key))) {
+    const freeKey = `${ctx.member.id}|${capped[0].id}`;
+    const quote = async (first = "") => {
       const r = await perform(ctx.member.token, action, ctx.origin, { dryRun: true, asMember: true });
       const cost = r.spent ?? 0;
       const over = gate ? await gate.note(cost) : "";
-      if (contact) sayContactPrice(key, PRICE_ASKED_MS);
+      for (const [k, until] of quotedFree) if (until < Date.now()) quotedFree.delete(k);
+      if (r.freeEmail) quotedFree.set(freeKey, Date.now() + PRICE_ASKED_MS);
+      else if (contact) sayContactPrice(key, PRICE_ASKED_MS);
       return {
         confirmed: false,
         would_spend: cost,
         credits_now: me.credits,
         would_open: what,
-        message: `${cost === 0 ? "This costs nothing." : `This would spend ${cost} credit${cost > 1 ? "s" : ""}.`}${r.message.includes(FREE_COMPANY_USED) ? " It uses the member's free company of the day." : r.message.includes(PRO_OPEN_FREE) ? ` It opens in full, free, in the member's trial (${TRIAL_OPENS_DAILY} companies a day).` : ""}${ballSay} Nothing was spent.${more}${over}`,
+        message: `${first}${cost === 0 ? "This costs nothing." : `This would spend ${cost} credit${cost > 1 ? "s" : ""}.`}${r.message.includes(FREE_COMPANY_USED) ? " It uses the member's free company of the day." : r.message.includes(PRO_OPEN_FREE) ? ` It opens in full, free, in the member's trial (${TRIAL_OPENS_DAILY} companies a day).` : ""}${freeEmailQuote(r.freeEmail)}${ballSay} Nothing was spent.${more}${over}`,
         next: "Ask the member if they want to spend this. Only if they say yes, call unlock again with the same arguments and confirm: true.",
       };
-    }
-    if (gate) {
-      const q = await perform(ctx.member.token, action, ctx.origin, { dryRun: true, asMember: true });
-      const stop = await gate.before(q.spent ?? 0);
-      if (stop) throw new ToolProblem(stop);
-    }
+    };
+    // Said to be free: it opens for 0 credits, or it is quoted again.
+    const toldFree = !!a.confirm && capped.length === 1 && isMail(capped[0]) && (quotedFree.get(freeKey) ?? 0) > Date.now();
+    if (!a.confirm || (contact && !toldFree && !wasToldContactPrice(key))) return await quote();
+    quotedFree.delete(freeKey);
+    const buy = (toldFree ? { ...action, free: true } : action) as Action;
     let r: Awaited<ReturnType<typeof perform>>;
     try {
-      r = await perform(ctx.member.token, action, ctx.origin, { asMember: true });
+      if (gate) {
+        const q = await perform(ctx.member.token, buy, ctx.origin, { dryRun: true, asMember: true });
+        const stop = await gate.before(q.spent ?? 0);
+        if (stop) throw new ToolProblem(stop);
+      }
+      try {
+        r = await perform(ctx.member.token, buy, ctx.origin, { asMember: true });
+      } catch (e) {
+        gate?.after(0);
+        throw e;
+      }
     } catch (e) {
-      gate?.after(0);
+      if (e instanceof ActionError && e.message === FREE_EMAIL_GONE) return await quote("That email isn't free anymore. ");
       throw e;
     }
     gate?.after(r.me?.credits != null ? Math.max(0, me.credits - r.me.credits) : 0);

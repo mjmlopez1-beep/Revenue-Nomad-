@@ -68,6 +68,7 @@ import { clayTapWaiting } from "../clayClient";
 import { useKnown } from "../network/usePaths";
 import { coPeople, openRolesApart, openRolesN, seatsOf } from "../ui3/coIntel";
 import { PersonCard } from "../ui3/PersonCard";
+import { useFreePeople } from "../ui3/homeDayStore";
 import { useAddThem } from "../ui3/AddConfirm";
 import { earnMark } from "../ui3/personModel";
 import { fitCount, fitCountNamed, fitCountWhy, fitFor, yourFnWords } from "../ui3/model";
@@ -164,7 +165,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
   const { view: pv } = usePipeline();
   const deal = dealOf(pv?.entries, c.id);
   const due = deal ? pv?.due.find((f) => f.id === deal.id)?.line ?? null : null;
-  const { plan, posting, postedRate, hiringHere } = recordPlan(i, focus, planKind(ui.me) === "free");
+  const { plan, posting, postedRate, hiringHere } = recordPlan(i, focus, planKind(ui.me) === "free", useFreePeople(ui.me.plan));
   const mine = ui.me.function;
 
   // A locked company's page opened: counted for Pilot metrics' demand (once a member, company and day; counts only).

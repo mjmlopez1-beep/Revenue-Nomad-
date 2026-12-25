@@ -19,6 +19,7 @@ import { MissingFacts, UnlockAll, UnlockCompany, planOf, type Plan } from "./Unl
 import { COMPANY_ROWS, EnvCtx, SELL_NOTE, SOURCE_SAY, earnLine, hasPostedRate, listOf, openRole, pickExempt, seatKind, seatSplit, seatsTitle, type Contact, type DrawerEnv } from "./env";
 import { wayInSeatsOf } from "./WayIn";
 import { earnNote, useUi } from "../../ui";
+import { useFreePeople } from "../../ui3/homeDayStore";
 import { NoSeatYet, OnTheTeam, storyTag, storyTitle } from "../../Tables";
 import { isFractionalLead, ledFullTimeWords, monthYear } from "@/lib/leaders/types";
 import { LeaderReport } from "../../LeaderReport";
@@ -59,8 +60,8 @@ export function FollowButton({ i, big }: { i: CoInfo; big?: boolean }) {
 }
 
 /** What the record's actions need: the plan for Unlock all, and the job posting to open (a hiring company the member can see). */
-export function recordPlan(i: CoInfo, focus: string | null, freePlan = false) {
-  const plan = planOf(i, freePlan);
+export function recordPlan(i: CoInfo, focus: string | null, freePlan = false, freeMail: readonly string[] = []) {
+  const plan = planOf(i, freePlan, freeMail);
   const posting = postingToOpen(i, focus);
   return { plan, posting, postedRate: hasPostedRate(i), hiringHere: i.engs.some(openRole) };
 }
@@ -85,7 +86,7 @@ export function OpenPosting({ i, focus, bar }: { i: CoInfo; focus: string | null
 export function RecordActions({ i, focus, fromBall, add = true }: { i: CoInfo; focus: string | null; fromBall: boolean; add?: boolean }) {
   const ui = useUi();
   const c = i.c;
-  const { plan, posting, postedRate, hiringHere } = recordPlan(i, focus, planKind(ui.me) === "free");
+  const { plan, posting, postedRate, hiringHere } = recordPlan(i, focus, planKind(ui.me) === "free", useFreePeople(ui.me.plan));
   return (
     <div className="tp-dactions">
       {c.hidden ? (

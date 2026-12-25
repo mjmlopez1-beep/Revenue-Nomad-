@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { post, type Action } from "../ui/shared";
-import { isOpen, type PipelineDealAction, type PipelineView } from "@/lib/pipeline";
+import { dealAs, isOpen, type PipelineDealAction, type PipelineView } from "@/lib/pipeline";
 import { localDay } from "@/lib/localDay";
 
 let view: PipelineView | null = null;
@@ -217,9 +217,10 @@ async function withUndo(toast: Toast, action: Action, find: (e: PipelineView["en
     ms: 9000,
     ...(e
       ? {
+          keep: true,
           action: {
             label: "Undo",
-            onClick: () => (e.undoAt ? undoTap(toast, [e.id], e.undoAt, undone) : void pipelineAct({ type: "pipeline.unsent", id: e.id } as never).then((u) => (u.ok && undone?.(), toast(u.message || (u.ok ? "Undone." : "That didn't go through. Try again."), !u.ok)))),
+            onClick: () => (e.undoAt ? undoTap(toast, [e.id], e.undoAt, undone) : void pipelineAct({ type: "pipeline.unsent", id: e.id, as: dealAs(e) } as never).then((u) => (u.ok && undone?.(), toast(u.message || (u.ok ? "Undone." : "That didn't go through. Try again."), !u.ok)))),
           },
         }
       : {}),

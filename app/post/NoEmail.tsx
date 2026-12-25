@@ -79,6 +79,10 @@ export interface NoEmailProps {
   copy?: () => void;
   /** Opened from Home's plan (ui3/planNote.tsx): "first" is why, and the strong button alone; "rest" is what waits behind Other ways. */
   part?: "first" | "rest";
+  /** With `part`: the sheet's strong button is its own, so everything here waits behind Other ways but this. */
+  lead?: "copy";
+  /** Their locked email opens free: the note's To line says so, and the button says the price. Nothing more here. */
+  free?: boolean;
 }
 
 export function NoEmail(props: NoEmailProps) {
@@ -126,7 +130,7 @@ function NoEmailLine({ first, personId, locked, clay, clayAt, also, look = "clas
  * The button that opens this sheet reads the same answer (recipient.ts useEmailWays), so it says "Find Dana's email" only
  * when 1 or 2 is here.
  */
-function NoEmailSheet({ first, personId, locked, clayAt, find: theirs, onUsed, why, findFree, copy: copyNote, addAt, part }: NoEmailProps) {
+function NoEmailSheet({ first, personId, locked, clayAt, find: theirs, onUsed, why, findFree, copy: copyNote, addAt, part, lead: given, free }: NoEmailProps) {
   const ui = useUiMaybe();
   const { status } = useClay();
   const connected = !!status?.on && !!status.connected && !status.broken;
@@ -138,13 +142,13 @@ function NoEmailSheet({ first, personId, locked, clayAt, find: theirs, onUsed, w
   const who = first?.trim() || "them";
   const strongFirst = canSee || canFind || (!!clayFor && !clayFor.never);
   // From Home's plan: the strong one alone, by the rule above (with nobody to look for, Copy note), then the others.
-  const lead = canSee ? "see" : canFind ? "find" : strongFirst ? "clay" : theirs ? "linkedin" : "copy";
+  const lead = given ?? (canSee ? "see" : canFind ? "find" : strongFirst ? "clay" : theirs ? "linkedin" : "copy");
   const on = (opt: string) => !part || (part === "first") === (opt === lead);
   const copy = on("copy") ? copyNote : undefined;
   const find = on("linkedin") ? theirs : null;
   return (
-    <div className="ne ne-sheet" data-noemail role="status">
-      {part === "rest" ? null : (
+    <div className={`ne ne-sheet${locked && free ? " ne-bare" : ""}`} data-noemail role="status">
+      {part === "rest" || (locked && free) ? null : (
       <span className="ne-t" data-noemail-why>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
           <rect x="3" y="5" width="18" height="14" rx="2" />

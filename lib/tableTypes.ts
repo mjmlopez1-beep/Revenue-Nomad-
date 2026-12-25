@@ -1088,6 +1088,8 @@ export interface LedgerRow {
   pending?: true;
   /** A workflow spent it (lib/workflows): the workflow's name ("by your workflow ..."). */
   wf?: string;
+  /** An email Your first reply opened free: whose, while the member can see them. */
+  who?: string;
 }
 
 /**
@@ -1968,6 +1970,8 @@ export type ActionResult = {
   undo?: string;
   /** With `undo`: this unlock's own id. Two unlocks can share a time, never an id. */
   undoId?: string;
+  /** This unlock opened one of Your first reply's free emails: how many are left after it. `again`: a wrong one's replacement, which used none. */
+  freeEmail?: { left: number; again?: true };
   /** Pipeline actions: the member's pipeline as it now stands (lib/pipeline.ts PipelineView). */
   pipeline?: PipelineView;
   /** Peer actions: the Peers page as it now stands (lib/peersCore.ts PeersView). */
