@@ -25,7 +25,7 @@
 .ui3 .mo .mo-say { margin-top: 10px; }
 .ui3 .mo .mo-over { font-size: var(--m-fs-14); font-weight: 600; color: var(--mo-mute); }
 .ui3 .mo .mo-foot.left { text-align: left; }
-.ui3 .mo .mo-foot { font-size: var(--m-fs-14); color: var(--mo-mute); text-align: center; margin-top: 14px; }
+.ui3 .mo .mo-foot { font-size: var(--m-fs-14); color: var(--mo-mute); text-align: center; text-wrap: balance; margin-top: 14px; }
 .ui3 .mo .mo-err { font-size: var(--m-fs-14); font-weight: 600; color: #9a3412; margin-top: 6px; }
 .ui3 .mo .mo-lab { display: inline-block; font-size: var(--m-fs-12); line-height: 1.4; font-weight: 700; border-radius: 7px; padding: 4px 9px; background: #e4efe8; color: var(--mo-green); }
 .ui3 .mo .mo-lab.hot { background: var(--mo-hot); color: #fff; }
@@ -43,8 +43,10 @@
 .ui3 .mo .mo-b.full { width: 100%; min-height: 52px; margin-top: 18px; white-space: normal; }
 .ui3 .mo .mo-b.full + .mo-b.full { margin-top: 10px; }
 .ui3 .mo .mo-b.full:not(.go) { min-height: 46px; }
-.ui3 .mo .mo-acts { display: flex; gap: 8px; margin-top: 13px; }
-.ui3 .mo .mo-acts > .go, .ui3 .mo .mo-acts > :only-child { flex: 1; min-width: 0; }
+/* The first button takes the room the second leaves. Where the two don't fit side by side (a 320px phone), each has a line of its own. */
+.ui3 .mo .mo-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+.ui3 .mo .mo-acts > * { flex: 1 1 auto; }
+.ui3 .mo .mo-acts > .go, .ui3 .mo .mo-acts > :only-child { flex-grow: 999; min-width: 0; }
 .ui3 .mo .mo-acts.four { display: grid; grid-template-columns: 1fr 1fr; }
 .ui3 .mo .mo-acts.four > * { padding: 0 8px; }
 .ui3 .mo .mo-acts.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -129,6 +131,10 @@
 .ui3 .mo .mo-ch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
 .ui3 .mo .mo-ch.c1 { grid-template-columns: minmax(0, 1fr); margin-top: 9px; }
 .ui3 .mo .mo-ch.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* A website is one long word: a little more room for it, and a second line when it needs one, never "birchwellsoftware.c…". */
+.ui3 .mo .mo-find .cf-picked { gap: 9px; }
+.ui3 .mo .mo-find .cf-picked strong { white-space: normal; overflow-wrap: anywhere; }
+.ui3 .mo .mo-find .cf-picked .cf-change { padding-inline: 4px; }
 .ui3 .mo .mo-ch.clong { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
 .ui3 .mo .mo-ch.odd > :last-child { grid-column: 1 / -1; }
 .ui3 .mo .mo-ch small { font-weight: 600; }
@@ -309,6 +315,8 @@
 .ui3 .mo .mo-pairs small { font-weight: 600; }
 .ui3 .mo .mo-pairs small.c::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 7px; vertical-align: -1px; background: var(--mo-c); }
 .ui3 .mo .mo-quiet { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 13px 16px; border-radius: 14px; background: var(--mo-none); font-weight: 600; }
+.ui3 .mo .mo-quiet > button { flex: none; white-space: nowrap; }
+.ui3 .mo .mo-quiet > span { text-wrap: balance; }
 
 /* ---------- twelve months ---------- */
 .ui3 .mo .mo-card.month { margin-top: 12px; }
@@ -325,7 +333,7 @@
 .ui3 .mo .mo-yc .m-logo + div b { overflow-wrap: anywhere; }
 .ui3 .mo .mo-who { display: flex; gap: 12px; align-items: center; margin-bottom: 20px; }
 .ui3 .mo .mo-who b { display: block; font-size: var(--m-fs-20); line-height: 1.2; overflow-wrap: anywhere; }
-.ui3 .mo .mo-sch { --who: 176px; --end: 88px; margin-top: 16px; padding: 16px; }
+.ui3 .mo .mo-sch { --who: 170px; --end: 84px; margin-top: 16px; padding: 16px; }
 .ui3 .mo .mo-sg { display: grid; grid-template-columns: var(--who) minmax(0, 1fr) var(--end); align-items: center; font-size: var(--m-fs-14); }
 .ui3 .mo .mo-sg > :last-child { text-align: right; font-weight: 700; }
 .ui3 .mo .mo-sg.rule { border-top: 1px solid var(--mo-field); }
@@ -429,4 +437,9 @@
   .ui3 .mo .mo-quiet { padding: 5px 16px; min-height: 56px; }
   .ui3 .mo .mo-card.slim { padding: 4px 16px; }
   .ui3 .mo .mo-links.small { margin: 2px 0 -12px; }
+}
+/* A tablet is tapped too: its links keep their size, and answer to a thumb a little beside them. */
+@media (pointer: coarse) and (min-width: 761px) {
+  .ui3 .mo :is(.mo-link, .mo-back) { position: relative; }
+  .ui3 .mo :is(.mo-link, .mo-back)::after { content: ""; position: absolute; inset: 50% -8px auto; height: 44px; translate: 0 -50%; }
 }

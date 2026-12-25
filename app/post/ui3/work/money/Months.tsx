@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { MonthView } from "@/lib/moneyTypes";
-import { skyOf, stripOf, usd, type Block, type ChartMonth, type ChartRow, type Measure, type Tone, type Txt } from "./chart";
+import { TIGHT, skyOf, stripOf, usd, usdShort, type Block, type ChartMonth, type ChartRow, type Measure, type Tone, type Txt } from "./chart";
 
 const useIsoLayout = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -212,17 +212,21 @@ export const MonthList = ({ months, label }: { months: PickMonth[]; label: strin
   </ul>
 );
 
-/** The months under a chart. The year stands under January and under the first month. */
+/** The months under a chart. The year stands under January and under the first month. On a very narrow phone every second one is named, January among them. */
 function Axis({ months, cw, at, big }: { months: ChartMonth[]; cw: number; at?: number | null; big?: boolean }) {
   const s = big ? 14 : 12;
   const H = s + 26;
   if (!cw) return <svg className="mo-axis" height={H} aria-hidden="true" />;
+  const tight = cw < s * 2;
+  const odd = Math.max(0, months.findIndex((m, i) => i > 0 && m.month.endsWith("-01"))) % 2;
+  const named = (i: number) => !tight || i === at || ((i === 0 || (i > 1 && i % 2 === odd)) && Math.abs(i - (at ?? 99)) !== 1);
   return (
     <svg className="mo-axis" width={cw * months.length} height={H} aria-hidden="true">
       {months.map((m, i) => {
-        const mid = (i + 0.5) * cw;
+        if (!named(i)) return null;
         const on = at === i;
-        const pw = Math.min(cw - 1, s === 14 ? 44 : 30);
+        const pw = tight ? 30 : Math.min(cw - 1, s === 14 ? 44 : 30);
+        const mid = tight ? Math.min((i + 0.5) * cw, cw * months.length - pw / 2) : (i + 0.5) * cw;
         return (
           <g key={m.month}>
             {on && <rect className="mo-f-ink" x={mid - pw / 2} y={2} width={pw} height={s + 8} rx={6} />}
@@ -357,6 +361,23 @@ export function Sky({
   );
 }
 
+/** What each month comes to, in a row under the chart. In full ("$12,500") where every amount of `all` rows has air beside it, else all of them short ("$12.5k"). */
+export function Amounts({ values, all }: { values: number[]; all: number[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const w = useWidth(ref);
+  const measure = useMeasure();
+  const full = !w || all.every((v) => measure(usd(v), 12, 700) + TIGHT * usd(v).length + 5 <= w / values.length);
+  return (
+    <div className="mo-m12" ref={ref}>
+      {values.map((v, i) => (
+        <span key={i} className={v ? undefined : "z"}>
+          {v ? (full ? usd(v) : usdShort(v)) : "–"}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /* ---------- one client's year ---------- */
 
 /** One bar, with the days that matter under it. `line`: what a screen reader hears in its place. */
@@ -366,7 +387,7 @@ export function Strip({ row, months, marks, h = 32, size = 14, line, axis }: { r
   const measure = useMeasure();
   const font = typeof document !== "undefined" && document.fonts?.status === "loaded";
   // eslint-disable-next-line react-hooks/exhaustive-deps -- as in Sky
-  const d = useMemo(() => (w ? stripOf(row, months, { w, size, measure, marks }) : null), [row, months, w, size, measure, marks, font]);
+  const d = useMemo(() => (w ? stripOf(row, months, { w, h, size, measure, marks }) : null), [row, months, w, h, size, measure, marks, font]);
   const under = marks?.length ? 20 : 0;
   const notch = Math.max(4, (h - size) / 2 - 5);
   return (
@@ -375,19 +396,16 @@ export function Strip({ row, months, marks, h = 32, size = 14, line, axis }: { r
         {d && (
           <>
             <rect className="mo-f-none" x={0} y={0} width={w} height={h} rx={6} />
-            {d.pieces.map((p, i) => {
-              const r = [p.first ? 6 : 2, p.last ? 6 : 2, p.last ? 6 : 2, p.first ? 6 : 2];
-              return (
-                <g key={i}>
-                  <Shape tone={p.tone} x0={p.x0} x1={p.x1} top={0} bottom={h} r={r} />
-                  {p.t && (
-                    <text className={`mo-t${size} mo-w700 mo-i-${p.tone}`} x={p.x0 + 9} y={h / 2 + size * 0.36}>
-                      {p.t}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
+            {d.pieces.map((p, i) => (
+              <g key={i}>
+                <Shape tone={p.tone} x0={p.x0} x1={p.x1} top={h - p.y1} bottom={h - p.y0} r={p.r} />
+                {p.t && (
+                  <text className={`mo-t${size} mo-w700 mo-i-${p.tone}`} x={p.x0 + 9} y={h - (p.y0 + p.y1) / 2 + size * 0.36}>
+                    {p.t}
+                  </text>
+                )}
+              </g>
+            ))}
             {d.marks.map((m) => (
               <g key={m.text}>
                 <rect className="mo-f-ink" x={m.x - 1} y={h - notch} width={2} height={notch + 9} />
@@ -416,6 +434,9 @@ export function Squares({ row, months, line, letters = true, faint }: { row: Pic
   );
 }
 
+/** A client with a one-time project beside monthly pay: their bar has the project's color in it, which then needs its words. */
+export const beside = (r: Pick<ChartRow, "cells">): boolean => r.cells.some((c) => c.once) && r.cells.some((c) => c.committed || c.forecast);
+export const ONCE: { tone: Tone; t: string } = { tone: "o", t: "One-time project" };
 /** The colors in words. */
 export const Legend = ({ items }: { items: { tone: Tone; t: ReactNode }[] }) => (
   <ul className="mo-legend">

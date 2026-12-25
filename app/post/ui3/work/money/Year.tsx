@@ -8,14 +8,12 @@
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import type { MonthView, RowView } from "@/lib/moneyTypes";
 import { usd, usdShort } from "./chart";
-import { Legend, Sky, Strip } from "./Months";
+import { Amounts, Legend, ONCE, Sky, Strip, beside } from "./Months";
 import { useAll, useLegend, useOnce } from "./Home";
 import { useMo } from "./nav";
 import { B, Back, Card, Lab, Logo, Pair } from "./parts";
 
 const z = (cents: number) => (cents ? usdShort(cents) : "$0");
-const dash = (cents: number) => (cents ? usdShort(cents) : "–");
-const long = (cents: number) => (cents ? usd(cents) : "–");
 /** The month to open on: where the goal is first missed, else next month. */
 function useMonth(asked?: string): [number, (i: number) => void] {
   const { page } = useMo();
@@ -151,7 +149,7 @@ function ByClient() {
           Show all {left}
         </B>
       )}
-      <Legend items={legend} />
+      <Legend items={shown.some(beside) ? [...legend, ONCE] : legend} />
     </>
   );
 }
@@ -281,7 +279,6 @@ function Schedule() {
   );
   const strip = (r: RowView) => row(r, <span>{usd(r.sum)}</span>);
   const wideEnd = usd(page.sum.best).length > 8;
-  const amount = months.some((m) => m.best >= 10_000_000) ? dash : long;
   return (
     <>
       <Back to={backTo} onClick={back} />
@@ -313,13 +310,7 @@ function Schedule() {
         {(["committed", "best"] as const).map((k) => (
           <div key={k} className={`mo-sg sum${k === "committed" ? " rule" : ""}`}>
             <b>{k === "best" ? "Best case" : "Committed"}</b>
-            <div className="mo-m12">
-              {months.map((m) => (
-                <span key={m.month} className={m[k] ? undefined : "z"}>
-                  {amount(m[k])}
-                </span>
-              ))}
-            </div>
+            <Amounts values={months.map((m) => m[k])} all={months.flatMap((m) => [m.committed, m.best])} />
             <b>{usd(page.sum[k])}</b>
           </div>
         ))}

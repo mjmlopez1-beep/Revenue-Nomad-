@@ -47,11 +47,13 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
     ...(typed && amount.trim() ? { amount } : {}),
     ...(choice ? { choice } : {}),
   });
-  const { plan, no } = useMemo(() => {
+  const { plan, no, asksHours } = useMemo(() => {
     // What was typed may not make a price yet: the choices stay as they were, and the box says what is missing.
     const [full, ...rest] = [opOf(tapped), opOf(null), opOf(null, false)].map((o) => renewalPlan(page.source, o));
     const good = [full, ...rest].find((r) => r.ok);
-    return { plan: good?.ok ? good.plan : null, no: full.ok ? null : full };
+    // Hours that are not on file are asked for, and the box stays while they are typed.
+    const file = rest[1];
+    return { plan: good?.ok ? good.plan : null, no: full.ok ? null : full, asksHours: file.ok && file.plan.needsHours };
   }, [page.source, id, months, tapped, hours, amount]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!x) return <Back to={backTo} onClick={back} />;
   if (note)
@@ -140,7 +142,7 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
           ))
         )}
       </div>
-      {plan.needsHours && on === "hours" && <Num q={ASK.hoursNow} value={hours} onChange={setHours} placeholder="20" after="hours" autoFocus error={say("hours", hours)} />}
+      {asksHours && on === "hours" && <Num q={ASK.hoursNow} value={hours} onChange={setHours} placeholder="20" after="hours" autoFocus error={say("hours", hours)} />}
       {plan.ask && <Dollars q={plan.ask} value={amount} onChange={setAmount} autoFocus error={say("amount", amount)} />}
       {facts.length > 0 && (
         <Card className="tight">
@@ -245,10 +247,14 @@ function useDeal(id: string) {
     const deal = page.proposals.deals.find((d) => d.id === id) ?? page.leftOut?.deals.find((d) => d.id === id) ?? null;
     const src = page.source.deals.find((d) => d.id === id) ?? null;
     const won = page.needPay.find((s) => s.id === id) ?? null;
-    const on = page.source.clients.find((c) => c.dealId === id);
+    // The agreement it became, when it is one on the list already.
+    const of = (t: object) => (t as { deal?: string }).deal === id;
+    const on = page.source.clients.find((c) => c.terms.some(of)) ?? page.source.clients.find((c) => c.dealId === id);
     const client = on ? [...page.clients, ...page.past].find((c) => c.id === on.id) : null;
+    const mine = on?.terms.find(of)?.id;
+    const said = (deal as { term?: TermInput } | null)?.term;
     const face = deal?.face ?? won?.face ?? client?.face ?? page.uncounted?.deals.find((d) => d.id === id)?.face ?? null;
-    const term: TermInput = won?.term ?? (src ? { kind: src.once ? "project" : "retainer", ...(src.cents ? { amount: src.cents / 100 } : {}), ...(src.noStart ? {} : { start: deal?.start ?? src.start }), ...(src.months ? { months: src.months } : {}) } : (client?.terms.find((t) => !t.past)?.value ?? { kind: "retainer" }));
+    const term: TermInput = won?.term ?? said ?? (src ? { kind: src.once ? "project" : "retainer", ...(src.cents ? { amount: src.cents / 100 } : {}), ...(src.noStart ? {} : { start: deal?.start ?? src.start }), ...(src.months ? { months: src.months } : {}) } : ((client?.terms.find((t) => t.id === mine) ?? client?.terms.find((t) => !t.past))?.value ?? { kind: "retainer" }));
     return { deal, src, face, term, replaces: replacesOf(deal) ?? replacesOf(won) };
   }, [page, id]);
 }
@@ -270,7 +276,7 @@ export function Won({ deal: id }: { deal: string }) {
   const then = whatIf(op);
   const cents = Math.round((dollars(String(t.amount ?? "")) ?? 0) * 100);
   const plus = then && signed ? then.sum.committed + then.sum.once - page.sum.committed - page.sum.once : 0;
-  const until = t.until ?? (t.start && t.months ? lastDay(t.start.slice(0, 7), t.months) : null);
+  const until = t.until ?? (t.start && typeof t.months === "number" ? lastDay(t.start.slice(0, 7), t.months) : null);
   const day = (d: string) => dayFull(d.length === 7 ? `${d}-01` : d);
   if (change)
     return (
@@ -342,7 +348,7 @@ export function Agreed({ deal: id }: { deal: string }) {
   const { face, term, replaces } = useDeal(id);
   const [extra, setExtra] = useState(false);
   if (!face) return <Back to={backTo} onClick={back} />;
-  const until = term.until ?? (term.start && term.months ? lastDay(term.start.slice(0, 7), term.months) : null);
+  const until = term.until ?? (term.start && typeof term.months === "number" ? lastDay(term.start.slice(0, 7), term.months) : null);
   const miss = !term.amount ? "amount" : !term.start ? "start" : !until && term.until === undefined ? "until" : undefined;
   const more = (t: TermInput) => (replaces && extra && t.kind !== "project" ? { extra: true } : {});
   return (

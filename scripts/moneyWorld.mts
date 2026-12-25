@@ -102,12 +102,13 @@ export function writeMoneyWorld(dir: string, worlds: readonly string[]): Record<
 
 /** The app's settings for these members on their day. Nothing of this machine's own settings that would send or read anything. */
 export function moneyEnv(dir: string, base: string, day: string, more: Record<string, string> = {}): NodeJS.ProcessEnv {
-  const env = {
-    ...process.env, ...worldEnv(dir, base), TZ: "UTC", RN_PIPE2: "1", RN_MONEY: "1", RN_MONEY_SOW: "1",
+  const env = { ...process.env, ...worldEnv(dir, base) } as NodeJS.ProcessEnv;
+  for (const k of WORLD_UNSET) delete env[k];
+  Object.assign(env, {
+    TZ: "UTC", RN_PIPE2: "1", RN_MONEY: "1", RN_MONEY_SOW: "1",
     RN_TEST_NOW: iso(nowOf(day)), NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${path.resolve(import.meta.dirname, "shiftClock.cjs")}`.trim(),
     ...more,
-  } as NodeJS.ProcessEnv;
-  for (const k of WORLD_UNSET) delete env[k];
+  });
   return env;
 }
 /** The same moment in a page, as an init script. */

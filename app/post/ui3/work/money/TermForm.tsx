@@ -60,7 +60,7 @@ const draftOf = (t: TermInput | null): Draft => ({
   earlyOther: typeof t?.early === "number" && !EARLIES.includes(t.early),
   then: t?.then ?? null,
   renew: t?.renewMonths ?? null,
-  renewOther: t?.renewMonths != null && ![3, 6, 12].includes(t.renewMonths),
+  renewOther: t?.renewMonths != null && ![3, 6, 12].includes(t.renewMonths as number),
   notice: t?.notice ?? null,
   noticeOther: typeof t?.notice === "number" && !NOTICES.includes(t.notice),
   next: isDay(t?.next) ? t!.next! : null,
@@ -68,8 +68,8 @@ const draftOf = (t: TermInput | null): Draft => ({
   want: t?.want ?? null,
 });
 const said = (v: string | number | null): v is string | number => v !== null && v !== "";
-/** The answers, as the form sends them. What the kind of pay has no use for is left out. `started`: the first day of work was asked, and the months count from it. */
-function inputOf(d: Draft, started = false): TermInput {
+/** The answers, as the form sends them. What the kind of pay has no use for is left out. */
+function inputOf(d: Draft): TermInput {
   const t: TermInput = { kind: d.kind, amount: d.amount, ...(d.start ? { start: d.start } : {}) };
   if (d.kind === "project") {
     if (d.until) t.until = d.until;
@@ -91,7 +91,7 @@ function inputOf(d: Draft, started = false): TermInput {
     if (d.then === "renews" && said(d.renew)) t.renewMonths = d.renew;
   } else if (d.lock === "monthly") {
     t.until = null;
-    if (d.next && !(started && d.start)) t.next = d.next;
+    if (d.next) t.next = d.next;
   }
   if (said(d.notice)) t.notice = d.notice;
   return t;
@@ -158,7 +158,12 @@ export function TermForm({
   foot?: ReactNode;
 }) {
   const [d, setD] = useState<Draft>(() => draftOf(start));
-  const [was] = useState<TermInput>(() => inputOf(draftOf(start), started));
+  const [was] = useState<TermInput>(() => inputOf(draftOf(start)));
+  /** The first day of work: for a new agreement, and where one is on file or stands in the SOW, so that it can be put right. */
+  const first = !!started || (!!edit && !!start?.start);
+  const began = isDay(start?.start) && start.start < today;
+  /** A month to month agreement counts its months from the first day of work. Without one, or beside one on file, the next month's first day is asked. */
+  const monthly = !first || (!!edit && isDay(start?.next));
   const [bad, setBad] = useState<{ field: string; say: string } | null>(say ? { field: at ?? "", say } : null);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -173,7 +178,7 @@ export function TermForm({
     setD((x) => ({ ...x, ...p }));
     setBad(null);
   };
-  const input = useMemo(() => inputOf(d, started), [d, started]);
+  const input = useMemo(() => inputOf(d), [d]);
   const sent = edit ? changed(was, input) : input;
   const err = (...f: string[]) => (bad && f.includes(bad.field) ? bad.say : null);
 
@@ -190,9 +195,10 @@ export function TermForm({
       if (full > sure) pairs.push(<Pair key="r" tone="r" label="Forecast" value={`${usd(amount * (full - sure) * 100)} a month`} />);
     }
   } else if (row && d.kind === "retainer") {
-    if (d.lock === "monthly" && d.next && row.committedTo) {
+    const from = d.next ?? d.start;
+    if (d.lock === "monthly" && isDay(from) && row.committedTo) {
       const sure = row.committedTo.day;
-      pairs.push(<Pair key="c" tone="c" label="Committed" value={`${dayShort(d.next <= sure ? d.next : today)} to ${dayShort(sure)}`} />);
+      pairs.push(<Pair key="c" tone="c" label="Committed" value={`${dayShort(from >= today && from <= sure ? from : today)} to ${dayShort(sure)}`} />);
       pairs.push(<Pair key="r" tone="r" label="Forecast" value={`${dayShort(plusDays(sure, 1))} on`} />);
     } else if (d.lock === "day" && d.canLeave && said(d.early) && row.committedTo) pairs.push(<Pair key="e" tone="c" label="Committed to" value={row.committedTo.words} />);
     if (input.steps?.length) pairs.push(<Pair key="s" label={ASK.next12} value={usd(row.best)} />);
@@ -212,6 +218,11 @@ export function TermForm({
   };
 
   const more = last?.(input);
+  const begins = first && (
+    <div data-part="start">
+      <DayBox q={began ? "When did work start?" : ASK.start} near={today} value={isDay(d.start) ? d.start : null} onChange={(day) => set({ start: day })} error={err("start")} />
+    </div>
+  );
   return (
     <Beside then={then}>
     <div className="mo-narrow" ref={box}>
@@ -288,6 +299,7 @@ export function TermForm({
       {d.kind === "project" && (
         <>
           <Dollars q={ASK.amount("project")} value={d.amount} onChange={(t) => set({ amount: t })} placeholder="$15,000" autoFocus={!start} error={err("amount")} />
+          {begins}
           <div data-part="until">
             <DayBox q={ASK.ends} value={d.until} onChange={(until) => set({ until, lock: "day" })} error={err("until")} />
           </div>
@@ -299,13 +311,9 @@ export function TermForm({
           />
         </>
       )}
-      {started && (
-        <div data-part="start">
-          <DayBox q={ASK.start} near={today} value={isDay(d.start) ? d.start : null} onChange={(day) => set({ start: day })} error={err("start")} />
-        </div>
-      )}
       {d.kind !== "project" && (
         <>
+          {begins}
           <div data-part="until">
             <DayChoice q={ASK.until} day={d.until} on={d.lock === "day" && d.until ? "day" : d.lock === "monthly" ? "other" : null} onDay={(until) => set({ until, lock: "day" })} other={PICK.monthToMonth} onOther={() => set({ lock: "monthly" })} />
             {err("until", "months") && (
@@ -354,7 +362,7 @@ export function TermForm({
               )}
             </>
           )}
-          {d.lock === "monthly" && !(started && d.start) && <DayBox q={ASK.next} near={today} value={d.next} onChange={(next) => set({ next })} error={err("next")} />}
+          {d.lock === "monthly" && monthly && <DayBox q={ASK.next} near={today} value={d.next} onChange={(next) => set({ next })} error={err("next")} />}
           <div data-part="notice">
             <Choices
               q={ASK.notice}
@@ -370,7 +378,7 @@ export function TermForm({
       {/* No question over it: room says that it belongs to the whole agreement, not to the notice. */}
       {more && <div style={{ marginTop: 24 }}>{more}</div>}
       {pairs.length > 0 && <Card className="tight">{pairs}</Card>}
-      {bad && !["amount", "until", "months", "next", "steps", ...(started ? ["start"] : []), ...(d.noticeOther ? ["notice"] : [])].includes(bad.field) && (
+      {bad && !["amount", "until", "months", "next", "steps", ...(first ? ["start"] : []), ...(d.noticeOther ? ["notice"] : [])].includes(bad.field) && (
         <p className="mo-err" role="alert">
           {bad.say}
         </p>

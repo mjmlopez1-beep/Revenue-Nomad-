@@ -6,7 +6,8 @@
  * A computer shows the files at the left and the one being checked at the right.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { asksLeft, finishDraft, nextAsk, placed, rowsNow } from "@/lib/moneySow/draft";
+import { hostOf, nameFromHost } from "@/lib/companyDirectory";
+import { asksLeft, finishDraft, nextAsk, rowsNow } from "@/lib/moneySow/draft";
 import type { BookTerm, Face, SowAnswers, SowAsk, SowDraft, TermInput } from "@/lib/moneyTypes";
 import { DRAFT, many } from "@/lib/moneyWords";
 import type { CompanyValue } from "../../../../ui/CompanyField";
@@ -48,6 +49,19 @@ const Rows = ({ d, answers, today }: { d: SowDraft; answers: SowAnswers; today: 
 );
 const askWords = (n: number) => (n ? many(n, "question") : "Check");
 
+/** Who the SOW is with, as it is answered. A website that gave no name of its own stays the address: the SOW's own spelling of it is found by that, and "Birchwellsoftware" is nobody's name. */
+const saidAs = (v: CompanyValue): string => (v.website && v.name === nameFromHost(v.website) ? v.website : v.name);
+/** The client as far as it is known: as the SOW writes them once every question is answered, else as it was answered. */
+function nameIn(d: SowDraft, answers: SowAnswers): string | null {
+  const done = nextAsk(d, answers) ? null : finishDraft(d, answers);
+  if (done?.ok) return done.name;
+  const ask = d.asks.find((a) => a.type === "name");
+  const was = ask && answers[ask.k];
+  return (was && ("pick" in was ? ask.choices[was.pick]?.set.name : String(was.value))) || d.name;
+}
+/** What only the file's name or an address in it points at, in the box to check. */
+const guessOf = (a: SowAsk | null): CompanyValue | null => (a?.type === "name" && a.guess ? { name: hostOf(a.guess) ?? a.guess, website: null } : null);
+
 /** One question's answers: the buttons, and a box when it can be typed too. */
 function AskBox({ a, on, set, who, setWho }: { a: SowAsk; on: Answer | undefined; set: (v: Answer | undefined) => void; who: CompanyValue | null; setWho: (v: CompanyValue | null) => void }) {
   const { page } = useMo();
@@ -72,9 +86,10 @@ function AskBox({ a, on, set, who, setWho }: { a: SowAsk; on: Answer | undefined
           {a.type === "date" && <DayCell label={a.q} day={isDay(typed) ? typed : null} on={isDay(typed)} onDay={(value) => set({ value })} near={page.today} empty={a.field} />}
         </div>
       )}
-      {a.type === "money" && <Dollars q={a.field ?? "Amount"} value={typed} onChange={(value) => set({ value })} />}
+      {/* Beside buttons, a gray amount in the box would read as one more of them. */}
+      {a.type === "money" && <Dollars q={a.field ?? "Amount"} value={typed} onChange={(value) => set({ value })} placeholder={cells ? "$" : undefined} />}
       {(a.type === "days" || a.type === "hours") && <Num q={a.field ?? (a.type === "days" ? "Days" : "Hours")} value={typed} onChange={(value) => set({ value })} placeholder={a.type === "days" ? "30" : "25"} after={a.type} />}
-      {a.type === "name" && <ClientField label={a.q} placeholder={a.field} value={who} onChange={(v) => (setWho(v), set(v ? { value: v.name } : undefined))} />}
+      {a.type === "name" && <ClientField label={a.q} placeholder={a.field} value={who} onChange={(v) => (setWho(v), set(v ? { value: saidAs(v) } : undefined))} />}
     </>
   );
 }
@@ -136,6 +151,8 @@ export function Sow({ id }: { id?: string }) {
   const { page, wide, back, backTo, home, act, go } = useMo();
   const { files, agree, kept, notes } = useSow();
   const [all, setAll] = useState<Record<string, SowAnswers>>({});
+  /** The website that came with who a SOW is with. */
+  const [sites, setSites] = useState<Record<string, string | null>>({});
   const [at, setAt] = useState<string | null>(id ?? null);
   const [change, setChange] = useState(false);
   /** Kept or taken off here: gone from the list before the server says so. */
@@ -175,11 +192,12 @@ export function Sow({ id }: { id?: string }) {
     <>
       {drafts.map((x) => {
         const asks = asksLeft(x, all[x.id] ?? {});
+        const name = nameIn(x, all[x.id] ?? {});
         return (
           <button key={x.id} type="button" className="mo-fl" data-draft={x.id} aria-current={x.id === d?.id ? "true" : undefined} onClick={() => (setAt(x.id), setChange(false))}>
-            <Logo f={faceOf(x)} />
+            <Logo f={faceOf(x, name)} />
             <span className="n">
-              <b>{x.name ?? "New client"}</b>
+              <b>{name ?? "New client"}</b>
               <small>{x.file ?? `From ${x.app ?? "Claude"}`}</small>
             </span>
             <Lab hot={asks > 0}>{askWords(asks)}</Lab>
@@ -230,6 +248,8 @@ export function Sow({ id }: { id?: string }) {
       over={of > 1 ? DRAFT.of(kept + 1, of, d.from === "app" ? "Client" : "SOW") : null}
       answers={all[d.id] ?? {}}
       setAnswers={(a) => setAll((m) => ({ ...m, [d.id]: a }))}
+      web={sites[d.id] ?? null}
+      setWeb={(w) => setSites((m) => ({ ...m, [d.id]: w }))}
       change={change}
       setChange={setChange}
       last={drafts.length + busy.length <= 1}
@@ -245,33 +265,32 @@ export function Sow({ id }: { id?: string }) {
 }
 
 /** One SOW: its open question, or everything that was read. */
-function One({ d, wide, top, list, over, answers, setAnswers, change, setChange, last, note, keep, drop }: { d: SowDraft; wide: boolean; top: ReactNode; list: ReactNode; over: string | null; answers: SowAnswers; setAnswers: (a: SowAnswers) => void; change: boolean; setChange: (on: boolean) => void; last: boolean; /** One plain line that came back with the file. */ note: string | null; keep: (k: Kept) => void; drop: () => void }) {
+function One({ d, wide, top, list, over, answers, setAnswers, web, setWeb, change, setChange, last, note, keep, drop }: { d: SowDraft; wide: boolean; top: ReactNode; list: ReactNode; over: string | null; answers: SowAnswers; setAnswers: (a: SowAnswers) => void; web: string | null; setWeb: (w: string | null) => void; change: boolean; setChange: (on: boolean) => void; last: boolean; /** One plain line that came back with the file. */ note: string | null; keep: (k: Kept) => void; drop: () => void }) {
   const { page } = useMo();
   const open = nextAsk(d, answers);
-  const [now, setNow] = useState<Answer | undefined>(undefined);
-  const [who, setWho] = useState<CompanyValue | null>(d.name ? { name: d.name, website: d.site ?? null } : null);
+  /** A name the file only points at is there to check, and one tap goes on. */
+  const first = (a: SowAsk | null): Answer | undefined => (guessOf(a) ? { value: guessOf(a)!.name } : undefined);
+  const [now, setNow] = useState<Answer | undefined>(() => first(open));
+  /** In the box of "Who is this SOW with?". */
+  const [who, setWho] = useState<CompanyValue | null>(() => guessOf(open));
+  /** Changed by hand under "Change something". */
+  const [other, setOther] = useState<CompanyValue | null | undefined>(undefined);
   /** Why what was typed is no answer yet. */
   const [bad, setBad] = useState<string | null>(null);
-  useEffect(() => setNow(undefined), [open?.k]);
+  useEffect(() => (setNow(first(open)), setWho(guessOf(open))), [open?.k]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setBad(null), [now]);
-  const said = Object.values(answers).find((v): v is { value: string | number } => "value" in v && d.asks.some((a) => a.type === "name" && answers[a.k] === v));
-  const face = faceOf(d, d.name ?? (said ? String(said.value) : null));
-  // Another name than the file's: typed under "Change something", or the answer to "Who is this SOW with?" and its website.
-  const other = who && d.name && who.name !== d.name ? who.name : undefined;
-  const site = who?.website && who.website !== d.site ? who.website : undefined;
+  const name = nameIn(d, answers);
+  const site = other?.website ?? web ?? d.site ?? null;
+  const face = { ...faceOf(d, name), site };
   const [extra, setExtra] = useState(false);
   const instead = replacesOf(d);
-  const mine = { ...(other ? { name: other } : {}), ...(site ? { site } : {}), ...(instead && extra ? { extra: true } : {}) };
+  const mine = { ...(other && other.name !== name ? { name: other.name } : {}), ...(site && site !== d.site ? { site } : {}), ...(instead && extra ? { extra: true } : {}) };
   const next = d.from === "app" ? "Save, next client" : "Save, next SOW";
 
   if (change) {
-    const picks = d.asks.reduce<Partial<BookTerm>>((t, a) => {
-      const v = answers[a.k];
-      return v && "pick" in v ? { ...t, ...a.choices[v.pick]?.set } : t;
-    }, {});
-    const whole = { ...d.term, ...picks };
-    // "12 months" is a day once the first one is known.
-    const start = inputOfTerm(whole.start ? placed(whole, d.also, d.rel, whole.start).term : whole);
+    // Every question is answered here: the agreement as it would be saved, what was typed too.
+    const done = finishDraft(d, answers);
+    const start = inputOfTerm(done.ok ? done.term : d.term);
     return (
       <TermForm
         face={face}
@@ -284,7 +303,7 @@ function One({ d, wide, top, list, over, answers, setAnswers, change, setChange,
         op={(set) => ({ op: "keepDraft", id: d.id, ...(Object.keys(answers).length ? { answers } : {}), set, ...mine })}
         save={last ? "Save" : next}
         onSave={(o) => keep({ answers, ...(o?.op === "keepDraft" && o.set ? { set: o.set } : {}), ...mine })}
-        top={<ClientField label="Client" value={who} onChange={setWho} />}
+        top={<ClientField label="Client" value={other === undefined ? (name ? { name, website: site } : null) : other} onChange={setOther} />}
       />
     );
   }
@@ -297,8 +316,9 @@ function One({ d, wide, top, list, over, answers, setAnswers, change, setChange,
       const why = finishDraft(d, rest);
       return setBad(why.ok ? null : why.say);
     }
-    if (more) setAnswers(rest);
-    else keep({ answers: rest, ...mine });
+    const at = open!.type === "name" && who ? (who.website ?? hostOf(who.name)) : web;
+    if (more) (setWeb(at), setAnswers(rest));
+    else keep({ answers: rest, ...mine, ...(at && at !== d.site ? { site: at } : {}) });
   };
   const wrong = bad && (
     <p className="mo-err" role="alert">

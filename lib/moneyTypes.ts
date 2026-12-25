@@ -115,16 +115,16 @@ export interface TermInput {
   start?: string | null;
   /** "Locked in until when?" A day. Null: month to month. A project: the day it ends. */
   until?: string | null;
-  /** "How long?" in months from `start`, in place of `until`: 3, 6 or 12. Null: Ongoing. */
-  months?: number | null;
+  /** "How long?" in months from `start`, in place of `until`: 3, 6, 12, or as typed ("1 yr"). Null: Ongoing. */
+  months?: string | number | null;
   /** "What happens after March 31?" */
   then?: AfterTerm | null;
-  /** "Renews for how long?" in months. */
-  renewMonths?: number | null;
-  /** "How much notice to opt out?" in days, any number. 0: None. "unsure": Not sure, which counts as none. */
-  notice?: number | "unsure" | null;
-  /** "Can Coppervale leave before March 31?" No: null. Yes, with notice: the days. */
-  early?: number | "unsure" | null;
+  /** "Renews for how long?" in months, or as typed. */
+  renewMonths?: string | number | null;
+  /** "How much notice to opt out?" in days, or as typed ("2 weeks"). 0: None. "unsure": Not sure, which counts as none. */
+  notice?: string | number | null;
+  /** "Can Coppervale leave before March 31?" No: null. Yes, with notice: the days, or as typed. */
+  early?: string | number | null;
   /** Month to month: the day the next month starts. */
   next?: string | null;
   /** "+ Price changes later": from a month (or a day), what a cycle pays. A month off is 0. */

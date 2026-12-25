@@ -10,7 +10,7 @@ import type { ClientView, MonthView, MoveView } from "@/lib/moneyTypes";
 import { usd } from "./chart";
 import { Sky } from "./Months";
 import { useMo } from "./nav";
-import { B, Back, Card, Lab, Logo } from "./parts";
+import { B, Back, Card, Lab, Logo, dealOf } from "./parts";
 
 /** The colors on this chart, in words: only the ones it shows. One proposal is named: "Forecast: Larkfield signs". */
 export function useLegend(months: MonthView[]) {
@@ -136,7 +136,7 @@ function ClientRow({ x, line }: { x: ClientView; /** Under the name, in a list a
         <Logo f={x.face} />
         <span className="n">
           <b>{x.face.name}</b>
-          <small>{line ?? x.line}</small>
+          <small>{(line ?? x.line).replace(/ (\d{1,2})$/, "\u00a0$1")}</small>
         </span>
         {x.pay ? (
           <span className="v">
@@ -354,7 +354,7 @@ function Table({ only, past }: { only?: ClientView[]; past?: boolean }) {
                   Add pay
                 </button>
               ) : x.next ? (
-                <button type="button" className="mo-link" onClick={() => press({ id: "", client: x.id, deal: null, face: x.face }, x.next!)}>
+                <button type="button" className="mo-link" onClick={() => press({ id: "", client: x.id, deal: dealOf(x), face: x.face }, x.next!)}>
                   {x.next.label}
                 </button>
               ) : null}

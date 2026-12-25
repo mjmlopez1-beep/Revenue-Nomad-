@@ -363,8 +363,15 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
     const w = wide(t, 12, 700);
     const y = Y(lastGoal);
     const spots = [[W - w, y + 5], [W - w, y - 22], [10, y + 5], [(W - w) / 2, y + 5]];
-    const free = spots.find(([x, b]) => !hits({ x0: x, x1: x + w, y0: b, y1: b + 16 }, [...blocks, ...placed], 0));
+    const air = ([x, b]: number[]) => !hits({ x0: x, x1: x + w, y0: b, y1: b + 16 }, [...blocks, ...placed], 0);
+    const free = spots.find(air);
+    // No clean air beside the line: whole inside one shape, right over or under the line, in that shape's own ink.
+    const within = ([x, b]: number[]) => parts.find((q) => q.v.every((v, i) => (i + 1) * cw <= x - 6 || i * cw >= x + w + 6 || (!!v && Y(q.lo[i]) + 2 <= b && Y(q.hi[i]) >= b + 16)));
+    const inner = [[W - w - 9, y + 5], [W - w - 9, y - 21], [(W - w) / 2, y + 5], [(W - w) / 2, y - 21], [nowX + 9, y + 5], [nowX + 9, y - 21]].find((s) => !hits({ x0: s[0] - 6, x1: s[0] + w, y0: s[1], y1: s[1] + 16 }, placed, 2) && within(s));
+    const roof = [W - w - 2, (W - w) / 2].map((x) => [x, Math.max(...best.filter((_, i) => (i + 1) * cw > x && i * cw < x + w).map(Y)) + 4]).find(air);
     if (free) text(free[0], free[1], t, 12, 700, "ink");
+    else if (inner) text(inner[0], inner[1], t, 12, 700, within(inner)!.tone);
+    else if (roof) text(roof[0], roof[1], t, 12, 700, "ink");
     else {
       const on = spots.find(([x, b]) => !hits({ x0: x - 6, x1: x + w, y0: b, y1: b + 16 }, placed, 2)) ?? spots[1];
       const p = parts.find((q) => q.v.some((v, i) => v && i * cw < on[0] + w && (i + 1) * cw > on[0] && Y(q.lo[i]) < on[1] + 14 && Y(q.hi[i]) > on[1] + 2));
@@ -405,14 +412,11 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
 
 /* ---------- one client's year ---------- */
 
-export interface StripPiece {
+export interface StripPiece extends Rect {
   tone: Tone;
-  x0: number;
-  x1: number;
   t: string;
-  /** Rounded at that end: nothing before it, or nothing after. */
-  first: boolean;
-  last: boolean;
+  /** Rounded at the top left, the top right, the foot's right and the foot's left: the bar's own corners, and small ones inside it. */
+  r: [number, number, number, number];
 }
 export interface StripShape {
   w: number;
@@ -421,13 +425,20 @@ export interface StripShape {
   marks: { x: number; text: string; side: "after" | "before"; tw: number }[];
 }
 /** One bar: a piece for as long as the amount, and how sure it is, stays the same. `marks` are days that matter ("Opt out by Mar 1"). */
-export function stripOf(row: Pick<ChartRow, "kind" | "cells">, months: { month: string }[], o: { w: number; size?: number; measure: Measure; marks?: { day: string; text: string }[] }): StripShape {
+export function stripOf(row: Pick<ChartRow, "kind" | "cells">, months: { month: string }[], o: { w: number; h: number; size?: number; measure: Measure; marks?: { day: string; text: string }[] }): StripShape {
   const size = o.size ?? 14;
   const N = months.length;
   const cw = o.w / N;
   const wide = (t: string, s: number, weight: number) => o.measure(t, s, weight) + (s <= 12 ? TIGHT * t.length : 0);
   const pieces: StripPiece[] = [];
   const paid = (i: number) => i >= 0 && i < N && !!(row.cells[i].committed || row.cells[i].forecast);
+  /** From where to where in the bar's height a part of a month stands. One that is sure in part (the fewest hours they pay for) has the sure part at its foot; a project beside monthly pay is on top. */
+  const span = (i: number, key: "committed" | "forecast" | "once"): [number, number] => {
+    const c = row.cells[i];
+    const all = c.committed + c.forecast + c.once;
+    const under = key === "committed" ? 0 : key === "forecast" ? c.committed : c.committed + c.forecast;
+    return [Math.round((under / all) * o.h), Math.round(((under + c[key]) / all) * o.h)];
+  };
   const forecast: Tone = row.kind === "deal" ? "p" : "r";
   for (const [tone, key] of [["c", "committed"], [forecast, "forecast"], ["o", "once"]] as const) {
     const v = row.cells.map((c) => c[key]);
@@ -436,13 +447,17 @@ export function stripOf(row: Pick<ChartRow, "kind" | "cells">, months: { month: 
         i++;
         continue;
       }
+      const [lo, hi] = span(i, key);
       let j = i;
-      while (j + 1 < N && v[j + 1] === v[i]) j++;
+      while (j + 1 < N && v[j + 1] === v[i] && span(j + 1, key).join() === `${lo},${hi}`) j++;
       const x0 = i * cw + (i ? 1 : 0);
       const x1 = (j + 1) * cw - (j < N - 1 ? 1 : 0);
+      const y0 = lo && lo + 1;
+      const y1 = hi < o.h ? hi - 1 : hi;
       const a = usd(v[i]);
-      const say = { c: [`${a} a month`, a], r: [`${a} a month if they stay`, `${a} if they stay`, "If they stay", a], p: [`${a} a month if they sign`, `${a} if they sign`, a], o: [`${a} once`, a] }[tone];
-      pieces.push({ tone, x0, x1, t: say.find((s) => wide(s, size, 700) + 16 <= x1 - x0) ?? "", first: !paid(i - 1), last: !paid(j + 1) });
+      const say = lo || hi < o.h ? [a] : { c: [`${a} a month`, a], r: [`${a} a month if they stay`, `${a} if they stay`, "If they stay", a], p: [`${a} a month if they sign`, `${a} if they sign`, a], o: [`${a} once`, a] }[tone];
+      const [l, r] = [paid(i - 1) ? 2 : 6, paid(j + 1) ? 2 : 6];
+      if (y1 > y0) pieces.push({ tone, x0, x1, y0, y1, t: (y1 - y0 >= size + 8 && say.find((s) => wide(s, size, 700) + 16 <= x1 - x0)) || "", r: [hi < o.h ? 1 : l, hi < o.h ? 1 : r, lo ? 1 : r, lo ? 1 : l] });
       i = j + 1;
     }
   }
