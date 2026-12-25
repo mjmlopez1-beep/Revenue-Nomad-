@@ -58,6 +58,8 @@ const state = {
   seen: Object.fromEntries(seed.members.map((m: { id: string }) => [m.id, iso(NOW - 3_600_000)])),
   profiles: {
     ...Object.fromEntries(seed.members.slice(0, 30).map((m: { id: string }, i: number) => [m.id, { function: ["Sales", "Marketing", "Finance", "RevOps"][i % 4], onboarded: true, fractionals: true }])),
+    // A member on Free whose Crystal Ball has companies: the first move's button.
+    [seed.members[0].id]: { function: "Sales", title: "Fractional VP Sales", onboarded: true, fractionals: true, icp: { industries: ["SaaS", "Fintech", "Health Care"], employees: ["51–200"], revenue: ["$1M–$5M", "$5M–$20M"], countries: [] } },
     [JO.id]: { function: "Sales", title: "Fractional VP Sales", onboarded: true, fractionals: true, partners: true, leads: true, icp: { industries: ["SaaS", "Fintech", "Health Care"], employees: ["51–200"], revenue: ["$1M–$5M", "$5M–$20M"], countries: [] } },
   },
   billing: {
@@ -110,7 +112,7 @@ console.log("pipeline", (await T.perform(JO.token, { type: "pipeline.add", compa
 const PS = await import(path.join(ROOT, "lib/proposals/store.ts"));
 const prop = await PS.createProposal(JO.token, { companyName: name(5), title: "Sales leadership for Qaco5" }).catch((e: Error) => ({ error: e.message }));
 console.log("proposal:", JSON.stringify({ id: (prop as { id?: string }).id ?? null, error: (prop as { error?: string }).error ?? null }));
-writeFileSync(path.join(dir, "jo.json"), JSON.stringify({ id: JO.id, token: JO.token, email: JO.email, name: JO.name, seatsCo: seed.companies[30].fields.name, giants: GIANTS, proposal: (prop as { id?: string }).id ?? null, entry: ENTRY, leaders: LEADERS }));
+writeFileSync(path.join(dir, "jo.json"), JSON.stringify({ id: JO.id, token: JO.token, email: JO.email, name: JO.name, seatsCo: seed.companies[30].fields.name, giants: GIANTS, free: seed.members[0].token, proposal: (prop as { id?: string }).id ?? null, entry: ENTRY, leaders: LEADERS }));
 const R = await import(path.join(ROOT, "lib/radar/index.ts"));
 const run = await R.runRadar({ force: true }).catch((e: Error) => ({ error: e.message }));
 console.log("radar:", JSON.stringify(run).slice(0, 300));

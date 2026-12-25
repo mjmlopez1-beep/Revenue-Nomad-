@@ -766,6 +766,10 @@ async function walk(br: any, w: number) {
     await os.locator("[data-invite-email]").press("Enter");
     await p.getByText("Invite sent").first().waitFor();
     check(T("sent, and the card says so"), mails.at(-1) === "holder.connect@typed.example.com", mails);
+    // The sheet closes after a send, then takes its own entry off the history (app/ui/layer.tsx goBack). That step back would cut
+    // the next page's load short, so it is over before another member's page is asked for.
+    await os.waitFor({ state: "detached" });
+    await p.waitForFunction(() => !(window.history.state as { tpSheet?: string } | null)?.tpSheet);
     // Free, at a company they haven't opened: the invite alone, said so, and no credit shown before or after.
     await directory("tok-new", HOLD(25));
     await os.locator("[data-shares='0']").waitFor();
