@@ -59,6 +59,12 @@ const seed = {
     co("c_raised", "Stillgate", { hq: "Reno, Nevada" }),
     co("c_list", "Pinewell", { hq: "Portland, Oregon" }),
     co("c_quiet", "Ravenholt", { hq: "Omaha, Nebraska" }),
+    co("c_heal", "Fernhollow", { hq: "Dallas, Texas" }),
+    co("c_said", "Brackenridge Tools", { hq: "Dallas, Texas" }),
+    co("c_paid", "Copperline", { hq: "Denver, Colorado" }),
+    co("c_off", "Windlesham", { hq: "Denver, Colorado" }),
+    co("c_part", "Thistledown", { hq: "Denver, Colorado" }),
+    co("c_blank", "Marrowstone"),
   ],
   engagements: [
     { id: "e_sup1", companyId: "c_supplier", verified: false, fields: { source: "Seat scan", type: "Fractional", function: "Marketing", role: "Fractional CMO", start: "2025-01", status: "Active" } },
@@ -819,6 +825,106 @@ await again();
   await t.saveLeaders([california], null, iso(-2));
   await again();
   eq("nobody in California is named", people("c_quiet"), []);
+}
+
+/* ---------- 15b. what is a member's stays a member's, and a wrong place heals ---------- */
+
+{
+  const said = (name: string, line: string, who: [string, string][] = []) => page(`<h1>About ${name}</h1><p>${line}</p>${team(...who)}`, { title: name, footer: `© ${name}` });
+  const read = async (id: string, name: string, line: string, who: [string, string][] = [], when = NOW) => (await t.saveLeaders([outcome(id, name, said(name, line, who))], null, when), await again());
+  /** The nightly About run's own read of the same company, on its About page. */
+  const about = async (id: string, name: string, line: string) => {
+    const url = pageOf(id, "/about");
+    await t.saveAbout([{ companyId: id, s: "skipped", why: "about already on file", facts: foldFacts([{ read: readFacts(said(name, line), { names: [name], site: `${id.slice(2)}.test`, kind: "about", now: NOW }), url }], NOW) }] as never, null, NOW);
+    await again();
+  };
+
+  await read("c_heal", "Fernhollow", "Fernhollow is headquartered in Reno, Nevada.");
+  const wrong = cell("c_heal", "hq");
+  await read("c_heal", "Fernhollow", "Fernhollow was headquartered in Reno, Nevada until 2015.");
+  eq("a wrong place heals at the next good read: the records' own comes back", [wrong, cell("c_heal", "hq")], ["Reno, Nevada", "Dallas, Texas"]);
+  await read("c_heal", "Fernhollow", "We are headquartered in Reno, Nevada.");
+  eq("a place not said of the company by name leaves the records alone", cell("c_heal", "hq"), "Dallas, Texas");
+  const nights: (string | null)[] = [];
+  for (let n = 0; n < 2; n++) {
+    await read("c_heal", "Fernhollow", "Fernhollow is headquartered in Tampa, Florida.");
+    nights.push(cell("c_heal", "hq"));
+    await about("c_heal", "Fernhollow", "Fernhollow is headquartered in Reno, Nevada.");
+    nights.push(cell("c_heal", "hq"));
+  }
+  eq("two pages of one site that disagree: the records' place from then on, not one each night", nights, ["Tampa, Florida", "Dallas, Texas", "Dallas, Texas", "Dallas, Texas"]);
+
+  // A member confirmed the size a page gave, and another wrote a fix for the headquarters: the next read changes neither.
+  await read("c_said", "Brackenridge Tools", "Brackenridge Tools is headquartered in Denver, Colorado. We are a team of 140 people.");
+  const first = [cell("c_said", "hq"), cell("c_said", "employees")];
+  await T.mutate((s) => {
+    s.verifications["c_said.employees"] = ["m2"];
+    (s.fixes ??= {})["c_said.hq"] = { by: "m2", value: "Plano, Texas", at: NOW, was: "Denver, Colorado", status: "open" } as never;
+  });
+  await read("c_said", "Brackenridge Tools", "Brackenridge Tools is headquartered in Tampa, Florida. We are a team of 20 people.");
+  await read("c_said", "Brackenridge Tools", "Brackenridge Tools makes hand tools.");
+  const st = await loadState();
+  eq("what members confirmed or wrote a fix for is theirs: no read changes it, or takes their word away", [first, cell("c_said", "hq"), cell("c_said", "employees"), st.verifications["c_said.employees"], st.fixes["c_said.hq"].value], [["Denver, Colorado", "51–200"], "Denver, Colorado", "51–200", ["m2"], "Plano, Texas"]);
+
+  // Somebody a member has: another reader that no longer takes them does not take them off the member's record.
+  const crew: [string, string][] = [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "VP of Marketing"]];
+  await read("c_paid", "Copperline", "Copperline makes wire.", crew, iso(9));
+  const theirs = T.leaderPersonId("c_paid", "Marcus Bell");
+  await T.mutate((s) => {
+    for (const f of ["name", "title"]) s.unlocks[`${theirs}.${f}`] = ["m2"];
+    s.ledger.push({ memberId: "m2", delta: -1, reason: "unlock", ref: `${theirs}.name`, at: iso(8) } as never);
+    s.leaders!.c_paid.by = s.leaders!.c_paid.v = 6;
+  });
+  await read("c_paid", "Copperline", "Copperline makes wire.", [["Renee Oduya", "Chief Executive Officer"]]);
+  eq("a person a member has stays when a new reader no longer takes them", people("c_paid").sort(), ["Marcus Bell", "Renee Oduya"]);
+  await read("c_paid", "Copperline", "Copperline is headquartered in London, United Kingdom.", crew);
+  const back = (await loadState()).ledger.filter((l: { memberId: string; delta: number; ref: string }) => l.memberId === "m2" && l.delta > 0 && l.ref.startsWith(theirs));
+  eq("a company its own pages put abroad names nobody, and whoever paid has their credit back once", [people("c_paid"), back.length], [[], 1]);
+
+  // Taken off by an admin: another title and a degree behind the name are the same person; somebody whose name only looks alike is not.
+  await read("c_off", "Windlesham", "Windlesham makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "VP of Marketing"]], iso(9));
+  const off = T.leaderPersonId("c_off", "Marcus Bell");
+  await T.mutate((s) => void (s.values[`${off}.name`] = { value: "Marcus Bell", by: "seed", at: iso(8), status: "removed" } as never));
+  await read("c_off", "Windlesham", "Windlesham makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell, PhD", "Chief Revenue Officer"], ["Marcus Bellamy", "VP of Product"]]);
+  eq("a person an admin took off stays off under another title and with a degree", people("c_off").sort(), ["Marcus Bellamy", "Renee Oduya"]);
+
+  /* The switch in parts, on the record. */
+  const withParts = async (v: string, f: () => Promise<void>) => {
+    process.env.RN_SITE_FACTS = v;
+    await T.mutate((s) => void (s.seen.m2 = new Date().toISOString()));
+    await again();
+    await f().finally(() => void (process.env.RN_SITE_FACTS = "1"));
+    await T.mutate((s) => void (s.seen.m2 = new Date().toISOString()));
+    await again();
+  };
+  await withParts("0", async () => {
+    await read("c_part", "Thistledown", "Thistledown makes wire.", crew, iso(9));
+  });
+  const named = people("c_part").sort();
+  await withParts("place", async () => {
+    await read("c_part", "Thistledown", "Thistledown is headquartered in London, United Kingdom. We are a team of 140 people.", crew);
+    eq("the place part alone: the place goes on, the size does not, and it hides nobody", [cell("c_part", "hq"), cell("c_part", "employees"), people("c_part").sort()], ["London, United Kingdom", null, named]);
+    await read("c_blank", "Marrowstone", "Marrowstone is headquartered in Denver, Colorado.", crew);
+    eq("  and shows nobody who did not show before", [cell("c_blank", "hq"), people("c_blank")], ["Denver, Colorado", []]);
+  });
+  check("  there was somebody to hide", named.length >= 1, named);
+  await withParts("size", async () => {
+    await read("c_blank", "Marrowstone", "Marrowstone is headquartered in Reno, Nevada. We are a team of 140 people.");
+    eq("the size part alone: the size goes on, the place stays", [cell("c_blank", "hq"), cell("c_blank", "employees")], ["Denver, Colorado", "51–200"]);
+  });
+  await withParts("pay", async () => {
+    await read("c_blank", "Marrowstone", "Marrowstone is headquartered in Reno, Nevada. We are a team of 20 people.");
+    eq("the pay part alone: nothing of the company moves, and postings are read", [cell("c_blank", "hq"), cell("c_blank", "employees")], ["Denver, Colorado", "51–200"]);
+  });
+
+  /* Off again after a night with it on: the narrower reader's list is no news. */
+  await read("c_off", "Windlesham", "Windlesham makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bellamy", "VP of Product"]], iso(3));
+  const news = async () => ((x) => [(x.leaderArrivals ?? []).length, (x.leaderDepartures ?? []).length])(await loadState());
+  const had = await news();
+  await withParts("0", async () => {
+    await read("c_off", "Windlesham", "Windlesham makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Vera Tran", "VP of Sales"]], iso(2));
+  });
+  eq("switched off again: the older reader's first look makes nobody new and nobody gone", await news(), had);
 }
 
 /* ---------- 16. a whole night in one go, and the counts ---------- */

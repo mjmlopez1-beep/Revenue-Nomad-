@@ -381,7 +381,8 @@ function scriptCards(html: string, wide = false): [string, string][] {
 function jsonLd(html: string): unknown[] {
   const out: unknown[] = [];
   const re = /<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi;
-  for (let m: RegExpExecArray | null; (m = re.exec(html)); ) {
+  // A page has a handful of these blocks; five hundred is no page.
+  for (let m: RegExpExecArray | null; out.length < 500 && (m = re.exec(html)); ) {
     try {
       out.push(parseOwn(m[1].trim().replace(/^<!\[CDATA\[|\]\]>$/g, "")));
     } catch {
