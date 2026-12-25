@@ -65,6 +65,8 @@ export interface SowReading {
   reading: Reading;
   inTok: number;
   outTok: number;
+  /** How long it took. */
+  secs: number;
 }
 /** For the test server only: a shorter wait. */
 const waitMs = () => (aiTestBase() && Number(process.env.RN_SOW_WAIT_MS) > 0 ? Number(process.env.RN_SOW_WAIT_MS) : SOW_WAIT_MS);
@@ -84,6 +86,7 @@ export async function readWithAnthropic(text: string): Promise<SowReading | null
   const wait = waitMs();
   const client = new Anthropic({ apiKey: String(process.env.ANTHROPIC_API_KEY).trim(), ...(testBase ? { baseURL: testBase } : {}), maxRetries: 1, timeout: wait });
   let msg: Anthropic.Message;
+  const from = Date.now();
   try {
     msg = await client.messages.create(sowRequest(text) as Anthropic.MessageCreateParamsNonStreaming, { signal: AbortSignal.timeout(wait) });
   } catch (e) {
@@ -101,7 +104,7 @@ export async function readWithAnthropic(text: string): Promise<SowReading | null
     .replace(/^```(?:json)?\s*|\s*```$/g, "");
   try {
     const p = Reading.safeParse(parseOwn(said));
-    return p.success ? { reading: p.data, inTok: msg.usage?.input_tokens ?? 0, outTok: msg.usage?.output_tokens ?? 0 } : null;
+    return p.success ? { reading: p.data, inTok: msg.usage?.input_tokens ?? 0, outTok: msg.usage?.output_tokens ?? 0, secs: Math.round((Date.now() - from) / 100) / 10 } : null;
   } catch {
     return null;
   }

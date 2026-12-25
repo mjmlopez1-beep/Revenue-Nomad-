@@ -6,6 +6,7 @@
  * Nothing is filled in for the member: a draft with one question open is not an agreement yet. Pure: no server in it.
  */
 import { isDay, plusDays, sameDay } from "../money";
+import { centsOf, dayIn, daysIn, forMonths, hoursIn } from "../moneyBook";
 import { lookAt } from "../moneyLook";
 import type { BookTerm, MoneyBook, SourceClient, SowAnswers, SowAsk, SowChoice, SowDone, SowDraft, SowRow } from "../moneyTypes";
 import { AFTER_WORDS, CLIENT, dayFull, earlyWords, everyWord, FORM, FORM_MORE, hoursWord, noticeWords, said } from "../moneyWords";
@@ -51,27 +52,28 @@ function asked(a: SowAsk, answers: SowAnswers, draft: Pick<SowDraft, "asks">): b
     return !!was && !("pick" in was && w.not?.includes(was.pick));
   });
 }
-/** "$8,500", "8500", "8.5k", 8500: what an amount means, in cents. Null: not an amount. */
-export function typedCents(v: string | number): number | null {
-  if (typeof v === "number") return Number.isFinite(v) && v > 0 && v < 1e8 ? Math.round(v * 100) : null;
-  const m = v.trim().match(/^\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*(k)?\s*(?:\/\s*(?:mo(?:nth)?|hr|hour)|a month|per month|an hour|per hour)?$/i);
-  if (!m) return null;
-  const n = (Number(m[1].replace(/,/g, "")) + Number(m[2] ?? 0)) * (m[3] ? 1000 : 1);
-  return n > 0 && n < 1e8 ? Math.round(n * 100) : null;
-}
-/** What was typed for a question, as the part of the agreement it is. Null: not an answer yet. */
+/** What was typed for a question, as the part of the agreement it is, read as Money's own forms read it (lib/moneyBook.ts): "2 weeks" is 14 days, "$120,000 a year" is $10,000 a month. Null: not an answer yet. */
 function typed(a: SowAsk, v: string | number, set: Set): Set | null {
   const s = String(v ?? "").trim();
   if (a.type === "name") return s && s.length <= 120 ? { name: s.replace(/\s+/g, " ") } : null;
-  if (a.type === "date") return isDay(s) ? (a.k === "until" ? { until: s, months: undefined } : { start: s }) : /^\d{4}-\d{2}$/.test(s) && isDay(`${s}-01`) && a.k !== "until" ? { start: `${s}-01` } : null;
-  if (a.type === "money") {
-    const cents = typedCents(v);
-    return cents === null ? null : { cents, kind: set.kind ?? "retainer" };
+  if (a.type === "date") {
+    const day = dayIn(s, a.k === "until");
+    return !day ? null : a.k === "until" ? { until: day, months: undefined } : { start: day };
   }
-  const n = typeof v === "number" ? v : /^\d+(?:\.\d+)?(?:\s*(?:days?|hours?))?$/i.test(s) ? Number.parseFloat(s) : NaN;
-  if (!Number.isFinite(n) || n < 0) return null;
-  if (a.type === "days") return n <= 365 ? (a.k === "early" ? { early: Math.floor(n) } : { notice: Math.floor(n) }) : null;
-  if (a.type === "hours") return n <= 744 ? (a.k === "minHours" ? { minHours: n } : { hours: n }) : null;
+  if (a.type === "money") {
+    const kind = set.kind ?? "retainer";
+    const r = centsOf(v);
+    const cents = typeof r === "string" ? null : kind === "retainer" ? forMonths(r, set.every ?? 1) : !r.per || (kind === "hourly" && r.per === "hour") ? r.cents : null;
+    return cents ? { cents, kind } : null;
+  }
+  if (a.type === "days") {
+    const n = daysIn(v);
+    return n === null || n > 365 ? null : a.k === "early" ? { early: n } : { notice: n };
+  }
+  if (a.type === "hours") {
+    const n = hoursIn(v);
+    return n === null || n > 744 ? null : a.k === "minHours" ? { minHours: n } : { hours: n };
+  }
   return null;
 }
 
