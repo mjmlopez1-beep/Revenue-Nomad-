@@ -571,6 +571,8 @@ export const SEAT_BUNDLE = ["operator", "role"];
  */
 export const SEAT_SCAN_ROLE_FREE = true;
 
+/** The facts a company's own record can hold. Its name, website and LinkedIn page only say who it is: with nothing else, nothing is on file. */
+export const COMPANY_FACTS: readonly string[] = GROUPS.find((g) => g.entity === "company")!.fields.map((f) => f.key).filter((k) => k !== "name" && k !== "website" && k !== "linkedin");
 export const ALL_FIELDS = GROUPS.flatMap((g) => g.fields.map((f) => ({ entity: g.entity, f, col: `${g.entity}.${f.key}` })));
 /** Fields a member can fill (identity and system fields are never filled). */
 export const FILLABLE = ALL_FIELDS.filter((x) => !x.f.identity && !x.f.system);

@@ -102,8 +102,11 @@ const NDA_NOTE = new RegExp(`^${NDA} \\((?!n\\w* d\\w* a\\w*).+\\)$|\\((?:under 
 /** Working for oneself, in French. "L'Independant" is a newspaper, and stays. */
 const SELF_FR = new Set(["mon propre compte", "a mon compte", "a mon propre compte", "pour mon compte", "pour mon propre compte", "a son compte", "travailleur autonome", "travailleuse autonome", "travailleur independant", "travailleuse independante", "auto entrepreneur", "auto entrepreneuse", "autoentrepreneur", "micro entrepreneur", "entrepreneur individuel", "entreprise individuelle"]);
 const plainWords = (t: string) => flat(t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9()]+/g, " "));
+/** A name with none of these is no stand-in: nearly every name, told in one look. */
+const MAYBE_NOBODY = /nda|disclosure|agreement|compte|autonome|travailleu|entrepr/i;
 /** A stand-in for a company nobody names, by exact phrase ("Client Under an NDA", "Mon propre compte"). */
 export function standInPhrase(name: string): boolean {
+  if (!MAYBE_NOBODY.test(name)) return false;
   const n = plainWords(name);
   if (SELF_FR.has(n)) return true;
   return /\b(?:nda|disclosure|agreement)\b/.test(n) && (UNDER_NDA.test(n) || NDA_NOTE.test(n));

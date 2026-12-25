@@ -155,7 +155,7 @@ import { cleanTune, tunedCount, type RadarTune } from "./radar/tune";
 import { ABOUT_BY, ABOUT_SOURCE, REFRESH_DAYS as ABOUT_REFRESH_DAYS, RETRY_DAYS as ABOUT_RETRY_DAYS, ABOUT_DAILY_LIMIT, SITE_SELL_FIELDS, aboutEnabled, aboutProgress, sellsEnabled, type AboutOutcome, type AboutRunSummary, type AboutState, type AboutStatus, type AboutTarget, type SellFacts } from "./about/types";
 import { WEBSITE_FOUND_BY, WEBSITE_FOUND_SOURCE, type WebsitesState } from "./websites/types";
 // Investors you work with (lib/investors): the firms a member follows and the companies their portfolios hold.
-import { INVESTOR_BY, INVESTOR_SOURCE, type InvestorsState, type MemberInvestor } from "./investors/types";
+import { INVESTOR_BY, INVESTOR_SOURCE, sameAs, type InvestorsState, type MemberInvestor } from "./investors/types";
 import { FirmError, firmAction, firmMatchesOf, followedFirms, importFirmRows, investorAdminOf, investorViewsOf, noteCoInvestors, noteSiteBackers, savePortfolioRead, type CoResolve } from "./investors/store";
 import { historyFirms, investorGraphEnabled, parseFirmCsv, sisterCompanies, type HistoryFirm, type SisterCompany } from "./investors/graph";
 import { noteLeftPage, peopleMovesEnabled } from "./people/moves";
@@ -240,6 +240,8 @@ import { errorHealth } from "./errorRate";
 import { inCalifornia, nameMayShow } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY, CONTACT_SEEN_SAY, PROVE_LIMIT_SAY, PROVE_MISS_SAY, PROVE_TRIES, proveNorm, proveOk, type ProveField } from "./confirmWords";
 import { displayCompanyName, LINK_NOTE, tidyCompanyName, withoutLinkNote } from "./companyDisplayName";
+import { namesAsideOn, oldPortfolioReader, scrapKind, standInPhrase, withoutPageWords } from "./companyNet";
+import { bringBack, lookSteps, namesLine, portfolioName, settle, unsettle, type AsideKind } from "./notCompanies";
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
 import { outOfRoom } from "./keptDir";
@@ -361,6 +363,14 @@ interface Added {
   by: string;
   at: string;
 }
+/** A company on file. `by` is a member id, "scan", "portfolio" and the like: whoever added it. */
+export interface CompanyRow extends Added {
+  name: string;
+  /** The portfolio reader's better reading of a name it wrote here itself (lib/investors/store.ts). `name` stays as it was; this one shows while RN_NAMES_ASIDE is on. */
+  clean?: string;
+  /** Names no company, or is a second copy of one (lib/notCompanies.ts): left out of the list while RN_NAMES_ASIDE is on, never deleted. `to`: the company it is a copy of. */
+  aside?: { at: string; kind: AsideKind; to?: string };
+}
 export interface FieldValue {
   value: string;
   by: string; // member id, "seed", "scan" (the weekly scan; treated like seed), "website" (an About text read from the company's site, lib/about; treated like seed), or "found" (a website Merlin found, lib/websites; treated like seed, never marked for members), or "starter" (an email from Merlin's starter set, lib/starter: sold like a member's, nobody earns for adding it)
@@ -443,8 +453,10 @@ export interface LedgerEntry {
    * Merlin already held elsewhere, saved for 0, so its confirmation pays its adder nothing either (payContactAdder).
    * reply (an email): the email of a pick in Your first reply, free in the trial (delta 0, lib/firstReply.ts
    * FREE_EMAILS a member, ever). It counts toward no limit, pays nobody, and there is nothing to give back.
+   * empty (a company's unlock): nothing was on file there but who it is, so it opened for nothing (delta 0,
+   * nothingOnFile) and counts toward no limit. On a refund: what such a company cost before that was so.
    */
-  why?: "held" | "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan" | "wrong" | "fixed" | "reply";
+  why?: "empty" | "held" | "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan" | "wrong" | "fixed" | "reply";
   /**
    * A confirmation's credit taken back because the fact was proven wrong (why "wrong", on the
    * reversal), and on the verify row it took back: `back` marks it so it is never taken twice.
@@ -688,7 +700,7 @@ export interface State extends MessagingState {
   /** Members who hide their name on their seats (Profile.nameHidden), kept apart so reading a cell costs nothing when nobody does. */
   namesHidden?: string[];
   /** `by` is a member id, or "scan" for a company the weekly scan added. */
-  companies: (Added & { name: string })[];
+  companies: CompanyRow[];
   /** `source` is set for engagements the weekly scan added ("Demand scan"). */
   engagements: (Added & { companyId: string; source?: string })[];
   contacts: (Added & { engagementId: string | null; companyId?: string })[];
@@ -805,7 +817,11 @@ export interface State extends MessagingState {
   digest: { lastSentAt: string | null; sent: number; members: Record<string, string> };
   /** One-time changes already applied. starterFloor: the starter balance the floor was last applied at. */
   /** testCleanup: the one-time removal of the audit's test records ran (lib/testCleanup.ts): when, and the counts. testCleanupPart: a run that has not finished. */
-  flags: { starterFloor?: number; closeTier?: boolean; reachStage?: boolean; rnSignIn?: boolean; planOpens?: boolean; testCleanup?: CleanupMark; testCleanupPart?: CleanupPart };
+  /** namesAside: rows that name no company are set aside (lib/notCompanies.ts, RN_NAMES_ASIDE=1). aside: the marks of an import's rows, which carry none themselves. keptRows: rows an admin said stay as they are (when), for good. */
+  flags: {
+    starterFloor?: number; closeTier?: boolean; reachStage?: boolean; rnSignIn?: boolean; planOpens?: boolean; testCleanup?: CleanupMark; testCleanupPart?: CleanupPart;
+    namesAside?: true; aside?: Record<string, { at: string; kind: AsideKind }>; keptRows?: Record<string, string>;
+  };
   /** The Claude connector: connected apps (token hashes only) and saved searches. See lib/mcp. */
   connector?: ConnectorState;
   /** Fractional firms kept because a member holds a seat there (lib/firmRemoval.ts), for an admin to review. */
@@ -1884,6 +1900,30 @@ function stateFailed(e: unknown): never {
   throw error;
 }
 
+/**
+ * Rows on file that name no company, and names with a page's words on them (lib/notCompanies.ts): looked for at every start,
+ * in slices, and told in one line of counts. Only RN_NAMES_ASIDE=1 sets them aside, gives back what they cost and tidies the
+ * names; without it nothing changes, and what an earlier start had set aside is back.
+ */
+async function namesPass(s: State, seed: Seed): Promise<void> {
+  try {
+    const on = namesAsideOn();
+    const back = !on && unsettle(s);
+    const steps = lookSteps(seed, s, pubId);
+    let r = steps.next();
+    while (!r.done) {
+      await breathe();
+      r = steps.next();
+    }
+    const did = on ? settle(s, r.value, new Date().toISOString()) : null;
+    console.log(namesLine(r.value, on));
+    // The list reads otherwise than the last commit left it: no answer kept from before is of this state (lib/views/version.ts).
+    if (back || (did && did.marked + did.back + did.named + did.refunds > 0)) delete s.rev;
+  } catch (e) {
+    console.error(`Company names pass skipped: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 export async function loadState(): Promise<State> {
   const aside = asideNow.getStore();
   return aside?.on ? aside.s : loadServed();
@@ -2029,6 +2069,8 @@ async function loadServed(): Promise<State> {
       leadersKeptSaid = kept;
       if (n.companies || keptNews || titles) console.log(`leaders: false people hidden ${n.people}, team reads that were not a team page ${n.teamReads}, at ${n.companies} companies, arrivals ${news.length}, left because a member has them ${kept}, titles tidied ${titles}`);
     } else if (titles) console.log(`leaders: titles tidied ${titles}`);
+    // Texts that are no company, and a page's words on a company's name (lib/notCompanies.ts). The web process alone goes through them.
+    if (seedNow && !inWorker()) await namesPass(s, seedNow);
     // Open roles filed as Executive or with no function, before the scan knew the functions outside GTM, take the one their title names.
     if (seedNow) {
       const remapped = remapScanFunctions(s, seedNow);
@@ -3023,6 +3065,9 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
     const madeUp = madeUpMembers(seed.members);
     for (const m of [...seed.members, ...s.members]) if (!testIds.has(m.id) && looksLikeTestAccount(m, madeUp)) testIds.add(m.id);
   }
+  // Rows that name no company at all, while RN_NAMES_ASIDE=1 (lib/notCompanies.ts): marked at a start, never deleted.
+  const aside = !!s.flags.namesAside;
+  const seedAside = aside ? s.flags.aside : undefined;
   const placeholderOut = (id: string, name: string) => {
     if (!placeholderName(name)) return false;
     const seats = [...seed.engagements.filter((e) => e.companyId === id), ...s.engagements.filter((e) => e.companyId === id)].map((e) => e.id);
@@ -3034,11 +3079,11 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   };
   for (const c of seed.companies) {
     if ((++step & 127) === 0 && due()) yield;
-    if (!out.has(c.id) && placeholderOut(c.id, c.fields.name ?? "")) out.add(c.id);
+    if (!out.has(c.id) && (seedAside?.[c.id] || placeholderOut(c.id, c.fields.name ?? ""))) out.add(c.id);
   }
   for (const c of s.companies) {
     if ((++step & 127) === 0 && due()) yield;
-    if (!out.has(c.id) && placeholderOut(c.id, c.name)) out.add(c.id);
+    if (!out.has(c.id) && ((aside && c.aside) || placeholderOut(c.id, c.name))) out.add(c.id);
   }
   yield;
   // The name shown is the brand alone, capitalised (lib/companyDisplayName.ts, owner audit 2026-12-03): the stored name is kept as it was.
@@ -3051,8 +3096,11 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
     if (g.companies.has(c.id) || out.has(c.id)) continue;
     // A name a member typed is shown as they typed it ("TEST - delete me" stays whole, never "TEST"): only a name read
     // off a website or a scan has a tagline to drop (CLAUDE.md: when a member tells us about their own work, we take it).
+    // The portfolio reader is no member either: its rows go by their names without a page's words, once those are set aside.
+    const tidied = aside && c.by === INVESTOR_BY && !s.flags.keptRows?.[c.id];
     const typed = c.by !== "scan" && c.by !== "review";
-    const node: CompanyNode = { id: c.id, seedFields: { name: c.name }, name: typed ? c.name.replace(LINK_NOTE, " ").replace(/\s+/g, " ").trim() || c.name : displayCompanyName(c.name) };
+    const name = tidied ? portfolioName(c) : typed ? c.name.replace(LINK_NOTE, " ").replace(/\s+/g, " ").trim() || c.name : displayCompanyName(c.name);
+    const node: CompanyNode = { id: c.id, seedFields: { name: tidied ? name : c.name }, name };
     if (c.by === "scan") researchFill(seed, s, node);
     g.companies.set(c.id, node);
   }
@@ -6400,26 +6448,32 @@ export async function firmMatches(token: string | null, text: unknown): Promise<
 /**
  * lib/table.ts's own company resolution, for a portfolio company: the company with this website, else this name
  * (legal suffixes, case and accents aside, keyOfCompany), else a new company with its website, added by the portfolio
- * reader (INVESTOR_BY). A placeholder name or a fractional firm is never added. The companies on file are gone through
- * once (sitesAndNames, worked out in steps before the save): one search of them all for each company of a page held the
- * thread for seconds (Dec 24, 2026).
+ * reader (INVESTOR_BY). A placeholder name or a fractional firm is never added, nor a page's words that name no company
+ * (lib/companyNet.ts: "Series A, 1998"), and the words around a real name come off first. The companies on file are gone
+ * through once (sitesAndNames, worked out in steps before the save): one search of them all for each company of a page
+ * held the thread for seconds (Dec 24, 2026).
  */
 function portfolioResolver(seed: Seed, s: State, nowIso: string): CoResolve {
   let on: SiteNames | null = null;
   /** Added by this read: met again after everything on file, in the order they came. */
   const madeSite = new Map<string, string>();
   const madeName = new Map<string, string>();
+  /** Where each company's row is, looked up once a read renames one. Rows are only ever added at the end here. */
+  let rows: Map<string, number> | null = null;
+  const net = !oldPortfolioReader();
+  const clean = (name: string) => (net ? withoutPageWords(name) : name);
   return {
     find: (name, site) => {
       on ??= sitesAndNames(seed, s);
       const host = siteKey(site);
-      const key = keyOfCompany(name);
-      return (host && (on.site.get(host) ?? madeSite.get(host))) || (key && (on.name.get(key) ?? madeName.get(key))) || null;
+      const key = keyOfCompany(clean(name));
+      return (host && (on.site.get(host) ?? madeSite.get(host))) || (key && (on.name.get(key) ?? madeName.get(key) ?? (net ? on.tidied.get(key) : undefined))) || null;
     },
     create: (raw, site) => {
-      const name = tidy(tidyCompanyName(tidy(raw, COMPANY_NAME_MAX)), COMPANY_NAME_MAX);
+      const name = tidy(tidyCompanyName(clean(tidy(raw, COMPANY_NAME_MAX))), COMPANY_NAME_MAX);
       const key = keyOfCompany(name);
       if (name.length < 2 || !key || placeholderName(name) || companyFirm(name)) return null;
+      if (net && (scrapKind(name, site) || standInPhrase(name))) return null;
       const id = newId("c", name);
       s.companies.push({ id, name, by: INVESTOR_BY, at: nowIso });
       const host = siteKey(site);
@@ -6428,12 +6482,30 @@ function portfolioResolver(seed: Seed, s: State, nowIso: string): CoResolve {
       if (!madeName.has(key)) madeName.set(key, id);
       return id;
     },
+    // Only a row this reader added, under the very words it took there: a name anyone else gave is never touched. A row left
+    // out for those words (lib/notCompanies.ts) comes back under its name.
+    rename: (id, was, now) => {
+      if (!rows) {
+        rows = new Map();
+        for (const [i, c] of peek(s.companies).entries()) if (!rows.has(c.id)) rows.set(c.id, i);
+      }
+      const at = rows.get(id);
+      const row = at === undefined ? undefined : peek(s.companies)[at];
+      const name = tidy(tidyCompanyName(clean(now)), COMPANY_NAME_MAX);
+      if (!row || row.by !== INVESTOR_BY || name.length < 2 || sameAs(row.name) !== sameAs(tidyCompanyName(was))) return false;
+      if (row.name !== name && row.clean !== name) s.companies[at!].clean = name;
+      // A copy stays the company on file it is a copy of.
+      if (row.aside && row.aside.kind !== "copy" && row.aside.kind !== "standin") bringBack(s, id);
+      return true;
+    },
   };
 }
 /** The first company on file with each website (siteKey), with each name (keyOfCompany) and at each host. */
 interface SiteNames {
   site: Map<string, string>;
   name: Map<string, string>;
+  /** Rows the portfolio reader added with a page's words on the name, by the name without them ("View Alder Pump company page"). */
+  tidied: Map<string, string>;
   /** By the website's own host (hostOf): a career feed's domain. */
   host: Map<string, string>;
   /** Every LinkedIn page on file, in lower case. */
@@ -6441,7 +6513,7 @@ interface SiteNames {
 }
 const siteNamesKept = new WeakMap<State, SiteNames & { g: Graph }>();
 function* siteNamesSteps(g: Graph, s: State): Generator<void, SiteNames> {
-  const out: SiteNames = { site: new Map(), name: new Map(), host: new Map(), linkedin: new Set() };
+  const out: SiteNames = { site: new Map(), name: new Map(), tidied: new Map(), host: new Map(), linkedin: new Set() };
   const due = graphDue();
   for (const c of g.companies.values()) {
     const website = live(c, s, "website");
@@ -6454,6 +6526,12 @@ function* siteNamesSteps(g: Graph, s: State): Generator<void, SiteNames> {
     const key = keyOfCompany(c.name);
     if (key && !out.name.has(key)) out.name.set(key, c.id);
     if (due()) yield;
+  }
+  for (const c of s.companies) {
+    if (c.by !== INVESTOR_BY || !g.companies.has(c.id)) continue;
+    const name = c.clean ?? withoutPageWords(c.name);
+    const key = name === c.name ? "" : keyOfCompany(name);
+    if (key && !out.tidied.has(key)) out.tidied.set(key, c.id);
   }
   if (served(s)) siteNamesKept.set(s, { ...out, g });
   return out;
@@ -6551,12 +6629,12 @@ export async function importInvestorFirmsFromEnv(nowIso = new Date().toISOString
 }
 
 /** The firms the portfolio reader may read, each with whether any member follows it. Read only. */
-export async function investorTargets(): Promise<{ id: string; website: string | null; portfolioUrl: string | null; followed: boolean; history?: true; lastRead?: { at: string } }[]> {
+export async function investorTargets(): Promise<{ id: string; website: string | null; portfolioUrl: string | null; followed: boolean; history?: true; lastRead?: { at: string; v?: number } }[]> {
   const s = await loadState();
   const followed = followedFirms(s);
   // The investor graph: a firm behind any member's own seat company is read every 2 days (READ_HISTORY_DAYS).
   const history = investorGraphEnabled() ? historyFirmIds(await loadSeed(), s) : new Set<string>();
-  return Object.values(s.investors?.firms ?? {}).map((f) => ({ id: f.id, website: f.website, portfolioUrl: f.portfolioUrl ?? null, followed: followed.has(f.id), ...(history.has(f.id) ? { history: true as const } : {}), ...(f.lastRead ? { lastRead: { at: f.lastRead.at } } : {}) }));
+  return Object.values(s.investors?.firms ?? {}).map((f) => ({ id: f.id, website: f.website, portfolioUrl: f.portfolioUrl ?? null, followed: followed.has(f.id), ...(history.has(f.id) ? { history: true as const } : {}), ...(f.lastRead ? { lastRead: { at: f.lastRead.at, ...(f.lastRead.v ? { v: f.lastRead.v } : {}) } } : {}) }));
 }
 
 /** The reader's run, noted (its counts) and when it started: the schedule's due check reads lastRunAt. */

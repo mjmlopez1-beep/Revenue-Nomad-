@@ -445,9 +445,13 @@ export interface PortfolioPage {
   items: PortfolioItem[];
   /** How the page read (counts only): cards in the grid, cards that were no company, and where names came from. */
   stats: { cards: number; junk: number; named: number; fromSlug: number; fromHost: number; dropped: number; status: number; source: "grid" | "json" | "none" };
-  /** How its names were settled, and each card named otherwise than before (never with RN_PORTFOLIO_READER=old). */
+  /**
+   * How its names were settled, each card named otherwise than before, and the companies the reader before this one takes
+   * from the same page (none of the three with RN_PORTFOLIO_READER=old).
+   */
   names?: NamesRead;
   changed?: NameChange[];
+  before?: PortfolioItem[];
 }
 /** How a page's names came out: counts only, for the run's one log line (lib/investors/run.ts). */
 export interface NamesRead {
@@ -827,7 +831,8 @@ export function portfolioOf(html: string, base: string, firmSites: string | read
   const stats: PortfolioPage["stats"] = { cards: 0, junk: 0, named: 0, fromSlug: 0, fromHost: 0, dropped: 0, status: 0, source: "none" };
   let names: NamesRead | null = oldPortfolioReader() ? null : noNames();
   const changed: NameChange[] = [];
-  const settled = () => (names ? { names, changed } : {});
+  let before: PortfolioItem[] = [];
+  const settled = () => (names ? { names, changed, before } : {});
   const no = (why: string): PortfolioPage => ({ ok: false, why, items: [], stats, ...settled() });
   let page: URL;
   try {
@@ -875,32 +880,48 @@ export function portfolioOf(html: string, base: string, firmSites: string | read
     }
     stats.source = "grid";
   }
-  let cards: Card[] = names ? settle(reads, cx, names, changed) : reads.map((r) => r.card);
-  let fromJson = jsonCards(root, cx);
-  const jsonNames = noNames();
-  if (names) fromJson = settle(fromJson.map((card) => ({ card })), cx, jsonNames, changed);
-  if (fromJson.length > cards.filter((c) => c.from === "card").length) {
+  const json = jsonCards(root, cx);
+  /** The page's JSON names more companies than its cards do. */
+  const byJson = (grid: Card[], fromJson: Card[]) => fromJson.length > grid.filter((c) => c.from === "card").length;
+  const plain = reads.map((r) => r.card);
+  const gridJunk = stats.junk;
+  let cards = plain;
+  let fromJson = json;
+  if (names) {
+    // The same cards as the reader before this one names them: a company new under one of these is a deal, not a better reading.
+    const old = byJson(plain, json) ? keep(json, 0) : keep(plain, gridJunk);
+    before = old.why ? [] : old.cards.map(toItem);
+    const jsonNames = noNames();
+    cards = settle(reads, cx, names, changed);
+    fromJson = settle(json.map((card) => ({ card })), cx, jsonNames, changed);
+    if (byJson(cards, fromJson)) names = jsonNames;
+  }
+  if (byJson(cards, fromJson)) {
     cards = fromJson;
-    if (names) names = jsonNames;
     stats.cards = fromJson.length;
     stats.junk = 0;
     stats.source = "json";
   }
-  cards = merge(cards).slice(0, ITEMS_MAX);
-  if (stats.junk > cards.length) return no("mostly links that are no company");
-  const named = cards.filter((c) => c.from !== "host");
-  // Names from a host are a last resort: dropped when most cards name their company; a page of only those is no read.
-  if (named.length >= cards.length / 2) {
-    stats.dropped = cards.length - named.length;
-    cards = named;
-  } else if (cards.length) return no("company names not on the page");
+  const kept = keep(cards, stats.junk);
+  cards = kept.cards;
+  stats.dropped = kept.dropped;
   stats.named = cards.filter((c) => c.from === "card").length;
   stats.fromSlug = cards.filter((c) => c.from === "slug").length;
   stats.fromHost = cards.filter((c) => c.from === "host").length;
   stats.status = cards.filter((c) => c.status).length;
-  if (cards.length < ITEMS_MIN) return no(cards.length ? "too few companies on the page" : "no portfolio grid on the page");
+  if (kept.why) return no(kept.why);
   if (names) names.taken = cards.length;
   return { ok: true, items: cards.map(toItem), stats, ...settled() };
+}
+/** The cards a page's companies come from, each once, and why the page is no list of companies when it isn't one. `junk`: its cards that are no company at all. */
+function keep(all: Card[], junk: number): { cards: Card[]; dropped: number; why?: string } {
+  const cards = merge(all).slice(0, ITEMS_MAX);
+  if (junk > cards.length) return { cards: [], dropped: 0, why: "mostly links that are no company" };
+  const named = cards.filter((c) => c.from !== "host");
+  // Names from a host are a last resort: dropped when most cards name their company; a page of only those is no read.
+  if (named.length < cards.length / 2) return { cards: [], dropped: 0, why: "company names not on the page" };
+  const why = named.length >= ITEMS_MIN ? {} : { why: named.length ? "too few companies on the page" : "no portfolio grid on the page" };
+  return { cards: named, dropped: cards.length - named.length, ...why };
 }
 /** One element inside the other (or the same). */
 function related(a: El, b: El): boolean {
@@ -966,6 +987,8 @@ export interface PortfolioRead {
   /** How the names came out, and the cards named otherwise than before, on the page read or on the pages left unread (NameChange). */
   names?: NamesRead;
   changed?: NameChange[];
+  /** The companies the reader before this one takes from the page read: the first read by this one tells of no others (lib/investors/store.ts). */
+  before?: PortfolioItem[];
 }
 
 export interface ReadOpts {
@@ -1003,7 +1026,7 @@ export async function readPortfolio(domain: string, o: ReadOpts = {}): Promise<P
       if (!p.ok) return null;
       const r = portfolioOf(p.html, p.url, [...new Set([registrable(p.host), home, firmSite])], o.graph ? { graph: true } : {});
       const settled = r.names ? { names: r.names, changed: r.changed ?? [] } : {};
-      if (r.ok) return { ok: true, url: p.url, items: r.items, ...settled };
+      if (r.ok) return { ok: true, url: p.url, items: r.items, ...settled, ...(r.before ? { before: r.before } : {}) };
       lastWhy = r.why ?? lastWhy;
       if (r.names && (!left || (r.changed?.length ?? 0) > left.changed.length)) left = { names: r.names, changed: r.changed ?? [] };
       return null;

@@ -44,7 +44,8 @@ export interface CompanyMergeRecord {
 }
 /** The parts of the state this reads and writes (lib/table.ts State). */
 export interface MergeState {
-  companies: { id: string; name: string; by: string; at: string }[];
+  /** `aside`: a row left out of the list for good reason (lib/notCompanies.ts) is no copy to fold in, and nothing folds into it. */
+  companies: { id: string; name: string; by: string; at: string; aside?: unknown }[];
   engagements: { id: string; companyId: string }[];
   contacts: { id: string; companyId?: string }[];
   values: Record<string, Val>;
@@ -114,7 +115,7 @@ export function duplicateCompanies(s: MergeState, seed: MergeSeed): Map<string, 
   for (const c of seed.companies) add({ id: c.id, site: siteOf(c.id, c.fields.website), key: companyKey(c.fields.name ?? "") });
   const seedIds = new Set(seed.companies.map((c) => c.id));
   const out = new Map<string, string>();
-  const ordered = s.companies.filter((c) => !seedIds.has(c.id)).sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+  const ordered = s.companies.filter((c) => !seedIds.has(c.id) && !c.aside).sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
   for (const c of ordered) {
     const r: Rec = { id: c.id, site: siteOf(c.id), key: companyKey(c.name) };
     const memberAdded = !SYSTEM_BY.has(c.by);
