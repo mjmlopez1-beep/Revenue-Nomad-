@@ -267,7 +267,7 @@ export async function callTick(nowMs = Date.now(), origin?: string, o: { fast?: 
           const company = await companyOfCall(seed, s, m, c);
           const ruled = kindByRules({ title: c.title, external: c.participants.domains.length, stage: company.stage });
           if (ruled === "internal") {
-            handled.push(c.id, ...(c.others ?? []));
+            handled.push(c.id, ...(c.others ?? []), ...(c.event ? [c.event] : []));
             continue;
           }
           let transcript: string | null = null;
@@ -289,7 +289,7 @@ export async function callTick(nowMs = Date.now(), origin?: string, o: { fast?: 
             unread = e instanceof Error && e.message ? e.message : `${r.name} didn't give the transcript.`;
           }
           // Read: its other recordings are the same call. Not read: only this one is done, and marked so.
-          handled.push(c.id, ...(transcript !== null ? c.others ?? [] : [UNREAD + c.id]));
+          handled.push(c.id, ...(transcript !== null ? [...(c.others ?? []), ...(c.event ? [c.event] : [])] : [UNREAD + c.id, ...(c.event ? [UNREAD + c.event] : [])]));
           const minutes = Math.round((Date.parse(c.endedAt) - Date.parse(c.startedAt)) / 60_000);
           // The people with their emails go along only when the list is whole (EndedCall.people keeps 8), so nobody is taken for the one who signs because others were cut.
           const base: Omit<CallCtx, "reading"> = { recorder: r.key, id: c.id, ...(c.title ? { title: c.title } : {}), startedAt: c.startedAt, endedAt: c.endedAt, minutes: minutes > 0 && minutes < 12 * 60 ? minutes : null, names: c.participants.names, ...(c.people && c.participants.emails.length <= 8 ? { people: c.people } : {}), company, ruled, transcript, ...(unread ? { unread } : {}) };

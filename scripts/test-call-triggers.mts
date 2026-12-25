@@ -15,6 +15,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { shapeRow, shapeSearch } from "./granola-shape.mts";
 // Ultra and the proposal builder (RN_ULTRA, RN_PROPOSALS) are off by default in code. This suite tests them as built, so it
 // turns them on when they are unset, as scripts/test-all.sh does; the production defaults are checked in scripts/test-wffix.mts.
 process.env.RN_ULTRA ??= "on";
@@ -225,12 +226,12 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       if (m.method === "initialize") return J(200, { jsonrpc: "2.0", id: m.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "granola-fake", version: "1" } } }, { "mcp-session-id": "sess_1" });
       if (m.method === "notifications/initialized") return new Response(null, { status: 202 });
       const a = m.params?.arguments ?? {};
-      const out = (t: string, isError = false) => J(200, { jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text: t }], isError } });
+      const out = (t: string | string[], isError = false) => J(200, { jsonrpc: "2.0", id: m.id, result: { content: [t].flat().map((text) => ({ type: "text", text })), isError } });
       if (m.params?.name === "search_meetings") {
         const from = Date.parse(String(a.from_date ?? "")) || 0;
         const to = Date.parse(String(a.to_date ?? "")) || Infinity;
         const hit = meetings.filter((n) => n.start >= from && n.start <= to).sort((x, y) => y.start - x.start);
-        return out(`<meetings count="${hit.length}">\n${hit.map(gMeeting).join("\n")}\n</meetings>`);
+        return out(shapeSearch(hit.map((n) => shapeRow({ id: n.id, title: n.title, at: `${iso(n.start - 5 * 3_600_000).slice(0, 19)}-05:00`, event: `evd_${n.id}`, people: n.people.map((p) => `${p.name} &lt;${p.email}&gt;`).join("\n") })), { email: "" }));
       }
       if (m.params?.name === "get_meetings") {
         const hit = meetings.filter((n) => ((a.meeting_ids as string[]) ?? []).includes(n.id));

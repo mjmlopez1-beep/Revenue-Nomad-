@@ -54,6 +54,8 @@ export function codeOfToolError(text: string): GranolaError["code"] {
   return "bad_answer";
 }
 
+const OWN_LINE = /(?:^|\n)[ \t]{0,20}\{\s{0,20}"conversation_id"\s{0,20}:\s{0,20}"[^"\n]{0,300}"\s{0,20}\}\s{0,20}$/;
+
 export class McpClient {
   private session: string | null = null;
   private protocol = PROTOCOL;
@@ -163,12 +165,15 @@ export class McpClient {
   async tool(name: string, args: Record<string, unknown>): Promise<ToolAnswer> {
     if (!this.ready) await (this.starting ??= this.init().finally(() => (this.starting = null)));
     const res = await this.send({ jsonrpc: "2.0", id: ++this.n, method: "tools/call", params: { name, arguments: args } });
+    // Granola ends an answer with a line of its own, {"conversation_id": "..."}: no part of what was asked.
     const parts = Array.isArray(res?.content) ? (res!.content as { type?: string; text?: unknown }[]) : [];
     const text = parts
       .filter((p) => p?.type === "text" && typeof p.text === "string")
-      .map((p) => p.text as string)
+      .map((p) => (p.text as string).replace(OWN_LINE, ""))
+      .filter(Boolean)
       .join("\n");
-    let data: unknown = res?.structuredContent && typeof res.structuredContent === "object" ? res.structuredContent : null;
+    const own = res?.structuredContent;
+    let data: unknown = own && typeof own === "object" && Object.keys(own).some((k) => k !== "conversation_id") ? own : null;
     if (data === null && /^\s*[[{]/.test(text))
       try {
         data = parseOwn(text);
