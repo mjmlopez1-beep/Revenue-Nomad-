@@ -4,7 +4,7 @@
  * the candidates are grouped by how they look, and the group whose words best name a proposal's parts
  * ("What we heard", "Fees", "Next steps") is taken as the section headings. Pure.
  */
-import { calm, isCaps, words, type Doc, type DocLine } from "./doc";
+import { calm, isCaps, LINE_MOST, words, type Doc, type DocLine } from "./doc";
 import { partNamed } from "./kinds";
 
 export interface Section {
@@ -17,7 +17,7 @@ export interface Section {
 }
 
 const NUMBERED = /^\s*(?:(?:section|part|article|chapter)\s+)?(?:[A-H]\s?\.\s?\d{1,2}(?:\.\d{1,2})*[.):·–—-]?|\d{1,2}(?:\.\d{1,2})+|(?:\d{1,2}|[A-H]|[IVX]{1,5})\s*(?:[.):·]+|[–—-]+(?=\s)))\s*(?=\S)/i;
-const bare = (t: string) =>
+export const bare = (t: string) =>
   t
     // A picture or an arrow before the words ("🎯 Goals", "▼ Weeks 1 to 3") is decoration.
     .replace(/^(?:[\p{Extended_Pictographic}\p{So}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D▶▼►◆■●]\s*)+/u, "")
@@ -134,8 +134,10 @@ function sectionStyle(heads: Head[], lines: DocLine[], pages: number): Set<strin
   return out;
 }
 
-const join = (a: string, b: string) => (/[a-z]-$/.test(a) && /^[a-z]/.test(b) ? a.slice(0, -1) + b : `${a} ${b}`);
+export const join = (a: string, b: string) => (/[a-z]-$/.test(a) && /^[a-z]/.test(b) ? a.slice(0, -1) + b : `${a} ${b}`);
 
+/** A paragraph that goes on for pages is cut where a sentence ends. */
+const tooLong = (s: string) => s.length > LINE_MOST && (/[.!?;:]["”’)\]]*$/.test(s.slice(-8)) || s.length > LINE_MOST * 2);
 /** Lines back into paragraphs and items. */
 function bodyOf(lines: DocLine[], heads: Map<number, Head>, from: number, to: number): string {
   const out: string[] = [];
@@ -151,7 +153,7 @@ function bodyOf(lines: DocLine[], heads: Map<number, Head>, from: number, to: nu
     if (l.item) out.push(`- ${l.text}`);
     // "Workstream 7" or a bold line under a bullet is the next thing, not the rest of the bullet.
     else if (out.length && out.at(-1)!.startsWith("- ") && (STEP_WORD.test(l.text) || (l.bold && i > from && !lines[i - 1].bold))) out.push(l.text);
-    else if (out.length && !l.first && !out.at(-1)!.startsWith("## ") && !l.text.includes(" | ") && !out.at(-1)!.includes(" | ")) out[out.length - 1] = join(out.at(-1)!, l.text);
+    else if (out.length && !l.first && !out.at(-1)!.startsWith("## ") && !l.text.includes(" | ") && !out.at(-1)!.includes(" | ") && !tooLong(out.at(-1)!)) out[out.length - 1] = join(out.at(-1)!, l.text);
     else out.push(l.text);
   }
   return out.join("\n");
@@ -164,11 +166,11 @@ function withoutContents(lines: DocLine[]): DocLine[] {
   if (at < 0) return lines;
   const page = lines[at].page;
   const rest = lines.filter((l) => l.page === page);
-  const listed = rest.filter((l) => /(?:\.{3,}|\s|\|)\s*\d{1,3}$/.test(l.text) || words(l.text).length <= 8).length;
+  const listed = rest.filter((l) => /(?:\.{3}|\s|\|)\s*\d{1,3}$/.test(l.text.slice(-40)) || words(l.text).length <= 8).length;
   return listed >= rest.length * 0.7 && rest.length >= 4 ? lines.filter((l) => l.page !== page) : lines;
 }
 
-const entry = (t: string) => bare(t.replace(/ \| /g, " ")).toLowerCase().replace(/(?:[.\s…]*)\b\d{1,3}$/, "").replace(/[^\p{L}\d]+/gu, " ").trim();
+const entry = (t: string) => bare(t.replace(/ \| /g, " ")).toLowerCase().replace(/(?<![.\s…])[.\s…]*\b\d{1,3}$/, "").replace(/[^\p{L}\d]+/gu, " ").trim();
 /** The headings listed once more, one a line, with no title over the list (a page's own index, an agenda): it goes. */
 function withoutIndex(lines: DocLine[], heads: Head[]): DocLine[] {
   const at = new Map<string, number>();
@@ -206,7 +208,7 @@ const DIVIDER = /^(?:appendix|exhibit|attachment|schedule|annex|section|part)\s+
 /** "Vera Tran" or "Renee Oduya, CPA": two to four capitalized words, perhaps letters after. */
 const NAME = /^(?:[A-Z][\p{L}'’.-]*\s+){1,3}[A-Z][\p{L}'’-]+(?:,\s*[A-Z][\w\s,.-]{1,40})?$/u;
 /** "Workstream 2" or "Phase 1": the word a numbered step goes by. */
-const STEP_WORD = /^(phase|workstream|work ?stream|month|week|step|sprint|stage|day|track|pillar|part|milestone)s?\s+(?:\d|one\b|two\b|three\b|four\b|five\b|six\b|[ivx]+\b|[a-d]\b)/i;
+export const STEP_WORD = /^(phase|workstream|work ?stream|month|week|step|sprint|stage|day|track|pillar|part|milestone)s?\s+(?:\d|one\b|two\b|three\b|four\b|five\b|six\b|[ivx]+\b|[a-d]\b)/i;
 const stepOf = (t: string) => t.match(STEP_WORD)?.[1].toLowerCase().replace(/\s/g, "") ?? "";
 const under = (a: Section, b: Section) => {
   a.body = [a.body, `## ${b.title}`, b.body].filter(Boolean).join("\n");
@@ -281,6 +283,11 @@ function tidySections(ss: Section[]) {
 }
 
 export const SECTIONS_MOST = 60;
+/** The lines the sections were cut from, in order, with what the maker kept for themselves already out, and which of them stand out like a heading. For a closer reader (second.ts), in memory only. */
+export interface Flow {
+  lines: DocLine[];
+  heads: { at: number; n: number }[];
+}
 
 /** Words that say a part was never meant for the client. The first kind says so wherever it stands, the second only alone on its line. */
 const NEVER_SENT = /\b(?:(?:remove|delete|strip|cut|pull|take out|drop)\b[^.\n]{0,40}\bbefore (?:you |we |i |it |this )?(?:\p{L}+ ){0,2}(?:sending|sharing|sends?|shares?|goes|leaves)|(?:delete|remove|pull|cut|strip|take out) (?:this|the) (?:whole |entire )?(?:part|section|page|slide|block|box|bit)\b(?! of)|internal (?:only|use only|eyes only)|(?:do not|don(?:'|’)t|never) (?:send|share|show|forward)\b[^.\n]{0,24}\b(?:clients?|customers?|them)|not for (?:the )?(?:clients?|customers?)(?: eyes)?|for us only|(?:our|my|team) eyes only|notes? to (?:self|myself))\b/iu;
@@ -363,7 +370,7 @@ function runIns(lines: DocLine[], opens: Head[], heads: Head[]): { lines: DocLin
 }
 
 /** Small words above a slide's title, without its number: "THE PLAN / 04", "01 · Why now". */
-const labelText = (t: string) => calm(bare(t).replace(/^\s*\d{1,2}\s*[/·|–—-]\s*|\s*[/·|–—-]\s*\d{1,2}(?:\s*(?:\/|of)\s*\d{1,2})?\s*$/g, "").trim()).slice(0, 80);
+export const labelText = (t: string) => calm(bare(t).replace(/^\s*\d{1,2}\s*[/·|–—-]\s*|\s*[/·|–—-]\s*\d{1,2}(?:\s*(?:\/|of)\s*\d{1,2})?\s*$/g, "").trim()).slice(0, 80);
 const says = (l: DocLine) => /\p{L}{2}/u.test(l.text) && !/^[$€£]?\s?[\d,.]+\s?(?:%|k|m|x)?$/i.test(l.text);
 /** "7 days", "3 hires": a figure set large on a slide, with what it counts. */
 const FIGURE = /^[$€£]?\s?\d[\d,.]*\s?(?:%|k|m|x|\+)?(?:\s+\p{L}+)?$/iu;
@@ -415,8 +422,25 @@ function bySlide(lines: DocLine[], inside: Map<number, Head>, base: number): Sec
   return out;
 }
 
+const STEP_ROW = /^(?:step|phase|stage|sprint|weeks?|months?|workstream|milestone|track)\s+(?:\d|one\b|two\b|three\b|four\b|five\b|six\b)[^|]*\| [^|]{1,40}$/i;
+/** "and 3% of every" over a heading "order you ship.": bold words that only wrapped are one sentence again. */
+function unbroken(body: string): string {
+  const L = body.split("\n");
+  const small = L.filter((l) => /^## \p{Ll}/u.test(l)).length * 2 > L.filter((l) => l.startsWith("## ")).length && L.filter((l) => /^(?:- )?\p{Lu}/u.test(l)).length < 2;
+  return small ? body : L.reduce<string[]>((out, l) => {
+    const a = out.at(-1) ?? "";
+    // A line that opens with a quote mark and never closes it goes on, however short it is.
+    const quoted = /^["“][^"”]+$/.test(a);
+    // "Step 3 - Read the letters | Do first" over its own list is that list's heading, with its mark.
+    if (l.startsWith("- ") && STEP_ROW.test(a) && a.split(" | ").length === 2) out[out.length - 1] = `## ${a.replace(" | ", " · ")}`;
+    if (/^## \p{Ll}/u.test(l) && words(l).length <= (quoted ? 16 : 7) && !a.startsWith("## ") && (quoted || words(a).length >= 6) && !a.includes(" | ") && !/[.!?:;]["”’)\]]*$/.test(a)) out[out.length - 1] = `${a} ${l.slice(3)}`;
+    else out.push(l);
+    return out;
+  }, []).join("\n");
+}
+
 /** The document's sections, in order. The first is the cover when there are words before the first heading. */
-export function sectionsOf(doc: Doc): { title: string; sections: Section[]; internal: string[] } {
+export function sectionsOf(doc: Doc): { title: string; sections: Section[]; internal: string[]; flow: Flow } {
   let lines = evenSizes(withoutContents(doc.lines));
   const base = bodySize(lines);
   let heads = candidates(lines, base);
@@ -429,8 +453,9 @@ export function sectionsOf(doc: Doc): { title: string; sections: Section[]; inte
     // A slide marked as the maker's own goes whole.
     const all = new Map(heads.map((h) => [h.at, h]));
     const { lines: clean, gone } = withoutInternal(lines, [], all);
-    const sections = bySlide(clean, new Map([...all].filter(([i]) => clean[i].text)), base);
-    if (sections.length >= 3) return { title, sections: sections.slice(0, SECTIONS_MOST), internal: gone };
+    const marks = new Map([...all].filter(([i]) => clean[i].text));
+    const sections = bySlide(clean, marks, base);
+    if (sections.length >= 3) return { title, sections: sections.slice(0, SECTIONS_MOST), internal: gone, flow: { lines: clean, heads: [...marks.values()] } };
   }
   const styles = sectionStyle(heads, lines, doc.pages);
   const main = heads.filter((h) => styles.has(h.style));
@@ -475,6 +500,7 @@ export function sectionsOf(doc: Doc): { title: string; sections: Section[]; inte
     opens = opens.filter((h) => lines[h.at].text);
     inside = new Map([...inside].filter(([i]) => lines[i].text));
   }
+  const flow: Flow = { lines, heads: [...opens, ...inside.values()] };
   // The small words just above a heading, at the top of a page or in capitals, are its label.
   const labels = new Map<number, string>();
   for (const h of opens) {
@@ -516,5 +542,6 @@ export function sectionsOf(doc: Doc): { title: string; sections: Section[]; inte
     else sections.push({ title: title.replace(CONTINUED, "") || title, body, page: h.page, ...(label ? { label } : {}) });
   });
   tidySections(sections);
-  return { title, sections: sections.slice(0, SECTIONS_MOST), internal: gone };
+  for (const s of sections) s.body = unbroken(s.body);
+  return { title, sections: sections.slice(0, SECTIONS_MOST), internal: gone, flow };
 }

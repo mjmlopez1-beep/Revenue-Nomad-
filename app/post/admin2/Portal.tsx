@@ -1255,9 +1255,10 @@ function SystemHealth({ a, up }: { a: Admin; up: boolean }) {
         </Card>
       ) : null}
       {ai ? (
-        <Card title="Drafting this month" line={`Estimated cost $${(ai.micros / 1_000_000).toFixed(2)}.`} data="ai">
+        <Card title="Drafting this month" line={`Estimated cost $${(ai.micros / 1_000_000).toFixed(2)}.`} how={ai.reads ? `One proposal, on average: ${ai.reads.each}` : undefined} data="ai">
           <Rows
             items={[
+              ...(ai.reads ? ([["Proposal reading", ai.reads.spent]] as [string, string][]) : []),
               ["Drafting calls", n0(ai.calls)],
               ["Tokens in", n0(ai.inTok)],
               ["Tokens out", n0(ai.outTok)],

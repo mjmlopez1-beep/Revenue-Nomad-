@@ -20,6 +20,8 @@ interface Look {
   face?: string;
   color?: string;
   item?: boolean;
+  /** How far in a list it stands: 0 is the outermost. */
+  deep?: number;
 }
 type Style = Look & { name: string; on?: string };
 
@@ -50,6 +52,7 @@ function take(l: Look, name: string, tag: string) {
     const n = Number(val);
     if (n >= 0 && n < 9) l.level = n + 1;
   } else if (name === "w:numId") l.item = val !== "0";
+  else if (name === "w:ilvl") l.deep = Number(val) || 0;
 }
 
 function stylesOf(x: string) {
@@ -132,8 +135,26 @@ interface Pages {
   put: number;
 }
 
+/**
+ * A contract whose clauses Word numbers by itself: "Services" and "Payment" are lines of a list for it, with no number in their
+ * words. A few short ones, each with words of its own under it, are the titles they are. One bold word at a clause's start is a title too.
+ */
+function clauses(lines: DocLine[], tops: number[]): void {
+  // A file with headings of its own needs none of this: there, a short line over a list is a step of the plan.
+  if (lines.filter((l) => l.level).length > 2) return;
+  const short = (l: DocLine) => words(l.text).length <= 8 && !/[.;:,]$/.test(l.text) && /^\p{Lu}/u.test(l.text);
+  const all = new Set(tops);
+  const titles = tops.filter((i) => short(lines[i]) && !lines[i].lead);
+  const over = titles.filter((i) => i + 1 < lines.length && !all.has(i + 1));
+  if (titles.length >= 4 && over.length >= titles.length * 0.75) for (const i of over) (lines[i].level = 2), delete lines[i].item;
+  const led = tops.filter((i) => lines[i].lead && words(lines[i].lead!).length <= 8 && words(lines[i].text).length >= 12);
+  if (led.length >= 4 && led.length >= tops.length * 0.75) for (const i of led) delete lines[i].item;
+}
+
 function bodyLines(x: string, st: ReturnType<typeof stylesOf>, tally: Tally): { lines: DocLine[]; pages: number; breaks: Pages } {
   const lines: DocLine[] = [];
+  /** Where each outermost line of a list went. */
+  const tops: [DocLine[], number][] = [];
   const sinks: DocLine[][] = [lines];
   const paras: Para[] = [];
   const runs: (Run | null)[] = [];
@@ -200,6 +221,7 @@ function bodyLines(x: string, st: ReturnType<typeof stylesOf>, tally: Tally): { 
           const text = mark ? t.replace(BULLET, "") : t;
           if (!text) return;
           total++;
+          if (list && !level && !mark && k === 0 && !(p.own.deep ?? look.deep)) tops.push([sink, sink.length]);
           const heavy = p.bold > p.n * 0.7 && !(lead && t.length > lead.length + 12);
           sink.push({ text, page: p.page, size: [...p.sizes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? look.size ?? 11, bold: heavy, italic: p.italic > p.n * 0.7, first: k === 0, ...(p.tracked ? { tracked: true as const } : {}), ...(level ? { level } : {}), ...((list && !level && k === 0) || mark ? { item: true } : {}), ...(p.face ? { face: p.face } : {}), ...(k === 0 && lead && lead.length < t.length && lead.length <= 90 && /\p{L}{2}/u.test(lead) ? { lead: lead.replace(BULLET, "") } : {}) });
         });
@@ -328,6 +350,7 @@ function bodyLines(x: string, st: ReturnType<typeof stylesOf>, tally: Tally): { 
   while (paras.length) endPara();
   while (tables.length) endTable();
   while (sinks.length > 1) sinks[0].push(...sinks.pop()!);
+  clauses(lines, tops.filter(([s]) => s === lines).map(([, i]) => i));
   return { lines, pages: page, breaks };
   /** What a run held before a page break stays on the page before it. */
   function endRunKeep(r: Run | null | undefined) {

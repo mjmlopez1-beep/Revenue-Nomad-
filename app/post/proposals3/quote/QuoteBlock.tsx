@@ -18,13 +18,15 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLayer } from "../../../ui/layer";
-import { CADENCES, PER, QTY_NOTE, QUOTE_COLUMNS, TERMINATION, headline, money$, rowPrice, sectionsOf, subtotalWords, totals, type Cadence, type Discount, type Money, type MoneyPick, type MoneyRow, type MoneySection, type QuoteColumn } from "@/lib/proposals/p3/money";
+import { CADENCES, PER, QTY_NOTE, QUOTE_COLUMNS, TERMINATION, headline, money$, periodWords, rowPrice, sectionsOf, subtotalWords, totals, type Cadence, type Discount, type Money, type MoneyPick, type MoneyRow, type MoneySection, type QuoteColumn } from "@/lib/proposals/p3/money";
 import "./quote.css";
 
 const FREQ: Record<Cadence, string> = { "one-time": "One-time", monthly: "Monthly", quarterly: "Quarterly", annually: "Annually" };
 const SLASH: Record<Cadence, string> = { "one-time": "", monthly: " / month", quarterly: " / quarter", annually: " / year" };
 const COL: Record<QuoteColumn, string> = { item: "Item", qty: "Quantity", price: "Price" };
 const span = (a: number, b: number) => (a === b ? `Month ${a}` : `Months ${a} to ${b}`);
+/** The months a row bills. With no term set, a fee that starts later has no last month: "From month 4". */
+const rowSpan = (r: Pick<MoneyRow, "fromMonth" | "toMonth">, term: number | null | undefined) => (!r.toMonth && !term && (r.fromMonth ?? 1) > 1 ? `From month ${r.fromMonth}` : span(r.fromMonth ?? 1, r.toMonth ?? term ?? r.fromMonth ?? 1));
 const num = (s: string) => {
   const n = Number(s.replace(/[$,\s]/g, ""));
   return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
@@ -85,13 +87,20 @@ export interface TotalEdit {
 /** Every fee before accepting: each period, quarterly and yearly fees, one-time fees, credits, discounts, the term, what is due at signing, and the total scheduled fees. */
 export function TotalWidget({ m, pick, compact, edit }: { m: Money; pick: MoneyPick; compact?: boolean; edit?: TotalEdit }) {
   const t = totals(m, pick);
-  const whole = t.periods.length === 1 && t.periods[0].from === 1 && (!t.termMonths || t.periods[0].to === t.termMonths);
+  const whole = !t.after.length && t.periods.length === 1 && t.periods[0].from === 1 && (!t.termMonths || t.periods[0].to === t.termMonths);
+  const said = periodWords(m, t, pick);
   const [disc, setDisc] = useState(false);
   return (
     <dl className={`q-total${compact ? " q-total-s" : ""}`}>
-      {t.periods.map((p) => (
+      {t.periods.map((p, i) => (
         <div key={p.from}>
-          <dt>{whole ? "Recurring" : span(p.from, p.to)}</dt>
+          <dt>{whole ? "Recurring" : said[i]}</dt>
+          <dd>{money$(p.amount)} / month</dd>
+        </div>
+      ))}
+      {t.after.map((p) => (
+        <div key={`after${p.from}`}>
+          <dt>From month {p.from}</dt>
           <dd>{money$(p.amount)} / month</dd>
         </div>
       ))}
@@ -310,7 +319,7 @@ export function QuoteView({ m, role, pick, onPick, locked }: { m: Money; role: s
                       {r.optional ? <input type="checkbox" aria-label={`Add ${r.label}`} checked={pick.on.includes(r.id)} disabled={locked} onChange={() => flip(r.id)} /> : null}
                       <span>
                         {r.label}
-                        {r.fromMonth || r.toMonth ? <small>{span(r.fromMonth ?? 1, r.toMonth ?? m.termMonths ?? r.fromMonth ?? 1)}</small> : null}
+                        {r.fromMonth || r.toMonth ? <small>{rowSpan(r, m.termMonths)}</small> : null}
                         {r.credit ? <small>Paid at signing, credited against your first invoices</small> : null}
                         {r.discount ? <small>{r.discount.kind === "percent" ? `${r.discount.value}% off` : `${money$(r.discount.value)} off`}</small> : null}
                       </span>
@@ -625,7 +634,7 @@ export function QuoteBlock({ money, role, locked, pick, onPick, onSave }: { mone
                         <input aria-label="Description" key={r.label} defaultValue={r.label} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== r.label && upRow(r.id, { label: e.target.value.trim() })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
                         <small className={`q-src${r.source === "to confirm" || !r.amount ? " warn" : ""}`}>
                           {sourceSay(r.amount ? r.source : "to confirm")}
-                          {r.fromMonth || r.toMonth ? ` · ${span(r.fromMonth ?? 1, r.toMonth ?? m.termMonths ?? r.fromMonth ?? 1).toLowerCase()}` : ""}
+                          {r.fromMonth || r.toMonth ? ` · ${rowSpan(r, m.termMonths).toLowerCase()}` : ""}
                           {r.credit ? " · deposit, credited" : ""}
                           {r.discount ? ` · ${r.discount.kind === "percent" ? `${r.discount.value}%` : money$(r.discount.value)} off` : ""}
                           {many(m) ? (r.option ? ` · only in ${m.options!.find((o) => o.id === r.option)?.name ?? "this plan"}` : " · in every plan") : ""}

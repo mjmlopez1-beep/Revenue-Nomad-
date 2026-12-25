@@ -206,6 +206,7 @@ const __name = (f) => f;
 
 /** Threads don't work here, and why: every file is read in this one from then on. For the tests and a log line. */
 let noThread: string | null = null;
+let told = false;
 export const threadTrouble = () => noThread;
 let busy = 0;
 const waiting: (() => void)[] = [];
@@ -293,6 +294,8 @@ export async function pdfPages(buf: Buffer): Promise<RawPage[]> {
   try {
     const dir = noThread ? null : onDisk();
     const got = dir ? await inThread(buf, dir) : null;
+    // Read here instead, page by page. Said once, without a word of the file: the server should not have to.
+    if (!got && !told) (told = true), console.error("pdf reader: its thread did not start", noThread ?? "its files are not there");
     return got ?? (await here(buf));
   } catch (e) {
     if (e instanceof Half) return e.pages;

@@ -99,9 +99,9 @@ const nextConfig: NextConfig = {
   // Unset everywhere else: `npm run build` and the Dockerfile check the types as they always did.
   typescript: { ignoreBuildErrors: process.env.RN_BUILD_SKIP_TYPES === "1" },
   env: codeHashes(),
-  // An SOW's PDF is read in a thread that loads pdf.js by its path (lib/proposals/reader/pdfPages.ts): the self-contained
-  // server has those files only when they are named here. Without them the PDF is read in the server's own thread.
-  outputFileTracingIncludes: { "/api/money/sow": ["./node_modules/pdfjs-dist/legacy/build/pdf.mjs", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"] },
+  // A PDF is opened in a thread of its own (lib/proposals/reader/pdfPages.ts), and the thread loads its engine from
+  // node_modules by itself: the standalone server keeps those files, for an SOW and for a won proposal.
+  outputFileTracingIncludes: Object.fromEntries(["/api/money/sow", "/api/proposals3"].map((r) => [r, ["./node_modules/pdfjs-dist/package.json", "./node_modules/pdfjs-dist/legacy/build/pdf.mjs", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"]])),
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },

@@ -382,6 +382,26 @@ export function isThing(raw: string): boolean {
   const { things } = at();
   return things.has(w) || (w.length > 4 && (things.has(w.replace(/ies$/, "y")) || things.has(w.replace(/s$/, "")) || things.has(w.replace(/es$/, ""))));
 }
+/** Words of a trade that anyone's proposal says of its own work: "a pilot", "one concrete step", "what drives it". */
+const EVERYONES = /^(?:mine|saw|watch|stable|produce|spice|crop|stitch|patient|motor|board|class|store|lease|scale|school|home|car|bus|salt|metal|glass|child|dinner|lunch|coffee|breakfast|library|office|pilot|driver|landscape|fashion|concrete|cement|fuel|nail|hammer|uniform|auto|camera|flight|seed|harvest|snack|cookie|hay|ice|egg|tea|spa|toy|pet|pool|gas|wheel|film|guest|carrier|shower|bridge|dance|cabinet|carpenter|honey|jacket|key|barrel|brick)$/;
+const IDIOM = /\b(?:data (?:warehouses?|lakes?)|passenger seat|low[- ]hanging fruit|grain of salt|on the fence|dog ?food\w*|cherry[- ]pick\w*|eggs? in|bread and butter|piece of cake|horse race|dark horse|cash cows?|dog and pony|tip of the iceberg|under the hood|in the driver['’]s seat)\b/gi;
+/**
+ * The first word in a line that belongs to some trade: "docks", "shipyards", "a greenhouse". Merlin can't know whose trade it
+ * is, so the member is shown the line. Words any proposal uses of its own work don't count.
+ */
+export function tradeWord(line: string): string | null {
+  const { things, words } = at();
+  for (const raw of line.replace(IDIOM, " ").replace(/\[[^\]]*\]/g, " ").match(/\p{L}[\p{L}'’-]*/gu) ?? []) {
+    const w = plain(raw);
+    const one = w.replace(/ies$/, "y");
+    const bare = things.has(one) ? one : w.replace(/s$/, "");
+    if (w.length < 3 || EVERYONES.test(bare) || EVERYONES.test(w.replace(/es$/, "")) || (/^\p{Lu}/u.test(raw) && isTool(raw))) continue;
+    if (isThing(raw)) return raw;
+    // "Shipyard", "greenhouse": two words in one, and the second is a thing.
+    for (let k = 3; k <= bare.length - 4; k++) if (things.has(bare.slice(k)) && !EVERYONES.test(bare.slice(k)) && words.has(bare.slice(0, k)) && !words.has(bare)) return raw;
+  }
+  return null;
+}
 /** A capital in the middle: "PanelPal" is a name even when both halves are words. "RevOps" is not. */
 export const isCamel = (raw: string): boolean => /^\p{L}*\p{Ll}\p{Lu}\p{L}*$/u.test(raw.replace(/['’‘ʼ]s$/, "")) && !at().camel.has(plain(raw)) && !/^Mc\p{Lu}/u.test(raw);
 const STATES = new Set("AL AK AZ AR CA CO CT DE FL GA IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT NC ND NE NH NJ NM NV NY OH OK OR PA RI SC SD TN TX UT VA VT WA WI WV WY DC".split(" "));

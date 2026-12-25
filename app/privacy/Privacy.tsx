@@ -77,6 +77,11 @@ const MONEY_KEEPS =
 
 /** What Merlin keeps of a note opened from Home's "Your first reply" (lib/pipeline.ts OpenedNote), while that is on (RN_FIRST_REPLY). */
 export const OPENED_LINE = `Notes you open from Your first reply: the company, who the note is to, how it goes out and when you opened it, so Merlin can ask if you sent it. Never what the note says. Deleted when you say it went out, and after ${OPENED_KEEP_DAYS} days if you don't`;
+/** Going over a proposal they won (lib/proposals/p3/secondLook.ts, RN_P3_SECOND): what Anthropic gets, added to its row while it is on. */
+const WON_GETS =
+  " And only after you say yes to it: the words of a proposal you won and upload to make your template from, for that one reading, to find what is about that client alone. The words go as they stand, the client's names, the prices and the dates among them, with your name, firm and role. Merlin first takes out every email address, phone number, web address and street address it finds, and leaves out the parts marked internal. Never the file or its name, and nothing else from your account. Merlin keeps your template, not the file.";
+/** The same under "Changes to this policy". Its day and its version number come with the switch. */
+const WON_CHANGE = "Proposals you won. When you upload one to make your template from and say yes, its words go to Anthropic's API for that one reading, the client's names, the prices and the dates among them. Merlin takes out the email, web and street addresses and phone numbers it finds first. Merlin keeps your template, not the file.";
 
 const STARTS = dayWords(POLICY.starts, true);
 /** When the steps part starts for someone who joined before 1.9, in every version. */
@@ -98,9 +103,11 @@ const SOW_CHANGE = "Your SOWs. When you add one in Money and say yes, its text g
  * covers everyone who joined before: its words stay as they were published (scripts/fixtures/privacy-1.7.txt), with what a
  * member may since turn on said above them, apart, and the steps part, which is for everyone (lib/policy/steps.ts).
  */
-export function PrivacyView({ support, send = false, next = true, rn = false, visitors = visitorsInPolicy(), sow = false, firstReply = false }: { support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean; /** Version 1.10's part is out (lib/policy/visitors.ts). */ visitors?: boolean; /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). In 1.7 only among what a member may turn on. */ sow?: boolean; /** "Your first reply" is on (lib/firstReplyWords.ts firstReplyOn). */ firstReply?: boolean }) {
+export function PrivacyView({ support, send = false, next = true, rn = false, visitors = visitorsInPolicy(), sow = false, firstReply = false, won = false }: { support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean; /** Version 1.10's part is out (lib/policy/visitors.ts). */ visitors?: boolean; /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). In 1.7 only among what a member may turn on. */ sow?: boolean; /** "Your first reply" is on (lib/firstReplyWords.ts firstReplyOn). */ firstReply?: boolean; /** Anthropic goes over won proposals (RN_P3_SECOND). In 1.7 only among what a member may turn on. */ won?: boolean }) {
   const sendOn = send;
   send = send && next;
+  const wonOn = won;
+  won = won && next;
   const own = next ? PRIVACY_VERSION : PRIVACY_BEFORE;
   const money = moneyOn();
   const parts: Part[] = [
@@ -168,6 +175,16 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
                       all of it.
                     </li>
                   ) : null}
+                  {wonOn ? (
+                    <li>
+                      Have Anthropic read a proposal you won, when you upload one to make your template from. It is off until you say yes to it. Version {PRIVACY_BEFORE} below says Merlin sends
+                      nothing to a model provider except when it drafts or changes a proposal for you. With your yes, that changes in one way: the words of a proposal you upload there go to
+                      Anthropic&apos;s API, for that one reading, to find what is about that client alone. The words go as they stand, the client&apos;s names, the prices and the dates among
+                      them, with your name, firm and role. Merlin first takes out every email address, phone number, web address and street address it finds, and leaves out the parts marked
+                      internal. Never the file or its name, and nothing else from your account. Anthropic&apos;s API terms don&apos;t let it train its models on this. Merlin keeps your
+                      template, not the file. Without your yes, Merlin makes the template on its own server and sends it to no one.
+                    </li>
+                  ) : null}
                 </ul>
                 <p className="cl-p">Everything below is version {PRIVACY_BEFORE} as it was published.</p>
               </>
@@ -220,7 +237,10 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
               Earlier versions of a proposal: when you accept a change Merlin made, or bring a version back, the version before is kept with the proposal (up to 20) so
               you can compare it or restore it. Only you see them.
             </li>
-            <li>Your own templates, if you upload a past proposal: the headings and text read from it. The file itself is not kept.</li>
+            <li>
+              Your own templates, if you upload a past proposal: the headings and text read from it. The file itself is not kept.
+              {won ? " If you said yes to Anthropic reading it, Merlin keeps that you did, and how many it read for you each month, as numbers." : ""}
+            </li>
             {sow && next ? (
               <li>
                 Your SOWs, if you add them in Money: the terms read from each one, such as the client, what they pay, the dates and the notice, with the file&apos;s name and the short sentence
@@ -413,7 +433,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
           <li>We never use Google data for advertising, and we show no ads.</li>
           <li>
             We never use any data to train AI models. Merlin&apos;s server calls no AI model and sends nothing to a model provider, except when Merlin drafts or changes
-            a proposal for you{sow && next ? ", or reads an SOW you added after you said yes to that" : ""}: then that request&apos;s inputs go to Anthropic&apos;s API, and the transcript{sow && next ? " or file" : ""} is not kept.
+            a proposal for you{won ? ", or goes over one you won after you say yes" : ""}{sow && next ? ", or reads an SOW you added after you said yes to that" : ""}: then that request&apos;s inputs go to Anthropic&apos;s API, and the transcript{(sow && next) || won ? " or the file" : ""} is not kept.
           </li>
           {next ? (
             <li>
@@ -575,7 +595,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
             {next ? " That includes whether you added your Revenue Nomad profile, and your badge level if you did." : ""}
           </p>
           <p className="cl-p">
-            What your assistant&apos;s provider does with those answers is set by your own account with that provider. Merlin itself calls no AI model, except the proposal drafting{sow && next ? " and SOW reading" : ""} you can turn on. You can see and
+            What your assistant&apos;s provider does with those answers is set by your own account with that provider. Merlin itself calls no AI model, except the proposal drafting{won && sow && next ? ", the reading of a proposal you won and SOW reading, all of which" : won ? " and the reading of a proposal you won, both of which" : sow && next ? " and SOW reading" : ""} you can turn on. You can see and
             disconnect every assistant you added in Your credits, under Connected apps.
           </p>
           <p className="cl-p">
@@ -604,6 +624,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
                 <p>
                   {next && p.next ? p.gets.replace(/\.$/, "") + p.next : p.gets}
                   {sow && next && p.who.startsWith("Anthropic") ? SOW_GETS : ""}
+                  {won && p.who.startsWith("Anthropic") ? WON_GETS : ""}
                 </p>
               </li>
             ))}
@@ -728,7 +749,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
                 {own} says that {PRIVACY_BEFORE} didn&apos;t:
               </p>
               <ul className="df-bullets">
-                {[...CHANGES, ...(visitors ? [VISITORS_CHANGE] : []), ...(sow ? [SOW_CHANGE] : [])].map((x) => (
+                {[...CHANGES, ...(won ? [WON_CHANGE] : []), ...(visitors ? [VISITORS_CHANGE] : []), ...(sow ? [SOW_CHANGE] : [])].map((x) => (
                   <li key={x}>{x}</li>
                 ))}
                 <li>The steps you take in Merlin, and who sees them. It is the one part that is also for members who joined before.</li>

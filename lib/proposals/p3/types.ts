@@ -8,6 +8,7 @@
  * payload is built field by field in client.ts from an allow-list; nothing is copied whole.
  */
 import type { Cadence, Discount, Money, MoneyPick, MoneySection, QuoteColumn } from "./money";
+import type { OwnAmount, PriceRead } from "../reader/price";
 
 export const BLOCK_KINDS = ["cover", "summary", "heard", "outcomes", "plan", "how", "operator", "proof", "investment", "terms", "accept", "custom"] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
@@ -44,6 +45,8 @@ export interface P3Block {
   layout?: BlockLayout;
   /** The block's look, set from its style button. Absent: paper, normal width, normal spacing. */
   style?: BlockStyle;
+  /** The headline stands alone: a section of the member's own that needs no small label. `title` still names it in the editor. */
+  bare?: true;
 }
 export const BLOCK_LAYOUTS = ["text", "title", "timeline", "bio", "features"] as const;
 export type BlockLayout = (typeof BLOCK_LAYOUTS)[number];
@@ -67,16 +70,102 @@ export interface SavedBlock {
   style?: BlockStyle;
   at: string;
 }
-/** A saved template: the page's structure (titles, layouts, looks), never a client's name, fees, dates or words. */
+/** Where a template block's words come from next time: the member's own, written new for each client, the case study that fits best, or signing. */
+export const TPL_FROM = ["yours", "new", "match", "sign"] as const;
+export type TplFrom = (typeof TPL_FROM)[number];
+/** What a template sells. */
+export const TPL_SELLS = ["retainer", "audit", "project", "advisory", "cover", "sprint"] as const;
+export type TplSells = (typeof TPL_SELLS)[number];
+export const SELLS_NAME: Record<TplSells, string> = { retainer: "Monthly retainer", audit: "Audit, then monthly", project: "Project", advisory: "Advisory hours", cover: "Cover for a leader", sprint: "90 day sprint" };
+export type { PriceRead };
+/** One block of a saved template. `body`: the member's own words, with [client], [date] and the like where the old client's were. Never an old client's name. */
+export interface TemplateBlock {
+  kind: BlockKind;
+  title: string;
+  layout?: BlockLayout;
+  style?: BlockStyle;
+  from?: TplFrom;
+  body?: string;
+  /** The small label over it on the page, when the page has no name for its kind. None: its title stands alone. */
+  label?: string;
+}
+/** One of the packages they sell, by their own name for it. `pick`: the one they recommend. */
+export interface TplPack {
+  name: string;
+  price: PriceRead;
+  pick?: true;
+  /** What they say of it, and what is in it, in their words. */
+  about?: string;
+  has?: string[];
+}
+/** A saved template: the page's structure (titles, layouts, looks), never a client's name, fees, dates or words. From a file or one of Merlin's kinds, the member's own words too. */
 export interface SavedTemplate {
   id: string;
   name: string;
-  blocks: { kind: BlockKind; title: string; layout?: BlockLayout; style?: BlockStyle }[];
+  blocks: TemplateBlock[];
   at: string;
+  /** What it sells, what they usually charge for it, and the seat it is for ("Fractional CFO"). */
+  sells?: TplSells;
+  price?: PriceRead;
+  /** Two or three packages the client picks from. Then `price` is the one they recommend, if any. */
+  packs?: TplPack[];
+  role?: string;
+  /** Where it came from: a page in Merlin, a file they uploaded, or one of Merlin's kinds. */
+  source?: "page" | "file" | "merlin";
+  /** The member's own firm, as their file says it: known the next time they upload one. */
+  firm?: string;
+}
+/** A line that came out because Merlin could not tell whose a name in it is: it goes back with one tap. The name itself is not kept here: "[name]" stands for it. */
+export interface PendingLine {
+  text: string;
+  /** Which line of the part it stood before, and how many sentences of that line come before it. */
+  at: number;
+  s?: number;
+  mark?: string;
+  /** How many names are blank in it that may be the member's own. 0: the line goes back with its blanks. */
+  n: number;
+}
+export interface PendingPart {
+  title: string;
+  /** What the part is called when its own title can't stay. */
+  called: string;
+  /** The small label over it on the page: the file's own, or what the part is. "" for a title that stands alone. */
+  label: string;
+  kind: BlockKind;
+  from: TplFrom;
+  body: string;
+  /** Written new each time, but these words of theirs are free of the old client: there if they would rather keep them. */
+  spare?: string;
+  /** Their own amounts for the [amount] blanks of `body`, in order: an extra day, a share, a cap. */
+  rates?: OwnAmount[];
+  lines?: PendingLine[];
+  /** The price stands in this part, and the file has no part of its own for it: on the page it comes right after. */
+  priced?: true;
+}
+/** One upload waiting for "Looks right". Scrubbed words only: no file, no file name, no old client's name. Replaced by the next upload, gone once saved, and after 7 days. */
+export interface PendingTemplate {
+  id: string;
+  at: string;
+  source: "file" | "merlin";
+  name: string;
+  role?: string;
+  sells: TplSells;
+  price: PriceRead | null;
+  packs?: TplPack[];
+  /** The file gave no price, or more than one amount that could be it: nothing is saved until the member said which. */
+  unpriced?: true;
+  parts: PendingPart[];
+  /** The work they have done for others, as the file tells it: saved to their Evidence Bank with the template. */
+  stories: { title: string; body: string; quote?: string; said?: string; client?: string }[];
+  firm?: string;
+  /** The old client's names as salted hashes: a name put back is checked against them, and nobody can read them here. */
+  salt: string;
+  marks: string[];
 }
 export interface P3Library {
   blocks: SavedBlock[];
   templates: SavedTemplate[];
+  pending?: PendingTemplate;
 }
 /** A success story chosen from the member's Evidence Bank, as the page will show it. */
 export interface P3Proof {
@@ -191,6 +280,14 @@ export interface P3 {
    * to the client when it went live. The member's alone.
    */
   served?: { given: { id: string; title: string; version: string }[]; shown: { id: string; title: string; version: string }[] };
+  /** Started from one of the member's templates that holds words: its blanks are answered before the page is shared. */
+  tpl?: {
+    id: string;
+    name: string;
+    sells?: TplSells;
+    /** The template's price where their own words say it too ("What we charge: $9,000 a month"). When the page's price changes, those words are asked about. */
+    fees?: number[];
+  };
   /** Set aside from the list by the member. Nothing else changes. */
   archivedAt?: string;
   /** Offered on Won, on the member's tap: a case study's start from the accepted proposal, results left blank. Nothing is added to the bank from here. */
@@ -217,7 +314,7 @@ export interface Client3 {
   start: string | null;
   daysAWeek: string | null;
   /** `layout` and `style` are the block's look as the member set it (fixed choices only; a picture is the member's own upload). Absent on pages frozen before they existed. */
-  blocks: { id: string; kind: BlockKind; title: string; heading: string; body: string; quotes: { text: string; who: string }[]; layout?: BlockLayout; style?: BlockStyle }[];
+  blocks: { id: string; kind: BlockKind; title: string; heading: string; body: string; quotes: { text: string; who: string }[]; layout?: BlockLayout; style?: BlockStyle; bare?: true }[];
   proof: { title: string; client: string; story: string; outs: { k: string; was: string; now: string }[] }[];
   money: {
     rows: { id: string; label: string; amount: number; cadence: Cadence; fromMonth?: number; toMonth?: number; optional?: boolean; defaultOn?: boolean; credit?: boolean; option?: string; qty?: number; discount?: Discount; section?: string }[];

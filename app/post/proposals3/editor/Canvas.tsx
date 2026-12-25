@@ -276,7 +276,7 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
     if (b.kind === "cover")
       return (
         <div className="pe-in pe-cover-in">
-          <p className="pe-cover-who">{br.logo ? <img src={br.logo} alt="" /> : null}{v.preview.role} proposal</p>
+          <p className="pe-cover-who">{br.logo ? <img src={br.logo} alt="" /> : null}{b.bare ? "Proposal" : `${v.preview.role} proposal`}</p>
           {heading("h1", v.proposal.title)}
           {edit ? <Ed className="pe-body" rich value={b.body} onSave={save} ph="A line or two under the title (optional)" /> : b.body ? <div className="pe-body"><Rich text={b.body} /></div> : null}
           <p className="pe-prepared">Prepared for {v.preview.company || "your client"}<br />Prepared by {v.preview.author.name}{v.preview.author.firm && v.preview.author.firm !== v.preview.author.name ? `, ${v.preview.author.firm}` : v.preview.author.title ? `, ${v.preview.author.title}` : ""}</p>
@@ -305,7 +305,7 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
     const author = v.preview.author;
     return (
       <div className={`pe-in pe-l-${layout}`}>
-        {layout === "title" ? null : <p className="pe-label">{b.title}</p>}
+        {layout === "title" || b.bare ? null : <p className="pe-label">{b.title}</p>}
         {heading("h2")}
         {layout === "timeline" ? (
           <Timeline b={b} edit={edit} save={save} />

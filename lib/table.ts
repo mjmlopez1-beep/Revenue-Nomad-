@@ -253,6 +253,7 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
+import { WON_READS_SAID, setWonReads, wonReadsOf } from "./proposals/p3/secondReads";
 import { lookingOpen, visitorsOn } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
 import { landingOn, leadLandingOn } from "./landing";
@@ -4237,7 +4238,7 @@ export async function quietReads(): Promise<{ passes: string[]; tables: string[]
 const FRESH_QUIET = new Set([
   "follows", "signals", "seen", "ips", "digest", "schedule", "radar", "about", "websites", "lockedViews", "firstOpen", "visitDays", "zones",
   "pipeline", "money", "companyNotes", "personDrafts", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "moves", "voice", "setupDrafts",
-  "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
+  "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates", "p3lib",
   "memberSignatures", "evidence", "caseShare", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens", "leadersRun",
   "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
@@ -7936,7 +7937,7 @@ const NOBODY_BLIND = new Set([
   // Each member's own, read for their own Me and pages only: their contacts and files (Google, LinkedIn), their routes,
   // their drafts and what AI wrote for them, their messages, proposals, documents, templates, signature, evidence and peers.
   "network", "paths", "routes", "routeStats", "setupDrafts", "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox",
-  "conversations", "blocks", "messageReports", "proposals", "documents", "myTemplates", "memberSignatures", "evidence", "caseShare", "peers", "close", "grow", "sentLinks",
+  "conversations", "blocks", "messageReports", "proposals", "documents", "myTemplates", "p3lib", "memberSignatures", "evidence", "caseShare", "peers", "close", "grow", "sentLinks",
   // Pods (lib/pods): members' own groups, sharing and threads. No record reads them.
   "pods",
   // The background jobs' run records and the month's paid calls (lib/worker/runs.ts, Data operations and the spend brakes):
@@ -10206,6 +10207,7 @@ async function fullView(
       picture: picFor(prof.picture, me.id, true, pubId),
       // Let fractionals I'm connected with see where I can help (warm paths' layer 3): off until they turn it on.
       sightShare: !!prof.sightShare,
+      ...wonReadsOf(s, me),
       // How other members see their name, and how many name changes are left (lib/memberName.ts).
       shownAs: nameForOthers(me.name, prof),
       nameChangesLeft: Math.max(0, NAME_CHANGES_MAX - recentNameChanges(prof.nameLog, nowMs)),
@@ -14538,6 +14540,10 @@ export async function perform(
             return { message };
           }
           // Warm paths' layer 3 (lib/paths/layers.ts): connected fractionals see the companies this member can reach, never who.
+          if (typeof a.wonReads === "boolean" && wonReadsOf(s, me).wonReads !== undefined) {
+            setWonReads(s, me.id, a.wonReads, Date.now());
+            return { message: a.wonReads ? WON_READS_SAID.on : WON_READS_SAID.off };
+          }
           if (typeof a.sightShare === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };
             if (a.sightShare) p.sightShare = true;
@@ -15280,6 +15286,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   del(s.testMarks);
   del(s.personDrafts);
   del(s.myTemplates);
+  // Their saved blocks and templates in the rebuilt Proposals (lib/proposals/p3), and a file read and not yet kept: their own words.
+  del(s.p3lib);
   del(s.aiDrafts);
   // Their Evidence Bank (lib/evidence): every case, and their agreement for Merlin to write them.
   forgetMemberEvidence(s.evidence, id);
@@ -16828,7 +16836,7 @@ function closeUseOf(s: State, memberId: string, sinceIso: string): CloseUse {
     if (d.createdAt >= sinceIso) made++;
     if (d.sentAt && d.sentAt >= sinceIso) sent++;
   }
-  const drafted = (s.aiUsage?.[memberId]?.log ?? []).filter((l) => l.at >= sinceIso).length;
+  const drafted = (s.aiUsage?.[memberId]?.log ?? []).filter((l) => l.at >= sinceIso && !l.read).length;
   return { made, drafted, sent };
 }
 /** The plan the trial nudges toward (PlanView.keep): Close for an active Close user in their trial, else Pro. */

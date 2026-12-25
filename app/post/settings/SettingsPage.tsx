@@ -398,7 +398,7 @@ export function SettingsPage() {
       {sec === "priv" && <PrivSec say={say} />}
       {sec === "agents" && <AgentsSec apps={apps} />}
       {sec === "plan" && <PlanSec />}
-      {sec === "data" && <DataSec onConn={() => go("conn")} />}
+      {sec === "data" && <DataSec onConn={() => go("conn")} say={say} />}
     </section>
   ) : null;
 
@@ -1469,11 +1469,18 @@ function PlanSec() {
 
 /* ---------- Your account ---------- */
 
-function DataSec({ onConn }: { onConn: () => void }) {
+function DataSec({ onConn, say }: { onConn: () => void; say: (t: string, err?: boolean) => void }) {
   const c = useApp();
   const me = c.me;
   // Granola is named only while it is on for this member (its status says on: false when the flag is off).
   const granolaOn = !!useGranola().status?.on;
+  const [busy, setBusy] = useState(false);
+  const wonReads = async () => {
+    setBusy(true);
+    const r = await c.act({ type: "settings", wonReads: !me.wonReads }, { quiet: true, silentError: true });
+    setBusy(false);
+    say(r.message || (r.ok ? "Saved." : "That didn't go through. Try again."), !r.ok);
+  };
   return (
     <div className="st-body">
       <div className="st-col">
@@ -1498,6 +1505,18 @@ function DataSec({ onConn }: { onConn: () => void }) {
             Read it
           </a>
         </div>
+        {/* The yes Merlin asks for once, before the first template from a proposal they won (lib/proposals/p3/secondReads.ts). */}
+        {me.wonReads === undefined ? null : (
+          <SwitchRow
+            id="won-reads"
+            t="Anthropic reads proposals you won"
+            d="When you upload one for a template, its words are sent with names, prices and dates as written."
+            note={me.wonReads ? undefined : "Merlin asks you before the next one."}
+            on={me.wonReads}
+            busy={busy}
+            onFlip={() => void wonReads()}
+          />
+        )}
         <div className="st-act">
           <span className="st-two">
             <strong>Delete what a connection gave Merlin</strong>

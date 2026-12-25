@@ -7,6 +7,7 @@ import { moneySowOn } from "@/lib/moneySow/flag";
 import { sendOn } from "@/lib/send";
 import { podsOn } from "@/lib/pods/core";
 import { rnLinkOn } from "@/lib/rnlink/client";
+import { secondOn } from "@/lib/proposals/p3/secondReads";
 
 /** Read per request, so Approve and send's switch (RN_SEND) set at run time is on the page. */
 export const dynamic = "force-dynamic";
@@ -19,5 +20,5 @@ export const metadata: Metadata = {
 
 /** The public "Where your data goes" page, linked from the landing page's footer and Your credits. Same content as docs/data-flows.md. */
 export default function Page() {
-  return <DataFlows send={sendOn()} pods={podsOn()} rn={rnLinkOn()} warm2={process.env.RN_WARM2 === "1"} sow={moneySowOn()} />;
+  return <DataFlows send={sendOn()} pods={podsOn()} rn={rnLinkOn()} warm2={process.env.RN_WARM2 === "1"} sow={moneySowOn()} won={secondOn()} />;
 }

@@ -6,6 +6,7 @@ import { moneySowOn } from "@/lib/moneySow/flag";
 import { firstReplyOn } from "@/lib/firstReplyWords";
 import { sendOn } from "@/lib/send";
 import { rnLinkOn } from "@/lib/rnlink/client";
+import { secondOn } from "@/lib/proposals/p3/secondReads";
 
 /** Read per request, so the support address set at run time (RN_SUPPORT_EMAIL) is on the page. */
 export const dynamic = "force-dynamic";
@@ -22,5 +23,5 @@ export const metadata: Metadata = {
  */
 export default async function Page({ searchParams }: { searchParams: Promise<{ v?: string | string[] }> }) {
   const { v } = await searchParams;
-  return <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} sow={moneySowOn()} firstReply={firstReplyOn()} next={v !== PRIVACY_BEFORE} />;
+  return <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} sow={moneySowOn()} won={secondOn()} firstReply={firstReplyOn()} next={v !== PRIVACY_BEFORE} />;
 }

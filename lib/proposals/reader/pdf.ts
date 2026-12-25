@@ -75,7 +75,7 @@ function segments(items: RawItem[], fonts: Record<string, string>): Seg[] {
       const f = fontAt(big.font);
       const chars = cur.reduce((n, i) => n + i.str.trim().length, 0);
       const heavy = cur.filter((i) => fontAt(i.font).bold).reduce((n, i) => n + i.str.trim().length, 0);
-      // "1   Tell me which pace you want": a step's number, set apart from its words.
+      // "1   Pick a start day": a step's number, set apart from its words.
       if (cur.length > 1 && /^\d{1,2}$/.test(cur[0].str.trim()) && /^\s*\p{Lu}/u.test(cur[1].str) && cur[1].x - (cur[0].x + cur[0].w) >= cur[1].size * 0.45) text = text.replace(/^\s*(\d{1,2})\s*/, "$1. ");
       const t = tidy(text);
       const lead = tidy(bold);

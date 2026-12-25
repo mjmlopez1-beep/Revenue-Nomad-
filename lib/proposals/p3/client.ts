@@ -37,7 +37,7 @@ export function client3(p: Pick<StoredProposal, "companyName" | "fields"> & { p3
     brand: { source: b.source, cover: b.cover, onCover: b.onCover, accent: b.accent, onAccent: b.onAccent, ink: b.ink, paper: b.paper, logo: b.logo },
     start: x.start,
     daysAWeek: x.daysAWeek,
-    blocks: x.blocks.map((k) => ({ id: k.id, kind: k.kind, title: k.title, heading: k.heading, body: k.body, quotes: (k.quotes ?? []).map((q) => ({ text: q.text, who: q.who })), layout: layoutOf(k), ...(lookOf(k.style) ? { style: lookOf(k.style) } : {}) })),
+    blocks: x.blocks.map((k) => ({ id: k.id, kind: k.kind, title: k.title, heading: k.heading, body: k.body, quotes: (k.quotes ?? []).map((q) => ({ text: q.text, who: q.who })), layout: layoutOf(k), ...(lookOf(k.style) ? { style: lookOf(k.style) } : {}), ...(k.bare ? { bare: true as const } : {}) })),
     // A case's client is named only when the case is marked named; else it reads as the case describes them.
     proof: x.proof.map((c) => ({ title: c.title, client: c.client, story: c.story, outs: c.outs.map((o) => ({ k: o.k, was: o.was, now: o.now })) })),
     money: {

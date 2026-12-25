@@ -118,6 +118,8 @@ const CLAUDE_OK = new Set([
   // Its screens (owner, Dec 21, 2026, mockups C1 to C3): Ask Claude or ChatGPT (copy a prompt, paste the answer), or connect it.
   "app/onboard/AskApp.tsx",
   "app/onboard/connectApps.ts",
+  // What you sell: the member asks their own Claude or ChatGPT for the proposal they wrote there (owner's template brief, 2026-12-24).
+  "app/post/proposals3/template/Templates.tsx",
   // "Connect your network to see who you know here" on a company: Google, the LinkedIn file, or their own Claude or ChatGPT (owner beta, 2026-12-03).
   "app/post/ui3/ImportPicker.tsx",
   "app/post/Integrations.tsx",

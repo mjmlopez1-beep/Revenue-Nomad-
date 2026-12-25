@@ -50,7 +50,19 @@ export const LOG_KEEP = 200;
 /** Proposal ids kept as counted (newest last). */
 const COUNTED_KEEP = 2000;
 
+/** What going over one won proposal took (p3/secondLook.ts). Numbers only: never the member, the client or a word of it. */
+export interface ReadRun {
+  /** Lines it was asked about. */
+  lines: number;
+  secs: number;
+  /** Lines marked as the old client's, lines with words to blank, and lines without an answer that can be used. */
+  theirs: number;
+  blank: number;
+  unread: number;
+}
 export interface AiUsageLog {
+  /** Set on a won proposal read for a template: that is no draft. */
+  read?: ReadRun;
   at: string;
   inTok: number;
   outTok: number;
@@ -92,6 +104,8 @@ export interface AiUsageRec {
   counted?: string[];
   /** Merlin's changes, by proposal id. */
   changes?: Record<string, number>;
+  /** Won proposals Anthropic may go over for a template (p3/secondReads.ts): when they said yes, and how many were read in `month`. */
+  reads?: { agreedAt?: string; month?: string; n?: number };
 }
 
 export const monthOf = (ms: number) => new Date(ms).toISOString().slice(0, 7);
@@ -128,8 +142,8 @@ const propPackOf = (rec: AiUsageRec | null): number => {
   return (bought || (rec.packMicros > 0 ? 1 : 0)) * PACK_PROPOSALS;
 };
 
-/** The record to change, made or brought to this month. */
-function recToChange(s: State, memberId: string, nowMs: number): AiUsageRec {
+/** The record to change, made or brought to this month. Inside a mutate. */
+export function recToChange(s: State, memberId: string, nowMs: number): AiUsageRec {
   const rec = recOf(s, memberId) ?? { month: monthOf(nowMs), usedMicros: 0, packMicros: 0, log: [] };
   rec.propPack = propPackOf(rec);
   if (rec.month !== monthOf(nowMs)) {

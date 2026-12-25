@@ -53,7 +53,8 @@ const moneyOf = (c: Client3): Money => ({ ...c.money, rows: c.money.rows.map((r)
 /** The bar's two lines: the first period's fee, and what else. Never a fee times the term as the headline. */
 export function barWords(m: Money, pick: MoneyPick): { big: string; small: string } {
   const t = totals(m, pick);
-  const step = t.periods.length > 1 ? `then ${money$(t.periods[1].amount)} from month ${t.periods[1].from}` : "";
+  const next = t.periods[1] ?? t.after[0];
+  const step = next ? `then ${money$(next.amount)} from month ${next.from}` : "";
   const e = t.every[0];
   return {
     big: t.firstMonth ? `${money$(t.firstMonth)} a month` : e ? `${money$(e.amount)} ${PER[e.cadence]}` : `${money$(t.onceTotal)} once`,
@@ -109,7 +110,7 @@ export function BlockBody({ c, b, pick, onPick, locked, title, prepared, openUnt
   if (b.kind === "cover")
     return (
       <div className="pe-in pe-cover-in">
-        <p className="pe-cover-who">{c.brand.logo ? <img src={c.brand.logo} alt={`${c.company} logo`} /> : null}{c.role} proposal</p>
+        <p className="pe-cover-who">{c.brand.logo ? <img src={c.brand.logo} alt={`${c.company} logo`} /> : null}{b.bare ? "Proposal" : `${c.role} proposal`}</p>
         <h1 className="pe-h">{b.heading || title}</h1>
         {b.body ? <div className="pe-body"><Rich text={b.body} /></div> : null}
         <p className="pe-prepared">
@@ -167,8 +168,8 @@ export function BlockBody({ c, b, pick, onPick, locked, title, prepared, openUnt
   const { lead, items } = layout === "text" || layout === "title" ? { lead: "", items: [] } : itemsOf(b.body);
   return (
     <div className={`pe-in pe-l-${layout}`}>
-      {layout === "title" ? null : <p className="pe-label">{b.title}</p>}
-      {b.heading && (layout === "title" || b.heading.trim().toLowerCase() !== b.title.trim().toLowerCase()) ? <h2 className="pe-h">{b.heading}</h2> : null}
+      {layout === "title" || b.bare ? null : <p className="pe-label">{b.title}</p>}
+      {b.heading && (layout === "title" || b.bare || b.heading.trim().toLowerCase() !== b.title.trim().toLowerCase()) ? <h2 className="pe-h">{b.heading}</h2> : null}
       {layout === "timeline" ? (
         <>
           {lead ? <div className="pe-lead"><Rich text={lead} /></div> : null}

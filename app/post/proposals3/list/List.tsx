@@ -10,11 +10,13 @@ import { useToast } from "../../../ui/shared";
 import type { ProposalStatus, ProposalsView } from "@/lib/proposals/types";
 import type { Row3, View3 } from "@/lib/proposals/p3/server";
 import type { P3Library } from "@/lib/proposals/p3/types";
+import { offerWords } from "@/lib/proposals/p3/priceSay";
 import { api, day, dotOf, open3, usd, when } from "../api";
 import { Ic } from "../icons";
 import { PageHead } from "../../ui3/frames";
 import { menuKeys, useLayer } from "../../../ui/layer";
 import { DealPicker } from "../builder/Builder";
+import { Templates } from "../template/Templates";
 import "../../loadState.css";
 import { useUrlFilter } from "../../urlFilter";
 
@@ -38,10 +40,13 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState<Row3 | null>(null);
+  // What you sell (RN_P3_TEMPLATES): a proposal that won, kept as the start of the next one. On only when the server says so.
+  const [canSell, setCanSell] = useState(false);
+  const [selling, setSelling] = useState(false);
   const load = useCallback(async () => {
-    const r = await api<{ rows: Row3[]; library: P3Library }>({ op: "list" });
+    const r = await api<{ rows: Row3[]; library: P3Library; templates?: true }>({ op: "list" });
     if (r.error) return setErr(r.error), setRows([]);
-    setRows(r.rows), setLib(r.library);
+    setRows(r.rows), setLib(r.library), setCanSell(!!r.templates);
   }, []);
   useEffect(() => void load(), [load]);
   // The two menus, on the one overlay system (app/ui/layer.tsx): focus on the first item, Escape and Tab close, focus back on the button.
@@ -79,6 +84,8 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
   // The counts hold the ones made the earlier way too, and that list follows the tab, so every count is a list you can see.
   const counts = tabCounts(rows ?? [], legacy);
   const legacyShown = tab === "archived" ? [] : legacy.filter((p) => tab === "all" || legacyGroupOf(p.status) === tab);
+  if (selling) return <Templates library={lib} onLibrary={setLib} onBack={() => setSelling(false)} onUse={(id) => (setSelling(false), setErr(null), setStart({ template: id }))} />;
+  const picked = start?.template ? lib.templates.find((t) => t.id === start.template) : null;
   return (
     <div className="pl3">
       {/* The heading every page has (ui3/frames.tsx PageHead): the name, one line, and the page's action at the right (UX-6). */}
@@ -86,6 +93,8 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
         title="Proposals"
         line="Give Merlin the call. It writes a short outline, you correct it, and it builds the page. Nothing is sent to anyone."
         actions={
+          <>
+            {canSell ? <button type="button" className="m-btn m-btn-secondary" data-tpl-open onClick={() => setSelling(true)}>What you sell</button> : null}
             <div className="pl3-create">
               <button type="button" className="m-btn m-btn-primary" aria-expanded={create} onClick={() => setCreate(!create)}>Create new <span aria-hidden>▾</span></button>
               {create ? (
@@ -96,6 +105,7 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
                 </div>
               ) : null}
             </div>
+          </>
         }
       />
       <div className="pl3-tabs" role="tablist" aria-label="Status">
@@ -151,10 +161,10 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
         <div className="ps-modal" role="dialog" aria-modal="true" aria-labelledby="pl3-start-h">
           <div className="ps-sheet left">
             <h2 id="pl3-start-h">{start.template ? "From a saved template" : "Blank page"}</h2>
-            <p>{start.template ? "The template gives the page its blocks and looks. The words, fees and dates are yours to add." : "A cover, a summary, the fees and Accept. Merlin writes nothing here."}</p>
+            <p>{picked?.sells ? "Your words and your price are in it. Pick the client." : start.template ? "The template gives the page its blocks and looks. The words, fees and dates are yours to add." : "A cover, a summary, the fees and Accept. Merlin writes nothing here."}</p>
             {start.template ? (
               <div className="pl3-tpls" role="radiogroup" aria-label="Template">
-                {lib.templates.map((t) => <label key={t.id}><input type="radio" name="pl3-tpl" checked={start.template === t.id} onChange={() => setStart({ template: t.id })} /><span><b>{t.name}</b><em>{t.blocks.length} blocks · saved {day(t.at)}</em></span></label>)}
+                {lib.templates.map((t) => <label key={t.id}><input type="radio" name="pl3-tpl" checked={start.template === t.id} onChange={() => setStart({ template: t.id })} /><span><b>{t.name}</b><em>{t.sells ? [t.role, offerWords(t)].filter(Boolean).join(" · ") || `Saved ${day(t.at)}` : `${t.blocks.length} blocks · saved ${day(t.at)}`}</em></span></label>)}
               </div>
             ) : null}
             <DealPicker text="" company={company} setCompany={setCompany} deal={deal} setDeal={setDeal} />
