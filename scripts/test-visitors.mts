@@ -1652,6 +1652,17 @@ try {
     check("visitors who come from one new network at once ask about it once", together === 1, together);
     check("one network's addresses take 2 paid answers a day and no more", asked.paid.length - p0 === S.NETWORK_ASKS_DAILY && S.NETWORK_ASKS_DAILY === 2, asked.paid.length - p0);
 
+    // Two companies of different names on one website.
+    const elder = async (a: string, org: string) => {
+      nets.set(a, net(org));
+      await visit(a, "ben-books");
+      await S.flushVisitors();
+      return (await rows("SELECT 1 FROM visitor_days WHERE company = 'elder.example' AND slug = 'ben-books'")).length;
+    };
+    const elders = [await elder("192.0.2.222", "AS64956 Elder Retail Stores Inc"), await elder("192.0.2.223", "AS64957 Elder Foods Inc")];
+    check("a website two companies on file share is given for the name it is shown as, never for the other's", elders.join() === "0,1", elders);
+    await db.query("DELETE FROM visitor_days WHERE company = 'elder.example'");
+    await db.query("DELETE FROM visitor_named WHERE company = 'elder.example'");
     // A source that doesn't answer.
     const mute = [211, 212, 213, 214].map((n) => `192.0.2.${n}`);
     for (const a of mute) nets.set(a, null);
@@ -1661,10 +1672,6 @@ try {
     const threeAway = [await later(mute[1]), await later(mute[2]), await later("192.0.2.216"), await later(mute[3]), await later("192.0.2.217")];
     check("three in a row, and nobody is asked for 10 minutes", S.REST_AFTER === 3 && threeAway.join() === "1,1,1,1,1" && (nets.set("192.0.2.218", null), nets.set("192.0.2.219", null), nets.set("192.0.2.220", null), [await later("192.0.2.218"), await later("192.0.2.219"), await later("192.0.2.220"), await later("192.0.2.221")].join()) === "1,1,1,0", threeAway);
     S.forgetOld(NOW + 40 * DAY); // lets go of all of it
-    // Two companies of different names on one website.
-    nets.set("192.0.2.222", net("AS64956 Elder Retail Stores Inc"));
-    await visit("192.0.2.222", "ben-books");
-    check("a website that two companies on file share names neither by the network's name of the second", !(await rows("SELECT 1 FROM visitor_named WHERE company = 'elder.example'")).length);
 
     // Made-up views.
     const from = "https://elsewhere.example";
