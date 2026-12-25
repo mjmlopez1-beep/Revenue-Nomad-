@@ -76,6 +76,8 @@ export interface ShareLink {
   backAlertAt?: string;
   /** The end of a short address, /c/<words>-<short> (RN_PULSE_CASE): 12 letters and digits, picked at random. */
   short?: string;
+  /** The client's name was hidden after the address with it was sent, so this is a new address the buyer needs. Gone once they open it. */
+  movedAt?: string;
   /** Seconds each part of the page was in front of a reader (SECTIONS ids). */
   parts?: Record<string, number>;
   /** A reader tapped Talk to <member>: when, and which reader. */
@@ -135,8 +137,8 @@ export const isShareToken = (t: unknown): t is string => typeof t === "string" &
 /** A short address's end: letters and digits that can't be mistaken for each other. 12 of them are 59 bits. */
 export const SHORT_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
 export const SHORT_RE = /(?:^|-)([a-hjkmnp-z2-9]{12})$/;
-/** What a page's address may be: a token, or words that end in a short one (only while `kit`, RN_PULSE_CASE). */
-export const isPageKey = (t: unknown, kit: boolean): t is string => isShareToken(t) || (kit && typeof t === "string" && (t as string).length <= 90 && /^[a-z0-9-]+$/.test(t) && SHORT_RE.test(t));
+/** What a page's address may be: a token, or words that end in a short one. */
+export const isPageKey = (t: unknown): t is string => isShareToken(t) || (typeof t === "string" && (t as string).length <= 90 && /^[a-z0-9-]+$/.test(t) && SHORT_RE.test(t));
 /** Words in an address: "Alderbrook Labs" is "alderbrook-labs". */
 export const slugWords = (t: string, max = 28): string =>
   t
@@ -205,6 +207,8 @@ export interface LinkView {
   /** Only with RN_PULSE_CASE: seconds by part, in page order, and the newest time a reader asked to talk (null once Mark done). */
   parts?: { id: SectionId; secs: number }[];
   askedAt?: string | null;
+  /** The address changed when the client's name was hidden: the buyer needs this one. */
+  resend?: true;
 }
 
 /** GET /api/case-share?caseId=. Without Pro: canUse false, the words and the upgrade link. */
@@ -247,7 +251,7 @@ export interface CasePageCase {
   quote: { text: string; by: string } | null;
   workType: string[];
   /** Only with RN_PULSE_CASE: the numbers to show big, the results' words when none of them does, and the client's review behind the quote. */
-  kit?: { big: { n: string; k: string }[]; words: string; review: { by: string; first: string; on: string; again: boolean } | null };
+  kit?: { big: { n: string; k: string; d?: string }[]; words: string; /** Built from wins (RN_PULSE_WINS): the detail under the title, and the wins that have no big number, one line each. */ lead?: string; wins?: { what: string; detail: string }[]; review: { by: string; first: string; on: string; again: boolean } | null };
 }
 export interface CasePage {
   status: "ok" | "off";
@@ -326,9 +330,10 @@ export const possessive = (name: string): string => `${name}${/\s.*s$/i.test(nam
 /** "today", "yesterday", "last Tuesday", "on Dec 3". */
 const whenWords = (iso: string, nowMs: number, tzMin: number) => dayWords(iso, nowMs, tzMin).replace(/^(?=[A-Z])/, "on ");
 /** The headline on a buyer's card: "Priya's link was opened again today". */
-export function buyerHead(l: Pick<LinkView, "to" | "on" | "opens" | "returns" | "lastAt" | "askedAt">, nowMs: number, tzMin = 0): string {
+export function buyerHead(l: Pick<LinkView, "to" | "on" | "opens" | "returns" | "lastAt" | "askedAt" | "resend">, nowMs: number, tzMin = 0): string {
   const who = firstOf(l.to.name);
   if (!l.on) return `${possessive(who)} link is off`;
+  if (l.resend) return `${who} needs the new link`;
   if (l.askedAt) return `${who} wants to talk`;
   if (!l.opens || !l.lastAt) return `${possessive(who)} link is not opened yet`;
   return `${possessive(who)} link was opened ${l.returns ? "again " : ""}${whenWords(l.lastAt, nowMs, tzMin)}`;

@@ -19,6 +19,8 @@
  *
  * Pure: no imports from lib/table.ts, so lib/table.ts can import the purge and merge helpers.
  */
+import type { PulseView } from "../pulse/types";
+import type { ClientWinsView } from "../wins/types";
 
 export type CaseStatus = "draft" | "ready";
 /** How a case's text was written: joined from the answers by Merlin's template, by Merlin, or typed by the member. */
@@ -71,6 +73,14 @@ export interface CaseAnswers {
   did: string;
   /** What changed, in numbers, as they typed it. */
   numbers: string;
+}
+
+/** A win from the member's record on a case (RN_PULSE_WINS): the line of the answers it is, and its parts. Shown by itself while that line is still there. */
+export interface CaseWin {
+  line: string;
+  day: string;
+  what: string;
+  detail?: string;
 }
 
 export interface EvidenceCase {
@@ -136,6 +146,8 @@ export interface EvidenceCase {
    * and the review as it stood. "Reviewed by" shows only while the case's quote is still that review, word for word.
    */
   rn?: { key: string; readAt: string; big?: { n: string; k: string; from: string }[]; review?: CaseReview; had?: true };
+  /** The wins it was built from (lib/wins/caseOf.ts). */
+  wins?: CaseWin[];
   /** Outreach drafts this case went into: when, and the company's public id (one a company a day). The newest kept. */
   drafted?: { at: string; co: string }[];
   /** The case as it reads. */
@@ -321,7 +333,7 @@ export interface EvidenceList {
   /** Merlin can write a case from the answers (switched on, and this member's plan has it). */
   ai: { on: boolean; agreed: boolean };
   /** The new case study page and a link for each buyer (RN_PULSE_CASE). Absent while off. `rn`: whether their Revenue Nomad profile can be read, and when it last was. */
-  kit?: { rn: { can: boolean; readAt: string | null } };
+  kit?: { rn: { can: boolean; readAt: string | null }; wins?: ClientWinsView[]; pulse?: PulseView };
 }
 
 export type MatchLabel = "Same" | "Close" | "Different";

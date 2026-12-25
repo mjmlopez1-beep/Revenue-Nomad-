@@ -29,7 +29,10 @@ import { caseMotionOf, rankCases, scoreCase, type CompanyFacts } from "./match";
 import { closestCase, type ClosestProof, type ProofCase } from "./closest";
 import { allTags, cleanTags, fitTags, suggestTags } from "./tags";
 import { nameMayShow } from "../california";
-import { pulseCaseOn } from "../pulse/flags";
+import { pulseCaseOn, pulseOn, pulseWinsOn } from "../pulse/flags";
+import { pulseViewIn } from "../pulse/store";
+import { winsViewIn } from "../wins/store";
+import { caseDates, plainNumbers, winsOn } from "../wins/caseOf";
 import { rnLinkOn } from "../rnlink/client";
 import { NEEDS_WORDS, caseHasContent, caseReady, shownStatus } from "./quality";
 import { closeTierMonth, closeTierName, closeTierYear } from "../billing/rules";
@@ -166,17 +169,17 @@ export const safeText = (c: EvidenceCase, t: string) => (c.clientNamed ? t : scr
  * named and the person isn't in California by where they're based (lib/california.ts), else their
  * title only ("The CEO"), else nothing.
  */
-export function quoteByOut(c: Pick<EvidenceCase, "clientNamed" | "clientName" | "quote">): string {
+export function quoteByOut(c: Pick<EvidenceCase, "clientNamed" | "clientName" | "quote">, off: (name: string) => boolean = () => false): string {
   const q = c.quote;
   if (!q) return "";
   const title = q.title.trim();
-  if (q.by.trim() && c.clientNamed && c.clientName && nameMayShow({ location: q.where })) return title ? `${q.by.trim()}, ${title}` : q.by.trim();
+  if (q.by.trim() && c.clientNamed && c.clientName && nameMayShow({ location: q.where }) && !off(q.by)) return title ? `${q.by.trim()}, ${title}` : q.by.trim();
   return title ? `The ${title.replace(/^the\s+/i, "")}` : "";
 }
 /** A case's quote as it may go out (scrubbed while the client is hidden), or undefined without one. */
-export function quoteOut(c: EvidenceCase): { text: string; by: string } | undefined {
+export function quoteOut(c: EvidenceCase, off?: (name: string) => boolean): { text: string; by: string } | undefined {
   if (!c.quote?.text) return undefined;
-  return { text: safeText(c, c.quote.text), by: safeText(c, quoteByOut(c)) };
+  return { text: safeText(c, c.quote.text), by: safeText(c, quoteByOut(c, off)) };
 }
 /** The client's review behind a case's quote: only while the quote is still theirs, word for word. Edited, it is the member's own quote again. */
 export function reviewOf(c: Pick<EvidenceCase, "quote" | "rn">): CaseReview | null {
@@ -218,7 +221,7 @@ export function caseView(c: EvidenceCase, reveal = false): CaseView {
     fn: c.fn,
     start: c.start,
     end: c.end,
-    dates: datesOf(c.start, c.end),
+    dates: caseDates(c),
     hours: c.hours,
     size: c.size,
     revenue: c.revenue,
@@ -382,7 +385,9 @@ function applyPatch(c: EvidenceCase, p: Record<string, unknown>, nowIso: string)
     else delete c.quote;
   }
   if (has("outcomes")) c.outcomes = outcomesOf(p.outcomes);
-  else if (c.answers.numbers !== before.answers.numbers) c.outcomes = parseOutcomes(c.answers.numbers).outcomes;
+  else if (c.answers.numbers !== before.answers.numbers) c.outcomes = parseOutcomes(plainNumbers(c)).outcomes;
+  // A win's line the member changed is their own words from now on.
+  if (c.wins && !(c.wins = winsOn(c)).length) delete c.wins;
   // How it reads while hidden: Merlin's from the facts until the member writes their own, and never with the name in it.
   if (has("clientLabel")) {
     const l = line(p.clientLabel, L.label);
@@ -468,7 +473,7 @@ export async function listEvidence(token: string | null, o: { reveal?: boolean; 
   const me = meOf(seed, s, token);
   const mine = mineIn(s, me.id);
   const tags = { categories: fitTags().categories.map((c) => c.name), tags: allTags() };
-  const common = { limit: L.cases, tags, problems: [...PROBLEMS], motions: [...CASE_MOTIONS], ai: aiState(s, me.id), ...(pulseCaseOn() ? { kit: { rn: rnState(s, me.id) } } : {}) };
+  const common = { limit: L.cases, tags, problems: [...PROBLEMS], motions: [...CASE_MOTIONS], ai: aiState(s, me.id), ...(pulseCaseOn() ? { kit: { rn: rnState(s, me.id), ...(pulseWinsOn() && T.closeNow(s, me.id, nowMs) ? { wins: winsViewIn(seed, s, me.id), ...(pulseOn() ? { pulse: pulseViewIn(seed, s, me.id) } : {}) } : {}) } } : {}) };
   if (!T.closeNow(s, me.id, nowMs)) return { canUse: false, plan: CLOSE_EVIDENCE, upgrade: upgradeUrl(base(o.origin), "evidence"), kept: mine.length, cases: [], ...common, tags: { categories: tags.categories, tags: [] }, ai: { on: false, agreed: common.ai.agreed } };
   const earns = earnsIn(seed, s, me, nowMs);
   const cases = [...mine].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0)).map((c) => ({ ...caseView(c, !!o.reveal), ...(earns.has(c.id) ? { earns: earns.get(c.id)! } : {}) }));
@@ -762,6 +767,7 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     if (!work.took) delete c.took;
     if (!work.review) delete c.review;
     if (!work.checks) delete c.checks;
+    if (!work.wins) delete c.wins;
     Object.assign(c, work);
     return caseView(c, o.agent === undefined);
   });

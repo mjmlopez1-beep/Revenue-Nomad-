@@ -355,6 +355,10 @@ export interface AgentOffer {
   granola: boolean;
   /** The call triggers (RN_CALL_TRIGGERS): get_call_pack. */
   calls?: boolean;
+  /** The record of wins (RN_PULSE_WINS): add_win. */
+  wins?: boolean;
+  /** The weekly pulse (RN_PULSE): weekly_pulse. */
+  pulse?: boolean;
   /** Approve, then send (RN_SEND): queue_note. */
   send?: boolean;
   /** Clients from an SOW (RN_MONEY_SOW): add_my_clients. */

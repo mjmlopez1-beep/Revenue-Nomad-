@@ -172,5 +172,7 @@ export function mergeToastText(a: string, b: string): string {
     return `Unlocked ${ua[1]} and ${lower(ub[1])} · ${words(n(ua) + n(ub))}`;
   }
   const end = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
+  // The same words twice (two quick saves) are said once.
+  if (end(a) === end(b) || end(a).endsWith(` ${end(b)}`)) return a.trim();
   return `${end(a)} ${b.trim()}`;
 }

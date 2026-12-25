@@ -18,6 +18,8 @@
  */
 import { errorText } from "../../ui/shared";
 import { refreshEvidence } from "../useClosest";
+import type { PulseView } from "@/lib/pulse/types";
+import type { ClientWinsView } from "@/lib/wins/types";
 import type { Study, StudyInput, TagCatalogue } from "./types";
 
 const URL = "/api/evidence";
@@ -45,7 +47,7 @@ export interface Bank {
   tags: TagCatalogue;
   limit: number;
   /** The new case study page is on (RN_PULSE_CASE), and whether their Revenue Nomad profile can be read into case studies. */
-  kit?: { rn: { can: boolean; readAt: string | null } };
+  kit?: { rn: { can: boolean; readAt: string | null }; wins?: ClientWinsView[]; pulse?: PulseView };
 }
 
 /** The member's case studies with their clients named, and the tag catalogue. */
@@ -56,7 +58,9 @@ export async function bank(): Promise<Bank | Fail> {
   const categories = Array.isArray(t.categories) ? t.categories.filter((x): x is string => typeof x === "string") : [];
   const tags = (Array.isArray(t.tags) ? t.tags : []).filter((x): x is { name: string; category: string } => !!x && typeof x === "object" && typeof (x as J).name === "string" && typeof (x as J).category === "string");
   const rn = (j.kit as { rn?: { can?: unknown; readAt?: unknown } } | undefined)?.rn;
-  return { ...(rn ? { kit: { rn: { can: rn.can === true, readAt: typeof rn.readAt === "string" ? rn.readAt : null } } } : {}), cases: (Array.isArray(j.cases) ? j.cases : []).filter(isStudy), tags: { categories, tags }, limit: typeof j.limit === "number" ? j.limit : 50 };
+  const wins = (j.kit as { wins?: unknown } | undefined)?.wins;
+  const pulse = (j.kit as { pulse?: { clients?: unknown } } | undefined)?.pulse;
+  return { ...(rn ? { kit: { rn: { can: rn.can === true, readAt: typeof rn.readAt === "string" ? rn.readAt : null }, ...(Array.isArray(wins) ? { wins: wins as ClientWinsView[] } : {}), ...(Array.isArray(pulse?.clients) ? { pulse: pulse as unknown as PulseView } : {}) } } : {}), cases: (Array.isArray(j.cases) ? j.cases : []).filter(isStudy), tags: { categories, tags }, limit: typeof j.limit === "number" ? j.limit : 50 };
 }
 
 /** Read the member's own Revenue Nomad profile into case studies, now. */

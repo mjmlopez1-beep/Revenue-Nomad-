@@ -64,7 +64,8 @@ export function BuyerSheet({ study, onClose }: { study: Study; onClose: () => vo
     const r = await api.changeLink(l.id, x);
     if (api.failed(r)) return toast(r.error, true);
     put(r);
-    toast(said);
+    // The address with the client's name in it has ended.
+    toast(r.resend && r.url !== l.url ? `${firstOf(r.to.name)} needs the new link` : said);
   };
   const remove = async (l: LinkView) => {
     const r = await api.removeLink(l.id);
@@ -176,7 +177,7 @@ export function BuyerSheet({ study, onClose }: { study: Study; onClose: () => vo
               </ul>
             ) : null}
             <div className="by-acts">
-              {l.on && l.opens ? (
+              {l.on && l.opens && !l.resend ? (
                 <a className="m-btn m-btn-primary" href={api.emailHref(l, study.title || client)}>
                   <WIc n="mail" /> Write to {first}
                 </a>
@@ -194,7 +195,7 @@ export function BuyerSheet({ study, onClose }: { study: Study; onClose: () => vo
                 items={() =>
                   l.on
                     ? [
-                        ...(l.opens ? [{ t: "Copy the link", icon: "copy" as const, go: () => void copy(l) }] : []),
+                        ...(l.opens && !l.resend ? [{ t: "Copy the link", icon: "copy" as const, go: () => void copy(l) }] : []),
                         { t: "Open the page", icon: "eye", go: () => void window.open(l.url, "_blank", "noopener,noreferrer") },
                         { t: l.hideClient ? "Name the client" : "Hide the client's name", icon: "eye", go: () => void change(l, { hideClient: !l.hideClient }, l.hideClient ? "The page names the client" : "The page hides the client's name") },
                         "-",

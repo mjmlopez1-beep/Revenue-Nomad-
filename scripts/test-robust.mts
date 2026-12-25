@@ -919,6 +919,9 @@ console.log("\nThe API's routes");
     "api/proposals/template",
     // Proposals, rebuilt (RN_PROPOSALS3, lib/proposals/p3): the member's cookie and only their own; 404 while the switch is off.
     "api/proposals3",
+    // The weekly pulse (lib/pulse, RN_PULSE): the member's cookie for their own clients and weeks; 404 while off.
+    // stop: "Stop these emails" in a client's weekly email, for a person with no account: their own link's random key; a GET changes nothing.
+    "api/pulse", "api/pulse/stop",
     // The radar: Send now (an admin's cookie), and the email's open pixel and tracked links (the radar's signature; a click only ever goes to a path in the app).
     "api/radar", "api/radar/go", "api/radar/open",
     // The Revenue Nomad link (lib/rnlink, RN_PLATFORM): the member's cookie, their own verified addresses only (never an email in the request); { on: false } and no lookup while off.
@@ -943,6 +946,8 @@ console.log("\nThe API's routes");
     // Who's looking (lib/visitors, RN_VISITORS): api/visitors takes one page view from a registered site's own page (its key and its origin; the
     // address is never kept); script is the site's line, public on purpose; mine is the member's cookie, their own companies and places only. 404 while off.
     "api/visitors", "api/visitors/mine", "api/visitors/script",
+    // The record of wins (lib/wins, RN_PULSE_WINS): the member's cookie for their own wins; 404 while off.
+    "api/wins",
     // Workflows v2 (lib/workflows/v2.ts, RN_WORKFLOWS_V2): the member's cookie and Merlin's own origin; off (404) unless switched on.
     // ?hook=: an incoming webhook, that workflow's own secret is the only key.
     "api/workflows2",

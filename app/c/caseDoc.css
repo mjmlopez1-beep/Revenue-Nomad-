@@ -25,11 +25,13 @@
 .cd-who b { display: block; font-size: 18px; line-height: 1.3; }
 .cd-who small { display: block; font-size: 14px; line-height: 1.4; color: var(--cd-mist); }
 .cd h1 { font-family: var(--cd-sans); font-size: 28px; font-weight: 800; line-height: 1.14; letter-spacing: -0.02em; margin-top: 20px; color: #fff; text-wrap: balance; }
+.cd-lead { margin-top: 10px !important; font-size: 18px; line-height: 1.4; color: #fff; }
 .cd-client { margin-top: 10px !important; font-size: 14px; line-height: 1.4; color: var(--cd-mist); }
 .cd-nums { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px !important; }
 .cd-nums.wide { grid-template-columns: 1fr; }
 .cd-nums li { min-width: 0; background: #17352d; border-radius: 14px; padding: 16px; font-size: 14px; line-height: 1.35; color: var(--cd-mist); }
 .cd-nums b { display: block; font-size: 28px; font-weight: 800; line-height: 1.2; letter-spacing: -0.02em; color: var(--cd-lime); font-variant-numeric: tabular-nums; }
+.cd-nums small { display: block; margin-top: 6px; font-size: 14px; }
 .cd-body { display: flex; flex-direction: column; gap: 24px; padding: 28px 20px 32px; }
 .cd h2 { font-family: var(--cd-sans); font-size: 18px; font-weight: 800; line-height: 1.3; letter-spacing: -0.01em; margin-bottom: 6px; color: var(--cd-ink); }
 .cd-body p { font-size: 16px; line-height: 1.6; color: var(--cd-body); white-space: pre-line; text-wrap: pretty; }
@@ -37,6 +39,12 @@
 .cd-body summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; font-size: 16px; font-weight: 700; color: #255c45; list-style: none; }
 .cd-body summary::-webkit-details-marker { display: none; }
 .cd-body details[open] summary { display: none; }
+.cd-wins { list-style: none; }
+.cd-wins li { position: relative; padding: 10px 0 10px 20px; border-top: 1px solid #e3e8e5; }
+.cd-wins li:first-child { border-top: 0; }
+.cd-wins li::before { content: ""; position: absolute; left: 0; top: 19px; width: 8px; height: 8px; border-radius: 50%; background: #255c45; }
+.cd-wins b { display: block; font-size: 16px; font-weight: 700; line-height: 1.45; color: var(--cd-ink); overflow-wrap: anywhere; }
+.cd-wins small { display: block; font-size: 14px; line-height: 1.45; color: var(--cd-muted); overflow-wrap: anywhere; }
 .cd-rev { border-left: 4px solid var(--cd-lime); padding: 2px 0 2px 16px; }
 .cd-rev blockquote { font-size: 20px; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em; color: var(--cd-ink); }
 .cd-rev p { margin-top: 10px; font-size: 14px; line-height: 1.45; color: var(--cd-muted); text-wrap: balance; }

@@ -9,7 +9,7 @@
  *   1  Reading the page, pure: jobs and reviews by name only; a reviewer's address never comes out; a page that changed, a
  *      cut one, a hostile one and another person's card give nothing or only what is the member's.
  *   2  The rules that turn words into a result, a headline and a quote: what they read, and what they refuse.
- *   3  Off: no new field, no new operation, short addresses closed, a case made while on says nothing new.
+ *   3  Off: no new field, no new operation, a link made while on still opens as it was sent, a case made while on says nothing new.
  *   4  Reading in process, against a local mock: only with the tap, only the sign-in email's own profile, ready and drafted,
  *      twice, a removed one, a client they wrote themselves, a new review, no answer.
  *   5  A buyer's link: its address, what counts, what never counts, time per part, Talk to, turned off, closed.
@@ -181,7 +181,7 @@ const own = (more: Record<string, unknown> = {}) => ({
 function writeData(dir: string) {
   const members = IDS.map((id) => ({ id: `mem_${id}`, name: NAMES[id], email: `${id}.pulse@example.com`, title: id === "vera" ? "Fractional VP Sales" : "Fractional CRO", token: tok(id) }));
   const trial = { trialStartedAt: iso(-5 * DAY), trialEndsAt: iso(9 * DAY) };
-  writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: iso(-60 * DAY), members, companies: [], engagements: [], contacts: [] }));
+  writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: iso(-60 * DAY), members, companies: [{ id: "c_alder", fields: { name: "Alderbrook Labs", website: "alderbrook.example", hq: "Denver, CO", industry: "SaaS" } }], engagements: [], contacts: [] }));
   writeFileSync(
     path.join(dir, "intel.json"),
     JSON.stringify({
@@ -285,6 +285,10 @@ async function inProcess() {
   for (const w of ["Vera is great but the first month was hard for our team.", "Vera never missed a forecast call with the team.", `Ask me about Vera at ${SECRET_MAIL} any time you like.`, "Great.", "vera grew our sales team with no capital letter here."]) check(`never quoted: ${w.slice(0, 40)}`, Q.quoteOf(R1(w), "Vera") === "", Q.quoteOf(R1(w), "Vera"));
   check("no words: no quote", Q.quoteOf(R1(""), "Vera") === "");
 
+  const { reaches } = await import("../lib/rnlink/page");
+  for (const x of ["Call +1 (415) 555-0134 any time", "415 - 555 - 0134", "4155550134", "linkedin.com/in/renee", "See larkfield.example/renee", "larkfield.example", "(larkfield.io)", "LarkField.COM.", "mail renee@larkfield.example", "https://x.example", "sub.larkfield.co.uk"]) check(`a way to reach someone: ${x}`, reaches(x));
+  for (const x of ["Pipeline grew 3.5x in 2025", "From $1.2M to $2.4M, 40% up", "e.g. a sales process", "Built it in Node.js and HubSpot", "Went from 12 to 30 meetings, 2024 to 2025", "The team grew. Then it doubled.", "Hired 2 reps in Q3 2025/26", "Fractional VP Sales, U.S. market", "sales/marketing at 9.5/10", "20 clients to 40 clients"]) check(`only words: ${x}`, !reaches(x));
+
   const T = await import("../lib/table");
   const E = await import("../lib/evidence/store");
   const F = await import("../lib/evidence/fromRn");
@@ -324,7 +328,7 @@ async function inProcess() {
   const oldTok = oldLink.url.split("/c/")[1];
   const pageOff = await S.casePage(oldTok, NOW);
   check("the page's facts are today's", pageOff.status === "ok" && !("kit" in pageOff.case!) && !("photo" in pageOff.from!));
-  check("a short address, and a picture, are closed", !Ty.isPageKey("harborline-dana-abcdefghjkmn", false) && (await S.casePage("harborline-dana-abcdefghjkmn", NOW)).status === "off" && (await S.pagePhoto(oldTok, NOW)) === null);
+  check("a short address nobody was sent opens nothing, and a link of today has no picture", (await S.casePage("harborline-dana-abcdefghjkmn", NOW)).status === "off" && (await S.pagePhoto(oldTok, NOW)) === null);
 
   process.env.RN_PULSE_CASE = "1";
   say("\n4. Case studies from Revenue Nomad");
@@ -438,6 +442,30 @@ async function inProcess() {
   const withPic = (await S.casePage(slug, NOW)).from?.photo ?? "";
   check("a headshot: served for this page's address, which says nothing of who they are", (await photo(slug)) === 200 && withPic.startsWith(`/api/c/photo/${slug}`) && !withPic.includes("mem_"), withPic);
 
+  say("\n5b. Hiding the client later, and names that may not be printed");
+  const lee = await S.createLink(V, { caseId: al.id, name: "Marcus Bell" }, {}, NOW);
+  const leeOld = lee.url.split("/c/")[1];
+  const leeHid = await S.changeLink(V, lee.id, { hideClient: true }, {}, NOW);
+  const leeNew = leeHid.url.split("/c/")[1];
+  check("the address with the client's name in it ends, and the link has a new one without it", /^alderbrook-labs-marcus-/.test(leeOld) && /^marcus-[a-hjkmnp-z2-9]{12}$/.test(leeNew) && leeOld.slice(-12) !== leeNew.slice(-12) && (await S.casePage(leeOld, NOW)).status === "off" && (await S.casePage(leeNew, NOW)).status === "ok", [leeOld, leeNew]);
+  check("  other words before the old end open nothing", (await S.casePage(`marcus-${leeOld.slice(-12)}`, NOW)).status === "off");
+  check("  the member is told in one sentence which buyer needs it", leeHid.resend === true && Ty.buyerHead(leeHid, NOW) === "Marcus needs the new link", Ty.buyerHead(leeHid, NOW));
+  await S.changeLink(V, lee.id, { hideClient: true }, {}, NOW);
+  check("  hiding it again changes nothing", (await S.listLinks(V, al.id, {}, NOW)).links.find((x) => x.id === lee.id)!.url === leeHid.url);
+  await S.recordBeacon({ token: leeNew, events: [{ t: "open" }], cookie: null, ua: WEB, memberToken: null } as never, NOW);
+  check("  until the buyer opens the new one", !("resend" in (await S.listLinks(V, al.id, {}, NOW)).links.find((x) => x.id === lee.id)!));
+  check("a link hidden from the start keeps its address", !("resend" in hid) && (await S.changeLink(V, hid.id, { hideClient: true }, {}, NOW)).url === hid.url);
+  const oldId = oldLink.id;
+  const oldHid = await S.changeLink(V, oldId, { hideClient: true }, {}, NOW);
+  check("a long address never had the name, so it stays", oldHid.url === oldLink.url && !("resend" in oldHid));
+  await S.changeLink(V, oldId, { hideClient: false }, {}, NOW);
+  const pg2 = await S.casePage(slug, NOW);
+  const off = await T.nameOffByName("Renee Oduya", "Alderbrook Labs");
+  const pOff = (await S.casePage(slug, NOW)).case!;
+  check("the reviewer took their name off there: the title only, on the page and in the preview", off !== null && !JSON.stringify(pOff).includes("Renee") && pOff.kit?.review?.by === "The COO" && pOff.kit.review.first === "" && JSON.stringify((await S.pagePreview(V, { caseId: al.id }, {}, NOW)).case) === JSON.stringify(pOff), pOff);
+  await T.tableInternals.mutate((x) => void delete x.leadersRemoved);
+  check("  asked each time the page opens", (await S.casePage(slug, NOW)).case?.kit?.review?.by === "Renee Oduya, COO");
+
   say("\n6. Off again, turned off, and leaks");
   const st3 = JSON.stringify(await T.loadState());
   check("a reviewer's address is nowhere in what Merlin keeps", !st3.includes("larkfield.example") && !st3.includes("renee.private"));
@@ -449,9 +477,17 @@ async function inProcess() {
   check("the page never holds the member's address, the buyer, or an id", !/@example\.com|Whitfield|Larkfield|mem_vera|ev_|eng-|rq-/.test(pub), pub.slice(0, 300));
   delete process.env.RN_PULSE_CASE;
   const offBank = JSON.stringify(await E.listEvidence(V, { reveal: true }, NOW));
-  check("switched off: a case made while on carries no new field, and its short address is closed", !offBank.includes('"rn"') && !offBank.includes('"kit"') && (await S.casePage(slug, NOW)).status === "off" && (await photo(slug)) === 404);
+  check("switched off: a case made while on carries no new field for the member", !offBank.includes('"rn"') && !offBank.includes('"kit"'));
+  const sentPage = await S.casePage(slug, NOW);
+  check("a link already sent keeps its address, its page and its picture", sentPage.status === "ok" && JSON.stringify(sentPage) === JSON.stringify(pg2) && (await photo(slug)) === 200, sentPage);
+  const opensThen = (await T.loadState()).caseShare!.mem_vera.find((x) => x.id === dana.id)!.opens.length;
+  await S.recordBeacon({ token: slug, events: [{ t: "open" }], cookie: null, ua: WEB, memberToken: null } as never, NOW + 5 * DAY);
+  check("  and still counts who opens it", (await T.loadState()).caseShare!.mem_vera.find((x) => x.id === dana.id)!.opens.length === opensThen + 1);
   const off2 = (await S.listLinks(V, al.id, {}, NOW)).links.find((x) => x.id === dana.id)!;
-  check("and its link gives the long address, which works on today's page", /\/c\/[A-Za-z0-9_-]{32}$/.test(off2.url) && (await S.casePage(off2.url.split("/c/")[1], NOW)).status === "ok" && !("parts" in off2));
+  check("  and the member still copies the address they sent", off2.url === dana.url && !("parts" in off2), off2.url);
+  const offNew = await S.createLink(V, { caseId: al.id, name: "Dana Whitfield" }, {}, NOW);
+  const offPage = await S.casePage(offNew.url.split("/c/")[1], NOW);
+  check("a link made now is today's: the long address and today's page", /\/c\/[A-Za-z0-9_-]{32}$/.test(offNew.url) && offPage.status === "ok" && !("kit" in offPage.case!) && (await S.pagePhoto(offNew.url.split("/c/")[1], NOW)) === null);
   process.env.RN_PULSE_CASE = "1";
   await S.changeLink(V, dana.id, { on: false }, {}, NOW);
   check("turned off: the page, its picture and its counting stop at once", (await S.casePage(slug, NOW)).status === "off" && (await photo(slug)) === 404 && (await beat([{ t: "open" }], NOW)).status === 410);
@@ -638,14 +674,31 @@ async function served() {
         const small = await p.locator(".w-drawer .by-card button, .w-drawer .by-card a").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent && !e.closest(".how-this") && e.getBoundingClientRect().height < 40 && !e.matches("[role=switch], .m-iconbtn, .m-more")).map((e) => (e.textContent || e.getAttribute("aria-label") || "").trim()));
         check(`every button in the links at ${width} is tall enough to tap`, small.length === 0, small);
         await p.locator("[data-link]").first().getByRole("button", { name: /More for/ }).click();
+        await p.getByText("Hide the client's name").click();
+        const who = phone ? "Dana" : "Marcus";
+        await p.locator("[data-link] [data-opens]").first().filter({ hasText: `${who} needs the new link` }).waitFor();
+        const told = await p.locator(".toasts").innerText().catch(() => "");
+        check(`the client hidden at ${width}: which buyer needs the new link, in one sentence`, told.includes(`${who} needs the new link`) && !/[.!?]\s+\S/.test(told.trim()), told);
+        await shot("8-new-address");
+        await p.locator("[data-link]").first().getByRole("button", { name: "Copy the link" }).click();
+        const moved = await p.waitForFunction((u) => navigator.clipboard.readText().then((x) => x !== u && x), url).then((h) => h.jsonValue() as Promise<string>);
+        const [oldPage, newPage] = await Promise.all([url, moved].map((u) => realFetch(u).then((r) => r.text())));
+        check(`  the old address has ended and the new one doesn't name the client`, oldPage.includes("no longer shared") && !/alderbrook/i.test(moved) && newPage.includes('class="cd"') && !/alderbrook|renee/i.test(newPage), moved);
+        await flat("the link with its new address");
+        await p.locator("[data-link]").first().getByRole("button", { name: /More for/ }).click();
         await p.getByText("Turn off the link").click();
         await p.waitForTimeout(500);
-        check("turned off: the address says so at once", (await realFetch(url).then((r) => r.text())).includes("no longer shared"));
+        check("turned off: the address says so at once", (await realFetch(moved).then((r) => r.text())).includes("no longer shared"));
         const real = errs.filter((e) => !/favicon|Failed to load resource/.test(e));
         check(`no error in the browser at ${width}`, real.length === 0, real.slice(0, 3));
         await ctx.close();
       }
       check("on: the address made before the switch opens the new page", (await realFetch(oldUrl).then((r) => r.text())).includes('class="cd"'));
+      const kept = String(((await post("/api/case-share", { op: "create", caseId: "ev_own_case", name: "Dana Whitfield" })).j as { url: string }).url);
+      await srv.stop();
+      srv = await start(false);
+      const keptPage = await realFetch(kept);
+      check("off again: a link sent while it was on still opens the page it was sent with", /-dana-[a-z2-9]{12}$/.test(kept) && keptPage.status === 200 && (await keptPage.text()).includes('class="cd"'), kept);
       check("the server's log names no one", !/larkfield\.example|renee|vera-tran/i.test(srv.log()));
     } finally {
       await browser.close();

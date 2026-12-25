@@ -112,6 +112,8 @@ console.log("\n3. Claude only where a member connects their own");
 // Where a member connects or uses their own Claude: the connector's pages, Agent access, the voice and
 // network prompts for their own Claude, Build this for me, the call workflow's Open in Claude, and the plans' row.
 const CLAUDE_OK = new Set([
+  // The weekly pulse (RN_PULSE): how a member has their own Claude or ChatGPT write the week, with the way to connect it.
+  "app/post/ui3/work/evidence/pulse/PulseArea.tsx",
   // Home map card's Find more: where a member connects their own Claude or ChatGPT, or asks it to save the fractionals they know.
   "app/post/ui3/FindMore.tsx",
   "app/post/UseInClaude.tsx",

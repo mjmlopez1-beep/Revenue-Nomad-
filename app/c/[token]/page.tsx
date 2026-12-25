@@ -6,7 +6,6 @@ import { clientIp, limited } from "@/lib/rateLimit";
 import { casePage } from "@/lib/caseShare/store";
 import { NO_LONGER, VIEW_NOTE, isPageKey, type CasePage } from "@/lib/caseShare/types";
 import { withUnit } from "@/lib/evidence/types";
-import { pulseCaseOn } from "@/lib/pulse/flags";
 import { CaseDoc } from "../CaseDoc";
 import { KitTracker, TalkButton } from "../KitTracker";
 import { CaseTracker } from "../Tracker";
@@ -46,7 +45,7 @@ function Plain({ title, line }: { title: string; line?: string }) {
  */
 export default async function Page({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  if (!isPageKey(token, pulseCaseOn())) return <Plain title={NO_LONGER} />;
+  if (!isPageKey(token)) return <Plain title={NO_LONGER} />;
   const ip = clientIp(new Request("http://case.local/", { headers: await headers() }));
   if (limited(`cs-open:${ip}`, 60, 60_000) || limited(`cs-tok:${token}`, 600, 3_600_000)) return <Plain title="This page couldn't open just now" line="Try again in a few minutes." />;
   let p: CasePage = { status: "off" };
