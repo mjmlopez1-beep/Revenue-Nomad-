@@ -39,7 +39,7 @@ type Frame = { x: number; y: number; w: number; h: number; cx: number; cy: numbe
 function shapesOf(x: string): { shapes: Shape[]; hidden: boolean; back: string } {
   const shapes: Shape[] = [];
   const frames: (Frame | null)[] = [];
-  let [cur, para, run]: [Shape | null, Para | null, { size: number; bold: boolean; italic: boolean; face: string } | null] = [null, null, null];
+  let [cur, para, run]: [Shape | null, Para | null, { size: number; bold: boolean; italic: boolean; face: string; struck?: boolean } | null] = [null, null, null];
   let [inT, inLine, inField, inBack, inGroup, inRun, inShapeLook] = [false, false, false, false, false, false, false];
   let hidden = false;
   let back = "";
@@ -58,7 +58,7 @@ function shapesOf(x: string): { shapes: Shape[]; hidden: boolean; back: string }
     return q;
   };
   const add = (t: string) => {
-    if (!para) return;
+    if (!para || run?.struck) return;
     if (cell) return void (cell[cell.length - 1] += t);
     const n = t.trim().length;
     if (n) {
@@ -106,6 +106,7 @@ function shapesOf(x: string): { shapes: Shape[]; hidden: boolean; back: string }
         run.size = (Number(attr(tag, "sz")) || 0) / 100;
         run.bold = /^(?:1|true)$/.test(attr(tag, "b") ?? "");
         run.italic = /^(?:1|true)$/.test(attr(tag, "i") ?? "");
+        run.struck = /Strike$/.test(attr(tag, "strike") ?? "") && attr(tag, "strike") !== "noStrike";
       } else if (name === "a:latin" && run && inRun) {
         const f = attr(tag, "typeface") ?? "";
         if (f && !f.startsWith("+")) run.face = f.slice(0, 80);

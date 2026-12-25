@@ -11,6 +11,8 @@ export interface Box {
   r: number;
   top: number;
   bot: number;
+  /** A few words on a line of their own: where that line sits, and its look. Two alike side by side are the tops of two cards. */
+  label?: { y: number; look: string };
 }
 /** One run of text on one line of one column. */
 export interface Seg {
@@ -307,7 +309,9 @@ function blocksOf(segs: Seg[]): Block[] {
       const q = out[k];
       const l = q.segs.at(-1)!;
       const gap = l.y - s.y;
-      if (gap > 0 && gap <= Math.max(l.size, s.size) * 1.62 && s.x < q.r + 2 && s.r > q.x - 2 && Math.abs(l.size - s.size) <= Math.max(0.6, l.size * 0.09) && l.bold === s.bold && Math.abs(s.x - q.x) <= Math.max(40, l.size * 4)) b = q;
+      // Set to the left, to the right, or in the middle.
+      const inLine = Math.abs(s.x - q.x) <= Math.max(40, l.size * 4) || Math.abs(s.r - l.r) <= 2 || Math.abs(s.x + s.r - l.x - l.r) <= 3;
+      if (gap > 0 && gap <= Math.max(l.size, s.size) * 1.62 && s.x < q.r + 2 && s.r > q.x - 2 && Math.abs(l.size - s.size) <= Math.max(0.6, l.size * 0.09) && l.bold === s.bold && inLine) b = q;
     }
     if (b) {
       b.segs.push(s);
@@ -399,9 +403,14 @@ export function readingOrder<T extends Box>(bs: T[]): T[] {
     const side = up.filter((c) => up.some((d) => d !== c && !over(c, d) && level(c, d)));
     return side.length >= 2 ? side : null;
   });
+  /** Whether something stands over another label of the row this label is in. */
+  const topOf = (l: Box, up: Box) => !!l.label && bs.some((m) => m !== l && m !== up && !!m.label && m.label.look === l.label!.look && Math.abs(m.label.y - l.label!.y) <= 1.6 && over(m, up) && up.bot >= m.top - 2);
   const before = (i: number, j: number) => {
     const [a, b] = [bs[i], bs[j]];
     if (over(a, b)) return a.top > b.top;
+    // "First month" and "After that" on one line, in one look, are the tops of two cards: what stands above either comes before both.
+    if (topOf(b, a)) return true;
+    if (topOf(a, b)) return false;
     // What reaches across several columns comes after all of them, the ones it does not reach too.
     if (across[i] && b.bot >= a.top - 2 && across[i]!.some((c) => level(c, b))) return false;
     if (across[j] && a.bot >= b.top - 2 && across[j]!.some((c) => level(c, a))) return true;
@@ -425,7 +434,8 @@ export function readingOrder<T extends Box>(bs: T[]): T[] {
 function headWide(bs: Block[]): (Box & { b: Block })[] {
   return bs.map((b) => {
     const [first, last] = [b.segs[0], b.segs.at(-1)!];
-    const out = { x: b.x, r: b.r, top: b.top, bot: b.bot, b };
+    const out: Box & { b: Block } = { x: b.x, r: b.r, top: b.top, bot: b.bot, b };
+    if (b.segs.length === 1 && words(first.text).length <= 6) out.label = { y: first.y, look: looks(first) };
     if (b.segs.length > 3 || !(b.segs.length === 1 || b.segs.every((s) => looks(s) === looks(first)))) return out;
     let under: Block | null = null;
     for (const q of bs) if (q !== b && q.top <= b.bot + 1 && q.x < b.r - 1 && b.x < q.r - 1 && (!under || q.top > under.top)) under = q;
@@ -447,8 +457,38 @@ function readsAlone(on: Seg[], off: Seg[]): boolean {
   return shared < rows.length * 0.6;
 }
 
-/** One page's pieces as blocks, in reading order. `panels` are the colored areas on it, the lowest first: two side by side are two columns. */
-export function pageOrder(segs: Seg[], panels: Box[] = []): Block[] {
+/** A shadow, a glow or a shape behind the page: its edge runs through a line, or parts a line from its own paragraph. Text stands across it, never on it. */
+function behind(p: Box, segs: Seg[], panels: Box[]): boolean {
+  const tall = (s: Seg) => s.y + s.size * 0.7;
+  const level = (s: Seg) => s.y > p.bot && tall(s) < p.top;
+  if (segs.some((s) => level(s) && ((s.x < p.x - 3 && s.r > p.x + 3) || (s.x < p.r - 3 && s.r > p.r + 3)))) return true;
+  const holds = (b: Box, s: Seg) => s.x >= b.x - 2 && s.r <= b.r + 2 && s.y >= b.bot - 1 && tall(s) <= b.top + 1;
+  const card = panels.find((q) => q !== p && q.x >= p.x && q.r <= p.r && q.top <= p.top && q.bot >= p.bot && Math.abs(q.x + q.r - p.x - p.r) < 6 && (q.r - q.x) * (q.top - q.bot) > (p.r - p.x) * (p.top - p.bot) * 0.3);
+  if (!card) return false;
+  const loose = segs.filter((s) => holds(p, s) && !holds(card, s));
+  return loose.some((s) => segs.some((o) => !holds(p, o) && like(o.size, s.size, 1.05) && Math.abs(o.y - s.y) <= s.size * 1.9 && Math.abs(o.y - s.y) > 1 && (Math.abs(o.x - s.x) <= 2 || Math.abs(o.r - s.r) <= 2)));
+}
+
+const FIGURE = /^[$€£]?\s?\d[\d.,]*\s?(?:[kKmM%x]|\+)?$/;
+/** A big figure and the few small words set beside it on its line are one statement: "$7,700" and "around 44 hours". */
+function figures(segs: Seg[]): Seg[] {
+  const gone = new Set<Seg>();
+  const out = segs.map((s) => {
+    if (!FIGURE.test(s.text)) return s;
+    const by = segs.filter((q) => q !== s && q.x > s.r - 2 && Math.abs(q.y - s.y) <= q.size * 0.35 && s.size >= q.size * 1.5).sort((a, b) => a.x - b.x)[0];
+    if (!by || by.x - s.r > by.size * 1.6 || words(by.text).length > 8) return s;
+    // The first line of a paragraph beside a figure: that figure is its label.
+    if (segs.some((q) => q !== by && by.y > q.y && by.y - q.y <= by.size * 1.7 && Math.abs(q.x - by.x) <= 3 && looks(q) === looks(by))) return s;
+    gone.add(by);
+    return { ...by, text: `${s.text} ${by.text}`, x: s.x, lead: undefined, bits: undefined, dot: undefined };
+  });
+  return gone.size ? out.filter((s) => !gone.has(s)) : segs;
+}
+
+/** One page's pieces as blocks, in reading order. `drawn` are the colored areas on it, the lowest first: two side by side are two columns. */
+export function pageOrder(pieces: Seg[], drawn: Box[] = []): Block[] {
+  const segs = figures(pieces);
+  const panels = drawn.filter((p) => !behind(p, segs, drawn));
   const holds = (p: Box, s: Seg) => s.x >= p.x - 2 && s.r <= p.r + 2 && s.y >= p.bot - 1 && s.y + s.size * 0.7 <= p.top + 1;
   const inside = (a: Box, b: Box) => a.x >= b.x - 1 && a.r <= b.r + 1 && a.top <= b.top + 1 && a.bot >= b.bot - 1;
   const free = new Set(segs);
@@ -464,5 +504,5 @@ export function pageOrder(segs: Seg[], panels: Box[] = []): Block[] {
   const { made, rest } = grids(units.length ? segs.filter((s) => free.has(s)) : segs);
   const own = headWide(withLabels([...blocksOf(rest), ...made]));
   if (!units.length) return readingOrder(own).map((o) => o.b);
-  return readingOrder<Box & { blocks: Block[] }>([...units, ...own.map((o) => ({ x: o.x, r: o.r, top: o.top, bot: o.bot, blocks: [o.b] }))]).flatMap((u) => u.blocks);
+  return readingOrder<Box & { blocks: Block[] }>([...units, ...own.map((o) => ({ x: o.x, r: o.r, top: o.top, bot: o.bot, label: o.label, blocks: [o.b] }))]).flatMap((u) => u.blocks);
 }

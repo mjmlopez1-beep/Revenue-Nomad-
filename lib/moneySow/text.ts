@@ -64,6 +64,43 @@ const ORDER =
 const CELLS_MOST = 40;
 const ends = (s: string) => /[.!?:;"]\s*$/.test(s);
 
+/** A box to tick, empty or ticked: "[x] Monthly [ ] Hourly", "Monthly ☒ Hourly ☐". */
+const BOX = /\[\s{0,3}\]|\(\s{1,3}\)|[☐□]|(\[\s?[xX✓✔]\s?\]|\(\s?[xX✓✔]\s?\)|[☒☑✅])/g;
+/** Each box of a line with its words, which stand after it, or before it when the line ends with a box. */
+function boxesIn(t: string): { at: number; end: number; on: boolean }[] {
+  const all = [...t.matchAll(BOX)];
+  if (!all.length) return [];
+  const last = all[all.length - 1];
+  const lead = t.match(/^[^:|[(☐□☒☑✅]{2,40}[:|]/)?.[0].length ?? 0;
+  const after = /[\p{L}\d]/u.test(t.slice(lead, all[0].index)) && !/[\p{L}\d]/u.test(t.slice(last.index + last[0].length));
+  return all.map((x, i) => (after ? { at: i ? all[i - 1].index + all[i - 1][0].length : lead, end: x.index + x[0].length, on: !!x[1] } : { at: x.index, end: all[i + 1]?.index ?? t.length, on: !!x[1] }));
+}
+/** What a form says once it is filled in: the words of a box nobody ticked beside one that is ticked are no part of it. Where none is ticked, all of them are open. */
+function tickBoxes(raw: string, text: string, blocks: Block[]): { text: string; open: FileText["open"] } {
+  const letters = [...text];
+  const open: FileText["open"] = [];
+  const clear = (at: number, end: number) => {
+    for (let i = at; i < end; i++) if (letters[i] !== "\n") letters[i] = " ";
+  };
+  let run: { at: number; end: number; on: boolean }[] = [];
+  const settle = () => {
+    const some = run.some((x) => x.on);
+    for (const x of run) {
+      if (!x.on && some) clear(x.at, x.end);
+      else if (!x.on) open.push({ at: x.at, end: x.end });
+      for (const m of raw.slice(x.at, x.end).matchAll(BOX)) clear(x.at + m.index, x.at + m.index + m[0].length);
+    }
+    run = [];
+  };
+  for (const b of blocks) {
+    const here = boxesIn(raw.slice(b.at, b.end)).map((x) => ({ ...x, at: b.at + x.at, end: b.at + x.end }));
+    if (!here.length) settle();
+    run.push(...here);
+  }
+  settle();
+  return { text: letters.join(""), open };
+}
+
 /** The lines of a file as one text. `edges`: what runs along the top and bottom of its pages, read last. */
 export function fileText(doc: Doc & { edges?: DocLine[]; pagesKnown?: boolean }): FileText {
   let raw = "";
@@ -100,9 +137,11 @@ export function fileText(doc: Doc & { edges?: DocLine[]; pagesKnown?: boolean })
   for (const l of doc.lines) add(l, false);
   for (const l of doc.edges ?? []) add(l, true);
   // plain() turns line ends into spaces; blocks keep theirs, so no sentence runs over two of them.
-  const text = raw.split("\n").map(plain).join("\n");
+  const forms = tickBoxes(raw, raw.split("\n").map(plain).join("\n"), blocks);
+  const text = forms.text;
   for (const b of blocks) b.order = ORDER.test(text.slice(b.at, b.end));
-  const open = [...raw.matchAll(/\[[^[\]\n]{0,200}\]/g)].map((m) => ({ at: m.index, end: m.index + m[0].length }));
+  const brackets = [...raw.matchAll(/\[[^[\]\n]{0,200}\]/g)].map((m) => ({ at: m.index, end: m.index + m[0].length }));
+  const open = [...brackets.filter((x) => !forms.open.some((o) => x.at < o.end && x.end > o.at)), ...forms.open].sort((x, y) => x.at - y.at);
   return { raw, text, blocks, lines, open, told: toldIn(doc, blocks, text), parts: partsOf(doc, text), pages: doc.pages, pagesKnown: doc.pagesKnown ?? false, title: doc.title };
 }
 /** Sentences sent on their own, by the member's Claude or ChatGPT, each a paragraph: there is no file and no page to point at. */
@@ -284,3 +323,7 @@ export function find(f: FileText, quote: string): { at: number; end: number }[] 
   }
   return out;
 }
+
+/** "If it works: $6,400 a month from March 1", "Should you want more, it is $9,000": said with an if, so it is never the answer by itself. */
+const ONLY_IF = /^\W*(?:(?:and|but|or)\s+)?(?:if|should|assuming|provided|in case|in the event)\b[^;]{2,}/i;
+export const onlyIf = (f: FileText, at: number): boolean => ONLY_IF.test(f.text.slice(sentenceAt(f, at).at, at));

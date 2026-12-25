@@ -60,6 +60,8 @@ const unaddressed = (s: string): string => {
   const twice = [...s.matchAll(/(?<![\p{L}\d])([\p{Lu}][\p{L}'-]{2,})\s+(?=\1(?![\p{L}\d]))/gu)].at(-1);
   return s.slice(Math.max(job, twice ? twice.index + twice[0].length : 0));
 };
+/** "Dana at Norwood Dental", "Renee from Kestrel Bio": who they are with. */
+const WITH = /^(?:\p{Lu}[\p{L}'-]+\s+){1,3}(?:at|from)\s+(?=\p{Lu})/u;
 /** A capital that only starts the sentence: "Between Norwood Dental, LLC". */
 const STARTS = /^(?:Between|By|With|For|This|Dear|And|To|From|At|On|If|Then|When|While|As|In|Our|Your|My|Hi|Hello)\s+(?=[\p{Lu}\d])/u;
 /** The company in what a label holds: "Marcus Bell, COO, Larkfield Energy" is Larkfield Energy. */
@@ -173,6 +175,8 @@ function definedIn(f: FileText): Party[] {
     const cut = (re: RegExp) => {
       for (const x of f.text.slice(from, m.index).matchAll(re)) from += x.index + x[0].length;
     };
+    // "1. PARTIES. Dunmere Freight, Inc."
+    cut(/^\s*(?:\d+(?:\.\d+)*[.)]?\s*)?(?:the\s+)?part(?:y|ies)\s*[.:]\s+/giu);
     cut(/^[\s\S]*\b(?:between|among|made by|entered into by|by and between)\s*:?\s+(?:the\s+)?/giu);
     // "Vera Tran and Norwood Dental, LLC": two parties. "Smith and Sons, LLC" is one.
     for (const x of [...f.text.slice(from, m.index).matchAll(/\s+(?:and|with|AND|WITH)\s+(?:the\s+|THE\s+)?(?=[\p{Lu}\d"'])/gu)].reverse()) {
@@ -224,8 +228,14 @@ export function clientIn(f: FileText, own: Own): Client {
     const after = at + got.from + got.name.length;
     const alias = f.text.slice(after, after + 170).match(DBA);
     if (alias) got = { name: saidName(oneSentence(alias[1])), from: after + alias[0].length - alias[1].length - at };
-    const from = at + got.from;
-    const n: FoundName = { name: got.name, at: from, end: from + got.name.length };
+    // "Dana at Norwood Dental" is Norwood Dental, and so is "Norwood Dental and Vera Tran".
+    const lead = got.name.match(WITH)?.[0].length ?? 0;
+    const both = got.name.slice(lead).split(/\s+(?:and|&)\s+/);
+    const ourself = (x: string) => mine(x, own) || own.people.some((p) => words(p)[0] === x.toLowerCase());
+    const one = both.length === 2 && ourself(both[0]) !== ourself(both[1]) ? both.findIndex((x) => !ourself(x)) : -1;
+    const whole = one < 0 ? got.name.slice(lead) : both[one];
+    const from = at + got.from + (one === 1 ? got.name.lastIndexOf(whole) : lead);
+    const n: FoundName = { name: whole, at: from, end: from + whole.length };
     const b = blockAt(f, from);
     if (!b || b.order || isOpen(f, n.at, n.end) || (list === sure && partAt(f, from)?.part === "proof") || mine(n.name, own) || words(n.name).every((w) => TOOLS.has(w))) return;
     if ([...ours].some((o) => same(o, n.name))) return;
@@ -233,7 +243,9 @@ export function clientIn(f: FileText, own: Own): Client {
       if (list === sure) (unsure = true), maybe.push(n);
       return;
     }
-    ((PERSON.test(n.name) && !FIRM.test(raw)) || (PAIR.test(n.name) && !FIRM.test(n.name)) ? maybe : list).push(n);
+    // "Marcus at Larkfield", "Help for Larkfield": a name with more than a name in it is only offered.
+    const more = (lead > 0 && !FIRM.test(whole)) || /\s(?:at|from|for|with|by|to|in|on)\s/i.test(whole);
+    (more || (PERSON.test(n.name) && !FIRM.test(raw)) || (PAIR.test(n.name) && !FIRM.test(n.name)) ? maybe : list).push(n);
   };
   // "Vera Tran for Norwood Dental", on the cover or at the foot of each page.
   for (const who of own.people.filter((p) => /\s/.test(p.trim())))
@@ -279,9 +291,12 @@ export function clientIn(f: FileText, own: Own): Client {
     if (t.length < 60 && next && !next.cells && (CLIENT_LABEL.test(t) || /\b(?:proposal|plan|agreement|statement of work|sow|prepared|services)\s+(?:for|to)\s*:?\s*$/i.test(t))) put(sure, f.text.slice(next.at, Math.min(next.end, next.at + 90)), next.at);
   });
   for (const m of f.text.matchAll(INLINE)) {
-    const from = m.index + m[0].length;
+    let from = m.index + m[0].length;
     const b = blockAt(f, from);
     if (!b || b.order || /\b(?:not|never)\s*$/i.test(f.text.slice(Math.max(b.at, m.index - 6), m.index))) continue;
+    // "Prepared for: Renee from Kestrel Bio".
+    const who = f.text.slice(from, Math.min(b.end, from + 110)).match(WITH)?.[0].length ?? 0;
+    from += who;
     const rest = f.text.slice(from, Math.min(b.end, from + 110)).split(/\s+(?=(?:Prepared|Submitted|Written|Created|Presented|Proposed|From|Date|Version|Valid|By|Re)\b\s*:?)|\s+\|\s+/)[0];
     // "Dana Whitfield, for Coppervale Health": a signature line. Anywhere else the words are only a hint.
     if (/^for\s/i.test(m[0]) && f.text[m.index - 1] === " " && !(partAt(f, from)?.part === "sign" || from > f.text.length * 0.7)) continue;
@@ -317,6 +332,11 @@ export function clientIn(f: FileText, own: Own): Client {
     // The address or the greeting comes right under it.
     if (firm >= 0 && /^\d+\s+\p{Lu}|^(?:Dear|Hello|Hi)\b|\b(?:street|avenue|road|suite|floor|boulevard|drive|lane|p\.?\s?o\.? box)\b/iu.test(top[at + 1]?.t ?? "")) put(sure, top[at].t, f.text.indexOf(top[at].t, top[at].at));
   }
+  // "Millbrook AI", over "Attn: Renee Oduya".
+  top.forEach((l, i) => {
+    const firm = i > 0 && /^(?:attn|attention)\b/i.test(l.t) ? top[i - 1].t : "";
+    if (firm && new RegExp(`^${NAME}$`, "u").test(firm) && !TITLE.test(firm) && !nobody(firm)) put(sure, firm, f.text.indexOf(firm, top[i - 1].at));
+  });
   // "Birchwell Software and Vera Tran signed an agreement on April 6, 2026".
   for (const m of f.text.matchAll(new RegExp(`(?<=^|[.\\n]\\s*)(${NAME})\\s+and\\s+(${NAME})\\s+(?:have\\s+)?(?:signed|entered|agree[ds]?|made|extend(?:ed|s)?|renew(?:ed|s)?|amend(?:ed|s)?|continue[ds]?)\\b`, "gu"))) {
     const [a, b] = [mine(m[1], own), mine(m[2], own)];

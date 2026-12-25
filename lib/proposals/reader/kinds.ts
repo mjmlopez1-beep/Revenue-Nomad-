@@ -24,6 +24,8 @@ const HEADS: [RegExp, Part, number][] = [
   [/\b(?:costs?|costing) you\b|\bis costing\b|\bcosts? of (?:waiting|doing nothing|inaction)\b/, "heard", 10],
   [/\b(understanding|current (?:state|situation|challenges?)|the (?:situation|problem|challenge|opportunity|context|issue|need)|pain points?|diagnosis|why now|your needs|(?:is|are) (?:actually )?asking for|where (?:things|it|the [a-z]+|your [a-z]+) (?:stands?|gets? stuck|breaks?|is|are)(?: today| now)?|where you(?:'re| are)(?: today| now)?)\b|^(?:right now|today|the now)$/, "heard", 8],
   [/\b(situation|background|challenges?|problems?|context|findings|needs assessment)\b/, "heard", 6],
+  // What they think of the client.
+  [/^(?:our |my |the |your )?(?:thesis|point of view|pov|take|read|hypothesis|diagnosis|big idea|bet)$|\bwhat (?:we|i) (?:think|believe)\b/, "heard", 12],
   [/^why (?:now|this|these|you|start|act|today|change)\b|^why (?:we|you) (?:should|need|must)\b|\bthe (?:reason|case) for\b|\bwhat (?:brought|brings) (?:us|you|me)\b|\bhow (?:things|it|the [a-z]+) (?:stands?|looks?|is going)\b|\bwhat (?:we|i) (?:found|see)\b|\bwhere (?:[a-z'&]+ ){1,4}(?:is|are|stands?) (?:today|now|right now)\b|\byour (?:[a-z]+ ){1,2}(?:today|now|right now|so far)\b|^today$/, "heard", 10],
   // What will be different.
   [/\bhow (?:we|you|i)(?:'ll| will|'d| would)? (?:know|measure|tell|judge|keep score)\b/, "outcomes", 10],
@@ -114,6 +116,9 @@ export function partNamed(title: string): Part | null {
 const SIGNS = /(?:^|\| ?)(?:## )?(?:signature|signed|by|name|title|date|print(?:ed)? name|accepted by|agreed(?: and accepted)?(?: by| for)?)\s*:?\s*(?=_{2,}|\||$)|(?:^|\| ?)(?:signature|by|name|title|date)\s*:\s*(?=\S)|_{8,}|\bin witness whereof\b/gim;
 const LEGAL = /\b(shall|hereby|herein|thereof|hereunder|pursuant|indemnif\w+|governing law|notwithstanding|severab\w+|whereas|covenants?|liab(?:le|ility)|warrant(?:s|y|ies)|assigns?|terminat\w+|breach|arbitration|jurisdiction|confidential information)\b/gi;
 export const MONEY = /(?:US)?[$€£]\s?\d+(?:,\d{2,3})*(?:\.\d+)?\s?(?:k|m|mm|million|billion)?\b/gi;
+const SAID_NUMBER = "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)";
+/** Money in words with what it buys: "nine and a half thousand a month". */
+export const MONEY_SAID = new RegExp(`\\b(?:half a|a|${SAID_NUMBER})[\\s-]+(?:(?:${SAID_NUMBER}|half|quarter|a|and)[\\s-]+){0,5}(?:hundred|thousand|grand)(?:[\\s-]+(?:${SAID_NUMBER}|hundred|and))*(?=\\s+(?:a|per|each|every)\\s+(?:month|week|day|hour|quarter|year)\\b)`, "gi");
 /** Money with what it buys: a month, an hour, the whole job. */
 const FEE = /[$€£]\s?\d[\d,.]*\s?k?(?:\s*(?:\||USD))?\s*(?:per|a|an|\/|each)?\s*\/?\s*(?:mo\b|month|hour|hr\b|week|day\b|quarter|year|project)|\bhours for [$€£]\s?\d|\b(?:monthly fee|monthly retainer|per month|per hour|hourly rate|day rate|fixed (?:fee|price)|retainer of|total (?:fee|price|investment|cost)|(?:fee|price|retainer|investment) (?:is|of)|in total)\b/gi;
 const SAID = /\b(?:when we (?:spoke|talked|met)|you (?:said|told|mentioned|asked|shared|described)|our (?:calls?|conversations?|meetings?|visit)|we (?:talked|spoke|met)\b|from our call|first call|based on (?:our|my|a review)|i (?:spent|saw|read)|this is what (?:i|we|they)|what they show)\b/gi;
@@ -162,13 +167,19 @@ export function partOf(title: string, body: string, place: PartPlace = {}): Part
   if (legal >= 6 && legal / n > 0.018 && n > 160 && !(named && named[1] >= 9 && /^(?:price|sign|terms)$/.test(named[0]) && n < 420)) return { part: "agreement", by: named?.[0] === "agreement" ? "named" : "read" };
   const s: Record<Part, number> = Object.fromEntries(PARTS.map((p) => [p, 0])) as Record<Part, number>;
   for (const [p, v] of Object.entries(head) as [Part, number][]) s[p] += v;
-  // What stands above it only helps when its own words say little.
-  for (const [p, v] of Object.entries(label) as [Part, number][]) s[p] += v * (named && named[1] >= 7 ? 0.12 : 0.8);
+  // What stands above it only helps when its own words say little. But over a headline that is a sentence ("One book the
+  // team can trust."), a small label that names the part says what it is.
+  const told = best(label);
+  const sentence = words(title).length >= 4 && (/[.!?]$/.test(title.trim()) || /^\p{Ll}/u.test(title.trim()));
+  const leads = !!told && told[1] >= 8 && sentence;
+  if (leads) for (const [p, v] of Object.entries(head) as [Part, number][]) s[p] -= v * 0.7;
+  for (const [p, v] of Object.entries(label) as [Part, number][]) s[p] += v * (leads ? 1 : named && named[1] >= 7 ? 0.12 : 0.8);
   /** How thick a sign lies in the text: hits for each 100 words, held to a most. */
   const per = (re: RegExp, most: number, weight: number) => Math.min(most, (count(re, body) / Math.max(40, n)) * 100 * weight);
   const lines = Math.max(1, body.split("\n").length);
-  const fees = count(FEE, body);
-  const money = count(MONEY, body);
+  const inWords = count(MONEY_SAID, body);
+  const fees = count(FEE, body) + inWords;
+  const money = count(MONEY, body) + inWords;
   s.price += Math.min(7, fees * 2.4) * (n < 260 ? 1 : 0.6) + (money >= 2 && n < 160 ? 2 : 0) - (money ? 0 : 6);
   s.heard += per(SAID, 5, 1.6) + per(TROUBLE, 4, 0.7);
   s.outcomes += per(TARGET, 5, 0.9) - (count(RESULT, body) >= 2 && count(QUOTED, body) ? 3 : 0);
