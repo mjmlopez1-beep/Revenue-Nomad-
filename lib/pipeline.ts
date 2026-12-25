@@ -49,8 +49,8 @@
  * emails to that member alone while Google is connected (owner, Dec 22, 2026; Privacy 1.8,
  * lib/inviteMonthly.ts), and nowhere else: never Slack, a webhook, a log or another member. The connector and whoWords(..., "merlin") leave those names out. Admins see counts and sums only
  * (outcomeStats), never a name, a company or a note. When the member's Google data is deleted
- * (lib/google), forgetGoogle takes out what came from it: Google-only entries, and the names,
- * titles and Gmail and calendar details on the rest.
+ * (lib/google), forgetGoogle takes out what came from it: deals only Gmail and the calendar ever
+ * wrote on, and the names, titles and Gmail and calendar details on the rest.
  *
  * The morning email reads dueFollowUps and followUpWords. Pure: no I/O and relative imports only
  * (the server and the app both load it). Ids are made by the caller.
@@ -1139,14 +1139,14 @@ export function dealMonthly(e: Pick<PipelineEntry, "stage" | "won" | "value">): 
  * Add a deal by hand (Add a deal): the company waits at Target, as one added from a list does
  * (addEntry), then moves to the stage the member picked (moveEntry, as "You marked it"), with the
  * value and the seat pitched they typed. A company with an open deal keeps it as it is (`created`
- * false): nothing is moved or changed there.
+ * false) and takes the value or the seat typed now only where it has none (`saved`).
  */
 export function addDeal(
   log: PipelineLog,
   o: { id: string; companyId: string; nowMs: number; stage?: MoveStage; value?: DealValue | null; pitch?: string | null },
-): { entry: PipelineEntry; created: boolean } {
+): { entry: PipelineEntry; created: boolean; saved?: boolean } {
   const r = addEntry(log, { id: o.id, companyId: o.companyId, nowMs: o.nowMs, source: "record" });
-  if (!r.created) return r;
+  if (!r.created) return { ...r, saved: setDeal(r.entry, { value: r.entry.value ? undefined : (o.value ?? undefined), pitch: r.entry.pitch ? undefined : (o.pitch ?? undefined) }, o.nowMs) };
   r.entry.log[r.entry.log.length - 1].text = "Target: you added the deal";
   if (o.value) r.entry.value = o.value;
   if (o.pitch) r.entry.pitch = o.pitch;
@@ -1577,7 +1577,8 @@ export function markIntro(i: IntroRecord, status: IntroStatus, by: "asker" | "in
  * Disconnect and delete everything, Drop Gmail, or access removed at Google for GONE_KEEP_DAYS).
  * gmail, calendar: which reads go. google: every person marked as from the member's Google account
  * goes too (Calendar, Contacts and Gmail all at once). names, emails: the people Your network kept
- * from those reads, lowercase, so a name on an entry is found even without the mark.
+ * from those reads, lowercase, so a name on an entry is found even without the mark. also: of those,
+ * the ones the member has from somewhere else too (alsoKey), who stay.
  */
 export interface GoogleForget {
   gmail: boolean;
@@ -1585,12 +1586,41 @@ export interface GoogleForget {
   google: boolean;
   names: Set<string>;
   emails: Set<string>;
+  also?: Set<string>;
+  /** Of those, the ones only the rest of their Google still has (Drop Gmail): Google's mark stays on them. */
+  still?: Set<string>;
+  /** Nothing is deleted: an email is made without their Google (lib/cadence/own.ts). A deal whose first email only Gmail saw (merlinActed) is not in it. */
+  email?: true;
+}
+/** Someone on a deal or an intro ask at a company (internal id, or none). */
+export const alsoKey = (companyId: string | null | undefined, name: string) => `${companyId ?? ""}|${lower(name)}`;
+
+/** What Gmail, the calendar and silence write on a deal, and the lines they leave in its log (detectEntry). */
+const READ_PARTS = new Set(["id", "companyId", "stage", "channel", "to", "source", "dates", "via", "due", "follow", "lastOut", "seen", "notes", "log", "markUndo", "createdAt", "updatedAt"]);
+const READ_LINE = /^(Sent by email|Went quiet)$| \(your (Gmail|calendar)\)$/;
+/**
+ * Nobody ever touched this deal: Gmail opened it, and only Gmail, the calendar and silence wrote on it since. Anything else is
+ * the member's own doing or a peer's, and keeps it: a price, a seat, a note, a lead, any part a deal gets later, a line of its
+ * log that is not one of theirs, a change with no line, an answer about it put away (PipelineLog.off).
+ */
+export function onlyRead(e: PipelineEntry, off: PipelineLog["off"] = {}): boolean {
+  return (
+    e.source === "gmail" &&
+    Object.values(e.via).every((v) => v === "gmail" || v === "calendar" || v === "auto") &&
+    Object.entries(e).every(([k, v]) => v === undefined || READ_PARTS.has(k)) &&
+    Object.entries(e.to).every(([k, v]) => !v || k === "name" || k === "role" || k === "google") &&
+    (!!e.to.google || (!e.to.name && !e.to.role)) &&
+    !e.notes.length &&
+    e.log.every((l) => READ_LINE.test(l.text)) &&
+    e.updatedAt <= (e.log.at(-1)?.at ?? e.createdAt) &&
+    !Object.keys(off).some((k) => k.includes(e.id))
+  );
 }
 
 /**
- * The member did something on Merlin with this entry: used a drafted note, a message or intro on
- * Merlin, a proposal, their own seat, a follow-up they marked, their own note, or Won terms. An
- * entry without any of these that Gmail opened exists only because of Google, and goes whole.
+ * What Merlin itself saw of this deal: a drafted note used, a message or intro on Merlin, a proposal, their own seat, a
+ * follow-up they marked, their own note, or Won terms. Without any of these, a deal whose first email Gmail saw is known from
+ * Google alone, which an email made without their Google leaves out.
  */
 export function merlinActed(e: PipelineEntry): boolean {
   return (
@@ -1609,32 +1639,41 @@ const lower = (v: string | null | undefined) => String(v ?? "").trim().toLowerCa
 
 /**
  * Take what came from Google out of one member's pipeline, in place: an entry Gmail opened that
- * the member did nothing with on Merlin goes; every other entry stays with its stages, dates,
- * follow-ups, notes and what Merlin itself saw, without the person's name and title from Google,
- * without "Detected from your Gmail" or "From your calendar" on a stage, and without the email and
- * meeting times it kept to tell a newer signal from one already used. Intros asked of someone from
- * Google keep their status, without that person's name and title. Returns the counts.
+ * nobody touched since (onlyRead) goes; every other entry stays with its stages, dates, follow-ups,
+ * value, notes and what Merlin itself saw, without the person's name and title from Google (someone
+ * the member has from elsewhere too stays, `also`), without "Detected from your Gmail" or "From your
+ * calendar" on a stage, without the copy kept for Undo, and without the email and meeting times it
+ * kept to tell a newer signal from one already used. Intros asked of someone from Google keep their
+ * status, without that person's name and title. Returns the counts.
  */
 export function forgetGoogle(log: PipelineLog, o: GoogleForget): { removed: number; cleared: number } {
-  const known = (name: string | null | undefined) => !!name && (o.names.has(lower(name)) || o.emails.has(lower(name)));
-  const fromGoogle = (p: { name?: string | null; google?: boolean; memberId?: string; seatId?: string }, gmailOpened = false) =>
-    (o.google && !!p.google) || gmailOpened || (!p.memberId && !p.seatId && known(p.name));
+  type Who = { name?: string | null; role?: string | null; google?: boolean; memberId?: string; seatId?: string };
+  /** Takes someone from Google off, in place: true when anything went. Who the member has from elsewhere too keeps the name, without Google's mark and the title that came with it. */
+  const takeOff = (at: string | null, p: Who, gmailOpened = false): boolean => {
+    const known = !!p.name && (o.names.has(lower(p.name)) || o.emails.has(lower(p.name)));
+    if (!((o.google && p.google) || gmailOpened || (!p.memberId && !p.seatId && known))) return false;
+    const stays = !!p.name && !!o.also?.has(alsoKey(at, p.name));
+    if ((stays && !p.google) || (!p.name && !p.role && !p.google)) return false;
+    if (!stays) delete p.name;
+    delete p.role;
+    if (stays && o.still?.has(alsoKey(at, p.name!))) p.google = true;
+    else delete p.google;
+    return true;
+  };
   let removed = 0;
   let cleared = 0;
   const gone = new Set<string>();
   log.entries = log.entries.filter((e) => {
     const opened = o.gmail && (e.source === "gmail" || e.via.sent === "gmail");
-    if (opened && !merlinActed(e)) {
+    if (o.email ? opened && !merlinActed(e) : o.gmail && onlyRead(e, log.off)) {
       gone.add(e.id);
       removed++;
       return false;
     }
     const before = JSON.stringify(e);
-    if (fromGoogle(e.to, opened)) {
-      delete e.to.name;
-      delete e.to.role;
-      delete e.to.google;
-    }
+    // The deal and its intro as they were before the last tap, kept for its Undo: that goes whole, and the tap stands.
+    delete e.markUndo;
+    takeOff(e.companyId, e.to, opened && (!!o.email || !!e.to.google));
     for (const st of Object.keys(e.via) as Stage[]) if ((o.gmail && e.via[st] === "gmail") || (o.calendar && e.via[st] === "calendar")) delete e.via[st];
     if (o.gmail) {
       delete e.seen.out;
@@ -1652,15 +1691,10 @@ export function forgetGoogle(log: PipelineLog, o: GoogleForget): { removed: numb
     if (JSON.stringify(e) !== before) cleared++;
     return true;
   });
-  if (log.opened) log.opened = log.opened.map((x) => (fromGoogle(x.to) && (x.to.name || x.to.role || x.to.google) ? (cleared++, { ...x, to: {} }) : x));
+  if (log.opened) log.opened = log.opened.map((x) => ((to) => (takeOff(x.companyId, to) ? (cleared++, { ...x, to }) : x))({ ...x.to }));
   for (const i of log.intros) {
     if (i.entryId && gone.has(i.entryId)) delete i.entryId;
-    if (!i.introducer.memberId && fromGoogle(i.introducer) && (i.introducer.name || i.introducer.role || i.introducer.google)) {
-      delete i.introducer.name;
-      delete i.introducer.role;
-      delete i.introducer.google;
-      cleared++;
-    }
+    if (!i.introducer.memberId && takeOff(i.companyId, i.introducer)) cleared++;
   }
   return { removed, cleared };
 }
