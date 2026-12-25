@@ -436,5 +436,8 @@ const label = ([tool, args]: [string, unknown]) => `${tool}${Object.keys(args as
   check("RN_CONN_FAST=off: around every call, as before", wrote() > off);
 }
 
+// Nothing may be left to write once the made-up world's folder is gone.
+await L.flushAgentLog();
+await T.saved();
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
