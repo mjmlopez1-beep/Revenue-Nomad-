@@ -993,6 +993,35 @@ Jordan Reyes (note creator) &lt;jor.p3@example.com&gt;, Renee Oduya from Dunmere
   const pg = await PV.readCall(paged as never, jor, "x");
   check("16S a second page's times count from the whole text", CT.saidAt(pg.times, pg.text.indexOf("Second")) === "11:40" && CT.saidAt(pg.times, pg.text.indexOf("First")) === "00:00" && pg.times[1].c === pg.text.indexOf("Marcus") && pg.minutes === 12, pg);
 
+  /* who signs: a call workflow that makes a proposal, version 3 on, from the scheduler's look to the draft */
+  {
+    const flows0 = (await T.loadState()).workflows!.mem_jor.flows;
+    await T.perform(JOR, { type: "workflow.save", trigger: "call", scope: { kind: "calls" }, steps: [{ key: "proposal" }], call: { sales: true, agreed: [] } } as never);
+    await mutate((d) => {
+      const w = d.workflows!.mem_jor;
+      w.flows = w.flows.filter((f) => f.steps.some((x) => x.key === "proposal"));
+    });
+    const drafted = async (people: [string, string][]) => {
+      const S = next();
+      const c = mk(S, { turns: talk(S, 25), summary: true, people: people.map(([n, e]) => `${n} &lt;${e}&gt;`).join(", ") });
+      await reset([c]);
+      await watch(S + 31 * MIN, S + 33 * MIN, () => {});
+      return { p: (await T.loadState()).proposals!.find((p) => p.fromCall?.id === c.id), n: (await runs()).length };
+    };
+    const kept = async (e: string) => JSON.stringify(await T.loadState()).split(e).length - 1;
+    const solo = await drafted([["Renee Oduya", "renee@millbrook-ai.example"]]);
+    check("18a one person from outside on the call: the proposal is for them to sign, at their email", solo.n === 1 && !!solo.p?.p3 && solo.p.signer?.name === "Renee Oduya" && solo.p.signer.email === "renee@millbrook-ai.example", { n: solo.n, s: solo.p?.signer });
+    const names = ["Vera Tran", "Marcus Bell", "Renee Oduya", "Dana Whitfield", "Vera Bell", "Marcus Tran", "Renee Whitfield", "Dana Oduya", "Vera Oduya"];
+    const nine = names.map((n, i): [string, string] => [n, `guest${i + 1}@millbrook-ai.example`]);
+    const crowd = await drafted(nine);
+    check("18b nine on the call: a proposal with nobody taken for the one who signs", crowd.n === 1 && !!crowd.p?.p3 && !crowd.p.signer?.email && !crowd.p.signer?.name, { n: crowd.n, s: crowd.p?.signer });
+    const strayed = (await Promise.all(nine.map(async ([, e]) => [e, await kept(e)] as const))).filter(([, n]) => n);
+    const { signer: _s, ...rest1 } = (await T.loadState()).proposals!.find((p) => p.id === solo.p?.id) ?? ({} as never); // eslint-disable-line @typescript-eslint/no-unused-vars
+    const elsewhere = JSON.stringify({ ...(await T.loadState()), proposals: [...(await T.loadState()).proposals!.filter((p) => p.id !== solo.p?.id), rest1] }).includes("renee@millbrook-ai.example");
+    check("18c nobody's email is kept, but the signer's, on their proposal", !strayed.length && !elsewhere, { strayed, elsewhere });
+    await mutate((d) => void (d.workflows!.mem_jor.flows = flows0));
+  }
+
   /* a pasted key: Granola's REST API, with a time on every turn */
   await mutate((d) => void ((d as unknown as { granola: Record<string, unknown> }).granola = { mem_jor: { key: seal("grn_fakefakefake0000"), last4: "0000", connectedAt: iso(t0 - DAY) } }));
   const S10 = Math.floor((Date.now() - 5 * 60 * MIN) / 1000) * 1000;
