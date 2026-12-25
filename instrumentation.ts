@@ -6,6 +6,16 @@
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  // The private test copy (RN_DEMO=1, scripts/demo.mjs; this branch only): its made-up world stands before anything reads the state.
+  // A folder or a database that is not the copy's own stops the server.
+  if (process.env.RN_DEMO === "1" && process.env.NEXT_PHASE !== "phase-production-build") {
+    try {
+      await (await import("./lib/demo/start")).startDemo();
+    } catch (e) {
+      console.error(`test copy: not started. ${e instanceof Error ? e.message : String(e)}`);
+      process.exit(1);
+    }
+  }
   // The worker (RN_WORKER=1, scripts/start.mjs, lib/worker/role.ts): only its own jobs' timer. No alerts, billing
   // checks or file restores: those are the web process's.
   if (process.env.RN_ROLE === "worker") {

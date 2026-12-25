@@ -7,6 +7,7 @@ import "./globals.css";
 // Sortable table headers (app/ui/sortable.tsx), here so the component stays free of a CSS import (the in-process tests load it).
 import "./ui/sortable.css";
 import { StyleLoad } from "./StyleLoad";
+import { DemoSwitch } from "./DemoSwitch";
 import { siteUrl } from "@/lib/site";
 import { SKIN_ATTR } from "@/lib/skin";
 import { PUBLIC_TITLE } from "./landing/title";
@@ -60,6 +61,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <StyleLoad />
         {children}
+        <DemoSwitch />
       </body>
     </html>
   );

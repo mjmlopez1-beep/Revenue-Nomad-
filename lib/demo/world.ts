@@ -19,17 +19,8 @@ import type { PipelineEntry, PipelineLog, Stage } from "../pipeline";
 import { newPod, type PodStore } from "../pods/core";
 import type { EvidenceCase } from "../evidence/types";
 import type { RnLinkRec } from "../rnlink/model";
+import type { DemoWho } from "./who";
 
-export const DEMO_WHO = ["vera", "fresh", "free", "dana"] as const;
-export type DemoWho = (typeof DEMO_WHO)[number];
-export const isDemoWho = (v: unknown): v is DemoWho => (DEMO_WHO as readonly unknown[]).includes(v);
-/** Who a visitor can be, as the switch says it. */
-export const DEMO_NAMES: Record<DemoWho, { name: string; say: string }> = {
-  vera: { name: "Vera Tran", say: "Fractional VP Sales, on Pro" },
-  fresh: { name: "Avery Kline", say: "Signed up this morning" },
-  free: { name: "Noor Salem", say: "Fractional CMO, on Free" },
-  dana: { name: "Dana Whitfield", say: "Fractional CFO, four clients" },
-};
 export const DEMO_ID: Record<DemoWho, string> = { vera: "mem_demo_vera", fresh: "mem_demo_avery", free: "mem_demo_noor", dana: "mem_demo_dana" };
 
 const DAY = 86_400_000;
