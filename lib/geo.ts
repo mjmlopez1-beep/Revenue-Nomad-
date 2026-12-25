@@ -417,6 +417,11 @@ function cityOf(key: string): Place | null {
   return CITY_BY_KEY.get(key) ?? CITY_BY_KEY.get(key.split(" ").slice(0, -1).join(" ")) ?? null;
 }
 
+/** What one word or name is, for a reader that must not guess (lib/facts/place.ts): the country of that name, every region that goes by it, the known city. */
+export const countryNamed = (raw: string): string | null => COUNTRY_BY_KEY.get(geoKey(raw)) ?? null;
+export const regionsNamed = (raw: string): readonly { country: string; region: string | null }[] => REGION_BY_KEY.get(geoKey(raw)) ?? [];
+export const cityNamed = (raw: string): { country: string; region: string | null } | null => CITY_BY_KEY.get(geoKey(raw)) ?? null;
+
 /**
  * The country and region an HQ names, or nulls. Never throws, whatever it is given.
  */
