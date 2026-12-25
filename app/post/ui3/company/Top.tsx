@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import onDemand from "../../onDemand";
 import type { CompanyRecord } from "@/lib/company/record";
 import type { PipelineRec, PipelineView } from "@/lib/pipeline";
 import { picTitle } from "@/lib/paths/ties";
@@ -30,8 +31,8 @@ import { CompanyNoteSheet } from "../CompanyPeople";
 import { chainOf, sectionId, stagesOf, topOf } from "./pageModel";
 import type { RadarRow } from "@/lib/radar/types";
 
-const FollowUpSheet = dynamic(() => import("../../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
-const WonSheet = dynamic(() => import("../../WonSheet").then((m) => m.WonSheet), { ssr: false });
+const FollowUpSheet = onDemand((loading) => dynamic(() => import("../../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false, loading }));
+const WonSheet = onDemand((loading) => dynamic(() => import("../../WonSheet").then((m) => m.WonSheet), { ssr: false, loading }));
 
 /** The page's one note: the way in's, a row's own route, or none open. */
 export type NoteAsk = { route: string | null } | null;

@@ -65,6 +65,8 @@ const seed = {
     co("c_off", "Windlesham", { hq: "Denver, Colorado" }),
     co("c_part", "Thistledown", { hq: "Denver, Colorado" }),
     co("c_blank", "Marrowstone"),
+    co("c_two", "Alderwick"),
+    co("c_one", "Alderstone"),
   ],
   engagements: [
     { id: "e_sup1", companyId: "c_supplier", verified: false, fields: { source: "Seat scan", type: "Fractional", function: "Marketing", role: "Fractional CMO", start: "2025-01", status: "Active" } },
@@ -147,6 +149,52 @@ eq("  a link to the page of one of its places is not where the company is", plac
 }
 eq("headquarters: two offices, one called headquarters: that one", placeOf(page("<h1>Contact</h1><h3>Headquarters</h3><p>120 Main Street, Boulder, CO 80302</p><h3>Sales office</h3><p>9 King Street, Miami, FL 33101</p>"), "contact"), "Boulder, Colorado");
 eq("headquarters: an office list with none marked main is none", placeOf(page("<h1>Our offices</h1><h3>Boulder</h3><p>120 Main Street, Boulder, CO 80302</p><h3>Miami</h3><p>9 King Street, Miami, FL 33101</p>"), "contact"), null);
+{
+  // Two offices on one line, in the footer, on a contact page, under a label, in the page's data: which is the company's is not said, and neither is taken.
+  const LON = "London: 1 Mill Lane, London EC1A 1BB", AUS = "Austin: 12 Oak St, Austin, TX 78701", BOI = "9 Elm St, Boise, ID 83702", BER = "Berlin: Torstrasse 5, 10119 Berlin";
+  const two = [
+    ...["•", "|", "·", "/", ";", ",", ".", "–", "and", "", "&"].flatMap((x) => [`${LON} ${x} ${AUS}`, `${AUS} ${x} ${LON}`, `Offices: 12 Oak St, Austin, TX 78701${x} ${BOI}`]),
+    `${BER} | ${AUS}`, `${AUS} | ${BER}`, `${AUS} • Hauptstr. 5, 99999 Kleinstadt`, `Kleinstadt: Hauptstr. 5, Kleinstadt • ${AUS}`, `${AUS} – 4 Rue Basse, 75002 Paris`, `${AUS} / Smallton, ID`, `Austin • London • 12 Oak St, Austin, TX 78701`,
+    "12 Oak St, Smallton, TX 78701 9 Elm St, Dayville, TX 79901", "12 Oak St, Austin, TX 78701 and 100 King St, Toronto, ON M5H 1J9", "12 Oak St, Austin, TX 78701; 5 Pitt St, Sydney NSW 2000", "London office +44 20 5550 0100, Austin office 12 Oak St, Austin, TX 78701",
+    "1 Mill Lane, London EC1A 1BB; 9 Hill Road, Leeds LS1 4AB", `Kleinstadt, ul. Mokra 5 + ${AUS}`, `${AUS} ▪ Kleinstadt: Lange Straße 12`, `Mill House, Smallham, SM1 2AB${AUS}`, `Hauptstr. 5, 99999 Kleinstadt 1200 Lamar Blvd, Suite 400, Austin, TX 78701`, "12 Oak St, Austin, TX 78701 (US) | Bangalore, India",
+  ];
+  const wrong: string[] = [];
+  const data = (address: unknown) => page("<h1>Alderbrook Labs</h1>", { head: ld({ "@type": "Organization", name: "Alderbrook Labs", url: "https://alderbrooklabs.test", address }) });
+  for (const t of two) {
+    if (placeOf(page("<h1>Alderbrook Labs</h1>", { footer: `<p>${t}</p><p>© 2026</p>` }), "home")) wrong.push(`footer: ${t}`);
+    if (placeOf(page(`<h1>Contact us</h1><p>${t}</p>`), "contact")) wrong.push(`contact: ${t}`);
+    if (placeOf(page(`<h1>Contact us</h1><h3>Headquarters</h3><p>${t}</p>`), "contact")) wrong.push(`under a label: ${t}`);
+    if (placeOf(page(`<h1>Contact us</h1><p>Headquarters: ${t}</p>`), "contact")) wrong.push(`label: ${t}`);
+    if (placeOf(data(t))) wrong.push(`data: ${t}`);
+  }
+  eq(`headquarters: two addresses on one line take neither, ${two.length} shapes in 5 spots each`, wrong, []);
+  const spread = [["London", "1 Mill Lane", "Austin", "12 Oak St, Austin, TX 78701"], ["1 Mill Lane, London", "12 Oak St, Austin, TX 78701"], ["12 Oak St, Austin, TX 78701", "Torstrasse 5, 10119 Berlin"], ["12 Oak St, Austin, TX 78701", "Hauptstr. 5, 99999 Kleinstadt"],
+    ["London office", "12 Oak St, Austin, TX 78701"], ["12 Oak St", "Austin, TX 78701", "1 Mill Lane", "London EC1A 1BB"], ["Austin | Berlin | Tokyo", "12 Oak St, Austin, TX 78701"], ["12 Oak St, Austin, TX 78701", "London, Leeds and Dublin"]];
+  const lines = (x: string[]) => x.map((l) => `<p>${l}</p>`).join("");
+  eq("  the same over several lines", spread.filter((x) => placeOf(page("<h1>Alderbrook Labs</h1>", { footer: lines(x) }), "home") || placeOf(page(`<h1>Contact us</h1>${lines(x)}`), "contact")), []);
+  eq("  the second one inside the data's street", placeOf(data({ "@type": "PostalAddress", streetAddress: "1 Mill Lane, London and 12 Oak St", addressLocality: "Austin", addressRegion: "TX", addressCountry: "US" })), null);
+  // One address, whatever its street, its town or the company is called.
+  const one: [string, string][] = [
+    ["12 Oak St, Austin, TX 78701, USA", "Austin, Texas"], ["1200 New York Ave NW, Washington, DC 20005", "Washington, DC"], ["9 London Road, Leeds LS1 4AB, United Kingdom", "Leeds, United Kingdom"], ["12 Houston Street, New York, NY 10012", "New York, New York"], ["12 Oak St, West Hartford, CT 06107", "West Hartford, Connecticut"], ["12 Oak St, North Miami Beach, FL 33160", "North Miami Beach, Florida"],
+    ["12 Lamar Ave, Paris, TX 75460", "Paris, Texas"], ["12 Boston Post Road, Milford, CT 06460", "Milford, Connecticut"], ["44 Paris Street, Suite 5, NE, Atlanta, GA 30303", "Atlanta, Georgia"], ["Suite 4, 1200 Lamar Blvd, Austin, TX 78701", "Austin, Texas"],
+    ["12 Oak St, Austin, TX 78701. Mobile: 555 0100", "Austin, Texas"], ["12 Oak St · Suite 4 · Austin, TX 78701 · (512) 555-0100 · © 2026", "Austin, Texas"], ["12 Oak St, Austin, TX 78701 • 12 Oak St, Austin, Texas 78701", "Austin, Texas"], ["Keizersgracht 12, 1015 CN Amsterdam, Netherlands", "Amsterdam, Netherlands"],
+    ["Alderbrook Labs, Inc., a Delaware corporation, 12 Oak St, Austin, TX 78701", "Austin, Texas"],
+  ];
+  eq("  one address is still read", one.filter(([t, want]) => placeOf(page("<h1>Alderbrook Labs</h1>", { footer: `<p>${t}</p>` }), "home") !== want).map(([t]) => t), []);
+}
+{
+  // What the founders did, and since when, is not when the company began. One office's people are not the company's.
+  const f = (t: string) => factsOf(page(`<h1>About Alderbrook Labs</h1><p>${t}</p>`), "about");
+  const no = ["Founded by two engineers who worked together since 1998.", "Founded by a nurse with experience since 1995.", "We were founded by two friends who met at school in 1998.", "Alderbrook Labs was founded by a nurse with experience since 1995.", "Founded by veterans working in freight in 1994.", "Established by a family that has baked since 1951.",
+    "Founded by Vera Tran, a nurse since 1995.", "Alderbrook Labs was founded by engineers from a lab started in 1989.", "Started by two sisters since 2001."];
+  eq("founded: a year of the founders' own is not the company's", no.filter((t) => f(t).founded), []);
+  eq("  the company's own year is", ["Founded by Vera Tran in 2011.", "Alderbrook Labs was founded by Vera Tran and Renee Oduya in 2011.", "We were founded in 2011 by a nurse with experience since 1995.", "Founded by two engineers in 2011.", "Founded in 2011."].filter((t) => f(t).founded?.year !== 2011), []);
+  const part = ["We are a team of 45 in the Denver office.", "We are a team of 45 in our Denver studio.", "We are a team of 45 people at our office in Reno.", "In our Denver office, we are a team of 45.", "We have 45 employees in the Denver office.", "We are a team of 45 working from the Reno studio.", "At the Denver studio we are a team of 45 people.",
+    "Our team of 45 people in the Denver office answers the phone.", "We are a 45-person team in the Denver office.", "We are a team of 45 in Denver office.", "We are a team of 45 in the Denver and Reno offices."];
+  eq("size: one office's people are not the company's", part.filter((t) => f(t).size), []);
+  eq("  nor under an office's name, or beside its counter", [f("</p><h3>Denver office</h3><p>We are a team of 45 people.").size ?? null, f("</p><p>45 employees in our Denver office</p><p>").size ?? null], [null, null]);
+  eq("  the whole company is", ["We are a team of 45.", "We are a team of 45 people across our offices.", "We are a design studio with 45 employees.", "We have 45 employees in nine offices."].filter((t) => !f(t).size), []);
+}
 eq("headquarters: \"a Delaware corporation\" is never one", placeOf(page("<h1>Terms</h1><p>Alderbrook Labs, Inc. is a Delaware corporation. These terms are governed by the laws of the State of Delaware.</p>")), null);
 eq("headquarters: a job's city is not one", placeOf(page("<h1>Careers</h1><h3>Account Executive</h3><p>Location: Phoenix, Arizona</p><h3>Designer</h3><p>Based in Tampa, Florida</p>")), null);
 eq("headquarters: two pages that call two places so are none", foldFacts([page("<p>Alderbrook Labs is headquartered in Denver, Colorado.</p>"), page("<p>Alderbrook Labs is headquartered in Tampa, Florida.</p>")].map((h, i) => ({ read: readFacts(h, { names: ["Alderbrook Labs"], site: "alderbrooklabs.test", kind: "about", now: NOW }), url: `https://alderbrooklabs.test/${i}` })), NOW).place ?? null, null);
@@ -1054,6 +1102,16 @@ await again();
   await read("c_paid", "Copperline", "Copperline is headquartered in London, United Kingdom.", crew);
   const back = (await loadState()).ledger.filter((l: { memberId: string; delta: number; ref: string }) => l.memberId === "m2" && l.delta > 0 && l.ref.startsWith(theirs));
   eq("a company its own pages put abroad names nobody, and whoever paid has their credit back once", [people("c_paid"), back.length], [[], 1]);
+
+  // Two offices on one line, one of them abroad: no place, so nobody there is named. With the one address alone, the same people are.
+  const twoOffices = (name: string, line: string) => page(`<h1>About ${name}</h1>${team(["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "VP of Marketing"])}`, { title: name, footer: line });
+  await t.saveLeaders([
+    outcome("c_two", "Alderwick", twoOffices("Alderwick", "London: 1 Mill Lane, London EC1A 1BB • Austin: 12 Oak St, Austin, TX 78701"), "contact"),
+    outcome("c_one", "Alderstone", twoOffices("Alderstone", "Alderstone, 12 Oak St, Austin, TX 78701"), "contact"),
+  ], null, NOW);
+  await again();
+  eq("two offices on one line, one abroad: no headquarters is saved and nobody is named", [cell("c_two", "hq"), people("c_two").filter(Boolean)], [null, []]);
+  eq("  the same page with one American address: both", [cell("c_one", "hq"), people("c_one").sort()], ["Austin, Texas", ["Marcus Bell", "Renee Oduya"]]);
 
   // Taken off by an admin: another title and a degree behind the name are the same person; somebody whose name only looks alike is not.
   await read("c_off", "Windlesham", "Windlesham makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "VP of Marketing"]], iso(9));

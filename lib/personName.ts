@@ -305,7 +305,16 @@ export function removalKeys(n: string): string[] {
   return sure === loose || !loose ? [plainKept(sure)] : distinct([alone(allWords(n)), plainKept(loose)]);
 }
 /** The keys that are this person's alone: what a removal of their own name is kept under, never one another person's degree or title fits. */
-export const ownKeys = (n: string): string[] => distinct([...removalKeys(n), alone(plainNameKey(n) && allWords(n))]);
+export function ownKeys(n: string): readonly string[] {
+  const hit = ownKeysOf.get(n);
+  if (hit) return hit;
+  const out = distinct([...removalKeys(n), alone(plainNameKey(n) && allWords(n))]);
+  if (ownKeysOf.size >= KEYS_KEPT) ownKeysOf.clear();
+  ownKeysOf.set(n, out);
+  return out;
+}
+/** Kept by spelling: a graph asks it of everyone at a company with someone in California. */
+const ownKeysOf = new Map<string, readonly string[]>();
 /** The one person a name on file is, whatever stands around it: "Marcus Bell MBA" and "MARCUS BELL" are one. */
 export const plainPerson = (n: string): string => plainNameKey(n, true) || plainNameKey(n) || nameKey(n);
 /** The name is its first and last word and no more ("Marcus Ma"): an old removal's mark for it says all of it. */

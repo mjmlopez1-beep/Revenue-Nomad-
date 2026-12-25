@@ -427,6 +427,7 @@ export function ContractsPage() {
     if (!data.canBuild) return openPlans("proposals");
     setBusy("Making the example");
     const f = await starterFile(layout, data.me.name);
+    if (!f) return void (setBusy(""), setDropErr(NETWORK));
     await take(f, true);
   };
   const useSaved = async (s: SavedContract) => {

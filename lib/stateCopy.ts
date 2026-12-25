@@ -18,18 +18,60 @@
  * A slice of 0 or less does the work in one piece with the built-in (RN_SAVE_SLICE_MS=0 turns slicing off).
  */
 
+/**
+ * When the work in pieces of this turn of the loop began (0: none yet), and the clock its next slice is read off. Several
+ * pieces that carry on in one turn hold the thread for all of them together, so each reads how long the turn already is.
+ * RN_CONN_FAST=off: each has a clock of its own, as before (lib/mcp/fast.ts).
+ */
+let turn = 0;
+let began = 0;
+let clock = 0;
+const oneClock = () => process.env.RN_CONN_FAST !== "off";
+/** Run `fn` in the next turn of the loop. The first of those put off in a turn that runs ends that turn's clock. */
+export const nextLoop = (fn?: () => void): void => {
+  const n = turn;
+  setImmediate(() => {
+    if (turn === n) {
+      turn++;
+      began = clock = 0;
+    }
+    fn?.();
+  });
+};
+/** The start of the slice in use (lib/radar/steps.ts runSliced): the turn's first piece's, or that of the one whose turn it is (ownSlice). */
+export function turnFrom(): number {
+  if (clock) return clock;
+  const at = performance.now();
+  if (!oneClock()) return at;
+  began = clock = at;
+  nextLoop();
+  return at;
+}
+/** One caller a turn (lib/radar/steps.ts inTurn) has a slice of its own: a whole one, or the greater part of one when others' pieces have made the turn long. */
+const LONG_TURN_MS = 20;
+export function ownSlice(): void {
+  if (!oneClock()) return;
+  if (!began) return void turnFrom();
+  const now = performance.now();
+  clock = now - began >= LONG_TURN_MS ? now - LONG_TURN_MS / 2 : now;
+}
+
 /** Hand the thread to whatever else is waiting (requests, timers), then carry on. */
-export const breathe = (): Promise<void> => new Promise((done) => setImmediate(done));
+export const breathe = (): Promise<void> => new Promise((done) => nextLoop(() => (turnFrom(), done())));
 
 let gaveAt = 0;
 /**
  * For long work done in pieces (a table view, an admin's counts): call it between pieces, and once `sliceMs` have gone
  * by since sliced work last gave the thread away it gives it away again (breathe) before carrying on. The clock is one
  * for the whole process, so pieces of one request that follow each other (the shared part, then the member's own
- * companies, then the JSON) count as one stretch. `wait`: how it gives the thread away. Nothing is returned when there is no need to wait.
+ * companies, then the JSON) count as one stretch. In a turn that others have made twice as long as a slice already, a
+ * quarter of one is enough. `wait`: how it gives the thread away. Nothing is returned when there is no need to wait.
  */
 export function giveWay(sliceMs = 20, wait: () => Promise<void> = breathe): Promise<void> | void {
-  if (!(sliceMs > 0) || performance.now() - gaveAt < sliceMs) return;
+  if (!(sliceMs > 0)) return;
+  const now = performance.now();
+  const own = now - gaveAt;
+  if (own < sliceMs && !(began && now - began >= 2 * sliceMs && own >= sliceMs / 4)) return;
   return wait().then(() => void (gaveAt = performance.now()));
 }
 
