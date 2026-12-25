@@ -300,6 +300,7 @@ console.log("2. Who said it, and where it stood");
   // The rules one at a time, each with the call that needs it.
   const none: [string, string][] = [["the client's own offer is not the member's", "Vera: I'd be at nine thousand a month for this."], ["someone else's price", "Jordan: The last agency was at nine thousand a month.\nVera: ok"], ["what the client makes", "Jordan: My fee depends on revenue of ninety thousand a month.\nVera: ok"], ["what the client already spends", "Jordan: So your current fee is nine thousand a month?\nVera: Yes."], ["two prices for two shapes of work, and nobody picked", "Jordan: One day is eight thousand a month, two days is fourteen thousand a month.\nVera: Hm."], ["a yes with a condition on it", "Vera: Could you do ten a month?\nJordan: Ten works if it's one day a week."], ["a figure only said back", "Vera: Our budget is twelve a month.\nJordan: Twelve a month, got it."]];
   none.push(["two shapes of work priced one after the other, and nobody picked", "Jordan: My fee for two days is fifteen thousand a month.\nVera: And one day?\nJordan: One day is ten thousand a month."], ["the member took a lower figure on a condition", "Jordan: My fee is fourteen a month.\nVera: I'd say ten.\nJordan: Ten works if it's one day a week."], ["the client came back with less after the yes", "Jordan: My fee is fourteen a month.\nVera: Done.\nJordan: Great.\nVera: Actually, we can only go to twelve.\nJordan: Let me think."], ["everyone there is paid in pounds", "Vera: We pay everyone in pounds, by the way.\nJordan: My fee is nine thousand a month.\nVera: ok"], ["what the member did elsewhere", "Jordan: With another client my fee is nine thousand a month.\nVera: ok"]);
+  for (const t of ["Vera: We could do ninety thousand a month in new revenue.\nJordan: ok", "Vera: We could get the last agency down to nine thousand a month.\nJordan: ok"]) check(`nothing is reported as the client's offer either: "${t.split("\n")[0].slice(6)}"`, !M.moneyFromCall(t, JOR).said.length, M.moneyFromCall(t, JOR).said);
   for (const [why, t] of none) check(`no row: ${why}`, !M.moneyFromCall(t, JOR).rows.length, M.moneyFromCall(t, JOR));
 }
 
@@ -693,6 +694,8 @@ console.log("What the review found");
     ["Russian", "Вера: Мы тайно продаём компанию, и никто об этом не знает\nJordan: ok"],
     ["Chinese", "王芳: 我们正在秘密出售公司没有人知道\nJordan: ok"],
     ["lower case", "vera: we have 3 reps quietly leaving in march, 2 lawsuits pending from former employees, and our 41 biggest customers hate onboarding\njordan: ok"],
+    ["headline capitals with small words between", "Vera: Quietly Firing Harrison before Christmas Party Season"],
+    ["one long run of capitals", "Vera: we think the board will go and Fire Harrison Before Christmas Party Starts because of all the trouble in there"],
     ["German", "Vera: Wir verkaufen heimlich die Firma an Harborline und niemand im Vorstand weiß davon\nJordan: ok"],
   ];
   for (const [name, t] of TALKS) {
@@ -706,6 +709,11 @@ console.log("What the review found");
   }
   const many = CK.knownTo({ figures: [], lines: [] }, { call: Array.from({ length: 9000 }, (_, i) => `Vera: then Aq${i.toString(36)}x called about ${i} trucks`).join("\n"), self: [JOR] });
   check("  and there is an end to it, however long the call", many.names!.length <= 600 && many.facts!.length <= 1500);
+
+  const counted = CK.knownTo({ figures: [], lines: [] }, { call: "Vera: we lost 41 trucks and wrote four documents\nJordan: ok", self: [JOR] });
+  check("  what a number counted is kept as a mark, never as the word", !/truck|document|lost|wrote/.test(JSON.stringify(counted.facts)) && counted.facts!.some((f) => f.startsWith("41|n:")), counted.facts);
+  const docs = (c: string) => CK.checkBlocks([one("We'll go through the three documents together.", { kind: "heard" })], CK.knownTo({ figures: [], lines: [] }, { call: c, self: [JOR] }), M0, { call: c }).flags.map((f) => f.words);
+  check("a count of the work is the plan's to set, until the call counted the same thing", !docs("Vera: we need help\nJordan: ok").length && docs("Vera: we wrote four documents\nJordan: ok").length === 1, [docs("Vera: we need help\nJordan: ok"), docs("Vera: we wrote four documents\nJordan: ok")]);
 
   // Facts the plan may not wave through.
   const c2 = "Vera: Our controller left in September and we renew in April. The plan is four pages, on Tuesday.\nJordan: ok, let me look, we start in January.";

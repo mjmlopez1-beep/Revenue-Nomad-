@@ -1114,5 +1114,66 @@ Marcus Bell: Every quarter the forecast is a guess until week ten.`;
   check("Ask Merlin keeps the block's own words and the request's, whatever a line opens with", heardIn(v).body === `${own}\nBrightpath asked for 12 more, a "clean slate".` && !v.p3.flags.length, { b: heardIn(v).body, f: v.p3.flags });
 });
 
+await section("13. Each line that feeds the check", async () => {
+  const NAMES = { companyName: "Alderbrook Labs" };
+  const heardIn = (v: V) => v.p3.blocks.find((b) => b.kind === "heard")!;
+  const fresh = async (body: string) => {
+    outline = OUTLINE;
+    let v = await P3.start3(JOR, { text: CALL, ...NAMES }, O);
+    build = { blocks: page().blocks.map((b) => (b.block_id === "heard" ? { ...b, body } : b)) };
+    v = await P3.build3(JOR, v.proposal.id, { text: CALL }, O);
+    return v;
+  };
+  const asked = async (v: V, body: string, instruction: string) => {
+    build = { heading: "What we heard", body };
+    return P3.ask3(JOR, v.proposal.id, { block: heardIn(v).id, instruction }, O);
+  };
+  let v = await fresh("Pella Novak runs the forecast here.");
+  const flagged = v.p3.flags.map((f) => f.words);
+  check("a name Merlin made up is flagged", flagged.includes("Pella Novak"), v.p3.flags);
+  v = await asked(v, "Pella Novak runs the forecast.", "Make it shorter");
+  check("  and rewriting the block doesn't clear it", v.p3.flags.some((f) => f.words === "Pella Novak"), { b: heardIn(v).body, f: v.p3.flags });
+  v = await asked(v, "Tomas Ilves runs the forecast.", "Say that Tomas Ilves runs the forecast");
+  check("a name in the request may be written", !v.p3.flags.length && /Tomas Ilves/.test(heardIn(v).body), v.p3.flags);
+
+  v = await fresh("The forecast is a guess.");
+  v = await P3.patch3(JOR, v.proposal.id, { block: { id: v.p3.blocks.find((b) => b.kind === "plan")!.id, body: "Pella Novak lost 41 trucks." } }, O);
+  v = await asked(v, "Pella Novak lost 41 trucks.", "Use what I wrote in the plan");
+  check("what the member typed in one block may be used in another", !v.p3.flags.length && /41 trucks/.test(heardIn(v).body), v.p3.flags);
+  v = await P3.patch3(JOR, v.proposal.id, { signer: { name: "Ines Okafor", email: "ines@alderbrook.example", title: "CFO" } }, O);
+  v = await asked(v, "Ines Okafor signs.", "Say who signs");
+  check("the signer set after the page was written may be named", !v.p3.flags.length && /Ines Okafor/.test(heardIn(v).body), v.p3.flags);
+
+  // The same number of something else was said ("eight account executives"), so only these words make it true.
+  v = await fresh("The forecast is a guess.");
+  v = await asked(v, "The team runs 8 stores.", "Say the team runs 8 stores");
+  check("a count in the request is good for what the request counts", !v.p3.flags.length && /8 stores/.test(heardIn(v).body), v.p3.flags);
+  v = await asked(v, "The team runs 8 warehouses.", "Make it shorter");
+  check("  and for nothing else", v.p3.flags.some((f) => f.words?.startsWith("8")), { b: heardIn(v).body, f: v.p3.flags });
+  v = await fresh("The forecast is a guess.");
+  await realMutate((d) => {
+    const x = (d.proposals ?? []).find((p) => p.id === v.proposal.id)!.p3!;
+    x.blocks.find((b) => b.kind === "heard")!.body = "The team runs 8 stores.";
+  });
+  v = await asked(v, "The team runs 8 stores today.", "Make it warmer");
+  check("a block from before its counts were kept can still be rewritten", !v.p3.flags.length && /8 stores/.test(heardIn(v).body), v.p3.flags);
+
+  outline = { ...OUTLINE, title: 'Past "run on instinct"', options: [{ name: "Lead", about: "The way the miss went to 8%" }, { name: "Advisory", about: "One call a week with Vera Tran" }] };
+  v = await P3.start3(JOR, { text: CALL, ...NAMES }, O);
+  check("a title may quote the call", v.proposal.title === 'Past "run on instinct"', v.proposal.title);
+  check("an option may use a number from the member's own case", v.p3.money.options?.[0]?.about === "The way the miss went to 8%", v.p3.money.options);
+  build = { role: "", start: "", days_a_week: "", term_months: 6, notice_days: 30, options: [{ name: "Lead", about: "The team of 8 stores" }, { name: "Advisory", about: "One call a week with Vera Tran" }], sections: OUTLINE.sections, money_rows: OUTLINE.money_rows, changes: ["Option changed"] };
+  v = await P3.edit3(JOR, v.proposal.id, { instruction: "make the first option about their 8 stores" }, O);
+  check("  or one from the request", v.p3.money.options?.[0]?.about === "The team of 8 stores", v.p3.money.options);
+
+  const CHARGES = `Marcus Bell: I charge nine thousand a month.
+Jordan Reyes: Okay.
+Marcus Bell: Every quarter the forecast is a guess until week ten.`;
+  check("what another speaker charges is no fee in the guess", !(await P3.peek3(JOR, CHARGES)).fees.length, (await P3.peek3(JOR, CHARGES)).fees);
+  v = await P3.start3(JOR, { text: CHARGES, manual: true, ...NAMES }, O);
+  check("  nor a fee row", !v.p3.money.rows.some((r) => r.amount), v.p3.money.rows);
+  outline = OUTLINE;
+});
+
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);
