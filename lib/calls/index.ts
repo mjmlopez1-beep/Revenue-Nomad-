@@ -290,7 +290,8 @@ export async function callTick(nowMs = Date.now(), origin?: string, o: { fast?: 
           }
           handled.push(c.id, ...(c.others ?? []));
           const minutes = Math.round((Date.parse(c.endedAt) - Date.parse(c.startedAt)) / 60_000);
-          const base: Omit<CallCtx, "reading"> = { recorder: r.key, id: c.id, ...(c.title ? { title: c.title } : {}), startedAt: c.startedAt, endedAt: c.endedAt, minutes: minutes > 0 && minutes < 12 * 60 ? minutes : null, names: c.participants.names, company, ruled, transcript, ...(unread ? { unread } : {}) };
+          // The people with their emails go along only when the list is whole (EndedCall.people keeps 8), so nobody is taken for the one who signs because others were cut.
+          const base: Omit<CallCtx, "reading"> = { recorder: r.key, id: c.id, ...(c.title ? { title: c.title } : {}), startedAt: c.startedAt, endedAt: c.endedAt, minutes: minutes > 0 && minutes < 12 * 60 ? minutes : null, names: c.participants.names, ...(c.people && c.participants.emails.length <= 8 ? { people: c.people } : {}), company, ruled, transcript, ...(unread ? { unread } : {}) };
           const call: CallCtx = { ...base, reading: makeReading(m, s, base, want, nowMs) };
           evs.push({ memberId, key: `call:${r.key}:${c.id}`, trigger: "call", at: c.endedAt, companyId: company.id, line: `Your call with ${company.label} ended`, href: company.pub && company.name ? `/?c=${encodeURIComponent(company.pub)}` : "/?p=alerts", call, ...({ fields: { "Pipeline stage": company.stage ?? null } } as object) });
         }
