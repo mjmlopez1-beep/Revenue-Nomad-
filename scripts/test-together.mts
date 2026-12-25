@@ -8,6 +8,7 @@
  *   2  with Money off, a won deal reads as it did before
  *   3  what Money keeps reaches the member's own pages and nothing else: no email and no connector reads it
  *   4  the prizes for signing up wait until the first note went out, and only for a member who has the plan
+ *   5  "Yes, I sent it" from Your first reply, taken back with the new Pipeline's Undo: the note is asked about again
  */
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -195,6 +196,48 @@ process.env.RN_KEEPSAKES = "1";
     (s.pipeline ??= {})[ID.AVERY] = { intros: [], entries: [deal("d_kestrel", "c_tokestrel", "sent", t0, { ago: 0, to: { name: "Priya Raman", role: "COO" } }) as never] };
   });
   eq("the first note went out: the prizes come", (await fresh("AVERY"))?.fresh.map((x) => x.k), ["founding", "quill"]);
+}
+
+/* ---------- 5 ---------- */
+
+part("5. A note sent, and taken back on the new Pipeline");
+process.env.RN_PIPE2 = "1";
+{
+  const { performPipeline } = await import("../lib/pipelineActions");
+  const act = (a: Record<string, unknown>) => performPipeline(TOK.AVERY, a as never) as Promise<{ message?: string; pipeline?: PipelineView; refused?: boolean }>;
+  const log = async () => (await T.loadState()).pipeline![ID.AVERY];
+  // A trial's company is opened first.
+  await T.perform(TOK.AVERY, { type: "unlock", entity: "company", id: T.tableInternals.pubId("c_tojuniper"), field: "identity" } as never, "https://post.example.com");
+  const id = T.tableInternals.pubId("c_tojuniper");
+  const open = (o: Record<string, unknown> = {}) => act({ type: "pipeline.opened", companyId: id, to: { name: "Priya Raman", role: "COO" }, channel: "email", ...o });
+  const kept = async () => ((await log()).opened ?? []).map((o) => [o.to.name ?? null, !!o.intro, !!o.follow]);
+  const back = (v: PipelineView | undefined, company: string) => ((e) => act({ type: "pipeline.unsent", ids: [e!.id], at: e!.undoAt }))(v?.entries.find((e) => e.company === company));
+  for (const [what, o, sent] of [
+    ["a first note", {}, { to: { name: "Priya Raman", role: "COO" }, channel: "email" }],
+    ["an ask for an introduction", { intro: true, channel: "intro" }, { to: { name: "Priya Raman", role: "COO" }, channel: "intro", intro: true }],
+  ] as const) {
+    await open(o);
+    eq(`${what}: opened, it is kept to ask about`, await kept(), [["Priya Raman", "intro" in o, false]]);
+    const yes = await act({ type: "pipeline.sent", companyId: id, from: "network", mark: true, ...sent });
+    check(`${what}: sent, nothing is left to ask`, !yes.refused && !(await kept()).length, [yes.message, await kept()]);
+    const u = await back(yes.pipeline, id);
+    eq(`${what}: taken back, it is asked about again, by name, and the deal is out`, [u.refused ?? false, await kept(), (await log()).entries.filter((e) => e.companyId === "c_tojuniper").length], [false, [["Priya Raman", "intro" in o, false]], 0]);
+  }
+  // A follow-up on a deal that is there.
+  await act({ type: "pipeline.sent", companyId: id, from: "network", mark: true, to: { name: "Priya Raman", role: "COO" }, channel: "email" });
+  await T.tableInternals.mutate((s) => void ((e) => ((e.lastOut = iso(t0 - 4 * DAY)), delete e.markUndo))(s.pipeline![ID.AVERY].entries.find((x) => x.companyId === "c_tojuniper")!) as never);
+  const e = (await log()).entries.find((x) => x.companyId === "c_tojuniper")!;
+  await open({ follow: e.id });
+  eq("a follow-up: opened, it is kept to ask about", await kept(), [["Priya Raman", false, true]]);
+  const yes = await act({ type: "pipeline.followed", id: e.id });
+  eq("...sent, it is counted and nothing is left to ask", [await kept(), (await log()).entries.find((x) => x.id === e.id)!.follow], [[], e.follow + 1]);
+  await back(yes.pipeline, id);
+  eq("...taken back, it is asked about again and the count is as it was", [await kept(), (await log()).entries.find((x) => x.id === e.id)!.follow], [[["Priya Raman", false, true]], e.follow]);
+  // The switch turned off between the tap and its Undo.
+  const again = await act({ type: "pipeline.followed", id: e.id });
+  delete process.env.RN_PIPE2;
+  const off = await act({ type: "pipeline.unsent", id: e.id });
+  eq("the new Pipeline switched off meanwhile: Undo still takes it back, and asks again", [again.refused ?? false, off.refused ?? false, await kept(), (await log()).entries.find((x) => x.id === e.id)!.follow], [false, false, [["Priya Raman", false, true]], e.follow]);
 }
 
 rmSync(dir, { recursive: true, force: true });
