@@ -535,6 +535,9 @@ async function change(): Promise<void> {
   }
   await new Promise((r) => setTimeout(r, 500));
   const seen: { member: string; counted: number; held: number }[] = [];
+  const Sg = await import("../lib/radar/signals"); const Sp = await import("../lib/radar/steps");
+  const snap = () => { const o: Record<string, number> = { builds: Sg.passStats().builds }; for (const [k, v] of Object.entries(Sp.stretchStats())) o[k] = (v as any).n; return o; };
+  let s0 = snap(); const did: any[] = [];
   let was = await inUse();
   for (const m of three) {
     const counted = TP.targetsStats().bytes;
@@ -542,7 +545,9 @@ async function change(): Promise<void> {
     const now = await inUse();
     seen.push({ member: m.id, counted: counted - TP.targetsStats().bytes, held: was - now });
     was = now;
+    const s1 = snap(); did.push(Object.fromEntries(Object.entries(s1).map(([k, v]) => [k, v - (s0[k] ?? 0)]).filter(([, v]) => v))); s0 = s1;
   }
+  console.log("DID", JSON.stringify(did), JSON.stringify(seen.map((x) => Math.round(x.held / 1e5) / 10)));
   const mb = (n: number) => (n / 1e6).toFixed(1);
   check(`a member's lists count toward the cap at what the heap gives back without them (${seen.map((x) => `${mb(x.counted)} counted, ${mb(x.held)} MB held`).join("; ")})`, seen.every((x) => x.held > 2e6 && x.counted > x.held * 0.7 && x.counted < x.held * 1.5), seen);
 }
