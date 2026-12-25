@@ -5,7 +5,7 @@
  *
  * Nothing is filled in for the member: a draft with one question open is not an agreement yet. Pure: no server in it.
  */
-import { isDay, monthOf, monthsApart, plusDays, sameDay } from "../money";
+import { monthOf, monthsApart, plusDays, sameDay } from "../money";
 import { dayIn, daysIn, hoursIn, nameIn, nameOfSite, priceIn, siteIn } from "../moneyTyped";
 import type { BookTerm, MoneyBook, SourceClient, SowAnswers, SowAsk, SowChoice, SowDone, SowDraft, SowRow } from "../moneyTypes";
 import { AFTER_WORDS, CLIENT, dayFull, dayLong, earlyWords, everyWord, FORM, FORM_MORE, hoursWord, MONEY_LIMITS, NO, noticeWords, said } from "../moneyWords";

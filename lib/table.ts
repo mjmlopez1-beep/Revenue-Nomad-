@@ -16809,7 +16809,8 @@ function closeUseOf(s: State, memberId: string, sinceIso: string): CloseUse {
     if (d.createdAt >= sinceIso) made++;
     if (d.sentAt && d.sentAt >= sinceIso) sent++;
   }
-  const drafted = (s.aiUsage?.[memberId]?.log ?? []).filter((l) => l.at >= sinceIso).length;
+  // Reading an SOW in Money is not drafting: it has its own monthly number (lib/moneySow/reads.ts).
+  const drafted = (s.aiUsage?.[memberId]?.log ?? []).filter((l) => l.at >= sinceIso && !l.sow).length;
   return { made, drafted, sent };
 }
 /** The plan the trial nudges toward (PlanView.keep): Close for an active Close user in their trial, else Pro. */
