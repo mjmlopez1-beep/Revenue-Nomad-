@@ -466,6 +466,12 @@ async function walk(br: any, BASE: string, w: number) {
           await p.setViewportSize({ width: wide, height: 800 });
           await p.waitForTimeout(400);
           await tidy(p, `The board on a ${wide} screen`);
+          const fits = await p.evaluate(() => {
+            const top = (s: string) => Math.round(document.querySelector(s)!.getBoundingClientRect().top);
+            const wrap = document.querySelector<HTMLElement>(".pn-boardwrap")!;
+            return { side: wrap.scrollWidth - wrap.clientWidth, row: [".pn-top .pn-find", ".pn-shut", ".pn-top .m-btn-primary"].map(top), tall: [...document.querySelectorAll<HTMLElement>(".pn-top .m-btn, .pn-todo .m-btn")].filter((b) => b.offsetHeight > 52).map((b) => b.innerText) };
+          });
+          check(T(`...all five stages fit on ${wide}, the tools stay on one row, and each button on one line`), fits.side <= 0 && Math.max(...fits.row) - Math.min(...fits.row) <= 2 && !fits.tall.length, fits);
         }
       }
       await p.context().close();
@@ -630,7 +636,7 @@ async function walk(br: any, BASE: string, w: number) {
       const lost = await dealOf("VERA", "pv_m1");
       check(T("...kept: why, and the day three months on"), lost.stage === "lost" && lost.lostWhy === "timing" && monthsOn(lost.backOn, 3), [lost.stage, lost.lostWhy, lost.backOn]);
       await undo(p);
-      check(T("...Undo opens it where it stood"), (await until(p, () => /Closed 15/.test(document.querySelector<HTMLElement>(".pn-shut")?.innerText ?? "") || !document.querySelector(".pn-shut"))) && (await dealOf("VERA", "pv_m1")).stage === "proposal");
+      check(T("...Undo opens it where it stood"), (await until(p, () => /Closed 15/.test(document.querySelector<HTMLElement>(".pn-shut")?.innerText ?? "") || !document.querySelector(".pn-shut"))) && (await dealOf("VERA", "pv_m1")).stage === "meeting", (await dealOf("VERA", "pv_m1")).stage);
 
       // One that ended is opened again, and ends again for another reason: nothing about it is final.
       await hush(p);

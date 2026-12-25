@@ -879,6 +879,8 @@ export async function performPipeline(token: string | null, raw: Action): Promis
     const keep = (e: P.PipelineEntry, run: () => void) => (p2 ? P.undoable(e, nowMs, run) : run());
     /** Closed from anywhere but the deal's own page: it gets a day to check back, so only "Never" is for good. */
     const closes = (e: P.PipelineEntry) => p2 && P.checkBack(e, myDay());
+    /** ...and what is said about it: the day Merlin asks again, or that it won't. */
+    const shut = (said: string, e: P.PipelineEntry) => `${said}${p2 && e.backOn && !P.isOpen(e.stage) ? ` Merlin reminds you to check back ${onDay(e.backOn, myDay())}.` : e.stage === "notnow" ? " Merlin won't nudge you about it." : ""}`;
     const companyOf = (pub: unknown) => [...g.companies.keys()].find((x) => T.pubId(x) === String(pub ?? "")) ?? null;
     const entry = (id: unknown) => {
       const e = log.entries.find((x) => x.id === String(id ?? ""));
@@ -1109,7 +1111,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (e.stage === "won") throw new ActionError("That one is won.");
         const stage = a.stage;
         keep(e, () => (P.closeEntry(e, stage, nowMs), closes(e)));
-        return a.stage === "lost" ? "Marked lost." : "Marked not now. Merlin won't nudge you about it.";
+        return shut(a.stage === "lost" ? "Marked lost." : "Marked not now.", e);
       }
       case "pipeline.reopen": {
         const e = entry(a.id);
@@ -1127,7 +1129,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const stage = a.stage;
         if (p2 && !P.isOpen(e.stage) && P.isOpen(stage) && P.otherOpen(log, e)) throw new ActionError(TWO_OPEN);
         keep(e, () => (P.moveEntry(e, stage, nowMs), closes(e)));
-        return a.stage === "won" ? "Moved to Won. Add the terms and your seat when you're ready." : a.stage === "notnow" ? "Moved to Not now. Merlin won't nudge you about it." : `Moved to ${P.STAGE_WORDS[a.stage]}.`;
+        return a.stage === "won" ? "Moved to Won. Add the terms and your seat when you're ready." : shut(`Moved to ${P.STAGE_WORDS[a.stage]}.`, e);
       }
       case "pipeline.correct": {
         const e = entry(a.id);

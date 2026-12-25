@@ -70,7 +70,8 @@ const SAID: Record<string, string> = { sent: "Sent by email", replied: "They rep
 export function made(id: string, companyId: string, t0: number, { at, due, to, ...o }: Made) {
   const stages = LINE.filter((k) => at[k] !== undefined);
   const stage = stages.reduce((a, b) => (at[b]! <= at[a]! ? b : a));
-  const when = (n: number) => iso(t0 - n * DAY - 3_600_000);
+  // An hour before this time of day, or less in the day's first hour: `n` days ago is then always the day `n` days ago.
+  const when = (n: number) => iso(t0 - n * DAY - Math.min(3_600_000, (t0 % DAY) / 2));
   const outs = [at.sent, at.replied].filter((n): n is number => n !== undefined);
   const first = Math.max(...Object.values(at));
   return {
