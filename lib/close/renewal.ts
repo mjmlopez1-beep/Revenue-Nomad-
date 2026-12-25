@@ -108,7 +108,8 @@ const AFTER = [
   at(",? (?:if signed(?: this week| by then)?|(?:pending|subject to|on|upon) (?:signature|signing))$"),
   at(",? week [1-5]$"),
   at(",? \\d(?:\\.5)? days? (?:a|per) week$"),
-  at(` ?\\((?!.*\\b(?:to|or|not|if|unless|by|before|after|until|maybe|may|might|could|tentative|tentatively|latest|earliest|tbc|tbd|approval|[a-z]*confirm[a-z]*)\\b)(?!.*\\b${MON})[a-z' -]{1,40}\\)$`),
+  // In brackets, only words that say how or that it is the start. "(postponed)", "(two weeks later)", "(invoice date)" could mean another date.
+  at(" ?\\((?:remote|remotely|virtual|online|in person|on-?site|on zoom|by zoom|by video|kick-?off(?: call| meeting| day)?|start|start date|first day|day one|first monday back|new year|as agreed|as discussed)\\)$"),
 ];
 /** What joins the start to an end: "to June 30", "- March", ", ends June 30". */
 const RANGE = at("(?:,? (?:to|through|thru|until|till|ending|ends)(?: on)? | ?[-–] ?)");
@@ -287,6 +288,8 @@ export function renewalFields(f: Record<string, string>, end: string, nowMs: num
     if (first || !was.unknown) out[k] = words;
     else delete out[k];
   }
+  if (was.unknown && !first && !dayOfText(f["term.endDate"])) delete out["term.endDate"];
+  else
   if (f["term.endDate"]) {
     const oldStart = first?.day ?? null;
     const span = months ?? (oldStart ? Math.max(1, Math.round((Date.parse(end) - Date.parse(oldStart)) / (30.44 * DAY))) : 12);

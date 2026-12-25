@@ -24,7 +24,7 @@ import * as G from "./api";
 import * as O from "./oauth";
 import { McpClient, codeOfToolError, type ToolAnswer } from "./mcp";
 import { joinTurns, nextCursor, readMeetings, readTranscriptPage, transcriptLines, type Meeting, type Said } from "./meetings";
-import { CALL_OVER, CALL_WATCH } from "../calls/types";
+import { CALL_OVER, CALL_WATCH, backOnFrom } from "../calls/types";
 import {
   CALLS_MAX, CALL_DAYS, GRANOLA_WORDS as W, KEY_SHAPE, MEETING_ID, NOTES_READ_MAX, NOTE_ID, granolaOn,
   type CallPerson, type CallsAnswer, type GranolaCall, type GranolaLink, type GranolaStatus, type GranolaTranscript,
@@ -251,7 +251,8 @@ export async function connectGranola(token: string | null | undefined, rawKey: u
   let was: GranolaLink | undefined;
   const s = await T.mutate((d) => {
     was = linksOf(d)[w.m.id];
-    linksOf(d)[w.m.id] = link;
+    // Signed in again without disconnecting: the watch goes on from where it was.
+    linksOf(d)[w.m.id] = { ...link, ...(was?.watchFrom ? { watchFrom: was.watchFrom } : {}) };
     return d;
   });
   // A sign-in this key replaces: its tokens end at Granola too.
@@ -344,7 +345,7 @@ export async function finishSignIn(
   const at = new Date(nowMs).toISOString();
   const link: GranolaLink = { via: "oauth", access: seal(t.access), ...(t.refresh ? { refresh: seal(t.refresh) } : {}), ...(t.expiresAt ? { expiresAt: t.expiresAt } : {}), client: p.app.clientId, connectedAt: at, okAt: at };
   // Connected either way, once: a key on file before is replaced (and deleted).
-  await T.mutate((d) => void (linksOf(d)[w.m.id] = link));
+  await T.mutate((d) => void (linksOf(d)[w.m.id] = { ...link, ...(linksOf(d)[w.m.id]?.watchFrom ? { watchFrom: linksOf(d)[w.m.id].watchFrom } : {}) }));
   return { outcome: "connected", back };
 }
 
@@ -629,6 +630,8 @@ export interface EndedGranolaCall {
   endedAt: string;
   /** Who else was on it (the member and the note's owner left out). */
   with: CallPerson[];
+  /** The same event's other recordings, by id: handled with this one. */
+  others: string[];
 }
 /** A call with no length on file is taken to have run this long, to know when to look at it. A guess: its transcript says when it really ended. */
 const ASSUMED_MINUTES = 30;
@@ -695,15 +698,22 @@ async function watchOf(s: State, memberId: string, nowMs: number): Promise<{ fro
   const seen = new Set(w?.calls?.granola?.seen ?? []);
   if (!made.length) return { fromMs: null, seen };
   const first = nowMs - CALL_WATCH.firstLookMs;
-  let from = Date.parse(linkOf(s, memberId)?.watchFrom ?? "");
+  const link = linkOf(s, memberId);
+  const kept = Date.parse(link?.watchFrom ?? "");
+  let from = kept;
+  const cursor = !!w?.calls?.granola;
+  const back = backOnFrom(w, "granola", nowMs);
   // No cursor yet: this is the first look, unless one a little earlier got no answer.
-  if (!w?.calls?.granola && !(from <= first && from > nowMs - CALL_WATCH.lookBackMs)) {
-    from = first;
+  if (!cursor && !(from <= first && from > nowMs - CALL_WATCH.lookBackMs)) from = first;
+  // Switched off for a while and on again: from then, as a first look is.
+  else if (back !== null) from = Math.max(back, Number.isFinite(from) ? from : 0);
+  // Connected anew, with the looks of the connection before it on file.
+  else if (!Number.isFinite(from)) from = Date.parse(link?.connectedAt ?? "") - CALL_WATCH.firstLookMs;
+  if (Number.isFinite(from) && from !== kept)
     await T.mutate((d) => {
       const l = linkOf(d, memberId);
-      if (l) l.watchFrom = new Date(first).toISOString();
+      if (l) l.watchFrom = new Date(from).toISOString();
     });
-  }
   return { fromMs: Math.max(Math.min(...made) - CALL_WATCH.firstLookMs, Number.isFinite(from) ? from : 0), seen };
 }
 
@@ -729,16 +739,22 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
   const ownDomains = new Set([domainOf(m.email)].filter((d): d is string => !!d));
   // A meeting started up to 12 hours before the window can end inside it.
   const fromMs = sinceMs - 12 * 3_600_000;
-  type Listed = { id: string; when: string; minutes: number | null; title: string; with: CallPerson[] };
+  type Listed = { id: string; when: string; minutes: number | null; title: string; with: CallPerson[]; others: string[] };
   // The watch asks up to settleMs ago: the clock itself is that much later.
   const clock = nowMs + CALL_WATCH.settleMs;
-  const inWindow = (ms: number) => ms >= sinceMs && ms <= nowMs;
   const watch = o.whole ? await watchOf(s, memberId, clock) : null;
+  const inWindow = (ms: number) => ms >= Math.max(sinceMs, watch?.fromMs ?? sinceMs) && ms <= nowMs;
   // Should have ended since the watch began, and not longer ago than a transcript may take: still to come, whatever this process remembers.
   const due = (end: number) => inWindow(end) || (end >= (watch?.fromMs ?? sinceMs) && clock - end < CALL_WATCH.pendingMs);
-  const asPlanned = (x: Listed): EndedGranolaCall => ({ id: x.id, title: x.title, startedAt: x.when, endedAt: endOf(x.when, x.minutes), with: x.with });
+  const asPlanned = (x: Listed): EndedGranolaCall => ({ id: x.id, title: x.title, startedAt: x.when, endedAt: endOf(x.when, x.minutes), with: x.with, others: x.others });
   const done = async (xs: (Listed | null)[], read: (id: string) => Promise<Read>) => {
-    const listed = xs.filter((x): x is Listed => !!x && !watch?.seen.has(x.id));
+    // One event's recordings are one call: handled under any of its ids, or listed already under another, it is not listed again.
+    const taken = new Set<string>(watch?.seen);
+    const listed = xs.filter((x): x is Listed => {
+      if (!x || (o.whole && [x.id, ...x.others].some((i) => taken.has(i)))) return false;
+      for (const i of [x.id, ...x.others]) taken.add(i);
+      return true;
+    });
     const out: EndedGranolaCall[] = [];
     let looks = 0;
     // The watch's own calls first, so older ones never take the looks a live one needs; the newest first in each.
@@ -829,7 +845,7 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
       return done(
         notes.map((n, i) => {
           const c = n ? callOf(n, refs[i], own, { kind: "recent" }, true) : null;
-          return c ? { id: c.noteId, when: c.when, minutes: c.minutes, title: c.title ?? "", with: c.with } : null;
+          return c ? { id: c.noteId, when: c.when, minutes: c.minutes, title: c.title ?? "", with: c.with, others: [] } : null;
         }),
         (id) => readByKey(key, m, id, false),
       );
@@ -844,11 +860,11 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
         for (const x of readMeetings(b)) {
           const was = found.get(x.id);
           if (was && x.going) found.delete(x.id);
-          else if (was) found.set(x.id, { ...was, when: was.when ?? x.when, minutes: was.minutes ?? x.minutes, title: was.title || x.title, people: x.people.length ? x.people : was.people, creator: was.creator ?? x.creator });
+          else if (was) found.set(x.id, { ...was, when: was.when ?? x.when, minutes: was.minutes ?? x.minutes, title: was.title || x.title, people: x.people.length ? x.people : was.people, creator: was.creator ?? x.creator, others: [...new Set([...was.others, ...x.others])] });
         }
       }
       return done(
-        [...found.values()].map((x) => (x.when ? { id: x.id, when: x.when, minutes: x.minutes, title: x.title, with: othersOf(x, own) } : null)),
+        [...found.values()].map((x) => (x.when ? { id: x.id, when: x.when, minutes: x.minutes, title: x.title, with: othersOf(x, own), others: x.others } : null)),
         (id) => readByMcp(c, m, id, false),
       );
     },
