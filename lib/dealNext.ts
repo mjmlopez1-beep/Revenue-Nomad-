@@ -107,6 +107,8 @@ const opens = (kind: "proposal" | "contract"): boolean => !planShow().soon.inclu
 export const sendsNow = (): "proposal" | "contract" | null => (opens("proposal") ? "proposal" : opens("contract") ? "contract" : null);
 /** The deal's own proposal or contract, while its page is open: the one a step can sign or send. */
 const paperNow = (f: Pick<NextFacts, "paper">) => (f.paper && opens(f.paper.kind) ? f.paper : null);
+/** Does a deal's own paper open now? While its page is "Coming soon" it is a fact on the deal, never a button. */
+export const paperOpens = (p: { kind: "proposal" | "contract" }): boolean => opens(p.kind);
 
 /**
  * They wrote last: nothing went out from the member since the reply came in. `lastOut`: when the member's last note went out.

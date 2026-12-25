@@ -87,11 +87,20 @@ async function walk(br: any, BASE: string, w: number) {
   const errors: string[] = [];
   const T = (s: string) => `${w}: ${s}`;
 
-  const open = async (who: PWho, o: { tz?: string } = {}) => {
+  /** `doors`: Proposals and Contracts as they are once they open, in the page alone. */
+  const open = async (who: PWho, o: { tz?: string; doors?: boolean } = {}) => {
     const ctx = await br.newContext({ viewport: { width: w, height: ph ? 844 : 800 }, deviceScaleFactor: SHOTS ? 2 : 1, timezoneId: o.tz ?? "UTC", ...(ph ? { isMobile: true, hasTouch: true } : {}) });
     await ctx.addCookies([{ name: "rn_table", value: PTOK[who], url: BASE }]);
     // Nothing leaves this machine.
     await ctx.route((u: URL) => !u.href.startsWith(BASE) && !/^(data|blob):/.test(u.href), (r: any) => r.abort());
+    if (o.doors)
+      await ctx.route(/\/api\/table(\?|$)/, async (r: any) => {
+        const x = await r.fetch();
+        const j = await x.json().catch(() => null);
+        const mine = [j?.me, j?.view?.me, j?.today?.me].filter((m) => m?.soon);
+        for (const m of mine) delete m.soon;
+        return r.fulfill(mine.length ? { response: x, json: j } : { response: x });
+      });
     await ctx.addInitScript("globalThis.__name = (f) => f;");
     const p = await ctx.newPage();
     p.setDefaultTimeout(15_000);
@@ -788,6 +797,37 @@ async function walk(br: any, BASE: string, w: number) {
       check(T("a yes, not signed: They signed comes first, then Follow up"), asksSign, (await cards(p)).find((c) => c.key === "next"));
       await tidy(p, "Said yes");
       await p.context().close();
+
+      // A contract Marcus signed and one that is only out, while Contracts is "Coming soon": where each stands, and no button to a closed page.
+      const s = await open("SIGN");
+      await go(s);
+      check(T("the client signed, and Contracts is coming soon: nothing on Today leads there"), !(await cards(s)).some((c) => c.key.startsWith("sign:")), await cards(s));
+      const asked = (await cards(s)).find((c) => c.key === "answer:pg_s1");
+      check(T("an introducer answered: read it first"), /^Read what Dana wrote/.test(asked?.t ?? "") && asked?.taps[0] === "Read the answer", asked);
+      await s.locator('[data-card="answer:pg_s1"] .pn-did').click();
+      check(T("...Already did it: gone, and it stays gone"), (await gone(s, '[data-card="answer:pg_s1"]')) && (await dealOf("SIGN", "pg_s1")).intro.back === true, (await dealOf("SIGN", "pg_s1")).intro);
+      await openDeal(s, "proposal", "pg_p2");
+      const row = '[aria-label="Your proposal"]';
+      check(T("a contract that is out: a line on the deal, no button"), /Contract Sent, not opened yet$/.test(await one(s, row)) && (await s.locator(`${row} button`).count()) === 1, await one(s, row));
+      await tidy(s, "A contract that is out");
+      await quick(s, "More");
+      await sheetIs(s, "What do you want to do with Harrow Foods?");
+      check(T("...nor behind More"), !(await words(s, ".pn-bottom button")).some((t) => /contract|proposal/i.test(t)), await words(s, ".pn-bottom button"));
+      await s.context().close();
+
+      // The day Contracts opens.
+      const q = await open("SIGN", { doors: true });
+      await go(q);
+      const turn = (await cards(q)).find((c) => c.key === "sign:pg_p1");
+      check(T("Contracts open: Today says whose turn it is"), turn?.lab === "Your turn to sign" && turn.t === "Sign your contract with Larkfield Energy." && same(turn.taps, ["Sign the contract", "Pick a day"]), turn);
+      await tidy(q, "Your turn to sign");
+      await q.locator('[data-card="sign:pg_p1"] .pn-did').click();
+      check(T("...Already did it: both have signed, so it asks when work starts"), await sheetIs(q, "When does work start at Larkfield Energy?"), await head(q));
+      await esc(q);
+      await gone(q, ".pn-bottom");
+      await openDeal(q, "proposal", "pg_p2");
+      check(T("...and the contract that is out opens from its deal"), /Contract Sent, not opened yet Open$/.test(await one(q, row)) && (await q.locator(`${row} button`).count()) === 2, await one(q, row));
+      await q.context().close();
     }
 
     if (on(5, "The month passed")) {

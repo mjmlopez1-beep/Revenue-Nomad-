@@ -85,7 +85,7 @@ export interface Tap {
   t: string;
   go: TapGo;
 }
-/** What "Already did it" does: said at once (step, remind, back, sign, track, log, keep, wrote), or a page that asks one thing first (call, terms, list). */
+/** What "Already did it" does: said at once (step, remind, back, track, log, keep, wrote), or a page that asks one thing first (call, terms, list; sign: when work starts). */
 export type DidGo = "step" | "remind" | "back" | "sign" | "track" | "log" | "keep" | "wrote" | "call" | "terms" | "list";
 export type Tone = "hot" | "due" | "quiet";
 export interface TodayCard {
@@ -173,6 +173,9 @@ const SIGNED_TAPS: Tap[] = [
 const REAL_TAPS: Tap[] = [{ t: "Still real", go: "keep" }, SIGNED_TAPS[0], SIGNED_TAPS[2], SIGNED_TAPS[3]];
 /** Which button starts a step, by what the step is. */
 const GOES: Partial<Record<NextKey, TapGo>> = { first: "first", answer: "read", yes: "first", sign: "paper", call: "open", log: "log", signed: "signed", moved: "signed", seat: "win", client: "open", closed: "reopen" };
+/** The button that starts a step. An answer that came by email has nothing to open on Merlin: the member writes back. */
+const mainTap = (r: PipelineRec, key: NextKey, button: string): Tap =>
+  key === "answer" && !r.intro?.conversation ? { t: "Write back", go: "write" } : { t: button, go: r.name === null && key === "first" ? "open" : (GOES[key] ?? "write") };
 const card = (r: PipelineRec | null, o: Omit<TodayCard, "key" | "rec">): TodayCard => ({ key: `${o.step}:${r?.id ?? (o.recs ?? []).map((d) => d.id).join(",")}`, rec: r, ...o });
 
 /** Months a start month has passed by, with nothing signed. */
@@ -213,8 +216,7 @@ function stepOf(r: PipelineRec, x: Ctx): TodayCard | null {
   const picked = !!r.remind && !r.remind.text && r.remind.day <= today;
   const late = r.due ? daysFrom(r.due, today) : null;
   const say = stepCard(f, r.name);
-  const go = r.name === null && key === "first" ? "open" : (GOES[key] ?? "write");
-  const main: Tap = { t: say.button, go };
+  const main = mainTap(r, key, say.button);
   const lift = (c: TodayCard): TodayCard => (picked && r.remind!.day === today ? { ...c, rank: 1, order: 5_000 } : c);
   const waits = (label: string, since: string, o: Partial<TodayCard> = {}): TodayCard => lift(card(r, { rank: 2, order: Math.max(0, daysFrom(since, today)), step: key, label, tone: "hot", title: say.title, taps: [main, PICK_A_DAY], did: { t: ALREADY, go: "step" }, ...o }));
   switch (key) {
@@ -542,7 +544,7 @@ export function dealCard(r: PipelineRec, x: Ctx): DealCard {
   // The day it is for: the member's reminder, or the deal's own. Said only while it is ahead.
   const ahead = r.due && r.due > today && key !== "call" ? onDay(r.due, today) : null;
   const say = stepCard(f, r.name, { own: true, on: ahead });
-  const main: Tap = { t: say.button, go: r.name === null && key === "first" ? "open" : (GOES[key] ?? "write") };
+  const main = mainTap(r, key, say.button);
   const change: Tap = { t: "Change", go: key === "call" || key === "log" ? "meet" : "day" };
   const taps = key === "signed" ? [main, SIGNED_TAPS[1], change] : key === "ask" ? [main, { t: "They replied", go: "replied" as const }] : [main, change];
   const words = r.remind?.text ? `Reminder ${r.remind.day <= today ? "today" : onDay(r.remind.day, today)}: ${r.remind.text}` : null;

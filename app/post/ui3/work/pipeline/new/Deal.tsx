@@ -5,9 +5,8 @@
  * happened so far (lib/pipeToday.ts dealCard, facesOf, historyOf). Everything else that can be done on it is behind "More".
  */
 import { dealCard, dollars, faceLine, facesOf, hereWords, historyOf, priceOf, stepAt, type HistoryRow } from "@/lib/pipeToday";
-import { monthLong } from "@/lib/dealNext";
+import { monthLong, paperOpens } from "@/lib/dealNext";
 import { DEAL_PEOPLE_MAX, OPEN_STAGES, STAGE_WORDS, isOpen, shortDay, startNow, type PipelineRec } from "@/lib/pipeline";
-import { openDealPaper } from "../../../dealPaper";
 import { SendRetry } from "../../../../send/SendRetry";
 import { CardBox, Page, useMore } from "./kit";
 import { Mark, nameOf, titleOf, useHost, whole } from "./host";
@@ -101,6 +100,12 @@ function Terms({ r }: { r: PipelineRec }) {
   if (r.stage !== "proposal" && !paper) return null;
   const from = startNow(r, today)?.start ?? r.start;
   const amount = r.once ? `${dollars(r.once)} once` : r.value ? `${dollars(r.value)} a month` : null;
+  const what = paper && (
+    <span>
+      <b>{paper.kind === "contract" ? "Contract" : "Proposal"}</b>
+      <small>{paper.state}</small>
+    </span>
+  );
   const when = from ? `From ${monthLong(from, today)}${r.once ? "" : r.months ? `, for ${r.months === 1 ? "1 month" : `${r.months} months`}` : ", ongoing"}` : amount ? "No start month yet" : null;
   return (
     <section className="pn-card pn-secs" aria-label="Your proposal">
@@ -113,15 +118,15 @@ function Terms({ r }: { r: PipelineRec }) {
           <span className="pn-link">{!amount ? "Add a price" : !from ? "Add a month" : "Change"}</span>
         </button>
       )}
-      {paper && (
-        <button type="button" className="pn-sec" onClick={() => openDealPaper(h.c, paper)}>
-          <span>
-            <b>{paper.kind === "contract" ? "Contract" : "Proposal"}</b>
-            <small>{paper.state}</small>
-          </span>
-          <span className="pn-link">Open</span>
-        </button>
-      )}
+      {paper &&
+        (paperOpens(paper) ? (
+          <button type="button" className="pn-sec" onClick={() => h.tap("paper", r)}>
+            {what}
+            <span className="pn-link">Open</span>
+          </button>
+        ) : (
+          <div className="pn-sec">{what}</div>
+        ))}
     </section>
   );
 }

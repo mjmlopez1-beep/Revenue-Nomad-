@@ -12,6 +12,7 @@
  *   7   every stage to every stage
  *   8   two tabs, a reminder on a deal that has since closed, a check-back on a company put in again
  *   9   what is private stays private: the connector, Google data deleted, what a refusal says
+ *   10  "Already did it" on every kind of card, an introducer's answer, a contract on a deal while Contracts is coming soon
  *
  * In process, on scripts/homeLoopWorld.mts, on a clock of its own (Monday Dec 28, 2026, 10 AM in New York). Every company and
  * person is made up.
@@ -60,6 +61,7 @@ const TD = await import("../lib/pipeToday");
 const N = await import("../lib/dealNext");
 const M = await import("../lib/money");
 const { setPlanShow } = await import("../lib/soon");
+const { localDay } = await import("../lib/localDay");
 setPlanShow({ soon: ["proposals", "contracts"] as never });
 
 /* ---------- made-up deals ---------- */
@@ -846,6 +848,138 @@ console.log("\nWhat stays private");
   P.forgetGoogle(log, { gmail: true, calendar: true, google: true, names: new Set([SECRET[4].toLowerCase()]), emails: new Set() });
   const left = log.entries.find((e) => e.id === d.id)!;
   check("Google data deleted: the person, and the words that name them, are gone; the rest stays", !JSON.stringify(log).includes(SECRET[4]) && left.people?.length === 1 && left.calls![1].text === "Tom was on it" && !left.calls![0].text && left.remind?.day === "2027-03-01", left);
+}
+
+/* ---------- 10. Already did it, an introducer's answer, and a contract on a deal ---------- */
+console.log("\nAlready did it, on every kind of card");
+{
+  // To the last week of a month, so a start month is a few days ahead.
+  while (Number(localDay(clock, "UTC").slice(8)) !== 26) later(DAY);
+  const today = localDay(clock, "UTC");
+  const ago = (n: number) => new Date(clock - n * DAY).toISOString();
+  const due = { due: today };
+  const kinds: [string, Stage, () => Partial<PipelineEntry>][] = [
+    ["start", "reach", () => ({})],
+    ["ask", "sent", () => ({ ...due, lastOut: ago(5) })],
+    ["reply", "replied", () => ({ ...due, dates: { sent: ago(9), replied: ago(2) }, lastOut: ago(9) })],
+    ["book", "replied", () => ({ ...due, dates: { sent: ago(9), replied: ago(6) }, lastOut: ago(4), follow: 1 })],
+    ["follow", "meeting", () => ({ ...due, lastOut: ago(4) })],
+    ["again", "meeting", () => ({ ...due, lastOut: ago(4), calls: [{ id: "c1", at: ago(0), how: "again" }] })],
+    ["log", "meeting", () => ({ due: null, meet: { day: P.addDays(today, -1), time: "14:00", at: ago(5) } })],
+    ["check", "proposal", () => ({ ...due, lastOut: ago(4) })],
+    ["signed", "proposal", () => ({ ...due, lastOut: ago(4), saidYes: P.addDays(today, -3) })],
+    ["track", "proposal", () => ({ due: P.addDays(today, 9), start: M.plusMonths(today.slice(0, 7), 1), value: { amount: 9000, per: "month" } })],
+    ["remind", "sent", () => ({ due: today, remind: { day: today, text: "Send the case study", at: ago(3) } })],
+    ["ask", "sent", () => ({ due: today, remind: { day: today, at: ago(3) } })],
+    ["back", "lost", () => ({ due: null, backOn: today, lostWhy: "timing" })],
+  ] as never;
+  const bad: unknown[] = [];
+  for (const [want, stage, f] of kinds) {
+    await wipe();
+    const d = await put(stage === "lost" ? "sent" : stage);
+    if (stage === "lost") await act({ type: "pipeline.lose", id: d.id, why: "timing", backOn: P.addDays(today, 1) });
+    await edit(d.id, (e) => void Object.assign(e, f()));
+    const e = await byId(d.id);
+    const c = TD.todayCards([e], ctx(today))[0];
+    if (c?.step !== want || !c.did) {
+      bad.push([want, stage, "no such card", c?.step, c?.title]);
+      continue;
+    }
+    const r = c.did.go === "wrote" ? await act({ type: "pipeline.wrote", ids: [d.id] }) : await act({ type: "pipeline.did", id: d.id, what: c.did.go, sig: e.sig });
+    const after = TD.todayCards([await byId(d.id)], ctx(today));
+    if (/moved on/.test(r.message) || after.some((x) => x.key === c.key)) bad.push([want, stage, r.message, after.map((x) => [x.step, x.title])]);
+  }
+  check(`${kinds.length} kinds of card: that very card is off the list`, !bad.length, bad);
+  await wipe();
+}
+
+console.log("\nAn introducer's answer");
+{
+  const LEAH = "mem_loop_leah";
+  const now = (ms = 0) => new Date(clock + ms).toISOString();
+  const today = () => localDay(clock, "UTC");
+  const step = (e: PipelineRec) => N.dealNext(N.factsOf(e, { today: today(), lastOut: e.lastOut ?? null })).title;
+  const conv = (f: (c: { messages: { id: string; by: string; at: string; text: string }[]; readAt: { a?: string; b?: string } }) => void) => T.tableInternals.mutate((s) => f(s.conversations!.find((c) => c.id === "cvpipe2leah")! as never));
+  const says = (by: string) => conv((c) => c.messages.push({ id: `mp${c.messages.length}`, by, at: now(), text: "Made up." }));
+  /** A deal whose way in is Leah, asked a week ago on Merlin; she answered just now, and the member has not opened it. */
+  const asked = async () => {
+    const d = await put("sent");
+    await T.tableInternals.mutate((s) => {
+      const log = s.pipeline![me];
+      log.intros.push({ id: `in${d.id}`, companyId: d.cid, introducer: { memberId: LEAH }, status: "asked", askedAt: now(-7 * DAY), entryId: d.id, conversationId: "cvpipe2leah" });
+      Object.assign(log.entries.find((e) => e.id === d.id)!, { introId: `in${d.id}`, lastOut: now(-7 * DAY), due: today() });
+      s.conversations = [...(s.conversations ?? []).filter((c) => c.id !== "cvpipe2leah"), { id: "cvpipe2leah", a: me, b: LEAH, about: { companyId: "", engagementId: "" }, kind: "partners", messages: [{ id: "mp0", by: me, at: now(-7 * DAY), text: "Would you introduce me?" }, { id: "mp1", by: LEAH, at: now(-60_000), text: "Made up." }], readAt: { a: now(-7 * DAY) }, status: "open", createdAt: now(-7 * DAY) }] as never;
+    });
+    return d;
+  };
+  const cardsOf = async (id: string) => TD.todayCards([await byId(id)], ctx(today()));
+
+  let d = await asked();
+  let e = await byId(d.id);
+  check("Leah answered: read it first, and the button opens her message", step(e) === "Read what Leah wrote" && same((await cardsOf(d.id))[0].taps[0], { t: "Read the answer", go: "read" }) && e.intro?.conversation === "cvpipe2leah", [step(e), await cardsOf(d.id)]);
+  later(60_000);
+  await act({ type: "pipeline.followed", id: d.id });
+  check("a follow-up marked somewhere else, her message never opened: still to be read", step(await byId(d.id)) === "Read what Leah wrote" && (await cardsOf(d.id)).length === 1, step(await byId(d.id)));
+  later(60_000);
+  await conv((c) => void (c.readAt.a = now()));
+  check("...once it was opened, that follow-up counts", step(await byId(d.id)) === "Follow up with Leah" && !(await cardsOf(d.id)).length, step(await byId(d.id)));
+
+  await wipe();
+  d = await asked();
+  e = await byId(d.id);
+  later(60_000);
+  const did = await act({ type: "pipeline.did", id: d.id, what: "step", sig: e.sig, event: e.intro!.repliedAt });
+  check("Already did it, on that very card: done, and her answer is not asked about again", /^Done\./.test(did.message) && step(await byId(d.id)) === "Follow up with Leah" && !(await cardsOf(d.id)).length, [did.message, step(await byId(d.id))]);
+  await act({ type: "pipeline.unsent", id: d.id, at: (await byId(d.id)).undoAt });
+  check("...Undo: to be read again", step(await byId(d.id)) === "Read what Leah wrote", step(await byId(d.id)));
+  await act({ type: "pipeline.did", id: d.id, what: "step", sig: (await byId(d.id)).sig, event: e.intro!.repliedAt });
+  later(DAY);
+  await says(LEAH);
+  check("...she writes again: that one is news", step(await byId(d.id)) === "Read what Leah wrote", step(await byId(d.id)));
+  later(60_000);
+  await says(me);
+  check("...and the member's own message answers her", step(await byId(d.id)) === "Follow up with Leah", step(await byId(d.id)));
+
+  // Tapped on "Nudge Leah" a moment before her answer was on the page: it says nothing about an answer they never saw.
+  await wipe();
+  d = await asked();
+  e = await byId(d.id);
+  await act({ type: "pipeline.did", id: d.id, what: "step", sig: e.sig });
+  check("a tap from a page that did not show her answer yet leaves it to be read", step(await byId(d.id)) === "Read what Leah wrote", step(await byId(d.id)));
+
+  // Answered by email: nothing on Merlin to open, so the button is what can be done.
+  const mail = rec("Kestrel Bio", "sent", { due: MONDAY, intro: { id: "i1", by: "Dana Whitfield", status: "asked", askedAt: at("2026-12-12"), repliedAt: at("2026-12-22") } as never });
+  check("an answer that came by email: Write back, on Today and on the deal's page", same([TD.todayCards([mail], ctx())[0].taps[0], TD.dealCard(mail, ctx()).taps[0]], [{ t: "Write back", go: "write" }, { t: "Write back", go: "write" }]), [TD.todayCards([mail], ctx())[0].taps, TD.dealCard(mail, ctx()).taps]);
+  await wipe();
+}
+
+console.log("\nA contract on a deal, while Contracts is coming soon and once it is open");
+{
+  const now = (ms = 0) => new Date(clock + ms).toISOString();
+  const d = await put("proposal", { value: 9000 });
+  const client = { id: "ds_madeup000one", name: "Priya Raman", email: "priya@example.com" };
+  const own = { id: "ds_madeup000two", name: "Quinn Loopmade", email: "loop-calm@example.com", sender: true };
+  const signed = { at: now(-DAY), ip: "", ua: "", name: "Priya Raman", method: "typed", consent: "", consentVersion: "1", hash: "x" };
+  const paper = (who: object) => T.tableInternals.mutate((s) => void (s.documents = [{
+    id: "dc_madeup00one", memberId: me, companyId: d.cid, companyPub: pub(d.cid), companyName: d.name, title: "Agreement", fileName: "agreement.pdf", size: 1, pages: [], sha256: "", fields: [], ordered: false, events: [],
+    signers: [who, own], createdAt: now(-3 * DAY), updatedAt: now(-DAY), sentAt: now(-2 * DAY), expiresAt: now(20 * DAY),
+  }] as never));
+  const card = (e: PipelineRec) => TD.todayCards([e], ctx(localDay(clock, "UTC")))[0];
+  const step = (e: PipelineRec) => N.dealNext(N.factsOf(e, { today: localDay(clock, "UTC") })).key;
+  await paper(client);
+  const out = await byId(d.id);
+  check("only out: said on the deal, and no button to a page that is closed", out.paper?.state === "Sent, not opened yet" && !N.paperOpens(out.paper) && step(out) === "check", out.paper);
+  await paper({ ...client, signed });
+  const theirs = await byId(d.id);
+  check("...the client signed: still no step that leads to the closed page", theirs.paper?.tone === "you" && !N.paperOpens(theirs.paper) && step(theirs) === "check" && !card(theirs), [step(theirs), card(theirs)]);
+  setPlanShow({ soon: ["proposals"] as never });
+  const turn = card(theirs);
+  check("Contracts open: it opens, and the client's signature makes it the member's turn", N.paperOpens(out.paper!) && step(out) === "check" && turn?.label === "Your turn to sign" && same(turn.taps[0], { t: "Sign the contract", go: "paper" }), [step(out), turn]);
+  check("...Already did it there asks when work starts: both have signed", turn?.did?.go === "sign");
+  check("...a proposal beside it, with Proposals still closed: no button to that one", !N.paperOpens({ kind: "proposal" }));
+  setPlanShow({ soon: ["proposals", "contracts"] as never });
+  await T.tableInternals.mutate((s) => void (s.documents = []));
+  await wipe();
 }
 
 /* ---------- the app's own words ---------- */
