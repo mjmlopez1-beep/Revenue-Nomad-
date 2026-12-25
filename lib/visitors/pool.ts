@@ -16,24 +16,29 @@ import { flushVisitors, fnOf, inLane, memberFirms, realAccount, sees, visitorsPo
 /** The members with a place that counts, by function and over ALL, as counts of the day (visitor_counts). They are there once the day's list is made. */
 const LINKED = "linked:";
 
-/** Which of these companies members work at now, and in which functions ("": not on file). A seat with no dates counts: its holder may still be there. */
-export function workedAt(seed: Seed, s: State, ids: ReadonlySet<string>, but: string | null = null): Map<string, Set<string>> {
+/**
+ * Which of these companies members work at now, and in which functions ("": not on file). A seat with no dates counts: its holder may still be there.
+ * `seats`: only what Merlin has on file. A win in a private pipeline, a case or a seat nobody confirmed never empties another member's own page.
+ */
+export function workedAt(seed: Seed, s: State, ids: ReadonlySet<string>, but: string | null = null, seats = false): Map<string, Set<string>> {
   const T = tableInternals;
   const g = T.graph(seed, s);
   const out = new Map<string, Set<string>>();
   const put = (id: string, fn: string) => (out.get(id) ?? out.set(id, new Set()).get(id)!).add(fn);
+  const waits = new Set(seats ? (s.pendingSeats ?? []).map((x) => x.engagementId) : []);
   if (ids.size)
     for (const m of T.memberIndex(seed, s).byId.values()) {
       if (m.id === but || !sees(seed, s, m.id)) continue;
-      const seats = T.memberSeatIds(g, s, m.id).flatMap((x) => g.engagements.get(x) ?? []).filter((e) => ids.has(e.companyId));
-      for (const e of seats) if (ranksNow(T.live(e, s, "status"), T.live(e, s, "start"), T.live(e, s, "end"))) put(e.companyId, T.fnOf(e, s) ?? "");
+      const held = T.memberSeatIds(g, s, m.id).flatMap((x) => g.engagements.get(x) ?? []).filter((e) => ids.has(e.companyId) && !waits.has(e.id));
+      for (const e of held) if (ranksNow(T.live(e, s, "status"), T.live(e, s, "start"), T.live(e, s, "end"))) put(e.companyId, T.fnOf(e, s) ?? "");
+      if (seats) continue;
       // Won in their pipeline, a case still going, or a seat nobody confirmed yet, with none on file there: in their own function.
       const works = [
         ...(s.pipeline?.[m.id]?.entries ?? []).filter((e) => e.stage === "won").map((e) => e.companyId),
         ...(s.evidence?.[m.id] ?? []).filter((c) => c.end === "Ongoing").map((c) => c.companyId),
         ...(s.pendingSeats ?? []).filter((x) => x.memberId === m.id).map((x) => x.companyId),
       ];
-      for (const id of works) if (id && ids.has(id) && !seats.some((e) => e.companyId === id)) put(id, fnOf(s, m));
+      for (const id of works) if (id && ids.has(id) && !held.some((e) => e.companyId === id)) put(id, fnOf(s, m));
     }
   return out;
 }

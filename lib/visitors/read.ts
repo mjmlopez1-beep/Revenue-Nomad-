@@ -4,7 +4,8 @@
  * no website then), and whose client a company is. What looked at others is the day's saved list (pool.ts).
  *
  *  - A member's own client is never news to them: it shows at their own profile as "Your client", never at others, and never alerts.
- *  - While a member holds a seat at a company, no other fractional of that function is told the company looks.
+ *  - While a member holds a seat at a company, no other fractional of that function is told the company looks. At a member's own profile
+ *    only a seat on file does that: another member's private win, case or unconfirmed seat never empties their page.
  *  - Being shown a company takes one of its SHOWN_MAX places (claimShown), locked or not.
  */
 import { loadSeed, loadState, tableInternals, type Member } from "../table";
@@ -13,7 +14,7 @@ import { visitorSitesOn, visitorsOn } from "./env";
 import { POOL_DAYS, VISITORS_KEEP_DAYS, countsFrom, dayOf, ownVisitors, placeStatus, type OwnRow, type PageKind, type PlaceStatus } from "./core";
 import { othersFor, workThere, workedAt } from "./pool";
 import { isNews } from "./words";
-import { claimShown, fnOf, memberFirms, noProfile, profileSlug, settledFns, settledWrong, visitorsPool } from "./store";
+import { claimShown, fnOf, noProfile, profileSlug, settledFns, settledWrong, visitorsPool } from "./store";
 
 
 /** A company as this member may see it. Locked: only that there is one. */
@@ -70,7 +71,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true):
     )
   ).rows;
   const voted = (await p.query<{ company: string }>("SELECT company FROM visitor_wrong WHERE member = $1", [me.id])).rows;
-  const never = new Set([...memberFirms(seed, s), ...wrong, ...voted.map((r) => r.company)]);
+  const never = new Set([...wrong, ...voted.map((r) => r.company)]);
 
   const { host } = T.sitesAndNames(seed, s);
   const idOf = (company: string) => host.get(company) ?? null;
@@ -80,7 +81,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true):
   const around = pool
     ? await othersFor({ fn, place: !!page || sites.length > 0, own: new Set(own.filter(finished).map((r) => r.company)), lost: go?.lost ?? null }, nowMs)
     : { fn: null, companies: [] };
-  const held = workedAt(seed, s, new Set(at.flatMap((r) => idOf(r.company) ?? [])), me.id);
+  const held = workedAt(seed, s, new Set(at.flatMap((r) => idOf(r.company) ?? [])), me.id, true);
   const work = T.memberOwnCompanyIds(seed, s, me.id);
   const now = new Map(T.memberClients(seed, s, me.id).map((c) => [c.companyId, c.current]));
   const client = (company: string): ClientTag | null => {

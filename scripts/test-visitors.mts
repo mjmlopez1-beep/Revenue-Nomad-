@@ -701,6 +701,27 @@ try {
   check("the third one tells every fractional of that function that it looked, and never at whom or how many", gus.peers === "Finance" && names(gus.others) === "Fernhill Data,Quarry Tools" && JSON.stringify(Object.keys(gus.others[0]).sort()) === JSON.stringify(["id", "locked", "name", "website"]) && !/ana|ben-|cat-|slug|m_|people|count/.test(JSON.stringify(gus.others)), gus.others);
   check("a company where a member holds that seat is told to nobody else, at others or at their own profile", !names(gus.others).includes("Juniper") && !by((await mine("m_ben")).j, "Juniper Grid") && !!by((await mine("m_ben")).j, "Quarry Tools"), [names(gus.others), names((await mine("m_ben")).j.mine)]);
   check("a member's own client is never at others for them, now or past", names(v1.others) === "", v1.others);
+  // Fernhill looked at Ana. Ben wins it in a pipeline nobody else sees, Cat has a case still going there, Eve a seat nobody confirmed.
+  const eveAdds = (d: Any) => {
+    d.engagements = [...(d.engagements ?? []), { id: "e_eve", companyId: "c_fern", by: "m_eve", at: ago(1) }];
+    for (const [k, value] of Object.entries({ operator: "Eve Evens", role: "Fractional CFO", function: "Finance", type: "Fractional", status: "Active", start: "2025-06", end: "Ongoing" })) d.values[`e_eve.${k}`] = { value, by: "m_eve", at: ago(1), status: "live", ...(k === "operator" ? { memberId: "m_eve" } : {}) };
+  };
+  const eveOff = (d: Any) => { d.engagements = d.engagements.filter((e: Any) => e.id !== "e_eve"); for (const k of Object.keys(d.values)) if (k.startsWith("e_eve.")) delete d.values[k]; delete d.pendingSeats; };
+  const works: [string, (d: Any) => void, (d: Any) => void][] = [
+    ["a private win", (d) => (d.pipeline = { m_ben: { entries: [{ id: "d_1", companyId: "c_fern", stage: "won", channel: "email", to: {}, source: "you", dates: {}, via: {}, due: null, follow: 0 }], intros: [] } }), (d) => delete d.pipeline],
+    ["a case", (d) => (d.evidence = { m_cat: [{ id: "case_1", companyId: "c_fern", company: "Fernhill Data", end: "Ongoing" }] }), (d) => delete d.evidence],
+    ["a seat nobody confirmed", (d) => (eveAdds(d), (d.pendingSeats = [{ memberId: "m_eve", engagementId: "e_eve", companyId: "c_fern", at: ago(1) }])), eveOff],
+    ["a seat on file", eveAdds, eveOff],
+  ];
+  const ownPage: string[] = [];
+  for (const [what, on, off] of works) {
+    await t.tableInternals.mutate((d) => void on(d));
+    await remake();
+    ownPage.push(`${what}: ${!!by((await mine("m_ana")).j, "Fernhill Data")}, at others ${names((await mine("m_gus")).j.others).includes("Fernhill")}`);
+    await t.tableInternals.mutate((d) => void off(d));
+  }
+  await remake();
+  check("another member's private win, case or unconfirmed seat never takes a company off a member's own page; a seat on file does; at others each of them hides it", ownPage.join("; ") === "a private win: true, at others false; a case: true, at others false; a seat nobody confirmed: true, at others false; a seat on file: false, at others false" && names((await mine("m_gus")).j.others).includes("Fernhill"), ownPage);
   await visit(A(1), "eve-evens", Y);
   await S.flushVisitors();
   check("today's list is made once: a visit written late for yesterday waits for tomorrow", names((await mine("m_ana")).j.others) === "");
