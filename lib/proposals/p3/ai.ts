@@ -123,12 +123,15 @@ export async function aiGate(token: string | null, s: State, memberId: string, a
   if (!budget.open) throw new ProposalProblem(usedUpWords(nowMs, budget.trial), 402, AI_PACK_LINK);
 }
 
+/** A failure the same request would meet again: a refusal, or a key or request the service turns down. */
+export class NoUseRetrying extends ProposalProblem {}
+
 /**
  * One request to the model, answered as JSON in `schema`. Charged from the API's own usage, only
  * when an answer came back. With `progress` the answer is streamed and each block reported as it
  * is written. Errors never carry the request (it holds the call).
  */
-export async function ask<TOut>(memberId: string, system: string, user: string, schema: unknown, nowMs: number, o: { progress?: Progress; maxTokens?: number } = {}): Promise<TOut> {
+export async function ask<TOut>(memberId: string, system: string, user: string, schema: unknown, nowMs: number, o: { progress?: Progress; maxTokens?: number; /** Stops a request that isn't streamed. */ signal?: AbortSignal } = {}): Promise<TOut> {
   const testBase = aiTestBase();
   const client = new Anthropic({ apiKey: String(process.env.ANTHROPIC_API_KEY).trim(), ...(testBase ? { baseURL: testBase } : {}), maxRetries: o.progress ? 0 : 1, timeout: 3 * 60_000 });
   const params = { model: aiModel(), max_tokens: o.maxTokens ?? 8000, system, messages: [{ role: "user" as const, content: user }], output_config: { format: { type: "json_schema" as const, schema: schema as Record<string, unknown> } } };
@@ -148,15 +151,16 @@ export async function ask<TOut>(memberId: string, system: string, user: string, 
         });
       });
       msg = await stream.finalMessage();
-    } else msg = await client.messages.create(params as Anthropic.MessageCreateParamsNonStreaming);
+    } else msg = await client.messages.create(params as Anthropic.MessageCreateParamsNonStreaming, { signal: o.signal });
   } catch (e) {
-    if (o.progress?.signal.aborted) throw new ProposalProblem("Stopped. Nothing was changed.", 499);
-    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new ProposalProblem("Merlin isn't set up right yet.", 503);
+    if (o.progress?.signal.aborted || o.signal?.aborted) throw new ProposalProblem("Stopped. Nothing was changed.", 499);
+    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new NoUseRetrying("Merlin isn't set up right yet.", 503);
     if (e instanceof Anthropic.RateLimitError) throw new ProposalProblem("Merlin is busy right now. Try again in a minute.", 503);
+    if (e instanceof Anthropic.BadRequestError || e instanceof Anthropic.NotFoundError) throw new NoUseRetrying("Merlin couldn't take that request.", 502);
     console.error("p3 ai failed", e instanceof Anthropic.APIError ? e.status : (e as Error)?.name);
     throw new ProposalProblem("Merlin didn't answer. Try again in a moment.", 502);
   }
-  if (msg.stop_reason === "refusal") throw new ProposalProblem("Merlin wouldn't write that one. Write it yourself, or try other words.", 502);
+  if (msg.stop_reason === "refusal") throw new NoUseRetrying("Merlin wouldn't write that one. Write it yourself, or try other words.", 502);
   const text = msg.content.filter((b): b is Anthropic.TextBlock => b.type === "text").map((b) => b.text).join("");
   let out: TOut;
   try {

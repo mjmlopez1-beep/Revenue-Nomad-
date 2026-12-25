@@ -28,11 +28,11 @@ import { ACCEPTED_FIXED, ProposalProblem, callDraftIn, createProposal, deletePro
 import { signerInCall, siteFromCall, SHARED_MAIL } from "../startCall";
 import type { LiveProblem, Progress } from "../live";
 import type { LinkDays, ProposalRec, SignerInfo, StoredProposal } from "../types";
-import { ASK_SCHEMA, ASK_SYSTEM, BUILD_SCHEMA, BUILD_SYSTEM, EDIT_SCHEMA, EDIT_SYSTEM, OUTLINE_SCHEMA, OUTLINE_SYSTEM, aiGate, aiStateOf, ask, type AiState, type BuildOut, type EditOut, type OutlineOut } from "./ai";
+import { ASK_SCHEMA, ASK_SYSTEM, BUILD_SCHEMA, BUILD_SYSTEM, EDIT_SCHEMA, EDIT_SYSTEM, NoUseRetrying, OUTLINE_SCHEMA, OUTLINE_SYSTEM, aiGate, aiStateOf, ask, type AiState, type BuildOut, type EditOut, type OutlineOut } from "./ai";
 import { changeGate, countChangeIn, countProposalIn, newProposalGate } from "../aiUsage";
 import { domainOf, readBrand } from "./brand";
 import { blocking, checkBlocks, norm, readyCheck, type ReadyItem } from "./check";
-import { acceptIn, client3, legacyBlocks, legacyPricing, state3, type Step3 } from "./client";
+import { acceptIn, client3, fresh3, legacyBlocks, legacyPricing, state3, type Step3 } from "./client";
 import { p3For } from "./flag";
 import { cleanMoney, daysAWeek as daysSaid, figuresIn, moneyFromCall, numbersIn, scheduleLines, totals, type Money, type MoneyRow } from "./money";
 import { editByRules } from "./rules";
@@ -272,23 +272,41 @@ export interface StartArgs {
   /** The recorder's call this is from: { recorder, id, people?: [{ name, email }] }. One call has one draft: an unsent one opens again. */
   call?: unknown;
 }
-/** The call as sent, checked: which one (null unless both parts read), and the people on it who aren't the member or at their own company. */
+/**
+ * The call as sent, checked: which one (null unless both parts read), and the people on it who aren't the member or at
+ * their own company. When who was outside can't be told for sure (a list too long to read, an entry that doesn't read,
+ * someone who may be the member under another address), there is nobody: no signer is guessed.
+ */
 function callOf(raw: unknown, me: { name: string; email: string }): { from: { recorder: string; id: string } | null; outside: { name: string; email: string }[] } {
   const c = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
   const from = typeof c.recorder === "string" && /^[a-z]{2,20}$/.test(c.recorder) && typeof c.id === "string" && /^[\w-]{1,80}$/.test(c.id) ? { recorder: c.recorder, id: c.id } : null;
+  const list = Array.isArray(c.people) ? c.people : [];
+  if (list.length > 60) return { from, outside: [] };
   const mine = me.email.toLowerCase();
   const home = mine.split("@")[1] ?? "";
+  const own = norm(me.name).split(" ").filter(Boolean);
+  /** The member's full name in these words, in any order, or run together. */
+  const full = (t: string) => own.length > 1 && (own.every((k) => t.split(" ").includes(k)) || t.replace(/ /g, "").includes(own.join("")));
   const seen = new Set<string>();
-  const outside = (Array.isArray(c.people) ? c.people : []).slice(0, 60).flatMap((p) => {
+  const outside: { name: string; email: string }[] = [];
+  for (const p of list) {
     const q = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
     const mail = typeof q.email === "string" ? line(q.email, 160).toLowerCase() : "";
     const email = PI.EMAIL.test(mail) ? mail : "";
     const name = typeof q.name === "string" ? line(q.name, 100) : "";
     const key = email || norm(name);
-    if (!key || seen.has(key) || email === mine || (name && (norm(name) === norm(me.name) || (!email && sameName(name, me.name)))) || (email && !SHARED_MAIL.test(home) && email.split("@")[1] === home)) return [];
+    if (!key) {
+      if (mail || name) return { from, outside: [] };
+      continue;
+    }
+    if (seen.has(key) || email === mine || (email && !SHARED_MAIL.test(home) && email.split("@")[1] === home)) continue;
     seen.add(key);
-    return [{ name, email }];
-  });
+    const local = norm(email.split("@")[0].replace(/\+.*$/, "").replace(/[._-]|\d/g, " "));
+    if (norm(name) === norm(me.name) || (full(local) && (!name || sameName(name, me.name)))) continue;
+    // A first name alone, a longer name with the member's in it, or an address like jreyes@: it may be the member, or somebody else.
+    if (full(norm(name)) || full(local) || sameName(norm(name) || local, me.name) || (!name && own.length > 1 && local === `${own[0][0]}${own[own.length - 1]}`)) return { from, outside: [] };
+    outside.push({ name, email });
+  }
   return { from, outside };
 }
 /** Two names for one person: the same, or a first name alone beside the full one. */
@@ -299,6 +317,10 @@ const sameName = (a: string, b: string): boolean => {
 const KINDS = ["call", "notes", "bullets", "granola", "file"] as const;
 const FROM: Record<(typeof KINDS)[number], string> = { call: "Your call", notes: "Your notes", bullets: "Your bullets", granola: "Your Granola call", file: "Your file" };
 
+/** The member stopped it: nothing more is saved. Checked inside the save too, so a stop at any moment before it is kept. */
+const stopped = (progress?: Progress): void => {
+  if (progress?.signal.aborted) throw new ProposalProblem("Stopped. Nothing was saved.", 499);
+};
 /** Intake to a short outline, saved as a draft. Merlin when it is on and the member said yes; else the labelled manual outline. */
 export async function start3(token: string | null, a: StartArgs, origin?: string, nowMs = Date.now(), progress?: Progress): Promise<View3> {
   const { seed, s, me } = await who(token);
@@ -326,7 +348,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
     try {
       progress?.step("outline", "Merlin is writing the outline", "active");
       const kitFacts = typeof a.companyId === "string" && a.companyId ? await import("../store").then((m) => m.companyFor(token!, String(a.companyId))).catch(() => null) : null;
-      out = await ask<OutlineOut>(me.id, OUTLINE_SYSTEM, JSON.stringify({ writer: { name: me.name, title: PI.titleOf(s, me) }, company: { name: line(a.companyName, 120) || kitFacts?.name || "", facts: kitFacts?.facts ?? {} }, source: FROM[kind], material: call }), OUTLINE_SCHEMA, nowMs, { maxTokens: 4000 });
+      out = await ask<OutlineOut>(me.id, OUTLINE_SYSTEM, JSON.stringify({ writer: { name: me.name, title: PI.titleOf(s, me) }, company: { name: line(a.companyName, 120) || kitFacts?.name || "", facts: kitFacts?.facts ?? {} }, source: FROM[kind], material: call }), OUTLINE_SCHEMA, nowMs, { maxTokens: 4000, signal: progress?.signal });
       progress?.step("outline", "Outline written", "done");
     } catch (e) {
       if ((e as { status?: number }).status === 499) throw e;
@@ -334,6 +356,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
       out = null;
     }
   }
+  stopped(progress);
   const companyName = line(a.companyName, 120) || line(out?.company, 120);
   const picked = typeof a.companyId === "string" && a.companyId ? a.companyId : null;
   if (!picked && !companyName) throw new ProposalProblem("Which company is this for? Pick the deal, or type the company's name.");
@@ -392,6 +415,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
     if (x.brand?.source === "site") log(x, now, `Brand read from ${x.brand.domain}`);
     audit(x, now, "created", `${out ? "Outline drafted by Merlin" : "Manual outline"} from ${FROM[kind].toLowerCase()}`);
     return (d: State, p: StoredProposal) => {
+      stopped(progress);
       p.p3 = structuredClone(x);
       // Merlin wrote its outline: one new proposal, counted once (writing its page later doesn't count again).
       if (out) countProposalIn(d, me.id, p.id, nowMs);
@@ -502,11 +526,28 @@ function termsBody(x: P3, standing: Record<string, string>): string {
   if (standing["terms.governingLaw"]) out.push(`- Governing law: ${standing["terms.governingLaw"]}.`);
   return out.join("\n");
 }
+/**
+ * Each block's own section in the outline, each used once: by position within its kind. Where the two lists don't hold
+ * the same number of a kind (a page from before titles were kept in step), the ones with the same title first.
+ */
+function sectionsOf(x: P3): Map<string, OutlineSection> {
+  const out = new Map<string, OutlineSection>();
+  for (const kind of new Set(x.blocks.map((b) => b.kind))) {
+    const blocks = x.blocks.filter((b) => b.kind === kind);
+    const left = x.outline.filter((o) => o.kind === kind);
+    const take = (b: P3Block, i: number) => i >= 0 && out.set(b.id, left.splice(i, 1)[0]);
+    if (blocks.length !== left.length) for (const b of blocks) take(b, left.findIndex((o) => norm(o.title) === norm(b.title)));
+    for (const b of blocks) if (!out.has(b.id) && left.length) take(b, 0);
+  }
+  return out;
+}
 /** After the outline changed with the page already built: blocks follow the sections (kept where they exist, added where new, dropped where removed). */
 function syncBlocks(x: P3, standing: Record<string, string> = {}): void {
   const used = new Set<string>();
   x.blocks = x.outline.flatMap((o) => {
-    const was = x.blocks.find((b) => b.kind === o.kind && !used.has(b.id) && (o.kind !== "custom" || norm(b.title) === norm(o.title)));
+    const mine = x.blocks.filter((b) => b.kind === o.kind && !used.has(b.id));
+    // The block with its title first; else one of its kind that no other section goes by (a custom one only ever by its title).
+    const was = mine.find((b) => norm(b.title) === norm(o.title)) ?? (o.kind === "custom" ? undefined : mine.find((b) => !x.outline.some((q) => q.kind === b.kind && norm(q.title) === norm(b.title))));
     if (was) used.add(was.id);
     if (CODE_KINDS.includes(o.kind)) return codeBlock(x, o, was) ?? [];
     return [was ? { ...was, title: o.title } : { id: rid("b"), kind: o.kind, title: o.title, heading: "", body: o.kind === "terms" ? termsBody(x, standing) : "" }];
@@ -517,13 +558,16 @@ const standingOf = (s: State, memberId: string, notId: string): Record<string, s
   return last ? Object.fromEntries(["billing.dueDays", "terms.governingLaw", "provider.about"].flatMap((k) => (last.fields[k] ? [[k, last.fields[k]]] : []))) : {};
 };
 
-const BUILD_FAILED = "Merlin didn't finish the page. Your outline is just as you left it. Tap Build the page to try again.";
+const BUILD_FAILED = "Merlin didn't finish the page. Your outline is just as you left it. Tap Build the page to try again, or Write it myself.";
+const BUILD_CANT = "Merlin can't write this page. Your outline is just as you left it. Tap Write it myself and fill in each section.";
 const REBUILD_FAILED = "Merlin didn't finish the new page, so your page stays as it was. Try again in a minute.";
+const REBUILD_CANT = "Merlin can't write this page again, so your page stays as it was. Edit it by hand.";
 const REBUILD_OFF = "Merlin can't write right now, so your page stays as it was. Edit it by hand, or try again later.";
 /**
  * The outline becomes the block page. With Merlin: streamed, then checked. Manual: the sections as empty blocks to write
  * (never sendable with blanks). The writing failing changes nothing: the outline, or the page already there, stays as it
- * was and the member is told. Merlin not on for them at all, with no page yet: laid out by hand, since trying again can't help.
+ * was and the member is told. Merlin off for them just now, with no page yet: laid out to write by hand, and marked
+ * `waiting`, so a build once Merlin is back fills what is still empty and leaves every word the member typed.
  */
 export async function build3(token: string | null, id: string, a: { text?: unknown; rev?: unknown; agree?: unknown; /** Lay the sections out to write by hand, without Merlin. */ manual?: unknown }, origin?: string, nowMs = Date.now(), progress?: Progress): Promise<View3> {
   const { seed, s, me } = await who(token);
@@ -534,13 +578,16 @@ export async function build3(token: string | null, id: string, a: { text?: unkno
   const standing = standingOf(s, me.id, id);
   let out: BuildOut | null = null;
   let failed = "";
-  if (x0.by === "merlin" && a.manual === true) failed = "You chose to write this one yourself.";
-  else if (x0.by === "merlin") {
+  const merlins = x0.by === "merlin" || !!x0.waiting;
+  let waiting = false;
+  if (merlins && a.manual === true) failed = "You chose to write this one yourself.";
+  else if (merlins) {
     const ai = aiStateOf(s, me.id, nowMs);
     if (ai === "on" || ai === "consent") {
       await aiGate(token, s, me.id, a.agree, nowMs);
       progress?.step("write", "Merlin is writing the page", "active");
       const cases = bank(seed, s, me.id, p0.companyId, "").all.filter((c) => x0.proof.some((q) => q.id === c.id));
+      let useless = false;
       try {
         out = await ask<BuildOut>(
           me.id,
@@ -560,32 +607,44 @@ export async function build3(token: string | null, id: string, a: { text?: unkno
         );
       } catch (e) {
         if ([499, 402, 403, 428].includes((e as { status?: number }).status ?? 0)) throw e;
+        useless = e instanceof NoUseRetrying;
         out = null;
       }
       // An answer with none of the page's words in it is no page either.
       const asked = x0.outline.filter((q) => !CODE_KINDS.includes(q.kind) && q.kind !== "terms");
-      if (!out || (asked.length && !out.blocks.some((b) => !!b.body.trim() && asked.some((q) => q.kind === b.block_id)))) throw new ProposalProblem(x0.stage === "page" ? REBUILD_FAILED : BUILD_FAILED, 502);
+      if (!out || (asked.length && !out.blocks.some((b) => !!(b.body.trim() || (asked.length === 1 && b.block_id === "cover" && b.heading.trim())) && asked.some((q) => q.kind === b.block_id)))) throw new ProposalProblem(x0.stage === "page" ? (useless ? REBUILD_CANT : REBUILD_FAILED) : useless ? BUILD_CANT : BUILD_FAILED, 502);
       progress?.step("write", "Page written", "done");
     } else if (x0.stage === "page") throw new ProposalProblem(REBUILD_OFF, 409);
-    else failed = "Merlin isn't available right now, so the sections are yours to write.";
+    else (failed = "Merlin isn't available right now, so the sections are yours to write."), (waiting = true);
   }
   progress?.step("check", "Checking every figure and quote against your sources", "active");
   const o = out;
   const v = await change(token, id, a.rev, origin, nowMs, (p, _s, now) => {
+    stopped(progress);
     const x = p.p3;
-    const used = new Set<number>();
-    // On a page already written, a section this answer left out keeps its words as they are.
+    // Each section with the block it has now, and with the answer's words for it (the same title first), each used once.
+    const own = sectionsOf(x);
+    const wasOf = new Map(x.blocks.flatMap((b) => (own.has(b.id) ? [[own.get(b.id)!, b] as const] : [])));
+    const wrote = new Map<OutlineSection, BuildOut["blocks"][number]>();
+    const left = [...(o?.blocks ?? [])];
+    for (const byTitle of [true, false])
+      for (const sct of x.outline) {
+        const i = wrote.has(sct) ? -1 : left.findIndex((b) => b.block_id === sct.kind && (!byTitle || norm(b.title) === norm(sct.title)));
+        if (i >= 0) wrote.set(sct, left.splice(i, 1)[0]);
+      }
+    // What stays as it is: a section this answer left out, and every one the member wrote while Merlin was off.
     const kept = new Set<string>();
     const blocks = x.outline.flatMap((sct): P3Block[] => {
-      if (CODE_KINDS.includes(sct.kind)) return [codeBlock(x, sct)].flatMap((b) => b ?? []);
-      if (sct.kind === "terms") return [{ id: rid("b"), kind: "terms", title: sct.title, heading: "Terms", body: termsBody(x, standing) }];
-      const i = o ? o.blocks.findIndex((b, j) => !used.has(j) && b.block_id === sct.kind) : -1;
-      if (i >= 0) used.add(i);
-      const w = i >= 0 ? o!.blocks[i] : null;
-      const was = w && (w.body.trim() || (sct.kind === "cover" && w.heading.trim())) ? null : x.blocks.find((b) => b.kind === sct.kind && !kept.has(b.id) && !!(b.body.trim() || b.heading.trim()) && (b.kind !== "custom" || norm(b.title) === norm(sct.title)));
-      if (was) return kept.add(was.id), [{ ...was, title: sct.title }];
+      const was = wasOf.get(sct);
+      if (CODE_KINDS.includes(sct.kind)) return [codeBlock(x, sct, was)].flatMap((b) => b ?? []);
+      const w = wrote.get(sct) ?? null;
+      const words = !!was && (!!was.body.trim() || (!!was.heading.trim() && (sct.kind !== "cover" || was.heading !== p.title)));
+      const theirs = words && (!!x.waiting || !!was.mine);
+      if (was && words && (theirs || (sct.kind !== "terms" && !(w && (w.body.trim() || (sct.kind === "cover" && w.heading.trim())))))) return kept.add(was.id), [{ ...was, title: sct.title, ...(theirs ? { mine: true as const } : {}) }];
+      const notes = was?.notes ? { notes: was.notes } : {};
+      if (sct.kind === "terms") return [{ id: rid("b"), kind: "terms", title: sct.title, heading: "Terms", body: termsBody(x, standing), ...notes }];
       const about = sct.kind === "operator" && !w?.body.trim() ? standing["provider.about"] ?? "" : "";
-      return [{ id: rid("b"), kind: sct.kind, title: sct.title, heading: w ? text(w.heading, 200) : sct.kind === "cover" ? p.title : "", body: w ? text(w.body, 6000) : about, ...(w?.quotes.length ? { quotes: w.quotes.slice(0, 3).map((q) => ({ text: line(q.text, 300), who: line(q.who, 60) })) } : {}) }];
+      return [{ id: rid("b"), kind: sct.kind, title: sct.title, heading: w ? text(w.heading, 200) : sct.kind === "cover" ? p.title : "", body: w ? text(w.body, 6000) : about, ...notes, ...(w?.quotes.length ? { quotes: w.quotes.slice(0, 3).map((q) => ({ text: line(q.text, 300), who: line(q.who, 60) })) } : {}) }];
     });
     const c = checkBlocks(blocks.filter((b) => !kept.has(b.id)), x.src, x.money, call ? [norm(call)] : []);
     x.blocks = blocks.map((b) => c.blocks.find((q) => q.id === b.id) ?? b);
@@ -595,6 +654,9 @@ export async function build3(token: string | null, id: string, a: { text?: unkno
     // The record of what was served: the cases given to Merlin for this page, each with its version.
     x.served = { given: o ? versionsOf(_s, p.memberId, x.proof.map((q) => q.id)) : [], shown: x.served?.shown ?? [] };
     if (failed) (x.by = "manual"), (x.manualWhy = failed);
+    else if (o) (x.by = "merlin"), delete x.manualWhy;
+    if (waiting) x.waiting = true;
+    else delete x.waiting;
     log(x, now, o ? `Page built: ${x.blocks.length} blocks` : `Page laid out: ${x.blocks.length} blocks, yours to write`);
     if (c.flags.length) log(x, now, `To confirm: ${c.flags.length} ${c.flags.length === 1 ? "figure" : "figures"} Merlin couldn't find in your sources`);
     if (c.removed.length) log(x, now, `Taken out: ${c.removed.length} ${c.removed.length === 1 ? "quote" : "quotes"} nobody said`);
@@ -713,6 +775,7 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
     if (a.outline !== undefined) {
       const list = (Array.isArray(a.outline) ? a.outline : []).slice(0, 16);
       const was = x.outline;
+      const own = sectionsOf(x);
       x.outline = list.flatMap((r) => {
         const o = (r && typeof r === "object" ? r : {}) as Record<string, unknown>;
         const old = was.find((w) => w.id === o.id);
@@ -720,6 +783,8 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
         typed(`${String(o.title ?? "")} ${String(o.line ?? "")}`);
         return [{ id: old?.id ?? rid("s"), kind, title: line(o.title, 60) || old?.title || KIND_TITLE[kind], line: line(o.line, 200) }];
       });
+      // A section renamed here renames its block, so its words go with it.
+      for (const b of x.blocks) b.title = x.outline.find((o) => o.id === own.get(b.id)?.id)?.title ?? b.title;
       for (const w of was) if (!x.outline.some((o) => o.id === w.id) && !CODE_KINDS.includes(w.kind) && w.kind !== "terms") log(x, now, `Section removed: ${w.title}`);
       for (const o of x.outline) if (!was.some((w) => w.id === o.id)) log(x, now, `Section created: ${o.title}`);
     }
@@ -731,7 +796,12 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
       const r = (a.block && typeof a.block === "object" ? a.block : {}) as Record<string, unknown>;
       const b = x.blocks.find((q) => q.id === r.id);
       if (!b) throw new ProposalProblem("That block isn't there anymore. Reload the page.", 409);
-      if (r.title !== undefined) b.title = line(r.title, 60) || b.title;
+      if (r.title !== undefined) {
+        // Its section in the outline is renamed with it, so a later change to either still finds the other.
+        const sct = sectionsOf(x).get(b.id);
+        b.title = line(r.title, 60) || b.title;
+        if (sct) sct.title = b.title;
+      }
       if (r.heading !== undefined) (b.heading = text(r.heading, 200)), typed(b.heading);
       if (r.body !== undefined) (b.body = text(r.body, 6000)), typed(b.body);
       if (r.notes !== undefined) b.notes = text(r.notes, 2000) || undefined;
@@ -757,8 +827,9 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
     }
     if (Array.isArray(a.order)) {
       const ids = a.order.map(String);
+      const own = sectionsOf(x);
       x.blocks = [...x.blocks].sort((m, n) => (ids.indexOf(m.id) < 0 ? 999 : ids.indexOf(m.id)) - (ids.indexOf(n.id) < 0 ? 999 : ids.indexOf(n.id)));
-      x.outline = x.blocks.flatMap((b) => x.outline.find((o) => o.kind === b.kind && (o.kind !== "custom" || norm(o.title) === norm(b.title))) ?? []).filter((o, i, all) => all.indexOf(o) === i);
+      x.outline = x.blocks.flatMap((b) => own.get(b.id) ?? []);
     }
     if (a.addBlock !== undefined && x.stage === "page") {
       // A blank block, a clone, or a deleted block put back: after the block named (else before Investment), with any words given.
@@ -769,16 +840,17 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
       const at = after >= 0 ? after + 1 : Math.max(0, x.blocks.findIndex((q) => q.kind === "investment"));
       const nb: P3Block = { id: rid("b"), kind: "custom", title, heading: text(r.heading, 200), body: text(r.body, 6000), ...(cleanLayout(r.layout) ? { layout: cleanLayout(r.layout) } : {}), ...(cleanStyle(r.style) ? { style: cleanStyle(r.style) } : {}) };
       typed(`${nb.heading} ${nb.body}`);
+      const own = sectionsOf(x);
       x.blocks.splice(at, 0, nb);
-      x.outline = x.blocks.map((q) => x.outline.find((o) => o.kind === q.kind && (o.kind !== "custom" || norm(o.title) === norm(q.title))) ?? sec(q.kind, q.title, ""));
+      x.outline = x.blocks.map((q) => own.get(q.id) ?? sec(q.kind, q.title, ""));
       log(x, now, `Section created: ${title}`);
     }
     if (a.removeBlock !== undefined) {
       const b = x.blocks.find((q) => q.id === a.removeBlock);
       if (b && (b.kind === "investment" || b.kind === "accept")) throw new ProposalProblem(`${b.title} stays: it is how the client sees the fees and accepts.`);
       if (b) {
+        const o = sectionsOf(x).get(b.id);
         x.blocks = x.blocks.filter((q) => q !== b);
-        const o = x.outline.find((q) => q.kind === b.kind && (q.kind !== "custom" || norm(q.title) === norm(b.title)));
         if (o) x.outline = x.outline.filter((q) => q !== o);
         if (b.kind === "proof") (x.proof = []), (x.proofOff = true);
         log(x, now, `Section removed: ${b.title}`);
@@ -931,9 +1003,10 @@ export async function amend3(token: string | null, id: string, origin?: string, 
       make: async () => (d, p) => {
         const old = (d.proposals ?? []).find((q) => q.id === id && q.memberId === me.id);
         if (!old?.p3?.accepted) throw new ProposalProblem("That proposal changed. Open it again.", 409);
-        const { accepted, contract, amendedBy, ...rest } = structuredClone(old.p3);
-        void contract, void amendedBy;
-        p.p3 = { ...rest, marks: {}, log: [{ at: now, text: `Amendment started from the proposal accepted ${accepted!.at.slice(0, 10)}` }], audit: [{ at: now, kind: "amendment", note: `Amends ${old.title}, accepted ${accepted!.at}` }], amends: { id: old.id, title: old.title, acceptedAt: accepted!.at } };
+        const accepted = old.p3.accepted;
+        // The page as it stands, with the fees that were accepted: the draft's rows may have changed since.
+        const x = fresh3(old.p3, { at: now, log: `Amendment started from the proposal accepted ${accepted.at.slice(0, 10)}`, audit: "" });
+        p.p3 = { ...x, money: structuredClone(accepted.money), audit: [{ at: now, kind: "amendment", note: `Amends ${old.title}, accepted ${accepted.at}` }], amends: { id: old.id, title: old.title, acceptedAt: accepted.at } };
         if (old.signer && !p.signer) p.signer = { ...old.signer };
         old.p3.amendedBy = { id: p.id, at: now };
         old.p3.audit.push({ at: now, kind: "amendment", note: `Amendment started: ${p.title}. This accepted version is unchanged.` });
@@ -1061,9 +1134,7 @@ export async function duplicate3(token: string | null, id: string, origin?: stri
   const now = new Date(nowMs).toISOString();
   const rec = await duplicateProposal(token, id, origin, nowMs, (d, p) => {
     if (!p.p3) return;
-    const { accepted, contract, amends, amendedBy, served, archivedAt, caseDraft, ...rest } = p.p3;
-    void accepted, void contract, void amends, void amendedBy, void served, void archivedAt, void caseDraft;
-    p.p3 = { ...rest, marks: {}, log: [{ at: now, text: "Duplicated from an earlier proposal" }], audit: [{ at: now, kind: "created", note: `Duplicated from ${id}` }] };
+    p.p3 = fresh3(p.p3, { at: now, log: "Duplicated from an earlier proposal", audit: `Duplicated from ${id}` });
     syncBank(d, p as P);
   });
   return get3(token, rec.id, origin, nowMs);
