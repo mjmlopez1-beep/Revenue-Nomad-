@@ -686,6 +686,30 @@ async function inBrowser() {
       check("  as a page, with every section of the outline", v.p3?.stage === "page" && ["cover", "heard", "plan", "investment", "accept"].every((k) => v.p3.blocks.some((b: any) => b.kind === k)), v.p3?.blocks?.map((b: any) => b.kind));
       await p.context().close();
     });
+  // A price heard on the call that nobody agreed to: one question on the outline, and one tap answers it.
+  for (const w of WIDTHS)
+    await guard(`Is this your price, at ${w}`, async () => {
+      const p = await open("/?p=proposals", w);
+      const text = `[00:04:18] Vera Tran: We hired eight account executives this year and bookings did not move.\n[00:12:10] Jordan Reyes: My fee is eighteen five a month.\n[00:12:40] Vera Tran: Hmm. That is more than we had in mind.`;
+      const v: any = await p.evaluate(async (b: object) => {
+        const r = await (await fetch("/api/proposals/live", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) })).text();
+        const last = JSON.parse(r.split("\n").filter((l) => l.startsWith("data: ")).at(-1)!.slice(6));
+        return last.result ?? last;
+      }, { op: "start3", text, kind: "call", companyName: `Pinecrest Labs ${w}`, manual: true });
+      await p.goto(`${BASE}/?p=proposals&pr=${v.proposal?.id}`);
+      check(`the outline asks once whether a price heard is theirs, at ${w}`, (await seen(p, ".pb-ask")) && (await p.locator('text="Is this your price?"').count()) === 1, v.error ?? v.p3?.src?.ask);
+      const card = await p.locator(".pb-ask").innerText();
+      check("  with the price, its words and the minute", /\$18,500 a month/.test(card) && /My fee is eighteen five a month/.test(card) && /12:10/.test(card), card);
+      check("  and nothing beside it says no fee was stated", !/no fee (?:was|is) stated/i.test(await p.locator(".pb-two").innerText()));
+      await p.locator(".pb-ask").scrollIntoViewIfNeeded();
+      if (w === 390) check("  its buttons are 44px on a phone", !(await small(p, ".pb-ask")).length, await small(p, ".pb-ask"));
+      await shot(p, `ask-price-${w}`);
+      await p.click('text="Use this price"');
+      await p.waitForSelector(".pb-ask", { state: "detached", timeout: 15_000 }).catch(() => null);
+      const x = (await p.evaluate(async (i: string) => (await fetch(`/api/proposals3?id=${i}`)).json(), v.proposal?.id)).p3;
+      check("  one tap makes it the price, and the question is gone", !(await p.locator(".pb-ask").count()) && x?.money.rows[0]?.amount === 18500 && x.money.rows[0].source === "call 00:12:10" && !x.src.ask, x?.money.rows);
+      await p.context().close();
+    });
   await guard("an outline changed in another tab", async () => {
     const p = await open(`/?p=proposals&pr=${outline2}`, 1280);
     await seen(p, ".pb-two");
