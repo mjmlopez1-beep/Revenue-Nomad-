@@ -214,6 +214,8 @@ const cardsNow = (x: MoneyPage) => [...x.moves, ...(x.more?.moves ?? [])];
 
 /** Every tap made on the screen is made here too, by the code the server runs: the page it comes to is what the screen must say. */
 class Twin {
+  /** The sentence that answered the last tap. */
+  said = "";
   constructor(public s: MoneySource) {}
   get page(): MoneyPage {
     return moneyPage(this.s);
@@ -222,6 +224,7 @@ class Twin {
     const r = applyMoney(this.s, op, { id: `twin${++taps}`, at: new Date(nowOf(this.s.today)).toISOString() });
     if (!r.ok) throw new Error(`${op.op} is refused here: ${r.say}`);
     this.s = r.source;
+    this.said = r.say;
     return this;
   }
   who(name: string): ClientView {
@@ -330,8 +333,9 @@ class Walk {
     const all = await this.words(".toast .toast-t");
     return all.find((t) => re.test(t)) ?? all.join(" | ");
   }
-  async undo() {
-    await this.p.locator(".toast-btn", { hasText: "Undo" }).last().click();
+  /** Undo in the toast that answers the last tap: the one before it may still be up. */
+  async undo(say = this.twin.said) {
+    await this.p.locator(".toast", { hasText: say }).last().locator(".toast-btn", { hasText: "Undo" }).click();
   }
   async hush() {
     for (const x of await this.p.locator(".toast-x").all()) await x.click().catch(() => {});
@@ -561,8 +565,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tap("Change goal");
         await t.tap("Clear my goal");
         await t.home("no goal again", plain);
-        await t.says(/goal/i);
-        await t.undo();
+        await t.undo(new Twin(t.twin.s).tap({ op: "clearGoal" }).said);
         await t.home("Undo brings the goal back");
         await t.saved("Undo");
       },
@@ -591,7 +594,6 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tidy("a new price");
         await t.tap("Save new price");
         await page("a new price");
-        await t.says(/./);
         await t.undo();
         t.twin = new Twin(t.app.source(t.key));
         await page("Undo");
@@ -647,7 +649,6 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tap("Save last day");
         t.check("their page says the last day", (await t.title(t.twin.who(name).title)) && (await t.has(".mo-pair", "Last day February 13")), await t.words(".mo-pair"));
         await t.saved("their last day");
-        await t.says(/./);
         await t.undo();
         t.twin = new Twin(t.app.source(t.key));
         t.check("Undo puts the year back", await t.title(t.twin.who(name).title), await t.one(".mo h1:not(.w-sr)"));
@@ -744,7 +745,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.back();
         // Its card has done its work: the next one comes when the next day to act on does.
         const plain = t.twin.page;
-        t.twin = new Twin(t.app.source(t.key));
+        t.twin = new Twin((await t.app.api(t.key)).source);
         t.check("a written note puts its card away, and no number changes", same(t.twin.page.sum, plain.sum) && plain.moves.some((m) => m.kind === "renew") && !cardsNow(t.twin.page).some((m) => m.kind === "renew"), cardsNow(t.twin.page).map((m) => m.title));
         await t.home("Money after a note");
         // After a project: a retainer to offer, at a price that is typed.
@@ -799,7 +800,6 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.twin.tap({ op: "wonTerms", deal, signed: true, term: { amount: "$12,500" } });
         await t.home("another price");
         await t.saved("another price");
-        await t.says(/./);
         await t.undo();
         t.twin = new Twin(t.app.source(t.key));
         await t.home("Undo: the deal's own price");
@@ -909,7 +909,6 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.saved("they signed");
         const row = async () => ((await (await fetch(`${t.app.base}/api/table?pipeline=1`, { headers: { cookie: t.cookie } })).json()).entries as any[]).find((e) => e.id === deal)?.stage;
         t.check("the deal is won on the board too", (await row()) === "won", await row());
-        await t.says(/./);
         await t.undo();
         t.twin = was;
         await t.home("Undo: a proposal again");
@@ -1164,7 +1163,6 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         const kept = t.twin;
         t.twin = new Twin(kept.s).tap({ op: "removeClient", client: x.id });
         await t.home("Money without them");
-        await t.says(/./);
         await t.undo();
         t.twin = kept;
         await t.home("Undo brings them back, money and all");
@@ -1174,9 +1172,10 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.client(name);
         await t.changed(name, `Remove ${name}`);
         await t.tap("Take them off");
-        await t.says(/off your list|removed|gone/i);
+        const gone = new Twin(t.twin.s).tap({ op: "removeClient", client: x.id }).said;
+        t.check("the answer to a client taken off", (await t.says(/off your list/)) === gone, await t.words(".toast .toast-t"));
         await t.app.api(t.key, { op: "addClient", name, term: { kind: "retainer", amount: "7000", until: null, next: "2027-02-01", notice: 30 } });
-        await t.undo();
+        await t.undo(gone);
         const no = `${name} is on your list again, so nothing was undone.`;
         t.check("an Undo that can't be says why in one line", (await t.says(/nothing was undone/)) === no, await t.words(".toast .toast-t"));
         await t.home("...and changes nothing", await t.app.api(t.key));
