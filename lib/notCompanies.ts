@@ -22,7 +22,8 @@ import { displayCompanyName, LINK_NOTE } from "./companyDisplayName";
 import { noScraps, readsAsLine, SCRAP_KINDS, scrapCounts, scrapKind, siteSays, standInPhrase, withoutPageWords, type ScrapKind } from "./companyNet";
 import { firmHost, firmNameFromHost, INVESTOR_BY, type InvestorsState } from "./investors/types";
 import { companyKey, isPlaceholderCompany } from "./scan/clean";
-import { COMPANY_FACTS, siteKey } from "./tableFields";
+import { noFacts } from "./emptyRow";
+import { siteKey } from "./tableFields";
 import type { CompanyRow, Seed, State } from "./table";
 
 /** Why a row is set aside: what its text is, a stand-in for a company nobody names, or a copy of a company on file. */
@@ -387,7 +388,7 @@ export function* lookSteps(seed: Seed, s: State, pubId: (id: string) => string):
   };
 }
 
-/** Which of these companies are on file with nothing on them: no seat, person or role, and no fact beyond a name, a website, a LinkedIn page and a logo. */
+/** Which of these companies are on file with nothing on them, by the rule that opens one for 0 credits (lib/emptyRow.ts). A seat the lists leave out counts here: something was there. */
 function* bareSteps(seed: Seed, s: State, of: Set<string>): Generator<void, Set<string>, void> {
   const bare = new Set<string>();
   if (!of.size) return bare;
@@ -408,13 +409,14 @@ function* bareSteps(seed: Seed, s: State, of: Set<string>): Generator<void, Set<
       if (due()) yield;
     }
   for (const r of s.funding?.raises ?? []) bare.delete(r.companyId);
+  const nowMs = Date.now();
   for (const id of [...bare]) {
     const f = facts.get(id);
-    const fact = COMPANY_FACTS.some((k) => {
+    const has = (k: string) => {
       const v = s.values[`${id}.${k}`];
       return v ? v.status !== "removed" : !!f?.[k];
-    });
-    if (fact || s.leaders?.[id] || s.careerRoles?.[id]?.roles.length || s.leaderReports?.[id] || s.needReports?.[id]) bare.delete(id);
+    };
+    if (!noFacts(s, id, has, nowMs)) bare.delete(id);
   }
   return bare;
 }
