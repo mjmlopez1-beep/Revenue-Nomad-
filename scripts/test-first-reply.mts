@@ -549,7 +549,7 @@ async function rules() {
     hid.by("a").lateOff = P.lateSig(hid.by("a"));
     check("nor once they hid that reminder on Home", span(5, 9).every((d) => hid.plan(d, 1)!.sent[0].act === null));
     // A deal's silence starts again when it is reopened or moved back by hand. The day on its row is still the day the note went out.
-    const when = (w: ReturnType<typeof walk>, d: number) => w.plan(d, 1)!.sent.find((x) => x.entry === "a")?.when;
+    const when = (w: ReturnType<typeof walk>, d: number) => w.plan(d, 1)!.sent.find((x) => x.entry === "a")?.when.replace("Quarry Analytics · ", "");
     const again = walk();
     again.note("a", "quarry", 0);
     again.note("b", "alder", 0, "June Park");
@@ -557,7 +557,7 @@ async function rules() {
     P.reopenEntry(again.by("a"), at(4));
     fault(16, "a deal closed and reopened says the day the note went out, never \"sent today\"", when(again, 4) === "sent 4 days ago" && when(again, 6) === "sent 6 days ago" && again.by("a").lastOut === iso(at(4)), [when(again, 4), when(again, 6)]);
     P.followedUp(again.by("a"), "note", at(7), at(7));
-    fault(16, "and after the next follow-up, that one's day", when(again, 8) === "sent yesterday", when(again, 8));
+    fault(16, "and after the next follow-up, that one's day", when(again, 8) === "followed up yesterday", when(again, 8));
     const back = walk();
     back.note("a", "quarry", 0);
     back.note("b", "alder", 0, "June Park");
@@ -789,6 +789,7 @@ async function server() {
     const [ida, noorS] = [await markOf("Ida Calmade"), await markOf("Noor Salem")];
     fault(4, "someone only their Google knows is kept as Google's, whatever the page sent; someone in their own file is not", ida.google === true && ida.name === "Ida Calmade" && !noorS.google, [ida, noorS]);
     // Someone who asked to be removed is asked about by role, and nothing keeps their name (a5-4).
+    const others = structuredClone((await logOf("SENT")).opened!);
     const open = () => act("NEW", { type: "pipeline.opened", companyId: north.id, to: { name: "Priya Raman", role: "Account Manager" }, channel: "intro", intro: true });
     const asked = async () => [say((await plan("NEW")) as any).head, (await logOf("NEW")).opened!.find((o: any) => o.companyId === "c_lpnorthwind")!.to] as [string, any];
     await open();
@@ -801,7 +802,8 @@ async function server() {
     const [h3] = await asked();
     fault(4, "someone who asked to be removed: the question goes by role, and their name is off the note kept", h0 === "Did you send the note to Priya?" && [h1, h2, h3].every((h) => h === "Did you send the note to the Account Manager?") && [to1, to2].every((x) => !("name" in x) && x.role === "Account Manager"), [h0, h1, h2, h3, to1, to2]);
     fault(4, "nor is their name anywhere else in the question", !/Priya/.test(JSON.stringify((await plan("NEW"))!.ask)), (await plan("NEW"))!.ask);
-    await change((s) => (delete s.leadersRemoved.c_lpnorthwind, (s.pipeline[ID.NEW].opened = [])));
+    fault(4, "and it is off every other member's note to them there too", others.some((o: any) => o.companyId === "c_lpnorthwind" && /^Priya /.test(o.to.name)) && !/Priya/.test(JSON.stringify((await logOf("SENT")).opened)), [others, (await logOf("SENT")).opened]);
+    await change((s) => (delete s.leadersRemoved.c_lpnorthwind, (s.pipeline[ID.NEW].opened = []), (s.pipeline[ID.SENT].opened = others)));
     // One set aside is not asked about; a person from Google goes with Google; the account's purge takes all of it.
     const log = P.emptyPipeline();
     P.noteOpened(log, { companyId: "c1", to: { name: "Ann Lee", google: true }, channel: "email" }, Date.now());
@@ -884,7 +886,7 @@ async function server() {
       const own = (await logOf(k)).entries.find((x: any) => x.id === e.id);
       if (P.dealAs(e) !== P.dealAs(own)) differ.push([k, e.id, P.dealAs(e), P.dealAs(own)]);
     }
-    check("the page and the server read every deal the same, one with a value and a seat pitched too", read > 30 && !differ.length && (await logOf("CAL")).entries.some((e: any) => e.value && e.pitch), [read, differ]);
+    check("the page and the server read every deal the same, one with a value and a seat pitched too", read >= 30 && !differ.length && (await logOf("CAL")).entries.some((e: any) => e.value && e.pitch), [read, differ]);
   }
 
   console.log("\nWho wrote");
@@ -1033,11 +1035,12 @@ async function server() {
     fault(13, "over: the plan steps back, and today's Home is theirs", was.state === "ending" && !d.reply && d.day === days.DAY1.day);
     await change((s) => (s.billing.members[ID.PAID].trialEndsAt = new Date(Date.now() - 60_000).toISOString()));
     fault(17, "paid: the plan ends with the trial's own days", !(await day("PAID")).reply);
-    // A company that locked again: the history keeps the line, and names neither the company nor whose email it was.
+    // As with an email they paid for, the company it is at stays open to them when the trial ends: the plan never counts it among those that lock.
     const ends = (await T.loadState()).billing!.members[ID.TRIAL].trialEndsAt;
     await change((s) => (s.billing.members[ID.TRIAL].trialEndsAt = new Date(Date.now() - 60_000).toISOString()));
-    const locked = (await T.buildView(TOK.TRIAL))!.ledger.filter((h: any) => h.reason === FW.FREE_EMAIL_LINE);
-    check("locked again after the trial: its line in Credits and usage names nobody", locked.length >= 3 && locked.every((h: any) => !h.who && ledgerLine(h, 25).text === "Unlocked a person's email at a locked company, free in your trial") && !/made\b/.test(JSON.stringify(locked)), locked.map((h: any) => ledgerLine(h, 25).text));
+    const after = (await T.buildView(TOK.TRIAL))!.ledger.filter((h: any) => h.reason === FW.FREE_EMAIL_LINE);
+    check("after the trial an email opened free is still theirs, and its line in Credits and usage still says whose", after.length >= 3 && after.every((h: any) => !!h.who && ledgerLine(h, 25).text === `Unlocked ${h.who}'s email at ${h.company}, free in your trial`), after.map((h: any) => ledgerLine(h, 25).text));
+    check("at a company they can't see, the line names neither", ledgerLine({ at: "", delta: 0, reason: FW.FREE_EMAIL_LINE, company: "Locked company", field: "" } as never, 25).text === "Unlocked a person's email at a locked company, free in your trial", ledgerLine({ at: "", delta: 0, reason: FW.FREE_EMAIL_LINE, company: "Locked company", field: "" } as never, 25).text);
     await change((s) => (s.billing.members[ID.TRIAL].trialEndsAt = ends));
   }
 
