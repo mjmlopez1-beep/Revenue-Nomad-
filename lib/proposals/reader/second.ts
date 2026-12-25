@@ -9,14 +9,14 @@
  *
  * What no answer can do: put in a word that is not in the file, drop a clause of a contract, or bring back a name. Pure.
  */
-import { calm, words } from "./doc";
+import { calm, isCaps, words } from "./doc";
 import { blanked, tally, weigh, type Around, type Look, type Tally, type Weighed } from "./facts";
 import { PARTS, type Part } from "./kinds";
-import { canName, type OwnNames, type Where } from "./names";
+import { SHORTHAND, canName, type OwnNames, type Where } from "./names";
 import { coinsIn, pricesOf, type PriceChoice, type PriceRead, type Priced } from "./price";
-import { SECTIONS_MOST, bare, labelText, type Flow, type Section } from "./sections";
+import { SECTIONS_MOST, STEP_WORD, bare, labelText, type Flow, type Section } from "./sections";
 import { storiesOf, type Story } from "./stories";
-import { CALLED, templateOf, type Second, type TemplateDoc, type TemplateRead } from "./template";
+import { CALLED, templateOf, type Second, type TemplateDoc, type TemplatePart, type TemplateRead } from "./template";
 import { CONTACT, type Unit } from "./units";
 import { isFirstName, isTool, isWord } from "./vocab";
 import { wordsToNumber } from "../p3/money";
@@ -145,7 +145,9 @@ function readOf(units: readonly Unit[], edges: readonly string[], asked: readonl
   const people = once(clients.flatMap((c) => list(c.people, NAMES_READ).flatMap(name))).filter((x) => !names.includes(x));
   const others: Read["others"] = [];
   for (const o of clients.flatMap((c) => list(c.others, NAMES_READ).map(obj))) {
-    const [text] = name(o.text);
+    // "Level 3" can be what the client calls one of its classes, though the words name nobody.
+    const plainly = str(o.text, 40);
+    const [text] = name(o.text).concat(/^\p{Lu}[\p{L}'’-]+ \d{1,4}$/u.test(plainly) && !STEP_WORD.test(plainly) ? [standing(lines, plainly)].filter(Boolean) : []);
     if (text && NAMED.includes(o.is as Named) && !isTool(text) && !names.includes(text) && !people.includes(text) && !others.some((x) => x.text === text)) others.push({ text, is: o.is as Named });
   }
   const everyday: Read["everyday"] = new Map();
@@ -267,7 +269,7 @@ interface Cut {
   under: readonly Unit[];
 }
 /** Lines as a part's body holds them: a paragraph, an item or a row each. */
-function bodyOf(units: readonly Unit[]): string {
+function bodyOf(units: readonly Unit[], part?: Part): string {
   const rows: { text: string; u: Unit }[] = [];
   let n = -1;
   for (const u of units) {
@@ -282,7 +284,8 @@ function bodyOf(units: readonly Unit[]): string {
     .map(({ text, u }, i) => {
       if (u.kind !== "head") return `${u.kind === "item" ? "- " : ""}${text}`;
       // On a slide every line can be a large one: one after the other in the same letters, or with nothing under it, it is what the part says.
-      const listed = same(i, i - 1) || same(i, i + 1);
+      // "MOST PEOPLE PICK / THIS" over a package is a badge, and nothing it holds.
+      const listed = (same(i, i - 1) || same(i, i + 1)) && !(part === "price" && isCaps(text) && words(text).length <= 4);
       return listed || i === rows.length - 1 ? `${listed ? "- " : ""}${text}` : `## ${calm(bare(text))}`;
     })
     .filter((l) => l !== "## ")
@@ -307,14 +310,14 @@ function cutBy(units: readonly Unit[], parts: readonly PartAt[]): Cut[] {
     const page = mine[0].page;
     const at = p.title ? p.title - p.first : -1;
     // The front page has no title of its own: its words say whose proposal it is.
-    if (!mine[at] || (!out.length && p.is === "cover")) return void out.push({ section: { title: "", body: bodyOf(mine), page }, part: p.is, units: mine, under: mine });
+    if (!mine[at] || (!out.length && p.is === "cover")) return void out.push({ section: { title: "", body: bodyOf(mine, p.is), page }, part: p.is, units: mine, under: mine });
     // A title that broke in two is one.
     let end = at + 1;
     while (mine[end]?.more) end++;
     const { title, rest } = titleIn(bodyOf(mine.slice(at, end)).replace(/^(?:## |- )/, ""));
     const over = at > 0 && words(mine[at - 1].text).length <= 8 && !/[.;,]$/.test(mine[at - 1].text) ? labelText(mine[at - 1].text) : "";
     const [front, back] = [mine.slice(0, over ? at - 1 : at), mine.slice(end)];
-    const body = [bodyOf(front), rest, bodyOf(back)].filter(Boolean).join("\n");
+    const body = [bodyOf(front, p.is), rest, bodyOf(back, p.is)].filter(Boolean).join("\n");
     out.push({ section: { title: calm(title).slice(0, 120), body, page, ...(over ? { label: over } : {}) }, part: p.is, units: mine, under: [...front, ...back] });
   });
   return out;
@@ -324,7 +327,9 @@ function besideThem(cuts: readonly Cut[], read: Pick<Read, "marks" | "stories">)
   const told = (n: number) => (read.stories ?? []).some((s) => n >= s.from && n <= s.to);
   return new Map(
     cuts.flatMap((c, i): [number, string[]][] => {
-      const rest = c.part === "proof" ? c.under.filter((u) => u.kind !== "head" && !told(u.n) && read.marks.get(u.n)?.is !== "theirs") : [];
+      const left = c.part === "proof" ? c.under.filter((u) => u.kind !== "head" && !told(u.n) && read.marks.get(u.n)?.is !== "theirs") : [];
+      // "Yep." after a story says nothing without it.
+      const rest = left.filter((u) => words(u.text).length >= 3 || left.some((x) => x.n === u.n - 1));
       return rest.length ? [[i, bodyOf(rest).split("\n")]] : [];
     }),
   );
@@ -387,10 +392,17 @@ const MONTH = "(?:January|February|March|April|May|June|July|August|September|Oc
 const DAY = "\\d{1,2}(?:st|nd|rd|th)?(?![\\d,.]*\\d)";
 /** A day of a month: in a life it is no year of theirs, but when someone was free for the old client. */
 const DAY_OF = new RegExp(`(?<![\\p{L}\\d])(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day,?\\s+)?(?:${MONTH}\\s+${DAY}|${DAY}\\s+(?:of\\s+)?${MONTH})(?:,?\\s+(?:19|20)\\d\\d)?(?![\\p{L}\\d])`, "gu");
+/** "February 1, 8:30": the day and the hour are one blank. */
+const HOUR_OF = new RegExp(`(?<![\\p{L}\\d])(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day,?\\s+)?(?:${MONTH}\\s+${DAY}|${DAY}\\s+(?:of\\s+)?${MONTH})(?:,?\\s+(?:19|20)\\d\\d)?(?:,|\\s+at)?\\s+\\d{1,2}(?::\\d\\d(?:\\s*[ap]\\.?m\\b\\.?)?|\\s*[ap]\\.?m\\b\\.?)(?![\\p{L}\\d])`, "giu");
 /** "One of those places comes free in December", "we could start on the 1st": true of that one time. "On the 1st of each month" is a rule. */
 const THEN = new RegExp(`(?<=\\b(?:free|open|opens|opens up|available|start|starts|begin|begins) (?:(?:again|up) )?(?:in|from|on|by) )(?:(?:early|mid|late)[ -])?${MONTH}(?!,?\\s*\\d|[\\p{L}\\d])|(?<=\\b(?:start|starts|begin|begins|meet|talk|speak|free) on )the \\d{1,2}(?:st|nd|rd|th)\\b(?!\\s+(?:of\\s+(?:each|every|the)|day|business|working)\\b)`, "gu");
+/** "September and October", "March to May", or a line that is only "November": which months the job ran. */
+const MONTHS_ON = new RegExp(`(?<![\\p{L}\\d])(?:(?:early|mid|late)[ -])?${MONTH}(?:\\s*(?:,|to|and|through|until|&|[-–—])\\s*(?:(?:early|mid|late)[ -])?${MONTH})+(?!\\s*\\d|[\\p{L}\\d])|^${MONTH}(?=[:.]?$)`, "gu");
 /** A version, and the last digits of an account. */
 const SERIAL = /\bv\d{1,4}\.\d+\.\d+\b|(?<=\bending (?:in )?)\d{3,}\b/g;
+const NO_NAME = new RegExp(`(?<![\\p{L}\\d])(?:${SHORTHAND})(?![\\p{L}\\d])`, "gu");
+/** The year in a law's name. */
+const OF_LAW = /(?<=\b(?:Act|Code|Law|Regulations?|Directive) (?:of )?)(?:19|20)\d\d(?!\d)/gu;
 /** Written large in the middle of a sentence, "May" and "March" are months: "I can keep May open". */
 const LARGE_MONTH = /(?<=[\p{Ll},] )(?:March|May)(?! (?:\p{Lu}|\d)|[\p{L}\d])/gu;
 
@@ -398,6 +410,11 @@ const LARGE_MONTH = /(?<=[\p{Ll},] )(?:March|May)(?! (?:\p{Lu}|\d)|[\p{L}\d])/gu
 const BINDS =
   /\b(?:shall|must|may not|agrees?|agreed|agreement|due|within|notices?|liab\w+|laws?|courts?|pay(?:s|able|ments?)?|paid|invoices?|billed|rights?|own(?:s|ed|ership)|(?:is|are|stays?|remains?) (?:still )?(?:yours|mine|ours|private)|confiden\w*|terminat\w+|cancel\w*|refund\w*|insur\w*|in writing|signed|either (?:side|party|of us)|neither)\b/i;
 const BLANKS = [...new Set<string>([...Object.values(BLANK_FOR), "[client contact]"])];
+/** "Both", "each", "or": a word like these tells nobody anything, so it is no blank by itself, and none at either end of one. */
+const TELLS_NOTHING = "(?:both|either|neither|each|all|every|any|some|and|or|but|the|an?|of|to|in|on|at|by|for|from|with|that|this|it|he|she|him|his|hers?|they|them|theirs?|you|your|we|our|done|thanks)";
+const sayingNothing = new RegExp(`^${TELLS_NOTHING}(?:[\\s,]+${TELLS_NOTHING})*$`, "i");
+/** "the co-op or": the words to blank without what only ties them to the rest. */
+const trimmed = (s: string): string => s.replace(/^(?:and|or|but)\s+|[\s,]+(?:and|or|but)$|[\s,;:]+$/gi, "").trim();
 /** Two of one blank side by side are one to fill. */
 const joined = (s: string): string => BLANKS.reduce((x, b) => x.replace(new RegExp(`${esc(b)}(?:(?:\\s*,)?\\s*(?:(?:and|or|&|/)\\s*)?${esc(b)})+`, "g"), b), s);
 
@@ -413,25 +430,33 @@ function settle(raw: string, mark: Mark, units: readonly Unit[], read: Read, a: 
   // What comes out stands as a mark no rule looks into, until the rules have weighed the rest.
   const holes: string[] = [];
   let t = everydayIn(raw, units.flatMap((u) => read.everyday.get(u.n) ?? []), where.titled);
+  const hole = (says: string) => `\uFDD1${String.fromCharCode(0xe010 + holes.push(says) - 1)}\uFDD2`;
+  /** `as`: the blank, or nothing to hold the words as they are. */
+  const put = (at: readonly Span[], as?: string) => [...at].reverse().forEach((p) => (t = `${t.slice(0, p.from)}${hole(as ?? t.slice(p.from, p.to))}${t.slice(p.to)}`));
   const cut = (copied: string, blank: string): boolean => {
     const at = [placesOf(t, copied), placesOf(t, copied, "giu")].find((x) => x.length) ?? [];
-    for (const p of [...at].reverse()) t = `${t.slice(0, p.from)}\uFDD1${String.fromCharCode(0xe010 + holes.push(blank) - 1)}\uFDD2${t.slice(p.to)}`;
+    put(at, blank);
     return at.length > 0;
   };
   const named = new Set([...a.names.companies, ...a.names.people, ...a.names.contact, ...a.names.others].map((x) => flat(x)));
-  for (const { text, what } of mark.is === "blank" ? [...mark.words].sort((x, y) => y.text.length - x.text.length) : []) {
+  for (const { text, what } of mark.is === "blank" ? mark.words.map((w) => ({ ...w, text: trimmed(w.text) })).filter((w) => !sayingNothing.test(w.text)).sort((x, y) => y.text.length - x.text.length) : []) {
     // A name, an amount or a date: the rules blank it by themselves, or know it for the member's own rate.
     if (named.has(flat(text.replace(/['’‘ʼ]s$/, ""))) || !/[\p{L}\d]/u.test(blanked(text, a, tally()).replace(HOLE, " "))) continue;
     // Said of this line and standing in none of it: what it was about is not known, so the rules decide.
-    if (!cut(text, BLANK_FOR[what]) && !units.some((u) => placesOf(u.text, text, "giu").length)) return undefined;
+    // "Both owners": people of the client's, without a name.
+    if (!cut(text, what === "person" && !/\p{Lu}/u.test(text) ? "[client contact]" : BLANK_FOR[what]) && !units.some((u) => placesOf(u.text, text, "giu").length)) return undefined;
   }
-  const swap = (re: RegExp, blank: string) => (t = t.replace(re, () => `\uFDD1${String.fromCharCode(0xe010 + holes.push(blank) - 1)}\uFDD2`));
-  for (const re of a.part === "person" || a.part === "about" ? [DAY_OF, THEN, LARGE_MONTH] : [THEN, LARGE_MONTH]) swap(re, "[date]");
+  const swap = (re: RegExp, blank: string) => (t = t.replace(re, () => hole(blank)));
+  for (const re of a.part === "person" || a.part === "about" ? [HOUR_OF, DAY_OF, THEN, LARGE_MONTH] : [HOUR_OF, MONTHS_ON, THEN, LARGE_MONTH]) swap(re, "[date]");
   swap(SERIAL, "[number]");
+  // "SOC 2 Type II", "Ref", "PS", "the Companies Act 2006": written like a name or a date of theirs, and neither.
+  t = t.replace(NO_NAME, (m) => (named.has(flat(m)) ? m : hole(m))).replace(OF_LAW, (m) => hole(m));
+  // "I work through Tran Advisory Ltd. Larkfield is no small company": the writer's own firm, whatever stands next to it.
+  for (const x of [...a.names.own.firms, ...a.names.own.people].filter((x) => x.length > 3 && /\s/.test(x)).sort((x, y) => y.length - x.length)) put(placesOf(t, x));
   if (a.part !== "price") for (const pct of read.shares) swap(new RegExp(`(?<![\\d.,])${esc(String(pct))}\\s?(?:%|percent|per cent)`, "gi"), "[amount]");
   // Their bank, their suppliers, their towns. "Penhallow" alone still says "Penhallow Savings".
   const others = [...read.others, ...a.names.others.filter((x) => !read.others.some((o) => o.text === x)).map((x) => ({ text: x, is: read.others.find((o) => o.text.includes(x))?.is ?? ("company" as Named) }))];
-  for (const o of others.sort((x, y) => y.text.length - x.text.length)) for (const p of placesOf(t, o.text).reverse()) t = `${t.slice(0, p.from)}\uFDD1${String.fromCharCode(0xe010 + holes.push(BLANK_FOR[o.is]) - 1)}\uFDD2${t.slice(p.to)}`;
+  for (const o of others.sort((x, y) => y.text.length - x.text.length)) put(placesOf(t, o.text), BLANK_FOR[o.is]);
   const w = weigh(t, a, count, where);
   if (!w) return null;
   let s = "text" in w ? w.text : w.gone.text;
@@ -449,7 +474,7 @@ function settle(raw: string, mark: Mark, units: readonly Unit[], read: Read, a: 
   if (kind === "title" && /\[(?!(?:client|date)\])[^\]]+\]/.test(s)) return { gone: { text: big(s), names: [], why: "fact" } };
   const [left, had] = [ownWords(s), ownWords(raw)];
   // Next to nothing of the writer's left: the line is about the old client. A clause is blanked, never emptied.
-  if (kind !== "title" && (left < Math.min(3, had) || left * 4 < had)) {
+  if (kind !== "title" && (left < Math.min(had > 3 ? 3 : 2, had) || left * 4 < had)) {
     if (!bound && !where.legal) return { gone: { text: big(s), names: [], why: "fact" } };
     return a.part === "price" || mark.is === "theirs" ? undefined : settle(raw, { is: "theirs" }, units, read, a, kind, { ...where, legal: true }, count, true);
   }
@@ -649,10 +674,22 @@ function pricedBy(units: readonly Unit[], said: readonly Offer[][], free: boolea
 
 /* ---------- the stories ---------- */
 
-const QUOTED = /^[“"]([^”"]{12,600})[”"]?\.?\s*(?:[-–—~|]\s*)?(.{0,140})$/;
+const QUOTED = /^[“"]([^”"]{12,600})[”"]?\.?\s*(?:[-–—~|]\s*)?([\s\S]*)$/;
+/** "Perry Lathrop, founder": who said the words before it, and no sentence that goes on. */
+const whoSaid = (s: string): boolean => words(s).length <= 14 && /^[-–—~\s]*\p{Lu}/u.test(s) && !/^[-–—~\s]*(?:she|he|they|we|I|it|that|this|the|an?|and|but|so|then|after|in|on|at|when|now)\b/i.test(s) && (!/[.!?]$/.test(s) || /,/.test(s));
 /** One past client's story, from the lines it stands in. */
 function storyFrom(units: readonly Unit[], name: string, told: (u: Unit) => string): Story | null {
-  const lines = units.map((u) => ({ ...u, text: told(u) })).filter((u) => u.text);
+  // A paragraph is one again: a quote of two sentences stands in two lines.
+  const lines: Unit[] = [];
+  let n = -1;
+  for (const u of units) {
+    const text = told(u);
+    if (!text) continue;
+    const last = lines.at(-1);
+    if (last && u.more && u.n === n + 1) last.text += /^[,.;:)!?]/.test(text) ? text : ` ${text}`;
+    else lines.push({ ...u, text, more: false });
+    n = u.n;
+  }
   if (!lines.length) return null;
   const title = (s: string) => s.replace(/^[-–—~•\s]+|[\s.:,;–—-]+$/g, "").slice(0, 120).trim();
   const one = storiesOf([{ title: "", part: "proof", body: bodyOf(lines) }]);
@@ -668,7 +705,8 @@ function storyFrom(units: readonly Unit[], name: string, told: (u: Unit) => stri
       continue;
     }
     quote = m[1].trim();
-    said = title(m[2] ?? "");
+    if (whoSaid(m[2])) said = title(m[2]);
+    else if (m[2].trim()) body.push({ ...lines[i], text: m[2].trim() });
     const next = lines[i + 1]?.text ?? "";
     if (!said && next && words(next).length <= 14 && !/[.!?]$/.test(next) && /^[-–—~\s]*\p{Lu}/u.test(next) && (/,/.test(next) || /^[-–—~]/.test(next))) (said = title(next)), i++;
   }
@@ -677,12 +715,25 @@ function storyFrom(units: readonly Unit[], name: string, told: (u: Unit) => stri
   return { title: title(name || head) || "Client story", body: words(text).length >= 6 ? text : `“${quote}”`, ...(quote ? { quote } : {}), ...(said ? { said } : {}) };
 }
 
-/** Every story it points at. What a past client said may stand under another one's story: whoever is named with it says whose it is. */
+/** Every story it points at. What a past client said may stand under another one's story, or on its own: whoever is named with it says whose it is. */
 function storiesFrom(units: readonly Unit[], at: NonNullable<Read["stories"]>, told: (u: Unit) => string): Story[] | undefined {
-  const all = at.flatMap((s) => {
+  let all = at.flatMap((s) => {
     const story = storyFrom(units.slice(s.from - 1, s.to), s.name, told);
     return story ? [{ name: flat(s.name), story }] : [];
   });
+  const quoteOnly = (s: Story) => !!s.quote && s.body === `“${s.quote}”`;
+  // One client told of in two places is one story.
+  for (const x of [...all]) {
+    const said = flat(x.story.said ?? "");
+    const of = (y: (typeof all)[number]) => y !== x && !quoteOnly(y.story) && y.name.length >= 4 && ((x.name.length >= 4 && (y.name.includes(x.name) || x.name.includes(y.name))) || (quoteOnly(x.story) && said.includes(y.name)));
+    const first = all.find(of);
+    if (!first || (!quoteOnly(x.story) && all.indexOf(first) > all.indexOf(x))) continue;
+    const { quote, said: who, body } = x.story;
+    const more = quoteOnly(x.story) ? "" : body;
+    const kept = !!quote && !first.story.quote;
+    first.story = { ...first.story, body: [first.story.body, more, ...(quote && !kept ? [`“${quote}”${who ? ` ${who}` : ""}`] : [])].filter(Boolean).join("\n"), ...(kept ? { quote, ...(who ? { said: who } : {}) } : {}) };
+    all = all.filter((y) => y !== x);
+  }
   for (const x of all) {
     const said = flat(x.story.said ?? "");
     const whose = said && all.find((y) => y !== x && y.name.length >= 4 && said.includes(y.name) && !(x.name && said.includes(x.name)));
@@ -788,6 +839,12 @@ export function applySecond(file: FileRead, units: readonly Unit[], edges: reado
   const template = without(templateOf(doc, file.own, file.client, second), rules, file.own);
   // Words beside the past work make a part that the file has none of.
   let at = 0;
-  const sections = template.parts.map((p): Section => (p.beside ? { title: p.title, body: p.body || (p.spare ?? ""), page: doc.sections[at - 1]?.page ?? 1 } : doc.sections[at++]));
-  return { template, sections, who: true, ...counts };
+  const pairs = template.parts.map((p): [TemplatePart, Section] => [p, p.beside ? { title: p.title, body: p.body || (p.spare ?? ""), page: doc.sections[at - 1]?.page ?? 1 } : doc.sections[at++]]);
+  // "Cover" over "Cover", both written new: one says it.
+  const one = pairs.reduce<typeof pairs>((out, [p, s]) => {
+    const [q, r] = out.at(-1) ?? [];
+    if (!q || !r || q.part !== p.part || q.title !== p.title || q.from !== "new" || p.from !== "new" || q.body || p.body || (q.spare && p.spare)) return [...out, [p, s]];
+    return [...out.slice(0, -1), [{ ...q, ...(p.spare ? { spare: p.spare } : {}), length: q.length + p.length, gone: [...q.gone, ...p.gone].slice(0, 60) }, { ...r, body: `${r.body}\n${s.body}` }]];
+  }, []);
+  return { template: { ...template, parts: one.map(([p]) => p) }, sections: one.map(([, s]) => s), who: true, ...counts };
 }

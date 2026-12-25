@@ -33,10 +33,15 @@ export interface ReadNames {
   /** Their bank, suppliers, customers, sites and products. */
   others: readonly string[];
 }
+/** Short forms and grades any paper has: "Ref", "PS", "Type II", "Ad spend". Written like a name, and nobody's. */
+export const SHORTHAND = "Type (?:I{1,3}|[12])|Refs?|Ads?|P\\.?S|N\\.?B|FYI|TBD|TBC|ASAP|EOD";
+const SHORT_ONLY = new RegExp(`^(?:${SHORTHAND})\\.?$`, "u");
+/** "Cleo", "Carlo": letters like a CEO's, and a first name. */
+const LIKE_CEO = /^C\p{Ll}{2,3}o$/u;
 /** Can these words be someone's name at all? A role, a paper, a number or "the client" is no one's. */
 export const canName = (text: string): boolean => {
   const T = toks(text);
-  return T.length > 0 && T.length <= 9 && text.length <= 80 && !T.every(says0);
+  return T.length > 0 && T.length <= 9 && text.length <= 80 && !T.every((x) => says0(x) && !(LIKE_CEO.test(x.t) && !/^(?:Ciso|Chro)$/.test(x.t)));
 };
 /** A name standing in a line. */
 export interface Hit {
@@ -858,6 +863,13 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   };
   // "Caselle" may be what they work in. Someone the file greets, a first name, or a full name with a title is a person.
   const isReal = (w: Who) => w.told || [...w.forms.keys()].some((f) => isFirstName(toks(f).filter((x) => !HONOR.test(x.t))[0]?.t ?? "")) || (w.person >= 2 && [...w.forms.keys()].some((f) => toks(f).length >= 2));
+  // Whoever read the file named everyone on the client's side. Someone only the rules take for one ("Renee does the invoices") is a name to fill, and never the next client's contact.
+  const listed = new Set(readPeople.flatMap((x) => toks(x).filter((q) => !HONOR.test(q.t)).map((q) => low(q.t))));
+  const unlisted = listed.size ? clientPeople.filter((w) => ![...w.forms.keys()].some((f) => toks(f).some((q) => listed.has(low(q.t))))) : [];
+  // "Larkfield is free", "I make": pieces of a sentence. Whoever read the file wrote the name itself down.
+  const spoken = (f: string) => !!read?.names?.length && ![...readClient, ...readPeople, ...readOthers].includes(f) && toks(f).slice(1).some((x) => /^\p{Ll}/u.test(x.t) && isWord(x.t) && !/^(?:of|and|the|for|de|von|van|der|la)$/.test(x.t));
+  const short = read ? clientPeople.filter((w) => [...w.forms.keys()].every((f) => SHORT_ONLY.test(f) || spoken(f))) : [];
+  for (const w of new Set([...unlisted, ...short])) clientPeople.splice(clientPeople.indexOf(w), 1);
   const lead = clientPeople.find(isReal);
   const contactWho = lead && (lead.told || lead.client > 0.5) ? lead : null;
   const long = (s: Iterable<string>) => [...new Set(s)].filter((x) => x.trim().length >= 2).sort((a, b) => b.length - a.length);
@@ -970,11 +982,12 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   }
   return {
     client: clientWho ? best(clientWho) : null,
-    companies: long(companies).slice(0, byRead.length ? 80 : 40),
+    companies: long([...companies].filter((f) => !spoken(f))).slice(0, byRead.length ? 80 : 40),
     contact: contactWho ? long(formsOf(contactWho)) : [],
     people: long(clientPeople.filter((w) => w !== contactWho).flatMap(formsOf)).slice(0, 60),
     real: new Set(clientPeople.filter((w) => w !== contactWho && isReal(w)).flatMap(formsOf)),
-    others: long(readOthers.flatMap((x) => [x, ...toks(x).filter((q) => strong(kind(q.t)) && !ownWords.has(low(q.t)) && !isFirstName(q.t) && !FIRMISH.has(low(q.t))).map((q) => bare(q.t))]).filter((x) => !mineWords.has(low(x)) && !isTool(x))).slice(0, 80),
+    // "Larkfield 400" is a product of theirs. "Larkfield" alone is still the client.
+    others: long([...readOthers.flatMap((x) => [x, ...toks(x).filter((q) => strong(kind(q.t)) && !ownWords.has(low(q.t)) && !isFirstName(q.t) && !FIRMISH.has(low(q.t))).map((q) => bare(q.t))]), ...unlisted.flatMap(formsOf).filter((f) => (/\s/.test(f) || !isWord(f)) && !SHORT_ONLY.test(f))].filter((x) => !mineWords.has(low(x)) && !isTool(x) && !companies.has(x))).slice(0, 80),
     plain: new Set([...(contactWho ? formsOf(contactWho) : []), ...clientPeople.flatMap(formsOf)].filter((f) => !/\s/.test(f) && isWord(f))),
     contacts: long(contacts).slice(0, 60),
     ownContacts: long(ownContacts).slice(0, 20),

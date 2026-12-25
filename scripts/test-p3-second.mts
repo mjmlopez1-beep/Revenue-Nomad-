@@ -567,7 +567,56 @@ async function main() {
     check("nor can a name, and an address in it stays here", who.split("</proposal>").length === 2 && !who.includes("@") && who.split("\n")[0].length < 260, who.split("\n")[0]);
   }
 
-  console.log("10. The request");
+  console.log("10. What is left reads well");
+  {
+    type Rows = [title: string, is: string, lines: string[]][];
+    /** One part after another. `marks`: what a line is that isn't the writer's own, by how it begins. */
+    const made = async (rows: Rows, marks: Record<string, string> = {}, who: Partial<Answer["client"]> = {}, over: (f: Awaited<ReturnType<typeof fileOf>>) => Partial<Answer> = () => ({})): Promise<TemplateRead> => {
+      const f = await fileOf(["Prepared for Larkfield Energy", ...rows.flatMap(([title, , lines]) => [`# ${title}`, ...lines])]);
+      return f.shown({ client: { names: ["Larkfield Energy", "Larkfield"], people: ["Marcus Bell", "Marcus"], others: [], everyday: [], ...who }, parts: rows.map(([title, is]) => ({ first: f.n(title), title: f.n(title), is })), lines: f.units.map((u) => `${u.n} ${u.n === 1 ? "theirs" : (Object.entries(marks).find(([k]) => u.text.startsWith(k))?.[1] ?? "own")}`), prices: [], stories: [], ...over(f) });
+    };
+    const HOW: Rows[number] = ["How we work", "how", ["You get a short note every Friday with what moved.", "", "I answer within one working day."]];
+    /** The lines of one part, as they come out. */
+    const lines = async (rows: string[], marks: Record<string, string> = {}, who: Partial<Answer["client"]> = {}, is = "plan") => body(await made([["The work", is, rows], HOW], marks, who), "The work").split("\n");
+    const own = ["- I write down what we agree on after each call", "- Every process ends up on one page"];
+
+    eq("a day with its hour is one blank", (await lines(["- Our first Monday is February 1, 8:30, and I bring the list", ...own]))[0], "- Our first Monday is [date], and I bring the list");
+    eq("a month in which a place came free is a blank", (await lines(["- One of my three places comes free in December, and I can start on the 1st", ...own]))[0], "- One of my three places comes free in [date], and I can start on [date]");
+    const kept = ["- You get 6 Marketing emails every second month", "- The accounts follow the Companies Act 2006", "- I get the team ready for a SOC 2 Type II audit", "- Ad spend stays on your own card"];
+    eq("a number before a month's name, a law's year, a grade and a short word are no date and no name", (await lines([...kept, ...own])).slice(0, 4), kept);
+    const months = await lines(["## September and October: the handover", ...own, "", "## November", "- I hand the calendar over and stay on the phone for a month"]);
+    check("the months the old job ran are out of its headings", /^## (?:the handover|Part 1)$/i.test(months[0]), months);
+    check("  and a line that is only a month is out", !months.some((l) => /November|\[date\]/.test(l)), months);
+    eq("a share of what they sell is an amount wherever it stands", (await made([["The work", "scope", ["- The 8% is only for customers we win together", ...own]], HOW, ["Fees", "price", ["The fee is $9,000 per month for 6 months, plus 8% of new revenue."]]], {}, {}, (f) => ({ prices: [{ name: "", pick: false, amounts: [{ n: f.n("The fee"), amount: "$9,000", per: "month", lasts: "6 months" }, { n: f.n("The fee"), amount: "8%", per: "revenue", lasts: "" }] }] }))).parts.find((x) => x.title === "The work")?.body.split("\n")[0], "- The [amount] is only for customers we win together");
+
+    eq("a contact with a name like a word is out where a sentence starts with it", (await lines(["- Grant joins the Monday call", "- Grant each lead a login of their own", ...own], {}, { people: ["Grant Bell", "Grant"], everyday: [] }))[0], "- [client contact] joins the Monday call");
+    eq("a first name with a CEO's letters is a name", (await lines(["- Cleo, for an hour a week", ...own], {}, { people: ["Cleo"] }))[0], "- [client contact], for an hour a week");
+    eq("whoever comes next may be no him", (await lines(["- Marcus runs that call and I sit next to him", "- I ask Marcus first, because it is his team", ...own])).slice(0, 2), ["- [client contact] runs that call and I sit next to [client contact]", "- I ask [client contact] first, because it is [client contact]’s team"]);
+    eq("  a sentence that speaks of nobody of theirs keeps its words", (await lines(["- A lead gets a week to say what he or she would change", ...own]))[0], "- A lead gets a week to say what he or she would change");
+    eq("people of theirs without a name are the contact", (await lines(["- An hour every Monday with both owners in the room", ...own], { "An hour every": "blank: both owners = person" }))[0], "- An hour every Monday with [client contact] in the room");
+    eq("a blank that says nothing is none", (await lines(["- A list of every order from each of the yards or the shops", ...own], { "A list of every": "blank: each = number; of the = fact; yards or = fact" }))[0], "- A list of every order from each of the [detail] or the shops");
+    eq("their product is no client, and the client is no product", (await lines(["- A price book for Larkfield, built around the Larkfield 400", ...own], {}, { others: [{ text: "Larkfield 400", is: "product" }] }))[0], "- A price book for [client], built around the [your tool]");
+    eq("the writer's own firm stays beside a blank", (await lines(["- I work through Tran Advisory. Larkfield settles every bill within a week", ...own], {}, {}, "terms"))[0], "- I work through Tran Advisory. [client] settles every bill within a week");
+    const colleague = await lines(["- Marcus Bell opens the books on the first day", "- Renee Oduya sends the invoices and answers questions about them", ...own]);
+    check("whoever the reading does not call the client's is a name to fill, never their contact", colleague[0].startsWith("- [client contact] opens") && !colleague.join().includes("Renee") && !/\[client contact\] sends/.test(colleague.join()), colleague);
+
+    const empty = await lines(["## Weeks 1 to 3: the yard", "- The yard on Quarry Road opens first", "## Weeks 4 to 6: the calendar", "- One calendar for everyone, kept by one person", "## Weeks 7 to 9: the fleet", "- Their nine old trucks go to auction"], { "The yard on": "theirs", "Their nine": "theirs", "Weeks 7": "theirs" });
+    check("a heading whose lines are all out goes with them", empty.length === 2 && /calendar$/.test(empty[0]) && empty[1] === "- One calendar for everyone, kept by one person", empty);
+    const lead = await lines(["What I saw on my visit:", "", "- The second yard runs at half its speed", "- Nobody there has a list", "", "I walk the floor again after a month.", "", ...own], { "The second yard": "theirs", "Nobody there": "theirs" });
+    check("so does the sentence that opened a list", !lead.some((l) => /What I saw/.test(l)) && lead.some((l) => l.startsWith("I walk the floor")), lead);
+    const table = await lines(["| Yard | Who | Boxes |", "| --- | --- | --- |", "| North yard | Marcus | 40 |", "| South yard | Marcus | 22 |", "| East yard | Marcus | 12 |", "| Total | | 74 |", "", ...own], { "North yard": "theirs", "South yard": "theirs", "East yard": "theirs" });
+    check("and a table with nothing but its head and its sum", !table.some((l) => /Yard|Total/.test(l)) && table.length === 2, table);
+    const aside = await made([["The work", "plan", own], HOW, ["Next steps", "next", ["If this sounds right, reply yes and I send the first list.", "", "Registered in England and Wales, company number 00000000, VAT number 000 0000 00."]]]);
+    check("what stands at the foot of a letter is no word of the writer's to keep", !/Registered|VAT/.test(all(aside)) && all(aside).includes("reply yes and I send the first list"), aside.parts.at(-1));
+    const covers = await made([["The work", "plan", ["Larkfield needs a steady hand until the spring.", "", ...own]], HOW], { "Larkfield needs": "theirs" }, {}, (f) => ({ parts: [{ first: 1, title: 0, is: "cover" }, { first: f.n("Larkfield needs"), title: 0, is: "cover" }, { first: f.n("I write down"), title: 0, is: "plan" }, { first: f.n("How we work"), title: f.n("How we work"), is: "how" }] }));
+    check("two first pages of one kind are one", covers.parts.filter((x) => x.part === "cover").length === 1, covers.parts.map((x) => [x.title, x.part, x.from]));
+
+    const past = await made([["The work", "plan", own], HOW, ["Where it worked", "proof", ["## Coppervale Health", "Their orders went out four days late. I moved the packing from night to noon, and nine weeks later every order left the same day.", "", "## Norwood Dental", "Each clinic bought its own supplies. I set up one list for all of them, and they spend a fifth less.", "", "“She left the place tidier than she found it. We would ask her back tomorrow.” Dana Whitfield, Coppervale Health", "", "At Norwood Dental the list still runs without me, two years on."]]], {}, {}, (f) => ({ stories: [["Coppervale Health", "Coppervale Health", "I moved the packing"], ["Norwood Dental", "Norwood Dental", "I set up one list"], ["Coppervale Health", "“She left", "Dana Whitfield"], ["Norwood Dental", "At Norwood Dental", "At Norwood Dental"]].map(([name, a, z]) => ({ name, first: f.n(a), last: f.n(z) })) }));
+    eq("a past client told of in two places is one story", past.stories.map((x) => x.title), ["Coppervale Health", "Norwood Dental"]);
+    check("  with what they said, both sentences of it, and who said it", past.stories[0]?.quote === "She left the place tidier than she found it. We would ask her back tomorrow." && /Dana Whitfield/.test(past.stories[0]?.said ?? "") && past.stories[1]?.body.includes("two years on"), past.stories);
+  }
+
+  console.log("11. The request");
   {
     const r = A.secondRequest(won.asked[0], WHO);
     check("the one set for the server, a schema, room for the answer", r.model === "test-model" && r.output_config.format.type === "json_schema" && r.max_tokens >= 4_000 && r.messages.length === 1);
@@ -589,7 +638,7 @@ async function main() {
   const recOf = async (id: string) => (await t.loadState()).aiUsage?.[id];
   const look = (token: string | null, say?: unknown, at = NOW) => L.secondLook(token, won.file, rules, say, at);
 
-  console.log("11. The switch, and the yes");
+  console.log("12. The switch, and the yes");
   {
     keyIs(true);
     const off = await look(VERA, "yes");
@@ -641,7 +690,7 @@ async function main() {
     await T.mutate((s) => (delete s.aiUsage!.mem_dana, void delete s.p3lib?.mem_dana));
   }
 
-  console.log("12. When it goes wrong");
+  console.log("13. When it goes wrong");
   {
     const before = (await recOf("mem_vera"))!;
     const tries = async (m: Mode) => {
@@ -699,7 +748,7 @@ async function main() {
     await T.mutate((s) => void delete s.closures!.mem_dana);
   }
 
-  console.log("13. None left");
+  console.log("14. None left");
   {
     const month = iso(NOW).slice(0, 7);
     const set = (id: string, reads: { agreedAt?: string; month?: string; n?: number } | undefined, usedMicros = 0) => T.mutate((s) => void ((s.aiUsage ??= {})[id] = { month, usedMicros, packMicros: 0, log: [], ...(reads ? { reads } : {}) }));
@@ -725,7 +774,7 @@ async function main() {
     await T.mutate((s) => void delete s.aiUsage!.mem_marcus);
   }
 
-  console.log("14. What is kept, and what the owner sees");
+  console.log("15. What is kept, and what the owner sees");
   {
     const s = await t.loadState();
     const secret = ["night crew", "ten invoices", "dispatchers", "Quarry Road", "second depot", "Quillbase", "Stackwell", "Larkfield", "Coppervale", "Fernhollow"];
@@ -758,7 +807,7 @@ async function main() {
     check("  nothing at all when none was read", Object.keys(C.readSpent({ aiUsage: {} }, NOW)).length === 0 && Object.keys(C.readSpent({ aiUsage: { x: { month: "2026-01", usedMicros: 0, packMicros: 0, log: [{ at: iso(NOW), inTok: 1, outTok: 1, micros: 1 }] } } }, NOW)).length === 0);
   }
 
-  console.log("15. The public pages");
+  console.log("16. The public pages");
   {
     const { default: Privacy } = await import("../app/privacy/page");
     const { default: Data } = await import("../app/data/page");

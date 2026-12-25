@@ -171,12 +171,40 @@ function byCell(row: string, a: Around, where: Where): { text: string; gone: Omi
   // The label stays or nothing does, and no cell is left empty.
   return left.every((c, i) => c || !cells[i].trim()) && gone.length ? { text: left.join(" | "), gone } : null;
 }
+/** Words after "her" that show it stands for a person, not before a thing of theirs: "ask her about it", "with her after". */
+const HER_ALONE = /^(?:\s*(?:[.,;:!?)]|$)|\s+(?:about|to|for|from|and|or|but|if|when|before|after|in|on|at|with|without|what|how|who|why|where|that|first|again|until|each|every|once|twice|by|as|off|out|up|over|through|down|back|directly|too|instead|a|an|the|then|there|here|myself|is|was|are)\b)/i;
+/** "Marcus runs that and I sit next to him": whoever comes next may be no "him". The contact's blank stands there too, when the words speak of nobody else. */
+function unsexed(s: string, names: ClientNames): string {
+  const at = s.indexOf("[client contact]");
+  if (at < 0 || /\[name\]/.test(s) || !/\b(?:he|she|him|his|hers?)\b/i.test(s.slice(at))) return s;
+  const where = { titled: false, history: false, legal: false };
+  if (names.said(s, where).length || names.own.people.some((p) => p.length > 2 && s.includes(p))) return s;
+  const [before, after] = [s.slice(0, at), s.slice(at)];
+  return before + after
+    .replace(/\b(?:he|she)(?:'|’)s\b/gi, "[client contact] is")
+    .replace(/\b(?:he|she)\b(?!(?:'|’))/gi, "[client contact]")
+    .replace(/\bhim\b(?!(?:'|’))/gi, "[client contact]")
+    .replace(/\b(?:his|hers)\b/gi, "[client contact]’s")
+    .replace(/\bher\b/gi, (_m, i: number, all: string) => (HER_ALONE.test(all.slice(i + 3)) ? "[client contact]" : "[client contact]’s"));
+}
+/** The names of its columns, or its sum: what a table has without its rows. */
+const headRow = (l: string) => l.split(" | ").every((c) => words(c).length <= 4 && !/\d/.test(c)) || (l.match(/\[[^\]]+\]/g) ?? []).length >= 2;
+/** A table that lost its rows says nothing by its head and its sum: they go too. Gives how many words went. */
+function bareTable(lines: { text: string; row: boolean }[]): number {
+  const rows = lines.filter((l) => l.row);
+  const left = rows.filter((l) => l.text);
+  if (!left.length || rows.length - left.length < 2 || !left.every((l) => /^(?:sub-?)?total\b/i.test(l.text) || (l === rows[0] && headRow(l.text)))) return 0;
+  const n = left.reduce((x, l) => x + words(l.text).length, 0);
+  for (const l of left) l.text = "";
+  return n;
+}
 /** A short sentence that points back at the one before it. */
 const LEANS = /^(?:that|this|it|they|those|these|which|he|she|both|neither)\b|\b(?:do|does|did|like|than|about|with|of|for|from|to) (?:that|this|it|those|them)[.!?]?$/i;
 function clean(body: string, a: Around, count: Tally, small = false): Kept {
   const legal = a.part === "agreement" || a.part === "terms";
   const history = a.part === "person" || a.part === "about";
-  const lines: { text: string; head: boolean; row: boolean }[] = [];
+  /** `made`: "Part 4", for a heading of theirs that came out. */
+  const lines: { text: string; head: boolean; row: boolean; item?: boolean; made?: boolean }[] = [];
   const gone: Gone[] = [];
   let [stayed, could, nth] = [0, 0, 0];
   for (const raw of unwrapped(body, small)) {
@@ -186,7 +214,7 @@ function clean(body: string, a: Around, count: Tally, small = false): Kept {
     const head = mark === "## ";
     const row = text.includes(" | ");
     const kept: string[] = [];
-    let [told, lost] = [false, false];
+    let [told, lost, made] = [false, false, false];
     const first = gone.length;
     // A row of figures ("90+ bookkeepers | 11 carriers served") is weighed one by one.
     const figures = row && !head && text.split(" | ").length >= 2 && text.split(" | ").every((c) => /^\W*\d[\d,.]*\s?(?:\+|%|x|k|m)?\s+\p{L}/iu.test(c));
@@ -213,7 +241,9 @@ function clean(body: string, a: Around, count: Tally, small = false): Kept {
         if (head) {
           nth++;
           const t = r.gone.why === "name" ? headless(r.gone.text) || dateless(r.gone.text) : "";
-          kept.push(/\p{L}/u.test(t) && !/\[amount\]/.test(t) ? t : text.match(STEP)?.[0] ?? `Part ${nth}`);
+          const says = /\p{L}/u.test(t) && !/\[amount\]/.test(t) ? t : text.match(STEP)?.[0];
+          made = !says;
+          kept.push(says ?? `Part ${nth}`);
           if (r.gone.why !== "name") gone.push({ at: lines.length, ...r.gone });
         } else gone.push({ at: lines.length, s: kept.length, ...(mark ? { mark } : {}), ...r.gone });
         lost = !head && !row;
@@ -235,12 +265,23 @@ function clean(body: string, a: Around, count: Tally, small = false): Kept {
       const lead = gone.find((g) => g.at === lines.length)!;
       lead.text = `${kept.pop()} ${lead.text}`;
     }
-    const joined = kept.join(figures ? " | " : " ").replace(/\s{2,}/g, " ").trim();
-    if (joined && /\p{L}|\d/u.test(joined)) lines.push({ text: `${mark}${joined}`, head, row });
+    const said = kept.join(figures ? " | " : " ").replace(/\s{2,}/g, " ").trim();
+    const joined = a.look && !history && a.part !== "proof" ? unsexed(said, a.names) : said;
+    if (joined && /\p{L}|\d/u.test(joined)) lines.push({ text: `${mark}${joined}`, head, row, item: mark === "- ", ...(made ? { made } : {}) });
     else {
       for (const g of gone.slice(first)) delete g.s;
-      if (head) lines.push({ text: "", head, row });
+      // Whoever read the whole file took this line out: the heading over it stands over nothing, and is no part of the next one.
+      if (head || a.look) lines.push({ text: "", head, row });
     }
+  }
+  // "What I saw on Tuesday:" says nothing once all it opened is out.
+  if (a.look) for (let k = lines.length - 2; k >= 0; k--) {
+    if (lines[k].head || !/:$/.test(lines[k].text) || lines[k + 1].head || lines[k + 1].text) continue;
+    let j = k + 1;
+    while (lines[j] && !lines[j].head && !lines[j].text) j++;
+    if (lines[j]?.item) continue;
+    stayed -= words(lines[k].text).length;
+    lines[k].text = "";
   }
   // Headings that stand together ("Week 1", "Read the bills") go or stay with what is under them.
   const out: string[] = [];
@@ -252,14 +293,15 @@ function clean(body: string, a: Around, count: Tally, small = false): Kept {
     let z = h;
     while (z < lines.length && !lines[z].head) z++;
     for (let k = i; k <= z; k++) moved.set(k, out.length);
+    if (a.look) stayed -= bareTable(lines.slice(h, z));
     const under = lines.slice(h, z).filter((l) => l.text);
-    const over = lines.slice(i, h).filter((l) => l.text);
+    const over = lines.slice(i, h).filter((l, _k, all) => l.text && !(a.look && l.made && all.some((x) => x.text && !x.made)));
     // "Priya runs it" came off: what stood under it says nothing on its own, and would read as part of the heading before.
     const lost = h > i && !over.length;
     if (lost) {
       const said = under.map((l) => l.text.replace(/^- /, "")).join(" ");
       if (said) gone.push({ at: i, text: said, names: [], why: "fact" }), (stayed -= under.reduce((n, l) => n + words(l.text).length, 0));
-    } else if (under.length && !(under.length === 1 && under[0].row && lines.slice(h, z).length > 1)) {
+    } else if (under.length && (a.look || !(under.length === 1 && under[0].row && lines.slice(h, z).length > 1))) {
       for (const l of over) out.push(l.text);
       for (let k = h; k < z; k++) {
         moved.set(k, out.length);
@@ -591,6 +633,8 @@ export interface Second {
 }
 /** Hello and goodbye, alone on their line. */
 const GREETS = /^(?:- )?(?:(?:dear|hi|hello|hey|good (?:morning|afternoon|evening))\b[^.!?]{0,60}|(?:all the best|best|many thanks|thanks|thank you|(?:kind|warm|best) regards|regards|sincerely|cheers|warmly|yours)\b[^.!?]{0,40})[.!]?$/i;
+/** What stands under a letter's name: "Registered in England and Wales, number 19118342." */
+const IMPRINT = /\b(?:registered (?:in|office)|company (?:number|no\.?)|vat (?:registration|number|no\.?)|ein\s*[:#]?\s*\d)\b/i;
 /** Their own lines in a part that is written new each time, for the member to put back with a tap. */
 function ownIn(body: string, a: Around, look: Look, small: boolean): string {
   const only: Look = (raw, kind, where, count) => {
@@ -598,8 +642,8 @@ function ownIn(body: string, a: Around, look: Look, small: boolean): string {
     return r === undefined ? { gone: { text: raw, names: [], why: "fact" } } : r;
   };
   const lines = clean(body, { ...a, look: only }, tally(), small).body.split("\n");
-  const says = lines.map((l) => !l.startsWith("## ") && !GREETS.test(l) && words(l.replace(/^- /, "").replace(/\[[^\]]*\]/g, "")).length >= 4);
-  return lines.filter((l, i) => says[i] || (l.startsWith("## ") && says[i + 1])).join("\n");
+  const says = lines.map((l) => !l.startsWith("## ") && !GREETS.test(l) && !IMPRINT.test(l) && (l.match(/\[name\]/g) ?? []).length < 2 && words(l.replace(/^- /, "").replace(/\[[^\]]*\]/g, "")).length >= 4);
+  return lines.filter((l, i) => says[i] || (l.startsWith("## ") && !/^## Part \d+$/.test(l) && says[i + 1])).join("\n");
 }
 /** What a file gives that a template is made of (readDoc). */
 export type TemplateDoc = { title: string; sections: Section[]; look: DocLook; edges?: string[]; file?: string; internal?: string[] };
