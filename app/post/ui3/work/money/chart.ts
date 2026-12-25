@@ -260,26 +260,31 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
   const unnamed: Part[] = [];
   for (const p of parts) {
     let done = false;
-    const spans: Rect[] = [];
+    const levels = p.v.filter(Boolean).sort((a, b) => a - b);
+    const level = typeof p.words === "function" ? levels[Math.floor(levels.length / 2)] : levels[levels.length - 1];
+    /** `at`: every month of it pays that amount. */
+    const spans: (Rect & { at: boolean })[] = [];
     for (let i = 0; i < N; i++)
       for (let j = i; j < N && p.v[j]; j++) {
         const y0 = Math.max(...p.lo.slice(i, j + 1).map(Y)) + (p.lo[i] > 0 ? 2 : 0);
         const y1 = Math.min(...p.hi.slice(i, j + 1).map(Y)) - (p.tone === "c" ? 0 : 2);
         const g = goalY.slice(i, j + 1).filter((v): v is number => v !== null && v > y0 && v < y1);
         const cuts = g.length ? [[y0, Math.min(...g) - 2], [Math.max(...g) + 2, y1]] : [[y0, y1]];
-        for (const [a, b] of cuts) if (b > a) spans.push({ x0: i * cw + (i ? 1 : 0), x1: (j + 1) * cw - 1, y0: a, y1: b });
+        const at = p.v.slice(i, j + 1).every((v) => same(v, level));
+        for (const [a, b] of cuts) if (b > a) spans.push({ x0: i * cw + (i ? 1 : 0), x1: (j + 1) * cw - 1, y0: a, y1: b, at });
       }
-    const levels = p.v.filter(Boolean).sort((a, b) => a - b);
-    const tries = typeof p.words === "function" ? p.words(levels[Math.floor(levels.length / 2)]) : p.words;
+    const tries = typeof p.words === "function" ? p.words(level) : p.words;
     for (const lines of tries) {
       const one = lines.length === 1;
+      // An amount stands over months that pay it, never over the ones before a new price.
+      const priced = lines.some((t) => t.includes("$"));
       for (const [a, b] of [[num, SUB], [12, 12]]) {
         const s0 = one ? 12 : a;
         const tw = Math.max(wide(lines[0], s0, 700), one ? 0 : wide(lines[1], b, 600));
         const th = one ? 15 : s0 + 4 + b + 4;
         const from = (q: Rect) => Math.max(q.x0 + 8, q.x0 < nowX + 1 ? nowX + 6 : 0);
         const fit = spans
-          .filter((q) => q.x1 - from(q) >= tw + 4 && q.y1 - q.y0 >= (one ? 14.5 : th + 4))
+          .filter((q) => (q.at || !priced) && q.x1 - from(q) >= tw + 4 && q.y1 - q.y0 >= (one ? 14.5 : th + 4))
           .sort((m, n) => (n.x1 - n.x0) * (n.y1 - n.y0) - (m.x1 - m.x0) * (m.y1 - m.y0))[0];
         if (!fit) continue;
         const room = fit.y1 - fit.y0;
