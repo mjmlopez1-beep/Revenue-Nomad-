@@ -384,7 +384,7 @@ export async function readNow(token: string | null, id: unknown, o: Opts & { sur
   gate(s, me.id, nowMs, o.origin);
   const c = clientOf(s, me.id, id);
   const read = await recordedRun("pulse", () => readClient(me.id, c.id, o, nowMs), () => ({ done: 1, failed: 0 }));
-  return { ...pulseViewIn(await loadState(), me.id), read };
+  return { ...pulseViewIn(seed, await loadState(), me.id), read };
 }
 /** "Was this Coppervale Health?" Yes reads that call; the way its name was heard is theirs from then on. No is remembered. */
 export async function thisCall(token: string | null, a: { id?: unknown; week?: unknown; call?: unknown; yes?: unknown }, o: Opts = {}, nowMs = Date.now()): Promise<PulseView> {

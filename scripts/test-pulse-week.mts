@@ -166,6 +166,8 @@ async function inProcess() {
   check("the email: the goal, done before under way, what comes next", m1.goal === "50 meetings a month" && m1.rows[0].what === "12 meetings booked" && m1.rows[1].mark === "going" && m1.next[0].due === "by Friday" && m1.rows.some((r) => r.what === "Sales deck rewritten"), m1);
   check("a line of another member's week can't be reached", (await refused(P.changeLine(tok("dana"), { ...at, line: deal.id, see: true }, {}, FRI)))?.status === 404);
 
+  await P.addLine(V, { ...at, what: "Renee Oduya signed the new plan", detail: "Renee starts Monday" }, {}, FRI);
+
   say("\n6. The email");
   check("nothing has been sent by all this", f.mails.length === 0);
   check("nobody tapped: nothing goes", (await refused(P.sendWeek(V, { ...at, to: [] }, {}, FRI)))?.message === P.PULSE_WORDS.who);
@@ -192,7 +194,15 @@ async function inProcess() {
   const cs = (await W.buildCase(V, { client: (await W.winsView(V, {}, FRI)).clients[0].id, wins: wins.map((x) => x.id) }, {}, FRI)).study;
   check("a case study takes it as its quote, never as a result", cs.quote?.by === "Renee Oduya" && cs.quote.text.includes("best month") && !JSON.stringify([cs.answers, cs.title]).includes("best month"), cs);
   check("the same person can't get it twice", (await refused(P.sendWeek(V, { ...at, to: [a1.personId] }, {}, FRI)))?.message === P.PULSE_WORDS.went && f.mails.length === 1);
+  check("a name in a line is printed while nobody asked otherwise", m.text.includes("Renee Oduya signed the new plan"));
+  const T9 = await import("../lib/table");
+  await T9.nameOffByName("Renee Oduya", "Larkfield Energy");
+  const seenOff = (await P.pulseView(V, {}, FRI)).clients[0];
+  check("someone at the client took their name off: the week doesn't print it", !JSON.stringify([seenOff.week!.lines, seenOff.week!.praise, seenOff.week!.calls, seenOff.goal]).includes("Renee") && seenOff.week!.lines.some((l) => l.what === "Someone there signed the new plan" && l.detail === "Someone there starts Monday"), seenOff.week);
   await P.sendWeek(V, { ...at, to: [a2.personId] }, {}, FRI);
+  const m2 = f.mails[1];
+  check("  nor does the email that goes out after", m2.to === "marcus@larkfield.example" && !/Renee|Oduya/.test(m2.text + m2.html) && m2.text.includes("Someone there signed the new plan"), m2.text);
+  await T9.tableInternals.mutate((s) => void delete s.leadersRemoved);
   check("someone else still can, and the wins aren't doubled", f.mails.length === 2 && (await W.winsView(V, {}, FRI)).clients[0].wins.length === wins.length);
 
   const link = links[0].replace(/&amp;/g, "&");

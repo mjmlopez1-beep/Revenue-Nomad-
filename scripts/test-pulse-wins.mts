@@ -88,6 +88,18 @@ async function inProcess() {
     check(`a body that makes no sense is refused in words: ${b.slice(0, 24)}`, r.status >= 400 && r.status < 500 && typeof r.j.error === "string", r.text);
   }
 
+  say("\n2b. Names that may not be printed");
+  const named = await W.addWin(V, { client: "Juniper Field", day: d(2), what: "Renee Oduya signed the plan", detail: "Renee said so. Marcus Bell agreed" }, {}, NOW);
+  const praised = await T.tableInternals.mutate((s, sd) => W.saveWinsIn(s, "mem_vera", { companyId: "c_juni", name: "Juniper Field" }, [{ day: d(2), what: "Best month we ever had", detail: "Renee Oduya, COO", from: { by: "hand" }, see: "you", said: true }], NOW) && !!sd);
+  const recNow = async () => (await W.winsView(V, {}, NOW)).clients.find((x) => x.companyId === pub("c_juni"))!.wins;
+  check("nobody asked: as the member wrote it", praised && JSON.stringify(await recNow()).includes("Renee Oduya signed the plan") && named.added);
+  await T.nameOffByName("Renee Oduya", "Juniper Field");
+  const rec = await recNow();
+  check("someone at the client took their name off: the record doesn't print it, everyone else's stays", !JSON.stringify(rec).includes("Renee") && rec.some((x) => x.what === "Someone there signed the plan" && x.detail === "Someone there said so. Marcus Bell agreed") && rec.some((x) => x.said && x.detail === "The COO"), rec);
+  await T.tableInternals.mutate((s) => void delete s.leadersRemoved);
+  check("  asked each time", JSON.stringify(await recNow()).includes("Renee Oduya"));
+  for (const x of await recNow()) if (/signed the plan|Best month/.test(x.what)) await W.removeWin(V, x.id, {}, NOW);
+
   say("\n3. From the member's own Claude");
   const ctx = async (id: string) => ({ member: await member(id), origin: "", app: "claude.ai" }) as never;
   const t1 = await addWinTool(await ctx("vera"), { client: "Coppervale Health", day: d(6), what: "Demo rate went from 20% to 34%", detail: "Said by the founder", call_title: "Weekly sales sync", call_day: d(6) });
