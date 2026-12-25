@@ -1012,7 +1012,7 @@ async function server() {
     delete process.env.RN_PIPE2;
     const asks = "Quarry Analytics is waiting for you to write back.";
     fault(8, "the new Pipeline on, the same: nobody is named, on its own cards too", w.other && w.row === asks && [w.button, w.deal, w.step].every((x) => x === "Write back") && !/Omar/.test(JSON.stringify([w, card])), [w, card]);
-    fault(8, "the new Pipeline on: Omar wrote, so the deal, the company's page and the bell name Omar, and Home asks what Pipeline's Today asks", !t.other && t.row === asks && t.button === "Write back" && [t.deal, t.step].every((x) => x === "Reply to Omar") && t.bell === "Omar Haddad wrote back from Quarry Analytics", t);
+    fault(8, "the new Pipeline on: Omar wrote, so the deal, the company's page and the bell name Omar, and Home asks what Pipeline's Today asks", !t.other && t.row === asks && [t.button, t.deal, t.step].every((x) => x === "Reply to Omar") && t.bell === "Omar Haddad wrote back from Quarry Analytics", t);
   }
   const talk = await wordsAt("TALK");
   fault(8, "Omar wrote, as the member said: every one of them names Omar", !talk.other && talk.row === "Omar Haddad at Quarry Analytics replied" && [talk.button, talk.deal, talk.step].every((x) => x === "Reply to Omar") && talk.bell === "Omar Haddad wrote back from Quarry Analytics", talk);
