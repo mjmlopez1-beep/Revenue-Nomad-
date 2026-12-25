@@ -682,7 +682,7 @@ function pricedBy(units: readonly Unit[], said: readonly Offer[][], free: boolea
 /* ---------- the stories ---------- */
 
 const QUOTED = /^[“"]([^”"]{12,600})[”"]?\.?\s*(?:[-–—~|]\s*)?([\s\S]*)$/;
-/** "Perry Lathrop, founder": who said the words before it, and no sentence that goes on. */
+/** "Renee Oduya, founder": who said the words before it, and no sentence that goes on. */
 const whoSaid = (s: string): boolean => words(s).length <= 14 && /^[-–—~\s]*\p{Lu}/u.test(s) && !/^[-–—~\s]*(?:she|he|they|we|I|it|that|this|the|an?|and|but|so|then|after|in|on|at|when|now)\b/i.test(s) && (!/[.!?]$/.test(s) || /,/.test(s));
 /** One past client's story, from the lines it stands in. */
 function storyFrom(units: readonly Unit[], name: string, told: (u: Unit) => string): Story | null {

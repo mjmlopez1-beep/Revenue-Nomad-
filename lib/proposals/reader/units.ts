@@ -107,7 +107,7 @@ const ASKS_ON = /(?:,|&|\b(?:and|or|the|a|an|of|to|for|with|in|on|at|by|from|you
 /** "Tell me by Friday which of the two" and "you prefer.", in the same letters: one line that broke, however it looks. `text`: how most of the file is set. */
 function goesOn(a: Block, b: Block, text: string): boolean {
   if (a.kind === "row" || b.kind === "row" || b.kind === "item" || !OPEN.test(a.text)) return false;
-  // "Abe Lindholm" in bold, and then "finds the people."
+  // "Dana Whitfield" in bold, and then "finds the people."
   if (a.opens) return /^[\p{Ll},;)]/u.test(b.text);
   if ((a.kind !== "head" && b.kind !== "head") || a.page !== b.page) return false;
   const [small, asks] = [/^["“‘(]?\p{Ll}/u.test(b.text), ASKS_ON.test(a.text)];
