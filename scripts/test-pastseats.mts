@@ -529,6 +529,13 @@ writeFileSync(interimCsv, [INT_HEAD, ...interimRows.map((r) => csvLine(INT_HEAD,
   check("interim: a re-run adds nothing and leaves the seed as it was", again.status === 0 && line(again.stdout, /seats added: (\d+)/) === "0" && readFileSync(namedSeedPath, "utf8") === text, again.stdout + again.stderr);
   const SI = await import("./seat-import.mjs");
   check("staffingFirm: search and staffing firms by name and words, not clients that share a word", SI.staffingFirm("WittKieffer") && SI.staffingFirm("BE SMITH/AMN HEALTHCARE") && SI.staffingFirm("Tatum by Randstad") && SI.staffingFirm("Acme Fixture Recruiting") && !SI.staffingFirm("Hays County Fixture Clinic") && !SI.staffingFirm("Duke Fixture Research Institute") && !SI.staffingFirm("Thistle Fixture Clinics"));
+  // Names that stand for no company (rule R7, lib/companyNet.ts): the exact words, or one letter off a long one with no website.
+  const own = (company_name: string, more: object = {}) => !!SI.ownFirm({ company_name, person_name: "Vera Tran", company_employee_range: "11-50", ...more });
+  const standIns = ["Stealth", "Stealth Startup", "Stealth AI Startup", "Stealth Mode", "Stealth (fintech)", "Stealth - B2B SaaS", "NDA (fintech)", "Under NDA", "Auto-entrepreneur", "Mon propre compte", "Confidential", "Freelance"];
+  const clients = ["Stealth Bikes", "Stealth Security Labs", "Stealthy Foods", "Alder Pump", "NDA Marine", "Alderbrook Labs"];
+  check(`ownFirm: ${standIns.length} stand-in names are no client`, standIns.every((n) => own(n)), standIns.filter((n) => !own(n)));
+  check(`  ${clients.length} real names that share a word with one are`, !clients.some((n) => own(n)), clients.filter((n) => own(n)));
+  check("  one letter off a stand-in is one too, unless the row has a website of its own", own("Self Employd") && own("Indepedent") && !own("Self Employd", { company_website: "https://www.selfemployd.example" }));
 }
 
 /* ---------- firm clients: add-firm-clients.mjs ---------- */
