@@ -155,7 +155,7 @@ export function trialEndingEmail(o: { first: string; days: number; notLooking: b
   const subject = o.days <= 1 ? `Your ${TRIAL_NAME} ends tomorrow` : `Your ${TRIAL_NAME} ends in ${o.days} days`;
   const link = oneLine(o.link);
   const lead = o.notLooking
-    ? `Nothing to do: when it ends you stay on Free, with your saved view and the weekly email. No card, no charge.`
+    ? `Nothing to do: when it ends you stay on Free, with your saved view and the weekly email. You won't be charged.`
     : keepLine(o.keep, o).replace("After it ends", "After that");
   const offer = o.notLooking ? `If your book fills up again later, Pro is a click away.` : `${priceWords(o.rateLine, o)} ${ONE_CLIENT}`;
   const text = [`Hi ${first},`, "", `Your Merlin ${TRIAL_NAME} ends ${when}.`, "", lead, "", offer, "", link, "", "--", WHY].join("\n");
