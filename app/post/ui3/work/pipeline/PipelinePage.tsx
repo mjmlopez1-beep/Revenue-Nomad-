@@ -26,6 +26,7 @@ import { GMAIL_PRO_LINE } from "@/lib/pipeline";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import dynamic from "next/dynamic";
 import onDemand from "../../../onDemand";
+import { Loading } from "../../../states";
 import { openConversation } from "../../../Messages";
 import { isOpen, MOVE_STAGES, STAGE_WORDS, isMoveStage, shortDay, type IntroRec, type MoveStage, type PipelineRec } from "@/lib/pipeline";
 import { COMPANY_PRICE } from "@/lib/tableFields";
@@ -52,6 +53,8 @@ import { SendRetry } from "../../../send/SendRetry";
 import { CoLink } from "../../../CoLink";
 
 const WonSheet = onDemand((loading) => dynamic(() => import("../../../WonSheet").then((m) => m.WonSheet), { ssr: false, loading }));
+// The new Pipeline (RN_PIPE2): loaded only for a member who has it.
+const Pipe2 = onDemand((loading) => dynamic(() => import("./new/Pipe2").then((m) => m.Pipe2), { ssr: false, loading }), { wait: PipeWait });
 
 type View = "board" | "table" | "intros";
 type Panel = { kind: "deal"; id: string } | { kind: "add" } | { kind: "pick" } | null;
@@ -79,7 +82,20 @@ const keep = {
   },
 };
 
+/** The Pipeline page: the new one with its switch on (the pipeline's own answer says so), else today's. */
 export function Ui3Pipeline() {
+  const { view } = usePipeline();
+  return view?.pipe2 ? <Pipe2 view={view} /> : <PipelineBoard />;
+}
+function PipeWait() {
+  return (
+    <WorkMain group="Work" title="Pipeline" cls="w3-pl">
+      <Loading shape="board" line="Loading your pipeline" what="Your pipeline" />
+    </WorkMain>
+  );
+}
+
+function PipelineBoard() {
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
@@ -148,7 +164,7 @@ export function Ui3Pipeline() {
     if (busy || r.stage === to) return;
     setBusy(true);
     const from = r.stage;
-    const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to });
+    const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to, from });
     setBusy(false);
     if (!res.ok) return toast(res.message, true);
     setLast(isMoveStage(from) ? { id: r.id, from, to, name: nameOf(r) } : null);
@@ -158,7 +174,7 @@ export function Ui3Pipeline() {
   const undo = async () => {
     if (!last || busy) return;
     setBusy(true);
-    const res = await pipelineAct({ type: "pipeline.move", id: last.id, stage: last.from });
+    const res = await pipelineAct({ type: "pipeline.move", id: last.id, stage: last.from, from: last.to });
     setBusy(false);
     setLast(null);
     toast(res.ok ? `Back to ${STAGE_WORDS[last.from]}.` : res.message, !res.ok);
@@ -172,7 +188,7 @@ export function Ui3Pipeline() {
     setBusy(true);
     let done = 0;
     for (const r of list) {
-      const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to });
+      const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to, from: r.stage });
       if (!res.ok) {
         toast(res.message, true);
         break;

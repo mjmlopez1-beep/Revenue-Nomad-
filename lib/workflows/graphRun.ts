@@ -838,11 +838,12 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
       const s = await loadState();
       const e = s.pipeline?.[m.id]?.entries.find((x) => x.companyId === ev.companyId);
       if (!e) return void put(cx, n, "skipped", "It isn't in your pipeline yet. Add to my targets first.");
-      const { STAGE_WORDS } = await import("../pipeline");
+      const { STAGE_WORDS, pipe2On } = await import("../pipeline");
       const stage = String(s0.stage ?? "replied") as keyof typeof STAGE_WORDS;
       if (cx.test) return void put(cx, n, "done", `Test: would move the deal to ${STAGE_WORDS[stage]}. Nothing was moved.`);
+      if (pipe2On() && e.stage === "won" && stage !== "won") return void put(cx, n, "skipped", "That deal is won, so nothing was moved.");
       const { perform } = await import("../table");
-      await perform(m.token, { type: "pipeline.move", id: e.id, stage } as never);
+      await perform(m.token, { type: "pipeline.move", id: e.id, stage, from: e.stage } as never);
       return void put(cx, n, "done", `Moved the deal to ${STAGE_WORDS[stage]}.`, 0, { output: { Stage: STAGE_WORDS[stage] } });
     }
     case "act.invite": {

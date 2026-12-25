@@ -21,7 +21,7 @@ import { plural } from "../hooks";
 import { roleDateWords } from "@/lib/roleDates";
 import { useNetCompany } from "../network/useNetwork";
 import { WarmthChip } from "../network/parts";
-import { pipelineAct, setPipeline, useAddingTargets } from "../pipelineStore";
+import { pipelineAct, setPipeline, useAddingTargets, valueChange } from "../pipelineStore";
 import { fillOf, isListedRole, isOpenRole, onFile, timelineOf, type NextMoveCard, type TabKey } from "./companyModel";
 import { useCompanyNotes, type NoteRec } from "./notesStore";
 import { earnable } from "./sections/env";
@@ -601,7 +601,7 @@ export function StagePicker({ i, deal }: { i: CoInfo; deal: PipelineRec | null }
       id = r.pipeline?.entries.find((e) => e.company === i.c.id)?.id ?? null;
     }
     if (id && s !== (deal?.stage ?? "reach")) {
-      const r = await pipelineAct({ type: "pipeline.move", id, stage: s });
+      const r = await pipelineAct({ type: "pipeline.move", id, stage: s, from: deal?.stage ?? "reach" });
       msg = r.message;
     }
     setBusy(null);
@@ -656,7 +656,7 @@ export function DealWorth({ deal }: { deal: PipelineRec }) {
     if (busy) return;
     setBusy(true);
     setSay(null);
-    const r = await pipelineAct({ type: "pipeline.value", id: deal.id, value: val.trim() || null, pitch: pitch.trim() || null } as never);
+    const r = await pipelineAct(valueChange(deal, val, pitch) as never);
     setBusy(false);
     setSay({ t: r.message, bad: !r.ok });
     if (r.ok) setEdit(false);

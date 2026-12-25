@@ -43,7 +43,7 @@ export function PipelineBlock({ i }: { i: CoInfo }) {
       </p>
       {rec.stage === "won" ? (
         <p className="pl-block-next">
-          {rec.won ? `${rateWords(rec.won)}, about ${monthWords(rec.won.monthly)}.${termTotalWords(rec.won) ? ` ${termTotalWords(rec.won)}.` : ""}` : "Won."} {rec.seat ? "Your seat here is confirmed by this win." : null}
+          {rec.won ? `${rateWords(rec.won)}${rec.won.project ? "" : `, about ${monthWords(rec.won.monthly)}`}.${termTotalWords(rec.won) ? ` ${termTotalWords(rec.won)}.` : ""}` : "Won."} {rec.seat ? "Your seat here is confirmed by this win." : null}
           {rec.intro ? ` Through ${rec.intro.by}'s intro.` : null}
           {rec.lead ? ` Referred to you by ${rec.lead.by}. They can see you won it.` : null}
         </p>
