@@ -148,7 +148,7 @@ function readOf(units: readonly Unit[], edges: readonly string[], asked: readonl
     // "Level 3" can be what the client calls one of its classes, though the words name nobody.
     const plainly = str(o.text, 40);
     const [text] = name(o.text).concat(/^\p{Lu}[\p{L}'’-]+ \d{1,4}$/u.test(plainly) && !STEP_WORD.test(plainly) ? [standing(lines, plainly)].filter(Boolean) : []);
-    if (text && NAMED.includes(o.is as Named) && !isTool(text) && !names.includes(text) && !people.includes(text) && !others.some((x) => x.text === text)) others.push({ text, is: o.is as Named });
+    if (text && NAMED.includes(o.is as Named) && !names.includes(text) && !people.includes(text) && !others.some((x) => x.text === text)) others.push({ text, is: o.is as Named });
   }
   const everyday: Read["everyday"] = new Map();
   for (const e of clients.flatMap((c) => list(c.everyday, NAMES_READ).map(obj))) {
@@ -502,6 +502,10 @@ const LASTS = new RegExp(`\\b(${N})[\\s-]+(?:\\w+\\s+)?(month|week|day|quarter|y
 function lastsOf(s: string): Amount["lasts"] {
   const one = s.match(/\b(?:full|whole) (month|quarter|year)\b/i);
   if (one) return { n: 1, unit: one[1].toLowerCase() };
+  // "Month 1 at $9,000", "the first month". "Months 2 to 12": the work ends with month 12.
+  const span = s.match(/\bmonths? (\d{1,2})\s*(?:to|through|-|–)\s*(\d{1,2})\b/i);
+  if (span && Number(span[2]) >= Number(span[1])) return { n: Number(span[2]), unit: "month" };
+  if (/\bmonth (?:1|one)\b|\b(?:first|1st) month\b/i.test(s)) return { n: 1, unit: "month" };
   const m = s.match(LASTS);
   if (!m) return null;
   const n = /^\d/.test(m[1]) ? Number(m[1]) : /^half a$/i.test(m[1]) ? 0.5 : /^an?$/i.test(m[1]) ? 1 : (wordsToNumber(m[1].replace("-", " ")) ?? 0);
@@ -552,6 +556,8 @@ function priceFrom(all: readonly Amount[]): PriceRead | null {
       out.monthly = b.v;
       if (long(b)) out.months = long(b);
     } else {
+      // Two amounts a month, and nothing says for how long the first one is: which is the price is not known.
+      if (b && b.v !== a.v && !long(a)) return null;
       out.monthly = a.v;
       if (long(a)) out.months = long(a);
       if (b && b.v !== a.v) out.then = b.v;

@@ -495,6 +495,10 @@ async function main() {
     const both = await fees("I start with an audit for $11,600, paid once.", "After it the fee is $6,750 a month for six months, which makes $52,100 in all.");
     const first = both.shown(say(both, [{ amounts: [{ at: "I start", amount: "$11,600", per: "once" }, { at: "After it", amount: "$6,750", per: "month", lasts: "six months" }, { at: "After it", amount: "$52,100", per: "all" }] }]));
     check("an audit and the months after it are one price", first.prices.length === 0 && first.price?.monthly === 6750 && first.price.first?.amount === 11600 && first.price.first.once === true && first.price.total === 52100, ofIt(first));
+    const start = await fees("$6,800 a month, with month 1 at $9,000.");
+    const opening = (lasts: string) => start.shown(say(start, [{ amounts: [{ at: "$6,800", amount: "$9,000", per: "month", lasts }, { at: "$6,800", amount: "$6,800", per: "month" }] }]));
+    eq("a first month at a price of its own is no monthly price", ofIt(opening("month 1")), [{ monthly: 6800, first: { amount: 9000, months: 1 } }, []]);
+    check("  and with nothing said of how long it lasts, the member is asked", opening("").price === null && opening("").prices.length === 2, ofIt(opening("")));
     const pounds = await fees("My day rate is £795, for 78 days, which comes to £62,010.");
     const sterling = pounds.shown(say(pounds, [{ amounts: [{ at: "My day", amount: "£795", per: "day", lasts: "78 days" }, { at: "My day", amount: "£62,010", per: "all" }] }]));
     check("another money keeps its sign", sterling.price?.daily === 795 && sterling.price.sign === "£" && sterling.price.total === 62010, ofIt(sterling));
