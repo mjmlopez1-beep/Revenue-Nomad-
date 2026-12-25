@@ -1,9 +1,11 @@
 /**
  * A template from a proposal that already won (RN_P3_TEMPLATES), with nothing typed:
  *
- *   readTemplate3   the uploaded file, read here on this server (lib/proposals/reader): no outside service sees it, and
- *                   the file itself is never kept. What comes back is the member's own words with the old client taken
- *                   out. When Merlin is not sure whose proposal it was, it asks first and keeps nothing.
+ *   readTemplate3   the uploaded file, read here on this server (lib/proposals/reader). The file itself is never kept.
+ *                   What comes back is the member's own words with the old client taken out. When Merlin is not sure
+ *                   whose proposal it was, it asks first and keeps nothing. No outside service sees any of it, unless
+ *                   RN_P3_SECOND is on and the member said yes: then its lines, names taken out, are gone over once
+ *                   more (secondLook.ts).
  *   startKind3      one of Merlin's six kinds, through the same check
  *   keepTemplate3   "Looks right": the template is saved with what the member tapped, and their stories go to their
  *                   Evidence Bank as private drafts
@@ -22,6 +24,8 @@ import { templateOf, type TemplateRead } from "../reader/template";
 import { ProposalProblem, proposalInternals as PI } from "../store";
 import { p3TemplatesFor } from "./flag";
 import { READY } from "./ready";
+import { secondLook } from "./secondLook";
+import type { AGREE_READ } from "./secondReads";
 import { P3_OFF, p3Internals } from "./server";
 import { TPL_CHARS_MOST, TPL_PENDING_DAYS, TPL_TEMPLATES_MOST, blocksOf, changed, cleanPrice, pendingParts, priceWords, slimLibrary, takenWords, type TplChanges } from "./tpl";
 import { SELLS_NAME, TPL_SELLS, type Client3, type P3Library, type PendingPart, type PendingTemplate, type PriceRead, type SavedTemplate, type TplFrom, type TplSells } from "./types";
@@ -82,6 +86,8 @@ export interface TemplateCheck {
   still: string[];
   /** "Who was this for?": up to four names to tap. */
   ask: string[];
+  /** Asked once, before a closer reader sees the words. Nothing was sent yet, and nothing is kept. */
+  agree?: typeof AGREE_READ;
 }
 
 const key = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
@@ -159,25 +165,33 @@ function checkOf(p: PendingTemplate, t: TemplateRead | null, bank: boolean): Tem
   };
 }
 
-/** The member's own proposal, read into a template that waits for "Looks right". `client`: their answer to "Who was this for?", or "" for none of the names shown. */
-export async function readTemplate3(token: string | null, fileName: unknown, bytes: Uint8Array, client?: string | null, nowMs = Date.now()): Promise<TemplateCheck> {
+/**
+ * The member's own proposal, read into a template that waits for "Looks right". `client`: their answer to "Who was this for?", or "" for
+ * none of the names shown. `say`: their "yes" or "no" to a closer reader, when Merlin asked.
+ */
+export async function readTemplate3(token: string | null, fileName: unknown, bytes: Uint8Array, client?: string | null, nowMs = Date.now(), say?: string | null): Promise<TemplateCheck> {
   const { s, me } = await gate(token);
   PI.buildGate(s, me.id, nowMs);
   const lib = s.p3lib?.[me.id];
   const site = me.email.split("@")[1]?.toLowerCase() ?? "";
   const own = { people: [me.name], firms: [...new Set([firmInTitle(PI.titleOf(s, me)), ...(lib?.templates ?? []).map((x) => x.firm ?? "")].filter(Boolean))], sites: site ? [site] : [] };
   const answered = client === undefined || client === null ? null : line(client, 120);
-  const t = await oneAtATime(async () => {
+  const { doc, rules } = await oneAtATime(async () => {
     try {
       const doc = await readDoc(line(fileName, 200) || "file", Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
-      return templateOf(doc, own, answered);
+      return { doc, rules: templateOf(doc, own, answered) };
     } catch (e) {
       if (e instanceof NotRead) throw new ProposalProblem(e.message, 422);
       throw e;
     }
   });
   const bank = evidenceOpen(s, me.id, nowMs);
-  if (t.ask.length) return { id: "", source: "file", sells: t.sells, role: "", price: null, priceSay: "", rules: "", rows: [], taken: "", client: null, stories: [], bank, still: [], ask: t.ask.slice(0, 4) };
+  const asks = (ask: string[]): TemplateCheck => ({ id: "", source: "file", sells: rules.sells, role: "", price: null, priceSay: "", rules: "", rows: [], taken: "", client: null, stories: [], bank, still: [], ask });
+  if (rules.ask.length) return asks(rules.ask.slice(0, 4));
+  // A closer reader goes over the lines, if the member said it may. It can take a while, so no other file waits for it.
+  const look = await secondLook(token, { doc, own, client: answered }, rules, say, nowMs);
+  if (look.agree) return { ...asks([]), agree: look.agree };
+  const t = look.template;
   if (!t.parts.some((p) => p.body || p.from !== "yours")) throw new ProposalProblem("Merlin found no sections in that file. Try the Word or PDF you sent.", 422);
   // The reader takes the old client out of every line that stays. If one is still there, nothing is kept.
   if (t.left.length) throw new ProposalProblem("Merlin couldn't take the client out of that file. Try the Word file, or pick another one.", 422);

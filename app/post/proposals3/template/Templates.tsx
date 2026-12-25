@@ -23,7 +23,7 @@ import { useLayer } from "../../../ui/layer";
 import { HowThis } from "../../HowThis";
 import { api, type Res } from "../api";
 import { Ic } from "../icons";
-import { TPL_ACCEPT, readFile } from "./tpl-api";
+import { TPL_ACCEPT, readFile, type Answers } from "./tpl-api";
 import "./templates.css";
 
 /** What the member asks Claude or ChatGPT for, word for word. */
@@ -39,6 +39,7 @@ type View =
   | { at: "ready" }
   | { at: "reading" }
   | { at: "who"; file: File_; ask: string[] }
+  | { at: "agree"; file: File_; a: Answers; q: NonNullable<TemplateCheck["agree"]> }
   | { at: "check"; c: TemplateCheck }
   | { at: "saved"; k: KeptTemplate; fresh: boolean };
 
@@ -64,12 +65,13 @@ export function Templates({ library, onLibrary, onUse, onBack }: { library: P3Li
   const go = (v: View) => (setErr(null), setView(v));
   const home = () => (has || library.templates.some((t) => t.sells) ? go({ at: "kinds" }) : onBack());
 
-  const read = async (f: File_, client?: string) => {
+  const read = async (f: File_, a: Answers = {}) => {
     const from = view;
     setErr(null), setView({ at: "reading" });
-    const r = await readFile(f.blob, f.name, client);
-    if (r.error) return setErr(r.error), setView(from.at === "who" ? from : { at: "start" });
+    const r = await readFile(f.blob, f.name, a);
+    if (r.error) return setErr(r.error), setView(from.at === "who" || from.at === "agree" ? from : { at: "start" });
     if (r.ask.length) return setView({ at: "who", file: f, ask: r.ask });
+    if (r.agree) return setView({ at: "agree", file: f, a, q: r.agree });
     setView({ at: "check", c: r });
   };
   const ready = async (kind: TplSells) => {
@@ -108,7 +110,8 @@ export function Templates({ library, onLibrary, onUse, onBack }: { library: P3Li
   else if (view.at === "apps") body = <Apps onBack={() => go({ at: "start" })} onUpload={upload} onRead={(t) => void read({ blob: new Blob([t], { type: "text/markdown" }), name: "proposal.md" })} />;
   else if (view.at === "ready") body = <Ready err={err} busy={busy} onBack={() => go({ at: "start" })} onPick={(k) => void ready(k)} />;
   else if (view.at === "reading") body = <Reading />;
-  else if (view.at === "who") body = <Who ask={view.ask} err={err} onBack={() => go({ at: "start" })} onPick={(n) => void read(view.file, n)} />;
+  else if (view.at === "who") body = <Who ask={view.ask} err={err} onBack={() => go({ at: "start" })} onPick={(client) => void read(view.file, { client })} />;
+  else if (view.at === "agree") body = <Agree q={view.q} err={err} onBack={() => go({ at: "start" })} onSay={(say) => void read(view.file, { ...view.a, say })} />;
   else if (view.at === "check") body = <Check key={view.c.id} c={view.c} err={err} busy={busy} onBack={() => go({ at: view.c.source === "file" ? "start" : "ready" })} onKeep={(ch) => void keep(view.c.id, ch)} />;
   else body = <Saved k={view.k} fresh={view.fresh} err={err} onBack={() => go({ at: "kinds" })} onUse={() => onUse(view.k.template.id)} onMore={() => go({ at: "start" })} onDrop={() => void drop(view.k.template.id)} />;
   return (
@@ -200,7 +203,7 @@ function Start({ err, work, back, onBack, onUpload, onFile, onApps, onReady }: {
         </button>
       </div>
       <div className="tpl-note"><b>Your next proposal will sound like this one.</b><span>Merlin takes out the client&apos;s name and numbers.</span></div>
-      <HowThis>Merlin reads the file on its own server and doesn&apos;t keep it. No other service sees it. You check every section before anything is saved, and only you can see what is kept.</HowThis>
+      <HowThis>Merlin reads the file on its own server and doesn&apos;t keep it. Nothing is sent anywhere unless you say yes. You check every section before anything is saved, and only you can see what is kept.</HowThis>
     </section>
   );
 }
@@ -282,6 +285,24 @@ function Who({ ask, err, onBack, onPick }: { ask: string[]; err: string | null; 
         {ask.map((n) => <button key={n} type="button" className="tpl-way thin" onClick={() => onPick(n)}><span className="tpl-way-t"><b>{n}</b></span><Ic n="chev" s={18} /></button>)}
       </div>
       <button type="button" className="tpl-soft wide" onClick={() => onPick("")}>None of these</button>
+    </section>
+  );
+}
+
+/** Asked once, before anyone but Merlin sees the words. */
+function Agree({ q, err, onBack, onSay }: { q: NonNullable<TemplateCheck["agree"]>; err: string | null; onBack: () => void; onSay: (say: "yes" | "no") => void }) {
+  return (
+    <section className="tpl-one">
+      <Back to="Back" onClick={onBack} />
+      <span className="tpl-lab">{q.tab}</span>
+      <h1 tabIndex={-1}>{q.title}</h1>
+      <p className="tpl-line">{q.line}</p>
+      <Err say={err} />
+      <div className="tpl-stack">
+        <button type="button" className="tpl-go wide" data-tpl-say="yes" onClick={() => onSay("yes")}>{q.yes}</button>
+        <button type="button" className="tpl-soft wide" data-tpl-say="no" onClick={() => onSay("no")}>{q.no}</button>
+      </div>
+      <HowThis>{q.more}</HowThis>
     </section>
   );
 }
@@ -396,7 +417,7 @@ function Check({ c, err, busy, onBack, onKeep }: { c: TemplateCheck; err: string
           ) : null}
           <div className="tpl-card tpl-facts">
             <button type="button" onClick={() => setSee("price")}><span><small>You charge</small><b>{priceWords(price) || "Not set yet"}</b></span><em>{price ? "Change" : "Add"}</em></button>
-            {c.taken ? <button type="button" onClick={() => setSee("out")}><span><small>Taken out</small><b>{c.taken}</b></span><em>See</em></button> : null}
+            {c.taken || out.length ? <button type="button" onClick={() => setSee("out")}><span><small>Taken out</small><b>{c.taken || `${out.length} ${out.length === 1 ? "line" : "lines"}`}</b></span><em>See</em></button> : null}
             {c.stories.length ? <button type="button" onClick={() => setSee("stories")}><span><small>{c.bank ? "For your Evidence Bank" : "Stories Merlin found"}</small><b>{c.stories.length} {c.stories.length === 1 ? "story" : "stories"}</b></span><em>See</em></button> : null}
           </div>
         </div>
