@@ -301,6 +301,7 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 - Slack and webhooks: removed in Integrations.
 - Proposal alerts: each kind on or off for Slack, email and Merlin in Notifications. Reminders to a signer: off per proposal, on its activity page.
 - A name on a seat, and the email read from their own website or found for the starter set with it: `/remove`, no account needed, or Remove my name on a claim link (`lib/table.ts` `takeNameOff`, `ownEmailOff`).
+- A name on a company's record: `/remove` too (`lib/table.ts` `nameOffIn`). The person is on nobody's record from then on, and whoever paid to open their email or phone has the credits back. Someone whose record places them in California is on no member's record at all (`lib/california.ts` `recordCalifornian`). What a member typed about a person stays that member's own to see.
 - A member's name on their own seats: Hide my name on my seats (settings `nameHidden`), on and off at any time.
 - Their card in Fractionals: the one line about them and where they are based (settings `headline`, `city`; empty removes it), and Open to leads (settings `leads`).
 - A fact just added: Undo takes it back with its credit until someone unlocks or confirms it.
