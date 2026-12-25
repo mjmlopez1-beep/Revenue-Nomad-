@@ -356,9 +356,10 @@ const label = ([tool, args]: [string, unknown]) => `${tool}${Object.keys(args as
       const [c, p] = [pub(`c_pf${i}`), pub(`p_pf${i}`)];
       for (const [t, a] of [["get_company", { company: c }], ["ways_in", { company_id: c }], ["prep_meeting", { company: c }], ["draft_outreach", { company: c }], ["draft_outreach", { person_id: p }], ["unlock", { entity: "person", id: p, field: "email" }]] as [string, unknown][]) await call(m, t, a);
     }
-    if (/ c616\b/.test(await call(m, "get_company", { company: pub("c_pf616") }))) others++;
+    // On Pro and Ultra every company is open; the trial's is not until they open it.
+    if (plan !== "trial" && / c616\b/.test(await call(m, "get_company", { company: pub("c_pf616") }))) others++;
   }
-  check("somebody in California is named in no answer, asked by their company or their own id; the person at the next company is", !named.length && hidden > N / 20 && others === 3, `${named.length} of ${asked} answers name one of ${hidden}, ${named.slice(0, 3).join("; ")}; ${others} of 3 name the other`);
+  check("somebody in California is named in no answer, asked by their company or their own id; the person at the next company is, on Pro and Ultra", !named.length && hidden > N / 20 && others === 2, `${named.length} of ${asked} answers name one of ${hidden}${named.length ? ` (${named.slice(0, 3).join("; ")})` : ""}; ${others} of 2 name the other`);
 }
 
 /* ---------- 2. no read tool holds the thread ---------- */
