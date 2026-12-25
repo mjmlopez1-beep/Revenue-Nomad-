@@ -64,7 +64,7 @@ Object.assign(process.env, {
   RN_PROPOSALS3: "on",
   RN_EVIDENCE: "on",
 });
-for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_RADAR", "RN_GOOGLE", "RN_GRANOLA", "RN_P3_TEMPLATES", "RN_ADMIN_EMAILS", "RN_SEND", "ANTHROPIC_API_KEY", "RN_AI_DRAFTS"]) delete process.env[k];
+for (const k of ["RN_ULTRA", "RN_SCAN", "RN_REQUIRE_SEED", "RN_RADAR", "RN_GOOGLE", "RN_GRANOLA", "RN_P3_TEMPLATES", "RN_ADMIN_EMAILS", "RN_SEND", "ANTHROPIC_API_KEY", "RN_AI_DRAFTS"]) delete process.env[k];
 
 let passes = 0;
 let failures = 0;

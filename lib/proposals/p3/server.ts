@@ -1050,8 +1050,17 @@ export async function library3(token: string | null): Promise<P3Library> {
   const { s, me } = await who(token);
   return slimLibrary(libOf(s, me.id), p3TemplatesFor(me.email));
 }
-/** For fromFile.ts: the same way in, ids and lines. */
-export const p3Internals = { who, rid, line };
+/**
+ * The page a template makes, for the member's own eyes: the client page's own code draws it from this, with "your next
+ * client" where a name goes. Nothing is saved.
+ */
+function pageOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: ReturnType<typeof PI.memberOf>, t: SavedTemplate): Client3 {
+  const x: P3 = { v: 3, stage: "page", by: "manual", role: PI.titleOf(s, me) || "Engagement", outline: [], log: [], money: cleanMoney({ rows: [], termMonths: null, noticeDays: null }), start: null, daysAWeek: null, blocks: [], proof: [], quotes: [], src: { figures: [], lines: [], used: [] }, flags: [], removed: [], brand: null, site: null, marks: {}, audit: [] };
+  startFrom(x, t, { client: "your next client", contact: "", about: "", picks: bank(seed, s, me.id, null, "").picks });
+  return client3({ companyName: "Your next client", fields: { "provider.company": t.firm ?? "" }, p3: x }, { name: me.name, title: PI.titleOf(s, me) });
+}
+/** For fromFile.ts: the same way in, ids, lines, and the page a template makes. */
+export const p3Internals = { who, rid, line, pageOf, bank };
 /** Save one block to the library, words and look. The fees, the cases and Accept are built by code, so they are not saved. */
 export async function saveBlock3(token: string | null, id: string, a: { block?: unknown; name?: unknown }, nowMs = Date.now()): Promise<P3Library> {
   return lib(token, nowMs, (l, s, memberId, now) => {
@@ -1206,8 +1215,8 @@ export interface Sell3 {
   won: number;
 }
 /** The kinds a member sells, each with what it costs and how often it wins, then Merlin's they have not used. Counted from their own proposals. */
-export async function sell3(token: string | null): Promise<{ kinds: Sell3[]; sent: number; won: number }> {
-  const { s, me } = await who(token);
+export async function sell3(token: string | null): Promise<{ kinds: Sell3[]; sent: number; won: number; /** They have case studies that can go into a page. */ work: boolean }> {
+  const { seed, s, me } = await who(token);
   if (!p3TemplatesFor(me.email)) throw new ProposalProblem(P3_OFF, 404);
   const mine = (s.proposals ?? []).filter((p): p is P => p.memberId === me.id && !!p.p3?.tpl);
   const kinds: Sell3[] = libOf(s, me.id).templates.filter((t) => t.sells).map((t) => {
@@ -1215,7 +1224,7 @@ export async function sell3(token: string | null): Promise<{ kinds: Sell3[]; sen
     return { id: t.id, sells: t.sells!, name: t.name, line: [t.role, priceWords(t.price)].filter(Boolean).join(", ") || SELLS_LINE[t.sells!], sent: of.length, won: of.filter((p) => !!p.p3.accepted).length };
   });
   const rest: Sell3[] = READY.filter((k) => !kinds.some((x) => x.sells === k.sells)).map((k) => ({ id: null, sells: k.sells, name: SELLS_NAME[k.sells], line: k.line, sent: 0, won: 0 }));
-  return { kinds: [...kinds, ...rest], sent: kinds.reduce((a, k) => a + k.sent, 0), won: kinds.reduce((a, k) => a + k.won, 0) };
+  return { kinds: [...kinds, ...rest], sent: kinds.reduce((a, k) => a + k.sent, 0), won: kinds.reduce((a, k) => a + k.won, 0), work: bank(seed, s, me.id, null, "").all.length > 0 };
 }
 
 export type { LiveProblem };

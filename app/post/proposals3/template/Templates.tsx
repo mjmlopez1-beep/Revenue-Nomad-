@@ -1,0 +1,553 @@
+"use client";
+
+/**
+ * What you sell (RN_P3_TEMPLATES): a proposal that won, kept as the start of the next one, with nothing typed.
+ *
+ *   Kinds   "You win 5 of 11.": each kind they sell, what it costs, how often it wins, and Merlin's still to set up.
+ *   Start   "Show Merlin a proposal that won.": upload it, ask Claude or ChatGPT for it, or use one of Merlin's.
+ *   Who     "Who was this for?", only when the file does not say.
+ *   Check   "Is this how you sell?": their own section titles, what stays, what came out, what they charge.
+ *   Saved   the page it makes, drawn by the client page's own code.
+ *
+ * The file is read on Merlin's own server and never kept. Nothing is saved before "Looks right".
+ */
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { BrandLogo } from "@/app/ui/BrandLogo";
+import { NEW_CHAT } from "@/app/onboard/connectApps";
+import { Page3 } from "@/app/sign/Client3";
+import type { CheckRow, KeptTemplate, TemplateCheck } from "@/lib/proposals/p3/fromFile";
+import type { Sell3 } from "@/lib/proposals/p3/server";
+import { priceWords } from "@/lib/proposals/p3/priceSay";
+import { SELLS_NAME, TPL_SELLS, type P3Library, type PriceRead, type TplSells } from "@/lib/proposals/p3/types";
+import { useLayer } from "../../../ui/layer";
+import { HowThis } from "../../HowThis";
+import { api, type Res } from "../api";
+import { Ic } from "../icons";
+import { TPL_ACCEPT, readFile } from "./tpl-api";
+import "./templates.css";
+
+/** What the member asks Claude or ChatGPT for, word for word. */
+const ASK = "Find the last proposal I won and write it out in full, word for word. Start each section title with ##. Leave nothing out.";
+const FIRST_ROWS = 8;
+const FIRST_NAMES = 3;
+
+interface File_ { blob: Blob; name: string }
+type View =
+  | { at: "kinds" }
+  | { at: "start" }
+  | { at: "apps" }
+  | { at: "ready" }
+  | { at: "reading" }
+  | { at: "who"; file: File_; ask: string[] }
+  | { at: "check"; c: TemplateCheck }
+  | { at: "saved"; k: KeptTemplate; fresh: boolean };
+
+export function Templates({ library, onLibrary, onUse, onBack }: { library: P3Library; onLibrary: (l: P3Library) => void; onUse: (template: string) => void; onBack: () => void }) {
+  const has = library.templates.some((t) => t.sells);
+  const [view, setView] = useState<View>({ at: has ? "kinds" : "start" });
+  const [sell, setSell] = useState<{ kinds: Sell3[]; sent: number; won: number; work: boolean } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const root = useRef<HTMLDivElement | null>(null);
+  const pick = useRef<HTMLInputElement | null>(null);
+  const load = useCallback(async () => {
+    const r = await api<{ kinds: Sell3[]; sent: number; won: number; work: boolean }>({ op: "sell" });
+    if (!r.error) setSell(r);
+  }, []);
+  useEffect(() => void load(), [load]);
+  // Each screen starts at its top, and a screen reader says its headline.
+  const at = view.at;
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+    root.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+  }, [at]);
+  const go = (v: View) => (setErr(null), setView(v));
+  const home = () => (has || library.templates.some((t) => t.sells) ? go({ at: "kinds" }) : onBack());
+
+  const read = async (f: File_, client?: string) => {
+    const from = view;
+    setErr(null), setView({ at: "reading" });
+    const r = await readFile(f.blob, f.name, client);
+    if (r.error) return setErr(r.error), setView(from.at === "who" ? from : { at: "start" });
+    if (r.ask.length) return setView({ at: "who", file: f, ask: r.ask });
+    setView({ at: "check", c: r });
+  };
+  const ready = async (kind: TplSells) => {
+    if (busy) return;
+    setBusy(true), setErr(null);
+    const r = await api<TemplateCheck>({ op: "startKind", kind });
+    setBusy(false);
+    if (r.error) return setErr(r.error);
+    go({ at: "check", c: r });
+  };
+  const keep = async (id: string, changes: Record<string, unknown>) => {
+    setBusy(true), setErr(null);
+    const k = await api<KeptTemplate>({ op: "keepTemplate", id, changes });
+    setBusy(false);
+    if (k.error) return setErr(k.error);
+    onLibrary(k.library), void load();
+    go({ at: "saved", k, fresh: true });
+  };
+  const show = async (id: string) => {
+    setErr(null);
+    const k = await api<KeptTemplate>({ op: "openTemplate", id });
+    if (k.error) return setErr(k.error);
+    go({ at: "saved", k, fresh: false });
+  };
+  const drop = async (id: string) => {
+    const l = await api<P3Library>({ op: "dropSaved", saved: id });
+    if (l.error) return setErr(l.error);
+    onLibrary(l), void load();
+    go({ at: l.templates.some((t) => t.sells) ? "kinds" : "start" });
+  };
+  const upload = () => pick.current?.click();
+
+  let body: ReactNode;
+  if (view.at === "kinds") body = <Kinds sell={sell} err={err} busy={busy} onBack={onBack} onShow={(id) => void show(id)} onSet={(k) => void ready(k)} onUpload={() => go({ at: "start" })} />;
+  else if (view.at === "start") body = <Start err={err} work={!!sell?.work} onBack={home} back={has ? "What you sell" : "Proposals"} onUpload={upload} onFile={(f) => void read(f)} onApps={() => go({ at: "apps" })} onReady={() => go({ at: "ready" })} />;
+  else if (view.at === "apps") body = <Apps onBack={() => go({ at: "start" })} onUpload={upload} onRead={(t) => void read({ blob: new Blob([t], { type: "text/markdown" }), name: "proposal.md" })} />;
+  else if (view.at === "ready") body = <Ready err={err} busy={busy} onBack={() => go({ at: "start" })} onPick={(k) => void ready(k)} />;
+  else if (view.at === "reading") body = <Reading />;
+  else if (view.at === "who") body = <Who ask={view.ask} err={err} onBack={() => go({ at: "start" })} onPick={(n) => void read(view.file, n)} />;
+  else if (view.at === "check") body = <Check key={view.c.id} c={view.c} err={err} busy={busy} onBack={() => go({ at: view.c.source === "file" ? "start" : "ready" })} onKeep={(ch) => void keep(view.c.id, ch)} />;
+  else body = <Saved k={view.k} fresh={view.fresh} err={err} onBack={() => go({ at: "kinds" })} onUse={() => onUse(view.k.template.id)} onMore={() => go({ at: "start" })} onDrop={() => void drop(view.k.template.id)} />;
+  return (
+    <div className="tpl" ref={root} data-view={view.at}>
+      {/* One file field for every "Upload" button, so a tap opens the phone's own file picker right away. */}
+      <input ref={pick} type="file" accept={TPL_ACCEPT} hidden data-tpl-file onChange={(e) => {
+        const f = e.target.files?.[0];
+        e.target.value = "";
+        if (f) void read({ blob: f, name: f.name });
+      }} />
+      {body}
+    </div>
+  );
+}
+
+const Back = ({ to, onClick }: { to: string; onClick: () => void }) => (
+  <button type="button" className="tpl-back" onClick={onClick}><Ic n="back" s={16} /> {to}</button>
+);
+const Err = ({ say }: { say: string | null }) => (say ? <p className="tpl-err" role="alert">{say}</p> : null);
+
+/* ---------- what you sell ---------- */
+
+function Kinds({ sell, err, busy, onBack, onShow, onSet, onUpload }: { sell: { kinds: Sell3[]; sent: number; won: number } | null; err: string | null; busy: boolean; onBack: () => void; onShow: (id: string) => void; onSet: (k: TplSells) => void; onUpload: () => void }) {
+  return (
+    <section className="tpl-one">
+      <Back to="Proposals" onClick={onBack} />
+      <h1 tabIndex={-1}>{sell && sell.sent ? `You win ${sell.won} of ${sell.sent}.` : "What you sell."}</h1>
+      <Err say={err} />
+      {!sell ? <div className="tpl-wait" aria-busy="true" /> : (
+        <ul className="tpl-kinds">
+          {sell.kinds.map((k) => (
+            <li key={k.id ?? k.sells} className="tpl-card">
+              <div className="tpl-kind-t"><b>{k.name}</b><span>{k.line}</span></div>
+              {k.id ? (
+                <>
+                  {k.sent ? (
+                    <div className="tpl-won">
+                      <b>Won {k.won} of {k.sent}</b>
+                      {k.sent <= 12 ? <span aria-hidden>{Array.from({ length: k.sent }, (_, i) => <i key={i} className={i < k.won ? "on" : ""} />)}</span> : null}
+                    </div>
+                  ) : null}
+                  <button type="button" className="tpl-soft sm" aria-label={`Open ${k.name}`} onClick={() => onShow(k.id!)}>Open</button>
+                </>
+              ) : (
+                <button type="button" className="tpl-soft sm" disabled={busy} aria-label={`Set up ${k.name}`} onClick={() => onSet(k.sells)}>Set up</button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <button type="button" className="tpl-soft wide" onClick={onUpload}><Ic n="plus" s={18} /> Add one that won</button>
+    </section>
+  );
+}
+
+/* ---------- the start ---------- */
+
+function Start({ err, work, back, onBack, onUpload, onFile, onApps, onReady }: { err: string | null; work: boolean; back: string; onBack: () => void; onUpload: () => void; onFile: (f: File_) => void; onApps: () => void; onReady: () => void }) {
+  const [over, setOver] = useState(false);
+  return (
+    <section
+      className="tpl-one"
+      onDragOver={(e) => (e.preventDefault(), setOver(true))}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault(), setOver(false);
+        const f = e.dataTransfer.files?.[0];
+        if (f) onFile({ blob: f, name: f.name });
+      }}
+    >
+      <Back to={back} onClick={onBack} />
+      <h1 tabIndex={-1}>Show Merlin a proposal that won.</h1>
+      <Err say={err} />
+      <div className="tpl-ways">
+        <button type="button" className={`tpl-way${over ? " over" : ""}`} data-way="upload" onClick={onUpload}>
+          <span className="tpl-ic" aria-hidden><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V5M7 9.500L12 4.500l5 5M5 19.500h14" /></svg></span>
+          <span className="tpl-way-t"><b>{err ? "Pick another file" : "Upload it"}</b><span>PDF, Word or slides</span></span>
+          <Ic n="chev" s={18} />
+        </button>
+        <button type="button" className="tpl-way" data-way="apps" onClick={onApps}>
+          <span className="tpl-ic" aria-hidden><BrandLogo brand="claude" size={20} named /><BrandLogo brand="chatgpt" size={20} named /></span>
+          <span className="tpl-way-t"><b>Ask Claude or ChatGPT</b><span>If that&apos;s where you wrote it</span></span>
+          <Ic n="chev" s={18} />
+        </button>
+        <button type="button" className="tpl-way" data-way="ready" onClick={onReady}>
+          <span className="tpl-ic" aria-hidden><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5h16v14H4zM4 10h16M9 10v9" /></svg></span>
+          <span className="tpl-way-t"><b>Use one of Merlin&apos;s</b><span>{work ? "6 kinds, filled with your work" : "6 kinds, ready to use"}</span></span>
+          <Ic n="chev" s={18} />
+        </button>
+      </div>
+      <div className="tpl-note"><b>Your next proposal will sound like this one.</b><span>Merlin takes out the client&apos;s name and numbers.</span></div>
+      <HowThis>Merlin reads the file on its own server and doesn&apos;t keep it. No other service sees it. You check every section before anything is saved, and only you can see what is kept.</HowThis>
+    </section>
+  );
+}
+
+function Apps({ onBack, onUpload, onRead }: { onBack: () => void; onUpload: () => void; onRead: (t: string) => void }) {
+  const [copied, setCopied] = useState(false);
+  const [text, setText] = useState("");
+  const words = useRef<HTMLParagraphElement | null>(null);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(ASK);
+      setCopied(true);
+    } catch {
+      // The browser said no: the words are selected, so the member can copy them.
+      if (words.current) window.getSelection()?.selectAllChildren(words.current);
+    }
+  };
+  return (
+    <section className="tpl-one">
+      <Back to="Back" onClick={onBack} />
+      <h1 tabIndex={-1}>Ask Claude or ChatGPT for it.</h1>
+      <div className="tpl-card tpl-step">
+        <span className="tpl-lab">1. Copy these words</span>
+        <p ref={words} className="tpl-say">{ASK}</p>
+        <button type="button" className={copied ? "tpl-soft wide" : "tpl-go wide"} onClick={() => void copy()}><Ic n={copied ? "check" : "copy"} s={18} /> {copied ? "Copied" : "Copy the words"}</button>
+        <div className="tpl-two">
+          <a className="tpl-soft" href={NEW_CHAT.claude} target="_blank" rel="noreferrer"><BrandLogo brand="claude" size={18} named /> Open Claude</a>
+          <a className="tpl-soft" href={NEW_CHAT.chatgpt} target="_blank" rel="noreferrer"><BrandLogo brand="chatgpt" size={18} named /> Open ChatGPT</a>
+        </div>
+      </div>
+      <div className="tpl-card tpl-step">
+        <label className="tpl-lab" htmlFor="tpl-paste">2. Paste the answer here</label>
+        <textarea id="tpl-paste" className="tpl-paste" rows={6} maxLength={400_000} value={text} onChange={(e) => setText(e.target.value)} />
+        <button type="button" className={text.trim().length > 200 ? "tpl-go wide" : "tpl-soft wide"} disabled={text.trim().length < 200} onClick={() => onRead(text)}>Read it</button>
+        <button type="button" className="tpl-link" onClick={onUpload}>Upload a file instead</button>
+      </div>
+    </section>
+  );
+}
+
+function Ready({ err, busy, onBack, onPick }: { err: string | null; busy: boolean; onBack: () => void; onPick: (k: TplSells) => void }) {
+  return (
+    <section className="tpl-one">
+      <Back to="Back" onClick={onBack} />
+      <h1 tabIndex={-1}>Which one do you sell?</h1>
+      <Err say={err} />
+      <div className="tpl-ways">
+        {TPL_SELLS.map((k) => (
+          <button key={k} type="button" className="tpl-way thin" data-kind={k} disabled={busy} onClick={() => onPick(k)}>
+            <span className="tpl-way-t"><b>{SELLS_NAME[k]}</b><span>{KIND_LINE[k]}</span></span>
+            <Ic n="chev" s={18} />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+const KIND_LINE: Record<TplSells, string> = { retainer: "The same fee every month", audit: "Look first, then do the work", project: "One job, one price", advisory: "A few hours a month", cover: "Until they hire", sprint: "One goal, 90 days" };
+
+function Reading() {
+  return (
+    <section className="tpl-one" aria-busy="true">
+      <h1 tabIndex={-1}>Reading your proposal.</h1>
+      <div className="tpl-card tpl-reading" role="status" aria-label="Reading your proposal">
+        {[88, 72, 94, 60, 82, 40].map((w, i) => <i key={i} style={{ width: `${w}%`, animationDelay: `${i * 0.12}s` }} />)}
+      </div>
+    </section>
+  );
+}
+
+function Who({ ask, err, onBack, onPick }: { ask: string[]; err: string | null; onBack: () => void; onPick: (name: string) => void }) {
+  return (
+    <section className="tpl-one">
+      <Back to="Back" onClick={onBack} />
+      <h1 tabIndex={-1}>Who was this for?</h1>
+      <p className="tpl-line">Merlin takes their name out of every line.</p>
+      <Err say={err} />
+      <div className="tpl-ways">
+        {ask.map((n) => <button key={n} type="button" className="tpl-way thin" onClick={() => onPick(n)}><span className="tpl-way-t"><b>{n}</b></span><Ic n="chev" s={18} /></button>)}
+      </div>
+      <button type="button" className="tpl-soft wide" onClick={() => onPick("")}>None of these</button>
+    </section>
+  );
+}
+
+/* ---------- the check ---------- */
+
+/** Words with their blanks drawn as blanks: "a call each Friday with [who you work with]". */
+const BLANK: Record<string, string> = { "[client]": "client", "[client contact]": "their contact", "[contact]": "contact", "[date]": "date", "[amount]": "price", "[name]": "name", "[number]": "number", "[your tool]": "your tool" };
+const Say = ({ t }: { t: string }) => <>{t.split(/(\[(?:client contact|client|contact|date|amount|name|number|your tool)\])/).map((x, i) => (BLANK[x] ? <i key={i} className="tpl-blank">{BLANK[x]}</i> : x))}</>;
+function Words({ body }: { body: string }) {
+  const out: ReactNode[] = [];
+  const lines = body.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith("- ")) {
+      const from = i;
+      while (i + 1 < lines.length && lines[i + 1].startsWith("- ")) i++;
+      out.push(<ul key={from}>{lines.slice(from, i + 1).map((l, k) => <li key={k}><Say t={l.slice(2)} /></li>)}</ul>);
+    } else if (lines[i].startsWith("## ")) out.push(<h3 key={i}><Say t={lines[i].slice(3)} /></h3>);
+    else if (lines[i].trim()) out.push(<p key={i}><Say t={lines[i].replace(/ \| /g, ": ")} /></p>);
+  }
+  return <div className="tpl-words">{out}</div>;
+}
+/** A line that came out, with its names back in the blanks. */
+const withNames = (g: CheckRow["gone"][number]) => {
+  let i = 0;
+  return g.text.replace(/\[name\]/g, () => g.names[i++] ?? "a name");
+};
+
+function Check({ c, err, busy, onBack, onKeep }: { c: TemplateCheck; err: string | null; busy: boolean; onBack: () => void; onKeep: (changes: Record<string, unknown>) => void }) {
+  const [edit, setEdit] = useState(false);
+  const [all, setAll] = useState(false);
+  const [allNames, setAllNames] = useState(false);
+  const [from, setFrom] = useState<Record<number, "yours" | "new">>({});
+  const [off, setOff] = useState<number[]>([]);
+  const [back, setBack] = useState<string[]>([]);
+  const [drop, setDrop] = useState<string[]>([]);
+  const [sells, setSells] = useState<TplSells>(c.sells);
+  const [price, setPrice] = useState<PriceRead | null>(c.price);
+  const [see, setSee] = useState<null | "price" | "out" | "stories" | number>(null);
+  const mine = c.source === "merlin" ? "Merlin's words" : "Your words";
+  const fromOf = (i: number) => from[i] ?? c.rows[i].from;
+  const pill = (i: number) => (fromOf(i) === "yours" ? mine : fromOf(i) === "match" ? "Best match" : fromOf(i) === "sign" ? "Signed online" : "New each time");
+  const canTurn = (i: number) => c.rows[i].from === "yours" || !!c.rows[i].spare;
+  const turn = (i: number) => setFrom({ ...from, [i]: fromOf(i) === "yours" ? "new" : "yours" });
+  // Names Merlin could not place are out until the member says they are theirs. Names it left in can still come out.
+  const unsure = new Map<string, string>();
+  c.rows.forEach((r) => r.gone.forEach((g) => g.l !== undefined && g.names.forEach((n) => unsure.has(n) || unsure.set(n, withNames(g)))));
+  const lines = c.rows.flatMap((r) => r.body.split("\n"));
+  const names = [
+    ...[...unsure].map(([name, line]) => ({ name, line, in: back.includes(name), flip: () => setBack(back.includes(name) ? back.filter((x) => x !== name) : [...back, name]) })),
+    ...c.still.filter((n) => !unsure.has(n)).map((name) => ({ name, line: (lines.find((l) => l.includes(name)) ?? name).replace(/^(?:## |- )/, ""), in: !drop.includes(name), flip: () => setDrop(drop.includes(name) ? drop.filter((x) => x !== name) : [...drop, name]) })),
+  ];
+  const out = c.rows.flatMap((r, p) => r.gone.filter((g) => !(g.l !== undefined && g.names.every((n) => back.includes(n)))).map((g) => ({ p, text: withNames(g) })));
+  const rows = c.rows.map((r, i) => ({ r, i }));
+  const shown = all || edit ? rows : rows.slice(0, FIRST_ROWS);
+  const save = () =>
+    onKeep({
+      ...(sells !== c.sells ? { sells } : {}),
+      ...(price !== c.price ? { price } : {}),
+      from,
+      off,
+      back: c.rows.flatMap((r, p) => r.gone.flatMap((g) => (g.l !== undefined && g.names.every((n) => back.includes(n)) ? [{ p, l: g.l, names: g.names }] : []))),
+      drop,
+    });
+  return (
+    <section className="tpl-one tpl-check">
+      <Back to="Back" onClick={onBack} />
+      <h1 tabIndex={-1}>{edit ? "Tap a section to change it." : "Is this how you sell?"}</h1>
+      <Err say={err} />
+      <div className="tpl-cols">
+        <div className="tpl-card tpl-rows">
+          <ul>
+            {shown.map(({ r, i }) => (
+              <li key={i} className={off.includes(i) ? "off" : ""} data-from={fromOf(i)}>
+                {edit ? (
+                  <>
+                    <span className="tpl-row-t">{r.title}</span>
+                    {off.includes(i) ? null : canTurn(i) ? (
+                      <button type="button" className={`tpl-pill turn ${fromOf(i)}`} aria-label={`${r.title}: ${pill(i)}. Change`} onClick={() => turn(i)}>{pill(i)} <Ic n="chev" s={14} /></button>
+                    ) : <span className={`tpl-pill ${fromOf(i)}`}>{pill(i)}</span>}
+                    <button type="button" className="tpl-x" aria-label={off.includes(i) ? `Put ${r.title} back` : `Leave ${r.title} out`} onClick={() => setOff(off.includes(i) ? off.filter((x) => x !== i) : [...off, i])}>{off.includes(i) ? "Put back" : <Ic n="x" s={16} />}</button>
+                  </>
+                ) : (
+                  <button type="button" className="tpl-row" onClick={() => setSee(i)}>
+                    <span className="tpl-row-t">{r.title}</span>
+                    <span className={`tpl-pill ${off.includes(i) ? "" : fromOf(i)}`}>{off.includes(i) ? "Left out" : pill(i)}</span>
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {rows.length > shown.length ? <button type="button" className="tpl-link" onClick={() => setAll(true)}>See all {rows.length}</button> : null}
+        </div>
+        <div className="tpl-side">
+          {names.length ? (
+            <div className="tpl-card tpl-names">
+              <h2>Which names are yours to keep?</h2>
+              <ul>
+                {(allNames ? names : names.slice(0, FIRST_NAMES)).map((n) => (
+                  <li key={n.name}>
+                    <span><b>{n.name}</b><small>{n.line === n.name ? "" : n.line}</small></span>
+                    <button type="button" role="switch" aria-checked={n.in} aria-label={`Keep ${n.name}`} className="tpl-switch" onClick={n.flip}><i /><span aria-hidden>{n.in ? "Kept" : "Out"}</span></button>
+                  </li>
+                ))}
+              </ul>
+              {!allNames && names.length > FIRST_NAMES ? <button type="button" className="tpl-link" onClick={() => setAllNames(true)}>See all {names.length}</button> : null}
+            </div>
+          ) : null}
+          <div className="tpl-card tpl-facts">
+            <button type="button" onClick={() => setSee("price")}><span><small>You charge</small><b>{priceWords(price) || "Not set yet"}</b></span><em>{price ? "Change" : "Add"}</em></button>
+            {c.taken ? <button type="button" onClick={() => setSee("out")}><span><small>Taken out</small><b>{c.taken}</b></span><em>See</em></button> : null}
+            {c.stories.length ? <button type="button" onClick={() => setSee("stories")}><span><small>{c.bank ? "For your Evidence Bank" : "Stories Merlin found"}</small><b>{c.stories.length} {c.stories.length === 1 ? "story" : "stories"}</b></span><em>See</em></button> : null}
+          </div>
+        </div>
+      </div>
+      <div className="tpl-foot">
+        {edit ? (
+          <button type="button" className="tpl-go" onClick={() => setEdit(false)}>Done</button>
+        ) : (
+          <>
+            <button type="button" className="tpl-soft" onClick={() => setEdit(true)}>Change</button>
+            <button type="button" className="tpl-go" data-tpl-keep disabled={busy} onClick={save}>{busy ? "Saving" : "Looks right"}</button>
+          </>
+        )}
+      </div>
+      {see === "price" ? <PriceSheet sells={sells} price={price} onClose={() => setSee(null)} onDone={(s, p) => (setSells(s), setPrice(p), setSee(null))} /> : null}
+      {see === "out" ? (
+        <Sheet title="Taken out" onClose={() => setSee(null)}>
+          {c.client ? <p>Every {c.client} name, price and date is out of your words.</p> : null}
+          {out.length ? <ul className="tpl-out">{out.map((g, i) => <li key={i}>{g.text}</li>)}</ul> : null}
+        </Sheet>
+      ) : null}
+      {see === "stories" ? (
+        <Sheet title={c.bank ? "For your Evidence Bank" : "Stories Merlin found"} onClose={() => setSee(null)}>
+          <p>{c.bank ? "Saved as private drafts when you tap Looks right." : "Evidence Bank is on the Close plan, so these are not saved."}</p>
+          <ul className="tpl-list">{c.stories.map((s) => <li key={s}>{s}</li>)}</ul>
+        </Sheet>
+      ) : null}
+      {typeof see === "number" ? (
+        <Sheet title={c.rows[see].title} onClose={() => setSee(null)}>
+          {fromOf(see) === "yours" ? <Words body={c.rows[see].body} /> : <p>{fromOf(see) === "match" ? "Merlin picks the case studies that fit each new client." : fromOf(see) === "sign" ? "Your client signs on the page." : c.rows[see].long ? "Too long to keep, so it is written new for each client." : "Written new for each client, so nothing from this one is kept."}</p>}
+          {canTurn(see) ? <button type="button" className="tpl-soft wide" onClick={() => turn(see)}>{fromOf(see) === "yours" ? "Write it new each time" : `Keep ${mine === "Your words" ? "your" : "Merlin's"} words`}</button> : null}
+        </Sheet>
+      ) : null}
+    </section>
+  );
+}
+
+function Sheet({ title, onClose, children, foot }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useLayer(ref, { onEscape: onClose });
+  return (
+    <div className="tpl-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="tpl-sheet" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
+        <div className="tpl-sheet-h"><h2>{title}</h2><button type="button" className="tpl-x" aria-label="Close" onClick={onClose}><Ic n="x" s={18} /></button></div>
+        <div className="tpl-sheet-b">{children}</div>
+        {foot ? <div className="tpl-sheet-f">{foot}</div> : null}
+      </div>
+    </div>
+  );
+}
+
+/** What they sell and what it costs, all by tapping. The amount can be typed too. */
+function PriceSheet({ sells, price, onClose, onDone }: { sells: TplSells; price: PriceRead | null; onClose: () => void; onDone: (s: TplSells, p: PriceRead | null) => void }) {
+  const [kind, setKind] = useState<TplSells>(sells);
+  const start = price?.monthly ?? price?.then ?? null;
+  const [month, setMonth] = useState<number>(start ?? 0);
+  const [total, setTotal] = useState<number>(price?.total ?? price?.first?.amount ?? 0);
+  const [hour, setHour] = useState<number>(price?.hourly ?? 0);
+  const [hours, setHours] = useState<number>(price?.hours ?? 0);
+  const [months, setMonths] = useState<number>(price?.months ?? 0);
+  const hourly = kind === "advisory" && (hour > 0 || !month);
+  const whole = kind === "project" || kind === "sprint";
+  const done = () => {
+    const p: PriceRead = whole
+      ? { ...(total ? { total } : {}), ...(months ? { months } : {}) }
+      : hourly
+        ? { ...(hour ? { hourly: hour } : {}), ...(hours ? { hours } : {}) }
+        : { ...(price ?? {}), ...(month ? { monthly: month } : {}), ...(kind === "audit" && total ? { first: { amount: total, months: 1 } } : {}), ...(months ? { months } : {}) };
+    if (!whole && !hourly) {
+      delete p.total, delete p.hourly, delete p.hours;
+      if (kind !== "audit" && kind !== sells) delete p.first;
+      if (!month) delete p.monthly;
+      if (!months) delete p.months;
+      if (p.then !== undefined) p.then = month || p.then;
+    }
+    onDone(kind, Object.keys(p).length && (p.monthly || p.total || p.hourly || p.first) ? p : null);
+  };
+  return (
+    <Sheet title="What do you charge?" onClose={onClose} foot={<button type="button" className="tpl-go wide" onClick={done}>Use this price</button>}>
+      <div className="tpl-chips" role="radiogroup" aria-label="What you sell">
+        {TPL_SELLS.map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}>{SELLS_NAME[k]}</button>)}
+      </div>
+      {kind === "audit" ? <Amount label="The audit" v={total} set={setTotal} step={500} /> : null}
+      {whole ? <Amount label="The whole price" v={total} set={setTotal} step={500} /> : hourly ? <Amount label="An hour" v={hour} set={setHour} step={5} /> : <Amount label="A month" v={month} set={setMonth} step={500} />}
+      {hourly ? <Pick label="Hours a month" all={[5, 10, 20, 40]} v={hours} set={setHours} none="As needed" /> : <Pick label="For how long" all={whole ? [1, 2, 3, 6] : [3, 6, 9, 12]} v={months} set={setMonths} none="No end" unit="months" />}
+    </Sheet>
+  );
+}
+function Amount({ label, v, set, step }: { label: string; v: number; set: (n: number) => void; step: number }) {
+  return (
+    <div className="tpl-amt">
+      <span id={`amt-${label}`}>{label}</span>
+      <div>
+        <button type="button" aria-label={`Less, ${label.toLowerCase()}`} disabled={v <= 0} onClick={() => set(Math.max(0, v - step))}>−</button>
+        <input inputMode="numeric" aria-labelledby={`amt-${label}`} value={v ? `$${v.toLocaleString("en-US")}` : ""} placeholder="$0" onChange={(e) => set(Math.min(10_000_000, Number(e.target.value.replace(/\D/g, "")) || 0))} />
+        <button type="button" aria-label={`More, ${label.toLowerCase()}`} onClick={() => set(v + step)}>+</button>
+      </div>
+    </div>
+  );
+}
+function Pick({ label, all, v, set, none, unit }: { label: string; all: number[]; v: number; set: (n: number) => void; none: string; unit?: string }) {
+  const list = v && !all.includes(v) ? [...all, v].sort((a, b) => a - b) : all;
+  return (
+    <div className="tpl-pick" role="radiogroup" aria-label={label}>
+      <span>{label}</span>
+      <div>{[...list, 0].map((n) => <button key={n} type="button" role="radio" aria-checked={v === n} onClick={() => set(n)}>{n ? `${n}${unit ? ` ${n === 1 ? unit.replace(/s$/, "") : unit}` : ""}` : none}</button>)}</div>
+    </div>
+  );
+}
+
+/* ---------- saved ---------- */
+
+function Saved({ k, fresh, err, onBack, onUse, onMore, onDrop }: { k: KeptTemplate; fresh: boolean; err: string | null; onBack: () => void; onUse: () => void; onMore: () => void; onDrop: () => void }) {
+  const [sure, setSure] = useState(false);
+  const name = k.template.name;
+  return (
+    <section className="tpl-one">
+      <Back to="What you sell" onClick={onBack} />
+      <Picture k={k} />
+      <h1 tabIndex={-1}>{fresh ? `Your ${name[0].toLowerCase()}${name.slice(1)} is ready.` : `${name}.`}</h1>
+      <p className="tpl-line">{fresh && k.stories ? `${k.stories} ${k.stories === 1 ? "story is a draft" : "stories are drafts"} in your Evidence Bank.` : k.priceSay || "Your words are in it. You add the price."}</p>
+      <Err say={err} />
+      <div className="tpl-stack">
+        <button type="button" className="tpl-go wide" onClick={onUse}>Use it now</button>
+        {fresh ? <button type="button" className="tpl-soft wide" onClick={onMore}>Add another kind</button> : sure ? (
+          <div className="tpl-two"><button type="button" className="tpl-soft" onClick={() => setSure(false)}>Keep it</button><button type="button" className="tpl-soft danger" onClick={onDrop}>Yes, remove it</button></div>
+        ) : <button type="button" className="tpl-soft wide" onClick={() => setSure(true)}>Remove it</button>}
+      </div>
+    </section>
+  );
+}
+/** The page this makes, small: the client page's own code, from the member's own words. */
+function Picture({ k }: { k: KeptTemplate }) {
+  const box = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(0);
+  const [wide, setWide] = useState(390);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => {
+      const w = el.clientWidth;
+      const page = w < 480 ? 390 : 1000;
+      setWide(page), setScale(w / page);
+    };
+    fit();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, []);
+  return (
+    <div className="tpl-pic" ref={box} role="img" aria-label={`The first screen of your ${k.template.name.toLowerCase()} proposal`}>
+      <div className="tpl-pic-in" inert style={{ width: wide, transform: `scale(${scale})`, visibility: scale ? "visible" : "hidden" }}>
+        <Page3 c={k.page} pick={{ optionId: null, on: [] }} title={k.template.name} prepared={null} openUntil={null} />
+      </div>
+    </div>
+  );
+}
+export type { Res };

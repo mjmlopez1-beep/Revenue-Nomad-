@@ -24,9 +24,9 @@ import { p3TemplatesFor } from "./flag";
 import { READY } from "./ready";
 import { P3_OFF, p3Internals } from "./server";
 import { TPL_CHARS_MOST, TPL_PENDING_DAYS, TPL_TEMPLATES_MOST, blocksOf, changed, cleanPrice, pendingParts, priceWords, slimLibrary, takenWords, type TplChanges } from "./tpl";
-import { SELLS_NAME, TPL_SELLS, type P3Library, type PendingPart, type PendingTemplate, type PriceRead, type SavedTemplate, type TplFrom, type TplSells } from "./types";
+import { SELLS_NAME, TPL_SELLS, type Client3, type P3Library, type PendingPart, type PendingTemplate, type PriceRead, type SavedTemplate, type TplFrom, type TplSells } from "./types";
 
-const { who, rid, line } = p3Internals;
+const { who, rid, line, pageOf } = p3Internals;
 /** Files are read two at a time on the whole server, and a few may wait. */
 const TPL_READING_MOST = 2;
 const TPL_WAITING_MOST = 6;
@@ -147,7 +147,8 @@ function checkOf(p: PendingTemplate, t: TemplateRead | null, bank: boolean): Tem
         const back = x.lines?.[l]?.text === g.text && x.lines[l].n === g.names.length ? l++ : undefined;
         return { text: g.text, names: g.theirs ? [] : g.names, why: g.why, ...(back !== undefined ? { l: back } : {}) };
       });
-      return { title: x.title, from: x.from, body: x.kind === "investment" ? "" : x.body, gone, ...(x.spare && x.from === "new" ? { spare: true as const } : {}), ...((x as { long?: true }).long || part?.long ? { long: true as const } : {}) };
+      // A first page is called what it is: its own title is the old file's name.
+      return { title: x.kind === "cover" ? "Opening" : x.title, from: x.from, body: x.kind === "investment" ? "" : x.body, gone, ...(x.spare && x.from === "new" ? { spare: true as const } : {}), ...((x as { long?: true }).long || part?.long ? { long: true as const } : {}) };
     }),
     taken: t ? takenWords(t.taken) : "",
     client: t?.client ?? null,
@@ -234,7 +235,10 @@ function changesOf(raw: unknown): TplChanges {
 }
 
 export interface KeptTemplate {
+  /** What it sells and keeps, without the words. */
   template: SavedTemplate;
+  /** The page it makes, for the picture of it. */
+  page: Client3;
   priceSay: string;
   /** How many of their stories are now private drafts in the Evidence Bank. */
   stories: number;
@@ -275,6 +279,17 @@ export async function keepTemplate3(token: string | null, a: { id?: unknown; cha
       }
     }
   }
-  const after = (await loadState()).p3lib?.[me.id] ?? { blocks: [], templates: [] };
-  return { template: slimLibrary({ blocks: [], templates: [kept.t] }, true).templates[0], priceSay: priceWords(kept.t.price), stories, library: slimLibrary(after, true) };
+  return shown(token, kept.t, stories);
+}
+async function shown(token: string | null, t: SavedTemplate, stories: number): Promise<KeptTemplate> {
+  const { seed, s, me } = await who(token);
+  const l = s.p3lib?.[me.id] ?? { blocks: [], templates: [] };
+  return { template: slimLibrary({ blocks: [], templates: [t] }, true).templates[0], page: pageOf(seed, s, me, t), priceSay: priceWords(t.price), stories, library: slimLibrary(l, true) };
+}
+/** One they saved earlier, to look at. */
+export async function openTemplate3(token: string | null, id: unknown): Promise<KeptTemplate> {
+  const { s, me } = await gate(token);
+  const t = s.p3lib?.[me.id]?.templates.find((x) => x.id === id);
+  if (!t) throw new ProposalProblem("That one isn't in your library anymore.", 409);
+  return shown(token, t, 0);
 }
