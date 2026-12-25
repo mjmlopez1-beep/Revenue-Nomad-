@@ -534,7 +534,7 @@ async function inBrowser() {
     await seen(p, '.pb-chips button:has-text("Granola: Vera Tran")');
     const chips: string[] = await p.locator('.pb-chips button:has-text("Granola")').allInnerTexts();
     check("two calls with one person are told apart by their day", chips.length === 3 && chips[0].includes(dayOf(iso(-DAY))) && chips[1].includes(dayOf(iso(-4 * DAY))) && chips[0] !== chips[1], chips);
-    check("  a crowded call names one and counts the rest", /Renee Oduya and 10 more/.test(chips[2]), chips[2]);
+    check("  a crowded call names one and counts the rest", /Renee Oduya\s+and 10 more/.test(chips[2]), chips[2]);
     await p.click('.pb-chips button:has-text("Renee Oduya")');
     await seen(p, ".pb-file");
     await shot(p, "crowded-call-390");
