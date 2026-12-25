@@ -1095,7 +1095,7 @@ function pageOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: Return
   return client3({ companyName: "Your next client", fields: { "provider.company": t.firm ?? "" }, p3: x }, { name: me.name, title: PI.titleOf(s, me) });
 }
 /** For fromFile.ts: the same way in, ids, lines, and the page a template makes. */
-export const p3Internals = { who, rid, line, pageOf, bank };
+export const p3Internals = { who, rid, line, pageOf, bank, mine3, open, change, log };
 /** Save one block to the library, words and look. The fees, the cases and Accept are built by code, so they are not saved. */
 export async function saveBlock3(token: string | null, id: string, a: { block?: unknown; name?: unknown }, nowMs = Date.now()): Promise<P3Library> {
   return lib(token, nowMs, (l, s, memberId, now) => {
@@ -1282,6 +1282,4 @@ export async function sell3(token: string | null): Promise<{ kinds: Sell3[]; sen
   return { kinds: [...kinds, ...rest], sent: kinds.reduce((a, k) => a + k.sent, 0), won: kinds.reduce((a, k) => a + k.won, 0), work: bank(seed, s, me.id, null, "").all.length > 0 };
 }
 
-/** For ./lookOps.ts, which changes a proposal the way patch3 does. */
-export const p3Internals = { who, mine3, open, change, log };
 export type { LiveProblem };
