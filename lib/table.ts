@@ -14759,7 +14759,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // Each member's pipeline (their deals, notes and intros) is theirs alone as well, and so are their plans for a way in (routes; the anonymous routeStats counts go).
   // Proposals are a member's own and a client's signature: never in the export. Documents to sign and a member's own templates neither, nor a member's AI usage.
   // A member's notes on companies (lib/companyNotes.ts) are theirs alone as well, and so is their Evidence Bank (lib/evidence) and its AI agreement.
-  // The bell's inbox (lines that name what the member opened) and the watch pass's keys and queues are theirs alone too; the alert log (counts) and the alerts' switches stay.
+  // The bell's inbox (lines that name what the member opened) and the watch pass's keys and queues are theirs alone too; the alert log (counts, below) and the alerts' switches stay.
   // A member's outbox (lib/send: who they wrote to, the sealed permission to send) is theirs alone as well.
   // A member's My signals and Act now marks (lib/signals) are theirs alone too.
   // The time zone a member's browser sent is read for their own day and never leaves.
@@ -14789,6 +14789,15 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
       return [id, { ...p, journey: { ...j, ...(start ? { start: { at: start.at } } : {}) } }];
     }),
   );
+  // Who was told that a company looked at them (lib/visitors), and when, is theirs alone: the alert log leaves without those rows.
+  const alertLog =
+    s.alertLog &&
+    Object.fromEntries(
+      Object.entries(s.alertLog).flatMap(([id, log]) => {
+        const rows = log.filter((x) => x.alert !== "looking");
+        return rows.length ? [[id, rows]] : [];
+      }),
+    );
   // An invite's note is a message a member wrote: it leaves without its text too.
   const seatInvites = s.seatInvites?.map(({ note: _note, ...x }) => x); // eslint-disable-line @typescript-eslint/no-unused-vars
   // Webhook URLs are secrets (anyone with one can post to that Slack channel): they leave as "connected" only, with no alerts waiting.
@@ -14805,6 +14814,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   return {
     ...rest,
     profiles,
+    ...(alertLog ? { alertLog } : {}),
     ...(workflows ? { workflows } : {}),
     ...(connector ? { connector } : {}),
     ...(conversations ? { conversations } : {}),

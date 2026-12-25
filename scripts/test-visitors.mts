@@ -977,6 +977,12 @@ try {
   const off1 = /unsubscribe\?[^"\s<>)]*a=looking[^"\s<>)]*/.exec(`${mail?.text} ${mail?.html}`)?.[0].replace(/&amp;/g, "&");
   const q = new URLSearchParams(off1?.split("?")[1] ?? "");
   const offNames = await alertOffByLink(q.get("m"), q.get("a"), q.get("s"));
+  // Ana's looks were told in the bell, in Slack and by email.
+  await t.tableInternals.mutate((d) => void (((d as Any).alertLog.m_ana as Any[]).push({ at: ago(0), alert: "digest", kind: "digest", channel: "email", count: 2 })));
+  const logOf = (x: unknown) => ((x as Any).alertLog ?? {}) as Record<string, Any[]>;
+  const toldIn = [...new Set(Object.values(logOf(await t.loadState())).flat().filter((x) => x.alert === "looking").map((x) => x.channel))].sort().join();
+  const download = await t.exportState();
+  check("the admin's download never says who was told that a company looked, or when; the rest of the alert log stays", toldIn === "bell,email,slack" && !Object.values(logOf(download)).flat().some((x) => x.alert === "looking") && logOf(download).m_ana?.length === 1 && !("m_ben" in logOf(download)), [toldIn, logOf(download)]);
   check("that tap turns the same switch off", offNames?.join() === "A company looked at you" && ((await t.loadState()) as Any).alertPrefs.m_ana.looking.on === false, [off1, offNames]);
   await looking("m_ana", { on: true });
   await looking("m_ben", { email: true });
