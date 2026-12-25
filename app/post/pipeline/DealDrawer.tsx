@@ -68,7 +68,6 @@ export function DealDrawer({
   const [busy, setBusy] = useState(false);
   const lock = r.name === null;
   const label = r.name ?? "the locked company";
-  const n = nextOf(r, today);
   const at = LINE.indexOf(r.stage);
   const open = isOpen(r.stage);
   const way = wayOf(r, route);
@@ -76,6 +75,8 @@ export function DealDrawer({
   const first = r.stage === "reach" && !askedOf(r);
   const best = useWayIn(!lock && !way && first ? r.company : null);
   const record = useRecord(!lock && r.stage === "reach" ? r.company : null);
+  // At Target the step is the company's own way in, so the line and the button name the same one.
+  const n = nextOf(r, today, record?.nextStep.label || null);
   const run = async (a: Parameters<typeof pipelineAct>[0]) => {
     if (busy) return;
     setBusy(true);

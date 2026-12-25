@@ -10,7 +10,7 @@
  */
 import { useState } from "react";
 import type { PipelineRec } from "@/lib/pipeline";
-import { monthWords, monthlyValue, wonSeatFields } from "@/lib/pipeline";
+import { dollarsIn, monthWords, monthlyValue, wonSeatFields } from "@/lib/pipeline";
 import { useToast } from "../ui/shared";
 import { Sheet, useUi } from "./ui";
 import { pipelineAct } from "./pipelineStore";
@@ -22,16 +22,17 @@ export function WonSheet({ rec, onClose }: { rec: PipelineRec; onClose: () => vo
   const toast = useToast();
   const w = rec.won;
   const [pricing, setPricing] = useState<"monthly" | "hourly">(w?.pricing ?? "monthly");
-  // The deal's own monthly value (typed on the card, or from its proposal) is the rate to start from: never a placeholder.
+  // What the deal has (its monthly value, and on the new Pipeline when work starts and for how long) is there to start from: never a placeholder.
   const [rate, setRate] = useState(w ? String(w.rate) : rec.value ? String(rec.value) : "");
   const [hours, setHours] = useState(w?.hours ? String(w.hours) : "");
-  const [start, setStart] = useState(w?.start ?? new Date().toISOString().slice(0, 7));
-  const [months, setMonths] = useState(w?.months ? String(w.months) : "");
+  const [start, setStart] = useState(w?.start ?? rec.start ?? new Date().toISOString().slice(0, 7));
+  const [months, setMonths] = useState(String((w ? w.months : rec.months) ?? ""));
   const [merlin, setMerlin] = useState(w ? w.merlin : rec.merlinDefault);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(!!w);
-  const num = (v: string) => Number(v.replace(/[$,\s]/g, ""));
+  // As the server reads it: "9.5k" is $9,500 here too.
+  const num = dollarsIn;
   const value = rate ? monthlyValue({ pricing, rate: num(rate) || 0, hours: hours ? num(hours) : null }) : 0;
   const save = async () => {
     if (busy) return false;
