@@ -185,7 +185,10 @@ export function useMoney(): { page: MoneyPage | null; failed: string | null } {
   return { page, failed: bad };
 }
 
-/** A tap with its toast: what was done, with Undo when there is one, or the sentence that says why not. */
+/**
+ * A tap with its toast: what was done, with Undo when there is one, or the sentence that says why not. `quiet`: the page shows
+ * it by itself. Not when a deal in Pipeline moved with it: that is on another page, so it is said, with the one Undo for both.
+ */
 export function useAct() {
   const toast = useToast();
   return useCallback(
@@ -193,7 +196,7 @@ export function useAct() {
       const a = await money(op);
       if (!a.ok) {
         toast(a.say, true);
-      } else if (!o.quiet && a.say) {
+      } else if ((!o.quiet || a.deals) && a.say) {
         const undo = a.undo;
         toast(a.say, false, undo ? { action: { label: "Undo", onClick: () => void money({ op: "undo", id: undo }).then((u) => !u.ok && toast(u.say, true)) } } : undefined);
       }

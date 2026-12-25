@@ -612,7 +612,8 @@ function askRules(): { rules: Said["rules"]; asked: number } {
           return [P.detectAll(l, { signals, replies, peers, gmail, newAt, newId: () => `new${id++}` }, NOW + later * DAY), l];
         });
     ask("what is left out of suggestions", () => P.pipelineHidden(copy(log), NOW));
-    ask("the outcomes admin counts", () => P.outcomeStats({ pipeline: { a: copy(log) } }, NOW));
+    // Money counts how many members the two sums are made of (RN_MONEY): two numbers more, which no page shows with it off.
+    ask("the outcomes admin counts", () => (({ monthlyMembers: _m, monthlyMembersThroughMerlin: _t, ...x }: Any) => x)(P.outcomeStats({ pipeline: { a: copy(log) } }, NOW)));
     for (const see of [undefined, { signals, replies, peers, gmail: true }]) ask(`which follow-ups are due${see ? ", after a look at Gmail" : ""}`, () => P.dueFollowUps({ pipeline: { a: copy(log) } }, "a", NOW, see).map(({ waits: _w, ...f }: Any) => f));
     for (const [what, g, c, p] of [["all of it", true, true, true], ["Gmail", true, false, false], ["the calendar", false, true, false], ["contacts", false, false, true]] as const)
       ask(`Google taken off, ${what}`, () => {

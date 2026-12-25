@@ -1637,8 +1637,14 @@ part("10. What stays private");
     ["the deal itself, with everything written on it", async () => entry("mo_lark")],
     ["the download", async () => T.exportState()],
     ["the connector, for this member too", async () => [await X.myPipeline(ctx("VERA")), await X.myAccount(ctx("VERA")), await X.todaysMoves(ctx("VERA")), await X.myNetwork(ctx("VERA")), await X.myVoice(ctx("VERA"))]],
-    ["their pipeline and follow-ups", async () => [await PA.pipelineViewFor(TOK.VERA), await PA.dueFollowUpsFor(ID.VERA)]],
+    ["their follow-ups, which the emails read", async () => ({ asked: "the follow-ups due", due: await PA.dueFollowUpsFor(ID.VERA) })],
+    // Their own Pipeline says what the client of a deal they won pays (lib/moneyStore.ts wonPay): that one line, and nothing else of Money.
+    ["their pipeline, but for the won deal's own pay", async () => ((v) => ({ ...v, entries: v.entries.map(({ pays: _pays, ...e }) => e) }))((await PA.pipelineViewFor(TOK.VERA))!)],
   ];
+  {
+    const paid = (await PA.pipelineViewFor(TOK.VERA))!.entries.filter((e) => e.pays).map((e) => [e.id, e.stage, e.pays!.says]);
+    check("their own pipeline says it on the deal they won, and on no other", JSON.stringify(paid) === JSON.stringify([["mo_lark", "won", "$13,337 a month"]]), paid);
+  }
   for (const [name, read] of PLACES) {
     const said = JSON.stringify(await read());
     check(`not in ${name}`, said.length > 20 && !SECRET.some((w) => said.includes(w)), [said.length, SECRET.filter((w) => said.includes(w))]);

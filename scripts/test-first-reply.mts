@@ -987,7 +987,8 @@ async function server() {
   const wordsAt = async (k: Who) => {
     const v = (await PA.pipelineViewFor(TOK[k]))!;
     const e = v.entries.find((x) => x.id === omar(k))!;
-    const d = await day(k);
+    // Home's day is kept for a while under one switch: another time zone is another day, so each switch is read for itself.
+    const d = (await homeDay(TOK[k], process.env.RN_PIPE2 === "1" ? "Etc/UTC" : "UTC"))!;
     return {
       other: !!e.other, row: d.follow.find((f) => f.entry === e.id)?.title, button: d.follow.find((f) => f.entry === e.id)?.button, deal: dealStep(e), step: (await companyRecords(TOK[k], [e.company])).get(e.company)?.nextStep.label,
       bell: dealLines({ items: [{ id: "x", at: "", kind: "reply", line: "", href: null, deal: e.id, read: false } as any], unread: 1 }, v).items[0]?.line,
@@ -1004,8 +1005,9 @@ async function server() {
     const card = [false, true].map((own) => stepCard(factsOf(e), "Quarry Analytics", { own }));
     const t = await wordsAt("TALK");
     delete process.env.RN_PIPE2;
-    fault(8, "the new Pipeline on, the same: nobody is named, on its own cards too", w.other && w.row === "Someone at Quarry Analytics wrote back" && [w.button, w.deal, w.step].every((x) => x === "Write back") && !/Omar/.test(JSON.stringify([w, card])), [w, card]);
-    fault(8, "the new Pipeline on: Omar wrote, so every one of them names Omar", !t.other && [t.button, t.deal, t.step].every((x) => x === "Reply to Omar"), t);
+    const asks = "Quarry Analytics is waiting for you to write back.";
+    fault(8, "the new Pipeline on, the same: nobody is named, on its own cards too", w.other && w.row === asks && [w.button, w.deal, w.step].every((x) => x === "Write back") && !/Omar/.test(JSON.stringify([w, card])), [w, card]);
+    fault(8, "the new Pipeline on: Omar wrote, so the deal, the company's page and the bell name Omar, and Home asks what Pipeline's Today asks", !t.other && t.row === asks && t.button === "Write back" && [t.deal, t.step].every((x) => x === "Reply to Omar") && t.bell === "Omar Haddad wrote back from Quarry Analytics", t);
   }
   const talk = await wordsAt("TALK");
   fault(8, "Omar wrote, as the member said: every one of them names Omar", !talk.other && talk.row === "Omar Haddad at Quarry Analytics replied" && [talk.button, talk.deal, talk.step].every((x) => x === "Reply to Omar") && talk.bell === "Omar Haddad wrote back from Quarry Analytics", talk);

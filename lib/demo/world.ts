@@ -11,8 +11,9 @@
  *   fresh   Avery Kline, who signed up this morning. Set-up, first picks and the first reply are all still ahead.
  *
  * Every company, person, address, price and message is invented, each company's name was looked up so it is no real company's,
- * and every website and email ends in .example, which can never exist. Every date hangs on the day the world is made, so it
- * is never old. Sign-in tokens come from the caller: this repository is public.
+ * and every website and every contact's email ends in .example, which can never exist. Members are at example.com, all of them:
+ * that is how Merlin knows a whole world is made up (lib/testRecords.ts madeUpMembers) and leaves nobody out as a test account.
+ * Every date hangs on the day the world is made, so it is never old. Sign-in tokens come from the caller: this repository is public.
  */
 import type { MoneyBook } from "../moneyTypes";
 import type { PipelineEntry, PipelineLog, Stage } from "../pipeline";
@@ -172,7 +173,7 @@ export function demoWorld(nowMs: number, token: (who: string) => string): DemoWo
   const id = DEMO_ID;
 
   /* ----- the seed ----- */
-  const member = (mid: string, name: string, title: string, who = mid) => ({ id: mid, name, email: `${name.split(" ")[0].toLowerCase()}@${name.toLowerCase().replace(/[^a-z]+/g, "")}.example`, title, token: token(who) });
+  const member = (mid: string, name: string, title: string, who = mid) => ({ id: mid, name, email: `${name.toLowerCase().replace(/[^a-z]+/g, ".")}@example.com`, title, token: token(who) });
   const companies = COMPANIES.map(([cid, name, industry, employees, revenue, hq, motion, customerSize, dealSize, salesCycle, about]) => ({ id: cid, fields: { name, website: site(name), industry, employees, revenue, hq, businessModel: industry === "Food & Beverage CPG" ? "B2B2C" : "B2B", motion, customerSize, dealSize, salesCycle, about } }));
   const engagements = [
     ...HIRING.map(([companyId, role, fn, type], k) => ({ id: roleId(k), companyId, verified: false, fields: { source: "Demand scan", role, function: fn, type, status: "Open role", posting: `https://jobs.${site(NAME[companyId])}/${role.toLowerCase().replace(/[^a-z]+/g, "-")}` } })),
