@@ -49,6 +49,11 @@ import { likelyKeys, spelledName } from "../likelyName";
 import { seatNameFor } from "../seatName";
 import { calledDecider } from "../decidesTitle";
 import { blockedWith } from "../paths/links";
+import { shownName } from "../paths/place";
+import type { MemberPaths } from "../paths/types";
+import { asDraftName, draftName } from "../personDrafts";
+import { giveWay } from "../stateCopy";
+import { forgetKnown } from "../notify/knownForget";
 export { nameMatchKey };
 
 const DAY = 86_400_000;
@@ -411,14 +416,41 @@ export async function refreshDue(nowMs = Date.now()): Promise<number> {
 function peopleOf(srcs: (SourceData | undefined)[]): { names: Set<string>; emails: Set<string> } {
   const names = new Set<string>();
   const emails = new Set<string>();
-  for (const src of srcs) {
-    if (!src) continue;
-    for (const p of [...Object.values(src.companies).flatMap((c) => c.people), ...(src.loose ?? []), ...(src.sameName ?? [])]) {
-      if (p.name) names.add(p.name.trim().toLowerCase());
-      if (p.email) emails.add(p.email.trim().toLowerCase());
-    }
+  for (const p of peopleIn(srcs)) {
+    if (p.name) names.add(p.name.trim().toLowerCase());
+    if (p.email) emails.add(p.email.trim().toLowerCase());
   }
   return { names, emails };
+}
+const peopleIn = (srcs: (SourceData | undefined)[]) => srcs.flatMap((src) => (src ? [...Object.values(src.companies).flatMap((c) => c.people), ...(src.loose ?? []), ...(src.sameName ?? [])] : []));
+
+/**
+ * The notes the member started (lib/personDrafts.ts) to someone only these reads named: nobody left in their network, in their own
+ * files or on that company's record. Worked out before the save that deletes them (forgetIn).
+ */
+async function notesFrom(seed: Seed, s: State, memberId: string, what: "everything" | "google" | "gmail"): Promise<string[]> {
+  const n = netOf(s, memberId);
+  const keys = Object.keys(s.personDrafts?.[memberId] ?? {});
+  if (!n || !keys.length) return [];
+  const spell = (name: string | null | undefined) => asDraftName(shownName(name ?? ""));
+  const goes = new Set(peopleIn(what === "gmail" ? [n.gm] : [n.cal, n.con, n.gm]).map((p) => spell(p.name)));
+  let due = keys.filter((k) => goes.has(draftName(k)));
+  if (!due.length) return [];
+  const files = (s as State & { paths?: Record<string, MemberPaths> }).paths?.[memberId];
+  const known = [...(files?.linkedin?.rows ?? []).map((r) => `${r.f} ${r.l}`), ...(files?.csv?.rows ?? []).map((r) => r.n), ...peopleIn(what === "gmail" ? [n.cal, n.con] : []).map((p) => p.name)];
+  const stay = new Set<string>();
+  for (let i = 0; i < known.length; i++) {
+    if (i % 500 === 499) await giveWay();
+    stay.add(spell(known[i]));
+  }
+  due = due.filter((k) => !stay.has(draftName(k)));
+  if (!due.length) return [];
+  const g = await T.graphSliced(seed, s);
+  const at = new Set(due.map((k) => k.slice(0, k.indexOf("|"))));
+  const onRecord = new Set<string>();
+  for (const [nodes, f] of [[g.contacts, "name"], [g.engagements, "operator"]] as const)
+    for (const x of nodes.values()) if (at.has(T.pubId(x.companyId))) onRecord.add(`${T.pubId(x.companyId)}|${spell(T.live(x, s, f))}`);
+  return due.filter((k) => !onRecord.has(k));
 }
 
 /**
@@ -432,7 +464,8 @@ function peopleOf(srcs: (SourceData | undefined)[]): { names: Set<string>; email
  * entries go, the rest keep their stages and dates without the person's name, title or "Detected
  * from"). Smart ways in (lib/paths), "You know this person", Your way in, moves and Crystal Ball's
  * "You know someone" are worked out from the network when asked for and never kept, so they go
- * with it, and so does a plan for a way in whose route went through someone from Google (State.routes).
+ * with it, and so does a plan for a way in whose route went through someone from Google (State.routes), a line of the bell about
+ * someone only Google knew (lib/notify/knownForget.ts) and the notes the member started to them (`notes`, notesFrom).
  * The LinkedIn import (State.paths) is the member's own upload, with its own Delete.
  */
 /** What the member said about a contact goes with the contact (lib/paths/same.ts): only answers about people still in their network stay. */
@@ -442,9 +475,10 @@ function pruneSame(n: MemberNetwork): void {
   n.same = n.same.map((x) => ({ ...x, keys: x.keys.filter((k) => left.has(k.slice(2))) })).filter((x) => x.keys.length);
   if (!n.same.length) delete n.same;
 }
-function forgetIn(s: State, memberId: string, what: "everything" | "google" | "gmail") {
+function forgetIn(s: State, memberId: string, what: "everything" | "google" | "gmail", notes: string[]) {
   const n = netOf(s, memberId);
   const gmailOnly = what === "gmail";
+  for (const k of notes) delete s.personDrafts?.[memberId]?.[k];
   const log = s.pipeline?.[memberId];
   if (log) P.forgetGoogle(log, { gmail: true, calendar: !gmailOnly, google: !gmailOnly, ...peopleOf(gmailOnly ? [n?.gm] : [n?.cal, n?.con, n?.gm]) });
   // Your way in (lib/paths/plan.ts): a plan whose route went through someone from Google goes with it.
@@ -456,6 +490,7 @@ function forgetIn(s: State, memberId: string, what: "everything" | "google" | "g
       delete n.gm;
       pruneSame(n);
     }
+    forgetKnown(s, memberId);
     return;
   }
   access.delete(`${memberId}:google`);
@@ -465,6 +500,8 @@ function forgetIn(s: State, memberId: string, what: "everything" | "google" | "g
   forgetGrant(s, memberId);
   if (what === "google" && (n?.claude || n?.waiting)) netsOf(s)[memberId] = { ...(n.claude ? { claude: n.claude } : {}), ...(n.waiting ? { waiting: n.waiting } : {}), ...(n.asked ? { asked: n.asked } : {}) };
   else delete netsOf(s)[memberId];
+  // Last, once the network is gone: the bell's lines about someone only Google knew.
+  forgetKnown(s, memberId);
 }
 
 const dueToExpire = (n: MemberNetwork, nowMs: number) => [n.google, n.gmail].some((l) => l?.status === "reconnect" && (!l.goneAt || goneExpired(l.goneAt, nowMs)));
@@ -485,6 +522,13 @@ export async function expireRevoked(nowMs = Date.now(), only?: string): Promise<
     .filter(([id, n]) => (!only || id === only) && (dueToExpire(n, nowMs) || old(n)))
     .map(([id]) => id);
   if (!todo.length) return 0;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const goingOf = (n: MemberNetwork | undefined) => (n?.google?.status === "reconnect" && goneExpired(n.google.goneAt, nowMs) ? "google" : n?.gmail?.status === "reconnect" && goneExpired(n.gmail.goneAt, nowMs) ? "gmail" : null);
+  const notes = new Map<string, string[]>();
+  for (const id of todo) {
+    const what = goingOf(netOf(s, id));
+    if (what) notes.set(id, await notesFrom(seed, s, id, what));
+  }
   return T.mutate((d) => {
     let k = 0;
     for (const id of todo) {
@@ -492,9 +536,9 @@ export async function expireRevoked(nowMs = Date.now(), only?: string): Promise<
       if (!n) continue;
       if (old(n)) delete n.waiting;
       for (const l of [n.google, n.gmail]) if (l?.status === "reconnect" && !l.goneAt) l.goneAt = new Date(nowMs).toISOString();
-      if (n.google?.status === "reconnect" && goneExpired(n.google.goneAt, nowMs)) forgetIn(d, id, "google");
-      else if (n.gmail?.status === "reconnect" && goneExpired(n.gmail.goneAt, nowMs)) forgetIn(d, id, "gmail");
-      else continue;
+      const what = goingOf(n);
+      if (!what) continue;
+      forgetIn(d, id, what, notes.get(id) ?? []);
       k++;
     }
     return k;
@@ -1268,7 +1312,8 @@ export async function disconnectAll(token: string | null): Promise<NetworkAnswer
   // Approve and send's permission (lib/send) is revoked with the rest.
   const sendT = sendGrantToken(w.s, w.m.id);
   if (sendT) tokens.push(sendT);
-  await T.mutate((s) => forgetIn(s, w.m.id, "everything"));
+  const notes = await notesFrom(w.seed, w.s, w.m.id, "everything");
+  await T.mutate((s) => forgetIn(s, w.m.id, "everything", notes));
   await Promise.all(tokens.map((t) => G.revoke(t)));
   return (await networkView(token))!;
 }
@@ -1278,8 +1323,9 @@ export async function dropGmail(token: string | null): Promise<NetworkAnswer> {
   const w = await who(token);
   if (!w) throw new ActionError(SIGNED_OUT);
   const l = netOf(w.s, w.m.id)?.gmail;
+  const notes = await notesFrom(w.seed, w.s, w.m.id, "gmail");
   await T.mutate((s) => {
-    if (netOf(s, w.m.id)) forgetIn(s, w.m.id, "gmail");
+    if (netOf(s, w.m.id)) forgetIn(s, w.m.id, "gmail", notes);
   });
   access.delete(`${w.m.id}:gmail`);
   // On the main client the Gmail grant is the same grant as Calendar and Contacts: revoking it would stop those too.

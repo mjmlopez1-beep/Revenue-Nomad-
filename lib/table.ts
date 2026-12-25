@@ -3721,6 +3721,17 @@ function refundPaid(s: State, k: string, now: string, why?: LedgerEntry["why"]):
   delete s.unlocks[k];
   return n;
 }
+/** A person's record goes with their name: every fact on it, the credit back to whoever paid to see one. Answers how many were. */
+function recordOff(s: State, pid: string, now: string): number {
+  let back = 0;
+  for (const f of ["name", "title", "relationship", "email", "phone", "linkedin"]) {
+    const k = fkey(pid, f);
+    back += refundPaid(s, k, now, "name");
+    delete s.values[k];
+    delete s.verifications[k];
+  }
+  return back;
+}
 /**
  * Take a name from public profiles off a seat, for everyone, at once: the seat reads as unnamed
  * (its role is free again and it can be claimed), whoever paid to see the name gets the credit back
@@ -3732,7 +3743,8 @@ function takeNameOff(s: State, engId: string, how: NamesState["removed"][string]
   s.values[k] = { value: "", by: "seed", at: now, status: "removed" };
   delete s.verifications[k];
   // A fractional bought on Fractionals through this seat ("<seat>.person") bought this name too: it comes back the same way.
-  const back = refundPaid(s, k, now, "name") + refundPaid(s, fkey(engId, "person"), now, "name");
+  // So does what the starter set has for them, on the record made from this seat (starterSeatPeople).
+  const back = refundPaid(s, k, now, "name") + refundPaid(s, fkey(engId, "person"), now, "name") + recordOff(s, starterPersonId(engId), now);
   (s.names ??= emptyNames()).removed[engId] = { at: now, how };
   // Their email from their own website goes with the name, on every seat of theirs, and is never read again.
   if (seedCache) ownEmailOff(s, seedCache.seed, engId, now);
@@ -14974,6 +14986,7 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
     del(s.peers.mutes);
     del(s.peers.seen);
   }
+  purgeRest(s, id);
   // Facts and records they added to companies stay, attributed to nobody.
   for (const [k, v] of Object.entries(readOf(s.values))) {
     if (v.by === id) s.values[k].by = FORMER_MEMBER;
@@ -14993,6 +15006,38 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   // Their saved signature (its PNG file is removed by the caller).
   if (s.memberSignatures) delete s.memberSignatures[id];
   return { memberId: id, googleTokens, documentIds, sendIds };
+}
+
+/**
+ * The rest of an account's purge, looked for again at every account purged before (lib/oldCopies.ts): their set-up draft, saved
+ * proposal blocks and templates, the company cards they shared, the leads they referred by email (the other person's name and
+ * address, and their words), and the email their own sign-up replaced on a record. True when there was anything.
+ */
+function purgeRest(s: State, id: string): boolean {
+  let any = false;
+  const del = (rec: Record<string, unknown> | undefined, k = id) => {
+    if (!rec || !(k in rec)) return;
+    delete rec[k];
+    any = true;
+  };
+  del(s.setupDrafts);
+  del(s.p3lib);
+  del(s.peers?.offers);
+  for (const [k, x] of Object.entries(readOf(s.shares ?? {}))) if (x.by === id) del(s.shares, k);
+  // A link they joined through goes too: it has their address on it (as an invite does).
+  const theirs = (l: { by: string; joined?: string }) => l.by === id || l.joined === id;
+  if (s.peers?.links && readOf(s.peers.links).some(theirs)) {
+    s.peers.links = readOf(s.peers.links).filter((l) => !theirs(l));
+    any = true;
+  }
+  for (const [k, rows] of Object.entries(readOf(s.emailHistory ?? {}))) {
+    const rest = rows.filter((r) => r.member !== id);
+    if (rest.length === rows.length) continue;
+    if (rest.length) s.emailHistory![k] = rest;
+    else delete s.emailHistory![k];
+    any = true;
+  }
+  return any;
 }
 
 /** A closed account's inbox hash is blocked: Merlin sends it nothing (lib/email.ts setMailBlock). */
@@ -15470,7 +15515,7 @@ export const tableInternals = {
   // Open data on paid plans: what the member's plan opens (accessOf), the trial's opens.
   accessFor, openPlan, planSees, trialOpensLeft,
   // Closing an account (lib/account.ts): its personal data deleted after CLOSURE_DAYS; the member index rebuilt after a restore.
-  purgeMember,
+  purgeMember, purgeRest,
   addTestMember,
   // The admin portal (lib/adminPortal.ts): each member's first actions, and the billing panel's counts.
   startedOf, billingStats,
@@ -15997,15 +16042,14 @@ function leaderNameOff(s: State, g: Graph, companyId: string, name: string, now:
     for (const [fn, l] of Object.entries(rec.aside?.functions ?? {})) if (l.name && sameName(l.name, name)) delete rec.aside!.functions![fn];
     if (rec.aside?.top && sameName(rec.aside.top.name, name)) delete rec.aside.top;
   }
+  // Nor does the list of who the company's site named before (people moves), there or moved aside.
+  const them = (r: { n: string; companyId: string }) => r.companyId === companyId && sameName(r.n, name);
+  if (s.peopleSeen?.some(them)) s.peopleSeen = s.peopleSeen.filter((r) => !them(r));
+  if (rec?.aside?.seen?.some(them)) rec.aside.seen = rec.aside.seen.filter((r) => !them(r));
   // Their record on Merlin: what members added to it and paid for goes with it, the credit back.
   const pid = leaderPersonId(companyId, name);
   if (g.contacts.get(pid)?.site || Object.keys(s.unlocks).some((k) => k.startsWith(`${pid}.`)) || Object.keys(s.values).some((k) => k.startsWith(`${pid}.`))) {
-    for (const f of ["name", "title", "relationship", "email", "phone", "linkedin"]) {
-      const k = fkey(pid, f);
-      refundPaid(s, k, now, "name");
-      delete s.values[k];
-      delete s.verifications[k];
-    }
+    recordOff(s, pid, now);
     off = 1;
   }
   return off;
