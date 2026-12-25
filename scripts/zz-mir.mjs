@@ -1,10 +1,13 @@
 // The mirror's own check (scripts/test-db-mirror.mts) of several versions, one after another on one machine, each with a build of its own.
 // Six rounds of its speed part, with each server's own time a save and where it went.
-//   MIRROR_PORT=<port> node scripts/zz-mir.mjs <sha> <sha>...      For the comparison only, never for a release.
+//   MIRROR_PORT=<port> node scripts/zz-mir.mjs <old sha> <new sha>      For the comparison only, never for a release.
+// On the machine's own disk, then on a slow one that Merlin's file and Postgres share (3 ms more for every flush), then on that one with
+// Postgres not waiting for its own flush at a commit. Ends as failed, so its log is printed.
 import { execSync, spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-const shas = process.argv.slice(2);
+const [old, neu] = process.argv.slice(2);
+const shas = [old, neu];
 const box = path.resolve("..", "mir");
 mkdirSync(box, { recursive: true });
 const sh = (c, cwd = process.cwd(), env = {}) => {
@@ -87,26 +90,66 @@ for (const sha of new Set(shas)) {
   if (!process.env.MIR_NO_BUILD) sh("npm run build", dir, { RN_BUILD_SKIP_TYPES: "1", NEXT_TELEMETRY_DISABLED: "1" });
   console.log(`${sha.slice(0, 8)} built at ${Math.round((Date.now() - T0) / 1000)} s`);
 }
-const by = {};
-for (const sha of shas) {
-  const r = spawnSync("npx", ["tsx", "scripts/zz-db-mirror.mts"], { cwd: dirs[sha], env: process.env, encoding: "utf8", maxBuffer: 1 << 28 });
-  const lines = (r.stdout ?? "").split("\n");
-  console.log(`== ${sha.slice(0, 8)}: ended with ${r.status}; ${lines.find((l) => / passed, /.test(l)) ?? (r.stderr ?? "").slice(-900)}`);
-  for (const l of lines.filter((x) => /mirror work per pass|^FAIL/.test(x))) console.log(l.slice(0, 260));
-  for (const l of lines.filter((x) => x.startsWith("ZZR "))) {
-    console.log(l.slice(4));
-    (by[sha.slice(0, 8)] ??= []).push(JSON.parse(l.slice(4)));
+const say = (x) => console.log(x);
+say(`cpu: ${readFileSync("/proc/cpuinfo", "utf8").match(/model name\s*: (.*)/)?.[1]}, ${readFileSync("/proc/cpuinfo", "utf8").match(/processor/g).length} of them; kernel ${sh("uname -r").trim()}`);
+/** How long a small write and its flush take there, in ms: the middle and the 95th of 100. */
+const flush = async (dir) => {
+  const fs = await import("node:fs/promises");
+  const ms = [];
+  for (let i = 0; i < 100; i++) {
+    const fh = await fs.open(path.join(dir, "zz-flush"), "w");
+    await fh.write("x".repeat(4096));
+    const t = performance.now();
+    await fh.sync();
+    ms.push(performance.now() - t);
+    await fh.close();
   }
-}
+  ms.sort((a, b) => a - b);
+  return `a flush there takes ${ms[50].toFixed(2)} ms, 95th ${ms[95].toFixed(2)}`;
+};
 const mid = (l) => [...l].sort((a, b) => a - b)[Math.floor(l.length / 2)];
-const said = [];
-for (const [k, l] of Object.entries(by)) {
-  const over = l.map((x) => (x.on.p95 / x.off.p95 - 1) * 100);
-  const secs = {};
-  for (const x of l) for (const [n, v] of Object.entries(x.sec)) (secs[n] ??= [[], []]).forEach((a, i) => a.push(v[i]));
-  console.log(`${k}, ${l.length} rounds, with the mirror and without: p50 ${mid(l.map((x) => x.on.p50))} / ${mid(l.map((x) => x.off.p50))}; p95 ${mid(l.map((x) => x.on.p95))} / ${mid(l.map((x) => x.off.p95))}; a pair's difference, p50 ${mid(l.map((x) => x.diff.p50))}; the thread's own time a save ${mid(l.map((x) => x.thread[0]))} / ${mid(l.map((x) => x.thread[1]))}, the process ${mid(l.map((x) => x.process[0]))} / ${mid(l.map((x) => x.process[1]))}`);
-  console.log(`   p95 over by ${over.map((x) => x.toFixed(0)).join(" ")} %; p50 over by ${l.map((x) => ((x.on.p50 / x.off.p50 - 1) * 100).toFixed(0)).join(" ")} %`);
-  console.log(`   ms a save, with / without: ${Object.entries(secs).map(([n, v]) => [n, mid(v[0]), mid(v[1])]).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([n, a, b]) => `${n} ${a}/${b}`).join(", ")}`);
-  said.push(`${k}: p95 ${mid(l.map((x) => x.on.p95))}/${mid(l.map((x) => x.off.p95))}, p50 ${mid(l.map((x) => x.on.p50))}/${mid(l.map((x) => x.off.p50))}, ${over.filter((x) => x <= 10).length} of ${l.length} rounds within 10 %, thread ${mid(l.map((x) => x.thread[0]))}/${mid(l.map((x) => x.thread[1]))}`);
+const all = {};
+const go = (where, sha, env) => {
+  const r = spawnSync("npx", ["tsx", "scripts/zz-db-mirror.mts"], { cwd: dirs[sha], env: { ...process.env, ...env }, encoding: "utf8", maxBuffer: 1 << 28 });
+  const lines = (r.stdout ?? "").split("\n");
+  const rounds = lines.filter((x) => x.startsWith("ZZR ")).map((l) => JSON.parse(l.slice(4)));
+  const pg = lines.find((l) => l.includes("mirror work per pass"))?.trim() ?? "?";
+  const over = rounds.map((x) => (x.on.p95 / x.off.p95 - 1) * 100);
+  const red = [0, 3].filter((k) => over.slice(k, k + 3).every((x) => x > 10)).length;
+  say(`== ${where}, ${sha.slice(0, 8)}: ended with ${r.status}; ${lines.find((l) => / passed, /.test(l)) ?? (r.stderr ?? "").slice(-900)}`);
+  say(`   ${pg}`);
+  for (const x of rounds) say(`   ${JSON.stringify(x)}`);
+  const a = ((all[where] ??= {})[sha.slice(0, 8)] ??= { rounds: [], red: 0, checks: 0, pg: [] });
+  a.rounds.push(...rounds);
+  a.red += red;
+  a.checks += 2;
+  a.pg.push(pg.match(/transaction p50 ([\d.]+)/)?.[1]);
+};
+const port = 5497;
+const slow = path.join(box, "slow");
+go("own disk", old, {});
+go("own disk", neu, {});
+say(`own disk: ${await flush(box)}`);
+try {
+  sh("sudo modprobe dm-delay 2>/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq linux-modules-extra-$(uname -r); sudo modprobe dm-delay; }");
+  sh(`truncate -s 5G ${box}/slow.img && L=$(sudo losetup -f --show ${box}/slow.img) && echo "0 $(sudo blockdev --getsz $L) delay $L 0 0 $L 0 0 $L 0 3" | sudo dmsetup create zzslow && sudo mkfs.ext4 -q /dev/mapper/zzslow && mkdir -p ${slow} && sudo mount /dev/mapper/zzslow ${slow} && sudo chmod 777 ${slow} && mkdir -p ${slow}/tmp ${slow}/pg`);
+  say(`slow disk: ${await flush(slow)}`);
+  sh(`docker run -d --name zzpg -e POSTGRES_PASSWORD=postgres -v ${slow}/pg:/var/lib/postgresql -p ${port}:5432 postgres:18; for i in $(seq 60); do docker exec zzpg pg_isready -U postgres -h 127.0.0.1 > /dev/null 2>&1 && break; sleep 1; done; sleep 2`);
+  const env = { TMPDIR: `${slow}/tmp`, RN_TEST_DATABASE_URL: `postgres://postgres:postgres@localhost:${port}/postgres` };
+  for (const sha of [old, neu, neu, old]) go("slow disk, shared", sha, env);
+  sh(`docker exec zzpg psql -U postgres -c "ALTER SYSTEM SET synchronous_commit = off" && docker exec zzpg psql -U postgres -c "SELECT pg_reload_conf()"`);
+  for (const sha of [old, neu]) go("slow disk, Postgres not waiting for its flush", sha, env);
+} catch (e) {
+  say(`the slow disk could not be made: ${String(e.message).slice(0, 1500)}`);
 }
-console.log(`the mirror: ${said.join("; ")}`);
+for (const [where, by] of Object.entries(all))
+  for (const [k, a] of Object.entries(by)) {
+    const l = a.rounds;
+    const secs = {};
+    for (const x of l) for (const [n, v] of Object.entries(x.sec)) (secs[n] ??= [[], []]).forEach((b, i) => b.push(v[i]));
+    const m = (f) => mid(l.map(f));
+    say(`** ${where}, ${k}: ${a.red} of ${a.checks} checks red; p50 ${m((x) => x.on.p50)}/${m((x) => x.off.p50)}, p95 ${m((x) => x.on.p95)}/${m((x) => x.off.p95)}, a pair's difference ${m((x) => x.diff.p50)}; first in the pair ${m((x) => x.onFirst)}/${m((x) => x.offFirst)}, second ${m((x) => x.onSecond)}/${m((x) => x.offSecond)}; thread a save ${m((x) => x.thread[0])}/${m((x) => x.thread[1])}, process ${m((x) => x.process[0])}/${m((x) => x.process[1])}; Postgres' transaction ${a.pg.join(" ")}`);
+    say(`   p95 over by ${l.map((x) => ((x.on.p95 / x.off.p95 - 1) * 100).toFixed(0)).join(" ")} %, p50 over by ${l.map((x) => ((x.on.p50 / x.off.p50 - 1) * 100).toFixed(0)).join(" ")} %`);
+    say(`   ms a save, with/without: ${Object.entries(secs).map(([n, v]) => [n, mid(v[0]), mid(v[1])]).sort((x, y) => y[1] - x[1]).slice(0, 10).map(([n, x, y]) => `${n} ${x}/${y}`).join(", ")}`);
+  }
+process.exit(1);
