@@ -54,6 +54,61 @@ export class NotRead extends Error {}
 
 /** The most lines one file is read into: about 150 full pages. */
 export const LINES_MOST = 9_000;
+/** The most letters, of all its lines together: as many pages. What comes after them is not read. */
+export const TEXT_MOST = 400_000;
+/**
+ * The most letters of one line that are weighed in one go: about a page. A longer one is cut where a sentence ends. A person never
+ * writes one, and a file made to keep the server busy is one line of 200,000 dots.
+ */
+export const LINE_MOST = 3_000;
+/** A long line in pieces, each cut where a sentence ends, or else between two words. */
+export function inPieces(text: string): string[] {
+  if (text.length <= LINE_MOST) return [text];
+  const out: string[] = [];
+  let at = 0;
+  while (text.length - at > LINE_MOST) {
+    const part = text.slice(at, at + LINE_MOST);
+    const stop = Math.max(part.lastIndexOf(". "), part.lastIndexOf("? "), part.lastIndexOf("! "), part.lastIndexOf("; "));
+    const gap = part.lastIndexOf(" ");
+    const n = stop > LINE_MOST / 2 ? stop + 1 : gap > LINE_MOST / 2 ? gap : LINE_MOST;
+    out.push(part.slice(0, n).trim());
+    at += n;
+  }
+  out.push(text.slice(at).trim());
+  return out.filter(Boolean);
+}
+/** The lines of a file, none longer than LINE_MOST and all of them within TEXT_MOST. */
+export function fitted(lines: DocLine[]): DocLine[] {
+  let room = TEXT_MOST;
+  const out: DocLine[] = [];
+  for (const l of lines) {
+    const bits = inPieces(l.text);
+    for (let k = 0; k < bits.length; k++) {
+      if ((room -= bits[k].length) < 0 || out.length >= LINES_MOST) return out;
+      if (bits.length === 1) out.push(l);
+      else out.push({ ...l, text: bits[k], first: k > 0 || l.first, ...(k ? { item: undefined, lead: undefined } : {}) });
+    }
+  }
+  return out;
+}
+
+/** Weighing the words of one file holds the server for this long at most. A long proposal takes well under a second. */
+export const WEIGH_MS_MOST = 8_000;
+let ends = Infinity;
+/** Runs one file's work against the clock. All of it happens in one go, so one clock is enough. */
+export function timed<T>(work: () => T, ms = WEIGH_MS_MOST): T {
+  const before = ends;
+  ends = Math.min(before, performance.now() + ms);
+  try {
+    return work();
+  } finally {
+    ends = before;
+  }
+}
+/** Asked at every line: a file made to keep the server busy is put down here. */
+export function inTime(): void {
+  if (performance.now() > ends) throw new NotRead("That file is too long to read. Upload only the proposal itself.");
+}
 
 /** A name a file has by accident ("Untitled", "Microsoft Word - Document1"), not one its maker gave it. */
 export const givenTitle = (s: string): string => {

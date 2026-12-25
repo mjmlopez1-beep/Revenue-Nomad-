@@ -99,6 +99,8 @@ export interface Period {
 export interface Totals {
   /** Each stretch of the term with one monthly amount, in order. */
   periods: Period[];
+  /** Each month after the first term from which another monthly amount holds: "From month 4". Never part of the term's total. */
+  after: Period[];
   /** One-time fees, each named. */
   once: { label: string; amount: number }[];
   onceTotal: number;
@@ -220,6 +222,9 @@ export function totals(m: Money, pick: MoneyPick = defaultPick(m)): Totals {
     if (last && last.amount === a) last.to = mo;
     else periods.push({ from: mo, to: mo, amount: a });
   }
+  // "A first term of three months at $9,000, from month 4 it is $4,000": the client reads both, and the term adds up without the second.
+  const later = term ? [...new Set(monthly.map((r) => r.fromMonth ?? 1).filter((f) => f > term))].sort((a, b) => a - b) : [];
+  const after = later.map((f) => ({ from: f, to: f, amount: monthly.filter((r) => (r.fromMonth ?? 1) <= f && f <= (r.toMonth ?? Infinity)).reduce((n, r) => n + r.amount, 0) }));
   const once = rows.filter((r) => r.cadence === "one-time" && !r.credit).map((r) => ({ label: r.label, amount: r.amount }));
   const credits = rows.filter((r) => r.credit).map((r) => ({ label: r.label, amount: r.amount }));
   const onceTotal = once.reduce((n, r) => n + r.amount, 0);
@@ -241,6 +246,7 @@ export function totals(m: Money, pick: MoneyPick = defaultPick(m)): Totals {
     discounts,
     discountTotal,
     periods: periods.filter((p) => p.amount > 0),
+    after,
     once,
     onceTotal,
     credits,
@@ -263,9 +269,10 @@ export function periodWords(m: Money, t: Totals, pick: MoneyPick = defaultPick(m
 export function scheduleLines(m: Money, pick: MoneyPick = defaultPick(m)): string[] {
   const t = totals(m, pick);
   const out: string[] = [];
-  const whole = t.periods.length === 1 && t.periods[0].from === 1 && (!t.termMonths || t.periods[0].to === t.termMonths);
+  const whole = !t.after.length && t.periods.length === 1 && t.periods[0].from === 1 && (!t.termMonths || t.periods[0].to === t.termMonths);
   const said = periodWords(m, t, pick);
   t.periods.forEach((p, i) => out.push(whole ? `${money$(p.amount)} a month` : `${said[i]}: ${money$(p.amount)} a month`));
+  for (const p of t.after) out.push(`From month ${p.from}: ${money$(p.amount)} a month`);
   for (const e of t.every) out.push(`${money$(e.amount)} ${PER[e.cadence]}`);
   for (const o of t.once) out.push(`${o.label}: ${money$(o.amount)} once`);
   for (const d of t.discounts) out.push(`${d.label}: ${money$(d.amount)} off, once`);
@@ -334,6 +341,8 @@ export function cleanMoney(raw: unknown, was?: Money): Money {
   const hide = QUOTE_COLUMNS.filter((c) => Array.isArray(o.hide) && o.hide.includes(c));
   const tn = (o.tabNames && typeof o.tabNames === "object" ? o.tabNames : {}) as Record<string, unknown>;
   const tabNames = { ...(line(tn.recurring, 30) ? { recurring: line(tn.recurring, 30) } : {}), ...(line(tn.once, 30) ? { once: line(tn.once, 30) } : {}) };
+  /** A row that starts after the first term: the row before it ends with the term, and says so. */
+  const goesOn = !!termMonths && (Array.isArray(o.rows) ? o.rows : []).some((r) => (num((r as Record<string, unknown> | null)?.fromMonth, 120) ?? 1) > termMonths);
   const rows: MoneyRow[] = (Array.isArray(o.rows) ? o.rows : []).slice(0, 24).flatMap((x) => {
     const r = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
     const label = line(r.label, 80);
@@ -350,7 +359,7 @@ export function cleanMoney(raw: unknown, was?: Money): Money {
     const option = options.length > 1 ? options.find((p) => p.id === r.option)?.id : undefined;
     const prev = was?.rows.find((p) => p.id === r.id);
     const source = amount === null ? "to confirm" : prev ? (prev.amount === amount ? prev.source : "member") : line(r.source, 40) || "member";
-    return [{ id: id(r.id, "r"), label, amount, cadence, ...(from && from > 1 ? { fromMonth: from } : {}), ...(to && (!termMonths || to < termMonths) && to >= (from ?? 1) ? { toMonth: to } : {}), ...(r.optional === true ? { optional: true, defaultOn: r.defaultOn === true } : {}), ...(r.credit === true ? { credit: true } : {}), source, ...(option ? { option } : {}), ...(qty && qty > 1 ? { qty } : {}), ...(d ? { discount: d } : {}), ...(section ? { section } : {}) }];
+    return [{ id: id(r.id, "r"), label, amount, cadence, ...(from && from > 1 ? { fromMonth: from } : {}), ...(to && (!termMonths || to < termMonths || goesOn) && to >= (from ?? 1) ? { toMonth: to } : {}), ...(r.optional === true ? { optional: true, defaultOn: r.defaultOn === true } : {}), ...(r.credit === true ? { credit: true } : {}), source, ...(option ? { option } : {}), ...(qty && qty > 1 ? { qty } : {}), ...(d ? { discount: d } : {}), ...(section ? { section } : {}) }];
   });
   const pr = (o.plan && typeof o.plan === "object" ? o.plan : {}) as Record<string, unknown>;
   const pf = (Array.isArray(pr.features) ? pr.features : []).map((f) => line(f, 90)).filter(Boolean).slice(0, 8);
@@ -503,6 +512,6 @@ export function moneyFromCall(text: string): Money {
   const term = t.match(new RegExp(`\\b${N}[\\s-]+months?\\b(?=[^.\\n]{0,40}\\b(?:term|to start|initial|minimum|engagement|commit))`)) ?? t.match(new RegExp(`\\b(?:for|term of|initial term of|minimum of)\\s+${N}[\\s-]+months?\\b`));
   const notice = t.match(new RegExp(`\\b(\\d+|thirty|sixty|ninety|fifteen)\\s+days'?\\s+(?:written\\s+)?notice`));
   const termMonths = term ? monthNo(term[1]) : null;
-  for (const r of rows) if (r.toMonth && termMonths && r.toMonth >= termMonths) delete r.toMonth;
+  if (!rows.some((r) => termMonths && (r.fromMonth ?? 1) > termMonths)) for (const r of rows) if (r.toMonth && termMonths && r.toMonth >= termMonths) delete r.toMonth;
   return { rows, termMonths: termMonths && termMonths > 0 ? termMonths : null, noticeDays: notice ? monthNo(notice[1]) : null };
 }

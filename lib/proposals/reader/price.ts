@@ -10,7 +10,7 @@
  */
 import { numbersIn, wordsToNumber } from "../p3/money";
 import { SHARE_OF, choiceWords } from "../p3/priceSay";
-import { words } from "./doc";
+import { inTime, words } from "./doc";
 import { partNamed, type Part } from "./kinds";
 
 export interface PriceRead {
@@ -32,6 +32,8 @@ export interface PriceRead {
   days?: number;
   /** How many months the first term runs. */
   months?: number;
+  /** Beside `then`, where `months` is how long the first amount holds: the first term, when the paper says one. */
+  term?: number;
   /** A first month, a first few, or an audit, at a price of their own. `once`: paid once, on top of the months. */
   first?: { amount: number; months: number; once?: true };
   /** What a month costs once the first term is over. */
@@ -50,7 +52,10 @@ export interface PriceChoice {
   say: string;
   /** The sentence of the file it stands in, for the member's own screen. Never kept. */
   line: string;
+  /** A package the client picks from. */
   name?: string;
+  /** What the paper calls this amount, when nobody can say whether the client picks one or pays them all. */
+  called?: string;
   /** The writer recommends this one. */
   pick?: true;
   /** What the writer says of the package, and what is in it, word for word (template.ts). */
@@ -61,6 +66,8 @@ export interface PriceChoice {
 export interface Priced {
   price: PriceRead | null;
   prices: PriceChoice[];
+  /** The part the price stands in, by its number. */
+  at?: number;
 }
 export interface PricePart {
   title: string;
@@ -100,6 +107,7 @@ function valueOf(num: string, scale = ""): number {
 }
 /** Every amount of money in a line, in digits or in words, in order. */
 export function coinsIn(text: string): Coin[] {
+  inTime();
   const out: Coin[] = [];
   const add = (at: number, raw: string, v: number, sign?: Coin["sign"]) => {
     if (!(v > 0) || out.some((c) => at < c.end && at + raw.length > c.at)) return;
@@ -223,10 +231,13 @@ const lastWord = (s: string, re: RegExp): boolean => {
 /** The amounts of one row that could be what the member charges. Everyone else's money is left out here. */
 function readRow(r: Row, base: number): Amount[] {
   const coins = coinsIn(r.text);
-  if (!coins.length) return [];
+  // More amounts in one line than a year has weeks: a sheet of numbers, not a price.
+  if (!coins.length || coins.length > 52) return [];
+  inTime();
   const cells = r.text.split(" | ");
-  // A worked example: "$500,000 | $88,650 | $40,000".
-  if (cells.length > 2 && coins[0].at < 3 && coins.length > 2) return [];
+  // A worked example, three plain amounts in a row. Under the names of packages, or with "a month" after each, it is what they charge.
+  const each = (c: Coin) => AFTER.some(([, re]) => re.test(r.text.slice(c.end).replace(FILL, "")));
+  if (cells.length > 2 && coins[0].at < 3 && coins.length > 2 && !coins.every(each) && !(r.heads?.length === cells.length && r.heads.every((h) => TIER.test(plainName(h)) || /^(?:option|package|plan|tier|level)\b/i.test(h)))) return [];
   // "Expenses are two nights a week. My guess is $550 a week.": the whole line is about them.
   const costs = EXPENSE_ROW.test(r.text);
   const eg = r.text.search(EXAMPLE);
@@ -247,7 +258,7 @@ function readRow(r: Row, base: number): Amount[] {
   coins.forEach((c, i) => {
     if (eg >= 0 && c.at > eg) return;
     const cell = r.text.slice(0, c.at).split(" | ").length - 1;
-    const label = cells.length > 1 && cell > 0 ? cells[0] : "";
+    const label = cells.length > 1 && cell > 0 && !coinsIn(cells[0]).length ? cells[0] : "";
     const col = r.heads?.[cell] ?? "";
     const stop = Math.max(i ? coins[i - 1].end : 0, ...[". ", "; ", "? ", "! ", "| "].map((s) => { const x = r.text.lastIndexOf(s, c.at - 1); return x < 0 ? 0 : x + s.length; }));
     const starts = Math.max(0, ...[". ", "; ", "? ", "! "].map((s) => { const x = r.text.lastIndexOf(s, c.at - 1); return x < 0 ? 0 : x + s.length; }));
@@ -344,7 +355,7 @@ function between(text: string): number | null {
 const NOT_TERM_BEFORE = /\b(?:past|last|previous|within|in under|notice|warranty|after(?:wards)?|grew|since|earlier|later|cliff|vest\w*|secre\w*|confiden\w*|surviv\w*)\b|\b(?:every|each|in)\s*$/i;
 const NOT_TERM_AFTER = /^[\s,.;:|)]*(?:ago|old|notice|later|earlier|after(?:wards)?|warranty|cliff|vest\w*|in a row|if (?:they|you|we|he|she))\b/i;
 /** How long the first term runs, in months. Only from words about the term: never "a 10-month plan", "the past year" or "in eight months". */
-function termOf(rows: Row[]): number | undefined {
+function termOf(rows: Row[], skip?: RegExp): number | undefined {
   let best: { n: number; w: number } | null = null;
   const take = (n: number, w: number) => n >= 1 && n <= 36 && w >= 5 && (!best || w > best.w) && (best = { n, w });
   for (const r of rows) {
@@ -352,6 +363,7 @@ function termOf(rows: Row[]): number | undefined {
     if (/\b(?:vest\w*|cliff|stock options)\b/i.test(`${r.above} ${r.text}`)) continue;
     const near = (r.part === "price" ? 3 : r.part === "terms" ? 2.5 : r.part === "agreement" ? 1 : 0) + (r.part === "proof" || r.part === "person" || r.part === "about" || r.part === "heard" ? -9 : 0);
     for (const [re, w] of TERM) {
+      if (re === skip) continue;
       const m = r.text.match(re);
       if (!m) continue;
       if (w < 8 && (NOT_TERM_BEFORE.test(r.text.slice(Math.max(0, m.index! - 24), m.index!)) || NOT_TERM_AFTER.test(r.text.slice(m.index! + m[0].length)))) continue;
@@ -411,14 +423,16 @@ interface Pack {
   a: Amount;
   pick: boolean;
 }
-/** Two to four named offers side by side, each with one price billed the same way. */
-function packsOf(p: PricePart, k: number, all: Amount[], billed: Set<string>): Pack[] {
+/** Two to four named offers side by side, each with one price billed the same way. `sure`: the paper says that the client picks one. */
+function packsOf(p: PricePart, k: number, all: Amount[], billed: Set<string>): { packs: Pack[]; sure: boolean } {
+  const none = { packs: [], sure: false };
   const lines = p.body.split("\n");
   const here = all.filter((a) => a.k === k && a.unit !== "each" && a.soft !== "payment" && a.soft !== "was" && !billed.has(spot(a)));
-  if (here.length < 2) return [];
+  if (here.length < 2) return none;
   const heads = [p.label ?? "", p.title, ...lines.filter((l) => l.startsWith("## "))].join(" | ");
   const chosen = CHOICE.test(heads) || lines.some((l) => PICKED.test(l) || CHOICE_SAID.test(l) || (l.includes(" | ") && !coinsIn(l).length && (CHOICE.test(l) || /^(?:plan|package|option|tier|level|size)s?\s*\|/i.test(l))));
   const found: Pack[] = [];
+  let side = false;
   const add = (name: string, a: Amount | undefined, pick: boolean) => {
     const n = plainName(name);
     if (a && n && words(n).length <= 8 && !NOT_NAME.test(n) && !coinsIn(n).length && !found.some((f) => f.a.row === a.row && f.a.at === a.at)) found.push({ name: n, a, pick });
@@ -457,18 +471,21 @@ function packsOf(p: PricePart, k: number, all: Amount[], billed: Set<string>): P
       const names = lines[top].split(" | ");
       const cells = lines[priced].split(" | ");
       for (const a of here.filter((x) => x.row === priced)) add(names[lines[priced].slice(0, a.at).split(" | ").length - 1 + names.length - cells.length] ?? "", a, false);
+      // What each one holds stands in the rows under it: a table to compare them by.
+      side = lines.some((l, i) => i > top && i !== priced && l.split(" | ").length === cells.length && !coinsIn(l).length);
     }
   }
   const units = new Set(found.map((f) => f.a.unit));
   const names = new Set(found.map((f) => f.name.toLowerCase()));
-  if (found.length < 2 || found.length > 4 || units.size > 1 || names.size < found.length || !(chosen || found.every((f) => /^(?:option|package|plan|tier|level)\b/i.test(f.name) || TIER.test(f.name)))) return [];
+  if (found.length < 2 || found.length > 4 || units.size > 1 || names.size < found.length) return none;
+  const sure = chosen || side || found.every((f) => /^(?:option|package|plan|tier|level)\b/i.test(f.name) || TIER.test(f.name));
   if (!found.some((f) => f.pick))
     for (const l of lines) {
       const said = PICKED.test(l) ? found.filter((f) => new RegExp(`(?<![\\p{L}\\d])${f.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\d])`, "iu").test(l)) : [];
       if (said.length === 1) said[0].pick = true;
     }
   if (found.filter((f) => f.pick).length > 1) found.forEach((f) => (f.pick = false));
-  return found;
+  return { packs: found, sure };
 }
 
 /* ---------- the price ---------- */
@@ -528,14 +545,17 @@ const WEIGH: Partial<Record<Part, number>> = { price: 6, terms: 3.5, cover: 1.5,
 const COULD = 5;
 
 /** Lines and their sum, read as they stand (one of them may be for tools or travel): every line, by the sum it belongs to. */
+/** How far from a sum its amounts may stand: more lines than any fee table has. */
+const NEAR = 60;
 function sumsOf(rows: Row[]): { sums: Map<string, string[]>; aside: Set<string> } {
   const coins = rows.filter((r) => r.row >= 0).flatMap((r) => coinsIn(r.text).map((c) => ({ ...c, k: r.k, row: r.row, text: r.text })));
   const out = new Map<string, string[]>();
   /** "2 | $3,500 | $7,000": the price of one stands beside what the row costs. */
   const aside = new Set<string>();
-  for (const t of coins) {
+  for (const [n, t] of coins.entries()) {
+    inTime();
     const named = /\b(?:(?:sub)?total|sum|in all|altogether|all of it|all (?:two|three|four|five)|both|full|whole|you pay|fixed)\b/i.test(t.text);
-    const same = coins.filter((c) => c.k === t.k && c !== t && c.v < t.v);
+    const same = coins.slice(Math.max(0, n - NEAR), n + NEAR + 1).filter((c) => c.k === t.k && c !== t && c.v < t.v);
     for (const list of [same.filter((c) => c.row < t.row || (c.row === t.row && c.at < t.at)).reverse(), same.filter((c) => c.row > t.row || (c.row === t.row && c.at > t.at))]) {
       let sum = 0;
       for (const [i, c] of list.entries()) {
@@ -588,13 +608,16 @@ export function pricesOf(parts: PricePart[]): Priced {
   const choice = (price: PriceRead, a: Amount | undefined): PriceChoice => ({ price, say: choiceWords(price), line: a ? around(a) : "" });
 
   const billed = new Set([...sums.values()].flat());
+  /** Amounts under names of their own, when the paper doesn't say that the client picks one. */
+  let maybe: Pack[] | null = null;
   // Two or three packages stay two or three packages.
   for (const [k, p] of parts.entries()) {
     if (!isPrice[k] && !(p.part === "scope" || p.part === "other" || p.part === "plan")) continue;
-    const packs = packsOf(p, k, all, billed);
-    if (!packs.length) continue;
+    const { packs, sure } = packsOf(p, k, all, billed);
+    if (packs.length && !sure) maybe ??= packs;
+    if (!packs.length || !sure) continue;
     const prices = packs.map((x) => ({ ...choice(rest({ [FIELD[x.a.unit as Exclude<Unit, "each">]]: x.a.v }), x.a), name: x.name, ...(x.pick ? { pick: true as const } : {}) }));
-    return { price: prices.find((x) => x.pick)?.price ?? null, prices };
+    return { price: prices.find((x) => x.pick)?.price ?? null, prices, at: k };
   }
 
   // The same amount said twice is one amount. Said once with what it buys and once without, it is the same too.
@@ -620,6 +643,7 @@ export function pricesOf(parts: PricePart[]): Priced {
   const one = groups.filter((g) => g.unit === "once");
   const per = groups.filter((g) => g.unit !== "once");
   for (const a of per) {
+    inTime();
     for (const t of one) {
       const r = t.v / a.v;
       if (r < 1.5 || r > 400 || Math.abs(r * 2 - Math.round(r * 2)) > 0.01) continue;
@@ -638,6 +662,7 @@ export function pricesOf(parts: PricePart[]): Priced {
   // An audit or a first month at its own price, then so much a month: with a sum that proves it, or with words that say so.
   const monthly = groups.filter((g) => g.unit === "month").sort((a, b) => b.w - a.w);
   for (const m of monthly) {
+    inTime();
     for (const f of groups.filter((g) => g !== m && (g.unit === "once" || g.unit === "month") && g.v !== m.v)) {
       const t = one.find((x) => x !== f && x.v > f.v && x.v > m.v && [months, (months ?? 0) - 1, ...x.all.flatMap((a) => [...spoken[a.k]])].some((n) => n && n > 0 && n <= 36 && about(f.v + m.v * n, x.v)));
       const n = t && (about(f.v + m.v * (months ?? 0), t.v) ? 0 : 1);
@@ -668,6 +693,11 @@ export function pricesOf(parts: PricePart[]): Priced {
     if (f) (f.unit = "month"), link(f, top, false), (then = { early: f, late: top });
   }
 
+  // "Month 1: $7,700. Month 2 onward: $3,500. Billed at $175 an hour": the rate behind a price that is whole without it.
+  const main = then ? [then.early, then.late] : once ? [once.month] : [];
+  for (const h of main.length ? per.filter((g) => g.unit === "hour" && !g.soft && root(g) !== root(main[0])) : [])
+    if (main.every((g) => times(g.v / h.v, Math.round((g.v / h.v) * 2) / 2)) && h.all.every((a) => main[0].all.some((x) => x.k === a.k)) && !/\b(?:or|either|instead|option|alternative\w*)\b/i.test(nearOf(h))) link(h, main[0], false);
+
   const comps = [...new Set(groups.map(root))].map((r) => {
     const gs = groups.filter((g) => root(g) === r);
     const live = gs.filter((g) => !g.soft);
@@ -686,7 +716,12 @@ export function pricesOf(parts: PricePart[]): Priced {
         const n = then.early.all.map((a) => a.line.match(new RegExp(`\\b(?:months?|mos?\\.?) (?:1|one)\\s*(?:-|–|—|to|through)\\s*(${N})\\b`, "i"))?.[1] ?? a.line.match(new RegExp(`\\bfirst (${N}) months\\b`, "i"))?.[1]).find(Boolean);
         const early = n ? count(n) : /\bfirst month\b|\bmonth (?:1|one)\b/i.test(nearOf(then.early)) ? 1 : 0;
         if (early === 1) out.first = { amount: then.early.v, months: 1 };
-        else (out.monthly = then.early.v), (out.then = then.late.v);
+        else {
+          out.monthly = then.early.v;
+          out.then = then.late.v;
+          const term = termOf(rows, TERM[0][0]);
+          if (term) out.term = term;
+        }
       }
     } else {
       for (const u of ["quarter", "week", "day", "hour", "year"] as const) if (best(u) && !out.quarterly && !out.weekly && !out.daily && !out.hourly) out[FIELD[u]] = best(u).v;
@@ -712,12 +747,42 @@ export function pricesOf(parts: PricePart[]): Priced {
   const able = real.filter((c) => c.w >= COULD && !c.soft).sort((a, b) => b.w - a.w);
   // "A pilot at $7,500, and if we both like it $6,000 a month": one time first, a month after. Which one is the price?
   const later = able.length === 1 && able[0].gs.every((g) => g.unit === "once") ? real.filter((c) => c.soft && c.w >= COULD && c.gs.some((g) => g.unit === "month")) : [];
-  if (able.length === 1 && !later.length) return { price: rest(build(able[0].gs)), prices: [] };
+  if (able.length === 1 && !later.length) return { price: rest(build(able[0].gs)), prices: [], at: strong(able[0].gs)?.k };
   const could = (able.length ? [...able, ...later] : real.filter((c) => c.w >= 1).sort((a, b) => b.w - a.w)).slice(0, 4).sort((a, b) => a.at - b.at);
-  if (could.length) return { price: null, prices: could.map((c) => choice(rest(build(c.gs)), strong(c.gs))) };
+  if (could.length) {
+    const names = could.map((c) => (maybe as Pack[] | null)?.find((x) => c.gs.some((g) => g.all.includes(x.a)))?.name);
+    const all1 = names.length > 1 && names.every(Boolean);
+    return { price: null, prices: could.map((c, i) => ({ ...choice(rest(build(c.gs)), strong(c.gs)), ...(all1 ? { called: names[i]! } : {}) })), at: strong(could[0].gs)?.k };
+  }
   // Lines with no sum, or only a share: what they add up to is asked, never taken.
   return share ? { price: rest({}), prices: [] } : { price: null, prices: [] };
 }
 
+/** "Months 1 to 3: $9,000. From month 4: $4,000" said as two steps of one price: the first months, then what holds from there on. */
+export function inSteps(p: PriceRead): PriceRead {
+  const { then, term, ...rest } = p;
+  if (!then) return rest;
+  if (!rest.first && rest.monthly && rest.months && rest.monthly !== then) return { ...rest, first: { amount: rest.monthly, months: rest.months }, monthly: then, months: term };
+  return { ...rest, ...(rest.first || !rest.monthly ? { monthly: then } : {}) };
+}
 /** Every amount in a price. */
+/** The parts of a price an amount in the member's own words can be. "sum": the first term added up. */
+export type PriceField = "monthly" | "total" | "hourly" | "daily" | "weekly" | "quarterly" | "yearly" | "rate" | "first" | "then" | "sum";
+/** An amount of the member's own in their words. With `is` it is the price itself, and follows the price they confirm. */
+export interface OwnAmount {
+  say: string;
+  is?: PriceField;
+}
+const ONES = ["monthly", "total", "hourly", "daily", "weekly", "quarterly", "yearly", "rate", "then"] as const;
+/** What one part of a price comes to, or null when it has none. */
+export function amountIn(p: PriceRead | null | undefined, f: PriceField): number | null {
+  if (!p) return null;
+  if (f === "first") return p.first?.amount ?? null;
+  if (f !== "sum") return p[f] ?? null;
+  if (!p.monthly || !p.months) return p.total ?? null;
+  if (!p.first) return p.monthly * p.months;
+  return p.first.once ? p.first.amount + p.monthly * p.months : p.first.amount * p.first.months + p.monthly * Math.max(0, p.months - p.first.months);
+}
+/** Which part of a price this amount is. */
+export const fieldOf = (p: PriceRead | null | undefined, v: number): PriceField | null => (p && v ? (ONES.find((f) => p[f] === v) ?? (p.first?.amount === v ? "first" : amountIn(p, "sum") === v ? "sum" : null)) : null);
 export const amountsOf = (p: PriceRead): number[] => [p.monthly, p.total, p.hourly, p.daily, p.weekly, p.quarterly, p.yearly, p.rate, p.first?.amount, p.then].filter((x): x is number => !!x);

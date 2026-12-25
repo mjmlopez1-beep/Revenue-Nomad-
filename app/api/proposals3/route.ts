@@ -5,7 +5,7 @@ import { clientIp, limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { ProposalProblem } from "@/lib/proposals/store";
 import { p3For, p3TemplatesFor } from "@/lib/proposals/p3/flag";
-import { keepTemplate3, openTemplate3, readTemplate3, startKind3 } from "@/lib/proposals/p3/fromFile";
+import { answerTemplate3, forgetTemplate3, keepTemplate3, openTemplate3, readTemplate3, startKind3 } from "@/lib/proposals/p3/fromFile";
 import { READ_MAX_BYTES } from "@/lib/proposals/reader/index";
 import { P3_OFF, activity3, amend3, archive3, ask3, blank3, deals3, delete3, dropSaved3, duplicate3, edit3, get3, insertSaved3, library3, list3, mark3, patch3, peek3, publish3, readFile3, saveBlock3, saveTemplate3, sell3 } from "@/lib/proposals/p3/server";
 import { parseOwn } from "@/lib/ownKeys";
@@ -59,6 +59,8 @@ async function answer(work: () => Promise<unknown>) {
  *
  * Templates from a proposal that won (RN_P3_TEMPLATES, lib/proposals/p3/fromFile.ts). Off: these answer as any unknown op does.
  * POST (a file) ?op=template&name=FILE[&client=NAME][&say=yes|no]   TemplateCheck: what Merlin read, to check. `client` answers "Who was this for?" ("" for none of the names shown), `say` a closer reader's one question.
+ * POST { op: "answerTemplate", key, client?, say? } The answer to one of those two questions, from what was read a moment ago. 410: too late, so the page sends the file once more.
+ * POST { op: "forgetTemplate" }                    They started over: what was read is gone at once.
  * POST { op: "startKind", kind }                   One of Merlin's six kinds, to check the same way.
  * POST { op: "keepTemplate", id, changes? }        "Looks right": saved, and the stories go to the Evidence Bank as private drafts.
  * POST { op: "openTemplate", id }                  One they saved: what it sells, and the page it makes.
@@ -113,6 +115,11 @@ export const POST = guarded(async (req: NextRequest) => {
   }
   if (!b || typeof b !== "object" || Array.isArray(b)) return err("That didn't go through. Refresh the page and try again.");
   const id = typeof b.id === "string" ? b.id.slice(0, 60) : "";
+  if (templates && b.op === "answerTemplate") {
+    if (limited(`p3-tpl-who:${me.id}`, 20, 10 * 60_000)) return err("That's a lot of answers in 10 minutes. Try again in a few minutes.", 429);
+    return answer(() => answerTemplate3(token, { key: b.key, client: b.client, say: b.say }));
+  }
+  if (templates && b.op === "forgetTemplate") return answer(() => forgetTemplate3(token));
   if (templates && b.op === "startKind") return answer(() => startKind3(token, b.kind));
   if (templates && b.op === "keepTemplate") return answer(() => keepTemplate3(token, { id, changes: b.changes }));
   if (templates && b.op === "openTemplate") return answer(() => openTemplate3(token, id));

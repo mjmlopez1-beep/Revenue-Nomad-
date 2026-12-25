@@ -8,15 +8,17 @@
  *
  *  1. The switch off: the route, the list and the library answer exactly as before.
  *  2. A Word file with a client in it: their name, people, prices and dates come out, the member's own words stay.
- *  3. Changes with a tap: a name put back, a part written new each time, a part left out, the price.
- *  4. The old client can never come back in, and "Who was this for?" keeps nothing until it is answered.
- *  5. Saved: the template, its price, the stories as private drafts, the upload gone.
- *  6. A page started from it: the next client's name in the member's words, the fee, and no page shared with a blank left.
- *  7. Merlin's own six kinds: every line of them read, and one started and saved.
- *  8. An upload nobody finished goes after 7 days, a closed account takes everything with it.
- *  9. Files made to do harm: refused in plain words, and never at the cost of the server.
+ *  3. Saved: the template, its price, the stories as private drafts, the upload gone.
+ *  4. A page started from it: the next client's name in the member's words, the fee, and no page shared with a blank left.
+ *  5. The price: asked when the file leaves it open, never guessed, and never saved without an answer. Packages stay packages, a first
+ *     month at its own price is month 1, and the rules on paying stay with their amounts.
+ *  6. Changes with a tap: a line put back or taken out, a part written new each time, a part left out. The old client never comes back.
+ *  7. "Who was this for?": what was read waits in memory only, 5 minutes at most, for the member who sent it and one answer.
+ *  8. Merlin's own six kinds: every line of them read, and one started and saved.
+ *  9. An upload nobody finished goes after 7 days, a closed account takes everything with it.
+ * 10. Files made to do harm: refused in plain words, and never at the cost of the server.
  */
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
@@ -148,7 +150,7 @@ const F = await import("../lib/proposals/p3/fromFile.ts");
 const P3 = await import("../lib/proposals/p3/server.ts");
 const TP = await import("../lib/proposals/p3/tpl.ts");
 const RD = await import("../lib/proposals/p3/ready.ts");
-const EV = await import("../lib/evidence/store.ts");
+const M = await import("../lib/proposals/p3/money.ts");
 const { NextRequest } = await import("next/server");
 const ROUTE = await import("../app/api/proposals3/route.ts");
 const VERA = members[0].token;
@@ -158,6 +160,32 @@ const post = (body: unknown, cookie = VERA) => ROUTE.POST(new NextRequest(`${O}/
 const up = (name: string, buf: Buffer, more = "", cookie = VERA) => ROUTE.POST(new NextRequest(`${O}/api/proposals3?op=template&name=${encodeURIComponent(name)}${more}`, { method: "POST", headers: { "content-type": "application/octet-stream", cookie: `rn_table=${cookie}` }, body: new Uint8Array(buf) })).then(async (r) => ({ status: r.status, j: await r.json() }));
 const lib = async (id = "mem_vera") => (await T.loadState()).p3lib?.[id];
 const OLD = /Larkfield|Marcus|Bell\b|Renee|Oduya/;
+type Check = Awaited<ReturnType<typeof F.readTemplate3>>;
+/** Everything Merlin wrote down, in memory and in its files. */
+const onFile = async (): Promise<string> => {
+  const files = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(path.join(d, n)).isDirectory() ? files(path.join(d, n)) : [path.join(d, n)]));
+  return JSON.stringify(await T.loadState()) + files(dir).filter((f) => !f.endsWith("intel-seed.json")).map((f) => readFileSync(f, "latin1")).join("");
+};
+/** A second proposal of Vera's, for Coppervale Health, with the fees and the sections a check needs. */
+const paper = (fees: string[], more: string[] = []) =>
+  docx([
+    "# Fractional CFO for Coppervale Health",
+    "Prepared for Dana Whitfield, COO, Coppervale Health",
+    "Prepared by Vera Tran, Tran Advisory",
+    "# What we heard",
+    "Coppervale Health closes its books three weeks late, and Dana wants that down to five days.",
+    "# The first 90 days",
+    "- Read a year of bills and list what is late",
+    "- Set up a ten week view of cash",
+    "- Teach one person to run it without me",
+    ...more,
+    ...(fees.length ? ["# Fees", ...fees] : []),
+    "# Terms",
+    "- Either side can stop with 30 days of notice",
+    "- What you tell me stays private",
+  ]);
+const read = (fees: string[], more: string[] = []): Promise<Check> => F.readTemplate3(VERA, "Coppervale SOW.docx", paper(fees, more));
+const THEIRS = /Coppervale|Dana|Whitfield/;
 
 const run = async () => {
   /* ================= 1. the switch off ================= */
@@ -188,6 +216,186 @@ const run = async () => {
   check("what came out is counted", /1 client/.test(c.taken) && /price/.test(c.taken) && /date/.test(c.taken), c.taken);
   const l1 = await lib();
   check("one upload waits, with no old name in it anywhere", !!l1?.pending && !OLD.test(JSON.stringify({ ...l1.pending, stories: l1.pending.stories.map((s) => ({ ...s, client: "" })) })) && l1.templates.length === 0, l1?.pending);
+
+  /* ================= 3. saved ================= */
+  console.log("\nsaved");
+  const k1 = await post({ op: "keepTemplate", id: c.id, changes: {} });
+  const l2 = await lib();
+  const saved = l2?.templates[0];
+  check("one tap saves it, by what they sell, and the upload is gone", k1.status === 200 && saved?.name === "Monthly retainer" && saved.sells === "retainer" && saved.role === "Fractional CFO" && !l2?.pending, [k1.status, k1.j.error, saved]);
+  check("the price is saved with it", JSON.stringify(saved?.price) === '{"monthly":9000,"months":6}', saved?.price);
+  check("nothing of the old client is in what was saved", !OLD.test(JSON.stringify(saved)) && !/2026/.test(JSON.stringify(saved?.blocks)), saved);
+  const cases = ((await T.loadState()) as unknown as { evidence?: Record<string, unknown> }).evidence;
+  const mine = JSON.stringify(cases ?? {});
+  check("the story is a private draft in the Evidence Bank", k1.j.stories === 1 && /rebuilt the close/.test(mine) && /"status":"draft"/.test(mine) && !OLD.test(mine), [k1.j.stories, mine.slice(0, 600)]);
+  check("the answer holds what it sells and keeps, never the words", !JSON.stringify(k1.j.library).includes("Read a year of bills") && k1.j.library.templates[0].name === "Monthly retainer", k1.j.library);
+  check("the same check can't be saved twice", (await post({ op: "keepTemplate", id: c.id, changes: {} })).status === 409);
+  check("nobody else can open it", (await post({ op: "openTemplate", id: saved?.id }, SAM)).status >= 400);
+
+  /* ================= 4. a page started from it ================= */
+  console.log("\na page started from it");
+  const pg = await P3.blank3(VERA, { companyName: "Norwood Dental", template: saved!.id }, O);
+  const words1 = JSON.stringify(pg.p3);
+  const at = (kind: string) => pg.p3.blocks.find((b) => b.kind === kind);
+  check("the next client's name is in the title, once, and the small label says only Proposal", at("cover")?.heading === "Fractional CFO for Norwood Dental" && at("cover")?.bare === true, at("cover"));
+  check("the member's own words are on the page, and nothing of the old client", words1.includes("Read a year of bills and list what is late") && !OLD.test(words1) && !/September/.test(words1), words1);
+  check("the fee is theirs, by the month, for the term", pg.p3.money.rows.length === 1 && pg.p3.money.rows[0].amount === 9000 && pg.p3.money.rows[0].cadence === "monthly" && pg.p3.money.termMonths === 6, pg.p3.money);
+  check("their rules on paying are on the page", /Bills are due within 15 days/.test(words1) && /Extra hours are agreed in writing first/.test(words1), words1);
+  const blank = await refused(P3.publish3(VERA, pg.proposal.id, {}, O));
+  check("a page with a blank left can't be shared, and says which one", /^409/.test(blank ?? "") && /add who you work with/.test(blank ?? ""), blank);
+
+  /* ================= 5. the price ================= */
+  console.log("\nthe price");
+  const first = await read(["The first month is $7,600, because the books come first. From month 2 the fee is $4,100 a month.", "Bills are due within 15 days.", "Work outside the plan is $240 an hour, agreed in writing first.", "Extra days are nine hundred and fifty dollars ($950) each."]);
+  check("a first month at its own price is read as month 1", !first.asksPrice && first.price?.monthly === 4100 && first.price.first?.amount === 7600 && first.price.first.months === 1 && !first.price.first.once, first.price);
+  check("their rules on paying stay, with their amounts", ["Bills are due within 15 days.", "Work outside the plan is $240 an hour, agreed in writing first.", "Extra days are nine hundred and fifty dollars ($950) each."].every((x) => first.rules.includes(x)), first.rules);
+  const k2 = await F.keepTemplate3(VERA, { id: first.id, changes: {} });
+  const pg2 = await P3.blank3(VERA, { companyName: "Norwood Dental", template: k2.template.id }, O);
+  const t2 = M.totals(pg2.p3.money);
+  check("on the page the first month is paid once, never on top of the monthly fee", t2.firstMonth === 7600 && t2.onceTotal === 0 && pg2.p3.money.rows.some((r) => r.amount === 4100 && r.fromMonth === 2), [t2, pg2.p3.money.rows]);
+
+  const two = await read(["We can do this in two ways.", "By the month it is $8,200 a month.", "By the week it is $2,300 a week."]);
+  check("two amounts that could be the price are both offered, in words", two.asksPrice && two.price === null && two.prices.map((p) => p.say).join(" / ") === "$8,200 a month / $2,300 a week", two.prices);
+  const before = (await lib())!.templates.length;
+  check("nothing is saved before the answer", /^409 .*Say what you charge/.test((await refused(F.keepTemplate3(VERA, { id: two.id, changes: {} }))) ?? "") && (await lib())!.templates.length === before);
+  const k3 = await F.keepTemplate3(VERA, { id: two.id, changes: { price: two.prices[1].price } });
+  check("one tap answers it", JSON.stringify(k3.template.price) === '{"weekly":2300}', k3.template.price);
+
+  const none = await read(["The fee is agreed by phone before we start."]);
+  check("no price in the file: Merlin says so and asks", none.asksPrice && !none.prices.length && /^409/.test((await refused(F.keepTemplate3(VERA, { id: none.id, changes: {} }))) ?? ""), none);
+  const k4 = await F.keepTemplate3(VERA, { id: none.id, changes: { price: null } });
+  const pg4 = await P3.blank3(VERA, { companyName: "Norwood Dental", template: k4.template.id }, O);
+  check("left blank, the page waits for it and can't be shared", !k4.template.price && !pg4.p3.money.rows.some((r) => r.amount) && /^409/.test((await refused(P3.publish3(VERA, pg4.proposal.id, {}, O))) ?? ""), pg4.p3.money);
+
+  const packs = await read(["Pick the one that fits.", "## Desk", "$3,200 a month", "- One day a week", "- A note each Friday", "## Desk and close", "$5,900 a month", "- Two days a week", "- The books closed by day five"]);
+  check("packages stay packages, each with what is in it", !packs.asksPrice && packs.packs.map((p) => `${p.name}: ${p.price.monthly} (${(p.has ?? []).join(", ")})`).join(" / ") === "Desk: 3200 (One day a week, A note each Friday) / Desk and close: 5900 (Two days a week, The books closed by day five)", packs.packs);
+  const k5 = await F.keepTemplate3(VERA, { id: packs.id, changes: {} });
+  const pg5 = await P3.blank3(VERA, { companyName: "Norwood Dental", template: k5.template.id }, O);
+  check("on the page the client picks one of them", pg5.p3.money.options?.map((o) => `${o.name} (${(o.features ?? []).join(", ")})`).join(" / ") === "Desk (One day a week, A note each Friday) / Desk and close (Two days a week, The books closed by day five)" && pg5.p3.money.rows.length === 2, pg5.p3.money);
+
+  const maybe = await read(["## Desk", "$3,200 a month", "- One day a week", "## Desk and close", "$5,900 a month", "- Two days a week"]);
+  check("amounts under names, and no word that the client picks one: each is offered by its name", maybe.asksPrice && maybe.prices.map((p) => p.say).join(" / ") === "Desk, $3,200 a month / Desk and close, $5,900 a month" && maybe.prices.every((p) => p.pack), maybe.prices);
+  check("  what each one buys is shown as taken out, and is no rule on paying", !maybe.rules && ["One day a week", "Two days a week"].every((x) => maybe.rows.some((r) => r.gone.some((g) => g.text === x && g.l !== undefined))), [maybe.rules, maybe.rows.map((r) => r.gone)]);
+  const k6 = await F.keepTemplate3(VERA, { id: maybe.id, changes: { price: null, packs: maybe.prices.map((p) => p.pack) } });
+  check("  \"My client picks one\" keeps them as packages", k6.template.packs?.length === 2 && k6.template.packs[1].has?.[0] === "Two days a week", k6.template);
+
+  /* ================= 6. changes with a tap ================= */
+  console.log("\nchanges with a tap");
+  const HOW = ["# How we work together", "You get a short note every Friday. For $4,100 a month I am there two days a week.", "Mira Lund takes the notes on our calls.", "Fern Hollow prints the monthly report.", "The first call is on March 3. I answer within one working day.", "Your last two closes slipped by a week."];
+  const c6 = await read(["The fee is $4,100 a month.", "Bills are due within 15 days."], HOW);
+  const how = c6.rows.findIndex((r) => r.title === "How we work together");
+  const plan = c6.rows.findIndex((r) => r.title === "The first 90 days");
+  const terms = c6.rows.findIndex((r) => r.title === "Terms");
+  const gone = c6.rows[how]?.gone ?? [];
+  const fern = gone.find((g) => g.names.includes("Fern Hollow"));
+  const lund = gone.find((g) => /takes the notes/.test(g.text));
+  const slip = gone.find((g) => /slipped/.test(g.text));
+  check("a name nobody can place is out, and one tap puts it back", !!fern && fern.l !== undefined && !/Fern/.test(c6.rows[how].body), c6.rows[how]);
+  check("someone who may be the old client's is offered back as a blank, never by name", !!lund && lund.l !== undefined && lund.names.length === 0 && lund.text === "[name] takes the notes on our calls.", gone);
+  check("a line about the client is out, and can go back too", !!slip && slip.l !== undefined && slip.names.length === 0 && !/slipped/.test(c6.rows[how].body), gone);
+  check("a date is a blank to fill in", c6.rows[how].body.includes("The first call is on [date]. I answer within one working day."), c6.rows[how].body);
+  check("no line on the check screen offers the old client back", c6.rows.every((r) => r.gone.every((g) => g.l === undefined || (!THEIRS.test(g.text) && !g.names.some((n) => THEIRS.test(n))))), c6.rows.map((r) => r.gone));
+  const lines6 = c6.rows[plan].body.split("\n");
+  const k7 = await F.keepTemplate3(VERA, {
+    id: c6.id,
+    changes: {
+      price: { monthly: 4500 },
+      off: [terms],
+      back: [fern!, lund!, slip!].map((g) => ({ p: how, l: g.l, names: g.names })),
+      cut: [{ p: plan, at: lines6.findIndex((l) => l.includes("ten week view")) }],
+    },
+  });
+  const t7 = (await lib())!.templates[0];
+  const b7 = (title: string) => t7.blocks.find((b) => b.title === title)?.body ?? "";
+  check("lines put back stand where they stood, a name with them", b7("How we work together").split("\n").join(" ").includes("two days a week. [name] takes the notes on our calls. Fern Hollow prints the monthly report. The first call is on [date]. I answer within one working day. Your last two closes slipped by a week."), b7("How we work together"));
+  check("a line taken out is gone, and the others stay", !b7("The first 90 days").includes("ten week view") && b7("The first 90 days").split("\n").length === lines6.length - 1, b7("The first 90 days"));
+  check("a section left out is not in it", !t7.blocks.some((b) => b.title === "Terms"), t7.blocks.map((b) => b.title));
+  check("a new price is saved, and their own words say the same", k7.template.price?.monthly === 4500 && b7("How we work together").includes("For $4,500 a month I am there two days a week.") && !JSON.stringify(t7).includes("4,100"), [k7.template.price, b7("How we work together")]);
+  const pg7 = await P3.blank3(VERA, { companyName: "Norwood Dental", template: t7.id }, O);
+  const pg8 = await P3.patch3(VERA, pg7.proposal.id, { rev: pg7.rev, money: { ...pg7.p3.money, rows: pg7.p3.money.rows.map((r) => ({ ...r, amount: 5200 })) } }, O);
+  check("another price on the page: the words that still say the old one are asked about", (pg8.ready ?? []).some((r) => /still says \$4,500/.test(r.label)), pg8.ready);
+
+  const c8 = await read(["The fee is $4,100 a month."], HOW);
+  const tries = c8.rows.flatMap((r, p) => r.gone.flatMap((g) => (g.l === undefined ? [] : [{ p, l: g.l, names: g.names.map(() => "Coppervale Health") }, { p, l: g.l, names: g.names.map(() => "Dana Whitfield") }])));
+  await F.keepTemplate3(VERA, { id: c8.id, changes: { back: [...tries, ...[0, 1, 2, 3, 4, 5].flatMap((p) => [0, 1, 2, 3].map((l) => ({ p, l, names: ["Whitfield"] })))], from: { 1: "yours", 2: "yours" } } });
+  check("the old client can't be typed back in, whatever is sent", tries.length > 0 && !THEIRS.test(JSON.stringify((await lib())!.templates[0])), (await lib())!.templates[0]);
+  const c9 = await read(["The fee is $4,100 a month."], HOW);
+  await F.keepTemplate3(VERA, { id: c9.id, changes: { from: { [how]: "new" } } });
+  check("a section written new each time keeps none of its words", !(await lib())!.templates[0].blocks.find((b) => b.title === "How we work together")?.body, (await lib())!.templates[0].blocks);
+
+  /* ================= 7. "Who was this for?" ================= */
+  console.log("\nwho was this for");
+  const open = docx(["# What we heard", "Alderbrook Labs closes its books three weeks late. Pinecrest Labs buys from the same desk.", "# The first 90 days", "- Read a year of bills and list what is late", "- Teach one person to run it without me", "# How we work together", "You get a short note every Friday: what moved, what is stuck, what I need from you.", "# Fees", "The fee is $6,300 a month."]);
+  const q1 = await up("proposal.docx", open);
+  const asked = q1.j as Check;
+  check("a file that names two companies asks which one it was for", q1.status === 200 && asked.ask.length >= 2 && asked.ask.includes("Alderbrook Labs") && !asked.rows.length && !!asked.key, asked);
+  check("while Merlin asks, nothing of the file is written down", F.tplHeld.count() === 1 && !/Alderbrook|buys from the same desk/.test(await onFile()));
+  check("another member can't answer it", (await post({ op: "answerTemplate", key: asked.key, client: "Alderbrook Labs" }, SAM)).status === 410 && F.tplHeld.count() === 1);
+  const a1 = await post({ op: "answerTemplate", key: asked.key, client: "Alderbrook Labs" });
+  check("their answer goes alone, without the file", a1.status === 200 && a1.j.client === "Alderbrook Labs" && a1.j.rows.length >= 3 && !/Alderbrook/.test(a1.j.rows.map((r: { body: string }) => r.body).join()), a1.j);
+  check("  and what was read is gone at once: a second answer is too late", F.tplHeld.count() === 0 && (await post({ op: "answerTemplate", key: asked.key, client: "Pinecrest Labs" })).status === 410);
+  const again = await up("proposal.docx", open, "&client=Alderbrook%20Labs");
+  check("too late, the page sends the file with the same answer, and nobody is asked twice", again.status === 200 && again.j.client === "Alderbrook Labs" && !again.j.ask.length, again.j);
+  const q2 = (await up("proposal.docx", open)).j as Check;
+  check("starting over forgets it", (await post({ op: "forgetTemplate" })).status === 200 && F.tplHeld.count() === 0 && (await post({ op: "answerTemplate", key: q2.key, client: "" })).status === 410);
+  const doc = { title: "", sections: [], look: "document" } as unknown as Parameters<typeof F.tplHeld.hold>[1];
+  const short = F.tplHeld.hold("mem_vera", doc, 30);
+  await new Promise((r) => setTimeout(r, 80));
+  check("it goes by itself when its time is up, 5 minutes at most", F.TPL_HELD_MS === 300_000 && !!short && F.tplHeld.count() === 0 && F.tplHeld.take("mem_vera", short) === null);
+  const huge = { ...doc, title: "x".repeat(F.TPL_HELD_MOST.one) } as typeof doc;
+  check("a reading over the size waits nowhere, and all together stay under a fixed size", F.tplHeld.hold("mem_vera", huge) === undefined && F.TPL_HELD_MOST.all <= 12_000_000 && F.tplHeld.count() === 0);
+  const big = { ...doc, title: "x".repeat(F.TPL_HELD_MOST.one - 200) } as typeof doc;
+  const many = Array.from({ length: 12 }, (_, i) => F.tplHeld.hold(`mem_${i}`, big));
+  check("  so the last ones are read again instead", many.filter(Boolean).length === Math.floor(F.TPL_HELD_MOST.all / (F.TPL_HELD_MOST.one - 200 + 50)) && many.at(-1) === undefined, many.filter(Boolean).length);
+  many.forEach((key1, i) => key1 && F.tplHeld.take(`mem_${i}`, key1));
+
+  /* ================= 8. Merlin's six kinds ================= */
+  console.log("\nMerlin's six kinds");
+  const all = RD.READY.flatMap((k) => k.parts.flatMap((p) => [p.title, ...(p.body ?? "").split("\n")].map((l) => ({ k: k.sells, l }))));
+  check("six kinds, each with a price, a place for proof and a signature", RD.READY.length === 6 && RD.READY.every((k) => ["cover", "heard", "proof", "investment", "accept"].every((x) => k.parts.some((p) => p.kind === x))));
+  check("no line says a price, a dash nobody types, or a word that isn't plain", !all.some(({ l }) => /[\u2013\u2014]|\$\s?\d|\b(?:AI|LLM|leverage|utilize|synerg\w*|holistic|seamless\w*|cutting-edge|best-in-class)\b/i.test(l)), all.filter(({ l }) => /[\u2013\u2014]|\$\s?\d|\bAI\b/.test(l)));
+  check("  and every blank in them is one Merlin asks for", all.every(({ l }) => (l.match(/\[[^\]]*\]/g) ?? []).every((b) => new RegExp(TP.TPL_BLANK.source).test(b))), all.filter(({ l }) => /\[/.test(l)));
+  for (const k of RD.READY) {
+    const r = await post({ op: "startKind", kind: k.sells });
+    const s1 = await post({ op: "keepTemplate", id: r.j.id, changes: { price: { monthly: 6300 } } });
+    const p1 = s1.status === 200 ? await P3.blank3(VERA, { companyName: "Norwood Dental", template: s1.j.template.id }, O) : null;
+    check(`${k.sells}: started, saved and on a page for the next client`, r.status === 200 && s1.status === 200 && s1.j.template.source === "merlin" && !!p1 && p1.p3.blocks.length >= 6 && JSON.stringify(p1.p3.blocks).includes("Norwood Dental"), [r.status, s1.status, s1.j.error]);
+  }
+  const sell = await post({ op: "sell" });
+  check("what they sell: each kind they keep, with its price and how often it was won", sell.status === 200 && sell.j.kinds.length >= 6 && sell.j.kinds.some((x: { name: string; line: string }) => x.name === "Monthly retainer"), sell.j);
+
+  /* ================= 9. nobody finished it, and a closed account ================= */
+  console.log("\nleft behind");
+  const left = await F.readTemplate3(SAM, "Coppervale SOW.docx", paper(["The fee is $4,100 a month."]));
+  const DAYS = TP.TPL_PENDING_DAYS;
+  check("an upload waits for its member", (await lib("mem_sam"))?.pending?.id === left.id && DAYS === 7);
+  await F.startKind3(VERA, "retainer", Date.now() + (DAYS + 1) * DAY);
+  check("after 7 days it is gone, whoever opens Merlin next", !(await lib("mem_sam"))?.pending, await lib("mem_sam"));
+  await F.readTemplate3(SAM, "Coppervale SOW.docx", paper(["The fee is $4,100 a month."]));
+  await T.tableInternals.mutate((s, seed) => void T.tableInternals.purgeMember(s, seed, "mem_sam", new Date().toISOString()));
+  check("a closed account takes its templates and its upload with it", !(await lib("mem_sam")) && !!(await lib("mem_vera")));
+
+  /* ================= 10. files made to do harm ================= */
+  console.log("\nfiles made to do harm");
+  const hostile = async (name: string, buf: Buffer): Promise<{ say: string; ms: number }> => {
+    const from = Date.now();
+    const say = await F.readTemplate3(VERA, name, buf).then((r) => (r.rows.length || r.ask.length ? "read" : "empty"), (e: Error & { status?: number }) => (e.status === 422 ? e.message : `BROKE ${e.message}`));
+    return { say, ms: Date.now() - from };
+  };
+  /** A file is read, or refused in one plain sentence. Never a crash, and never the server's time. */
+  const safe = async (what: string, name: string, buf: Buffer, most = 12_000) => {
+    const r = await hostile(name, buf);
+    check(`${what}: ${r.say === "read" ? "read" : "refused in plain words"}, in time`, (r.say === "read" || /^[A-Z][^{}<>]{10,160}[.]$/.test(r.say)) && r.ms < most, r);
+  };
+  await safe("a Word file that unzips to 300 MB", "a.docx", zip({ "[Content_Types].xml": "<Types/>", "word/document.xml": Buffer.alloc(300_000_000, 32) }));
+  await safe("a Word file with broken parts", "a.docx", zip({ "[Content_Types].xml": "<Types/>", "word/document.xml": "<w:document><w:body><w:p><w:r><w:t>half" }));
+  await safe("a Word file cut in half", "a.docx", file.subarray(0, Math.floor(file.length / 2)));
+  await safe("a PDF that is no PDF", "a.pdf", Buffer.from(`%PDF-1.7\n${"0 0 obj << /Length 9999999 >> stream ".repeat(4000)}`));
+  await safe("a program with a Word name", "a.docx", Buffer.concat([Buffer.from("MZ"), Buffer.alloc(40_000, 7)]));
+  await safe("a kind of file Merlin doesn't read", "a.exe", Buffer.alloc(2000, 1));
+  await safe("an empty file", "a.md", Buffer.alloc(0));
+  for (const [what, unit] of [["amounts", "$1 "], ["stars", "**a"], ["capitals", "Ab "], ["dots", ". "], ["brackets", "[a"], ["dashes and dates", "March 3 - "]] as const) await safe(`one endless line of ${what}`, "a.md", Buffer.from(`# The plan\n${unit.repeat(Math.ceil(120_000 / unit.length))}\n`));
+  check("and Merlin still reads the next file", (await read(["The fee is $4,100 a month."])).price?.monthly === 4100);
 };
 await run();
 console.log(`\n${passes} passed, ${failures} failed`);

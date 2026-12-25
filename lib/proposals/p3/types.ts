@@ -8,7 +8,7 @@
  * payload is built field by field in client.ts from an allow-list; nothing is copied whole.
  */
 import type { Cadence, Discount, Money, MoneyPick, MoneySection, QuoteColumn } from "./money";
-import type { PriceRead } from "../reader/price";
+import type { OwnAmount, PriceRead } from "../reader/price";
 
 export const BLOCK_KINDS = ["cover", "summary", "heard", "outcomes", "plan", "how", "operator", "proof", "investment", "terms", "accept", "custom"] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
@@ -122,7 +122,7 @@ export interface PendingLine {
   at: number;
   s?: number;
   mark?: string;
-  /** How many names are blank in it. */
+  /** How many names are blank in it that may be the member's own. 0: the line goes back with its blanks. */
   n: number;
 }
 export interface PendingPart {
@@ -137,8 +137,10 @@ export interface PendingPart {
   /** Written new each time, but these words of theirs are free of the old client: there if they would rather keep them. */
   spare?: string;
   /** Their own amounts for the [amount] blanks of `body`, in order: an extra day, a share, a cap. */
-  rates?: string[];
+  rates?: OwnAmount[];
   lines?: PendingLine[];
+  /** The price stands in this part, and the file has no part of its own for it: on the page it comes right after. */
+  priced?: true;
 }
 /** One upload waiting for "Looks right". Scrubbed words only: no file, no file name, no old client's name. Replaced by the next upload, gone once saved, and after 7 days. */
 export interface PendingTemplate {
@@ -279,7 +281,13 @@ export interface P3 {
    */
   served?: { given: { id: string; title: string; version: string }[]; shown: { id: string; title: string; version: string }[] };
   /** Started from one of the member's templates that holds words: its blanks are answered before the page is shared. */
-  tpl?: { id: string; name: string; sells?: TplSells };
+  tpl?: {
+    id: string;
+    name: string;
+    sells?: TplSells;
+    /** The template's price where their own words say it too ("What we charge: $9,000 a month"). When the page's price changes, those words are asked about. */
+    fees?: number[];
+  };
   /** Set aside from the list by the member. Nothing else changes. */
   archivedAt?: string;
   /** Offered on Won, on the member's tap: a case study's start from the accepted proposal, results left blank. Nothing is added to the bank from here. */

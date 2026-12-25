@@ -35,6 +35,7 @@ import { blocking, checkBlocks, norm, readyCheck, type ReadyItem } from "./check
 import { acceptIn, client3, legacyBlocks, legacyPricing, state3, type Step3 } from "./client";
 import { p3For, p3TemplatesFor } from "./flag";
 import { cleanMoney, daysAWeek as daysSaid, figuresIn, moneyFromCall, numbersIn, scheduleLines, totals, type Money, type MoneyRow } from "./money";
+import { amountIn, amountsOf } from "../reader/price";
 import { editByRules } from "./rules";
 import { deskLineOf, deskViewOf, type DeskView } from "../../close/desk";
 import { disclosureText } from "../../close/types";
@@ -1129,6 +1130,8 @@ function startFrom(x: P3, t: SavedTemplate, o: { client: string; contact: string
     for (let k = 2; labels.has(norm(name)); k++) name = `${line(heading, 48) || "Section"} ${k}`;
     return labels.add(norm(name)), { title: name, bare: true };
   };
+  /** "What we heard" over "What we heard.": their title stands alone. */
+  const twice = (kind: BlockKind, title: string): { bare?: true } => (norm(KIND_TITLE[kind]) === norm(title) ? { bare: true } : {});
   const rules = own1(t.blocks.flatMap((b) => (b.kind === "investment" && b.body ? b.body.split("\n") : [])).join("\n")).split("\n").map((l) => l.replace(/^(?:## |- )/, "")).filter(Boolean);
   // A share has no row of its own on the page: it is said with the rules on paying.
   const shared = [t.price, ...(t.packs ?? []).map((k) => k.price)].find((p) => p?.share);
@@ -1146,16 +1149,19 @@ function startFrom(x: P3, t: SavedTemplate, o: { client: string; contact: string
     if (!(BLOCK_KINDS as readonly string[]).includes(b.kind) || (b.kind !== "custom" && x.blocks.some((q) => q.kind === b.kind))) continue;
     const own = b.from === "yours" && b.body ? pageText(own1(b.body)) : "";
     const title = own1(b.title);
-    if (b.kind === "cover") add("cover", "Cover", t.role ? `${t.role} for ${o.client}` : `Proposal for ${o.client}`, "", b);
-    else if (b.kind === "terms") add("terms", KIND_TITLE.terms, title, [paying, own].filter(Boolean).join("\n"), { layout: "text" });
-    else if (b.kind === "operator") add("operator", KIND_TITLE.operator, title, own || o.about, own ? b : {});
+    // The title says the seat, so the small label over it says only "Proposal".
+    if (b.kind === "cover") add("cover", "Cover", t.role ? `${t.role} for ${o.client}` : `Proposal for ${o.client}`, "", { ...b, ...(t.role ? { bare: true as const } : {}) });
+    else if (b.kind === "terms") add("terms", KIND_TITLE.terms, title, [paying, own].filter(Boolean).join("\n"), { layout: "text", ...twice("terms", title) });
+    else if (b.kind === "operator") add("operator", KIND_TITLE.operator, title, own || o.about, { ...(own ? b : {}), ...twice("operator", title) });
     else if (b.kind === "custom") {
       const n = custom(b.label ?? "", title);
       add("custom", n.title, title, own, { ...b, bare: n.bare });
-    } else add(b.kind, KIND_TITLE[b.kind], CODE_KINDS.includes(b.kind) && b.kind !== "proof" ? "" : title, own, b);
+    } else add(b.kind, KIND_TITLE[b.kind], CODE_KINDS.includes(b.kind) && b.kind !== "proof" ? "" : title, own, { ...b, ...twice(b.kind, title) });
   }
   if (paying && !x.blocks.some((b) => b.kind === "terms")) add("terms", KIND_TITLE.terms, "Terms", paying, { layout: "text" });
   const said = x.blocks.map((b) => `${b.heading}\n${b.body}`).join("\n");
+  const again = t.price ? [...new Set([...amountsOf(t.price), amountIn(t.price, "sum") ?? 0])].filter((v) => v > 0 && numbersIn(said).some((n) => n.money && n.value === v)) : [];
+  if (again.length && x.tpl) x.tpl.fees = again;
   x.src.figures = [...new Set([...figuresIn(said), ...x.money.rows.flatMap((r) => (r.amount ? [r.amount] : []))])].slice(0, 2000);
   x.src.lines = said.split("\n").map(norm).filter((l) => l.length > 12).slice(0, 200);
   x.src.used = ["Your template", ...(x.proof.length ? [`${x.proof.length} ${x.proof.length === 1 ? "case" : "cases"} from your Evidence Bank`] : []), "Your profile"];

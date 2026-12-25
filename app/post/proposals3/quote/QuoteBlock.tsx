@@ -87,7 +87,7 @@ export interface TotalEdit {
 /** Every fee before accepting: each period, quarterly and yearly fees, one-time fees, credits, discounts, the term, what is due at signing, and the total scheduled fees. */
 export function TotalWidget({ m, pick, compact, edit }: { m: Money; pick: MoneyPick; compact?: boolean; edit?: TotalEdit }) {
   const t = totals(m, pick);
-  const whole = t.periods.length === 1 && t.periods[0].from === 1 && (!t.termMonths || t.periods[0].to === t.termMonths);
+  const whole = !t.after.length && t.periods.length === 1 && t.periods[0].from === 1 && (!t.termMonths || t.periods[0].to === t.termMonths);
   const said = periodWords(m, t, pick);
   const [disc, setDisc] = useState(false);
   return (
@@ -95,6 +95,12 @@ export function TotalWidget({ m, pick, compact, edit }: { m: Money; pick: MoneyP
       {t.periods.map((p, i) => (
         <div key={p.from}>
           <dt>{whole ? "Recurring" : said[i]}</dt>
+          <dd>{money$(p.amount)} / month</dd>
+        </div>
+      ))}
+      {t.after.map((p) => (
+        <div key={`after${p.from}`}>
+          <dt>From month {p.from}</dt>
           <dd>{money$(p.amount)} / month</dd>
         </div>
       ))}
