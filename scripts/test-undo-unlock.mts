@@ -361,7 +361,9 @@ async function overHttp(): Promise<void> {
           return u.u.message === said(u.t.cost) && u.u.me.credits === 25 + was(x.m.id).sum - (other.r.ok ? other.t.cost : 0) && x.un.slice(0, -1).every((y) => y.u.message === AFTER);
         }, (x) => x.un.map((y) => [y.t.items[0].ref, y.u.message, y.u.me?.credits]));
       // The answer an Undo sends brings the rows of its time that stay, so the page's history loses the undone ones only.
-      const seen = done.filter((x) => x.un.at(-1)?.u.ok && x.ra.ok && x.rb.ok && (x.un.at(-1)!.t === x.a ? x.rb : x.ra).ledgerNew?.some((l) => l.at === x.un.at(-1)!.r.undo));
+      /** The moment of an unlock, by its own answer: one that spends says it; a free one's is the oldest of the new rows, as a later unlock's can be among them already. */
+      const momentOf = (r: Ans) => r.undo ?? r.ledgerNew?.at(-1)?.at;
+      const seen = done.filter((x) => x.un.at(-1)?.u.ok && x.ra.ok && x.rb.ok && momentOf(x.un.at(-1)!.t === x.a ? x.rb : x.ra) === x.un.at(-1)!.r.undo);
       if (seen.length)
         all("the answer keeps the other one's lines of that moment in the credit history", seen, (x) => {
           const u = x.un.at(-1)!;

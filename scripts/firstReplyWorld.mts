@@ -29,13 +29,8 @@ const DAY = 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 /** Some seconds ago, and always today: in a world made just after midnight, today's answers are after midnight too. */
 const soon = (t0: number, s: number) => t0 - Math.min(s * 1000, Math.floor(((t0 % DAY) * s) / 240));
-/** Home's words are a day's. Called before the world is made: with midnight (UTC) this near, the new day is waited for, so nothing turns over halfway. */
-export async function oneDay(minutes = 3): Promise<void> {
-  const left = DAY - (Date.now() % DAY);
-  if (left > minutes * 60_000) return;
-  console.log(`waiting ${Math.ceil(left / 1000)} s for the new day`);
-  await new Promise((r) => setTimeout(r, left + 1000));
-}
+/** Home's words are a day's: called before the world is made. */
+export { oneDay } from "./oneDay.mjs";
 const MORE = ["SENT", "TALK", "SEEN", "MADE", "WIN", "PAID"] as const;
 export type FrWho = Who | (typeof MORE)[number];
 export const FR_TOK = { ...TOK, ...Object.fromEntries(MORE.map((k) => [k, `tok-first-${k.toLowerCase()}-0001`])) } as Record<FrWho, string>;

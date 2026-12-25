@@ -63,7 +63,7 @@ import {
 } from "./predict";
 import { fnKnow, leaderDepartureOk, teamReadAt } from "../leaders/types";
 import { datedByDay, leadershipByCompany, waveFindings, waveFindingsSteps, type WaveFinding, type WaveInfo } from "./wave1";
-import { STEP_EVERY, runSliced, runSync, stepAt } from "./steps";
+import { forAll, STEP_EVERY, runSliced, runSync, stepAt } from "./steps";
 import { timed } from "../slow";
 import { isNewHolding, newsDay } from "../investors/types";
 import { peopleMovesEnabled } from "../people/moves";
@@ -456,21 +456,31 @@ export const passesFresh = (s: State): boolean => !tainted.has(stateUnder(s));
  * worked out again.
  */
 const FRESH: object = {};
-function taint(s: State) {
+/** `given`: the pass from before its reader was given, where there is one. */
+function taint(s: State, given?: unknown) {
   s = stateUnder(s);
-  if (tainted.has(s)) return;
-  tainted.add(s);
-  const v = committedVersion(s);
-  if (v !== null) taintedAt.add(v);
-  if (taintedAt.size > 200) taintedAt.delete(taintedAt.values().next().value as number);
-  taintTokens.set(s, {});
+  if (!tainted.has(s)) {
+    tainted.add(s);
+    const v = committedVersion(s);
+    if (v !== null) taintedAt.add(v);
+    if (taintedAt.size > 200) taintedAt.delete(taintedAt.values().next().value as number);
+    taintTokens.set(s, {});
+  }
+  if (goneAt.has(given as object)) taintTokens.get(s)!.old = given as object;
 }
 /** The commits served passes from before: an answer worked out on one is not kept past its few seconds (lib/table.ts useStateHolds). */
 const taintedAt = new Set<number>();
 export const passesFromBefore = (version: number): boolean => taintedAt.has(version);
 useFromBefore(passesFromBefore);
-const taintTokens = new WeakMap<State, object>();
-export const passToken = (s: State): object => ((s = stateUnder(s)), tainted.has(s) ? (taintTokens.get(s) ?? FRESH) : FRESH);
+/** `old`: a pass the last release's code made. Once that one may be given no more, neither may what was kept with the token. */
+const taintTokens = new WeakMap<State, { old?: object }>();
+export function passToken(s: State): object {
+  s = stateUnder(s);
+  if (!tainted.has(s)) return FRESH;
+  const t = taintTokens.get(s);
+  if (t?.old && gone(t.old)) taintTokens.set(s, {});
+  return taintTokens.get(s) ?? FRESH;
+}
 /** For the checks: how many reads were answered from the passes of a state before (or of the hour before). */
 export const staleStats = () => ({ served: staleServed, waited: waitedRuns });
 /**
@@ -482,6 +492,16 @@ const STALE_MIN_MS = () => {
   const n = Number(process.env.RN_PASS_STALE_MIN_MS);
   return Number.isFinite(n) && n >= 0 ? n : 250;
 };
+/** Passes that may not be given after a time, by the pass itself: the ones the last release's code made (passFile.ts). */
+const goneAt = new WeakMap<object, number>();
+const gone = (v: unknown): boolean => !!v && typeof v === "object" && Date.now() >= (goneAt.get(v) ?? Infinity);
+/** The passes from the disk standing in now, and which of this hour's own are not in yet: said in the log when the last one is. */
+let standIn: { from: number; of: Set<unknown>; wait: Set<string> } | null = null;
+function noteOwn(key: string, x: unknown) {
+  if (!standIn || standIn.of.has(x) || !standIn.wait.delete(key) || standIn.wait.size) return;
+  console.log(`kept passes: this hour's are ready and take over, ${((Date.now() - standIn.from) / 1000).toFixed(1)} s after the kept ones began to stand in`);
+  standIn = null;
+}
 /** The pass `key` for `s` from before: the hour before on the same state, else the last state worked out, when safe. */
 function staleFor(seed: Seed, s: State, nowMs: number, key: string): unknown {
   if (!STALE_KEYS.has(key) || nowMs !== asOfOf(nowMs)) return undefined;
@@ -489,11 +509,12 @@ function staleFor(seed: Seed, s: State, nowMs: number, key: string): unknown {
   const hour = Math.floor(nowMs / HOUR_MS);
   const own = passMemo.get(s)?.byMinute;
   let v = own?.get(hour - 1)?.get(key);
+  if (gone(v)) v = undefined;
   const w = lastWorked.get(key);
-  if (v === undefined && w && w.s !== s && w.seed === seed && w.hour >= hour - 1 && staleSafe(seed, w.s, s)) v = w.v;
+  if (v === undefined && w && !gone(w.v) && w.s !== s && w.seed === seed && w.hour >= hour - 1 && staleSafe(seed, w.s, s)) v = w.v;
   if (v === undefined) return undefined;
   staleServed++;
-  taint(s);
+  taint(s, v);
   scheduleRefresh(seed, s, nowMs);
   return v;
 }
@@ -512,9 +533,10 @@ export function passesReady(seed: Seed, s: State, nowMs: number): boolean {
     if (by?.has(key)) continue;
     // A pass known to be quick (a small table) is worked out when read: about no wait, the answer exact.
     if ((passMs.get(key) ?? Infinity) < STALE_MIN_MS()) continue;
-    if (passMemo.get(s)?.byMinute.get(hour - 1)?.has(key)) continue;
+    const before = passMemo.get(s)?.byMinute.get(hour - 1)?.get(key);
+    if (before !== undefined && !gone(before)) continue;
     const w = lastWorked.get(key);
-    if (w && w.s !== s && w.seed === seed && w.hour >= hour - 1 && staleSafe(seed, w.s, s)) continue;
+    if (w && !gone(w.v) && w.s !== s && w.seed === seed && w.hour >= hour - 1 && staleSafe(seed, w.s, s)) continue;
     return false;
   }
   if (countsMemo.has(s)) return true;
@@ -577,13 +599,22 @@ async function runRefresh() {
     const cur = await loadState();
     const s2 = isCommittedState(cur) ? cur : w.s;
     await refresh(w.seed, s2, Math.max(w.nowMs, Date.now()));
-  } catch {
-    /* the next read asks again */
+  } catch (e) {
+    // The next read asks again.
+    passesFailed(e);
   } finally {
     refreshRunning = false;
     const next = refreshWant as { seed: Seed; s: State; nowMs: number } | null;
     if (next) scheduleRefresh(next.seed, next.s, next.nowMs);
   }
+}
+/**
+ * This release's code can't work the hour's passes out: said by the error's name alone, and the last release's are given no more, so
+ * the pages say so at once and the check after a release sees it. Behind them it would look well for ten minutes, then fail for everyone.
+ */
+function passesFailed(e: unknown): void {
+  console.error(`crystal ball: this hour's passes failed (${e instanceof Error ? e.name : "an error"})`);
+  for (const v of standIn?.of ?? []) if (goneAt.has(v as object)) goneAt.set(v as object, 0);
 }
 /** The background refresh of a state's passes (warmPasses, in steps, worked out anew): set below, once warmPasses exists. */
 let refresh: ((seed: Seed, s: State, nowMs: number) => Promise<void>) | null = null;
@@ -594,6 +625,7 @@ const nowOf = (by: Map<string, unknown>) => hourOfMap.get(by) ?? null;
 function keepPass(seed: Seed, s: State, by: Map<string, unknown>, key: string, x: unknown) {
   if (by.size > 64) by.clear();
   by.set(key, x);
+  noteOwn(key, x);
   if (!STALE_KEYS.has(key) || nowOf(by) === null) return;
   const w = lastWorked.get(key);
   const va = committedVersion(s);
@@ -627,7 +659,9 @@ async function passKeptSliced<X>(seed: Seed, s: State, nowMs: number, key: strin
   if (!isCommittedState(s)) return runSync(steps());
   if (restore) await (restoring ??= restore(seed, s).catch(() => undefined));
   const by = passesOf(seed, s, nowMs);
-  if (by.has(key)) return by.get(key) as X;
+  // `fresh`: never one the last release's code made (kept as the hour before's, which a look begun before the turn of the hour asks for).
+  const kept = () => by.has(key) && !(fresh && goneAt.has(by.get(key) as object));
+  if (kept()) return by.get(key) as X;
   // A pass from before while the refresh works this one out (staleFor): nobody waits on it.
   if (!fresh) {
     const before = staleFor(seed, s, nowMs, key);
@@ -640,12 +674,12 @@ async function passKeptSliced<X>(seed: Seed, s: State, nowMs: number, key: strin
   if (!fresh) waitedRuns++;
   if (going) return going as Promise<X>;
   const began = performance.now();
-  const run = runSliced(steps(), key.replace(/:.*$/, "")).then(
+  const run = forAll(() => runSliced(steps(), key.replace(/:.*$/, ""))).then(
     (x) => {
       under.delete(key);
       // Its time with the thread given back included: what a reader waiting on it would wait.
       passMs.set(key, performance.now() - began);
-      if (by.has(key)) return by.get(key) as X;
+      if (kept()) return by.get(key) as X;
       passBuilds++;
       keepPass(seed, s, by, key, x);
       return x;
@@ -686,10 +720,15 @@ export function passesKept(seed: Seed, s: State, hour: number): KeptPasses | nul
 }
 /**
  * Passes read from the disk for this state. `own`: this hour's, as if worked out here. Else they are kept as the hour
- * before's, which readers are given while this hour's are worked out (staleFor). One worked out already stays.
+ * before's, which readers are given while this hour's are worked out (staleFor), never past `until` (made by the last
+ * release's code). One worked out already stays.
  */
-export function putPasses(seed: Seed, s: State, hour: number, p: KeptPasses, own: boolean): void {
+export function putPasses(seed: Seed, s: State, hour: number, p: KeptPasses, own: boolean, until?: number): void {
   if (!isCommittedState(s)) return;
+  if (!own) {
+    if (until !== undefined) for (const k of ["detect", "standing", "fills"] as const) goneAt.set(p[k], until);
+    standIn = { from: Date.now(), of: new Set([p.detect, p.standing, p.fills]), wait: new Set(["detect", "standing", "fills"]) };
+  }
   const at = own ? hour : hour - 1;
   const by = passesOf(seed, s, at * HOUR_MS);
   for (const k of ["detect", "standing", "fills"] as const) if (!by.has(k)) keepPass(seed, s, by, k, p[k]);
@@ -765,6 +804,15 @@ refresh = async (seed, s, nowMs) => {
 };
 /** The state's own passes of this hour, never ones from before: what is stored for others to read (lib/views, passFile.ts) is made from these. */
 export const freshPasses = (seed: Seed, s: State, nowMs: number): Promise<void> => refresh!(seed, s, nowMs);
+/**
+ * What goes out or is kept for good is this release's (lib/jobs.ts, lib/radar runDay): while passes the last release's code made stand
+ * in, which are for pages alone, it waits for this hour's. Nothing to wait for otherwise. One that fails is said, and the caller goes on
+ * to meet it itself (passesFailed).
+ */
+export async function pastStandIn(seed: Seed, s: State, nowMs: number): Promise<void> {
+  if (restore) await (restoring ??= restore(seed, s).catch(() => undefined));
+  if ([...(standIn?.of ?? [])].some((v) => goneAt.has(v as object))) await freshPasses(seed, s, nowMs).catch(passesFailed);
+}
 export async function warmPasses(seed: Seed, s: State, sinceMs: number, nowMs: number): Promise<void> {
   s = stateUnder(s);
   if (!isCommittedState(s)) return;
@@ -1134,7 +1182,7 @@ type DetectEntry =
   // An adjacent hire's window opening again: the first opening in the window, for a seat on file before the window.
   | { pick: "open"; base: RawSignal; at: number; opens: number[] };
 /** The format of a stored pass (DetectEntry): a pass stored under another number is worked out again. */
-export const DETECT_FORMAT = 2;
+export const DETECT_FORMAT = 4;
 function pickOf(e: Exclude<DetectEntry, RawSignal>, since: number): RawSignal | null {
   if (e.pick === "end") return e.byEnd && e.endAt > since ? e.byEnd : e.byStatus && e.statusAt > since ? e.byStatus : null;
   if (e.at > since) return null;

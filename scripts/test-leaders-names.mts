@@ -342,10 +342,17 @@ await unlock("tok-sal", site[0].id, "name");
 const s0 = await credits("tok-sal");
 const rhea = byPid(await view("tok-sal"), "Acme Test", site[0].id);
 check("before: Sal paid for the CEO's name", rhea.cells.name.s === "value" && rhea.cells.name.v === "Rhea Topwright", rhea.cells.name);
+// People moves keep who a company's page named before, one row a person, and a row an older reader got wrong moved aside.
+const seenRow = (n: string) => ({ k: `s|c_us|${n.toLowerCase()}`, n, companyId: "c_us", title: "CEO", seenAt: "2026-01-05T00:00:00.000Z", goneAt: "2026-03-05T00:00:00.000Z" });
+await table.tableInternals.mutate((d) => {
+  (d.peopleSeen ??= []).push(seenRow("Rhea Topwright"), seenRow("Gil Stayer"));
+  (d.leaders!.c_us.aside ??= {}).seen = [seenRow("Rhea Topwright"), seenRow("Gil Stayer")];
+});
 await table.nameOffByName("Rhea Q. Topwright", "Acme Test");
 sal = await view("tok-sal");
 const st2 = stateOnDisk();
 check("her record is gone, and her name is nowhere in the state or the view", !ppl(sal, "Acme Test").some((p) => p.id === site[0].id) && !has(st2, "topwright") && !has(sal.companies, "topwright"));
+check("  nor in who the page named before, which keeps everyone else", st2.peopleSeen.filter((r: { n: string }) => r.n === "Gil Stayer").length === 1 && st2.leaders.c_us.aside.seen.length === 1, [st2.peopleSeen, st2.leaders.c_us.aside]);
 eq("  whoever paid to see it got the credit back", (await credits("tok-sal")) - s0, 1);
 check("  what is kept is a one-way mark, not a name", Array.isArray(st2.leadersRemoved?.c_us) && st2.leadersRemoved.c_us.length === 1 && !has(st2.leadersRemoved, "rhea"));
 const run2 = await runLeaders({ fetch: fo, delayMs: 0, now: at(100), scope: "all" });

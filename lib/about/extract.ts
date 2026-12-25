@@ -47,19 +47,17 @@ export function decodeEntities(s: string): string {
   });
 }
 
-/**
- * A text with everything from an `open` to the next `shut` made one space. One pass over it.
- */
-function without(s: string, open: string, shut: string): string {
+/** `s` with each stretch from `open` up to the next `close` replaced by a space. One pass: once no `close` is left, nothing more is looked for. */
+function without(s: string, open: string, close: string): string {
   let out = "";
   let from = 0;
-  for (;;) {
-    const a = s.indexOf(open, from);
-    const b = a < 0 ? -1 : s.indexOf(shut, a + open.length);
-    if (b < 0) return from ? out + s.slice(from) : s;
-    out += `${s.slice(from, a)} `;
-    from = b + shut.length;
+  for (let i = s.indexOf(open); i >= 0; i = s.indexOf(open, from)) {
+    const e = s.indexOf(close, i + open.length);
+    if (e < 0) break;
+    out += `${s.slice(from, i)} `;
+    from = e + close.length;
   }
+  return from ? out + s.slice(from) : s;
 }
 
 /** Tags out, entities decoded, control and invisible characters out, whitespace to single spaces. */
@@ -107,7 +105,7 @@ function attrsOf(tag: string): Record<string, string> {
 
 /** The content of the first <meta> whose name or property is one of `keys`. */
 function metaContent(html: string, keys: string[]): string | null {
-  const re = /<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
+  const re = /<meta\b(?:[^>"']|"[^"]*"|'[^']*'){0,600}>/gi;
   for (let m: RegExpExecArray | null; (m = re.exec(html)); ) {
     const a = attrsOf(m[0]);
     const k = (a.name ?? a.property ?? a.itemprop ?? "").toLowerCase().trim();
@@ -152,26 +150,11 @@ function findOrg(x: unknown, depth: number): string | null {
   return null;
 }
 
-/** The page without the parts that are never prose: scripts, styles, templates, forms, nav, header, footer, asides. One pass over it. */
+/** The page without the parts that are never prose: scripts, styles, templates, forms, nav, header, footer, asides. */
 function proseOf(html: string): string {
-  const s = without(html, "<!--", "-->");
-  const open = /<(script|style|noscript|template|svg|iframe|object|select|textarea|button|form|nav|header|footer|aside)\b/gi;
-  /** The end tag of each, and whether there is one further on. */
-  const ends = new Map<string, RegExp | null>();
-  let out = "";
-  let from = 0;
-  for (let m: RegExpExecArray | null; (m = open.exec(s)); ) {
-    const tag = m[1].toLowerCase();
-    const end = ends.has(tag) ? ends.get(tag) : new RegExp(`</${tag}\\s*>`, "gi");
-    if (!end) continue;
-    end.lastIndex = open.lastIndex;
-    const e = end.exec(s);
-    ends.set(tag, e ? end : null);
-    if (!e) continue;
-    out += `${s.slice(from, m.index)} `;
-    from = open.lastIndex = end.lastIndex;
-  }
-  return out + s.slice(from);
+  return html
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|template|svg|iframe|object|select|textarea|button|form|nav|header|footer|aside)\b[\s\S]*?<\/\1\s*>/gi, " ");
 }
 
 /** The first <p> in <main> (else in <body>) with at least PARA_MIN characters that passes the junk checks. */
@@ -189,13 +172,7 @@ function firstParagraph(html: string, name: string): string | null {
 
 /** The page title, cleaned. */
 export function titleOf(html: string): string {
-  const at = /<title\b/i.exec(html);
-  const from = at ? html.indexOf(">", at.index + at[0].length) + 1 : 0;
-  if (!from) return "";
-  const end = /<\/title\s*>/gi;
-  end.lastIndex = from;
-  const e = end.exec(html);
-  return e ? cleanText(html.slice(from, e.index)) : "";
+  return cleanText(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html)?.[1] ?? "");
 }
 
 /* ---------- what is not an About text ---------- */
