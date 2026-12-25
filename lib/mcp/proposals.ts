@@ -35,7 +35,7 @@ import { templatesOf } from "../proposals/mine";
 import { loadState } from "../table";
 import { p3For } from "../proposals/p3/flag";
 import { problemsInWords, sendProblems } from "../proposals/sendCheck";
-import { CLOSE_BUILD, ProposalProblem, STALE, callAlready, createProposal, docFields, getProposal, linkDaysOf, listProposals, openCallDraft, sendProposal, updateProposal } from "../proposals/store";
+import { CLOSE_BUILD, ProposalProblem, STALE, callAlready, createProposal, docFields, getProposal, linkDaysOf, listProposals, lookUpCompany, openCallDraft, sendProposal, updateProposal } from "../proposals/store";
 import { PricingProblem, cleanPricing, priced } from "../proposals/pricing";
 import { upgradeUrl } from "../plan";
 import { publicBase } from "../links";
@@ -437,15 +437,19 @@ export interface FromCallArgs {
 
 const sameWords = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, " ") === b.trim().toLowerCase().replace(/\s+/g, " ");
 /** What was asked for that this proposal doesn't have, each with how to get it. Never applied in silence, never dropped in silence. */
-async function notApplied(ctx: Ctx, p: ProposalRec, a: FromCallArgs): Promise<ToolOut> {
+async function notApplied(ctx: Ctx, p: ProposalRec, a: FromCallArgs, made = false): Promise<ToolOut> {
   const out: string[] = [];
   if (a.template?.trim()) {
     const t = await templateIdOf(ctx, a.template).catch(() => undefined);
     if (p.p3) out.push(`The template "${a.template}": this proposal is a page on Merlin, and the member adds their saved sections to it there.`);
     else if (t !== p.templateId) out.push(`The template "${a.template}": this draft keeps the one it has. Rewrite its sections with create_or_update_proposal and its proposal_id, or start a separate proposal with create_or_update_proposal and template_id.`);
   }
-  const co = a.company_id ? a.company_id !== p.company.id : !!a.company_name?.trim() && !sameWords(a.company_name, p.company.name);
-  if (co) out.push(`The company${a.company_name ? ` "${a.company_name}"` : ""}: this proposal is for ${p.company.name || "a company not named yet"}. ${p.p3 ? "Start one for the other company on Merlin." : "Change it with create_or_update_proposal, its proposal_id and company_id or company_name."}`);
+  // A proposal just made is for the company named. Else the name is looked up as a new proposal's is (a website, "Inc."),
+  // and the companies compared: only words when neither is on Merlin.
+  const name = a.company_name?.trim() ?? "";
+  const asked = made ? null : a.company_id || (name ? await lookUpCompany(ctx.member.token, name, ctx.origin) : null);
+  const same = asked || p.company.id ? asked === p.company.id : sameWords(name, p.company.name);
+  if (!made && (a.company_id || name) && !same) out.push(`The company${a.company_name ? ` "${a.company_name}"` : ""}: this proposal is for ${p.company.name || "a company not named yet"}. ${p.p3 ? "Start one for the other company on Merlin." : "Change it with create_or_update_proposal, its proposal_id and company_id or company_name."}`);
   if (a.signer?.email && p.signer?.email.toLowerCase() !== a.signer.email.trim().toLowerCase()) out.push(`Who signs (${a.signer.email}): ${p.p3 ? "set it on the page, on Merlin." : "set it with create_or_update_proposal, its proposal_id and signer."}`);
   return out.length ? { not_applied: out } : {};
 }
@@ -480,7 +484,7 @@ async function pageFromCall(ctx: Ctx, a: FromCallArgs, note: string, transcript:
   if (!made) throw new ToolProblem("Pass the company (company_id, or company_name) and the call's whole text: Merlin needs both to start this proposal. Nothing was made.");
   const p = await wrap(() => getProposal(ctx.member.token, made.id, ctx.origin));
   if (made.opened) return thereAlready(ctx, p, a);
-  const left = await notApplied(ctx, p, a);
+  const left = await notApplied(ctx, p, a, true);
   return { saved: true, ...pageOut(ctx, p), ...left, transcript_kept: false, next: `The proposal's outline is on Merlin.${left.not_applied ? " Tell the member what was not applied." : ""} Open it in Merlin to finish it.` };
 }
 

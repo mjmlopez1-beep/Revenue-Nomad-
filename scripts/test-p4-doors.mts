@@ -141,6 +141,7 @@ async function inProcess() {
   const T = await import("../lib/table");
   const S = await import("../lib/proposals/store");
   const P3 = await import("../lib/proposals/p3/server");
+  const CL = await import("../lib/proposals/p3/client");
   const CT = await import("../lib/calls/types");
   const C = await import("../lib/calls");
   const GR = await import("../lib/workflows/graphRun");
@@ -167,6 +168,13 @@ async function inProcess() {
     const n = r?.nodes.find((x) => x.type === "act.proposal");
     return { id: r?.built?.proposal, status: n?.status, note: n?.note };
   };
+
+  // This file starts more proposals than a month holds: Jordan has some from a pack. The count is checked in test-proposals.mts.
+  const AU = await import("../lib/proposals/aiUsage");
+  await T.tableInternals.mutate((d) => {
+    AU.grantAiPackIn(d, "mem_jor", AU.PACK_MICROS, "qa-pack-p4-doors");
+    Object.assign(d.aiUsage!.mem_jor, { propPack: 50, packMicros: 0, packs: [] });
+  });
 
   console.log("\nVersion 3 off: the doors as they were");
   const off = await endedCall("mem_sam", "not_offcall0000001");
@@ -218,6 +226,12 @@ async function inProcess() {
   const kept = (await mine("mem_sam")).find((p) => p.id === m1.proposal_id)!;
   check("another template and company asked for on a call that has a draft: both are said not applied, each with how to change it", m5.proposal_id === m1.proposal_id && m5.not_applied?.length === 2 && /sprint-90.*create_or_update_proposal/.test(m5.not_applied[0]) && /company.*Dunmere Freight.*company_id/i.test(m5.not_applied[1]) && /Tell the member/.test(m5.next) && kept.companyId === "c_du", m5.not_applied);
   check("  asked for as it is, nothing is said to be missing", !m2.not_applied && /unchanged/.test(String(m2.next)), m2.not_applied);
+  for (const said of ["dunmere.example", "https://www.dunmere.example/", "Dunmere Freight, Inc.", "dunmere freight"]) {
+    const x = await tool("mem_sam", "draft_proposal_from_call", { granola_note_id: "not_toolcall000001", company_name: said });
+    check(`  the same company said another way ("${said}") is the same company`, x.proposal_id === m1.proposal_id && !x.not_applied, x.not_applied);
+  }
+  const far = await tool("mem_sam", "draft_proposal_from_call", { granola_note_id: "not_toolcall000001", company_name: "birchwell.example" });
+  check("  another one's website is another company, and said so", far.not_applied?.length === 1 && /birchwell\.example.*Dunmere Freight/.test(far.not_applied[0]), far.not_applied);
   const m6 = await tool("mem_sam", "create_or_update_proposal", { proposal_id: m1.proposal_id, title: "Changed by the tool" });
   check("  and a proposal of the earlier builder is still changed there", m6.saved === true && m6.title === "Changed by the tool", m6);
   // Withdrawn, then asked for again.
@@ -303,6 +317,8 @@ async function inProcess() {
   check("one call, one draft, whichever door is first: the connector, the workflow or the app", door1.id === c1.proposal_id && door2.proposal.id === c1.proposal_id && c2.proposal_id === other.id && c2.already_there === true && read === reads + 1 && (await count("mem_jor", "not_connector00001")) === 1, [c1.proposal_id, door1.id, door2.proposal.id, c2.proposal_id, other.id]);
   const c3 = await tool("mem_jor", "draft_proposal_from_call", { transcript: CALL, company_name: "Kestrel Bio" });
   check("  a pasted call too, for a company Merlin doesn't have", !!(await mine("mem_jor")).find((p) => p.id === c3.proposal_id)?.p3 && c3.company === "Kestrel Bio", c3);
+  const c6 = await tool("mem_jor", "draft_proposal_from_call", { transcript: CALL, company_name: "birchwell.example" });
+  check("  a proposal just made has no word about its company, however it was named", c6.saved === true && !c6.already_there && !c6.not_applied && c6.company === "Birchwell Software", [c6.company, c6.not_applied]);
   const n4 = (await mine("mem_jor")).length;
   const c4 = await tool("mem_jor", "draft_proposal_from_call", { transcript: "Someone: We talked for a while about the forecast and the team, and agreed to speak again before the end of the month." });
   check("  with no company given or named, it asks, and makes nothing", /Pass the company/.test(c4.refused ?? "") && (await mine("mem_jor")).length === n4, c4);
@@ -343,6 +359,41 @@ async function inProcess() {
   ACT.dropItem(), WP.dropWantCompany();
   check("  and once they are on another page, both are let go", ACT.peekItem("dc") === null && WP.peekWantCompany() === null);
   delete g.window;
+
+  console.log("\nA fee that isn't there in month 1, or isn't monthly");
+  const M3 = await import("../lib/proposals/p3/money");
+  const { barWords } = await import("../app/sign/Client3");
+  const cadences: [string, object, { price: number; words: string; bar: string; small?: string; total: number; rate: number; schedule: object[] }][] = [
+    ["only quarterly", { cadence: "quarterly" }, { price: 9000, words: "$9,000 a quarter", bar: "$9,000 a quarter", total: 18000, rate: 3000, schedule: [] }],
+    ["only yearly", { cadence: "annually" }, { price: 9000, words: "$9,000 a year", bar: "$9,000 a year", total: 9000, rate: 750, schedule: [] }],
+    ["monthly from month 4", { cadence: "monthly", fromMonth: 4 }, { price: 9000, words: "Months 4 to 6: $9,000 a month", bar: "$9,000 a month", small: "from month 4", total: 27000, rate: 9000, schedule: [{ from: 4, to: 6, amount: 9000 }] }],
+    ["monthly from month 1", { cadence: "monthly" }, { price: 9000, words: "$9,000 a month", bar: "$9,000 a month", total: 54000, rate: 9000, schedule: [{ from: 1, to: 6, amount: 9000 }] }],
+  ];
+  const sam = members.find((m) => m.id === "mem_sam")!.token;
+  for (const [say, row, want] of cadences) {
+    await T.tableInternals.mutate((d) => void (d.pipeline && delete d.pipeline.mem_sam));
+    let q = await P3.start3(sam, { text: CALL, manual: true, companyId: pub("c_ha") }, O);
+    q = await P3.build3(sam, q.proposal.id, {}, O);
+    q = await P3.patch3(sam, q.proposal.id, { signer: { name: "Vera Tran", email: "vera@harborline.example" }, start: "January 11, 2027", money: { termMonths: 6, noticeDays: 30, rows: [{ id: "a", label: "Fee", amount: 9000, source: "member", ...row }] } } as never, O);
+    for (const b of q.p3.blocks.filter((x) => !["investment", "accept", "terms", "proof"].includes(x.kind))) q = await P3.patch3(sam, q.proposal.id, { block: { id: b.id, heading: "The work", body: "A forecast the team can call." } } as never, O);
+    const live = await P3.publish3(sam, q.proposal.id, {}, O).catch((e: Error) => e.message);
+    if (typeof live === "string") {
+      check(`a fee ${say} can be shared`, false, live);
+      continue;
+    }
+    check(`a fee ${say} can be shared`, live.state === "live" && !!live.link);
+    const sent = (await mine("mem_sam")).find((p) => p.id === q.proposal.id)!.sends[0].doc;
+    const m = CL.moneyOfClient(sent.p3!.money);
+    const bar = barWords(m, M3.defaultPick(m));
+    const head = M3.headline(m);
+    check("  the client's page says it: the amount and how often, in the bar, the price card and the schedule", bar.big === want.bar && (!want.small || bar.small.includes(want.small)) && head.amount === 9000 && head.cadence === (row as { cadence: string }).cadence && sent.blocks.some((b) => b.text.includes(want.words)) && !/\$0 (?:once|a )/.test(`${bar.big} ${bar.small}`), [bar, head]);
+    check("  the signed record's price is that fee", sent.pricing!.options[0].price === want.price && sent.pricing!.options[0].included.some((l) => l === want.words), sent.pricing!.options[0]);
+    const done = await P3.mark3(sam, q.proposal.id, { state: "accepted" }, O);
+    const fees = done.p3.contract!.clauses.find((c) => c.title === "Fees")!.text;
+    check("  the contract too", fees === `${want.words}.` && done.p3.contract!.clauses.some((c) => c.title === "Term" && c.text.includes(`$${want.total.toLocaleString("en-US")}`)), done.p3.contract!.clauses);
+    const won = (await T.loadState()).pipeline?.mem_sam?.entries.find((e) => e.companyId === "c_ha");
+    check("  and Won holds its month's worth, its schedule and the term's total", won?.stage === "won" && won.won?.rate === want.rate && won.won.total === want.total && JSON.stringify(won.won.schedule) === JSON.stringify(want.schedule) && won.won.months === 6, won?.won);
+  }
 
   console.log("\nAn accepted proposal, for the app");
   let v = await P3.start3(JOR, { text: CALL, kind: "call", companyId: pub("c_al"), call: { recorder: "granola", id: "not_shared00000001" } }, O);
