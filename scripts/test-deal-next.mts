@@ -124,7 +124,7 @@ const rec = (stage: Stage, o: Partial<PipelineRec> = {}): PipelineRec =>
     [/^Nudge (\w+)$/, /^Nudge \w+(, asked \w+ \d+)?$/],
     [/^(Countersign it|Sign the contract)$/, /^(Countersign the proposal|Sign the contract: you are next)$/],
     [/^Follow up$/, /^(Follow up|No reply seen\. Did they reply\?|\w+ said yes$|Check in on your|Send (a|the|your) (proposal|contract)$)/],
-    [/^Open the deal$/, /^(Closed\.|Not now\.|No reply after|Add |Your seat)/],
+    [/^Open the deal$/, /^(You can reopen this deal any time$|No reply after|Add |Your seat)/],
   ];
   /** The one line that keeps its words beside "Follow up": signed by the client, at Proposal, while the page the member signs on is "Coming soon". */
   const shut = (stage: Stage, paper: { kind: string; tone: string } | undefined, soon: readonly string[]) => stage === "proposal" && paper?.tone === "you" && soon.includes(`${paper.kind}s`);
