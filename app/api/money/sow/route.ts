@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
+import { bodyOf } from "@/lib/apart/room";
 import { limited } from "@/lib/rateLimit";
 import { AS_MEMBER_SAY, isAdmin, memberForToken } from "@/lib/table";
 import { moneySowOn } from "@/lib/moneySow/flag";
+import type { SowFile } from "@/lib/moneySow/open";
 import { readSow, sowPage, type SowAnswer } from "@/lib/moneySow/read";
 import { AGREE, notUsed, REFUSED, type Refusal } from "@/lib/moneySow/words";
 import { READ_MAX_BYTES } from "@/lib/proposals/reader";
@@ -12,7 +14,7 @@ export const runtime = "nodejs";
 
 const COOKIE = "rn_table";
 const NO_STORE = { "cache-control": "no-store" };
-const STATUS: Partial<Record<Refusal, number>> = { signin: 401, off: 404, big: 413, agree: 428, wait: 429 };
+const STATUS: Partial<Record<Refusal, number>> = { signin: 401, off: 404, big: 413, agree: 428, wait: 429, busy: 503 };
 /** Files one member can send in ten minutes: a first pick of ten, each sent again after "Yes, read them", and two more picks. */
 const FILES_PER_10_MIN = 40;
 /** The form around the file. */
@@ -47,31 +49,26 @@ export const POST = guarded(async (req: NextRequest) => {
   // "See what members see": an admin's own Money shows to them there, and nothing changes from it (app/api/money/route.ts).
   if (req.cookies.get("rn_as_member")?.value === "1" && isAdmin(me)) return NextResponse.json({ error: AS_MEMBER_SAY, ok: false, ...notUsed("off", null, AS_MEMBER_SAY), title: AS_MEMBER_SAY, short: AS_MEMBER_SAY }, { status: 403, headers: NO_STORE });
   if (limited(`sow:${me.id}`, FILES_PER_10_MIN, 10 * 60_000)) return no("wait");
-  const form = await formOf(req);
-  if (form === "big") return no("big");
-  const file = form?.get("file");
-  if (!form || !(file instanceof File)) return no("empty");
-  if (file.size > READ_MAX_BYTES) return no("big", file.name);
-  return answer(await readSow(token, { name: file.name, buf: Buffer.from(await file.arrayBuffer()) }, { agree: form.get("agree") === "1", rules: form.get("way") === "rules" }));
+  if (!/^multipart\/form-data;/i.test(req.headers.get("content-type") ?? "")) return no("empty");
+  // Room first: a file that finds none is not read in at all.
+  const got = await bodyOf(req, me.id, READ_MAX_BYTES + FORM_BYTES);
+  if (typeof got === "string") return no(got === "gone" ? "busy" : got);
+  try {
+    const { file, ...how } = await formOf(got.body, req);
+    got.body = NOTHING;
+    if (!file) return no("empty");
+    if (file.buf.length > READ_MAX_BYTES) return no("big", file.name);
+    return answer(await readSow(token, file, { ...how, opened: got.done }));
+  } finally {
+    got.done();
+  }
 });
 
-/** The form that was sent, read up to the most a file may weigh and not a byte more. Null: it isn't one. */
-async function formOf(req: NextRequest): Promise<FormData | "big" | null> {
-  const most = READ_MAX_BYTES + FORM_BYTES;
-  const type = req.headers.get("content-type") ?? "";
-  if (Number(req.headers.get("content-length") ?? 0) > most) return "big";
-  if (!/^multipart\/form-data;/i.test(type) || !req.body) return null;
-  const parts: Uint8Array[] = [];
-  let n = 0;
-  const reader = req.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if ((n += value.byteLength) > most) {
-      await reader.cancel().catch(() => {});
-      return "big";
-    }
-    parts.push(value);
-  }
-  return new Response(Buffer.concat(parts), { headers: { "content-type": type } }).formData().catch(() => null);
+const NOTHING = Buffer.alloc(0);
+/** The one file of the form and how it may be read. The form itself goes from memory here. */
+async function formOf(body: Buffer, req: NextRequest): Promise<{ file?: SowFile; agree?: boolean; rules?: boolean }> {
+  const form = await new Response(new Uint8Array(body.buffer as ArrayBuffer, body.byteOffset, body.length), { headers: { "content-type": req.headers.get("content-type")! } }).formData().catch(() => null);
+  const file = form?.get("file");
+  if (!form || !(file instanceof File)) return {};
+  return { file: { name: file.name, buf: Buffer.from(await file.arrayBuffer()) }, agree: form.get("agree") === "1", rules: form.get("way") === "rules" };
 }

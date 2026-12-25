@@ -503,6 +503,17 @@ console.log("\nThe switch on: a price, a start month and a win");
     await act({ type: "pipeline.move", id: y.id, stage: "won", from: "proposal" });
     const two = [await no({ type: "pipeline.terms", id: x.id, amount: "9,5", per: "month" }), await no({ type: "pipeline.value", id: x.id, value: "9,5" }), await no({ type: "pipeline.won", id: y.id, pricing: "monthly", rate: "9,5", seen: null }), await no({ type: "pipeline.won", id: y.id, pricing: "hourly", rate: "87,5", hours: 10, seen: null })];
     check("9,5 is asked about on a proposal, on a deal and on a win, and nothing is saved", two.every((t) => !!t) && !(await byId(x.id)).value && !(await byId(y.id)).won, two);
+    // An hour's price keeps its cents, as Money bills it. A month's stays in whole dollars.
+    const hour = [];
+    for (const rate of ["$187.50", "187.5 an hour", 187.5, "188", "$1,187.25/hr"]) {
+      await act({ type: "pipeline.won", id: y.id, pricing: "hourly", rate, hours: 10, start: "2027-01", seen: (await byId(y.id)).won?.at ?? null });
+      const w = (await byId(y.id)).won!;
+      hour.push([w.rate, w.monthly, P.rateWords(w), P.wonSeatFields(w, null, Date.now()).rate]);
+    }
+    const half = [187.5, 8125, "$187.50/hr, 10 hrs a week", "$187.50/hr"];
+    check("$187.50 an hour is kept to the cent, however it is typed, and said that way", same(hour, [half, half, half, [188, 8147, "$188/hr, 10 hrs a week", "$188/hr"], [1187.25, 51448, "$1,187.25/hr, 10 hrs a week", "$1187.25/hr"]]), hour);
+    await act({ type: "pipeline.won", id: y.id, pricing: "monthly", rate: "$9,000.50", start: "2027-01", seen: (await byId(y.id)).won?.at ?? null });
+    check("...and a month's price stays in whole dollars", (await byId(y.id)).won?.rate === 9001, (await byId(y.id)).won);
     const read = [];
     for (const [raw, want] of [["9.500", 9500], ["9k pcm", 9000], ["9k p.m.", 9000], ["9000/m", 9000], ["9,5k", 9500]] as const) {
       await act({ type: "pipeline.terms", id: x.id, amount: raw, per: "month" });

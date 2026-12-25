@@ -36,8 +36,8 @@ const refused = (n: No, file?: string): SowAnswer => ({ ok: false, ...notUsed(n.
 /** The file's own name as the member has it, for the check card. */
 const fileName = (raw: string): string => raw.replace(/^.*[\\/]/, "").replace(/[\u0000-\u001f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim().slice(0, 160) || "SOW";
 
-/** `agree`: they tapped "Yes, read them". `rules`: they tapped "No, read without it", this time. */
-export async function readSow(token: string | null, file: SowFile, o: { agree?: boolean; rules?: boolean } = {}, nowMs = Date.now()): Promise<SowAnswer> {
+/** `agree`: they tapped "Yes, read them". `rules`: they tapped "No, read without it", this time. `opened`: told once the file itself is needed no more. */
+export async function readSow(token: string | null, file: SowFile, o: { agree?: boolean; rules?: boolean; opened?: () => void } = {}, nowMs = Date.now()): Promise<SowAnswer> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return refused(new No("signin"));
@@ -45,11 +45,13 @@ export async function readSow(token: string | null, file: SowFile, o: { agree?: 
   let rules: Ruled;
   const by = { today: localDay(nowMs, zoneOf(s, me.id)), own: ownNames(s, me) };
   // Its words and the rules that read them, in a process of their own (lib/apart): a file made to never end is stopped there.
-  const no = { late: () => new No("slow"), full: () => new No("wait"), who: me.id };
+  const no = { late: () => new No("slow"), full: () => new No("busy"), yours: () => new No("wait"), who: me.id };
   try {
     const got = await aside("firstRead", [file, by], no);
     if (got.no) return refused(new No(got.no.code, got.no.say), file.name);
     ({ f, ...rules } = got);
+    file = { name: file.name, buf: Buffer.alloc(0) };
+    o.opened?.();
   } catch (e) {
     if (e instanceof No) return refused(e, file.name);
     throw e;

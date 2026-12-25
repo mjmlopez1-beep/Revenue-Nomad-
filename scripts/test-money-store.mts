@@ -976,6 +976,11 @@ part("3. A deal that is won");
   p = await page();
   eq("...answered with that one thing: February to April at $6,000 locked in, $5,000 a month from May on, $9,000 once", [usd(p), p.months[2].once, p.needPay.length, cards(p).filter((m) => m.kind === "won").length], [[29500 + 18000, 150000 + 66000 + 40000], 900000, 0, 0]);
 
+  // By the hour, to the cent: 43 hours a month at $187.50 is $8,062.50, not 43 at $188.
+  await put(golden, [deal("mo_hour", CO.harbor[0], "won", { won: { pricing: "hourly", rate: 187.5, hours: 10, start: "2027-02", months: 6, merlin: true, at: iso(clock - DAY) } })]);
+  await ok({ op: "wonTerms", deal: "mo_hour", signed: true });
+  eq("a win at $187.50 an hour is $187.50 in Money, not $188", (await book())!.clients.flatMap((c) => c.terms.filter((t) => t.deal === "mo_hour").map((t) => [t.kind, t.cents, t.hours])), [["hourly", 18750, 43]]);
+
   // An accepted proposal whose fee changes over the term, with a first fee once.
   const plan = { pricing: "monthly", rate: 18500, hours: null, start: "2027-02", months: 6, schedule: [{ from: 1, to: 3, amount: 18500 }, { from: 4, to: 6, amount: 14000 }], once: 4500, total: 102000, merlin: true, at: iso(clock - DAY) };
   await put(golden, [deal("mo_plan", CO.harbor[0], "won", { won: plan })]);

@@ -221,6 +221,7 @@ export interface DealCall {
 /** A Won deal's terms, as the member gave them (optional, for Add it as your seat). `rate` is dollars an hour or a month. */
 export interface WonTerms {
   pricing: "hourly" | "monthly";
+  /** Whole dollars, but an hourly one keeps its cents (187.5) with RN_PIPE2 on. Terms saved before that stay as they are. */
   rate: number;
   hours: number | null;
   /** YYYY-MM. */
@@ -1093,7 +1094,7 @@ export function cleanWon(raw: unknown, nowMs: number): { terms?: Omit<WonTerms, 
   if (project) return { terms: { pricing, rate: Math.round(rate), hours: null, start, months: 1, merlin: x.merlin === true, project: true } };
   const monthsRaw = x.months === undefined || x.months === null || x.months === "" ? null : Number(x.months);
   if (monthsRaw !== null && (!Number.isFinite(monthsRaw) || monthsRaw <= 0 || monthsRaw > 60)) return { error: "Expected length is a number of months, from 1 to 60." };
-  return { terms: { pricing, rate: Math.round(rate), hours: hoursRaw === null ? null : Math.round(hoursRaw * 10) / 10, start, months: monthsRaw === null ? null : Math.round(monthsRaw), merlin: x.merlin === true } };
+  return { terms: { pricing, rate: pricing === "hourly" && pipe2On() ? Math.round(rate * 100) / 100 : Math.round(rate), hours: hoursRaw === null ? null : Math.round(hoursRaw * 10) / 10, start, months: monthsRaw === null ? null : Math.round(monthsRaw), merlin: x.merlin === true } };
 }
 
 /**
@@ -1117,9 +1118,11 @@ export function monthlyValue(w: Pick<WonTerms, "pricing" | "rate" | "hours" | "p
   return Math.round((w.rate * (w.hours ?? 0) * 52) / 12);
 }
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
-/** "$175/hr, 15 hrs a week", "$9,000/mo", or "$15,000 once". */
+/** A rate as it is typed: "175", and "187.50" when it has cents. */
+export const rateText = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+/** "$175/hr, 15 hrs a week", "$187.50/hr", "$9,000/mo", or "$15,000 once". */
 export const rateWords = (w: Pick<WonTerms, "pricing" | "rate" | "hours" | "project">) =>
-  w.project ? `${money(w.rate)} once` : w.pricing === "hourly" ? `${money(w.rate)}/hr${w.hours ? `, ${w.hours} hrs a week` : ""}` : `${money(w.rate)}/mo`;
+  w.project ? `${money(w.rate)} once` : w.pricing === "hourly" ? `${Number.isInteger(w.rate) ? money(w.rate) : `$${w.rate.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}/hr${w.hours ? `, ${w.hours} hrs a week` : ""}` : `${money(w.rate)}/mo`;
 /** "$9,750 a month". */
 export const monthWords = (n: number) => `${money(n)} a month`;
 /** What a win pays, as a person says it: "$12,000 a month" (an hourly one worked out to a month), or "$15,000 once". */
@@ -1144,7 +1147,7 @@ export function wonSeatFields(w: Pick<WonTerms, "pricing" | "rate" | "hours" | "
     return out;
   }
   out.pricing = w.pricing === "hourly" ? "Hourly" : "Monthly retainer";
-  out.rate = w.pricing === "hourly" ? `$${w.rate}/hr` : w.rate >= 1000 && w.rate % 100 === 0 ? `$${w.rate / 1000}k/mo` : `$${w.rate}/mo`;
+  out.rate = w.pricing === "hourly" ? `$${rateText(w.rate)}/hr` : w.rate >= 1000 && w.rate % 100 === 0 ? `$${w.rate / 1000}k/mo` : `$${w.rate}/mo`;
   if (w.hours) out.hours = String(w.hours);
   return out;
 }
