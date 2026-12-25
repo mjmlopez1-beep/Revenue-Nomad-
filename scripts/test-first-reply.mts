@@ -796,7 +796,39 @@ async function server() {
         const e2 = (await logOf("TALK")).entries.find((x: any) => x.id === a.entry);
         check(`the new Pipeline on: "${what}" says when to check back, and Undo takes that off`, /^\d{4}-\d\d-\d\d$/.test(back ?? "") && !("backOn" in e2) && e2.stage === "replied", [back, e2]);
       }
+      // "Call booked already" asks for the day of the call first: both are one tap, so one Undo takes back both.
+      const won = (await plan("AWAY"))!.won!;
+      const at = async () => (await logOf("AWAY")).entries.find((x: any) => x.id === won.entry);
+      const flat = (e: any) => JSON.stringify({ ...e, markUndo: undefined, updatedAt: "" });
+      const book = (more: object) => act("AWAY", { type: "pipeline.plan", id: won.entry, do: "booked", seen: won.seen, today: localDay(), ...more });
+      const was = flat(await at());
+      const [p0, tomorrow] = [JSON.stringify(await plan("AWAY")), localDay(Date.now() + DAY)];
+      const over = await book({ day: localDay(Date.now() - 2 * DAY) });
+      const odd = await book({ day: tomorrow, time: "25:99" });
+      check("the new Pipeline on: a day that is over or a time that isn't one is said, and nothing is saved", !over.ok && over.message === "Pick a day from today on." && !odd.ok && odd.message === "Pick a time, like 2:30 PM." && flat(await at()) === was, [over.message, odd.message]);
+      const t = await book({ day: tomorrow, time: "14:30" });
+      const e = await at();
+      const card = (await PA.pipelineViewFor(TOK.AWAY))!.entries.find((x) => x.id === won.entry)!;
+      fault(7, "the new Pipeline on: \"Call booked already\" with its day is one tap: the deal is at Meeting and the call is on that day", t.ok && t.message === "Call set for tomorrow at 2:30 PM." && e.stage === "meeting" && e.meet?.day === tomorrow && e.meet?.time === "14:30" && e.due === tomorrow && card.meet?.day === tomorrow && (await plan("AWAY")) === null, [t.message, e.stage, e.meet, e.due]);
+      const u = await undo("AWAY", won.entry);
+      fault(7, "...and one Undo takes back the call and the move, and the card is back", u.ok && flat(await at()) === was && JSON.stringify(await plan("AWAY")) === p0, [u.message, await at()]);
+      const skip = await book({});
+      const e1 = await at();
+      check("\"Skip for now\": the call is booked, and no day is made up", skip.ok && skip.message === "Moved to Meeting." && e1.stage === "meeting" && !e1.meet, [skip.message, e1.stage, e1.meet]);
+      await undo("AWAY", won.entry);
+      // Home's "Did Omar reply?", answered "Not yet": Pipeline doesn't ask the same thing again until another note goes out.
+      const q = (await plan("CAL"))!.ask!;
+      const asked = async () => (await PA.pipelineViewFor(TOK.CAL))!.entries.find((x) => x.id === q.entry)!;
+      const before = await asked();
+      await tap("CAL", "wait", q);
+      const after = await asked();
+      await undo("CAL", q.entry!);
+      fault(5, "the new Pipeline on: \"Not yet\" on Home is not asked again in Pipeline, which says to follow up", !!before.ask && !after.ask && /reply/i.test(before.next ?? "") && !/reply/i.test(after.next ?? "") && (await asked()).ask === true, [before.next, after.next]);
       delete process.env.RN_PIPE2;
+      const off = await book({ day: tomorrow, time: "14:30" });
+      const e2 = await at();
+      check("the new Pipeline off: a day sent with it is left alone, as ever", off.ok && off.message === "Moved to Meeting." && e2.stage === "meeting" && !e2.meet, [off.message, e2.meet]);
+      await undo("AWAY", won.entry);
       on = "";
     }
     const a = (await plan("CAL"))!.ask!;

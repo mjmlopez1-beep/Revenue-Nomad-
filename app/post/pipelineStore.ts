@@ -200,10 +200,11 @@ export async function markAsSent(toast: Toast, a: Extract<Action, { type: "pipel
 export const markFollowed = (toast: Toast, id: string, undone?: () => void, seen?: string): Promise<boolean> => withUndo(toast, { type: "pipeline.followed", id, ...(seen ? { seen } : {}) }, (e) => e.id === id, undone);
 /**
  * An answer on Home's "Your first reply" (lib/pipeline.ts planTap), about the deal as its card had it, with the same Undo. When the
- * deal has moved on since, the server says where it is, nothing changes, and it is read again.
+ * deal has moved on since, the server says where it is, nothing changes, and it is read again. `say`: what is said when it is
+ * saved, or null for the server's own words (the day of a call).
  */
-export async function planTap(toast: Toast, a: Omit<Extract<PipelineDealAction, { type: "pipeline.plan" }>, "type">, say: string, undone: () => void): Promise<boolean> {
-  const ok = await withUndo(toast, { ...a, type: "pipeline.plan" } as never, (e) => e.id === a.id, undone, say);
+export async function planTap(toast: Toast, a: Omit<Extract<PipelineDealAction, { type: "pipeline.plan" }>, "type">, say: string | null, undone: () => void): Promise<boolean> {
+  const ok = await withUndo(toast, { ...a, type: "pipeline.plan" } as never, (e) => e.id === a.id, undone, say ?? undefined);
   if (!ok) await loadPipeline(true);
   return ok;
 }

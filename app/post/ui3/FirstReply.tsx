@@ -11,6 +11,7 @@ import type { DayCo } from "@/lib/dayTypes";
 import { PLAN_ROWS, noteTab, numWord, planHead, planSaid, planSteps, planTab, planTiles, restOf, type PlanAsk, type PlanPick, type PlanSent, type ReplyPlan } from "@/lib/firstReply";
 import type { PipelineView, PlanDo } from "@/lib/pipeline";
 import { SNOOZE_DAYS } from "@/lib/moves";
+import { localDay } from "@/lib/localDay";
 import { FOUNDING_PRICE } from "@/lib/billing/founding";
 import { useApp } from "../shell/pages";
 import { CoLink } from "../CoLink";
@@ -34,6 +35,7 @@ import { Av } from "./parts";
 import { Ic } from "./icons";
 
 const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
+const PlanCall = dynamic(() => import("./work/pipeline/new/PlanCall").then((m) => m.PlanCall), { ssr: false });
 
 /** Once a tab: the label alone, never who or which company (lib/steps/spec.ts). */
 const told = new Set<string>();
@@ -97,6 +99,8 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   const [swap, setSwap] = useState(false);
   // "They replied" on a row that waits on an introduction: its own question first.
   const [asking, setAsking] = useState<string | null>(null);
+  // "Call booked already" with the new Pipeline on: the day of the call first (PlanCall), about the deal as its card had it.
+  const [booking, setBooking] = useState<NonNullable<ReplyPlan["won"]> | null>(null);
   useEffect(() => tell("shown"), []);
   useMarkTrialShowing(p.state === "ending");
   const heading = useRef<HTMLHeadingElement>(null);
@@ -128,6 +132,14 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   /* ----- answers ----- */
   const tap = (r: { entry: string | null; seen: string; first: string; co: DayCo; key?: string }, what: PlanDo) =>
     once(async () => next(await planTap(toast, { id: r.entry!, do: what, seen: r.seen, ...(r.key ? { key: r.key } : {}) }, planSaid(what, r.first, r.co.name), again)));
+  /** A booked call: its day and its move are one tap, so one Undo takes back both. Without a day it is the move alone. */
+  const book = (won: NonNullable<ReplyPlan["won"]>, meet: { day: string; time: string | null } | null) =>
+    once(async () => {
+      const ok = await planTap(toast, { id: won.entry, do: "booked", seen: won.seen, ...(meet ?? {}), today: localDay() }, meet ? null : planSaid("booked", won.first, won.co.name), again);
+      setBooking(null);
+      await next(ok);
+    });
+  const callRec = booking ? (pipe?.entries.find((e) => e.id === booking.entry) ?? null) : null;
   /** A note opened from here is kept until they say whether it went out (lib/pipeline.ts noteOpened): Home can ask on any device. */
   const opened = (companyId: string, n: UsedNote | { no: boolean; seen?: string }) => pipelineAct({ type: "pipeline.opened", companyId, ...n } as never, true);
   const sentIt = (a: PlanAsk) =>
@@ -322,7 +334,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
                 {p.won!.named ? `Reply to ${p.won!.first}` : "Write back"}
               </button>
             ) : null}
-            <button type="button" className={`m-btn ${p.won!.waits ? "m-btn-secondary" : "m-btn-primary"}`} data-plan-booked disabled={busy} onClick={() => void tap(p.won!, "booked")}>
+            <button type="button" className={`m-btn ${p.won!.waits ? "m-btn-secondary" : "m-btn-primary"}`} data-plan-booked disabled={busy} onClick={() => (pipe?.pipe2 && pipe.entries.some((e) => e.id === p.won!.entry) ? setBooking(p.won!) : void tap(p.won!, "booked"))}>
               Call booked already
             </button>
             {p.won!.waits ? null : (
@@ -396,6 +408,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
           />
         </PlanNoteCtx.Provider>
       ) : null}
+      {callRec ? <PlanCall r={callRec} busy={busy} onClose={() => setBooking(null)} onSave={(meet) => void book(booking!, meet)} /> : null}
     </section>
   );
 }

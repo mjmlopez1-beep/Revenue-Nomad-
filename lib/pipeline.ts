@@ -936,9 +936,10 @@ function putOff(e: PipelineEntry, nowMs: number): boolean {
  * Give the answer, and keep the deal, its intro ask and the question as they were for Undo ("pipeline.unsent").
  * `key`: the question's own (wait, talk). `seen`: planSeen when the card was drawn. `today`: the new Pipeline is on (RN_PIPE2),
  * and this is the member's own day: Undo then keeps only what the answer changed, and a deal it closes gets its day to check
- * back. False when the deal has moved on since, or the answer doesn't fit it: nothing changes.
+ * back. `meet`: the day of the call that is booked, saved with the move in the one tap, so one Undo takes back both. False when
+ * the deal has moved on since, or the answer doesn't fit it: nothing changes.
  */
-export function planTap(log: PipelineLog, e: PipelineEntry, o: { do: PlanDo; seen: string; key?: string; sig?: CompanySignals }, nowMs: number, today: string | null = null): boolean {
+export function planTap(log: PipelineLog, e: PipelineEntry, o: { do: PlanDo; seen: string; key?: string; sig?: CompanySignals; meet?: { day: string; time?: string | null } }, nowMs: number, today: string | null = null): boolean {
   const intro = e.introId ? log.intros.find((i) => i.id === e.introId) : undefined;
   if (planSeen(e, intro) !== o.seen) return false;
   const asks = o.do === "wait" || o.do === "talk";
@@ -948,6 +949,7 @@ export function planTap(log: PipelineLog, e: PipelineEntry, o: { do: PlanDo; see
   const askWas = intro && JSON.stringify(intro);
   let done = true;
   if (asks) hideRow(log, o.key!, false, nowMs);
+  else if (o.do === "booked" && o.meet) done = setMeet(e, o.meet, nowMs);
   else if (o.do === "replied" || o.do === "booked") done = moveEntry(e, o.do === "booked" ? "meeting" : "replied", nowMs);
   else if (o.do === "notnow" || o.do === "no") closeEntry(e, o.do === "no" ? "lost" : "notnow", nowMs);
   else if (o.do === "notReply") done = correctEntry(e, o.sig, nowMs);
@@ -1698,8 +1700,11 @@ export type PipelineDealAction =
   | { type: "pipeline.unsent"; id?: string; ids?: string[]; at?: string }
   /** Home's Follow up: hide a row that is not a deal's own next move, by its key (lib/dayTypes.ts), or bring it back. */
   | { type: "pipeline.hideRow"; key: string; undo?: boolean }
-  /** Home's "Your first reply": one answer about a deal, as its card was drawn (planTap). Taken back with "pipeline.unsent". */
-  | { type: "pipeline.plan"; id: string; do: PlanDo; seen: string; key?: string }
+  /**
+   * Home's "Your first reply": one answer about a deal, as its card was drawn (planTap). Taken back with "pipeline.unsent".
+   * RN_PIPE2: "Call booked already" with the day of the call, and its time when they know it, as "pipeline.meet" takes them.
+   */
+  | { type: "pipeline.plan"; id: string; do: PlanDo; seen: string; key?: string; day?: string; time?: string | null; today?: string }
   /** A note from "Your first reply" was opened in Gmail or copied (noteOpened); `no`: "Not yet", or its Undo. */
   | { type: "pipeline.opened"; companyId: string; to?: PipelineTo; channel?: Channel; intro?: boolean; route?: string; follow?: string; no?: boolean; seen?: string }
   /* RN_PIPE2, the new Pipeline. Days and months are the member's own, as their screen had them (`today` too). */
@@ -1796,6 +1801,8 @@ export function askReply(e: Pick<PipelineEntry, "stage" | "due" | "follow" | "la
   if (e.stage !== "sent" || hasInbound(e, gmail)) return false;
   return (!!e.due && e.due <= dayOf(nowMs)) || quietBy(e, nowMs);
 }
+/** "Did Omar reply?" about one note, answered "Not yet" on Home, is kept under this key (PipelineLog.off): a newer note asks again. */
+export const askKey = (entry: string, lastOut: string) => `reply:${entry}|${lastOut}`;
 /** The question, in words: by email, or on LinkedIn. */
 export const askWords = (channel: Channel) => `No reply seen. Did they reply ${channel === "linkedin" ? "on LinkedIn" : "by email"}?`;
 

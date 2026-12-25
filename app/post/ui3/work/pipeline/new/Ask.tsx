@@ -56,7 +56,7 @@ export function Days({ choices, on, set, day, setDay, from, today, label, cols }
 }
 /** Which button a day already saved stands on. */
 const kOf = (choices: readonly DayChoice[], day: string | null | undefined) => (day ? (choices.find((c) => c.day === day)?.k ?? "pick") : null);
-const dayOn = (choices: readonly DayChoice[], on: string | null, day: string) => (on === "pick" ? day || null : (choices.find((c) => c.k === on)?.day ?? null));
+export const dayOn = (choices: readonly DayChoice[], on: string | null, day: string) => (on === "pick" ? day || null : (choices.find((c) => c.k === on)?.day ?? null));
 
 const LOST = LOST_WHY.map((k) => ({ k, t: LOST_WORDS[k] }));
 export function LosePage({ r, why: why0, back, onBack }: Ask & { r: PipelineRec; why?: LostWhy }) {

@@ -450,8 +450,9 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
     if (e.stage === "won" && e.via.won && e.via.won !== "you") fix.push("notWon");
     if (P.isOpen(e.stage)) fix.push("lost", "notnow");
     if (e.stage === "lost" || e.stage === "notnow" || e.stage === "quiet" || e.stage === "won") fix.push("reopen");
-    // Never "Did they reply by email?" of a deal waiting on an introducer: nobody at the company was written to.
-    const ask = !P.openAsk(log, e) && !P.saidYes(e, e.introId ? introById.get(e.introId) : null) && P.askReply(e, gmail, nowMs);
+    // Never "Did they reply by email?" of a deal waiting on an introducer: nobody at the company was written to. Nor, with the new
+    // Pipeline on, about a note the member said "Not yet" to on Home: its next step is the follow-up.
+    const ask = !(own && log.off?.[P.askKey(e.id, e.lastOut)]) && !P.openAsk(log, e) && !P.saidYes(e, e.introId ? introById.get(e.introId) : null) && P.askReply(e, gmail, nowMs);
     if (e.stage !== "won") fix.push("remove");
     const intro = e.introId ? introById.get(e.introId) : undefined;
     const said = intro ? answers.get(intro.id) : undefined;
@@ -684,6 +685,10 @@ function ok<V>(v: V | P.DealSay): V {
   return v as V;
 }
 
+/** The day of a call the member set, and its time when they know it. And what is said once it is saved. */
+const meetOf = (a: { day?: unknown; time?: unknown }, today: string) => ({ day: ok(P.cleanAhead(a.day, today)), time: ok(P.cleanTime(a.time)) });
+const callSet = (m: { day: string; time: string | null }, today: string) => `Call set for ${dayNear(m.day, today)}${m.time ? ` at ${timeWords(m.time)}` : ""}.`;
+
 /**
  * Undo with the new Pipeline on: every deal the tap changed goes back as it was, and what was typed or came in since stays
  * (lib/pipeline.ts undoTap). `at`: the tap that is taken back (PipelineRec.undoAt), so an old tab never undoes a newer one.
@@ -780,10 +785,9 @@ function performNew(a: PipelineAction, x: { log: P.PipelineLog; entry: (id: unkn
     case "pipeline.meet": {
       const e = live(entry(a.id));
       if (a.day === null) return P.undoable(e, nowMs, () => P.setMeet(e, null, nowMs)) ? "Call taken off." : "That call is off already.";
-      const day = ok(P.cleanAhead(a.day, today));
-      const time = ok(P.cleanTime(a.time));
-      P.undoable(e, nowMs, () => P.setMeet(e, { day, time }, nowMs));
-      return `Call set for ${dayNear(day, today)}${time ? ` at ${timeWords(time)}` : ""}.`;
+      const meet = meetOf(a, today);
+      P.undoable(e, nowMs, () => P.setMeet(e, meet, nowMs));
+      return callSet(meet, today);
     }
     case "pipeline.person": {
       const e = entry(a.id);
@@ -1033,7 +1037,11 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const key = typeof a.key === "string" && ROW_KEY.test(a.key) ? a.key : undefined;
         if (!P.PLAN_DOS.includes(a.do)) throw new ActionError("Pick an answer.");
         const msgAt = e.conversationId ? rep0.get(e.conversationId) : undefined;
-        if (!P.planTap(log, e, { do: a.do, seen: String(a.seen ?? ""), key, sig: { ...sig0.get(e.companyId), ...(msgAt ? { msgAt } : {}) } }, nowMs, p2 ? myDay() : null)) movedOn(e.companyId, e.stage);
+        // The new Pipeline: a call that is booked already comes with its day, or without one ("Skip for now").
+        const today = p2 ? P.cleanToday(a.today, myDay(), nowMs) : null;
+        const meet = today && a.do === "booked" && a.day ? meetOf(a, today) : undefined;
+        if (!P.planTap(log, e, { do: a.do, seen: String(a.seen ?? ""), key, meet, sig: { ...sig0.get(e.companyId), ...(msgAt ? { msgAt } : {}) } }, nowMs, today)) movedOn(e.companyId, e.stage);
+        if (meet) return callSet(meet, today!);
         return a.do === "later" ? `Snoozed to ${P.shortDay(e.due!)}.` : a.do === "wait" || a.do === "talk" ? "Saved." : `Moved to ${P.STAGE_WORDS[e.stage]}.`;
       }
       case "pipeline.opened": {

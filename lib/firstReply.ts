@@ -18,7 +18,7 @@
 import type { DayCo, DayFollow, DayWay } from "./dayTypes";
 import { agoWords, factOf, firstName, type AskAnswer } from "./company/record";
 import { waitsOnMember } from "./dealNext";
-import { SNOOZE_FOLLOW_UP_DAYS, noteSeen, planSeen, shortDay, type OpenedNote, type PipelineEntry, type PipelineRec, type PipelineView, type PlanDo } from "./pipeline";
+import { SNOOZE_FOLLOW_UP_DAYS, askKey, noteSeen, planSeen, shortDay, type OpenedNote, type PipelineEntry, type PipelineRec, type PipelineView, type PlanDo } from "./pipeline";
 import type { Move } from "./moves";
 import type { CompanyRec } from "./tableTypes";
 import { sigAgeDays, type RadarRow } from "./radar/types";
@@ -287,7 +287,7 @@ function reading(entries: PlanIn["pipe"]["entries"], intros: PlanIn["pipe"]["int
 }
 /** "Does Omar want to talk?", answered yes, is kept under this key. */
 const talkKey = (e: Pick<PipelineRec, "id" | "dates">) => `talk:${e.id}|${e.dates.replied}`;
-export const askKey = (entry: string, lastOut: string) => `reply:${entry}|${lastOut}`;
+export { askKey } from "./pipeline";
 
 /** The plan as it stands, or null: today's Home. Never a guess: every row is a deal of theirs or a real pick. */
 export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
