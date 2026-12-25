@@ -33,7 +33,7 @@ const FIRM =
 const PERSON = /^(?:(?:Mr|Ms|Mrs|Mx|Dr)\.?\s+)?[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}]\.?)?(?:\s+[\p{Lu}][\p{L}'-]+){1,2}$/u;
 /** Words that stand where a name should and are not one: a template's own, a heading, a role. */
 const NOBODY = new Set(
-  "the a an our your my this that these those we i you it us me client customer company consultant contractor provider advisor vendor firm party parties name names organization business employer statement work sow agreement proposal services service scope fees fee term terms date effective project engagement fractional interim part-time full-time chief executive officer finance financial marketing sales revenue operations technology people product growth security cfo cmo cro coo cto chro ciso cpo monthly retainer hours signature signed title page version confidential attention from to tbd tba n/a na january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday what how when who why where yes no month week day year overview summary background investment pricing deliverables timeline next steps approach goals about included not is state laws law united states exhibit schedule section appendix attachment amendment order form master renewal invoice number address email phone website by between among and with dear hi hello consulting advisory contract letter amended restated its print printed signatory authorized accepted agreed whereas re subject note paid pay payment billing notice after either each both all any if then there here only also at on or of prepared submitted created written presented proposed sent issued draft two three four five six seven eight nine ten eleven twelve phase stage part option package pilot board directors leadership management team teams committee spring summer fall autumn winter season holiday launch strategy planning development coaching mentoring support training hiring recruiting fundraising bookkeeping accounting revops gtm success".split(" "),
+  "the a an our your my this that these those we i you it us me client customer company consultant contractor provider advisor vendor firm party parties name names organization business employer statement work sow agreement proposal services service scope fees fee term terms date effective project engagement fractional interim part-time full-time chief executive officer finance financial marketing sales revenue operations technology people product growth security cfo cmo cro coo cto chro ciso cpo monthly retainer hours signature signed title page version confidential attention from to tbd tba n/a na january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday what how when who why where yes no month week day year overview summary background investment pricing deliverables timeline next steps approach goals about included not is state laws law united states exhibit schedule section appendix attachment amendment order form master renewal invoice number address email phone website by between among and with dear hi hello consulting advisory contract letter amended restated its print printed signatory authorized accepted agreed whereas re subject note paid pay payment billing notice after either each both all any if then there here only also at on or of prepared submitted created written presented proposed sent issued draft two three four five six seven eight nine ten eleven twelve phase stage part option package pilot board directors leadership management team teams committee spring summer fall autumn winter season holiday launch strategy planning development coaching mentoring support training hiring recruiting fundraising bookkeeping accounting revops gtm success accounts payable procurement purchasing".split(" "),
 );
 /** Tools and big names a proposal mentions often. Never the client on frequency alone. */
 const TOOLS = new Set("hubspot salesforce stripe slack google meta facebook instagram linkedin quickbooks netsuite excel notion asana jira shopify klaviyo zoom microsoft amazon aws azure github zapier gong outreach apollo figma soc hipaa gdpr crm erp arr mrr kpi kpis okr okrs roi seo ads ceo cfo cmo cro coo cto ai api irs gst vat hr it usd us uk eu q1 q2 q3 q4 granola claude chatgpt merlin docusign".split(" "));
@@ -62,6 +62,9 @@ const unaddressed = (s: string): string => {
 };
 /** "Dana at Norwood Dental", "Renee from Kestrel Bio": who they are with. */
 const WITH = /^(?:\p{Lu}[\p{L}'-]+\s+){1,3}(?:at|from)\s+(?=\p{Lu})/u;
+/** What may stand right after a name. With another small word there ("Accounts payable", "Harborline data") the name is not whole, and neither is one of two ("Norwood Dental / Kestrel Bio"). */
+const GOES_ON =
+  /^\s*(?:\/|\bor\b|\band\/or\b)\s*(?=\p{Lu})|^ (?!(?:and|or|for|by|at|in|on|is|are|was|were|be|will|shall|would|to|from|with|of|as|has|had|have|pays?|paid|hires?|engages?|agrees?|wants?|needs?|asks?|asked|dated|signed|whose|who|which|that|an?|the|this|can|may|must|should|start\w*|effective|herein\w*|hereafter|hereby|located|based|per|under|team|leads|plan|proposal|project|sow|agreement|contract|retainer|engagement|between|through|until|up|out|about|after|before|while|when|where|if|its?|their|our|your|you|we|i|he|she|they|all|both|each|not|also|then|than|x)\b)\p{Ll}[\p{L}-]+/u;
 /** A capital that only starts the sentence: "Between Norwood Dental, LLC". */
 const STARTS = /^(?:Between|By|With|For|This|Dear|And|To|From|At|On|If|Then|When|While|As|In|Our|Your|My|Hi|Hello)\s+(?=[\p{Lu}\d])/u;
 /** The company in what a label holds: "Marcus Bell, COO, Larkfield Energy" is Larkfield Energy. */
@@ -221,7 +224,8 @@ export function clientIn(f: FileText, own: Own): Client {
   const sure: FoundName[] = [];
   const maybe: FoundName[] = [];
   const ours = new Set<string>();
-  let unsure = false;
+  // An agency and its client: which of the two pays is asked.
+  let unsure = /\b(?:end|agency(?:'s)?)[- ]client\b/i.test(f.text);
   const put = (list: FoundName[], raw: string, at: number) => {
     let got = firmOf(raw);
     if (!got) return;
@@ -244,7 +248,7 @@ export function clientIn(f: FileText, own: Own): Client {
       return;
     }
     // "Marcus at Larkfield", "Help for Larkfield": a name with more than a name in it is only offered.
-    const more = (lead > 0 && !FIRM.test(whole)) || /\s(?:at|from|for|with|by|to|in|on)\s/i.test(whole);
+    const more = (lead > 0 && !FIRM.test(whole)) || (!alias && GOES_ON.test(f.text.slice(n.end, Math.min(b.end, n.end + 40)))) || /\s(?:at|from|for|with|by|to|in|on)\s/i.test(whole);
     (more || (PERSON.test(n.name) && !FIRM.test(raw)) || (PAIR.test(n.name) && !FIRM.test(n.name)) ? maybe : list).push(n);
   };
   // "Vera Tran for Norwood Dental", on the cover or at the foot of each page.
@@ -337,11 +341,18 @@ export function clientIn(f: FileText, own: Own): Client {
     const firm = i > 0 && /^(?:attn|attention)\b/i.test(l.t) ? top[i - 1].t : "";
     if (firm && new RegExp(`^${NAME}$`, "u").test(firm) && !TITLE.test(firm) && !nobody(firm)) put(sure, firm, f.text.indexOf(firm, top[i - 1].at));
   });
+  // "Millbrook AI and Tran Advisory", alone on a line at the top.
+  for (const b of f.blocks.slice(0, 5)) {
+    const pair = b.cells || b.order ? null : f.text.slice(b.at, b.end).match(new RegExp(`^(${NAME}) (?:and|&) (${NAME})$`, "u"));
+    if (pair && mine(pair[1], own) !== mine(pair[2], own)) put(maybe, mine(pair[1], own) ? pair[2] : pair[1], b.at + (mine(pair[1], own) ? pair[0].length - pair[2].length : 0));
+  }
   // "Birchwell Software and Vera Tran signed an agreement on April 6, 2026".
   for (const m of f.text.matchAll(new RegExp(`(?<=^|[.\\n]\\s*)(${NAME})\\s+and\\s+(${NAME})\\s+(?:have\\s+)?(?:signed|entered|agree[ds]?|made|extend(?:ed|s)?|renew(?:ed|s)?|amend(?:ed|s)?|continue[ds]?)\\b`, "gu"))) {
     const [a, b] = [mine(m[1], own), mine(m[2], own)];
     if (a !== b && !blockAt(f, m.index)?.order) put(maybe, a ? m[2] : m[1], m.index + (a ? m[0].indexOf(m[2]) : 0));
   }
+  // "Agency: Harbor Street Studio", "Paid by: Larkfield Energy".
+  for (const m of f.text.matchAll(new RegExp(`\\b(?:[Aa]gency|[Pp]aid by|[Pp]ayer|[Ii]nvoices? to)\\s*:\\s*(${NAME})`, "gu"))) if (!blockAt(f, m.index)?.order) put(maybe, m[1], m.index + m[0].length - m[1].length);
   // "The Client is Dunmere Freight Company".
   for (const m of f.text.matchAll(new RegExp(`\\b(?:[Cc]lient|[Cc]ustomer)(?:\\s+name)?\\s+is\\s+(?:the\\s+)?(${NAME})`, "gu"))) if (!blockAt(f, m.index)?.order && f.text.slice(sentenceAt(f, m.index).at, m.index).trim().length < 8) put(sure, m[1], m.index + m[0].length - m[1].length);
   // "Juniper Field will pay $225 per hour".

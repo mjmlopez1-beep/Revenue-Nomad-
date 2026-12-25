@@ -8,12 +8,11 @@
 import { isDay, plusDays, sameDay } from "../money";
 import { hostOf } from "../companyDirectory";
 import { centsOf, dayIn, daysIn, forMonths, hoursIn } from "../moneyBook";
-import { lookAt } from "../moneyLook";
 import type { BookTerm, MoneyBook, SourceClient, SowAnswers, SowAsk, SowChoice, SowDone, SowDraft, SowRow } from "../moneyTypes";
 import { AFTER_WORDS, CLIENT, dayFull, earlyWords, everyWord, FORM, FORM_MORE, hoursWord, noticeWords, said } from "../moneyWords";
 import { sameClient } from "./same";
 import { monthsOf, type Span } from "./values";
-import { CHOICE, LINE, MISSING, payWords, Q, TAB } from "./words";
+import { LINE, MISSING, payWords } from "./words";
 
 /** A draft nobody checked goes after this long. */
 export const DRAFT_DAYS = 14;
@@ -99,7 +98,6 @@ const PARTS: Record<string, (keyof BookTerm)[]> = {
   early: ["early"],
   notice: ["notice"],
   signed: ["signed", "unsigned"],
-  replaces: ["replaces"],
 };
 
 interface So {
@@ -245,25 +243,15 @@ function tidyTerm(t: BookTerm): BookTerm {
 }
 
 const DAY_MS = 86_400_000;
-/** The drafts still waiting, oldest first, each beside the client on file it is for: a second agreement asks what it replaces. */
+/** The drafts still waiting, oldest first, each beside the client on file it is for. What keeping one replaces is the page's to say (SowDraft.replaces). */
 export function freshDrafts(book: Pick<MoneyBook, "drafts"> & { clients?: readonly SourceClient[] | MoneyBook["clients"] }, nowMs: number): SowDraft[] {
-  const today = new Date(nowMs).toISOString().slice(0, 10);
-  return (book.drafts ?? []).filter((d) => !(nowMs - Date.parse(d.at) >= DRAFT_DAYS * DAY_MS)).map((d) => beside(d, (book.clients ?? []) as readonly SourceClient[], today));
+  return (book.drafts ?? []).filter((d) => !(nowMs - Date.parse(d.at) >= DRAFT_DAYS * DAY_MS)).map((d) => beside(d, (book.clients ?? []) as readonly SourceClient[]));
 }
-function beside(d: SowDraft, clients: readonly SourceClient[], today: string): SowDraft {
+function beside(d: SowDraft, clients: readonly SourceClient[]): SowDraft {
   const c = d.name ? clients.find((x) => (d.clientId ? x.id === d.clientId : sameClient(x.name, d.name!))) : undefined;
-  const asks = d.asks.filter((a) => a.k !== "replaces");
-  if (!c) {
-    if (!d.clientId && asks.length === d.asks.length) return d;
-    const { clientId: _c, ...rest } = d;
-    return { ...rest, asks };
-  }
-  const look = lookAt(c, today);
-  const was = look.pays[0] ?? look.live[0];
-  // The same paper again is the same agreement: nothing to ask.
-  const same = c.terms.some((t) => t.cents === d.term.cents && t.start === d.term.start && t.until === d.term.until);
-  if (was && !look.over && !same) asks.push({ k: "replaces", q: Q.replaces(d.name!), tab: TAB.onList, choices: [{ label: CHOICE.replace, set: { replaces: was.id } }, { label: CHOICE.both, set: {} }] });
-  return { ...d, clientId: c.id, asks };
+  if ((c?.id ?? undefined) === d.clientId) return d;
+  const { clientId: _was, ...rest } = d;
+  return c ? { ...rest, clientId: c.id } : rest;
 }
 
 /** Takes the drafts older than two weeks out of the book, and the oldest past the most one member can have waiting. True when something went. */

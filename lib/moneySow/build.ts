@@ -64,7 +64,7 @@ const fits = (p: Price) => !["not", "old", "extra", "part"].includes(p.role) && 
 const said = (p: Price) => payWords(p.cents, p.per, p.cur);
 /** "Paid in full each year", "billed quarterly": the pay is asked for that often, not only stated so. */
 const YEARLY = /\b(?:paid|payable|billed|invoiced?|due)\b[^.;\n]{0,40}\b(?:annually|yearly|once a year|in full (?:each|every) year)\b|\bannual (?:payment|invoice)s?\b/i;
-const MONTHLY = /\b(?:paid|payable|billed|invoiced?|due|in)\b[^.;\n]{0,50}\b(?:monthly|each month|every month|equal monthly (?:payments|installments|instalments))\b|\bmonthly (?:payments|installments|instalments|invoices)\b/i;
+const MONTHLY = /\b(?:paid|payable|billed|invoiced?|due|in)\b[^.;\n]{0,50}\b(?:monthly|each month|every month|equal monthly (?:payments|installments|instalments))\b|\bmonthly (?:payments|installments|instalments|invoices|billing)\b|\b(?:payments?|billing|invoic(?:es?|ing))\b[^.;\n]{0,40}\b(?:monthly|each month|every month)\b/i;
 
 /** "January 2027 | $6,000" over "February 2027 | $6,000": a table with what each month costs. */
 const MONTH_ROW = /^\W*(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|month \d{1,2})\W*(?:\d{4})?\W*$/i;
@@ -75,7 +75,11 @@ const SET_UP = /\b(?:set-?up|onboarding|kick-?off|start-?up|activation|implement
 const GUESS = /\b(?:estimat\w*|approx\w*|budget\w*|about|roughly|up to|not to exceed|maximum|cap(?:ped)?|guess)\b/i;
 
 /** A month that costs less than the price says: "the first month is free", "50% off for the first quarter". With an "if", the price stands. */
-const LESS = /\b(?:first|second|third|last|final|one|two|three|\d+)\s+(?:weeks?|months?|quarters?)\b[^.;\n]{0,40}\b(?:free|waived|half|no (?:charge|fee|cost)|on (?:me|us|the house)|complimentary|discount\w*|credit(?:ed)?)\b|\b(?:free|waive[sd]?|half[- ]price|no (?:charge|fee|cost)|complimentary|credit(?:s|ed)?|deduct(?:s|ed)?|appl(?:y|ied|ies)|counts?)\b[^.;\n]{0,30}\b(?:first|last|final)\s+(?:(?:two|three|\d)\s+)?(?:weeks?|months?)\b|\b\d{1,2}\s?(?:%|percent)\s+(?:off|discount|less)\b|\b(?:discount|reduction|credit)\s+of\s+(?:[$€£]|\d)|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+\d{4})?\s+(?:is|will be|at|comes)\s+(?:not (?:be )?(?:charged|billed|invoiced)|free|no (?:charge|cost)|waived|on (?:me|us|the house))\b/i;
+const LESS = /\b(?:first|second|third|last|final|one|two|three|\d+)\s+(?:weeks?|months?|quarters?)\b[^.;\n]{0,40}\b(?:free|waived|half|no (?:charge|fee|cost)|on (?:me|us|the house)|complimentary|discount\w*|credit(?:ed)?)\b|\b(?:free|waive[sd]?|half[- ]price|no (?:charge|fee|cost)|complimentary|credit(?:s|ed)?|deduct(?:s|ed)?|appl(?:y|ied|ies)|counts?)\b[^.;\n]{0,30}\b(?:first|last|final)\s+(?:(?:two|three|\d)\s+)?(?:weeks?|months?)\b|\b\d{1,2}\s?(?:%|percent)\s+(?:off|discount|less)\b|\b(?:discount|reduction|credit)\s+of\s+(?:[$€£]|\d)|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+\d{4})?\s+(?:is|will be|at|comes)\s+(?:not (?:be )?(?:charged|billed|invoiced)|free|no (?:charge|cost)|waived|unpaid|on (?:me|us|the house))\b|\bunpaid (?:discovery|trial|onboarding|pilot|period|(?:first )?(?:weeks?|months?))\b|\bpaus(?:ed|es|ing)\s+(?:for|in|during|over)\s+(?:the\s+month\s+of\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\b(?:half|part|some|portion|rest|remainder|balance|\d{1,2}\s?(?:%|percent))\b[^.;\n]{0,20}\b(?:in|as)\s+(?:cash|stock|shares|equity|options)\b/i;
+/** A change to an SOW there is already. */
+const AMENDS = /(?<!\b(?:written|signed|any|by) )\b(?:amendment|addendum|change order)\b(?!s\b)|\bamends\b/i;
+/** "Until the end of July", "through June": a last stretch said in words. */
+const UNTIL_THEN = /\b(?:until|till|through|to)\s+(?:about\s+)?(?:the\s+)?(?:end\s+of\s+(?:the\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december|spring|summer|fall|autumn|winter|year|quarter|q[1-4])|(?:early|mid|late)[- ](?:january|february|march|april|may|june|july|august|september|october|november|december))\b/i;
 const lessAt = (f: FileText, p: Price): boolean => {
   const b = blockAt(f, p.at);
   const k = b ? f.blocks.indexOf(b) : -1;
@@ -172,8 +176,9 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
     if (!steps.length && !one.length && main.months && (main.months[0] !== 1 || (only !== null && !ends))) return ask("check", [...before, main], "retainer");
     if (lessAt(f, main)) return ask("check", [main], "retainer");
     // "$10,000 (January and February), $12,000 (from March)": a sum of the same size right beside it, and nothing says what it is.
+    // One that is said to be by the month counts wherever it stands: "so this SOW is for $3,000 a month".
     const here = blockAt(f, main.at);
-    const unsaid = steps.length ? [] : all.filter((p) => !strong.includes(p) && p.cents !== main.cents && p.cur === main.cur && (p.role === "loose" || p.role === "fee") && (!p.per || p.per === "month") && p.cents >= main.cents * 0.4 && p.cents <= main.cents * 2.5 && !!here && p.at >= here.at && p.at < here.end && p.cents * 2 !== main.cents && !LISTED.test(sentence(f, p.at)) && !/\bpro-?rat/i.test(sentence(f, p.at)));
+    const unsaid = steps.length ? [] : all.filter((p) => !strong.includes(p) && p.cents !== main.cents && p.cur === main.cur && (p.role === "loose" || p.role === "fee") && (!p.per || p.per === "month") && p.cents >= main.cents * 0.4 && p.cents <= main.cents * 2.5 && (p.per ? !p.about && !elsewhere(p.at) : !!here && p.at >= here.at && p.at < here.end && p.cents * 2 !== main.cents) && !LISTED.test(sentence(f, p.at)) && !/\bpro-?rat/i.test(sentence(f, p.at)));
     if (unsaid.length) return ask("options", [main, ...unsaid.map((p) => ({ ...p, per: "month" as const }))], "retainer");
     return { main: { cents: main.cents, kind: "retainer", p: main }, steps, once: one[0] ? { cents: one[0].cents, months: first > 1 ? covers : 0, p: one[0] } : null, ask: null };
   }
@@ -211,6 +216,9 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
     // A total that is billed by the month is not a project, nor one paid in as many parts as it has months.
     const part = pricesIn(f).filter((x) => x.role === "part").map((x) => p.cents / x.cents).find((n) => Number.isInteger(n) && n > 1);
     const even = /\bequal (?:payments|installments|instalments)\b/i.test(f.text) && !(part && part <= 4 && !lengthsIn(f).some((l) => l.strong && monthsOf(l.span) === part));
+    // "Unit price | $8,960", "Quantity | 6", "Total | $53,760": what one of them is, is asked.
+    const unit = [...less, ...all.filter((x) => x.role === "loose" && !x.per && x.cents >= 50_000 && x.cents < p.cents && p.cents % x.cents === 0 && p.cents / x.cents <= 36 && /\b(?:unit|each|rate)\b/i.test(x.label))];
+    if (unit.length) return ask("unit", [...unit.map((x) => ({ ...x, per: "month" as const })), p], null);
     return MONTHLY.test(f.text) || even || monthRows(f) ? ask("unit", [p], null) : { ...none, main: { cents: p.cents, kind: "project", p } };
   }
   return ask(whole.length > 1 ? "options" : "none", whole, "project");
@@ -272,7 +280,9 @@ function apartRows(f: FileText, pay: Pay, days: Days, C: Claims | undefined): { 
 
 /* ---------- the whole draft ---------- */
 
-const INVOICE = /^\s*(?:tax )?invoice\b|\binvoice (?:no|number|#|date)\b|\bamount due\b|\bbalance due\b/im;
+/** An invoice says so in a line of its own. "Payment is due thirty days from the invoice date" is an SOW's. */
+const INVOICE = /^\W*(?:tax |sales |pro[- ]?forma )?invoice\s*(?:$|[#\d]|(?:no|number|date)\b)|\binvoice\s*(?:#|no\.|number\b)|\b(?:amount|balance|total) due\s*(?:[:|]|[$€£])/im;
+const AN_SOW = /\b(?:statement of work|agreement between|scope of (?:work|services)|this (?:sow|agreement|contract|engagement|letter)|either (?:party|side|of us))\b|^\W*sow\b/im;
 const CONTRACT = /\b(?:statement of work|sow|agreement|proposal|engagement|retainer|consulting|contractor|consultant|fractional|services|scope)\b/i;
 /** Something about hours paid for whether they are used or not. Where a file has none of it, nothing is asked and nothing is counted on. */
 const LEAST = /\b(?:minimum|at least|no (?:fewer|less) than|not less than|guarantee\w*|floor|whether or not|used? or not|unused|reserv\w+|holds?|commit\w*|blocks?|retain\w*)\b[^.;\n]{0,60}\bhours?\b|\bhours?\b[^.;\n]{0,60}\b(?:minimum|at least|guarantee\w*|whether or not|used? or not|unused|reserv\w+|commit\w*)\b/i;
@@ -284,7 +294,7 @@ export function build(x: BuildIn): Built {
   // A ledger, a price list, a year of invoices in one file: nobody's agreement.
   if (amountsIn(f.text).length > SUMS_MOST) return { ok: false, code: "none" };
   const head = f.text.slice(0, 1500);
-  if (!x.client && INVOICE.test(head) && !/\b(?:statement of work|agreement between|this agreement|scope of (?:work|services))\b/i.test(f.text) && ((f.text.match(/\binvoice\b/gi)?.length ?? 0) > 1 || /\b(?:amount|balance|total) due\b/i.test(f.text))) return { ok: false, code: "invoice" };
+  if (!x.client && INVOICE.test(head) && !AN_SOW.test(f.text) && ((f.text.match(/\binvoice\b/gi)?.length ?? 0) > 1 || /\b(?:amount|balance|total) due\b/i.test(f.text))) return { ok: false, code: "invoice" };
   const who = clientIn(f, x.own);
   // A line about another company ("Pinecrest Labs. A six month retainer") says nothing about this one.
   const elsewhere = (at: number): boolean => ofOthers(f, at, x.own, x.client ?? who.sure?.name ?? null);
@@ -394,7 +404,9 @@ export function build(x: BuildIn): Built {
     const free = noMinimum(f);
     if (least.length === 1 && !free) (term.minHours = least[0].n), seen("minHours", least[0]);
     else if (free && !least.length) (term.minHours = 0), seen("minHours", free);
-    else if (least.length || LEAST.test(f.text)) asks.push({ k: "minHours", q: Q.minHours(N), tab: least.length ? TAB.two : TAB.none, choices: [choice(CHOICE.none, { minHours: 0 }), ...least.slice(0, 2).map((h) => choice(`${h.n} hours`, { minHours: h.n }, h))], type: "hours", field: FIELD.hours });
+    // "The Client guarantees 40 hours each month": who promises them is the member's to say, with the number to tap.
+    const said = least.length ? least : hoursIn(f).filter((h) => { const at = sentenceAt(f, h.at); return h.is === "usual" && LEAST.test(f.text.slice(at.at, at.end)); });
+    if (term.minHours === undefined && (least.length || LEAST.test(f.text))) asks.push({ k: "minHours", q: Q.minHours(N), tab: least.length ? TAB.two : said.length ? TAB.check : TAB.none, choices: [choice(CHOICE.none, { minHours: 0 }), ...said.filter((h, i) => said.findIndex((x) => x.n === h.n) === i).slice(0, 2).map((h) => choice(`${h.n} hours`, { minHours: h.n }, h))], type: "hours", field: FIELD.hours });
   }
 
   /* the first day */
@@ -411,7 +423,7 @@ export function build(x: BuildIn): Built {
   // "$6,000 in January and $4,000 a month from February": something is paid before that day.
   const apiece = pricesIn(f).filter((p) => fits(p) && p.role !== "total" && !p.months && !theirs.some((t) => t.cents === p.cents || sameMoney(t, p)));
   const unpaid = (d: FoundDay): FoundDay => ((d.paid && !paidFor(d.at)) || (d.priced && apiece.length > 0) || (d.strong && elsewhere(d.at)) ? { ...d, strong: false } : d);
-  const days = { ...daysRead, starts: daysRead.starts.map(unpaid), ends: daysRead.ends.map(unpaid) };
+  const days = { ...daysRead, starts: daysRead.starts.map(unpaid), ends: daysRead.ends.map((d) => (d.paid && pay.steps.length ? { ...d, strong: false } : unpaid(d))) };
   const dayCand = (d: FoundDay): Cand<string> => ({ v: d.day, key: d.day, at: d.at, end: d.end, strong: d.strong && !d.month, ...(d.open ? { open: true as const } : {}) });
   const begins = days.starts.filter((s) => !s.effective);
   const effective = days.starts.filter((s) => s.effective);
@@ -424,6 +436,8 @@ export function build(x: BuildIn): Built {
   // A trial, or a stretch of dates nothing explains, before the day the file calls the first: which of them it is, is asked.
   const sooner = !start.sure || two ? [] : [...daysRead.before, ...days.starts.filter((d) => !d.strong)].filter((d) => !d.open && !d.month && d.day < start.sure!.v && apart(start.sure!.v, d.day) > 3 && apart(start.sure!.v, d.day) < 200 && (!daysRead.dated || d.day > daysRead.dated));
   if (sooner.length) start = { sure: null, why: "two", offers: uniq([start.sure!, ...sooner.map(dayCand)]) };
+  // The day an amendment names is when the change holds. Whether the work began that day is asked.
+  if (start.sure && !two && AMENDS.test(f.blocks.slice(0, 5).map((b) => f.text.slice(b.at, b.end)).join("\n"))) start = { sure: null, why: "none", offers: start.offers };
   if (start.sure) {
     seen("start", start.sure);
   } else {
@@ -441,7 +455,8 @@ export function build(x: BuildIn): Built {
   const exits = ours(noticesIn(f));
   const free = freeExit(f);
   // "After that it goes month to month" is not month to month from the first day.
-  const ongoing = afters.some((a) => a.then === "monthly" && a.next) ? null : afters.find((a) => a.then === "monthly" && a.strong) ?? null;
+  // Nor is "we try it until the end of July", wherever month to month stands.
+  const ongoing = afters.some((a) => a.then === "monthly" && a.next) || UNTIL_THEN.test(f.text) ? null : afters.find((a) => a.then === "monthly" && a.strong) ?? null;
   const lastOf = (s: Length) => (first ? lastDay(first, s as Span) : null);
   let locked: "date" | "length" | "monthly" | "ask" = "ask";
   let until: string | null = null;

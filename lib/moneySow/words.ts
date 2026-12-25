@@ -26,7 +26,6 @@ export const TAB = {
   currency: "Not in dollars",
   noPrice: "No price in the SOW",
   ended: (day: string, today: string): string => `Ended ${dayLong(day, today)}`,
-  onList: "On your list already",
 };
 /** The same tabs for what an app sent: there is no SOW to point at. */
 export const TAB_APP = "Not known yet";
@@ -53,7 +52,6 @@ export const Q = {
   notice: (name: string): string => `What notice must ${said(name)} give to opt out?`,
   signed: ASK.signed,
   ended: (name: string): string => `Are you still working with ${said(name)}?`,
-  replaces: (name: string): string => `Does this SOW replace the one on file for ${said(name)}?`,
 };
 export const FIELD = { name: "Client's name or website", month: "Amount each month", hour: "Amount an hour", project: "Amount for the project", dollars: "Amount in US dollars", other: "Or another amount", days: "Days", hours: "Hours a month", date: "Pick a day" };
 
@@ -72,8 +70,6 @@ export const CHOICE = {
   notSigned: "Said yes, not signed",
   yes: "Yes",
   same: "No, the same price",
-  replace: "Yes, replace it",
-  both: "No, keep both",
   started: "It already started",
 };
 
