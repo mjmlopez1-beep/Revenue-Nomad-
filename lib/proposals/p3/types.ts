@@ -287,6 +287,11 @@ export interface P3 {
     sells?: TplSells;
     /** The template's price where their own words say it too ("What we charge: $9,000 a month"). When the page's price changes, those words are asked about. */
     fees?: number[];
+    /**
+     * Their paper charges in pounds, euros or francs, and the page writes dollars. `rows`: each fee row that waits for an amount
+     * in dollars, with what the paper says. `words`: amounts in that money in their rules on paying. The member's alone.
+     */
+    asks?: { rows: Record<string, string>; words: string[] };
   };
   /** Set aside from the list by the member. Nothing else changes. */
   archivedAt?: string;

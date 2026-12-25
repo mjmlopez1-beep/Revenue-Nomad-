@@ -5,8 +5,8 @@
  * with "[to confirm]" and flagged; a quoted sentence nobody said is taken out. Then the ready check:
  * what must be settled before the page can be shared. Pure.
  */
-import { numbersIn, moneyProblems, totals, type Money } from "./money";
-import { blankWords } from "./tpl";
+import { money$, numbersIn, moneyProblems, totals, type Money } from "./money";
+import { blankWords, otherMoney } from "./tpl";
 import type { P3, P3Block, P3Flag } from "./types";
 
 export const TO_CONFIRM = "[to confirm]";
@@ -103,7 +103,17 @@ export function readyCheck(p3: P3, signer: { name: string; email: string } | nul
   if (!signer?.name.trim()) out.push({ id: "signer-name", label: "Who signs", at: "signer" });
   if (!signer?.email.trim() || !EMAIL.test(signer.email.trim())) out.push({ id: "signer-email", label: "Signer email", at: "signer" });
   if (!p3.start?.trim()) out.push({ id: "start", label: "Start date", at: "start" });
-  for (const m of moneyProblems(p3.money)) out.push({ id: `money-${out.length}`, label: m, at: m === "Minimum term" ? "term" : "money" });
+  // Their paper charges in pounds, euros or francs and the page writes dollars: each amount is asked for, with what the paper says.
+  const asks = p3.tpl?.asks;
+  for (const r of p3.money.rows) {
+    const was = asks?.rows[r.id];
+    if (!was) continue;
+    if (!r.amount) out.push({ id: `dollars-${r.id}`, label: `${r.label}: your price in dollars, it was ${was}`, at: "money" });
+    // The same figure in another money is another price, so it is never taken as theirs without a tap.
+    else if (numbersIn(was)[0]?.value === r.amount) out.push({ id: `same-${r.id}`, label: `Keep ${money$(r.amount)}, the same figure as your ${was}`, at: `same:${r.id}` });
+  }
+  const asked = new Set(p3.money.rows.filter((r) => !r.amount && asks?.rows[r.id]).map((r) => `${r.label || "A fee"}: amount to confirm`));
+  for (const m of moneyProblems(p3.money).filter((x) => !asked.has(x))) out.push({ id: `money-${out.length}`, label: m, at: m === "Minimum term" ? "term" : "money" });
   if (p3.stage === "page") {
     for (const b of p3.blocks) {
       if (b.kind === "investment" || b.kind === "proof" || b.kind === "accept") continue;
@@ -111,10 +121,14 @@ export function readyCheck(p3: P3, signer: { name: string; email: string } | nul
       if (!/[A-Za-z0-9]/.test(b.body) && b.kind !== "cover") out.push({ id: `empty-${b.id}`, label: `${b.title}: write it`, at: b.id });
       else if (b.kind === "cover" && !/[A-Za-z0-9]/.test(b.heading)) out.push({ id: `empty-${b.id}`, label: "Cover: write the headline", at: b.id });
       else if (UNSETTLED.test(words)) out.push({ id: `confirm-${b.id}`, label: `${b.title}: a figure to confirm`, at: b.id });
+      else if (asks?.words.some((a) => words.includes(a))) out.push({ id: `money-${b.id}`, label: `${b.heading || b.title}: say ${asks.words.find((a) => words.includes(a))} in dollars`, at: b.id });
       // Their own words say the price once more ("What we charge: $9,000 a month"), and the page's price is another one now.
       else if (p3.tpl?.fees && oldPrice(words, p3.tpl.fees, p3.money)) out.push({ id: `price-${b.id}`, label: `${b.heading || b.title}: still says ${oldPrice(words, p3.tpl.fees, p3.money)}`, at: b.id });
       // A page from a template waits until each of its blanks is answered.
       else if (p3.tpl && blankWords(words)) out.push({ id: `blank-${b.id}`, label: `${b.heading || b.title}: ${blankWords(words)}`, at: b.id });
+      // Pounds in a story can be right. Beside a price in dollars the member is told, and nothing waits for it.
+      const other = asks && Object.keys(asks.rows).length && !asks.words.some((a) => words.includes(a)) ? otherMoney(words)[0] : undefined;
+      if (other) out.push({ id: `other-${b.id}`, label: `${b.heading || b.title}: says ${other}, and your price is in dollars`, soft: true, at: b.id });
     }
   } else out.push({ id: "build", label: "Build the page", at: "build" });
   if (!p3.proof.length && !p3.proofOff) out.push({ id: "proof", label: "No case study yet. Add one", soft: true, at: "proof" });

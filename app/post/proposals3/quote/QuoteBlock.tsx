@@ -345,7 +345,7 @@ export function QuoteView({ m, role, pick, onPick, locked }: { m: Money; role: s
 
 /* ---------- the member's editor ---------- */
 
-function PricePop({ row, term, onDone, onClose }: { row: MoneyRow; term: number | null; onDone: (p: Partial<MoneyRow>, termMonths?: number) => void; onClose: () => void }) {
+function PricePop({ row, term, was, onDone, onClose }: { /** What their paper charges, in pounds, euros or francs. */ was?: string; row: MoneyRow; term: number | null; onDone: (p: Partial<MoneyRow>, termMonths?: number) => void; onClose: () => void }) {
   const [amount, setAmount] = useState(row.amount ? String(row.amount) : "");
   const [qty, setQty] = useState(String(row.qty ?? 1));
   const [cad, setCad] = useState<Cadence>(row.cadence);
@@ -361,7 +361,7 @@ function PricePop({ row, term, onDone, onClose }: { row: MoneyRow; term: number 
     <div className="q-pop" role="dialog" aria-label="Price properties" onClick={(e) => e.stopPropagation()}>
       <b className="q-pop-h">Price properties</b>
       <div className="q-field">
-        <label htmlFor="q-item">Item price</label>
+        <label htmlFor="q-item">{was ? `Your price in dollars, it was ${was}` : "Item price"}</label>
         <input id="q-item" inputMode="numeric" autoFocus value={amount} placeholder="To confirm" onChange={(e) => setAmount(e.target.value)} />
       </div>
       <div className="q-field">
@@ -416,7 +416,7 @@ function PricePop({ row, term, onDone, onClose }: { row: MoneyRow; term: number 
   );
 }
 
-export function QuoteBlock({ money, role, locked, pick, onPick, onSave }: { money: Money; role: string; locked: boolean; pick: MoneyPick; onPick: (p: MoneyPick) => void; onSave: (m: Money) => void }) {
+export function QuoteBlock({ money, role, locked, pick, asks, onPick, onSave }: { /** Rows that wait for an amount in dollars, with what the member's paper says in its own money. */ asks?: Record<string, string>; money: Money; role: string; locked: boolean; pick: MoneyPick; onPick: (p: MoneyPick) => void; onSave: (m: Money) => void }) {
   const [m, setM] = useState(money);
   useEffect(() => setM(money), [money]);
   const [pop, setPop] = useState<{ kind: "price" | "row" | "sec" | "plan" | "add" | "tab"; id: string } | null>(null);
@@ -558,7 +558,7 @@ export function QuoteBlock({ money, role, locked, pick, onPick, onSave }: { mone
                   ) : null}
                   {r && is("price", `plan:${key}`) ? price(r) : null}
                 </div>
-                {r ? <p className={`q-src${r.source === "to confirm" || !r.amount ? " warn" : ""}`}>{sourceSay(r.amount ? r.source : "to confirm")}</p> : null}
+                {r ? <p className={`q-src${r.source === "to confirm" || !r.amount ? " warn" : ""}`}>{r.amount || !asks?.[r.id] ? sourceSay(r.amount ? r.source : "to confirm") : `in dollars, it was ${asks[r.id]}`}</p> : null}
                 <Features list={p.features} onChange={(features) => upPlan(p.id, { features })} />
               </div>
             );
@@ -633,7 +633,7 @@ export function QuoteBlock({ money, role, locked, pick, onPick, onSave }: { mone
                       <span>
                         <input aria-label="Description" key={r.label} defaultValue={r.label} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== r.label && upRow(r.id, { label: e.target.value.trim() })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
                         <small className={`q-src${r.source === "to confirm" || !r.amount ? " warn" : ""}`}>
-                          {sourceSay(r.amount ? r.source : "to confirm")}
+                          {r.amount || !asks?.[r.id] ? sourceSay(r.amount ? r.source : "to confirm") : `in dollars, it was ${asks[r.id]}`}
                           {r.fromMonth || r.toMonth ? ` · ${rowSpan(r, m.termMonths).toLowerCase()}` : ""}
                           {r.credit ? " · deposit, credited" : ""}
                           {r.discount ? ` · ${r.discount.kind === "percent" ? `${r.discount.value}%` : money$(r.discount.value)} off` : ""}

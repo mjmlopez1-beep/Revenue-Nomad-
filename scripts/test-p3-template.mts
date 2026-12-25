@@ -244,6 +244,51 @@ const run = async () => {
   const blank = await refused(P3.publish3(VERA, pg.proposal.id, {}, O));
   check("a page with a blank left can't be shared, and says which one", /^409/.test(blank ?? "") && /add who you work with/.test(blank ?? ""), blank);
 
+  const dollars = async () => {
+    console.log("\npounds, euros and francs: the page writes dollars, so it asks");
+    const made = async (fees: string[], more: string[] = []) => {
+      const c = await read(fees, more);
+      const k = await F.keepTemplate3(VERA, { id: c.id, changes: {} });
+      return { c, k, v: await P3.blank3(VERA, { companyName: "Norwood Dental", template: k.template.id }, O) };
+    };
+    /** What a client could read of it: the page as they get it. */
+    const seen = (v: Awaited<ReturnType<typeof made>>["v"]) => JSON.stringify(v.preview);
+    const set = (v: Awaited<ReturnType<typeof made>>["v"], amounts: number[]) => P3.patch3(VERA, v.proposal.id, { rev: v.rev, money: { ...v.p3.money, rows: v.p3.money.rows.map((r, i) => ({ ...r, amount: amounts[i] })) } }, O);
+    const hard = (v: { ready: { soft?: boolean; label: string; at: string }[] }) => v.ready.filter((r) => !r.soft).map((r) => r.label);
+
+    const gb = await made(["The fee is £8,400 a month for 6 months.", "Extra days are £640 each."]);
+    check("the check shows the price in its own money", gb.c.priceSay === "£8,400 a month for 6 months" && gb.k.priceSay === gb.c.priceSay, [gb.c.priceSay, gb.k.priceSay]);
+    const r0 = gb.v.p3.money.rows[0];
+    check("a new page keeps the months and the term, and no amount", gb.v.p3.money.rows.length === 1 && r0.amount === null && r0.cadence === "monthly" && gb.v.p3.money.termMonths === 6, gb.v.p3.money);
+    check("  neither £8,400 nor $8,400 is where a client could read it", !/8,?400/.test(seen(gb.v)), seen(gb.v).match(/.{30}8,?400.{20}/)?.[0]);
+    check("  the member is asked for dollars, with what their paper says", hard(gb.v).some((l) => /: your price in dollars, it was £8,400 a month$/.test(l)) && !hard(gb.v).some((l) => /amount to confirm/.test(l)), hard(gb.v));
+    check("  and for the £640 in their rules on paying", hard(gb.v).some((l) => /: say £640 in dollars$/.test(l)), hard(gb.v));
+    check("  until then it can't be shared", /^409/.test((await refused(P3.publish3(VERA, gb.v.proposal.id, {}, O))) ?? ""));
+    const same = await set(gb.v, [8400]);
+    const keep = same.ready.find((r) => r.at === `same:${r0.id}`);
+    check("the same figure typed in dollars is another price: it waits for a tap", keep?.label === "Keep $8,400, the same figure as your £8,400 a month" && !keep.soft, same.ready);
+    const yes = await P3.patch3(VERA, same.proposal.id, { rev: same.rev, dollars: r0.id }, O);
+    check("  and one tap settles it", !yes.ready.some((r) => r.at.startsWith("same:")) && yes.p3.money.rows[0].amount === 8400, yes.ready);
+    const other = await set(yes, [10500]);
+    check("another figure is taken as it is", !other.ready.some((r) => /your price in dollars|same figure/.test(r.label)) && other.p3.money.rows[0].amount === 10500, other.ready);
+    const block = other.p3.blocks.find((b) => b.body.includes("£640"))!;
+    const said = await P3.patch3(VERA, other.proposal.id, { rev: other.rev, block: { id: block.id, body: block.body.replace("£640", "$800") } }, O);
+    check("the words said in dollars are asked about no more", !said.ready.some((r) => /£/.test(r.label)), said.ready);
+
+    const eu = await made(["The first month is €7,300. From month 2 the fee is €4,200 a month."]);
+    check("euros, a first month at its own price: each row asks for its own", eu.v.p3.money.rows.every((r) => r.amount === null) && ["€7,300 a month", "€4,200 a month"].every((w) => hard(eu.v).some((l) => l.endsWith(`it was ${w}`))) && !/7,?300|4,?200/.test(seen(eu.v)), [eu.v.p3.money.rows, hard(eu.v)]);
+    const ch = await made(["My day rate is CHF 1,450."]);
+    check("francs by the day: asked, with no amount in the row's name", ch.c.priceSay.startsWith("CHF 1,450 a day") && ch.v.p3.money.rows.every((r) => r.amount === null && !/1,?450|CHF/.test(r.label)) && hard(ch.v).some((l) => /it was CHF 1,450 a day/.test(l)), [ch.v.p3.money.rows, hard(ch.v)]);
+    const two = await made(["Pick the one that fits.", "## Desk", "£3,100 a month", "- One day a week", "## Desk and close", "£5,700 a month", "- Two days a week"]);
+    check("packages in pounds: each one asks", two.v.p3.money.options?.length === 2 && two.v.p3.money.rows.every((r) => r.amount === null) && ["£3,100", "£5,700"].every((w) => hard(two.v).some((l) => l.includes(w))) && !/3,?100|5,?700/.test(seen(two.v)), [two.v.p3.money, hard(two.v)]);
+    const story = await made(["The fee is £8,400 a month for 6 months."], ["# About me", "I took a parts maker from £2m to £9m in sales in four years."]);
+    check("pounds in a story are pointed out, and nothing waits for them", story.v.ready.some((r) => r.soft && /says £2m, and your price is in dollars/.test(r.label)) && !hard(story.v).some((l) => /£2m|£9m/.test(l)), story.v.ready);
+    const us = await made(["The fee is $8,400 a month for 6 months."]);
+    check("a price in dollars is on the page as before, and nothing is asked", us.v.p3.money.rows[0].amount === 8400 && !us.v.p3.tpl?.asks && !hard(us.v).some((l) => /dollars/.test(l)), [us.v.p3.money.rows, us.v.p3.tpl]);
+  };
+  const shelf = structuredClone((await lib())!);
+  await dollars();
+  await T.tableInternals.mutate((s) => void (s.p3lib!.mem_vera = shelf));
   /* ================= 5. the price ================= */
   console.log("\nthe price");
   const first = await read(["The first month is $7,600, because the books come first. From month 2 the fee is $4,100 a month.", "Bills are due within 15 days.", "Work outside the plan is $240 an hour, agreed in writing first.", "Extra days are nine hundred and fifty dollars ($950) each."]);

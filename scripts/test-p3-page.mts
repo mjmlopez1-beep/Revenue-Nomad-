@@ -53,6 +53,30 @@ await served(PORT, { RN_P3_TEMPLATES: "1" }, async ({ base, kept, log }) => {
     await x.pdf(won());
     await view("check");
     await shot("check");
+    // A long list of open sections, on this height and on a small laptop's: nothing of it shows under the bar with "Looks right".
+    const tall = p.viewportSize()!;
+    for (const height of w < 600 ? [tall.height] : [tall.height, 620]) {
+      await p.setViewportSize({ width: w, height });
+      const under = await p.evaluate(async () => {
+        const bar = document.querySelector<HTMLElement>(".tpl-foot")!;
+        const out: string[] = [];
+        const end = document.documentElement.scrollHeight - innerHeight;
+        for (const y of [0, end / 3, end / 2, end - 40, end].map((n) => Math.max(0, Math.round(n)))) {
+          scrollTo({ top: y, behavior: "instant" });
+          await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+          const { top, bottom, left, right } = bar.getBoundingClientRect();
+          for (let at = Math.max(0, top) + 2; at < innerHeight; at += 4)
+            for (const x of [left + 40, (left + right) / 2, right - 40]) {
+              const hit = document.elementFromPoint(x, at);
+              if (hit?.closest(".tpl-card")) out.push(`${y}: ${Math.round(at)} of ${innerHeight}, bar ${Math.round(top)} to ${Math.round(bottom)}`);
+            }
+        }
+        scrollTo({ top: 0, behavior: "instant" });
+        return { out: out.slice(0, 4), scrolls: end };
+      });
+      check(`nothing of the sections shows under the bar, ${height} high`, under.out.length === 0 && (height > 700 || under.scrolls > 100), under);
+    }
+    await p.setViewportSize(tall);
     const own = await p.locator(".tpl-rows").innerText();
     check("their section titles, and the old client only as the reason beside a doubted line", own.includes("The first 90 days") && own.includes("How we work together") && !/Larkfield|Marcus/.test(own.replaceAll("May be about Larkfield Energy", "")), own);
     await p.click("[data-tpl-out]");

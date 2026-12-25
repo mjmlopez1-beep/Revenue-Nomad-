@@ -110,6 +110,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
   const askMerlin = (bid: string) => (setSel(bid), setTab("merlin"), setPanel(true), window.setTimeout(() => document.getElementById("p3-ask")?.focus(), 80));
   const fix = (at: string) => {
     setReadyOpen(false), setShare(false);
+    if (at.startsWith("same:")) return void patch({ dollars: at.slice(5) }, "Price kept in dollars.");
     if (x.blocks.some((b) => b.id === at)) return setSel(at), document.getElementById(`b-${at}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
     if (at === "proof") return v.bank.length ? (setTab("library"), setFilter("stories"), setPanel(true)) : toEvidence(id);
     setDetails(true);

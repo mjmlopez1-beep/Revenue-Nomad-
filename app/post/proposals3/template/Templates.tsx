@@ -20,7 +20,7 @@ import { NEW_CHAT } from "@/app/onboard/connectApps";
 import { Page3 } from "@/app/sign/Client3";
 import type { CheckRow, KeptTemplate, PriceTap, TemplateCheck } from "@/lib/proposals/p3/fromFile";
 import type { Sell3 } from "@/lib/proposals/p3/server";
-import { BILLED, BILLED_SAY, billedBy, choiceWords, kindFor, priceWords, type Billed } from "@/lib/proposals/p3/priceSay";
+import { BILLED, BILLED_SAY, billedBy, choiceWords, kindFor, priceWords, signIn, type Billed } from "@/lib/proposals/p3/priceSay";
 import { SELLS_NAME, TPL_SELLS, type P3Library, type PriceRead, type TplPack, type TplSells } from "@/lib/proposals/p3/types";
 import { useLayer } from "../../../ui/layer";
 import { HowThis } from "../../HowThis";
@@ -584,6 +584,7 @@ function Check({ c, said, err, busy, onBack, onKeep }: { c: TemplateCheck; said?
         {/* What they charge comes first: nobody says "Looks right" to a price they have not seen. */}
         <div className="tpl-card tpl-facts tpl-top">
           <button type="button" data-tpl-charge onClick={() => setSee(packs.length ? "packs" : "price")}><span><small>You charge</small>{packs.length ? packs.map((p) => <b key={p.name}>{p.name}, {choiceWords(p.price)}</b>) : <b>{priceWords(price) || "Not set yet"}</b>}</span><em>{price || packs.length ? "Change" : "Add"}</em></button>
+          {signIn({ price, packs }) ? <p className="tpl-dollars" data-tpl-dollars>New proposals are in dollars and will ask for your price.</p> : null}
         </div>
         <div className="tpl-card tpl-rows">
           <ul>

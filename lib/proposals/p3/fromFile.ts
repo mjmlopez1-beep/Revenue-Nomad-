@@ -26,7 +26,7 @@ import { sentences, templateOf, type TemplateRead } from "../reader/template";
 import { ProposalProblem, proposalInternals as PI } from "../store";
 import { p3TemplatesFor } from "./flag";
 import { READY } from "./ready";
-import { secondLook } from "./secondLook";
+import { secondLook, type Got } from "./secondLook";
 import { secondOn, type AGREE_READ } from "./secondReads";
 import type { FileRead } from "../reader/second";
 import { P3_OFF, p3Internals } from "./server";
@@ -66,31 +66,36 @@ export const TPL_HELD_MS = 5 * 60_000;
 export const TPL_HELD_MOST = { one: 1_500_000, all: 12_000_000 };
 /** What one file was read into. */
 type ReadFile = FileRead["doc"];
-const held = new Map<string, { key: string; doc: ReadFile; size: number; ends: ReturnType<typeof setTimeout> }>();
+/** What waits: the file's words, and what a closer reader said of them, so nothing is sent twice for one upload. */
+interface Held {
+  doc: ReadFile;
+  got?: Got;
+}
+const held = new Map<string, Held & { key: string; size: number; ends: ReturnType<typeof setTimeout> }>();
 function letGo(member: string): void {
   const h = held.get(member);
   if (h) clearTimeout(h.ends), held.delete(member);
 }
-function hold(member: string, doc: ReadFile, ms = TPL_HELD_MS): string | undefined {
+function hold(member: string, doc: ReadFile, ms = TPL_HELD_MS, got?: Got): string | undefined {
   letGo(member);
-  const size = JSON.stringify(doc).length;
+  const size = JSON.stringify(doc).length + (got ? JSON.stringify(got).length : 0);
   let all = size;
   for (const h of held.values()) all += h.size;
   if (size > TPL_HELD_MOST.one || all > TPL_HELD_MOST.all) return undefined;
   const key = randomBytes(24).toString("base64url");
   const ends = setTimeout(() => held.get(member)?.key === key && held.delete(member), ms);
   ends.unref?.();
-  held.set(member, { key, doc, size, ends });
+  held.set(member, { key, doc, size, ends, ...(got ? { got } : {}) });
   return key;
 }
-function take(member: string, key: unknown): ReadFile | null {
+function take(member: string, key: unknown): Held | null {
   const h = held.get(member);
   if (!h || typeof key !== "string" || h.key !== key) return null;
   letGo(member);
-  return h.doc;
+  return { doc: h.doc, ...(h.got ? { got: h.got } : {}) };
 }
 /** For the suite: how many readings wait, and one put there for less than five minutes. */
-export const tplHeld = { count: () => held.size, hold, take };
+export const tplHeld = { count: () => held.size, hold, take: (member: string, key: unknown): ReadFile | null => take(member, key)?.doc ?? null };
 
 /** One amount that could be their price. For the member's own screen only: `line` is the file's line it stands in, and is never kept. */
 export interface PriceTap {
@@ -283,9 +288,9 @@ export const READ_AGAIN = 410;
 export async function answerTemplate3(token: string | null, a: { key?: unknown; client?: unknown; say?: unknown }, nowMs = Date.now()): Promise<TemplateCheck> {
   const { s, me } = await gate(token);
   PI.buildGate(s, me.id, nowMs);
-  const doc = take(me.id, a.key);
-  if (!doc) throw new ProposalProblem("Pick your file once more.", READ_AGAIN);
-  return made(token, { s, me }, doc, typeof a.client === "string" ? a.client : null, nowMs, typeof a.say === "string" ? a.say : null);
+  const h = take(me.id, a.key);
+  if (!h) throw new ProposalProblem("Pick your file once more.", READ_AGAIN);
+  return made(token, { s, me }, h.doc, typeof a.client === "string" ? a.client : null, nowMs, typeof a.say === "string" ? a.say : null, h.got);
 }
 /** They started over: what was read is gone at once. */
 export async function forgetTemplate3(token: string | null): Promise<{ ok: true }> {
@@ -293,7 +298,7 @@ export async function forgetTemplate3(token: string | null): Promise<{ ok: true 
   letGo(me.id);
   return { ok: true };
 }
-async function made(token: string | null, { s, me }: Pick<Awaited<ReturnType<typeof gate>>, "s" | "me">, doc: ReadFile, client: string | null | undefined, nowMs: number, say?: string | null): Promise<TemplateCheck> {
+async function made(token: string | null, { s, me }: Pick<Awaited<ReturnType<typeof gate>>, "s" | "me">, doc: ReadFile, client: string | null | undefined, nowMs: number, say?: string | null, before?: Got): Promise<TemplateCheck> {
   const lib = s.p3lib?.[me.id];
   const site = me.email.split("@")[1]?.toLowerCase() ?? "";
   const own = { people: [me.name], firms: [...new Set([firmInTitle(PI.titleOf(s, me)), ...(lib?.templates ?? []).map((x) => x.firm ?? "")].filter(Boolean))], sites: site ? [site] : [] };
@@ -308,15 +313,15 @@ async function made(token: string | null, { s, me }: Pick<Awaited<ReturnType<typ
   const bank = evidenceOpen(s, me.id, nowMs);
   const asks = (ask: string[]): TemplateCheck => ({ id: "", source: "file", sells: rules.sells, role: "", price: null, priceSay: "", packs: [], asksPrice: false, prices: [], rules: "", rows: [], taken: "", client: null, stories: [], bank, still: [], ask });
   /** A question on the way: the reading waits in memory for the answer. */
-  const wait = (c: TemplateCheck): TemplateCheck => {
-    const key = hold(me.id, doc);
+  const wait = (c: TemplateCheck, got?: Got): TemplateCheck => {
+    const key = hold(me.id, doc, TPL_HELD_MS, got);
     return key ? { ...c, key } : c;
   };
   // A closer reader goes over it first, if the member said it may: it mostly finds who the client was. It can take a while, so no other file waits for it.
-  const look = await secondLook(token, { doc, own, client: answered }, rules, say, nowMs);
+  const look = await secondLook(token, { doc, own, client: answered }, rules, say, nowMs, before);
   if (look.agree) return wait({ ...asks([]), agree: look.agree });
   const t = look.template;
-  if (t.ask.length) return wait(asks(t.ask.slice(0, 4)));
+  if (t.ask.length) return wait(asks(t.ask.slice(0, 4)), look.got);
   if (!t.parts.some((p) => p.body || p.from !== "yours")) throw new ProposalProblem("Merlin found no sections in that file. Try the Word or PDF you sent.", 422);
   // The reader takes the old client out of every line that stays. If one is still there, nothing is kept.
   if (t.left.length) throw new ProposalProblem("Merlin couldn't take the client out of that file. Try the Word file, or pick another one.", 422);
