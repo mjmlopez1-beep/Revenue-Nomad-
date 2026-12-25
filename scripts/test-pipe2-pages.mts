@@ -234,6 +234,12 @@ async function walk(br: any, BASE: string, w: number) {
         for (const l of lines) if (l.split(/\s+/).length > 12) out.push(`${l.split(/\s+/).length} words: ${l}`);
         for (const b of c.querySelectorAll<HTMLElement>(".pn-taps button")) if (b.innerText.trim().split(/\s+/).length > 5) out.push(`a long button: ${b.innerText}`);
       }
+      // A button's two or three words stand on one line. One that ends in a company's name may take two.
+      for (const b of [...up.querySelectorAll<HTMLElement>(".pn-taps button, .pn-quick button, .pn-tools button, .pn-acts button, .pn-did, .pn-big")].filter(seen)) {
+        const t = document.createRange();
+        t.selectNodeContents(b);
+        if (new Set([...t.getClientRects()].filter((q) => q.width > 1).map((q) => Math.round(q.top / 8))).size > 1 && !/^Open /.test(b.innerText)) out.push(`"${b.innerText.trim().slice(0, 40)}" stands on two lines`);
+      }
       // The made-up company "Millbrook AI" is a name; the member's own history and notes are theirs.
       const all = up.innerText.replace(/Millbrook AI/g, "Millbrook");
       if (/[\u2013\u2014]/.test(all)) out.push(`a long dash: ${all.match(/.{0,30}[\u2013\u2014].{0,30}/)?.[0]}`);
@@ -940,7 +946,8 @@ async function walk(br: any, BASE: string, w: number) {
         await h1(p, "When is the call with Priya?");
         await esc(p);
         check(T("Escape goes one step back in the panel"), await h1(p, "Kestrel Bio"));
-        await p.mouse.click(200, 500);
+        // The dimmed board, left of the panel: the menu at the far left stays in use beside it.
+        await p.mouse.click(520, 640);
         check(T("a tap outside closes it all, and focus is on the deal it came from"), (await gone(p, ".pn-side")) && (await focused(p, '[data-deal="pv_m1"]')));
         await p.waitForTimeout(300);
         check(T("...with nothing left behind on Back"), p.url() === url);

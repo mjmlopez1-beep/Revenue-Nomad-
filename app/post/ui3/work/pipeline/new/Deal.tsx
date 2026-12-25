@@ -10,7 +10,7 @@ import { DEAL_PEOPLE_MAX, OPEN_STAGES, STAGE_WORDS, isOpen, shortDay, startNow, 
 import { openDealPaper } from "../../../dealPaper";
 import { SendRetry } from "../../../../send/SendRetry";
 import { CardBox, Page, useMore } from "./kit";
-import { Mark, nameOf, titleOf, useHost } from "./host";
+import { Mark, nameOf, titleOf, useHost, whole } from "./host";
 
 /** Rows of history before "See 6 more". */
 const HISTORY_SHOWS = 4;
@@ -37,9 +37,11 @@ export function DealPage({ r, back, onBack }: { r: PipelineRec; back: string | n
             <h1 data-page-h tabIndex={-1}>
               {titleOf(r)}
             </h1>
-            <button type="button" className="pn-seat" onClick={() => h.sheet({ k: "seat", id: r.id })}>
-              {r.pitch ?? "Add the seat you pitch"}
-            </button>
+            {(open || r.pitch) && (
+              <button type="button" className="pn-seat" onClick={() => h.sheet({ k: "seat", id: r.id })}>
+                {r.pitch ?? "Add the seat you pitch"}
+              </button>
+            )}
           </div>
           {open || r.stage === "won" ? (
             <button type="button" className="m-btn m-btn-secondary" data-price onClick={priceTap}>
@@ -65,7 +67,7 @@ export function DealPage({ r, back, onBack }: { r: PipelineRec; back: string | n
           </span>
         </button>
       )}
-      <CardBox id="next" lab={card.label} tone={card.tone} cls={open ? `is-next${card.tone === "hot" ? " is-hot" : ""}` : undefined} title={card.title} line={card.line} busy={h.busy("next")} taps={card.taps.map((t) => ({ t: t.t, go: () => h.tap(t.go, r, { key: "next" }) }))} />
+      <CardBox id="next" lab={card.label} tone={card.tone} cls={open ? `is-next${card.tone === "hot" ? " is-hot" : ""}` : undefined} title={whole(card.title, r)} line={card.line} busy={h.busy("next")} taps={card.taps.map((t) => ({ t: t.t, go: () => h.tap(t.go, r, { key: "next" }) }))} />
       <div className="pn-quick" role="group" aria-label="Quick actions">
         <button type="button" onClick={() => h.write(r)}>
           Email

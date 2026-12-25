@@ -17,7 +17,7 @@ import { Ic, type IconName } from "./icons";
 import { fitCountWords } from "@/lib/idealClient";
 import { Avatar } from "../../ui/Avatar";
 import type { Pic } from "@/lib/avatar";
-import { ADD_WHAT_YOU_KNOW, FITS_IDEAL, NOT_ON_FILE, fitCls, relCls, type RelBand } from "./model";
+import { FITS_IDEAL, FIT_FOOT, NOT_ON_FILE, fitCls, relCls, type RelBand } from "./model";
 
 export const ownClick = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
@@ -118,7 +118,7 @@ const fitWords = (f: FitLike) => {
   const count = practice ? (of ? fitCountWords({ matched: f.n, known: 1, asked: Math.max(f.asked ?? of, of) }) : noIcp ? "set your ideal client to see fit" : "nothing on file to compare yet") : `${f.n} of ${of} traits match`;
   const head = noIcp ? "Set your ideal client to see fit." : `${practice ? FITS_IDEAL : "Fit"}: ${count}${f.band && of ? `, ${f.band.toLowerCase()}` : ""}.`;
   const list = [on.length ? `Matched: ${on.join(", ")}.` : "", off.length ? `Not matched: ${off.join(", ")}.` : "", none.length ? `Not on file: ${none.join(", ")}.` : "", sig.length ? `Buying signals: ${sig.join(", ")}.` : ""].filter(Boolean).join(" ");
-  return { of, head, list, practice, count };
+  return { of, head, list, practice, count, noIcp };
 };
 
 /** The member's own client: said in words where a fit would be, never scored. */
@@ -139,7 +139,7 @@ export function ClientTag({ client, sm }: { client: { words: string; current: bo
  * is not a button itself; the row's name carries the whole count and list.
  */
 export function FitRing({ fit, lg, am, inside, cap = !lg }: { fit: FitLike; lg?: boolean; am?: boolean; inside?: boolean; cap?: boolean }) {
-  const { of, head, list, practice, count } = fitWords(fit);
+  const { of, head, list, practice, count, noIcp } = fitWords(fit);
   const [show, setShow] = useState<"hover" | "pin" | null>(null);
   const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
   const ref = useRef<HTMLSpanElement>(null);
@@ -168,7 +168,9 @@ export function FitRing({ fit, lg, am, inside, cap = !lg }: { fit: FitLike; lg?:
       window.removeEventListener("scroll", away, true);
     };
   }, [show]);
-  const ringCls = `m-fit${lg ? " lg" : ""}${am ? " am" : fitCls(fit.band)}${of ? "" : " none"}`;
+  // "9/10" and "10/10" are set smaller, so the count never touches its ring.
+  const long = !lg && of > 0 && `${fit.n}/${of}`.length > 3;
+  const ringCls = `m-fit${lg ? " lg" : ""}${long ? " long" : ""}${am ? " am" : fitCls(fit.band)}${of ? "" : " none"}`;
   const style = { "--n": (fit.n / Math.max(1, of)) * 7 } as CSSProperties;
   const ring = (
     <span className={ringCls} style={style} aria-hidden="true">
@@ -201,17 +203,17 @@ export function FitRing({ fit, lg, am, inside, cap = !lg }: { fit: FitLike; lg?:
           <div className="m-fitpop" style={pos} aria-hidden="true">
             <p className="m-fitpop-h">
               {/* No ideal client yet: the ring is a bare "–", so its tap says what fills it (button audit #39). */}
-              <b>{!of ? NO_FIT_SAY : practice ? FITS_IDEAL : `${fit.n} of ${of} traits match`}</b>
+              <b>{noIcp ? NO_FIT_SAY : practice ? FITS_IDEAL : count}</b>
               {fit.band && of > 0 && <small>{fit.band}</small>}
             </p>
-            {practice && <p className="m-fitpop-n">{count.charAt(0).toUpperCase() + count.slice(1)}</p>}
+            {practice && !noIcp && <p className="m-fitpop-n">{count.charAt(0).toUpperCase() + count.slice(1)}</p>}
             <ul>
               {fit.traits.map((t) => (
                 <li key={t.label} className={t.on ? "on" : t.unknown ? "none" : undefined}>
                   <Ic n={t.on ? "check" : t.unknown ? "plus" : "x"} />
                   <span>
                     <b>{t.label}</b>
-                    <small>{t.unknown ? `${NOT_ON_FILE}, not in the fit score · ${ADD_WHAT_YOU_KNOW}` : t.value}</small>
+                    <small>{t.unknown ? NOT_ON_FILE : t.value}</small>
                   </span>
                 </li>
               ))}
@@ -232,7 +234,7 @@ export function FitRing({ fit, lg, am, inside, cap = !lg }: { fit: FitLike; lg?:
                 </ul>
               </>
             )}
-            <p className="m-fitpop-f">{practice ? "Counts criteria of your ideal client matched, from facts on file. A fact not on file is left out. It is not a chance of winning." : "Fit counts traits matched from facts on file. It is not a chance of winning."}</p>
+            <p className="m-fitpop-f">{practice ? FIT_FOOT : "Fit counts traits matched from facts on file. Fit is not a chance of winning."}</p>
           </div>,
           root,
         )
@@ -250,8 +252,8 @@ export function FitRing({ fit, lg, am, inside, cap = !lg }: { fit: FitLike; lg?:
       <button
         type="button"
         className="m-fitb"
-        aria-label={of ? head : NO_FIT_SAY}
-        title={of ? undefined : NO_FIT_SAY}
+        aria-label={head}
+        title={of ? undefined : head}
         aria-describedby={descId}
         onFocus={() => setShow((x) => x ?? "hover")}
         onBlur={() => setShow((x) => (x === "hover" ? null : x))}

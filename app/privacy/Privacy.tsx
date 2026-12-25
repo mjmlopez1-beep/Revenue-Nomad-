@@ -7,6 +7,7 @@
  * that kit, never on this page. Plain words, short sentences.
  */
 import { POD_SEES } from "@/lib/pods/core";
+import { VISITORS_CHANGE, VISITORS_PART, VISITORS_SERVICES, visitorsInPolicy } from "@/lib/policy/visitors";
 import { BACKUPS_GONE_DAYS, POLICY, dayWords } from "@/lib/policy/core";
 import { STEPS_NOTICE_DAYS } from "@/lib/policy/steps";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "@/lib/policy/words";
@@ -92,7 +93,7 @@ const SOW_CHANGE = "Your SOWs. When you add one in Money and say yes, its text g
  * covers everyone who joined before: its words stay as they were published (scripts/fixtures/privacy-1.7.txt), with what a
  * member may since turn on said above them, apart, and the steps part, which is for everyone (lib/policy/steps.ts).
  */
-export function PrivacyView({ support, send = false, next = true, rn = false, sow = false }: { support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean; /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). In 1.7 only among what a member may turn on. */ sow?: boolean }) {
+export function PrivacyView({ support, send = false, next = true, rn = false, visitors = visitorsInPolicy(), sow = false }: { support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean; /** Version 1.10's part is out (lib/policy/visitors.ts). */ visitors?: boolean; /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). In 1.7 only among what a member may turn on. */ sow?: boolean }) {
   const sendOn = send;
   send = send && next;
   const own = next ? PRIVACY_VERSION : PRIVACY_BEFORE;
@@ -378,6 +379,25 @@ export function PrivacyView({ support, send = false, next = true, rn = false, so
         </ul>
       ),
     },
+    ...(visitors
+      ? [
+          {
+            id: "visitors",
+            title: VISITORS_PART.title,
+            body: (
+              <>
+                <p className="cl-p">{VISITORS_PART.intro}</p>
+                <ul className="df-bullets">
+                  {VISITORS_PART.lines.map((x) => (
+                    <li key={x}>{x}</li>
+                  ))}
+                </ul>
+                <p className="cl-p">{VISITORS_PART.cookies}</p>
+              </>
+            ),
+          },
+        ]
+      : []),
     {
       id: "never",
       title: "What we never do",
@@ -572,7 +592,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, so
         <>
           <p className="cl-p">We share personal data only with the services that run Merlin for us, each for its own job:</p>
           <ul className="df-list">
-            {PROCESSORS.map((p) => (
+            {[...PROCESSORS, ...(visitors ? VISITORS_SERVICES.map(({ who, gets }) => ({ who, gets, next: undefined })) : [])].map((p) => (
               <li key={p.who}>
                 <h3 className="df-h3">{p.who}</h3>
                 <p>
@@ -702,7 +722,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, so
                 {own} says that {PRIVACY_BEFORE} didn&apos;t:
               </p>
               <ul className="df-bullets">
-                {(sow ? [...CHANGES, SOW_CHANGE] : CHANGES).map((x) => (
+                {[...CHANGES, ...(visitors ? [VISITORS_CHANGE] : []), ...(sow ? [SOW_CHANGE] : [])].map((x) => (
                   <li key={x}>{x}</li>
                 ))}
                 <li>The steps you take in Merlin, and who sees them. It is the one part that is also for members who joined before.</li>

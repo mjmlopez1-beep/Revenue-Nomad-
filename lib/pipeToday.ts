@@ -589,6 +589,7 @@ export function historyOf(r: PipelineRec): HistoryRow[] {
     if (/^Target: a peer/.test(t)) return r.lead ? `${first(r.lead.by)} referred this deal to you` : "A peer referred this deal to you";
     if (/ referred this to you$/.test(t)) return t.replace(/ referred this to you$/, " referred this deal to you");
     if (/^Value: /.test(t)) return `Price: ${t.slice(7)}`;
+    if (/^Terms: /.test(t)) return t.replace("/mo", " a month").replace("/hr", " an hour").replace(" hrs a week", " hours a week");
     return t;
   };
   const rows: HistoryRow[] = [];

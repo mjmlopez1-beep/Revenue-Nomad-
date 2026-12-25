@@ -300,9 +300,9 @@ export const SERVER_PROBLEM = "Something went wrong in Merlin. Try again.";
 /** What a failed answer says to the member: plain words for a server problem (500 and up), else its own sentence, else `fallback`. */
 export const errorText = (status: number, error: unknown, fallback: string): string => (status >= 500 ? SERVER_PROBLEM : typeof error === "string" && error.trim() ? error : fallback);
 
-export async function post<T = Record<string, unknown>>(body: unknown): Promise<T & { error?: string }> {
+export async function post<T = Record<string, unknown>>(body: unknown, /** The same tap opens another app: the save goes through even if this page is put away. */ leaving = false): Promise<T & { error?: string }> {
   try {
-    const r = await fetch("/api/table", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, body: JSON.stringify(body) });
+    const r = await fetch("/api/table", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, body: JSON.stringify(body), ...(leaving ? { keepalive: true } : {}) });
     const j = await r.json().catch(() => ({}));
     return r.ok ? j : { ...j, error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {

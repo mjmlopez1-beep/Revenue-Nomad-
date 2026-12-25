@@ -327,13 +327,13 @@ async function browser() {
       const pg = await ctx.newPage();
       await pg.goto(`${BASE}/?p=pipeline`, { waitUntil: "networkidle" });
       await pg.waitForTimeout(1500);
-      const sub = await pg.locator(".m-band .m-sub, .w3-band .m-sub, header .m-sub").first().innerText().catch(() => "");
+      const sub = await pg.locator("main .lt-head .lt-line").first().innerText({ timeout: 10_000 }).catch(() => "");
       const cards: string[] = await pg.locator(".pl-next small").allInnerTexts().catch(() => []);
       const late = cards.filter((x) => / late$/.test(x)).length;
       const dueToday = cards.filter((x) => x === "Due today").length;
       const saysToday = Number(/(\d+) next moves? (?:is|are) due today/.exec(sub)?.[1] ?? 0);
       const saysLate = Number(/(\d+) (?:next moves? )?(?:is|are) late/.exec(sub)?.[1] ?? 0);
-      check(`2. [${dev}] Pipeline: the summary's due today and late match the cards`, !phone ? saysToday === dueToday && saysLate === late : true, { sub, cards });
+      check(`2. [${dev}] Pipeline: the summary's due today and late match the cards`, !!sub && (phone || (saysToday === dueToday && saysLate === late)), { sub, cards });
       await shot(pg, "pipeline-dates");
       await ctx.close();
     }

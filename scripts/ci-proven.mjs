@@ -11,12 +11,12 @@
  *
  * A run is proof only when all of this holds:
  *   - it is a run of this same workflow, in this repository, started by a push of this very commit
- *   - it ended in success, and so did each of its jobs: the types, every job of the suites and of production's flags, and both joins
+ *   - it ended in success, and so did each of its jobs: the types, every job of the suites, and both results
  *   - it ran them itself: a run that was let off by an earlier one has them skipped, and is no proof
  * A pull request is checked out merged into its base. Its files count as the commit's only when they are the same, file for file.
  *
- * GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID, CI_JOBS, PROD_JOBS and PROVE_SHA (the commit pushed, or the pull request's own)
- * come from the workflow. scripts/test-ci-shards.mjs checks all of it.
+ * GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID, CI_JOBS and PROVE_SHA (the commit pushed, or the pull request's own) come from the
+ * workflow. scripts/test-ci-shards.mjs checks all of it.
  */
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
@@ -24,9 +24,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const WORKFLOW = ".github/workflows/ci.yml";
-const upTo = (n) => Array.from({ length: Number(n) }, (_, i) => i + 1);
-/** Every job a full run of this commit's workflow has. */
-export const fullRun = (jobs, prod) => ["types", ...upTo(jobs).map((i) => `suites (${i} of ${jobs})`), "test", ...upTo(prod).map((i) => `production defaults (${i} of ${prod})`), "test (production defaults)"];
+/** Every job a full run of this commit's workflow has: the last of those that share the suites is "test". */
+export const fullRun = (jobs) => ["types", ...Array.from({ length: Number(jobs) - 1 }, (_, i) => `suites (${i + 1} of ${jobs})`), "test", "test (production defaults)"];
 
 /** A run that could be proof of this commit: this workflow's, on a push of it to this repository. */
 const same = (run, { sha, repo }) => run.path?.split("@")[0] === WORKFLOW && run.head_sha === sha && run.event === "push" && run.head_repository?.full_name === repo;
@@ -59,20 +58,23 @@ export async function find(at, ask, { wait, sleep, say, now = Date.now }) {
 }
 const jobsOf = async (id, ask) => (await ask(`actions/runs/${id}/jobs?per_page=100`)).jobs;
 
+/** GitHub's answers about a repository, asked four times before giving up. */
+export const asker = (repo, e = process.env) => async (p) => {
+  for (let i = 1; ; i++) {
+    const r = await fetch(`${e.GITHUB_API_URL ?? "https://api.github.com"}/repos/${repo}/${p}`, { headers: { accept: "application/vnd.github+json", ...(e.GITHUB_TOKEN ? { authorization: `Bearer ${e.GITHUB_TOKEN}` } : {}) } }).catch((x) => ({ ok: false, status: x.message }));
+    if (r.ok) return r.json();
+    if (i === 4) throw new Error(`GitHub answered ${r.status} to ${p}`);
+    await new Promise((f) => setTimeout(f, Number(e.PROVE_PAUSE ?? 3000)));
+  }
+};
+
 /** What a run's proof reads like, for people. */
 export const words = (run, sha) => `Nothing was run again: these same files passed every check in [run ${run.id}](${run.html_url}), when commit ${sha.slice(0, 8)} was pushed to ${run.head_branch} (${run.run_started_at ?? run.created_at}).`;
 
 async function main([what, id]) {
   const e = process.env;
-  const at = { sha: e.PROVE_SHA, repo: e.GITHUB_REPOSITORY, me: Number(e.GITHUB_RUN_ID), event: e.GITHUB_EVENT_NAME, must: fullRun(e.CI_JOBS, e.PROD_JOBS) };
-  const ask = async (p) => {
-    for (let i = 1; ; i++) {
-      const r = await fetch(`${e.GITHUB_API_URL ?? "https://api.github.com"}/repos/${at.repo}/${p}`, { headers: { accept: "application/vnd.github+json", ...(e.GITHUB_TOKEN ? { authorization: `Bearer ${e.GITHUB_TOKEN}` } : {}) } }).catch((x) => ({ ok: false, status: x.message }));
-      if (r.ok) return r.json();
-      if (i === 4) throw new Error(`GitHub answered ${r.status} to ${p}`);
-      await new Promise((f) => setTimeout(f, Number(e.PROVE_PAUSE ?? 3000)));
-    }
-  };
+  const at = { sha: e.PROVE_SHA, repo: e.GITHUB_REPOSITORY, me: Number(e.GITHUB_RUN_ID), event: e.GITHUB_EVENT_NAME, must: fullRun(e.CI_JOBS) };
+  const ask = asker(at.repo);
   // The files checked out are the commit's own: always so on a push, and on a pull request when its base has nothing it lacks.
   const tree = (c) => execFileSync("git", ["rev-parse", `${c}^{tree}`], { encoding: "utf8" }).trim();
   const files = () => {

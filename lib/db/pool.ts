@@ -20,6 +20,8 @@ let claims: Pool | null = null;
 let claimsUrl = "";
 let steps: Pool | null = null;
 let stepsUrl = "";
+let visitors: Pool | null = null;
+let visitorsUrl = "";
 
 export function sslFor(url: string, mode = process.env.RN_DB_SSL ?? ""): PoolConfig["ssl"] {
   let host = "";
@@ -81,7 +83,7 @@ export async function getPool(): Promise<Pool> {
 /**
  * The reads' pool. Each question is one short statement on indexes (a few ms), so RN_DB_READ_POOL (4) connections answer
  * hundreds a second; more would only queue inside Postgres instead of here. Postgres's own limit (100 by default) is
- * shared: count instances x (5 mirror + these + 3 claims + 2 steps + 1 LISTEN) and leave room for a deploy's two at once.
+ * shared: count instances x (5 mirror + these + 3 claims + 2 steps + 2 visitors + 1 LISTEN) and leave room for a deploy's two at once.
  */
 export async function getReadPool(): Promise<Pool> {
   const url = process.env.DATABASE_URL ?? "";
@@ -129,6 +131,18 @@ export async function getStepsPool(): Promise<Pool> {
   return p;
 }
 
+/** The visitors' (lib/visitors/store.ts, RN_VISITORS): other sites' traffic waits only on itself. */
+export async function getVisitorsPool(): Promise<Pool> {
+  const url = process.env.DATABASE_URL ?? "";
+  if (visitors && visitorsUrl === url) return visitors;
+  if (visitors) void visitors.end().catch(() => {});
+  visitors = null;
+  const p = await makePool(url, { max: 2, connectionTimeoutMillis: 2_000, statement_timeout: 5_000, query_timeout: 6_000, application_name: "merlin-visitors" });
+  visitors = p;
+  visitorsUrl = url;
+  return p;
+}
+
 /** One connection of its own, not yet connected (LISTEN, lib/db/feed.ts): it lives as long as its caller keeps it. */
 export async function bareClient(name: string): Promise<Client> {
   const url = process.env.DATABASE_URL ?? "";
@@ -139,10 +153,11 @@ export async function bareClient(name: string): Promise<Client> {
 
 /** Stop the pool (tests). */
 export async function closePool(): Promise<void> {
-  const ps = [pool, reads, claims, steps];
+  const ps = [pool, reads, claims, steps, visitors];
   pool = null;
   reads = null;
   claims = null;
   steps = null;
+  visitors = null;
   for (const p of ps) await p?.end().catch(() => {});
 }

@@ -338,8 +338,15 @@ async function main() {
       rows: document.querySelectorAll(".opps .m-row[data-co], .opps [data-row]").length,
       adds: [...document.querySelectorAll("button")].filter((b) => b.innerText.trim() === "Add to targets").length,
     }));
+  // The picked list's answer is here: its heading is words, no bone. Its count comes with it, and All Companies with nothing
+  // on has none (it never says how many companies Merlin holds), so there is none to wait for.
   const settle = async () => {
-    await tg.waitForFunction(() => !!document.querySelector("[data-list-n]")?.getAttribute("data-list-n"), null, { timeout: 15_000 }).catch(() => {});
+    const here = () => {
+      const head = document.querySelector("[data-list-head]");
+      const n = document.querySelector("[data-list-n]");
+      return !!head && !head.querySelector("[aria-busy]") && (!n || !!n.getAttribute("data-list-n"));
+    };
+    await tg.waitForFunction(here, null, { timeout: 15_000 }).catch(() => {});
     await tg.waitForTimeout(250);
   };
   await settle();

@@ -11,6 +11,8 @@ import { DETAIL_PRICE, type StepPrices } from "@/lib/workflows/types";
 import { gmailLink } from "@/lib/moveNote";
 
 export const creditWords = (n: number) => (n === 1 ? "1 credit" : `${n} credits`);
+/** What is left of the month's limit. A limit of 0 has nothing left to count: every credit waits for the member's yes. */
+export const capLeft = (spent: number, cap: number) => (cap ? `${creditWords(Math.max(0, cap - spent))} remaining this month` : "Merlin asks before spending any credit.");
 /** The monthly credit limit a template starts with (an enforced cap: the run pauses and asks at it). */
 export const DEFAULT_CAP = 60;
 

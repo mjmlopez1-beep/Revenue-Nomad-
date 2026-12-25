@@ -92,9 +92,9 @@ export const NOT_IN_FIT = "Not matched yet";
 /** The fit list's heading: the member's ideal client (they are solo operators, not practices). */
 export const FITS_IDEAL = "Fits your ideal client";
 /** The Fit header's tooltip: what the count is, what it leaves out, and what it is not. */
-export const FIT_TIP = "Fits your ideal client: how many parts of your ideal client this company matches, out of every one your ideal client names (industry, who it sells to, customer size, business model, sales motion, revenue, size, deal size, sales cycle, country). A fact not on file is not matched yet, never a miss, and it is named beside the count. Add it and the count can rise. Buying signals such as past fractional hires are shown apart. It is not a chance of winning.";
+export const FIT_TIP = "Fits your ideal client: how many parts of your ideal client this company matches, out of every one your ideal client names (industry, who it sells to, customer size, business model, sales motion, revenue, size, deal size, sales cycle, country). A fact not on file is not matched yet, never a miss, and it is named beside the count. Add it and the count can rise. Buying signals such as past fractional hires are shown apart. Fit is not a chance of winning.";
 /** The one line under a fit list. */
-export const FIT_FOOT = "Counts the parts of your ideal client matched, out of all it names. A fact not on file is not matched yet. It is not a chance of winning.";
+export const FIT_FOOT = "Counts the parts of your ideal client matched, out of all it names. A fact not on file is not matched yet. Fit is not a chance of winning.";
 
 /** The band for a count of known criteria (lib/idealClient.ts fitBand). */
 export const bandOf = (n: number, of: number): FitBand => fitBand(n, of);

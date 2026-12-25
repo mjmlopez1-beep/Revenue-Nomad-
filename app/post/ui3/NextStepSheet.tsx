@@ -31,6 +31,8 @@ import { openDealPaper } from "./dealPaper";
 import { useRecord } from "./recordStore";
 import { markRoute } from "./askRoute";
 import { setDealFocus } from "./dealFocus";
+import { usePlanNote } from "./planNote";
+import { meetAnyone, meetWords } from "@/lib/firstReplyWords";
 
 const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
 const AskSheet = dynamic(() => import("./Warm").then((m) => m.AskSheet), { ssr: false });
@@ -132,7 +134,12 @@ function WaySheet({ id, name, route: rid, way, deal, due, onClose }: { id: strin
   const seat = useMemo(() => (i && via && route && catchUpRoute(route) ? seatOfName(i, via.label) : null), [i, via, route]);
   const mine = useSeatKnown(i, seat);
   const peer = useMemo(() => (i && seat ? holderDraft(i, seat, "merlin", mine) : null), [i, seat, mine]);
-  const warm = useMemo(() => (via && !via.at?.startsWith("h") && k && i && !i.c.hidden ? personNote(c.me, i, null, k, null, { intro: true, recent: known?.recent ?? null, signal: null }) : null), [via, k, i, c.me, known?.recent]);
+  // From Home's plan the ask names who to meet: "whoever leads Sales" can be the very seat that is empty.
+  const meet = usePlanNote() && route && i ? meetWords(route.nodes, i.c.name) ?? meetAnyone(i.c.name) : null;
+  const warm = useMemo(() => {
+    const n = via && !via.at?.startsWith("h") && k && i && !i.c.hidden ? personNote(c.me, i, null, k, null, { intro: true, recent: known?.recent ?? null, signal: null }) : null;
+    return n && meet ? { ...n, m: { ...n.m, noteMeet: meet } } : n;
+  }, [via, k, i, c.me, known?.recent, meet]);
   const [plain, setPlain] = useState(false);
   // The route didn't load (a busy minute, a dropped connection): a note straight to someone needs only their name, and the record has it.
   const direct = way && (way.kind === "know" || way.kind === "write") ? way.nodes.find((n) => n.role === "decides") ?? null : null;

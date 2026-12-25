@@ -102,7 +102,9 @@ export function topOf(x: { name: string | null; locked: boolean; record: Pick<Co
     status.key === "sent"
       ? `You wrote to ${to ?? who}${when}.`
       : status.key === "replied"
-        ? `${to ?? who} replied${when}.`
+        ? deal?.other
+          ? `Someone at ${who} wrote back${when}.`
+          : `${to ?? who} replied${when}.`
         : status.key === "meeting"
           ? `You are meeting ${to ?? who}.`
           : `Your proposal is with ${to ?? who}.`;

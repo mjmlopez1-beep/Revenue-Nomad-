@@ -333,8 +333,9 @@ export function factsOf(r: PipelineRec, x: { way?: string | null; lastOut?: stri
   return {
     ...moreFacts(r, x.today ?? new Date().toISOString().slice(0, 10)),
     stage: r.stage,
-    who: r.to.name ? first(r.to.name) : label,
-    named: !!r.to.name,
+    // Someone else there wrote back (RN_FIRST_REPLY, PipelineRec.other): the step names nobody, never the one written to.
+    who: r.other ? null : r.to.name ? first(r.to.name) : label,
+    named: !!r.to.name && !r.other,
     waits: waitsOnMember(r, x.lastOut ?? null),
     intro: r.intro && (asked || r.intro.yes) ? { by: first(r.intro.by), state: !asked ? "yes" : !r.intro.repliedAt ? "asked" : r.intro.back ? "back" : "answered", on: dayWords(r.intro.askedAt) } : null,
     route: !!r.route,

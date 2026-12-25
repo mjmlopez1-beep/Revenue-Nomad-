@@ -138,9 +138,9 @@ export async function addTargets(ids: string[]): Promise<{ ok: boolean; message:
   }
 }
 
-/** Run a pipeline action. The answer's view takes the place of the one here. */
-export async function pipelineAct(action: Action): Promise<{ ok: boolean; message: string }> {
-  const r = await post<{ message?: string; pipeline?: PipelineView }>({ action });
+/** Run a pipeline action. The answer's view takes the place of the one here. `leaving`: see post(). */
+export async function pipelineAct(action: Action, leaving = false): Promise<{ ok: boolean; message: string }> {
+  const r = await post<{ message?: string; pipeline?: PipelineView }>({ action }, leaving);
   if (r.error) return { ok: false, message: r.error };
   setPipeline(r.pipeline);
   return { ok: true, message: r.message ?? "" };
@@ -196,14 +196,23 @@ type Toast = (text: string, err?: boolean, opts?: { action?: { label: string; on
 export async function markAsSent(toast: Toast, a: Extract<Action, { type: "pipeline.sent" }>, undone?: () => void): Promise<boolean> {
   return withUndo(toast, { ...a, mark: true }, (e) => e.company === a.companyId && !["won", "lost", "notnow"].includes(e.stage), undone);
 }
-/** A follow-up or a nudge the member says went out (pipeline.followed), with the same Undo. */
-export const markFollowed = (toast: Toast, id: string): Promise<boolean> => withUndo(toast, { type: "pipeline.followed", id }, (e) => e.id === id);
-async function withUndo(toast: Toast, action: Action, find: (e: PipelineView["entries"][number]) => boolean, undone?: () => void): Promise<boolean> {
+/** A follow-up or a nudge the member says went out (pipeline.followed), with the same Undo. `seen`: the deal as Home's plan had it (lib/pipeline.ts noteSeen). */
+export const markFollowed = (toast: Toast, id: string, undone?: () => void, seen?: string): Promise<boolean> => withUndo(toast, { type: "pipeline.followed", id, ...(seen ? { seen } : {}) }, (e) => e.id === id, undone);
+/**
+ * An answer on Home's "Your first reply" (lib/pipeline.ts planTap), about the deal as its card had it, with the same Undo. When the
+ * deal has moved on since, the server says where it is, nothing changes, and it is read again.
+ */
+export async function planTap(toast: Toast, a: Omit<Extract<PipelineDealAction, { type: "pipeline.plan" }>, "type">, say: string, undone: () => void): Promise<boolean> {
+  const ok = await withUndo(toast, { ...a, type: "pipeline.plan" } as never, (e) => e.id === a.id, undone, say);
+  if (!ok) await loadPipeline(true);
+  return ok;
+}
+async function withUndo(toast: Toast, action: Action, find: (e: PipelineView["entries"][number]) => boolean, undone?: () => void, say?: string): Promise<boolean> {
   const r = await post<{ message?: string; pipeline?: PipelineView }>({ action });
   if (r.error) return toast(r.error, true), false;
   setPipeline(r.pipeline);
   const e = r.pipeline?.entries.find(find);
-  toast(r.message || "Moved to Sent.", false, {
+  toast(say ?? (r.message || "Moved to Sent."), false, {
     ms: 9000,
     ...(e
       ? {
