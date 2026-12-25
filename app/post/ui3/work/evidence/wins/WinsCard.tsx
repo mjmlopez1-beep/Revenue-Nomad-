@@ -17,7 +17,7 @@ import { blankStudy } from "../../../../evidence/CaseTile";
 import type { SeatLite } from "../../../../evidence/evidenceModel";
 import type { Study } from "../../../../evidence/types";
 import { possessive } from "@/lib/caseShare/types";
-import { WINS_KEEP, answersFrom, clientFor, dayWords, yearsOf, type ClientWinsView, type WinSee, type WinView } from "@/lib/wins/types";
+import { WINS_KEEP, answersFrom, quoteFrom, clientFor, dayWords, yearsOf, type ClientWinsView, type WinSee, type WinView } from "@/lib/wins/types";
 import { Chips, Sheet } from "../../parts";
 import * as api from "./api";
 import "../share/buyer.css";
@@ -98,7 +98,7 @@ export function WinsCard({ wins, seats, cases, onWins, onCase }: { wins: ClientW
           <li key={w.id} className={i < 2 && year === years[0] ? "new" : undefined}>
             <button type="button" onClick={() => setForm({ win: w })} data-win={w.id}>
               <time dateTime={w.day}>{dayWords(w.day)}</time>
-              <b>{w.what}</b>
+              <b>{w.said ? `“${w.what}”` : w.what}</b>
               {w.detail ? <small>{w.detail}</small> : null}
             </button>
           </li>
@@ -262,7 +262,8 @@ function BuildSheet({ at, had, seat, onClose, onCase }: { at: ClientWinsView; ha
   const go = () => {
     const x = had ?? blankStudy({ name: at.name, companyId: at.companyId, industry: seat?.industry, size: seat?.size, revenue: seat?.revenue, role: seat?.role });
     const answers = answersFrom(at.wins.filter((w) => on.has(w.id)), x.answers);
-    onCase({ ...x, answers, answered: { problem: !!answers.problem, did: !!answers.did, numbers: !!answers.numbers } });
+    const said = x.quote?.text ? null : quoteFrom(at.wins.filter((w) => on.has(w.id)));
+    onCase({ ...x, ...(said ? { quote: { text: said.text, by: said.by, title: "", where: at.name } } : {}), answers, answered: { problem: !!answers.problem, did: !!answers.did, numbers: !!answers.numbers } });
   };
   return (
     <Sheet title={had ? `Add wins to ${possessive(at.name)} case study` : `Build ${possessive(at.name)} case study`} onClose={onClose}>
@@ -272,7 +273,7 @@ function BuildSheet({ at, had, seat, onClose, onCase }: { at: ClientWinsView; ha
             <label>
               <input type="checkbox" checked={on.has(w.id)} onChange={() => flip(w.id)} />
               <span>
-                <b>{w.what}</b>
+                <b>{w.said ? `“${w.what}”` : w.what}</b>
                 <small>{[dayWords(w.day, true), w.see === "you" ? "Only you see it" : w.detail].filter(Boolean).join(" · ")}</small>
               </span>
             </label>

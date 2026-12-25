@@ -39,7 +39,7 @@ export interface AgentTool {
   /** Where its result lands in the app. */
   land?: AgentLand;
   /** Only where the server offers it: Google network (RN_GOOGLE), ways in (RN_PATHS), Granola (RN_GRANOLA), call triggers (RN_CALL_TRIGGERS), Approve and send (RN_SEND). */
-  needs?: "network" | "paths" | "granola" | "calls" | "send" | "wins";
+  needs?: "network" | "paths" | "granola" | "calls" | "send" | "wins" | "pulse";
 }
 
 export const AGENT_GROUPS: { id: AgentGroup; name: string; d: string }[] = [
@@ -103,6 +103,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   T("add", "save_evidence_case", "Save a case study", "Writes a case study in your Evidence Bank, after you say yes", "Saved a case study", { cost: "close", asked: "Showed you a case study to save", draft: true, land: "evidence" }),
 
   T("add", "add_win", "Add a win", "One line in your record of wins at a client. Only you see it", "Added a win", { cost: "close", land: "evidence", needs: "wins" }),
+  T("add", "weekly_pulse", "Write a client's week", "The week with one client from your calls, for you to check. Nothing is sent", "Wrote a client's week", { cost: "close", draft: true, land: "evidence", needs: "pulse" }),
 
   T("spend", "unlock:company", "Open a company", "Its name, website and the posting of its open roles", "Opened a company", { cost: "c2", asked: "Asked the price of a company", land: "companies" }),
   T("spend", "unlock:person", "Open a person", "Their name and title, as one purchase", "Opened a person", { cost: "c1", asked: "Asked the price of a person", land: "companies" }),

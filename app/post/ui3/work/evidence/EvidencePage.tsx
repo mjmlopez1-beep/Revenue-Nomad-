@@ -9,6 +9,7 @@
  *                         against it (POST /api/evidence op "match"): Same, Close or Different,
  *                         with what is the same and what differs. Words only, never a score.
  *                         Use in proposal starts one with that case (proposalWithCases).
+ *   Your week             one client's week and the email to them (pulse/PulseArea.tsx, RN_PULSE).
  *   Your wins             the record of wins, a client at a time (wins/WinsCard.tsx, RN_PULSE_WINS).
  *   Seats to finish       past clients (the member's seats) with no case study yet; one tap starts
  *                         the draft from the seat (op "draftFromSeat").
@@ -47,6 +48,7 @@ import "./evidence.css";
 import { proposalsSoonNow } from "@/lib/soon";
 import { CoLink } from "../../../CoLink";
 import { RnCard } from "./RnCard";
+import { PulseArea } from "./pulse/PulseArea";
 import { WinsCard } from "./wins/WinsCard";
 import { ShareButton, ShareSheet } from "./share/ShareSheet";
 
@@ -268,6 +270,7 @@ function Bank() {
     <>
       <Band art="evidence" title="Evidence Bank" sub={sub} />
       {kit ? <RnCard cases={cases} rn={kit.rn} reload={load} onEdit={(x) => (setWiz(null), setEditing(x))} onShare={setSharing} /> : null}
+      {kit?.pulse ? <PulseArea view={kit.pulse} seats={seats} onView={(v) => setKit((k) => (k ? { ...k, pulse: v } : k))} onWins={() => void load()} /> : null}
       {kit?.wins ? <WinsCard wins={kit.wins} seats={seats} cases={cases} onWins={(w) => setKit((k) => (k ? { ...k, wins: w } : k))} onCase={(x) => (setWiz(null), setEditing(x))} /> : null}
       <CheckCards cases={cases.filter((x) => x.review)} onCase={put} onEdit={(x) => (setWiz(null), setEditing(x))} onAsk={setAsk} />
       {ready > 0 && <Matcher cases={cases} />}

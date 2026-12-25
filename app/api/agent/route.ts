@@ -20,7 +20,7 @@ import { networkOn } from "@/lib/google/types";
 import { pathsOn } from "@/lib/paths";
 import { granolaOn } from "@/lib/granola/types";
 import { callTriggersOn } from "@/lib/calls";
-import { pulseWinsOn } from "@/lib/pulse/flags";
+import { pulseOn, pulseWinsOn } from "@/lib/pulse/flags";
 import { soonOf } from "@/lib/soon";
 import { bodyOf } from "@/lib/ownKeys";
 
@@ -30,7 +30,7 @@ const SIGNED_OUT = "You're signed out. Sign in again to see your agents.";
 
 async function viewFor(memberId: string, email?: string | null) {
   const [s, apps, open] = await Promise.all([loadState(), connectedApps(memberId), agentAccessOpen(memberId).catch(() => true)]);
-  return agentViewIn(s, memberId, apps, { network: networkOn(), paths: pathsOn(), granola: granolaOn(), calls: callTriggersOn(), wins: pulseWinsOn(), send: sendFor(s, memberId), soon: soonOf(email ?? (s.members.find((m) => m.id === memberId)?.email ?? null)) }, !open);
+  return agentViewIn(s, memberId, apps, { network: networkOn(), paths: pathsOn(), granola: granolaOn(), calls: callTriggersOn(), wins: pulseWinsOn(), pulse: pulseOn(), send: sendFor(s, memberId), soon: soonOf(email ?? (s.members.find((m) => m.id === memberId)?.email ?? null)) }, !open);
 }
 
 export const GET = guarded(async (req: NextRequest) => {

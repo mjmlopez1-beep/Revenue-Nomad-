@@ -64,7 +64,7 @@ function viewOf(s: State, seed: Seed, c: ClientWins): ClientWinsView {
     id: c.id,
     companyId: c.companyId ? T.pubId(c.companyId) : null,
     name: c.name,
-    wins: newestFirst(c.wins).map((w) => ({ id: w.id, day: w.day, what: w.what, detail: w.detail ?? "", see: w.see, source: sourceWords(w.from) })),
+    wins: newestFirst(c.wins).map((w) => ({ id: w.id, day: w.day, what: w.what, detail: w.detail ?? "", see: w.see, source: sourceWords(w.from), ...(w.said ? { said: true as const } : {}) })),
   };
 }
 /** The member's record, the client with the newest win first. */
@@ -103,6 +103,7 @@ export interface NewWin {
   detail?: string;
   from: WinFrom;
   see: WinSee;
+  said?: true;
 }
 /** Puts wins on a client's record, inside a write. Ids of the ones on it now, new or already there. */
 export function saveWinsIn(s: State, memberId: string, at: ClientRef, wins: readonly NewWin[], nowMs: number): { client: ClientWins; ids: string[]; added: number } {
@@ -129,7 +130,7 @@ export function saveWinsIn(s: State, memberId: string, at: ClientRef, wins: read
       continue;
     }
     if (c.wins.length >= K.each) throw new EvidenceProblem(WINS_WORDS.full, 409);
-    const n: Win = { id: newId("wn"), day: w.day, what: w.what, ...(w.detail ? { detail: w.detail } : {}), from: w.from, see: w.see, createdAt: iso(nowMs) };
+    const n: Win = { id: newId("wn"), day: w.day, what: w.what, ...(w.detail ? { detail: w.detail } : {}), from: w.from, see: w.see, ...(w.said ? { said: true as const } : {}), createdAt: iso(nowMs) };
     c.wins.push(n);
     ids.push(n.id);
     added++;

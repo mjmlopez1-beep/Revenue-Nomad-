@@ -94,6 +94,8 @@ export interface GranolaApp {
 export interface GranolaStatus {
   on: boolean;
   connected: boolean;
+  /** Merlin can read the calls of a client the member picks every week (RN_PULSE). */
+  weekly?: boolean;
   /** How the member connected: "oauth" (Connect Granola) or "key" (a pasted API key). */
   via?: "oauth" | "key";
   /** "Connect Granola" can be offered: Granola's sign-in was found and Merlin is registered with it. Else the key form is the way in. */

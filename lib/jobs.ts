@@ -127,6 +127,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("grow", async () => (await import("./grow")).growTick(nowMs, origin));
   // Workflows' reminders that are due go to the bell (lib/workflows, RN_WORKFLOWS). Nothing while off.
   await part("workflow reminders", async () => (await import("./workflows")).workflowTick(nowMs));
+  // The weekly pulse (lib/pulse, RN_PULSE): on Friday afternoon, the week of each client a member said yes to.
+  if (process.env.RN_PULSE) await part("weekly pulse", async () => (await import("./pulse/tick")).pulseTick(nowMs, origin));
   // My signals (lib/signals, RN_SIGNALS): who entered each member's Act now list sets off their Act now workflows once, and Mondays bring the weekly summary. At most hourly.
   if (process.env.RN_SIGNALS) await part("signals", async () => (await import("./signals")).signalsTick(nowMs, origin));
   // "A call ends" (lib/calls, RN_CALL_TRIGGERS): calls that ended in members' call recorders since the last look run their call workflows. The backup for the one-minute look (fastTick).

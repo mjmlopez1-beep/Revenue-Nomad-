@@ -27,6 +27,8 @@ export interface Win {
   detail?: string;
   from: WinFrom;
   see: WinSee;
+  /** Somebody's words about the member's work, word for word: `detail` is who said it, when that is known. */
+  said?: true;
   createdAt: string;
 }
 export interface ClientWins {
@@ -47,6 +49,7 @@ export interface WinView {
   see: WinSee;
   /** Where it came from, in words: "From your call Weekly sales sync, Dec 16", "Added by Claude". */
   source: string;
+  said?: true;
 }
 export interface ClientWinsView {
   id: string;
@@ -115,10 +118,16 @@ export function answersFrom(wins: readonly WinView[], had: { problem: string; di
     for (const l of lines) if (!out.includes(l) && out.length + l.length + 1 <= max) out = out ? `${out}\n${l}` : l;
     return out;
   };
-  const list = newestFirst(wins).reverse();
+  const list = newestFirst(wins.filter((w) => !w.said)).reverse();
   const num = list.filter((w) => /\d/.test(`${w.what} ${w.detail}`));
   return { problem: had.problem, did: add(had.did, list.filter((w) => !num.includes(w)).map(lineOf)), numbers: add(had.numbers, num.map(lineOf)) };
 }
+
+/** The newest of the picked wins that is somebody's words, with the name the member gave: a case study's quote. */
+export const quoteFrom = (wins: readonly WinView[]): { text: string; by: string } | null => {
+  const w = newestFirst(wins.filter((x) => x.said && x.detail))[0];
+  return w ? { text: w.what, by: w.detail } : null;
+};
 
 /* ---------- account closure, removed and merged companies (lib/table.ts) ---------- */
 

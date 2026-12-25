@@ -29,6 +29,7 @@ import { forgetClayIn } from "./clay";
 import { forgetFathomIn } from "./calls/fathom";
 import { forgetCompany as forgetCompanyNotes } from "./companyNotes";
 import { forgetCompanyEvidence } from "./evidence/types";
+import { forgetCompanyPulse } from "./pulse/types";
 import { forgetCompanyWins } from "./wins/types";
 import { cleanupLine, cleanupOff, cleanupTargets, isDraft, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart, type CleanupPlan } from "./testCleanupCore";
 
@@ -164,6 +165,7 @@ function removeCompanies(seed: Seed, s: State, drop: Set<string>, now: string): 
     forgetCompanyNotes(s.companyNotes, id);
     forgetCompanyEvidence(s.evidence, id);
     forgetCompanyWins(s.wins, id);
+    forgetCompanyPulse(s.pulse, id);
   }
   // Proposals and contracts about them, with their files (removed by the caller).
   for (const p of s.proposals ?? []) {

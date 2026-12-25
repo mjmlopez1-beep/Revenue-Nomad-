@@ -24,8 +24,9 @@ import { ALERT_EVERY, ALERT_TRIGGERS, LIST_KINDS } from "./alerts";
 import * as T from "./tools";
 import { registerProposalTools } from "./proposals";
 import { registerEvidenceTools } from "./evidence";
+import { registerPulseTools } from "./pulse";
 import { registerWinTools } from "./wins";
-import { pulseWinsOn } from "../pulse/flags";
+import { pulseOn, pulseWinsOn } from "../pulse/flags";
 import { closeHiddenOn, soonFor, soonList, soonToolRefusal, type SoonKey } from "../soon";
 import { registerPeerTools } from "./peers";
 import { registerWayTools } from "./ways";
@@ -611,6 +612,8 @@ export function makeServer(ctx: T.Ctx): McpServer {
   if (!soonFor("evidence", ctx.member.email)) registerEvidenceTools(server, ctx, run);
   // The record of wins (lib/mcp/wins.ts): a win the member's own Claude or ChatGPT adds. Only with RN_PULSE_WINS=1.
   if (pulseWinsOn() && !soonFor("evidence", ctx.member.email)) registerWinTools(server, ctx, run);
+  // The weekly pulse (lib/mcp/pulse.ts): a client's week the member's own Claude or ChatGPT read. Only with RN_PULSE=1.
+  if (pulseOn() && !soonFor("evidence", ctx.member.email)) registerPulseTools(server, ctx, run);
   // Peers (lib/mcp/peers.ts): the member's peers, referring a company to a peer (asks first), and the referrals for them.
   registerPeerTools(server, ctx, run);
   // Your way into a company (lib/mcp/ways.ts): the routes with how warm each is in words, read only. With ways in on (RN_PATHS): the

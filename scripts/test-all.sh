@@ -605,6 +605,8 @@ run case-share env CASE_SHARE_PORT="$PORT" npx tsx scripts/test-case-share.mts
 run pulse-case env PULSE_CASE_PORT="$PORT" npx tsx scripts/test-pulse-case.mts
 # The new Evidence Bank, part 2 (RN_PULSE_WINS): the record of wins, kept per client; by hand and through add_win; private; served at 390 and 1280.
 run pulse-wins env PULSE_WINS_PORT="$PORT" npx tsx scripts/test-pulse-wins.mts
+# The new Evidence Bank, part 3 (RN_PULSE): one client's week from the calls with them, after a clear yes, and the email to the client by the member's tap alone; Granola, the reader and the mail are local servers with made-up calls; served at 390 and 1280.
+run pulse-week env PULSE_WEEK_PORT="$PORT" npx tsx scripts/test-pulse-week.mts
 # Evidence Bank, the owner's seven decisions (2026-12-17): save_evidence_case saves straight in as a private draft marked Check this, Merlin's seat record wins with a line naming each difference; the Check this card (one-tap blanks, Looks right); the closest ready case as the read's angle, the outreach proof and the connector's closest_proof; Why you and Crystal Ball's order lifted by fitting proof; Matches N companies (only ones the member can see) and Used in N drafts this week; the quote ask; Closest proof on the company page on Pro, the trial and Ultra, never Free. In process, on a made-up seed.
 run evidence-plus npx tsx scripts/test-evidence-plus.mts
 run yours-bar npx tsx scripts/test-yours-bar.mts

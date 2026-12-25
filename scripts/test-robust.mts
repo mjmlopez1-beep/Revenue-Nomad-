@@ -913,6 +913,9 @@ console.log("\nThe API's routes");
     "api/proposals/template",
     // Proposals, rebuilt (RN_PROPOSALS3, lib/proposals/p3): the member's cookie and only their own; 404 while the switch is off.
     "api/proposals3",
+    // The weekly pulse (lib/pulse, RN_PULSE): the member's cookie for their own clients and weeks; 404 while off.
+    // stop: "Stop these emails" in a client's weekly email, for a person with no account: their own link's random key; a GET changes nothing.
+    "api/pulse", "api/pulse/stop",
     // The radar: Send now (an admin's cookie), and the email's open pixel and tracked links (the radar's signature; a click only ever goes to a path in the app).
     "api/radar", "api/radar/go", "api/radar/open",
     // The Revenue Nomad link (lib/rnlink, RN_PLATFORM): the member's cookie, their own verified addresses only (never an email in the request); { on: false } and no lookup while off.

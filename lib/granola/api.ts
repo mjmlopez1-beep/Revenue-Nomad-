@@ -154,6 +154,9 @@ export interface TranscriptItem {
 export interface Note extends NoteRef {
   attendees?: { name?: string | null; email?: string | null }[] | null;
   calendar_event?: { invitees?: { email?: string | null }[] | null; organiser?: string | null; scheduled_start_time?: string | null; scheduled_end_time?: string | null } | null;
+  /** Granola's own summary of the call. */
+  summary_text?: string | null;
+  summary_markdown?: string | null;
   transcript?: TranscriptItem[] | null;
 }
 interface Page<T> {
