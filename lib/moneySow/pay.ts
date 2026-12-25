@@ -168,6 +168,8 @@ const short = (s: string) => s.trim().split(/\s+/).length <= 8 && !/[$€£]|\d{
 /** A short line that names what is under it: "Investment", "Monthly retainer", "Total". */
 const PRICE_NAME = new RegExp(`^(?:\\W|\\d)*(?:the |my |our |your )?${KINDS}(?:${WORTH}|payment|pay)\\b`, "i");
 
+/** The head of a column of sums by the month: its total is by the month too. */
+const MONTHS_COLUMN = /^\W*(?:(?:fee|price|cost|total|rate|charge|amount)s?\s+)?(?:monthly|(?:per|a|each) month)(?:\s+(?:fee|price|cost|total|rate|charge|amount)s?)?\W*$/i;
 /** The sums in the rows of one table that come to a price said elsewhere, or null. */
 function tableOf(f: FileText, sums: Price[], whole: Price): Price[] | null {
   const run: Price[] = [];
@@ -199,6 +201,7 @@ export function pricesIn(f: FileText): Price[] {
     let label = "";
     let head = "";
     let below = "";
+    let top = "";
     const c = b.cells?.findIndex((x) => a.at >= x.at && a.end <= x.end) ?? -1;
     if (b.cells && c >= 0) {
       ({ at: from, end: to } = cellAt(f, a.at) ?? b.cells[c]);
@@ -207,7 +210,10 @@ export function pricesIn(f: FileText): Price[] {
       for (let j = k - 1; j >= 0 && j >= k - 12 && f.blocks[j].cells?.length === b.cells.length; j--) {
         const h = cellOf(f.blocks[j], c);
         if (!amountsIn(h).length && short(h)) head = `${h} ${head}`;
+        if (b.cells.length > 2) top = h;
       }
+      // "Total | 40 | $5,450", with an empty cell left out: the last column all the same.
+      if (!top && c === b.cells.length - 1) for (let j = k - 1; j >= k - 12 && (f.blocks[j]?.cells?.length ?? 0) > 2; j--) top = cellOf(f.blocks[j], f.blocks[j].cells!.length - 1);
       if (f.blocks[k + 1]?.cells?.length === b.cells.length) below = cellOf(f.blocks[k + 1], c);
       // The rest of the row says when: "Month 1", "Months 2 to 12".
       label = [label, ...b.cells.map((_, j) => cellOf(b, j)).filter((t, j) => j !== c && j > 0 && !amountsIn(t).length)].filter(Boolean).join(" ");
@@ -249,14 +255,14 @@ export function pricesIn(f: FileText): Price[] {
     const sole = !all[i + 1] || all[i + 1].at >= to;
     // "$6,000" alone, with "per month" under it. The next line of a list has a price of its own.
     if (/[\p{L}\d]/u.test(pre) || /[\p{L}\d]/u.test(post) || amountsIn(below).length) below = "";
-    const total = TOTAL.test(pre.slice(-60)) || /^\)?\s*,?\s*(?:in total|total|altogether|all in|overall)\b/i.test(post) || (TOTAL.test(label) && !/monthly/i.test(label) && sole) || (COSTS.test(pre) && !ERRAND.test(post) && !AFTER.test(post) && !ADVERB.test(post) && !LATE.test(post));
+    const total = TOTAL.test(pre.slice(-60)) || /^\)?\s*,?\s*(?:in total|total|altogether|all in|overall)\b/i.test(post) || (TOTAL.test(label) && !/monthly/i.test(label) && !MONTHS_COLUMN.test(top) && sole) || (COSTS.test(pre) && !ERRAND.test(post) && !AFTER.test(post) && !ADVERB.test(post) && !LATE.test(post));
     const unit = (post.match(AFTER) ?? post.match(ADVERB) ?? post.match(/^\s*for\s+(?:the|a|one)\s+(?:full\s+|whole\s+)?(year)\b/i))?.[1] ?? (below.match(AFTER) ?? below.match(ADVERB))?.[1];
     let per: Per | null = unit ? UNIT[unit.toLowerCase()] : null;
     // "Diagnose | January 2027 | $8,000" over "Fix | February to June 2027 | $6,000 a month": the first is paid once.
     const besides = !!b.cells && c >= 0 && !per && !total && !/[\p{L}\d]/u.test(pre + post) && !new RegExp(`^\\W*(?:from\\s+)?(?:${MONTH_WORD}|months?)\\b`, "i").test(cellOf(b, 0)) && ![PART, TOTAL, EXTRA, NEVER].some((re) => re.test(label)) && !has(OTHER, label) && f.blocks.slice(Math.max(0, k - 6), k + 7).some((x) => x !== b && x.cells?.length === b.cells!.length && amountsIn(cellOf(x, c)).length === 1 && MONTH_IN.test(cellOf(x, c)));
     const once = !per && (besides || ONCE.test(zone) || ONCE.test(says));
     if (!per && !total) per = BEFORE.find(([re]) => re.test(pre))?.[1] ?? null;
-    if (!per && !total && !once) per = LABEL.find(([re]) => re.test(head) || re.test(label))?.[1] ?? (LATE.test(post) ? "month" : null);
+    if (!per && !total && !once) per = LABEL.find(([re]) => re.test(head) || re.test(label))?.[1] ?? (MONTHS_COLUMN.test(top) || LATE.test(post) ? "month" : null);
 
     const part = partAt(f, a.at);
     // "$6,000 to $8,000 a month": the first has the words of the second, and which it is, is asked.
@@ -338,6 +344,9 @@ export function pricesIn(f: FileText): Price[] {
     const parts = table ?? (others.length > 1 && sum === whole.cents) ? table ?? others : others.filter((p) => { const s = sentenceAt(f, p.at); return PART.test(f.text.slice(s.at, s.end)) && whole.cents % p.cents === 0; });
     for (const p of parts) (p.role = "part"), (p.strong = false);
   }
+  // "HR lead | $4,500", "Recruiting | $950", "Total | $5,450", each month.
+  for (const whole of out.filter((p) => p.role === "fee" && p.per === "month" && TOTAL.test(p.label)))
+    for (const p of tableOf(f, out.filter((x) => x !== whole && x.per === "month" && x.role === "fee"), whole) ?? []) (p.role = "part"), (p.strong = false);
   // "$1,400 a day. I expect 30 days, so $42,000": the rate and the days come to it.
   for (const t of out.filter((p) => !p.per && !p.open && !p.odd && ["loose", "total", "not"].includes(p.role))) {
     const s = sentenceAt(f, t.at);
