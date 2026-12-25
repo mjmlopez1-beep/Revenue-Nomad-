@@ -448,6 +448,16 @@ console.log("9. A renewal starts as a draft");
   await C.closeTick(O, Date.parse(`${y}-06-12T12:00:00Z`));
   const bell = (await T.loadState()).close?.inbox?.mem_jor?.find((x) => x.item === rem && x.kind === "renewal");
   check("9q the reminder says the end counted from the page's start", /ends Jul 11/.test(bell?.text ?? ""), bell);
+  // The earlier editor, signed a month after it was sent: its start is counted from the send.
+  const now9 = new Date(t0);
+  const before9 = new Date(Date.UTC(now9.getUTCFullYear(), now9.getUTCMonth() - 1, 15));
+  const e9 = await S.createProposal(JOR, { companyName: "Norwood Dental Group", title: "Signed late", blocks: [{ id: "a", blockId: "cover", title: "Cover", body: "For Renee Oduya" }, { id: "b", blockId: "investment", title: "Investment", body: "$9,000 a month from {{start.date}}." }], fields: { "start.date": before9.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" }), "term.initialMonths": "6" }, signer: { name: "Renee Oduya", email: "renee@client.example" } }, O);
+  await S.sendProposal(JOR, e9.id, { memberSign: "none" }, O);
+  const x9 = (await stored(e9.id)).sends[0];
+  await sign(S.signLink(O, x9), e9.id);
+  await mutate((s) => void (s.proposals!.find((q) => q.id === e9.id)!.sends[0].sentAt = iso(before9.getTime() - 5 * DAY)));
+  const end9 = (await C.activityView(JOR, e9.id, O)).renewal?.end;
+  check("9r the earlier editor, signed late: the term's end counts from the start as it was sent", end9 === RN.addMonths(before9.toISOString().slice(0, 10), 6), end9);
   void PNG;
 }
 
@@ -647,8 +657,8 @@ console.log("16. A call is read whole, once, with its minutes beside it");
     mcp = plainMcp;
     check(`${n} one odd answer from Granola during the call (${error}) isn't its end`, e.ok, e);
   }
-  const r1 = await go({ why: "no_transcript" }, (s) => talk(s, 28), 120, (m, c) => (m >= 50 && delete c.why, m === 40 && G._callsKept.clear()));
-  check("16E no transcript until 20 minutes after, with a restart between: read, once", r1.ok, r1);
+  const r1 = await go({ why: "no_transcript" }, (s) => talk(s, 28), 120, (m, c) => (m >= 57 && delete c.why, m === 54 && G._callsKept.clear()));
+  check("16E no transcript until 27 minutes after, with a restart between: read, once", r1.ok, r1);
   const r2 = await go({ bare: true }, (s) => talk(s, 90), 150, (m) => void (m === 92 && G._callsKept.clear()));
   check("16F no times in it, and a restart just after it ended: read, once", r2.ok, r2);
   const r3 = await go({ why: "transcript_pending", summary: true }, (s) => talk(s, 28), 200, (m, c) => (m >= 120 && delete c.why, m === 119 && G._callsKept.clear()));
