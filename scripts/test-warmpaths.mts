@@ -28,6 +28,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { dice } from "./dice.mjs";
 
 let passed = 0;
 let failed = 0;
@@ -470,8 +471,7 @@ async function main() {
     const N = await import("../app/post/network/mapNames");
     const K = await import("../lib/paths/rank");
     const NAMES = ["Alderbrook Labs", "Birchwell Software", "Coppervale Health", "Dunmere Freight", "Harborline Data", "Juniper Field", "Kestrel Bio", "Larkfield Energy", "Millbrook AI", "Norwood Dental", "Pinecrest Labs", "Mapleton Regional Logistics Partners"];
-    let r = 7;
-    const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+    const rnd = dice(7);
     // A mark is 32px wide on a field 540px high; a name's letters are at most 7.2px wide.
     const face = (m: { x: number; y: number }, w: number) => [(m.x / 100) * w - 16, N.FIELD_H * (1 - m.y / 100) - 16, (m.x / 100) * w + 16, N.FIELD_H * (1 - m.y / 100) + 16];
     const nameBox = (m: { x: number; y: number; name: string }, { side, dx }: { side: string; dx: number }, w: number) => {
@@ -482,7 +482,7 @@ async function main() {
     const bad: string[] = [];
     let maps = 0;
     let shown = 0;
-    let pickedClear = 0;
+    const clear = { few: 0, full: 0 };
     for (const w of [420, 660, 1100])
       for (const n of [1, 2, 6, 13, 24])
         for (let k = 0; k < 12; k++) {
@@ -498,13 +498,14 @@ async function main() {
             const b = nameBox(m, spot, w);
             const covers = marks.filter((x) => x.id !== id && over(b, face(x, w))).length;
             if (b[0] < 0 || b[2] > w || b[1] < 0 || b[3] > N.FIELD_H) bad.push(`${n} at ${w}: ${m.name} ${spot.side} leaves the map`);
-            if (id === picked) pickedClear += covers || w < 660 ? 0 : 1;
+            if (id === picked) clear[n === 24 ? "full" : "few"] += covers || w < 660 ? 0 : 1;
             else if (covers) bad.push(`${n} at ${w}: ${m.name} ${spot.side}`);
           }
         }
     check(`${maps} made-up maps, 1 to 24 companies on three widths: the picked company is always named, no other name covers a company, and none leaves the map`, maps === 180 && bad.length === 0, bad.slice(0, 6));
-    // On a narrow window with the map full there may be no free side left: the picked name then takes the one covering the least.
-    check(`on a computer the picked company's name covers nobody (${pickedClear} of 120 maps)`, pickedClear >= 118, pickedClear);
+    // The picked company always shows its name. With 24 on the map there may be no free side left: it takes the one covering the least.
+    check(`on a computer the picked company's name covers nobody, with up to 13 on the map (${clear.few} of 96 maps)`, clear.few === 96, clear.few);
+    check(`...and with 24 on it, nobody on most maps (${clear.full} of 24)`, clear.full >= 20, clear.full);
     check(`names still show (${(shown / maps).toFixed(1)} a map)`, shown / maps > 3, shown);
     // The best company often stands at the right edge, with others just left of it: its name goes under, leaning in.
     const edge = N.mapNames([{ id: "a", name: "Dunmere Freight", x: 93, y: 62.7 }, { id: "b", x: 81.1, y: 67.3 }, { id: "c", x: 77.3, y: 60.8 }, { id: "d", x: 71.3, y: 65.5 }], "a", 624).get("a")!;

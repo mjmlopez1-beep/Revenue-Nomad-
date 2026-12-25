@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { FAULTS, FR_ID as ID, FR_TOK as TOK, ON_PAGE, firstReplyEnv, writeFirstReplyWorld, type FrWho as Who } from "./firstReplyWorld.mts";
+import { FAULTS, FR_ID as ID, FR_TOK as TOK, ON_PAGE, firstReplyEnv, oneDay, writeFirstReplyWorld, type FrWho as Who } from "./firstReplyWorld.mts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PORT = Number(process.env.FIRST_REPLY_PORT ?? 0);
@@ -48,6 +48,7 @@ if (!existsSync(path.join(ROOT, ".next/BUILD_ID"))) {
 const dir = mkdtempSync(path.join(tmpdir(), "rn-first-reply-page-"));
 const served = path.join(dir, "served");
 mkdirSync(served);
+await oneDay();
 writeFirstReplyWorld(served);
 const BASE = `http://localhost:${PORT}`;
 const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: "production", TZ: "UTC", ...firstReplyEnv(served, BASE), RN_RADAR: "0", RN_JOBS: "0" };

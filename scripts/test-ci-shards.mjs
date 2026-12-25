@@ -15,7 +15,7 @@ import path from "node:path";
 import { createServer } from "node:http";
 import { join, others } from "./ci-join.mjs";
 import { WORKFLOW, find, fullRun, whyNot } from "./ci-proven.mjs";
-import { ELSEWHERE, FLAGS, LANES, allSuites, deal, faults, flagSuites, planOf } from "./ci-shards.mjs";
+import { ALONE, ELSEWHERE, FLAGS, LANES, allSuites, deal, faults, flagSuites, planOf } from "./ci-shards.mjs";
 import { MOST_JOBS, PLACES, asked, jobsFor, named, placesFor, readJob, report as tried } from "./try.mjs";
 
 let passed = 0;
@@ -102,8 +102,10 @@ check("a suite with no time yet is still dealt out", deal([...all, "made-up-suit
   for (const f of ["test-ci.sh", "ci-shards.mjs", "try.mjs", "test-summary.mjs", "ci-skips.mjs"]) copyFileSync(`scripts/${f}`, path.join(box, "scripts", f));
   writeFileSync(path.join(box, ".next/BUILD_ID"), "x");
   writeFileSync(path.join(box, "scripts/make-test-seed.mjs"), "");
-  writeFileSync(path.join(box, "scripts/suite-seconds.json"), JSON.stringify({ one: 3, two: 2, three: 1, broken: 1, types: 0 }));
-  const made = { one: "sleep 1; date +%s%N > one.end; echo port $PORT $MOCK_BASE; echo 1 passed, 0 failed", two: "date +%s%N > two.start; echo port $PORT $MOCK_BASE; echo 2 passed, 0 failed", three: "echo 3 passed, 0 failed", broken: "echo seed MADE_UP_SEED=7; echo FAIL it broke; exit 1", types: "echo never" };
+  // Three measures speed: it runs alone, though it would be dealt out first.
+  writeFileSync(path.join(box, "scripts/ci-shards.mjs"), readFileSync("scripts/ci-shards.mjs", "utf8").replace(/export const ALONE = \[.*\];/, 'export const ALONE = ["three"];'));
+  writeFileSync(path.join(box, "scripts/suite-seconds.json"), JSON.stringify({ one: 3, two: 2, three: 9, broken: 1, types: 0 }));
+  const made = { one: "sleep 1; date +%s%N > one.end; echo port $PORT $MOCK_BASE; echo 1 passed, 0 failed", two: "date +%s%N > two.start; echo port $PORT $MOCK_BASE; echo 2 passed, 0 failed", three: "date +%s%N > three.start; echo port $PORT $MOCK_BASE; echo 3 passed, 0 failed", broken: "echo seed MADE_UP_SEED=7; echo FAIL it broke; exit 1", types: "echo never" };
   writeFileSync(path.join(box, "scripts/test-all.sh"), `${src.slice(0, src.search(/^# LIST_SUITES: each suite says/m))}\n${src.slice(src.search(/^if \[ -n "\$\{LIST_SUITES:-\}" \]; then\n {2}run\(\)/m), src.indexOf("\n# The critical paths first"))}\nexport PORT MOCK_BASE\n${Object.entries(made).map(([k, v]) => `run ${k} bash -c '${v}'`).join("\n")}\n${src.slice(src.lastIndexOf('\n[ -n "${LIST_SUITES:-}" ] && exit 0') + 1)}`);
   // As on GitHub, without a browser to look for.
   writeFileSync(path.join(box, "scripts/ci-skips.mjs"), "");
@@ -115,8 +117,19 @@ check("a suite with no time yet is still dealt out", deal([...all, "made-up-suit
   const ns = (f) => BigInt(readFileSync(path.join(box, f), "utf8").trim());
   const portOf = (k) => readFileSync(path.join(box, "out/logs", `${k}.out`), "utf8").split("\n")[0];
   check("lanes: each suite runs once in one of them, side by side, and one that failed fails the job", side.status === 1 && of(side) === all4 && ns("two.start") < ns("one.end") && said(side).suites?.total === 5, [side.status, side.stdout.slice(-1500), side.stderr.slice(-500)]);
-  check("lanes: on ports of their own", portOf("one") === "port 4600 4650" && portOf("two") === "port 5600 5650", [portOf("one"), portOf("two")]);
+  check("lanes: on ports of their own", portOf("one") === "port 4600 4650" && portOf("two") === "port 5600 5650" && portOf("three") === "port 6600 6650", [portOf("one"), portOf("two"), portOf("three")]);
+  check("lanes: one that measures speed waits until nothing runs beside it", ns("three.start") > ns("one.end") && /^3\| ok +three/m.test(side.stdout), side.stdout.slice(-900));
   check("lanes: a suite the workflow checks elsewhere keeps its own reason, and the failed one's log is there, seed and all", said(side).skippedSuites?.[0]?.reason?.startsWith("checked in the workflow's own job") && readJob(side.stdout).kept.broken?.includes("FAIL it broke") && said(side).failures?.[0]?.seed === "MADE_UP_SEED=7" && /^\d\| FAILED +broken/m.test(side.stdout), side.stdout.slice(-900));
+  // A check that something takes less than 2 seconds is only fair on a machine that does nothing else.
+  const all1 = src.split("\n");
+  const bound = /(?:\b(?:ms|took|wall|p\d\d)|Ms|pct\(\w+, ?\d+\)|\.\.\.ms\))\s*<=?\s*([\d_.]+)(?:\s*\*\s*([\d_]+))?/g;
+  const num = (x) => Number((x ?? "1").replace(/_/g, ""));
+  const quick = readdirSync("scripts").filter((f) => /^test-.*\.m[tj]s$/.test(f) && f !== "test-ci-shards.mjs").flatMap((f) => {
+    const hit = readFileSync(`scripts/${f}`, "utf8").split("\n").find((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && [...l.matchAll(bound)].some((m) => num(m[1]) * num(m[2]) < 2000));
+    const names = all1.filter((l) => !l.startsWith("#") && l.includes(`scripts/${f}`)).map((l) => l.match(/(?:^|\s)(?:run|serve) (\S+) /)?.[1]);
+    return hit ? names.filter((s) => !ALONE.includes(s)).map((s) => `${s} (${f}): ${hit.trim().slice(0, 90)}`) : [];
+  });
+  check("lanes: every suite that holds Merlin to less than 2 seconds runs alone (ALONE in scripts/ci-shards.mjs)", quick.length === 0 && ALONE.every((s) => all.includes(s)) && new Set(ALONE).size === ALONE.length, quick);
   // Every database suite uses the one Postgres: it may look at, or end, only the connections to its own database.
   const wide = readdirSync("scripts").filter((f) => /^test-.*\.mts$/.test(f)).flatMap((f) => readFileSync(`scripts/${f}`, "utf8").split("\n").filter((l) => /FROM pg_stat_activity/.test(l) && !/datname = current_database\(\)/.test(l)).map((l) => `${f}: ${l.trim().slice(0, 90)}`));
   check("lanes: no suite reaches into the database of the one beside it", wide.length === 0, wide);
@@ -157,7 +170,7 @@ check("a suite with no time yet is still dealt out", deal([...all, "made-up-suit
   for (const c of ["failure", "cancelled", "skipped", "timed_out"]) check(`one that ended in ${c} fails it at once`, JSON.stringify(await go(but(2, c))) === JSON.stringify([`"${names[2]}" ended in ${c}`]) && !waits.length);
   check("one that is not in the run fails it", JSON.stringify(await go(green.slice(1))) === '["\\"types\\" is not in this run"]');
   check("one still going is waited for, and counts as it ends", (await go(but(1, null), but(1, null), green)).length === 0 && waits.length === 2 && (await go(but(1, null), but(1, "failure"))).length === 1);
-  check("not for ever", /That took too long/.test((await go(but(1, null)))[0]) && waits.length === 4, waits);
+  check("not for ever", /That took too long/.test((await go(but(1, null)))[0]) && waits.length === 3, waits);
   check("GitHub not answering for a moment is asked again, and never a pass", (await go(null, null, green)).length === 0 && /GitHub answered 500/.test((await go(null))[0]));
   check("a run asked for again in part: the newest of each job counts", (await go([...but(1, "failure"), job(names[1], "success", { id: 9, run_attempt: 2 })])).length === 0 && (await go([...green, job(names[1], "failure", { id: 9, run_attempt: 2 })])).length === 1);
 }

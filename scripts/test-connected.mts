@@ -306,7 +306,9 @@ async function twoMembers(br: import("playwright").Browser, BASE: string) {
       if (!(await mine(two, b))) seen.push(`${u}: not ${b.me}'s`);
       await two.waitForTimeout(700);
       if ((await words(two)).includes(a.secret)) seen.push(`${u}: ${a.me}'s words`);
-      if (/>[^<]*\bLoopmade\b/.test((await words(two)).replace(/<script[\s\S]*?<\/script>/g, "")) && (await two.locator(".u3-me, .m-side").first().innerText().catch(() => "")).includes(a.me)) seen.push(`${u}: ${a.me}'s name in the frame`);
+      // The frame around the page names the one signed in now, never the one before: its account row says "Your account: Casey".
+      const account = (await two.locator(".m-nav .m-user").getAttribute("aria-label", { timeout: 5_000 }).catch(() => "")) ?? "";
+      if (!account.includes(b.me) || account.includes(a.me)) seen.push(`${u}: the frame says "${account}"`);
     }
     check(`...on every page: ${b.me}'s, and nothing of ${a.me}'s`, !seen.length, seen);
     const store = await two.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
