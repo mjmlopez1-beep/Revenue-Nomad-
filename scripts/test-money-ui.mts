@@ -91,6 +91,10 @@ function homeOf(x: MoneyPage, ph: boolean): Home {
   const asked = new Set(cardsNow(x).filter((m) => m.kind === "still").map((m) => m.client));
   const over = x.past.filter((c) => !asked.has(c.id));
   const ends = (c: ClientView) => (c.type === "Project" && c.committedTo ? `Ends ${c.committedTo.words}` : (c.committedTo?.words ?? "None"));
+  // One who needs pay and stands on the list in sight has "Add pay" on its own row; a won deal has its card.
+  const carded = new Set(cardsNow(x).filter((m) => m.kind === "won").map((m) => m.deal));
+  const need = x.needPay.filter((c) => !carded.has(c.id));
+  const asks = !!x.needPayWords && x.clients.length > 0 && !(need.length === 1 && cut(x.clients, ph ? 8 : 10).some((c) => c.id === need[0].id));
   const row = (c: ClientView) => [c.face.name, c.line, c.pay ? `${c.amount} ${c.per}`.trim() : "Add pay"];
   return {
     title: x.head.title,
@@ -98,7 +102,7 @@ function homeOf(x: MoneyPage, ph: boolean): Home {
     sums: live ? [usd(x.sum.committed), usd(x.sum.best)] : [],
     tiles: ph || !live ? [] : x.tiles.map((t) => [t.label, t.line ? `${t.value} ${t.line}` : t.value]),
     moves: cards.map((m) => ({ kind: m.kind, label: m.label, title: m.title, line: m.line ?? "", taps: m.buttons.map((b) => b.label) })),
-    quiet: [...rest.map((m) => m.title), ...(x.more ? [x.more.words] : []), ...(x.needPayWords ? [`${x.needPayWords}.`] : []), ...(x.uncounted ? [x.uncounted.words.replace(/ [^.]+[.]$/, "")] : [])],
+    quiet: [...rest.map((m) => m.title), ...(x.more ? [x.more.words] : []), ...(asks ? [`${x.needPayWords}.`] : []), ...(x.uncounted ? [x.uncounted.words.replace(/ [^.]+[.]$/, "")] : [])],
     clients: ph ? cut(x.clients, 8).map(row) : [],
     past: ph ? cut(over, 3).map(row) : [],
     table: ph ? [] : cut(x.clients, 10).map((c) => [c.face.name, c.pay ? c.type : "", c.pays, c.pay ? ends(c) : "", c.pay ? (c.optOut?.words ?? "None") : "", !c.pay ? "Add pay" : (c.next?.label ?? "")]),

@@ -100,7 +100,7 @@ console.log("Today");
     same(cards.map((c) => [c.label, c.title]), [
       ["Today, 2 PM", "Call with Priya at Kestrel Bio."],
       ["Reminder", "Send Priya the case study."],
-      ["Check back", "Check back with Millbrook AI."],
+      ["Due today", "Check back with Millbrook AI."],
       ["Replied 9 days ago", "Juniper Field is waiting for you to write back."],
       ["Proposal, 3 days late", "Check in with Marcus at Larkfield Energy."],
       ["Sent, due today", "Follow up with Dana at Harborline Data."],
@@ -116,7 +116,7 @@ console.log("Today");
 
   check("no deals: nothing to do, no card, nothing next", TD.todayCards([], ctx()).length === 0 && TD.todayHead(0) === "Nothing to do today." && TD.nextUp([], ctx()) === null && TD.closedOf([], ctx()).n === 0);
   const one = TD.todayCards([rec("Kestrel Bio", "reach", { on: MONDAY })], ctx());
-  check("one target: its own card, with its first note and a day to pick", one.length === 1 && one[0].title === "Kestrel Bio has no note yet." && same(one[0].taps.map((t) => t.t), ["Write a note", "Pick a day"]) && one[0].did.go === "wrote", one);
+  check("one target: its own card, with its first note and a day to pick", one.length === 1 && one[0].title === "Write your first note to Kestrel Bio." && same(one[0].taps.map((t) => t.t), ["Write a note", "Pick a day"]) && one[0].did.go === "wrote", one);
   const via = TD.todayCards([rec("Kestrel Bio", "reach")], ctx(MONDAY, { way: () => "Ask Dana" }));
   check("...someone can open the door there: the button says who", via[0].taps[0].t === "Ask Dana", via[0].taps);
   const locked = TD.todayCards([rec(null, "reach")], ctx());
@@ -158,12 +158,12 @@ console.log("\nA start month that passed");
   const x = ctx(MARCH);
   const lark = rec("Larkfield Energy", "proposal", { who: "Marcus Bell", value: 12000, start: "2027-02", months: 6, due: "2027-03-01", on: "2026-12-14" });
   const [c] = TD.todayCards([lark], x);
-  check("one deal: the card as drawn", c.label === "Not signed in February" && c.title === "Larkfield Energy moved to March." && c.line === "$12,000 a month, March to August." && same(c.taps.map((t) => t.t), ["They signed", "Follow up", "Change month", "Deal is lost"]), c);
+  check("one deal: the card as drawn", c.label === "Not signed in February" && c.title === "Larkfield Energy moved to March." && c.line === "$12,000 a month, now March to August." && same(c.taps.map((t) => t.t), ["They signed", "Follow up", "Change month", "Deal is lost"]), c);
   check("...with no Already did it beside four clear answers", c.did === null);
   check("...and the deal is not on the list a second time for its late check-in", TD.todayCards([lark], x).length === 1);
   const [again] = TD.todayCards([{ ...lark, moved: 1 }], x);
   const REAL = ["Still real", "They signed", "Change month", "Deal is lost"];
-  check("moved a second time: is it still real?", again.label === "Moved 2 times" && again.title === "Is the Larkfield Energy deal still real?" && again.line === "$12,000 a month, March to August." && same(again.taps.map((t) => t.t), REAL) && again.taps[0].go === "keep" && again.did === null, again);
+  check("moved a second time: is it still real?", again.label === "Moved 2 times" && again.title === "Is the Larkfield Energy deal still real?" && again.line === "$12,000 a month, now March to August." && same(again.taps.map((t) => t.t), REAL) && again.taps[0].go === "keep" && again.did === null, again);
   const cash = ctx(MARCH, { money: true });
   const [out] = TD.todayCards([{ ...lark, moved: 1 }], cash);
   check("...with the Money page on, the line says what is out of Best case, and only the second time", out.line === "$72,000 is out of Best case until you answer." && TD.todayCards([lark], cash)[0].line === c.line, [out.line, TD.todayCards([lark], cash)[0].line]);
@@ -283,7 +283,7 @@ console.log("\nClosed");
     rec("Birchwell Software", "won", { on: "2026-12-12", won: { pricing: "monthly", rate: 8000, hours: null, start: "2027-01", months: 6, merlin: true, at: at("2026-12-12"), monthly: 8000 } as never }),
   ];
   const c = TD.closedOf([...shut, rec("Open Co", "sent")], x);
-  check("won, ended and quiet, each with why and when, the last closed first", c.n === 7 && same([...c.won, ...c.ended, ...c.quiet].map((r) => [r.rec.name, r.text]), [["Birchwell Software", "Won, $8,000 a month"], ["Millbrook AI", "Bad timing, back Mar 24"], ["Dunmere Freight", "Cleared Dec 23"], ["Merrowfield Group", "Not now, back Jan 24"], ["Norwood Dental", "Price"], ["Thistlewick Foods", "Lost Dec 10"], ["Tallowby Systems", "Quiet since Dec 4"]]), [...c.won, ...c.ended, ...c.quiet].map((r) => [r.rec.name, r.text]));
+  check("won, ended and quiet, each with why and when, the last closed first", c.n === 7 && same([...c.won, ...c.ended, ...c.quiet].map((r) => [r.rec.name, r.text]), [["Birchwell Software", "$8,000 a month"], ["Millbrook AI", "Bad timing, back Mar 24"], ["Dunmere Freight", "Cleared Dec 23"], ["Merrowfield Group", "Not now, back Jan 24"], ["Norwood Dental", "Price"], ["Thistlewick Foods", "Lost Dec 10"], ["Tallowby Systems", "Quiet since Dec 4"]]), [...c.won, ...c.ended, ...c.quiet].map((r) => [r.rec.name, r.text]));
   check("a check-back comes to Today on its day, not a day sooner, and stays until it is dealt with", TD.todayCards(shut, ctx("2027-01-23")).length === 0 && titles(TD.todayCards(shut, ctx("2027-01-24")))[0] === "Check back with Merrowfield Group." && titles(TD.todayCards(shut, ctx("2027-02-20"))).length === 1);
   const busy = [shut[2], { ...rec("Merrowfield Group", "sent"), company: shut[2].company }];
   check("...unless the member works another deal there by then", !titles(TD.todayCards(busy, ctx("2027-01-24"))).some((t) => /^Check back/.test(t)), titles(TD.todayCards(busy, ctx("2027-01-24"))));
@@ -301,7 +301,43 @@ console.log("\nOne deal's page");
   const told = TD.historyOf(rec("Kestrel Bio", "replied", { who: "Priya Raman", log: [{ at: at("2026-12-14", 14), text: "Sent by email" }, { at: at("2026-12-18"), text: "They replied (your Gmail)" }, { at: at("2026-12-19"), text: "Call logged: Call again" }], notes: [{ id: "n1", at: at("2026-12-20"), text: "Budget is set in January" }, { at: at("2026-12-16"), text: "An older note" }], calls: [{ id: "c1", at: at("2026-12-19"), how: "again", text: "Wants numbers" }] }));
   check("the history in plain words, newest first, with calls and the member's notes", same(told.map((h) => [h.text, h.sub ?? null, h.note ?? null]), [["Budget is set in January", null, "n1"], ["Call with Priya: call again", "Wants numbers", null], ["Priya wrote back", null, null], ["An older note", null, `at:${at("2026-12-16")}`], ["You sent a note", null, null]]), told);
   const paid = TD.historyOf(rec("Kestrel Bio", "won", { log: [{ at: at("2026-12-14"), text: "Terms: $9,000/mo" }, { at: at("2026-12-15"), text: "Terms: $175/hr, 15 hrs a week" }] })).map((h) => h.text);
-  check("...and what a win pays, without short forms", same(paid, ["Terms: $175 an hour, 15 hours a week", "Terms: $9,000 a month"]), paid);
+  check("...a win is one row, and no price or terms are in it", same(paid, ["You won the deal"]), paid);
+  const won = (o: Record<string, unknown>) => rec("Larkfield Energy", "won", { on: "2026-12-12", won: { pricing: "monthly", rate: 12000, hours: null, start: "2026-12", months: 6, merlin: true, at: at("2026-12-12"), monthly: 12000, ...o } as never, log: [{ at: at("2026-12-10"), text: "You moved it to Meeting" }, { at: at("2026-12-10", 16), text: "Reminder set for Dec 26" }, { at: at("2026-12-11"), text: "Reminder taken off" }, { at: at("2026-12-11", 16), text: "Call set for Dec 12" }, { at: at("2026-12-12"), text: "Won" }, { at: at("2026-12-12", 16), text: "Terms: $12,000/mo" }] });
+  check("...with what it pays, and nothing Merlin only keeps track of", same(TD.historyOf(won({})).map((h) => h.text), ["You won at $12,000 a month"]), TD.historyOf(won({})));
+  const w = TD.dealCard(won({}), x);
+  check("a won deal: what it pays and when it runs, the client to open first, the terms second", w.title === "$12,000 a month, December to May." && same(w.taps.map((t) => t.t), ["Open Larkfield Energy", "Change the terms"]), w);
+  const p1 = won({ project: true, rate: 15000, monthly: 0, months: 1 });
+  check("a win paid once is once everywhere, never $0 a month", TD.dealCard(p1, x).title === "$15,000 once, in December." && TD.priceOf(p1) === "$15,000 once" && TD.closedLine(p1, x) === "Won, $15,000 once" && TD.closedLine(p1, x, true) === "$15,000 once" && TD.historyOf(p1)[0].text === "You won at $15,000 once", [TD.dealCard(p1, x).title, TD.priceOf(p1), TD.closedLine(p1, x)]);
+  const sign = { value: 12000, once: null, months: 6 };
+  check("They signed says what is won: how long at first, the months once one is tapped", TD.signedWords(sign, null, MONDAY) === "$12,000 a month, for 6 months." && TD.signedWords(sign, "2027-01", MONDAY) === "$12,000 a month, January to June." && TD.signedWords({ value: null, once: null, months: 6 }, null, MONDAY) === null, [TD.signedWords(sign, null, MONDAY), TD.signedWords(sign, "2027-01", MONDAY)]);
+  // A call logged the day after stands on the day of the call, under what came later and over what came before.
+  const dayOf = TD.historyOf(rec("Kestrel Bio", "meeting", { who: "Priya Raman", calls: [{ id: "c1", at: at("2026-12-25"), day: "2026-12-24", how: "again", text: "Wants numbers" }] as never, notes: [{ id: "n1", at: at("2026-12-25", 1), text: "After" }, { id: "n2", at: at("2026-12-24", 23), text: "Before" }] }));
+  check("a call logged the day after is in the history on its own day, and its words can be changed", same(dayOf.map((h) => [h.day, h.note ?? h.call]), [["2026-12-25", "n1"], ["2026-12-24", "c1"], ["2026-12-24", "n2"]]), dayOf);
+  const twins = TD.historyOf(rec("Kestrel Bio", "sent", { notes: [{ id: "a", at: at(MONDAY), text: "Same" }, { id: "b", at: at(MONDAY), text: "Same" }] }));
+  check("two notes with the same words are two rows: deleting one never leaves a hidden twin", twins.length === 2, twins);
+  // The clock: one hour after it starts, the call is over.
+  const two = rec("Kestrel Bio", "meeting", { who: "Priya Raman", meet: { day: MONDAY, time: "14:00", at: at("2026-12-20") } });
+  const at2 = (min: number) => ((c) => [c.label, c.title, c.taps[0].t])(TD.todayCards([two], ctx(MONDAY, { min }))[0]);
+  check("a 2 PM call is a call until 3, then how did it go, on Today, its page and the board", at2(899)[1] === "Call with Priya at Kestrel Bio." && same(at2(900), ["Call today", "How did the call with Priya at Kestrel Bio go?", "Log the call"]) && TD.dealCard(two, ctx(MONDAY, { min: 900 })).title === "How did the call with Priya go?" && TD.boardLine(two, ctx(MONDAY, { min: 900 })).text === "Log your call", [at2(899), at2(900)]);
+  const ahead = { meet: { day: "2026-12-29", time: "14:00", at: at("2026-12-20") } };
+  const asked = rec("Kestrel Bio", "meeting", { who: "Priya Raman", due: MONDAY, ...ahead, calls: [{ id: "c", at: at(MONDAY), day: MONDAY, how: "proposal" }] as never });
+  const yes = rec("Kestrel Bio", "proposal", { who: "Priya Raman", due: MONDAY, ...ahead, saidYes: MONDAY });
+  check("what the last call said decides the step, and the later call is its one line", same([asked, yes].map((r) => ((c) => [c.title, c.line])(TD.dealCard(r, x))), [["Send Priya a proposal.", "Next call: tomorrow at 2 PM."], ["Priya said yes. Get it signed.", "Next call: tomorrow at 2 PM."]]), [asked, yes].map((r) => TD.dealCard(r, x)));
+  const waits = rec("Juniper Grid", "meeting", { due: MONDAY, remind: { day: "2027-02-01", at: at("2026-12-20") }, calls: [{ id: "c", at: at(MONDAY), how: "proposal" }] });
+  check("a proposal asked for on a call ends the wait a reminder set before it", titles(TD.todayCards([waits], x))[0] === "Send Juniper Grid a proposal." && TD.todayCards([{ ...waits, calls: [] }], x).length === 0, titles(TD.todayCards([waits], x)));
+  const lateOne = rec("Kestrel Bio", "sent", { who: "Priya Raman", due: "2026-12-26" });
+  const back = rec("Kestrel Bio", "replied", { who: "Priya Raman", waits: true, on: "2026-12-19" });
+  check("late, or waiting on the member: the deal's own page says it as Today does", same([lateOne, back, { ...lateOne, due: "2026-12-30" }].map((r) => ((c) => [c.label, c.tone])(TD.dealCard(r, x))), [["2 days late", "hot"], ["Replied 9 days ago", "hot"], ["Next step", "due"]]), [lateOne, back].map((r) => TD.dealCard(r, x).label));
+  const shut = rec(null, "sent", { who: null, due: "2026-12-26" });
+  const free = ctx(MONDAY, { locked: () => ({ title: "A SaaS company", facts: "51-200 people, Colorado" }) });
+  const [lk] = TD.todayCards([shut], free);
+  check("a company still locked: which one, by its free facts, and it is opened before anything is written", lk.line === "A SaaS company, 51-200 people, Colorado." && lk.taps[0].t === "Open the company" && lk.taps[0].go === "open" && P.STAGES.every((s) => [...TD.todayCards([{ ...shut, stage: s, start: "2026-11", ask: true } as never], free), TD.dealCard({ ...shut, stage: s, start: "2026-11", ask: true } as never, free)].every((c) => c.taps.every((t) => t.go !== "write" && t.go !== "first"))), lk);
+  check("Already did it, by name, in More: not while the page has that button", TD.didWords(lateOne, x)?.t === "I wrote to Priya" && TD.didWords(asked, x)?.t === "I sent the proposal" && TD.didWords(two, x) === null, [TD.didWords(lateOne, x), TD.didWords(asked, x)]);
+  const three = [rec("New", "reach", { on: "2026-12-27" }), rec("Old", "reach", { on: "2026-12-10" }), rec("Known", "reach", { on: "2026-12-26", who: "Priya Raman" })];
+  check("which to write to first: a person they know, then the longest wait", same(TD.toStart(three, x).map((r) => r.name), ["Known", "Old", "New"]), TD.toStart(three, x).map((r) => r.name));
+  check("...and the number is said once when it is all of them", titles(TD.todayCards(three.slice(0, 2), x))[0] === "2 targets have no note yet.", titles(TD.todayCards(three.slice(0, 2), x)));
+  check("a check-back late says how late", TD.todayCards([rec("Millbrook AI", "lost", { backOn: "2026-12-25", on: "2026-11-28" })], x)[0].label === "3 days late");
+  check("on the computer's board the month is short", TD.boardLine(rec("A", "proposal", { start: "2026-11" }), x).short === "Moved to Dec");
 }
 
 /* ---------- 3. days and months ---------- */
@@ -352,12 +388,12 @@ console.log("\nWhat a proposal adds to the money");
   check("what a price a month adds to Best case: only its months in the twelve from this one, as the engine counts them", same(adds, kinds.map((k) => k[3])) && kinds.every(([amount, months, start], i) => best(rec("Kestrel Bio", "proposal", { value: amount, start, ...(months ? { months } : {}) }), "2026-12-24") === adds[i]), adds);
   check("...and nothing before there is a price and a start month", TD.addsToBest(null, 6, "2027-02", MONDAY) === null && TD.addsToBest(9000, 6, null, MONDAY) === null);
   const paid = rec("Kestrel Bio", "proposal", { once: 15000, start: "2026-10" });
-  check("...a project paid once is in neither total, so none is ever said to be out of it", best(paid, "2026-12-24") === 0 && P.inDoubt(paid, MONDAY) && TD.todayCards([paid], ctx(MONDAY, { money: true }))[0].line === "$15,000 once, in December.", TD.todayCards([paid], ctx(MONDAY, { money: true })));
-  check("no price, or no start month: said, with what is missing", un?.text === "1 proposal isn't counted yet." && un.button === "Add a price" && month?.button === "Add a start month" && TD.uncountedOf([lark], MONDAY) === null, [un, month]);
+  check("...a project paid once is in neither total, so none is ever said to be out of it", best(paid, "2026-12-24") === 0 && P.inDoubt(paid, MONDAY) && TD.todayCards([paid], ctx(MONDAY, { money: true }))[0].line === "$15,000 once, now in December.", TD.todayCards([paid], ctx(MONDAY, { money: true })));
+  check("no price, or no start month: said, with what is missing", un?.text === "1 proposal isn't counted yet." && un.button === "Add a price" && month?.button === "Add start month" && TD.uncountedOf([lark], MONDAY) === null, [un, month]);
   const kinds2 = [[rec("Kestrel Bio", "proposal")], [rec("Kestrel Bio", "proposal", { value: 9000 })], [rec("Kestrel Bio", "proposal"), rec("Juniper Field", "proposal")], [rec("Kestrel Bio", "proposal", { value: 9000 }), rec("Juniper Field", "proposal")]].map((list) => [true, false].map((money) => ((u) => `${u.text} ${u.button}`)(TD.uncountedOf(list, MONDAY, money)!)));
   check("...several, and with no Money page: what each one lacks", same(kinds2, [
     ["1 proposal isn't counted yet. Add a price", "1 proposal needs a price. Add a price"],
-    ["1 proposal isn't counted yet. Add a start month", "1 proposal needs a start month. Add a start month"],
+    ["1 proposal isn't counted yet. Add start month", "1 proposal needs a start month. Add start month"],
     ["2 proposals aren't counted yet. Finish them", "2 proposals need a price. Finish them"],
     ["2 proposals aren't counted yet. Finish them", "2 proposals need a price or start month. Finish them"],
   ]), kinds2);
@@ -390,9 +426,14 @@ const put = async (stage: Stage = "reach", o: Record<string, unknown> = {}) => {
 
 console.log("\nA price as it is typed");
 {
-  const typed: [string, string][] = [["9", "9"], ["9000", "9,000"], ["$9000", "9,000"], ["$", ""], [" $ 12000", "12,000"], ["9,00", "900"], ["9,0000", "90,000"], ["1234567", "1,234,567"], ["9k", "9k"], ["9.5k", "9.5k"], ["9000.5", "9,000.5"], ["9000 a month", "9,000 a month"], ["9-12k", "9-12k"], ["about nine", "about nine"], ["", ""]];
+  const typed: [string, string][] = [["9", "9"], ["9000", "9,000"], ["$9000", "9,000"], ["$", ""], [" $ 12000", "12,000"], ["9,00", "9,00"], ["9,0000", "9,0000"], ["1,5k", "1,5k"], ["12,500", "12,500"], ["1234567", "1,234,567"], ["9k", "9k"], ["9.5k", "9.5k"], ["9000.5", "9,000.5"], ["9000 a month", "9,000 a month"], ["9-12k", "9-12k"], ["about nine", "about nine"], ["", ""]];
   check("its commas come by themselves, and nothing else is touched", typed.every(([raw, want]) => TD.typedDollars(raw) === want), typed.filter(([raw, want]) => TD.typedDollars(raw) !== want).map(([raw, want]) => [raw, want, TD.typedDollars(raw)]));
-  check("...the same price either way", typed.filter(([raw]) => /^\W*\d[\d,]*k?$/.test(raw)).every(([raw]) => P.dollarsIn(raw) === P.dollarsIn(TD.typedDollars(raw))));
+  // NaN: Merlin asks. "9,0000" is asked about, not read as 90,000 (owner's side, Dec 25, 2026): the same in the box and on the server.
+  check("...the same price either way, and a comma in the wrong place is asked about in both", typed.filter(([raw]) => /^\W*\d[\d,]*k?$/.test(raw)).every(([raw]) => Object.is(P.dollarsIn(raw), P.dollarsIn(TD.typedDollars(raw)))) && ["9,00", "9,0000", "1,5k"].every((raw) => Number.isNaN(P.dollarsIn(raw))) && P.dollarsIn("12,500") === 12500);
+  /** Key by key, as a thumb types it: "<" takes the last letter off. */
+  const keys = (s: string, from = "") => [...s].reduce((v, k) => TD.typedDollars(k === "<" ? v.slice(0, -1) : v + k, v), from);
+  const by: [string, string, string?][] = [["9000", "9,000"], ["90000", "90,000"], ["1500000", "1,500,000"], ["12,000", "12,000"], ["12,0000", "120,000"], ["1,5k", "1,5k"], ["9,5k", "9,5k"], ["9.5k", "9.5k"], ["<", "900", "9,000"], ["<0", "9,000", "9,000"], ["<<<<", "", "9,000"], ["0", "150,000", "15,000"], ["k", "9,000k", "9,000"]];
+  check("one key at a time the box moves its own commas and leaves the member's", by.every(([s, want, from]) => keys(s, from) === want), by.map(([s, want, from]) => [s, want, keys(s, from)]).filter(([, a, b]) => a !== b));
   /** "|" is the caret: what the member did, and what it reads. */
   const caret = (raw: string) => ((i) => ((t, next) => ((k) => `${next.slice(0, k)}|${next.slice(k)}`)(TD.typedCaret(next, t, i)))(raw.replace("|", ""), TD.typedDollars(raw.replace("|", ""))))(raw.indexOf("|"));
   const moves: [string, string][] = [["9000|", "9,000|"], ["12|000", "12|,000"], ["1|9,000", "1|9,000"], ["91|,000", "91|,000"], ["912|,000", "912|,000"], ["9|000", "9|,000"], ["|9000", "|9,000"], ["15|9,000", "15|9,000"]];
@@ -682,7 +723,7 @@ console.log("\nEvery stage to every stage");
     return JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(rest))).sort(([a], [b]) => a.localeCompare(b))));
   };
   const runs: [string, (from: Stage) => Record<string, unknown> | null, (from: Stage) => Stage][] = [
-    ...P.MOVE_STAGES.map((to): [string, (from: Stage) => Record<string, unknown> | null, (from: Stage) => Stage] => [`moved to ${to}`, (from) => (from === to ? null : { type: "pipeline.move", id: d.id, stage: to }), () => to]),
+    ...P.MOVE_STAGES.map((to): [string, (from: Stage) => Record<string, unknown> | null, (from: Stage) => Stage] => [`moved to ${to}`, (from) => (from === to || (from === "won" && (to === "lost" || to === "notnow")) ? null : { type: "pipeline.move", id: d.id, stage: to, from }), () => to]),
     ["a proposal's three answers", (from) => (P.isOpen(from) || from === "quiet" ? { type: "pipeline.terms", id: d.id, amount: 7000, start: "2027-04", months: 3, stage: "proposal" } : null), () => "proposal"],
     ["they signed", (from) => (P.isOpen(from) || from === "quiet" ? { type: "pipeline.signed", id: d.id, start: "2027-03" } : null), () => "won"],
     ["lost with a day", (from) => (from === "won" ? null : { type: "pipeline.lose", id: d.id, stage: "lost", why: "price", backOn: "2027-06-01" }), () => "lost"],
@@ -717,7 +758,7 @@ console.log("\nEvery stage to every stage");
         (e.notes[0]?.text !== "Keep me" || e.people?.[0]?.name !== "Tom Ash" || e.calls?.length !== 1) && "lost a note, a person or a call",
       ].filter(Boolean);
       if (faults.length) bad.push([from, name, faults, said, Object.fromEntries(FIELDS.filter((k) => k in e).map((k) => [k, e[k as keyof PipelineEntry]]))]);
-      const u = await no({ type: "pipeline.unsent", id: d.id, at: e.markUndo?.at });
+      const u = await no({ type: "pipeline.unsent", id: d.id, at: e.markUndo && P.undoAtOf(e.markUndo) });
       if (u !== null || core(await stored(d.id)) !== was) undo.push([from, name, u, was, core(await stored(d.id))]);
     }
   check(`${n} moves: each lands where it says, keeps what is the member's, and drops what belonged to the old stage`, !bad.length, bad.slice(0, 4));
@@ -754,7 +795,7 @@ console.log("\nTwo tabs");
   later(P.MARK_UNDO_MS + 1000);
   check("after its few minutes Undo is over, and says to move it by hand", /by hand/.test((await no({ type: "pipeline.unsent", id: d.id, at: at10 })) ?? "") && (await byId(d.id)).value === 5000);
   await act({ type: "pipeline.note", id: d.id, text: "x" });
-  check("...and the copy it kept, with its names, is forgotten at the member's next tap", (await stored(d.id)).markUndo?.at !== at10);
+  check("...and the copy it kept, with its names, is forgotten at the member's next tap", ((m) => !m || P.undoAtOf(m) !== at10)((await stored(d.id)).markUndo));
   // The same button twice at once.
   const both = await Promise.all([act({ type: "pipeline.person", id: d.id, name: "Renee Oduya" }), act({ type: "pipeline.person", id: d.id, name: "Renee Oduya" })]);
   e = await byId(d.id);
@@ -867,7 +908,7 @@ console.log("\nAlready did it, on every kind of card");
     ["again", "meeting", () => ({ ...due, lastOut: ago(4), calls: [{ id: "c1", at: ago(0), how: "again" }] })],
     ["log", "meeting", () => ({ due: null, meet: { day: P.addDays(today, -1), time: "14:00", at: ago(5) } })],
     ["check", "proposal", () => ({ ...due, lastOut: ago(4) })],
-    ["signed", "proposal", () => ({ ...due, lastOut: ago(4), saidYes: P.addDays(today, -3) })],
+    ["signed", "proposal", () => ({ ...due, lastOut: ago(4), saidYes: P.addDays(today, -3), dates: { sent: ago(9), proposal: ago(3) } })],
     ["track", "proposal", () => ({ due: P.addDays(today, 9), start: M.plusMonths(today.slice(0, 7), 1), value: { amount: 9000, per: "month" } })],
     ["remind", "sent", () => ({ due: today, remind: { day: today, text: "Send the case study", at: ago(3) } })],
     ["ask", "sent", () => ({ due: today, remind: { day: today, at: ago(3) } })],

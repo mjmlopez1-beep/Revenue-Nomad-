@@ -62,6 +62,7 @@ import { yourFeature } from "@/lib/radar/types";
 import { runDueJobs } from "@/lib/jobs";
 import { fractionalsHome, fractionalsView } from "@/lib/fractionals";
 import { pipelineViewFor } from "@/lib/pipelineActions";
+import { pipe2On } from "@/lib/pipeline";
 import { joinFind, joinInviteTo, peerFind, peerInviteTo, peerPicks, peersHome, peersView, settleLeadLinks } from "@/lib/peers";
 import { quoteUnlock } from "@/lib/unlockQuote";
 import { parseOwn } from "@/lib/ownKeys";
@@ -699,7 +700,9 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   }
   // Your pipeline (lib/pipelineActions.ts): the member's own deals, moved by what Merlin sees, with the follow-ups due and their intros.
   if (req.nextUrl.searchParams.get("pipeline") !== null) {
-    const p = await pipelineViewFor(token);
+    // An admin looking as a member saves nothing here (RN_PIPE2, lib/table.ts perform): what Merlin sees moves their deals the next time they open it themselves.
+    const look = pipe2On() && req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" && isAdmin(await memberForToken(token));
+    const p = await pipelineViewFor(token, undefined, look);
     return p ? sendJson(req, p) : err("You're signed out. Sign in again to see your pipeline.", 401);
   }
   // The one company record (lib/company/records.ts): status, reason, way in and next step, for the companies a page draws.
