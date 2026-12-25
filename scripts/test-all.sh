@@ -202,6 +202,8 @@ run rates-credits npx tsx scripts/test-rates-credits.mts
 run lock npx tsx scripts/test-company-lock.mts
 # Free's company unlock and rates (scripts/test-free-unlock.mts, owner decisions Dec 16, 2026): on Free a company is 3 credits with every fact on it and one ledger row, no fact sold on its own; email and phone never part of it, refused while the company is locked ("Unlock this company first to get emails and phones.") on the server, the connector and the app, 1 credit each after; no rates on Free (seat and posted rates read "Rates are on Pro", the benchmarks refused in the view and the connector), the member's own rate shown; Pro and the trial unchanged. In process, billing live with made-up Stripe settings.
 run free-unlock npx tsx scripts/test-free-unlock.mts
+# A company with nothing on file costs nothing, on every plan (lib/emptyRow.ts; owner order, Dec 25, 2026): the lists' mark and the price are one rule, no limit of the day is used, and no list leads with one.
+run empty-rows npx tsx scripts/test-empty-rows.mts
 # Landing preview described, share links, public rate pages with the floor, lock source and age, Not for me reasons (scripts/test-grow.mts). Over HTTP too, signed out.
 serve grow npx tsx scripts/test-grow.mts
 # Fixing a company fact: shown to its maker at once, to everyone once a second member agrees; credits, the daily 5, the lock unchanged.
