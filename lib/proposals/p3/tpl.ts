@@ -8,12 +8,13 @@
  * left can't be shared (check.ts).
  */
 import { CALLED, PART_MOST, sentences, type TemplateRead } from "../reader/template";
+import { TPL_BLANK, blanksIn, type PartGroups } from "../reader/groups";
 import { escName } from "../reader/names";
 import type { Part } from "../reader/kinds";
 import { cents } from "../reader/facts";
 import { SIGNS, amountIn, inSteps, type OwnAmount, type PriceRead } from "../reader/price";
 import { SHARE_OF, billedBy, choiceWords, months, priceWords } from "./priceSay";
-import { SELLS_NAME, type BlockKind, type BlockLayout, type P3Library, type PendingPart, type SavedTemplate, type TplFrom, type TplPack, type TplSells } from "./types";
+import { SELLS_NAME, type BlockKind, type BlockLayout, type P3Library, type PendingPart, type SavedTemplate, type TplFrom, type TplGroups, type TplPack, type TplSells } from "./types";
 
 /** All a template's words together. A long contract fits; a book does not. */
 export const TPL_CHARS_MOST = 80_000;
@@ -32,21 +33,54 @@ export const labelFor = (part: Part, title: string): string => {
   const [a, b] = LABEL[part] ?? ["", ""];
   return same(a, title) ? b : a;
 };
+
+/**
+ * The group of a blank, carried inside it while words are cut, joined and put back: one private sign before its bracket, never a figure, so
+ * no rule about numbers sees it. Words are always stored and shown without it.
+ */
+const SIGN = 0xe100;
+export const GROUPS_OF_ONE = 5000;
+const withSign = new RegExp(`${TPL_BLANK.source.replace(/\\\]$/, "").replace("[^\\][\\n]", "[^\\][\\n\\uE100-\\uF8FF]")}([\uE100-\uF8FF])?\\]`, "g");
+/** Each blank with its group in it. A list that doesn't fit the words is no list. */
+export function numbered(text: string, groups: readonly number[] | undefined): string {
+  if (!groups || groups.length !== blanksIn(text).length) return text;
+  let i = 0;
+  return text.replace(TPL_BLANK, (m) => {
+    const g = groups[i++];
+    return g > 0 && g <= GROUPS_OF_ONE ? `${m.slice(0, -1)}${String.fromCharCode(SIGN + g)}]` : m;
+  });
+}
+/** The words alone, and the group of each blank. */
+export function unnumbered(text: string): { text: string; groups: number[] } {
+  const groups: number[] = [];
+  return { text: text.replace(withSign, (m, g?: string) => (groups.push(g ? g.charCodeAt(0) - SIGN : 0), g ? `${m.slice(0, -2)}]` : m)), groups };
+}
+const theirs = (g: TplGroups): TplGroups | undefined => {
+  const out: TplGroups = { ...(g.title?.some(Boolean) ? { title: g.title } : {}), ...(g.body?.some(Boolean) ? { body: g.body } : {}) };
+  return out.title || out.body ? out : undefined;
+};
+/** Two pieces of words as one, with the groups of both. */
+const listed = (text: string | undefined, groups: number[] | undefined): number[] => {
+  const n = blanksIn(text ?? "").length;
+  return groups?.length === n ? groups : Array<number>(n).fill(0);
+};
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 export const same = (a: string, b: string) => plain(a) === plain(b);
 
 /** All the lines that can go back, together. Far more than a proposal has. */
 const BACK_CHARS = 60_000;
 /** What the reader found, as parts that wait for "Looks right": scrubbed words, and the lines one tap can put back. */
-export function pendingParts(t: Pick<TemplateRead, "parts" | "priceAt">): (PendingPart & { long?: true })[] {
+export function pendingParts(t: Pick<TemplateRead, "parts" | "priceAt">, groups: PartGroups[] = []): (PendingPart & { long?: true })[] {
   let room = BACK_CHARS;
   const out = t.parts.map((p, i): PendingPart & { long?: true } => {
     const kind = p.part === "cover" && i > 0 ? "summary" : KIND[p.part];
-    const lines = p.long || kind === "cover" || kind === "proof" || kind === "accept" ? [] : p.gone.flatMap((g) => {
+    const no = groups[i];
+    const lines = p.long || kind === "cover" || kind === "proof" || kind === "accept" ? [] : p.gone.flatMap((g, k) => {
       const n = namesOpen(g);
       if (g.told || !/\p{L}{2}/u.test(g.text.replace(/\[[^\]]*\]/g, "")) || (room -= g.text.length) < 0) return [];
-      return [{ text: g.text, at: g.at, ...(g.s !== undefined ? { s: g.s } : {}), ...(g.mark ? { mark: g.mark } : {}), n }];
+      return [{ text: g.text, at: g.at, ...(g.s !== undefined ? { s: g.s } : {}), ...(g.mark ? { mark: g.mark } : {}), n, ...(no?.gone[k]?.length ? { groups: no.gone[k] } : {}) }];
     });
+    const nums = no && { ...theirs(no), ...(p.spare && no.spare.length ? { spare: no.spare } : {}) };
     return {
       title: p.title.replace(/\s+/g, " ").trim().slice(0, 120) || CALLED[p.part],
       called: CALLED[p.part],
@@ -59,6 +93,7 @@ export function pendingParts(t: Pick<TemplateRead, "parts" | "priceAt">): (Pendi
       ...(lines.length ? { lines } : {}),
       ...(p.long ? { long: true as const } : {}),
       ...(t.priceAt === i ? { priced: true as const } : {}),
+      ...(nums && Object.keys(nums).length ? { groups: nums } : {}),
     };
   });
   // Too much for one template: the longest part goes first, and the member is told.
@@ -74,6 +109,7 @@ export function pendingParts(t: Pick<TemplateRead, "parts" | "priceAt">): (Pendi
     Object.assign(big, { body: "", from: big.kind === "investment" ? big.from : "new", long: true });
     delete big.lines;
     delete big.rates;
+    delete big.groups?.body;
   }
   return out;
 }
@@ -81,19 +117,21 @@ export function pendingParts(t: Pick<TemplateRead, "parts" | "priceAt">): (Pendi
 /** The names of a line that came out which may be the member's own: each has its blank in the words. None when they are the old client's. */
 export const namesOpen = (g: { text: string; names: string[]; why: string; theirs?: boolean }): number => (g.why === "name" && !g.theirs && g.names.length === (g.text.match(/\[name\]/g) ?? []).length ? g.names.length : 0);
 
+const AMOUNT = /\[amount[\uE100-\uF8FF]?\]/g;
+const NAME = /\[name[\uE100-\uF8FF]?\]/g;
 /**
  * Their words with their own amounts in them: "Extra days are [amount]" is "Extra days are $640". An amount that is the
  * price itself follows the price they confirmed (`now`), and is a blank when that price has no such part.
  */
 export function withRates(body: string, rates: OwnAmount[] | undefined, now?: PriceRead | null): string {
   let n = 0;
-  return rates?.length ? body.replace(/\[amount\]/g, () => rateSaid(rates[n++], now)) : body;
+  return rates?.length ? body.replace(AMOUNT, (m) => rateSaid(rates[n++], now, m)) : body;
 }
-function rateSaid(r: OwnAmount | undefined, now?: PriceRead | null): string {
-  if (!r) return "[amount]";
+function rateSaid(r: OwnAmount | undefined, now?: PriceRead | null, blank = "[amount]"): string {
+  if (!r) return blank;
   if (!r.is || now === undefined) return r.say;
   const v = amountIn(now, r.is);
-  return v === null ? "[amount]" : v === cents(r.say) ? r.say : `${now?.sign ?? "$"}${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  return v === null ? blank : v === cents(r.say) ? r.say : `${now?.sign ?? "$"}${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 }
 
 /** A name's place in someone's words, whatever case it is written in. */
@@ -122,9 +160,9 @@ function edited(p: Pick<PendingPart, "body" | "rates" | "lines">, price: PriceRe
     const mark = markOf(raw);
     const whole = raw.includes(" | ") || mark === "## ";
     const from = n;
-    const text = p.rates?.length ? raw.replace(/\[amount\]/g, () => rateSaid(p.rates![n++], price)) : raw;
+    const text = p.rates?.length ? raw.replace(AMOUNT, (m) => rateSaid(p.rates![n++], price, m)) : raw;
     let k = from;
-    const says = (whole ? [raw.slice(mark.length)] : sentences(raw.slice(mark.length))).map((s) => (p.rates?.length ? s.replace(/\[amount\]/g, () => rateSaid(p.rates![k++], price)) : s));
+    const says = (whole ? [raw.slice(mark.length)] : sentences(raw.slice(mark.length))).map((s) => (p.rates?.length ? s.replace(AMOUNT, (m) => rateSaid(p.rates![k++], price, m)) : s));
     return { mark, whole, says: says as (string | null)[], text, changed: false };
   });
   for (const c of cuts) {
@@ -150,7 +188,8 @@ function edited(p: Pick<PendingPart, "body" | "rates" | "lines">, price: PriceRe
   for (const b of [...backs].sort((x, y) => p.lines![y.l].at - p.lines![x.l].at || y.l - x.l)) {
     const g = p.lines![b.l];
     let k = 0;
-    const text = b.names.length ? g.text.replace(/\[name\]/g, () => b.names[k++] ?? "[name]") : g.text;
+    const words = numbered(g.text, g.groups);
+    const text = b.names.length ? words.replace(NAME, (m) => b.names[k++] ?? m) : words;
     const at = Math.min(g.at, rows.length);
     const r = rows[at];
     if (g.s !== undefined && r && !r.whole) (r.changed = true), r.says.splice(Math.min(g.s, r.says.length), 0, text);
@@ -210,6 +249,10 @@ export function changed(parts: PendingPart[], c: TplChanges, refuse: (name: stri
   return parts.flatMap((p0, i) => {
     if (c.off?.includes(i)) return [];
     const p = structuredClone(p0);
+    // Each blank carries its group while the words around it change.
+    p.title = numbered(p.title, p.groups?.title);
+    p.body = numbered(p.body, p.groups?.body);
+    if (p.spare) p.spare = numbered(p.spare, p.groups?.spare);
     const backs = [...new Map((c.back ?? []).filter((b) => b.p === i && p.lines?.[b.l] && (!b.names.length || b.names.length === p.lines[b.l].n) && !b.names.some((x) => refuse(x) || drop.some((d) => same(d, x)))).map((b) => [b.l, b])).values()];
     // Every line of a part may have come out for one name. Said to be theirs, it is their part again. So is one they ask to keep.
     if (p.from === "new" && p.kind !== "investment" && (backs.length || (c.from?.[i] === "yours" && p.spare))) Object.assign(p, { from: "yours", body: p.spare ?? "", rates: undefined });
@@ -225,7 +268,12 @@ export function changed(parts: PendingPart[], c: TplChanges, refuse: (name: stri
       if (naming(d).test(p.title)) p.title = p.called;
     }
     if (p.from === "yours" && !/[\p{L}\d]/u.test(p.body)) p.from = "new";
-    return [p];
+    const [title, body] = [unnumbered(p.title), unnumbered(p.body)];
+    const nums = theirs({ title: title.groups, body: body.groups });
+    p.title = title.text;
+    p.body = body.text;
+    delete p.groups;
+    return [nums ? { ...p, groups: nums } : p];
   });
 }
 
@@ -242,13 +290,18 @@ export function blocksOf(parts: PendingPart[]): SavedTemplate["blocks"] {
     if (seen.has(kind) && ONCE.includes(kind)) {
       const first = out.find((b) => b.kind === kind)!;
       // Their rules on paying may stand in two places. The page signs once, and shows its stories once.
-      if (kind === "investment" && p.body && !first.body?.includes(p.body)) first.body = [first.body, p.body].filter(Boolean).join("\n");
+      if (kind === "investment" && p.body && !first.body?.includes(p.body)) {
+        const body = [...listed(first.body, first.groups?.body), ...listed(p.body, p.groups?.body)];
+        const nums = theirs({ title: first.groups?.title, body });
+        first.body = [first.body, p.body].filter(Boolean).join("\n");
+        if (nums) first.groups = nums;
+      }
       if (["investment", "accept", "proof", "cover"].includes(kind) || !p.body) return;
       kind = "custom";
     }
     seen.add(kind);
     const layout = kind !== "custom" && p.from === "yours" ? layoutFor(kind, p.body) : undefined;
-    out.push({ kind, title: p.title, from: p.from, ...(p.body ? { body: p.body } : {}), ...(layout ? { layout } : {}), ...(kind === "custom" ? { label: p.kind === "custom" ? p.label : labelFor("other", p.title) } : {}) });
+    out.push({ kind, title: p.title, from: p.from, ...(p.body ? { body: p.body } : {}), ...(layout ? { layout } : {}), ...(kind === "custom" ? { label: p.kind === "custom" ? p.label : labelFor("other", p.title) } : {}), ...(p.groups ? { groups: p.groups } : {}) });
   });
   if (alone && !seen.has("investment")) {
     // Nobody knows where it stood: before what happens next and the signing.
@@ -358,8 +411,7 @@ const OTHER_MONEY = /(?:[£€]|\b(?:CA|AU|NZ|C|A)\$|\b(?:CAD|AUD|NZD)\s?\$|\b(?
 export const otherMoney = (words: string): string[] => [...new Set((words.match(OTHER_MONEY) ?? []).map((x) => x.replace(/[.,]+$/, "").trim()))];
 
 /** What a page can't be shared with. [client] and [client contact] are here for when no name was on file. */
-export const TPL_BLANK = /\[(?:client contact|client|contact|date|amount|name|number|your tool|place|detail|what [^\][\n]{3,60})\]/g;
-export const blanksIn = (text: string): string[] => text.match(TPL_BLANK) ?? [];
+export { TPL_BLANK, blanksIn };
 const FILL: Record<string, string> = { "[client]": "their name", "[client contact]": "who you work with", "[contact]": "a contact", "[date]": "a date", "[amount]": "an amount", "[name]": "a name", "[number]": "a number", "[your tool]": "your tool", "[place]": "a place", "[detail]": "a detail" };
 /** What is still open in a block, for the ready list: "add a date", "add a date and 2 more". */
 export function blankWords(text: string): string | null {

@@ -9,13 +9,14 @@
  *
  * What no answer can do: put in a word that is not in the file, drop a clause of a contract, or bring back a name. Pure.
  */
-import { calm, isCaps, words } from "./doc";
+import { calm, isCaps, timed, words } from "./doc";
 import { CONDITION, blanked, tally, weigh, whole, type Around, type Look, type Tally, type Weighed } from "./facts";
 import { PARTS, type Part } from "./kinds";
 import { SHORTHAND, canList, canName, isRole, namesIn, type OwnNames, type Where } from "./names";
 import { coinsIn, dollarOf, pricesOf, type PriceChoice, type PriceRead, type Priced } from "./price";
 import { SECTIONS_MOST, STEP_WORD, bare, clauseNo, keepsNumbers, labelText, titled, type Flow, type Section } from "./sections";
 import { storiesOf, type Story } from "./stories";
+import { groupsOf } from "./groups";
 import { CALLED, sentences, templateOf, type Second, type TemplateDoc, type TemplatePart, type TemplateRead } from "./template";
 import { CONTACT, type Unit } from "./units";
 import { isFirstName, isTool, isWord } from "./vocab";
@@ -1015,5 +1016,6 @@ export function applySecond(file: FileRead, units: readonly Unit[], edges: reado
     if (!q || !r || q.part !== p.part || q.title !== p.title || q.from !== "new" || p.from !== "new" || q.body || p.body || (q.spare && p.spare)) return [...out, [p, s]];
     return [...out.slice(0, -1), [{ ...q, ...(p.spare ? { spare: p.spare } : {}), length: q.length + p.length, gone: [...q.gone, ...p.gone].slice(0, 60) }, { ...r, body: `${r.body}\n${s.body}` }]];
   }, []);
-  return { template: { ...template, parts: one.map(([p]) => p) }, sections: one.map(([, s]) => s), who: read.names.length > 0, ...counts };
+  const read1 = { ...template, parts: one.map(([p]) => p) };
+  return { template: { ...read1, groups: timed(() => groupsOf(read1, doc)) }, sections: one.map(([, s]) => s), who: read.names.length > 0, ...counts };
 }

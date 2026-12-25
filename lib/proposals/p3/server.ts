@@ -45,8 +45,9 @@ import { deskLineOf, deskViewOf, type DeskView } from "../../close/desk";
 import { disclosureText } from "../../close/types";
 import { READY, SELLS_LINE } from "./ready";
 import { offerWords, shareWords, signIn } from "./priceSay";
-import { PART_MOST, filled, otherMoney, pageText, rowsFor, slimLibrary } from "./tpl";
-import { BLOCK_KINDS, BLOCK_LAYOUTS, CODE_KINDS, KIND_TITLE, SELLS_NAME, STATE_SAY, type BlockKind, type BlockLayout, type BlockStyle, type Client3, type OutlineSection, type P3, type P3Block, type P3Library, type P3Proof, type P3State, type SavedBlock, type SavedTemplate, type TplSells } from "./types";
+import { blanksOf, fillBlank, follow, putBlankBack, startBlanks, takeBlankOut, wordsOf, type PageBlank } from "./blanks";
+import { PART_MOST, blanksIn, filled, numbered, otherMoney, pageText, rowsFor, slimLibrary, unnumbered } from "./tpl";
+import { ANSWER_LONG, BLOCK_KINDS, BLOCK_LAYOUTS, CODE_KINDS, KIND_TITLE, SELLS_NAME, STATE_SAY, type BlockKind, type BlockLayout, type BlockStyle, type Client3, type OutlineSection, type P3, type P3Block, type P3Library, type P3Proof, type P3State, type SavedBlock, type SavedTemplate, type TplSells } from "./types";
 
 export const P3_OFF = "That isn't switched on.";
 export const LIVE_FIXED = "It's live. Take it back to draft to change it, then share the new link.";
@@ -159,6 +160,8 @@ export interface View3 {
   archived: boolean;
   /** The Look panel (RN_P3_BRAND, ./look.ts). Absent without the switch. */
   brand?: BrandView;
+  /** A page from a template: its blanks as questions, one answer for every place (blanks.ts). */
+  blanks?: PageBlank[];
 }
 export interface Value3 {
   /** Every scheduled fee over the initial term; without a term, the first month and any one-time fee. Null while no fee is set. */
@@ -202,6 +205,7 @@ function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: Return
     linkDays: p.linkDays ?? 30,
     archived: !!p.p3.archivedAt,
     ...(look ? { brand: look.view } : {}),
+    ...(p.p3.tpl?.spots ? { blanks: blanksOf(p.p3, p.companyName || "your client") } : {}),
   };
 }
 export async function get3(token: string | null, id: string, origin?: string, nowMs = Date.now()): Promise<View3> {
@@ -210,7 +214,7 @@ export async function get3(token: string | null, id: string, origin?: string, no
   const draft = state3(p, nowMs).state === "draft";
   return viewOf(seed, s, me, p, origin, nowMs, await lookNow(s, me, p, nowMs, { read: draft, fixed: !draft }));
 }
-async function change(token: string | null, id: string, rev: unknown, origin: string | undefined, nowMs: number, fn: (p: P, s: State, now: string) => void, o: { evenIfFixed?: boolean } = {}): Promise<View3> {
+async function change(token: string | null, id: string, rev: unknown, origin: string | undefined, nowMs: number, fn: (p: P, s: State, now: string) => void, o: { evenIfFixed?: boolean; /** An answer to a blank keeps its own places. */ blanks?: true } = {}): Promise<View3> {
   const { seed } = await who(token);
   const now = new Date(nowMs).toISOString();
   await T.mutate((s) => {
@@ -218,7 +222,9 @@ async function change(token: string | null, id: string, rev: unknown, origin: st
     const p = mine3(s, me, id);
     if (rev !== undefined) PI.checkRev(p, rev);
     if (!o.evenIfFixed) open(p, nowMs);
+    const was = p.p3.tpl?.spots && !o.blanks ? new Map(p.p3.blocks.map((b) => [b.id, wordsOf(b)])) : null;
     fn(p, s, now);
+    if (was) follow(p.p3, was);
     syncBank(s, p);
     PI.touch(p, now);
   });
@@ -602,6 +608,11 @@ export interface Patch3 {
   site?: unknown;
   /** How long the link works once shared: 14, 30, 60 or 90 days, or 0 for no end date. */
   linkDays?: unknown;
+  /**
+   * A page from a template: { group, say } puts one answer in every place of that question, { group, out: true } takes the sentences with it
+   * out, and { back: true } puts back what was taken out last. Comes alone.
+   */
+  blanks?: unknown;
 }
 const IMAGE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 /** A block's look, from the fixed choices only. An uploaded picture is a small data URL of a real image type. */
@@ -622,6 +633,33 @@ function cleanStyle(raw: unknown): BlockStyle | undefined {
 const cleanLayout = (raw: unknown): BlockLayout | undefined => ((BLOCK_LAYOUTS as readonly string[]).includes(String(raw)) ? (raw as BlockLayout) : undefined);
 
 /** The member's own edits. What they type is theirs: its figures and sentences become allowed sources. */
+const NO_BLANK = "That question is answered already. Reload the page.";
+async function answerBlank(token: string | null, id: string, a: Patch3, origin: string | undefined, nowMs: number): Promise<View3> {
+  const r = (a.blanks && typeof a.blanks === "object" ? a.blanks : {}) as Record<string, unknown>;
+  const group = Number(r.group);
+  const say = line(r.say, ANSWER_LONG + 1).replace(/\u2014/g, ", ").replace(/[\uE000-\uF8FF]/g, "").trim();
+  if (r.back !== true && !Number.isInteger(group)) throw new ProposalProblem(NO_BLANK, 409);
+  if (r.back !== true && r.out !== true) {
+    if (!/[\p{L}\p{N}]/u.test(say)) throw new ProposalProblem("Type what goes there first.");
+    if (say.length > ANSWER_LONG) throw new ProposalProblem(`An answer holds ${ANSWER_LONG} letters. Say it shorter.`);
+    if (/[[\]*]/.test(say)) throw new ProposalProblem("Type it without brackets or stars.");
+  }
+  return change(token, id, a.rev, origin, nowMs, (p, _s, now) => {
+    const x = p.p3;
+    if (r.back === true) {
+      if (!putBlankBack(x)) throw new ProposalProblem("The page was changed since, so those lines can't come back.", 409);
+      return log(x, now, "Lines put back");
+    }
+    if (r.out === true) {
+      if (!takeBlankOut(x, group)) throw new ProposalProblem(NO_BLANK, 409);
+      return log(x, now, "Lines with a blank taken out");
+    }
+    if (!fillBlank(x, group, say)) throw new ProposalProblem(NO_BLANK, 409);
+    if (x.tpl) delete x.tpl.last;
+    x.src.figures = [...new Set([...x.src.figures, ...figuresIn(say)])];
+    log(x, now, "A blank filled in");
+  }, { blanks: true });
+}
 export async function patch3(token: string | null, id: string, a: Patch3, origin?: string, nowMs = Date.now()): Promise<View3> {
   const { seed, s, me } = await who(token);
   const p0 = mine3(s, me, id);
@@ -630,6 +668,7 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
   const brand = look?.brand;
   if (a.site !== undefined && !domainOf(a.site)) throw new ProposalProblem("Type the client's website, like larkfield.com.");
   const cases = a.proof !== undefined ? bank(seed, s, me.id, p0.companyId, "") : null;
+  if (a.blanks !== undefined) return answerBlank(token, id, a, origin, nowMs);
   const standing = standingOf(s, me.id, id);
   return change(token, id, a.rev, origin, nowMs, (p, _s, now) => {
     const x = p.p3;
@@ -745,6 +784,13 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
       const nb: P3Block = { id: rid("b"), kind: "custom", title, heading: text(r.heading, 200), body: text(r.body, 6000), ...(cleanLayout(r.layout) ? { layout: cleanLayout(r.layout) } : {}), ...(cleanStyle(r.style) ? { style: cleanStyle(r.style) } : {}) };
       typed(`${nb.heading} ${nb.body}`);
       x.blocks.splice(at, 0, nb);
+      // A copy of a block, or one put back: its blanks belong to the same questions.
+      if (x.tpl?.spots && typeof r.like === "string") {
+        const [now1, one] = [wordsOf(nb), x.blocks.find((q) => q.id === r.like)];
+        const alike = !!one && wordsOf(one) === now1;
+        const places = (x.tpl.spots[r.like] ?? []).filter(([p1, len]) => alike || blanksIn(now1.slice(p1, p1 + len))[0]?.length === len);
+        if (places.length) x.tpl.spots = { ...x.tpl.spots, [nb.id]: places.map(([p1, len, g]) => [p1, len, g]) };
+      }
       x.outline = x.blocks.map((q) => x.outline.find((o) => o.kind === q.kind && (o.kind !== "custom" || norm(o.title) === norm(q.title))) ?? sec(q.kind, q.title, ""));
       log(x, now, `Section created: ${title}`);
     }
@@ -1154,19 +1200,20 @@ function startFrom(x: P3, t: SavedTemplate, o: { client: string; contact: string
   const fee = rowsFor(t);
   x.money = cleanMoney({ ...fee, noticeDays: null });
   x.proof = o.picks;
-  const own1 = (s1: string) => filled(s1, o.client, o.contact);
+  /** For a name in the editor: no client reads it, and it is never a place to fill. */
+  const own1 = (s1: string) => filled(unnumbered(s1).text, o.client, o.contact);
   const labels = new Set<string>();
   /** A section of theirs keeps its small label when that says something its title doesn't, once. Else the title stands alone. */
   const custom = (small: string, heading: string): { title: string; bare?: true } => {
     const [l, h] = [line(small, 52), line(heading, 52) || "Section"];
     if (l && norm(l) !== norm(h) && !labels.has(norm(l))) return labels.add(norm(l)), { title: l };
-    let name = h;
+    let name = h.replace(/\s*\[[^\]]*$/, "") || "Section";
     for (let k = 2; labels.has(norm(name)); k++) name = `${line(heading, 48) || "Section"} ${k}`;
     return labels.add(norm(name)), { title: name, bare: true };
   };
   /** "What we heard" over "What we heard.": their title stands alone. */
   const twice = (kind: BlockKind, title: string): { bare?: true } => (norm(KIND_TITLE[kind]) === norm(title) ? { bare: true } : {});
-  const rules = own1(t.blocks.flatMap((b) => (b.kind === "investment" && b.body ? b.body.split("\n") : [])).join("\n")).split("\n").map((l) => l.replace(/^(?:## |- )/, "")).filter(Boolean);
+  const rules = t.blocks.flatMap((b) => (b.kind === "investment" && b.body ? numbered(b.body, b.groups?.body).split("\n") : [])).join("\n").split("\n").map((l) => l.replace(/^(?:## |- )/, "")).filter(Boolean);
   // A share has no row of its own on the page: it is said with the rules on paying.
   const shared = [t.price, ...(t.packs ?? []).map((k) => k.price)].find((p) => p?.share);
   if (shared && !rules.some((r) => r.includes(`${shared.share!.pct}%`))) rules.unshift(`Plus ${shareWords(shared)}.`);
@@ -1181,18 +1228,19 @@ function startFrom(x: P3, t: SavedTemplate, o: { client: string; contact: string
   };
   for (const b of t.blocks) {
     if (!(BLOCK_KINDS as readonly string[]).includes(b.kind) || (b.kind !== "custom" && x.blocks.some((q) => q.kind === b.kind))) continue;
-    const own = b.from === "yours" && b.body ? pageText(own1(b.body)) : "";
-    const title = own1(b.title);
+    const own = b.from === "yours" && b.body ? pageText(numbered(b.body, b.groups?.body)) : "";
+    const title = numbered(b.title, b.groups?.title);
     // The title says the seat, so the small label over it says only "Proposal".
     if (b.kind === "cover") add("cover", "Cover", t.role ? `${t.role} for ${o.client}` : `Proposal for ${o.client}`, "", { ...b, ...(t.role ? { bare: true as const } : {}) });
-    else if (b.kind === "terms") add("terms", KIND_TITLE.terms, title, [paying, own].filter(Boolean).join("\n"), { layout: "text", ...twice("terms", title) });
-    else if (b.kind === "operator") add("operator", KIND_TITLE.operator, title, own || o.about, { ...(own ? b : {}), ...twice("operator", title) });
+    else if (b.kind === "terms") add("terms", KIND_TITLE.terms, title, [paying, own].filter(Boolean).join("\n"), { layout: "text", ...twice("terms", own1(title)) });
+    else if (b.kind === "operator") add("operator", KIND_TITLE.operator, title, own || o.about, { ...(own ? b : {}), ...twice("operator", own1(title)) });
     else if (b.kind === "custom") {
-      const n = custom(b.label ?? "", title);
+      const n = custom(b.label ?? "", own1(title));
       add("custom", n.title, title, own, { ...b, bare: n.bare });
-    } else add(b.kind, KIND_TITLE[b.kind], CODE_KINDS.includes(b.kind) && b.kind !== "proof" ? "" : title, own, { ...b, ...twice(b.kind, title) });
+    } else add(b.kind, KIND_TITLE[b.kind], CODE_KINDS.includes(b.kind) && b.kind !== "proof" ? "" : title, own, { ...b, ...twice(b.kind, own1(title)) });
   }
   if (paying && !x.blocks.some((b) => b.kind === "terms")) add("terms", KIND_TITLE.terms, "Terms", paying, { layout: "text" });
+  startBlanks(x, o);
   const said = x.blocks.map((b) => `${b.heading}\n${b.body}`).join("\n");
   const again = t.price ? [...new Set([...amountsOf(t.price), amountIn(t.price, "sum") ?? 0])].filter((v) => v > 0 && numbersIn(said).some((n) => n.money && n.value === v)) : [];
   if (again.length && x.tpl) x.tpl.fees = again;

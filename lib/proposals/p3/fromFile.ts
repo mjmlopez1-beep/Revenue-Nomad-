@@ -342,7 +342,7 @@ async function made(token: string | null, { s, me }: Pick<Awaited<ReturnType<typ
     price,
     ...(packs.length ? { packs } : {}),
     ...(price || packs.length ? {} : { unpriced: true as const }),
-    parts: pendingParts(t),
+    parts: pendingParts(t, t.groups),
     stories: t.stories.slice(0, TPL_STORIES_MOST).map((x) => ({ title: line(x.title, EVIDENCE_LIMITS.title), body: x.body.slice(0, EVIDENCE_LIMITS.answer), ...(x.quote ? { quote: x.quote.slice(0, EVIDENCE_LIMITS.quote) } : {}), ...(x.said ? { said: line(x.said, 160) } : {}), ...(x.client ? { client: line(x.client, 120) } : {}) })),
     ...(t.maker ? { firm: line(t.maker, 80) } : {}),
     salt,

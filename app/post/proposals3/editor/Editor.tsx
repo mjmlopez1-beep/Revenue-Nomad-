@@ -21,6 +21,7 @@ import { Look3, LookSoon } from "./Look";
 import { Panel, type LibFilter } from "../library/Library";
 import { SharePanel } from "../share/Share";
 import { ActivityPanel } from "./Activity";
+import { Questions } from "./Questions";
 import { approveDraft, cancelSend, watchSent } from "../../send/sendStore";
 import { UNDO_MS, WORDS } from "@/lib/send/types";
 
@@ -44,6 +45,9 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
   const [details, setDetails] = useState(false);
   const [activity, setActivity] = useState(false);
   const shared = v.state !== "draft" || v.views > 0;
+  // A page just made from a template opens on its questions. After that they wait behind one tap.
+  const asks = locked ? 0 : (v.blanks ?? []).filter((q) => q.say === undefined).length;
+  const [questions, setQuestions] = useState<{ first: number | null } | null>(() => (asks && x.log.length <= 1 ? { first: null } : null));
   const editPricing = () => {
     const b = v.p3.blocks.find((q) => q.kind === "investment");
     setDetails(false), setPreview(false);
@@ -120,6 +124,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
   const askMerlin = (bid: string) => (setSel(bid), setTab("merlin"), setPanel(true), window.setTimeout(() => document.getElementById("p3-ask")?.focus(), 80));
   const fix = (at: string) => {
     setReadyOpen(false), setShare(false);
+    if (at.startsWith("blank:")) return setQuestions({ first: Number(at.slice(6)) });
     if (at.startsWith("same:")) return void patch({ dollars: at.slice(5) }, "Price kept in dollars.");
     if (x.blocks.some((b) => b.id === at)) return setSel(at), document.getElementById(`b-${at}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
     if (at === "proof") return v.bank.length ? (setTab("library"), setFilter("stories"), setPanel(true)) : toEvidence(id);
@@ -212,7 +217,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
         {share ? <SharePanel v={v} busy={!!busy} onClose={() => setShare(false)} onLive={live} onMark={(s) => (s === "draft" ? void mark("draft", "Back to draft.") : setSure(s === "accepted" ? { title: "Mark it accepted?", body: "Use this when they agreed off Merlin. The link closes, the accepted version is fixed, and the pipeline moves to Won.", yes: "Mark accepted", run: () => void mark("accepted") } : { title: "Mark it declined?", body: "The link closes and the pipeline moves to Lost. You can move it back to draft later.", yes: "Mark declined", run: () => void mark("declined") }))} onDays={(n) => void patch({ linkDays: n })} onFix={fix} onCopy={() => void copy()} onGmail={() => void gmail()} onTitle={(t) => void patch({ title: t })} /> : null}
       </header>
       {err ? <p className="pe-toast err" role="alert">{err} <button type="button" onClick={() => setErr(null)}>Dismiss</button></p> : null}
-      {gone ? <p className="pe-toast" role="status">{gone.title} deleted. <button type="button" onClick={() => (void patch({ addBlock: { title: gone.title, heading: gone.heading, body: gone.body, layout: gone.layout, style: gone.style } }), setGone(null))}>Undo</button><button type="button" onClick={() => setGone(null)}>Dismiss</button></p> : null}
+      {gone ? <p className="pe-toast" role="status">{gone.title} deleted. <button type="button" onClick={() => (void patch({ addBlock: { title: gone.title, heading: gone.heading, body: gone.body, layout: gone.layout, style: gone.style, ...(x.tpl ? { like: gone.id } : {}) } }), setGone(null))}>Undo</button><button type="button" onClick={() => setGone(null)}>Dismiss</button></p> : null}
       <div className="pe-work">
         {preview ? null : (
           <aside className={`pe-panel${panel ? " open" : ""}`} aria-label="Library and Merlin">
@@ -221,7 +226,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
           </aside>
         )}
         <main className="pe-stage">
-          {x.by === "manual" && !locked && !preview && hard.length ? <p className="pe-banner gold">{/^Started /.test(x.manualWhy ?? "") ? "" : `${x.manualWhy ?? ""} `}Fill in every section before you share this page.</p> : null}
+          {asks && !preview ? <p className="pe-banner gold" data-asks><b>{asks === 1 ? "1 question to answer" : `${asks} questions to answer`}</b> <button type="button" onClick={() => setQuestions({ first: null })}>{asks === 1 ? "Answer it" : "Answer them"}</button></p> : v.blanks?.length && !locked && !preview ? <p className="pe-banner live" data-asks>Every blank is filled in <button type="button" onClick={() => setQuestions({ first: null })}>Change an answer</button></p> : x.by === "manual" && !locked && !preview && hard.length ? <p className="pe-banner gold">{/^Started /.test(x.manualWhy ?? "") ? "" : `${x.manualWhy ?? ""} `}Fill in every section before you share this page.</p> : null}
           {preview ? <p className="pe-banner">Preview as the client. This is what {v.proposal.signer?.name || "they"} will see. It is not the live link and is not counted as a view. <button type="button" onClick={() => setPreview(false)}>Back to editing</button></p> : v.state === "live" ? <p className="pe-banner live">Live. Your own visits and previews are not counted. Move it back to draft (in the page menu) to change it.</p> : null}
           {canvas(!locked && !preview)}
         </main>
@@ -257,6 +262,13 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
             <div className="ps-two"><button type="button" className="ps-btn" onClick={() => setTplName(null)}>Cancel</button><button type="button" className="ps-btn solid" disabled={!tplName.trim()} onClick={() => void saveTemplate()}>Save template</button></div>
           </div>
         </div>
+      ) : null}
+      {questions && !locked ? (
+        <Questions v={v} first={questions.first} onClose={() => setQuestions(null)} send={async (a) => {
+          const r = await api({ op: "patch", id, rev: v.proposal.rev, blanks: a });
+          if (r.error) return r.error;
+          return take(r), null;
+        }} />
       ) : null}
       {sure ? (
         <div ref={sureRef} className="ps-modal" role="alertdialog" aria-modal="true" aria-labelledby="pe-sure-h">

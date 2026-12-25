@@ -208,7 +208,7 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
         <span className="pe-pill">
           <button type="button" title="Move up" aria-label={`Move ${b.title} up`} disabled={i === 0} onClick={() => move(b.id, -1)}><Ic n="up" /></button>
           <button type="button" title="Move down" aria-label={`Move ${b.title} down`} disabled={i === x.blocks.length - 1} onClick={() => move(b.id, 1)}><Ic n="down" /></button>
-          {code ? null : <button type="button" title="Clone" aria-label={`Clone ${b.title}`} onClick={() => patch({ addBlock: { title: b.title, heading: b.heading, body: b.body, layout: layoutOf(b), style: b.style, after: b.id } })}><Ic n="copy" /></button>}
+          {code ? null : <button type="button" title="Clone" aria-label={`Clone ${b.title}`} onClick={() => patch({ addBlock: { title: b.title, heading: b.heading, body: b.body, layout: layoutOf(b), style: b.style, after: b.id, ...(x.tpl ? { like: b.id } : {}) } })}><Ic n="copy" /></button>}
           {code ? null : <button type="button" title="Save to your library" aria-label={`Save ${b.title} to your library`} onClick={() => onSaveBlock(b.id)}><Ic n="star" /></button>}
           {fixed || b.kind === "cover" ? null : <button type="button" title="Delete" aria-label={`Delete ${b.title}`} onClick={() => onDelete(b)}><Ic n="trash" /></button>}
         </span>

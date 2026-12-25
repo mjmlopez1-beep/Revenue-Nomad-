@@ -6,6 +6,7 @@
  * what must be settled before the page can be shared. Pure.
  */
 import { money$, numbersIn, moneyProblems, totals, type Money } from "./money";
+import { blanksOf, openBlanks } from "./blanks";
 import { blankWords, otherMoney } from "./tpl";
 import type { P3, P3Block, P3Flag } from "./types";
 
@@ -115,6 +116,11 @@ export function readyCheck(p3: P3, signer: { name: string; email: string } | nul
   const asked = new Set(p3.money.rows.filter((r) => !r.amount && asks?.rows[r.id]).map((r) => `${r.label || "A fee"}: amount to confirm`));
   for (const m of moneyProblems(p3.money).filter((x) => !asked.has(x))) out.push({ id: `money-${out.length}`, label: m, at: m === "Minimum term" ? "term" : "money" });
   if (p3.stage === "page") {
+    // Blanks that stood for the same words are one question, and one answer fills them all.
+    if (p3.tpl?.spots) for (const q of openBlanks(blanksOf(p3, ""))) {
+      const b = p3.blocks.find((x) => x.id === q.lines[0].block);
+      out.push({ id: `blank-${q.group}`, label: `${b?.heading || b?.title || "Page"}: ${blankWords(q.blank) ?? "fill the blank"}${q.places > 1 ? `, in ${q.places} places` : ""}`, at: `blank:${q.group}` });
+    }
     for (const b of p3.blocks) {
       if (b.kind === "investment" || b.kind === "proof" || b.kind === "accept") continue;
       const words = `${b.heading}\n${b.body}`;
@@ -125,7 +131,7 @@ export function readyCheck(p3: P3, signer: { name: string; email: string } | nul
       // Their own words say the price once more ("What we charge: $9,000 a month"), and the page's price is another one now.
       else if (p3.tpl?.fees && oldPrice(words, p3.tpl.fees, p3.money)) out.push({ id: `price-${b.id}`, label: `${b.heading || b.title}: still says ${oldPrice(words, p3.tpl.fees, p3.money)}`, at: b.id });
       // A page from a template waits until each of its blanks is answered.
-      else if (p3.tpl && blankWords(words)) out.push({ id: `blank-${b.id}`, label: `${b.heading || b.title}: ${blankWords(words)}`, at: b.id });
+      else if (p3.tpl && !p3.tpl.spots && blankWords(words)) out.push({ id: `blank-${b.id}`, label: `${b.heading || b.title}: ${blankWords(words)}`, at: b.id });
       // Pounds in a story can be right. Beside a price in dollars the member is told, and nothing waits for it.
       const other = asks && Object.keys(asks.rows).length && !asks.words.some((a) => words.includes(a)) ? otherMoney(words)[0] : undefined;
       if (other) out.push({ id: `other-${b.id}`, label: `${b.heading || b.title}: says ${other}, and your price is in dollars`, soft: true, at: b.id });

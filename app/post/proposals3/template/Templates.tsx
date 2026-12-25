@@ -27,6 +27,7 @@ import { HowThis } from "../../HowThis";
 import { api, type Res } from "../api";
 import { Ic } from "../icons";
 import { TPL_ACCEPT, answer, readFile, type Answers } from "./tpl-api";
+import { Say, spoken } from "./blank";
 import "./templates.css";
 
 /** What the member asks Claude or ChatGPT for, word for word. */
@@ -372,11 +373,6 @@ function Agree({ q, err, busy, onBack, onSay }: { q: NonNullable<TemplateCheck["
 
 /* ---------- the check ---------- */
 
-/** Words with their blanks drawn as blanks: "a call each Friday with [who you work with]". */
-const BLANK: Record<string, string> = { "[client]": "client", "[client contact]": "their contact", "[contact]": "contact", "[date]": "date", "[amount]": "price", "[name]": "name", "[number]": "number", "[your tool]": "your tool", "[place]": "place", "[detail]": "detail" };
-/** The same in a label nobody sees, only hears. */
-const spoken = (t: string) => t.replace(/\[[^\]]+\]/g, (m) => BLANK[m] ?? m);
-const Say = ({ t }: { t: string }) => <>{t.split(/(\[(?:client contact|client|contact|date|amount|name|number|your tool|place|detail)\])/).map((x, i) => (BLANK[x] ? <i key={i} className="tpl-blank">{BLANK[x]}</i> : x))}</>;
 type Gone_ = CheckRow["gone"][number];
 /** A line that came out, with its names back in the blanks. */
 const withNames = (g: Gone_) => {
