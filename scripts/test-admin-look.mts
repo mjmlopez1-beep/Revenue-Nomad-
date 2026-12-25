@@ -62,6 +62,7 @@ const workflows = await import("../app/api/workflows2/route");
 const PS = await import("../lib/proposals/store");
 const DS = await import("../lib/documents/store");
 const { PDFDocument, StandardFonts } = await import("pdf-lib");
+const { looking } = await import("../lib/look");
 const { wayIn } = await import("../lib/paths/ways");
 const pub = T.tableInternals.pubId as (id: string) => string;
 type Kept = { pipeline?: Record<string, { entries: { id: string; stage: string }[] }>; moves?: Record<string, unknown>; routes?: Record<string, unknown> };
@@ -145,7 +146,13 @@ console.log("\nThe same admin in their own view");
   check("opening Pipeline moves the deal nobody answered to Quiet", (await get(table, "/api/table?pipeline=1", TOK.LONG, false)) === 200 && (await stageOf(ID.LONG, "plLONGold")) === "quiet", await stageOf(ID.LONG, "plLONGold"));
   for (const [what, h, url, body] of await taps("l", TOK.LONG)) {
     const was = await theirs(ID.LONG);
-    const r = await post(h, url, TOK.LONG, false, body);
+    // Another tab of theirs still looks as a member and keeps writing: writes share one queue, and its look is not this one's.
+    let done = false;
+    const tab = looking(ID.LONG, async () => {
+      while (!done) await Promise.all([1, 2, 3].map(() => T.tableInternals.mutate(() => undefined)));
+    });
+    const r = await post(h, url, TOK.LONG, false, body).finally(() => (done = true));
+    await tab;
     check(`${what} is saved`, r.status === 200 && (await theirs(ID.LONG)) !== was, r);
   }
   for (const [what, h, url, body] of doors) {

@@ -14,7 +14,7 @@ const g = globalThis as { __merlinLook?: AsyncLocalStorage<string> };
 const look = (g.__merlinLook ??= new AsyncLocalStorage<string>());
 /** Run `fn` as this admin's look. */
 export const looking = <T>(adminId: string, fn: () => T): T => look.run(adminId, fn);
-/** Is this member the admin who is only looking? */
+/** Is this member the admin who is only looking? Ask before `mutate`, never in it: writes queue, and one can run in another request's turn. */
 export const isLooking = (memberId: string): boolean => look.getStore() === memberId;
 /** Does this request come from an admin who is only looking? */
 export const lookingNow = (): boolean => look.getStore() !== undefined;

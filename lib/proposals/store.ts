@@ -617,12 +617,14 @@ export async function linkProposal(token: string | null, id: string, a: { compan
   const now = new Date(nowMs).toISOString();
   // Proof empty and nothing sent yet: the closest one or two of the member's ready cases fill it (Evidence Bank, Close).
   const proof = proofOpen(p0) && T.closeNow(s0, me0.id, nowMs) ? await autoProof(me0.id, co.internal) : null;
+  // Asked here: a write can run in another request's turn.
+  const looks = isLooking(me0.id);
   return T.mutate((s) => {
     const me = memberOf(seed, s, token);
     const p = mine(s, me, id);
     if (p.companyId === co.internal) return recOf(p, nowMs, origin);
     // Already out or signed, the link moves their deal: not from an admin's look at Merlin as a member (lib/look.ts).
-    if (isLooking(me.id) && (p.sends.some((x) => fullySigned(x)) || live(currentSend(p), nowMs))) throw new ProposalProblem(AS_MEMBER_SAY, 403);
+    if (looks && (p.sends.some((x) => fullySigned(x)) || live(currentSend(p), nowMs))) throw new ProposalProblem(AS_MEMBER_SAY, 403);
     p.companyId = co.internal;
     p.companyPub = pub;
     if (!p.companyName) p.companyName = co.name || cleanLine(a.name, 120);
