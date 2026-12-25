@@ -7,7 +7,7 @@
  * One screen shows at a time, on a stack: a phone's Back and the "‹ Money" link both take the top one off, and the screen under
  * it comes back where it was scrolled to. One entry on the browser's history serves the whole stack.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { cloneElement, isValidElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { backEntryIds, openBackEntry } from "../../../../ui/layer";
 import { useToast } from "../../../../ui/shared";
 import { tapDeal, usePipeline } from "../../../pipelineStore";
@@ -69,7 +69,7 @@ function asked(at: MoneyTabProps["at"], deals: readonly PipelineRec[] | undefine
 /** Each ask opens its screen once: coming back to the tab later opens Money itself. */
 let opened: MoneyTabProps["at"];
 
-export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps) {
+export function MoneyTab({ tabs: bar, toBoard, openDeal, addDeal, at }: MoneyTabProps) {
   const { page, failed } = useMoney();
   const act = useAct();
   const app = useAppMaybe();
@@ -106,6 +106,9 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
     step.current = "on";
     setStack([{ k: "home" }]);
   }, []);
+  // "+ Add" beside the tabs adds a client here, not a deal. (On a computer the bar is the way back to the deals.)
+  const adds = isValidElement<{ onAdd?: () => void }>(bar) && !!bar.props.onAdd;
+  const tabs = useMemo(() => (adds ? cloneElement(bar as React.ReactElement<{ onAdd?: () => void; adds?: string }>, { onAdd: () => go({ k: "start" }), adds: "Add a client" }) : bar), [bar, adds, go]);
   // Asked while Money is open already (a deal's page over it said "They signed").
   useEffect(() => {
     if (at === opened) return;
@@ -185,6 +188,7 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
         page,
         wide: !!wide,
         tabs,
+        adds,
         go,
         back,
         backTo: nameOf(stack[stack.length - 2], name),
@@ -206,7 +210,7 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
       {stack.length > 1 && <Keeper onBack={back} />}
       {!mo ? (
         <>
-          {tabs}
+          {failed ? bar : tabs}
           {failed ? (
             <Card>
               <h1 className="mo-h2" role="alert">

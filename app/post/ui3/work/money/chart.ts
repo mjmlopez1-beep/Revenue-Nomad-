@@ -66,6 +66,8 @@ export interface SkyShape {
   /** One month's width. */
   cw: number;
   blocks: Block[];
+  /** Each month's height: the top of its tallest block. */
+  tops: number[];
   risers: (Rect & { tone: Tone })[];
   /** Where the best case is under the goal. */
   gaps: Rect[];
@@ -84,6 +86,35 @@ export const usdShort = (cents: number): string => {
   const cut = (x: number) => String(Math.round(x * 10) / 10);
   return n >= 999_950 ? `$${cut(n / 1_000_000)}m` : n >= 1000 ? `$${cut(n / 1000)}k` : `$${n}`;
 };
+/** What most of these months pay. A quarter's pay in whole dollars leaves one month a dollar off ($3,333, $3,334, $3,333): it is said once. */
+const usual = (list: readonly number[]): number => {
+  const seen = new Map<number, number>();
+  for (const n of list) if (n) seen.set(n, (seen.get(n) ?? 0) + 1);
+  return [...seen].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0;
+};
+/** The most a month pays, that dollar aside. */
+const mostOf = (list: readonly number[]): number => ((top) => usual(list.filter((n) => n >= top - 100)))(Math.max(0, ...list));
+/** A name on two lines at most, cut only after a whole word: "Dunmere Freight Forwarding…". */
+export function twoLines(name: string, width: number, size: number, weight: number, measure: Measure): string {
+  const words = name.split(/\s+/);
+  const lines = (list: string[]) => {
+    let [n, line] = [1, ""];
+    for (const w of list) {
+      const next = line ? `${line} ${w}` : w;
+      if (line && measure(next, size, weight) > width) (n++, (line = w));
+      else line = next;
+    }
+    return n;
+  };
+  if (lines(words) <= 2) return name;
+  for (let k = words.length - 1; k > 1; k--) {
+    const cut = words.slice(0, k);
+    while (cut.length > 1 && /^(?:and|&|of|the|for)$/i.test(cut[cut.length - 1])) cut.pop();
+    cut.push(`${cut.pop()}…`);
+    if (lines(cut) <= 2) return cut.join(" ");
+  }
+  return `${words[0]}…`;
+}
 const daysIn = (month: string): number => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
 /** Letter spacing of the chart's 12px words (money.css .mo-t12). */
 export const TIGHT = -0.2;
@@ -131,7 +162,9 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
   const best = months.map((m) => m.best);
   const paid = rows.filter((r) => r.cells.some((c) => c.committed || c.forecast));
   const byKind = o.by === "kind" || paid.length > 5;
-  const same = (a: number, b: number) => Math.abs(a - b) < 50;
+  // The odd dollar of a quarter's pay is no step.
+  const odd = 50 + 100 * rows.length;
+  const same = (a: number, b: number) => Math.abs(a - b) < odd;
 
   /* ---- the shapes, from the ground up ---- */
   const parts: Part[] = [];
@@ -147,7 +180,7 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
     stack("c", months.map((m) => m.committed), [["Committed"]]);
     stack("r", months.map((m) => m.renewals), named ? [["Renewals"]] : [["Your clients", "If they stay"], ["If they stay"]]);
     const one = out.length === 1 ? out[0] : null;
-    const a = one ? Math.max(...one.cells.map((_, i) => signsOf(one, i))) : 0;
+    const a = one ? mostOf(one.cells.map((_, i) => signsOf(one, i))) : 0;
     const more = one && plus(one) ? " more" : "";
     stack(
       "p",
@@ -159,19 +192,28 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
   } else {
     const lastSure = (r: ChartRow) => r.cells.reduce((n, c, i) => (c.committed ? i : n), -1);
     const size = (r: ChartRow) => Math.max(...r.cells.map((c) => c.committed + c.forecast));
-    const clients = paid.filter((r) => r.cells.some((c, i) => c.committed || staysOf(r, i))).sort((a, b) => lastSure(b) - lastSure(a) || size(b) - size(a));
-    const say = ({ name, short }: ChartRow["face"], cond: string, more = "") => (level: number) => [
-      [name, `${usd(level)}${more} ${cond}`],
-      [name, usd(level) + more],
-      [`${name} ${usd(level)}${more} ${cond}`],
-      [`${name} ${usd(level)}${more}`],
-      ...(cond === "committed" ? [["Committed", usd(level)], ["Committed"]] : []),
-      [short, usd(level) + more],
-      [short],
-    ];
+    // Money's own order from the ground up. Somebody who starts paying later stands on top, so nobody moves up a floor in that month.
+    const starts = (r: ChartRow) => r.cells.findIndex((c, i) => c.committed || staysOf(r, i));
+    const clients = paid.filter((r) => starts(r) >= 0).sort((a, b) => starts(a) - starts(b) || lastSure(b) - lastSure(a) || size(b) - size(a));
+    // A long name gets shorter first: how much it is, and what it hangs on, stay.
+    const say = ({ name, short }: ChartRow["face"], cond: string, more = "") => (level: number) => {
+      const a = usd(level) + more;
+      return [
+        [name, `${a} ${cond}`],
+        [short, `${a} ${cond}`],
+        [`${name} ${a} ${cond}`],
+        [`${short} ${a} ${cond}`],
+        [name, a],
+        [`${name} ${a}`],
+        ...(cond === "committed" ? [["Committed", a], ["Committed"]] : []),
+        [short, a],
+        [`${short} ${a}`],
+        [short],
+      ];
+    };
     for (const r of clients) {
       const stays = r.cells.map((_, i) => staysOf(r, i));
-      const line = `${r.face.name}, ${usd(Math.max(...r.cells.map((c, i) => c.committed + stays[i])))} ${stays.some(Boolean) ? "if they stay" : "committed"}`;
+      const line = `${r.face.name}, ${usd(mostOf(r.cells.map((c, i) => c.committed + stays[i])))} ${stays.some(Boolean) ? "if they stay" : "committed"}`;
       stack("c", r.cells.map((c) => c.committed), say(r.face, "committed"), r.id, line);
       stack("r", stays, say(r.face, "if they stay"), r.id, line);
     }
@@ -180,7 +222,7 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
     for (const r of paid.filter((r) => first(r) >= 0).sort((a, b) => first(a) - first(b) || size(b) - size(a))) {
       const asks = r.cells.map((_, i) => signsOf(r, i));
       const more = plus(r) ? " more" : "";
-      stack("p", asks, say(r.face, "if they sign", more), `${r.id} signs`, `${r.face.name}, ${usd(Math.max(...asks))}${more} if they sign`);
+      stack("p", asks, say(r.face, "if they sign", more), `${r.id} signs`, `${r.face.name}, ${usd(mostOf(asks))}${more} if they sign`);
     }
   }
 
@@ -189,7 +231,7 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
   const gaps: Rect[] = [];
   for (let i = 0; i < N; i++) {
     const goal = goals[i];
-    if (goal === null || best[i] >= goal) continue;
+    if (goal === null || best[i] >= goal || same(best[i], goal)) continue;
     const g = missed[missed.length - 1];
     if (g && g.j === i - 1) {
       g.j = i;
@@ -204,6 +246,7 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
   for (const p of parts) {
     // The same shape going on at another level keeps no gap; anything else beside it does.
     const joins = (a: number, b: number) => a >= 0 && b < N && !!p.v[a] && !!p.v[b] && Math.min(p.hi[a], p.hi[b]) - Math.max(p.lo[a], p.lo[b]) > 0;
+    const own: { block: Block; hi: number }[] = [];
     for (let i = 0; i < N; ) {
       if (!p.v[i]) {
         i++;
@@ -211,14 +254,16 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
       }
       let j = i;
       while (j + 1 < N && p.v[j + 1] && same(p.lo[j + 1], p.lo[i]) && same(p.hi[j + 1], p.hi[i])) j++;
-      const lift = p.lo[i] > 0 ? 2 : 0;
-      const tall = Math.max(3, Y(p.hi[i] - p.lo[i]) - lift);
-      const free = (a: number) => a < 0 || a >= N || best[a] < p.hi[i] - 50;
+      // A thin one lies right on the block under it, at least 4px thick: with air under it, it would float.
+      const thin = Y(p.hi[i] - p.lo[i]) < 6;
+      const lift = p.lo[i] > 0 && !thin ? 2 : 0;
+      const tall = Math.max(thin ? 4 : 3, Y(p.hi[i] - p.lo[i]) - lift);
+      const free = (a: number) => a < 0 || a >= N || best[a] < p.hi[i] - odd;
       const x0 = i * cw + (i === 0 || joins(i - 1, i) ? 0 : 1);
       // Where the shape goes on, the two halves overlap a little: edges that only meet show a hairline between them.
       const x1 = (j + 1) * cw - (j === N - 1 ? 0 : joins(j, j + 1) ? -0.6 : 1);
       const y0 = Y(p.lo[i]) + lift;
-      blocks.push({ tone: p.tone, x0, x1, y0, y1: y0 + tall, rl: free(i - 1) && !joins(i - 1, i) ? 4 : 0, rr: free(j + 1) && !joins(j, j + 1) ? 4 : 0 });
+      own.push({ hi: p.hi[i], block: { tone: p.tone, x0, x1, y0, y1: y0 + tall, rl: free(i - 1) && !joins(i - 1, i) ? 4 : 0, rr: free(j + 1) && !joins(j, j + 1) ? 4 : 0 } });
       // The riser between two levels of one shape, so its top reads as one line.
       if (p.tone !== "c" && joins(j, j + 1)) {
         const [a, b] = [Y(p.hi[j]), Y(p.hi[j + 1])].sort((m, n) => m - n);
@@ -227,7 +272,11 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
       }
       i = j + 1;
     }
+    // Drawn thicker than it is, a thin one would stand over its own shape beside it: one level is one flat top.
+    for (const { block, hi } of own) blocks.push({ ...block, y1: Math.max(...own.filter((q) => same(q.hi, hi)).map((q) => q.block.y1)) });
   }
+
+  const tops = months.map((_, i) => Math.max(0, ...blocks.filter((b) => b.x0 < (i + 1) * cw - 2 && b.x1 > i * cw + 2).map((b) => b.y1)));
 
   /* ---- the goal ---- */
   const goalY = goals.map((g) => (g === null ? null : Y(g)));
@@ -259,6 +308,7 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
     if (r && same(r.n, n)) r.j = i;
     else runs.push({ i, j: i, n });
   });
+  for (const r of runs) r.n = usual(best.slice(r.i, r.j + 1));
   const wn = (n: number) => wide(usd(n), num, 700);
   const firstFits = runs[0].n > 0 && (runs[0].j + 1) * cw >= wn(runs[0].n) + 10;
   let now: SkyShape["now"] = null;
@@ -348,6 +398,8 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
     if (!left) break;
     const w = wn(r.n);
     const [a, b] = [r.a * cw, (r.b + 1) * cw];
+    // Wider than its months, it would be read as their neighbor's.
+    if (w > b - a) continue;
     const xs = (r.last && r.a < r.i ? [b - w - 8, (a + b - w) / 2] : b - a >= w + 8 ? [(a + b - w) / 2, a + 6, b - w - 2] : [(a + b - w) / 2, a + 3, b - w - 1]).map((q) => Math.min(Math.max(q, 0), W - w));
     const at = (x: number, y: number): Rect => ({ x0: x, x1: x + w, y0: y, y1: y + num + 4 });
     const y = Math.max(...best.slice(r.a, r.b + 1).map(Y)) + 4;
@@ -358,7 +410,8 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
       left--;
       continue;
     }
-    // No clean air above: just under the edge, in the block's own ink.
+    // No clean air above: just under the edge, in the block's own ink. Never inside one client's band, where it would be read as theirs.
+    if (!byKind) continue;
     const under = Math.min(...best.slice(r.a, r.b + 1).map(Y)) - num - 9;
     let ink: Txt["ink"] = "ink";
     x = xs.find((q) => {
@@ -426,7 +479,7 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
     const line = `${projects.length === 1 ? projects[0].face.name : `${projects.length} projects`}, ${usd(projects.reduce((n, r) => n + r.once, 0))} once`;
     if (at >= 0) once = { x: at * cw + cw / 2 - 5, line };
   }
-  return { w: W, h: H, cw, blocks, risers, gaps, goals: dashes, now, texts, below, once };
+  return { w: W, h: H, cw, blocks, tops, risers, gaps, goals: dashes, now, texts, below, once };
 }
 
 /* ---------- one client's year ---------- */
@@ -469,12 +522,12 @@ export function stripOf(row: Pick<ChartRow, "kind" | "cells" | "more">, months: 
       }
       const [lo, hi] = span(i, tone);
       let j = i;
-      while (j + 1 < N && v[j + 1] === v[i] && span(j + 1, tone).join() === `${lo},${hi}`) j++;
+      while (j + 1 < N && v[j + 1] && Math.abs(v[j + 1] - v[i]) <= 100 && span(j + 1, tone).join() === `${lo},${hi}`) j++;
       const x0 = i * cw + (i ? 1 : 0);
       const x1 = (j + 1) * cw - (j < N - 1 ? 1 : 0);
       const y0 = lo && lo + 1;
       const y1 = hi < o.h ? hi - 1 : hi;
-      const a = usd(v[i]);
+      const a = usd(usual(v.slice(i, j + 1)));
       // On top of another part of the month: that much more.
       const n = tone !== "o" && (lo || (tone === "p" && onTop(row, i))) ? `${a} more` : a;
       const say = { c: [`${n} a month`, n], r: [`${n} a month if they stay`, `${n} if they stay`, ...(lo ? [] : ["If they stay"]), n], p: [`${n} a month if they sign`, `${n} if they sign`, n], o: [`${a} once`, a] }[tone];

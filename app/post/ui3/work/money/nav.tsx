@@ -40,6 +40,8 @@ export interface Mo {
   /** The box is as wide as a computer's page: two columns, a table, the schedule. */
   wide: boolean;
   tabs: React.ReactNode;
+  /** The tabs have "+ Add" beside them, which adds a client here. */
+  adds: boolean;
   go: (r: Route) => void;
   /** One screen back. */
   back: () => void;
