@@ -8,9 +8,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { askNote, catchupNote, congratsNote, connectNote, coSay, dayWords, helloNote, meetNote, offerNote, type W2Co, type W2Help, type W2Way, type W2Who } from "@/lib/paths/warm2Core";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
-import { myLink, useToast } from "../../../ui/shared";
+import { useToast } from "../../../ui/shared";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { copyText } from "../../hooks";
+import { inviteUrl } from "../../earnBack";
 import { sendInvite } from "../../growStore";
 import { HowThis } from "../../HowThis";
 import { noEmailWords } from "../../NoEmail";
@@ -125,12 +126,9 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
     staleW2();
     onClose();
   }, onClose);
-  // The member's link to Merlin, for an invite: added under their words.
-  const [link, setLink] = useState<string | null>(null);
-  useEffect(() => {
-    if (job.kind === "invite") void myLink().then(setLink);
-  }, [job.kind]);
-  const full = job.kind === "invite" && link ? `${body.trim()}\n\n${link}` : body;
+  // The member's invite link, under their words: the join page with their code, like every other invite. Never their own sign-in link, which opens their account.
+  const link = job.kind === "invite" ? inviteUrl(c.me.inviteCode) : null;
+  const full = link ? `${body.trim()}\n\n${link}` : body;
 
   const say = async () => {
     if (busy) return;
@@ -265,7 +263,7 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
       {!onMerlin && !who.email ? <p className="m-small" data-w2-noemail>{noEmailWords(f)}</p> : null}
       {!onMerlin && who.email ? <SubjectBox className="wp-subj" value={subject} onChange={setSubject} label="Subject" /> : null}
       <textarea value={body} maxLength={2000} aria-label={onMerlin ? `Your message to ${f}` : `Your note to ${f}`} onChange={(e) => setBody(e.target.value)} />
-      {job.kind === "invite" && link ? <p className="m-small w2-link">{link}</p> : null}
+      {link ? <p className="m-small w2-link">{link}</p> : null}
       {err || approve.err ? <p className="w2-err" role="alert">{err ?? approve.err}</p> : null}
       <div className="w2-sheet-b">
         {onMerlin ? (

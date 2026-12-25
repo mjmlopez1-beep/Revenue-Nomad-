@@ -31,7 +31,8 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { claimsOn, once, tries } from "./db/claims";
-import { escHtml, footerNote, mailButton, mailCode, mailH, mailLinkLine, mailP, mailShell, mailSmall, oneLine } from "./email";
+import { growOf } from "./growCore";
+import { emailEnabled, escHtml, footerNote, mailButton, mailCode, mailH, mailLinkLine, mailP, mailShell, mailSmall, oneLine } from "./email";
 
 /** How long an emailed sign-in or join link and its code work (owner QA audit 2026-12-10, SEC-2: 15 minutes, once). */
 export const SIGNIN_TTL_MS = 15 * 60 * 1000;
@@ -270,13 +271,47 @@ export async function rotateToken(token: string | null): Promise<string | null> 
   return T.mutate((s, seed) => {
     const me = memberByToken(seed, token, s);
     if (!me) return null;
-    const joined = s.members.find((x) => x.id === me.id);
-    if (joined) joined.token = fresh;
-    else s.tokens = { ...(s.tokens ?? {}), [me.id]: fresh };
-    // Links waiting in an inbox somewhere stop working too, and so does a browser waiting on one.
-    if (s.signins?.length) s.signins = s.signins.filter((x) => x.memberId !== me.id);
-    if (s.signinWaits?.length) s.signinWaits = s.signinWaits.filter((x) => x.memberId !== me.id);
+    setToken(s, me.id, fresh);
     return fresh;
+  });
+}
+
+function setToken(s: State, id: string, fresh: string) {
+  const joined = s.members.find((x) => x.id === id);
+  if (joined) joined.token = fresh;
+  else s.tokens = { ...(s.tokens ?? {}), [id]: fresh };
+  // Links waiting in an inbox somewhere stop working too, and so does a browser waiting on one.
+  if (s.signins?.length) s.signins = s.signins.filter((x) => x.memberId !== id);
+  if (s.signinWaits?.length) s.signinWaits = s.signinWaits.filter((x) => x.memberId !== id);
+}
+
+/**
+ * RN_RENEW_LINKS=<a moment, like 2026-12-23>: everyone who used Merlin since then gets a new personal sign-in link, once. The
+ * old one opens nothing, on any device, and they sign in again by email. For a time when links may have reached someone else:
+ * until December 25, 2026, Warm paths' "Invite to Merlin" put the member's own sign-in link under their note, where their
+ * invite link belongs, and a note that was copied leaves no record of who sent one.
+ *
+ * Give a whole day: a visit is written at most every 6 hours, and always at the day's first (touch, lib/table.ts). Nobody is
+ * locked out: with email off it waits, and a member with no address on file keeps their link and is counted. Set again to
+ * another moment, it runs once more; and once more too if a state from before it is put back.
+ */
+export async function renewLinks(nowMs = Date.now()): Promise<number | null> {
+  const from = Date.parse(process.env.RN_RENEW_LINKS?.trim() || "none");
+  if (!Number.isFinite(from) || from > nowMs || !emailEnabled()) return null;
+  const mark = new Date(from).toISOString();
+  if ((await loadState()).grow?.newLinks === mark) return null;
+  return T.mutate((s, seed) => {
+    const g = growOf(s);
+    if (g.newLinks === mark) return null;
+    const here = Object.entries(s.seen ?? {}).filter(([, at]) => Date.parse(at) >= from);
+    const known = here.flatMap(([id]) => memberById(seed, s, id) ?? []);
+    const back = known.filter((m) => m.email?.includes("@"));
+    for (const m of back) setToken(s, m.id, randomBytes(12).toString("base64url"));
+    g.newLinks = mark;
+    // Counts, never who. An assistant connected since then stays connected: it is counted, to look at by hand.
+    const apps = (s.connector?.grants ?? []).filter((x) => Date.parse(x.createdAt) >= from).length;
+    console.log(`sign-in links: ${back.length} new, for everyone here since ${mark.slice(0, 10)}, ${known.length - back.length} kept (no email on file), ${apps} assistant${apps === 1 ? "" : "s"} connected since`);
+    return back.length;
   });
 }
 

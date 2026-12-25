@@ -10,7 +10,7 @@
  */
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -113,6 +113,45 @@ async function rules() {
   check("a joined member gets a new token too, and the old one stops", !!jFresh && (await t.memberForToken(jm.token)) === null && (await t.memberForToken(jFresh))?.id === j.id);
   check("links waiting in an inbox stop working after a rotation", (await si.redeemLink(pending.token)) === null);
   check("nobody signed in means no rotation", (await si.rotateToken("made-up")) === null && (await si.rotateToken(null)) === null);
+
+  // Found and fixed 2026-12-25: Warm paths' "Invite to Merlin" put the member's own sign-in link in the note.
+  console.log("\nThe member's own sign-in link stays with the member");
+  const appDir = path.join(import.meta.dirname, "..", "app");
+  const asks = readdirSync(appDir, { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f) && /\bmyLink\b/.test(readFileSync(path.join(appDir, f), "utf8")));
+  check("one place on the pages asks for it (Copy in Settings), and hands it to no other file", asks.sort().join() === "api/table/route.ts,ui/shared.tsx" && !/export[^\n]*\bmyLink\b/.test(readFileSync(path.join(appDir, "ui/shared.tsx"), "utf8")), asks);
+  // RN_RENEW_LINKS: a new link for everyone here since a moment (a copied note leaves no record of who sent one).
+  const hana = "tok-hana-000001";
+  const ada = "tok-ada-0000001";
+  const nia = "tok-nia-0000001";
+  await t.tableInternals.mutate((s) => {
+    s.members.push({ ...s.members[0], id: "mem_nomail", name: "Nia Nomail", email: "", token: nia });
+    s.seen = { mem_sal: "2026-12-24T10:00:00.000Z", mem_hana: "2026-12-23T00:10:00.000Z", mem_ada: "2026-12-22T23:50:00.000Z", mem_nomail: "2026-12-24T10:00:00.000Z", mem_gone: "2026-12-24T10:00:00.000Z" };
+  });
+  const same = async () => (await t.memberForToken(fresh))?.id === "mem_sal" && (await t.memberForToken(hana))?.id === "mem_hana" && !JSON.parse(onDisk()).grow?.newLinks;
+  const mail = () => Object.assign(process.env, { RESEND_API_KEY: "re_made_up", RN_EMAIL_FROM: "Merlin <x@example.com>" });
+  mail();
+  check("without RN_RENEW_LINKS nobody's link changes", (await si.renewLinks()) === null && (await same()));
+  for (const bad of ["yes", "", "2099-01-01"]) {
+    process.env.RN_RENEW_LINKS = bad;
+    check(`nor with "${bad}", which is no moment that has been`, (await si.renewLinks()) === null && (await same()));
+  }
+  process.env.RN_RENEW_LINKS = "2026-12-23";
+  for (const k of ["RESEND_API_KEY", "RN_EMAIL_FROM"]) delete process.env[k];
+  check("with email off nobody could sign in again, so nothing changes yet", (await si.renewLinks()) === null && (await same()));
+  mail();
+  const waiting = await si.createSignIn("mem_sal", "signin");
+  check("everyone here since that day gets a new link", (await si.renewLinks()) === 2 && JSON.parse(onDisk()).grow.newLinks === "2026-12-23T00:00:00.000Z");
+  check("their old link opens nothing, nor does one waiting in an inbox", (await t.memberForToken(fresh)) === null && (await t.memberForToken(hana)) === null && (await si.redeemLink(waiting.token)) === null);
+  check("someone last here the day before keeps theirs", (await t.memberForToken(ada))?.id === "mem_ada");
+  check("so does a member with no email on file: it is their only way in", (await t.memberForToken(nia))?.id === "mem_nomail");
+  const again = await si.createSignIn("mem_sal", "signin");
+  const salNow = await si.redeemLink(again.token);
+  check("they sign in again by email", salNow?.id === "mem_sal");
+  await t.tableInternals.mutate((s) => void (s.seen.mem_ada = new Date().toISOString()));
+  check("it runs once: a visit after it changes nothing", (await si.renewLinks()) === null && (await t.memberForToken(salNow.token))?.id === "mem_sal" && (await t.memberForToken(ada))?.id === "mem_ada");
+  process.env.RN_RENEW_LINKS = "2026-12-24";
+  check("another day runs once more", (await si.renewLinks()) === 2 && (await si.renewLinks()) === null && (await t.memberForToken(salNow.token)) === null && (await t.memberForToken(ada)) === null);
+  for (const k of ["RESEND_API_KEY", "RN_EMAIL_FROM", "RN_RENEW_LINKS"]) delete process.env[k];
 
   console.log("\nThe email");
   const e = si.oneTimeEmail("Sal Starter", "https://post.example.com/?k=oABC", "042917", "signin");
