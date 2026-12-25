@@ -7,13 +7,13 @@ import { plusDays, sameDay } from "../money";
 import type { BookTerm, SowAsk, SowChoice, SowDraft, SowRow } from "../moneyTypes";
 import { FORM } from "../moneyWords";
 import { NOBODY, placed, rowsOf } from "./draft";
-import { clientIn, familyOf, guessed, isPerson, ofOthers, written, type Own } from "./names";
+import { clientIn, familyOf, guessed, isPerson, ofOthers, written, type Own, companiesIn, HOLDING, nobody, oneAndSame, signersIn } from "./names";
 import { LISTED, pricesIn, raiseIn, sharesIn, type Per, type Price } from "./pay";
 import { nearName, saidName } from "./same";
 import { settle, uniq, type Cand, type Said, type Settled, type Why } from "./settle";
-import { aftersIn, daysIn, freeExit, hoursIn, lengthsIn, noExit, noMinimum, noticesIn, order, signaturesIn, signingIn, type After, type Days, type FoundDay, type FoundNotice } from "./term";
+import { aftersIn, daysIn, endsOn, freeExit, hoursIn, lengthsIn, noExit, noMinimum, noticesIn, order, signaturesIn, signingIn, type After, type Days, type FoundDay, type FoundNotice } from "./term";
 import { blockAt, cite, isOpen, sentence, sentenceAt, type Cite, type FileText } from "./text";
-import { amountsIn, datesIn, dayOf, daysOf, lastDay, monthsOf, shortDay, spanWords, type Cur, type Span } from "./values";
+import { amountsIn, datesIn, dayOf, daysOf, lastDay, monthsOf, NUMBER_WORDS, shortDay, spanWords, wordsToNumber, type Cur, type Span } from "./values";
 import { CHOICE, FIELD, LINE, oftenWords, payWords, Q, TAB } from "./words";
 
 type Length = Pick<Span, "n" | "unit" | "business">;
@@ -110,6 +110,17 @@ function byTheMonth(f: FileText): (p: Price) => boolean {
   f.blocks.forEach((b, k) => {
     if (!b.cells || b.order) return void (col = -1);
     const texts = b.cells.map((c) => f.text.slice(c.at, c.end));
+    // "Billing month | Amount" over one row for each month, the last of them for every month after.
+    if (texts.length === 2 && /^\W*(?:(?:billing|calendar|service|invoice)\s+)?(?:months?|period)\W*$/i.test(texts[0]) && /^\W*(?:amounts?|fees?|prices?|rates?|retainer|cost)\W*$/i.test(texts[1])) {
+      const rows: { at: number; end: number }[] = [];
+      let last = "";
+      for (let n = k + 1; f.blocks[n]?.cells?.length === 2 && !f.blocks[n].order; n++) {
+        last = f.text.slice(f.blocks[n].cells![0].at, f.blocks[n].cells![0].end);
+        if (!MONTH_ROW.test(last.replace(FROM_THEN_ON, ""))) break;
+        rows.push(f.blocks[n].cells![1]);
+      }
+      if (rows.length > 1 && FROM_THEN_ON.test(last)) cols.push(...rows);
+    }
     if (k !== was + 1) col = -1;
     was = k;
     if (!texts.some((t) => /[$€£]|\d,\d{3}/.test(t))) return void (col = texts.findIndex((t, i) => i > 0 && /^\W*(?:monthly\b|(?:fee|price|rate|retainer|cost)s?\s*(?:\(?\s*(?:per|a|each|\/)\s*mo(?:nth)?)|per month\b)/i.test(t)));
@@ -117,12 +128,23 @@ function byTheMonth(f: FileText): (p: Price) => boolean {
   });
   return (p) => cols.length > 1 && !p.open && cols.some((c) => p.at >= c.at && p.at < c.end);
 }
+/** "April 2027 and each month after", "July 2027 onward": the last row of a table by the month, and the pay from then on. */
+const FROM_THEN_ON = /[\s,]*(?:\(?\s*(?:and\s+)?(?:(?:each|every|all)\s+(?:following\s+)?months?(?:\s+(?:after|thereafter|following|that follows))?|onwards?|ongoing|thereafter|after(?:wards)?|later|on|beyond|forward)\s*\)?|\+)\W*$/i;
 const PICK = /\b(?:option|package|tier|plan|choice|alternative)\b/i;
 const Q_WORDS = ["first", "second", "third", "fourth"];
 /** "Jan 2027", alone in the first column. */
 const cellDay = (t: string): string | null => {
+  t = t.replace(FROM_THEN_ON, "");
   const d = datesIn(t);
   return d.length === 1 && d[0].y !== undefined && !d[0].odd && t.trim().length < 24 ? dayOf(d[0])?.day ?? null : null;
+};
+/** "February - April 2027", alone in a cell: its first day. */
+const cellFrom = (t: string): string | null => {
+  const m = t.trim().match(/^([a-z]{3,9})\.?(?:\s+(20\d\d))?\s*(?:-|to|through|thru)\s*([a-z]{3,9})\.?\s+(20\d\d)$/i);
+  if (!m) return null;
+  const [a, b] = [m[1], m[3]].map((x) => MONTHS.findIndex((n) => n.slice(0, 3).toLowerCase() === x.slice(0, 3).toLowerCase() && n.toLowerCase().startsWith(x.toLowerCase().replace(/^sept$/, "sep"))) + 1);
+  if (!a || !b) return null;
+  return `${m[2] ?? Number(m[4]) - Number(a > b)}-${String(a).padStart(2, "0")}-01`;
 };
 /** "January to March 2027 | $6,000", "April to June 2027 | $7,500": each row has its own first day, one after the other. */
 function risingRows(f: FileText, prices: Price[], today: string): { main: Price; steps: Pay["steps"]; rows: { at: number; end: number }[] } | null {
@@ -137,7 +159,7 @@ function risingRows(f: FileText, prices: Price[], today: string): { main: Price;
     const q = head.match(/\bq([1-4])\s*,?\s*(?:of\s+)?(20\d\d)\b/i) ?? head.match(/\b(first|second|third|fourth) quarter,?\s*(?:of\s+)?(20\d\d)\b/i);
     const n = q ? (/\d/.test(q[1]) ? Number(q[1]) : Q_WORDS.indexOf(q[1].toLowerCase()) + 1) : 0;
     const starts = inRow(days.starts);
-    const from = q ? `${q[2]}-${String(n * 3 - 2).padStart(2, "0")}-01` : starts.length === 1 ? starts[0].day : cellDay(f.text.slice(b.cells[0].at, b.cells[0].end));
+    const from = q ? `${q[2]}-${String(n * 3 - 2).padStart(2, "0")}-01` : starts.length === 1 ? starts[0].day : cellDay(f.text.slice(b.cells[0].at, b.cells[0].end)) ?? b.cells.map((c) => cellFrom(f.text.slice(c.at, c.end))).find(Boolean) ?? null;
     if (!from) continue;
     list.push({ p, from, to: inRow(days.ends)[0]?.day ?? null, at: b.at, end: b.end });
   }
@@ -230,8 +252,10 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
   // "$4,250 every two weeks", "$950 per day": the price is said back and what it comes to in a month is asked. Never "a project".
   const tick = cents([...all.filter((p) => ticks(p) && !p.open), ...theirs.flatMap(({ c, p }) => (p && !p.per && !p.open && (c.per === "day" || c.per === "week") ? [p.often ? p : { ...p, per: c.per }] : []))].filter((p) => p.cur === "USD"));
   // "10 days at $1,600 a day, for a total of $16,000": the whole of it is what the days come to, and the file says it.
-  const comesTo = strong.some((p) => (p.role === "total" || p.role === "once") && tick.some((t) => p.cents > t.cents && Number.isInteger(p.cents / t.cents)));
-  if (tick.length && !claims?.badPrice && !comesTo && !strong.some((p) => p.per) && !all.some((p) => p.per === "month" && p.role === "fee")) return ask("unit", [...tick, ...cents(strong.filter((p) => (p.role === "total" || p.role === "once") && !p.own && !tick.some((t) => t.cents === p.cents)))], "retainer");
+  // By the week it is not: that is pay that comes in all the time, and which of the two they mean is asked.
+  const comesTo = strong.some((p) => (p.role === "total" || p.role === "once") && tick.some((t) => t.per === "day" && p.cents > t.cents && Number.isInteger(p.cents / t.cents)));
+  const byMonth = all.filter((p) => p.per === "month" && p.role === "fee" && !p.open);
+  if (tick.length && !comesTo && (byMonth.length ? !strong.some((p) => p.per && !ticks(p)) : !strong.some((p) => p.per)) && byMonth.every((p) => tick.some((t) => sameMoney(p, t)))) return ask("unit", [...tick, ...cents(byMonth), ...cents(strong.filter((p) => (p.role === "total" || p.role === "once") && !p.own && !tick.some((t) => t.cents === p.cents)))], "retainer");
   if (!strong.length) {
     if (open.length) return ask("open", open, open[0].per === "hour" ? "hourly" : open[0].per ? "retainer" : null);
     // Nothing says plainly which sum is the pay: those that stand where the price is given, or are a fee, are offered.
@@ -283,9 +307,9 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
     let rows: Pay["rows"];
     if (monthly.length > 1) {
       const rising = risingRows(f, by("month"), today);
-      const plan = rising ?? scheduleOf(f, monthly);
+      const plan = rising ?? scheduleOf(f, monthly) ?? stretches(f, monthly, today);
       if (!plan) return ask("options", monthly, "retainer");
-      rows = rising?.rows;
+      rows = "rows" in plan ? (plan.rows as Pay["rows"]) : undefined;
       main = plan.main;
       steps = plan.steps;
     }
@@ -353,6 +377,37 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
   }
   return ask(whole.length > 1 ? "options" : "none", whole, "project");
 }
+/** "Two days a week", "8 days per month", "Days per week | 3": how many days are worked, where the file says it as what to expect and not as the most. */
+function daysWorked(f: FileText): { n: number; per: "week" | "month"; at: number; end: number }[] {
+  const out: { n: number; per: "week" | "month"; at: number; end: number }[] = [];
+  const put = (words: string, per: string, at: number, end: number) => {
+    const n = /^\d/.test(words) ? Number(words) : wordsToNumber(words) ?? 0;
+    const unit = /week/i.test(per) ? ("week" as const) : ("month" as const);
+    if (n > 0 && n <= (unit === "week" ? 5 : 23) && !blockAt(f, at)?.order && !isOpen(f, at, end) && !out.some((x) => x.n === n && x.per === unit)) out.push({ n, per: unit, at, end });
+  };
+  const NUM = `(?:\\d{1,2}(?:\\.5)?|${NUMBER_WORDS})`;
+  for (const m of f.text.matchAll(new RegExp(`(?<![\\d.,$-])(${NUM})(?:\\s*\\(\\d{1,2}\\))?(?:\\s*(?:-|to|or)\\s*(${NUM}))?\\s+(?:full |working |billable )?days?\\s*(?:/|per|an?|each|every|in (?:an?|each|any))\\s*(?:calendar )?(week|month)\\b`, "gi"))) {
+    if (/\b(?:up to|maximum(?: of)?|not (?:to )?exceed(?:ing)?|no more than|at most|exceeds?|more than|over|beyond)\s*(?:an?\s+)?$/i.test(f.text.slice(Math.max(0, m.index - 24), m.index)) || /\b(?:remote|office|site|person)\b/i.test(f.text.slice(m.index + m[0].length, m.index + m[0].length + 14))) continue;
+    put(m[1], m[3], m.index, m.index + m[0].length);
+    if (m[2]) put(m[2], m[3], m.index, m.index + m[0].length);
+  }
+  // "Usual month: 8 days".
+  for (const m of f.text.matchAll(/\b(?:usual|typical|normal|average|standard|expected)\s+(week|month)\s*(?:is|of|:|\|)?\s*(\d{1,2})\s+(?:working )?days\b/gi)) put(m[2], m[1], m.index, m.index + m[0].length);
+  for (const m of f.text.matchAll(/(?<=^|\n)[^\n:|$]{0,24}\bdays(?:\s*(?:per|a|each|\/)\s*(week|month))?\s*[:|]\s*(\d{1,2})(?:\s*(?:-|to)\s*(\d{1,2}))?(?:\s*(?:per|a|each|\/)\s*(week|month))?\s*(?=\n|$|[.;])/gi)) {
+    const per = m[1] ?? m[4];
+    if (!per || /\b(?:max|most|up to|notice|vacation|holiday|net|payment)\b/i.test(m[0])) continue;
+    put(m[2], per, m.index, m.index + m[0].length);
+    if (m[3]) put(m[3], per, m.index, m.index + m[0].length);
+  }
+  return out;
+}
+/** What a price by the day, the week or every two weeks comes to in a usual month: a button, worked out from the file's own numbers. */
+function aMonth(f: FileText, p: Price): number[] {
+  if (p.often) return [Math.round((p.cents * p.often) / 12)];
+  if (p.per === "week") return [Math.round((p.cents * 52) / 12)];
+  if (p.per !== "day") return [];
+  return daysWorked(f).slice(0, 2).map((d) => (d.per === "month" ? Math.round(p.cents * d.n) : Math.round((p.cents * d.n * 52) / 12)));
+}
 /** One price said two ways: $102,000 a year is $8,500 a month, and $200 an hour for 40 hours is $8,000. */
 function sameMoney(a: Price, b: Price): boolean {
   const [big, small] = a.cents >= b.cents ? [a, b] : [b, a];
@@ -397,6 +452,27 @@ function scheduleOf(f: FileText, prices: Price[]): { main: Price; steps: Pay["st
     steps.push({ from: `${d.y}-${String(d.m).padStart(2, "0")}-${String(d.d ?? 1).padStart(2, "0")}`, cents: p.cents, p });
   }
   return { main, steps };
+}
+
+/** "$10,000 per month for Phase 1 (February 1 to April 30, 2027) and $7,500 per month for Phase 2 (May 1, 2027 to January 31, 2028)": each price has its own first and last day, and one starts the day after the other ends. */
+function stretches(f: FileText, prices: Price[], today: string): { main: Price; steps: Pay["steps"]; rows: { at: number; end: number }[] } | null {
+  const days = daysIn(f, today);
+  const list = [...prices].sort((a, b) => a.at - b.at);
+  // The days stand after each price, or before each.
+  const read = (after: boolean) => list.map((p, i) => {
+    const b = blockAt(f, p.at);
+    if (!b || b.order) return null;
+    const s = sentenceAt(f, p.at);
+    const [at, end] = b.cells ? [b.at, b.end] : after ? [p.at, Math.min(list[i + 1]?.at ?? s.end, s.end)] : [i && list[i - 1].at >= s.at ? list[i - 1].end : s.at, p.end];
+    if (PICK.test(f.text.slice(at, end))) return null;
+    const inside = (all: FoundDay[]) => all.filter((d) => d.at >= at && d.at < end && !d.open && !d.unsure && !d.or);
+    const [starts, ends] = [inside(days.starts), inside(days.ends)];
+    return starts.length === 1 && ends.length === 1 && starts[0].day < ends[0].day ? { p, at, end, from: starts[0].day, to: ends[0].day } : null;
+  });
+  type Row = NonNullable<ReturnType<typeof read>[number]>;
+  const known = [read(true), read(false)].find((l) => l.every(Boolean)) as Row[] | undefined;
+  if (!known || known.length < 2 || known.some((r, i) => i > 0 && Math.abs(apart(r.from, known[i - 1].to)) !== 1)) return null;
+  return { main: known[0].p, steps: known.slice(1).map((r) => ({ from: r.from, cents: r.p.cents, p: r.p })), rows: known.map(({ at, end }) => ({ at, end })) };
 }
 
 /** "The first six months are fixed", "after the initial term": something may keep them until then. */
@@ -484,7 +560,7 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
 
   /* who */
   let name: string | null = who.sure?.name ?? null;
-  const known = [...(who.sure ? [who.sure] : []), ...who.maybe].filter((n, i, list) => !/^(?:inc|llc|llp|ltd|corp|co|plc|limited)\.?$/i.test(n.name) && list.findIndex((x) => x.name === n.name) === i);
+  const known = [...(who.sure ? [who.sure] : []), ...who.maybe].filter((n, i, list) => !/^(?:inc|llc|llp|ltd|corp|co|plc|limited)\.?$/i.test(n.name) && !nobody(n.name) && list.findIndex((x) => x.name === n.name) === i);
   const same = nearName;
   if (x.client) name = x.client;
   else if (C?.client === "not there") name = null;
@@ -498,8 +574,21 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
     else if (known.some((k) => same(k.name, v)) && !C.client.open && (known.filter((k) => !isPerson(k.name)).length < 2 || C.client.plain)) name = v;
     // Only people are named by the rules, and the second reader points at the company in a line that agrees or signs.
     else if (C.client.plain && !C.client.open && !isPerson(v) && known.every((k) => isPerson(k.name)) && !familyOf(f, v).length) name = v;
-    if (!name && !own && !known.some((k) => same(k.name, v))) known.push({ name: v, at: C.client.at, end: C.client.end });
+    if (!name && !own && !nobody(v) && !known.some((k) => same(k.name, v))) known.push({ name: v, at: C.client.at, end: C.client.end });
     if (name) name = written(f.text, name);
+  }
+  if (name && !x.client) {
+    // The company that signs is another than the one named as the client, or a holding company is named and the file has the one it
+    // is for: which of them it is, is asked, with both.
+    const signing = signersIn(f, x.own);
+    const others = signing.length ? (signing.some((n) => oneAndSame(n.name, name!)) ? [] : signing) : HOLDING.test(name) ? companiesIn(f, x.own).filter((n) => !same(n.name, name!)) : [];
+    if (others.length) {
+      const was = name;
+      const at = f.text.indexOf(was);
+      const list = [{ name: was, at: Math.max(0, at), end: Math.max(0, at) + was.length }, ...others.map((n) => ({ ...n, name: written(f.text, n.name) })), ...known];
+      known.splice(0, known.length, ...list.filter((n, i) => list.findIndex((y) => oneAndSame(y.name, n.name)) === i));
+      name = null;
+    }
   }
   if (!name) {
     // The file's own name says who: "Birchwell Software SOW.pdf". A button when its words say it too, else what the field starts with.
@@ -554,9 +643,8 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
       const often = ticks(p);
       // Two rates by the day or the week: neither is said to be theirs.
       const one = a.offers.filter(ticks).length === 1;
-      // Twenty-six pays a year, or twenty-four, come to so much in a usual month.
-      const comes = (o: Price) => Math.round((o.cents * o.often!) / 12);
-      const buttons = often ? a.offers.filter((o) => (o.often && one) || (!ticks(o) && (!o.per || o.per === "month"))).map((o) => (o.often ? choice(payWords(comes(o), "month"), { kind: "retainer", cents: comes(o) }, o) : choice(o.per ? said(o) : `${said(o)} once`, set(o), o))) : a.offers.flatMap((o) => [...(each ? [choice(payWords(each, "month"), { kind: "retainer", cents: each }, o)] : []), choice(o.per ? said(o) : `${said(o)} once`, set(o), o)]);
+      const comes = often ? [...new Set(aMonth(f, p))] : [];
+      const buttons = often ? [...(one ? comes.map((c) => choice(payWords(c, "month"), { kind: "retainer", cents: c }, p)) : []), ...a.offers.filter((o) => !ticks(o) && (!o.per || o.per === "month") && !comes.includes(o.cents)).map((o) => choice(o.per ? said(o) : `${said(o)} once`, set(o), o))] : a.offers.flatMap((o) => [...(each ? [choice(payWords(each, "month"), { kind: "retainer", cents: each }, o)] : []), choice(o.per ? said(o) : `${said(o)} once`, set(o), o)]);
       asks.push({ k: "amount", q: often ? (one ? Q.perMonth(N, p.often ? oftenWords(p.cents, p.often, p.cur) : said(p)) : Q.monthly(N)) : Q.kind(N), tab: TAB.check, choices: buttons.slice(0, CHOICES_MOST), type: "money", field: buttons.length ? FIELD.other : FIELD.month });
     } else if (a.offers.length) {
       if (a.kind) term.kind = a.kind;
@@ -608,6 +696,13 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
   const stepped = new Set(pay.steps.map((s) => s.from));
   const all = daysIn(f, today);
   const daysRead = { ...all, starts: all.starts.filter((d) => !inside(d, table.slice(1)) && !((d.priced || pay.main?.p.role === "old" || AMENDS.test(head.slice(0, 400))) && stepped.has(d.day))), ends: all.ends.filter((d) => !inside(d, table.slice(0, -1))) };
+  // The table's rows follow each other without a gap: its first day is the work's first, and its last day the last, when no other day speaks for them.
+  if (table.length > 1) {
+    const [head0, tail] = [daysRead.starts.filter((d) => inside(d, table.slice(0, 1))), daysRead.ends.filter((d) => inside(d, table.slice(-1)))];
+    const whole = (d: FoundDay) => !d.month && !d.open && !d.unsure && !d.or;
+    if (head0.length === 1 && whole(head0[0]) && daysRead.starts.length === 1) daysRead.starts = [{ ...head0[0], strong: true }];
+    if (tail.length === 1 && whole(tail[0]) && daysRead.ends.length === 1) daysRead.ends = [{ ...tail[0], strong: true }];
+  }
   const two = ["start", "until", "also"].some(unsure) ? null : apartRows(f, pay, daysRead, C);
   const only = (d: FoundDay): Settled<string> => ({ sure: { v: d.day, key: d.day, at: d.at, end: d.end, strong: true }, why: "none", offers: [] });
   // "$6,000 in January and $4,000 a month from February": something is paid before that day.
@@ -695,7 +790,9 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
   const whenLocked = locked === "ask" ? { when: { k: "until", not: [0] } } : {};
   const rows: { k: string; label: string; value: string }[] = [];
   if (kind !== "project" && locked !== "monthly") {
-    const after = settle(afters.map((a): Cand<After> => ({ v: a.then, key: a.then, at: a.at, end: a.end, strong: a.strong && !unsure("then"), ...(a.open ? { open: true as const } : {}) })), C?.after, String);
+    // "This Agreement will expire on January 3, 2028", and nothing about a time after it.
+    const closes = !afters.length && fixed && until ? endsOn(f, until) : null;
+    const after = settle([...afters, ...(closes && !elsewhere(closes.at) ? [{ ...closes, then: "ends" as const }] : [])].map((a): Cand<After> => ({ v: a.then, key: a.then, at: a.at, end: a.end, strong: a.strong && !unsure("then"), ...(a.open ? { open: true as const } : {}) })), C?.after, String);
     // "for the fee after month 3": what the file says of the time after, and what a renewal lasts.
     if (after.sure) {
       term.then = after.sure.v;
@@ -743,6 +840,8 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
       if (no && (!outs.length || way?.later)) seen("early", no);
       else if (whole) seen("early", way!);
       else if (!no && way && (way.after || way.anytime) && !way.later && !whole) early(way.days, way);
+      // "Either party may terminate this Agreement upon 30 days' notice", in a sentence of its own: the first months too.
+      else if (!no && way && way.plain && !way.later && !whole && !leaving && out.sure) early(way.days, way);
       else if (!no && way && !way.later && !whole && !phase && !renews && !/\b(?:initial|first|minimum) (?:term|period|commitment)\b/i.test(f.text)) early(way.days, way);
       // "May leave at any time and needs no reason", and further on how many days before: the two are one way out.
       else if (!no && way && !way.later && !whole && !leaving && out.sure && free && !HOLDS.test(f.text)) early(way.days, way);
