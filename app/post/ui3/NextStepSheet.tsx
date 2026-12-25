@@ -26,7 +26,7 @@ import { catchUpRoute } from "@/lib/paths/ties";
 import { seatOfName } from "./coIntel";
 import { CompanyNoteSheet, holderDraft, useSeatKnown } from "./CompanyPeople";
 import { DraftSheet, PersonDraftSheet, personNote, useResolved } from "./PersonCard";
-import { askedOf, dealOf, stepOnDeal } from "./dealState";
+import { askedOf, dealOf, paperToSign, stepOnDeal } from "./dealState";
 import { openDealPaper } from "./dealPaper";
 import { useRecord } from "./recordStore";
 import { markRoute } from "./askRoute";
@@ -72,7 +72,7 @@ export function NextStepSheet({ id, rec: given, onClose: close, route, onNone }:
   // Nothing to draft from here: the company's own page has every way to reach it.
   const closed = !!deal && (!isOpen(deal.stage) || (!route && stepOnDeal(deal)));
   // The client signed: the member's own signature is the step (lib/dealNext.ts "sign"), never another note to them.
-  const sign = !route && deal && isOpen(deal.stage) && deal.stage !== "reach" && deal.paper?.tone === "you" ? deal.paper : null;
+  const sign = route ? null : paperToSign(deal);
   const none = onNone ?? (() => c.openCompany(id));
   const away = !route && !answer && !asked && !(deal && isOpen(deal.stage) && deal.stage !== "reach") && (!i || i.c.hidden ||  (!!rec && !rec.wayIn.route && !rec.wayIn.record && rec.wayIn.kind !== "write"));
   useEffect(() => {

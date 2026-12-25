@@ -147,7 +147,8 @@ export function dueSummaryWords(c: { today: number; late: number }): string | nu
 function whenOf(r: PipelineRec, key: NextKey, today: string): { due: string; hot: boolean } {
   const d = dueWords(r.due, today);
   if (key === "first") return { due: "Nothing sent yet", hot: false };
-  if (key === "sign") return { due: "Due today", hot: true };
+  // The client signed and the member is next: due today at Proposal. A deal that stands earlier keeps its own day, so a late one never looks fresh.
+  if (r.stage === "proposal" && r.paper?.tone === "you") return { due: "Due today", hot: true };
   // The step already says the day of a call ahead.
   if (key === "call") return { due: d.text === "Due today" ? d.text : "", hot: d.hot };
   if (key === "seat" || key === "client") return { due: r.won?.start ? `Starts ${monthShort(r.won.start)}` : "", hot: false };

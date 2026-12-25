@@ -28,7 +28,7 @@ import { moneySowOn } from "./moneySow/flag";
 import { sowState } from "./moneySow/reads";
 import { nameIn, siteIn, typedText } from "./moneyTyped";
 import type { Agreed, BookClient, BookTerm, MoneyAnswer, MoneyBook, MoneyOp, MoneyPage, MoneySource, MoneyTap, SourceClient, SourceDeal, SowState, Suggestion, TermInput } from "./moneyTypes";
-import { booked, dealFrom, dropTakenBack, hasTakenBack, saysOf, signedAs, signingOf, stampOf, wonAt, type OnFile } from "./moneyWins";
+import { booked, dealFrom, dropTakenBack, hasTakenBack, markTakenBack, saysOf, signedAs, signingOf, stampOf, wonAt, type OnFile } from "./moneyWins";
 import { CLIENT, LOCKED, MONEY_LIMITS, NO, SAY, START, planNote } from "./moneyWords";
 import { plainNote } from "./moveNote";
 import { parseOwn } from "./ownKeys";
@@ -255,7 +255,7 @@ const outside = (x: MoneySource): MoneySource => ({
   ...x,
   clients: x.clients.map((c) => {
     const bare = "companyId" in c ? (omit(c, "companyId") as SourceClient) : c;
-    return bare.terms.some((t) => t.won !== undefined || t.saw !== undefined || t.paper !== undefined) ? { ...bare, terms: bare.terms.map((t) => omit(t, "won", "saw", "paper") as BookTerm) } : bare;
+    return bare.terms.some((t) => t.won !== undefined || t.saw !== undefined || t.paper !== undefined || t.revoked) ? { ...bare, terms: bare.terms.map((t) => omit(t, "won", "saw", "paper", "revoked") as BookTerm) } : bare;
   }),
   drafts: x.drafts.map((d) => omit(d, "companyId", "key")),
 });
@@ -317,7 +317,8 @@ const sorted = (v: unknown): unknown =>
     : v && typeof v === "object"
       ? Object.fromEntries(
           Object.entries(v)
-            .filter(([, x]) => x !== undefined)
+            // A signature taken back since, on the Pipeline, is no change of the record's own.
+            .filter(([k, x]) => x !== undefined && k !== "revoked")
             .sort(([a], [b]) => (a < b ? -1 : 1))
             .map(([k, x]) => [k, sorted(x)]),
         )
@@ -356,6 +357,7 @@ function putBack(b: MoneyBook, p: Part): void {
 /** Lists with nothing in them are not kept, and what has had its day goes. */
 function tidied(b: MoneyBook, entries: readonly P.PipelineEntry[], today: string, nowMs: number): MoneyBook {
   sweepDrafts(b, nowMs);
+  markTakenBack(b, entries);
   dropTakenBack(b, entries, nowMs);
   if (b.later) b.later = Object.fromEntries(Object.entries(b.later).filter(([, day]) => day > today));
   if (b.not) b.not = b.not.slice(-NOT_KEPT);
@@ -378,7 +380,7 @@ export function sweepMoney(s: State, memberId: string, nowMs: number): boolean {
 
 /** A deal's own Undo past its minutes. It holds what the tap changed, and on the new Pipeline only the member's next tap there clears it. */
 const lateUndo = (e: P.PipelineEntry, nowMs: number): boolean =>
-  !!e.markUndo && (P.pipe2On() || e.markUndo.post !== undefined) && !(nowMs - Date.parse(e.markUndo.at) <= P.MARK_UNDO_MS);
+  !!e.markUndo && (P.pipe2On() || e.markUndo.post !== undefined) && !(nowMs - Date.parse(P.undoAtOf(e.markUndo)) <= P.MARK_UNDO_MS);
 const SWEEP_MS = 60 * 60_000;
 let sweptAt = 0;
 /**
@@ -455,7 +457,7 @@ function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Me
     const e = was.deal && log?.entries.find((x) => x.id === was.deal!.id);
     if (was.deal) {
       // The deal as the tap left it, or changed since only beside what the tap did.
-      if (!e || (printOf(dealNow(e)) !== was.deal.now && e.markUndo?.at !== was.deal.mark.at)) return changed;
+      if (!e || (printOf(dealNow(e)) !== was.deal.now && (!e.markUndo || P.undoAtOf(e.markUndo) !== P.undoAtOf(was.deal.mark)))) return changed;
       const [prev, post] = [was.deal.mark.prev, was.deal.mark.post].map((v) => (v ? (parseOwn(v) as { stage?: P.Stage }) : {}));
       if (post.stage && post.stage !== e.stage) return changed;
       if (prev.stage && P.isOpen(prev.stage) && !P.isOpen(e.stage) && P.otherOpen(log!, e)) return { ok: false, say: NO.undoDeal(merlin.face(e.companyId)?.name ?? LOCKED) };
@@ -587,7 +589,7 @@ const dealNow = (e: P.PipelineEntry) => omit(e, "markUndo", "updatedAt");
 /** What a tap changed on a deal, as the Pipeline itself keeps it for Undo. */
 function undoOf(e: P.PipelineEntry, before: string, nowMs: number): Before["deal"] {
   P.keepUndo(e, before, nowMs);
-  return e.markUndo?.at === new Date(nowMs).toISOString() ? { id: e.id, mark: plainCopy(e.markUndo), now: printOf(dealNow(e)) } : undefined;
+  return e.markUndo && P.undoAtOf(e.markUndo) === new Date(nowMs).toISOString() ? { id: e.id, mark: plainCopy(e.markUndo), now: printOf(dealNow(e)) } : undefined;
 }
 
 /**

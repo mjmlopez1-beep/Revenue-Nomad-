@@ -6,6 +6,9 @@
  *   dealFrom(...)   a proposal, with what was agreed about it in Money
  *   tieDeal(...)    a won deal's own terms are about to change: what it was signed as is noted first (lib/pipelineActions.ts)
  *   dropDeal(...)   a deal taken out of the pipeline leaves nothing here (lib/pipelineActions.ts)
+ *   noteTakenBack(...)  a deal stopped being won: its agreement is marked in the same save (lib/pipelineActions.ts, lib/moneyStore.ts)
+ *   mergedWins(...)     two copies of a company become one: a win at each counts beside the other (lib/companyMerge.ts)
+ *   mergedDeals(...)    two deals at one company became one (lib/companyMerge.ts)
  *
  * The rules (owner and lead, Dec 24, 2026):
  *   One deal is one agreement, `mt_<deal>`. A deal that was won counts at once, by what the deal says and what was agreed in
@@ -188,16 +191,20 @@ function follow(t: BookTerm, e: Entry, name: string, today: string): BookTerm {
 /** The Undo of the tap that closed this deal still runs, and brings the signature back: what it was before. */
 function mayReturn(e: Entry | undefined, nowMs: number): boolean {
   const u = e?.markUndo;
-  if (!u?.prev || !(nowMs - Date.parse(u.at) <= P.MARK_UNDO_MS)) return false;
+  if (!u?.prev || !(nowMs - Date.parse(P.undoAtOf(u)) <= P.MARK_UNDO_MS)) return false;
   return (parseOwn(u.prev) as { stage?: unknown } | null)?.stage === "won";
+}
+/** The agreement a deal made itself, not one typed by hand or kept from a paper that the deal was signed as. */
+const madeBy = (t: BookTerm): boolean => !!t.deal && (t.id === `mt_${t.deal}` || t.id === `mt_${t.deal}_2`);
+/** Its signature was taken back, or given again since. The deal says so, and once the deal itself is gone the mark it left. */
+function unsaid(t: BookTerm, deals: ReadonlyMap<string, Entry>): boolean {
+  const e = madeBy(t) ? deals.get(t.deal!) : undefined;
+  return e ? e.stage !== "won" || (t.won !== undefined && wonAt(e) > t.won) : !!t.revoked;
 }
 /** Agreements whose signature was taken back, or given again since: the deal's own, and the renewals that go on from them. One the member typed by hand is theirs, whatever became of the deal. */
 function takenBack(terms: readonly BookTerm[], deals: ReadonlyMap<string, Entry>): Set<string> {
   const out = new Set<string>();
-  for (const t of terms) {
-    const e = t.deal ? deals.get(t.deal) : undefined;
-    if (e && t.id.startsWith(`mt_${t.deal}`) && (e.stage !== "won" || (t.won !== undefined && wonAt(e) > t.won))) out.add(t.id);
-  }
+  for (const t of terms) if (unsaid(t, deals)) out.add(t.id);
   for (let n = -1; n !== out.size; ) {
     n = out.size;
     for (const t of terms) if (t.told && !t.deal && t.replaces && out.has(t.replaces)) out.add(t.id);
@@ -333,13 +340,68 @@ export function dealFrom(e: Entry, agreed: Agreed | undefined, face: OnFile | nu
 /* ---------- what goes ---------- */
 
 const keepsAgreed = (b: MoneyBook, id: string, e: Entry | undefined, nowMs: number): boolean =>
-  !!e && !b.clients.some((c) => c.terms.some((t) => t.deal === id)) && (P.isOpen(e.stage) || e.stage === "quiet" || e.stage === "won" || (!!e.markUndo && nowMs - Date.parse(e.markUndo.at) <= P.MARK_UNDO_MS));
+  !!e && !b.clients.some((c) => c.terms.some((t) => t.deal === id)) && (P.isOpen(e.stage) || e.stage === "quiet" || e.stage === "won" || (!!e.markUndo && nowMs - Date.parse(P.undoAtOf(e.markUndo)) <= P.MARK_UNDO_MS));
 /** Is something here only because a tap could still be undone, and no longer can be? */
 export function hasTakenBack(b: MoneyBook, entries: readonly Entry[], nowMs: number): boolean {
   if (!b.agreed && !b.clients.some((c) => c.terms.some((t) => t.deal))) return false;
   const deals = new Map(entries.map((e) => [e.id, e]));
   if (Object.keys(b.agreed ?? {}).some((id) => !keepsAgreed(b, id, deals.get(id), nowMs))) return true;
   return b.clients.some((c) => ((back) => c.terms.some((t) => back.has(t.id) && !(t.deal && mayReturn(deals.get(t.deal), nowMs)) && !(t.told && !t.deal && c.terms.some((x) => x.deal && back.has(x.id) && mayReturn(deals.get(x.deal), nowMs)))))(takenBack(c.terms, deals)));
+}
+/**
+ * A deal that stopped being won leaves a mark on its agreement in the very same save, and one that is won again takes it off. So
+ * the agreement never counts again by itself once that deal is gone, whatever took it: the pipeline's limit, a company that was
+ * on file twice, a Google account forgotten. A deal that is gone and never was taken back says nothing: what was signed stays.
+ */
+export function markTakenBack(b: MoneyBook, entries: readonly Entry[]): boolean {
+  if (!b.clients.some((c) => c.terms.some((t) => t.deal))) return false;
+  const deals = new Map(entries.map((e) => [e.id, e]));
+  const wrong = (t: BookTerm) => !!t.deal && unsaid(t, deals) !== !!t.revoked;
+  if (!b.clients.some((c) => c.terms.some(wrong))) return false;
+  b.clients = b.clients.map((c) => (c.terms.some(wrong) ? { ...c, terms: c.terms.map((t) => (!wrong(t) ? t : t.revoked ? (omit(t, "revoked") as BookTerm) : { ...t, revoked: true as const })) } : c));
+  return true;
+}
+/** The same for one member, at the end of a change to their pipeline. With Money off too. */
+export function noteTakenBack(s: State, memberId: string): void {
+  const held = peek(s.money)?.[memberId];
+  if (!held) return;
+  const entries = peek(peek(peek(s.pipeline)?.[memberId])?.entries) ?? [];
+  const b: MoneyBook = { clients: held.clients };
+  if (markTakenBack(b, entries)) s.money![memberId].clients = b.clients;
+}
+/**
+ * A company that was on file twice is about to be one (lib/companyMerge.ts, before it is). Each deal won there stays a deal of its
+ * own, with its own terms. One the member has not looked at in Money would now take the place of what the other copy pays: they were
+ * two pays and stay two, so it is marked as work on top. Only with Money on.
+ */
+export function mergedWins(s: State, from: string, to: string): void {
+  if (!P.moneyOn()) return;
+  for (const [id, log] of Object.entries(peek(s.pipeline) ?? {})) {
+    const held = peek(s.money)?.[id];
+    const at = (co: string) => {
+      const won = (log?.entries ?? []).filter((e) => e.companyId === co && e.stage === "won");
+      const filed = (held?.clients ?? []).some((c) => c.companyId === co);
+      return { filed, fresh: won.filter((e) => !held?.clients.some((c) => c.terms.some((t) => t.deal === e.id && !t.revoked))) };
+    };
+    const [a, b] = [at(from), at(to)];
+    const more = a.fresh.length && (b.filed || b.fresh.length) ? a.fresh : a.filed && !b.filed ? b.fresh : [];
+    if (!more.length) continue;
+    const book = ((s.money ??= {})[id] ??= { clients: [] });
+    book.agreed = { ...book.agreed, ...Object.fromEntries(more.map((e) => [e.id, { ...book.agreed?.[e.id], extra: true as const }])) };
+  }
+}
+/**
+ * Two deals at one company became one (lib/companyMerge.ts): `swap`, the deal that went to the one that stays. Each that was won
+ * is an agreement of its own and stays one: no word on the deal that is left changes it. What was agreed on a proposal that went
+ * is not laid over what was agreed on the one that stays.
+ */
+export function mergedDeals(s: State, swap: ReadonlyMap<string, string>): void {
+  for (const [id, held] of Object.entries(peek(s.money) ?? {})) {
+    const own = (t: BookTerm) => !!t.deal && swap.has(t.deal) && !t.revoked;
+    const two = Object.keys(held.agreed ?? {}).filter((k) => swap.has(k) && held.agreed![swap.get(k)!]);
+    if (held.clients.some((c) => c.terms.some(own))) s.money![id].clients = held.clients.map((c) => (c.terms.some(own) ? { ...c, terms: c.terms.map((t) => (own(t) ? (omit(t, "deal", "won", "saw") as BookTerm) : t)) } : c));
+    if (two.length) s.money![id].agreed = Object.fromEntries(Object.entries(held.agreed!).filter(([k]) => !two.includes(k)));
+  }
 }
 /** Take out for good what a signature that was taken back left: its agreement, the client when that was all, and what was agreed on a deal that closed. `now`: at once, its Undo or not. */
 export function dropTakenBack(b: MoneyBook, entries: readonly Entry[], nowMs: number): void {
@@ -375,7 +437,7 @@ export function dropDeal(s: State, memberId: string, id: string): void {
   const b = s.money![memberId];
   b.clients = b.clients.flatMap((c) => {
     if (!c.terms.some((t) => t.deal === id)) return [c];
-    const gone = new Set(c.terms.filter((t) => t.deal === id && t.id.startsWith(`mt_${id}`)).map((t) => t.id));
+    const gone = new Set(c.terms.filter((t) => t.deal === id && (madeBy(t) || t.revoked)).map((t) => t.id));
     for (let n = -1; n !== gone.size; ) {
       n = gone.size;
       for (const t of c.terms) if (t.told && !t.deal && t.replaces && gone.has(t.replaces)) gone.add(t.id);

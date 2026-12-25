@@ -12,7 +12,7 @@
  * Pure: no I/O and relative imports only.
  */
 import { clientMonths, cyclesOf, dealMonths, dealsOnTop, goalFor, growthThisYear, headOf, inDollars, monthOf, monthsApart, moneyView, oddDollars, plusDays, plusMonths, quartersOf, replacedFrom, settled, takesOver, type ClientMonth, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
-import { BACK_MONTHS, besideRenewal, clientPay, committedDay, dealTerm, endOf, endedOf, engineClient, finder, lastDaysOf, lockOf, lookAt, monthOfPay, optOutOf, pauseNext, pauseNow, pauseOn, paysThen, priceOn, renewalOf, slipOf, termPay, type Look, type OptOut } from "./moneyLook";
+import { BACK_MONTHS, besideRenewal, clientPay, committedDay, dealTerm, endOf, endedOf, engineClient, finder, lastDaysOf, lastPaid, lockOf, lookAt, monthOfPay, optOutOf, pauseNext, pauseNow, pauseOn, paysThen, priceOn, renewalOf, slipOf, termPay, type Look, type OptOut } from "./moneyLook";
 import type { BookTerm, ClientView, DealView, Face, GoalView, MonthView, MoneyPage, MoneySource, MoveView, RowView, SourceClient, SourceDeal, SowDraft, Suggestion, TermInput, TermView } from "./moneyTypes";
 import {
   ADD_PRICE,
@@ -172,7 +172,7 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
   const sub = !c.terms.length
     ? CLIENT.noPay
     : l.over
-      ? CLIENT.sub.ended(pay.pays, l.over, today)
+      ? CLIENT.sub.ended(pay.pays, lastPaid(c, l.over).day, today)
       : !t
         ? p?.until
           ? CLIENT.sub.project(dollars(sum(l.projects, (x) => x.cents)), p.until, today)
@@ -233,7 +233,8 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
       const pays = p.per === everyWord(1) ? p.amount : p.pays;
       add(F.waits, w.start && w.start > today ? CLIENT.sub.starts(pays, w.start, today) : pays);
     }
-  for (const x of l.live) if (x.share) add(FORM.share, x.share);
+  // Said once, also when the agreement and the renewal after it both have it.
+  for (const share of new Set(l.live.map((x) => x.share))) if (share) add(FORM.share, share);
 
   const mine = moves.find((m) => m.client === c.id && !["still", "back", "won", "unsigned", "real"].includes(m.kind));
   const button = mine?.buttons[0];
@@ -283,6 +284,7 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
     lastDays: l.over ? [lastDay(l.over, CLIENT.onFile, today)] : lastDaysOf(l, today).map((d) => lastDay(d.day, d.by ? CLIENT.toldBy(d.by, today) : CLIENT.toldToday, today)),
     renewsFrom: day(renewal.from),
     renewsBeside: besideRenewal(renewal, today),
+    renewsTerm: (renewal.again ?? renewal.base)?.id ?? null,
     leaving: last ? day(last) : null,
     paused: pause ? { from: pause.from, to: pause.to ?? null, words: CLIENT.paused(pause.from, pause.to ?? null, today) } : null,
     replaces: instead ? { words: CLIENT.replaces(instead) } : null,
@@ -321,7 +323,7 @@ export function termView(t: BookTerm, past: boolean, today: string): TermView {
     }
     if (t.then !== "ends") add("notice", noticeWords(t));
     if (!t.until && t.next && !unsure("next") && !t.left) add("next", dayLong(t.next, today));
-    for (const s of [...(t.steps ?? [])].sort((a, b) => a.from.localeCompare(b.from))) add("steps", `${t.kind === "hourly" ? rate(s.cents) : dollars(s.cents)} from ${s.from.endsWith("-01") ? monthWord(monthOf(s.from), today) : dayLong(s.from, today)}`);
+    for (const s of [...(t.steps ?? [])].sort((a, b) => a.from.localeCompare(b.from))) add("steps", `${termPay({ ...t, cents: s.cents, steps: undefined }, today).pays} from ${s.from.endsWith("-01") ? monthWord(monthOf(s.from), today) : dayLong(s.from, today)}`);
   }
   if (t.share) add("share", t.share);
   if (t.kind === "project") add("want", WANT_WORDS[t.want ?? "retainer"]);
@@ -409,7 +411,7 @@ function clientMoves(s: Seen, asked: boolean, today: string): MoveView[] {
   // Off with no end known, or a pause that is over: is work back on? Asked until it is answered, for three months.
   const off = pauseNow(c.pauses, now);
   if (off && !off.back && (off.to ? off.to < now && off.to >= plusMonths(now, -BACK_MONTHS) : off.from < now))
-    out.push(card({ id: `back:${c.id}`, kind: "back", label: MOVE.onPause(off.to ?? null, today), hot: false, title: MOVE.back(c.name, null, today), day: off.to ? `${plusMonths(off.to, 1)}-01` : `${now}-01`, until: off.to ? monthEnd(plusMonths(off.to, BACK_MONTHS)) : null, buttons: [{ label: BUTTON.backOn, act: "backOn" }, PICK_DAY] }));
+    out.push(card({ id: `back:${c.id}`, kind: "back", label: MOVE.onPause(off.to ?? null, today), hot: false, title: MOVE.back(c.name, null, today), day: off.to ? `${plusMonths(off.to, 1)}-01` : `${now}-01`, until: off.to ? monthEnd(plusMonths(off.to, BACK_MONTHS)) : null, buttons: [{ label: BUTTON.backOn, act: "backOn" }, off.to ? { label: BUTTON.notYet, act: "notYet" } : PICK_DAY] }));
 
   // Said yes, not signed. A month that passed moves it, and the second time it is out of Best case until the member answers.
   if (l.waits.length) {

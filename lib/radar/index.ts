@@ -68,7 +68,8 @@ import { Room, roughBytes } from "../room";
 import { timed } from "../slow";
 import { crystalFromView, shadowCrystal, viewsServe, viewsShadow } from "../views/web";
 import { crystalBucket } from "./bucket";
-import { inTurn } from "./steps";
+import { handBack, inTurn, runSliced } from "./steps";
+import { pick, runSync, STEP_EVERY, together, type Steps } from "../stepping";
 import { createHmac, timingSafeEqual } from "crypto";
 import { carriedAcross, committedVersion, isAside, isCommittedState, loadSeed, loadState, memberByToken, peopleCarry, servedBaseBlind, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { publicBase } from "../links";
@@ -78,12 +79,12 @@ import { billingLive, gated, hasPro, upgradeUrl, type PlanRecord } from "../plan
 import { deliver, functionFor } from "../notify";
 import { logAlert, pushInbox } from "../inbox";
 import { radarAlert } from "./format";
-import { passToken, passesReady, taintState, untaintIfKept } from "./signals";
+import { passToken, passesReady, pastStandIn, taintState, untaintIfKept } from "./signals";
 // Registers what reads the passes kept across a restart (signals.ts useRestore).
 import "./passFile";
 import { memberMoveFindings, moveLineCleaner } from "../people/fromState";
 import { asOfOf, hourEnd, companyFacts, detectSignals, detectSignalsSliced, fundingCompanies, observedTransitions, observedTransitionsSliced, recentFills, recordHeadcount, signalDates, standingSignals, standingSignalsSliced, freshPasses, passesFresh, warmPasses, type RawSignal } from "./signals";
-import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, profileOf, signalsFor, icpIsEmpty, type RadarProfile, type Scored } from "./match";
+import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, beforeSteps, profileOf, signalsFor, signalsSteps, icpIsEmpty, type RadarProfile, type Scored } from "./match";
 import { OUT_MAX, isOut, type RadarOutRow } from "./out";
 import { isTuned } from "./tune";
 import { bandOf, noWindow } from "./predict";
@@ -462,21 +463,48 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
   const token = passToken(c.s);
   if (!hit || hit.b !== b || hit.token !== token) {
     hit = { b, token, rows: timed("crystal", () => dayRowsOf(c, m, wanted, opts)) };
-    memo.by.set(k, hit, dayRowsBytes(hit.rows));
-    // Passes from before (a refresh is under way) are not what the worker made its answer from: nothing to compare.
-    if (viewsShadow() && passesFresh(c.s) && !isAside(c.s)) {
-      const v = variantOf(wanted, opts, c.nowMs);
-      if (v) shadowCrystal(c.seed, c.s, m, v, hit.rows, c.nowMs);
-    }
+    keepDays(c, m, wanted, opts, k, hit);
   }
   return hit.rows;
+}
+function keepDays(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean }, k: string, hit: { b: number; token: object; rows: DayRows }): void {
+  dayRowsMemoOf(c).by.set(k, hit, dayRowsBytes(hit.rows));
+  // Passes from before (a refresh is under way) are not what the worker made its answer from: nothing to compare.
+  if (viewsShadow() && passesFresh(c.s) && !isAside(c.s)) {
+    const v = variantOf(wanted, opts, c.nowMs);
+    if (v) shadowCrystal(c.seed, c.s, m, v, hit.rows, c.nowMs);
+  }
+}
+/** A member's days being worked out in steps, by the state and what was asked: everyone who asks for the same waits for the one run. */
+const daysGoing = new WeakMap<State, Map<string, Promise<void>>>();
+/** dayRows' answer worked out in steps and kept, so the read after it takes nothing (2026-12-23: it held the thread for 0.3 s). */
+async function daysInSteps(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean }): Promise<void> {
+  const b = crystalBucket(m.id, c.nowMs);
+  const k = `${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`;
+  let on = daysGoing.get(c.s);
+  if (!on) daysGoing.set(c.s, (on = new Map()));
+  const run = on.get(k);
+  if (run) return run;
+  const go = (async () => {
+    // The passes were replaced on the way (theirs from before, or the new ones came in): part of it may be from the others,
+    // so it is not kept, and worked out once more.
+    for (let tries = 0; tries < 2; tries++) {
+      const token = passToken(c.s);
+      const had = dayRowsMemoOf(c).by.get(k);
+      if (had && had.b === b && had.token === token) return;
+      const rows = await timed("crystal:all", () => runSliced(dayRowsSteps(c, m, wanted, opts), "crystal"));
+      if (passToken(c.s) === token) return keepDays(c, m, wanted, opts, k, { b, token, rows });
+    }
+  })().finally(() => on!.delete(k));
+  on.set(k, go);
+  await go;
 }
 /**
  * Before a member's Crystal Ball days are read on a served state: when they would be worked out (not kept for the
  * member), the whole-table passes they read are worked out first in steps (lib/radar/signals.ts warmPasses), giving the
  * thread back as they go. The days that follow then read the passes from the memo. Same answer; nothing held for seconds.
  */
-async function warmDayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): Promise<void> {
+async function warmDayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}, days = true): Promise<void> {
   if (!isCommittedState(c.s) || !wanted.length) return;
   const memo = dayRowsMemoOf(c);
   const k = `${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`;
@@ -496,15 +524,22 @@ async function warmDayRows(c: Ctx, m: Member, wanted: string[], opts: { standing
     }
     if (hit && hit.b === b) memo.by.delete(k);
   }
-  if (!profileOf(c.seed, c.s, m.id, functionFor(c.s, m)).fn) return;
+  const fn = profileOf(c.seed, c.s, m.id, functionFor(c.s, m), { suggest: false }).fn;
+  if (!fn) return;
+  // The functions usually hired before theirs, over every seat: the profile reads it.
+  await runSliced(beforeSteps(c.seed, c.s, fn), "before");
   await warmPasses(c.seed, c.s, Math.min(...wanted.map(dayStart)), c.nowMs);
   await inTurn();
+  if (days) await daysInSteps(c, m, wanted, opts);
 }
-/** The same for the companies in a member's Crystal Ball (crystalCompanyIds, crystalRowsOf): call it, then read them, at the same moment. */
-export async function warmCrystal(seed: Seed, s: State, m: Member, nowMs: number): Promise<void> {
+/**
+ * The same for the companies in a member's Crystal Ball (crystalCompanyIds, crystalRowsOf): call it, then read them, at the same
+ * moment. `days` false: only the passes they share, for a reader that does not read this member's own days.
+ */
+export async function warmCrystal(seed: Seed, s: State, m: Member, nowMs: number, days = true): Promise<void> {
   // ctxOf reads the graph, members and tracks: worked out in steps first when this state's are not kept yet.
   if (isCommittedState(s)) await T.prepare(seed, s);
-  await warmDayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
+  await warmDayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true }, days);
 }
 /**
  * What a start works out first (lib/warm.ts): the whole-table passes, and, for a member (by id), the days Home shows them,
@@ -537,7 +572,7 @@ export async function warmCrystalModel(seed: Seed, s: State, nowMs: number): Pro
 /** One member's days, worked out as the app does, with what "Why not" reads of the whole pass cut to what it can show. */
 export function crystalModel(seed: Seed, s: State, m: Member, v: CrystalVariant, nowMs: number): DayRows & { icpOut: IcpOut[] } {
   const d = dayRowsOf(ctxOf(seed, s, nowMs), m, crystalWanted(v, nowMs), { standing: v === "range" });
-  return { ...d, icpOut: v === "range" ? [...icpOutOf(d.p, d.raw, nowMs)] : [] };
+  return { ...d, icpOut: v === "range" ? runSync(icpOutOf(d.p, d.raw, nowMs)) : [] };
 }
 /** What the days read of the member alone, as it is on this state (nothing worked out over the whole table). */
 export function crystalInputs(seed: Seed, s: State, m: Member): { p: RadarProfile; days: Record<string, RadarSentRow[]> } {
@@ -554,10 +589,19 @@ export function dayRowsKept(seed: Seed, s: State, m: Member, nowMs: number): Day
 }
 /** Each seat by its public id, once per graph (a graph never changes): every member's Crystal Ball read it. */
 const seatsByPubKept = new WeakMap<object, Map<string, ReturnType<typeof T.graph>["engagements"] extends Map<string, infer E> ? E : never>>();
-function seatsByPub(g: ReturnType<typeof T.graph>) {
-  let m = seatsByPubKept.get(g);
-  if (!m) seatsByPubKept.set(g, (m = new Map([...g.engagements.values()].map((e) => [T.pubId(e.id), e]))));
-  return m;
+type SeatsByPub = NonNullable<ReturnType<typeof seatsByPubKept.get>>;
+const seatsByPubGoing = new WeakMap<object, Steps<SeatsByPub>>();
+function* seatsByPub(g: ReturnType<typeof T.graph>): Steps<SeatsByPub> {
+  return yield* together(seatsByPubGoing, g, () => seatsByPubKept.get(g), function* () {
+    const m: SeatsByPub = new Map();
+    let n = 0;
+    for (const e of g.engagements.values()) {
+      m.set(T.pubId(e.id), e);
+      if ((++n & STEP_EVERY) === 0) yield;
+    }
+    seatsByPubKept.set(g, m);
+    return m;
+  });
 }
 /**
  * Read aside, the shared signals still hold the member's own people moves as their Google contacts tell them: only the ones
@@ -572,7 +616,8 @@ function ownMoves(seed: Seed, s: State, memberId: string, raw: RawSignal[], nowM
     return f ? [{ ...x, title: f.title, w: f.w, atMs: f.atMs, at: new Date(f.atMs).toISOString(), happened: f.happened }] : [];
   });
 }
-function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): DayRows {
+const dayRowsOf = (c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): DayRows => runSync(dayRowsSteps(c, m, wanted, opts));
+function* dayRowsSteps(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): Steps<DayRows> {
   dayRowsBuilds++;
   const { seed, s, nowMs } = c;
   // [ux ws3] No Ideal Fractional Profile yet: the page reads it as any company (the morning run still needs one).
@@ -589,8 +634,9 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   // Days nothing went out: the signals that happened that day (and never went out another day).
   const fromMs = Math.min(...wanted.map(dayStart));
   const raw = ownMoves(seed, s, m.id, detectSignals(seed, s, fromMs, nowMs), nowMs);
+  yield;
   // [google network] the page ranks by who the member knows too (networkWarmth: nothing with RN_GOOGLE off).
-  const scored = signalsFor(raw, p, { counts: observedTransitions(seed, s), nowMs, warmth: networkWarmth(s, m.id, nowMs) });
+  const scored = yield* signalsSteps(raw, p, { counts: observedTransitions(seed, s), nowMs, warmth: networkWarmth(s, m.id, nowMs) });
   const live = scored.filter((x) => !keptKeys.has(x.key));
   // A kept row reads as its signal scores for the member now, where the signal is still in view (its band and why-now as the
   // page shows them; its line, and what the email said, stay): for a member who tuned their ball (lib/radar/tune.ts), and for
@@ -628,7 +674,7 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   const factsOf = (co: string) => (facts.has(co) ? facts.get(co)! : (facts.set(co, companyFacts(c.g, s, co)), facts.get(co)!));
   // A kept row whose signal Merlin can't read any more: its function, from the seat its key names, still has to be the
   // member's (an open role, an ended seat, a tenure mark), or another one (a hire in another function), as matchWhy reads it.
-  const seatOfPub = seatsByPub(c.g);
+  const seatOfPub = yield* seatsByPub(c.g);
   const fnFits = (x: RadarSentRow): boolean => {
     const [kind, pub] = x.k.replace(/^still:/, "").split(":");
     const e = seatOfPub.get(pub ?? "");
@@ -671,7 +717,7 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
     // Ranking is pointwise with a stable sort. Only an otherwise empty
     // day needs non-role standing signals, including the full fallback.
     const context = { counts: observedTransitions(seed, s), nowMs, warmth: networkWarmth(s, m.id, nowMs) };
-    const sc = signalsFor(standing.filter(x => x.kind === "role"), p, context);
+    const sc = yield* signalsSteps(standing.filter(x => x.kind === "role"), p, context);
     // Listed already means listed on a day the page's ranges show (the last 30): a role Merlin first saw on the 31st kept
     // day (kept for an email's link) would otherwise be in no range and never standing either, so Crystal Ball read 0 on day
     // one while onboarding counted it (lib/idealClient.ts dayOneCounts, the same rule).
@@ -683,9 +729,10 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
     const roles = sc.filter((x) => x.kind === "role" && fresh(x));
     extra.push(...roles.map(sentRow));
     const anyElse = keptOnPage.length > 0 || liveOnPage.length > 0 || roles.length > 0;
-    if (!anyElse) extra.push(...firstCompanies(signalsFor(standing, p, context).filter(fresh).map(sentRow), RADAR_ROLLUP_MAX.weekly));
+    if (!anyElse) extra.push(...firstCompanies((yield* signalsSteps(standing, p, context)).filter(fresh).map(sentRow), RADAR_ROLLUP_MAX.weekly));
   }
   for (const d of wanted) {
+    yield;
     const j = judged.get(d);
     const dayLive = () => liveAll.filter((x) => x.at.slice(0, 10) === d).map(sentRow);
     const base = j?.dropped ? [...j.rows.map(retuned), ...dayLive()] : j?.rows.length ? j.rows.map(retuned) : live.filter((x) => x.at.slice(0, 10) === d).map(sentRow);
@@ -983,7 +1030,8 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
       const y = rank.get(b.co)!;
       return bandOrder(a.band) - bandOrder(b.band) || x.fresh - y.fresh || proofRank(a) - proofRank(b) || (tuned ? (score.get(b.co) ?? 0) - (score.get(a.co) ?? 0) : 0) || x.age - y.age;
     });
-  const out = range ? outRows(c, m, p, byDay, raw, outs, kept, proName, icpOut) : [];
+  if (range) await handBack();
+  const out = range ? outRows(c, m, p, byDay, outs, kept, proName, icpOut ?? (await timed("crystal.out:all", () => runSliced(icpOutOf(p, raw, nowMs), "out")))) : [];
   return {
     on: ((x) => x.email !== "off" || x.slack)(radarPrefs(s.profiles[m.id])),
     ready,
@@ -1023,11 +1071,10 @@ function outRows(
   m: Member,
   p: RadarProfile,
   byDay: Map<string, RadarSentRow[]>,
-  raw: RawSignal[],
   outs: Record<string, { r: string; at: string }>,
   kept: string[],
   proName: (co: string) => { name?: string },
-  icpOut?: IcpOut[],
+  icpOut: IcpOut[],
 ): RadarOutRow[] {
   const { s, nowMs } = c;
   const known = (co: string) => (knownTo(c, m, co) ? {} : proName(co));
@@ -1063,7 +1110,7 @@ function outRows(
   }
   // Outside the ideal client: the strongest this week, each with the part that doesn't match.
   let n = 0;
-  for (const x of icpOut ?? icpOutOf(p, raw, nowMs)) {
+  for (const x of icpOut) {
     if (n >= OUT_ICP_MAX) break;
     if (listed.has(x.c) || !c.g.companies.has(x.c)) continue;
     n++;
@@ -1082,17 +1129,19 @@ export interface IcpOut {
 /** At most this many: more than "Why not" can ever pass over (OUT_MAX left out by the member, OUT_HELD_MAX held) before its OUT_ICP_MAX. */
 const ICP_OUT_KEEP = OUT_MAX + OUT_HELD_MAX + 90;
 /** Each once, strongest first. */
-function* icpOutOf(p: RadarProfile, raw: RawSignal[], nowMs: number): Generator<IcpOut> {
-  if (icpIsEmpty(p.icp) || !p.fn) return;
+function* icpOutOf(p: RadarProfile, raw: RawSignal[], nowMs: number): Steps<IcpOut[]> {
+  const out: IcpOut[] = [];
+  if (icpIsEmpty(p.icp) || !p.fn) return out;
   const anyP: RadarProfile = { ...p, icp: null, any: true };
   const weekMs = nowMs - 7 * DAY;
   const seen = new Set<string>();
-  for (const x of signalsFor(raw.filter((y) => y.atMs >= weekMs && !inIcp(p.icp, y.co)), anyP, { nowMs })) {
-    if (seen.size >= ICP_OUT_KEEP) return;
+  for (const x of yield* signalsSteps(yield* pick(raw, (y) => y.atMs >= weekMs && !inIcp(p.icp, y.co)), anyP, { nowMs })) {
+    if (seen.size >= ICP_OUT_KEEP) break;
     if (x.band !== "High" || seen.has(x.companyId)) continue;
     seen.add(x.companyId);
-    yield { c: x.companyId, at: x.at, band: bandOf(x.score), line: icpMisses(p.icp!, x.co).join(", ") };
+    out.push({ c: x.companyId, at: x.at, band: bandOf(x.score), line: icpMisses(p.icp!, x.co).join(", ") });
   }
+  return out;
 }
 
 /* ---------- the morning run ---------- */
@@ -1207,6 +1256,7 @@ async function runDay(opts: { now?: string; force?: boolean; origin?: string; fu
   // what was sent is left out per member below, so an event goes at most once.
   // The whole-table passes in steps (lib/radar/steps.ts), giving the thread back as they go; the same answers, kept the same way.
   await T.prepare(seed, s0);
+  await pastStandIn(seed, s0, nowMs);
   const all = await detectSignalsSliced(seed, s0, Math.min(sinceMs, nowMs - RADAR_CARRY_DAYS * DAY), nowMs, funding, { own: true });
   await standingSignalsSliced(seed, s0, nowMs);
   await observedTransitionsSliced(seed, s0);

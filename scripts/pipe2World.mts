@@ -17,7 +17,7 @@ import path from "node:path";
 import { ICP } from "./homeLoopWorld.mts";
 
 const DAY = 86_400_000;
-export const PTOK = { VERA: "tok-pipe-vera-0001", PASSED: "tok-pipe-passed-01", TWICE: "tok-pipe-twice-0001", LATE: "tok-pipe-late-0001", DAY: "tok-pipe-day-00001", MANY: "tok-pipe-many-0001", NEW: "tok-pipe-new-00001", FREE: "tok-pipe-free-0001" } as const;
+export const PTOK = { VERA: "tok-pipe-vera-0001", PASSED: "tok-pipe-passed-01", TWICE: "tok-pipe-twice-0001", LATE: "tok-pipe-late-0001", DAY: "tok-pipe-day-00001", MANY: "tok-pipe-many-0001", NEW: "tok-pipe-new-00001", SIGN: "tok-pipe-sign-0001", FREE: "tok-pipe-free-0001" } as const;
 export type PWho = keyof typeof PTOK;
 export const PID = Object.fromEntries(Object.keys(PTOK).map((k) => [k, `mem_pipe_${k.toLowerCase()}`])) as Record<PWho, string>;
 
@@ -70,7 +70,8 @@ const SAID: Record<string, string> = { sent: "Sent by email", replied: "They rep
 export function made(id: string, companyId: string, t0: number, { at, due, to, ...o }: Made) {
   const stages = LINE.filter((k) => at[k] !== undefined);
   const stage = stages.reduce((a, b) => (at[b]! <= at[a]! ? b : a));
-  const when = (n: number) => iso(t0 - n * DAY - 3_600_000);
+  // An hour before this time of day, or less in the day's first hour: `n` days ago is then always the day `n` days ago.
+  const when = (n: number) => iso(t0 - n * DAY - Math.min(3_600_000, (t0 % DAY) / 2));
   const outs = [at.sent, at.replied].filter((n): n is number => n !== undefined);
   const first = Math.max(...Object.values(at));
   return {
@@ -87,7 +88,7 @@ export function writePipeWorld(dir: string, t0 = Date.now()): void {
   const full = { industry: "SaaS", employees: "51-200", businessModel: "B2B", motion: "Inside sales", customerSize: "Mid-market", dealSize: "$15K–$50K", salesCycle: "30–90 days", hq: "Denver, CO" };
   const co = ([id, name]: readonly [string, string]) => ({ id, fields: { name, website: `${name.toLowerCase().replace(/[^a-z0-9]+/g, "")}.example`, ...full } });
   const who = Object.keys(PTOK) as PWho[];
-  const NAMES: Record<PWho, string> = { VERA: "Vera Tran", PASSED: "Vera Tranmade", TWICE: "Reese Pipemade", LATE: "Avery Pipemade", DAY: "Casey Pipemade", MANY: "Jordan Pipemade", NEW: "Quinn Pipemade", FREE: "Robin Pipemade" };
+  const NAMES: Record<PWho, string> = { VERA: "Vera Tran", PASSED: "Vera Tranmade", TWICE: "Reese Pipemade", LATE: "Avery Pipemade", DAY: "Casey Pipemade", MANY: "Jordan Pipemade", NEW: "Quinn Pipemade", SIGN: "Sky Pipemade", FREE: "Robin Pipemade" };
   const seed = {
     builtAt: iso(t0 - 300 * DAY),
     members: [...who.map((k) => ({ id: PID[k], name: NAMES[k], email: `pipe-${k.toLowerCase()}@example.com`, title: "Fractional CRO", token: PTOK[k] })), { id: "mem_pipe_dana", name: "Dana Whitfield", email: "dana.pipe@example.com", title: "Fractional CFO", token: "tok-pipe-dana-0001" }],
@@ -138,8 +139,26 @@ export function writePipeWorld(dir: string, t0 = Date.now()): void {
     return d(`pm_${n}`, n, { at: { reach: 40 + (n % 30), ...(k === "reach" ? {} : { sent: 20 + (n % 9), [k]: 1 + (n % 12) }) }, ...(k === "reach" || k === "lost" || k === "quiet" ? {} : { due: (n % 9) - 4 }), to: { name: `Ari Pipemade ${n}`, role: "CEO" }, ...(k === "proposal" ? { ...month(4000 + n), start: monthAt(t0, 1 + (n % 3)), months: 6 } : {}) });
   });
   const free = [d("pf_t1", "alder", { at: { reach: 3 } }), d("pf_s1", "harbor", { at: { reach: 9, sent: 6 }, due: -2, to: { role: "CEO" } }), d("pf_m1", "kestrel", { at: { reach: 12, sent: 10, meeting: 2 }, due: 1, to: { role: "COO" } })];
-  const deals: Record<PWho, unknown[]> = { VERA: vera, PASSED: passed, TWICE: twice, LATE: late, DAY: morning, MANY: many, NEW: [], FREE: free };
+  // A contract Marcus signed, one that is only out, and an intro Dana answered on Merlin, not opened yet.
+  const sign = [
+    d("pg_p1", "lark", { at: { reach: 40, sent: 34, replied: 28, meeting: 20, proposal: 10 }, due: 4, ...marcus, ...month(12000), start: monthAt(t0, 2), months: 6 }),
+    d("pg_p2", "harrow", { at: { reach: 40, sent: 34, proposal: 6 }, due: 5, to: { name: "Lou Ashmade", role: "CEO" }, ...month(8000), start: monthAt(t0, 2), months: 3 }),
+    d("pg_s1", "birch", { at: { reach: 9, sent: 8 }, due: 0, introId: "pgi1" }),
+  ];
+  const signer = (id: string, name: string, o: object = {}) => ({ id, name, email: `${id}@example.com`, ...o });
+  const contract = (id: string, k: CoKey, who: object) => ({
+    id, memberId: PID.SIGN, companyId: CO[k][0], companyPub: null, companyName: CO[k][1], title: "Agreement", fileName: "agreement.pdf", size: 1, pages: [], sha256: "", fields: [], ordered: false, events: [],
+    signers: [who, signer("ds_madeup000me", NAMES.SIGN, { email: "pipe-sign@example.com", sender: true })], createdAt: iso(t0 - 4 * DAY), updatedAt: iso(t0 - 2 * DAY), sentAt: iso(t0 - 4 * DAY), expiresAt: iso(t0 + 26 * DAY),
+  });
+  const documents = [
+    contract("dc_madeup00one", "lark", signer("ds_madeup00one", "Marcus Bell", { signed: { at: iso(t0 - 2 * DAY), ip: "", ua: "", name: "Marcus Bell", method: "typed", consent: "", consentVersion: "1", hash: "x" } })),
+    contract("dc_madeup00two", "harrow", signer("ds_madeup00two", "Lou Ashmade")),
+  ];
+  const said = (id: string, by: string, n: number) => ({ id, by, at: iso(t0 - n * DAY), text: "Made up." });
+  const conversations = [{ id: "cvpipedana", a: PID.SIGN, b: "mem_pipe_dana", about: { companyId: "", engagementId: "" }, kind: "partners", messages: [said("mp1", PID.SIGN, 8), said("mp2", "mem_pipe_dana", 1)], readAt: { a: iso(t0 - 8 * DAY) }, status: "open", createdAt: iso(t0 - 8 * DAY) }];
+  const deals: Record<PWho, unknown[]> = { SIGN: sign, VERA: vera, PASSED: passed, TWICE: twice, LATE: late, DAY: morning, MANY: many, NEW: [], FREE: free };
   const intros: Partial<Record<PWho, unknown[]>> = {
+    SIGN: [{ id: "pgi1", companyId: CO.birch[0], introducer: { memberId: "mem_pipe_dana" }, status: "asked", askedAt: iso(t0 - 8 * DAY), entryId: "pg_s1", conversationId: "cvpipedana" }],
     LATE: [
       { id: "pli1", companyId: CO.juniper[0], introducer: { name: "Sam Whitlow", role: "Advisor" }, status: "asked", askedAt: iso(t0 - 8 * DAY) },
       { id: "pli2", companyId: null, introducer: { name: "Bea Lund", role: "Investor" }, status: "asked", askedAt: iso(t0 - 9 * DAY) },
@@ -151,7 +170,7 @@ export function writePipeWorld(dir: string, t0 = Date.now()): void {
   writeFileSync(
     path.join(dir, "intel.json"),
     JSON.stringify({
-      ledger: [], values: {}, unlocks: {}, conversations: [], inviteJoins: [],
+      ledger: [], values: {}, unlocks: {}, conversations, documents, inviteJoins: [],
       seen: Object.fromEntries(who.map((k) => [PID[k], iso(t0 - DAY)])),
       profiles: { ...Object.fromEntries(who.map((k) => [PID[k], profile])), mem_pipe_dana: { function: "Finance", title: "Fractional CFO", onboarded: true, fractionals: true } },
       pipeline: Object.fromEntries(who.map((k) => [PID[k], { entries: deals[k], intros: intros[k] ?? [] }])),

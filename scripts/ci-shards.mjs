@@ -83,14 +83,15 @@ export function faults(suites, n, summaries) {
 
 /**
  * How many suites run side by side on one of GitHub's machines (LANES in ci.yml and try.yml). One at a time they kept 0.7 of its
- * 4 processors busy: most of a suite is waiting for a page, a clock or an answer (measured 2026-12-24).
+ * 4 processors busy: most of a suite is waiting for a page, a clock or an answer. Three at a time keep them 38 to 71% busy, and
+ * each suite takes 1.17 times as long (measured 2026-12-24 and 25).
  */
 export const LANES = 3;
 /**
  * The suites that hold Merlin to a time under 2 seconds, or to its own time without something. Beside another suite they would
  * measure that one too, so they run one by one when the job's lanes are done.
  */
-export const ALONE = ["db-mirror", "db-reads", "first-win", "fresh", "granola", "proposals2", "search-stress", "stalepasses", "warmfix"];
+export const ALONE = ["admin3", "burst", "db-mirror", "db-reads", "first-reply", "first-win", "fresh", "granola", "icp-paste", "latestwins", "money", "money-store", "nightfreeze", "nightfreeze-scan", "pipe2", "proposals2", "save", "search-stress", "stalepasses", "steps", "warmfix"];
 /** One job's suites in n lanes, and after those one more lane: the suites that run alone. One lane runs them all one by one anyway. */
 export const lanesOf = (suites, times, n) => (n === 1 ? [...deal(suites, times, 1), { seconds: 0, suites: [] }] : [...deal(suites.filter((s) => !ALONE.includes(s)), times, n), ...deal(suites.filter((s) => ALONE.includes(s)), times, 1)]);
 /** The suites, shared by n jobs. A suite that runs alone takes the time of every lane. */

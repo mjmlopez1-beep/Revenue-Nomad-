@@ -116,8 +116,14 @@ export const monthWord = (month: string, today: string): string => (near(month, 
 /** "Feb", or "Feb 2028". */
 export const monthWordShort = (month: string, today: string): string => (near(month, today) ? monthShort(month) : `${monthShort(month)} ${month.slice(0, 4)}`);
 const dayNo = (day: string) => Number(day.slice(8, 10));
-/** "October 30" said on November 1 is two days ago: a day eleven months ahead has its year. */
-const farYear = (day: string, today: string) => (near(monthOf(day), today) && monthsApart(monthOf(today), monthOf(day)) < 11 ? "" : `, ${day.slice(0, 4)}`);
+/**
+ * A day more than six months ahead has its year once that is another one: "September 30", said on November 30, was two months
+ * ago. So has a day eleven months ahead: "October 30" said on November 1 is two days ago.
+ */
+const farYear = (day: string, today: string) => {
+  const n = monthsApart(monthOf(today), monthOf(day));
+  return near(monthOf(day), today) && n < 11 && !(n > 6 && day.slice(0, 4) !== today.slice(0, 4)) ? "" : `, ${day.slice(0, 4)}`;
+};
 /** "March 31", or "March 31, 2028" when it is a year away. */
 export const dayLong = (day: string, today: string): string => `${monthLong(day)} ${dayNo(day)}${farYear(day, today)}`;
 /** "Mar 31", or "Mar 31, 2028". */
@@ -363,6 +369,7 @@ export const BUTTON = {
   oneByOne: "Go one by one",
   keep: (month: string, today: string): string => `Keep in ${monthWord(month, today)}`,
   backOn: "Yes, back on",
+  notYet: "Not yet",
   addPay: "Add pay",
   goal: "Set a goal",
   changeGoal: "Change goal",
@@ -505,7 +512,7 @@ export function goalCard(g: GapFacts, today: string): string {
 /* ---------- drafts: an SOW that was read, or what an app sent ---------- */
 
 export const DRAFT = {
-  found: (n: number): string => (n === 1 ? "1 client found. Check the terms." : `${group(n)} clients found. Check them.`),
+  found: (n: number): string => (n === 1 ? "1 client is ready to check." : `${group(n)} clients are ready to check.`),
   of: (k: number, n: number, thing = "SOW"): string => `${thing} ${group(k)} of ${group(n)}`,
   right: (name: string): string => `Is this right for ${said(name)}?`,
   yes: "Looks right",
@@ -732,6 +739,7 @@ export const SAY = {
   addedMany: (n: number): string => `${many(n, "client")} added.`,
   had: (name: string): string => `${open(name)} is on your list already.`,
   hadAll: "They are all on your list already.",
+  hadProject: "That project is on the list already.",
   past: (name: string): string => `${open(name)} is in your past clients.`,
   removed: (name: string): string => `${open(name)} is off your list.`,
   dropped: "Agreement removed.",

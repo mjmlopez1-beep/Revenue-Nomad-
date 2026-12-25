@@ -231,7 +231,14 @@ await job(
 await job("the day's size bands", () => I.mutate((d, seed) => recordHeadcount(d, seed, ago(0)), { graph: true }), (r) => r >= 0);
 await job("three closed accounts deleted", () => purgeDue(NOW), async (r) => r === 3 && Object.values((await T.loadState()).closures ?? {}).every((c) => !!(c as { purgedAt?: string }).purgedAt));
 await job("300 invites waiting to go", () => growTick(NOW, "http://localhost"), (r) => r.sent > 100);
+const { stretchReset, stretchStats } = await import("../lib/radar/steps");
+stretchReset();
 await job("the weekly email", () => T.sendDigests(ago(0), "http://localhost"), (r) => r > 20 && mails > r);
+{
+  // In one go with the first member's map it was that job's longest hold: 310 ms alone on a machine, 566 beside two suites (Dec 25, 2026).
+  const w = stretchStats().world ?? { n: 0, runs: 0 };
+  check("the weekly email: what every member's map is matched against is worked out in steps", w.n - w.runs >= 2, w);
+}
 mailServer.close();
 
 rmSync(w.dir, { recursive: true, force: true });

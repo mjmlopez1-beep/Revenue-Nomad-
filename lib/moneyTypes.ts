@@ -48,10 +48,14 @@ export interface BookTerm extends MoneyTerm {
   begun?: true;
   /** "They renewed": the day that was said. */
   told?: string;
-  /** Internal, all three: which signing of its deal it is (PipelineEntry.dates.won), what the deal itself said then, and a print of the paper it was read from. */
+  /**
+   * Internal, all four: which signing of its deal it is (PipelineEntry.dates.won), what the deal itself said then, a print of the
+   * paper it was read from, and that its signature was taken back: it counts nowhere from then on, also once that deal is gone.
+   */
   won?: string;
   saw?: string;
   paper?: string;
+  revoked?: true;
 }
 /** Time off agreed, not paid: from a month, to the last month of it. No `to`: until the member says work is back on. */
 export interface Pause {
@@ -414,7 +418,7 @@ export interface MoneyPage {
   late: MoveView[];
   /** Deals that passed their month twice: out of Best case until "Still real". "1 deal left out". */
   leftOut: { words: string; deals: DealView[] } | null;
-  /** Waiting to be checked, whole, as lib/moneySow/ made them (14 days), nothing internal in them. "3 clients found. Check them." */
+  /** Waiting to be checked, whole, as lib/moneySow/ made them (14 days), nothing internal in them. "3 clients are ready to check." */
   drafts: SowDraft[];
   draftsWords: string | null;
   /** Only with RN_MONEY_SOW=1: whether reading was agreed to, and how many are left this month. */
@@ -504,13 +508,15 @@ export type MoveKind =
  *   month         change the month work starts (Pipeline's own action).
  *   followUp, lost, keep   Pipeline's own actions. `keep` with several `deals`: each one's month becomes this one ("Keep in March").
  *   stillYes, stillNo, stillReal, backOn   { op: "still", yes }, { op: "stillReal", deal }, { op: "pause", from: null }.
+ *   notYet        a pause that is over, and work is not back on: { op: "pause", from, to, was: from }, `from` of ClientView.paused
+ *                 and `to` this month. This month is off too, and the question is back the next one.
  *                 stillReal with only a `client`: { op: "stillReal", client }.
  *   signed        with only a `client`: { op: "signed", client }, one tap.
  *   looksRight    { op: "wonTerms", deal, signed: true } with no term. `deal` is there on a client's own button too (ClientView.deal).
  *   extra         the same with `extra: true`: "It's extra work".
  *   changeIt      the form for that deal, open at what is missing: its price, then the start, then how long.
  */
-export type MoveAct = "plan" | "retainer" | "pickDay" | "clients" | "openDeal" | "signed" | "month" | "followUp" | "lost" | "keep" | "stillYes" | "stillNo" | "stillReal" | "backOn" | "looksRight" | "changeIt" | "extra";
+export type MoveAct = "plan" | "retainer" | "pickDay" | "clients" | "openDeal" | "signed" | "month" | "followUp" | "lost" | "keep" | "stillYes" | "stillNo" | "stillReal" | "backOn" | "notYet" | "looksRight" | "changeIt" | "extra";
 
 export interface MoveView {
   /** The same move keeps its id from day to day, for { op: "later" }. */
@@ -578,6 +584,8 @@ export interface ClientView {
   renewsFrom: { day: string; words: string };
   /** What else they pay, that a renewal leaves as it is: "Their $3,000 a month for the other work goes on." Null: nothing. */
   renewsBeside: string | null;
+  /** Which of `terms` "They renewed" goes on with: its price and its rhythm fill the sheet. Null: they only ever had a project. */
+  renewsTerm: string | null;
   /** Their last day, ahead or past: "February 13". Null: they are staying, or their work ended by its own terms. */
   leaving: { day: string; words: string } | null;
   /** The pause that runs, else the next one, else the last one there was: for "Change the pause". */

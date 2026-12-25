@@ -41,7 +41,7 @@ import { homeDay } from "@/lib/dayList";
 import { movesFor } from "@/lib/movesView";
 import { firstPage } from "@/lib/firstPage";
 import { isHome } from "@/app/post/place";
-import { inSlot } from "@/lib/viewQueue";
+import { besideSlots, inSlot } from "@/lib/viewQueue";
 import type { View } from "@/lib/tableTypes";
 import { workflowsOn } from "@/lib/workflows/run";
 import { networkOn } from "@/lib/google/types";
@@ -49,7 +49,7 @@ import { googleConfigured } from "@/lib/google/config";
 import { granolaOn } from "@/lib/granola/types";
 import { sendOn } from "@/lib/send";
 import { errorHealth } from "@/lib/errorRate";
-import { TARGETS_PAGE, targetsPage } from "@/lib/targetsPage";
+import { TARGETS_PAGE, targetsKept, targetsPage } from "@/lib/targetsPage";
 import { targetsAsk } from "@/app/post/ui3/targetsModel";
 import { tidy, wellFormed } from "@/lib/tableFields";
 import { practiceEmailAtSignIn } from "@/lib/practiceEmail";
@@ -62,6 +62,7 @@ import { yourFeature } from "@/lib/radar/types";
 import { runDueJobs } from "@/lib/jobs";
 import { fractionalsHome, fractionalsView } from "@/lib/fractionals";
 import { pipelineViewFor } from "@/lib/pipelineActions";
+import { pipe2On } from "@/lib/pipeline";
 import { joinFind, joinInviteTo, peerFind, peerInviteTo, peerPicks, peersHome, peersView, settleLeadLinks } from "@/lib/peers";
 import { quoteUnlock } from "@/lib/unlockQuote";
 import { parseOwn } from "@/lib/ownKeys";
@@ -699,7 +700,9 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   }
   // Your pipeline (lib/pipelineActions.ts): the member's own deals, moved by what Merlin sees, with the follow-ups due and their intros.
   if (req.nextUrl.searchParams.get("pipeline") !== null) {
-    const p = await pipelineViewFor(token);
+    // An admin looking as a member saves nothing here (RN_PIPE2, lib/table.ts perform): what Merlin sees moves their deals the next time they open it themselves.
+    const look = pipe2On() && req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" && isAdmin(await memberForToken(token));
+    const p = await pipelineViewFor(token, undefined, look);
     return p ? sendJson(req, p) : err("You're signed out. Sign in again to see your pipeline.", 401);
   }
   // The one company record (lib/company/records.ts): status, reason, way in and next step, for the companies a page draws.
@@ -774,7 +777,11 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     const ask = targetsAsk({ tab: q.get("tab"), tile: q.get("tile"), q: q.get("q"), qf: q.get("qf") });
     const t0 = performance.now();
     let started = t0;
-    const t = await inSlot(() => ((started = performance.now()), targetsPage(token, ask, Number(q.get("from") ?? 0), Number(q.get("n") ?? TARGETS_PAGE))));
+    const from = Number(q.get("from") ?? 0);
+    const n = Number(q.get("n") ?? TARGETS_PAGE);
+    // From lists already worked out nothing is built, so it waits behind nobody's table; made again from the ones before, not behind everyone's.
+    const kept = await besideSlots(() => targetsKept(token, ask, from, n));
+    const t = kept && kept !== "again" ? kept : await inSlot(() => targetsPage(token, ask, from, n), () => (started = performance.now()), kept === "again");
     return t ? sendJson(req, t, { "server-timing": `queue;dur=${ms1(started - t0)}, targets;dur=${Math.round(performance.now() - t0)}` }, started) : err("You're signed out. Sign in again to see your companies.", 401);
   }
   // The first screen before the full view (lib/firstPage.ts): Today's answer for Today's address, else the list's first page.

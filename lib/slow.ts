@@ -39,7 +39,8 @@ let lines = 0;
 let linesMinute = 0;
 let dropped = 0;
 
-function say(line: string) {
+/** One line, within the minute's cap. */
+export function say(line: string) {
   if (!on()) return;
   const minute = Math.floor(Date.now() / 60_000);
   if (minute !== linesMinute) {

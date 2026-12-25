@@ -184,7 +184,8 @@ export function endedOf(c: Pick<SourceClient, "terms">, today: string): BookTerm
 /** What a cycle pays on a day: the price of that day, or the one before it while a month is agreed as off ($0). */
 export function priceOn(t: MoneyTerm, day: string): number {
   let cents = t.cents;
-  for (const s of [...(t.steps ?? [])].sort((a, b) => a.from.localeCompare(b.from))) if (s.from <= day && s.cents > 0) cents = s.cents;
+  let at = "";
+  for (const s of t.steps ?? []) if (s.from <= day && s.from >= at && s.cents > 0) [at, cents] = [s.from, s.cents];
   return cents;
 }
 
@@ -301,6 +302,8 @@ export function lastDaysOf(l: Look, today: string): { day: string; by: string | 
   return told && by && told >= today && told < now.day ? [{ day: told, by }, now] : [now];
 }
 const apart = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+/** For so many days after it ended, a contract is what "They renewed" is about, whatever smaller work goes on beside it. */
+const RAN_OUT = 90;
 /** "They renewed": what goes on, and from which day. */
 export interface Renewal {
   /** The client as they are for it: someone who left, or is leaving, stays first. */
@@ -318,15 +321,18 @@ export interface Renewal {
 /**
  * The new term starts the day after the old one ended, whatever day it is told: on October 5 or on January 5, a contract that
  * ended September 30 goes on from October 1. `months`: how long. A term that would be over by now isn't meant: then it starts
- * with their next month.
+ * with their next month. `toAsk`: for what will be asked for, which is about what they pay now.
  */
-export function renewalOf(on: SourceClient, today: string, months: number | null = null): Renewal {
+export function renewalOf(on: SourceClient, today: string, months: number | null = null, toAsk = false): Renewal {
   const { leaving: _left, ...client } = asLeft(asCounted(on, today)) as SourceClient;
   const l = lookAt(client, today);
   const firm = client.terms.filter((t) => t.kind !== "project" && !t.unsigned);
   const pays = l.pays.filter((t) => !t.unsigned);
   const over = () => firm.filter((t) => !replacedFrom(client.terms, t)).sort((a, b) => (stopOf(b) ?? "").localeCompare(stopOf(a) ?? ""))[0];
-  let base = pays[0] ?? over() ?? l.pays[0];
+  // The most they pay. A contract that ran out in the last three months beside smaller work that goes on still is that.
+  const ran = pays.length && !toAsk ? endedOf(client, today).filter((t) => apart(endOf(t)!, today) <= RAN_OUT) : [];
+  const worth = (t: BookTerm) => monthOfPay(t, ran.includes(t) ? endOf(t)! : today);
+  let base: BookTerm | undefined = [...pays, ...ran].sort((a, b) => worth(b) - worth(a))[0] ?? over() ?? l.pays[0];
   let again: BookTerm | undefined;
   // What is agreed after it already. A renewal nobody has started, or that was told a moment ago, is the one they mean.
   for (let k = 0; base && k < client.terms.length; k++) {
@@ -339,8 +345,11 @@ export function renewalOf(on: SourceClient, today: string, months: number | null
     }
     base = n;
   }
-  const told = base && !again && base.told && base.replaces && apart(base.told, today) < Math.min(31, base.start && base.until ? apart(base.start, base.until) / 2 : 31) ? client.terms.find((x) => x.id === base!.replaces) : undefined;
-  if (told) [again, base] = [base, told];
+  if (base && !again && base.told && apart(base.told, today) < Math.min(31, base.start && base.until ? apart(base.start, base.until) / 2 : 31)) {
+    const was = client.terms.find((x) => x.id === base!.replaces);
+    // After a one-time project there was no pay to go on from: what was told a moment ago is still the one they mean.
+    if (was || !base.replaces) [again, base] = [base, was];
+  }
   const lastOf = (t: BookTerm) => lockEnd(t, today) ?? stopOf(t) ?? t.until ?? null;
   const ends = base && lastOf(base);
   const also = !ends
@@ -397,19 +406,24 @@ export const monthOfPay = (t: BookTerm, today: string): number => {
   const day = t.start && t.start > today ? t.start : today;
   return t.kind === "retainer" ? inDollars(priceOn(t, day) / Math.max(1, t.every ?? 1)) : payAt(t, day).cents;
 };
-/** What someone who is gone paid by the month on their last day. */
-function lastPays(c: SourceClient, over: string): BookTerm[] {
+/** What someone who is gone paid by the month on their last day, and the day that ended: an earlier one when only a project went on after it. */
+export function lastPaid(c: SourceClient, over: string): { pays: BookTerm[]; day: string } {
   const firm = c.terms.filter((t) => t.kind !== "project");
-  const then = firm.filter((t) => {
-    const [cut, stop] = [replacedFrom(c.terms, t), stopOf(t)];
-    return !(t.start && t.start > over) && !(stop && stop < over) && !(cut && cut <= monthOf(over));
-  });
-  return then.length ? then : firm.slice(-1);
+  const on = (day: string) =>
+    firm.filter((t) => {
+      const [cut, stop] = [replacedFrom(c.terms, t), stopOf(t)];
+      return !(t.start && t.start > day) && !(stop && stop < day) && !(cut && cut <= monthOf(day));
+    });
+  const then = on(over);
+  if (then.length || !firm.length) return { pays: then, day: over };
+  const day = firm.map((t) => stopOf(t) ?? "").sort().pop()!;
+  const before = day ? on(day) : [];
+  return before.length ? { pays: before, day } : { pays: firm.slice(-1), day: day || over };
 }
 /** Everything they pay, as one line under a name: "$8,500 a month", "$12,000 a month" for two, "$15,000 once". */
 export function clientPay(l: Look, today: string): { cents: number; amount: string; per: string; pays: string } {
   const once = (l.projects.length ? l.projects : l.over ? l.client.terms.filter((t) => t.kind === "project") : []).reduce((n, t) => n + inDollars(t.cents), 0);
-  const pays = l.pays.length ? l.pays : l.over ? lastPays(l.client, l.over) : [];
+  const pays = l.pays.length ? l.pays : l.over ? lastPaid(l.client, l.over).pays : [];
   const cents = pays.reduce((n, t) => n + monthOfPay(t, today), 0);
   const and = l.projects.length && once ? `, ${CLIENT.once(once)}` : "";
   if (pays.length === 1) {

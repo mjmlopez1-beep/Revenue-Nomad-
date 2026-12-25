@@ -18,6 +18,7 @@ import {
 import { personKind } from "./judge";
 import { foldLetters, likelyKeys, nameInAddress } from "../likelyName";
 import { firstReplyOn } from "../firstReplyWords";
+import { runSync, STEP_EVERY, type Steps } from "../stepping";
 
 /* ---------- the companies to match against ---------- */
 
@@ -39,10 +40,15 @@ export function nameMatchKey(name: string | null | undefined): string | null {
   return `${w[0]} ${w[w.length - 1]}`;
 }
 
-export function makeDirectory(companies: Iterable<{ id: string; website: string | null; name: string }>): Directory {
+type DirCompany = { id: string; website: string | null; name: string };
+export const makeDirectory = (companies: Iterable<DirCompany>): Directory => runSync(directorySteps(companies));
+/** makeDirectory in steps (lib/stepping.ts). */
+export function* directorySteps(companies: Iterable<DirCompany>): Steps<Directory> {
+  let at = 0;
   const bySite = new Map<string, string>();
   const byName = new Map<string, string | null>();
   for (const c of companies) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const site = siteKey(c.website);
     if (site && !site.includes("/") && !bySite.has(site)) bySite.set(site, c.id);
     const k = companyKey(c.name);
@@ -182,7 +188,9 @@ export function calendarSource(events: CalEvent[], dir: Directory, own: Set<stri
     if (list.length < 2 || list.length > MAX_ATTENDEES) continue;
     if (list.some((a) => a.self && a.responseStatus === "declined")) continue;
     const past = at <= nowMs;
-    const d = day(at);
+    // The day on the calendar itself: Google writes each time with its own offset, and 4:30 PM in Los Angeles is the next day by UTC.
+    const time = ev.start?.dateTime;
+    const d = time && /[+-]\d\d:?\d\d$/.test(time) ? time.slice(0, 10) : day(at);
     const seenCo = new Set<string>();
     // Per company at this meeting: how many of their people came, and whether one of them sent the invite (counts only).
     const sideOf = new Map<string, number>();

@@ -613,7 +613,7 @@ async function main() {
     const next = await post(tok("mem_vera"), await fileOf("net30", "word"));
     check("the second file asks nothing", next.body.ok && sent.length === 2 && next.body.name === "Norwood Dental", next.body);
     const p2 = await get(tok("mem_vera"));
-    check("the page counts them: \"3 clients found. Check them.\"", p2.body.drafts === 3 && p2.body.found === "3 clients found. Check them." && p2.body.agreed === true && p2.body.agree === null && p2.body.left === SOW_READS_MAX - 2, p2.body);
+    check("the page counts them: \"3 clients are ready to check.\"", p2.body.drafts === 3 && p2.body.found === "3 clients are ready to check." && p2.body.agreed === true && p2.body.agree === null && p2.body.left === SOW_READS_MAX - 2, p2.body);
     const money = await Store.moneyFor(tok("mem_vera"), {});
     check("Money's own page has the same drafts and count, with nothing internal in them", !!money && JSON.stringify(money).includes("Coppervale Health") && !JSON.stringify(money).includes(d.key!) && JSON.stringify(money).includes(`"left":${SOW_READS_MAX - 2}`), money && Object.keys(money));
   }
@@ -860,7 +860,7 @@ async function main() {
     check("  a question about what the app didn't send doesn't speak of an SOW Merlin never saw", book.drafts!.every((d) => d.asks.every((x) => x.tab !== W.TAB.none && x.tab !== W.TAB.noPrice)), c.asks.map((x) => x.tab));
     check("  the answer says who, what, what is asked, and that nothing is on the list yet", r.out.drafts[0].client === "Norwood Dental" && r.out.drafts[0].reads.includes("Pays you: $4,000 a month") && r.out.drafts[1].merlin_will_ask.length > 0 && /Nothing is on their list until they tap Looks right/.test(r.out.next), r.out);
     const page = await sowPage(tok("mem_dana"));
-    check("the page notices: \"3 clients found. Check them.\"", page!.found === "3 clients found. Check them.", page);
+    check("the page notices: \"3 clients are ready to check.\"", page!.found === "3 clients are ready to check.", page);
     const twice = await j.call({ clients: [norwood, kestrel, open] });
     check("sent again: the same three", twice.out.saved_as_drafts === 3 && (await mine("mem_dana"))!.drafts!.length === 3);
 

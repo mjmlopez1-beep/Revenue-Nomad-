@@ -31,7 +31,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { connectStep, noteStepFor } from "@/lib/steps/store";
-import { ActionError } from "@/lib/table";
+import { AS_MEMBER_SAY, ActionError, isAdmin } from "@/lib/table";
+import { pipe2On } from "@/lib/pipeline";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { memberRead } from "@/lib/usageGuard";
@@ -171,6 +172,8 @@ export const POST = guarded(async (req: NextRequest) => {
         const op: WayOp | null =
           d === "go" ? { do: "go", route: String(body.route ?? "").slice(0, 40) } : d === "step" ? { do: "step", step: Number(body.step), answer: String(body.answer ?? "") as never, ...(body.week === true ? { week: true } : {}) } : d === "drop" ? { do: "drop" } : null;
         if (!op) return fail("That didn't go through. Refresh the page and try again.");
+        // Going with a way in makes a deal, and the new Pipeline (RN_PIPE2) saves none while an admin looks as a member (lib/table.ts perform).
+        if (pipe2On() && req.cookies.get("rn_as_member")?.value === "1" && isAdmin(await memberForToken(token))) return fail(AS_MEMBER_SAY, 403);
         const r = await wayAct(token, body.company, op);
         if (op.do === "go") noteStepFor(token, { name: "did", data: { action: "make_plan", ok: true } });
         return NextResponse.json({ way: r.view, message: r.message }, { headers: noStore });

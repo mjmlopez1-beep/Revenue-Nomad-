@@ -18,6 +18,8 @@ import { PageShell } from "./frames";
  * the full table with those filters on. Lookalikes moved to Crystal Ball the same day.
  */
 import { Count, ListFailed } from "../loadState";
+import { BUSY_WORDS } from "../states";
+import { failedBusy } from "../../ui/netGuard";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { onTargetsMode, setTargetsMode, targetsMode } from "./targetsMode";
 import dynamic from "next/dynamic";
@@ -476,11 +478,15 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
               {pg.busy ? "Loading 50 more" : `Show ${n != null && scoped ? Math.min(PAGE, n - rows.length) : PAGE} more`}
             </button>
             {/* "50 of 312" only on a scoped list: All Companies with nothing on never says how many there are. */}
-            {scoped && n != null && (
+            {pg.moreFailed ? (
+              <span className="m-small" role="alert" data-more-failed>
+                {failedBusy() ? BUSY_WORDS : "The next companies didn't load. Try again."}
+              </span>
+            ) : scoped && n != null ? (
               <span className="m-small">
                 {rows.length.toLocaleString("en-US")} of {n.toLocaleString("en-US")}
               </span>
-            )}
+            ) : null}
           </div>
         )}
         {(counts?.hiddenN ?? 0) > 0 && (
