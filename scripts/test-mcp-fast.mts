@@ -4,6 +4,7 @@
  *
  *  1. The same answers: search_companies' page and counts in steps (lib/mcp/searchList.ts) against how it was, over 400
  *     made-up asks; and every read tool with RN_CONN_FAST=off against on, on the trial, Pro and Ultra, byte for byte.
+ *     Somebody members never see (in California by their own place on file) is named in no answer of the whole suite.
  *  2. No read tool holds the one thread longer than 100 ms at a stretch at 12,000 companies: nothing kept, and after somebody
  *     else saved; for a member with 15,000 connections and Google connected too. The thread's own processor time, so a busy
  *     machine doesn't fail it.
@@ -73,6 +74,15 @@ const BIG = 5;
       sellsTo: [at(F.RN_INDUSTRIES, i * 11), at(F.RN_INDUSTRIES, i * 17 + 3)].join("; "), customerSize: at(F.CUSTOMER_SIZES, i), businessModel: at(F.BUSINESS_MODELS, (i / 2) | 0), dealSize: at(F.RN_DEAL_SIZES, (i / 5) | 0), salesCycle: at(F.RN_SALES_CYCLES, (i / 7) | 0),
     }),
   );
+  // One company in seventeen has somebody in California by their own place on file, named on the seat there too: on nobody's record (lib/table.ts Graph.hidden).
+  const seatOf = new Map<string, Record<string, unknown>>(seed.engagements.map((e: { id: string }) => [e.id, e]));
+  seed.contacts.forEach((p: { id: string; engagementId: string; fields: Record<string, string> }) => {
+    const i = Number(p.id.slice(4));
+    if (i % 17 !== 3) return;
+    Object.assign(p.fields, { name: `${at(w.FIRST, i)} Hiddenpf${i}`, location: "San Diego, CA", email: `hidden${i}@perfco${i}.example` });
+    const e = i >= 600 && seatOf.get(p.engagementId);
+    if (e) Object.assign(e, { holderFrom: "public profile", holderKey: `pk_ca${i}`, fields: { ...(e.fields as object), operator: p.fields.name } });
+  });
   const sha = (t: string) => createHash("sha256").update(t).digest("hex");
   st.connector = { clients: [], grants: [], alerts: {}, agent: {}, log: {} };
   st.paths = {};
@@ -169,6 +179,9 @@ const startOver = (id: string) => {
   }
 };
 let ip = 0;
+/** Every answer of this suite is looked through for somebody members never see (check 1). */
+let asked = 0;
+const named: string[] = [];
 /** One tool call as Claude makes it: signed in, through the connector's own route. */
 async function call(m: Who, name: string, args: unknown = {}): Promise<string> {
   startOver(m.id);
@@ -181,7 +194,10 @@ async function call(m: Who, name: string, args: unknown = {}): Promise<string> {
   );
   const j = JSON.parse(await res.text());
   if (!j.result) throw new Error(`${name}: ${res.status} ${JSON.stringify(j).slice(0, 300)}`);
-  return (j.result.content as { text: string }[]).map((c) => c.text).join("\n");
+  const text = (j.result.content as { text: string }[]).map((c) => c.text).join("\n");
+  asked++;
+  if (/hiddenpf|hidden\d+@/i.test(text)) named.push(`${name} ${JSON.stringify(args)}`);
+  return text;
 }
 let saves = 0;
 /** Somebody else adds a fact about a company: what every kept answer is thrown away for. */
@@ -327,6 +343,22 @@ const label = ([tool, args]: [string, unknown]) => `${tool}${Object.keys(args as
     }
   }
   check("every read tool says the same with RN_CONN_FAST=off, on the trial, Pro, Ultra and Free", !wrong.length && same > 75, wrong.length ? `${wrong.length} differ. ${wrong[0]}` : `${same} answers`);
+}
+
+{
+  // Somebody in California by their own place on file: never named, on any plan, also when asked for by their company or their own id.
+  const pub = T.tableInternals.pubId;
+  const hidden = T.tableInternals.graph(seed, await T.loadState()).hidden.size;
+  let others = 0;
+  for (const plan of ["trial", "pro", "ultra"]) {
+    const m = by(plan, 1);
+    for (const i of [615, 649, 683]) {
+      const [c, p] = [pub(`c_pf${i}`), pub(`p_pf${i}`)];
+      for (const [t, a] of [["get_company", { company: c }], ["ways_in", { company_id: c }], ["prep_meeting", { company: c }], ["draft_outreach", { company: c }], ["draft_outreach", { person_id: p }], ["unlock", { entity: "person", id: p, field: "email" }]] as [string, unknown][]) await call(m, t, a);
+    }
+    if (/ c616\b/.test(await call(m, "get_company", { company: pub("c_pf616") }))) others++;
+  }
+  check("somebody in California is named in no answer, asked by their company or their own id; the person at the next company is", !named.length && hidden > N / 20 && others === 3, `${named.length} of ${asked} answers name one of ${hidden}, ${named.slice(0, 3).join("; ")}; ${others} of 3 name the other`);
 }
 
 /* ---------- 2. no read tool holds the thread ---------- */
@@ -479,6 +511,8 @@ const label = ([tool, args]: [string, unknown]) => `${tool}${Object.keys(args as
   delete process.env.RN_CONN_FAST;
   check("RN_CONN_FAST=off: around every call, as before", wrote() > off);
 }
+
+check("and nobody members never see is named in any answer since", !named.length, `${named.length} of ${asked} answers: ${named.slice(0, 3).join("; ")}`);
 
 // Nothing may be left to write once the made-up world's folder is gone.
 await L.flushAgentLog();

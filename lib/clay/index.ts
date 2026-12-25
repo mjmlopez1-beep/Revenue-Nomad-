@@ -17,7 +17,7 @@
  *  - Logs carry codes and counts only (State.clayCounts, today's numbers): never a name or a value.
  */
 import { randomBytes } from "crypto";
-import { clayOptedOutAt, clayPersonPlace, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { clayNameAt, clayPersonPlace, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { seal, unseal } from "../google/crypto";
 import { limited } from "../rateLimit";
 import * as O from "./oauth";
@@ -408,7 +408,7 @@ export async function resolveTarget(m: Member, kind: ClayKind, id: string, o: { 
     const name = k.name.trim();
     if (!name) return { problem: W.nameFirst, code: "name_first" };
     // A contact carries no location of its own: the company's HQ stands in, as for a fractional (rules.ts).
-    const never = neverWhy({ companyCountry: info.c.country ?? null, companyRegion: info.c.region ?? null, optedOut: await clayOptedOutAt(k.company!, name) });
+    const never = neverWhy({ companyCountry: info.c.country ?? null, companyRegion: info.c.region ?? null, ...(await clayNameAt(k.company!, name)) });
     if (never) return { never };
     const site = { website: cellV(info.c.cells.website) };
     if (!companyIdentifier(site)) return { problem: W.noSite, code: "no_site" };
@@ -425,7 +425,7 @@ export async function resolveTarget(m: Member, kind: ClayKind, id: string, o: { 
     if (!name || /\(name hidden\)$/.test(name)) return { problem: W.nameFirst, code: "name_first" };
     if (op?.member) return { problem: "They're on Merlin already: message them there.", code: "on_merlin" };
     // A seat holder carries no location of their own: the company's HQ stands in (rules.ts), and Remove my name there.
-    const never = neverWhy({ companyCountry: info.c.country ?? null, companyRegion: info.c.region ?? null, optedOut: await clayOptedOutAt(info.c.id, name) });
+    const never = neverWhy({ companyCountry: info.c.country ?? null, companyRegion: info.c.region ?? null, ...(await clayNameAt(info.c.id, name)) });
     if (never) return { never };
     const site = { website: cellV(info.c.cells.website) };
     if (!companyIdentifier(site)) return { problem: W.noSite, code: "no_site" };
@@ -442,7 +442,7 @@ export async function resolveTarget(m: Member, kind: ClayKind, id: string, o: { 
   const info = seat?.co ? mv.byId.get(seat.co) : undefined;
   // A seat with no company id is at a company locked to the member (lib/fractionals.ts wireSteps).
   if (!info) return r.seats.some((x) => !x.co || mv.byId.has(x.co)) ? { problem: W.companyLocked, code: "company_locked" } : { problem: W.noCompany, code: "no_company" };
-  const never = neverWhy({ companyCountry: info.c.country ?? null, companyRegion: info.c.region ?? null, optedOut: await clayOptedOutAt(seat!.co!, r.name) });
+  const never = neverWhy({ companyCountry: info.c.country ?? null, companyRegion: info.c.region ?? null, ...(await clayNameAt(seat!.co!, r.name)) });
   if (never) return { never };
   const site = { website: cellV(info.c.cells.website) };
   if (!companyIdentifier(site)) return { problem: W.noSite, code: "no_site" };

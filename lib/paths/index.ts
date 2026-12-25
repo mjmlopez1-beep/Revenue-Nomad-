@@ -55,6 +55,7 @@ import {
 } from "./types";
 import { EMPTY_SOURCES, warmLine, type PeopleCount } from "../countRules";
 import { ownOf } from "../ownKeys";
+import { forgetKnown } from "../notify/knownForget";
 
 export { pathsOn, shownName, linkMatch };
 const OFF = "Ways in aren't on for Merlin yet.";
@@ -172,6 +173,7 @@ export async function deleteContacts(token: string | null): Promise<PathsAnswer>
     delete p.csv;
     forgetSame(p, "c:");
     if (!p.linkedin && !p.lix && !(p.imports ?? []).length && !(p.away ?? []).length && !p.same) delete all[w.m.id];
+    forgetKnown(s, w.m.id);
   });
   return (await pathsView(token))!;
 }
@@ -234,6 +236,7 @@ export async function deleteConnections(token: string | null): Promise<PathsAnsw
     delete p.linkedin;
     forgetSame(p, "l:");
     if (!p.csv && !p.lix && !(p.imports ?? []).length && !(p.away ?? []).length && !p.same) delete all[w.m.id];
+    forgetKnown(s, w.m.id);
   });
   return (await pathsView(token))!;
 }
