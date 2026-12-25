@@ -83,6 +83,14 @@ const ORDER =
 /** Cells in one row of a table. A line with more bars in it than this is not one. */
 const CELLS_MOST = 40;
 const ends = (s: string) => /[.!?:;"]\s*$/.test(s);
+/** "Consultant: Vera Tran" right under "Client: Norwood Dental", with no gap between them: two lines, not one sentence. */
+const LABELLED = /^\p{Lu}[\p{L}&/'’.-]*(?: [\p{L}&/'’.()-]+){0,4} ?:(?= |$)/u;
+const HEADER =
+  /^(?:(?:the )?(?:client|customer|company|consultant|contractor|provider|advis[eo]r|vendor|supplier|freelancer|firm)(?:'s)?(?: name)?|(?:(?:start|end|effective|signing|signature|agreement) )?dates?|starts?|ends?|term|length|duration|fees?|price|rate|retainer|(?:notice|cancellation)(?: period)?|renewal|role|project|scope|services|payment(?: terms)?|invoic\w+|billing|hours|signed|by|name|title|(?:prepared )?(?:for|by|from|to)|re|subject|reference)(?: ?:| [-–—] )/i;
+/** A line this short was not cut by the edge of a page. */
+const SHORT_LINE = 45;
+/** What the next line goes on from: "six months from", "Norwood Dental,". */
+const HANGS = /(?:\b(?:from|to|the|of|and|or|on|in|at|by|with|for|as|an?|is|are|be|until|till|through|per|than|between|client|customer)|[,&(/-])$/i;
 
 /** A box to tick, empty or ticked: "[x] Monthly [ ] Hourly", "Monthly ☒ Hourly ☐". */
 const BOX = /\[\s{0,3}\]|\(\s{1,3}\)|[☐□]|(\[\s?[xX✓✔]\s?\]|\(\s?[xX✓✔]\s?\)|[☒☑✅])/g;
@@ -135,7 +143,11 @@ export function fileText(doc: Doc & { edges?: DocLine[]; pagesKnown?: boolean })
     const cells = t.split(" | ");
     const row = cells.length > 1 && cells.length <= CELLS_MOST;
     // A paragraph goes on over a line, a column or a page: the new line starts small and the one before didn't end.
-    const goes = !!was && was.edge === edge && !l.item && !row && !was.cells && (!l.first || (/^[a-z(]/.test(t) && !ends(plain(tail)) && !l.level));
+    const over = lines.length ? raw.slice(lines[lines.length - 1].at) : "";
+    // In a text or a Word file a line ends where its writer ended it: "Birchwell Software", "Fractional CRO", "Vera Tran".
+    const short = !doc.pagesKnown && over.length < SHORT_LINE && /^[\p{Lu}\d]/u.test(t) && !HANGS.test(over);
+    const label = short || HEADER.test(t) || (LABELLED.test(t) && (LABELLED.test(over) || ends(plain(over))));
+    const goes = !!was && was.edge === edge && !l.item && !row && !label && !was.cells && (!l.first || (/^[a-z(]/.test(t) && !ends(plain(tail)) && !l.level));
     if (goes) raw += " ";
     else {
       if (raw) raw += "\n";
