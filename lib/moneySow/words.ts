@@ -3,7 +3,8 @@
  * could not be used. The rows and the buttons that Money already has come from lib/moneyWords.ts, so the check card and the
  * client's own page say the same. No em dash, the subject is named, a button is 2 to 4 words. Pure.
  */
-import { ASK, dayLong, dollars, said } from "../moneyWords";
+import type { SowAsk } from "../moneyTypes";
+import { ASK, dayLong, dollars, FORM, said } from "../moneyWords";
 import type { Per } from "./pay";
 import { CUR_NAME, type Cur } from "./values";
 
@@ -81,6 +82,10 @@ export const LINE = {
   after: "After that",
   agree: "Renews only if you both agree",
   monthly: "Month to month",
+  /** The day their next month starts. A client who pays by the quarter or the year can leave at the end of one. */
+  next: (every: number | undefined): string => (!every || every === 1 ? FORM.next : every === 3 ? "Next quarter starts" : every === 12 ? "Next year starts" : `Next ${every} months start`),
+  /** Where the client's name goes, until the first question is answered. */
+  noName: "No name yet",
   renews: (months: number | undefined): string => (months ? `Renews for ${months} month${months === 1 ? "" : "s"}` : "Renews"),
   ends: "Ends",
   fromFirst: (n: number, unit: string): string => `${n} ${unit}${n === 1 ? "" : "s"} from the first day`,
@@ -95,6 +100,31 @@ export const MISSING = {
   hours: "Type the hours in a usual month, like 25.",
   name: "Type the client's name or website.",
 };
+/** What Save says when it is tapped with nothing picked and nothing typed. */
+export function needOf(a: Pick<SowAsk, "k" | "type" | "choices">): string {
+  const buttons = a.choices.length > 0;
+  if (a.type === "name") return buttons ? "Pick the client first." : "Type the client's name first.";
+  if (a.type === "money") return buttons ? "Pick a price first." : "Type the amount first.";
+  if (a.type === "hours") return buttons ? "Pick the hours first." : "Type the hours first.";
+  if (a.k === "notice") return "Pick a notice first.";
+  if (a.k === "kind") return "Pick how they pay first.";
+  if (a.k === "renewMonths" || (a.k === "until" && a.choices.some((c) => c.label === CHOICE.monthly))) return "Pick how long first.";
+  if (a.type === "date") return "Pick a day first.";
+  return "Pick an answer first.";
+}
+
+/** A file's name in a line: whole when it fits, else cut in the middle, so that its ending stays: "Norwood Dental … final v3.pdf". */
+export function fileShort(name: string, most = 34): string {
+  const letters = [...name.replace(/\s+/g, " ").trim()];
+  if (letters.length <= most) return letters.join("");
+  const back = Math.min(14, Math.floor(most / 2));
+  // A word cut in two is left out, when most of the part still stands without it.
+  const front = letters.slice(0, most - back - 3).join("");
+  const end = letters.slice(-back).join("");
+  const whole = front.replace(/[\s_-]+[^\s_-]*$/, "");
+  const rest = end.replace(/^[^\s_-]*[\s_-]+/, "");
+  return `${[...whole].length * 2 >= [...front].length ? whole : front} … ${[...rest].length * 2 >= back ? rest : end}`;
+}
 
 export type Refusal = "agree" | "picture" | "locked" | "old" | "empty" | "big" | "long" | "type" | "broken" | "invoice" | "none" | "wait" | "off" | "signin" | "full";
 /** Why a file was not used, and what to do about it. */
@@ -116,17 +146,50 @@ export const REFUSED: Record<Refusal, string> = {
   full: "You have 60 clients waiting to be checked. Check a few, then add more.",
 };
 
-/** Said once with a draft when the month's readings are used: Merlin read it alone, so more of it is a question. */
-export const USED_UP = (of: number, day: string): string => `Your ${of} readings this month are used. New ones start ${day}.`;
+/** The same on a screen of its own, where the member picks what to do next. `*` is the file's name. `type`: typing the terms in helps, whatever becomes of the file. */
+const NO_FILE: Record<Refusal, { title: string; line?: string; short: string; type?: true }> = {
+  agree: { title: REFUSED.agree, short: REFUSED.agree },
+  picture: { title: "Merlin can't read *.", line: "The file is a photo of a page.", short: "Merlin can't read this scan.", type: true },
+  locked: { title: "* needs a password.", line: "Save a copy without one and pick that.", short: "This file needs a password.", type: true },
+  old: { title: "* is an older Word file.", line: "In Word, save it as .docx and pick that.", short: "This file is an older Word file.", type: true },
+  empty: { title: "* is empty.", line: "Pick the SOW again.", short: "This file is empty." },
+  big: { title: "* is over 25 MB.", line: "Save it as a smaller PDF and pick that.", short: "This file is over 25 MB.", type: true },
+  long: { title: "* is over 60 pages.", line: "Pick the SOW on its own.", short: "This file is over 60 pages.", type: true },
+  type: { title: "Merlin can't read *.", line: "Pick a PDF or a Word file.", short: "Merlin reads PDF and Word files.", type: true },
+  broken: { title: "* did not open.", line: "Save it again and pick the new copy.", short: "This file did not open.", type: true },
+  invoice: { title: "* is an invoice.", line: "Pick the SOW or agreement it is for.", short: "This file is an invoice.", type: true },
+  none: { title: "Merlin found no client or pay in *.", line: "Pick the SOW itself.", short: "This file has no client or pay in it.", type: true },
+  wait: { title: "That is a lot of files at once.", line: "Wait a few minutes, then add the rest.", short: "Wait a few minutes, then try again." },
+  off: { title: REFUSED.off, short: REFUSED.off },
+  signin: { title: REFUSED.signin, short: REFUSED.signin },
+  full: { title: "60 clients are waiting to be checked.", line: "Check a few, then add more.", short: "Check a few clients, then add more." },
+};
+/** A file that was not used, in the member's words. `say`: the whole of it in one go. `title`, `line`: a screen of its own. `short`: a card that shows the file's name already. */
+export interface NotUsed {
+  code: Refusal;
+  say: string;
+  title: string;
+  line: string;
+  short: string;
+  type?: true;
+}
+export function notUsed(code: Refusal, file?: string | null, say: string = REFUSED[code]): NotUsed {
+  const { title, line = "", short, type } = NO_FILE[code];
+  const named = file?.trim() ? fileShort(file) : null;
+  return { code, say, title: title.replace("*", () => named ?? (title.startsWith("*") ? "This file" : "this file")), line, short, ...(type ? { type } : {}) };
+}
+
+/** Said on a question when the month's readings are used: Merlin read the SOW alone, so more of it is asked. */
+export const USED_UP = (of: number, day: string): string => `${of} SOWs read this month. More from ${day}.`;
 
 /** Asked once, before the first file is read. */
 export const AGREE = {
-  tab: "Before the first one",
+  tab: "Asked once",
   title: "Can Anthropic read your SOWs for Merlin?",
-  line: "Only the words of a file are sent. Merlin keeps the terms, not the file.",
+  line: "Only the words are sent. Only the terms are kept.",
   yes: "Yes, read them",
-  no: "No, read without it",
-  more: "Anthropic does not train on them. You check every term before it is saved. Say no and Merlin still reads what it can by itself, and asks you for the rest.",
+  no: "No, ask me more",
+  more: "Anthropic does not train on them. You check every term before it is saved. If you say no, Merlin reads what it can by itself and asks you for the rest.",
 };
 
 /** "Say this to Claude: Find my signed SOWs and add my clients to Merlin." */

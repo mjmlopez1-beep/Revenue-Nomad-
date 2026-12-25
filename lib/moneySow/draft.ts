@@ -5,14 +5,14 @@
  *
  * Nothing is filled in for the member: a draft with one question open is not an agreement yet. Pure: no server in it.
  */
-import { isDay, plusDays, sameDay } from "../money";
+import { isDay, monthOf, monthsApart, plusDays, sameDay } from "../money";
 import { hostOf } from "../companyDirectory";
 import { centsOf, dayIn, daysIn, forMonths, hoursIn } from "../moneyBook";
 import type { BookTerm, MoneyBook, SourceClient, SowAnswers, SowAsk, SowChoice, SowDone, SowDraft, SowRow } from "../moneyTypes";
-import { AFTER_WORDS, CLIENT, dayFull, earlyWords, everyWord, FORM, FORM_MORE, hoursWord, noticeWords, said } from "../moneyWords";
+import { AFTER_WORDS, CLIENT, dayFull, dayLong, earlyWords, everyWord, FORM, FORM_MORE, hoursWord, noticeWords, said } from "../moneyWords";
 import { sameClient } from "./same";
 import { monthsOf, type Span } from "./values";
-import { LINE, MISSING, payWords } from "./words";
+import { CHOICE, LINE, MISSING, needOf, payWords } from "./words";
 
 /** A draft nobody checked goes after this long. */
 export const DRAFT_DAYS = 14;
@@ -51,6 +51,15 @@ function asked(a: SowAsk, answers: SowAnswers, draft: Pick<SowDraft, "asks">): b
     if (!up || !asked(up, answers, draft)) return !!w.free;
     const was = answers[w.k];
     return !!was && !("pick" in was && w.not?.includes(was.pick));
+  });
+}
+/** Whether a question can still come: one that hangs on an open question counts, until that one's answer rules it out. */
+function canCome(a: SowAsk, answers: SowAnswers, draft: Pick<SowDraft, "asks">): boolean {
+  return [a.when ?? []].flat().every((w) => {
+    const up = draft.asks.find((x) => x.k === w.k);
+    if (!up || !canCome(up, answers, draft)) return !!w.free;
+    const was = answers[w.k];
+    return !was || !("pick" in was && w.not?.includes(was.pick));
   });
 }
 /** What was typed for a question, as the part of the agreement it is, read as Money's own forms read it (lib/moneyBook.ts): "2 weeks" is 14 days, "$120,000 a year" is $10,000 a month. Null: not an answer yet. */
@@ -109,12 +118,15 @@ interface So {
   say: string | null;
   /** The first day of work, before the months a one-time fee covers are taken off. */
   first: string | null;
+  /** The questions that have an answer. */
+  met: string[];
 }
 /** The draft with the answers so far, and what was changed by hand over both. */
 function soFar(draft: SowDraft, answers: SowAnswers = {}, change: { set?: Partial<BookTerm>; name?: string } = {}): So {
   let set: Set = { ...draft.term };
   let next: SowAsk | null = null;
   let say: string | null = null;
+  const met: string[] = [];
   for (const a of draft.asks) {
     if (!asked(a, answers, draft)) continue;
     if (a.k === "name" ? change.name : PARTS[a.k]?.some((k) => change.set && k in change.set)) continue;
@@ -124,6 +136,7 @@ function soFar(draft: SowDraft, answers: SowAnswers = {}, change: { set?: Partia
     else if (was) got = typed(a, was.value, set);
     if (got) {
       set = { ...set, ...got };
+      met.push(a.k);
       continue;
     }
     if (!next) {
@@ -136,29 +149,52 @@ function soFar(draft: SowDraft, answers: SowAnswers = {}, change: { set?: Partia
   const first = set.start ?? null;
   let also = draft.also;
   if (first && (draft.rel || set.months || set.weeks)) ({ term: set, also } = placed(set, draft.also, draft.rel, first));
-  return { set, also, name, next, say, first };
+  return { set, also, name, next, say, first, met };
 }
 
 /** The question to ask now, or null when the card is ready to check. Once the client is named, the questions after name them. */
 export function nextAsk(draft: SowDraft, answers: SowAnswers = {}): SowAsk | null {
   const so = soFar(draft, answers);
-  return so.next && so.name && !draft.name ? { ...so.next, q: so.next.q.replace(NOBODY, said(so.name)) } : so.next;
+  return so.next && { ...so.next, ...(so.name && !draft.name ? { q: so.next.q.replace(NOBODY, said(so.name)) } : {}), need: needOf(so.next) };
 }
 /** What a client with no name yet is called in a question. */
 export const NOBODY = "this client";
 /** How many questions are still open, with what is answered so far. */
-export const asksLeft = (draft: SowDraft, answers: SowAnswers = {}): number =>
-  draft.asks.filter((a) => {
-    if (!asked(a, answers, draft)) return false;
-    const was = answers[a.k];
-    return !was || ("pick" in was ? !a.choices[was.pick] : typed(a, was.value, draft.term) === null);
-  }).length;
+export function asksLeft(draft: SowDraft, answers: SowAnswers = {}): number {
+  const { met } = soFar(draft, answers);
+  return draft.asks.filter((a) => asked(a, answers, draft) && !met.includes(a.k)).length;
+}
+/**
+ * "Question 1 of 3": which question is open, out of how many, and how many are left with this one. A question that only comes
+ * after some answers ("What notice must they give?", unless it ends by itself) is counted until it is ruled out: an answer can
+ * make the rest shorter, never longer.
+ */
+export function askAt(draft: SowDraft, answers: SowAnswers = {}): { at: number; of: number; left: number } {
+  const { met } = soFar(draft, answers);
+  const all = draft.asks.filter((a) => canCome(a, answers, draft));
+  const left = all.filter((a) => !met.includes(a.k)).length;
+  return { at: all.length - left + (left ? 1 : 0), of: all.length, left };
+}
 
 const pays = (t: Partial<BookTerm>): string =>
   t.kind === "project" ? CLIENT.once(t.cents!) : t.kind === "hourly" ? (t.hours ? CLIENT.hourly(t.cents!, t.hours) : payWords(t.cents!, "hour")) : `${payWords(t.cents!, null)} ${everyWord(t.every)}`;
 
-/** The lines of the check card, from an agreement. Only what is known: a part with a question open has no line. */
-export function rowsOf(x: { term: Set; also?: Partial<BookTerm>; first?: string | null; rel?: Rel }, today: string): SowRow[] {
+/** The first day after today on which their next month (or quarter, or year) starts, counted from their first day. */
+function nextFrom(start: string, every: number, today: string): string {
+  for (let k = Math.max(0, Math.floor(monthsApart(monthOf(start), monthOf(today)) / every)); ; k++) {
+    const day = sameDay(start, k * every);
+    if (day > today) return day;
+  }
+}
+
+/**
+ * The lines of the check card, from an agreement: what they pay, how long they are locked in, whether they can leave before,
+ * what comes after, the notice, and signed. Only what is known: a part with a question `open` has no line.
+ *
+ * `read`: the draft's own lines, everything the file said, each with its page. The card itself (rowsNow) leaves out a first day
+ * that has passed, and says when the next month starts for a client who pays month to month.
+ */
+export function rowsOf(x: { term: Set; also?: Partial<BookTerm>; first?: string | null; rel?: Rel; monthly?: boolean; open?: string[]; read?: boolean }, today: string): SowRow[] {
   const t = x.term;
   const rows: SowRow[] = [];
   const put = (k: string, label: string, value: string) => rows.push({ k, label, value });
@@ -169,15 +205,22 @@ export function rowsOf(x: { term: Set; also?: Partial<BookTerm>; first?: string 
   else if (x.rel?.steps) for (const [i, s] of x.rel.steps.entries()) put(i ? `steps${i}` : "steps", `From month ${s.month}`, `${payWords(s.cents, null)} ${everyWord(t.every)}`);
   if (t.share) put("share", FORM.share, t.share);
   const first = x.first ?? t.start;
-  if (first) put("start", FORM.start, dayFull(first));
+  if (first && (x.read || first > today)) put("start", FORM.start, dayFull(first));
   if (t.kind === "project") {
     if (t.until) put("until", FORM_MORE.projectEnds, dayFull(t.until));
     else if (x.rel?.length) put("until", FORM_MORE.projectEnds, LINE.fromFirst(x.rel.length.n, x.rel.length.unit));
   } else {
+    const locked = !!(t.until || x.rel?.length);
     if (t.until) put("until", FORM.until, dayFull(t.until));
     else if (x.rel?.length) put("until", FORM.until, LINE.fromFirst(x.rel.length.n, x.rel.length.unit));
-    if ((t.until || x.rel?.length) && t.then) put("then", FORM.then, t.then === "renews" ? LINE.renews(t.renewMonths) : AFTER_WORDS[t.then]);
-    if (t.early !== undefined || t.unsure?.includes("early")) put("early", FORM.early, earlyWords(t, today));
+    else if (x.monthly) {
+      put("until", FORM.until, LINE.monthly);
+      if (!x.read && t.start && !(first! > today)) put("next", LINE.next(t.every), dayLong(nextFrom(t.start, t.every ?? 1, today), today));
+    }
+    // Said either way, a no too. Once the locked time is over there is nothing left to leave early.
+    const over = !!t.until && t.until < today;
+    if (x.open?.includes("early") ? false : x.read && t.early !== undefined ? true : locked && !over) put("early", FORM.early, t.unsure?.includes("early") ? CHOICE.notSure : earlyWords(t, today));
+    if (locked && t.then) put("then", FORM.then, t.then === "renews" ? LINE.renews(t.renewMonths) : AFTER_WORDS[t.then]);
     // A contract that ends by itself has nothing to opt out of at its end.
     if (t.then !== "ends" && (t.notice !== undefined || t.unsure?.includes("notice"))) put("notice", FORM.notice, noticeWords(t));
   }
@@ -193,17 +236,19 @@ export function rowsNow(draft: SowDraft, answers: SowAnswers = {}, today = new D
     const was = answers[a.k];
     if (was && "pick" in was && a.choices[was.pick]) picked.set(a.k, a.choices[was.pick]);
   }
-  const made = rowsOf({ term: so.set, also: so.also, first: so.also?.start ?? so.first, rel: so.first ? undefined : draft.rel }, today);
   const had = new Map(draft.rows.map((r) => [r.k, r]));
   // Month to month is an answer to "Locked in until" too.
-  const monthly = draft.rows.find((r) => r.k === "until" && r.value === LINE.monthly) ?? (picked.get("until")?.set.until === null || picked.get("until")?.label === LINE.monthly ? { k: "until", label: FORM.until, value: LINE.monthly } : null);
-  if (monthly && !made.some((r) => r.k === "until")) made.splice(Math.max(0, made.findIndex((r) => ["then", "early", "notice", "signed"].includes(r.k)) < 0 ? made.length : made.findIndex((r) => ["then", "early", "notice", "signed"].includes(r.k))), 0, monthly);
-  return made.map((r) => {
-    const was = had.get(r.k);
-    // The line as it was read says more than the value alone ("October 2026", "Renews only if you both agree").
-    if (was && !picked.has(r.k) && !(answers[r.k] && "value" in answers[r.k]) && (was.value === r.value || !r.k.startsWith("steps"))) return was;
-    const c = picked.get(r.k);
-    return { ...r, ...(c?.page ? { page: c.page } : {}), ...(c?.words ? { words: c.words } : {}) };
+  const monthly = had.get("until")?.value === LINE.monthly || picked.get("until")?.label === CHOICE.monthly;
+  const open = draft.asks.filter((a) => canCome(a, answers, draft) && !so.met.includes(a.k)).map((a) => a.k);
+  return rowsOf({ term: so.set, also: so.also, first: so.also?.start ?? so.first, rel: so.first ? undefined : draft.rel, monthly, open }, today).map((r) => {
+    // Their next month is counted from the first day, so it stands on the page that day is on.
+    const k = r.k === "next" ? "start" : r.k;
+    const c = picked.get(k);
+    if (c) return { ...r, ...(c.page ? { page: c.page } : {}), ...(c.words ? { words: c.words } : {}) };
+    const was = answers[k] ? undefined : had.get(k);
+    if (!was) return r;
+    // The line as it was read says more than the value alone ("October 2026", "Renews only if you both agree"). What today changes is worked out again.
+    return k !== r.k || r.k === "early" || (r.k.startsWith("steps") && was.value !== r.value) ? { ...r, ...(was.page ? { page: was.page } : {}), ...(was.words ? { words: was.words } : {}) } : was;
   });
 }
 

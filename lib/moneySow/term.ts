@@ -676,6 +676,53 @@ export function freeExit(f: FileText): Spot | null {
 
 /* ---------- hours ---------- */
 
+const DEAL = "(?:(?:this|the|its|a|any)\\s+)?(?:(?:initial|full|whole|entire|fixed|(?:then-)?current)\\s+)?(?:sow|agreement|statement of work|contract|engagement|retainer|arrangement|term|commitment)";
+const EACH = "(?:(?:either|any|each|neither|no)\\s+(?:party|side|one|of us|of the parties)|nobody|no one|both (?:parties|sides)|the parties|we|you|(?:the\\s+)?(?:client|company|customer))";
+/** All of the locked time, in words: "before the end of the term", "until it is over", "during the initial term". A date was turned into "<day>". */
+const ALL_OF_IT = `(?:early|earlier|sooner|(?:before|until|till|prior to)\\s+(?:<day>|then|that(?: day| date)?|(?:it|this|the (?:term|agreement|engagement|contract|sow)) (?:ends|expires|is over|is up|is complete)|(?:the|its|that)\\s+(?:end(?: date| day)?|last day|expiry|expiration(?: date)?|completion)(?:\\s+of\\s+${DEAL})?)|(?:during|for|throughout)\\s+${DEAL})`;
+/** What every contract keeps: a breach, or both of them saying so. */
+const BUT = "(?:except|unless|other than|save)\\s+(?:for\\s+|by\\s+|in (?:the )?case of\\s+)?(?:cause|(?:a\\s+|an\\s+)?(?:uncured\\s+)?(?:material\\s+)?breach(?: of (?:this|the) (?:agreement|sow|contract))?|(?:both|the) (?:parties|sides|of us)(?: both)? agree(?: to it)?(?: in writing)?|(?:mutual|written)(?: written)? (?:agreement|consent))";
+const EVEN_SO = `(?:\\s+${BUT})?`;
+const NEVER = [
+  // "Neither party may end this SOW before March 31, 2027." "This agreement cannot be cancelled early."
+  `(?:${DEAL}|${EACH}|it)\\s+(?:(?:may|can|shall|will|must)(?:\\s*not)?|can't|won't|(?:is|are)\\s+(?:not\\s+)?(?:able|allowed|permitted)\\s+to|(?:has|have)\\s+(?:no|the)\\s+right\\s+to)\\s+(?:be\\s+)?(?:terminat|end|cancel|stop|leav|exit|withdraw)\\p{L}*(?:\\s+(?:from\\s+)?(?:${DEAL}|it|this))?(?:\\s+for (?:any reason|convenience))?(?:\\s+${ALL_OF_IT}){0,2}${EVEN_SO}`,
+  // "This SOW is non-cancellable." "The term is six months and is non-cancellable."
+  `(?:(?:${DEAL}|it|this)\\s+(?:is|shall be|will be|runs|lasts)\\s+(?:for\\s+)?(?:and\\s+)?(?:(?:it\\s+)?(?:is|shall be|will be)\\s+)?)?(?:an?\\s+)?(?:(?:firm|fixed|binding)\\s+(?:and\\s+)?)?non-?\\s?cancell?able(?:\\s+${DEAL})?(?:\\s+${ALL_OF_IT})?${EVEN_SO}`,
+  // "There is no early exit." "No right to terminate early."
+  `(?:there (?:is|will be)\\s+|there's\\s+)?no (?:early (?:exit|termination|cancell?ation|way out)|right (?:to|of) (?:terminat|end|cancel|leav|exit)\\p{L}*(?:\\s+${DEAL})?(?:\\s+${ALL_OF_IT})?)(?:\\s+(?:is\\s+)?(?:allowed|permitted|possible))?`,
+].map((x) => new RegExp(`^(?:${BUT}\\s+)?(?:${x})$`, "iu"));
+const NOT_SO = /\b(?:not|cannot|neither|nobody|no|non-?\s?cancell?able)\b|n't\b/i;
+const NEVER_NEAR = /\bnon-?\s?cancell?able\b|\bno (?:right (?:to|of)|early) \w+|\b(?:neither|nobody|no one|no party|cannot|can't|can not|may not|will not|won't|shall not|must not)\b[^.;\n]{0,60}\b(?:end|stop|cancel|terminate|leave|exit|withdraw)\w*\b/gi;
+/** The longest sentence that says only this. */
+const NEVER_LETTERS = 300;
+/**
+ * "Neither of us can end this before March 31", "This SOW is non-cancellable": nobody leaves while they are locked in. Only a
+ * sentence that says it of the agreement itself, for all of the locked time, and nothing else beside it. "Not in the first 90
+ * days", "no early termination fee", "not without notice" say something else, so whether they can leave is asked.
+ */
+export function noExit(f: FileText, x: { until: string | null; months: number | null; client: string | null }): Spot | null {
+  let was = -1;
+  for (const m of f.text.matchAll(NEVER_NEAR)) {
+    const sen = sentenceAt(f, m.index);
+    if (sen.at === was || sen.end - sen.at > NEVER_LETTERS) continue;
+    was = sen.at;
+    if (aside(f, m.index) || isOpen(f, sen.at, sen.end)) continue;
+    let s = f.text.slice(sen.at, sen.end);
+    if (x.client) s = s.split(x.client).join("the client");
+    // A day in it has to be the last one, and a length in it the whole term.
+    const days = datesIn(s);
+    if (days.some((d) => !x.until || dayOf(d, { end: true, dated: x.until })?.day !== x.until)) continue;
+    for (const d of days.reverse()) s = `${s.slice(0, d.at)}<day>${s.slice(d.end)}`;
+    const lengths = spansIn(s);
+    if (lengths.some((l) => monthsOf(l) === null || monthsOf(l) !== x.months)) continue;
+    for (const l of lengths.reverse()) s = `${s.slice(0, l.at).replace(/\b(?:for|of)\s*$/i, "")} ${s.slice(l.end)}`;
+    // What the line is called: "7. Term.", "Early termination |", "Cancellation:".
+    s = s.replace(/^\W*(?:\d+(?:\.\d+)*[.)]?\s+)?(?:(?:[\p{L}&]+ ){0,4}[\p{L}&]+\s*[:|]\s*)?/u, "").replace(/[\s,()|]+/g, " ").replace(/\s*[.;]*\s*$/, "").trim();
+    if (NOT_SO.test(s) && NEVER.some((re) => re.test(s))) return { at: sen.at, end: sen.end, strong: true };
+  }
+  return null;
+}
+
 export interface Hours extends Spot {
   n: number;
   is: "usual" | "least" | "most";

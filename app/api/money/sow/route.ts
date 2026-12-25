@@ -4,7 +4,7 @@ import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { moneySowOn } from "@/lib/moneySow/flag";
 import { readSow, sowPage, type SowAnswer } from "@/lib/moneySow/read";
-import { AGREE, REFUSED, type Refusal } from "@/lib/moneySow/words";
+import { AGREE, notUsed, REFUSED, type Refusal } from "@/lib/moneySow/words";
 import { READ_MAX_BYTES } from "@/lib/proposals/reader";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,8 @@ const FORM_BYTES = 64 * 1024;
  * GET   what the upload screen and "Which one has your SOWs?" need: SowPage (readings left, drafts waiting, what to say to
  *       Claude or ChatGPT). The member's own cookie only. Asked every few seconds, so it reads what is in memory.
  * POST  one file, multipart: `file`, and `agree=1` ("Yes, read them") or `way=rules` ("No, read without it", this time).
- *       { ok: true, id, name, note? }: a draft waits in Money. { ok: false, code, say, agree? }: why not, in the member's words.
+ *       { ok: true, id, name, note? }: a draft waits in Money. { ok: false, code, say, title, line, short, type?, agree? }: why
+ *       not, in the member's words (NotUsed in lib/moneySow/words.ts).
  *       code "agree": the one question to ask first, and nothing has left Merlin. Money's page sends x-rn-answer: soft, so an
  *       expected "no" is a 200 with the same body.
  *
@@ -39,7 +40,7 @@ export const GET = guarded(async (req: NextRequest) => {
 export const POST = guarded(async (req: NextRequest) => {
   if (!moneySowOn()) return NextResponse.json({ error: "Not found." }, { status: 404, headers: NO_STORE });
   const answer = (a: SowAnswer) => NextResponse.json(a, { status: a.ok || req.headers.get("x-rn-answer") === "soft" ? 200 : (STATUS[a.code] ?? 400), headers: NO_STORE });
-  const no = (code: Refusal) => answer({ ok: false, code, say: REFUSED[code], ...(code === "agree" ? { agree: AGREE } : {}) });
+  const no = (code: Refusal, name?: string) => answer({ ok: false, ...notUsed(code, name), ...(code === "agree" ? { agree: AGREE } : {}) });
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
   if (!me) return no("signin");
@@ -48,7 +49,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (form === "big") return no("big");
   const file = form?.get("file");
   if (!form || !(file instanceof File)) return no("empty");
-  if (file.size > READ_MAX_BYTES) return no("big");
+  if (file.size > READ_MAX_BYTES) return no("big", file.name);
   return answer(await readSow(token, { name: file.name, buf: Buffer.from(await file.arrayBuffer()) }, { agree: form.get("agree") === "1", rules: form.get("way") === "rules" }));
 });
 

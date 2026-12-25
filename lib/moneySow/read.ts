@@ -30,7 +30,7 @@ import { readWithAnthropic, SOW_LETTERS_MAX, type SowReading } from "./reading";
 import { SOW_READS_MAX, sowState } from "./reads";
 import { addDraftsIn, agreeIn, giveBackIn, keyOf, takeRead } from "./store";
 import { fileText, pieces, type FileText } from "./text";
-import { AGREE, APP_SAY, REFUSED, USED_UP, type Refusal } from "./words";
+import { AGREE, APP_SAY, notUsed, REFUSED, USED_UP, type NotUsed, type Refusal } from "./words";
 
 /** The longest SOW read, in pages. Past it a file is refused, never cut: the terms could be on the page left out. */
 export const SOW_PAGES_MAX = 60;
@@ -39,7 +39,7 @@ export interface SowFile {
   name: string;
   buf: Buffer;
 }
-export type SowAnswer = { ok: true; id: string; name: string | null; note?: string } | { ok: false; code: Refusal; say: string; agree?: typeof AGREE };
+export type SowAnswer = { ok: true; id: string; name: string | null; note?: string } | ({ ok: false; agree?: typeof AGREE } & NotUsed);
 
 /** A file that can't be used, and the sentence the member reads. */
 class No extends Error {
@@ -50,7 +50,7 @@ class No extends Error {
     super(code);
   }
 }
-const refused = (n: No): SowAnswer => ({ ok: false, code: n.code, say: n.say });
+const refused = (n: No, file?: string): SowAnswer => ({ ok: false, ...notUsed(n.code, file && fileName(file), n.say) });
 
 /* ---------- its words ---------- */
 
@@ -141,7 +141,7 @@ export async function readSow(token: string | null, file: SowFile, o: { agree?: 
     rules = build({ f, own, today, fileName: file.name });
     if (!rules.ok) throw new No(rules.code);
   } catch (e) {
-    if (e instanceof No) return refused(e);
+    if (e instanceof No) return refused(e, file.name);
     throw e;
   }
   // Asked once, and only for a file that can be read. Until the yes, nothing has left Merlin.
