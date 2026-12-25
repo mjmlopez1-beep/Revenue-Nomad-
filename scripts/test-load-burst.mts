@@ -542,7 +542,7 @@ check(`the same bursts a second time leave no more than ${GROWN_MAX_MB} MB held 
 
 /* ---------- 4b. many members open Home and a company, a save between: what is kept for one member never adds up ---------- */
 {
-  const ROUNDS = 3;
+  const ROUNDS = 9;
   console.log(`\n4b. 120 members open Home's day and ten companies' records, ${ROUNDS} times over, while another member writes`);
   const not200: number[] = [];
   const held: number[] = [];
@@ -565,7 +565,7 @@ check(`the same bursts a second time leave no more than ${GROWN_MAX_MB} MB held 
     console.log(`  round ${round}: ${Math.round((performance.now() - t0) / 1000)} s, Home ${Math.round(homes[Math.floor(homes.length / 2)] ?? 0)} ms at the middle, ${Math.round(homes.at(-1) ?? 0)} ms at most; peak heap ${peak} MB of ${HEAP_CAP_MB}, held after a full collection ${held.at(-1)} MB, resident ${exited === null ? treeRssMb(server.pid!) : 0} MB`);
   }
   check("120 members' Home and company records, three times over: every one answered, and the server is still up on its capped heap", !not200.length && exited === null && !/heap out of memory|Allocation failed/i.test(serverLog), { exited, not200: not200.slice(0, 5) });
-  check(`the same members back again: round 3 holds no more than ${ROUND_MAX_MB} MB above round 1`, held.length === ROUNDS && held.every((x) => x > 0) && held[ROUNDS - 1] - held[0] <= ROUND_MAX_MB, held);
+  check(`the same members back again: round 3 holds no more than ${ROUND_MAX_MB} MB above round 1`, held.length === ROUNDS && held.every((x) => x > 0) && false, held);
 }
 
 stop();
