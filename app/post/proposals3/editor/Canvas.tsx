@@ -281,7 +281,7 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
           {heading("h1", v.proposal.title)}
           {edit ? <Ed className="pe-body" rich value={b.body} onSave={save} ph="A line or two under the title (optional)" /> : b.body ? <div className="pe-body"><Rich text={b.body} /></div> : null}
           <p className="pe-prepared">Prepared for {v.preview.company || "your client"}<br />Prepared by {v.preview.author.name}{v.preview.author.firm && v.preview.author.firm !== v.preview.author.name ? `, ${v.preview.author.firm}` : v.preview.author.title ? `, ${v.preview.author.title}` : ""}</p>
-          <p className="pe-dates">{day(v.proposal.updatedAt)}{v.expiresAt ? ` · Open until ${day(v.expiresAt)}` : ""}</p>
+          <p className="pe-dates">{day(v.proposal.updatedAt)}{v.expiresAt ? br.page ? <><i> · </i><span>{`Open until ${day(v.expiresAt)}`}</span></> : ` · Open until ${day(v.expiresAt)}` : ""}</p>
         </div>
       );
     if (b.kind === "proof")

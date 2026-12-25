@@ -122,8 +122,8 @@ export function BlockBody({ c, b, pick, onPick, locked, title, prepared, openUnt
         {prepared || openUntil ? (
           <p className="pe-dates">
             {prepared ? day(prepared) : ""}
-            {prepared && openUntil ? " · " : ""}
-            {openUntil ? `Open until ${day(openUntil)}` : ""}
+            {prepared && openUntil ? c.brand.page ? <i> · </i> : " · " : ""}
+            {openUntil ? c.brand.page ? <span>{`Open until ${day(openUntil)}`}</span> : `Open until ${day(openUntil)}` : ""}
           </p>
         ) : null}
       </div>

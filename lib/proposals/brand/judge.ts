@@ -108,8 +108,8 @@ const far = (a: string, b: string): number => {
 const MANY = 3;
 function weigh(f: Facts, logo: FoundLogo | null): { cands: Cand[]; many: boolean } {
   const page = f.page;
-  // A muted color (a sage, a plum, a dull gold) counts when it is much of the logo and the site uses it too.
-  const muted = (c: string, s: number) => chroma(c) >= 0.08 && s >= 0.25 && !!page?.colors.some((x) => x.as !== "part" && apart(x.hex, c) < 10);
+  // A muted color (a sage, a plum, a dull gold) counts when it is much of the logo and the site uses it too. A slate gray is a gray.
+  const muted = (c: string, s: number) => chroma(c) >= 0.1 && s >= 0.25 && !!page?.colors.some((x) => x.as !== "part" && apart(x.hex, c) < 10);
   const logoColors = (logo?.colors ?? []).filter(([c, s]) => (strong(c) && s >= 0.015) || muted(c, s));
   const iconColors = f.icon.filter(([c, s]) => strong(c) && s >= 0.05);
   // The site writes one color in several shades (its buttons, its links, its logo's file): they are one color here.

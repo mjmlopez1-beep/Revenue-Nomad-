@@ -36,7 +36,10 @@
 .k-look.k-look .bg-cover .pe-h::first-line { color: var(--k-acc); }
 .k-look.k-look .pe-cover-in .pe-body { max-width: 620px; font-size: 18px; }
 .k-look.k-look .pe-cover-who { font: 500 17px/1.4 var(--k-body); letter-spacing: 0; text-transform: none; margin-bottom: 18px; opacity: 1; }
-.k-look.k-look .pe-prepared { margin-top: 22px; font-size: 17px; opacity: 1; } .k-look.k-look .pe-dates { margin-top: 14px; font-size: 15px; opacity: 1; text-wrap: balance; }
+.k-look.k-look .pe-prepared { margin-top: 22px; font-size: 17px; opacity: 1; }
+.k-look.k-look .pe-dates { margin-top: 14px; font-size: 15px; opacity: 1; }
+.k-look .pe-dates i { font-style: normal; }
+@media (max-width: 480px) { .k-look .pe-dates i { display: none; } .k-look .pe-dates span { display: block; margin-top: 2px; } }
 .k-look.k-look .bg-cover :is(.pe-cover-who, .pe-prepared, .pe-dates) { color: var(--k-on2); }
 .k-look.k-look .bg-cover .pe-body a { color: var(--k-acc); }
 
