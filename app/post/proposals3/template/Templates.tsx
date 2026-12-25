@@ -6,6 +6,7 @@
  *   Kinds   "You win 5 of 11.": each kind they sell, what it costs, how often it wins, and Merlin's still to set up.
  *   Start   "Show Merlin a proposal that won.": upload it, ask Claude or ChatGPT for it, or use one of Merlin's.
  *   Who     "Who was this for?", only when the file does not say.
+ *   Price   "Which one is your price?", only when the file has more than one amount that could be it, or none at all.
  *   Check   "Is this how you sell?": their own section titles, what stays, what came out, what they charge.
  *   Saved   the page it makes, drawn by the client page's own code.
  *
@@ -15,10 +16,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { BrandLogo } from "@/app/ui/BrandLogo";
 import { NEW_CHAT } from "@/app/onboard/connectApps";
 import { Page3 } from "@/app/sign/Client3";
-import type { CheckRow, KeptTemplate, TemplateCheck } from "@/lib/proposals/p3/fromFile";
+import type { CheckRow, KeptTemplate, PriceTap, TemplateCheck } from "@/lib/proposals/p3/fromFile";
 import type { Sell3 } from "@/lib/proposals/p3/server";
-import { priceWords } from "@/lib/proposals/p3/priceSay";
-import { SELLS_NAME, TPL_SELLS, type P3Library, type PriceRead, type TplSells } from "@/lib/proposals/p3/types";
+import { BILLED, BILLED_SAY, billedBy, choiceWords, kindFor, priceWords, type Billed } from "@/lib/proposals/p3/priceSay";
+import { SELLS_NAME, TPL_SELLS, type P3Library, type PriceRead, type TplPack, type TplSells } from "@/lib/proposals/p3/types";
 import { useLayer } from "../../../ui/layer";
 import { HowThis } from "../../HowThis";
 import { api, type Res } from "../api";
@@ -40,7 +41,8 @@ type View =
   | { at: "reading" }
   | { at: "who"; file: File_; ask: string[] }
   | { at: "agree"; file: File_; a: Answers; q: NonNullable<TemplateCheck["agree"]> }
-  | { at: "check"; c: TemplateCheck }
+  | { at: "price"; c: TemplateCheck }
+  | { at: "check"; c: TemplateCheck; said?: { sells: TplSells; price: PriceRead | null } }
   | { at: "saved"; k: KeptTemplate; fresh: boolean };
 
 export function Templates({ library, onLibrary, onUse, onBack }: { library: P3Library; onLibrary: (l: P3Library) => void; onUse: (template: string) => void; onBack: () => void }) {
@@ -72,7 +74,7 @@ export function Templates({ library, onLibrary, onUse, onBack }: { library: P3Li
     if (r.error) return setErr(r.error), setView(from.at === "who" || from.at === "agree" ? from : { at: "start" });
     if (r.ask.length) return setView({ at: "who", file: f, ask: r.ask });
     if (r.agree) return setView({ at: "agree", file: f, a, q: r.agree });
-    setView({ at: "check", c: r });
+    setView({ at: r.asksPrice ? "price" : "check", c: r });
   };
   const ready = async (kind: TplSells) => {
     if (busy) return;
@@ -112,7 +114,8 @@ export function Templates({ library, onLibrary, onUse, onBack }: { library: P3Li
   else if (view.at === "reading") body = <Reading />;
   else if (view.at === "who") body = <Who ask={view.ask} err={err} onBack={() => go({ at: "start" })} onPick={(client) => void read(view.file, { client })} />;
   else if (view.at === "agree") body = <Agree q={view.q} err={err} onBack={() => go({ at: "start" })} onSay={(say) => void read(view.file, { ...view.a, say })} />;
-  else if (view.at === "check") body = <Check key={view.c.id} c={view.c} err={err} busy={busy} onBack={() => go({ at: view.c.source === "file" ? "start" : "ready" })} onKeep={(ch) => void keep(view.c.id, ch)} />;
+  else if (view.at === "price") body = <WhichPrice sells={view.c.sells} prices={view.c.prices} onBack={() => go({ at: "start" })} onSay={(sells, price) => go({ at: "check", c: view.c, said: { sells, price } })} />;
+  else if (view.at === "check") body = <Check key={view.c.id} c={view.c} said={view.said} err={err} busy={busy} onBack={() => go({ at: view.c.source === "file" ? "start" : "ready" })} onKeep={(ch) => void keep(view.c.id, ch)} />;
   else body = <Saved k={view.k} fresh={view.fresh} err={err} onBack={() => go({ at: "kinds" })} onUse={() => onUse(view.k.template.id)} onMore={() => go({ at: "start" })} onDrop={() => void drop(view.k.template.id)} />;
   return (
     <div className="tpl" ref={root} data-view={view.at}>
@@ -289,6 +292,35 @@ function Who({ ask, err, onBack, onPick }: { ask: string[]; err: string | null; 
   );
 }
 
+/** Asked only when the file leaves it open. A price nobody confirmed is never shown as theirs. */
+function WhichPrice({ sells, prices, onBack, onSay }: { sells: TplSells; prices: PriceTap[]; onBack: () => void; onSay: (sells: TplSells, price: PriceRead | null) => void }) {
+  const [none, setNone] = useState(!prices.length);
+  const [add, setAdd] = useState(false);
+  /** The words around it, when they say more than the amount does. */
+  const hint = (p: PriceTap) => (p.line.replace(/[^\p{L}]+/gu, "").length > p.say.replace(/[^\p{L}]+/gu, "").length + 6 ? p.line : "");
+  return (
+    <section className="tpl-one">
+      <Back to="Back" onClick={() => (none && prices.length ? setNone(false) : onBack())} />
+      <h1 tabIndex={-1}>{none ? "What do you charge?" : prices.length > 1 ? "Which one is your price?" : "Is this your price?"}</h1>
+      {none && !prices.length ? <p className="tpl-line">Merlin found no price in your file.</p> : null}
+      {none ? (
+        <div className="tpl-stack">
+          <button type="button" className="tpl-go wide" data-tpl-price="add" onClick={() => setAdd(true)}>Add my price</button>
+          <button type="button" className="tpl-soft wide" data-tpl-price="blank" onClick={() => onSay(sells, null)}>Leave it blank</button>
+        </div>
+      ) : (
+        <>
+          <div className="tpl-ways">
+            {prices.map((p, i) => <button key={i} type="button" className="tpl-way thin" data-tpl-price={i + 1} onClick={() => onSay(kindFor(p.price, sells), p.price)}><span className="tpl-way-t"><b>{p.say}</b>{hint(p) ? <span>{hint(p)}</span> : null}</span><Ic n="chev" s={18} /></button>)}
+          </div>
+          <button type="button" className="tpl-soft wide" data-tpl-price="none" onClick={() => setNone(true)}>{prices.length > 1 ? "None of these" : "No, it isn't"}</button>
+        </>
+      )}
+      {add ? <PriceSheet sells={sells} price={null} onClose={() => setAdd(false)} onDone={onSay} /> : null}
+    </section>
+  );
+}
+
 /** Asked once, before anyone but Merlin sees the words. */
 function Agree({ q, err, onBack, onSay }: { q: NonNullable<TemplateCheck["agree"]>; err: string | null; onBack: () => void; onSay: (say: "yes" | "no") => void }) {
   return (
@@ -333,7 +365,7 @@ const withNames = (g: CheckRow["gone"][number]) => {
   return g.text.replace(/\[name\]/g, () => g.names[i++] ?? "a name");
 };
 
-function Check({ c, err, busy, onBack, onKeep }: { c: TemplateCheck; err: string | null; busy: boolean; onBack: () => void; onKeep: (changes: Record<string, unknown>) => void }) {
+function Check({ c, said, err, busy, onBack, onKeep }: { c: TemplateCheck; said?: { sells: TplSells; price: PriceRead | null }; err: string | null; busy: boolean; onBack: () => void; onKeep: (changes: Record<string, unknown>) => void }) {
   const [edit, setEdit] = useState(false);
   const [all, setAll] = useState(false);
   const [allNames, setAllNames] = useState(false);
@@ -341,9 +373,10 @@ function Check({ c, err, busy, onBack, onKeep }: { c: TemplateCheck; err: string
   const [off, setOff] = useState<number[]>([]);
   const [back, setBack] = useState<string[]>([]);
   const [drop, setDrop] = useState<string[]>([]);
-  const [sells, setSells] = useState<TplSells>(c.sells);
-  const [price, setPrice] = useState<PriceRead | null>(c.price);
-  const [see, setSee] = useState<null | "price" | "out" | "stories" | number>(null);
+  const [sells, setSells] = useState<TplSells>(said?.sells ?? c.sells);
+  const [price, setPrice] = useState<PriceRead | null>(said ? said.price : c.price);
+  const [packs, setPacks] = useState<TplPack[]>(c.packs);
+  const [see, setSee] = useState<null | "price" | "packs" | "out" | "stories" | number>(null);
   const mine = c.source === "merlin" ? "Merlin's words" : "Your words";
   // Every line of a part may have come out for one name: said to be theirs, it is their part again.
   const isBack = (g: CheckRow["gone"][number]) => g.l !== undefined && g.names.every((n) => back.includes(n));
@@ -365,7 +398,7 @@ function Check({ c, err, busy, onBack, onKeep }: { c: TemplateCheck; err: string
   const save = () =>
     onKeep({
       ...(sells !== c.sells ? { sells } : {}),
-      ...(price !== c.price ? { price } : {}),
+      ...(c.asksPrice || price !== c.price || packs !== c.packs ? { price, packs } : {}),
       from,
       off,
       back: c.rows.flatMap((r, p) => r.gone.flatMap((g) => (isBack(g) ? [{ p, l: g.l, names: g.names }] : []))),
@@ -416,7 +449,7 @@ function Check({ c, err, busy, onBack, onKeep }: { c: TemplateCheck; err: string
             </div>
           ) : null}
           <div className="tpl-card tpl-facts">
-            <button type="button" onClick={() => setSee("price")}><span><small>You charge</small><b>{priceWords(price) || "Not set yet"}</b></span><em>{price ? "Change" : "Add"}</em></button>
+            <button type="button" onClick={() => setSee(packs.length ? "packs" : "price")}><span><small>You charge</small>{packs.length ? packs.map((p) => <b key={p.name}>{p.name}, {choiceWords(p.price)}</b>) : <b>{priceWords(price) || "Not set yet"}</b>}</span><em>{price || packs.length ? "Change" : "Add"}</em></button>
             {c.taken || out.length ? <button type="button" onClick={() => setSee("out")}><span><small>Taken out</small><b>{c.taken || `${out.length} ${out.length === 1 ? "line" : "lines"}`}</b></span><em>See</em></button> : null}
             {c.stories.length ? <button type="button" onClick={() => setSee("stories")}><span><small>{c.bank ? "For your Evidence Bank" : "Stories Merlin found"}</small><b>{c.stories.length} {c.stories.length === 1 ? "story" : "stories"}</b></span><em>See</em></button> : null}
           </div>
@@ -432,7 +465,8 @@ function Check({ c, err, busy, onBack, onKeep }: { c: TemplateCheck; err: string
           </>
         )}
       </div>
-      {see === "price" ? <PriceSheet sells={sells} price={price} onClose={() => setSee(null)} onDone={(s, p) => (setSells(s), setPrice(p), setSee(null))} /> : null}
+      {see === "price" ? <PriceSheet sells={sells} price={price} onClose={() => setSee(null)} onDone={(s, p) => (setSells(s), setPrice(p), setPacks([]), setSee(null))} /> : null}
+      {see === "packs" ? <PacksSheet packs={packs} onClose={() => setSee(null)} onOne={() => setSee("price")} onDone={(l) => (setPacks(l.length > 1 ? l : []), setPrice((l.length > 1 ? l.find((p) => p.pick) : l[0])?.price ?? null), setSee(null))} /> : null}
       {see === "out" ? (
         <Sheet title="Taken out" onClose={() => setSee(null)}>
           {c.client ? <p>Every {c.client} name, price and date is out of your words.</p> : null}
@@ -469,53 +503,82 @@ function Sheet({ title, onClose, children, foot }: { title: string; onClose: () 
   );
 }
 
+const STEP: Record<Billed, number> = { monthly: 500, quarterly: 1000, weekly: 250, daily: 50, hourly: 5, yearly: 5000, total: 500 };
+const BILLED_CHIP: Record<Billed, string> = { monthly: "Month", quarterly: "Quarter", weekly: "Week", daily: "Day", hourly: "Hour", yearly: "Year", total: "One price" };
+const USUAL: Record<TplSells, Billed> = { retainer: "monthly", audit: "monthly", project: "total", advisory: "hourly", cover: "monthly", sprint: "total" };
 /** What they sell and what it costs, all by tapping. The amount can be typed too. */
 function PriceSheet({ sells, price, onClose, onDone }: { sells: TplSells; price: PriceRead | null; onClose: () => void; onDone: (s: TplSells, p: PriceRead | null) => void }) {
+  const was = billedBy(price);
   const [kind, setKind] = useState<TplSells>(sells);
-  const start = price?.monthly ?? price?.then ?? null;
-  const [month, setMonth] = useState<number>(start ?? 0);
-  const [total, setTotal] = useState<number>(price?.total ?? price?.first?.amount ?? 0);
-  const [hour, setHour] = useState<number>(price?.hourly ?? 0);
-  const [hours, setHours] = useState<number>(price?.hours ?? 0);
-  /** "$9,000 a month for 3 months, then $4,000": both amounts can change. */
-  const steps = kind === sells && kind !== "audit" && price?.first ? price.first.months : 0;
+  const [by, setBy] = useState<Billed>(was ?? USUAL[sells]);
+  // Each way of billing keeps its own amount: a look at "Day" never turns a month's fee into a day's.
+  const [all, setAll] = useState<Partial<Record<Billed, number>>>(() => Object.fromEntries(BILLED.map((b) => [b, price?.[b] ?? 0])));
   const [first, setFirst] = useState<number>(price?.first?.amount ?? 0);
   const [months, setMonths] = useState<number>(price?.months ?? 0);
-  const hourly = kind === "advisory" && (hour > 0 || !month);
-  const whole = kind === "project" || kind === "sprint";
+  const [hours, setHours] = useState<number>(price?.hours ?? 0);
+  const [days, setDays] = useState<number>(price?.days ?? 0);
+  const amt = all[by] ?? 0;
+  /** "$9,000 a month for 3 months, then $4,000": both amounts can change. */
+  const steps = kind !== "audit" && by === "monthly" && price?.first && !price.first.once ? price.first.months : 0;
+  const apart = by !== "total" && !steps && (kind === "audit" || !!price?.first?.once);
+  const pick = (k: TplSells) => (setKind(k), setBy(k === sells && was ? was : USUAL[k]));
   const done = () => {
-    const p: PriceRead = whole
-      ? { ...(total ? { total } : {}), ...(months ? { months } : {}) }
-      : hourly
-        ? { ...(hour ? { hourly: hour } : {}), ...(hours ? { hours } : {}) }
-        : { ...(price ?? {}), ...(month ? { monthly: month } : {}), ...(kind === "audit" && total ? { first: { amount: total, months: 1 } } : steps && first ? { first: { amount: first, months: steps } } : {}), ...(months ? { months } : {}) };
-    if (!whole && !hourly) {
-      delete p.total, delete p.hourly, delete p.hours;
-      if (kind !== "audit" && !(steps && first)) delete p.first;
-      if (!month) delete p.monthly;
-      if (!months) delete p.months;
-      if (p.then !== undefined) p.then = month || p.then;
-    }
-    onDone(kind, Object.keys(p).length && (p.monthly || p.total || p.hourly || p.first) ? p : null);
+    // Nothing touched: what the file says it comes to still holds.
+    if (price && by === was && amt === (price[by] ?? 0) && first === (price.first?.amount ?? 0) && months === (price.months ?? 0) && hours === (price.hours ?? 0) && days === (price.days ?? 0) && (apart || steps || !price.first)) return onDone(kind, price);
+    const p: PriceRead = {
+      ...(price?.sign ? { sign: price.sign } : {}),
+      ...(price?.share ? { share: price.share } : {}),
+      ...(price?.renews && by !== "total" ? { renews: price.renews } : {}),
+      ...(amt ? { [by]: amt } : {}),
+      ...(first && steps ? { first: { amount: first, months: steps } } : first && apart ? { first: { amount: first, months: 1, once: true as const } } : {}),
+      ...(by === "hourly" && hours ? { hours } : {}),
+      ...(by === "daily" && days ? { days, ...(amt ? { total: amt * days } : {}) } : {}),
+      ...(by !== "hourly" && by !== "daily" && months ? { months } : {}),
+    };
+    onDone(kind, amt || p.first ? p : null);
   };
   return (
     <Sheet title="What do you charge?" onClose={onClose} foot={<button type="button" className="tpl-go wide" onClick={done}>Use this price</button>}>
       <div className="tpl-chips" role="radiogroup" aria-label="What you sell">
-        {TPL_SELLS.map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}>{SELLS_NAME[k]}</button>)}
+        {TPL_SELLS.map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => pick(k)}>{SELLS_NAME[k]}</button>)}
       </div>
-      {kind === "audit" ? <Amount label="The audit" v={total} set={setTotal} step={500} /> : steps ? <Amount label={steps === 1 ? "The first month" : `The first ${steps} months`} v={first} set={setFirst} step={500} /> : null}
-      {whole ? <Amount label="The whole price" v={total} set={setTotal} step={500} /> : hourly ? <Amount label="An hour" v={hour} set={setHour} step={5} /> : <Amount label={steps ? "Then, a month" : "A month"} v={month} set={setMonth} step={500} />}
-      {hourly ? <Pick label="Hours a month" all={[5, 10, 20, 40]} v={hours} set={setHours} none="As needed" /> : <Pick label="For how long" all={whole ? [1, 2, 3, 6] : [3, 6, 9, 12]} v={months} set={setMonths} none="No end" unit="months" />}
+      <div className="tpl-pick by" role="radiogroup" aria-label="How you bill">
+        <span>Billed by</span>
+        <div>{BILLED.map((b) => <button key={b} type="button" role="radio" aria-checked={by === b} onClick={() => setBy(b)}>{BILLED_CHIP[b]}</button>)}</div>
+      </div>
+      {apart ? <Amount label={kind === "audit" ? "The audit" : "Set-up, once"} v={first} set={setFirst} step={500} sign={price?.sign} /> : steps ? <Amount label={steps === 1 ? "The first month" : `The first ${steps} months`} v={first} set={setFirst} step={500} sign={price?.sign} /> : null}
+      <Amount label={by === "total" ? "The whole price" : `${apart || steps ? "Then " : ""}${BILLED_SAY[by]}`.replace(/^./, (x) => x.toUpperCase())} v={amt} set={(v) => setAll({ ...all, [by]: v })} step={STEP[by]} sign={price?.sign} />
+      {by === "hourly" ? <Pick label="Hours a month" all={[5, 10, 20, 40]} v={hours} set={setHours} none="As needed" /> : by === "daily" ? <Pick label="Days in all" all={[5, 10, 20, 40]} v={days} set={setDays} none="As needed" /> : <Pick label="For how long" all={by === "total" ? [1, 2, 3, 6] : [3, 6, 9, 12]} v={months} set={setMonths} none="No end" unit="months" />}
     </Sheet>
   );
 }
-function Amount({ label, v, set, step }: { label: string; v: number; set: (n: number) => void; step: number }) {
+/** Two or three packages, each with its own price. One left is one price. */
+function PacksSheet({ packs, onClose, onOne, onDone }: { packs: TplPack[]; onClose: () => void; onOne: () => void; onDone: (l: TplPack[]) => void }) {
+  const [list, setList] = useState<TplPack[]>(packs);
+  const set = (i: number, by: Billed, v: number) => setList(list.map((p, k) => (k === i ? { ...p, price: { ...p.price, ...(by !== "total" ? { total: undefined, days: undefined, rate: undefined } : {}), [by]: v || undefined } } : p)));
+  const ready = list.length > 0 && list.every((p) => billedBy(p.price));
+  return (
+    <Sheet title="Your packages" onClose={onClose} foot={<button type="button" className="tpl-go wide" disabled={!ready} onClick={() => onDone(list)}>{list.length > 1 ? "Use these prices" : "Use this price"}</button>}>
+      {list.map((p, i) => {
+        const by = billedBy(packs.find((x) => x.name === p.name)!.price)!;
+        return (
+          <div key={p.name} className="tpl-pack">
+            <Amount label={`${p.name}, ${BILLED_SAY[by]}`} v={p.price[by] ?? 0} set={(v) => set(i, by, v)} step={STEP[by]} sign={p.price.sign} />
+            {list.length > 1 ? <button type="button" className="tpl-link" aria-label={`Leave ${p.name} out`} onClick={() => setList(list.filter((_, k) => k !== i))}>Leave it out</button> : null}
+          </div>
+        );
+      })}
+      <button type="button" className="tpl-soft wide" onClick={onOne}>Charge one price</button>
+    </Sheet>
+  );
+}
+function Amount({ label, v, set, step, sign = "$" }: { label: string; v: number; set: (n: number) => void; step: number; sign?: string }) {
   return (
     <div className="tpl-amt">
       <span id={`amt-${label}`}>{label}</span>
       <div>
         <button type="button" aria-label={`Less, ${label.toLowerCase()}`} disabled={v <= 0} onClick={() => set(Math.max(0, v - step))}>−</button>
-        <input inputMode="numeric" aria-labelledby={`amt-${label}`} value={v ? `$${v.toLocaleString("en-US")}` : ""} placeholder="$0" onChange={(e) => set(Math.min(10_000_000, Number(e.target.value.replace(/\D/g, "")) || 0))} />
+        <input inputMode="numeric" aria-labelledby={`amt-${label}`} value={v ? `${sign}${v.toLocaleString("en-US")}` : ""} placeholder={`${sign}0`} onChange={(e) => set(Math.min(10_000_000, Number(e.target.value.replace(/\D/g, "")) || 0))} />
         <button type="button" aria-label={`More, ${label.toLowerCase()}`} onClick={() => set(v + step)}>+</button>
       </div>
     </div>

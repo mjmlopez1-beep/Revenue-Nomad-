@@ -14,6 +14,8 @@ interface Look {
   italic?: boolean;
   caps?: boolean;
   hidden?: boolean;
+  /** Struck through: taken back, so as good as not there. */
+  struck?: boolean;
   level?: number;
   face?: string;
   color?: string;
@@ -38,6 +40,7 @@ function take(l: Look, name: string, tag: string) {
   else if (name === "w:i") l.italic = isOn(tag);
   else if (name === "w:caps") l.caps = isOn(tag);
   else if (name === "w:vanish") l.hidden = isOn(tag);
+  else if (name === "w:strike" || name === "w:dstrike") l.struck = isOn(tag);
   else if (name === "w:rFonts") {
     const f = attr(tag, "w:ascii") ?? attr(tag, "w:hAnsi");
     if (f) l.face = f.slice(0, 80);
@@ -153,7 +156,7 @@ function bodyLines(x: string, st: ReturnType<typeof stylesOf>, tally: Tally): { 
     if (runs.length) runs[runs.length - 1] = null;
     if (!p || !r || !r.text) return;
     const l: Look = { ...st.base, ...st.at(p.id ?? st.normal), ...st.at(r.style), ...r.look };
-    if (l.hidden) return;
+    if (l.hidden || l.struck) return;
     const t = l.caps ? r.text.toUpperCase() : r.text;
     const n = t.trim().length;
     if (n) {

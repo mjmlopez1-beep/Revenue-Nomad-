@@ -5,6 +5,8 @@ import { partNamed } from "./kinds";
 /** The words behind Markdown's marks: bold, italics, code, links and pictures. */
 const unmark = (t: string) =>
   t
+    // Struck through: no longer said.
+    .replace(/~~(?=\S)[^~]+?(?<=\S)~~|<(s|del|strike)\b[^>]*>.*?<\/\1>/gi, "")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
     .replace(/\[([^\]]+)\]\((?:https?:|mailto:|#|\/)[^)]*\)/g, "$1")
     .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "$2")
