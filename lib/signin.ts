@@ -31,6 +31,7 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { claimsOn, once, tries } from "./db/claims";
+import { growOf } from "./growCore";
 import { escHtml, footerNote, mailButton, mailCode, mailH, mailLinkLine, mailP, mailShell, mailSmall, oneLine } from "./email";
 
 /** How long an emailed sign-in or join link and its code work (owner QA audit 2026-12-10, SEC-2: 15 minutes, once). */
@@ -270,13 +271,41 @@ export async function rotateToken(token: string | null): Promise<string | null> 
   return T.mutate((s, seed) => {
     const me = memberByToken(seed, token, s);
     if (!me) return null;
-    const joined = s.members.find((x) => x.id === me.id);
-    if (joined) joined.token = fresh;
-    else s.tokens = { ...(s.tokens ?? {}), [me.id]: fresh };
-    // Links waiting in an inbox somewhere stop working too, and so does a browser waiting on one.
-    if (s.signins?.length) s.signins = s.signins.filter((x) => x.memberId !== me.id);
-    if (s.signinWaits?.length) s.signinWaits = s.signinWaits.filter((x) => x.memberId !== me.id);
+    setToken(s, me.id, fresh);
     return fresh;
+  });
+}
+
+function setToken(s: State, id: string, fresh: string) {
+  const joined = s.members.find((x) => x.id === id);
+  if (joined) joined.token = fresh;
+  else s.tokens = { ...(s.tokens ?? {}), [id]: fresh };
+  // Links waiting in an inbox somewhere stop working too, and so does a browser waiting on one.
+  if (s.signins?.length) s.signins = s.signins.filter((x) => x.memberId !== id);
+  if (s.signinWaits?.length) s.signinWaits = s.signinWaits.filter((x) => x.memberId !== id);
+}
+
+/** Warm paths' "Invite to Merlin" was first in a release after this moment. */
+const SENT_OWN_LINK_FROM = Date.parse("2026-12-23T03:00:00.000Z");
+/**
+ * Until December 25, 2026, Warm paths' "Invite to Merlin" put the member's own sign-in link under their note, where their
+ * invite link belongs. Whoever got one could open the member's account, so every member who sent an invite themselves in
+ * those days gets a new link: the old one opens nothing, and they sign in once more by email. An invite tells no page
+ * apart, only that the member sent it by hand to someone with no record (Warm paths names nobody's record), so a few who
+ * sent theirs from another page sign in once more too. Runs once, and once more if an older state is put back.
+ */
+export async function renewSentLinks(nowMs = Date.now()): Promise<number | null> {
+  if ((await loadState()).grow?.ownLink) return null;
+  return T.mutate((s, seed) => {
+    const g = growOf(s);
+    if (g.ownLink) return null;
+    const who = new Set(g.invites.filter((x) => x.self && !x.rec && Date.parse(x.at) >= SENT_OWN_LINK_FROM).map((x) => x.by));
+    const known = [...who].filter((id) => !!memberById(seed, s, id));
+    for (const id of known) setToken(s, id, randomBytes(12).toString("base64url"));
+    g.ownLink = new Date(nowMs).toISOString();
+    // A count, never who.
+    console.log(`sign-in links: ${known.length} member${known.length === 1 ? "" : "s"} who sent an invite by hand got a new one`);
+    return known.length;
   });
 }
 

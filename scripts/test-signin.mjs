@@ -10,7 +10,7 @@
  */
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -113,6 +113,25 @@ async function rules() {
   check("a joined member gets a new token too, and the old one stops", !!jFresh && (await t.memberForToken(jm.token)) === null && (await t.memberForToken(jFresh))?.id === j.id);
   check("links waiting in an inbox stop working after a rotation", (await si.redeemLink(pending.token)) === null);
   check("nobody signed in means no rotation", (await si.rotateToken("made-up")) === null && (await si.rotateToken(null)) === null);
+
+  // Found and fixed 2026-12-25: Warm paths' "Invite to Merlin" put the member's own sign-in link in the note.
+  console.log("\nThe member's own sign-in link stays with the member");
+  const appDir = path.join(import.meta.dirname, "..", "app");
+  const asks = readdirSync(appDir, { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f) && /\bmyLink\b/.test(readFileSync(path.join(appDir, f), "utf8")));
+  check("one place on the pages asks for it (Copy in Settings), and hands it to no other file", asks.sort().join() === "api/table/route.ts,ui/shared.tsx" && !/export[^\n]*\bmyLink\b/.test(readFileSync(path.join(appDir, "ui/shared.tsx"), "utf8")), asks);
+  const inv = (by, at, o = {}) => ({ id: `in_${by}_${at}`, by, to: "n:0", src: "one", at, self: true, path: "/join", ...o });
+  const hanaBefore = "tok-hana-000001";
+  await t.tableInternals.mutate((s) => {
+    s.grow = { cap: {}, pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {}, invites: [inv("mem_sal", "2026-12-24T10:00:00.000Z"), inv("mem_hana", "2026-12-24T10:00:00.000Z", { rec: "r:p1" }), inv("mem_ada", "2026-12-22T10:00:00.000Z"), inv("mem_gone", "2026-12-24T10:00:00.000Z")] };
+  });
+  const waiting = await si.createSignIn("mem_sal", "signin");
+  check("whoever sent one by hand from Warm paths gets a new link, once", (await si.renewSentLinks()) === 1 && !!JSON.parse(onDisk()).grow.ownLink);
+  check("the link that left opens nothing, nor does one waiting in an inbox", (await t.memberForToken(fresh)) === null && (await si.redeemLink(waiting.token)) === null);
+  check("an invite to someone on file, and one from before, change nothing", (await t.memberForToken(hanaBefore))?.id === "mem_hana" && (await t.memberForToken("tok-ada-0000001"))?.id === "mem_ada");
+  const again = await si.createSignIn("mem_sal", "signin");
+  check("they sign in again by email", (await si.redeemLink(again.token))?.id === "mem_sal");
+  await t.tableInternals.mutate((s) => void s.grow.invites.push(inv("mem_hana", new Date().toISOString())));
+  check("an invite sent after that changes nothing", (await si.renewSentLinks()) === null && (await t.memberForToken(hanaBefore))?.id === "mem_hana");
 
   console.log("\nThe email");
   const e = si.oneTimeEmail("Sal Starter", "https://post.example.com/?k=oABC", "042917", "signin");

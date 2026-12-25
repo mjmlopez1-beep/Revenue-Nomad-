@@ -176,6 +176,8 @@ export interface KnownPair {
 }
 
 export interface GrowState {
+  /** When the members whose Warm paths invites carried their own sign-in link got a new one (lib/signin.ts renewSentLinks): it runs once. */
+  ownLink?: string;
   /** Member id, or "e:<address hash>" for someone not on Merlin -> when Merlin's own emails went (ISO), the last CAP_DAYS. */
   cap: Record<string, string[]>;
   invites: MailInvite[];
