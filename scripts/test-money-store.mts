@@ -136,6 +136,7 @@ const L = await import("../lib/moneyLook");
 const S = await import("../lib/moneyStore");
 const { applyMoney } = await import("../lib/moneyBook");
 const { moneyPage } = await import("../lib/moneyPage");
+const { dollars: dollarsOf } = await import("../lib/moneyWords");
 const R = await import("../app/api/money/route");
 const { NextRequest } = await import("next/server");
 const { setPlanShow } = await import("../lib/soon");
@@ -245,7 +246,12 @@ let golden: MoneyBook;
     [4000, 48000, 0, "February 13", "January 15"],
     [0, 0, 15000, "February 26", null],
   ]);
-  eq("the numbers on top", p.tiles.map((t) => [t.label, t.value]).slice(0, 3), [["Committed for January", "$12,500"], ["Up for renewal by April", "$12,500"], ["Proposals out", "$12,000"]]);
+  eq("the numbers on top, and what they are for", p.tiles.map((t) => [t.label, t.value, t.line]).slice(0, 3), [["Committed for January", "$12,500", null], ["Up for renewal by April", "$12,500", "a month"], ["Proposals out", "$12,000", "a month"]]);
+  const until = (name: string) => p.rows.find((r) => r.face.name === name)!.cells.map((x) => x.optOut?.replace("Can opt out until ", "") ?? null);
+  eq("every month they could still drop says its own last day", [until("Coppervale Health"), until("Norwood Dental")], [
+    [null, null, null, "Mar 1", "Apr 1", "May 2", "Jun 1", "Jul 2", "Aug 2", "Sep 1", "Oct 2", "Nov 1"],
+    [null, "Jan 15", "Feb 12", "Mar 15", "Apr 14", "May 15", "Jun 14", "Jul 15", "Aug 15", "Sep 14", "Oct 15", "Nov 14"],
+  ]);
   const sent = JSON.stringify(p);
   check("nothing internal is in the page", !Object.values(CO).some(([id]) => sent.includes(id)) && !/companyId|seatId|"taps"|mem_money/.test(sent), Object.values(CO).filter(([id]) => sent.includes(id)));
   const days = [];
@@ -274,7 +280,7 @@ part("2. Every tap, and Undo");
   const cards = (p: MoneyPage) => [...p.moves, ...(p.more?.moves ?? [])];
   const TAPS: [string, Op, string, (p: MoneyPage, b: MoneyBook, was: MoneyPage) => unknown, PipelineEntry?][] = [
     ["one part of an agreement", { op: "setTerm", client: norwood, set: { notice: 60 } }, "Saved.", (p, b) => of(norwood, b).terms[0].notice === 60 && of(norwood, b).terms[0].cents === 400000 && client(p, "Norwood Dental").optOut?.day !== "2027-01-15"],
-    ["a second agreement", { op: "addTerm", client: copper, set: { kind: "project", amount: "3,000", until: "2027-03-15" } }, "Saved.", (p, b) => of(copper, b).terms.length === 3 && p.months[2].once === 300000 && client(p, "Coppervale Health").type === "Retainer and project"],
+    ["a second agreement", { op: "addTerm", client: copper, set: { kind: "project", amount: "3,000", until: "2027-03-15" } }, "Saved.", (p, b) => of(copper, b).terms.length === 3 && p.months[2].once === 300000 && client(p, "Coppervale Health").type === "Retainer" && client(p, "Coppervale Health").pays === "$8,500 a month, $3,000 once" && client(p, "Coppervale Health").sub === "$8,500 a month, locked in to March 31"],
     ["an agreement taken off", { op: "dropTerm", client: copper, term: terms.Coppervale[0] }, "Agreement removed.", (p, b, was) => of(copper, b).terms.length === 1 && of(copper, b).terms[0].replaces === undefined && best(p) === best(was)],
     ["a new name", { op: "rename", client: pine, name: "Pinecrest Laboratories" }, "Saved.", (p, b) => of(pine, b).name === "Pinecrest Laboratories" && !!client(p, "Pinecrest Laboratories")],
     ["off the list", { op: "removeClient", client: copper }, "Coppervale Health is off your list.", (p, b, was) => b.clients.length === 4 && best(p) === best(was) - 102000 && !client(p, "Coppervale Health")],
@@ -487,16 +493,16 @@ part("2b. They are leaving, whenever it is said");
   // A contract that ended December 31, and a last day a month later: they worked, and paid, until then.
   const harrow = src("2027-02-05", [{ id: "c1", name: "Harrow Foods", terms: [{ id: "t1", kind: "retainer", cents: 500000, start: "2026-07-01", until: "2026-12-31", then: "ends" }], from: "typed", at: iso() }]);
   const worked = after(harrow, { op: "leaving", client: "c1", day: "2027-01-31" });
-  check("over by its own terms, and the last day was later: it ended then", who(moneyPage(harrow), "Harrow Foods").line === "Ended Dec 31" && who(moneyPage(worked), "Harrow Foods").line === "Ended Jan 31" && moneyPage(onDay(worked, "2027-01-10")).months[0].committed === 500_000 && worked.clients[0].leaving === undefined, [who(moneyPage(worked), "Harrow Foods").line, worked.clients[0]]);
-  check("...and the last day was earlier: they left then", ((s) => s.clients[0].leaving === "2026-11-30" && s.clients[0].terms[0].until === "2026-12-31" && who(moneyPage(s), "Harrow Foods").line === "Last day Nov 30")(after(harrow, { op: "leaving", client: "c1", day: "2026-11-30" })));
+  check("over by its own terms, and the last day was later: it ended then", who(moneyPage(harrow), "Harrow Foods").line === "Ended Dec 31, 2026" && who(moneyPage(worked), "Harrow Foods").line === "Ended Jan 31" && moneyPage(onDay(worked, "2027-01-10")).months[0].committed === 500_000 && worked.clients[0].leaving === undefined, [who(moneyPage(worked), "Harrow Foods").line, worked.clients[0]]);
+  check("...and the last day was earlier: they left then", ((s) => s.clients[0].leaving === "2026-11-30" && s.clients[0].terms[0].until === "2026-12-31" && who(moneyPage(s), "Harrow Foods").line === "Last day Nov 30, 2026")(after(harrow, { op: "leaving", client: "c1", day: "2026-11-30" })));
 
   // Clients who can opt out in the same month: up to three are a card each, more of them are one.
   const loose = (n: number, day = 10) => src(TODAY, Array.from({ length: n }, (_, i) => ({ id: `c${i}`, name: `Quillmere ${i} Labs`, terms: [{ id: `t${i}`, kind: "retainer", cents: 100000 * (i + 1), next: `2027-01-${day + (n - i)}`, notice: 4 }], from: "typed", at: iso() })));
   const [three, four] = [moneyPage(loose(3)), moneyPage(loose(4))];
-  check("three opt-outs in January are a card each: the soonest first, the others behind the line under it", three.moves.length === 1 && three.moves[0].client === "c2" && three.more!.moves.length === 2 && cards(three).every((m) => m.kind === "opt-out") && three.more!.words === "2 more clients can leave by January.", [three.moves.map((m) => m.kind), three.more?.words]);
+  check("three opt-outs in January are a card each: the soonest first, the others behind the line under it", three.moves.length === 1 && three.moves[0].client === "c2" && three.more!.moves.length === 2 && cards(three).every((m) => m.kind === "opt-out") && three.more!.words === "2 more can opt out by January.", [three.moves.map((m) => m.kind), three.more?.words]);
   const one = four.moves[0];
   eq("four of them are one card", [four.moves.length, one.kind, one.id, one.label, one.title, one.line, one.hot, one.buttons, four.more], [1, "opt-outs", "outs:2027-01", "First on January 7", "4 clients can opt out in January.", null, true, [{ label: "See them", act: "clients" }], null]);
-  eq("...with everyone on it, the soonest first", one.clients!.map((c) => [c.id, c.pays, c.until]), [["c3", "$4,000 a month", "Until January 7"], ["c2", "$3,000 a month", "Until January 8"], ["c1", "$2,000 a month", "Until January 9"], ["c0", "$1,000 a month", "Until January 10"]]);
+  eq("...with everyone on it, the soonest first", one.clients!.map((c) => [c.id, c.pays, c.until]), [["c3", "$4,000 a month", "Can opt out until January 7"], ["c2", "$3,000 a month", "Can opt out until January 8"], ["c1", "$2,000 a month", "Can opt out until January 9"], ["c0", "$1,000 a month", "Can opt out until January 10"]]);
   check("...each client's own page still has its next step, and putting the card off puts all of them off", four.clients.every((c) => c.next?.label === "Ask for 6 months") && !moneyPage(after(loose(4), { op: "later", move: one.id, day: "2027-01-06" })).moves.length, [four.clients.map((c) => c.next)]);
   check("...on the day itself the first is today", moneyPage(onDay(loose(4), "2027-01-07")).moves[0].label === "First one today");
 
@@ -504,11 +510,11 @@ part("2b. They are leaving, whenever it is said");
   const lark = { id: "d1", name: "Larkfield Energy", cents: 1_200_000, start: "2027-02", months: 6 };
   const card = (day: string, ...deals: unknown[]) => moneyPage(src(day, [], deals));
   const slip1 = card("2027-03-05", lark);
-  eq("a deal whose month passed: its own card, They signed first, and it still counts", slip1.moves.map((m) => [m.label, m.title, m.line, m.buttons.map((b) => b.label)]).concat([usd(slip1) as never, slip1.leftOut as never]), [["Not signed in February", "Larkfield Energy moved to March.", "$12,000 a month, March to August.", ["They signed", "Follow up", "Change month", "Deal is lost"]], [0, 72000], null]);
+  eq("a deal whose month passed: its own card, They signed first, and it still counts", slip1.moves.map((m) => [m.label, m.title, m.line, m.buttons.map((b) => b.label)]).concat([usd(slip1) as never, slip1.leftOut as never]), [["Not signed in February", "Larkfield Energy moved to March.", "$12,000 a month now runs March to August.", ["They signed", "Follow up", "Change month", "Deal is lost"]], [0, 72000], null]);
   const slip2 = card("2027-04-02", lark);
   eq("...a second time: out of Best case by itself, and said on its card", slip2.moves.map((m) => [m.label, m.title, m.line, m.buttons.map((b) => b.label)]).concat([usd(slip2) as never, slip2.leftOut!.words as never, slip2.leftOut!.deals.map((d) => d.out) as never]), [["Moved 2 times", "Is the Larkfield Energy deal still real?", "$72,000 is out of Best case until you answer.", ["Still real", "They signed", "Change month", "Deal is lost"]], [0, 0], "1 deal left out", [true]]);
   const three3 = card("2027-04-02", lark, { id: "d2", name: "Birchwell Software", cents: 700_000, start: "2027-03", months: 6 }, { id: "d3", name: "Alderbrook Labs", cents: 1_500_000, once: true, start: "2027-03" });
-  eq("several of them share one card, and each has its own behind it", [three3.moves.map((m) => [m.id, m.title, m.line, m.deals!.length, m.buttons.map((b) => b.label)]), three3.late.map((m) => [m.id, m.line])], [[["moved:all", "3 deals moved to April.", "$72,000 is out of Best case until you answer.", 3, ["Go one by one", "Keep in April"]]], [["moved:d3", "$15,000 once, in April."], ["real:d1", "$72,000 is out of Best case until you answer."], ["moved:d2", "$7,000 a month, April to September."]]]);
+  eq("several of them share one card, and each has its own behind it", [three3.moves.map((m) => [m.id, m.title, m.line, m.deals!.length, m.buttons.map((b) => b.label)]), three3.late.map((m) => [m.id, m.line])], [[["moved:all", "3 deals moved to April.", "$72,000 is out of Best case until you answer.", 3, ["Go one by one", "Keep in April"]]], [["moved:d3", "$15,000 once now counts in April."], ["real:d1", "$72,000 is out of Best case until you answer."], ["moved:d2", "$7,000 a month now runs April to September."]]]);
 
   // "Still real" is one record, on the deal: the Pipeline asks no more either.
   on("2027-04-02");
@@ -602,7 +608,7 @@ part("2d. They renewed, a pause, a day picked, and who comes first");
   const [yes_, no_] = [after(two, { op: "still", client: "c1", yes: true }), after(two, { op: "still", client: "c1", yes: false })];
   eq("...yes, and it goes on by the month; no, and the hours go on alone", [usd(moneyPage(yes_))[1], card(yes_, "still:c1") ?? null, saying(two, { op: "still", client: "c1", yes: false }), usd(moneyPage(no_))[1], card(no_, "still:c1") ?? null], [126000, null, "Dunmere Freight's $9,000 a month ended December 31.", 18000, null]);
   const both = src(TODAY, [C1("c1", "Dunmere Freight", T1({ id: "t1", cents: 900000, start: "2026-07-01", until: "2026-12-31", then: "ends" }), T1({ id: "t2", cents: 100000, start: "2026-07-01", until: "2026-12-31", then: "ends" }))]);
-  eq("two agreements that ended on one day: one question for both", [card(both, "still:c1")?.title, one(both).pays, usd(moneyPage(after(both, { op: "still", client: "c1", yes: true })))[1], one(after(both, { op: "still", client: "c1", yes: false })).line], ["Are you still working with Dunmere Freight?", "$10,000 a month", 120000, "Last day Dec 31"]);
+  eq("two agreements that ended on one day: one question for both", [card(both, "still:c1")?.title, one(both).pays, usd(moneyPage(after(both, { op: "still", client: "c1", yes: true })))[1], one(after(both, { op: "still", client: "c1", yes: false })).line], ["Are you still working with Dunmere Freight?", "$10,000 a month", 120000, "Last day Dec 31, 2026"]);
   eq("away for ten months: a contract that ended meanwhile is still asked about", [card(onDay(both, "2027-10-20"), "still:c1")?.title ?? null, card(onDay(both, "2028-03-01"), "still:c1") ?? null], ["Are you still working with Dunmere Freight?", null]);
 
   // A pause is changed like a last day, and a second one never wipes the first.
@@ -653,7 +659,7 @@ part("2d. They renewed, a pause, a day picked, and who comes first");
   // What ends comes before clients who pay from month to month.
   const month = (i: number, name: string, next: string) => C1(`m${i}`, name, T1({ id: `mt${i}`, cents: 300000 + i * 100000, next, notice: 5 }));
   const many_ = src(TODAY, [month(1, "Norwood Dental", "2027-01-12"), month(2, "Dunmere Freight", "2027-01-14"), month(3, "Harborline Data", "2027-01-20"), { ...copper.clients[0], id: "e1" }, C1("e2", "Kestrel Bio", T1({ id: "et2", cents: 600000, start: "2026-10-01", until: "2027-02-28", then: "ends" }))]);
-  eq("three clients by the month and two contracts that end: one of the first, and both that end", ((p) => [p.moves.map((m) => m.id), p.more?.words])(moneyPage(many_)), [["out:m1", "renew:e2", "renew:e1"], "2 more clients can leave by January."]);
+  eq("three clients by the month and two contracts that end: one of the first, and both that end", ((p) => [p.moves.map((m) => m.id), p.more?.words])(moneyPage(many_)), [["out:m1", "renew:e2", "renew:e1"], "2 more can opt out by January."]);
 
   // They said yes and nobody signed: there is always a way on.
   const wait = src(TODAY, [C1("c1", "Harborline Data", T1({ id: "t1", cents: 300000, start: "2027-02-01", until: "2027-07-31", then: "ends", unsigned: true }))]);
@@ -669,7 +675,7 @@ part("2d. They renewed, a pause, a day picked, and who comes first");
   const lines = (s: Src) => ((c) => [c.line, c.sub])(one(s));
   const hour = src(TODAY, [C1("c1", "Kestrel Bio", { id: "t1", kind: "hourly", cents: 25000, hours: 20, start: "2027-01-01", until: "2027-06-30", then: "monthly", notice: 30 })]);
   eq("by the hour and locked in: both lines say so", lines(hour), ["Locked in to Jun 30", "$250 an hour, about 20 hours a month, locked in to June 30"]);
-  eq("leaving before the locked time is over: both lines say the last day", lines(after(copper, { op: "leaving", client: "c1", day: "2027-02-28" })), ["Last day Feb 28", "$8,500 a month, last day February 28"]);
+  eq("leaving before the locked time is over: both lines say the last day", lines(after(copper, { op: "leaving", client: "c1", day: "2027-02-28" })), ["Last day Feb 28", "$8,500 a month, leaving"]);
   const next_ = src("2027-11-01", [C1("c1", "Alderbrook Labs", T1({ id: "t1", cents: 1_700_000, start: "2027-10-31", until: "2028-10-30", then: "ends" }))]);
   eq("a day eleven months ahead has its year", [lines(next_)[0], fact(next_, "Ends")], ["Committed to Oct 30, 2028", "October 30, 2028"]);
 }
@@ -1308,7 +1314,8 @@ const calendar = (today: string): CalDay[] => {
  * A second counter, written from the approved rules and not from lib/money.ts: it walks the calendar one day at a time and asks
  * of each day whether a month of a client's pay starts on it, what that month pays, and whether the client could still drop it.
  * The day of the month never changes. Pay by the quarter or the year is an equal share in each month, and what comes after the
- * end of a term, or after the client's last day, is not part of it.
+ * end of a term, or after the client's last day, is not part of it. A month is whole dollars, and the months of one bill add up
+ * to the bill: each one is the bill so far, less the bill so far a month before.
  */
 function diary(b: MoneyBook, deals: MoneyDeal[], today: string): Sums[] {
   const now = nth(today);
@@ -1383,7 +1390,10 @@ function diary(b: MoneyBook, deals: MoneyDeal[], today: string): Sums[] {
         if (m < 0 || cal.n >= until) continue;
         if (c.pauses?.some((p) => monthName(cal.n) >= p.from && (!p.to || monthName(cal.n) <= p.to))) continue;
         const price = [...(t.steps ?? [])].filter((x) => x.from <= day).sort((x, y) => (x.from < y.from ? 1 : -1))[0]?.cents ?? t.cents;
-        const [whole, sure] = t.kind === "hourly" ? [Math.max(Math.round(price * (t.hours ?? 0)), Math.round(price * (t.minHours ?? 0))), Math.round(price * (t.minHours ?? 0))] : [Math.round(price / every), Math.round(price / every)];
+        const usd = (n: number) => Math.round(n / 100) * 100;
+        const part = s - bill(s) * every;
+        const share = usd((price / every) * (part + 1)) - usd((price / every) * part);
+        const [whole, sure] = t.kind === "hourly" ? [Math.max(usd(price * (t.hours ?? 0)), usd(price * (t.minHours ?? 0))), usd(price * (t.minHours ?? 0))] : [share, share];
         const held = !!c.leaving || drop === null || today > drop || on(first) <= today;
         if (t.unsigned) news.push({ t, m, cents: whole });
         else (out[m].committed += held ? sure : 0), (out[m].renewals += held ? whole - sure : whole), (mine[m] += whole);
@@ -1445,6 +1455,8 @@ part("8. 300 made-up books, counted a second way");
   const bad: unknown[] = [];
   const outs: unknown[] = [];
   const sums: unknown[] = [];
+  const printed: unknown[] = [];
+  const days: unknown[] = [];
   let [clients, agreements, cents] = [0, 0, 0];
   const start = RealDate.now();
   for (let i = 0; i < 300; i++) {
@@ -1477,11 +1489,19 @@ part("8. 300 made-up books, counted a second way");
     }
     const rows = p.rows.reduce((n, r) => [n[0] + r.committed, n[1] + r.sum, n[2] + r.once], [0, 0, 0]);
     if (text(rows) !== text([p.sum.committed, p.sum.best, p.sum.once + p.sum.onceMaybe]) || p.months.some((m) => m.best !== m.committed + m.renewals + m.pipeline)) sums.push([i, rows, p.sum]);
+    // As printed: what a member adds up by hand is the total beside it.
+    const said = (n: number) => Number(dollarsOf(n).replace(/[$,]/g, ""));
+    const added = (list: number[]) => list.reduce((n, x) => n + said(x), 0);
+    if (added(p.months.map((m) => m.best)) !== said(p.sum.best) || added(p.quarters.map((q) => q.best)) !== said(p.sum.best) || added(p.rows.map((r) => r.sum)) !== said(p.sum.best) || added(p.months.map((m) => m.committed)) !== said(p.sum.committed) || p.months.some((m, k) => added(p.rows.map((r) => r.cells[k].committed + r.cells[k].forecast)) !== said(m.best) || (m.goal !== null && m.over !== null && Math.abs(said(m.goal) - said(m.best) + m.over / 100) > p.source.clients.length * 2))) printed.push([i, p.sum, p.quarters]);
+    // Each month a client could still drop says its own day: the same as when that month is the first one asked about.
+    for (const r of p.rows) for (const [k, x] of r.cells.entries()) if (r.kind === "client" && x.optOut && !(x.forecast > (x.signs ?? 0))) days.push([i, r.id, k, x]);
   }
   clock = RealDate.parse(`${TODAY}T16:00:00Z`);
   check(`all ${pages.length} say the same month by month (${clients} clients, ${agreements} agreements, $${Math.round(cents / 100).toLocaleString("en-US")} in all)`, !bad.length && clients > 500, { wrong: bad.length, first: bad[0] });
   check("...the last day to opt out is the same wherever it is read", !outs.length, [outs.length, outs[0]]);
   check("...and the rows of every page add up to its totals", !sums.length, [sums.length, sums[0]]);
+  check("...as printed too: months, quarters and clients, in whole dollars, come to the total beside them", !printed.length, [printed.length, printed[0]]);
+  check("...and only a month that can still be dropped says until when", !days.length, [days.length, days[0]]);
   say(`      ${RealDate.now() - start} ms for 300 books, saved and read`);
 }
 
