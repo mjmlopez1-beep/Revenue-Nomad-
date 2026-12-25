@@ -269,7 +269,7 @@ export function Ui3Pipeline() {
           {lock ? (
             <button type="button" className="m-btn m-btn-sm m-btn-secondary pl3-open" onClick={() => void openLocked(r)}>
               {/* The price at the action and the allowance it uses (display.ts unlockFreeWords). */}
-              {c.me.proOpens && c.me.proOpens.left > 0 ? unlockFreeWords(c.me) : `Open company · ${COMPANY_PRICE} credits · ${Math.max(0, c.me.credits)} left`}
+              {i?.c.empty || (c.me.proOpens && c.me.proOpens.left > 0) ? unlockFreeWords(c.me, i?.c) : `Open company · ${COMPANY_PRICE} credits · ${Math.max(0, c.me.credits)} left`}
             </button>
           ) : (
             <span className="pl-val">{r.monthly ? <>{money(r.monthly)}<small>/mo</small></> : <small>{r.stage === "won" ? "No terms yet" : "No value yet"}</small>}</span>

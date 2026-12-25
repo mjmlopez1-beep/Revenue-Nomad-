@@ -77,8 +77,8 @@ export interface Ui {
    * credits. `from: "crystal"`: a company opened from Crystal Ball or the Today card (Me.crystal);
    * the server checks it is in their Crystal Ball. Resolves true when it worked.
    */
-  /** `asked`: the caller already asked before the spend (askSpend), so it isn't asked twice. */
-  unlock: (t: FactRef, opts?: { onWall?: () => void; from?: "crystal"; asked?: boolean; quiet?: boolean }) => Promise<boolean> | void;
+  /** `asked`: the caller already asked before the spend (askSpend), so it isn't asked twice. `empty`: nothing is on file there (a company the page's own table doesn't hold). */
+  unlock: (t: FactRef, opts?: { onWall?: () => void; from?: "crystal"; asked?: boolean; quiet?: boolean; empty?: boolean }) => Promise<boolean> | void;
   /** `confirmed`: the caller already asked the member (Unlock all's own question). `cost`: what the caller says it costs. */
   unlockMany: (items: FactRef[], opts?: { confirmed?: boolean; cost?: number }) => Promise<boolean>;
   /** Open the fact editor on an element. With `initial`, it edits the member's own value. */
@@ -91,6 +91,8 @@ export interface Ui {
   isHidden: (id: string) => boolean;
   /** A company still locked to the member that fits their ideal client (app/post/model.ts fitsIcp): on Free its unlock offers Pro beside the credits (LockedPair.tsx). */
   fitsLocked?: (id: string) => boolean;
+  /** A locked company with nothing on file (CompanyRec.empty): it opens for 0 credits on every plan, outside the day's opens and limits. */
+  nothingAt?: (id: string) => boolean;
   /** The member holds this seat (EngagementRec.yours): only its holder adds facts about a seat. */
   holdsSeat: (engagementId: string) => boolean;
   /** Up to 3 empty facts at the company that owns this record (a company, engagement or person id). */
@@ -738,11 +740,13 @@ export function FactCell({
         );
       // A company costs COMPANY_PRICE: with fewer credits than that it is the wall, as at 0 for any fact.
       // The free company of the day costs nothing (it still counts toward the day's unlocks).
-      const free = t.field === "identity" && freeCompanyNow(ui.me);
+      // Nothing is on file there: free on every plan (display.ts MaybeEmpty).
+      const bare = t.field === "identity" ? { empty: !!ui.nothingAt?.(t.id) } : null;
+      const free = t.field === "identity" && freeCompanyNow(ui.me, bare);
       // The trial's companies for today are used: no price on the lock, the click says so (price.ts).
-      const capped = t.field === "identity" && proOpensUsed(ui.me);
+      const capped = t.field === "identity" && proOpensUsed(ui.me, bare);
       const cost = free || capped ? 0 : lockCost(t);
-      const later = t.field === "identity" ? companyLater(ui.me) : (ui.me.unlocksLeft ?? Infinity) < lockCost(t) && credits >= lockCost(t);
+      const later = t.field === "identity" ? companyLater(ui.me, bare) : (ui.me.unlocksLeft ?? Infinity) < lockCost(t) && credits >= lockCost(t);
       const source = t.field === "identity" ? undefined : lockSource(cell);
       return (
         <span className={cls} data-cell={k} ref={ref}>
@@ -767,7 +771,7 @@ export function FactCell({
             broke={!free && !capped && credits < cost}
             cost={cost}
             capped={capped}
-            freeWords={free ? unlockFreeWords(ui.me).replace(/^Unlock /, "") : undefined}
+            freeWords={bare?.empty ? "free" : free ? unlockFreeWords(ui.me).replace(/^Unlock /, "") : undefined}
             source={source}
           />
           {/* The source and month at rest, under the lock (the dense table keeps it in the tooltip). */}

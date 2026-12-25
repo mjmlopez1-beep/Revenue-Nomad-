@@ -9359,11 +9359,11 @@ function belowLead(title: string | null): boolean {
 
 /**
  * The table's order: the friendliest first; locked companies after the named ones of the same
- * score, in the order of their public ids (an order by the real name, or the seed's, which is
+ * score, those with nothing on file (CompanyRec.empty) last, in the order of their public ids (an order by the real name, or the seed's, which is
  * close to it, would say where each name falls); named ones by name.
  */
 const companyOrder = (a: CompanyRec, b: CompanyRec) =>
-  b.friendly.score - a.friendly.score || Number(!!a.hidden) - Number(!!b.hidden) || (a.hidden && b.hidden ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.name.localeCompare(b.name));
+  b.friendly.score - a.friendly.score || Number(!!a.hidden) - Number(!!b.hidden) || Number(!!a.empty) - Number(!!b.empty) || (a.hidden && b.hidden ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.name.localeCompare(b.name));
 
 /**
  * The table as `me` sees it. `only`: build just these companies (internal ids), for an action's

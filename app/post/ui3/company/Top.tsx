@@ -88,7 +88,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
       </section>
     );
   const rec = record ?? { status: { key: "none" as const, word: "", line: "", at: null, ask: null }, wayIn: { kind: "locked" as const, nodes: [], head: "", button: "", route: null }, nextStep: { key: "open" as const, label: "", due: null, late: 0 } };
-  const t = topOf({ name, locked, record: rec, deal, daysSince: (iso) => Math.max(0, sigAgeDays(iso.slice(0, 10), today) ?? 0) });
+  const t = topOf({ name, locked, empty: !!i.c.empty, record: rec, deal, daysSince: (iso) => Math.max(0, sigAgeDays(iso.slice(0, 10), today) ?? 0) });
   const stages = locked ? null : stagesOf(rec.status.key);
   const chain = locked || t.act === "reopen" ? [] : chainOf(rec.wayIn, rec.status, deal?.to ?? null);
   const add = async () => {

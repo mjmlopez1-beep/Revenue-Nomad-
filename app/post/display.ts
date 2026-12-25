@@ -11,7 +11,7 @@
 import type { Cell, EngagementRec, Me } from "@/lib/tableTypes";
 import { webLink } from "@/lib/links";
 import { COMPANY_PRICE, TRIAL_OPENS_DAILY, trialCapped } from "@/lib/tableFields";
-import { CAPPED_SHORT, CONTACT_PRICE, isContactDetail } from "@/lib/priceWords";
+import { CAPPED_SHORT, CONTACT_PRICE, OPEN_EMPTY, isContactDetail } from "@/lib/priceWords";
 import type { LeadLine } from "@/lib/leaders/types";
 import { fnGap, isOpenRole, shown, type CoInfo, type FactRef } from "./model";
 import { withCommas } from "@/lib/withCommas";
@@ -97,11 +97,18 @@ export function unlocksLeftWords(me: Pick<Me, "credits" | "unlocksLeft"> & Parti
 }
 
 /**
+ * A locked company with nothing on file (CompanyRec.empty, lib/emptyRow.ts) opens for 0 credits on every plan, and takes no
+ * free company, trial open or unlock of the day. The helpers below take the company where the page knows it.
+ */
+export type MaybeEmpty = { empty?: boolean } | null | undefined;
+
+/**
  * The free company of the day can be used now: one is left today (Me.freeCompany) and the day's
  * unlock limit still has room for a company (it counts as COMPANY_PRICE, like a paid one). At the
  * limit, every unlock button says "Unlocks again tomorrow", this one too.
  */
-export function freeCompanyNow(me: Pick<Me, "freeCompany" | "unlocksLeft"> & Partial<Pick<Me, "proOpens">>): boolean {
+export function freeCompanyNow(me: Pick<Me, "freeCompany" | "unlocksLeft"> & Partial<Pick<Me, "proOpens">>, c?: MaybeEmpty): boolean {
+  if (c?.empty) return true;
   // The trial: its opens have their own daily count (TRIAL_OPENS_DAILY), outside the day's unlock limit.
   if (me.proOpens) return me.proOpens.left > 0;
   return !!me.freeCompany && (me.unlocksLeft ?? Infinity) >= COMPANY_PRICE;
@@ -110,7 +117,8 @@ export function freeCompanyNow(me: Pick<Me, "freeCompany" | "unlocksLeft"> & Par
  * Today's unlocks are used up for a company: its button says "Unlocks again tomorrow" and spends
  * nothing. Never while a free open on Pro is left (those don't count toward the limit).
  */
-export function companyLater(me: Pick<Me, "freeCompany" | "unlocksLeft" | "credits"> & Partial<Pick<Me, "proOpens">>): boolean {
+export function companyLater(me: Pick<Me, "freeCompany" | "unlocksLeft" | "credits"> & Partial<Pick<Me, "proOpens">>, c?: MaybeEmpty): boolean {
+  if (c?.empty) return false;
   if (me.proOpens && me.proOpens.left > 0) return false;
   return (me.unlocksLeft ?? Infinity) < COMPANY_PRICE && (me.credits >= COMPANY_PRICE || (!!me.freeCompany && !me.proOpens));
 }
@@ -119,7 +127,7 @@ export const UNLOCK_FREE = "Unlock free · 1 left today";
 /** The same, said once near the balance and on Get started. */
 export const FREE_COMPANY_TODAY = "1 free company today";
 /** The unlock button's words while a free open is left: the trial's price and its day's allowance, else the free company of the day. */
-export const unlockFreeWords = (me: Partial<Pick<Me, "proOpens">>) => (me.proOpens ? `Open company · free in your trial · ${me.proOpens.left} left today` : UNLOCK_FREE);
+export const unlockFreeWords = (me: Partial<Pick<Me, "proOpens">>, c?: MaybeEmpty) => (c?.empty ? OPEN_EMPTY : me.proOpens ? `Open company · free in your trial · ${me.proOpens.left} left today` : UNLOCK_FREE);
 
 /**
  * The trial's open button on a company it already names (stress test, Dec 21, 2026: "Unlock" read as if it showed who the
@@ -182,7 +190,7 @@ export function toolsBalanceWords(me: Pick<Me, "credits"> & Partial<Pick<Me, "pr
 export const freeTodayWords = (me: Partial<Pick<Me, "proOpens">>) =>
   me.proOpens ? `${me.proOpens.left} of ${withCommas(me.proOpens.of)} companies left today` : FREE_COMPANY_TODAY;
 /** The trial's companies are used for today: the line at a company's unlock (TRIAL_OPENS_USED). */
-export const proOpensUsed = (me: Partial<Pick<Me, "proOpens">>) => !!me.proOpens && trialCapped(me.proOpens.left);
+export const proOpensUsed = (me: Partial<Pick<Me, "proOpens">>, c?: MaybeEmpty) => !c?.empty && !!me.proOpens && trialCapped(me.proOpens.left);
 
 /** Why a balance can't all be spent today, for the tooltips beside "25 unlocks left today". */
 export const UNLOCKS_LEFT_TIP = "New accounts can unlock 25 facts on their first day, then up to 100 a day. Credits you don't spend stay yours.";
@@ -285,8 +293,8 @@ export function freeToday(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens" |
  * and phone (CONTACT_PRICE each, as on Pro); with none left today it doesn't open at all ("blocked", TRIAL_OPENS_USED). Every
  * other plan: the plan's own count (Unlock.tsx planOf). `plan.company`: the request opens the company.
  */
-export function openAllCost(plan: { items: FactRef[]; cost: number; company: boolean }, me: Partial<Pick<Me, "proOpens">>): { cost: number; blocked: boolean } {
-  if (!me.proOpens || !plan.company) return { cost: plan.cost, blocked: false };
+export function openAllCost(plan: { items: FactRef[]; cost: number; company: boolean; empty?: boolean }, me: Partial<Pick<Me, "proOpens">>): { cost: number; blocked: boolean } {
+  if (!me.proOpens || !plan.company || plan.empty) return { cost: plan.cost, blocked: false };
   if (me.proOpens.left <= 0) return { cost: plan.cost, blocked: true };
   return { cost: plan.items.filter((t) => t.entity === "contact" && isContactDetail(t.field)).length * CONTACT_PRICE, blocked: false };
 }

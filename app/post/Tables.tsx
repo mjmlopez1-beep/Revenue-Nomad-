@@ -193,7 +193,7 @@ export function UnlockCompanyCell({ i }: { i: CoInfo }) {
   // Free, a locked company that fits their ideal client: the lock opens the two choices (LockedPair.tsx).
   if (lockedPairOn(ui.me, !!ui.fitsLocked?.(i.c.id))) return <LockedPairCell id={i.c.id} />;
   // Today's unlocks are used up (a company counts as COMPANY_PRICE, the free one too): the row says so at once, never a button that does nothing.
-  if (companyLater(ui.me)) return <LockWait />;
+  if (companyLater(ui.me, i.c)) return <LockWait />;
   return <FactCell t={{ entity: "company", id: i.c.id, field: "identity" }} cell={{ s: "locked", ver: 0 }} />;
 }
 
@@ -322,9 +322,9 @@ export function HiddenCompany({ i, big, bare, quiet }: { i: CoInfo; big?: boolea
           <span className="tp-hidden-name" title={LOCKED_TIP}>
             <LockedName seed={i.c.id} shown={i.c.shownName} />
           </span>
-          {table && !quiet && !companyLater(ui.me) && (
+          {table && !quiet && !companyLater(ui.me, i.c) && (
             <span className="tp-co-price" aria-hidden>
-              {proOpensUsed(ui.me) ? CAPPED_SHORT : freeCompanyNow(ui.me) ? "Free" : `${COMPANY_PRICE} credits`}
+              {proOpensUsed(ui.me, i.c) ? CAPPED_SHORT : freeCompanyNow(ui.me, i.c) ? "Free" : `${COMPANY_PRICE} credits`}
             </span>
           )}
         </span>

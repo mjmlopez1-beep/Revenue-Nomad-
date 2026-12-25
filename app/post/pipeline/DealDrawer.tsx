@@ -93,7 +93,7 @@ export function DealDrawer({
   // The next move's own button: write the note (the record drafts it), draft a follow-up, sign, the terms.
   const act =
     lock
-      ? { t: `Open the company · ${ui.me.proOpens && ui.me.proOpens.left > 0 ? "free" : `${COMPANY_PRICE} credits`}`, go: onUnlock }
+      ? { t: `Open the company · ${i?.c.empty || (ui.me.proOpens && ui.me.proOpens.left > 0) ? "free" : `${COMPANY_PRICE} credits`}`, go: onUnlock }
       : r.stage === "reach"
         ? { t: (record ? stepWords(record, r) : dealStep(r)) ?? "Write a note", go: () => (i && !i.c.hidden ? setNoting(true) : (setCompanyIntent(r.company, "draft"), c.openCompany(r.company))) }
         : r.stage === "won"

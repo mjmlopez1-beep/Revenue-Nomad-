@@ -871,14 +871,17 @@ export function LockedWays({ ids, n, lime = true, brief }: { ids: string[]; n: n
   // as many as the credits open now, on the trial as many as today's opens. Past that the member picks which, up to N.
   const freeOne = !free && freeCompanyNow(me) ? 1 : 0;
   const limit = trialLeft !== null ? Math.max(0, trialLeft) : free ? cos.length : freeOne + Math.floor(Math.max(0, me.credits ?? 0) / COMPANY_PRICE);
-  const short = limit < cos.length;
-  const picked = short ? cos.filter((i) => (pick ?? cos.slice(0, limit).map((x) => x.c.id)).includes(i.c.id)).slice(0, limit) : cos;
-  const take = short ? picked : cos;
-  const cost = free ? 0 : Math.max(0, (take.length - freeOne) * COMPANY_PRICE);
+  // A company with nothing on file opens for nothing and takes no open: it never counts toward what they can open now.
+  const priced = cos.filter((i) => !i.c.empty);
+  const short = limit < priced.length;
+  const first = () => priced.slice(0, limit).map((x) => x.c.id);
+  const picked = short ? priced.filter((i) => (pick ?? first()).includes(i.c.id)).slice(0, limit) : priced;
+  const take = short ? cos.filter((i) => i.c.empty || picked.includes(i)) : cos;
+  const cost = free ? 0 : Math.max(0, (picked.length - freeOne) * COMPANY_PRICE);
   const label = take.length === 1 ? (cost === 0 ? "Open it free" : `Open it · ${cost} credits`) : cost === 0 ? `Open ${short ? "" : "all "}${take.length} free` : short ? `Open ${take.length} · ${cost} credits` : `Open all ${take.length} · ${cost} credits`;
   const toggle = (id: string, on: boolean) =>
     setPick((x) => {
-      const cur = x ?? cos.slice(0, limit).map((i) => i.c.id);
+      const cur = x ?? first();
       return on ? (cur.includes(id) || cur.length >= limit ? cur : [...cur, id]) : cur.filter((k) => k !== id);
     });
   const go = async () => {
@@ -918,10 +921,10 @@ export function LockedWays({ ids, n, lime = true, brief }: { ids: string[]; n: n
           const on = take.some((x) => x.c.id === i.c.id);
           return (
             <li key={i.c.id}>
-              {short && limit > 0 ? (
+              {short && limit > 0 && !i.c.empty ? (
                 // More than the member can open now: they pick which, up to the limit, said above the list ("Pick up to 12").
                 <label className="wp-locked-pick">
-                  <input type="checkbox" checked={on} disabled={!on && take.length >= limit} onChange={(e) => toggle(i.c.id, e.target.checked)} />
+                  <input type="checkbox" checked={on} disabled={!on && picked.length >= limit} onChange={(e) => toggle(i.c.id, e.target.checked)} />
                   <b>{coTitle(i)}</b>
                   {coFacts(i) ? <span className="m-small">{brief ? "" : " · "}{coFacts(i)}</span> : null}
                 </label>

@@ -13,6 +13,7 @@ import {
   REFERRAL_BONUS, INDUSTRY_GROUPS, industryWords, fieldDef, picksOf, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE, standardIndustries, standardList, COMPANY_PRICE, COMPANY_PRICE_SAY,
   isSharedHost, linkedinKey,
 } from "@/lib/tableFields";
+import { NOTHING_HERE } from "@/lib/priceWords";
 import { normalizeHq } from "@/lib/geo";
 import { bandSay, employeesAsked, hqWords, revenueAsked, revenueFit } from "@/lib/ask";
 import { HIRED_DEFAULT_WINDOW, HIRED_WINDOWS, cleanWindow, fnLeader, hireMonth, hireWhat, monthsAgo, startMs, startWords, windowPhrase, windowWords } from "@/lib/hired";
@@ -533,7 +534,7 @@ function infoOf(c: CompanyRec): CoInfo {
   const liCell = shown(c.cells.linkedin);
   const li = linkedinKey(liCell) ?? (website ? linkedinKey(website) : null);
   // "SaaS · $1M–$5M · 11–50 · TX": the free facts, in place of the name's subline (the HQ is its region here).
-  const teaser = c.hidden ? [shown(c.cells.industry), shown(c.cells.revenue), shown(c.cells.employees), shown(c.cells.hq)].filter(Boolean).join(" · ") : "";
+  const teaser = c.hidden ? [shown(c.cells.industry), shown(c.cells.revenue), shown(c.cells.employees), shown(c.cells.hq)].filter(Boolean).join(" · ") || (c.empty ? NOTHING_HERE : "") : "";
   const info = { c, domain, fns, fnState: { hired, hiring, story }, people, latest, engs, locked, unlockedByMe, teaser, hay: "", nameHay, li, leads: c.leads?.fns ?? [] };
   // The search text is read only once a search is typed: worked out then, once (a few thousand companies' cells joined).
   let hay: string | undefined;
@@ -1952,7 +1953,9 @@ function sortBy(rows: Row[], sort: SortKey, needsFirst: boolean, ctx: SortCtx = 
     const then = sort === "newest" ? (a: Row, b: Row) => openedOn(b).localeCompare(openedOn(a)) || cmp.newest(a, b) : cmp[sort];
     by = (a, b) => mine(b) - mine(a) || then(a, b);
   }
-  return [...rows].sort(needsFirst ? (a, b) => b.i.c.facts.missing - a.i.c.facts.missing || by(a, b) : by);
+  // A locked company with nothing on file (CompanyRec.empty) comes last in every order, each in its own place among them.
+  const none = (a: Row, b: Row) => Number(!!a.i.c.empty) - Number(!!b.i.c.empty);
+  return [...rows].sort(needsFirst ? (a, b) => none(a, b) || b.i.c.facts.missing - a.i.c.facts.missing || by(a, b) : (a, b) => none(a, b) || by(a, b));
 }
 
 /* ---------- who the member hunts: ideal client, firms, countries, best fit ---------- */

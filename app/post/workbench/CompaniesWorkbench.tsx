@@ -344,7 +344,8 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   const toolsShown = toolsOpen ?? !first;
 
   /* ----- first visit ----- */
-  const heroRow = first && type === "companies" && !opened ? inView.find((r) => r.i.c.hidden) ?? null : null;
+  // The first company to open is one with something on file: an empty one teaches nothing.
+  const heroRow = first && type === "companies" && !opened ? inView.find((r) => r.i.c.hidden && !r.i.c.empty) ?? null : null;
   const freeOpen = !!live.proOpens && live.proOpens.left > 0;
   // The trial's companies for today are used: the row says so before any click, with no price (price.ts).
   const capped = proOpensUsed(live);

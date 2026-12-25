@@ -26,7 +26,7 @@ import { CompaniesAsk } from "../CompaniesAsk";
 import { IcpSuggestCard } from "../IcpSuggest";
 import { useUi } from "../ui";
 import { freeCompanyNow, proOpensUsed } from "../display";
-import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
+import { CAPPED_SHORT, OPEN_EMPTY, cappedCount } from "@/lib/priceWords";
 import { useToast } from "../../ui/shared";
 import { ui3Action } from "@/lib/ui3";
 import { useUi3Head } from "./head";
@@ -574,7 +574,7 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
         <div>
           <span className="m-name">
             {/* A locked company says so in its name and its lock: no second "Locked" chip to squeeze the name (F29). */}
-            <span title={i.c.hidden ? (i.c.shownName ? "Not opened yet. Open it free to see its website and job postings." : "Not opened yet. Open it to see its name, website and job postings.") : undefined}>{name}</span>
+            <span title={i.c.hidden ? (i.c.empty ? "Not opened yet. It opens free." : i.c.shownName ? "Not opened yet. Open it free to see its website and job postings." : "Not opened yet. Open it to see its name, website and job postings.") : undefined}>{name}</span>
           </span>
           {!tapInd && <small>{coLine(i)}</small>}
         </div>
@@ -702,6 +702,11 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
             <Ic n="check" />
             {dealWord(deal)}
           </span>
+        ) : i.c.hidden && i.c.empty ? (
+          // Nothing is on file there: it opens for 0 credits on every plan, outside the trial's opens of the day.
+          <button type="button" className="m-btn m-btn-secondary" data-co-act="open" data-open-empty aria-label={`${OPEN_EMPTY}: ${name}`} disabled={opening} aria-busy={opening || undefined} onClick={() => void openIt()}>
+            {OPEN_EMPTY}
+          </button>
         ) : i.c.hidden && lockedPairOn(c.me, !!ui.fitsLocked?.(i.c.id)) ? (
           // Free, and it fits their ideal client: the two choices (LockedPair.tsx).
           <span data-co-act="open">

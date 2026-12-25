@@ -14,14 +14,15 @@
  *   Billing off    the free pilot: a company COMPANY_PRICE credits, then a fact at a time, 1 credit.
  *   Every plan     a person's email or phone is CONTACT_PRICE, only once their company is open.
  *   Every plan     who held a seat is free once the company is open (PEERS_FREE).
+ *   Every plan     a company with nothing on file opens for nothing (CompanyRec.empty), outside the day's opens and limits.
  *
  * Rows, dialogs, Crystal Ball, People, Rates and Credits read their price here, so a member never
  * sees "1 credit" beside something their plan opens free, or a quote the server would refuse.
  */
 import { COMPANY_PRICE, PEERS_FREE, RATES_PRO } from "@/lib/tableFields";
 import type { Me } from "@/lib/tableTypes";
-import { CAPPED_SHORT, CONTACT_PRICE } from "@/lib/priceWords";
-import { freeCompanyNow, planKind, proOpensUsed } from "./display";
+import { CAPPED_SHORT, CONTACT_PRICE, OPEN_EMPTY } from "@/lib/priceWords";
+import { freeCompanyNow, planKind, proOpensUsed, type MaybeEmpty } from "./display";
 
 export type PriceOf = "company" | "fact" | "person" | "rate" | "holder" | "contact";
 export type PriceMe = Partial<Pick<Me, "plan" | "openAll" | "proOpens" | "crystal" | "freeCompany" | "unlocksLeft">>;
@@ -42,11 +43,12 @@ const free = (tag: string): Price => ({ credits: 0, free: true, capped: false, t
 
 /**
  * What `what` costs this member. `companyOpen`: the company it sits at is open to them already (for a
- * fact, a person, a rate or a seat holder); left out, it is read as open.
+ * fact, a person, a rate or a seat holder); left out, it is read as open. `empty`: nothing is on file at that company.
  */
-export function planPrice(me: PriceMe, what: PriceOf, o: { companyOpen?: boolean } = {}): Price {
+export function planPrice(me: PriceMe, what: PriceOf, o: { companyOpen?: boolean; empty?: boolean } = {}): Price {
   const open = o.companyOpen ?? true;
   const k = planKind(me);
+  if (what === "company" && o.empty) return free(OPEN_EMPTY);
   if (what === "contact") return open ? paid(CONTACT_PRICE) : { ...paid(CONTACT_PRICE), tag: "Unlock the company first" };
   if (what === "holder" && PEERS_FREE) return free(open ? "Free" : "Free once the company is open");
   if (k === "pro" || k === "close") return free("Free on your plan");
@@ -66,5 +68,5 @@ export function planPrice(me: PriceMe, what: PriceOf, o: { companyOpen?: boolean
   return open ? paid(1) : { ...paid(1), tag: `Open the company first (${credits(COMPANY_PRICE)})` };
 }
 
-/** A company would open on this member's click: false at the trial's cap (the server refuses it, nothing is spent). */
-export const companyOpensNow = (me: PriceMe) => !proOpensUsed(me);
+/** A company would open on this member's click: false at the trial's cap (the server refuses it, nothing is spent), but for one with nothing on file. */
+export const companyOpensNow = (me: PriceMe, c?: MaybeEmpty) => !proOpensUsed(me, c);
