@@ -1083,6 +1083,12 @@ async function server() {
     const other = [tom, ivo, uma, rae, gil].find((x) => !t2.free.people.includes(x))!;
     const no = await act("TRIAL", email(other, { free: true }));
     check("someone the plan doesn't show is never free, whatever the page says: refused, nothing spent", !no.ok && no.message === FW.FREE_EMAIL_GONE && (await credits("TRIAL")) === c0, no);
+    // Bought with others, by a page that hasn't read the plan or an older one: the free one is left out and stays free (a4-4).
+    const mail = (id: string) => ({ entity: "contact", id, field: "email" });
+    const alone = await act("TRIAL", { type: "unlockMany", contactPrice: 3, items: [mail(one), mail(two)] });
+    check("free emails asked for in one go are never charged: nothing is spent, and they are still free", alone.ok && alone.message === "2 emails were left out because they open free on their own, so nothing was spent." && (await credits("TRIAL")) === c0 && (await plan("TRIAL"))!.free.people.includes(one), alone.message);
+    const mixed = await T.perform(TOK.TRIAL, { type: "unlockMany", contactPrice: 3, items: [mail(one), mail(other)] } as never, undefined, { dryRun: true });
+    check("beside one that costs credits, only that one is paid for", mixed.spent === 3 && /1 email was left out because it opens free on its own\.$/.test(mixed.message), [mixed.spent, mixed.message]);
     const both = await Promise.all([act("TRIAL", email(one, { free: true })), act("TRIAL", email(one, { free: true }))]);
     const free = async () => (await lines("TRIAL")).filter((l: any) => l.why === "reply");
     fault(5, "two taps at once open one email, for 0 credits", both.some((r) => r.ok) && (await free()).length === 1 && (await free())[0].delta === 0 && (await credits("TRIAL")) === c0, [both.map((r) => r.message), await free()]);
@@ -1333,11 +1339,12 @@ async function policy() {
   const React = (await import("react")).default;
   (globalThis as any).React = React;
   const { renderToString } = await import("react-dom/server");
-  const { OPENED_LINE, PrivacyView } = await import("../app/privacy/Privacy");
-  const html = (more: object) => renderToString(React.createElement(PrivacyView, { support: null, ...more }));
+  const { LATEST_LINE, OPENED_LINE, PrivacyView } = await import("../app/privacy/Privacy");
+  const html = (more: object) => renderToString(React.createElement(PrivacyView, { support: null, ...more })).replace(/<!-- -->/g, "");
   const [off, on, old, oldOn] = [html({}), html({ firstReply: true }), html({ next: false }), html({ next: false, firstReply: true })];
-  const line = `<li>${OPENED_LINE.replace(/'/g, "&#x27;")}<!-- -->.</li>`;
-  check("on, the policy has one line on the notes opened: what is kept, what for, never the words, and how long", on.split(line).length === 2 && on.replace(line, "") === off && /^Notes you open from Your first reply: the company, who the note is to, how it goes out and when you opened it/.test(OPENED_LINE) && /Never what the note says\./.test(OPENED_LINE) && OPENED_LINE.endsWith(`after ${P.OPENED_KEEP_DAYS} days if you don't`), OPENED_LINE);
+  const LATEST = `${LATEST_LINE}, `;
+  const line = `<li>${OPENED_LINE.replace(/'/g, "&#x27;")}.</li>`;
+  check("on, the policy has one line on the notes opened: what is kept, what for, never the words, and how long", on.split(line).length === 2 && on.replace(line, "").replace(LATEST, "") === off && on.split(LATEST).length === 2 && /^Notes you open from Your first reply: the company, who the note is to, how it goes out and when you opened it/.test(OPENED_LINE) && /Never what the note says\./.test(OPENED_LINE) && OPENED_LINE.endsWith(`after ${P.OPENED_KEEP_DAYS} days if you don't`), OPENED_LINE);
   check("the version from before stays as it was published, on or off", old === oldOn && !old.includes("Your first reply"));
   check("the page asks the switch, and the data flows say the same", /<PrivacyView [^\n]*firstReply=\{firstReplyOn\(\)\}/.test(src("app/privacy/page.tsx")) && /deleted when they say it went out, when the deal it follows up closes or goes, and 14 days after it was opened at the latest/.test(src("docs/data-flows.md")));
 }

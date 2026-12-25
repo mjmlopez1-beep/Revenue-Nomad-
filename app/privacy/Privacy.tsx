@@ -67,6 +67,8 @@ const RN_USE =
   "Nothing from your Revenue Nomad profile goes on your Merlin profile until you tap to add it. Then your past clients, function, one line and ideal client can go on it, and other members can see your past clients and one line. Once Revenue Nomad turns on Use my profile, one tap adds them, your results become drafts in your Evidence Bank, and your badge and score show on your card until you turn that off in Settings. Your hourly rate, your drafts and your profile link show only to you.";
 
 /** What Merlin keeps of a note opened from Home's "Your first reply" (lib/pipeline.ts OpenedNote), while that is on (RN_FIRST_REPLY). */
+/** Said while Your first reply is on: whoever the latest email came from is kept, so an answer is never put down to someone else. */
+export const LATEST_LINE = "who that latest email came from";
 export const OPENED_LINE = `Notes you open from Your first reply: the company, who the note is to, how it goes out and when you opened it, so Merlin can ask if you sent it. Never what the note says. Deleted when you say it went out, and after ${OPENED_KEEP_DAYS} days if you don't`;
 
 const STARTS = dayWords(POLICY.starts, true);
@@ -484,7 +486,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
             relationship&quot;. And the Google access token, encrypted.
           </p>
           <p className="cl-p">
-            From Gmail: for each company, when you last emailed someone there and when they last wrote to you, with counts, and up to 8 people there with the name and address
+            From Gmail: for each company, when you last emailed someone there and when they last wrote to you, {firstReply && next ? `${LATEST_LINE}, ` : ""}with counts, and up to 8 people there with the name and address
             on the email. Merlin keeps no message, subject or header it reads beyond these.
           </p>
           <h3 className="df-h3">What Merlin never does with it</h3>
