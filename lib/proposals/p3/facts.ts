@@ -503,13 +503,25 @@ export function namesNotKnown(text: string, k: Named): Hit[] {
  * The names a text holds, to know them again later. Kept beside a draft, so it must never hold the
  * talk: only words capitalised in the middle of a sentence, in runs of up to four, and none at all
  * from a stretch written mostly in capitals (a title, a shouted transcript) or in a script with no
- * capitals. Speakers' names are kept whatever the script.
+ * capitals. A speaker's name is kept whatever the script, once it is one: it opens two turns or
+ * starts with a first name, and is short. "The board wants to fire him: ..." is talk, not a name.
  */
 export function namesHeard(text: string): string[] {
   const out = new Set<string>();
-  for (const t of turnsOf(text)) {
-    const who = norm(t.who.replace(/\(.*?\)|,.*$/g, ""));
-    if (who && who.length <= 60) for (const w of [who, ...who.split(" ")]) if (w.length >= 2 || /\p{Lo}/u.test(w)) out.add(w);
+  const turns = turnsOf(text);
+  const label = (w: string) => norm(w.replace(/\([^)]*\)|,.*$/g, ""));
+  const opened = new Map<string, number>();
+  let before = "";
+  for (const t of turns) {
+    const w = label(t.who);
+    // Lines going on from one name are one turn.
+    if (w && w !== before) opened.set(w, (opened.get(w) ?? 0) + 1);
+    before = w;
+  }
+  const short = (w: string) => w.length <= 40 && w.split(" ").length <= 3 && !/[\p{Lo}\p{M}]{7}/u.test(w.replace(/ /g, "").slice(0, /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Thai}/u.test(w) ? 40 : 0));
+  for (const t of turns) {
+    const who = label(t.who);
+    if (who && short(who) && (opened.get(who)! >= 2 || GIVEN.has(who.split(" ")[0]))) for (const w of [who, ...who.split(" ")]) if (w.length >= 2 || /\p{Lo}/u.test(w)) out.add(w);
     // From two closed lists, whatever the capitals: a month or a season, a common first name.
     for (const m of t.text.toLowerCase().matchAll(/\p{L}+/gu)) if (CALENDAR.has(m[0]) || (GIVEN.has(m[0]) && !EITHER.has(m[0]) && !PLAIN.has(m[0]))) out.add(m[0]);
     for (const part of t.text.split(/[.!?…:;•|\n]+|["“”«»]/)) {

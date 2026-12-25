@@ -788,7 +788,7 @@ console.log("What the review found");
   const ru = "Юлия: Мы теряем клиентов каждый месяц.\nJordan: ok";
   const q = CK.checkBlocks([one("ok", { quotes: [{ text: "Мы теряем клиентов каждый месяц.", who: "Юлия" }, { text: "Мы всё продали вчера утром.", who: "Юлия" }] })], CK.knownTo({ figures: [], lines: [] }, { call: ru, self: [JOR] }), M0, { call: ru });
   check("a real quote stays in any script, and a made-up one goes", q.blocks[0].quotes?.length === 1 && q.removed.length === 1, q);
-  const maybe = { ...CK.knownTo({ figures: [18500], lines: [] }, { call: "Jordan: My fee is eighteen five a month.\nVera: Yikes.", self: [JOR] }), maybe: 18500 };
+  const maybe = { ...CK.knownTo({ figures: [18500], lines: [] }, { call: "Jordan: My fee is eighteen five a month.\nVera: Yikes.", self: [JOR] }), ask: { rows: [{ amount: 18500 }] } };
   const cost = one("The work is $18,500 a month.", { kind: "heard" });
   check("a figure the member is being asked about can't be written before they answer", CK.checkBlocks([cost], maybe, M0, { call: "Jordan: My fee is eighteen five a month.\nVera: Yikes." }).flags.length === 1);
   check("  once it is a fee row, it can", !CK.checkBlocks([cost], maybe, { ...M0, rows: [{ id: "a", label: "Retainer", amount: 18500, cadence: "monthly", source: "member" }] }, {}).flags.length);

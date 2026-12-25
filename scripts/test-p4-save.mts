@@ -223,8 +223,10 @@ await realMutate((s) => {
 });
 
 /* ---------- 1 and 2. saved whole ---------- */
+/** The member says yes to the prices Merlin heard ("Is this your price?"). */
+const sayYes = (v: Awaited<ReturnType<typeof P3.get3>>) => P3.patch3(JOR, v.proposal.id, { money: { ...v.p3.money, rows: v.p3.src.ask!.rows } }, O);
 const acceptedDraft = async () => {
-  const v = await P3.start3(JOR, { text: CALL, companyName: "Alderbrook Labs", manual: true }, O);
+  const v = await sayYes(await P3.start3(JOR, { text: CALL, companyName: "Alderbrook Labs", manual: true }, O));
   await P3.build3(JOR, v.proposal.id, {}, O);
   return P3.mark3(JOR, v.proposal.id, { state: "accepted", note: "Signed on paper" }, O);
 };
@@ -422,7 +424,7 @@ await section("5. One call, one draft", async () => {
     await P3.archive3(JOR, second.proposal.id, true, O);
     check("  archived: neither ready nor opened", (await ready("not_back00001")) === null);
     // A link that ran out unsigned.
-    let x = await start("not_late00001", { manual: true });
+    let x = await sayYes(await start("not_late00001", { manual: true }));
     x = await P3.build3(JOR, x.proposal.id, {}, O);
     for (const b of x.p3.blocks.filter((q) => !q.body)) if (!["investment", "accept", "proof"].includes(b.kind)) x = await P3.patch3(JOR, x.proposal.id, { block: { id: b.id, body: "Mine." } }, O);
     await P3.patch3(JOR, x.proposal.id, { start: "Monday, January 11", signer: { name: "Vera Tran", email: "vera@alderbrooklabs.example" } }, O);
@@ -1099,6 +1101,7 @@ await section("11. Options, titles and refused figures", async () => {
   outline = { ...OUTLINE, money_rows: ["Globex retainer", "Tomas Lindqvist hours", "Initech days"].map((label, i) => ({ ...OUTLINE.money_rows[0], label, from_month: i ? 4 : 0 })) };
   const three = await start();
   check("  fee names that all fail are told apart", three.p3.money.rows.map((q) => q.label).join() === "Monthly fee,Monthly fee 2,Monthly fee 3", worn(three));
+  v = await sayYes(v);
   v = await P3.patch3(JOR, v.proposal.id, { role: "CRO, the Initech way", start: "After the Initech offsite", money: { ...v.p3.money, rows: v.p3.money.rows.map((q, i) => (i ? q : { ...q, label: "Initech retainer" })) } }, O);
   const askFor = (role: string, startOn: string, labels: string[]) => ({ role, start: startOn, days_a_week: "", term_months: 6, notice_days: 30, options: [], sections: OUTLINE.sections, money_rows: v.p3.money.rows.map((q, i) => ({ ...OUTLINE.money_rows[0], label: labels[i], amount: q.amount ?? 0, cadence: q.cadence })), changes: ["x"] });
   build = askFor(v.p3.role, v.p3.start!, ["Initech retainer", "Globex kickoff"]);
@@ -1201,9 +1204,9 @@ Marcus Bell: Every quarter the forecast is a guess until week ten.`;
   const COOL = `[00:01:10] Marcus Bell: Every quarter the forecast is a guess until week ten, and reviews run on instinct.
 [00:22:10] Jordan Reyes: My fee is eighteen five a month.
 [00:22:20] Marcus Bell: Yikes.`;
-  const asks = (x: V) => x.p3.log.filter((l) => /Is this your price\?$/.test(l.text)).map((l) => l.text);
+  const asks = (x: V) => (x.p3.src.ask ? [`${x.p3.src.ask.quote} @${x.p3.src.ask.at}: ${x.p3.src.ask.rows.map((r) => `${r.amount} ${r.cadence}`).join()}`] : []);
   v = await P3.start3(JOR, { text: COOL, manual: true, ...NAMES }, O);
-  check("a price nobody said yes to is asked about in the change log, with when it was said", asks(v).join() === 'Pricing: "My fee is eighteen five a month" was said at 00:22:10. Is this your price?' && !v.p3.money.rows.some((r) => r.amount), v.p3.log.map((l) => l.text));
+  check("a price nobody said yes to is asked about, with its words and when it was said", asks(v).join() === "My fee is eighteen five a month @00:22:10: 18500 monthly" && v.p3.log.some((l) => l.text === "Pricing: $18,500 a month was heard, for you to confirm") && !v.p3.money.rows.some((r) => r.amount), v.p3.log.map((l) => l.text));
   outline = OUTLINE;
   v = await P3.start3(JOR, { text: COOL, ...NAMES }, O);
   check("  Merlin's own row with that figure is to confirm", v.p3.money.rows.length === 1 && v.p3.money.rows[0].amount === null && asks(v).length === 1, v.p3.money.rows);
@@ -1214,8 +1217,23 @@ Marcus Bell: Every quarter the forecast is a guess until week ten.`;
   build = { heading: "What we heard", body: "The work is $18,500 a month." };
   v = await P3.ask3(JOR, v.proposal.id, { block: heardIn(v).id, instruction: "Say the price" }, O);
   check("  once the member sets it, it may be used", /18,500/.test(heardIn(v).body), heardIn(v).body);
+  v = await P3.start3(JOR, { text: CALL, ...NAMES }, O);
+  check("  a price Merlin's reading and the rules agree on asks nothing", !asks(v).length && v.p3.money.rows[0]?.amount === 18500, v.p3.log.map((l) => l.text));
   v = await P3.start3(JOR, { text: CALL, manual: true, ...NAMES }, O);
-  check("  a price that was sure asks nothing", !asks(v).length && v.p3.money.rows[0]?.amount === 18500, v.p3.log.map((l) => l.text));
+  check("  by the rules alone the same price is asked about, never filled in", asks(v).length === 1 && !v.p3.money.rows.some((r) => r.amount) && !v.canShare, v.p3.money.rows);
+  v = await sayYes(v);
+  check("  a yes fills it in, with where it was heard, and the question is gone", v.p3.money.rows[0]?.amount === 18500 && v.p3.money.rows[0].source === "call 00:12:40" && !v.p3.src.ask, v.p3.money.rows);
+
+  // Merlin's own reading, with nobody's fee on the call: an old agency's figure, an opening price haggled away.
+  const OTHERS = `Marcus Bell: The old agency was nine thousand a month, and every quarter the forecast was a guess.
+Jordan Reyes: I'll send you my number tomorrow.`;
+  outline = { ...OUTLINE, money_rows: [{ ...OUTLINE.money_rows[0], amount: 9000 }] };
+  v = await P3.start3(JOR, { text: OTHERS, ...NAMES }, O);
+  check("  somebody else's price in Merlin's row is asked about, never filled in", !v.p3.money.rows.some((r) => r.amount) && !v.canShare, v.p3.money.rows);
+  build = { role: "", start: "", days_a_week: "", term_months: 6, notice_days: 30, options: [], sections: OUTLINE.sections, money_rows: [{ ...OUTLINE.money_rows[0], amount: 9000 }], changes: ["Tidied"] };
+  v = await P3.edit3(JOR, v.proposal.id, { instruction: "tidy it up" }, O);
+  check("  nor can the chat box bring it in", !v.p3.money.rows.some((r) => r.amount), v.p3.money.rows);
+  outline = OUTLINE;
 
   // What each check is given.
   outline = { ...OUTLINE, options: [{ name: "Lead", about: "The way it ran at Harborline Data" }, { name: "Advisory", about: "One call a week with Vera Tran" }] };

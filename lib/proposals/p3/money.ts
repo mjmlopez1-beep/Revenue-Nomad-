@@ -451,8 +451,11 @@ function spokenAt(text: string, ts: Token[], i: number): { value: number; next: 
     // "eighteen thousand five hundred", "a thousand and fifty": what follows must be smaller.
     const back = at;
     if (word(at) === "and") at++;
-    const r = small();
-    if (r === null || r >= sc) {
+    // "Four thousand one time", "five hundred one off".
+    const once = word(at) === "one" && /^(?:time|off)$/.test(ts[at + 1]?.w ?? "");
+    const r = once ? null : small();
+    // "Six thousand two days a week", "ten thousand six months": another number, about something else.
+    if (r === null || r >= sc || /^(?:days?|weeks?|months?|hours?|years?)$/.test(ts[at]?.w ?? "")) {
       at = back;
       break;
     }
@@ -514,9 +517,14 @@ export const figuresIn = (text: string): number[] => [...new Set([...numbersIn(u
 /** "two and a half days a week" -> "2.5 days a week"; "2 to 3 days" is left for the member (never the higher one picked for them). */
 export function daysAWeek(text: string): string | null {
   const t = text.toLowerCase();
-  const re = new RegExp(`((?:\\d+(?:\\.\\d+)?)|(?:${WORD}(?:[\\s-]+${WORD})*))\\s+days?\\s+(?:a|per|each)\\s+week`, "gi");
-  for (const m of t.matchAll(re)) {
-    const before = t.slice(Math.max(0, m.index - 12), m.index);
+  // The words first, then back a little for the number: a long text is read once.
+  const count = new RegExp(`(?:^|[^\\w.])((?:\\d{1,3}(?:\\.\\d{1,3})?)|(?:${WORD}(?:[\\s-]{1,3}${WORD}){0,4}))\\s{1,5}$`);
+  for (const w of t.matchAll(/\bdays?\s{1,5}(?:a|per|each)\s{1,5}week/g)) {
+    const from = Math.max(0, w.index - 48);
+    const m = t.slice(from, w.index).match(count);
+    if (!m) continue;
+    const at = from + m.index! + m[0].indexOf(m[1]);
+    const before = t.slice(Math.max(0, at - 12), at);
     if (/\b(to|or)\s*$/.test(before)) continue;
     const v = /^\d/.test(m[1]) ? Number(m[1]) : wordsToNumber(m[1].replace(/^(?:a|and)\s+/, ""));
     if (v && v > 0 && v <= 7) return `${v} ${v === 1 ? "day" : "days"} a week`;
@@ -1272,10 +1280,14 @@ function cadenced(ms: Mention[]): Mention[] {
 
 /* The gate: what may be a row. Everything above only finds prices and reads the talk around them. */
 
-/** "My fee is", "I charge", "the retainer would be", "I'd be at", and nothing softer. */
-const EXPLICIT = ends(String.raw`(?:\bmy (?:(?:monthly|flat|standard|usual|full) )?(?:fee|rate|retainer|price)(?: for (?:this|that|it|you|the (?:role|seat|work)))?(?: is|'s| would be| will be|:)|\bthe (?:monthly )?retainer(?: for (?:this|that|it|you))?(?: is|'s| would be| will be|:)|\bi(?:'d| would)? (?:charge|bill)(?: you)?(?: for (?:this|that|it))?|\bi(?:'d| would) (?:be|come in)(?: at)?)\s+(?:(?:a flat|flat|now|just|still) )?`);
+/** "My fee is", "I charge", "I'd be at", and nothing softer: "the retainer" may be an agency's. */
+const EXPLICIT = ends(String.raw`(?:\bmy (?:(?:monthly|flat|standard|usual|full) )?(?:fee|rate|retainer|price)(?: for (?:this|that|it|you|the (?:role|seat|work)))?(?: is|'s| would be| will be|:)|\bi(?:'d| would)? (?:charge|bill)(?: you)?(?: for (?:this|that|it))?|\bi(?:'d| would) (?:be|come in)(?: at)?)\s+(?:(?:a flat|flat|now|just|still) )?`);
 /** What may stand before them in the sentence: nothing that says where, when or for whom. "At Kestrel I charge" is about Kestrel. */
 const LEAD_IN = /^\W*(?:(?:um+|uh+|so|and|but|well|okay|ok|yes|yeah|sure|look|honestly|now|then|great|right|alright|for (?:this|that|you|it|a (?:role|scope|seat|job) like this|(?:one|two|three|four|five) days?(?: a week)?))\b\W*){0,6}$/;
+/** Somebody or something else the price may be for: an agency, a partner, a desk, a product. */
+const ANOTHERS = /\b(?:agenc(?:y|ies)|partners?|vendors?|suppliers?|contractors?|freelancers?|subcontractors?|offices?|desks?|licen[sc]es?|software|media (?:person|buyer)|tools?|products?|platform|subscription|(?:our|your|their|enterprise|pro|team) plan|with them|they charge)\b/;
+/** Said after a price, with no figure: it moved, it was a joke, or nobody is sure any more. */
+const UNSETTLED = /%|\b(?:percent|(?<!\band a )half(?! (?:an? )?(?:day|week|month|hour|year|dozen))|halve|halved|double|doubled|triple|twice|third off|discount|knock|shave|free|waive|on me|on the house|kidding|joking|just joking|think about|think it over|sleep on|whether (?:we|to|this)|not sure|second thoughts?|reconsider|hold off)\b/;
 /** Somebody turning round: a no, a wait, or a new figure for the same thing. */
 const TURNS = /^\W*(?:(?:well|oh|um+|uh+|sorry|okay|ok|yeah|yes)\W+)?(?:no|nope|not|wait|hold on|hang on|actually|hmm+)\b|\bmake (?:that|it)\b/;
 /** "Eleven thousand a month would be my fee." */
@@ -1355,6 +1367,8 @@ function gateOf(turns: Turn[], sides: Map<string, Side>, ms: Mention[], known: b
     if (rest.some((k) => side(k) === "unknown" || NO.test(texts[k]) || TAKEN_BACK.test(texts[k]) || sents[k].some((s) => TURNS.test(s.text)))) return false;
     // A figure of about that size said after it, whatever it was for.
     if ([m.turn, ...rest].some((k) => numbersIn(texts[k]).some((x) => turns[k].index + x.index > m.index && !ms.some((y) => y.index === turns[k].index + x.index) && x.value !== m.amount && x.value >= m.amount / 4 && x.value <= m.amount * 4))) return false;
+    // Said about somebody else's work, or shaken later in words with no figure in them.
+    if (turns.some((_, k) => k <= m.turn && k >= m.turn - 2 && ANOTHERS.test(texts[k].slice(-SENTENCE))) || rest.some((k) => UNSETTLED.test(texts[k])) || UNSETTLED.test(m.after)) return false;
     const reply = answerTo(m.turn);
     if (who === "client") return !m.asks || COUNTERS.test(m.sent) ? talks(m) && last(m) && plainYes(reply, m.amount) : false;
     if (!m.own) return false;

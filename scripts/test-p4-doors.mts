@@ -92,7 +92,7 @@ for (const k of ["RN_SCAN", "RN_SOON", "RN_REQUIRE_SEED", "RN_RADAR", "RN_GOOGLE
 const PEOPLE = [{ name: "Vera Tran", email: "vera@alderbrook.example" }];
 const CALL = `Vera Tran: Thanks for making time, Jordan. I am the CEO and I sign anything like this, vera@alderbrook.example.
 Vera Tran: We hired eight account executives this year and bookings did not move.
-Jordan Reyes: It is twelve thousand dollars a month for six months, with thirty days notice either way.
+Jordan Reyes: My fee is twelve thousand dollars a month for six months, with thirty days notice either way.
 Vera Tran: That works. Every quarter the forecast is a guess until week ten.
 Jordan Reyes: I would be in two days a week, starting Monday, January 11. I'll send you a proposal by Friday.`;
 let aiSigner: object | null = null;

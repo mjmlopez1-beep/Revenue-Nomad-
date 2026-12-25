@@ -134,7 +134,7 @@ export function BuilderStart({ list, start, onOpen, onClose }: { list: Proposals
   const [err, setErr] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const [calls, setCalls] = useState<GranolaCall[] | null>(null);
-  const [hint, setHint] = useState<{ signer?: string; fees: string[] } | null>(null);
+  const [hint, setHint] = useState<{ signer?: string; fees: string[]; maybe?: boolean } | null>(null);
   const [peeked, setPeeked] = useState("");
   const file = useRef<HTMLInputElement | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
@@ -153,9 +153,9 @@ export function BuilderStart({ list, start, onOpen, onClose }: { list: Proposals
   const peek = useCallback(async (t: string) => {
     if (t.trim().length < 80) return setHint(null);
     setPeeked(t);
-    const r = await api<{ signer: { name?: string; email?: string }; site: string | null; fees: string[] }>({ op: "peek", text: t });
+    const r = await api<{ signer: { name?: string; email?: string }; site: string | null; fees: string[]; maybe?: true }>({ op: "peek", text: t });
     if (r.error) return;
-    setHint({ signer: r.signer.name ? `${r.signer.name}${r.signer.email ? `, ${r.signer.email}` : ""}` : undefined, fees: r.fees });
+    setHint({ signer: r.signer.name ? `${r.signer.name}${r.signer.email ? `, ${r.signer.email}` : ""}` : undefined, fees: r.fees, maybe: r.maybe });
     if (r.site) setSite((s) => s || r.site!);
   }, []);
   const take = async (f: File) => {
@@ -233,7 +233,7 @@ export function BuilderStart({ list, start, onOpen, onClose }: { list: Proposals
         {hint && (hint.signer || hint.fees.length) ? (
           <p className="pb-hint pb-found">
             {hint.signer ? `Signer found: ${hint.signer}. ` : call ? "" : "The signer isn't named in this, so you'll add them. "}
-            {hint.fees.length ? `Fees as said: ${hint.fees.slice(0, 3).join("; ")}.` : "No fee is stated, so it will be to confirm."}
+            {hint.fees.length ? `Fees as said: ${hint.fees.slice(0, 3).join("; ")}.` : hint.maybe ? "A price was heard. You confirm it next." : "No fee is stated, so it will be to confirm."}
           </p>
         ) : null}
         {needOk ? (
@@ -311,7 +311,7 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
   const open = v.ready.filter((r) => !r.soft && r.at !== "build");
   // Merlin's first reply says what it assumed, from the outline itself (no AI call here).
   const assumed = x.by === "merlin"
-    ? `I've written an outline for ${v.proposal.company.name || "your client"}. I assumed ${v.proposal.signer?.name ? `${v.proposal.signer.name} signs` : "the signer is still to confirm"}, ${x.money.rows.length ? `the fees are the ${x.money.rows.length} ${x.money.rows.length === 1 ? "row" : "rows"} said on the call` : "no fee was stated"}${x.start ? `, and the work starts ${x.start}` : ""}. Nothing here is invented: what the call didn't say is marked to confirm.`
+    ? `I've written an outline for ${v.proposal.company.name || "your client"}. I assumed ${v.proposal.signer?.name ? `${v.proposal.signer.name} signs` : "the signer is still to confirm"}, ${x.src.ask ? "the price needs your yes" : x.money.rows.length ? `the fees are the ${x.money.rows.length} ${x.money.rows.length === 1 ? "row" : "rows"} said on the call` : "no fee was stated"}${x.start ? `, and the work starts ${x.start}` : ""}. Nothing here is invented: what the call didn't say is marked to confirm.`
     : `This is a manual outline. ${x.manualWhy ?? ""} The fees were read from what you gave; the sections are yours to write.`;
   const logs = (from: number, to: number) => (
     <ul className="pb-log">
@@ -379,7 +379,17 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
                   <h3>{o.title}</h3>
                   {o.kind === "investment" ? (
                     <>
-                      {x.money.rows.length ? <FeeSummary money={x.money} /> : <ul><li>No fee was stated, so it is to confirm.</li></ul>}
+                      {x.src.ask ? (
+                        <div className="pb-renew pb-ask" role="group" aria-label="Is this your price?">
+                          <b>Is this your price?</b>
+                          <FeeSummary money={{ ...x.money, rows: x.src.ask.rows }} />
+                          {x.src.ask.quote ? <p>“{x.src.ask.quote}”{x.src.ask.at ? ` ${x.src.ask.at.replace(/^00:0?/, "")}` : ""}</p> : null}
+                          <div className="pb-renew-acts">
+                            <button type="button" className="m-btn m-btn-primary m-btn-sm" disabled={!!busy} onClick={() => void patch({ money: { ...x.money, rows: x.src.ask!.rows } })}>Use this price</button>
+                            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => setFees(true)}>Change price</button>
+                          </div>
+                        </div>
+                      ) : x.money.rows.length ? <FeeSummary money={x.money} /> : <ul><li>No fee was stated, so it is to confirm.</li></ul>}
                       <button type="button" className="pb-link" aria-expanded={fees} onClick={() => setFees(!fees)}>{fees ? "Close the pricing" : "Edit the pricing"}</button>
                       {fees ? <div className="pb-quote"><QuoteBlock money={x.money} role={x.role} locked={false} pick={pick} onPick={setPick} onSave={(m) => void patch({ money: m })} /></div> : <p className="pb-hint">Added up by Merlin from your numbers.</p>}
                     </>

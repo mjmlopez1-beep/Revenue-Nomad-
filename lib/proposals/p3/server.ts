@@ -387,15 +387,24 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   const brandJob = readBrand(site, nowMs);
   const callN = norm(call);
   const said = (label: string) => norm(label).split(" ").filter((w) => w.length > 3).every((w) => callN.includes(w));
-  const ruleMoney = moneyFromCall(call, { name: me.name, notes: kind === "notes" || kind === "bullets" });
+  const ownNotes = kind === "notes" || kind === "bullets";
+  const ruleMoney = moneyFromCall(call, { name: me.name, notes: ownNotes });
   // A budget, a counter or a refused price is never a fee row, whoever wrote the row.
   const notPrice = notThePrice(ruleMoney);
   for (const v of notPrice) allowed.delete(v);
   const opts = out ? optionsFrom(out.options) : [];
-  const rows = out ? rowsFrom(out.money_rows, allowed, null, new Set(), said, opts) : ruleMoney.rows;
-  const money: Money = cleanMoney({ options: opts, rows: rows.length ? rows : ruleMoney.rows, termMonths: (out && out.term_months > 0 && allowed.has(out.term_months) ? out.term_months : null) ?? ruleMoney.termMonths, noticeDays: (out && out.notice_days > 0 && allowed.has(out.notice_days) ? out.notice_days : null) ?? ruleMoney.noticeDays });
+  const read = out ? rowsFrom(out.money_rows, allowed, null, new Set(), said, opts) : ruleMoney.rows;
+  // A price heard on a call is filled in only when Merlin's reading and the rules agree on it. Any other is asked about
+  // ("Is this your price?") and used by nothing until the member answers. What the member typed is theirs already.
+  const sure = (r: MoneyRow) => r.amount === null || ownNotes || (!!out && ruleMoney.rows.some((q) => q.amount === r.amount && q.cadence === r.cadence));
+  const allSure = read.every(sure);
+  const guess = ruleMoney.maybe;
+  const asked: MoneyRow[] = !allSure ? read.filter((r) => r.amount !== null) : read.some((r) => r.amount && (r.cadence !== "one-time" || guess?.cadence === "one-time")) || !guess ? [] : [{ id: "r1", label: guess.cadence === "one-time" ? "One-time fee" : "Monthly retainer", amount: guess.amount, cadence: guess.cadence === "one-time" || guess.cadence === "quarterly" || guess.cadence === "annually" ? guess.cadence : "monthly", source: "to confirm" }];
+  const rows = allSure ? read : out ? read.map((r) => (sure(r) ? r : { ...r, amount: null, source: "to confirm" })) : [];
+  const words = asked.length === 1 ? ruleMoney.said.find((q) => q.amount === asked[0].amount) ?? (guess?.amount === asked[0].amount ? guess : undefined) : undefined;
+  const money: Money = cleanMoney({ options: opts, rows, termMonths: (out && out.term_months > 0 && allowed.has(out.term_months) ? out.term_months : null) ?? ruleMoney.termMonths, noticeDays: (out && out.notice_days > 0 && allowed.has(out.notice_days) ? out.notice_days : null) ?? ruleMoney.noticeDays });
   // cleanMoney marks changed figures "member": these came from the call, so their sources are put back.
-  for (const r of money.rows) r.source = [...rows, ...ruleMoney.rows].find((q) => q.id === r.id)?.source ?? r.source;
+  for (const r of money.rows) r.source = rows.find((q) => q.id === r.id)?.source ?? r.source;
   const quotes = (out?.quotes ?? []).filter((q) => q.text.trim().length >= 12 && callN.includes(norm(q.text))).slice(0, 14).map((q) => ({ at: line(q.at, 12), who: line(q.who, 60), text: line(q.text, 300) }));
   const kinds = out ? out.sections.filter((x) => (BLOCK_KINDS as readonly string[]).includes(x.kind) && !CODE_KINDS.includes(x.kind as BlockKind)).slice(0, 12) : [];
   // The outline whole, worked out once the company is known, then saved with the proposal in one save: a stop leaves nothing, never an empty page.
@@ -425,13 +434,12 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
       marks: {},
       audit: [],
     };
-    if (notPrice.length) x.src.notPrice = notPrice;
-    // One figure that may be the fee, with nothing sure enough to say so: the member is asked, and nothing uses it until they answer.
-    const ask1 = x.money.rows.some((r) => r.amount && (r.cadence !== "one-time" || ruleMoney.maybe?.cadence === "one-time")) ? undefined : ruleMoney.maybe;
-    if (ask1) x.src.maybe = ask1.amount;
+    const waiting = [...new Set([...notPrice, ...asked.flatMap((r) => (r.amount && !rows.some((q) => q.amount === r.amount) ? [r.amount] : []))])];
+    if (waiting.length) x.src.notPrice = waiting;
+    if (asked.length) x.src.ask = { rows: asked, ...(words ? { quote: line(words.quote, 160), ...(words.at ? { at: words.at } : {}) } : {}) };
     withCodeSections(x);
     for (const o of x.outline) log(x, now, `Section created: ${o.title}`);
-    log(x, now, ask1 ? `Pricing: "${line(ask1.quote, 100)}" was said ${ask1.at ? `at ${ask1.at}` : `in ${FROM[kind].toLowerCase()}`}. Is this your price?` : x.money.rows.length ? `Pricing: ${x.money.rows.length} ${x.money.rows.length === 1 ? "row" : "rows"} from ${FROM[kind].toLowerCase()}${x.money.rows.some((r) => r.amount === null) ? ", some to confirm" : ""}` : "Pricing: no fee was stated, so it is to confirm");
+    log(x, now, asked.length ? `Pricing: ${scheduleLines({ ...money, rows: asked, termMonths: null, noticeDays: null }).slice(0, 1).join("")} was heard, for you to confirm` : x.money.rows.length ? `Pricing: ${x.money.rows.length} ${x.money.rows.length === 1 ? "row" : "rows"} from ${FROM[kind].toLowerCase()}${x.money.rows.some((r) => r.amount === null) ? ", some to confirm" : ""}` : "Pricing: no fee was stated, so it is to confirm");
     if (x.proof.length) log(x, now, `Proof added: ${x.proof.length} ${x.proof.length === 1 ? "case study" : "case studies"}`);
     if (sName) log(x, now, `Signer: ${sName}${sEmailRaw ? "" : ", email to confirm"}`);
     if (x.brand?.source === "site") log(x, now, `Brand read from ${x.brand.domain}`);
@@ -541,8 +549,8 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
     if (out) {
       await T.mutate((d) => void countChangeIn(d, me.id, id, nowMs));
       const allowed = new Set([...x.src.figures, ...x.money.rows.flatMap((r) => (r.amount ? [r.amount] : []))]);
-      // A fee row takes no figure the call named as something else, unless the member typed it.
-      const fee = new Set([...allowed].filter((v) => !x.src.notPrice?.includes(v) || x.money.rows.some((q) => q.amount === v)));
+      // A fee row keeps its figure or takes one the member typed: the call is full of other people's numbers.
+      const fee = new Set(x.money.rows.flatMap((r) => (r.amount ? [r.amount] : [])));
       const term = out.term_months > 0 && (out.term_months === x.money.termMonths || typed.has(out.term_months) || allowed.has(out.term_months)) ? out.term_months : x.money.termMonths;
       const notice = out.notice_days > 0 && (out.notice_days === x.money.noticeDays || typed.has(out.notice_days) || allowed.has(out.notice_days)) ? out.notice_days : x.money.noticeDays;
       const made = optionsFrom(out.options, x.money.options);
@@ -571,6 +579,7 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
     const was = { role: x.role, start: x.start, rows: structuredClone(x.money.rows) };
     x.outline = structuredClone(n.outline);
     x.money = structuredClone(n.money);
+    if (x.src.ask && x.money.rows.some((r) => r.amount)) delete x.src.ask;
     x.role = n.role;
     x.start = n.start;
     x.daysAWeek = n.daysAWeek;
@@ -1024,12 +1033,15 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
     if (a.daysAWeek !== undefined) changed(line(a.daysAWeek, 40), x.daysAWeek), (x.daysAWeek = line(a.daysAWeek, 40) || null);
     if (a.money !== undefined) {
       const was = x.money;
-      x.money = cleanMoney(a.money, was);
+      // A heard price the member says yes to keeps where it was heard.
+      const heard = x.src.ask?.rows ?? [];
+      x.money = cleanMoney(a.money, heard.length ? { ...was, rows: [...heard, ...was.rows.filter((r) => !heard.some((q) => q.id === r.id))] } : was);
       const wordsOf = (m: Money) => [...m.rows.map((q) => q.label), ...(m.options ?? []).flatMap((o) => [o.name, o.about ?? "", ...(o.features ?? [])]), ...(m.sections ?? []).map((q) => q.title), m.plan?.name ?? "", ...(m.plan?.features ?? [])];
       const old = wordsOf(was);
       for (const t of wordsOf(x.money)) if (t && !old.includes(t)) typed(t);
       const amounts = x.money.rows.flatMap((r) => (r.amount ? [r.amount] : []));
       x.src.figures = [...new Set([...x.src.figures, ...amounts])];
+      if (x.src.ask && amounts.length) delete x.src.ask;
       log(x, now, `Pricing updated: ${x.money.rows.length} ${x.money.rows.length === 1 ? "row" : "rows"}${x.money.termMonths ? `, ${x.money.termMonths} month term` : ""}`);
       audit(x, now, "pricing", scheduleLines(x.money).join(". "));
     }
@@ -1337,12 +1349,14 @@ export async function readFile3(token: string | null, fileName: unknown, bytes: 
 }
 
 /** A guess at who a pasted call is with, before anything is saved: the signer's name and email, the company's site, the fees said. Rules only. */
-export async function peek3(token: string | null, raw: unknown): Promise<{ signer: { name?: string; title?: string; email?: string }; site: string | null; fees: string[]; days: string | null }> {
+export async function peek3(token: string | null, raw: unknown): Promise<{ signer: { name?: string; title?: string; email?: string }; site: string | null; fees: string[]; days: string | null; maybe?: true }> {
   const { me } = await who(token);
   const call = text(raw, MAX_TRANSCRIPT);
   const signer = signerInCall(call, me);
   const money = moneyFromCall(call, me);
-  return { signer, site: siteFromCall(call, me, signer.email), fees: money.rows.length ? scheduleLines(money).slice(0, 6) : [], days: daysSaid(call) };
+  // Heard, not agreed: the outline asks about it, so nothing here says the fee wasn't stated.
+  const maybe = !money.rows.length && !!money.maybe;
+  return { ...(maybe ? { maybe } : {}), signer, site: siteFromCall(call, me, signer.email), fees: money.rows.length ? scheduleLines(money).slice(0, 6) : [], days: daysSaid(call) };
 }
 export interface Deal3 {
   /** The company's public id, to start the proposal on. */

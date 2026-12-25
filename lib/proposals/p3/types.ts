@@ -7,7 +7,7 @@
  * `audit`, a block's `notes`, a money row's `source`, and why a case was picked. The client's
  * payload is built field by field in client.ts from an allow-list; nothing is copied whole.
  */
-import type { Cadence, Discount, Money, MoneyPick, MoneySection, QuoteColumn } from "./money";
+import type { Cadence, Discount, Money, MoneyPick, MoneyRow, MoneySection, QuoteColumn } from "./money";
 
 export const BLOCK_KINDS = ["cover", "summary", "heard", "outcomes", "plan", "how", "operator", "proof", "investment", "terms", "accept", "custom"] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
@@ -177,7 +177,7 @@ export interface P3 {
   /** Lines from the call worth quoting. The member's alone; never the whole transcript. */
   quotes: P3Quote[];
   /** What a figure or a quote may trace to: every number said on the call, in the member's cases and terms and typing, and the lines a quote may come from (normalised). `facts`, `names`, `self`: numbers with what they count, the names heard, the writer (check.ts knownTo). */
-  src: { figures: number[]; lines: string[]; used: string[]; from: string; facts?: string[]; names?: string[]; self?: string[]; maybe?: number; /** Amounts the call named that are not the price: a budget, a refusal. Never a fee unless the member types it. */ notPrice?: number[] };
+  src: { figures: number[]; lines: string[]; used: string[]; from: string; facts?: string[]; names?: string[]; self?: string[]; /** A price heard on the call and not sure enough to fill in: "Is this your price?". Gone once the member sets a price. */ ask?: { rows: MoneyRow[]; quote?: string; at?: string }; /** Amounts the call named that are not the price: a budget, a refusal. Never a fee unless the member types it. */ notPrice?: number[] };
   flags: P3Flag[];
   /** What the check took out, for the member. */
   removed: string[];

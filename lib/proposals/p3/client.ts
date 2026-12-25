@@ -220,7 +220,9 @@ export function wonOf3(x: P3): { rate: number; months: number | null; words: str
 export function fresh3(from: P3, o: { at: string; log: string; audit: string }): P3 {
   const { accepted, contract, amends, amendedBy, served, archivedAt, caseDraft, ...rest } = structuredClone(from);
   void accepted, void contract, void amends, void amendedBy, void served, void archivedAt, void caseDraft;
-  return { ...rest, marks: {}, log: [{ at: o.at, text: o.log }], audit: [{ at: o.at, kind: "created", note: o.audit }] };
+  // A question about a price goes with the call it was heard on.
+  const { ask: _ask, ...src } = rest.src;
+  return { ...rest, src, marks: {}, log: [{ at: o.at, text: o.log }], audit: [{ at: o.at, kind: "created", note: o.audit }] };
 }
 
 export interface Step3 {

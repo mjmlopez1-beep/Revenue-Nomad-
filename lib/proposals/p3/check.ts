@@ -77,8 +77,8 @@ export interface Sources {
   names?: string[];
   /** The writer: the member's name, their firm. */
   self?: string[];
-  /** An amount the member is being asked about ("Is this your price?"): said on the call, and not to be written until they say so. */
-  maybe?: number;
+  /** Prices the member is being asked about ("Is this your price?"): heard on the call, and not to be written until they say so. */
+  ask?: { rows: { amount: number | null }[] };
 }
 /** How much is kept beside a draft: enough to know its names and numbers again, never enough to read the talk back. */
 const FACTS_KEPT = 1500;
@@ -140,8 +140,9 @@ function knownFrom(src: Sources, m: Money, given: Extra): Known {
   const extra = [...(call.trim() ? [call] : []), ...mine];
   const lines = [...src.lines, ...extra.map(norm)].filter(Boolean);
   const facts = new Set<string>([...(src.facts ?? []), ...extra.flatMap((x) => (x === norm(x) ? coarse(x) : numberFacts(x)))]);
-  const held = src.maybe && !moneyFigures(m).includes(src.maybe) ? src.maybe : 0;
-  if (held) for (const f of [`${held}|$`, `${held}|`, `${held}|t:month`]) facts.delete(f);
+  // A price the member was asked about, and hasn't answered: nothing may state it yet.
+  const held = new Set((src.ask?.rows ?? []).flatMap((r) => (r.amount && !moneyFigures(m).includes(r.amount) ? [r.amount] : [])));
+  for (const v of held) for (const f of [`${v}|$`, `${v}|`, `${v}|t:month`]) facts.delete(f);
   // What a number counted is known exactly for the call and the cases; a typed line adds to it, and never makes a number good for anything else.
   const exact = new Set([...facts].map((f) => f.split("|")[0]));
   for (const f of src.lines.flatMap(coarse)) if (!src.names || !f.endsWith("|") || !exact.has(f.slice(0, -1))) facts.add(f);
@@ -152,7 +153,7 @@ function knownFrom(src: Sources, m: Money, given: Extra): Known {
   for (const r of m.rows) for (const v of [r.fromMonth, r.toMonth]) if (v) facts.add(`${v}|t:month`);
   const { units, pairs } = factMap(facts);
   // A figure on file with nothing to say what it counted.
-  for (const v of src.figures) if (!units.has(v) && v !== held) units.set(v, new Set(["*"]));
+  for (const v of src.figures) if (!units.has(v) && !held.has(v)) units.set(v, new Set(["*"]));
   const said = new Set(lines.join(" ").split(" "));
   const all = ` ${[...lines, ...(src.names ?? []).map(norm)].join(" | ")} `;
   const names = src.names ? { words: new Set([...said, ...src.names.flatMap((n) => [n, ...n.split(" ")])]), together: (p: string) => all.includes(` ${p} `) } : null;
