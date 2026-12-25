@@ -1467,7 +1467,8 @@ async function sweep(t: Walk) {
   }
   await t.home("Money");
   await t.tidy("Money");
-  if (x.months.some((m) => m.best > 0)) {
+  // With proposals alone there is no client to see.
+  if (x.months.some((m) => m.best > 0) && x.clients.length) {
     await t.tap(/^\s*See by client/);
     await t.p.waitForSelector(t.ph ? ".mo-seg" : ".mo-sch");
     if (t.ph) {

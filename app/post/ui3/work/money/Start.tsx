@@ -285,8 +285,8 @@ export function Ask() {
       {/* Clients that wait to be checked are the next thing to do. */}
       {found && (
         <section className="mo-card mo-move" role="status" style={{ margin: "0 0 20px" }}>
-          <Lab hot>Ready to check</Lab>
-          <h2 className="mo-h2">{found.replace(/ Check (?:them|the terms)\.$/, "")}</h2>
+          <Lab hot>From your SOWs</Lab>
+          <h2 className="mo-h2">{found}</h2>
           <div className="mo-acts">
             <B go onClick={() => void loadMoney(true).then(() => swap({ k: "sow" }))}>
               Check them
