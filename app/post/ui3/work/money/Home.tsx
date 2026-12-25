@@ -136,7 +136,7 @@ function ClientRow({ x, line }: { x: ClientView; /** Under the name, in a list a
         <Logo f={x.face} />
         <span className="n">
           <b>{x.face.name}</b>
-          <small>{line ?? x.line}</small>
+          <small>{(line ?? x.line).replace(/ (\d{1,2})$/, "\u00a0$1")}</small>
         </span>
         {x.pay ? (
           <span className="v">

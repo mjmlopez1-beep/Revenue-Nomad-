@@ -212,17 +212,21 @@ export const MonthList = ({ months, label }: { months: PickMonth[]; label: strin
   </ul>
 );
 
-/** The months under a chart. The year stands under January and under the first month. */
+/** The months under a chart. The year stands under January and under the first month. On a very narrow phone every second one is named, January among them. */
 function Axis({ months, cw, at, big }: { months: ChartMonth[]; cw: number; at?: number | null; big?: boolean }) {
   const s = big ? 14 : 12;
   const H = s + 26;
   if (!cw) return <svg className="mo-axis" height={H} aria-hidden="true" />;
+  const tight = cw < s * 2;
+  const odd = Math.max(0, months.findIndex((m, i) => i > 0 && m.month.endsWith("-01"))) % 2;
+  const named = (i: number) => !tight || i === at || ((i === 0 || (i > 1 && i % 2 === odd)) && Math.abs(i - (at ?? 99)) !== 1);
   return (
     <svg className="mo-axis" width={cw * months.length} height={H} aria-hidden="true">
       {months.map((m, i) => {
-        const mid = (i + 0.5) * cw;
+        if (!named(i)) return null;
         const on = at === i;
-        const pw = Math.min(cw - 1, s === 14 ? 44 : 30);
+        const pw = tight ? 30 : Math.min(cw - 1, s === 14 ? 44 : 30);
+        const mid = tight ? Math.min((i + 0.5) * cw, cw * months.length - pw / 2) : (i + 0.5) * cw;
         return (
           <g key={m.month}>
             {on && <rect className="mo-f-ink" x={mid - pw / 2} y={2} width={pw} height={s + 8} rx={6} />}

@@ -158,8 +158,9 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
       case "month":
         return void (deal && setLow({ k: "month", deal }));
       case "followUp":
+        return void (deal && openDeal(deal, "followUp"));
       case "lost":
-        return void (deal && openDeal(deal, b.act));
+        return void (deal && openDeal(deal, "lost"));
       case "keep":
         return pipe({ type: "pipeline.keep", ids: m.deals?.map((d) => d.id) ?? (deal ? [deal] : []) });
       case "stillYes":

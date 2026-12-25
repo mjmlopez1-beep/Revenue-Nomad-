@@ -272,7 +272,7 @@ export function Won({ deal: id }: { deal: string }) {
   const then = whatIf(op);
   const cents = Math.round((dollars(String(t.amount ?? "")) ?? 0) * 100);
   const plus = then && signed ? then.sum.committed + then.sum.once - page.sum.committed - page.sum.once : 0;
-  const until = t.until ?? (t.start && t.months ? lastDay(t.start.slice(0, 7), t.months) : null);
+  const until = t.until ?? (t.start && typeof t.months === "number" ? lastDay(t.start.slice(0, 7), t.months) : null);
   const day = (d: string) => dayFull(d.length === 7 ? `${d}-01` : d);
   if (change)
     return (
@@ -344,7 +344,7 @@ export function Agreed({ deal: id }: { deal: string }) {
   const { face, term, replaces } = useDeal(id);
   const [extra, setExtra] = useState(false);
   if (!face) return <Back to={backTo} onClick={back} />;
-  const until = term.until ?? (term.start && term.months ? lastDay(term.start.slice(0, 7), term.months) : null);
+  const until = term.until ?? (term.start && typeof term.months === "number" ? lastDay(term.start.slice(0, 7), term.months) : null);
   const miss = !term.amount ? "amount" : !term.start ? "start" : !until && term.until === undefined ? "until" : undefined;
   const more = (t: TermInput) => (replaces && extra && t.kind !== "project" ? { extra: true } : {});
   return (

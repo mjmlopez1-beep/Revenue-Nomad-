@@ -43,8 +43,10 @@
 .ui3 .mo .mo-b.full { width: 100%; min-height: 52px; margin-top: 18px; white-space: normal; }
 .ui3 .mo .mo-b.full + .mo-b.full { margin-top: 10px; }
 .ui3 .mo .mo-b.full:not(.go) { min-height: 46px; }
-.ui3 .mo .mo-acts { display: flex; gap: 8px; margin-top: 13px; }
-.ui3 .mo .mo-acts > .go, .ui3 .mo .mo-acts > :only-child { flex: 1; min-width: 0; }
+/* The first button takes the room the second leaves. Where the two don't fit side by side (a 320px phone), each has a line of its own. */
+.ui3 .mo .mo-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+.ui3 .mo .mo-acts > * { flex: 1 1 auto; }
+.ui3 .mo .mo-acts > .go, .ui3 .mo .mo-acts > :only-child { flex-grow: 999; min-width: 0; }
 .ui3 .mo .mo-acts.four { display: grid; grid-template-columns: 1fr 1fr; }
 .ui3 .mo .mo-acts.four > * { padding: 0 8px; }
 .ui3 .mo .mo-acts.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -434,4 +436,9 @@
   .ui3 .mo .mo-quiet { padding: 5px 16px; min-height: 56px; }
   .ui3 .mo .mo-card.slim { padding: 4px 16px; }
   .ui3 .mo .mo-links.small { margin: 2px 0 -12px; }
+}
+/* A tablet is tapped too: its links keep their size, and answer to a thumb a little beside them. */
+@media (pointer: coarse) and (min-width: 761px) {
+  .ui3 .mo :is(.mo-link, .mo-back) { position: relative; }
+  .ui3 .mo :is(.mo-link, .mo-back)::after { content: ""; position: absolute; inset: 50% -8px auto; height: 44px; translate: 0 -50%; }
 }

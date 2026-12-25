@@ -60,7 +60,7 @@ const draftOf = (t: TermInput | null): Draft => ({
   earlyOther: typeof t?.early === "number" && !EARLIES.includes(t.early),
   then: t?.then ?? null,
   renew: t?.renewMonths ?? null,
-  renewOther: t?.renewMonths != null && ![3, 6, 12].includes(t.renewMonths),
+  renewOther: t?.renewMonths != null && ![3, 6, 12].includes(t.renewMonths as number),
   notice: t?.notice ?? null,
   noticeOther: typeof t?.notice === "number" && !NOTICES.includes(t.notice),
   next: isDay(t?.next) ? t!.next! : null,

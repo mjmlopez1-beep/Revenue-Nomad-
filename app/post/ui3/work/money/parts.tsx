@@ -108,7 +108,7 @@ export function Choices<K extends string | number | null>({ q, label, items, on,
 }
 
 /** "Replaces $4,000 a month": what a new agreement does to the pay a client on the list has now. Null: there is none it could take the place of. */
-export const replacesOf = (x: { replaces?: { words: string } | null } | null | undefined): string | null => x?.replaces?.words ?? null;
+export const replacesOf = (x: object | null | undefined): string | null => (x as { replaces?: { words: string } | null } | null | undefined)?.replaces?.words ?? null;
 /** A new agreement with a client on the list takes the place of what they pay now, from its first month on. Or it is work on top of it. */
 export const Instead = ({ words, extra, set }: { words: string; extra: boolean; set: (extra: boolean) => void }) => (
   <Choices
