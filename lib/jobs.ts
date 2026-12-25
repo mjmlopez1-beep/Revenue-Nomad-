@@ -109,6 +109,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("account purge", async () => (await import("./account")).purgeDue(nowMs));
   // The steps members take (lib/steps, RN_EVENTS): whatever may no longer be kept goes, and what is past its time becomes weekly totals. Nothing while none were ever stored.
   await part("steps", async () => (await import("./steps/store")).sweepSteps(nowMs));
+  // Companies looking at fractionals (lib/visitors, RN_VISITORS): totals past their time go, and those of a closed account. Nothing while none were ever stored.
+  await part("visitors", async () => (await import("./visitors/tick")).visitorsTick(nowMs));
   // Money (lib/moneyStore.ts, RN_MONEY) and the new Pipeline: an Undo past its minutes and a draft past its days go, with the switch on or off. At most hourly, and nothing while none is on file.
   await part("money", async () => (await import("./moneyStore")).moneyTick(nowMs));
   // After a proposal or document went out, the reminders to the signer, the timed alerts and the renewal reminders (lib/close).

@@ -16,7 +16,7 @@
  * In process, on scripts/homeLoopWorld.mts, on a clock of its own (Monday Dec 28, 2026, 10 AM in New York). Every company and
  * person is made up.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DEALS, ID, TOK, WORLD_UNSET, worldEnv, writeWorld } from "./homeLoopWorld.mts";
@@ -298,6 +298,8 @@ console.log("\nOne deal's page");
   check("who is on it, the main person first", same(TD.facesOf(kestrel).map((f) => [f.name, TD.faceLine(f)]), [["Priya Raman", "COO, decides"], ["Tom Ash", ""]]), TD.facesOf(kestrel));
   const told = TD.historyOf(rec("Kestrel Bio", "replied", { who: "Priya Raman", log: [{ at: at("2026-12-14", 14), text: "Sent by email" }, { at: at("2026-12-18"), text: "They replied (your Gmail)" }, { at: at("2026-12-19"), text: "Call logged: Call again" }], notes: [{ id: "n1", at: at("2026-12-20"), text: "Budget is set in January" }, { at: at("2026-12-16"), text: "An older note" }], calls: [{ id: "c1", at: at("2026-12-19"), how: "again", text: "Wants numbers" }] }));
   check("the history in plain words, newest first, with calls and the member's notes", same(told.map((h) => [h.text, h.sub ?? null, h.note ?? null]), [["Budget is set in January", null, "n1"], ["Call with Priya: call again", "Wants numbers", null], ["Priya wrote back", null, null], ["An older note", null, `at:${at("2026-12-16")}`], ["You sent a note", null, null]]), told);
+  const paid = TD.historyOf(rec("Kestrel Bio", "won", { log: [{ at: at("2026-12-14"), text: "Terms: $9,000/mo" }, { at: at("2026-12-15"), text: "Terms: $175/hr, 15 hrs a week" }] })).map((h) => h.text);
+  check("...and what a win pays, without short forms", same(paid, ["Terms: $175 an hour, 15 hours a week", "Terms: $9,000 a month"]), paid);
 }
 
 /* ---------- 3. days and months ---------- */
@@ -393,6 +395,20 @@ console.log("\nA price as it is typed");
   const caret = (raw: string) => ((i) => ((t, next) => ((k) => `${next.slice(0, k)}|${next.slice(k)}`)(TD.typedCaret(next, t, i)))(raw.replace("|", ""), TD.typedDollars(raw.replace("|", ""))))(raw.indexOf("|"));
   const moves: [string, string][] = [["9000|", "9,000|"], ["12|000", "12|,000"], ["1|9,000", "1|9,000"], ["91|,000", "91|,000"], ["912|,000", "912|,000"], ["9|000", "9|,000"], ["|9000", "|9,000"], ["15|9,000", "15|9,000"]];
   check("...and the caret stays behind the digit it was behind", moves.every(([a, b]) => caret(a) === b), moves.map(([a, b]) => [a, b, caret(a)]).filter(([, b, c]) => b !== c));
+
+  // Pay by the year, the quarter or the week counts as its share of a month. What can't be read is asked about.
+  const read = (t: string, once = false) => ((v) => (v.error ? "asks" : (v.value?.amount ?? null)))(P.cleanValue(P.typedPrice(t, once)));
+  const pay: [string, number | string | null][] = [
+    ...["9000", "$9,000", "9k", "9k a month", "9k/mo", "9k mo", "9k monthly", "about 9k", "around $9,000", "~9k", "9,000 USD", "US$9,000", "9000 dollars a month"].map((t): [string, number] => [t, 9000]),
+    ...["108k a year", "108,000 per yr", "$108k/yr", "108k p.a.", "108k annually", "27k a quarter", "27k per qtr", "27k every quarter"].map((t): [string, number] => [t, 9000]),
+    ...["2k a week", "2k per wk", "4k every two weeks", "4k biweekly", "4k every other week"].map((t): [string, number] => [t, 8667]),
+    ["4k twice a month", 8000],
+    ...["$200 an hour", "9k to 12k", "tbd", "about", "dollars", "a year", "0 a year", "€9000"].map((t): [string, string] => [t, "asks"]),
+    ["", null],
+    ["  ", null],
+  ];
+  check("a price in plain words is a month's pay, and what can't be read is asked about", pay.every(([t, want]) => read(t) === want), pay.filter(([t, want]) => read(t) !== want).map(([t, want]) => [t, want, read(t)]));
+  check("...paid once, only the number is read", read("about 15k", true) === 15_000 && read("15,000 USD", true) === 15_000 && read("108k a year", true) === "asks", [read("about 15k", true), read("108k a year", true)]);
 }
 
 console.log("\nThe switch off");
@@ -400,7 +416,8 @@ console.log("\nThe switch off");
   const d = await put("sent");
   const said = await Promise.all(P.PIPE2_ACTIONS.map((type) => no({ type, id: d.id, ids: [d.id], how: "yes", day: "2027-01-05", start: "2027-01", name: "Tom", what: "step", sig: "x" })));
   check(`the ${P.PIPE2_ACTIONS.length} new actions are not there`, said.every((s) => !!s && /isn't something Merlin can do/.test(s)), said);
-  await act({ type: "pipeline.close", id: d.id, stage: "lost" });
+  const words = [(await act({ type: "pipeline.move", id: d.id, stage: "notnow" })).message, (await act({ type: "pipeline.move", id: d.id, stage: "sent" })).message, (await act({ type: "pipeline.close", id: d.id, stage: "lost" })).message];
+  check("closing a deal says what it always said", same(words, ["Moved to Not now. Merlin won't nudge you about it.", "Moved to Sent.", "Marked lost."]), words);
   const v = await view();
   const r = v.entries[0] as unknown as Record<string, unknown>;
   const NEW = ["once", "start", "months", "moved", "onTrack", "saidYes", "lostWhy", "backOn", "never", "remind", "meet", "booked", "met", "people", "decides", "calls", "did", "undoAt", "lastOut", "sig"];
@@ -427,14 +444,19 @@ console.log("\nThe switch on: a price, a start month and a win");
   check("Undo: the stage and all three go back", e.stage === "meeting" && !e.value && !e.start && !e.months && !e.undoAt, e);
   const skip = await act({ type: "pipeline.terms", id: d.id, stage: "proposal" });
   check("skipped: it moves with none of them, and the page has something to say", skip.message === "Moved to Proposal." && TD.uncountedOf(skip.pipeline!.entries, MONDAY)?.recs.length === 1, skip.message);
+  // How long was picked first, then the price turned out to be paid once.
+  await act({ type: "pipeline.terms", id: d.id, months: 6 });
   await act({ type: "pipeline.terms", id: d.id, amount: "15k", per: "once", start: "2027-01" });
   e = await byId(d.id);
-  check("a price paid once is never a month's pay too", e.once === 15000 && e.value === null && TD.priceOf(e) === "$15,000 once", [e.once, e.value]);
+  check("a price paid once is never a month's pay too, and has no length", e.once === 15000 && e.value === null && !e.months && TD.priceOf(e) === "$15,000 once", [e.once, e.value, e.months]);
   const bad = [
     await no({ type: "pipeline.terms", id: d.id, amount: "lots" }), await no({ type: "pipeline.terms", id: d.id, start: "2026-11" }), await no({ type: "pipeline.terms", id: d.id, start: "Feb" }), await no({ type: "pipeline.terms", id: d.id, start: "2040-01" }), await no({ type: "pipeline.terms", id: d.id, months: 0 }), await no({ type: "pipeline.terms", id: d.id, months: 61 }), await no({ type: "pipeline.terms", id: d.id, amount: 900000, per: "month" }),
   ];
   check("what can't be right is said in plain words, and nothing changed", bad.every((s) => !!s && /[.]$/.test(s)) && (await byId(d.id)).once === 15000, bad);
   check("this month is a start month", (await no({ type: "pipeline.terms", id: d.id, start: "2026-12" })) === null);
+  await act({ type: "pipeline.terms", id: d.id, amount: "108k a year", per: "month" });
+  e = await byId(d.id);
+  check("a year's pay is saved as a month's", e.value === 9000 && !e.once && TD.priceOf(e) === "$9,000", [e.value, e.once]);
 
   // A month passes with nothing signed.
   await act({ type: "pipeline.terms", id: d.id, amount: 9000, per: "month", start: "2027-01", months: 6 });
@@ -583,8 +605,10 @@ console.log("\nClosing a deal, clearing targets, Already did it");
   check("a day that is today or over is refused", [await no({ type: "pipeline.lose", id: d.id, backOn: TODAY }), await no({ type: "pipeline.lose", id: d.id, backOn: "2027-01-01" })].every((s) => /Pick a day/.test(s ?? "")));
   // Closed from anywhere else (a menu, the connector): three months, so only Never is for good.
   const m = await put("sent");
-  await act({ type: "pipeline.close", id: m.id, stage: "lost" });
+  const shutAt = await act({ type: "pipeline.close", id: m.id, stage: "lost" });
   check("closed from another page: a day to check back, three months on", (await byId(m.id)).backOn === "2027-05-08", (await byId(m.id)).backOn);
+  const held = await act({ type: "pipeline.move", id: (await put("sent")).id, stage: "notnow" });
+  check("...and the day is said, never that Merlin won't ask", shutAt.message === "Marked lost. Merlin reminds you to check back on May 8." && held.message === "Moved to Not now. Merlin reminds you to check back on May 8.", [shutAt.message, held.message]);
   const end = await put("sent");
   await act({ type: "pipeline.lose", id: end.id, stage: "notnow", backOn: "2027-02-28" });
   e = await byId(end.id);
@@ -835,6 +859,11 @@ console.log("\nThe screens' source");
   const types = [...new Set([...NEWS.matchAll(/type: "(pipeline\.[a-zA-Z]+)"/g)].map((m) => m[1]))].sort();
   const store = src("lib/pipeline.ts") + src("lib/tableTypes.ts");
   check(`every action the screens send exists (${types.length} of them)`, types.length > 10 && types.every((t) => store.includes(`type: "${t}"`)), types.filter((t) => !store.includes(`type: "${t}"`)));
+  /* New browsers answer a scroll with a promise. An effect that hands it back gives React something to call that is no function,
+     and the whole page falls. True of every page, so every page is read. */
+  const all = readdirSync(path.join(ROOT, "app"), { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f));
+  const back = all.filter((f) => /use(Layout)?Effect\(\(\) => (?!void )[^{\n]*scroll(To|By|IntoView)?\(/.test(src(path.join("app", f))));
+  check("no effect in the app hands back what a scroll answers", all.length > 300 && !back.length, [all.length, back]);
 }
 
 rmSync(dir, { recursive: true, force: true });

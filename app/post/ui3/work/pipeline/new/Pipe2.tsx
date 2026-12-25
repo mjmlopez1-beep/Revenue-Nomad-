@@ -394,18 +394,20 @@ export function Pipe2({ view }: { view: PipelineView }) {
                 <h1 className="pn-h1" data-tab-h tabIndex={-1}>
                   {board === "closed" && !q.trim() ? (closed.n === 1 ? "1 closed deal." : `${closed.n.toLocaleString("en-US")} closed deals.`) : head}
                 </h1>
-                <FindBox q={q} set={setQ} />
-                <button type="button" className="m-btn m-btn-secondary pn-shut" onClick={() => (setQ(""), setStage(board === "closed" && !q.trim() ? null : "closed"))}>
-                  {board === "closed" && !q.trim() ? "Back to board" : `Closed ${closed.n}`}
-                </button>
-                {money && (
-                  <button type="button" className="m-btn m-btn-secondary" onClick={() => setTab("money")}>
-                    Money
+                <div className="pn-tools" data-n={money ? 4 : 3}>
+                  <FindBox q={q} set={setQ} />
+                  <button type="button" className="m-btn m-btn-secondary pn-shut" onClick={() => (setQ(""), setStage(board === "closed" && !q.trim() ? null : "closed"))}>
+                    {board === "closed" && !q.trim() ? "Back to board" : `Closed ${closed.n}`}
                   </button>
-                )}
-                <button type="button" className="m-btn m-btn-primary" onClick={host.add}>
-                  + Add a deal
-                </button>
+                  {money && (
+                    <button type="button" className="m-btn m-btn-secondary" onClick={() => setTab("money")}>
+                      Money
+                    </button>
+                  )}
+                  <button type="button" className="m-btn m-btn-primary" onClick={host.add}>
+                    + Add a deal
+                  </button>
+                </div>
               </div>
               {q.trim() ? (
                 <Found q={q} />
@@ -484,7 +486,7 @@ function OverSheet({ o, deal, view, onClose }: { o: Over; deal: (id: string) => 
   const record = useRecord(o.k === "first" && r?.name ? r.company : null);
   if (o.k === "pass") return <PassButton company={o.company} from="deal" open onClose={onClose} />;
   if (!r) return null;
-  if (o.k === "won") return <WonSheet rec={r} onClose={onClose} />;
+  if (o.k === "won") return <WonSheet rec={r} shuts onClose={onClose} />;
   if (o.k === "write") return <FollowUpSheet f={view.due.find((f) => f.id === r.id) ?? null} rec={r} me={c.me} onClose={onClose} />;
   if (o.k === "first") return <NextStepSheet id={r.company} rec={record} onClose={onClose} />;
   const i = c.byId.get(r.company);

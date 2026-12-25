@@ -93,6 +93,8 @@ export interface NetCompany {
   outAt?: string;
   inAt?: string;
   outFirstAt?: string;
+  /** Who the latest email in came from (their `key` in `people`; "" for someone past PEOPLE_MAX), so a reply is never put down to someone else there. Kept only with RN_FIRST_REPLY on. */
+  inBy?: string;
 }
 
 /** Someone at no company on Merlin the member really knows or who can introduce them (SourceData.loose). */

@@ -500,6 +500,7 @@ export function chipCall(r: Row, key: ChanKey, on: boolean): NotifCall | null {
       return key === "email" ? { via: "act", action: { type: "settings", digest: on } } : key === "slack" ? { via: "integrations", body: { op: "alerts", roles: on } } : null;
     case "follows":
     case "known":
+    case "looking":
       return { via: "act-fixed", action: { type: "alerts.fixed", key: r.kind, [key]: on, ...(on ? { on: true } : {}) } as Action };
     case "message":
       return key === "email" ? { via: "act", action: { type: "settings", messageEmail: on } } : key === "slack" ? { via: "integrations", body: { op: "alerts", message: on } } : null;

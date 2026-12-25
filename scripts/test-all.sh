@@ -229,7 +229,10 @@ run onboard-unified npx tsx scripts/test-onboard-unified.mts
 # Your market's numbers carry through (scripts/test-market-numbers.mts, owner retest Dec 21, 2026): each number is the count of the list its Show all opens (every row and reason, the set in the address), Match most of your ideal client is Companies' own count, one list of today's moves on Home, Needs you today and Crystal Ball, late counts equal the cards that say late, no zeros while loading, compact counts round to the nearest, one order for N of M, no read adds to the pipeline, and nothing to show is no section on Home (source checks, then Chromium on a build at 390, 1440, 1920 and 2300: no empty card, the rows close up). Made-up data.
 run market-numbers env MKT_PORT="$PORT" npx tsx scripts/test-market-numbers.mts
 # The pages connect (scripts/test-connected.mts, owner's experience audit Dec 22, 2026): one made-up company walked through every stage, and every page says the same: one status, one way in, one next step, copying marks nothing sent, an intro ask is its own state with a nudge day, an answer, a reply and a meeting are bell lines on the member's own screen only, a win leaves targets and warm paths, counts are their lists, every late deal gets a draft, Back closes the last thing opened, a failed pipeline read is said (in process, then Chromium on a build at 390 and 1280).
-run connected env CONNECTED_PORT="$PORT" npx tsx scripts/test-connected.mts
+# In three parts, each check in one of them (PARTS in the file): the rules with one browser's two members, the pages at 1280, and at 390.
+run connected env CONNECTED_PORT="$PORT" CONNECTED_PART=1/3 npx tsx scripts/test-connected.mts
+run connected-2 env CONNECTED_PORT="$PORT" CONNECTED_PART=2/3 npx tsx scripts/test-connected.mts
+run connected-3 env CONNECTED_PORT="$PORT" CONNECTED_PART=3/3 npx tsx scripts/test-connected.mts
 # The joined build (scripts/test-joined.mts, owner Dec 22, 2026): seven journeys at 390 and 1280 on made-up members, from set-up to the first note, a morning in month three, one company across every page, a reply to won, earn and spend, Free, and back after 30 days, each checking the connection rules it meets.
 run joined env JOINED_PORT="$PORT" npx tsx scripts/test-joined.mts
 # The first screen after an email's button (scripts/test-landing.mts, lib/landing.ts, RN_LANDING): the invite's join page and the inviter's card after set-up, the claim emails' line counted again, a claim straight into the usual set-up with the seat in it (one, several, or one an admin checks) and on to Home, a referred lead's join page and company, what a connection by invite never opens, nothing more told to whoever holds a forwarded link, off by default, and the lead part behind its own switch (RN_LANDING_LEAD), as it was without it. In process, then at 390 and 1280.
@@ -266,6 +269,10 @@ run first-three npx tsx scripts/test-first-three.mts
 run company-record npx tsx scripts/test-company-record.mts
 # Home, the daily loop (scripts/test-home-loop.mts, owner 2026-12-21, the approved mockup): one server-built list for the day; every count is its list's length; add to targets, Undo, Not now, act and hide each move the company to the right place; opening a draft never marks a note sent; money only as typed; empty sections absent; loading shows no zeros; Free's answer names no locked company; the meeting question never with a calendar connected; a member a year in; Crystal Ball's order is Home's. In process, then Chromium at 390, 820, 1280 and 1800 on a server of its own, a made-up world (scripts/homeLoopWorld.mts).
 run home-loop env HOME_LOOP_PORT="$PORT" npx tsx scripts/test-home-loop.mts
+# Your first reply (scripts/test-first-reply.mts, owner 2026-12-24, the approved pictures): a pick needs a real signal and a real way in; follow up on the deal's own day, the one Pipeline and the morning email say; Merlin sees the reply or asks; every answer with its Undo; the last days; three emails free, once each, only the plan's own, only in the trial, safe against two taps; three hundred made-up trials of two weeks; RN_FIRST_REPLY off leaves Home as it was. In process.
+run first-reply npx tsx scripts/test-first-reply.mts
+# Its page (scripts/test-first-reply-page.mts): every state on a phone and a computer, one lime button, nothing cut or said twice, the note first on its sheet, a free email at a company that was locked, and every answer with its Undo. Chromium at 390 and 1280 on a server of its own, a made-up world (scripts/firstReplyWorld.mts).
+run first-reply-page env FIRST_REPLY_PORT="$PORT" npx tsx scripts/test-first-reply-page.mts
 # The day turns over at the member's own midnight (scripts/test-local-day.mts, owner 2026-12-23): companies added at 9am, 8pm and 11:59pm keep their places until then, the next morning brings the next three, and Home, Crystal Ball, todays_moves, Today and the morning email agree, in Eastern, Sydney, both daylight saving nights and with no zone known; the zone is kept, checked, private and gone with the account. In process, on its own clock.
 run local-day npx tsx scripts/test-local-day.mts
 # The persona walk's findings fixed at the root (scripts/test-persona-fixes.mts): onboarding's hiring count and Crystal Ball's
@@ -1036,6 +1043,11 @@ run steps npx tsx scripts/test-steps.mts
 # may be shown, out at once with the switch off; visits, the Product page and a problem worked out by hand; mark fixed; admins only;
 # Postgres away. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run admin-steps npx tsx scripts/test-admin-steps.mts
+# Companies looking at fractionals (scripts/test-visitors.mts, lib/visitors, RN_VISITORS): off by default, the address never kept or said,
+# who is never looked up, no name on one source's word, a member's own client theirs alone, 3 others before anyone hears of a company and
+# 10 members at most, Wrong company and the owner's say, the scorecard, the screens, Off at once, closing, 60 days.
+# Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run visitors npx tsx scripts/test-visitors.mts
 # Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
 # killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
 # 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the

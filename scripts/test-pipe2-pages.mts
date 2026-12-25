@@ -162,8 +162,12 @@ async function walk(br: any, BASE: string, w: number) {
     // A long page is taken as a screen that long, so the bars at its top and bottom stay at its edges.
     const size = p.viewportSize();
     if (full) await p.setViewportSize({ width: size.width, height: Math.max(size.height, await p.evaluate(() => document.documentElement.scrollHeight)) });
+    // The screen itself: no line about the tap before, nothing lit under a pointer.
+    const veil = await p.addStyleTag({ content: ".toast { visibility: hidden !important; }" });
+    await p.mouse.move(1, 1);
     await p.waitForTimeout(350);
     await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`) });
+    await veil.evaluate((e: Element) => e.remove());
     if (full) await p.setViewportSize(size);
   };
   const on = (n: number, name: string) => {
@@ -230,8 +234,14 @@ async function walk(br: any, BASE: string, w: number) {
         for (const l of lines) if (l.split(/\s+/).length > 12) out.push(`${l.split(/\s+/).length} words: ${l}`);
         for (const b of c.querySelectorAll<HTMLElement>(".pn-taps button")) if (b.innerText.trim().split(/\s+/).length > 5) out.push(`a long button: ${b.innerText}`);
       }
+      // A button's two or three words stand on one line. One that ends in a company's name may take two.
+      for (const b of [...up.querySelectorAll<HTMLElement>(".pn-taps button, .pn-quick button, .pn-tools button, .pn-acts button, .pn-did, .pn-big")].filter(seen)) {
+        const t = document.createRange();
+        t.selectNodeContents(b);
+        if (new Set([...t.getClientRects()].filter((q) => q.width > 1).map((q) => Math.round(q.top / 8))).size > 1 && !/^Open /.test(b.innerText)) out.push(`"${b.innerText.trim().slice(0, 40)}" stands on two lines`);
+      }
       // The made-up company "Millbrook AI" is a name; the member's own history and notes are theirs.
-      const all = up.innerText.replace(/Millbrook AI/g, "Millbrook");
+      const all = up.innerText.replace(/Millbrook\sAI/g, "Millbrook");
       if (/[\u2013\u2014]/.test(all)) out.push(`a long dash: ${all.match(/.{0,30}[\u2013\u2014].{0,30}/)?.[0]}`);
       if (/\bAI\b/.test(all)) out.push(`"AI": ${all.match(/.{0,30}\bAI\b.{0,30}/)?.[0]}`);
       if (/\b(undefined|null|NaN|\[object)\b/.test(all)) out.push(`code in the words: ${all.match(/.{0,30}\b(undefined|null|NaN|\[object)\b.{0,30}/)?.[0]}`);
@@ -241,6 +251,11 @@ async function walk(br: any, BASE: string, w: number) {
   };
   /** Focus is on this element (a reader hears it, Tab goes on from it). */
   const focused = (p: any, sel: string) => until(p, (s: string) => !!document.activeElement?.matches(s), sel, 4000);
+  /** Escape, once the sheet on top listens for it (app/ui/layer.tsx marks it then): a walk can press it in the very frame that draws the sheet, a person can't. */
+  const esc = async (p: any) => {
+    await until(p, () => ((d) => !!d && !!(d.closest("[data-layer]") ?? d.querySelector("[data-layer]")))([...document.querySelectorAll('[role="dialog"]')].filter((e) => e.getClientRects().length).pop()), undefined, 4000);
+    await p.keyboard.press("Escape");
+  };
   /** A tile on the board, wherever it is in its stage. */
   const board = async (p: any, stage: string) => {
     if (ph) {
@@ -321,7 +336,7 @@ async function walk(br: any, BASE: string, w: number) {
       check(T("...and gone the moment it is"), await gone(p, ".pn-say", 1500));
       check(T("a day of their own reads on the button"), await has(p, ".pn-big", `Remind me on ${md(20)}`), await words(p, ".pn-big"));
       if (ph) await tap(p, "‹ Pipeline");
-      else await p.keyboard.press("Escape");
+      else await esc(p);
       check(T("leaving the page saves nothing"), (await gone(p, "[data-page-h]")) && !(await dealOf("VERA", "pv_r1")).remind);
 
       // Already did it.
@@ -337,7 +352,7 @@ async function walk(br: any, BASE: string, w: number) {
       // The drafts of the rest of the app.
       await tap(p, "Draft check-in");
       check(T("Draft check-in opens the note to Marcus"), await until(p, () => /Marcus/.test(document.querySelector<HTMLElement>('.mn-sheet, [role="dialog"]')?.innerText ?? "")));
-      await p.keyboard.press("Escape");
+      await esc(p);
       check(T("...and closes back to Today"), await gone(p, '[role="dialog"]'));
 
       // Three to start with.
@@ -456,12 +471,18 @@ async function walk(br: any, BASE: string, w: number) {
         check(T("...Undo takes it back"), await until(p, () => !!document.querySelector('[data-col="sent"] [data-deal="pv_s1"]')));
         await p.locator('.pn-deal[data-deal="pv_s1"]').dragTo(p.locator('section.pn-col[data-col="proposal"]'));
         check(T("dragged to Proposal: what was proposed is asked first"), await sheetIs(p, "What did you propose to Harborline Data?"));
-        await p.keyboard.press("Escape");
+        await esc(p);
         check(T("...and closed, the deal stays where it was"), (await gone(p, ".pn-bottom")) && (await dealOf("VERA", "pv_s1")).stage === "sent");
         for (const wide of [1024, 820]) {
           await p.setViewportSize({ width: wide, height: 800 });
           await p.waitForTimeout(400);
           await tidy(p, `The board on a ${wide} screen`);
+          const fits = await p.evaluate(() => {
+            const top = (s: string) => Math.round(document.querySelector(s)!.getBoundingClientRect().top);
+            const wrap = document.querySelector<HTMLElement>(".pn-boardwrap")!;
+            return { side: wrap.scrollWidth - wrap.clientWidth, row: [".pn-top .pn-find", ".pn-shut", ".pn-top .m-btn-primary"].map(top), tall: [...document.querySelectorAll<HTMLElement>(".pn-top .m-btn, .pn-todo .m-btn")].filter((b) => b.offsetHeight > 52).map((b) => b.innerText) };
+          });
+          check(T(`...all five stages fit on ${wide}, the tools stay on one row, and each button on one line`), fits.side <= 0 && Math.max(...fits.row) - Math.min(...fits.row) <= 2 && !fits.tall.length, fits);
         }
       }
       await p.context().close();
@@ -596,7 +617,9 @@ async function walk(br: any, BASE: string, w: number) {
       await quick(p, "Remind");
       await h1(p, "When should Merlin remind you?");
       await p.locator(".pn-in").fill("Send Priya the case study");
+      await pick(p, second.t === "Monday" ? "monday" : "week");
       await shot(p, "6-remind");
+      await pick(p, "tomorrow");
       await tap(p, "Remind me tomorrow");
       check(T("a reminder shows on the next step"), await until(p, () => /Reminder tomorrow: Send Priya the case study/.test(document.querySelector<HTMLElement>('[data-card="next"]')?.innerText ?? "")), await one(p, '[data-card="next"]'));
       await quick(p, "Remind");
@@ -618,14 +641,30 @@ async function walk(br: any, BASE: string, w: number) {
       await pick(p, "timing");
       await pick(p, "m3");
       await tidy(p, "Lost");
-      await shot(p, "3-lost");
       await tap(p, "Close deal");
       const shutSay = await says(p, /^Deal closed/);
       check(T("Close deal goes back to the list and says when Merlin asks"), (await gone(p, "[data-page-h]")) && /^Deal closed\. Merlin reminds you to check back /.test(shutSay), shutSay);
       const lost = await dealOf("VERA", "pv_m1");
       check(T("...kept: why, and the day three months on"), lost.stage === "lost" && lost.lostWhy === "timing" && monthsOn(lost.backOn, 3), [lost.stage, lost.lostWhy, lost.backOn]);
       await undo(p);
-      check(T("...Undo opens it where it stood"), (await until(p, () => /Closed 15/.test(document.querySelector<HTMLElement>(".pn-shut")?.innerText ?? "") || !document.querySelector(".pn-shut"))) && (await dealOf("VERA", "pv_m1")).stage === "proposal");
+      check(T("...Undo opens it where it stood"), (await until(p, () => /Closed 15/.test(document.querySelector<HTMLElement>(".pn-shut")?.innerText ?? "") || !document.querySelector(".pn-shut"))) && (await dealOf("VERA", "pv_m1")).stage === "meeting", (await dealOf("VERA", "pv_m1")).stage);
+
+      // One that ended is opened again, and ends again for another reason: nothing about it is final.
+      await hush(p);
+      await api("VERA", { type: "pipeline.reopen", id: "pv_l1" });
+      await p.reload({ waitUntil: "domcontentloaded" });
+      await p.waitForSelector(".pn [data-tab-h]");
+      const mill = await dealOf("VERA", "pv_l1");
+      check(T("a lost deal opened again is on the board"), mill.stage !== "lost" && !mill.lostWhy && !mill.backOn, [mill.stage, mill.lostWhy, mill.backOn]);
+      await openDeal(p, mill.stage, "pv_l1");
+      await quick(p, "More");
+      await tap(p, "Deal is lost", ".pn-acts");
+      await h1(p, "Why did Millbrook AI end?");
+      await pick(p, "timing");
+      await shot(p, "3-lost");
+      await pick(p, "price");
+      await tap(p, "Close deal");
+      check(T("...and lost again, for the new reason"), (await gone(p, "[data-page-h]")) && ((e) => e.stage === "lost" && e.lostWhy === "price" && monthsOn(e.backOn, 3))(await dealOf("VERA", "pv_l1")), await dealOf("VERA", "pv_l1"));
 
       // Removed, once they say so twice.
       await hush(p);
@@ -687,7 +726,7 @@ async function walk(br: any, BASE: string, w: number) {
       await tap(p, "Skip for now");
       check(T("Skip for now moves it all the same"), (await has(p, ".pn-stage-t b", "Proposal")) && (await dealOf("VERA", id)).stage === "proposal");
       if (ph) await tap(p, "‹ Pipeline");
-      else await p.keyboard.press("Escape");
+      else await esc(p);
       await gone(p, "[data-page-h]");
       await today(p);
       check(T("...and Today says one has no price, with the way to add it"), (await has(p, ".pn-after span", "1 proposal needs a price.")) && (await words(p, ".pn-after button")).includes("Add a price"), await words(p, ".pn-after"));
@@ -698,10 +737,27 @@ async function walk(br: any, BASE: string, w: number) {
       await p.waitForSelector(".pn-after");
       check(T("two of them: what they lack together"), (await has(p, ".pn-after span", "2 proposals need a price or start month.")) && (await words(p, ".pn-after button")).includes("Finish them"), await words(p, ".pn-after"));
       await tap(p, "Finish them", ".pn-after");
-      check(T("...opens both, to pick one"), (await sheetIs(p, "Which proposal do you want to finish?")) && (await words(p, ".pn-bottom .pn-row-t")).length === 2, await words(p, ".pn-bottom"));
+      check(T("...opens both, to pick one"), (await sheetIs(p, "Which proposal do you want to finish?")) && same((await words(p, ".pn-bottom .pn-tick")).sort(), ["Juniper Field Add a price", "Kestrel Bio Add a month"]), await words(p, ".pn-bottom"));
       await tidy(p, "Which proposal to finish");
       await shot(p, "p-finish-proposals");
-      await p.keyboard.press("Escape");
+      // The first one saved, and the last one follows by itself. Its price is there; skipped, what was picked is kept.
+      await p.locator(".pn-bottom .pn-tick", { hasText: "Kestrel Bio" }).click();
+      await sheetIs(p, "What did you propose to Kestrel Bio?");
+      await pick(p, monthAt(T0, NEAR[1]), ".pn-bottom");
+      await tap(p, "Save proposal");
+      check(T("...the first, still with a length to pick"), await has(p, ".pn-say", "Pick how long it runs."), await words(p, ".pn-say"));
+      await pick(p, "3", ".pn-bottom");
+      await p.locator(".pn-money input").press("Enter");
+      check(T("...saved with Enter, and the last one comes next"), await sheetIs(p, "What did you propose to Juniper Field?"));
+      await p.locator(".pn-money input").fill("lots of money");
+      await pick(p, "6", ".pn-bottom");
+      await tap(p, "Skip for now");
+      check(T("skipped with a price nobody can read: closed, and the length is kept"), (await gone(p, ".pn-bottom")) && ((e) => !e.value && !e.once && e.months === 6)(await dealOf("VERA", id)), await dealOf("VERA", id));
+      check(T("the other is whole"), same(((e) => [e.value, e.start, e.months])(await dealOf("VERA", "pv_m1")), [9000, monthAt(T0, NEAR[1]), 3]), await dealOf("VERA", "pv_m1"));
+      await openDeal(p, "proposal", "pv_m1");
+      await p.locator("[data-price]").click();
+      check(T("a whole proposal has nothing to skip"), (await sheetIs(p, "What did you propose to Kestrel Bio?")) && !(await words(p, ".pn-bottom .pn-big")).includes("Skip for now"), await words(p, ".pn-bottom .pn-big"));
+      await esc(p);
       await gone(p, ".pn-bottom");
       await api("VERA", { type: "pipeline.move", id: "pv_m1", stage: "meeting" });
       await p.reload({ waitUntil: "domcontentloaded" });
@@ -754,7 +810,7 @@ async function walk(br: any, BASE: string, w: number) {
       await tap(p, "Deal is lost", '[data-card^="moved:"]');
       check(T("Deal is lost asks why"), await h1(p, "Why did Larkfield Energy end?"));
       if (ph) await tap(p, "‹ Pipeline");
-      else await p.keyboard.press("Escape");
+      else await esc(p);
       await gone(p, "[data-page-h]");
       await hush(p);
       await tap(p, "They signed", '[data-card^="moved:"]');
@@ -768,6 +824,20 @@ async function walk(br: any, BASE: string, w: number) {
       await until(p, () => /Saved|terms/i.test(document.querySelector<HTMLElement>(".toast .toast-t")?.innerText ?? ""), undefined, 6000);
       const w1 = await dealOf("PASSED", "pp_p1");
       check(T("...and the deal is won"), w1.stage === "won" && w1.won?.rate === 12000, [w1.stage, w1.won]);
+      check(T("...saved, and the sheet is gone"), await gone(p, ".pl-won"));
+      if (await p.locator(".pl-won").count()) await esc(p);
+      await hush(p);
+      // Its own page: what it pays, and no way to end a client by mistake.
+      if (ph) await p.locator('.pn-tabs button[data-tab="board"]').click();
+      await p.locator(".pn-shut").click();
+      await p.locator('.pn-row-open[data-deal="pp_p1"]').click();
+      await p.waitForSelector(".pn-dh [data-page-h]");
+      check(T("a won deal's page: what it pays, and two things to do"), ((t) => t.includes("$12,000 a month") && t.includes("Change the terms") && t.includes("Open Larkfield Energy"))(await one(p, '[data-card="next"]')), await one(p, '[data-card="next"]'));
+      await tidy(p, "A won deal");
+      await shot(p, "p-won-deal");
+      await quick(p, "More");
+      await tap(p, "Move the deal", ".pn-acts");
+      check(T("...moved back to a stage, never on hold or lost from here"), (await sheetIs(p, "Where does Larkfield Energy stand?")) && same(await words(p, ".pn-bottom .pn-big"), []), await words(p, ".pn-bottom button"));
       await p.context().close();
 
       // The second time: out of Best case until they say it is real.
@@ -782,7 +852,7 @@ async function walk(br: any, BASE: string, w: number) {
       check(T("...asked on its own page too, the same way"), await until(two, () => ((e) => /Is this deal still real\?/.test(e) && /Still real/.test(e))(document.querySelector<HTMLElement>('[data-card="next"]')?.innerText ?? "")), await one(two, '[data-card="next"]'));
       await tidy(two, "The month passed twice, on the deal");
       if (ph) await tap(two, "‹ Pipeline");
-      else await two.keyboard.press("Escape");
+      else await esc(two);
       await gone(two, "[data-page-h]");
       await today(two);
       await tap(two, "Still real");
@@ -814,7 +884,7 @@ async function walk(br: any, BASE: string, w: number) {
       await shot(q, "p-clear-old");
       for (const k of [0, 1, 2]) await q.locator(".pn-tick").nth(k).click();
       check(T("...none ticked keeps them all"), await has(q, ".pn-big", "Keep them all"));
-      await q.keyboard.press("Escape");
+      await esc(q);
       await gone(q, ".pn-bottom");
       // Intros.
       if (ph) await q.locator('.pn-tabs button[data-tab="board"]').click();
@@ -867,16 +937,17 @@ async function walk(br: any, BASE: string, w: number) {
       check(T("...and Back is the same deal"), await has(p, ".pn [data-page-h]", co, 15_000), await head(p));
       await p.waitForTimeout(500);
       if (ph) await tap(p, "‹ Pipeline");
-      else await p.keyboard.press("Escape");
+      else await esc(p);
       check(T("...then the list"), await gone(p, "[data-page-h]"));
       if (!ph) {
         await p.locator('.pn-deal[data-deal="pv_m1"]').click();
         await p.waitForSelector(".pn-dh");
         await tap(p, "Change", '[data-card="next"]');
         await h1(p, "When is the call with Priya?");
-        await p.keyboard.press("Escape");
+        await esc(p);
         check(T("Escape goes one step back in the panel"), await h1(p, "Kestrel Bio"));
-        await p.mouse.click(200, 500);
+        // The dimmed board, left of the panel: the menu at the far left stays in use beside it.
+        await p.mouse.click(520, 640);
         check(T("a tap outside closes it all, and focus is on the deal it came from"), (await gone(p, ".pn-side")) && (await focused(p, '[data-deal="pv_m1"]')));
         await p.waitForTimeout(300);
         check(T("...with nothing left behind on Back"), p.url() === url);

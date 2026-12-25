@@ -101,6 +101,11 @@
   .ui3 .cb-views { width: 100%; }
   .ui3 .cb-views button { flex: 1 1 0; justify-content: center; padding: 0 12px; }
 }
+/* The same with Who's looking (RN_VISITORS): three views, so tabs with a line under the chosen one. */
+.ui3 .cb-three { display: flex; gap: 24px; margin: 0 0 20px; border-bottom: 1px solid var(--m-line); }
+.ui3 .cb-three button { height: 44px; padding: 0; margin-bottom: -1px; border-bottom: 3px solid transparent; border-radius: 0; font-size: var(--m-fs-16); font-weight: 600; color: var(--m-muted); white-space: nowrap; }
+.ui3 .cb-three button[aria-pressed="true"] { color: var(--m-ink); border-bottom-color: var(--m-ink); }
+.ui3 .cb-n { display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin-left: 6px; padding: 0 6px; border-radius: 99px; background: #e4efe8; color: #255c45; font-size: var(--m-fs-12); font-weight: 700; font-variant-numeric: tabular-nums; }
 .u3p .cb-new { display: inline-flex; align-items: center; margin-left: 8px; padding: 2px 10px; border-radius: 99px; font-size: var(--m-fs-14); font-weight: 650; color: var(--m-gold-ink, #6b4a00); background: color-mix(in srgb, var(--m-gold, #f2b63a) 22%, transparent); }
 .u3p .cbs-key-l { grid-column: 1 / -1; font-size: var(--m-fs-14); color: var(--m-ink-2); }
 .u3p .cb-range-rule { margin: 0 0 12px; }

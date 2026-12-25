@@ -28,8 +28,8 @@ export type Pg =
   | { k: "intros" };
 /** The sheet from the bottom: a short question over the page it is about. */
 export type Sh =
-  /** What a proposal comes to. `move`: the deal goes to Proposal with the answer, or without one. */
-  | { k: "terms"; id: string; move?: true }
+  /** What a proposal comes to. `move`: the deal goes to Proposal with the answer, or without one. `list`: one of several to finish, so the next comes after it. */
+  | { k: "terms"; id: string; move?: true; list?: true }
   | { k: "signed"; id: string }
   | { k: "month"; id: string }
   | { k: "value"; id: string }
@@ -85,6 +85,10 @@ export function useHost(): Host {
 /** A company as the member may read it, in a sentence and by itself. */
 export const nameOf = (r: Pick<PipelineRec, "name">) => r.name ?? "this company";
 export const titleOf = (r: Pick<PipelineRec, "name">) => r.name ?? "Locked company";
+/** The longest name a card's headline keeps on one line, on the narrowest card there is. */
+const NAME_FITS = 16;
+/** A card's headline with the company's name kept together: "Is the Larkfield Energy" over "deal still real?". */
+export const whole = (title: string, r?: Pick<PipelineRec, "name"> | null): string => (r?.name && r.name.length <= NAME_FITS ? title.split(r.name).join(r.name.replace(/\s+/g, "\u00a0")) : title);
 /** Who a deal is with, by first name: "Priya". */
 export const firstOf = (r: PipelineRec) => r.to.name?.trim().split(/\s+/)[0] ?? null;
 
