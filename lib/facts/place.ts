@@ -659,10 +659,11 @@ export function placesOn(page: ReadPage, company: Names, site: string, kind: Fac
   const foot = seen.filter((l) => l.zone === "footer");
   const inFoot = addressesIn(foot).filter((a) => !a.mail);
   out.footer = inFoot.map((a) => a.place);
-  // A place on a line of its own in the footer: the only one there, "Denver, Colorado"; more than one is an office list.
-  const lone = foot.filter((l) => l.text.length < 60 && /,/.test(l.text)).map((l) => ({ l, p: placeAt(l.text) })).filter((x) => x.p && !x.p.rest.trim() && x.p.place.city && !/\d/.test(x.l.text)).map((x) => x.p!.place);
+  // A place on a line of its own in the footer: the only one there, "Denver, Colorado"; more than one is an office list, and a link to one of its places' own page ("Reno, Nevada") says where that page is, not where the company is.
+  const named = foot.filter((l) => l.text.length < 60 && /,/.test(l.text)).map((l) => ({ l, p: placeAt(l.text) })).filter((x) => x.p && !x.p.rest.trim() && x.p.place.city && !/\d/.test(x.l.text));
+  const lone = named.map((x) => x.p!.place);
   const cities = foot.filter((l) => l.text.length < 40 && !/[,\d]/.test(l.text)).map((l) => lonePlace(l.text)).filter((p): p is Place => !!p?.city);
-  if (!out.footer.length && lone.length) out.footer = lone;
+  if (!out.footer.length && lone.length && !named.some((x) => x.l.link)) out.footer = lone;
   if (new Set([...out.footer, ...lone, ...cities].map((p) => p.text)).size > 1 && !allOne([...out.footer, ...lone, ...cities])) out.several = true;
   const main = seen.filter((l) => l.zone !== "footer");
   const inMain = addressesIn(main).filter((a) => !a.mail);

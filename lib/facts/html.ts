@@ -16,6 +16,8 @@ export interface Line {
   zone: Zone;
   /** It is a heading (h1 to h6). */
   heading: boolean;
+  /** It is the text of a link to another page (a link to a map, a phone or an address to write to is none). */
+  link?: true;
   /** How far the page stepped out between the line before and this one: the fewest open tags in between. Two lines of one small block ("300", "employees") stand closer than two blocks do. */
   low: number;
 }
@@ -50,7 +52,9 @@ const tidy = (s: string) => {
 };
 
 const attrRe = (name: string) => new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i");
-const ATTR = { id: attrRe("id"), class: attrRe("class"), style: attrRe("style"), role: attrRe("role"), name: attrRe("name"), property: attrRe("property"), itemprop: attrRe("itemprop"), content: attrRe("content") };
+/** A link that leads to a map, a phone or a mailbox says what it is; every other one says where it goes. */
+const MAP_LINK = /^(?:tel:|mailto:|geo:|#|$)|(?:^|[./])(?:google\.[a-z.]{2,6}\/maps|maps\.google\.|goo\.gl\/maps|maps\.app\.goo\.gl|maps\.apple\.com|bing\.com\/maps|openstreetmap\.org|mapquest\.com|waze\.com)/i;
+const ATTR = { href: attrRe("href"), id: attrRe("id"), class: attrRe("class"), style: attrRe("style"), role: attrRe("role"), name: attrRe("name"), property: attrRe("property"), itemprop: attrRe("itemprop"), content: attrRe("content") };
 const attr = (attrs: string, name: keyof typeof ATTR): string => {
   const m = attrs ? ATTR[name].exec(attrs) : null;
   return m ? m[1] ?? m[2] ?? m[3] ?? "" : "";
@@ -81,6 +85,7 @@ export function readPage(html: string): ReadPage {
   let over = 0;
   let zone: Zone = "main";
   let heading = false;
+  let link = false;
   let low = 0; // the fewest open tags since the last line
   let buf = "";
   let cut = false; // an inline tag stood between the last two stretches of text
@@ -89,7 +94,7 @@ export function readPage(html: string): ReadPage {
     if (buf) {
       const text = tidy(buf);
       if (text && out.lines.length < LINES_KEPT) {
-        out.lines.push({ text, zone, heading, low });
+        out.lines.push(link ? { text, zone, heading, low, link } : { text, zone, heading, low });
         low = stack.length;
       }
       buf = "";
@@ -183,6 +188,7 @@ export function readPage(html: string): ReadPage {
     }
     flush();
     if (/^h[1-6]$/.test(tag)) heading = !close;
+    if (tag === "a") link = !close && !MAP_LINK.test(attr(attrs, "href").trim());
     if (!close) {
       if (stack.length >= DEPTH) over++;
       else {
