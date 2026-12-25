@@ -12,6 +12,7 @@
 import { carriedAcross, committedVersion, fractionalInternals as F, stateUnder, tableInternals as T, type Seed, type State } from "../table";
 import { directorySteps, type Directory } from "../google/compute";
 import { runSync, STEP_EVERY, together, type Steps } from "../stepping";
+import { runSliced } from "../radar/steps";
 import { monthIdx, type WCompany, type WLeader, type WPerson, type WSeat, type World } from "./find";
 import { isSmall } from "./evidence";
 import { goingNow, ranksNow, statedNow, undatedSeat } from "../seatNow";
@@ -205,4 +206,14 @@ function* makeDir(seed: Seed, s: State): Steps<Directory> {
   dirs.set(s, d);
   if (ver !== null && !(lastDir && lastDir.ver > ver)) lastDir = { seed, ver, d };
   return d;
+}
+
+/**
+ * What every member's ways in are matched against (worldOf, directoryOf), ready when it returns: worked out in steps when it is
+ * not kept. For whoever reads many members one after another (a start, the weekly emails), before the first of them: worked out
+ * in one go with that one's, it held everyone for a third of a second.
+ */
+export async function worldReady(seed: Seed, s: State, nowMs = Date.now()): Promise<void> {
+  await runSliced(worldSteps(seed, s, nowMs), "world");
+  await runSliced(directoryOfSteps(seed, s), "directory");
 }

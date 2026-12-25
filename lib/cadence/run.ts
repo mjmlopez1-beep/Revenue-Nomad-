@@ -39,6 +39,7 @@ import type { DayWay } from "../dayTypes";
 import { radarPrefs, type RadarRow } from "../radar/types";
 import { radarUnsubscribeUrl, radarView, warmCrystal } from "../radar";
 import { homeNetwork } from "../peers";
+import { worldReady } from "../paths/world";
 import { podsOn } from "../pods/core";
 import { emailEnabled, sendEmail } from "../email";
 import { emailLinker } from "../emailIn";
@@ -88,7 +89,7 @@ function onFor(s: State, id: string): Set<SchedKind> {
   return out;
 }
 /** Logged alerts that are Merlin's own emails, not one a member set up. */
-const OWN_ALERTS = new Set(["radar", "digest", "toinvite", "podpicks", "grow", "follows", "known", "message", "peer", "seat"]);
+const OWN_ALERTS = new Set(["radar", "digest", "toinvite", "podpicks", "grow", "follows", "known", "looking", "message", "peer", "seat"]);
 /** An alert the member set up wrote to them in the last 14 days, and not yet in these 7: a place is kept for it. */
 function alertDue(s: State, id: string, nowMs: number): boolean {
   const own = (s.alertLog?.[id] ?? []).filter((x) => x.channel === "email" && !OWN_ALERTS.has(x.alert) && !x.alert.startsWith("proposal") && nowMs - Date.parse(x.at) < 2 * CAP_DAYS * DAY);
@@ -238,6 +239,7 @@ export async function makeWeekly(seed: Seed, s: State, m: Member, base: string, 
     };
   });
   let map: Parameters<typeof weeklyMail>[0]["map"] = null;
+  await worldReady(seed, s, nowMs);
   const { counts: c, partial } = mapCountsNow(seed, s, m, nowMs);
   if (!partial && mapWeekWords(c)) map = { paths: c.paths, fractionals: c.fractionals, newPaths: Math.min(c.newWeek, c.paths), newFr: Math.min(c.newFr, c.fractionals) };
   // The map isn't finished and there is no role to write about: not "nothing new" yet.

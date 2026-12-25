@@ -248,6 +248,13 @@ async function main() {
   check("options: time, picks; add-ons on", A0.options.operator.ms === 20_000 && A0.options.operator.picks === 1 && A0.options.build.picks === 1 && A.addonsOn(A0).join() === "Sales hiring support");
   check("raw events kept, bounded", A0.raw.length > 0 && A0.raw.length <= CT.CAPS.raw);
   check("words: 20 sec, 1.5 min, 5 min", A.minWords(20_000) === "20 sec" && A.minWords(90_000) === "1.5 min" && A.minWords(300_000) === "5 min" && A.minShort(90_000) === "1.5m");
+  // Chart audit, Dec 24, 2026: 57 seconds read "60 sec", two hours less half a minute "1 hr 60 min", a glance "0 sec" beside a bar.
+  check("words: a part that rounds up to a whole one is that whole one", A.minWords(57_000) === "1 min" && A.minWords(119.5 * MIN) === "2 hr" && A.minWords(59.8 * MIN) === "1 hr" && A.minWords(65 * MIN) === "1 hr 5 min" && A.minWords(120 * MIN) === "2 hr", [57_000, 119.5 * MIN, 59.8 * MIN, 65 * MIN].map(A.minWords));
+  const everySec = Array.from({ length: 4 * 3600 }, (_, i) => A.minWords(i * 1000));
+  check("  at every second of four hours: never 60 of anything, and never less than the second before", everySec.every((w) => !/\b60\b/.test(w)) && everySec.every((w, i) => { const n = (x: string) => { const h = /([\d.]+) hr/.exec(x), m = /([\d.]+) min/.exec(x), k = /([\d.]+) sec/.exec(x); return Number(h?.[1] ?? 0) * 3600 + Number(m?.[1] ?? 0) * 60 + Number(k?.[1] ?? 0); }; return i === 0 || n(w) >= n(everySec[i - 1]); }));
+  check("  a glance is 1 sec, and no time at all is 0", A.minWords(300) === "1 sec" && A.minWords(0) === "0 sec" && A.minShort(119.5 * MIN) === "2h");
+  const doc = Array.from({ length: 12 }, (_, i) => ({ id: `s${i}`, ms: i === 9 ? 0 : (i + 1) * 1000 }));
+  check("the sections read longest, in the document's order, and never one nobody read", A.mostRead(doc, 6).map((x) => x.id).join() === "s5,s6,s7,s8,s10,s11" && A.mostRead(doc, 40).length === 11 && A.mostRead([], 6).length === 0 && A.mostRead([{ ms: 5 }, { ms: 5 }, { ms: 5 }], 2).length === 2);
   // Through the server, with the document's own titles.
   now = sentMs + 2 * DAY + 3 * HOUR + 20_000;
   await beacon(tok, [{ t: "sec", id: "b3", ms: 20_000 }, { t: "sec", id: "made-up", ms: 1000 }, { t: "sec", id: "pricing", ms: 1000 }], cookieB, now, { ua: LAPTOP });

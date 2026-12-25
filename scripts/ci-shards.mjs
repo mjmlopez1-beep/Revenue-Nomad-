@@ -6,11 +6,12 @@
  * out as NEW_SECONDS.
  *
  *   node scripts/ci-shards.mjs names <i>/<n>       the suites of job i of n, on one line
- *   node scripts/ci-shards.mjs lane <k>/<n> "<suites>"   lane k of n's part of one job's suites (scripts/test-ci.sh LANES)
+ *   node scripts/ci-shards.mjs lane <k>/<n> "<suites>"   lane k of n's part of one job's suites (scripts/test-ci.sh LANES), or
+ *                                                  lane n+1's: those that have the machine to themselves (ALONE)
  *   node scripts/ci-shards.mjs plan <n>            each job's minutes, which are its longest lane's, and number of suites
- *   node scripts/ci-shards.mjs verify <n> <dir>    the job "test": <dir> holds every job's summary.json in a folder of its
- *                                                  own. Exits 1 unless exactly n jobs reported, every suite was run by
- *                                                  exactly one of them, and every one passed.
+ *   node scripts/ci-shards.mjs verify <n> <dir>    the job "test", at its end: <dir> holds every job's summary.json in a folder
+ *                                                  of its own. Exits 1 unless exactly n jobs reported, every suite was run
+ *                                                  by exactly one of them, and every one passed.
  *   node scripts/ci-shards.mjs times <summary.json> [more]   writes scripts/suite-seconds.json from these runs
  *
  * names, plan and verify take "flag-sensitive" as their last word: the same for the suites that run once more with production's
@@ -84,9 +85,21 @@ export function faults(suites, n, summaries) {
  * How many suites run side by side on one of GitHub's machines (LANES in ci.yml and try.yml). One at a time they kept 0.7 of its
  * 4 processors busy: most of a suite is waiting for a page, a clock or an answer (measured 2026-12-24).
  */
-export const LANES = 2;
-/** The suites, shared by n jobs of LANES lanes: each job's longest lane is how long it takes. */
-export const planOf = (suites, times, n) => deal(suites, times, n).map((j) => ({ suites: j.suites, seconds: Math.max(...deal(j.suites, times, LANES).map((l) => l.seconds)) }));
+export const LANES = 3;
+/**
+ * The suites that hold Merlin to a time under 2 seconds, or to its own time without something. Beside another suite they would
+ * measure that one too, so they run one by one when the job's lanes are done.
+ */
+export const ALONE = ["db-mirror", "db-reads", "first-win", "fresh", "granola", "proposals2", "search-stress", "stalepasses", "warmfix"];
+/** One job's suites in n lanes, and after those one more lane: the suites that run alone. One lane runs them all one by one anyway. */
+export const lanesOf = (suites, times, n) => (n === 1 ? [...deal(suites, times, 1), { seconds: 0, suites: [] }] : [...deal(suites.filter((s) => !ALONE.includes(s)), times, n), ...deal(suites.filter((s) => ALONE.includes(s)), times, 1)]);
+/** The suites, shared by n jobs. A suite that runs alone takes the time of every lane. */
+export const jobsOf = (suites, times, n, lanes = LANES) => deal(suites, { ...times, ...Object.fromEntries(ALONE.map((s) => [s, (times[s] ?? NEW_SECONDS) * lanes])) }, n).map((j) => j.suites);
+/** Those jobs, each with how long it takes: its longest lane, and then the suites that run alone. */
+export const planOf = (suites, times, n, lanes = LANES) => jobsOf(suites, times, n, lanes).map((mine) => {
+  const all = lanesOf(mine, times, lanes).map((l) => l.seconds);
+  return { suites: mine, seconds: Math.max(...all.slice(0, -1)) + all.at(-1) };
+});
 
 /** The seconds each suite took on CI. */
 export const times = () => JSON.parse(readFileSync(TIMES, "utf8"));
@@ -94,13 +107,12 @@ function main([what, a, b, ...more]) {
   const suites = [b, ...more].includes(FLAGS) ? flagSuites : allSuites;
   if (what === "names") {
     const [i, n] = String(a).split("/").map(Number);
-    const mine = deal(suites(), times(), n)[i - 1];
-    if (!mine?.suites.length) throw new Error(`no job ${a}`);
-    return console.log(mine.suites.join(" "));
+    if (!(n >= 1) || !(i >= 1 && i <= n)) throw new Error(`no job ${a}`);
+    return console.log(jobsOf(suites(), times(), n)[i - 1].join(" "));
   }
   if (what === "lane") {
     const [i, n] = String(a).split("/").map(Number);
-    const mine = deal(String(b).split(/[\s,]+/).filter(Boolean), times(), n)[i - 1];
+    const mine = lanesOf(String(b).split(/[\s,]+/).filter(Boolean), times(), n)[i - 1];
     if (!mine) throw new Error(`no lane ${a}`);
     return console.log(mine.suites.join(" "));
   }
@@ -137,6 +149,6 @@ function main([what, a, b, ...more]) {
     const all = new Set(allSuites());
     return writeFileSync(TIMES, `${JSON.stringify(Object.fromEntries(Object.entries(t).filter(([k]) => all.has(k)).sort(([x], [y]) => (x < y ? -1 : 1))), null, 0).replace(/,"/g, ',\n"')}\n`);
   }
-  throw new Error("usage: ci-shards.mjs names <i>/<n> [flag-sensitive] | lane <k>/<n> "<suites>" | plan <n> [flag-sensitive] | verify <n> <dir> [flag-sensitive] | times <summary.json>");
+  throw new Error('usage: ci-shards.mjs names <i>/<n> [flag-sensitive] | lane <k>/<n> "<suites>" | plan <n> [flag-sensitive] | verify <n> <dir> [flag-sensitive] | times <summary.json>');
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

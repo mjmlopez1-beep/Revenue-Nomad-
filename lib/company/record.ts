@@ -202,7 +202,7 @@ export function routeWay(name: string | null, v: Pick<WayInView, "routes" | "loc
   if (intro) return introBy(intro);
   const cold = routes.filter((r) => r.between === 0 && !last(r).company);
   const named = cold.find((r) => isNamed(last(r)));
-  if (named) return { kind: "write", nodes: nodes(named), head: `${last(named).label} decides there.`, button: `Write to ${firstName(last(named).label)}`, route: named.id };
+  if (named) return { kind: "write", nodes: nodes(named), head: `${last(named).label} decides there.`, button: `Write to ${firstName(last(named).label)}`, route: named.id, ...(named.src === "linkedin" ? { linked: true as const } : {}) };
   if (cold[0]) return { kind: "write", nodes: nodes(cold[0]), head: `Merlin has ${lc(last(cold[0]).label)} on file.`, button: "See who decides", route: null };
   // Someone who held a seat there and left: only when nobody who decides and nobody nearer is on file.
   const held = near(routes.filter((r) => through(r) && r.src === "fellow"));
@@ -294,7 +294,7 @@ export function nextStepOf(x: { name: string | null; status: CompanyStatus; way:
   if (ask?.state === "asked") return { key: "nudge", label: `Nudge ${firstName(ask.who)}`, due, late };
   if (x.status.key === "reach") return { key: x.way.catchUp ? "write" : x.way.kind === "intro" || x.way.kind === "held" ? "ask" : x.way.kind === "find" ? "find" : x.way.kind === "locked" ? "open" : "write", label: x.way.button, due: null, late: 0 };
   if (!isOpen(x.status.key)) return NONE;
-  if (deal && waitsOnMember(deal, x.lastOut)) return { key: "reply", label: deal.to.name ? `Reply to ${firstName(deal.to.name)}` : "Write back", due, late };
+  if (deal && waitsOnMember(deal, x.lastOut)) return { key: "reply", label: deal.to.name && !deal.other ? `Reply to ${firstName(deal.to.name)}` : "Write back", due, late };
   return { key: "follow", label: "Follow up", due, late };
 }
 

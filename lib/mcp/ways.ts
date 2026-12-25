@@ -18,8 +18,9 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { loadSeed, loadState } from "../table";
 import { companyInternalOf, routesOf, wayInOf, waysTally } from "../paths/ways";
-import { asksAt } from "../paths";
+import { asksAt, waysReady } from "../paths";
 import { HOW_ESTIMATED, WAY_BANDS, betweenWords } from "../paths/rank";
+import { connFast } from "./fast";
 import { ToolProblem, type Ctx, type ToolOut } from "./tools";
 
 type Run = (ctx: Ctx, work: () => Promise<ToolOut>) => Promise<CallToolResult>;
@@ -29,6 +30,7 @@ export async function waysIn(ctx: Ctx, a: { company_id?: string }): Promise<Tool
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const id = companyInternalOf(seed, s, String(a.company_id ?? ""));
   if (!id) throw new ToolProblem("That company isn't on Merlin. Pass company_id from search_companies or get_company.");
+  if (connFast()) await waysReady(seed, s, ctx.member);
   const v = wayInOf(seed, s, ctx.member, id);
   if (v.locked)
     return {

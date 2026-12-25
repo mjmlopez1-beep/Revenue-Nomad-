@@ -118,13 +118,28 @@ let jobLast = false;
 export const ordered = (): boolean => process.env.RN_LIST_ORDER !== "off";
 /** Run `fn` as a long job, one after another in the order they came (above). */
 export const inOrder = <T>(fn: () => Promise<T>): Promise<T> => (ordered() ? job.run(++jobs, async () => (await inTurn(), fn())) : fn());
+/** Above every list's number: an assistant's call goes behind the members' lists, whichever came first. */
+const CALLS = 1e9;
+/** While lists wait, one of this many of their turns is a call's: a page may be waiting for something a call began to work out. */
+const CALL_EVERY = 4;
+let sinceCall = 0;
+/**
+ * Run one call of a member's assistant (lib/mcp/server.ts), short or long. Its first turn comes as any short read's does, so a
+ * short call never stands behind the long jobs. What is left after that turn is a long job behind every member's list
+ * (inOrder): nobody at a screen waits for it. So however many calls are under way, a page's short reads have every other
+ * turn, and a first list has three of every four of the rest.
+ */
+export const besideAll = async <T>(fn: () => Promise<T>): Promise<T> => (await forAll(inTurn), ordered() ? job.run(CALLS + ++jobs, fn) : fn());
 /** Run `fn`, work others wait for too, in no job: it never waits for the job of whoever asked first. */
 export const forAll = <T>(fn: () => T): T => job.run(null, fn);
 /** Whether this runs in a long job (inOrder). */
 export const inJob = (): boolean => !!job.getStore();
 function takeTurn(): (() => void) | undefined {
   if (jobTurns.size && (!jobLast || !turns.length)) {
-    const first = Math.min(...jobTurns.keys());
+    const waiting = [...jobTurns.keys()];
+    const calls = waiting.filter((n) => n > CALLS);
+    const first = Math.min(...(calls.length && ++sinceCall >= CALL_EVERY ? calls : waiting));
+    if (first > CALLS) sinceCall = 0;
     const l = jobTurns.get(first)!;
     const go = l.shift();
     if (!l.length) jobTurns.delete(first);

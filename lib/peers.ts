@@ -42,7 +42,8 @@ import { handBack, runSliced } from "./radar/steps";
 import { timed } from "./slow";
 import { directoryCount } from "@/app/post/fractionalsModel";
 import { crystalCompanyIds, warmCrystal } from "./radar";
-import { contactsOf } from "./paths";
+import { connFast } from "./mcp/fast";
+import { contactsOf, contactsSteps } from "./paths";
 import { personOfContact } from "./paths/find";
 import { worldOf } from "./paths/world";
 import { linksOf, pairOk } from "./paths/links";
@@ -518,13 +519,16 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Peer
   const seenIds = new Set<string>();
   let contacts: ReturnType<typeof contactsOf>["contacts"] = [];
   try {
-    contacts = contactsOf(seed, s, me, nowMs).contacts;
+    contacts = (yield* contactsSteps(seed, s, me, nowMs)).contacts;
   } catch {
     contacts = [];
   }
+  yield;
   const w = contacts.length ? worldOf(seed, s, nowMs) : null;
   const groups = F.personIndex(F.viewGraph(seed, s), s).groups;
+  let at = 0;
   for (const c of contacts) {
+    if ((++at & STEP_EVERY) === 0) yield;
     let memberId = c.member && c.member !== me.id ? c.member : null;
     let rec: FractionalRec | undefined;
     if (!memberId && w) {
@@ -723,7 +727,13 @@ function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: 
 export async function peerPicks(token: string | null, companyPub: string, rolePub: string | null, forTeam = false, nowMs = Date.now()): Promise<PeerPicks | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
-  return me ? picksOf(seed, s, me, companyPub, rolePub, forTeam, nowMs) : null;
+  if (!me) return null;
+  // What the picks read of the whole table, in steps first: the member's Crystal Ball and the directory's records.
+  if (connFast()) {
+    await warmCrystal(seed, s, me, nowMs).catch(() => undefined);
+    await runSliced(recsSteps(seed, s, me, nowMs), "peers.picks");
+  }
+  return picksOf(seed, s, me, companyPub, rolePub, forTeam, nowMs);
 }
 
 /* ---------- search in the sheets, and inviting a fractional who isn't on Merlin yet ---------- */
@@ -1153,7 +1163,7 @@ export function* addressSteps(seed: Seed, s: State, me: Member, recs: Fractional
   function* ownSteps(): Steps<Map<string, string>> {
     const out = new Map<string, string>();
     try {
-      const contacts = contactsOf(seed, s, me, nowMs).contacts;
+      const { contacts } = yield* contactsSteps(seed, s, me, nowMs);
       if (contacts.length) {
         const w = worldOf(seed, s, nowMs);
         const groups = F.personIndex(F.viewGraph(seed, s), s).groups;
@@ -2038,7 +2048,11 @@ function* workTies(x: Ctx, seed: Seed, s: State, nowMs: number): Steps<Ties> {
   // Who the viewer knows already: a conversation, a connection, or their own contacts (the Fractionals page's own list).
   const talkedTo = new Set(x.convWith.keys());
   const known = new Set(people.filter((p) => p.connected || talkedTo.has(p.id) || (s.inviteJoins ?? []).some((j) => j.by === me.id && j.invitee === p.id && !j.skip)).map((p) => p.id));
-  for (const c of contactsOf(seed, s, me, nowMs).contacts) ((id) => id && known.add(id))(memberOfContact(seed, s, c, nowMs));
+  let at = 0;
+  for (const c of (yield* contactsSteps(seed, s, me, nowMs)).contacts) {
+    if ((++at & STEP_EVERY) === 0) yield;
+    ((id) => id && known.add(id))(memberOfContact(seed, s, c, nowMs));
+  }
   return { people: people.map(({ connected: _c, ...p }) => p), known, talked: talkedTo, myFn }; // eslint-disable-line @typescript-eslint/no-unused-vars
 }
 

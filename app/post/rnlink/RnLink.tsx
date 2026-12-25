@@ -16,7 +16,7 @@
  *
  * The page never sends an email: the server looks up the member's own verified addresses with its own key.
  */
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { HowThis } from "../HowThis";
 import {
   RN_FOUND_LINE,
@@ -95,10 +95,13 @@ export function RnLinkCard({
   on,
   where,
   onChanged,
+  onShown,
 }: {
   on: boolean;
   where: "setup" | "settings";
   onChanged?: () => void | Promise<void>;
+  /** The answer is here and the card is on the page. */
+  onShown?: () => void;
 }) {
   const [w, setW] = useRnLink(on);
   const [open, setOpen] = useState(false);
@@ -106,7 +109,11 @@ export function RnLinkCard({
   const [said, setSaid] = useState<string | null>(null);
   // Asked for by the member's own tap, in Settings: Merlin hasn't looked, or just did and found none.
   const ask = where === "settings" && (w?.status === "ask" || (w?.status === "none" && !!said));
-  if (!w?.on || (w.status !== "found" && !ask)) return null;
+  const shown = !!w?.on && (w.status === "found" || ask);
+  const tell = useRef(onShown);
+  tell.current = onShown;
+  useEffect(() => void (shown && tell.current?.()), [shown]);
+  if (!w || !shown) return null;
   const linked = !!w.linked;
   const review = w.review ?? null;
   if (where === "setup" && !linked && (w.dismissed || !review)) return null;

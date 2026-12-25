@@ -179,8 +179,8 @@ const whole = run("whole", "1000000000");
 const steps = run("steps", "0.001");
 const names = Object.keys(whole.out);
 check(`the same ${names.length} answers were asked for`, names.length >= 200 && names.length === Object.keys(steps.out).length, [names.length, Object.keys(steps.out).length]);
-/** What a page's long work gives the thread back at least, a run: about half of what it does at this size. */
-const BACK = { first: 200, list: 14, ask: 4, warm: 60, crystal: 17, out: 8, fractionals: 6, reach: 10, peers: 7, ties: 4 };
+/** What a page's long work gives the thread back at least, a run: about half of what it does at this size (the map: once, its members know few companies). */
+const BACK = { first: 200, list: 14, ask: 4, warm: 60, crystal: 17, out: 8, fractionals: 6, reach: 10, peers: 7, ties: 4, map: 1 };
 const backs = Object.fromEntries(Object.entries(steps.stretches).map(([k, t]) => [k, Math.round((t.n - t.runs) / Math.max(1, t.runs))]));
 console.log(`     hand-backs a run: ${Object.entries(backs).map(([k, n]) => `${k} ${n}`).join(", ")}`);
 for (const [k, least] of Object.entries(BACK)) check(`work really ran in steps: ${k}`, backs[k] >= least, backs);
