@@ -40,7 +40,7 @@
  * Nothing here logs: the caller counts outcomes, never names, emails or domains.
  */
 import { LOOKUP_PRICE, PROFILE_PRICE, SEARCH_PRICE, type SearchResult } from "./types";
-import { ownKeys } from "../ownKeys";
+import { parseOwn } from "../ownKeys";
 
 export const FIRECRAWL_SCRAPE_URL = "https://api.firecrawl.dev/v2/scrape";
 export const FIRECRAWL_SEARCH_URL = "https://api.firecrawl.dev/v2/search";
@@ -85,7 +85,7 @@ async function answerOf(res: Response): Promise<unknown> {
       }
       parts.push(r.value);
     }
-    return JSON.parse(new TextDecoder().decode(Buffer.concat(parts)));
+    return parseOwn(new TextDecoder().decode(Buffer.concat(parts)));
   } catch {
     return null;
   }
@@ -128,7 +128,7 @@ export async function callCapability(alexandria: Record<string, unknown>, o: Loo
   } catch {
     return { ok: false, out: { s: "error", code: "network", credits: 0 } };
   }
-  const body = obj(ownKeys(await answerOf(res)));
+  const body = obj(await answerOf(res));
   if (res.status === 402) return { ok: false, out: { s: "error", code: "key", credits: 0, spent: true } };
   if (res.status === 401 || res.status === 403) return { ok: false, out: { s: "error", code: "key", credits: 0 } };
   if (res.status === 429) return { ok: false, out: { s: "error", code: "rate", credits: 0 } };
@@ -205,7 +205,7 @@ export async function webSearch(query: string, o: LookupOpts & { searchUrl?: str
   } catch {
     return { s: "error", code: "network", credits: 0 };
   }
-  const body = obj(ownKeys(await answerOf(res)));
+  const body = obj(await answerOf(res));
   if (res.status === 401 || res.status === 402 || res.status === 403) return { s: "error", code: "key", credits: 0 };
   if (res.status === 429) return { s: "error", code: "rate", credits: 0 };
   if (!res.ok || !body || body.success === false) return { s: "error", code: "provider", credits: 0 };
