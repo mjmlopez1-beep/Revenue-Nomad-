@@ -135,6 +135,7 @@ const said = (id: string, more: Record<string, unknown> = {}) => ({ ...sample(id
 
 async function main() {
   const { readLines } = await import("../lib/proposals/reader");
+  const { filePid } = await import("../lib/apart/files");
   const { fileText } = await import("../lib/moneySow/text");
   const { build } = await import("../lib/moneySow/build");
   const { check: checked, Reading } = await import("../lib/moneySow/check");
@@ -769,11 +770,20 @@ async function main() {
     eq("the route says so too: too big, and no file at all", statuses, [413, 400]);
     // A line made to keep the reader's patterns busy: minutes for one file, with everybody waiting, before long lines were cut.
     for (const [name, words] of [["240,000 dots on one line", ".".repeat(240_000)], ["a line of marks that never close", "**a ".repeat(50_000)]] as const) {
-      const from = process.cpuUsage();
+      const from = performance.now();
       const r = await readSow(tok("mem_dana"), { name: "notes.md", buf: Buffer.from(`Notes\n${words}\n`) }, { rules: true });
-      const spent = process.cpuUsage(from);
-      check(`${name}: answered within seconds`, !r.ok && (spent.user + spent.system) / 1e6 < 12, [r, spent]);
+      const spent = performance.now() - from;
+      check(`${name}: answered within seconds`, !r.ok && spent < 25_000, [r, spent]);
     }
+    // The process it is read in is stopped after 10 seconds (scripts/test-apart.mts); here it goes at once.
+    const stopped = readSow(tok("mem_dana"), { name: "handbook.txt", buf: Buffer.from("The Client pays $8,500 a month on 30 days notice.\n".repeat(4_000)) }, { rules: true });
+    const until = performance.now() + 20_000;
+    let was: number | null = null;
+    while (performance.now() < until && !was) (await new Promise((go) => setTimeout(go, 5)), (was = filePid()));
+    process.kill(was!, "SIGKILL");
+    const late = await stopped;
+    check("a file that is stopped: Upload the SOW on its own", !late.ok && late.code === "slow" && late.say === "This file took too long to read. Upload the SOW on its own." && late.title === "handbook.txt took too long to read." && late.line === "Pick the SOW on its own.", late);
+    check("  and the next one is read", await readSow(tok("mem_dana"), await fileOf("invoice"), { rules: true }).then((r) => !r.ok && r.code === "invoice"));
     check("a text of 500,000 letters is too long, and isn't opened", await readSow(tok("mem_dana"), { name: "notes.txt", buf: Buffer.from("The Client pays $8,500 a month. ".repeat(16_000)) }, { rules: true }).then((r) => !r.ok && r.code === "long"));
     check("none of them was sent anywhere or left a draft", sent.length === n && !(await mine("mem_dana"))?.drafts?.length, sent.length - n);
     const ten = await Promise.all(Array.from({ length: 45 }, () => post(tok("mem_dana"), null, {}, false)));
