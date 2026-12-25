@@ -1126,19 +1126,6 @@ const PIECE: [RegExp, RegExp][] = [
   [/\badd[- ]?on\b/, /\badd[- ]?on\b|\boptional\b/],
   [/\bretainer\b|\bmonthly\b/, /\bretainer\b|\ba month\b|\bmonthly\b|\bper month\b/],
 ];
-/** What a price is for, when it says ("one day", "option two", "advisory"): a price for another shape of work doesn't replace the first. */
-const SCOPE = /\b(?:half a|one|two|three|four|five|\d(?:\.\d)?)(?: and a half)?(?= days?\b)|\b(?:option|tier|package|plan) (?:one|two|three|[abc123])\b|\b(?:advisory|hands-on|lighter|full(?:er)?|smaller|part[- ]time)\b|\byear (?:one|two|three|\d)\b/g;
-const scopesIn = (s: string): string[] => s.match(SCOPE) ?? [];
-const scopeOf = (m: Mention, asked = ""): string => {
-  const own = scopesIn(`${m.before} ${m.tail}`);
-  const all = scopesIn(m.sent);
-  return (own.length ? own : new Set(all).size === 1 ? all.slice(0, 1) : scopesIn(asked)).join("|");
-};
-/** The question a turn answers, with "And two?" read as days. */
-const askedBefore = (sents: Sentence[][], k: number): string => {
-  const s = k > 0 ? sents[k - 1][sents[k - 1].length - 1] : undefined;
-  return s?.asks ? s.text.replace(/\b(one|two|three|four|five)\s*$/, "$1 days") : "";
-};
 /** An answer with no figure in it ("yes, that works", "that's too much") settles the prices the other side just put. */
 function settle(turns: Turn[], texts: string[], sents: Sentence[][], sides: Map<string, Side>, all: Mention[], k: number): void {
   if (!all.length || !sents[k].length) return;
@@ -1156,21 +1143,6 @@ function settle(turns: Turn[], texts: string[], sents: Sentence[][], sides: Map<
   for (; j >= back && (turns[j].who ? other(j) || nod(j) : !block.size); j--) block.add(j);
   const open = all.filter((m) => block.has(m.turn) && m.turn < k && m.stance !== "refused" && m.stance !== "agreed" && !m.back);
   const first = sents[k].slice(0, 3);
-  // Two prices for two shapes of work, and one of them picked: "Let's go with the two days", "Option one, please".
-  if (mine !== "member") {
-    const near = all.filter((m) => m.turn < k && m.turn >= k - 6 && !m.upTo && !m.back && m.stance === "offered" && !m.echo && m.proof === "own");
-    const shape = (m: Mention) => scopeOf(m, askedBefore(sents, m.turn));
-    const shapes = near.filter(shape);
-    if (new Set(shapes.map(shape)).size > 1 && !first.some((s) => s.asks)) {
-      const text = first.map((s) => s.text).join(" . ").slice(0, 300);
-      const picks = new Set(scopesIn(/\bdays?\b/.test(text) ? text : text.replace(/(?<!(?:option|tier|package|plan) )\b(one|two|three|four|five)\b/g, "$1 days")));
-      const hit = picks.size === 1 && !MAYBE.test(text) ? shapes.filter((m) => shape(m).split("|").includes([...picks][0])) : [];
-      if (hit.length === 1) {
-        (hit[0].stance = "agreed"), (hit[0].set = k);
-        return;
-      }
-    }
-  }
   if (!open.length) return secondThought(turns, texts, sents, all, k, other, nod);
   const askedLast = open.filter((m) => m.asks && !m.upTo);
   for (let i = 0; i < first.length; i++) {
