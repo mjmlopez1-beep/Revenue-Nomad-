@@ -778,6 +778,126 @@ Notice 30 days at any time.
 Harborline Data, LLC, by Marcus Bell, 12/22/2026
 Vera Tran, 12/22/2026
 `, r: { client: q({ name: "Harborline Group Holdings, Inc." }, "Invoices go to Harborline Group Holdings, Inc., which pays bills for all its companies."), prices: [M("$10,000", "$10,000 per month, January 4, 2027 to June 30, 2027")], first_day: q({ date: "2027-01-04" }, "January 4, 2027 to June 30, 2027"), last_day: q({ date: "2027-06-30" }, "January 4, 2027 to June 30, 2027"), after: q({ what: "month_to_month" }, "then month to month"), notice: q({ number: 30, unit: "day" }, "Notice 30 days at any time."), early: q({ can: true }, "Notice 30 days at any time."), signed: q({ date: "2026-12-22" }, "Vera Tran, 12/22/2026") } },
+{ id: "K1", truth: "Alderbrook $4,200/mo Jan 4 2027, m2m, 30d; signed; no reason section first", text: `FRACTIONAL FINANCE AGREEMENT
+
+Alderbrook Labs, Inc., a Delaware corporation ("Company"), and Vera Tran ("Advisor") agree:
+
+(a) Advisor serves as part-time controller beginning January 4, 2027, on a month-to-month basis.
+(b) Company pays Advisor $4,200 per month, in arrears, within 15 days of the invoice.
+(c) Neither side has to explain why it is ending this agreement. Notice of ending is given by email, 30 days ahead.
+(d) Advisor's late invoices, those sent more than 60 days after the month they are for, are not paid.
+
+Company: Alderbrook Labs, Inc.
+By: Renee Oduya, CFO
+Signed: December 15, 2026
+
+Advisor: Vera Tran
+Signed: December 15, 2026
+`, r: { client: q({ name: "Alderbrook Labs, Inc." }, `Alderbrook Labs, Inc., a Delaware corporation ("Company")`), prices: [M("$4,200", "Company pays Advisor $4,200 per month")], first_day: q({ date: "2027-01-04" }, "beginning January 4, 2027"), after: q({ what: "month_to_month" }, "on a month-to-month basis"), notice: q({ number: 30, unit: "day" }, "Notice of ending is given by email, 30 days ahead."), early: q({ can: true }, "Neither side has to explain why it is ending this agreement."), signed: q({ date: "2026-12-15" }, "Signed: December 15, 2026") } },
+{ id: "K2", truth: "Second amendment: $8,000 now, $8,800 from Jul 1 2027; ends Dec 31 2027", text: `SECOND AMENDMENT
+
+Parties: Coppervale Health (Client), Tran Advisory (Consultant)
+Original SOW: signed February 9, 2026
+Change 1: From July 1, 2027 the retainer is $8,800 a month instead of $8,000 a month.
+Change 2: The SOW now ends on December 31, 2027.
+All other terms stay as they are.
+
+Dana Whitfield for Coppervale Health, 18 December 2026
+Vera Tran for Tran Advisory, 18 December 2026
+`, r: { client: q({ name: "Coppervale Health" }, "Parties: Coppervale Health (Client)"), prices: [M("$8,800", "From July 1, 2027 the retainer is $8,800 a month instead of $8,000 a month.")], first_day: q({ date: "2026-02-09" }, "Original SOW: signed February 9, 2026"), last_day: q({ date: "2027-12-31" }, "The SOW now ends on December 31, 2027."), signed: q({ date: "2026-12-18" }, "Vera Tran for Tran Advisory, 18 December 2026") } },
+{ id: "K3", truth: "Dunmere Freight Lines (sister co signs), affiliate named; $6,300", text: `Statement of Work
+
+This SOW is between Dunmere Freight Lines, LLC ("Client") and Vera Tran. Client is an affiliate of Dunmere Freight, Inc., whose Master Agreement of May 1, 2025 applies to this SOW.
+
+Fee: $6,300 each month
+Dates: February 1, 2027 through January 31, 2028
+Either party may end this SOW on 60 days' written notice.
+
+Dunmere Freight Lines, LLC            Vera Tran
+/s/ Marcus Bell, President            /s/ Vera Tran
+January 5, 2027                       January 5, 2027
+`, today: "2027-01-06", r: { client: q({ name: "Dunmere Freight, Inc." }, "Client is an affiliate of Dunmere Freight, Inc."), prices: [M("$6,300", "Fee: $6,300 each month")], first_day: q({ date: "2027-02-01" }, "Dates: February 1, 2027 through January 31, 2028"), last_day: q({ date: "2028-01-31" }, "Dates: February 1, 2027 through January 31, 2028"), notice: q({ number: 60, unit: "day" }, "Either party may end this SOW on 60 days' written notice."), early: q({ can: true }, "Either party may end this SOW on 60 days' written notice."), signed: q({ date: "2027-01-05" }, "January 5, 2027") } },
+{ id: "K4", truth: "£? no: day rate $1,450, min 6 days a month => min $8,700; ask", text: `Kestrel Bio + Vera Tran
+Interim head of people
+
+Day rate: $1,450
+Days: at least 6 a month
+Start: 18 January 2027
+Notice: 10 working days by either side
+
+Agreed by email on December 22, 2026: Dana Whitfield, Kestrel Bio
+`, r: { client: q({ name: "Kestrel Bio" }, "Agreed by email on December 22, 2026: Dana Whitfield, Kestrel Bio"), prices: [M("$1,450", "Day rate: $1,450", "total")], first_day: q({ date: "2027-01-18" }, "Start: 18 January 2027"), notice: q({ number: 10, unit: "day" }, "Notice: 10 working days by either side"), signed: q({ date: "2026-12-22" }, "Agreed by email on December 22, 2026: Dana Whitfield, Kestrel Bio") } },
+{ id: "K5", truth: "Millbrook fortnightly payroll $3,750, annual shown $97,500", text: `Part-time services agreement
+
+Client: Millbrook AI
+Contractor: Vera Tran
+Pay: $3,750 every two weeks, on Millbrook AI's normal pay days (about $97,500 a year)
+First day: Monday, January 11, 2027
+Term: one year, then it ends
+Notice: 30 days from either side at any time
+
+Signed for Millbrook AI: Renee Oduya, December 19, 2026
+Signed: Vera Tran, December 19, 2026
+`, r: { client: q({ name: "Millbrook AI" }, "Client: Millbrook AI"), prices: [M("$97,500", "about $97,500 a year", "year")], first_day: q({ date: "2027-01-11" }, "First day: Monday, January 11, 2027"), length: q({ number: 1, unit: "year" }, "Term: one year, then it ends"), after: q({ what: "ends" }, "one year, then it ends"), notice: q({ number: 30, unit: "day" }, "Notice: 30 days from either side at any time"), early: q({ can: true }, "Notice: 30 days from either side at any time"), signed: q({ date: "2026-12-19" }, "Signed: Vera Tran, December 19, 2026") } },
+{ id: "K6", truth: "Pinecrest rising by quarter: Q1 5,000 Q2 6,000 Q3 7,000 Q4 8,000 per month", text: `Statement of Work
+
+Client: Pinecrest Labs
+Consultant: Vera Tran
+The work runs from January 1, 2027 through December 31, 2027 and does not renew.
+
+Quarter | Monthly fee
+Q1 2027 | $5,000
+Q2 2027 | $6,000
+Q3 2027 | $7,000
+Q4 2027 | $8,000
+
+Either party may cancel at any time with 30 days' written notice.
+
+Pinecrest Labs: Dana Whitfield, December 11, 2026
+Consultant: Vera Tran, December 11, 2026
+`, r: { client: q({ name: "Pinecrest Labs" }, "Client: Pinecrest Labs"), prices: [M("$5,000", "Q1 2027 | $5,000", "month", 1, 3), M("$6,000", "Q2 2027 | $6,000", "month", 4, 6), M("$7,000", "Q3 2027 | $7,000", "month", 7, 9), M("$8,000", "Q4 2027 | $8,000", "month", 10, 12)], first_day: q({ date: "2027-01-01" }, "The work runs from January 1, 2027 through December 31, 2027"), last_day: q({ date: "2027-12-31" }, "The work runs from January 1, 2027 through December 31, 2027"), after: q({ what: "ends" }, "does not renew"), notice: q({ number: 30, unit: "day" }, "Either party may cancel at any time with 30 days' written notice."), early: q({ can: true }, "Either party may cancel at any time with 30 days' written notice."), signed: q({ date: "2026-12-11" }, "Consultant: Vera Tran, December 11, 2026") } },
+{ id: "K7", truth: "amendment lowers: $9,000 -> $6,000 from Feb 1; retro-dated effective Dec 1? started already", text: `Amendment to SOW 1
+
+Harborline Data and Vera Tran agree to change SOW 1 as of November 1, 2026.
+The monthly fee of $9,000 is replaced with a monthly fee of $6,000.
+Hours go from 40 to 25 a month.
+
+Marcus Bell, Harborline Data, October 28, 2026
+Vera Tran, October 28, 2026
+`, r: { client: q({ name: "Harborline Data" }, "Harborline Data and Vera Tran agree to change SOW 1"), prices: [M("$6,000", "The monthly fee of $9,000 is replaced with a monthly fee of $6,000.")], signed: q({ date: "2026-10-28" }, "Vera Tran, October 28, 2026") } },
+{ id: "K8", truth: "termination for cause only w/ 10 days to fix; no free exit", text: `Statement of Work
+
+Client: Birchwell Software
+Consultant: Vera Tran
+Term: January 18, 2027 to July 16, 2027
+Fee: $8,250 per month
+Termination: only if the other party breaks this SOW and does not fix it within ten (10) days of being told.
+Renewal: the SOW ends unless both parties sign a new one.
+
+Signed
+Birchwell Software - Marcus Bell - December 21, 2026
+Vera Tran - December 21, 2026
+`, r: { client: q({ name: "Birchwell Software" }, "Client: Birchwell Software"), prices: [M("$8,250", "Fee: $8,250 per month")], first_day: q({ date: "2027-01-18" }, "Term: January 18, 2027 to July 16, 2027"), last_day: q({ date: "2027-07-16" }, "Term: January 18, 2027 to July 16, 2027"), after: q({ what: "ends" }, "the SOW ends unless both parties sign a new one"), notice: q({ number: 10, unit: "day" }, "does not fix it within ten (10) days of being told"), early: q({ can: false }, "only if the other party breaks this SOW"), signed: q({ date: "2026-12-21" }, "Vera Tran - December 21, 2026") } },
+{ id: "K9", truth: "Larkfield Energy Partners LP signs; portfolio of Alderbrook; $20,000 for project paid by 2", text: `Project SOW
+
+Larkfield Energy Partners, LP ("Client"), part of the Alderbrook Labs family of companies, engages Vera Tran.
+Deliverable: a hiring plan.
+Price: $20,000. Half is due on signing, half on delivery.
+Start: January 11, 2027. Delivery: February 19, 2027.
+
+Client: Dana Whitfield, 12/18/2026
+Vera Tran, 12/18/2026
+`, r: { client: q({ name: "Larkfield Energy Partners, LP" }, `Larkfield Energy Partners, LP ("Client")`), prices: [M("$20,000", "Price: $20,000.", "total")], first_day: q({ date: "2027-01-11" }, "Start: January 11, 2027."), last_day: q({ date: "2027-02-19" }, "Delivery: February 19, 2027."), signed: q({ date: "2026-12-18" }, "Vera Tran, 12/18/2026") } },
+{ id: "K10", truth: "Juniper: weekly $2,250 (reading says month)", text: `Work agreement
+
+Client: Juniper Field
+Consultant: Vera Tran
+Juniper Field pays Vera $2,250 a week, billed at the end of each month.
+Starts January 4, 2027 and carries on until either side gives two weeks' notice.
+
+Juniper Field: Renee Oduya, December 17, 2026
+Vera Tran: December 17, 2026
+`, r: { client: q({ name: "Juniper Field" }, "Client: Juniper Field"), prices: [M("$2,250", "Juniper Field pays Vera $2,250 a week, billed at the end of each month.", "month")], first_day: q({ date: "2027-01-04" }, "Starts January 4, 2027"), after: q({ what: "month_to_month" }, "carries on until either side gives two weeks' notice"), notice: q({ number: 2, unit: "week" }, "until either side gives two weeks' notice"), early: q({ can: true }, "until either side gives two weeks' notice"), signed: q({ date: "2026-12-17" }, "Vera Tran: December 17, 2026") } },
 ];
 export const KINDS_WANT: Record<string, string[]> = {
   "a1": ["client: Norwood Dental | amount: $8,500 a month | start: October 1, 2026 | until: March 31, 2027 | then: Renews only if you both agree | signed: September 25, 2026 ? early", "client: Norwood Dental | amount: $8,500 a month | start: October 1, 2026 | until: March 31, 2027 | then: Renews only if you both agree | signed: September 25, 2026 ? early"],
@@ -844,4 +964,14 @@ export const KINDS_WANT: Record<string, string[]> = {
   "G7": ["client: Birchwell Software | start: January 4, 2027 ? amount until signed", "client: Birchwell Software | amount: $3,800 a month | start: January 4, 2027 ? until signed"],
   "G8": ["client: ? | start: February 1, 2027 | until: January 31, 2028 | early: With 30 days' notice | then: Month to month | notice: 30 days ? name amount signed", "client: Dunmere Freight | amount: $6,500 a month | start: February 1, 2027 | until: January 31, 2028 | early: With 30 days' notice | then: Month to month | notice: 30 days ? signed"],
   "G9": ["client: ? | amount: $10,000 a month | start: January 4, 2027 | until: June 30, 2027 | then: Month to month ? name early signed", "client: ? | amount: $10,000 a month | start: January 4, 2027 | until: June 30, 2027 | then: Month to month | notice: 30 days | signed: December 22, 2026 ? name early"],
+  "K1": ["client: Alderbrook Labs | amount: $4,200 a month | start: January 4, 2027 | until: Month to month | notice: 30 days | signed: December 15, 2026 ?", "client: Alderbrook Labs | amount: $4,200 a month | start: January 4, 2027 | until: Month to month | notice: 30 days | signed: December 15, 2026 ?"],
+  "K2": ["client: Coppervale Health | until: December 31, 2027 ? amount start then early signed", "client: Coppervale Health | amount: $8,000 a month | steps: $8,800 a month | until: December 31, 2027 | signed: December 18, 2026 ? start then early"],
+  "K3": ["client: ? | amount: $6,300 a month | start: February 1, 2027 | until: January 31, 2028 | early: With 60 days' notice | notice: 60 days ? name then signed", "client: ? | amount: $6,300 a month | start: February 1, 2027 | until: January 31, 2028 | early: With 60 days' notice | notice: 60 days ? name then signed"],
+  "K4": ["client: ? | start: January 18, 2027 | early: With 14 days' notice | notice: 14 days ? name amount until signed", "client: Kestrel Bio | start: January 18, 2027 | early: With 14 days' notice | notice: 14 days ? amount until signed"],
+  "K5": ["client: Millbrook AI | start: January 11, 2027 | until: January 10, 2028 | early: With 30 days' notice | then: Ends | signed: December 19, 2026 ? amount", "client: Millbrook AI | start: January 11, 2027 | until: January 10, 2028 | early: With 30 days' notice | then: Ends | signed: December 19, 2026 ? amount"],
+  "K6": ["client: Pinecrest Labs | amount: $5,000 a month | steps: $6,000 a month | steps1: $7,000 a month | steps2: $8,000 a month | start: January 1, 2027 | until: December 31, 2027 | early: With 30 days' notice | then: Ends ? signed", "client: Pinecrest Labs | amount: $5,000 a month | steps: $6,000 a month | steps1: $7,000 a month | steps2: $8,000 a month | start: January 1, 2027 | until: December 31, 2027 | early: With 30 days' notice | then: Ends | signed: December 11, 2026 ?"],
+  "K7": ["client: ? | amount: $6,000 a month ? name start until signed", "client: Harborline Data | amount: $6,000 a month | signed: October 28, 2026 ? start until"],
+  "K8": ["client: Birchwell Software | amount: $8,250 a month | start: January 18, 2027 | until: July 16, 2027 | then: Renews only if you both agree | signed: December 21, 2026 ? early", "client: Birchwell Software | amount: $8,250 a month | start: January 18, 2027 | until: July 16, 2027 | then: Renews only if you both agree | signed: December 21, 2026 ? early"],
+  "K9": ["client: Larkfield Energy Partners | start: January 11, 2027 ? amount until signed", "client: Larkfield Energy Partners | amount: $20,000 once | start: January 11, 2027 | signed: December 18, 2026 ? until"],
+  "K10": ["client: ? | start: January 4, 2027 | until: Month to month | notice: 14 days ? name amount signed", "client: Juniper Field | start: January 4, 2027 | until: Month to month | notice: 14 days | signed: December 17, 2026 ? amount"],
 };
