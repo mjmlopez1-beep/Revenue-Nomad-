@@ -311,7 +311,7 @@ function sources(w: World) {
   const src = { figures: [...M.figuresIn(w.call), ...caseText(w).flatMap(M.figuresIn)], lines: w.cases.map((c) => CK.norm(`${c.title} ${c.story}`)) };
   return CK.knownTo ? CK.knownTo(src, { call: w.call, texts: [...caseText(w), w.about, "15 days", "Texas"], names: [w.company, w.signer, w.role, w.start], self: [w.me, w.firm] }) : src;
 }
-const run = (w: World, blocks: P3Block[]) => CK.checkBlocks(blocks, sources(w), M.moneyFromCall(w.call, w.me), [w.call, w.about].filter(Boolean));
+const run = (w: World, blocks: P3Block[]) => CK.checkBlocks(blocks, sources(w), M.moneyFromCall(w.call, w.me), { call: w.call, own: [w.about] });
 for (const w of WORLDS) {
   const r = run(w, w.blocks);
   check(`${w.name}: ${w.blocks.length} sections, no false alarm, not a word changed`, !r.flags.length && !r.removed.length && r.blocks.every((x, i) => x.body === w.blocks[i].body.trim() && x.heading === w.blocks[i].heading), { flags: r.flags, removed: r.removed });

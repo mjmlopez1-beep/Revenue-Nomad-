@@ -357,7 +357,7 @@ export function cleanMoney(raw: unknown, was?: Money): Money {
 const UNITS: Record<string, number> = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
 const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
 const WORD = `(?:${[...Object.keys(UNITS), ...Object.keys(TENS)].join("|")}|hundred|thousand|million|grand|half|quarter|a|and)`;
-const SCALE: Record<string, number> = { thousand: 1000, grand: 1000, k: 1000, million: 1_000_000, billion: 1_000_000_000 };
+const SCALE: Record<string, number> = { thousand: 1000, grand: 1000, k: 1000, mil: 1_000_000, million: 1_000_000, billion: 1_000_000_000 };
 
 interface Token {
   w: string;
@@ -460,9 +460,9 @@ export interface Said {
   /** A percentage. */
   pct?: boolean;
 }
-const DIGITS = /(\$\s?)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s?(k|m|mm|bn|hundred|thousand|million|billion|grand)?\b(\s?%| percent)?/gi;
+const DIGITS = /(\$\s?)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s?(k|m|mm|bn|hundred|thousand|mil|million|billion|grand)?\b(\s?%| percent)?/gi;
 const MONEY_AFTER = /^\s*(?:dollars?|bucks|usd|a month|per month|\/\s?mo|monthly|each month|a year|retainer|deposit|fee)\b/i;
-const scale = (u: string | undefined) => (!u ? 1 : /^hundred$/i.test(u) ? 100 : /^(k|thousand|grand)$/i.test(u) ? 1000 : /^(m|mm|million)$/i.test(u) ? 1_000_000 : /^(bn|billion)$/i.test(u) ? 1_000_000_000 : 1);
+const scale = (u: string | undefined) => (!u ? 1 : /^hundred$/i.test(u) ? 100 : /^(k|thousand|grand)$/i.test(u) ? 1000 : /^(m|mm|mil|million)$/i.test(u) ? 1_000_000 : /^(bn|billion)$/i.test(u) ? 1_000_000_000 : 1);
 
 /** Every number in a text, in digits or in words, with where it is and whether it was said as money. */
 export function numbersIn(text: string): Said[] {
