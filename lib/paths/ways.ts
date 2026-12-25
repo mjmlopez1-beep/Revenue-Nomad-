@@ -21,11 +21,11 @@
 import { noOf, Room } from "../room";
 import { createHash, randomBytes } from "node:crypto";
 import { ActionError, carriedAcross, committedVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
-import { crystalRowsOf, useRadarBlind } from "../radar";
+import { crystalRowsAhead, crystalRowsOf, useRadarBlind, warmCrystal } from "../radar";
 import { passesFresh, passToken } from "../radar/signals";
 import { runSliced, stepAt } from "../radar/steps";
 import { timed } from "../slow";
-import { each, pick, runSync, STEP_EVERY, type Steps } from "../stepping";
+import { each, pick, runSync, sortSteps, STEP_EVERY, type Steps } from "../stepping";
 import type { RadarSentRow } from "../radar/types";
 import { companyFacts, useFactsBlind } from "../radar/signals";
 import { icpIsEmpty, inIcp } from "../radar/match";
@@ -41,13 +41,13 @@ import { seatTitle } from "../seatTitle";
 import { peerWords } from "./words";
 import { personKey } from "./match";
 import { noteSentTo } from "./wrote";
-import { PATH_RAW, leadersOfContact, peerSeat, personsOfContact, tieToPeer, type Contact, type WLeader, type WSeat, type World } from "./find";
+import { leadersOfContact, pathRaw, peerSeat, personsOfContact, tieToPeer, type Contact, type WLeader, type WSeat, type World } from "./find";
 import { saidKnown } from "./tieLabel";
 import { NearMemo } from "../nearMemo";
 import { seatNameFor } from "../seatName";
 import { dropPinned, factsOf, foundFor, foundReady, pathsOn, shownName, useFoundBlind, who, type Found } from "./index";
 import { worldOf } from "./world";
-import { useLayersBlind, warmLayersOf, type WarmLayers } from "./layers";
+import { layersSteps, useLayersBlind, warmLayersOf, type WarmLayers } from "./layers";
 import {
   EST, HOW_ESTIMATED, NO_TOUCH, askStrength, WAY_BANDS, betweenWords, compareLevels, compareRoutes, levelOfEvidence, routeLevel, estRaw, evidenceWords, fitLevel, freshOf, initialsOf, isHigh, linkStrength, bandOf, relBandOf, mapPoint, monthDay, oddsFallback, oddsIdx, placeAxis, roundEst, splitLine, spreadBox, strongestOf, wayBandOf, wayCoarse, companyScore, routeTypeOf,
   type Evidence, type OddsBand, type PathBand, type Split, type Zone,
@@ -525,7 +525,7 @@ function knowsWho(nodes: RouteNode[], links: RouteLink[]): string {
 }
 /** One way in the finder found, as a route. */
 function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
-  const raw = PATH_RAW.get(p);
+  const raw = pathRaw(p);
   if (!raw) return null;
   const parts = raw.parts;
   const c = raw.contact;
@@ -1371,14 +1371,19 @@ export function waysTally(seed: Seed, s: State, m: Member, id: string, nowMs = D
  * behind Home's "Warm path" chip and the order of today's picks (lib/movesView.ts). A company the member can see needs a
  * route to act on (wayInOf, the same routes its card and its page show); one still locked says only that a path exists, and
  * never one from the member's own files (warmLayersOf leaves those out until it opens). A fellow fractional the member is
- * not connected with, or a cold note, is not a warm path. Empty while ways in are off.
+ * not connected with, or a cold note, is not a warm path. Empty while ways in are off. In steps: the member's layers, then one company at a time.
  */
-export function warmPathAt(seed: Seed, s: State, m: Member, ids: readonly string[], nowMs = Date.now()): Set<string> {
+export function* warmPathAt(seed: Seed, s: State, m: Member, ids: readonly string[], nowMs = Date.now()): Steps<Set<string>> {
   const out = new Set<string>();
   if (!pathsOn() || !ids.length) return out;
-  const { cos } = warmLayersOf(seed, s, m, nowMs);
+  const { cos } = yield* layersSteps(seed, s, m, nowMs);
+  let read = false;
   for (const id of ids) {
     if (!cos.has(id)) continue;
+    // A way in reads the member's Crystal Ball days (listsOf), which it would work out at once.
+    if (!read) yield* crystalRowsAhead(seed, s, m, nowMs);
+    read = true;
+    yield;
     const v = wayInOf(seed, s, m, id, nowMs);
     if (v.locked || v.routes.some(isWarmRoute)) out.add(id);
   }
@@ -1721,8 +1726,14 @@ export function warmReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): 
   const k = warmKey(m, nowMs);
   let run = on.get(k);
   if (!run) {
-    const token = passToken(s);
-    run = timed("warm:all", async () => (await foundReady(seed, s, m, nowMs, true), runSliced(warmBuild(seed, s, m, nowMs), "warm")))
+    let token: object | undefined;
+    run = timed("warm:all", async () => {
+      // The member's Crystal Ball first: the map reads their days at once.
+      await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
+      token = passToken(s);
+      await foundReady(seed, s, m, nowMs, true);
+      return runSliced(warmBuild(seed, s, m, nowMs), "warm");
+    })
       .then((got) => {
         // The passes were replaced on the way: part of it may be read from the ones before. Good for this page, not kept.
         if (passToken(s) === token) keepWarm(seed, s, m, nowMs, got);
@@ -1742,7 +1753,7 @@ function* warmBuild(seed: Seed, s: State, m: Member, nowMs: number): Steps<{ vie
   yield;
   stepAt("layers");
   // The one layered number, and its companies: each is a row here, so what is counted can be listed.
-  const layers = warmLayersOf(seed, s, m, nowMs);
+  const layers = yield* layersSteps(seed, s, m, nowMs);
   yield;
   stepAt("cores");
   const cores = yield* coresSteps(cx, L, layers.cos.keys(), true);
@@ -1757,14 +1768,17 @@ function* warmBuild(seed: Seed, s: State, m: Member, nowMs: number): Steps<{ vie
   // Within one fit, the buying signals order them (a role open in the member's function, a fractional hired lately,
   // Crystal Ball's odds), never past the next fit up.
   const fitF = cores.map((c, i) => fitC[i] + Math.min(1, c.odds.score / 0.6 * 0.5 + (c.sig.mine ? 0.3 : c.sig.openRole ? 0.15 : 0) + (c.sig.recentHire ? 0.2 : 0)) * 0.9);
+  yield;
   // The best route, as Your way in recommends it. A cold note to who decides (Write to them yourself) is the weakest way in, and says so.
   const tops = cores.map((c) => c.top ?? (c.deferred && { raw: c.deferred.raw, view: c.deferred, src: "direct" as const }));
   const wayC = tops.map((t) => wayCoarse(t?.view.est ?? null));
   const wayF = tops.map((t) => wayFine(t));
   const spFit = splitLine(fitC, fitF);
   const spWay = splitLine(wayC, wayF);
+  yield;
   // The quadrants' names sit in the corners: the marks keep clear of them (up 16 to 84).
   const xs = placeAxis(wayC, wayF, spWay, { lo: [16, 44], hi: [57, 93], none: 6 });
+  yield;
   const ys = placeAxis(fitC, fitF, spFit, { lo: [20, 43], hi: [57, 80] });
   yield;
   stepAt("rank");
@@ -1773,7 +1787,7 @@ function* warmBuild(seed: Seed, s: State, m: Member, nowMs: number): Steps<{ vie
   const bySource: WarmView["bySource"] = {};
   const listN = new Map<string, number>();
   let ball = 0;
-  const ranked = cores.map((c, i) => {
+  const scored = cores.map((c, i) => {
     const top = tops[i];
     const high = isHigh(spFit, fitC[i], fitF[i]);
     const warm = isHigh(spWay, wayC[i], wayF[i]);
@@ -1786,7 +1800,8 @@ function* warmBuild(seed: Seed, s: State, m: Member, nowMs: number): Steps<{ vie
   });
   // Two that tie: a seat that is going comes before one with no dates (lib/seatNow.ts).
   const undated = (i: number) => Number(!!cores[i].top?.view.nodes[1]?.undated);
-  ranked.sort((a, b) => b.score - a.score || undated(a.i) - undated(b.i) || a.id.localeCompare(b.id));
+  yield;
+  const ranked = yield* sortSteps(scored, (a, b) => b.score - a.score || undated(a.i) - undated(b.i) || a.id.localeCompare(b.id));
   yield;
   stepAt("rows");
   const rowOf = ({ i, id, zone }: (typeof ranked)[number], rank: number): WarmRow => {
