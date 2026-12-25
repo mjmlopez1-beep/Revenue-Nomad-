@@ -15,7 +15,7 @@
  *   - the fit: seven traits from facts on file, bands from the count, nothing matched without them;
  *   - the copy: no em dashes, no AI words and no percentages in the new design's own words.
  */
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -317,7 +317,8 @@ async function main() {
     // F1 in the pages: the band only from RouteLink.rel; F28 headline; F32 one fellow count; F33 who you know.
     const wp = read("app/post/ui3/Warm.tsx");
     check("F1: Warm Paths says a band only from rel, else how the two are connected (the relationship map, 2026-12-13: its strength chip reads rel only, never band)", (((/l0\.rel \?/.test(wp) || (/howWords\(route\?\.links\[0\]\)/.test(wp) && /l\.rel \? `\$\{l\.rel\} relationship/.test(read("app/post/ui3/model.ts")))) && !/\.band\} relationship/.test(wp) && /\{l\.rel && \(/.test(wp)) || (/<RelMap/.test(wp) && !/\.band\} relationship/.test(wp) && /l0\.rel === "Strong" \|\| l0\.rel === "Good"/.test(read("app/post/ui3/relmapModel.ts")) && !/\.band\b/.test(read("app/post/ui3/relmapModel.ts") + read("app/post/ui3/RelMap.tsx")))));
-    check("F1: the graph weighs a link by rel only; any other link is drawn as connected", /l\.rel \? SW\[l\.rel\]/.test(read("app/post/ui3/Graph.tsx")) && !/SW\[l\.band\]/.test(read("app/post/ui3/Graph.tsx")));
+    // Changed (Dec 24, 2026): the relationship graph is gone. No page drew it since the relationship map took its place (relmapModel.ts, above).
+    check("F1: no second graph of the same people is left", !existsSync(path.join(root, "app/post/ui3/Graph.tsx")) && !/\.gr-/.test(read("app/post/ui3/pages.css")));
     check("F28: the headline never reads 'the company at <company>', and a cold route is not 'closer than you think'", !/"the company" :/.test(wp) && /cold \? "Start with a direct note\."/.test(wp));
     check("F32: My Network's card, chip and line count fellow fractionals one way", /fellow: !!p\.member,/.test(net) && /k: "member", l: "Fellow fractionals", f: \(x\) => x\.fellow/.test(net) && !/plural\(warm\.directory/.test(net));
     check("F33: the company page never calls a fellow fractional someone the member knows", /r\.src === "fellow" \? n\.sub \?\? "A fellow fractional" : wayLine\(r\)/.test(read("app/post/ui3/company/pageModel.ts")) && !/Nobody yet, but you're connected/.test(co));

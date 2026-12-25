@@ -1,5 +1,5 @@
 /**
- * What Merlin may record about a step a member takes (Privacy 1.9, "The steps you take in Merlin"), and nothing else: 12 events,
+ * What Merlin may record about a step a member takes (Privacy 1.9, "The steps you take in Merlin"), and nothing else: 13 events,
  * and for each its fields and the only values each may hold. Every value is a fixed word, a yes or no, or a band, so what a
  * member types, a name, an id, an email or an amount has no field it could be put in. A row with an unknown event, an unknown
  * field, a value off its list or a field missing is refused whole and never stored (cleanStep).
@@ -9,6 +9,8 @@
  *
  * No Node imports: the page's recorder (app/post/recorder.ts), the server (lib/steps/store.ts) and the tests read it as it is.
  */
+
+import { PLAN_STEPS } from "../firstReplyWords";
 
 /** Where in Merlin: the app's own pages, "company" for an open company record, "setup" for set-up, "" where a step has none. */
 export const PLACES = [
@@ -50,6 +52,8 @@ export const STEPS = {
   error_shown: { must: { code: ["message", "offline", "crash"] } },
   slow: { must: { band: ["2to5", "over5"] } },
   plan: { must: { stage: ["plans_opened", "checkout", "paid"] } },
+  /** Your first reply (lib/firstReply.ts): the step reached, never with whom. */
+  first_reply: { must: { step: PLAN_STEPS } },
 } as const satisfies Record<string, Shape>;
 export type StepName = keyof typeof STEPS;
 

@@ -13,7 +13,7 @@
 # output), summary.json and summary.md. With GITHUB_STEP_SUMMARY set, summary.md is
 # added to the job summary. Exits with the number of suites that failed.
 #
-#   LANES=<n>         run n suites side by side, each lane with servers and ports of its own (default 1; GitHub's jobs: 2)
+#   LANES=<n>         run n suites side by side, each lane with servers and ports of its own (default 1; GitHub's jobs: 3)
 #   PORT              the first lane's first port (default 4600); the next lane's is a thousand on
 #   TYPES_CHECKED=1   the workflow runs npx tsc --noEmit in a job of its own: the types suite is listed as skipped
 #   SUITE_TIMEOUT     seconds before one suite is stopped (default 900)
@@ -21,7 +21,7 @@
 #                     and the deployed service leave them, instead of both on as scripts/test-all.sh sets them for CI.
 #                     The flag-sensitive suites check what each value means (scripts/test-plan-matrix.mts and others).
 #   ONLY_SUITES       run only these suites (scripts/test-all.sh); the rest are listed as skipped
-#                     ONLY_SUITES=flag-sensitive runs FLAG_SUITES below (CI's "production defaults" jobs)
+#                     ONLY_SUITES=flag-sensitive runs FLAG_SUITES below (CI's job "test (production defaults)")
 #   SHARD=<i>/<n>     run only the suites of CI's job i of n (scripts/ci-shards.mjs), dealt out of all of them or, with
 #                     ONLY_SUITES=flag-sensitive, of those; the rest are listed as skipped
 set -u
@@ -90,7 +90,8 @@ if [ "${TYPES_CHECKED:-}" = "1" ]; then
 fi
 
 # The lanes: each runs its part of the suites, one after the other, with servers and fakes on ports of its own (a thousand
-# apart) and a log folder of its own. More than one: a lane's lines start with its number.
+# apart) and a log folder of its own. More than one: a lane's lines start with its number, and the suites that measure speed
+# (scripts/ci-shards.mjs ALONE) come after them all, in a lane with nothing beside it.
 LANES="${LANES:-1}"
 FIRST="${PORT:-4600}"
 MINE="${ONLY_SUITES:-$(LIST_SUITES=1 bash scripts/test-all.sh | tr '\n' ' ')}"
@@ -99,21 +100,24 @@ busy() { awk '/^cpu / { print $2 + $3 + $4 + $7 + $8 + $9, $2 + $3 + $4 + $5 + $
 B0=$(busy)
 T0=$SECONDS
 rm -rf "$OUT"/lane-*
-pids=()
-for k in $(seq "$LANES"); do
-  part="$(node scripts/ci-shards.mjs lane "$k/$LANES" "$MINE")" || exit 2
-  [ -n "$part" ] || continue
-  (
-    port=$((FIRST + (k - 1) * 1000))
-    [ "$LANES" -eq 1 ] || export MOCK_BASE=$((port + 50))
-    PORT=$port ONLY_SUITES="$part" SERVE_SEED="$OUT/test-seed.json" SKIP_SUITES="$SKIPS" SUITE_TIMEOUT="${SUITE_TIMEOUT:-900}" \
-      LOG_DIR="$OUT/lane-$k" bash scripts/test-all.sh 2>&1 | grep --line-buffered -v -e '^SUMMARY_JSON ' -e "^skip .* $ONLY_WHY\$" | sed -u "$([ "$LANES" -eq 1 ] || echo "s/^/$k| /")"
-    exit "${PIPESTATUS[0]}"
-  ) &
-  pids+=($!)
-done
+lane() { # <its number>, with its suites in $part
+  local port=$((FIRST + ($1 - 1) * 1000))
+  [ "$LANES" -eq 1 ] || export MOCK_BASE=$((port + 50))
+  PORT=$port ONLY_SUITES="$part" SERVE_SEED="$OUT/test-seed.json" SKIP_SUITES="$SKIPS" SUITE_TIMEOUT="${SUITE_TIMEOUT:-900}" \
+    LOG_DIR="$OUT/lane-$1" bash scripts/test-all.sh 2>&1 | grep --line-buffered -v -e '^SUMMARY_JSON ' -e "^skip .* $ONLY_WHY\$" | sed -u "$([ "$LANES" -eq 1 ] || echo "s/^/$1| /")"
+  return "${PIPESTATUS[0]}"
+}
 rc=0
-for p in "${pids[@]}"; do wait "$p" || rc=$((rc + $?)); done
+pids=()
+for k in $(seq "$((LANES + 1))"); do
+  part="$(node scripts/ci-shards.mjs lane "$k/$LANES" "$MINE")" || exit 2
+  if [ "$k" -le "$LANES" ]; then
+    [ -z "$part" ] || { lane "$k" & pids+=($!); }
+  else
+    for p in ${pids[@]+"${pids[@]}"}; do wait "$p" || rc=$((rc + $?)); done
+    [ -z "$part" ] || lane "$k" || rc=$((rc + $?))
+  fi
+done
 [ "$rc" -le 125 ] || rc=125
 
 # The lanes' logs in one folder, and their results on one list: each suite's line from the lane it ran in, and once the line of

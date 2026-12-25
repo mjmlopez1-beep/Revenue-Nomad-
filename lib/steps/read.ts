@@ -10,6 +10,7 @@
  *
  * Postgres does the counting; a slow or dead one makes these fail alone, and every other admin page stands.
  */
+import { PLAN_STEPS, firstReplyOn } from "../firstReplyWords";
 import { DEFAULT_TZ } from "../cadence/core";
 import { stepsKeptFrom } from "../policy/steps";
 import { namedStepsOk } from "../adminPromise";
@@ -262,6 +263,12 @@ async function readProduct(seed: Seed, s: State, nowMs: number): Promise<Product
 
   const aside = await p.query(`WITH ${MINE} SELECT data->>'reason' AS reason, count(DISTINCT member) AS n FROM r WHERE name = 'set_aside' AND data ? 'reason' GROUP BY 1 ORDER BY 2 DESC, 1`, a);
   out.aside = aside.rows.map((x) => ({ reason: x.reason, n: Number(x.n) }));
+  // Your first reply: the people who reached each step. Someone who got a reply counts at every step the pipeline showed before it.
+  if (firstReplyOn()) {
+    const plan = await p.query(`WITH ${MINE} SELECT data->>'step' AS step, count(DISTINCT member) AS n FROM r WHERE name = 'first_reply' GROUP BY 1`, a);
+    const reached = new Map(plan.rows.map((x) => [x.step as string, Number(x.n)]));
+    if (reached.size) out.plan = PLAN_STEPS.map((step) => ({ step, n: reached.get(step) ?? 0 }));
+  }
   return out;
 }
 /** Who started set-up and stopped over a day ago without finishing it: their last set-up step. */

@@ -152,6 +152,7 @@ export function removeOrphans(s: State, memberId: string, companyIds: string[]):
   if (mine?.some((x) => cos.has(x))) s.follows[memberId] = mine.filter((x) => !cos.has(x));
   const deals = s.pipeline?.[memberId];
   if (deals?.entries.some((e) => cos.has(e.companyId))) deals.entries = deals.entries.filter((e) => !cos.has(e.companyId));
+  if (deals?.opened?.some((o) => cos.has(o.companyId))) deals.opened = deals.opened.filter((o) => !cos.has(o.companyId));
   if (s.pendingSeats?.some((p) => p.memberId === memberId && cos.has(p.companyId))) s.pendingSeats = s.pendingSeats.filter((p) => !(p.memberId === memberId && cos.has(p.companyId)));
   return companyIds.length;
 }
