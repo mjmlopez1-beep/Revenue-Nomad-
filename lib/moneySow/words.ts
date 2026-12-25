@@ -186,7 +186,7 @@ export const USED_UP = (of: number, day: string): string => `${of} SOWs read thi
 export const AGREE = {
   tab: "Asked once",
   title: "Can Anthropic read your SOWs for Merlin?",
-  line: "Only the words are sent. Only the terms are kept.",
+  line: "Only the words are sent, and only the terms are kept.",
   yes: "Yes, read them",
   no: "No, ask me more",
   more: "Anthropic does not train on them. You check every term before it is saved. If you say no, Merlin reads what it can by itself and asks you for the rest.",

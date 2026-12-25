@@ -490,7 +490,7 @@ function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Me
   if (!parts.length && !deal) return { ok: true, say: r.say, ...id };
   const undo = randomBytes(8).toString("hex");
   const before: Before = { parts, ...(deal ? { deal } : {}) };
-  const say = won ? `${r.say} ${SAY.dealWon}` : r.say;
+  const say = won ? SAY.dealWon(r.say) : r.say;
   next.taps = [...taps, { key: mark, id: undo, at: iso, say, ...(r.id ? { made: r.id } : {}), prev: JSON.stringify(before) }];
   save(next, r.id);
   return { ok: true, say, ...id, undo, ...(deal ? { deals: true as const } : {}) };

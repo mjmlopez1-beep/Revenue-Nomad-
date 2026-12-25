@@ -731,8 +731,8 @@ export const SAY = {
   /** `pays`: what was kept, when it was typed for another stretch of time ("$120,000 a year" is $10,000 a month). */
   saved: (pays?: string | null): string => (pays ? `Saved at ${pays}.` : "Saved."),
   added: (name: string, pays?: string | null): string => `${open(name)} is on your list${pays ? ` at ${pays}` : ""}.`,
-  /** After any of these, when the agreement was the one a deal waited for: "Larkfield Energy is on your list. Their deal is marked won." */
-  dealWon: "Their deal is marked won.",
+  /** After any of these, when the agreement was the one a deal waited for: "Larkfield Energy is on your list, and their deal is marked won." */
+  dealWon: (say: string): string => `${say.replace(/\.$/, "")}, and their deal is marked won.`,
   addedMany: (n: number): string => `${many(n, "client")} added.`,
   had: (name: string): string => `${open(name)} is on your list already.`,
   hadAll: "They are all on your list already.",
@@ -752,7 +752,7 @@ export const SAY = {
   goalOff: "Your goal is cleared.",
   draftOff: "Draft removed.",
   signed: (name: string, pays?: string | null): string => `${open(name)} is signed${pays ? ` at ${pays}` : ""}.`,
-  saidYes: (name: string): string => `${open(name)} said yes. Not signed yet.`,
+  saidYes: (name: string): string => `${open(name)} said yes but has not signed yet.`,
   later: (day: string, today: string): string => `Back on your list ${dayLong(day, today)}.`,
   notClient: (name: string): string => `${open(name)} won't be suggested again.`,
   real: (name: string): string => `${open(name)} counts again.`,
