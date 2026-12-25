@@ -85,8 +85,9 @@ const rows: Row[] = [];
 const say = (x: any) => `${String(Math.round(x.wall)).padStart(5)} ms, held ${String(Math.round(x.hold)).padStart(4)} (${String(Math.round(x.cpu)).padStart(4)} cpu)`;
 const measure = async (f: () => Promise<any>) => {
   (globalThis as { gc?: () => void }).gc?.();
-  const r = await watch(f);
-  return { v: r.v, wall: r.wall, hold: Math.max(0, ...r.holds.map((h) => h.ms)), cpu: r.holds[0]?.cpu ?? 0, thread: r.cpu, n100: r.holds.filter((h) => h.cpu >= 100).length };
+  const r = await (has("--why") ? profiled(f, 3) : watch(f));
+  const why = ((r as { why?: string[] }).why ?? []).filter((_, i) => r.holds[i].cpu >= 80 || r.holds[i].ms >= 90);
+  return { v: r.v, wall: r.wall, hold: Math.max(0, ...r.holds.map((h) => h.ms)), cpu: r.holds[0]?.cpu ?? 0, thread: r.cpu, n100: r.holds.filter((h) => h.cpu >= 100).length, why };
 };
 console.log(`${"tool".padEnd(30)} first                              again                              after somebody saved`);
 for (const [label, tool, args] of TOOLS) {
@@ -101,12 +102,11 @@ for (const [label, tool, args] of TOOLS) {
   const again = await measure(ask); await settle();
   await somebodySaves(); await T.saved(); await settle();
   const saved = await measure(ask);
-  let why: string[] | undefined;
-  if (has("--why")) { await settle(); await somebodySaves(); await T.saved(); await settle(); why = (await profiled(ask, 3)).why; }
+  const why = [["first", first], ["again", again], ["saved", saved]].flatMap(([w, x]: any) => x.why.map((y: string) => `${w}: ${y}`));
   const v = first.v;
   rows.push({ tool: label, first: { ...first, v: undefined }, again: { ...again, v: undefined }, saved: { ...saved, v: undefined }, size: v.text.length, error: v.error, why });
   console.log(`${label.padEnd(30)} ${say(first)}   ${say(again)}   ${say(saved)}  ${Math.round(v.text.length / 100) / 10} KB${v.error ? ` ERROR ${v.text.slice(0, 120)}` : ""}`);
-  if (why) for (const w of why) if (Number(/\((\d+) cpu/.exec(w)?.[1] ?? 0) >= 40) console.log(`      ${w}`);
+  for (const w of why) console.log(`      ${w}`);
 }
 // The log's own save.
 await Log.flushAgentLog(); await T.saved(); await settle();
