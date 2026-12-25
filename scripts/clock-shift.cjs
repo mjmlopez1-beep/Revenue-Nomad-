@@ -9,11 +9,13 @@ if (OFF && !globalThis.__clockOff) {
     if (globalThis.__clockOffPage) return;
     if (typeof window !== "undefined") Object.defineProperty(globalThis, "__clockOffPage", { value: off });
     const R = Date;
-    const now = () => R.now() + off;
+    const real = R.now;
+    const now = () => real.call(R) + off;
+    // On the constructor itself, so that a suite that puts a clock of its own in its place (Date.now = ...) still can.
+    R.now = now;
     const P = new Proxy(R, {
       construct: (t, a, nt) => Reflect.construct(t, a.length ? a : [now()], nt === P ? R : nt),
       apply: () => new R(now()).toString(),
-      get: (t, k) => (k === "now" ? now : t[k]),
     });
     R.prototype.constructor = P;
     globalThis.Date = P;
