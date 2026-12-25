@@ -169,6 +169,8 @@ export function cleanSvg(input: string | El, o: SvgOpts = {}): CleanSvg | null {
         if (/^[\d\s,.eE+\-%a-z]{1,200}$/.test(st[k])) out.push(`${k}="${esc(st[k])}"`);
       } else if (WORDS[k]?.test(st[k])) out.push(`${CASE[k] ?? k}="${st[k]}"`);
     }
+    // A picture or a copy of something outside the file: nothing is left of it.
+    if ((tag === "image" || tag === "use") && !out.some((x) => x.includes('href="'))) return "";
     const inner = el.kids.filter(isEl).map((x) => make(x, depth + 1)).join("");
     if (el === top) return inner;
     const s = `<${tag}${out.length ? ` ${out.join(" ")}` : ""}${inner ? `>${inner}</${tag}>` : "/>"}`;

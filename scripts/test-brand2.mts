@@ -292,3 +292,250 @@ part("6. The second look");
   const junk = [null, 7, "x", [], { logos: "no", colors: 4, images: { logo: 3 }, typography: { fontStacks: { heading: [1, 2] } } }, { logos: [{ url: "javascript:alert(1)" }, { url: "::::" }] }];
   check("an answer of any shape is read without a fall", (await Promise.all(junk.map((b) => run(MADE.harborline, second(b, "http://harborline.example/"))))).every((r) => reads(pageBrand(r.read).theme)));
 }
+
+/* ===================================================================================== */
+part("7. A logo file is data");
+{
+  const EVIL = `<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;">]>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 200 40" onload="alert(1)">
+<script>fetch("https://tracker.example/x")</script><style>@import url(https://tracker.example/x.css);.a{fill:#123456;background:url(https://tracker.example/y)}</style>
+<a xlink:href="javascript:alert(2)"><rect class="a" width="40" height="40" onclick="alert(3)"/></a>
+<image href="https://tracker.example/pixel.png" width="10" height="10"/><use href="https://tracker.example/s.svg#x"/>
+<foreignObject width="100" height="40"><body xmlns="http://www.w3.org/1999/xhtml"><iframe src="https://tracker.example"></iframe></body></foreignObject>
+<animate attributeName="href" to="javascript:alert(4)"/><set attributeName="onload" to="alert(5)"/>
+<circle cx="80" cy="20" r="15" style="fill:url(https://tracker.example/z#g);stroke:#abcdef;stroke-width:3"/><path d="M100 0H140V40H100Z" fill="&#x23;ff8800" filter="url(#f)"/>
+<text x="0" y="10">&b;</text></svg>`;
+  const clean = cleanSvg(EVIL)!;
+  const body = clean.svg.replace(/xmlns(:xlink)?="http:\/\/www\.w3\.org\/[^"]+"/g, "");
+  check("scripts, events, links, styles, frames, text, animation and every address outside the file are gone", !/script|onload|onclick|javascript|https?:|tracker|@import|<style|foreignObject|iframe|<text|<animate|<set|<image|<use|ENTITY|filter/i.test(body), body);
+  check("  the shapes and what its style says of them stay", /fill="#123456"/.test(body) && /stroke="#abcdef"/.test(body) && /<path/.test(body) && clean.text === true, body);
+  const deep = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">${"<g>".repeat(5000)}<rect width="10" height="10"/>${"</g>".repeat(5000)}</svg>`;
+  const many = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">${'<rect width="1" height="1"/>'.repeat(9000)}</svg>`;
+  const loop = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10"><defs><g id="a"><use xlink:href="#b"/><use xlink:href="#b"/></g><g id="b"><use xlink:href="#a"/><use xlink:href="#a"/></g></defs><use xlink:href="#a"/></svg>';
+  const t0 = performance.now();
+  const bombs = await Promise.all([deep, many, loop, "<svg>".repeat(200_000), `<svg viewBox="0 0 1 1"><path d="${"M0 0h1".repeat(400_000)}"/></svg>`].map((x) => drawAny(Buffer.from(x), "image/svg+xml")));
+  const ms = performance.now() - t0;
+  check("a drawing nested, repeated, looped or swollen on purpose is refused or drawn, in under 8 seconds together", ms < 8_000, { ms: Math.round(ms), drawn: bombs.map((b) => !!b) });
+
+  const art = logo(MARKS.waves("#c22b2b"), "alderbrook", "#12305c");
+  const png = new Uint8Array(await sharp(Buffer.from(art), { density: 300 }).png().toBuffer());
+  const jpg = new Uint8Array(await sharp(Buffer.from(art), { density: 300 }).flatten({ background: "#ffffff" }).jpeg().toBuffer());
+  const webp = new Uint8Array(await sharp(Buffer.from(art), { density: 300 }).webp({ lossless: true }).toBuffer());
+  for (const [name, bytes, onLight, onDark] of [["a PNG", png, true, false], ["a JPG on white", jpg, true, false], ["a WebP", webp, true, false], ["an SVG", new Uint8Array(Buffer.from(art)), true, false]] as const) {
+    const l = await uploadedLogo(bytes);
+    check(`${name} is taken as the logo: its colors, its edges, where it can be read`, !("problem" in l) && l.id === "up" && l.from === "upload" && /^data:image\/(png|svg\+xml);base64,/.test(l.src) && l.onLight === onLight && l.onDark === onDark && !l.mark && Math.abs(l.w / l.h - 7.5) < 0.4 && l.colors!.some(([c]) => near(c, "#12305c", 12)) && l.colors!.some(([c]) => near(c, "#c22b2b", 12)), "problem" in l ? l : { ...l, src: l.src.slice(0, 40) });
+  }
+  const evil = await uploadedLogo(new Uint8Array(Buffer.from(EVIL)));
+  check("an uploaded SVG is cleaned like any other", !("problem" in evil) && !/script|https:|onload/i.test(Buffer.from(evil.src.split(",")[1], "base64").toString()), "problem" in evil ? evil : "");
+  const meta = new Uint8Array(await sharp(Buffer.from(art)).png().withExif({ IFD0: { Artist: "Dana Whitfield", Copyright: "private note" } }).toBuffer());
+  const stripped = await uploadedLogo(meta);
+  check("what a picture carries besides its pixels (who made it, where) is gone", !("problem" in stripped) && Buffer.from(meta).includes("Dana Whitfield") && !Buffer.from(stripped.src.split(",")[1], "base64").includes("Dana"));
+  const big = new Uint8Array(LOGO_FILE_MAX + 1);
+  big.set(png);
+  const said = async (b: Uint8Array) => {
+    const l = await uploadedLogo(b);
+    return "problem" in l ? l.problem : null;
+  };
+  check("one byte over 2 MB is refused in words, and 2 MB is read", (await said(big)) === LOGO_TOO_BIG && (await said(big.subarray(0, LOGO_FILE_MAX))) !== LOGO_TOO_BIG && LOGO_FILE_MAX === 2 * 1024 * 1024);
+  const bomb = new Uint8Array(await sharp({ create: { width: 9000, height: 9000, channels: 3, background: "#ffffff" } }).png({ compressionLevel: 9 }).toBuffer());
+  const no = [Buffer.from("hello"), Buffer.from("<html><script>1</script></html>"), Buffer.alloc(0), png.subarray(0, 60), bomb, Buffer.from("%PDF-1.4\n%")].map((b) => new Uint8Array(b));
+  check(`a text, a web page, nothing, half a picture, a picture of 81 million pixels (${Math.round(bomb.length / 1024)} KB) and a PDF: refused, with what to do`, (await Promise.all(no.map(said))).every((x) => x === LOGO_UNREAD), await Promise.all(no.map(said)));
+  check("  the refusal names what to send", /PNG or SVG/.test(LOGO_UNREAD));
+  // The PDF and an email cannot draw an SVG.
+  const read = await reading(MADE.larkfield);
+  const brand = pageBrand(read);
+  const p2 = await logoPng(brand.logo);
+  const m = p2 && (await sharp(Buffer.from(p2.png)).metadata());
+  check("a finished look's logo as a PNG for the PDF and an email, sharp at twice its size", !!p2 && p2.w === brand.logo!.w && m!.format === "png" && Math.abs(m!.width! - brand.logo!.w * 2) <= 2, { w: m?.width, h: m?.height, logo: brand.logo && { w: brand.logo.w, h: brand.logo.h } });
+  const same = p2 && measure(await sharp(Buffer.from(p2.png)).ensureAlpha().raw().toBuffer({ resolveWithObject: true }).then((r) => ({ px: r.data, w: r.info.width, h: r.info.height })));
+  check("  and it is the same logo", !!same && near(same.colors[0][0], "#0f2438", 8));
+  check("  no logo, or an address in place of a picture: nothing", (await logoPng(null)) === null && (await logoPng({ src: "https://tracker.example/x.png", w: 10, h: 10 })) === null);
+}
+
+/* ===================================================================================== */
+part("8. The network, and what is kept");
+const { brandOf, brandTest, claimOf, forgetBrands, readingNow, storedBrand, SURE_MS, PAID_MS, UNSURE_MS, SHUT_MS, SOFT_MS } = await import("@/lib/proposals/brand/site");
+const { createHash } = await import("node:crypto");
+const fileFor = (d: string) => path.join(brandTest.dir!, `${createHash("sha256").update(d).digest("hex").slice(0, 32)}.json`);
+const onDisk = (d: string) => {
+  try {
+    return JSON.parse(readFileSync(fileFor(d), "utf8")) as { domain: string; at: number; until: number; paid: boolean; read: BrandRead | null; billed?: { at: number; id: string; ok: boolean } };
+  } catch {
+    return null;
+  }
+};
+const said: string[] = [];
+const hear = (r: BrandRead) => (said.push(...(r.why ? [r.why] : []), ...(r.ask ?? []).flatMap((q) => [q.say, ...q.choices.map((c) => c.label)])), r);
+{
+  brandTest.dir = path.join(dir, "brands");
+  const late = (s: Site, domain: string, ms: number): Site => ({ ...s, domain, files: { ...s.files, "/": { ...s.files["/"], late: ms } } });
+  const extra = [late(MADE.dunmere, "slow.example", 900), ...Array.from({ length: 50 }, (_, i) => late(MADE.white, `many${i}.example`, 20)), site("inside.example", "Kestrel Bio", { "/": html(page({ title: "Kestrel Bio", head: '<link rel="stylesheet" href="http://169.254.169.254/latest/meta-data/x.css">', logo: home('<img src="http://10.0.0.5/logo.svg" alt="Kestrel Bio">') })) }), site("tricked.example", "Kestrel Bio", { "/": { body: "", type: "text/html", status: 302, location: "http://10.0.0.5/" } })];
+  const srv = await serve([...Object.values(MADE), ...extra]);
+  const count = (host: string, at = "/") => srv.asked.filter((x) => x === `${host}${at}`).length;
+  const hosts: string[] = [];
+  brandTest.opts = { resolve: async (h) => (hosts.push(h), h.endsWith(".example") && !/^(www\.)?(nowhere|inner)\.example$/.test(h) ? ["127.0.0.1"] : h === "inner.example" ? ["10.0.0.5"] : []), allow: { loopback: true, port: srv.port } };
+
+  const a = hear(await brandOf("larkfield.example", { nowMs: NOW }));
+  check("a website is read once: robots.txt first, the home page, its style sheet, its logo and its icon", a.sure.logo && a.sure.color && srv.asked[0] === "larkfield.example/robots.txt" && count("larkfield.example") === 1 && count("larkfield.example", "/site.css") === 1 && count("larkfield.example", "/larkfield-logo.svg") === 1 && count("larkfield.example", "/icon.svg") === 1, srv.asked);
+  let n = srv.asked.length;
+  await brandOf("WWW.Larkfield.Example.", { nowMs: NOW + DAY });
+  check("  asked for again the next day, in any capitals: nothing is fetched", srv.asked.length === n, srv.asked.slice(n));
+  forgetBrands();
+  const disk = await brandOf("larkfield.example", { nowMs: NOW + DAY });
+  check("  nor after a restart: it is on disk, and the same", srv.asked.length === n && JSON.stringify(disk) === JSON.stringify(a));
+  const kept = onDisk("larkfield.example")!;
+  check("  what is kept is the website's own, by website: no member, no proposal", Object.keys(kept).sort().join() === "at,domain,paid,read,rules,until" && kept.until - kept.at === SURE_MS && SURE_MS === 30 * DAY, Object.keys(kept));
+  await brandOf("larkfield.example", { nowMs: NOW + 31 * DAY });
+  check("  a month later it is read again", count("larkfield.example") === 2);
+  await brandOf("larkfield.example", { nowMs: NOW + 31 * DAY + 5_000, again: true });
+  const twice = count("larkfield.example");
+  await brandOf("larkfield.example", { nowMs: NOW + 31 * DAY + 90_000, again: true });
+  check('  "Read again" reads again, and two taps in a minute read once', twice === 2 && count("larkfield.example") === 3, [twice, count("larkfield.example")]);
+
+  const both = await Promise.all([brandOf("norwood-dental.example"), brandOf("norwood-dental.example"), brandOf("www.norwood-dental.example")]);
+  check("three members asking at once share one read", count("norwood-dental.example") === 1 && both.every((r) => r === both[0]));
+
+  n = srv.asked.length;
+  const shut = hear(await brandOf("shut.example", { nowMs: NOW }));
+  check("a site whose robots.txt says no is not read: only robots.txt was asked for", srv.asked.slice(n).every((x) => x.endsWith("/robots.txt")) && !shut.sure.logo && shut.source === "plain" && shut.why === "shut.example does not let Merlin read it." && onDisk("shut.example")!.until - NOW === SHUT_MS && SHUT_MS === 7 * DAY, { asked: srv.asked.slice(n), why: shut.why });
+  for (const [d, why] of [["gone.example", "gone.example does not open."], ["parked.example", "parked.example is a parked address, not a company's website."], ["harborline-old.example", "harborline-old.example opens birchwell.example."], ["guarded.example", "guarded.example does not let Merlin read it."]] as const) {
+    const r = hear(await brandOf(d, { nowMs: NOW }));
+    check(`  ${d}: ${why}`, r.source === "plain" && r.why === why && !r.logo && (r.ask?.length ?? 0) > 0, { why: r.why, ask: say(r) });
+  }
+  check("  a site gone or parked is asked again in a week, one Merlin is unsure of tomorrow", onDisk("gone.example")!.until - NOW === SHUT_MS && onDisk("parked.example")!.until - NOW === SHUT_MS && onDisk("guarded.example")!.until - NOW === UNSURE_MS && UNSURE_MS === DAY);
+
+  const t1 = performance.now();
+  const lost = hear(await brandOf("nowhere.example", { nowMs: NOW }));
+  check("a name that leads nowhere: the clean look, the website question, and nothing written down", lost.source === "plain" && lost.ask?.[0].what === "company" && !onDisk("nowhere.example") && SOFT_MS === 600_000, { why: lost.why, ms: performance.now() - t1 });
+  const seen0 = hosts.length;
+  await brandOf("nowhere.example", { nowMs: NOW + 60_000 });
+  const quiet = hosts.length === seen0;
+  await brandOf("nowhere.example", { nowMs: NOW + SOFT_MS + 1 });
+  check("  it is tried again after 10 minutes, not at every glance", quiet && hosts.length > seen0);
+  const inner = hear(await brandOf("inner.example", { nowMs: NOW }));
+  check("a name that leads to a private address is never opened", inner.source === "plain" && !srv.asked.some((x) => x.startsWith("inner.")), inner.why);
+  const tricked = await brandOf("tricked.example", { nowMs: NOW });
+  check("nor a page that sends us to one", tricked.source === "plain" && !tricked.sure.logo);
+  const inside = await brandOf("inside.example", { nowMs: NOW });
+  check("nor a logo or a style sheet kept at one: Merlin asks instead", !inside.sure.logo && !inside.logo && !inside.sure.color, { sure: inside.sure });
+
+  const t2 = performance.now();
+  const soon = hear(await brandOf("slow.example", { nowMs: NOW, waitMs: 80 }));
+  const waited = performance.now() - t2;
+  check("a slow site does not hold the member: the best so far, and what is going on", waited < 700 && soon.source === "plain" && soon.why === "Merlin is still reading slow.example." && !soon.ask && readingNow("slow.example"), { waited: Math.round(waited), why: soon.why, ask: soon.ask, source: soon.source, reading: readingNow("slow.example") });
+  const then = await brandOf("slow.example", { nowMs: NOW });
+  check("  the read goes on by itself, and what it finds is kept", then.sure.logo && then.sure.color && !readingNow("slow.example") && !!(await storedBrand("slow.example")) && count("slow.example") === 1);
+
+  const crowd = await Promise.all(Array.from({ length: 50 }, (_, i) => brandOf(`many${i}.example`, { nowMs: NOW })));
+  const read50 = Array.from({ length: 50 }, (_, i) => count(`many${i}.example`)).reduce((x, y) => x + y, 0);
+  check("fifty sites at once: three at a time, forty may wait, the rest are told and read later", read50 === 43 && crowd.filter((r) => /still reading/.test(r.why ?? "")).length === 7, { read50, told: crowd.filter((r) => /still reading/.test(r.why ?? "")).length });
+
+  await srv.close();
+  const away = await brandOf("larkfield.example", { nowMs: NOW + 90 * DAY });
+  check("a site that does not answer keeps the look it had", away.sure.logo && away.sure.color && away.main === a.main);
+  forgetBrands();
+  check("  also after a restart", (await storedBrand("larkfield.example"))?.main === a.main);
+
+  process.env.RN_BRAND_LOOKUP = "off";
+  const h0 = hosts.length;
+  const offOld = await brandOf("larkfield.example", { nowMs: NOW + 200 * DAY });
+  const offNew = hear(await brandOf("brand-new.example", { nowMs: NOW }));
+  check("reading switched off: nothing goes out, what is kept still serves, and a new one gets the clean look with no question", hosts.length === h0 && offOld.main === a.main && offNew.source === "plain" && !offNew.ask?.length && offNew.why === "Merlin is not reading websites right now.", { why: offNew.why });
+  delete process.env.RN_BRAND_LOOKUP;
+}
+
+/* ===================================================================================== */
+part("9. Money");
+{
+  const { loadState } = await import("@/lib/table");
+  const { dataOps } = await import("@/lib/worker/runs");
+  brandTest.dir = path.join(dir, "brands-paid");
+  forgetBrands();
+  const srv = await serve();
+  brandTest.opts = { resolve: async (h) => (h.endsWith(".example") ? ["127.0.0.1"] : []), allow: { loopback: true, port: srv.port } };
+  brandTest.key = "fc-test-key";
+  const shot = `data:image/png;base64,${(await sharp({ create: { width: 1280, height: 800, channels: 3, background: "#0a1a33" } }).composite([{ input: { create: { width: 240, height: 90, channels: 3, background: "#1767d2" } }, left: 40, top: 300 }]).png().toBuffer()).toString("base64")}`;
+  const calls: { url: string; headers: Record<string, string>; body: Record<string, unknown>; claimed: boolean }[] = [];
+  let answer: () => Response = () => new Response("{}");
+  brandTest.scrape = (async (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    calls.push({ url: String(url), headers: init.headers as Record<string, string>, body, claimed: !!onDisk(new URL(body.url).hostname)?.billed?.ok });
+    return answer();
+  }) as unknown as typeof fetch;
+  const good = (d: string) => () => Response.json({ success: true, data: { branding: { brandName: "Harborline", colors: { primary: "#1767d2" }, components: { buttonPrimary: { background: "#1767d2", borderRadius: "6px" } } }, rawHtml: String(MADE.harborline.files["/"].body), screenshot: shot, metadata: { creditsUsed: 1, statusCode: 200, url: `http://${d}:${srv.port}/` } } });
+  answer = good("harborline.example");
+
+  await brandOf("larkfield.example", { nowMs: NOW });
+  check("a site our own read is sure of costs nothing", calls.length === 0);
+  const two = await Promise.all([brandOf("harborline.example", { nowMs: NOW }), brandOf("harborline.example", { nowMs: NOW })]);
+  check("one we are not sure of gets one paid look, however many ask, and the answer is sure", calls.length === 1 && two[0].sure.color && two[0].main === "#1767d2" && !two[0].ask, { calls: calls.length, main: two[0].main, sure: two[0].sure });
+  check("  the claim was on disk before the request went out", calls[0]?.claimed === true);
+  const sent = JSON.stringify(calls[0]);
+  check("  the request holds the website's address and what is wanted: no member, no proposal, no client's name", Object.keys(calls[0].body).sort().join() === "formats,onlyMainContent,proxy,timeout,url" && calls[0].body.url === "https://harborline.example/" && calls[0].body.proxy === "basic" && Object.keys(calls[0].headers).sort().join() === "Authorization,Content-Type,x-request-id" && !/vera|tran|proposal/i.test(sent), calls[0].body);
+  const kept = onDisk("harborline.example")!;
+  check("  kept 90 days", kept.paid && kept.until - NOW === PAID_MS && PAID_MS === 90 * DAY);
+  await brandOf("harborline.example", { nowMs: NOW + 89 * DAY, again: true });
+  check('  "Read again" on day 89 reads the site for free, pays nothing, and keeps what the paid look found', calls.length === 1 && (await storedBrand("harborline.example"))!.main === "#1767d2" && (await storedBrand("harborline.example"))!.sure.color);
+  forgetBrands();
+  await brandOf("harborline.example", { nowMs: NOW + 89.5 * DAY, again: true });
+  check("  nor after a restart", calls.length === 1);
+  await brandOf("harborline.example", { nowMs: NOW + 91 * DAY, again: true });
+  check("  past 90 days it may be paid for again", calls.length === 2);
+  const ops = await dataOps();
+  check("each paid look is on Data operations, with its credit in the month's spend", ops.runs.filter((r) => r.job === "brand").length === 2 && ops.runs.some((r) => r.job === "brand" && r.done === 1) && ops.spend.share > 0, { runs: ops.runs.map((r) => [r.job, r.done, r.failed]), spend: ops.spend });
+
+  const c0 = calls.length;
+  await brandOf("shut.example", { nowMs: NOW });
+  check("a site whose robots.txt says no is not looked at through the provider either", calls.length === c0);
+  answer = () => new Response(JSON.stringify({ success: false, error: "no credits" }), { status: 402 });
+  await brandOf("kestrelbio.example", { nowMs: NOW });
+  const id1 = calls.at(-1)!.headers["x-request-id"];
+  const b1 = onDisk("kestrelbio.example")!.billed;
+  await brandOf("kestrelbio.example", { nowMs: NOW + 3_600_000, again: true });
+  const hour = calls.length;
+  await brandOf("kestrelbio.example", { nowMs: NOW + 1.1 * DAY, again: true });
+  check("a provider that did no work is not counted as paid: tried once more after a day, as the same request", hour === c0 + 1 && b1?.ok === false && calls.length === c0 + 2 && calls.at(-1)!.headers["x-request-id"] === id1, { hour: hour - c0, n: calls.length - c0, b1 });
+  answer = () => {
+    throw new TypeError("fetch failed");
+  };
+  const c1 = calls.length;
+  const torn = await brandOf("juniperfield.example", { nowMs: NOW });
+  await brandOf("juniperfield.example", { nowMs: NOW + 30 * DAY, again: true });
+  check("an answer that never came may have been paid for: not asked for again in 90 days, and our own read stands", calls.length === c1 + 1 && onDisk("juniperfield.example")!.billed?.ok === true && torn.ask?.[0].what === "color");
+  answer = () => new Response(`{"success":true,"__proto__":{"stolen":1},"data":{"__proto__":{"stolen":1},"constructor":{"prototype":{"stolen":1}},"branding":{"__proto__":{"stolen":1}},"metadata":{"creditsUsed":1}}}`);
+  await brandOf("millbrook.example", { nowMs: NOW });
+  check("an answer with keys that are not its own changes nothing here", (({}) as Record<string, unknown>).stolen === undefined);
+
+  const c2 = calls.length;
+  process.env.RN_SPEND_BASE_USD = "75";
+  const braked = await brandOf("pinecrest.example", { nowMs: NOW });
+  check("the month's spend is used up: nothing is paid, and Merlin asks", calls.length === c2 && braked.ask?.length === 2 && !onDisk("pinecrest.example")!.billed);
+  delete process.env.RN_SPEND_BASE_USD;
+  brandTest.key = "";
+  await brandOf("alderbrook.example", { nowMs: NOW });
+  check("no key: nothing is asked for", calls.length === c2);
+  brandTest.key = "fc-test-key";
+  const file = path.join(dir, "not-a-folder");
+  writeFileSync(file, "x");
+  brandTest.dir = path.join(file, "brands");
+  const nowhere = await brandOf("harborline.example", { nowMs: NOW + 400 * DAY, again: true });
+  check("a claim that cannot be written down is not paid for", calls.length === c2 && !!nowhere);
+  const was = { at: NOW, id: "brand-x", ok: true };
+  check("the claim itself: none in 90 days, a new one after; a refused one again after a day", claimOf("a.example", undefined, NOW)!.ok && claimOf("a.example", was, NOW + PAID_MS - 1) === null && claimOf("a.example", was, NOW + PAID_MS)!.id !== "brand-x" && claimOf("a.example", { ...was, ok: false }, NOW + DAY - 1) === null && claimOf("a.example", { ...was, ok: false }, NOW + DAY)!.id === "brand-x");
+  check("nothing of a website is in the members' database", !/larkfield|harborline|data:image/i.test(JSON.stringify(await loadState())));
+  await srv.close();
+  brandTest.dir = path.join(dir, "brands");
+}
+
+/* ===================================================================================== */
+part("10. The words");
+{
+  const all = [...new Set([...said, LOGO_TOO_BIG, LOGO_UNREAD])];
+  check(`${all.length} sentences and buttons: a plain period or question, no long dash, nothing about how it is made`, all.length > 12 && all.every((x) => !/[\u2013\u2014]/.test(x) && !/\b(AI|LLM|model|token|scrap|crawl|pars(e|er|ing)|API|JSON|fetch|bot|robots|HTTP|error|null|undefined)\b/i.test(x)), all);
+  check("none opens with a bare It or This", all.every((x) => !/^(it|this|that('s)? (is|was))\b/i.test(x) || /^That (file|logo)\b/.test(x)), all.filter((x) => /^(it|this|that)\b/i.test(x)));
+  const long = all.flatMap((x) => x.split(/(?<=[.?]) (?=[A-Z])/)).filter((x) => x.split(/\s+/).length > (/[.?]$/.test(x) && !/^Use /.test(x) ? 14 : 4));
+  check("a sentence is 14 words or fewer, a button 4 or fewer", !long.length, long);
+}
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

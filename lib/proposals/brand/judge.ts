@@ -256,7 +256,7 @@ export function judge(f: Facts, at: string): BrandRead {
   const who = name ?? nameFromDomain(f.domain);
   const plainRead = (why: string, ask: BrandAsk[]): BrandRead => ({
     v: 1, domain: f.domain, name, source: "plain", logo: null, logos: [], colors: [], look: PLAIN_LOOK,
-    sure: { logo: false, color: false }, trust: { logo: 0, color: 0, second: 0, letters: 0, corners: 0 }, ask, why, at,
+    sure: { logo: false, color: false }, trust: { logo: 0, color: 0, second: 0, letters: 0, corners: 0 }, ...(ask.length ? { ask } : {}), why, at,
   });
   const site: BrandAsk = { what: "company", say: askWords("company", who, 0), choices: [] };
 
