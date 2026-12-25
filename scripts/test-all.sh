@@ -672,6 +672,8 @@ run views npx tsx scripts/test-views.mts
 run alerts npx tsx scripts/test-alerts.mts
 # Agent access (Stage 7a, lib/mcp/agentTools.ts, lib/mcp/log.ts): every connector tool on the page, switches that refuse in plain words, a log with no arguments, the daily spend limit across calls and agents, export and purge, the page. In process, on a made-up seed.
 run agent npx tsx scripts/test-agent.mts
+# The connector never holds the server (scripts/test-mcp-fast.mts, lib/mcp/searchList.ts, RN_CONN_FAST): the same answers as before, no read tool over 100 ms of the thread at a stretch at 12,000 companies, ten calls side by side, a log that saves no state for reads and is kept at a stop.
+run mcp-fast npx tsx scripts/test-mcp-fast.mts
 # Assistant growth (lib/mcp/jobs.ts, lib/mcp/routing.ts, lib/agentAsk.ts, plugin/merlin): prep_meeting, find_clients, draft_outreach and weekly_changes on Free, trial and Pro, locked stays locked, the Gmail link only with a visible email, a "Use this when" line on every tool, next moves, Ask Claude and Ask ChatGPT links in the digest, alerts and Slack for agent access only, the plugin files, the page order and the sign-up return. In process, on a made-up seed.
 run agentplg npx tsx scripts/test-agent-plg.mts
 # The credits meter (lib/creditsMeter.ts, Me.meter): the period (since the plan grant, else the UTC month), what is left, the connector's line after a spend with the top-up and upgrade at 20% or less, the bell once a period at 80% used and at 0, the pages. In process, on a made-up seed.

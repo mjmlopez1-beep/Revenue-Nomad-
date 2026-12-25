@@ -36,6 +36,8 @@ import { TPL_CHARS_MOST, TPL_PACKS_MOST, TPL_PENDING_DAYS, TPL_TEMPLATES_MOST, b
 import { SELLS_NAME, TPL_SELLS, type Client3, type P3Library, type PendingPart, type PendingTemplate, type PriceRead, type SavedTemplate, type TplFrom, type TplPack, type TplSells } from "./types";
 
 const { who, rid, line, pageOf } = p3Internals;
+/** Too many files at once, on the whole server. */
+export const READING = "Merlin is reading a few files. Try again in a minute.";
 /** Files are read two at a time on the whole server, and a few may wait. */
 const TPL_READING_MOST = 2;
 const TPL_WAITING_MOST = 6;
@@ -44,7 +46,7 @@ let reading = 0;
 const waiting: (() => void)[] = [];
 async function oneAtATime<R>(work: () => Promise<R>): Promise<R> {
   if (reading >= TPL_READING_MOST) {
-    if (waiting.length >= TPL_WAITING_MOST) throw new ProposalProblem("Merlin is reading a few files. Try again in a minute.", 429);
+    if (waiting.length >= TPL_WAITING_MOST) throw new ProposalProblem(READING, 429);
     await new Promise<void>((go) => waiting.push(go));
   } else reading++;
   try {
@@ -57,7 +59,7 @@ async function oneAtATime<R>(work: () => Promise<R>): Promise<R> {
 }
 
 /** The reader and its rules run in a process of their own (lib/apart): a file made to never end is stopped there after 10 seconds. */
-const tooSlow = (who: string) => ({ late: () => new NotRead("That file took too long to read. Try the Word file, or a shorter PDF."), full: () => new ProposalProblem("Merlin is reading a few files. Try again in a minute.", 429), who });
+const tooSlow = (who: string) => ({ late: () => new NotRead("That file took too long to read. Try the Word file, or a shorter PDF."), full: () => new ProposalProblem(READING, 429), who });
 
 /**
  * What was read from a file, while the member answers one question about it, so that a phone sends the file once. In this server's memory and

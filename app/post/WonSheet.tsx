@@ -10,7 +10,7 @@
  */
 import { useState } from "react";
 import type { PipelineRec } from "@/lib/pipeline";
-import { dollarsIn, monthWords, monthlyValue, wonSeatFields } from "@/lib/pipeline";
+import { dollarsIn, monthWords, monthlyValue, rateText, wonSeatFields } from "@/lib/pipeline";
 import { useToast } from "../ui/shared";
 import { Sheet, useUi } from "./ui";
 import { dollarsFor } from "@/lib/priceTyped";
@@ -28,7 +28,7 @@ export function WonSheet({ rec, onClose, shuts }: { rec: PipelineRec; onClose: (
   const once = pricing === "once";
   const [seen] = useState(w?.at ?? null);
   // What the deal has (its monthly value, and on the new Pipeline when work starts and for how long) is there to start from: never a placeholder.
-  const [rate, setRate] = useState(w ? String(w.rate) : rec.once || rec.value ? String(rec.once ?? rec.value) : "");
+  const [rate, setRate] = useState(w ? rateText(w.rate) : rec.once || rec.value ? String(rec.once ?? rec.value) : "");
   const [hours, setHours] = useState(w?.hours ? String(w.hours) : "");
   const [start, setStart] = useState(w?.start ?? rec.start ?? new Date().toISOString().slice(0, 7));
   const [months, setMonths] = useState(String((w ? w.months : rec.months) ?? ""));

@@ -205,6 +205,13 @@ const run = async () => {
   /* ================= 2. a won proposal, read ================= */
   console.log("\na proposal that won");
   const r1 = await up("Larkfield SOW.docx", file);
+  // Two others' files leave no room for one more: said before the file is read in, and the room comes back.
+  const room = await import("../lib/apart/room");
+  check("a file read gives its room back", room.roomHeld() === 0, room.roomHeld());
+  const others = [room.roomFor("mem_a", 40 * 1024 * 1024)!, room.roomFor("mem_b", 40 * 1024 * 1024)!];
+  const full = await up("Larkfield SOW.docx", file);
+  check("Merlin is full of files: try again in a minute", full.status === 429 && full.j.error === F.READING, full);
+  for (const back of others) back();
   const c = r1.j as Awaited<ReturnType<typeof F.readTemplate3>>;
   check("read and shown back", r1.status === 200 && !!c.id && c.rows.length >= 7, r1);
   if (process.env.SHOW) console.log(JSON.stringify(c, null, 1));

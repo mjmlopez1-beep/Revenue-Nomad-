@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
+import { bodyOf } from "@/lib/apart/room";
 import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { lookingNow } from "@/lib/look";
 import { AS_MEMBER_SAY, memberForToken } from "@/lib/table";
 import { ProposalProblem } from "@/lib/proposals/store";
 import { p3For, p3TemplatesFor } from "@/lib/proposals/p3/flag";
-import { answerTemplate3, forgetTemplate3, keepTemplate3, openTemplate3, readTemplate3, startKind3 } from "@/lib/proposals/p3/fromFile";
+import { READING, answerTemplate3, forgetTemplate3, keepTemplate3, openTemplate3, readTemplate3, startKind3 } from "@/lib/proposals/p3/fromFile";
 import { READ_MAX_BYTES } from "@/lib/proposals/reader/index";
 import { P3_OFF, activity3, amend3, archive3, ask3, blank3, deals3, delete3, dropSaved3, duplicate3, edit3, get3, insertSaved3, library3, list3, mark3, patch3, peek3, publish3, readFile3, saveBlock3, saveTemplate3, sell3 } from "@/lib/proposals/p3/server";
 import { brand3, logo3 } from "@/lib/proposals/p3/lookOps";
@@ -98,10 +99,11 @@ export const POST = guarded(async (req: NextRequest) => {
     // An answer to one of Merlin's two questions sends the same file again, so it has a count of its own.
     if (limited(`p3-tpl${client === null && say === null ? "" : "-who"}:${me.id}`, client === null && say === null ? 10 : 20, 10 * 60_000)) return err("That's 10 files in 10 minutes. Try the next one in a few minutes.", 429);
     const big = "That file is over 25 MB. Save a smaller copy and try again.";
-    if (Number(req.headers.get("content-length") ?? 0) > READ_MAX_BYTES) return err(big, 413);
-    const bytes = new Uint8Array(await req.arrayBuffer());
-    if (bytes.length > READ_MAX_BYTES) return err(big, 413);
-    return answer(() => readTemplate3(token, req.nextUrl.searchParams.get("name"), bytes, client, Date.now(), say));
+    // Room first, with every other uploaded file (lib/apart/room.ts): one that finds none is not read in at all.
+    const got = await bodyOf(req, me.id, READ_MAX_BYTES);
+    if (got === "big") return err(big, 413);
+    if (typeof got === "string") return err(READING, 429);
+    return answer(() => readTemplate3(token, req.nextUrl.searchParams.get("name"), got.body, client, Date.now(), say)).finally(got.done);
   }
   if (!/json/i.test(type)) {
     const q = req.nextUrl.searchParams;

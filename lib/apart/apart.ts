@@ -19,9 +19,11 @@ export interface Kind {
   ms: number;
   /** How many may wait for their turn: past that the caller goes without. */
   waiting: number;
+  /** How many of them may be one member's. Absent: no limit of their own. */
+  each?: number;
 }
-/** Why there is no answer: it took too long (or all of its memory), it could not be done, too many wait, or no process would start. */
-export type Without = "late" | "failed" | "full" | "down";
+/** Why there is no answer: it took too long (or all of its memory), it could not be done, too many wait, too many of this member's wait, or no process would start. */
+export type Without = "late" | "failed" | "full" | "yours" | "down";
 export type Answer<R> = { out: R; why?: undefined } | { out?: undefined; why: Without };
 
 /** How long the process may take to start, and to wait for more. */
@@ -42,9 +44,13 @@ interface Turn {
 interface Room {
   hand: Hand | null;
   busy: boolean;
-  last: string;
+  /** When each member last had a turn, as a count, oldest first. */
+  had: Map<string, number>;
+  turns: number;
   line: Turn[];
 }
+/** Members whose last turn is remembered. The oldest goes first, and counts as never served: it is still before all the others. */
+const REMEMBERED = 1_000;
 const rooms = ((globalThis as { __rnApart?: Record<string, Room> }).__rnApart ??= {});
 
 const within = async <T>(p: Promise<T>, ms: number, late: T): Promise<T> => {
@@ -58,7 +64,7 @@ function hold(h: Hand, on: boolean) {
 }
 
 export function apart<A extends object, R>(kind: Kind) {
-  const room: Room = (rooms[kind.name] ??= { hand: null, busy: false, last: "", line: [] });
+  const room: Room = (rooms[kind.name] ??= { hand: null, busy: false, had: new Map(), turns: 0, line: [] });
 
   function start(): Hand {
     const child = spawn(process.execPath, kind.start(), { cwd: process.cwd(), env: { PATH: process.env.PATH ?? "", NODE_ENV: "production" }, stdio: ["ignore", "ignore", "ignore", "ipc"], serialization: "advanced" });
@@ -104,23 +110,34 @@ export function apart<A extends object, R>(kind: Kind) {
     return got as Answer<R>;
   }
 
+  function serve(who: string) {
+    room.busy = true;
+    room.had.delete(who);
+    room.had.set(who, ++room.turns);
+    if (room.had.size > REMEMBERED) room.had.delete(room.had.keys().next().value!);
+  }
+  /** Whoever was served longest ago, and first of all whoever never was. Each member's own work stays in its order. */
+  function nextTurn(): Turn | undefined {
+    let k = 0;
+    room.line.forEach((t, i) => (room.had.get(t.who) ?? 0) < (room.had.get(room.line[k].who) ?? 0) && (k = i));
+    return room.line.splice(k, 1)[0];
+  }
+
   return {
-    /** The answer, or why there is none. Never throws. `who`: members take turns, so one with many files does not hold up the rest. */
+    /** The answer, or why there is none. Never throws. `who`: the turn goes to the member served longest ago, so nobody's many files hold up another. */
     async ask(a: A, who = ""): Promise<Answer<R>> {
       if (room.busy) {
+        if (kind.each && who && room.line.filter((t) => t.who === who).length >= kind.each) return { why: "yours" };
         if (room.line.length >= kind.waiting) return { why: "full" };
         await new Promise<void>((go) => room.line.push({ who, go }));
-      }
-      room.busy = true;
-      room.last = who;
+      } else serve(who);
       try {
         return await one(a);
       } catch {
         return { why: "failed" };
       } finally {
-        const other = room.line.findIndex((t) => t.who !== room.last);
-        const next = room.line.splice(Math.max(0, other), 1)[0];
-        if (next) next.go();
+        const next = nextTurn();
+        if (next) serve(next.who), next.go();
         else room.busy = false;
       }
     },
