@@ -22,6 +22,7 @@
 .ui3 .mo .mo-h3 { font-size: var(--m-fs-16); line-height: 1.3; font-weight: 700; }
 .ui3 .mo .mo-line { font-size: var(--m-fs-16); color: var(--mo-ink-2); margin-top: 6px; text-wrap: balance; }
 .ui3 .mo .mo-line.strong { font-weight: 600; }
+.ui3 .mo .mo-line.one { font-size: var(--m-fs-14); margin-top: 16px; }
 .ui3 .mo .mo-say { margin-top: 10px; }
 .ui3 .mo .mo-over { font-size: var(--m-fs-14); font-weight: 600; color: var(--mo-mute); }
 .ui3 .mo .mo-foot.left { text-align: left; }
@@ -36,13 +37,12 @@
 @media (hover: hover) { .ui3 .mo .mo-b:hover { background: #e2e5e2; } }
 .ui3 .mo .mo-b.go { background: #c9f24b; }
 @media (hover: hover) { .ui3 .mo .mo-b.go:hover { background: #d5f56e; } }
-.ui3 .mo .mo-b.big { min-height: 52px; }
 .ui3 .mo .mo-b.danger { background: #fbe9e2; color: #8a2f0e; }
 @media (hover: hover) { .ui3 .mo .mo-b.danger:hover { background: #f7dccf; } }
 .ui3 .mo .mo-b:disabled { opacity: .55; cursor: default; }
 .ui3 .mo .mo-b.full { width: 100%; min-height: 52px; margin-top: 18px; white-space: normal; }
 .ui3 .mo .mo-b.full + .mo-b.full { margin-top: 10px; }
-.ui3 .mo .mo-b.full:not(.go) { min-height: 46px; }
+.ui3 .mo .mo-card .mo-b.full:not(.go) { min-height: 46px; }
 /* The first button takes the room the second leaves. Where the two don't fit side by side (a 320px phone), each has a line of its own. */
 .ui3 .mo .mo-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
 .ui3 .mo .mo-acts > * { flex: 1 1 auto; }
@@ -63,7 +63,7 @@
 .ui3 .mo .mo-link:hover, .ui3 .mo .mo-back:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* The ring is for the keyboard: a tap leaves none, so only the answer that was picked looks picked (`data-keys`, MoneyTab.tsx). */
 .ui3 .mo :is(button, [role=slider], a):focus-visible { outline: 2px solid var(--mo-ink); outline-offset: 2px; }
-.ui3 .mo[data-keys] :is(.mo-ch-day, .mo-in.day, .mo-opt.pick, .mo-way, .mo-drop):focus-within { outline: 2px solid var(--mo-ink); outline-offset: 2px; }
+.ui3 .mo[data-keys] :is(.mo-ch-day, .mo-in.day, .mo-opt.pick, .mo-way, .mo-drop, .mo-pickfile):focus-within { outline: 2px solid var(--mo-ink); outline-offset: 2px; }
 .ui3 .mo :is(input, select):focus { outline: none; }
 .ui3 .mo :is(input.mo-in, .cf-input, .mo-note):focus { outline: none; border-color: var(--mo-green); box-shadow: inset 0 0 0 1px var(--mo-green); }
 
@@ -160,6 +160,14 @@
 .ui3 .mo .mo-in.day { position: relative; display: flex; align-items: center; cursor: pointer; }
 .ui3 .mo .mo-in.none { color: #66726c; font-weight: 500; }
 .ui3 .mo .mo-date { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0 !important; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; font-size: var(--m-fs-16); }
+/* "Next month starts" and "Notice to opt out", side by side: the boxes stay on one line when one of the names takes two. */
+.ui3 .mo .mo-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; align-items: end; }
+/* A form's lime button waits over the bottom menu until its own place comes into view (TermForm.tsx Pinned). */
+.ui3 .mo .mo-pin { margin-top: 18px; min-height: 52px; }
+.ui3 .mo .mo-pin .mo-b.full { margin-top: 0; }
+.ui3 .mo .mo-pin.up > div { position: fixed; z-index: 30; }
+.ui3 .mo .mo-pin.up .mo-b { box-shadow: 0 8px 24px rgba(12, 31, 26, .2); }
+.ui3 .mo .mo-narrow:has(> .mo-pin.up) :is(input, select, button) { scroll-margin-block: 80px 150px; }
 .ui3 .mo .mo-in-w { position: relative; }
 .ui3 .mo .mo-in-w > span { position: absolute; right: 14px; bottom: 14px; color: var(--mo-mute); font-size: var(--m-fs-14); pointer-events: none; }
 .ui3 .mo .mo-seg { display: grid; grid-template-columns: 1fr 1fr; background: #eceae0; border-radius: 12px; padding: 4px; margin: 14px 0 4px; }
@@ -196,6 +204,13 @@
 .ui3 .mo .mo-fl.bad > .n > * { white-space: normal; overflow: visible; }
 .ui3 .mo .mo-fl.bad small { color: #8a2f0e; font-weight: 600; }
 .ui3 .mo .mo-fl .two { display: flex; gap: 20px; margin-top: 8px; }
+.ui3 .mo .mo-askhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ui3 .mo .mo-askhead small { color: var(--mo-mute); white-space: nowrap; }
+.ui3 .mo .mo-cant { margin: 0 0 12px; font-size: var(--m-fs-14); font-weight: 600; color: #8a2f0e; }
+.ui3 .mo .mo-cant .mo-link { font-size: inherit; margin: -12px 0; }
+.ui3 .mo .mo-pickfile { position: relative; overflow: hidden; }
+.ui3 .mo .mo-bones > div { display: grid; gap: 8px; padding: 12px 0; }
+.ui3 .mo .mo-bones > div + div { border-top: 1px solid var(--mo-rule); }
 .ui3 .mo .mo-openq { margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--mo-rule); }
 .ui3 .mo .mo-fl[aria-current="true"] { border-color: var(--mo-green); box-shadow: inset 0 0 0 1px var(--mo-green); }
 .ui3 .mo .mo-sowtwo { display: grid; grid-template-columns: 1fr 1.25fr; gap: 12px; margin-top: 20px; align-items: start; }
@@ -267,9 +282,12 @@
 .ui3 .mo .mo-find .cf-input::placeholder { color: #66726c; opacity: 1; }
 
 /* ---------- a question, and what its answers do to the year beside it (a computer) ---------- */
-.ui3 .mo .mo-beside { display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 1fr); gap: 0 48px; align-items: start; }
+.ui3 .mo .mo-beside { display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 1fr); gap: 20px 12px; align-items: start; }
+.ui3 .mo .mo-beside > .head { grid-column: 1 / -1; }
+.ui3 .mo .mo-beside > .mo-narrow > :first-child, .ui3 .mo .mo-beside > .mo-narrow > .mo-ask:first-child > :first-child { margin-top: 0; }
 .ui3 .mo .mo-ahead { position: sticky; top: 24px; margin-top: 0; padding: 18px 20px; }
-.ui3 .mo .mo-ahead .mo-chart { margin: 4px 0 18px; }
+.ui3 .mo .mo-ahead .mo-chart { margin: 12px 0 18px; }
+.ui3 .mo .mo-ahead .mo-chart:last-child { margin-bottom: 0; }
 .ui3 .mo .mo-ahead .mo-chart + .mo-pair { border-top: 1px solid var(--mo-rule); padding-top: 13px; }
 
 /* ---------- Money itself ---------- */
@@ -303,7 +321,8 @@
   .ui3 .mo .mo-many.one > .mo-card > .mo-acts { grid-column: 2; grid-row: 1 / span 4; align-self: center; margin: 0; padding: 0; }
   .ui3 .mo .mo-many.one > .mo-card > .mo-acts > .go { min-width: 190px; }
 }
-.ui3 .mo .mo-two.page { margin-top: 18px; align-items: start; }
+.ui3 .mo .mo-two.page { margin-top: 18px; }
+.ui3 .mo .mo-two.page > .mo-card.chart { justify-content: center; }
 .ui3 .mo .mo-two.page > div > .mo-card:first-child { margin-top: 0; }
 .ui3 .mo .mo-stk { display: grid; gap: 12px; align-content: stretch; }
 .ui3 .mo .mo-stk .mo-card { margin: 0; display: flex; flex-direction: column; align-items: stretch; }
@@ -312,7 +331,7 @@
 .ui3 .mo .mo-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--m-fs-16); font-weight: 600; }
 .ui3 .mo .mo-table :is(th, td) { padding: 8px 12px 8px 0; border-top: 1px solid var(--mo-rule); text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
 .ui3 .mo .mo-table thead th { border: 0; padding: 0 12px 5px 0; font-size: var(--m-fs-14); font-weight: 600; color: var(--mo-mute); }
-@media (hover: hover) { .ui3 .mo .mo-table tbody tr:hover { background: #faf9f5; } }
+@media (hover: hover) { .ui3 .mo .mo-table tbody tr:hover { background: #faf9f5; cursor: pointer; } }
 .ui3 .mo .mo-table td:last-child { padding-right: 0; }
 .ui3 .mo .mo-table td:last-child .mo-link { white-space: nowrap; }
 .ui3 .mo .mo-table tfoot td { padding: 0 0 10px; border: 0; }
@@ -376,6 +395,7 @@
 .ui3 .mo .mo-opts { margin-top: 16px; display: grid; gap: 9px; }
 .ui3 .mo .mo-opt { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; border: 1.5px solid var(--mo-choice); border-radius: 14px; padding: 13px 14px; background: #fff; font-size: var(--m-fs-16); font-weight: 700; color: inherit; text-align: left; cursor: pointer; }
 .ui3 .mo .mo-opt small { font-weight: 500; }
+.ui3 .mo .mo-opt .set { color: var(--mo-green); }
 .ui3 .mo .mo-opt.one { cursor: default; }
 .ui3 .mo .mo-opt.pick { position: relative; min-height: 50px; }
 .ui3 .mo .mo-opt.pick svg { flex: none; color: var(--mo-ink-2); }
@@ -389,8 +409,14 @@
 .ui3 .mo .mo-ba tbody > tr:last-child > * { padding-bottom: 0; }
 .ui3 .mo .mo-note { width: 100%; min-height: 220px; margin-top: 12px; padding: 14px; border: 1.5px solid var(--mo-field); border-radius: 12px; background: #fff; color: var(--mo-ink); font-family: inherit; font-size: var(--m-fs-16); line-height: 1.5; resize: vertical; }
 .ui3 .mo .mo-tiles4 { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 16px; }
-.ui3 .mo .mo-tiles4 button { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 96px; border: 1.5px solid var(--mo-choice); border-radius: 14px; padding: 14px; background: #fff; font-size: var(--m-fs-16); font-weight: 700; color: inherit; text-align: center; text-wrap: balance; cursor: pointer; }
+.ui3 .mo .mo-tiles4 button { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 96px; border: 1.5px solid var(--mo-choice); border-radius: 14px; padding: 14px 8px; background: #fff; font-size: var(--m-fs-16); font-weight: 700; color: inherit; text-align: center; text-wrap: balance; cursor: pointer; }
 .ui3 .mo .mo-tiles4 svg { color: var(--mo-green); }
+.ui3 .mo .mo-more { display: block; width: 100%; min-height: 48px; margin-top: 8px; text-align: center; }
+.ui3 .mo .mo-else { margin-top: 10px; }
+.ui3 .mo .mo-else > li + li { border-top: 1px solid var(--mo-rule); }
+.ui3 .mo .mo-else .mo-link { width: 100%; min-height: 48px; }
+.ui3 .mo .mo-link.off { color: #8a2f0e; }
+.ui3 .mo .mo-under { margin-top: 10px; }
 /* An odd one out takes the whole row. */
 .ui3 .mo .mo-tiles4 > button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 @media (hover: hover) { .ui3 .mo .mo-tiles4 button:hover, .ui3 .mo .mo-opt:not([aria-pressed="true"], .on, .one):hover, .ui3 .mo .mo-way:not(.go):hover { border-color: #a9b6ae; } }
@@ -416,6 +442,13 @@
 .ui3 .mo .mo-bone.opt { height: 70px; border-radius: 14px; }
 .ui3 .mo .mo-wait { display: grid; gap: 12px; }
 .ui3 .mo .mo-wait .mo-bone { width: 100%; }
+.ui3 .mo .mo-wait.three { display: none; }
+@media (min-width: 761px) {
+  .ui3 .mo .mo-wait.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ui3 .mo .mo-wait.two { grid-template-columns: 1.55fr 1fr; align-items: start; }
+  /* The way back to the deals stands where "Money" stands on the pages inside. */
+  .ui3.ui3 .pn.pn .mo .pn-back { min-height: 0; margin: 0 0 14px; }
+}
 
 /* ---------- a computer ---------- */
 @media (min-width: 761px) {
@@ -432,13 +465,16 @@
   .ui3 .mo .mo-stk { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 }
 @media (max-width: 760px) {
+  /* "1 deal left out" stands 4px under its amount; the tap reaches further. */
+  .ui3.ui3 .mo.mo .mo-pairs .mo-link.hot { margin: -9px 0 -12px; }
   .ui3 .mo .mo-back { margin-bottom: 4px; min-width: 0; }
   .ui3 .mo .mo-sowtwo { grid-template-columns: minmax(0, 1fr); }
   /* A link beside a headline is 44px tall for a thumb: the row stays as tall as its words. */
   .ui3 .mo .mo-headrow { margin: -10px 0 -4px; }
   /* The shell gives every button 44px on a phone: these are drawn taller. */
   .ui3.ui3 .mo.mo .mo-b { min-height: 46px; }
-  .ui3.ui3 .mo.mo .mo-b:is(.big, .go.full) { min-height: 52px; }
+  .ui3.ui3 .mo.mo .mo-b.full { min-height: 52px; }
+  .ui3.ui3 .mo.mo .mo-card .mo-b.full:not(.go) { min-height: 46px; }
   .ui3.ui3 .mo.mo .mo-ch > * { min-width: 0; min-height: 50px; }
   .ui3.ui3 .mo.mo .mo-tiles4 > button { min-height: 96px; }
   /* ...and every text box 44px (ui3.css): these are as tall as on a computer. */

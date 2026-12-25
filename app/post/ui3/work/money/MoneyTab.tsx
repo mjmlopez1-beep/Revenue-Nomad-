@@ -179,6 +179,11 @@ export function MoneyTab({ tabs: bar, toBoard, openDeal, addDeal, at }: MoneyTab
         return void (deal ? act({ op: "stillReal", deal }) : client && act({ op: "stillReal", client }));
       case "backOn":
         return void (client && act({ op: "pause", client, from: null }));
+      case "notYet": {
+        // The pause goes on over this month; the card is back with the next one.
+        const from = page?.clients.find((c) => c.id === client)?.paused?.from;
+        return void (client && from && act({ op: "pause", client, from, to: page.today.slice(0, 7), was: from }));
+      }
     }
   };
 
@@ -320,12 +325,16 @@ function First() {
 }
 
 /** Before the first answer: the page's own shape, still. */
-const Waiting = () => (
-  <div aria-hidden="true" className="mo-wait">
-    <div className="mo-bone" style={{ width: 170, height: 18 }} />
-    <div className="mo-bone" style={{ width: 150, height: 42, marginTop: 8 }} />
-    <div className="mo-bone" style={{ width: "88%", height: 24, marginTop: 14 }} />
-    <div className="mo-bone" style={{ height: 300, marginTop: 14, borderRadius: 18 }} />
-    <div className="mo-bone" style={{ height: 150, marginTop: 12, borderRadius: 18 }} />
-  </div>
-);
+const Waiting = () => {
+  const box = (height: number, width?: string) => <div className="mo-bone" style={{ height, width, borderRadius: 18 }} />;
+  return (
+    <div aria-hidden="true" className="mo-wait">
+      <div className="mo-bone" style={{ width: "88%", maxWidth: 620, height: 28 }} />
+      <div className="mo-wait three">{[1, 2, 3].map((k) => <div key={k}>{box(96)}</div>)}</div>
+      <div className="mo-wait two">
+        {box(420)}
+        {box(195)}
+      </div>
+    </div>
+  );
+};

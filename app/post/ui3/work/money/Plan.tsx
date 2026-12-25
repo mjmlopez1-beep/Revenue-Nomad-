@@ -5,11 +5,11 @@
  * Nothing on any of them is sent to anyone: the renewal is a note the member changes and sends themselves.
  */
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { plusMonths } from "@/lib/money";
+import { monthsApart, plusMonths } from "@/lib/money";
 import { renewalOf } from "@/lib/moneyLook";
 import { renewalPlan } from "@/lib/moneyPlan";
 import type { MoneyOp, PlanChoice, RenewalPlan, TermInput } from "@/lib/moneyTypes";
-import { ASK, BUTTON, CLIENT, FORM, FORM_MORE, GOAL, MOVE, PICK, SAY, dayFull, everyWord, monthWord } from "@/lib/moneyWords";
+import { AFTER_WORDS, ASK, BUTTON, CLIENT, FORM, FORM_MORE, GOAL, MOVE, PICK, SAY, dayFull, everyWord, monthWord } from "@/lib/moneyWords";
 import { copyText } from "../../../hooks";
 import { useToast } from "../../../../ui/shared";
 import { Beside } from "./Beside";
@@ -37,13 +37,22 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
   const [tapped, setTapped] = useState<PlanChoice | null>(null);
   const [hours, setHours] = useState("");
   const [amount, setAmount] = useState("");
+  /** After a project: how long the retainer runs. Null: with no end. */
+  const [long, setLong] = useState<number | null>(months ?? 6);
+  /** The button was tapped before it had a price. */
+  const [need, setNeed] = useState(false);
   const [note, setNote] = useState<RenewalPlan["note"]>(null);
   const [busy, setBusy] = useState(false);
   const top = useTop(note ? "note" : "ask");
+  // Nothing they pay goes on: it is an offer after a project.
+  const offers = useMemo(() => {
+    const c = page.source.clients.find((k) => k.id === id);
+    return !!c && !renewalOf(c, page.today).base;
+  }, [page.source, page.today, id]);
   const opOf = (choice: PlanChoice | null, typed = true): PlanOp => ({
     op: "renewalPlan",
     client: id,
-    ...(months ? { months } : {}),
+    ...(offers ? { months: long } : months ? { months } : {}),
     ...(typed && hours.trim() ? { hours } : {}),
     ...(typed && amount.trim() ? { amount } : {}),
     ...(choice ? { choice } : {}),
@@ -55,7 +64,7 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
     // Hours that are not on file are asked for, and the box stays while they are typed.
     const file = rest[1];
     return { plan: good?.ok ? good.plan : null, no: full.ok ? null : full, asksHours: file.ok && file.plan.needsHours };
-  }, [page.source, id, months, tapped, hours, amount]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [page.source, id, months, long, offers, tapped, hours, amount]); // eslint-disable-line react-hooks/exhaustive-deps
   useThere(!!x, back);
   if (!x) return <Back to={backTo} onClick={back} />;
   if (note)
@@ -98,12 +107,13 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
     );
   const on = tapped ?? plan.choices.find((o) => o.on)?.id ?? "same";
   const picked = plan.choices.find((o) => o.id === on) ?? plan.choices[0];
-  const one = plan.choices.length === 1;
-  /** The sentence for a box, once something is typed in it. */
-  const say = (field: string, typed: string) => (no && no.field === field && typed.trim() ? no.say : null);
+  const project = plan.ask === ASK.projectPrice;
+  /** The sentence for a box: once something is typed in it that is no price, or when the button is tapped without one. */
+  const say = (field: string, typed: string, empty: string) => (typed.trim() ? (no && no.field === field ? no.say : null) : need ? empty : null);
   const facts = no ? plan.facts.filter((f) => !f.good) : plan.facts;
   const ready = !no && picked.cents !== null;
   const draft = async () => {
+    if (!ready) return setNeed(true);
     setBusy(true);
     const a = await money(opOf(on));
     setBusy(false);
@@ -116,7 +126,7 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
         {o.title}
         <small>{o.line}</small>
       </span>
-      {o.amount && <span>{o.amount}</span>}
+      {o.amount ? <span>{o.amount}</span> : <span className="set">Set hours</span>}
     </>
   );
   // What it does to the year, on a computer, tried and not saved. Nobody has said yes: it is a proposal, blue, for the months it
@@ -124,50 +134,53 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
   const ends = x.terms.find((t) => !t.past)?.value;
   const offer = (): MoneyOp | null => {
     const c = page.source.clients.find((k) => k.id === id);
-    if (!c || picked.cents === null || plan.ask === ASK.projectPrice) return null;
+    if (!c || picked.cents === null || project) return null;
     const from = renewalOf(c, page.today).from;
     // After a project the retainer starts with the next whole month.
     const start = plan.ask && !from.endsWith("-01") ? `${plusMonths(from.slice(0, 7), 1)}-01` : from;
     const then = page.rows.find((r) => r.id === id)?.cells[page.months.findIndex((m) => m.month === start.slice(0, 7))];
     const same = plan.choices.find((o) => o.id === "same")?.cents ?? 0;
     const cents = plan.ask ? picked.cents : (then ? then.committed + then.forecast : x.cents) + (picked.cents - same) / (ends?.every ?? 1);
-    return { op: "addTerm", client: id, set: { kind: "retainer", amount: Math.round(cents) / 100, start, months: plan.months, then: "ends", unsigned: true } };
+    return { op: "addTerm", client: id, set: { kind: "retainer", amount: Math.round(cents) / 100, start, ...(plan.months ? { months: plan.months, then: "ends" } : { until: null }), unsigned: true } };
   };
   const op = ready && wide ? offer() : null;
   const yes = op ? whatIf(op) : null;
   return (
-    <Beside then={yes} title={yes && yes.sum.best !== page.sum.best ? "If they say yes" : undefined}>
-    <div className="mo-narrow">
-      <Back to={backTo} onClick={back} />
-      <Who x={x} />
-      <h1 className="mo-h1" ref={top} tabIndex={-1}>
-        {plan.title}
-      </h1>
-      <div className="mo-opts" role="group" aria-label={plan.title}>
-        {one ? (
-          <div className="mo-opt one">{face(picked)}</div>
-        ) : (
-          plan.choices.map((o) => (
-            <button key={o.id} type="button" className="mo-opt" data-choice={o.id} aria-pressed={on === o.id} onClick={() => (setTapped(o.id), setAmount(""))}>
+    <Beside
+      then={yes}
+      title={yes && yes.sum.best !== page.sum.best ? "If they say yes" : undefined}
+      head={
+        <>
+          <Back to={backTo} onClick={back} />
+          <Who x={x} />
+          <h1 className="mo-h1" ref={top} tabIndex={-1}>
+            {plan.title}
+          </h1>
+        </>
+      }
+    >
+      {!plan.ask && (
+        <div className="mo-opts" role="group" aria-label={plan.title}>
+          {plan.choices.map((o) => (
+            <button key={o.id} type="button" className="mo-opt" data-choice={o.id} aria-pressed={on === o.id} onClick={() => (setTapped(o.id), setAmount(""), setNeed(false))}>
               {face(o)}
             </button>
-          ))
-        )}
-      </div>
-      {asksHours && on === "hours" && <Num q={ASK.hoursNow} value={hours} onChange={setHours} placeholder="20" after="hours" autoFocus error={say("hours", hours)} />}
-      {plan.ask && <Dollars q={plan.ask} value={amount} onChange={setAmount} autoFocus error={say("amount", amount)} />}
+          ))}
+        </div>
+      )}
+      {asksHours && on === "hours" && <Num q={ASK.hoursNow} value={hours} onChange={setHours} placeholder="20" after="hours" autoFocus error={say("hours", hours, "Type the hours first.")} />}
+      {plan.ask && <Dollars q={plan.ask} value={amount} onChange={setAmount} placeholder={project ? "$15,000" : undefined} autoFocus error={say("amount", amount, "Type the price first.")} />}
+      {plan.ask && !project && <Choices q={ASK.long} cols={4} items={PICK.long.map((l) => ({ k: String(l.v), label: l.t }))} on={String(long)} set={(k) => setLong(Number(k) || null)} />}
       {facts.length > 0 && (
         <Card className="tight">
           {facts.map((f) => (
-            // A project is paid once and a retainer each month: said, so the two are not read as one against the other.
-            <Pair key={f.label} label={f.label} value={ends?.kind !== "project" || plan.ask === ASK.projectPrice ? f.value : `${f.value} ${f.good ? "a month" : "once"}`} good={f.good} />
+            <Pair key={f.label} label={f.label} value={f.value} good={f.good} />
           ))}
         </Card>
       )}
-      <B go full disabled={!ready || busy} aria-busy={busy || undefined} onClick={() => void draft()}>
-        {busy ? "Writing the note" : one ? (plan.ask === ASK.projectPrice ? "Draft offer" : BUTTON.retainer) : retainer ? BUTTON.retainer : BUTTON.renewal}
+      <B go full disabled={busy} aria-busy={busy || undefined} onClick={() => void draft()}>
+        {busy ? "Writing the note" : project ? "Draft offer" : plan.ask || retainer ? BUTTON.retainer : BUTTON.renewal}
       </B>
-    </div>
     </Beside>
   );
 }
@@ -195,12 +208,18 @@ export function Goal() {
     void act(op);
   };
   return (
-    <Beside then={wide && n ? whatIf(op) : null}>
-    <div className="mo-narrow">
-      <Back to={backTo} onClick={back} />
-      <h1 className="mo-h1" tabIndex={-1}>
-        {GOAL.ask}
-      </h1>
+    <Beside
+      then={wide && n ? whatIf(op) : null}
+      sums={false}
+      head={
+        <>
+          <Back to={backTo} onClick={back} />
+          <h1 className="mo-h1" tabIndex={-1}>
+            {GOAL.ask}
+          </h1>
+        </>
+      }
+    >
       <Dollars label={GOAL.ask} big value={amount} onChange={(t) => (setAmount(t), setSay(null))} placeholder="$20,000" error={say?.field === "steps" || say?.field === "from" ? null : say?.say} />
       {g.ideas.length > 0 && <Choices label="Round amounts" items={g.ideas.slice(0, 3).map((i) => ({ k: i.cents, label: i.words }))} on={n === null ? undefined : n * 100} set={(c) => (setAmount(usd(c)), setSay(null))} cols={3} />}
       <Choices q={GOAL.when} cols={3} items={[...starts.map((s) => ({ k: s.month, label: s.words })), { k: "own", label: own ? monthWord(from, page.today) : PICK.other }]} on={own ? "own" : from} set={(k) => setFrom(k === "own" ? (g.starts[2]?.month ?? now) : k)} />
@@ -245,7 +264,6 @@ export function Goal() {
         </B>
       )}
       <p className="mo-foot">{GOAL.private}</p>
-    </div>
     </Beside>
   );
 }
@@ -280,28 +298,30 @@ function Facts({ t, but = [], change }: { t: TermInput; but?: readonly string[];
   const cents = Math.round((dollars(String(t.amount ?? "")) ?? 0) * 100);
   const until = endOf(t);
   const day = (d: string) => dayFull(d.length === 7 ? `${d}-01` : d);
-  const line = (at: string, what: string, label: string, value: string) =>
+  const line = (at: string, what: string, label: string, value: string, tap = "Change") =>
     !but.includes(at) && (
       <Fact
         label={label}
         value={value}
         end={
-          <button type="button" className="mo-link" aria-label={`Change: ${what}`} onClick={() => change(at)}>
-            Change
+          <button type="button" className="mo-link" aria-label={`${tap}: ${what}`} onClick={() => change(at)}>
+            {tap}
           </button>
         }
       />
     );
+  const notice = typeof t.notice === "number";
   return (
     <Card>
       {line("amount", "what they pay", project ? "The whole project" : t.kind === "hourly" ? "An hour" : FORM.amount, cents ? `${usd(cents)}${project || t.kind === "hourly" ? "" : ` ${everyWord(t.every ?? 1)}`}` : "No price yet")}
       {line("start", "the start", FORM.start, t.start ? day(t.start) : "No start day yet")}
       {line("until", project ? "the end" : "how long", project ? FORM_MORE.projectEnds : FORM.until, until ? day(until) : project ? "No end day yet" : PICK.monthToMonth)}
-      {!project && line("notice", "the notice", FORM.notice, typeof t.notice === "number" ? (t.notice ? `${t.notice} days` : CLIENT.none) : NOT_YET)}
+      {/* What the forecast counts after the last day, said where it can be put right. */}
+      {!project && until && line("then", `what happens after ${day(until)}`, FORM.then, AFTER_WORDS[t.then ?? "monthly"])}
+      {!project && line("notice", "the notice", FORM.notice, notice ? (t.notice ? `${t.notice} days` : CLIENT.none) : PICK.notKnown, notice ? "Change" : "Add")}
     </Card>
   );
 }
-const NOT_YET = "Not on file yet";
 
 export function Won({ deal: id }: { deal: string }) {
   const { page, back, backTo, act, home, go } = useMo();
@@ -348,12 +368,17 @@ export function Won({ deal: id }: { deal: string }) {
     void act(op);
   };
   return (
-    <Beside then={then}>
-    <div className="mo-narrow">
-      <Back to={backTo} onClick={back} />
-      <h1 className="mo-h1" tabIndex={-1}>
-        {ASK.signed(face.name)}
-      </h1>
+    <Beside
+      then={then}
+      head={
+        <>
+          <Back to={backTo} onClick={back} />
+          <h1 className="mo-h1" tabIndex={-1}>
+            {ASK.signed(face.name)}
+          </h1>
+        </>
+      }
+    >
       <Choices label="Signed or not" items={PICK.signed.map((x) => ({ k: x.v ? "yes" : "no", label: x.t }))} on={signed ? "yes" : "no"} set={(k) => setSigned(k === "yes")} />
       <Facts t={t} change={(at) => setChange({ at })} />
       {instead && <Instead words={instead} extra={extra} set={setExtra} />}
@@ -370,7 +395,6 @@ export function Won({ deal: id }: { deal: string }) {
           {ASK.uploadSow}
         </B>
       )}
-    </div>
     </Beside>
   );
 }
@@ -436,12 +460,17 @@ function AgreedForm({ id }: { id: string }) {
   const op = opOf({});
   const full = !!t.amount && !!t.start && !(asks.includes("until") && !t.until);
   return (
-    <Beside then={full ? whatIf(op) : null}>
-      <div className="mo-narrow">
-        <Back to={backTo} onClick={back} />
-        <h1 className="mo-h1" ref={top} tabIndex={-1}>
-          {title}
-        </h1>
+    <Beside
+      then={full ? whatIf(op) : null}
+      head={
+        <>
+          <Back to={backTo} onClick={back} />
+          <h1 className="mo-h1" ref={top} tabIndex={-1}>
+            {title}
+          </h1>
+        </>
+      }
+    >
         <Card>
           <Lab hot>Not on the deal yet</Lab>
           {asks.map((k, i) => (
@@ -472,19 +501,21 @@ function AgreedForm({ id }: { id: string }) {
         <B
           go
           full
-          disabled={!full}
           onClick={() => {
-            const no = refusal(op);
+            const lacks = asks.find((k) => !t[k as keyof TermInput]);
+            const no = lacks ? { field: lacks, say: NEEDS[lacks] } : refusal(op);
             if (no) return setBad(no);
             send(op);
           }}
         >
           Save
         </B>
-      </div>
     </Beside>
   );
 }
+
+/** "Save" was tapped before the question over it was answered. */
+const NEEDS: Record<string, string> = { amount: "Type the price first.", start: "Pick a month first.", until: "Pick a day first." };
 
 /* ---------- "Larkfield Energy moved to March." ---------- */
 
@@ -497,9 +528,11 @@ export function Moved({ deal: id }: { deal: string }) {
   const there = !!m && !!deal && !!src;
   useThere(there, home);
   if (!there) return <>{tabs}</>;
+  // Both rows start with the month the deal left, so it is seen to move and not to grow.
+  const months = nextMonths([src.start.slice(0, 7), page.months[0].month].sort()[0], 12);
   const cells = (from: string) =>
-    page.months.map((x) => {
-      const k = (Number(x.month.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(x.month.slice(5, 7)) - Number(from.slice(5, 7));
+    months.map((x) => {
+      const k = monthsApart(from.slice(0, 7), x);
       return { committed: 0, once: 0, forecast: k >= 0 && k < (deal.once ? 1 : (src.months ?? Infinity)) ? deal.cents : 0 };
     });
   const [was, now] = [monthWords(src.start.slice(0, 7), page.today), monthWords(deal.start.slice(0, 7), page.today)];
@@ -517,13 +550,13 @@ export function Moved({ deal: id }: { deal: string }) {
           </div>
         </div>
         {deal.out ? (
-          <p className="mo-line">{m.line}</p>
+          <p className="mo-line one">{m.line}</p>
         ) : (
           <>
             <p className="mo-over">Before</p>
-            <Squares row={{ kind: "deal", cells: cells(src.start) }} months={page.months} line={`Before: from ${was}`} letters={false} faint />
+            <Squares row={{ kind: "deal", cells: cells(src.start) }} months={months} line={`Before: from ${was}`} letters={false} faint />
             <p className="mo-over">Now</p>
-            <Squares row={{ kind: "deal", cells: cells(deal.start) }} months={page.months} line={`Now: from ${now}`} />
+            <Squares row={{ kind: "deal", cells: cells(deal.start) }} months={months} line={`Now: from ${now}`} />
             <div className="mo-gapped">
               <Pair label="Still in your forecast" value={`${deal.amount}${deal.once ? " once" : " a month"}`} />
             </div>

@@ -6,6 +6,8 @@
 import { plusDays, sameDay } from "../lib/money";
 import { readTerm } from "../lib/moneyBook";
 import { joined } from "../lib/moneyLook";
+import { NOBODY } from "../lib/moneySow/draft";
+import { CHOICE, FIELD, Q, TAB } from "../lib/moneySow/words";
 import type { BookTerm, MoneySource, SourceClient, SourceDeal, SowDraft, Suggestion } from "../lib/moneyTypes";
 
 export const DAY = "2027-01-04";
@@ -81,7 +83,7 @@ export const DRAFTS: SowDraft[] = [
     { k: "next", label: "Next month starts", value: "January 14", page: 1 },
     { k: "signed", label: "Signed", value: "October 14, 2026", page: 3 },
   ], [
-    { k: "notice", q: "What notice must Norwood Dental give to opt out?", tab: "Not in the SOW", choices: [{ label: "None", set: { notice: 0 } }, { label: "30 days", set: { notice: 30 } }, { label: "60 days", set: { notice: 60 } }], field: "notice" },
+    { k: "notice", q: Q.notice("Norwood Dental"), tab: TAB.none, choices: [...[0, 30, 60].map((n) => ({ label: n ? CHOICE.days(n) : CHOICE.none, set: { notice: n } })), { label: CHOICE.notSure, set: { unsure: ["notice"] } }], type: "days", field: FIELD.days },
   ]),
   draft("s3", "Pinecrest Labs", "Pinecrest project.pdf", { kind: "project", cents: usd(15000), until: "2027-02-26" }, [
     { k: "amount", label: "Pays you", value: "$15,000 for the project", page: 1 },
@@ -89,16 +91,16 @@ export const DRAFTS: SowDraft[] = [
   ]),
 ];
 
-/** A file that leaves things out or says them twice: who, which price, when. And one that Claude sent. */
+/** The questions are the reader's own (lib/moneySow/words.ts, as lib/moneySow/build.ts asks them). A file that leaves things out or says them twice: who, which price, when. And one that Claude sent. */
 export const HARD: SowDraft[] = [
   { ...draft("h1", "", "Signed agreement final v3.pdf", { kind: "retainer", until: "2027-06-30", then: "monthly", notice: 30 }, [
     { k: "until", label: "Locked in until", value: "June 30, 2027", page: 2 },
     { k: "then", label: "After that", value: "Month to month", page: 2 },
     { k: "notice", label: "Notice to opt out", value: "30 days", page: 3 },
   ], [
-    { k: "name", q: "Who is this SOW with?", tab: "Not in the SOW", choices: [], type: "name", field: "Client's name or website" },
-    { k: "amount", q: "Which price did this client choose?", tab: "Two prices", choices: [{ label: "$6,500 a month", set: { cents: usd(6500) }, page: 1 }, { label: "$9,000 a month", set: { cents: usd(9000) }, page: 4 }], type: "money", field: "Or another amount" },
-    { k: "start", q: "When does work for this client start?", tab: "Two dates", choices: [{ label: "January 1, 2027", set: { start: "2027-01-01" }, page: 1 }, { label: "February 1, 2027", set: { start: "2027-02-01" }, page: 3 }], type: "date", field: "Pick a day" },
+    { k: "name", q: Q.name, tab: TAB.none, choices: [], type: "name", field: FIELD.name },
+    { k: "amount", q: Q.which(NOBODY), tab: TAB.prices, choices: [{ label: "$6,500 a month", set: { cents: usd(6500) }, page: 1 }, { label: "$9,000 a month", set: { cents: usd(9000) }, page: 4 }], type: "money", field: FIELD.other },
+    { k: "start", q: Q.start(NOBODY), tab: TAB.dates, choices: [{ label: "January 1, 2027", set: { start: "2027-01-01" }, page: 1 }, { label: "February 1, 2027", set: { start: "2027-02-01" }, page: 3 }], type: "date", field: FIELD.date },
   ]), name: null, site: undefined },
   { id: "h2", at: "2027-01-04T15:00:00.000Z", from: "app", app: "Claude", name: "Kestrel Bio", site: site("Kestrel Bio"), term: { kind: "hourly", cents: usd(250), hours: 25, minHours: 10 }, rows: [{ k: "amount", label: "Pays you", value: "$250 an hour, about 25 hours a month" }, { k: "minHours", label: "Fewest hours they pay for", value: "10 hours" }], asks: [] },
 ];

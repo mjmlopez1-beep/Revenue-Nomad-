@@ -463,13 +463,13 @@ export function Strip({ row, months, marks, h = 32, size = 14, line, axis, legen
 }
 
 /** Twelve squares and their letters: what is committed, what is a forecast, and what is empty. */
-export function Squares({ row, months, line, letters = true, faint }: { row: Pick<ChartRow, "kind" | "cells">; months: ChartMonth[]; line: string; letters?: boolean; faint?: boolean }) {
+export function Squares({ row, months, line, letters = true, faint }: { row: Pick<ChartRow, "kind" | "cells">; months: string[]; line: string; letters?: boolean; faint?: boolean }) {
   return (
     <div className={`mo-sq${faint ? " faint" : ""}`} role="img" aria-label={line}>
       {row.cells.map((c, i) => (
-        <i key={months[i].month} className={c.committed ? "c" : c.forecast ? (staysOf(row, i) ? "r" : "p") : c.once ? "o" : undefined} />
+        <i key={months[i]} className={c.committed ? "c" : c.forecast ? (staysOf(row, i) ? "r" : "p") : c.once ? "o" : undefined} />
       ))}
-      {letters && months.map((m) => <span key={m.month}>{m.short[0]}</span>)}
+      {letters && months.map((m) => <span key={m}>{MONTHS[Number(m.slice(5, 7)) - 1][0]}</span>)}
     </div>
   );
 }

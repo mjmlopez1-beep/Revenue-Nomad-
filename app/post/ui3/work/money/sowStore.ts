@@ -6,7 +6,7 @@
  * lives here only while it is sent. What comes back is a draft on the member's own Money, checked before it is kept.
  */
 import { useEffect, useSyncExternalStore } from "react";
-import { REFUSED } from "@/lib/moneySow/words";
+import { notUsed } from "@/lib/moneySow/words";
 import { errorText } from "../../../../ui/shared";
 import { loadMoney } from "./store";
 
@@ -29,7 +29,11 @@ export interface SowFile {
   state: "wait" | "reading" | "agree" | "no";
   say?: string;
   code?: string;
-  button?: string;
+  /** The same on a screen of its own, and on a card that shows the file's name already. `type`: typing the terms in helps. */
+  title?: string;
+  line?: string;
+  short?: string;
+  type?: boolean;
 }
 /** The one question before the first file is read. `more`: behind "How this works". */
 export interface AgreeCard {
@@ -72,14 +76,14 @@ const set = (id: string, p: Partial<SowFile>) => {
 };
 
 async function send(f: SowFile) {
-  set(f.id, { state: "reading", say: undefined, code: undefined });
+  set(f.id, { state: "reading", say: undefined, code: undefined, title: undefined, line: undefined, short: undefined, type: undefined });
   const body = new FormData();
   body.append("file", f.file, f.name);
   if (way === "yes") body.append("agree", "1");
   if (way === "rules") body.append("way", "rules");
   try {
     const r = await fetch(URL, { method: "POST", headers: { "x-rn-answer": "soft" }, body });
-    const j = (await r.json().catch(() => null)) as { ok?: boolean; id?: string; note?: string; code?: string; say?: string; button?: string; agree?: AgreeCard; error?: string } | null;
+    const j = (await r.json().catch(() => null)) as { ok?: boolean; id?: string; note?: string; code?: string; say?: string; title?: string; line?: string; short?: string; type?: boolean; agree?: AgreeCard; error?: string } | null;
     if (j?.ok) {
       if (j.id && j.note) notes = { ...notes, [j.id]: j.note };
       await loadMoney(true);
@@ -88,7 +92,7 @@ async function send(f: SowFile) {
     } else if (j?.code === "agree") {
       agree = j.agree ?? null;
       set(f.id, { state: "agree" });
-    } else set(f.id, { state: "no", code: j?.code, say: j?.say ?? errorText(r.status, j?.error, "That file couldn't be read. Try again."), button: j?.button });
+    } else set(f.id, { state: "no", code: j?.code, say: j?.say ?? errorText(r.status, j?.error, "That file couldn't be read. Try again."), title: j?.title, line: j?.line, short: j?.short, type: j?.type });
   } catch {
     set(f.id, { state: "no", say: OFFLINE });
   }
@@ -104,7 +108,7 @@ function next() {
 export function addFiles(list: File[]) {
   if (!list.length) return;
   if (!files.length) kept = 0;
-  files = [...files, ...list.slice(0, A_PICK).map((file, i) => ({ id: `${Date.now().toString(36)}${i}${Math.random().toString(36).slice(2, 6)}`, name: file.name, file, ...(file.size > BIG ? { state: "no" as const, code: "big", say: REFUSED.big } : { state: "wait" as const }) }))];
+  files = [...files, ...list.slice(0, A_PICK).map((file, i) => ({ id: `${Date.now().toString(36)}${i}${Math.random().toString(36).slice(2, 6)}`, name: file.name, file, ...(file.size > BIG ? { state: "no" as const, ...notUsed("big", file.name) } : { state: "wait" as const }) }))];
   if (list.length > A_PICK) files = [...files, ...list.slice(A_PICK).map((file, i) => ({ id: `x${Date.now().toString(36)}${i}`, name: file.name, file, state: "no" as const, code: "many", say: `Merlin reads up to ${A_PICK} at a time.` }))];
   tell();
   next();

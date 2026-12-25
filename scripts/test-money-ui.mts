@@ -37,7 +37,6 @@ import { moneyPage } from "../lib/moneyPage";
 import type { ClientView, MoneyOp, MoneyPage, MoneySource, PlanChoice } from "../lib/moneyTypes";
 import { dollars as usd } from "../lib/moneyWords";
 import { renewalPlan } from "../lib/moneyPlan";
-import { REFUSED } from "../lib/moneySow/words";
 import { READ_MAX_BYTES } from "../lib/proposals/reader";
 import { chromium, moneyApp, READER, type MoneyApp } from "./moneyApp.mts";
 import { moneyToken, nowOf, worldOf } from "./moneyWorld.mts";
@@ -346,13 +345,16 @@ class Walk {
   /** A client's own page, from Money. */
   async client(name: string) {
     const id = this.twin.who(name).id;
-    await this.p.locator(this.ph ? `.mo-cl[data-client="${id}"]` : `.mo-table tr[data-client="${id}"] .who`).first().click();
+    // On a computer the whole row opens the client: tapped on its Type, which is no button.
+    await this.p.locator(this.ph ? `.mo-cl[data-client="${id}"]` : `.mo-table tr[data-client="${id}"] td`).first().click();
     await this.p.waitForSelector(".mo-who");
   }
   /** "Something changed", and one of its big buttons. */
   async changed(name: string, what?: string) {
     await this.tap("Something changed");
     await this.sheet(`What changed with ${name}?`);
+    // Four big answers; the rest is one tap further.
+    if (what && /^(Fix|Add|Remove) /.test(what)) await this.tap("Something else", ".mo-sheet");
     if (what) await this.tap(what, ".mo-sheet");
   }
   async back(to = "Money") {
@@ -395,8 +397,9 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.type("How much each month?", "4k");
         t.check("$4,000 is written out, and what was wrong is gone", (await t.p.getByLabel("How much each month?").inputValue()) === "$4,000" && !(await t.words(".mo-err")).length);
         await t.tap("Month to month");
-        await t.day("When does the next month start?", "2027-01-14");
-        await t.tap("30 days");
+        await t.day("Next month starts", "2027-01-14");
+        t.check("no answer yet to the notice: it says so", (await t.p.getByLabel("Notice to opt out", { exact: true }).inputValue()) === "unsure");
+        await t.p.getByLabel("Notice to opt out", { exact: true }).selectOption("30");
         t.check("what the answers come to, before they are saved", same(await t.words(".mo-narrow .mo-pair"), ["Committed Jan 14 to Feb 13", "Forecast Feb 14 on"]), await t.words(".mo-narrow .mo-pair"));
         await t.tidy("how a client pays");
         await t.tap("Save, next client");
@@ -408,7 +411,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.check("by the hour: what is sure and what is usual", same(await t.words(".mo-narrow .mo-pair"), ["Committed $2,500 a month", "Forecast $3,750 a month"]), await t.words(".mo-narrow .mo-pair"));
         await t.tap("Show my money");
         t.twin.tap({ op: "setTerm", client: t.twin.who("Norwood Dental").id, set: { kind: "retainer", amount: "$4,000", until: null, next: "2027-01-14", notice: 30 } });
-        t.twin.tap({ op: "setTerm", client: t.twin.who("Quillmere & Sons").id, set: { kind: "hourly", amount: "$250", hours: "25", minHours: "10" } });
+        t.twin.tap({ op: "setTerm", client: t.twin.who("Quillmere & Sons").id, set: { kind: "hourly", amount: "$250", hours: "25", minHours: "10", until: null, notice: "unsure" } });
         await t.home("Money after two clients");
         await t.saved("two clients");
         await t.tidy("Money after two clients");
@@ -431,7 +434,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         let sent = 0;
         t.p.on("request", (r: any) => r.method() === "POST" && r.url().includes("/api/money/sow") && sent++);
         await t.p.locator("input[type=file]").first().setInputFiles(large);
-        t.check("a file that is too large: said at once, and never sent", (await t.has('[data-file="no"] small', REFUSED.big)) && !sent, [await t.words('[data-file="no"]'), sent]);
+        t.check("a file that is too large: said at once, and never sent", (await (t.ph ? t.title("Larkfield SOW.pdf is over 25 MB.") : t.has('[data-file="no"] small', "This file is over 25 MB."))) && (await t.words(".mo button")).includes("Type it in") && !sent, [await t.words('[data-file="no"]'), sent]);
         await t.tidy("a file that is too large");
         await t.tap("Remove");
         await t.title("Upload your SOWs.");
@@ -447,11 +450,12 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.check("every line that was read, with its page", ["Pays you $8,500 a month Page 2", "Locked in until March 31, 2027 Page 1", "After that Month to month Page 1"].every((f) => facts.includes(f)), facts);
         await t.tidy("the check of an SOW");
         const save = t.p.locator(".mo-b:visible", { hasText: /^\s*Save\s*$/ }).first();
-        t.check("no answer yet: Save waits for it", await save.isDisabled());
+        await save.click();
+        t.check("no answer yet: Save says what it needs", await t.has(".mo-err", "Pick an answer first."), await t.words(".mo-err"));
         await t.p.locator('.mo [role=group] button[data-k="0"]:visible').first().click();
         await save.click();
         const bad = await t.until(() => [...document.querySelectorAll('[data-file="no"]')].some((e) => e.getClientRects().length));
-        t.check("a file that can't be read says why, in words, with a way on", bad && (await t.words('[data-file="no"] small')).every((s) => /[a-z] [a-z]/.test(s) && s.endsWith(".")) && (await t.words('[data-file="no"] .mo-link')).includes("Remove"), await t.words('[data-file="no"]'));
+        t.check("a file that can't be read says why, in words, with a way on", bad && (t.ph ? (await t.title("Merlin can't read Photo of a page.pdf.")) && (await t.one(".mo-line")) === "The file is a photo of a page." && (await t.words(".mo-b")).join() === "Type it in,Pick another file" : same(await t.words('[data-file="no"] small'), ["Merlin can't read this scan."]) && same(await t.words('[data-file="no"] .mo-link'), ["Type it in", "Remove"])), await t.words('[data-file="no"]'));
         await t.tidy("a file that can't be read");
         await t.tap("Remove");
         await t.back();
@@ -493,24 +497,28 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.open();
         await t.p.locator("[data-found] button, .mo-quiet button").first().click();
         await t.title("Who is this SOW with?");
+        t.check("the file's name says which one, and how many questions there are", (await t.words(t.ph ? ".mo-over" : '.mo-fl[aria-current="true"] small')).join() === (t.ph ? "SOW 1 of 2: Signed agreement final v3.pdf" : "Signed agreement final v3.pdf") && (await t.one(".mo-askhead small")) === "Question 1 of 3", await t.words(".mo-over, .mo-fl small, .mo-askhead"));
         await t.tidy("Who is this SOW with?");
+        await t.tap("Next question");
+        t.check("nothing typed: the button says what it needs", await t.has(".mo-err", "Type the client's name first."), await t.words(".mo-err"));
         const box = t.p.locator('.mo [role=combobox]:visible').first();
         await box.fill("birchwellsoftware.com");
         await box.press("Enter");
         await t.tap("Next question");
-        await t.title("Which price did this client choose?");
+        t.check("the name that was typed is in the next question", await t.title("Which price did birchwellsoftware.com choose?"), await t.one(".mo h1"));
         const other = t.p.getByLabel("Or another amount", { exact: true }).first();
         t.check("two prices were read: the box for another shows no third one", (await other.getAttribute("placeholder")) === "$", await other.getAttribute("placeholder"));
         await t.tidy("Which price?");
         await other.fill("7k");
         await other.blur();
         await t.tap("Next question");
-        await t.title("When does work for this client start?");
+        t.check("the next question starts at the top, and is read out", (await t.title("When does work for birchwellsoftware.com start?")) && (await t.until(() => scrollY === 0 && document.activeElement?.tagName === "H1")), await t.one(".mo h1"));
         await t.tidy("When does work start?");
         await t.p.locator('.mo [role=group] button[data-k="1"]:visible').first().click();
         await t.tap("Save, next SOW");
         t.check("what Claude sent is next", await t.title("Is this right for Kestrel Bio?"), await t.one(".mo h1"));
-        await t.tap("Not a client");
+        await t.tap("Change something");
+        await t.tap("Remove this client");
         t.twin.tap({ op: "keepDraft", id: "h1", answers: { name: { value: "birchwellsoftware.com" }, amount: { value: "7k" }, start: { pick: 1 } } }).tap({ op: "dropDraft", id: "h2" });
         await t.home("Money after a hard one");
         await t.saved("a hard one");
@@ -569,10 +577,10 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.p.locator('[data-way="ask"]').click();
         await t.title("Which one has your SOWs?");
         t.check("Claude or ChatGPT, with their own logos", same(await t.words(".mo-pick2 button"), ["Claude", "ChatGPT"]) && (await t.p.locator(".mo-pick2 img").evaluateAll((l: HTMLImageElement[]) => l.every((i) => i.complete && i.naturalWidth > 0))));
-        t.check("not connected yet: that is the first step", await t.has("[data-connect] h2", "Connect Claude to Merlin."), await t.words(".mo h2"));
+        t.check("not connected yet: that is the first step", await t.has("[data-connect] h2", "Claude can't reach Merlin yet."), await t.words(".mo h2"));
         await t.tidy("Claude or ChatGPT");
         await t.p.locator('[data-app="chatgpt"]').click();
-        t.check("the other one changes every word", (await t.has("[data-connect] h2", "Connect ChatGPT to Merlin.")) && !(await t.words(".mo h2, .mo-lab, .mo-b")).some((s) => /Claude/.test(s)), await t.words(".mo h2, .mo-lab, .mo-b"));
+        t.check("the other one changes every word", (await t.has("[data-connect] h2", "ChatGPT can't reach Merlin yet.")) && !(await t.words(".mo h2, .mo-lab, .mo-b")).some((s) => /Claude/.test(s)), await t.words(".mo h2, .mo-lab, .mo-b"));
         await t.tap("Copy and open ChatGPT");
         t.check("the words are copied, and the member is told where they go", /^Copied\. Paste it in ChatGPT\.$/.test(await t.says(/ChatGPT/)), await t.words(".toast .toast-t"));
       },
@@ -682,7 +690,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.sheet(`How long did ${name} renew for?`);
         const six = await starts();
         await t.tap("3 months", ".mo-sheet");
-        t.check("the first day goes with the length that is picked", same([six, await starts()], ["Starts October 1", "Starts January 1"]), [six, await starts()]);
+        t.check("the first day goes with the length that is picked", same([six, await starts()], ["Next term Oct 1 to Mar 31", "Next term Jan 1 to Mar 31"]), [six, await starts()]);
         await t.tidy("a renewal told late");
         await t.tap("Save renewal");
         t.twin.tap({ op: "renewed", client: t.twin.who(name).id, months: 3 });
@@ -817,7 +825,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         // After a project: a retainer to offer, at a price that is typed.
         await t.tap("Draft retainer");
         await t.type("What will the retainer cost each month?", "6000");
-        t.check("one offer, at the price that was typed", (await t.words(".mo-opt")).length === 1 && (await t.words(".mo-narrow .mo-pair")).includes("If they say yes $6,000 a month"), await t.words(".mo-narrow .mo-pair"));
+        t.check("one offer, at the price that was typed", !(await t.words(".mo-opt")).length && (await t.words(".mo-narrow .mo-pair")).includes("If they say yes $36,000 over 6 months"), await t.words(".mo-narrow .mo-pair"));
         await t.tidy("a retainer after a project");
       },
     ],
@@ -900,8 +908,9 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.home("won deals that miss something");
         await t.tidy("won deals that miss something");
         await t.tap("Add a start month");
-        t.check("only the month is asked, and what is on file stands under it", (await t.title("When does work start at Kestrel Bio?")) && same(await t.words(".mo-fact"), ["Pays you $9,000 a month Change", "Locked in until Month to month Change", "Notice to opt out Not on file yet Change"]), await t.words(".mo-fact"));
-        t.check("Save waits for it", await t.p.locator(".mo-b.go:visible").isDisabled());
+        t.check("only the month is asked, and what is on file stands under it", (await t.title("When does work start at Kestrel Bio?")) && same(await t.words(".mo-fact"), ["Pays you $9,000 a month Change", "Locked in until Month to month Change", "Notice to opt out Not known yet Add"]), await t.words(".mo-fact"));
+        await t.tap("Save");
+        t.check("Save with nothing picked says what it needs", await t.has(".mo-err", "Pick a month first."), await t.words(".mo-err, .mo-b.go"));
         await t.tidy("the month that is missing");
         await t.tap("March");
         await t.tap("Save");
@@ -1061,6 +1070,10 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         const id = t.twin.who(name).id;
         await t.open();
         await t.home("one on pause, one whose pause is over");
+        await t.tap("Not yet", '[data-move="back"]');
+        t.twin.tap({ op: "pause", client: t.twin.who("Norwood Dental").id, from: "2026-11", to: "2027-01", was: "2026-11" });
+        await t.home("work is not back on yet");
+        await t.saved("work is not back on yet");
         await t.client(name);
         await t.changed(name);
         t.check("a pause can be changed, or be over", same((await t.words("[data-changed]")).slice(0, 2), ["Change the pause", "Work is back on"]), await t.words("[data-changed]"));
@@ -1129,7 +1142,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.home("Money");
         const m = t.twin.page.moves.find((v) => v.buttons.some((b) => b.act === "pickDay"))!;
         await t.p.locator('[data-act="pickDay"]').first().click();
-        t.check("asks when", await t.sheet("When should Merlin show this again?"));
+        t.check("asks when", await t.sheet(`When should Merlin show ${m.face!.name} again?`));
         await t.tidy("Pick a day");
         await t.tap("Tomorrow", ".mo-sheet");
         const said = await t.one(".mo-sheet .mo-line.strong");
@@ -1145,7 +1158,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.hush();
         const out = t.twin.page.moves.find((v) => v.kind === "opt-out")!;
         await t.p.locator('[data-move="opt-out"] [data-act="pickDay"]').first().click();
-        await t.sheet("When should Merlin show this again?");
+        await t.sheet(`When should Merlin show ${out.face!.name} again?`);
         t.check("no ready day is later than the day before the last one", same(await t.words(".mo-sheet .mo-ch button"), ["Tomorrow", "Monday", "January 14"]), await t.words(".mo-sheet .mo-ch"));
         await t.day("Another day", "2027-02-20");
         t.check("a later day: the words name the day the card comes back", (await t.one(".mo-sheet .mo-line.strong")) === "Back on your list January 14.", await t.words(".mo-sheet .mo-line"));

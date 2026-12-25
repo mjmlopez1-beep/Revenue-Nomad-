@@ -346,6 +346,28 @@ export function MonthBox({ q, value, onChange, from, n = 24, near, label, bare }
   );
 }
 
+/** Answers in one box with a list: where there is no room for a button each. */
+export function ListBox({ q, items, on, set }: { q: string; items: { k: string; label: string }[]; on: string; set: (k: string) => void }) {
+  const id = useId();
+  return (
+    <div className="mo-ask">
+      <label className="mo-q" htmlFor={id}>
+        {q}
+      </label>
+      <div className="mo-in day">
+        <span aria-hidden="true">{items.find((x) => x.k === on)?.label}</span>
+        <select id={id} className="mo-date" value={on} onChange={(e) => set(e.target.value)}>
+          {items.map((x) => (
+            <option key={x.k} value={x.k}>
+              {x.label}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
 /* ---------- the sheet from the bottom ---------- */
 
 /** A question over the page: from the bottom on a phone, in the middle on a computer. Escape, Back and a tap outside close it. */

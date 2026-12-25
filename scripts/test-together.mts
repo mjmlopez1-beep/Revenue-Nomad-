@@ -369,7 +369,7 @@ process.env.RN_MONEY = "1";
     if (JSON.stringify(left) !== JSON.stringify(rows.map((r) => r.key).filter((k) => k !== f.key)) || JSON.stringify(back) !== JSON.stringify(rows.map((r) => r.key))) bad++, console.log("  ", f.key, f.hide, left, back);
   }
   eq("each row goes with its own button, alone, and Undo brings it back in its place", bad, 0);
-  eq("They replied stands on Home where Today has it, and nowhere else", rows.filter((f) => f.yes).map((f) => f.entry), (await today()).filter((c) => c.taps.some((t) => t.go === "replied")).map((c) => c.rec?.id));
+  eq("They replied stands on Home where Today has it, and nowhere else", rows.filter((f) => f.yes).map((f) => f.entry), cards.filter((c) => c.taps.some((t) => t.go === "replied")).map((c) => c.rec?.id));
   await start();
   await performPipeline(TOK.VERA, { type: "pipeline.snooze", id: "d_ask" } as never);
   check("...and \"Not now\" on Home is \"Not now\" in Pipeline", !(await today()).some((c) => c.rec?.id === "d_ask"));

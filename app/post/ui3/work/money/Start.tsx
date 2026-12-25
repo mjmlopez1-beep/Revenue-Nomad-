@@ -8,6 +8,7 @@
  */
 import { useEffect, useState } from "react";
 import type { ClientView, MoneyOp, Suggestion, TermInput } from "@/lib/moneyTypes";
+import { ASK } from "@/lib/moneyWords";
 import type { CompanyValue } from "../../../../ui/CompanyField";
 import { useToast } from "../../../../ui/shared";
 import { copyText } from "../../../hooks";
@@ -164,16 +165,25 @@ export function Pay({ ids, n }: { ids: string[]; n: number }) {
       backTo={backTo}
       op={(t) => (s.client ? { op: "setTerm", client: s.id, set: t } : { op: "addClient", suggestion: s.id, term: t, ...(instead && extra && t.kind !== "project" ? { extra: true } : {}) })}
       last={(t) => instead && t.kind !== "project" && <Instead words={instead} extra={extra} set={setExtra} />}
-      save={last ? "Show my money" : "Save, next client"}
+      save={last ? ASK.done : ASK.saveNext}
       onSave={(op) => {
         if (op) void act(op, { quiet: true });
         next();
       }}
-      foot={
+      foot={(keep) => (
         <div className="mo-links row center">
           {!last && (
-            <button type="button" className="mo-link" onClick={next}>
-              Skip for now
+            <button
+              type="button"
+              className="mo-link"
+              onClick={() =>
+                keep((op) => {
+                  if (op) void act(op, { quiet: true });
+                  home();
+                })
+              }
+            >
+              {ASK.done}
             </button>
           )}
           <button
@@ -184,10 +194,10 @@ export function Pay({ ids, n }: { ids: string[]; n: number }) {
               next();
             }}
           >
-            Not a client now
+            Take off the list
           </button>
         </div>
-      }
+      )}
     />
   );
 }
@@ -203,6 +213,8 @@ export function Terms({ id, term }: { id: string; term: string | null }) {
   const instead = was ? null : replacesOf(x);
   // Typed wrong, or no website for the logo: fixed with the rest.
   const [who, setWho] = useState<CompanyValue | null>(x ? { name: x.face.name, website: x.face.site } : null);
+  /** The box for it is open, over the questions. */
+  const [renaming, setRenaming] = useState(false);
   const there = !!x && (!term || !!was);
   useThere(there, back);
   if (!there) return <Back to={backTo} onClick={back} />;
@@ -224,14 +236,21 @@ export function Terms({ id, term }: { id: string; term: string | null }) {
         if (other) void act({ op: "rename", client: id, name: who.name, ...(who.website ? { site: who.website } : {}) }, { quiet: !!op });
         if (op) void act(op);
       }}
-      {...(was ? { top: <ClientField label="Client" value={who} onChange={setWho} /> } : { who: <Who x={x} /> })}
+      {...(was ? (renaming ? { top: <ClientField label="Client" value={who} onChange={setWho} autoFocus /> } : {}) : { who: <Who x={x} /> })}
       last={(t) => instead && t.kind !== "project" && <Instead words={instead} extra={extra} set={setExtra} />}
       foot={
-        was && x.terms.length > 1 ? (
-          <div className="mo-links row">
-            <button type="button" className="mo-link" onClick={() => (back(), void act({ op: "dropTerm", client: id, term: was.id }))}>
-              Remove this agreement
-            </button>
+        was ? (
+          <div className="mo-links row center">
+            {!renaming && (
+              <button type="button" className="mo-link" onClick={() => (setRenaming(true), window.scrollTo({ top: 0 }))}>
+                Change the company
+              </button>
+            )}
+            {x.terms.length > 1 && (
+              <button type="button" className="mo-link" onClick={() => (back(), void act({ op: "dropTerm", client: id, term: was.id }))}>
+                Remove this agreement
+              </button>
+            )}
           </div>
         ) : undefined
       }
@@ -259,9 +278,22 @@ export function Ask() {
     const ok = await copyText(words);
     toast(ok ? `Copied. Paste it in ${name}.` : "Copy didn't work. Type the words in yourself.", !ok);
   };
+  const found = state?.found;
   return (
     <div className="mo-narrow">
       <Back to={backTo} onClick={back} />
+      {/* Clients that wait to be checked are the next thing to do. */}
+      {found && (
+        <section className="mo-card mo-move" role="status" style={{ margin: "0 0 20px" }}>
+          <Lab hot>Ready to check</Lab>
+          <h2 className="mo-h2">{found.replace(/ Check (?:them|the terms)\.$/, "")}</h2>
+          <div className="mo-acts">
+            <B go onClick={() => void loadMoney(true).then(() => swap({ k: "sow" }))}>
+              Check them
+            </B>
+          </div>
+        </section>
+      )}
       <h1 className="mo-h1" tabIndex={-1}>
         Which one has your SOWs?
       </h1>
@@ -275,35 +307,25 @@ export function Ask() {
       </div>
       {first && (
         <section className="mo-card mo-move" data-connect={on}>
-          <Lab hot>One time only</Lab>
-          <h2 className="mo-h2">Connect {name} to Merlin.</h2>
+          <Lab hot>Step 1 of 2</Lab>
+          <h2 className="mo-h2">{name} can&apos;t reach Merlin yet.</h2>
           <div className="mo-acts">
-            <B go onClick={() => app && openSettings(app.openPage, "conn", on)}>
+            <B go={!found} onClick={() => app && openSettings(app.openPage, "conn", on)}>
               Connect {name}
             </B>
           </div>
         </section>
       )}
       <section className="mo-card mo-move">
-        <Lab>{first ? `Then say this to ${name}` : `Say this to ${name}`}</Lab>
+        <Lab>{first ? `Step 2: say this to ${name}` : `Say this to ${name}`}</Lab>
         <h2 className="mo-h2">{words}</h2>
         <div className="mo-acts">
-          <B go={!first} onClick={() => void copy()}>
+          <B go={!first && !found} onClick={() => void copy()}>
             Copy and open {name}
           </B>
         </div>
       </section>
-      {state?.found ? (
-        <section className="mo-card mo-move" role="status">
-          <Lab hot>Ready to check</Lab>
-          <h2 className="mo-h2">{state.found.replace(/ Check (?:them|the terms)\.$/, "")}</h2>
-          <div className="mo-acts">
-            <B go onClick={() => void loadMoney(true).then(() => swap({ k: "sow" }))}>
-              Check them
-            </B>
-          </div>
-        </section>
-      ) : (
+      {!found && (
         <Card>
           <h2 className="mo-h2">You check each client before Merlin saves it.</h2>
         </Card>
