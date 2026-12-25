@@ -15,8 +15,8 @@
  * Names are checked only when the sources say which names are known (`names`, from knownTo): without
  * them the client's own name would be flagged.
  */
-import { creditIn, creditKnown, factMap, isTalk, namesHeard, namesNotKnown, norm, numberFacts, numbersOf, ownTurns, planShape, praiseIn, saidNumber, sentencesOf, sizesNotSaid, speakerOf, type FactMap, type Named } from "./facts";
-import { numbersIn, moneyProblems, totals, type Money } from "./money";
+import { creditIn, creditKnown, countedAs, datesNotSaid, factMap, namesHeard, namesNotKnown, norm, numberFacts, numbersOf, ownLine, ownTurns, planShape, praiseIn, saidNumber, sentencesOf, sizesNotSaid, speakerOf, type FactMap, type Named, type OwnLine } from "./facts";
+import { numbersIn, moneyProblems, totals, turnsOf, type Money } from "./money";
 import { KIND_TITLE, type P3, type P3Block, type P3Flag } from "./types";
 
 export { norm };
@@ -77,9 +77,12 @@ export interface Sources {
   names?: string[];
   /** The writer: the member's name, their firm. */
   self?: string[];
+  /** An amount the member is being asked about ("Is this your price?"): said on the call, and not to be written until they say so. */
+  maybe?: number;
 }
-const FACTS_KEPT = 3000;
-const NAMES_KEPT = 2000;
+/** How much is kept beside a draft: enough to know its names and numbers again, never enough to read the talk back. */
+const FACTS_KEPT = 1500;
+const NAMES_KEPT = 600;
 /**
  * The sources with what else is known added: the call (never kept: only its numbers and names are),
  * the member's cases, and the names every proposal may use (the client, the signer, the member and
@@ -94,8 +97,9 @@ export function knownTo<S extends Sources>(src: S, a: { call?: string; texts?: (
   const given = [...list(a.names), ...self];
   return {
     ...src,
-    facts: [...new Set([...[...given, ...texts].flatMap(numberFacts), ...(src.facts ?? [])])].slice(0, FACTS_KEPT),
-    names: [...new Set([...given.map(norm), ...given.flatMap((n) => norm(n).split(" ")), ...given.flatMap(namesHeard), ...(src.names ?? []), ...texts.flatMap(namesHeard)])].filter(Boolean).slice(0, NAMES_KEPT),
+    // Sorted, so nothing of the order they were said in is kept.
+    facts: [...new Set([...[...given, ...texts].flatMap(numberFacts), ...(src.facts ?? [])])].slice(0, FACTS_KEPT).sort(),
+    names: [...new Set([...given.map(norm), ...given.flatMap((n) => norm(n).split(" ")), ...(src.names ?? []), ...texts.flatMap(namesHeard)])].filter((n) => n && n.length <= 80).slice(0, NAMES_KEPT).sort(),
     self,
   };
 }
@@ -109,18 +113,35 @@ interface Known {
   said: Set<string>;
   lines: string[];
   /** The member's own: their cases, their typing, their turns on the call. */
-  own: string[];
+  own: OwnLine[];
+  /** The same, as one text to look a phrase up in. */
+  ownText: string;
+  /** Every source line, as one text. */
+  allText: string;
+  /** The first letters of every longer word said. */
+  starts: Set<string>;
   self: string[];
   months: number;
   call: string;
+  /** Sentences already settled: a page that repeats itself is read once. */
+  seen: Map<string, Found[]>;
+}
+/** What a page is checked against and not kept: the call as it was said, and the member's own words (their bio, the block as it stood, their request). */
+export interface Extra {
+  call?: string;
+  own?: (string | null | undefined)[];
 }
 /** A normalised text has lost its "%", "$" and stops, so what follows a number may be the next sentence: only a plain kind of thing counts. */
 const whole = (l: string) => l.replace(/\b(\d{1,3})((?: \d{3})+)(?! ?\d)\b/g, (_m, a: string, b: string) => a + b.replace(/ /g, "")).replace(/\b(\d+) (\d{1,2})(?= |$)/g, "$1.$2");
 const coarse = (l: string) => numberFacts(whole(l)).map((f) => f.replace(/\|(?:n:.*|\$)$/, "|"));
-function knownFrom(src: Sources, m: Money, extra: string[]): Known {
-  const call = extra.join("\n");
+function knownFrom(src: Sources, m: Money, given: Extra): Known {
+  const call = given.call ?? "";
+  const mine = (given.own ?? []).filter((x): x is string => typeof x === "string" && !!x.trim());
+  const extra = [...(call.trim() ? [call] : []), ...mine];
   const lines = [...src.lines, ...extra.map(norm)].filter(Boolean);
   const facts = new Set<string>([...(src.facts ?? []), ...extra.flatMap((x) => (x === norm(x) ? coarse(x) : numberFacts(x)))]);
+  const held = src.maybe && !moneyFigures(m).includes(src.maybe) ? src.maybe : 0;
+  if (held) for (const f of [`${held}|$`, `${held}|`, `${held}|t:month`]) facts.delete(f);
   // What a number counted is known exactly for the call and the cases; a typed line adds to it, and never makes a number good for anything else.
   const exact = new Set([...facts].map((f) => f.split("|")[0]));
   for (const f of src.lines.flatMap(coarse)) if (!src.names || !f.endsWith("|") || !exact.has(f.slice(0, -1))) facts.add(f);
@@ -131,12 +152,16 @@ function knownFrom(src: Sources, m: Money, extra: string[]): Known {
   for (const r of m.rows) for (const v of [r.fromMonth, r.toMonth]) if (v) facts.add(`${v}|t:month`);
   const { units, pairs } = factMap(facts);
   // A figure on file with nothing to say what it counted.
-  for (const v of src.figures) if (!units.has(v)) units.set(v, new Set(["*"]));
+  for (const v of src.figures) if (!units.has(v) && v !== held) units.set(v, new Set(["*"]));
   const said = new Set(lines.join(" ").split(" "));
   const all = ` ${[...lines, ...(src.names ?? []).map(norm)].join(" | ")} `;
   const names = src.names ? { words: new Set([...said, ...src.names.flatMap((n) => [n, ...n.split(" ")])]), together: (p: string) => all.includes(` ${p} `) } : null;
   const self = src.self ?? [];
-  return { strict: !!src.names || extra.some((x) => x.trim()), names, units, pairs, said, lines, own: [...src.lines, ...extra.flatMap((x) => (isTalk(x, self) ? ownTurns(x, self) : x.split(/\n+|(?<=[.!?])\s+/).map(norm)))], self, months: Math.max(m.termMonths ?? 0, ...[...units].filter(([v, u]) => v <= 24 && u.has("t:month")).map(([v]) => v)), call };
+  // The member's own: their cases and typing, what they said on the call, and notes with no speakers, which are theirs.
+  const notes = !!call.trim() && !turnsOf(call).some((t) => t.who);
+  const own = [...src.lines, ...mine.flatMap((x) => x.split(/\n+|(?<=[.!?])\s+/).map(norm)), ...mine.map(norm), ...(notes ? call.split(/\n+|(?<=[.!?])\s+/).map(norm) : ownTurns(call, self))].filter(Boolean);
+  const glue = (xs: string[]) => ` ${xs.join(" | ")} `;
+  return { strict: !!src.names || extra.some((x) => x.trim()), names, units, pairs, said, lines, own: own.map(ownLine), ownText: glue(own), allText: glue(lines), starts: new Set([...said].filter((w) => w.length >= 5).map((w) => w.slice(0, 5))), seen: new Map(), self, months: Math.max(m.termMonths ?? 0, ...[...units].filter(([v, u]) => v <= 24 && u.has("t:month")).map(([v]) => v)), call };
 }
 type Kind = NonNullable<P3Flag["kind"]>;
 interface Found {
@@ -147,11 +172,29 @@ interface Found {
   /** Taken out rather than left to confirm. */
   out?: boolean;
 }
-const spaced = (l: string) => ` ${l} `;
 const QUOTED = /[“"«]([^”"»\n]{2,}?)[”"»]|(?<![\p{L}\p{N}])[‘']([^’'\n]*[^\s’'](?:['’]\p{L}[^’'\n]*)*)[’'](?![\p{L}\p{N}])/gu;
 
 /** What a text says that no source does. Pure. */
-function notSaid(text: string, k: Known, o: { plan: boolean; allowed: Set<number>; quoteOk: Set<string>; theirs: boolean }): Found[] {
+function notSaid(text: string, k: Known, o: Reading): Found[] {
+  const key = `${o.plan}|${o.past}|${!!o.heading}|${o.theirs}|${text}`;
+  const had = k.seen.get(key);
+  if (had) return had;
+  const found = lookFor(text, k, o);
+  k.seen.set(key, found);
+  return found;
+}
+interface Reading {
+  /** The text is the plan or how the work runs: its own counts and days are its to set. */
+  plan: boolean;
+  /** "I cut churn" is a result here, not a step. */
+  past: boolean;
+  heading?: boolean;
+  allowed: Set<number>;
+  quoteOk: Set<string>;
+  /** Maybe the member's own words, with no way to tell: only the figures are read. */
+  theirs: boolean;
+}
+function lookFor(text: string, k: Known, o: Reading): Found[] {
   const out: Found[] = [];
   const free = (a: number, b: number) => !out.some((f) => a < f.end && b > f.index);
   const add = (index: number, end: number, kind: Kind, words: string, gone = false) => {
@@ -162,8 +205,8 @@ function notSaid(text: string, k: Known, o: { plan: boolean; allowed: Set<number
     const q = m[1] ?? m[2];
     const n = norm(q);
     const count = n.split(" ").filter(Boolean).length;
-    if (!/[a-z]/.test(n)) continue;
-    if (k.lines.some((l) => spaced(l).includes(` ${n} `))) {
+    if (!/\p{L}/u.test(n)) continue;
+    if (k.allText.includes(` ${n} `)) {
       inQuotes.push([m.index, m.index + m[0].length]);
       continue;
     }
@@ -176,12 +219,12 @@ function notSaid(text: string, k: Known, o: { plan: boolean; allowed: Set<number
     for (const s of sentencesOf(text)) {
       if (quoted(s.index)) continue;
       const p = praiseIn(s.text);
-      if (p && !p.all.every((w) => k.own.some((l) => spaced(l).includes(` ${norm(w)} `)))) {
+      if (p && !p.all.every((w) => k.ownText.includes(` ${norm(w)} `))) {
         add(s.index, s.end, "claim", p.words);
         continue;
       }
       if (!k.strict) continue;
-      const c = creditIn(s.text, k.self, o.plan);
+      const c = creditIn(s.text, k.self, !o.past);
       if (c && !creditKnown(c, s.text, k.own)) {
         add(s.index, s.end, "claim", s.text.replace(/[.!?]+$/, ""));
         continue;
@@ -190,7 +233,7 @@ function notSaid(text: string, k: Known, o: { plan: boolean; allowed: Set<number
       const told = s.text.match(/\b(?:you|your \w+|the (?:team|board|ceo|cfo)|\p{Lu}\p{L}+)(?:'ve|’ve| have| has)? (?:said|told (?:me|us)|mentioned|admitted|confirmed|promised|insisted|stressed|complained)(?: that)?\s+(.+)$/iu);
       if (told && k.call.trim()) {
         const ws = norm(told[1]).split(" ").filter((w) => w.length >= 5);
-        const heard = ws.filter((w) => [...k.said].some((x) => x === w || (x.length >= 5 && x.slice(0, 5) === w.slice(0, 5))));
+        const heard = ws.filter((w) => k.starts.has(w.slice(0, 5)));
         if (ws.length >= 3 && heard.length / ws.length < 0.34) add(s.index, s.end, "claim", s.text.replace(/[.!?]+$/, ""));
       }
     }
@@ -205,12 +248,13 @@ function notSaid(text: string, k: Known, o: { plan: boolean; allowed: Set<number
       if (yearly && !["rep", "lead", "person", "client", "deal", "meet", "tool"].includes(x.unit) && x.value >= year - 1 && x.value <= year + 2) continue;
       // The start date is on file, not on the call: with no names given there is no telling.
       if (!k.names && x.unit.startsWith("date")) continue;
-      if (planShape(text, x, k.months) || saidNumber(x, k) || (yearly && k.units.has(x.value))) continue;
+      if (planShape(text, x, k.months, o.plan, countedAs(x, k.units)) || saidNumber(x, k) || (yearly && k.units.has(x.value))) continue;
       // Two figures of one phrase, one "[to confirm]": the client reads "[to confirm] days", and so does the member.
       add(x.index, end, "figure", text.slice(x.index, end).trim());
     } else if (big && !yearly && !o.allowed.has(x.value) && !([30, 60, 90].includes(x.value) && x.unit !== "$" && x.unit !== "%")) add(x.index, x.end, "figure", text.slice(x.index, x.end).trim());
   }
   if (k.strict && !o.theirs) for (const h of sizesNotSaid(text, k.lines, k.units)) if (!quoted(h.index)) add(h.index, h.end, "figure", h.words);
+  if (k.names && !o.theirs) for (const h of datesNotSaid(text, k.names.words, o.plan, !!o.heading)) if (!quoted(h.index)) add(h.index, h.end, "figure", h.words);
   if (k.names) for (const h of namesNotKnown(text, k.names)) if (!quoted(h.index)) add(h.index, h.end, "name", h.words);
   return out.sort((a, b) => a.index - b.index);
 }
@@ -228,12 +272,13 @@ const SAY: Record<Kind, (w: string) => string> = {
 
 /**
  * Every block of a page checked; code-written blocks are skipped. Returns the blocks, the flags and
- * what was removed. `extraLines`: texts to check against that are not kept (the call as it was said;
- * the block as it stood). `src` may carry more than figures and lines: see knownTo.
+ * what was removed. `extra`: what to check against that is not kept, the call apart from the member's
+ * own words, so a bio with "Anna:" in it is never taken for talk. A plain list is all the member's
+ * own. `src` may carry more than figures and lines: see knownTo.
  */
-export function checkBlocks(blocks: P3Block[], src: Sources, m: Money, extraLines: string[] = []): { blocks: P3Block[]; flags: P3Flag[]; removed: string[] } {
+export function checkBlocks(blocks: P3Block[], src: Sources, m: Money, extra: Extra | string[] = {}): { blocks: P3Block[]; flags: P3Flag[]; removed: string[] } {
   const allowed = new Set([...src.figures, ...moneyFigures(m)]);
-  const k = knownFrom(src, m, extraLines);
+  const k = knownFrom(src, m, Array.isArray(extra) ? { own: extra } : extra);
   const quoteOk = new Set(blocks.flatMap((b) => [norm(b.title), norm(KIND_TITLE[b.kind])]));
   const flags: P3Flag[] = [];
   const removed: string[] = [];
@@ -244,13 +289,14 @@ export function checkBlocks(blocks: P3Block[], src: Sources, m: Money, extraLine
   const out = blocks.map((b) => {
     if (b.kind === "investment" || b.kind === "proof" || b.kind === "accept") return b;
     // The terms are Merlin's own from the member's settings, and a bio may be their own words: without knownTo there is no telling, so only the figures are read.
-    const o = { plan: b.kind === "plan", allowed, quoteOk, theirs: !k.names && (b.kind === "terms" || b.kind === "operator") };
-    const at = { ...o, plan: o.plan || /\b(?:plan|timeline|roadmap|days|weeks|months|phase)\b/i.test(b.title) };
-    const h = notSaid(b.heading, k, at);
+    const o = { plan: b.kind === "plan" || b.kind === "how" || b.kind === "outcomes" || b.kind === "terms", past: b.kind !== "plan", allowed, quoteOk, theirs: !k.names && (b.kind === "terms" || b.kind === "operator") };
+    const named = /\b(?:plan|timeline|roadmap|days|weeks|months|phase)\b/i.test(b.title);
+    const at = { ...o, plan: o.plan || named, past: o.past && !named };
+    const h = notSaid(b.heading, k, { ...at, heading: true });
     const t = notSaid(b.body, k, at);
     const quotes = (b.quotes ?? []).flatMap((q) => {
       const n = norm(q.text);
-      if (!n || !k.lines.some((l) => spaced(l).includes(` ${n} `))) {
+      if (!n || !k.allText.includes(` ${n} `)) {
         removed.push(`A quote nobody said, from ${b.title}: "${q.text.slice(0, 80)}"`);
         return [];
       }
@@ -283,7 +329,7 @@ export function flagWords(flags: P3Flag[]): string {
  */
 export function keepSaid(text: string, said: string, o: { names?: string[]; self?: string[]; facts?: Known } = {}): string {
   const k = o.facts ?? knownIn(said, o.names, o.self);
-  const opt = { plan: true, allowed: new Set<number>(), quoteOk: new Set<string>(), theirs: false };
+  const opt = { plan: true, past: false, allowed: new Set<number>(), quoteOk: new Set<string>(), theirs: false };
   return text
     .split(/(?<=[.!?])\s+/)
     .filter((s) => !notSaid(s, k, opt).some((f) => k.names || f.kind === "figure"))
@@ -293,7 +339,7 @@ export function keepSaid(text: string, said: string, o: { names?: string[]; self
 /** A call as the thing to check against, worked out once for many texts. */
 export function knownIn(said: string, names?: string[], self: string[] = []): Known {
   const src: Sources = { figures: [], lines: [] };
-  return knownFrom(names ? knownTo(src, { call: said || " ", names, self }) : src, { rows: [], termMonths: null, noticeDays: null }, [said]);
+  return knownFrom(names ? knownTo(src, { call: said || " ", names, self }) : src, { rows: [], termMonths: null, noticeDays: null }, { call: said });
 }
 export type { Known };
 
