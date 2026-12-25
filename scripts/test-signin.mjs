@@ -313,7 +313,7 @@ async function emailOn() {
     check("nothing came off on the ask: the name is still on file", mid?.removed === fBefore?.removed && mid?.onFile === fBefore?.onFile, [fBefore, mid]);
     check("the requests no email confirmed wait in Pilot metrics", (mid?.forget ?? []).some((x) => x.name === "Remy Researched" && x.email === "remy@elsewhere.example") && (mid?.forget ?? []).some((x) => x.name === "Nobody Atall" && x.email === null), mid?.forget);
     const done = await names({ op: "forget-confirm", c: cTok });
-    check("the link takes the name off", done.status === 200 && /^Done\./.test(done.json?.message ?? ""), done.json);
+    check("the link takes the name off", done.status === 200 && /it's off now and stays off\./.test(done.json?.message ?? ""), done.json);
     const after = await forgetStats();
     check("one name off now", after?.removed === (fBefore?.removed ?? 0) + 1, [fBefore, after]);
     const twice = await names({ op: "forget-confirm", c: cTok });

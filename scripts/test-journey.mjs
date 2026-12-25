@@ -639,7 +639,7 @@ async function journeyC() {
   const after = await tap("trial", "/api/send", { op: "approve", draft });
   check("Approve on the sent draft again sends nothing more", after.json?.again === true && gmailSent.filter((m) => m.to.includes(TATUM.email)).length === 1, after.json);
   const c3 = await tap("trial", "/api/send", { op: "cancel", id: first.id });
-  check("a sent note can't be cancelled (it says it went)", c3.status === 400 && /went already/.test(c3.json?.error ?? ""), c3.json);
+  check("a sent note can't be cancelled (it says it went)", c3.status === 400 && /already in your Gmail Sent folder/.test(c3.json?.error ?? ""), c3.json);
   const noTap = await req("POST", "/api/send", { as: "trial", body: { op: "approve", draft: { ...draft, key: "journey:notap" } } });
   check("an approve without the app's tap (another site, a script) is refused", noTap.status === 403, noTap.status);
   // The pipeline follows the sent intro ask: at Sent, waiting on the person asked, with a day to nudge.
@@ -942,7 +942,7 @@ async function journeyE() {
   const bare = (await wfRuns(who, wf.id)).find((r) => !r.test && /Qaco71\b/.test(r.line ?? ""));
   const bareNodes = bare ? (await req("GET", `/api/workflows2?id=${wf.id}&run=${bare.id}`, { as: who })).json?.run?.nodes ?? [] : [];
   const bareDraft = bareNodes.find((n) => n.node === "s_draft");
-  check("at a company with nothing on file the note is still drafted, and it waits for the member's tap (nothing sent)", !!bare && bareDraft?.status === "done" && /nothing is sent/.test(bareDraft?.note ?? "") && bare.status === "waiting" && bare.waiting === "send" && gmailSent.length === sent0, bare && { status: bare.status, waiting: bare.waiting, draft: bareDraft });
+  check("at a company with nothing on file the note is still drafted, and it waits for the member's tap (nothing sent)", !!bare && bareDraft?.status === "done" && /^Your draft note is in Messages\./.test(bareDraft?.note ?? "") && bare.status === "waiting" && bare.waiting === "send" && gmailSent.length === sent0, bare && { status: bare.status, waiting: bare.waiting, draft: bareDraft });
   const ib = await inboxOf(who);
   // The approval is asked in the bell: a yes/no question carries the run (ask.run); a note to approve says so and opens the outbox.
   check("the approval is asked in the bell", (ib?.items ?? []).some((x) => x.ask?.run === run?.id || /^A note waits for (your tap|you)/.test(x.line ?? "")), ib?.items?.map((x) => x.line));
