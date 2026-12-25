@@ -1,0 +1,266 @@
+/**
+ * The steps members take (Privacy 1.9), in their own two Postgres tables: `steps`, one row a step, kept 180 days, and
+ * `step_weeks`, weekly totals after that, up to 25 months. Off unless RN_EVENTS=1 and DATABASE_URL are set: then nothing here
+ * loads `pg`, opens a connection or keeps anything in memory.
+ *
+ * WHO. A row is written only when all of these hold, read from the state right before the write:
+ *   - recordsNow (lib/policy/steps.ts): they joined knowing, or their day has come, and their switch is on;
+ *   - the account is open, and is no test or team account.
+ * WHAT. Only what lib/steps/spec.ts lists. Never in State, the mirror, the backup download or a member's page.
+ * HOW. noteStep puts a row in memory and returns: no request waits for Postgres, a slow one or a dead one. Rows are written
+ * together every 5 seconds or at 200. Past 5,000 waiting, or when Postgres does not answer, rows are dropped and counted.
+ * TIME. As rows become weekly totals, the time between them (lib/steps/clock.ts visitTime) becomes one too: `time`, in seconds.
+ * GONE. The switch off, or the account closed, deletes that member's rows in both tables at once (wipeSteps). What Postgres
+ * being away kept is deleted by the sweep (sweepSteps, the scheduler's look): it goes by the state, so no delete is ever lost,
+ * and it runs with RN_EVENTS off too once anything was ever stored (the mark file).
+ */
+import { existsSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import type { Pool } from "pg";
+import { DATA_DIR, loadSeed, loadState, memberForToken, testAccountIds, type State } from "../table";
+import { recordsNow, stepsKeptFrom } from "../policy/steps";
+import { inWorker } from "../worker/role";
+import { APPS, VISIT_QUIET_MS, VISIT_RE, cleanStep, weekWord, type Step } from "./spec";
+import { STRETCH_MS } from "./clock";
+import { DEFAULT_TZ } from "../cadence/core";
+import { stepsOn } from "./env";
+
+export const STEPS_FLUSH_MS = 5_000;
+export const STEPS_FLUSH_AT = 200;
+export const STEPS_WAITING_MAX = 5_000;
+export const STEPS_KEEP_DAYS = 180;
+export const STEPS_WEEKS_MONTHS = 25;
+const SWEEP_MS = 10 * 60_000;
+const DAY = 86_400_000;
+
+interface Row extends Step {
+  at: number;
+  member: string;
+  visit: string;
+  app: string;
+}
+interface Shared {
+  queue: Row[];
+  timer: ReturnType<typeof setTimeout> | null;
+  due: number;
+  /** Writes and deletes go one after another: a delete never runs beside a write that could put rows back. */
+  lane: Promise<unknown>;
+  ready: Promise<Pool> | null;
+  url: string;
+  saidAt: number;
+  sweptAt: number;
+  /** Each member's latest visit, as their page named it. */
+  visits: Map<string, { id: string; app: string; at: number }>;
+  counts: { written: number; refused: number; notAllowed: number; dropped: number; wiped: number };
+}
+const g = globalThis as { __merlinSteps?: Shared };
+const st: Shared = (g.__merlinSteps ??= {
+  queue: [], timer: null, due: Infinity, lane: Promise.resolve(), ready: null, url: "", saidAt: 0, sweptAt: 0, visits: new Map(),
+  counts: { written: 0, refused: 0, notAllowed: 0, dropped: 0, wiped: 0 },
+});
+
+/** Counts only. Null while off. */
+export const stepsStatus = () => (stepsOn() ? { waiting: st.queue.length, ...st.counts } : null);
+
+/* ---------- the connection ---------- */
+const markFile = () => path.join(DATA_DIR, "steps.on");
+const MARK = "The steps members take are kept in Postgres (lib/steps/store.ts). While this file is here, Merlin keeps deleting what must go, with RN_EVENTS off too.\n";
+/** Rows may be on file: deletes have work to do. */
+const everOn = () => !!process.env.DATABASE_URL && !inWorker() && (stepsOn() || existsSync(markFile()));
+
+async function pool(): Promise<Pool> {
+  const url = process.env.DATABASE_URL ?? "";
+  if (!st.ready || st.url !== url) {
+    st.url = url;
+    st.ready = (async () => {
+      const [{ getStepsPool }, { migrate, STEPS_MIGRATIONS }] = await Promise.all([import("../db/pool"), import("../db/migrate")]);
+      const p = await getStepsPool();
+      await migrate(p, STEPS_MIGRATIONS);
+      // Before the first row: from here on deletes are owed.
+      if (!existsSync(markFile())) writeFileSync(markFile(), MARK);
+      return p;
+    })();
+    st.ready.catch(() => (st.ready = null));
+  }
+  return st.ready;
+}
+/** The same connection for the admin's reads (lib/steps/read.ts). Only while steps are on. */
+export const stepsPool = pool;
+function say(what: string, e: unknown) {
+  if (Date.now() - st.saidAt < 60_000) return;
+  st.saidAt = Date.now();
+  const code = (e as { code?: unknown })?.code;
+  console.error(`steps: ${what} (${typeof code === "string" ? code : /timeout/i.test(e instanceof Error ? e.message : "") ? "timeout" : "error"})`);
+}
+function inLane<R>(f: () => Promise<R>): Promise<R> {
+  const run = st.lane.then(f, f);
+  st.lane = run.catch(() => undefined);
+  return run;
+}
+
+/* ---------- writing ---------- */
+
+const appOf = (a: string | undefined) => (a && (APPS as readonly string[]).includes(a) ? a : null);
+/**
+ * A step a member took. Returns at once and never throws: the row waits in memory, and whether it may be stored is asked when
+ * it is written. `visit` and `app` come from the page; a step the server finishes takes the member's own visit of the last 30 minutes.
+ */
+export function noteStep(member: string | null | undefined, raw: unknown, o: { from?: "page" | "server"; visit?: string; app?: string; at?: number } = {}): void {
+  try {
+    if (!member || !stepsOn()) return;
+    const step = cleanStep(raw, o.from ?? "server");
+    if (!step) return void st.counts.refused++;
+    const at = o.at ?? Date.now();
+    let v = st.visits.get(member);
+    if (o.visit && VISIT_RE.test(o.visit)) {
+      if (st.visits.size >= STEPS_WAITING_MAX) st.visits.clear();
+      st.visits.set(member, (v = { id: o.visit, app: appOf(o.app) ?? "computer", at }));
+    } else if (v && at - v.at > VISIT_QUIET_MS) v = undefined;
+    const app = appOf(o.app) ?? v?.app ?? "";
+    if (st.queue.length >= STEPS_WAITING_MAX) return void st.counts.dropped++;
+    st.queue.push({ ...step, at, member, visit: app === "connector" ? "" : (v?.id ?? ""), app });
+    flushIn(st.queue.length >= STEPS_FLUSH_AT ? 0 : STEPS_FLUSH_MS);
+  } catch {
+    /* a step is never worth an error */
+  }
+}
+/** The same for a request that knows only its sign-in cookie. Nobody waits for it. */
+export function noteStepFor(token: string | null | undefined, raw: unknown): void {
+  if (!token || !stepsOn()) return;
+  void memberForToken(token).then((m) => noteStep(m?.id, raw), () => undefined);
+}
+/** A connection's outcome word, as its callback says it, as a step. */
+export const connectStep = (what: string, outcome: string) => ({
+  name: "connect",
+  data: outcome === "started" ? { what, result: "started" } : outcome === "connected" || outcome === "gmail" ? { what, result: "done" } : { what, result: "failed", why: outcome === "denied" ? "denied" : outcome === "unavailable" || outcome === "off" ? "unavailable" : "refused" },
+});
+function flushIn(ms: number): void {
+  const when = Date.now() + ms;
+  if (st.timer && when >= st.due) return;
+  if (st.timer) clearTimeout(st.timer);
+  st.due = when;
+  st.timer = setTimeout(() => void flushSteps(), ms);
+  st.timer.unref?.();
+}
+
+/** Whether this member's step of `at` may be stored, or kept, by the state as it is now. */
+const mayKeep = (s: State, tests: ReadonlySet<string>, id: string, at: number): boolean =>
+  !s.closures?.[id] && !tests.has(id) && recordsNow(s, id, at) && at >= stepsKeptFrom(s, id);
+const stateNow = async () => {
+  const [s, seed] = await Promise.all([loadState(), loadSeed()]);
+  return { s, tests: testAccountIds(seed.members, s) };
+};
+
+let release = "";
+const releaseNow = () => (release ||= (process.env.RAILWAY_GIT_COMMIT_SHA ?? "").replace(/[^0-9a-f]/g, "").slice(0, 7) || "local");
+
+/** Write what waits. Never throws. */
+export function flushSteps(): Promise<void> {
+  if (st.timer) clearTimeout(st.timer);
+  st.timer = null;
+  st.due = Infinity;
+  return inLane(async () => {
+    while (st.queue.length) {
+      const took = st.queue.splice(0, 500);
+      let n = took.length;
+      try {
+        if (!stepsOn()) {
+          st.counts.dropped += n;
+          continue;
+        }
+        const p = await pool();
+        // Asked last, right before the write: nothing from before their day, and nothing after the switch went off.
+        const { s, tests } = await stateNow();
+        const rows = took.filter((r) => mayKeep(s, tests, r.member, r.at));
+        st.counts.notAllowed += took.length - rows.length;
+        n = rows.length;
+        if (!n) continue;
+        await p.query(
+          `INSERT INTO steps (at, member, visit, name, place, app, release, word, data)
+           SELECT to_timestamp(a / 1000.0), m, v, n, p, d, $9, w, j::jsonb
+           FROM unnest($1::float8[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[]) AS t(a, m, v, n, p, d, w, j)`,
+          [rows.map((r) => r.at), rows.map((r) => r.member), rows.map((r) => r.visit), rows.map((r) => r.name), rows.map((r) => r.place), rows.map((r) => r.app), rows.map(weekWord), rows.map((r) => JSON.stringify(r.data)), releaseNow()],
+        );
+        st.counts.written += n;
+      } catch (e) {
+        st.counts.dropped += n;
+        say("Postgres did not take the last steps; they are dropped", e);
+      }
+    }
+  });
+}
+
+/* ---------- deleting ---------- */
+
+/**
+ * Delete everything recorded about a member, weekly totals included, now. True when it is gone. False: Postgres did not
+ * answer, and the sweep deletes it.
+ */
+export async function wipeSteps(member: string): Promise<boolean> {
+  st.queue = st.queue.filter((r) => r.member !== member);
+  st.visits.delete(member);
+  if (!everOn()) return true;
+  return inLane(async () => {
+    try {
+      const r = await (await pool()).query<{ n: string }>(
+        "WITH a AS (DELETE FROM steps WHERE member = $1 RETURNING 1), b AS (DELETE FROM step_weeks WHERE member = $1 RETURNING 1) SELECT (SELECT count(*) FROM a) + (SELECT count(*) FROM b) AS n",
+        [member],
+      );
+      st.counts.wiped += Number(r.rows[0]?.n ?? 0);
+      return true;
+    } catch (e) {
+      // The next look of the scheduler, not the one in 10 minutes.
+      st.sweptAt = 0;
+      say("a member's steps are still to be deleted; the next look does it", e);
+      return false;
+    }
+  });
+}
+
+/** The delete, waited for at most `ms`: it goes on by itself after that, and the answer to the member never hangs on Postgres. */
+export const wipeStepsSoon = (member: string, ms = 3_000): Promise<boolean> =>
+  Promise.race([wipeSteps(member), new Promise<boolean>((r) => void setTimeout(() => r(false), ms).unref?.())]);
+
+/**
+ * The scheduler's look: every member with rows is asked about again, and what may not be kept goes; then steps past their time
+ * become weekly totals, and totals past theirs go. At most every 10 minutes, sooner after a delete that failed. Never throws.
+ */
+export async function sweepSteps(nowMs = Date.now(), everyMs = SWEEP_MS): Promise<void> {
+  if (!everOn() || nowMs - st.sweptAt < everyMs) return;
+  await inLane(async () => {
+    try {
+      const p = await pool();
+      const ids = (await p.query<{ member: string }>("SELECT DISTINCT member FROM steps UNION SELECT DISTINCT member FROM step_weeks")).rows.map((r) => r.member);
+      const { s, tests } = await stateNow();
+      const gone = ids.filter((id) => !mayKeep(s, tests, id, nowMs));
+      if (gone.length) await p.query("WITH a AS (DELETE FROM step_weeks WHERE member = ANY($1)) DELETE FROM steps WHERE member = ANY($1)", [gone]);
+      // Turned back on since: what was there when it went off was to be deleted then.
+      const back = ids.filter((id) => !gone.includes(id) && stepsKeptFrom(s, id) > 0);
+      if (back.length)
+        await p.query(
+          `WITH k AS (SELECT m, to_timestamp(f / 1000.0) AS since FROM unnest($1::text[], $2::float8[]) AS t(m, f)),
+                a AS (DELETE FROM step_weeks w USING k WHERE w.member = k.m AND w.week < k.since)
+           DELETE FROM steps USING k WHERE steps.member = k.m AND steps.at < k.since`,
+          [back, back.map((id) => stepsKeptFrom(s, id))],
+        );
+      // One statement: a step is a row or part of a total, never both and never neither.
+      await p.query(
+        // A row takes the stretch to the next one with it, that one kept or not: no stretch is counted twice or lost.
+        `WITH old AS (DELETE FROM steps WHERE at < to_timestamp($1 / 1000.0) RETURNING at, member, name, place, word),
+         g AS (SELECT member, at, lead(at) OVER w - at AS gap, lead(name) OVER w AS nxt FROM steps
+           WHERE app <> 'connector' AND at < to_timestamp($1 / 1000.0) + ${VISIT_QUIET_MS} * interval '1 millisecond' WINDOW w AS (PARTITION BY member ORDER BY at, id)),
+         spent AS (SELECT member, date_trunc('week', at AT TIME ZONE '${DEFAULT_TZ}')::date AS week, round(extract(epoch FROM sum(least(gap, ${STRETCH_MS} * interval '1 millisecond'))))::int AS n
+           FROM g WHERE at < to_timestamp($1 / 1000.0) AND nxt <> 'session_start' AND gap <= ${VISIT_QUIET_MS} * interval '1 millisecond' GROUP BY 1, 2)
+         INSERT INTO step_weeks (member, week, name, place, word, n)
+         SELECT member, date_trunc('week', at AT TIME ZONE 'UTC')::date, name, place, word, count(*) FROM old GROUP BY 1, 2, 3, 4, 5
+         UNION ALL SELECT member, week, 'time', '', 'seconds', n FROM spent WHERE n > 0
+         ON CONFLICT (member, week, name, place, word) DO UPDATE SET n = step_weeks.n + excluded.n`,
+        [nowMs - STEPS_KEEP_DAYS * DAY],
+      );
+      await p.query("DELETE FROM step_weeks WHERE week < (to_timestamp($1 / 1000.0) - make_interval(months => $2))::date", [nowMs, STEPS_WEEKS_MONTHS]);
+      st.sweptAt = nowMs;
+    } catch (e) {
+      say("the clean-up waits for Postgres", e);
+    }
+  });
+}

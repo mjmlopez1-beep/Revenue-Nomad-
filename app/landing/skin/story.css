@@ -1,0 +1,124 @@
+/*
+ * The canvas draws in 'Plus Jakarta Sans' by that name (as on the home page), so the
+ * bundled variable font is named that way too; the page's own text uses them, so they load before the
+ * story draws.
+ */
+@font-face { font-family: "Plus Jakarta Sans"; font-style: normal; font-display: swap; font-weight: 200 800; src: url("../../../node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2-variations"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Plus Jakarta Sans"; font-style: normal; font-display: swap; font-weight: 200 800; src: url("../../../node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-ext-wght-normal.woff2") format("woff2-variations"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+
+/*
+ * The 3D story (StoryStage.tsx, public/brand/skin/stage3d.js), ported from merlin-home story.css
+ * (v=1796057622). Rules are as built, scoped under .mk (and html.story-stacked .mk on phones), with
+ * the few base classes the chapters use from the home page's styles.css (.label, .h1, .lead, .sr).
+ */
+.mk .story-wrap { --micro: 150ms; }
+.mk .story-wrap .label { font: 600 13px/1.2 var(--sans); color: var(--sage); display: block; }
+.mk .story-wrap .h1 { font: 800 clamp(44px, 6.1vw, 88px)/1.02 var(--sans); letter-spacing: -.03em; text-wrap: balance; margin: 0; }
+.mk .story-wrap .lead { font-size: clamp(18px, 1.5vw, 22px); line-height: 1.45; max-width: 34em; margin: 0; }
+.mk .story-wrap .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mk .story-wrap :where(ul, ol) { list-style: none; margin: 0; padding: 0; }
+.mk .story-wrap :where(p) { margin: 0; }
+
+/* Merlin story prototype */
+.mk .story-wrap{position:relative;height:840vh;background:var(--evergreen);padding:0}
+.mk .story-pin{position:sticky;top:0;height:100vh;min-height:560px;overflow:hidden}
+.mk .stage{position:absolute;left:0;top:0;display:block;max-width:none}
+.mk .chapters{position:absolute;left:var(--m);top:0;bottom:0;width:min(440px,29vw);pointer-events:none}
+.mk .chapter{position:absolute;left:0;right:0;top:50%;margin-top:-190px;will-change:transform,opacity}
+.mk .chapter .label{margin-bottom:26px;color:var(--sage)}
+.mk .chapter .label span{color:var(--gold)}
+.mk .chapter .h1{font-size:clamp(38px,4.2vw,62px);color:var(--bone)}
+.mk .chapter .lead{margin-top:26px;font-size:clamp(17px,1.35vw,20px);color:var(--mist);max-width:26em}
+.mk .rail{position:absolute;left:var(--m);right:var(--m);bottom:34px;display:grid;grid-template-columns:auto 1fr;gap:10px 28px;align-items:center}
+.mk .count{font: 600 13px var(--sans); font-variant-numeric: tabular-nums;color:var(--sage)}
+.mk .count b{color:var(--bone);font-weight:500}
+.mk .rail-track{height:2px;background:var(--line-dark);position:relative}
+.mk .rail-fill{position:absolute;inset:0;background:var(--gold);transform:scaleX(0);transform-origin:left;will-change:transform}
+.mk .rail ol{grid-column:2;display:grid;grid-template-columns:repeat(7,1fr)}
+.mk .rail li{font: 600 12px var(--sans);color:var(--line-dark-strong);cursor:pointer;padding:6px 0;transition:color var(--micro)}
+.mk .rail li.done{color:var(--sage)}.mk .rail li.on{color:var(--gold)}
+.mk .rail li:hover{color:var(--bone)}
+.mk .story-pin .chapter .h1,.mk .story-pin .chapter .lead,.mk .story-pin .chapter .label,.mk .story-pin .count,.mk .story-pin .count b,.mk .story-pin .rail li{transition:color 300ms}
+.mk .story-pin.lit .chapter .h1{color:var(--evergreen)}
+.mk .story-pin.lit .chapter .lead{color:var(--ink)}
+.mk .story-pin.lit .chapter .label{color:var(--moss)}
+.mk .story-pin.lit .chapter .label span{color:#9A6B10}
+.mk .story-pin.lit .count{color:var(--moss)}.mk .story-pin.lit .count b{color:var(--evergreen)}
+.mk .story-pin.lit .rail-track{background:var(--line-light-strong)}
+.mk .story-pin.lit .rail li{color:var(--line-light-strong)}.mk .story-pin.lit .rail li.done{color:var(--moss)}.mk .story-pin.lit .rail li.on{color:#9A6B10}
+.mk .story-pin.lit .rail-fill{background:#9A6B10}
+.mk .card-note,.mk .card-doc,.mk .card-wf{position:absolute;right:var(--m);width:min(400px,30vw);background:var(--paper);border-radius:18px;padding:24px 26px;opacity:0;color:var(--evergreen);box-shadow:0 0 0 1px rgba(11,29,24,.08)}
+.mk .card-note{top:14vh;border-left:4px solid var(--gold)}
+.mk .card-note .label,.mk .card-doc .label,.mk .card-wf .label{color:var(--moss)}
+.mk .card-note p{margin-top:12px;font:500 16.5px/1.5 var(--sans)}
+.mk .card-doc,.mk .card-wf{bottom:16vh}
+.mk .card-doc ul,.mk .card-wf ul{margin-top:14px}
+.mk .card-wf li{font:500 16px/1.35 var(--sans);padding:10px 0 10px 62px;position:relative;border-top:1px solid var(--line-light)}
+.mk .card-wf em{position:absolute;left:0;top:12px;font: 600 11.5px var(--sans);font-style:normal;color:#9A6B10}
+.mk .insight{opacity:0;margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--bone);font:500 14.5px/1.35 var(--sans);border-left:3px solid var(--gold)}
+.mk .card-doc li{font:500 16px/1.3 var(--sans);padding:9px 0 9px 32px;position:relative;border-top:1px solid var(--line-light)}
+.mk .card-doc li::before{content:"";position:absolute;left:0;top:9px;width:20px;height:20px;border-radius:50%;background:var(--evergreen) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.5l3 3 6-7' fill='none' stroke='%23C9F24D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px}
+.mk .sigrow{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:6px;border-top:1px solid var(--line-light);padding-top:6px}
+.mk .signed{opacity:0;background:var(--evergreen);color:var(--lime);font: 600 12px var(--sans);border-radius:16px;padding:9px 14px;white-space:nowrap}
+.mk .tag-intro{position:absolute;right:calc(var(--m) + 20px);top:calc(14vh + 250px);opacity:0;background:var(--gold);color:var(--evergreen);font: 600 12px var(--sans);border-radius:16px;padding:9px 16px}
+/* The cards' lines start where the timeline starts them (anime only writes a line once its turn comes), so the
+   note types in line by line and the workflow and proposal lines light up in turn, as built; phones override below. */
+.mk .story-pin .card-note p span{opacity:0}
+.mk .story-pin .card-wf li{opacity:.2}
+.mk .story-pin .card-doc li{opacity:.25}
+@media (max-width:900px){
+  .mk .story-wrap{height:760vh}
+  .mk .story-pin{height:100vh;height:100svh}
+  .mk .chapters{left:var(--m);right:var(--m);width:auto}
+  .mk .chapter{top:auto;bottom:70px;margin-top:0}
+  .mk .chapter .h1{font-size:clamp(26px,7.6vw,34px)}
+  .mk .chapter .lead{margin-top:12px;font-size:15px;line-height:1.45}
+  .mk .chapter .label{margin-bottom:12px}
+  .mk .card-note,.mk .card-doc,.mk .card-wf{left:var(--m);right:var(--m);width:auto;top:38svh;bottom:auto;padding:14px 16px;border-radius:14px}
+  .mk .card-note{border-left-width:3px}
+  .mk .card-note p{margin-top:8px;font-size:13.5px;line-height:1.42}
+  .mk .card-note p span{display:inline}
+  .mk .card-doc ul,.mk .card-wf ul{margin-top:8px}
+  .mk .card-wf li{font-size:13.5px;padding:6px 0 6px 50px}
+  .mk .card-wf em{top:8px;font-size:10px}
+  .mk .insight{font-size:12.5px;padding:7px 10px;margin-top:6px}
+  .mk .card-doc li{font-size:13.5px;padding:6px 0 6px 28px}
+  .mk .card-doc li::before{top:5px;width:18px;height:18px;background-size:18px}
+  .mk .sigrow{margin-top:2px;padding-top:2px}
+  .mk .sig{width:130px;height:36px}
+  .mk .signed{font-size:10.5px;padding:7px 11px}
+  .mk .tag-intro{right:var(--m);top:calc(38svh - 40px);font-size:10.5px;padding:7px 12px}
+  .mk .rail ol{display:none}
+  .mk .rail{bottom:22px}
+}
+
+/* proposal price */
+.mk .pricerow{margin-top:10px;padding:12px 14px;border-radius:12px;background:var(--bone);display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:baseline}
+.mk .pricerow b{font:800 20px/1.1 var(--sans);letter-spacing:-.01em;color:var(--evergreen)}
+.mk .pricerow span:last-child{grid-column:1/-1;font-size:13.5px;line-height:1.4;color:var(--moss)}
+.mk .story-skip{display:none}
+
+/* phones: stacked chapters */
+.story-stacked .mk .story-wrap{height:auto;background:var(--evergreen)}
+.story-stacked .mk .story-pin{position:static;height:auto;min-height:0;overflow:visible}
+.story-stacked .mk .story-pin>canvas.stage,.story-stacked .mk .rail{display:none}
+.story-stacked .mk .story-skip{display:flex;gap:10px;flex-wrap:wrap;padding:24px var(--m) 8px;background:var(--bone)}
+/* the two jumps are the landing's buttons (.mk-btn-sm quiet, then primary), on paper */
+.mk .story-skip .mk-btn-quiet{background:var(--paper)}
+.story-stacked .mk .chapters{position:static;width:auto;pointer-events:auto;padding:0}
+.story-stacked .mk .chapter{position:static;margin:0;padding:0 var(--m) 56px;opacity:1!important;transform:none!important;background:var(--evergreen)}
+.story-stacked .mk .chapter .art{margin:0 calc(var(--m)*-1) 4px;transition:background-color .2s}
+.story-stacked .mk .chapter .art canvas{display:block;width:100%}
+.story-stacked .mk .chapter:nth-child(-n+2){background:var(--bone)}
+.story-stacked .mk .chapter:nth-child(-n+2) .h1{color:var(--evergreen)}
+.story-stacked .mk .chapter:nth-child(-n+2) .lead{color:var(--ink)}
+.story-stacked .mk .chapter:nth-child(-n+2) .label{color:var(--moss)}
+.story-stacked .mk .chapter:nth-child(-n+2) .label span{color:#9A6B10}
+.story-stacked .mk .chapter .h1{font-size:clamp(30px,8.6vw,40px)}
+.story-stacked .mk .chapter .lead{display:block;-webkit-line-clamp:unset;overflow:visible;font-size:16.5px;line-height:1.5;margin-top:14px}
+.story-stacked .mk .chapter .card-note,.story-stacked .mk .chapter .card-wf,.story-stacked .mk .chapter .card-doc{position:static;width:auto;opacity:1!important;transform:none!important;margin-top:22px;padding:18px 18px}
+.story-stacked .mk .chapter .card-note p span{opacity:1!important}
+.story-stacked .mk .chapter .card-doc li,.story-stacked .mk .chapter .card-wf li{opacity:1!important}
+.story-stacked .mk .chapter .card-doc:not(.is-signed) .sigrow,.story-stacked .mk .chapter .card-doc:not(.is-signed) .insight{display:none}
+.story-stacked .mk .chapter .card-doc.is-signed .pricerow{display:none}
+.story-stacked .mk .chapter .card-doc.is-signed .signed,.story-stacked .mk .chapter .card-doc.is-signed .insight{opacity:1!important}

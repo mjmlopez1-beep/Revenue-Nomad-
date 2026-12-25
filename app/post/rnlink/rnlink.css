@@ -1,0 +1,48 @@
+/* The Revenue Nomad link (RnLink.tsx): one short card (a color tab, one headline, one line, the buttons) and its review
+   sheet. Phone first: the buttons stack full width under 520px. The card uses the design system's panel and tab (ui3.css). */
+.rnl { display: block; width: 100%; }
+.rnl .rnl-card { display: grid; gap: 10px; padding: 20px; }
+.rnl .rnl-h { margin: 0; text-wrap: balance; }
+.rnl .rnl-line { margin: 0; font-size: var(--m-fs-16); line-height: 1.45; color: var(--m-ink-2, #33403a); }
+.rnl .rnl-badge { color: var(--m-forest-ink, #0b5b43); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.rnl .rnl-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.rnl .rnl-acts .m-btn { min-height: 48px; }
+.rnl .how-this { margin-top: 2px; }
+.rnl-setup { margin: 8px 0 4px; }
+.rnl-settings { margin: 8px 0 20px; }
+@media (max-width: 520px) {
+  .rnl .rnl-card { padding: 18px 16px; }
+  .rnl .rnl-acts { flex-direction: column; align-items: stretch; }
+  .rnl .rnl-acts .m-btn { width: 100%; }
+}
+
+/* The review sheet: the app's Sheet (app/post/ui.tsx). These few rules keep it whole where the app's stylesheet isn't
+   loaded yet (set-up), with the same values. */
+.tp-sheet-wrap:has(.rnl-sheet) { position: fixed; inset: 0; z-index: 75; display: flex; align-items: flex-end; background: rgba(10, 26, 19, 0.36); }
+.rnl-sheet.tp-sheet { position: relative; width: 100%; max-height: 88dvh; display: flex; flex-direction: column; background: var(--surface, #fff); border-radius: 16px 16px 0 0; box-shadow: 0 18px 48px rgba(10, 26, 19, 0.22); }
+.rnl-sheet .tp-sheet-head { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 12px 6px 4px 16px; border-bottom: 1px solid var(--line, #e4e1d8); flex: none; }
+.rnl-sheet .tp-sheet-title { flex: 1; min-width: 0; font-weight: 800; font-size: 20px; line-height: 26px; letter-spacing: -0.015em; }
+.rnl-sheet .tp-iconbtn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; }
+.rnl-sheet .tp-sheet-body { flex: 1; overflow-y: auto; padding: 16px 16px 20px; }
+.rnl-sheet .tp-sheet-foot { flex: none; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line, #e4e1d8); }
+.rnl-sheet .tp-sheet-grab { position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line-strong, #cfcabd); }
+@media (min-width: 720px) {
+  .tp-sheet-wrap:has(.rnl-sheet) { align-items: center; justify-content: center; padding: 24px; }
+  .rnl-sheet.tp-sheet { width: min(560px, 100%); border-radius: 16px; }
+  .rnl-sheet .tp-sheet-grab { display: none; }
+}
+.rnl-body { display: grid; gap: 20px; }
+.rnl-group { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: 8px; }
+.rnl-legend { padding: 0; margin-bottom: 8px; font-family: var(--m-f-display, inherit); font-weight: 700; font-size: var(--m-fs-20); color: var(--m-ink, #0b1d18); }
+.rnl-rows { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rnl-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 12px; border: 1px solid var(--m-line, #e4e1d8); border-radius: 12px; background: var(--m-panel, #fff); cursor: pointer; }
+.rnl-row input[type="checkbox"] { width: 22px; height: 22px; flex: none; accent-color: var(--m-action, #0b5b43); }
+.rnl-row.dupe { opacity: 0.62; cursor: default; }
+.rnl-tile { width: 36px; height: 36px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 9px; background: var(--m-bg-2, #f1efe8); color: var(--m-ink, #0b1d18); font-weight: 700; font-size: 14px; }
+.rnl-row-t { display: grid; gap: 2px; min-width: 0; }
+.rnl-row-t strong { font-size: var(--m-fs-16); font-weight: 650; overflow-wrap: anywhere; }
+.rnl-row-t span { font-size: var(--m-fs-14); color: var(--m-muted, #5f6b65); }
+.rnl-note { margin: 0; font-size: var(--m-fs-14); color: var(--m-muted, #5f6b65); }
+.rnl-foot { display: grid; gap: 8px; }
+.rnl-foot .rnl-save { width: 100%; min-height: 48px; }
+.rnl-err { margin: 0; color: var(--m-danger, #a3291b); font-size: var(--m-fs-14); }

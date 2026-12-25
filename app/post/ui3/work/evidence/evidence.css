@@ -1,0 +1,50 @@
+/* Evidence Bank in the new design (RN_UI3): extras on work.css's .ev-* classes. */
+.ui3 .w3 .ev-match { margin-bottom: 16px; }
+.ui3 .w3 .ev-match .m-eyebrow { display: inline-flex; gap: 8px; align-items: center; }
+.ui3 .w3 .ev-match .m-eyebrow svg { width: 15px; height: 15px; }
+.ui3 .w3 .ev3-q { font: 500 var(--m-fs-20)/1.2 var(--m-f-display); letter-spacing: -.01em; }
+.ui3 .w3 .ev3-mnone { display: flex; flex-direction: column; gap: 8px; justify-content: center; height: 100%; }
+.ui3 .w3 .ev-mrow > div b { font-size: var(--m-fs-16); }
+.ui3 .w3 .ev-seats svg { flex: none; }
+.ui3 .w3 .ev3-gold { color: var(--m-gold-ink); }
+.ui3 .w3 .ev3-resume { background: var(--m-forest-wash); color: var(--m-forest-ink); }
+.ui3 .w3 .ev3-head { flex-wrap: wrap; margin: 8px 0 4px; }
+.ui3 .w3 .ev-table .m-co small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui3 .w3 .ev-table .m-tr:focus-visible { outline: 2px solid var(--m-focus); outline-offset: -2px; }
+.ui3 .w3 .ev-table .m-btn:disabled { opacity: .45; }
+.ui3 .w3 .ev3-foot { margin: 16px 0 8px; }
+.ui3 .w3 .ev3-wiz, .ui3 .w3 .ev3-bfm { margin: 8px 0 16px; }
+.ui3 .w3 .ev3-switches { font-size: var(--m-fs-14); padding: 4px 0; }
+.ui3 .w3 .ev3-form { list-style: none; padding: 0; margin: 0; }
+.ui3 .w3 .ev3-form > * { border-radius: 14px; }
+.ui3 .w3 .ev3-proof { margin-top: 16px; }
+.ui3 .w3 .ev3-empty { margin-top: 8px; }
+@media (max-width: 760px) {
+  .ui3 .w3 .ev3-head .w-search { flex: 1 1 100%; order: 5; }
+  .ui3 .w3 .ev-table .m-tr > .ev3-st { grid-column: 1 / -1; }
+}
+/* a laptop: the actions stay in view */
+@media (max-width: 1400px) { .ui3 .w3 .ev-table { --cols: minmax(170px, 1fr) minmax(190px, 1.4fr) minmax(120px, .8fr) 110px minmax(190px, auto) !important; } }
+.ui3 .w3 .ev-table .w3-tags .m-chip { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* Check this: the cases the member's own Claude or ChatGPT saved, one short card each (CheckCards.tsx). */
+.ui3 .w3 .ev3-check { display: grid; gap: 28px; margin: 12px 0 28px; }
+.ui3 .w3 .ev3-ck { display: flex; flex-direction: column; gap: 12px; padding: 20px; }
+.ui3 .w3 .ev3-ck-h { font: 500 var(--m-fs-20)/1.25 var(--m-f-display); letter-spacing: -.01em; margin: 0; overflow-wrap: anywhere; }
+.ui3 .w3 .ev3-ck-flag { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--m-gold-wash); color: var(--m-gold-ink); font-size: var(--m-fs-14); line-height: 1.4; }
+.ui3 .w3 .ev3-ck-flag svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.ui3 .w3 .ev3-ck-fields { display: flex; flex-wrap: wrap; gap: 8px; }
+.ui3 .w3 .ev3-ck-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1.5px dashed var(--m-line); background: transparent; color: inherit; font-family: inherit; font-size: var(--m-fs-14); font-weight: 600; line-height: 1; cursor: pointer; }
+.ui3 .w3 .ev3-ck-chip:hover, .ui3 .w3 .ev3-ck-chip:focus-visible { border-style: solid; border-color: var(--m-forest, #2f5d46); }
+.ui3 .w3 .ev3-ck-chip svg { width: 15px; height: 15px; }
+.ui3 .w3 .ev3-ck-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; flex: 1 1 100%; }
+.ui3 .w3 .ev3-ck-form .w-field { flex: 1 1 240px; min-width: 0; }
+.ui3 .w3 .ev3-ck-form input { min-height: 44px; width: 100%; }
+.ui3 .w3 .ev3-ck-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ui3 .w3 .ev3-ck-acts .m-btn { min-height: 44px; }
+.ui3 .w3 .ev3-earn { margin-top: 4px; font-size: var(--m-fs-12); color: var(--m-forest-ink); font-weight: 600; }
+.ui3 .w3 .ev3-ask { display: flex; flex-direction: column; gap: 12px; }
+.ui3 .w3 .ev3-ask-body, .ui3 .ev3-ask-body { white-space: pre-wrap; font-family: inherit; font-size: var(--m-fs-16); line-height: 1.5; margin: 0; padding: 16px; border-radius: 12px; background: var(--m-bg-2); overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .ui3 .w3 .ev3-ck { padding: 16px; }
+  .ui3 .w3 .ev3-ck-acts .m-btn { flex: 1 1 auto; justify-content: center; }
+}

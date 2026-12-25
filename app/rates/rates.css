@@ -1,0 +1,7 @@
+/* The public rate pages (app/rates): the data page's card, with the figure large. */
+.rt-big { margin: 0; color: var(--ink); font-size: 28px; line-height: 36px; font-weight: 800; }
+.rt-line { margin: 0; color: var(--ink); font-weight: 700; }
+.rt-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.rt-list a { display: grid; gap: 4px; padding: 14px 16px; border-radius: var(--r-btn); background: var(--surface-2); color: var(--ink); text-decoration: none; min-height: 48px; }
+.rt-list a:hover { text-decoration: underline; }
+.rt-list b { font-size: 17px; }

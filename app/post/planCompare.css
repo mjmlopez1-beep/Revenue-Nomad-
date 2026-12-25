@@ -1,0 +1,311 @@
+/*
+ * The plan cards and "Compare every feature" (app/post/Billing.tsx PlanCards and CompareTable; owner, 2026-12-12):
+ * Free, Pro and Ultra side by side (stacked on a phone), each its price, a short checklist and one button; Ultra
+ * "Coming soon" until it is on sale. Brand: evergreen #0B1D18, lime #C9F24D (the one primary), evergreen for the
+ * lead tag (gold is for discovery only), tide #1D6A7A for quiet links, Plus Jakarta Sans. Corners 16 on a card, 12 on a button.
+ */
+.pc-top {
+  display: flex;
+  justify-content: center;
+}
+.pc-interval.bl-interval {
+  display: inline-flex;
+  gap: 4px;
+  margin: 0;
+  padding: 4px;
+  border-radius: 999px;
+  background: #ecefed;
+}
+.pc-interval .chip {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #0b1d18;
+  font-weight: 600;
+}
+.pc-interval .chip.chip-on {
+  background: #0b1d18;
+  color: #fff;
+}
+
+.bl-plans.pc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+  margin-top: 6px;
+}
+.bl-plan.pc-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 24px 20px 20px;
+  border: 1px solid #dde2df;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: none;
+  font-family: "Plus Jakarta Sans", var(--font-sans, system-ui), sans-serif;
+}
+.bl-plan.pc-card.bl-plan-lead {
+  border: 2px solid #0b1d18;
+  padding: 23px 19px 19px;
+}
+.bl-plan.pc-card.mine {
+  background: #fbf9f4;
+  border: 2px solid #1d6a7a;
+  padding: 23px 19px 19px;
+}
+.bl-plan.pc-card.pc-soon {
+  background: #f3efe6;
+  border-style: dashed;
+  border-color: #c9c3b4;
+}
+.pc-card .bl-plan-tag {
+  position: absolute;
+  top: -12px;
+  left: 20px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #0b1d18;
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 700;
+}
+.pc-card .pc-name.bl-plan-h {
+  margin: 0;
+  font-size: 20px;
+  line-height: 24px;
+  font-weight: 700;
+  color: #0b1d18;
+}
+.pc-card .pc-price {
+  margin: 6px 0 0;
+  font-size: 40px;
+  line-height: 44px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #0b1d18;
+}
+.pc-card .pc-price span {
+  margin-left: 2px;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #4a5a54;
+}
+.pc-card .pc-price-soon {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  margin-top: 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #0b1d18;
+  color: #c9f24d;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.pc-list {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pc-list li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  font-size: 16px;
+  line-height: 22px;
+  color: #0b1d18;
+}
+.pc-list svg {
+  margin-top: 3px;
+  color: #24503a;
+  stroke-width: 2.5;
+}
+.pc-soon .pc-list li {
+  color: #4a5a54;
+}
+.pc-soon .pc-list svg {
+  color: #86938d;
+}
+.pc-act {
+  margin-top: auto;
+  padding-top: 20px;
+}
+.pc-act:empty {
+  display: none;
+}
+.pc-card .bl-plan-btn {
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: normal;
+}
+.pc-card .pc-note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: #4a5a54;
+}
+.pc-foot {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: #4a5a54;
+  text-align: center;
+}
+
+/* ----- Compare every feature: folded, short labels, a check or a dash ----- */
+.pc-more {
+  border-top: 1px solid #dde2df;
+  padding-top: 4px;
+}
+.pc-more-s {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1d6a7a;
+  list-style: none;
+}
+.pc-more-s::-webkit-details-marker {
+  display: none;
+}
+.pc-more-s::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.15s ease;
+}
+.pc-more[open] .pc-more-s::after {
+  transform: rotate(-135deg) translateY(-2px);
+}
+.pc-table-wrap {
+  overflow-x: auto;
+}
+.pc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 20px;
+}
+.pc-table th,
+.pc-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid #ecefed;
+  text-align: center;
+  vertical-align: middle;
+}
+.pc-table thead th {
+  font-size: 16px;
+  font-weight: 700;
+  color: #0b1d18;
+}
+.pc-table thead th.on {
+  color: #1d6a7a;
+}
+.pc-th-soon {
+  display: block;
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  color: #4a5a54;
+}
+.pc-table tbody th {
+  width: 40%;
+  text-align: left;
+  font-weight: 600;
+  color: #0b1d18;
+}
+.pc-yes {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #eaeedb;
+  color: #24503a;
+}
+.pc-no {
+  color: #86938d;
+  font-weight: 700;
+}
+.pc-word {
+  color: #0b1d18;
+  font-weight: 600;
+}
+.pc-soonword {
+  color: #4a5a54;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* "What stays on Free": one short list, then what needs Pro. */
+/* Its rows start and end where the sheet's title and cross do. */
+.pc-free tbody th {
+  width: 62%;
+  padding-left: 0;
+}
+.pc-free tbody td {
+  padding-right: 0;
+  text-align: right;
+}
+.pc-free .pc-free-h {
+  width: auto;
+  padding-top: 24px;
+  font-size: var(--m-fs-20);
+  font-weight: 800;
+}
+
+@media (max-width: 767px) {
+  .bl-plans.pc-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .bl-plans.pc-grid .pc-card .bl-plan-tag {
+    position: absolute;
+    top: -12px;
+    left: 20px;
+    width: max-content;
+    margin: 0;
+  }
+  .pc-table th,
+  .pc-table td {
+    padding: 10px 4px;
+  }
+  .pc-table tbody th {
+    width: 46%;
+    font-size: 14px;
+  }
+}
+
+/* What the plan gives, in one short line under the price. */
+.pc-card .pc-allow {
+  margin: 10px 0 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 700;
+  color: #0b1d18;
+}
+.pc-card.pc-soon .pc-allow {
+  color: #4a5a55;
+}

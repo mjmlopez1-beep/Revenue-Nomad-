@@ -1,0 +1,266 @@
+/* A product's Coming soon page (ComingSoon.tsx, lib/soon.ts): in the Pro welcome's brand (billing.css .bl-hello). Phone first. */
+.soon-page {
+  /* Fills the page's width at every size, as every page does (no empty band at the right on a wide screen). */
+  width: 100%;
+  margin: 0;
+  padding: 16px 16px 32px;
+  box-sizing: border-box;
+}
+.soon-hero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 28px 20px 32px;
+  border-radius: 20px;
+  background:
+    radial-gradient(120% 90% at 92% 8%, rgba(242, 182, 58, 0.22), transparent 55%),
+    linear-gradient(135deg, #0b1d18 0%, #183329 100%);
+  color: #f5f7f6;
+  box-shadow: 0 2px 6px rgba(11, 29, 24, 0.06), 0 24px 56px -18px rgba(11, 29, 24, 0.3);
+  animation: soon-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  font-family: "Plus Jakarta Sans", var(--m-font, system-ui), sans-serif;
+}
+.soon-art {
+  position: absolute;
+  z-index: -1;
+  right: -30%;
+  bottom: -20px;
+  width: 95%;
+  height: auto;
+  opacity: 0.3;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 38%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 38%);
+  pointer-events: none;
+}
+.soon-t {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  min-width: 0;
+}
+.soon-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f2b63a;
+  color: #0b1d18;
+  font-size: var(--m-fs-14);
+  line-height: 16px;
+  font-weight: 700;
+}
+.soon-h {
+  margin: 2px 0 0;
+  font-size: var(--m-fs-40);
+  line-height: 1.02;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: #fbf9f4;
+  text-wrap: balance;
+}
+.soon-h em {
+  font-style: normal;
+  color: #fbf9f4;
+  background: linear-gradient(transparent 66%, rgba(242, 182, 58, 0.55) 66%);
+}
+.soon-does {
+  margin: 0;
+  max-width: 34ch;
+  font-size: var(--m-fs-20);
+  line-height: 28px;
+  font-weight: 500;
+  color: #dfe7e2;
+  text-wrap: balance;
+}
+.soon-tiles {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+.soon-tile {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  column-gap: 14px;
+  row-gap: 2px;
+  align-items: center;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(16, 38, 31, 0.78);
+  border: 1px solid rgba(185, 199, 191, 0.16);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.soon-ico {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(242, 182, 58, 0.14);
+  color: #f2b63a;
+}
+.soon-tile b {
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+  font-weight: 700;
+  color: #fbf9f4;
+}
+.soon-tile span:last-child {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: #b9c7bf;
+}
+.soon-acts {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  margin-top: 10px;
+}
+.soon-page .soon-hero .soon-go {
+  justify-self: stretch;
+  height: 48px;
+  min-height: 48px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 12px;
+  background: #c9f24d;
+  color: #0b1d18;
+  font-size: var(--m-fs-16);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background 160ms ease, transform 160ms ease;
+}
+.soon-page .soon-hero .soon-go:hover {
+  background: #d5f56e;
+}
+.soon-page .soon-hero .soon-go:active {
+  transform: translateY(1px);
+}
+.soon-page .soon-hero .soon-go:disabled {
+  opacity: 0.8;
+  cursor: progress;
+}
+.soon-page .soon-hero .soon-go:focus-visible {
+  outline: 2px solid #c9f24d;
+  outline-offset: 3px;
+}
+.soon-done {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 16px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: rgba(201, 242, 77, 0.12);
+  border: 1px solid rgba(201, 242, 77, 0.45);
+  color: #fbf9f4;
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+  font-weight: 600;
+  animation: soon-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.soon-done-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: #c9f24d;
+  color: #0b1d18;
+}
+.soon-err {
+  margin: 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: #ffd7d2;
+}
+.soon-kept {
+  margin: 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: #93ab9f;
+}
+@keyframes soon-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .soon-hero,
+  .soon-done {
+    animation: none;
+  }
+}
+@media (min-width: 900px) {
+  .soon-page {
+    padding: 28px 32px 48px;
+  }
+  .soon-hero {
+    padding: 56px 56px 60px;
+    min-height: 520px;
+  }
+  .soon-art {
+    right: -40px;
+    bottom: -30px;
+    width: min(60%, 680px);
+    opacity: 0.9;
+  }
+  .soon-t {
+    max-width: 640px;
+    gap: 18px;
+  }
+  .soon-does {
+    font-size: var(--m-fs-20);
+    line-height: 30px;
+  }
+  .soon-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .soon-tile {
+    grid-template-columns: 1fr;
+    align-items: start;
+    align-content: start;
+    row-gap: 6px;
+    padding: 18px;
+  }
+  .soon-ico {
+    grid-row: auto;
+    margin-bottom: 6px;
+  }
+  .soon-page .soon-hero .soon-go {
+    justify-self: start;
+  }
+  .soon-done {
+    justify-self: start;
+    padding-right: 22px;
+  }
+}
+/* Proposals held back while Contracts is open: the way to Contracts, a quiet link under the button. */
+.soon-alt {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #f2b63a;
+  font-size: var(--m-fs-16);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

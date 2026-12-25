@@ -1,0 +1,456 @@
+/**
+ * The Privacy Policy (/privacy) and Terms of Service (/terms), against a running server (BASE):
+ * both render with their effective date and version, the Privacy Policy carries Google's Limited
+ * Use sentence word for word with its link and a #google part, the support address from
+ * RN_SUPPORT_EMAIL (SUPPORT_EMAIL), the Terms' numbers are the billing rules' own and its sender's
+ * duty the proposals' own, no em dashes and no owner notes on either page, the governing law
+ * Connecticut's with disputes in its state and federal courts, and the landing page, the signing page, Your credits and each
+ * Connect Google link to them. Also the verification kit (docs/google-verification.md): every
+ * scope, the Limited Use sentence, and nothing that looks like a secret.
+ *
+ *   BASE=http://localhost:4600 SUPPORT_EMAIL=support-qa@example.com npx tsx scripts/test-legal.mts
+ */
+import { POD_SEES } from "../lib/pods/core";
+import { readFileSync } from "node:fs";
+import { EXTEND_DAYS, PRICES, TIER_NAME, TOPUP_CREDITS, TRIAL_LABEL } from "../lib/billing/rules";
+import { CLOSE_ADDS, PLANS, PLAN_ROWS, plansShown, rowsShown } from "../lib/billing/compare";
+import { closeHiddenOn, soonList } from "../lib/soon";
+import { SENDER_DUTY } from "../lib/proposals/types";
+import { MAIN_SCOPES, SCOPE_GMAIL } from "../lib/google/config";
+import React, { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { GOOGLE_POLICY_URL, LIMITED_USE, PrivacyView, ZONE_LINE } from "../app/privacy/Privacy";
+import { DISPUTE_COURTS, GOVERNING_LAW, PRO_LEAVES_OUT_SAY, SIGN_LINK_DAYS } from "../app/terms/Terms";
+import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_BEFORE, PRIVACY_UPDATED, PRIVACY_UPDATED_WORDS, PRIVACY_VERSION, TERMS_EFFECTIVE, TERMS_EFFECTIVE_WORDS, TERMS_VERSION } from "../app/legal/LegalShell";
+import { SCOPE_SEND, WORDS as SEND_WORDS } from "../lib/send/types";
+import { POLICY, dayWords } from "../lib/policy/core";
+import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "../lib/policy/words";
+
+const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/+$/, "");
+const SUPPORT = process.env.SUPPORT_EMAIL || "";
+// The Terms say the plans as the server shows them (lib/soon.ts, the same environment as the server's): Ultra on sale
+// (RN_ULTRA=on) or "Coming soon" with Pro the one paid plan, and Proposals open (RN_PROPOSALS=on) or "Coming soon".
+const ULTRA = !closeHiddenOn();
+// Contracts "Coming soon" unless RN_CONTRACTS_OPEN=on (lib/soon.ts, owner 2026-12-15): the plans then sell no contract or e-signature.
+const CONTRACTS = /^(1|on|true|yes)$/i.test((process.env.RN_CONTRACTS_OPEN ?? "").trim());
+const PROPS = !soonList().includes("proposals");
+let passes = 0;
+let failures = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) passes++;
+  else failures++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${!ok && detail !== undefined ? `\n     ${String(typeof detail === "string" ? detail : JSON.stringify(detail)).slice(0, 300)}` : ""}`);
+};
+(globalThis as { React?: unknown }).React = React;
+const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+
+/** The page's words, as a reader sees them: tags out, entities decoded, spaces folded. */
+const textOf = (html: string) =>
+  html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<!-- -->/g, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&#x27;|&#39;|&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ");
+/** The page's body markup only (no Next.js payload scripts, which repeat the words). */
+const bodyOf = (html: string) => html.replace(/<script[\s\S]*?<\/script>/gi, "");
+
+async function get(path: string): Promise<{ status: number; html: string }> {
+  const r = await fetch(BASE + path, { redirect: "manual", headers: { accept: "text/html" } });
+  return { status: r.status, html: await r.text() };
+}
+
+async function main() {
+  console.log("The Privacy Policy");
+  const p = await get("/privacy");
+  const pb = bodyOf(p.html);
+  const pt = textOf(p.html);
+  check("/privacy answers 200", p.status === 200, p.status);
+  check("its title and heading", /<title>Privacy Policy · Merlin<\/title>/.test(p.html) && pt.includes("Privacy Policy"));
+  // /privacy is the version people join with now (1.9); 1.7 stays readable, and covers members who joined before it (owner, Dec 23, 2026).
+  const n7 = await get(`/privacy?v=${PRIVACY_BEFORE}`);
+  const ob = bodyOf(n7.html);
+  const ot = textOf(n7.html);
+  const nb = pb;
+  const nt = pt;
+  check("the effective date and version", pb.includes(`dateTime="${POLICY.starts}"`) && pt.includes(`Effective ${dayWords(POLICY.starts, true)}`) && pt.includes("Version 1.9") && PRIVACY_VERSION === "1.9" && PRIVACY_BEFORE === "1.7" && LEGAL_EFFECTIVE === "2026-12-15" && LEGAL_EFFECTIVE_WORDS === "December 15, 2026");
+  check("its day is never one still to come, and no page says a version is coming", POLICY.starts <= new Date().toISOString().slice(0, 10) && !/January 4|isn't in effect|new version (starts|is coming)|Starts /.test(pt + ot), POLICY.starts);
+  const n8 = await get("/privacy?v=1.8");
+  const ot8 = textOf(n8.html);
+  const WHEN = "14 days after Merlin first shows you the card about it";
+  check("1.9 says whom it covers, which version covers everyone from before, and links it", pt.includes(`This version covers people who agreed to it when they joined Merlin, from ${dayWords(POLICY.starts, true)}. If you joined before, version 1.7 covers you, with The steps you take in Merlin starting ${WHEN}.`) && pt.includes("It doesn't cover anyone who joined before. For them only the steps part is new") && pb.includes('href="/privacy?v=1.7"'), pt.slice(0, 500));
+  // Version 1.8 was never released: nobody agreed to it, so no page may say it was in effect, that it covers anyone or that it can be read.
+  check("no page names 1.8, which was never released: its address shows the version people join with", n8.status === 200 && ot8 === pt && ![pt, ot, textOf(p.html + n7.html), src("app/data/DataFlows.tsx"), src("lib/pods/core.ts").match(/POD_BEFORE = .*/)?.[0] ?? "1.8"].some((x) => /\b1\.8\b/.test(x)) && !("between" in POLICY));
+  check("1.7 says what changes for them, when, that it can be turned off now, and that until then it is totals only", [ot].every((x) => x.includes(`Merlin will record the steps you take in it, starting ${WHEN}. You can turn that off now, in Settings under Privacy.`) && x.includes("Until your day comes, Merlin counts how it is used as totals only.")));
+  check(
+    "1.9 says what is recorded, what never is, who sees it, when it starts, how long it stays and how to turn it off",
+    ["the pages you open, the steps you take", "about how long you spend in Merlin", "which apps you connected, such as Google or Slack, and never what is in them", "Admins also see which members you connected with on Merlin.", "Admins no longer see your apps or the members you connected with.", "What it never records: anything you type, your contacts, your notes, your messages, what you search for, or which companies are in your pipeline.", "Revenue Nomad's admins, beside your name. Never another member, and never an analytics or ad company.", "as you join, if you joined with this version. If you joined before this version, " + WHEN, "180 days step by step, then weekly totals for up to 25 months.", STEPS_SWITCH.label, "From that moment nothing is recorded, and what was recorded is deleted at once. Copies in Merlin's backups are gone within 30 days.", "your credits and what earned or spent them, the facts you added", "the seats you claimed, how you joined, whom you invited and who of them joined, and when you last visited", "Admins never see who is in the contacts a member brings in, except the people they invite.", "the record of the steps you took", "never what is in it"].every((x) => pt.includes(x)) &&
+      !/To count how Merlin is used, as totals only/.test(pt) && [ot].every((x) => /To count how Merlin is used, as totals only/.test(x)),
+  );
+  check("1.7 says whom it covers, its own day, and never that 1.9 covers them", n7.status === 200 && ot.includes("Version 1.7") && ot.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && ot.includes(`This version covers members who joined Merlin before version 1.9, released on ${dayWords(POLICY.starts, true)}.`) && !/you agree(d)? to version 1\.9|1\.9 covers/i.test(ot), ot.slice(0, 500));
+  {
+    // Word for word as it was published: the page's lines, from Who we are to the end.
+    const lines = ob.replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "\n").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").split("\n").map((x) => x.trim()).filter(Boolean);
+    const at = lines.lastIndexOf("Who we are");
+    // The address to write to is the server's own setting, not the policy's words.
+    const fold = (x: string) => x.replace(/\s+/g, " ").replace(/Write to us (at|from) \S+@?\S* ?\./g, "Write to us.").trim();
+    const was = src("scripts/fixtures/privacy-1.7.txt");
+    const end = (x: string) => x.slice(0, x.indexOf("For anything about this policy or your data,"));
+    // One dated correction stands under the sentence it corrects, and nothing else is new.
+    const fixed = ` Corrected ${dayWords(POLICY.starts, true)}: ${IP_WORDS}`;
+    const whole7 = end(fold(lines.slice(at).join(" ")));
+    const now7 = whole7.replace(fixed, "");
+    const then7 = end(fold(was));
+    check("1.7 keeps its own words about IP addresses, with the correction and its day once, after them", then7.includes(IP_WORDS_17) && whole7.split(fixed).length === 2 && whole7.indexOf(fixed) > whole7.indexOf(IP_WORDS_17));
+    check("1.9 says what Merlin keeps of a network, and never the old sentence", [pt].every((x) => x.includes(IP_WORDS) && !x.includes(IP_WORDS_17)));
+    const k = [...then7].findIndex((c, i) => c !== now7[i]);
+    check("1.7 is word for word as it was published", at > 0 && then7.length > 20_000 && now7 === then7, [now7.length, then7.length, now7.slice(k - 60, k + 120), then7.slice(k - 60, k + 120)]);
+    // An email or phone costs and earns 3 credits, so 1.9 says no "a credit" of a fact; 1.7 stays as published.
+    check("1.9 says what others pay for a fact, and what Undo takes back, at today's prices", ["Other members see them free or for credits, depending on the fact.", "Undo takes it back, with what it earned, until someone unlocks or confirms it."].every((x) => pt.includes(x)));
+  }
+  {
+    // Sending from Gmail (RN_SEND): 1.7 as published says never, so what turning it on changes is said above it, and only while it can be turned on.
+    const on = textOf(renderToStaticMarkup(createElement(PrivacyView, { support: null, next: false, send: true })));
+    const [top, was] = [on.slice(0, on.indexOf("Everything below is version 1.7")), on.slice(on.indexOf("Everything below is version 1.7"))];
+    check("1.7 with sending on: what the first tap turns on, the line beside the button, and what it changes in 1.7", top.includes("Merlin says what it turns on before Google asks.") && SEND_WORDS.ask.includes("sends this from your Gmail") && top.includes("never goes by itself unless you also let Merlin read your Gmail headers") && top.includes("Without that, Merlin asks you on the day, and nothing goes until you approve it.") && top.includes("It is off until you tap it for the first time and say yes on Google's page.") && top.includes("never sends anything in your Google account. With your yes, that changes in one way") && top.includes("disconnecting Google takes your yes back"), top.slice(-1500));
+    check("1.7 as published is the same with sending on, and with it off nothing about it shows", was.includes("It never changes, sends or deletes anything in your Google account.") && !was.includes("gmail.send") && !ot.includes("gmail.send"));
+  }
+  check("what a 1.7 member may turn on is said above it, apart: names in pods off until they do, a count until then", ot.includes("What you can turn on yourself") && ot.includes(`It is off unless you turn it on. Then it works like this. ${POD_SEES} While it is off, a pod you said yes to sees how many people you know at each company, and where you know a fractional who worked there, never who.`) && ot.includes("Everything below is version 1.7 as it was published."));
+  check(
+    "1.9 lists what changed: Google names in emails to the member alone, that Resend gets them, the hour emails come",
+    ["With your yes, Merlin's emails to you can name people in your Google contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Merlin asks once Google is connected. Until you say yes, its scheduled emails use nothing from your Google account, and its alert emails name nobody only that account knows. The emails go only to you and never include a contact's email address. You can change your answer in Settings at any time.", "Resend, which delivers Merlin's emails, receives those emails, so it receives those names.", "Scheduled emails reach you at the right hour where you are."].every((x) => nt.includes(x)) &&
+      !ot.includes("receives those names") && ot.includes("with two exceptions you control"),
+  );
+  check("both versions carry the Limited Use sentence, and no em dash", ot.includes(LIMITED_USE) && !ot.includes("\u2014") && nt.includes(LIMITED_USE) && !nt.includes("\u2014"));
+  {
+    // The member's time zone: said while it is saved (lib/table.ts keepZone, called as Home and a company open), and gone when their account is.
+    const saves = /\(d\.zones \?\?= \{\}\)\[me\.id\] = tz/.test(src("lib/table.ts")) && /\bkeepZone\(token, tz\)/.test(src("app/api/table/route.ts"));
+    check("the time zone the browser reports is on the page while Merlin saves it, said once in each version", saves && ZONE_LINE.includes("the last one your browser reported") && [ot, nt].every((x) => x.split(ZONE_LINE).length === 2 && x.match(/time zone/gi)?.length === 1), { saves, says: [ot, nt].map((x) => x.match(/[^.]*time zone[^.]*/gi)) });
+    check("a closed account's time zone is deleted", /\bdel\(s\.zones\);/.test(src("lib/table.ts")));
+    check("the day a line was added shows beside the date, never one still to come; the version and its day stay", ob.includes(`dateTime="${PRIVACY_UPDATED}"`) && !pt.includes("· Updated") && ot.includes(`Updated ${PRIVACY_UPDATED_WORDS}`) && PRIVACY_UPDATED <= new Date().toISOString().slice(0, 10) && PRIVACY_BEFORE === "1.7");
+  }
+  check(
+    "Google's Limited Use sentence, word for word",
+    LIMITED_USE === "Merlin's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements." && pt.includes(LIMITED_USE),
+    (pt.match(/.{0,80}Limited Use requirements.{0,10}/) ?? [])[0],
+  );
+  check("it links the User Data Policy", GOOGLE_POLICY_URL === "https://developers.google.com/terms/api-services-user-data-policy" && pb.includes(`href="${GOOGLE_POLICY_URL}"`));
+  check("a Google user data part at #google", /<section[^>]*id="google"/.test(pb) && pt.includes("Google user data"));
+  check(
+    "it says Google data is for the member alone: never other members, sold, ads, AI training; humans only with permission, security or law",
+    ["Show other members who you know, except in your pods", "Sell it", "Use it for advertising", "Use it to train AI models", "except with your permission, for security", "as the law requires", "your own warm paths, meetings and pipeline"].every((t) => pt.includes(t)),
+  );
+  check("it says what is never read: titles, descriptions, locations, subjects, text", ["Never an event's title, description, location or attachments", "Never a subject, a snippet, the text of an email"].every((t) => pt.includes(t)));
+  check("each source: members, public company websites, job boards, Google, the LinkedIn export, signers", ["From you, when you are a member", "Company websites", "job boards", "From Google, only if you connect it", "From a connections file you upload, only if you upload it", "From people who sign a proposal"].every((t) => pt.includes(t)));
+  check("every processor is named", ["Railway", "Backup storage", "Resend", "Stripe", "Slack", "Google", "Your own AI assistant"].every((t) => pt.includes(t)));
+  check(
+    "Merlin drafting: Anthropic named as the AI service, the transcript and the draft's inputs go to its API, it doesn't train on them, and Merlin doesn't keep the transcript",
+    pt.includes("Anthropic (the AI service that writes Merlin's drafts)") && pt.includes("If Merlin drafts it for you, the transcript and the draft's inputs are sent to Anthropic's API") && pt.includes("don't let it train its models") && pt.includes("are not kept by Merlin") && pt.includes("A transcript Merlin drafts from: not kept"),
+  );
+  check("documents to sign: stored privately, for the member and the people they send it to", pt.includes("Documents you upload to be signed") && pt.includes("stored privately on Merlin's server") && pt.includes("a proposal or a document for signature") && pt.includes("drawn signature"));
+  check("the version was bumped for it", Number(PRIVACY_VERSION) >= 1.4);
+  // Enrich with Clay (Privacy 1.4, effective November 25, 2026): a member-connected service, what is sent, results private, off until switched on.
+  check(
+    "Clay: named as a service the member connects, only their full name and company website (no title), never California, outside the US or opted out, results private to the member until they add it, off until switched on",
+    [
+      "Only if you connect your own Clay account on Integrations",
+      "that person's full name and their company's website, one person at a time",
+      "Never their title, email, phone or anything else",
+      "Never a person in California, outside the United States, or who asked to be removed",
+      "What your Clay finds, if you connect Clay",
+      "It is private to you until you add it",
+      "only when you tap Add to Merlin does it go into the exchange",
+      "Nothing is added without your tap, and members can't export it",
+      "Clay on Merlin stays off until Revenue Nomad switches it on",
+      "Your Clay access: until you disconnect Clay on Integrations",
+    ].every((x) => pt.includes(x)) &&
+      ["who: \"Clay\"", "full name and their company's website domain, one person per request", "private contact data until they add it", "Only when the member taps Add to Merlin", "Members can't export it.", "<li>Clay: off unless turned on.</li>"].every((x) => src("app/data/DataFlows.tsx").includes(x)) &&
+      src("docs/data-flows.md").includes("Clay"),
+  );
+  // Close as merged (Privacy 1.3): readers and the notice, reminders, link length, sealed PDFs and Check a copy, the member's saved signature, Granola.
+  check(
+    "the policy carries Close as merged: readers told on the page and a download after signing, reminders, link length, the sealed PDF and Check a copy, the saved signature, Granola's key encrypted and nothing else kept, off until switched on",
+    [
+      "The page says so near its foot",
+      "only a download of the signed PDF from its page is, and that page says so too",
+      "2 days after it was sent if it hasn't been opened, 7 days after if it hasn't been signed, and 2 days before the link closes",
+      "A signing link works for 30 days unless the sender picked another length (14, 60 or 90 days) or no end date",
+      "The PDF is sealed: a fingerprint of the file (SHA-256), signed with Merlin's own key",
+      "is never stored, logged or sent anywhere",
+      "Your saved signature, if you set one",
+      "Only you can apply it",
+      "Your Granola key, if you connect Granola: kept encrypted",
+      "no note, title, summary or transcript",
+      "used to draft that one proposal, and not kept",
+      "Granola on Merlin stays off until Revenue Nomad switches it on",
+      "the option and add-ons they picked",
+    ].every((x) => pt.includes(x)) && pt.includes("Granola") && /Granola[\s\S]{0,200}Only if you connect Granola with your own Granola API key/.test(pt),
+  );
+  check("never sells, never trains, the server calls no AI model", pt.includes("We never sell personal data") && pt.includes("We never use any data to train AI models") && pt.includes("calls no AI model"));
+  check("deletion: Disconnect, the LinkedIn import, Remove my name, closing an account", ["Disconnect and delete everything", "Delete removes the file", "Remove my name", "Closing your account"].every((t) => pt.includes(t)));
+  // Own sites (lib/ownsites): one plain sentence, in the policy, the data page and the doc (since version 1.2).
+  const ownLine = "Merlin also reads the email addresses that fractionals publish on their own business websites";
+  check(
+    "own sites: the policy says Merlin reads the emails fractionals publish on their own business websites, US only, to invite them and show members, removable at /remove",
+    Number(PRIVACY_VERSION) >= 1.3 &&
+      pt.includes(`${ownLine}, for people in the United States only, to invite them to join Merlin or claim their seats and to show members. Anyone can remove their name and email at Remove my name.`) &&
+      // The email finder is private to the member who runs it (owner, 2026-11-24, "Pro opens everything"): the data page and the doc say so.
+      src("app/data/DataFlows.tsx").includes(`${ownLine}, US only and never for a person in California, to invite them to join Merlin or claim their seats, and through the email finder to show only the member who looks one up (never shared with other members and never sold). Anyone can remove their name and email at /remove.`) &&
+      src("docs/data-flows.md").includes("the email addresses that fractionals publish on their own business websites, US only and never for a person in California by their own location (`lib/california.ts`), to invite them to join Merlin or claim their seats, and through the email finder to show only the member who looks one up (never shared with other members and never sold), and anyone can remove their name and email at `/remove`"),
+  );
+  check(
+    "deletion of Google data: the pipeline is cleared too, and access removed at Google means deleted after 30 days",
+    ["That includes what came from Google on Your pipeline", "An entry Merlin opened from your Gmail alone is deleted", "without the contact's name, title or email from Google", "If you don't reconnect within 30 days of that date, Merlin deletes what it read from Google", "Merlin deletes it 30 days after it finds the access removed"].every((t) => pt.includes(t)),
+  );
+  check(
+    "no caveat that pipeline entries keep Google names, or that revoked data is kept",
+    !/stay until you remove them, with the contact|stays on Your network until you choose|keeps what it already worked out/.test(pt) && !/keeps what it already worked out until/.test(src("docs/google-verification.md")),
+  );
+  check("the verification kit and the data page say the 30-day rule", /30 days/.test(src("docs/google-verification.md")) && /30 days later unless you reconnect/.test(src("app/data/DataFlows.tsx")) && /30 days/.test(src("docs/data-flows.md")));
+  // Privacy 1.8 (owner, Dec 22, 2026): a member who connected Google and said yes may be emailed about their own contacts by name.
+  check(
+    "names from the member's own Google contacts, in emails to that member alone: one of five exceptions, Resend's line, how Merlin uses it, and the data page",
+    Number(PRIVACY_VERSION) >= 1.8 &&
+      nt.includes("Merlin transfers Google data to no one, with five exceptions you control.") &&
+      nt.includes("And with your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can take your yes back in Settings, and disconnecting Google ends it.") &&
+      nt.includes("With your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Merlin asks first, and until you say yes its scheduled emails use nothing from your Google account and its alert emails name nobody only that account knows.") &&
+      nt.includes("We will never use Google data in a new way without asking you first.") &&
+      nt.includes("including names from the connections file you upload and, with your yes, from your Google contacts, in emails sent only to you") &&
+      ["and, with their yes, from their Google contacts, in emails sent only to them", "on Merlin and in Merlin&apos;s emails to that member alone"].every((x) => src("app/data/DataFlows.tsx").replace(/\s+/g, " ").includes(x)) &&
+      ["docs/data-flows.md", "docs/google-verification.md"].every((x) => src(x).includes("Merlin's emails to that member alone")),
+  );
+  // Pods (owner, Dec 22, 2026): Privacy 1.8 says what a pod sees everywhere it said nothing was shown to another member.
+  check(
+    "pods: what changes, how Merlin uses it, what it never does, transfers and what other members see all say names, agreed to at joining; no absolute is left",
+    nt.includes(`Pods. ${POD_SEES}`) &&
+      nt.split(POD_SEES).length === 4 &&
+      ["We never show another member who you know, your pipeline or your writing voice. The one exception is your pods: their members see names of people you know, unless you turn that off.", "Show other members who you know, except in your pods: names, titles and companies. Never an email address or phone number, and never anyone outside those pods.", "apart from what your pods see", "And the people in your pods see the names, titles and companies of people in your Google data, and how well you know them, never an email address or phone number.", "Merlin says so when you join and beside Connect Google. A Google account you connected without that line stays out until you turn it on in What you share.", "except that your pods see names of people you know, unless you turn that off.", "You agree to version 1.9 when you join, and the line beside the button says what it turns on.", "the date you agreed to this policy and its version"].every((x) => nt.includes(x)) &&
+      !["We never show your Google data, your connections file", "Show it to other members", "never shows your Google data, your network", "They never see who", "separate yes"].some((x) => nt.includes(x)),
+    nt.split(POD_SEES).length,
+  );
+  check("a member's own assistant and their own alerts: what leaves is said in full", ["Merlin answers with the companies you know people at, how many people and how many of them decide, how warm each is, how often you met, when you were last in touch and when you next meet, and past clients your calendar suggests.", "And a number alone, such as how many ways in you have at a company, can be in the alerts and workflows you send to your own email or Slack.", "Merlin also tells you when someone you know has a new job."].every((x) => nt.includes(x)));
+  // The Revenue Nomad link (owner's coordinator, Dec 22, 2026): the lookup runs before any tap, and the policy says so, what is kept and for how long.
+  check(
+    "Revenue Nomad: the lookup by sign-in email alone, before any tap, the copy and how long it stays, in the policy, and what changed; the data page and its doc agree",
+    ["The lookup happens before you tap anything, and sends only that email address, to Revenue Nomad's own service.", "If you add nothing from it, Merlin deletes the copy 30 days after the last lookup. If you do, the copy stays until you delete your account.", "Nothing from your Revenue Nomad profile goes on your Merlin profile until you tap to add it."].every((x) => nt.split(x).length === 2) && nt.includes("Your Revenue Nomad profile. Merlin looks it up with the email you sign in with, during set-up and when you visit later.") &&
+      nt.includes("That includes whether you added your Revenue Nomad profile, and your badge level if you did.") &&
+      nt.split("The address of a Google account you connect is never sent to Revenue Nomad.").length === 2 &&
+      src("app/data/DataFlows.tsx").includes("The email address the member signs in with, and nothing else.") &&
+      src("docs/data-flows.md").includes("The email address the member signs in with, and nothing else."),
+  );
+  // The Google submission says what the policy says (docs/google-verification.md), and each answer fits Google's box.
+  {
+    const kit = src("docs/google-verification.md");
+    const answers = [...kit.matchAll(/^### (?:All five permissions|calendar\.\S+|contacts\.\S+|gmail\.send)\n\n((?:>.*\n)+)/gm)].map((m) => m[1].replace(/^> ?/gm, "").trim());
+    check("the Google submission: six answers of 1,000 characters or fewer, none claiming that nothing is shown to other members", answers.length === 6 && answers.every((x) => x.length <= 1000) && !/never (shown )?to other members|Nothing is shared with other members/.test(answers.join(" ")) && !/never who|separate yes/i.test(kit) && answers.filter((x) => /People who join agree that their pods/.test(x) && /shares only a count/.test(x) && /names, titles/.test(x) && /how well/.test(x)).length === 4, answers.map((x) => x.length));
+  }
+  check("not for under 18", pt.includes("not for anyone under 18"));
+  check(SUPPORT ? `the support address (${SUPPORT}) from RN_SUPPORT_EMAIL` : "no support address set: it says revenuenomad.com", SUPPORT ? pb.includes(`mailto:${SUPPORT}`) : pt.includes("Write to us from revenuenomad.com"));
+  check("no owner notes and no em dashes", !/To confirm|—/.test(pt), (pt.match(/.{30}(To confirm|—).{30}/) ?? [])[0]);
+  check("LinkedIn is never named: the member's own export is \"a connections file you upload\"", !/LinkedIn/.test(pt) && /a connections file you upload/.test(pt), [...pt.matchAll(/[^.]*LinkedIn[^.]*\./g)].map((m) => m[0]));
+  check("it links Terms, the data page and Remove my name", ['href="/terms"', 'href="/data"', 'href="/remove"'].every((t) => pb.includes(t)));
+
+  console.log("\nThe Terms of Service");
+  const t = await get("/terms");
+  const tb = bodyOf(t.html);
+  const tt = textOf(t.html);
+  check("/terms answers 200", t.status === 200, t.status);
+  check("its title and heading", /<title>Terms of Service · Merlin<\/title>/.test(t.html) && tt.includes("Terms of Service"));
+  check("the effective date and version", tb.includes(`dateTime="${TERMS_EFFECTIVE}"`) && tt.includes(`Effective ${TERMS_EFFECTIVE_WORDS}`) && tt.includes(`Version ${TERMS_VERSION}`));
+  // The Terms changed again for Close (reading activity and reminders, options, sealed PDFs, the member's own signature, contracts, Merlin's drafting by Anthropic, Granola): version 1.2, effective the same day.
+  // Both documents share one effective date: Privacy 1.4 (Clay) moved it to November 25, 2026; the Terms stay 1.2.
+  // Terms 1.3 (December 3, 2026): agent access is on Pro and Close (none on Free), and Close counts new proposals (15 a month, 3 in a trial, a pack of 10 for $15).
+  // Privacy 1.7 moved the shared effective date to December 15, 2026; the Terms stay 1.3.
+  // Privacy 1.9 starts on its own day (above).
+  // Terms 1.4 (December 24, 2026, its own day): an email or phone costs 3 credits and one added earns 3, and a company on Free is stated at its real price.
+  // Terms 1.5 (the day it ships, TERMS_EFFECTIVE): one more credit when another member confirms an email or phone you added.
+  check("the Terms are 1.5, effective on or after December 24, 2026, one date in both forms; Privacy 1.7 keeps its own day", TERMS_VERSION === "1.5" && TERMS_EFFECTIVE >= "2026-12-24" && new Date(`${TERMS_EFFECTIVE_WORDS} 12:00 UTC`).toISOString().slice(0, 10) === TERMS_EFFECTIVE && tt.includes("and 1 more, once, when another member confirms it") && LEGAL_EFFECTIVE === "2026-12-15" && tt.includes("Version 1.5") && !tt.includes("Version 1.4") && /email or phone number costs 3 credits/.test(tt) && /opening a company costs 3 credits/.test(tt));
+  check(
+    ULTRA
+      ? "Terms 1.3: agent access is not on Free, and the proposal count and pack are stated"
+      : "Terms 1.3: agent access is not on Free but on Pro, and no Ultra proposal count or pack while Ultra is coming soon",
+    tt.includes("Agent access, connecting your own assistant to Merlin, is not included") &&
+      !/requests a day/.test(tt) &&
+      (ULTRA
+        ? tt.includes("15 new proposals drafted by Merlin each calendar month") && tt.includes("A pack adds 10 more for $15")
+        : tt.includes("Agent access, connecting your own assistant to Merlin, is not included: it is on Pro.") && !tt.includes("new proposals drafted by Merlin each calendar month") && !tt.includes("A pack adds")),
+    [...tt.matchAll(/[^.]*(Agent access|requests a day|new proposals)[^.]*\./g)].map((m) => m[0]),
+  );
+  // Privacy 1.5 (December 2, 2026): backup storage holds data and uploaded files. Privacy 1.7 (December 15, 2026): copies are deleted after 30 days (lib/backup.ts pruneBackups).
+  check(
+    "Privacy 1.7: backups say what they hold, 14 days on the server and 30 off-site, then deleted, deleted data gone from every copy within 30 days",
+    Number(PRIVACY_VERSION) >= 1.7 &&
+      pt.includes("files members upload") &&
+      pt.includes("Backups: Merlin keeps daily copies on its own server for 14 days and off-site copies for 30 days, then deletes them.") &&
+      pt.includes("Data you deleted, including what came from Google, is gone from every copy within 30 days.") &&
+      !pt.includes("kept and not deleted") &&
+      /export const OFFSITE_KEEP_DAYS = 30;/.test(src("lib/backup.ts")) &&
+      /const KEEP_DAYS = 14;/.test(src("lib/backup.ts")),
+  );
+  // Privacy 1.7: Gmail for any member who adds it (no longer test members only), what is read, what it is used for and kept, and how it is deleted; Approve and send's records for 90 days.
+  check(
+    "Privacy 1.7: Gmail read-only for anyone who adds it, its two uses, what is kept, Drop Gmail, and send records for 90 days",
+    [
+      "Gmail, only if you add it (read-only): the From, To, Cc and Date lines of your messages",
+      "for the past 24 months. Never a subject, a snippet, the text of an email or an attachment.",
+      "If you add Gmail, Merlin uses who each email was between and when for two things.",
+      "an email out to someone at a company moves that deal to Sent, a reply from them moves it to Replied",
+      "From Gmail: for each company, when you last emailed someone there and when they last wrote to you, with counts, and up to 8 people there",
+      "Gmail: Drop Gmail deletes what Merlin found in your Gmail, on Your pipeline too.",
+    ].every((x) => pt.includes(x)) &&
+      !/test members|invite to test/.test(pt) &&
+      /export const KEEP_SENT_DAYS = 90;/.test(src("lib/send/types.ts")) &&
+      /export const PEOPLE_MAX = 8;/.test(src("lib/google/types.ts")) &&
+      /export const WINDOW_MONTHS = 24;/.test(src("lib/google/index.ts")),
+  );
+  // Privacy 1.6 (December 8, 2026): Invite the fractionals you know emails only the people the member picks, once, with one reminder.
+  check(
+    "Privacy 1.6: invites go only to the people the member picks, once, with one reminder, and to no one else in their contacts",
+    Number(PRIVACY_VERSION) >= 1.6 && pt.includes("Merlin emails only the people you pick, once, with one reminder.") && pt.includes("never to anyone else in your contacts") && pt.includes("Email anyone in your contacts you didn") && pt.includes("Don") && pt.includes("email me again link"),
+  );
+  check(
+    "the Terms carry Close as merged: reading activity told to the client, reminders and their switches, link length, options, the sealed PDF and /check, the member's signature, contracts, Anthropic, Granola off until switched on",
+    [
+      "tells your client so on the page",
+      "only a download of the signed PDF is counted",
+      "2 days after you send it if it isn't opened, 7 days after if it isn't signed, and 2 days before the link closes (never for a link with no end date)",
+      "You can turn each reminder off as you send and afterwards",
+      "(14, 60 or 90 days, or no end date)",
+      "up to three options, and add-ons",
+      "Anyone can check a copy at /check",
+      "with a signature you save once; only you can apply it",
+      "your saved signature can go on in one click",
+      "Merlin reads it to find where everyone signs and places the fields",
+      "written by an AI service, Anthropic, through its API",
+      "Merlin reads a call's transcript from your Granola only when you pick that call to draft from, and doesn't keep it",
+      "Granola on Merlin is off until Revenue Nomad switches it on",
+    ].every((x) => tt.includes(x)),
+  );
+  // Pro's cell is "You move it" while Ultra is on sale; while it is coming soon Pro has Ultra's cell (rowsShown).
+  if (ULTRA) check("the Terms' plans say the pipeline row as compare.ts does: You move it, Moves to Won when they sign", tt.includes("Pipeline after a signature: You move it.") && tt.includes("Pipeline after a signature: Moves to Won when they sign.") && !/Moves itself when they sign|moving itself/.test(tt));
+  else if (!CONTRACTS) check("Contracts coming soon: the Terms' pipeline row after a signature says Coming soon, as compare.ts does", tt.includes("Pipeline after a signature: Coming soon.") && !/Moves to Won when they sign|moving itself/.test(tt));
+  else check("Ultra coming soon: the Terms' Pro moves the pipeline to Won when they sign, as compare.ts does", tt.includes("Pipeline after a signature: Moves to Won when they sign.") && !tt.includes("Pipeline after a signature: You move it.") && !/Moves itself when they sign|moving itself/.test(tt));
+  check(
+    `the plans' numbers are the billing rules' own${ULTRA ? "" : ", with no Ultra price while it is coming soon"}`,
+    [`$${PRICES.month} a month or $${PRICES.year} a year`, ...(ULTRA ? [`$${PRICES.closeMonth} a month or $${PRICES.closeYear} a year`] : []), `$${PRICES.topup} for ${TOPUP_CREDITS} credits`, `A ${TRIAL_LABEL} when you finish onboarding`, `${EXTEND_DAYS} days longer`].every((x) => tt.includes(x)) &&
+      (ULTRA || !tt.includes(`$${PRICES.closeMonth} a month`)),
+  );
+  // Pro and Close in the Terms are lib/billing/compare.ts's own: each plan's price and line, and its column of every row.
+  const planText = (k: "pro" | "close") => {
+    const from = tb.indexOf(`data-terms-plan="${k}"`);
+    // Pro runs to Ultra's plan, or to the top-up while Ultra is coming soon and not listed.
+    const closeAt = tb.indexOf('data-terms-plan="close"');
+    const to = k === "pro" && closeAt >= 0 ? closeAt : tb.indexOf("Top-up", from);
+    return from < 0 || to < 0 ? "" : textOf(tb.slice(from, to));
+  };
+  const [proT, closeT] = [planText("pro"), planText("close")];
+  // The plans and rows as shown (compare.ts plansShown, rowsShown): PLANS and PLAN_ROWS while Ultra is on sale and Proposals open.
+  const shownPlans = plansShown();
+  const shownRows = rowsShown(PLAN_ROWS);
+  check(
+    `Terms and lib/billing/compare.ts agree: ${ULTRA ? "Pro's and Ultra's" : "Pro's (Ultra coming soon, not listed)"} names, prices, lines and every row as shown`,
+    (ULTRA ? (["pro", "close"] as const) : (["pro"] as const)).every((k) => {
+      const i = shownPlans.findIndex((x) => x.key === k);
+      const p = shownPlans[i];
+      const t = k === "pro" ? proT : closeT;
+      return !!p && t.includes(p.name) && t.includes(`$${p.month} a month or $${p.year} a year. ${p.line}`) && shownRows.every((r) => t.includes(`${r[0]}: ${r[i + 1]}.`));
+    }) &&
+      (ULTRA ? PROPS ? JSON.stringify(shownPlans) === JSON.stringify(PLANS) : true : !tb.includes('data-terms-plan="close"')),
+    [proT.slice(0, 400), closeT.slice(0, 400)],
+  );
+  if (ULTRA && PROPS)
+    check(
+      "Pro can't send for signature in the Terms; Close can",
+      proT.includes(`${PRO_LEAVES_OUT_SAY} are not on ${TIER_NAME.pro}`) && /^Sending for signature/.test(PRO_LEAVES_OUT_SAY) && !/sending proposals for signature/i.test(proT) && CLOSE_ADDS.every(([what]) => closeT.includes(what.toLowerCase())) && closeT.includes("send and get signed"),
+      proT,
+    );
+  else if (ULTRA)
+    check("Proposals coming soon: Pro can't send contracts for signature in the Terms; Ultra can, and no proposal is sold", proT.includes(`are not on ${TIER_NAME.pro}`) && /sending your contracts for signature/i.test(proT) && closeT.includes("Contracts and e-signature: Send your own contracts for e-signature, unlimited.") && closeT.includes("Proposals: Coming soon."), proT);
+  else if (!CONTRACTS)
+    check("Contracts coming soon: Pro's plan in the Terms sells no contract or e-signature, and nothing is said to be Ultra's alone", proT.includes("Contracts and e-signature: Coming soon.") && !/Send your own contracts for e-signature/.test(proT) && !proT.includes(`are not on ${TIER_NAME.pro}`) && !/On Ultra you (can|can also)/.test(tt), proT);
+  else
+    check(
+      "Ultra coming soon: Pro sends your own contracts for e-signature in the Terms, nothing is said to be Ultra's alone, and the proposals' features Pro has name Pro",
+      proT.includes("Contracts and e-signature: Send your own contracts for e-signature, unlimited.") && !proT.includes(`are not on ${TIER_NAME.pro}`) && !/On Ultra you (can|can also)/.test(tt) && tt.includes("On Pro you can give your client up to three options"),
+      proT,
+    );
+  check("the sender's duty, word for word from the proposals", tt.includes(SENDER_DUTY));
+  check("signing links' days match the server's", /export const SIGN_DAYS = (\d+);/.exec(src("lib/proposals/store.ts"))?.[1] === String(SIGN_LINK_DAYS) && tt.includes(`Signing links work for ${SIGN_LINK_DAYS} days`));
+  check("contributions, acceptable use, as is, the connector, cancellation, liability", ["give Revenue Nomad a worldwide", "scrape", "resell", "harass", "anti-spam", "A likely email is a guess", "The connector and your AI assistant", "You can cancel at any time", "Limitation of liability"].every((x) => tt.includes(x)));
+  check("no refund is promised", tt.includes("Payments are not refunded") && !/we (will )?refund|full refund/i.test(tt));
+  check(
+    "governing law: the State of Connecticut, disputes in the state and federal courts located in Connecticut, no placeholder",
+    GOVERNING_LAW === "the State of Connecticut" && DISPUTE_COURTS === "the state and federal courts located in Connecticut" && tt.includes("governed by the laws of the State of Connecticut") && tt.includes("heard in the state and federal courts located in Connecticut") && !/To confirm|State of ___|\[STATE\]/.test(tt),
+  );
+  check("no owner notes and no em dashes", !tt.includes("To confirm") && !tt.includes("—"), (tt.match(/.{30}—.{30}/) ?? [])[0]);
+  check("it links the Privacy Policy", tb.includes('href="/privacy"'));
+
+  console.log("\nWhere they are linked");
+  // The landing page is drawn in the browser (app/Root.tsx), so its footer is checked in its source: next to the data page's link.
+  const home = await get("/");
+  const foot = /<footer className="mk-foot">[\s\S]*?<\/footer>/.exec(src("app/landing/skin/SkinLanding.tsx"))?.[0] ?? "";
+  check("the landing page's footer links Privacy and Terms, next to the data page", home.status === 200 && /href="\/data"[\s\S]{0,120}href="\/privacy"[\s\S]{0,80}href="\/terms"/.test(foot), home.status);
+  const sign = await get("/sign/not-a-real-link");
+  check("the signing page links Privacy and Terms", sign.status === 200 && bodyOf(sign.html).includes('href="/privacy"') && bodyOf(sign.html).includes('href="/terms"'), sign.status);
+  const signed = await get("/signed/not-a-real-link");
+  check("the signed copy links Privacy and Terms", bodyOf(signed.html).includes('href="/privacy"') && bodyOf(signed.html).includes('href="/terms"'), signed.status);
+  const settings = src("app/post/Settings.tsx");
+  check("Your credits' data card links both", /export function DataLink[\s\S]*href="\/privacy"[\s\S]*href="\/terms"/.test(settings) && src("app/post/Credits.tsx").includes("<DataLink />"));
+  const net = src("app/post/network/Network.tsx");
+  check(
+    "each Connect Google has How Merlin uses your Google data, to /privacy#google",
+    net.includes('href="/privacy#google"') && net.includes("How Merlin uses your Google data") && (net.match(/<GooglePolicyLink \/>/g) ?? []).length >= 3,
+    (net.match(/<GooglePolicyLink \/>/g) ?? []).length,
+  );
+  const flat = (f: string) => src(f).replace(/\s+/g, " ");
+  check(
+    "the data page and its notes say what counting new proposals keeps: numbers only, never a word of the call or the draft",
+    flat("app/data/DataFlows.tsx").includes("Merlin keeps for each draft only numbers: which proposal it was for and how much it used, never a word of the call or the draft") && src("docs/data-flows.md").includes("never a word of the call or the draft") && src("docs/data-flows.md").includes("`State.aiUsage`"),
+  );
+  check(
+    "the data page and its notes say Peers: shown to the members in it, nothing outside but the email, the export without what members wrote",
+    flat("app/data/DataFlows.tsx").includes("Inside Merlin: Fractionals and Peers") && flat("app/data/DataFlows.tsx").includes("Only the members in it see it") && flat("app/data/DataFlows.tsx").includes("leaves out what members wrote") && src("docs/data-flows.md").includes("## 4. Inside Merlin: Peers") && src("docs/data-flows.md").includes("leaves out what members wrote"),
+  );
+  check("the data page links both", src("app/data/DataFlows.tsx").includes('href="/privacy"') && src("app/data/DataFlows.tsx").includes('href="/terms"'));
+
+  console.log("\nSearch engines and link previews (launch audit 2026-12-02)");
+  {
+    const site = (process.env.RN_PUBLIC_URL || "https://merlin.revenuenomad.com").replace(/\/+$/, "");
+    const robots = await fetch(`${BASE}/robots.txt`);
+    const rt = await robots.text();
+    check("robots.txt: the public pages open, the app's routes out, the sitemap named", robots.status === 200 && /User-Agent: \*/i.test(rt) && /Allow: \//.test(rt) && /Disallow: \/api\//.test(rt) && rt.includes(`Sitemap: ${site}/sitemap.xml`), rt);
+    const sm = await fetch(`${BASE}/sitemap.xml`);
+    const st = await sm.text();
+    check("sitemap.xml: the homepage, Privacy, Terms, the data page and the beta link", sm.status === 200 && ["/", "/privacy", "/terms", "/data", "/beta"].every((p) => st.includes(`<loc>${site}${p}</loc>`)), st);
+    for (const [p, canon] of [["/privacy", "/privacy"], ["/terms", "/terms"], ["/data", "/data"], ["/", "/"], ["/remove", "/remove"]] as const) {
+      const h = await (await fetch(BASE + p, { headers: { accept: "text/html" } })).text();
+      check(`${p}: a canonical tag for ${site}${canon === "/" ? "" : canon}`, new RegExp(`<link rel="canonical" href="${(site + (canon === "/" ? "" : canon)).replace(/[.\/]/g, "\\$&")}/?"`).test(h), h.match(/<link rel="canonical"[^>]*>/)?.[0]);
+      if (p === "/") {
+        const og = h.match(/<meta property="og:image" content="([^"]+)"/)?.[1] ?? "";
+        const tw = h.match(/<meta name="twitter:image" content="([^"]+)"/)?.[1] ?? "";
+        check("the link previews' image is on the public site, never the host's address", og.startsWith(`${site}/`) && tw.startsWith(`${site}/`) && !/railway\.app/.test(og + tw), [og, tw]);
+      }
+    }
+    check("the fallback is the production site, not the railway host", src("lib/site.ts").includes('"https://merlin.revenuenomad.com"') && !src("app/layout.tsx").includes("railway.app"));
+  }
+
+  console.log("\nThe verification kit");
+  const kit = src("docs/google-verification.md");
+  check("it has every scope Merlin asks for, Gmail's apart", [...MAIN_SCOPES.filter((s) => s.startsWith("https://")), SCOPE_GMAIL].every((s) => kit.includes(s)));
+  check("sending from Gmail is in it: its scope, its box, its shot, and that only an approved note goes", kit.includes(`| \`${SCOPE_SEND}\` | sensitive |`) && kit.includes("### gmail.send") && kit.includes("**gmail.send.** Open a contact") && kit.includes("Merlin uses gmail.send for one thing: Approve and send.") && kit.includes("add only the five sensitive scopes"));
+  check("the URLs and the Limited Use sentence", ["https://merlin.revenuenomad.com/privacy", "https://merlin.revenuenomad.com/terms", "revenuenomad.com", LIMITED_USE].every((s) => kit.includes(s)));
+  check("the demo video, CASA, and the recommendation", kit.includes("Demo video") && kit.includes("CASA") && kit.includes("**Submit Calendar, Contacts and sending from Gmail together, once Privacy 1.9 is live. Leave reading Gmail for later.**") && !/January 4|RN_POLICY_NOTICE/.test(kit));
+  check("nothing that looks like a secret or a real client id", !/GOCSPX-|\d{6,}-[a-z0-9]{20,}\.apps\.googleusercontent\.com|sk_live_|re_[A-Za-z0-9]{20,}/.test(kit));
+
+  console.log(`\n${passes} passed, ${failures} failed`);
+  process.exit(failures ? 1 : 0);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

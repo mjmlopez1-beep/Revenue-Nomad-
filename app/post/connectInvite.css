@@ -1,0 +1,253 @@
+/* Connect (app/post/ConnectInvite.tsx): the same in every look. A small button on the card, big plain taps in the sheet: 44px at least. */
+/* Every button here is the system's (.btn, .btn-pine, .btn-lg): these rules only size and place them. */
+.cn-btn {
+  min-height: 44px;
+  border-color: var(--pine, #0b1d18);
+  color: var(--pine, #0b1d18);
+  font-size: var(--m-fs-16);
+  white-space: nowrap;
+}
+.cn-btn:focus-visible,
+.cn-pill:focus-visible,
+.cn-again:focus-visible,
+.cn-primary:focus-visible,
+.cn-secondary:focus-visible,
+.cn-ghost:focus-visible {
+  outline: 3px solid var(--focus, #0b1d18);
+  outline-offset: 2px;
+}
+.cn-btn.fy-wide,
+.cn-btn.fr-wide,
+.cn-sent.fy-wide,
+.cn-sent.fr-wide,
+.cn-btn.cn-wide {
+  width: 100%;
+}
+.cn-sent {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cn-sent > .btn {
+  flex: 1 1 auto;
+}
+/* Sent (owner, Dec 18: "It looks so undesigned"): one quiet line, the Connect button's own height and radius, centered,
+   a check and "Invite sent". No grey slab, no second line: the date is the tooltip, and a tap says it. */
+.cn-pill {
+  min-height: 44px;
+  min-width: 0;
+  gap: 8px;
+  border-color: var(--line, #dde2df);
+  background: transparent;
+  color: var(--muted, #5b6a64);
+  font-size: var(--m-fs-16);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: default;
+  transition: background-color 600ms ease-out, color 600ms ease-out, border-color 600ms ease-out;
+}
+.cn-pill > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cn-pill .cn-short {
+  display: none;
+}
+/* A phone's directory row: the name keeps its room, the line reads "Sent". */
+@media (max-width: 760px) {
+  .m-rowact .cn-pill {
+    padding: 0 14px;
+  }
+  .m-rowact .cn-pill .cn-long {
+    display: none;
+  }
+  .m-rowact .cn-pill .cn-short {
+    display: inline;
+  }
+}
+.cn-pill svg {
+  flex: none;
+  color: var(--pine, #0b1d18);
+}
+/* Over the skin's quiet fill for every .btn (skin.css, html[data-skin="merlin"] .btn): sent never looks like a button to press. */
+.cn-sent .btn.cn-pill.cn-pill {
+  border: 1px solid var(--line, #dde2df);
+  background: transparent;
+  color: var(--muted, #5b6a64);
+  box-shadow: none;
+}
+/* Just sent: a brief pine wash, then back to quiet. */
+.cn-sent .btn.cn-pill.cn-pill.cn-just {
+  border-color: var(--pine, #0b1d18);
+  background: var(--pine-8, rgba(7, 63, 47, 0.08));
+  color: var(--pine, #0b1d18);
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cn-pill {
+    transition: none;
+  }
+}
+.cn-sent > .cn-again {
+  flex: none;
+}
+.cn-again {
+  min-height: 44px;
+}
+.cn-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: var(--m-fs-14);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cn-connected {
+  background: var(--pine-8, rgba(7, 63, 47, 0.08));
+  color: var(--pine, #0b1d18);
+}
+.cn {
+  display: grid;
+  gap: 14px;
+}
+.cn-state {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--pine-8, rgba(7, 63, 47, 0.08));
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+  color: var(--ink, #0b1d18);
+}
+.cn-state-wait span {
+  font-size: var(--m-fs-16);
+  color: var(--body-ink, #26352f);
+}
+.cn-mail {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line, #dde2df);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(10, 26, 19, 0.06);
+}
+.cn-subject {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+  color: var(--ink, #0b1d18);
+}
+.cn-k {
+  font-size: var(--m-fs-12);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted, #5b6a64);
+}
+.cn-l {
+  font-size: var(--m-fs-16);
+  font-weight: 700;
+  color: var(--ink, #0b1d18);
+}
+.cn-text {
+  width: 100%;
+  min-height: 150px;
+  max-height: 46vh;
+  resize: vertical;
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+}
+.cn-why {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 4px solid var(--pine, #0b1d18);
+  border-radius: 8px;
+  background: var(--sand, #f5ecd9);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink, #26352f);
+}
+.cn-fake-btn {
+  justify-self: start;
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: var(--pine, #0b1d18);
+  color: #fff;
+  font-size: var(--m-fs-14);
+  font-weight: 700;
+  opacity: 0.9;
+}
+.cn-ask {
+  display: grid;
+  gap: 6px;
+}
+.cn-email {
+  width: 100%;
+  min-height: 52px;
+  font-size: var(--m-fs-20);
+}
+.cn-hint,
+.cn-how,
+.cn-foot {
+  margin: 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted, #5b6a64);
+}
+.cn-err {
+  margin: 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--red, #d12f4a);
+}
+.cn-acts {
+  display: grid;
+  gap: 8px;
+}
+.cn-primary,
+.cn-secondary,
+.cn-ghost {
+  width: 100%;
+  font-size: var(--m-fs-16);
+  text-decoration: none;
+}
+.cn-ghost {
+  color: var(--muted, #5b6a64);
+}
+.cn-primary[disabled],
+.cn-secondary[disabled],
+.cn-primary[aria-disabled="true"],
+.cn-secondary[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+@media (min-width: 720px) {
+  .cn-acts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cn-primary {
+    grid-column: 1 / -1;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .cn-mail,
+  :root:not([data-theme="light"]) .cn-secondary,
+  :root:not([data-theme="light"]) .cn-again {
+    background: var(--surface-2, #1c2622);
+  }
+}
+:root[data-theme="dark"] .cn-mail,
+:root[data-theme="dark"] .cn-secondary,
+:root[data-theme="dark"] .cn-again {
+  background: var(--surface-2, #1c2622);
+}

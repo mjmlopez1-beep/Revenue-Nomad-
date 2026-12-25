@@ -1,0 +1,52 @@
+/* The one counter (PathBar.tsx): 3 set-up parts, then 8 Day 1 parts. */
+.pb {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.pb-t {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0;
+  font: 700 14px/1.2 var(--m-f-text);
+  color: var(--m-forest-ink, var(--m-forest));
+}
+.pb-t span:last-child {
+  color: var(--m-muted);
+  letter-spacing: 0.04em;
+}
+.pb-bar,
+.pb-l {
+  display: grid;
+  grid-template-columns: 3fr 8fr;
+  gap: 8px;
+}
+.pb-g {
+  display: grid;
+  gap: 4px;
+}
+.pb-g.s {
+  grid-template-columns: repeat(3, 1fr);
+}
+.pb-g.d {
+  grid-template-columns: repeat(8, 1fr);
+}
+.pb-g i {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--m-line);
+}
+.pb-g i.on {
+  background: var(--m-forest);
+}
+.pb-g i.nx {
+  background: var(--m-action);
+  box-shadow: inset 0 0 0 1px #9fc22e;
+}
+.pb-l {
+  font: 600 12px/14px var(--m-f-text);
+  color: var(--m-muted);
+}

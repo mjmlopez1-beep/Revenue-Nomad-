@@ -1,0 +1,27 @@
+/* Community in the new design (RN_UI3): extras on work.css's .cm-* classes. */
+.ui3 .w3 .cm3-k.gold { color: var(--m-gold-ink); } .ui3 .w3 .cm3-k.am { color: var(--m-am-ink); } .ui3 .w3 .cm3-k.forest { color: var(--m-forest-ink); }
+.ui3 .w3 .m-seg button { height: 34px; padding: 0 16px; border-radius: 9px; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-muted); }
+.ui3 .w3 .m-seg button[aria-pressed="true"] { background: var(--m-ink); color: #ffffff; box-shadow: none; }
+.ui3 .w3 .cm3-side { overflow-y: auto; }
+.ui3 .w3 .cm3-side > .fy-panel { position: static; width: 100% !important; min-width: 0 !important; max-width: none !important; flex: 1 1 auto; height: auto; max-height: none; border: 0; box-shadow: none; }
+.ui3 .w3 .cm3-foot { position: sticky; bottom: 0; z-index: 2; padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--m-line); background: var(--m-panel); }
+.ui3 .w3 .cm3-foot .cm3-on { width: 100%; min-height: 48px; }
+.ui3 .w3 .cm3-pgroup { margin: 8px 0 24px; }
+.ui3 .w3 .cm3-pgroup h2 { margin-bottom: 10px; }
+.ui3 .w3 .cm3-pco { display: block; font-size: var(--m-fs-16); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.ui3 .w3 .pr3-empty[data-fx-empty] { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+/* Invite a fractional: one field, a list, a preview, Send. */
+.ui3 .ivs-field { display: grid; gap: 8px; }
+.ui3 .ivs-list .ivs-row { flex-wrap: wrap; }
+.ui3 .ivs-mail { flex: 1 1 100%; display: grid; gap: 6px; padding-left: 48px; }
+.ui3 .ivs-other { flex: 1 1 100%; padding-left: 48px; text-align: left; }
+.ui3 .ivs-preview { display: grid; gap: 8px; margin: 12px 0; }
+.ui3 .ivs-cta { justify-self: start; display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 10px; background: var(--m-action); color: var(--m-on-action); font-weight: 650; font-size: var(--m-fs-14); }
+@media (max-width: 760px) { .ui3 .ivs-mail, .ui3 .ivs-other { padding-left: 0; } }
+.ivs-done { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.ivs-done-h { display: flex; align-items: center; gap: 8px; margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--m-forest-wash, #e7ede8); color: var(--m-ink, #0b1d18); font-weight: 700; font-size: var(--m-fs-16); }
+
+.ui3 .ivs-fix { flex: 1 1 100%; padding-left: 48px; }
+@media (max-width: 760px) { .ui3 .ivs-fix { padding-left: 0; } }
