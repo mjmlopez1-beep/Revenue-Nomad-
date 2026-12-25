@@ -32,6 +32,9 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync, statfsSync } from
 import os from "node:os";
 import path from "node:path";
 
+// Whoever reads the log may go away: a line that fails to be written stops nothing (lib/logPipe.ts, the same for each process).
+for (const out of [process.stdout, process.stderr]) out.on("error", () => {});
+
 const env = process.env;
 const webPort = env.PORT || "3000";
 const workerPort = env.RN_WORKER_PORT || "3101";

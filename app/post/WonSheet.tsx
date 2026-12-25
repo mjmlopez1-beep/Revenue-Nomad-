@@ -10,10 +10,10 @@
  */
 import { useState } from "react";
 import type { PipelineRec } from "@/lib/pipeline";
-import { dollarsIn, monthWords, monthlyValue, wonSeatFields } from "@/lib/pipeline";
+import { CHANGED, dollarsIn, monthWords, monthlyValue, wonSeatFields } from "@/lib/pipeline";
 import { useToast } from "../ui/shared";
 import { Sheet, useUi } from "./ui";
-import { pipelineAct } from "./pipelineStore";
+import { dealNow, loadPipeline, pipelineAct } from "./pipelineStore";
 import { ClientPicks } from "./ClientPicks";
 import "./pipeline.css";
 
@@ -25,7 +25,8 @@ export function WonSheet({ rec, onClose, shuts }: { rec: PipelineRec; onClose: (
   const hasOnce = !!shuts || !!w?.project || !!rec.once;
   const [pricing, setPricing] = useState<"monthly" | "hourly" | "once">(w ? (w.project ? "once" : w.pricing) : rec.once ? "once" : "monthly");
   const once = pricing === "once";
-  const [seen] = useState(w?.at ?? null);
+  // The terms this sheet knows of: its own once they are saved, and the ones it was told of when a save was refused.
+  const [seen, setSeen] = useState(w?.at ?? null);
   // What the deal has (its monthly value, and on the new Pipeline when work starts and for how long) is there to start from: never a placeholder.
   const [rate, setRate] = useState(w ? String(w.rate) : rec.once || rec.value ? String(rec.once ?? rec.value) : "");
   const [hours, setHours] = useState(w?.hours ? String(w.hours) : "");
@@ -43,6 +44,9 @@ export function WonSheet({ rec, onClose, shuts }: { rec: PipelineRec; onClose: (
     setBusy(true);
     setErr(null);
     const r = await pipelineAct({ type: "pipeline.won", id: rec.id, pricing, rate, hours: once ? null : hours || null, start: start || null, months: once ? null : months || null, merlin, seen });
+    const moved = !r.ok && r.message === CHANGED;
+    if (moved) await loadPipeline(true);
+    if (r.ok || moved) setSeen(dealNow(rec.id)?.won?.at ?? null);
     setBusy(false);
     if (!r.ok) return setErr(r.message), false;
     setSaved(true);

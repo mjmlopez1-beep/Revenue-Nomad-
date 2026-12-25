@@ -373,10 +373,6 @@ console.log("\n8. One plain sentence, never two short ones");
   const ALLOWED = new Set<string>([
     "Sent. The signing link lasts 30 days", // a deal's history: what happened, and when the link ends
     "Not now. Send it again.", // the answer to Stripe's own call, never shown to a person
-    // The new Pipeline's own Undo (RN_PIPE2, off): its approved copy.
-    "Undone. It's out of your pipeline.",
-    "Undone. Back to ${P.STAGE_WORDS[whole.stage]}.",
-    "Undone. Back to ${P.STAGE_WORDS[e.stage]}.",
   ]);
   const twoBeat = (w: string) => TWO_BEAT.find(([, re]) => re.test(w.trim()))?.[0] ?? null;
   const seen = new Set<string>();

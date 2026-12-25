@@ -190,9 +190,19 @@ const WANTED: Kind[] = [
   { n: "10", name: "A deal that goes back to Target or Sent, by hand or because they wrote or were written to, counts its follow-ups from 0", why: "it went quiet again on its first day back", looks: /^$/, is: () => false, live: true },
   { n: "11", name: "A deal that comes back forgets the day it was closed, so closed again it shows the new day", why: "it showed the first closing day", looks: /^$/, is: () => false, live: true },
   { n: "12", name: "With the calendar taken off, a deal due on the day of a meeting only the calendar knew is due on its ordinary day", why: "the day came from the calendar the member took off", looks: /^$/, is: () => false, live: true },
+  {
+    n: "13",
+    name: 'An intro asked for says one thing: "Merlin reminds you about Dana on Dec 28.", where it said "Moved to Sent. You asked Dana, and Merlin reminds you on Dec 28."',
+    why: "the member has just asked Dana, and sees the deal move. The day is the news",
+    looks: /^Merlin reminds you about \w+ on /,
+    is: () => false,
+    live: true,
+  },
 ];
+/** What a tap says now, from what the release said: the same person and the same day (kind 13). */
+const kind13 = (was: string) => was.replace(/^(?:Moved to Sent|Logged)\. You asked (\w+), and Merlin reminds you on /, "Merlin reminds you about $1 on ");
 /** Not words on a page: each has its own check below. */
-const APART = ["7", "9", "10", "11", "12"];
+const APART = ["7", "9", "10", "11", "12", "13"];
 
 /* ---------- one clock, one world ---------- */
 const T0 = Date.parse("2026-12-24T15:00:00.000Z");
@@ -822,17 +832,21 @@ const found = new Map<string, { n: number; eg: string }>();
 
 console.log("\nWhat a tap says and leaves");
 {
+  let asks = 0;
   const wrong = taps.flatMap(([k, v], i) => {
     const [a, b] = [old.taps[i]?.split(" ") ?? [], v.split(" ")];
     const now = (n: string) => words[parseInt(n, 36)];
     const at = `The tap "${k}"`;
-    if (wordOf(a[0]) !== now(b[0])) return [`${at}. ${both(wordOf(a[0]), now(b[0]))}`];
+    /** The release's words, or kind 13's where this code says those. */
+    const meant = (i: number) => ((was, is) => (was !== is && kind13(was) === is ? (asks++, is) : was))(wordOf(a[i]), now(b[i]));
+    if (meant(0) !== now(b[0])) return [`${at}. ${both(wordOf(a[0]), now(b[0]))}`];
     if (a[1] !== b[1]) return [`${at} says the same, ${quote(now(b[0]))}, and leaves something else on the deal than release ${old.release} did.`];
-    if (wordOf(a[2]) !== now(b[2])) return [`${at}, a second time. ${both(wordOf(a[2]), now(b[2]))}`];
+    if (meant(2) !== now(b[2])) return [`${at}, a second time. ${both(wordOf(a[2]), now(b[2]))}`];
     if (wordOf(a[3]) !== now(b[3])) return [`${at}, then Undo. ${both(wordOf(a[3]), now(b[3]))}`];
     return a[4] !== b[4] ? [`${at}, then Undo, leaves something else on the deal than release ${old.release} did.`] : [];
   });
   check(`${taps.length} taps, the same tap again, and Undo: the same words, and the deal left as it was left`, !wrong.length && old.taps.length === taps.length, old.taps.length === taps.length ? wrong : [`This file asks ${taps.length} taps, and ${old.taps.length} are recorded: record the release again.`]);
+  check(`13. ${WANTED.find((k) => k.n === "13")!.name} (${asks} answers)`, asks > 0, ["No tap says it: take kind 13 off the list, or find out what put the old words back."]);
 }
 
 console.log("\nThe rules that move a deal by themselves");
