@@ -9,6 +9,7 @@
  */
 import { words } from "./doc";
 import type { Around, Weighed } from "./facts";
+import type { Part } from "./kinds";
 import type { ClientNames, OwnNames, Where } from "./names";
 import { CALLED, templateOf, type Second, type TemplateDoc, type TemplateRead } from "./template";
 
@@ -29,6 +30,8 @@ export interface Line {
   /** Which part it is of, and its place there: the same on every reading of the same file. */
   part: number;
   key: string;
+  /** What that part is for. */
+  of: Part;
   kind: "title" | "heading" | "row" | "line";
   /** A clause of a contract, or a rule on paying: it is never dropped. */
   contract: boolean;
@@ -85,7 +88,7 @@ export function linesFor(file: FileRead): Line[] {
     const text = sendable(kept ? r.text : r.gone.text, a.names);
     // Merlin's own word for a part is nobody's secret, and a line that still says an old name is never sent: the last look takes it out.
     const no = !/\p{L}{2}/u.test(text.replace(HOLE, " ")) || text.length > LINE_LETTERS || (kind === "title" && text === CALLED[a.part]) || oldNameIn(text, a.names);
-    if (!no) lines.push({ n: lines.length + 1, part, key, kind, contract: kind !== "title" && CONTRACT.has(a.part), kept, text });
+    if (!no) lines.push({ n: lines.length + 1, part, key, of: a.part, kind, contract: kind !== "title" && CONTRACT.has(a.part), kept, text });
     return r;
   };
   templateOf(file.doc, file.own, file.client, each(() => true, see));
