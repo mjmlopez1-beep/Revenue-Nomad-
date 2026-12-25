@@ -1058,9 +1058,19 @@ await again();
   // Taken off by an admin: another title and a degree behind the name are the same person; somebody whose name only looks alike is not.
   await read("c_off", "Windlesham", "Windlesham makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "VP of Marketing"]], iso(9));
   const off = T.leaderPersonId("c_off", "Marcus Bell");
-  await T.mutate((s) => void (s.values[`${off}.name`] = { value: "Marcus Bell", by: "seed", at: iso(8), status: "removed" } as never));
-  await read("c_off", "Windlesham", "Windlesham makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell, PhD", "Chief Revenue Officer"], ["Marcus Bellamy", "VP of Product"]]);
+  await T.mutate((s) => void (s.values[`${off}.name`] = { value: "Marcus Bell", by: "m1", at: iso(8), status: "live" } as never));
+  await t.perform("tok-marcus", { type: "adminRemove", entity: "contact", id: T.pubId(off), field: "name" } as never);
+  await read("c_off", "Windlesham", "Windlesham makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell PhD", "Chief Revenue Officer"], ["Marcus Bellamy", "VP of Product"]]);
   eq("a person an admin took off stays off under another title and with a degree", people("c_off").sort(), ["Marcus Bellamy", "Renee Oduya"]);
+  // A name taken off before the list of them was kept: the start finds it.
+  const listed = (await loadState()).siteNamesOff;
+  await T.mutate((s) => void delete s.siteNamesOff);
+  await again();
+  const without = people("c_off").length;
+  const seed0 = await t.loadSeed();
+  await T.mutate((s) => T.markBefore(s, seed0));
+  await again();
+  eq("  and one taken off before the list was kept is found at the next start", [listed, without, people("c_off").sort()], [[off], 3, ["Marcus Bellamy", "Renee Oduya"]]);
 
   /* The switch in parts, on the record. */
   const withParts = async (v: string, f: () => Promise<void>) => {
