@@ -822,6 +822,8 @@ console.log("\nThe API's routes");
     "api/mcp",
     // Drafting a reply in Messages with Merlin's AI (lib/messagesAi.ts): the member's cookie, Close and the trial, their own conversations only; nothing stored.
     "api/messages",
+    // Your Money (lib/moneyStore.ts, RN_MONEY): the member's cookie and only their own clients; 404 while the switch is off; 240 taps a minute, 256 KB at most.
+    "api/money",
     "api/oauth/apps", "api/oauth/authorize", "api/oauth/register", "api/oauth/revoke", "api/oauth/token",
     // "Set it up for me" in onboarding (lib/onboardAudit.ts): the member's cookie; reads their own resume text with AI consent, saves nothing.
     "api/onboard",

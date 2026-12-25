@@ -28,6 +28,7 @@ import { sowState } from "./moneySow/reads";
 import type { BookClient, BookTerm, MoneyAnswer, MoneyBook, MoneyOp, MoneyPage, MoneySource, MoneyTap, SourceClient, SourceDeal, SowState, Suggestion, TermInput } from "./moneyTypes";
 import { LOCKED, NO, SAY, START, planNote } from "./moneyWords";
 import { plainNote } from "./moveNote";
+import { parseOwn } from "./ownKeys";
 import * as P from "./pipeline";
 import { parseRate } from "./rates";
 import { companyKey } from "./scan/clean";
@@ -35,11 +36,6 @@ import { goingNow } from "./seatNow";
 import { seatTitle } from "./seatTitle";
 import { loadSeed, loadState, memberByToken, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 
-/**
- * Waiting for the owner's yes: a deal that passed its month twice is out of Best case until "Still real". `true` turns it on;
- * the pages and the words are ready (lib/moneyPage.ts).
- */
-const LEAVE_OUT_SLIPPED = false;
 /** How long a tap can be taken back, and how many are kept for it. */
 const UNDO_MS = 10 * 60_000;
 const TAPS_KEPT = 20;
@@ -53,7 +49,7 @@ const sowOf = (s: State, memberId: string, nowMs: number): SowState | undefined 
 
 /** The member's own record, made when they have none. Only inside a change. */
 export const bookIn = (s: State, memberId: string): MoneyBook => ((s.money ??= {})[memberId] ??= { clients: [] });
-const plainCopy = <V>(v: V): V => JSON.parse(JSON.stringify(v)) as V;
+const plainCopy = <V>(v: V): V => parseOwn(JSON.stringify(v)) as V;
 const plain = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const omit = <V extends object, K extends string>(v: V, ...keys: K[]): Omit<V, K> => {
   const out = { ...v } as Record<string, unknown>;
@@ -300,11 +296,8 @@ function sourceOf(h: Here): { source: MoneySource; offers: Offer[] } {
       goal: book.goal ?? [],
       suggestions: offers.map((o) => omit(o, "companyId", "seatId")),
       later: Object.fromEntries(Object.entries(book.later ?? {}).filter(([, day]) => day > today)),
-      real: book.real ?? {},
       drafts: freshDrafts(book, h.nowMs),
       ...(h.sow ? { sow: h.sow } : {}),
-      ...(LEAVE_OUT_SLIPPED ? { leaveOut: true as const } : {}),
-      ...(process.env.RN_MONEY_SKY === "1" ? { sky: true as const } : {}),
     },
   };
 }
@@ -357,7 +350,6 @@ function partsOf(b: MoneyBook): Map<string, unknown> {
   if (b.goal?.length) out.set("goal", b.goal);
   for (const d of b.drafts ?? []) out.set(`d:${d.id}`, d);
   for (const [k, v] of Object.entries(b.later ?? {})) out.set(`l:${k}`, v);
-  for (const [k, v] of Object.entries(b.real ?? {})) out.set(`r:${k}`, v);
   for (const k of b.not ?? []) out.set(`n:${k}`, true);
   return out;
 }
@@ -394,7 +386,6 @@ function putBack(b: MoneyBook, p: Part): void {
   };
   if (p.k === "goal") b.goal = (p.was as MoneyBook["goal"]) ?? [];
   else if (p.k.startsWith("l:")) b.later = into(b.later);
-  else if (p.k.startsWith("r:")) b.real = into(b.real);
   else if (p.k.startsWith("n:")) b.not = p.was === null ? (b.not ?? []).filter((x) => x !== id) : [...(b.not ?? []), id];
   else {
     const list = (p.k.startsWith("c:") ? b.clients : (b.drafts ??= [])) as { id: string }[];
@@ -411,7 +402,7 @@ function tidied(b: MoneyBook, today: string, nowMs: number): MoneyBook {
   if (b.not) b.not = b.not.slice(-NOT_KEPT);
   if (b.taps) b.taps = b.taps.filter((t) => nowMs - Date.parse(t.at) < UNDO_MS).slice(-TAPS_KEPT);
   for (const k of ["goal", "drafts", "not", "taps"] as const) if (!b[k]?.length) delete b[k];
-  for (const k of ["later", "real"] as const) if (!Object.keys(b[k] ?? {}).length) delete b[k];
+  if (!Object.keys(b.later ?? {}).length) delete b.later;
   return b;
 }
 /** An Undo past its minutes holds a copy of a client, and a draft past its days a client's own words. Neither is kept. */
@@ -454,7 +445,7 @@ function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Me
     const made = t.made ? { made: t.made } : {};
     if (t.undone) return { ok: true, say: SAY.undone, ...(t.made ? { id: t.made } : {}) };
     if (!t.prev) return { ok: false, say: NO.undoChanged };
-    const was = JSON.parse(t.prev) as Before;
+    const was = parseOwn(t.prev) as Before;
     const now = partsOf(book);
     if (was.parts.some((p) => printOf(now.get(p.k)) !== p.now)) return { ok: false, say: NO.undoChanged };
     if (was.deal) {
@@ -475,7 +466,7 @@ function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Me
   if (!r.ok) return r;
 
   const next = keptOf(h, source, r.source, op, offers);
-  const deal = op.op === "wonTerms" ? tellPipeline(d, me.id, op.deal, next, r.source, today, nowMs) : undefined;
+  const deal = op.op === "wonTerms" ? tellPipeline(d, me.id, op.deal, next, r.source, today, nowMs) : op.op === "stillReal" ? keepDeal(d, me.id, op.deal, today, nowMs) : undefined;
   const parts = changesOf(book, next);
   const id = r.id ? { id: r.id } : {};
   if (!parts.length && !deal) return { ok: true, say: r.say, ...id };
@@ -532,15 +523,12 @@ function keptOf(h: Here, was: MoneySource, now: MoneySource, op: MoneyOp, offers
   if (op.op === "removeClient") for (const id of offersOf(book.clients.find((c) => c.id === op.client), h)) not.add(id);
   // A won deal that turned out to be on the list already is not asked about again.
   if (op.op === "addClient" && op.term && offers.some((o) => o.id === op.suggestion && o.from === "won") && !clients.some((c) => c.dealId === op.suggestion || c.terms.some((t) => dealOf(t.id) === op.suggestion))) not.add(op.suggestion!);
-  const deals = new Set(now.deals.map((d) => d.id));
   return {
     ...book,
     clients,
     goal: now.goal,
     drafts: (book.drafts ?? []).filter((d) => !gone.has(d.id)),
     later: now.later,
-    // A deal that is gone or closed has nothing to be still real about.
-    real: Object.fromEntries(Object.entries(now.real).filter(([id]) => deals.has(id))),
     not: [...not],
   };
 }
@@ -595,6 +583,16 @@ function tellPipeline(d: State, memberId: string, id: string, book: MoneyBook, n
     const same = e.won && (["pricing", "rate", "hours", "start", "months"] as const).every((k) => (won[k] ?? null) === (e.won![k] ?? null));
     if (!same && month >= 1 && month <= P.DEAL_VALUE_MAX) P.setWonTerms(e, { ...won, merlin: e.won?.merlin ?? P.merlinByDefault(e) }, nowMs);
   }
+  P.keepUndo(e, before, nowMs);
+  return e.markUndo?.at === new Date(nowMs).toISOString() ? { id, at: e.markUndo.at } : undefined;
+}
+
+/** "Still real" on Money is the very tap of the Pipeline's own card: one record, on the deal itself. Returns that change's own Undo. */
+function keepDeal(d: State, memberId: string, id: string, today: string, nowMs: number): Before["deal"] {
+  const e = d.pipeline?.[memberId]?.entries.find((x) => x.id === id);
+  if (!e) return undefined;
+  const before = P.beforeTap(e);
+  if (!P.keepReal(e, today, nowMs)) return undefined;
   P.keepUndo(e, before, nowMs);
   return e.markUndo?.at === new Date(nowMs).toISOString() ? { id, at: e.markUndo.at } : undefined;
 }

@@ -217,8 +217,8 @@
 
 /* The rest of what can be done on a deal: one big row each */
 .ui3.ui3 .pn.pn .pn-acts { margin-top: 12px; }
-.ui3.ui3 .pn.pn .pn-acts > * + * { border-top: 1px solid var(--m-line); }
 .ui3.ui3 .pn.pn .pn-acts button { display: flex; align-items: center; width: 100%; min-height: 52px; height: auto; padding: 8px 0; border: 0; border-radius: 0; background: none; font: 700 var(--m-fs-16)/1.3 var(--m-f-text); color: var(--m-ink); text-align: left; justify-content: flex-start; box-shadow: none; }
+.ui3.ui3 .pn.pn .pn-acts button + button { border-top: 1px solid var(--m-line); }
 .ui3.ui3 .pn.pn .pn-acts button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ui3.ui3 .pn.pn .pn-acts button.is-danger { color: var(--m-danger); }
 
@@ -250,19 +250,22 @@
 .ui3.ui3 .pn.pn .pn-todo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
 .ui3.ui3 .pn.pn .pn-todo > .pn-card { display: flex; flex-direction: column; margin: 0; }
 .ui3.ui3 .pn.pn .pn-todo > .pn-card > .pn-taps { margin-top: auto; padding-top: 13px; }
+.ui3.ui3 .pn.pn .pn-todo > .pn-card > .pn-did { align-self: center; min-height: 36px; margin: 4px 0 -10px; }
 /* Two to a row, or one where a card is too narrow for two of them. */
 .ui3.ui3 .pn.pn .pn-todo .pn-taps.is-grid { grid-template-columns: repeat(auto-fit, minmax(max(118px, 40%), 1fr)); }
 .ui3.ui3 .pn.pn .pn-boardwrap { margin-top: 22px; overflow-x: auto; overscroll-behavior-x: contain; }
-.ui3.ui3 .pn.pn .pn-board { display: grid; grid-template-columns: repeat(5, minmax(164px, 1fr)); gap: 10px; min-width: 100%; }
-.ui3.ui3 .pn.pn .pn-col { min-height: 320px; padding: 12px 9px; border-radius: 14px; background: var(--pn-column); }
+.ui3.ui3 .pn.pn .pn-board { display: grid; grid-template-columns: repeat(5, minmax(164px, 1fr)); gap: 8px; min-width: 100%; }
+.ui3.ui3 .pn.pn .pn-col { min-height: 320px; padding: 12px 6px; border-radius: 14px; background: var(--pn-column); }
 .ui3.ui3 .pn.pn .pn-col.is-over { box-shadow: inset 0 0 0 2px var(--m-garden); }
-.ui3.ui3 .pn.pn .pn-col > header { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 10px; }
+.ui3.ui3 .pn.pn .pn-col > header { display: flex; align-items: center; justify-content: space-between; padding: 0 7px 10px; }
 .ui3.ui3 .pn.pn .pn-col > header h2 { font: 700 var(--m-fs-16)/1.3 var(--m-f-text); color: var(--m-ink); }
 .ui3.ui3 .pn.pn .pn-col > header span { font: 600 var(--m-fs-14)/1.3 var(--m-f-text); color: var(--m-muted); }
-.ui3.ui3 .pn.pn .pn-board .pn-deal { margin-bottom: 8px; padding: 11px; }
-.ui3.ui3 .pn.pn .pn-board .pn-deal.is-hot { padding: 10px; }
-.ui3.ui3 .pn.pn .pn-board .pn-deal b { font-size: var(--m-fs-14); }
-.ui3.ui3 .pn.pn .pn-board .pn-deal-f { font-size: var(--m-fs-12); }
+/* Close to the edge, so two words of a name stand on one line at 1280 as drawn. */
+.ui3.ui3 .pn.pn .pn-board .pn-deal { margin-bottom: 8px; padding: 11px 9px; }
+.ui3.ui3 .pn.pn .pn-board .pn-deal.is-hot { padding: 10px 8px; }
+.ui3.ui3 .pn.pn .pn-board .pn-deal-n { gap: 7px; }
+.ui3.ui3 .pn.pn .pn-board .pn-deal b { font-size: var(--m-fs-14); letter-spacing: -.01em; }
+.ui3.ui3 .pn.pn .pn-board .pn-deal-f { gap: 6px; font-size: var(--m-fs-12); }
 .ui3.ui3 .pn.pn .pn-board .pn-empty { padding: 4px; font-size: var(--m-fs-14); }
 .ui3.ui3 .pn.pn .pn-more { display: block; width: 100%; min-height: 44px; font: 700 var(--m-fs-14)/1.3 var(--m-f-text); color: var(--m-garden); text-align: center; }
 .ui3.ui3 .pn.pn .pn-more:hover { text-decoration: underline; text-underline-offset: 3px; }

@@ -219,7 +219,9 @@ async function walk(br: any, BASE: string, w: number) {
       const odd = [...sizes].filter((s) => ![12, 14, 16, 20, 28, 40].includes(s));
       if (odd.length) out.push(`type sizes ${odd.join(", ")}`);
       const said = [...up.querySelectorAll<HTMLElement>("h1, h2, .pn-line, .pn-foot, .pn-hint, .pn-empty, .pn-none")].filter((e) => seen(e) && !e.closest(".w-sr")).map((e) => e.innerText.replace(/\s+/g, " ").trim()).filter(Boolean);
-      const twice = said.filter((s, i) => s.length > 12 && said.indexOf(s) !== i);
+      // A row's own line counts too when it is a sentence: a fact ("No note, 5 days") may be true of two deals.
+      const told = [...said, ...[...up.querySelectorAll<HTMLElement>("small")].filter((e) => seen(e)).map((e) => e.innerText.replace(/\s+/g, " ").trim()).filter((s) => /[.?]$/.test(s))];
+      const twice = told.filter((s, i) => s.length > 12 && told.indexOf(s) !== i);
       if (twice.length) out.push(`said twice: ${twice[0]}`);
       for (const s of said) if (/^(It|This)\b(?! (company|deal|person)\b)/.test(s)) out.push(`opens with a bare word: ${s}`);
       for (const c of [...up.querySelectorAll<HTMLElement>(".pn-card")].filter(seen)) {
@@ -286,6 +288,8 @@ async function walk(br: any, BASE: string, w: number) {
       if (!ph) {
         const y = await p.evaluate(() => [...document.querySelectorAll(".pn-todo .pn-taps")].map((e) => Math.round(e.getBoundingClientRect().bottom)));
         check(T("the three cards stand side by side, their buttons on one line"), y.length === 3 && new Set(y).size === 1, y);
+        const under = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>(".pn-todo .pn-card")].map((e) => Math.round(e.querySelector(".pn-did")!.getBoundingClientRect().top - e.querySelector(".pn-taps")!.getBoundingClientRect().bottom)));
+        check(T('..."Already did it" under them, on one line too'), under.length === 3 && under.every((n) => n >= 0 && n < 12) && new Set(under).size === 1, under);
       }
       await shot(p, ph ? "1-today" : "5-computer");
 
@@ -340,6 +344,8 @@ async function walk(br: any, BASE: string, w: number) {
       await tap(p, "Pick 3");
       check(T("Pick 3 lists the targets with three ticked"), (await h1(p, "Which 3 do you write to first?")) && (await p.locator('.pn-tick[aria-checked="true"]').count()) === 3, await words(p, ".pn-tick"));
       check(T("...every one of the seven is there"), (await p.locator(".pn-tick").count()) === 7);
+      const why = await words(p, ".pn-tick small");
+      check(T("...each with who is there, or since when it waits"), why[0] === "Dana Whitfield works there now." && why.slice(1).every((s) => /^(No note, \d+ days|Added (today|yesterday))$/.test(s)), why);
       await tidy(p, "Pick 3");
       await shot(p, "p-pick-3");
       await p.locator('.pn-tick[aria-checked="false"]').first().click();
@@ -381,6 +387,8 @@ async function walk(br: any, BASE: string, w: number) {
         check(T("Closed has its count"), (await one(p, ".pn-shut")) === "Closed 15", await one(p, ".pn-shut"));
       } else {
         const cols = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>("section.pn-col")].map((c) => [c.querySelector<HTMLElement>("h2")!.innerText, c.querySelector<HTMLElement>("header span")!.innerText]));
+        const flat = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>(".pn-col:not([data-col=reach]) .pn-deal")].map((e) => [...e.querySelectorAll<HTMLElement>(".pn-deal-n b, .pn-deal-f > *")].map((x) => Math.round(x.getBoundingClientRect().height / parseFloat(getComputedStyle(x).lineHeight)))));
+        check(T("a name, a line and a price each on one line, as drawn"), flat.length === 4 && flat.flat().every((n) => n === 1), flat);
         check(T("five columns with their counts"), same(cols, [["Target", "7"], ["Sent", "1"], ["Replied", "1"], ["Meeting", "1"], ["Proposal", "1"]]), cols);
         check(T("the top row: Find a deal, Closed, + Add a deal"), same(await words(p, ".pn-top button"), ["Closed 15", "+ Add a deal"]) && (await p.locator('.pn-top input[placeholder="Find a deal"]').count()) === 1, await words(p, ".pn-top button"));
       }
@@ -430,14 +438,16 @@ async function walk(br: any, BASE: string, w: number) {
       check(T("See all 12 opens them, each with Reopen"), await until(p, () => [...document.querySelectorAll<HTMLElement>("[data-closed] .m-btn")].filter((b) => b.innerText.trim() === "Reopen").length === 15));
       await p.locator('.pn-row:has([data-deal="pv_l3"]) .m-btn').click();
       check(T("Reopen says where it went"), /^Back to /.test(await says(p, /^Back to /)), await toast(p));
-      check(T("...and it left Closed"), await until(p, () => /Closed 14/.test(document.querySelector<HTMLElement>(".pn-shut")?.innerText ?? "")));
+      const left = (n: number) => (ph ? has(p, ".pn-shut", `Closed ${n}`) : has(p, "[data-tab-h]", `${n} closed deals.`));
+      check(T("...and it left Closed"), await left(14));
       const re = await dealOf("VERA", "pv_l3");
       check(T("...to where it stood"), ["replied", "sent"].includes(re.stage) && !re.backOn, re.stage);
       await undo(p);
-      check(T("...Undo closes it again"), await until(p, () => /Closed 15/.test(document.querySelector<HTMLElement>(".pn-shut")?.innerText ?? "")));
+      check(T("...Undo closes it again"), await left(15));
 
       if (!ph) {
-        await p.locator(".pn-shut").click();
+        await tap(p, "Back to board");
+        check(T("Back to board is the board again"), (await p.locator(".pn-board").isVisible()) && (await one(p, ".pn-shut")) === "Closed 15" && (await head(p)) === "3 things to do today.", await words(p, ".pn-top"));
         // A card dragged to a column moves its deal there; to Proposal, with its three questions.
         await hush(p);
         await p.locator('.pn-deal[data-deal="pv_s1"]').dragTo(p.locator('section.pn-col[data-col="replied"]'));

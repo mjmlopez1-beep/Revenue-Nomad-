@@ -95,6 +95,8 @@ export interface MoneyTerm {
   replaces?: string;
   /** Months agreed as time off, not paid. */
   off?: string[];
+  /** The last day worked under it, when the client left before it was over and came back later on another one. What it says stays as it was. */
+  left?: string;
 }
 export interface MoneyClient {
   id: string;
@@ -249,6 +251,8 @@ export interface ClientMonth {
   once: number;
 }
 
+/** The last day of work under an agreement, once notice was given: the client's own last day, or the day this one was left. Undefined: none was. */
+const lastOn = (client: Pick<MoneyClient, "leaving">, t: MoneyTerm): string | undefined => (client.leaving && t.left && t.left < client.leaving ? t.left : (client.leaving ?? t.left));
 /** The agreement another one takes the place of ends the month that one starts, so a change of terms never counts twice. */
 function endsBy(client: MoneyClient, t: MoneyTerm): string | null {
   const next = client.terms.filter((x) => x.replaces === t.id && x.id !== t.id && !x.unsigned).map((x) => monthOf(x.start ?? x.next ?? "9999-12"));
@@ -260,15 +264,16 @@ export function clientMonths(client: MoneyClient, today: string, months: readonl
   const [from, to] = [months[0], months[months.length - 1]];
   for (const t of client.terms) {
     const cut = endsBy(client, t);
+    const stop = lastOn(client, t);
     if (t.kind === "project") {
-      const cell = t.until && (!client.leaving || t.until <= client.leaving || t.until <= today) ? cells.get(monthOf(t.until)) : undefined;
+      const cell = t.until && (!stop || t.until <= stop || t.until <= today) ? cells.get(monthOf(t.until)) : undefined;
       if (cell && !(cut && cell.month >= cut)) cell.once += t.cents;
       continue;
     }
     for (const c of cyclesOf(t, from, to)) {
-      if (client.leaving && c.start >= client.leaving) continue;
+      if (stop && c.start >= stop) continue;
       // Who has given notice pays up to their last day.
-      const sure = !t.unsigned && (!!client.leaving || settled(c, today)) ? c.sure : 0;
+      const sure = !t.unsigned && (!!stop || settled(c, today)) ? c.sure : 0;
       for (const m of c.months) {
         const cell = cells.get(m);
         if (!cell || (cut && m >= cut) || t.off?.includes(m)) continue;
@@ -288,7 +293,7 @@ export function nextOptOut(client: MoneyClient, today: string): { by: string; fr
   if (client.leaving) return null;
   const from = monthOf(today);
   const open = client.terms
-    .filter((t) => !t.unsigned)
+    .filter((t) => !t.unsigned && !t.left)
     .flatMap((t) => {
       const cut = endsBy(client, t);
       return cyclesOf(t, from, plusMonths(from, 24)).filter((c) => !settled(c, today) && !(cut && monthOf(c.start) >= cut));
@@ -304,16 +309,18 @@ export function committedTo(client: MoneyClient, today: string): string | null {
   for (const t of client.terms) {
     if (t.unsigned) continue;
     const cut = endsBy(client, t);
+    const stop = lastOn(client, t);
     if (t.kind === "project") {
-      if (t.until && t.until >= today) last = last === null ? t.until : later(last, t.until);
+      const end = t.until && stop && stop < t.until ? stop : t.until;
+      if (end && end >= today) last = last === null ? end : later(last, end);
       continue;
     }
     for (const c of cyclesOf(t, plusMonths(from, -everyOf(t)), plusMonths(from, 60))) {
-      if (!(c.sure > 0) || (cut && monthOf(c.start) >= cut) || (client.leaving && c.start >= client.leaving)) continue;
-      if (!client.leaving && !settled(c, today)) continue;
+      if (!(c.sure > 0) || (cut && monthOf(c.start) >= cut) || (stop && c.start >= stop)) continue;
+      if (!stop && !settled(c, today)) continue;
       let end = plusDays(sameDay(c.start, everyOf(t)), -1);
       if (t.until && (t.then ?? "monthly") === "ends" && end > t.until) end = t.until;
-      if (client.leaving && end > client.leaving) end = client.leaving;
+      if (stop && end > stop) end = stop;
       if (end >= today) last = last === null ? end : later(last, end);
     }
   }
@@ -506,9 +513,9 @@ export function headOf(input: MoneyInput, view: MoneyView, today: string): Money
 /** A client's month at `day`: what the cycles running then pay, whoever could still drop them. */
 export function monthlyAt(client: MoneyClient, day: string): number {
   const m = monthOf(day);
-  if (client.leaving && day >= client.leaving) return 0;
   return client.terms.reduce((n, t) => {
-    if (t.unsigned || t.kind === "project" || (t.start && t.start > day)) return n;
+    const stop = lastOn(client, t);
+    if (t.unsigned || t.kind === "project" || (t.start && t.start > day) || (stop && day >= stop)) return n;
     const cut = endsBy(client, t);
     if (cut && m >= cut) return n;
     const on = cyclesOf(t, plusMonths(m, -everyOf(t)), m).filter((c) => c.start <= day);
