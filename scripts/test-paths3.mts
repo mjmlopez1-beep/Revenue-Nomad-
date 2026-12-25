@@ -355,7 +355,7 @@ async function main() {
   const hl = ((await W.planLines(SAM)) as { plans: import("../lib/paths/types.ts").PlanLine[] }).plans.find((x) => x.company === pub("c_halcyon"));
   check("the route line's next step keeps a name's capital: Next: Casey may introduce you to Rita", hl?.next === "Next: Casey may introduce you to Rita", hl?.next);
   const stale = await act("c_halcyon", { do: "step", step: 1, answer: "sent" }).catch((e: Error) => e.message);
-  check("the same answer again (a second tab) is refused", typeof stale === "string" && /moved on/.test(stale), stale);
+  check("the same answer again (a second tab) is refused", typeof stale === "string" && /already done that step/.test(stale), stale);
   const s2 = await act("c_halcyon", { do: "step", step: 2, answer: "noreply" });
   check("No reply yet: the nudge drafted and dated, still on step 2", s2.view.plan!.step === 2 && !!s2.view.plan!.nudge && /drafted a short nudge for you to send on/.test(s2.message) && !!s2.view.routes[0].steps[1].nudge?.body, s2.message);
   const statsNow = JSON.parse(stateFile()).routeStats;

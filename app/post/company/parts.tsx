@@ -525,7 +525,7 @@ export function Notes({ i, first, deal }: { i: CoInfo; first: boolean; deal: Pip
             <span className="co-note-d">Example</span>
             <div className="co-note-body">
               <p className="co-note-t">The CEO wants the founder out of every deal by Q2. Budget is set for one senior hire.</p>
-              <span className="co-sub">This is an example note.</span>
+              <span className="co-sub">This example note isn&apos;t saved.</span>
             </div>
           </div>
         )}

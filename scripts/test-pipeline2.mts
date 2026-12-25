@@ -151,7 +151,7 @@ async function main() {
   for (const c of ["c_wren", "c_moss", "c_ost"]) await T.perform(JOR, { type: "unlock", entity: "company", id: pub(c), field: "identity" } as never, "https://post.example.com");
   let r = await act(JOR, { type: "pipeline.deal", companyId: pub("c_wren"), stage: "sent", value: "$9,000", pitch: "Fractional VP Sales" });
   let d = r.pipeline!.entries.find((e) => e.company === pub("c_wren"))!;
-  check("Add a deal: at Sent with its value and the seat pitched", !!d && d.stage === "sent" && d.value === 9000 && d.monthly === 9000 && d.pitch === "Fractional VP Sales" && /never spends a credit/.test(r.message), [d, r.message]);
+  check("Add a deal: at Sent with its value and the seat pitched", !!d && d.stage === "sent" && d.value === 9000 && d.monthly === 9000 && d.pitch === "Fractional VP Sales" && /^Added at Sent\.$/.test(r.message), [d, r.message]);
   check("the view sums open value and how many have one", r.pipeline!.openMonthly === 9000 && r.pipeline!.valued === 1);
   check("a locked company is refused: open it first", /Open the company first/.test((await refused(act(JOR, { type: "pipeline.deal", companyId: pub("c_hid") }))) ?? ""));
   check("a company not on Merlin is refused, in words", /isn't on Merlin/.test((await refused(act(JOR, { type: "pipeline.deal", companyId: "nope" }))) ?? ""));

@@ -162,7 +162,7 @@ async function main() {
       "Never their title, email, phone or anything else",
       "Never a person in California, outside the United States, or who asked to be removed",
       "What your Clay finds, if you connect Clay",
-      "Only you see it until you add it",
+      "It is private to you until you add it",
       "only when you tap Add to Merlin does it go into the exchange",
       "Nothing is added without your tap, and members can't export it",
       "Clay on Merlin stays off until Revenue Nomad switches it on",

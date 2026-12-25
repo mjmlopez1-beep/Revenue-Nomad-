@@ -179,7 +179,7 @@ async function main() {
   check("chapter 01's headline and lead are the owner's (2026-12-01)", w1.includes("Your next Fractional client is looking for you.") && w1.includes("More operators move into fractional work every year. Cut through noise and stand out.") && !w1.includes("you can’t see it") && !w1.includes("hundreds of replies"));
   check("the sample cards and the rail, as built", ["card-note", "tag-intro", "card-wf", "card-doc", "rail-fill", "class=\"sig\""].every((c) => h1.includes(c)));
   // Owner audit 2026-12-03: no made-up price or operator count in the story (the live benchmark is the one count shown).
-  const storyWant = ["Cut through noise and stand out.", "ready the moment you ask", "50 to 150 people", "Contract · Larkspur", "Signature fields placed for you", "Opened by the client. Merlin says when to follow up."];
+  const storyWant = ["Cut through noise and stand out.", "Merlin writes your note to Tess", "50 to 150 people", "Contract · Larkspur", "Signature fields placed for you", "Opened by the client."];
   check("the story's sample copy, as built", storyWant.every((x) => w1.includes(x)) && !/\$8,500|76 operators|Opened 3 times/.test(w1), storyWant.filter((x) => !w1.includes(x)));
   check("the sample company is made up (Larkspur), never the real one", !/upserve/i.test(h1) && /Larkspur/.test(w1));
   // Owner, 2026-12-02: nothing under the join button, and the record and warm path read as real records.

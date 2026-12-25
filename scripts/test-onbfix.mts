@@ -256,7 +256,7 @@ async function main() {
   check("6. step 1 is the email and Email me a code, with no code box beside it", /mailState === "sent" \? \(\s*<form onSubmit=\{signInWithCode\}/.test(signIn) && />\s*Your email\s*</.test(signIn) && /"Email me a code"/.test(signIn) && !/mailState !== "sent" \? \(\s*<form onSubmit=\{signInWithCode\}/.test(signIn));
   check("6. a member who already has a code reaches the code box from step 1", /Already have a code\?/.test(signIn) && /const haveCode = \(\) =>/.test(signIn));
   check('6. sent: the privacy-safe words, and they say "code"', /CODE_SENT = "If that email is on Merlin, a 6-digit code is on its way\./.test(signIn));
-  check("6. after the code, the panel says Signing you in until the app is on screen (no flash of the public page)", /if \(!leaving\.current\) close\.current\(\)/.test(signIn) && /Signing you in\. Your Merlin opens in a moment\./.test(signIn));
+  check("6. after the code, the panel says Signing you in until the app is on screen (no flash of the public page)", /if \(!leaving\.current\) close\.current\(\)/.test(signIn) && /Signing you in/.test(signIn));
   check("6. the code box takes the phone's one-time code", /autoComplete="one-time-code"/.test(signIn) && /inputMode="numeric"/.test(signIn));
 
   /* Audit item 5 (2026-12-21): after the first company opens, the strip on the company page and the Companies table

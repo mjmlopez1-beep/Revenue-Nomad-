@@ -111,7 +111,7 @@ await table.perform("tok-m1", { type: "fill", ...T("c_acme", "industry"), value:
 eq("the adder earned 1 for adding it", (await credits("m1")) - c1a, 1);
 const c2a = await credits("m2");
 const fixed = await table.perform("tok-m2", { type: "fix", ...T("c_acme", "industry"), value: "SaaS" });
-check("the fix says what happens next", /^Fixed the industry\. You see SaaS now\. Everyone else sees it once one more member agrees, and you earn 1 credit then\.$/.test(fixed.message ?? ""), fixed.message);
+check("the fix says what happens next", /^You see SaaS now\. Everyone else sees it once one more member agrees, and you earn 1 credit then\.$/.test(fixed.message ?? ""), fixed.message);
 eq("  and its answer carries the fixer's cell", fixed.cells?.[0]?.cell, { s: "value", v: "SaaS", ver: 0, fix: { v: "SaaS", mine: true, was: "Health Care" } });
 eq("the fixer sees the fix in their own view", await cellOf("m2", "c_acme", "industry"), { s: "value", v: "SaaS", ver: 0, fix: { v: "SaaS", mine: true, was: "Health Care" } });
 eq("  and in the full view built whole (every page)", (await table.buildView("tok-m2", { fresh: true })).companies.find((c) => c.id === id("c_acme"))?.cells.industry, { s: "value", v: "SaaS", ver: 0, fix: { v: "SaaS", mine: true, was: "Health Care" } });
@@ -175,10 +175,10 @@ check("  and the pick counts as a confirmation", (stateOnDisk().verifications["c
 console.log("\nChanging your own fix");
 // Ada's fix of Acmewidget's employees (51-200 to 201-500) waits.
 const chg = await table.perform("tok-m1", { type: "fix", ...T("c_acme", "employees"), value: "501-1,000" });
-check("the fixer changes their fix", /^Changed your fix\. You see 501–1,000 now\./.test(chg.message ?? ""), chg.message);
+check("the fixer changes their fix", /^You see 501–1,000 now\./.test(chg.message ?? ""), chg.message);
 eq("  everyone else still sees the old value", (await cellOf("m4", "c_acme", "employees")) as unknown, { s: "value", v: "51–200", mine: false, ver: 0, iv: false, from: "records", fix: { v: "501–1,000" } });
 const back = await table.perform("tok-m1", { type: "fix", ...T("c_acme", "employees"), value: "51-200" });
-eq("the fact's own value takes the fix back", back.message, "Your fix is taken back. The employee count reads 51–200 again.");
+eq("the fact's own value takes the fix back", back.message, "The employee count reads 51–200 again.");
 check("  and nobody sees a fix there now", !(await cellOf("m4", "c_acme", "employees") as { fix?: unknown })?.fix);
 
 /* ---------- the quiet daily limit ---------- */

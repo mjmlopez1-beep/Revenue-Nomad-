@@ -391,7 +391,7 @@ function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, li
       const ended = current ? "" : " Add the month it ended on Your seats.";
       out.push({
         ...base, key: `a:${k}`, kind: "add", seatId: null, mayWait: held,
-        note: held ? HELD_BY_OTHER_WORDS : c ? `Your past seat is added.${ended}` : `Merlin added this company and your past seat.${ended}`,
+        note: held ? HELD_BY_OTHER_WORDS : c ? `This adds your past seat.${ended}` : `This adds the company and your past seat.${ended}`,
       });
     }
   }

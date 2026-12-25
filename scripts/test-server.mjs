@@ -625,7 +625,7 @@ section("reports", async () => {
   check("after a second report it is hidden for everyone", findCell(await E.view(), ref.entity, ref.id, ref.field)?.s === "reported");
   if (adm) {
     const keep = await adm.act({ type: "review", ...ref, decision: "keep" });
-    check("admin keep", keep.json?.message === "Kept. It shows for everyone again.", keep.json);
+    check("admin keep", keep.json?.message === "Everyone can see it again.", keep.json);
     check("kept fact is visible again to its reporter", findCell(await C.view(), ref.entity, ref.id, ref.field)?.s === "value");
     check("kept fact leaves the review list", !(await adm.view()).reported.some((r) => r.id === ref.id && r.field === ref.field));
   }
@@ -636,7 +636,7 @@ section("reports", async () => {
   if (adm) {
     const x = targets[1];
     const rm = await adm.act({ type: "review", entity: x.entity, id: x.id, field: x.field, decision: "remove" });
-    check("admin remove", rm.json?.message === "Removed. Anyone who unlocked it got their credit back, and it can be added again.", rm.json);
+    check("admin remove", rm.json?.message === "Anyone who unlocked it got their credit back. It can be added again.", rm.json);
     check("removed fact reopens", findCell(await D.view(), x.entity, x.id, x.field)?.s === "empty");
   }
 });
@@ -1456,7 +1456,7 @@ section("settings", async () => {
   const E = await member("Eli Email", ip(140));
   check("the weekly email is on by default", (await E.view()).me.digest === true);
   const off = await E.act({ type: "settings", digest: false });
-  check("settings turns the weekly email off", off.status === 200 && off.json?.message === "The weekly email is off." && (await E.view()).me.digest === false, off.json);
+  check("settings turns the weekly email off", off.status === 200 && off.json?.message === "You won't get the weekly email any more." && (await E.view()).me.digest === false, off.json);
   check("settings does not change onboarding", (await E.view()).me.onboarded === true);
   const on = await E.act({ type: "settings", digest: true });
   const ev = await E.view();

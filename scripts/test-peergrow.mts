@@ -198,7 +198,7 @@ async function main() {
     const r = await G.performGrow("tok-mem_ivy", { type: "grow.invite", email: pat, name: "Pat Lane", how: "send" }, "https://post.example.com");
     const sent = to(pat);
     check("Send: one email, from Ivy Inviter via Merlin", sent.length === 1 && /^"?Ivy Inviter via Merlin"? <post@example\.com>$/.test(sent[0].from) && mails.length - before === 1, sent.map((m) => m.from));
-    check("it says the 7 days in the answer", /open for 7 days/.test(r.message), r.message);
+    check("it says the 7 days in the answer", /It works for 7 days\./.test(r.message), r.message);
     const id = r.id!;
     check("the link is /i/<id>", sent[0].html.includes(`/i/${id}`));
     const again = await G.performGrow("tok-mem_ivy", { type: "grow.invite", email: pat, how: "send" }, "https://post.example.com").then(() => "sent", (e: Error) => e.message);

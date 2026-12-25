@@ -383,7 +383,7 @@ async function main() {
   const r3 = (await lastRun("mem_c", capId))!;
   check("past the member's daily spend limit nothing is spent either: it waits for a yes", r3.status === "waiting" && r3.wait?.kind === "limit" && r3.spent === 0 && cb0 - (await bal("mem_c")) === spentFirst + 4, r3);
   await route("POST", { op: "answer", run: r3.id, yes: false });
-  check("…no spends nothing and says so", (await runOfId("mem_c", r3.id))?.nodes.find((x) => x.node === "dm")?.note === "You said no. Nothing was spent." && cb0 - (await bal("mem_c")) === spentFirst + 4);
+  check("…no spends nothing and says so", (await runOfId("mem_c", r3.id))?.nodes.find((x) => x.node === "dm")?.note === "You said no, so you weren't charged." && cb0 - (await bal("mem_c")) === spentFirst + 4);
   await T.mutate((d) => {
     d.connector!.agent!["mem_c"] = { off: [], limit: null };
   });

@@ -365,7 +365,7 @@ section("role", async () => {
   check("pilot metrics list the claim, and that it did not close the role", !!nRow && nRow.name === "Nia Newcomer" && nRow.closed === false && nRow.standing === true && !!nRow.at, nRow);
   // N5: taking a claim back takes the name off, so the seat is free for whoever really took it.
   const nNot = await N.act({ type: "notMine", engagementId: eid });
-  check("this isn't me on their own claim takes the name off the seat", nNot.status === 200 && /Your name is off it\./.test(nNot.json?.message ?? "") && (await look(B)).holder === "empty" && isOpen(await look(B)), [nNot.json?.message, await look(B)]);
+  check("this isn't me on their own claim takes the name off the seat", nNot.status === 200 && /^Your name is off that seat\./.test(nNot.json?.message ?? "") && (await look(B)).holder === "empty" && isOpen(await look(B)), [nNot.json?.message, await look(B)]);
   check("and takes back the credit the claim earned", (await look(N)).credits === STARTER, (await look(N)).credits);
   const nAgain = await name(N, "x", "me");
   check("their second claim the same day is refused", nAgain.status === 400 && /once a day/.test(nAgain.json?.error ?? ""), nAgain.json);
@@ -381,7 +381,7 @@ section("role", async () => {
   // Picking yourself fills the role.
   const claim = await name(A, "whatever is typed", "me");
   check("picking yourself as seat holder fills the role", claim.status === 200 && claim.json?.cells?.find((c) => c.field === "status")?.cell?.v === "Active", claim.json);
-  check("the claim's toast is short and says where the seat went", /^Claimed\. It's on Your seats\./.test(claim.json?.message ?? "") && !/Others still see/.test(claim.json?.message ?? ""), claim.json?.message);
+  check("the claim's toast is short and says where the seat went", /^The seat is yours\./.test(claim.json?.message ?? "") && !/Others still see/.test(claim.json?.message ?? ""), claim.json?.message);
   const a1 = await look(A);
   check("the seat is theirs, and the role is closed for everyone", a1.yours === true && isClosed(await look(B)), [a1, await look(B)]);
   check("the Active status a claim sets is not marked as coming from the posting", (await look(B)).from === undefined, (await look(B)).from);
@@ -401,7 +401,7 @@ section("role", async () => {
   const pending = await look(B);
   check("two reports hide the name, and the role waits for the admin", pending.holder === "reported" && pending.status === "Active" && pending.hidden === true, pending);
   const rm = await adm.act({ type: "review", entity: "engagement", id: eid, field: "operator", decision: "remove" });
-  check("the admin removes the name", rm.status === 200 && rm.json?.message === "Removed. Anyone who unlocked it got their credit back, and it can be added again.", rm.json);
+  check("the admin removes the name", rm.status === 200 && rm.json?.message === "Anyone who unlocked it got their credit back. It can be added again.", rm.json);
   const back = await look(B);
   check("removing the seat holder reopens the role", isOpen(back) && back.holder === "empty", back);
   check("the member who took it loses the credit, the reporters get theirs back", (await look(A)).credits === STARTER + 2 - PRICE && (await look(C)).credits === STARTER - PRICE, [(await look(A)).credits, (await look(C)).credits]);
@@ -724,7 +724,7 @@ section("report", async () => {
   const seedCell = findCell(vv, conf.entity, conf.id, conf.field);
   check("a seed fact nobody confirmed has ver 0", seedCell?.ver === 0 && seedCell.from === "records", seedCell && { ver: seedCell.ver, from: seedCell.from });
   const c1 = await V.act({ type: "verify", ...conf });
-  check("confirming it gives the real count: 1 confirmation, and says it earns no credit (a fact from Merlin's records)", c1.status === 200 && /\. That makes 1 confirmation\. It came from Merlin's own research, not a member, so confirming it earns no credit\.$/.test(c1.json?.message ?? "") && c1.json?.cells?.[0]?.cell?.ver === 1 && c1.json.cells[0].cell.iv === true && c1.json.cells[0].cell.from === "records", { message: c1.json?.message?.replace(/^Confirmed [^.]+/, "Confirmed …"), ver: c1.json?.cells?.[0]?.cell?.ver });
+  check("confirming it gives the real count: 1 confirmation, and says it earns no credit (a fact from Merlin's records)", c1.status === 200 && /\. 1 member has confirmed it\. It came from Merlin's own research, not a member, so confirming it earns no credit\.$/.test(c1.json?.message ?? "") && c1.json?.cells?.[0]?.cell?.ver === 1 && c1.json.cells[0].cell.iv === true && c1.json.cells[0].cell.from === "records", { message: c1.json?.message?.replace(/^Confirmed [^.]+/, "Confirmed …"), ver: c1.json?.cells?.[0]?.cell?.ver });
   const mine = await freeFill(V);
   const f = await V.act(mine);
   check("a fact a member added carries no from", f.status === 200 && f.json?.cells?.[0]?.cell?.s === "value" && !("from" in f.json.cells[0].cell) && memberFrom === 0, f.json?.cells?.[0]?.cell && Object.keys(f.json.cells[0].cell));
@@ -780,7 +780,7 @@ section("keep", async () => {
   await D.act({ type: "report", ...t });
   check("two reports hide the fact", findCell(await E.view(), t.entity, t.id, t.field)?.s === "reported");
   const keep = await adm.act({ type: "review", ...t, decision: "keep" });
-  check("the admin keeps it", keep.json?.message === "Kept. It shows for everyone again." && findCell(await C.view(), t.entity, t.id, t.field)?.s === "value", keep.json);
+  check("the admin keeps it", keep.json?.message === "Everyone can see it again." && findCell(await C.view(), t.entity, t.id, t.field)?.s === "value", keep.json);
   const KEPT = "An admin reviewed this fact and kept it, so you can't report it again.";
   const c2 = await C.act({ type: "report", ...t });
   const d2 = await D.act({ type: "report", ...t });
@@ -853,7 +853,7 @@ section("admin", async () => {
 
   // One fact, with no report on it.
   const rm = await adm.act({ type: "adminRemove", entity: "engagement", id: eid, field: "rate" });
-  check("adminRemove takes an unreported fact off the table", rm.status === 200 && rm.json?.message === "Removed. Anyone who unlocked it got their credit back, and it can be added again." && rm.json?.cells?.[0]?.cell?.s === "empty", rm.json);
+  check("adminRemove takes an unreported fact off the table", rm.status === 200 && rm.json?.message === "Anyone who unlocked it got their credit back. It can be added again." && rm.json?.cells?.[0]?.cell?.s === "empty", rm.json);
   check("the field reopens for everyone", engOf(await K.view(), eid)?.cells.rate?.s === "empty");
   check("the member who added it loses that credit, the unlocker gets theirs back", (await J.view()).me.credits === j0.credits - 1 && (await K.view()).me.credits === STARTER - PRICE - 1, [(await J.view()).me.credits, (await K.view()).me.credits]);
   const twice = await adm.act({ type: "adminRemove", entity: "engagement", id: eid, field: "rate" });

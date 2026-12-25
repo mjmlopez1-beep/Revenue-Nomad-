@@ -718,7 +718,7 @@ async function main() {
   const on = C.shareCopy(true);
   check("9. the count's words: no line says pod-mates see names, titles or who", [off.ask, off.line, off.sampleLead!, off.sampleRest!, off.yes, off.switchLabel, off.saidYes, off.reachNote].every((x) => !/\bnames?\b|\btitles?\b|see who you know|show them/i.test(x)) && /count/i.test(off.line), off);
   check("9. names on: joining says it in plain words beside its button", on.ask === "This pod will see names of people you know" && on.line === "Turn it off any time." && on.yes === "Join the pod" && on.no === "Join without sharing", on);
-  check("9. the count question names Google before the tap, in one line", off.line === "Pod-mates see a count at each company, Google contacts included. Never who." && (pagesSrc().match(/<h2 className="pd-h2">\{say\.ask\}<\/h2>\s*<p className="pd-line(?: pd-need-line)?">\{say\.line\}<\/p>/g) ?? []).length === 2);
+  check("9. the count question names Google before the tap, in one line", off.line === "Pod-mates see a count at each company, Google contacts included. They don't see who." && (pagesSrc().match(/<h2 className="pd-h2">\{say\.ask\}<\/h2>\s*<p className="pd-line(?: pd-need-line)?">\{say\.line\}<\/p>/g) ?? []).length === 2);
   check("9. the pages read the words for the setting, never fixed ones", !/Pod-mates see a name/.test(pagesSrc()) && !/Let your pod see who you know/.test(pagesSrc()) && !/both said yes/.test(pagesSrc()) && (pagesSrc().match(/shareCopy\(/g) ?? []).length >= 5);
   check("9. the join screen and the list know the setting", (await P.joinPreview(NELL, POD, (await P.podView(JO, POD)).link)).reach === true && (await P.podsList(NELL)).reach === true);
   const shOn = await P.shareView(JO);
@@ -729,7 +729,7 @@ async function main() {
   delete process.env.RN_POD_REACH;
   const shOff = await P.shareView(JO);
   check("9. names off: the preview is counts at companies, no person", shOff.reach === false && shOff.preview.length === 0 && shOff.previewCounts.length > 0 && shOff.previewCounts.every((c) => c.n > 0) && !/Dana|Cora/.test(json({ p: shOff.preview, c: shOff.previewCounts })), shOff.previewCounts);
-  check("9. names off: saying yes is confirmed as counts", (await P.podAct(JO, { op: "share", pod: POD, on: true })).message === "Your pod sees how many people you know at each company. Never who." && (await P.joinPreview(NELL, POD, (await P.podView(JO, POD)).link)).reach === false);
+  check("9. names off: saying yes is confirmed as counts", (await P.podAct(JO, { op: "share", pod: POD, on: true })).message === "Your pod sees how many people you know at each company, but not who." && (await P.joinPreview(NELL, POD, (await P.podView(JO, POD)).link)).reach === false);
   const mvOff = await P.mateView(PRO, POD, pub("mem_jo"));
   check("9. names off: a pod-mate's network is a count a company, with no title and nothing to ask with", mvOff.rows.filter((r) => r.tie.kind === "person").every((r) => /^\d+ (person|people)$/.test(r.tie.title) && r.key === null) && !/CEO|CFO|Dana|Engineer/.test(json(mvOff)), mvOff.rows.slice(0, 3));
   const jPods = (await P.podsList(JO)).pods.map((p) => p.id);
@@ -826,11 +826,11 @@ async function main() {
   const sharedDeal = await P.podAct(SAM, { op: "shareDeal", pod: POD, company: pub(NORTH) });
   const northCard = (await t.loadState()).pods!.list.find((p) => p.id === POD)!.board.cards.find((c) => c.companyId === NORTH && !c.archived)!;
   const samCard = (await P.podView(SAM, POD)).board.cards.find((c) => c.id === northCard.id);
-  check("16. Share with pod puts the deal's company on the pod's board at the deal's stage, the member as owner", /^Shared with .+, on the board in Meeting\.$/.test(sharedDeal.message) && northCard.by === "mem_sam" && json(northCard.for) === json(["mem_sam"]) && samCard?.column === "meeting" && samCard.mine && (await boardCos()).length === n16 + 1, samCard);
+  check("16. Share with pod puts the deal's company on the pod's board at the deal's stage, the member as owner", / can see it on the board, in Meeting\.$/.test(sharedDeal.message) && northCard.by === "mem_sam" && json(northCard.for) === json(["mem_sam"]) && samCard?.column === "meeting" && samCard.mine && (await boardCos()).length === n16 + 1, samCard);
   check("16. sharing it again adds nothing", /board already, in Meeting/.test((await P.podAct(SAM, { op: "shareDeal", pod: POD, company: pub(NORTH) })).message) && (await boardCos()).filter((c) => c === NORTH).length === 1);
   const boCard = (await P.podView(BO, POD)).board.cards.find((c) => c.id === samCard!.id)!;
   check("16. a pod-mate the company is locked for sees the shared deal described, never named", boCard.company.locked && boCard.company.name === "SaaS company of 51 to 200 people" && !/Northwind/.test(await api(BO, `?pod=${POD}`)) && !/Northwind/.test(json(await M.listConversations(BO))), boCard);
-  check("16. a deal that went quiet is shared as Sent, and its archived card comes back instead of a second one", /On the board in Sent/.test((await P.podAct(SAM, { op: "shareDeal", pod: POD, company: pub(HALCYON) })).message) && (await boardCos()).filter((c) => c === HALCYON).length === 1 && (await P.podView(SAM, POD)).board.cards.find((c) => c.id === "bc_quiet")?.column === "sent");
+  check("16. a deal that went quiet is shared as Sent, and its archived card comes back instead of a second one", / can see it on the board, in Sent\./.test((await P.podAct(SAM, { op: "shareDeal", pod: POD, company: pub(HALCYON) })).message) && (await boardCos()).filter((c) => c === HALCYON).length === 1 && (await P.podView(SAM, POD)).board.cards.find((c) => c.id === "bc_quiet")?.column === "sent");
   check("16. only a deal in the member's own pipeline, and only an open one", (await throwsWith(P.podAct(SAM, { op: "shareDeal", pod: POD, company: pub(CEDAR) }), /isn't in your pipeline/)) && (await throwsWith(P.podAct(SAM, { op: "shareDeal", pod: POD, company: pub(OSPREY) }), /deal is closed/)) && (await throwsWith(P.podAct(BO, { op: "shareDeal", pod: POD, company: pub(NORTH) }), /isn't in your pipeline/)));
   check("16. sharing never changes the member's own pipeline", json((await t.loadState()).pipeline!.mem_sam.entries.map((e) => e.stage)) === json(["meeting", "lost", "quiet"]));
   const drawer = readFileSync("app/post/pipeline/DealDrawer.tsx", "utf8");

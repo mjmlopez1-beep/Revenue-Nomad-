@@ -212,7 +212,7 @@ function StoryStage() {
             </svg>
             <span className="signed">{cts ? "Client won" : "Signed by both"}</span>
           </div>
-          <p className="insight">{cts ? "Merlin says when to follow up." : "Opened by the client"}</p>
+          <p className="insight">{cts ? "Merlin says when to follow up." : "Opened by the client."}</p>
         </div>
         <div className="rail" aria-hidden="true">
           <div className="count">
