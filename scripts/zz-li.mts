@@ -590,10 +590,29 @@ async function change(): Promise<void> {
     for (const t0 = Date.now(); !ok() && Date.now() - t0 < ms; ) await new Promise((r) => setTimeout(r, 10));
     return ok();
   };
+  const T0 = Date.now();
+  const said: string[] = [];
+  const SG = await import("../lib/radar/signals");
+  const mark = (w: string) => said.push(`${Date.now() - T0} ${w}: Crystal Ball's passes ${SG.passesFresh(prev as never) ? "this state's own" : "FROM BEFORE"}, ${JSON.stringify(SG.staleStats())} ${JSON.stringify(SG.refreshStats())}`);
+  let prev = (await T.loadState()) as unknown as Record<string, unknown>;
+  let watching = true;
+  void (async () => {
+    while (watching) {
+      const s = (await T.loadState()) as unknown as Record<string, unknown>;
+      if (s !== prev) {
+        const parts = [...new Set([...Object.keys(s), ...Object.keys(prev)])].filter((k) => s[k] !== prev[k]);
+        const inside = (k: string) => { const a = (prev[k] ?? {}) as Record<string, unknown>, b = (s[k] ?? {}) as Record<string, unknown>; return typeof b === "object" && !Array.isArray(b) ? [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((x) => a[x] !== b[x]).slice(0, 4).join("|") : ""; };
+        said.push(`${Date.now() - T0} COMMIT ${parts.map((k) => `${k}(${inside(k)})`).join(" ").slice(0, 400)}`);
+        prev = s;
+      }
+      await new Promise((r) => setImmediate(r));
+    }
+  })();
   // All have been here today, so what a visit notes about them is saved.
   await get(first);
   await get(saver);
   const was = await get(back);
+  mark(`was, for ${back.id}`);
   await until(() => Q.viewLoad() === 0, 20_000);
   let open!: () => void;
   const gate = new Promise<void>((r) => (open = r));
@@ -608,6 +627,7 @@ async function change(): Promise<void> {
   check("with RN_LIST_ORDER=off it stands in line too, as before", (await until(() => Q.viewLoad() === load + 1, 20_000)) && (await within(mixed, 100)) === null, [load, Q.viewLoad()]);
   delete process.env.RN_LIST_ORDER;
   // Somebody else's change, 3 seconds on: their lists are made again from the ones before.
+  mark("somebody else's change");
   await tables.mutate((s) => void (s.values[`${W.companies[11].id}.industry`] = { value: "Fintech", by: W.WRITER.id, at: new Date().toISOString(), status: "live" } as never));
   await new Promise((r) => setTimeout(r, 3100));
   const againPage = get(back);
@@ -626,6 +646,7 @@ async function change(): Promise<void> {
   // One slot free, the others still held: it goes to the short piece of work, past the 6 tables and the pages in line before it.
   open1();
   const soon = await within(againPage, 20_000);
+  mark("soon");
   check("a slot that comes free goes to the lists made again, not to the tables in line before them", soon?.status === 200 && (await within(firstPage, 0)) === null && (await within(savedPage, 0)) === null && Q.viewLoad() >= load, [soon?.status, load, Q.viewLoad()]);
   // Beside the slots there is room for as many as may stand in line.
   const many = Array.from({ length: Q.MAX_WAITING }, () => Q.besideSlots(() => gate));
@@ -636,15 +657,21 @@ async function change(): Promise<void> {
   const theirs = await firstPage;
   await savedPage;
   const waited = await mixed;
+  mark("waited");
   TP.forgetTargets(back.id);
   const clean = page(await get(back));
+  mark("clean");
   const cleanAns = JSON.parse(clean) as [Record<string, unknown>[], Record<string, unknown>, Record<string, unknown>[]];
+  const inner = (x: unknown, y: unknown): unknown[] => (x && y && typeof x === "object" && typeof y === "object" && !Array.isArray(x) ? [Object.keys({ ...x, ...y }).filter((k) => JSON.stringify((x as Record<string, unknown>)[k]) !== JSON.stringify((y as Record<string, unknown>)[k])).map((k) => [k, (x as Record<string, unknown>)[k], (y as Record<string, unknown>)[k]])] : [x, y]);
   const unlike = (x: Awaited<ReturnType<typeof get>> | null) => {
     if (!x) return "none";
     const [rows, counts, cos] = JSON.parse(page(x)) as typeof cleanAns;
-    const list = (a: Record<string, unknown>[], b: Record<string, unknown>[]) => a.flatMap((r, i) => { const q = b[i] ?? {}; return [...new Set([...Object.keys(r), ...Object.keys(q)])].filter((f) => JSON.stringify(r[f]) !== JSON.stringify(q[f])).map((f) => [i, r.id, f, r[f], q[f]]); });
+    const list = (a: Record<string, unknown>[], b: Record<string, unknown>[]) => a.flatMap((r, i) => { const q = b[i] ?? {}; return [...new Set([...Object.keys(r), ...Object.keys(q)])].filter((f) => JSON.stringify(r[f]) !== JSON.stringify(q[f])).map((f) => [i, f, ...inner(r[f], q[f])]); });
     return { n: [rows.length, cleanAns[0].length], rows: list(rows, cleanAns[0]).slice(0, 8), counts: Object.keys(counts).filter((f) => JSON.stringify(counts[f]) !== JSON.stringify(cleanAns[1][f])).map((f) => [f, counts[f], cleanAns[1][f]]).slice(0, 5), companies: list(cos, cleanAns[2]).slice(0, 8), waysAge: x.body.targets?.waysAge, version: x.body.targets?.version };
   };
+  await new Promise((r) => setTimeout(r, 4000));
+  watching = false;
+  for (const x of said) console.log("AT", x);
   console.log("SOON", JSON.stringify(unlike(soon)).slice(0, 3000));
   console.log("WAITED", JSON.stringify(unlike(waited)).slice(0, 3000));
   check("both pages are the one worked out from nothing", soon !== null && page(soon) === clean && page(waited) === clean);
