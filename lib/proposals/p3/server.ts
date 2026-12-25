@@ -32,7 +32,7 @@ import { ASK_SCHEMA, ASK_SYSTEM, BUILD_SCHEMA, BUILD_SYSTEM, EDIT_SCHEMA, EDIT_S
 import { changeGate, countChangeIn, countProposalIn, newProposalGate } from "../aiUsage";
 import { domainOf, readBrand } from "./brand";
 import { blocking, checkBlocks, norm, readyCheck, type ReadyItem } from "./check";
-import { acceptIn, client3, legacyBlocks, legacyPricing, state3, type Step3 } from "./client";
+import { acceptIn, client3, fresh3, legacyBlocks, legacyPricing, state3, type Step3 } from "./client";
 import { p3For } from "./flag";
 import { cleanMoney, daysAWeek as daysSaid, figuresIn, moneyFromCall, numbersIn, scheduleLines, totals, type Money, type MoneyRow } from "./money";
 import { editByRules } from "./rules";
@@ -1003,9 +1003,10 @@ export async function amend3(token: string | null, id: string, origin?: string, 
       make: async () => (d, p) => {
         const old = (d.proposals ?? []).find((q) => q.id === id && q.memberId === me.id);
         if (!old?.p3?.accepted) throw new ProposalProblem("That proposal changed. Open it again.", 409);
-        const { accepted, contract, amendedBy, ...rest } = structuredClone(old.p3);
-        void contract, void amendedBy;
-        p.p3 = { ...rest, marks: {}, log: [{ at: now, text: `Amendment started from the proposal accepted ${accepted!.at.slice(0, 10)}` }], audit: [{ at: now, kind: "amendment", note: `Amends ${old.title}, accepted ${accepted!.at}` }], amends: { id: old.id, title: old.title, acceptedAt: accepted!.at } };
+        const accepted = old.p3.accepted;
+        // The page as it stands, with the fees that were accepted: the draft's rows may have changed since.
+        const x = fresh3(old.p3, { at: now, log: `Amendment started from the proposal accepted ${accepted.at.slice(0, 10)}`, audit: "" });
+        p.p3 = { ...x, money: structuredClone(accepted.money), audit: [{ at: now, kind: "amendment", note: `Amends ${old.title}, accepted ${accepted.at}` }], amends: { id: old.id, title: old.title, acceptedAt: accepted.at } };
         if (old.signer && !p.signer) p.signer = { ...old.signer };
         old.p3.amendedBy = { id: p.id, at: now };
         old.p3.audit.push({ at: now, kind: "amendment", note: `Amendment started: ${p.title}. This accepted version is unchanged.` });
@@ -1133,9 +1134,7 @@ export async function duplicate3(token: string | null, id: string, origin?: stri
   const now = new Date(nowMs).toISOString();
   const rec = await duplicateProposal(token, id, origin, nowMs, (d, p) => {
     if (!p.p3) return;
-    const { accepted, contract, amends, amendedBy, served, archivedAt, caseDraft, ...rest } = p.p3;
-    void accepted, void contract, void amends, void amendedBy, void served, void archivedAt, void caseDraft;
-    p.p3 = { ...rest, marks: {}, log: [{ at: now, text: "Duplicated from an earlier proposal" }], audit: [{ at: now, kind: "created", note: `Duplicated from ${id}` }] };
+    p.p3 = fresh3(p.p3, { at: now, log: "Duplicated from an earlier proposal", audit: `Duplicated from ${id}` });
     syncBank(d, p as P);
   });
   return get3(token, rec.id, origin, nowMs);

@@ -257,7 +257,9 @@ await section("1. A stop leaves nothing, or a whole proposal", async () => {
     // The fee rows changed on file after it was accepted (an older amendment, a hand edit): the accepted fees are the ones to start from.
     const f = await acceptedDraft();
     await realMutate((d) => void (d.proposals!.find((p) => p.id === f.proposal.id)!.p3!.money.rows[0].amount = 1));
+    await P3.archive3(JOR, f.proposal.id, true, O);
     const am = await P3.amend3(JOR, f.proposal.id, O);
+    check("  and is on the list, though the accepted one was set aside", !am.archived && !!am.p3.amends && am.p3.audit.map((e) => e.kind).join() === "amendment");
     check("an amendment starts from the fees that were accepted", am.p3.money.rows[0].amount === f.p3.accepted!.money.rows[0].amount && am.p3.money.rows[0].amount === 18500, am.p3.money.rows);
   }
   const two = await acceptedDraft();
@@ -439,7 +441,7 @@ await section("6. Who was on the call", async () => {
   check("an email with no name: kept, the name left to fill in", s?.name === "" && s.email === "vera@alderbrooklabs.example", s);
   s = await go([{ name: "Vera Tran", email: "not an email <x>" }, 5, null]);
   check("a name with a broken email: the name, the email left to confirm", s?.name === "Vera Tran" && s.email === "", s);
-  s = await go([...Array.from({ length: 60 }, (_, i) => ({ name: `Colleague ${i}`, email: `c${i}@reyesandco.example` })), vera, { name: "Marcus Bell", email: "marcus@alderbrooklabs.example" }]);
+  s = await go([...Array.from({ length: 59 }, (_, i) => ({ name: `Colleague ${i}`, email: `c${i}@reyesandco.example` })), vera, { name: "Marcus Bell", email: "marcus@alderbrooklabs.example" }]);
   check("a list too long to read whole: nobody is guessed", !s, s);
   s = await go([me, { name: "Jordan" }, vera]);
   check("a Jordan with no more to go by, who may be the member or a client: nobody is guessed", !s, s);

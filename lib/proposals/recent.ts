@@ -17,7 +17,7 @@
  */
 import { statedTerms } from "./startCall";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
-import { connectedRecorders, readTranscript, recorderOf } from "../calls/providers";
+import { connectedRecorders, readCall, recorderOf } from "../calls/providers";
 import { kindByRules, readByRules, summaryByRules, RECORDER_NAMES, type RecorderKey } from "../calls/types";
 import { STAGE_WORDS, OPEN_STAGES, type Stage } from "../pipeline";
 import { extract, parseTranscript, sentences } from "./extract";
@@ -185,9 +185,10 @@ export async function ensurePrep(m: Member, recorder: string, id: string, o: { c
   const run = (async () => {
     try {
       // Read once, turned into the reading, and dropped here.
-      const text = await readTranscript(r, m, id);
+      // Its text plain, without the minutes: the reading joins each person's lines and drops any stamp (cleanCall).
+      const { text, minutes } = await readCall(r, m, id);
       if (!text.trim()) return null;
-      const p = prepFrom(text, m, o, Date.now());
+      const p = prepFrom(text, m, { ...o, minutes: o.minutes ?? minutes }, Date.now());
       preps.set(k, p);
       sweep(Date.now());
       return p;
