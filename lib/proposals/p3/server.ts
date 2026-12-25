@@ -612,7 +612,7 @@ export async function build3(token: string | null, id: string, a: { text?: unkno
       }
       // An answer with none of the page's words in it is no page either.
       const asked = x0.outline.filter((q) => !CODE_KINDS.includes(q.kind) && q.kind !== "terms");
-      if (!out || (asked.length && !out.blocks.some((b) => !!b.body.trim() && asked.some((q) => q.kind === b.block_id)))) throw new ProposalProblem(x0.stage === "page" ? (useless ? REBUILD_CANT : REBUILD_FAILED) : useless ? BUILD_CANT : BUILD_FAILED, 502);
+      if (!out || (asked.length && !out.blocks.some((b) => !!(b.body.trim() || (asked.length === 1 && b.block_id === "cover" && b.heading.trim())) && asked.some((q) => q.kind === b.block_id)))) throw new ProposalProblem(x0.stage === "page" ? (useless ? REBUILD_CANT : REBUILD_FAILED) : useless ? BUILD_CANT : BUILD_FAILED, 502);
       progress?.step("write", "Page written", "done");
     } else if (x0.stage === "page") throw new ProposalProblem(REBUILD_OFF, 409);
     else (failed = "Merlin isn't available right now, so the sections are yours to write."), (waiting = true);

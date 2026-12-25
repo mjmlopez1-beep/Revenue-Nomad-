@@ -557,6 +557,16 @@ await section("7. A build that fails changes nothing", async () => {
     build = page();
   }
 
+  // A page that is only a cover: its headline is the whole of it.
+  {
+    outline = { ...OUTLINE, sections: [OUTLINE.sections[0]] };
+    build = { blocks: [{ ...page().blocks[0], body: "" }] };
+    const c = await P3.start3(JOR, { text: CALL, companyName: "Alderbrook Labs" }, O);
+    const e3 = await liveEnd({ op: "build3", id: c.proposal.id, text: CALL }, JOR);
+    check("an outline of a cover alone builds from its headline", e3.t === "done", e3.message);
+    (outline = OUTLINE), (build = page());
+  }
+
   // Trying again can't help.
   {
     const c = await P3.start3(JOR, { text: CALL, companyName: "Alderbrook Labs" }, O);
