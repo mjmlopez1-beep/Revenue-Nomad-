@@ -1,13 +1,25 @@
 /**
  * Companies looking at fractionals (lib/visitors): RN_VISITORS=1 with a DATABASE_URL, in the web process, never while `next build`
- * runs. Off by default: the routes answer 404, and nothing is recorded, looked up or worked out.
+ * runs, and only once the Privacy Policy that names it is in force (lib/policy/visitors.ts). Off by default: the routes answer 404, and
+ * nothing is recorded, looked up or worked out.
  */
+import { visitorsInForce } from "../policy/visitors";
 import { inWorker } from "../worker/role";
 
 type Env = Record<string, string | undefined>;
 /** A member adding their own website: a second switch, off for the first release (revenuenomad.com alone). */
 export const visitorSitesOn = (env: Env = process.env): boolean => visitorsOn(env) && env.RN_VISITORS_SITES === "1";
-export const visitorsOn = (env: Env = process.env): boolean => env.RN_VISITORS === "1" && !!env.DATABASE_URL && env.NEXT_PHASE !== "phase-production-build" && !inWorker(env);
+export const visitorsOn = (env: Env = process.env): boolean => env.RN_VISITORS === "1" && !!env.DATABASE_URL && env.NEXT_PHASE !== "phase-production-build" && !inWorker(env) && (visitorsInForce() || aheadOfPolicy(env));
+/** A suite's way round the policy: RN_VISITORS_POLICY=draft, with a database on this very machine. Nobody's real visits are ever in one. */
+const aheadOfPolicy = (env: Env): boolean => {
+  if (env.RN_VISITORS_POLICY !== "draft") return false;
+  try {
+    const u = new URL(env.DATABASE_URL!);
+    return /^postgres(ql)?:$/.test(u.protocol) && ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname) && !u.searchParams.has("host");
+  } catch {
+    return false;
+  }
+};
 /**
  * Whether Who's looking is there for a member: they have a place to look at, or can add one. `link`: their Revenue Nomad profile as Merlin
  * has it (State.rnlink). Someone Revenue Nomad has no profile for would open a page they can do nothing on, so there is no tab. An old
@@ -16,7 +28,7 @@ export const visitorsOn = (env: Env = process.env): boolean => env.RN_VISITORS =
 export const lookingOpen = (link: { at?: string; found: boolean; imported?: unknown } | null | undefined, canLink: boolean, env: Env = process.env): boolean =>
   visitorsOn(env) && (visitorSitesOn(env) || !!link?.imported || (canLink && !(link?.at && !link.found)));
 
-/** Migration 2100. No column holds an address, a browser, a full page address or a time finer than the day. */
+/** Migration 2100. No column holds an address, a browser, a full page address or, once 2101 has run, a time finer than the day. */
 export const schemaVisitors = (): string[] => [
   `CREATE TABLE IF NOT EXISTS visitor_sites (key text PRIMARY KEY, kind text NOT NULL, member text NOT NULL, host text NOT NULL, live boolean NOT NULL DEFAULT true, since timestamptz NOT NULL, heard timestamptz)`,
   `CREATE INDEX IF NOT EXISTS visitor_sites_member_idx ON visitor_sites (member)`,
@@ -38,4 +50,33 @@ export const schemaVisitors = (): string[] => [
   `CREATE TABLE IF NOT EXISTS visitor_counts (day date NOT NULL, what text NOT NULL, n int NOT NULL, PRIMARY KEY (day, what))`,
   // What kind of network a public number is ("AS64500"). Nothing here says who came from it.
   `CREATE TABLE IF NOT EXISTS visitor_networks (asn text PRIMARY KEY, kind text, site text, day date NOT NULL)`,
+];
+
+/** Migration 2102: what a plan holds. */
+export const schemaVisitorsPlans = (): string[] => [
+  // One row: this member was given this company's name, and it counts in this month. `last`: the latest day it looked.
+  `CREATE TABLE IF NOT EXISTS visitor_names (member text NOT NULL, company text NOT NULL, month date NOT NULL, last date NOT NULL, PRIMARY KEY (member, company, month))`,
+  // Credits the visits to a member's places used in a month. Never on which company.
+  `CREATE TABLE IF NOT EXISTS visitor_spent (member text NOT NULL, month date NOT NULL, n int NOT NULL, PRIMARY KEY (member, month))`,
+];
+
+/** Migration 2101: what others are told is saved once a day (lib/visitors/pool.ts), a changed function waits, and nothing at all is finer than the day. */
+export const schemaVisitorsSaved = (): string[] => [
+  // One row: a company that looked at enough fractionals of a function (or "all"), the last day each kind of reader is told, and the functions in which a member works there. Never whom it looked at.
+  `CREATE TABLE IF NOT EXISTS visitor_pool (company text NOT NULL, fn text NOT NULL, until date NOT NULL, linked date, seen date, held text[] NOT NULL DEFAULT '{}', PRIMARY KEY (company, fn))`,
+  // The function each member goes by here and one that waits, and the day their place was last taken away with its days.
+  `CREATE TABLE IF NOT EXISTS visitor_members (member text PRIMARY KEY, fn text NOT NULL DEFAULT '', next text, since date, lost date)`,
+  // One of the SHOWN_MAX places; false: it looked at the member themselves, which takes none.
+  `ALTER TABLE visitor_shown ADD COLUMN IF NOT EXISTS place boolean NOT NULL DEFAULT true`,
+  // The owner's word on a name, right or wrong, by the company's fingerprint under a key that is not in Postgres: the name goes, the word stays.
+  `CREATE TABLE IF NOT EXISTS visitor_marks (print text PRIMARY KEY, mark text NOT NULL)`,
+  `ALTER TABLE visitor_named DROP COLUMN IF EXISTS marked`,
+  // The day a profile was linked, or last switched on: for others only days from then on count.
+  `ALTER TABLE visitor_pages ADD COLUMN IF NOT EXISTS since date NOT NULL DEFAULT '2000-01-01'`,
+  `DO $$ BEGIN
+     IF (SELECT data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'visitor_sites' AND column_name = 'heard') <> 'date' THEN
+       ALTER TABLE visitor_sites ALTER COLUMN heard TYPE date USING ((heard - interval '5 hours') AT TIME ZONE 'America/New_York')::date,
+         ALTER COLUMN since TYPE date USING ((since - interval '5 hours') AT TIME ZONE 'America/New_York')::date;
+     END IF;
+   END $$`,
 ];

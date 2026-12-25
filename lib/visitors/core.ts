@@ -4,13 +4,24 @@
  * scripts/test-visitors.mts drives every rule here.
  */
 
-/** Different fractionals a company must have looked at, in one function and beside the reader, before anyone but their owners sees it. */
+/** Different fractionals a company must have looked at, beside the reader, before anyone but their owners sees it. */
 export const POOL_PEOPLE = 3;
 export const POOL_DAYS = 7;
-/** Members one company is ever shown to while its visits are kept. */
+/**
+ * Other members who must have a place that counts before a list is shown: with fewer, 3 of them are as good as named. A function with
+ * fewer has no list of its own, and its members read the one over every function together (ALL). Fewer there too: no list.
+ */
+export const POOL_FLOOR = 10;
+/** The list over every function together. */
+export const ALL = "all";
+/** A changed function counts here from this many days after it was first seen, so nobody reads list after list by changing theirs. */
+export const FN_SETTLE_DAYS = 7;
+/** Members one company is told to as one that looked at others, while its visits are kept. A visit to a member's own place takes none of these. */
 export const SHOWN_MAX = 10;
-/** Days what a company looked at is kept. */
+/** Days what a company looked at is kept, and who was shown it after it was last shown. */
 export const VISITORS_KEEP_DAYS = 60;
+/** Days the scorecard's counts are kept, everyone together, and the day a member first acted on a company shown here. */
+export const COUNTS_KEEP_DAYS = 400;
 /** A company that looks at more people than this in a day is reading the directory, not hiring from it: that day is left out of the pool. */
 export const READER_DAILY = 25;
 /** Different people one address may count for in a day. */
@@ -18,6 +29,16 @@ export const ADDRESS_PEOPLE_DAILY = 15;
 /** A website counts for its owner at once, and for the pool only from this many days after it was added. */
 export const SITE_SETTLE_DAYS = 7;
 export const SITES_MAX = 3;
+/** What a plan holds here (plan.ts). The trial is Pro. */
+export type VisitorPlan = "free" | "pro" | "ultra";
+/** Companies named for one member in a calendar month (owner, Dec 25, 2026). Past it a new one is described, as on Free. */
+export const NAMES_MONTH_MAX: Record<VisitorPlan, number> = { free: 0, pro: 50, ultra: 200 };
+/** Firecrawl credits visits to one member's places may use in a calendar month, inside the limits for everyone (store.ts creditLimits). */
+export const MEMBER_CREDITS_MAX: Record<VisitorPlan, number> = { free: 60, pro: 1_200, ultra: 4_800 };
+/** A company that is described and not named shares what is said of it with this many companies on Merlin, itself included. */
+export const FACTS_FLOOR = 5;
+/** The first day of the month `nowMs` is in, as the days here go (YYYY-MM-01). */
+export const monthOf = (nowMs: number): string => `${dayOf(nowMs).slice(0, 7)}-01`;
 export const BODY_MAX = 512;
 
 export const PAGE_KINDS = ["profile", "home", "pricing", "about", "other"] as const;
@@ -102,6 +123,8 @@ export function networkOf(address: string): string {
   const all = address.includes("::") ? [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b] : a;
   return `${all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":")}::`;
 }
+/** The block of addresses one connection can be given, wider than one visitor: an IPv4 one's first three numbers, an IPv6 one's first 48 bits. */
+export const blockOf = (address: string): string => (address.includes(":") ? `${networkOf(address).split(":").slice(0, 3).join(":")}::` : address.split(".").slice(0, 3).join("."));
 
 /* ---------- who sees what ---------- */
 
@@ -130,12 +153,12 @@ export interface OwnRow {
   back: boolean;
 }
 
-/** What the owner of these pages sees: their own visitors, however few. `rows` go back as far as totals are kept. */
-export function ownVisitors(rows: readonly DayRow[], person: string, never: ReadonlySet<string>, nowMs: number): OwnRow[] {
+/** What a member sees at their own places: every company, however few. `rows` are theirs, as far back as totals are kept. */
+export function ownVisitors(rows: readonly Pick<DayRow, "day" | "company" | "page">[], never: ReadonlySet<string>, nowMs: number): OwnRow[] {
   const from = dayOf(nowMs, POOL_DAYS - 1);
   const by = new Map<string, Map<string, Set<PageKind>>>();
   for (const r of rows) {
-    if (r.person !== person || never.has(r.company)) continue;
+    if (never.has(r.company)) continue;
     const days = by.get(r.company) ?? by.set(r.company, new Map()).get(r.company)!;
     (days.get(r.day) ?? days.set(r.day, new Set()).get(r.day)!).add(r.page);
   }
@@ -144,7 +167,8 @@ export function ownVisitors(rows: readonly DayRow[], person: string, never: Read
     const days = [...at].sort((a, b) => b[0].localeCompare(a[0])).map(([day, pages]) => ({ day, pages: PAGE_KINDS.filter((k) => pages.has(k)) }));
     out.push({ company, days, dayCount: days.filter((d) => d.day >= from).length, latest: days[0].day, back: days.length > 1 });
   }
-  return out.sort((a, b) => b.latest.localeCompare(a.latest) || b.dayCount - a.dayCount || a.company.localeCompare(b.company));
+  // Which of two that tie comes first is read.ts's: by their websites, the list would give a locked one's first letters away.
+  return out.sort((a, b) => b.latest.localeCompare(a.latest) || b.dayCount - a.dayCount);
 }
 
 /**
@@ -160,23 +184,71 @@ export function deservesAlert(r: Pick<OwnRow, "days" | "latest" | "back">, today
 /** A place that has not reported in for this long waits for its line again. */
 export const QUIET_DAYS = 14;
 export type PlaceStatus = "working" | "waiting" | "off";
-export const placeStatus = (live: boolean, heardMs: number | null, nowMs: number): PlaceStatus => (!live ? "off" : heardMs !== null && nowMs - heardMs < QUIET_DAYS * DAY ? "working" : "waiting");
+export const placeStatus = (live: boolean, heard: string | null, nowMs: number): PlaceStatus => (!live ? "off" : heard && heard > dayOf(nowMs, QUIET_DAYS) ? "working" : "waiting");
 
+/* ---------- what others are told ---------- */
+
+/** The function Who's looking goes by for a member, and the one that waits to take its place. */
+export interface Settled {
+  fn: string;
+  next: string | null;
+  /** The day `next` was first seen. */
+  since: string | null;
+}
+/** `now` is what their profile says. A first function counts at once; a changed one after FN_SETTLE_DAYS, and back again is no change. */
+export function settleFn(had: Settled | null, now: string, nowMs: number): Settled {
+  if (!had?.fn || had.fn === now) return { fn: now, next: null, since: null };
+  if (had.next !== now || !had.since) return { fn: had.fn, next: now, since: dayOf(nowMs) };
+  return had.since <= dayOf(nowMs, FN_SETTLE_DAYS) ? { fn: now, next: null, since: null } : had;
+}
+const after = (day: string, days: number) => new Date(Date.parse(day) + days * DAY).toISOString().slice(0, 10);
+/** The day a waiting function counts from, or null. */
+export const countsFrom = (x: Settled): string | null => (x.next && x.since ? after(x.since, FN_SETTLE_DAYS) : null);
+
+/** A company others are told of, by function (or ALL), and the last day each kind of reader is. Whom it looked at is not in it. */
+export interface Due {
+  company: string;
+  fn: string;
+  /** For a reader with no place here. */
+  until: string;
+  /** For one with a place that it did not look at. Null: too few others for them. */
+  linked: string | null;
+  /** For one it looked at too: POOL_PEOPLE others beside them. */
+  seen: string | null;
+}
 /**
- * What one reader sees of everyone else: a company that looked at POOL_PEOPLE or more fractionals of one function, the reader left
- * out, in the last 7 finished days. Never whose pages, when, how often or how many. Only finished days count, so it changes once a
- * day and nobody can watch it move. A person counts once however many places or views. `never`: companies left out of it for
- * everyone or for this reader.
+ * Worked out once a day and saved (lib/visitors/pool.ts): each company that looked at POOL_PEOPLE or more fractionals of one function,
+ * or of any, in the last POOL_DAYS finished days, while that function has POOL_FLOOR others. `linked`: the members with a place that
+ * counts, by function and over ALL. A person counts once however many places or views. It shows until POOL_DAYS after the visit that
+ * makes the last of those people, so it is due on a day that nothing anyone does later moves.
  */
-export function pooled(rows: readonly DayRow[], reader: string | null, never: ReadonlySet<string>, nowMs: number): PoolRow[] {
+export function dueOf(rows: readonly DayRow[], linked: ReadonlyMap<string, number>, nowMs: number): Due[] {
   const from = dayOf(nowMs, POOL_DAYS);
   const to = dayOf(nowMs, 1);
-  const put = (m: Map<string, Set<string>>, k: string, v: string) => (m.get(k) ?? m.set(k, new Set()).get(k)!).add(v);
-  const ok = rows.filter((r) => r.day >= from && r.day <= to && !never.has(r.company));
+  const week = rows.filter((r) => r.day >= from && r.day <= to);
   const daily = new Map<string, Set<string>>();
-  for (const r of ok) put(daily, `${r.day} ${r.company}`, r.person);
-  const seen = new Map<string, Set<string>>();
-  for (const r of ok) if (r.counts && r.fn && r.person !== reader && daily.get(`${r.day} ${r.company}`)!.size <= READER_DAILY) put(seen, `${r.company}\n${r.fn}`, r.person);
-  // By name: an order by how many would say how many.
-  return [...seen].filter(([, who]) => who.size >= POOL_PEOPLE).map(([k]) => ({ company: k.split("\n")[0], fn: k.split("\n")[1] })).sort((a, b) => a.company.localeCompare(b.company) || a.fn.localeCompare(b.fn));
+  for (const r of week) (daily.get(`${r.day} ${r.company}`) ?? daily.set(`${r.day} ${r.company}`, new Set()).get(`${r.day} ${r.company}`)!).add(r.person);
+  /** The last day it looked at each person, by company and list. */
+  const last = new Map<string, Map<string, string>>();
+  for (const r of week) {
+    if (!r.counts || daily.get(`${r.day} ${r.company}`)!.size > READER_DAILY) continue;
+    for (const fn of r.fn ? [r.fn, ALL] : [ALL]) {
+      const k = `${r.company}\n${fn}`;
+      const who = last.get(k) ?? last.set(k, new Map()).get(k)!;
+      if ((who.get(r.person) ?? "") < r.day) who.set(r.person, r.day);
+    }
+  }
+  return [...last].flatMap(([k, who]) => {
+    const [company, fn] = k.split("\n");
+    const others = linked.get(fn) ?? 0;
+    const days = [...who.values()].sort().reverse();
+    if (others < POOL_FLOOR || days.length < POOL_PEOPLE) return [];
+    // A reader with a place is one of the linked: the rest must still be enough.
+    const till = (n: number) => (others > POOL_FLOOR && days[n] ? after(days[n], POOL_DAYS) : null);
+    return [{ company, fn, until: after(days[POOL_PEOPLE - 1], POOL_DAYS), linked: till(POOL_PEOPLE - 1), seen: till(POOL_PEOPLE) }];
+  });
 }
+/** The list one member reads: their function's, or the one over every function. `place`: they have one here, on or off, so they may be one of the linked. */
+export const listOf = (fn: string, linked: ReadonlyMap<string, number>, place: boolean): string => (fn && (linked.get(fn) ?? 0) - (place ? 1 : 0) >= POOL_FLOOR ? fn : ALL);
+/** Whether a saved one is told to this reader today. `looked`: it looked at them too, or it can't be known any more that it didn't. */
+export const isDue = (d: Omit<Due, "company" | "fn">, today: string, reader: { place: boolean; looked: boolean }): boolean => ((reader.looked ? d.seen : reader.place ? d.linked : d.until) ?? "") >= today;

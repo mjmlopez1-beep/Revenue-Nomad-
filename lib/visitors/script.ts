@@ -7,14 +7,15 @@ const PRICING = new RegExp(`^/((my|our|services?|and)[-_])*(${PRICE})([-_](and|s
 const ABOUT = /^\/(about([-_](me|us))?|bio|(my|our)[-_]story)(\.html?)?(\/|$)/;
 
 /**
- * The one line a website adds:
+ * What the line on a website loads (siteLine, below). The line asks for this file once the page has loaded, by adding
  *
- *   <script async src="https://merlin.revenuenomad.com/api/visitors/script" data-site="v_..."></script>
+ *   <script src="https://merlin.revenuenomad.com/api/visitors/script" data-site="v_..."></script>
  *
- * It sends the site's key, the browser's time zone and one word for the kind of page (or, with data-profiles="/operators/" on
+ * to it. The plain tag itself is the second choice, for a website that blocks scripts written in its pages: there the page's load
+ * waits for Merlin's answer. This file sends the site's key, the browser's time zone and one word for the kind of page (or, with data-profiles="/operators/" on
  * Revenue Nomad, which profile), 3 seconds into a page someone is looking at. Never the page's address, the page before it, a
  * cookie or an id, and it stores nothing in the browser. With Global Privacy Control or Do Not Track on, it sends nothing. An
- * error in it, or Merlin being away, is never seen by the page.
+ * error in it is never seen by the page.
  */
 export const visitorsScript = (origin: string): string =>
   `(function(){try{var d=document,n=navigator,s=d.currentScript,k=s&&s.getAttribute("data-site"),b=s&&s.getAttribute("data-profiles"),last="";` +
@@ -25,3 +26,14 @@ export const visitorsScript = (origin: string): string =>
   `else o.t=/^\\/?(index\\.html?)?$/.test(p)?"home":${PRICING}.test(p)?"pricing":${ABOUT}.test(p)?"about":"other";` +
   `fetch(${JSON.stringify(`${origin}/api/visitors`)},{method:"POST",body:JSON.stringify(o),credentials:"omit",referrerPolicy:"origin",keepalive:true}).catch(function(){})}catch(e){}}` +
   `var at=0;setInterval(function(){try{if(location.pathname!==last){last=location.pathname;at=0}if(at<0||d.visibilityState!=="visible")return;at++;if(at>=3){at=-1;send()}}catch(e){}},1000)}catch(e){}})();`;
+
+/** Whose the line is. `profiles`: revenuenomad.com's, where only a fractional's own page counts. */
+const lineFor = (key: string, profiles: boolean): [string, string][] => [["data-site", key], ...(profiles ? [["data-profiles", "/operators/"] as [string, string]] : [])];
+/**
+ * The line a website adds. It asks Merlin for the script only once the page has loaded. A plain script tag, async or not, holds up the
+ * page's load event, and everything a site starts then, for as long as Merlin takes to answer.
+ */
+export const siteLine = (origin: string, key: string, profiles = false): string =>
+  `<script>(function(w,d){function go(){setTimeout(function(){var s=d.createElement("script");s.src="${origin}/api/visitors/script";${lineFor(key, profiles).map(([k, v]) => `s.setAttribute("${k}","${v}");`).join("")}d.head.appendChild(s)},0)}d.readyState==="complete"?go():w.addEventListener("load",go)})(window,document)</script>`;
+/** The second choice, for a website that runs no script written in its own pages (its content security policy wants a nonce): there the page waits for Merlin. */
+export const plainLine = (origin: string, key: string, profiles = false): string => `<script async src="${origin}/api/visitors/script" ${lineFor(key, profiles).map(([k, v]) => `${k}="${v}"`).join(" ")}></script>`;

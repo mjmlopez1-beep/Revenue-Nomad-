@@ -1,16 +1,18 @@
 /**
- * The scheduler's part (lib/jobs.ts): the list of profiles, what is past its time, yesterday's counts in the log, and "A company looked at
- * you", a switch in Notifications like the others (lib/inbox.ts "looking"): Slack and the bell on the day, one line in Monday's email.
+ * The scheduler's part (lib/jobs.ts): the list of profiles, what is past its time, the day's list of what looked at others (pool.ts),
+ * yesterday's counts in the log, and "A company looked at you", a switch in Notifications like the others (lib/inbox.ts "looking"): Slack and the bell on the day, one line in Monday's email.
  *
  * Slack names the company to a member who can see it, once a company a day. The bell and the email's line wait in the state file, so they say
  * that a company looked, or how many, and never which. Nothing names a person, and a member's own client is never news.
  */
 import { FIXED_NAMES, emptyWatch, fixedPref, logAlert, pushInbox, type QueuedLine } from "../inbox";
+import { sweepLimits } from "../rateLimit";
 import { loadSeed, loadState, tableInternals, type Member } from "../table";
 import { POOL_DAYS, dayOf, deservesAlert } from "./core";
 import { visitorsOn } from "./env";
+import { makePool } from "./pool";
 import { lookingCount, visitorFacts, type VisitorFacts } from "./read";
-import { flushVisitors, noteActed, sees, sayVisitorDay, sweepVisitors, syncProfiles, visitorsPool } from "./store";
+import { flushVisitors, forgetOld, noteActed, sees, sayVisitorDay, sweepVisitors, syncProfiles, visitorsPool } from "./store";
 import { countWords, lookedWords, visitLine } from "./words";
 
 /** Slack posts one member gets in a day, over all companies. */
@@ -31,7 +33,10 @@ export async function visitorsTick(nowMs = Date.now()): Promise<number> {
   try {
     await sweepVisitors(nowMs);
     if (!visitorsOn()) return 0;
-    await syncProfiles();
+    sweepLimits(nowMs);
+    forgetOld(nowMs);
+    await syncProfiles(nowMs);
+    await makePool(nowMs);
     await sayVisitorDay(nowMs);
     if (Math.abs(nowMs - actedAt) >= HOUR) {
       actedAt = nowMs;
@@ -105,7 +110,7 @@ async function post(m: Member, rows: VisitorFacts["mine"], today: string, nowMs:
     const ok = await n.postToKind(
       m.id, "slack",
       {
-        kind: "watch", count: 1, headline: lookedWords(name, r), lines: [visitLine(r)], footer: "Once a day for each company. Turn it off in Notifications.",
+        kind: "watch", count: 1, headline: lookedWords(name, r), lines: [visitLine(r)], footer: "You can turn these posts off in Notifications.",
         ...(id ? { url: `${at}&write=1`, button: "Write a note", second: { text: "See the visits", url: at } } : { url: at, button: "See the visits" }),
         entries: [{ title: visitLine(r).replace(/\.$/, ""), ...(id ? { image: { url: `${base}/api/logo/${encodeURIComponent(id)}?mail=1`, alt: name } } : {}) }],
       },

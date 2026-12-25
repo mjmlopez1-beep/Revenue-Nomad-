@@ -2,24 +2,30 @@
 
 /**
  * "Who's looking", Crystal Ball's third view (RN_VISITORS, lib/visitors; owner approved the design Dec 24, 2026): the companies
- * Merlin could name that looked at the member's own profile or website, and those that looked at 3 or more others of their function.
+ * Merlin could name that looked at the member's own profile or website, and those that looked at 3 or more others: of their function, or
+ * of any while too few in theirs have a place here (view.peers).
  * One company opens with why now, its visits, the person the member can reach there and the one next step (NextStep.tsx, the same
  * draft as everywhere, with "Don't mention the visit" above it). A section with nothing in it is not drawn. On a phone the list, the
  * company and "Where Merlin looks" are screens of their own, each with its own entry on the history, so Back goes to the list.
  *
  * The words (lib/visitors/words.ts) name the company and never the person: Merlin can't tell who it was.
+ *
+ * A company the member's plan doesn't name (view.plan) comes from the server with no name, website or id, only what it is, and is drawn from
+ * that alone: Free, and Pro or Ultra once the month's names are used. Its one button leads to the plan that names it.
  */
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CompanyLogo, coTint, companyInitials, useToast } from "../../ui/shared";
 import { openBackEntry } from "../../ui/layer";
 import type { CompanyRecord } from "@/lib/company/record";
-import type { OwnRow } from "@/lib/visitors/core";
+import type { PipelineRec } from "@/lib/pipeline";
+import { NAMES_MONTH_MAX, type OwnRow } from "@/lib/visitors/core";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
-import { ADD_WORDS, countWords, dayWord, isNews, lookedWords, othersOne, othersWords, peersWord, readPricing, trailOf, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
+import { ADD_WORDS, countWords, dayWord, isNews, kindTitle, kindWords, lookedWords, monthWords, moreWords, namesUsed, newFunctionWords, newNames, othersOne, othersWords, peersWord, readPricing, seeNames, sizePlace, tieWords, trailOf, unnamedWords, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
 import type { RnLinkWire } from "@/lib/rnlink/model";
 import { openPlans } from "../Billing";
+import { HowThis } from "../HowThis";
 import { copyText, useMedia } from "../hooks";
-import { shown, type CoInfo } from "../model";
+import type { CoInfo } from "../model";
 import { usePipeline } from "../pipelineStore";
 import { call as askRn } from "../rnlink/RnLink";
 import { openSettings } from "../settings/at";
@@ -28,9 +34,9 @@ import { useUi } from "../ui";
 import { PageShell } from "./frames";
 import { Ic } from "./icons";
 import { Av, CoLogo, Wait } from "./parts";
-import { coFacts, coTitle } from "./model";
+import { coTitle } from "./model";
 import { pipeAddedToast, useCoActs } from "./data";
-import { dealOf, dealWord, stepWords } from "./dealState";
+import { askedOf, dealOf, dealWord, pastTarget, stepWords } from "./dealState";
 import { setLookCount } from "./lookCount";
 import { FromVisit } from "./LookNote";
 import { useNextStep } from "./NextStep";
@@ -39,8 +45,8 @@ import "./looking.css";
 const API = "/api/visitors/mine";
 type Own = LookingRow & OwnRow;
 const isOwn = (r: LookingRow): r is Own => !!r.days;
-/** A card's own key: its place in the list when nothing names the company. */
-const keyOf = (r: LookingRow, n: number) => r.id ?? r.website ?? `locked ${n}`;
+/** Its own key, the same when it gets a record or a name. Slack's link names a company by its id. */
+const isAt = (r: LookingRow, sel: string | null) => !!sel && (r.key === sel || r.id === sel);
 /** A website in a headline never breaks at its hyphen (a word joiner after it, which takes no room). */
 const whole = (name: string) => name.replace(/-/g, "-\u2060");
 
@@ -81,15 +87,17 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
     void ask().then((r) => (r.view ? setView(r.view) : setFailed(true)));
   }, []);
   // Read again when the member says what they do: whose peers they are changes with it.
-  useEffect(load, [load, c.me.function]);
+  // A plan taken, or a company opened in the trial, changes what shows by name.
+  const opened = useMemo(() => [...(view?.mine ?? []), ...(view?.others ?? [])].filter((r) => r.id && r.shut && c.byId.get(r.id) && !c.byId.get(r.id)!.c.hidden).length > 0, [view, c.byId]);
+  useEffect(load, [load, c.me.function, c.me.plan?.name, c.me.plan?.tier, opened]);
   useEffect(() => void (view && (lookOpenedDone(), setLookCount(view.mine.filter(isNews).length))), [view]);
 
   const mine = view?.mine ?? [];
   const others = view?.others ?? [];
   const at = tab === "you" && !mine.length && others.length ? "others" : tab === "others" && !others.length ? "you" : tab;
   const groups = at === "you" ? groupsOf(mine) : [{ name: null, rows: others }];
-  const rows = groups.flatMap((g) => g.rows).map((r, n) => ({ r, k: keyOf(r, n) }));
-  const ids = useMemo(() => [...new Set([...(view?.mine ?? []), ...(view?.others ?? [])].flatMap((r) => (r.id && !r.locked ? [r.id] : [])))], [view]);
+  const rows = groups.flatMap((g) => g.rows).map((r) => ({ r, k: r.key }));
+  const ids = useMemo(() => [...new Set([...(view?.mine ?? []), ...(view?.others ?? [])].flatMap((r) => (r.id && !r.shut ? [r.id] : [])))], [view]);
   const step = useNextStep(ids);
   // Slack's "Write a note": the company's next step, once it is here.
   const [wrote, setWrote] = useState(false);
@@ -105,11 +113,15 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
   }, [view, c.byId]);
   useEffect(() => void (filed && load()), [filed, load]);
 
-  const picked = rows.find((x) => x.k === sel) ?? null;
+  const picked = rows.find((x) => isAt(x.r, sel)) ?? null;
   const row = picked ?? rows[0] ?? null;
   const one = useMedia("(max-width: 999px)");
   useScreen(setup && !!row, () => setSetup(false));
   useScreen(one && !setup && !!picked, () => setSel(null));
+  // On a phone the company is a screen of its own: closed, the list is where it was.
+  const listAt = useRef(0);
+  const alone = one && !!picked;
+  useLayoutEffect(() => void (alone || !listAt.current || (window.scrollTo(0, listAt.current), (listAt.current = 0))), [alone]);
 
   if (!view)
     return (
@@ -135,30 +147,35 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
       <PageShell template="list">
         <div className="u3-wrap" data-looking="setup">
           {row ? <Back onClick={() => setSetup(false)} /> : head}
-          <SetUp view={view} set={setView} title={row ? "Where Merlin looks" : view.places.some((p) => p.status === "working") ? countWords(0) : "See which companies look at you."} />
+          <SetUp view={view} set={setView} title={row ? "Where Merlin looks" : view.places.some((p) => p.status === "working" && p.settled) ? countWords(0) : "See which companies look at you."} />
+          {row ? null : <div className="lk-set"><Hidden rows={view.hidden} set={setView} /></div>}
         </div>
       </PageShell>
     );
   const news = mine.filter(isNews).length;
-  const peers = othersWords(others.length, view.fn);
+  const peers = othersWords(others.length, view.peers);
+  const unnamed = (at === "you" ? mine.filter(isNews) : others).filter((r) => r.locked).length;
+  /** Pro or Ultra with none of the month's names left, and a company here that has none. */
+  const full = !!view.plan && view.plan.name !== "free" && view.plan.used >= NAMES_MONTH_MAX[view.plan.name] && rows.some((x) => x.r.locked);
   const go = (t: "you" | "others") => (setTab(t), setSel(null));
   return (
     <PageShell template="list">
       <div className={`u3-wrap lk${picked ? " picked" : ""}`} data-looking="list">
         <div className="lk-top">
           {head}
-          <h1 className="lk-h1">{at === "you" ? countWords(news, mine.filter((r) => r.client && r.dayCount).length) : peers.head}</h1>
-          {at === "others" ? <p className="lk-line">{peers.line}</p> : null}
+          <h1 className="lk-h1">{at === "you" ? full && unnamed && unnamed < news ? moreWords(unnamed) : countWords(news, mine.filter((r) => r.client && r.dayCount).length) : peers}</h1>
+          {at === "others" && view.from && view.peers ? <p className="lk-line">{newFunctionWords(view.from)}</p> : null}
+          {view.plan ? <Names plan={view.plan} today={view.today} full={full} unnamed={rows.filter((x) => x.r.locked).length} /> : null}
         </div>
         <div className="lk-cols">
           <div className="lk-list">
             {mine.length && others.length ? (
               <div className="m-seg lk-seg" role="group" aria-label="Who they looked at">
                 <button type="button" aria-pressed={at === "you"} onClick={() => go("you")}>
-                  At you{news ? ` · ${news}` : ""}
+                  At you{news ? `\u00a0·\u00a0${news}` : ""}
                 </button>
                 <button type="button" aria-pressed={at === "others"} onClick={() => go("others")}>
-                  At other {peersWord(view.fn)} · {others.length}
+                  At other {`${peersWord(view.peers)}\u00a0· ${others.length}`.replace("· ", "·\u00a0")}
                 </button>
               </div>
             ) : null}
@@ -172,13 +189,14 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
                     const k = rows.find((x) => x.r === r)!.k;
                     return (
                       <li key={k}>
-                        <Card r={r} i={r.id ? c.byId.get(r.id) ?? null : null} rec={r.id ? step.records.get(r.id) ?? null : null} today={view.today} on={k === row.k} onClick={() => (setSel(k), window.scrollTo({ top: 0 }))} />
+                        <Card r={r} i={r.id ? c.byId.get(r.id) ?? null : null} rec={r.id ? step.records.get(r.id) ?? null : null} today={view.today} on={k === row.k} onClick={() => ((listAt.current = one ? window.scrollY : 0), setSel(k), window.scrollTo({ top: 0 }))} />
                       </li>
                     );
                   })}
                 </ul>
               </Fragment>
             ))}
+            <Hidden rows={view.hidden} set={setView} />
             <button type="button" className="lk-text" onClick={() => (setSetup(true), window.scrollTo({ top: 0 }))}>
               Where Merlin looks
             </button>
@@ -187,12 +205,89 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
             <div className="lk-phone">
               <Back onClick={() => setSel(null)} />
             </div>
-            <One key={row.k} r={row.r} rec={row.r.id ? step.records.get(row.r.id) ?? null : null} today={view.today} fn={view.fn} go={step.go} set={(v) => (setView(v), setSel(null))} />
+            <One key={row.k} plan={view.plan} r={row.r} rec={row.r.id ? step.records.get(row.r.id) ?? null : null} today={view.today} fn={view.peers} go={step.go} hold={() => setSel(row.r.key)} set={(v) => (setView(v), setSel((x) => (isAt(row.r, x) ? null : x)))} />
           </div>
         </div>
       </div>
       <FromVisit.Provider value>{step.sheet}</FromVisit.Provider>
     </PageShell>
+  );
+}
+
+/** What the plan names: on Free the way to names, on Pro and Ultra how many of the month's are used, and once they all are, when the next come. */
+export function Names({ plan, today, full, unnamed }: { plan: NonNullable<LookingView["plan"]>; today: string; full: boolean; unnamed: number }) {
+  if (plan.name === "free")
+    return unnamed ? (
+      <button type="button" className="m-btn m-btn-primary lk-see" onClick={() => openPlans("looking")}>
+        {seeNames(unnamed)}
+      </button>
+    ) : null;
+  const month = monthWords(today).month;
+  if (full)
+    return (
+      <article className="lk-detail lk-full" data-looking-full>
+        <span className="lk-tab gold">{namesUsed(plan)}</span>
+        <h2>{newNames(plan.name, today)}</h2>
+        {plan.ultra ? (
+          <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("looking")}>
+            Get {NAMES_MONTH_MAX.ultra} with Ultra
+          </button>
+        ) : null}
+      </article>
+    );
+  const share = Math.min(1, plan.used / NAMES_MONTH_MAX[plan.name]);
+  return (
+    <div className="lk-use">
+      <p>
+        <b>{namesUsed(plan)}</b>
+        <span>{month}</span>
+      </p>
+      <i aria-hidden>
+        <i style={{ width: `${share * 100}%` }} />
+      </i>
+    </div>
+  );
+}
+/** One company the plan doesn't name: what it did, what it is, and what its name opens. The blurred shapes hold nothing. */
+export function OneUnnamed({ r, plan, today, fn }: { r: LookingRow; plan: NonNullable<LookingView["plan"]>; today: string; fn: string | null }) {
+  const own = isOwn(r);
+  const chips = [r.about.size, r.about.place, r.about.know ? KNOW : null].filter((x): x is string => !!x);
+  const lines = ["Company", r.opens?.person ? "Who to write to" : null, r.opens?.way ? "Your way in" : null].filter((x): x is string => !!x);
+  return (
+    <div className="lk-both">
+      <article className="lk-detail" data-looking-one>
+        <span className="lk-tab">{own ? "Looked at you" : "Looked at others"}</span>
+        <h2 className="big">{own ? unnamedWords(r.about, r) : othersOne(kindWords(r.about), fn)}</h2>
+        {chips.length ? (
+          <p className="lk-chips">
+            {chips.map((x) => (
+              <span key={x}>{x}</span>
+            ))}
+          </p>
+        ) : null}
+        <ul className="lk-blur" aria-hidden>
+          {lines.map((x, n) => (
+            <li key={x}>
+              {x}
+              <i style={{ width: [148, 112, 128][n] }} />
+            </li>
+          ))}
+        </ul>
+        {plan.name === "free" || plan.ultra ? (
+          <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("looking")}>
+            {plan.name === "free" ? seeNames(1) : `Get ${NAMES_MONTH_MAX.ultra} with Ultra`}
+          </button>
+        ) : (
+          <p className="lk-in lk-next">{newNames(plan.name, today)}</p>
+        )}
+      </article>
+      {r.about.hiring ? (
+        <article className="lk-detail">
+          <span className="lk-tab gold">Open role</span>
+          <h2>This company is hiring a {r.about.hiring}.</h2>
+        </article>
+      ) : null}
+    </div>
   );
 }
 
@@ -259,7 +354,13 @@ const Back = ({ onClick }: { onClick: () => void }) => (
 
 /** The company's logo, by its record, or by its website when Merlin has no record of it yet. */
 function Logo({ r, i, s }: { r: LookingRow; i: CoInfo | null; s: number }) {
-  if (i) return <CoLogo i={i} s={s} />;
+  if (r.locked && !r.id)
+    return (
+      <span className="lk-lock" aria-hidden style={{ width: s, height: s }}>
+        <Ic n="lock" />
+      </span>
+    );
+  if (i && (r.locked || !r.shut)) return <CoLogo i={i} s={s} />;
   const name = r.name ?? r.website;
   return (
     <span className={`m-logo${name ? "" : " locked"}`} data-initials={name ? companyInitials(name).slice(0, 2) : undefined} aria-hidden style={{ "--s": `${s}px`, "--fs": `${Math.round(s / 2.6)}px`, ...(name ? { "--mt-bg": coTint(name).background, "--mt-fg": coTint(name).color } : {}) } as React.CSSProperties}>
@@ -267,31 +368,26 @@ function Logo({ r, i, s }: { r: LookingRow; i: CoInfo | null; s: number }) {
     </span>
   );
 }
-const nameOf = (r: LookingRow, i: CoInfo | null) => (r.locked ? (i ? coTitle(i) : "A locked company") : (r.name ?? r.website ?? "This company"));
-/** What the company is: its industry, its size, its place. */
-function factsOf(r: LookingRow, i: CoInfo | null): string[] {
-  if (!i) return [];
-  if (r.locked) return [coFacts(i)].filter(Boolean);
-  const size = shown(i.c.cells.employees);
-  return [shown(i.c.cells.industry) ?? "", size ? `${size} people` : "", shown(i.c.cells.hq) ?? ""].filter(Boolean);
-}
+const nameOf = (r: LookingRow, i: CoInfo | null) => (r.locked ? (i ? coTitle(i) : kindTitle(r.about)) : (r.name ?? r.website ?? "This company"));
+const KNOW = "You know someone here";
+/** Its row in Notifications (settings/SettingsPage.tsx NotifSec). */
+const ALERT_ROW = "notif-looking";
 /** Why now, as the company's one record says it (lib/company/record.ts), without its name. */
 const whyOf = (r: LookingRow, rec: CompanyRecord | null) => (!r.locked && rec?.reason ? whyShort(rec.reason.line, rec.name) : null);
 const CLIENT_WORDS = { now: "Your client", past: "Past client" } as const;
 
-/** One company in the list: its name, one line that says something new, and what stands out. */
+/** One company in the list: its name or its kind, its size and place, and what stands out. */
 export function Card({ r, i, rec, today, on, onClick }: { r: LookingRow; i: CoInfo | null; rec: CompanyRecord | null; today: string; on: boolean; onClick: () => void }) {
   const own = isOwn(r);
-  const why = whyOf(r, rec);
-  const way = r.locked || r.client ? null : wayTag(rec);
-  // An earlier one says when it looked, so why now is a tag there.
+  const way = r.locked || r.client ? (r.about.know ? KNOW : null) : wayTag(rec);
+  // An earlier one says when it looked.
   const late = own && !r.dayCount;
-  const line = late ? whereWords(r) : why ?? (own ? whereWords(r) : factsOf(r, i).slice(0, 2).join(" · ") || null);
+  const line = late ? whereWords(r) : sizePlace(r.about) ?? (own ? whereWords(r) : r.locked ? null : r.about.kind);
   const tags = [
     r.client ? ["client", CLIENT_WORDS[r.client]] : null,
+    !r.client && r.about.hiring ? ["way", `Hiring a ${r.about.hiring}`] : null,
     own && !late && r.back ? ["again", "Back again"] : null,
     own && !late && readPricing(r) ? ["hot", "Read pricing"] : null,
-    late && why ? ["", why] : null,
     way ? ["way", way] : null,
   ].filter((x): x is string[] => !!x);
   return (
@@ -302,7 +398,7 @@ export function Card({ r, i, rec, today, on, onClick }: { r: LookingRow; i: CoIn
           <b>{nameOf(r, i)}</b>
           {own && !late ? <span>{dayWord(r.latest, today)}</span> : null}
         </span>
-        {line ? <span className={`lk-sub${line === why ? " why" : ""}`}>{line}</span> : null}
+        {line ? <span className="lk-sub">{line}</span> : null}
         {tags.length ? (
           <span className="lk-tags">
             {tags.map(([k, t]) => (
@@ -318,8 +414,18 @@ export function Card({ r, i, rec, today, on, onClick }: { r: LookingRow; i: CoIn
   );
 }
 
+/** Who the card shows at a company: the way in, or, once something went out, the person the deal is with, as the button writes to them. */
+export function personAt(rec: Pick<CompanyRecord, "wayIn"> | null, deal: PipelineRec | null): { is: string; label: string; sub: string | null; tie: string | null } | null {
+  if (pastTarget(deal)) return deal!.to.name && !deal!.other && !askedOf(deal) ? { is: "Your contact there", label: deal!.to.name, sub: deal!.to.role ?? null, tie: null } : null;
+  const n = rec?.wayIn?.nodes.find((x) => x.role !== "you" && x.label !== "Who decides");
+  return n ? { is: n.role === "decides" ? "Who decides there" : "Your way in", label: n.label, sub: n.sub ?? null, tie: tieWords(n.role === "decides" ? wayTag(rec) : rec!.wayIn.head) } : null;
+}
+
 /** One company: why now, its visits, who the member can reach there, and the next step. */
-export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: CompanyRecord | null; today: string; fn: string | null; go: (id: string) => void; set: (v: LookingView) => void }) {
+export function One({ plan, ...x }: { plan: LookingView["plan"]; r: LookingRow; rec: CompanyRecord | null; today: string; fn: string | null; go: (id: string) => void; /** Stay on this one while it gets its record. */ hold: () => void; set: (v: LookingView) => void }) {
+  return plan && x.r.locked ? <OneUnnamed r={x.r} plan={plan} today={x.today} fn={x.fn} /> : <OneNamed {...x} />;
+}
+function OneNamed({ r, rec, today, fn, go, hold, set }: { r: LookingRow; rec: CompanyRecord | null; today: string; fn: string | null; go: (id: string) => void; hold: () => void; set: (v: LookingView) => void }) {
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
@@ -331,19 +437,21 @@ export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: Compan
   const said = r.locked ? "This company" : name;
   const own = isOwn(r);
   const deal = r.id ? dealOf(pipe?.entries, r.id) : null;
-  const [kind, ...rest] = factsOf(r, i);
+  const kind = r.about.kind;
+  const rest = sizePlace(r.about);
   const why = whyOf(r, rec);
   const trail = own ? trailOf(r, today).slice(0, 7) : [];
-  const way = r.locked || r.client ? null : rec?.wayIn;
-  const who = way?.nodes.find((n) => n.role !== "you" && n.label !== "Who decides") ?? null;
-  const tie = who && way ? (who.role === "decides" ? wayTag(rec) : way.head.replace(/\.$/, "")) : null;
+  const who = r.locked || r.client ? null : personAt(rec, deal);
+  const tie = who?.tie ?? null;
   const wrong = async () => {
     setBusy(true);
     const x = await ask({ op: "wrong", website: r.website });
     setBusy(false);
     if (!x.view) return toast(x.error!, true);
     set(x.view);
-    toast(`${name} is hidden.`, false, { action: { label: "Undo", onClick: () => void ask({ op: "right", website: r.website }).then((y) => (y.view ? set(y.view) : toast(y.error!, true))) } });
+    const ref = x.view.hidden.find((h) => h.website === r.website)?.ref;
+    const action = { label: "Undo", onClick: () => void ask({ op: "right", ref }).then((y) => (y.view ? set(y.view) : toast(y.error!, true, { action }))) };
+    toast(`${name} is hidden.`, false, { action });
   };
   return (
     <article className="lk-detail" data-looking-one>
@@ -352,7 +460,7 @@ export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: Compan
         <div>
           {r.locked ? <b>{name}</b> : null}
           {kind ? <small>{kind}</small> : null}
-          {rest.length ? <small>{rest.join(" · ")}</small> : null}
+          {rest ? <small>{rest}</small> : null}
           {r.client ? (
             <span className="lk-tags">
               <i className="client">{CLIENT_WORDS[r.client]}</i>
@@ -378,7 +486,7 @@ export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: Compan
       ) : null}
       {who ? (
         <>
-          <p className="lk-role">{who.role === "decides" ? "Who decides there" : "Your way in"}</p>
+          <p className="lk-role">{who.is}</p>
           <div className="lk-person">
             <Av name={who.label} s={42} />
             <div>
@@ -391,8 +499,8 @@ export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: Compan
           </div>
         </>
       ) : null}
-      {r.locked || r.client ? (
-        <button type="button" className={`m-btn ${r.locked ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => (r.id ? c.openCompany(r.id) : openPlans("locked"))}>
+      {r.locked || r.client || r.shut ? (
+        <button type="button" className={`m-btn ${r.shut ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => (r.id ? c.openCompany(r.id) : openPlans("looking"))}>
           {r.id ? "Open the company" : "See Pro"}
         </button>
       ) : r.id ? (
@@ -403,13 +511,13 @@ export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: Compan
           {deal ? (
             <p className="lk-in">{dealWord(deal)}</p>
           ) : (
-            <button type="button" className="m-btn m-btn-secondary" disabled={acts.busy === r.id} onClick={() => void acts.addPipe(r.id!).then((x) => pipeAddedToast(toast, x, { id: r.id!, openCompany: c.openCompany, draft: () => go(r.id!) }))}>
+            <button type="button" className="m-btn m-btn-secondary" disabled={acts.busy === r.id} onClick={() => void acts.addPipe(r.id!).then((x) => pipeAddedToast(toast, x, { id: r.id!, openCompany: c.openCompany, draft: () => go(r.id!), behind: true }))}>
               Add to targets
             </button>
           )}
         </>
       ) : (
-        <button type="button" className="m-btn m-btn-primary" onClick={() => ui.openAdd({ query: r.website ?? "", mode: "company" })}>
+        <button type="button" className="m-btn m-btn-primary" onClick={() => (hold(), ui.openAdd({ query: r.website ?? "", mode: "company" }))}>
           Add this company
         </button>
       )}
@@ -422,12 +530,63 @@ export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: Compan
   );
 }
 
+/** After "Show again": it is on the list again, or only off this one. It may have no visit left to show, or others may have said it is wrong too. */
+export const againWords = (name: string, r: LookingRow, v: Pick<LookingView, "mine" | "others">): string =>
+  [...v.mine, ...v.others].some((x) => (!!r.id && x.id === r.id) || (!!r.website && x.website === r.website)) ? `${name} is back on your list.` : `${name} is off your hidden list.`;
+/** What this member hid with "Wrong company?", behind one line, each with its way back. */
+export function Hidden({ rows, set }: { rows: LookingView["hidden"]; set: (v: LookingView) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!rows.length) return null;
+  return (
+    <>
+      <button type="button" className="lk-text" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {rows.length} hidden
+      </button>
+      {open ? <HiddenList rows={rows} set={set} /> : null}
+    </>
+  );
+}
+export function HiddenList({ rows, set }: { rows: LookingView["hidden"]; set: (v: LookingView) => void }) {
+  const c = useApp();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const again = async (r: LookingView["hidden"][number], name: string) => {
+    setBusy(true);
+    const x = await ask({ op: "right", ref: r.ref });
+    setBusy(false);
+    if (!x.view) return toast(x.error!, true);
+    set(x.view);
+    toast(againWords(name, r, x.view));
+  };
+  return (
+    <ul className="lk-hidden">
+      {rows.map((r) => {
+        const i = r.id ? c.byId.get(r.id) ?? null : null;
+        const name = nameOf(r, i);
+        return (
+          <li key={r.ref}>
+            <Logo r={r} i={i} s={36} />
+            <b>{name}</b>
+            <button type="button" className="m-btn m-btn-secondary m-btn-sm" aria-label={`Show ${name} again`} disabled={busy} onClick={() => void again(r, name)}>
+              Show again
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** The places Merlin looks, on or off, and the way to its alerts. */
 export function SetUp({ view, set, title }: { view: LookingView; set: (v: LookingView) => void; title: string }) {
   const c = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [site, setSite] = useState("");
+  /** The website being corrected: one that was never heard from. */
+  const [edit, setEdit] = useState<string | null>(null);
+  /** The website whose Remove was tapped once: one with visits asks again. */
+  const [drop, setDrop] = useState<string | null>(null);
   const profile = useAddProfile(set);
   const send = async (body: object) => {
     setBusy(true);
@@ -439,7 +598,9 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
   };
   const own = view.places.filter((p) => p.kind === "website");
   const waits = own.find((p) => p.status === "waiting") ?? null;
-  const mail = waits?.line ? `mailto:?subject=${encodeURIComponent(`One line for ${waits.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line to every page of ${waits.website}, just before </head>:\n\n${waits.line}\n\nThank you.`)}` : null;
+  const editing = !!waits && !waits.connected && edit === waits.id;
+  const mail = waits?.line ? `mailto:?subject=${encodeURIComponent(`One line for ${waits.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line to every page of ${waits.website}, just before </head>:\n\n${waits.line}\n\nIf the website blocks scripts written in its pages, use this one instead:\n\n${waits.plain}\n\nThank you.`)}` : null;
+  const copy = (line: string) => void copyText(line).then((ok) => toast(ok ? "Copied, now paste it just before </head> on your website." : line, !ok));
   return (
     <div className="lk-set">
       <article className="lk-detail">
@@ -451,6 +612,11 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
               <div>
                 <b>{p.kind === "profile" ? "Revenue Nomad profile" : p.website}</b>
                 <small>{p.missing ? "No public profile under your sign-in email" : !p.linked ? "Not on Merlin yet" : p.status === "working" ? "Working" : p.status === "off" ? "Off" : p.kind === "profile" ? "Waiting for its first visit" : "Waiting for the line"}</small>
+                {p.kind === "website" ? (
+                  <button type="button" className="lk-drop" aria-label={`Remove ${p.website}`} disabled={busy} onClick={() => (p.connected && drop !== p.id ? setDrop(p.id) : void send({ op: "unsite", id: p.id }))}>
+                    {drop === p.id ? "Remove it with its visits" : "Remove"}
+                  </button>
+                ) : null}
               </div>
               {p.linked ? (
                 <button type="button" role="switch" aria-checked={p.on} aria-label={p.kind === "profile" ? "Revenue Nomad profile" : p.website!} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />
@@ -462,23 +628,35 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
             </li>
           ))}
         </ul>
-        {view.sites && waits ? (
+        {view.sites && waits && !editing ? (
           <>
-            <button type="button" className="m-btn m-btn-primary" onClick={() => void copyText(waits.line!).then((ok) => toast(ok ? "Copied. Paste it just before </head> on your website." : waits.line!, !ok))}>
+            <button type="button" className="m-btn m-btn-primary" onClick={() => copy(waits.line!)}>
               Copy the line
             </button>
             <a className="m-btn m-btn-secondary" href={mail!}>
               Email my web person
             </a>
+            <HowThis>
+              <p>Use the plain line if your website blocks scripts written in its pages.</p>
+              <p>If your website has a content security policy, allow {/\/\/([^"/]+)/.exec(waits.plain!)?.[1] ?? "Merlin"} in it for scripts and connections.</p>
+              <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => copy(waits.plain!)}>
+                Copy the plain line
+              </button>
+            </HowThis>
+            {waits.connected ? null : (
+              <button type="button" className="lk-text" onClick={() => (setSite(waits.website!), setEdit(waits.id))}>
+                Change the website
+              </button>
+            )}
           </>
-        ) : view.sites && !own.length ? (
-          <form onSubmit={(e) => (e.preventDefault(), void send({ op: "site", website: site }))}>
+        ) : view.sites && (editing || !own.length) ? (
+          <form onSubmit={(e) => (e.preventDefault(), void send({ op: "site", website: site, ...(editing ? { id: edit } : {}) }).then((ok) => ok && setEdit(null)))}>
             <label className="lk-label" htmlFor="lk-site">
               Your website
             </label>
             <input id="lk-site" className="lk-in-site" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} placeholder="yourname.com" value={site} onChange={(e) => setSite(e.target.value)} />
             <button type="submit" className="m-btn m-btn-primary" disabled={busy || !site.trim()}>
-              Add my website
+              {editing ? "Save my website" : "Add my website"}
             </button>
           </form>
         ) : null}
@@ -487,7 +665,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
       <article className="lk-detail lk-row">
         <Ic n="bell" />
         <b>Hear when a company looks.</b>
-        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openSettings(c.openPage, "notif")}>
+        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openSettings(c.openPage, "notif", null, ALERT_ROW)}>
           Choose alerts
         </button>
       </article>

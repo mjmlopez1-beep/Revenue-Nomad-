@@ -196,7 +196,7 @@ export function Full({ d }: { d: PortalReport["data"] }) {
   );
 }
 
-type Score = VisitorScore & { limits: { day: number; month: number }; line: string | null; /** The owner alone. */ names?: NamedCompany[] };
+type Score = VisitorScore & { limits: { day: number; month: number }; line: string | null; /** For a site that blocks scripts written in its pages. */ plain: string | null; /** The owner alone, and how many of all names are not checked. */ names?: NamedCompany[]; unchecked?: number };
 const num = (n: number) => n.toLocaleString("en-US");
 /** The first test: people at known employers each open one profile from work, and the owner says Right or Wrong. */
 export const TEST_PEOPLE = 30;
@@ -234,28 +234,31 @@ export function LookingCard({ d }: { d: Score }) {
         {ruled.map((x) => (
           <Line key={x.k} icon="x" title={RULED_WORDS[x.k]} n={num(x.n)} />
         ))}
-        <Line icon="coin" title="Firecrawl credits" sub={`Stops at ${d.limits.day} paid answers a day, ${d.limits.month} a month`} n={num(sum((x) => x.credits))} />
+        <Line icon="coin" title="Firecrawl credits" sub={`Stops at ${num(d.limits.day)} a day, ${num(d.limits.month)} a month`} n={num(sum((x) => x.credits))} />
       </ul>
       {d.line ? (
         <div className="a3-acts">
           <button type="button" className="a3-btn" onClick={() => void copyText(d.line!)}>
             Copy the site&apos;s line
           </button>
+          <button type="button" className="a3-btn" onClick={() => void copyText(d.plain!)}>
+            Copy the plain line
+          </button>
         </div>
       ) : null}
-      <What>Test 1 comes first: {TEST_PEOPLE} people at known employers each open one profile from work, and the owner says Right or Wrong. A name shows only when the company&apos;s own network, its own address or two sources say so. The line goes just before the end of the head on revenuenomad.com&apos;s /operators/ pages, and on no other page.</What>
+      <What>Test 1 comes first: {TEST_PEOPLE} people at known employers each open one profile from work, and the owner says Right or Wrong. A name shows only when the company&apos;s own network, its own address or two sources say so. The line goes just before the end of the head on revenuenomad.com&apos;s /operators/ pages, and on no other page. It loads after the page does, so a page never waits for Merlin. The plain line does make it wait: use that one only if the site blocks scripts written in its pages. A site with a content security policy also has to allow Merlin&apos;s address there, for scripts and for connections.</What>
     </article>
   );
 }
 
 /** The companies Merlin named, for the owner alone: how each was found, and Right or Wrong, which settles it for everyone. Never whose page they read. */
-export function NamesCard({ names, mark }: { names: NamedCompany[]; mark: (website: string, verdict: "right" | "wrong" | null) => Promise<void> }) {
+export function NamesCard({ names, unchecked, mark }: { names: NamedCompany[]; unchecked: number; mark: (website: string, verdict: "right" | "wrong" | null) => Promise<void> }) {
   const [busy, setBusy] = useState<string | null>(null);
-  const left = names.filter((x) => !x.owner).length;
+  const left = Math.max(unchecked, names.filter((x) => !x.owner).length);
   return (
     <article className="a3-card" data-a3-names>
       <Tab tone={left ? "gold" : "moss"}>Only you see these</Tab>
-      <h2>{left ? `Check ${plural(left, "name")}.` : names.length === 1 ? "The one name is checked." : `All ${names.length} names are checked.`}</h2>
+      <h2>{left ? `Check ${plural(left, "name")}.` : names.length === 1 ? "The one name is checked." : "All names are checked."}</h2>
       <ul className="a3-list">
         {names.map((x) => (
           <li key={x.website}>
@@ -279,21 +282,36 @@ export function NamesCard({ names, mark }: { names: NamedCompany[]; mark: (websi
     </article>
   );
 }
+/** Merlin's visits are in a database of their own: with it away the card says so. */
+export const LookingAway = ({ again }: { again: () => void }) => (
+  <article className="a3-card" data-a3-looking-away>
+    <Tab tone="moss">Who&apos;s looking</Tab>
+    <h2>The visits couldn&apos;t be read.</h2>
+    <div className="a3-acts">
+      <button type="button" className="a3-btn" onClick={again}>
+        Try again
+      </button>
+    </div>
+  </article>
+);
 function Looking() {
   const toast = useToast();
   const [d, setD] = useState<Score | null>(null);
-  useEffect(() => void fetch("/api/admin/visitors", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then(setD).catch(() => {}), []);
+  const [away, setAway] = useState(false);
+  const read = () => (setAway(false), void fetch("/api/admin/visitors", { cache: "no-store" }).then((r) => (r.ok ? r.json().then(setD) : setAway(r.status >= 500)), () => setAway(true)));
+  useEffect(read, []);
   const mark = async (website: string, verdict: "right" | "wrong" | null) => {
     const r = await fetch("/api/admin/visitors", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ website, mark: verdict }) }).catch(() => null);
     const j = (await r?.json().catch(() => null)) as (Score & { error?: string }) | null;
     if (r?.ok && j) setD(j);
     else toast(j?.error ?? "That didn't go through. Try again.", true);
   };
+  if (away) return <LookingAway again={read} />;
   if (!d) return null;
   return (
     <>
       <LookingCard d={d} />
-      {d.names?.length ? <NamesCard names={d.names} mark={mark} /> : null}
+      {d.names?.length ? <NamesCard names={d.names} unchecked={d.unchecked ?? 0} mark={mark} /> : null}
     </>
   );
 }

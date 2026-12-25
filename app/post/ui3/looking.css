@@ -15,7 +15,6 @@
 .u3p .lk-card-n b { font-size: var(--m-fs-16); font-weight: 700; overflow-wrap: anywhere; }
 .u3p .lk-card-n span { flex: none; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-muted); }
 .u3p .lk-sub { display: block; margin-top: 1px; font-size: var(--m-fs-14); color: var(--m-muted); }
-.u3p .lk-sub.why { font-weight: 600; color: var(--m-ink); }
 .u3p .lk-go { flex: none; align-self: center; width: 20px; height: 20px; color: var(--m-muted); }
 .u3p .lk-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
 .u3p .lk-tags i { font-style: normal; font-weight: 700; font-size: var(--m-fs-14); line-height: 1.4; border-radius: 7px; padding: 3px 9px; background: #efede4; color: #4f5b56; }
@@ -24,8 +23,13 @@
 .u3p .lk-tags :is(.way, .client) { background: #e4efe8; color: #255c45; }
 .u3p .lk-text { display: block; width: 100%; min-height: 44px; margin-top: 4px; font-size: var(--m-fs-14); font-weight: 700; text-align: center; color: var(--m-muted); }
 .u3p .lk-text:hover { color: var(--m-ink); text-decoration: underline; }
-/* The tap area is taller than the words: a card that ends with it still has the same space below as above. */
-.u3p .lk-detail > .lk-text:last-child { margin-bottom: -10px; }
+/* "Wrong company?" stands apart from the buttons above it. The tap area is taller than the words: a card that ends with it still has the same space below as above. */
+.u3p .lk-detail > .lk-text:last-child { margin: 16px 0 -10px; }
+/* What the member hid, each with its way back. */
+.u3p .lk-hidden { list-style: none; margin: 0 0 8px; padding: 0 16px; border: 1px solid var(--m-line); border-radius: 18px; background: var(--m-panel); }
+.u3p .lk-hidden li { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 0; }
+.u3p .lk-hidden li + li { border-top: 1px solid var(--m-line); }
+.u3p .lk-hidden b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .u3p .lk-back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: 0 0 8px; font-weight: 700; }
 .u3p .lk-back svg { width: 18px; height: 18px; }
 
@@ -45,12 +49,15 @@
 .u3p .lk-trail span { font-size: var(--m-fs-14); font-weight: 500; color: var(--m-muted); }
 .u3p .lk-role { margin: 18px 0 8px; font-size: var(--m-fs-14); font-weight: 700; color: var(--m-muted); }
 .u3p .lk-person { display: flex; align-items: center; gap: 12px; padding: 13px; border-radius: 13px; background: #f1f6df; }
+/* With the list beside it, the card over the list says it already. */
+@media (min-width: 1000px) { .u3p .lk-next { display: none; } }
 .u3p .lk-in { margin: 12px 0 0; text-align: center; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-muted); }
 
 /* set-up */
 .u3p .lk-set { display: grid; gap: 12px; max-width: 560px; }
 .u3p .lk-places { list-style: none; margin: 16px 0 0; padding: 0; }
 .u3p .lk-places li { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 12px 0; border-top: 1px solid var(--m-line); }
+.u3p .lk-drop { min-height: 44px; margin: 0 0 -10px; font-size: var(--m-fs-14); font-weight: 700; color: var(--m-muted); text-decoration: underline; text-underline-offset: 3px; }
 .u3p .lk-places:last-child li:last-child { padding-bottom: 0; }
 .u3p .lk-places li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .u3p .lk-dot { flex: none; width: 11px; height: 11px; margin: 0 4px; border-radius: 50%; background: #b9b6a9; box-shadow: 0 0 0 4px #efede4; }
@@ -64,7 +71,7 @@
 .u3p .lk-in-site { width: 100%; min-height: 50px; margin-top: 6px; padding: 0 13px; border: 1px solid var(--m-line-2); border-radius: 11px; font-size: var(--m-fs-16); background: var(--m-panel); }
 .u3p .lk-row { display: flex; align-items: center; gap: 12px; margin: 0; padding: 14px 16px; }
 .u3p .lk-row > svg { flex: none; width: 22px; height: 22px; color: #255c45; }
-.u3p .lk-row > b { flex: 1; min-width: 0; }
+.u3p .lk-row > b { flex: 1; min-width: 0; text-wrap: balance; }
 .u3p .lk-list .lk-row { margin-bottom: 12px; }
 
 /* Above a note that starts here: its sheet is outside the page. */
@@ -81,4 +88,28 @@
   .u3p .lk-phone { display: none; }
   .u3p .lk-one .lk-detail { padding: 26px; }
   .u3p .lk-card.on { border-color: #255c45; box-shadow: inset 0 0 0 1px #255c45; }
+}
+
+/* A company the plan doesn't name, and the names of a month. */
+.u3p .lk-lock { flex: none; display: grid; place-items: center; border-radius: 12px; background: #e4efe8; color: #255c45; }
+.u3p .lk-lock svg { width: 21px; height: 21px; }
+.u3p .lk-see { width: 100%; min-height: 50px; margin-top: 14px; font-size: var(--m-fs-16); }
+.u3p .lk-use { margin-top: 14px; }
+.u3p .lk-use p { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 7px; }
+.u3p .lk-use span { font-size: var(--m-fs-14); color: var(--m-muted); }
+.u3p .lk-use > i { display: block; height: 8px; border-radius: 99px; background: #e3e1d8; overflow: hidden; }
+.u3p .lk-use > i > i { display: block; height: 100%; border-radius: 99px; background: #255c45; }
+.u3p .lk-tab { display: inline-block; padding: 4px 10px; border-radius: 7px; background: #255c45; color: #ffffff; font-size: var(--m-fs-14); font-weight: 600; }
+.u3p .lk-tab.gold { background: #7a4e12; }
+.u3p .lk-tab + h2 { margin-top: 12px; }
+.u3p .lk-detail h2.big { font-size: var(--m-fs-28); line-height: 1.16; }
+.u3p .lk-full { margin-top: 14px; }
+.u3p .lk-both { display: grid; gap: 12px; }
+.u3p .lk-chips { display: flex; flex-wrap: wrap; gap: 7px; margin: 14px 0 0; }
+.u3p .lk-chips span { padding: 5px 10px; border-radius: 8px; background: #f1f0e8; color: #4f5b56; font-size: var(--m-fs-14); font-weight: 600; }
+.u3p .lk-blur { list-style: none; margin: 14px 0 0; padding: 0; }
+.u3p .lk-blur li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--m-line); font-weight: 600; }
+.u3p .lk-blur i { height: 18px; border-radius: 6px; background: linear-gradient(90deg, #b9c4be, #d9dfdb 60%, #c6cfca); filter: blur(3px); }
+@media (min-width: 1000px) {
+  .u3p :is(.lk-see, .lk-use, .lk-full) { max-width: 440px; }
 }

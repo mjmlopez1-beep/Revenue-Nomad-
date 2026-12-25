@@ -1011,7 +1011,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
         <div className="cnu-head cnu-head-flat">
           <h2 id="cnu-pl">Plans</h2>
         </div>
-        {showCards && <PlanCards plan={plan} from="billing" onDone={c.refresh} chargeSaid={!plan.notLooking} />}
+        {showCards && <PlanCards plan={plan} from="billing" looking={!!c.me.visitors} onDone={c.refresh} chargeSaid={!plan.notLooking} />}
         <CompareTable current={plan.name === "pro" ? plan.tier : plan.name === "free" ? "free" : undefined} yours={plan.name === "pro" ? `Everything in the ${yourColumn(plan)} column is yours.` : undefined} />
       </section>
       <PlanManageCards plan={plan} refresh={c.refresh} ai={false} />

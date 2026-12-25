@@ -14,8 +14,8 @@ import { limited } from "@/lib/rateLimit";
 import { isAdmin, isOwner, loadState, memberForToken, type Member } from "@/lib/table";
 import { hostOf } from "@/lib/visitors/core";
 import { visitorsOn } from "@/lib/visitors/env";
-import { siteLine } from "@/lib/visitors/read";
-import { markCompany, namedCompanies, paidLimits, profilesKey, visitorScore } from "@/lib/visitors/store";
+import { plainLine, siteLine } from "@/lib/visitors/script";
+import { creditLimits, markCompany, namedCompanies, profilesKey, uncheckedNames, visitorScore } from "@/lib/visitors/store";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -23,6 +23,8 @@ export const runtime = "nodejs";
 const NO_STORE = { "cache-control": "no-store" };
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status, headers: NO_STORE });
 
+/** The database with the visits is away. */
+const AWAY = "The visits couldn't be read. Try again.";
 async function admin(req: NextRequest): Promise<Member | Response> {
   if (!visitorsOn()) return new NextResponse(null, { status: 404 });
   const token = req.cookies.get("rn_table")?.value ?? null;
@@ -34,13 +36,15 @@ async function admin(req: NextRequest): Promise<Member | Response> {
   return me;
 }
 async function answer(req: NextRequest, me: Member) {
-  const [score, key, s, names] = await Promise.all([visitorScore(30), profilesKey(), loadState(), isOwner(me) ? namedCompanies() : null]);
-  return NextResponse.json({ ...score, limits: paidLimits(), line: key ? siteLine(baseOf(s) || req.nextUrl.origin, key, true) : null, ...(names ? { names } : {}) }, { headers: NO_STORE });
+  const [score, key, s, names, unchecked] = await Promise.all([visitorScore(30), profilesKey(), loadState(), isOwner(me) ? namedCompanies() : null, isOwner(me) ? uncheckedNames() : 0]);
+  const origin = baseOf(s) || req.nextUrl.origin;
+  const lines = key ? { line: siteLine(origin, key, true), plain: plainLine(origin, key, true) } : { line: null, plain: null };
+  return NextResponse.json({ ...score, limits: creditLimits(), ...lines, ...(names ? { names, unchecked } : {}) }, { headers: NO_STORE });
 }
 
 export const GET = guarded(async (req: NextRequest) => {
   const me = await admin(req);
-  return me instanceof Response ? me : answer(req, me);
+  return me instanceof Response ? me : answer(req, me).catch(() => fail(AWAY, 503));
 });
 
 export const POST = guarded(async (req: NextRequest) => {
@@ -51,6 +55,10 @@ export const POST = guarded(async (req: NextRequest) => {
   const b = (await bodyOf(req).catch(() => null)) as { website?: unknown; mark?: unknown } | null;
   const company = hostOf(typeof b?.website === "string" ? b.website.slice(0, 300) : null);
   const mark = b?.mark === "right" || b?.mark === "wrong" || b?.mark === null ? b.mark : undefined;
-  if (!company || mark === undefined || !(await markCompany(company, mark))) return fail("That didn't go through. Try again.", 400);
-  return answer(req, me);
+  if (!company || mark === undefined) return fail("That didn't go through. Try again.", 400);
+  try {
+    return (await markCompany(company, mark)) ? await answer(req, me) : fail("That didn't go through. Try again.", 400);
+  } catch {
+    return fail(AWAY, 503);
+  }
 });
