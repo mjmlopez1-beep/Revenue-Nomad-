@@ -245,8 +245,10 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
   }
   if (unsure.size) t.unsure = [...unsure];
   else delete t.unsure;
-  // Another end typed for an agreement they left is the member's own word on when it was over.
-  if (t.left && t.until && t.until !== was?.until) delete t.left;
+  // Another end typed for an agreement they left is the member's own word on when it was over. One that was only said to have
+  // ended when its contract did ("No, that ended") goes on when they say it goes on: by the month, or renewed.
+  const itsOwn = !!was?.left && was.left === endOf(was);
+  if (t.left && ((t.until && t.until !== was?.until) || (itsOwn && (t.until !== was!.until || t.then !== was!.then)))) delete t.left;
   return { ok: true, term: was && same(was, t) ? was : t };
 }
 /**
@@ -262,7 +264,7 @@ function partsOf(was: Partial<BookTerm>, sent: TermInput, x: { id: string; name:
   const keys = Object.keys(sent).filter((k) => sent[k as keyof TermInput] !== undefined).flatMap((k) => parts[k as keyof TermInput] ?? [k as keyof BookTerm]);
   return { ok: true, set: Object.fromEntries(keys.map((k) => [k, r.term[k]])) };
 }
-const FACTS = ["kind", "cents", "hours", "minHours", "every", "start", "until", "then", "renewMonths", "notice", "early", "earlyFrom", "next", "steps", "unsigned", "signed", "want", "share", "unsure", "off", "replaces", "replacesToo", "left", "deal", "fresh", "moved", "begun", "told", "won", "saw", "paper"] as const;
+const FACTS = ["kind", "cents", "hours", "minHours", "every", "start", "until", "then", "renewMonths", "notice", "early", "earlyFrom", "next", "steps", "unsigned", "signed", "want", "share", "unsure", "off", "replaces", "replacesToo", "left", "deal", "fresh", "moved", "begun", "told", "won", "saw", "paper", "revoked"] as const;
 /** The same agreement, whatever it is called. */
 const same = (a: BookTerm, b: BookTerm) => FACTS.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
 /** The same agreement told again: what they pay, from when and until when. How it came in, what it takes the place of and a day Merlin filled in don't count. */
@@ -344,6 +346,11 @@ const looked = (c: SourceClient): SourceClient => (c.terms.some((t) => t.fresh) 
 function signedNow(t: BookTerm): BookTerm {
   const { fresh: _fresh, unsigned: _unsigned, moved: _moved, begun: _begun, ...rest } = t;
   return rest;
+}
+/** It had not ended after all: it goes on by the month. */
+function stillOn(t: BookTerm): BookTerm {
+  const { left: _left, ...rest } = t;
+  return { ...rest, then: "monthly" };
 }
 /** They stay: no last day, what was there before is there again, and work that ended by its own terms meanwhile goes on by the month. */
 function staysOn(on: SourceClient, today: string): SourceClient {
@@ -429,6 +436,20 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
     const { unsure: _unsure, ...rest } = t;
     return { ...(deal ? { deal, won, saw } : {}), ...(paper ? { paper } : {}), ...(told ? { told } : {}), ...(share ? { share } : {}), ...rest, ...(known && x.notice !== undefined ? { notice: x.notice } : {}), ...(unsure?.length ? { unsure } : {}), id: x.id };
   };
+  /**
+   * A won deal's agreement with what its accepted proposal had besides the first fee: the later fees count from its first month,
+   * and a fee paid once is in it. Another price or another way to pay, typed, is the price.
+   */
+  const planned = (won: Suggestion | undefined, said: TermInput | null | undefined, set: TermInput, t: BookTerm): BookTerm[] => {
+    const same = (set.kind === undefined || set.kind === said?.kind) && (set.amount === undefined || samePay(set.amount, said?.amount)) && (Number(set.every) || 1) === 1;
+    const plan = same ? won?.plan : undefined;
+    const start = t.start ?? `${now}-01`;
+    const steps = set.steps === undefined && plan?.steps?.length ? plan.steps.map((s) => ({ from: `${plusMonths(monthOf(start), s.month - 1)}-01`, cents: Math.round(s.amount * 100) })) : undefined;
+    return [
+      { ...t, ...(steps ? { steps } : {}) },
+      ...(plan?.once ? [{ id: `${t.id}_2`, kind: "project" as const, cents: Math.round(plan.once * 100), start, until: lastDayOf(start, 1), want: "nothing" as const, ...(t.deal ? { deal: t.deal } : {}) }] : []),
+    ];
+  };
   /** Told again with nothing new in it. "It's extra work" may well be the same price twice, but not twice in ten minutes. */
   const toldAgain = (c: SourceClient, t: BookTerm, extra: boolean) => (extra && !(Date.parse(ctx.at) - Date.parse(c.changed ?? c.at) < 600_000) ? undefined : c.terms.find((x) => sameTerms(x, t)));
 
@@ -450,10 +471,12 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       const deal = extra && !op.suggestion ? null : dealFor(c, !isSteady(r.term), op.suggestion);
       const twin = c.leaving ? undefined : toldAgain(c, r.term, extra);
       if (twin) return yes(twin.fresh ? put(withTerm(c, signedNow(twin))) : c === had ? source : put(c), SAY.had(c.name), c.id);
-      const most = deal?.own ? null : full(c);
-      if (most) return no(most);
       const t: BookTerm = { ...r.term, ...(deal ? { id: deal.own?.id ?? `mt_${deal.id}`, deal: deal.id } : {}) };
-      return yes(put(place(c, t, extra)), had ? SAY.saved(heard(set, t)) : SAY.added(c.name, heard(set, t)), c.id);
+      const won = deal && !deal.own ? source.suggestions.find((s) => s.id === deal.id && s.from === "won") : undefined;
+      const add = planned(won, won?.term, set, t);
+      const most = deal?.own ? null : full(c, add.length);
+      if (most) return no(most);
+      return yes(put(add.reduce((x, n) => place(x, n, extra), c)), had ? SAY.saved(heard(set, t)) : SAY.added(c.name, heard(set, t)), c.id);
     }
 
     case "addClients": {
@@ -509,7 +532,8 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       const set = setOf(op.set);
       const r = readTerm(null, set, { id: ids.term, name: c.name, today });
       if (!r.ok) return no(r.say, r.field);
-      if (!c.leaving && toldAgain(c, r.term, extra)) return yes(source, SAY.saved(), c.id);
+      // The very same again is there already. Of a project that is said: a second one like it may well be meant, and nothing is added.
+      if (!c.leaving && toldAgain(c, r.term, extra)) return yes(source, r.term.kind === "project" ? SAY.hadProject : SAY.saved(), c.id);
       const most = full(c);
       if (most) return no(most);
       // Another agreement is another one, also beside a win. Only one that waits for its pay is this very work.
@@ -590,6 +614,10 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       if (!c) return no(NO.client);
       const over = lookAt(c, today).over;
       const ended = c.leaving ? [] : endedOf(c, today);
+      // "No, that ended" about one of their agreements, and yes after all: it goes on by the month. Only the last one that was over.
+      const latest = c.terms.filter((t) => t.kind !== "project" && !t.unsigned && t.until && t.until < today).map((t) => t.until!).sort().pop();
+      const back = op.yes && !c.leaving && !ended.length ? c.terms.filter((t) => t.left && t.left === latest && t.left === endOf(t) && !replacedFrom(c.terms, t)) : [];
+      if (back.length) return yes(put(looked({ ...c, terms: c.terms.map((t) => (back.includes(t) ? stillOn(t) : t)) })), SAY.staying(c.name), c.id);
       // Asked on an older page: they are at work, or it is known already that it ended.
       if (!ended.length) return op.yes && c.terms.length && !over ? yes(source, SAY.staying(c.name), c.id) : over && c.terms.length && !op.yes ? yes(source, SAY.ended(c.name, over, today), c.id) : op.yes && c.leaving ? yes(put(looked(staysOn(c, today))), SAY.staying(c.name), c.id) : no(NO.still(c.name));
       const last = endOf(ended[0])!;
@@ -831,17 +859,12 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       if (whole.kind !== "project" && !whole.start && !blank(whole.amount)) return no(NO.starts, "start");
       const r = readTerm(null, whole, { id: `mt_${op.deal}`, name, today });
       if (!r.ok) return no(r.say, r.field);
-      // The fees an accepted proposal has later on count from its first month. Another price typed is the price.
-      const plan = (set.kind === undefined || set.kind === last.kind) && (set.amount === undefined || samePay(set.amount, last.amount)) && (Number(set.every) || 1) === 1 ? won?.plan : undefined;
-      const start = r.term.start ?? `${now}-01`;
-      const steps = set.steps === undefined && plan?.steps?.length ? plan.steps.map((s) => ({ from: `${plusMonths(monthOf(start), s.month - 1)}-01`, cents: Math.round(s.amount * 100) })) : undefined;
       const v: Who = deal ? { name, ...(deal.site ? { site: deal.site } : {}), ...(deal.company ? { company: deal.company } : {}) } : named(won!);
       const on = clientOf(deal?.client) ?? findClient(source.clients, v);
       if (!on && source.clients.length >= MONEY_LIMITS.clients) return no(NO.clients);
       const c = on ? known(on, v) : newClient(v, `mc_${op.deal}`, { from: "won" });
-      const t: BookTerm = { ...r.term, ...(steps ? { steps } : {}), deal: op.deal };
-      const fee: BookTerm | null = plan?.once ? { id: `${t.id}_2`, kind: "project", cents: Math.round(plan.once * 100), start, until: lastDayOf(start, 1), want: "nothing", deal: op.deal } : null;
-      const add = [t, ...(fee ? [fee] : [])];
+      const add = planned(won, last, set, { ...r.term, deal: op.deal });
+      const t = add[0];
       const most = full(c, add.length);
       if (most) return no(most);
       const extra = op.extra ?? !!deal?.extra;

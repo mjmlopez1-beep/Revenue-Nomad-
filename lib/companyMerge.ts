@@ -28,6 +28,7 @@
  * logs what it would do; RN_MERGE_DUPES=1 applies it (mergeDupesOn). Applied, it changes nothing
  * the second time.
  */
+import { mergedDeals } from "./moneyWins";
 import { companyKey } from "./scan/clean";
 import { siteKey } from "./tableFields";
 
@@ -317,7 +318,11 @@ function mergeOne(s: MergeState, seed: MergeSeed, from: string, to: string, now:
   );
   // Two deals at one company now: one deal, with everything both had.
   const deals = joinDeals(s, to, n);
-  if (deals.size) rewrite(s, deals);
+  if (deals.size) {
+    // Each of them that was won is an agreement of its own in that member's own Money, and stays one.
+    mergedDeals(s as unknown as Parameters<typeof mergedDeals>[0], deals);
+    rewrite(s, deals);
+  }
 
   s.companies = s.companies.filter((c) => c.id !== from);
   (s.companyMerges ??= []).push({ from, to, at: now, record: { ...rec }, kept });

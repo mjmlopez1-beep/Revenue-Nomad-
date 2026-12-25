@@ -21,7 +21,7 @@ import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, z
 import * as P from "./pipeline";
 import { callOf, dayNear, monthLong, moreFacts, onDay, timeWords, waitsOnMember, type NextFacts } from "./dealNext";
 import { monthOf } from "./money";
-import { dropDeal, tieDeal } from "./moneyWins";
+import { dropDeal, noteTakenBack, tieDeal } from "./moneyWins";
 import { localDay } from "./localDay";
 import type { AskAnswer } from "./company/record";
 import type { Action, ActionResult } from "./tableTypes";
@@ -819,7 +819,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
   const tracks = T.tracksOf(seed0, s0);
   const sig0 = a.type === "pipeline.correct" ? signalsFor(seed0, s0, me0) : new Map<string, P.CompanySignals>();
   const rep0 = a.type === "pipeline.correct" ? repliesFor(s0, me0.id) : new Map<string, string>();
-  const message = await T.mutate((s, seed): string => {
+  const change = (s: State, seed: Seed): string => {
     const me = memberByToken(seed, token, s);
     if (!me) throw new ActionError(SIGNED_OUT);
     const log = ((s.pipeline ??= {})[me.id] ??= P.emptyPipeline());
@@ -1079,7 +1079,10 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (!w.terms) throw new ActionError(w.error!);
         // The member's own Money: what this deal was signed as, before the deal says something newer.
         tieDeal(s, me.id, e, myDay());
-        P.setWonTerms(e, w.terms, nowMs);
+        // With Money on it has an Undo of its own, so an earlier tap's Undo there never takes this price back.
+        const set = () => P.setWonTerms(e, w.terms!, nowMs);
+        if (P.moneyOn()) keep(e, set);
+        else set();
         return `Saved: ${P.monthWords(P.monthlyValue(w.terms))}.`;
       }
       case "pipeline.seat": {
@@ -1142,6 +1145,12 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       default:
         throw new ActionError("That isn't something Merlin can do yet. Reload the page and try again.");
     }
+  };
+  const message = await T.mutate((s, seed): string => {
+    const said = change(s, seed);
+    // A deal that stopped being won: what it was signed as counts nowhere in the member's own Money from this very save on.
+    noteTakenBack(s, me0.id);
+    return said;
   });
   // What Merlin sees moves it on at once (a new entry's first look at the member's seats there, say).
   await detectNow(me0.id, nowMs).catch(() => 0);
