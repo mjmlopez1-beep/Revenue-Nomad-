@@ -735,7 +735,17 @@ part("2d. They renewed, a pause, a day picked, and who comes first");
 /* ---------- 3. a deal, from Proposal to a client ---------- */
 part("3. A deal that is won");
 {
-  const pipe = (a: Record<string, unknown>, who: Who = "VERA") => PA.performPipeline(TOK[who], a as never);
+  /** A tap on a deal, from a page that shows it as it is now: it says the stage, and the terms, that page showed. */
+  const pipe = async (a: Record<string, unknown>, who: Who = "VERA") => {
+    const e = (await T.loadState()).pipeline?.[ID[who]]?.entries.find((x) => x.id === a.id);
+    const showed = a.type === "pipeline.move" || a.type === "pipeline.reopen" ? { from: e?.stage } : a.type === "pipeline.won" ? { seen: e?.won?.at } : {};
+    // A won deal is opened again first: the Pipeline closes no deal that is won.
+    if (a.type === "pipeline.move" && a.stage === "lost" && e?.stage === "won") {
+      await PA.performPipeline(TOK[who], { type: "pipeline.move", id: a.id, stage: "proposal", from: "won" } as never);
+      return PA.performPipeline(TOK[who], { ...a, from: "proposal" } as never);
+    }
+    return PA.performPipeline(TOK[who], { ...showed, ...a } as never);
+  };
   /** What the page adds up to, and who is on it: [committed, best case, clients called this]. */
   const now = async (name = "Larkfield Energy") => ((p) => [...usd(p), [...p.clients, ...p.past].filter((c) => c.face.name === name).length])(await page());
   const cards = (p: MoneyPage) => [...p.moves, ...(p.more?.moves ?? [])];
@@ -785,8 +795,8 @@ part("3. A deal that is won");
   await reset();
   await ok({ op: "wonTerms", deal: "mo_lark", signed: true, term: { notice: 60 } });
   const whole = await facts();
-  await pipe({ type: "pipeline.move", id: "mo_lark", stage: "lost" });
-  eq("moved to Lost by mistake: out of both totals", await now(), LOST);
+  await pipe({ type: "pipeline.move", id: "mo_lark", stage: "proposal" });
+  eq("moved back to Proposal by mistake: a proposal again, out of Committed", await now(), PROPOSED);
   await ok({ op: "setTerm", client: ids.Norwood, set: { notice: 30, share: "2% of new revenue" } });
   await pipe({ type: "pipeline.unsent", id: "mo_lark" });
   check("...and Undo in the Pipeline puts the agreement back whole, 60 days' notice and all, whatever else was saved since", text(await now()) === text(SIGNED) && client(await page(), "Larkfield Energy").terms[0].value.notice === 60 && !(await card("won:mo_lark")), [await now(), client(await page(), "Larkfield Energy")?.terms]);
@@ -1153,6 +1163,8 @@ part("3. A deal that is won");
   await pipe({ type: "pipeline.move", id: "mo_lark", stage: "lost" });
   await I.mutate((s) => {
     for (const e of s.pipeline![ID.VERA].entries) if (e.id !== "mo_lark" && e.stage === "lost") e.updatedAt = iso(clock + HOUR);
+    // The day to check back is over: until then the Pipeline keeps a closed deal.
+    delete s.pipeline![ID.VERA].entries.find((e) => e.id === "mo_lark")!.backOn;
   });
   later(2 * HOUR);
   await pipe({ type: "pipeline.add", companyIds: [pub(CO.birch[0])] });
@@ -1165,8 +1177,9 @@ part("3. A deal that is won");
   later(33 * DAY);
   await pipe({ type: "pipeline.move", id: "mo_lark", stage: "proposal" });
   const taken = await now();
-  await I.mutate((s) => void P.forgetGoogle(s.pipeline![ID.VERA], { gmail: true, calendar: true, google: true, names: new Set(), emails: new Set() } as never));
-  eq("signed, back to Proposal, then Google forgotten and that deal with it: no month of it counts", [!!(await entry("mo_lark")), (await now())[0], (await now())[2]], [false, taken[0], 0]);
+  // As when Google is forgotten, for a deal that came from there.
+  await I.mutate((s) => void (s.pipeline![ID.VERA].entries = []));
+  eq("signed, back to Proposal, then the deal itself gone: no month of it counts", [!!(await entry("mo_lark")), (await now())[0], (await now())[2]], [false, taken[0], 0]);
   later(-33 * DAY);
 
   // A deal that is gone and never was taken back says nothing: what was signed stays.
@@ -1377,6 +1390,28 @@ part("6. Two tabs at once");
   const typed = await facts();
   const no1 = await tap({ op: "undo", id: off.undo! });
   check("off the list, then typed in again: Undo says so, and changes nothing", !no1.ok && no1.say === "Norwood Dental is on your list again, so nothing was undone." && (await facts()) === typed, no1.ok || no1.say);
+  // The same client under another way of writing it: by website, or an entry renamed to it.
+  for (const again of ["website", "rename"]) {
+    await reset();
+    const gone = await ok({ op: "removeClient", client: ids.Norwood });
+    later(MIN);
+    if (again === "website") await ok({ op: "addClient", name: `https://www.${site(CO.norwood[1])}/about`, term: { amount: 4200 } });
+    else {
+      await ok({ op: "addClient", name: "Quillmere Labs", term: { amount: 4200 } });
+      await ok({ op: "rename", client: (await book())!.clients.at(-1)!.id, name: "NORWOOD Dental" });
+    }
+    const then = await facts();
+    const no = await tap({ op: "undo", id: gone.undo! });
+    check(`...the same when it came back by ${again === "website" ? "its website" : "a new name on another entry"}`, !no.ok && (await facts()) === then, no.ok || no.say);
+  }
+  // A card nobody showed: put off, it would stay in the record for good.
+  await reset();
+  const book0 = await facts();
+  for (const move of ["renew:" + "x".repeat(140), "renew:mc_nobody", "nonsense", ""]) {
+    const r = await tap({ op: "later", move, day: "2027-01-20" });
+    if (r.ok || (await facts()) !== book0) check(`a made-up card is never put off: ${move.slice(0, 20)}`, false, r);
+  }
+  eq("a made-up card is never put off: that is said, and nothing is kept", [(await tap({ op: "later", move: "renew:mc_nobody", day: "2027-01-20" })).say, (await facts()) === book0, Object.keys((await book())!.later ?? {}).length], ["That card is gone already.", true, 0]);
   await reset();
   const won1 = await ok({ op: "wonTerms", deal: "mo_lark", signed: true });
   later(MIN);
