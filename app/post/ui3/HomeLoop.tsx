@@ -613,7 +613,7 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
       <button type="button" className="dl-f-t" onClick={toDeal}>
         {f.title}
       </button>
-      <div className="dl-f-b">
+      <div className={`dl-f-b${f.yes ? " asks" : ""}`}>
         <span className={`dl-why ${f.tone}`}>{f.why}</span>
         {f.yes ? (
           <button type="button" className="dl-link" data-follow-yes disabled={busy} aria-label={`${f.yes}: ${f.title}`} onClick={() => void yes()}>
