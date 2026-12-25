@@ -296,10 +296,36 @@ export function clientIn(f: FileText, own: Own): Client {
   }
   for (const m of f.text.matchAll(BETWEEN)) {
     if (m.index > 6000 || blockAt(f, m.index)?.order) continue;
+    // "Between Vera Tran, Norwood Dental and Kestrel Bio": three parties. Which of the two pays is asked.
+    const more = m[0].slice(m[0].indexOf(m[1]) + m[1].length).match(new RegExp(`^((?:,\\s*${NAME})+),?\\s+and\\s`, "u"))?.[1].split(/,\s*/).filter((x) => x.trim() && !mine(x, own) && !/^(?:llc|inc|ltd|corp|co|lp|llp|pllc|gmbh|plc)\b/i.test(x)) ?? [];
+    if (more.length && /\b(?:agreement|contract|sow|statement of work|order|addendum|amendment|retainer|engagement|made|entered)\b/i.test(f.text.slice(sentenceAt(f, m.index).at, m.index)) && ![m[1], ...more, m[2]].some((x) => TITLE.test(x))) {
+      unsure = true;
+      for (const x of [m[1], ...more, m[2]]) if (!mine(x, own)) put(maybe, x, m.index + m[0].indexOf(x));
+      continue;
+    }
     const [a, b] = [m[1], m[2]].map((x) => ({ raw: x, at: m.index + m[0].indexOf(x), me: mine(x, own) || [...ours].some((o) => same(o, x)) }));
     if (a.me !== b.me) put(sure, a.me ? b.raw : a.raw, a.me ? b.at : a.at);
     else if (!a.me) put(maybe, a.raw, a.at), put(maybe, b.raw, b.at);
   }
+  // "Dana Whitfield, Chief Executive Officer, Norwood Dental, 410 Harbor Street", over "Dear Dana": who the letter is to.
+  const top = f.lines.slice(0, 26).map((l, i) => ({ at: l.at, t: f.text.slice(l.at, Math.min(f.lines[i + 1]?.at ?? f.text.length, l.at + 200)).trim() }));
+  const dear = top.map((l) => l.t.match(/^(?:Dear|Hello|Hi)\s+(?:(?:Mr|Ms|Mrs|Mx|Dr)\.?\s+)?(\p{Lu}[\p{L}'-]+)/u)?.[1]).find(Boolean);
+  const to = dear && !own.people.some((p) => words(p).includes(dear.toLowerCase())) ? top.findIndex((l) => l.t.length < 60 && PERSON.test(l.t.split(",")[0].trim()) && words(l.t.split(",")[0]).includes(dear.toLowerCase())) : -1;
+  if (to >= 0) {
+    const firm = top.slice(to + 1, to + 4).findIndex((l) => new RegExp(`^${NAME}$`, "u").test(l.t) && !TITLE.test(l.t) && !nobody(l.t));
+    const at = to + 1 + firm;
+    // The address or the greeting comes right under it.
+    if (firm >= 0 && /^\d+\s+\p{Lu}|^(?:Dear|Hello|Hi)\b|\b(?:street|avenue|road|suite|floor|boulevard|drive|lane|p\.?\s?o\.? box)\b/iu.test(top[at + 1]?.t ?? "")) put(sure, top[at].t, f.text.indexOf(top[at].t, top[at].at));
+  }
+  // "Birchwell Software and Vera Tran signed an agreement on April 6, 2026".
+  for (const m of f.text.matchAll(new RegExp(`(?<=^|[.\\n]\\s*)(${NAME})\\s+and\\s+(${NAME})\\s+(?:have\\s+)?(?:signed|entered|agree[ds]?|made|extend(?:ed|s)?|renew(?:ed|s)?|amend(?:ed|s)?|continue[ds]?)\\b`, "gu"))) {
+    const [a, b] = [mine(m[1], own), mine(m[2], own)];
+    if (a !== b && !blockAt(f, m.index)?.order) put(maybe, a ? m[2] : m[1], m.index + (a ? m[0].indexOf(m[2]) : 0));
+  }
+  // "The Client is Dunmere Freight Company".
+  for (const m of f.text.matchAll(new RegExp(`\\b(?:[Cc]lient|[Cc]ustomer)(?:\\s+name)?\\s+is\\s+(?:the\\s+)?(${NAME})`, "gu"))) if (!blockAt(f, m.index)?.order && f.text.slice(sentenceAt(f, m.index).at, m.index).trim().length < 8) put(sure, m[1], m.index + m[0].length - m[1].length);
+  // "Juniper Field will pay $225 per hour".
+  for (const m of f.text.matchAll(new RegExp(`(?<=^|[.\\n]\\s*)(${NAME})\\s+(?:(?:will|shall|agrees to)\\s+pay|pays)\\s+(?:[$€£]|(?:(?:the\\s+)?(?:consultant|contractor|advisor)|me|us)\\b)`, "gu"))) if (!blockAt(f, m.index)?.order) put(maybe, m[1], m.index);
   // "Interim COO for Dunmere Freight", over a file that goes on to speak of Dunmere Freight. Said once, it is only offered.
   for (const b of f.blocks.slice(0, 4)) {
     const t = f.text.slice(b.at, b.end);

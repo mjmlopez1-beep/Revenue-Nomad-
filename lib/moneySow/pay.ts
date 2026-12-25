@@ -32,6 +32,8 @@ export interface Price extends Amount {
   label: string;
   /** Marked as the one to take. */
   best?: true;
+  /** Paid every two weeks, or for each board pack: neither by the month nor once. */
+  times?: true;
 }
 
 const UNIT: Record<string, Per> = { month: "month", mo: "month", mth: "month", monthly: "month", pcm: "month", "p/m": "month", quarter: "quarter", qtr: "quarter", quarterly: "quarter", year: "year", yr: "year", annum: "year", annually: "year", yearly: "year", annual: "year", week: "week", wk: "week", weekly: "week", day: "day", diem: "day", daily: "day", hour: "hour", hr: "hour", hourly: "hour" };
@@ -45,7 +47,7 @@ const BEFORE: [RegExp, Per][] = [
   [new RegExp(`(?<!\\b(?:semi|bi)[- ]?)\\b(?:monthly\\s+(?:[a-z'-]+\\s+){0,3}?${PAYS}|${PAYS}\\s+(?:per|each|every|a)\\s+(?:calendar\\s+)?month|(?:each|every|per)\\s+(?:calendar\\s+)?month)\\b[^$€£]{0,90}$`, "i"), "month"],
   [new RegExp(`\\b(?:hourly\\s+(?:[a-z'-]+\\s+){0,2}?${PAYS}|${PAYS}\\s+(?:per|an)\\s+hour)\\b[^$€£]{0,60}$`, "i"), "hour"],
   [new RegExp(`\\bquarterly\\s+(?:[a-z'-]+\\s+){0,2}?${PAYS}\\b[^$€£]{0,60}$`, "i"), "quarter"],
-  [new RegExp(`\\b(?:annual|yearly)\\s+(?:[a-z'-]+\\s+){0,2}?${PAYS}\\b[^$€£]{0,60}$`, "i"), "year"],
+  [new RegExp(`\\b(?:annual|yearly)\\s+(?:[a-z'-]+\\s+){0,2}?(?:${PAYS}|contract|agreement|value|total|budget)\\b[^$€£]{0,60}$`, "i"), "year"],
   [new RegExp(`\\bweekly\\s+(?:[a-z'-]+\\s+){0,2}?${PAYS}\\b[^$€£]{0,60}$`, "i"), "week"],
   [new RegExp(`\\b(?:daily|day)\\s+(?:[a-z'-]+\\s+){0,2}?${PAYS}\\b[^$€£]{0,60}$`, "i"), "day"],
 ];
@@ -76,8 +78,8 @@ const PAID_BY = new RegExp(`\\b(?:client|company|customer|you|organization|emplo
 const CHARGED = new RegExp(`\\b${US}\\s+${AUX}(?:(?:charges?|bills?|invoices?)\\s+(?:you\\s+|(?:the\\s+)?client\\s+)?|(?:is|are|be|am)\\s+(?:paid|compensated)\\s+|(?:receives?|earns?|gets?)\\s+)(?:for [^.;$€£|]{1,60}?\\s+)?${SUM}`, "i");
 /** "It costs $30,000", "which comes to $40,000". */
 const COSTS = new RegExp(`\\b(?:it|this|that|which|(?:the|this) (?:whole\\s+|entire\\s+|full\\s+)?(?:thing|work|project|engagement|sprint|program(?:me)?|cover|package|job|retainer|plan|audit))\\s+(?:all\\s+)?(?:will\\s+)?(?:costs?|comes? to|adds? up to|works? out (?:to|at)|is priced at)\\s+(?:you\\s+)?${SUM}`, "i");
-/** "billed at $210 an hour", "eight hours a month at $300 an hour", "I propose charging a flat monthly fee of $2,400". */
-const AT_RATE = new RegExp(`\\b(?:(?:billed|charged|invoiced|payable|paid|hours?(?: (?:a|per|each) (?:month|week))?|services?|retainer|engagement|consulting|advisory|fractional [^.;$€£|]{2,50}?|work|fundraising|support)\\s+(?:monthly\\s+|hourly\\s+)?(?:at|for)|(?:charging|paying|proposing|agree[sd]? (?:to|on)))\\s+${SUM}`, "i");
+/** "billed at $210 an hour", "eight hours a month at $300 an hour", "I propose charging a flat $2,400 a month". */
+const AT_RATE = new RegExp(`\\b(?:(?:billed|charged|invoiced|payable|paid|hours?(?: (?:a|per|each) (?:month|week))?|services?|retainer|engagement|consulting|advisory|fractional [^.;$€£|]{2,50}?|work|fundraising|support)\\s+(?:monthly\\s+|hourly\\s+)?(?:at|for)|(?:charging|paying|proposing|offering|quoting|agree[sd]? (?:to|on)))\\s+${SUM}`, "i");
 /** "The Consultant leads sales two days a week for $6,000 a month". */
 const DOES = new RegExp(`\\b${US}\\s+${AUX}(?:be|leads?|runs?|acts?|serves?|works?|advises?|provides?|handles?|manages?|covers?|does|do|helps?|supports?|performs?|delivers?|oversees?|owns?|fills?)\\b[^.;:$€£|]{3,160}?\\s(?:for|at)\\s+${SUM}`, "i");
 /** "This renewal runs from January 1 to December 31 at $6,500 a month". */
@@ -87,16 +89,28 @@ const IN_MONTHS = new RegExp(`(?:^|[.;(|,]\\s*)(?:for\\s+)?(?:(?:the\\s+)?first\
 /** "$8,500 monthly retainer", "$2,500 set-up fee". */
 const THEN_FEE = new RegExp(`^\\)?\\s*(?:(?:per|a|an|each)\\s+(?:month|hour)\\s+|/\\s?mo(?:nth)?\\s+)?${KINDS}(?:fee|retainer|rate)\\b`, "i");
 /** "Price $30,000", at the start of its line. "Plus a one-time $4,000". */
-const NAMED = new RegExp(`^\\W*(?:(?:the|my|our|your)\\s+)?${KINDS}${WORTH}[\\s:|-]*${SUM}`, "i");
+const NAMED = new RegExp(`^\\W*(?:(?:the|my|our|your)\\s+)?(?:${KINDS}(?:${WORTH}|pay)|what (?:it|this|you) (?:costs?|pays?))[\\s:|-]*${SUM}`, "i");
+const MONTH_WORD = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+/** A sentence that opens with the sum and goes on "a month from January 4", "a month for six months". */
+const MONTH_IN = /(?:\/|\bper|\ban?|\beach)\s*mo(?:nth)?\b|\bmonthly\b/i;
+const FROM_THEN = new RegExp(`^\\s*(?:(?:per|an?|each|every|/)\\s*(?:month|mo|hour|hr)\\b|monthly\\b|hourly\\b)\\s*,?\\s*(?:${MONTH_WORD}\\.?\\s+\\d|with\\s+(?:an?\\s+)?(?:\\d|minimum)|(?:starting|beginning|commencing|from|as of)\\s+(?:on\\s+)?(?:\\w+day,?\\s+)?(?:(?:the\\s+)?\\d|${MONTH_WORD}\\b)|for\\s+(?:${NUMBER_WORDS}|\\d{1,2})\\s+months?\\b|plus\\s+(?:an?\\s+)?(?:\\d|commission|bonus|share|success))`, "i");
+/** "$12,000 fixed", "$4,000 one time". */
+const SAID_ONCE = /^\s*,?\s*\(?(?:fixed|flat|one-?\s?time|one-?\s?off|lump sum)\b(?!\s+(?:monthly|hourly|rate))/i;
 /** "One-time set-up: $2,500", "Onboarding | $4,000". */
 const SET_UP = /^\W*(?:(?:one-?\s?time|one-?\s?off|initial)\s+)*(?:set-?up|onboarding|kick-?off)(?:\s+(?:work|phase|sprint|week|month))?(?:\s*\(?(?:one-?\s?time|one-?\s?off|once)\)?)?\s*[:|=-]?\s*$/i;
 const PLUS_ONE = /\b(?:plus|and|with|also)\s+an?\s+(?:one-?\s?time|one-?\s?off|single|set-?up)\s+(?:[a-z-]+\s+){0,3}?(?:of\s+)?$/i;
+/** "$600 per seat per month", "$1,500 a month for each manager": how many there are decides what is paid. */
+const FOR_EACH = /^\s*(?:\/|per|an?|each|for (?:each|every))\s*(?!(?:month|mo|week|wk|hour|hr|day|year|yr|quarter|qtr|annum|calendar|full|half|working|business)\b)[a-z][a-z-]*\s*,?\s*(?:\/|per|an?|each|every)\s*(?:month|mo|week|wk|hour|hr|day|quarter|year)\b|^\s*(?:\/|per|an?|each|every)\s*(?:month|mo|week|wk|hour|hr|day|quarter|year)\s*,?\s*(?:\/|per|for (?:each|every)|each)\s+(?!(?:the|this|our|section|exhibit|sow|schedule|clause|invoice|month|week|hour|day|quarter|year)\b)[a-z]/i;
 /** "It costs $900 to add one", "it costs $250 for each extra day": what an errand costs. */
 const ERRAND = /^\s*(?:to|per|each|extra|more|for (?:each|every|any|an?))\b/i;
 const voice = (pre: string, post: string): boolean => [IS_FEE, PAID_BY, CHARGED, AT_RATE, PLUS_ONE].some((re) => re.test(pre)) || (COSTS.test(pre) && !ERRAND.test(post)) || ((DOES.test(pre) || RUNS_AT.test(pre) || IN_MONTHS.test(pre)) && (AFTER.test(post) || ADVERB.test(post))) || THEN_FEE.test(post);
 /** Said with an if, beside someone else's price, or of another time: never the pay itself. */
-const DOUBT = /\b(?:if (?:you|we|i|the client)(?:'d| would| want| wish| need| like| decide| stop| end| leave)|unless|otherwise|instead|alternatively|used to|last year|year one|previously|would have|could have|might|full[- ]time|hiring|new hire|salary|temp(?:orary)? agency|agency quoted|quoted you|competitors?|market rate|usual(?:ly)?|normal(?:ly)?|typical(?:ly)?|on average|compared? (?:to|with)|versus|my guess|guess|estimat\w*|roughly|approx\w*|weeks? (?:we|i|you) (?:did|worked|do)|months? (?:we|i|you) (?:did|worked|do))\b/i;
+const DOUBT = /\b(?:if (?:you|we|i|the client)(?:'d| would| want| wish| need| like| decide| stop| end| leave)|unless(?!\s+(?:both|the (?:parties|two)|we|all|otherwise)\b[^.;]{0,24}\b(?:agree|approv|sign))|(?<!unless )otherwise|instead|alternatively|used to|last year|year one|previously|would have|could have|might|full[- ]time|hiring|new hire|salary|temp(?:orary)? agency|agency quoted|quoted you|competitors?|market rate|usual(?:ly)?|normal(?:ly)?|typical(?:ly)?|on average|compared? (?:to|with)|versus|my guess|guess|estimat\w*|roughly|approx\w*|weeks? (?:we|i|you) (?:did|worked|do)|months? (?:we|i|you) (?:did|worked|do))\b/i;
 
+/** "My standard rate is $10,000 a month. For you it is $8,500". "Standard rate after that: $6,000" is what comes next. */
+const LISTED = /^(?![^]*\b(?:after|then|thereafter|once|from month|following)\b)[^]*\b(?:standard|regular|list|rack|going|published|everyday) (?:(?:monthly|hourly|daily|day) )?(?:rates?|prices?|fees?)\b/i;
+/** "Fee: $4,000 bi-weekly", "$2,500 per board pack": neither by the month nor once, so no button says so. */
+const ODD_TIMES = /^\s*,?\s*(?:paid\s+|payable\s+|billed\s+|due\s+)?(?:bi-?weekly|semi-?monthly|bi-?monthly|twice|every (?:two|other|second|\d)|fortnight|in\s+(?:\w+|\d{1,2})\s+(?:equal\s+)?(?:monthly\s+)?(?:payments|installments|instalments|invoices)|(?:(?:per|each|an?)\s+|\/\s*)(?!(?:(?:calendar|full|billing|working)\s+)?(?:month|mo|mth|quarter|qtr|year|week|day|diem|hour|hr|yr|wk|annum)\b)[a-z])/i;
 /** A row of a table about something else: "Full-time hire | $300,000". */
 const NOT_THEIRS = /\b(?:full[- ]time|salary|agency|last year|year one|competitors?|usual(?:ly)?|estimat\w*|normal(?:ly)?)\b/i;
 
@@ -229,22 +243,30 @@ export function pricesIn(f: FileText): Price[] {
     // "$6,000" alone, with "per month" under it. The next line of a list has a price of its own.
     if (/[\p{L}\d]/u.test(pre) || /[\p{L}\d]/u.test(post) || amountsIn(below).length) below = "";
     const total = TOTAL.test(pre.slice(-60)) || /^\)?\s*,?\s*(?:in total|total|altogether|all in|overall)\b/i.test(post) || (TOTAL.test(label) && !/monthly/i.test(label) && sole) || (COSTS.test(pre) && !ERRAND.test(post) && !AFTER.test(post) && !ADVERB.test(post) && !LATE.test(post));
-    const unit = (post.match(AFTER) ?? post.match(ADVERB))?.[1] ?? (below.match(AFTER) ?? below.match(ADVERB))?.[1];
+    const unit = (post.match(AFTER) ?? post.match(ADVERB) ?? post.match(/^\s*for\s+(?:the|a|one)\s+(?:full\s+|whole\s+)?(year)\b/i))?.[1] ?? (below.match(AFTER) ?? below.match(ADVERB))?.[1];
     let per: Per | null = unit ? UNIT[unit.toLowerCase()] : null;
-    const once = !per && (ONCE.test(zone) || ONCE.test(says));
+    // "Diagnose | January 2027 | $8,000" over "Fix | February to June 2027 | $6,000 a month": the first is paid once.
+    const besides = !!b.cells && c >= 0 && !per && !total && !/[\p{L}\d]/u.test(pre + post) && !new RegExp(`^\\W*(?:from\\s+)?(?:${MONTH_WORD}|months?)\\b`, "i").test(cellOf(b, 0)) && ![PART, TOTAL, EXTRA, NEVER].some((re) => re.test(label)) && !has(OTHER, label) && f.blocks.slice(Math.max(0, k - 6), k + 7).some((x) => x !== b && x.cells?.length === b.cells!.length && amountsIn(cellOf(x, c)).length === 1 && MONTH_IN.test(cellOf(x, c)));
+    const once = !per && (besides || ONCE.test(zone) || ONCE.test(says));
     if (!per && !total) per = BEFORE.find(([re]) => re.test(pre))?.[1] ?? null;
     if (!per && !total && !once) per = LABEL.find(([re]) => re.test(head) || re.test(label))?.[1] ?? (LATE.test(post) ? "month" : null);
 
     const part = partAt(f, a.at);
+    // "$6,000 to $8,000 a month": the first has the words of the second, and which it is, is asked.
+    const pairs = (x?: Amount, y?: Amount) => !!x && !!y && y.at < s.end && x.at >= s.at && /^\s*(?:to|or|-|–)\s*$/i.test(f.text.slice(x.end, y.at));
+    const among = !b.cells && (pairs(a, all[i + 1]) || pairs(all[i - 1], a));
+    if (!per && !total && !once && pairs(a, all[i + 1])) per = UNIT[(f.text.slice(all[i + 1].end, s.end).match(AFTER)?.[1] ?? "").toLowerCase()] ?? null;
     // "from $8,500 to $9,500 per month": the second sum has the words of the first.
     const rose = !!all[i - 1] && /\bfrom\s*$/i.test(f.text.slice(Math.max(s.at, all[i - 1].at - 8), all[i - 1].at)) && /^[^$€£.;]{0,40}\bto\s*(?:US)?$/i.test(f.text.slice(all[i - 1].end, a.at));
+    // "The monthly fee goes from $6,500 to $7,150": the words before the first are about both.
+    if (rose && !per && !total && !once) per = BEFORE.find(([re]) => re.test(f.text.slice(s.at, all[i - 1].at)))?.[1] ?? null;
     const fee = Math.min(near(zone, at, end, FEE), has(FEE, says) ? 25 : Infinity, rose && has(FEE, whole) ? 25 : Infinity);
     const other = Math.min(near(zone, at, end, OTHER), short(label) && has(OTHER, label) && !b.cells ? 10 : Infinity);
     const old = /\b(?:previous(?:ly)?|prior|former(?:ly)?|old|original(?:ly)?|existing|instead of|in place of|replac(?:es|ing)(?: the)?)\b[^$.;]{0,60}$/i.test(pre) || /\b(?:was|were|had been|up from|down from)\s*$/i.test(pre) || (/\bfrom\s*$/i.test(pre) && !!all[i + 1] && /^[^$€£.;]{0,40}\bto\s*(?:US)?$/i.test(f.text.slice(a.end, all[i + 1].at)));
-    // Its own words up to it, and those of the whole sentence when it is the first sum there: "For all of this I charge ... ($6,000)".
+    // Its own words up to it, and those of the whole sentence when it is the first sum there: "For this work I charge ... ($6,000)".
     const twin = !!all[i - 1] && all[i - 1].cents === a.cents && a.at - all[i - 1].end < 4 && a.at - all[i - 1].end >= 0;
     const lead = b.cells ? pre : f.text.slice(s.at, twin ? all[i - 1].at : a.at);
-    const spoken = voice(pre, post) || (a.at - b.at === pre.length && (NAMED.test(pre) || SET_UP.test(pre))) || (!!b.cells && /^\W*$/.test(pre) && SET_UP.test(label)) || ((from === s.at || twin) && voice(lead, post)) || (rose && has(FEE, whole));
+    const spoken = voice(pre, post) || (a.at - b.at === pre.length && (NAMED.test(pre) || SET_UP.test(pre))) || (!!b.cells && /^\W*$/.test(pre) && SET_UP.test(label)) || (!per && SAID_ONCE.test(post) && !has(OTHER, whole)) || (a.at - s.at < 3 && FROM_THEN.test(post) && !has(OTHER, whole) && !NEVER.test(whole)) || ((from === s.at || twin) && voice(lead, post)) || (rose && has(FEE, whole));
     const priced = part?.part === "price";
     // The line or two above an item in a list of prices: "Extra workshops. Optional."
     const over = priced && !b.cells ? f.blocks.slice(Math.max(0, k - 2), k).filter((x) => !x.cells && x.page === b.page).map((x) => f.text.slice(x.at, x.end)).filter((t) => t.length < 160).join(" ") : "";
@@ -252,32 +274,33 @@ export function pricesIn(f: FileText): Price[] {
     const stop = post.search(/[,;(]|\s(?:plus|and|with|but)\s/i);
     const clause = spoken && stop >= 0 ? zone.slice(0, end + stop) : zone;
     let role: Role = "loose";
-    if (NEVER.test(clause) || NEVER.test(says) || PAYS_YOU.test(zone) || (part && NOWHERE.has(part.part) && !/\b(?:my|our|the) (?:monthly |hourly |fixed )?(?:fee|retainer|rate) (?:is|of|will be)\b/i.test(whole)) || a.cents >= 1.5e8) role = "not";
+    if (FOR_EACH.test(post) || NEVER.test(clause) || NEVER.test(says) || PAYS_YOU.test(zone) || (part && NOWHERE.has(part.part) && !/\b(?:my|our|the) (?:monthly |hourly |fixed )?(?:fee|retainer|rate) (?:is|of|will be)\b/i.test(whole)) || a.cents >= 1.5e8) role = "not";
     else if (!spoken && other < fee && other < 60) role = "not";
     else if (old) role = "old";
     else if (EXTRA.test(clause) || EXTRA.test(label) || (EXTRA.test(whole.replace(/\bnot (?:to )?exceed(?:ing)?\b/gi, "")) && (per === "hour" || (!!per && all[i + 1]?.at !== undefined && all[i + 1].at > s.end && all[i - 1]?.end !== undefined && all[i - 1].end < s.at))) || /\boptional\b/i.test(over)) role = "extra";
     else if (total && per !== "month" && per !== "hour") role = "total";
     else if (per) role = "fee";
     else if (once) role = "once";
-    else if (fee < Infinity || priced) role = SPLIT.test(post) && !PART.test(pre) ? "once" : PART.test(zone) ? "part" : "loose";
+    else if (fee < Infinity || priced) role = (SPLIT.test(post) || (spoken && !b.cells && SPLIT.test(f.text.slice(a.end, a.end + 40).split(/[.;]\s/)[0]))) && !PART.test(pre) ? "once" : PART.test(zone) ? "part" : "loose";
     const sums = role === "fee" || role === "total" || role === "once";
     const open = isOpen(f, a.at, a.end);
     const said = monthsSaid(zone) ?? monthsSaid(label);
     const day = datesIn(zone).find((d) => /\b(?:from|starting|beginning|effective|as of|on|after)\s+(?:the\s+)?(?:\w+day,?\s+)?$/i.test(zone.slice(0, d.at)));
     const grows = /\b(?:increase[sd]?|rise[sn]?|becomes?|changes?|goes? up|new|will be|steps? up|moves? to)\b/i.test(whole);
     // First in its line or its cell, where the file gives its price, or under a line that says so.
-    const first = b.cells ? /^\W*$/.test(pre) || PRICE_NAME.test(pre) : a.at - b.at < 3 || (a.at - s.at < 3 && !!label);
-    const alone = first && (priced || PRICE_NAME.test(head) || PRICE_NAME.test(label));
+    const first = b.cells ? /^\W*$/.test(pre) || PRICE_NAME.test(pre) : a.at - b.at < 3 || (a.at - s.at < 3 && !!label) || (a.at - b.at === pre.length && NAMED.test(pre));
+    const alone = (first || (pairs(all[i - 1], a) && !!out[out.length - 1]?.alone)) && !ODD_TIMES.test(post) && (pairs(all[i - 1], a) || priced || PRICE_NAME.test(head) || PRICE_NAME.test(label) || (!b.cells && NAMED.test(pre)));
     out.push({
       ...a,
       per,
       role,
-      strong: sums && !a.odd && !a.bare && !open && !(b.cells ? DOUBT.test(zone) || NOT_THEIRS.test(label) : DOUBT.test(whole)) && (spoken || (alone && (!!per || once || total))),
+      strong: sums && !a.odd && !a.bare && !open && (!among || rose) && !(b.cells ? DOUBT.test(zone) || NOT_THEIRS.test(label) : DOUBT.test(whole) || LISTED.test(whole)) && (spoken || (alone && (!!per || once || total))),
       label: [label, head].map((x) => x.trim()).find(Boolean) ?? "",
       ...(per && /\b(?:estimated?|approx(?:imately)?|roughly|around|averag\w+|works out)\b[^$]{0,30}$/i.test(pre) ? { about: true as const } : {}),
       ...(open ? { open: true as const } : {}),
-      ...(role === "once" && (OWN.test(zone) || OWN.test(says)) ? { own: true as const } : {}),
+      ...(role === "once" && (besides || OWN.test(zone) || OWN.test(says)) ? { own: true as const } : {}),
       ...(alone ? { alone: true as const } : {}),
+      ...(!per && ODD_TIMES.test(post) ? { times: true as const } : {}),
       ...(!b.cells && b.end - b.at - (a.end - a.at) < 12 ? { lone: true as const } : {}),
       ...(said ? { months: said } : {}),
       ...(day && grows ? { from: day } : {}),
@@ -291,6 +314,11 @@ export function pricesIn(f: FileText): Price[] {
     const s = sentenceAt(f, p.at);
     if (was.at >= s.at && !blockAt(f, p.at)?.cells && !DOUBT.test(f.text.slice(s.at, s.end))) p.strong = true;
   });
+  // "The price is $27,500. You pay $9,500 when we begin, $9,000 at week five and $9,000 at the end": the parts say what the whole is.
+  for (const whole of out.filter((p) => p.role === "loose" && !p.per && !p.open && !p.odd && !p.bare)) {
+    const others = out.filter((p) => p !== whole && !p.per && p.cents < whole.cents && ["loose", "part", "once"].includes(p.role));
+    if (others.length > 1 && others.reduce((n, p) => n + p.cents, 0) === whole.cents) (whole.role = "total"), (whole.strong = true);
+  }
   // The parts of a price that add up to it: "$60,000 in three parts of $20,000".
   for (const whole of out.filter((p) => (p.role === "once" || p.role === "total") && !p.per)) {
     const others = out.filter((p) => p !== whole && !p.per && p.cents < whole.cents && ["loose", "part", "once", "total"].includes(p.role));

@@ -192,7 +192,7 @@ function cutsIn(f: FileText, b: Block): number[] {
   const cuts = [0];
   for (const m of s.matchAll(/[.!?;]["')]?\s+(?=["'(]?[A-Z0-9$])/g)) {
     const before = s.slice(Math.max(0, m.index - 14), m.index + 1);
-    if (m[0][0] === "." && ABBR.test(before) && !/\b\d{4}\.$/.test(before)) continue;
+    if (m[0][0] === "." && ABBR.test(before) && !/\b\d{4}\.$|\bnet[- ]?\d{1,3}\.$/i.test(before)) continue;
     cuts.push(m.index + m[0].length);
   }
   cutsOf.set(b, cuts);
