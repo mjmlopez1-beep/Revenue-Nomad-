@@ -528,6 +528,34 @@ function together(moves: readonly MoveView[], viewOf: ReadonlyMap<string, Client
   return cards.length || joined.size ? [...moves.filter((m) => !joined.has(m)), ...cards] : [...moves];
 }
 
+/**
+ * Two questions in the same words, one about an agreement that waits for a signature and one about a proposal to the same company:
+ * each says its own pay, and the month it starts when the pay is the same too.
+ */
+function tellApart(cards: MoveView[], seen: readonly Seen[], deals: readonly SourceDeal[], today: string): void {
+  const byTitle = new Map<string, MoveView[]>();
+  for (const m of cards) if (m.kind === "real" || m.kind === "unsigned") byTitle.set(m.title, [...(byTitle.get(m.title) ?? []), m]);
+  for (const list of byTitle.values()) {
+    if (list.length < 2) continue;
+    const said = list.map((m) => {
+      const waits = seen.find((s) => s.l.client.id === m.client)?.l.waits;
+      const d = deals.find((x) => x.id === m.deal);
+      const pays = waits
+        ? [...new Set(waits.map((t) => (t.kind === "project" ? dollars(t.cents) : termPay(t, today).pays)))]
+        : d && d.cents > 0
+          ? [d.once ? dollars(d.cents) : `${dollars(d.cents)} a month`]
+          : [];
+      const start = waits ? waits[0].start?.slice(0, 7) : d && !d.noStart ? m.deals![0].start : undefined;
+      return { pay: pays.join(" and ") || undefined, month: start ? monthWord(start, today) : undefined };
+    });
+    for (const [i, m] of list.entries()) {
+      const { pay, month } = said[i];
+      const same = said.some((x, j) => j !== i && x.pay === pay);
+      m.title = (m.kind === "real" ? MOVE.real : MOVE.didSign)(m.face!.name, pay, same ? month : undefined);
+    }
+  }
+}
+
 /* ---------- the page ---------- */
 
 export const moneyPage = (source: MoneySource): MoneyPage => build(source).page;
@@ -678,6 +706,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
       buttons: [{ label: BUTTON.oneByOne, act: "openDeal" }, { label: BUTTON.keep(now, today), act: "keep" }],
     });
   }
+  tellApart(all, seen, source.deals, today);
   const views = seen.map((s) => clientView(s, asks, today));
   const viewOf = new Map(views.map((c) => [c.id, c]));
   const clients = views.filter((c) => !c.over).sort((a, b) => rank(a) - rank(b) || b.cents - a.cents || a.face.name.localeCompare(b.face.name) || a.id.localeCompare(b.id));
