@@ -3,6 +3,7 @@
  * "Client")', "Prepared for Norwood Dental", "Agreed for Norwood Dental"). The member and their own firm are never the client.
  * A name only used a lot is offered, never stated, and "[Client name]" is nobody. Pure.
  */
+import { nameOfSite } from "../moneyTyped";
 import { nearName, saidName } from "./same";
 import { blockAt, isOpen, partAt, sentenceAt, type FileText } from "./text";
 
@@ -139,10 +140,10 @@ export function guessed(f: FileText, fileName: string | undefined, own: Own): { 
   }
   const hosts = new Set([...f.text.matchAll(/(?:@|\bwww\.|\bhttps?:\/\/(?:www\.)?)((?:[a-z0-9-]+\.)+[a-z]{2,})\b/gi)].map((m) => m[1].toLowerCase()));
   const theirs = [...hosts].filter((h) => {
-    const label = h.split(".").slice(-2, -1)[0];
+    const label = siteWord(h);
     return !MAILBOX.test(label) && !TOOLS.has(label) && ![...ours].some((o) => o.length > 3 && label.includes(o));
   });
-  return theirs.length === 1 ? (apart(f, theirs[0].split(".").slice(-2, -1)[0]) ?? { name: theirs[0] }) : null;
+  return theirs.length === 1 ? (apart(f, siteWord(theirs[0])) ?? { name: theirs[0] }) : null;
 }
 /** "birchwellsoftware", where the file writes Birchwell Software. */
 function apart(f: FileText, glued: string): { name: string; at: number } | null {
@@ -199,6 +200,8 @@ function definedIn(f: FileText): Party[] {
 const BEFORE_NOW = /\b(?:was|were|had|did|ran|led|wrote|built|made|helped|joined|used to|last year|previously|(?:in|since) (?:19|20)\d\d)\b/i;
 /** "Last year I wrote the growth plan for Pinecrest Labs": the sentence tells of somebody else's work, up to here. */
 const toldOf = (f: FileText, at: number): boolean => { const lead = f.text.slice(sentenceAt(f, at).at, at); return BEFORE_NOW.test(lead) && /\b(?:I|we)\b/i.test(lead); };
+/** The name in an address, all in one: "norwood-dental.co.uk" is "norwooddental". */
+const siteWord = (host: string): string => nameOfSite(host).replace(/\s+/g, "").toLowerCase();
 /** What a title is of when it says who for: "Interim COO for Dunmere Freight", "Year two for Kestrel Bio". */
 const TITLED = /\b(?:sow|statement|work|proposal|plan|agreement|retainer|sprint|cover|project|program(?:me)?|audit|engagement|support|services?|leadership|leader|advis\w+|interim|fractional|seat|role|year|months?|weeks?|days?|help|finance|marketing|sales|revenue|revops|operations|people|product|pricing|cfo|cmo|coo|cro|cto|chro|cpo|ciso)\b/i;
 /** A paragraph about another company than the client: "Pinecrest Labs. A six month retainer". Never in a table, whose rows hold only a few words. */
@@ -215,6 +218,21 @@ export function ofOthers(f: FileText, at: number, own: Own, client: string | nul
   });
 }
 
+/**
+ * A name that runs over the end of a line: "Prepared for Norwood Dental" with "The retainer is $4,000" under it is not
+ * "Norwood Dental The". The whole of it only where the file writes it whole somewhere, or a legal ending says so. Null: it could be either.
+ */
+function onLine(f: FileText, name: string, at: number): string | null {
+  const end = at + name.length;
+  const cut = f.lines.find((l) => l.at > at && l.at < end)?.at;
+  if (cut === undefined || f.text.slice(at, end) !== name) return name;
+  const [first, rest] = [f.text.slice(at, cut).replace(/[\s,&]+$/, ""), f.text.slice(cut, end)];
+  if (nobody(rest) || STARTS.test(`${rest} X`)) return first;
+  if (new RegExp(`^,?\\s+${LEGAL}\\b`, "i").test(f.text.slice(end, end + 16))) return name;
+  const whole = (n: string) => places(f.text, n).filter((m) => m.index !== at && !f.lines.some((l) => l.at > m.index && l.at < m.index + m[0].length));
+  if (whole(name).length) return name;
+  return whole(first).length ? first : null;
+}
 /** Nothing else on its line. */
 const alone = (f: FileText, n: { name: string; at: number }): boolean => {
   const b = blockAt(f, n.at);
@@ -247,6 +265,13 @@ export function clientIn(f: FileText, own: Own): Client {
     // "Birchwell Software", with "Vera Tran" right under it: the member is no part of the client's name.
     const us = [...own.people, ...own.firms].map((x) => x.trim()).find((x) => /\s/.test(x) && got!.name.toLowerCase().endsWith(` ${x.toLowerCase()}`));
     if (us && !/\s(?:and|&|x|for|from|at|with|by)$/i.test(got.name.slice(0, -us.length - 1))) got = { ...got, name: got.name.slice(0, -us.length - 1) };
+    const line = onLine(f, got.name, at + got.from);
+    if (!line) {
+      const first = got.name.slice(0, f.lines.find((l) => l.at > at + got!.from)!.at - at - got.from).trim();
+      for (const x of [first, got.name]) if (!nobody(x) && !mine(x, own)) (unsure = true), maybe.push({ name: x, at: at + got.from, end: at + got.from + x.length });
+      return;
+    }
+    got = { ...got, name: line };
     const after = at + got.from + got.name.length;
     const alias = f.text.slice(after, after + 170).match(DBA);
     if (alias) got = { name: saidName(oneSentence(alias[1])), from: after + alias[0].length - alias[1].length - at };
@@ -439,7 +464,7 @@ export function siteIn(text: string, name: string): string | undefined {
   const w = saidName(name).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   for (const m of text.matchAll(/(?:@|\bwww\.|\bhttps?:\/\/(?:www\.)?)((?:[a-z0-9-]+\.)+[a-z]{2,})\b/gi)) {
     const host = m[1].toLowerCase();
-    const label = host.split(".").slice(-2, -1)[0].replace(/-/g, "");
+    const label = siteWord(host);
     if (label.length >= 4 && w.some((_, i) => w.slice(0, i + 1).join("") === label)) return host;
   }
   return undefined;
