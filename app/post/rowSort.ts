@@ -11,6 +11,7 @@ import type { SortCol, SortKind, SortVal } from "@/app/ui/sortCore";
 import { hireOfRow, isOpenRole, type HireCtx, type Row } from "./model";
 import { deciderOf } from "./workbench/columns";
 import { closestOf } from "./workbench/closest";
+import { hoursOf } from "@/lib/facts/words";
 
 const val = (c: Cell | undefined): string | null => (c && c.s === "value" && c.v.trim() ? c.v : null);
 /** The seat a row speaks for: its own (a seat or a person tied to one), else the company's latest. */
@@ -21,6 +22,11 @@ const openOf = (r: Row): EngagementRec | null => (r.e && isOpenRole(r.e) ? r.e :
 const band = (list: readonly string[], v: string | null) => {
   const n = v ? list.indexOf(v) : -1;
   return n < 0 ? null : n;
+};
+/** A range of hours a posting gives ("10–20") sorts by its low end. */
+const lowHours = (v: string | null) => {
+  const r = v ? hoursOf(v) : null;
+  return r && r.hi > r.lo ? String(r.lo) : v;
 };
 const co = (f: string) => (r: Row) => val(r.i.c.cells[f]);
 const seat = (f: string) => (r: Row) => {
@@ -107,13 +113,13 @@ export function rowSortSpec(id: string, ctx: RowSortCtx = {}): { kind: SortKind;
     case "postedRate":
       return { kind: "money", get: (r) => val(openOf(r)?.cells.rate) };
     case "postedHours":
-      return { kind: "number", get: (r) => val(openOf(r)?.cells.hours) };
+      return { kind: "number", get: (r) => lowHours(val(openOf(r)?.cells.hours)) };
     case "openFn":
       return { kind: "text", get: (r) => val(openOf(r)?.cells.function) };
     case "openType":
       return { kind: "text", get: (r) => val(openOf(r)?.cells.type) };
     case "hours":
-      return { kind: "number", get: seat("hours") };
+      return { kind: "number", get: (r) => lowHours(seat("hours")(r)) };
     case "start":
     case "end":
       return { kind: "date", get: seat(id) };

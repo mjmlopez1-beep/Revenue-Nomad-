@@ -27,6 +27,7 @@ import { fetchWithTimeout } from "../../crawler/fetch";
 import { cleanCompany, plain, squeeze } from "../clean";
 import type { ScanRawJob, ScanSource } from "../collect";
 import { parseOwn } from "../../ownKeys";
+import { partOn } from "../../facts/types";
 
 export type AtsKind = "greenhouse" | "lever" | "ashby" | "workable" | "smartrecruiters" | "recruitee" | "personio" | "breezy" | "teamtailor";
 export const ATS_KINDS: AtsKind[] = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "recruitee", "personio", "breezy", "teamtailor"];
@@ -227,6 +228,32 @@ function otherSite(url: string, c: AtsCompany): boolean {
   if (/(?:^|\.)(?:greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|smartrecruiters\.com|recruitee\.com|personio\.(?:de|com)|breezy\.hr|teamtailor\.com)$/.test(host)) return false;
   const own = bareHost(c.domain);
   return host !== own && !host.endsWith(`.${own}`) && !own.endsWith(`.${host}`);
+}
+
+/* ---------- a brand's board that its companies share (RN_SITE_FACTS=1) ---------- */
+
+const TWO_ENDINGS = "(?:co|com|org|net)\\.(?:uk|au|nz|za|in|br|jp)";
+const ENDINGS = `(?:${TWO_ENDINGS}|com|org|net|io|ai|co|app|dev|us|uk|eu|de|ca|fr|nl|au|in|tech|health|foundation|group|global|cloud|so|xyz|me|gg|tv|bio|energy|studio|agency|careers|jobs)`;
+/**
+ * The postings on a board that are this company's. Two companies can share a first name and one board: "harborline.ai"
+ * links Harborline's own board, where the postings speak of harborline.org. Where more postings on a board speak of such a
+ * neighbor's site than of this company's, only the ones that speak of this company's own are its own. Every other board
+ * comes back whole.
+ */
+export function ownPostings(jobs: ScanRawJob[], c: AtsCompany): ScanRawJob[] {
+  const own = bareHost(c.domain);
+  const label = new RegExp(`(?:^|\\.)([a-z0-9-]{3,})\\.${ENDINGS}$`).exec(own)?.[1];
+  if (!label) return jobs;
+  const site = new RegExp(`(?:^|[^a-z0-9-])(${esc(label)}\\.${ENDINGS})(?![a-z0-9-]|\\.[a-z0-9])`, "gi");
+  const says = jobs.map((j) => {
+    let mine = 0;
+    let theirs = 0;
+    for (const m of `${j.description ?? ""} ${j.url}`.matchAll(site)) own === m[1].toLowerCase() || own.endsWith(`.${m[1].toLowerCase()}`) ? mine++ : theirs++;
+    return { mine, theirs };
+  });
+  const ours = says.filter((x) => x.mine > x.theirs).length;
+  const others = says.filter((x) => x.theirs > 0 && x.theirs >= x.mine).length;
+  return others > ours ? jobs.filter((_, i) => says[i].mine > says[i].theirs) : jobs;
 }
 
 /* ---------- the feeds ---------- */
@@ -469,6 +496,7 @@ export async function checkGuess(b: AtsBoard, c: AtsCompany, fetch: FeedFetch): 
   const jobs = parseFeed(b, body, c) ?? [];
   if (jobs.some((j) => otherSite(j.url, c))) return "no";
   if (name !== null && sameWholeName(name, c)) return "yes";
+  if (partOn("pay") && jobs.length && !ownPostings(jobs, c).length) return "no";
   const text = jobs.map((j) => `${j.description ?? ""} ${j.url}`);
   if (text.some((t) => namesDomain(t, c))) return "yes";
   return name === null && text.some((t) => namesCompany(t, c)) ? "yes" : "no";
@@ -636,7 +664,8 @@ export function atsSources(
         const r = await fetch(feedUrl(board));
         if (r.status === 404 || r.status === 410) opts.gone?.(company.domain.toLowerCase());
         if (r.status !== 200) return [];
-        const parsed = parseFeed(board, feedBody(board, r.text), company);
+        const listed = parseFeed(board, feedBody(board, r.text), company);
+        const parsed = listed && partOn("pay") ? ownPostings(listed, company) : listed;
         if (parsed) ok++;
         // Only a feed that answered and read counts: a failure is never read as no sales hires.
         if (parsed) opts.salesCount?.(company.domain.toLowerCase(), salesHireCount(parsed));

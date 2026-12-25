@@ -57,7 +57,7 @@ const core = (s: string) => {
   return (kept.length ? kept : w).join("").replace(/[^\p{L}\p{N}]/gu, "");
 };
 /** The same company: one name holds the other from its start ("Acme" and "Acme Robotics, Inc."), or its initials ("AR"). */
-function sameName(a: string, company: string): boolean {
+export function sameCompanyName(a: string, company: string): boolean {
   const [x, y] = [core(a), core(company)];
   if (!x || !y) return true;
   if (x === y || (Math.min(x.length, y.length) >= 3 && (x.startsWith(y) || y.startsWith(x)))) return true;
@@ -65,7 +65,7 @@ function sameName(a: string, company: string): boolean {
   return initials.length >= 2 && x === initials;
 }
 /** The words read as a company's name: starts with a capital (or is a domain), and holds a word that is no title, function, region or degree. */
-const readsAsCompany = (s: string) => {
+export const readsAsCompany = (s: string): boolean => {
   const w = words(s);
   if (!w.length || w.length > 7) return false;
   if (LEGAL_TAIL.test(s.trim())) return true;
@@ -80,7 +80,7 @@ export function otherCompanyIn(title: string | null | undefined, company: string
   if (!t || !String(company ?? "").trim() || PAST.test(t)) return null;
   const other = (s: string | undefined) => {
     const v = (s ?? "").replace(/^[\s(]+|[\s).]+$/g, "").trim();
-    return v && readsAsCompany(v) && !sameName(v, company!) ? v : null;
+    return v && readsAsCompany(v) && !sameCompanyName(v, company!) ? v : null;
   };
   // "CEO at Other Co", "VP Sales @ Other Co", "CEO (Other Co)".
   const at = /(?:\s(?:at|with)\s+|\s*@\s*)([^,;|()]+)/i.exec(t);

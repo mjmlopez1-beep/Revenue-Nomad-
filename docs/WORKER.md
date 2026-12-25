@@ -39,6 +39,23 @@ The web process is the only process that writes `intel.json`.
   3. Known fractional buyers: 14 days.
   4. Open role or member activity: 45 days.
   5. Everything else: 90 days.
+- `RN_SITE_FACTS` (off by default, set it once: both processes read it) keeps what a page or a posting already says
+  (`lib/facts/`). `1` turns all of it on. A list turns parts on, each alone or together (`RN_SITE_FACTS=place,size`):
+
+  | Part     | What it does |
+  | -------- | ------------ |
+  | `place`  | Where a company is, from its own site or posting. It never hides or shows a person unless `people` is on too. |
+  | `size`   | How many people work there, the year it was founded, the money it says it raised, a label its own words don't back. |
+  | `pay`    | A posting's pay, hours and whom the role reports to. |
+  | `people` | The wider reading of team pages: more leaders, never an adviser, a speaker or a customer. Every company goes through once more. |
+
+  With `place`, `size` or `pay` on, the leadership job reads up to 150 open postings first (`lib/facts/postings.ts`, ten minutes at
+  most). A value a member typed, confirmed, reported or wrote a fix for is never changed by a read. A headquarters in Merlin's
+  records gives way only to a page that says it of the company by name, or in its own footer or contact block, and comes back
+  when the pages stop saying so or say two places. Off, every page and answer is as before; what was read meanwhile stays on file.
+- `RN_PAID_READER=1` (off by default, on top of the `people` part, with `FIRECRAWL_API_KEY`) buys a page of a company's own site that came
+  back empty or blocked, 1 credit each: at most 200 a night and 3 a company, only while the month's budget has room
+  (`lib/facts/paid.ts`).
 - Spend brakes (`lib/worker/spend.ts`) are measured against `RN_SPEND_BUDGET_USD` (75 by default). The fixed monthly
   infrastructure cost (`RN_SPEND_BASE_USD`) counts toward it.
 

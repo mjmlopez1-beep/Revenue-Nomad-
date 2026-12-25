@@ -167,7 +167,7 @@ export async function restorePasses(seed: Seed, s: State, nowMs = Date.now()): P
 let saved: { hour: number; parts: Map<string, unknown> } | null = null;
 let own: { [k: string]: unknown } | null = null;
 /** What a person had taken away: a change to any of these takes the file with it, at the next look, whether or not a new one can be written. */
-const TAKEN_AWAY = [...MEMBER_FILES, "closures", "forgets", "leadersRemoved", "names"] as const;
+const TAKEN_AWAY = [...MEMBER_FILES, "closures", "forgets", "leadersRemoved", "namesOffIds", "names"] as const;
 let warmedAt = 0;
 let saidSize = false;
 let busy = false;

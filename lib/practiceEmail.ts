@@ -160,7 +160,7 @@ export function practicePlan(seed: Seed, s: State, memberId: string, o: { proven
   // Privacy: the person's own place and Remove my name, as the starter set reads them.
   let kept = 0;
   const off = (companyId: string, name: string, p?: Node) => {
-    const geo = T.geoOf(g.companies.get(companyId), s);
+    const geo = T.namesGeo(g.companies.get(companyId), s);
     const ca = p?.seedFields.california;
     return !!neverWhy({
       location: (p && (T.live(p, s, "location") ?? p.seedFields.location ?? p.seedFields.person_location)) || null,

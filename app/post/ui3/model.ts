@@ -133,7 +133,7 @@ export function yourFnWords(i: Pick<CoInfo, "fnState"> & { c?: LeaderIn["c"] }, 
 export function buyingSignals(i: CoInfo, me: Pick<Me, "function">): Signal[] {
   const fn = namedFn(me.function ?? null);
   const f = i.c.friendly;
-  const open = i.engs.filter((e) => (e.opened ? !e.closed : isOpenSeat(e)) && !isFullTimeJob(e));
+  const open = i.engs.filter((e) => (e.opened ? !e.closed : isOpenSeat(e)) && !isFullTimeJob(e) && !e.quiet);
   const mineOpen = !!fn && open.some((e) => shown(e.cells.function) === fn);
   return [
     { key: "fractional", label: SIGNAL_WORDS.fractional, on: f.fractional > 0 || !!f.services, value: f.fractional ? `${f.fractional} fractional ${f.fractional === 1 ? "hire" : "hires"} on file` : f.services ? "A fractional service on file" : "None on file" },

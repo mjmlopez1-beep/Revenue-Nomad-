@@ -130,7 +130,7 @@ export function candidatesIn(seed: Seed, s: State, m: Member): { rows: Candidate
     if (!companyId) continue;
     const c = g.companies.get(companyId);
     if (!c) continue;
-    const geo = T.geoOf(c, s);
+    const geo = T.namesGeo(c, s);
     if (geo.country !== "United States" || geo.region === "California") continue;
     const key = suggestKey(m.id, companyId, clean.name);
     if (skip.has(key) || seen.has(key)) continue;

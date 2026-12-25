@@ -32,11 +32,19 @@ import { fetchHomepage, fetchPageAt, fetchRobotsTxt, fetchXmlAt, registrable, ro
 import { claimLeadersDay, leadersTargets, loadState, saveLeaders } from "../table";
 import { isDue, settingOf } from "../schedule";
 import { extractLeaders, linkKind, linksOf, nameTokens, normUrl, sitemapLocs, type Candidate, type LinkKind } from "./extract";
-import { pickFunctions, pickTop } from "./pick";
-import { peoplePage } from "./real";
+import { pickFunctions, pickMore, pickTop } from "./pick";
+import { pageSort, peoplePage } from "./real";
+import { articleLike, contactLink, onePersonsPage } from "./wide";
+import { companyFactsOn, paidReaderOn, partOn } from "../facts/types";
+import { readPage } from "../facts/html";
+import { botWall, emptyPage, heavyPage, ownPage, plainMarkup } from "../facts/guard";
+import { blockedPage, PAID_COMPANY_MAX, paidReader, type PaidReader } from "../facts/paid";
+import { readPostings } from "../facts/postings";
+import { factsIn, foldFacts, type ReadAt } from "../facts/page";
+import type { FactPage } from "../facts/place";
 import { DAILY_BATCH, LEADERS_MAX_BYTES, leadersEnabled, leadersProgress, NEXT_BATCH, type LeaderFn, type LeadersOutcome, type LeadersRunSummary, type LeadersTarget } from "./types";
 import { withCommas } from "../withCommas";
-import { doneToday, recordedRun } from "../worker/runs";
+import { doneToday, paidOk, recordedRun } from "../worker/runs";
 import { noteTiers } from "../worker/meter";
 import { tierCounts, tiersOn, type Tier } from "../worker/tiers";
 
@@ -69,7 +77,7 @@ export const GUESSES: { path: string; kind: Exclude<LinkKind, "release">; p: num
 
 interface Item {
   url: string;
-  kind: LinkKind;
+  kind: LinkKind | "contact";
   from: "link" | "sitemap" | "guess";
   /** A guess's place in the order. */
   p?: number;
@@ -81,7 +89,15 @@ interface Item {
  * about pages and more guesses wait; once a press page was read, more press pages do. Anything
  * under MIN_PRIORITY is not read at all.
  */
-function priority(it: Item, st: { team: boolean; press: boolean }): number {
+function priority(it: Item, st: { team: boolean; press: boolean; wide?: boolean; placed?: boolean; factPages?: number }): number {
+  if (st.wide) {
+    // The contact page is asked only where the company is, and only while nothing else has said it.
+    if (it.kind === "contact") return st.placed ? 0 : 40;
+    // The page of one person waits behind the list they are on and the About page, and says nothing once a list was read.
+    if (it.kind === "team" && it.from !== "guess" && onePersonsPage(it.url)) return st.team ? 0 : 30;
+    // An About page is still read after the team page, while nothing has said where the company is: that is where it stands.
+    if (it.kind === "about" && it.from !== "guess" && st.team && !st.placed && !st.factPages) return 45;
+  }
   if (it.from === "guess") return (it.kind === "team" || it.kind === "about") && st.team ? 0 : it.kind === "press" && st.press ? 0 : it.p ?? 0;
   const base = it.kind === "team" ? (st.team ? 20 : 100) : it.kind === "release" ? 70 : it.kind === "about" ? (st.team ? 5 : 60) : st.press ? 5 : 50;
   return base - (it.from === "sitemap" ? 5 : 0);
@@ -95,6 +111,8 @@ export interface OneOpts {
   now?: string;
   /** Replaces the homepage read (tests). */
   fetchHome?: (domain: string, o: FetchOpts) => Promise<Page>;
+  /** The paid page reader (lib/facts/paid.ts), only with its own switch on: asked for a page this site kept from our fetcher or drew by script. */
+  paid?: PaidReader["read"];
 }
 
 /**
@@ -113,14 +131,32 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   } catch (e) {
     return { ...res, status: "failed", why: e instanceof Error ? e.message.slice(0, 80) : "error" };
   }
-  if (!home.ok) return { ...res, status: home.kind, why: home.reason, robots: home.reason === "robots.txt disallows" ? 1 : 0 };
   const own = startUrl(t.domain, opts.allow);
+  let bought = 0;
+  /** With the paid reader on, a page our own fetcher came back from with nothing, after robots.txt allowed it. */
+  const buy = async (url: string): Promise<Page | null> => {
+    if (!o.paid || bought >= PAID_COMPANY_MAX) return null;
+    bought++;
+    const got = await o.paid(url);
+    return got && { ok: true, url: got.url, host: new URL(got.url).hostname, status: 200, html: got.html, truncated: false };
+  };
+  const shut = (p: Page) =>
+    p.ok ? !heavyPage(p.html) && (pageJunk(p.html) === "bot challenge" ? botWall(readPage(p.html)) : /<script\b/i.test(p.html) && emptyPage(readPage(p.html))) : blockedPage(p.reason);
+  if (o.paid && own && shut(home)) home = (await buy(home.ok ? home.url : own.href)) ?? home;
+  if (!home.ok) return { ...res, status: home.kind, why: home.reason, robots: home.reason === "robots.txt disallows" ? 1 : 0 };
   const site = registrable(home.host);
   // A homepage that ends up on another company's site (an acquirer, a parked page) is not this company's.
   if (!own || registrable(own.hostname) !== site) return { ...res, status: "skipped", why: "redirects to another site" };
-  // A parked domain, a bot wall or a login page holds no leaders (lib/about/extract.ts pageJunk).
+  // The people part of RN_SITE_FACTS: the wider reading of who is on a page. Its place and size parts: what the pages say of the company (lib/facts).
+  const wide = partOn("people");
+  const says = companyFactsOn();
+  // A page built to hold the reader is not read at all.
+  if (wide && heavyPage(home.html)) return { ...res, status: "skipped", why: "page too heavy" };
+  if (wide) home = { ...home, html: plainMarkup(home.html) };
+  // A parked domain, a bot wall or a login page holds no leaders (lib/about/extract.ts pageJunk). An ordinary page that only
+  // carries a bot check's script is no wall.
   const junk = pageJunk(home.html);
-  if (junk) return { ...res, status: "skipped", why: junk };
+  if (junk && !(wide && junk === "bot challenge" && !botWall(readPage(home.html)))) return { ...res, status: "skipped", why: junk };
   const sameSite = (u: URL) => registrable(u.hostname) === site && (u.protocol === "http:" || u.protocol === "https:");
 
   // robots.txt once per host, each page's own path checked against it.
@@ -150,7 +186,7 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   const via = new Map<string, string>();
   const seen = new Set<string>([normUrl(new URL(home.url))]);
   const queue: Item[] = [];
-  const push = (url: string, kind: LinkKind, from: Item["from"], p?: number, on = home.url) => {
+  const push = (url: string, kind: Item["kind"], from: Item["from"], p?: number, on = home.url) => {
     let u: URL;
     try {
       u = new URL(url);
@@ -164,7 +200,27 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
     via.set(key, on);
     queue.push({ url: u.href, kind, from, ...(p !== undefined ? { p } : {}) });
   };
-  for (const l of linksOf(home.html, home.url, sameSite)) push(l.url, l.kind, "link");
+  /** A page's links into the queue. The wider reading leaves articles out ("How to build a team") and takes the contact page in. */
+  const follow = (html: string, url: string, on?: string) => {
+    for (const l of linksOf(html, url, sameSite, wide ? (u, text) => (contactLink(u, text) ? "contact" : null) : undefined))
+      if (!wide || l.kind === "release" || l.kind === "press" || l.kind === "contact" || !articleLike(l.url, l.text)) push(l.url, l.kind, "link", undefined, on);
+  };
+  follow(home.html, home.url);
+  /** What each page says of the company itself (lib/facts): its own pages only, never the press or a blog. */
+  const facts: ReadAt[] = [];
+  const factKind = (url: string, kind: Item["kind"] | "home"): FactPage | null => {
+    const sort = pageSort(url);
+    return kind === "home" || sort === "home" ? "home" : kind === "contact" ? "contact" : sort === "people" ? "people" : sort === "about" ? "about" : sort === "other" && kind === "about" ? "about" : null;
+  };
+  const readFactsOf = (html: string, url: string, kind: Item["kind"] | "home") => {
+    const k = wide || says ? factKind(url, kind) : null;
+    if (k && says && (wide || !heavyPage(html))) facts.push({ read: factsIn(readPage(wide ? html : ownPage(html)), { names: [t.name], site: new URL(url).hostname, kind: k, now: o.now ?? new Date().toISOString() }), url });
+    return k;
+  };
+  const placed = () => !!t.placed || !!foldFacts(facts, "").place;
+  readFactsOf(home.html, home.url, "home");
+  // Its people only under a plain team heading, or named as this very company's founder: never a customer (lib/leaders/wide.ts).
+  if (wide) cands.push(...extractLeaders(home.html, home.url, false, names, undefined, t.name, true));
 
   try {
     // No team page linked from the homepage: the sitemap may list one (it is not a page read).
@@ -190,18 +246,20 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
 
     let budget = PAGE_CAP;
     let guessMisses = 0;
-    const st = { team: res.team, press: false };
+    const st = { team: res.team, press: false, ...(wide ? { wide, placed: placed(), factPages: 0 } : {}) };
     while (budget > 0 && queue.length) {
       queue.sort((a, b) => priority(b, st) - priority(a, st));
       if (priority(queue[0], st) < MIN_PRIORITY) break;
       const it = queue.shift()!;
-      const page = await fetchPageAt(it.url, pageOpts);
+      let page = await fetchPageAt(it.url, pageOpts);
       if (!page.ok && page.reason === "robots.txt disallows") {
         // Nothing was requested: it costs no page.
         res.robots++;
         continue;
       }
       await pause();
+      // A page the site links to that came back with nothing: bought, with the paid reader on. Never a guess, never the press.
+      if (o.paid && it.from !== "guess" && (it.kind === "team" || it.kind === "about" || it.kind === "contact") && shut(page)) page = (await buy(it.url)) ?? page;
       // A guessed address that isn't there (a 404) costs a guess, not a page: up to GUESS_MISSES of them, so the common
       // addresses (/leadership, /team, /our-team, /management, /about, /about-us) all get their turn.
       if (!page.ok && it.from === "guess" && guessMisses < GUESS_MISSES) {
@@ -212,11 +270,18 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
       if (!page.ok) continue;
       // A page that redirected off the company's own site is not read.
       if (!sameSite(new URL(page.url))) continue;
+      if (wide) {
+        if (heavyPage(page.html)) continue;
+        page = { ...page, html: plainMarkup(page.html) };
+      }
       res.pages++;
+      const about = readFactsOf(page.html, page.url, it.kind);
+      if (wide) Object.assign(st, { placed: placed(), factPages: (st.factPages ?? 0) + (about === "about" ? 1 : 0) });
+      if (it.kind === "contact") continue;
       if (it.kind === "press" || it.kind === "release") st.press = res.press = true;
       if (normUrl(new URL(page.url)) !== normUrl(new URL(it.url))) via.set(normUrl(new URL(page.url)), via.get(normUrl(new URL(it.url))) ?? home.url);
       const cards = { cards: 0 };
-      const got = extractLeaders(page.html, page.url, it.kind === "release", names, cards, t.name);
+      const got = extractLeaders(page.html, page.url, it.kind === "release", names, cards, t.name, wide);
       // Its people count only on a page of the company's people: "a team page" is never a homepage or a product page.
       const theirs = peoplePage(page.url, page.html);
       cands.push(...got);
@@ -229,7 +294,7 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
           teamUrl ??= page.url;
         }
       } else if (theirs && it.kind === "team" && !miss) miss = { url: page.url, why: page.truncated ? "too large" : "no names" };
-      for (const l of linksOf(page.html, page.url, sameSite)) push(l.url, l.kind, "link", undefined, page.url);
+      follow(page.html, page.url, page.url);
     }
   } catch (e) {
     if (e instanceof Refused) return { ...res, status: "skipped", why: e.message };
@@ -259,6 +324,14 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   res.functions = pickFunctions(kept, seenAt);
   const top = pickTop(kept, seenAt);
   if (top) res.top = top;
+  if (wide) {
+    const more = pickMore(kept, res.functions, top, seenAt);
+    if (more.length) res.more = more;
+  }
+  if (facts.length) {
+    const said = foldFacts(facts.map((f) => ({ ...f, url: safeUrl(f.url) })), seenAt);
+    if (Object.keys(said).length) res.facts = said;
+  }
   res.status = Object.keys(res.functions).length ? "found" : "none";
   if (res.status === "none") res.why = "no leaders found";
   return res;
@@ -274,6 +347,8 @@ export interface RunOpts {
   concurrency?: number;
   now?: () => string;
   fetchHome?: (domain: string, o: FetchOpts) => Promise<Page>;
+  /** The paid page reader's own fetch (tests). */
+  paidFetch?: typeof fetch;
   onBatch?: (run: LeadersRunSummary) => void;
 }
 
@@ -325,14 +400,18 @@ export function runLeaders(o: RunOpts = {}): Promise<LeadersRunSummary> {
     leadersProgress.running = true;
     leadersProgress.run = run;
     try {
+      const gate = hostGates();
+      const fetchOpts: FetchOpts = { ...o.fetch, hostGate: o.fetch?.hostGate ?? gate };
+      // What the open postings say of the seat and the company goes first (RN_SITE_FACTS=1, lib/facts/postings.ts): where a company is decides who may be named there.
+      if (partOn("pay") || companyFactsOn()) await readPostings({ fetch: fetchOpts, now, ...(o.delayMs !== undefined ? { delayMs: o.delayMs } : {}) }).catch((e) => console.error("postings: the run failed", e));
       let targets = await leadersTargets(run.startedAt);
       const cap = o.limit ?? (scope === "next" ? NEXT_BATCH : undefined);
       if (cap !== undefined) targets = targets.slice(0, Math.max(0, cap));
       run.total = targets.length;
       if (tiersOn()) noteTiers(tierCounts(targets, (t) => (t.tier ?? 5) as Tier));
-      const gate = hostGates();
-      const fetchOpts: FetchOpts = { ...o.fetch, hostGate: o.fetch?.hostGate ?? gate };
       const delay = o.delayMs ?? DELAY_MS;
+      // The paid page reader, only behind its own switch and the month's budget (lib/facts/paid.ts).
+      const paid = paidReaderOn() ? paidReader({ apiKey: process.env.FIRECRAWL_API_KEY!, allowed: () => paidOk("discretionary"), ...(o.paidFetch ? { fetch: o.paidFetch } : {}) }) : null;
       let pending: LeadersOutcome[] = [];
       let lastSave = Date.now();
       let saving: Promise<void> = Promise.resolve();
@@ -375,7 +454,7 @@ export function runLeaders(o: RunOpts = {}): Promise<LeadersRunSummary> {
         while (next < targets.length) {
           const t = targets[next++];
           // The read first, then the list: a save swaps the list while a read is on its way.
-          const read = await leadersOne(t, { fetch: fetchOpts, delayMs: delay, now: now(), fetchHome: o.fetchHome });
+          const read = await leadersOne(t, { fetch: fetchOpts, delayMs: delay, now: now(), fetchHome: o.fetchHome, ...(paid ? { paid: paid.read } : {}) });
           pending.push(read);
           if (pending.length >= BATCH || Date.now() - lastSave >= SAVE_EVERY_MS) void save();
           if (delay > 0 && next < targets.length) await new Promise((r) => setTimeout(r, delay));
@@ -385,6 +464,7 @@ export function runLeaders(o: RunOpts = {}): Promise<LeadersRunSummary> {
       await save();
       await saving;
       run.endedAt = now();
+      if (paid) console.log(`paid pages: ${paid.used.asked} asked, ${paid.used.read} read, ${paid.used.credits} credits`);
       await saveLeaders([], run, run.endedAt).catch((e) => console.error("leaders: saving the run failed", e));
       console.log(
         `leaders: ${withCommas(run.total)} companies, read ${run.read}, found ${run.found}, ${run.functions} functions (${run.fractional} fractional or interim, ${run.fullTime} full-time), ${run.named ?? 0} named leaders kept, skipped ${run.skipped}, failed ${run.failed}, ${run.pages} pages, ${((Date.now() - t0) / 1000).toFixed(1)}s`,

@@ -19,6 +19,7 @@ import { fitCount, fitFor, fitSentence } from "../ui3/model";
 import type { EngagementRec, Me, SavedViewRec } from "@/lib/tableTypes";
 import { readRate } from "@/lib/rates";
 import { FUNCTIONS } from "@/lib/tableFields";
+import { hoursOf } from "@/lib/facts/words";
 import { EMPTY_FILTERS, absolutePlace, criteriaOf, namedFn, newThisWeek, openSince, shown, sortRows, withIcpSpelled, type Filters, type Row } from "../model";
 
 export type HireSort = "newest" | "best" | "fn" | "employees" | "revenue" | "hq";
@@ -110,6 +111,9 @@ export function rateWords(raw: string, pricing?: string | null): string {
 export function hoursWords(e: EngagementRec): string | null {
   const c = e.cells.hours;
   if (!c || c.s !== "value") return null;
+  // A range the posting gives ("10–20") stays one.
+  const r = hoursOf(c.v);
+  if (r && r.hi > r.lo) return `${r.lo} to ${r.hi} hrs a week`;
   const n = Number(String(c.v).replace(/[^\d.]/g, ""));
   if (!Number.isFinite(n) || n <= 0) return String(c.v);
   return `${Math.round(n)} ${n === 1 ? "hr" : "hrs"} a week`;
