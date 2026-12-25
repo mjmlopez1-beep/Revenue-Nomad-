@@ -6,7 +6,7 @@ import { NO } from "@/lib/moneyWords";
 import { parseOwn } from "@/lib/ownKeys";
 import { moneyOn } from "@/lib/pipeline";
 import { limited } from "@/lib/rateLimit";
-import { memberForToken } from "@/lib/table";
+import { AS_MEMBER_SAY, isAdmin, memberForToken } from "@/lib/table";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -43,6 +43,8 @@ export const POST = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
   if (!me) return err(SIGNED_OUT, 401);
+  // "See what members see": an admin's own Money shows to them there, as their Pipeline does, and nothing changes from it.
+  if (req.cookies.get("rn_as_member")?.value === "1" && isAdmin(me)) return err(AS_MEMBER_SAY, 403);
   if (limited(`money:${me.id}`, 240, 60_000)) return err(A_LOT, 429);
   // Counted as it comes in, whatever length it said it has.
   const text = await readText(req, MAX_BODY);

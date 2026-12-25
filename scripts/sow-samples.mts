@@ -199,7 +199,7 @@ export const SAMPLES: Sample[] = [
       "| Signed by the Consultant | Vera Tran | Date: January 8, 2027",
     ],
     name: "Larkfield Energy",
-    rows: { amount: "$6,000 a month", steps: "$8,500 a month", start: "February 1, 2027", until: "January 31, 2028", then: "Renews for 12 months", notice: "60 days" },
+    rows: { amount: "$6,000 a month", steps: "$8,500 a month", start: "February 1, 2027", until: "January 31, 2028", early: "No", then: "Renews for 12 months", notice: "60 days" },
     asks: ["signed"],
     said: { ...none, client: { name: "Larkfield Energy", quote: "Client | Larkfield Energy" }, prices: [price("$6,000", "month", "The fee is $6,000 per month for the first three months", 1, 3), price("$8,500", "month", "$8,500 per month thereafter", 4, null)], first_day: { date: "2027-02-01", quote: "Effective date | February 1, 2027" }, length: { number: 12, unit: "month", quote: "Term | 12 months" }, after: { what: "renews", quote: "This SOW renews automatically for successive twelve (12) month terms" }, notice: { number: 60, unit: "day", quote: "at least sixty (60) days before the end of the then-current term" } },
   },
@@ -423,7 +423,8 @@ export async function pdfOf(text: string[]): Promise<Buffer> {
     const size = head || 11;
     const font = head ? bold : plain;
     const t = head ? piece.replace(/^#+ /, "") : piece.startsWith("- ") ? `\u2022 ${piece.slice(2)}` : piece;
-    const lines = wrap(t, 468, (s) => font.widthOfTextAtSize(s, size));
+    // Lines of one piece stand right under each other, with no gap between them.
+    const lines = t.split("\n").flatMap((x) => wrap(x, 468, (s) => font.widthOfTextAtSize(s, size)));
     room(size * 1.3 + 4);
     if (head) y -= 8;
     for (const l of lines) {
@@ -496,7 +497,7 @@ export function zipOf(files: Record<string, string>): Buffer {
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const run = (t: string, props = "") => `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ""}<w:t xml:space="preserve">${esc(t)}</w:t></w:r>`;
+const run = (t: string, props = "") => `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ""}<w:t xml:space="preserve">${esc(t).split("\n").join('</w:t><w:br/><w:t xml:space="preserve">')}</w:t></w:r>`;
 /** A sample as a Word file: real headings, tables and page breaks. */
 export function wordOf(text: string[]): Buffer {
   const body: string[] = [];

@@ -18,6 +18,7 @@ import { DRAFT } from "../moneyWords";
 import { aiConfigured } from "../proposals/aiConfig";
 import { budgetOf, chargeIn, type SowRun } from "../proposals/aiUsage";
 import { Locked, NoText, NotRead, READ_MAX_BYTES, readLines } from "../proposals/reader";
+import { LINES_MOST } from "../proposals/reader/doc";
 import { PDF_PAGES } from "../proposals/reader/pdfPages";
 import { loadSeed, loadState, memberByToken, tableInternals as T, zoneOf } from "../table";
 import { build, type Built } from "./build";
@@ -28,8 +29,8 @@ import { ownNames } from "./own";
 import { readWithAnthropic, SOW_LETTERS_MAX, type SowReading } from "./reading";
 import { SOW_READS_MAX, sowState } from "./reads";
 import { addDraftsIn, agreeIn, giveBackIn, keyOf, takeRead } from "./store";
-import { fileText, type FileText } from "./text";
-import { AGREE, APP_SAY, REFUSED, USED_UP, type Refusal } from "./words";
+import { fileText, pieces, type FileText } from "./text";
+import { AGREE, APP_SAY, notUsed, REFUSED, USED_UP, type NotUsed, type Refusal } from "./words";
 
 /** The longest SOW read, in pages. Past it a file is refused, never cut: the terms could be on the page left out. */
 export const SOW_PAGES_MAX = 60;
@@ -38,7 +39,7 @@ export interface SowFile {
   name: string;
   buf: Buffer;
 }
-export type SowAnswer = { ok: true; id: string; name: string | null; note?: string } | { ok: false; code: Refusal; say: string; agree?: typeof AGREE };
+export type SowAnswer = { ok: true; id: string; name: string | null; note?: string } | ({ ok: false; agree?: typeof AGREE } & NotUsed);
 
 /** A file that can't be used, and the sentence the member reads. */
 class No extends Error {
@@ -49,7 +50,7 @@ class No extends Error {
     super(code);
   }
 }
-const refused = (n: No): SowAnswer => ({ ok: false, code: n.code, say: n.say });
+const refused = (n: No, file?: string): SowAnswer => ({ ok: false, ...notUsed(n.code, file && fileName(file), n.say) });
 
 /* ---------- its words ---------- */
 
@@ -92,12 +93,20 @@ async function pagesOf(buf: Buffer): Promise<number> {
     await task.destroy().catch(() => {});
   }
 }
+/** A file of plain text, with its longest lines cut: the reader takes it line by line. Any other file as it is. */
+function cutLines(buf: Buffer): Buffer {
+  const wide = buf[0] === 0xff && buf[1] === 0xfe;
+  if (buf.subarray(0, 1024).includes("%PDF-") || (buf.length > 4 && buf.readUInt32LE(0) === 0x04034b50) || (!wide && buf.subarray(0, 4096).includes(0))) return buf;
+  const text = buf.toString(wide ? "utf16le" : "utf8");
+  if (text.length > SOW_LETTERS_MAX * 2) throw new No("long");
+  return Buffer.from(text.split(/\r\n?|\n/).flatMap(pieces).join("\n"));
+}
 async function wordsOf(file: SowFile): Promise<FileText> {
   const no = turnedAway(file);
   if (no) throw new No(no);
   let doc;
   try {
-    doc = await readLines(file.name, file.buf);
+    doc = await readLines(file.name, cutLines(file.buf));
   } catch (e) {
     if (e instanceof Locked) throw new No("locked");
     if (e instanceof NoText) throw new No("picture");
@@ -105,7 +114,7 @@ async function wordsOf(file: SowFile): Promise<FileText> {
     if (e instanceof NotRead) throw /^Upload\b/.test(e.message) ? new No("type") : new No("broken", e.message);
     throw e;
   }
-  if (doc.pages > SOW_PAGES_MAX || (doc.pages >= PDF_PAGES && file.buf.subarray(0, 1024).includes("%PDF-") && (await pagesOf(file.buf)) > SOW_PAGES_MAX)) throw new No("long");
+  if (doc.pages > SOW_PAGES_MAX || doc.lines.length >= LINES_MOST || (doc.pages >= PDF_PAGES && file.buf.subarray(0, 1024).includes("%PDF-") && (await pagesOf(file.buf)) > SOW_PAGES_MAX)) throw new No("long");
   const f = fileText(doc);
   if (f.text.length > SOW_LETTERS_MAX) throw new No("long");
   // A scan with a stamp on each page ("Envelope ID 1234") has a few words, and none of them are the SOW.
@@ -132,7 +141,7 @@ export async function readSow(token: string | null, file: SowFile, o: { agree?: 
     rules = build({ f, own, today, fileName: file.name });
     if (!rules.ok) throw new No(rules.code);
   } catch (e) {
-    if (e instanceof No) return refused(e);
+    if (e instanceof No) return refused(e, file.name);
     throw e;
   }
   // Asked once, and only for a file that can be read. Until the yes, nothing has left Merlin.

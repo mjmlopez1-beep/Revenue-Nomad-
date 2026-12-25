@@ -664,7 +664,7 @@ The retainer is $6,000 a month. It goes up by 5% on January 1, 2028. The engagem
 == minterm
 Client: Norwood Dental
 There is a minimum commitment of three months. The fee is $6,000 a month from January 4, 2027. After the first three months this continues month to month until either side gives 30 days' notice.
-= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: April 3, 2027 | then: Month to month | notice: 30 days
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: April 3, 2027 | early: No | then: Month to month | notice: 30 days
 ? signed
 == noend
 Client: Norwood Dental
@@ -1355,7 +1355,7 @@ $5,000 a month from January 4, 2027 for 12 months. If you leave early, you pay a
 == norefund
 Client: Norwood Dental
 $5,000 a month from January 4, 2027 for 12 months. No early termination.
-= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027 | until: January 3, 2028
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027 | until: January 3, 2028 | early: No
 ? then | notice | signed
 == firm2
 Client: Norwood Dental
@@ -2059,8 +2059,8 @@ This SOW may be terminated only for cause.
 Client: Norwood Dental
 Fee: $6,000 a month from January 4, 2027. Term: 12 months.
 Neither party may terminate this SOW before the end of the term.
-= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: January 3, 2028
-? then | early | notice | signed
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: January 3, 2028 | early: No
+? then | notice | signed
 == feeonexit
 Client: Norwood Dental
 Fee: $6,000 a month from January 4, 2027. Term: 12 months.
@@ -2386,7 +2386,7 @@ THIS AGREEMENT is made as of January 20, 2027, by and between HARBORLINE DATA, I
 2. Fees. The Company shall pay the Consultant a monthly fee of Nine Thousand Dollars ($9,000), payable in arrears.
 3. Termination. Either party may terminate this Agreement at any time upon forty-five (45) days' prior written notice to the other party.
 4. Renewal. This Agreement shall automatically renew for successive one (1) year periods unless either party gives notice of non-renewal at least sixty (60) days before the end of the then-current term.
-= client: Harborline Data | amount: $9,000 a month | start: February 1, 2027 | until: January 31, 2028 | then: Renews for 12 months | early: With 45 days' notice | notice: 60 days
+= client: Harborline Data | amount: $9,000 a month | start: February 1, 2027 | until: January 31, 2028 | early: With 45 days' notice | then: Renews for 12 months | notice: 60 days
 ? signed
 == form1
 Client name: Coppervale Health
@@ -2733,7 +2733,7 @@ Monthly investment: $7,000
 Commitment: 6 months, then month-to-month
 Start: as soon as January 18, 2027
 Cancellation: 30 days' notice after the first 6 months
-= client: Birchwell Software | amount: $7,000 a month | until: 6 months from the first day | then: Month to month | notice: 30 days
+= client: Birchwell Software | amount: $7,000 a month | until: 6 months from the first day | early: No | then: Month to month | notice: 30 days
 ? start [January 18, 2027] | signed
 == real12
 # Extension
@@ -2866,7 +2866,7 @@ This agreement is made on December 21, 2026 between Alderbrook Labs, Inc. ("Comp
 The Company will pay the Consultant a retainer of $3,000 on the first of each month for up to 15 hours, and $200 for each hour after that.
 The agreement starts on the date above and ends on June 30, 2027 unless the parties agree in writing to go on.
 Either party can end the agreement with ten days' notice.
-= client: Alderbrook Labs | amount: $3,000 a month | until: June 30, 2027 | then: Renews only if you both agree | early: With 10 days' notice
+= client: Alderbrook Labs | amount: $3,000 a month | until: June 30, 2027 | early: With 10 days' notice | then: Renews only if you both agree
 ? start | signed
 == work5
 # Your options
@@ -3164,7 +3164,7 @@ For Norwood Dental: ______________ Date: __________
 4. PRICE. Company pays Advisor Eighteen Thousand Dollars ($18,000) per month, in two halves, on the 1st and the 15th.
 5. ENDING EARLY. Company may end this contract after the first month with fifteen (15) days' written notice.
 6. CONFIDENTIALITY. Lasts two (2) years after this contract ends.
-= client: Dunmere Freight | amount: $18,000 a month | start: January 4, 2027 | until: April 3, 2027 | then: Renews only if you both agree | early: With 15 days' notice, from February 4
+= client: Dunmere Freight | amount: $18,000 a month | start: January 4, 2027 | until: April 3, 2027 | early: With 15 days' notice, from February 4 | then: Renews only if you both agree
 ? signed
 == last7
 Millbrook AI
@@ -3191,7 +3191,7 @@ Duration: This SOW remains in effect for twelve (12) months and may be renewed b
 Termination: Either party may terminate this SOW without cause upon thirty (30) days' prior written notice. Client may terminate immediately for cause.
 Signed: /s/ Marcus Bell, 12/21/2026
 Signed: /s/ Vera Tran, 12/22/2026
-= client: Alderbrook Labs | amount: $6,750 a month | start: January 1, 2027 | until: December 31, 2027 | then: Renews only if you both agree | early: With 30 days' notice | signed: December 22, 2026
+= client: Alderbrook Labs | amount: $6,750 a month | start: January 1, 2027 | until: December 31, 2027 | early: With 30 days' notice | then: Renews only if you both agree | signed: December 22, 2026
 ? 
 == last10
 # Work order 3
@@ -3649,7 +3649,7 @@ Termination: Either party on 30 days' written notice after the first 90 days
 Renewal: By mutual agreement
 Signed for the client: Marcus Bell, December 21, 2026
 Signed for the contractor: Vera Tran, December 21, 2026
-= client: Harborline Data | amount: $9,800 a month | start: February 1, 2027 | until: January 31, 2028 | then: Renews only if you both agree | early: With 30 days' notice, from May 2
+= client: Harborline Data | amount: $9,800 a month | start: February 1, 2027 | until: January 31, 2028 | early: With 30 days' notice, from May 2 | then: Renews only if you both agree
 ? signed
 == norm4
 # Scope: pricing and packaging sprint
@@ -4428,7 +4428,7 @@ Effective as of: 02/01/2027
 2. Term. This SOW is effective for three (3) months from the date above and will thereafter continue on a month-to-month basis.
 3. Compensation. Kestrel Bio will pay Consultant $11,500.00 per month. Consultant will also be eligible for a commission of 5% of net new ARR closed during the Term.
 4. Termination. During the initial three months neither party may terminate except for cause. After that either party may terminate on 30 days' notice.
-= client: ? | amount: $11,500 a month | share: 5% of net new ARR closed during the Term | until: 3 months from the first day | then: Month to month | notice: 30 days
+= client: ? | amount: $11,500 a month | share: 5% of net new ARR closed during the Term | until: 3 months from the first day | early: No | then: Month to month | notice: 30 days
 ? name [Kestrel Bio] | start [February 1, 2027 / January 2, 2027] | signed
 == new2
 # Consulting agreement
@@ -4438,7 +4438,7 @@ Pay: $165 an hour, billed every two weeks.
 First day: Tuesday, January 12, 2027.
 Last day: Friday, June 25, 2027, unless we both agree to more.
 Leaving early: one week's notice, either side.
-= client: Birchwell Software | amount: $165 an hour | start: January 12, 2027 | until: June 25, 2027 | then: Renews only if you both agree | early: With 7 days' notice
+= client: Birchwell Software | amount: $165 an hour | start: January 12, 2027 | until: June 25, 2027 | early: With 7 days' notice | then: Renews only if you both agree
 ? hours | minHours [None] | signed
 == new3
 # Marketing leadership for Norwood Dental
@@ -4820,7 +4820,7 @@ Prepared for: Norwood Dental
 | Recruiting support | 10 | $95 | $950 |
 | Total | 40 | | $5,450 |
 Minimum term of 3 months. Cancel after that with 30 days' notice.
-= client: Norwood Dental | amount: $5,450 a month | until: 3 months from the first day | notice: 30 days
+= client: Norwood Dental | amount: $5,450 a month | until: 3 months from the first day | early: No | notice: 30 days
 ? start | then | signed
 == pub4
 # SOW between Millbrook AI and Vera Tran

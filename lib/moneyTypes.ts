@@ -313,6 +313,8 @@ export type MoneyAnswer =
       id?: string;
       /** For `{ op: "undo", id }`. Absent when there is nothing to undo. */
       undo?: string;
+      /** A deal in the Pipeline changed with it: what shows the Pipeline reads it again. */
+      deals?: true;
       /** renewalPlan. */
       plan?: RenewalPlan;
       dry?: true;
@@ -690,6 +692,8 @@ export interface SowAsk {
   guess?: string;
   /** Asked only once question `k` is answered, and not with one of these buttons. `free`: asked as well when `k` itself isn't. */
   when?: SowWhen | SowWhen[];
+  /** What Save says when it is tapped with nothing answered: "Pick a notice first." On the question nextAsk gives. */
+  need?: string;
 }
 export interface SowWhen {
   k: string;

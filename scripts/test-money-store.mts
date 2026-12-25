@@ -108,6 +108,13 @@ const dir = mkdtempSync(path.join(tmpdir(), "rn-money-"));
         seat("e_mokes", "kestrel", "Fractional CRO", { status: "Active", start: "2026-07", end: "Ongoing", rate: "$5,000-$8,000/mo", pricing: "Monthly retainer" }),
         seat("e_momil", "mill", "Fractional CRO", { status: "Active", start: "2026-06", end: "Ongoing" }),
         seat("e_mojun", "juniper", "Fractional CRO", { status: "Ended", start: "2024-01", end: "2025-06", rate: "$9,000/mo", pricing: "Monthly retainer" }),
+        // One person's two seats, the second under another spelling of the name.
+        ...(["FREE", "DANA"] as const).flatMap((k) =>
+          [WHO[k], `${WHO[k][0]}. ${WHO[k].split(" ")[1]}`].map((operator, i) => ({
+            ...seat(`e_mo${k.toLowerCase()}${i}`, i ? "alder" : "birch", "Fractional CRO", { operator, status: "Active", start: "2026-09", end: "Ongoing", rate: i ? "$8,888/mo" : "$5,500/mo", pricing: "Monthly retainer" }),
+            holderKey: `hk_made_up_${k.toLowerCase()}`,
+          })),
+        ),
       ],
       contacts: [],
     }),
@@ -777,7 +784,8 @@ part("3. A deal that is won");
   const LARK = { amount: 12000, start: "2027-02-01", until: "2027-07-31", then: "monthly", notice: 30 };
   const paper = { id: "dr3", at: iso(), from: "sow", file: "Larkfield SOW.pdf", name: "Larkfield Energy", companyId: CO.lark[0], key: "f3", term: { kind: "retainer", cents: 1_200_000, start: "2027-02-01", until: "2027-07-31", then: "monthly", notice: 30 }, rows: [], asks: [] };
   // A minute between one tap and the next.
-  const sign = () => (later(MIN), pipe({ type: "pipeline.signed", id: "mo_lark", start: "2027-02" }));
+  // An agreement that came on file signed has won the deal already: there is nothing left to tap.
+  const sign = async () => (later(MIN), (await entry("mo_lark"))!.stage === "won" ? undefined : pipe({ type: "pipeline.signed", id: "mo_lark", start: "2027-02" }));
   const move = (stage: string) => (later(MIN), pipe({ type: "pipeline.move", id: "mo_lark", stage }));
   const typed = (term?: object) => (later(MIN), ok({ op: "addClient", name: "Larkfield Energy", ...(term ? { term } : {}) }));
   const WAYS: [string, () => Promise<unknown>][] = [
@@ -837,11 +845,49 @@ part("3. A deal that is won");
       if (way !== "won on the Pipeline page") continue;
       const was = client(q, "Larkfield Energy").terms[0].value;
       later(MIN);
-      await pipe({ type: "pipeline.won", id: "mo_lark", pricing: "monthly", rate: 14000, start: "2027-02", months: 6 });
+      // The form opens with the month the deal says, which it has from the SOW.
+      await pipe({ type: "pipeline.won", id: "mo_lark", pricing: "monthly", rate: 14000, start: (await entry("mo_lark"))!.start, months: 6 });
       const [on, x] = [client(await page(), "Larkfield Energy"), await filed()];
       if (on.pays !== "$14,000 a month" || on.terms.length !== 1 || text([on.terms[0].value.start, on.terms[0].value.until]) !== text([was.start, was.until]) || x.length !== 1) lost.push([how, "then $14,000 typed on the won deal", on.pays, on.terms.map((t) => t.value), x]);
     }
   check(`${PAPERS.length} SOWs that say something else than their proposal, kept before the deal was won: the SOW counts, once, and nothing is asked`, !lost.length, lost);
+  /* The deal is won in the very tap that put its signed agreement on file, and only then (the joiner's seam: Pipeline and Money say the same). */
+  const stage = async () => (await entry("mo_lark"))!.stage;
+  await put({ ...golden, drafts: [paper as never] }, [larkfield()]);
+  const kept0 = await ok({ op: "keepDraft", id: "dr3" });
+  eq("a deal's signed SOW is kept: the deal is won in that tap, and the member hears it", [kept0.say, kept0.deals, await stage(), await now()], ["Larkfield Energy is on your list. Their deal is marked won.", true, "won", SIGNED]);
+  check("...its price stays in Money: the deal keeps its own, and learns only the month work starts", ((e) => e.start === "2027-02" && e.won?.rate === 12000 && !/Coppervale|SOW/.test(JSON.stringify(e)))((await entry("mo_lark"))!), (await entry("mo_lark"))!.won);
+  later(MIN);
+  await ok({ op: "undo", id: kept0.undo! });
+  eq("...and one Undo takes back both", [await stage(), await filed(), await now(), (await page()).drafts.length], ["proposal", [], PROPOSED, 1]);
+  await put(golden, [deal("mo_lark", CO.lark[0], "meeting")]);
+  const byHand = await typed({ amount: 15000, start: "2027-02" });
+  eq("a deal at Meeting with no price: typed by hand at $15,000 from February, it is won, and has no price of its own", [byHand.deals, await stage(), (await entry("mo_lark"))!.won?.rate ?? null, (await page()).needPay.length, client(await page(), "Larkfield Energy").pays], [true, "won", null, 0, "$15,000 a month"]);
+  // What is no new agreement never wins a deal: a new price, a name, a last day, a pause, and going on with what they have already.
+  const others: unknown[] = [];
+  for (const [how, op] of [
+    ["a new price", { op: "newPrice", client: ids.Coppervale, amount: 9000, from: "2027-02" }],
+    ["They renewed", { op: "renewed", client: ids.Coppervale, months: 6 }],
+    ["They renewed at another price", { op: "renewed", client: ids.Coppervale, months: 6, amount: "$9,350" }],
+    ["a pause", { op: "pause", client: ids.Coppervale, from: "2027-02" }],
+    ["They are leaving", { op: "leaving", client: ids.Coppervale, day: "2027-02-28" }],
+    ["another name", { op: "rename", client: ids.Coppervale, name: "Coppervale Clinics" }],
+  ] as [string, Op][]) {
+    await put(golden, [deal("mo_new", CO.copper[0], "meeting", {}, clock - 3 * DAY)]);
+    later(MIN);
+    const r = await tap(op);
+    if (!r.ok || r.deals || (await entry("mo_new"))!.stage !== "meeting") others.push([how, r.ok, r.say, (await entry("mo_new"))!.stage]);
+  }
+  check("a deal for new work with a client they have stays open through every change to what that client has already", !others.length, others);
+  const offer = () => deal("mo_lark", CO.copper[0], "proposal", { value: { amount: 9350, per: "month" }, start: "2027-04", months: 6 }, clock - 3 * DAY);
+  await put(golden, [offer()]);
+  const plain = await ok({ op: "renewed", client: ids.Coppervale, months: 6 });
+  eq("...nor does a renewal at the old price win the proposal for a higher one", [plain.deals ?? false, await stage(), (await page()).proposals.count], [false, "proposal", 1]);
+  await put(golden, [offer()]);
+  later(MIN);
+  const renewed = await ok({ op: "renewed", client: ids.Coppervale, months: 6, amount: "$9,350" });
+  eq("...but a proposal for that very renewal is won with it", [renewed.deals, await stage(), (await page()).proposals.count, client(await page(), "Coppervale Health").best / 100], [true, "won", 0, 3 * 8500 + 9 * 9350]);
+
   // An agreement that is not that deal's: what they paid before the proposal went out, and other work.
   await put({ ...golden, drafts: [{ ...paper, term: { ...MON, cents: 300_000 } } as never] }, [larkfield()]);
   await ok({ op: "keepDraft", id: "dr3" });
@@ -1048,6 +1094,16 @@ part("4. Their own seats and won deals");
   await put(null, [deal("mo_old", CO.alder[0], "won", { won: { pricing: "monthly", rate: 6500, hours: null, start: "2025-07", months: 6, merlin: true, at: iso(clock - 500 * DAY) } }, clock - 500 * DAY)], "SEATS");
   check("work that ended a year ago is not asked about", !(await page("SEATS")).needPay.some((x) => x.id === "mo_old"));
   await put(null, [], "SEATS");
+}
+
+{
+  // The table keeps a rate for Pro but on the seat they hold themselves. Money says no more than the table does.
+  const rates = async (who: Who) => (await T.buildView(TOK[who], { fresh: true })).companies.flatMap((c) => c.engagements as unknown as { cells: Record<string, { s: string; v?: string }> }[]).map((e) => e.cells.rate).filter((c) => c.s === "locked" || /5,500|8,888/.test(c.v ?? ""));
+  const offered = async (who: Who) => (await page(who)).needPay.map((x) => [x.face.name, x.term?.amount ?? null, x.shared]).sort((a, b) => Number(b[1]) - Number(a[1]));
+  const [free, table] = [await offered("FREE"), await rates("FREE")];
+  check("on Free, a seat of theirs under another spelling: its rate is locked in the table, and is not in Money", free.length === 2 && free[0][1] === 5500 && free[1][1] === null && free[1][2] === false && !JSON.stringify(await page("FREE")).match(/8888|8,888/) && table.some((c) => c.s === "locked") && !JSON.stringify(table).includes("8,888"), [free, table]);
+  const pro = await offered("DANA");
+  check("on Pro, where the table shows both, Money offers both", pro.length === 2 && pro[0][1] === 8888 && pro[1][1] === 5500, pro);
 }
 
 /* ---------- 5. a company on file, seen or locked ---------- */
@@ -1557,13 +1613,15 @@ part("9. Every sentence");
 /* ---------- 10. private ---------- */
 part("10. What stays private");
 {
-  const SECRET = ["Zebulon Quarrymade Dental", "zebulonquarrymade", "1333700", "13,337", "sapphire share"];
+  const SECRET = ["Zebulon Quarrymade Dental", "zebulonquarrymade", "1333700", "13,337", "13337", "13.3K", "sapphire share"];
   await reset();
+  // On a deal that has a price of its own: what is agreed in Money stays in Money.
+  await ok({ op: "wonTerms", deal: "mo_lark", signed: true, term: { amount: "$13,337", start: "2027-02", months: 6 } });
   await ok({ op: "addClient", name: SECRET[0], site: `${SECRET[1]}.example`, term: { amount: "$13,337", share: SECRET[4], notice: 30 } });
   await tap({ op: "addClient", name: SECRET[0], term: { amount: "a lot" } });
   const s = await T.loadState();
   const seed = await T.loadSeed();
-  check("it is in the member's own page and record", JSON.stringify(s.money).includes("1333700") && ["Zebulon Quarrymade Dental", "13,337", "sapphire share"].every((w) => JSON.stringify([]) !== w) && JSON.stringify(await page()).includes("13,337") && JSON.stringify(await page()).includes(SECRET[0]));
+  check("it is in the member's own page and record", JSON.stringify(s.money).includes("1333700") && client(await page(), "Larkfield Energy").pays === "$13,337 a month" && JSON.stringify(await page()).includes("13,337") && JSON.stringify(await page()).includes(SECRET[0]));
   const AP = await import("../lib/adminPortal");
   const AM = await import("../lib/adminMembers");
   const F = await import("../lib/fractionals");
@@ -1576,6 +1634,7 @@ part("10. What stays private");
     ["the admin's table, as an admin and as members see it", async () => [await T.buildView(TOK.ADMIN, { fresh: true }), await T.buildView(TOK.ADMIN, { fresh: true, asMember: true })]],
     ["the admin's own Money", () => page("ADMIN")],
     ["Admin: the report, the list of members and this member's page", () => [AP.portalReport(seed, s), AP.memberDetail(seed, s, ID.VERA), AM.membersListOf(seed.members, s)]],
+    ["the deal itself, with everything written on it", async () => entry("mo_lark")],
     ["the download", async () => T.exportState()],
     ["the connector, for this member too", async () => [await X.myPipeline(ctx("VERA")), await X.myAccount(ctx("VERA")), await X.todaysMoves(ctx("VERA")), await X.myNetwork(ctx("VERA")), await X.myVoice(ctx("VERA"))]],
     ["their pipeline and follow-ups", async () => [await PA.pipelineViewFor(TOK.VERA), await PA.dueFollowUpsFor(ID.VERA)]],
@@ -1584,6 +1643,16 @@ part("10. What stays private");
     const said = JSON.stringify(await read());
     check(`not in ${name}`, said.length > 20 && !SECRET.some((w) => said.includes(w)), [said.length, SECRET.filter((w) => said.includes(w))]);
   }
+  /* Admin's dollars come from what members typed on deals, never from Money, and never say what one person is paid. */
+  const H = await import("../lib/health");
+  eq("Admin's sum of won deals has the deal's own price, not the one agreed in Money", P.outcomeStats({ pipeline: { [ID.VERA]: s.pipeline![ID.VERA] } }, clock).monthlyValue, 12000);
+  const wins = (n: number) => H.outcomeRows(P.outcomeStats({ pipeline: Object.fromEntries(Array.from({ length: n }, (_, i) => [`m${i}`, { entries: [deal(`w${i}`, CO.lark[0], "won", { won: { pricing: "monthly", rate: 4321, hours: null, start: "2027-02", months: 6, merlin: i % 2 === 0, at: iso() } })], intros: [] }])) }, clock));
+  const sums = (n: number) => wins(n).filter((r) => r.unit === "$").map((r) => [r.label, r.n]);
+  eq("...it shows from five members on, to the nearest $1,000; how many were won always shows", [sums(1), sums(4), sums(5), sums(9), wins(1).find((r) => r.label === "Won")?.n], [[], [], [["Won, a month", 22000]], [["Won, a month", 39000], ["Won through Merlin, a month", 22000]], 1]);
+  delete process.env.RN_MONEY;
+  eq("...and with Money off it reads as before", sums(1), [["Won, a month", 4321], ["Won through Merlin, a month", 4321]]);
+  process.env.RN_MONEY = "1";
+
   check("the download names no Money at all", !("money" in ((await T.exportState()) as object)));
   check("nothing about it is in the server's log, in this whole run", !logged.some((l) => SECRET.some((w) => l.includes(w)) || /Coppervale|Norwood|8,500/.test(l)), logged.find((l) => /Coppervale|Norwood|8,500/.test(l)));
   // Nobody else reads it: the record is named in a few places of the whole app.
@@ -1591,7 +1660,33 @@ part("10. What stays private");
   const readers = [...files("lib"), ...files("app")].filter((f) => /\b(?:s|d|st|state|draft|served|now|cur|next)\??\.money\b(?!\s*:)/.test(readFileSync(path.join(ROOT, f), "utf8").replace(/^\s*(?:\*|\/\/).*$/gm, "")));
   check("only Money itself and the account's own list of records read it", readers.length > 1 && readers.every((f) => /^lib\/(?:moneyStore|moneyWins|table)\.ts$|^lib\/moneySow\//.test(f)), readers);
   const other = [await tap({ op: "removeClient", client: ids.Coppervale }, "DANA"), await tap({ op: "wonTerms", deal: "mo_lark", signed: true }, "DANA"), await tap({ op: "undo", id: (await book())!.taps!.at(-1)!.id }, "DANA")];
-  check("another member can't touch it, and learns nothing by trying", other.every((r) => !r.ok) && !JSON.stringify(other).includes("Coppervale") && !(await book("DANA")) && (await book())!.clients.length === 4, other.map((r) => r.say));
+  check("another member can't touch it, and learns nothing by trying", other.every((r) => !r.ok) && !JSON.stringify(other).includes("Coppervale") && !(await book("DANA")) && (await book())!.clients.length === 5, other.map((r) => r.say));
+
+  /* What was removed is gone the same day, whether the member comes back or not. */
+  {
+    const gone = ["Quenbury Vanemade Foods", "quenburyvanemade", "987600"];
+    const said = async () => { const x = JSON.stringify(await T.loadState()); return [...gone.filter((w) => x.includes(w)), ...((await entry("mo_lark"))!.markUndo ? ["the deal's Undo"] : [])]; };
+    const q = await ok({ op: "addClient", name: gone[0], site: `${gone[1]}.example`, term: { amount: "$9,876" } });
+    await ok({ op: "removeClient", client: q.id! });
+    await I.mutate((d) => void (d.money![ID.VERA].drafts = [{ id: "drq", at: iso(clock - 15 * DAY), from: "sow", file: "Vanemade.pdf", name: gone[0], key: "fq", term: { kind: "retainer", cents: 987600 }, rows: [], asks: [] } as never]));
+    await PA.performPipeline(TOK.VERA, { type: "pipeline.won", id: "mo_lark", pricing: "monthly", rate: 12500, start: "2027-02", months: 6 } as never);
+    await S.moneyTick(clock);
+    const first = (await said()).length;
+    later(11 * MIN);
+    // Looked at once an hour at most.
+    const soon = [await S.moneyTick(clock), (await said()).length];
+    later(DAY);
+    // Money and the new Pipeline are switched off meanwhile.
+    delete process.env.RN_MONEY;
+    delete process.env.RN_PIPE2;
+    const [n, left] = [(await S.moneyTick(clock)) > 0, await said()];
+    process.env.RN_PIPE2 = "1";
+    process.env.RN_MONEY = "1";
+    eq("a client taken off, a draft past its days and a deal's old price: on file for Undo, and gone by the clock's next look a day later, Money off, nobody back", [first, soon, n, left], [4, [0, 4], true, []]);
+    check("...nothing that counts went with them", client(await page(), "Larkfield Energy").pays === "$12,500 a month" && JSON.stringify(await page()).includes(SECRET[0]) && (await S.moneyTick(clock)) === 0, client(await page(), "Larkfield Energy").pays);
+    check("...and the clock does look (lib/jobs.ts)", /part\("money", async \(\) => \(await import\("\.\/moneyStore"\)\)\.moneyTick\(nowMs\)\)/.test(readFileSync(path.join(ROOT, "lib/jobs.ts"), "utf8")));
+    clock -= DAY + 11 * MIN;
+  }
 
   const A = await import("../lib/account");
   await ok({ op: "addClient", name: "Danamade Foods", term: { amount: 100 } }, "DANA");
@@ -1636,6 +1731,10 @@ part("11. The route");
   check("refused in words is an answer, not an error", r.status === 200 && r.body.ok === false && r.body.say === "Type your goal for a month, like $20,000." && !!r.body.page);
   const says = [await j(await GET(ask("", { who: null }))), await j(await POST(ask("", { who: null, body: { op: "clearGoal" } }))), await j(await POST(ask("", { who: "DANA", raw: "{nope" }))), await j(await POST(ask("", { who: "DANA", raw: "[1]" }))), await j(await POST(ask("", { who: "DANA", raw: JSON.stringify({ op: "addClient", name: "x".repeat(300_000) }) })))];
   check("signed out, not JSON, too much: a code and a plain sentence", text(says.map((x) => x.status)) === "[401,401,400,400,413]" && says.every((x) => /^[A-Z].*\.$/.test(String(x.body.error))), says.map((x) => [x.status, x.body.error]));
+  // "See what members see": an admin's own Money shows, and nothing changes from it.
+  const look = (who: Who, body?: unknown) => new NextRequest("https://post.example.com/api/money", { method: body ? "POST" : "GET", headers: { cookie: `rn_table=${TOK[who]}; rn_as_member=1`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const as = [await j(await GET(look("ADMIN"))), await j(await POST(look("ADMIN", { op: "setGoal", amount: "$9,000" }))), await j(await POST(look("DANA", { op: "setGoal", amount: "$6,000" })))];
+  check("an admin who looks as a member: their own page, and a tap is refused in words; for a member the cookie means nothing", as[0].status === 200 && Array.isArray(as[0].body.months) && as[1].status === 403 && as[1].body.error === T.AS_MEMBER_SAY && !(await book("ADMIN"))?.goal && as[2].status === 200 && as[2].body.ok === true, as.map((x) => [x.status, x.body.error ?? x.body.say]));
   let end = { status: 0, cache: null as string | null, body: {} as Record<string, unknown> };
   for (let i = 0; i < 260 && end.status !== 429; i++) end = await j(await POST(ask("", { who: "ADMIN", body: { op: "clearGoal" } })));
   check("hundreds of taps in a minute: asked to wait, in words", end.status === 429 && /^[A-Z].*\.$/.test(String(end.body.error)), end);
