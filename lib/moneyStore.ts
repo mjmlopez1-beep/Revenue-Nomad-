@@ -3,6 +3,7 @@
  *
  *   moneyFor(token)         GET /api/money: the whole of Money in one answer
  *   moneyTap(token, body)   POST /api/money: one tap inside the lock, and the page as it is after it
+ *   moneyTick(now)          by the clock (lib/jobs.ts): what was removed is gone the same day
  *   bookIn(s, memberId)     the record itself, for a change already inside the lock (lib/moneySow/)
  *
  * What a tap does is lib/moneyBook.ts and what a page says is lib/moneyPage.ts, both pure and shared with the browser. Here is
@@ -18,16 +19,17 @@ import { hostOf } from "./companyDirectory";
 import { peek } from "./cow";
 import { localDay } from "./localDay";
 import { monthOf, plusDays } from "./money";
-import { applyMoney, nameIn, typedText, type MoneyCtx } from "./moneyBook";
+import { applyMoney, type MoneyCtx } from "./moneyBook";
 import { freshDrafts, sweepDrafts } from "./moneyDrafts";
 import { clientPay, finder, lookAt, paysThen, sameName, type Named } from "./moneyLook";
 import { cardsOf, moneyPage } from "./moneyPage";
 import { renewalPlan } from "./moneyPlan";
 import { moneySowOn } from "./moneySow/flag";
 import { sowState } from "./moneySow/reads";
+import { nameIn, siteIn, typedText } from "./moneyTyped";
 import type { Agreed, BookClient, BookTerm, MoneyAnswer, MoneyBook, MoneyOp, MoneyPage, MoneySource, MoneyTap, SourceClient, SourceDeal, SowState, Suggestion, TermInput } from "./moneyTypes";
 import { booked, dealFrom, dropTakenBack, hasTakenBack, saysOf, signedAs, signingOf, stampOf, wonAt, type OnFile } from "./moneyWins";
-import { CLIENT, LOCKED, NO, SAY, START, planNote } from "./moneyWords";
+import { CLIENT, LOCKED, MONEY_LIMITS, NO, SAY, START, planNote } from "./moneyWords";
 import { plainNote } from "./moveNote";
 import { parseOwn } from "./ownKeys";
 import * as P from "./pipeline";
@@ -129,7 +131,10 @@ function merlinFor(seed: Seed, s: State, me: Member): Merlin {
       over.add(e.id);
       continue;
     }
-    seats.push({ id: `seat:${T.pubId(id)}`, companyId: e.companyId, start: start ?? "", line: seatTitle(read("role"), read("function")), ...seatPay(read("rate"), read("pricing"), Number(read("hours")) || 0, start) });
+    // What it says and pays is what the company's own page shows this member: a rate, or a role, that is locked for them there stays out of Money too.
+    const own = T.ownsSeat(seed, s, me, e);
+    const seen = (field: string) => (T.cellOf(s, me, e, "engagement", field, idx, own).s === "value" ? read(field) : null);
+    seats.push({ id: `seat:${T.pubId(id)}`, companyId: e.companyId, start: start ?? "", line: seatTitle(seen("role"), read("function")), ...seatPay(seen("rate"), read("pricing"), Number(read("hours")) || 0, start) });
   }
   seats.sort((a, b) => b.start.localeCompare(a.start) || a.id.localeCompare(b.id));
   return {
@@ -391,6 +396,31 @@ export function sweepMoney(s: State, memberId: string, nowMs: number): boolean {
   return true;
 }
 
+/** A deal's own Undo past its minutes. It holds what the tap changed, and on the new Pipeline only the member's next tap there clears it. */
+const lateUndo = (e: P.PipelineEntry, nowMs: number): boolean =>
+  !!e.markUndo && (P.pipe2On() || e.markUndo.post !== undefined) && !(nowMs - Date.parse(e.markUndo.at) <= P.MARK_UNDO_MS);
+const SWEEP_MS = 60 * 60_000;
+let sweptAt = 0;
+/**
+ * The look by the clock (lib/jobs.ts dueTicks), whether Money is switched on or not: what was removed is gone the same day, even
+ * when its member never opens Money again, and so out of every backup by the day the Privacy Policy says. At most hourly; how
+ * many records it cleaned.
+ */
+export async function moneyTick(nowMs: number): Promise<number> {
+  if (nowMs >= sweptAt && nowMs - sweptAt < SWEEP_MS) return 0;
+  sweptAt = nowMs;
+  const s = await loadState();
+  const logs = s.pipeline ?? {};
+  const books = Object.keys(s.money ?? {}).filter((id) => stale(s.money![id], logs[id]?.entries ?? [], nowMs));
+  const deals = Object.keys(logs).filter((id) => logs[id]?.entries?.some((e) => lateUndo(e, nowMs)));
+  if (books.length + deals.length)
+    await T.mutate((d) => {
+      for (const id of books) sweepMoney(d, id, nowMs);
+      for (const id of deals) for (const e of d.pipeline?.[id]?.entries ?? []) if (lateUndo(e, nowMs)) delete e.markUndo;
+    });
+  return books.length + deals.length;
+}
+
 /* ---------- a tap ---------- */
 
 type Done = { ok: true; say: string; id?: string; undo?: string; deals?: true } | { ok: false; say: string; field?: Extract<MoneyAnswer, { ok: false }>["field"] };
@@ -413,7 +443,7 @@ function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Me
   // Later than that, its words are gone, and still it is done once: by its key for a day, by what it made for good.
   const seenKey = key ? book.keys?.find((x) => x.k === key && nowMs - Date.parse(x.at) < KEY_MS) : undefined;
   const made = key ? (seenKey?.id ?? book.clients.find((c) => c.id === `mc_${key}` || c.terms.some((t) => t.id === `mt_${key}`))?.id) : undefined;
-  if (seenKey || made) return { ok: true, say: op.op === "undo" ? SAY.undone : SAY.saved, ...(made ? { id: made } : {}) };
+  if (seenKey || made) return { ok: true, say: op.op === "undo" ? SAY.undone : SAY.saved(), ...(made ? { id: made } : {}) };
   const save = (next: MoneyBook, id?: string) => {
     next.since ??= today;
     if (key) next.keys = [...(next.keys ?? []), { k: key, at: iso, ...(id ? { id } : {}) }];
@@ -645,8 +675,11 @@ function asked(raw: Record<string, unknown>, merlin: Merlin): MoneyOp {
   const known = (v: unknown): Record<string, unknown> => {
     const { company, ...x } = plain(v);
     const typed = nameIn(x.name);
-    const site = hostOf(typedText(x.site, 300) || typed) ?? undefined;
-    const id = company ? merlin.open(company) : x.suggestion ? null : merlin.find(hostOf(typed) ? undefined : typed, site);
+    const alone = siteIn(typed);
+    // An ending nobody would take for a website ("millbrook.example") is looked up on file as one all the same.
+    const site = (x.site ? hostOf(typedText(x.site, 300)) : null) ?? alone ?? (/\s/.test(typed) ? null : hostOf(typed)) ?? undefined;
+    // A name too long to keep is not looked up either.
+    const id = company ? merlin.open(company) : x.suggestion || typed.length > MONEY_LIMITS.name ? null : merlin.find(alone ? undefined : typed, site);
     const on = id ? merlin.face(id) : null;
     return on ? { ...x, name: on.name, ...(on.site ? { site: on.site } : {}), company: on.company } : x;
   };
@@ -660,7 +693,9 @@ function putAway(d: State, memberId: string, later: Record<string, string>, toda
   b.later = { ...b.later, ...later };
 }
 /** Taps that name a client: the companies on file are looked up by name and website. */
-const NAMING = new Set(["addClient", "addClients", "rename", "keepDraft"]);
+const NAMING = new Set<unknown>(["addClient", "addClients", "rename", "keepDraft"]);
+/** A tap is a few levels deep. One with a thousand would run every reader out of room, so nothing of it is read. */
+const tooDeep = (v: unknown, left = 12): boolean => !!v && typeof v === "object" && (left === 0 || Object.values(v).some((x) => tooDeep(x, left - 1)));
 
 /** Who the note greets: the person who decides on their deal with this client, else whom it is with. Never another fractional, and never a guess. */
 function personAt(h: Here, dealId: string | undefined, companyId: string | undefined): { name: string } | null {
@@ -676,8 +711,8 @@ function personAt(h: Here, dealId: string | undefined, companyId: string | undef
 
 /** POST /api/money. `body` is a MoneyRequest, and may carry `today`, the day on the member's own screen. Null: signed out. */
 export async function moneyTap(token: string | null, body: unknown): Promise<MoneyAnswer | null> {
-  const raw = plain(body);
-  if (NAMING.has(String(raw.op))) await T.warmSiteNames();
+  const raw = tooDeep(body) ? {} : plain(body);
+  if (NAMING.has(raw.op)) await T.warmSiteNames();
   const { seed, s } = await served();
   const me = memberByToken(seed, token, s);
   if (!me) return null;

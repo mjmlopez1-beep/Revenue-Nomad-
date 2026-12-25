@@ -291,12 +291,17 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               </h2>
               <p className="cl-p">
                 In Money, on Your pipeline, you keep your clients: what each one pays, the dates and the notice, any month off, and your goal. Merlin adds it up month by month, with what your open
-                proposals and deals would bring. A client goes on your list only when you add it, and one from a deal you won or a seat you added waits for your tap. Only you see your clients and
-                what they pay. They are not in anyone else&apos;s view, in what your assistant can read, in an email or in Revenue Nomad&apos;s copy for admins, and none of it goes to an outside
-                service. What you add there is never shared as a rate on Merlin.
+                proposals and deals would bring. A deal you won counts as a client once it says the price, the first month and how long. Any other client is on your list only when you add it. Only you
+                see your clients and what they pay. What you type there is not in anyone else&apos;s view, in what your assistant can read, in an email or in Revenue Nomad&apos;s copy for admins,
+                and none of it goes to an outside service. It is never shared as a rate on Merlin.
               </p>
               <p className="cl-p">
-                Remove a client in Money at any time. When you close your account they stay for the 30 days you can bring it back, then they are deleted with your personal data.
+                When you tap They signed in Money, the deal is marked won on Your pipeline too. Whoever introduced you there, or passed you the lead, sees that you won it, as with any deal. They
+                never see what it pays.
+              </p>
+              <p className="cl-p">
+                Remove a client in Money at any time. It is deleted within a day, and from Merlin&apos;s backups within 30 days. When you close your account they stay for the 30 days you can bring
+                it back, then they are deleted with your personal data.
               </p>
             </section>
           )}

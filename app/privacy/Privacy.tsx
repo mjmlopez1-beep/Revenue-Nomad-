@@ -72,7 +72,7 @@ const SOW_GETS =
   " And only after you say yes to it in Money: the text of an SOW you add there, for that one reading, to find the client, what they pay, the dates and the notice. Merlin sends the words of the file and nothing from your account. Merlin keeps the terms, not the file.";
 /** Money (lib/moneyStore.ts, RN_MONEY): what a member keeps there, said while it is on. Its day and its version number come with the switch. */
 const MONEY_KEEPS =
-  "your clients, what each one pays, the dates and the notice, any month off, your goal, and what you answered when Merlin asked about them. You type it, or you tap to bring it from a deal you won or a seat you added. Only you see it: no other member, no admin and no email.";
+  "your clients, what each one pays, the dates and the notice, any month off, your goal, and what you answered when Merlin asked about them. You type it, or it comes from a deal you won or a seat you added. Only you see it: no other member, no admin and no email.";
 
 /** What Merlin keeps of a note opened from Home's "Your first reply" (lib/pipeline.ts OpenedNote), while that is on (RN_FIRST_REPLY). */
 export const OPENED_LINE = `Notes you open from Your first reply: the company, who the note is to, how it goes out and when you opened it, so Merlin can ask if you sent it. Never what the note says. Deleted when you say it went out, and after ${OPENED_KEEP_DAYS} days if you don't`;

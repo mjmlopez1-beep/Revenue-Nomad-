@@ -15633,6 +15633,9 @@ export const tableInternals = {
   googleOpened,
   // The committed state's graph is built once and shared, as the views share it (viewGraph); a draft's is its own. Read it, never change it.
   mutate, graph: viewGraph, memberIndex, seatHolder,
+  // This member holds the seat as its owner (seatOwner), as every page and action reads it: its locked facts show to them on every plan.
+  ownsSeat: (seed: Seed, s: State, me: Member, seat: EngNode): boolean =>
+    seatOwner(s, memberIndex(seed, s), trustOf(seed, s), tracksOf(seed, s), seat.id, valueOf(seat, s, "operator"), s.engagements.find((x) => x.id === seat.id)?.by, seat.source === SEAT_SCAN)?.id === me.id,
   // Facts by record, then field, on a served state (byRecord): read it, never change it.
   byRecord: (s: State, which: Keyed) => byRecord(s, which),
   // The investor graph (lib/investors/graph.ts): the firms behind a member's own seat companies, and the companies they share a backer with.
