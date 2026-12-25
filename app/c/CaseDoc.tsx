@@ -28,6 +28,7 @@ function Words({ t }: { t: string }) {
 
 export function CaseDoc({ c, f, talk }: { c: NonNullable<CasePage["case"]>; f: NonNullable<CasePage["from"]>; talk: ReactNode }) {
   const kit = c.kit!;
+  const wins = kit.wins ?? [];
   const long = kit.big.some((b) => b.n.length > 9);
   const by = kit.review ? reviewedLine(kit.review) : (c.quote?.by ?? "");
   return (
@@ -46,6 +47,7 @@ export function CaseDoc({ c, f, talk }: { c: NonNullable<CasePage["case"]>; f: N
           </div>
         </div>
         <h1>{c.title || c.client}</h1>
+        {kit.lead ? <p className="cd-lead">{kit.lead}</p> : null}
         <p className="cd-client" data-client={c.named ? "named" : "hidden"}>
           {[c.client, c.dates].filter(Boolean).join(" · ")}
         </p>
@@ -55,6 +57,7 @@ export function CaseDoc({ c, f, talk }: { c: NonNullable<CasePage["case"]>; f: N
               <li key={`${b.n} ${b.k}`}>
                 <b>{b.n}</b>
                 {b.k}
+                {b.d ? <small>{b.d}</small> : null}
               </li>
             ))}
           </ul>
@@ -74,10 +77,20 @@ export function CaseDoc({ c, f, talk }: { c: NonNullable<CasePage["case"]>; f: N
             <Words t={c.problem} />
           </section>
         ) : null}
-        {c.did ? (
+        {c.did || wins.length ? (
           <section data-sec="did">
             <h2>What {f.first} did</h2>
-            <Words t={c.did} />
+            {c.did ? <Words t={c.did} /> : null}
+            {wins.length ? (
+              <ul className="cd-wins">
+                {wins.map((w) => (
+                  <li key={w.what}>
+                    <b>{w.what}</b>
+                    {w.detail ? <small>{w.detail}</small> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </section>
         ) : null}
         {c.quote ? (

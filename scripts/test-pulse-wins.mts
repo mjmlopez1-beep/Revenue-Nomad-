@@ -8,7 +8,7 @@
  *   1  Off: the route, the bank's answer and the connector are as they were.
  *   2  Adding, changing and removing, by hand: the client by its seat or as typed, the day, who may see it, the limits.
  *   3  From the member's own Claude: where it came from is kept, only the member sees it, the same win is kept once.
- *   4  Build the case study: the picked wins word for word, nothing taken from the case study that is there.
+ *   4  Build the case study: the page a buyer sees from the picked wins, word for word, nothing taken from the one that is there.
  *   5  Private: another member, the plan, the export, the shared table, the log, a closed account, a merged company.
  *   6  Served: the screens at 390 and 1280.
  */
@@ -16,7 +16,7 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import { AI_NAMES, AI_WORD, EM_DASH } from "./copyRules.mts";
-import { DAY, ROOT, call, catchLog, check, count, findPlaywright, logged, newDir, ownEnv, refused, say, shotsDir, startApp, switchTo, tok, writeData } from "./pulseRig.mts";
+import { DAY, ROOT, call, catchLog, check, count, findPlaywright, logged, newDir, noticesTwice, ownEnv, refused, say, shotsDir, startApp, switchTo, tok, watchNotices, writeData } from "./pulseRig.mts";
 
 catchLog();
 const dir = newDir("pulsewins");
@@ -31,6 +31,7 @@ async function inProcess() {
   const W = await import("../lib/wins/store");
   const Y = await import("../lib/wins/types");
   const E = await import("../lib/evidence/store");
+  const SH = await import("../lib/caseShare/store");
   const WR = await import("../app/api/wins/route");
   const { addWinTool } = await import("../lib/mcp/wins");
   const { AGENT_TOOLS } = await import("../lib/mcp/agentTools");
@@ -103,14 +104,61 @@ async function inProcess() {
   check("the tool says: every number exactly as it was said, never one nobody said", /every number exactly as it was said: never round, add up, estimate or make one up/.test(tool));
 
   say("\n4. Build the case study");
-  const v = (what: string, detail = "", day = d(1)) => ({ id: what, day, what, detail, see: "client" as const, source: "" });
-  const ans = Y.answersFrom([v("Hired the first two reps", "In March", d(1)), v("12 meetings in the first month", "All from phone calls", d(9)), v("First sales playbook written.", "", d(20))]);
-  check("wins with a figure are the numbers, the others what the member did, oldest first, word for word", ans.did === "First sales playbook written.\nHired the first two reps. In March." && ans.numbers === "12 meetings in the first month. All from phone calls." && ans.problem === "", ans);
-  const kept = Y.answersFrom([v("Hired the first two reps"), v("A new one")], { problem: "My words", did: "Hired the first two reps.", numbers: "Mine" });
-  check("what is on the case study stays, and no line goes on twice", kept.problem === "My words" && kept.did === "Hired the first two reps.\nA new one." && kept.numbers === "Mine", kept);
-  check("a line that doesn't fit is left out whole", Y.answersFrom([v("z".repeat(60))], undefined, 40).did === "");
-  const saved = await E.saveCase(V, { clientName: "Larkfield Energy", answers: ans }, {}, NOW);
-  check("the case study is a draft until the member says it is ready", saved.status === "draft");
+  const B = await import("../lib/wins/caseOf");
+  const previewOf = async (id: string, hide = false) => (await SH.pagePreview(V, { caseId: id, hideClient: hide }, {}, NOW)).case!;
+  for (const [what, want] of [
+    ["12 meetings in the first month", "12|meetings in the first month"],
+    ["$40K in new business", "$40K|in new business"],
+    ["Demo rate went from 20% to 34%", "Demo rate:20%>34%"],
+    ["Compared 9 competitors", ""],
+    ["2026 plan agreed", ""],
+    ["90 day plan agreed", ""],
+    ["1 on 1 calls with every rep", ""],
+  ] as const) {
+    const f = B.figureOf(what);
+    check(`the figure in "${what}": ${want || "none, so it stays a line"}`, (!f ? "" : "pair" in f ? `${f.pair.k}:${f.pair.before}>${f.pair.after}` : `${f.n}|${f.k}`) === want, f);
+  }
+  const add = async (client: string, what: string, day: string, detail = "", see = "client") => {
+    const r = await W.addWin(V, { client, what, day, detail, see }, {}, NOW);
+    return { id: r.id, c: r.clientId };
+  };
+  const w = [
+    await add("Dunmere Freight", "New market picked", "2024-03-12", "At the team's offsite."),
+    await add("Dunmere Freight", "Demo rate went from 20% to 34%", "2024-06-02", "Said by the founder"),
+    await add("Dunmere Freight", "100 meetings in 90 days", "2024-09-20", "Most came from phone calls"),
+    await add("Dunmere Freight", "First sales playbook written", "2024-10-04", "Reviewed by the team"),
+    await add("Dunmere Freight", "Two reps moved teams", "2024-10-05", "", "you"),
+  ];
+  const built = await call(WR.POST, { op: "build", client: w[0].c, wins: w.slice(0, 4).map((x) => x.id) }, "vera");
+  const st = built.j.study as Awaited<ReturnType<typeof E.saveCase>>;
+  check("a new case study is the member's own draft, with the facts of their seat there", built.status === 200 && st.status === "draft" && st.client.name === "Dunmere Freight" && st.role === "Fractional VP Sales" && st.industry === "Freight & Trucking" && !!st.seatId, built.text);
+  check("its title is the newest win with a figure, word for word", st.title === "100 meetings in 90 days", st.title);
+  check("its dates are the first and the last win's", st.dates === "Mar 2024 to Oct 2024", st.dates);
+  check("each win is one line, never glued together", st.answers.did === "New market picked · At the team's offsite\nFirst sales playbook written · Reviewed by the team" && st.answers.numbers === "Demo rate went from 20% to 34% · Said by the founder\n100 meetings in 90 days · Most came from phone calls", st.answers);
+  check("nothing it doesn't know is filled in", st.answers.problem === "" && !st.quote && st.took === "");
+  check("in a proposal each win reads as a sentence", st.text.includes("ew market picked · At the team's offsite. First sales playbook written · Reviewed by the team.") && st.text.includes("emo rate went from 20% to 34% · Said by the founder. 100 meetings in 90 days · Most came from phone calls."), st.text);
+  check("the win only the member sees isn't on it unless they pick it", !JSON.stringify(st).includes("Two reps moved"));
+  const pg = await previewOf(st.id);
+  check("the page: the title's detail under it, the other numbers big, the rest a line each", pg.kit!.lead === "Most came from phone calls" && JSON.stringify(pg.kit!.big) === '[{"n":"20% to 34%","k":"Demo rate","d":"Said by the founder"}]' && JSON.stringify(pg.kit!.wins) === JSON.stringify([{ what: "New market picked", detail: "At the team's offsite" }, { what: "First sales playbook written", detail: "Reviewed by the team" }]) && pg.did === "" && pg.kit!.words === "", pg);
+  const on = JSON.stringify([pg.title, pg.kit, pg.did, pg.problem]);
+  check("no win is on the page twice", ["100 meetings", "Demo rate", "New market", "sales playbook"].every((x) => on.split(x).length === 2), on);
+  const again2 = await W.buildCase(V, { client: w[0].c, wins: w.map((x) => x.id) }, {}, NOW);
+  check("built again: the same case study, with only the new line added", again2.study.id === st.id && again2.study.answers.did === `${st.answers.did}\nTwo reps moved teams` && again2.study.answers.numbers === st.answers.numbers && again2.study.outcomes.length === 1, again2.study.answers);
+  const fin = await E.saveCase(V, { id: st.id, answers: { problem: "The founder ran every sale alone and deals went quiet." }, status: "ready" }, {}, NOW);
+  check("the one missing answer makes it ready", fin.status === "ready" && (await previewOf(st.id)).problem.startsWith("The founder ran"));
+  await E.saveCase(V, { id: st.id, title: "Sales at Dunmere Freight", answers: { did: st.answers.did.replace("New market picked", "Picked the Texas market at Dunmere Freight") } }, {}, NOW);
+  const ed = await previewOf(st.id, true);
+  check("a line the member changes is their own words, and the old title's win is a number again", ed.did === "Picked the Texas market at the client · At the team's offsite" && ed.kit!.big.some((x) => x.n === "100" && x.k === "meetings in 90 days") && ed.kit!.wins!.length === 1, ed);
+  check("a hidden client's name is nowhere on the page", !JSON.stringify(ed).includes("Dunmere"), ed);
+  const mineK = await E.saveCase(V, { clientName: "Kestrel Bio", title: "My own title", answers: { problem: "My words", did: "What I wrote", numbers: "Win rate went from 22% to 31%." } }, {}, NOW);
+  const kb = await add("Kestrel Bio", "12 demos booked", "2026-02-03");
+  const kept = (await W.buildCase(V, { client: kb.c, wins: [kb.id] }, {}, NOW)).study;
+  check("what is on a case study stays", kept.id === mineK.id && kept.title === "My own title" && kept.answers.problem === "My words" && kept.answers.did === "What I wrote" && kept.answers.numbers === "Win rate went from 22% to 31%.\n12 demos booked" && (await previewOf(kept.id)).kit!.big.length === 2, kept);
+  const one = await add("Pinecrest Labs", "Hired the first rep", "2026-05-03");
+  const ps = (await W.buildCase(V, { client: one.c, wins: [one.id] }, {}, NOW)).study;
+  check("one win: one month, and the win as its title", ps.dates === "May 2026" && ps.title === "Hired the first rep", ps);
+  for (const [name, body, code] of [["no win picked", { op: "build", client: w[0].c, wins: [] }, 400], ["a win of another client", { op: "build", client: w[0].c, wins: [kb.id] }, 400], ["a client that isn't there", { op: "build", client: "wc_none", wins: [kb.id] }, 404]] as const) check(`${name}: refused in words`, (await call(WR.POST, body, "vera")).status === code);
+  check("another member can't build from it", (await call(WR.POST, { op: "build", client: w[0].c, wins: [w[0].id] }, "dana")).status === 404);
 
   say("\n5. Private");
   check("signed out: nothing", (await call(WR.POST, { op: "list" })).status === 401);
@@ -134,7 +182,7 @@ async function inProcess() {
   check("a closed account keeps none", !(await T.loadState()).wins?.mem_vera);
 
   say("\n6. The words");
-  const texts = ["app/post/ui3/work/evidence/wins/WinsCard.tsx", "app/post/ui3/work/evidence/wins/api.ts", "lib/wins/store.ts", "lib/wins/types.ts"].map((p) => readFileSync(path.join(ROOT, p), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, ""));
+  const texts = ["app/post/ui3/work/evidence/wins/WinsCard.tsx", "app/post/ui3/work/evidence/wins/CasePageSheet.tsx", "app/post/ui3/work/evidence/wins/api.ts", "lib/wins/store.ts", "lib/wins/types.ts"].map((p) => readFileSync(path.join(ROOT, p), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, ""));
   check("no em dash, no word for the tool", texts.every((x) => !EM_DASH.test(x) && !AI_WORD.test(x)) && !AI_NAMES.test(texts[0]));
   check("each short note is one sentence", (texts[0].match(/toast\([^)]*\)/g) ?? []).every((x) => !/[.!?]\s+[A-Z]/.test(x)));
 }
@@ -192,6 +240,7 @@ async function served() {
           await (sel ? p.locator(sel).first() : p).screenshot({ path: path.join(shots, `${name}-${width}.png`) });
         };
         const flat = async (name: string) => check(`${name} at ${width}: no sideways scroll`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+        await watchNotices(p);
         await p.addInitScript({ content: `try { localStorage.setItem("x", "1") } catch {}` });
         await p.goto(`${srv.base}/?p=evidence`);
         const card = p.locator("[data-wins]");
@@ -221,6 +270,10 @@ async function served() {
         check(`every button of the form at ${width} is tall enough to tap`, small.length === 0, small);
         await sheet.getByRole("button", { name: "Save the win" }).click();
         await sheet.waitFor({ state: "detached" });
+        await card.getByRole("button", { name: "Add a win" }).click();
+        await sheet.getByPlaceholder("12 meetings in the first month").fill(`${width} calls logged`);
+        await sheet.getByRole("button", { name: "Save the win" }).click();
+        await sheet.waitFor({ state: "detached" });
         check(`one field and one tap add a win at ${width}`, (await card.innerText()).includes(`${width} calls logged`) && Date.now() - t0 < 60_000);
 
         await card.getByRole("button", { name: "Add a win" }).click();
@@ -241,12 +294,32 @@ async function served() {
         check(`the picker at ${width}: a win only the member sees is left out`, off === 1 && (await p.locator("[data-wins-build]").innerText()).includes("Only you see it"));
         await shot("w5-pick");
         await sheet.getByRole("button", { name: /^Use \d+ wins$/ }).click();
-        const form = p.locator(".ev-form");
-        await form.waitFor();
-        const filled = await form.locator("textarea").evaluateAll((els) => els.map((e) => (e as HTMLTextAreaElement).value).join("\n"));
-        check(`the case study at ${width} opens with the wins, word for word, and not the private one`, filled.includes("100 meetings in 90 days. Most came from phone calls.") && filled.includes("New market picked. At the team's offsite.") && !filled.includes("Two reps moved"), filled);
-        await flat("the case study");
-        await shot("w6-case");
+        const pageEl = p.locator("[data-page-preview]");
+        await pageEl.waitFor();
+        const seen = await pageEl.innerText();
+        const count1 = (x: string) => seen.split(x).length - 1;
+        check(`the page a buyer sees opens at ${width}: a title, the dates, each win once and not the private one`, (await pageEl.locator("h1").innerText()) === "100 meetings in 90 days" && new RegExp(`Sep ${yr - 1} to`).test(seen) && ["100 meetings in 90 days", "New market picked", "First sales playbook written", "Compared 9 competitors", "calls logged"].every((x) => count1(x) >= 1) && count1("100 meetings in 90 days") === 1 && !seen.includes("Two reps moved"), seen);
+        check(`each win at ${width} is a line of its own`, (await pageEl.locator(".cd-wins li").count()) >= 3 && !/picked\. At/.test(seen));
+        await flat("the page");
+        await shot("w6-page");
+        if (width === 390) {
+          const need = p.locator("[data-case-need]");
+          check("only the one missing thing is asked for", (await need.count()) === 1 && (await need.locator("h3").innerText()) === "What was wrong before you started?" && (await need.locator("textarea, input").count()) === 1);
+          await need.locator("textarea").fill("Too short");
+          await need.getByRole("button", { name: "Add it" }).click();
+          check("a word or two isn't enough, and it says so", (await need.innerText()).includes("Write one full sentence."));
+          await need.locator("textarea").fill("The founder ran every sale alone and deals went quiet");
+          await need.getByRole("button", { name: "Add it" }).click();
+        }
+        await p.locator("[data-case-done]").waitFor();
+        await p.waitForFunction(() => /Before/.test(document.querySelector("[data-page-preview]")?.textContent ?? ""));
+        await p.locator(".toasts").getByRole("button").first().click({ timeout: 1500 }).catch(() => null);
+        await shot("w7-ready");
+        await p.locator("[data-case-done]").getByRole("button", { name: "Change it" }).click();
+        await p.locator(".ev-form").waitFor();
+        check(`Change it at ${width} opens the form with the title and dates filled`, (await p.locator(".ev-form input").evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value).join("|"))).includes("100 meetings in 90 days"));
+        const n = await noticesTwice(p);
+        check(`every notice at ${width} is one sentence, said once`, n.seen.length >= 2 && n.bad.length === 0, n);
         const real = errs.filter((e) => !/favicon|Failed to load resource/.test(e));
         check(`no error in the browser at ${width}`, real.length === 0, real.slice(0, 3));
         await ctx.close();
@@ -255,7 +328,7 @@ async function served() {
         const table = await fetch(`${srv.base}/api/table`, { headers: { cookie: `rn_table=${tok(who)}` } }).then((x) => x.text());
         check(`the shared table for ${who} has no win in it`, table.length > 1000 && !/Compared 9|100 meetings|Weekly sales sync/.test(table), table.length);
       }
-      check("nothing was saved as a case study without a tap on Save", !(await fetch(`${srv.base}/api/evidence`, { method: "POST", headers: { "content-type": "application/json", cookie: `rn_table=${V}` }, body: '{"op":"list","reveal":true}' }).then((x) => x.text())).includes("Most came from phone calls. "));
+      check("one case study came of it, private to the member", !(await fetch(`${srv.base}/api/evidence`, { method: "POST", headers: { "content-type": "application/json", cookie: `rn_table=${V}` }, body: '{"op":"list","reveal":true}' }).then((x) => x.json()).then((x: { cases: unknown[] }) => x.cases.length !== 1)));
       check("the server's log names no client and no win", !/Larkfield|Norwood|meetings/.test(srv.log()));
     } finally {
       await browser.close();

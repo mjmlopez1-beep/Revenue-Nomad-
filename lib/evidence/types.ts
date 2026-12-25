@@ -75,6 +75,14 @@ export interface CaseAnswers {
   numbers: string;
 }
 
+/** A win from the member's record on a case (RN_PULSE_WINS): the line of the answers it is, and its parts. Shown by itself while that line is still there. */
+export interface CaseWin {
+  line: string;
+  day: string;
+  what: string;
+  detail?: string;
+}
+
 export interface EvidenceCase {
   id: string;
   status: CaseStatus;
@@ -138,6 +146,8 @@ export interface EvidenceCase {
    * and the review as it stood. "Reviewed by" shows only while the case's quote is still that review, word for word.
    */
   rn?: { key: string; readAt: string; big?: { n: string; k: string; from: string }[]; review?: CaseReview; had?: true };
+  /** The wins it was built from (lib/wins/caseOf.ts). */
+  wins?: CaseWin[];
   /** Outreach drafts this case went into: when, and the company's public id (one a company a day). The newest kept. */
   drafted?: { at: string; co: string }[];
   /** The case as it reads. */

@@ -30,3 +30,5 @@
   .ui3 .w3 .wn-acts { flex-direction: row; }
   .ui3 .w3 .wn-acts .by-wide { width: auto; }
 }
+.ui3 .w3 .wn-area { height: auto; min-height: 96px; padding: 12px; font-size: 16px; line-height: 1.45; resize: vertical; }
+.ui3 .w3 .wn-need, .ui3 .w3 .wn-built { margin-bottom: 20px; }

@@ -101,34 +101,6 @@ export function clientFor<T extends { companyId?: string | null; name: string }>
 const fold = (s: string) => s.toLowerCase().replace(/[^a-z0-9%$]+/g, " ").trim();
 export const sameWin = (a: { day: string; what: string }, b: { day: string; what: string }): boolean => a.day === b.day && fold(a.what) === fold(b.what);
 
-/* ---------- a case study from picked wins ---------- */
-
-const lineOf = (w: { what: string; detail: string }) => {
-  const end = (t: string) => (/[.!?]$/.test(t) ? t : `${t}.`);
-  return [w.what, w.detail].filter(Boolean).map(end).join(" ");
-};
-/**
- * The picked wins as a case study's answers, oldest first: a win with a figure goes to the numbers, the others to what the
- * member did. Every line is the member's own win word for word; what is on the case study already stays, and a line on it
- * already is not added twice.
- */
-export function answersFrom(wins: readonly WinView[], had: { problem: string; did: string; numbers: string } = { problem: "", did: "", numbers: "" }, max = 1500): { problem: string; did: string; numbers: string } {
-  const add = (was: string, lines: string[]) => {
-    let out = was.trim();
-    for (const l of lines) if (!out.includes(l) && out.length + l.length + 1 <= max) out = out ? `${out}\n${l}` : l;
-    return out;
-  };
-  const list = newestFirst(wins.filter((w) => !w.said)).reverse();
-  const num = list.filter((w) => /\d/.test(`${w.what} ${w.detail}`));
-  return { problem: had.problem, did: add(had.did, list.filter((w) => !num.includes(w)).map(lineOf)), numbers: add(had.numbers, num.map(lineOf)) };
-}
-
-/** The newest of the picked wins that is somebody's words, with the name the member gave: a case study's quote. */
-export const quoteFrom = (wins: readonly WinView[]): { text: string; by: string } | null => {
-  const w = newestFirst(wins.filter((x) => x.said && x.detail))[0];
-  return w ? { text: w.what, by: w.detail } : null;
-};
-
 /* ---------- account closure, removed and merged companies (lib/table.ts) ---------- */
 
 export function forgetMemberWins(all: WinsState | undefined, memberId: string): void {

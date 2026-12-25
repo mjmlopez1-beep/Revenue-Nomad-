@@ -50,6 +50,7 @@ import { CoLink } from "../../../CoLink";
 import { RnCard } from "./RnCard";
 import { PulseArea } from "./pulse/PulseArea";
 import { WinsCard } from "./wins/WinsCard";
+import { CasePageSheet } from "./wins/CasePageSheet";
 import { ShareButton, ShareSheet } from "./share/ShareSheet";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -116,6 +117,8 @@ function Bank() {
   const [editing, setEditing] = useState<Study | null>(null);
   const [sharing, setSharing] = useState<Study | null>(null);
   const [ask, setAsk] = useState<Study | null>(null);
+  /** Just built from wins: the page a buyer would see. */
+  const [built, setBuilt] = useState<Study | null>(null);
   // Sent here from a proposal ("Add one", or "Save this as a case study" once won): the add form opens with a
   // start, and saving it goes back to that proposal. Nothing is added until the member saves.
   const handoff = useMemo(() => evidenceHandoff(), []);
@@ -271,7 +274,7 @@ function Bank() {
       <Band art="evidence" title="Evidence Bank" sub={sub} />
       {kit ? <RnCard cases={cases} rn={kit.rn} reload={load} onEdit={(x) => (setWiz(null), setEditing(x))} onShare={setSharing} /> : null}
       {kit?.pulse ? <PulseArea view={kit.pulse} seats={seats} onView={(v) => setKit((k) => (k ? { ...k, pulse: v } : k))} onWins={() => void load()} /> : null}
-      {kit?.wins ? <WinsCard wins={kit.wins} seats={seats} cases={cases} onWins={(w) => setKit((k) => (k ? { ...k, wins: w } : k))} onCase={(x) => (setWiz(null), setEditing(x))} /> : null}
+      {kit?.wins ? <WinsCard wins={kit.wins} seats={seats} cases={cases} onWins={(w) => setKit((k) => (k ? { ...k, wins: w } : k))} onCase={(x) => (setWiz(null), put(x), setBuilt(x))} /> : null}
       <CheckCards cases={cases.filter((x) => x.review)} onCase={put} onEdit={(x) => (setWiz(null), setEditing(x))} onAsk={setAsk} />
       {ready > 0 && <Matcher cases={cases} />}
       {unfinished.length > 0 && !wiz && (
@@ -439,6 +442,7 @@ function Bank() {
         <ExportProof />
       </div>
       {sharing && <ShareSheet study={sharing} kit={!!kit} onClose={() => setSharing(null)} />}
+      {built && <CasePageSheet study={built} onCase={(x) => (put(x), setBuilt(x))} onChange={() => (setEditing(built), setBuilt(null))} onShare={() => (setSharing(built), setBuilt(null))} onClose={() => setBuilt(null)} />}
       {ask && <QuoteAskSheet c={ask} me={{ name: c.me.name }} onClose={() => setAsk(null)} />}
       {editing && (
         <Drawer

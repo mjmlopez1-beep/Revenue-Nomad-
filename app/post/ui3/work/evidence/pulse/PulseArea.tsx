@@ -52,7 +52,7 @@ export function PulseArea({ view, seats, onView, onWins }: { view: PulseView; se
     onView({ reads: r.reads, granola: r.granola, auto: r.auto, clients: r.clients });
     if (r.clientId) setPick(r.clientId);
     const line = typeof said === "string" ? said : said?.(r);
-    if (line) toast(line);
+    if (line) toast(line, false, { only: true });
     if (body.op === "send" || body.op === "keep") onWins();
     return r;
   };

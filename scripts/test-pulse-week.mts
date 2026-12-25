@@ -21,7 +21,7 @@ import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { AI_NAMES, AI_WORD, EM_DASH } from "./copyRules.mts";
 import { KEY, oldCall, startFakes, weekCalls } from "./pulseFakes.mts";
-import { DAY, ROOT, WEB, call, catchLog, check, count, findPlaywright, logged, newDir, ownEnv, refused, say, shotsDir, startApp, switchTo, tok, writeData } from "./pulseRig.mts";
+import { DAY, ROOT, WEB, call, catchLog, check, count, findPlaywright, logged, newDir, noticesTwice, ownEnv, refused, say, shotsDir, startApp, switchTo, tok, watchNotices, writeData } from "./pulseRig.mts";
 
 catchLog();
 const HOUR = 3_600_000;
@@ -299,6 +299,7 @@ async function served() {
         const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 800 }, deviceScaleFactor: 2, userAgent: WEB, timezoneId: "UTC" });
         await ctx.addCookies([{ name: "rn_table", value: V, url: srv.base }]);
         const p = await ctx.newPage();
+        await watchNotices(p);
         const errs: string[] = [];
         p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
         p.on("pageerror", (e) => errs.push(String(e)));
@@ -408,6 +409,8 @@ async function served() {
         await p.locator('[data-pulse-week] [role="switch"][aria-checked="false"]').waitFor();
         check("one tap turns the reading off", true);
         check(`no error in the page at ${width}`, errs.length === 0, errs);
+        const n = await noticesTwice(p);
+        check(`every notice at ${width} is one sentence, said once`, n.seen.length >= 1 && n.bad.length === 0, n);
         await ctx.close();
       }
     } finally {

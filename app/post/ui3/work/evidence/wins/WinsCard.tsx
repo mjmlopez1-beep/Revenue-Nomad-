@@ -5,7 +5,7 @@
  *
  *   the card       the year's wins at the client; other clients and years a tap away; tap a win to change it
  *   Add a win      the client, what went well, the day: a few seconds
- *   Build the      the member picks wins; the case study opens with them filled in, and nothing is saved until they save it
+ *   Build the      the member picks wins, and the page a buyer would see opens (./CasePageSheet.tsx): a private draft
  *   case study
  */
 import { useMemo, useState, type FormEvent } from "react";
@@ -13,11 +13,10 @@ import { useToast } from "../../../../../ui/shared";
 import { CompanyField, type CompanyValue } from "../../../../../ui/CompanyField";
 import { useApp } from "../../../../shell/pages";
 import { HowThis } from "../../../../HowThis";
-import { blankStudy } from "../../../../evidence/CaseTile";
 import type { SeatLite } from "../../../../evidence/evidenceModel";
 import type { Study } from "../../../../evidence/types";
 import { possessive } from "@/lib/caseShare/types";
-import { WINS_KEEP, answersFrom, quoteFrom, clientFor, dayWords, yearsOf, type ClientWinsView, type WinSee, type WinView } from "@/lib/wins/types";
+import { WINS_KEEP, clientFor, dayWords, yearsOf, type ClientWinsView, type WinSee, type WinView } from "@/lib/wins/types";
 import { Chips, Sheet } from "../../parts";
 import * as api from "./api";
 import "../share/buyer.css";
@@ -133,7 +132,6 @@ export function WinsCard({ wins, seats, cases, onWins, onCase }: { wins: ClientW
         <BuildSheet
           at={at}
           had={cases.find((c) => clientFor([{ companyId: c.companyId, name: c.client.name ?? "" }], { companyId: at.companyId, name: at.name }))}
-          seat={seats.find((s) => !!at.companyId && s.companyId === at.companyId)}
           onClose={() => setBuild(false)}
           onCase={(x) => (setBuild(false), onCase(x))}
         />
@@ -169,7 +167,7 @@ function WinSheet({ win, known, at, onClose, onDone }: { win?: WinView; known: W
     const r = win ? await api.change(win.id, f) : await api.add({ ...(to!.company ? { company: to!.company } : {}), client: to!.name }, f);
     setBusy(false);
     if (api.failed(r)) return setErr(r.error);
-    toast(win ? "The win is changed" : r.added === false ? "That win was there already" : `The win at ${to!.name} is saved`);
+    toast(win ? "The win is changed" : r.added === false ? "That win was there already" : `The win at ${to!.name} is saved`, false, { only: true });
     onDone(r);
   };
   const remove = async () => {
@@ -178,7 +176,7 @@ function WinSheet({ win, known, at, onClose, onDone }: { win?: WinView; known: W
     const r = await api.remove(win.id);
     setBusy(false);
     if (api.failed(r)) return setErr(r.error);
-    toast("The win is removed");
+    toast("The win is removed", false, { only: true });
     onDone(r);
   };
   const client = win ? at?.name : null;
@@ -250,8 +248,8 @@ function WinSheet({ win, known, at, onClose, onDone }: { win?: WinView; known: W
   );
 }
 
-/** Pick the wins; the case study opens with them, the ones only the member sees left out until they tick them. */
-function BuildSheet({ at, had, seat, onClose, onCase }: { at: ClientWinsView; had?: Study; seat?: SeatLite; onClose: () => void; onCase: (x: Study) => void }) {
+/** Pick the wins; the page opens with them, the ones only the member sees left out until they tick them. */
+function BuildSheet({ at, had, onClose, onCase }: { at: ClientWinsView; had?: Study; onClose: () => void; onCase: (x: Study) => void }) {
   const [on, setOn] = useState<ReadonlySet<string>>(() => new Set(at.wins.filter((w) => w.see === "client").map((w) => w.id)));
   const flip = (id: string) =>
     setOn((s) => {
@@ -259,11 +257,16 @@ function BuildSheet({ at, had, seat, onClose, onCase }: { at: ClientWinsView; ha
       if (!n.delete(id)) n.add(id);
       return n;
     });
-  const go = () => {
-    const x = had ?? blankStudy({ name: at.name, companyId: at.companyId, industry: seat?.industry, size: seat?.size, revenue: seat?.revenue, role: seat?.role });
-    const answers = answersFrom(at.wins.filter((w) => on.has(w.id)), x.answers);
-    const said = x.quote?.text ? null : quoteFrom(at.wins.filter((w) => on.has(w.id)));
-    onCase({ ...x, ...(said ? { quote: { text: said.text, by: said.by, title: "", where: at.name } } : {}), answers, answered: { problem: !!answers.problem, did: !!answers.did, numbers: !!answers.numbers } });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const go = async () => {
+    if (busy) return;
+    setBusy(true);
+    setErr(null);
+    const r = await api.build(at.id, [...on]);
+    setBusy(false);
+    if (api.failed(r)) return setErr(r.error);
+    onCase(r.study);
   };
   return (
     <Sheet title={had ? `Add wins to ${possessive(at.name)} case study` : `Build ${possessive(at.name)} case study`} onClose={onClose}>
@@ -280,8 +283,13 @@ function BuildSheet({ at, had, seat, onClose, onCase }: { at: ClientWinsView; ha
           </li>
         ))}
       </ul>
-      <button type="button" className="m-btn m-btn-primary by-wide" disabled={!on.size} onClick={go}>
-        {on.size ? `Use ${on.size} ${on.size === 1 ? "win" : "wins"}` : "Pick a win"}
+      {err ? (
+        <p className="jri-err" role="alert">
+          {err}
+        </p>
+      ) : null}
+      <button type="button" className="m-btn m-btn-primary by-wide" disabled={!on.size || busy} onClick={() => void go()}>
+        {busy ? "Making the page" : on.size ? `Use ${on.size} ${on.size === 1 ? "win" : "wins"}` : "Pick a win"}
       </button>
     </Sheet>
   );

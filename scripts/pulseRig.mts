@@ -131,3 +131,15 @@ export const shotsDir = (): string | undefined => {
   if (d) mkdirSync(d, { recursive: true });
   return d;
 };
+
+/** Every notice the page shows, for `noticesTwice`: call before the first page load. */
+export async function watchNotices(p: import("playwright").Page): Promise<void> {
+  await p.addInitScript({
+    content: `window.__notices = []; new MutationObserver(() => { for (const e of document.querySelectorAll(".toast-t")) { const t = e.textContent || ""; if (t && window.__notices[window.__notices.length - 1] !== t) window.__notices.push(t); } }).observe(document, { subtree: true, childList: true, characterData: true });`,
+  });
+}
+/** The notices seen, and the ones that say a sentence twice or say more than one. */
+export async function noticesTwice(p: import("playwright").Page): Promise<{ seen: string[]; bad: string[] }> {
+  const seen = await p.evaluate(() => (window as unknown as { __notices: string[] }).__notices);
+  return { seen, bad: seen.filter((t) => /[.!?]\s+\S/.test(t)) };
+}

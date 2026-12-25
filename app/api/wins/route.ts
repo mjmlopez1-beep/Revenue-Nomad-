@@ -6,12 +6,12 @@ import { memberForToken } from "@/lib/table";
 import { EvidenceProblem } from "@/lib/evidence/types";
 import { parseOwn } from "@/lib/ownKeys";
 import { pulseWinsOn } from "@/lib/pulse/flags";
-import { addWin, changeWin, removeWin, winsView } from "@/lib/wins/store";
+import { addWin, buildCase, changeWin, removeWin, winsView } from "@/lib/wins/store";
 
 export const dynamic = "force-dynamic";
 
 const COOKIE = "rn_table";
-const MAX_BODY = 8 * 1024;
+const MAX_BODY = 12 * 1024;
 const NO_STORE = { "cache-control": "no-store" };
 const AGAIN = "That didn't go through. Refresh the page and try again.";
 const origin = (req: NextRequest) =>
@@ -27,6 +27,7 @@ const err = (message: string, status = 400, upgrade?: string) => NextResponse.js
  * POST { op: "add", company?, client, day, what, detail?, see? }   company: a public id; see: "you" or "client".
  * POST { op: "change", id, day?, what?, detail?, see? }
  * POST { op: "remove", id }
+ * POST { op: "build", client, wins: [id] }   the picked wins as a case study; answers { study }, a private draft
  */
 export const POST = guarded(async (req: NextRequest) => {
   if (!pulseWinsOn()) return new NextResponse(null, { status: 404, headers: NO_STORE });
@@ -49,6 +50,7 @@ export const POST = guarded(async (req: NextRequest) => {
     if (b.op === "list") return NextResponse.json(await winsView(token, o), { headers: NO_STORE });
     if (b.op === "add") return NextResponse.json(await addWin(token, b, o), { headers: NO_STORE });
     if (b.op === "change") return NextResponse.json(await changeWin(token, b.id, b, o), { headers: NO_STORE });
+    if (b.op === "build") return NextResponse.json(await buildCase(token, b, o), { headers: NO_STORE });
     if (b.op === "remove") return NextResponse.json(await removeWin(token, b.id, o), { headers: NO_STORE });
   } catch (e) {
     if (e instanceof EvidenceProblem) return err(e.message, e.status, e.upgrade);

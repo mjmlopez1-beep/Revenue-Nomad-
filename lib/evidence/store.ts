@@ -32,6 +32,7 @@ import { nameMayShow } from "../california";
 import { pulseCaseOn, pulseOn, pulseWinsOn } from "../pulse/flags";
 import { pulseViewIn } from "../pulse/store";
 import { winsViewIn } from "../wins/store";
+import { caseDates, plainNumbers, winsOn } from "../wins/caseOf";
 import { rnLinkOn } from "../rnlink/client";
 import { NEEDS_WORDS, caseHasContent, caseReady, shownStatus } from "./quality";
 import { closeTierMonth, closeTierName, closeTierYear } from "../billing/rules";
@@ -220,7 +221,7 @@ export function caseView(c: EvidenceCase, reveal = false): CaseView {
     fn: c.fn,
     start: c.start,
     end: c.end,
-    dates: datesOf(c.start, c.end),
+    dates: caseDates(c),
     hours: c.hours,
     size: c.size,
     revenue: c.revenue,
@@ -384,7 +385,9 @@ function applyPatch(c: EvidenceCase, p: Record<string, unknown>, nowIso: string)
     else delete c.quote;
   }
   if (has("outcomes")) c.outcomes = outcomesOf(p.outcomes);
-  else if (c.answers.numbers !== before.answers.numbers) c.outcomes = parseOutcomes(c.answers.numbers).outcomes;
+  else if (c.answers.numbers !== before.answers.numbers) c.outcomes = parseOutcomes(plainNumbers(c)).outcomes;
+  // A win's line the member changed is their own words from now on.
+  if (c.wins && !(c.wins = winsOn(c)).length) delete c.wins;
   // How it reads while hidden: Merlin's from the facts until the member writes their own, and never with the name in it.
   if (has("clientLabel")) {
     const l = line(p.clientLabel, L.label);
@@ -764,6 +767,7 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     if (!work.took) delete c.took;
     if (!work.review) delete c.review;
     if (!work.checks) delete c.checks;
+    if (!work.wins) delete c.wins;
     Object.assign(c, work);
     return caseView(c, o.agent === undefined);
   });

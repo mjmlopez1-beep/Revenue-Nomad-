@@ -16,11 +16,12 @@ import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, t
 import { upgradeUrl } from "../plan";
 import { publicBase } from "../links";
 import { pushInbox } from "../inbox";
+import { caseDates, winParts, type WinParts } from "../wins/caseOf";
 import { bigOf, caseIn, quoteOut, reviewOf, safeText, usable } from "../evidence/store";
 import { readPhoto } from "../picture";
 import { photoPath } from "../pictureCore";
 import { pulseCaseOn } from "../pulse/flags";
-import { datesOf, withUnit, type EvidenceCase } from "../evidence/types";
+import { withUnit, type EvidenceCase } from "../evidence/types";
 import {
   ASKS_KEPT,
   ASK_AGAIN_MS,
@@ -250,31 +251,32 @@ export async function shareMoves(token: string | null, nowMs = Date.now()): Prom
 function pageCase(c0: EvidenceCase, hide: boolean): NonNullable<CasePage["case"]> {
   const c: EvidenceCase = { ...c0, clientNamed: !hide && !!c0.clientName };
   const t = (x: string) => safeText(c, x ?? "");
+  const w = pulseCaseOn() ? winParts(c) : null;
   return {
     title: t(c.title),
     client: c.clientNamed ? c.clientName! : c.clientLabel,
     named: c.clientNamed,
     role: c.role,
-    dates: datesOf(c.start, c.end),
+    dates: caseDates(c),
     problem: t(c.answers.problem),
-    did: t(c.answers.did),
+    did: t(w ? w.did : c.answers.did),
     numbers: c.outcomes.length ? "" : t(c.answers.numbers),
     outcomes: c.outcomes.map((x) => ({ k: t(x.k), before: x.before, after: x.after, ...(x.unit ? { unit: x.unit } : {}) })),
     took: t(c.took ?? ""),
     quote: quoteOut(c) ?? null,
     workType: c.workType.slice(0, 4),
-    ...(pulseCaseOn() ? { kit: kitOf(c, t) } : {}),
+    ...(pulseCaseOn() ? { kit: kitOf(c, t, w) } : {}),
   };
 }
 /** What the new page adds (RN_PULSE_CASE). `c` already names or hides the client as the link says. */
-function kitOf(c: EvidenceCase, t: (x: string) => string): NonNullable<NonNullable<CasePage["case"]>["kit"]> {
-  const big = [
-    ...c.outcomes.map((o) => ({ n: withUnit(o.before && o.after ? `${withUnit(o.before, o.unit)} to ${o.after}` : o.after || o.before, o.unit), k: t(o.k) })),
+function kitOf(c: EvidenceCase, t: (x: string) => string, w: WinParts | null): NonNullable<NonNullable<CasePage["case"]>["kit"]> {
+  const big: { n: string; k: string; d?: string }[] = [
+    ...(w ? w.big.map((b) => ({ n: b.n, k: t(b.k), ...(b.d ? { d: t(b.d) } : {}) })) : c.outcomes.map((o) => ({ n: withUnit(o.before && o.after ? `${withUnit(o.before, o.unit)} to ${o.after}` : o.after || o.before, o.unit), k: t(o.k) }))),
     ...bigOf(c).map((b) => ({ n: b.n, k: t(b.k) })),
   ].slice(0, 4);
   const r = reviewOf(c);
   const by = r ? (quoteOut(c)?.by ?? "") : "";
-  return { big, words: big.length ? "" : t(c.answers.numbers), review: r ? { by, first: /^The /.test(by) ? "" : firstOf(by), on: r.on, again: r.again } : null };
+  return { big, words: w ? t(w.words) : big.length ? "" : t(c.answers.numbers), ...(w?.lead ? { lead: t(w.lead) } : {}), ...(w?.list.length ? { wins: w.list.map((x) => ({ what: t(x.what), detail: t(x.detail) })) } : {}), review: r ? { by, first: /^The /.test(by) ? "" : firstOf(by), on: r.on, again: r.again } : null };
 }
 
 interface Found {

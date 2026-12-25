@@ -5,6 +5,7 @@
  *   addWin       a win at a client: a seat of theirs, or a name as typed. The same win said twice is kept once
  *   changeWin    its words, its day, who may see it
  *   removeWin    gone at once
+ *   buildCase    the picked wins become a case study: a private draft, or more lines on the one there is (./caseOf.ts)
  *   saveWinsIn   the lines of a week the member looked at (RN_PULSE), inside another write
  *
  * Nothing is sent, nothing is read from a call here, and nothing costs a credit. Never in another member's view, the admin
@@ -15,9 +16,11 @@ import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, t
 import { upgradeUrl } from "../plan";
 import { publicBase } from "../links";
 import { cleanAnswer } from "../evidence/draft";
-import { CLOSE_EVIDENCE, caseParts as C, companyIdOf } from "../evidence/store";
-import { EvidenceProblem, agentWord } from "../evidence/types";
+import { caseText, clientLabelOf, draftTitle, parseOutcomes } from "../evidence/draft";
+import { CLOSE_EVIDENCE, caseParts as C, caseView, companyIdOf } from "../evidence/store";
+import { EVIDENCE_LIMITS as L, EvidenceProblem, FULL, agentWord, datesOf, type CaseView, type EvidenceCase } from "../evidence/types";
 import { pulseWinsOn } from "../pulse/flags";
+import { caseDates, plainNumbers, putWins, sameOutcome, titleFrom } from "./caseOf";
 import { WINS_KEEP as K, clientFor, isDay, newestFirst, sameWin, sourceWords, type ClientWins, type ClientWinsView, type Win, type WinCall, type WinFrom, type WinSee, type WinsState } from "./types";
 
 export const WINS_WORDS = {
@@ -26,6 +29,7 @@ export const WINS_WORDS = {
   what: "Say what went well.",
   day: "Pick the day it happened.",
   later: "Pick today or a day before it.",
+  pick: "Pick a win.",
   gone: "That win isn't in your record anymore.",
   full: `You have ${K.each} wins at this client, which is the most. Remove one to add another.`,
   clients: `You have wins at ${K.clients} clients, which is the most. Remove one client's wins to add another.`,
@@ -210,5 +214,47 @@ export async function removeWin(token: string | null, id: unknown, o: { origin?:
     if (left.length) bagOf(s)[me.id] = left;
     else delete bagOf(s)[me.id];
     return { clients: winsViewIn(seed, s, me.id) };
+  });
+}
+
+/**
+ * The member's picked wins as a case study, at once: more lines on the one they have at this client, or a new draft with its
+ * title and dates from the wins and its facts from their seat there. Private like every case study, and a draft until they
+ * say it is ready. What is on it already is never changed.
+ */
+export async function buildCase(token: string | null, a: { client?: unknown; wins?: unknown }, o: { origin?: string } = {}, nowMs = Date.now()): Promise<{ study: CaseView }> {
+  const ids = new Set((Array.isArray(a.wins) ? a.wins : []).filter((x): x is string => typeof x === "string"));
+  return T.mutate((s, seed) => {
+    const me = meOf(seed, s, token);
+    gate(s, me.id, nowMs, o.origin);
+    const at = winsOf(s, me.id).find((c) => c.id === a.client);
+    if (!at) throw new EvidenceProblem(WINS_WORDS.gone, 404);
+    const picked = at.wins.filter((w) => ids.has(w.id));
+    if (!picked.length) throw new EvidenceProblem(WINS_WORDS.pick);
+    const mine = (C.allOf(s)[me.id] ??= []);
+    const had = clientFor(
+      mine.map((c) => ({ companyId: c.companyId, name: c.clientName ?? "", c })),
+      at,
+    )?.c;
+    const c: EvidenceCase = had ? structuredClone(had) : C.blank(C.newId(), iso(nowMs));
+    const madeTitle = !c.title || c.title === draftTitle(c.role, datesOf(c.start, c.end));
+    if (!had) {
+      if (mine.length >= L.cases) throw new EvidenceProblem(FULL, 409);
+      c.clientName = at.name.slice(0, L.clientName);
+      if (at.companyId) c.companyId = at.companyId;
+      const seat = C.seatFor(c, C.seatRecordsIn(seed, s, me.id));
+      if (seat) Object.assign(c, { seatId: seat.seatId, companyId: seat.companyId, role: seat.role.slice(0, L.short), fn: seat.fn, industry: seat.industry, size: seat.size, revenue: seat.revenue });
+      c.clientLabel = clientLabelOf(c);
+    }
+    if (!putWins(c, picked, at.name.slice(0, L.short))) throw new EvidenceProblem("This case study is full. Take something out of it to add more wins.", 409);
+    const days = (c.wins ?? []).map((w) => w.day.slice(0, 7));
+    if (!c.start && !c.end && days.length) (c.start = days[0]), (c.end = days[days.length - 1]);
+    if (madeTitle) c.title = titleFrom(c.wins ?? []) || draftTitle(c.role, caseDates(c));
+    for (const x of parseOutcomes(plainNumbers(c)).outcomes) if (c.outcomes.length < L.outcomes && !c.outcomes.some((y) => sameOutcome(x, y))) c.outcomes.push(x);
+    if (c.textBy !== "member") c.text = caseText(c);
+    c.updatedAt = iso(nowMs);
+    if (had) Object.assign(had, c);
+    else mine.push(c);
+    return { study: caseView(c, true) };
   });
 }

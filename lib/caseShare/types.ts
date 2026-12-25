@@ -247,7 +247,7 @@ export interface CasePageCase {
   quote: { text: string; by: string } | null;
   workType: string[];
   /** Only with RN_PULSE_CASE: the numbers to show big, the results' words when none of them does, and the client's review behind the quote. */
-  kit?: { big: { n: string; k: string }[]; words: string; review: { by: string; first: string; on: string; again: boolean } | null };
+  kit?: { big: { n: string; k: string; d?: string }[]; words: string; /** Built from wins (RN_PULSE_WINS): the detail under the title, and the wins that have no big number, one line each. */ lead?: string; wins?: { what: string; detail: string }[]; review: { by: string; first: string; on: string; again: boolean } | null };
 }
 export interface CasePage {
   status: "ok" | "off";
