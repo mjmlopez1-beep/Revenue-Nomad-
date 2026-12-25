@@ -7,7 +7,7 @@
  */
 import { isDay, monthOf, monthsApart, plusDays, sameDay } from "../money";
 import { hostOf } from "../companyDirectory";
-import { centsOf, dayIn, daysIn, forMonths, hoursIn } from "../moneyBook";
+import { centsOf, dayIn, daysIn, forMonths, hoursIn } from "../moneyTyped";
 import type { BookTerm, MoneyBook, SourceClient, SowAnswers, SowAsk, SowChoice, SowDone, SowDraft, SowRow } from "../moneyTypes";
 import { AFTER_WORDS, CLIENT, dayFull, dayLong, earlyWords, everyWord, FORM, FORM_MORE, hoursWord, noticeWords, said } from "../moneyWords";
 import { sameClient } from "./same";

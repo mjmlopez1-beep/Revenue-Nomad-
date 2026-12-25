@@ -12,7 +12,7 @@ import { Sky } from "./Months";
 import { useMo } from "./nav";
 import { Card, Pair } from "./parts";
 
-export function Beside({ then, children }: { then: MoneyPage | null; children: ReactNode }) {
+export function Beside({ then, title = "Your next 12 months", children }: { then: MoneyPage | null; /** Said when the answers only might come true: "If they say yes". */ title?: string; children: ReactNode }) {
   const { page, wide } = useMo();
   const p = then ?? page;
   const show = wide && p.months.some((m) => m.best > 0);
@@ -22,8 +22,8 @@ export function Beside({ then, children }: { then: MoneyPage | null; children: R
       {children}
       {show && (
         <Card className="mo-ahead">
-          <h2 className="mo-h2">Your next 12 months</h2>
-          <Sky months={p.months} rows={p.rows} today={p.today} h={150} label="Your next 12 months" lane={false} />
+          <h2 className="mo-h2">{title}</h2>
+          <Sky months={p.months} rows={p.rows} today={p.today} h={150} label={title} lane={false} />
           <Pair tone="c" label="Committed" value={usd(p.sum.committed)} />
           <Pair label="Best case" value={usd(p.sum.best)} />
         </Card>

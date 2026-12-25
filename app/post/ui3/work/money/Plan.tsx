@@ -5,7 +5,8 @@
  * Nothing on any of them is sent to anyone: the renewal is a note the member changes and sends themselves.
  */
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { plusDays, plusMonths } from "@/lib/money";
+import { plusMonths } from "@/lib/money";
+import { renewalOf } from "@/lib/moneyLook";
 import { renewalPlan } from "@/lib/moneyPlan";
 import type { MoneyOp, PlanChoice, RenewalPlan, TermInput } from "@/lib/moneyTypes";
 import { ASK, BUTTON, CLIENT, FORM, FORM_MORE, GOAL, MOVE, PICK, SAY, dayFull, everyWord, monthWord } from "@/lib/moneyWords";
@@ -118,14 +119,24 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
       {o.amount && <span>{o.amount}</span>}
     </>
   );
-  // What it does to the year, on a computer: the renewal, or the retainer after a project, tried and not saved.
+  // What it does to the year, on a computer, tried and not saved. Nobody has said yes: it is a proposal, blue, for the months it
+  // is asked for. What it adds to what they would pay by then anyway is all that is new.
   const ends = x.terms.find((t) => !t.past)?.value;
-  const tried = (): MoneyOp =>
-    ends?.kind === "project"
-      ? { op: "addTerm", client: id, set: { kind: plan.ask === ASK.projectPrice ? "project" : "retainer", amount, ...(ends.until ? { start: plusDays(ends.until, 1) } : {}), months: plan.months } }
-      : { op: "renewed", client: id, months: plan.months, ...(on === "same" || ends?.kind !== "retainer" ? {} : { amount: (picked.cents! * (ends.every ?? 1)) / 100 }) };
+  const offer = (): MoneyOp | null => {
+    const c = page.source.clients.find((k) => k.id === id);
+    if (!c || picked.cents === null || plan.ask === ASK.projectPrice) return null;
+    const from = renewalOf(c, page.today).from;
+    // After a project the retainer starts with the next whole month.
+    const start = plan.ask && !from.endsWith("-01") ? `${plusMonths(from.slice(0, 7), 1)}-01` : from;
+    const then = page.rows.find((r) => r.id === id)?.cells[page.months.findIndex((m) => m.month === start.slice(0, 7))];
+    const same = plan.choices.find((o) => o.id === "same")?.cents ?? 0;
+    const cents = plan.ask ? picked.cents : (then ? then.committed + then.forecast : x.cents) + (picked.cents - same) / (ends?.every ?? 1);
+    return { op: "addTerm", client: id, set: { kind: "retainer", amount: Math.round(cents) / 100, start, months: plan.months, then: "ends", unsigned: true } };
+  };
+  const op = ready && wide ? offer() : null;
+  const yes = op ? whatIf(op) : null;
   return (
-    <Beside then={ready && wide ? whatIf(tried()) : null}>
+    <Beside then={yes} title={yes && yes.sum.best !== page.sum.best ? "If they say yes" : undefined}>
     <div className="mo-narrow">
       <Back to={backTo} onClick={back} />
       <Who x={x} />

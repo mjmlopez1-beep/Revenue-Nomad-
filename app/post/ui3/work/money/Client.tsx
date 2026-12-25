@@ -8,7 +8,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { plusDays, plusMonths } from "@/lib/money";
-import { monthsIn } from "@/lib/moneyBook";
+import { monthsIn } from "@/lib/moneyTyped";
 import { renewalOf } from "@/lib/moneyLook";
 import type { ClientView, MoneyOp } from "@/lib/moneyTypes";
 import { ASK, PICK, dayLong, own as whose, said } from "@/lib/moneyWords";
@@ -151,7 +151,7 @@ function LeavingSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
 }
 
 /** How often a price is paid, for the box it is typed in. */
-const each = (every: number | undefined): string => (({ 3: "each quarter", 6: "every 6 months", 12: "each year" }) as Record<number, string>)[every ?? 1] ?? "each month";
+const each = (every: number | null | undefined): string => (({ 3: "each quarter", 6: "every 6 months", 12: "each year" }) as Record<number, string>)[every ?? 1] ?? "each month";
 
 /** "They renewed": for how long, and at what price. Both start as they are now. */
 function RenewedSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
