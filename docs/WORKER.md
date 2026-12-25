@@ -39,6 +39,14 @@ The web process is the only process that writes `intel.json`.
   3. Known fractional buyers: 14 days.
   4. Open role or member activity: 45 days.
   5. Everything else: 90 days.
+- `RN_SITE_FACTS=1` (off by default, set it once: both processes read it) keeps what a page or a posting already says
+  (`lib/facts/`): where the company is, its size, its year, the money it says it raised, more of its leaders, and a posting's
+  pay, hours and whom the role reports to. The leadership job reads up to 150 open postings first (`lib/facts/postings.ts`, ten
+  minutes at most), then its sites, and every company goes through once more, best ones first, at the same 400 a night. Off,
+  every page and answer is as before; what was read meanwhile stays on file.
+- `RN_PAID_READER=1` (off by default, on top of it, with `FIRECRAWL_API_KEY`) buys a page of a company's own site that came
+  back empty or blocked, 1 credit each: at most 200 a night and 3 a company, only while the month's budget has room
+  (`lib/facts/paid.ts`).
 - Spend brakes (`lib/worker/spend.ts`) are measured against `RN_SPEND_BUDGET_USD` (75 by default). The fixed monthly
   infrastructure cost (`RN_SPEND_BASE_USD`) counts toward it.
 
