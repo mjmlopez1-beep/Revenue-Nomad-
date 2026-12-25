@@ -559,7 +559,7 @@ step = "fix a fact";
 console.log("\n7. Fix a fact");
 {
   const fx = await act("m_pro", { type: "fix", entity: "company", id: FIXCO, field: "industry", value: "SaaS" });
-  check("the fix says what happens next", fx.status === 200 && /^Fixed the industry\. You see SaaS now\./.test(fx.json?.message ?? ""), fx.json);
+  check("the fix says what happens next", fx.status === 200 && /^You see SaaS now\./.test(fx.json?.message ?? ""), fx.json);
   const ind = async (as: string) => (await view(as)).companies.find((c: { id: string }) => c.id === FIXCO)?.cells?.industry;
   // The fixer's own change at once; another member's view may be up to 3 seconds behind it (lib/fresh.ts): read again until then.
   const mine = await ind("m_pro");

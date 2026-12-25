@@ -99,7 +99,7 @@ async function pure() {
   }
   // First visits and their strips.
   const me = { added: 0, unlocked: 0, companiesUnlocked: 0, holdersUnlocked: 0, savedViews: [], started: { note: false, network: false }, benchRates: [], icp: null } as never;
-  check("Home on a first visit: its strip", fv.firstOf("home", fv.ownOf("home", me)).first && /Your day starts here/.test(fv.firstOf("home", 0).strip ?? ""));
+  check("Home on a first visit: its strip", fv.firstOf("home", fv.ownOf("home", me)).first && /Work through what is due/.test(fv.firstOf("home", 0).strip ?? ""));
   check("a strip dismissed stays gone", fv.firstOf("home", 0, ["home"]).strip === null && fv.firstOf("home", 0, ["home"]).first);
   check("with the member's own data, no strip", fv.firstOf("companies", 3).strip === null && !fv.firstOf("companies", 3).first);
   check("unknown is never a first visit (no strip on a guess)", fv.firstOf("proposals", null).strip === null && fv.ownOf("proposals", me) === null);
