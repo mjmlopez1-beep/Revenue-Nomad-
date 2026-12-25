@@ -632,8 +632,8 @@ async function served() {
         await shot("7-opened");
         const card = await p.locator("[data-link]").first().innerText();
         check(`the buyer's card at ${width}: wants to talk, visits, time by part, Write to`, /wants to talk/i.test(card) && /1 visit/.test(card) && /(Results|What Vera did|Before|Renee's review)/.test(card) && /Write to (Dana|Marcus)/.test(card), card);
-        // Taps are big enough for a thumb.
-        const small = await p.locator(".w-drawer .by-card button, .w-drawer .by-card a").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent && !e.closest(".how-this") && e.getBoundingClientRect().height < 40 && !e.matches("[role=switch], .m-iconbtn")).map((e) => (e.textContent || e.getAttribute("aria-label") || "").trim()));
+        // Taps are big enough for a thumb (an icon button takes its 44 by 44 around it: ui3.css).
+        const small = await p.locator(".w-drawer .by-card button, .w-drawer .by-card a").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent && !e.closest(".how-this") && e.getBoundingClientRect().height < 40 && !e.matches("[role=switch], .m-iconbtn, .m-more")).map((e) => (e.textContent || e.getAttribute("aria-label") || "").trim()));
         check(`every button in the links at ${width} is tall enough to tap`, small.length === 0, small);
         await p.locator("[data-link]").first().getByRole("button", { name: /More for/ }).click();
         await p.getByText("Turn off the link").click();
