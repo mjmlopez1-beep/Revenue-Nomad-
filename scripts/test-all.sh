@@ -299,6 +299,8 @@ run funding npx tsx scripts/test-funding.mts
 run investor-follow npx tsx scripts/test-investor-follow.mts
 # The investor graph (lib/investors/graph.ts, RN_INVESTOR_GRAPH=1, RN_INVESTOR_HISTORY=1): firms found on a company's own site, on a portfolio page's co-investor line and in the admin's import, each firm once (by domain, else name), a new firm's portfolio page found from its homepage, the 30-day and daily cadence, the reverse lookup, the member's history firms and the companies sharing a backer, the history signal for that member alone shown outside the ideal client and tagged, the "Shares a backer" warm path, admin counts only, counts-only logs, both switches off. In process, made-up firms, no network.
 run invgraph npx tsx scripts/test-invgraph.mts
+# Rows on file that are no company: counted at every start, set aside with RN_NAMES_ASIDE=1 (lib/notCompanies.ts).
+run names-aside npx tsx scripts/test-names-aside.mts
 # People moves (lib/people/moves.ts, RN_PEOPLE_MOVES=1): who a member worked with at their own seats (with overlap), moves from their connections file, team pages and Google contacts, the people-move signal for that member alone shown outside the ideal client and tagged, the "Someone you worked with works here now" warm path, California names hidden, a team page's leavers kept only with the switch on, counts-only logs. In process, made-up people, no network.
 run people-moves npx tsx scripts/test-people-moves.mts
 run seniority npx tsx scripts/test-seniority.mts

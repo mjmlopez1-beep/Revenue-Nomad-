@@ -83,11 +83,11 @@ const ours = (by: string | undefined) => !by || OURS.has(by);
  */
 const NOT_THERE = new Set<string>([
   // Gone through one by one below.
-  "companies", "engagements", "contacts", "values", "unlocks", "ledger", "network", "names", "actnow", "grow",
+  "companies", "engagements", "contacts", "values", "unlocks", "ledger", "network", "names", "actnow", "radar", "grow",
   // What our own readers wrote, and their runs.
   "scan", "about", "websites", "leaders", "leadersRun", "leadersDaily", "leadersRemoved", "leaderDepartures", "leaderArrivals", "careerRoles", "salesBuild", "teamBuild", "pe",
   "sellers", "deptHeadcount", "deptHeadcountRun", "headcount", "funding", "investors", "peopleSeen", "ownEmails", "ownSitesJob", "starterJob", "starterPeople", "starterSeats", "claimPilot",
-  "radar", "keepsakes", "reputation", "repSync", "routeStats", "jobRuns", "spend", "sentLinks", "schedule", "stepFixes", "flags", "rev", "firmReview",
+  "keepsakes", "reputation", "repSync", "routeStats", "jobRuns", "spend", "sentLinks", "schedule", "stepFixes", "flags", "rev", "firmReview",
   // What Merlin showed or sent, and what the trial opened for nothing: seeing a row is not having something there.
   "planOpens", "lockedViews", "firstOpen", "visitDays", "zones", "seen", "signals", "digest", "inbox", "alertLog", "alertWatch", "alertPrefs", "integrations", "findMisses", "connector",
   // Members and their accounts: no company in them.
@@ -229,7 +229,8 @@ export function* lookSteps(seed: Seed, s: State, pubId: (id: string) => string):
     /** The same name with two websites that differ is two companies. */
     const oneSite = (a: string | null | undefined, b: string | null | undefined) => !a || !b || a === b;
     /** No name in question starts as this one does. A key shorter than HEAD may be a longer name's ("GE", "GE Inc."). */
-    const apart = (head: string) => !Array.from(head, (_, i) => head.slice(0, i + 1)).some((h) => heads.has(h));
+    const short = [...heads].filter((h) => h.length < HEAD);
+    const apart = (head: string) => !heads.has(head) && !short.some((h) => head.startsWith(h));
     const meet = (id: string, name: string, site: string | null) => {
       if (site) for (const r of bySite.get(site) ?? []) r.to ??= id;
       const head = headOf(name);
@@ -336,6 +337,7 @@ export function* lookSteps(seed: Seed, s: State, pubId: (id: string) => string):
     yield* under(s.network, true);
     // "Not now" and "Not a fit" are the member's. The lists beside them are what Merlin showed.
     for (const m of Object.values(s.actnow?.members ?? {})) yield* under(m?.hide, true);
+    for (const m of Object.values(s.radar?.members ?? {})) yield* under(m?.out, true);
     if (s.grow) for (const [k, v] of Object.entries(s.grow)) if (k !== "mapSeen") yield* under(v);
   }
   for (const r of rows) {

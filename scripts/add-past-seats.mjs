@@ -372,7 +372,11 @@ for (const r of rows) {
   const trustedTab = !!tab && methodOf(tab) === TRUSTED_METHOD;
   const guessTab = usableTab(tab);
   // The fractional's own firm: the row's own size, or a trusted match's.
-  const why = ownFirm({ ...r, company_employee_range: real(r.company_employee_range) || (guessTab ? real(tab.employee_range) : "") });
+  const why = ownFirm({
+    ...r,
+    company_employee_range: real(r.company_employee_range) || (guessTab ? real(tab.employee_range) : ""),
+    company_website: real(r.company_website) || (guessTab ? real(tab.website) || real(tab.website_url) || real(tab.matched_domain) : ""),
+  });
   if (why) {
     drop(why);
     continue;

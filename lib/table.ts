@@ -240,7 +240,7 @@ import { errorHealth } from "./errorRate";
 import { inCalifornia, nameMayShow } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY, CONTACT_SEEN_SAY, PROVE_LIMIT_SAY, PROVE_MISS_SAY, PROVE_TRIES, proveNorm, proveOk, type ProveField } from "./confirmWords";
 import { displayCompanyName, LINK_NOTE, tidyCompanyName, withoutLinkNote } from "./companyDisplayName";
-import { namesAsideOn, oldPortfolioReader, scrapKind, standInPhrase, withoutPageWords } from "./companyNet";
+import { namesAsideOn, nearStandIn, oldPortfolioReader, scrapKind, standInPhrase, withoutPageWords } from "./companyNet";
 import { bringBack, lookSteps, namesLine, portfolioName, settle, unsettle, type AsideKind } from "./notCompanies";
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
@@ -3004,9 +3004,12 @@ function withoutKey<T extends object>(o: T, k: string): T {
   delete copy[k];
   return copy as T;
 }
-/** Companies with a placeholder name kept because a member holds a seat there, for an admin to review. */
-function placeholdersInReview(g: Graph): { companyId: string; name: string }[] {
-  return [...g.companies.values()].filter((c) => placeholderName(c.name)).map((c) => ({ companyId: c.id, name: c.name }));
+/**
+ * Companies with a placeholder name kept because a member holds a seat there, and names one letter off a stand-in with no
+ * website ("Self Employd", lib/companyNet.ts nearStandIn), for an admin to review.
+ */
+function placeholdersInReview(g: Graph, s: State): { companyId: string; name: string }[] {
+  return [...g.companies.values()].filter((c) => placeholderName(c.name) || nearStandIn(c.name, live(c, s, "website"))).map((c) => ({ companyId: c.id, name: c.name }));
 }
 
 /** Companies whose name reads oddly (companyNameFlag, lib/scan/clean.ts), for an admin to review. They stay in the table. */
@@ -10615,8 +10618,8 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
     firmReview: [...(seed.firmReview ?? []), ...(s.firmReview ?? [])]
       .filter((r, i, all) => g.companies.has(r.companyId) && all.findIndex((x) => x.companyId === r.companyId) === i)
       .map((r) => ({ companyId: pubId(r.companyId), company: r.name, reason: r.reason, at: r.at }))
-      // A placeholder name kept only because a member holds a seat there (see graph).
-      .concat(placeholdersInReview(g).map((r) => ({ companyId: pubId(r.companyId), company: r.name, reason: "placeholder name", at: "" })))
+      // A placeholder name kept only because a member holds a seat there (see graph), or a name one letter off one.
+      .concat(placeholdersInReview(g, s).map((r) => ({ companyId: pubId(r.companyId), company: r.name, reason: "placeholder name", at: "" })))
       // A name that may be real but reads oddly (a bare domain, digits only, 1 or 2 characters): listed, never left out.
       .concat(odd.map((r) => ({ companyId: pubId(r.companyId), company: r.name, reason: `name is ${r.flag}`, at: "" }))),
     walls: { members: walled.size, hits },
