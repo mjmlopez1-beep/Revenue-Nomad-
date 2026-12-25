@@ -66,7 +66,7 @@ const OWN_PARTS: ReadonlySet<string> = new Set(["profiles", "pipeline", "paths",
 export const CRYSTAL_BLIND: ReadonlySet<string> = new Set([
   ...WARM_BLIND, "rev", "unlocks", "verifications", "confirms", "planOpens", "billing", "seen", "flags", "finds", "conversations", "connector",
   "benchRates", "voice", "schedule", "proposals", "documents", "peers", "grow", "pods", "keepsakes", "actnow", "sentLinks", "routes", "routeStats",
-  "emailHistory", "caseShare", "shares", "betaWaitlist", "close", "reputation", "rnlink", "repSync", "auditAi",
+  "emailHistory", "caseShare", "wins", "shares", "betaWaitlist", "close", "reputation", "rnlink", "repSync", "auditAi",
 ]);
 /** A change here ends every stored answer at once. */
 const CLOSING: ReadonlySet<string> = new Set(["closures", "forgets", "blocks", "companyMerges"]);

@@ -9,6 +9,7 @@
  *                         against it (POST /api/evidence op "match"): Same, Close or Different,
  *                         with what is the same and what differs. Words only, never a score.
  *                         Use in proposal starts one with that case (proposalWithCases).
+ *   Your wins             the record of wins, a client at a time (wins/WinsCard.tsx, RN_PULSE_WINS).
  *   Seats to finish       past clients (the member's seats) with no case study yet; one tap starts
  *                         the draft from the seat (op "draftFromSeat").
  *   Check this            one short card per case the member's own Claude or ChatGPT saved
@@ -46,6 +47,7 @@ import "./evidence.css";
 import { proposalsSoonNow } from "@/lib/soon";
 import { CoLink } from "../../../CoLink";
 import { RnCard } from "./RnCard";
+import { WinsCard } from "./wins/WinsCard";
 import { ShareButton, ShareSheet } from "./share/ShareSheet";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -266,6 +268,7 @@ function Bank() {
     <>
       <Band art="evidence" title="Evidence Bank" sub={sub} />
       {kit ? <RnCard cases={cases} rn={kit.rn} reload={load} onEdit={(x) => (setWiz(null), setEditing(x))} onShare={setSharing} /> : null}
+      {kit?.wins ? <WinsCard wins={kit.wins} seats={seats} cases={cases} onWins={(w) => setKit((k) => (k ? { ...k, wins: w } : k))} onCase={(x) => (setWiz(null), setEditing(x))} /> : null}
       <CheckCards cases={cases.filter((x) => x.review)} onCase={put} onEdit={(x) => (setWiz(null), setEditing(x))} onAsk={setAsk} />
       {ready > 0 && <Matcher cases={cases} />}
       {unfinished.length > 0 && !wiz && (
@@ -529,7 +532,7 @@ function Matcher({ cases }: { cases: Study[] }) {
             </select>
           </label>
         ) : null}
-        <p className="m-small">Matched on industry, stage, size and the problem. In words, never a score.</p>
+        <p className="m-small">Matched on industry, stage, size and the problem.</p>
       </div>
       <div className="ev-match-r">
         {!options.length ? (

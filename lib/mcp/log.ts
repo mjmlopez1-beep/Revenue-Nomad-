@@ -326,6 +326,8 @@ export interface AgentOffer {
   granola: boolean;
   /** The call triggers (RN_CALL_TRIGGERS): get_call_pack. */
   calls?: boolean;
+  /** The record of wins (RN_PULSE_WINS): add_win. */
+  wins?: boolean;
   /** Approve, then send (RN_SEND): queue_note. */
   send?: boolean;
   /** "Coming soon" for the member (lib/soon.ts): the tools that land there are left out of the list, as they refuse. */

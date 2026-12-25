@@ -860,6 +860,8 @@ console.log("\nThe API's routes");
     "api/documents", "api/documents/file",
     // Evidence Bank (lib/evidence): the member's cookie for their own cases; Close only.
     "api/evidence", "api/evidence/closest",
+    // The record of wins (lib/wins, RN_PULSE_WINS): the member's cookie for their own wins; 404 while off.
+    "api/wins",
     // First win (lib/firstWinView.ts): the member's cookie for their own reveal; each count's company list only to an admin or a test server.
     "api/firstwin",
     // A link in the weekly email or an email's footer: a signed grant for one member, 7 days, used once (lib/emailIn.ts); it only ever goes to a path in the app.

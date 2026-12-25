@@ -19,6 +19,7 @@
  *
  * Pure: no imports from lib/table.ts, so lib/table.ts can import the purge and merge helpers.
  */
+import type { ClientWinsView } from "../wins/types";
 
 export type CaseStatus = "draft" | "ready";
 /** How a case's text was written: joined from the answers by Merlin's template, by Merlin, or typed by the member. */
@@ -321,7 +322,7 @@ export interface EvidenceList {
   /** Merlin can write a case from the answers (switched on, and this member's plan has it). */
   ai: { on: boolean; agreed: boolean };
   /** The new case study page and a link for each buyer (RN_PULSE_CASE). Absent while off. `rn`: whether their Revenue Nomad profile can be read, and when it last was. */
-  kit?: { rn: { can: boolean; readAt: string | null } };
+  kit?: { rn: { can: boolean; readAt: string | null }; wins?: ClientWinsView[] };
 }
 
 export type MatchLabel = "Same" | "Close" | "Different";
