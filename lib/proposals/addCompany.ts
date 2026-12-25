@@ -25,11 +25,31 @@ export const SITE_NAME_MS = 3500;
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'", nbsp: " " };
 const unent = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => (e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : ENT[e.toLowerCase()] ?? m));
 
+/** What the page's og:site_name says. Each <meta> tag is read once; the content may stand on either side of the property, and may hold a ">". */
+function ogSiteName(html: string): string | null {
+  let before: string | null = null;
+  const tags = /<meta\b/gi;
+  for (let m = tags.exec(html); m; m = tags.exec(html)) {
+    let end = html.indexOf(">", m.index);
+    // A ">" inside the content's own quotes doesn't end the tag.
+    while (end > 0 && /content=["'][^"']{0,80}$/i.test(html.slice(Math.max(m.index, end - 90), end))) end = html.indexOf(">", end + 1);
+    if (end < 0) end = html.length;
+    tags.lastIndex = end;
+    const tag = html.slice(m.index, end);
+    const at = tag.search(/property=["']og:site_name["']/i);
+    if (at < 0) continue;
+    const content = /content=["']([^"']{2,80})["']/i;
+    const after = content.exec(tag.slice(at));
+    if (after) return after[1];
+    before ??= content.exec(tag.slice(0, at))?.[1] ?? null;
+  }
+  return before;
+}
 /** The name a homepage gives itself: og:site_name, else the title's shortest telling part ("Home | Seven Figure Agency" is "Seven Figure Agency"). */
 export function nameFromHtml(html: string): string | null {
-  const og = html.match(/<meta[^>]+property=["']og:site_name["'][^>]*content=["']([^"']{2,80})["']/i) ?? html.match(/<meta[^>]+content=["']([^"']{2,80})["'][^>]*property=["']og:site_name["']/i);
-  if (og) return unent(og[1]).trim();
-  const t = html.match(/<title[^>]*>([^<]{2,200})<\/title>/i);
+  const og = ogSiteName(html);
+  if (og) return unent(og).trim();
+  const t = html.match(/<title[^>]{0,400}>([^<]{2,200})<\/title>/i);
   if (!t) return null;
   const parts = unent(t[1])
     .split(/\s+[|·–—-]\s+|\s*\|\s*/)

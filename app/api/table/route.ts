@@ -1096,7 +1096,7 @@ export const POST = guarded(async (req: NextRequest) => {
     // Set-up done: read the member's clients' websites now, so their ideal client learns how those clients sell.
     // Set-up saved the ideal client: Home's first screen is worked out now, in the background, ready for Finish (lib/warmHome.ts).
     if (warmsHome(action as never) && token && me?.id && !asMember) warmHome(token, me.id);
-    if (action.type === "profile") void memberClientIds(token).then((ids) => (ids.length ? import("@/lib/worker/dispatch").then((m) => m.startJob("about", { companyIds: [...ids] })) : null)).catch(() => {});
+    if (action.type === "profile") void memberClientIds(token).then((ids) => (ids.length ? import("@/lib/worker/dispatch").then((m) => m.startJob("about", { companyIds: [...ids], wait: true })) : null)).catch(() => {});
     if (patchless(action)) return sendJson(req, { ...out, version: viewVersion() });
     // What changed, as the member now sees it (viewPatch). Without it the answer still stands, and the page loads the table again.
     const patch = await viewPatch(token, touchedIds(action, out), { asMember, since, ...(action.type === "undoUnlock" ? { undone: String(action.at ?? "") } : {}), benchmarks: BENCH_ACTIONS.has(action.type), found: action.type === "find" }).catch((e) => {

@@ -207,6 +207,33 @@ console.log("\nThe switch");
   eq("outside the worker a write is the function itself", [await f(4), called], [8, 1]);
 }
 
+console.log("\nThe worker is down");
+{
+  const { createServer } = await import("node:http");
+  const { startJob, waiting } = await import("../lib/worker/dispatch");
+  const got: { job?: string; opts?: { companyIds?: string[]; limit?: number } }[] = [];
+  const srv = createServer((req, res) => {
+    let b = "";
+    req.on("data", (d) => (b += d));
+    req.on("end", () => (got.push(JSON.parse(b)), res.setHeader("content-type", "application/json"), res.end('{"ok":true}')));
+  });
+  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+  const port = (srv.address() as { port: number }).port;
+  await new Promise((r) => srv.close(r));
+  const had = ["RN_WORKER", "RN_WORKER_SECRET", "RN_WORKER_URL", "RN_ROLE", "RN_WORKER_ASK_MS"].map((k) => [k, process.env[k]] as const);
+  Object.assign(process.env, { RN_WORKER: "1", RN_WORKER_SECRET: "k".repeat(24), RN_WORKER_URL: `http://127.0.0.1:${port}`, RN_ROLE: "web", RN_WORKER_ASK_MS: "100" });
+  const asked = [await startJob("about", { companyIds: ["c_one", "c_two"], wait: true }), await startJob("about", { companyIds: ["c_two", "c_three"], wait: true }), await startJob("about", { limit: 5, wait: true })];
+  eq("a read of websites nobody waits for is kept for the worker, never run in the web process", asked, [1, 2, 3].map(() => ({ ok: true, where: "worker" })));
+  eq("an admin's Run now still says the worker isn't answering, and keeps nothing", [(await startJob("about")).ok, waiting()], [false, 2]);
+  await new Promise<void>((r) => srv.listen(port, "127.0.0.1", r));
+  for (let i = 0; i < 100 && waiting(); i++) await sleep(50);
+  await sleep(300);
+  eq("  the worker gets each once it is back, a company once", got.map((x) => [x.job, x.opts]), [["about", { companyIds: ["c_one", "c_two", "c_three"] }], ["about", { limit: 5 }]]);
+  srv.closeAllConnections();
+  await new Promise((r) => srv.close(r));
+  for (const [k, v] of had) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+}
+
 console.log("\nSpend brakes");
 {
   const { brakeOf, paidAllowed, priorityOfTier, spendConfig, usdOfCredits } = await import("../lib/worker/spend");

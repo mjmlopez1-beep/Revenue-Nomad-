@@ -1299,7 +1299,8 @@ async function runDay(opts: { now?: string; force?: boolean; origin?: string; fu
       // Follow-ups due in Your pipeline: the email's alone (never Slack). Those that came due since the last email
       // went out are a reason to send one even with no new company; one already listed doesn't send another.
       const ups = email ? emailFollowUps(c, m) : [];
-      const lastMailDay = mem?.lastMailAt ? ownDay(m.id, Date.parse(mem.lastMailAt)) : "";
+      // The day it was for them then, not that moment's day where they are now. An email from before it was kept: the latter.
+      const lastMailDay = mem?.lastMailAt ? mem.lastMailDay ?? ownDay(m.id, Date.parse(mem.lastMailAt)) : "";
       const upsNew = ups.some((f) => f.due > lastMailDay);
       const p = readyProfile(c, m);
       if (!p && !upsNew) continue;
@@ -1386,7 +1387,7 @@ async function runDay(opts: { now?: string; force?: boolean; origin?: string; fu
         // An email about follow-ups alone marks no company sent (the free member's one radar a day is still theirs).
         if (upsOnly) (radarOf(d).members[m.id] ??= { sent: {} }).lastMailAt = nowIso;
         else markSent(d, m.id, out_, nowIso, where, rows);
-        if (via.includes("email")) radarOf(d).members[m.id].lastMailAt = nowIso;
+        if (via.includes("email")) Object.assign(radarOf(d).members[m.id], { lastMailAt: nowIso, lastMailDay: ownDay(m.id) });
         const r = radarOf(d);
         r.stats.sent++;
         if (via.includes("email")) r.stats.emails++;
