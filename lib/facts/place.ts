@@ -230,10 +230,12 @@ export interface Address {
 }
 /** The postal address in a short text (a line, or a few joined with commas), or null. The first when there are more. */
 export function addressIn(raw: string): Address | null {
+  // Every address there is has a number in it: most lines of a page have none, and are done here.
+  if (!/\d/.test(raw)) return null;
   const t = raw.replace(/\s+/g, " ").slice(0, 400);
-  const mail = MAILDROPS.test(t) || MAILBOX.test(t);
+  const mailed = () => MAILDROPS.test(t) || MAILBOX.test(t);
   US_ZIP.lastIndex = 0;
-  for (let m = US_ZIP.exec(t); m; m = US_ZIP.exec(t)) {
+  if (/\d{5}/.test(t)) for (let m = US_ZIP.exec(t); m; m = US_ZIP.exec(t)) {
     // "Santa Fe New Mexico 87501": the state is the last words before the zip.
     const ws = m[1].split(" ");
     for (let k = 0; k < ws.length; k++) {
@@ -242,37 +244,38 @@ export function addressIn(raw: string): Address | null {
       if (!r || (st.length === 2 && st !== st.toUpperCase())) continue;
       const city = cityBefore(t.slice(0, m.index) + (k ? ` ${ws.slice(0, k).join(" ")}` : ""));
       const p = city ? pairPlace(city, st, "United States", m[2]) : null;
-      return { place: p ?? make(null, r.region, "United States"), mail };
+      return { place: p ?? make(null, r.region, "United States"), mail: mailed() };
     }
     US_ZIP.lastIndex = m.index + 1;
   }
-  const ca = CA_POST.exec(t);
+  const coded = /[A-Z]\d/.test(t);
+  const ca = coded ? CA_POST.exec(t) : null;
   if (ca) {
     const r = regionsNamed(ca[1]).find((x) => x.country === "Canada");
     if (r) {
       const city = cityBefore(t.slice(0, ca.index));
-      return { place: (city && pairPlace(city, ca[1], "Canada")) || make(null, r.region, "Canada"), mail };
+      return { place: (city && pairPlace(city, ca[1], "Canada")) || make(null, r.region, "Canada"), mail: mailed() };
     }
   }
-  const au = AU_POST.exec(t);
+  const au = /\d{4}/.test(t) ? AU_POST.exec(t) : null;
   if (au) {
     const r = regionsNamed(au[1]).find((x) => x.country === "Australia");
     if (r) {
       const city = cityBefore(t.slice(0, au.index));
-      return { place: (city && pairPlace(city, au[1], "Australia", au[2])) || make(null, r.region, "Australia"), mail };
+      return { place: (city && pairPlace(city, au[1], "Australia", au[2])) || make(null, r.region, "Australia"), mail: mailed() };
     }
   }
-  const uk = UK_POST.exec(t);
+  const uk = coded ? UK_POST.exec(t) : null;
   if (uk) {
     // The post town: the known city named last before the code ("9 Mill Lane, Leeds LS1 4AB").
     let town: string | null = null;
     for (const w of t.slice(0, uk.index).split(/[,|]\s*|\s+/).filter(Boolean)) if (cityNamed(w)?.country === "United Kingdom") town = w;
-    return { place: make(town ? nice(town) : null, town ? cityNamed(town)!.region : null, "United Kingdom"), mail };
+    return { place: make(town ? nice(town) : null, town ? cityNamed(town)!.region : null, "United Kingdom"), mail: mailed() };
   }
-  const ie = EIRCODE.exec(t);
+  const ie = coded ? EIRCODE.exec(t) : null;
   if (ie && /\bireland\b|\bdublin\b|\bcork\b|\bgalway\b|\blimerick\b|\bco\.? /i.test(t)) {
     const town = ["Dublin", "Cork", "Galway", "Limerick"].find((x) => new RegExp(`\\b${x}\\b`, "i").test(t));
-    return { place: make(town ?? null, null, "Ireland"), mail };
+    return { place: make(town ?? null, null, "Ireland"), mail: mailed() };
   }
   // Elsewhere: a street or a post code (a number) and the country named last, "Keizersgracht 12, 1015 CN Amsterdam, Netherlands".
   const land = /[,\s]\s*(\p{Lu}[\p{L}\s.]{2,24})\.?$/u.exec(t);
@@ -280,7 +283,7 @@ export function addressIn(raw: string): Address | null {
   if (country && /\d/.test(t) && country !== "United States") {
     let town: string | null = null;
     for (const w of t.slice(0, land!.index).split(/[,|]\s*|\s+/).filter(Boolean)) if (cityNamed(w)?.country === country) town = w;
-    return { place: make(town ? nice(town) : null, town ? cityNamed(town)!.region : null, country), mail };
+    return { place: make(town ? nice(town) : null, town ? cityNamed(town)!.region : null, country), mail: mailed() };
   }
   return null;
 }
