@@ -27,6 +27,15 @@ import { ICP, ID, TOK, worldEnv, writeWorld, type Who } from "./homeLoopWorld.mt
 
 const DAY = 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString();
+/** Some seconds ago, and always today: in a world made just after midnight, today's answers are after midnight too. */
+const soon = (t0: number, s: number) => t0 - Math.min(s * 1000, Math.floor(((t0 % DAY) * s) / 240));
+/** Home's words are a day's. Called before the world is made: with midnight (UTC) this near, the new day is waited for, so nothing turns over halfway. */
+export async function oneDay(minutes = 3): Promise<void> {
+  const left = DAY - (Date.now() % DAY);
+  if (left > minutes * 60_000) return;
+  console.log(`waiting ${Math.ceil(left / 1000)} s for the new day`);
+  await new Promise((r) => setTimeout(r, left + 1000));
+}
 const MORE = ["SENT", "TALK", "SEEN", "MADE", "WIN", "PAID"] as const;
 export type FrWho = Who | (typeof MORE)[number];
 export const FR_TOK = { ...TOK, ...Object.fromEntries(MORE.map((k) => [k, `tok-first-${k.toLowerCase()}-0001`])) } as Record<FrWho, string>;
@@ -37,9 +46,9 @@ export const OPENED = ["c_lpnorthwind", "c_lpbrightline", "c_lpfernhill", "c_lpc
 /** A note that went out `ago` days back, and what came of it since. An answer today is a minute or two old. */
 export function sent(log: P.PipelineLog, id: string, companyId: string, t0: number, ago: number, to: { name: string; role: string }, on: { replied?: number; meeting?: number; won?: number; channel?: P.Channel } = {}): P.PipelineEntry {
   const { entry } = P.openEntry(log, { id, companyId, channel: on.channel ?? "email", to, source: "crystal", via: "note", nowMs: t0 - ago * DAY });
-  if (on.replied !== undefined) P.moveEntry(entry, "replied", t0 - on.replied * DAY - 120_000);
-  if (on.meeting !== undefined) P.moveEntry(entry, "meeting", t0 - on.meeting * DAY - 60_000);
-  if (on.won !== undefined) P.moveEntry(entry, "won", t0 - on.won * DAY - 30_000);
+  if (on.replied !== undefined) P.moveEntry(entry, "replied", soon(t0, 120) - on.replied * DAY);
+  if (on.meeting !== undefined) P.moveEntry(entry, "meeting", soon(t0, 60) - on.meeting * DAY);
+  if (on.won !== undefined) P.moveEntry(entry, "won", soon(t0, 30) - on.won * DAY);
   return entry;
 }
 export const OMAR = { name: "Omar Haddad", role: "CEO" };
@@ -92,22 +101,22 @@ export function writeFirstReplyWorld(dir: string, t0 = Date.now()): void {
   set("SEEN", trial(8, 6), (log) => {
     const e = sent(log, "fre1", "c_lpquarryan", t0, 3, OMAR);
     sent(log, "fre2", "c_lphalcyon", t0, 1, MARIS);
-    const [out, back] = [iso(t0 - 3 * DAY), iso(t0 - 120_000)];
+    const [out, back] = [iso(t0 - 3 * DAY), iso(soon(t0, 120))];
     const person = (name: string, more: object) => ({ key: `${name.split(" ")[0].toLowerCase()}@quarryanalytics.example`, email: `${name.split(" ")[0].toLowerCase()}@quarryanalytics.example`, name, first: out.slice(0, 10), last: back.slice(0, 10), src: ["gmail"], ...more });
     const c = { domain: "quarryanalytics.example", people: [person("Lena Foxmade", { received: 1 }), person(OMAR.name, { sent: 1 })], emails: 2, first: out.slice(0, 10), last: back.slice(0, 10), outAt: out, outFirstAt: out, inAt: back, inBy: "lena@quarryanalytics.example" };
-    s.network[FR_ID.SEEN] = { ...s.network[FR_ID.SEEN], gmail: { token: "made-up", email: "first-seen@example.com", scopes: ["https://www.googleapis.com/auth/gmail.metadata"], connectedAt: iso(t0 - 7 * DAY), status: "ok" }, gm: { at: iso(t0 - 60_000), companies: { c_lpquarryan: c }, unmatched: 0, real: 1 } };
-    P.detectEntry(e, { outAt: out, outFirstAt: out, inAt: back }, t0 - 60_000, { gmail: true });
+    s.network[FR_ID.SEEN] = { ...s.network[FR_ID.SEEN], gmail: { token: "made-up", email: "first-seen@example.com", scopes: ["https://www.googleapis.com/auth/gmail.metadata"], connectedAt: iso(t0 - 7 * DAY), status: "ok" }, gm: { at: iso(soon(t0, 60)), companies: { c_lpquarryan: c }, unmatched: 0, real: 1 } };
+    P.detectEntry(e, { outAt: out, outFirstAt: out, inAt: back }, soon(t0, 60), { gmail: true });
   });
   set("MADE", trial(8, 6), (log) => {
     sent(log, "frm2", "c_lpquarryan", t0, 7, OMAR);
     sent(log, "frm3", "c_lpalderssys", t0, 3, JUNE);
     const { intro, entry } = P.askIntro(log, { introId: "frmi1", entryId: "frm1", companyId: "c_lphalcyon", introducer: { memberId: "mem_loop_dana" }, source: "crystal", nowMs: t0 - 5 * DAY });
-    P.markIntro(intro, "made", "introducer", t0 - 120_000);
-    P.introAnswered(entry, "made", t0 - 120_000);
+    P.markIntro(intro, "made", "introducer", soon(t0, 120));
+    P.introAnswered(entry, "made", soon(t0, 120));
   });
   set("AWAY", trial(8, 6), (log) => {
     const e = sent(log, "fra1", "c_lpquarryan", t0, 6, OMAR, { replied: 0 });
-    log.off = { [`talk:fra1|${e.dates.replied}`]: iso(t0 - 60_000) };
+    log.off = { [`talk:fra1|${e.dates.replied}`]: iso(soon(t0, 60)) };
     sent(log, "fra2", "c_lphalcyon", t0, 1, MARIS);
     sent(log, "fra3", "c_lpalderssys", t0, 1, JUNE);
     sent(log, "fra4", "c_lptidewater", t0, 1, ELI);
