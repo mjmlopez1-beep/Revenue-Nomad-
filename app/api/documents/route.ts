@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { limited } from "@/lib/rateLimit";
-import { memberForToken } from "@/lib/table";
+import { lookingNow } from "@/lib/look";
+import { AS_MEMBER_SAY, memberForToken } from "@/lib/table";
 import { ProposalProblem } from "@/lib/proposals/store";
 import { DOC_MAX_BYTES } from "@/lib/documents/files";
 import { readContract } from "@/lib/documents/smart";
@@ -96,6 +97,8 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!b || typeof b !== "object") return err("That didn't go through. Refresh the page and try again.");
   const id = typeof b.id === "string" ? b.id : "";
   if (soon && !SOON_OPEN.has(String(b.op))) return err(soonRefusal("contracts"), SOON_STATUS);
+  // Seeing Merlin as a member, an admin changes none of their own deals (lib/look.ts).
+  if (lookingNow() && b.op === "send") return err(AS_MEMBER_SAY, 403);
   switch (b.op) {
     case "update":
       return answer(() => updateDocument(token, id, { title: b.title, fields: b.fields, signers: b.signers, ordered: b.ordered, companyId: b.companyId, companyName: b.companyName, message: b.message }, o));

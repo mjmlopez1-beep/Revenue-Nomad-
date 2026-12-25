@@ -21,7 +21,8 @@
  */
 import { signerNameOk, signerNameProblem, tidySignerName } from "../signerName";
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
-import { ActionError, loadSeed, loadState, memberByToken, perform, viewPatch, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { isLooking } from "../look";
+import { AS_MEMBER_SAY, ActionError, loadSeed, loadState, memberByToken, perform, viewPatch, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { ownTitle } from "../memberName";
 import { MAX_ATTACHMENT_BYTES, emailEnabled, sendEmail } from "../email";
 import { FIND_MIN, functionOf } from "../tableFields";
@@ -620,6 +621,8 @@ export async function linkProposal(token: string | null, id: string, a: { compan
     const me = memberOf(seed, s, token);
     const p = mine(s, me, id);
     if (p.companyId === co.internal) return recOf(p, nowMs, origin);
+    // Already out or signed, the link moves their deal: not from an admin's look at Merlin as a member (lib/look.ts).
+    if (isLooking(me.id) && (p.sends.some((x) => fullySigned(x)) || live(currentSend(p), nowMs))) throw new ProposalProblem(AS_MEMBER_SAY, 403);
     p.companyId = co.internal;
     p.companyPub = pub;
     if (!p.companyName) p.companyName = co.name || cleanLine(a.name, 120);
