@@ -386,6 +386,15 @@ async function main() {
     }
   }
   eq(`${lists} lists of Free and trial members, by every order there is: each ends with them`, bad, []);
+  // Crystal Ball picks by what is on file: one with nothing on it is never in it, whoever looks.
+  const radar = await import("../lib/radar");
+  await radar.runRadar({ now: new Date(NOW).toISOString() });
+  const picked = await Promise.all(([["Free", FREE2], ["the trial", TRIAL], ["Pro", PRO]] as const).map(async ([label, tok]) => {
+    const rows = (await radar.radarView(tok))?.rows ?? [];
+    const none = new Set(Array.from({ length: BARE }, (_, k) => pub(bare(k))));
+    return [label, rows.length, rows.filter((r) => none.has(r.id)).length] as const;
+  }));
+  check(`Crystal Ball never has one (${picked.map(([l, n]) => `${l}: ${n} in it`).join(", ")})`, picked.every(([, , n]) => n === 0) && picked.some(([, n]) => n > 0), picked);
   check("a locked company still reads \"Locked company\", never its name", views.Free.companies.filter((c) => c.empty).every((c) => c.name === HIDDEN_COMPANY || !/Alderbrook/.test(c.name)));
 
   console.log(`\n${passes} passed, ${failures} failed`);
