@@ -18,6 +18,7 @@ import { publicBase } from "../links";
 import { pushInbox } from "../inbox";
 import { bigOf, caseIn, quoteOut, reviewOf, safeText, usable } from "../evidence/store";
 import { readPhoto } from "../picture";
+import { photoPath } from "../pictureCore";
 import { pulseCaseOn } from "../pulse/flags";
 import { datesOf, withUnit, type EvidenceCase } from "../evidence/types";
 import {
@@ -326,7 +327,8 @@ export async function pagePreview(token: string | null, a: { caseId?: unknown; h
   gate(s, me.id, nowMs, o.origin);
   const c = typeof a.caseId === "string" ? caseIn(s, me.id, a.caseId) : null;
   if (!c) throw new ShareProblem("That case study isn't in your Evidence Bank.", 404);
-  return { status: "ok", case: pageCase(c, a.hideClient === true), from: fromOf(s, me) };
+  const pic = s.profiles[me.id]?.picture;
+  return { status: "ok", case: pageCase(c, a.hideClient === true), from: { ...fromOf(s, me), ...(pic?.kind === "photo" ? { photo: photoPath(T.pubId(me.id), pic.v) } : {}) } };
 }
 
 /** The sender's headshot on a page that is on, or null: no link, turned off, no headshot. Only the link opens it. */

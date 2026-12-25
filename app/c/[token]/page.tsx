@@ -4,8 +4,11 @@ import "../../legal/brand";
 import "../case.css";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { casePage } from "@/lib/caseShare/store";
-import { NO_LONGER, VIEW_NOTE, isShareToken, type CasePage } from "@/lib/caseShare/types";
+import { NO_LONGER, VIEW_NOTE, isPageKey, type CasePage } from "@/lib/caseShare/types";
 import { withUnit } from "@/lib/evidence/types";
+import { pulseCaseOn } from "@/lib/pulse/flags";
+import { CaseDoc } from "../CaseDoc";
+import { KitTracker, TalkButton } from "../KitTracker";
 import { CaseTracker } from "../Tracker";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +38,7 @@ function Plain({ title, line }: { title: string; line?: string }) {
 }
 
 /**
- * A case study a member shared with one prospect, /c/<token> (lib/caseShare/store.ts casePage).
+ * A case study a member shared with one prospect, /c/<token>, or /c/<client>-<buyer>-<random> with RN_PULSE_CASE (lib/caseShare/store.ts casePage).
  * Signed out. Only the case (the client named unless the member hid it) and who sent it, by name and
  * title: never their email, never anything else of Merlin's. Each link is one prospect's. The page
  * says the sender sees when it is opened, and reports opens, seconds on screen and sections reached
@@ -43,7 +46,7 @@ function Plain({ title, line }: { title: string; line?: string }) {
  */
 export default async function Page({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  if (!isShareToken(token)) return <Plain title={NO_LONGER} />;
+  if (!isPageKey(token, pulseCaseOn())) return <Plain title={NO_LONGER} />;
   const ip = clientIp(new Request("http://case.local/", { headers: await headers() }));
   if (limited(`cs-open:${ip}`, 60, 60_000) || limited(`cs-tok:${token}`, 600, 3_600_000)) return <Plain title="This page couldn't open just now" line="Try again in a few minutes." />;
   let p: CasePage = { status: "off" };
@@ -56,6 +59,15 @@ export default async function Page({ params }: { params: Promise<{ token: string
   if (p.status !== "ok" || !p.case || !p.from) return <Plain title={NO_LONGER} />;
   const c = p.case;
   const f = p.from;
+  // The new page (RN_PULSE_CASE): the same case, read top to bottom, with who sent it on top and one button.
+  if (c.kit)
+    return (
+      <div className="cs">
+        <CaseDoc c={c} f={f} talk={<TalkButton first={f.first} />} />
+        <Foot />
+        <KitTracker token={token} />
+      </div>
+    );
   const meta = [c.role, c.dates].filter(Boolean).join(" · ");
   return (
     <div className="cs">

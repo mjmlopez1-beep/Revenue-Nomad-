@@ -45,6 +45,7 @@ import "../../../evidence/evidence.css";
 import "./evidence.css";
 import { proposalsSoonNow } from "@/lib/soon";
 import { CoLink } from "../../../CoLink";
+import { RnCard } from "./RnCard";
 import { ShareButton, ShareSheet } from "./share/ShareSheet";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -106,6 +107,7 @@ function Bank() {
   const memberKey = wizKey(c.me.id);
   const [cases, setCases] = useState<Study[] | null>(null);
   const [catalogue, setCatalogue] = useState<TagCatalogue>({ categories: [], tags: [] });
+  const [kit, setKit] = useState<api.Bank["kit"]>(undefined);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [editing, setEditing] = useState<Study | null>(null);
   const [sharing, setSharing] = useState<Study | null>(null);
@@ -143,6 +145,7 @@ function Bank() {
     setLoadErr(null);
     setCases(r.cases);
     setCatalogue(r.tags);
+    setKit(r.kit);
     return r.cases;
   }, []);
   const openSeat = useCallback(
@@ -262,6 +265,7 @@ function Bank() {
   return (
     <>
       <Band art="evidence" title="Evidence Bank" sub={sub} />
+      {kit ? <RnCard cases={cases} rn={kit.rn} reload={load} onEdit={(x) => (setWiz(null), setEditing(x))} onShare={setSharing} /> : null}
       <CheckCards cases={cases.filter((x) => x.review)} onCase={put} onEdit={(x) => (setWiz(null), setEditing(x))} onAsk={setAsk} />
       {ready > 0 && <Matcher cases={cases} />}
       {unfinished.length > 0 && !wiz && (
@@ -428,7 +432,7 @@ function Bank() {
       <div className="w3-host ev3-proof">
         <ExportProof />
       </div>
-      {sharing && <ShareSheet study={sharing} onClose={() => setSharing(null)} />}
+      {sharing && <ShareSheet kit={!!kit} study={sharing} onClose={() => setSharing(null)} />}
       {ask && <QuoteAskSheet c={ask} me={{ name: c.me.name }} onClose={() => setAsk(null)} />}
       {editing && (
         <Drawer

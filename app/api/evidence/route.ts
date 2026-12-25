@@ -4,7 +4,9 @@ import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { EvidenceProblem, agreeToCaseAi, draftFromSeat, listEvidence, matchEvidence, noteDrafted, removeCase, saveCase, setCard, suggestFor, tagPicker, toProof, writeCase } from "@/lib/evidence/store";
+import { readFromRn } from "@/lib/evidence/fromRn";
 import { parseOwn } from "@/lib/ownKeys";
+import { pulseCaseOn } from "@/lib/pulse/flags";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +52,8 @@ async function answer(work: () => Promise<unknown>) {
  * POST { op: "agree_ai" }
  * POST { op: "drafted", caseIds, companyId }       The app drafted an outreach note with these ready cases as its proof, at
  *                          that company (its public id): counted for "Used in N drafts this week", one a company a day.
+ * POST { op: "readRn" }    RnReadResult: reads the member's own public Revenue Nomad profile page once, now, into case studies
+ *                          (lib/evidence/fromRn.ts, RN_PULSE_CASE). 6 an hour.
  */
 export const GET = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
@@ -103,6 +107,10 @@ export const POST = guarded(async (req: NextRequest) => {
       return answer(() => agreeToCaseAi(token));
     case "drafted":
       return answer(() => noteDrafted(token, { caseIds: b.caseIds, companyId: b.companyId }));
+    case "readRn":
+      if (!pulseCaseOn()) return err("That didn't go through. Refresh the page and try again.");
+      if (limited(`ev-rn:${me.id}`, 6, 60 * 60_000)) return err("Merlin read your profile a few times already, so try again in an hour.", 429);
+      return answer(() => readFromRn(token, o));
     default:
       return err("That didn't go through. Refresh the page and try again.");
   }
