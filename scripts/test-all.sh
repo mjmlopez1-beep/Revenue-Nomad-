@@ -183,6 +183,8 @@ RN_MCP_TEST=1 RN_OPENAI_APPS_CHALLENGE=qa-openai-challenge-token serve mcp-direc
 run prices npx tsx scripts/test-prices.mts
 # An email or phone costs 3 and earns 3 (Dec 23, 2026): the charge, the refusals, undo, the cap, and that no file types the number again.
 run contact-price npx tsx scripts/test-contact-price.mts
+# Undo takes back the one unlock it was tapped on (scripts/test-undo-unlock.mts, the credits review of Dec 25, 2026): 40 members a kind with two unlocks in one millisecond (two paid emails, a paid and a free one, Open all and a single email, a company and an email there or elsewhere, the trial's opens), each undone by its own id: its own credits back, what it opened locked, the other one open and paid; a page from before undo ids (it sends the time), Undo beside a refused request, too late, another member's id. In process on a clock that stands still, then over HTTP on a server of its own, with a restart in between and the ledger read from the disk.
+run undo-unlock env UNDO_PORT="$PORT" npx tsx scripts/test-undo-unlock.mts
 # The messaging audit (2026-12-06): the trial cap never quotes a refused charge, one plan-aware price, one journey,
 # one Crystal Ball scale, empty states that agree, honest role dates, a footer the wordmark never covers.
 run msgfix npx tsx scripts/test-msgfix.mts
@@ -508,6 +510,8 @@ run plg npx tsx scripts/test-plg.mts
 run open-plans npx tsx scripts/test-open-plans.mts
 # Your network (lib/google): the OAuth start and callback, sealed tokens, the sync and matching on fixture companies, warmth, named free, privacy (another member, admins, the export, the connector), Gmail via Claude (text refused, the caps, deletion), Gmail headers for test members (the gate, bulk skipped, invalid_grant), disconnect, RN_GOOGLE off. A fake Google server on 127.0.0.1; nothing leaves the machine.
 run google npx tsx scripts/test-google.mts
+# What stays in Your pipeline when what Merlin read from Google goes (lib/pipeline.ts forgetGoogle and onlyRead, lib/google keptFrom): Disconnect, Drop Gmail and 30 days after the access ended, each on the same deals. A deal the member added or touched stays with its price, seat and stage, without the name from Google; who the member has from elsewhere too stays; one Gmail opened that nobody touched goes; the count in the log
+run google-deals npx tsx scripts/test-google-deals.mts
 # Approve, then send (lib/send, RN_SEND): off hides everything; the first Approve and send asks Google for gmail.send only (incremental) and resumes; Undo cancels; a double tap sends once; locked, California and unseen addresses refused; the daily cap of 50; a follow-up cancelled on a reply, else sent in the thread; agents queue, never send; counts only on Health. A fake Google on 127.0.0.1.
 run send npx tsx scripts/test-send.mts
 # What a member sees with Google connected (app/post/network, Charge.tsx): a record's Your way in once with the people they know first, Crystal Ball's chip with its warmth printed, the connect moment's numbers against Your network and Crystal Ball (many, 2, none), What to charge them by the Rate benchmarks' own floors on Free and Pro with the member's own rate for them alone, Confirm and Not a seat on the seats their calendar suggests (credits, the claim, when confirmed), another member's table, network and Crystal Ball unchanged, and the line on Your network when Google access was removed. Rendered in process; a fake Google server on 127.0.0.1.

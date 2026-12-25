@@ -3,11 +3,12 @@
  *  - the copy of a deal kept for its Undo (lib/pipeline.ts markUndo), which works for ten minutes;
  *  - what the bell, an email or a workflow still says about someone known from a source deleted since (lib/notify/knownForget.ts);
  *  - what is left of an account deleted before its purge reached everything (lib/table.ts purgeRest).
- * In small steps, the thread given back between them. Only counts in the log.
+ * In small steps, the thread given back between them. Only counts in the log, with how many deals now stay when a member's Google
+ * goes (keptDeals).
  */
 import { draftOf, peek } from "./cow";
 import { forgetKnown } from "./notify/knownForget";
-import { MARK_UNDO_MS } from "./pipeline";
+import { MARK_UNDO_MS, merlinActed, onlyRead } from "./pipeline";
 import { breathe, giveWay } from "./stateCopy";
 import { loadState, tableInternals as T, type State } from "./table";
 
@@ -31,6 +32,22 @@ async function clean(ids: string[], one: (s: State, id: string) => number): Prom
     await breathe();
   }
   return { gone, members: due.length };
+}
+
+/**
+ * Deals whose first email Gmail saw and that hold more than what was read (lib/pipeline.ts onlyRead) without a note, a proposal
+ * or the like (merlinActed): one the member made, or one they priced, moved or closed. They stay when the member's Google goes.
+ */
+function keptDeals(s: State): { deals: number; members: number; on: number } {
+  const out = { deals: 0, members: 0, on: 0 };
+  for (const [id, log] of Object.entries(s.pipeline ?? {})) {
+    const n = log.entries.filter((e) => (e.source === "gmail" || e.via.sent === "gmail") && !merlinActed(e) && !onlyRead(e, log.off)).length;
+    if (!n) continue;
+    out.deals += n;
+    out.members++;
+    if (s.network?.[id]?.gmail) out.on++;
+  }
+  return out;
 }
 
 /** How many of each went, or null when it is not time yet. */
@@ -57,10 +74,12 @@ export async function oldCopiesTick(nowMs = Date.now()): Promise<{ undo: number;
     });
     const lines = await clean(Object.keys({ ...s.inbox, ...s.alertWatch?.members, ...s.workflows }).filter((id) => !s.network?.[id]?.google), forgetKnown);
     const accounts = await clean(Object.keys(s.closures ?? {}).filter((id) => s.closures![id].purgedAt), (d, id) => (T.purgeRest(d, id) ? 1 : 0));
+    const kept = keptDeals(s);
     const say = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
     console.log(
       `Old copies deleted: ${say(undo.gone, "copy", "copies")} of a deal past its ten minutes of Undo, at ${say(undo.members, "member")} (${google} with someone from a Google account disconnected since); ` +
-        `${say(lines.gone, "line")} about someone known from a source deleted since, at ${say(lines.members, "member")}; what was left of ${say(accounts.gone, "deleted account")}.`,
+        `${say(lines.gone, "line")} about someone known from a source deleted since, at ${say(lines.members, "member")}; what was left of ${say(accounts.gone, "deleted account")}. ` +
+        `What a member typed or did keeps ${say(kept.deals, "deal")} at ${say(kept.members, "member")} (${kept.on} with Gmail connected now) when their Google goes.`,
     );
     return { undo: undo.gone, lines: lines.gone, accounts: accounts.gone };
   } catch (e) {
