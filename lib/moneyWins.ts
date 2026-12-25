@@ -82,8 +82,8 @@ function withAgreed(e: Entry, a: Agreed | undefined): { term: TermInput; plan?: 
   GROUPS.forEach((keys, k) => {
     if (says[k] === (saw[k] ?? "") && keys.some((x) => a.term![x] !== undefined)) return;
     if (!k) paid = false;
-    // Another way to pay was agreed: the length on the deal was for the old one.
-    if (k === 2 && a.term!.kind && a.term!.kind !== own.term.kind) return;
+    // A project has a last day, not a length.
+    if (k === 2 && a.term!.kind !== own.term.kind && (a.term!.kind === "project" || own.term.kind === "project") && a.term!.kind) return;
     for (const x of keys) {
       delete out[x];
       if (own.term[x] !== undefined) out[x] = own.term[x];

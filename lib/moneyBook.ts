@@ -333,6 +333,8 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
     if (s) t.share = s;
     else delete t.share;
   }
+  // Nobody said how much notice: that is not known, which is not the same as none.
+  if (!was && t.kind !== "project" && !has("notice")) unsure.add("notice");
   // Work that had begun when a yes was said stays where it is: only a month to come moves when it passes unsigned.
   if (!t.unsigned) for (const k of ["moved", "begun"] as const) delete t[k];
   else if (!was?.unsigned || has("start")) {
@@ -496,7 +498,23 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
   /** The agreement in its place: all they pay by the month ends where it starts, unless it comes on top. One who left is back with it. */
   const place = (c: SourceClient, t: BookTerm, extra: boolean): SourceClient => {
     const on = goesOn(c, t, today);
-    return withTerm(on, joined(on.terms.filter((x) => x.id !== t.id), t, today, extra));
+    const n = extra ? t : putRight(on, t);
+    return withTerm(on, joined(on.terms.filter((x) => x.id !== n.id), n, today, extra));
+  };
+  /**
+   * An agreement told again from the same month with other details, or signed after it had waited for that, is the one on file put
+   * right, not one more beside it. What nobody said this time stays.
+   */
+  const putRight = (c: SourceClient, t: BookTerm): BookTerm => {
+    if (!isSteady(t) || !t.start || c.terms.some((x) => x.id === t.id)) return t;
+    const all = underneath(c.terms, t, today).filter((x) => !x.left && (x.unsigned && !t.unsigned ? true : !!x.unsigned === !!t.unsigned && startMonth(x) === startMonth(t)));
+    if (all.length !== 1) return t;
+    const [x] = all;
+    const { deal, won, saw, paper, told, share } = x;
+    const known = t.unsure?.includes("notice") && !x.unsure?.includes("notice");
+    const unsure = known ? t.unsure!.filter((u) => u !== "notice") : t.unsure;
+    const { unsure: _unsure, ...rest } = t;
+    return { ...(deal ? { deal, won, saw } : {}), ...(paper ? { paper } : {}), ...(told ? { told } : {}), ...(share ? { share } : {}), ...rest, ...(known && x.notice !== undefined ? { notice: x.notice } : {}), ...(unsure?.length ? { unsure } : {}), id: x.id };
   };
   /** Told again with nothing new in it. "It's extra work" may well be the same price twice, but not twice in ten minutes. */
   const toldAgain = (c: SourceClient, t: BookTerm, extra: boolean) => (extra && !(Date.parse(ctx.at) - Date.parse(c.changed ?? c.at) < 600_000) ? undefined : c.terms.find((x) => sameTerms(x, t)));
@@ -869,8 +887,9 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       if (!deal && !won) return no(NO.deal);
       const name = deal?.name ?? won!.face.name;
       const last: TermInput = { ...(deal ? dealTerm(deal, today) : won!.term) };
-      // Another way to pay picked on the form: of what was said, only the month work starts still holds.
-      const said: TermInput = set.kind === undefined || set.kind === last.kind ? last : last.start ? { start: last.start } : {};
+      // Another way to pay picked on the form: of what was said, the month work starts still holds, and how long, but for a project.
+      const long = last.months && set.kind !== "project" && last.kind !== "project" ? { months: last.months } : {};
+      const said: TermInput = set.kind === undefined || set.kind === last.kind ? last : { ...(last.start ? { start: last.start } : {}), ...long };
       if (!op.signed) {
         if (!deal || deal.won) return no(NO.signedAlready(name));
         const r = dealWith(deal, said, set, op.extra, name, today);
