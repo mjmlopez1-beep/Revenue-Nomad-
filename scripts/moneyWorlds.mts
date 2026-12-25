@@ -85,10 +85,15 @@ export const HARD: SowDraft[] = [
     { k: "notice", label: "Notice to opt out", value: "30 days", page: 3 },
   ], [
     { k: "name", q: "Who is this SOW with?", tab: "Not in the SOW", choices: [], type: "name", field: "Client's name or website" },
-    { k: "amount", q: "Which price did this client choose?", tab: "Two prices", choices: [{ label: "$6,500 a month", set: { cents: usd(6500) }, page: 1 }, { label: "$9,000 a month", set: { cents: usd(9000) }, page: 4 }], type: "money", field: "Amount each month" },
+    { k: "amount", q: "Which price did this client choose?", tab: "Two prices", choices: [{ label: "$6,500 a month", set: { cents: usd(6500) }, page: 1 }, { label: "$9,000 a month", set: { cents: usd(9000) }, page: 4 }], type: "money", field: "Or another amount" },
     { k: "start", q: "When does work for this client start?", tab: "Two dates", choices: [{ label: "January 1, 2027", set: { start: "2027-01-01" }, page: 1 }, { label: "February 1, 2027", set: { start: "2027-02-01" }, page: 3 }], type: "date", field: "Pick a day" },
   ]), name: null, site: undefined },
   { id: "h2", at: "2027-01-04T15:00:00.000Z", from: "app", app: "Claude", name: "Kestrel Bio", site: site("Kestrel Bio"), term: { kind: "hourly", cents: usd(250), hours: 25, minHours: 10 }, rows: [{ k: "amount", label: "Pays you", value: "$250 an hour, about 25 hours a month" }, { k: "minHours", label: "Fewest hours they pay for", value: "10 hours" }], asks: [] },
+];
+
+/** Only an address in the file points at who it is with: the box starts with it, to check. */
+export const GUESS: SowDraft[] = [
+  { ...HARD[0], id: "g1", file: "SOW signed.pdf", asks: [{ ...HARD[0].asks[0], guess: "birchwellsoftware.com" }], term: { ...HARD[0].term, cents: usd(6500), start: "2027-01-01" }, rows: [{ k: "amount", label: "Pays you", value: "$6,500 a month", page: 1 }, { k: "start", label: "Starts", value: "January 1, 2027", page: 1 }, ...HARD[0].rows] },
 ];
 
 /** Each member, made fresh every time so a test can change one without touching the next. */
@@ -121,6 +126,7 @@ export const WORLDS: Record<string, () => MoneySource> = {
   won: () => base({ clients: [coppervale(), norwood(), pinecrest()], suggestions: [{ id: "d-larkfield", client: false, from: "won", face: { name: "Larkfield Energy", short: "Larkfield", company: null, site: null }, line: "You won this in January", term: { kind: "retainer", amount: 12000, start: "2027-02", months: 6 }, shared: false }], goal: goal(20000) }),
   /** SOWs were read and wait to be checked. */
   hard: () => base({ clients: [coppervale()], drafts: HARD, sow: { agreed: true, left: 0, of: 30, resets: "February 1" } }),
+  guess: () => base({ clients: [coppervale()], drafts: GUESS, sow: { agreed: true, left: 12, of: 30, resets: "February 1" } }),
   /** One project and nothing else: no monthly pay to draw. */
   once: () => base({ clients: [pinecrest()] }),
   drafts: () => base({ drafts: DRAFTS, sow: { agreed: true, left: 17, of: 20, resets: "January 1" } }),

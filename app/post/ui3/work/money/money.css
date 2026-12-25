@@ -129,6 +129,8 @@
 .ui3 .mo .mo-ch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
 .ui3 .mo .mo-ch.c1 { grid-template-columns: minmax(0, 1fr); margin-top: 9px; }
 .ui3 .mo .mo-ch.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* A website is one long word: it goes on in a second line, never "birchwellsoftware.c…". */
+.ui3 .mo .mo-find .cf-picked strong { white-space: normal; overflow-wrap: anywhere; }
 .ui3 .mo .mo-ch.clong { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
 .ui3 .mo .mo-ch.odd > :last-child { grid-column: 1 / -1; }
 .ui3 .mo .mo-ch small { font-weight: 600; }

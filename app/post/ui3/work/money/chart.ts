@@ -363,8 +363,15 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
     const w = wide(t, 12, 700);
     const y = Y(lastGoal);
     const spots = [[W - w, y + 5], [W - w, y - 22], [10, y + 5], [(W - w) / 2, y + 5]];
-    const free = spots.find(([x, b]) => !hits({ x0: x, x1: x + w, y0: b, y1: b + 16 }, [...blocks, ...placed], 0));
+    const air = ([x, b]: number[]) => !hits({ x0: x, x1: x + w, y0: b, y1: b + 16 }, [...blocks, ...placed], 0);
+    const free = spots.find(air);
+    // No clean air beside the line: whole inside one shape, right over or under the line, in that shape's own ink.
+    const within = ([x, b]: number[]) => parts.find((q) => q.v.every((v, i) => (i + 1) * cw <= x - 6 || i * cw >= x + w + 6 || (!!v && Y(q.lo[i]) + 2 <= b && Y(q.hi[i]) >= b + 16)));
+    const inner = [[W - w - 9, y + 5], [W - w - 9, y - 21], [(W - w) / 2, y + 5], [(W - w) / 2, y - 21], [nowX + 9, y + 5], [nowX + 9, y - 21]].find((s) => !hits({ x0: s[0] - 6, x1: s[0] + w, y0: s[1], y1: s[1] + 16 }, placed, 2) && within(s));
+    const roof = [W - w - 2, (W - w) / 2].map((x) => [x, Math.max(...best.filter((_, i) => (i + 1) * cw > x && i * cw < x + w).map(Y)) + 4]).find(air);
     if (free) text(free[0], free[1], t, 12, 700, "ink");
+    else if (inner) text(inner[0], inner[1], t, 12, 700, within(inner)!.tone);
+    else if (roof) text(roof[0], roof[1], t, 12, 700, "ink");
     else {
       const on = spots.find(([x, b]) => !hits({ x0: x - 6, x1: x + w, y0: b, y1: b + 16 }, placed, 2)) ?? spots[1];
       const p = parts.find((q) => q.v.some((v, i) => v && i * cw < on[0] + w && (i + 1) * cw > on[0] && Y(q.lo[i]) < on[1] + 14 && Y(q.hi[i]) > on[1] + 2));
