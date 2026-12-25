@@ -103,7 +103,7 @@ bash scripts/try-suites.sh "copy short-cards"    # "db-*" is every suite whose n
 
 It pushes what you have committed, plus one empty commit that names the suites, to `agent-try-<your branch without "agent-">`, and your own branch stays as it is. `.github/workflows/try.yml` builds that and runs just those suites, in one or two jobs. The answer comes about 2 minutes after the push plus the time the suites take: `ok` or `FAILED` for each, what failed, the last 40 lines of its log and the file that holds all of it. It exits 0 only when every one passed. A newer try from the same branch stops the older one.
 
-- Four jobs of tries run at once, whoever asked. The next ones wait their turn ("pending"), so a full run always finds its machines.
+- Six jobs of tries run at once, whoever asked. The next ones wait their turn ("pending"), so a full run always finds its machines.
 - If the wait is cut off, `bash scripts/try-suites.sh --run <run id>` picks it up again.
 - The build there leaves the type check out. Ask for the suite `types` to have it.
 - `PROD_DEFAULTS=1 bash scripts/try-suites.sh "plg today"` runs them with production's flags, as the job "test (production defaults)" does.

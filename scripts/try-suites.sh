@@ -11,7 +11,7 @@
 # what failed, its seed when it draws at random, the last 40 lines of each failed log, and the file that holds all of it. The
 # build here leaves the type check out: ask for the suite "types".
 #
-# Four jobs of tries run at once at most, whoever asked, so that a full run of CI finds its machines free. The others wait their
+# Six jobs of tries run at once at most, whoever asked, so that a full run of CI finds its machines free. The others wait their
 # turn on GitHub ("pending"), in the place of the queue with the fewest before them.
 #
 # Exits 0 when every suite passed, 1 when one failed, 2 when one could not be run. TRY_MINUTES (default 60) is the longest wait.
