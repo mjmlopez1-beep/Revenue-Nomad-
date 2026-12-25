@@ -88,13 +88,21 @@ const seed = {
 };
 /** What somebody typed, somebody else it could be taken for, and the person themselves as a record writes them. */
 const PAIRS = [
-  ["Marcus Bell, MBA", "Marcus Green MBA", "Marcus Bell"],
-  ["Dr. Marcus Bell", "Dr. Anna Bell", "Marcus Bell PhD"],
-  ["Marcus Bell Jr.", "Marcus Reed Jr.", "Marcus Bell"],
-  ["Marcus Bell MA", "Marcus Ma", "Marcus Bell MA"],
-  ["marcus bell mba", "Marcus Mba", "Marcus Bell MBA"],
-  ["Marcus Ma", "Marcus Bell MA", "Marcus Ma"],
-  ["Marcus Mba", "Marcus Bell MBA", "Marcus Mba"],
+  // What was typed, somebody else, the person as a record writes them when it is typed today, and as it stood when the old mark was made.
+  ["Marcus Bell, MBA", "Marcus Green MBA", "Marcus Bell", "Marcus Bell MBA"],
+  ["Dr. Marcus Bell", "Dr. Anna Bell", "Marcus Bell PhD", "Dr. Marcus Bell"],
+  ["Marcus Bell Jr.", "Marcus Reed Jr.", "Marcus Bell", "Marcus Bell Jr."],
+  ["Marcus Bell MA", "Marcus Ma", "Marcus Bell MA", "Marcus Bell MA"],
+  ["marcus bell mba", "Marcus Mba", "Marcus Bell MBA", "Marcus Bell MBA"],
+  ["Marcus Ma", "Marcus Bell MA", "Marcus Ma", "Marcus Ma"],
+  ["Marcus Mba", "Marcus Bell MBA", "Marcus Mba", "Marcus Mba"],
+];
+/** One person taken off before the fix, each at a company of their own, on file under exactly the name they typed. */
+const ALONE = [
+  ...["MBA", "PhD", "Ph.D.", "CPA", "MD", "JD", "CFA", "PMP", "MA", "MSc", "BSc", "EdD", "DBA", "PE", "SHRM-SCP", "Esq.", "Jr.", "Jr", "Sr.", "II", "III", "IV"].map((x) => `Marcus Bell ${x}`),
+  ...["MBA", "PhD", "CPA", "Jr.", "MBA, CPA"].map((x) => `Marcus Bell, ${x}`),
+  ...["Dr.", "Dr", "Prof.", "Professor", "Mr.", "Mrs.", "Ms.", "Rev.", "Sir", "Hon."].map((x) => `${x} Marcus Bell`),
+  "Dr. Marcus Q. Bell MBA", "Marcus Q. Bell MBA", "marcus bell phd", "Marcus Ma",
 ];
 /** Names as other scripts write them: one word or two, a letter a word, the dot between two names, a degree behind. */
 const SCRIPTS = [
@@ -107,10 +115,17 @@ const SCRIPTS = [
   for (const c of ["c_pine", "c_nor"])
     [other, them].forEach((name, k) => {
       const co = `${c}_${i}`;
+      if (c === "c_pine" && k && PAIRS[i]) name = PAIRS[i][3];
       if (!k) (seed.companies as unknown[]).push({ id: co, fields: { name: `${c === "c_pine" ? "Pinecrest Labs" : "Norwood Dental"} ${"ABCDEFGHIJKLM"[i]}works`, website: `${c.slice(2)}${i}.test`, industry: "Software", employees: "1,001+", hq: "Denver, CO" } });
       seed.engagements.push({ id: `e_${co}_${k}`, companyId: co, holderFrom: PUB, fields: { source: "Seat scan", role: "Fractional CFO", function: k ? "Finance" : "Sales", operator: name } });
       seed.contacts.push({ id: `p_${co}_${k}`, companyId: co, engagementId: null, fields: { name, title: "Chief Executive Officer", email: `p${i}${k}@${c.slice(2)}${i}.test` } });
     });
+});
+ALONE.forEach((name, i) => {
+  (seed.companies as unknown[]).push({ id: `c_one_${i}`, fields: { name: `Harborline ${i} works`, website: `one${i}.test`, industry: "Software", employees: "1,001+", hq: "Denver, CO" } });
+  // Beside them somebody with the same first name and no degree, whom the mark doesn't fit.
+  seed.engagements.push({ id: `e_one_${i}`, companyId: `c_one_${i}`, holderFrom: PUB, fields: { source: "Seat scan", role: "Fractional CFO", function: "Finance", operator: name } });
+  seed.contacts.push({ id: `p_one_${i}`, companyId: `c_one_${i}`, engagementId: null, fields: { name, title: "Chief Executive Officer", email: `one@one${i}.test` } }, { id: `p_two_${i}`, companyId: `c_one_${i}`, engagementId: null, fields: { name: "Marcus Green", title: "Chief Financial Officer" } });
 });
 const folder = (name: string, state: Record<string, unknown>) => {
   const dir = path.join(top, name);
@@ -358,6 +373,12 @@ await night("c_harb", ["Renee Oduya", "Renee Oduya CPA", "Dr. Renee Oduya", "The
 eq("is not named from a website, with a degree there or on their own profile, and nobody else goes", namedAt("c_harb"), ["Renee Ruiz CPA", "Theo Green MBA"]);
 
 /* ---------- what came back before the fix ---------- */
+{
+  const w: string[] = [];
+  for (const [a, f] of [["Bell, Marcus", "Marcus Bell"], ["Bell, Marcus", "Dr. Marcus Bell PhD"], ["Bell, Marcus, MBA", "Marcus Bell"], ["Bell Jr., Marcus", "Marcus Bell"], ["Bell, Dr. Marcus Q.", "Marcus Bell"], ["van der Berg, Theo", "Theo van der Berg"], ["Marcus Bell", "Bell, Marcus"]]) if (!covers(a, f)) w.push(`${a} > ${f}`);
+  for (const [a, f] of [["Bell, Marcus", "Marcus Green"], ["Bell, Marcus", "Renee Bell"], ["Marcus Bell, Finance", "Finance Bell"], ["Bell, MBA", "Marcus Bell"], ["Marcus Bell, CPA", "Marcus Green CPA"]]) if (covers(a, f)) w.push(`not ${a} > ${f}`);
+  eq("a last name typed first, with a comma, is the same person", w, []);
+}
 console.log("\nThe next start");
 
 const started = (d: string, more: Record<string, string> = {}) => {
@@ -427,12 +448,66 @@ const STAYS = "seat, person", GOES = "seat off, person off";
   const d = folder("else", s);
   const run = started(d);
   const after = disk(d);
-  // The two whose own surname is the degree ("Marcus Ma"): their old mark fits every Marcus with that degree, so it takes nobody's seat.
-  eq("an old removal takes nobody else's seat, suggestion or record at the next start, for good or for now", PAIRS.filter((_, i) =>
-    after.values[`e_c_pine_${i}_0.operator`] || !after.values[`p_s${i}.name`] || !after.contacts.some((p: { id: string }) => p.id === `p_s${i}`)).map((p) => p[1]), []);
-  eq("  nobody's credits come back for them, and what was opened stays open", [run.ok, after.ledger.filter((l: { reason: string }) => l.reason === "refund").length, PAIRS.filter((_, i) => !after.unlocks[`e_c_pine_${i}_0.operator`] || !after.unlocks[`p_c_pine_${i}_0.email`]).length], [true, 0, 0]);
+  // The old mark is a first and a last word: "marcus ma" is all of Marcus Ma's name, so his it is. Of any two others nobody can say, and an admin is asked.
+  const off = PAIRS.flatMap(([, other, , them], i) => [other, them].filter((_, k) => after.values[`e_c_pine_${i}_${k}.operator`]?.status === "removed"));
+  eq("an old mark that fits two people there takes neither's seat at the next start, only one whose whole name it is", off, ["Marcus Ma", "Marcus Mba", "Marcus Ma", "Marcus Mba"]);
+  eq("  the same for a suggested person", PAIRS.map((_, i) => !!after.values[`p_s${i}.name`]), [true, true, true, false, false, true, true]);
+  eq("  nobody else's credits come back, and what was opened on them stays open", [run.ok, after.ledger.filter((l: { reason: string }) => l.reason === "refund").map((l: { ref: string }) => l.ref).sort(), PAIRS.map((_, i) => [`e_c_pine_${i}_0.operator`, `p_c_pine_${i}_0.email`].filter((k) => after.unlocks[k]).length)],
+    [true, ["e_c_pine_3_0.operator", "e_c_pine_4_0.operator", "p_c_pine_3_0.email", "p_c_pine_4_0.email"], [2, 2, 2, 0, 0, 2, 2]]);
+  const asked = after.forgets.queue.map((x: { name: string; old?: string; status: string }) => `${x.old?.slice(7)} ${x.name} ${x.status}`).sort();
+  eq("  an admin gets each name nobody can say it of, once", asked, ["0 Marcus Bell MBA pending", "0 Marcus Green MBA pending", "1 Dr. Anna Bell pending", "1 Dr. Marcus Bell pending", "2 Marcus Bell Jr. pending", "2 Marcus Reed Jr. pending", "3 Marcus Bell MA pending", "4 Marcus Bell MBA pending", "5 Marcus Bell MA pending", "6 Marcus Bell MBA pending"]);
+  const said = run.said.split("\n").find((l) => l.startsWith("Old requests to take a name off"));
+  eq("  and the log a count, no name", [said, /marcus|anna|bell|green/i.test(run.said)], ["Old requests to take a name off, settled at start: 4 people. Waiting for an admin: 10.", false]);
   eq("  a leader the website names is unnamed for either, as before", PAIRS.map((_, i) => after.leaders[`c_pine_${i}`].functions.Sales?.name ?? null).filter((n, i) => n && [0, 1, 2].includes(i)), []);
-  eq("  and the next start changes nothing", [started(d).line, disk(d).ledger.length], ["Names taken off again at start: 0", after.ledger.length]);
+  eq("  and the next start changes nothing, and asks nobody twice", [started(d).line, disk(d).ledger.length, disk(d).forgets.queue.length], ["Names taken off again at start: 0", after.ledger.length, 10]);
+}
+{
+  // One person alone fits the old mark: a start later they are off for good, their seat too, and the plain name is kept.
+  const s: any = base();
+  s.leadersRemoved = Object.fromEntries(ALONE.map((name, i) => [`c_one_${i}`, [oldMark(`c_one_${i}`, name)]]));
+  ALONE.forEach((_, i) => {
+    s.unlocks[`p_one_${i}.email`] = ["m2"];
+    s.ledger.push({ memberId: "m2", delta: -1, reason: "unlock", ref: `p_one_${i}.email`, at: iso(-1) });
+  });
+  const d = folder("alone", s);
+  const run = started(d);
+  const after = disk(d);
+  const newMark = (c: string, k: string) => createHmac("sha256", SECRET).update(`leader:${c}:${k}`).digest("base64url").slice(0, 20);
+  eq(`an old removal typed with a title, a degree or Jr. holds, ${ALONE.length} ways: the seat and the record are off at the next start, the credit back`, [run.ok, ALONE.filter((_, i) => after.values[`e_one_${i}.operator`]?.status !== "removed" || after.unlocks[`p_one_${i}.email`])], [true, []]);
+  eq("  the plain name is kept, so it holds however the name is written later", ALONE.filter((n, i) => !after.leadersRemoved[`c_one_${i}`].includes(newMark(`c_one_${i}`, n === "Marcus Ma" ? "marcus ma =" : "marcus bell"))), []);
+  eq("  nobody else there goes, and no admin is asked", [(after.forgets?.queue ?? []).length, after.ledger.filter((l: { reason: string }) => l.reason === "refund").length], [0, ALONE.length]);
+}
+{
+  // The table by itself, before any start has looked: the same people are on nobody's record.
+  const graph = async () => T.graph(await table.loadSeed(), await table.loadState());
+  await T.mutate((s: any) => void (ALONE.forEach((name, i) => (s.leadersRemoved[`c_one_${i}`] = [oldMark(`c_one_${i}`, name)])), PAIRS.forEach(([typed], i) => (s.leadersRemoved[`c_pine_${i}`] = [oldMark(`c_pine_${i}`, typed)]))));
+  const now = await graph();
+  eq("as the table is built, someone whose old removal fits nobody else there is on nobody's record", ALONE.filter((_, i) => now.contacts.has(`p_one_${i}`) || !now.contacts.has(`p_two_${i}`)), []);
+  eq("  and of two it fits, neither goes on a guess", PAIRS.map((_, i) => [0, 1].filter((k) => now.hidden.has(`p_c_pine_${i}_${k}`))), [[], [], [], [0], [0], [1], [1]]);
+  // Somebody new comes on file where one mark fits two: an admin is asked about them too, and says who it is.
+  await T.mutate((s: any) => {
+    s.contacts.push({ id: "p_new", engagementId: null, companyId: "c_pine_0", by: "m1", at: iso(0) });
+    s.values["p_new.name"] = { value: "Marcus Reed MBA", by: "m1", at: iso(0), status: "live" };
+    // And where nobody was on file yet, the first who fits the mark is the one.
+    s.leadersRemoved.c_kes = [oldMark("c_kes", "Marcus Bell MBA")];
+    s.contacts.push({ id: "p_first", engagementId: null, companyId: "c_kes", by: "m1", at: iso(0) });
+    s.values["p_first.name"] = { value: "Marcus Bell MBA", by: "m1", at: iso(0), status: "live" };
+  });
+  await T.mutate((s: any) => {
+    s.contacts.push({ id: "p_later", engagementId: null, companyId: "c_kes", by: "m1", at: iso(0) });
+    s.values["p_later.name"] = { value: "Marcus Green MBA", by: "m1", at: iso(0), status: "live" };
+  });
+  const g2 = await graph();
+  eq("somebody new on file: the first an old mark fits is theirs, and stays off when another comes later", [g2.hidden.has("p_first"), g2.contacts.has("p_later")], [true, true]);
+  const queue = () => disk().forgets.queue.filter((x: { old?: string; status: string }) => x.old === "c_pine_0" && x.status === "pending") as { id: string; name: string }[];
+  await T.saved?.();
+  eq("  where it fits more, each waits for an admin", queue().map((x) => x.name).sort(), ["Marcus Bell MBA", "Marcus Green MBA", "Marcus Reed MBA"]);
+  const q = (n: string) => queue().find((x) => x.name === n)!.id;
+  await table.perform("tok-vera", { type: "names", op: "forgetDismiss", id: q("Marcus Green MBA") });
+  await table.perform("tok-vera", { type: "names", op: "forgetRemove", id: q("Marcus Bell MBA") });
+  await T.saved?.();
+  const g3 = await graph();
+  eq("  an admin's word takes the one off and leaves the other", [g3.hidden.has("p_c_pine_0_1"), g3.contacts.has("p_c_pine_0_0"), g3.contacts.has("p_new")], [true, true, true]);
 }
 {
   const wrong: string[] = [];
