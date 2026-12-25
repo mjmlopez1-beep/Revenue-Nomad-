@@ -395,6 +395,104 @@ async function inProcess() {
     check("  and Won holds its month's worth, its schedule and the term's total", won?.stage === "won" && won.won?.rate === want.rate && won.won.total === want.total && JSON.stringify(won.won.schedule) === JSON.stringify(want.schedule) && won.won.months === 6, won?.won);
   }
 
+  console.log("\nEvery place that names a price says how often it is billed");
+  {
+    const React = (await import("react")).default;
+    (globalThis as { React?: unknown }).React = React;
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { TotalWidget, QuoteView } = await import("../app/post/proposals3/quote/QuoteBlock");
+    const { ProposalView } = await import("../app/sign/ProposalView");
+    const { feeSaid, termsLine } = await import("../lib/close/renewal");
+    const { NextRequest } = await import("next/server");
+    const SIGN = await import("../app/api/sign/route");
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const pdfWords = async (bytes: Uint8Array) => {
+      const d = await pdfjs.getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise;
+      const out: string[] = [];
+      for (let i = 1; i <= d.numPages; i++) out.push(((await (await d.getPage(i)).getTextContent()).items as { str: string }[]).map((x) => x.str).join(" "));
+      return out.join(" ").replace(/\s+/g, " ");
+    };
+    const plain = (el: unknown) => renderToStaticMarkup(el as never).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+    type Case = { say: string; money: object; choice?: { optionId: string; addOnIds: string[] }; pdf: string[]; copy: string[]; fee: string; not?: RegExp; won: null | number; value?: null | number };
+    const r = (id: string, label: string, amount: number, cadence: string, more: object = {}) => ({ id, label, amount, cadence, source: "member", ...more });
+    const three = {
+      termMonths: 12, noticeDays: 30,
+      options: [{ id: "core", name: "Core", recommended: true }, { id: "full", name: "Full" }, { id: "audit", name: "Audit" }],
+      rows: [r("r1", "Core fee", 15000, "quarterly", { option: "core" }), r("r2", "Full fee", 90000, "annually", { option: "full" }), r("r3", "Audit fee", 8000, "one-time", { option: "audit" }), r("x1", "Board prep", 3000, "quarterly", { optional: true }), r("x2", "Coaching", 500, "monthly", { optional: true }), r("x3", "Planning day", 2500, "one-time", { optional: true }), r("x4", "Yearly review", 6000, "annually", { optional: true })],
+    };
+    const wrongOnce = /\$(?:15,000|90,000|3,000|6,000) once/;
+    const cases: Case[] = [
+      { say: "a quarterly option, every add-on taken", money: three, choice: { optionId: "core", addOnIds: ["x1", "x2", "x3", "x4"] }, pdf: ["Core $15,000 a quarter", "Board prep · $3,000 a quarter", "Coaching · $500 a month", "Planning day · $2,500 once", "Yearly review · $6,000 a year", "Also offered: Full ($90,000 a year); Audit ($8,000 once)"], copy: ["$15,000 a quarter", "$90,000 a year", "$8,000 once", "Board prep · $3,000 a quarter", "Yearly review · $6,000 a year"], fee: "$18,000 a quarter", not: wrongOnce, won: 500 + 6000 + 500 },
+      { say: "a yearly option with a small monthly add-on", money: three, choice: { optionId: "full", addOnIds: ["x2"] }, pdf: ["Full $90,000 a year", "Coaching · $500 a month", "Also offered: Core ($15,000 a quarter); Audit ($8,000 once)"], copy: ["$90,000 a year", "Plus $500 a month"], fee: "$90,000 a year", not: wrongOnce, won: 8000 },
+      { say: "a one-time option beside a yearly one", money: { ...three, options: [{ id: "full", name: "Full", recommended: true }, three.options[2]], rows: three.rows.filter((q) => q.id === "r2" || q.id === "r3") }, choice: { optionId: "audit", addOnIds: [] }, pdf: ["Audit $8,000 once", "Also offered: Full ($90,000 a year)"], copy: ["$8,000 once", "$90,000 a year"], fee: "$8,000 once", not: wrongOnce, won: null, value: null },
+      { say: "a yearly fee from month 7", money: { termMonths: 12, noticeDays: 30, rows: [r("a", "Fee", 90000, "annually", { fromMonth: 7 })] }, pdf: ["$90,000 a year from month 7"], copy: ["$90,000 a year from month 7"], fee: "$90,000 a year from month 7", not: wrongOnce, won: 7500 },
+      { say: "a plain monthly fee, its add-on left off", money: { termMonths: 6, noticeDays: 30, rows: [r("a", "Fee", 12000, "monthly"), r("b", "Coaching", 500, "monthly", { optional: true })] }, pdf: ["$12,000 a month $12,000 a month. Due at signing: $12,000", "No add-ons chosen."], copy: ["$12,000 a month", "Coaching · $500 a month"], fee: "$12,000 a month", not: / once/, won: 12000 },
+      { say: "a plain one-time fee", money: { termMonths: 3, noticeDays: 30, rows: [r("a", "Audit", 8000, "one-time")] }, pdf: ["$8,000 once"], copy: ["$8,000 once"], fee: "$8,000 once", not: /a (?:month|quarter|year)\b/, won: null, value: null },
+    ];
+    for (const c of cases) {
+      await T.tableInternals.mutate((d) => void (d.pipeline && delete d.pipeline.mem_sam));
+      let q = await P3.start3(sam, { text: CALL, manual: true, companyId: pub("c_ha") }, O);
+      q = await P3.build3(sam, q.proposal.id, {}, O);
+      q = await P3.patch3(sam, q.proposal.id, { signer: { name: "Vera Tran", email: "vera@harborline.example" }, start: "January 11, 2027", money: c.money } as never, O);
+      for (const b of q.p3.blocks.filter((x) => !["investment", "accept", "terms", "proof"].includes(x.kind))) q = await P3.patch3(sam, q.proposal.id, { block: { id: b.id, heading: "The work", body: "A forecast the team can call." } } as never, O);
+      const live = await P3.publish3(sam, q.proposal.id, {}, O).catch((e: Error) => e.message);
+      if (typeof live === "string") {
+        check(`${c.say}: shared`, false, live);
+        continue;
+      }
+      const tk = live.link!.split("/sign/")[1];
+      const them = { ip: "203.0.113.10", ua: "test-browser" };
+      await S.requestCode(tk, them);
+      await S.verifyCode(tk, [...mails].reverse().find((m) => /\b\d{6}\b/.test(m))!.match(/\b(\d{6})\b/)![1], them, O);
+      const seen = await S.signerView(tk, them, O);
+      const before = (await T.loadState()).pipeline?.mem_sam?.entries.find((e) => e.companyId === "c_ha")?.value?.amount ?? null;
+      const res = await SIGN.POST(new NextRequest(`${O}/api/sign`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": them.ip }, body: JSON.stringify({ token: tk, op: "sign", name: "Vera Tran", consent: true, hash: seen.hash, ...(c.choice ? { choice: c.choice } : {}) }) }));
+      await S.countersignProposal(sam, q.proposal.id, { method: "typed", typed: "Sam Okafor", consent: true, who: them }, O);
+      const p = (await mine("mem_sam")).find((x) => x.id === q.proposal.id)!;
+      const x = p.sends[0];
+      const sealed = await S.ensureSeal(x.id, O);
+      const words = sealed ? await pdfWords(sealed.bytes) : "";
+      if (SHOTS && sealed) writeFileSync(path.join(SHOTS, `signed-${c.say.replace(/\W+/g, "-")}.pdf`), sealed.bytes);
+      check(`${c.say}: the sealed PDF says it, in its own text`, res.status === 200 && c.pdf.every((w) => words.includes(w)) && !(c.not && c.not.test(words)), [res.status, c.pdf.filter((w) => !words.includes(w)), c.not?.exec(words)?.[0], words.slice(words.indexOf("02 "), words.indexOf("02 ") + 900)]);
+      const ch = x.signed!.choice!;
+      check("  the PDF prints the whole total, never cut at the box's edge", words.includes(`Your investment ${ch.total}`), words.slice(words.indexOf("Your investment"), words.indexOf("Your investment") + 260));
+      const page = plain(React.createElement(ProposalView, { doc: x.doc, choice: { optionId: ch.optionId, addOnIds: ch.addOns.map((a) => a.id) }, sign: null } as never));
+      check("  the signed copy's page too", c.copy.every((w) => page.includes(w)) && !(c.not && c.not.test(page)), [c.copy.filter((w) => !page.includes(w)), page.slice(Math.max(0, (c.not?.exec(page)?.index ?? 0) - 200), (c.not?.exec(page)?.index ?? 0) + 60)]);
+      check("  the alert and the renewal line name the fee that was accepted", feeSaid(p) === c.fee && termsLine(feeSaid(p), null) === `You're at ${c.fee}.`, feeSaid(p));
+      const e = (await T.loadState()).pipeline?.mem_sam?.entries.find((y) => y.companyId === "c_ha");
+      check("  Won holds what was accepted, a month, or nothing", e?.stage === "won" && (e.won?.rate ?? null) === c.won && (c.value === undefined || (e.value?.amount ?? null) === c.value), [before, e?.won, e?.value]);
+    }
+
+    const only = (rows: object[], termMonths = 12) => ({ rows, termMonths, noticeDays: 30 }) as never as import("../lib/proposals/p3/money").Money;
+    for (const [cad, per] of [["quarterly", "quarter"], ["annually", "year"]] as const) {
+      const m = only([r("a", "Fee", 9000, cad, { fromMonth: 7 })]);
+      const bar = barWords(m, M3.defaultPick(m));
+      check(`a fee billed every ${per} from month 7 says so: the schedule, the bar, the price card and the totals`, M3.scheduleLines(m).includes(`$9,000 a ${per} from month 7`) && bar.big === `$9,000 a ${per}` && bar.small.startsWith("from month 7 ") && plain(React.createElement(TotalWidget, { m, pick: M3.defaultPick(m) })).includes(`/ ${per} from month 7`) && plain(React.createElement(QuoteView, { m, role: "Fractional CFO", pick: M3.defaultPick(m) })).includes(`$9,000 / ${per} from month 7`), [M3.scheduleLines(m), bar]);
+      const at1 = only([r("a", "Fee", 9000, cad)]);
+      check("  and one from month 1 doesn't", !/from month/.test(M3.scheduleLines(at1).join() + barWords(at1, M3.defaultPick(at1)).small + plain(React.createElement(TotalWidget, { m: at1, pick: M3.defaultPick(at1) }))));
+    }
+    const two = only([r("a", "Fee", 9000, "quarterly"), r("b", "Later", 2000, "quarterly", { fromMonth: 7 })]);
+    check("two quarterly fees that start apart are never one figure", M3.scheduleLines(two).slice(0, 2).join("|") === "$9,000 a quarter|$2,000 a quarter from month 7" && M3.totals(two).termTotal === 9000 * 4 + 2000 * 2 && M3.totals(two).dueAtSigning === 9000, M3.scheduleLines(two));
+    const add = only([r("a", "Fee", 90000, "annually"), r("b", "Coaching", 500, "monthly", { optional: true })]);
+    const on = { optionId: null, on: ["b"] };
+    check("a small monthly add-on never takes the yearly price's place", M3.headline(add, on).amount === 90000 && M3.headline(add, on).cadence === "annually" && barWords(add, on).big === "$90,000 a year", [M3.headline(add, on), barWords(add, on)]);
+    const mix = only([r("a", "Retainer", 6000, "monthly"), r("b", "Board pack", 3000, "quarterly"), r("c", "Review", 12000, "annually")]);
+    check("a month's worth adds the quarterly and yearly shares to the monthly fee", M3.pipelineValue(mix).monthly === 6000 + 1000 + 1000, M3.pipelineValue(mix));
+    const pl = only([r("a", "Retainer", 12000, "monthly"), r("b", "Coaching", 500, "monthly", { optional: true })], 6);
+    check("a plain monthly fee is as it was: its monthly add-on adds to it", M3.headline(pl, on).amount === 12500 && M3.headline(pl).amount === 12000 && M3.pipelineValue(pl, on).monthly === 12500 && barWords(pl, { optionId: null, on: [] }).small === "$12,000 due at signing · $72,000 for the term");
+
+    // The member's own figure on the deal is theirs: an acceptance never takes it off.
+    await T.tableInternals.mutate((d) => void (d.pipeline!.mem_sam = { entries: [deal("pl_own", "c_ha", "meeting", { value: { amount: 7500, per: "month" } })], intros: [] } as never));
+    let q = await P3.start3(sam, { text: CALL, manual: true, companyId: pub("c_ha") }, O);
+    q = await P3.build3(sam, q.proposal.id, {}, O);
+    q = await P3.patch3(sam, q.proposal.id, { signer: { name: "Vera Tran", email: "vera@harborline.example" }, start: "January 11, 2027", money: cases[5].money } as never, O);
+    for (const b of q.p3.blocks.filter((x) => !["investment", "accept", "terms", "proof"].includes(x.kind))) q = await P3.patch3(sam, q.proposal.id, { block: { id: b.id, heading: "The work", body: "A forecast the team can call." } } as never, O);
+    await P3.publish3(sam, q.proposal.id, {}, O);
+    await P3.mark3(sam, q.proposal.id, { state: "accepted" }, O);
+    const own = (await T.loadState()).pipeline?.mem_sam?.entries.find((e) => e.companyId === "c_ha");
+    check("a value the member typed stays theirs", own?.stage === "won" && own.value?.amount === 7500, [own?.stage, own?.value]);
+  }
+
   console.log("\nAn accepted proposal, for the app");
   let v = await P3.start3(JOR, { text: CALL, kind: "call", companyId: pub("c_al"), call: { recorder: "granola", id: "not_shared00000001" } }, O);
   acceptedId = v.proposal.id;

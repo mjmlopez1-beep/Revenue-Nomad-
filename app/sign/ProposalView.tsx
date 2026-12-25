@@ -18,8 +18,9 @@
  */
 import type { ReactNode } from "react";
 import { choiceRec, includedRows, money, priced, startOption } from "@/lib/proposals/pricing";
+import { priceWords, type PriceWords } from "@/lib/proposals/p3/priceWords";
 import { arrange, leadCards, milestones, phases, readMinutes, statCards, type Placed } from "@/lib/proposals/sections";
-import { BILLING_SAY, type Choice, type ChoiceRec, type FrozenDoc, type Pricing } from "@/lib/proposals/types";
+import { type Choice, type ChoiceRec, type FrozenDoc, type Pricing } from "@/lib/proposals/types";
 import { DocText, dayOf } from "./doc";
 import { TrackedDownload } from "./activity";
 
@@ -36,7 +37,9 @@ const initials = (name: string) =>
 const monthOf = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 
 /** What the total line says for a choice: "$15,000 a month", with the once part under it. */
-export function totalWords(r: ChoiceRec): { line: string; sub: string } {
+export function totalWords(r: ChoiceRec, say?: PriceWords): { line: string; sub: string } {
+  const own = say?.total(r);
+  if (own) return own;
   if (r.monthly && r.once) return { line: priced(r.monthly, "month"), sub: `Plus ${priced(r.once, "once")}.` };
   if (r.monthly) return { line: priced(r.monthly, "month"), sub: r.addOns.length ? `${r.option} with ${r.addOns.map((a) => a.name).join(", ")}.` : `${r.option}.` };
   return { line: priced(r.once, "once"), sub: r.addOns.length ? `${r.option} with ${r.addOns.map((a) => a.name).join(", ")}.` : `${r.option}.` };
@@ -73,6 +76,7 @@ export function ProposalView({ doc: d, openUntil, choice, onPick, onAddOn, sign,
   const p = d.pricing;
   const pick: Choice | null = p ? choice ?? { optionId: startOption(p), addOnIds: [] } : null;
   const rec = p && pick ? choiceRec(p, pick) : null;
+  const say = priceWords(d);
   const many = !!p && p.options.length > 1;
   const live = !!onPick;
   const mins = readMinutes(d);
@@ -112,7 +116,7 @@ export function ProposalView({ doc: d, openUntil, choice, onPick, onAddOn, sign,
           <div className="cv-chips">
             <span className="cv-chip">Sent {dayOf(d.preparedAt)}</span>
             {openUntil ? <span className="cv-chip">{openUntil === "none" ? "No end date" : `Open until ${dayOf(openUntil)}`}</span> : signedAt ? <span className="cv-chip">Signed {dayOf(signedAt)}</span> : null}
-            {rec && <span className="cv-chip">{many && live ? `${p!.options.length} options to pick from` : live ? priced(rec.price, rec.billing) : rec.total}</span>}
+            {rec && <span className="cv-chip">{many && live ? `${p!.options.length} options to pick from` : live ? say.option({ id: rec.optionId, price: rec.price, billing: rec.billing }) : say.total(rec)?.line ?? rec.total}</span>}
             <span className="cv-chip">
               About {mins} {mins === 1 ? "minute" : "minutes"} to read
             </span>
@@ -149,7 +153,7 @@ export function ProposalView({ doc: d, openUntil, choice, onPick, onAddOn, sign,
                   </span>
                 )}
               </div>
-              {p && pick && rec && <Options p={p} pick={pick} rec={rec} from={d.from.name} onPick={onPick} onAddOn={onAddOn} live={live} />}
+              {p && pick && rec && <Options p={p} say={say} pick={pick} rec={rec} from={d.from.name} onPick={onPick} onAddOn={onAddOn} live={live} />}
               {g.invest.map((b) => (
                 <InvestText key={b.id} b={b} />
               ))}
@@ -416,10 +420,20 @@ function ScopeBlock({ b, kicker, lead }: { b: Placed; kicker: ReactNode; lead: b
 
 /* ---------- 02 Timeline and investment ---------- */
 
-function Options({ p, pick, rec, from, onPick, onAddOn, live }: { p: Pricing; pick: Choice; rec: ChoiceRec; from: string; onPick?: (id: string) => void; onAddOn?: (id: string, on: boolean) => void; live: boolean }) {
+function Options({ p, say, pick, rec, from, onPick, onAddOn, live }: { p: Pricing; say: PriceWords; pick: Choice; rec: ChoiceRec; from: string; onPick?: (id: string) => void; onAddOn?: (id: string, on: boolean) => void; live: boolean }) {
   const many = p.options.length > 1;
   const rows = many ? includedRows(p) : [];
-  const t = totalWords(rec);
+  const t = totalWords(rec, say);
+  // The figure, then how often it is billed.
+  const price = (o: Pricing["options"][number]) => {
+    const n = money(o.price);
+    return (
+      <>
+        {n}
+        <span>{say.option(o).slice(n.length)}</span>
+      </>
+    );
+  };
   return (
     <>
       {many ? (
@@ -434,8 +448,7 @@ function Options({ p, pick, rec, from, onPick, onAddOn, live }: { p: Pricing; pi
                 </span>
                 {o.recommended && <span className="cv-rec">{first(from)} recommends</span>}
                 <span className="cv-opt-price">
-                  {money(o.price)}
-                  <span> {BILLING_SAY[o.billing]}</span>
+                  {price(o)}
                 </span>
                 {o.note && <span className="cv-opt-note">{o.note}</span>}
                 {o.about && <span className="cv-opt-about">{o.about}</span>}
@@ -465,8 +478,7 @@ function Options({ p, pick, rec, from, onPick, onAddOn, live }: { p: Pricing; pi
           <div className="cv-one-h">
             <span className="cv-opt-name">{p.options[0].name}</span>
             <span className="cv-opt-price">
-              {money(p.options[0].price)}
-              <span> {BILLING_SAY[p.options[0].billing]}</span>
+              {price(p.options[0])}
             </span>
           </div>
           {p.options[0].note && <span className="cv-opt-note">{p.options[0].note}</span>}
@@ -516,7 +528,7 @@ function Options({ p, pick, rec, from, onPick, onAddOn, live }: { p: Pricing; pi
                 <input id={`cv-add-${a.id}`} type="checkbox" checked={on} disabled={!live} readOnly={!live} onChange={live ? (e) => onAddOn?.(a.id, e.target.checked) : undefined} />
                 <span className="cv-add-t">
                   <span className="cv-add-n">
-                    {a.name} · {priced(a.price, a.billing)}
+                    {a.name} · {say.addOn(a)}
                   </span>
                   {a.about && <span className="cv-add-a">{a.about}</span>}
                 </span>

@@ -19,7 +19,7 @@
 import * as M from "../lib/proposals/p3/money.ts";
 import * as CK from "../lib/proposals/p3/check.ts";
 import * as BR from "../lib/proposals/brief.ts";
-import { AIMED, BLIND, REVIEWED } from "./p4-words-calls.mts";
+import { AIMED, BLIND, GATED, REVIEWED } from "./p4-words-calls.mts";
 import { WORLDS, type World } from "./p4-words-world.mts";
 import type { P3, P3Block } from "../lib/proposals/p3/types.ts";
 
@@ -222,11 +222,14 @@ const CALLS: [string, number[]][] = [
   ["Vera Tran: I can only sign for up to ten a month without the board.\nJordan Reyes: My fee is twelve a month.",[12000]],
 ];
 {
-  const wrong = CALLS.map(([t, want]) => ({ t, want, got: amounts(M.moneyFromCall(t, JOR)) })).filter((x) => JSON.stringify(x.got) !== JSON.stringify(x.want));
-  for (const w of wrong) check(`"${w.t.replace(/\n/g, " / ")}" gives ${w.want.join(", ") || "no row"}`, false, w.got);
-  check(`${CALLS.length} short calls give exactly the rows they should, and no other`, !wrong.length, `${wrong.length} wrong`);
-  check("twelve a month is $12,000 a month", amounts(M.moneyFromCall("Vera Tran: What do you charge?\nJordan Reyes: Twelve a month.", JOR))[0] === 12000);
-  check("eighteen five a month is $18,500 a month", amounts(M.moneyFromCall("Vera Tran: What do you charge?\nJordan Reyes: Eighteen five a month.", JOR))[0] === 18500);
+  // A row is a price nobody can doubt; every other fee comes back as the question "Is this your price?".
+  const read = CALLS.map(([t, want]) => { const m = M.moneyFromCall(t, JOR); return { t, want, got: amounts(m), asks: m.maybe?.amount }; });
+  const wrong = read.filter((x) => x.got.some((g) => !x.want.includes(g)));
+  check(`${CALLS.length} short calls: not one row that isn't the fee`, !wrong.length, wrong);
+  const lost = read.filter((x) => x.want.length && !x.want.some((w) => x.got.includes(w)) && !x.want.includes(x.asks ?? 0));
+  check(`  and a fee that is no row is asked about, all but ${lost.length} (9 at most)`, lost.length <= 9, lost);
+  check("twelve a month is $12,000 a month", amounts(M.moneyFromCall("Vera Tran: What do you charge?\nJordan Reyes: Twelve a month.\nVera Tran: Deal.", JOR))[0] === 12000);
+  check("eighteen five a month is $18,500 a month", amounts(M.moneyFromCall("Vera Tran: What do you charge?\nJordan Reyes: Eighteen five a month.\nVera Tran: Deal.", JOR))[0] === 18500);
   check("wordsToNumber: eighteen five is two numbers, never 23; a hundred and fifty is 150; twenty-two is 22", M.wordsToNumber("eighteen five") === null && M.wordsToNumber("a hundred and fifty") === 150 && M.wordsToNumber("twenty-two") === 22 && M.wordsToNumber("two and a half") === 2.5);
   check("figuresIn knows what a spoken price means, so a row written from it is allowed", M.figuresIn("Jordan Reyes: My fee is eighteen five a month.").includes(18500));
   check("  and a line's own timestamp is not a figure", !M.figuresIn("[00:12:47] Jordan Reyes: Hello there.").includes(47));
@@ -247,11 +250,11 @@ console.log("2. Who said it, and where it stood");
   check("  the fifteen was offered and refused", at(15000).some((x) => x.side === "member" && x.stance === "refused"), at(15000));
   check("  the ten was the client's ask, and the member turned it down", at(10000).every((x) => x.stance === "refused" || x.stance === "asked") && at(10000)[0].side === "client", at(10000));
   check("  the twelve five is agreed, in the words it was said", at(12500).some((x) => x.stance === "agreed" && /twelve five/.test(x.quote)), at(12500));
-  check("the old call shape still works: no name given, and the seller is worked out from the talk", amounts(M.moneyFromCall(HAGGLE)).join() === "12500");
+  check("no name given: the seller is worked out from the talk, which is never sure enough for a row, so the agreed price is asked about", (() => { const x = M.moneyFromCall(HAGGLE); return !x.rows.length && x.maybe?.amount === 12500 && !M.notThePrice(x).includes(12500); })());
   check("no names at all: a refused offer is no row", M.moneyFromCall("I'd charge twelve a month.\nThat's too much for us.").rows.length === 0);
   check("a range is said as a range, and is no row", (() => { const r = M.moneyFromCall("Vera Tran: What's your rate?\nJordan Reyes: Between ten and twelve a month.", JOR); return !r.rows.length && r.said[0]?.amount === 10000 && r.said[0]?.upTo === 12000; })());
   check("an hourly rate is reported by the hour, and is no monthly row", (() => { const r = M.moneyFromCall("Jordan Reyes: I charge a hundred and fifty an hour.", JOR); return !r.rows.length && r.said[0]?.amount === 150 && r.said[0]?.cadence === "hourly"; })());
-  check("Me and Them are the member and the client", (() => { const r = M.moneyFromCall("Them: we can do nine a month for the fee\nMe: I'd be at eleven a month."); return amounts(r).join() === "11000" && r.said.some((x) => x.amount === 9000 && x.side === "client" && x.stance === "asked"); })());
+  check("Me and Them are the member and the client", (() => { const r = M.moneyFromCall("Them: we can do nine a month for the fee\nMe: I'd be at eleven a month."); return !r.rows.length && r.maybe?.amount === 11000 && r.said.some((x) => x.amount === 9000 && x.side === "client" && x.stance === "asked"); })());
   const no = M.notThePrice(M.moneyFromCall("Vera Tran: Our budget is eight a month.\nJordan Reyes: My fee is fifteen a month.\nVera Tran: That's too much.", JOR));
   check("notThePrice: the budget and the refused figure, for a row someone else writes", no.includes(8000) && no.includes(15000), no);
   const agreed = M.notThePrice(m);
@@ -262,17 +265,26 @@ console.log("2. Who said it, and where it stood");
 {
   const SHORT: Record<string, string> = { monthly: "m", "one-time": "once", quarterly: "q", annually: "y" };
   const wrong: unknown[] = [];
-  let missed = 0;
+  const lost: unknown[] = [];
   let priced = 0;
-  const look = (t: string, want: string[], got: string[]) => {
+  let rows = 0;
+  const look = (t: string, want: string[], got: string[], ask?: number) => {
     if (want.length) priced++;
     if (got.some((g) => !want.includes(g))) wrong.push({ t, want, got });
-    else if (want.some((w) => !got.includes(w))) missed++;
+    else if (want.length && got.length) rows++;
+    else if (want.length && !want.some((w) => parseInt(w) === ask)) lost.push({ t, want, ask });
   };
-  for (const [, t, want] of REVIEWED) look(t, want, M.moneyFromCall(t, { name: JOR }).rows.map((r) => `${r.amount}${SHORT[r.cadence]}`));
-  for (const [t, want] of [...AIMED, ...BLIND]) look(t, want ? want.split(",") : [], amounts(M.moneyFromCall(t, { name: JOR })).map(String));
-  check(`${REVIEWED.length + AIMED.length + BLIND.length} more calls, ${priced} with a fee: not one wrong row`, !wrong.length, wrong);
-  check(`  and no more than 30 fees missed (${missed})`, missed <= 30, missed);
+  for (const [, t, want] of REVIEWED) {
+    const m = M.moneyFromCall(t, { name: JOR });
+    look(t, want, m.rows.map((r) => `${r.amount}${SHORT[r.cadence]}`), m.maybe?.amount);
+  }
+  for (const [t, want] of [...AIMED, ...BLIND, ...GATED]) {
+    const m = M.moneyFromCall(t, { name: JOR });
+    look(t, want ? want.split(",") : [], amounts(m).map(String), m.maybe?.amount);
+  }
+  check(`${REVIEWED.length + AIMED.length + BLIND.length + GATED.length} more calls, ${priced} with a fee, ${rows} sure enough for a row: not one wrong row`, !wrong.length, wrong);
+  check(`  and a fee that is no row is asked about: ${lost.length} are not (36 at most)`, lost.length <= 36, lost);
+  check(`  and the prices nobody could doubt still make a row (${rows})`, rows >= 42, rows);
 }
 {
   const one = (t: string) => M.moneyFromCall(t, { name: JOR });
@@ -282,7 +294,7 @@ console.log("2. Who said it, and where it stood");
   }
   check("  so are the member's own names in any script", M.isMe("Zoë", "Zoë Núñez") && M.isMe("Zoe N.", "Zoë Núñez") && M.isMe("Юлия", "Юлия Иванова") && !M.isMe("Юлия Бел", "Юлия Иванова"));
   const m = one("Jordan: My fee is ten thousand a month.\nthe other person on the line: we could pay four thousand a month.");
-  check("an opening nobody can place is someone new, never the last speaker going on", M.turnsOf("Jordan: Hello.\nthe other person on the line: hi there").length === 2 && amounts(m).join() === "10000", m);
+  check("an opening nobody can place is someone new, never the last speaker going on", M.turnsOf("Jordan: Hello.\nthe other person on the line: hi there").length === 2 && !m.rows.length && m.maybe?.amount === 10000, m);
   for (const t of ["It'd be £9,000 a month.", "It'd be ₹300,000 a month.", "C$12,000 a month.", "It's 12,000 EUR a month.", "Nine grand sterling a month.", "Eleven thousand euros per month."]) {
     const r = one(`Jordan: ${t}\nVera: Good, let's do it.`);
     check(`another currency is no row, and nothing may use it: "${t}"`, !r.rows.length && !r.maybe && !!r.gone?.length && M.notThePrice(r).length > 0, r);
@@ -302,6 +314,47 @@ console.log("2. Who said it, and where it stood");
   none.push(["two shapes of work priced one after the other, and nobody picked", "Jordan: My fee for two days is fifteen thousand a month.\nVera: And one day?\nJordan: One day is ten thousand a month."], ["the member took a lower figure on a condition", "Jordan: My fee is fourteen a month.\nVera: I'd say ten.\nJordan: Ten works if it's one day a week."], ["the client came back with less after the yes", "Jordan: My fee is fourteen a month.\nVera: Done.\nJordan: Great.\nVera: Actually, we can only go to twelve.\nJordan: Let me think."], ["everyone there is paid in pounds", "Vera: We pay everyone in pounds, by the way.\nJordan: My fee is nine thousand a month.\nVera: ok"], ["what the member did elsewhere", "Jordan: With another client my fee is nine thousand a month.\nVera: ok"]);
   for (const t of ["Vera: We could do ninety thousand a month in new revenue.\nJordan: ok", "Vera: We could get the last agency down to nine thousand a month.\nJordan: ok"]) check(`nothing is reported as the client's offer either: "${t.split("\n")[0].slice(6)}"`, !M.moneyFromCall(t, JOR).said.length, M.moneyFromCall(t, JOR).said);
   for (const [why, t] of none) check(`no row: ${why}`, !M.moneyFromCall(t, JOR).rows.length, M.moneyFromCall(t, JOR));
+}
+
+{
+  // The gate, a rule at a time: the first call is a row, and the one thing changed in each of the others makes it a question or nothing.
+  const got = (t: string) => amounts(M.moneyFromCall(t, JOR)).join();
+  const YES = "Jordan: My fee is twelve thousand a month.\nVera: Okay.";
+  check("the member's own fee in so many words, the only one, and nobody cool about it, is a row", got(YES) === "12000" && got("Vera: Could you do nine thousand a month?\nJordan: Yes, I can do that.") === "9000" && got("Jordan: I'm asking twelve thousand a month.\nVera: Deal.") === "12000");
+  const not: [string, string][] = [
+    ["no clear yes, and not in so many words", "Jordan: I'm asking twelve thousand a month.\nVera: Okay."],
+    ["a remark back", "Jordan: My fee is twelve thousand a month.\nVera: My sister would love that job."],
+    ["a second person who isn't warm", "Jordan: My fee is twelve thousand a month.\nVera: Okay.\nMarcus: The board will faint."],
+    ["cool later on", "Jordan: My fee is twelve thousand a month.\nVera: Okay.\nJordan: I start Monday.\nVera: About your price, though."],
+    ["another figure on the call", "Vera: We could pay eight thousand a month.\nJordan: My fee is twelve thousand a month.\nVera: Okay."],
+    ["another figure after the yes", "Jordan: My fee is twelve thousand a month.\nVera: Deal.\nJordan: Great.\nVera: Tom has eleven thousand in the sheet."],
+    ["taken back after the yes", "Jordan: My fee is twelve thousand a month.\nVera: Deal.\nJordan: Scratch that, let me rework it."],
+    ["a condition on it", "Jordan: My fee is twelve thousand a month if you take the full year.\nVera: Okay."],
+    ["a condition on the yes", "Jordan: I'm asking twelve thousand a month.\nVera: Deal, if Tom signs."],
+    ["the yes is to something else said after it", "Jordan: I'm asking twelve thousand a month. Shall we meet Monday?\nVera: Deal."],
+    ["the yes comes after other talk", "Jordan: I'm asking twelve thousand a month.\nVera: Tell me about the team.\nJordan: Four people.\nVera: Deal."],
+    ["somebody nobody can place", "Jordan: My fee is twelve thousand a month.\nSpeaker 3: Okay."],
+    ["two people by the member's name", "Jordan: My fee is twelve thousand a month.\nJordan Reyes: Okay.\nVera: Okay."],
+    ["what the member charges somewhere else", "Jordan: At Dunmere I charge twelve thousand a month.\nVera: Deal."],
+    ["a price that ends", "Jordan: My fee is twelve thousand a month until June.\nVera: Okay."],
+    ["a much smaller figure after the yes", "Jordan: My fee is twelve thousand a month.\nVera: Deal.\nJordan: Great.\nVera: We could pay two thousand a month."],
+    ["two prices in one breath", "Jordan: I'm asking twelve thousand a month. Or I'd do ten thousand a month for less.\nVera: Deal."],
+    ["the first of two prices in one breath is still on the table", "Jordan: Two days is sixteen thousand a month, or I'd do one for ten thousand a month.\nVera: Deal."],
+    ["too much, said later", "Jordan: My fee is twelve thousand a month.\nVera: Okay.\nJordan: Good.\nVera: It's just out of reach."],
+    ["a yes, and nothing that says it is the fee", "Jordan: That comes to twelve thousand a month.\nVera: Yes."],
+    ["a yes to something else's price, in talk of fees", "Vera: What's your fee?\nJordan: We'll get there. The warehouse takes twelve thousand a month.\nVera: Yes."],
+    ["another currency on the call", "Vera: We pay in euros.\nJordan: My fee is twelve thousand a month.\nVera: Deal."],
+    ["a price that changes, with no months said for it", "Jordan: My fee is twelve thousand a month for the first two months, then more.\nVera: Deal."],
+  ];
+  for (const [why, t] of not) check(`  no row: ${why}`, !got(t), got(t));
+  const kept = M.moneyFromCall("[00:09:30] Jordan: I'm asking twelve thousand a month.\n[00:09:40] Vera: Okay.", JOR).maybe;
+  check("  and it comes back as the question, with its words and its minute", kept?.amount === 12000 && kept.at === "00:09:30" && kept.quote === "I'm asking twelve thousand a month", kept);
+  const steps = M.moneyFromCall("Jordan: My fee is twelve thousand a month for months one to three, then nine thousand a month from month four.\nVera: Deal.", JOR).rows;
+  check("  a yes after a second price is a yes to that one alone", got("Jordan: I'm asking twelve thousand a month.\nVera: Mm-hm.\nJordan: The kickoff is four thousand dollars, one time.\nVera: Deal.") === "4000");
+  check("  two prices with their months, agreed together, are two rows", steps.map((r) => `${r.amount} ${r.fromMonth ?? ""}-${r.toMonth ?? ""}`).join() === "12000 -3,9000 4-", steps);
+  const typed = (notes: boolean) => amounts(M.moneyFromCall("- For Alderbrook\n- $8,000 a month for six months\n- Start in March", { name: JOR, notes })).join();
+  check("  the member's own typed note of the fee is a row; the same lines from a call with no names are not", typed(true) === "8000" && !typed(false));
+  check("  and two prices in the notes are none", !amounts(M.moneyFromCall("- $8,000 a month for six months\n- $6,000 a month\n", { name: JOR, notes: true })).length);
 }
 
 /** Calls that end on a price: what it is, however they got there. Its last word decides. */
@@ -338,12 +391,12 @@ const GONE: [string, number, number[]][] = [
     const m = M.moneyFromCall(t, me);
     const got = amounts(m);
     const lost = M.notThePrice(m).includes(want);
-    return lost || (me && got.join() !== String(want)) ? [{ t, me, got, lost, said: m.said.map((x) => `${x.amount} ${x.side} ${x.stance}`) }] : [];
+    return lost || got.some((g) => g !== want) || (me && !got.length && m.maybe?.amount !== want) ? [{ t, me, got, lost, said: m.said.map((x) => `${x.amount} ${x.side} ${x.stance}`) }] : [];
   }));
-  check(`${ENDED.length} calls that end on a price: it is the row, and never on the list of what isn't the price`, !wrong.length, wrong);
+  check(`${ENDED.length} calls that end on a price: it is the row or the one asked about, and never on the list of what isn't the price`, !wrong.length, wrong);
   const kept = GONE.flatMap(([t, gone, rows]) => {
     const m = M.moneyFromCall(t, JOR);
-    return amounts(m).join() !== rows.join() || !M.notThePrice(m).includes(gone) ? [{ t, rows: amounts(m), not: M.notThePrice(m), said: m.said.map((x) => `${x.amount} ${x.side} ${x.stance}`) }] : [];
+    return amounts(m).some((a) => !rows.includes(a)) || (rows.length > 0 && !amounts(m).length && m.maybe?.amount !== rows[0]) || !M.notThePrice(m).includes(gone) ? [{ t, rows: amounts(m), not: M.notThePrice(m), said: m.said.map((x) => `${x.amount} ${x.side} ${x.stance}`) }] : [];
   });
   check(`${GONE.length} calls where the last word on a price was no, or another took its place: it is on that list, and no row`, !kept.length, kept);
   const lone = M.moneyFromCall("Vera Tran: Our budget is 15,000 a month.\nJordan Reyes: Tell me about the team.", JOR);
