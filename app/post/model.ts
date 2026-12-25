@@ -24,6 +24,7 @@ import { companyHiring, countsAsDemand, groupOf } from "@/lib/oppKind";
 import { roleExpired } from "@/lib/roleLevel";
 import { rememberLogo } from "@/app/ui/logoIds";
 import { inSlices } from "@/lib/viewWire";
+import { count, each, firstOf, pick, runSync, type Steps } from "@/lib/stepping";
 import { seatGoing } from "@/lib/seatNow";
 
 export type RecordType = "companies" | "engagements" | "people";
@@ -608,6 +609,15 @@ export function deriveAll(companies: CompanyRec[]): CoInfo[] {
     }
     return i;
   });
+}
+
+/** deriveAll in steps (lib/stepping.ts), each company's rows of every list with it: the server gives its thread back between them. */
+export function* deriveSteps(companies: CompanyRec[]): Steps<CoInfo[]> {
+  yield* each(companies, (c) => {
+    const [i] = deriveAll([c]);
+    for (const t of RECORD_TYPES) rowsFor(t.key, [i]);
+  });
+  return deriveAll(companies);
 }
 
 /** An open role: nobody holds the seat yet. A followed role whose posting came down is no longer one. */
@@ -1629,73 +1639,74 @@ export function applyFilters(rows: Row[], f: Filters, tab: Tab, q: string, me: M
 /** `rowsOnly`: just the rows, no facet counts (the search counts of the other lists need only how many). */
 export function applyFilters(rows: Row[], f: Filters, tab: Tab, q: string, me: Me, rowsOnly: true): { rows: Row[] };
 export function applyFilters(rows: Row[], f: Filters, tab: Tab, q: string, me: Me, rowsOnly = false): { rows: Row[]; facets?: Facets } {
+  return rowsOnly ? runSync(filterSteps(rows, f, tab, q, me, true)) : runSync(filterSteps(rows, f, tab, q, me));
+}
+/** applyFilters in steps (lib/stepping.ts): the server gives its thread back between them. */
+export function filterSteps(rows: Row[], f: Filters, tab: Tab, q: string, me: Me): Steps<{ rows: Row[]; facets: Facets }>;
+export function filterSteps(rows: Row[], f: Filters, tab: Tab, q: string, me: Me, rowsOnly: true): Steps<{ rows: Row[] }>;
+export function* filterSteps(rows: Row[], f: Filters, tab: Tab, q: string, me: Me, rowsOnly = false): Steps<{ rows: Row[]; facets?: Facets }> {
   const cs = clauses(f, tab, q, me);
   // Hiring now: one row per company and role, never one per person on it (onePerRole).
   const one = (xs: Row[]) => (tab === "hiring" ? onePerRole(xs) : xs);
-  if (rowsOnly) return { rows: one(rows.filter((r) => failsOf(r, cs) === null)) };
+  if (rowsOnly) return { rows: one(yield* pick(rows, (r) => failsOf(r, cs) === null)) };
   const fails = new Map<Row, string | null>();
-  for (const r of rows) fails.set(r, failsOf(r, cs));
+  yield* each(rows, (r) => void fails.set(r, failsOf(r, cs)));
   /** The row passes every clause, leaving out the group `except`. */
   const pass = (r: Row, _cs: Clause[], except?: string) => {
     const bad = fails.get(r)!;
     return bad === null || bad === except;
   };
-  const result = one(rows.filter((r) => pass(r, cs)));
+  const result = one(yield* pick(rows, (r) => pass(r, cs)));
   const toggles = {} as Record<ToggleKey, number>;
   for (const k of TOGGLES) {
     const t = toggleTest(k, me);
-    let n = 0;
-    for (const r of rows) if (pass(r, cs, k) && t(r)) n++;
-    toggles[k] = n;
+    toggles[k] = yield* count(rows, (r) => pass(r, cs, k) && t(r));
   }
   const lists = {} as Record<ListKey, Record<string, number>>;
   for (const k of LISTS) {
-    const base = rows.filter((r) => pass(r, cs, k));
+    const base = yield* pick(rows, (r) => pass(r, cs, k));
     const counts: Record<string, number> = {};
     if (k === "hq" || k === "country" || k === "region") {
       // Region counts only under the countries picked (a state means something inside its country).
       const inCountry = k === "region" && f.country.length ? f.country.map((c) => optionTest("country", c)) : null;
-      for (const r of base) {
-        if (inCountry && !inCountry.some((t) => t(r))) continue;
+      yield* each(base, (r) => {
+        if (inCountry && !inCountry.some((t) => t(r))) return;
         const v = k === "hq" ? shown(r.i.c.cells.hq) : k === "country" ? countryOf(r.i.c) : regionOf(r.i.c);
         if (v) counts[v] = (counts[v] ?? 0) + 1;
-      }
+      });
     } else if (BY_VALUE.has(k)) {
       // Each row once: every option it has counts one (the same as optionTest per option).
       const n = new Map<string, number>(LIST_OPTIONS[k as keyof typeof LIST_OPTIONS].map((o) => [o, 0]));
-      for (const r of base) {
+      yield* each(base, (r) => {
         const vs = valuesOf(k, r)!;
         for (const v of vs.length === 1 ? vs : new Set(vs)) if (v !== null && n.has(v)) n.set(v, n.get(v)! + 1);
-      }
+      });
       for (const [o, c] of n) counts[o] = c;
     } else {
       for (const opt of LIST_OPTIONS[k as keyof typeof LIST_OPTIONS]) {
         const t = optionTest(k, opt);
-        let n = 0;
-        for (const r of base) if (t(r)) n++;
-        counts[opt] = n;
+        counts[opt] = yield* count(base, t);
       }
     }
     lists[k] = counts;
   }
-  const fitBase = rows.filter((r) => pass(r, cs, "fitMin"));
+  const fitBase = yield* pick(rows, (r) => pass(r, cs, "fitMin"));
   const fit: Record<number, number> = {};
-  for (const s of FIT_STEPS) fit[s] = fitBase.filter((r) => r.i.c.friendly.score >= s).length;
+  for (const s of FIT_STEPS) fit[s] = yield* count(fitBase, (r) => r.i.c.friendly.score >= s);
   // Each view is counted the way its own list filters: the profile narrows every view but the member's own lists.
   const withIcp = clauses({ ...f, icp: !!f.icp }, "all", q, me);
   const noIcp = withIcp.filter((c) => c.group !== "icp");
-  const tabBase = rows.filter((r) => failsOf(r, withIcp) === null);
-  const ownBase = noIcp.length === withIcp.length ? tabBase : rows.filter((r) => failsOf(r, noIcp) === null);
+  const tabBase = yield* pick(rows, (r) => failsOf(r, withIcp) === null);
+  const ownBase = noIcp.length === withIcp.length ? tabBase : yield* pick(rows, (r) => failsOf(r, noIcp) === null);
   const tabs = {} as Record<Tab, number>;
   // Following counts companies on every list: following one company with five seats reads 1, not 5.
   for (const t of TABS) {
     const base = ICP_FREE_TABS.includes(t.key) ? ownBase : tabBase;
-    tabs[t.key] = t.key === "all" ? base.length : t.key === "following" ? new Set(base.filter((r) => tabTest(t.key, r)).map((r) => r.i.c.id)).size : base.filter((r) => tabTest(t.key, r)).length;
+    tabs[t.key] = t.key === "all" ? base.length : t.key === "following" ? new Set((yield* pick(base, (r) => tabTest(t.key, r))).map((r) => r.i.c.id)).size : yield* count(base, (r) => tabTest(t.key, r));
   }
   const mineFn = namedFn(me.function);
-  const hiringMine = mineFn ? tabBase.filter((r) => tabTest("hiring", r) && rowOpenFns(r).includes(mineFn)).length : 0;
-  let everyone = 0;
-  for (const r of rows) if (pass(r, cs, "icp")) everyone++;
+  const hiringMine = mineFn ? yield* count(tabBase, (r) => tabTest("hiring", r) && rowOpenFns(r).includes(mineFn)) : 0;
+  const everyone = yield* count(rows, (r) => pass(r, cs, "icp"));
   // Recently hired: each function in the window picked, each window for the functions picked, and any function.
   const now = Date.now();
   const pickedFns = f.hiredFn ?? [];
@@ -1703,10 +1714,10 @@ export function applyFilters(rows: Row[], f: Filters, tab: Tab, q: string, me: M
   const hiredFn: Record<string, number> = Object.fromEntries(FUNCTIONS.map((o) => [o, 0]));
   const hiredWithin: Record<number, number> = Object.fromEntries(HIRED_WINDOWS.map((w) => [w, 0]));
   let hiredAny = 0;
-  for (const r of rows) {
-    if (!pass(r, cs, "hired")) continue;
+  yield* each(rows, (r) => {
+    if (!pass(r, cs, "hired")) return;
     const hs = hiresOfRow(r);
-    if (!hs.length) continue;
+    if (!hs.length) return;
     const inWin = new Set<string>();
     let any = false;
     // The most recent start among the hires in the functions picked ("" for one with no start on file).
@@ -1721,33 +1732,30 @@ export function applyFilters(rows: Row[], f: Filters, tab: Tab, q: string, me: M
     if (any) hiredAny++;
     for (const fn of inWin) if (fn in hiredFn) hiredFn[fn]++;
     if (newest !== null) for (const w of HIRED_WINDOWS) if (windowFits(newest || null, w, now)) hiredWithin[w]++;
-  }
+  });
   const signals = {} as Record<SignalKey, number>;
   for (const k of SIGNAL_KEYS) {
     const t = signalTest(k);
-    let n = 0;
-    for (const r of rows) if (pass(r, cs, k) && t(r)) n++;
-    signals[k] = n;
+    signals[k] = yield* count(rows, (r) => pass(r, cs, k) && t(r));
   }
   const ended: Record<number, number> = {};
-  const endBase = rows.filter((r) => pass(r, cs, "endedWithin"));
+  const endBase = yield* pick(rows, (r) => pass(r, cs, "endedWithin"));
   for (const w of ENDED_WINDOWS) {
     const t = endedTest(w, f.fn, now);
-    ended[w] = endBase.filter(t).length;
+    ended[w] = yield* count(endBase, t);
   }
   const raised: Record<number, number> = {};
-  const raiseBase = rows.filter((r) => pass(r, cs, "raisedWithin"));
-  for (const w of RAISED_WINDOWS) raised[w] = raiseBase.filter(raisedTest(w, now)).length;
-  let revenueBlank = 0;
-  for (const r of rows) if (pass(r, cs, "revenue") && !shown(r.i.c.cells.revenue)) revenueBlank++;
+  const raiseBase = yield* pick(rows, (r) => pass(r, cs, "raisedWithin"));
+  for (const w of RAISED_WINDOWS) raised[w] = yield* count(raiseBase, raisedTest(w, now));
+  const revenueBlank = yield* count(rows, (r) => pass(r, cs, "revenue") && !shown(r.i.c.cells.revenue));
   let revenueMatch = 0;
   let revenuePossible = 0;
   if (revenueRangeOf(f))
-    for (const r of result) {
+    yield* each(result, (r) => {
       const fit = revenueFitOf(f, r.i.c);
       if (fit === "match") revenueMatch++;
       else if (fit === "possible") revenuePossible++;
-    }
+    });
   return { rows: result, facets: { toggles, lists, fit, tabs, hiringMine, everyone, hiredFn, hiredWithin, hiredAny, signals, ended, raised, revenueBlank, revenueMatch, revenuePossible } };
 }
 
@@ -1870,7 +1878,19 @@ export function sortRows(rows: Row[], sort: SortKey, needsFirst = false, q = "",
   const sorted = sortBy(rows, sort, needsFirst, ctx);
   return q.trim() ? rankByQuery(sorted, q) : sorted;
 }
-function sortBy(rows: Row[], sort: SortKey, needsFirst: boolean, ctx: SortCtx = {}): Row[] {
+const sortBy = (rows: Row[], sort: SortKey, needsFirst: boolean, ctx: SortCtx = {}): Row[] => [...rows].sort(orderOf(sort, needsFirst, ctx));
+/** The first `k` rows of sortRows, in steps: the same rows in the same order, without sorting the others. */
+export function* sortRowsFirst(rows: Row[], k: number, sort: SortKey, needsFirst = false, q = "", ctx: SortCtx = {}): Steps<Row[]> {
+  const by = orderOf(sort, needsFirst, ctx);
+  const toks = searchToks(q);
+  if (!toks.length) return yield* firstOf(rows, k, by);
+  // As rankByQuery: how well the name matches first, the sort inside that.
+  const tier = new Map<Row, number>();
+  yield* each(rows, (r) => void tier.set(r, tierOf(r, toks)));
+  return yield* firstOf(rows, k, (a, b) => tier.get(a)! - tier.get(b)! || by(a, b));
+}
+/** What sortRows compares two rows by (before the search's own order). */
+function orderOf(sort: SortKey, needsFirst: boolean, ctx: SortCtx = {}): (a: Row, b: Row) => number {
   const byName = (a: Row, b: Row) => a.i.c.name.localeCompare(b.i.c.name);
   const score = (r: Row) => r.i.c.friendly.score;
   const updated = (r: Row) => (r.p ? r.i.c.updatedAt : r.e ? r.e.updatedAt ?? r.i.c.updatedAt : r.i.c.updatedAt) ?? "";
@@ -1952,7 +1972,8 @@ function sortBy(rows: Row[], sort: SortKey, needsFirst: boolean, ctx: SortCtx = 
     const then = sort === "newest" ? (a: Row, b: Row) => openedOn(b).localeCompare(openedOn(a)) || cmp.newest(a, b) : cmp[sort];
     by = (a, b) => mine(b) - mine(a) || then(a, b);
   }
-  return [...rows].sort(needsFirst ? (a, b) => b.i.c.facts.missing - a.i.c.facts.missing || by(a, b) : by);
+  const then = by;
+  return needsFirst ? (a, b) => b.i.c.facts.missing - a.i.c.facts.missing || then(a, b) : by;
 }
 
 /* ---------- who the member hunts: ideal client, firms, countries, best fit ---------- */

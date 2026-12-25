@@ -41,7 +41,7 @@ import { homeDay } from "@/lib/dayList";
 import { movesFor } from "@/lib/movesView";
 import { firstPage } from "@/lib/firstPage";
 import { isHome } from "@/app/post/place";
-import { inSlot } from "@/lib/viewQueue";
+import { besideSlots, inSlot } from "@/lib/viewQueue";
 import type { View } from "@/lib/tableTypes";
 import { workflowsOn } from "@/lib/workflows/run";
 import { networkOn } from "@/lib/google/types";
@@ -49,7 +49,7 @@ import { googleConfigured } from "@/lib/google/config";
 import { granolaOn } from "@/lib/granola/types";
 import { sendOn } from "@/lib/send";
 import { errorHealth } from "@/lib/errorRate";
-import { TARGETS_PAGE, targetsPage } from "@/lib/targetsPage";
+import { TARGETS_PAGE, targetsKept, targetsPage } from "@/lib/targetsPage";
 import { targetsAsk } from "@/app/post/ui3/targetsModel";
 import { tidy, wellFormed } from "@/lib/tableFields";
 import { practiceEmailAtSignIn } from "@/lib/practiceEmail";
@@ -774,7 +774,11 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     const ask = targetsAsk({ tab: q.get("tab"), tile: q.get("tile"), q: q.get("q"), qf: q.get("qf") });
     const t0 = performance.now();
     let started = t0;
-    const t = await inSlot(() => ((started = performance.now()), targetsPage(token, ask, Number(q.get("from") ?? 0), Number(q.get("n") ?? TARGETS_PAGE))));
+    const from = Number(q.get("from") ?? 0);
+    const n = Number(q.get("n") ?? TARGETS_PAGE);
+    // From lists already worked out nothing is built, so it waits behind nobody's table; made again from the ones before, not behind everyone's.
+    const kept = await besideSlots(() => targetsKept(token, ask, from, n));
+    const t = kept && kept !== "again" ? kept : await inSlot(() => targetsPage(token, ask, from, n), () => (started = performance.now()), kept === "again");
     return t ? sendJson(req, t, { "server-timing": `queue;dur=${ms1(started - t0)}, targets;dur=${Math.round(performance.now() - t0)}` }, started) : err("You're signed out. Sign in again to see your companies.", 401);
   }
   // The first screen before the full view (lib/firstPage.ts): Today's answer for Today's address, else the list's first page.
@@ -883,8 +887,9 @@ async function practiceAtSignIn(memberId: string, proven: boolean): Promise<void
  * POST { emailMe: true }              signed in: email myself a one-time link (another device).
  * POST { rotateLink: true }           signed in: "Sign out on other devices" (a new personal token, set in this device's
  *                                     cookie only; the answer never carries it).
- * POST { myLink: true }               signed in: { link }, the member's own permanent sign-in link, for Settings' Copy
- *                                     after its confirm. The table never carries the token.
+ * POST { myLink: "settings" }         signed in: { link }, the member's own permanent sign-in link, for Settings' Copy
+ *                                     after its confirm. The table never carries the token. (Not `true`: a page opened before
+ *                                     Dec 25, 2026 asked that way to put the link in an invite, and gets nothing now.)
  * POST { join: { name, email, ref, beta?, sent?, founding? } } join (founding: true from /founding, lib/billing/founding.ts). With email switched on, we email a sign-in link
  *                                     (that's the email check); without it, you're in at once
  *                                     (the answer carries `me`, so onboarding opens before the table),
@@ -1000,7 +1005,7 @@ export const POST = guarded(async (req: NextRequest) => {
 
   // The member's own permanent sign-in link, handed over only when they ask for it (Settings, after its confirm): the
   // table never carries the token (owner QA audit 2026-12-10, SEC-1), so nothing on the page holds it until then.
-  if (body.myLink === true) {
+  if (body.myLink === "settings") {
     const me = await memberForToken(req.cookies.get(COOKIE)?.value ?? null);
     if (!me) return err(SIGNED_OUT, 401);
     if (limited(`mylink:${me.id}`, 20, 60 * 60_000)) return err("That's 20 in an hour, which is the limit. Try again in an hour.", 429);
@@ -1091,7 +1096,7 @@ export const POST = guarded(async (req: NextRequest) => {
     if (action.type === "profile") void memberClientIds(token).then((ids) => (ids.length ? import("@/lib/worker/dispatch").then((m) => m.startJob("about", { companyIds: [...ids] })) : null)).catch(() => {});
     if (patchless(action)) return sendJson(req, { ...out, version: viewVersion() });
     // What changed, as the member now sees it (viewPatch). Without it the answer still stands, and the page loads the table again.
-    const patch = await viewPatch(token, touchedIds(action, out), { asMember, since, benchmarks: BENCH_ACTIONS.has(action.type), found: action.type === "find" }).catch((e) => {
+    const patch = await viewPatch(token, touchedIds(action, out), { asMember, since, ...(action.type === "undoUnlock" ? { undone: String(action.at ?? "") } : {}), benchmarks: BENCH_ACTIONS.has(action.type), found: action.type === "find" }).catch((e) => {
       console.error("action answer without its records", e);
       return null;
     });
