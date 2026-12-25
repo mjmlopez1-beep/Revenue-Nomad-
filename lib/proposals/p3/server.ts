@@ -1118,31 +1118,37 @@ function startFrom(x: P3, t: SavedTemplate, o: { client: string; contact: string
   x.tpl = { id: t.id, name: t.name, ...(t.sells ? { sells: t.sells } : {}) };
   x.money = cleanMoney({ ...rowsFor(t), noticeDays: null });
   x.proof = o.picks;
+  const own1 = (s1: string) => filled(s1, o.client, o.contact);
   const labels = new Set<string>();
-  const label = (raw: string) => {
-    let l = line(raw, 52) || "More";
-    for (let k = 2; labels.has(norm(l)); k++) l = `${line(raw, 48) || "More"} ${k}`;
-    labels.add(norm(l));
-    return l;
+  /** A section of theirs keeps its small label when that says something its title doesn't, once. Else the title stands alone. */
+  const custom = (small: string, heading: string): { title: string; bare?: true } => {
+    const [l, h] = [line(small, 52), line(heading, 52) || "Section"];
+    if (l && norm(l) !== norm(h) && !labels.has(norm(l))) return labels.add(norm(l)), { title: l };
+    let name = h;
+    for (let k = 2; labels.has(norm(name)); k++) name = `${line(heading, 48) || "Section"} ${k}`;
+    return labels.add(norm(name)), { title: name, bare: true };
   };
-  const rules = t.blocks.flatMap((b) => (b.kind === "investment" && b.body ? b.body.split("\n") : [])).map((l) => l.replace(/^(?:## |- )/, "")).filter(Boolean);
+  const rules = own1(t.blocks.flatMap((b) => (b.kind === "investment" && b.body ? b.body.split("\n") : [])).join("\n")).split("\n").map((l) => l.replace(/^(?:## |- )/, "")).filter(Boolean);
   const paying = rules.length ? `## Paying\n${rules.map((r) => `- ${r}`).join("\n")}` : "";
-  const add = (kind: BlockKind, title: string, heading: string, body: string, b: { layout?: BlockLayout; style?: BlockStyle } = {}) => {
+  const add = (kind: BlockKind, title: string, heading: string, body: string, b: { layout?: BlockLayout; style?: BlockStyle; bare?: true } = {}) => {
     const s1 = sec(kind, title, body ? "Your words, from your template" : "Written new for this client");
     const code = CODE_KINDS.includes(kind) ? codeBlock(x, s1) : null;
     if (CODE_KINDS.includes(kind) && !code) return;
     const st = cleanStyle(b.style);
     x.outline.push(s1);
-    x.blocks.push(code ? { ...code, ...(kind === "proof" && heading ? { heading } : {}) } : { id: rid("b"), kind, title: s1.title, heading, body, ...(b.layout ? { layout: b.layout } : {}), ...(st ? { style: st } : {}) });
+    x.blocks.push(code ? { ...code, ...(kind === "proof" && heading ? { heading } : {}) } : { id: rid("b"), kind, title: s1.title, heading, body, ...(b.layout ? { layout: b.layout } : {}), ...(st ? { style: st } : {}), ...(b.bare ? { bare: true as const } : {}) });
   };
   for (const b of t.blocks) {
     if (!(BLOCK_KINDS as readonly string[]).includes(b.kind) || (b.kind !== "custom" && x.blocks.some((q) => q.kind === b.kind))) continue;
-    const own = b.from === "yours" && b.body ? pageText(filled(b.body, o.client, o.contact)) : "";
+    const own = b.from === "yours" && b.body ? pageText(own1(b.body)) : "";
+    const title = own1(b.title);
     if (b.kind === "cover") add("cover", "Cover", t.role ? `${t.role} for ${o.client}` : `Proposal for ${o.client}`, "", b);
-    else if (b.kind === "terms") add("terms", KIND_TITLE.terms, b.title, [paying, own].filter(Boolean).join("\n"), { layout: "text" });
-    else if (b.kind === "operator") add("operator", KIND_TITLE.operator, b.title, own || o.about, own ? b : {});
-    else if (b.kind === "custom") add("custom", label(b.label || b.title), b.title, own, b);
-    else add(b.kind, KIND_TITLE[b.kind], CODE_KINDS.includes(b.kind) && b.kind !== "proof" ? "" : b.title, own, b);
+    else if (b.kind === "terms") add("terms", KIND_TITLE.terms, title, [paying, own].filter(Boolean).join("\n"), { layout: "text" });
+    else if (b.kind === "operator") add("operator", KIND_TITLE.operator, title, own || o.about, own ? b : {});
+    else if (b.kind === "custom") {
+      const n = custom(b.label ?? "", title);
+      add("custom", n.title, title, own, { ...b, bare: n.bare });
+    } else add(b.kind, KIND_TITLE[b.kind], CODE_KINDS.includes(b.kind) && b.kind !== "proof" ? "" : title, own, b);
   }
   if (paying && !x.blocks.some((b) => b.kind === "terms")) add("terms", KIND_TITLE.terms, "Terms", paying, { layout: "text" });
   const said = x.blocks.map((b) => `${b.heading}\n${b.body}`).join("\n");

@@ -45,6 +45,8 @@ export interface P3Block {
   layout?: BlockLayout;
   /** The block's look, set from its style button. Absent: paper, normal width, normal spacing. */
   style?: BlockStyle;
+  /** The headline stands alone: a section of the member's own that needs no small label. `title` still names it in the editor. */
+  bare?: true;
 }
 export const BLOCK_LAYOUTS = ["text", "title", "timeline", "bio", "features"] as const;
 export type BlockLayout = (typeof BLOCK_LAYOUTS)[number];
@@ -84,7 +86,7 @@ export interface TemplateBlock {
   style?: BlockStyle;
   from?: TplFrom;
   body?: string;
-  /** The small label over it on the page, when the page has no name for its kind. */
+  /** The small label over it on the page, when the page has no name for its kind. None: its title stands alone. */
   label?: string;
 }
 /** A saved template: the page's structure (titles, layouts, looks), never a client's name, fees, dates or words. From a file or one of Merlin's kinds, the member's own words too. */
@@ -116,7 +118,7 @@ export interface PendingPart {
   title: string;
   /** What the part is called when its own title can't stay. */
   called: string;
-  /** The small label over it on the page. */
+  /** The small label over it on the page: the file's own, or what the part is. "" for a title that stands alone. */
   label: string;
   kind: BlockKind;
   from: TplFrom;
@@ -288,7 +290,7 @@ export interface Client3 {
   start: string | null;
   daysAWeek: string | null;
   /** `layout` and `style` are the block's look as the member set it (fixed choices only; a picture is the member's own upload). Absent on pages frozen before they existed. */
-  blocks: { id: string; kind: BlockKind; title: string; heading: string; body: string; quotes: { text: string; who: string }[]; layout?: BlockLayout; style?: BlockStyle }[];
+  blocks: { id: string; kind: BlockKind; title: string; heading: string; body: string; quotes: { text: string; who: string }[]; layout?: BlockLayout; style?: BlockStyle; bare?: true }[];
   proof: { title: string; client: string; story: string; outs: { k: string; was: string; now: string }[] }[];
   money: {
     rows: { id: string; label: string; amount: number; cadence: Cadence; fromMonth?: number; toMonth?: number; optional?: boolean; defaultOn?: boolean; credit?: boolean; option?: string; qty?: number; discount?: Discount; section?: string }[];

@@ -290,6 +290,8 @@ function Who({ ask, err, onBack, onPick }: { ask: string[]; err: string | null; 
 
 /** Words with their blanks drawn as blanks: "a call each Friday with [who you work with]". */
 const BLANK: Record<string, string> = { "[client]": "client", "[client contact]": "their contact", "[contact]": "contact", "[date]": "date", "[amount]": "price", "[name]": "name", "[number]": "number", "[your tool]": "your tool" };
+/** The same in a label nobody sees, only hears. */
+const spoken = (t: string) => t.replace(/\[[^\]]+\]/g, (m) => BLANK[m] ?? m);
 const Say = ({ t }: { t: string }) => <>{t.split(/(\[(?:client contact|client|contact|date|amount|name|number|your tool)\])/).map((x, i) => (BLANK[x] ? <i key={i} className="tpl-blank">{BLANK[x]}</i> : x))}</>;
 function Words({ body }: { body: string }) {
   const out: ReactNode[] = [];
@@ -322,9 +324,11 @@ function Check({ c, err, busy, onBack, onKeep }: { c: TemplateCheck; err: string
   const [price, setPrice] = useState<PriceRead | null>(c.price);
   const [see, setSee] = useState<null | "price" | "out" | "stories" | number>(null);
   const mine = c.source === "merlin" ? "Merlin's words" : "Your words";
-  const fromOf = (i: number): CheckRow["from"] => from[i] ?? c.rows[i].from;
+  // Every line of a part may have come out for one name: said to be theirs, it is their part again.
+  const isBack = (g: CheckRow["gone"][number]) => g.l !== undefined && g.names.every((n) => back.includes(n));
+  const fromOf = (i: number): CheckRow["from"] => from[i] ?? (c.rows[i].from === "new" && c.rows[i].gone.some(isBack) ? "yours" : c.rows[i].from);
   const pill = (i: number) => (fromOf(i) === "yours" ? mine : fromOf(i) === "match" ? "Best match" : fromOf(i) === "sign" ? "Signed online" : "New each time");
-  const canTurn = (i: number) => c.rows[i].from === "yours" || !!c.rows[i].spare;
+  const canTurn = (i: number) => c.rows[i].from === "yours" || !!c.rows[i].spare || fromOf(i) === "yours";
   const turn = (i: number) => setFrom({ ...from, [i]: fromOf(i) === "yours" ? "new" : "yours" });
   // Names Merlin could not place are out until the member says they are theirs. Names it left in can still come out.
   const unsure = new Map<string, string>();
@@ -334,7 +338,7 @@ function Check({ c, err, busy, onBack, onKeep }: { c: TemplateCheck; err: string
     ...[...unsure].map(([name, line]) => ({ name, line, in: back.includes(name), flip: () => setBack(back.includes(name) ? back.filter((x) => x !== name) : [...back, name]) })),
     ...c.still.filter((n) => !unsure.has(n)).map((name) => ({ name, line: (lines.find((l) => l.includes(name)) ?? name).replace(/^(?:## |- )/, ""), in: !drop.includes(name), flip: () => setDrop(drop.includes(name) ? drop.filter((x) => x !== name) : [...drop, name]) })),
   ];
-  const out = c.rows.flatMap((r, p) => r.gone.filter((g) => !(g.l !== undefined && g.names.every((n) => back.includes(n)))).map((g) => ({ p, text: withNames(g) })));
+  const out = c.rows.flatMap((r, p) => r.gone.filter((g) => !isBack(g)).map((g) => ({ p, text: withNames(g) })));
   const rows = c.rows.map((r, i) => ({ r, i }));
   const shown = all || edit ? rows : rows.slice(0, FIRST_ROWS);
   const save = () =>
@@ -343,7 +347,7 @@ function Check({ c, err, busy, onBack, onKeep }: { c: TemplateCheck; err: string
       ...(price !== c.price ? { price } : {}),
       from,
       off,
-      back: c.rows.flatMap((r, p) => r.gone.flatMap((g) => (g.l !== undefined && g.names.every((n) => back.includes(n)) ? [{ p, l: g.l, names: g.names }] : []))),
+      back: c.rows.flatMap((r, p) => r.gone.flatMap((g) => (isBack(g) ? [{ p, l: g.l, names: g.names }] : []))),
       drop,
     });
   return (
@@ -358,15 +362,15 @@ function Check({ c, err, busy, onBack, onKeep }: { c: TemplateCheck; err: string
               <li key={i} className={off.includes(i) ? "off" : ""} data-from={fromOf(i)}>
                 {edit ? (
                   <>
-                    <span className="tpl-row-t">{r.title}</span>
+                    <span className="tpl-row-t"><Say t={r.title} /></span>
                     {off.includes(i) ? null : canTurn(i) ? (
-                      <button type="button" className={`tpl-pill turn ${fromOf(i)}`} aria-label={`${r.title}: ${pill(i)}. Change`} onClick={() => turn(i)}>{pill(i)} <Ic n="chev" s={14} /></button>
+                      <button type="button" className={`tpl-pill turn ${fromOf(i)}`} aria-label={`${spoken(r.title)}: ${pill(i)}. Change`} onClick={() => turn(i)}>{pill(i)} <Ic n="chev" s={14} /></button>
                     ) : <span className={`tpl-pill ${fromOf(i)}`}>{pill(i)}</span>}
-                    <button type="button" className="tpl-x" aria-label={off.includes(i) ? `Put ${r.title} back` : `Leave ${r.title} out`} onClick={() => setOff(off.includes(i) ? off.filter((x) => x !== i) : [...off, i])}>{off.includes(i) ? "Put back" : <Ic n="x" s={16} />}</button>
+                    <button type="button" className="tpl-x" aria-label={off.includes(i) ? `Put ${spoken(r.title)} back` : `Leave ${spoken(r.title)} out`} onClick={() => setOff(off.includes(i) ? off.filter((x) => x !== i) : [...off, i])}>{off.includes(i) ? "Put back" : <Ic n="x" s={16} />}</button>
                   </>
                 ) : (
                   <button type="button" className="tpl-row" onClick={() => setSee(i)}>
-                    <span className="tpl-row-t">{r.title}</span>
+                    <span className="tpl-row-t"><Say t={r.title} /></span>
                     <span className={`tpl-pill ${off.includes(i) ? "" : fromOf(i)}`}>{off.includes(i) ? "Left out" : pill(i)}</span>
                   </button>
                 )}
@@ -421,8 +425,8 @@ function Check({ c, err, busy, onBack, onKeep }: { c: TemplateCheck; err: string
         </Sheet>
       ) : null}
       {typeof see === "number" ? (
-        <Sheet title={c.rows[see].title} onClose={() => setSee(null)}>
-          {fromOf(see) === "yours" ? <Words body={c.rows[see].body} /> : <p>{fromOf(see) === "match" ? "Merlin picks the case studies that fit each new client." : fromOf(see) === "sign" ? "Your client signs on the page." : c.rows[see].long ? "Too long to keep, so it is written new for each client." : "Written new for each client, so nothing from this one is kept."}</p>}
+        <Sheet title={spoken(c.rows[see].title)} onClose={() => setSee(null)}>
+          {fromOf(see) === "yours" ? <Words body={[c.rows[see].body, ...c.rows[see].gone.filter(isBack).map(withNames)].filter(Boolean).join("\n")} /> : <p>{fromOf(see) === "match" ? "Merlin picks the case studies that fit each new client." : fromOf(see) === "sign" ? "Your client signs on the page." : c.rows[see].long ? "Too long to keep, so it is written new for each client." : "Written new for each client, so nothing from this one is kept."}</p>}
           {canTurn(see) ? <button type="button" className="tpl-soft wide" onClick={() => turn(see)}>{fromOf(see) === "yours" ? "Write it new each time" : `Keep ${mine === "Your words" ? "your" : "Merlin's"} words`}</button> : null}
         </Sheet>
       ) : null}
@@ -452,6 +456,9 @@ function PriceSheet({ sells, price, onClose, onDone }: { sells: TplSells; price:
   const [total, setTotal] = useState<number>(price?.total ?? price?.first?.amount ?? 0);
   const [hour, setHour] = useState<number>(price?.hourly ?? 0);
   const [hours, setHours] = useState<number>(price?.hours ?? 0);
+  /** "$9,000 a month for 3 months, then $4,000": both amounts can change. */
+  const steps = kind === sells && kind !== "audit" && price?.first ? price.first.months : 0;
+  const [first, setFirst] = useState<number>(price?.first?.amount ?? 0);
   const [months, setMonths] = useState<number>(price?.months ?? 0);
   const hourly = kind === "advisory" && (hour > 0 || !month);
   const whole = kind === "project" || kind === "sprint";
@@ -460,10 +467,10 @@ function PriceSheet({ sells, price, onClose, onDone }: { sells: TplSells; price:
       ? { ...(total ? { total } : {}), ...(months ? { months } : {}) }
       : hourly
         ? { ...(hour ? { hourly: hour } : {}), ...(hours ? { hours } : {}) }
-        : { ...(price ?? {}), ...(month ? { monthly: month } : {}), ...(kind === "audit" && total ? { first: { amount: total, months: 1 } } : {}), ...(months ? { months } : {}) };
+        : { ...(price ?? {}), ...(month ? { monthly: month } : {}), ...(kind === "audit" && total ? { first: { amount: total, months: 1 } } : steps && first ? { first: { amount: first, months: steps } } : {}), ...(months ? { months } : {}) };
     if (!whole && !hourly) {
       delete p.total, delete p.hourly, delete p.hours;
-      if (kind !== "audit" && kind !== sells) delete p.first;
+      if (kind !== "audit" && !(steps && first)) delete p.first;
       if (!month) delete p.monthly;
       if (!months) delete p.months;
       if (p.then !== undefined) p.then = month || p.then;
@@ -475,8 +482,8 @@ function PriceSheet({ sells, price, onClose, onDone }: { sells: TplSells; price:
       <div className="tpl-chips" role="radiogroup" aria-label="What you sell">
         {TPL_SELLS.map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}>{SELLS_NAME[k]}</button>)}
       </div>
-      {kind === "audit" ? <Amount label="The audit" v={total} set={setTotal} step={500} /> : null}
-      {whole ? <Amount label="The whole price" v={total} set={setTotal} step={500} /> : hourly ? <Amount label="An hour" v={hour} set={setHour} step={5} /> : <Amount label="A month" v={month} set={setMonth} step={500} />}
+      {kind === "audit" ? <Amount label="The audit" v={total} set={setTotal} step={500} /> : steps ? <Amount label={steps === 1 ? "The first month" : `The first ${steps} months`} v={first} set={setFirst} step={500} /> : null}
+      {whole ? <Amount label="The whole price" v={total} set={setTotal} step={500} /> : hourly ? <Amount label="An hour" v={hour} set={setHour} step={5} /> : <Amount label={steps ? "Then, a month" : "A month"} v={month} set={setMonth} step={500} />}
       {hourly ? <Pick label="Hours a month" all={[5, 10, 20, 40]} v={hours} set={setHours} none="As needed" /> : <Pick label="For how long" all={whole ? [1, 2, 3, 6] : [3, 6, 9, 12]} v={months} set={setMonths} none="No end" unit="months" />}
     </Sheet>
   );

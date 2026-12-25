@@ -51,7 +51,7 @@ async function oneAtATime<R>(work: () => Promise<R>): Promise<R> {
 export interface CheckRow {
   title: string;
   from: TplFrom;
-  /** Their words as they will be kept. */
+  /** Their words as they will be kept, or would be if they keep a part that is written new each time. */
   body: string;
   /** What came out. `l`: this line goes back with one tap, once its names are theirs. */
   gone: { text: string; names: string[]; why: string; l?: number }[];
@@ -148,7 +148,7 @@ function checkOf(p: PendingTemplate, t: TemplateRead | null, bank: boolean): Tem
         return { text: g.text, names: g.theirs ? [] : g.names, why: g.why, ...(back !== undefined ? { l: back } : {}) };
       });
       // A first page is called what it is: its own title is the old file's name.
-      return { title: x.kind === "cover" ? "Opening" : x.title, from: x.from, body: x.kind === "investment" ? "" : x.body, gone, ...(x.spare && x.from === "new" ? { spare: true as const } : {}), ...((x as { long?: true }).long || part?.long ? { long: true as const } : {}) };
+      return { title: x.kind === "cover" ? "Opening" : x.title, from: x.from, body: x.kind === "investment" ? "" : x.body || x.spare || "", gone, ...(x.spare && x.from === "new" ? { spare: true as const } : {}), ...((x as { long?: true }).long || part?.long ? { long: true as const } : {}) };
     }),
     taken: t ? takenWords(t.taken) : "",
     client: t?.client ?? null,
@@ -208,7 +208,7 @@ export async function startKind3(token: string | null, kind: unknown, nowMs = Da
   PI.buildGate(s, me.id, nowMs);
   const k = READY.find((x) => x.sells === kind);
   if (!k) throw new ProposalProblem("Pick one of the six kinds.");
-  const parts: PendingPart[] = k.parts.map((p) => ({ title: p.title, called: p.title, label: p.label ?? p.title, kind: p.kind, from: p.from, body: p.body ?? "" }));
+  const parts: PendingPart[] = k.parts.map((p) => ({ title: p.title, called: p.title, label: p.label ?? "", kind: p.kind, from: p.from, body: p.body ?? "" }));
   const pending: PendingTemplate = { id: rid("pt"), at: new Date(nowMs).toISOString(), source: "merlin", name: SELLS_NAME[k.sells], sells: k.sells, price: null, parts, stories: [], salt: randomBytes(12).toString("base64url"), marks: [] };
   await write(token, nowMs, (l) => void (l.pending = pending));
   return checkOf(pending, null, evidenceOpen(s, me.id, nowMs));

@@ -23,10 +23,10 @@ export const TPL_PENDING_DAYS = 7;
 const KIND: Record<Part, BlockKind> = { cover: "cover", letter: "summary", heard: "heard", outcomes: "outcomes", plan: "plan", how: "how", scope: "custom", out: "custom", needs: "custom", risks: "custom", next: "custom", other: "custom", person: "operator", about: "operator", proof: "proof", price: "investment", terms: "terms", agreement: "terms", sign: "accept" };
 /** Blocks the page holds once. A second one keeps its words under its own title. */
 const ONCE: readonly BlockKind[] = ["cover", "summary", "heard", "outcomes", "plan", "how", "operator", "proof", "investment", "terms", "accept"];
-/** The small label over a part whose kind the page has no name for. The second is used when their own title says the same. */
-const LABEL: Partial<Record<Part, [string, string]>> = { scope: ["What you get", "The work"], out: ["Not included", "Limits"], needs: ["What I need", "From you"], risks: ["Risks", "What could go wrong"], next: ["Next steps", "After this"], other: ["More", "Details"] };
+/** The small label over a part whose kind the page has no name for, when it says something their own title doesn't. */
+const LABEL: Partial<Record<Part, [string, string]>> = { scope: ["What you get", "The work"], out: ["Not included", "Limits"], needs: ["What I need", "From you"], risks: ["Risks", "What could go wrong"], next: ["Next steps", "After this"] };
 export const labelFor = (part: Part, title: string): string => {
-  const [a, b] = LABEL[part] ?? ["More", "Details"];
+  const [a, b] = LABEL[part] ?? ["", ""];
   return same(a, title) ? b : a;
 };
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -40,12 +40,12 @@ export function pendingParts(t: Pick<TemplateRead, "parts">): (PendingPart & { l
     return {
       title: p.title.replace(/\s+/g, " ").trim().slice(0, 120) || CALLED[p.part],
       called: CALLED[p.part],
-      label: labelFor(p.part, p.title),
+      label: p.label || labelFor(p.part, p.title),
       kind,
       from: p.from,
       body: p.body,
       ...(p.spare ? { spare: p.spare } : {}),
-      ...(p.from === "yours" && lines.length ? { lines: lines.map((g) => ({ text: g.text, at: g.at, ...(g.s !== undefined ? { s: g.s } : {}), ...(g.mark ? { mark: g.mark } : {}), n: g.names.length })) } : {}),
+      ...(lines.length ? { lines: lines.map((g) => ({ text: g.text, at: g.at, ...(g.s !== undefined ? { s: g.s } : {}), ...(g.mark ? { mark: g.mark } : {}), n: g.names.length })) } : {}),
       ...(p.long ? { long: true as const } : {}),
     };
   });
@@ -110,13 +110,17 @@ export interface TplChanges {
   drop?: string[];
   price?: PriceRead | null;
 }
+/** A row of figures: "90+ bookkeepers | 11 carriers served". */
+const FIGURE = /^\W*\d[\d,.]*\s?(?:\+|%|x|k|m)?\s+\p{L}/iu;
 /** The parts as the member left them. `refuse` says no to a name that is the old client's. */
 export function changed(parts: PendingPart[], c: TplChanges, refuse: (name: string) => boolean): PendingPart[] {
   const drop = (c.drop ?? []).filter((x) => x.trim().length >= 2);
   return parts.flatMap((p0, i) => {
     if (c.off?.includes(i)) return [];
     const p = structuredClone(p0);
+    // Every line of a part may have come out for one name. Said to be theirs, it is their part again.
     const backs = (c.back ?? []).filter((b) => b.p === i && p.lines?.[b.l] && b.names.length === p.lines[b.l].n && !b.names.some((x) => refuse(x) || drop.some((d) => same(d, x))));
+    if (backs.length && p.from === "new") (p.from = "yours"), (p.body = p.spare ?? "");
     // From the last line up, so an earlier one still stands where it did.
     for (const b of backs.sort((x, y) => p.lines![y.l].at - p.lines![x.l].at || y.l - x.l)) p.body = put(p.body, p.lines![b.l], b.names);
     const want = c.from?.[i];
@@ -182,6 +186,15 @@ export function cleanPrice(raw: unknown): PriceRead | null {
   if (amount(f.amount, 10_000_000)) out.first = { amount: amount(f.amount, 10_000_000)!, months: Math.round(amount(f.months, 120) ?? 1) };
   if (amount(sh.pct, 100)) out.share = { pct: amount(sh.pct, 100)!, of: "revenue" };
   if (r.renews === "month" || r.renews === "quarter" || r.renews === "year") out.renews = r.renews;
+  if (out.then) {
+    // "Months 1 to 3: $9,000 a month. From month 4: $4,000": two steps of one price.
+    if (!out.first && out.monthly && out.months && out.monthly !== out.then) {
+      out.first = { amount: out.monthly, months: out.months };
+      out.monthly = out.then;
+      delete out.months;
+    } else if (out.first || !out.monthly) out.monthly = out.then;
+    delete out.then;
+  }
   return Object.keys(out).length ? out : null;
 }
 /** The fee rows a page starts with: what they usually charge for this, theirs to change. */
@@ -223,6 +236,11 @@ export function pageText(body: string): string {
     const short = (c: string) => c.split(/\s+/).length <= 4 && !/\d/.test(c) && !/[.!?]$/.test(c);
     const head = rows.length >= 3 && rows[0].every(short) && rows.slice(1).some((r) => !r.every(short)) ? rows.shift()! : null;
     for (const r of rows) {
+      // Three figures side by side weigh the same.
+      if (r.length > 1 && r.every((c) => FIGURE.test(c))) {
+        out.push(...r.map((c) => `- ${c}`));
+        continue;
+      }
       // "01 | Read the bills": the number belongs to the name after it.
       const cells = /^\W*\d{1,2}\W*$/.test(r[0]) && r.length > 2 ? r.slice(1) : r;
       const heads = head ? head.slice(head.length - cells.length) : [];
