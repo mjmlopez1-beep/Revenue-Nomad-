@@ -140,6 +140,7 @@ const REGISTERED: [string, string, string][] = [
   ["NETWORKS_DAILY", "lib/visitors/store.ts", "Networks whose kind is asked in one day, 1 credit each and within CREDITS_DAILY, everyone together; server only (test-visitors)."],
   ["NETWORKS_MONTH_MAX", "lib/visitors/store.ts", "The same in one month: 100 credits; server only (test-visitors)."],
   ["LOOK_ALERTS_DAILY", "lib/visitors/tick.ts", "Slack posts about companies looking that one member gets in a day; server only (test-visitors)."],
+  ["BLOCK_LOOKUPS_DAILY", "lib/visitors/store.ts", "Free lookups one block of addresses may use in a day, so one line can't use up everyone's; server only (checked at its edge in test-visitors)."],
   ["SITE_LOOKUPS_DAILY", "lib/visitors/store.ts", "Free lookups one member's website may use in a day; server only (test-visitors)."],
   ["LOOKUPS_WAITING_MAX", "lib/visitors/store.ts", "Lookups under way at once; a visit past it is dropped; server only (test-visitors)."],
   ["ROWS_DAILY", "lib/visitors/store.ts", "Totals kept for one day, everyone together; server only (test-visitors)."],

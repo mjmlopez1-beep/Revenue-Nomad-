@@ -28,7 +28,7 @@ import { inWorker } from "../worker/role";
 import { giveWay } from "../stateCopy";
 import { spendOf } from "../worker/runs";
 import { visitorSitesOn, visitorsOn } from "./env";
-import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, MEMBER_CREDITS_MAX, NAMES_MONTH_MAX, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, dayOf, hostOf, inUsZone, monthOf, networkOf, publicAddress, settleFn, type Hit, type Settled, type VisitorPlan } from "./core";
+import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, MEMBER_CREDITS_MAX, NAMES_MONTH_MAX, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, blockOf, dayOf, hostOf, inUsZone, monthOf, networkOf, publicAddress, settleFn, type Hit, type Settled, type VisitorPlan } from "./core";
 import { visitorPlan } from "./plan";
 import { nameKeyOf, whoseNetwork, type Ask, type Found, type How, type Kind, type OnFile, type Ruled } from "./owner";
 import { HIT_PRICE, KIND_PRICE, sourcesNow } from "./sources";
@@ -37,6 +37,8 @@ import { HIT_PRICE, KIND_PRICE, sourcesNow } from "./sources";
 export const LOOKUPS_DAILY = 5_000;
 /** Of those, what one member's website may use in a day, so one busy or abused site never takes everyone's. */
 export const SITE_LOOKUPS_DAILY = 500;
+/** Free lookups one block of addresses (core.ts blockOf) may use in a day: one IPv6 line holds 65,536 networks, and each would be a new visitor. */
+export const BLOCK_LOOKUPS_DAILY = 50;
 /** Firecrawl credits in one day and one month, all in, whatever is asked for them. RN_VISITORS_CREDITS_DAY and RN_VISITORS_CREDITS_MONTH change them. */
 export const CREDITS_DAILY = 100;
 export const CREDITS_MONTH_MAX = 1_000;
@@ -565,6 +567,10 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
   if (!from || nowMs < st.restTill || nowMs < (st.failed.get(hash) ?? 0) || st.asking.size >= LOOKUPS_WAITING_MAX) return { s: "later" };
   const used = st.used.get(site.key) ?? 0;
   if (site.kind === "website" && used >= SITE_LOOKUPS_DAILY) return { s: "later" };
+  const block = `block ${hashed(blockOf(address), nowMs)}`;
+  const byBlock = st.used.get(block) ?? 0;
+  if (byBlock >= BLOCK_LOOKUPS_DAILY) return { s: "later" };
+  st.used.set(block, byBlock + 1);
   st.used.set(site.key, used + 1);
   const day = dayOf(nowMs);
   // One at a time, so a limit's last one is never taken twice.

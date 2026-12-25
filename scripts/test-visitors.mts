@@ -1666,6 +1666,12 @@ try {
     check("a website two companies on file share is given for the name it is shown as, never for the other's", elders.join() === "0,1", elders);
     await db.query("DELETE FROM visitor_days WHERE company = 'elder.example'");
     await db.query("DELETE FROM visitor_named WHERE company = 'elder.example'");
+    // One line that sends every network it holds, all day.
+    const sprayed = Array.from({ length: 60 }, (_, i) => `2001:db8:aa:${(i + 1).toString(16)}::1`);
+    for (const a of [...sprayed, "2001:db8:ab:1::1"]) nets.set(a, net("AS64958 Maple Grove Broadband LLC"));
+    const asks = async (list: string[], at = NOW) => { const n = asked.net.length; for (const a of list) await visit(a, "ben-books", at); return asked.net.length - n; };
+    const spray = [await asks(sprayed), await asks(["2001:db8:ab:1::1"])];
+    check("one line of 65,536 networks has 50 lookups a day, and the next visitor is still looked up", S.BLOCK_LOOKUPS_DAILY === 50 && spray.join() === "50,1", spray);
     // A source that doesn't answer.
     const mute = [211, 212, 213, 214].map((n) => `192.0.2.${n}`);
     for (const a of mute) nets.set(a, null);
