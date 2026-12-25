@@ -10,7 +10,7 @@
 import { typedHex } from "../brand/color";
 import { withLogo } from "../brand/look";
 import { onPicks, pack, sweepLogos, unpackLook } from "../brand/logos";
-import { brandOf, readingNow } from "../brand/site";
+import { brandOf, readingNow, sweepSites } from "../brand/site";
 import { CORNERS, CORNERS_SAY, LETTERS, LETTERS_SAY, LOGO_TOO_BIG, type BrandPicks, type Corners, type KeptLook, type Letters, type Whose } from "../brand/types";
 import { uploadedLogo } from "../brand/upload";
 import { ProposalProblem } from "../store";
@@ -121,6 +121,7 @@ export async function logo3(token: string | null, id: string, rev: unknown, byte
   const v = await change(token, id, { rev }, origin, nowMs, (was) => ({ picks: { ...was, upload: logo, logo: "up" }, said: ["Logo uploaded"] }));
   // A logo nobody uses any more goes when a new one comes.
   void (async () => {
+    await sweepSites(nowMs);
     const { s, me } = await I.who(token);
     await sweepLogos(me.id, JSON.stringify([s.p3lib?.[me.id] ?? null, (s.proposals ?? []).filter((p) => p.memberId === me.id).map((p) => [p.p3?.look ?? null, p.sends.map((x) => x.doc.p3?.brand ?? null)])]), nowMs);
   })().catch(() => undefined);

@@ -115,6 +115,17 @@ async function readDisk(domain: string): Promise<Kept | null> {
     return null;
   }
 }
+/** Websites nobody has asked about in half a year are forgotten (well past the 90 days a paid look counts). */
+const OLD_MS = 180 * DAY;
+export async function sweepSites(nowMs = Date.now()): Promise<number> {
+  let n = 0;
+  for (const f of await fs.readdir(folder()).catch(() => [] as string[])) {
+    if (!/^[0-9a-f]{32}\.json(\.tmp)?$/.test(f)) continue;
+    const at = await fs.stat(path.join(folder(), f)).catch(() => null);
+    if (at && nowMs - at.mtimeMs > OLD_MS) await fs.rm(path.join(folder(), f), { force: true }).then(() => n++, () => undefined);
+  }
+  return n;
+}
 /** False when it could not be written: then nothing may be paid for on the strength of it. */
 async function writeDisk(domain: string, kept: Kept): Promise<boolean> {
   try {

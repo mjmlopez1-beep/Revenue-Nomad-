@@ -317,12 +317,15 @@ const round = (n: number) => Math.round(n * 100) / 100;
 
 /** "Larkfield is now Birchwell": the page tells of a company that ended, and the brand on it is the other one's. */
 const ENDED = /\b(is|are) (now|part of|joining)\b|\b(joins|joined|acquired|acquires|merges?|merged|formerly|has become|becomes|rebrand(ed|s)?)\b/i;
+/** Where a company's own page may stand under the host's address, an outage page above all. */
+const PAGE_HOST = /^(pages\.dev|netlify\.app|vercel\.app|herokuapp\.com|github\.io|azurewebsites\.net|webflow\.io|cloudfront\.net|web\.app|onrender\.com|amazonaws\.com)$/;
 /** An address that opens another is still the same company when their names agree ("getlarkfield.example" opens "larkfield.example"). */
 export function sameCompany(asked: string, opened: string, p: PageRead | null): boolean {
   const [a, b] = [asked, opened].map((d) => plain(d.split(".")[0]));
   if (a === b || (a.length >= 4 && b.includes(a)) || (b.length >= 4 && a.includes(b))) return true;
   // A buyer's page about the company it bought carries that name too: the address it stands at has to agree with it as well.
+  if (PAGE_HOST.test(opened)) return !!p?.name && !ENDED.test(p.name) && carries(p.name, [a]);
   // "hbl" of "Harborline Data": its letters in order, from the first.
   const short = (name: string) => b.length >= 2 && b.length <= 5 && [...name].reduce((n, c) => (c === b[n] ? n + 1 : n), 0) === b.length && name[0] === b[0];
-  return !!p?.name && !ENDED.test(p.name) && carries(p.name, [a]) && (carries(p.name, [b]) || short(plain(p.name)));
+  return !!p?.name && !ENDED.test(p.name) && carries(p.name, [a]) && !/[|,:\u00b7\u2013\u2014]| - |\bby\b/i.test(p.name.replace(/, (inc|llc|ltd|co|corp)\b\.?/i, "")) && (carries(p.name, [b]) || short(plain(p.name)));
 }

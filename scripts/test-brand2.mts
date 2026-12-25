@@ -342,6 +342,40 @@ part("5. Traps real sites set");
 }
 
 /* ===================================================================================== */
+part("5b. The largest pages");
+{
+  const top = '<!doctype html><html><head><title>Larkfield Energy</title><link rel="stylesheet" href="/site.css"></head><body>';
+  const text = "<p>We work with people who want the job done once and done well. Tell us what you need.</p>";
+  const most = (one: string, n: number) => one.repeat(Math.floor(n / one.length));
+  const large: Record<string, [string, string?]> = {
+    "a sheet whose colors are named after each other": [`${top}${text}</body>`, `:root{--primary:var(--a,1);--a:${"var(--a,1)".repeat(38)}var(--z)}`],
+    "one with 20,000 of them": [`${top}${text}</body>`, `:root{--primary:var(--a0);${Array.from({ length: 20_000 }, (_, i) => `--a${i}:var(--a${i + 1}) var(--a${i + 1})`).join(";")}}`],
+    "many links under many rules": [`${top}${text}${most("<a href=/>x</a>", 1_000_000)}</body>`, most("*{color:red}", 1_000_000)],
+    "a block with a long class list and many pictures": [`${top}<div class="${most("abcdefg ", 700_000)}">${most("<img src=a.png>", 700_000)}</div></body>`],
+    "links deep inside blocks": [`${top}${"<div class=x>".repeat(239)}${most("<a href=/ class=y>x</a>", 1_400_000)}</body>`],
+    "one drawing used ten thousand times": [`${top}<svg style="display:none"><symbol id="big" viewBox="0 0 9 9">${'<path d="M0 0h1"/>'.repeat(5800)}</symbol></svg>${'<a href="/"><svg viewBox="0 0 9 9"><use href="#big"/></svg></a>'.repeat(10_000)}</body>`],
+    "a name a million letters long": [`${top}<script type="application/ld+json">${JSON.stringify({ "@type": "Organization", name: `Larkfield${most(", ", 1_300_000)}x` })}</script></body>`],
+  };
+  const slow: string[] = [];
+  for (const [what, [body, style]] of Object.entries(large)) {
+    const c0 = process.cpuUsage();
+    let last = performance.now();
+    let stop = 0;
+    const beat = setInterval(() => ((stop = Math.max(stop, performance.now() - last)), (last = performance.now())), 5);
+    await readSite("larkfield.example", { home: async () => ({ url: "https://larkfield.example/", html: body }), css: async () => style ?? "", image: async () => null } as Parameters<typeof readSite>[1], iso(0));
+    clearInterval(beat);
+    const c = process.cpuUsage(c0);
+    const ms = (c.user + c.system) / 1000;
+    if (ms > 3_000 || stop > 3_500) slow.push(`${what}: ${Math.round(ms)} ms of work, longest stop ${Math.round(stop)} ms`);
+  }
+  check(`${Object.keys(large).length} pages as large as a page may be: each answered within 3 seconds of work`, !slow.length, slow);
+  const c1 = process.cpuUsage();
+  await uploadedLogo(new Uint8Array(Buffer.from(`<svg viewBox="0 0 9 9" fill="var(--p)"><style>svg{--p:var(--a,1);--a:${"var(--a,1)".repeat(38)}var(--z)}</style><path d="M0 0h9v9z" fill="var(--p)"/></svg>`)));
+  const c2 = process.cpuUsage(c1);
+  check("  and an uploaded drawing whose colors are named after each other", (c2.user + c2.system) / 1000 < 3_000, c2);
+}
+
+/* ===================================================================================== */
 part("6. The second look");
 {
   const screen = async (ground: string, button: string, share: number) => {
@@ -467,14 +501,15 @@ part("7b. Whose website it is");
   check("a registrar, a name for sale, a buyer, a new owner, or one shared word is not", !no.length, no);
   const same: [string, string, boolean][] = [["Larkfield Energy", "Larkfield Energy, Inc.", true], ["Larkfeild Energy", "Larkfield Energy", true], ["Larkfield Energy", "Larkfield Foods", false], ["Kanto", "Canta", false], ["Pinecrest Labs", "Millbrook AI", false]];
   check("a client's name put right is the same client, another name is not", same.every(([a, b, y]) => sameClient(a, b) === y), same.filter(([a, b, y]) => sameClient(a, b) !== y));
+  check("its own page at a host's address, while its site is down, is still its own", sameCompany(at, "pages.dev", { name: "Larkfield" } as never) && !sameCompany(at, "facebook.com", { name: "Larkfield" } as never));
   const buyer = site("dunmeregroup.example", "Dunmere Group", { "/": html(page({ title: "Larkfield | Dunmere Group", logo: home('<img src="/logo.svg" alt="Dunmere Group">') })), "/logo.svg": svg(logo(MARKS.bars("#6b3f1d"), "dunmere", "#6b3f1d")) });
   const pg = (name: string) => ({ name }) as Parameters<typeof sameCompany>[2];
-  check("an address that opens its buyer's page about it is the buyer's", !sameCompany(at, buyer.domain, pg("Larkfield, a Dunmere brand")) && !sameCompany("millpond.example", buyer.domain, pg("Millpond | Dunmere Group")));
+  check("an address that opens its buyer's page about it is the buyer's", !sameCompany(at, buyer.domain, pg("Larkfield by Dunmere Group")) && !sameCompany("millpond.example", buyer.domain, pg("Millpond | Dunmere Group")));
 }
 
 /* ===================================================================================== */
 part("8. The network, and what is kept");
-const { brandOf, brandTest, claimOf, forgetBrands, readingNow, storedBrand, SURE_MS, PAID_MS, UNSURE_MS, SHUT_MS, SOFT_MS } = await import("@/lib/proposals/brand/site");
+const { brandOf, brandTest, claimOf, forgetBrands, readingNow, sweepSites, storedBrand, SURE_MS, PAID_MS, UNSURE_MS, SHUT_MS, SOFT_MS } = await import("@/lib/proposals/brand/site");
 const { createHash } = await import("node:crypto");
 const fileFor = (d: string) => path.join(brandTest.dir!, `${createHash("sha256").update(d).digest("hex").slice(0, 32)}.json`);
 const onDisk = (d: string) => {
@@ -662,6 +697,8 @@ part("9. Money");
   check("nothing of a website is in the members' database", !/larkfield|harborline|data:image/i.test(JSON.stringify(await loadState())));
   await srv.close();
   brandTest.dir = path.join(dir, "brands");
+  const kept1 = readdirSync(brandTest.dir).length;
+  check("a website nobody asked about in half a year is forgotten, and not before", kept1 > 0 && (await sweepSites(Date.now() + 170 * DAY)) === 0 && (await sweepSites(Date.now() + 181 * DAY)) === kept1 && !readdirSync(brandTest.dir).length, kept1);
 }
 
 /* ===================================================================================== */

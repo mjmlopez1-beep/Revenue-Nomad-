@@ -34,6 +34,10 @@
 .k-look.k-look.k-look :is(.bg-dark, .bg-accent, .bg-cover, .bg-image) .pe-avatar { border: 1.5px solid currentColor; }
 .k-look.k-look.k-look :is(.bg-dark, .bg-accent, .bg-cover, .bg-image) .pe-quotes blockquote { border-color: currentColor; }
 
+/* The dark veil over a member's picture, deep enough for white words on a white picture. */
+.k-look.k-look .pe-block.bg-image { box-shadow: inset 0 0 0 9999px rgba(10, 16, 13, .26); }
+.k-look.k-look.k-look :is(.bg-dark, .bg-accent, .bg-cover, .bg-image) .pe-in :is(a, button):focus-visible { outline-color: currentColor; }
+
 /* ---------- the cover ---------- */
 .k-look.k-look .pe-block.bg-cover { background: var(--k-cover); color: var(--k-on); }
 .k-look.k-look .pe-block[data-kind="cover"] { padding-top: clamp(56px, 9vw, 104px); padding-bottom: clamp(64px, 10vw, 116px); }
@@ -74,6 +78,7 @@
 .k-look.k-look :is(.c3-btn, .pe-bb-accept) { border-radius: var(--k-r); font-weight: 700; }
 .k-look.k-look .pe-mount .c3-btn, .c3-sheet.k-look.k-look .c3-btn { background: var(--k-accb); color: var(--k-onaccb); }
 .k-look.k-look .c3-bar { background: var(--k-deep); color: var(--k-ondeep); } .k-look.k-look .c3-bar span { color: var(--k-deep2); opacity: 1; }
+.k-look.k-look .c3-bar .c3-btn:focus-visible { outline-color: currentColor; outline-offset: -5px; }
 .k-look.k-look .c3-bar .c3-btn { background: var(--k-accd); color: var(--k-onaccd); }
 .k-look.k-look .c3 { color: var(--k-ink); }
 .k-look.k-look.k-look .c3 h2 { color: var(--k-ink); font-size: calc(clamp(28px, 4.6vw, 42px) * var(--k-scale)); }
@@ -84,6 +89,9 @@
 .k-look.k-look :is(.q-plan, .q-total) { background: #fff; border-color: var(--k-line); }
 .k-look.k-look.k-look .q-price { font-weight: var(--k-hw); letter-spacing: calc(-.02em * var(--k-tr)); }
 .k-look.k-look .q-sec > header { border-radius: calc(var(--k-rc) - 1px) calc(var(--k-rc) - 1px) 0 0; }
+.k-look.k-look .q-sec.q-opt:not(.on) .q-table { opacity: 1; }
+.k-look.k-look.k-look .q-sec.q-opt:not(.on) .q-table :is(.q-desc, .q-tr > span) { color: var(--k-soft); }
+.k-look.k-look.k-look :is(.q-desc small, dd small, .c3-mail .c3-link) { color: var(--k-soft); opacity: 1; }
 .k-look.k-look .c3-input { border-radius: min(var(--k-r), 14px); }
 .c3-sheet.k-look.k-look .c3-sheet-in { background: #fff; color: var(--k-ink); }
 .k-look.k-look :is(.c3-notice .sg-notice, .c3-sentwith .sg-sentwith a) { color: var(--k-soft); }
