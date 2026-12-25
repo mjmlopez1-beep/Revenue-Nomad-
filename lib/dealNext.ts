@@ -101,8 +101,12 @@ export interface DealNext {
   plain: string | null;
 }
 
-/** What goes out after a meeting now: a proposal, a contract, or neither while both are "Coming soon" (lib/soon.ts planShow). */
-export const sendsNow = (): "proposal" | "contract" | null => (!planShow().soon.includes("proposals") ? "proposal" : !planShow().soon.includes("contracts") ? "contract" : null);
+/** The page of a proposal or a contract is open now, not "Coming soon" (lib/soon.ts planShow). No step sends a member to a closed one. */
+const opens = (kind: "proposal" | "contract"): boolean => !planShow().soon.includes(kind === "contract" ? "contracts" : "proposals");
+/** What goes out after a meeting now: a proposal, a contract, or neither while both are "Coming soon". */
+export const sendsNow = (): "proposal" | "contract" | null => (opens("proposal") ? "proposal" : opens("contract") ? "contract" : null);
+/** The deal's own proposal or contract, while its page is open: the one a step can sign or send. */
+const paperNow = (f: Pick<NextFacts, "paper">) => (f.paper && opens(f.paper.kind) ? f.paper : null);
 
 /**
  * They wrote last: nothing went out from the member since the reply came in. `lastOut`: when the member's last note went out.
@@ -117,8 +121,9 @@ const withWho = (f: Pick<NextFacts, "who">) => (f.who ? ` with ${f.who}` : "");
 const PAPER = { proposal: { sign: "Countersign the proposal", tap: "Countersign it" }, contract: { sign: "Sign the contract: you are next", tap: "Sign the contract" } } as const;
 
 export function dealNext(f: NextFacts): DealNext {
+  const paper = paperNow(f);
   // Their signature is in and the member's is not: it waits on the member alone, wherever the deal stands.
-  if (f.paper?.mine && ["sent", "replied", "meeting", "proposal"].includes(f.stage)) return { key: "sign", title: PAPER[f.paper.kind].sign, button: PAPER[f.paper.kind].tap, plain: PAPER[f.paper.kind].sign };
+  if (paper?.mine && ["sent", "replied", "meeting", "proposal"].includes(f.stage)) return { key: "sign", title: PAPER[paper.kind].sign, button: PAPER[paper.kind].tap, plain: PAPER[paper.kind].sign };
   const intro = f.stage === "reach" || f.stage === "sent" ? f.intro ?? null : null;
   if (intro?.state === "asked") return { key: "nudge", title: `Nudge ${intro.by}${intro.on ? `, asked ${intro.on}` : ""}`, button: `Nudge ${intro.by}`, plain: "Nudge your introducer" };
   if (intro?.state === "answered") return { key: "answer", title: `Read what ${intro.by} wrote`, button: "Read the answer", plain: "Read what your introducer wrote" };
@@ -142,15 +147,16 @@ export function dealNext(f: NextFacts): DealNext {
     case "meeting": {
       if (f.again) return { key: "again", title: `Set up another call${withWho(f)}`, button: "Follow up", plain: "Set up another call" };
       // They asked for a proposal: that is what goes out, whether or not Merlin can build it yet.
-      const kind = f.paper?.kind ?? f.sends ?? (f.wants ? "proposal" : null);
+      const kind = paper?.kind ?? f.sends ?? (f.wants ? "proposal" : null);
       if (!kind) return { key: "follow", title: `Follow up${withWho(f)}`, button: "Follow up", plain: "Follow up" };
-      const what = f.paper ? `Send the ${kind}` : kind === "contract" ? "Send your contract" : "Send a proposal";
+      const what = paper ? `Send the ${kind}` : kind === "contract" ? "Send your contract" : "Send a proposal";
       return { key: "send", title: what, button: "Follow up", plain: what };
     }
     case "proposal":
       if (f.slipped) return { key: "moved", title: "Ask for a new start month", button: "Follow up", plain: "Ask for a new start month" };
       if (f.said) return { key: "signed", title: "They said yes. Get it signed", button: "Follow up", plain: "Get it signed" };
-      return { key: "check", title: `Check in on your ${f.paper?.kind ?? "proposal"}`, button: "Follow up", plain: "Check in" };
+      // Signed by the client while the page it is signed on is "Coming soon": the line says whose turn it is, and no button leads there.
+      return { key: "check", title: f.paper?.mine ? PAPER[f.paper.kind].sign : `Check in on your ${f.paper?.kind ?? "proposal"}`, button: "Follow up", plain: "Check in" };
     case "won":
       if (f.seat) return { key: "client", title: "Your seat here is confirmed", button: "Open the deal", plain: null };
       return { key: "seat", title: f.terms ? "Add it as your seat" : "Add the terms and your seat", button: "Open the deal", plain: "Add it as your seat" };
@@ -178,7 +184,7 @@ export function nextAt(f: NextFacts, co: string): string {
     case "book":
       return `Follow up${withWho(f)} at ${co} to book a meeting`;
     case "send":
-      return (f.paper?.kind ?? f.sends) === "contract" ? `Send ${co} your contract` : `Send ${co} a proposal`;
+      return (paperNow(f)?.kind ?? f.sends) === "contract" ? `Send ${co} your contract` : `Send ${co} a proposal`;
     case "sign":
       return f.paper!.kind === "contract" ? `Sign your contract with ${co}` : `Countersign your proposal to ${co}`;
     case "check":
@@ -291,7 +297,8 @@ export function stepCard(f: NextFacts, co: string | null, o: { own?: boolean; on
     case "book":
       return { title: `Follow up${withWho(f)}${at}${on} to book a meeting.`, button: "Draft follow-up" };
     case "send": {
-      const what = (f.paper?.kind ?? f.sends) === "contract" ? "your contract" : f.paper ? "your proposal" : "a proposal";
+      const paper = paperNow(f);
+      const what = (paper?.kind ?? f.sends) === "contract" ? "your contract" : paper ? "your proposal" : "a proposal";
       return { title: `Send ${own ? who ?? "them" : name} ${what}${on}.`, button: "Draft a note" };
     }
     case "sign":
