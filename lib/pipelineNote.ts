@@ -10,6 +10,7 @@
  */
 import { NEUTRAL_VOICE, expandContractions, styleOf, type VoiceFormality, type VoiceProfile, type VoiceStyle } from "./voice";
 import type { Channel, Stage } from "./pipeline";
+import type { NextFacts, NextKey } from "./dealNext";
 import { followUpStory, type Gate, type MemberProof, type StoryCompany, type StoryFact } from "./outreachStory";
 
 export interface FollowFacts {
@@ -31,6 +32,12 @@ export interface FollowFacts {
   story?: { company: StoryCompany; proof: MemberProof | null; sentDay: string | null; as: string } | null;
   /** Always a note: with nothing new on file, a short nudge that claims nothing (Home's Follow up), never a refusal. */
   nudge?: boolean;
+  /** The deal's next step (lib/dealNext.ts), where it says more than the stage: another call, a yes to sign, a start month that passed. */
+  step?: NextKey | null;
+  /** How the last call went ("nocall": it didn't happen). */
+  how?: NextFacts["how"];
+  /** Nothing was ever sent to this person: it is a first note, not a follow-up. */
+  fresh?: boolean;
 }
 
 type Tone = Record<VoiceFormality, string>;
@@ -76,6 +83,51 @@ function sentences(f: FollowFacts): { subject: string; lines: Tone[] } {
   }
 }
 
+/** The note for a step the stage alone doesn't say. Null: the stage's own note is right. */
+function stepNote(f: FollowFacts): ReturnType<typeof sentences> | null {
+  const co = f.company;
+  const area = f.me.fn ? `${f.me.fn} at ${co}` : co;
+  if (f.fresh)
+    return {
+      subject: f.me.fn ? `${f.me.fn} at ${co}` : `About ${co}`,
+      lines: [
+        { casual: `I've been in touch with the team at ${co} and wanted to include you.`, neutral: `I've been in touch with the team at ${co}, and I'd like to include you.`, formal: `I have been in touch with the team at ${co}, and I would like to include you.` },
+        { casual: `Got 15 minutes to talk about ${area}?`, neutral: `Would you have 15 minutes to talk about ${area}?`, formal: `Would you have 15 minutes to discuss ${area}?` },
+        { casual: "If someone else is the right person, just point me to them.", neutral: "If someone else is the right person, please point me to them.", formal: "If someone else is the right person, please direct me to them." },
+      ],
+    };
+  if (f.step === "again") {
+    const missed = f.how === "nocall";
+    return {
+      subject: missed ? "A new time for our call" : "Our next call",
+      lines: [
+        missed ? { casual: "Sorry we missed each other.", neutral: "I'm sorry we missed each other.", formal: "I am sorry we missed each other." } : { casual: "Thanks for the call.", neutral: "Thanks for making the time to talk.", formal: "Thank you for making the time to talk." },
+        missed ? { casual: `Can we find a new time to talk about ${area}?`, neutral: `Could we find a new time to talk about ${area}?`, formal: `Would you have another time to discuss ${area}?` } : { casual: "Can we set up the next one?", neutral: "Could we set up our next call?", formal: "Could we arrange our next call?" },
+        { casual: "Send me a couple of times that work for you.", neutral: "Send me a couple of times that suit you and I'll work around them.", formal: "If you share a few times that suit you, I'll work around them." },
+      ],
+    };
+  }
+  if (f.step === "signed")
+    return {
+      subject: `Next steps with ${co}`,
+      lines: [
+        { casual: `Thanks for saying yes, I'm looking forward to working with ${co}.`, neutral: `Thank you for saying yes. I'm looking forward to working with ${co}.`, formal: `Thank you for your decision. I look forward to working with ${co}.` },
+        { casual: "What do you need from me to get it signed?", neutral: "Is there anything you need from me to get it signed?", formal: "Is there anything you need from me before it can be signed?" },
+        { casual: "Once it's signed I'll set up our first week.", neutral: "Once it's signed I'll plan our first week.", formal: "Once it is signed, I will plan our first week." },
+      ],
+    };
+  if (f.step === "moved")
+    return {
+      subject: `Your start date at ${co}`,
+      lines: [
+        { casual: `The start month we talked about for ${co} has passed.`, neutral: `The start month we discussed for ${co} has passed.`, formal: `The start month we discussed for ${co} has passed.` },
+        { casual: "When would you like me to begin?", neutral: "When would you like the work to begin?", formal: "When would you like the work to begin?" },
+        { casual: "If plans have changed, just let me know.", neutral: "If your plans have changed, please let me know.", formal: "If your plans have changed, please let me know." },
+      ],
+    };
+  return null;
+}
+
 /** Nothing new on file and the follow-up is due all the same (Home's Follow up): short, polite, and it claims nothing. */
 function nudge(f: FollowFacts): ReturnType<typeof sentences> {
   const co = f.company;
@@ -105,9 +157,10 @@ function nudge(f: FollowFacts): ReturnType<typeof sentences> {
  */
 export function draftFollowUp(f: FollowFacts, voice?: VoiceProfile | VoiceStyle | null): { subject: string; body: string; gate?: Gate | null; facts?: StoryFact[] } {
   const v = voice ? styleOf(voice) : NEUTRAL_VOICE;
-  let t = sentences(f);
+  const own = stepNote(f);
+  let t = own ?? sentences(f);
   let facts: StoryFact[] | undefined;
-  if (f.stage === "sent" || !["replied", "meeting", "proposal"].includes(f.stage)) {
+  if (!own && (f.stage === "sent" || !["replied", "meeting", "proposal"].includes(f.stage))) {
     const st = f.story;
     const r = st
       ? followUpStory({ company: st.company, me: { first: f.me.first, name: f.me.name, as: st.as, fn: f.me.fn, proof: st.proof }, to: f.to ? { name: f.to, title: null } : null, mode: f.channel === "intro" ? "intro" : "talk" }, { day: st.sentDay })

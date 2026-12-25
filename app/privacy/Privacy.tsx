@@ -7,6 +7,7 @@
  * that kit, never on this page. Plain words, short sentences.
  */
 import { POD_SEES } from "@/lib/pods/core";
+import { pipe2On } from "@/lib/pipeline";
 import { VISITORS_CHANGE, VISITORS_PART, VISITORS_SERVICES, visitorsInPolicy } from "@/lib/policy/visitors";
 import { BACKUPS_GONE_DAYS, POLICY, dayWords } from "@/lib/policy/core";
 import { STEPS_NOTICE_DAYS } from "@/lib/policy/steps";
@@ -188,7 +189,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
             ) : null}
             <li>What you add to the exchange: facts about companies, seats, people and rates. These are your contributions. See &quot;What other members see&quot; below.</li>
             <li>Your messages to other members, and the reports you make about a message.</li>
-            <li>Your pipeline: the companies you reached out to, its stages, your notes and follow-ups.</li>
+            <li>Your pipeline: the companies you reached out to, its stages, your notes and follow-ups{pipe2On() ? ", the names and job titles of the people you add to a deal, your notes about calls, your reminders and the prices you type" : ""}.</li>
             {money && next ? <li>What you keep in Money: {MONEY_KEEPS}</li> : null}
             <li>
               Your proposals: drafts, the lines you accept from a call, and what you send for signature. A call&apos;s transcript is read in your browser and not sent to

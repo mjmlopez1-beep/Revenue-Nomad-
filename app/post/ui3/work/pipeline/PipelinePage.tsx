@@ -162,7 +162,7 @@ function PipelineBoard() {
     if (busy || r.stage === to) return;
     setBusy(true);
     const from = r.stage;
-    const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to });
+    const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to, from });
     setBusy(false);
     if (!res.ok) return toast(res.message, true);
     setLast(isMoveStage(from) ? { id: r.id, from, to, name: nameOf(r) } : null);
@@ -172,7 +172,7 @@ function PipelineBoard() {
   const undo = async () => {
     if (!last || busy) return;
     setBusy(true);
-    const res = await pipelineAct({ type: "pipeline.move", id: last.id, stage: last.from });
+    const res = await pipelineAct({ type: "pipeline.move", id: last.id, stage: last.from, from: last.to });
     setBusy(false);
     setLast(null);
     toast(res.ok ? `Back to ${STAGE_WORDS[last.from]}.` : res.message, !res.ok);
@@ -186,7 +186,7 @@ function PipelineBoard() {
     setBusy(true);
     let done = 0;
     for (const r of list) {
-      const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to });
+      const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to, from: r.stage });
       if (!res.ok) {
         toast(res.message, true);
         break;

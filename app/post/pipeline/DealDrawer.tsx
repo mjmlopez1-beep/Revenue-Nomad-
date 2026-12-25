@@ -21,7 +21,7 @@ import { useUi } from "../ui";
 import type { CoInfo } from "../model";
 import { SharePodButton } from "../pods/SharePod";
 import { useApp } from "../shell/pages";
-import { pipelineAct } from "../pipelineStore";
+import { pipelineAct, valueChange } from "../pipelineStore";
 import { AskReply, FixMenu, LogList, NoteBox } from "../PipelineParts";
 import { PassButton } from "../PeerSheets";
 import { openWay, useWayIn } from "../network/useWays";
@@ -174,7 +174,7 @@ export function DealDrawer({
               </button>
             )}
             {!open && r.fix.includes("reopen") && (
-              <button type="button" className="pl2-mini" disabled={busy} onClick={() => void run({ type: "pipeline.reopen", id: r.id })}>
+              <button type="button" className="pl2-mini" disabled={busy} onClick={() => void run({ type: "pipeline.reopen", id: r.id, from: r.stage })}>
                 Reopen it
               </button>
             )}
@@ -297,7 +297,7 @@ function ValueBox({ r, i }: { r: PipelineRec; i: CoInfo | undefined }) {
     if (busy) return;
     setBusy(true);
     setErr(null);
-    const res = await pipelineAct({ type: "pipeline.value", id: r.id, value: val.trim() || null, pitch: pitch.trim() || null } as never);
+    const res = await pipelineAct(valueChange(r, val, pitch) as never);
     setBusy(false);
     if (!res.ok) return setErr(res.message);
     toast(res.message);
@@ -310,7 +310,7 @@ function ValueBox({ r, i }: { r: PipelineRec; i: CoInfo | undefined }) {
       {!edit ? (
         <>
           <span className="pl2-small">
-            {won ? `Won at ${money(r.won!.monthly)} a month, from the terms. ${termTotalWords(r.won) ? `${termTotalWords(r.won)}. ` : ""}` : r.stage === "won" ? "Won, with no terms yet. Add the terms and the totals count it. " : r.value ? `${money(r.value)} a month, as you typed it. ` : "No value yet. Type what it is worth a month and the totals count it. "}
+            {won ? `Won at ${r.won!.project ? `${money(r.won!.rate)} once` : `${money(r.won!.monthly)} a month`}, from the terms. ${termTotalWords(r.won) ? `${termTotalWords(r.won)}. ` : ""}` : r.stage === "won" ? "Won, with no terms yet. Add the terms and the totals count it. " : r.value ? `${money(r.value)} a month, as you typed it. ` : "No value yet. Type what it is worth a month and the totals count it. "}
             {r.pitch ? `You pitch ${r.pitch}.` : "No seat set yet."}
           </span>
           <button ref={linkRef} type="button" className="pl2-link" onClick={() => setEdit(true)}>

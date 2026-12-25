@@ -18,6 +18,7 @@
 import type { DayCo, DayFollow, DayWay } from "./dayTypes";
 import { agoWords, factOf, firstName, type AskAnswer } from "./company/record";
 import { waitsOnMember } from "./dealNext";
+import { setAside } from "./pipeToday";
 import { SNOOZE_FOLLOW_UP_DAYS, noteSeen, planSeen, shortDay, type OpenedNote, type PipelineEntry, type PipelineRec, type PipelineView, type PlanDo } from "./pipeline";
 import type { Move } from "./moves";
 import type { CompanyRec } from "./tableTypes";
@@ -320,10 +321,12 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
     const who = via ?? (moved(e) ? wrote(e) : to(e));
     const at = (words: string) => (who && e.name ? `${e.name} · ${words}` : cap(words));
     const row = (rank: number, act: PlanSent["act"], when: string, iso: string, more: Partial<PlanSent> = {}): Row => ({ entry: e.id, co, who: who ? cap(who) : (e.name ?? "This company"), first: called(who, co), named: isName(who), when: at(when), act, seen: seen(e), waits: false, ...more, rank, ago: ago(iso) });
+    // "Pick a day" on Pipeline: put away until then.
+    const later = setAside(e, x.today);
     if (e.stage === "replied") {
       const day = e.dates.replied ?? e.updatedAt;
       const back = waitsOnMember(e, x.raw.get(e.id)?.lastOut ?? null);
-      return row(0, back ? "reply" : "follow", `replied ${agoWords(ago(day))}`, day);
+      return row(later ? 4 : 0, later ? null : back ? "reply" : "follow", `replied ${agoWords(ago(day))}`, day);
     }
     if (moved(e)) {
       const day = e.dates[e.stage] ?? e.updatedAt;
@@ -335,7 +338,7 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
     const m = made(e);
     if (m && e.intro?.yes) return row(1, "write", `introduced you ${agoWords(ago(m.madeAt!))}`, m.madeAt!);
     // The deal's own day, the one Pipeline and the morning email say.
-    const due = !!e.due && e.due <= x.today && !e.lateOff;
+    const due = !later && !!e.due && e.due <= x.today && !e.lateOff;
     const asked = e.intro?.status === "asked";
     const day = lastOut(e);
     return row(due ? 3 : 4, due ? "follow" : null, `${asked ? "asked" : e.follow ? "followed up" : "sent"} ${agoWords(ago(day))}`, day, { waits: true, ...(asked ? { intro: introAsk(e) } : {}) });

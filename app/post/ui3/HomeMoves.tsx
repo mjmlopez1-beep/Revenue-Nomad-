@@ -170,7 +170,7 @@ export function LateMoves({ late, total = late.length, today, pipe }: { late: re
                 <div className="hl-acts" role="group" aria-label={`${n.title}: ${name}`}>
                   {r.ask ? (
                     <>
-                      <button type="button" className="m-btn m-btn-primary m-btn-sm" data-late-act="replied" disabled={off} onClick={() => void run(r.id, { type: "pipeline.move", id: r.id, stage: "replied" })}>
+                      <button type="button" className="m-btn m-btn-primary m-btn-sm" data-late-act="replied" disabled={off} onClick={() => void run(r.id, { type: "pipeline.move", id: r.id, stage: "replied", from: r.stage })}>
                         They replied
                       </button>
                       <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-late-act="notyet" disabled={off} onClick={() => void run(r.id, { type: "pipeline.snooze", id: r.id })}>
