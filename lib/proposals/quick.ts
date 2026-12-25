@@ -30,7 +30,7 @@ import { blockDef, fieldDefaults, guidanceFor, moneyOf, newBlockId, placeholders
 import { blocksOfMine, isMineId, templatesOf } from "./mine";
 import { templateChoices } from "./kit";
 import { bestTemplate, properCase, statedTerms } from "./startCall";
-import { ProposalProblem, buildGate, callDraftIn, companyFor, createProposal, recOf, refuseOldClient, touch } from "./store";
+import { ProposalProblem, buildGate, callDraftIn, companyFor, createProposal, openCallDraft, recOf, refuseOldClient, reopened, touch } from "./store";
 import { sourceNamesOf, titleOfMine } from "./mine";
 import { aiConfigured, aiModel, aiTestBase } from "./aiConfig";
 import { budgetOf, countProposalIn, newProposalGate } from "./aiUsage";
@@ -210,8 +210,8 @@ export async function quickProposal(token: string | null, a: QuickArgs, origin?:
   const fromCall = recorder && callId ? { recorder, id: callId } : undefined;
   // A second tap on the same call opens the draft already made from it (the call trigger's too).
   if (fromCall) {
-    const had = callDraftIn(s, me.id, fromCall);
-    if (had) return { proposal: recOf(had, nowMs, origin), opened: true, ai: { blocks: [], state: "none" }, prepared: true };
+    const had = await openCallDraft(me.id, fromCall, false, origin, nowMs);
+    if (had) return { proposal: had, opened: true, ai: { blocks: [], state: "none" }, prepared: true };
   }
   const kept = fromCall ? keptCall(me.id, fromCall.recorder, fromCall.id) : null;
   const pasted = typeof a.transcript === "string" ? a.transcript.replace(/\r\n?/g, "\n").trim().slice(0, 400_000) : "";
@@ -321,7 +321,7 @@ export async function quickProposal(token: string | null, a: QuickArgs, origin?:
     origin,
     nowMs,
     {
-      ...(fromCall ? { already: (d, memberId) => { const p = callDraftIn(d, memberId, fromCall); had = !!p; return p; } } : {}),
+      ...(fromCall ? { already: (d, memberId) => { const p = callDraftIn(d, memberId, fromCall, false, nowMs); had = !!p; return p && reopened(p, new Date(nowMs).toISOString()); } } : {}),
       // Where the fee came from, so nothing later replaces a fee the call or the member gave with Merlin's rate.
       make: async () => (_d, p) => void (feeSrc && p.fields["pricing.monthlyFee"] && (p.sources["pricing.monthlyFee"] = feeSrc)),
     },

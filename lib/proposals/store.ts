@@ -30,7 +30,7 @@ import { closeHiddenOn } from "../soon";
 import { upgradeUrl } from "../plan";
 import { publicBase } from "../links";
 import { p3For } from "./p3/flag";
-import { acceptIn, choiceRec3, client3, legacyBlocks, state3 } from "./p3/client";
+import { acceptIn, choiceRec3, client3, fresh3, legacyBlocks, state3 } from "./p3/client";
 import { STATE_SAY } from "./p3/types";
 import { TEMPLATES, blanksInWords, blanksOf, blockDef, docFields, fieldDefaults, rendered, templateBlocks, templateDef } from "./library";
 export { docFields };
@@ -657,12 +657,40 @@ export interface CreateOwn {
   make?: (companyId: string | null) => Promise<(s: State, p: StoredProposal) => void>;
 }
 
-/** A draft to work on: never shared, or every link withdrawn since. Not one accepted, declined, signed or set aside, or with a link still out. */
-export const isOpenDraft = (p: StoredProposal): boolean =>
-  p.sends.every((x) => (!!x.voided || !!x.passedTo) && !x.signed && !x.declined) && !(p.p3 && (p.p3.accepted || p.p3.marks.hand || p.p3.archivedAt));
+/**
+ * A draft to work on: one never shared, withdrawn by the member (reopened makes it a draft again), or whose link ran out
+ * unsigned (it can be edited and shared again). Never one live, signed or declined, or, in the rebuilt Proposals,
+ * accepted or set aside.
+ */
+export const isOpenDraft = (p: StoredProposal, nowMs = Date.now()): boolean => {
+  const st = p.p3 ? state3(p as StoredProposal & { p3: NonNullable<StoredProposal["p3"]> }, nowMs).state : statusOf(p, nowMs);
+  return ["draft", "void", "expired"].includes(st) && !p.p3?.archivedAt && !p.sends.some((x) => x.signed || x.declined);
+};
+/** One that also reads "Draft" everywhere: what "Draft ready" may be said of. */
+export const isReadyDraft = (p: StoredProposal, nowMs = Date.now()): boolean => isOpenDraft(p, nowMs) && statusOf(p, nowMs) === "draft";
 /** The member's newest open draft of this call. `p3`: only the rebuilt ones. */
-export const callDraftIn = (s: State, memberId: string, call: { recorder: string; id: string }, p3 = false): StoredProposal | null =>
-  [...(s.proposals ?? [])].reverse().find((p) => p.memberId === memberId && p.fromCall?.recorder === call.recorder && p.fromCall.id === call.id && (!p3 || !!p.p3) && isOpenDraft(p)) ?? null;
+export const callDraftIn = (s: State, memberId: string, call: { recorder: string; id: string }, p3 = false, nowMs = Date.now()): StoredProposal | null =>
+  [...(s.proposals ?? [])].reverse().find((p) => p.memberId === memberId && p.fromCall?.recorder === call.recorder && p.fromCall.id === call.id && (!p3 || !!p.p3) && isOpenDraft(p, nowMs)) ?? null;
+/** A withdrawn proposal worked on again is a draft: a new version, with the withdrawal in its history. Its old link stays dead. Nothing on any other. */
+export function reopened(p: StoredProposal, now: string): StoredProposal {
+  const at = currentSend(p)?.voided?.at;
+  if (!at) return p;
+  const note = `Withdrawn on ${fmtDay(Date.parse(at))}`;
+  if (p.p3) p.p3.log.push({ at: now, text: note });
+  else p.versions = [...(p.versions ?? []).filter((v) => v.version !== p.version), { version: p.version, at, title: p.title, blocks: structuredClone(p.blocks), fields: { ...p.fields }, pricing: p.pricing ? structuredClone(p.pricing) : null, note }].slice(-20);
+  p.version++;
+  touch(p, now);
+  return p;
+}
+/** This call's open draft, opened again (reopened), or null when it has none. */
+export async function openCallDraft(memberId: string, call: { recorder: string; id: string }, p3: boolean, origin?: string, nowMs = Date.now()): Promise<ProposalRec | null> {
+  const had = callDraftIn(await loadState(), memberId, call, p3, nowMs);
+  if (!had || !currentSend(had)?.voided) return had && recOf(had, nowMs, origin);
+  return T.mutate((s) => {
+    const p = callDraftIn(s, memberId, call, p3, nowMs);
+    return p && recOf(reopened(p, new Date(nowMs).toISOString()), nowMs, origin);
+  });
+}
 
 export async function createProposal(
   token: string | null,
@@ -794,8 +822,7 @@ export async function updateProposal(token: string | null, id: string, a: Propos
   }
 }
 
-/** `finish`: Merlin's own last changes to the copy, in the same save. */
-export async function duplicateProposal(token: string | null, id: string, origin?: string, nowMs = Date.now(), finish?: (s: State, copy: StoredProposal) => void): Promise<ProposalRec> {
+export async function duplicateProposal(token: string | null, id: string, origin?: string, nowMs = Date.now()): Promise<ProposalRec> {
   const seed = await loadSeed();
   const now = new Date(nowMs).toISOString();
   return T.mutate((s) => {
@@ -806,9 +833,10 @@ export async function duplicateProposal(token: string | null, id: string, origin
     const copy: StoredProposal = { ...structuredClone(p), id: newId("pr_"), title: `${p.title} (copy)`.slice(0, LIMITS.title), version: 1, sends: [], createdAt: now, updatedAt: now };
     delete copy.versions;
     delete copy.fromCall;
+    // Proposals, rebuilt: the page, fees and look only, never the first one's acceptance, contract or audit trail.
+    if (copy.p3) copy.p3 = fresh3(copy.p3, { at: now, log: "Duplicated from an earlier proposal", audit: `Duplicated from ${id}` });
     syncUsed(s, me.id, copy);
     s.proposals!.push(copy);
-    finish?.(s, copy);
     return recOf(copy, nowMs, origin);
   });
 }

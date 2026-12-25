@@ -13,6 +13,9 @@
  *  5. One call, one draft: two at once and one after the other, the quick start and the rebuilt one.
  *  6. Who was on the call fills in the signer only when one outside person was.
  *  7. A build that fails leaves the outline, or the page, exactly as it was, and says what to do.
+ *  8. The outline and the page change together: no words lost or moved, by the cases and by a random walk.
+ *  9. Terms follow the fees while they are Merlin's own words; the member's stay, and a difference stops Share.
+ * 10. What Merlin's answer makes up (a number, a name, a quote, a claim) is flagged and stops Share; what is on file, or typed, isn't.
  */
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -56,7 +59,7 @@ writeFileSync(
     billing: { members: { mem_jor: bill, mem_sam: bill }, events: [], payments: [], ended: [] },
     aiDrafts: { mem_jor: iso(-5 * DAY) },
     pipeline: { mem_jor: { entries: [{ id: "pe_1", companyId: "c_ald", stage: "meeting", pitch: "Interim head of sales", value: { amount: 9000, by: "you" }, to: {}, dates: { meeting: iso(-3 * DAY) }, via: { meeting: "you" }, log: [], createdAt: iso(-9 * DAY), updatedAt: iso(-3 * DAY) }] } },
-    evidence: { mem_jor: [ecase("ev_forecast001", { title: "Forecast the board could trust", clientName: "Kestrel Bio", problems: ["Forecast accuracy"], outcomes: [{ k: "Forecast miss", before: "31%", after: "8%" }], text: "The forecast missed every quarter and pipeline reviews ran on instinct. I rebuilt the pipeline review and the forecast call, and coached the managers weekly. The forecast miss went from 31% to 8% in two quarters." })] },
+    evidence: { mem_jor: [ecase("ev_forecast001", { title: "Forecast the board could trust", clientName: "Kestrel Bio", problems: ["Forecast accuracy"], outcomes: [{ k: "Forecast miss", before: "31%", after: "8%" }], text: "The forecast missed every quarter and pipeline reviews ran on instinct. I rebuilt the pipeline review and the forecast call, and coached the managers weekly. The forecast miss went from 31% to 8% in two quarters." }), ecase("ev_harbor00002", { title: "Referral desk rebuilt", clientNamed: true, clientName: "Harborline Data", clientLabel: "A health group", industry: "Healthcare", size: "51–200", revenue: "$5M–$10M", motion: "Channel", soldTo: "Patients", text: "Referral intake at Harborline Data was on paper. I moved it to one queue with a daily huddle, and answers the same day went from 40% to 95%." })] },
   }),
 );
 
@@ -122,7 +125,7 @@ const OUTLINE = {
 const page = (plan = "- Days 1 to 30: diagnose") => ({
   blocks: [
     { block_id: "cover", title: "Cover", body: "For Vera Tran.", heading: "A forecast you can call.", quotes: [] },
-    { block_id: "heard", title: "What we heard", body: "Alderbrook hired eight account executives this year, and bookings did not move.", heading: "Eight new reps, the same bookings.", quotes: [{ text: "Every quarter the forecast is a guess until week ten", who: "Marcus" }] },
+    { block_id: "heard", title: "What we heard", body: "The team hired eight account executives this year, and bookings did not move.", heading: "Eight new reps, the same bookings.", quotes: [{ text: "Every quarter the forecast is a guess until week ten", who: "Marcus" }] },
     { block_id: "plan", title: "30/60/90 plan", body: plan, heading: "The first 90 days", quotes: [] },
   ],
 });
@@ -261,6 +264,12 @@ await section("1. A stop leaves nothing, or a whole proposal", async () => {
     const am = await P3.amend3(JOR, f.proposal.id, O);
     check("  and is on the list, though the accepted one was set aside", !am.archived && !!am.p3.amends && am.p3.audit.map((e) => e.kind).join() === "amendment");
     check("an amendment starts from the fees that were accepted", am.p3.money.rows[0].amount === f.p3.accepted!.money.rows[0].amount && am.p3.money.rows[0].amount === 18500, am.p3.money.rows);
+  }
+  {
+    const f = await acceptedDraft();
+    const j = (await (await post(PROPS, "/api/proposals", { op: "duplicate", id: f.proposal.id }, JOR)).json()) as { id: string };
+    const c = await stored(j.id);
+    check("a copy by the older route carries no acceptance, contract or trail", !!c.p3 && !c.p3.accepted && !c.p3.contract && c.p3.audit.length === 1 && (await P3.get3(JOR, j.id, O)).state === "draft", c.p3 && Object.keys(c.p3));
   }
   const two = await acceptedDraft();
   const [a, b] = await Promise.all([P3.amend3(JOR, two.proposal.id, O), P3.amend3(JOR, two.proposal.id, O)]);
@@ -401,11 +410,36 @@ await section("5. One call, one draft", async () => {
     check("a live one: not \"Draft ready\"", (await ready("not_back00001")) === null);
     await P3.mark3(JOR, id, { state: "draft" }, O);
     check("  taken back to draft: \"Draft ready\", and the same call opens it", (await ready("not_back00001")) === id && (await start("not_back00001", { manual: true })).proposal.id === id);
-    await P3.publish3(JOR, id, {}, O);
+    const back = await S.getProposal(JOR, id, O);
+    check("  its status is Draft, and its history says when it was withdrawn", back.status === "draft" && back.send === null && back.history.length === 1 && back.history[0].status === "void" && /^Withdrawn on [A-Z][a-z]+ \d+, \d{4}$/.test((await stored(id)).p3!.log.find((l) => /^Withdrawn/.test(l.text))?.text ?? ""));
+    const again = await P3.publish3(JOR, id, {}, O);
+    check("  shared again: a new link, and the withdrawn one stays dead", !!again.link && (await stored(id)).sends.length === 2 && !!(await stored(id)).sends[0].voided);
     const second = await start("not_back00001", { manual: true });
     check("  live again: a new start is a new draft", second.proposal.id !== id && (await ready("not_back00001")) === second.proposal.id);
     await P3.archive3(JOR, second.proposal.id, true, O);
     check("  archived: neither ready nor opened", (await ready("not_back00001")) === null);
+    // A link that ran out unsigned.
+    let x = await start("not_late00001", { manual: true });
+    x = await P3.build3(JOR, x.proposal.id, {}, O);
+    for (const b of x.p3.blocks.filter((q) => !q.body)) if (!["investment", "accept", "proof"].includes(b.kind)) x = await P3.patch3(JOR, x.proposal.id, { block: { id: b.id, body: "Mine." } }, O);
+    await P3.patch3(JOR, x.proposal.id, { start: "Monday, January 11", signer: { name: "Vera Tran", email: "vera@alderbrooklabs.example" } }, O);
+    const l1 = (await P3.publish3(JOR, x.proposal.id, { linkDays: 14 }, O)).link;
+    const late = Date.now() + 20 * DAY;
+    const lateOne = await P3.start3(JOR, { text: "", call: { recorder: "granola", id: "not_late00001" } }, O, late);
+    const l2 = (await P3.publish3(JOR, lateOne.proposal.id, { linkDays: 14 }, O, late)).link;
+    check("a link that ran out unsigned: the same proposal opens, and shares again with a new link", lateOne.proposal.id === x.proposal.id && lateOne.state === "expired" && !!l2 && l2 !== l1, lateOne.state);
+    // The older kind, withdrawn.
+    const q0 = await quick("not_old000001");
+    const wait = q0.proposal.id;
+    await S.updateProposal(JOR, wait, { blocks: [{ id: "a", blockId: "cover", title: "Cover", body: "For Birchwell. The fee is $9,000 a month." }], setFields: { "pricing.monthlyFee": "$9,000" }, signer: { name: "Vera Tran", email: "vera@birchwell.example" } }, O);
+    await S.sendProposal(JOR, wait, {}, O);
+    await S.voidProposal(JOR, wait, O);
+    check("an older proposal withdrawn: not \"Draft ready\" while it reads withdrawn", (await S.getProposal(JOR, wait, O)).status === "void" && (await ready("not_old000001")) === null);
+    const q1 = await quick("not_old000001");
+    const now1 = await S.getProposal(JOR, wait, O);
+    check("  started again from the call: the same one, a draft everywhere, with the withdrawal in its history", q1.opened && q1.proposal.id === wait && q1.proposal.status === "draft" && now1.status === "draft" && now1.send === null && (await ready("not_old000001")) === wait && now1.history[0].status === "void" && /^Withdrawn on /.test(now1.versions?.[0].note ?? ""), { s: now1.status, v: now1.versions });
+    const q2 = await quick("not_old000001");
+    check("  and again: nothing more changes", q2.proposal.id === wait && q2.proposal.version === q1.proposal.version && (await stored(wait)).versions!.length === 1);
     const hand = await start("not_hand00001", { manual: true });
     await P3.build3(JOR, hand.proposal.id, {}, O);
     check("a page not shared yet is ready", (await ready("not_hand00001")) === hand.proposal.id);
@@ -439,7 +473,7 @@ await section("6. Who was on the call", async () => {
   check("  one of them with no email still counts", !s, s);
   s = await go([{ name: "", email: "vera@alderbrooklabs.example" }]);
   check("an email with no name: kept, the name left to fill in", s?.name === "" && s.email === "vera@alderbrooklabs.example", s);
-  s = await go([{ name: "Vera Tran", email: "not an email <x>" }, 5, null]);
+  s = await go([{ name: "Vera Tran", email: "not an email <x>" }]);
   check("a name with a broken email: the name, the email left to confirm", s?.name === "Vera Tran" && s.email === "", s);
   s = await go([...Array.from({ length: 59 }, (_, i) => ({ name: `Colleague ${i}`, email: `c${i}@reyesandco.example` })), vera, { name: "Marcus Bell", email: "marcus@alderbrooklabs.example" }]);
   check("a list too long to read whole: nobody is guessed", !s, s);
@@ -455,8 +489,12 @@ await section("6. Who was on the call", async () => {
     s = await go([p]);
     check(`the member's own second address is never the signer: ${say}`, !s, s);
   }
-  s = await go([{ name: "", email: "jordan.reyes@mail.example" }, vera]);
-  check("  and beside it, the one outside person still is", s?.name === "Vera Tran", s);
+  for (const p of [{ email: "j.reyes@mail.example" }, { email: "reyesj@mail.example" }, { email: "jordanr@mail.example" }, { email: "reyes@mail.example" }, { email: "jordan.reyes@mail.example" }, { name: "J. Reyes" }, { name: "Reyes, Jordan", email: "x@mail.example" }, { name: "Jordy Reyes", email: "jordy@mail.example" }, { name: "Jordan's iPhone" }, { name: "Jordan R" }, {}, { phone: "+15550100" }, null]) {
+    s = await go([p, vera]);
+    if (s) check(`an entry that may be the member, or says nobody, beside one outside person: nobody is guessed: ${JSON.stringify(p)}`, false, s);
+  }
+  s = await go([{ name: "Jordan Reyes" }, vera]);
+  check("the member by their full name, with one outside person: that person", s?.name === "Vera Tran", s);
   s = await go([{ name: "Jordan Blake", email: "jordan@alderbrooklabs.example" }]);
   check("  a client who shares only the first name is their own person", s?.name === "Jordan Blake", s);
   s = await go([vera, { email: "marcus at alderbrook" }]);
@@ -534,14 +572,14 @@ await section("7. A build that fails changes nothing", async () => {
     check("  and a rebuild keeps its words under the new name", words(t)[2] === "Week by week: Words for Timeline.", words(t));
     await realMutate((d) => void (d.proposals!.find((q) => q.id === tid)!.p3!.outline.find((q) => q.title === "Week by week" || q.title === "Timeline")!.title = "Timeline"));
     t = await P3.build3(JOR, tid, { text: CALL }, O);
-    check("  a page renamed before titles were kept in step loses nothing either", words(t)[2] === "Timeline: Words for Timeline.", words(t));
+    check("  a page renamed before titles were kept in step loses nothing either", words(t)[2] === "Week by week: Words for Timeline.", words(t));
     const ord = t.p3.blocks.map((b) => b.id);
     t = await P3.patch3(JOR, tid, { order: [ord[0], ord[2], ord[1], ...ord.slice(3)] }, O);
     const moved = words(t);
     t = await P3.build3(JOR, tid, { text: CALL }, O);
     check("two of a kind put in another order: a rebuild keeps both, in that order", moved[0].startsWith("What the team") && words(t).join("|") === moved.join("|"), { moved, now: words(t) });
     t = await P3.patch3(JOR, tid, { outline: t.p3.outline.filter((q) => q.title !== "What the team said").map((q) => (q.title === "Governance" ? { ...q, title: "Who decides" } : q)) }, O);
-    check("one of the two removed from the outline, another section renamed there: the rest keep their own words", words(t).join("|") === "What the board said: Words for What the board said.|Timeline: Words for Timeline.|Who decides: Words for Governance.", words(t));
+    check("one of the two removed from the outline, another section renamed there: the rest keep their own words", words(t).join("|") === "What the board said: Words for What the board said.|Week by week: Words for Timeline.|Who decides: Words for Governance.", words(t));
     (outline = OUTLINE), (build = page());
   }
 
@@ -592,25 +630,13 @@ await section("7. A build that fails changes nothing", async () => {
     check("  with a page there: it stays, and the member edits it by hand", /page stays as it was\. Edit it by hand\.$/.test(again), again);
   }
 
-  // Merlin off at the first build, then back.
+  // Merlin off at the first build: by hand, and by hand from then on.
   {
     const c = await P3.start3(JOR, { text: CALL, companyName: "Alderbrook Labs" }, O);
-    const cid = c.proposal.id;
     process.env.RN_AI_DRAFTS = "0";
-    let t = await P3.build3(JOR, cid, {}, O);
-    check("Merlin off at the first build: laid out by hand, saying so", t.p3.by === "manual" && t.p3.stage === "page" && /isn't available right now/.test(t.p3.manualWhy ?? ""));
-    const of = (v: typeof t, k: string) => v.p3.blocks.find((b) => b.kind === k)!;
-    t = await P3.patch3(JOR, cid, { block: { id: of(t, "heard").id, body: "What I heard, in my words.", notes: "Say this slowly." } }, O);
-    t = await P3.patch3(JOR, cid, { block: { id: of(t, "terms").id, body: "My own terms." } }, O);
-    t = await P3.patch3(JOR, cid, { block: { id: of(t, "plan").id, notes: "Ask about the board date." } }, O);
+    const t = await P3.build3(JOR, c.proposal.id, {}, O);
     process.env.RN_AI_DRAFTS = "1";
-    const n = aiCalls;
-    t = await P3.build3(JOR, cid, { text: CALL }, O);
-    check("Merlin back: a build writes what was empty, and it is Merlin's again", aiCalls === n + 1 && t.p3.by === "merlin" && !t.p3.manualWhy && /diagnose/.test(of(t, "plan").body), { by: t.p3.by, plan: of(t, "plan") });
-    check("  every word the member typed is as it was, their notes too", of(t, "heard").body === "What I heard, in my words." && of(t, "heard").notes === "Say this slowly." && of(t, "terms").body === "My own terms." && of(t, "plan").notes === "Ask about the board date.", t.p3.blocks);
-    t = await P3.build3(JOR, cid, { text: CALL }, O);
-    check("  and the next build leaves them too", of(t, "heard").body === "What I heard, in my words." && of(t, "terms").body === "My own terms.");
-    check("  none of this is in the client's page", !/"mine"|"waiting"/.test(JSON.stringify(t.preview)));
+    check("Merlin off at the first build: laid out by hand, saying so, with nothing more kept about it", t.p3.by === "manual" && t.p3.stage === "page" && /isn't available right now/.test(t.p3.manualWhy ?? "") && !/"waiting"|"mine"/.test(JSON.stringify(await stored(c.proposal.id))));
   }
 
   // Stopped by the member.
@@ -643,6 +669,17 @@ await section("7. A build that fails changes nothing", async () => {
     e2 = await liveEnd({ op: "build3", id: b0.proposal.id, manual: true }, JOR);
     await settle();
     TI.mutate = realMutate;
+    /** The stop lands once the first save of a kind is done. */
+    const stopAfterSave = () => void (TI.mutate = (async (...a: Parameters<typeof realMutate>) => { const v = await realMutate(...a); stopNow(); return v; }) as typeof realMutate);
+    const had = (await all()).length;
+    stopAfterSave();
+    const e4 = await liveEnd({ op: "start3", text: CALL, companyName: "Alderbrook Labs", manual: true }, JOR);
+    TI.mutate = realMutate;
+    check("a stop just after it was saved is too late: the proposal opens, and nothing says it wasn't saved", e4.t === "done" && (await all()).length === had + 1 && !!(await stored(e4.result!.proposal.id)), e4.message);
+    stopAfterSave();
+    const e5 = await liveEnd({ op: "build3", id: e4.result!.proposal.id }, JOR);
+    TI.mutate = realMutate;
+    check("  the same for a page", e5.t === "done" && (await stored(e4.result!.proposal.id)).p3!.stage === "page", e5.message);
     check("  or as the page is about to be saved", e2.t === "error" && JSON.stringify(await stored(b0.proposal.id)) === snap, e2.message);
   }
 
@@ -653,6 +690,206 @@ await section("7. A build that fails changes nothing", async () => {
   const n = aiCalls;
   const wp = await P3.build3(JOR, w.proposal.id, { manual: true }, O);
   check("the member may choose to write Merlin's outline by hand", aiCalls === n && wp.p3.stage === "page" && wp.p3.by === "manual" && /You chose/.test(wp.p3.manualWhy ?? ""));
+});
+
+type V = Awaited<ReturnType<typeof P3.get3>>;
+const FIXED = ["cover", "terms", "investment", "accept", "proof"];
+const freeOf = <T extends { kind: string }>(xs: T[]) => xs.filter((x) => !FIXED.includes(x.kind));
+const wordsIn = (v: V) => freeOf(v.p3.blocks).map((b) => `${b.title}: ${b.body}`).join(" | ");
+/** A page with these sections, each block with words of its own (W1, W2, ...). */
+const pageOf = async (secs: [string, string][]): Promise<V> => {
+  let v = await P3.start3(JOR, { text: CALL, companyName: "Alderbrook Labs" }, O);
+  const id = v.proposal.id;
+  await realMutate((d) => {
+    const x = d.proposals!.find((p) => p.id === id)!.p3!;
+    x.outline = [x.outline.find((o) => o.kind === "cover")!, ...secs.map(([kind, title], i) => ({ id: `q${i}`, kind: kind as never, title, line: "" })), ...x.outline.filter((o) => ["terms", "investment", "accept", "proof"].includes(o.kind))];
+  });
+  build = { blocks: [{ ...page().blocks[0], body: "For the team." }, ...secs.map(([k, t]) => ({ block_id: k, title: t, body: "x", heading: "", quotes: [] }))] };
+  v = await P3.build3(JOR, id, {}, O);
+  let i = 0;
+  for (const b of freeOf(v.p3.blocks)) v = await P3.patch3(JOR, id, { block: { id: b.id, body: `W${++i}` } }, O);
+  build = page();
+  return v;
+};
+
+await section("8. The outline and the page change together", async () => {
+  const set = (v: V, outlineNow: unknown[]) => P3.patch3(JOR, v.proposal.id, { outline: outlineNow }, O);
+  let v = await pageOf([["plan", "Plan"], ["plan", "Plan"]]);
+  let o = v.p3.outline;
+  v = await set(v, o.filter((q) => q.id !== freeOf(o)[0].id));
+  check("the same title twice, the first removed: the second keeps its words", wordsIn(v) === "Plan: W2", wordsIn(v));
+  v = await pageOf([["plan", "Plan"], ["plan", "Plan"]]);
+  o = v.p3.outline;
+  v = await set(v, [o[0], o[2], o[1], ...o.slice(3)]);
+  check("the same title twice, swapped: the words swap too", wordsIn(v) === "Plan: W2 | Plan: W1", wordsIn(v));
+  v = await pageOf([["plan", "Plan A"], ["heard", "Heard"]]);
+  o = v.p3.outline;
+  v = await set(v, [o[0], { kind: "plan", title: "Plan B", line: "" }, ...o.slice(2)]);
+  check("one removed and another of its kind added in one save: the new one is empty", wordsIn(v) === "Plan B:  | Heard: W2", wordsIn(v));
+  v = await pageOf([["custom", "Why now"]]);
+  o = v.p3.outline;
+  v = await set(v, [o[0], { kind: "custom", title: "Why now", line: "" }, ...o.slice(1)]);
+  check("a new section with an existing one's title, put before it: the words stay with the old one", wordsIn(v) === "Why now:  | Why now: W1", wordsIn(v));
+  v = await pageOf([["custom", "概要"], ["custom", "計画"]]);
+  o = v.p3.outline;
+  v = await set(v, o.filter((q) => q.title !== "概要"));
+  check("titles not in Latin letters are told apart", wordsIn(v) === "計画: W2", wordsIn(v));
+  v = await P3.patch3(JOR, v.proposal.id, { addBlock: { title: "概要", body: "N" } }, O);
+  check("  and a new one keeps its own title", /概要: N/.test(wordsIn(v)) && !/copy/.test(wordsIn(v)), wordsIn(v));
+
+  const edit = (sections: [string, string][]) => ({ role: "", start: "", days_a_week: "", term_months: 6, notice_days: 30, options: [], sections: [{ kind: "cover", title: "Cover", line: "" }, ...sections.map(([kind, title]) => ({ kind, title, line: "" }))], money_rows: OUTLINE.money_rows.map((m) => ({ ...m, option: "" })), changes: ["Renamed"] });
+  v = await pageOf([["custom", "Why now"], ["heard", "Heard"]]);
+  build = edit([["custom", "Why this quarter"], ["heard", "Heard"]]);
+  v = await P3.edit3(JOR, v.proposal.id, { instruction: "rename Why now to Why this quarter" }, O);
+  check("Merlin renames a section as asked: its words go with it", wordsIn(v) === "Why this quarter: W1 | Heard: W2", wordsIn(v));
+  build = edit([["custom", "Risks"], ["heard", "Heard"]]);
+  v = await P3.edit3(JOR, v.proposal.id, { instruction: "remove Why this quarter and add a section on risks" }, O);
+  check("  one taken out and another put in as asked: the new one is empty", wordsIn(v) === "Risks:  | Heard: W2", wordsIn(v));
+  build = page();
+  v = await pageOf([["custom", "New section"], ["custom", "Governance"]]);
+  await realMutate((d) => void (d.proposals!.find((p) => p.id === v.proposal.id)!.p3!.blocks.find((b) => b.title === "New section")!.title = "Why now"));
+  v = await P3.patch3(JOR, v.proposal.id, { money: v.p3.money }, O);
+  check("a page on file with a block renamed before the two were kept in step, then fees saved: its words and its name stay", wordsIn(v) === "Why now: W1 | Governance: W2", wordsIn(v));
+
+  // A random walk, the same each run: whatever is done, each section keeps its own words and title.
+  let seed = 20261225;
+  const rnd = (n: number) => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) % n;
+  const POOL = ["Plan", "Plan", "Scope", "概要", "計画", "Scope "];
+  const wrong: string[] = [];
+  let steps = 0;
+  for (let run = 0; run < 16; run++) {
+    await realMutate((d) => void (d.proposals = d.proposals!.slice(-20)));
+    v = await pageOf([["plan", "Plan"], ["plan", "Plan"], ["heard", "Heard"], ["custom", "Scope"], ["custom", "概要"]]);
+    const id = v.proposal.id;
+    /** Each section's id with its block: by its place within its kind, as the page is laid out. */
+    const now = () => {
+      const seen: Record<string, number> = {};
+      return new Map(v.p3.blocks.map((b) => [v.p3.outline.filter((s) => s.kind === b.kind)[(seen[b.kind] = (seen[b.kind] ?? -1) + 1)]?.id ?? `none-${b.id}`, b]));
+    };
+    let want = new Map([...now()].filter(([, b]) => !FIXED.includes(b.kind)).map(([k, b]) => [k, `${b.title.trim()}: ${b.body}`]));
+    for (let i = 0; i < 14; i++) {
+      const op = rnd(9);
+      const at = [...now()].filter(([, b]) => !FIXED.includes(b.kind));
+      const outlineNow = v.p3.outline;
+      const [sid, b] = at[rnd(at.length)] ?? [];
+      const t = POOL[rnd(POOL.length)];
+      const known = new Set(outlineNow.map((s) => s.id));
+      const gone = b ? `${b.title.trim()}: ${b.body}` : "";
+      if (op === 0 && b) (v = await P3.patch3(JOR, id, { block: { id: b.id, title: t } }, O)), want.set(sid!, `${t.trim()}: ${b.body}`);
+      if (op === 1 && b) (v = await set(v, outlineNow.map((s) => (s.id === sid ? { ...s, title: t } : s)))), want.set(sid!, `${t.trim()}: ${b.body}`);
+      if (op === 2) v = await P3.patch3(JOR, id, { order: v.p3.blocks.map((q) => q.id).map((q) => [rnd(1000), q] as const).sort((m, n) => m[0] - n[0]).map((q) => q[1]) }, O);
+      if (op === 3) v = await set(v, outlineNow.map((s) => [rnd(1000), s] as const).sort((m, n) => m[0] - n[0]).map((q) => q[1]));
+      if (op === 4) v = await P3.patch3(JOR, id, { addBlock: { title: t, body: `A${run}-${i}`, after: v.p3.blocks[rnd(v.p3.blocks.length)].id } }, O);
+      if (op === 5 && b && at.length > 2) (v = await P3.patch3(JOR, id, { removeBlock: b.id }, O)), want.delete(sid!);
+      if (op === 6) (build = { blocks: [{ ...page().blocks[0], body: "For the team." }] }), (v = await P3.build3(JOR, id, {}, O));
+      if (op === 7) v = await P3.patch3(JOR, id, { money: v.p3.money }, O);
+      // One out and one in, in the same place, with a title already used.
+      if (op === 8 && b && at.length > 2) (v = await set(v, outlineNow.map((s) => (s.id === sid ? { kind: s.kind, title: t, line: "" } : s)))), want.delete(sid!);
+      steps++;
+      const got = new Map([...now()].filter(([, q]) => !FIXED.includes(q.kind)).map(([k, q]) => [k, `${q.title.trim()}: ${q.body}`]));
+      const fresh = [...got].filter(([k]) => !known.has(k) && !want.has(k));
+      const lost = [...want].filter(([k, w]) => got.get(k) !== w);
+      // A new section holds what it was given. One put in place of another comes empty, unless it has the same title: then it is that one, sent again without its id.
+      const odd = fresh.filter(([, w]) => (op === 4 ? !w.endsWith(`: A${run}-${i}`) : op === 8 ? !w.endsWith(": ") && !(w === gone && w.startsWith(`${t.trim()}: `)) : true));
+      if (lost.length || odd.length || got.size !== want.size + fresh.length) wrong.push(`run ${run} step ${i} op ${op}: ${JSON.stringify(lost)} ${JSON.stringify(odd)}`);
+      want = got;
+    }
+  }
+  check(`a random walk of ${steps} changes to the outline and the page, titles used twice included: no words lost or moved`, !wrong.length, wrong.slice(0, 4));
+});
+
+await section("9. Terms and the fees", async () => {
+  const terms = (v: V) => v.p3.blocks.find((b) => b.kind === "terms")!;
+  const fees = (v: V, m: Record<string, unknown>) => P3.patch3(JOR, v.proposal.id, { money: { ...v.p3.money, ...m } }, O);
+  const clash = (v: V) => v.ready.filter((r) => /^Terms say/.test(r.label)).map((r) => r.label);
+  const built = async () => {
+    build = page();
+    const s = await P3.start3(JOR, { text: CALL, companyName: "Alderbrook Labs" }, O);
+    const b = await P3.build3(JOR, s.proposal.id, { text: CALL }, O);
+    return P3.patch3(JOR, b.proposal.id, { start: "Monday, January 11" }, O);
+  };
+  let v = await built();
+  check("(the world: a page ready to share, its Terms from the fees)", v.canShare && /Initial term of 6 months/.test(terms(v).body) && /30 days' written notice/.test(terms(v).body), v.ready);
+  v = await fees(v, { termMonths: 12, noticeDays: 60 });
+  check("the term and notice change in the fees: Terms say the new ones, and Share stays open", /Initial term of 12 months/.test(terms(v).body) && /60 days' written notice/.test(terms(v).body) && !/\b6 months|30 days/.test(terms(v).body) && v.canShare, terms(v).body);
+  process.env.RN_AI_DRAFTS = "0";
+  v = await P3.edit3(JOR, v.proposal.id, { instruction: "term 9 months" }, O);
+  process.env.RN_AI_DRAFTS = "1";
+  check("  changed in the chat box too", /Initial term of 9 months/.test(terms(v).body), terms(v).body);
+  await realMutate((d) => void delete d.proposals!.find((p) => p.id === v.proposal.id)!.p3!.termsText);
+  v = await fees(v, { termMonths: 4 });
+  check("  and on a page from before Merlin kept what it wrote", /Initial term of 4 months/.test(terms(v).body), terms(v).body);
+
+  const typed = `${terms(v).body}\n- Travel is billed at cost.`;
+  v = await P3.patch3(JOR, v.proposal.id, { block: { id: terms(v).id, body: typed } }, O);
+  v = await fees(v, { termMonths: 12 });
+  check("Terms the member changed stay theirs", terms(v).body === typed);
+  check("  and state another term than the fees: Share stops, naming both", clash(v).join() === "Terms say 4 months, the fees say 12 months" && !v.canShare && /^409 .*Terms say 4 months, the fees say 12 months/.test((await refused(P3.publish3(JOR, v.proposal.id, {}, O))) ?? ""), v.ready);
+  v = await P3.build3(JOR, v.proposal.id, { text: CALL }, O);
+  check("  a rebuild leaves them too", terms(v).body === typed);
+  const says = async (body: string) => clash((v = await P3.patch3(JOR, v.proposal.id, { block: { id: terms(v).id, body } }, O)));
+  v = await fees(v, { termMonths: 12, noticeDays: 30 });
+  for (const [body, want] of [
+    ["The initial term is six (6) months.", "Terms say 6 months, the fees say 12 months"],
+    ["This is a six-month engagement.", "Terms say 6 months, the fees say 12 months"],
+    ["The agreement runs for 18 months.", "Terms say 18 months, the fees say 12 months"],
+    ["Either party may end it with sixty days’ written notice.", "Terms say 60 days' notice, the fees say 30 days"],
+    ["Notice period: 14 days.", "Terms say 14 days' notice, the fees say 30 days"],
+    ["Either side may leave on two weeks' notice.", "Terms say 14 days' notice, the fees say 30 days"],
+    ["The term is one year. Either side may end it with 30 days' notice.", ""],
+    ["An initial term of 12 months, renewing for 6-month terms.", ""],
+    ["Invoices are due within 15 days. Late invoices: 10 days' notice before work stops.", ""],
+    ["We don't work with a competitor for 6 months.", ""],
+  ] as const) {
+    const got = (await says(body)).join("; ");
+    if (got !== want) check(`Terms that read "${body}"`, false, { got, want });
+  }
+  v = await fees(v, { termMonths: 1, noticeDays: 30 });
+  check("one month reads as one month", (await says("An initial term of 6 months.")).join() === "Terms say 6 months, the fees say 1 month");
+});
+
+await section("10. What Merlin's answer makes up", async () => {
+  const facts = "Vera Tran signs for Alderbrook Labs.";
+  outline = { ...OUTLINE, sections: OUTLINE.sections.map((s) => ({ ...s, line: s.kind === "heard" ? "Priya Raman wants 3 new pods." : s.line })) };
+  const plant = `${facts} The team hired eight account executives this year. They lost 4 managers. Priya Raman runs the desk. The desk is \"badly run\". We are an award-winning team.`;
+  const flagsOf = (v: V, block: string) => v.p3.flags.filter((f) => f.block === block);
+  const planted = (v: V, block: string) => {
+    const fs = flagsOf(v, block);
+    return { kinds: [...new Set(fs.map((f) => f.kind))].sort().join(), words: fs.map((f) => f.words) };
+  };
+  build = { blocks: page().blocks.map((b) => (b.block_id === "heard" ? { ...b, body: plant } : b)) };
+  let v = await P3.start3(JOR, { text: CALL, companyName: "Alderbrook Labs" }, O);
+  const id = v.proposal.id;
+  v = await P3.build3(JOR, id, { text: CALL }, O);
+  await P3.patch3(JOR, id, { start: "Monday, January 11" }, O);
+  let heard = v.p3.blocks.find((b) => b.kind === "heard")!;
+  const p1 = planted(v, heard.id);
+  check("a page: the made-up number, name, quote and claim are each flagged, though the outline said two of them", p1.kinds === "claim,figure,name,quote" && !/Priya|\b4 managers|badly run|award-winning/.test(heard.body), { p1, body: heard.body });
+  check("  the client, the signer and what the call said are left alone", heard.body.startsWith(`${facts} The team hired eight account executives this year.`), heard.body);
+  check("  Share is stopped", !v.canShare && /^409 .*What we heard/.test((await refused(P3.publish3(JOR, id, {}, O))) ?? ""));
+  outline = OUTLINE;
+
+  const mine = "Priya Raman told me they lost 4 managers. We are an award-winning team, and \"badly run\" is how I would put it.";
+  v = await P3.patch3(JOR, id, { block: { id: heard.id, body: mine } }, O);
+  check("the member types the same words: nothing is flagged, and Share opens", v.p3.blocks.find((b) => b.id === heard.id)!.body === mine && !flagsOf(v, heard.id).length && v.canShare, { f: v.p3.flags, r: v.ready });
+  const plan = v.p3.blocks.find((b) => b.kind === "plan")!;
+  build = { heading: "The first 90 days", body: "Priya Raman joins the weekly review, with the 4 managers they lost in mind." };
+  v = await P3.ask3(JOR, id, { block: plan.id, instruction: "Bring Priya in" }, O);
+  check("  and Merlin may use them after that", !flagsOf(v, plan.id).length, flagsOf(v, plan.id));
+
+  await realMutate((d) => void (d.proposals!.find((p) => p.id === id)!.fields["provider.company"] = "Reyes Growth"));
+  build = { heading: "The first 90 days", body: "Jordan Reyes of Reyes Growth works with Vera Tran at Alderbrook Labs. Harborline Data had the same start. They closed 7 offices. Tomas Lindqvist agreed. The plan is \"moon shaped\". Results are guaranteed." };
+  v = await P3.ask3(JOR, id, { block: plan.id, instruction: "Say who is involved" }, O);
+  const after = v.p3.blocks.find((b) => b.id === plan.id)!;
+  const p2 = planted(v, plan.id);
+  check("Ask Merlin: the same four are flagged and stop Share", p2.kinds === "claim,figure,name,quote" && !/7 offices|Lindqvist|moon shaped|guaranteed/.test(after.body) && !v.canShare, { p2, body: after.body });
+  check("  the member, their firm, the client, the signer and a case's client are left alone", after.body.startsWith("Jordan Reyes of Reyes Growth works with Vera Tran at Alderbrook Labs. Harborline Data had the same start."), after.body);
+  heard = v.p3.blocks.find((b) => b.id === heard.id)!;
+  check("  the member's own block isn't touched", heard.body === mine && !flagsOf(v, heard.id).length);
+  v = await P3.patch3(JOR, id, { block: { id: plan.id, title: "Weeks with Tomas Lindqvist", body: "Tomas Lindqvist closes 7 offices with me." } }, O);
+  build = { blocks: page().blocks.filter((b) => b.block_id !== "plan") };
+  v = await P3.build3(JOR, id, { text: CALL }, O);
+  check("a title and words the member typed aren't flagged by a later build", !v.p3.flags.length && v.canShare, { f: v.p3.flags, r: v.ready });
 });
 
 console.log(`\n${passes} passed, ${failures} failed`);

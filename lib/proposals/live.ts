@@ -29,6 +29,8 @@ export interface Progress {
   section: (key: string, title: string, state?: "active" | "done") => void;
   text: (key: string, text: string) => void;
   signal: AbortSignal;
+  /** The work is being saved now: from here a stop comes too late and is refused, so it never says nothing was kept. */
+  saving?: () => void;
 }
 
 export const JOB_KEEP_MS = 15 * 60_000;
@@ -43,6 +45,8 @@ export interface Job {
   status: "running" | "done" | "failed" | "cancelled";
   endedAt: number | null;
   abort: AbortController;
+  /** Its work was saved (Progress.saving). */
+  saved?: true;
   listeners: Set<(e: LiveEvent) => void>;
 }
 
@@ -81,6 +85,7 @@ function reporter(j: Job): Progress {
         }, TEXT_EVERY_MS);
     },
     signal: j.abort.signal,
+    saving: () => void (j.saved = true),
   };
 }
 
@@ -136,10 +141,10 @@ export function eventsAfter(j: Job, after: number): { status: Job["status"]; eve
   return { status: j.status, events: j.events.filter((e) => e.seq > after) };
 }
 
-/** Cancel a running job: its work is aborted, and nothing it was writing is saved. */
+/** Cancel a running job: its work is aborted, and nothing it was writing is saved. False once it is saved: the job then ends as done. */
 export function cancelJob(memberId: string, id: string): boolean {
   const j = jobOf(memberId, id);
-  if (!j || j.status !== "running") return false;
+  if (!j || j.status !== "running" || j.saved) return false;
   j.status = "cancelled";
   j.abort.abort();
   push(j, { t: "error", message: "Stopped. Nothing was saved.", status: 499 });
