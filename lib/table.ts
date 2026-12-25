@@ -157,7 +157,7 @@ import { WEBSITE_FOUND_BY, WEBSITE_FOUND_SOURCE, type WebsitesState } from "./we
 // Investors you work with (lib/investors): the firms a member follows and the companies their portfolios hold.
 import { INVESTOR_BY, INVESTOR_SOURCE, type InvestorsState, type MemberInvestor } from "./investors/types";
 import { FirmError, firmAction, firmMatchesOf, followedFirms, importFirmRows, investorAdminOf, investorViewsOf, noteCoInvestors, noteSiteBackers, savePortfolioRead, type CoResolve } from "./investors/store";
-import { historyFirms, investorGraphEnabled, parseFirmCsv, sisterCompanies, type HistoryFirm, type SisterCompany } from "./investors/graph";
+import { historyFirms, investorGraphEnabled, parseFirmCsv, sisterCompanies, type FirmRow, type HistoryFirm, type SisterCompany } from "./investors/graph";
 import { noteLeftPage, peopleMovesEnabled } from "./people/moves";
 import type { PortfolioRead } from "./investors/read";
 // Own sites: emails fractionals publish on their own firm's website (lib/ownsites), shown only with RN_OWNSITES=1.
@@ -6606,6 +6606,28 @@ function historyFirmIds(seed: Seed, s: State): Set<string> {
 }
 
 /**
+ * A list's firms, 1,000 a change: 5,000 in one held everyone for a fifth of a second (Dec 25, 2026). Each firm goes in
+ * whole. `end` goes in with the last of them, so a list stopped between two parts (a crash, a restart) starts over at the
+ * next run and finds the firms it had added on file (scripts/test-invgraph.mts).
+ */
+const FIRMS_A_CHANGE = 1000;
+async function importFirms(rows: readonly FirmRow[], nowIso: string, end?: (d: State) => void): Promise<{ added: number; known: number }> {
+  const all = { added: 0, known: 0 };
+  let at = 0;
+  do {
+    const part = rows.slice(at, (at += FIRMS_A_CHANGE));
+    const r = await mutate((d) => {
+      const kept = importFirmRows(d, part, nowIso);
+      if (at >= rows.length) end?.(d);
+      return kept;
+    });
+    all.added += r.added;
+    all.known += r.known;
+  } while (at < rows.length);
+  return all;
+}
+
+/**
  * The admin's starter list of firms (POST /api/admin/investors?op=import, a CSV of firm name and website): each firm
  * once, by domain else name, added as "import". Admins only. Counts back, never a name. The list itself is never kept
  * anywhere but the firms it adds.
@@ -6617,7 +6639,7 @@ export async function importInvestorFirms(token: string | null, text: unknown): 
   const parsed = parseFirmCsv(typeof text === "string" ? text : "");
   if (!parsed.ok) return parsed;
   const nowIso = new Date().toISOString();
-  const r = await mutate((d) => importFirmRows(d, parsed.rows, nowIso));
+  const r = await importFirms(parsed.rows, nowIso);
   console.log(`investor import: ${parsed.rows.length} rows, ${r.added} added, ${r.known} known, ${parsed.skipped} skipped`);
   return { ok: true, ...r, skipped: parsed.skipped };
 }
@@ -6636,11 +6658,7 @@ export async function importInvestorFirmsFromEnv(nowIso = new Date().toISOString
     console.log("investor env import: not a firm list");
     return null;
   }
-  const r = await mutate((d) => {
-    const out = importFirmRows(d, parsed.rows, nowIso);
-    (d.investors ??= { firms: {} }).envImport = hash;
-    return out;
-  });
+  const r = await importFirms(parsed.rows, nowIso, (d) => void ((d.investors ??= { firms: {} }).envImport = hash));
   console.log(`investor env import: ${parsed.rows.length} rows, ${r.added} added, ${r.known} known, ${parsed.skipped} skipped`);
   return r;
 }
