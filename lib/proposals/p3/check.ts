@@ -120,8 +120,7 @@ const coarse = (l: string) => numberFacts(whole(l)).map((f) => f.replace(/\|(?:n
 function knownFrom(src: Sources, m: Money, extra: string[]): Known {
   const call = extra.join("\n");
   const lines = [...src.lines, ...extra.map(norm)].filter(Boolean);
-  const labels = [...m.rows.map((r) => r.label), ...(m.options ?? []).flatMap((o) => [o.name, o.about ?? "", ...(o.features ?? [])]), ...(m.sections ?? []).map((q) => q.title), m.plan?.name ?? "", ...(m.plan?.features ?? [])].map(norm);
-  const facts = new Set<string>([...(src.facts ?? []), ...extra.flatMap((x) => (x === norm(x) ? coarse(x) : numberFacts(x))), ...labels.flatMap(coarse)]);
+  const facts = new Set<string>([...(src.facts ?? []), ...extra.flatMap((x) => (x === norm(x) ? coarse(x) : numberFacts(x)))]);
   // What a number counted is known exactly for the call and the cases; a typed line adds to it, and never makes a number good for anything else.
   const exact = new Set([...facts].map((f) => f.split("|")[0]));
   for (const f of src.lines.flatMap(coarse)) if (!src.names || !f.endsWith("|") || !exact.has(f.slice(0, -1))) facts.add(f);
@@ -133,8 +132,8 @@ function knownFrom(src: Sources, m: Money, extra: string[]): Known {
   const { units, pairs } = factMap(facts);
   // A figure on file with nothing to say what it counted.
   for (const v of src.figures) if (!units.has(v)) units.set(v, new Set(["*"]));
-  const said = new Set([...lines, ...labels].join(" ").split(" "));
-  const all = ` ${[...lines, ...labels, ...(src.names ?? []).map(norm)].join(" | ")} `;
+  const said = new Set(lines.join(" ").split(" "));
+  const all = ` ${[...lines, ...(src.names ?? []).map(norm)].join(" | ")} `;
   const names = src.names ? { words: new Set([...said, ...src.names.flatMap((n) => [n, ...n.split(" ")])]), together: (p: string) => all.includes(` ${p} `) } : null;
   const self = src.self ?? [];
   return { strict: !!src.names || extra.some((x) => x.trim()), names, units, pairs, said, lines, own: [...src.lines, ...extra.flatMap((x) => (isTalk(x, self) ? ownTurns(x, self) : x.split(/\n+|(?<=[.!?])\s+/).map(norm)))], self, months: Math.max(m.termMonths ?? 0, ...[...units].filter(([v, u]) => v <= 24 && u.has("t:month")).map(([v]) => v)), call };
