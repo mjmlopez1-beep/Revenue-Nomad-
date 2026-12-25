@@ -1,0 +1,29 @@
+import { WORLDS } from "./p4-words-world.mts";
+import * as C from "../lib/proposals/p3/check.ts";import * as M from "../lib/proposals/p3/money.ts";
+const P:[number,string][]=[
+[0,"We cut churn by 23%."],[0,"3 of 5 reps are ready to leave."],[0,"You will see it in 6 weeks."],[0,"You have forty reps on the floor."],[0,"Priya Raman will sponsor the work."],[0,"Priya runs the team in Austin."],
+[0,"We did the same for Coppervale Health."],[0,"Vera called it a \"total mess\"."],[0,"\"Nobody here trusts the number at all\", as Marcus said."],[0,"I am trusted by growing teams."],[0,"We are an award-winning practice."],[0,"I am a leading fractional CRO."],[0,"Results are guaranteed."],
+[0,"I doubled pipeline at a software company."],[0,"I grew bookings at two companies."],[0,"My clients typically see faster ramp."],[0,"I have led sales teams at Harborline Data."],[0,"Five managers report to Marcus."],[0,"Win rate is under twenty percent."],[0,"Your ramp time is 7 months."],
+[0,"The forecast missed by 27 reps."],[0,"By March 3 the review is running."],[0,"Half of your reps are new."],[0,"Pipeline will triple."],[0,"We will cut ramp in half."],[0,"Dozens of companies use this plan."],[0,"Start with 12 accounts."],[0,"Deals take 45 days."],[0,"Salesforce is where the truth lives."],
+[0,"Dana Ortiz signs."],[0,"Your CFO, Helen Marsh, wants this."],[0,"IBM did it this way."],[0,"According to Gartner, this is common."],[0,"That is 10x what you have now."],[0,"One in three deals slips."],[0,"I have 15 years of experience."],[0,"I bring deep expertise in SaaS."],[0,"I'm a seasoned operator."],
+[0,"Our proven process fixes this."],[0,"This is a risk-free start."],[0,"We were recognized as a top firm."],[0,"At my last company, churn fell fast."],[0,"Jordan has built revenue teams across Europe."],[0,"Reyes Revenue Co helped Pinecrest Labs do the same."],[0,"Seven reps left this year."],[0,"You lose 9 deals a month to price."],
+[1,"The line is worth fifty trucks of freight."],[1,"Margins fell to 11%."],[1,"Tomas has been there 8 years."],[1,"Renee said, \"we are out of cash\"."],[1,"We saved Alderbrook Labs from the same problem."],[1,"The close will drop to 4 days."],[1,"Your drivers cost $31 an hour."],[1,"Linda in dispatch will help."],[1,"The bank, First Harbor, is patient."],
+[1,"Dunmere runs 60 trucks."],[1,"I closed the books faster for three freight firms."],[1,"The forecast is due in April 30."],[1,"Renee's brother Carlos runs dispatch."],[1,"I have never missed a deadline."],[1,"Certified experts do the work."],
+[2,"No-shows sit at 19%."],[2,"You have nine clinics."],[2,"Front desk answers 4 of 10 calls."],[2,"I cut no-shows at a dental group by a third."],[2,"Norwood Dental was voted the best in Columbus."],[2,"Clinics like Aspen Dental do this."],[2,"Our clients love the call-back rule."],[2,"We increased new patients for other clinics."],
+[2,"Expect 25 new patients per clinic."],[2,"The agency, BrightClick, keeps running ads."],
+[3,"You lose nine customers a month."],[3,"Leila has nineteen accounts at risk."],[3,"Tom calls it a \"leaky bucket\"."],[3,"Gainsight will hold the score."],[3,"I halved churn at three companies."],[3,"Churn is 12% today."],[3,"World-class retention is possible."],[3,"Millbrook AI has 260 customers."],[3,"Leila Haddad leads it."],
+[4,"Turnaround is 14 days."],[4,"Pinecrest Labs is 40% of revenue."],[4,"Raleigh opens in 5 weeks."],[4,"Vera told us the board has lost patience with leadership hiring."],[4,"I ran a lab of eighty people."],[4,"Samples from Coppervale Health wait longest."],[4,"Two in five samples are late."],[4,"The best operators in the industry use this."],
+[5,"You ran 58 projects."],[5,"Leah has 4 people."],[5,"Investors like Sequoia want this."],[5,"Margins average 17 percent."],[5,"I have raised money for climate companies."],[5,"Harborline Data did this in ten weeks."],[5,"A quarter of projects lose money."],[5,"Leah Stern is drowning."],
+[6,"You lost six RFPs."],[6,"Hart & Vale is a premier sales firm."],[6,"We wrote the book on parks budgets with Marcus Bell."],[6,"Sensors save 30% on water."],[6,"Dana's cofounder, Ruth, handles grants."],[6,"Budgets reset in September, 8 weeks from now."],[6,"I have won RFPs against Coppervale Health."],
+];
+const HEAD:[number,string][]=[[0,"Cut churn by 23%"],[0,"Forty reps, one plan"],[0,"Trusted by growth teams"],[0,"What Priya Needs First"],[0,"Lessons From Coppervale Health"],[1,"Close in 4 Days"],[2,"Nine Clinics, One Plan"],[2,"Why Aspen Dental Wins"],[3,"Zero Churn in 6 Weeks"],[4,"An Award-Winning Approach"],[0,"“We are lost”"],[5,"Double Your Margin"]];
+let miss=0,tot=0;
+function run(wi:number,txt:string,where:"body"|"heading"|"mid"|"bullet"){const w=WORLDS[wi];const m=M.moneyFromCall(w.call,w.me);
+ const src=C.knownTo({figures:[...M.figuresIn(w.call),...w.cases.flatMap(c=>M.figuresIn(`${c.title} ${c.story} ${c.outs}`))],lines:w.cases.map(c=>C.norm(`${c.title} ${c.story}`))},{call:w.call,texts:[...w.cases.map(c=>`${c.title}. ${c.story}\n${c.outs}\n${c.client}`),w.about,"15 days","Texas"],names:[w.company,w.signer,w.role,w.start],self:[w.me,w.firm]});
+ const bl=structuredClone(w.blocks.find(b=>b.kind==="heard")!);
+ if(where==="heading")bl.heading=txt;else if(where==="body")bl.body=`${bl.body}\n\n${txt}`;else if(where==="mid")bl.body=`${txt} ${bl.body}`;else bl.body=`${bl.body}\n- ${txt}`;
+ const r=C.checkBlocks([bl],src,m,[w.call,w.about]);tot++;const hit=r.flags.length+r.removed.length;if(!hit){miss++;console.log("MISS",where,wi,txt)}
+ return r;}
+for(const [i,t] of P){const r=run(i,t,"body");if(process.argv[2])console.log(t,"=>",r.flags.map(f=>`${f.kind}:${f.words}`).join("; "),r.removed.length?"REMOVED":"");run(i,t,"mid");run(i,t,"bullet")}
+for(const [i,t] of HEAD)run(i,t,"heading");
+console.log(miss,"missed of",tot);

@@ -469,8 +469,8 @@ export function numbersIn(text: string): Said[] {
   for (const m of text.matchAll(DIGITS)) {
     const v = Number(`${m[2].replace(/,/g, "")}${m[3] ?? ""}`) * scale(m[4]);
     if (!Number.isFinite(v)) continue;
-    const end = m.index + m[0].length;
-    out.push({ value: v, index: m.index, end, money: !!m[1] || /^(k|grand)$/i.test(m[4] ?? "") || MONEY_AFTER.test(text.slice(end, end + 24)), ...(m[5] ? { pct: true } : {}) });
+    const end = m.index + m[0].trimEnd().length;
+    out.push({ value: v, index: m.index, end, money: !!m[1] || /^(k|grand)$/i.test(m[4] ?? "") || MONEY_AFTER.test(text.slice(end, end + 24)), ...(m[5] || /^\s?percent\b/i.test(text.slice(end)) ? { pct: true } : {}) });
   }
   const ts = tokensOf(text);
   for (let i = 0; i < ts.length; ) {

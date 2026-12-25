@@ -33,6 +33,8 @@ import { agreedAt } from "./draft";
 import { parseTranscript, sentences } from "./extract";
 import { signerInCall } from "./startCall";
 import { parseOwn } from "../ownKeys";
+import { keepSaid, knownIn, norm } from "./p3/check";
+import { namesNotKnown } from "./p3/facts";
 
 /* ---------- the brief ---------- */
 
@@ -345,33 +347,20 @@ const num = (x: string) => {
   return Number.isFinite(n) && n > 0 ? n : null;
 };
 
-/** Numbers in a text: "$58 million", "35%", "2027", "2.5". */
-const NUMS = /\$?\d[\d,]*(?:\.\d+)?\s?(?:%|k\b|m\b|million|billion)?/gi;
-/** Numbers any plan of this shape may name without the call saying them (day 30, 60, 90; 1 to 6 months; the card numbers). */
-const PLAN_NUMBERS = new Set(["0", "1", "2", "3", "4", "5", "6", "7", "30", "31", "60", "61", "90", "12", "18", "24"]);
-const digits = (x: string) => x.replace(/[^\d.]/g, "").replace(/\.$/, "");
-
 /**
- * Drops any sentence with a number the call never said (the brief's guard against invented
- * numbers). The plan's own day marks (30, 60, 90) and small counts are allowed. Pure.
+ * Drops any sentence with a number the call never said of that thing (the brief's guard against
+ * invented numbers): "23%", "3 of 5 reps", "in 6 weeks", "forty reps". The plan's own marks (day 30,
+ * 60, 90, a numbered step, "three priorities") are its shape, not facts. Pure.
  */
-export function keepSaidNumbers(text: string, said: string): string {
-  const heard = new Set((said.match(NUMS) ?? []).map(digits).filter(Boolean));
-  const ok = (s: string) =>
-    (s.match(NUMS) ?? []).every((n) => {
-      const d = digits(n);
-      return !d || PLAN_NUMBERS.has(d) || heard.has(d);
-    });
-  return text
-    .split(/(?<=[.!?])\s+/)
-    .filter(ok)
-    .join(" ")
-    .trim();
-}
+export const keepSaidNumbers = (text: string, said: string): string => keepSaid(text, said);
 
-/** The model's answer as a CallBrief, cleaned: no noise, no unsaid numbers. */
+/** The model's answer as a CallBrief, cleaned: no noise, and no number, name, quote or claim the call never had. */
 export function briefFromAnswer(r: Raw, said: string, o: { company: string; me: string }, nowMs = Date.now()): CallBrief {
-  const k = (x: string, n = 600) => keepSaidNumbers(clean(x), said).slice(0, n);
+  const facts = knownIn(said, [o.company, o.me], [o.me]);
+  const k = (x: string, n = 600) => keepSaid(clean(x), said, { facts }).slice(0, n);
+  const heard = ` ${norm(said)} `;
+  const quote = (x: string) => (norm(x) && heard.includes(` ${norm(x)} `) ? clean(x).slice(0, 400) : "");
+  const named = (x: string) => !namesNotKnown(x, facts.names!).length;
   const keep = (xs: string[], n = 300) => xs.map((x) => k(x, n)).filter((x) => x && !isNoise(x));
   const pair = (xs: { title: string; body: string }[]) => xs.map((x) => ({ title: k(x.title, 120), body: k(x.body) })).filter((x) => x.title && !isNoise(x.title));
   const days = num(r.shape.days_per_week);
@@ -383,15 +372,15 @@ export function briefFromAnswer(r: Raw, said: string, o: { company: string; me: 
     company: clean(r.client_company) || o.company,
     people: r.people
       .map((p) => ({ name: clean(p.name), side: p.side, role: clean(p.role).slice(0, 160), decides: p.decides, onCall: p.on_call }))
-      .filter((p) => p.name && p.name.toLowerCase() !== "me"),
+      .filter((p) => p.name && p.name.toLowerCase() !== "me" && named(p.name)),
     memberRole: r.member_role,
-    operator: clean(r.operator),
+    operator: named(r.operator) ? clean(r.operator) : "",
     summary: k(r.summary, 1200),
     insights: r.insights
-      .map((x) => ({ title: k(x.title, 120), body: k(x.body), evidence: clean(x.evidence).slice(0, 400) }))
+      .map((x) => ({ title: k(x.title, 120), body: k(x.body), evidence: quote(x.evidence) }))
       .filter((x) => x.title && x.body && !isNoise(x.body))
       .slice(0, 7),
-    constraint: r.constraint.title.trim() ? { title: k(r.constraint.title, 120), body: k(r.constraint.body), evidence: clean(r.constraint.evidence).slice(0, 400) } : null,
+    constraint: r.constraint.title.trim() ? { title: k(r.constraint.title, 120), body: k(r.constraint.body), evidence: quote(r.constraint.evidence) } : null,
     alternatives: r.alternatives.map((a) => ({ option: k(a.option, 160), theirView: k(a.their_view, 500), answer: k(a.answer) })).filter((a) => a.option),
     shape: { daysPerWeek: dpw, hoursPerWeek: dpw ? Math.round(dpw * 8) : hours && hours <= 60 && said.includes(String(hours)) ? hours : null, duration: k(r.shape.duration, 120), phases: keep(r.shape.phases, 200), start: k(r.shape.start, 80), reportsTo: k(r.shape.reports_to, 120) },
     success: keep(r.success),
