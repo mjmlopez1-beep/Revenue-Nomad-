@@ -42,7 +42,7 @@ export const dynamic = "force-dynamic";
  *                                       at the company's domain, or the person's own on file, a one-time link goes there
  *                                       (lib/table.ts forgetAsk); otherwise the request waits for an admin (Pilot metrics).
  *                                       The same answer either way, whatever matched.
- * POST { op: "forget-confirm", c }      that link opened: the name comes off (forgetConfirm). Logs counts only.
+ * POST { op: "forget-confirm", c }      that link opened: the name comes off (forgetConfirm), or `found: false` when none there could. Logs counts only.
  */
 
 const COOKIE = "rn_table";
@@ -52,8 +52,10 @@ const BAD_LINK = "That claim link didn't work. It may be cut short. Open the who
 /** The public Remove my name page says this whatever matched and whichever way it goes, so it can't be used to look names up. */
 const FORGET_ANSWER =
   "We have your request. If the email you gave is at that company or is the one we have for you, open the link we just sent there and your name comes off at once. Otherwise we check the request by hand within 3 business days. Either way it stays off after that, and anyone who paid to see it gets their credit back.";
-/** A confirmation link opened: the same whatever came off. */
+/** A confirmation link opened and the name came off. */
 const FORGET_DONE = "Done. If your name was on Merlin at that company, on a seat or read from the company's website, it's off now and stays off. Anyone who paid to see it got their credit back.";
+/** The link opened, and nothing there could come off. Said only to whoever proved an email there (the ask itself never tells), so nobody leaves thinking a name is gone. */
+const FORGET_NONE = "Merlin found no name like yours to take off at that company, so nothing changed. Check the spelling and ask again. If your name still shows there, write to support.";
 const FORGET_STALE = "That link has expired or was used already. Ask again from the Remove my name page and Merlin sends a new one.";
 
 const origin = (req: NextRequest) =>
@@ -143,7 +145,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const n = await forgetConfirm(body.c);
     if (n === null) return err(FORGET_STALE, 410);
     console.log(`forget removed n=${n} via=email`);
-    return NextResponse.json({ ok: true, message: FORGET_DONE }, { headers: { "cache-control": "no-store" } });
+    return NextResponse.json({ ok: true, found: n > 0, message: n > 0 ? FORGET_DONE : FORGET_NONE }, { headers: { "cache-control": "no-store" } });
   }
 
   const t = body.t;
