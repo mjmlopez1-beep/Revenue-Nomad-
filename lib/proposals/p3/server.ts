@@ -112,7 +112,7 @@ const bankSources = (all: CaseLine[]) => ({ figures: figuresIn(all.map((c) => `$
 /** What the check may also find a name or a number in: the client, who signs, the member and their firm, the dates and terms on file. */
 const caseTexts = (all: CaseLine[]) => all.map((c) => `${c.title}. ${c.story}\n${c.client}\n${c.outs.map((o) => `${o.k}: ${o.was} to ${o.now}`).join("\n")}`);
 const known3 = (p: StoredProposal, x: P3, me: { name: string }, title: string, standing: Record<string, string>, o: { call?: string; cases?: CaseLine[] } = {}) =>
-  knownTo(x.src, { call: o.call, texts: [...caseTexts(o.cases ?? []), ...Object.values(standing)], names: [p.companyName, p.signer?.name, p.signer?.title, ...(x.acceptCfg?.others ?? []).map((q) => q.name), x.role, x.start, x.daysAWeek, title, ...x.proof.map((c) => c.client), standing["billing.dueDays"] ? `${standing["billing.dueDays"]} days` : ""], self: [me.name, p.fields["provider.company"]] });
+  knownTo(x.src, { call: o.call, texts: [...caseTexts(o.cases ?? []), ...Object.values(standing)], names: [p.companyName, p.signer?.name, p.signer?.title, ...(x.acceptCfg?.others ?? []).map((q) => q.name), title, ...x.proof.map((c) => c.client), standing["billing.dueDays"] ? `${standing["billing.dueDays"]} days` : ""], self: [me.name, p.fields["provider.company"]] });
 
 /** A case's version: its own updated-at, as the bank keeps it. */
 const versionsOf = (s: State, memberId: string, ids: string[]) => ids.flatMap((id) => (s.evidence?.[memberId] ?? []).filter((c) => c.id === id && caseReady(c)).map((c) => ({ id: c.id, title: c.title, version: c.updatedAt })));
@@ -567,6 +567,7 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
     x.daysAWeek = n.daysAWeek;
     x.src.figures = [...new Set([...x.src.figures, ...typed])];
     x.src.lines.push(norm(ins));
+    x.src = knownTo(x.src, { texts: [ins] });
     if (x.src.notPrice) x.src.notPrice = x.src.notPrice.filter((v) => !typed.has(v));
     checkOptions(x, known3(p, x, me, PI.titleOf(d, me), standingOf(d, me.id, id)), [ins], options);
     withCodeSections(x);
@@ -614,54 +615,66 @@ function termsFollow(x: P3, was: Fixed, at: string): void {
   b.body = x.termsText = next;
 }
 const NUM = "(\\d{1,3}|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?|one|two|three|four|five|six|seven|eight|nine)";
-const LONG = `${NUM}[ -](month|year)s?\\b`;
-/** Ways a contract says how long this engagement runs, plainly. */
-const TERM_SAID = [
-  `\\b${LONG}'? (?:initial |minimum |fixed )?(?:term|commitment|engagement|contract|agreement)\\b`,
-  `\\b(?:term|commitment|engagement|contract|agreement)(?: (?:will|shall))? (?:lasts?|runs?|continues?|is|be)(?: for)?(?: an?)?(?: (?:initial|minimum|fixed))?(?: (?:period|term) of)? ${LONG}`,
-  `\\b(?:initial|minimum|fixed)? ?term of ${LONG}`,
-  `\\bwe (?:will )?work together for ${LONG}`,
-  `^(?:- )?(?:initial |minimum |fixed )?(?:term|engagement|commitment|contract length)(?: length)?: ${LONG}`,
-  `^(?:- )?(?:a |the )?minimum (?:term )?(?:of|is) ${LONG}`,
-  `^(?:- )?${LONG} minimum\\b`,
-].map((t) => new RegExp(t, "g"));
-const NOTICE_SAID = [`\\b${NUM}[ -](?:calendar )?(day|week|month)(?:s'|'s|s)? (?:of )?(?:prior |written |advance |advanced )*(?:notice|notification)\\b`, `\\bnotice(?: period)?(?: of| is|:)?(?: at least)? ${NUM} (?:calendar )?(day|week|month)s?\\b`].map((t) => new RegExp(t, "g"));
-/** About something else, whatever its length: a duty that outlives the work, another contract, one part of the work, money, a breach. */
-const ELSEWHERE = /\b(confidential\w*|non-?\s?\w*solicit\w*|solicit\w*|non-?\s?compet\w*|compet\w*|non-?\s?disclosure|nda|your (?:\w+ ){0,2}(?:contract|agreement|commitment|term)|current|existing|previous|prior (?:contract|agreement)|other|another|vendor|supplier|software|licen[cs]e|subscription|lease|crm|first|then|after|once|phase|pilot|trial|option|optional|equity|vest\w*|warranty|insurance|payment|invoice\w*|cause|breach|cure|late|unpaid|non-?\s?payment|overdue|prices?|rates?|increase|scope|changes?|time off|leave of|vacation|holiday\w*|audits?|data|meetings?|sessions?|reviews?|reschedul\w*|old)\b/;
-/** About ending this engagement: said so, or nothing but the notice itself. */
-const ENDING = /\b(ends?|ending|terminat\w*|cancel\w*|leave|stop|exit|walk away|either (?:side|party|way)|notice period)\b|^(?:- )?(?:notice\b.{0,30}|.{0,30}\bnotice)[.;]?$/;
+const THIS = "(?:this|the|our) (?:agreement|engagement|contract)";
+const KIND_OF = "(?:initial |minimum |fixed )?";
+const LONG = `(?:an? )?${KIND_OF}(?:(?:period|term) of )?${NUM}[ -](month|year)s?`;
+const NOTICE = `(?:at least )?${NUM}[ -](?:calendar )?(day|week|month)(?:s'|'s|s)? (?:of )?(?:prior |written |advance |advanced )*(?:notice|notification)(?: in writing)?`;
+const END = "(?:end|terminate|cancel|leave|exit)";
+const THAT = `(?: it| this| ${THIS})?(?: early| at any time| for any reason| for convenience)*`;
+/**
+ * The whole sentences that say how long this engagement runs, or how it is ended. Only these count: a sentence about
+ * anything else (an add-on, another contract, a duty that outlives the work, an ending with a condition) isn't one.
+ */
+const whole = (list: string[], tail: string) => list.map((t) => new RegExp(`^(?:${t})${tail}[.;!]?$`));
+const TERM_SAID = whole(
+  [
+    `(?:the |an? |our )?${KIND_OF}(?:term|engagement|commitment)(?: of ${THIS})?(?::| of| is| will be| shall be| runs| lasts)(?: for)? ${LONG}`,
+    `${THIS}(?: will| shall)? (?:runs?|lasts?|continues?|is|be|has)(?: for)? ${LONG}`,
+    `(?:this is )?(?:an? )?${KIND_OF}${NUM}[ -](month|year) ${KIND_OF}(?:term|engagement|commitment|contract|agreement)`,
+    `we (?:will )?work together for ${LONG}`,
+    `(?:an? |the )?minimum (?:of|is) ${LONG}`,
+    `${LONG} minimum`,
+  ],
+  "(?: (?:from|starting|beginning|commencing|with|and|applies)\\b.*)?",
+);
+const NOTICE_SAID = whole(
+  [
+    `(?:either (?:side|party)|you|we) (?:may|can) ${END}${THAT} (?:with|on|upon|by giving|giving|by) ${NOTICE}`,
+    `(?:to ${END}|ending|terminating|termination|cancellation)(?: of)?${THAT},? (?:give|requires?|takes?|needs?|is|with|on) ${NOTICE}`,
+    `(?:the |our )?notice(?: period)?(?::| of| is)? ${NUM}[ -](?:calendar )?(day|week|month)s?(?: ends ${THIS})?`,
+    `${NOTICE}(?: either way| (?:from|by) either (?:side|party))?`,
+  ],
+  "",
+);
 /** The same length of time, near enough: 28 to 31 days are a month, and four weeks are. */
 const sameDays = (a: number, b: number) => a === b || [1, 2, 3, 4, 5, 6].some((n) => [a, b].every((d) => d >= 28 * n && d <= 31 * n));
-/**
- * Terms that plainly state another term or notice than the fees do: both are named, and Share waits until they agree.
- * Only when the fees' own number is nowhere among the ones stated, and a sentence is plainly about this engagement's
- * length or its ending. Anything less sure never stops Share.
- */
+/** Terms that plainly state another term or notice than the fees do, and never the fees' own: both are named, and Share waits until they agree. */
 function termsClash(x: P3): ReadyItem[] {
   const b = x.stage === "page" ? x.blocks.find((q) => q.kind === "terms") : undefined;
   if (!b) return [];
-  const months: { n: number; plain: boolean }[] = [];
-  const days: typeof months = [];
-  const read = (to: typeof months, res: RegExp[], t: string, by: Record<string, number>, plain: boolean) => {
-    for (const re of res)
-      for (const m of t.matchAll(re)) {
-        const n = /^\d/.test(m[1]) ? Number(m[1]) : wordsToNumber(m[1]);
-        if (n) to.push({ n: n * by[m[2]], plain });
-      }
-  };
-  for (const t of b.body.toLowerCase().replace(/[‘’]/g, "'").replace(/\s*\(\d+\)/g, "").split(/(?<=[.;!?])\s+|\n+/)) {
-    const mine = t.split(/\b(?:renew|extend|extension|additional|thereafter)/)[0];
-    read(months, TERM_SAID, mine, { month: 1, year: 12 }, !ELSEWHERE.test(mine));
-    read(days, NOTICE_SAID, t, { day: 1, week: 7, month: 30 }, !ELSEWHERE.test(t) && ENDING.test(t));
+  const read = (res: RegExp[], t: string, by: Record<string, number>): number[] =>
+    res.flatMap((re) => {
+      const [, a, unit] = (re.exec(t) ?? []).filter((q) => q !== undefined);
+      const n = !a ? 0 : /^\d/.test(a) ? Number(a) : wordsToNumber(a) ?? 0;
+      return n ? [n * by[unit]] : [];
+    });
+  const months: number[] = [];
+  const days: number[] = [];
+  for (const raw of b.body.toLowerCase().replace(/[‘’]/g, "'").replace(/\s*\(\d+\)/g, "").replace(/\*\*/g, "").split(/(?<=[.;!?])\s+|\n+/)) {
+    const t = raw.replace(/^\s*(?:[-*•]\s+)?/, "").trim();
+    // "Six-month term, 30 days' notice": the rest is read on its own only when it starts with the term.
+    const [first, ...rest] = t.split(/, (?:and )?| and (?=either |notice )/);
+    const said = [...read(TERM_SAID, first, { month: 1, year: 12 }), ...(rest.length ? read(TERM_SAID, t, { month: 1, year: 12 }) : [])];
+    months.push(...said);
+    for (const q of [t, ...(said.length ? rest : [])]) days.push(...read(NOTICE_SAID, q, { day: 1, week: 7, month: 30 }));
   }
   const { termMonths: term, noticeDays: notice } = x.money;
-  const said = (list: typeof months, is: (n: number) => boolean) => (list.some((q) => is(q.n)) ? undefined : list.find((q) => q.plain)?.n);
-  const m = term ? said(months, (n) => n === term) : undefined;
-  const d = notice ? said(days, (n) => sameDays(n, notice)) : undefined;
+  const m = term && !months.includes(term) ? months[0] : undefined;
+  const d = notice && !days.some((n) => sameDays(n, notice)) ? days[0] : undefined;
   const mo = (n: number) => `${n} ${n === 1 ? "month" : "months"}`;
   return [
-    ...(m ? [{ id: "terms-term", label: `Terms say ${mo(m)}, the fees say ${mo(term!)}`, at: b.id }] : []),
-    ...(d ? [{ id: "terms-notice", label: `Terms say ${d} days' notice, the fees say ${notice} days`, at: b.id }] : []),
+    ...(m ? [{ id: "terms-term", label: `Terms say ${mo(m)}, the fees say ${mo(term!)}. Make them match`, at: b.id }] : []),
+    ...(d ? [{ id: "terms-notice", label: `Terms say ${d} days' notice, the fees say ${notice} days. Make them match`, at: b.id }] : []),
   ];
 }
 /** The option names Merlin made up are plain ones until the member names them: Share waits for that. */
@@ -936,8 +949,18 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
       if (norm(t)) x.src.lines.push(norm(t));
       if (x.src.lines.length > 400) x.src.lines.splice(0, x.src.lines.length - 400);
     };
-    if (a.title !== undefined) (p.title = line(a.title, 160) || p.title), typed(p.title);
-    if (a.role !== undefined) x.role = line(a.role, 60) || x.role;
+    /** Only what the member changed is theirs: a field comes whole, and the rest of it is as it was stored. */
+    const changed = (t: string, ...was: (string | null | undefined)[]) => {
+      const old = was.map((q) => q ?? "");
+      const mine = t.split(/(?<=[.!?])\s+|\n+/).filter((q) => q.trim() && !old.some((o) => o.includes(q.trim())));
+      if (mine.length) typed(mine.join("\n"));
+    };
+    if (a.title !== undefined) {
+      const was = p.title;
+      p.title = line(a.title, 160) || p.title;
+      changed(p.title, was);
+    }
+    if (a.role !== undefined) changed(line(a.role, 60), x.role), (x.role = line(a.role, 60) || x.role);
     if (a.linkDays !== undefined) p.linkDays = linkDaysOf(a.linkDays) as LinkDays;
     if (a.signer !== undefined) {
       const r = (a.signer && typeof a.signer === "object" ? a.signer : {}) as Record<string, unknown>;
@@ -947,17 +970,14 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
       p.signer = { name: line(r.name, 100), email, ...(line(r.title, 80) ? { title: line(r.title, 80) } : {}) } as SignerInfo;
       log(x, now, `Signer: ${p.signer.name || "to confirm"}${email ? "" : ", email to confirm"}`);
     }
-    if (a.start !== undefined) (x.start = line(a.start, 60) || null), log(x, now, `Start date: ${x.start ?? "to confirm"}`);
-    if (a.daysAWeek !== undefined) x.daysAWeek = line(a.daysAWeek, 40) || null;
+    if (a.start !== undefined) changed(line(a.start, 60), x.start), (x.start = line(a.start, 60) || null), log(x, now, `Start date: ${x.start ?? "to confirm"}`);
+    if (a.daysAWeek !== undefined) changed(line(a.daysAWeek, 40), x.daysAWeek), (x.daysAWeek = line(a.daysAWeek, 40) || null);
     if (a.money !== undefined) {
       const was = x.money;
       x.money = cleanMoney(a.money, was);
-      // The options' words the member typed are theirs; the ones they left as Merlin wrote them aren't.
-      for (const o of x.money.options ?? []) {
-        const old = was.options?.find((q) => q.id === o.id);
-        const mine = [o.name, o.about ?? "", ...(o.features ?? [])].filter((t) => t && ![old?.name, old?.about, ...(old?.features ?? [])].includes(t));
-        if (mine.length) typed(mine.join(". "));
-      }
+      const wordsOf = (m: Money) => [...m.rows.map((q) => q.label), ...(m.options ?? []).flatMap((o) => [o.name, o.about ?? "", ...(o.features ?? [])]), ...(m.sections ?? []).map((q) => q.title), m.plan?.name ?? "", ...(m.plan?.features ?? [])];
+      const old = wordsOf(was);
+      for (const t of wordsOf(x.money)) if (t && !old.includes(t)) typed(t);
       const amounts = x.money.rows.flatMap((r) => (r.amount ? [r.amount] : []));
       x.src.figures = [...new Set([...x.src.figures, ...amounts])];
       log(x, now, `Pricing updated: ${x.money.rows.length} ${x.money.rows.length === 1 ? "row" : "rows"}${x.money.termMonths ? `, ${x.money.termMonths} month term` : ""}`);
@@ -997,7 +1017,8 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
         const old = was.find((w) => w.id === o.id && !taken.has(w.id));
         if (old) taken.add(old.id);
         const kind = old?.kind ?? ((BLOCK_KINDS as readonly string[]).includes(String(o.kind)) ? (o.kind as BlockKind) : "custom");
-        typed(`${String(o.title ?? "")} ${String(o.line ?? "")}`);
+        changed(line(o.title, 60), ...(old ? [old.title] : was.map((w) => w.title)));
+        changed(line(o.line, 200), ...(old ? [old.line] : was.map((w) => w.line)));
         return [{ id: old?.id ?? rid("s"), kind, title: line(o.title, 60) || old?.title || KIND_TITLE[kind], line: line(o.line, 200) }];
       });
       // Sections only just put back weren't in what the member saw, so leaving them out isn't taking them out.
@@ -1013,15 +1034,17 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
       const r = (a.block && typeof a.block === "object" ? a.block : {}) as Record<string, unknown>;
       const b = x.blocks.find((q) => q.id === r.id);
       if (!b) throw new ProposalProblem("That block isn't there anymore. Reload the page.", 409);
+      const retitled = r.title !== undefined && (line(r.title, 60) !== b.title || (r.heading === undefined && r.body === undefined));
       if (r.title !== undefined) {
         // Its section in the outline is renamed with it, so a later change to either still finds the other.
         const sct = sectionsOf(x).get(b.id);
         b.title = line(r.title, 60) || b.title;
         if (sct) sct.title = b.title;
-        typed(b.title);
+        // Sent alone, the member typed it, the same or not; with the rest of the block, only when it changed.
+        if (retitled) typed(b.title);
       }
-      if (r.heading !== undefined) (b.heading = text(r.heading, 200)), typed(b.heading);
-      if (r.body !== undefined) (b.body = text(r.body, 6000)), typed(b.body);
+      if (r.heading !== undefined) changed(text(r.heading, 200), b.heading), (b.heading = text(r.heading, 200));
+      if (r.body !== undefined) changed(text(r.body, 6000), b.body), (b.body = text(r.body, 6000));
       if (r.notes !== undefined) b.notes = text(r.notes, 2000) || undefined;
       if (r.style !== undefined) {
         const st = cleanStyle(r.style);
@@ -1035,7 +1058,7 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
       }
       if (Array.isArray(r.quotes)) b.quotes = b.quotes?.filter((_q, i) => (r.quotes as unknown[]).includes(i));
       // A flag on the title goes when the title is typed; one on the words, when none is left to confirm.
-      x.flags = x.flags.filter((f) => f.block !== b.id || (f.at === "title" ? r.title === undefined : `${b.heading}\n${b.body}`.includes("[to confirm]")));
+      x.flags = x.flags.filter((f) => f.block !== b.id || (f.at === "title" ? !retitled : `${b.heading}\n${b.body}`.includes("[to confirm]")));
     }
     if (a.useQuote !== undefined) {
       const r = (a.useQuote && typeof a.useQuote === "object" ? a.useQuote : {}) as Record<string, unknown>;
@@ -1058,7 +1081,9 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
       const after = x.blocks.findIndex((q) => q.id === r.after);
       const at = after >= 0 ? after + 1 : Math.max(0, x.blocks.findIndex((q) => q.kind === "investment"));
       const nb: P3Block = { id: rid("b"), kind: "custom", title, heading: text(r.heading, 200), body: text(r.body, 6000), ...(cleanLayout(r.layout) ? { layout: cleanLayout(r.layout) } : {}), ...(cleanStyle(r.style) ? { style: cleanStyle(r.style) } : {}) };
-      typed(`${nb.title}. ${nb.heading}. ${nb.body}`);
+      // A copy of a block says nothing new.
+      changed(line(r.title, 60) || "New section", ...x.blocks.map((q) => q.title));
+      changed(nb.heading, ...x.blocks.map((q) => q.heading)), changed(nb.body, ...x.blocks.map((q) => q.body));
       const own = sectionsOf(x);
       x.blocks.splice(at, 0, nb);
       x.outline = x.blocks.map((q) => own.get(q.id) ?? sec(q.kind, q.title, ""));

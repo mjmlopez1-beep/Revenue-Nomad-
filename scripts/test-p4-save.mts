@@ -868,15 +868,15 @@ await section("9. Terms and the fees", async () => {
   v = await P3.patch3(JOR, v.proposal.id, { block: { id: terms(v).id, body: typed } }, O);
   v = await fees(v, { termMonths: 12 });
   check("Terms the member changed stay theirs", terms(v).body === typed);
-  check("  and state another term than the fees: Share stops, naming both", clash(v).join() === "Terms say 4 months, the fees say 12 months" && !v.canShare && /^409 .*Terms say 4 months, the fees say 12 months/.test((await refused(P3.publish3(JOR, v.proposal.id, {}, O))) ?? ""), v.ready);
+  check("  and state another term than the fees: Share stops, naming both", clash(v).join() === "Terms say 4 months, the fees say 12 months. Make them match" && !v.canShare && /^409 .*Terms say 4 months, the fees say 12 months. Make them match/.test((await refused(P3.publish3(JOR, v.proposal.id, {}, O))) ?? ""), v.ready);
   v = await P3.build3(JOR, v.proposal.id, { text: CALL }, O);
   check("  a rebuild leaves them too", terms(v).body === typed);
   const says = async (body: string) => clash((v = await P3.patch3(JOR, v.proposal.id, { block: { id: terms(v).id, body } }, O)));
   v = await fees(v, { termMonths: 12, noticeDays: 30 });
   const both = "Initial term of 6 months. Either side may end with 30 days' written notice.";
   v = await fees(v, { termMonths: 6, noticeDays: 30 });
-  const T12 = "Terms say 12 months, the fees say 6 months";
-  const N60 = "Terms say 60 days' notice, the fees say 30 days";
+  const T12 = "Terms say 12 months, the fees say 6 months. Make them match";
+  const N60 = "Terms say 60 days' notice, the fees say 30 days. Make them match";
   for (const [body, want] of [
     // Honest Terms: another number is about something else, or the fees' own is there too.
     [both, ""],
@@ -923,16 +923,33 @@ await section("9. Terms and the fees", async () => {
     ["We work together for 12 months from the start date.", T12],
     ["Either party may end it with sixty days’ written notice.", N60],
     ["Either party may cancel with sixty (60) days' written notice.", N60],
-    ["You can cancel with 90 days written notification.", "Terms say 90 days' notice, the fees say 30 days"],
-    ["Notice period: 14 days.", "Terms say 14 days' notice, the fees say 30 days"],
-    ["Either side may leave on two weeks' notice.", "Terms say 14 days' notice, the fees say 30 days"],
+    ["You can cancel with 90 days written notification.", "Terms say 90 days' notice, the fees say 30 days. Make them match"],
+    ["Notice period: 14 days.", "Terms say 14 days' notice, the fees say 30 days. Make them match"],
+    ["Either side may leave on two weeks' notice.", "Terms say 14 days' notice, the fees say 30 days. Make them match"],
     ["Notice: 60 days.", N60],
   ] as const) {
     const got = (await says(body)).join("; ");
     if (got !== want) check(`Terms that read "${body}": ${want || "Share isn't stopped"}`, false, { got });
   }
+  // The review's list: each honest clause alone and beside the fees' own words, then each plain contradiction.
+  const HONEST = [
+    "Calls cancelled with less than 2 days' notice count as used.", "I give 14 days' notice of planned leave.", "Workshops can be cancelled on 3 days' notice.", "Travel can be cancelled with 7 days' notice.", "Either party may end this agreement with 10 days' notice if the other files for bankruptcy.", "Either party may terminate on 5 days' written notice for material default.", "If you are acquired, you may end this on 15 days' notice.", "During the final month, 7 days' notice is enough to end it.",
+    "Any follow-on project is a three-month engagement.", "My usual engagement lasts 12 months; this one is shorter.", "Most clients choose a nine-month term.", "It rolls into one-month terms when it ends.", "Each renewal is a 3 month term.", "The agreement renews for 12 month terms.", "Month to month after that, with a 1 month commitment each time.", "The add-on carries a 2 month commitment.", "You can end the add-on with 14 days' notice.", "The add-on can be stopped with 10 days' notice.",
+    "Your lease agreement runs for 36 months.", "The HubSpot contract runs for 12 months.", "New hires sign a 24-month agreement.", "Sales reps are on a 3 month contract.", "Either side may ask for a new start date with 5 days' notice.", "I may bring in a colleague on 10 days' notice.", "Work product stays yours for ever.", "Records are kept for 24 months.", "Records are kept for a term of 24 months.", "Indemnities survive for a term of 24 months.", "The liability cap applies for 12 months.", "Referral fees run for 12 months.",
+    "Hiring my team directly within 12 months of the end carries a fee.", "Half a year, then month to month.", "Twenty-six weeks.", "Six (6) months. Thirty (30) days' notice.", "26-week term, one month's notice.", "Four weeks' notice from either side.", "One calendar month notice.", "Term: half a year.", "I am out two weeks in August, with 30 days' notice.", "Office access ends on 1 day's notice.", "Either side may end a statement of work with 15 days' notice.", "The kickoff can be moved with 3 days' notice.", "If fees are not paid I may stop work on 5 days' notice.", "I may stop work with 5 days' notice when expenses are not reimbursed.", "Interviews cancelled with 1 day's notice are billed.", "You may leave the reference program with 10 days' notice.", "We will meet weekly for 6 months.", "The board seat has a 12 month term.", "The engagement is 2 days a week for 6 months.", "Exclusivity is a 12-month commitment.",
+  ];
+  const PLAIN = [
+    "This engagement runs for 9 months.", "The contract lasts one year.", "Initial term: 12 months.", "- Initial term of 3 months.", "The agreement will run for twelve months.", "Fixed term of 9 months.", "This is a 12-month engagement.", "A three-month contract from January 11.", "The term is 12 months.", "The initial term is nine (9) months.", "Our agreement is for an initial period of 12 months.", "Commitment: 12 months.", "Either side may end this agreement with 60 days' written notice.", "Either party can terminate on 90 days' notice.", "Notice period: 60 days.", "60 days' notice either way.", "You may cancel at any time with two weeks' notice.", "To end the engagement, give 14 days' notice.", "Termination requires ninety (90) days written notice.", "Ending early takes three months' notice.", "Notice of 45 days ends this agreement.", "The engagement shall continue for a period of 18 months.", "We will work together for 9 months.", "Minimum term of 12 months.",
+    "The term of this agreement is 12 months.", "This agreement has a term of 12 months."
+  ];
+  const stops: string[] = [];
+  for (const own of ["", `${both} `]) for (const c of HONEST) if ((await says(`${own}${c}`)).length) stops.push(`${own}${c}`);
+  check(`${HONEST.length} honest clauses, alone and beside the fees' own: Share isn't stopped`, !stops.length, stops);
+  const missed: string[] = [];
+  for (const c of [...PLAIN, "Initial term of 12 months. The first review is after 6 months.", "Initial term of 12 months. Your CRM contract is for 6 months.", "Either side may end with 90 days' notice. Audits need 30 days' notice.", "Twelve-month term, 60 days' notice."]) if (!(await says(c)).length) missed.push(c);
+  check(`${PLAIN.length} plain contradictions stop it, and another number doesn't hide one`, !missed.length, missed);
   v = await fees(v, { termMonths: 1, noticeDays: 30 });
-  check("one month reads as one month", (await says("An initial term of 6 months.")).join() === "Terms say 6 months, the fees say 1 month");
+  check("one month reads as one month", (await says("An initial term of 6 months.")).join() === "Terms say 6 months, the fees say 1 month. Make them match");
 });
 
 await section("10. What Merlin's answer makes up", async () => {
@@ -1012,6 +1029,36 @@ await section("11. Options, titles and refused figures", async () => {
   build = { heading: "The first 90 days", body: "Initech Partners got 41% faster this way." };
   v = await P3.ask3(JOR, v.proposal.id, { block: plan.id, instruction: "Say why" }, O);
   check("an option's unchecked words don't make the page's words true", !/Initech|41%/.test(v.p3.blocks.find((b) => b.id === plan.id)!.body), v.p3.blocks.find((b) => b.id === plan.id)!.body);
+
+  // Only what the member changed is theirs, however much of the page comes with it.
+  const FALSE = "Globex cut misses 41% in 5 weeks with Tomas Lindqvist.";
+  const how = { kind: "how", title: "How we work", line: "" };
+  outline = { ...OUTLINE, role: "Fractional CRO to Globex", sections: [...OUTLINE.sections.map((q) => (q.kind === "plan" ? { ...q, title: "The Globex playbook", line: FALSE } : q)), how], money_rows: [{ ...OUTLINE.money_rows[0], label: "Globex retainer" }] };
+  const lie = { blocks: [...page().blocks.map((b) => (b.block_id === "plan" ? { ...b, title: "The Globex playbook", body: FALSE } : b)), { block_id: "how", title: "How we work", body: "Weekly calls.", heading: "How", quotes: [] }] };
+  const about = (l: V) => l.p3.flags.filter((f) => /Globex/.test(f.words ?? "")).length;
+  for (const [name, act] of [
+    ["another section removed", (l) => P3.patch3(JOR, l.proposal.id, { outline: l.p3.outline.filter((q) => q.kind !== "how") }, O)],
+    ["the outline sent back as it was, without ids", (l) => P3.patch3(JOR, l.proposal.id, { outline: l.p3.outline.map(({ id: _i, ...q }) => q) }, O)],
+    ["the fees sent back as they were", (l) => P3.patch3(JOR, l.proposal.id, { money: l.p3.money }, O)],
+    ["the title, role and start sent back as they were", (l) => P3.patch3(JOR, l.proposal.id, { title: l.proposal.title, role: l.p3.role, start: l.p3.start ?? "" }, O)],
+  ] as [string, (l: V) => Promise<V>][]) {
+    v = await act(await start());
+    build = lie;
+    v = await P3.build3(JOR, v.proposal.id, { text: CALL }, O);
+    check(`${name}: what Merlin made up is still flagged`, about(v) >= 2 && !/41%|Lindqvist/.test(v.p3.blocks.find((b) => b.kind === "plan")!.body), { f: v.p3.flags.map((f) => f.words), b: v.p3.blocks.find((b) => b.kind === "plan")!.body });
+  }
+  const lied = v.p3.blocks.find((b) => b.kind === "plan")!;
+  v = await P3.patch3(JOR, v.proposal.id, { block: { id: lied.id, title: lied.title, heading: lied.heading, body: "- Days 1 to 30: listen" }, start: "Monday, January 11" }, O);
+  check("  a whole block sent with only its words changed: its title is still to settle", !v.canShare && v.p3.flags.some((f) => f.at === "title"), v.p3.flags);
+  v = await P3.patch3(JOR, v.proposal.id, { addBlock: { title: lied.title, body: lied.body } }, O);
+  build = { heading: "H", body: "Like Globex, calls every week." };
+  v = await P3.ask3(JOR, v.proposal.id, { block: v.p3.blocks.find((b) => b.kind === "how")!.id, instruction: "Say why" }, O);
+  check("  copying the block doesn't make its title true elsewhere", !/Globex/.test(v.p3.blocks.find((b) => b.kind === "how")!.body), v.p3.blocks.find((b) => b.kind === "how")!.body);
+  v = await start();
+  v = await P3.patch3(JOR, v.proposal.id, { outline: v.p3.outline.map((q) => (q.kind === "plan" ? { ...q, title: "The Globex playbook, mine" } : q)) }, O);
+  build = { blocks: lie.blocks.map((b) => (b.block_id === "plan" ? { ...b, body: "The Globex playbook, week by week." } : b)) };
+  v = await P3.build3(JOR, v.proposal.id, { text: CALL }, O);
+  check("  a title the member did change is theirs", !about(v) && /Globex playbook/.test(v.p3.blocks.find((b) => b.kind === "plan")!.body), v.p3.flags);
 
   // A title nobody said.
   outline = { ...OUTLINE, sections: OUTLINE.sections.map((q) => (q.kind === "plan" ? { ...q, title: "The Globex playbook" } : q)) };
