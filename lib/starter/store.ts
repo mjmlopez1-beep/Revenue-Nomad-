@@ -105,7 +105,7 @@ function placeOf(p: PNode, s: State) {
   const ca = f.california;
   return {
     location: T.live(p, s, "location") ?? f.location ?? f.person_location ?? null,
-    california: ca === "true" ? true : ca === "false" ? false : null,
+    california: p.hidden === "california" || ca === "true" ? true : ca === "false" ? false : null,
   };
 }
 
@@ -196,7 +196,7 @@ export async function dmTargets(o: { skip?: Iterable<string>; limit?: number } =
   const priv = T.privateMemberKeys(seed, s);
   const skip = new Set(o.skip ?? []);
   const byCompany = new Map<string, PNode[]>();
-  for (const p of g.contacts.values()) {
+  for (const p of T.everyoneOf(g)) {
     const l = byCompany.get(p.companyId);
     if (l) l.push(p);
     else byCompany.set(p.companyId, [p]);
@@ -335,17 +335,22 @@ async function holdersWithoutSite(o: { sites?: boolean; note?: (why: CantWhy) =>
   const links = seed.ownSites ?? {};
   const keys = T.seedHolderKeys(seed);
   const groups = new Map<string, string[]>();
+  // In California by their own place on file: their seats carry no name for anyone, so they are counted here and never asked for.
+  const ca = T.californianSeats(seed);
+  const californians = new Set<string>();
   for (const e of g.engagements.values()) {
     if (o.sites) await giveWay(10);
     const v = T.valueOf(e, s, "operator");
-    if (!v?.pub || v.status !== "live") continue;
     const k = keys.get(e.id) ?? `seat:${e.id}`;
+    if (!v && ca.has(e.id)) californians.add(k);
+    if (!v?.pub || v.status !== "live") continue;
     const l = groups.get(k);
     if (l) l.push(e.id);
     else groups.set(k, [e.id]);
   }
+  californians.forEach(() => note("in California"));
   const byCompany = new Map<string, PNode[]>();
-  for (const p of g.contacts.values()) {
+  for (const p of T.everyoneOf(g)) {
     if (o.sites) await giveWay(10);
     const l = byCompany.get(p.companyId);
     if (l) l.push(p);

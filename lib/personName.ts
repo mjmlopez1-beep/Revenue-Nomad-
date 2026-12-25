@@ -184,6 +184,7 @@ function lettersAfter(w: string, mixed: boolean, loose: boolean): boolean {
   const k = key(w);
   const capitals = (w.match(/\p{Lu}/gu) ?? []).length;
   // "MBA/PhD", "MBA&CPA": each of them.
+  if (/\p{L}/u.test(w) && !/\p{Script=Latin}/u.test(w)) return false;
   const parts = k.split(/[/&+]/).filter(Boolean);
   if (parts.length && parts.every((p) => CREDENTIALS.has(p) || MORE_DEGREES.has(p))) {
     if (/\p{L}\.\p{L}/u.test(w) || parts.every((p) => NEVER_SURNAMES.has(p))) return true;
@@ -222,6 +223,17 @@ const plainWords = (x: string) =>
  * Read twice: surely (what is a surname too stays: "Marcus Bell Mba"), and `loose` (it goes).
  */
 export function plainNameKey(n: string, loose = false): string {
+  const ws = plainNameWords(n, loose);
+  return keyOfWords(ws);
+}
+/** First and last name of these words. A name in another script than a to z has no such key and is matched as it is written, all of it. */
+const keyOfWords = (ws: string[]): string => {
+  const said = ws.join(" ");
+  return OTHER_SCRIPT.test(said) ? said.toLowerCase() : nameKey(said);
+};
+/** A letter of another script ("Марк", "佐藤"). "Ø" and "ł" are Latin. */
+const OTHER_SCRIPT = /(?!\p{Script=Latin})\p{L}/u;
+function plainNameWords(n: string, loose: boolean): string[] {
   const s = String(n ?? "")
     .slice(0, 200)
     .normalize("NFKC")
@@ -231,40 +243,50 @@ export function plainNameKey(n: string, loose = false): string {
     .replace(/\([^)]*\)?|\[[^\]]*\]?|\{[^}]*\}?/g, " ")
     .replace(/["“”„«»][^"“”„«»]*["“”„«»]?/g, " ")
     .replace(/\b(?:he|she|they)\s?\/\s?\w+/gi, " ")
+    // The dot between the names of a name in another script is a space ("マーカス・ベル"), never the start of a note.
+    .replace(/((?!\p{Script=Latin})\p{L}\p{M}*)[·・‧](?=\p{L})/gu, "$1 ")
     // "Dr.Marcus Bell": the space is missing.
     .replace(/^\s*((?:dr|mr|mrs|ms|mx|prof|rev)\.)(?=\p{L}\p{L})/iu, "$1 ");
   // A whole name before the first comma or separator: what follows is about them. One word there is a last name first ("Bell, Marcus").
   const head = untitled(plainWords(s.split(/,|\s[-–—|/·•:]\s|[|•·]/)[0]), loose);
-  const ws = nameKey(head.join(" ")) ? head : untitled(plainWords(s), loose);
+  const ws = keyOfWords(head) ? head : untitled(plainWords(s), loose);
   const mixed = /\p{Ll}/u.test(ws.join("")) && /\p{Lu}/u.test(ws.join(""));
   while (ws.length > 1) {
     const w = ws[ws.length - 1];
     const k = key(w);
     if (k === "d" && HALF_DEGREE.has(key(ws[ws.length - 2]))) ws.splice(-2);
     // An initial or a sign at the end says nothing (nameKey reads none), and hides what stands before it.
-    else if (letters(w) < 2 || SUFFIXES.has(k) || k === "the" || /^\d+(?:st|nd|rd|th)$/i.test(w) || (loose && AFTER_OR_NAMES.has(k)) || lettersAfter(w, mixed, loose)) ws.pop();
+    else if ((letters(w) < 2 && !OTHER_SCRIPT.test(w)) || SUFFIXES.has(k) || k === "the" || /^\d+(?:st|nd|rd|th)$/i.test(w) || (loose && AFTER_OR_NAMES.has(k)) || lettersAfter(w, mixed, loose)) ws.pop();
     else break;
   }
-  return nameKey(ws.join(" "));
+  return ws;
 }
 
 const distinct = (xs: string[]) => [...new Set(xs.filter(Boolean))];
 /**
- * The sure reading where the loose one differs ("marcus bell mba", typed all small: Mba may be the surname). Kept apart from
- * the old keys, where "marcus mba" was any Marcus with an MBA, so it hides a Marcus Mba and never Marcus Green, MBA.
+ * A key no removal had before Dec 25, 2026, and nobody else's: the old "marcus mba" is any Marcus with an MBA and "dr bell"
+ * any Dr. Bell, so a surname that is a degree too, and a name with nothing plain left, are kept with this sign.
  */
-const asSurname = (k: string) => (k ? `${k} =` : "");
+const alone = (k: string) => (k ? `${k} =` : "");
+const isDegree = (w: string) => CREDENTIALS.has(w) || MORE_DEGREES.has(w);
+const plainKept = (k: string) => (isDegree(k.slice(k.lastIndexOf(" ") + 1)) ? alone(k) : k);
+/** Every word of the name by the sure reading: "marcus bell mba" typed all small, where Mba may be the surname. Never Marcus Mba. */
+const allWords = (n: string) => {
+  const said = plainNameWords(n, false).join(" ");
+  return OTHER_SCRIPT.test(said) ? said.toLowerCase() : nameWords(said).join(" ");
+};
 const KEYS_KEPT = 60_000;
 const keysOf = new Map<string, readonly string[]>();
 /**
- * Every key a name is looked up under when Merlin asks "did they ask to be taken off?": as it is written (how all
- * removals were kept before Dec 25, 2026), and plain, by both readings. Kept by spelling: every name on a page is asked.
+ * Every key a name is looked up under when Merlin asks "did they ask to be taken off?" and only leaves a name unsaid: as
+ * it is written (how all removals were kept before Dec 25, 2026), and plain, by both readings. An old mark typed with a
+ * degree or a title fits somebody else too, so nothing of a person goes for good by these: that is ownKeys'.
+ * Kept by spelling: every name on a page is asked.
  */
 export function nameKeys(n: string): readonly string[] {
   const hit = keysOf.get(n);
   if (hit) return hit;
-  const [written, sure] = [nameKey(n), plainNameKey(n)];
-  const out = distinct([written, sure, plainNameKey(n, true), asSurname(sure || written)]);
+  const out = distinct([nameKey(n), plainNameKey(n), plainNameKey(n, true), ...ownKeys(n)]);
   if (keysOf.size >= KEYS_KEPT) keysOf.clear();
   keysOf.set(n, out);
   return out;
@@ -272,12 +294,14 @@ export function nameKeys(n: string): readonly string[] {
 /** The keys a removal is kept under: the plain name, by both readings where they differ. As it is written when nothing plain is left ("Dr. Bell"). */
 export function removalKeys(n: string): string[] {
   const [sure, loose] = [plainNameKey(n), plainNameKey(n, true)];
-  if (!sure) return distinct([loose || nameKey(n)]);
-  return sure === loose ? [sure] : distinct([asSurname(sure), loose]);
+  if (!sure) return distinct([loose ? plainKept(loose) : alone(nameKey(n))]);
+  return sure === loose || !loose ? [plainKept(sure)] : distinct([alone(allWords(n)), plainKept(loose)]);
 }
+/** The keys that are this person's alone: what a removal of their own name is kept under, never one another person's degree or title fits. */
+export const ownKeys = (n: string): string[] => distinct([...removalKeys(n), alone(plainNameKey(n) && allWords(n))]);
 /** Whether a removal asked for under one name takes off another: "Marcus Bell, MBA" takes off "Dr. Marcus Bell", and never "Marcus Green, MBA". */
 export function removalCovers(asked: string, onFile: string): boolean {
-  const keys = nameKeys(onFile);
+  const keys = ownKeys(onFile);
   return removalKeys(asked).some((k) => keys.includes(k));
 }
 

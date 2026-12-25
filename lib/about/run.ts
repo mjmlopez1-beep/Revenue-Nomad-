@@ -434,7 +434,9 @@ export function runAbout(o: RunOpts = {}): Promise<AboutRunSummary> {
       const worker = async () => {
         while (next < targets.length) {
           const t = targets[next++];
-          pending.push(await aboutOne(t, fetchOpts, o.fetchPage, delay));
+          // The read first, then the list: a save swaps the list while a read is on its way.
+          const read = await aboutOne(t, fetchOpts, o.fetchPage, delay);
+          pending.push(read);
           if (pending.length >= BATCH || Date.now() - lastSave >= SAVE_EVERY_MS) void save(false);
           if (delay > 0 && next < targets.length) await new Promise((r) => setTimeout(r, delay));
         }

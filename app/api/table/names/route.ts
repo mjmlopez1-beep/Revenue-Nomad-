@@ -10,6 +10,7 @@ import { isClaimToken } from "@/lib/claimToken";
 import { practiceEmailAtSignIn } from "@/lib/practiceEmail";
 import { claimPromise } from "@/lib/claimPilot";
 import { parseOwn } from "@/lib/ownKeys";
+import { removableName } from "@/lib/removeForm";
 
 export const dynamic = "force-dynamic";
 
@@ -126,7 +127,7 @@ export const POST = guarded(async (req: NextRequest) => {
     if (limited(`forget:${ip}`, 10, 60 * 60_000)) return err(SLOW, 429);
     const name = tidy(body.name, 80);
     const company = tidy(body.company, 120);
-    if (!/\p{L}.*\s+.*\p{L}/u.test(name)) return err("Type your first and last name, the way they show on the seat.");
+    if (!removableName(name)) return err("Type your first and last name, the way they show on the seat.");
     if (company.length < 2) return err("Type the company's name or its website.");
     const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
     if (email && limited(`forgetmail:${email}`, 3, 60 * 60_000)) return err(SLOW, 429);

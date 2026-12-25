@@ -46,6 +46,10 @@ export function personDraftKey(companyId: string | null | undefined, name: strin
   return `${c}|${n}`;
 }
 
+/** The name in a key, as personDraftKey spells it, and a name spelled that way. */
+export const draftName = (key: string): string => key.slice(key.indexOf("|") + 1);
+export const asDraftName = (name: string): string => loose(name).slice(0, 80);
+
 /** A key in the shape personDraftKey makes. */
 export const DRAFT_KEY_RE = /^[a-z]_[A-Za-z0-9_-]{2,60}\|[a-z0-9 ]{1,80}$/;
 

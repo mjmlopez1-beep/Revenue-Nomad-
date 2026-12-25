@@ -194,7 +194,7 @@ export function claimPlan(seed: Seed, s: State, nowMs: number): { list: ClaimCan
     else seatsOfKey.set(k, [id]);
   }
   const byCompany = new Map<string, (G["contacts"] extends Map<string, infer V> ? V : never)[]>();
-  for (const p of g.contacts.values()) {
+  for (const p of T.everyoneOf(g)) {
     const l = byCompany.get(p.companyId);
     if (l) l.push(p);
     else byCompany.set(p.companyId, [p]);
@@ -217,6 +217,7 @@ export function claimPlan(seed: Seed, s: State, nowMs: number): { list: ClaimCan
     people.set(email, p);
   }
 
+  const ca = T.californianSeats(seed);
   const hookOf = claimHooks(seed, s, g, idx, nowMs);
   const skipped: Partial<Record<ClaimSkip, number>> = {};
   const skip = (why: ClaimSkip) => {
@@ -247,7 +248,7 @@ export function claimPlan(seed: Seed, s: State, nowMs: number): { list: ClaimCan
       continue;
     }
     if (!named.length) {
-      skip("no public name");
+      skip([...p.seats].some((id) => ca.has(id)) ? "California" : "no public name");
       continue;
     }
     named.sort((a, b) => b.rank - a.rank || String(b.start ?? "").localeCompare(String(a.start ?? "")) || a.seatId.localeCompare(b.seatId));
@@ -263,7 +264,7 @@ export function claimPlan(seed: Seed, s: State, nowMs: number): { list: ClaimCan
         const nv = T.valueOf(c, s, "name");
         if (c.own || !nv || nv.status !== "live" || nameKey(nv.value) !== nameKey(x.name)) continue;
         const ca = c.seedFields.california;
-        places.push({ location: T.live(c, s, "location") ?? c.seedFields.location ?? c.seedFields.person_location ?? null, california: ca === "true" ? true : ca === "false" ? false : null });
+        places.push({ location: T.live(c, s, "location") ?? c.seedFields.location ?? c.seedFields.person_location ?? null, california: c.hidden === "california" || ca === "true" ? true : ca === "false" ? false : null });
       }
       for (const pl of places) {
         const w = neverWhy({ ...pl, companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: opted });

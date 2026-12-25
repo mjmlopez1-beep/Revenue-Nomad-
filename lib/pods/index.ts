@@ -232,7 +232,7 @@ function myPod(x: Ctx, id: unknown): StoredPod {
 function personShows(x: Ctx, c: RawContact, priv: Set<string>): "name" | "hidden" | "never" {
   const node = x.g.companies.get(c.companyId);
   if (!node) return "never";
-  const optedOut = T.leaderOff(x.s, c.companyId, c.name);
+  const optedOut = T.nameKeptOff(x.g, x.s, c.companyId, c.name);
   if (optedOut) return "never";
   if (T.keepsOut(priv, c.name)) return "never";
   const geo = T.namesGeo(node, x.s);

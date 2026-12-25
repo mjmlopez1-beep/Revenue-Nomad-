@@ -134,7 +134,7 @@ export function candidatesIn(seed: Seed, s: State, m: Member): { rows: Candidate
     if (geo.country !== "United States" || geo.region === "California") continue;
     const key = suggestKey(m.id, companyId, clean.name);
     if (skip.has(key) || seen.has(key)) continue;
-    if (T.leaderOff(s, companyId, clean.name)) continue;
+    if (T.nameKeptOff(g, s, companyId, clean.name)) continue;
     const on = leaderOnFile(s, g, companyId, nameK);
     if (on.leader || on.same) continue;
     seen.add(key);
