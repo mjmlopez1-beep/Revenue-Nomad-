@@ -83,6 +83,8 @@ export interface NoteFacts {
    * Hiring now. The note speaks about that role's function; who the member is and their proof stay their own.
    */
   forFn?: string | null;
+  /** Who an ask for an introduction asks to meet, by name (Move.noteMeet). */
+  meet?: string | null;
 }
 
 /** "SaaS", "software", "manufacturing": the industry as a note says it before "company". Null when it reads badly there. */
@@ -277,7 +279,7 @@ function noteFactsBase(m: Move, row: RadarRow, me: MoveMe, origin = "", nowMs = 
                 : null;
   if (!kind) return null;
   const meFacts = { first: firstOf(me.name), name: flat(me.name), as: myWords(me.title, me.function), fn: me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null, clients: clientKinds(me.icp) };
-  const base = { kind, company: m.name, since: null as string | null, saw: sawClause(row, m.name), me: meFacts, seat: null as string | null, role: null as string | null, link: null as string | null, ...(m.noteFn ? { forFn: m.noteFn } : {}) };
+  const base = { kind, company: m.name, since: null as string | null, saw: sawClause(row, m.name), me: meFacts, seat: null as string | null, role: null as string | null, link: null as string | null, ...(m.noteFn ? { forFn: m.noteFn } : {}), ...(m.noteMeet ? { meet: m.noteMeet } : {}) };
   // Someone in the member's own network: the warm facts on file (lib/warmNote.ts), whatever the note's situation.
   const warm = m.way.kind === "know" ? warmFactsOf(m, base.saw) : null;
   // A contact of theirs who holds or held a seat there: a peer's note, whatever the tie (lib/outreachStory.ts peerNote).
@@ -388,7 +390,7 @@ export const noteAsks = (f: Pick<NoteFacts, "kind" | "wantIntro" | "peer">): boo
 export function storyInOf(f: NoteFacts, st: NonNullable<NoteFacts["story"]>): StoryIn {
   const intro = f.kind === "intro" || f.kind === "role" || (f.kind === "firstTouch" && !!f.wantIntro);
   const to = f.to ? { name: f.to.name, title: null } : f.kind === "roleCold" ? { name: null, title: null, role: hiringManager(f.role) } : null;
-  return { company: st.company, me: { first: f.me.first, name: f.me.name, as: f.me.as, fn: f.me.fn, proof: st.proof }, to, tie: st.tie ?? null, mode: intro ? "intro" : f.kind === "roleCold" ? "role" : "talk", ...(f.forFn ? { about: f.forFn } : {}) };
+  return { company: st.company, me: { first: f.me.first, name: f.me.name, as: f.me.as, fn: f.me.fn, proof: st.proof }, to, tie: st.tie ?? null, mode: intro ? "intro" : f.kind === "roleCold" ? "role" : "talk", ...(f.forFn ? { about: f.forFn } : {}), ...(f.meet ? { meet: f.meet } : {}) };
 }
 
 const same = (x: string): Tone => ({ casual: x, neutral: x, formal: x });

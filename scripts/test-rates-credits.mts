@@ -809,7 +809,7 @@ console.log("\nNo export, CSV or download anywhere");
 
 console.log("\nThe picture of a range (stress test, Dec 24, 2026: one rate of $140,000 squashed what 60 people were paid into a sliver)");
 {
-  const { axisOf, placeOn, smallAxis } = await import("../app/post/chargeModel");
+  const { axisOf, bandOn, placeOn, smallAxis } = await import("../app/post/chargeModel");
   type R = Extract<import("../app/post/chargeModel").Figure, { state: "range" }>;
   const range = (p25: number, median: number, p75: number) => ({ state: "range", p25, median, p75, n: 60, min: 5 }) as unknown as R;
   const f = range(7250, 14750, 30250);
@@ -826,6 +826,16 @@ console.log("\nThe picture of a range (stress test, Dec 24, 2026: one rate of $1
   check("a picture never starts below nothing", shapes.every(([g, k]) => axisOf(g, null, k).min >= 0 && axisOf(g, 0, k).min >= 0));
   const med = { state: "median", median: 9000, n: 14, min: 5 } as unknown as Parameters<typeof smallAxis>[0];
   check("with a median alone, the median sits in the middle", placeOn(9000, smallAxis(med, "monthly")).at === 50 && placeOn(20000, smallAxis(med, "monthly")).off === "high");
+  // One rate for everyone: the thinnest band there is (6px, charge.css) hung to the right of the median (chart audit, Dec 24, 2026).
+  const drawn = (from: number, to: number, w: number) => {
+    const b = bandOn(from, to);
+    const [at, half] = [...b.left.matchAll(/([\d.]+)%/g)].map((m) => (Number(m[1]) / 100) * w);
+    const left = at - Math.max(0, 3 - half);
+    return { left, right: left + Math.max(6, (parseFloat(b.width) / 100) * w) };
+  };
+  const mid = (from: number, to: number, w: number) => { const d = drawn(from, to, w); return Math.abs((d.left + d.right) / 2 - (((from + to) / 2) / 100) * w) < 0.5; };
+  check("everyone paid the same: the band sits over the median, on a phone and a computer", [300, 700].every((w) => [[50, 50], [50, 50.4], [12.5, 13], [99, 100]].every(([a, b]) => mid(a, b, w))));
+  check("  and a band wide enough to see runs exactly from the one rate to the other", [300, 700].every((w) => { const d = drawn(20, 70, w); return Math.abs(d.left - 0.2 * w) < 0.01 && Math.abs(d.right - 0.7 * w) < 0.01; }));
 }
 
 console.log(

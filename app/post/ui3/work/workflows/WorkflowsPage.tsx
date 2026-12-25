@@ -35,7 +35,7 @@ import { Band, Chips, Failed, Gate, MatchCount, More, NoMatch, Sheet, Skel, St, 
 import { openPlans } from "../../../Billing";
 import { WIc, type WIconName } from "../icons";
 import { Canvas, type OnScreen } from "./Canvas";
-import { COMING_SOON, DEFAULT_CAP, hiddenWhileCallsOff, madeFrom, nameKeyOf, uniqueByName, ultraReady, RUNS_LIST_LINE, RUNS_RULE, capWords, creditWords, gmailComposeUrl, planSpendLine, planStages, runSummary, runTimeline, runsCell, simpleCeiling, stepPrice, templateGate, type Launch, type TemplateGate } from "./plan";
+import { COMING_SOON, DEFAULT_CAP, hiddenWhileCallsOff, madeFrom, nameKeyOf, uniqueByName, ultraReady, RUNS_LIST_LINE, RUNS_RULE, capLeft, capWords, creditWords, gmailComposeUrl, planSpendLine, planStages, runSummary, runTimeline, runsCell, simpleCeiling, stepPrice, templateGate, type Launch, type TemplateGate } from "./plan";
 import { STARTERS, type Starter } from "@/lib/workflows/starters";
 import { ClayIcon, ClaySource } from "../../../clay/Clay";
 import { useClay } from "../../../clayClient";
@@ -982,14 +982,14 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
             <div className="w-row">
               <span className="m-small">Monthly credit limit</span>
               <span className="w-sp" />
-              <b>{cap !== null ? `${spent} / ${cap}` : "None set"}</b>
+              <b>{cap === null ? "None set" : cap ? `${spent} / ${cap}` : "0 credits"}</b>
             </div>
-            {cap !== null && (
-              <div className="wf3-bar-track" role="progressbar" aria-label="Credits used this month" aria-valuemin={0} aria-valuemax={cap} aria-valuenow={Math.min(spent, cap)}>
-                <i style={{ width: `${cap ? Math.min(100, (spent / cap) * 100) : 0}%` }} />
+            {!!cap && (
+              <div className="wf3-bar-track" role="progressbar" aria-label="Credits used this month" aria-valuemin={0} aria-valuemax={cap} aria-valuenow={Math.min(spent, cap)} aria-valuetext={`${spent} of ${creditWords(cap)}`}>
+                <i style={{ width: `${Math.min(100, (spent / cap) * 100)}%` }} />
               </div>
             )}
-            <span className="m-small">{cap !== null ? `${Math.max(0, cap - spent)} credits remaining this month` : "Set a limit: Simple workflows need one."}</span>
+            <span className="m-small">{cap !== null ? capLeft(spent, cap) : "Set a limit: Simple workflows need one."}</span>
           </div>
           <p className="w-help">You&apos;re always in control. Merlin pauses spending at your monthly limit and asks before continuing.</p>
           <button type="button" className="w-link" onClick={() => setSheet("spend")}>

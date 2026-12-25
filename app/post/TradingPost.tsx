@@ -65,6 +65,7 @@ import { InvitePanel } from "./Invite";
 import { PipelineDown } from "./PipelineDown";
 import { isJourneyKey, journeyCard, journeyLocal, journeySteps, tickJourney, type JourneyKey } from "./journey";
 import { setCompanyIntent } from "./ui3/companyIntent";
+import { freeEmailNow, loadDay } from "./ui3/homeDayStore";
 import { openInviteKnown } from "./growStore";
 import { atTime, useLayout, useMedia, useStable, useStoredFlag, store, plural } from "./hooks";
 import { UiCtx, CellUiCtx, FactEditor, Anchored, Pro, Sheet, askSpend, holdSpend, tellCapped, cellFlags, markSpent, needsSpendConfirm, showUndo, spendWhat, useAllFlags, useLayer, type AddOpts, type AppPage, type Ui } from "./ui";
@@ -1237,11 +1238,14 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const unlock = useStable(async (t: FactRef, opts?: { onWall?: () => void; from?: "crystal"; asked?: boolean; quiet?: boolean }): Promise<boolean> => {
     const k = cellKey(t.id, t.field);
     if (opensCompany(t) && !companyOpensNow(me)) return (await tellCapped(), false);
-    if (!opts?.asked && !(await confirmSpend(costOf(t, opts?.from), whatOf(t)))) return false;
+    // Your first reply's free email: nothing is asked, and the server refuses it rather than charge if it is not free after all.
+    const free = t.entity === "contact" && t.field === "email" && freeEmailNow(t.id);
+    if (!free && !opts?.asked && !(await confirmSpend(costOf(t, opts?.from), whatOf(t)))) return false;
     flagOn("busy", [k]);
     // The question stays up and busy until the server answers, with "Still working…" past 8 s (audit b18).
-    const r = await holdSpend(act({ type: "unlock", contactPrice: CONTACT_PRICE, entity: t.entity, id: t.id, field: t.field, ...(opts?.from ? { from: opts.from } : {}) }, { quiet: true, silentError: true }));
+    const r = await holdSpend(act({ type: "unlock", contactPrice: CONTACT_PRICE, entity: t.entity, id: t.id, field: t.field, ...(opts?.from ? { from: opts.from } : {}), ...(free ? { free: true as const } : {}) }, { quiet: true, silentError: true }));
     flagOff("busy", [k]);
+    if (free) void loadDay();
     if (!r.ok) {
       // Out of credits on the server (the balance here was behind another tab): the zero-credits popover says what to add, not a red toast.
       if (opts?.onWall && /^You're out of credits/.test(r.message)) opts.onWall();
@@ -1253,8 +1257,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // A member's first unlock is a moment: its toast carries the open lock (Fractions, quiet on a dark surface).
     const first = firstUnlock ? { art: <Spot name="unlocked" size={44} on="pine" ember /> } : undefined;
     // Credits spent: the toast always comes, with Undo. Day 1's card (quiet) says it in place: "1 credit used · 35 → 34".
-    if (opts?.quiet) {
-      /* the caller shows it */
+    if (opts?.quiet || free) {
+      /* the caller shows it: a free email takes its place on the note's To line, which a message would cover */
     } else if (r.undo) spent(firstUnlock ? `${r.message} It stays unlocked for you.` : r.message, r.undo);
     else if (t.field === "identity" || (/^Unlocked/.test(r.message) && !plain)) toast(r.message, false, first);
     else if (firstUnlock) toast("Unlocked, and it stays unlocked for you. Add a fact you know and you earn the credit back.", false, first);

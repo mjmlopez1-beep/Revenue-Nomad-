@@ -41,6 +41,8 @@ export const creditsSay = (k: number) => `${k.toLocaleString("en-US")} ${k === 1
 export const COMPANY_SAY = creditsSay(COMPANY_PRICE);
 /** An email or a phone number: "3 credits". */
 export const CONTACT_SAY = creditsSay(CONTACT_PRICE);
+/** An email Your first reply opens free (lib/firstReply.ts). */
+export const FREE_SAY = "free";
 /** What adding a missing email or phone earns: "3 credits". */
 export const CONTACT_EARN_SAY = creditsSay(CONTACT_EARN);
 /** What another member's confirmation of it adds: "1 more". */

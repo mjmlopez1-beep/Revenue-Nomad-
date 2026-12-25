@@ -305,14 +305,18 @@ const ORD = ["", "first", "second", "third", "fourth", "fifth", "sixth", "sevent
 export const ordinal = (n: number) => ORD[n] ?? `${n}th`;
 export const timesWords = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
 
-/** "20 sec", "1 min", "1.5 min", "12 min", "1 hr 5 min". */
+/**
+ * "20 sec", "1 min", "1.5 min", "12 min", "1 hr 5 min". A part rounded up to a whole one is that whole one: 58 seconds is
+ * "1 min", never "60 sec", and 119.5 minutes is "2 hr", never "1 hr 60 min". Any time at all is at least "1 sec".
+ */
 export function minWords(ms: number): string {
   const s = Math.round(ms / 1000);
-  if (s < 60) return `${Math.max(s < 10 ? s : Math.round(s / 10) * 10, 0)} sec`;
+  const sec = s < 10 ? Math.max(s, ms > 0 ? 1 : 0) : Math.round(s / 10) * 10;
+  if (sec < 60) return `${sec} sec`;
   const m = Math.round((ms / 60_000) * 2) / 2;
   if (m < 60) return `${m} min`;
-  const h = Math.floor(m / 60);
-  return `${h} hr${m % 60 ? ` ${Math.round(m % 60)} min` : ""}`;
+  const whole = Math.round(ms / 60_000);
+  return `${Math.floor(whole / 60)} hr${whole % 60 ? ` ${whole % 60} min` : ""}`;
 }
 /** The short form, for phones: "20s", "1.5m", "11m". */
 export const minShort = (ms: number) => minWords(ms).replace(" sec", "s").replace(" min", "m").replace(" hr", "h");
@@ -331,4 +335,9 @@ export function agoWords(at: string | null, nowMs: number): string {
 }
 
 export const firstName = (name: string | null | undefined) => String(name ?? "").trim().split(/\s+/)[0] || "";
+/** The sections read longest, at most `n` of them, in the document's own order. A section nobody read is never one. */
+export function mostRead<T extends { ms: number }>(sections: readonly T[], n: number): T[] {
+  const keep = new Set(sections.map((x, i) => ({ i, ms: x.ms })).filter((x) => x.ms > 0).sort((a, b) => b.ms - a.ms || a.i - b.i).slice(0, n).map((x) => x.i));
+  return sections.filter((_, i) => keep.has(i));
+}
 export const andList = (xs: string[]) => (xs.length <= 1 ? xs[0] ?? "" : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
