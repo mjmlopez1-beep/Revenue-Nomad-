@@ -75,7 +75,7 @@ type Tall = Seg[][];
 function card(lines: Seg[]): Seg[] {
   return lines.map((s, i) => {
     const was = lines[i - 1];
-    // "41%" over "of the week goes to bugs" is one statement; a name over what it says is a heading and its text.
+    // "30%" over "of the calls go unanswered" is one statement; a name over what it says is a heading and its text.
     const number = was && /\d/.test(was.text) && words(was.text).length <= 3 && was.size > s.size * 1.2;
     return { ...s, start: !was || s.dot || (looks(was) !== looks(s) && !number) || (!number && was.y - s.y > Math.max(was.size, s.size) * 1.6) };
   });
@@ -430,7 +430,7 @@ export function readingOrder<T extends Box>(bs: T[]): T[] {
   return out;
 }
 
-/** A heading is as wide as the text it stands over: "Six months, in order" over a line across both columns belongs under both. */
+/** A heading is as wide as the text it stands over: "The year at a glance" over a line across both columns belongs under both. */
 function headWide(bs: Block[]): (Box & { b: Block })[] {
   return bs.map((b) => {
     const [first, last] = [b.segs[0], b.segs.at(-1)!];

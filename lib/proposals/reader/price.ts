@@ -53,6 +53,9 @@ export interface PriceChoice {
   name?: string;
   /** The writer recommends this one. */
   pick?: true;
+  /** What the writer says of the package, and what is in it, word for word (template.ts). */
+  about?: string;
+  has?: string[];
 }
 /** `price` and no `prices`: one clear price. `prices` with names: packages, and `price` is the recommended one. `prices` without: the member picks. */
 export interface Priced {

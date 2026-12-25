@@ -259,6 +259,8 @@ interface Cut {
   section: Section;
   part: Part;
   units: readonly Unit[];
+  /** Those of them that are neither its title nor the small label over it. */
+  under: readonly Unit[];
 }
 /** Lines as a part's body holds them: a paragraph, an item or a row each. */
 function bodyOf(units: readonly Unit[]): string {
@@ -301,16 +303,27 @@ function cutBy(units: readonly Unit[], parts: readonly PartAt[]): Cut[] {
     const page = mine[0].page;
     const at = p.title ? p.title - p.first : -1;
     // The front page has no title of its own: its words say whose proposal it is.
-    if (!mine[at] || (!out.length && p.is === "cover")) return void out.push({ section: { title: "", body: bodyOf(mine), page }, part: p.is, units: mine });
+    if (!mine[at] || (!out.length && p.is === "cover")) return void out.push({ section: { title: "", body: bodyOf(mine), page }, part: p.is, units: mine, under: mine });
     // A title that broke in two is one.
     let end = at + 1;
     while (mine[end]?.more) end++;
     const { title, rest } = titleIn(bodyOf(mine.slice(at, end)).replace(/^(?:## |- )/, ""));
     const over = at > 0 && words(mine[at - 1].text).length <= 8 && !/[.;,]$/.test(mine[at - 1].text) ? labelText(mine[at - 1].text) : "";
-    const body = [bodyOf(mine.slice(0, over ? at - 1 : at)), rest, bodyOf(mine.slice(end))].filter(Boolean).join("\n");
-    out.push({ section: { title: calm(title).slice(0, 120), body, page, ...(over ? { label: over } : {}) }, part: p.is, units: mine });
+    const [front, back] = [mine.slice(0, over ? at - 1 : at), mine.slice(end)];
+    const body = [bodyOf(front), rest, bodyOf(back)].filter(Boolean).join("\n");
+    out.push({ section: { title: calm(title).slice(0, 120), body, page, ...(over ? { label: over } : {}) }, part: p.is, units: mine, under: [...front, ...back] });
   });
   return out;
+}
+/** What the writer says beside the past work they tell of ("Ask any of them how it went."), by the part it stands in. */
+function besideThem(cuts: readonly Cut[], read: Pick<Read, "marks" | "stories">): Map<number, string[]> {
+  const told = (n: number) => (read.stories ?? []).some((s) => n >= s.from && n <= s.to);
+  return new Map(
+    cuts.flatMap((c, i): [number, string[]][] => {
+      const rest = c.part === "proof" ? c.under.filter((u) => u.kind !== "head" && !told(u.n) && read.marks.get(u.n)?.is !== "theirs") : [];
+      return rest.length ? [[i, bodyOf(rest).split("\n")]] : [];
+    }),
+  );
 }
 
 /* ---------- a line and its mark ---------- */
@@ -396,7 +409,7 @@ function settle(raw: string, mark: Mark, units: readonly Unit[], read: Read, a: 
   };
   const named = new Set([...a.names.companies, ...a.names.people, ...a.names.contact, ...a.names.others].map((x) => flat(x)));
   for (const { text, what } of mark.is === "blank" ? [...mark.words].sort((x, y) => y.text.length - x.text.length) : []) {
-    // A name, an amount or a date: the rules blank it by themselves.
+    // A name, an amount or a date: the rules blank it by themselves, or know it for the member's own rate.
     if (named.has(flat(text.replace(/['’‘ʼ]s$/, ""))) || !/[\p{L}\d]/u.test(blanked(text, a, tally()).replace(HOLE, " "))) continue;
     // Said of this line and standing in none of it: what it was about is not known, so the rules decide.
     if (!cut(text, BLANK_FOR[what]) && !units.some((u) => placesOf(u.text, text, "giu").length)) return undefined;
@@ -737,23 +750,28 @@ export function applySecond(file: FileRead, units: readonly Unit[], edges: reado
     if (m?.is !== "blank") return m?.is === "theirs" ? "" : u.text;
     return m.words.reduce((x, w) => placesOf(x, w.text).reverse().reduce((y, p) => `${y.slice(0, p.from)}${BLANK_FOR[w.what]}${y.slice(p.to)}`, x), u.text);
   };
-  const stories = read.stories && storiesFrom(units, read.stories, told);
+  // By the rules' own parts the rules find the stories too, and what stands beside them.
+  const stories = cuts && read.stories && storiesFrom(units, read.stories, told);
   const second: Second = {
     look: (i, a) => {
       let at = starts[i];
-      return (raw, kind, where, count) => {
+      return (raw, kind, where, count, as) => {
         const f = finds[i](raw, kind === "title" ? 0 : at);
         if (!f) return undefined;
         if (kind !== "title") at = f.to;
         const mark = markOf(f.units);
-        return mark && settle(raw, mark, f.units, read, a, kind, where, count);
+        return mark && settle(raw, mark, f.units, read, as ?? a, kind, where, count);
       };
     },
     every: (i) => every[i],
     who: { names: read.names, people: read.people, others: read.others.map((o) => o.text) },
     ...(cuts ? { kinds: cuts.map((c) => c.part) } : {}),
     ...(priced ? { priced } : {}),
-    ...(stories ? { stories } : {}),
+    ...(cuts && stories ? { stories, beside: besideThem(cuts, read) } : {}),
   };
-  return { template: without(templateOf(doc, file.own, file.client, second), rules, file.own), sections: doc.sections, who: true, ...counts };
+  const template = without(templateOf(doc, file.own, file.client, second), rules, file.own);
+  // Words beside the past work make a part that the file has none of.
+  let at = 0;
+  const sections = template.parts.map((p): Section => (p.beside ? { title: p.title, body: p.body || (p.spare ?? ""), page: doc.sections[at - 1]?.page ?? 1 } : doc.sections[at++]));
+  return { template, sections, who: true, ...counts };
 }

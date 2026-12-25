@@ -4,6 +4,8 @@
  * and where it stands are each worth something, and the part that gathers the most wins. Pure.
  */
 import { words } from "./doc";
+import { signsOf } from "./signs";
+import { casesIn } from "./stories";
 import { isWord } from "./vocab";
 
 /** The parts Merlin knows. Everything else a member writes is kept whole, as "other". */
@@ -77,6 +79,44 @@ const HEADS: [RegExp, Part, number][] = [
   [/\b(add[- ]?ons?|optional|director|controller|officer|head of|leader(?:ship)?|v?c[eformtp]o|ciso)\b/, "scope", 3],
 ];
 
+const IW = "(?:i|we)(?:'(?:ll|d|ve|re|m)| will| would| shall| should| can| could| have| am| are)?";
+const U = "you(?:'(?:ll|d|ve|re)| will| would| can| could| have| are)?(?: be| have)?";
+const NO = "(?:not|never|no longer|don't|won't|isn't|aren't|doesn't|can't|shan't|wouldn't|shouldn't)";
+const LONG = `(?:\\d{1,3}|${N}|eleven|twelve|sixteen|thirty|sixty|ninety|few|whole|first|next|last|rest of the)`;
+const re = (s: string) => new RegExp(s);
+/** The same, for a title that talks: "What I pick up first", "How a season runs", "What could trip us". */
+const TALKS: [RegExp, Part, number][] = [
+  // Whose turn it is to do nothing, or something.
+  [re(`\\bwhat(?:'s| is| (?!if )(?:[a-z'-]+ ){1,4})${NO}\\b(?! (?:working|right|going|moving|clear))|^(?:things |the things )?${IW} ${NO}\\b`), "out", 14],
+  [/^not (?:in|on|my|our|part|for|here|included)\b|\boff the table\b|\bleav(?:e|ing) (?:[a-z]+ )?(?:alone|out|be|to (?:others|you|them|someone|somebody))\b|\bleft (?:out|alone)\b|\bsay(?:ing)? no to\b|\bthe no list\b|\bwhere (?:i|we|this|it|the (?:job|work)) (?:stops?|ends?)\b|\bnot (?:my|our) (?:job|department|call)\b/, "out", 12],
+  [re(`\\b(?<!why |when |that |if )${IW} need\\b(?!ed)`), "needs", 13],
+  [/\byour (?:homework|side of|end of|half|part)\b|\bhelps? me help\b|\bon your (?:end|side)\b|\bbefore (?:we|i|the work) (?:start|starts|begin|begins|arrive|come|kick off)\b|\bbefore day one\b|\bhave ready\b|\bwhat you(?:'ll| will|'d)? (?:bring|give me|give us|do)\b|\b(?:counting|count|relying|rely) on you\b|\bneed your\b|\bhand me\b/, "needs", 11],
+  [/\bgo(?:es)? (?:wrong|sideways|south|bad)\b|\b(?:come|comes|coming) (?:unstuck|undone|apart|off the rails)\b|\bworr(?:y|ies|ied)\b|\bwhat (?:could|might|may|would|can) (?:[a-z]+ ){0,3}(?:sink|break|stall|derail|kill|stop|slow|spoil|hurt|trip|fail|bite|block|delay|get in)\b|\bwhere (?:this|(?:it|things|the [a-z]+)(?= (?:could|might|may|can|would|gets? (?:hard|tricky))\b)) (?:could |might |may |can |would )?(?:breaks?|gets? (?:hard|tricky|stuck)|fails?|slips?)\b|\bhard(?:est)? (?:parts?|bits?)\b|\bwhat if\b|\bif (?:things|it all|this all) (?:go|goes|slips?|fails?)\b/, "risks", 12],
+  // What they did elsewhere.
+  [/\b(?:did|done|doing|do|seen|been|worked|fixed|run|ran|held|helped|covered|built|sat|happened)\b.*\b(?:before|already|elsewhere|others?|for)\b(?! you\b)|\b(?:i|we)(?:'ve| have) (?:covered|helped|held|fixed|run|built|worked|been|sat|served|led|done)\b|\blike yours\b|\b(?:others|people|companies|clients|teams|shops|firms) like you\b|\bbefore (?:this one|you|yours|these)\b|\breceipts\b|\bwar stories\b|\bmy word\b|\bbeen there\b|\blast time\b|\bto (?:call|ask|ring) about\b|\bask about (?:me|us)\b|\byou can (?:call|ask|ring)\b|\b(?:other|old|past|earlier) (?:companies|clients|seats|jobs|teams|shops|places)\b|\bwent well\b|\bexamples\b/, "proof", 12],
+  // How the time runs, and what a week is like.
+  [re(`\\bhow (?:it|this|that|(?:the|your|our|my|these) (?:[a-z\\d-]+ ){0,3}[a-z]+)(?:'d|'ll| would| will| might)? (?:go|goes|runs?|unfolds?|plays? out|rolls? out)\\b|\\bwhat happens (?:when|first|in (?:month|week))\\b|\\bwhen (?:things|what) (?:happens?|gets? done)\\b|\\b(?:running|in) order\\b|\\b(?:what|which) order\\b|\\bfirst things first\\b|\\bstep by step\\b|\\b(?:day|week|month) by (?:day|week|month)\\b|\\bthe (?:route|sequence|path)\\b|\\bget there\\b`), "plan", 11],
+  [re(`\\bthe (?:first|next|last) (?:${LONG} )?(?:days?|weeks?|months?|quarters?|year)\\b|^(?:${LONG} ){1,2}(?:days?|weeks?|months?|quarters?)\\b(?! (?:to|from|now))`), "plan", 9],
+  [/\b(?:a|an|my|your|our|each|every|any|normal|typical|usual) (?:[a-z]+ )?(?:day|week|month|monday|tuesday|wednesday|thursday|friday)\b(?! from now| by)|\bhow (?:i|we)(?:'d| would|'ll| will)? (?:like to work|work|show up|run things|talk|keep|stay)\b|\breach (?:me|us)\b|\bhear from (?:me|us)\b|\bin touch\b|\bworking with (?:me|us)\b|\bexpect from (?:me|us)\b/, "how", 12],
+  // What will be true.
+  [/\b(?:year|months?|weeks?|quarters?) from (?:now|today|here)\b|\b(?:should|will|has to|must|ought to) be (?:true|different|better|fixed|done|in place|possible)\b|\bwhat(?:'s| is| will be)? (?:different|better)\b|\bfinish line\b|\baim(?:ing)? (?:at|for)\b|\bwhat (?:we're|i'm|you're|we are|i am) after\b|\b(?:i|we)(?:'d| would)? (?:want|like|love) (?:us|you|it|this|things|your|the) \b|\bthere to (?:protect|fix|change|win|move|prove)\b|\bbe able to\b|\bat the end\b|\b(?:winning|done|good|great|better|success|finished) (?:[a-z]+ ){0,2}looks?\b/, "outcomes", 13],
+  [/\bwhat (?:will )?changes?\b(?! (?:to|in) )|^the (?:goal|aim|point|prize|target)\b|\bif this works\b|\bwhere (?:we|you|this|it|things)(?:'ll|'d| will| would)? (?:lands?|ends? up|gets? (?:you|us)|takes? (?:you|us))\b/, "outcomes", 10],
+  // What is going on there.
+  [/\bgoing on\b|\bwhere it hurts\b|\bmess\b|\bwhat (?:i|we)(?: think (?:i|we))? (?:saw|found|see|noticed|heard|learned|make of)\b|\bwhat(?:'s| is) (?:really |actually )?(?:broken|wrong|stuck|hurting|happening|not working|in the way)\b|\bwhat keeps\b|\bhow (?:you|we) got here\b|\bas (?:i|we) see it\b|\bas far as\b|\bwhy (?:you|we)(?:'re| are)? (?:called|calling|reading|talking|here|asked|rang)\b|\bstory so far\b|\bup against\b|\bthe thing (?:about|with)\b|\byour world\b|\bwhat (?:hurts|isn't working|is not working)\b/, "heard", 12],
+  // What is on the table.
+  [re(`\\bwhat (?:${U} )(?:buy(?:ing)?|get(?:ting)?|have|receive|paying for|walk away with)\\b|\\bwhat(?:'s| is| gets) (?:done|covered)\\b|\\bin the box\\b|\\bon (?:my|our) (?:desk|list|plate)\\b|\\bon the hook for\\b|\\bwhat ${IW}(?: be)? (?:do|doing|own|handle|run|take|cover|look after|fix|build)\\b|^(?:the|my|our|your) (?:job|work|to-do list|remit|brief)\\b`), "scope", 10],
+  [/\bwhat (?:your|the|a|an|our) (?:[a-z-]+ ){1,4}(?:does|do|is|are|covers|means)\b/, "scope", 11],
+  // Who, for how much, on what rules.
+  [/^who(?:'s|'d| is| would| am| are| you'd| you'll)?\b|\ba bit about\b|^my story\b|^why me\b|\bwhere (?:i|we) come from\b|\b(?:the )?(?:people|person|three|two|one) (?:i|we|you)(?:'d| would|'ll| will)? (?:put|get|meet|work|send|bring|have|be)\b|\bpeople (?:on|behind) (?:your|this|the)\b|\b(?:i'm|i am|my name is) \p{L}+$|^meet \p{L}+$/u, "person", 11],
+  [/\bthe (?:damage|bill|ask)\b|\b(?:i|we) charge\b|\b(?:dollars|cash|equity)\b|\bhow much\b|^(?:my |the |our )?(?:day )?(?:rates?|fees?|costs?|prices?)$|^pick (?:one|a|your)\b|\bways to (?:do|buy|pay)\b|\bwhat (?:this|it) (?:runs|comes to)\b/, "price", 10],
+  [/\b(?:boring|dull|dry) (?:bits?|parts?|stuff|page)\b|\b(?:small|fine) print\b|\bpaperwork\b|\b(?:house|ground|the) rules\b|\bpart ways\b|\bhow (?:we|it|this) ends?\b|\b(?:both|all) agree\b|\bif (?:it|this) (?:doesn't|does not) work(?: out)?\b/, "terms", 11],
+  // The last word.
+  [/^so\b.{0,14}$|\bwhat (?:now|next)\b|\bwhat (?:happens|to do) (?:now|next)\b|\bsay (?:the word|yes|go|when)\b|^if (?:you|this|it|that|we|all)(?:'re| are| is| feels?| looks?| sounds?| want| like| would like)?\b.{0,40}\b(?:in|ready|right|good|content|happy|keen|ahead|fits?|agree|game|sense|interested|this)$|\bready (?:when|to|if)\b|^ready\b|\byour move\b|\bover to you\b|\b(?:get going|go ahead)\b|\bsounds? (?:good|right)\b|^let'?s\b|\bfrom here$|\bwant to start\b|^shall we\b|^(?:yes|no)\b/, "next", 12],
+  [/^(?:agreed|signed|accepted|deal)$|\bdotted line\b|\bshake on\b/, "sign", 11],
+  [/\btl ?dr\b|\bnutshell\b|\bin (?:one|a) (?:breath|line|page|paragraph|minute)\b|\bon one page\b|\bthe gist\b|\bbottom line\b|\bthe (?:short|quick|one[- ]minute|\d+[- ]second) (?:version|answer|story)\b|\bif you only\b/, "cover", 12],
+  [/^(?:hi|hello|hey|dear|morning|good morning) (?!.*\bi(?:'m| am)\b)[\p{L}.' -]{2,30}$|^\p{L}+, (?:hi|hello|hey)$|^first, thank\b|\bgood to (?:meet|talk|see|speak)\b|^a (?:quick )?note\b|\bbefore you read\b/u, "letter", 13],
+];
+
 const heading = (s: string) =>
   s
     .replace(/^\s*(?:section|part|article|appendix|exhibit|schedule)?\s*(?:\d+(?:\.\d+)*|[A-Z]|[IVX]+)\s*[.):·–—-]+\s+/i, "")
@@ -92,7 +132,9 @@ type Scores = Partial<Record<Part, number>>;
 function headScores(title: string): Scores {
   const t = heading(title);
   const out: Scores = {};
-  if (t) for (const [re, p, n] of HEADS) if (n > (out[p] ?? 0) && re.test(t)) out[p] = n;
+  if (t) for (const [re, p, n] of [...HEADS, ...TALKS]) if (n > (out[p] ?? 0) && re.test(t)) out[p] = n;
+  // "Dana," over a page is how a letter opens.
+  if (/^\s*\p{Lu}\p{L}+(?: \p{Lu}\p{L}+)?,\s*$/u.test(title)) out.letter = 13;
   // "Why Larkfield Energy" is the case for the firm it names.
   const why = title.match(/^\s*why\s+(?:choose |partner with |work with |hire )?(\p{Lu}[\p{L}&'’-]*)/iu);
   if (why && /^\p{Lu}/u.test(why[1]) && !isWord(why[1]) && !/\b(?:now|today|needs?|should)\b/.test(t)) (out.about = 11), delete out.heard;
@@ -117,7 +159,7 @@ const SIGNS = /(?:^|\| ?)(?:## )?(?:signature|signed|by|name|title|date|print(?:
 const LEGAL = /\b(shall|hereby|herein|thereof|hereunder|pursuant|indemnif\w+|governing law|notwithstanding|severab\w+|whereas|covenants?|liab(?:le|ility)|warrant(?:s|y|ies)|assigns?|terminat\w+|breach|arbitration|jurisdiction|confidential information)\b/gi;
 export const MONEY = /(?:US)?[$€£]\s?\d+(?:,\d{2,3})*(?:\.\d+)?\s?(?:k|m|mm|million|billion)?\b/gi;
 const SAID_NUMBER = "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)";
-/** Money in words with what it buys: "nine and a half thousand a month". */
+/** Money in words with what it buys: "six and a half thousand a month". */
 export const MONEY_SAID = new RegExp(`\\b(?:half a|a|${SAID_NUMBER})[\\s-]+(?:(?:${SAID_NUMBER}|half|quarter|a|and)[\\s-]+){0,5}(?:hundred|thousand|grand)(?:[\\s-]+(?:${SAID_NUMBER}|hundred|and))*(?=\\s+(?:a|per|each|every)\\s+(?:month|week|day|hour|quarter|year)\\b)`, "gi");
 /** Money with what it buys: a month, an hour, the whole job. */
 const FEE = /[$€£]\s?\d[\d,.]*\s?k?(?:\s*(?:\||USD))?\s*(?:per|a|an|\/|each)?\s*\/?\s*(?:mo\b|month|hour|hr\b|week|day\b|quarter|year|project)|\bhours for [$€£]\s?\d|\b(?:monthly fee|monthly retainer|per month|per hour|hourly rate|day rate|fixed (?:fee|price)|retainer of|total (?:fee|price|investment|cost)|(?:fee|price|retainer|investment) (?:is|of)|in total)\b/gi;
@@ -138,6 +180,9 @@ const NOT = /\b(?:not (?:part|included|covered|in)|does not include|do(?:es)? no
 const DO = /^(?:- )?(?:\d+(?:\.\d+)*[.)]?\s+)?(?:lead|run|build|own|manage|hire|train|coach|set|design|create|write|review|prepare|develop|deliver|oversee|provide|support|attend|introduce|redesign|send|draft|monthly|weekly|quarterly|implement|maintain|monitor|product|new|one|two|a|an|the|help(?:ing)?|coaching|hiring|training|profit|google|reporting?|plan|search|office|five)\b/gim;
 const count = (re: RegExp, s: string) => (s.match(re) ?? []).length;
 
+/** The kinds the words of a part are counted for, beside its title. */
+const BY_WORDS: readonly Part[] = ["heard", "outcomes", "plan", "how", "needs", "person", "about", "terms", "next", "out", "scope"];
+
 export interface PartGuess {
   part: Part;
   /** How sure: "named" by its heading, "read" from what it holds, or neither. */
@@ -156,7 +201,7 @@ export function partOf(title: string, body: string, place: PartPlace = {}): Part
   const n = Math.max(1, words(body).length);
   const legal = count(LEGAL, body);
   const head = headScores(title);
-  // "Part A: Statement of Work" says what paper it is, not what this part of it is for.
+  // "Schedule 1: Statement of Work" says what paper it is, not what this part of it is for.
   const label = place.label && !/\b(?:statement of work|scope of work|sow|proposal|agreement|contract)\b/i.test(place.label) ? headScores(place.label) : {};
   const named = best(head);
   if (/^(?:table of )?contents$/i.test(heading(title))) return { part: "other", by: "named" };
@@ -174,6 +219,7 @@ export function partOf(title: string, body: string, place: PartPlace = {}): Part
   const leads = !!told && told[1] >= 8 && sentence;
   if (leads) for (const [p, v] of Object.entries(head) as [Part, number][]) s[p] -= v * 0.7;
   for (const [p, v] of Object.entries(label) as [Part, number][]) s[p] += v * (leads ? 1 : named && named[1] >= 7 ? 0.12 : 0.8);
+  const titled = { ...s };
   /** How thick a sign lies in the text: hits for each 100 words, held to a most. */
   const per = (re: RegExp, most: number, weight: number) => Math.min(most, (count(re, body) / Math.max(40, n)) * 100 * weight);
   const lines = Math.max(1, body.split("\n").length);
@@ -194,6 +240,12 @@ export function partOf(title: string, body: string, place: PartPlace = {}): Part
   s.next += per(GO, 5, 1.1);
   s.out += per(NOT, 3.5, 0.8);
   s.scope += Math.min(3.5, (count(DO, body) / lines) * 4);
+  // Who does what and when, sentence by sentence, says more than how thick the words lie.
+  for (const p of BY_WORDS) s[p] = titled[p] + (s[p] - titled[p]) * 0.6;
+  for (const [p, v] of Object.entries(signsOf(body)) as [Part, number][]) s[p] += v * 0.9;
+  // Two clients by name with what happened there, or one with the words they said of it, is past work whatever it is called.
+  const cases = casesIn(body);
+  if (cases) s.proof += (cases >= 2 ? 7 : quotes ? 5 : 1) * (named && named[0] !== "proof" && named[1] >= 8 ? 0.4 : 1);
   // A client's name set small above what happened there ("Pinecrest Labs" over "9 days to 2").
   if (place.label && !best(label) && words(place.label).length <= 5 && words(place.label).some((w) => /^\p{Lu}/u.test(w) && !isWord(w)) && (/\d|half|double|zero/i.test(title) || count(RESULT, body) || quotes)) s.proof += 7;
   // Where it stands: a proposal opens with the client and ends with what to do next.
