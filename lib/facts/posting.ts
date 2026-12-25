@@ -182,12 +182,16 @@ const TIED: RegExp[] = [
   // "This role pays", "The engagement will start at".
   new RegExp(String.raw`(?:^|[,;(]\s*|\b(?:while|as|and|that|so)\s+)${THIS_ROLE}(?:\s*,[^,]{2,60},)?(?:\s+(?:is|are|was|will|would|can|may|pays?|offers?|requires?|needs?|starts?|begins?|runs?|be|being|estimated|expected|anticipated|designed|budgeted|paid|to|compensated|remote|part[- ]time|fractional|contract|and|a|an|require|start|pay|involve|involves|calls?|averages?|average|total|takes?|take|has|have|with|comes?|come|ongoing|flexible|hybrid|full[- ]time|roughly|not|exceed))*\s*[,:–—-]?\s*${SMALL}$`, "iu"),
   // "The hourly rate is", "Compensation:", "Our budget for this role is", "Weekly hours:".
-  new RegExp(String.raw`^\W*(?:(?:the|our|your)\s+)?(?:(?:expected|base|hourly|monthly|weekly|annual|target|starting|estimated|total|cash|proposed|time|anticipated|initial)\s+)*(?:rates?|pay|compensation|comp|salary|retainer|budget|hours|commitment|workload|availability|schedule)(?:\s+range)?(?:\s+(?:for|of|in)\s+(?:${THIS_ROLE}|this|the\s+role))?\s*(?:is|are|will\s+be|would\s+be|ranges?|starts?|begins?|can\s+be)?\s*[:–—-]?\s*${SMALL}$`, "iu"),
+  new RegExp(String.raw`^\W*(?:(?:the|our|your)\s+)?(?:(?:expected|base|hourly|monthly|weekly|annual|target|starting|estimated|total|cash|proposed|time|anticipated|initial)\s+)*(?:rates?|range|pay|compensation|comp|salary|retainer|budget|hours|commitment|workload|availability|schedule)(?:\s+range)?(?:\s+(?:for|of|in)\s+(?:${THIS_ROLE}|this|the\s+role))?\s*(?:is|are|will\s+be|would\s+be|ranges?|starts?|begins?|can\s+be)?\s*[:–—-]?\s*${SMALL}$`, "iu"),
 ];
 const WANTED = /\b(?:hiring|looking\s+(?:for|to\s+(?:hire|add|bring\s+on|engage))|seeking|in\s+search\s+of|searching\s+for|(?:we|company|client|team)\s+(?:needs?|wants?)|seeks)\s+(?:to\s+(?:hire|add|engage)\s+)?(.{3,200})$/iu;
 const WANTED_ONE = /\b(?:fractional|interim|leader|executive|operator|someone|professional|expert|consultant|head|chief)\b/i;
 /** The person hired and nobody they in turn run: "a CFO to manage a bookkeeper working 20 hours". */
-const AND_OTHERS = /\b(?:who|whose|manag\w+|supervis\w+|oversee\w*|alongside|with\s+(?:a|an|our|two|three|several)\s+\p{L}+|support\w*\s+(?:by|from)|replac\w+|separate|another|also)\b/iu;
+const AND_OTHERS = /\b(?:who|whose|manag\w+|supervis\w+|oversee\w*|alongside|with\s+(?:a|an|our|two|three|several)\s+\p{L}+|support\w*\s+(?:by|from)|replac\w+|separate|another|also|(?:and|or)\s+(?:an?|our|two|three|several))\b/iu;
+/** What ties the money or the hours to the one wanted: "a CFO at", "a leader for", "a CFO, 10 hours", never "someone to take us from". */
+const TIES = new RegExp(String.raw`(?:\b(?:at|for|paying|offering|with)|[,:(–—-]|\b(?:leader|executive|consultant|head|chief|professional|expert|c[a-z]{1,2}o|vp))\s*${SMALL}$`, "iu");
+/** Behind the money, what it is for: only the role itself and its time may stand there, never "in rent", "for your phone", "toward training". */
+const SPENT_ON = /^\W{0,3}(?:in\s+(?!(?:cash|salary|fees?|base|total|compensation|pay|usd|retainer|us|exchange|addition)\b)|on\s+(?!(?:a|an|average|top|1099|w-?2|contract|target)\b)|to(?:wards?)?\s+(?:an?|our|the|its|their|your|\p{L}+ing)\b|for\s+(?!(?:about\s+|around\s+|approximately\s+|roughly\s+|up\s+to\s+|at\s+least\s+)?\d|(?:this|the|an?|our|these)\s+(?:[\p{L}/-]+\s+){0,3}?(?:role|position|job|engagement|contract|opportunity|right|first|initial|work|months?|cfo|cmo|coo|cro|cto|person|candidate|scope)\b|(?:all\s+)?hours\b|part[\s-]time|full[\s-]time|fractional|roughly|approximately))/iu;
 /**
  * Whether the money or the hours at a place in a sentence are this role's, by what stands before them. Only the ways a
  * posting says it count: a field of its own, "you will work", "we pay", "this role pays", "the hourly rate is", "we are
@@ -207,7 +211,7 @@ function ofThisRole(sentence: string, at: number, title: string): boolean {
   const subject = /^(?:the|our|your|this)\s+((?:[\p{L}/-]+\s+){1,5}?)(?:is|will|would|can|works?|pays?)\b(?:\s+(?:be|expected|to|paid|work|commit|available|pay))*\s*(.*)$/iu.exec(last);
   if (subject && [...wordsOf(subject[1])].some((w) => own.has(w)) && [...wordsOf(subject[1])].every((w) => own.has(w) || FIELD_WORDS.has(w)) && new RegExp(`^${SMALL}$`, "iu").test(subject[2])) return true;
   const want = WANTED.exec(last);
-  return !!want && !AND_OTHERS.test(want[1]) && (WANTED_ONE.test(want[1]) || [...wordsOf(want[1])].some((w) => own.has(w)));
+  return !!want && !AND_OTHERS.test(want[1]) && TIES.test(last) && (WANTED_ONE.test(want[1]) || [...wordsOf(want[1])].some((w) => own.has(w)));
 }
 
 /** Every pay a text gives. `title`: the job's title, when the text is the posting's own words and not a board's field: then only what the words tie to this role counts. */
@@ -219,7 +223,7 @@ export function paysIn(raw: string, title?: string, whole = raw): Pay[] {
     if (!p || (p.unit === "yr" && WHOLE_JOB.test(text.slice(Math.max(0, from - 70), to + 70))) || NOT_PAY_BEFORE.test(text.slice(Math.max(0, from - 70), from).replace(/\bbudgets?\s+(?:for|of)\s+(?:this|the)\s+(?:role|position|engagement)\b/gi, "")) || OTHERS_PAY.test(text.slice(Math.max(0, from - 90), from)) || NOT_PAY_AFTER.test(text.slice(to, to + 60))) return;
     if (title !== undefined) {
       const [s, here] = sentenceAt(text, from);
-      if (!ofThisRole(s, here, title)) return;
+      if (!ofThisRole(s, here, title) || SPENT_ON.test(text.slice(to, to + 60))) return;
     }
     const real = signOf(sign, text.slice(Math.max(0, from - 6), to + 14), whole);
     if (!real) return;
@@ -272,7 +276,7 @@ const HOURS_ALONE = new RegExp(`^\\s*(?:~|about|approximately|around|roughly|app
 /** Hours a week that are not this role's: what the product saves, when a clinic is open, what the others work, the hours to share with another time zone. */
 const NOT_HOURS_BEFORE =
   /\b(?:sav(?:e|es|ed|ing)|free(?:s|d|ing)?\s+up|reclaim\w*|reduc\w+|cut(?:s|ting)?|los(?:e|es|ing)|wast\w+|overlap\w*|open|operat(?:es?|ing|ional)|(?:our|the)\s+(?:[\p{L}-]+\s+){0,2}(?:clients|customers|users|employees|team|staff|crew|people)\s+(?:works?|spends?|gets?|gains?))\b[^.;:]{0,60}$/iu;
-const NOT_HOURS_AFTER = /^\s*(?:(?:of|in)\s+)?(?:saved|savings|overlap|back)\b/i;
+const NOT_HOURS_AFTER = /^\s*(?:(?:(?:of|in)\s+)?(?:saved|savings|overlap|back)\b|of\s+(?!(?:work|your|time|support|commitment|availability|fractional|remote|flexible|consulting|focused|dedicated|effort|engagement)\b))/i;
 const NOT_FIXED = /\b(?:tbd|to be (?:determined|decided|agreed|discussed|confirmed)|negotiable)\b/i;
 interface Week {
   lo: number;

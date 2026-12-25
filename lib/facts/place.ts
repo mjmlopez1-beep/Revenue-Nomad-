@@ -449,6 +449,8 @@ export interface Said {
   /** A label alone ("Headquarters: Denver"), in a part of the page that may be about somebody else. */
   bare?: true;
 }
+/** "Larkfield Energy, a division of Kestrel Bio, headquartered in Reno": whose headquarters it is can be read two ways. */
+const INSIDE_ANOTHER = /\b(?:part|division|subsidiary|member|customer|client|partner|arm|unit|affiliate|brand|spin-?off)\s+of\b[^,]*,\s*(?:headquartered|based|located)\b/iu;
 /** Where it was, not where it is: "was headquartered in Leeds until 2015", "formerly based in Reno". */
 const WAS = /\b(?:was|were|had\s+been|used\s+to\s+be|formerly|previously|once|originally|initially)\s+(?:[\p{L}]+\s+)?(?:headquartered|based|located)\b|\b(?:headquarter(?:s|ed)|based|located|office)\b[^.;!?]{0,120}\b(?:until|till|up\s+to|before)\s+(?:[\p{L}]+\s+)?(?:19|20)\d\d\b/iu;
 /**
@@ -464,7 +466,7 @@ export function placeSaid(sentence: string, names: Names, quoted = false): Said 
   const mine = (m: RegExpExecArray) => !quoted || (!!p.name && new RegExp(p.name, "iu").test(m[0]) && !/^\W*(?:we|our)\b/i.test(m[0]));
   for (const re of p.called) {
     const m = re.exec(sentence);
-    if (!m || !mine(m)) continue;
+    if (!m || !mine(m) || INSIDE_ANOTHER.test(m[0])) continue;
     const at = onePlace(m[1]);
     if (at) return { place: at, how: "called", ...named(m) };
   }
