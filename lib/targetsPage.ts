@@ -15,7 +15,7 @@
  *
  * RN_LIST_INDEX=off: worked out as before, each time from every row, six members' kept (the check compares the two).
  */
-import { buildView, loadState, memberForToken, stateVersion, tableHolds } from "./table";
+import { buildView, loadState, memberForToken, recordsAlone, stateVersion, tableHolds } from "./table";
 import { pathsView } from "./paths";
 import { warmView } from "./paths/ways";
 import { detectNow, pipelineStagesFor, pipelineViewFor } from "./pipelineActions";
@@ -24,6 +24,7 @@ import { packCompany, packedOwn } from "./viewWire";
 import type { CompanyRec, Me, View } from "./tableTypes";
 import type { WarmRow } from "./paths/types";
 import { heavyLoad, lastWrite } from "./readShare";
+import { roughBytes } from "./room";
 import {forcedVersion, mayServe } from "./fresh";
 import { askSteps, listAsk, listBytes, memberListSteps, waysBytes, rowAt, type ListInput, type MemberList } from "./list/targets";
 import { inOrder, inTurn, ordered, runSliced } from "./radar/steps";
@@ -118,10 +119,14 @@ export const forgetTargets = (member: string | null | undefined) => void (member
 
 /* ---------- from the index ---------- */
 const indexOn = () => process.env.RN_LIST_INDEX !== "off";
-/** Members whose lists are kept, at most: about a megabyte each at 24,000 companies, so LISTS_MB is met first on a big table. */
+/** Members whose lists are kept, at most: about a megabyte each at 24,000 companies, more for one with many companies of their own (weightOf). */
 const LISTS = 300;
-/** And at most this much memory for all of them together (RN_LIST_MB). The ones not asked for longest go first. */
-const listsMax = () => ((n) => (Number.isFinite(n) && n > 0 ? n : 64))(Number(process.env.RN_LIST_MB)) * 1_000_000;
+/**
+ * And at most this much memory for all of them together (RN_LIST_MB). The ones not asked for longest go first. 256 MB since what a member's
+ * own records hold is counted (Dec 25, 2026): 64 would be some 64 ordinary members, or 15 with many companies of their own, and all that a
+ * server keeps levels off near 930 MB of its 8,192.
+ */
+const listsMax = () => ((n) => (Number.isFinite(n) && n > 0 ? n : 256))(Number(process.env.RN_LIST_MB)) * 1_000_000;
 /**
  * Ways in from before stand after somebody else's change while new ones are worked out behind the page, as Crystal Ball's passes do
  * (owner decision, 2026-12-22: nobody waits on them), for a member who asked in the last WAYS_STALE_MS. Never past a change of
@@ -129,7 +134,7 @@ const listsMax = () => ((n) => (Number.isFinite(n) && n > 0 ? n : 64))(Number(pr
  */
 export const WAYS_STALE_MS = 10 * 60_000;
 type Ways = { version: number; startedAt: number; at: number; day: number; x: Pick<ListInput, "counts" | "warm" | "lockedAt">; pathsOn: boolean };
-type Lists = { version: number; startedAt: number; at: number; day: number; me: Me; list: MemberList; ways: Ways; mail: boolean; /** The member's pipeline as it was read (the very object: a change makes another). */ pipe: unknown; viewVersion: string; codes: View["codes"] };
+type Lists = { version: number; startedAt: number; at: number; day: number; me: Me; list: MemberList; /** What the records built for this member alone weigh, in bytes. */ alone: number; ways: Ways; mail: boolean; /** The member's pipeline as it was read (the very object: a change makes another). */ pipe: unknown; viewVersion: string; codes: View["codes"] };
 const lists = new Map<string, Lists>();
 const making = new Map<string, Promise<Lists>>();
 const waysMaking = new Map<string, Promise<Ways>>();
@@ -138,13 +143,18 @@ const waysKept = new Map<string, Ways>();
 let listsMade = 0;
 let listsKept = 0;
 export const targetsStats = () => ({ made: listsMade, kept: listsKept, members: lists.size, bytes: bytesKept() });
+/** What records weigh, from at most 32 of them, evenly taken: 500 read whole would hold the thread for some 10 ms. */
+const weightOf = (recs: readonly CompanyRec[]): number => {
+  const some = recs.filter((_, i) => i % Math.ceil(recs.length / 32) === 0);
+  return some.length ? (some.reduce((n, c) => n + roughBytes(c), 0) / some.length) * recs.length : 0;
+};
 /** What each member's kept lists and ways in weigh. */
 const weights = new Map<string, number>();
 const weigh = (member: string): void => {
   const l = lists.get(member);
   const w = waysKept.get(member);
   if (!l && !w) return void weights.delete(member);
-  weights.set(member, (l ? listBytes(l.list) + waysBytes(l.ways.x) : 0) + (w && w !== l?.ways ? waysBytes(w.x) : 0));
+  weights.set(member, (l ? listBytes(l.list, l.alone) + waysBytes(l.ways.x) : 0) + (w && w !== l?.ways ? waysBytes(w.x) : 0));
 };
 const bytesKept = () => [...weights.values()].reduce((a, b) => a + b, 0);
 const drop = (m: string): void => void (lists.delete(m), waysKept.delete(m), weights.delete(m));
@@ -214,7 +224,7 @@ async function makeLists(token: string, member: string, nowMs: number, was: List
   listsMade++;
   const me = view.me;
   const list = await timed("list.index:all", () => runSliced(memberListSteps(view.companies, me, { ...ways.x, inPipe, open }, was?.list ?? null, nowMs), "list"));
-  return { version, startedAt, at: Date.now(), day: dayOf(nowMs), me: view.me, list, ways, mail: pipe.later, pipe: pipeWas, viewVersion: view.version ?? "", codes: view.codes };
+  return { version, startedAt, at: Date.now(), day: dayOf(nowMs), me: view.me, list, alone: weightOf(recordsAlone(view.companies)), ways, mail: pipe.later, pipe: pipeWas, viewVersion: view.version ?? "", codes: view.codes };
 }
 /** Worked out once however many ask, and kept unless a newer one is. */
 function freshLists(token: string, member: string, nowMs: number): Promise<Lists> {
