@@ -156,7 +156,7 @@ class Caught extends Component<{ onMiss: (e: Miss) => void; missed: ReactNode; c
 
 const Nothing = () => null;
 
-export default function onDemand<P extends object>(make: (loading: () => JSX.Element) => ComponentType<P>, { wait, history, className }: Opts = {}): ComponentType<P> {
+export default function onDemand<P>(make: (loading: () => JSX.Element) => ComponentType<P>, { wait, history, className }: Opts = {}): ComponentType<P> {
   const Wait = wait ?? (wait === null ? Nothing : SheetWait);
   const loading = () => <Wait />;
   let part = make(loading);
@@ -165,7 +165,7 @@ export default function onDemand<P extends object>(make: (loading: () => JSX.Ele
     const [ask, setAsk] = useState(() => ({ n: 0, go: !stylesMissed() }));
     const gone = useRef(false);
     const close = useRef<(() => void) | undefined>(undefined);
-    close.current = (props as { onClose?: () => void }).onClose;
+    close.current = (props as { onClose?: () => void } | undefined)?.onClose;
     const stand = useMemo(() => ({ close: () => close.current?.(), history, className }), []);
     const again = useMemo(() => () => (gone.current ? window.location.reload() : setAsk((x) => ({ n: x.n + 1, go: false }))), []);
     useEffect(() => {
@@ -180,7 +180,7 @@ export default function onDemand<P extends object>(make: (loading: () => JSX.Ele
       part = make(loading);
       if (e.request) void fetch(e.request, { method: "HEAD", cache: "no-store" }).then((r) => void (gone.current = r.status === 404), () => {});
     };
-    const Part = part;
+    const Part = part as ComponentType<object>;
     const missed =
       wait === null ? <Quiet again={again} />
       : wait ? <CodeMissed.Provider value={again}><Wait /></CodeMissed.Provider>
@@ -188,7 +188,7 @@ export default function onDemand<P extends object>(make: (loading: () => JSX.Ele
     return (
       <Stand.Provider value={stand}>
         <Caught key={ask.n} onMiss={onMiss} missed={missed}>
-          {ask.go ? <Part {...props} /> : <Wait />}
+          {ask.go ? <Part {...(props as object)} /> : <Wait />}
         </Caught>
       </Stand.Provider>
     );
