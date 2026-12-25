@@ -5,7 +5,7 @@
  *
  * Pure: no I/O and relative imports only, safe in the browser.
  */
-import { committedTo, cyclesOf, monthOf, monthsApart, payAt, plusDays, plusMonths, renewsFor, sameDay, settled, type MoneyClient, type MoneyTerm } from "./money";
+import { committedTo, cyclesOf, monthOf, monthsApart, payAt, plusDays, plusMonths, renewsFor, sameDay, settled, type Cycle, type MoneyClient, type MoneyTerm } from "./money";
 import type { BookTerm, SourceClient } from "./moneyTypes";
 import { CLIENT, dollars, everyWord, rate } from "./moneyWords";
 
@@ -89,7 +89,7 @@ export interface OptOut {
   term: BookTerm;
   by: string;
   from: string;
-  at: "end" | "month" | "early";
+  at: Cycle["at"];
 }
 export interface Look {
   client: SourceClient;
@@ -147,19 +147,12 @@ export function optOutOf(l: Look, today: string): OptOut | null {
     if (t.unsigned || t.left || t.kind === "project") continue;
     const cut = replacedFrom(l.e.terms, t);
     for (const c of cyclesOf(t, now, plusMonths(now, 24))) {
-      if (settled(c, today) || (cut && monthOf(c.start) >= cut)) continue;
+      if (settled(c, today) || (cut && c.months[0] >= cut)) continue;
       if (best && (c.optOut! > best.by || (c.optOut === best.by && c.start >= best.from))) continue;
-      best = { term: l.client.terms.find((x) => x.id === t.id)!, by: c.optOut!, from: c.start, at: whereIn(t, c.start) };
+      best = { term: l.client.terms.find((x) => x.id === t.id)!, by: c.optOut!, from: c.start, at: c.at };
     }
   }
   return best;
-}
-function whereIn(t: MoneyTerm, start: string): OptOut["at"] {
-  if (!t.until) return "month";
-  if (start <= t.until) return "early";
-  const after = plusDays(t.until, 1);
-  if (t.then === "renews") return monthsApart(monthOf(after), monthOf(start)) % renewsFor(t) === 0 ? "end" : "early";
-  return start === after ? "end" : "month";
 }
 /** The last day the pay by the month is committed to. A client with only a project: the day it ends. Null: nothing is. */
 export function committedDay(l: Look, today: string): string | null {
@@ -169,7 +162,8 @@ export function committedDay(l: Look, today: string): string | null {
 /**
  * "When is Norwood Dental's last day?": the days that are ready to tap. Telling the member today, it is the end of what is
  * committed. When the last of that became committed by itself, because a day to opt out went by, they may have said so in time:
- * then the end of what was committed on that very day comes first. `by`: the day they had to say it by, or null for today.
+ * then the end of what was committed on that very day comes first, while that is still ahead. `by`: the day they had to say it
+ * by, or null for today.
  */
 export function lastDaysOf(l: Look, today: string): { day: string; by: string | null }[] {
   const staying: Look = l.client.leaving ? { ...l, client: { ...l.client, leaving: undefined }, e: { ...l.e, leaving: undefined } } : l;
@@ -182,12 +176,12 @@ export function lastDaysOf(l: Look, today: string): { day: string; by: string | 
     if (t.unsigned || t.left || t.kind === "project") continue;
     const cut = replacedFrom(staying.e.terms, t);
     for (const c of cyclesOf(t, from, plusMonths(monthOf(to), 1))) {
-      if (c.start <= today || c.start > to || !c.optOut || !(today > c.optOut) || (cut && monthOf(c.start) >= cut)) continue;
+      if (c.start <= today || c.start > to || !c.optOut || !(today > c.optOut) || (cut && c.months[0] >= cut)) continue;
       if (!by || c.optOut > by) by = c.optOut;
     }
   }
   const told = by ? (committedDay(staying, by) ?? by) : null;
-  return told && by && told < now.day ? [{ day: told, by }, now] : [now];
+  return told && by && told >= today && told < now.day ? [{ day: told, by }, now] : [now];
 }
 /** The day a new term would start: the day after the locked time, or the next month of theirs that has not begun. Over for a while: this month. */
 export function nextStart(l: Look, today: string): string {
@@ -207,8 +201,8 @@ export function nextStart(l: Look, today: string): string {
 /** One agreement's pay: "$8,500" and "a month", "$250" and "an hour", "$15,000" and "one time". */
 export function termPay(t: BookTerm, today: string): { amount: string; per: string; pays: string } {
   if (t.kind === "project") return { amount: dollars(t.cents), per: CLIENT.per.once, pays: CLIENT.once(t.cents) };
-  if (t.kind === "hourly") return { amount: rate(t.cents), per: CLIENT.per.hour, pays: `${rate(t.cents)} ${CLIENT.per.hour}` };
   const cents = priceOn(t, t.start && t.start > today ? t.start : today);
+  if (t.kind === "hourly") return { amount: rate(cents), per: CLIENT.per.hour, pays: `${rate(cents)} ${CLIENT.per.hour}` };
   return { amount: dollars(cents), per: everyWord(t.every), pays: `${dollars(cents)} ${everyWord(t.every)}` };
 }
 /** What one agreement comes to a month on a day (a quarter's pay counts a third). */

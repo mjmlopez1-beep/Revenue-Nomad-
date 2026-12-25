@@ -11,7 +11,7 @@
  *
  * Pure: no I/O and relative imports only.
  */
-import { clientMonths, dealMonths, goalFor, growthThisYear, headOf, monthOf, monthsApart, moneyView, plusDays, plusMonths, quartersOf, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
+import { clientMonths, cyclesOf, dealMonths, goalFor, growthThisYear, headOf, monthOf, monthsApart, moneyView, plusDays, plusMonths, quartersOf, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
 import { clientPay, committedDay, endOf, lastDaysOf, lockEnd, lookAt, nextStart, optOutOf, priceOn, replacedFrom, termPay, type Look, type OptOut } from "./moneyLook";
 import type { BookTerm, ClientView, DealView, Face, GoalView, MonthView, MoneyPage, MoneySource, MoveView, RowView, SourceDeal, Suggestion, TermInput, TermView } from "./moneyTypes";
 import {
@@ -49,6 +49,7 @@ import {
   moreWords,
   needPayWords,
   noticeWords,
+  rate,
   shortNames,
   uncountedWords,
   type GapFacts,
@@ -155,7 +156,7 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
                   ? CLIENT.project(p.until, today)
                   : CLIENT.monthly;
 
-  const words = t?.kind === "hourly" && l.pays.length === 1 ? CLIENT.hourly(t.cents, Math.max(t.hours ?? 0, t.minHours ?? 0)) : pay.pays;
+  const words = t?.kind === "hourly" && l.pays.length === 1 ? CLIENT.hourly(priceOn(t, starts ?? today), Math.max(t.hours ?? 0, t.minHours ?? 0)) : pay.pays;
   const sub = !c.terms.length
     ? CLIENT.noPay
     : l.over
@@ -173,8 +174,10 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
   const F = CLIENT.facts;
   const facts: ClientView["facts"] = [];
   const add = (label: string, value: string | null | undefined) => value && facts.push({ label, value });
+  // Work that ended by its own terms before the last day they gave: it ended then.
+  const last = c.leaving ? (l.over ?? c.leaving) : null;
   // Left on a day still ahead, and back later on another agreement: that day is theirs until then.
-  const stops = c.leaving ?? (t?.left && t.left >= today ? t.left : undefined);
+  const stops = last ?? (t?.left && t.left >= today ? t.left : undefined);
   if (stops) add(F.lastDay, dayLong(stops, today));
   if (c.paused && !l.over && (!c.paused.to || c.paused.to >= monthOf(today))) add(F.paused, CLIENT.pausedValue(c.paused.from, c.paused.to ?? null, today));
   if (t && !l.over) {
@@ -187,7 +190,7 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
       const after = dayLong(plusDays(lock, 1), today);
       if (t.then === "ends") add(F.ends, dayLong(lock, today));
       else if (t.then === "renews") add(F.renews(renewMonths(t)), after);
-      else add(F.thenMonthly, after);
+      else add(F.thenMonthly, dayLong(byMonth(t), today));
       if (t.early !== undefined) add(F.early, earlyWords(t, today));
     }
     if (over && over > monthOf(today)) {
@@ -195,7 +198,7 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
       if (n) add(F.newPrice(over, today), termPay(n, today).pays);
     } else {
       const step = [...(t.steps ?? [])].sort((a, b) => a.from.localeCompare(b.from)).find((x) => x.from > today && x.cents !== priceOn(t, today));
-      if (step) add(F.newPrice(monthOf(step.from), today), dollars(step.cents));
+      if (step) add(F.newPrice(monthOf(step.from), today), termPay(t, step.from).pays);
     }
     if (t.kind === "hourly") {
       add(F.hours, F.aMonth(t.hours ?? 0));
@@ -244,11 +247,13 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
     next,
     lastDays: l.over ? [lastDay(l.over, CLIENT.onFile, today)] : lastDaysOf(l, today).map((d) => lastDay(d.day, d.by ? CLIENT.toldBy(d.by, today) : CLIENT.toldToday, today)),
     renewsFrom: day(nextStart(l, today)),
-    leaving: c.leaving ? day(c.leaving) : null,
+    leaving: last ? day(last) : null,
     paused: c.paused ? { from: c.paused.from, to: c.paused.to ?? null, words: CLIENT.paused(c.paused.from, c.paused.to ?? null, today) } : null,
     terms: c.terms.map((x) => termView(x, !l.live.includes(x), today)),
   };
 }
+/** The first day they pay for by the month after a locked time: the same day of the month as ever, once what is paid for by then is over. */
+const byMonth = (t: BookTerm): string => cyclesOf(t, monthOf(t.until!), plusMonths(monthOf(t.until!), 13)).find((c) => c.at !== "early")?.start ?? plusDays(t.until!, 1);
 const renewMonths = (t: BookTerm) => {
   if (t.renewMonths) return t.renewMonths;
   return t.start && t.until ? Math.max(1, monthsApart(monthOf(t.start), monthOf(plusDays(t.until, 1)))) : 12;
@@ -278,7 +283,7 @@ export function termView(t: BookTerm, past: boolean, today: string): TermView {
     }
     if (t.then !== "ends") add("notice", noticeWords(t));
     if (!t.until && t.next && !unsure("next") && !t.left) add("next", dayLong(t.next, today));
-    for (const s of [...(t.steps ?? [])].sort((a, b) => a.from.localeCompare(b.from))) add("steps", `${dollars(s.cents)} from ${s.from.endsWith("-01") ? monthWord(monthOf(s.from), today) : dayLong(s.from, today)}`);
+    for (const s of [...(t.steps ?? [])].sort((a, b) => a.from.localeCompare(b.from))) add("steps", `${t.kind === "hourly" ? rate(s.cents) : dollars(s.cents)} from ${s.from.endsWith("-01") ? monthWord(monthOf(s.from), today) : dayLong(s.from, today)}`);
   }
   if (t.share) add("share", t.share);
   if (t.kind === "project") add("want", WANT_WORDS[t.want ?? "retainer"]);
@@ -433,7 +438,6 @@ export function moneyPage(source: MoneySource): MoneyPage {
     const t = l.pays[0];
     return { l, face: faceOf(l.client), opt: l.over ? null : optOutOf(l, today), to: l.client.terms.length ? committedDay(l, today) : null, row: rowOf.get(l.client.id)!, lock: t && !l.over ? lockEnd(t, today) : null, offered: offered.get(l.client.id) ?? 0 };
   });
-  const seenOf = new Map(seen.map((s) => [s.l.client.id, s]));
 
   const dealView = (d: SourceDeal): DealView => {
     const slip = slips.get(d.id);
@@ -517,8 +521,8 @@ export function moneyPage(source: MoneySource): MoneyPage {
   const past = views.filter((c) => c.over).sort((a, b) => b.lastDays[0].day.localeCompare(a.lastDays[0].day) || b.cents - a.cents || a.id.localeCompare(b.id));
   const cents = (m: MoveView) => viewOf.get(m.client ?? "")?.cents ?? 0;
   const soonest = (a: MoveView, b: MoveView) => a.day.localeCompare(b.day) || cents(b) - cents(a) || a.id.localeCompare(b.id);
-  const open_ = all.filter((m) => !(source.later[m.id] > today)).sort(soonest);
-  const due = together(open_, viewOf, source.later, today).sort(soonest);
+  const askedNow = all.filter((m) => !(source.later[m.id] > today)).sort(soonest);
+  const due = together(askedNow, viewOf, source.later, today).sort(soonest);
   const rest = due.slice(FIRST);
   const optOf = new Map(seen.map((s) => [s.l.client.id, s.opt?.from]));
   /** The clients the cards left out are about, when each of them is one who can leave. */
