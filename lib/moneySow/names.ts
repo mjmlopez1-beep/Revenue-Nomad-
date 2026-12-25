@@ -332,6 +332,11 @@ export function clientIn(f: FileText, own: Own): Client {
     // The address or the greeting comes right under it.
     if (firm >= 0 && /^\d+\s+\p{Lu}|^(?:Dear|Hello|Hi)\b|\b(?:street|avenue|road|suite|floor|boulevard|drive|lane|p\.?\s?o\.? box)\b/iu.test(top[at + 1]?.t ?? "")) put(sure, top[at].t, f.text.indexOf(top[at].t, top[at].at));
   }
+  // "Millbrook AI", over "Attn: Renee Oduya".
+  top.forEach((l, i) => {
+    const firm = i > 0 && /^(?:attn|attention)\b/i.test(l.t) ? top[i - 1].t : "";
+    if (firm && new RegExp(`^${NAME}$`, "u").test(firm) && !TITLE.test(firm) && !nobody(firm)) put(sure, firm, f.text.indexOf(firm, top[i - 1].at));
+  });
   // "Birchwell Software and Vera Tran signed an agreement on April 6, 2026".
   for (const m of f.text.matchAll(new RegExp(`(?<=^|[.\\n]\\s*)(${NAME})\\s+and\\s+(${NAME})\\s+(?:have\\s+)?(?:signed|entered|agree[ds]?|made|extend(?:ed|s)?|renew(?:ed|s)?|amend(?:ed|s)?|continue[ds]?)\\b`, "gu"))) {
     const [a, b] = [mine(m[1], own), mine(m[2], own)];

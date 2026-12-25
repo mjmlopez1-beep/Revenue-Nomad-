@@ -3344,4 +3344,125 @@ Notice: [ ] days
 Term: [6] months
 = client: Pinecrest Labs | start: February 1, 2027
 ? kind | amount | until [Month to month / 6 months] | then | early | notice | signed
+== full1
+# Statement of Work No. 1
+This Statement of Work ("SOW") is issued under the Master Services Agreement dated November 30, 2026 (the "MSA") between Harborline Data, Inc. ("Customer") and Tran Advisory LLC ("Provider").
+## 1. Services
+Provider will act as Customer's fractional Chief Revenue Officer. Provider will spend an average of twelve (12) hours per week on the Services.
+## 2. Deliverables
+Week 2: pipeline review. Week 6: new forecast. Week 10: hiring plan for two account executives with a budget of $280,000.
+## 3. Term
+The SOW starts on January 12, 2027 and has an initial term of four (4) months. After the initial term it continues month to month until either party ends it.
+## 4. Fees and payment
+Customer will pay Provider a monthly fee of $11,500, invoiced on the first business day of each month and due within fifteen (15) days. A late charge of 1.5% per month applies to overdue amounts. Travel is billed at cost and needs approval above $500.
+## 5. Ending the SOW
+After the initial term either party may end this SOW by giving the other thirty (30) days' written notice. During the initial term this SOW can only be ended for material breach that is not cured within ten (10) days.
+## 6. Order of precedence
+If this SOW and the MSA conflict, the MSA controls.
+= client: Harborline Data | amount: $11,500 a month | start: January 12, 2027 | until: May 11, 2027 | then: Month to month | notice: 30 days
+? early [No / Yes, 30 days' notice / Not sure] | signed
+== full2
+# Exhibit A
+Services Schedule to the Consulting Agreement between Larkfield Energy and Vera Tran
+Role | Fractional VP Finance
+Days | Tuesdays and Thursdays
+Commencement date | February 2, 2027
+Initial period | 6 months
+Renewal | Successive periods of 3 months unless either party gives 45 days' notice before the end of a period
+Fees | Months 1-2: $7,000 per month
+ | Months 3-6: $9,500 per month
+Invoices | Monthly in arrears, net 15
+Expenses | Pre-approved only
+= client: Larkfield Energy | amount: $7,000 a month | steps: $9,500 a month | start: February 2, 2027 | until: August 1, 2027 | then: Renews for 3 months | notice: 45 days
+? early | signed
+== full3
+# Scope of Work: Finance clean-up
+For Dunmere Freight, prepared by Vera Tran, December 19, 2026
+What I will do: close the 2026 books, rebuild the chart of accounts and hand over a 13-week cash forecast.
+Milestones
+1. Books closed: $6,000, due January 29, 2027
+2. Chart of accounts live: $5,000, due February 19, 2027
+3. Cash forecast handed over: $4,000, due March 12, 2027
+Project total: $15,000
+I begin on January 6, 2027. Extra work is $190 an hour and only with your OK.
+= client: Dunmere Freight | amount: $15,000 once | start: January 6, 2027
+? until | signed
+== full4
+# First amendment to the Statement of Work
+This First Amendment, effective February 1, 2027, changes the Statement of Work dated August 1, 2026 between Coppervale Health ("Client") and Vera Tran ("Consultant").
+1. Section 3 (Fees) is replaced: the monthly fee is $9,250 in place of $8,000.
+2. Section 4 (Term) is replaced: the term now ends on July 31, 2027.
+3. All other terms stay the same.
+= client: Coppervale Health | until: July 31, 2027
+? amount [$9,250 a month / $8,000 a month] | start [February 1, 2027] | then | early | notice | signed
+== full5
+# Fractional CMO agreement
+Client: Pinecrest Labs
+Consultant: Vera Tran
+Base retainer: $8,000 per month
+Performance bonus: $1,500 for each month in which qualified pipeline is above $500,000
+Equity: options for 0.15% of fully diluted shares, vesting over 24 months
+Expenses: up to $750 a month without asking
+Start date: January 25, 2027
+Minimum commitment: three months
+Notice after that: 30 days
+= client: Pinecrest Labs | amount: $8,000 a month | start: January 25, 2027 | until: April 24, 2027 | notice: 30 days
+? then | early [No / Yes, 30 days' notice / Not sure] | signed
+== full6
+# Consultancy Agreement
+Dated 14 December 2026
+Between Alderbrook Labs Limited (company number 01234567) ("the Company") and Vera Tran ("the Consultant")
+1. The Consultant will provide the Services from 11 January 2027 (the "Start Date") for a fixed period of 26 weeks.
+2. The Company will pay the Consultant £850 plus VAT for each day worked. The parties expect the Consultant to work two days a week.
+3. Either party may end this agreement by giving not less than 14 days' written notice.
+4. The Consultant will invoice monthly in arrears. Invoices are payable within 30 days.
+= client: Alderbrook Labs | until: 26 weeks from the first day | early: With 14 days' notice | notice: 14 days
+? amount | start [January 11, 2027] | then | signed
+== full7
+Retainer letter
+December 22, 2026
+Millbrook AI
+Attn: Renee Oduya
+Dear Renee,
+This letter sets out our arrangement. I will serve as your part-time Chief Operating Officer, about 40 hours a month.
+Fees. My fee is $10,000 per month. A deposit equal to one month's fee ($10,000) is due on signing and is applied to the last invoice.
+Timing. We begin on Monday, January 11, 2027. Either of us may end the arrangement at any time with 30 days' written notice.
+Please sign below if you agree.
+Vera Tran
+Agreed: Renee Oduya, Millbrook AI
+Date: December 23, 2026
+= client: Millbrook AI | amount: $10,000 a month | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? until | then | signed
+== full8
+# Growth partner plan
+Prepared for Birchwell Software
+Starter: $4,500 / month. One channel, one call a week.
+Growth: $7,500 / month. Three channels, two calls a week.
+Scale: $12,000 / month. A full team lead.
+We talked about Growth, and that is what this plan is written for.
+Kick-off is on February 9, 2027. Plans run for at least 90 days, then month to month.
+= client: Birchwell Software | start: February 9, 2027
+? amount [$4,500 a month / $7,500 a month / $12,000 a month] | until | early | notice | signed
+== full9
+SOW between Kestrel Bio and Tran Advisory LLC
+Fee schedule
+January 2027 | $3,000
+February 2027 | $6,000
+March 2027 | $6,000
+April 2027 | $6,000
+Total | $21,000
+Work begins January 18, 2027 and ends April 30, 2027.
+Notice to stop early: 10 business days.
+= client: Kestrel Bio | start: January 18, 2027 | until: April 30, 2027 | early: With 14 days' notice | notice: 14 days
+? amount [$21,000 once] | then | signed
+== full10
+# Interim CFO, terms in one page
+Company: Juniper Field Co.
+Start: as soon as you sign, no later than January 15, 2027
+Pay: $3,250 per week, invoiced every two weeks
+Length: until the new CFO starts, expected in May 2027
+Way out: one week's notice, either side
+Vera Tran, December 18, 2026
+= client: ?
+? name [Juniper Field Co] | amount | start [January 15, 2027] | until | then | early | notice | signed
 `);
