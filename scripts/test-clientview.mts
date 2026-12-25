@@ -324,6 +324,10 @@ async function main() {
   const dx = (await T.loadState()).proposals!.find((q) => q.id === pd0.id)!.sends[0];
   const dfile = path.join(dir, "proposals", dx.id, "client-sig.png");
   check("drawn: signed, the drawing kept with the send (private), its SHA-256 on the record, the trail says drawn", dsv.status === "signed" && dx.signed?.method === "drawn" && existsSync(dfile) && (statSync(dfile).mode & 0o777) === 0o600 && sha(readFileSync(dfile)) === dx.signed.pngSha256 && dx.events.some((e) => e.kind === "signed" && /drew a signature/.test(e.note ?? "")));
+  const dfiles = readdirSync(path.dirname(dfile)).length;
+  const kept = readFileSync(dfile);
+  const dsv2 = await S.signProposal(dlink, { name: "Dana Whitfield", consent: true, hash: dv.hash, method: "drawn", png: png(70, 24, 9) }, who, BASE);
+  check("drawn: a second drawing on the same link shows the first one, which stays the one on file", dsv2.status === "signed" && dsv2.signedAt === dsv.signedAt && dsv2.signedImg === dsv.signedImg && readFileSync(dfile).equals(kept) && readdirSync(path.dirname(dfile)).length === dfiles);
   check("drawn: the page shows the drawing back, and the signed copy does", dsv.signedImg === drawing && (await S.signedCopy(S.copyToken(dx.id), BASE))?.signedImg === drawing);
   const dpdf = await S.sealedPdf(S.copyToken(dx.id), BASE);
   check("drawn: the sealed PDF carries the drawing (an image on its signature page)", !!dpdf && Buffer.from(dpdf.bytes).includes(Buffer.from("/Subtype /Image")) && !!dx.seal && sha(dpdf.bytes) === dx.seal.sha256);

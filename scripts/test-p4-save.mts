@@ -251,6 +251,12 @@ const acceptedDraft = async () => {
   await stopAfter(1, () => Q.quickProposal(JOR, { companyId: T.tableInternals.pubId("c_ald") }, O));
   const q = (await all()).find((p) => !ids.has(p.id));
   check("the quick start, stopped after its first save: the fee already says it came from the pipeline", q?.fields["pricing.monthlyFee"] === "$9,000" && q.sources["pricing.monthlyFee"] === "pipeline", q && { f: q.fields["pricing.monthlyFee"], s: q.sources["pricing.monthlyFee"] });
+  const { briefByRules } = await import("../lib/proposals/brief.ts");
+  await realMutate((d) => void (d.proposals!.find((p) => p.id === q!.id)!.brief = briefByRules(CALL, { ...members[0] } as never, { company: "Alderbrook Labs" })));
+  const ids2 = new Set((await all()).map((p) => p.id));
+  await stopAfter(1, () => Q.draftAgreement(JOR, q!.id, O));
+  const ag = (await all()).find((p) => !ids2.has(p.id));
+  check("the agreement, stopped after its first save: the call's reading is with it", !!ag?.brief, ag?.title);
 }
 
 console.log("2. Saved with everything it had before");
