@@ -32,7 +32,7 @@ export { workflowsOn, runEvents, approveRun, remindersDue, type WfEvent };
 
 const DAY = 86_400_000;
 const SIGNED_OUT = "You're signed out. Sign in again to change your workflows.";
-const OFF = "Workflows aren't switched on yet. They are in Beta and come soon.";
+const OFF = "Workflows are in Beta and come soon.";
 
 /** A person's name and title: 1 credit with billing off (the pilot); on Free they open with their company (owner decision, Dec 16, 2026). */
 const PERSON_PRICE = 1;
@@ -171,7 +171,7 @@ export async function performWorkflow(token: string | null, a: { type: string } 
             if (c.trigger !== "call") delete cur.call;
             if (c.n === undefined) delete cur.n;
             if (cur.warn !== c.warn) delete cur.warned;
-            return `Saved. ${on ? "It is on." : "It is off."}`;
+            return `Your changes are saved. This workflow is ${on ? "on" : "off"}.`;
           }
           w.flows.push({ id: newWfId("wf"), ...c, name, on, createdAt: at, updatedAt: at } as Workflow);
           capWorkflows(w, nowMs);
@@ -197,7 +197,7 @@ export async function performWorkflow(token: string | null, a: { type: string } 
           if (k < 0) throw new ActionError("That workflow is gone already.");
           const [f] = w.flows.splice(k, 1);
           w.reminders = w.reminders.filter((r) => r.wf !== f.id);
-          return "Removed. Its runs stay in the log for 90 days, and what it spent stays in your credit history.";
+          return "The workflow is gone. Its runs stay in the log for 90 days, and what it spent stays in your credit history.";
         });
         return answer(msg);
       }

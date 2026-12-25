@@ -178,7 +178,7 @@ const REGISTERED: [string, string, string][] = [
   ["CIRCLE_POSTS_DAILY", "lib/peersCore.ts", "Circle posts a day (refused in words, test-peers)."],
   ["SECTION_MAX", "lib/peersCore.ts", "Rows a peers section shows."],
   ["INVITE_DAILY", "lib/peersCore.ts", "Invites recorded a day (refused in words, test-peers)."],
-  ["CONNECT_MAX", "lib/connectCore.ts", "Connect sends from one member to one person, ever (explained in words: \"You've sent 3. Merlin won't send more.\", test-connect)."],
+  ["CONNECT_MAX", "lib/connectCore.ts", "Connect sends from one member to one person, ever (explained in words: \"You've sent 3, and that's the limit for one person.\", test-connect)."],
   ["UNLOCK_QUOTE_MAX", "lib/unlockBatch.ts", "Items one bulk quote reads."],
   ["TIES_MAX", "lib/dayList.ts", "Home's Your Fractional Network: targets whose fractionals are looked for, the latest first."],
   ["WAYS_MAX", "lib/dayList.ts", "Home: targets whose best way in is worked out, the three shown and three behind them; past it, See all N targets opens the pipeline (checked in test-home-loop)."],

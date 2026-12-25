@@ -289,14 +289,14 @@ export function DocBuilder({
     if (r.error) return toast(r.error, true);
     if (op === "delete") return toast("Deleted."), onGone(d.id);
     if (op === "copy") return toast("A copy to change and send."), onOpen(r);
-    setD(r), onSaved(r), toast("Voided. The links stopped working.");
+    setD(r), onSaved(r), toast("The signing links no longer work.");
   };
   /** Save to reuse (lib/documents/templates.ts): this PDF and its fields, for the next client. */
   const keep = async () => {
     await flush();
     const r = await dapi<{ name: string }>({ op: "save", id: d.id });
     if (r.error) return toast(r.error, true);
-    toast(`Saved as ${r.name}. It is in Saved contracts with its fields in place.`);
+    toast(`${r.name} is in Saved contracts with its fields in place.`);
   };
   const me = d.signers.find((x) => x.sender);
   const myTurn = !!me && (me.status === "sent" || me.status === "viewed");

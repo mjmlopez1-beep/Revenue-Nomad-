@@ -380,7 +380,7 @@ function ClientCard({ c, info, guess, me }: { c: NetCompanyView; info: CoInfo | 
                 setBusy("no");
                 const r = await netAct("not-a-seat", { company: c.id });
                 setBusy(null);
-                toast(r.error ?? "Got it. It stays in your network, not in Your clients.", !!r.error);
+                toast(r.error ?? "They stay in your network, but not in Your clients.", !!r.error);
               }}
             >
               Not a seat
@@ -596,7 +596,7 @@ export function Everyone({ view, openCompany, filter, setFilter }: { view: Netwo
         <p className="nw-muted">
           {filter.hidden
             ? "What is set aside: people selling to you, recruiters, investors (they are under People who can introduce you), and what you said is not a relationship."
-            : "Every person at a company on Merlin, and the people you really know at companies that aren't on it yet. Mark anyone who isn't a relationship: Merlin remembers it on every read."}
+            : "Every person at a company on Merlin, and the people you really know at companies that aren't on it yet. Mark anyone who isn't a relationship."}
         </p>
       </div>
       <div className="np-filters">

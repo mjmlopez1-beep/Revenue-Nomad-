@@ -149,7 +149,7 @@ export function FromYourPeers({ openCompany }: { openCompany: (id: string) => vo
                     {l.who.first} took the company you referred{l.name ? `: ${l.name}` : ""}
                   </b>
                 </p>
-                <p className="pe-muted pe-lead-meta">{l.credited ? `You earned ${l.credited} credits. Thank you for thinking of them.` : "Thank you for thinking of them."}</p>
+                <p className="pe-muted pe-lead-meta">{l.credited ? `You earned ${l.credited} credits.` : "Thank you for the referral."}</p>
               </div>
             </li>
           ),

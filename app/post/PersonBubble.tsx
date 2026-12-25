@@ -194,7 +194,7 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
     setBusy(true);
     const r = await awayAct(known.key, on);
     setBusy(false);
-    toast(r.error ?? (on ? `${known.name} is set aside. Merlin remembers it on every read.` : `${known.name} is back in People I know.`), !!r.error);
+    toast(r.error ?? (on ? `${known.name} is set aside.` : `${known.name} is back in People I know.`), !!r.error);
     if (!r.error && on) onClose();
   };
   const buyName = async () => {

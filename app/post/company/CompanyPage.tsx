@@ -633,7 +633,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
                   LinkedIn <IconExternal size={11} />
                 </a>
               )}
-              {c.hidden && <span className="co-sub">These facts are free. The name, website and logo open with the company.</span>}
+              {c.hidden && <span className="co-sub">These facts are free. Open the company to see its name, website and logo.</span>}
             </div>
             {c.found && <p className="tp-found-dnote">{FOUND_NOTE}. It stays named for you once you add what you know, claim a seat or unlock something here. Otherwise it goes back to locked when you close it.</p>}
           </div>

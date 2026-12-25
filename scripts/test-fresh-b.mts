@@ -87,7 +87,7 @@ check("4. the HQ's placeholder and question", /placeholder: "City and state, lik
 // Changed (the daily loop, owner Dec 21, 2026): from the pipeline step on Home is the loop, one next action a company, so the path no longer holds a first move.
 check("5. Home: before the pipeline step the path is the one next step; after it, the loop leads and the path is quiet under it", /<HomeLoop since=/.test(home) && !/firstInStep|<FirstMove/.test(home) && !/data-journey-first/.test(jr) && /\.dl-under :is\(\.m-btn-primary/.test(src("app/post/ui3/homeLoop.css")));
 check("6. every join button keeps the owner's Find your way in (owner audit 2026-12-03)", /JOIN_CTA = "Find your way in"/.test(sl) && !/JOIN_FORM_CTA/.test(sl));
-check("6. after the join form: one minute of set-up, then the first company", /LAND_LINE = "New to Merlin\? One minute of set-up, then your first company\."/.test(jf));
+check("6. after the join form: how long set-up takes", /LAND_LINE = "New to Merlin\? Set-up takes about a minute\."/.test(jf));
 check("7. the journey has no Hide (owner: a skipped step comes back)", !/data-strip-hide|tp_jstrip_hide_/.test(jr));
 // The relationship map (RelMap.tsx, owner 2026-12-13) draws the legend: "Other paths" only with paths to compare.
 const relmap = src("app/post/ui3/RelMap.tsx");

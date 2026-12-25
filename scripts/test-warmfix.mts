@@ -200,7 +200,7 @@ async function main() {
   check("...and its one action, Ask or Write to them", /data-route-act[^>]*>[\s\S]*?(Ask|Write|Catch up|Say hello)/.test(html));
   check("no drawing yet: the map waits, the words don't", /data-map-state="loading"/.test(html) && !/class="gr-/.test(html));
   const slow = render(React.createElement(WarmPage.MapWait, { state: "slow", hasText: true, onRetry: noop }));
-  check(`slow: after ${WarmPage.MAP_SLOW_MS} ms the page says so, and the route in words stays (it is outside the map's place)`, text(slow).includes("The map is taking a while. Here is your way in.") && WarmPage.MAP_SLOW_MS <= 5000);
+  check(`slow: after ${WarmPage.MAP_SLOW_MS} ms the page says so, and the route in words stays (it is outside the map's place)`, text(slow).includes("The map is still loading. Your way in is below.") && WarmPage.MAP_SLOW_MS <= 5000);
   const bad = render(React.createElement(WarmPage.MapWait, { state: "failed", hasText: true, onRetry: noop }));
   check("failed: an error state with Try again, the route in words still above", /role="alert"/.test(bad) && />Try again</.test(bad) && text(bad).includes("The map didn't load."));
   check(

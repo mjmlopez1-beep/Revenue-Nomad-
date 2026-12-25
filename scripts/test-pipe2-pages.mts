@@ -68,25 +68,28 @@ async function main() {
   }
   const br = await pw.chromium.launch();
   try {
-    for (const w of [390, 1280]) if (!WIDTHS.size || WIDTHS.has(w)) await walk(br, `http://localhost:${PORT}`, w);
+    for (const w of [390, 1280]) if (!WIDTHS.size || WIDTHS.has(w)) {
+      await walk(br, `http://localhost:${PORT}`, w);
+      await walk(br, `http://localhost:${PORT}`, w, true);
+    }
   } finally {
     await br.close();
   }
 }
 
-/** One width: its own server on its own copy of the world, so what one does the other never sees. */
-async function walk(br: any, BASE: string, w: number) {
+/** One width: its own server on its own copy of the world, so what one does the other never sees. `off`: the switch off, and only section 9. */
+async function walk(br: any, BASE: string, w: number, off = false) {
   const ph = w < 600;
   const dir = mkdtempSync(path.join(tmpdir(), "rn-pipe2-"));
   writePipeWorld(dir, T0);
-  const env = { ...process.env, ...worldEnv(dir, BASE), RN_PIPE2: "1", TZ: "UTC", RN_PROPOSALS: "", RN_CONTRACTS_OPEN: "" } as NodeJS.ProcessEnv; // Both "Coming soon", as members have them
+  const env = { ...process.env, ...worldEnv(dir, BASE), RN_PIPE2: off ? "" : "1", TZ: "UTC", RN_PROPOSALS: "", RN_CONTRACTS_OPEN: "" } as NodeJS.ProcessEnv; // Both "Coming soon", as members have them
   for (const k of [...WORLD_UNSET, "RN_MONEY"]) delete env[k];
   let log = "";
   const server: ChildProcess = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env });
   server.stdout?.on("data", (d) => (log += d));
   server.stderr?.on("data", (d) => (log += d));
   const errors: string[] = [];
-  const T = (s: string) => `${w}: ${s}`;
+  const T = (s: string) => `${w}${off ? ", switch off" : ""}: ${s}`;
 
   /** `doors`: Proposals and Contracts as they are once they open, in the page alone. */
   const open = async (who: PWho, o: { tz?: string; doors?: boolean } = {}) => {
@@ -181,7 +184,7 @@ async function walk(br: any, BASE: string, w: number) {
     if (full) await p.setViewportSize(size);
   };
   const on = (n: number, name: string) => {
-    if (ONLY.size && !ONLY.has(n)) return false;
+    if ((ONLY.size && !ONLY.has(n)) || (off && n !== 9)) return false;
     console.log(`\n${n}. ${name}, at ${w}`);
     return true;
   };
@@ -357,8 +360,8 @@ async function walk(br: any, BASE: string, w: number) {
       await hush(p);
       await p.locator('[data-card^="check:"] .pn-did').click();
       check(T('"Already did it" on a check-in: done, one fewer'), await has(p, "[data-tab-h]", "2 things to do today."), await head(p));
-      const didSay = await says(p, /^Done\. /);
-      check(T("...and Merlin says when it is next"), /^Done\. Merlin reminds you /.test(didSay), didSay);
+      const didSay = await says(p, /^Merlin reminds you /);
+      check(T("...and Merlin says when it is next"), /^Merlin reminds you /.test(didSay), didSay);
       check(T("...focus is on the headline, not lost"), await focused(p, "[data-tab-h]"));
       await undo(p);
       check(T("...Undo puts it back"), await has(p, "[data-tab-h]", "3 things to do today."));
@@ -675,8 +678,8 @@ async function walk(br: any, BASE: string, w: number) {
       await pick(p, "m3");
       await tidy(p, "Lost");
       await tap(p, "Close deal");
-      const shutSay = await says(p, /^Deal closed/);
-      check(T("Close deal goes back to the list and says when Merlin asks"), (await gone(p, "[data-page-h]")) && /^Deal closed\. Merlin reminds you to check back /.test(shutSay), shutSay);
+      const shutSay = await says(p, /^Merlin reminds you to check back /);
+      check(T("Close deal goes back to the list and says when Merlin asks"), (await gone(p, "[data-page-h]")) && /^Merlin reminds you to check back /.test(shutSay), shutSay);
       const lost = await dealOf("VERA", "pv_m1");
       check(T("...kept: why, and the day three months on"), lost.stage === "lost" && lost.lostWhy === "timing" && monthsOn(lost.backOn, 3), [lost.stage, lost.lostWhy, lost.backOn]);
       await undo(p);
@@ -1236,6 +1239,69 @@ async function walk(br: any, BASE: string, w: number) {
       }
       errors.splice(0, errors.length, ...errors.filter((e) => !/Loading chunk|ERR_INTERNET|Failed to fetch|Loading CSS/.test(e)));
       await p.context().close();
+    }
+
+    if (on(9, "An open page and a deal that moved since")) {
+      const p = await open("VERA");
+      const id = "pv_r1";
+      const company = (await dealOf("VERA", id)).company;
+      const page = async () => {
+        await p.goto(`${BASE}/?c=${encodeURIComponent(company)}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await p.waitForSelector(".cop-moreb", { timeout: 40_000 });
+      };
+      // The deal goes back to Sent in another tab. This page still shows Replied.
+      await page();
+      await p.click(".cop-moreb");
+      await p.locator('[role="menuitem"]', { hasText: "Change the deal" }).click();
+      await p.waitForSelector('[data-co-deal] [data-move="replied"][aria-checked="true"]');
+      await api("VERA", { type: "pipeline.move", id, stage: "sent", from: "replied" });
+      const meet = p.locator('[data-co-deal] [data-move="meeting"]');
+      await meet.click();
+      if (off) check(T("moved in another tab: the tap here moves it, as it always did"), (await says(p, /^Moved to Meeting/)) && (await dealOf("VERA", id)).stage === "meeting", await dealOf("VERA", id));
+      else {
+        check(T("moved in another tab: the first tap says the deal changed"), /changed on another device/.test(await says(p, /changed on another device/)) && (await dealOf("VERA", id)).stage === "sent");
+        check(T("...the page reads it again and shows where it is"), await until(p, () => !!document.querySelector('[data-co-deal] [data-move="sent"][aria-checked="true"]')));
+        await meet.click();
+        check(T("...and the same tap then goes through"), /^(Moved to Meeting|Your next call|Merlin reminds)/.test(await says(p, /^(Moved to Meeting|Your next call|Merlin reminds)/)) && (await dealOf("VERA", id)).stage === "meeting", (await dealOf("VERA", id)).stage);
+      }
+      // The terms of a win, saved twice from the one sheet.
+      await api("VERA", { type: "pipeline.move", id, stage: "won", from: "meeting" });
+      await page();
+      await p.locator(".cop-top button", { hasText: /terms/i }).first().click();
+      await p.waitForSelector(".pl-won");
+      const terms = async (rate: string) => {
+        await p.locator(".pl-won input").first().fill(rate);
+        await p.locator(".pl-won-foot button", { hasText: /Save the terms/ }).click();
+        for (const end = Date.now() + 8000; Date.now() < end; await p.waitForTimeout(120)) if ((await dealOf("VERA", id)).won?.rate === Number(rate)) return true;
+        return false;
+      };
+      check(T("a win's terms are saved"), await terms("9000"), await words(p, ".pl-won .mn-warn"));
+      check(T("...and changed in the same open sheet"), (await p.locator(".pl-won").count()) === 1 && (await until(p, () => !document.querySelector<HTMLButtonElement>(".pl-won-foot button:last-child")?.disabled)) && (await terms("9500")), await words(p, ".pl-won .mn-warn"));
+      if (!off) {
+        // Other terms saved meanwhile: said once, then the sheet's own go in.
+        await api("VERA", { type: "pipeline.won", id, pricing: "monthly", rate: "7000" });
+        await p.locator(".pl-won input").first().fill("9800");
+        await p.locator(".pl-won-foot button", { hasText: /Save the terms/ }).click();
+        check(T("other terms saved meanwhile: said, and nothing replaced"), (await has(p, ".pl-won .mn-warn", "Nothing was saved because this deal changed on another device.")) && (await dealOf("VERA", id)).won.rate === 7000, await words(p, ".pl-won .mn-warn"));
+        await until(p, () => !document.querySelector<HTMLButtonElement>(".pl-won-foot button:last-child")?.disabled);
+        check(T("...and saved on the next tap"), await terms("9800"), await words(p, ".pl-won .mn-warn"));
+      }
+      await p.context().close();
+
+      // Another tab of Pipeline starts at its top, whatever scrolls: the window on a phone, the page's own column on a computer.
+      if (!off) {
+        const q = await open("VERA");
+        await q.setViewportSize({ width: w, height: 520 });
+        await go(q);
+        const top = () => q.evaluate(() => Math.round(scrollY + (document.getElementById("tp-page")?.scrollTop ?? 0)));
+        const down = () => q.evaluate(() => (scrollTo(0, 240), document.getElementById("tp-page")?.scrollTo(0, 240)));
+        await down();
+        const was = await top();
+        await q.locator('.pn-tabs button[data-tab="board"]').click();
+        await q.waitForTimeout(400);
+        check(T("another tab starts at its top"), was > 100 && (await top()) === 0, [was, await top()]);
+        await q.context().close();
+      }
     }
 
     check(T("no page error, and no answer of 500 or more"), errors.length === 0, errors.slice(0, 5));

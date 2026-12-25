@@ -492,7 +492,7 @@ export function CircleSection({ circle, offer, heading = true }: { circle: Circl
                 </div>
               ))
             ) : (
-              <p className="pe-muted">Nobody has posted this month. Go first.</p>
+              <p className="pe-muted">Nobody has posted this month.</p>
             )}
           </div>
           <div className="pe-ways">

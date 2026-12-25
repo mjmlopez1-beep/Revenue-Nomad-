@@ -242,7 +242,7 @@ section("claim", async () => {
   const back = engOf(dv, ended.e.id);
   check(
     "Not my seat takes the name off, and what the scan said comes back",
-    dNot.status === 200 && /^Got it\. That seat is no longer linked to you\. Your name is off it\. What you added to it came off too\.$/.test(dNot.json?.message ?? "") && !!back?.claimable && back.cells.status?.v === "Active" && back.cells.end?.s !== "empty" && !back.yours,
+    dNot.status === 200 && /^That seat is no longer linked to you\. Your name is off it\. What you added to it came off too\.$/.test(dNot.json?.message ?? "") && !!back?.claimable && back.cells.status?.v === "Active" && back.cells.end?.s !== "empty" && !back.yours,
     { message: dNot.json?.message, status: back?.cells.status, end: back?.cells.end?.s },
   );
 
@@ -254,7 +254,7 @@ section("claim", async () => {
   e = engOf(v, h.e.id);
   check(
     "Not my seat takes back what they added there, with the credits it earned",
-    bUn.status === 200 && aNot.status === 200 && /^Got it\. That seat is no longer linked to you\. Your name is off it\. What you added to it came off too\. The 2 credits it earned came off your balance\.$/.test(aNot.json?.message ?? "") && v.me.credits === STARTER,
+    bUn.status === 200 && aNot.status === 200 && /^That seat is no longer linked to you\. Your name is off it\. What you added to it came off too\. The 2 credits it earned came off your balance\.$/.test(aNot.json?.message ?? "") && v.me.credits === STARTER,
     { unlock: bUn.json?.message, message: aNot.json?.message, credits: v.me.credits },
   );
   check("the seat is claimable again, with no rate or hours on it", !!e?.claimable && !e.yours && e.cells.operator?.s === "empty" && e.cells.rate?.s === "empty" && e.cells.hours?.s === "empty", e && { op: e.cells.operator, rate: e.cells.rate, hours: e.cells.hours });

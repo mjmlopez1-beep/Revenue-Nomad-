@@ -404,11 +404,11 @@ check("a second tap has nothing left to claim", !!leeAgain && /No seats are wait
   check("the offer's words: Merlin noticed your win at the company (its facts). Use it as your ideal client?", /^Merlin noticed your win at Northwind Clinics \(SaaS, 51.200 people, United States\)\. Use it as your ideal client\?$/.test(sugWords), sugWords);
   const no = await t.perform(JORDAN, { type: "idealSuggest", companyId: pub("c_north"), answer: "no" } as never, BASE);
   const dv2 = (await t.buildView(JORDAN)).me!;
-  check("Not now leaves the ideal client as it was and stops offering that client", /Nothing filters by it/.test(no.message) && dv2.icpSuggest?.id !== pub("c_north") && !(dv2.icp?.industries ?? []).length, [no.message, dv2.icpSuggest, dv2.icp]);
+  check("Not now leaves the ideal client as it was and stops offering that client", /Nothing changed/.test(no.message) && dv2.icpSuggest?.id !== pub("c_north") && !(dv2.icp?.industries ?? []).length, [no.message, dv2.icpSuggest, dv2.icp]);
   await t.tableInternals.mutate((d) => void (d.profiles.mem_jordan = { ...d.profiles.mem_jordan, icpSuggestOff: [] } as never));
   const yesAns = await t.perform(JORDAN, { type: "idealSuggest", companyId: pub("c_north"), answer: "yes" } as never, BASE);
   const dv3 = (await t.buildView(JORDAN)).me!;
-  check("Yes saves it as the ideal client, and says where it came from", /Saved as your ideal client/.test(yesAns.message) && (dv3.icp?.industries ?? []).includes("SaaS") && dv3.icpSource?.how === "client" && dv3.icpSource.kind === "win", [yesAns.message, dv3.icp, dv3.icpSource]);
+  check("Yes saves it as the ideal client, and says where it came from", /Your lists now follow this ideal client/.test(yesAns.message) && (dv3.icp?.industries ?? []).includes("SaaS") && dv3.icpSource?.how === "client" && dv3.icpSource.kind === "win", [yesAns.message, dv3.icp, dv3.icpSource]);
   const M2 = await import("../app/post/model");
   check("the words beside a filtered list say the true source", M2.icpSourceWords(dv3) === "from your win at Northwind Clinics" && M2.icpSourceWords({ icpSource: { how: "signup" } }) === "from what you said when you signed up" && M2.icpSourceWords({ icpSource: { how: "settings" } }) === "from what you set in Settings");
   const signedUp = ["app/post/workbench/CompaniesWorkbench.tsx", "app/post/people/People.tsx", "app/post/seatsPage/SeatsData.tsx", "app/post/fractionals/FractionalsPage.tsx", "app/post/crystal/CrystalBall.tsx"].filter((f) => /from what you said when you signed up/.test(src(f)));

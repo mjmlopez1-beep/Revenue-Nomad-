@@ -113,21 +113,21 @@ function StoryStage() {
               <span>03</span>&nbsp;&nbsp;Your network
             </p>
             <h2 className="h1">Build your fractional network.</h2>
-            <p className="lead">Connect with the operators who hold seats at the companies you want. Every operator you know is a way in to somewhere.</p>
+            <p className="lead">Connect with the operators who hold seats at the companies you want.</p>
           </article>
           <article className="chapter" id="ch-4">
             <p className="label">
               <span>04</span>&nbsp;&nbsp;The way in
             </p>
             <h2 className="h1">Ask the operator who can walk you in.</h2>
-            <p className="lead">Tess holds the marketing seat at Larkspur. Merlin drafts the note from the facts on file, ready the moment you ask.</p>
+            <p className="lead">Merlin writes your note to Tess, who runs marketing at Larkspur.</p>
           </article>
           <article className="chapter" id="ch-5">
             <p className="label">
               <span>05</span>&nbsp;&nbsp;Workflows
             </p>
             <h2 className="h1">Let it run like clockwork.</h2>
-            <p className="lead">Set a workflow once and Merlin runs the steps each time something changes. You stay on client work while your pipeline keeps moving.</p>
+            <p className="lead">Set a workflow once and Merlin runs the steps each time something changes.</p>
           </article>
           {cts ? (
             <>
@@ -136,7 +136,7 @@ function StoryStage() {
                   <span>06</span>&nbsp;&nbsp;Pipeline
                 </p>
                 <h2 className="h1">Keep every deal moving.</h2>
-                <p className="lead">Your pipeline moves as Merlin sees the reply, the meeting and the next step. Nothing slips.</p>
+                <p className="lead">Your pipeline moves as Merlin sees the reply, the meeting and the next step.</p>
               </article>
               <article className="chapter" id="ch-7">
                 <p className="label">
@@ -153,7 +153,7 @@ function StoryStage() {
                   <span>06</span>&nbsp;&nbsp;Contracts
                 </p>
                 <h2 className="h1">Send your contract for signature.</h2>
-                <p className="lead">Drop in your own agreement. Merlin finds where everyone signs, places the fields and drafts the note that goes with it.</p>
+                <p className="lead">Drop in your own agreement and Merlin finds where everyone signs, places the fields and drafts the note that goes with it.</p>
               </article>
               <article className="chapter" id="ch-7">
                 <p className="label">
@@ -212,7 +212,7 @@ function StoryStage() {
             </svg>
             <span className="signed">{cts ? "Client won" : "Signed by both"}</span>
           </div>
-          <p className="insight">{cts ? "Merlin says when to follow up." : "Opened by the client. Merlin says when to follow up."}</p>
+          <p className="insight">{cts ? "Merlin says when to follow up." : "Opened by the client."}</p>
         </div>
         <div className="rail" aria-hidden="true">
           <div className="count">
