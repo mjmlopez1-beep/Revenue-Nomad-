@@ -108,9 +108,8 @@ export const WORLDS: Record<string, () => MoneySource> = {
   deals: () => base({ deals: [larkfield(), deal("Kestrel Bio", { cents: usd(9000), start: "2027-03", months: 6 })] }),
   long: () => base({ clients: [client("Harborline Data and Analytics International Holdings", { ...now, cents: usd(18750) }), client("Dunmere Freight Forwarding and Customs Brokerage of North America", { cents: usd(12250), next: "2027-01-14", start: "2026-10-14", notice: 30 }), client("Kestrel Bio Therapeutics", { kind: "hourly", cents: usd(187.5), hours: 25, minHours: 10, next: "2027-01-01", start: "2026-11-01", notice: 30 })], deals: [deal("Larkfield Energy Storage and Transmission Partners", { cents: usd(12000), start: "2027-02", months: 6 })], goal: goal(40000) }),
   /** A deal passed its month, and one client has no pay yet. */
-  moved: () => base({ today: "2027-03-01", clients: [coppervale(), norwood(), client("Juniper Field")], deals: [larkfield()], goal: goal(20000) }),
-  moved4: () => base({ today: "2027-03-01", clients: [coppervale()], deals: [larkfield(), deal("Kestrel Bio", { cents: usd(9000), months: 6 }), deal("Juniper Field", { cents: usd(8000), months: 6 }), deal("Harborline Data", { cents: usd(7000), months: 6 })] }),
-  leaving: () => base({ today: "2027-01-10", clients: [coppervale(), { ...norwood(), leaving: "2027-02-13" }, pinecrest()], deals: [larkfield()], goal: goal(20000) }),
+  moved: () => base({ today: "2027-03-02", clients: [coppervale(), norwood(), client("Juniper Field")], deals: [larkfield()], goal: goal(20000) }),
+  moved4: () => base({ today: "2027-03-02", clients: [coppervale()], deals: [larkfield(), deal("Kestrel Bio", { cents: usd(9000), months: 6 }), deal("Juniper Field", { cents: usd(8000), months: 6 }), deal("Harborline Data", { cents: usd(7000), months: 6 })] }),
   /** The same deal passed its month a second time: out of Best case until it is answered. */
   leftOut: () => base({ today: "2027-04-02", clients: [coppervale(), norwood()], deals: [larkfield()], goal: goal(20000) }),
   /** January 20: Norwood Dental's day to opt out (January 15) has passed, so one more month is committed. */

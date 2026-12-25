@@ -17,13 +17,16 @@ import { made } from "./pipe2World.mts";
 const DAY = 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
-export const moneyToken = (world: string): string => `tok-moneyui-${world.toLowerCase()}-0001`;
-export const moneyMember = (world: string): string => `mem_moneyui_${world.toLowerCase()}`;
+/** "golden", or "golden:leaving" for a copy of it that one walk can change without the next one seeing it. */
+export const worldOf = (key: string): MoneySource => WORLDS[key.split(":")[0]]();
+export const moneyToken = (key: string): string => `tok-moneyui-${plain(key)}-0001`;
+export const moneyMember = (key: string): string => `mem_moneyui_${plain(key)}`;
 /** 10 in the morning in New York: the same day everywhere but the far east. */
 export const nowOf = (day: string): number => Date.parse(`${day}T15:00:00Z`);
 
-export function writeMoneyWorld(dir: string, worlds: readonly string[]): void {
-  const sources: Record<string, MoneySource> = Object.fromEntries(worlds.map((k) => [k, WORLDS[k]()]));
+/** Writes the folder, and gives back each member's records as they were written, ids and all. */
+export function writeMoneyWorld(dir: string, worlds: readonly string[]): Record<string, MoneySource> {
+  const sources: Record<string, MoneySource> = Object.fromEntries(worlds.map((k) => [k, worldOf(k)]));
   const t0 = nowOf(sources[worlds[0]].today);
   const ids = new Map<string, string>();
   /** A company on Merlin, by its name: the deals and the seats need one. */
@@ -39,8 +42,10 @@ export function writeMoneyWorld(dir: string, worlds: readonly string[]): void {
   const money: Record<string, unknown> = {};
   for (const [k, x] of Object.entries(sources)) {
     const at = nowOf(x.today);
+    x.deals = x.deals.map((d) => ({ ...d, id: `${plain(k)}-${d.id}` }));
+    x.suggestions = x.suggestions.map((s) => (s.from === "won" ? { ...s, id: `${plain(k)}-${s.id}` } : s));
     const entries: unknown[] = x.deals.map((d) =>
-      made(`${k}-${d.id}`, co(d.name), at, {
+      made(d.id, co(d.name), at, {
         at: { reach: 40, sent: 34, replied: 28, meeting: 20, proposal: 10 },
         due: 3,
         to: { name: "Marcus Bell", role: "CFO", decides: true },
@@ -54,7 +59,7 @@ export function writeMoneyWorld(dir: string, worlds: readonly string[]): void {
       if (s.from === "won") {
         const t = s.term;
         entries.push(
-          made(`${k}-${s.id}`, co(s.face.name), at, {
+          made(s.id, co(s.face.name), at, {
             at: { reach: 40, sent: 34, replied: 28, meeting: 20, proposal: 10, won: 1 },
             to: { name: "Marcus Bell", role: "CFO", decides: true },
             ...(t?.amount ? { value: { amount: Number(t.amount), per: "month" } } : {}),
@@ -92,6 +97,7 @@ export function writeMoneyWorld(dir: string, worlds: readonly string[]): void {
       radar: { lastRunAt: iso(t0 - 3_600_000), lastRunDay: iso(t0).slice(0, 10), members: {}, stats: { runs: 1, sent: 0, emails: 0, slack: 0, instant: 0 } },
     }),
   );
+  return sources;
 }
 
 /** The app's settings for these members on their day. Nothing of this machine's own settings that would send or read anything. */
