@@ -8,10 +8,9 @@
 import { buildView, isAdmin, stateVersion, tableHolds, type Member } from "../table";
 import type { View } from "../tableTypes";
 import { shared } from "../viewQueue";
-import { runSliced } from "../radar/steps";
-import { each, runSync, type Steps } from "../stepping";
+import { each, type Steps } from "../stepping";
 import { deriveAll, type CoInfo } from "@/app/post/model";
-import { connFast } from "./fast";
+import { connFast, inSteps } from "./fast";
 
 export interface MemberView {
   view: View;
@@ -63,7 +62,7 @@ export async function memberView(member: Member, opts: { asSeen?: boolean } = {}
     const version = stateVersion();
     // An admin's connector answers as a member sees the table ("See it as a member" in the app): hidden companies stay hidden.
     const view = await buildView(member.token, { asMember: !whole, metrics: false });
-    const { infos, byId, bySeat, byPerson } = connFast() ? await runSliced(indexSteps(view), "mcp.view") : runSync(indexSteps(view));
+    const { infos, byId, bySeat, byPerson } = await inSteps(indexSteps(view), "mcp.view");
     // Loaded here, so the connector and the radar don't import each other at start.
     const ball = view.me?.crystal === "all" ? await (await import("../radar")).crystalPublicIds(member.token) : new Set<string>();
     const mv = { view, infos, byId, bySeat, byPerson, ball };

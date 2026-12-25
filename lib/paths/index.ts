@@ -23,7 +23,8 @@ import { googleConfigured } from "../google/config";
 import { networkOn, whenWords, type MemberNetwork, type NetSource, type Warmth } from "../google/types";
 import { recentWorkLine } from "../warmNote";
 import { crystalCompanyIds, crystalRowsOf, warmCrystal } from "../radar";
-import { runSliced, runSync, stepAt } from "../radar/steps";
+import { runSliced, runSync, STEP_EVERY, stepAt } from "../radar/steps";
+import type { Steps } from "../stepping";
 import type { RadarSentRow } from "../radar/types";
 import { companyFacts } from "../radar/signals";
 import { icpIsEmpty, inIcp } from "../radar/match";
@@ -40,7 +41,7 @@ import { peerSeat, findAllSteps, isInviteOnly, leadersOfContact, neverInTouch, m
 import { firstWord, personKey } from "./match";
 import { contactEvidence, tieView } from "./tieLabel";
 import { linkMatch, ownDomains, pathsOn, placeConnection, placeContact, shownName } from "./place";
-import { askViews, asksOf, namesReady, forgetSame, saySame, sameSaidOf, unsaySame } from "./same";
+import { askViews, asksOf, asksSteps, namesReady, forgetSame, saySame, sameSaidOf, unsaySame } from "./same";
 import { directoryOf, directoryOfSteps, worldOf, worldSteps } from "./world";
 import { tieWarmth, tieWords, vouchKey } from "../linkedin/warmth";
 import { forgetSource } from "./plan";
@@ -260,15 +261,21 @@ export interface ContactSources {
  * for a pod the member said yes to with its Google switch on (lib/pods; scripts/test-own-names.mts). Someone the member
  * set aside or hid keeps every key they had in the full list.
  */
-export function filesContactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Contact[] {
-  const { contacts } = contactsOf(seed, s, m, nowMs, { google: false });
+export const filesContactsOf = (seed: Seed, s: State, m: Member, nowMs = Date.now()): Contact[] => runSync(filesContactsSteps(seed, s, m, nowMs));
+/** filesContactsOf in steps. */
+function* filesContactsSteps(seed: Seed, s: State, m: Member, nowMs: number): Steps<Contact[]> {
+  let at = 0;
+  const { contacts } = yield* contactsSteps(seed, s, m, nowMs, { google: false });
   if (!networkOn() || !(s as WithPaths).network?.[m.id]) return contacts;
+  yield;
   const keysOf = new Map<string, string[]>();
-  for (const c of contactsOf(seed, s, m, nowMs).contacts) {
+  for (const c of (yield* contactsSteps(seed, s, m, nowMs)).contacts) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const keys = [c.key, ...(c.aliases ?? [])];
     for (const k of keys) keysOf.set(k, keys);
   }
   for (const c of contacts) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const more = [c.key, ...(c.aliases ?? [])].flatMap((k) => keysOf.get(k) ?? [k]).filter((k) => k !== c.key);
     if (more.length) c.aliases = [...new Set(more)];
   }
@@ -276,18 +283,18 @@ export function filesContactsOf(seed: Seed, s: State, m: Member, nowMs = Date.no
 }
 
 /**
- * contactsOf for an async caller (a scheduled job, a page): the member's Crystal Ball, which it reads, warmed in steps first,
+ * contactsOf for an async caller (a scheduled job, a page), in steps: the member's Crystal Ball, which it reads, warmed first,
  * so it is never worked out at once on the thread (2026-12-22: growTick's mutual sweep did, through Google's companies).
  */
 export async function contactsReady(seed: Seed, s: State, m: Member, nowMs = Date.now(), from: ContactSources = {}): Promise<ReturnType<typeof contactsOf>> {
   await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
-  return contactsOf(seed, s, m, nowMs, from);
+  return runSliced(contactsSteps(seed, s, m, nowMs, from), "contacts");
 }
 
-/** filesContactsOf the same way: warmed in steps first. */
+/** filesContactsOf the same way: warmed first, in steps. */
 export async function filesContactsReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<Contact[]> {
   if (networkOn() && (s as WithPaths).network?.[m.id]) await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
-  return filesContactsOf(seed, s, m, nowMs);
+  return runSliced(filesContactsSteps(seed, s, m, nowMs), "contacts");
 }
 
 /** Whether the member has anything contactsOf reads: a conversation, a Google network, a LinkedIn file or export, a contacts file. */
@@ -300,11 +307,16 @@ export function hasSources(s: State, memberId: string): boolean {
 }
 
 /** LinkedIn connections and Google contacts at companies on Merlin, plus the members the member has messaged. One entry a person. */
-export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), from: ContactSources = {}): { contacts: Contact[]; matched: number; csvMatched: number; byLink: number } {
+export const contactsOf = (seed: Seed, s: State, m: Member, nowMs = Date.now(), from: ContactSources = {}): { contacts: Contact[]; matched: number; csvMatched: number; byLink: number } => runSync(contactsSteps(seed, s, m, nowMs, from));
+/** contactsOf in steps: a file of 40,000 connections holds the thread for a third of a second at once. */
+export function* contactsSteps(seed: Seed, s: State, m: Member, nowMs = Date.now(), from: ContactSources = {}): Steps<{ contacts: Contact[]; matched: number; csvMatched: number; byLink: number }> {
+  let at = 0;
   // Nothing of their own to place: nobody, without building every seat and company on file to say so.
   if (!hasSources(s, m.id)) return { contacts: [], matched: 0, csvMatched: 0, byLink: 0 };
-  const w = worldOf(seed, s, nowMs);
-  const dir = directoryOf(seed, s);
+  const w = yield* worldSteps(seed, s, nowMs);
+  yield;
+  const dir = yield* directoryOfSteps(seed, s);
+  yield;
   const own = ownDomains(m.email);
   const idx = T.memberIndex(seed, s);
   const out = new Map<string, Contact>();
@@ -402,6 +414,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
   if (n)
     // With the member: their own contacts who hold a seat they can see by name are placed at those companies ("You know this person").
     for (const co of cos) {
+      if ((++at & STEP_EVERY) === 0) yield;
       if (co.set?.by === "you") continue;
       for (const p of co.people) {
         // Merlin set the company aside (someone selling, a recruiter): only a fractional in a seat there is still theirs.
@@ -434,6 +447,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
   let matched = 0;
   let byLink = 0;
   for (const r of rows) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const { name, email, companyId, member, link, key } = placeConnection(w, dir, own, m.id, r);
     if (link) byLink++;
     if (companyId) matched++;
@@ -457,6 +471,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
   // Pending invitations from the export: weaker ties than connections, placed by their profile link alone (linkMatch), never by a name.
   const connected = new Set(rows.map((r) => r.u).filter(Boolean));
   for (const inv of lix?.invites ?? []) {
+    if ((++at & STEP_EVERY) === 0) yield;
     if (connected.has(inv.u)) continue;
     const link = linkMatch(w, inv.u, m.id);
     if (!link) continue;
@@ -477,6 +492,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
   const crows: ContactRow[] = pathsOf(s, m.id)?.csv?.rows ?? [];
   let csvMatched = 0;
   for (const r of crows) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const { name, email, companyId, member, key } = placeContact(w, dir, own, r);
     if (companyId) csvMatched++;
     const said = saidOf.get(key);
@@ -747,7 +763,7 @@ function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, google: boo
     yield* directoryOfSteps(seed, s);
     yield;
     stepAt("contacts");
-    const got = google ? contactsOf(seed, s, m, nowMs) : { contacts: filesContactsOf(seed, s, m, nowMs), matched: 0, csvMatched: 0, byLink: 0 };
+    const got = google ? yield* contactsSteps(seed, s, m, nowMs) : { contacts: yield* filesContactsSteps(seed, s, m, nowMs), matched: 0, csvMatched: 0, byLink: 0 };
     yield;
     stepAt("me");
     // Someone the member said is not a relationship is no way in.
@@ -1164,7 +1180,7 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
   if (!w) return null;
   const { seed, s, m } = w;
   await namesReady(s, m.id);
-  const { contacts } = contactsOf(seed, s, m, nowMs);
+  const { contacts } = await contactsReady(seed, s, m, nowMs);
   const world = worldOf(seed, s, nowMs);
   const me = meOf(seed, s, m, nowMs);
   const away = awayOf(s, m.id);
@@ -1179,92 +1195,98 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
   let lockedPeople = 0;
   // An address the member already has for someone with none on their entry (ownEmailFor), and their dated sightings.
   const seenAll = ownSightings(s, m);
-  for (const c of contacts) {
-    if (c.src.includes("messages")) messages++;
-    // The member themself is never someone they know.
-    if (c.member === m.id || (c.nameKey && c.nameKey === me.nameKey)) continue;
-    // An unanswered LinkedIn invitation is no tie (owner, Dec 23, 2026): a fact on the person's record, at companies they can see.
-    if (isInviteOnly(c)) {
-      for (const l of leadersOfContact(world, c)) if (me.visible(l.companyId)) invited.push({ record: T.pubId(l.id), fact: c.why });
-      continue;
-    }
-    // Someone the member knows only as the fractional who held a seat there ("You know this person": their own Google
-    // contact matched a seat holder they can see by name). Not someone who works there, so listed apart, by the seats'
-    // public ids, at companies the member can see: a seat holder's card reads their email from here (the member's own).
-    if (!c.companyId && !c.member && c.seats?.length) {
-      const own = ownEmailFor(c, seenAll);
-      const last = maxDay(c.lastMet, c.msgLast);
-      const tv = tieView(contactEvidence(c), nowMs);
-      const seats = c.seats.filter((id) => {
-        const e = g.engagements.get(id);
-        return !!e && me.visible(e.companyId);
-      });
-      if (seats.length && !isAway(c, away))
-        holders.push({ key: c.key, name: c.name, title: c.title, company: null, src: c.src, warmth: c.shown ?? null, why: c.why, last, lastKind: c.lastMet ? ((c.meetings ?? 0) > 0 ? "Meeting" : "Email") : null, tie: tv.label, tieLine: tv.line, email: c.email ?? own?.email ?? null, profile: c.linkedin, record: null, member: null, away: false, seats: seats.map((id) => T.pubId(id)), ...(c.gsrc?.length ? { gsrc: c.gsrc } : {}), ...(c.said ? { said: true as const } : {}) });
-      continue;
-    }
-    if (!c.companyId && !c.member) continue;
-    const seen = !!c.companyId && me.visible(c.companyId);
-    // Someone from the member's own files at a company still locked for them: counted, never which (types.ts fromFile).
-    // A member they know stays listed, at no company.
-    const held = hide && !!c.companyId && !seen && fromFile(c.src);
-    if (held) {
-      locked.add(c.companyId!);
-      if (!c.member) {
-        lockedPeople++;
+  // In steps: a file of 40,000 connections has thousands of people here.
+  const list = function* (): Steps<void> {
+    let at = 0;
+    for (const c of contacts) {
+      if ((++at & STEP_EVERY) === 0) yield;
+      if (c.src.includes("messages")) messages++;
+      // The member themself is never someone they know.
+      if (c.member === m.id || (c.nameKey && c.nameKey === me.nameKey)) continue;
+      // An unanswered LinkedIn invitation is no tie (owner, Dec 23, 2026): a fact on the person's record, at companies they can see.
+      if (isInviteOnly(c)) {
+        for (const l of leadersOfContact(world, c)) if (me.visible(l.companyId)) invited.push({ record: T.pubId(l.id), fact: c.why });
         continue;
       }
+      // Someone the member knows only as the fractional who held a seat there ("You know this person": their own Google
+      // contact matched a seat holder they can see by name). Not someone who works there, so listed apart, by the seats'
+      // public ids, at companies the member can see: a seat holder's card reads their email from here (the member's own).
+      if (!c.companyId && !c.member && c.seats?.length) {
+        const own = ownEmailFor(c, seenAll);
+        const last = maxDay(c.lastMet, c.msgLast);
+        const tv = tieView(contactEvidence(c), nowMs);
+        const seats = c.seats.filter((id) => {
+          const e = g.engagements.get(id);
+          return !!e && me.visible(e.companyId);
+        });
+        if (seats.length && !isAway(c, away))
+          holders.push({ key: c.key, name: c.name, title: c.title, company: null, src: c.src, warmth: c.shown ?? null, why: c.why, last, lastKind: c.lastMet ? ((c.meetings ?? 0) > 0 ? "Meeting" : "Email") : null, tie: tv.label, tieLine: tv.line, email: c.email ?? own?.email ?? null, profile: c.linkedin, record: null, member: null, away: false, seats: seats.map((id) => T.pubId(id)), ...(c.gsrc?.length ? { gsrc: c.gsrc } : {}), ...(c.said ? { said: true as const } : {}) });
+        continue;
+      }
+      if (!c.companyId && !c.member) continue;
+      const seen = !!c.companyId && me.visible(c.companyId);
+      // Someone from the member's own files at a company still locked for them: counted, never which (types.ts fromFile).
+      // A member they know stays listed, at no company.
+      const held = hide && !!c.companyId && !seen && fromFile(c.src);
+      if (held) {
+        locked.add(c.companyId!);
+        if (!c.member) {
+          lockedPeople++;
+          continue;
+        }
+      }
+      const recs = seen ? leadersOfContact(world, c).filter((l) => l.companyId === c.companyId) : [];
+      const own = ownEmailFor(c, seenAll);
+      const email = c.email ?? own?.email ?? null;
+      const emailFrom = c.email ? (c.emailFrom ?? null) : (own?.from ?? null);
+      // Their sightings at that same address in the member's own Google metadata, dated (days only, never what was written):
+      // the first and last touch, and where they were then.
+      const at = email ? (seenAll.get(c.nameKey ?? "") ?? []).filter((x) => x.email === email.toLowerCase() && (x.first || x.last)) : [];
+      const lastSeen = at.filter((x) => !!x.last).sort((a, b) => (a.last! < b.last! ? 1 : -1))[0] ?? null;
+      const lastMet = maxDay(c.lastMet, lastSeen?.last);
+      const lastMeeting = lastMet && lastMet === (c.lastMet ?? null) ? (c.meetings ?? 0) > 0 : (lastSeen?.meetings ?? 0) > 0;
+      const firstSeen = at.filter((x) => !!x.first).sort((a, b) => (a.first! < b.first! ? -1 : 1))[0] ?? null;
+      const first = minDay(c.firstMet, firstSeen?.first);
+      const firstMeeting = first && first === (c.firstMet ?? null) ? (c.meetings ?? 0) > 0 : (firstSeen?.meetings ?? 0) > 0;
+      // The last touch Merlin may date: a meeting or email (Google metadata) or a message on Merlin. A LinkedIn export's
+      // message days stay in the evidence words (`why`), never as "Last message on Merlin".
+      const msg = c.msgLast ?? null;
+      const last = lastMet && (!msg || lastMet >= msg) ? lastMet : msg;
+      const lastKind = !last ? null : last === lastMet && lastMet ? (lastMeeting ? "Meeting" : "Email") : "Message";
+      const connected = c.connected && /^\d{4}-\d{2}-\d{2}$/.test(c.connected) ? c.connected : null;
+      const then = seen ? thenOf(world, me, m.id, minDay(connected, first), at, c.companyId) : null;
+      const tv = tieView(contactEvidence(c), nowMs);
+      people.push({
+        key: c.key,
+        name: c.name,
+        title: c.title,
+        company: c.companyId && !held ? T.pubId(c.companyId) : null,
+        src: c.src,
+        // The band shown: only from mail and calendar or messages on Merlin (Contact.shown), never a LinkedIn export alone.
+        warmth: c.shown ?? null,
+        why: c.why,
+        last,
+        lastKind,
+        tie: tv.label,
+        tieLine: tv.line,
+        email,
+        ...(email && emailFrom ? { emailFrom } : {}),
+        ...(c.gsrc?.length ? { gsrc: c.gsrc } : {}),
+        ...(connected ? { connected } : {}),
+        ...(first ? { first: first.slice(0, 10), firstKind: firstMeeting ? ("Meeting" as const) : ("Email" as const) } : {}),
+        ...(then ? { then } : {}),
+        profile: c.linkedin,
+        record: recs.length === 1 ? T.pubId(recs[0].id) : null,
+        member: c.member ? T.pubId(c.member) : null,
+        away: isAway(c, away),
+        ...(c.seats?.length ? { seats: c.seats.filter((id) => !!g.engagements.get(id) && me.visible(g.engagements.get(id)!.companyId)).map((id) => T.pubId(id)) } : {}),
+        ...(c.said ? { said: true as const } : {}),
+        r: (c.warmth ? 10 - WARM_ORDER.indexOf(c.warmth) : 0) * 1e9 + (last ? Date.parse(`${last}T12:00:00Z`) / 1e3 : 0),
+      });
     }
-    const recs = seen ? leadersOfContact(world, c).filter((l) => l.companyId === c.companyId) : [];
-    const own = ownEmailFor(c, seenAll);
-    const email = c.email ?? own?.email ?? null;
-    const emailFrom = c.email ? (c.emailFrom ?? null) : (own?.from ?? null);
-    // Their sightings at that same address in the member's own Google metadata, dated (days only, never what was written):
-    // the first and last touch, and where they were then.
-    const at = email ? (seenAll.get(c.nameKey ?? "") ?? []).filter((x) => x.email === email.toLowerCase() && (x.first || x.last)) : [];
-    const lastSeen = at.filter((x) => !!x.last).sort((a, b) => (a.last! < b.last! ? 1 : -1))[0] ?? null;
-    const lastMet = maxDay(c.lastMet, lastSeen?.last);
-    const lastMeeting = lastMet && lastMet === (c.lastMet ?? null) ? (c.meetings ?? 0) > 0 : (lastSeen?.meetings ?? 0) > 0;
-    const firstSeen = at.filter((x) => !!x.first).sort((a, b) => (a.first! < b.first! ? -1 : 1))[0] ?? null;
-    const first = minDay(c.firstMet, firstSeen?.first);
-    const firstMeeting = first && first === (c.firstMet ?? null) ? (c.meetings ?? 0) > 0 : (firstSeen?.meetings ?? 0) > 0;
-    // The last touch Merlin may date: a meeting or email (Google metadata) or a message on Merlin. A LinkedIn export's
-    // message days stay in the evidence words (`why`), never as "Last message on Merlin".
-    const msg = c.msgLast ?? null;
-    const last = lastMet && (!msg || lastMet >= msg) ? lastMet : msg;
-    const lastKind = !last ? null : last === lastMet && lastMet ? (lastMeeting ? "Meeting" : "Email") : "Message";
-    const connected = c.connected && /^\d{4}-\d{2}-\d{2}$/.test(c.connected) ? c.connected : null;
-    const then = seen ? thenOf(world, me, m.id, minDay(connected, first), at, c.companyId) : null;
-    const tv = tieView(contactEvidence(c), nowMs);
-    people.push({
-      key: c.key,
-      name: c.name,
-      title: c.title,
-      company: c.companyId && !held ? T.pubId(c.companyId) : null,
-      src: c.src,
-      // The band shown: only from mail and calendar or messages on Merlin (Contact.shown), never a LinkedIn export alone.
-      warmth: c.shown ?? null,
-      why: c.why,
-      last,
-      lastKind,
-      tie: tv.label,
-      tieLine: tv.line,
-      email,
-      ...(email && emailFrom ? { emailFrom } : {}),
-      ...(c.gsrc?.length ? { gsrc: c.gsrc } : {}),
-      ...(connected ? { connected } : {}),
-      ...(first ? { first: first.slice(0, 10), firstKind: firstMeeting ? ("Meeting" as const) : ("Email" as const) } : {}),
-      ...(then ? { then } : {}),
-      profile: c.linkedin,
-      record: recs.length === 1 ? T.pubId(recs[0].id) : null,
-      member: c.member ? T.pubId(c.member) : null,
-      away: isAway(c, away),
-      ...(c.seats?.length ? { seats: c.seats.filter((id) => !!g.engagements.get(id) && me.visible(g.engagements.get(id)!.companyId)).map((id) => T.pubId(id)) } : {}),
-      ...(c.said ? { said: true as const } : {}),
-      r: (c.warmth ? 10 - WARM_ORDER.indexOf(c.warmth) : 0) * 1e9 + (last ? Date.parse(`${last}T12:00:00Z`) / 1e3 : 0),
-    });
-  }
-  const asks = askViews(m, asksOf(seed, s, m, contacts, nowMs));
+  };
+  await runSliced(list(), "known");
+  const asks = askViews(m, await runSliced(asksSteps(seed, s, m, contacts, nowMs), "known.asks"));
   people.sort((a, b) => b.r - a.r || a.name.localeCompare(b.name));
   // One sentence on the member's recent work, from their own newest ready Evidence Bank case, while it is open to them.
   let recent: string | null = null;

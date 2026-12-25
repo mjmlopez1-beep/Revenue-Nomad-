@@ -5,9 +5,10 @@
  *  1. The same answers: search_companies' page and counts in steps (lib/mcp/searchList.ts) against how it was, over 400
  *     made-up asks; and every read tool with RN_CONN_FAST=off against on, on the trial, Pro and Ultra, byte for byte.
  *  2. No read tool holds the one thread longer than 100 ms at a stretch at 12,000 companies: nothing kept, and after somebody
- *     else saved. The thread's own processor time, so a busy machine doesn't fail it.
- *  3. Ten calls side by side from three members: the same, and a page beside them has its turn; a member's first list goes
- *     before calls that came first.
+ *     else saved; for a member with 15,000 connections and Google connected too. The thread's own processor time, so a busy
+ *     machine doesn't fail it.
+ *  3. Ten calls side by side from three members: the same, and a page beside them has its turn; a member's first list ends
+ *     before calls that came first, and still a call never waits for all of the lists.
  *  4. The agent log: calls that only read save nothing, show in the member's own log at once, and a stop writes them; one that
  *     spent credits is written within 15 seconds.
  *  5. A tool that only reads leaves the member's kept pages be; one that changes something forgets them, before and after.
@@ -60,6 +61,8 @@ process.once("exit", () => rmSync(w.dir, { recursive: true, force: true }));
 const F = await import("../lib/tableFields");
 const at = <T,>(xs: readonly T[], k: number) => xs[k % xs.length];
 const planOf = (k: number) => (k % 3 === 0 ? "free" : k % 3 === 1 ? "trial" : k % 9 === 5 ? "ultra" : "pro");
+/** Who brought in the most: 15,000 connections, and a Google account with people at 1,200 companies. */
+const BIG = 5;
 {
   const stateAt = path.join(w.dataDir, "intel.json");
   const seed = JSON.parse(readFileSync(w.seedFile, "utf8"));
@@ -79,13 +82,17 @@ const planOf = (k: number) => (k % 3 === 0 ? "free" : k % 3 === 1 ? "trial" : k 
     st.billing.members[m.id] = plan === "free" ? { trialStartedAt: iso(-40), trialEndsAt: iso(-26) } : plan === "trial" ? { trialStartedAt: iso(-3), trialEndsAt: iso(11) } : { proUntil: iso(20), interval: "month", tier: plan === "ultra" ? "close" : "pro" };
     st.connector.grants.push({ id: `tpg_madeup${k}`, memberId: m.id, clientId: "tpc_madeup", clientName: "Claude", resource: null, scope: "table", createdAt: iso(-20), lastUsedAt: iso(0), access: [{ hash: sha(bearer(m.id)), exp: iso(1) }], refresh: { hash: sha(`r${m.id}`), exp: iso(30) } });
     st.connector.alerts[m.id] = [{ id: `al_a${k}`, name: "Sales roles", function: "Sales", createdAt: iso(-9) }, { id: `al_b${k}`, name: "In Texas", hq: "Texas", createdAt: iso(-8) }];
-    st.paths[m.id] = { linkedin: { at: iso(-2), rows: Array.from({ length: 600 }, (_, i) => ({ f: w.FIRST[i % 16], l: `Conn${k}pf${i}`, u: `perf-h${k}-${i}`, p: at(["CEO", "VP Sales", "CFO"], i), d: `20${10 + (i % 14)}-0${1 + (i % 9)}-11`, c: i % 3 ? `Elsewhere Co ${i}` : `Perfco ${(i * 7919) % N} Labs` })), skipped: 0 }, imports: [iso(-2)] };
+    st.paths[m.id] = { linkedin: { at: iso(-2), rows: Array.from({ length: k === BIG ? 15_000 : 600 }, (_, i) => ({ f: w.FIRST[i % 16], l: `Conn${k}pf${i}`, u: `perf-h${k}-${i}`, p: at(["CEO", "VP Sales", "CFO"], i), d: `20${10 + (i % 14)}-0${1 + (i % 9)}-11`, c: i % 3 ? `Elsewhere Co ${i}` : `Perfco ${(i * 7919) % N} Labs` })), skipped: 0 }, imports: [iso(-2)] };
     st.pipeline[m.id] = { entries: Array.from({ length: 6 }, (_, i) => ({ id: `pl_${k}_${i}`, companyId: `c_pf${(k * 101 + i * 37) % N}`, stage: "reach", channel: "email", to: { name: `Deal ${i}`, role: "CEO" }, source: "record", dates: { reach: iso(-3) }, via: { reach: "you" }, due: iso(2).slice(0, 10), follow: 0, lastOut: iso(-3), seen: { seats: [] }, notes: [], log: [], createdAt: iso(-3), updatedAt: iso(-3) })), intros: [] };
   });
+  const day = (n: number) => iso(-n).slice(0, 10);
+  const people = (src: string, i: number, c: number) => [0, 1].map((j) => ({ key: `n${i}.${j}@perfco${c}.example`, email: `n${i}.${j}@perfco${c}.example`, name: `${at(w.FIRST, i + j)} Net${i}x${j}`, title: at(["CEO", "VP Sales", "CFO", "Fractional CMO"], i + j), meetings: 1 + (i % 9), first: day(400), last: day(1 + (i % 200)), src: [src] }));
+  const source = (src: string, n: number, from: number) => ({ at: iso(0), companies: Object.fromEntries(Array.from({ length: n }, (_, i) => ((c) => [`c_pf${c}`, { domain: `perfco${c}.example`, people: people(src, i, c), meetings: 4, first: day(400), last: day(1 + (i % 200)) }])((from + i * 7) % N))), unmatched: 900, real: 140, loose: people(src, 9, N + 9).map((p) => ({ ...p, domain: "elsewhere.example" })) });
+  st.network = { [w.ACTIVE[BIG].id]: { google: { token: "made-up", email: "big@example.com", scopes: ["https://www.googleapis.com/auth/calendar.readonly"], connectedAt: iso(-30), syncedAt: iso(0), status: "ok" }, found: iso(-29), cal: source("calendar", Math.min(600, N >> 4), 0), con: source("contacts", Math.min(600, N >> 4), 3) } };
   writeFileSync(w.seedFile, JSON.stringify(seed));
   writeFileSync(stateAt, JSON.stringify(st));
 }
-const env = { ...w.env("http://127.0.0.1:1"), RN_SLOW: "off", RN_LEADERS: "off", RN_ABOUT: "off" } as Record<string, string>;
+const env = { ...w.env("http://127.0.0.1:1"), RN_SLOW: "off", RN_LEADERS: "off", RN_ABOUT: "off", RN_GOOGLE: "1", RN_GOOGLE_CLIENT_ID: "made-up", RN_GOOGLE_CLIENT_SECRET: "made-up", RN_GOOGLE_KEY: Buffer.from("made-up-google-key-0000000000001").toString("base64") } as Record<string, string>;
 Object.assign(process.env, env);
 delete process.env.RN_CONN_FAST;
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
@@ -275,13 +282,16 @@ const label = ([tool, args]: [string, unknown]) => `${tool}${Object.keys(args as
 /* ---------- 2. no read tool holds the thread ---------- */
 
 {
-  const m = by("pro");
+  const [m0, big] = [by("pro"), w.ACTIVE[BIG]];
   // Warm, as a server that has been up for a while: the code compiled, what everybody shares made once.
   for (const x of READS) await call(other, x[0], x[1]);
   const over: string[] = [];
   const all: string[] = [];
   let slowest = 0;
-  for (const x of READS) {
+  /** What reads the people a member knows. */
+  const KNOWS = ["get_company", "my_account", "my_network", "list_peers", "ways_in", "draft_outreach", "find_clients"];
+  for (const [m, x] of [...READS.map((x) => [m0, x] as const), ...READS.filter((x) => KNOWS.includes(x[0])).map((x) => [big, x] as const)]) {
+    const said = `${label(x)}${m === big ? " (the member with the most contacts)" : ""}`;
     // The least of a few goes each time: a collection of garbage in one of them is not the tool's.
     let first = Infinity;
     let after = Infinity;
@@ -293,15 +303,15 @@ const label = ([tool, args]: [string, unknown]) => `${tool}${Object.keys(args as
       after = Math.min(after, (await hold(() => call(m, x[0], x[1]))).ms);
     }
     slowest = Math.max(slowest, first, after);
-    all.push(`${label(x)} ${Math.round(first)}/${Math.round(after)}`);
-    if (first > BAR || after > BAR) over.push(`${label(x)}: ${Math.round(first)} ms with nothing kept, ${Math.round(after)} ms after somebody saved`);
+    all.push(`${said} ${Math.round(first)}/${Math.round(after)}`);
+    if (first > BAR || after > BAR) over.push(`${said}: ${Math.round(first)} ms with nothing kept, ${Math.round(after)} ms after somebody saved`);
   }
   if (process.env.FAST_SAY) console.log(all.join("\n"));
   check(`no read tool holds the thread longer than ${BAR} ms at ${N} companies`, !over.length, over.length ? over.join("; ") : `at most ${Math.round(slowest)} ms`);
   // The check itself sees a hold: the way it was, in one go.
   process.env.RN_CONN_FAST = "off";
   await somebodySaves();
-  const was = await hold(() => call(m, "search_companies", {}));
+  const was = await hold(() => call(m0, "search_companies", {}));
   delete process.env.RN_CONN_FAST;
   if (N >= 12_000) check("and with RN_CONN_FAST=off a search holds it for longer: the check sees what it is for", was.ms > BAR, `${Math.round(was.ms)} ms`);
 }
@@ -337,7 +347,7 @@ const label = ([tool, args]: [string, unknown]) => `${tool}${Object.keys(args as
   check("and a page's next stretch waits for one or two of theirs, never for all ten", wait <= 2 * BAR, `${Math.round(wait)} ms`);
 }
 {
-  // besideAll (lib/radar/steps.ts): short calls first, a page every other turn, a member's first list before every long call.
+  // besideAll (lib/radar/steps.ts): short calls first, a page every other turn, a member's first list three of four of the rest.
   const slice = process.env.RN_SLICE_MS;
   process.env.RN_SLICE_MS = "0.001";
   const ran: string[] = [];
@@ -364,6 +374,10 @@ const label = ([tool, args]: [string, unknown]) => `${tool}${Object.keys(args as
   check("a short call never stands behind the long ones", shortAt - from <= 10, `${shortAt - from} stretches before it`);
   check("a page has every other turn beside them", between <= 20, `${between} stretches of theirs in a page's 10`);
   check("a member's first list ends before the long calls that came first", from > 0 && ended.filter((x) => x !== "page")[0] === "list", ended.join(" "));
+  // The other way round: what a call works out may be what a page waits for, so it never waits for the last of many lists.
+  ended.length = 0;
+  await Promise.all([...["l1", "l2", "l3"].map((x) => Steps.inOrder(() => run(x, 30))), Steps.besideAll(() => run("call", 10))]);
+  check("and a call never waits for all of the lists: it has one of every four of their turns", ended.indexOf("call") >= 0 && ended.indexOf("call") < 3, ended.join(" "));
   if (slice === undefined) delete process.env.RN_SLICE_MS;
   else process.env.RN_SLICE_MS = slice;
 }

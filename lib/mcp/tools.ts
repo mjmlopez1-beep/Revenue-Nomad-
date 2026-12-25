@@ -54,7 +54,8 @@ import { ALERT_MAX, alertMatches, alertOf, cleanCriteria, cleanListFields, descr
 import { HuntError, alertPlanProblem, sameView, savedViewAction } from "../hunt";
 import { COUNTRIES_FIRST, placeFilter } from "../geo";
 import { runSliced } from "../radar/steps";
-import { connFast } from "./fast";
+import { STEP_EVERY, type Steps } from "../stepping";
+import { connFast, inSteps } from "./fast";
 import { searchSteps, searchWhole, type ListAsk } from "./searchList";
 import { forgetView, memberView, type MemberView } from "./view";
 import { rnAccountOf } from "../rnlink";
@@ -863,7 +864,15 @@ export interface RoleArgs {
   limit?: number;
 }
 
-export function openRoles(mv: MemberView, a: RoleArgs) {
+interface OpenRoles {
+  roles: { i: CoInfo; e: EngagementRec; at: string }[];
+  network: OpenRoles["roles"];
+  criteria: ReturnType<typeof cleanCriteria>["criteria"];
+  days: number | null;
+}
+/** The open roles that match, newest first. In steps: every seat on Merlin is read for it. */
+export const openRoles = (mv: MemberView, a: RoleArgs): Promise<OpenRoles> => inSteps(roleSteps(mv, a), "mcp.roles");
+function* roleSteps(mv: MemberView, a: RoleArgs): Steps<OpenRoles> {
   const fn = a.function ? listValue("function", FUNCTIONS, a.function) : undefined;
   const { criteria, problems } = cleanCriteria({ function: fn, industry: a.industry, employees: a.employees, revenue: a.revenue, hq: a.hq, fractional_friendly: a.fractional_friendly });
   if (problems.length) throw new ToolProblem(problems.join(". "));
@@ -876,7 +885,9 @@ export function openRoles(mv: MemberView, a: RoleArgs) {
   // One per company and role (the same role listed twice is one), and never a full-time job: this tool has no Full-time
   // filter, so every list it gives is fractional work (lib/matchRules.ts).
   const seen = new Set<string>();
-  for (const i of mv.infos)
+  let n = 0;
+  for (const i of mv.infos) {
+    if ((++n & STEP_EVERY) === 0) yield;
     for (const e of i.engs) {
       if (!isOpenRole(e)) continue;
       if (isFullTimeRole({ type: shown(e.cells.type), title: shown(e.cells.role) })) continue;
@@ -892,6 +903,7 @@ export function openRoles(mv: MemberView, a: RoleArgs) {
       seen.add(key);
       (demand ? out : network).push({ i, e, at });
     }
+  }
   out.sort((x, y) => y.at.localeCompare(x.at));
   network.sort((x, y) => y.at.localeCompare(x.at));
   return { roles: out, network, criteria, days };
@@ -940,7 +952,7 @@ export function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
 
 export async function listOpenRoles(ctx: Ctx, a: RoleArgs): Promise<ToolOut> {
   const mv = await memberView(ctx.member);
-  const { roles, network, days, criteria } = openRoles(mv, a);
+  const { roles, network, days, criteria } = await openRoles(mv, a);
   const limit = clampLimit(a.limit, 15, 40);
   const fn = a.function ? listValue("function", FUNCTIONS, a.function) : null;
   // How many only once something narrows the list: with nothing asked it is every open role on Merlin (owner decision 2026-12-13).
@@ -1482,15 +1494,20 @@ export interface AlertArgs {
 export async function alerts(ctx: Ctx, a: AlertArgs): Promise<ToolOut> {
   const mv = await memberView(ctx.member);
   const mine = (await connectorState()).alerts[ctx.member.id] ?? [];
-  const counts = (x: SavedSearch) => {
-    const all = openRoles(mv, { function: x.function, industry: x.industry, employees: x.employees, revenue: x.revenue, hq: x.hq, fractional_friendly: x.fractionalFriendly });
+  function* countSteps(x: SavedSearch): Steps<{ all: OpenRoles; week: number }> {
+    const all = yield* roleSteps(mv, { function: x.function, industry: x.industry, employees: x.employees, revenue: x.revenue, hq: x.hq, fractional_friendly: x.fractionalFriendly });
     // A view saved in the app can also name several functions or countries.
     if (x.functions?.length || x.country?.length) all.roles = all.roles.filter(({ i, e }) => alertMatches(x, roleFacts(i, e)));
     const week = all.roles.filter((r) => r.at >= new Date(Date.now() - 7 * 86_400_000).toISOString()).length;
     return { all, week };
-  };
-  const show = (x: SavedSearch) => {
-    const { all, week } = counts(x);
+  }
+  function* showSteps(xs: readonly SavedSearch[]): Steps<ToolOut[]> {
+    const out: ToolOut[] = [];
+    for (const x of xs) out.push(shownAs(x, yield* countSteps(x)));
+    return out;
+  }
+  const show = async (...xs: SavedSearch[]) => inSteps(showSteps(xs), "mcp.roles");
+  const shownAs = (x: SavedSearch, { all, week }: { all: OpenRoles; week: number }): ToolOut => {
     // The list fields are not criteria: they show on their own, and only on a list that has them (older searches read as before).
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { id, name, createdAt, place, email, kind, cols, starter, openedAt: _opened, alert, ...criteria } = x;
@@ -1513,7 +1530,7 @@ export async function alerts(ctx: Ctx, a: AlertArgs): Promise<ToolOut> {
     // Investors you work with alert on their own: a company one of them buys is a move the same day (signal investor-new-company).
     const firms = mv.view.me?.investors?.length ?? 0;
     return {
-      saved_searches: mine.map(show),
+      saved_searches: await show(...mine),
       delivery: emailNote(mv),
       ...(firms ? { investor_alerts: { investors: firms, signals: ["investor-new-company", "investor-add-on"], note: "A company an investor the member works with buys shows as a High move the same day, in todays_moves and the morning email." } } : {}),
     };
@@ -1554,7 +1571,7 @@ export async function alerts(ctx: Ctx, a: AlertArgs): Promise<ToolOut> {
       throw e;
     });
     if (!after) throw new ToolProblem("No saved search with that id. Use alerts with action list to see them.");
-    return { message: after.said || `Updated "${after.view.name}".`, saved_search: show(after.view) };
+    return { message: after.said || `Updated "${after.view.name}".`, saved_search: (await show(after.view))[0] };
   }
   if (a.action !== "save") throw new ToolProblem('action is "save", "list", "update" or "delete".');
   const { criteria, problems } = cleanCriteria(a);
@@ -1562,7 +1579,7 @@ export async function alerts(ctx: Ctx, a: AlertArgs): Promise<ToolOut> {
   if (!Object.keys(criteria).length) throw new ToolProblem("Say what to look for: a function, an industry, a size, a revenue band or a place.");
   // One list with the app's saved views: a search the member has already is not saved twice (lib/hunt.ts sameView).
   const dup = sameView(mine, { place: null, criteria });
-  if (dup) return { message: `You saved this search already, as "${dup.name}".`, saved_search: show(dup), delivery: emailNote(mv) };
+  if (dup) return { message: `You saved this search already, as "${dup.name}".`, saved_search: (await show(dup))[0], delivery: emailNote(mv) };
   if (mine.length >= ALERT_MAX) throw new ToolProblem(`You have ${ALERT_MAX} saved searches, which is the most. Delete one first.`);
   // Free keeps one saved view (lib/billing). Pro watches as many as they want.
   if (await savedViewsFull(ctx.member.id, mine.length))
@@ -1585,10 +1602,10 @@ export async function alerts(ctx: Ctx, a: AlertArgs): Promise<ToolOut> {
   await updateConnector((c) => {
     c.alerts[ctx.member.id] = [...(c.alerts[ctx.member.id] ?? []), saved].slice(-ALERT_MAX);
   });
-  const { all } = counts(saved);
+  const { all } = await inSteps(countSteps(saved), "mcp.roles");
   return {
     message: `Saved "${saved.name}".`,
-    saved_search: show(saved),
+    saved_search: (await show(saved))[0],
     open_now: all.roles.slice(0, 5).map(({ i, e }) => roleOut(i, e, mv)),
     delivery: emailNote(mv),
   };
