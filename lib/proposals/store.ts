@@ -657,9 +657,12 @@ export interface CreateOwn {
   make?: (companyId: string | null) => Promise<(s: State, p: StoredProposal) => void>;
 }
 
-/** The member's newest draft of this call that hasn't gone out: never one accepted, declined or set aside. `p3`: only the rebuilt ones. */
+/** A draft to work on: never shared, or every link withdrawn since. Not one accepted, declined, signed or set aside, or with a link still out. */
+export const isOpenDraft = (p: StoredProposal): boolean =>
+  p.sends.every((x) => (!!x.voided || !!x.passedTo) && !x.signed && !x.declined) && !(p.p3 && (p.p3.accepted || p.p3.marks.hand || p.p3.archivedAt));
+/** The member's newest open draft of this call. `p3`: only the rebuilt ones. */
 export const callDraftIn = (s: State, memberId: string, call: { recorder: string; id: string }, p3 = false): StoredProposal | null =>
-  [...(s.proposals ?? [])].reverse().find((p) => p.memberId === memberId && p.fromCall?.recorder === call.recorder && p.fromCall.id === call.id && !p.sends.length && (p.p3 ? !p.p3.accepted && !p.p3.marks.hand && !p.p3.archivedAt : !p3)) ?? null;
+  [...(s.proposals ?? [])].reverse().find((p) => p.memberId === memberId && p.fromCall?.recorder === call.recorder && p.fromCall.id === call.id && (!p3 || !!p.p3) && isOpenDraft(p)) ?? null;
 
 export async function createProposal(
   token: string | null,

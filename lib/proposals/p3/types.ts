@@ -44,6 +44,8 @@ export interface P3Block {
   layout?: BlockLayout;
   /** The block's look, set from its style button. Absent: paper, normal width, normal spacing. */
   style?: BlockStyle;
+  /** Written by the member while Merlin was off (P3.waiting): no build replaces it. */
+  mine?: true;
 }
 export const BLOCK_LAYOUTS = ["text", "title", "timeline", "bio", "features"] as const;
 export type BlockLayout = (typeof BLOCK_LAYOUTS)[number];
@@ -154,6 +156,8 @@ export interface P3 {
   by: "merlin" | "manual";
   /** Why it is manual, in plain words. */
   manualWhy?: string;
+  /** Laid out by hand only because Merlin was off for them then: a later build may write what is still empty. */
+  waiting?: true;
   role: string;
   outline: OutlineSection[];
   /** The change log: "Section created: Pricing". Newest last. */

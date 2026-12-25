@@ -23,7 +23,7 @@ import { STAGE_WORDS, OPEN_STAGES, type Stage } from "../pipeline";
 import { extract, parseTranscript, sentences } from "./extract";
 import { signerInCall } from "./startCall";
 import { moneyOf } from "./library";
-import { ProposalProblem } from "./store";
+import { ProposalProblem, callDraftIn, isOpenDraft } from "./store";
 import { cleanCall } from "./brief";
 
 const DAY = 86_400_000;
@@ -265,7 +265,7 @@ export function keptCall(memberId: string, recorder: string, id: string): (KeptC
 
 /** A draft of the member's from this call (open in Proposals), or null. */
 export const draftOfCall = (s: State, memberId: string, recorder: string, id: string): string | null =>
-  [...(s.proposals ?? [])].reverse().find((p) => p.memberId === memberId && p.fromCall?.recorder === recorder && p.fromCall.id === id && !p.sends.length)?.id ?? null;
+  callDraftIn(s, memberId, { recorder, id })?.id ?? null;
 
 /** The first person from outside on the call: a named one first. */
 const whoOf = (people: KeptCall["people"]) => people.find((p) => p.name) ?? people[0] ?? null;
@@ -285,7 +285,7 @@ export function pipelineCompanies(seed: Seed, s: State, m: Member): HomeCompany[
     seen.add(e.companyId);
     const hidden = T.identityHidden(g, s, idx, tracks, m, e.companyId);
     const name = hidden ? null : g.companies.get(e.companyId)?.name || null;
-    const draft = [...(s.proposals ?? [])].reverse().find((p) => p.memberId === m.id && p.companyId === e.companyId && !p.sends.length);
+    const draft = [...(s.proposals ?? [])].reverse().find((p) => p.memberId === m.id && p.companyId === e.companyId && isOpenDraft(p));
     out.push({ id: T.pubId(e.companyId), name, label: name ?? "A locked company", stage: STAGE_WORDS[e.stage], to: e.to?.name && !e.to.google ? String(e.to.name).slice(0, 80) : null, draftId: draft?.id ?? null, value: e.value?.amount ?? null });
     if (out.length >= COMPANIES_SHOWN) break;
   }
